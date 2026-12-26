@@ -747,7 +747,7 @@ fn climb(p: usize, [ka, kb]: [&[f64]; 2], z: &dyn Fn(f64) -> f64) -> [String; 3]
             chart.knot_values_u().clone(),
             chart.knot_values_v().clone(),
             control.map(climbs).collect(),
-            chart.weights().to_vec(),
+            chart.held_weights().to_vec(),
         )
         .unwrap()
     });

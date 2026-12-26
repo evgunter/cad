@@ -1324,14 +1324,14 @@ impl KnownRow {
 
 /// [`side_row`]'s row as its parts, for a reader that takes the net and
 /// the structure rather than a curve: the knot vector along the side,
-/// the row's control points, and its weights' value channel.
+/// the row's control points, and its weights as enclosures.
 pub(crate) fn side_row_parts<T: CertifiedBounds>(
     wall: &geom::NurbsSurface<T>,
     side: ChartSide,
 ) -> (
     geom_core::spline::KnotVector,
     Vec<geom_core::Point3<T>>,
-    Vec<f64>,
+    Vec<Interval>,
 ) {
     let (nu, nv) = wall.control_counts();
     let high = side.end == ChartEnd::High;
@@ -1352,11 +1352,9 @@ pub(crate) fn side_row_parts<T: CertifiedBounds>(
         }
     };
     let control = indices.iter().map(|&i| wall.control()[i]).collect();
-    let channel = indices
-        .iter()
-        .map(|&i| wall.weights_f64_interim()[i])
-        .collect();
-    (knots, control, channel)
+    let held = wall.certified_weights();
+    let weights = indices.iter().map(|&i| held[i]).collect();
+    (knots, control, weights)
 }
 
 /// **Whether a side is clear of the plane** (the exact empty answer):

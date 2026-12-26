@@ -729,6 +729,14 @@ macro_rules! nurbs_curve {
             }
         }
 
+        impl $Curve<f64> {
+            /// The weights. At any other scalar they are
+            /// [`Self::held_weights`].
+            pub fn weights(&self) -> &[f64] {
+                self.weights.values()
+            }
+        }
+
         impl<T: Real> $Curve<T> {
             /// **C6's interim**: the `f64` knot vector, where every held
             /// knot is a point ([`Knots::structure_f64_interim`], which
@@ -761,23 +769,24 @@ macro_rules! nurbs_curve {
                 crate::net::is_finite(&self.control)
             }
 
-            /// The weights, held in `T` (strictly positive on their
-            /// value channel).
-            pub fn weights(&self) -> &[T] {
+            /// The weights, held in `T`, each certified strictly positive for
+            /// every value it stands for. At `f64` they are
+            /// [`Self::weights`]' numbers.
+            ///
+            /// A reader that compares two of them, or one with a number,
+            /// has to say what it does where the answer is unsure: over a
+            /// box a weight may be an enclosure, and equal enclosures are
+            /// not one value. Each file that calls this says so in
+            /// `scripts/gates/wide-weight-readers.counts`.
+            pub fn held_weights(&self) -> &[T] {
                 self.weights.values()
             }
 
-            /// **C6's interim**: the weights' value channel, the `f64`
-            /// every structure decision on them reads (the knot
-            /// algebra's plans, the certificates, the rational test).
-            /// Arithmetic reads [`Self::weights`]. A carrier's door
-            /// admits only point weights
-            /// ([`SplineError::CarrierWeightNotAPoint`]), so a built
-            /// carrier always has it. Counted by
-            /// `scripts/gates/knots-f64-interim.sh`; it goes in C6's S5.
-            #[track_caller]
-            pub fn weights_f64_interim(&self) -> &[f64] {
-                self.weights.weights_f64_interim()
+            /// The weights as numbers, where every one is: `None` where a
+            /// weight stands for more than one, which a reader that means
+            /// something only at numbers refuses.
+            pub fn point_weights(&self) -> Option<&[f64]> {
+                self.weights.as_points()
             }
 
             /// The degree `p` (carried by the knot vector).
@@ -1980,7 +1989,7 @@ macro_rules! nurbs_curve {
                 if p == 0 || self.control.len() < 2 {
                     return poison;
                 }
-                if !self.weights.weights_f64_interim().iter().all(|w| spline::weight_in_regime(*w)) {
+                if !self.weights.values().iter().all(|w| w.structure_positive() && w.is_bounded()) {
                     return poison;
                 }
                 self.piece_floor(true)
@@ -2531,11 +2540,17 @@ impl<T: geom_core::CertifiedBounds> NurbsCurve3<T> {
     /// The control coordinates lifted to enclosure points — the data-in
     /// shape of `geom_core::spline::compose`: channel `d`, point `i`,
     /// as `[x, y, z]` channels of certification enclosures. Pair with
-    /// [`Self::knots_f64_interim`] and [`Self::weights`] to build a `CurveCertData`
+    /// [`Self::knots_f64_interim`] and [`Self::certified_weights`] to build a `CurveCertData`
     /// for composite bounds. The bracket seam this reads the net
     /// through is the shared one (`net::certified_coords`).
     pub fn certified_coords(&self) -> Vec<Vec<Interval>> {
         net::certified_coords(&self.control)
+    }
+
+    /// The weights as certification enclosures, beside
+    /// [`Self::certified_coords`].
+    pub fn certified_weights(&self) -> Vec<Interval> {
+        net::certified_weights(self.weights.values())
     }
 }
 
@@ -2718,7 +2733,7 @@ impl NurbsCurve3<Interval> {
             let origin = origin(a, b)?;
             let homogeneous = |k: usize| {
                 let i = win.first_control() + k;
-                net::homogeneous_about(self.weights()[i], self.control()[i], origin)
+                net::homogeneous_about(self.held_weights()[i], self.control()[i], origin)
             };
             let mut net = vec![[Interval::zero(); 4]; p + 1];
             let mut slope = vec![[Interval::zero(); 4]; p.max(1)];
@@ -2836,7 +2851,9 @@ impl SpanNets {
         for c in 0..4 {
             let row: Vec<Interval> = win
                 .window()
-                .map(|i| net::homogeneous_about(curve.weights()[i], curve.control()[i], origin)[c])
+                .map(|i| {
+                    net::homogeneous_about(curve.held_weights()[i], curve.control()[i], origin)[c]
+                })
                 .collect();
             let row = win.span().with_window(&row)?;
             let mut derived = row.restrict((from, to)).ok()?;
@@ -2924,6 +2941,12 @@ impl<T: geom_core::CertifiedBounds> NurbsCurve2<T> {
     /// body.
     pub fn certified_coords(&self) -> Vec<Vec<Interval>> {
         net::certified_coords(&self.control)
+    }
+
+    /// The weights as certification enclosures, beside
+    /// [`Self::certified_coords`].
+    pub fn certified_weights(&self) -> Vec<Interval> {
+        net::certified_weights(self.weights.values())
     }
 }
 

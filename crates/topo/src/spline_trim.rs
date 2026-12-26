@@ -535,7 +535,7 @@ pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Opt
     if pu == 0 || pv == 0 || nu == 0 || nv == 0 {
         return None;
     }
-    let (control, weights) = (chart.control(), chart.weights());
+    let (control, weights) = (chart.control(), chart.held_weights());
     // A NaN coordinate drops out of this fold, which only places the
     // centre: the net keeps the NaN, so its cells' floors are the poison
     // and their extents NaN, leaves of the walk.
@@ -2167,7 +2167,7 @@ pub(crate) fn bezier_pieces<T: Decide<Value = T>>(
     let row = image
         .control()
         .iter()
-        .zip(image.weights())
+        .zip(image.held_weights())
         .map(|(c, &w)| [(c.x - ou) * w, (c.y - ov) * w, w])
         .collect();
     let control = refined(image.knot_values(), row, &add)?;
@@ -2238,7 +2238,7 @@ pub(crate) fn curve_cells<T: Decide<Value = T>>(
     let (p, origin) = (knots.degree(), *curve.control().first()?);
     let centre = origin - Point3::origin();
     let row = (curve.control().iter())
-        .zip(curve.weights())
+        .zip(curve.held_weights())
         .map(|(&c, &w)| {
             let d = c - origin;
             [d.x * w, d.y * w, d.z * w, w]

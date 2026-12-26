@@ -1217,9 +1217,9 @@ fn chord_length_parameters<T: SpanLocate>(
 /// rather than solving for it and snapping the answer back to `c` — a
 /// silent heal, which would also leave the control points divided by the
 /// pre-snap denominator. A row's lane is decided by `==` on the input's
-/// own bits — its weights' value channel
-/// ([`NurbsCurve3::weights_f64_interim`]): C6 structure selection about
-/// what the caller handed in, never a predicate, never a tolerance. The
+/// own bits — its weights as numbers ([`SpanLocate::point_value`]): C6
+/// structure selection about what the caller handed in, never a
+/// predicate, never a tolerance. The
 /// output weights of a constant-weight row are section 0's weight for
 /// that row (the constant `1` for an integral row), never a solved value.
 ///
@@ -1357,18 +1357,20 @@ fn skin_with<T: SpanLocate>(
             });
         }
     }
-    // Per row: `Some(c)` for a constant-weight row (see the docs).
+    // Per row: `Some(c)` for a constant-weight row (see the docs). A row
+    // with a weight that is not a number is not shown to be one, and is
+    // solved with its weights.
     let constant: Vec<Option<T>> = (0..n)
         .map(|i| {
             let ws: Vec<f64> = sections
                 .iter()
-                .map(|s| s.weights_f64_interim()[i])
-                .collect();
+                .map(|s| s.held_weights()[i].point_value())
+                .collect::<Option<_>>()?;
             geom_core::spline::constant_weight(&ws).map(|c| {
                 if c == 1.0 {
                     T::one()
                 } else {
-                    sections[0].weights()[i]
+                    sections[0].held_weights()[i]
                 }
             })
         })
@@ -1377,7 +1379,7 @@ fn skin_with<T: SpanLocate>(
         .iter()
         .map(|c| {
             let mut row = Vec::new();
-            for ((p, w), lane) in c.control().iter().zip(c.weights()).zip(&constant) {
+            for ((p, w), lane) in c.control().iter().zip(c.held_weights()).zip(&constant) {
                 if lane.is_some() {
                     row.extend(p.to_array());
                 } else {
@@ -2058,7 +2060,7 @@ fn row<'a, T: SpanLocate>(
         RimCurve::Corner(at) => NurbsCurve3::new(
             beside.knot_values().clone(),
             vec![*at; beside.control().len()],
-            beside.weights().to_vec(),
+            beside.held_weights().to_vec(),
         )
         .map(Cow::Owned)
         .map_err(built),
@@ -2180,7 +2182,7 @@ fn pin_strips<T: SpanLocate>(
         };
         let mut control = c.control().to_vec();
         control[at] = p;
-        NurbsCurve3::new(c.knot_values().clone(), control, c.weights().to_vec())
+        NurbsCurve3::new(c.knot_values().clone(), control, c.held_weights().to_vec())
             .map(RimCurve::Side)
             .map_err(built)
     };
@@ -2347,7 +2349,7 @@ fn section_slab<T: SpanLocate>(
     let two = core::num::NonZeroUsize::MIN.saturating_add(1);
     let knots_v =
         geom_core::spline::Knots::new(vec![(T::zero(), two), (T::one(), two)], 1).map_err(built)?;
-    let rows = |c: &NurbsCurve3<T>, i: usize| (c.control()[i], c.weights()[i]);
+    let rows = |c: &NurbsCurve3<T>, i: usize| (c.control()[i], c.held_weights()[i]);
     let (control, weights) = (0..n)
         .flat_map(|i| [rows(&lower, i), rows(&upper, i)])
         .unzip();

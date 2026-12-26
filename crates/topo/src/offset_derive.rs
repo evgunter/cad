@@ -861,7 +861,7 @@ fn normal_in_plane_along<T: Decide>(
         ),
     };
     let row = |r: usize| r * nv..(r + 1) * nv;
-    let (ctl, w) = (net.control(), net.weights_f64_interim());
+    let (ctl, w) = (net.control(), net.point_weights()?);
     let mut sense = None;
     ctl[row(first)]
         .iter()
@@ -898,7 +898,7 @@ fn translates_along<T: Decide>(
 ) -> Option<MarginDiag> {
     let zero_as = |name, value| held_zero_as(name, value, band);
     let (nu, nv) = wall.control_counts();
-    let (ctl, w) = (wall.control(), wall.weights_f64_interim());
+    let (ctl, w) = (wall.control(), wall.point_weights()?);
     // `at(i, j)` reads the net with `j` the axis the translation runs.
     let along = |at: &dyn Fn(usize, usize) -> usize, (ni, nj): (usize, usize)| {
         let mut zero: Option<MarginDiag> = None;

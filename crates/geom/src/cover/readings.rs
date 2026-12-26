@@ -492,7 +492,7 @@ fn piece_nets<T: SpanLocate>(
         let homogeneous: Vec<[T; 4]> = span
             .window()
             .map(|i| {
-                let (w, c) = (spline.weights()[i], spline.control()[i]);
+                let (w, c) = (spline.held_weights()[i], spline.control()[i]);
                 [c.x * w, c.y * w, c.z * w, w]
             })
             .collect();

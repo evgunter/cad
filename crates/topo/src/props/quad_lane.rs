@@ -1246,15 +1246,15 @@ struct RectanglePatch {
 impl RectanglePatch {
     /// The patch net the rectangle lane reads: `payload`'s knots and
     /// weights over this control net.
-    fn net<'p, T: Decide>(
+    fn net<'p, T: geom_core::CertifiedBounds>(
         &'p self,
         payload: &'p geom::NurbsSurface<T>,
     ) -> Result<PatchNet<'p>, PropsError> {
-        PatchNet::new(
+        PatchNet::enclosed(
             payload.knots_u_f64_interim(),
             payload.knots_v_f64_interim(),
             &self.control,
-            payload.weights_f64_interim(),
+            &payload.certified_weights(),
         )
     }
 }
@@ -1939,11 +1939,11 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
         chart.control().iter().map(|p| [p.x, p.y, p.z]).collect(),
         centre,
     );
-    let net = PatchNet::new(
+    let net = PatchNet::enclosed(
         chart.knots_u_f64_interim(),
         chart.knots_v_f64_interim(),
         &control,
-        chart.weights_f64_interim(),
+        &chart.certified_weights(),
     )?;
     let mut rest = chords.as_slice();
     let mut start = 0;
@@ -2120,6 +2120,12 @@ fn loop_chords<T: Decide + Bounds + CertifiedEnclosure>(
                                image at them",
                     });
                 };
+                let Some(weights) = image.point_weights() else {
+                    return Err(PropsError::QuadratureUnsupported {
+                        what: "a net trim image whose weights are no single numbers — the \
+                               trimmed lane reads an image of one constant weight",
+                    });
+                };
                 let piece = TrimPiece::new(
                     image.knots_f64_interim().clone(),
                     image
@@ -2127,7 +2133,7 @@ fn loop_chords<T: Decide + Bounds + CertifiedEnclosure>(
                         .iter()
                         .map(|p| (ring(p.x) + du, ring(p.y) + dv))
                         .collect(),
-                    image.weights_f64_interim().to_vec(),
+                    weights.to_vec(),
                 )?;
                 Some(piece.over((r0, r1))?)
             }

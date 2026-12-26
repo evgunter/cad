@@ -47,11 +47,13 @@
 //!
 //! # C6 and the refusal posture
 //!
-//! Structure (knots, weights, degrees, binomials) is `f64`; everything
+//! Structure (knots, degrees, binomials) is `f64`; everything
 //! coefficient-valued is [`Interval`]. Checkable structural errors
 //! at the entry points are typed refusals; anything downstream (zero
 //! axis, degenerate weights) refuses the bound, which fails every
 //! `≤ ε` comparison (D4 ¶2).
+
+use std::borrow::Cow;
 
 use super::hull::SplineCoeffs;
 use super::knots::{KnotVector, SplineError};
@@ -128,6 +130,24 @@ impl core::fmt::Display for ComposeError {
 
 impl core::error::Error for ComposeError {}
 
+/// Weights that are numbers, as the enclosures a composite reads.
+///
+/// # Errors
+///
+/// [`ComposeError::Structure`] for a count that is not `control`, then for
+/// the first weight that is not positive and finite, named as the number
+/// it is.
+fn points(weights: &[f64], control: usize) -> Result<Vec<Interval>, ComposeError> {
+    if weights.len() != control {
+        return Err(ComposeError::Structure(SplineError::WeightCountMismatch {
+            weights: weights.len(),
+            control,
+        }));
+    }
+    crate::spline::check_weight_values(weights).map_err(ComposeError::Structure)?;
+    Ok(weights.iter().map(|&w| Interval::point(w)).collect())
+}
+
 /// A NURBS curve in certification form: its structure plus its control
 /// coordinates — the data-in shape every composite consumes. `coords[d][i]`
 /// is the `d`-th coordinate of control point `i` as a certification enclosure (a plain
@@ -136,13 +156,11 @@ impl core::error::Error for ComposeError {}
 #[derive(Clone, Debug)]
 pub struct CurveCertData<'a> {
     kv: &'a KnotVector,
-    weights: &'a [f64],
+    weights: Cow<'a, [Interval]>,
     coords: &'a [Vec<Interval>],
     extra: &'a [f64],
 }
 
-// `!(w > 0)` is deliberate (NaN-catching): see `algebra::check_weights`.
-#[allow(clippy::neg_cmp_op_on_partial_ord)]
 impl<'a> CurveCertData<'a> {
     /// Validated construction: weight count/positivity/finiteness and
     /// per-channel coordinate counts against the knot vector. The
@@ -154,7 +172,30 @@ impl<'a> CurveCertData<'a> {
     /// [`ComposeError::Structure`] naming the exact violation.
     pub fn new(
         kv: &'a KnotVector,
-        weights: &'a [f64],
+        weights: &[f64],
+        coords: &'a [Vec<Interval>],
+    ) -> Result<Self, ComposeError> {
+        let weights = points(weights, kv.control_count())?;
+        Self::checked(kv, Cow::Owned(weights), coords)
+    }
+
+    /// [`Self::new`] at **weights held as enclosures**, each strictly positive
+    /// at both ends, so for every member of a box.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::new`].
+    pub fn enclosed(
+        kv: &'a KnotVector,
+        weights: &'a [Interval],
+        coords: &'a [Vec<Interval>],
+    ) -> Result<Self, ComposeError> {
+        Self::checked(kv, Cow::Borrowed(weights), coords)
+    }
+
+    fn checked(
+        kv: &'a KnotVector,
+        weights: Cow<'a, [Interval]>,
         coords: &'a [Vec<Interval>],
     ) -> Result<Self, ComposeError> {
         let n = kv.control_count();
@@ -164,7 +205,7 @@ impl<'a> CurveCertData<'a> {
                 control: n,
             }));
         }
-        crate::spline::check_weight_values(weights).map_err(ComposeError::Structure)?;
+        crate::spline::check_weight_enclosures(&weights).map_err(ComposeError::Structure)?;
         for ch in coords {
             if ch.len() != n {
                 return Err(ComposeError::Structure(SplineError::ControlCountMismatch {
@@ -233,7 +274,7 @@ impl<'a> CurveCertData<'a> {
 
     /// `W_i = w_i`.
     fn weight(&self, i: usize) -> Interval {
-        Interval::point(self.weights[i])
+        self.weights[i]
     }
 
     /// The unshifted `w_i·x_d,i`. Caller guarantees `d < dims()`.
@@ -1192,11 +1233,30 @@ impl<'a> ComposedCurve<'a> {
     /// unless there are three coordinate channels.
     pub fn new(
         kv: &'a KnotVector,
-        weights: &'a [f64],
+        weights: &[f64],
         coords: &'a [Vec<Interval>],
         surface: &'a CanonicalSurface,
     ) -> Result<Self, ComposeError> {
-        let data = CurveCertData::new(kv, weights, coords)?;
+        Self::of(CurveCertData::new(kv, weights, coords)?, surface)
+    }
+
+    /// [`Self::new`] at weights held as enclosures
+    /// ([`CurveCertData::enclosed`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::new`].
+    pub fn enclosed(
+        kv: &'a KnotVector,
+        weights: &'a [Interval],
+        coords: &'a [Vec<Interval>],
+        surface: &'a CanonicalSurface,
+    ) -> Result<Self, ComposeError> {
+        Self::of(CurveCertData::enclosed(kv, weights, coords)?, surface)
+    }
+
+    fn of(data: CurveCertData<'a>, surface: &'a CanonicalSurface) -> Result<Self, ComposeError> {
+        let kv = data.kv;
         let channels = data.homogeneous()?;
         let spans = ComposedSpans::on(kv, &channels, &pieces_of(kv, &[]), surface);
         Ok(Self {
@@ -2513,6 +2573,54 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// **A composite over weights held as enclosures holds every member's**:
+    /// each weight anywhere in its bracket, the member's own composite lies
+    /// inside. Point brackets give the numbers' composite bit for bit, and a
+    /// bracket that reaches zero is refused by its lower end.
+    #[test]
+    fn a_composite_over_wide_weights_holds_its_members() {
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0], 2).unwrap();
+        let at = |x: f64| Interval::point(x);
+        let coords: Vec<Vec<Interval>> = [
+            [0.0, 1.0, 2.0, 3.0],
+            [1.0, -0.5, 0.7, 0.2],
+            [0.3, 0.1, -0.4, 0.9],
+        ]
+        .map(|c| c.map(at).to_vec())
+        .to_vec();
+        let nominal = [1.0, 0.7, 1.3, 0.9];
+        let ends = |spans: &[Interval]| -> Vec<(f64, f64)> {
+            spans.iter().map(|s| (s.lo(), s.hi())).collect()
+        };
+        let numbers = CurveCertData::new(&kv, &nominal, &coords).unwrap();
+        let points = nominal.map(at);
+        let same = CurveCertData::enclosed(&kv, &points, &coords).unwrap();
+        let wide = nominal.map(|w| Interval::from_bounds(0.9 * w, 1.1 * w));
+        let boxed = CurveCertData::enclosed(&kv, &wide, &coords).unwrap();
+        for d in 0..3 {
+            let own = numbers.coordinate_spans(d).1;
+            assert_eq!(ends(&own), ends(&same.coordinate_spans(d).1));
+            let held = ends(&boxed.coordinate_spans(d).1);
+            for k in 0..16_u32 {
+                let corner: [f64; 4] =
+                    core::array::from_fn(|i| nominal[i] * if k >> i & 1 == 0 { 0.9 } else { 1.1 });
+                let member = CurveCertData::new(&kv, &corner, &coords).unwrap();
+                for (m, h) in ends(&member.coordinate_spans(d).1).iter().zip(&held) {
+                    // The member's own bracket is rounded outward past its
+                    // values, by less than this.
+                    assert!(h.0 <= m.0 + 1e-14 && m.1 - 1e-14 <= h.1, "{m:?} in {h:?}");
+                }
+            }
+        }
+        let mut reaches_zero = wide;
+        reaches_zero[2] = Interval::from_bounds(0.0, 1.0);
+        assert!(matches!(
+            CurveCertData::enclosed(&kv, &reaches_zero, &coords),
+            Err(ComposeError::Structure(SplineError::NonPositiveWeight { index: 2, weight }))
+                if weight == 0.0
+        ));
     }
 
     #[test]

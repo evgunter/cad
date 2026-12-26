@@ -294,8 +294,8 @@ mod interval_probes {
                 );
             }
             assert_eq!(
-                ci.weights_f64_interim(),
-                c.weights_f64_interim(),
+                ci.point_weights(),
+                c.point_weights(),
                 "{name}: weights moved"
             );
             assert_eq!(

@@ -1351,7 +1351,7 @@ fn chart_key(net: &geom::surfaces::NurbsSurface<Interval>) -> Vec<u64> {
         net.control()
             .iter()
             .flat_map(|p| [p.x, p.y, p.z])
-            .chain(net.weights().iter().copied())
+            .chain(net.held_weights().iter().copied())
             .flat_map(ends),
     );
     key
@@ -2346,7 +2346,7 @@ mod tests {
             member.knot_values_u().clone(),
             member.knot_values_v().clone(),
             control,
-            member.weights().to_vec(),
+            member.held_weights().to_vec(),
         )
         .unwrap();
         for resolution in CellResolution::LADDER {
@@ -2494,7 +2494,7 @@ mod tests {
             still
                 .map(|p| geom_core::Point3::new(moves(p.x), moves(p.y), moves(p.z)))
                 .to_vec(),
-            shell.weights().to_vec(),
+            shell.held_weights().to_vec(),
         )
         .unwrap();
         let cells = ChartArmCells::at_own_count(&moving).unwrap();

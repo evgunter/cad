@@ -186,7 +186,8 @@ mod tests {
                 arc.knots.clone(),
                 arc.control.clone(),
                 carrier
-                    .weights_f64_interim()
+                    .point_weights()
+                    .unwrap()
                     .iter()
                     .map(|w| S::from_f64(*w))
                     .collect(),

@@ -88,7 +88,7 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge() {
         let (lofted, decisions) = record(|| loft::<S>(S::param(symbol, b0)));
         let wall = arc_wall(&lofted);
         let weights: Vec<Option<u64>> = wall
-            .weights()
+            .held_weights()
             .iter()
             .map(|w| revalue(w.node(), &at_b1).map(f64::to_bits))
             .collect();
@@ -257,7 +257,7 @@ fn a_loft_joint_and_a_cut_inside_a_sub_arc_are_functions_of_the_bulge() {
                     other => panic!("a lofted wall is a NURBS surface, got {other:?}"),
                 };
                 let weights: Vec<Option<f64>> = wall
-                    .weights()
+                    .held_weights()
                     .iter()
                     .map(|w| revalue(w.node(), &at_b1))
                     .collect();
@@ -305,7 +305,7 @@ fn a_lofted_arc_walls_weight_carries_the_bulges_derivative() {
     use geom_core::Dual64;
     let b = 0.2;
     let wall = arc_wall(&loft(Dual64::variable(b)));
-    let w = wall.weights()[pole(&wall, 1, 0)];
+    let w = wall.held_weights()[pole(&wall, 1, 0)];
     let want = -(2.0 * b.atan()).sin() * 2.0 / (1.0 + b * b);
     assert!(
         (w.deriv - want).abs() <= 1e-12,
@@ -1050,7 +1050,7 @@ fn make_compatible_at_interval_runs_the_knot_algebra_homogeneous() {
         })
         .collect();
     assert_eq!(got, want, "the elevated line's poles");
-    for w in elevated.weights() {
+    for w in elevated.held_weights() {
         assert_eq!(
             (w.lo(), w.hi()),
             (1.0, 1.0),
@@ -1232,7 +1232,7 @@ fn wall_values<
                 for p in n.control() {
                     out.extend([f(p.x), f(p.y), f(p.z)]);
                 }
-                out.extend(n.weights().iter().map(|w| f(*w)));
+                out.extend(n.held_weights().iter().map(|w| f(*w)));
                 out.extend(n.knot_values_v().values().iter().map(|k| f(*k)));
             }
             other => panic!("a lofted wall is a NURBS surface, got {other:?}"),
@@ -1325,7 +1325,7 @@ fn a_mixed_strips_skin_re_values_its_parameters_and_merged_knots() {
         for p in n.control() {
             got.extend([p.x, p.y, p.z].map(re));
         }
-        got.extend(n.weights().iter().map(|w| re(*w)));
+        got.extend(n.held_weights().iter().map(|w| re(*w)));
         got.extend(n.knot_values_v().values().iter().map(|k| re(*k)));
         got
     });
@@ -1413,7 +1413,7 @@ fn a_placement_in_t_stays_a_function_of_its_parameter() {
             panic!("a swept wall is a NURBS surface");
         };
         assert!(
-            n.weights().iter().all(|w| w.deriv == 0.0),
+            n.held_weights().iter().all(|w| w.deriv == 0.0),
             "no swept weight moves with the start frame's height"
         );
     }

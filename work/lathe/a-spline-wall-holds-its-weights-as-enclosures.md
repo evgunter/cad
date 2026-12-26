@@ -34,20 +34,21 @@ Main's walls, the door open for weights, on `86366678bd` and never pushed. Secon
 
 **(a) The readers take enclosed weights, and the door stays shut.** Every `f64` result is main's bit for bit.
 
-- `CurveCertData`, `SurfaceCertData`, `ComposedCurve`, `CarrierNet` and `PatchNet` take a weight as an `Interval`. Today each takes an `f64` and turns it into an `Interval` point at once.
-- **A forgotten reader does not compile.** `weights_f64_interim` is deleted. `point_weights()` answers an `Option`, so a reader that means something at points alone writes its refusal. `weights()` hands out a `HeldWeight<T>` with two uses: a product with a point or a basis value, and its enclosure. It has no equality, no lower end and no difference.
-- **The mark "one column for the whole wall"** is set where the skin writes one column to every row, and carried by the operations that keep it. It answers whether the weights are constant along `v`. Equal brackets do not: two members of one bracket may differ.
+- `CurveCertData`, `SurfaceCertData`, `ComposedCurve`, `CarrierNet` and `PatchNet` take a weight as an `Interval`. `new` still takes numbers.
+- **A forgotten reader does not compile.** `weights_f64_interim` is deleted, and `weights()` is on an `f64` carrier alone. A generic reader says which it means: `held_weights()`, the scalar's own, for arithmetic; `certified_weights()`, enclosures, for certification; `point_weights()`, an `Option`, for a reader that compares weights and so writes its refusal. `PatchNet` hands out no lower end.
 - These pass a refusal on: `interior_iso_u`, `offset_derive` (two readers), a line seam on a rational column, a trim image, `quotient_weights`, the surface's knot operations.
 
 **(b) The door lifts for weights.**
 
 - **The seam's shared row** (`seam_envelope`): where the two weight rows are not one held column, its hull charges their difference, `2·max|b − x|·max|w − w'| / min w'`, with `x` a point of the net.
 - **An arc rim's stated `ends`** against its column's (`iso_arc_envelope`): the difference moves the place on the row by at most a quarter of its share of the least weight, metered by the wall's stretch.
+- **The mark "one column for the whole wall"** is set where the skin writes one column to every row, and carried by the operations that keep it. It answers whether the weights are constant along `v`. Equal brackets do not: two members of one bracket may differ.
 - The volume takes the exact inner rule by the mark, and without it the lane for weights that vary both ways.
 - **A loft builds one kind of wall at every scalar.** On `lathe/loft-exact-wall` the skin counts a strip's distinct weights by comparing values, which a wide one always fails, so equal arcs count apart and the wall's degree differs from `f64`'s. It counts by the mark.
 - The rows that pin `CarrierWeightNotAPoint` ask what they name again: ten files in `sweep`, `editor-core` and `demos/tour`. The fixture of points goes where only weights kept it (`the-point-carrier-fixture-goes-when-the-carriers-door-lifts`).
+- A row on the seam rows of `props/quad/cover.rs`. They compare brackets, and the one row kept encloses both laps' weights, so each lap's spans enclose their own member.
 
-Not settled: the seam rows in `props/quad/cover.rs`, which compare brackets. The two charges are derived by hand and have no row yet.
+Not settled: the two charges are derived by hand and have no row yet.
 
 ## Still refused after it
 
@@ -57,4 +58,4 @@ More than v-degree + 1 sections at v-degree 2 or above: an averaged knot is a ro
 
 - A loft with an arc in its sections builds, passes tier 3 and is measured under a box that does not touch the arc, at `Interval` and `Sym<Interval>`.
 - `an_arc_loft_refuses_the_root_under_a_box_elsewhere` certifies.
-- Nothing reads a weight as one number without a refusal beside it.
+- Nothing reads a weight as one number without a refusal beside it: by the accessors' types where they can say so, and for `held_weights()` by the gate `wide-weight-readers.sh`, whose register says for each file what it does with a wide one.

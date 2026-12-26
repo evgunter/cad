@@ -1173,8 +1173,8 @@ fn rational_cells(
 
 /// The weights the quotient statement reads `n` with: at unit scale (the
 /// same surface, with range for the weight powers, `W³` here, at either
-/// end of the `f64` range), its licence checked. A carrier's weights are
-/// points whatever its control points stand for.
+/// end of the `f64` range), its licence checked. A net with a weight that
+/// is no single number is refused.
 ///
 /// # Errors
 ///
@@ -1191,9 +1191,9 @@ fn quotient_weights(n: &NurbsSurface<Interval>) -> Result<Vec<f64>, PatchBoundEr
     // The licence, on f64 STRUCTURE: `NurbsSurface::new` refuses these at
     // the door; re-checked here so THIS bound never reads an unproven
     // weight.
-    // A weight that is no point reads NaN, which the regime refuses.
+    // A weight that is no number reads NaN, which the regime refuses.
     let point = |w: &Interval| w.ends().and_then(Ends::point).unwrap_or(f64::NAN);
-    let weights: Vec<f64> = n.weights().iter().map(point).collect();
+    let weights: Vec<f64> = n.held_weights().iter().map(point).collect();
     if !weights
         .iter()
         .all(|w| geom_core::spline::weight_in_regime(*w))

@@ -676,7 +676,7 @@ impl<T: Decide> Cut<T> {
         if pu == 0 || pv == 0 || nu == 0 || nv == 0 {
             return None;
         }
-        let (control, weights) = (chart.control(), chart.weights());
+        let (control, weights) = (chart.control(), chart.held_weights());
         // Moved about the centre and out to homogeneous form.
         let homogeneous = |k: usize| -> Control<T> {
             let (p, w) = (control[k], weights[k]);

@@ -14,7 +14,7 @@ shape on a curve, at `crates/geom-brep/src/ssi/certify.rs`.
 
 - `refined_net(kv, weights, coords: &[Vec<Interval>])` takes a
   carrier's parts — the only caller, `box_chain`, hands it
-  `carrier.knots_f64_interim()`, `carrier.weights_f64_interim()` and
+  `carrier.knots_f64_interim()`, `carrier.certified_weights()` and
   `carrier.certified_coords()` of one `NurbsCurve3` — and relates them
   by count alone: `coords` is refused when it is not three channels, and
   a channel of the wrong length "comes back refused, entry by entry"

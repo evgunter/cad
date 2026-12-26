@@ -473,7 +473,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             .collect();
         let lifted: Vec<Hom> = points
             .iter()
-            .zip(self.weights())
+            .zip(self.held_weights())
             .map(|(q, w)| {
                 let w = lift(*w);
                 [q[0] * w, q[1] * w, q[2] * w, w]

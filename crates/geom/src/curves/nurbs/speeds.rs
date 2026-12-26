@@ -276,7 +276,7 @@ mod tests {
     /// net, each cut here.
     fn length_over_all_pieces<T: SpanLocate>(c: &NurbsCurve3<T>, lo: T, hi: T) -> T {
         let points: Vec<[T; 3]> = c.control().iter().map(|p| [p.x, p.y, p.z]).collect();
-        let weights = c.is_rational().then_some(c.weights());
+        let weights = c.is_rational().then_some(c.held_weights());
         let held = c.knot_values().values();
         spline::speed_pieces_by_span(c.knot_values(), &points, weights, SPEED_PIECE_SPLITS)
             .unwrap()

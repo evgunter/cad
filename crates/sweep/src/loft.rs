@@ -1305,7 +1305,7 @@ fn sub_arc_walls<T: geom_core::spline::SpanLocate>(
             let knots_u = geom_core::spline::Knots::new(piece, p).map_err(seam)?;
             let at = (column(a)..=column(b)).flat_map(|iu| (0..nv).map(move |iv| iu * nv + iv));
             let control = at.clone().map(|i| wall.control()[i]).collect();
-            let weights = at.map(|i| wall.weights()[i]).collect();
+            let weights = at.map(|i| wall.held_weights()[i]).collect();
             NurbsSurface::new(knots_u, wall.knot_values_v().clone(), control, weights)
                 .map(Arc::new)
                 .map_err(seam)

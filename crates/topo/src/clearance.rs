@@ -14236,7 +14236,7 @@ mod support_rows {
         let middle = core::f64::consts::FRAC_1_SQRT_2;
         let walked = net.fixture_at(|x: Interval| if x.lo() == middle { trv(middle) } else { x });
         assert!(
-            walked.weights().iter().any(|w| !w.is_certified()),
+            walked.held_weights().iter().any(|w| !w.is_certified()),
             "the middle weights do not certify"
         );
         let walked = Surface::Nurbs(Arc::new(walked));

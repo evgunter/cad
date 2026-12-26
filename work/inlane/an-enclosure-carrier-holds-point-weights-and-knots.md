@@ -140,7 +140,7 @@ Option A, framed as a correction rather than a permission (fork-log row
   - A carrier and the fit refuse a wide breakpoint typed (`CarrierKnotNotAPoint`) until their readers move.
 - **S2, weights (staged as S1, the orchestrator's ruling (A)):**
   - `Weights<T>` holds weights, certified strictly positive for every member (`WeightSignUndecided` with its margin).
-  - `weights_f64_interim` refuses loud, and the gate counts it.
+  - `weights_f64_interim` refuses loud, and the gate counts it. (Gone since PR 11245: `weights()` is on an `f64` carrier alone, `point_weights()` answers `None` at a weight that is no number, and `scripts/gates/wide-weight-readers.counts` lists who reads `held_weights()`.)
   - The carrier door refuses a wide weight as `CarrierWeightNotAPoint` (renamed from `WeightNotAPoint`) until S4/S5 move the knot algebra and the certificates.
   - Also in S2:
     - the gate counts the f64 knot and weight holders;

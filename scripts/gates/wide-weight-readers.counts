@@ -1,0 +1,28 @@
+# Who reads a carrier's held weights, and what each does with one that is
+# an interval (`wide-weight-readers.sh`): file, number of calls, one line.
+# "Products and sums" is (w·P, w) carried through blossoms, basis sums and
+# one division by the weight: every step encloses every member.
+crates/geom-brep/src/contact.rs 3 products and sums; a boundary row's own weights, copied
+crates/geom-brep/src/curve_face/composite/walk.rs 1 products and sums
+crates/geom-brep/src/curve_face/spline_face.rs 1 copied to both sides of the ruled sheet
+crates/geom-brep/src/edge_nurbs.rs 1 one weight copied, after constant_weight() answered: never an interval
+crates/geom-brep/src/intersect/section_bounds.rs 1 products and sums over its enclosure
+crates/geom-brep/src/nurbs_iso.rs 4 a boundary row's own weights, copied; an interior row compares through point_weights() and refuses, naming the weight
+crates/geom-brep/src/offset_meters.rs 1 a memo key by both ends: no claim about the value
+crates/geom-brep/src/one_net.rs 4 two nets' weights are one where their difference is decided zero, else not one basis; least and greatest are bounds; products and sums
+crates/geom-brep/src/patch_bound.rs 1 reads as NaN, which the weight regime refuses
+crates/geom-brep/src/pcurve_cache.rs 4 joint weights are one value where the difference is exactly zero, else the image states them; a sub-arc's ratio is taken as it is held and decided by its margin; a seam carrier's are each positive for every member or refused
+crates/geom-brep/src/pcurve_cache/projected.rs 4 products and sums; the least weight is a bound
+crates/geom-brep/src/pcurve_cache/rate.rs 1 products and sums
+crates/geom-brep/src/pcurve_cache/spline_incidence.rs 1 products and sums
+crates/geom-brep/src/props/quad/cover.rs 2 its enclosure, copied; the two rows of a seam pass by equal ends, and the row kept encloses the weights of the lap on each side
+crates/geom-brep/src/props/rational_rim.rs 1 products and sums
+crates/geom-brep/src/ssi/certify.rs 1 products and sums over its enclosure
+crates/geom-brep/src/ssi/enclose.rs 4 products and sums over its enclosure; the compensated point answers None at one that is no number
+crates/geom/src/cover/readings.rs 1 products and sums
+crates/geom/src/curves/nurbs.rs 2 products and sums
+crates/geom/src/surfaces/inversion.rs 1 products and sums over its enclosure
+crates/geom/src/surfaces/nearest.rs 1 products and sums over its enclosure
+crates/sweep/src/loft.rs 1 copied to the piece between two joints
+crates/sweep/src/skin.rs 6 a row is constant across the sections by its numbers alone, else solved with its weights; copied beside a corner, on pinned knots and into a slab's two rows
+crates/topo/src/spline_trim.rs 3 products and sums; a cell whose weights are not positive for every member is not formed

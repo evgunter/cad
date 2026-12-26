@@ -312,6 +312,26 @@ pub fn check_weight_values(weights: &[f64]) -> Result<(), SplineError> {
     Ok(())
 }
 
+/// Every weight's enclosure in [`weight_in_regime`] at both its ends, so
+/// every weight it holds is, or the first that is not, named as
+/// [`check_weight_values`] names one: by its lower end, or its upper where
+/// that alone is outside. An enclosure that certifies nothing is named NaN.
+///
+/// # Errors
+///
+/// As above, at the offending index.
+pub fn check_weight_enclosures(weights: &[crate::Interval]) -> Result<(), SplineError> {
+    use crate::Bounds as _;
+    for (index, weight) in weights.iter().enumerate() {
+        let (lo, hi) = weight
+            .ends()
+            .map_or((f64::NAN, f64::NAN), crate::Ends::pair);
+        check_weight_value(index, lo)?;
+        check_weight_value(index, hi)?;
+    }
+    Ok(())
+}
+
 /// One weight in [`weight_in_regime`], or its refusal at `index`:
 /// [`SplineError::NonPositiveWeight`] for zero, negative and NaN,
 /// [`SplineError::NonFiniteWeight`] for `+∞`. The one spelling of a

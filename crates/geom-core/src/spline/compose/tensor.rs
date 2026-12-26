@@ -149,6 +149,8 @@
 //! weights, a zero-touching denominator) refuses the
 //! bound, which fails every `≤ ε` comparison (D4 ¶2).
 
+use std::borrow::Cow;
+
 use super::super::knots::{KnotVector, SplineError};
 use super::super::net::TensorCoeffs;
 use super::super::range::ParamRange;
@@ -169,13 +171,11 @@ use crate::interval::{Interval, certified_hi, certified_lo, div_up, max_bound, n
 pub struct SurfaceCertData<'a> {
     ku: &'a KnotVector,
     kv: &'a KnotVector,
-    weights: &'a [f64],
+    weights: Cow<'a, [Interval]>,
     coords: &'a [Vec<Interval>],
     closed: [bool; 2],
 }
 
-// `!(w > 0)` is deliberate (NaN-catching): see `algebra::check_weights`.
-#[allow(clippy::neg_cmp_op_on_partial_ord)]
 impl<'a> SurfaceCertData<'a> {
     /// Validated construction: weight count/positivity/finiteness
     /// against the tensor control count `nu·nv`, exactly three
@@ -187,7 +187,32 @@ impl<'a> SurfaceCertData<'a> {
     pub fn new(
         ku: &'a KnotVector,
         kv: &'a KnotVector,
-        weights: &'a [f64],
+        weights: &[f64],
+        coords: &'a [Vec<Interval>],
+    ) -> Result<Self, ComposeError> {
+        let weights = super::points(weights, ku.control_count() * kv.control_count())?;
+        Self::checked(ku, kv, Cow::Owned(weights), coords)
+    }
+
+    /// [`Self::new`] at **weights held as enclosures**, each strictly positive
+    /// at both ends, so for every member of a box.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::new`].
+    pub fn enclosed(
+        ku: &'a KnotVector,
+        kv: &'a KnotVector,
+        weights: &'a [Interval],
+        coords: &'a [Vec<Interval>],
+    ) -> Result<Self, ComposeError> {
+        Self::checked(ku, kv, Cow::Borrowed(weights), coords)
+    }
+
+    fn checked(
+        ku: &'a KnotVector,
+        kv: &'a KnotVector,
+        weights: Cow<'a, [Interval]>,
         coords: &'a [Vec<Interval>],
     ) -> Result<Self, ComposeError> {
         let n = ku.control_count() * kv.control_count();
@@ -197,7 +222,7 @@ impl<'a> SurfaceCertData<'a> {
                 control: n,
             }));
         }
-        crate::spline::check_weight_values(weights).map_err(ComposeError::Structure)?;
+        crate::spline::check_weight_enclosures(&weights).map_err(ComposeError::Structure)?;
         if coords.len() != 3 {
             return Err(ComposeError::DimensionMismatch {
                 dims: coords.len(),
@@ -242,13 +267,11 @@ impl<'a> SurfaceCertData<'a> {
         let channel = |d: usize| {
             let grid = TensorCoeffs::from_fn(self.ku, self.kv, |i, j| {
                 let k = i * nv + j;
-                Interval::point(self.weights[k]) * self.coords[d][k]
+                self.weights[k] * self.coords[d][k]
             });
             PatchSpans::decompose(&grid, &[], &[])
         };
-        let weight = TensorCoeffs::from_fn(self.ku, self.kv, |i, j| {
-            Interval::point(self.weights[i * nv + j])
-        });
+        let weight = TensorCoeffs::from_fn(self.ku, self.kv, |i, j| self.weights[i * nv + j]);
         (
             [channel(0), channel(1), channel(2)],
             PatchSpans::decompose(&weight, &[], &[]),
@@ -804,13 +827,13 @@ pub fn surface_curve_residual(
     let homog = |data: &CurveCertData<'_>, d: usize, shift: f64| -> BernsteinSpans {
         let s = Interval::point(shift);
         data.kv.with_coeffs_from_fn(
-            |i| Interval::point(data.weights[i]) * (data.coords[d][i] - s),
+            |i| data.weights[i] * (data.coords[d][i] - s),
             |pair| to_bezier_spans_extra(pair, &merged),
         )
     };
     let weight = |data: &CurveCertData<'_>| -> BernsteinSpans {
         data.kv.with_coeffs_from_fn(
-            |i| Interval::point(data.weights[i]),
+            |i| data.weights[i],
             |pair| to_bezier_spans_extra(pair, &merged),
         )
     };
@@ -833,10 +856,10 @@ pub fn surface_curve_residual(
     let schan: Vec<TensorSpans> = (0..3)
         .map(|d| {
             let c = Interval::point(center[d]);
-            lift(&|i| Interval::point(surface.weights[i]) * (surface.coords[d][i] - c))
+            lift(&|i| surface.weights[i] * (surface.coords[d][i] - c))
         })
         .collect();
-    let swt = lift(&|i| Interval::point(surface.weights[i]));
+    let swt = lift(&|i| surface.weights[i]);
     let surf: [&TensorSpans; 4] = [&schan[0], &schan[1], &schan[2], &swt];
 
     // Per shared t-span: the parameter window, the cells it touches,

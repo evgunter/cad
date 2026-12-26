@@ -3154,7 +3154,7 @@ fn edge_piece<T: SpanLocate>(
             //   edge's parameter enclosure, a computed value entered as a constant (breakpoints
             //   keep their held values)
             let held = carrier.knot_values().restructure(kv, T::from_f64);
-            NurbsCurve3::new(held, control, vec![carrier.weights()[0]; n]).ok()
+            NurbsCurve3::new(held, control, vec![carrier.held_weights()[0]; n]).ok()
         })
         .ok_or_else(malformed)
 }
@@ -4812,7 +4812,8 @@ mod tests {
         assert_eq!(piece.domain(), (a, b));
         assert!(
             piece
-                .weights_f64_interim()
+                .point_weights()
+                .unwrap()
                 .iter()
                 .all(|&x| x.to_bits() == w.to_bits())
         );
