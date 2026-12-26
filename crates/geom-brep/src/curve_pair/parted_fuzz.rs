@@ -335,7 +335,8 @@ fn plain(ovals: &[Oval; 2], band: Band, swap: bool) -> Option<Vec<Said>> {
 
 /// **An arc ends as far off as its curve gets**, where that is less than
 /// twice the escalation: a circle within one whose radius is short of that
-/// ends at its far side.
+/// ends at its far side. One whose far side is in the band has no end and is no
+/// touch: red where an end is not proved.
 #[test]
 fn an_arc_ends_as_far_off_as_its_curve_gets() {
     for eps in [1e-6, 1e-9] {
@@ -349,6 +350,8 @@ fn an_arc_ends_as_far_off_as_its_curve_gets() {
             };
             let within = [round(0.65 * e, left), round(1.7 * e, true)];
             assert_eq!(judge(&within, eps, &plain), 1);
+            let tiny = [round(0.4 * e, left), round(1.7 * e, true)];
+            assert_eq!(judge(&tiny, eps, &plain), 0);
         }
     }
 }
@@ -385,7 +388,9 @@ fn an_arc_stops_short_of_the_next_meeting() {
 /// what its thin tip reads as a root, lies within the stretch of the band that
 /// the touch is of. The arc runs on past it. A needle `23ε` wide by a circle,
 /// and one `43ε` wide whose tip is in a small ellipse's. Red where a candidate
-/// that the curve has not left the band before ends the arc.
+/// that the curve has not left the band before ends the arc. The last needle is
+/// `6ε` wide and is read from its far flank first, which proves no arc: red
+/// where that one stands for the touch.
 #[test]
 fn a_touch_found_twice_ends_no_arc() {
     let oval = |at, along, axes, left| Oval {
@@ -429,6 +434,18 @@ fn a_touch_found_twice_ends_no_arc() {
                 ),
             ],
             eps,
+        ),
+        (
+            [
+                oval(
+                    [-0.00020585319415332906, -7.400211552681511e-10],
+                    [0.9999999999935387, 3.5947996621078266e-6],
+                    (0.00020585599853066385, 3.862726970059567e-12),
+                    false,
+                ),
+                round(1.625335293328e-10, [0.0, -1.625335293328e-10], false),
+            ],
+            1.37e-12,
         ),
     ];
     for (pair, eps) in pairs {
