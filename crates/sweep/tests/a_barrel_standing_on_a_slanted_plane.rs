@@ -588,12 +588,14 @@ fn a_face_out_of_the_plane_or_in_the_near_part_is_not_cleared_by_the_touch() {
 /// touch's near part, and not where the near part reaches it.** A groove
 /// through the slab's whole height parts its near face in two, both on the
 /// one plane. The touch is inside the first, and the groove's far edge,
-/// where the second starts, stands either side of the near part's end.
+/// where the second starts, stands inside the near part or past its end.
+/// Close to the end a direction may part the face from the wall with no
+/// record; the pockets above pin where the end is.
 #[test]
 fn a_second_face_on_the_touched_plane_is_read_off_the_near_part() {
     let barrel = barrel();
     let root = Band::linear(tol()).unwrap().escalate().sqrt();
-    for (from, clear) in [(3.5, false), (4.0, true)] {
+    for (from, clear) in [(2.9, false), (4.0, true)] {
         let along = (2.8 * root, from * root);
         let (slab, tool) = slab_and_block((1.3, 1.5), along, (-2.0, 6.0));
         let cut = body("the groove", topo::subtract(&slab, &tool, tol()));
