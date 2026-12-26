@@ -1944,7 +1944,7 @@ impl<T: Decide> Body<T> {
         (members, last)
     }
 
-    /// The ring every site removes is named by nothing the kill keeps:
+    /// The ring a kill removes is named by nothing the kill keeps:
     /// no half-edge but `members`, the ring's cycle walk (none for an
     /// `Empty` ring), claims it ([`Body::require_run_of`]), and no face
     /// but `face`, which drops it, lists it
@@ -1954,7 +1954,7 @@ impl<T: Decide> Body<T> {
     ///
     /// As those two proofs do: on a tier-1-valid body neither fails.
     #[track_caller]
-    fn require_ring_unnamed(
+    pub(crate) fn require_ring_unnamed(
         &self,
         ring: LoopKey,
         members: impl IntoIterator<Item = HalfEdgeKey>,

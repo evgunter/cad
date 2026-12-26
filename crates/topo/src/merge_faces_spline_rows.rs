@@ -8,21 +8,24 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve};
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Point3, Tol};
+use geom_core::{Affine3, Band, Point3, Tol, Vec3};
 
 use super::{MergeCoplanarError, simply_connected};
 use crate::Body;
+use crate::boolean::{Cell, Contact, ContactRecords};
+use crate::coincidence::{Cited, Cites};
 use crate::construction::{FaceSurface, MefSite, MevSite, Rechart};
-use crate::entity::{FaceKey, HalfEdgeKey, LoopBoundary, VertexKey};
+use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, VertexKey};
 use crate::geometry::SurfaceKey;
 use crate::strut::StrutRefusal;
 use crate::test_support_closed_wall::{barrel, barrel_solid, rim};
-use crate::test_support_fixtures::dome;
+use crate::test_support_fixtures::{brick, dome};
 use crate::test_support_notched_dome::{
     iso, leaving, notched_dome, split_front, strut, unminted_dome,
 };
@@ -108,32 +111,148 @@ fn a_notch_in_an_open_spline_wall_merges_back() {
     assert_eq!(counts(&body), [6, 12, 8], "the domed cube");
 }
 
-/// The body a notch's merge leaves is the domed cube: valid at rest, with
-/// the volume `1 + 1.6/36`.
+/// The body a notch's or an island's merge leaves is the domed cube: valid
+/// at rest, with the volume `1 + 1.6/36`.
 #[test]
-fn a_notch_merged_back_is_the_domed_cube_at_rest() {
+fn a_dome_merged_back_is_the_domed_cube_at_rest() {
     let tol = Tol::witness();
-    let (mut body, _) = notched_dome(tol);
-    body.merge_coplanar_faces(tol).expect("the run merges");
-    let body = crate::finish(crate::Built::of(body), tol).expect("at rest");
-    let read = crate::test_support::volume_at("the domed cube", &body, tol, 1e-4);
-    assert!(read.volume_pad < 1e-3, "{}", read.volume_pad);
-    crate::test_support::assert_volume_near(
-        "the domed cube",
-        read.volume,
-        read.volume_pad,
-        1.0 + 1.6 / 36.0,
-        1e-9,
-    );
+    for (what, mut body) in [
+        ("the notch", notched_dome(tol).0),
+        ("the island", islanded(tol)),
+    ] {
+        body.merge_coplanar_faces(tol).expect("the run merges");
+        assert_eq!(counts(&body), [6, 12, 8], "{what}: the domed cube");
+        let body = crate::finish(crate::Built::of(body), tol).expect("at rest");
+        let read = crate::test_support::volume_at(what, &body, tol, 1e-4);
+        assert!(read.volume_pad < 1e-3, "{what}: {}", read.volume_pad);
+        crate::test_support::assert_volume_near(
+            what,
+            read.volume,
+            read.volume_pad,
+            1.0 + 1.6 / 36.0,
+            1e-9,
+        );
+    }
 }
 
-/// **An island in an open spline wall stays.** Its rim goes edge by edge
-/// until the last, whose two ends are both free: the bridge that would
-/// delete that ring is a line chord, which does not lie in the wall.
+/// A unit brick standing on its corner `(0, 0, 0)`, moved to `at`.
+fn on_its_corner(at: Point3<f64>, tol: Tol) -> Body<f64> {
+    let up = Vec3::new(1.0, 1.0, 1.0) / 3.0_f64.sqrt();
+    let axis = up.cross(Vec3::unit_z());
+    let turn = Affine3::rotation_about_axis(
+        Point3::origin(),
+        axis / axis.norm(),
+        (1.0 / 3.0_f64.sqrt()).acos(),
+    );
+    let brick = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+    let turned = crate::transform_rigid(&brick, &geom_core::test_support::rigid(&turn, tol));
+    let by = geom_core::RigidMotion::translation(at - Point3::origin()).unwrap();
+    crate::transform_rigid(&turned.unwrap(), &by).unwrap()
+}
+
+/// **An island in an open spline wall merges back, and what touched its rim
+/// touches the wall.** The rim goes edge by edge, the last with the ring it
+/// is by then alone, and each of its edges and vertices is held by the wall
+/// after. So the record of a brick standing on a corner of the rim, and one
+/// of a brick standing on the middle of a side of it, are carried as records
+/// with the wall and confirm there.
+///
+/// Red where the last edge of the rim stays in a curved face, and where its
+/// ring's vertex is deleted and not recorded.
 #[test]
-fn an_island_in_an_open_spline_wall_is_left_as_it_stands() {
+fn an_island_in_an_open_spline_wall_merges_back() {
     let tol = Tol::witness();
-    assert_kept(islanded(tol), tol);
+    let band = Band::linear(tol).unwrap();
+    let body = islanded(tol);
+    let [holed, island] = {
+        let holed = body.faces().find(|(_, f)| !f.rings.is_empty()).unwrap().0;
+        let key = body.get_face(holed).unwrap().surface;
+        let other = |&(k, f): &(FaceKey, &crate::Face)| k != holed && f.surface == key;
+        [holed, body.faces().find(other).unwrap().0]
+    };
+    let rim: Vec<EdgeKey> = body
+        .proven_face(island)
+        .half_edges()
+        .into_iter()
+        .map(|h| body.get_half_edge(h).unwrap().edge)
+        .collect();
+    let corners: Vec<VertexKey> = body
+        .proven_face(island)
+        .half_edges()
+        .into_iter()
+        .map(|h| body.get_half_edge(h).unwrap().start)
+        .collect();
+    assert_eq!((rim.len(), corners.len()), (4, 4), "a square's rim");
+    // The rim's edges go in arena order, so this one goes with the ring.
+    let order: Vec<EdgeKey> = body.edges().map(|(k, _)| k).collect();
+    let last = *order.iter().rfind(|e| rim.contains(e)).unwrap();
+    let middle = {
+        let curve = body.proven_edge(last).certified().unwrap();
+        let (t0, t1) = curve.params();
+        curve.carrier().eval(0.5 * (t0 + t1))
+    };
+    // Every corner of the rim takes its turn, since one of them alone is
+    // the lone vertex that goes with the ring.
+    for corner in corners
+        .iter()
+        .map(|&v| Cell::Vertex(v))
+        .chain([Cell::Edge(last)])
+    {
+        let mut body = body.clone();
+        let at = match corner {
+            Cell::Vertex(v) => *body.get_point(body.get_vertex(v).unwrap().point).unwrap(),
+            _ => middle,
+        };
+        let was: Vec<VertexKey> = body.vertices().map(|(k, _)| k).collect();
+        crate::boolean::combine::graft_solids_minted(&mut body, &on_its_corner(at, tol)).unwrap();
+        let foot = body
+            .vertex_points()
+            .find(|(v, p)| !was.contains(v) && (*p - at).norm() < 1e-9)
+            .expect("the brick's foot")
+            .0;
+        let before = counts(&body);
+        let touch = Contact::new(&body, corner, Cell::Vertex(foot)).unwrap();
+        let records: ContactRecords = [Cited::new(touch, Cites::decided(0))].into_iter().collect();
+        let outcome = body.merge_coplanar_faces(tol).expect("the run merges");
+        assert!(outcome.skipped.is_empty(), "{outcome:?}");
+        let [group] = &outcome.groups[..] else {
+            panic!("one run: {outcome:?}")
+        };
+        assert_eq!((group.kept, &group.absorbed[..]), (holed, &[island][..]));
+        let sorted = |mut v: Vec<_>| {
+            v.sort_unstable();
+            v
+        };
+        assert_eq!(sorted(group.killed_edges.clone()), sorted(rim.clone()));
+        assert_eq!(
+            group.killed_vertices.iter().collect::<BTreeSet<_>>(),
+            corners.iter().collect::<BTreeSet<_>>()
+        );
+        assert!(body.get_face(holed).unwrap().rings.is_empty(), "no hole");
+        assert_eq!(
+            counts(&body),
+            [before[0] - 1, before[1] - 5, before[2] - 5],
+            "the rim is gone, and the top's front edge, which the island was \
+             cut from, is joined"
+        );
+        let carried = outcome
+            .carry_contacts(
+                &records,
+                &body,
+                band,
+                <f64 as crate::props::AtRestPolicy>::region_lane(),
+            )
+            .expect("the touch is carried");
+        let pairs: Vec<_> = carried.cell_pairs().collect();
+        let [(a, b)] = pairs[..] else {
+            panic!("one record: {pairs:?}")
+        };
+        assert_eq!(
+            BTreeSet::from([a, b]),
+            BTreeSet::from([Cell::Face(holed), Cell::Vertex(foot)]),
+            "{corner:?} is held by the wall"
+        );
+    }
 }
 
 /// **A closed spline wall keeps its cuts.** The wall's two faces share two
