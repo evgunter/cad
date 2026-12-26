@@ -697,8 +697,8 @@ pub(crate) mod metric {
         // bound from below, so it is past the band or nothing is decided.
         let got = crate::validate::decide_reported(name, margin(d).lower_bound(), r.band)
             .map_err(Refusal::InBand)?;
-        // The slack and the drift may shrink with the box, so they go in as
-        // bounds: a distance that they move into the band was decided, and a
+        // The slack and the drift may shrink with the box, so each goes in as
+        // a bound: a distance that they move into the band was decided, and a
         // smaller slack leaves it so. A slack that no split shrinks (two
         // points that the model leaves apart, what a spline's certificate
         // leaves of its direction) costs the splits down to the budget.

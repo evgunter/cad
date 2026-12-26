@@ -174,16 +174,17 @@ fn kind_is_silent<T: Decide>(
         return Ok(true);
     }
     for surface in faces {
-        if let geom::Surface::Cone { frame, .. } = surface {
-            let axis = geom::Line {
+        let axis = match surface {
+            geom::Surface::Cone { frame, .. } => geom::Line {
                 origin: frame.origin(),
                 dir: frame.axis_unit(),
-            };
-            match cone_point(axis, p, band) {
-                Ok(ConePoint::OffAxis) => {}
-                Ok(ConePoint::Apex) => return Ok(true),
-                Ok(ConePoint::NearAxis) | Err(_) => return Err(UNDECIDED),
-            }
+            },
+            _ => continue,
+        };
+        match cone_point(axis, p, band) {
+            Ok(ConePoint::OffAxis) => {}
+            Ok(ConePoint::Apex) => return Ok(true),
+            Ok(ConePoint::NearAxis) | Err(_) => return Err(UNDECIDED),
         }
     }
     Ok(false)
