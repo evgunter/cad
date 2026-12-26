@@ -41,7 +41,7 @@ use core::f64::consts::PI;
 
 use pncad::document::{
     Axis3, Dimension, Doc, Formula, LoftMatch, LoftSection, LoopProgram, Node, NodeErrorKind,
-    Operand, ProfileDoc, ProfileProgram, RecipeNodeId, Recording, StationMove,
+    ProfileDoc, ProfileProgram, RecipeNodeId, Recording, StationMove,
 };
 use pncad::geom_brep::OffsetFitError;
 use pncad::geom_brep::offset_meters::MeterError;
@@ -133,8 +133,7 @@ fn document(tol: Tol) -> (ProfileDoc, RecipeNodeId) {
 /// placed in the world.
 pub fn gallery_document(tol: Tol) -> ProfileDoc {
     let (doc, adapter) = document(tol);
-    let placed = crate::world::place_in_world(&doc, adapter, tol);
-    crate::world::set_product(&placed.doc, &[Operand::Node(placed.placement)], tol)
+    crate::world::product_in_world(&doc, adapter, tol).expect("the adapter is placed")
 }
 
 /// The volume between a square of side `a` and a circle of radius `r`, a

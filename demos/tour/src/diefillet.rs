@@ -51,14 +51,13 @@ use pncad::document::{
 };
 use pncad::prelude::{
     CancelToken, CurveKind, CurveKindSet, DEG, Dimension, Doc, DocEdit, EditError, EntityKind,
-    EvalOptions, Evaluation, Formula, GeomPred, LoopProgram, MM, NamePat, Node, ProfileProgram,
-    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Selector, SurfaceKind,
-    SurfaceKindSet, WrittenLength, all_edges, apply, evaluate, select_where,
+    EvalOptions, Formula, GeomPred, LoopProgram, MM, NamePat, Node, ProfileProgram, ProgramArcData,
+    ProgramStep, ProgramTarget, RecipeNodeId, Selector, SurfaceKind, SurfaceKindSet, WrittenLength,
+    all_edges, apply, select_where,
 };
 use pncad::topo::Body;
 
-use crate::scalar::Scalar;
-use crate::world::{on_axis, prism, product_in_world};
+use crate::world::{body_of, evaluated, on_axis, prism, product_in_world};
 use crate::{SceneBody, TourStop, View};
 use pncad::document::Orientation;
 use pncad::geom_core::{Tol, Vec3};
@@ -231,11 +230,6 @@ struct Die {
     rims: usize,
 }
 
-fn eval(doc: &Doc<ProfileProgram>, tol: Tol) -> Evaluation<f64> {
-    evaluate::<f64>(doc, None, &CancelToken::new(), &EvalOptions::default(), tol)
-        .expect("nothing stops the run")
-}
-
 /// **The die's SOURCE SOLID**, as recipe nodes: the sharp cube
 /// `[0, L]³`, and the cube with its 21 pips cut ([`pipped_node`]).
 /// Everything above the blends — which is the stage BOTH dice start
@@ -243,7 +237,7 @@ fn eval(doc: &Doc<ProfileProgram>, tol: Tol) -> Evaluation<f64> {
 /// so the two panels differ in the verb and in nothing else.
 fn cube_node(rec: &mut Recording<'_, ProfileProgram>) -> Result<RecipeNodeId, Box<dyn Error>> {
     let square = LoopProgram::polygon([(0.0, 0.0), (L, 0.0), (L, L), (0.0, L)])?;
-    Ok(prism(rec, square, len(L))?)
+    Ok(prism(rec, vec![square], len(L))?)
 }
 
 /// The 21 pips, cut from `cube` in one certified group operation —
@@ -338,8 +332,8 @@ pub fn source_bodies(tol: Tol) -> (Body<f64>, Body<f64>) {
         Ok((rec.finish()?.doc, cube, pipped))
     };
     let (doc, cube, pipped) = source().expect("the die's source solid is written");
-    let ev = eval(&doc, tol);
-    (body_at(&ev, cube, tol), body_at(&ev, pipped, tol))
+    let ev = evaluated(&doc, tol);
+    (body_of(&ev, cube, tol), body_of(&ev, pipped, tol))
 }
 
 /// Builds the die document, materializing each blend's edge set
@@ -360,7 +354,7 @@ fn build(tol: Tol) -> Result<Die, Box<dyn Error>> {
 
     // ---- the blank: EVERY edge of the cube, at one radius ----
     // No predicate needed — "all of them" has its own door.
-    let all_twelve = all_edges(&eval(rec.doc(), tol), cube);
+    let all_twelve = all_edges(&evaluated(rec.doc(), tol), cube);
     let blank = rec.insert(Node::fillet(cube, len(R), all_twelve))?;
 
     let pipped = pipped_node(&mut rec, cube, tol)?;
@@ -377,7 +371,7 @@ fn build(tol: Tol) -> Result<Die, Box<dyn Error>> {
     // pip cavity contributes circles (its rim and its meridian
     // seam), so the carrier tag alone separates them.
     let box_edges = select_where(
-        &eval(rec.doc(), tol),
+        &evaluated(rec.doc(), tol),
         pipped,
         &edges,
         &[GeomPred::CurveKind(CurveKindSet::just(CurveKind::Line))],
@@ -395,7 +389,7 @@ fn build(tol: Tol) -> Result<Die, Box<dyn Error>> {
     // both sides and so no dihedral wedge to roll a ball into.
     // The exclusion is by DESCRIPTION, not by a hand-maintained omission.
     let rims = select_where(
-        &eval(rec.doc(), tol),
+        &evaluated(rec.doc(), tol),
         blanked,
         &edges,
         &[GeomPred::AdjacentKinds(
@@ -421,17 +415,6 @@ fn build(tol: Tol) -> Result<Die, Box<dyn Error>> {
 /// [`build`], whose every edit applies.
 fn built(tol: Tol) -> Die {
     build(tol).expect("the die is written")
-}
-
-/// The recipe's bodies at any tour scalar — the scene's geometry is
-/// the EVALUATION now, so this is where the generic lives (the
-/// `heatsink` precedent).
-fn body_at<S: Scalar>(ev: &Evaluation<S>, id: RecipeNodeId, tol: Tol) -> Body<S> {
-    let payload = &ev.value(id).expect("the node evaluated").payload;
-    match payload.one_body() {
-        Some(Some(body)) => pncad::topo::Body::clone(&crate::world::in_its_space(body, tol)),
-        _ => panic!("expected a body, got {payload:?}"),
-    }
 }
 
 /// The document label [`build`] authors under, and therefore the
@@ -510,14 +493,7 @@ fn in_world(die: &Die, tol: Tol) -> Doc<ProfileProgram> {
 
 pub fn stops(tol: Tol) -> Vec<TourStop> {
     let die = built(tol);
-    let ev = evaluate::<f64>(
-        &die.doc,
-        None,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        tol,
-    )
-    .expect("nothing stops the run");
+    let ev = evaluated(&die.doc, tol);
 
     // The two geometric selections ARE the composed stop's claim, so
     // they are pinned as counts: twelve lines, and 21 rims, each one
@@ -532,7 +508,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         "AdjacentKinds(Plane, Sphere) is exactly the 21 pip rims, one edge each"
     );
 
-    let blank = body_at(&ev, die.blank, tol);
+    let blank = body_of(&ev, die.blank, tol);
     let vol = pncad::topo::mass_properties(
         &crate::booleans::at_rest(&blank, tol),
         tol,
@@ -552,7 +528,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         blank.vertices().count(),
     );
     assert_eq!((f, e, v), (26, 48, 24));
-    let pipped = body_at(&ev, die.pipped, tol);
+    let pipped = body_of(&ev, die.pipped, tol);
     let pip_vol = pncad::topo::mass_properties(
         &crate::booleans::at_rest(&pipped, tol),
         tol,
@@ -561,7 +537,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     .unwrap()
     .enclosure
     .volume;
-    let composed = body_at(&ev, die.composed, tol);
+    let composed = body_of(&ev, die.composed, tol);
     let comp = pncad::topo::mass_properties(
         &crate::booleans::at_rest(&composed, tol),
         tol,

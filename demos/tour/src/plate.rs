@@ -32,19 +32,24 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::error::Error;
+
 use pncad::document::{
-    AssertionRelation, CancelToken, Dimension, Distribution, DocEdit, DocumentId, EvalOptions,
-    Evaluation, Formula, FreeVar, LoopProgram, MeasurePrimitive, Node, ProfileDoc, ProfileProgram,
-    RecipeNodeId, SitedRef, VarId, VarName, apply, evaluate,
+    AssertionRelation, Claim, Dimension, Distribution, DocumentId, EditError, Formula, FreeVar,
+    LoopProgram, MeasurePrimitive, Node, Operand, ProfileDoc, ProfileProgram, RecipeNodeId,
+    Recording, SitedRef, VarDecl, VarId, VarName, stand,
 };
 use pncad::geom_core::Tol;
-use pncad::prelude::AuthoredNode;
 use pncad::select::{
     EntityKind, GeomPred, NamePat, SegPat, SegTag, Selector, SurfaceKindSet, select_where,
 };
 
+use crate::world::{evaluated, make_product, prism};
+
 /// The plate's length along the line of the holes, in metres (8 mm).
 pub const PLATE_LENGTH: f64 = 8.0e-3;
+/// The plate's thickness, in metres (1 mm).
+const THICKNESS: f64 = 1.0e-3;
 /// The nominal hole spacing, in metres (3.1 mm).
 pub const SPACING: f64 = 3.1e-3;
 /// The nominal hole radius, in metres (1.25 mm).
@@ -90,47 +95,6 @@ pub fn len(v: f64) -> Formula {
     Formula::literal(v, Dimension::Length).expect("finite length")
 }
 
-fn param(n: &'static str) -> Formula {
-    Formula::named(VarName::from_static(n), Dimension::Length)
-}
-
-fn insert(doc: &mut ProfileDoc, node: AuthoredNode, tol: Tol) -> RecipeNodeId {
-    let applied = apply(
-        doc,
-        &DocEdit::InsertNode {
-            node: Box::new(node),
-            fresh: Vec::new(),
-        },
-        tol,
-    )
-    .expect("the insert applies");
-    *doc = applied.doc;
-    applied.record.minted.expect("an insert mints an id")
-}
-
-fn declare(
-    doc: &mut ProfileDoc,
-    n: &'static str,
-    value: f64,
-    distribution: Distribution,
-    tol: Tol,
-) {
-    let applied = apply(
-        doc,
-        &DocEdit::DeclareVar {
-            name: VarName::from_static(n),
-            def: pncad::document::VarDecl::Free(FreeVar::continuous_with(
-                Dimension::Length,
-                value,
-                distribution,
-            )),
-        },
-        tol,
-    )
-    .expect("the parameter applies");
-    *doc = applied.doc;
-}
-
 /// The plate, its two holes, the web measure and the assertion — the
 /// worked example, as one of [`plate`] (the study's document, holes
 /// left as extrudes) or [`cut_plate`] (the holes cut).
@@ -169,7 +133,7 @@ pub fn gallery_document(tol: Tol) -> ProfileDoc {
 /// The study's document: the blank and the two hole extrudes, the web
 /// read off the holes' own walls.
 pub fn plate(spacing_half_width: f64, radius_sigma: f64, bound: f64, tol: Tol) -> Plate {
-    author(spacing_half_width, radius_sigma, bound, false, tol)
+    author(spacing_half_width, radius_sigma, bound, false, tol).expect("the plate is written")
 }
 
 /// **The plate with its holes cut**, one of its two natural spellings
@@ -183,208 +147,146 @@ pub fn plate(spacing_half_width: f64, radius_sigma: f64, bound: f64, tol: Tol) -
 /// web measure reading that part does not keep it out of the product
 /// (pinned in [`crate::gallery`]).
 pub fn cut_plate(spacing_half_width: f64, radius_sigma: f64, bound: f64, tol: Tol) -> Plate {
-    author(spacing_half_width, radius_sigma, bound, true, tol)
+    author(spacing_half_width, radius_sigma, bound, true, tol).expect("the cut plate is written")
 }
 
-fn author(spacing_half_width: f64, radius_sigma: f64, bound: f64, cut: bool, tol: Tol) -> Plate {
-    let mut doc = ProfileDoc::empty(DocumentId::derive("pncad-demo-tolerance"), tol);
+fn author(
+    spacing_half_width: f64,
+    radius_sigma: f64,
+    bound: f64,
+    cut: bool,
+    tol: Tol,
+) -> Result<Plate, Box<dyn Error>> {
+    let empty = ProfileDoc::empty(DocumentId::derive("pncad-demo-tolerance"), tol);
+    let mut rec = Recording::start(&empty, tol);
+    let mut size = |name: &'static str, value: f64, distribution: Distribution| {
+        let size = FreeVar::continuous_with(Dimension::Length, value, distribution);
+        let id = rec.declare(VarName::from_static(name), VarDecl::Free(size))?;
+        Ok::<_, EditError>(Formula::var(id, Dimension::Length))
+    };
     // The hole spacing: a UNIFORM tolerance, the machinist's ±.
-    declare(
-        &mut doc,
-        "half_spacing",
-        SPACING / 2.0,
-        Distribution::Uniform {
-            lo: -spacing_half_width,
-            hi: spacing_half_width,
-        },
-        tol,
-    );
+    let spacing = Distribution::Uniform {
+        lo: -spacing_half_width,
+        hi: spacing_half_width,
+    };
+    let half_spacing = size("half_spacing", SPACING / 2.0, spacing)?;
     // The two radii: INDEPENDENT normals. Independent because they are
     // two names (PL6), which is what makes the RSS's root-sum-square
     // differ from the worst case's linear sum — the whole subject of
     // stop 2.
-    for n in ["hole_a_r", "hole_b_r"] {
-        declare(
-            &mut doc,
-            n,
-            RADIUS,
-            Distribution::Normal {
-                sigma: radius_sigma,
-            },
-            tol,
-        );
-    }
+    let radius = Distribution::Normal {
+        sigma: radius_sigma,
+    };
+    let radius_a = size("hole_a_r", RADIUS, radius)?;
+    let radius_b = size("hole_b_r", RADIUS, radius)?;
 
     // The plate itself is a literal rectangle: the study is about the
     // holes, and a parameter nothing measures would be noise in the
     // stackup's per-parameter table.
-    let plate_profile = insert(
-        &mut doc,
-        Node::Profile(ProfileProgram {
-            loops: vec![
-                LoopProgram::rectangle(0.0, 0.0, PLATE_LENGTH, 4.0e-3).expect("finite plate sides"),
-            ],
-            ids: Vec::new(),
-            on: None,
-        }),
-        tol,
-    );
-    let blank = insert(
-        &mut doc,
-        Node::Extrude {
-            profile: plate_profile.into(),
-            distance: len(1.0e-3),
-            slide: pncad::document::straight(),
-        },
-        tol,
-    );
+    let outline = LoopProgram::rectangle(0.0, 0.0, PLATE_LENGTH, 4.0e-3)?;
+    let blank = prism(&mut rec, vec![outline], len(THICKNESS))?;
 
-    let hole = |doc: &mut ProfileDoc, centre: Formula, radius: &'static str, tol| {
-        let profile = insert(
-            doc,
-            Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Circle {
-                    centre: [centre, Formula::zero(Dimension::Length)],
-                    radius: param(radius),
-                }],
-                ids: Vec::new(),
-                on: None,
-            }),
-            tol,
-        );
-        insert(
-            doc,
-            Node::Extrude {
-                profile: profile.into(),
-                distance: len(1.0e-3),
-                slide: pncad::document::straight(),
-            },
-            tol,
-        )
-    };
-    let hole_a = hole(
-        &mut doc,
-        Formula::neg(param("half_spacing")).expect("a length"),
-        "hole_a_r",
-        tol,
-    );
-    let hole_b = hole(&mut doc, param("half_spacing"), "hole_b_r", tol);
     // Each hole is its own construction, drawn about its own origin;
     // its copy placed on the blank's own frame is the hole in the
-    // blank's space, which the cut and the measure read.
-    let mut on_blank = |hole: RecipeNodeId| {
-        let placed = crate::world::against(&doc, blank, hole, Vec::new(), tol);
-        doc = placed.doc;
-        placed.placement
-    };
-    // A copy carries its hole's names as they are, so the names a cut
-    // carries in are the holes' own, minted at their extrudes.
-    let (minted_a, minted_b) = (hole_a, hole_b);
-    let (hole_a, hole_b) = (on_blank(hole_a), on_blank(hole_b));
+    // blank's space, which the cut and the measure read. A copy carries
+    // its hole's names as they are, so the names a cut carries in are
+    // the holes' own, minted at their extrudes.
+    let drawn_a = hole(
+        &mut rec,
+        Formula::neg(half_spacing.clone())?,
+        radius_a.clone(),
+    )?;
+    let drawn_b = hole(&mut rec, half_spacing, radius_b.clone())?;
+    let on_blank = Operand::Var(rec.doc().node_space(blank).ok_or("the blank's space")?);
+    let mut placed = |hole| rec.insert(Node::place(hole, on_blank.clone(), stand().bundle()));
+    let (hole_a, hole_b) = (placed(drawn_a)?, placed(drawn_b)?);
 
+    // Where each bore wall is read, and the name that picks it there.
     // The holes run the plate's full depth, so each hole's caps lie
     // flush on the blank's: the cut glues those continuations on their
-    // decided zero (D10).
-    let eval_here = |doc: &ProfileDoc| -> Evaluation<f64> {
-        evaluate(doc, None, &CancelToken::new(), &EvalOptions::default(), tol)
-            .expect("nothing stops the run")
-    };
-    let subtract = |doc: &mut ProfileDoc, a: RecipeNodeId, b: RecipeNodeId| {
-        insert(
-            doc,
-            Node::Subtract {
-                from: a.into(),
-                tool: b.into(),
-            },
-            tol,
-        )
-    };
-    // Where each bore wall is read, and the name that picks it there.
-    // On the cut part a hole's wall records the `tool` read that its own
-    // cut took it through. A cut passes on the names of the body that it
-    // cuts, so the second adds nothing to the first hole's.
+    // decided zero (D10). On the cut part a hole's wall records the
+    // `tool` read that its own cut took it through. A cut passes on the
+    // names of the body that it cuts, so the second adds nothing to the
+    // first hole's.
     let face = || NamePat::of_kind(EntityKind::Face);
     let from = |inner: NamePat| face().seg(SegPat::tag(SegTag::From).of([inner]));
-    let (placed, sites) = if cut {
-        let drilled = subtract(&mut doc, blank, hole_a);
-        let part = subtract(&mut doc, drilled, hole_b);
+    let (part, sites) = if cut {
+        let mut subtract = |from: RecipeNodeId, tool: RecipeNodeId| {
+            rec.insert(Node::Subtract {
+                from: from.into(),
+                tool: tool.into(),
+            })
+        };
+        let drilled = subtract(blank, hole_a)?;
+        let part = subtract(drilled, hole_b)?;
         (
             part,
             [
-                (part, from(face().node(minted_a))),
-                (part, from(face().node(minted_b))),
+                (part, from(face().node(drawn_a))),
+                (part, from(face().node(drawn_b))),
             ],
         )
     } else {
         (blank, [(hole_a, face()), (hole_b, face())])
     };
-    let placement = crate::world::place_in_world(&doc, placed, tol);
-    doc = crate::world::set_product(
-        &placement.doc,
-        &[pncad::document::Operand::Node(placement.placement)],
-        tol,
-    );
+    make_product(&mut rec, part)?;
 
     // The wall names come from the SELECTION door, the way a user gets
     // them: evaluate what is built so far, then ask for each hole's
     // cylindrical face.
-    let ev = eval_here(&doc);
+    let ev = evaluated(rec.doc(), tol);
+    let params = rec.doc().var_env::<f64>();
     let wall = |(at, lineage): (RecipeNodeId, NamePat)| {
-        let mut faces = select_where(
+        let faces = select_where(
             &ev,
             at,
             &Selector::of(lineage),
             &[GeomPred::SurfaceKind(SurfaceKindSet::just(
                 pncad::prelude::SurfaceKind::Cylinder,
             ))],
-            &doc.var_env::<f64>(),
+            &params,
             tol,
         )
         .expect("the surface-kind atom is exact");
-        faces.sort();
-        assert!(!faces.is_empty(), "each hole has a cylindrical wall");
-        SitedRef::new(at, faces.remove(0))
+        let [wall] = &faces[..] else {
+            panic!("a hole has one cylindrical wall: {faces:?}")
+        };
+        SitedRef::new(at, wall.clone())
     };
 
     // web = distance(wall_a, wall_b) − r_a − r_b. The distance between
     // two parallel cylinder faces is their AXIS distance (the closed
     // form's own contract), so the subtraction of the radii is the
     // author's arithmetic and not a hidden convention.
-    // The two references are read BEFORE the insert borrows the
-    // document mutably — the borrow checker's way of saying that a
-    // measure's references are resolved against a document that
-    // already exists, which is exactly the E3 contract.
-    let [site_a, site_b] = sites;
-    let primitive = MeasurePrimitive::Distance {
-        a: wall(site_a),
-        b: wall(site_b),
-    };
-    let measure = insert(&mut doc, Node::measure(&primitive), tol);
-    let distance = doc.output(measure, 0).expect("a measure defines its value");
+    let [a, b] = sites.map(wall);
+    let measured = rec.measure(&[MeasurePrimitive::Distance { a, b }])?;
     let web = Formula::sub(
-        Formula::var(distance, Dimension::Length),
-        Formula::add(param("hole_a_r"), param("hole_b_r")).expect("Length + Length"),
-    )
-    .expect("Length − Length");
-    let assertion = insert(
-        &mut doc,
-        Node::Assertion(pncad::document::Claim::Value {
-            value: web,
-            bound: len(bound),
-            relation: AssertionRelation::AtLeast,
-        }),
-        tol,
-    );
-    let Some(Node::Assertion(pncad::document::Claim::Value { value: web, .. })) =
-        doc.node(assertion)
-    else {
-        unreachable!("the assertion was inserted one line above")
-    };
-    let web = *web;
-    Plate {
-        doc,
+        Formula::var(measured.outputs[0], Dimension::Length),
+        Formula::add(radius_a, radius_b)?,
+    )?;
+    let web = rec.declare(VarName::from_static("web"), VarDecl::defined(web))?;
+    let assertion = rec.insert(Node::Assertion(Claim::Value {
+        value: Formula::var(web, Dimension::Length),
+        bound: len(bound),
+        relation: AssertionRelation::AtLeast,
+    }))?;
+    Ok(Plate {
+        doc: rec.finish()?.doc,
         web,
         assertion,
         holes: [hole_a, hole_b],
-    }
+    })
+}
+
+/// A hole through the plate's thickness, drawn on its own `xy`.
+fn hole(
+    rec: &mut Recording<'_, ProfileProgram>,
+    centre: Formula,
+    radius: Formula,
+) -> Result<RecipeNodeId, EditError> {
+    let circle = LoopProgram::Circle {
+        centre: [centre, Formula::zero(Dimension::Length)],
+        radius,
+    };
+    prism(rec, vec![circle], len(THICKNESS))
 }

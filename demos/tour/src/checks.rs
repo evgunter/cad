@@ -25,99 +25,64 @@
 // the units exhibit, against `ring` (millimetres and half-turns),
 // `diefillet` and `heatsink` (millimetres and degrees).
 
+use std::error::Error;
+
 use pncad::document::{
-    Bodies, CarriedAssertion, ChecksConfig, Dimension, DocEdit, DocumentId, Evaluation, Formula,
-    LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, apply, enforce_checks, run_checks,
+    Bodies, CarriedAssertion, ChecksConfig, Dimension, DocumentId, Evaluation, Formula,
+    LoopProgram, Node, Operand, Placed, ProfileDoc, ProfileProgram, RecipeNodeId, Recording,
+    enforce_checks, run_checks,
 };
 use pncad::geom_core::Tol;
-use pncad::prelude::AuthoredNode;
 use pncad::topo::BooleanOp;
 
-use crate::world::evaluated;
-
-/// Inserts a node and returns its minted id.
-fn insert(doc: &mut ProfileDoc, node: AuthoredNode, tol: Tol) -> RecipeNodeId {
-    let applied = apply(
-        doc,
-        &DocEdit::InsertNode {
-            node: Box::new(node),
-            fresh: Vec::new(),
-        },
-        tol,
-    )
-    .expect("the insert applies");
-    *doc = applied.doc;
-    applied.record.minted.expect("an insert mints an id")
-}
+use crate::world::{evaluated, make_product, prism, slides};
 
 /// An extruded square: half-width `h` centered at `(cx, 0)` on its
 /// own `xy`, extruded `dz` up.
-fn slab(doc: &mut ProfileDoc, cx: f64, h: f64, dz: f64, tol: Tol) -> RecipeNodeId {
-    let profile = insert(
-        doc,
-        Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::rectangle(cx, 0.0, 2.0 * h, 2.0 * h).expect("finite sides")],
-            ids: Vec::new(),
-            on: None,
-        }),
-        tol,
-    );
-    insert(
-        doc,
-        Node::Extrude {
-            profile: profile.into(),
-            distance: Formula::literal(dz, Dimension::Length).unwrap(),
-            slide: pncad::document::straight(),
-        },
-        tol,
-    )
+fn slab(
+    rec: &mut Recording<'_, ProfileProgram>,
+    (cx, h, dz): (f64, f64, f64),
+) -> Result<RecipeNodeId, Box<dyn Error>> {
+    let square = LoopProgram::rectangle(cx, 0.0, 2.0 * h, 2.0 * h)?;
+    let height = Formula::literal(dz, Dimension::Length)?;
+    Ok(prism(rec, vec![square], height)?)
 }
 
 /// Builds and evaluates a one-boolean document with the boolean placed
-/// in the world; returns the document and the evaluation.
+/// in the world; returns the document and the evaluation. `a` and `b`
+/// are [`slab`]'s numbers, and `rise` is how far `b` stands above `a`.
 fn boolean_doc(
     label: &str,
     op: BooleanOp,
-    a: (f64, f64, f64, f64),
-    b: (f64, f64, f64, f64),
+    a: (f64, f64, f64),
+    (rise, b): (f64, (f64, f64, f64)),
     tol: Tol,
-) -> (ProfileDoc, Evaluation<f64>) {
-    let mut doc = ProfileDoc::empty(DocumentId::derive(label), tol);
-    // Each slab is drawn on its own `xy`; the second is placed against
-    // the first, `b.2 − a.2` up, so the boolean reads one space, and
-    // the boolean stands in the world `a.2` up.
-    let (lift, rise) = (a.2, b.2 - a.2);
-    let a = slab(&mut doc, a.0, a.1, a.3, tol);
-    let b = slab(&mut doc, b.0, b.1, b.3, tol);
-    let placed = crate::world::against(&doc, a, b, crate::world::slides([0.0, 0.0, rise]), tol);
-    doc = placed.doc;
-    let b = placed.placement;
-    let boolean = insert(
-        &mut doc,
-        match op {
-            BooleanOp::Union => Node::Union {
-                members: Bodies::spelled(vec![a.into(), b.into()]),
-            },
-            BooleanOp::Intersect => Node::Intersect {
-                members: Bodies::spelled(vec![a.into(), b.into()]),
-            },
-            BooleanOp::Subtract => Node::Subtract {
-                from: a.into(),
-                tool: b.into(),
-            },
+) -> Result<(ProfileDoc, Evaluation<f64>), Box<dyn Error>> {
+    let empty = ProfileDoc::empty(DocumentId::derive(label), tol);
+    let mut rec = Recording::start(&empty, tol);
+    // Each slab is drawn on its own `xy`; the second is placed `rise` up
+    // in the first's space, so the boolean reads one space.
+    let a = slab(&mut rec, a)?;
+    let b = slab(&mut rec, b)?;
+    let on_a = Operand::Var(rec.doc().node_space(a).ok_or("the slab's space")?);
+    let up = Placed::unmated(slides([0.0, 0.0, rise]));
+    let b = rec.insert(Node::place(b, on_a, up.bundle()))?;
+    let boolean = rec.insert(match op {
+        BooleanOp::Union => Node::Union {
+            members: Bodies::spelled(vec![a.into(), b.into()]),
         },
-        tol,
-    );
-    let placed =
-        crate::world::in_world_by(&doc, boolean, crate::world::slides([0.0, 0.0, lift]), tol);
-    // What the document makes: the boolean's one copy.
-    doc = crate::world::set_product(
-        &placed.doc,
-        &[pncad::document::Operand::Node(placed.placement)],
-        tol,
-    );
+        BooleanOp::Intersect => Node::Intersect {
+            members: Bodies::spelled(vec![a.into(), b.into()]),
+        },
+        BooleanOp::Subtract => Node::Subtract {
+            from: a.into(),
+            tool: b.into(),
+        },
+    })?;
+    make_product(&mut rec, boolean)?;
+    let doc = rec.finish()?.doc;
     let ev = evaluated(&doc, tol);
-    (doc, ev)
+    Ok((doc, ev))
 }
 
 /// This scene's recipe, as a document the GUI can open: the two-cube
@@ -130,10 +95,11 @@ pub fn gallery_document(tol: Tol) -> ProfileDoc {
     boolean_doc(
         "pncad-demo-checks-disjoint",
         BooleanOp::Union,
-        (0.0, 0.5, 0.0, 1.0),
-        (3.0, 0.5, 0.0, 1.0),
+        (0.0, 0.5, 1.0),
+        (0.0, (3.0, 0.5, 1.0)),
         tol,
     )
+    .expect("the two cubes are written")
     .0
 }
 
@@ -143,10 +109,11 @@ pub fn narration(tol: Tol) {
     let (doc, ev) = boolean_doc(
         "pncad-demo-checks-disjoint",
         BooleanOp::Union,
-        (0.0, 0.5, 0.0, 1.0),
-        (3.0, 0.5, 0.0, 1.0),
+        (0.0, 0.5, 1.0),
+        (0.0, (3.0, 0.5, 1.0)),
         tol,
-    );
+    )
+    .expect("the two cubes are written");
     let cfg = ChecksConfig::default();
     let report =
         run_checks(&doc, &ev, &cfg, &pncad::document::Stop::default(), tol).expect("checks run");
@@ -176,10 +143,11 @@ pub fn narration(tol: Tol) {
     let (doc, ev) = boolean_doc(
         "pncad-demo-checks-voided",
         BooleanOp::Subtract,
-        (0.0, 1.5, 0.0, 3.0),
-        (0.0, 0.5, 1.0, 1.0),
+        (0.0, 1.5, 3.0),
+        (1.0, (0.0, 0.5, 1.0)),
         tol,
-    );
+    )
+    .expect("the voided block is written");
     let report = run_checks(
         &doc,
         &ev,

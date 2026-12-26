@@ -27,8 +27,8 @@
 //! sets it.
 //!
 //! A scene writes its document as a [`Recording`]. A helper that adds to
-//! one takes it, and answers what it inserted: [`on_axis`], and
-//! [`prism`], a loop swept straight. The others answer a new document.
+//! one takes it: [`on_axis`], [`make_product`], and [`prism`], a
+//! profile swept straight. The others answer a new document.
 
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::document::{
@@ -106,8 +106,8 @@ pub fn replace_product(
     set_product(&doc, bodies, tol)
 }
 
-/// **`outline` drawn on its own `xy`, and swept `distance` along `z`**,
-/// signed: the extrude.
+/// **`loops` drawn on their own `xy`, the outline and then its holes,
+/// and swept `distance` along `z`**, signed: the extrude.
 ///
 /// GAP (work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md):
 /// neither a profile nor an extrude has a constructor.
@@ -117,11 +117,11 @@ pub fn replace_product(
 /// The insert door's refusal.
 pub fn prism(
     rec: &mut Recording<'_, ProfileProgram>,
-    outline: LoopProgram<Formula>,
+    loops: Vec<LoopProgram<Formula>>,
     distance: Formula,
 ) -> Result<RecipeNodeId, EditError> {
     let profile = rec.insert(Node::Profile(ProfileProgram {
-        loops: vec![outline],
+        loops,
         ids: Vec::new(),
         on: None,
     }))?;
@@ -144,6 +144,21 @@ pub fn product_in_world(
     tol: Tol,
 ) -> Result<Doc<ProfileProgram>, EditError> {
     let mut rec = Recording::start(doc, tol);
+    make_product(&mut rec, body)?;
+    Ok(rec.finish()?.doc)
+}
+
+/// **One copy of `body` in the world, where the body stands, set as the
+/// product.** [`product_in_world`], for a scene that goes on with its
+/// document.
+///
+/// # Errors
+///
+/// The edit that refuses.
+pub fn make_product(
+    rec: &mut Recording<'_, ProfileProgram>,
+    body: impl Into<Operand>,
+) -> Result<(), EditError> {
     let copy = rec.insert(Node::place(
         BodyRead::plain(body.into()),
         world(),
@@ -152,7 +167,7 @@ pub fn product_in_world(
     rec.apply(DocEdit::SetProduct {
         product: Some(Operand::Node(copy)),
     })?;
-    Ok(rec.finish()?.doc)
+    Ok(())
 }
 
 /// One copy of `body` in the world where it stands ([`stand`]).

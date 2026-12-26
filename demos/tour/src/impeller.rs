@@ -43,15 +43,14 @@
 use std::error::Error;
 
 use pncad::document::{
-    Bodies, BodyRead, BooleanValue, CancelToken, Dimension, Doc, DocEdit, EvalOptions, Evaluation,
-    Formula, FreeValue, FreeVar, LoopProgram, Node, Operand, Placed, ProfileProgram, RecipeNodeId,
-    Recording, Spell, TargetAxis, ValuePayload, VarDecl, VarId, VarName, apply, evaluate,
+    Bodies, BodyRead, CancelToken, Dimension, Doc, DocEdit, EvalOptions, Evaluation, Formula,
+    FreeValue, FreeVar, LoopProgram, Node, Operand, Placed, ProfileProgram, RecipeNodeId,
+    Recording, Spell, TargetAxis, VarDecl, VarId, VarName, apply, evaluate,
 };
 use pncad::geom_core::Tol;
 use pncad::pattern::{RingAxis, bolt_circle, index_def, yields_edit};
-use pncad::topo::Body;
 
-use crate::world::{prism, product_in_world, slides};
+use crate::world::{body_of, prism, product_in_world, slides};
 use crate::{SceneBody, TourStop, View};
 
 /// The hub's radius, metres.
@@ -120,7 +119,7 @@ fn build_doc(tol: Tol) -> Result<Recipe, Box<dyn Error>> {
     let blades = Formula::var(blades, Dimension::Count);
 
     let hub = LoopProgram::circle(0.0, 0.0, HUB_R)?;
-    let hub = prism(&mut rec, hub, length(HUB_H)?)?;
+    let hub = prism(&mut rec, vec![hub], length(HUB_H)?)?;
 
     // One blade, reaching from inside the hub out to the tip.
     let blade = LoopProgram::rectangle(
@@ -129,7 +128,7 @@ fn build_doc(tol: Tol) -> Result<Recipe, Box<dyn Error>> {
         BLADE_R1 - BLADE_R0,
         2.0 * BLADE_T,
     )?;
-    let blade = prism(&mut rec, blade, length(BLADE_H)?)?;
+    let blade = prism(&mut rec, vec![blade], length(BLADE_H)?)?;
 
     // The blade seated `BLADE_Z0` up the hub, so its base sinks into the
     // hub's slab.
@@ -169,14 +168,6 @@ fn build_doc(tol: Tol) -> Result<Recipe, Box<dyn Error>> {
         group,
         solid,
     })
-}
-
-/// The document's own final body, read back.
-fn body_of(ev: &Evaluation<f64>, at: RecipeNodeId) -> Body<f64> {
-    match &ev.value(at).expect("the node evaluated").payload {
-        ValuePayload::Boolean(BooleanValue::Body { body, .. }) => body.body().clone(),
-        other => panic!("the impeller's root is a union, got {other:?}"),
-    }
 }
 
 pub fn stops(tol: Tol) -> Vec<TourStop> {
@@ -243,7 +234,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
 
     evs.iter()
         .map(|(n, ev, caption)| {
-            let body = body_of(ev, r.solid);
+            let body = body_of(ev, r.solid, tol);
             let vol = pncad::topo::mass_properties(
                 &crate::booleans::at_rest(&body, tol),
                 tol,

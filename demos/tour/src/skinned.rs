@@ -67,7 +67,7 @@ use core::f64::consts::PI;
 
 use pncad::authoring::{p2, polygon};
 use pncad::document::{
-    Doc, Formula, LoopProgram, Node, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, Recording,
+    Doc, Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, Recording,
 };
 use pncad::geom_core::{Point2, Point3, RigidMotion, UnitVec3, Vec3};
 use pncad::prelude::{Bulge, End, Open, Start, Via};
@@ -599,8 +599,7 @@ fn s_duct_document(tol: Tol) -> (ProfileDoc, RecipeNodeId) {
 /// in the world.
 pub fn s_duct_gallery_document(tol: Tol) -> ProfileDoc {
     let (doc, duct) = s_duct_document(tol);
-    let placed = crate::world::place_in_world(&doc, duct, tol);
-    crate::world::set_product(&placed.doc, &[Operand::Node(placed.placement)], tol)
+    crate::world::product_in_world(&doc, duct, tol).expect("the S-duct is placed")
 }
 
 /// **The S-duct's stop, held to Pappus.** The path is planar and carries

@@ -33,7 +33,7 @@ use pncad::document::{
     Bodies, CancelToken, Coord, Dimension, Doc, DocEdit, EditError, EvalOptions, Evaluation,
     Formula, FreeValue, FreeVar, LoopProgram, Node, Operand, ParseError, Placed, ProfileProgram,
     ProgramTarget, RecipeNodeId, Recording, Spell, TargetAxis, VarDecl, VarId, VarName, apply,
-    evaluate, parse_formula, straight,
+    evaluate, parse_formula,
 };
 use pncad::geom_core::Tol;
 use pncad::pattern::{IndexRead, RowDirection, grid, index_def, yields_edit};
@@ -43,6 +43,7 @@ use pncad::topo::AtRestBody;
 use pncad::topo::readback::euler_counts;
 use pncad::trace::Chain;
 
+use crate::world::{prism, product_in_world};
 use crate::{SceneBody, TourStop, View};
 
 /// The tray's lengths, in millimetres, each a document parameter.
@@ -196,25 +197,6 @@ fn slot(scope: &BTreeMap<VarName, Dimension>) -> Result<LoopProgram<Formula>, Pa
         .tangent()
         .arc_about([middle, low], ArcSweep::Ccw, ProgramTarget::StartArriving)
         .into_loop())
-}
-
-/// `loops` drawn on their own `xy` and extruded by the signed
-/// `distance` along `z`.
-fn prism(
-    rec: &mut Recording<'_, ProfileProgram>,
-    loops: Vec<LoopProgram<Formula>>,
-    distance: Formula,
-) -> Result<RecipeNodeId, EditError> {
-    let profile = rec.insert(Node::Profile(ProfileProgram {
-        loops,
-        ids: Vec::new(),
-        on: None,
-    }))?;
-    rec.insert(Node::Extrude {
-        profile: profile.into(),
-        distance,
-        slide: straight(),
-    })
 }
 
 /// `recipe` with the count `name` set to `value`: one edit.
@@ -382,8 +364,7 @@ impl Closed {
 /// open, the dish placed in the world.
 pub fn gallery_document(tol: Tol) -> Doc<ProfileProgram> {
     let recipe = document(SLOTS, ROWS, tol).expect("the soap dish is written");
-    let placed = crate::world::place_in_world(&recipe.doc, recipe.dish, tol);
-    crate::world::set_product(&placed.doc, &[Operand::Node(placed.placement)], tol)
+    product_in_world(&recipe.doc, recipe.dish, tol).expect("the soap dish is placed")
 }
 
 /// The dish as first built, drawn, once both edits hold.
