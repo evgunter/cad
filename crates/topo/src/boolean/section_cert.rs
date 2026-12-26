@@ -620,8 +620,7 @@ pub(crate) enum Section<T: Real> {
         single: bool,
     },
     /// A classification margin is `Zero` or undecided: R-tan, naming the
-    /// predicate ([`geom_core::UNNAMED_PREDICATE`] for an escalation that
-    /// named none).
+    /// predicate.
     Tangent(geom_core::Predicate),
     /// A crossing of the carriers the classification cannot place on
     /// either side of a line it reads the section by: R-order, naming the
@@ -1168,9 +1167,7 @@ fn torus_plane<T: Decide>(
         Err(geom_brep::PtPinch::Zero {
             row, near: None, ..
         }) => Section::Tangent(row),
-        Err(geom_brep::PtPinch::Undecided(diag)) => {
-            Section::Tangent(diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE))
-        }
+        Err(geom_brep::PtPinch::Undecided(diag)) => Section::Tangent(diag.predicate),
     }
 }
 
@@ -1724,11 +1721,10 @@ pub(super) fn of_pair_section<T: Decide>(
         }
         &Err(SectionError::Unordered { predicate }) => return Section::Unordered(predicate),
         Err(SectionError::Escalated(margin)) => {
-            let predicate = margin.reading().predicate;
-            return Section::Tangent(predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
+            return Section::Tangent(margin.reading().predicate);
         }
         Err(SectionError::ApexStandOff(diag)) => {
-            return Section::Tangent(diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
+            return Section::Tangent(diag.predicate);
         }
         &Err(SectionError::Spent(cap)) => return Section::Spent(cap),
         &Err(SectionError::Pinched { predicate }) => return Section::Tangent(predicate),

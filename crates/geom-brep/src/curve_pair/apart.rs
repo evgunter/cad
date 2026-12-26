@@ -272,7 +272,7 @@ fn spline<T: Decide>(curve: &geom::NurbsCurve3<T>, span: (T, T)) -> Option<Vec<B
         }
         let nodes: Vec<[T; 4]> = (window.span().window())
             .map(|k| {
-                let (p, w) = (curve.control()[k], curve.weights()[k]);
+                let (p, w) = (curve.control()[k], curve.held_weights()[k]);
                 [p.x * w, p.y * w, p.z * w, w]
             })
             .collect();
