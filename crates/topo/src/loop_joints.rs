@@ -235,35 +235,67 @@ pub fn face_loop_joints<T: crate::props::AtRestPolicy>(
 ) -> Result<Vec<LoopJoints>, LoopJointRefusal> {
     let view = body.face(face).ok_or(LoopJointRefusal::NoFace { face })?;
     view.cycle_loops()
-        .map(|(cycle, role)| {
-            let walk = cycle.edges();
-            let edges: Vec<EdgeKey> = walk.iter().map(|m| m.edge.key()).collect();
-            if let Some((i, &edge)) = edges
-                .iter()
-                .enumerate()
-                .find(|&(i, e)| edges[i + 1..].contains(e))
-            {
-                return Err(LoopJointRefusal::PassedTwice {
-                    r#loop: cycle.key(),
-                    vertex: walk[i].half.start,
-                    edge,
-                });
-            }
-            let joints = walk
-                .iter()
-                .enumerate()
-                .map(|(i, leaving)| {
-                    let arriving = &walk[(i + walk.len() - 1) % walk.len()];
-                    joint(body, arriving, leaving, band)
-                })
-                .collect::<Result<_, _>>()?;
-            Ok(LoopJoints {
-                r#loop: cycle.key(),
-                role,
-                joints,
-            })
-        })
+        .map(|(cycle, role)| joints_of(body, cycle, role, band))
         .collect()
+}
+
+/// **One loop of `face`, joint by joint** (module docs), whatever the
+/// face's others refuse: `None` where `of` is no loop of the face, or is
+/// a lone vertex, which has no joint.
+///
+/// # Errors
+///
+/// [`LoopJointRefusal`], at the loop's first joint that has no read.
+///
+/// # Panics
+///
+/// As [`face_loop_joints`].
+pub fn one_loop_joints<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    face: FaceKey,
+    of: LoopKey,
+    band: Band,
+) -> Result<Option<LoopJoints>, LoopJointRefusal> {
+    let view = body.face(face).ok_or(LoopJointRefusal::NoFace { face })?;
+    view.cycle_loops()
+        .find(|(cycle, _)| cycle.key() == of)
+        .map(|(cycle, role)| joints_of(body, cycle, role, band))
+        .transpose()
+}
+
+/// The joints of one loop, at the start of each of its half-edges.
+fn joints_of<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    cycle: crate::live::CycleLoop<'_, T>,
+    role: LoopRole,
+    band: Band,
+) -> Result<LoopJoints, LoopJointRefusal> {
+    let walk = cycle.edges();
+    let edges: Vec<EdgeKey> = walk.iter().map(|m| m.edge.key()).collect();
+    if let Some((i, &edge)) = edges
+        .iter()
+        .enumerate()
+        .find(|&(i, e)| edges[i + 1..].contains(e))
+    {
+        return Err(LoopJointRefusal::PassedTwice {
+            r#loop: cycle.key(),
+            vertex: walk[i].half.start,
+            edge,
+        });
+    }
+    let joints = walk
+        .iter()
+        .enumerate()
+        .map(|(i, leaving)| {
+            let arriving = &walk[(i + walk.len() - 1) % walk.len()];
+            joint(body, arriving, leaving, band)
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(LoopJoints {
+        r#loop: cycle.key(),
+        role,
+        joints,
+    })
 }
 
 /// The joint where loop member `arriving` hands on to `leaving`.

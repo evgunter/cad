@@ -244,6 +244,11 @@ fn witness(class: C, tol: Tol) -> K {
             face: Some(0),
             fault: crate::trace::TraceStepFault::NoTrace,
         }),
+        C::FaceLoop => K::FaceLoop(crate::face_loop::FaceLoopRefusal {
+            loop_: 1,
+            of: crate::face_loop::FaceLoopKind::Hole,
+            fault: crate::face_loop::FaceLoopFault::OnTheOutline,
+        }),
         C::Extrude => K::Extrude(sweep::ExtrudeError::ObliqueExtrusion),
         C::Revolve => K::Revolve(sweep::RevolveError::DegenerateAxis),
         C::Tube => K::Tube(Box::new(sweep::TubeError::DegenerateWindow)),

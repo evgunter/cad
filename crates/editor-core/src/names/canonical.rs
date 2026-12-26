@@ -23,7 +23,11 @@
 //!   sorted, in every name;
 //! - a [`RoleSeg::Seam`]'s two sides, in every name: the pair spells
 //!   a set, and which input a side came from is in the side's own name,
-//!   the face's name in the minting node's own table (N3).
+//!   the face's name in the minting node's own table (N3);
+//! - a RUN of a face's own sides ([`super::role::PieceRun::ordered`]):
+//!   sorted and deduplicated, since the sides are read off a body and no
+//!   author ordered them (N1, "a face's own loop"). A run of authored
+//!   pieces keeps their authored order.
 //!
 //! - a [`Sense::Through`]'s things, wherever a sense is carried (a
 //!   `Crossing`, a `CrossingVertex`, each line of an `EdgeCrossing`):
@@ -127,6 +131,12 @@ pub(crate) fn minted_segment(seg: RoleSeg) -> RoleSeg {
             run.sort();
             RoleSeg::EdgeCrossing(run)
         }
+        // A run of a face's own sides is a set.
+        RoleSeg::Lateral(run) => RoleSeg::Lateral(run.ordered()),
+        RoleSeg::RimEdge(cap, run) => RoleSeg::RimEdge(cap, run.ordered()),
+        RoleSeg::Band(run) => RoleSeg::Band(run.ordered()),
+        RoleSeg::Meridian(end, run) => RoleSeg::Meridian(end, run.ordered()),
+        RoleSeg::AxisEdge(run) => RoleSeg::AxisEdge(run.ordered()),
         RoleSeg::Merged(set) => RoleSeg::Merged(sorted_set(set)),
         RoleSeg::BandFace(set) => RoleSeg::BandFace(sorted_set(set)),
         RoleSeg::BandCross { edge, band } => RoleSeg::BandCross {
@@ -172,6 +182,17 @@ pub(crate) fn minted_segment(seg: RoleSeg) -> RoleSeg {
         | RoleSeg::Member { .. }
         | RoleSeg::ConventionalVertex(_)
         | RoleSeg::Copy(_)
+        | RoleSeg::LateralEdge(_)
+        | RoleSeg::CapVertex(..)
+        | RoleSeg::LoftWall(_)
+        | RoleSeg::LoftSeam(_)
+        | RoleSeg::LoftSectionEdge(..)
+        | RoleSeg::LoftSectionVertex(..)
+        | RoleSeg::Between(..)
+        | RoleSeg::AtFacing(..)
+        | RoleSeg::BandRim(_)
+        | RoleSeg::MeridianVertex(..)
+        | RoleSeg::Pole(_)
         | name_free_seg!() => seg,
     }
 }

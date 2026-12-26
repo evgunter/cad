@@ -7098,6 +7098,7 @@ impl Arrivals {
 }
 
 mod distribute;
+mod face_loop;
 pub(crate) mod pose;
 mod reads;
 pub(crate) mod trace;

@@ -2731,7 +2731,8 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
 /// (module docs): what no edit can be on the way to, read off the
 /// program alone
 /// ([`ProfileProgram::door_fault`](crate::ProfileProgram::door_fault)),
-/// then a profile's blocks' faults in the document (`Doc::block_fault`);
+/// then a profile's blocks' faults in the document (`Doc::block_fault`),
+/// and those of the loops it holds of a face (`Doc::face_loop_fault`);
 /// and a path's program that is not one chain drawn on no frame
 /// ([`crate::program::ProfilePayload::path_fault`]).
 fn first_program_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, ProgramRefusal)> {
@@ -2740,7 +2741,8 @@ fn first_program_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, ProgramRe
         let checked = match node {
             Node::Profile(program) => program
                 .door_fault()
-                .and_then(|()| snapshot.block_fault(program).map_or(Ok(()), Err)),
+                .and_then(|()| snapshot.block_fault(program).map_or(Ok(()), Err))
+                .and_then(|()| snapshot.face_loop_fault(program).map_or(Ok(()), Err)),
             Node::Path(program) => program.path_fault(),
             _ => return None,
         };

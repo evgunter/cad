@@ -610,6 +610,43 @@ pub(crate) fn edge_line(name: &NameRef) -> NameRef {
     line.unwrap_or_else(|| name.clone())
 }
 
+/// **The lines that the line `line` joined** (N3), each as it would be
+/// spelled there alone: for an edge that an operation merged from several,
+/// those, under every wrapper that `line` has over the set
+/// ([`wrapped_edge`]). `None` for a line of one edge.
+///
+/// Iterative, as [`edge_line`] is.
+pub(crate) fn joined_lines(line: &NameRef) -> Option<Vec<NameRef>> {
+    let mut wrappers: Vec<&NameRef> = Vec::new();
+    let mut at = line;
+    let set = loop {
+        match at.path.as_slice() {
+            [RoleSeg::Merged(set)] => break set,
+            [seg] => {
+                wrappers.push(at);
+                at = wrapped_edge(seg)?;
+            }
+            _ => return None,
+        }
+    };
+    let each = set.iter().map(|one| {
+        let mut one = edge_line(&NameRef::new(one.clone()));
+        for wrapper in wrappers.iter().rev() {
+            let mut over = wrapper.name().clone();
+            let [seg] = over.path.as_mut_slice() else {
+                unreachable!("a wrapper is one segment")
+            };
+            let Some(slot) = wrapped_edge_mut(seg) else {
+                unreachable!("a wrapper carries the edge it is over")
+            };
+            *slot = one;
+            one = NameRef::new(super::canonical::form(over));
+        }
+        one
+    });
+    Some(each.collect())
+}
+
 /// The segments [`edge_line`] reads through, as one match over `$seg`
 /// answering the earlier edge each carries: the one list behind
 /// [`wrapped_edge`] and its mutable twin, which match ergonomics give a
@@ -706,6 +743,10 @@ pub enum SectionCircle {
 /// - [`ProfileEdgeRef::Section`] names what a kernel door built: piece
 ///   `role` of one circle of a section whose shape the minting node's
 ///   kind fixes (a tube's), so nothing can renumber it.
+/// - [`ProfileEdgeRef::Edge`] names what a face's own loop reads: the
+///   edge of the face, as the step minted `step` reads it
+///   ([`crate::LoopEntry::OfFace`]). An edit that shortens the edge, or
+///   that moves another of the face's, cannot move it.
 #[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum ProfileEdgeRef {
@@ -730,11 +771,21 @@ pub enum ProfileEdgeRef {
         #[serde(with = "PieceRoleWire")]
         role: PieceRole,
     },
+    /// The side of a face's own loop that `edge` is.
+    Edge {
+        /// The id of the loop's one step.
+        step: StepId,
+        /// The edge, by its line ([`edge_line`]), and by its ends too
+        /// where the face holds more of that line.
+        edge: NameRef,
+    },
 }
 
 /// **The profile pieces one swept wall holds** (`names/README.md`, N1
 /// "Swept walls over a run"): the run of pieces an extrude or a revolve
-/// built one wall over, their locators in authored order, never empty.
+/// built one wall over, their locators in authored order, never empty. The
+/// sides of a face's own loop have no authored order: they are a set, in
+/// name order ([`PieceRun::ordered`]).
 ///
 /// A one-piece run is spelled as that one locator, on the wire and in
 /// words, so a name minted before runs existed reads back unchanged; a
@@ -764,6 +815,17 @@ impl PieceRun {
         Self(vec![piece])
     }
 
+    /// **The run in its canonical order**: one of a face's own sides in
+    /// name order, each once, and one of authored pieces as it is.
+    #[must_use]
+    pub(crate) fn ordered(mut self) -> Self {
+        if matches!(self.0.as_slice(), [ProfileEdgeRef::Edge { .. }, ..]) {
+            self.0.sort();
+            self.0.dedup();
+        }
+        self
+    }
+
     /// The pieces, in authored order.
     #[must_use]
     pub fn pieces(&self) -> &[ProfileEdgeRef] {
@@ -790,16 +852,11 @@ impl PieceRun {
     /// # Errors
     ///
     /// The first error `f` returns.
-    pub fn try_map<E>(
-        &self,
-        mut f: impl FnMut(ProfileEdgeRef) -> Result<ProfileEdgeRef, E>,
+    pub fn try_map<'a, E>(
+        &'a self,
+        f: impl FnMut(&'a ProfileEdgeRef) -> Result<ProfileEdgeRef, E>,
     ) -> Result<Self, E> {
-        Ok(Self(
-            self.0
-                .iter()
-                .map(|e| f(e.clone()))
-                .collect::<Result<_, _>>()?,
-        ))
+        Ok(Self(self.0.iter().map(f).collect::<Result<_, _>>()?))
     }
 }
 
@@ -860,7 +917,8 @@ impl<'de> serde::Deserialize<'de> for PieceRun {
 
 /// **A profile vertex by what made it**: the vertex where the piece of
 /// the same spelling starts, in authored order ([`ProfileEdgeRef`]'s
-/// two forms, read at the piece's start).
+/// forms for what is drawn, read at the piece's start). A corner of a
+/// face's own loop is said by the two sides that it lies between.
 #[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum ProfileVertexRef {
@@ -884,6 +942,16 @@ pub enum ProfileVertexRef {
         #[serde(with = "PieceRoleWire")]
         role: PieceRole,
     },
+    /// The corner of a face's own loop between two of its sides.
+    Between {
+        /// The id of the loop's one step.
+        step: StepId,
+        /// The side that ends here as the face's walk goes, by its line
+        /// ([`edge_line`]).
+        from: NameRef,
+        /// The side that starts here, likewise.
+        to: NameRef,
+    },
 }
 
 /// A piece outside any block prints as it did before pieces carried a
@@ -892,7 +960,7 @@ pub enum ProfileVertexRef {
 /// (`tests/fixture/digest.rs` `named` and `canonical`, `m4_pr4_ci.rs`,
 /// `asm2b_multisolid.rs`).
 macro_rules! piece_debug {
-    ($T:ident) => {
+    ($T:ident, $sided:ident { $($side:ident),+ }) => {
         impl core::fmt::Debug for $T {
             fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
                 match self {
@@ -909,13 +977,18 @@ macro_rules! piece_debug {
                         .field("circle", circle)
                         .field("role", role)
                         .finish(),
+                    Self::$sided { step, $($side),+ } => f
+                        .debug_struct(stringify!($sided))
+                        .field("step", step)
+                        $(.field(stringify!($side), $side))+
+                        .finish(),
                 }
             }
         }
     };
 }
-piece_debug!(ProfileEdgeRef);
-piece_debug!(ProfileVertexRef);
+piece_debug!(ProfileEdgeRef, Edge { edge });
+piece_debug!(ProfileVertexRef, Between { from, to });
 
 /// **What one section gives a loft's wall** ([`RoleSeg::LoftWall`]): the
 /// piece the wall runs along there, or the one point both its struts pass
@@ -996,17 +1069,36 @@ impl ProfileEdgeRef {
     #[must_use]
     pub fn step(&self) -> Option<StepId> {
         match self {
-            Self::Piece { step, .. } => Some(*step),
+            Self::Piece { step, .. } | Self::Edge { step, .. } => Some(*step),
             Self::Section { .. } => None,
         }
     }
 
-    /// The vertex where this piece starts.
+    /// The vertex where this piece starts; `None` for a side of a face's
+    /// own loop, whose corners are said by both sides
+    /// ([`ProfileVertexRef::Between`]).
     #[must_use]
-    pub fn start(&self) -> ProfileVertexRef {
-        match self.clone() {
+    pub fn start(&self) -> Option<ProfileVertexRef> {
+        Some(match self.clone() {
             Self::Piece { step, role, member } => ProfileVertexRef::Piece { step, role, member },
             Self::Section { circle, role } => ProfileVertexRef::Section { circle, role },
+            Self::Edge { .. } => return None,
+        })
+    }
+
+    /// The name it holds, where it holds one.
+    pub(crate) fn name(&self) -> Option<&NameRef> {
+        match self {
+            Self::Edge { edge, .. } => Some(edge),
+            Self::Piece { .. } | Self::Section { .. } => None,
+        }
+    }
+
+    /// [`Self::name`], mutably.
+    fn name_mut(&mut self) -> Option<&mut NameRef> {
+        match self {
+            Self::Edge { edge, .. } => Some(edge),
+            Self::Piece { .. } | Self::Section { .. } => None,
         }
     }
 }
@@ -1016,17 +1108,35 @@ impl ProfileVertexRef {
     #[must_use]
     pub fn step(&self) -> Option<StepId> {
         match self {
-            Self::Piece { step, .. } => Some(*step),
+            Self::Piece { step, .. } | Self::Between { step, .. } => Some(*step),
             Self::Section { .. } => None,
         }
     }
 
-    /// The piece that starts here.
+    /// The piece that starts here: at a corner of a face's own loop, the
+    /// side that the walk goes on along, by its line.
     #[must_use]
     pub fn piece(&self) -> ProfileEdgeRef {
         match self.clone() {
             Self::Piece { step, role, member } => ProfileEdgeRef::Piece { step, role, member },
             Self::Section { circle, role } => ProfileEdgeRef::Section { circle, role },
+            Self::Between { step, to, .. } => ProfileEdgeRef::Edge { step, edge: to },
+        }
+    }
+
+    /// The names it holds, in order: the two sides of a face's corner.
+    pub(crate) fn names(&self) -> Option<[&NameRef; 2]> {
+        match self {
+            Self::Between { from, to, .. } => Some([from, to]),
+            Self::Piece { .. } | Self::Section { .. } => None,
+        }
+    }
+
+    /// [`Self::names`], mutably.
+    fn names_mut(&mut self) -> Option<[&mut NameRef; 2]> {
+        match self {
+            Self::Between { from, to, .. } => Some([from, to]),
+            Self::Piece { .. } | Self::Section { .. } => None,
         }
     }
 }
@@ -1922,7 +2032,7 @@ pub fn carried(node: RecipeNodeId, read: VarId, inner: StableName) -> StableName
 pub(crate) fn read_edge(seg: &RoleSeg) -> Option<VarId> {
     match seg {
         RoleSeg::From { read, .. } => Some(*read),
-        name_free_seg!() => None,
+        name_free_seg!() | locator_seg!() => None,
         RoleSeg::Seam { .. }
         | RoleSeg::Crossing { .. }
         | RoleSeg::EdgeCrossing(_)
@@ -2141,21 +2251,19 @@ fn continued<P>(doc: &crate::doc::Doc<P>, selection: crate::VarId) -> VerbatimEd
 ///
 /// It is the union of two lists that are each ONE decision of their
 /// own: [`inert_seg`], the variants that carry neither a name nor a
-/// profile locator, and [`locator_seg`], the variants that carry a
-/// [`ProfileEdgeRef`] or a [`ProfileVertexRef`] directly. The one
-/// rewrite walk ([`RoleSeg::rewrite`]) needs the two halves apart —
-/// it passes a locator through its rewriter and an inert segment
-/// verbatim — and the compiler refuses the union as an arm after the
-/// locator arms (`unreachable_patterns` fires on a covered
-/// alternative of an or-pattern), so the split is what lets the walk
-/// share the decision rather than re-spell it.
+/// profile locator, and [`strut_seg`], the one that carries a strut's id.
+/// The variants that carry a profile locator are a third list
+/// ([`locator_seg`]) and are not name-free: a side of a face's own loop
+/// is said by the name of the edge that it is
+/// ([`ProfileEdgeRef::Edge`]), so a walk of a name's names reads the
+/// locators too ([`RoleSeg::each_locator`]).
 ///
 /// A `fn` returning `bool` would not do: a caller may forget to call
 /// a predicate, and the property this list carries is the one the
 /// compiler holds.
 macro_rules! name_free_seg {
     () => {
-        $crate::names::inert_seg!() | $crate::names::locator_seg!() | $crate::names::strut_seg!()
+        $crate::names::inert_seg!() | $crate::names::strut_seg!()
     };
 }
 
@@ -2180,8 +2288,9 @@ macro_rules! inert_seg {
 /// The [`RoleSeg`] variants that carry a [`ProfileEdgeRef`] or a
 /// [`ProfileVertexRef`] DIRECTLY — the ones an extrude, revolve or
 /// loft emitter mints, the ones `eval::anchor` re-anchors and the ones
-/// the whole-program edit's segment map moves. The other half of
-/// [`name_free_seg`]: none of them embeds a name. A variant that
+/// the whole-program edit's segment map moves. A locator may hold a name
+/// ([`ProfileEdgeRef::Edge`], [`ProfileVertexRef::Between`]), and no other
+/// part of such a segment does. A variant that
 /// begins to carry a locator has to be added here or every rewrite
 /// walk stops compiling, which is the point.
 macro_rules! locator_seg {
@@ -2250,7 +2359,8 @@ pub(crate) trait SegRewrite {
     /// nothing can.
     type Error;
 
-    /// A profile edge locator the segment carries directly. The walk
+    /// A profile edge locator the segment carries directly, the name it
+    /// holds already passed through [`SegRewrite::carried`]. The walk
     /// moves a piece's member through [`SegRewrite::index`] after this
     /// answers, so an implementor leaves the member as it is.
     ///
@@ -2393,18 +2503,18 @@ impl<'s, W: SegRewrite> Deep<'_, 's, W> {
 
     /// What a wrapped loft's strut faces as, its locator through the
     /// rewriter.
-    fn facing(&mut self, at: &LoftFacing) -> Result<LoftFacing, Stopped<'s, W::Error>> {
+    fn facing(&mut self, at: &'s LoftFacing) -> Result<LoftFacing, Stopped<'s, W::Error>> {
         Ok(match at {
-            LoftFacing::Side(e) => LoftFacing::Side(self.edge(e.clone())?),
-            LoftFacing::ArcStart(e) => LoftFacing::ArcStart(self.edge(e.clone())?),
-            LoftFacing::ArcEnd(e) => LoftFacing::ArcEnd(self.edge(e.clone())?),
-            LoftFacing::Vertex(v) => LoftFacing::Vertex(self.vertex(v.clone())?),
+            LoftFacing::Side(e) => LoftFacing::Side(self.edge(e)?),
+            LoftFacing::ArcStart(e) => LoftFacing::ArcStart(self.edge(e)?),
+            LoftFacing::ArcEnd(e) => LoftFacing::ArcEnd(self.edge(e)?),
+            LoftFacing::Vertex(v) => LoftFacing::Vertex(self.vertex(v)?),
         })
     }
 
     /// Where a part of a loft entity ends, what it carries through the
     /// rewriter.
-    fn part_end(&mut self, end: &PartEnd) -> Result<PartEnd, Stopped<'s, W::Error>> {
+    fn part_end(&mut self, end: &'s PartEnd) -> Result<PartEnd, Stopped<'s, W::Error>> {
         Ok(match end {
             PartEnd::Vertex => PartEnd::Vertex,
             PartEnd::Strut(s) => PartEnd::Strut(self.w.strut(*s).map_err(Stopped::Refused)?),
@@ -2456,16 +2566,32 @@ impl<'s, W: SegRewrite> Deep<'_, 's, W> {
         }
     }
 
-    fn edge(&mut self, e: ProfileEdgeRef) -> Result<ProfileEdgeRef, Stopped<'s, W::Error>> {
-        let mut e = self.w.edge(e).map_err(Stopped::Refused)?;
+    /// A profile edge locator through the rewriter: the name it holds
+    /// first, as any name the segment carries, then the locator.
+    fn edge(&mut self, e: &'s ProfileEdgeRef) -> Result<ProfileEdgeRef, Stopped<'s, W::Error>> {
+        let mut now = e.clone();
+        if let (Some(slot), Some(name)) = (now.name_mut(), e.name()) {
+            *slot = rewrite_ref(name, self)?;
+        }
+        let mut e = self.w.edge(now).map_err(Stopped::Refused)?;
         if let ProfileEdgeRef::Piece { member, .. } = &mut e {
             self.indices(member)?;
         }
         Ok(e)
     }
 
-    fn vertex(&mut self, v: ProfileVertexRef) -> Result<ProfileVertexRef, Stopped<'s, W::Error>> {
-        let mut v = self.w.vertex(v).map_err(Stopped::Refused)?;
+    /// A profile vertex locator through the rewriter, as [`Self::edge`].
+    fn vertex(
+        &mut self,
+        v: &'s ProfileVertexRef,
+    ) -> Result<ProfileVertexRef, Stopped<'s, W::Error>> {
+        let mut now = v.clone();
+        if let (Some(slots), Some(names)) = (now.names_mut(), v.names()) {
+            for (slot, name) in slots.into_iter().zip(names) {
+                *slot = rewrite_ref(name, self)?;
+            }
+        }
+        let mut v = self.w.vertex(now).map_err(Stopped::Refused)?;
         if let ProfileVertexRef::Piece { member, .. } = &mut v {
             self.indices(member)?;
         }
@@ -2616,15 +2742,15 @@ impl RoleSeg {
             // The locators.
             R::Lateral(run) => R::Lateral(run.try_map(|e| w.edge(e))?),
             R::RimEdge(c, run) => R::RimEdge(*c, run.try_map(|e| w.edge(e))?),
-            R::LateralEdge(v) => R::LateralEdge(w.vertex(v.clone())?),
-            R::CapVertex(c, v) => R::CapVertex(*c, w.vertex(v.clone())?),
+            R::LateralEdge(v) => R::LateralEdge(w.vertex(v)?),
+            R::CapVertex(c, v) => R::CapVertex(*c, w.vertex(v)?),
             R::LoftWall(es) => R::LoftWall(
                 es.iter()
                     .map(|(s, rim)| {
                         let rim = match rim {
-                            LoftRim::Side(e) => LoftRim::Side(w.edge(e.clone())?),
-                            LoftRim::Within(e) => LoftRim::Within(w.edge(e.clone())?),
-                            LoftRim::Corner(v) => LoftRim::Corner(w.vertex(v.clone())?),
+                            LoftRim::Side(e) => LoftRim::Side(w.edge(e)?),
+                            LoftRim::Within(e) => LoftRim::Within(w.edge(e)?),
+                            LoftRim::Corner(v) => LoftRim::Corner(w.vertex(v)?),
                         };
                         Ok((w.section(*s)?, rim))
                     })
@@ -2632,20 +2758,18 @@ impl RoleSeg {
             ),
             R::LoftSeam(vs) => R::LoftSeam(
                 vs.iter()
-                    .map(|(s, v)| Ok((w.section(*s)?, w.vertex(v.clone())?)))
+                    .map(|(s, v)| Ok((w.section(*s)?, w.vertex(v)?)))
                     .collect::<Result<_, Stopped<'s, W::Error>>>()?,
             ),
-            R::LoftSectionEdge(s, e) => R::LoftSectionEdge(w.section(*s)?, w.edge(e.clone())?),
-            R::LoftSectionVertex(s, v) => {
-                R::LoftSectionVertex(w.section(*s)?, w.vertex(v.clone())?)
-            }
+            R::LoftSectionEdge(s, e) => R::LoftSectionEdge(w.section(*s)?, w.edge(e)?),
+            R::LoftSectionVertex(s, v) => R::LoftSectionVertex(w.section(*s)?, w.vertex(v)?),
             R::Between(from, to) => R::Between(w.part_end(from)?, w.part_end(to)?),
             R::AtFacing(s, at) => R::AtFacing(w.section(*s)?, w.facing(at)?),
             R::Band(run) => R::Band(run.try_map(|e| w.edge(e))?),
-            R::BandRim(v) => R::BandRim(w.vertex(v.clone())?),
+            R::BandRim(v) => R::BandRim(w.vertex(v)?),
             R::Meridian(m, run) => R::Meridian(*m, run.try_map(|e| w.edge(e))?),
-            R::MeridianVertex(m, v) => R::MeridianVertex(*m, w.vertex(v.clone())?),
-            R::Pole(v) => R::Pole(w.vertex(v.clone())?),
+            R::MeridianVertex(m, v) => R::MeridianVertex(*m, w.vertex(v)?),
+            R::Pole(v) => R::Pole(w.vertex(v)?),
             R::AxisEdge(run) => R::AxisEdge(run.try_map(|e| w.edge(e))?),
             // The carried names.
             // BOTH halves: the read is a local id like the minting node,
@@ -2933,7 +3057,133 @@ impl SegRewrite for Locators<'_> {
     }
 }
 
+/// One locator a segment carries ([`RoleSeg::each_locator`]).
+#[derive(Clone, Copy)]
+pub(crate) enum Locator<'a> {
+    /// A profile edge's.
+    Edge(&'a ProfileEdgeRef),
+    /// A profile vertex's.
+    Vertex(&'a ProfileVertexRef),
+}
+
+impl<'a> Locator<'a> {
+    /// The names it holds, in declaration order.
+    pub(crate) fn each_name(self, f: &mut impl FnMut(&'a NameRef)) {
+        match self {
+            Self::Edge(e) => e.name().into_iter().for_each(f),
+            Self::Vertex(v) => v.names().into_iter().flatten().for_each(f),
+        }
+    }
+}
+
+/// [`Locator`], mutably.
+pub(crate) enum LocatorMut<'a> {
+    Edge(&'a mut ProfileEdgeRef),
+    Vertex(&'a mut ProfileVertexRef),
+}
+
+impl<'a> LocatorMut<'a> {
+    /// [`Locator::each_name`], mutably.
+    pub(crate) fn each_name(self, f: &mut impl FnMut(&'a mut NameRef)) {
+        match self {
+            Self::Edge(e) => e.name_mut().into_iter().for_each(f),
+            Self::Vertex(v) => v.names_mut().into_iter().flatten().for_each(f),
+        }
+    }
+}
+
+/// The walk of the locators a segment carries, in declaration order, for
+/// a shared or a mutable borrow alike: `$iter` is the borrow's `iter`.
+/// Exhaustive ([`locator_seg`]'s list, then the rest by name).
+macro_rules! each_locator_of {
+    ($seg:expr, $f:expr, $L:ident, $iter:ident) => {{
+        use RoleSeg as R;
+        let f = $f;
+        macro_rules! facing {
+            ($at:expr) => {
+                match $at {
+                    LoftFacing::Side(e) | LoftFacing::ArcStart(e) | LoftFacing::ArcEnd(e) => {
+                        f($L::Edge(e))
+                    }
+                    LoftFacing::Vertex(v) => f($L::Vertex(v)),
+                }
+            };
+        }
+        match $seg {
+            R::Lateral(run)
+            | R::RimEdge(_, run)
+            | R::Band(run)
+            | R::Meridian(_, run)
+            | R::AxisEdge(run) => run.0.$iter().for_each(|e| f($L::Edge(e))),
+            R::LateralEdge(v)
+            | R::CapVertex(_, v)
+            | R::BandRim(v)
+            | R::MeridianVertex(_, v)
+            | R::Pole(v)
+            | R::LoftSectionVertex(_, v) => f($L::Vertex(v)),
+            R::LoftWall(rims) => rims.$iter().for_each(|(_, rim)| match rim {
+                LoftRim::Side(e) | LoftRim::Within(e) => f($L::Edge(e)),
+                LoftRim::Corner(v) => f($L::Vertex(v)),
+            }),
+            R::LoftSeam(vs) => vs.$iter().for_each(|(_, v)| f($L::Vertex(v))),
+            R::LoftSectionEdge(_, e) => f($L::Edge(e)),
+            R::Between(from, to) => {
+                for end in [from, to] {
+                    match end {
+                        PartEnd::Facing(_, at) => facing!(at),
+                        PartEnd::Vertex | PartEnd::Strut(_) => {}
+                    }
+                }
+            }
+            R::AtFacing(_, at) => facing!(at),
+            name_free_seg!()
+            | R::From { .. }
+            | R::Seam { .. }
+            | R::Crossing { .. }
+            | R::EdgeCrossing(_)
+            | R::Merged(_)
+            | R::Fragment(_)
+            | R::SectionEdge { .. }
+            | R::SplitFragment { .. }
+            | R::CrossingVertex { .. }
+            | R::OnToolVertex { .. }
+            | R::BlendFace(_)
+            | R::CornerFace(_)
+            | R::TrimEdge { .. }
+            | R::FootVertex { .. }
+            | R::EndArc { .. }
+            | R::HostFoot { .. }
+            | R::Mitre { .. }
+            | R::TurnFoot { .. }
+            | R::BandSection { .. }
+            | R::BandFace(_)
+            | R::BandTrim { .. }
+            | R::BandFoot(_)
+            | R::BandCross { .. }
+            | R::BandCut(_)
+            | R::BandSlit { .. }
+            | R::Inner(_)
+            | R::Rim(_)
+            | R::HoleRim { .. }
+            | R::Member { .. }
+            | R::ConventionalVertex(_)
+            | R::Copy(_) => {}
+        }
+    }};
+}
+
 impl RoleSeg {
+    /// **Every profile locator this segment carries, in declaration
+    /// order**; none for a segment that is no [`locator_seg`].
+    pub(crate) fn each_locator<'a>(&'a self, f: &mut impl FnMut(Locator<'a>)) {
+        each_locator_of!(self, f, Locator, iter);
+    }
+
+    /// [`Self::each_locator`], mutably.
+    pub(crate) fn each_locator_mut<'a>(&'a mut self, f: &mut impl FnMut(LocatorMut<'a>)) {
+        each_locator_of!(self, f, LocatorMut, iter_mut);
+    }
+
     /// **The profile pieces this segment's own locators rest on**: the
     /// run a swept wall, rim, meridian or axis edge is built over, the
     /// piece that starts at a corner it sits at, the pieces a loft
@@ -3112,6 +3362,13 @@ mod tests {
     /// The node every pin below mints against.
     const N: RecipeNodeId = RecipeNodeId::new(0, 7);
 
+    /// The vertex where a drawn piece starts.
+    fn start_of(piece: &ProfileEdgeRef) -> super::ProfileVertexRef {
+        piece
+            .start()
+            .expect("a drawn piece starts at its own vertex")
+    }
+
     /// The two locator forms every pin below is written at: an
     /// authored piece and a kernel-built section's piece.
     fn edges() -> [ProfileEdgeRef; 2] {
@@ -3151,11 +3408,11 @@ mod tests {
     fn band_rim_mints_the_hand_spelled_edge() {
         for e in edges() {
             assert_eq!(
-                band_rim(N, e.start()),
+                band_rim(N, start_of(&e)),
                 StableName {
                     kind: EntityKind::Edge,
                     node: N,
-                    path: vec![RoleSeg::BandRim(e.start())],
+                    path: vec![RoleSeg::BandRim(start_of(&e))],
                 }
             );
         }
@@ -3165,11 +3422,11 @@ mod tests {
     fn meridian_vertex_mints_the_hand_spelled_vertex() {
         for e in edges() {
             assert_eq!(
-                meridian_vertex(MeridianEnd::Seam, N, e.start()),
+                meridian_vertex(MeridianEnd::Seam, N, start_of(&e)),
                 StableName {
                     kind: EntityKind::Vertex,
                     node: N,
-                    path: vec![RoleSeg::MeridianVertex(MeridianEnd::Seam, e.start())],
+                    path: vec![RoleSeg::MeridianVertex(MeridianEnd::Seam, start_of(&e))],
                 }
             );
         }
@@ -3183,7 +3440,7 @@ mod tests {
     #[allow(clippy::expect_used)]
     fn a_pieces_start_is_spelled_as_the_piece() {
         for e in edges() {
-            let v = e.start();
+            let v = start_of(&e);
             assert_eq!(v.step(), e.step());
             assert_eq!(
                 serde_json::to_string(&v).expect("serializes"),
@@ -3230,7 +3487,7 @@ mod tests {
             assert!(text.contains(r#""member":"#), "a member is written: {text}");
             let back: ProfileEdgeRef = serde_json::from_str(&text).expect("reads back");
             assert_eq!(back, e, "the member round-trips: {text}");
-            let v = e.start();
+            let v = start_of(&e);
             let back: super::ProfileVertexRef =
                 serde_json::from_str(&serde_json::to_string(&v).expect("serializes"))
                     .expect("reads back");
@@ -3254,7 +3511,7 @@ mod tests {
         let corners: BTreeSet<_> = names
             .iter()
             .map(|n| match &n.path[..] {
-                [RoleSeg::Band(run)] => run.pieces()[0].start(),
+                [RoleSeg::Band(run)] => start_of(&run.pieces()[0]),
                 _ => unreachable!("built as a band"),
             })
             .collect();
@@ -3290,7 +3547,7 @@ mod tests {
             member: vec![(at, 4)],
         };
         let wall = |at| band(N, piece(at));
-        let corner = |at| band_rim(N, piece(at).start());
+        let corner = |at| band_rim(N, start_of(&piece(at)));
         let Ok(moved) = wall(from).rewrite_path(&mut Shift);
         assert_eq!(moved, wall(to), "an edge's member index moves");
         let Ok(moved) = corner(from).rewrite_path(&mut Shift);
@@ -3311,7 +3568,7 @@ mod tests {
         let held = format!("{:?}", piece(vec![(crate::VarId::new(1, 9), 2)]));
         assert!(held.contains("member: ["), "{held}");
         assert_eq!(
-            format!("{:?}", piece(Vec::new()).start()),
+            format!("{:?}", start_of(&piece(Vec::new()))),
             bare,
             "a start prints as its piece"
         );
@@ -3365,7 +3622,7 @@ mod tests {
             member: Vec::new(),
         };
         let run = PieceRun::new(vec![piece(3), piece(4)]).expect("two pieces");
-        let v = piece(4).start();
+        let v = start_of(&piece(4));
         let section = crate::node::SectionId::new(0, 2);
         let wall = Referent::Wall(run.clone());
         let corner = Referent::Corner(v.clone());
@@ -3437,7 +3694,7 @@ mod tests {
     /// wraps an edge and asserts the wrapper is an edge.
     #[test]
     fn carried_mints_the_hand_spelled_wrapper_and_keeps_the_kind() {
-        let inner = band_rim(N, edges()[0].start());
+        let inner = band_rim(N, start_of(&edges()[0]));
         let outer = RecipeNodeId::new(0, 9);
         assert_eq!(
             carried(outer, crate::VarId::new(1, 7), inner.clone()),

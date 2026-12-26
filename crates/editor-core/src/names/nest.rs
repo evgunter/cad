@@ -343,6 +343,9 @@ impl RoleSeg {
     pub(crate) fn each_name<'a>(&'a self, f: &mut impl FnMut(Hold<'a>)) {
         use Hold::{Owned, Shared};
         match self {
+            super::locator_seg!() => {
+                self.each_locator(&mut |at| at.each_name(&mut |n| f(Shared(n))));
+            }
             RoleSeg::From { of: n, .. }
             | RoleSeg::SectionEdge { face: n, .. }
             | RoleSeg::SplitFragment { parent: n, .. }
@@ -405,6 +408,9 @@ impl RoleSeg {
     pub(crate) fn each_name_mut(&mut self, f: &mut impl FnMut(HoldMut<'_>)) {
         use HoldMut::{Owned, Shared};
         match self {
+            super::locator_seg!() => {
+                self.each_locator_mut(&mut |at| at.each_name(&mut |n| f(Shared(n))));
+            }
             RoleSeg::From { of: n, .. }
             | RoleSeg::SectionEdge { face: n, .. }
             | RoleSeg::SplitFragment { parent: n, .. }
@@ -1860,7 +1866,50 @@ pub(super) mod tests {
                 role: PieceRole::Leg,
                 member: Vec::new(),
             };
+            // A side of a face's own loop, and the corner between two. The
+            // locators are leaf types that both families share, so what
+            // these hold is a name of this module's in each.
+            let held = |n: &StableName| {
+                crate::names::role::NameRef::new(crate::names::role::StableName {
+                    kind: crate::names::role::EntityKind::Edge,
+                    node: n.node,
+                    path: vec![crate::names::role::RoleSeg::Cap(CapEnd::End)],
+                })
+            };
+            let side = |n: &StableName| ProfileEdgeRef::Edge {
+                step,
+                edge: held(n),
+            };
+            let corner = || ProfileVertexRef::Between {
+                step,
+                from: held(a),
+                to: held(b),
+            };
             vec![
+                R::Lateral(side(a).into()),
+                R::Lateral(PieceRun::ordered(vec![side(b), side(a)]).unwrap()),
+                R::RimEdge(CapEnd::End, side(b).into()),
+                R::LateralEdge(corner()),
+                R::CapVertex(CapEnd::Start, corner()),
+                R::LoftWall(vec![
+                    (SectionId::new(1, 1), LoftRim::Side(side(a))),
+                    (SectionId::new(2, 2), LoftRim::Corner(corner())),
+                    (SectionId::new(3, 3), LoftRim::Within(side(b))),
+                ]),
+                R::LoftSeam(vec![(SectionId::new(1, 1), corner())]),
+                R::LoftSectionEdge(SectionId::new(2, 2), side(b)),
+                R::LoftSectionVertex(SectionId::new(3, 3), corner()),
+                R::Between(
+                    PartEnd::Facing(SectionId::new(1, 1), LoftFacing::Side(side(b))),
+                    PartEnd::Facing(SectionId::new(1, 1), LoftFacing::Vertex(corner())),
+                ),
+                R::AtFacing(SectionId::new(2, 2), LoftFacing::ArcEnd(side(a))),
+                R::Band(side(a).into()),
+                R::BandRim(corner()),
+                R::Meridian(MeridianEnd::Seam, side(b).into()),
+                R::AxisEdge(side(a).into()),
+                R::MeridianVertex(MeridianEnd::End, corner()),
+                R::Pole(corner()),
                 R::OutputBody,
                 R::Cap(CapEnd::Start),
                 R::Lateral(e().into()),
@@ -2220,7 +2269,7 @@ pub(super) mod tests {
         let side = leaf(9);
         for level in 0..DEEP {
             let r = NameRef::new(n.clone());
-            let seg = match level % 7 {
+            let seg = match level % 8 {
                 0 => RoleSeg::From {
                     read: crate::names::FOLD_A,
                     of: r,
@@ -2236,10 +2285,17 @@ pub(super) mod tests {
                     a: r,
                     b: NameRef::new(side.clone()),
                 },
-                _ => RoleSeg::BandCross {
+                6 => RoleSeg::BandCross {
                     edge: NameRef::new(side.clone()),
                     band: vec![n],
                 },
+                _ => RoleSeg::Lateral(
+                    ProfileEdgeRef::Edge {
+                        step: StepId::new(0, 7),
+                        edge: r,
+                    }
+                    .into(),
+                ),
             };
             n = named(EntityKind::Face, level as u64 + 20, vec![seg]);
         }
@@ -2256,7 +2312,7 @@ pub(super) mod tests {
             assert_eq!(a.cmp(&b), Ordering::Less, "and order by the bottom");
             assert_eq!(hash(&a), hash(&copy), "a clone hashes as its source");
             let shown = format!("{a:?}");
-            let sides = (DEEP / 7) * 2 + usize::from(DEEP % 7 > 5);
+            let sides = (DEEP / 8) * 2 + (DEEP % 8).saturating_sub(5);
             assert_eq!(
                 shown.matches("StableName {").count(),
                 DEEP + 1 + sides,

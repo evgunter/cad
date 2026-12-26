@@ -2625,9 +2625,7 @@ fn swept_by(
             Some(if any { Swept::Merged } else { Swept::No })
         }
         own => {
-            let wall = own.pieces().iter().any(
-                |piece| matches!(piece, ProfileEdgeRef::Piece { step: of, .. } if *of == step),
-            );
+            let wall = (own.pieces().iter()).any(|piece| piece.step() == Some(step));
             Some(if wall { Swept::Wall } else { Swept::No })
         }
     }

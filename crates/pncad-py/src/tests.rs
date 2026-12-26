@@ -4408,7 +4408,8 @@ fn every_slot_word_reads_back_to_the_slot_it_names() {
             // indexed read's index by its seat, a left-out member's by
             // its entry and its key, and a drawn
             // profile's traced face by its place among the faces it
-            // reads, none of which the word carries.
+            // reads, and the edge that picks out a hole by its loop, none
+            // of which the word carries.
             None => assert!(
                 matches!(
                     word,
@@ -4429,6 +4430,7 @@ fn every_slot_word_reads_back_to_the_slot_it_names() {
                         | "along"
                         | "about"
                         | "traced"
+                        | "hole_edge"
                 ),
                 "`{word}` is a slot a caller can read off a refusal and cannot write back at"
             ),

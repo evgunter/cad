@@ -2552,8 +2552,9 @@ fn lower_decl<P: crate::program::ProfilePayload>(
 /// one walk ([`lower_value`]); the first that does not lower refuses
 /// at the profile's address of its first argument, in program order,
 /// that does not. An argument no row addresses refuses at the
-/// profile's payload.
-fn lower_loops<P>(
+/// profile's payload. A hole's edge lowers at its own seat
+/// ([`lower_operand`]).
+fn lower_loops<P: crate::program::ProfilePayload>(
     new: &mut Doc<P>,
     lowering: &Lowering,
     node: SpokenNode,
@@ -2567,6 +2568,20 @@ fn lower_loops<P>(
             zero_at(SlotId::Profile { loop_, step, arg }.dimension(), formula);
         }
         let lp = &lp;
+        let hole = match lp.of_face().and_then(crate::FaceLoop::read) {
+            Some(read) => {
+                let slot = crate::OperandSlot::HoleEdge(li);
+                let seat = SlotId::Operand(slot);
+                Some(lower_operand(
+                    new,
+                    &|| node.clone(),
+                    seat,
+                    read,
+                    slot.kind(),
+                )?)
+            }
+            None => None,
+        };
         let rows: Vec<(SlotId, &Formula)> = lp
             .rows()
             .into_iter()
@@ -2575,16 +2590,20 @@ fn lower_loops<P>(
                 (SlotId::Profile { loop_, step, arg }, formula)
             })
             .collect();
-        let lp = lower_value(new, lowering, &rows, |f| lp.try_map_slots(&mut |e| f(e))).map_err(
-            |unlowered| {
-                unlowered.refuse(
-                    new,
-                    || node.clone(),
-                    ExprSite::Slot,
-                    |fault| fault.at(new, node.clone(), ExprSite::Payload),
-                )
-            },
-        )?;
+        let mut hole = |_: &crate::Operand| {
+            hole.map_or_else(|| unreachable!("a hole's edge is lowered above"), Ok)
+        };
+        let lp = lower_value(new, lowering, &rows, |f| {
+            lp.try_map_slots(&mut |e| f(e), &mut hole)
+        })
+        .map_err(|unlowered| {
+            unlowered.refuse(
+                new,
+                || node.clone(),
+                ExprSite::Slot,
+                |fault| fault.at(new, node.clone(), ExprSite::Payload),
+            )
+        })?;
         lowered.push(lp);
     }
     Ok(lowered)
@@ -8573,8 +8592,9 @@ enum Writes {
 /// - what no edit can be on the way to in a profile's or a path's
 ///   program ([`crate::program::ProfilePayload::door_fault`],
 ///   [`crate::program::ProfilePayload::path_fault`]; a profile's blocks
-///   in the document are asked once the edit is written, on every arm,
-///   `Doc::block_fault`).
+///   and its loops of a face in the document are asked once the edit is
+///   written, on every arm, `Doc::block_fault` and
+///   `Doc::face_loop_fault`).
 ///
 /// Nothing here reads a value (`[recipe.doors]`): what a value moves
 /// is evaluation's to judge. Acyclicity is the document's, asked once
@@ -10051,12 +10071,15 @@ fn door<P: Clone + crate::program::ProfilePayload, T>(
             });
         }
     }
-    // On every arm, a profile's blocks (`Doc::block_fault`): a slot set
-    // or a variable redefined can make a read outside a block's braces
-    // reach its index, which the insert door alone would not see.
+    // On every arm, a profile's blocks (`Doc::block_fault`) and the loops
+    // it holds of a face (`Doc::face_loop_fault`): a slot set or a variable
+    // redefined can make a read outside a block's braces reach its index,
+    // or take the face from under a loop of it, which the insert door
+    // alone would not see.
     for (&id, node) in new.nodes.iter() {
         if let Node::Profile(program) = node
-            && let Some(refusal) = new.block_fault(program)
+            && let Some(refusal) =
+                (new.block_fault(program)).or_else(|| new.face_loop_fault(program))
         {
             return Err(EditError::ProfileProgramRefused {
                 node: spoken_before_else_after(doc, &new, id),
@@ -11031,6 +11054,8 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 Node::Profile(rewritten)
             };
             check_node_slots(new, doc, *node, &probe, &lowering.kept)?;
+            // A program holds reads of its own, a hole's edge each.
+            check_node_inputs(new, *node, &probe)?;
             let (Node::Profile(rewritten) | Node::Path(rewritten)) = &probe else {
                 unreachable!("the probe was built as a profile or path node above")
             };
@@ -11047,6 +11072,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             let reshaped = reshaped(doc, *node, payload, rewritten, &dropped)?;
             new.nodes_mut().insert(*node, probe);
             new.mint = mint;
+            check_acyclic(new, Some(*node))?;
             // A step that keeps its id keeps drawing the straight piece a
             // revolve turns about; a dropped step's read is reported.
             check_lines(doc, new)?;

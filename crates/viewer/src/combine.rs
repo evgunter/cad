@@ -1383,6 +1383,9 @@ impl Repicking {
             O::Walls => Some(Self::Faces(crate::facelist::FaceList::new(
                 Seat::DraftedBody,
             ))),
+            // The edge that picks out a hole is written with the loop that
+            // is the hole.
+            O::HoleEdge(_) => None,
             // `SetMembers` writes a boolean's list whole.
             O::Member(_) | O::Members | O::Cut(_) | O::Cuts => None,
             // The placement editor writes a placement's bundle, and its

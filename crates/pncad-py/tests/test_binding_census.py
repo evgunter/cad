@@ -1150,9 +1150,14 @@ BOUND_AS = {
     "TraceSense": "Chain.along_trace",
     "TraceRefusal": "EvaluationError.inner_kind",
     "TraceStepFault": "EvaluationError.inner_kind",
+    # A loop of the face that a profile is drawn on: Python writes none,
+    # and reads why one refused as the `face_loop` class, its fault at the
+    # inner kind.
+    "FaceLoopRefusal": "EvaluationError.inner_kind",
+    "FaceLoopFault": "EvaluationError.inner_kind",
     # Resolving a program refuses where its evaluation does: Python
     # resolves no program apart from a document's evaluation, and its
-    # two arms cross there as `expr` and `trace`.
+    # arms cross there as `expr`, `trace` and `face_loop`.
     "ProgramResolveFault": "EvaluationError.kind",
     # `StepIdFault` is what `EditError::StepIdsRefused` carries, and
     # its arms cross at the carrier's second word.

@@ -1055,7 +1055,7 @@ fn pivot_in_body<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 
 /// **Whether two selections read one body**: through any sources, one
 /// variable at one member's index values.
-fn one_body<T: topo::AtRestPolicy + Decide>(
+pub(super) fn one_body<T: topo::AtRestPolicy + Decide>(
     doc: &crate::doc::Doc<ProfileProgram>,
     params: &VarEnv<T>,
     slot: OperandSlot,

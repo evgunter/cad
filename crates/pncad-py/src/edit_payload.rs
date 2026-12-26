@@ -318,6 +318,7 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
                 | ProgramRefusal::Unminted
                 | ProgramRefusal::StepIds(_)
                 | ProgramRefusal::Trace(_)
+                | ProgramRefusal::FaceLoop(_)
                 | ProgramRefusal::Unlisted { .. }
                 | ProgramRefusal::NotAnIndex { .. }
                 | ProgramRefusal::StrayIndexRead { .. } => None,

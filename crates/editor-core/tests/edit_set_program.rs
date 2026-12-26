@@ -2383,7 +2383,9 @@ impl Through {
 
     /// The wall over `piece` alone, and the edge at its start.
     fn wall_and_strut(self, node: RecipeNodeId, piece: ProfileEdgeRef) -> [StableName; 2] {
-        let vertex = piece.start();
+        let vertex = piece
+            .start()
+            .expect("a drawn piece starts at its own vertex");
         match self {
             Self::Extrude => [
                 fname(node, RoleSeg::Lateral(piece.into())),
@@ -3433,7 +3435,7 @@ fn a_later_sections_reshaping_moves_a_loft_name_only_where_it_drops_a_step() {
 
     // The step drawing the upper section's segment 1 dropped.
     let dropped = match fixture::piece(&doc, sec1, 0, 1) {
-        ProfileEdgeRef::Piece { step, .. } => step,
+        ProfileEdgeRef::Piece { step, .. } | ProfileEdgeRef::Edge { step, .. } => step,
         other => panic!("a polygon's segment is a step's piece: {other:?}"),
     };
     let mut ids = keep_all(&doc, sec1);

@@ -255,13 +255,17 @@ author wrote one thing, the loop, and the body says what is in it.
   the face holds more of that edge, a longer edge that took some of it in
   included. Today a stretch is said by its two ends (N2). A corner never
   says one.
+- **The locators.** `ProfileEdgeRef::Edge { step, edge }` is a side, and
+  `ProfileVertexRef::Between { step, from, to }` a corner. A wall over
+  several sides on one carrier is said by all of them, as a set in name
+  order, since nobody wrote an order. A side whose edge an operation joined
+  from several is said by each of those (N3), so joining them renames no
+  wall that stood over them all. Two corners between the same edges in the
+  same order are a tie, and so are the two halves that a circle is swept as.
 - **Without the body, the text answers what it knows**: that the step is
   there, and that its pieces are edges of the face. So an edit that keeps
   the step takes nothing from it, and one that drops it says at once whose
   selections went.
-
-*Not yet:* no profile holds such a loop
-(`work/faceloop/a-profile-on-a-face-holds-that-faces-outline-or-a-hole.md`).
 
 **What each sweep builds:**
 
@@ -606,9 +610,7 @@ not which edge.** It resolves while something is left of the edge and all of
 it lies in one hole of the face: in one stretch or several, or as part of a
 longer edge that it was joined into. It refuses where nothing is left, where
 the stretches lie in different loops, and where the table cannot say what
-became of every stretch (N4). *Not yet:* it is built with the loop that
-asks it
-(`work/faceloop/a-profile-on-a-face-holds-that-faces-outline-or-a-hole.md`).
+became of every stretch (N4).
 
 **`Vanished` says why, as far as the evidence goes.** Every node records
 its verdicts, each as a *choice* (another sign would build or name
@@ -657,7 +659,9 @@ entry as a `Tombstone` for drawing a ghost. A tool holds a name and its
 tombstone, never a key. The only repair is `DocEdit::Rebind { body,
 from, to }`, a recorded edit: with a body it rewrites that body's
 selections, and without one the names no selection holds. Nothing
-rebinds automatically.
+rebinds automatically. The wall over a side of a face's own loop (N1) is
+offered the walls over the other parts of that side's edge, so a selection
+made before the side was divided is offered what it became.
 
 ## N6 — A cell's construction is read from the document
 

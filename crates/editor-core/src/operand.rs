@@ -263,6 +263,9 @@ pub enum OperandSlot {
     /// Traced face `i` of a profile drawn on a frame
     /// ([`crate::program::DrawnOn::faces`]).
     Traced(usize),
+    /// The edge that picks out the hole written loop `i` of a profile is
+    /// ([`crate::FaceLoop::Hole`]).
+    HoleEdge(usize),
     /// One side of a placement's constraint: the face it is read off.
     Side {
         /// The constraint.
@@ -326,6 +329,7 @@ impl OperandSlot {
             Self::Walls => Some(format!("wall {reference}")),
             Self::Face => Some("face".to_owned()),
             Self::Traced(i) => Some(format!("traced face {i}")),
+            Self::HoleEdge(i) => Some(format!("hole edge of loop {i}")),
             Self::Measured(_, i) | Self::Cleared(i) => Some(format!("reference {i}")),
             Self::Side { constraint, side } => Some(format!("{constraint} side {}", side.name())),
             _ => None,
@@ -349,6 +353,7 @@ impl OperandSlot {
             Self::Pull => "pull".to_owned(),
             Self::Face => "face".to_owned(),
             Self::Traced(i) => format!("traced face {}", ordinal(i)),
+            Self::HoleEdge(i) => format!("hole edge of loop {}", ordinal(i)),
             Self::Side { constraint, side } => {
                 format!("constraint {constraint} side {}", side.name())
             }
@@ -388,6 +393,7 @@ impl OperandSlot {
             Self::Selection => SlotKind::Is(VarKind::Edges),
             Self::Open | Self::Walls => SlotKind::Is(VarKind::Faces),
             Self::Face | Self::Traced(_) => SlotKind::Is(VarKind::Face),
+            Self::HoleEdge(_) => SlotKind::Is(VarKind::Edge),
             // A mate's pose, of whichever kind; the door asks that its
             // two sides agree (`MateFault::KindsDiffer`).
             Self::Side { .. } => SlotKind::Pose(crate::pose::PoseAdmits::Any),

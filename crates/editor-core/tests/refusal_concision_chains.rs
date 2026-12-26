@@ -1191,6 +1191,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
             }
             welded(levels)
         }
+        NodeErrorKind::FaceLoop(refusal) => one("FaceLoopFault", &refusal.fault),
         NodeErrorKind::Extrude(e) => one("ExtrudeError", e),
         NodeErrorKind::Revolve(e) => one("RevolveError", e),
         NodeErrorKind::Tube(e) => one("TubeError", e),
@@ -1745,6 +1746,7 @@ fn node_refusals() -> Vec<(String, NodeErrorKind)> {
     rows.extend(profile());
     rows.extend(profile_replay());
     rows.extend(trace());
+    rows.extend(face_loop());
     rows.extend(editor_payloads());
     rows.extend(document_arms());
     rows.extend(mate());
@@ -6054,6 +6056,56 @@ fn uncovered_face() -> topo::FaceUncovered {
         .expect("the seed vertex-face-shell");
     let band = geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band");
     topo::face_cover(&body, made.face, band).expect_err("the placeholder has no cover")
+}
+
+/// A loop a profile holds of its own face, refusing each way it can at an
+/// evaluation.
+fn face_loop() -> Vec<(String, NodeErrorKind)> {
+    use editor_core::{FaceLoopFault as F, FaceLoopKind, FaceLoopRefusal};
+    let faults = vec![
+        ("NotOnAFace", F::NotOnAFace),
+        ("OtherBody", F::OtherBody),
+        ("Unevaluated", F::Unevaluated),
+        ("OnTheOutline", F::OnTheOutline),
+        ("NotOnTheFace", F::NotOnTheFace),
+        ("SeveralLoops", F::SeveralLoops { loops: 2 }),
+        ("PartlyOff", F::PartlyOff),
+        ("Unfollowed", F::Unfollowed),
+        (
+            "Curve",
+            F::Curve {
+                kind: geom::CurveKind::Nurbs,
+            },
+        ),
+        ("Unread", F::Unread(topo::ReadbackError::NoCarrier)),
+        (
+            "Joint",
+            F::Joint(topo::LoopJointRefusal::PassedTwice {
+                r#loop: topo::LoopKey::default(),
+                vertex: topo::VertexKey::default(),
+                edge: topo::EdgeKey::default(),
+            }),
+        ),
+        (
+            "Winding",
+            F::Winding(payloads::named(topo::TraceRead::CrossingSense.erased())),
+        ),
+        ("AllCusps", F::AllCusps),
+        ("AnotherWalk", F::AnotherWalk),
+    ];
+    faults
+        .into_iter()
+        .map(|(name, fault)| {
+            row(
+                &format!("FaceLoop/{name}"),
+                NodeErrorKind::FaceLoop(FaceLoopRefusal {
+                    loop_: 1,
+                    of: FaceLoopKind::Hole,
+                    fault,
+                }),
+            )
+        })
+        .collect()
 }
 
 /// A profile step reading a trace, refusing each way it can.

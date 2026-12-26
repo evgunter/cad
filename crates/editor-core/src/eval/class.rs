@@ -51,6 +51,8 @@ pub enum NodeErrorClass {
     ProfileLaneReplay,
     /// [`NodeErrorKind::Trace`].
     Trace,
+    /// [`NodeErrorKind::FaceLoop`].
+    FaceLoop,
     /// [`NodeErrorKind::Extrude`].
     Extrude,
     /// [`NodeErrorKind::Revolve`].
@@ -257,6 +259,7 @@ impl NodeErrorKind {
             Self::ProfileReplay { .. } => C::ProfileReplay,
             Self::ProfileLaneReplay { .. } => C::ProfileLaneReplay,
             Self::Trace(_) => C::Trace,
+            Self::FaceLoop(_) => C::FaceLoop,
             Self::Extrude(_) => C::Extrude,
             Self::Revolve(_) => C::Revolve,
             Self::Tube(_) => C::Tube,

@@ -376,7 +376,7 @@ fn a_bolt_reading_the_same_index_is_a_family_on_the_holes() {
                         [(index, value)] if *index == p.k => Some((*value, lp.vertices().to_vec())),
                         _ => None,
                     },
-                    ProfileEdgeRef::Section { .. } => None,
+                    ProfileEdgeRef::Section { .. } | ProfileEdgeRef::Edge { .. } => None,
                 })
                 .collect(),
             other => panic!("a profile, got {}", other.kind_name()),

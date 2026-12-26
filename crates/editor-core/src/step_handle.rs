@@ -250,13 +250,15 @@ impl<S> LoopProgram<S> {
     }
 }
 
-impl<S> LoopEntry<S> {
-    /// [`LoopProgram::shape`], a block's its body's.
+impl<S: crate::expr::Slot> LoopEntry<S> {
+    /// [`LoopProgram::shape`], a block's its body's; none for a face's
+    /// loop, whose one step has no verb.
     #[must_use]
     pub fn shape(&self) -> Vec<StepShape> {
         match self {
             LoopEntry::Drawn(drawn) => drawn.shape(),
             LoopEntry::Each { body, .. } => body.shape(),
+            LoopEntry::OfFace(_) => Vec::new(),
         }
     }
 }
@@ -499,13 +501,15 @@ impl ProfileProgram {
 /// The grid is what `DocEdit::SetProgram` stores; this lowers to it.
 /// An old id listed twice lowers to a grid the door refuses
 /// ([`StepIdFault::Repeated`]), and a keep map with a different number
-/// of loops to one it refuses ([`StepIdFault::LoopCount`]).
+/// of loops to one it refuses ([`StepIdFault::LoopCount`]). A face's loop
+/// ([`LoopEntry::OfFace`]) has one row entry and no address, its step
+/// having no verb: a caller that keeps its id writes the entry itself.
 ///
 /// # Errors
 ///
 /// [`StepHandleRefusal::OffProgram`] for an address that is not a step
 /// of its loop's new program.
-pub fn keep_grid<S>(
+pub fn keep_grid<S: crate::expr::Slot>(
     loops: &[LoopEntry<S>],
     keep: &[Vec<(AuthoredStep, StepId)>],
 ) -> Result<Vec<Vec<Option<StepId>>>, StepHandleRefusal> {
@@ -514,8 +518,9 @@ pub fn keep_grid<S>(
         .map(|(li, kept)| {
             let loop_ = program_index(li);
             // A loop the program does not have holds no step.
-            let shape = loops.get(li).map_or_else(Vec::new, LoopEntry::shape);
-            let mut row = vec![None; shape.len()];
+            let of = loops.get(li);
+            let shape = of.map_or_else(Vec::new, LoopEntry::shape);
+            let mut row = vec![None; of.map_or(0, LoopEntry::authored_steps)];
             for (h, id) in kept {
                 if !h.is_on(&shape) {
                     return Err(StepHandleRefusal::OffProgram {

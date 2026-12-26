@@ -217,6 +217,12 @@ impl Piece {
                     super::doc::piece_text(edge)?
                 )))
             }
+            pncad::select::ProfileEdgeRef::Edge { .. } => {
+                Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "{} is a side of a face's own loop, which no authored step drew",
+                    super::doc::piece_text(edge)?
+                )))
+            }
             pncad::select::ProfileEdgeRef::Section { .. } => {
                 Err(pyo3::exceptions::PyValueError::new_err(format!(
                     "{} is a kernel-built section's piece, which no authored step drew",

@@ -39,7 +39,7 @@
 //! ORIGINAL minting node in [`StableName::node`] by construction, so
 //! the walk answers it without ever seeing the op.
 
-use crate::names::role::{RoleSeg, StableName, name_free_seg};
+use crate::names::role::{RoleSeg, StableName, locator_seg, name_free_seg};
 use crate::node::RecipeNodeId;
 
 /// **Where a named entity came from**: the recipe nodes its derivation
@@ -115,10 +115,11 @@ pub enum CarriedAs<'a> {
 #[must_use]
 pub fn origin(seg: &RoleSeg) -> SegOrigin<'_> {
     match seg {
-        // The name-free roles are the sweep, split and boolean
-        // primitives: an entity born of the recipe rather than of an
-        // operand entity.
-        name_free_seg!() => SegOrigin::Minted,
+        // The name-free roles and the located ones are the sweep, split
+        // and boolean primitives: an entity born of the recipe rather
+        // than of an operand entity. A wall swept from a side of a face
+        // is a new wall, and that side is what it was drawn by.
+        name_free_seg!() | locator_seg!() => SegOrigin::Minted,
 
         // Carried through: the argument is the entity's own name one
         // level down.

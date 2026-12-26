@@ -518,6 +518,14 @@ impl<'a, T: Real> CycleLoop<'a, T> {
         self.first
     }
 
+    /// **The loop's sides in its walk's order**: per half-edge, the vertex
+    /// it leaves and the edge it runs along.
+    pub fn sides(self) -> Vec<(VertexKey, EdgeKey)> {
+        (self.edges().into_iter())
+            .map(|m| (m.half.start, m.edge.key()))
+            .collect()
+    }
+
     /// The loop's half-edges in `next` order: the walk the handle proved.
     pub(crate) fn cycle(self) -> Vec<HalfEdgeKey> {
         self.body

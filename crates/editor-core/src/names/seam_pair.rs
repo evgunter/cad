@@ -13,7 +13,7 @@
 //! half (`role::Sense::other_half`).
 
 use super::role::{EntityKind, Qualifier};
-use super::role::{RoleSeg, StableName, name_free_seg};
+use super::role::{RoleSeg, StableName, locator_seg, name_free_seg};
 
 /// What a name's HEAD segment means to a walk looking for a seam pair.
 /// ONE exhaustive match over [`RoleSeg`]: a new segment variant is a
@@ -76,6 +76,7 @@ fn head(seg: &RoleSeg) -> Head<'_> {
         | RoleSeg::OnToolVertex { .. }
         | RoleSeg::ConventionalVertex(_)
         | RoleSeg::Fragment(Qualifier::Borders(_) | Qualifier::Keeps(_) | Qualifier::Ends(_))
+        | locator_seg!()
         | name_free_seg!() => Head::Stop,
     }
 }

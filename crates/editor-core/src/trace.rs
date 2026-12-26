@@ -80,13 +80,18 @@ pub struct TracedFace<T: geom_core::Real> {
 
 /// **What an evaluation's resolution of a profile reads** for the steps
 /// that lower against the pen: its traced faces, by place
-/// ([`crate::DrawnOn::faces`]), where it is drawn on a frame; each
+/// ([`crate::DrawnOn::faces`]), where it is drawn on a frame; the loops
+/// of the face it is drawn on that it holds ([`crate::FaceLoop`]); each
 /// loop's replay record where a lane's second pass replays guided; and
 /// the run's tolerance.
 #[derive(Debug, Clone, Copy)]
 pub struct Traces<'a, T: geom_core::Real> {
     /// The traced faces, or none for a profile drawn on no frame.
     pub faces: Option<&'a [TracedFace<T>]>,
+    /// Per written loop, the face's loop it is, as steps; `None` for a
+    /// loop its author drew, and none for a profile that holds no such
+    /// loop.
+    pub loops: &'a [Option<crate::face_loop::FaceLoopSteps<T>>],
     /// Each loop's record, on a guided pass.
     pub records: Option<&'a [profile::ReplayStructure]>,
     /// The run's tolerance, and its linear band.

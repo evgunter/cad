@@ -339,7 +339,9 @@ fn host_support(block: RecipeNodeId) -> StableName {
 fn position_of(doc: &ProfileDoc, block: RecipeNodeId, n: &StableName) -> (u32, u32) {
     let v = match n.path.first() {
         Some(RoleSeg::LateralEdge(v) | RoleSeg::CapVertex(_, v)) => v.clone(),
-        Some(RoleSeg::RimEdge(_, run)) => run.pieces()[0].start(),
+        Some(RoleSeg::RimEdge(_, run)) => {
+            (run.pieces()[0].start()).expect("a drawn piece starts at its own vertex")
+        }
         other => panic!("{other:?} is not anchored at a profile piece"),
     };
     let pieces = fixture::pieces(doc, fixture::swept(doc, block));

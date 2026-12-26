@@ -1164,7 +1164,7 @@ pub(crate) fn band(py: Python<'_>, node: &NodeId, piece: &Piece) -> PyResult<Str
 /// piece's own. An edge.
 #[pyfunction]
 pub(crate) fn band_rim(py: Python<'_>, node: &NodeId, piece: &Piece) -> PyResult<String> {
-    name_text(py, &s::band_rim(node.0, piece.edge().start()))
+    name_text(py, &s::band_rim(node.0, piece.drawn().start()))
 }
 
 /// **The meridian vertex at `end`**: the copy of the vertex the
@@ -1181,7 +1181,7 @@ pub(crate) fn meridian_vertex(
 ) -> PyResult<String> {
     name_text(
         py,
-        &s::meridian_vertex(end.to_kernel(), node.0, piece.edge().start()),
+        &s::meridian_vertex(end.to_kernel(), node.0, piece.drawn().start()),
     )
 }
 

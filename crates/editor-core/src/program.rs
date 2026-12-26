@@ -90,7 +90,8 @@ macro_rules! document_vocabulary {
     (
         $(
             $(#[$enum_meta:meta])*
-            $vis:vis enum $name:ident $(<$slot:ident = $slot_default:ty>)? {
+            $vis:vis enum $name:ident
+                $(<$slot:ident $(: $slot_bound:path)? = $slot_default:ty>)? {
                 $(
                     $(#[$variant_meta:meta])*
                     $variant:ident $(( $($tuple:tt)* ))? $({ $($named:tt)* })?
@@ -100,7 +101,7 @@ macro_rules! document_vocabulary {
     ) => {
         $(
             $(#[$enum_meta])*
-            $vis enum $name $(<$slot = $slot_default>)? {
+            $vis enum $name $(<$slot $(: $slot_bound)? = $slot_default>)? {
                 $(
                     $(#[$variant_meta])*
                     $variant $(( $($tuple)* ))? $({ $($named)* })?
@@ -481,12 +482,32 @@ pub enum LoopProgram<S = crate::VarId> {
     },
 }
 
-/// **An entry of a profile's list of loops** ([`ProfileProgram::loops`]):
-/// a loop of the vocabulary drawn once, or a block of one. A
-/// [`LoopProgram`] converts into the entry that draws it once.
+/// **A loop of the face a profile is drawn on** ([`LoopEntry::OfFace`]):
+/// a loop its author reads and does not draw, as the face has it at each
+/// evaluation (`names/README.md`, N1 "a face's own loop"). It holds no
+/// number and no face: the face is the chart's the profile is drawn on
+/// ([`DrawnOn::frame`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub enum LoopEntry<S = crate::VarId> {
+pub enum FaceLoop<R = crate::VarId> {
+    /// The face's outline.
+    Outline,
+    /// The hole of the face that `edge` picks out (N5): the one that what
+    /// is left of the edge lies in.
+    Hole {
+        /// An `Edge` read of an edge of the hole.
+        edge: R,
+    },
+}
+
+/// **An entry of a profile's list of loops** ([`ProfileProgram::loops`]):
+/// a loop of the vocabulary drawn once, a block of one, or a loop of the
+/// face the profile is drawn on. A [`LoopProgram`] converts into the entry
+/// that draws it once.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[serde(bound = "")]
+pub enum LoopEntry<S: crate::expr::Slot = crate::VarId> {
     /// A loop drawn once.
     Drawn(LoopProgram<S>),
     /// `each k { loop }` (`docs/PATHS-DESIGN.md` §2 *Composition*):
@@ -504,13 +525,72 @@ pub enum LoopEntry<S = crate::VarId> {
         /// The loop drawn at each value.
         body: LoopProgram<S>,
     },
+    /// **A loop of the face the profile is drawn on** ([`FaceLoop`]). One
+    /// written step, whatever sides the face has: they are the body's to
+    /// say, so without an evaluation it draws nothing that a reader can
+    /// list ([`ProfilePartition::denotes`]).
+    OfFace(FaceLoop<S::Read>),
 }
 }
 
-impl<S> From<LoopProgram<S>> for LoopEntry<S> {
+impl<S: crate::expr::Slot> From<LoopProgram<S>> for LoopEntry<S> {
     fn from(drawn: LoopProgram<S>) -> Self {
         Self::Drawn(drawn)
     }
+}
+
+impl<S: crate::expr::Slot> From<FaceLoop<S::Read>> for LoopEntry<S> {
+    fn from(of: FaceLoop<S::Read>) -> Self {
+        Self::OfFace(of)
+    }
+}
+
+impl<R> FaceLoop<R> {
+    /// The hole's edge read; none for the outline.
+    pub fn read(&self) -> Option<&R> {
+        match self {
+            Self::Outline => None,
+            Self::Hole { edge } => Some(edge),
+        }
+    }
+
+    /// [`Self::read`], exclusive.
+    fn read_mut(&mut self) -> Option<&mut R> {
+        match self {
+            Self::Outline => None,
+            Self::Hole { edge } => Some(edge),
+        }
+    }
+
+    /// Which of the face's loops it is.
+    #[must_use]
+    pub fn kind(&self) -> crate::face_loop::FaceLoopKind {
+        match self {
+            Self::Outline => crate::face_loop::FaceLoopKind::Outline,
+            Self::Hole { .. } => crate::face_loop::FaceLoopKind::Hole,
+        }
+    }
+
+    /// **This loop in another slot form**, its read through `read`.
+    ///
+    /// # Errors
+    ///
+    /// `read`'s.
+    pub fn try_map<R2, E>(
+        &self,
+        read: impl FnOnce(&R) -> Result<R2, E>,
+    ) -> Result<FaceLoop<R2>, E> {
+        Ok(match self {
+            Self::Outline => FaceLoop::Outline,
+            Self::Hole { edge } => FaceLoop::Hole { edge: read(edge)? },
+        })
+    }
+}
+
+/// The seat of written loop `loop_`'s hole edge
+/// ([`crate::OperandSlot::HoleEdge`]).
+fn hole_seat(loop_: usize) -> crate::OperandSlot {
+    crate::OperandSlot::HoleEdge(loop_)
 }
 
 /// **Which crossing of a trace a piece runs to**: the `nth` (from 1)
@@ -590,6 +670,8 @@ pub struct DrawnOn<R = VarId> {
 /// A profile drawn on a frame ([`ProfileProgram::on`]) is in the
 /// frame's space, its plane the frame's `xy`, and reads there the
 /// traces of faces of that space; every sweep of it is in that space.
+/// One drawn on a face's chart may hold loops of that face as loops of its
+/// own ([`FaceLoop`]).
 ///
 /// # Equality is BIT equality
 ///
@@ -601,7 +683,8 @@ pub struct DrawnOn<R = VarId> {
 #[serde(deny_unknown_fields)]
 #[serde(bound = "")]
 pub struct ProfileProgram<S: crate::expr::Slot = crate::VarId> {
-    /// The loops, each drawn once or a block.
+    /// The loops, each drawn once, a block, or a loop of the face it is
+    /// drawn on.
     pub loops: Vec<LoopEntry<S>>,
     /// **Every authored step's minted id**, per loop and per step in
     /// program order ([`LoopEntry::authored_steps`] of them per loop):
@@ -731,6 +814,9 @@ pub struct LoopWrittenAt {
     steps: Vec<u32>,
     /// How many steps the written loop has.
     written_steps: u32,
+    /// Per kernel step of a loop of the face the profile is drawn on
+    /// ([`FaceLoop`]), the side it draws; empty for any other loop.
+    sides: Vec<Option<crate::face_loop::FaceSide>>,
 }
 
 /// Why [`WrittenAt::new`] refused a map: a kernel loop or step names a
@@ -823,6 +909,7 @@ impl WrittenAt {
                 member,
                 steps,
                 written_steps,
+                sides: Vec::new(),
             });
         }
         Ok(Self {
@@ -1045,7 +1132,31 @@ impl LoopWrittenAt {
             member: crate::names::MemberAt::new(),
             steps: (0..steps).map(program_index).collect(),
             written_steps,
+            sides: Vec::new(),
         }
+    }
+
+    /// One loop of a face, written loop `loop_` in one step, drawn as
+    /// `sides` says each kernel step draws.
+    pub(crate) fn of_face(loop_: u32, sides: Vec<Option<crate::face_loop::FaceSide>>) -> Self {
+        Self {
+            loop_,
+            member: crate::names::MemberAt::new(),
+            steps: vec![0; sides.len()],
+            written_steps: 1,
+            sides,
+        }
+    }
+
+    /// **The side of a face that kernel step `kernel` draws**, where this
+    /// is a loop of the face the profile is drawn on.
+    pub(crate) fn side(&self, kernel: usize) -> Option<&crate::face_loop::FaceSide> {
+        self.sides.get(kernel)?.as_ref()
+    }
+
+    /// Whether this is a loop of the face the profile is drawn on.
+    pub(crate) fn is_of_face(&self) -> bool {
+        !self.sides.is_empty()
     }
 }
 
@@ -1265,6 +1376,9 @@ pub struct ProfilePartition {
     /// it repeats over: their pieces are held once, spelled with no
     /// member, and stand for the piece of every member.
     blocks: std::collections::BTreeMap<StepId, VarId>,
+    /// The step of each loop of the face the profile is drawn on
+    /// ([`FaceLoop`]): its pieces are the body's to list.
+    of_face: std::collections::BTreeSet<StepId>,
 }
 
 /// One piece a program's walk schedules ([`ProfileProgram::drawn`]).
@@ -1293,7 +1407,9 @@ impl ProfilePartition {
             self.walls.extend(crate::PieceRun::new(
                 run.into_iter().map(|k| drawn[k].piece.clone()).collect(),
             ));
-            self.corners.insert(drawn[first].piece.start());
+            // A program's pieces are its steps', and every one starts at a
+            // corner of its own.
+            self.corners.extend(drawn[first].piece.start());
         }
         self.pieces.extend(drawn.iter().map(|d| d.piece.clone()));
         let straight = drawn.iter().filter(|d| d.straight);
@@ -1321,8 +1437,13 @@ impl ProfilePartition {
     /// Whether this partition holds what `referent` denotes. A piece
     /// of a block's step is held at any member of the block's index,
     /// which no value-free reading can bound: a member past the count
-    /// resolves `Vanished` at evaluation.
+    /// resolves `Vanished` at evaluation. So is any piece, wall or corner
+    /// of a face's loop that is said by edges, which the body alone lists;
+    /// no drawn role of its step is.
     pub(crate) fn denotes(&self, referent: &crate::names::Referent) -> bool {
+        if let Some(steps) = said_by_edges(referent) {
+            return steps.iter().all(|step| self.of_face.contains(step));
+        }
         let Some(written) = self.written(referent) else {
             return false;
         };
@@ -1353,6 +1474,9 @@ impl ProfilePartition {
                 })
             }
             section @ crate::ProfileEdgeRef::Section { .. } => Some(section),
+            // `said_by_edges` answers for a referent said by edges, and one
+            // said by an edge and a drawn piece both is no program's.
+            crate::ProfileEdgeRef::Edge { .. } => None,
         };
         Some(match referent {
             crate::names::Referent::Piece(piece) => {
@@ -1364,19 +1488,40 @@ impl ProfilePartition {
                 // program draws, so it denotes nothing here either way.)
                 let mut members = run.pieces().iter().filter_map(|p| match p {
                     crate::ProfileEdgeRef::Piece { member, .. } => Some(member),
-                    crate::ProfileEdgeRef::Section { .. } => None,
+                    crate::ProfileEdgeRef::Section { .. } | crate::ProfileEdgeRef::Edge { .. } => {
+                        None
+                    }
                 });
                 if let Some(first) = members.next()
                     && !members.all(|m| m == first)
                 {
                     return None;
                 }
-                crate::names::Referent::Wall(run.try_map(|p| bare(p).ok_or(())).ok()?)
+                crate::names::Referent::Wall(run.try_map(|p| bare(p.clone()).ok_or(())).ok()?)
             }
             crate::names::Referent::Corner(vertex) => {
-                crate::names::Referent::Corner(bare(vertex.piece())?.start())
+                crate::names::Referent::Corner(bare(vertex.piece())?.start()?)
             }
         })
+    }
+}
+
+/// The steps of a referent said by a face's edges alone
+/// ([`crate::ProfileEdgeRef::Edge`]); `None` for any other.
+fn said_by_edges(referent: &crate::names::Referent) -> Option<Vec<StepId>> {
+    let step = |piece: &crate::ProfileEdgeRef| match piece {
+        crate::ProfileEdgeRef::Edge { step, .. } => Some(*step),
+        crate::ProfileEdgeRef::Piece { .. } | crate::ProfileEdgeRef::Section { .. } => None,
+    };
+    match referent {
+        crate::names::Referent::Piece(piece) => Some(vec![step(piece)?]),
+        crate::names::Referent::Wall(run) => run.pieces().iter().map(step).collect(),
+        crate::names::Referent::Corner(crate::ProfileVertexRef::Between { step, .. }) => {
+            Some(vec![*step])
+        }
+        crate::names::Referent::Corner(
+            crate::ProfileVertexRef::Piece { .. } | crate::ProfileVertexRef::Section { .. },
+        ) => None,
     }
 }
 
@@ -1498,6 +1643,9 @@ pub enum ProgramRefusal {
     /// A path node's program is not one chain drawn on no frame
     /// ([`ProfilePayload::path_fault`]).
     NotAPath(PathFault),
+    /// A loop of the face the profile is drawn on ([`FaceLoop`]) that has
+    /// no such face, or that was resolved outside an evaluation.
+    FaceLoop(crate::face_loop::FaceLoopRefusal),
 }
 
 /// **Why a program is not a path's** ([`ProgramRefusal::NotAPath`]):
@@ -1518,6 +1666,8 @@ pub enum PathFault {
     /// The one loop is a block ([`LoopEntry::Each`]), which draws a
     /// loop per member.
     Block,
+    /// The one loop is a face's ([`LoopEntry::OfFace`]), which is closed.
+    OfFace,
 }
 
 impl core::fmt::Display for PathFault {
@@ -1538,6 +1688,9 @@ impl core::fmt::Display for PathFault {
             ),
             Self::Block => f.write_str(
                 "a path is one chain of legs, and this program repeats a loop, one per member",
+            ),
+            Self::OfFace => f.write_str(
+                "a path is an open chain of legs, and a loop of a face is a closed loop",
             ),
         }
     }
@@ -1619,6 +1772,7 @@ impl crate::Say for ProgramRefusal {
                  inside the braces, or read another value"
             ),
             Self::NotAPath(fault) => write!(f, "{fault}"),
+            Self::FaceLoop(refusal) => write!(f, "{refusal}"),
         }
     }
 }
@@ -1651,6 +1805,7 @@ impl core::fmt::Display for StraySeat {
             Self::Slot(slot) => write!(f, "slot {}", slot.label(profile::ReadAs::Loops)),
             Self::Operand(crate::OperandSlot::Frame) => f.write_str("the frame it is drawn on"),
             Self::Operand(crate::OperandSlot::Traced(i)) => write!(f, "traced face {i}"),
+            Self::Operand(slot @ crate::OperandSlot::HoleEdge(_)) => write!(f, "{slot}"),
             Self::Operand(other) => write!(f, "the read at {other}"),
         }
     }
@@ -2309,7 +2464,8 @@ macro_rules! loop_roles {
 
 /// **The role table of a profile's entry** ([`LoopEntry`]): a drawn
 /// loop's is its program's ([`loop_roles`]); a block's is its index's
-/// row, then its body's at its body's addresses.
+/// row, then its body's at its body's addresses; a face's loop holds no
+/// number.
 macro_rules! entry_roles {
     ($entry:expr, $reader:ident, $out:expr) => {{
         match $entry {
@@ -2318,6 +2474,7 @@ macro_rules! entry_roles {
                 $out.push(((0, StepArg::Index), index));
                 $out.extend(body.$reader());
             }
+            LoopEntry::OfFace(_) => {}
         }
     }};
 }
@@ -2388,25 +2545,32 @@ impl LoopEntry {
     /// variable, at the dimension its role reads it at.
     #[must_use]
     pub fn authored(&self) -> LoopEntry<crate::Formula> {
-        self.authored_with(&mut crate::Formula::var)
+        self.authored_with(&mut crate::Formula::var, &mut |var| {
+            crate::Operand::Var(var)
+        })
     }
 
-    /// [`Self::authored`], each argument written by `reader`.
+    /// [`Self::authored`], each argument written by `reader` and each
+    /// read by `operand`.
     pub(crate) fn authored_with(
         &self,
         reader: &mut dyn FnMut(VarId, Dimension) -> crate::Formula,
+        operand: &mut dyn FnMut(VarId) -> crate::Operand,
     ) -> LoopEntry<crate::Formula> {
         let dims: std::collections::BTreeMap<VarId, Dimension> = self
             .rows()
             .into_iter()
             .map(|((_, arg), &var)| (var, arg.dimension()))
             .collect();
-        let Ok(authored) = self.try_map_slots(&mut |var| {
-            let Some(&dim) = dims.get(var) else {
-                unreachable!("a loop's slot walk and its roles list the same arguments")
-            };
-            Ok::<_, core::convert::Infallible>(reader(*var, dim))
-        });
+        let Ok(authored) = self.try_map_slots(
+            &mut |var| {
+                let Some(&dim) = dims.get(var) else {
+                    unreachable!("a loop's slot walk and its roles list the same arguments")
+                };
+                Ok::<_, core::convert::Infallible>(reader(*var, dim))
+            },
+            &mut |&var| Ok(operand(var)),
+        );
         authored
     }
 }
@@ -2533,7 +2697,7 @@ impl<S> LoopProgram<S> {
     }
 }
 
-impl<S> LoopEntry<S> {
+impl<S: crate::expr::Slot> LoopEntry<S> {
     row_readers!(pub(crate) entry_roles -> (u32, StepArg), S);
 
     /// **This entry as a block** ([`LoopEntry::Each`]): the index it
@@ -2544,26 +2708,40 @@ impl<S> LoopEntry<S> {
     #[must_use]
     pub fn block(&self) -> Option<(&S, &LoopProgram<S>)> {
         match self {
-            Self::Drawn(_) => None,
+            Self::Drawn(_) | Self::OfFace(_) => None,
             Self::Each { index, body } => Some((index, body)),
         }
     }
 
+    /// **The loop of the face** this entry holds, where it holds one
+    /// ([`LoopEntry::OfFace`]).
+    #[must_use]
+    pub fn of_face(&self) -> Option<&FaceLoop<S::Read>> {
+        match self {
+            Self::Drawn(_) | Self::Each { .. } => None,
+            Self::OfFace(of) => Some(of),
+        }
+    }
+
     /// [`LoopProgram::draws_a_circle`], a block's as the loop it repeats.
+    /// A face's loop is written as no circle, whatever the face has.
     #[must_use]
     pub fn draws_a_circle(&self) -> bool {
         match self {
             Self::Drawn(drawn) => drawn.draws_a_circle(),
             Self::Each { body, .. } => body.draws_a_circle(),
+            Self::OfFace(_) => false,
         }
     }
 
-    /// [`LoopProgram::authored_steps`], a block's its body's.
+    /// [`LoopProgram::authored_steps`], a block's its body's; one for a
+    /// face's loop, whose author wrote one thing.
     #[must_use]
     pub fn authored_steps(&self) -> usize {
         match self {
             Self::Drawn(drawn) => drawn.authored_steps(),
             Self::Each { body, .. } => body.authored_steps(),
+            Self::OfFace(_) => 1,
         }
     }
 
@@ -2573,6 +2751,7 @@ impl<S> LoopEntry<S> {
         match self {
             Self::Drawn(drawn) => drawn.carrier_radius(),
             Self::Each { body, .. } => body.carrier_radius(),
+            Self::OfFace(_) => None,
         }
     }
 
@@ -2582,6 +2761,7 @@ impl<S> LoopEntry<S> {
         match self {
             Self::Drawn(drawn) => drawn.step_radii(),
             Self::Each { body, .. } => body.step_radii(),
+            Self::OfFace(_) => Vec::new(),
         }
     }
 }
@@ -2824,6 +3004,9 @@ pub enum ProgramResolveFault {
         /// Why.
         fault: crate::MemberCountFault,
     },
+    /// A loop of the face the profile is drawn on ([`FaceLoop`]), which
+    /// only an evaluation reads.
+    FaceLoop(crate::face_loop::FaceLoopRefusal),
 }
 
 /// **Where a block's members come from** ([`LoopEntry::Each`]): each
@@ -2901,6 +3084,7 @@ impl core::fmt::Display for ProgramResolveFault {
                 write!(f, "slot {}: {source}", slot.label(profile::ReadAs::Loops))
             }
             Self::Trace(refusal) => write!(f, "{refusal}"),
+            Self::FaceLoop(refusal) => write!(f, "{refusal}"),
             Self::Unlisted { loop_, index } => write!(
                 f,
                 "loop {loop_} repeats over index {index}, whose members only a document lists, \
@@ -3119,6 +3303,7 @@ impl LoopEntry {
         match self {
             Self::Drawn(drawn) => drawn.reads_a_trace(),
             Self::Each { body, .. } => body.reads_a_trace(),
+            Self::OfFace(_) => false,
         }
     }
 
@@ -3128,6 +3313,7 @@ impl LoopEntry {
         match self {
             Self::Drawn(drawn) => drawn.runs_from_the_pen(),
             Self::Each { body, .. } => body.runs_from_the_pen(),
+            Self::OfFace(_) => false,
         }
     }
 
@@ -3136,6 +3322,7 @@ impl LoopEntry {
         match self {
             Self::Drawn(drawn) => drawn.writes_a_chain(),
             Self::Each { body, .. } => body.writes_a_chain(),
+            Self::OfFace(_) => false,
         }
     }
 
@@ -3144,16 +3331,18 @@ impl LoopEntry {
         match self {
             Self::Drawn(drawn) => drawn.chain_steps(),
             Self::Each { body, .. } => body.chain_steps(),
+            Self::OfFace(_) => &[],
         }
     }
 
     /// **This entry as far as it resolves at `env`**: a drawn loop's
     /// [`LoopProgram::resolved_short`]; nothing for a block, which lists
-    /// no members here.
+    /// no members here, nor for a face's loop, which no body is here to
+    /// say.
     fn resolved_short(&self, env: &VarEnv<f64>, loop_: u32) -> LoopShort {
         match self {
             Self::Drawn(drawn) => drawn.resolved_short(env, loop_),
-            Self::Each { .. } => LoopShort {
+            Self::Each { .. } | Self::OfFace(_) => LoopShort {
                 steps: Vec::new(),
                 anchor: None,
             },
@@ -3177,8 +3366,8 @@ impl LoopEntry {
 ///
 /// # Errors
 ///
-/// [`LoopProgram::resolve`]'s, and [`ProgramResolveFault::Unlisted`]
-/// for a block.
+/// [`LoopProgram::resolve`]'s, [`ProgramResolveFault::Unlisted`] for a
+/// block, and [`ProgramResolveFault::FaceLoop`] for a loop of a face.
 pub fn resolve_loops<
     T: profile::ArcCarrierScalar + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing,
 >(
@@ -3222,6 +3411,12 @@ fn resolve_loops_with<
                 continue;
             }
             LoopEntry::Each { index, body } => (index, body),
+            LoopEntry::OfFace(of) => {
+                let (steps, written) = face_loop_steps(of, li, traces)?;
+                resolved.loops.push(steps);
+                resolved.written.loops.push(written);
+                continue;
+            }
         };
         let Some(members) = members else {
             return Err(ProgramResolveFault::Unlisted {
@@ -3243,6 +3438,32 @@ fn resolve_loops_with<
         }
     }
     Ok(resolved)
+}
+
+/// **The steps an evaluation read written loop `li` off its face as**,
+/// and where each was written.
+///
+/// # Errors
+///
+/// [`ProgramResolveFault::FaceLoop`] outside an evaluation, which alone
+/// has the face's body.
+fn face_loop_steps<T: Decide>(
+    of: &FaceLoop,
+    li: usize,
+    traces: Option<&crate::trace::Traces<'_, T>>,
+) -> Result<(Vec<Step<T>>, LoopWrittenAt), ProgramResolveFault> {
+    let loop_ = program_index(li);
+    let Some(Some(read)) = traces.map(|t| t.loops.get(li).and_then(Option::as_ref)) else {
+        return Err(ProgramResolveFault::FaceLoop(
+            crate::face_loop::FaceLoopRefusal {
+                loop_,
+                of: of.kind(),
+                fault: crate::face_loop::FaceLoopFault::Unevaluated,
+            },
+        ));
+    };
+    let written = LoopWrittenAt::of_face(loop_, read.sides.clone());
+    Ok((read.steps.clone(), written))
 }
 
 /// **One loop of a profile resolved on its own**
@@ -3307,6 +3528,9 @@ pub enum WrittenLoopFault {
         /// Its index.
         index: VarId,
     },
+    /// A loop of a face ([`LoopEntry::OfFace`]), which loops resolved
+    /// with no document have no body to read off.
+    FaceLoop(crate::face_loop::FaceLoopRefusal),
 }
 
 /// **Loops as written, resolved with no document**: each argument
@@ -3327,11 +3551,24 @@ pub fn resolve_written_loops(
         crate::Doc::empty(crate::DocumentId::derive("written-loops"), tol);
     let stored = loops
         .iter()
-        .map(|lp| {
-            lp.try_map_slots(&mut |formula| {
-                crate::edit::lower_slot_into(&mut scratch, formula)
-                    .map_err(|refusal| WrittenLoopFault::Refused(Box::new(refusal)))
-            })
+        .enumerate()
+        .map(|(li, lp)| {
+            if let Some(of) = lp.of_face() {
+                return Err(WrittenLoopFault::FaceLoop(
+                    crate::face_loop::FaceLoopRefusal {
+                        loop_: program_index(li),
+                        of: of.kind(),
+                        fault: crate::face_loop::FaceLoopFault::Unevaluated,
+                    },
+                ));
+            }
+            lp.try_map_slots(
+                &mut |formula| {
+                    crate::edit::lower_slot_into(&mut scratch, formula)
+                        .map_err(|refusal| WrittenLoopFault::Refused(Box::new(refusal)))
+                },
+                &mut |_| unreachable!("a drawn loop and a block hold no read"),
+            )
         })
         .collect::<Result<Vec<_>, _>>()?;
     resolve_loops(&stored, &scratch.var_env::<f64>())
@@ -3341,6 +3578,7 @@ pub fn resolve_written_loops(
                 WrittenLoopFault::Resolve { slot, source }
             }
             ProgramResolveFault::Trace(refusal) => WrittenLoopFault::Trace(refusal),
+            ProgramResolveFault::FaceLoop(refusal) => WrittenLoopFault::FaceLoop(refusal),
             ProgramResolveFault::Unlisted { loop_, index } => {
                 WrittenLoopFault::Block { loop_, index }
             }
@@ -3427,6 +3665,9 @@ impl ProfileProgram {
                     (drawn.resolve_with(env, loop_, kernel_loop, traces).ok())
                         .map(|(steps, _)| vec![steps])
                 }
+                LoopEntry::OfFace(of) => {
+                    (face_loop_steps(of, li, traces).ok()).map(|(steps, _)| vec![steps])
+                }
             };
             match drawn {
                 Some(steps) => out.extend(steps.into_iter().map(Ok)),
@@ -3442,6 +3683,50 @@ impl ProfileProgram {
     #[must_use]
     pub fn reads_a_trace(&self) -> bool {
         self.loops.iter().any(LoopEntry::reads_a_trace)
+    }
+
+    /// **Whether this program reads a face's body at evaluation**: a
+    /// trace ([`Self::reads_a_trace`]), or a loop of the face it is drawn
+    /// on ([`FaceLoop`]). Its first pass reads the nominal document's.
+    #[must_use]
+    pub fn reads_a_face(&self) -> bool {
+        self.reads_a_trace() || self.holds_a_face_loop()
+    }
+
+    /// Whether it holds a loop of the face it is drawn on.
+    pub(crate) fn holds_a_face_loop(&self) -> bool {
+        self.loops.iter().any(|lp| lp.of_face().is_some())
+    }
+
+    /// **The first loop of a face that `lane` read other sides of than
+    /// `first`**, the address maps of one evaluation's two passes over this
+    /// program, or read in another order; `None` where they agree.
+    pub(crate) fn face_loop_walked_apart(
+        &self,
+        first: &WrittenAt,
+        lane: &WrittenAt,
+    ) -> Option<crate::face_loop::FaceLoopRefusal> {
+        let read = |at: &'_ WrittenAt, li: u32| {
+            let of = at.loops().iter().find(|lp| lp.loop_ == li);
+            of.map(|lp| lp.sides.clone())
+        };
+        self.loops.iter().enumerate().find_map(|(li, lp)| {
+            let of = lp.of_face()?.kind();
+            let loop_ = program_index(li);
+            (read(first, loop_) != read(lane, loop_)).then_some(crate::face_loop::FaceLoopRefusal {
+                loop_,
+                of,
+                fault: crate::face_loop::FaceLoopFault::AnotherWalk,
+            })
+        })
+    }
+
+    /// **Whether only an evaluation resolves this program**: one with a
+    /// step that lowers against the pen ([`Self::runs_from_the_pen`]), or
+    /// a loop of a face.
+    #[must_use]
+    pub fn resolves_in_an_evaluation(&self) -> bool {
+        self.runs_from_the_pen() || self.holds_a_face_loop()
     }
 
     /// **Whether a step of this program lowers against the pen**: a
@@ -3826,6 +4111,9 @@ impl ProfileProgram {
     pub fn door_fault(&self) -> Result<(), ProgramRefusal> {
         let written = self.shape().into_iter().zip(&self.loops);
         for (drawn, lp) in written {
+            if lp.of_face().is_some() {
+                continue;
+            }
             if let (Some(refusal), false) = (drawn.stopped, lp.writes_a_chain()) {
                 return Err(refusal);
             }
@@ -3901,6 +4189,9 @@ impl ProfileProgram {
                     .blocks
                     .extend(ids.iter().map(|&step| (step, index)));
             }
+            if lp.of_face().is_some() {
+                partition.of_face.extend(ids);
+            }
         }
         Ok(partition)
     }
@@ -3954,6 +4245,7 @@ impl ProfileProgram {
         let resolved = self.resolve(env).map_err(|fault| match fault {
             ProgramResolveFault::Expr { slot, source } => ProgramRefusal::Resolve { slot, source },
             ProgramResolveFault::Trace(refusal) => ProgramRefusal::Trace(refusal),
+            ProgramResolveFault::FaceLoop(refusal) => ProgramRefusal::FaceLoop(refusal),
             ProgramResolveFault::Unlisted { loop_, index } => {
                 ProgramRefusal::Unlisted { loop_, index }
             }
@@ -4186,7 +4478,10 @@ where
 fn entry_bit_eq<L: crate::expr::LeafSet>(
     a: &LoopEntry<crate::expr::ExprTree<L>>,
     b: &LoopEntry<crate::expr::ExprTree<L>>,
-) -> bool {
+) -> bool
+where
+    crate::expr::ExprTree<L>: crate::expr::Slot,
+{
     match (a, b) {
         (LoopEntry::Drawn(a), LoopEntry::Drawn(b)) => loop_bit_eq(a, b),
         (
@@ -4199,8 +4494,9 @@ fn entry_bit_eq<L: crate::expr::LeafSet>(
                 body: bb,
             },
         ) => ka.bit_eq(kb) && loop_bit_eq(ba, bb),
+        (LoopEntry::OfFace(a), LoopEntry::OfFace(b)) => a == b,
         // Spelled by first element, as `loop_bit_eq`'s last arm is.
-        (LoopEntry::Drawn(_) | LoopEntry::Each { .. }, _) => false,
+        (LoopEntry::Drawn(_) | LoopEntry::Each { .. } | LoopEntry::OfFace(_), _) => false,
     }
 }
 
@@ -4495,10 +4791,23 @@ macro_rules! program_rows {
 impl<S: crate::expr::Slot> SlotPayload<S> for ProfileProgram<S> {
     row_readers!(program_rows -> (u32, u32, StepArg), S);
     fn read_rows(&self) -> Vec<(crate::OperandSlot, &S::Read)> {
-        self.on.iter().flat_map(DrawnOn::rows).collect()
+        let holes = self.loops.iter().enumerate();
+        self.on
+            .iter()
+            .flat_map(DrawnOn::rows)
+            .chain(holes.filter_map(|(li, lp)| Some((hole_seat(li), lp.of_face()?.read()?))))
+            .collect()
     }
     fn read_rows_mut(&mut self) -> Vec<(crate::OperandSlot, &mut S::Read)> {
-        self.on.iter_mut().flat_map(DrawnOn::rows_mut).collect()
+        let holes = self.loops.iter_mut().enumerate();
+        self.on
+            .iter_mut()
+            .flat_map(DrawnOn::rows_mut)
+            .chain(holes.filter_map(|(li, lp)| match lp {
+                LoopEntry::OfFace(of) => Some((hole_seat(li), of.read_mut()?)),
+                LoopEntry::Drawn(_) | LoopEntry::Each { .. } => None,
+            }))
+            .collect()
     }
 }
 
@@ -4528,7 +4837,7 @@ impl ProfilePayload for ProfileProgram {
             loops: self
                 .loops
                 .iter()
-                .map(|lp| lp.authored_with(reader))
+                .map(|lp| lp.authored_with(reader, operand))
                 .collect(),
             ids: self.ids.clone(),
             on,
@@ -4559,6 +4868,7 @@ impl ProfilePayload for ProfileProgram {
                 ),
             ] => PathFault::CompleteLoop,
             [LoopEntry::Each { .. }] => PathFault::Block,
+            [LoopEntry::OfFace(_)] => PathFault::OfFace,
             loops => PathFault::LoopCount { loops: loops.len() },
         };
         Err(ProgramRefusal::NotAPath(fault))
@@ -4795,15 +5105,17 @@ impl<S> LoopProgram<S> {
     }
 }
 
-impl<S> LoopEntry<S> {
-    /// **This entry in another slot form**, a block's index first.
+impl<S: crate::expr::Slot> LoopEntry<S> {
+    /// **This entry in another slot form**: a block's index first, and a
+    /// hole's edge through `read`.
     ///
     /// # Errors
     ///
-    /// `f`'s first.
-    pub fn try_map_slots<S2, E>(
+    /// `f`'s or `read`'s first.
+    pub fn try_map_slots<S2: crate::expr::Slot, E>(
         &self,
         f: &mut impl FnMut(&S) -> Result<S2, E>,
+        read: &mut dyn FnMut(&S::Read) -> Result<S2::Read, E>,
     ) -> Result<LoopEntry<S2>, E> {
         Ok(match self {
             LoopEntry::Drawn(drawn) => LoopEntry::Drawn(drawn.try_map_slots(f)?),
@@ -4811,6 +5123,7 @@ impl<S> LoopEntry<S> {
                 index: f(index)?,
                 body: body.try_map_slots(f)?,
             },
+            LoopEntry::OfFace(of) => LoopEntry::OfFace(of.try_map(read)?),
         })
     }
 }
@@ -4846,7 +5159,8 @@ impl<S: crate::expr::Slot> ProfileProgram<S> {
             loops: self
                 .loops
                 .iter()
-                .map(|lp| lp.try_map_slots(f))
+                .enumerate()
+                .map(|(li, lp)| lp.try_map_slots(f, &mut |edge| read(hole_seat(li), edge)))
                 .collect::<Result<_, E>>()?,
             ids: self.ids.clone(),
             on,
@@ -5718,7 +6032,7 @@ mod partition_tests {
         assert!(member.is_empty(), "outside any block, no member");
         let drawn = ProfileEdgeRef::Piece { step, role, member };
         assert!(partition.denotes(&Referent::Piece(drawn.clone())));
-        assert!(partition.denotes(&Referent::Corner(drawn.start())));
+        assert!(partition.denotes(&Referent::Corner(drawn.start().expect("a drawn piece"))));
         let other = ProfileEdgeRef::Piece {
             step,
             role,
@@ -5729,7 +6043,7 @@ mod partition_tests {
             "a member's piece is not the piece outside the block"
         );
         assert!(
-            !partition.denotes(&Referent::Corner(other.start())),
+            !partition.denotes(&Referent::Corner(other.start().expect("a drawn piece"))),
             "nor its start the corner"
         );
     }

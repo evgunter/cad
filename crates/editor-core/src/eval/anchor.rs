@@ -136,6 +136,10 @@ pub struct ProfilePieces {
     /// Per canonical loop: whether its canonical traversal runs
     /// opposite to authored order ([`LoopAnchor::reversed`]).
     pub reversed: Vec<bool>,
+    /// Per side of a loop of a face, the sides that a wall over it is
+    /// named by: itself, or each of those that an operation joined into it
+    /// (`crate::face_loop::FaceSide`).
+    pub(crate) joined: std::collections::BTreeMap<ProfileEdgeRef, Vec<ProfileEdgeRef>>,
 }
 
 /// Where `of` is in `loops`, by loop and place along it.
@@ -174,6 +178,7 @@ impl ProfilePieces {
         let mut edges = Vec::with_capacity(naming.loops.len());
         let mut vertices = Vec::with_capacity(naming.loops.len());
         let reversed = naming.loops.iter().map(|a| a.reversed).collect();
+        let mut joined = std::collections::BTreeMap::new();
         for anchor in &naming.loops {
             let kernel = anchor.kernel_loop;
             let kl = kernel as usize;
@@ -202,17 +207,31 @@ impl ProfilePieces {
                     anchor.len
                 )
             }
-            let refs: Vec<ProfileEdgeRef> =
-                pieces.iter().map(|p| at.piece(steps, p).into()).collect();
+            // A piece of a loop of a face is the side its step draws, and
+            // any other its step's, starting at a corner of its own.
+            let refs: Vec<(ProfileEdgeRef, ProfileVertexRef)> = pieces
+                .iter()
+                .map(|p| match at.side(p.step) {
+                    Some(side) => {
+                        joined.insert(side.edge.clone(), side.of.clone());
+                        (side.edge.clone(), side.corner.clone())
+                    }
+                    None => {
+                        let piece = at.piece(steps, p);
+                        (piece.clone().into(), piece.start())
+                    }
+                })
+                .collect();
             // `segment` and `vertex` answer below `anchor.len`, which is
             // `refs.len()`.
-            let piece = |kernel_segment: u32| refs[kernel_segment as usize].clone();
-            edges.push((0..anchor.len).map(|k| piece(anchor.segment(k))).collect());
+            let piece = |kernel_segment: u32| &refs[kernel_segment as usize];
+            let segments = (0..anchor.len).map(|k| piece(anchor.segment(k)).0.clone());
+            edges.push(segments.collect());
             // Canonical vertex `v` is kernel vertex `anchor.vertex(v)`,
             // where the kernel segment of the same index starts.
             vertices.push(
                 (0..anchor.len)
-                    .map(|v| piece(anchor.vertex(v)).start())
+                    .map(|v| piece(anchor.vertex(v)).1.clone())
                     .collect(),
             );
         }
@@ -220,6 +239,7 @@ impl ProfilePieces {
             edges,
             vertices,
             reversed,
+            joined,
         }
     }
 
@@ -268,6 +288,7 @@ impl ProfilePieces {
             reversed: vec![false; edges.len()],
             edges,
             vertices,
+            joined: std::collections::BTreeMap::new(),
         }
     }
 
@@ -306,6 +327,7 @@ impl ProfilePieces {
                 })
                 .collect(),
             reversed: vec![false; counts.len()],
+            joined: std::collections::BTreeMap::new(),
         }
     }
 
@@ -318,27 +340,33 @@ impl ProfilePieces {
     /// **The run of canonical segments `run` of loop `l` as a wall's
     /// pieces**, in authored order (`names/README.md`, N1 "Swept walls
     /// over a run"): by program segment, so a run wrapping through the
-    /// loop's start begins at its first piece after the start vertex.
-    /// `None` when a segment has no piece or the run is empty.
+    /// loop's start begins at its first piece after the start vertex. The
+    /// sides of a loop of a face are a set, in name order, one that was
+    /// joined said by those it was joined from. `None` when a segment has no piece or the run is empty.
     #[must_use]
     pub fn run(&self, l: usize, run: &[usize]) -> Option<PieceRun> {
         let n = self.edges.get(l)?.len();
         let reversed = *self.reversed.get(l)?;
         let mut order: Vec<usize> = run.to_vec();
         order.sort_by_key(|&k| if reversed { n - 1 - k } else { k });
-        PieceRun::new(
-            order
-                .iter()
-                .map(|&k| self.edge(l, k))
-                .collect::<Option<Vec<_>>>()?,
-        )
+        let pieces = (order.iter())
+            .map(|&k| Some(self.said_by(self.edges.get(l)?.get(k)?)))
+            .collect::<Option<Vec<_>>>()?;
+        PieceRun::new(pieces.concat()).map(PieceRun::ordered)
+    }
+
+    /// What a wall over `edge` alone is named by.
+    fn said_by<'a>(&'a self, edge: &'a ProfileEdgeRef) -> &'a [ProfileEdgeRef] {
+        self.joined
+            .get(edge)
+            .map_or(core::slice::from_ref(edge), Vec::as_slice)
     }
 
     /// The canonical loop and vertex where `piece` starts; `None` where
     /// the profile draws no such piece.
     #[must_use]
     pub fn vertex_at(&self, piece: &crate::DrawnPiece) -> Option<(usize, usize)> {
-        let at = ProfileEdgeRef::from(piece.clone()).start();
+        let at = piece.start();
         place_of(&self.vertices, &at)
     }
 
@@ -366,7 +394,7 @@ impl ProfilePieces {
             .any(|(edges, vertices)| {
                 let n = vertices.len();
                 edges.iter().enumerate().any(|(k, e)| {
-                    run.holds(e)
+                    self.said_by(e).iter().all(|of| run.holds(of))
                         && (vertices.get(k) == Some(v) || vertices.get((k + 1) % n) == Some(v))
                 })
             })
@@ -585,7 +613,11 @@ impl<T: geom_core::Real> PieceLines<T> {
         ids: &[Vec<StepId>],
     ) -> Self {
         use profile::path::program::PieceCarrier;
-        let lines = emitted.iter().zip(written.loops()).flat_map(|(lp, at)| {
+        // A side of a loop of a face is said by its edge, and no written
+        // piece is one.
+        let loops = emitted.iter().zip(written.loops());
+        let drawn = loops.filter(|(_, at)| !at.is_of_face());
+        let lines = drawn.flat_map(|(lp, at)| {
             lp.pieces().iter().filter_map(move |(piece, emission)| {
                 let PieceCarrier::Straight { ray } = emission.carrier else {
                     return None;

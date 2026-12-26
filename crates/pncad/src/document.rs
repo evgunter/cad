@@ -689,11 +689,13 @@ pub use topo::coincidence;
 // `TraceStepFault`). A resolution answers the kernel's loops beside
 // where each was written (`ResolvedProgram`, `WrittenAt`,
 // `LoopWrittenAt`; `WrittenAtFault` refuses a map built by hand), which
-// the step-edges door reads its records through.
+// the step-edges door reads its records through. A profile drawn on a
+// face may hold that face's outline or a hole of it (`FaceLoop`), and
+// says why it cannot (`FaceLoopRefusal`, `FaceLoopFault`).
 pub use editor_core::{
-    CanonicalSegment, DrawnOn, LoopEntry, LoopProgram, LoopWrittenAt, ProfileDoc, ProfileProgram,
-    ProgramArcData, ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation,
-    RecordedProgramError, ResolvedProgram, StepArg, StepSegmentsError, TraceCrossing, TracePassage,
-    TraceRefusal, TraceSense, TraceStepFault, WrittenAt, WrittenAtFault, WrittenLoopFault,
-    resolve_loops, resolve_written_loops,
+    CanonicalSegment, DrawnOn, FaceLoop, FaceLoopFault, FaceLoopKind, FaceLoopRefusal, LoopEntry,
+    LoopProgram, LoopWrittenAt, ProfileDoc, ProfileProgram, ProgramArcData, ProgramResolveFault,
+    ProgramStep, ProgramTarget, RecordedNotation, RecordedProgramError, ResolvedProgram, StepArg,
+    StepSegmentsError, TraceCrossing, TracePassage, TraceRefusal, TraceSense, TraceStepFault,
+    WrittenAt, WrittenAtFault, WrittenLoopFault, resolve_loops, resolve_written_loops,
 };

@@ -1009,11 +1009,61 @@ pub(crate) fn piece(e: &ProfileEdgeRef, feature: RecipeNodeId, by: Speaker<'_>) 
                 SectionCircle::Bore => "bore",
             }
         )),
+        ProfileEdgeRef::Edge { step, edge } => {
+            let side = by.name(edge);
+            match own_step(*step, feature, by) {
+                Some(step) => sentence!(side, ", in ", step),
+                None => side,
+            }
+        }
     }
 }
 
-fn run(r: &PieceRun, feature: RecipeNodeId, by: Speaker<'_>) -> Sentence {
-    pieces(r.pieces().iter().map(|e| piece(e, feature, by)))
+/// The step `step`, where it is of another profile than `feature` reads
+/// alone, or cannot be numbered: what a side of a face's own loop, whose
+/// edge says where it is, needs said beside it.
+fn own_step(step: StepId, feature: RecipeNodeId, by: Speaker<'_>) -> Option<Sentence> {
+    let at = by.step(step)?;
+    (by.sole_profile(feature) != Some(at.profile()) && feature != at.profile())
+        .then(|| sentence!(format_args!("{at} in "), by.node(at.profile())))
+}
+
+/// [`piece`] at one level of a name: a side of a face's own loop cites its
+/// edge as the level cites any other name.
+fn piece_at<'n, 's>(
+    e: &'n ProfileEdgeRef,
+    feature: RecipeNodeId,
+    by: Speaker<'s>,
+    cites: &mut Cites<'_, '_, 's>,
+) -> Vec<Item<'n, 's>> {
+    match e {
+        ProfileEdgeRef::Edge { step, edge } => {
+            let mut said = vec![cites.one(edge)];
+            said.extend(own_step(*step, feature, by).map(|step| text(sentence!(", in ", step))));
+            said
+        }
+        ProfileEdgeRef::Piece { .. } | ProfileEdgeRef::Section { .. } => {
+            vec![text(piece(e, feature, by))]
+        }
+    }
+}
+
+/// A run of pieces: authored ones in the order they are drawn, and a
+/// face's own sides, which have none, as a set.
+fn run<'n, 's>(
+    r: &'n PieceRun,
+    feature: RecipeNodeId,
+    by: Speaker<'s>,
+    cites: &mut Cites<'_, '_, 's>,
+) -> Vec<Item<'n, 's>> {
+    let between = match r.pieces() {
+        [ProfileEdgeRef::Edge { .. }, ..] => " and ",
+        _ => ", then ",
+    };
+    pieces(
+        between,
+        r.pieces().iter().map(|e| piece_at(e, feature, by, cites)),
+    )
 }
 
 /// **The sections a loft wall or seam spans, said** before its pieces:
@@ -1040,46 +1090,94 @@ fn between(
     }
 }
 
-fn pieces(said: impl Iterator<Item = Sentence>) -> Sentence {
-    let mut out = Sentence::new();
+fn pieces<'n, 's>(
+    between: &'static str,
+    said: impl Iterator<Item = Vec<Item<'n, 's>>>,
+) -> Vec<Item<'n, 's>> {
+    let mut out = Vec::new();
     for (i, piece) in said.enumerate() {
         if i > 0 {
-            out.append(Sentence::from(", then "));
+            out.push(text(between));
         }
-        out.append(piece);
+        out.extend(piece);
     }
     out
 }
 
-fn vertex(v: &ProfileVertexRef, feature: RecipeNodeId, by: Speaker<'_>) -> Sentence {
-    sentence!("the start of ", piece(&v.piece(), feature, by))
+fn vertex<'n, 's>(
+    v: &'n ProfileVertexRef,
+    feature: RecipeNodeId,
+    by: Speaker<'s>,
+    cites: &mut Cites<'_, '_, 's>,
+) -> Vec<Item<'n, 's>> {
+    match v {
+        ProfileVertexRef::Between { step, from, to } => {
+            let mut said = vec![
+                text("the corner from "),
+                cites.one(from),
+                text(" to "),
+                cites.one(to),
+            ];
+            said.extend(own_step(*step, feature, by).map(|step| text(sentence!(", in ", step))));
+            said
+        }
+        ProfileVertexRef::Piece { .. } | ProfileVertexRef::Section { .. } => {
+            vec![text(sentence!(
+                "the start of ",
+                piece(&v.piece(), feature, by)
+            ))]
+        }
+    }
 }
 
 /// A wrapped loft's strut, by the piece of section `s` whose direction it is
 /// at.
-fn facing(s: SectionId, at: &LoftFacing, feature: RecipeNodeId, by: Speaker<'_>) -> Sentence {
-    let of = |e: &ProfileEdgeRef| piece(e, feature, by);
-    let section = format!("section {}'s strut at ", by.section_numeral(feature, s));
+fn facing<'n, 's>(
+    s: SectionId,
+    at: &'n LoftFacing,
+    feature: RecipeNodeId,
+    by: Speaker<'s>,
+    cites: &mut Cites<'_, '_, 's>,
+) -> Vec<Item<'n, 's>> {
+    let mut said = vec![text(format!(
+        "section {}'s strut at ",
+        by.section_numeral(feature, s)
+    ))];
     match at {
-        LoftFacing::Side(e) => sentence!(section, of(e)),
-        LoftFacing::ArcStart(e) => sentence!(section, "the start of ", of(e)),
-        LoftFacing::ArcEnd(e) => sentence!(section, "the end of ", of(e)),
+        LoftFacing::Side(e) => said.extend(piece_at(e, feature, by, cites)),
+        LoftFacing::ArcStart(e) => {
+            said.push(text("the start of "));
+            said.extend(piece_at(e, feature, by, cites));
+        }
+        LoftFacing::ArcEnd(e) => {
+            said.push(text("the end of "));
+            said.extend(piece_at(e, feature, by, cites));
+        }
+        LoftFacing::Vertex(v @ ProfileVertexRef::Between { .. }) => {
+            said.extend(vertex(v, feature, by, cites));
+        }
         // The corner that a strut at an arc's start is at reads alike.
-        LoftFacing::Vertex(v) => sentence!(section, "the point where ", of(&v.piece()), " starts"),
+        LoftFacing::Vertex(v) => said.push(text(sentence!(
+            "the point where ",
+            piece(&v.piece(), feature, by),
+            " starts"
+        ))),
     }
+    said
 }
 
 /// Where a part of a loft entity ends, `vertex` being what its pieces say.
-fn part_end(
-    end: &PartEnd,
+fn part_end<'n, 's>(
+    end: &'n PartEnd,
     vertex: &'static str,
     feature: RecipeNodeId,
-    by: Speaker<'_>,
-) -> Sentence {
+    by: Speaker<'s>,
+    cites: &mut Cites<'_, '_, 's>,
+) -> Vec<Item<'n, 's>> {
     match end {
-        PartEnd::Vertex => Sentence::from(vertex.to_owned()),
-        PartEnd::Strut(s) => Sentence::from(format!("strut {}", by.strut_numeral(feature, *s))),
-        PartEnd::Facing(s, at) => facing(*s, at, feature, by),
+        PartEnd::Vertex => vec![text(vertex)],
+        PartEnd::Strut(s) => vec![text(format!("strut {}", by.strut_numeral(feature, *s)))],
+        PartEnd::Facing(s, at) => facing(*s, at, feature, by, cites),
     }
 }
 
@@ -1198,69 +1296,78 @@ fn role<'n, 's>(
     let f = leaf.node;
     let kind = leaf.kind.noun();
     let one = |s: Sentence| vec![text(s)];
+    // `lead`, then what it is over.
+    fn over<'n, 's>(lead: impl Into<Sentence>, of: Vec<Item<'n, 's>>) -> Vec<Item<'n, 's>> {
+        let mut said = vec![text(lead)];
+        said.extend(of);
+        said
+    }
     match seg {
         RoleSeg::OutputBody => one(Sentence::from("the output body")),
         RoleSeg::Cap(e) => one(Sentence::from(format!("the {} cap", cap(*e)))),
-        RoleSeg::Lateral(r) => one(sentence!("the side wall over ", run(r, f, by))),
-        RoleSeg::RimEdge(c, r) => one(sentence!(
-            format_args!("the {} rim edge over ", cap(*c)),
-            run(r, f, by)
-        )),
-        RoleSeg::LateralEdge(v) => one(sentence!("the lateral edge over ", vertex(v, f, by))),
-        RoleSeg::CapVertex(c, v) => one(sentence!(
-            format_args!("the {} cap vertex over ", cap(*c)),
-            vertex(v, f, by)
-        )),
-        RoleSeg::LoftWall(at) => one(sentence!(
-            format_args!(
+        RoleSeg::Lateral(r) => over("the side wall over ", run(r, f, by, cites)),
+        RoleSeg::RimEdge(c, r) => over(
+            format!("the {} rim edge over ", cap(*c)),
+            run(r, f, by, cites),
+        ),
+        RoleSeg::LateralEdge(v) => over("the lateral edge over ", vertex(v, f, by, cites)),
+        RoleSeg::CapVertex(c, v) => over(
+            format!("the {} cap vertex over ", cap(*c)),
+            vertex(v, f, by, cites),
+        ),
+        RoleSeg::LoftWall(at) => over(
+            format!(
                 "the loft wall {}over ",
                 between(at.iter().map(|&(s, _)| s), f, by)
             ),
-            pieces(at.iter().map(|(_, rim)| match rim {
-                LoftRim::Side(e) | LoftRim::Within(e) => piece(e, f, by),
-                LoftRim::Corner(v) => vertex(v, f, by),
-            }))
-        )),
-        RoleSeg::LoftSeam(at) => one(sentence!(
-            format_args!(
+            pieces(
+                ", then ",
+                at.iter().map(|(_, rim)| match rim {
+                    LoftRim::Side(e) | LoftRim::Within(e) => piece_at(e, f, by, cites),
+                    LoftRim::Corner(v) => vertex(v, f, by, cites),
+                }),
+            ),
+        ),
+        RoleSeg::LoftSeam(at) => over(
+            format!(
                 "the loft seam {}over ",
                 between(at.iter().map(|&(s, _)| s), f, by)
             ),
-            pieces(at.iter().map(|(_, v)| vertex(v, f, by)))
-        )),
-        RoleSeg::LoftSectionEdge(s, e) => one(sentence!(
-            format_args!("the loft section {} edge over ", by.section_numeral(f, *s)),
-            piece(e, f, by)
-        )),
-        RoleSeg::LoftSectionVertex(s, v) => one(sentence!(
-            format_args!(
+            pieces(", then ", at.iter().map(|(_, v)| vertex(v, f, by, cites))),
+        ),
+        RoleSeg::LoftSectionEdge(s, e) => over(
+            format!("the loft section {} edge over ", by.section_numeral(f, *s)),
+            piece_at(e, f, by, cites),
+        ),
+        RoleSeg::LoftSectionVertex(s, v) => over(
+            format!(
                 "the loft section {} vertex over ",
                 by.section_numeral(f, *s)
             ),
-            vertex(v, f, by)
-        )),
+            vertex(v, f, by, cites),
+        ),
         RoleSeg::SubArc(q) => one(Sentence::from(format!("sub-arc {} of", u64::from(*q) + 1))),
         RoleSeg::SubArcJoint(q) => one(Sentence::from(format!(
             "the joint of sub-arcs {} and {} of",
             q,
             u64::from(*q) + 1
         ))),
-        RoleSeg::Between(from, to) => one(sentence!(
-            "the part from ",
-            part_end(from, "its start", f, by),
-            " to ",
-            part_end(to, "its end", f, by),
-            ", of"
-        )),
+        RoleSeg::Between(from, to) => {
+            let mut said = over("the part from ", part_end(from, "its start", f, by, cites));
+            said.push(text(" to "));
+            said.extend(part_end(to, "its end", f, by, cites));
+            said.push(text(", of"));
+            said
+        }
         RoleSeg::AtStrut(s) => one(Sentence::from(format!(
             "the {kind} at strut {} of",
             by.strut_numeral(f, *s)
         ))),
-        RoleSeg::AtFacing(s, at) => one(sentence!(
-            format_args!("the {kind} at "),
-            facing(*s, at, f, by),
-            ", of"
-        )),
+        RoleSeg::AtFacing(s, at) => {
+            let mut said = over(format!("the {kind} at "), facing(*s, at, f, by, cites));
+            said.push(text(", of"));
+            said
+        }
         RoleSeg::Turn(to) => one(Sentence::from(match to {
             super::role::EdgeTurnTo::Convex => "the vertex where the corner turns convex, of",
             super::role::EdgeTurnTo::Concave => "the vertex where the corner turns concave, of",
@@ -1274,19 +1381,19 @@ fn role<'n, 's>(
             k,
             u64::from(*k) + 1
         ))),
-        RoleSeg::Band(r) => one(sentence!("the band face over ", run(r, f, by))),
-        RoleSeg::BandRim(v) => one(sentence!("the band rim over ", vertex(v, f, by))),
-        RoleSeg::Meridian(m, r) => one(sentence!(
-            format_args!("the {} meridian edge over ", meridian(*m)),
-            run(r, f, by)
-        )),
-        RoleSeg::MeridianVertex(m, v) => one(sentence!(
-            format_args!("the {} meridian vertex over ", meridian(*m)),
-            vertex(v, f, by)
-        )),
+        RoleSeg::Band(r) => over("the band face over ", run(r, f, by, cites)),
+        RoleSeg::BandRim(v) => over("the band rim over ", vertex(v, f, by, cites)),
+        RoleSeg::Meridian(m, r) => over(
+            format!("the {} meridian edge over ", meridian(*m)),
+            run(r, f, by, cites),
+        ),
+        RoleSeg::MeridianVertex(m, v) => over(
+            format!("the {} meridian vertex over ", meridian(*m)),
+            vertex(v, f, by, cites),
+        ),
         RoleSeg::RevolveCap(m) => one(Sentence::from(format!("the {} wedge cap", meridian(*m)))),
-        RoleSeg::Pole(v) => one(sentence!("the pole over ", vertex(v, f, by))),
-        RoleSeg::AxisEdge(r) => one(sentence!("the axis edge over ", run(r, f, by))),
+        RoleSeg::Pole(v) => over("the pole over ", vertex(v, f, by, cites)),
+        RoleSeg::AxisEdge(r) => over("the axis edge over ", run(r, f, by, cites)),
         RoleSeg::Seam { a, b } => vec![
             text(format!("the seam {kind} of ")),
             cites.one(a),

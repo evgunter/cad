@@ -3808,7 +3808,7 @@ pub fn swept(doc: &ProfileDoc, node: RecipeNodeId) -> RecipeNodeId {
 /// Where `piece` is a kernel-built section's, which no step drew.
 pub fn step_of(piece: &ProfileEdgeRef) -> editor_core::StepId {
     match piece {
-        ProfileEdgeRef::Piece { step, .. } => *step,
+        ProfileEdgeRef::Piece { step, .. } | ProfileEdgeRef::Edge { step, .. } => *step,
         ProfileEdgeRef::Section { .. } => panic!("a section's piece has no step"),
     }
 }

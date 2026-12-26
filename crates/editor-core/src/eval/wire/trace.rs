@@ -130,10 +130,13 @@ pub(crate) struct Drawn<T: geom_core::Real> {
     pub on: OnFrame<T>,
     /// The traced faces, by place.
     pub faces: Vec<TracedFace<T>>,
+    /// The loops it holds of the face it is drawn on, per written loop
+    /// ([`super::face_loop::face_loops`]).
+    pub loops: Vec<Option<crate::face_loop::FaceLoopSteps<T>>>,
 }
 
-/// **`program`'s frame and traced faces, read at the lane scalar**;
-/// `None` for a free profile. A traced face is read, not carried: the
+/// **`program`'s frame, traced faces and loops of the face it is drawn
+/// on, read at the lane scalar**; `None` for a free profile. A traced face is read, not carried: the
 /// turn never moves it, and the trace reads it through the turn once
 /// that turn's pole is decided ([`crate::mate::value::FaceChart::select`]).
 ///
@@ -175,14 +178,15 @@ pub(crate) fn drawn_in<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         None => super::pose::on_frame(doc, &seats.view(OperandSlot::Frame), on.frame, env, tol)?,
     };
     let band = super::band(tol)?;
-    if on.faces.is_empty() {
+    if on.faces.is_empty() && !program.holds_a_face_loop() {
         return Ok(Some(Drawn {
             on: frame,
             faces: Vec::new(),
+            loops: Vec::new(),
         }));
     }
-    // The trace reads the faces through the frame's turn before the
-    // loops it is consumed over resolve: a face's chart is selected here,
+    // The trace, and a loop of the face, read bodies through the frame's
+    // turn before the loops it is consumed over resolve: a face's chart is selected here,
     // its pole decided over the session box, and the profile's carriage
     // decides the rest over the loops.
     let drawn = match frame {
@@ -228,9 +232,11 @@ pub(crate) fn drawn_in<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             })
         })
         .collect::<Result<_, NodeErrorKind>>()?;
+    let loops = super::face_loop::face_loops(doc, seats, (program, on.frame), &sketch, env, band)?;
     Ok(Some(Drawn {
         on: OnFrame::Drawn(drawn),
         faces,
+        loops,
     }))
 }
 

@@ -40,7 +40,12 @@ use topo::{AtRestPolicy, LoopJointKind, LoopRole};
 use crate::fixture::{ang, insert, len, revolve_about, slid, step};
 
 /// A free length whose box is `value ± within`.
-fn var(doc: ProfileDoc, name: &'static str, value: f64, within: f64) -> (ProfileDoc, Formula) {
+pub(crate) fn var(
+    doc: ProfileDoc,
+    name: &'static str,
+    value: f64,
+    within: f64,
+) -> (ProfileDoc, Formula) {
     let (doc, _) = step(
         doc,
         DocEdit::DeclareVar {
@@ -59,7 +64,7 @@ fn var(doc: ProfileDoc, name: &'static str, value: f64, within: f64) -> (Profile
     (doc, Formula::var(id, Dimension::Length))
 }
 
-fn set(doc: &ProfileDoc, name: &'static str, value: f64) -> ProfileDoc {
+pub(crate) fn set(doc: &ProfileDoc, name: &'static str, value: f64) -> ProfileDoc {
     let var = doc.resolve_var(&VarName::from_static(name).into()).unwrap();
     let value = FreeValue::Continuous(value);
     step(
@@ -72,7 +77,7 @@ fn set(doc: &ProfileDoc, name: &'static str, value: f64) -> ProfileDoc {
     .0
 }
 
-fn extruded(
+pub(crate) fn extruded(
     doc: ProfileDoc,
     loops: Vec<LoopEntry<Formula>>,
     distance: Formula,
@@ -95,7 +100,7 @@ fn extruded(
     )
 }
 
-fn end_cap(extrude: RecipeNodeId) -> StableName {
+pub(crate) fn end_cap(extrude: RecipeNodeId) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: extrude,
@@ -103,7 +108,11 @@ fn end_cap(extrude: RecipeNodeId) -> StableName {
     }
 }
 
-fn rectangle(centre: [Formula; 2], width: Formula, height: Formula) -> LoopProgram<Formula> {
+pub(crate) fn rectangle(
+    centre: [Formula; 2],
+    width: Formula,
+    height: Formula,
+) -> LoopProgram<Formula> {
     LoopProgram::Rectangle {
         centre,
         width,
@@ -111,7 +120,7 @@ fn rectangle(centre: [Formula; 2], width: Formula, height: Formula) -> LoopProgr
     }
 }
 
-fn circle(centre: [f64; 2], radius: Formula) -> LoopProgram<Formula> {
+pub(crate) fn circle(centre: [f64; 2], radius: Formula) -> LoopProgram<Formula> {
     LoopProgram::Circle {
         centre: centre.map(len),
         radius,
@@ -120,11 +129,11 @@ fn circle(centre: [f64; 2], radius: Formula) -> LoopProgram<Formula> {
 
 /// The width of a box that every decision of a fixture's build reads
 /// one way over.
-const NARROW: f64 = 1e-9;
+pub(crate) const NARROW: f64 = 1e-9;
 
 /// The pipe about z, radii `R` = 1 and `r` = 0.6, `d` = 2 long. Its bore's
 /// rim is two arcs that share the vertices at x = ±0.6.
-fn a_pipe() -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn a_pipe() -> (ProfileDoc, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("loop-pipe", Tol::witness());
     let (doc, big) = var(doc, "R", 1.0, NARROW);
     let (doc, small) = var(doc, "r", 0.6, NARROW);
@@ -138,7 +147,7 @@ fn a_pipe() -> (ProfileDoc, RecipeNodeId) {
 
 /// `body` cut through its whole height by `tool`, a loop extruded about
 /// the pipe `at` stands on.
-fn cut(
+pub(crate) fn cut(
     doc: ProfileDoc,
     at: RecipeNodeId,
     body: RecipeNodeId,
@@ -156,22 +165,25 @@ fn cut(
 }
 
 /// A box tool centred `(x, y)`, `w` by `h`.
-fn slot((x, y): (f64, f64), (w, h): (f64, f64)) -> LoopProgram<Formula> {
+pub(crate) fn slot((x, y): (f64, f64), (w, h): (f64, f64)) -> LoopProgram<Formula> {
     rectangle([len(x), len(y)], len(w), len(h))
 }
 
-fn run(doc: &ProfileDoc) -> Evaluation<f64> {
+pub(crate) fn run(doc: &ProfileDoc) -> Evaluation<f64> {
     let opts = EvalOptions::default();
     evaluate(doc, None, &CancelToken::new(), &opts, Tol::witness())
 }
 
-fn at_interval(doc: &ProfileDoc) -> Evaluation<Interval> {
+pub(crate) fn at_interval(doc: &ProfileDoc) -> Evaluation<Interval> {
     let opts = EvalOptions::default();
     evaluate(doc, None, &CancelToken::new(), &opts, Tol::witness())
 }
 
 /// `read` of `doc` evaluated at `Sym<Interval>` over its variables' box.
-fn over_the_box<R>(doc: &ProfileDoc, read: impl FnOnce(&Evaluation<Sym<Interval>>) -> R) -> R {
+pub(crate) fn over_the_box<R>(
+    doc: &ProfileDoc,
+    read: impl FnOnce(&Evaluation<Sym<Interval>>) -> R,
+) -> R {
     let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
     assert!(!analyzed.params().is_empty(), "the document has a variable");
     let opts = EvalOptions {
@@ -195,7 +207,10 @@ fn over_the_box<R>(doc: &ProfileDoc, read: impl FnOnce(&Evaluation<Sym<Interval>
 }
 
 /// `read` of `doc` evaluated in the door's replay, every variable a symbol.
-fn in_the_replay<R>(doc: &ProfileDoc, read: impl FnOnce(&Evaluation<Sym<f64>>) -> R) -> R {
+pub(crate) fn in_the_replay<R>(
+    doc: &ProfileDoc,
+    read: impl FnOnce(&Evaluation<Sym<f64>>) -> R,
+) -> R {
     let symbols = EvalOptions {
         symbols: true,
         ..EvalOptions::default()
@@ -214,16 +229,22 @@ fn in_the_replay<R>(doc: &ProfileDoc, read: impl FnOnce(&Evaluation<Sym<f64>>) -
 
 /// A face's loops: each one's role and, in walk order from its first
 /// edge, its edges' names.
-type Loops = Vec<(LoopRole, Vec<StableName>)>;
+pub(crate) type Loops = Vec<(LoopRole, Vec<StableName>)>;
 
-fn table<T: Real + AtRestPolicy + Decide>(ev: &Evaluation<T>, node: RecipeNodeId) -> &NameTable {
+pub(crate) fn table<T: Real + AtRestPolicy + Decide>(
+    ev: &Evaluation<T>,
+    node: RecipeNodeId,
+) -> &NameTable {
     if let Some(error) = ev.node_error(node) {
         panic!("refused: {}", error.kind);
     }
     ev.table_at(node).unwrap()
 }
 
-fn body<T: AtRestPolicy + Decide>(ev: &Evaluation<T>, node: RecipeNodeId) -> &topo::Body<T> {
+pub(crate) fn body<T: AtRestPolicy + Decide>(
+    ev: &Evaluation<T>,
+    node: RecipeNodeId,
+) -> &topo::Body<T> {
     let value = ev.usable(node).unwrap();
     value.payload.output_body(0).unwrap().body()
 }
@@ -255,7 +276,7 @@ fn walk<T: Real>(body: &topo::Body<T>, table: &NameTable, face: &StableName) -> 
         .collect()
 }
 
-fn loops<T: AtRestPolicy + Decide>(
+pub(crate) fn loops<T: AtRestPolicy + Decide>(
     ev: &Evaluation<T>,
     node: RecipeNodeId,
     face: &StableName,
@@ -265,7 +286,12 @@ fn loops<T: AtRestPolicy + Decide>(
 
 /// Whether `name`, resolved at `node`'s output as a selection is, is one
 /// entity.
-fn resolves(doc: &ProfileDoc, ev: &Evaluation<f64>, node: RecipeNodeId, name: &StableName) -> bool {
+pub(crate) fn resolves(
+    doc: &ProfileDoc,
+    ev: &Evaluation<f64>,
+    node: RecipeNodeId,
+    name: &StableName,
+) -> bool {
     let at = doc.output(node, 0).unwrap();
     match editor_core::resolve(RunCtx { doc, eval: ev }, at, name).unwrap() {
         Resolution::Resolved(_) => true,
@@ -484,10 +510,10 @@ fn a_rib_across_a_hole_leaves_the_sides_it_misses_their_names() {
 
 /// A document, the node whose body is read, and the face read there.
 #[derive(Clone)]
-struct Fixture {
-    doc: ProfileDoc,
-    node: RecipeNodeId,
-    face: StableName,
+pub(crate) struct Fixture {
+    pub(crate) doc: ProfileDoc,
+    pub(crate) node: RecipeNodeId,
+    pub(crate) face: StableName,
 }
 
 fn pipe() -> Fixture {
@@ -498,7 +524,7 @@ fn pipe() -> Fixture {
 
 /// The pipe with one keyway inside the arc y > 0, its place and its sides
 /// variables.
-fn keyed_pipe() -> Fixture {
+pub(crate) fn keyed_pipe() -> Fixture {
     let (doc, pipe) = a_pipe();
     let (doc, x) = var(doc, "kx", 0.0, NARROW);
     let (doc, y) = var(doc, "ky", 0.55, NARROW);
@@ -511,7 +537,7 @@ fn keyed_pipe() -> Fixture {
 
 /// A box, 2 by 1.5 by 1, its four upright edges filleted at 0.2, each
 /// variable's box `within` wide either way.
-fn filleted_box(within: f64) -> Fixture {
+pub(crate) fn filleted_box(within: f64) -> Fixture {
     let doc = ProfileDoc::empty_derived("loop-box", Tol::witness());
     let (doc, w) = var(doc, "w", 2.0, within);
     let (doc, h) = var(doc, "h", 1.5, within);

@@ -97,7 +97,8 @@ impl From<DrawnPiece> for ProfileEdgeRef {
 }
 
 impl ProfileEdgeRef {
-    /// The piece an author drew, or `None` for a kernel-built section's.
+    /// The piece an author drew, or `None` for a kernel-built section's
+    /// and for a side of a face's own loop.
     #[must_use]
     pub fn drawn(&self) -> Option<DrawnPiece> {
         match self {
@@ -106,8 +107,17 @@ impl ProfileEdgeRef {
                 role: *role,
                 member: member.clone(),
             }),
-            Self::Section { .. } => None,
+            Self::Section { .. } | Self::Edge { .. } => None,
         }
+    }
+}
+
+impl DrawnPiece {
+    /// The vertex where this piece starts.
+    #[must_use]
+    pub fn start(&self) -> crate::ProfileVertexRef {
+        let Self { step, role, member } = self.clone();
+        crate::ProfileVertexRef::Piece { step, role, member }
     }
 }
 

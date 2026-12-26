@@ -2754,6 +2754,10 @@ impl SegRewrite for Remapping<'_> {
                 role,
                 member,
             },
+            ProfileEdgeRef::Edge { step, edge } => ProfileEdgeRef::Edge {
+                step: self.step(step)?,
+                edge,
+            },
             ProfileEdgeRef::Section { .. } => e,
         })
     }
@@ -2764,6 +2768,11 @@ impl SegRewrite for Remapping<'_> {
                 step: self.step(step)?,
                 role,
                 member,
+            },
+            ProfileVertexRef::Between { step, from, to } => ProfileVertexRef::Between {
+                step: self.step(step)?,
+                from,
+                to,
             },
             ProfileVertexRef::Section { .. } => v,
         })

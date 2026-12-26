@@ -54,7 +54,7 @@ use super::geompred::{self, GeomPred, SelectRefusal};
 use super::interrogate;
 use super::role::{
     CapEnd, EntityKind, MeridianEnd, Qualifier, RimSupport, RoleSeg, RunLine, StableName,
-    name_free_seg,
+    locator_seg, name_free_seg,
 };
 use super::table::EntityRef;
 
@@ -517,6 +517,22 @@ fn name_args(seg: &RoleSeg) -> Args<'_> {
         // A qualifier, not a role argument (see the doc note).
         RoleSeg::Fragment(Qualifier::Borders(_) | Qualifier::Keeps(_) | Qualifier::Ends(_)) => {
             seq(Vec::new())
+        }
+        // The edges a locator says a face's own sides by: a wall's sides
+        // are a set, and a corner's two are in the walk's order.
+        locator_seg!() => {
+            let (mut corner, mut sides) = (Vec::new(), Vec::new());
+            seg.each_locator(&mut |at| {
+                let out = match at {
+                    super::role::Locator::Edge(_) => &mut sides,
+                    super::role::Locator::Vertex(_) => &mut corner,
+                };
+                at.each_name(&mut |n| out.push(&**n));
+            });
+            Args {
+                seq: corner,
+                set: sides,
+            }
         }
         name_free_seg!() => seq(Vec::new()),
     }
