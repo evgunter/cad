@@ -112,8 +112,8 @@
 //!
 //! # Survival
 //!
-//! Tool state survives a picked reference vanishing (GQ7's recorded
-//! constraint): [`PlacementEditor::reconcile`] re-reads each held pick against
+//! Tool state survives a picked reference vanishing:
+//! [`PlacementEditor::reconcile`] re-reads each held pick against
 //! the landed pair and **empties the seat of each lost pick**, typed
 //! ([`PlacementEvent::PickLost`]) — the seated tools' rule
 //! ([`crate::seats`]). No pick moves between seats.

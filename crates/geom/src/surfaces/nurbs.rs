@@ -1812,6 +1812,68 @@ impl NurbsSurface<Interval> {
     }
 }
 
+impl<T: SpanLocate> NurbsSurface<T> {
+    /// **Upper bounds on `‖S_u‖` and `‖S_v‖` over the rectangle `u × v`
+    /// alone**, for every member of the net: [`NurbsSurface::rect_jet`] on
+    /// the net's own ends ([`SpanLocate::structure_ends`]), so one reader at
+    /// every scalar, and outward at each. The partials are formed on the
+    /// knot cells and then restricted, so a rectangle a few ulps wide reads
+    /// as well as a wide one; a side with no width is read a few ulps wide,
+    /// inside the domain.
+    ///
+    /// `None` for a rectangle past the knot domain or one that holds no
+    /// number, a net with a value that has no ends, and whatever `rect_jet`
+    /// refuses.
+    #[must_use]
+    pub fn stretch_sup_over(
+        &self,
+        u: (f64, f64),
+        v: (f64, f64),
+    ) -> Option<(geom_core::SupSpeedEnds, geom_core::SupSpeedEnds)> {
+        let held = |x: T| {
+            x.structure_ends()
+                .map(|e| Interval::from_bounds(e.lo(), e.hi()))
+        };
+        let knots = |of: &Knots<T>| {
+            of.values()
+                .iter()
+                .all(|&k| held(k).is_some())
+                .then_some(())?;
+            of.map(|k| held(k).unwrap_or(Interval::from_bounds(f64::NAN, f64::NAN)))
+                .ok()
+        };
+        let control = self.control.iter().map(|p| {
+            let (x, y, z) = (held(p.x)?, held(p.y)?, held(p.z)?);
+            Some(Point3::new(x, y, z))
+        });
+        let weights = self.weights.values().iter().map(|&w| held(w));
+        let net = NurbsSurface::new(
+            knots(&self.knots_u)?,
+            knots(&self.knots_v)?,
+            control.collect::<Option<_>>()?,
+            weights.collect::<Option<_>>()?,
+        )
+        .ok()?;
+        let wide = |(a, b): (f64, f64), of: &Knots<Interval>| {
+            if a < b {
+                return Some((a, b));
+            }
+            let top = of.domain().1.ends()?.lo();
+            Some(if a < top {
+                (a, a.next_up())
+            } else {
+                (a.next_down(), a)
+            })
+        };
+        let (du, dv, _) = net.rect_jet(wide(u, &net.knots_u)?, wide(v, &net.knots_v)?)?;
+        let most = |d: Vec3<Interval>| {
+            let greatest = d.norm().ends()?.hi();
+            Some(geom_core::SupSpeed::new(greatest).into())
+        };
+        Some((most(du)?, most(dv)?))
+    }
+}
+
 /// What a restriction reads along one axis of a piece: its values, or
 /// its first derivative ([`geom_core::spline::SpanRow::restrict_derivative`]).
 #[derive(Clone, Copy)]

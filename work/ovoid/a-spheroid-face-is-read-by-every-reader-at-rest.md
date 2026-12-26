@@ -51,3 +51,4 @@ own units. Those refusals stay typed.
 Review: **dual**. A new kind's bodies come to rest here.
 
 - 2026-12-26 — **Move the moved body by 990 m, not by 1e3**: at 1e3 it stands partly outside the session box (`SESSION_BOX_EXTENT`) and refuses as `CertifyError::OutsideSessionBox`, whatever its walls. (The revolve's lane.)
+- 2026-12-26 — Check 7 needs a volume, which is `a-spheroid-face-measures-its-closed-form-volume-and-area`, on `ovoid/spheroid-measure`: this unit merges it. The pcurves need no arm of their own: a spheroid whose heights are squashed by `a/c` is the sphere of radius `a`, with the same azimuth and latitude, and only the margins are read on the spheroid's own lengths. This branch grew out of PR 10614 and the revolve, so it lands after both.
