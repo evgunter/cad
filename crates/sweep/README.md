@@ -333,7 +333,8 @@ the angles that are one.
 - Past the limit one loft has two surfaces at two scalars. Where a weight
   carries a derivative or a symbol, a neighbour's would carry another, so there
   the wall is the exact one, at the degree it takes. The two lie within ε/2 of
-  each other (the same row).
+  each other. Past degree 56, where products stop being exact, there is none,
+  and the loft refuses (`SkinError::WallAnglesPastExact`; the same row).
 - An arc's parameter is still that of the pieces that it is written in, and
   not one for every angle. So where a section's arc passes the angle at which it
   takes one piece more, 95.6° for the first, the points that it is joined at
@@ -356,14 +357,16 @@ the angles that are one.
   are the two halves of the one, smooth across the cut. That is since no join
   reads a section that runs round a spline wall closed on itself
   (`work/lathe/a-join-does-not-read-a-spline-wall-that-closes-on-itself.md`).
-  And two kinds of segment are still cut at every such joint
+  And three kinds of segment are still cut at every such joint
   (`skin::body_walls`), since as one wall they would lose a body that builds
-  today:
+  today. Each keeps the wall through its sections' *weighted* control points:
   - one whose wall is past the limit of degree, above;
   - one whose two sections touch at a point between an arc's pieces. One
     wall would pinch to a point inside its chart, and the match has no strut
     there to cut it at
-    (`work/lathe/a-loft-whose-sections-touch-inside-an-arc-is-cut-at-its-writing.md`).
+    (`work/lathe/a-loft-whose-sections-touch-inside-an-arc-is-cut-at-its-writing.md`);
+  - one of a loop to which some section gives one side and corners alone. The
+    side is that section's whole turn, one closed edge between two struts.
 - **Along the loft**, at each interior section when the v-degree is 1:
   one wall per segment per *slab*, the stretch between two sections. At
   a higher degree one smooth wall spans them all.

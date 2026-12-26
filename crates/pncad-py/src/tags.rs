@@ -1879,6 +1879,7 @@ pub fn skin_error_tag(err: &SkinError) -> &'static str {
         SkinError::Band(_) => "band",
         SkinError::RowMotionUndecided { .. } => "row_motion_undecided",
         SkinError::WallFormUndecided => "wall_form_undecided",
+        SkinError::WallAnglesPastExact { .. } => "wall_angles_past_exact",
         SkinError::ParametersInvalid { .. } => "parameters_invalid",
         SkinError::Fit(_) => "fit",
         SkinError::KnotAlgebra(_) => "knot_algebra",

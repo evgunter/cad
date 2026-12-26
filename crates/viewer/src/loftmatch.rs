@@ -443,6 +443,7 @@ impl Blames {
             | SkinError::DomainNotUnit { .. }
             | SkinError::RowMotionUndecided { .. }
             | SkinError::WallFormUndecided
+            | SkinError::WallAnglesPastExact { .. }
             | SkinError::ParametersInvalid { .. }
             | SkinError::Fit(_)
             | SkinError::KnotAlgebra(_)

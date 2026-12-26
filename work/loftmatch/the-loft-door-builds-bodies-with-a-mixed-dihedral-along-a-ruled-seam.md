@@ -38,7 +38,7 @@ seam, and that sign genuinely changes:
   and `:732` `an_elbow_reads_alike_from_every_spelling`: the rim arc,
   +0.41 → −0.27 → +0.81, where the axis passes close to the circle.
 - `crates/sweep/tests/degree1_loft_slabs.rs`
-  `an_arc_whose_end_corners_turn_refuses_at_its_struts_alone`: the struts at
+  `an_arc_whose_end_corners_turn_is_one_wall_between_parted_struts`: the struts at
   the ends of an arc of 90°, 200° and 120°, whose corners turn from convex to
   concave and back. The seams that creased inside the arc have gone: a lofted
   arc is one wall.

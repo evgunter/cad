@@ -36,7 +36,7 @@ The contact reader (`geom_brep`'s README, C7) reads a rim whole where it can
 and finds such a turn on the tilted D.
 
 Pinned by
-`a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns`
+`a_tilted_circle_elbow_just_clear_of_its_tangent_builds`
 (`crates/sweep/tests/pinned_corners_at_the_loft_door.rs`).
 
 **Not looked at:** why the contact reader does not settle these three.

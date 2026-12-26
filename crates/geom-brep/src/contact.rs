@@ -3356,7 +3356,8 @@ impl<T: Decide> PosedRow<T> {
             } => {
                 // The image's certificate holds each joint of the sub-arcs to
                 // a knot of the row, evenly run, and its end weights to
-                // `ends`.
+                // `ends`. How far a joint is laid from its knot is its
+                // decision (`weighted_arc_row`), so it is not read here.
                 let count = iso_arc_spans(breaks);
                 let (u0, u1) = knots.domain();
                 let steps = T::integer(count);
@@ -4204,18 +4205,10 @@ pub(crate) fn curved_cover<T: Decide>(
     span: (T, T),
     band: Band,
 ) -> Option<Result<Vec<Piece<T>>, Indeterminate>> {
-    if !(matches!(carrier, Curve3::Circle(_))
-        && matches!(
-            face,
-            Surface::Sphere { .. }
-                | Surface::Cylinder { .. }
-                | Surface::Cone { .. }
-                | Surface::Torus { .. }
-        ))
-    {
+    let edge = EdgeSpans::of(carrier, span)?;
+    if !(matches!(edge.curve, EdgeCurve::Arc(..)) && is_round_analytic(face)) {
         return None;
     }
-    let edge = EdgeSpans::of(carrier, span)?;
     let row = match PosedRow::of(chart, image.0, span, band)? {
         Ok(row) => row,
         Err(cause) => return Some(Err(cause)),
@@ -4230,6 +4223,17 @@ pub(crate) fn curved_cover<T: Decide>(
     Some(net_pieces(&edge, &row, partner, span, band))
 }
 
+/// Whether a face is one that [`off_curved`] reads an edge's distance from.
+fn is_round_analytic<T: Real>(face: &Surface<T>) -> bool {
+    matches!(
+        face,
+        Surface::Sphere { .. }
+            | Surface::Cylinder { .. }
+            | Surface::Cone { .. }
+            | Surface::Torus { .. }
+    )
+}
+
 /// **How far a stretch of the edge lies off a curved face, from above**, as
 /// a form over the stretch and a bound from below of what it is over: the
 /// face's implicit form factors into the distance and a rest that keeps off
@@ -4242,7 +4246,8 @@ pub(crate) fn curved_cover<T: Decide>(
 ///   r²)`, `d` the distance from the tube's circle, over
 ///   `r·(R² − r²)`.
 ///
-/// `None` for another face, or past the degree a product is exact at.
+/// `None` for another face ([`is_round_analytic`]), or past the degree a
+/// product is exact at.
 fn off_curved<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<(Bern<T>, T)> {
     let rel =
         |o: geom_core::Point3<T>| bvec_minus(&h.x, &bvec_along(Vec3::new(o.x, o.y, o.z), &h.q));
@@ -4258,6 +4263,8 @@ fn off_curved<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<(Be
             r * least.powi(2),
         ))
     };
+    // The least a form is over the stretch, no less than zero.
+    let floor = |form: &Bern<T>| form.hull().0.max(T::zero());
     match *surface {
         Surface::Sphere { frame, radius, .. } => round(&rel(frame.origin()), radius.get()),
         Surface::Cylinder { frame, radius, .. } => {
@@ -4270,7 +4277,7 @@ fn off_curved<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<(Be
             let form = ww
                 .scaled(c_a.powi(2))
                 .minus(&height.times(&height)?.scaled(s_a.powi(2)));
-            Some((form, c_a * ww.hull().0.max(T::zero()).sqrt() * least))
+            Some((form, c_a * floor(&ww).sqrt() * least))
         }
         Surface::Torus { frame, .. } => {
             let (major, minor) = surface.revolved_radii();

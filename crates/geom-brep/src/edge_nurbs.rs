@@ -1752,9 +1752,16 @@ pub fn arc_rim_measured<T: Decide>(
             // on the point it starts on is one full turn.
             let (first, last) = (*row.control().first()?, *row.control().last()?);
             let apart = geom_core::Margin::of(first.distance(last));
-            match geom_core::k_stats::decide(IsoImageRead::ArcRowCloses, apart, band) {
-                Ok(Sign::Zero) => T::tau(),
-                Ok(Sign::Positive) => {
+            let closes = geom_core::k_stats::one_sided(
+                IsoImageRead::ArcRowCloses,
+                apart,
+                band,
+                "a row whose ends are not told apart or together offers no image, and the arc \
+                 is read by the image fitted to it",
+            );
+            match closes.answers(geom_core::SizedPass::AnySign) {
+                Some(Sign::Zero) => T::tau(),
+                Some(Sign::Positive) => {
                     let (first, last) = (first - center, last - center);
                     let (a, b) = if forward {
                         (first, last)
@@ -1765,7 +1772,7 @@ pub fn arc_rim_measured<T: Decide>(
                     let read = between.principal(band);
                     read.select_le_zero(read + T::tau(), read)
                 }
-                Ok(Sign::Negative) | Err(_) => return None,
+                Some(Sign::Negative) | None => return None,
             }
         };
         let corner = if forward {

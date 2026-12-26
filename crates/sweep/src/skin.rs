@@ -478,6 +478,16 @@ pub enum SkinError {
     /// weighted control points. Those are two surfaces, so the skin refuses
     /// rather than take one for all.
     WallFormUndecided,
+    /// A wall's sections have arcs of more angles, all nearly one, than one
+    /// exact surface holds. At plain numbers the angles are taken for one,
+    /// within ε/2 of the definition. Where an angle carries a derivative or
+    /// a symbol, a neighbour's carries another, so the exact surface is the
+    /// only one, and its degree is past the greatest whose coefficients
+    /// multiply exactly.
+    WallAnglesPastExact {
+        /// The greatest degree the exact surface can have.
+        limit: usize,
+    },
     /// The parameterization a caller gave [`skin_on`] is not one per
     /// section, clamped `0 → 1` and strictly ascending.
     ParametersInvalid {
@@ -711,6 +721,13 @@ impl core::fmt::Display for SkinError {
                 "how many different angles the sections' arcs have along one wall is not decided \
                  over the values they stand for, and the wall's form depends on it. Recourse: \
                  narrow the range, or {POINT_SCALAR_LEVER}"
+            ),
+            Self::WallAnglesPastExact { limit } => write!(
+                f,
+                "the sections' arcs along one wall have too many angles, nearly but not \
+                 exactly equal, for one surface of degree {limit} to hold them with their \
+                 derivatives or symbols. Recourse: give the arcs that are meant to be alike one \
+                 angle, or {POINT_SCALAR_LEVER}"
             ),
             Self::ParametersInvalid { params, sections } if params == sections => write!(
                 f,
@@ -1235,11 +1252,14 @@ fn greatest<T: SpanLocate>(x: T) -> f64 {
 ///
 /// **Where a weight carries more than its value** (a derivative, a symbol)
 /// the neighbour's would carry another, so there the wall is exact at the
-/// degree it takes. It lies within the same distance of the `f64` one.
+/// degree it takes. It lies within the same distance of the `f64` one. Past
+/// the degree that products are exact at there is none, and the weighted wall
+/// that the caller would build for `None` is another surface than the `f64`
+/// one, so the strip refuses.
 ///
 /// # Errors
 ///
-/// [`one_weight`]'s.
+/// [`one_weight`]'s, and [`SkinError::WallAnglesPastExact`].
 fn one_weight_within<T: SpanLocate>(
     strip: &[NurbsCurve3<T>],
     degrees: &[usize],
@@ -1258,11 +1278,11 @@ fn one_weight_within<T: SpanLocate>(
     if strip.iter().all(plain) {
         return Ok(Some(rows));
     }
-    one_weight(
-        strip,
-        degrees,
-        geom_core::spline::pieces::BINOMIAL_EXACT_MAX,
-    )
+    let limit = geom_core::spline::pieces::BINOMIAL_EXACT_MAX;
+    match one_weight(strip, degrees, limit)? {
+        None => Err(SkinError::WallAnglesPastExact { limit }),
+        exact => Ok(exact),
+    }
 }
 
 /// A section that gives way: which, its curve over the neighbour's weights,
@@ -2926,12 +2946,15 @@ fn stated_knots<T: SpanLocate>(
 /// lets the kernel cut ("the kernel adds none, except where a face or
 /// edge carrier is not C¹ by its knot structure"), and a degree-1 skin's
 /// control rows are its sections. So slab `s` is sections `s` and
-/// `s + 1` on `v ∈ [0, 1]`: their poles and weights as the section
-/// curves hold them, with no arithmetic and no carrier through every
-/// section built to be cut. Adjacent slabs share their section's row
-/// bit for bit, and no body wall holds a section's parameter as a
+/// `s + 1` on `v ∈ [0, 1]`, with no carrier through every section built to
+/// be cut. Each slab is written from its own two sections, over their own
+/// common weight ([`slab_rows`]). So two neighbours can be of two degrees,
+/// and hold the section between them as one curve at one parameter in other
+/// poles and weights. No body wall holds a section's parameter as a
 /// knot: the parameters still say where along the stack the skin puts
-/// each section ([`loft_geometry`]'s walls hold them).
+/// each section ([`loft_geometry`]'s walls hold them). A slab in which the
+/// segment is a corner at both ends has no wall, and what is written for it
+/// is on no face.
 ///
 /// `pinned(l, j, s)` is the loft door's verdict that loop `l`'s corner
 /// `j` is one world point in sections `s` and `s + 1`: every section of
@@ -2939,8 +2962,9 @@ fn stated_knots<T: SpanLocate>(
 /// ([`pin_strips`]), so each wall beside it has a collapsed side;
 /// `joint(l, j, i, s)` is the door's verdict on strip `j`'s sub-arc joint
 /// `i`, written the same way at control column `columns[l][j][i]`, the
-/// door's own reading of the joints (`loft::strip_joints`), and `flat(l, j, s)` its verdict that
-/// the segment is held flat in the slab, where it has no wall.
+/// door's own reading of the joints (`loft::strip_joints`), and
+/// `flat(l, j, s)` its verdict that the segment is held flat in the slab,
+/// where it has no wall.
 ///
 /// **A wall interpolates its sections' points** ([`one_weight`]), and no
 /// joint between an arc's pieces is a crease of it: a segment has one
@@ -2950,7 +2974,8 @@ fn stated_knots<T: SpanLocate>(
 /// compatible strips.
 ///
 /// **Three kinds of segment keep the compatible strips' own weights and
-/// joints**, and the loft cuts their walls at each joint:
+/// joints**, so their walls interpolate the sections' *weighted* control
+/// points, and the loft cuts them at each joint:
 /// - one whose exact form passes [`EXACT_WALL_DEGREE`];
 /// - one with a joint pinned in a slab where it has a wall. There the two
 ///   sections touch inside the segment, so one wall over it would pinch to
@@ -3001,13 +3026,14 @@ pub(crate) fn body_walls<T: SpanLocate>(
                     let touches = (0..columns[l][j].len())
                         .any(|i| (0..slabs).any(|s| joint(l, j, i, s) && !flat(l, j, s)));
                     if v_degree == 1 && slabs >= 2 {
-                        let any = strip.iter().find_map(RimCurve::side);
+                        let void = |s: usize| strip[s..s + 2].iter().all(|r| r.side().is_none());
                         let held = if touches || whole_turn {
                             None
                         } else {
                             strip
                                 .windows(2)
                                 .enumerate()
+                                .filter(|&(s, _)| !void(s))
                                 .map(|(s, held)| {
                                     let raw = [&curves[s][l][j], &curves[s + 1][l][j]];
                                     let degrees = &section_degrees(curves, l, j)[s..s + 2];
@@ -3017,20 +3043,26 @@ pub(crate) fn body_walls<T: SpanLocate>(
                                 })
                                 .collect::<Result<Option<Vec<_>>, _>>()?
                         };
-                        return match held {
-                            Some(slabs) => slabs
-                                .into_iter()
-                                .map(|rows| {
-                                    let sides: Vec<_> =
-                                        rows.into_iter().map(RimCurve::Side).collect();
-                                    section_slab(&sides, any)
-                                })
-                                .collect(),
-                            None => strip
-                                .windows(2)
-                                .map(|pair| section_slab(pair, any))
-                                .collect(),
-                        };
+                        // A slab with no wall is written beside a side of one
+                        // that has, in its form: the cuts are the segment's.
+                        let any = held.as_ref().map_or_else(
+                            || strip.iter().find_map(RimCurve::side).cloned(),
+                            |slabs| slabs.first().map(|rows| rows[0].clone()),
+                        );
+                        let mut held = held.map(Vec::into_iter);
+                        return (0..slabs)
+                            .map(|s| {
+                                let own = held.as_mut().filter(|_| !void(s));
+                                match own.and_then(Iterator::next) {
+                                    Some(rows) => {
+                                        let sides: Vec<_> =
+                                            rows.into_iter().map(RimCurve::Side).collect();
+                                        section_slab(&sides, any.as_ref())
+                                    }
+                                    None => section_slab(&strip[s..s + 2], any.as_ref()),
+                                }
+                            })
+                            .collect();
                     }
                     let rows = strip_rows(strip)?;
                     let held = if touches || whole_turn {
@@ -4383,6 +4415,35 @@ mod one_weight_tests {
             tight > 0.2,
             "the bound is within five times the worst: {tight}"
         );
+    }
+
+    /// **Angles that are nearly one and carry derivatives refuse past the
+    /// degree products are exact at**, and the same loft at plain numbers has
+    /// its fit. Red where the strip answers `None`, for which the loft builds
+    /// the wall through the weighted points: another surface.
+    #[test]
+    fn too_many_near_angles_with_derivatives_refuse() {
+        let tol = Tol::witness();
+        fn strip<T: SpanLocate>(n: usize, turn: &dyn Fn(usize) -> T) -> Vec<NurbsCurve3<T>> {
+            let curves: Vec<_> = (0..n).map(|k| arc(1.0, turn(k), k as f64)).collect();
+            make_compatible(&curves).unwrap()
+        }
+        let nudge = 1e-3 * tol.eps();
+        for (n, builds) in [(27, true), (29, false)] {
+            let at: Vec<f64> = (0..n).map(|k| k as f64 / (n - 1) as f64).collect();
+            let value = |k: usize| 1.0 + nudge * k as f64;
+            let plain = strip::<f64>(n, &value);
+            let spread = Spread::of(&at, 1, None, tol).unwrap();
+            let held = one_weight_within(&plain, &vec![2; n], EXACT_WALL_DEGREE, &spread);
+            assert!(matches!(held, Ok(Some(_))), "{n} at plain numbers");
+            let dual = strip::<Dual64>(n, &|k| Dual64::new(value(k), k as f64));
+            let held = one_weight_within(&dual, &vec![2; n], EXACT_WALL_DEGREE, &spread);
+            match held {
+                Ok(Some(rows)) if builds => assert_eq!(rows[0].degree(), 2 * n),
+                Err(SkinError::WallAnglesPastExact { limit: 56 }) if !builds => {}
+                other => panic!("{n} at a dual: {:?}", other.map(|rows| rows.is_some())),
+            }
+        }
     }
 
     /// **A loft given from its other end is the same wall**, to what a wall

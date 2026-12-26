@@ -224,8 +224,11 @@ pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
     /// that an arc wider than the ceiling is written in
     /// (`crate::skin::segment_curve`), in any section. At v-degree ≥ 2, and
     /// through two sections, each sub-arc has one wall,
-    /// `side_faces[l][j][q][0]`, on the stretch of
-    /// `LoftGeometry.walls[l][j]` between its joints; at v-degree 1
+    /// `side_faces[l][j][q][0]`: the stretch between its joints of
+    /// `LoftGeometry.walls[l][j]`, but where the segment's sections touch
+    /// inside it or one of them gives the loop one side alone. Its wall is
+    /// then another surface, which the geometry door does not know of. At
+    /// v-degree 1
     /// through `k ≥ 3` sections it has one per slab,
     /// `side_faces[l][j][q][s]`, the stretch of the ruled wall whose rows
     /// are sections `s` and `s + 1`.
