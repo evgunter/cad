@@ -1950,6 +1950,7 @@ impl Declared {
                     return Err(k_stats::AttemptEnd::Unread);
                 };
                 let front = Margin::of(geom::plane_offset(seat.origin, out.vec(), p));
+                // question-mark: not-a-search — behind needs every vertex, and one in band leaves the answer that one in front does
                 Ok(decide(CensusRead::PastASeat, front, band)? == Sign::Positive)
             };
             // A face that no vertex decides in front, and one in band, is not
