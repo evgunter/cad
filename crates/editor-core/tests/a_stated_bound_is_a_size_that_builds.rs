@@ -8,8 +8,8 @@
 use editor_core::test_support::evaluate;
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DocumentId, EvalOptions, Evaluation, FailureLever, Formula,
-    LoopProgram, Node, NodeError, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget,
-    RecipeNodeId, Speaker, StableName, apply,
+    LoopEntry, LoopProgram, Node, NodeError, ProfileDoc, ProfileProgram, ProgramStep,
+    ProgramTarget, RecipeNodeId, Speaker, StableName, apply,
 };
 use geom_core::{Notation, Tol};
 
@@ -74,7 +74,7 @@ struct Solid {
     edges: Vec<StableName>,
 }
 
-fn solid(tag: &str, loops: Vec<LoopProgram<Formula>>, height: f64) -> Solid {
+fn solid(tag: &str, loops: Vec<LoopEntry<Formula>>, height: f64) -> Solid {
     let (doc, profile) = mint(
         &ProfileDoc::empty(DocumentId::derive(tag), Tol::witness()),
         Node::Profile(ProfileProgram {
@@ -227,14 +227,14 @@ const PARALLELOGRAM: [[f64; 2]; 4] = [
 
 #[test]
 fn on_a_plate() {
-    let s = solid("r3-plate", vec![rect(80.0, 50.0)], 10.0);
+    let s = solid("r3-plate", vec![rect(80.0, 50.0).into()], 10.0);
     let (n, b) = sweep("plate", &s, &singles(&s), &[90.0, 60.0, 30.0, 12.0]);
     hold(n, &b);
 }
 
 #[test]
 fn on_a_parallelogram() {
-    let s = solid("r3-para", vec![chain(&PARALLELOGRAM)], 10.0);
+    let s = solid("r3-para", vec![chain(&PARALLELOGRAM).into()], 10.0);
     let (n, b) = sweep("para", &s, &singles(&s), &[150.0, 100.0, 60.0, 45.0, 12.0]);
     hold(n, &b);
 }
@@ -243,14 +243,17 @@ fn on_a_parallelogram() {
 fn on_an_l() {
     let s = solid(
         "r3-L",
-        vec![chain(&[
-            [0.0, 0.0],
-            [80.0, 0.0],
-            [80.0, 20.0],
-            [30.0, 20.0],
-            [30.0, 60.0],
-            [0.0, 60.0],
-        ])],
+        vec![
+            chain(&[
+                [0.0, 0.0],
+                [80.0, 0.0],
+                [80.0, 20.0],
+                [30.0, 20.0],
+                [30.0, 60.0],
+                [0.0, 60.0],
+            ])
+            .into(),
+        ],
         40.0,
     );
     let (n, b) = sweep("L", &s, &singles(&s), &[70.0, 45.0, 25.0]);
@@ -271,7 +274,10 @@ fn on_holed_plates() {
     ] {
         let s = solid(
             &format!("r3-holed-{tag}"),
-            vec![rect(80.0, 50.0), circle(hole[0], hole[1], hole[2])],
+            vec![
+                rect(80.0, 50.0).into(),
+                circle(hole[0], hole[1], hole[2]).into(),
+            ],
             100.0,
         );
         let (n1, b1) = sweep(
@@ -290,15 +296,18 @@ fn on_holed_plates() {
 fn on_a_spike() {
     let s = solid(
         "r3-spike",
-        vec![chain(&[
-            [0.0, 0.0],
-            [300.0, 0.0],
-            [300.0, 100.0],
-            [295.0, 100.0],
-            [290.0, 5.0],
-            [285.0, 100.0],
-            [0.0, 100.0],
-        ])],
+        vec![
+            chain(&[
+                [0.0, 0.0],
+                [300.0, 0.0],
+                [300.0, 100.0],
+                [295.0, 100.0],
+                [290.0, 5.0],
+                [285.0, 100.0],
+                [0.0, 100.0],
+            ])
+            .into(),
+        ],
         100.0,
     );
     let (n, b) = sweep("spike", &s, &singles(&s), &[120.0, 40.0, 10.0, 8.0, 6.0]);
@@ -312,7 +321,7 @@ fn on_a_spike() {
 fn on_two_edge_requests() {
     let (mut n, mut b) = (0, Vec::new());
     for (tag, w, h, z) in [("plate", 80.0, 50.0, 10.0), ("long", 120.0, 50.0, 200.0)] {
-        let s = solid(&format!("r3-two-{tag}"), vec![rect(w, h)], z);
+        let s = solid(&format!("r3-two-{tag}"), vec![rect(w, h).into()], z);
         let (n1, b1) = sweep(
             &format!("two-{tag}"),
             &s,
@@ -332,15 +341,18 @@ fn on_two_edge_requests() {
 #[test]
 fn a_stated_bound_is_near_the_largest_size_that_builds() {
     let fixtures = [
-        (solid("r3-slack-plate", vec![rect(80.0, 50.0)], 10.0), 60.0),
         (
-            solid("r3-slack-para", vec![chain(&PARALLELOGRAM)], 10.0),
+            solid("r3-slack-plate", vec![rect(80.0, 50.0).into()], 10.0),
+            60.0,
+        ),
+        (
+            solid("r3-slack-para", vec![chain(&PARALLELOGRAM).into()], 10.0),
             150.0,
         ),
         (
             solid(
                 "r3-slack-holed",
-                vec![rect(80.0, 50.0), circle(40.0, 25.0, 5.0)],
+                vec![rect(80.0, 50.0).into(), circle(40.0, 25.0, 5.0).into()],
                 100.0,
             ),
             60.0,
@@ -484,7 +496,11 @@ fn a_bound_a_hair_under_a_round_number_is_not_told_as_the_round_number() {
 /// that builds when typed back.
 #[test]
 fn on_a_building_sized_plate() {
-    let s = solid("r3-building", vec![rect(20_000.0, 12_000.0)], 1_000.0);
+    let s = solid(
+        "r3-building",
+        vec![rect(20_000.0, 12_000.0).into()],
+        1_000.0,
+    );
     let (n, b) = sweep("building", &s, &singles(&s), &[15_000.0]);
     hold(n, &b);
 }
@@ -497,7 +513,7 @@ fn on_a_building_sized_plate() {
 /// the runs the door makes under the bound it states.
 #[test]
 fn a_refused_blends_verdicts_are_the_ones_its_own_size_took() {
-    let s = solid("r3-verdicts", vec![rect(80.0, 50.0)], 10.0);
+    let s = solid("r3-verdicts", vec![rect(80.0, 50.0).into()], 10.0);
     let edge = s
         .edges
         .iter()

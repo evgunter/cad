@@ -104,7 +104,8 @@ fn round_beside_a_block(cone: bool) -> ProfileDoc {
     let block_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(4.0, 4.0), (5.0, 4.0), (5.0, 5.0), (4.0, 5.0)])
-                .expect("finite block corners"),
+                .expect("finite block corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -336,11 +337,13 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
                 [len(1.0), len(0.0)],
                 [len(1.0), len(1.0)],
                 [len(0.0), len(1.0)],
-            ]),
+            ])
+            .into(),
             LoopProgram::Circle {
                 centre: [len(0.5), len(0.625)],
                 radius: len(0.125),
-            },
+            }
+            .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -357,7 +360,8 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
     let tab_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(0.75, 0.75), (1.25, 0.75), (1.25, 1.25), (0.75, 1.25)])
-                .expect("finite tab corners"),
+                .expect("finite tab corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,

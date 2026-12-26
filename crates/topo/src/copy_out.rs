@@ -91,11 +91,20 @@ pub enum CopyOutError {
         /// The fit's refusal.
         error: geom_brep::OffsetFitError,
     },
-    /// An approximating surface at a base scalar that holds no offset
-    /// fit.
+    /// A screw's wall, refused by the base's certificate.
+    Screw {
+        /// The surface.
+        surface: SurfaceKey,
+        /// The refusal.
+        error: geom_brep::ScrewFitError,
+    },
+    /// An approximating surface at a base scalar that holds no door for
+    /// the certificate of what it describes.
     ApproxUnfitted {
         /// The surface.
         surface: SurfaceKey,
+        /// What it describes.
+        of: geom::DescribedKind,
     },
     /// The run's band does not form at `tol`.
     Band(geom_core::BandError),
@@ -187,13 +196,27 @@ impl CopyOutError {
                     geometry: GeomRef::Surface(*surface),
                 },
             },
+            Self::Screw { surface, error } => match face_of(*surface) {
+                Some(face) => V::ScrewCertification {
+                    face,
+                    error: *error,
+                },
+                None => V::OrphanGeometry {
+                    geometry: GeomRef::Surface(*surface),
+                },
+            },
             // Unreached from a body a door builds at a dual: the offset fit
-            // is the one door that makes an approximating surface, and a
-            // dual holds none (its shell door and offset fit are `None`).
+            // and the screw sweep are the doors that make an approximating
+            // surface, and a dual holds neither. Every base certifies a
+            // screw's wall.
             // A raw body reaches it at `Dual<Interval>`, whose base holds
             // no fit (`over_base_delta_rows`).
-            Self::ApproxUnfitted { surface } => match face_of(*surface) {
-                Some(face) => V::ApproxLaneUnsupported { face, scalar: base },
+            Self::ApproxUnfitted { surface, of } => match face_of(*surface) {
+                Some(face) => V::ApproxLaneUnsupported {
+                    face,
+                    of: *of,
+                    scalar: base,
+                },
                 None => V::OrphanGeometry {
                     geometry: GeomRef::Surface(*surface),
                 },
@@ -430,13 +453,20 @@ where
 }
 
 /// An approximating surface at the base: its spec certified by the
-/// base's offset fit, the base's earning (no certificate crosses).
+/// base's offset fit, or by its certificate of a screw's wall: the base's
+/// earning (no certificate crosses).
 fn approx_earned<V: AtRestPolicy>(
     surface: SurfaceKey,
     spec: geom::SurfaceSpec<V>,
     tol: Tol,
 ) -> Result<SurfaceSlot<V>, CopyOutError> {
-    let lane = V::offset_fit_lane().ok_or(CopyOutError::ApproxUnfitted { surface })?;
+    let of = spec.description.kind();
+    if of == geom::DescribedKind::Screw {
+        let lane = V::screw_lane().ok_or(CopyOutError::ApproxUnfitted { surface, of })?;
+        return SurfaceSlot::certify_screw(spec, lane, tol)
+            .map_err(|error| CopyOutError::Screw { surface, error });
+    }
+    let lane = V::offset_fit_lane().ok_or(CopyOutError::ApproxUnfitted { surface, of })?;
     SurfaceSlot::certify_by(spec, |description, fit, window| {
         geom_brep::OffsetFitLaneOf::remap(lane, description, fit, window, tol)
     })
