@@ -3425,6 +3425,63 @@ fn two_pieces_of_one_members_part_of_a_lost_region_are_two_obstacles() {
     );
 }
 
+/// `p` is a plate with a pocket that `f` and `s` partly fill, and `r` and `e` run
+/// across both, `e` over all of `s`. What `e` covers of `p` is a piece on either
+/// side of the pocket. The one at `y = 1` is a notch in the piece that is `p`'s
+/// alone, so no wall is cited there.
+#[test]
+fn a_rib_across_a_filled_pocket_covers_the_plate_in_two_pieces() {
+    let rim = vec![(0.0, 0.0), (10.0, 0.0), (10.0, 9.0), (0.0, 9.0)];
+    let pocket = vec![(2.0, 2.0), (2.0, 7.0), (8.0, 7.0), (8.0, 2.0)];
+    right_in_every_order(
+        "a rib across a pocket",
+        &labelled(
+            "a rib across a pocket",
+            vec![
+                ("p", Mem::Prism(vec![rim, pocket], 0.0, 2.0)),
+                ("f", b((5.0, 6.0), (5.0, 7.0), (0.0, 2.0))),
+                ("s", b((7.0, 8.0), (1.0, 7.0), (0.0, 2.0))),
+                ("r", b((3.0, 5.0), (4.0, 9.0), (1.0, 2.0))),
+                ("e", b((7.0, 8.0), (1.0, 10.0), (1.0, 3.0))),
+            ],
+        ),
+        &[("p:z=2.00", vec![w(&["e:x=8.00", "r:x=3.00"])])],
+    );
+}
+
+/// `h` and `g` are rods about one axis. `h` covers all of `g`'s top, and parts of
+/// `k`'s and `m`'s that stand 2 apart, each with an arc of the one rim. `a` lies
+/// on `m`'s part alone, so its walls are no divider's. The orders are two that
+/// merge the tops before `h` covers them and two that do not.
+#[test]
+fn two_parts_with_arcs_of_one_rim_are_two_obstacles() {
+    let (doc, ids, labels) = labelled(
+        "arcs of one rim",
+        vec![
+            ("k", b((-4.0, 5.0), (-2.0, -1.0), (0.0, 2.0))),
+            ("g", Mem::Rod(1.75, 0.0, 2.0)),
+            ("m", b((-3.0, 4.0), (1.0, 5.0), (0.0, 2.0))),
+            ("n", b((3.0, 4.0), (-4.0, 2.0), (0.0, 2.0))),
+            ("a", b((-1.0, 3.0), (1.0, 4.0), (1.0, 3.0))),
+            ("h", Mem::Rod(2.25, 1.0, 2.0)),
+        ],
+    );
+    let read: Vec<_> = [
+        [4, 0, 1, 5, 3, 2],
+        [0, 1, 2, 3, 4, 5],
+        [2, 3, 5, 1, 0, 4],
+        [5, 4, 3, 2, 1, 0],
+    ]
+    .into_iter()
+    .map(|order| {
+        let ordered: Vec<RecipeNodeId> = order.iter().map(|&i| ids[i]).collect();
+        let (d, n) = crate::fixture::union_over(doc.clone(), &ordered);
+        (order.to_vec(), read_splits(&d, n, &labels))
+    })
+    .collect();
+    assert_right("arcs of one rim", &read, &[]);
+}
+
 /// `a` lies apart from `t`, so the result of `t`'s step with it can be `a`
 /// alone, in `a`'s own keys: what is recorded after is of `a`'s edges there
 /// and not of `t`'s.

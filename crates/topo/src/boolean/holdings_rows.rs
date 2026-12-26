@@ -260,6 +260,29 @@ fn a_part_of_a_region_is_the_pieces_that_it_lies_in() {
     assert_eq!(touched.count(), 1, "in the left arm alone");
     assert!(!arms[0].touches(&arms[1], band()).unwrap());
 
+    // A comb's three teeth: a way from the first to the last crosses the middle one.
+    let comb = [
+        (0.0, 0.0),
+        (9.0, 0.0),
+        (9.0, 5.0),
+        (7.0, 5.0),
+        (7.0, 2.0),
+        (5.0, 2.0),
+        (5.0, 5.0),
+        (4.0, 5.0),
+        (4.0, 2.0),
+        (2.0, 2.0),
+        (2.0, 5.0),
+        (0.0, 5.0),
+    ];
+    let comb = pieces(&high, &at_one(&comb, true).0);
+    assert_eq!(comb.len(), 3, "three teeth");
+    for (i, a) in comb.iter().enumerate() {
+        for b in &comb[..i] {
+            assert!(!a.touches(b, band()).unwrap());
+        }
+    }
+
     // A moat round an island, with a bridge that the region leaves out.
     let moat = [
         (4.0, 2.0),
@@ -294,6 +317,98 @@ fn a_part_of_a_region_is_the_pieces_that_it_lies_in() {
         let part = pieces(&less(&ground, hole), &half);
         assert_eq!(part.len(), count, "half a disc, less {y:?}");
     }
+}
+
+/// **Where no way between two loops is read they are taken for one piece.** Two
+/// arms reach into the region from its sides, and a needle from below stands
+/// between them, whose width is in band where every way from one arm to the other
+/// crosses it. The band is wide, since no body so thin is made at its own. The
+/// region and the face say the same in either place.
+#[test]
+fn loops_with_no_way_read_between_them_are_one_piece() {
+    let wide = Band::new(0.01, 0.1).unwrap();
+    let frame = |needle: Option<f64>| {
+        let mut points = vec![
+            (-1.0, -1.0),
+            (9.0, -1.0),
+            (9.0, 8.0),
+            (8.0, 8.0),
+            (8.0, 6.0),
+            (6.0, 6.0),
+            (6.0, 5.0),
+            (8.0, 5.0),
+            (8.0, 0.0),
+        ];
+        if let Some(foot) = needle {
+            points.extend([(3.0 + foot, 0.0), (3.0 + foot / 2.0, 9.0), (3.0, 0.0)]);
+        }
+        points.extend([
+            (0.0, 0.0),
+            (0.0, 5.0),
+            (2.0, 5.0),
+            (2.0, 6.0),
+            (0.0, 6.0),
+            (0.0, 8.0),
+            (-1.0, 8.0),
+        ]);
+        let (body, face) = at_one(&points, true);
+        super::LostRegion::standing(std::sync::Arc::new(body), RegionCell::Face(face), false)
+    };
+    let (body, face) = at_one(&rect((0.0, 8.0), (0.0, 10.0)), true);
+    let region =
+        super::LostRegion::standing(std::sync::Arc::new(body), RegionCell::Face(face), false);
+    for (needle, count) in [(None, 2), (Some(1.0), 3), (Some(0.15), 1)] {
+        let frame = frame(needle);
+        for (region, face) in [(&region, &frame), (&frame, &region)] {
+            let pieces = HeldPart::of(region, face, wide).unwrap();
+            assert_eq!(pieces.len(), count, "a needle {needle:?} wide at its foot");
+        }
+    }
+}
+
+/// **Two parts whose outlines run along one circle touch only where their arcs
+/// do.** Half a disc, held on either side of a strip: the two parts are 0.7
+/// apart, and each has an arc of the one rim.
+#[test]
+fn two_parts_with_arcs_of_one_circle_can_stand_apart() {
+    let top = |body, face| {
+        super::LostRegion::standing(std::sync::Arc::new(body), RegionCell::Face(face), false)
+    };
+    let (half, cap, _) = crate::test_support_fixtures::half_disc_cap(0.0, tol());
+    let region = top(half, cap);
+    let of = |x: (f64, f64)| {
+        let over = prism_z::<f64>(&rect(x, (-1.0, 2.0)), -1.0, 0.0, tol());
+        only(HeldPart::of(&region, &top(over.body, over.top_face), band()).unwrap())
+    };
+    let (left, right) = (of((-2.0, -0.3)), of((0.4, 2.0)));
+    let beside = of((-0.3, 0.1));
+    for (a, b, touch) in [
+        (&left, &right, false),
+        (&left, &beside, true),
+        (&beside, &right, false),
+    ] {
+        assert_eq!(a.touches(b, band()).unwrap(), touch);
+        assert_eq!(b.touches(a, band()).unwrap(), touch);
+    }
+}
+
+/// **What does not hold a point says so past another that gave no verdict.** The
+/// middles of a post's sides are in band of the region's edge, and clear of the
+/// face that holds the part.
+#[test]
+fn a_point_clear_of_one_holder_is_off_the_part_where_the_other_is_unread() {
+    let t = tol();
+    let gap = t.eps() * (1.0 + t.k()) / 2.0;
+    let top = |x, y| {
+        let (body, face) = at_one(&rect(x, y), true);
+        super::LostRegion::standing(std::sync::Arc::new(body), RegionCell::Face(face), false)
+    };
+    let region = top((0.0, 6.0), (0.0, 2.0));
+    let part = only(HeldPart::of(&region, &top((-1.0, 2.0), (-1.0, 3.0)), band()).unwrap());
+    // From y = 1 to 3, and a hair more.
+    let post = HeldPart::whole(&top((4.0, 5.0), (1.0, 3.0 + 2.0 * gap))).unwrap();
+    assert!(!part.touches(&post, band()).unwrap());
+    assert!(!post.touches(&part, band()).unwrap());
 }
 
 /// **The door says how two faces meet**: in area by each kind of witness,

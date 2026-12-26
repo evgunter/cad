@@ -30,6 +30,17 @@ the large piece alone.
 - Read: `a:x=2` as well, silently, in 8 of the 24 member orders: those in which `b` and
   `c` have merged before `a` covers them. Before that unit it was the same 8.
 
+## No U is needed
+
+A plate with a pocket that another block fills, and one rib across both, is enough: the
+rib's own part of the plate is in two pieces.
+
+- `m0`, a plate `[0,10] × [0,9]` with a hole `[2,8] × [2,7]`, `m1 = [5,6] × [5,7]` and
+  `m2 = [7,8] × [1,7]`, all of `z` in `[0,2]`;
+- `m3 = [3,5] × [4,9] × [1,3]`, and `m4 = [7,8] × [1,10] × [1,4]`.
+
+The order `m0 m2 m1 m3 m4` cites `x = 7` and `y = 1` too many (the review of #11313).
+
 ## Why
 
 `Obstacles::nodes_of` (`crates/editor-core/src/names/borders.rs`) makes one obstacle of

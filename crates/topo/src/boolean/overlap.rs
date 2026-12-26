@@ -492,15 +492,12 @@ impl<T: geom_brep::ScalarLanes> HeldStretch<T> {
             .map_err(|r| OverlapRefusal::Meeting(BoundaryRefusal::of(r.fault)))
     }
 
-    /// Whether `other` and it have a point in common. Two arcs of one circle can
-    /// have none, and two that share a run list a point of it.
+    /// Whether `other` and it have a point in common.
     fn touches(&self, other: &Span<'_, T>, band: Band) -> Result<bool, OverlapRefusal> {
         let met = self.meets(other, band)?;
         match met.undecided {
-            Some(fault) if met.points.is_empty() => {
-                Err(OverlapRefusal::Meeting(BoundaryRefusal::of(fault)))
-            }
-            _ => Ok(!met.points.is_empty()),
+            Some(fault) if !met.meets() => Err(OverlapRefusal::Meeting(BoundaryRefusal::of(fault))),
+            _ => Ok(met.meets()),
         }
     }
 }

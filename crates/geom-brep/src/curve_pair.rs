@@ -1229,6 +1229,15 @@ impl<T: geom_core::Real> Meetings<T> {
     pub fn shares_a_run(&self) -> bool {
         a_run(self.shared, &self.points)
     }
+
+    /// **Whether the spans have a point in common**, as far as is decided: an
+    /// end left open beside a run ([`Self::undecided`]) can be another. That
+    /// they are one curve does not say so ([`Self::shared`]): two arcs of one
+    /// circle can stand apart. A run has a point of it listed.
+    #[must_use]
+    pub fn meets(&self) -> bool {
+        !self.points.is_empty() || !self.beside.is_empty()
+    }
 }
 
 /// A meeting's two sides: where its point sits on each span.
