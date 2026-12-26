@@ -165,7 +165,7 @@ pub(super) fn corner_reach(j: [[Interval; 4]; 3], low: [bool; 4], gap: f64) -> O
 /// share**, in metres (module docs): `held` the two coordinates held, each
 /// with whether it is held at its low end, `beside` the second chart's
 /// coordinate along the row, `gap` a bound on the distance between the
-/// row's two images. The caller's box holds the row's state at each of its
+/// row's two images. The box holds the row's state at each of its
 /// coordinates along the first chart. `None` where no direction parts the
 /// walls.
 pub(super) fn row_reach(

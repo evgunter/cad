@@ -463,7 +463,7 @@ fn a_touch_beside_an_arc_is_listed_with_it() {
 fn crossing() -> (SplineImplicitPose<f64>, Vec<sweep::Critical>, super::Whole) {
     let (p, w) = (level(0.0), cross());
     let pose = SplineImplicitPose::of(&p, &w).unwrap();
-    let reading = crate::ImplicitSection::of(&p, pose.net(), pose.domain(), band()).unwrap();
+    let reading = crate::ImplicitSection::of(&p, pose.net(), pose.scale(), band()).unwrap();
     let Sweep::LoopFree(decided) = sweep::sweep(
         reading.boxes(),
         reading.form(),
@@ -566,7 +566,7 @@ fn a_touch_beside_reaching_components_crosses_them() {
     );
     let p = level(0.0);
     let pose = SplineImplicitPose::of(&p, &bowl).unwrap();
-    let reading = crate::ImplicitSection::of(&p, pose.net(), pose.domain(), band()).unwrap();
+    let reading = crate::ImplicitSection::of(&p, pose.net(), pose.scale(), band()).unwrap();
     let Sweep::LoopFree(decided) = sweep::sweep(
         reading.boxes(),
         reading.form(),
@@ -773,7 +773,7 @@ fn two_decided_boxes_that_meet_decline() {
     );
     let p = level(0.0);
     let pose = SplineImplicitPose::of(&p, &bowl).unwrap();
-    let reading = crate::ImplicitSection::of(&p, pose.net(), pose.domain(), band()).unwrap();
+    let reading = crate::ImplicitSection::of(&p, pose.net(), pose.scale(), band()).unwrap();
     let Sweep::LoopFree(decided) = sweep::sweep(
         reading.boxes(),
         reading.form(),

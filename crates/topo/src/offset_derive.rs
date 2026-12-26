@@ -2022,7 +2022,6 @@ fn plane_wall_section<'w, 's>(
     let Surface::Plane { frame, .. } = *plane else {
         unreachable!("the spline lane is handed a plane")
     };
-    let origin = frame.origin();
     let mid = old.mid_point(t0, t1);
     let tangent = old.deriv(geom::mid_param(t0, t1));
     let (carrier, line) = match level_row(wall, frame, extent, band)? {

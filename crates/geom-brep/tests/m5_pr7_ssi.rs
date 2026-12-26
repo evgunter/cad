@@ -1011,7 +1011,7 @@ fn cutting_plane() -> Surface<f64> {
 /// independent consumer of the same door: the box it marches in is
 /// part of what it asserts for itself, and a shared one would make the
 /// two agree about the search region by construction.
-fn wall_domain() -> SsiScale {
+fn wall_scale() -> SsiScale {
     SsiScale {
         extent: 1.5,
         floor_scale: 1.0,
@@ -1028,7 +1028,7 @@ fn wall_domain() -> SsiScale {
 /// independently, which is the content of its claim, not duplication.
 fn wall_outcome() -> geom_brep::SsiOutcome {
     let (p, w) = (cutting_plane(), certifiable_wall());
-    match ssi::plane_nurbs_ssi(&p, &w, wall_domain(), band()) {
+    match ssi::plane_nurbs_ssi(&p, &w, wall_scale(), band()) {
         Ok(o) => o,
         Err(e) => panic!("shape (iii) substrate must certify: {e}"),
     }
@@ -1152,7 +1152,7 @@ fn shape_iii_the_wall_cut_certifies_all_three_limbs_and_refuses_a_corrupted_pcur
         Some(&bad),
         &SsiOperand::Analytic(&p),
         &SsiOperand::nurbs(&w).expect("the wall's chart speeds mint"),
-        wall_domain().extent,
+        wall_scale().extent,
         band(),
     )
     .expect_err("CORRUPT-PCURVE: a corrupted parameter map cannot certify");
@@ -1193,7 +1193,7 @@ fn shape_iii_bit_replay() {
     // composite, so this replays the whole PR 7b pipeline.
     let a = wall_outcome();
     let (p, w) = (cutting_plane(), certifiable_wall());
-    let b = ssi::plane_nurbs_ssi(&p, &w, wall_domain(), band()).expect("replay");
+    let b = ssi::plane_nurbs_ssi(&p, &w, wall_scale(), band()).expect("replay");
     assert_eq!(a.branches.len(), b.branches.len());
     for (x, y) in a.branches.iter().zip(b.branches.iter()) {
         assert_eq!(
@@ -1230,7 +1230,7 @@ fn shape_iii_bit_replay() {
 #[test]
 fn an_inflected_wall_is_refined_where_the_hull_limb_refused() {
     let (p, w) = (cutting_plane(), nurbs_wall());
-    match ssi::plane_nurbs_ssi(&p, &w, wall_domain(), band()) {
+    match ssi::plane_nurbs_ssi(&p, &w, wall_scale(), band()) {
         Ok(out) => {
             assert_eq!(out.branches.len(), 1, "{out:?}");
             assert!(out.branches[0].certificate().hull_sup <= eps());
@@ -1254,7 +1254,7 @@ fn the_composite_bound_tracks_dense_scan_truth_on_the_pr7_fixture() {
         &p,
         &w,
         (0.5, 0.5),
-        wall_domain(),
+        wall_scale(),
         band().zero(),
         band(),
     ) {
@@ -1314,7 +1314,7 @@ fn oq4_the_two_pcurves_share_the_carriers_own_parameter() {
         &p,
         &w,
         (0.5, 0.5),
-        wall_domain(),
+        wall_scale(),
         band().zero(),
         band(),
     ) {
@@ -1683,7 +1683,7 @@ fn the_floor_clamped_chart_run_refuses_typed_with_a_banked_tube_set() {
     // `SsiScale::floor`).
     let domain = |floor_m: f64| SsiScale {
         floor_scale: SsiScale::floor_scale_for(floor_m, band()),
-        ..wall_domain()
+        ..wall_scale()
     };
 
     // ---- Run 1, the MODE PIN: a floor under the width at which the
@@ -1887,7 +1887,7 @@ fn an_unaffordable_chart_seed_floor_refuses_the_cell_budget_typed() {
     let (p, w) = (cutting_plane(), certifiable_wall());
     let domain = |extent: f64| SsiScale {
         extent,
-        ..wall_domain()
+        ..wall_scale()
     };
     the_cell_budget_refuses_at_an_unaffordable_seed_floor("chart", 1.5, 1.0e-3, |extent| {
         ssi::plane_nurbs_ssi(&p, &w, domain(extent), band())
@@ -1959,7 +1959,7 @@ fn an_overflowing_control_net_refuses_the_enclosure_typed() {
          not, and a fixture holding an infinity would be testing the constructor"
     );
     let w = NurbsSurface::new(ku, kv, control, weights).expect("a wall a caller can build");
-    match ssi::plane_nurbs_ssi(&cutting_plane(), &w, wall_domain(), band()) {
+    match ssi::plane_nurbs_ssi(&cutting_plane(), &w, wall_scale(), band()) {
         Err(SsiError::UnsupportedCertificate { what })
             if what.contains("control-net enclosure refused") =>
         {
@@ -2037,7 +2037,7 @@ fn an_underflowing_weight_reaches_the_chart_refusal_arm_without_magnitude() {
     );
     // The constructor accepts it — a wall a caller can build.
     let w = wall_from_cols_w(NURBS_WALL_COLS, [tiny; 8]);
-    match ssi::plane_nurbs_ssi(&cutting_plane(), &w, wall_domain(), band()) {
+    match ssi::plane_nurbs_ssi(&cutting_plane(), &w, wall_scale(), band()) {
         Err(SsiError::UnsupportedCertificate { what })
             if what.contains("control-net enclosure refused") => {}
         Err(err @ SsiError::ChartSpeed(_)) => {
@@ -2122,7 +2122,7 @@ fn a_non_finite_operand_is_refused_at_the_door_by_name() {
         ),
     ] {
         expect(
-            ssi::plane_nurbs_ssi(&p, &wall, wall_domain(), band()).map(|_| ()),
+            ssi::plane_nurbs_ssi(&p, &wall, wall_scale(), band()).map(|_| ()),
             "plane",
             datum,
             &format!("{row}, plane_nurbs_ssi"),
@@ -2132,7 +2132,7 @@ fn a_non_finite_operand_is_refused_at_the_door_by_name() {
                 &p,
                 &wall,
                 (0.5, 0.5),
-                wall_domain(),
+                wall_scale(),
                 band().zero(),
                 band(),
             )
@@ -2148,7 +2148,7 @@ fn a_non_finite_operand_is_refused_at_the_door_by_name() {
     cols[1].0 = f64::NAN;
     let bad_wall = wall_from_cols(cols);
     expect(
-        ssi::plane_nurbs_ssi(&cutting_plane(), &bad_wall, wall_domain(), band()).map(|_| ()),
+        ssi::plane_nurbs_ssi(&cutting_plane(), &bad_wall, wall_scale(), band()).map(|_| ()),
         "NURBS wall",
         OperandDatum::ControlPoint(2),
         "NaN control point, plane_nurbs_ssi",
@@ -2158,7 +2158,7 @@ fn a_non_finite_operand_is_refused_at_the_door_by_name() {
             &cutting_plane(),
             &bad_wall,
             (0.5, 0.5),
-            wall_domain(),
+            wall_scale(),
             band().zero(),
             band(),
         )
@@ -2253,7 +2253,7 @@ fn an_infinite_chart_speed_refuses_rather_than_receipting() {
         (0.70 * m, 0.24 * m),
         (1.05 * m, 0.30 * m),
     ]);
-    match ssi::plane_nurbs_ssi(&cutting_plane(), &w, wall_domain(), band()) {
+    match ssi::plane_nurbs_ssi(&cutting_plane(), &w, wall_scale(), band()) {
         Err(SsiError::ChartSpeed(ChartSpeedRefusal::NotFinite { axis })) => {
             assert_eq!(
                 axis,
@@ -2506,7 +2506,7 @@ fn collapsed_net(spread: f64) -> NurbsSurface<f64> {
 /// cutting plane misses by ~0.39 m.
 #[test]
 fn a_point_net_refuses_on_the_zero_speed_arm_and_a_tiny_net_reads_at_least_its_true_speed() {
-    match ssi::plane_nurbs_ssi(&cutting_plane(), &collapsed_net(0.0), wall_domain(), band()) {
+    match ssi::plane_nurbs_ssi(&cutting_plane(), &collapsed_net(0.0), wall_scale(), band()) {
         Err(SsiError::ChartSpeed(ChartSpeedRefusal::Zero { axis: ChartAxis::U })) => {}
         other => {
             panic!("a point net: expected the zero-speed arm to answer by name, got {other:?}")
@@ -2520,7 +2520,7 @@ fn a_point_net_refuses_on_the_zero_speed_arm_and_a_tiny_net_reads_at_least_its_t
         // `3·Δ` rounds to nearest, so it steps one ulp down to stay a
         // lower bound on the true speed.
         let true_speed = (3.0 * (c[2] - c[0]).norm()).next_down();
-        match ssi::plane_nurbs_ssi(&cutting_plane(), &net, wall_domain(), band()) {
+        match ssi::plane_nurbs_ssi(&cutting_plane(), &net, wall_scale(), band()) {
             Ok(out) => {
                 let speed = out.exhaustiveness.lane.speed().map(|s| s.get());
                 assert!(
@@ -2600,7 +2600,7 @@ fn a_degenerate_chart_refuses_by_axis_at_both_doors() {
     )
     .unwrap();
     for (name, wall, want) in cases {
-        match ssi::plane_nurbs_ssi(&cutting_plane(), &wall, wall_domain(), band()) {
+        match ssi::plane_nurbs_ssi(&cutting_plane(), &wall, wall_scale(), band()) {
             Err(ref err @ SsiError::ChartSpeed(got)) => {
                 assert_eq!(
                     got, want,
@@ -2725,14 +2725,14 @@ fn an_unusable_scale_refuses_by_its_knob_at_the_door() {
         (
             SsiScale {
                 extent: 0.0,
-                ..wall_domain()
+                ..wall_scale()
             },
             ScaleField::Extent,
         ),
         (
             SsiScale {
                 floor_scale: f64::NAN,
-                ..wall_domain()
+                ..wall_scale()
             },
             ScaleField::FloorScale,
         ),
@@ -2799,7 +2799,7 @@ fn a_floor_no_bisection_reaches_refuses_by_name_on_both_lanes() {
         (0.70 * m, 0.24 * m),
         (1.05 * m, 0.30 * m),
     ]);
-    let chart = ssi::plane_nurbs_ssi(&cutting_plane(), &wall, wall_domain(), band());
+    let chart = ssi::plane_nurbs_ssi(&cutting_plane(), &wall, wall_scale(), band());
     let Err(ref err @ SsiError::FloorUnresolvable(r)) = chart else {
         panic!("the 1e150 m wall: expected the floor door, got {chart:?}");
     };
@@ -2997,7 +2997,7 @@ fn a_far_quadric_pair_outside_the_box_refuses_by_its_steps() {
 #[test]
 fn a_wide_window_around_a_wall_at_the_origin_settles_where_the_wall_is() {
     let b = band_at(1.0e-12);
-    let d = SsiScale { ..wall_domain() };
+    let d = SsiScale { ..wall_scale() };
     let out = ssi::plane_nurbs_ssi(&cutting_plane(), &certifiable_wall(), d, b)
         .expect("certified at the merge base: the wall sits at the origin");
     assert_eq!(out.branches.len(), 1);
@@ -3016,13 +3016,13 @@ fn a_far_plane_wall_pair_certifies_wherever_it_sits_in_the_box() {
         let b = band_at(eps);
         for x in [20.0, 40.0, 60.0, 500.0, 520.0, 700.0, 900.0] {
             let (p, w) = far_plane_wall(x);
-            match ssi::plane_nurbs_ssi(&p, &w, wall_domain(), b) {
+            match ssi::plane_nurbs_ssi(&p, &w, wall_scale(), b) {
                 Ok(o) => assert_eq!(o.branches.len(), 1, "ε {eps:e} at {x} m"),
                 Err(e) => panic!("ε {eps:e} at {x} m: expected the branch certified, got {e:?}"),
             }
         }
         let (p, w) = far_plane_wall(1.0e8);
-        match ssi::plane_nurbs_ssi(&p, &w, wall_domain(), b) {
+        match ssi::plane_nurbs_ssi(&p, &w, wall_scale(), b) {
             Err(SsiError::RefinementExhausted { .. }) => {}
             other => panic!("ε {eps:e} at 1e8 m: expected refinement exhausted, got {other:?}"),
         }
@@ -3043,7 +3043,7 @@ fn a_wall_too_large_for_its_coordinates_refuses_at_its_accounting() {
     let m = 1.0e3 * geom_core::tolerance::SESSION_BOX_EXTENT;
     let wide = wall_from_cols(certifiable_cols().map(|(u, v)| (u * m, v * m)));
     let e = eps();
-    match ssi::plane_nurbs_ssi(&cutting_plane(), &wide, wall_domain(), band()) {
+    match ssi::plane_nurbs_ssi(&cutting_plane(), &wide, wall_scale(), band()) {
         Err(SsiError::CellBudget { .. }) if e > 1.0e-10 => {}
         Err(SsiError::FloorUnresolvable(r)) if r.floor == FloorKind::Accounting && e < 1.0e-9 => {}
         other => panic!("wide {m:e} at ε {e:e}: expected the accounting's refusal, got {other:?}"),
@@ -3170,11 +3170,10 @@ fn edge_plane(off: f64) -> Surface<f64> {
     }
 }
 
-/// The domain around a `w` wall at the origin, at feature extent
-/// `extent`.
-fn wall_box(w: f64, extent: f64) -> SsiScale {
+/// The sizes a metre wall is read at.
+fn unit_scale() -> SsiScale {
     SsiScale {
-        extent,
+        extent: 1.0,
         floor_scale: 1.0,
     }
 }
@@ -3228,7 +3227,7 @@ fn a_plane_through_a_walls_corner_vertex_reports_a_corner_region() {
     let r = ssi::plane_nurbs_ssi(
         &corner_clip(0.0),
         &flat_wall(1.0, 1.0),
-        wall_box(1.0, 1.0),
+        unit_scale(),
         band(),
     );
     match one_region("the corner touch", r) {
@@ -3283,7 +3282,7 @@ fn a_plane_flush_with_a_walls_edge_reports_a_side_region() {
         ));
     }
     for (what, plane, want, off) in rows {
-        let r = ssi::plane_nurbs_ssi(&plane, &flat_wall(1.0, 1.0), wall_box(1.0, 1.0), band());
+        let r = ssi::plane_nurbs_ssi(&plane, &flat_wall(1.0, 1.0), unit_scale(), band());
         match one_region(&what, r) {
             SsiBoundaryContact::Side { side, reach } => {
                 assert_eq!(side, want, "{what}");
@@ -3324,7 +3323,7 @@ fn an_offset_inside_the_band_answers_by_its_distance_never_by_its_sign() {
             (format!("the edge plane {k}ε"), edge_plane(d), 1.0),
         ] {
             let what = format!("{what} inside");
-            let inside = ssi::plane_nurbs_ssi(&plane, &wall, wall_box(1.0, 1.0), band());
+            let inside = ssi::plane_nurbs_ssi(&plane, &wall, unit_scale(), band());
             if d <= eps {
                 let reach = region_reach(one_region(&what, inside));
                 // The crossings lie `d` from the corner, `d` from the side.
@@ -3342,7 +3341,7 @@ fn an_offset_inside_the_band_answers_by_its_distance_never_by_its_sign() {
             (format!("the edge plane −{k}ε"), edge_plane(-d)),
         ] {
             let what = format!("{what} outside");
-            let out = ssi::plane_nurbs_ssi(&plane, &wall, wall_box(1.0, 1.0), band());
+            let out = ssi::plane_nurbs_ssi(&plane, &wall, unit_scale(), band());
             if d <= eps {
                 one_region_off_the_wall(&what, out);
             } else {
@@ -3446,7 +3445,7 @@ fn a_walls_weights_move_no_answer() {
                 ));
             }
             for (what, plane, span) in planes {
-                let r = ssi::plane_nurbs_ssi(&plane, &wall, wall_box(1.0, 1.0), band());
+                let r = ssi::plane_nurbs_ssi(&plane, &wall, unit_scale(), band());
                 if d <= eps {
                     let reach = region_reach(one_region(&what, r));
                     assert!(
@@ -3465,7 +3464,7 @@ fn a_walls_weights_move_no_answer() {
                     corner_clip(-d),
                 ),
             ] {
-                let r = ssi::plane_nurbs_ssi(&plane, &wall, wall_box(1.0, 1.0), band());
+                let r = ssi::plane_nurbs_ssi(&plane, &wall, unit_scale(), band());
                 if d <= eps {
                     one_region_off_the_wall(&what, r);
                     continue;
@@ -3482,11 +3481,11 @@ fn a_walls_weights_move_no_answer() {
         }
         for d in [3.0 * k_eps, 6.0 * k_eps] {
             let what = format!("{net}: the edge plane at {d:e} m");
-            let r = ssi::plane_nurbs_ssi(&edge_plane(d), &wall, wall_box(1.0, 1.0), band());
+            let r = ssi::plane_nurbs_ssi(&edge_plane(d), &wall, unit_scale(), band());
             let (_, span) = one_branch(&what, r);
             assert!((span - 1.0).abs() < 1.0e-6, "{what}: spans {span:e}");
             let what = format!("{net}: the corner clip at {d:e} m");
-            let r = ssi::plane_nurbs_ssi(&corner_clip(d), &wall, wall_box(1.0, 1.0), band());
+            let r = ssi::plane_nurbs_ssi(&corner_clip(d), &wall, unit_scale(), band());
             let (_, span) = one_branch(&what, r);
             let want = d * std::f64::consts::SQRT_2;
             assert!(
@@ -3530,14 +3529,8 @@ fn a_corner_within_eps_whose_cover_reads_past_eps_answers_the_branch_cutting_it(
     let wall = flat_wall(1.0, 1.0);
     let origin = Point3::new(0.0, 0.0, 0.0);
     let n = Vec3::new(1.0, 3.0, 1.0);
-    let run = |off: f64| {
-        ssi::plane_nurbs_ssi(
-            &plane_off(origin, n, off),
-            &wall,
-            wall_box(1.0, 1.0),
-            band(),
-        )
-    };
+    let run =
+        |off: f64| ssi::plane_nurbs_ssi(&plane_off(origin, n, off), &wall, unit_scale(), band());
     let what = "the corner plane 0.9ε into the wall";
     let (out, _) = one_branch(what, run(0.9 * eps));
     let b = &out.branches[0];
@@ -3596,7 +3589,7 @@ fn a_region_is_reported_only_where_the_locus_is_within_eps() {
     let k_eps = band().escalate();
     let wall = flat_wall(1.0, 1.0);
     let origin = Point3::new(0.0, 0.0, 0.0);
-    let run = |plane: &Surface<f64>| ssi::plane_nurbs_ssi(plane, &wall, wall_box(1.0, 1.0), band());
+    let run = |plane: &Surface<f64>| ssi::plane_nurbs_ssi(plane, &wall, unit_scale(), band());
 
     let what = "x + 100Kε·z = ½Kε";
     let plane = plane_off(
@@ -3716,9 +3709,8 @@ fn a_rational_walls_corner_and_side_in_band_answer_a_region_only_where_coinciden
     for (name, wall) in &rational_walls() {
         for off in [0.0, 0.3 * eps, 0.9 * eps, 3.0 * eps, 0.8 * k_eps] {
             let corner = |o: f64| plane_off(origin, Vec3::new(1.0, 0.2, 1.0), o);
-            let run = |plane: &Surface<f64>| {
-                ssi::plane_nurbs_ssi(plane, wall, wall_box(1.0, 1.0), band())
-            };
+            let run =
+                |plane: &Surface<f64>| ssi::plane_nurbs_ssi(plane, wall, unit_scale(), band());
             if off > 0.0 {
                 for (what, plane) in [
                     (format!("{name}, the corner plane −{off:e} m"), corner(-off)),
@@ -3797,7 +3789,7 @@ fn a_rational_walls_plane_three_eps_off_its_edge_certifies_as_mid_wall() {
         weighted_wall(1.0, [2.0, 0.5, 1.0, 4.0]),
     ));
     for (name, wall) in &walls {
-        let run = |x: f64| ssi::plane_nurbs_ssi(&edge_plane(x), wall, wall_box(1.0, 1.0), band());
+        let run = |x: f64| ssi::plane_nurbs_ssi(&edge_plane(x), wall, unit_scale(), band());
         let at = format!("{name}, the plane 3ε off its edge at ε {eps:e}");
         let edge = run(3.0 * eps);
         let mid = run(1.0e-3);
@@ -3837,7 +3829,7 @@ fn a_straight_branch_is_one_hermite_span_at_any_length() {
     rows.push((1.0, edge_plane(0.5)));
     for (length, plane) in rows {
         let at = format!("|AB| = {length:e} m at ε {eps:e}");
-        let r = ssi::plane_nurbs_ssi(&plane, &flat_wall(1.0, 1.0), wall_box(1.0, 1.0), band());
+        let r = ssi::plane_nurbs_ssi(&plane, &flat_wall(1.0, 1.0), unit_scale(), band());
         let (out, span) = one_branch(&at, r);
         assert!(
             (span - length).abs() <= 1.0e-2 * length,
@@ -4113,7 +4105,7 @@ fn a_plane_three_eps_off_a_flat_walls_edge_traces_the_edge_long_branch() {
     let r = ssi::plane_nurbs_ssi(
         &edge_plane(3.0 * eps),
         &flat_wall(1.0, 1.0),
-        wall_box(1.0, 1.0),
+        unit_scale(),
         band(),
     );
     let (out, span) = one_branch(&what, r);
@@ -4155,7 +4147,7 @@ fn a_line_a_tenth_off_a_sides_direction_traces_however_near_the_band() {
             Vec3::new(0.1, 1.0, 0.0),
             0.0,
         );
-        let out = ssi::plane_nurbs_ssi(&plane, &flat_wall(1.0, 1.0), wall_box(1.0, 1.0), band());
+        let out = ssi::plane_nurbs_ssi(&plane, &flat_wall(1.0, 1.0), unit_scale(), band());
         let (out, span) = one_branch(&what, out);
         assert!((span - 1.0).abs() < 1.0e-6, "{what}: spans {span:e}");
         let mid = out.branches[0].witness;
@@ -4184,7 +4176,7 @@ fn a_side_the_plane_crosses_inside_the_band_ends_its_arc_at_its_own_root() {
     };
     let run = |c: f64| {
         let plane = plane_off(Point3::new(c, 0.0, 0.0), Vec3::new(1.0, 0.0, 2.0 * c), 0.0);
-        ssi::plane_nurbs_ssi(&plane, &flat_wall(1.0, 1.0), wall_box(1.0, 1.0), band())
+        ssi::plane_nurbs_ssi(&plane, &flat_wall(1.0, 1.0), unit_scale(), band())
     };
     let r = run(3.0 * eps);
     let Err(SsiError::BoundaryGraze { side, bracket, .. }) = r else {
@@ -4226,7 +4218,7 @@ fn a_corner_both_of_whose_sides_lie_apart_from_the_locus_ends_its_arc() {
             let a = slope / k.min(1.0);
             let what = format!("least slope {:.1}Kε, k = {k}", slope / k_eps);
             let plane = plane_off(Point3::new(0.0, 0.0, 0.0), Vec3::new(-a, 1.0, a * k), 0.0);
-            let r = ssi::plane_nurbs_ssi(&plane, &flat_wall(w, w), wall_box(w, 1.0), band());
+            let r = ssi::plane_nurbs_ssi(&plane, &flat_wall(w, w), unit_scale(), band());
             let (_, span) = one_branch(&what, r);
             let want = if k <= 1.0 {
                 w * (1.0 + k * k).sqrt()
@@ -4385,7 +4377,7 @@ fn a_wall_turning_back_short_of_a_plane_in_band_answers_empty() {
         Vec3::new(0.0, 1.0, -0.05 * k_eps),
         0.0,
     );
-    let out = ssi::plane_nurbs_ssi(&plane, &wall, wall_box(1.0, 1.0), band())
+    let out = ssi::plane_nurbs_ssi(&plane, &wall, unit_scale(), band())
         .unwrap_or_else(|e| panic!("the turning wall: {e}"));
     assert!(
         out.branches.is_empty() && out.boundary.is_empty(),
@@ -4425,7 +4417,7 @@ fn a_plane_tangent_to_a_walls_edge_refuses_as_a_graze_naming_the_side() {
             Vec3::new(1.0, 0.0, 0.0),
         ),
     };
-    let r = ssi::plane_nurbs_ssi(&floor, &wall, wall_box(1.0, 1.0), band());
+    let r = ssi::plane_nurbs_ssi(&floor, &wall, unit_scale(), band());
     let Err(ref err @ SsiError::BoundaryGraze { side, bracket, .. }) = r else {
         panic!("expected the graze, got {r:?}");
     };
@@ -4462,13 +4454,21 @@ fn dome_wall(d: f64) -> NurbsSurface<f64> {
     NurbsSurface::new(k.clone(), k, control, vec![1.0; 9]).unwrap()
 }
 
-/// The plane `x + y = 0.5 − d/8` across the dome's dip, and the domain
-/// centred on it.
+/// A point halfway down the dome's dip.
+fn dome_middle(d: f64) -> Point3<f64> {
+    Point3::new(0.5, -d / 8.0, 0.5)
+}
+
+/// The plane `x + y = 0.5 − d/8` across the dome's dip, and the sizes its
+/// cut is read at.
 fn dome_tilt(d: f64) -> (Surface<f64>, SsiScale) {
     let s2 = std::f64::consts::FRAC_1_SQRT_2;
-    let at = Point3::new(0.5, -d / 8.0, 0.5);
     let plane = Surface::Plane {
-        frame: geom::Frame::new(at, Vec3::new(s2, s2, 0.0), Vec3::new(0.0, 0.0, 1.0)),
+        frame: geom::Frame::new(
+            dome_middle(d),
+            Vec3::new(s2, s2, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+        ),
     };
     let dom = SsiScale {
         extent: 1.0,
@@ -4544,7 +4544,7 @@ fn a_curved_domes_cuts_prove_their_tube_at_the_widest_rung() {
         let (tilt, dom) = dome_tilt(d);
         let level = Surface::Plane {
             frame: geom::Frame::new(
-                dom.center,
+                dome_middle(d),
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
@@ -4590,7 +4590,7 @@ fn a_curved_domes_level_loop_certifies_at_every_eps() {
         let (_, dom) = dome_tilt(d);
         let level = Surface::Plane {
             frame: geom::Frame::new(
-                dom.center,
+                dome_middle(d),
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
@@ -4645,7 +4645,11 @@ fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
     let (_, dom) = dome_tilt(d);
     let s2 = std::f64::consts::FRAC_1_SQRT_2;
     let oblique = Surface::Plane {
-        frame: geom::Frame::new(dom.center, Vec3::new(s2, 0.0, s2), Vec3::new(0.0, 1.0, 0.0)),
+        frame: geom::Frame::new(
+            dome_middle(d),
+            Vec3::new(s2, 0.0, s2),
+            Vec3::new(0.0, 1.0, 0.0),
+        ),
     };
     let at = format!("ε {:e}", eps());
     let r = ssi::plane_nurbs_ssi(&oblique, &dome_wall(d), dom, band());
@@ -4807,7 +4811,7 @@ fn a_traced_loops_certificate_is_rests_bit_for_bit() {
         let (_, dom) = dome_tilt(d);
         let level = Surface::Plane {
             frame: geom::Frame::new(
-                dom.center,
+                dome_middle(d),
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
@@ -4953,7 +4957,7 @@ fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
     let (_, dom) = dome_tilt(d);
     let level = Surface::Plane {
         frame: geom::Frame::new(
-            dom.center,
+            dome_middle(d),
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
@@ -6350,7 +6354,7 @@ const SEVEN_ROWS: [(f64, f64); 7] = crate::shared::tol::FAR_ROWS;
 fn the_seven_in_box_rows_near_the_least_eps_certify_read_about_their_own_point() {
     for (eps, d) in SEVEN_ROWS {
         let (p, w) = moved_plane_wall(d);
-        let dom = SsiScale { ..wall_domain() };
+        let dom = SsiScale { ..wall_scale() };
         let out = ssi::plane_nurbs_ssi(&p, &w, dom, band_at(eps))
             .unwrap_or_else(|e| panic!("ε {eps:e} at {d} m: expected certified, got {e:?}"));
         assert_eq!(out.branches.len(), 1, "ε {eps:e} at {d} m");
@@ -6435,7 +6439,7 @@ fn a_plane_grazing_a_far_wall_certifies_read_about_its_own_point() {
         let plane = Surface::Plane {
             frame: geom::Frame::new(mid, n, u),
         };
-        let dom = SsiScale { ..wall_domain() };
+        let dom = SsiScale { ..wall_scale() };
         let out = ssi::plane_nurbs_ssi(&plane, &wall, dom, band_at(eps))
             .unwrap_or_else(|e| panic!("{at}: expected certified, got {e:?}"));
         assert_eq!(out.branches.len(), 1, "{at}");
