@@ -376,8 +376,6 @@ fn every_state_but_a_leg_end_refuses_to_end_a_path() {
         TipState::RadiusArrivalDir,
         TipState::ViaArrival,
         TipState::ViaArrivalStart,
-        TipState::ArcOnto,
-        TipState::ArcOntoStart,
     ] {
         assert!(reached.contains(&state), "the census reaches {state:?}");
     }

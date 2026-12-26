@@ -478,9 +478,7 @@ fn a_verbs_loop_read_back_as_a_table_carries_no_directions_and_validates() {
                 .unwrap()
                 .arc_to(End { p: p(0.25, 1.0) }, t)
                 .unwrap()
-                .arc_onto(Start, t)
-                .unwrap()
-                .toward(-1.0, 0.0, t)
+                .arc_onto(Start.arrives(profile::toward(-1.0, 0.0)), t)
                 .unwrap()
                 .loop_
                 .into_loop(),
@@ -873,9 +871,7 @@ fn each_verb_records_what_it_holds_on_the_loop() {
             tol(),
         )
         .unwrap()
-        .arc_onto(Start, tol())
-        .unwrap()
-        .toward(-1.0, 0.0, tol())
+        .arc_onto(Start.arrives(profile::toward(-1.0, 0.0)), tol())
         .unwrap()
         .loop_;
     assert_eq!(recorded_bits(b_loop.segments()[0]), line_rec(0.0, 1.0));

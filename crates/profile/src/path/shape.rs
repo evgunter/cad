@@ -159,8 +159,9 @@ pub enum StepForm<K = TargetKind, X = core::convert::Infallible> {
     ArcTo(ArcForm<K>),
     /// `ellipse_to`, its winding and its target.
     EllipseTo(ArcSweep, K),
-    /// `arc_onto`.
-    ArcOnto(K),
+    /// `arc_onto`, and its target's form. The direction it arrives along
+    /// is a value, whichever way it is written.
+    ArcOnto(TargetKind),
     /// `fillet`.
     Fillet,
     /// `fillet_arc`, and its arrival spec.
@@ -271,7 +272,7 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::LineTo(t) => StepForm::LineTo(target(t)),
             Self::ArcTo(a) => StepForm::ArcTo(a.map(&target)),
             Self::EllipseTo(w, t) => StepForm::EllipseTo(w, target(t)),
-            Self::ArcOnto(t) => StepForm::ArcOnto(target(t)),
+            Self::ArcOnto(t) => StepForm::ArcOnto(t),
             Self::Fillet => StepForm::Fillet,
             Self::FilletArc(a) => StepForm::FilletArc(a.map(&target)),
             Self::ArcFillet(a) => StepForm::ArcFillet(a.map(&target)),
@@ -442,8 +443,6 @@ enum Pending {
     /// step that lands the arrival at a leg end or closes it
     /// ([`Walk::land`]).
     Arrival(Opened),
-    /// An `arc_onto`'s leg, filled at its director ([`Walk::land`]).
-    Onto(usize),
 }
 
 /// The walk's record: what it has scheduled, and the structural facts
@@ -474,9 +473,6 @@ struct Walk {
     /// tangent point to the bound point, and the next segment leaves
     /// from the arc's end ([`order::arc_leg_leaves_no_bound_arrival`]).
     bound_arrival: bool,
-    /// Whether an `arc_onto(Start)` awaiting its director had a leg
-    /// drawn before its own.
-    onto_start_drawn: bool,
 }
 
 impl Walk {
@@ -494,7 +490,6 @@ impl Walk {
             tangent: false,
             pending: None,
             bound_arrival: false,
-            onto_start_drawn: false,
         }
     }
 
@@ -586,8 +581,7 @@ impl Walk {
     /// tangent is the first piece's, and both of the loop's joints
     /// continue it. An arc whose own data fix its departure lies on that
     /// circle to within the check of it, and its joints are declared
-    /// smooth as a constructed one's are. (`arc_onto(StartArriving)`
-    /// departs so too, which its junction check refuses.)
+    /// smooth as a constructed one's are.
     fn close_on_the_first_circle(&mut self, rounds: bool) {
         if rounds && self.first == Some(Seg::Arc) && self.filled == 2 {
             self.schedule.continue_the_one_joint();
@@ -682,35 +676,29 @@ impl Walk {
     }
 
     /// Fills what an earlier step left to the step that lands the tip
-    /// at `state`: a leg end or a close lands a fused verb's arrival and
-    /// an `arc_onto`'s leg.
+    /// at `state`: a leg end or a close lands a fused verb's arrival.
     fn land(&mut self, state: TipState) {
         if !matches!(state, TipState::DirectedPoint | TipState::Closed) {
             return;
         }
-        match self.pending {
-            Some(Pending::Arrival(Opened {
+        let Some(Pending::Arrival(Opened {
+            step,
+            run_in,
+            along,
+        })) = self.pending
+        else {
+            return;
+        };
+        self.pending = None;
+        self.fillet_runs(step, run_in, along);
+        self.emit(
+            Piece {
                 step,
-                run_in,
-                along,
-            })) => {
-                self.pending = None;
-                self.fillet_runs(step, run_in, along);
-                self.emit(
-                    Piece {
-                        step,
-                        role: PieceRole::RunOut,
-                    },
-                    Seg::Arc,
-                    false,
-                );
-            }
-            Some(Pending::Onto(step)) => {
-                self.pending = None;
-                self.leg(step, Seg::Arc, false);
-            }
-            Some(Pending::Corner(_)) | None => {}
-        }
+                role: PieceRole::RunOut,
+            },
+            Seg::Arc,
+            false,
+        );
     }
 
     /// The close: the seam, the joint where the first piece starts, and
@@ -1007,11 +995,6 @@ fn walk_step(
             }
             S::RadiusArrival => S::RadiusArrivalDir,
             S::ViaArrivalStart => S::Closed,
-            S::ArcOntoStart => {
-                order::a_closing_curve_leaves_its_entry(order::Closer::Arc, walk.onto_start_drawn)
-                    .map_err(order)?;
-                S::Closed
-            }
             _ => S::DirectedPoint,
         },
         (_, StepForm::Tangent | StepForm::Cusp | StepForm::Turn) => {
@@ -1031,6 +1014,9 @@ fn walk_step(
             walk.leg(i, Seg::Straight, along);
             walk.arrive_along_the_first_line(target);
             reaches(target, S::DirectedPoint)
+        }
+        (S::DirectedPlain | S::DirectedIncoming, StepForm::ArcOnto(target)) => {
+            walk.directed_arc(i, state, target).map_err(order)?
         }
         (S::DirectedPlain | S::DirectedIncoming, StepForm::ArcTo(spec)) => walk
             .directed_arc(i, state, spec.target().unwrap_or(TargetKind::Point))
@@ -1057,18 +1043,9 @@ fn walk_step(
         (_, StepForm::ArcOnto(target)) => {
             order::arc_leg_leaves_no_open_fillet(walk.corner_open(), order::site::ARC_ONTO)
                 .map_err(order)?;
-            let drawn = walk.drawn();
-            walk.onto_start_drawn = drawn;
-            walk.defer(Pending::Onto(i));
-            match target {
-                TargetKind::Point => S::ArcOnto,
-                TargetKind::Start => S::ArcOntoStart,
-                TargetKind::StartArriving => {
-                    order::a_closing_curve_leaves_its_entry(order::Closer::Arc, drawn)
-                        .map_err(order)?;
-                    S::Closed
-                }
-            }
+            walk.classified_close(target, Seg::Arc).map_err(order)?;
+            walk.leg(i, Seg::Arc, false);
+            reaches(target, S::DirectedPoint)
         }
         (_, StepForm::Fillet) => {
             walk.defer(Pending::Corner(walk.open(i, Seg::Straight, state)));

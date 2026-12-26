@@ -14,7 +14,7 @@ use geom_core::{Arc2, Ellipse2, Point2, Tol};
 use super::PathErrorKind;
 use super::open::PlanarChain;
 use super::program::{
-    ConstructedLoop, PrefixEmission, ReplayError, ReplayErrorKind, Step, Target,
+    ConstructedLoop, DirectedTarget, PrefixEmission, ReplayError, ReplayErrorKind, Step, Target,
     replay_open_recording, replay_recording, replay_recording_emitting,
 };
 use crate::ConstructedSegment;
@@ -343,6 +343,11 @@ fn geometry(refused: &ReplayError<f64>) -> Option<PathErrorKind> {
 fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<f64>>> {
     let (last, before) = prefix.split_last()?;
     let mut last = *last;
+    if let Step::ArcOnto(DirectedTarget::Point { p, dir }) = last {
+        return p
+            .equals_exactly(start)
+            .then(|| [before, &[Step::ArcOnto(DirectedTarget::Start { dir })]].concat());
+    }
     let target = match &mut last {
         Step::LineTo(target) | Step::EllipseTo { target, .. } => target,
         Step::ArcTo(spec)
@@ -351,8 +356,7 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
         // No target the step ends on: a binder, a leg by length, a
         // pending fillet, a fused step whose spec is its INCOMING arc,
         // a close, a complete loop; or one with no `Start` spelling, a
-        // far-end anchor. `arc_onto`'s target is landed by the director
-        // after it, so retargeting it alone closes nothing.
+        // far-end anchor. An `arc_onto`'s target is retargeted above.
         Step::ArcOnto(_)
         | Step::At(_)
         | Step::Angle(_)
@@ -424,9 +428,11 @@ fn ended_at_its_anchor(prefix: &[Step<f64>]) -> Option<Vec<Step<f64>>> {
 mod prefix_rule_rows {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::{Drawn, drawable_prefix, geometry};
+    use super::{Drawn, closed_on_start, drawable_prefix, geometry};
     use crate::path::PathErrorKind;
-    use crate::path::program::{ArcData, Step, Target, replay, replay_open};
+    use crate::path::program::{
+        ArcData, DirectedTarget, Direction, Step, Target, replay, replay_open,
+    };
     use crate::path::verbs::ArcSide;
     use core::f64::consts::{FRAC_PI_2, PI};
     use geom_core::{ArcSweep, Point2, Tol};
@@ -488,6 +494,31 @@ mod prefix_rule_rows {
             assert_eq!(drawn_legs(&steps, stop, tol), want, "{steps:?}");
             assert_eq!(open_legs(&steps, stop, tol), want, "{steps:?}");
         }
+    }
+
+    /// **An `arc_onto` that ends on the start is spelled as the close**,
+    /// along the direction it wrote; one that ends elsewhere is not.
+    #[test]
+    fn an_arc_onto_the_start_is_spelled_as_the_close() {
+        let onto = |x, y| {
+            Step::ArcOnto(DirectedTarget::Point {
+                p: Point2::new(x, y),
+                dir: Direction::Toward { dx: -1.0, dy: 0.0 },
+            })
+        };
+        let start = Point2::new(0.0, 0.0);
+        let lead = [at(0.0, 0.0), to(0.0, 2.0)];
+        let landed = [lead.as_slice(), &[onto(0.0, 0.0)]].concat();
+        let closed = closed_on_start(&landed, start).expect("it ends on the start");
+        let lp = replay(&closed, Tol::witness()).expect("the close replays");
+        let open = replay_open(&landed, Tol::witness()).expect("the path replays");
+        assert_eq!(
+            format!("{:?}", lp.segments().last()),
+            format!("{:?}", open.legs().last().map(|leg| leg.segment)),
+            "the same leg"
+        );
+        let beside = [lead.as_slice(), &[onto(1.0, 0.0)]].concat();
+        assert!(closed_on_start(&beside, start).is_none());
     }
 
     /// What `steps`, unfinished, draw: the vertices, and the step that

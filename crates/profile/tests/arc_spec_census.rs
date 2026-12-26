@@ -20,8 +20,8 @@
 use geom_core::{Point2, Tol, Vec2};
 use profile::test_support::{every_state, prefix, way_in};
 use profile::{
-    ArcData, ArcMode, ArcSide, ArcSweep, ReplayError, ReplayErrorKind, SpecForms, Step, Target,
-    TargetKind, TipState, Verb, arc_specs_at, replay,
+    ArcData, ArcMode, ArcSide, ArcSweep, DirectedTarget, Direction, ReplayError, ReplayErrorKind,
+    SpecForms, Step, Target, TargetKind, TipState, Verb, arc_specs_at, replay,
 };
 
 /// One step of `verb` with numbers that are not degenerate anywhere in
@@ -45,7 +45,10 @@ fn sample_step(verb: Verb) -> Option<Step<f64>> {
             winding: ArcSweep::Ccw,
             target: Target::Point(Point2::new(9.0, 5.0)),
         },
-        Verb::ArcOnto => Step::ArcOnto(Target::Point(p)),
+        Verb::ArcOnto => Step::ArcOnto(DirectedTarget::Point {
+            p,
+            dir: Direction::Angle(1.0),
+        }),
         Verb::Fillet => Step::Fillet { radius: 1.0 },
         Verb::FarEndTo => Step::FarEndTo(p),
         Verb::CloseTo => Step::CloseTo,

@@ -38,7 +38,7 @@
 //! [`Start`] is a first-class directed-point value — the bound entry.
 //! Using it is closing, structurally: `line_to(Start)`,
 //! `arc_to(Bulge { p: Start, b })`, `.tangent().arc_to(End { p: Start })`,
-//! `arc_onto(Start).toward(dx, dy)`, and the seam fillet
+//! `arc_onto(Start.arrives(toward(dx, dy)))`, and the seam fillet
 //! `.angle(θ).fillet(r).to(Start)`. There is deliberately no `close()`
 //! alias. The entry authors the first side; the seam is authored once,
 //! at the back, by the verb that targets `Start` — a leading
@@ -458,7 +458,7 @@ pub use family::{
 /// The complete-loop program forms are declared as table rows (they
 /// are `Entry → Closed` transitions), so they are defined in
 /// [`program`]; this module is their public home.
-pub use onto::{ArcOnto, ArcOntoStart, OntoTarget};
+pub use onto::{OntoTarget, StartArrives};
 pub use open::{Joint, JointKind, Leg, OpenPath, PlanarChain};
 pub use order::{Closer, OrderFault};
 #[doc(inline)]
