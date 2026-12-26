@@ -1071,6 +1071,9 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
 
     println!("\n-- the duct adapter (a loft between unlike sections, wrapped) --");
     visit(&adapter::stop(tol));
+
+    println!("\n-- a quarter of the torus-walled vessel, hollowed (a spiric in its wall) --");
+    visit(&torusvessel::quarter_stop(tol));
 }
 
 /// The certified cells: the plate's tolerance study (M10-6 §6), the

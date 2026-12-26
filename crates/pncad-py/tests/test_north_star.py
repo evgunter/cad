@@ -3697,11 +3697,10 @@ class TestTorusvessel(unittest.TestCase):
         )
         return volume, area
 
-    def vessel(self, doc):
+    def meridian(self):
         """Base disc, foot, lower shoulder, ONE ARC about a centre off
-        the axis, upper shoulder, neck, mouth disc — then the sealed
-        hollow, which is `Node.shell` with nothing designated open."""
-        meridian = (
+        the axis, upper shoulder, neck, mouth disc."""
+        return (
             Open.at((0 * m, 0 * m))
             .line_to((self.R_FOOT * m, 0 * m))
             .line_to((self.R_FOOT * m, self.Y_FOOT * m))
@@ -3718,7 +3717,11 @@ class TestTorusvessel(unittest.TestCase):
             .line_to((0 * m, self.Y_MOUTH * m))
             .line_to(Start)
         )
-        operand = fully_revolved(doc, teapot_axis(), meridian)
+
+    def vessel(self, doc):
+        """The meridian revolved, then the sealed hollow, which is
+        `Node.shell` with nothing designated open."""
+        operand = fully_revolved(doc, teapot_axis(), self.meridian())
         return operand, doc.insert(Node.shell(doc.output(operand, 0), Formula.length_in(self.WALL, m), []))
 
     def test_a_torus_walled_vessel_hollows_through_the_document(self):
@@ -3763,6 +3766,47 @@ class TestTorusvessel(unittest.TestCase):
         self.assertEqual(len(ev.all_faces(sealed)), 14)
         self.assertEqual(len(ev.all_vertices(sealed)), 12)
         self.assertEqual(len(ev.all_edges(sealed)), 18)
+
+    def quarter_cavity(self, t):
+        """The scene's `quarter_cavity`: a slice is a quarter disc of the
+        moved boundary's radius, less a strip `t` wide along each of its
+        straight sides. The band's slices are summed by Simpson's rule."""
+
+        def slice_area(rho):
+            chord = math.sqrt(rho * rho - t * t)
+            return rho * rho * (math.pi / 4 - math.asin(t / rho)) - t * (chord - t)
+
+        def band(u):
+            return slice_area(self.R_BELLIED + math.sqrt((self.R_TUBE - t) ** 2 - u * u))
+
+        a, steps = self.A_HALF - t, 1024
+        at = [band(2 * a * k / steps - a) for k in range(steps + 1)]
+        summed = (at[0] + at[-1] + 4 * sum(at[1:-1:2]) + 2 * sum(at[2:-1:2])) * 2 * a / steps / 3
+        return (
+            slice_area(self.R_FOOT - t) * self.Y_FOOT
+            + summed
+            + slice_area(self.R_NECK - t) * (self.Y_MOUTH - self.Y_SHOULDER)
+        )
+
+    def test_a_quarter_of_the_vessel_hollows_with_a_wall_behind_its_flat_sides(self):
+        """Tour scene `torusvesselquarter` (row 58)."""
+        doc = Doc()
+        profile = doc.insert(Node.profile(self.meridian()))
+        quarter = doc.insert(Node.revolve(profile, teapot_axis(), Formula.angle_in(90, deg)))
+        hollow = doc.insert(
+            Node.shell(doc.output(quarter, 0), Formula.length_in(self.WALL, m), [])
+        )
+        ev = evaluate(doc)
+        body = ev.value(hollow).body()
+        body.validate()
+        want = self.boundary(0.0)[0] / 4 - self.quarter_cavity(self.WALL)
+        # The torus walls and the flat ones are bounded by spirics, which
+        # are measured by quadrature: the closed form is in the enclosure.
+        props = pinned(body)
+        self.assertLess(props.volume_pad, 1e-7 * want)
+        self.assertLess(abs(props.volume - want), props.volume_pad + 1e-12 * want)
+        self.assertEqual(len(ev.all_faces(hollow)), 2 * 9)
+        self.assertEqual(len(ev.all_vertices(hollow)), 2 * 14)
 
 
 class TestTwopeg(unittest.TestCase):

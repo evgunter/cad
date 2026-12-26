@@ -68,6 +68,7 @@ says how it is built and what its numbers are held to.
 | `teapot` | a pot and its lid from one document, hollowed by `shell`, with a tapering spout made by a loft |
 | `torusvessel` | a vessel with a torus wall, hollowed |
 | `torusvesselcup` | the same vessel, opened at its mouth |
+| `torusvesselquarter` | a quarter turn of the same vessel, hollowed, with a wall behind each flat side |
 | `s_duct` | a square swept along the two arcs of an S |
 | `twisted_duct` | a square swept along a twisted cubic, which no set of revolves can make |
 | `twisted_tube` | the same spine as a loft, whose sections also taper, roll and are hollow |
