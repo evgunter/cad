@@ -74,7 +74,7 @@ fn builds() {
     let l = vec![poly(&[(0.0, 0.0), (0.0, 1.0), (-3.0, 1.0), (-3.0, 5.0), (0.0, 5.0), (0.0, 6.0), (-4.0, 6.0), (-4.0, 0.0)]), rect(-1.0, 2.0, 1.0, 2.0)];
     guard("left", || { let r = revolve(&val(l), ay(), Revolution::Full, tol()).unwrap(); println!("     cavities {:?}", r.cavities); check("left full", &r.body, PI * 62.0, 2) });
     // slid
-    guard("slid", || check("slid", &extrude(&val(vec![rect(0.0, 0.0, 6.0, 6.0), disc(3.0, 3.0, 2.0), rect(2.5, 2.5, 1.0, 1.0)]), Extrusion::Distance { depth: 1.0, side: ExtrudeSide::Along, slide: Vec2::new(0.4, 0.3) }, tol()).unwrap().body, 37.0 - 4.0 * PI, 2));
+    guard("slid", || check("slid", &extrude(&val(vec![rect(0.0, 0.0, 6.0, 6.0), rect(1.0, 1.0, 4.0, 4.0), rect(2.5, 2.5, 1.0, 1.0)]), Extrusion::Distance { depth: 1.0, side: ExtrudeSide::Along, slide: Vec2::new(0.4, 0.3) }, tol()).unwrap().body, 21.0, 2));
 }
 
 fn readers() {
@@ -82,7 +82,7 @@ fn readers() {
     let area = 24.0 + PI;
     let t = extrude(&val(word()), ext(2.0), tol()).unwrap();
     let plate = |z0: f64, d: f64| {
-        let mut p = SketchPlane::xy(); let _ = &mut p;
+        
         let q = SketchPlane::<f64>::xy();
         let _ = q;
         let b = extrude(&val(vec![rect(-2.0, -2.0, 14.0, 10.0)]), ext(d), tol()).unwrap().body;
@@ -98,7 +98,7 @@ fn readers() {
     // fillet the island's top rim and the plate's, one ask over two solids
     let tr = |li: usize| t.walls[li].iter().map(|w| w.top_rim).collect::<Vec<_>>();
     for (n, e) in [("island top", tr(2)), ("outer top", tr(0)), ("disc top", tr(3)), ("two solids", [tr(2), tr(0)].concat())] {
-        match catch_unwind(AssertUnwindSafe(|| fillet_edges(&t.body, &e, 0.1, tol()))) {
+        match catch_unwind(AssertUnwindSafe(|| sweep::blend::fillet_edges(&t.body, &e, 0.1, tol()))) {
             Ok(Ok(f)) => println!("ok   fillet {n}: v={} (word {})", vol(&topo::test_support::finished("f", topo::Body::clone(&f.body), tol())), 2.0 * area),
             Ok(Err(e)) => println!("ref  fillet {n}: {e}"),
             Err(_) => println!("PANIC fillet {n}"),
@@ -163,6 +163,31 @@ fn timing() {
     }
 }
 
+fn cross() {
+    let (a, b) = (disc(0.5, 0.0, 0.5), disc(2.0, 0.2, 0.5));
+    let legs = [PathLeg::Line { length: 10.0 }, PathLeg::Turn { axis: RevolveAxis { origin: Point2::new(5.0, 0.0), dir: Vec2::new(0.0, 1.0) }, angle: 1.5 * PI }, PathLeg::Line { length: 12.0 }];
+    for (n, loops) in [("one disc", vec![a.clone()]), ("two discs", vec![a.clone(), b.clone()])] {
+        match catch_unwind(AssertUnwindSafe(|| path_sweep(&val(loops), &legs, tol()))) {
+            Ok(Ok(t)) => { println!("  {n}: BUILT solids={} v={} tier3={}", t.body.solids().count(), vol(&t.body), match topo::test_support::validate_completed(&t.body, tol()) { Ok(_) => "ok".into(), Err(e) => format!("{e:?}").chars().take(200).collect::<String>() });
+                let block = extrude(&val(vec![rect(-1.0, -5.0, 4.5, 12.0)]), ext(9.0), tol()).unwrap().body;
+                println!("      cut with a block: {}", match catch_unwind(AssertUnwindSafe(|| topo::intersect(&t.body, &block, tol()))) { Ok(Ok(r)) => { let r = body_of(r); format!("v={} solids={}", vol(&r), r.solids().count()) } Ok(Err(e)) => e.to_string().chars().take(250).collect(), Err(_) => "PANIC".into() }); }
+            Ok(Err(e)) => println!("  {n}: refused: {}", e.to_string().chars().take(200).collect::<String>()),
+            Err(_) => println!("  {n}: PANIC"),
+        }
+    }
+}
+fn fillets() {
+    let ring = || vec![rect(0.0, 0.0, 6.0, 6.0), rect(1.0, 1.0, 4.0, 4.0)]; let isl = rect(2.0, 2.0, 2.0, 2.0);
+    let mut all = ring(); all.push(isl.clone());
+    let one = extrude(&val(all), ext(2.0), tol()).unwrap().body;
+    let r = extrude(&val(ring()), ext(2.0), tol()).unwrap().body; let i = extrude(&val(vec![isl.clone()]), ext(2.0), tol()).unwrap().body;
+    let u = body_of(topo::union(&r, &i, tol()).unwrap());
+    let i2 = extrude(&val(vec![isl]), ext(1.7), tol()).unwrap().body; let u2 = body_of(topo::union(&r, &i2, tol()).unwrap());
+    for (n, b, z) in [("one profile", &one, 2.0), ("two sweeps united", &u, 2.0), ("the island lower than the ring", &u2, 1.7), ("island alone", &i, 2.0)] {
+        let edges: Vec<_> = topo::query::all_edges(b).into_iter().filter(|&k| { let e = b.get_edge(k).unwrap(); [e.he_plus, e.he_minus].iter().all(|h| { let v = b.get_half_edge(*h).unwrap().start; let c = b.get_point(b.get_vertex(v).unwrap().point).unwrap(); (c.z - z).abs() < 1e-9 && c.x > 1.5 && c.x < 4.5 && c.y > 1.5 && c.y < 4.5 }) }).collect();
+        println!("  {n}: solids {} edges {}: {}", b.solids().count(), edges.len(), match sweep::blend::fillet_edges(b, &edges, 0.1, tol()) { Ok(f) => format!("built v={}", vol(&f.body)), Err(e) => e.to_string().chars().take(220).collect() });
+    }
+}
 fn nest() {
     // An even-depth contradiction: inside two loops that are not nested.
     let (_, mut rec) = Profile::new(SketchPlane::xy(), vec![rect(0.0, 0.0, 1.0, 1.0), rect(3.0, 0.0, 1.0, 1.0), rect(6.0, 0.0, 1.0, 1.0)]).validate_recording(tol()).unwrap();
@@ -172,6 +197,6 @@ fn nest() {
 
 fn main() {
     let which = std::env::args().nth(1).unwrap_or_default();
-    match which.as_str() { "builds" => builds(), "readers" => readers(), "path" => path(), "skins" => skins(), "timing" => timing(), "nest" => nest(), _ => panic!("which?") }
+    match which.as_str() { "builds" => builds(), "readers" => readers(), "path" => path(), "skins" => skins(), "timing" => timing(), "nest" => nest(), "cross" => cross(), "fillets" => fillets(), _ => panic!("which?") }
     let _: Option<Body<f64>> = None;
 }

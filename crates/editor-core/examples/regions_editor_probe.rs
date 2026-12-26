@@ -40,7 +40,7 @@ fn edits() {
         let (held, sh) = insert(doc.clone(), Node::shell(e, len(0.01), vec![island.clone()]));
         println!("   held evaluates before: {:?}", corpus::failures(&fixture::run(&held, &EvalOptions::default())));
         let a = set(&held, p, vec![plate.clone(), isl.clone()], vec![keep(&i[0]), keep(&i[2])]);
-        println!("   maintenance: {:?}", a.maintenance);
+        println!("   strands reported: {:?}", a.maintenance.iter().filter(|m| format!("{m:?}").starts_with("Strand")).map(|m| editor_core::test_support::said_text(m)).collect::<Vec<_>>());
         let ev = fixture::run(&a.doc, &EvalOptions::default());
         println!("   shell after: {}", ev.node_error(sh).map(|x| x.to_string()).unwrap_or("OK".into()));
         println!("   island's cap still a name on the extrude: {}", table(&ev, e).iter().any(|(n, _)| *n == island));
@@ -57,7 +57,7 @@ fn edits() {
         let i = ids(&doc, p);
         let c = cap(e, CapEnd::End, i[1][0]);
         let a = set(&doc, p, vec![plate.clone(), inside], vec![keep(&i[0]), keep(&i[1])]);
-        println!("   held before {} after {}; maintenance {:?}", caps(&doc, e).contains(&c), caps(&a.doc, e).contains(&c), a.maintenance);
+        println!("   held before {} after {}", caps(&doc, e).contains(&c), caps(&a.doc, e).contains(&c));
     });
     guard("a value edit moves an existing loop round a region", || {
         let small = rect(12.0, 13.0, 0.0, 1.0); let big = rect(11.0, 14.0, -1.0, 2.0);
@@ -70,8 +70,11 @@ fn edits() {
     guard("split one region in two, merge two in one", || {
         let (doc, p, e) = sketch("split", vec![rect(0.0, 4.0, 0.0, 1.0)]);
         let i = ids(&doc, p);
-        let a = set(&doc, p, vec![rect(0.0, 1.0, 0.0, 1.0), rect(2.0, 4.0, 0.0, 1.0)], vec![vec![Some(i[0][0]), None, None, Some(i[0][3])], vec![None, Some(i[0][1]), Some(i[0][2]), None]]);
+        let a = set(&doc, p, vec![rect(0.0, 1.0, 0.0, 1.0), rect(2.0, 4.0, 0.0, 1.0)], vec![vec![Some(i[0][0]), None, None, Some(i[0][3]), Some(i[0][4])], vec![None, Some(i[0][1]), Some(i[0][2]), None, None]]);
         println!("   caps after split {} (first keeps its name: {})", caps(&a.doc, e).len(), caps(&a.doc, e).contains(&cap(e, CapEnd::End, i[0][0])));
+        let j = ids(&a.doc, p);
+        let b = set(&a.doc, p, vec![rect(0.0, 4.0, 0.0, 1.0)], vec![keep(&j[1])]);
+        println!("   merged under the second's ids: second's cap kept {}, first's {}", caps(&b.doc, e).contains(&cap(e, CapEnd::End, j[1][0])), caps(&b.doc, e).contains(&cap(e, CapEnd::End, j[0][0])));
         // A step that opened A kept as the opener of B.
         let (doc, p, e) = sketch("swap-openers", vec![rect(0.0, 1.0, 0.0, 1.0), rect(5.0, 7.0, 0.0, 1.0)]);
         let i = ids(&doc, p);
@@ -117,7 +120,7 @@ fn through() {
         let (doc, _, e) = sketch("words", loops.clone());
         let ev = fixture::run(&doc, &EvalOptions::default());
         for (n, _) in table(&ev, e).iter().filter(|(n, _)| matches!(n.path[..], [RoleSeg::Cap(CapEnd::End, _)])) {
-            println!("   {}", doc.spoken_name(n));
+            println!("   {}", editor_core::test_support::said_text(&doc.spoken_name(n)));
         }
     });
     guard("a fillet of one letter's top by a held cap: shell opened at one letter", || {
@@ -145,7 +148,7 @@ fn families() {
         let (doc, p, e, k) = block(4);
         let c = caps(&doc, e);
         println!("   caps {} (want 8 distinct)", c.len());
-        for n in &c { if format!("{n:?}").contains("Cap(End") { println!("   x0={} {:?} | {}", face_x(&doc, e, n), n.path, doc.spoken_name(n)); } }
+        for n in &c { if format!("{n:?}").contains("Cap(End") { println!("   x0={} {:?} | {}", face_x(&doc, e, n), n.path, editor_core::test_support::said_text(&doc.spoken_name(n))); } }
         let back = load(&save(&doc, tol()).unwrap(), tol()).unwrap();
         println!("   same caps after a load: {}", caps(&back, e) == c);
         let held = c.iter().find(|n| { let t = format!("{:?}", n.path); t.contains("Cap(End") && t.contains(", 2)") }).cloned();
@@ -159,7 +162,7 @@ fn families() {
         let (doc, m) = fixture::member(doc, row, 2);
         let ev = fixture::run(&doc, &EvalOptions::default()); println!("   failures {:?}", corpus::failures(&ev));
         let b = corpus::body_of(&ev, m);
-        for (n, _) in table(&ev, m).iter().filter(|(n, _)| n.kind == EntityKind::Face && format!("{:?}", n.path).contains("Cap(End")) { println!("   x0={} {:?} | {}", face_x(&doc, m, n), n.path, doc.spoken_name(n)); }
+        for (n, _) in table(&ev, m).iter().filter(|(n, _)| n.kind == EntityKind::Face && format!("{:?}", n.path).contains("Cap(End")) { println!("   x0={} {:?} | {}", face_x(&doc, m, n), n.path, editor_core::test_support::said_text(&doc.spoken_name(n))); }
     });
     guard("cut the word in one plane: two halves, caps still told apart", || {
         let (doc, p, e) = sketch("join", vec![rect(0.0, 1.0, 0.0, 1.0), rect(2.0, 3.0, 0.0, 1.0)]);
@@ -168,20 +171,20 @@ fn families() {
         let (doc, bp) = insert(doc, Node::Profile(fixture::desc(vec![rect(0.5, 2.5, 0.25, 0.75)])));
         let (doc, be) = insert(doc, Node::Extrude { profile: bp.into(), distance: len(1.0), slide: straight() });
         let (doc, t) = fixture::slid(doc, e, be, [0.0, 0.0, 0.0]);
-        let (doc, u) = insert(doc, Node::union(vec![e.into(), t.into()]));
+        let (doc, u) = fixture::union_over(doc, &[e, t]);
         let ev = fixture::run(&doc, &EvalOptions::default()); println!("   failures {:?}", corpus::failures(&ev));
         for (n, _) in table(&ev, u).iter().filter(|(n, _)| n.kind == EntityKind::Face && format!("{:?}", n.path).contains("Cap(")) { println!("   {:?}", n.path); }
     });
     guard("a half turn and a wedge of two regions", || {
         for ang_ in [1.0, std::f64::consts::PI, 5.9] {
             let (doc, p) = insert(ProfileDoc::empty_derived("rev", tol()), Node::Profile(fixture::desc(vec![rect(1.0, 2.0, 0.0, 1.0), rect(4.0, 5.0, 0.0, 1.0)])));
-            let (doc, r) = insert(doc, Node::Revolve { profile: p.into(), axis: editor_core::SketchAxis::Y.into(), angle: fixture::ang(ang_) });
+            let (doc, r) = insert(doc, Node::Revolve { profile: p.into(), axis: Pose2Def::moved(SketchAxis::Y, [len(0.0), len(0.0)], Formula::zero(Dimension::Angle)).into(), angle: fixture::ang(ang_) });
             let ev = fixture::run(&doc, &EvalOptions::default()); println!("   {ang_}: failures {:?}", corpus::failures(&ev));
-            for (n, _) in table(&ev, r).iter().filter(|(n, _)| n.kind == EntityKind::Face && format!("{:?}", n.path).contains("RevolveCap")) { println!("     x0={:.3} {:?} | {}", face_x(&doc, r, n), n.path, doc.spoken_name(n)); }
+            for (n, _) in table(&ev, r).iter().filter(|(n, _)| n.kind == EntityKind::Face && format!("{:?}", n.path).contains("RevolveCap")) { println!("     x0={:.3} {:?} | {}", face_x(&doc, r, n), n.path, editor_core::test_support::said_text(&doc.spoken_name(n))); }
         }
     });
 }
 
 fn main() {
-    match std::env::args().nth(1).as_deref() { Some("edits") => edits(), Some("through") => through(), Some("families") => families(), _ => panic!("which") }
+    match std::env::args().nth(1).as_deref() { Some("edits") => edits(), Some("through") => through(), Some("families") => families(), Some("old") => for f in std::env::args().skip(2) { let t = std::fs::read_to_string(&f).unwrap(); println!("{f}: {}", match load(&t, tol()) { Ok(_) => "LOADED".to_string(), Err(e) => e.to_string() }); }, _ => panic!("which") }
 }

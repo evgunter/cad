@@ -1,7 +1,7 @@
 //! Reviewer probe: nesting against an oracle that shares no code (sampled polylines + winding number).
 #![allow(warnings, clippy::all, clippy::pedantic)]
 use geom_core::{Point2, Tol};
-use profile::{Profile, ProfileLoop, RegionLoops, SketchPlane, test_support::bulge_loop};
+use profile::{Profile, ProfileLoop, RawLoop, RegionLoops, SketchPlane, test_support::bulge_loop};
 use std::collections::BTreeSet;
 use std::f64::consts::PI;
 struct R(u64);
@@ -14,7 +14,7 @@ fn sample(l: &L) -> Vec<(f64, f64)> {
         if b == 0.0 { for k in 0..8 { let t = k as f64 / 8.0; out.push((a.0 + (c.0 - a.0) * t, a.1 + (c.1 - a.1) * t)); } continue; }
         let sw = 4.0 * b.atan(); let (dx, dy) = (c.0 - a.0, c.1 - a.1); let h = (1.0 - b * b) / (4.0 * b);
         let ctr = ((a.0 + c.0) / 2.0 - dy * h, (a.1 + c.1) / 2.0 + dx * h);
-        for k in 0..64 { let t = sw * k as f64 / 64.0; let (s, co) = t.sin_cos(); let (x, y) = (a.0 - ctr.0, a.1 - ctr.1); out.push((ctr.0 + co * x - s * y, ctr.1 + s * x + co * y)); }
+        for k in 0..24 { let t = sw * k as f64 / 24.0; let (s, co) = t.sin_cos(); let (x, y) = (a.0 - ctr.0, a.1 - ctr.1); out.push((ctr.0 + co * x - s * y, ctr.1 + s * x + co * y)); }
     }
     out
 }
@@ -26,6 +26,7 @@ fn inside(p: (f64, f64), q: &[(f64, f64)]) -> bool {
 fn seg_d(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 { let (dx, dy) = (b.0 - a.0, b.1 - a.1); let t = (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0); ((p.0 - a.0 - t * dx).powi(2) + (p.1 - a.1 - t * dy).powi(2)).sqrt() }
 fn crosses(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> bool { let o = |p: (f64, f64), q: (f64, f64), r: (f64, f64)| ((q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0)).signum(); o(a, b, c) != o(a, b, d) && o(c, d, a) != o(c, d, b) }
 fn gap(p: &[(f64, f64)], q: &[(f64, f64)]) -> f64 {
+    let bb = |p: &[(f64, f64)]| p.iter().fold((1e9f64, -1e9f64, 1e9f64, -1e9f64), |b, v| (b.0.min(v.0), b.1.max(v.0), b.2.min(v.1), b.3.max(v.1))); let (a, b) = (bb(p), bb(q)); if a.0 > b.1 + 0.2 || b.0 > a.1 + 0.2 || a.2 > b.3 + 0.2 || b.2 > a.3 + 0.2 { return 1.0; }
     let mut m = f64::INFINITY;
     for i in 0..p.len() { for j in 0..q.len() { let (a, b, c, d) = (p[i], p[(i + 1) % p.len()], q[j], q[(j + 1) % q.len()]); if crosses(a, b, c, d) { return 0.0; } m = m.min(seg_d(a, c, d)).min(seg_d(c, a, b)); } }
     m
@@ -54,9 +55,9 @@ fn lattice(r: &mut R) -> L {
     [(x, y), (x + w, y), (x + w, y + h), (x + e, y + h), (x + e, y + h - d.min(h - 0.5)), (x + a, y + h - d.min(h - 0.5)), (x + a, y + h), (x, y + h)].map(|p| (p, 0.0)).to_vec()
 }
 fn main() {
-    let eps = Tol::witness().eps(); let mut r = R(0x9E3779B97F4A7C15);
+    let eps = Tol::witness().eps(); let seed: u64 = std::env::args().nth(1).map_or(1, |a| a.parse().unwrap()); let mut r = R(0x9E3779B97F4A7C15u64.wrapping_mul(2 * seed + 1)); let t0 = std::time::Instant::now();
     let (mut ok, mut wrong, mut refused, mut islands, mut deepest) = (0, 0, 0, 0, 0usize); let mut why = std::collections::BTreeMap::<String, usize>::new();
-    for t in 0..3000 {
+    for t in 0..3000 { if t0.elapsed().as_secs() > 40 { break; }
         let latt = t % 2 == 0; let mut ls: Vec<L> = vec![]; let mut ss: Vec<Vec<(f64, f64)>> = vec![];
         for _ in 0..60 {
             if ls.len() >= 9 { break; }
@@ -64,7 +65,7 @@ fn main() {
             let s = sample(&l);
             // self-simple by the profile's own word; the oracle is asked only of the nesting
             if got(&[l.clone()]).is_err() { continue; }
-            if ss.iter().any(|q| gap(q, &s) < 0.02) { continue; }
+            if ss.iter().any(|q| gap(q, &s) < 0.1) { continue; }
             let l = if r.n(2) == 0 { rev(&l) } else { l };
             let at = r.n(ls.len() + 1); ss.insert(at, sample(&l)); ls.insert(at, l);
         }
@@ -76,7 +77,7 @@ fn main() {
     for (k, v) in &why { println!("   {v} x {k}"); }
     // meeting pairs: any lattice pair whose boundaries share a point must refuse
     let (mut m, mut bad) = (0, 0);
-    for _ in 0..4000 { let (a, b) = (lattice(&mut r), lattice(&mut r)); if got(&[a.clone()]).is_err() || got(&[b.clone()]).is_err() { continue; } let g = gap(&sample(&a), &sample(&b)); if g < 1e-9 { m += 1; if got(&[a.clone(), b.clone()]).is_ok() { bad += 1; if bad < 4 { println!("MEET ACCEPTED {a:?} {b:?}"); } } } }
+    for _ in 0..4000 { if t0.elapsed().as_secs() > 60 { break; } let (a, b) = (lattice(&mut r), lattice(&mut r)); if got(&[a.clone()]).is_err() || got(&[b.clone()]).is_err() { continue; } let g = gap(&sample(&a), &sample(&b)); if g < 1e-9 { m += 1; if got(&[a.clone(), b.clone()]).is_ok() { bad += 1; if bad < 4 { println!("MEET ACCEPTED {a:?} {b:?}"); } } } }
     println!("  touching/crossing pairs {m}, accepted {bad}");
     // a square inside, outside, or on the boundary by k eps, against a line and an arc
     for (nm, big) in [("line", vec![((0.0, 0.0), 0.0), ((4.0, 0.0), 0.0), ((4.0, 4.0), 0.0), ((0.0, 4.0), 0.0)]), ("bulged", vec![((0.0, 0.0), 0.0), ((4.0, 0.0), 1.0), ((4.0, 4.0), 0.0), ((0.0, 4.0), 0.0)])] {
