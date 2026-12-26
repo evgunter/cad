@@ -42,3 +42,18 @@ pieces of one edge.
 Each door that carries coincidence rows records the `ClassZero`s its
 join hands back between two of its inputs' cells, or says why its
 inputs make them structure.
+
+## Read 2026-12-26 (nothing run)
+
+Still so. `Body::join_edges` and `Body::join_edges_within`
+(`topo/src/boolean/edge_join.rs`) both bind `let (joined, dead, _) =
+join_all(..)`, and the dropped third item is the `Vec<ClassZero>`. Their
+return type is `Vec<EdgeJoin>`, so no caller can record one today. The
+callers outside tests that I saw are `merge_coplanar_faces_staged`,
+the shell's finish and `replace_face.rs`'s staged join.
+
+`join_rows` (`boolean/ops.rs`) shows what a door needs besides the zeros: a
+read-back from an output edge to its input edge. It drops a pair whose two
+edges are one input edge. So the change is first to the two doors' return
+type, then one read-back per door. `ClassZero` is `pub(super)` to `boolean`,
+so it also has to be widened.

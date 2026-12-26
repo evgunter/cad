@@ -859,6 +859,7 @@ class TestStepExport(unittest.TestCase):
         for absent in ("occurrence", "relationship", "transform", "placement"):
             self.assertIsNone(getattr(instance, absent))
         self.assertEqual(instance.within, [], "and nothing holds it")
+        self.assertIn("relationship=None, within=[])", repr(instance))
         self.assertEqual(instance.eps_in, report.eps_in, "one part, one ε_in")
 
     def test_the_report_is_frozen(self):

@@ -42,3 +42,18 @@ them.
 be packed or shared, and not dropped unless every reader is looked at first. An
 entry is a predicate, a sign and a role: runs of equal entries, or a log kept
 as its differences from the state before, are two ways to look at.
+
+## Read 2026-12-26 (nothing run)
+
+Which readers of the log are there besides `resolve::vdiff`? In
+`crates/editor-core/src/eval`, these:
+- `members.rs`: `family_value` copies every member's log into one for the
+  family (`to_vec`, then a new `Arc`), while the members keep their own. So a
+  family of booleans holds each decision twice. A refused family's log is
+  gathered the same way in `eval_family`.
+- `store.rs` compares two results' logs for equality.
+- `mod.rs` asks, in a debug assertion, that a served log starts with the
+  decisions just retaken (`starts_with`).
+All read in order or compare whole, so runs of equal entries would serve them.
+The family's copy could be a list of its members' `Arc`s, which needs no packing.
+Not looked at: readers outside `crates/editor-core/src/eval` and `vdiff.rs`.

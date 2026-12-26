@@ -2918,13 +2918,17 @@ impl<P> Node<P> {
     ///
     /// Every arm names its variant's fields, with `_` for the ones that
     /// are not operands, so a reference added to a node does not
-    /// compile until it is stated an operand or not.
+    /// compile until it is stated an operand or not. The body seats
+    /// come first at every kind, read off [`Self::body_reads`], so a body
+    /// read is an operand by construction.
     pub fn operand_rows(&self) -> Vec<(crate::OperandSlot, VarId)>
     where
         P: crate::program::ProfilePayload,
     {
         use crate::OperandSlot as O;
-        match self {
+        let bodies = self.body_reads().into_iter();
+        let mut rows: Vec<_> = bodies.map(|(seat, body)| (seat, body.read)).collect();
+        rows.extend(match self {
             // Each constraint's pose reads, in bundle order, `on` before
             // a pose `to`; a world read reads no variable.
             Node::InstantiatePart {
@@ -2942,12 +2946,11 @@ impl<P> Node<P> {
                 v
             }
             Node::Place {
-                source,
+                source: _,
                 target,
                 constraints,
             } => {
-                let mut v: Vec<(O, VarId)> = vec![(O::Source, source.read)];
-                v.push((O::Space, *target));
+                let mut v = vec![(O::Space, *target)];
                 v.extend(side_rows(constraints));
                 v
             }
@@ -3015,26 +3018,15 @@ impl<P> Node<P> {
                     .map(|(i, r)| (O::Measured(verb, i), *r))
                     .collect()
             }
-            Node::Split { target, tool } => vec![(O::Target, target.read), (O::Tool, tool.read)],
-            Node::Mirror { body, plane } => vec![(O::Body, body.read), (O::Plane, plane.read)],
-            Node::Subtract { from, tool } => core::iter::once((O::From, from.read))
-                .chain(
-                    tool.seated_in(crate::operand::Seats::CUTS)
-                        .into_iter()
-                        .map(|(o, r)| (o, r.read)),
-                )
-                .collect(),
-            // In LIST ORDER: the order is the fold's (D9).
-            Node::Union {
-                members,
-            }
-            | Node::Intersect {
-                members,
-            }
-            | Node::Assemble {
-                members,
-            } => members.seated().into_iter().map(|(o, r)| (o, r.read)).collect(),
-        }
+            Node::Split { target: _, tool } => vec![(O::Tool, tool.read)],
+            Node::Mirror { body: _, plane } => vec![(O::Plane, plane.read)],
+            // Body seats alone, in LIST ORDER: the order is the fold's (D9).
+            Node::Subtract { from: _, tool: _ }
+            | Node::Union { members: _ }
+            | Node::Intersect { members: _ }
+            | Node::Assemble { members: _ } => Vec::new(),
+        });
+        rows
     }
 
     /// [`Self::operand_rows`], writable, in the same order: the reads a

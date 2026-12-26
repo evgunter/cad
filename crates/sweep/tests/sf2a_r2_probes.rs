@@ -27,25 +27,13 @@ use geom_core::{Point2, Tol};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
 use sweep::chamfer::chamfer_edges;
-use sweep::test_support::cube;
-use sweep::test_support::finished;
+use sweep::test_support::{corners, cube, finished};
 use sweep::{Extrusion, extrude};
 use topo::query;
 use topo::{Body, ChartMove, FaceKey, ReplaceFaceError, ShellError};
 
 fn prism(pts: &[(f64, f64)], h: f64) -> Body<f64> {
-    let lp = bulge_loop(pts.iter().map(|&(x, y)| (Point2::new(x, y), 0.0)).collect());
-    let profile = Profile::new(SketchPlane::xy(), vec![lp])
-        .validate(Tol::witness())
-        .expect("a polygon is a valid profile");
-    extrude(
-        &profile,
-        Extrusion::straight(h, ExtrudeSide::Along),
-        Tol::witness(),
-    )
-    .expect("a polygon extrudes")
-    .body
-    .into_body()
+    sweep::test_support::prism(corners(pts), h, Tol::witness())
 }
 
 /// The convex polygon inset by `t`: each edge's line moved inward,

@@ -228,6 +228,17 @@ impl AnalyzedBox {
         self.params.get(&var)
     }
 
+    /// The axis whose variable the document it was taken of names
+    /// `name`, if any: [`crate::Doc::var_named`] over the box's axes.
+    pub fn var_named(&self, name: &str) -> Option<VarId> {
+        self.spoken.iter().find_map(|(&id, spoken)| {
+            spoken
+                .name()
+                .is_some_and(|held| held.as_str() == name)
+                .then_some(id)
+        })
+    }
+
     /// The axis `var` as the document it was taken of speaks it.
     pub fn spoken(&self, var: VarId) -> SpokenVar {
         self.spoken

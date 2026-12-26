@@ -3152,9 +3152,14 @@ impl PlacedInstance {
     }
 
     fn __repr__(&self) -> String {
+        let copy = self.0.copy();
         format!(
-            "PlacedInstance(index={}, solid={}, component={})",
-            self.0.index, self.0.solid, self.0.component
+            "PlacedInstance(index={}, solid={}, component={}, relationship={}, within={:?})",
+            self.0.index,
+            copy.solid,
+            self.0.component,
+            or_none(copy.relationship),
+            copy.within,
         )
     }
 }
@@ -3189,10 +3194,17 @@ impl HeldBy {
 
     fn __repr__(&self) -> String {
         format!(
-            "HeldBy(relationship={}, transform={})",
-            self.0.relationship, self.0.transform
+            "HeldBy(relationship={}, transform={}, occurrence={})",
+            self.0.relationship,
+            self.0.transform,
+            or_none(self.0.occurrence),
         )
     }
+}
+
+/// An entity id as Python prints it, `None` where the file states none.
+fn or_none(id: Option<u64>) -> String {
+    id.map_or_else(|| "None".to_owned(), |id| id.to_string())
 }
 
 fn census(c: pncad::step_import::FaceCensus) -> FaceCensus {

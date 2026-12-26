@@ -287,8 +287,8 @@ pub use interpret::Refusal as InterpretationRefusal;
 pub use interpret::{AgreesAt, Rest};
 
 pub use origin::{
-    CellOrigins, Division, EdgeOrigin, EdgeSource, FaceOrigin, FaceSource, KnotDirection, KnotLine,
-    KnotSide, Placed, SingularPoint, VertexOrigin, WholeEdge,
+    CellOrigin, CellOrigins, Division, EdgeOrigin, EdgeSource, FaceOrigin, FaceSource,
+    KnotDirection, KnotLine, KnotSide, SingularPoint, VertexOrigin, WholeEdge,
 };
 
 use geom_core::Tol;
@@ -361,8 +361,7 @@ pub struct PlacedInstance {
     /// nearest first, up to the file's root: empty where nothing holds it.
     /// `occurrence` alone does not tell two instances apart where a
     /// sub-assembly occurs twice, since each copy of the sub-assembly holds
-    /// the one occurrence. `solid`, `relationship` and the relationships
-    /// here together are one instance's alone.
+    /// the one occurrence. [`Self::copy`] is one instance's alone.
     pub within: Vec<HeldBy>,
     /// The rigid map actually applied to this copy, through
     /// [`topo::transform_rigid`]. `None` is the identity — the file
@@ -376,6 +375,32 @@ pub struct PlacedInstance {
     /// representation context declares. An assembly's parts may each
     /// declare their own.
     pub eps_in: f64,
+}
+
+impl PlacedInstance {
+    /// Which copy of its solid this is.
+    #[must_use]
+    pub fn copy(&self) -> SolidCopy {
+        SolidCopy {
+            solid: self.solid,
+            relationship: self.relationship,
+            within: self.within.iter().map(|held| held.relationship).collect(),
+        }
+    }
+}
+
+/// **Which copy of a solid the file places**, in the file's own entity ids:
+/// no two instances of one import have the same. It is the scope of an answer
+/// of [`CellOrigins`], whose ids are of one solid's record.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SolidCopy {
+    /// The `MANIFOLD_SOLID_BREP` ([`PlacedInstance::solid`]).
+    pub solid: u64,
+    /// The placement of the part itself ([`PlacedInstance::relationship`]).
+    pub relationship: Option<u64>,
+    /// The placements of the assemblies that hold it, the nearest first
+    /// ([`PlacedInstance::within`]).
+    pub within: Vec<u64>,
 }
 
 /// One placement of an assembly that holds an instance
@@ -1058,7 +1083,7 @@ fn import_bytes(
         return Err(StepImportError::InvalidEpsOverride { value: eps });
     }
     let file = parse::parse_file(bytes)?;
-    let model = entities::resolve(&file, options.eps_in, tol)?;
+    let mut model = entities::resolve(&file, options.eps_in, tol)?;
     // What the import is reported as read at, and what the assembled body's
     // refusals are worded at: the coarsest of its parts'.
     let eps_in = model.eps_in.iter().copied().fold(0.0, f64::max);
@@ -1110,7 +1135,8 @@ fn import_bytes(
             let mut cells: std::collections::BTreeMap<usize, origin::SolidOrigins> =
                 std::collections::BTreeMap::new();
             let mut placed_cells = Vec::with_capacity(model.instances.len());
-            for (index, instance) in model.instances.iter().enumerate() {
+            for index in 0..model.instances.len() {
+                let instance = &model.instances[index];
                 let spec = &solids[instance.solid];
                 let part_eps_in = model.eps_in[instance.solid];
                 let file = geom_core::FileCoincidence::new(part_eps_in);
@@ -1222,6 +1248,10 @@ fn import_bytes(
                 // order (pinned by `freecad.rs`'s
                 // `the_assembly_record_retains_the_occurrence_structure`
                 // and `the_assembly_record_covers_a_file_that_places_nothing`).
+                //
+                // The holders are moved and not copied: the assembly's bound
+                // (`AssemblySpent`) is sized by one copy of them.
+                let instance = &mut model.instances[index];
                 record.push(PlacedInstance {
                     index,
                     solid: spec.id,
@@ -1231,8 +1261,8 @@ fn import_bytes(
                     transform: instance.placed.as_ref().map(|p| p.transform),
                     within: instance
                         .placed
-                        .as_ref()
-                        .map_or_else(Vec::new, |p| p.within.clone()),
+                        .as_mut()
+                        .map_or_else(Vec::new, |p| std::mem::take(&mut p.within)),
                     placement: motion.map(|(m, _)| m.to_affine()),
                     eps_in: part_eps_in,
                 });

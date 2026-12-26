@@ -18,13 +18,32 @@
 //! # What an answer holds
 //!
 //! Entity ids, chart directions, numbers the file states (a knot by its
-//! place in the file's list of distinct knots) and other answers: no
-//! float, no arena key, and no order in which import happened to work,
-//! with one exception that a file's geometry fixes, [`Division::KnotLine`]'s
-//! `crossing`. So one file read one way gives the same answers whatever
-//! else is in the document. An id alone is a cell of one solid as its
-//! record states it, so the scope of an answer is the instance it is under
-//! ([`Placed::instance`]).
+//! place in the file's list of distinct knots) and other answers: no float
+//! and no arena key. So one file read one way gives the same answers
+//! whatever else is in the document. An id alone is a cell of one solid as
+//! its record states it, so the scope of an answer is the instance it is
+//! under ([`CellOrigin::instance`]).
+//!
+//! **An answer is what the cell is, and not what import did to it**, so
+//! it has one form ([`Divided`]). Import divides an edge where another
+//! face's seam ends on it, and its closing join can take that division back:
+//! the edge is then the file's edge, as if it had not been divided. Pieces
+//! of one edge that meet end to end are one piece, all of an edge is
+//! [`EdgeSource::Whole`], and all the pieces of one face are
+//! [`FaceSource::Stated`].
+//!
+//! **Where two causes make one cell, a fixed order says which it is
+//! answered by**:
+//!
+//! - Of several faces that share it, the first in the shell's face list,
+//!   which is the file's order. This decides [`VertexOrigin::Singular`],
+//!   [`Division::Seam`] and, on an edge between two divided faces,
+//!   [`Division::KnotLine`].
+//! - A division at one of an edge's own knots comes before one at a knot
+//!   line, and a line in `u` before one in `v`.
+//!
+//! [`Division::KnotLine`]'s `crossing` counts along the edge, which the
+//! file's geometry fixes.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -84,7 +103,11 @@ pub enum FaceOrigin {
     /// One face of the file, or a piece of one.
     Of(FaceSource),
     /// Several that import merged into it
-    /// ([`crate::NormalizationKind::MergedFaces`]): two or more.
+    /// ([`crate::NormalizationKind::MergedFaces`]): two or more. A divided
+    /// face that it holds every piece of is there whole. Where it holds
+    /// some of the pieces, each is there as itself, though no edge parts
+    /// them now: which side of each knot line the merged face lies on is
+    /// what tells it from the rest of the divided one.
     Merged(BTreeSet<FaceSource>),
 }
 
@@ -103,8 +126,8 @@ pub enum FaceSource {
         /// The knot lines on the piece's boundary, and the side of each it
         /// lies on.
         borders: BTreeSet<(KnotLine, KnotSide)>,
-        /// The face's own edges, or pieces of them, on the piece's
-        /// boundary, before any join.
+        /// The face's own edges, or the runs of them, on the piece's
+        /// boundary, each as long as the piece has it.
         keeps: BTreeSet<EdgeSource>,
     },
 }
@@ -115,17 +138,19 @@ pub enum EdgeOrigin {
     /// One edge, or a piece of one.
     Of(EdgeSource),
     /// Several that import joined end to end
-    /// ([`crate::NormalizationKind::JoinedEdges`]): two or more.
+    /// ([`crate::NormalizationKind::JoinedEdges`]): two or more edges, or
+    /// runs of one that do not meet.
     Joined(BTreeSet<EdgeSource>),
 }
 
-/// An edge before any join: whole, or what import divided one into.
+/// An edge, or a run of one that import divided.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum EdgeSource {
     /// All of it.
     Whole(WholeEdge),
-    /// A piece, told by the vertices at its two ends, in the direction its
-    /// curve runs.
+    /// A part of it from one of its divisions to another, told by the
+    /// vertices at its two ends, in the direction its curve runs. On a closed
+    /// edge it can run through the vertex the edge starts at.
     Piece {
         /// The edge divided.
         of: WholeEdge,
@@ -171,7 +196,9 @@ pub enum WholeEdge {
     },
 }
 
-/// A vertex of the body.
+/// A vertex of the body. A `VERTEX_POINT` that no edge ends at (the one
+/// bound of a whole sphere, a `VERTEX_LOOP`) is no cell of the body, so
+/// no answer is it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum VertexOrigin {
     /// The `VERTEX_POINT`.
@@ -205,7 +232,9 @@ pub enum Division {
         /// distinct knots.
         knot: usize,
     },
-    /// A line that import divided a face along crosses it.
+    /// A line that import divided a face along crosses it: the first line to
+    /// divide it there, by the module's order (*Where two causes make one
+    /// cell*).
     KnotLine {
         /// The line.
         line: KnotLine,
@@ -229,8 +258,8 @@ pub enum Division {
 }
 
 /// One cell's answer, and the copy of a solid it is under.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Placed<O> {
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CellOrigin<O> {
     /// Index into [`crate::StepImport::instances`]: the solid the cell is
     /// of, and the placements that put it there.
     pub instance: usize,
@@ -240,20 +269,20 @@ pub struct Placed<O> {
 
 /// **What each cell of an imported body is, said of the file** (module
 /// docs). It answers for every face, edge and vertex of
-/// [`crate::StepImport::Solid`]'s body and for no other key: the one door
-/// that makes one ([`CellOrigins::of`]) refuses the import where a cell
-/// has no answer.
+/// [`crate::StepImport::Solid`]'s body and for no other key, and no two
+/// cells of one kind in one instance have the same answer: the one door that
+/// makes one ([`CellOrigins::of`]) refuses the import otherwise.
 #[derive(Clone, Debug)]
 pub struct CellOrigins {
-    faces: BTreeMap<FaceKey, Placed<FaceOrigin>>,
-    edges: BTreeMap<EdgeKey, Placed<EdgeOrigin>>,
-    vertices: BTreeMap<VertexKey, Placed<VertexOrigin>>,
+    faces: BTreeMap<FaceKey, CellOrigin<FaceOrigin>>,
+    edges: BTreeMap<EdgeKey, CellOrigin<EdgeOrigin>>,
+    vertices: BTreeMap<VertexKey, CellOrigin<VertexOrigin>>,
 }
 
 impl CellOrigins {
-    /// The table of `body`, from each instance's own in order. Refuses
-    /// where the answers are not one for each live cell, naming `solid`, a
-    /// solid record of the file.
+    /// The table of `body`, from each instance's own in order. Refuses,
+    /// naming `solid`, a solid record of the file, where the answers are not
+    /// one for each live cell, or where two cells have the same.
     pub(crate) fn of(
         body: &Body<f64>,
         instances: Vec<SolidOrigins>,
@@ -273,82 +302,84 @@ impl CellOrigins {
             fn under<K: Ord, O>(
                 instance: usize,
                 cells: BTreeMap<K, O>,
-            ) -> impl Iterator<Item = (K, Placed<O>)> {
+            ) -> impl Iterator<Item = (K, CellOrigin<O>)> {
                 cells
                     .into_iter()
-                    .map(move |(key, origin)| (key, Placed { instance, origin }))
+                    .map(move |(key, origin)| (key, CellOrigin { instance, origin }))
             }
             table.faces.extend(under(instance, faces));
             table.edges.extend(under(instance, edges));
             table.vertices.extend(under(instance, vertices));
         }
-        let total = body.faces().map(|(k, _)| k).eq_set(table.faces.keys())
-            && body.edges().map(|(k, _)| k).eq_set(table.edges.keys())
-            && body
-                .vertices()
-                .map(|(k, _)| k)
-                .eq_set(table.vertices.keys());
-        if total {
-            Ok(table)
-        } else {
-            Err(StepImportError::Topology {
+        let total = keys_are(body.faces().map(|(k, _)| k), &table.faces)
+            && keys_are(body.edges().map(|(k, _)| k), &table.edges)
+            && keys_are(body.vertices().map(|(k, _)| k), &table.vertices);
+        if !total {
+            return Err(StepImportError::Topology {
                 id: solid,
                 what: "internal: the finished body's cells are not the ones the import knows \
                        the file's entities of",
-            })
+            });
         }
+        let what = if !distinct(&table.faces) {
+            "internal: two faces of the finished body are the same face of the file, or the same \
+             piece of one, so a selection of either could not say which"
+        } else if !distinct(&table.edges) {
+            "internal: two edges of the finished body are the same edge of the file, or the same \
+             piece of one, so a selection of either could not say which"
+        } else if !distinct(&table.vertices) {
+            "internal: two vertices of the finished body are the same vertex of the file, or the \
+             same division of an edge, so a selection of either could not say which"
+        } else {
+            return Ok(table);
+        };
+        Err(StepImportError::Topology { id: solid, what })
     }
 
     /// What face `key` is; `None` for a key that is no face of the body.
     #[must_use]
-    pub fn face(&self, key: FaceKey) -> Option<&Placed<FaceOrigin>> {
+    pub fn face(&self, key: FaceKey) -> Option<&CellOrigin<FaceOrigin>> {
         self.faces.get(&key)
     }
 
     /// What edge `key` is; `None` for a key that is no edge of the body.
     #[must_use]
-    pub fn edge(&self, key: EdgeKey) -> Option<&Placed<EdgeOrigin>> {
+    pub fn edge(&self, key: EdgeKey) -> Option<&CellOrigin<EdgeOrigin>> {
         self.edges.get(&key)
     }
 
     /// What vertex `key` is; `None` for a key that is no vertex of the
     /// body.
     #[must_use]
-    pub fn vertex(&self, key: VertexKey) -> Option<&Placed<VertexOrigin>> {
+    pub fn vertex(&self, key: VertexKey) -> Option<&CellOrigin<VertexOrigin>> {
         self.vertices.get(&key)
     }
 
     /// Every face of the body, by key.
-    pub fn faces(&self) -> impl Iterator<Item = (FaceKey, &Placed<FaceOrigin>)> {
+    pub fn faces(&self) -> impl Iterator<Item = (FaceKey, &CellOrigin<FaceOrigin>)> {
         self.faces.iter().map(|(&k, o)| (k, o))
     }
 
     /// Every edge of the body, by key.
-    pub fn edges(&self) -> impl Iterator<Item = (EdgeKey, &Placed<EdgeOrigin>)> {
+    pub fn edges(&self) -> impl Iterator<Item = (EdgeKey, &CellOrigin<EdgeOrigin>)> {
         self.edges.iter().map(|(&k, o)| (k, o))
     }
 
     /// Every vertex of the body, by key.
-    pub fn vertices(&self) -> impl Iterator<Item = (VertexKey, &Placed<VertexOrigin>)> {
+    pub fn vertices(&self) -> impl Iterator<Item = (VertexKey, &CellOrigin<VertexOrigin>)> {
         self.vertices.iter().map(|(&k, o)| (k, o))
     }
 }
 
-/// Whether two key sequences hold the same keys.
-trait EqSet<K> {
-    fn eq_set<'a>(self, other: impl Iterator<Item = &'a K>) -> bool
-    where
-        K: 'a;
+/// Whether `cells` holds an answer for each of `keys` and for no other.
+fn keys_are<K: Ord, O>(keys: impl Iterator<Item = K>, cells: &BTreeMap<K, O>) -> bool {
+    keys.collect::<BTreeSet<K>>().iter().eq(cells.keys())
 }
 
-impl<K: Ord, I: Iterator<Item = K>> EqSet<K> for I {
-    fn eq_set<'a>(self, other: impl Iterator<Item = &'a K>) -> bool
-    where
-        K: 'a,
-    {
-        let mine: BTreeSet<K> = self.collect();
-        mine.iter().eq(other)
-    }
+/// Whether no two of `cells` have one answer.
+fn distinct<K, O: Ord>(cells: &BTreeMap<K, O>) -> bool {
+    let mut seen = BTreeSet::new();
+    cells.values().all(|answer| seen.insert(answer))
 }
 
 impl FaceSource {
@@ -358,6 +389,15 @@ impl FaceSource {
         match *self {
             Self::Stated(id) | Self::Piece { of: id, .. } => id,
         }
+    }
+}
+
+impl EdgeSource {
+    /// The edge it is, or is a piece of.
+    #[must_use]
+    pub fn whole(&self) -> &WholeEdge {
+        let (Self::Whole(of) | Self::Piece { of, .. }) = self;
+        of
     }
 }
 
@@ -372,7 +412,8 @@ impl FaceOrigin {
         one.into_iter().chain(several.into_iter().flatten())
     }
 
-    /// `self` and `other` as one merged face.
+    /// `self` and `other` as one merged face, not yet in its one form
+    /// ([`Divided::face`]).
     fn merged(self, other: Self) -> Self {
         let set = |o: Self| match o {
             Self::Of(source) => BTreeSet::from([source]),
@@ -394,7 +435,8 @@ impl EdgeOrigin {
         one.into_iter().chain(several.into_iter().flatten())
     }
 
-    /// `self` and `other` as one joined edge.
+    /// `self` and `other` as one joined edge, not yet in its one form
+    /// ([`Divided::edge`]).
     fn joined(self, other: Self) -> Self {
         let set = |o: Self| match o {
             Self::Of(source) => BTreeSet::from([source]),
@@ -427,14 +469,21 @@ impl SolidOrigins {
     }
 
     /// Follows one merged run: the kept face holds what each absorbed one
-    /// held, and the edges and vertices between them are gone.
-    pub(crate) fn merge(&mut self, group: &topo::MergedGroup) {
-        for gone in &group.absorbed {
-            if let (Some(kept), Some(gone)) =
-                (self.faces.remove(&group.kept), self.faces.remove(gone))
-            {
-                self.faces.insert(group.kept, kept.merged(gone));
-            }
+    /// held, and the edges and vertices between them are gone. Refuses,
+    /// naming the record `solid`, where one of the faces has no answer.
+    pub(crate) fn merge(
+        &mut self,
+        solid: u64,
+        group: &topo::MergedGroup,
+    ) -> Result<(), StepImportError> {
+        for &gone in &group.absorbed {
+            unite(&mut self.faces, group.kept, gone, FaceOrigin::merged).ok_or(
+                StepImportError::Topology {
+                    id: solid,
+                    what: "internal: the closing merge took a face into another, and the import \
+                           does not know what one of them is of the file",
+                },
+            )?;
         }
         for edge in &group.killed_edges {
             self.edges.remove(edge);
@@ -442,17 +491,42 @@ impl SolidOrigins {
         for vertex in &group.killed_vertices {
             self.vertices.remove(vertex);
         }
+        Ok(())
     }
 
     /// Follows one join: the kept edge runs along what the other did, and
-    /// the vertex between them is gone.
-    pub(crate) fn join(&mut self, join: &topo::EdgeJoin) {
-        if let (Some(kept), Some(gone)) =
-            (self.edges.remove(&join.kept), self.edges.remove(&join.gone))
-        {
-            self.edges.insert(join.kept, kept.joined(gone));
-        }
+    /// the vertex between them is gone. Refuses, naming the record `solid`,
+    /// where either edge has no answer.
+    pub(crate) fn join(
+        &mut self,
+        solid: u64,
+        join: &topo::EdgeJoin,
+    ) -> Result<(), StepImportError> {
+        unite(&mut self.edges, join.kept, join.gone, EdgeOrigin::joined).ok_or(
+            StepImportError::Topology {
+                id: solid,
+                what: "internal: the closing join ran an edge on along another, and the import \
+                       does not know what one of them is of the file",
+            },
+        )?;
         self.vertices.remove(&join.vertex);
+        Ok(())
+    }
+
+    /// Puts each answer that a merge or a join made in its one form, once
+    /// all of them are followed.
+    pub(crate) fn settle(&mut self, divided: &Divided) -> Result<(), StepImportError> {
+        for origin in self.faces.values_mut() {
+            if let FaceOrigin::Merged(sources) = origin {
+                *origin = divided.face(std::mem::take(sources));
+            }
+        }
+        for origin in self.edges.values_mut() {
+            if let EdgeOrigin::Joined(sources) = origin {
+                *origin = divided.edge(std::mem::take(sources))?;
+            }
+        }
+        Ok(())
     }
 
     /// The same answers under the keys a graft gave the cells. A cell the
@@ -480,6 +554,118 @@ impl SolidOrigins {
         self.faces.extend(other.faces);
         self.edges.extend(other.edges);
         self.vertices.extend(other.vertices);
+    }
+}
+
+/// Makes `kept` hold what it and `gone` do, as `one` says it; `None` where
+/// either has no answer.
+fn unite<K: Ord, O>(
+    cells: &mut BTreeMap<K, O>,
+    kept: K,
+    gone: K,
+    one: impl FnOnce(O, O) -> O,
+) -> Option<()> {
+    let gone = cells.remove(&gone)?;
+    let held = cells.remove(&kept)?;
+    cells.insert(kept, one(held, gone));
+    Some(())
+}
+
+/// **What import divided one shell's edges and faces into**, which says
+/// when pieces of one are all of it, or one longer piece.
+pub(crate) struct Divided {
+    /// The shell's record.
+    solid: u64,
+    /// The two ends of each piece of each divided edge, from the edge's
+    /// start to its end.
+    edges: BTreeMap<WholeEdge, Vec<[VertexOrigin; 2]>>,
+    /// How many pieces each divided face is in.
+    faces: BTreeMap<u64, usize>,
+}
+
+impl Divided {
+    /// A face that holds `sources`, in its one form.
+    fn face(&self, sources: BTreeSet<FaceSource>) -> FaceOrigin {
+        let mut held: BTreeMap<u64, usize> = BTreeMap::new();
+        for source in &sources {
+            *held.entry(source.record()).or_default() += 1;
+        }
+        let mut sources: BTreeSet<FaceSource> = sources
+            .into_iter()
+            .map(|source| {
+                let id = source.record();
+                if self.faces.get(&id) == Some(&held[&id]) {
+                    FaceSource::Stated(id)
+                } else {
+                    source
+                }
+            })
+            .collect();
+        match (sources.len(), sources.pop_first()) {
+            (1, Some(one)) => FaceOrigin::Of(one),
+            (_, first) => FaceOrigin::Merged(first.into_iter().chain(sources).collect()),
+        }
+    }
+
+    /// An edge that runs along `sources`, in its one form.
+    fn edge(&self, sources: BTreeSet<EdgeSource>) -> Result<EdgeOrigin, StepImportError> {
+        let mut runs = self.runs(sources)?;
+        Ok(match (runs.len(), runs.pop_first()) {
+            (1, Some(one)) => EdgeOrigin::Of(one),
+            (_, first) => EdgeOrigin::Joined(first.into_iter().chain(runs).collect()),
+        })
+    }
+
+    /// `sources` with the pieces of each edge that follow one another along
+    /// it as one: all of the edge, or a piece from the start of the first to
+    /// the end of the last. A closed edge's first piece follows its last.
+    fn runs(&self, sources: BTreeSet<EdgeSource>) -> Result<BTreeSet<EdgeSource>, StepImportError> {
+        let mut runs = BTreeSet::new();
+        let mut held: BTreeMap<WholeEdge, BTreeSet<usize>> = BTreeMap::new();
+        for source in sources {
+            let EdgeSource::Piece { of, ends } = source else {
+                runs.insert(source);
+                continue;
+            };
+            let at = self
+                .edges
+                .get(&of)
+                .and_then(|pieces| pieces.iter().position(|piece| *piece == *ends))
+                .ok_or(StepImportError::Topology {
+                    id: self.solid,
+                    what: "internal: a piece of an edge is none of those the import divided the \
+                           edge into",
+                })?;
+            held.entry(of).or_default().insert(at);
+        }
+        for (of, held) in held {
+            let pieces = &self.edges[&of];
+            if held.len() == pieces.len() {
+                runs.insert(EdgeSource::Whole(of));
+                continue;
+            }
+            let last = pieces.len() - 1;
+            let closed = pieces[0][0] == pieces[last][1];
+            let after = |at: usize| {
+                if at < last {
+                    Some(at + 1)
+                } else {
+                    closed.then_some(0)
+                }
+            };
+            let followed: BTreeSet<usize> = held.iter().filter_map(|&at| after(at)).collect();
+            for &first in held.difference(&followed) {
+                let mut end = first;
+                while let Some(next) = after(end).filter(|next| held.contains(next)) {
+                    end = next;
+                }
+                runs.insert(EdgeSource::Piece {
+                    of: of.clone(),
+                    ends: Box::new([pieces[first][0].clone(), pieces[end][1].clone()]),
+                });
+            }
+        }
+        Ok(runs)
     }
 }
 
@@ -574,6 +760,12 @@ impl Made {
         }
     }
 
+    /// The edges that were divided and are no piece themselves.
+    fn divided_edges(&self) -> impl Iterator<Item = u64> {
+        let whole = |id: &u64| !self.cut_from.contains_key(id);
+        self.pieces.keys().copied().filter(whole)
+    }
+
     /// The whole edge `edge` is, or is a piece of.
     fn whole_of(&self, edge: u64) -> u64 {
         let mut at = edge;
@@ -599,6 +791,7 @@ pub(crate) struct ShellOrigins {
     pub(crate) faces: Vec<FaceSource>,
     pub(crate) edges: BTreeMap<u64, EdgeSource>,
     pub(crate) vertices: BTreeMap<u64, VertexOrigin>,
+    pub(crate) divided: Divided,
 }
 
 /// Reads the finished shell `solid` off. A mint that wrote nothing down
@@ -609,13 +802,23 @@ pub(crate) fn shell_origins(solid: &SolidSpec) -> Result<ShellOrigins, StepImpor
     for face in &solid.faces {
         *stated.entry(face.id).or_default() += 1;
     }
+    stated.retain(|_, pieces| *pieces > 1);
+    let divided = Divided {
+        solid: solid.id,
+        edges: solid
+            .made
+            .divided_edges()
+            .map(|e| Ok((reader.whole(e)?, reader.divisions(e)?)))
+            .collect::<Result<_, StepImportError>>()?,
+        faces: stated,
+    };
     Ok(ShellOrigins {
         faces: solid
             .faces
             .iter()
-            .map(|face| match stated[&face.id] {
-                1 => Ok(FaceSource::Stated(face.id)),
-                _ => reader.piece(face),
+            .map(|face| match divided.faces.get(&face.id) {
+                None => Ok(FaceSource::Stated(face.id)),
+                Some(_) => reader.piece(face, &divided),
             })
             .collect::<Result<_, _>>()?,
         edges: solid
@@ -628,6 +831,7 @@ pub(crate) fn shell_origins(solid: &SolidSpec) -> Result<ShellOrigins, StepImpor
             .keys()
             .map(|&v| Ok((v, reader.vertex(v)?)))
             .collect::<Result<_, StepImportError>>()?,
+        divided,
     })
 }
 
@@ -655,7 +859,11 @@ impl Reader<'_> {
     }
 
     /// The piece of a divided face that `face` is.
-    fn piece(&self, face: &crate::entities::FaceSpec) -> Result<FaceSource, StepImportError> {
+    fn piece(
+        &self,
+        face: &crate::entities::FaceSpec,
+        divided: &Divided,
+    ) -> Result<FaceSource, StepImportError> {
         let mut borders = BTreeSet::new();
         let mut keeps = BTreeSet::new();
         for &EdgeUse { edge, forward } in face.loops.iter().flat_map(|l| &l.uses) {
@@ -682,8 +890,20 @@ impl Reader<'_> {
         Ok(FaceSource::Piece {
             of: face.id,
             borders,
-            keeps,
+            keeps: divided.runs(keeps)?,
         })
+    }
+
+    /// The two ends of each piece of the whole edge `id`, along it.
+    fn divisions(&self, id: u64) -> Result<Vec<[VertexOrigin; 2]>, StepImportError> {
+        let pieces = self.solid.made.pieces_of(id).into_iter();
+        pieces.map(|piece| self.ends(piece)).collect()
+    }
+
+    /// What the edge `id` starts and ends at.
+    fn ends(&self, id: u64) -> Result<[VertexOrigin; 2], StepImportError> {
+        let spec = self.solid.edges.get(&id).ok_or_else(|| self.unknown())?;
+        Ok([self.vertex(spec.start)?, self.vertex(spec.end)?])
     }
 
     fn edge(&self, id: u64) -> Result<EdgeSource, StepImportError> {
@@ -692,10 +912,9 @@ impl Reader<'_> {
         if whole == id {
             return Ok(EdgeSource::Whole(of));
         }
-        let spec = &self.solid.edges[&id];
         Ok(EdgeSource::Piece {
             of,
-            ends: Box::new([self.vertex(spec.start)?, self.vertex(spec.end)?]),
+            ends: Box::new(self.ends(id)?),
         })
     }
 
@@ -840,6 +1059,279 @@ mod tests {
             }
         );
         assert_eq!(of.edges.len(), 4);
+    }
+
+    /// A piece of a divided face is told by every line on its boundary and by
+    /// every edge that it keeps.
+    #[test]
+    fn a_piece_says_every_line_and_every_edge_round_it() {
+        use crate::entities::{BoundRole, FaceSpec, LoopSpec};
+        let mut solid = one_edge();
+        let edge = solid.edges[&10].clone();
+        let other = KnotLine {
+            direction: KnotDirection::V,
+            ..LINE
+        };
+        for (id, line) in [(101, LINE), (102, other)] {
+            solid.edges.insert(id, edge.clone());
+            let ends = [1, 2];
+            solid.made.edge(id, MadeEdge::KnotLine { line, ends });
+        }
+        solid.edges.insert(11, edge);
+        let face = |edges: &[u64]| FaceSpec {
+            id: 3,
+            record: 40,
+            sense: true,
+            loops: vec![LoopSpec {
+                role: BoundRole::Outer,
+                uses: edges
+                    .iter()
+                    .map(|&edge| EdgeUse {
+                        edge,
+                        forward: true,
+                    })
+                    .collect(),
+            }],
+        };
+        solid.faces = vec![face(&[10, 101, 11, 102]), face(&[101])];
+        let whole = |id| EdgeSource::Whole(WholeEdge::Stated(id));
+        // A use up a line of constant `u` keeps its face, on its left,
+        // below the line; up one of constant `v`, above it.
+        assert_eq!(
+            shell_origins(&solid).unwrap().faces[0],
+            FaceSource::Piece {
+                of: 3,
+                borders: [(LINE, KnotSide::Below), (other, KnotSide::Above)].into(),
+                keeps: [whole(10), whole(11)].into(),
+            }
+        );
+    }
+
+    /// The vertex at `edge`'s own knot `knot`.
+    fn at_knot(edge: u64, knot: usize) -> VertexOrigin {
+        VertexOrigin::Division {
+            edge: WholeEdge::Stated(edge),
+            at: Division::CurveKnot { knot },
+        }
+    }
+
+    /// The piece of `edge` from `start` to `end`.
+    fn piece(edge: u64, start: &VertexOrigin, end: &VertexOrigin) -> EdgeSource {
+        EdgeSource::Piece {
+            of: WholeEdge::Stated(edge),
+            ends: Box::new([start.clone(), end.clone()]),
+        }
+    }
+
+    /// The piece of face `3` on `side` of the line at `knot`.
+    fn strip(knot: usize, side: KnotSide) -> FaceSource {
+        FaceSource::Piece {
+            of: 3,
+            borders: BTreeSet::from([(KnotLine { knot, ..LINE }, side)]),
+            keeps: BTreeSet::new(),
+        }
+    }
+
+    /// The edge `10` open and `20` closed, each in four pieces, and the face
+    /// `3` in three.
+    fn divided() -> (Divided, [Vec<EdgeSource>; 2]) {
+        let round = |edge: u64, start: u64, end: u64| {
+            let mut at = vec![VertexOrigin::Stated(start)];
+            at.extend((1..4).map(|knot| at_knot(edge, knot)));
+            at.push(VertexOrigin::Stated(end));
+            at
+        };
+        let (open, closed) = (round(10, 1, 2), round(20, 5, 5));
+        let ends = |at: &[VertexOrigin]| -> Vec<[VertexOrigin; 2]> {
+            at.windows(2)
+                .map(|w| [w[0].clone(), w[1].clone()])
+                .collect()
+        };
+        let pieces = |edge: u64, at: &[VertexOrigin]| -> Vec<EdgeSource> {
+            at.windows(2).map(|w| piece(edge, &w[0], &w[1])).collect()
+        };
+        let of = Divided {
+            solid: 1,
+            edges: BTreeMap::from([
+                (WholeEdge::Stated(10), ends(&open)),
+                (WholeEdge::Stated(20), ends(&closed)),
+            ]),
+            faces: BTreeMap::from([(3, 3)]),
+        };
+        (of, [pieces(10, &open), pieces(20, &closed)])
+    }
+
+    /// Pieces of one edge that follow one another are one piece, whichever
+    /// were joined first; all of them are the edge; and round a closed edge
+    /// the first follows the last.
+    #[test]
+    fn pieces_that_meet_are_one_and_all_of_them_are_the_edge() {
+        let (of, [open, closed]) = divided();
+        let joined = |sources: &[&EdgeSource]| {
+            let set = sources.iter().map(|&s| s.clone()).collect();
+            of.edge(set).unwrap()
+        };
+        let one = |source| EdgeOrigin::Of(source);
+        let several =
+            |sources: &[EdgeSource]| EdgeOrigin::Joined(sources.iter().cloned().collect());
+        let (first, last) = (VertexOrigin::Stated(1), VertexOrigin::Stated(2));
+        let other = EdgeSource::Whole(WholeEdge::Stated(30));
+
+        // The open edge.
+        let all: Vec<&EdgeSource> = open.iter().collect();
+        assert_eq!(joined(&all), one(EdgeSource::Whole(WholeEdge::Stated(10))));
+        assert_eq!(
+            joined(&[&open[2], &open[1]]),
+            one(piece(10, &at_knot(10, 1), &at_knot(10, 3)))
+        );
+        assert_eq!(
+            joined(&[&open[3], &open[1], &open[2]]),
+            one(piece(10, &at_knot(10, 1), &last))
+        );
+        // Its two outer pieces do not meet, though each ends the edge.
+        assert_eq!(
+            joined(&[&open[0], &open[3], &other]),
+            several(&[
+                piece(10, &first, &at_knot(10, 1)),
+                piece(10, &at_knot(10, 3), &last),
+                other.clone(),
+            ])
+        );
+        // The closed one's do, through the vertex it starts at.
+        assert_eq!(
+            joined(&[&closed[0], &closed[3]]),
+            one(piece(20, &at_knot(20, 3), &at_knot(20, 1)))
+        );
+        let mut all: Vec<&EdgeSource> = closed.iter().collect();
+        all.push(&other);
+        assert_eq!(
+            joined(&all),
+            several(&[EdgeSource::Whole(WholeEdge::Stated(20)), other.clone()])
+        );
+        // A piece that is none of the edge's.
+        let stray = piece(10, &first, &last);
+        assert!(matches!(
+            of.edge(BTreeSet::from([stray, other])),
+            Err(StepImportError::Topology { id: 1, .. })
+        ));
+    }
+
+    /// A merged face that holds every piece of a divided one holds it whole;
+    /// one that holds some of them holds each as itself.
+    #[test]
+    fn all_the_pieces_of_a_face_are_the_face() {
+        let (of, _) = divided();
+        let pieces = [
+            strip(1, KnotSide::Below),
+            strip(1, KnotSide::Above),
+            strip(2, KnotSide::Above),
+        ];
+        let merged = |sources: &[FaceSource]| of.face(sources.iter().cloned().collect());
+        assert_eq!(merged(&pieces), FaceOrigin::Of(FaceSource::Stated(3)));
+        let mut more = pieces.to_vec();
+        more.push(FaceSource::Stated(4));
+        assert_eq!(
+            merged(&more),
+            FaceOrigin::Merged([3, 4].map(FaceSource::Stated).into())
+        );
+        let some = [pieces[0].clone(), pieces[1].clone()];
+        assert_eq!(merged(&some), FaceOrigin::Merged(some.into()));
+        // And so in a body whose merges are all followed.
+        cube(|cells| {
+            let first = *cells.faces.keys().next().unwrap();
+            cells
+                .faces
+                .insert(first, FaceOrigin::Merged(pieces.clone().into()));
+            cells.settle(&of).unwrap();
+            assert_eq!(cells.faces[&first], FaceOrigin::Of(FaceSource::Stated(3)));
+        })
+        .unwrap();
+    }
+
+    /// The table of a cube's body, one instance, as `change` leaves the
+    /// answers.
+    fn cube(change: impl FnOnce(&mut SolidOrigins)) -> Result<CellOrigins, StepImportError> {
+        let text = include_str!("../../step-export/tests/fixtures/cube.step");
+        let read = crate::import_step(
+            text,
+            &crate::ImportOptions::default(),
+            geom_core::Tol::witness(),
+        );
+        let crate::StepImport::Solid { body, origins, .. } = read.unwrap() else {
+            panic!("a solid")
+        };
+        let mut cells = SolidOrigins {
+            faces: origins
+                .faces()
+                .map(|(k, o)| (k, o.origin.clone()))
+                .collect(),
+            edges: origins
+                .edges()
+                .map(|(k, o)| (k, o.origin.clone()))
+                .collect(),
+            vertices: origins
+                .vertices()
+                .map(|(k, o)| (k, o.origin.clone()))
+                .collect(),
+        };
+        change(&mut cells);
+        CellOrigins::of(&body, vec![cells], 7)
+    }
+
+    /// Makes the second of `cells` answer as the first does.
+    fn tie<K: Ord + Copy, O: Clone>(cells: &mut BTreeMap<K, O>) {
+        let first = cells.values().next().unwrap().clone();
+        *cells.values_mut().nth(1).unwrap() = first;
+    }
+
+    /// Two cells that answer alike refuse the import, for each kind of cell,
+    /// as a cell with no answer does.
+    #[test]
+    fn two_cells_with_one_answer_refuse() {
+        let refusal = |change: fn(&mut SolidOrigins)| match cube(change) {
+            Err(StepImportError::Topology { id: 7, what }) => what,
+            other => panic!("{other:?}"),
+        };
+        assert!(cube(|_| {}).is_ok());
+        assert!(refusal(|c| tie(&mut c.faces)).contains("two faces"));
+        assert!(refusal(|c| tie(&mut c.edges)).contains("two edges"));
+        assert!(refusal(|c| tie(&mut c.vertices)).contains("two vertices"));
+        assert!(refusal(|c| drop(c.vertices.pop_first())).contains("the import knows"));
+    }
+
+    /// A merge or a join of a cell with no answer refuses, and names itself.
+    #[test]
+    fn a_merge_or_a_join_of_an_unanswered_cell_refuses() {
+        let refused = |done: Result<(), StepImportError>, act: &str| match done {
+            Err(StepImportError::Topology { id: 7, what }) => assert!(what.contains(act), "{what}"),
+            other => panic!("{other:?}"),
+        };
+        cube(|cells| {
+            let mut cells = cells.clone();
+            let keys: Vec<FaceKey> = cells.faces.keys().copied().collect();
+            let group = topo::MergedGroup {
+                kept: keys[0],
+                absorbed: vec![keys[1]],
+                killed_edges: Vec::new(),
+                rings_made: Vec::new(),
+                killed_vertices: Vec::new(),
+            };
+            assert!(cells.clone().merge(7, &group).is_ok());
+            cells.faces.remove(&keys[1]);
+            refused(cells.merge(7, &group), "closing merge");
+
+            let edges: Vec<EdgeKey> = cells.edges.keys().copied().collect();
+            let join = topo::EdgeJoin {
+                vertex: *cells.vertices.keys().next().unwrap(),
+                gone: edges[1],
+                kept: edges[0],
+                conventional: None,
+            };
+            assert!(cells.clone().join(7, &join).is_ok());
+            cells.edges.remove(&edges[0]);
+            refused(cells.join(7, &join), "closing join");
+        })
+        .unwrap();
     }
 
     /// An edge or a vertex past the file's ids that no mint wrote down has
