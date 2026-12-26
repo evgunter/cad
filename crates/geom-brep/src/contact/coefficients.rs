@@ -1,13 +1,14 @@
 //! **A Bernstein form's coefficients, few of them held in place.**
 //!
-//! A cover of an edge forms some hundred of these for each piece of the
-//! edge, nearly all of a degree of six or less: between two quadrics along
-//! a line or a conic none is longer. Held in a `Vec` each, the heap was
-//! about half of what a reading cost. A longer row is a `Vec` still.
+//! A reading of an edge forms many short rows for each piece of it, and in
+//! a `Vec` each the heap costs more than the arithmetic. A longer row is a
+//! `Vec` still.
 
 use core::ops::{Deref, DerefMut};
 
 /// How many coefficients are held in place: a form of degree seven.
+// work-bound: unspendable — no loop: a longer row is held on the heap, with
+// the same coefficients
 const IN_PLACE: usize = 8;
 
 /// A row of coefficients, read and written as the slice it is.

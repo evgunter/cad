@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-23
 priority: P1
 cost: M
+refs: [11142]
 ---
 
 **What happens.** By the rule Ev answered yes to on PR 9884, a crease's

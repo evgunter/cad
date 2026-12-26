@@ -93,7 +93,7 @@
 mod change;
 mod coefficients;
 
-pub(crate) use change::{ChangeThere, changes_over, place_at, reach_past};
+pub(crate) use change::{ChangeThere, at_vertex, changes_over, place_at, reach_past};
 
 use std::borrow::Cow;
 use std::rc::Rc;
@@ -131,8 +131,8 @@ geom_core::decisions! {
         RowOnPlane,
         /// Which way an edge runs along a spline wall's row.
         RowWay,
-        /// Where a breakpoint lies on the edge, against an end of it or
-        /// another curve's breakpoint; and that the edge runs past the band
+        /// Where a breakpoint, or a change of the crease, lies on the edge,
+        /// against an end of it or another curve's breakpoint; and that the edge runs past the band
         /// along a spline carrier.
         RowSpan,
         /// Whether a stretch of a knot span at an end of the edge is read,
@@ -176,9 +176,11 @@ const DEPTH: u8 = 10;
 /// How many times the piece at an end of the edge is halved where a change
 /// of the crease is looked for ([`change`]): the crease has a sign beside a
 /// vertex that its faces may turn from a hair away, and the end is where
-/// one of them may come to a point.
+/// one of them may come to a point. What is left unread there is the
+/// vertex's: `2^-52` of the longest edge that the session box holds
+/// ([`geom_core::tolerance::SESSION_BOX_DIAGONAL`]) is under the least ε a run admits.
 // work-bound: construction — the edge is left whole there, with no turn read beside its end
-const END_DEPTH: u8 = 40;
+const END_DEPTH: u8 = 52;
 
 /// How many pieces the cover reads in all: a round of halving that would
 /// take it past this is not begun ([`decide_cover`]).
@@ -2649,7 +2651,8 @@ fn nurbs_spans_whole<T: Decide>(curve: &geom::NurbsCurve3<T>) -> Option<Vec<Homo
 /// apex along the axis `a`), `ρ·cos α` times its unit normal; and on a
 /// torus or a spindle `∇F = 4(|p − c|² + R² − r²)(p − c) − 8R²·w`, `8ρRr`
 /// times its unit normal, `R` signed (negative on a lemon). `None` for a
-/// face with no implicit form. [`Field`] says which multiple a face reads.
+/// spheroid, whose field is not built, and for a face with no implicit
+/// form. [`Field`] says which multiple a face reads.
 fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<T>> {
     let rel = |o: geom_core::Point3<T>| {
         let o = Vec3::new(o.x, o.y, o.z);
@@ -2684,7 +2687,8 @@ fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<
                 &bvec_times(&w, &qq.scaled(T::integer(8_u32) * major.powi(2)))?,
             )
         }
-        Surface::Nurbs(_) | Surface::Approx(_) => return None,
+        // A spheroid's identity means are not built.
+        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
     })
 }
 

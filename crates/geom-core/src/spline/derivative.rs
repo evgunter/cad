@@ -797,8 +797,8 @@ pub fn row_product<T: Real>(x: &[T], y: &[T]) -> Option<Vec<T>> {
 /// nothing. Each is the grids' fold of one coefficient
 /// (`product_coefficients`), term by term in ascending index of `x`: the
 /// same operations on the same operands
-/// (`tests::a_rows_product_is_the_grids_at_every_degree`). `None` for an
-/// empty row.
+/// (`tests::a_rows_product_folds_as_the_reference_at_every_scalar`). `None`
+/// for an empty row.
 pub fn row_product_terms<'a, T: Real>(
     x: &'a [T],
     y: &'a [T],
@@ -834,8 +834,8 @@ fn product<T: Real, const A: usize, const B: usize, const C: usize>(
 /// grid its coefficients and its `v` count: coefficient `(k, l)` is
 /// `Σ C(ma,i)C(mb,k−i)·C(na,j)C(nb,l−j)·mul(a_ij, b_{k−i,l−j})` over
 /// `C(ma+mb, k)·C(na+nb, l)`, folded in ascending `(i, j)` then
-/// ascending `b` index (D9). `None` for an empty grid. The coefficients are borrowed as their
-/// caller holds them, so a row of scalars is not copied into a grid.
+/// ascending `b` index (D9). `None` for an empty grid. A curve's row states
+/// its own fold, the same one ([`row_product_terms`]).
 ///
 /// **`compose`'s `bern_mul_row` states the same product with the other
 /// association**: a memoized outward quotient weight per term, on
@@ -849,7 +849,7 @@ fn product<T: Real, const A: usize, const B: usize, const C: usize>(
 /// tensor powers by up to 6×. Both enclose the exact rational product
 /// (`tests::both_bernstein_products_enclose_the_exact_rational_product`);
 /// the measurement is in
-/// `work/nurbs/binomial-bernstein-product-and-blossom-have-two-homes-each.md`.
+/// `work/curve/binomial-bernstein-product-and-blossom-have-two-homes-each.md`.
 fn product_coefficients<T: Real, X: Copy, Y: Copy, const C: usize>(
     (a, a_nv): (&[X], usize),
     (b, b_nv): (&[Y], usize),
@@ -4317,27 +4317,6 @@ mod tests {
                     "({p}, {q})"
                 );
             }
-        }
-        // The row's own fold against the grids', to the bit, on rows that
-        // round: the two state one association.
-        for (p, q) in [(0, 0), (0, 4), (3, 0), (2, 5), (7, 7), (28, 28), (28, 29)] {
-            let row = |n: usize, k: f64| -> Vec<f64> {
-                (0..=n).map(|i| (k * (i as f64 + 1.3)).sin()).collect()
-            };
-            let (x, y) = (row(p, 0.7), row(q, 1.9));
-            let grids = |x: &[f64], y: &[f64]| -> Vec<u64> {
-                super::product_coefficients((x, 1), (y, 1), |a, b| super::Vector([a * b]))
-                    .expect("nonempty rows")
-                    .into_iter()
-                    .map(|v| v.0[0].to_bits())
-                    .collect()
-            };
-            let rows: Vec<u64> = super::row_product(&x, &y)
-                .expect("nonempty rows")
-                .into_iter()
-                .map(f64::to_bits)
-                .collect();
-            assert_eq!(rows, grids(&x, &y), "({p}, {q})");
         }
         let past = super::row_product(&vec![1.0; 516], &vec![1.0; 516]).expect("nonempty rows");
         assert!(past.iter().all(|x| x.is_nan()), "row 1030 is poison");
