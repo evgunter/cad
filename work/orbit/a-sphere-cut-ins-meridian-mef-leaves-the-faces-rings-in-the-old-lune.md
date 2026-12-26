@@ -111,6 +111,11 @@ other edges where the cut lies in the seam's own plane.
 - No other cut wants it: of the `mef`s that divide a face with rings, the
   joiner's and `boolean::fate`'s home their rings already, and the cut-ins are
   made on spheres alone.
+  The split's fusion at a pinch divides a section face and homes none; it
+  refuses at rest
+  (`splitdoor/a-split-through-a-union-pinch-beside-a-hole-refuses-as-a-kernel-defect`).
+  The boolean's zips divide through the same `fuse`, and no pose has been shown
+  to reach one with a ring.
 - The lost hole's pose is held by `a_flat_on_a_ball_leaves_its_holes_alone`, with the
   second hole on either side of the cut.
 - Closing a cut that runs from a hole to itself takes the piece that lies in the
