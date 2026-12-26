@@ -133,8 +133,10 @@ pub struct NaryPlaced<'m, T: crate::props::AtRestPolicy> {
 /// each `(a, b)`, `a < b`, a pair whose two bodies are rigid images of
 /// one body that its separation certificate separates
 /// ([`crate::Separation::apart`]). A pair certified apart cannot meet,
-/// so its judgement would find nothing and is not run; every other pair
-/// whose hulls meet is judged.
+/// so its judgement would glue nothing and is not run, nor is any pair of
+/// faces it would show apart on one carrier ([`super::PartedPair`]) handed to
+/// the fold: a step that asks after one is refused as an undecided pair is.
+/// Every other pair whose hulls meet is judged.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Apart(BTreeSet<(usize, usize)>);
 
@@ -654,7 +656,8 @@ pub fn nary_boolean<T: Decide + Bounds + AtRestPolicy>(
 
 /// [`nary_boolean`] over members some pairs of which are certified
 /// apart ([`Apart`]): those pairs are not judged, and the run is the
-/// one a judgement of each, finding nothing, would make.
+/// one a judgement of each, gluing nothing, would make, except where a step
+/// asks after two faces of such a pair on one carrier ([`Apart`]).
 ///
 /// # Panics
 ///
@@ -2187,6 +2190,89 @@ mod tests {
             .is_none(),
             "a junction read through a turned face is no junction"
         );
+    }
+
+    /// **One accumulation pair answers for every pair of member faces behind
+    /// it**: a face merged from faces of members 0 and 1, of which member
+    /// 2's face meets the second and stands apart from the first, is given
+    /// as meeting it, on the meeting's margin, in either order of the
+    /// verdicts; where no verdict is a meeting it is given as apart. One and
+    /// the same pair of member faces both apart and meeting is refused, in
+    /// either order, and so is one pair apart under two senses. Red where
+    /// the first verdict on a pair answers for all, or where a contradiction
+    /// picks a side.
+    #[test]
+    fn a_merged_face_meets_what_any_face_in_it_meets() {
+        use super::super::GivenDecision;
+        use super::{MemberLineage, NaryRefusal, PairVerdict, given_pairs};
+        let tol = Tol::witness();
+        let pose = poses().into_iter().next().expect("a pose");
+        let acc = posed_boxes("a box", &[[(0.0, 1.0); 3]], &pose, tol);
+        let keys: Vec<_> = acc.faces().map(|(f, _)| f).collect();
+        let (face, low, high, joining) = (keys[0], keys[1], keys[2], keys[3]);
+        // Every other face descends from one that no verdict names.
+        let mut lineage = MemberLineage {
+            faces: keys.iter().map(|&f| (f, [(0, joining)].into())).collect(),
+        };
+        lineage.faces.insert(face, [(0, low), (1, high)].into());
+        let margin = geom_core::MarginDiag::value;
+        let apart = |aligned| GivenDecision::<f64>::Parted {
+            aligned,
+            margin: margin(1.0),
+        };
+        let meets = GivenDecision::<f64>::Continuation {
+            margin: Some(margin(2.0)),
+        };
+        let from = |member, at, decision| PairVerdict {
+            a: member,
+            b: 2,
+            faces: (at, joining),
+            decision,
+            row: None,
+        };
+        let given = |verdicts: &[PairVerdict<f64>]| {
+            given_pairs(NaryOp::Union, verdicts, 2, &lineage, &acc).map(|given| {
+                given
+                    .iter()
+                    .map(|(pair, _)| (pair.a(), pair.b(), pair.given().expect("a given pair")))
+                    .collect::<Vec<_>>()
+            })
+        };
+        for verdicts in [
+            [from(0, low, apart(true)), from(1, high, meets)],
+            [from(1, high, meets), from(0, low, apart(true))],
+        ] {
+            let given = given(&verdicts).expect("two pairs of member faces");
+            assert!(
+                matches!(
+                    given[..],
+                    [(f, j, GivenDecision::Continuation { margin: Some(m) })]
+                        if f == face && j == joining && m == margin(2.0)
+                ),
+                "the merged face meets the joining one: {given:?}"
+            );
+        }
+        let both = given(&[from(0, low, apart(true)), from(1, high, apart(true))])
+            .expect("two pairs apart");
+        assert!(
+            matches!(both[..], [(f, _, d)] if f == face && d.is_parted()),
+            "neither face meets the joining one: {both:?}"
+        );
+        for verdicts in [
+            [from(0, low, apart(true)), from(0, low, meets)],
+            [from(0, low, meets), from(0, low, apart(true))],
+            [from(0, low, apart(true)), from(0, low, apart(false))],
+        ] {
+            assert!(
+                matches!(
+                    given(&verdicts),
+                    Err(NaryRefusal::VerdictsDisagree { member: 2, face: f, joining: j })
+                        if f == face && j == joining
+                ),
+                "one pair both ways is refused: {:?}",
+                given(&verdicts)
+            );
+        }
     }
 
     /// **A cut's tool is fused on its seat's record, decided nowhere**:
