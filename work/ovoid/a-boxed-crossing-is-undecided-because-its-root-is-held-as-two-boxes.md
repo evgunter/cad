@@ -25,27 +25,32 @@ held as two boxes about it: 5e-8 apart at most for a half width of 1e-8, and 0.0
 
 **What the gap backs.**
 
-- **The arm's rounding, at a point scalar.** Over 4,000 random pairs each of a line and a
-  circle, a line and an ellipse, two circles, an ellipse and a circle, and two ellipses,
-  at sizes 1 cm, 1 m and 100 m, the largest gap at a root was 5.5 units in the last place
-  of the size. That is 1.2e-13 at 100 m. *Not measured*: a root at a shallow angle. None
-  of those had a sine under 0.01.
-- **The arm itself.** A parameter that is not the root's is refused, and never read as no
-  meeting: `a_root_one_of_whose_places_is_wrong_is_refused` and
-  `a_root_whose_places_part_is_refused` (`in_one_plane_rows.rs`).
-- **The margin that a meeting reports** (`Hit::On`).
+- **Over a box, nothing that an exact formula does not.** The first harmonics solve for
+  the root in the scalar, so at `Interval` its parameters hold every member's root,
+  rounding included. The certified subdivision, the arm of two ellipses, says the same of
+  a root on a piece shown monotone (`crates/geom-brep/src/half_angle.rs`). On any other
+  piece its contract has to be read first. The gap between two such boxes measures how
+  wide they are and not how far the curves part.
+- **At a point scalar, the arm's formula.** A parameter that is not the root's is refused,
+  and never read as no meeting: `a_root_one_of_whose_places_is_wrong_is_refused` and
+  `a_root_whose_places_part_is_refused` (`in_one_plane_rows.rs`). They hand
+  `Found::read_placed` a root that no arm gave. Over 4,000 random pairs of each kind of
+  curve that the arms take, at 1 cm, 1 m and 100 m, the largest gap at a root of the arm's
+  own was 5.5 units in the last place of the size. None had a sine under 0.01.
+- **The margin that a meeting reports** (`Hit::On`), which would need another meaning.
 
-**What could replace it over a box.** A root is a point of both curves, so what is left
-to ask is its place on each span. Two things have to stand in for the gap:
+**What could replace it, charging nothing** (`[simple.conditioned]`, `docs/DESIGN.md`): the
+root's place on each span as an expression of the inputs, with no root in it. Where a span
+crosses the other curve once, its two ends lie on opposite sides of that curve, and each
+side is a signed distance of a stored point from a stored curve. For the input above, the
+line's ends lie inside and outside the ellipse, and the arc's ends lie right and left of
+the line, at every member. That decides that the two spans cross with no gap, and the
+root's parameters are then only where the meeting is reported. *Not worked out*:
 
-1. **That each parameter's box holds the root of every member.** The first harmonics solve
-   for it in the scalar, so an enclosure holds it where the arm decided that both roots
-   are there. For the certified subdivision, the arm of two ellipses, whether what it
-   hands out is an enclosure or a witness inside one has to be read first.
-2. **That no member refuses what the box answers.** A member still reads its rounding as
-   a gap. So the box has to charge it: a bound of a few units in the last place of the
-   two curves' sizes, decided against the zero. The bound has to be proved for each arm,
-   and not taken from the measurement above.
+- a span that crosses the other curve twice has both ends on one side. It has to be cut
+  between the roots first, at a place that the arm decides, such as the harmonic's extreme;
+- both curves' ends have to separate at one and the same root;
+- the two rows above would then have to test the arm's formula itself.
 
 **Beside it:** the box's root is as wide as the box over the sine of the angle, so its
 place against a span's end, and its ring about a found corner, open sooner than a
