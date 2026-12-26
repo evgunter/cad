@@ -746,18 +746,15 @@ pub type Known = &'static [(&'static str, Shows)];
 pub enum Shows {
     /// These, by name ([`Difference::name`]), and each of them.
     These(&'static [&'static str]),
-    /// These, where the run's ε is under the default's, and none elsewhere.
-    TheseAtAFinerBand(&'static [&'static str]),
     /// Any that has a ruling: the pairs are drawn afresh in each run.
     Drawn,
 }
 
-/// The names that `case` lists at the run's ε, `None` where it draws.
+/// The names that `case` lists, `None` where it draws.
 fn listed(known: Known, case: &str) -> Option<&'static [&'static str]> {
     match known.iter().find(|(name, _)| *name == case).map(|k| k.1) {
         Some(Shows::These(names)) => Some(names),
-        Some(Shows::TheseAtAFinerBand(names)) if Tol::witness().eps() < 1e-9 => Some(names),
-        Some(Shows::TheseAtAFinerBand(_)) | None => Some(&[]),
+        None => Some(&[]),
         Some(Shows::Drawn) => None,
     }
 }
