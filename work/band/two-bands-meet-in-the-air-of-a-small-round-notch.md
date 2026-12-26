@@ -31,3 +31,17 @@ circle, which let wrong bodies through elsewhere.
 **What would close it**: the band beside a round rim bounded by the seam, as a
 straight mitre's is by its plane; or a distance that is the crossing's own,
 since past where the band's strip leaves the wall there is only air.
+
+## Two shapes beside it, from the last review of PR 11308
+
+- **Two blunt corners across a round short side, in the solid and not in the
+  air of a notch.** Outline (x, y; bulge)
+  `(-0.80063,1.229507;0.271946) (-1.122975,0.794739;-0.187475)
+  (-1.100968,-0.093073;0.558595) (-0.163711,-0.900696;0.708385)`, chamfer:
+  closes at 0.401, main before built at 0.379, builds up to 0.310 now. One
+  random shape of 500. By the review's plane model it is `walls_near`'s
+  distance again.
+- **A corner clipped by a shallow arc and not by a line** stops at 0.4 to 0.6
+  of the size that closes, before PR 11308 and after it alike.
+  `(0,0;0) (1.6,0;0.1) (2,0.4;0) (2,2;0) (0,2;0)` builds to 0.369 of 0.615.
+  The plane that bounds a mitre is for two straight bands.

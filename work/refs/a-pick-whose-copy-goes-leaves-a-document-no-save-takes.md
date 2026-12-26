@@ -42,7 +42,7 @@ land, and the next save refuses:
 For 3 the refactor should carry the name to the pick written afresh, as it
 does for a named selection. For 1 and 2 the choice is the one that
 [deleting a named variable](deleting-a-named-variable-can-leave-a-document-no-save-takes.md)
-and [a rank change](../refs/a-rank-change-leaves-readers-unsaveable.md) ask:
+and [a rank change](a-rank-change-leaves-readers-unsaveable.md) ask:
 the door refuses, or the check admits a stranded pick and evaluation refuses it.
 
 Done when each of the three is a test that applies the edit and then saves.

@@ -255,8 +255,8 @@ fn the_two_section_wedge_builds_as_its_prism() {
         "wedge: no wall on the hinge"
     );
     assert_eq!(
-        (l.seam_edges[0][0][0], l.seam_edges[0][3][0]),
-        (sweep::Seam::Pinned, sweep::Seam::Pinned),
+        (&l.seam_edges[0][0][0], &l.seam_edges[0][3][0]),
+        (&sweep::Seam::Pinned, &sweep::Seam::Pinned),
         "wedge: no strut at the hinge's ends"
     );
     assert_eq!(
@@ -690,14 +690,12 @@ fn a_pinned_sub_arc_joint_builds_as_a_pinned_corner() {
             2,
             "{what}: the two quarter walls' collapsed sides at the joint"
         );
-        let joints: Vec<sweep::Seam> = l.joint_edges[0]
-            .iter()
-            .flatten()
-            .flatten()
-            .copied()
-            .collect();
+        let joints: Vec<&sweep::Seam> = l.joint_edges[0].iter().flatten().flatten().collect();
         assert_eq!(
-            joints.iter().filter(|e| **e == sweep::Seam::Pinned).count(),
+            joints
+                .iter()
+                .filter(|e| **e == &sweep::Seam::Pinned)
+                .count(),
             1,
             "{what}: no strut at the pinned joint, one at every other: {joints:?}"
         );
@@ -738,7 +736,7 @@ fn a_foreign_joint_on_a_hinge_builds_pinned_with_it() {
     }
     assert_eq!(
         l.joint_edges[0][2],
-        [vec![sweep::Seam::Pinned, l.joint_edges[0][2][0][1]]],
+        [vec![sweep::Seam::Pinned, l.joint_edges[0][2][0][1].clone()]],
         "the joint has no strut in the hinge's slab"
     );
     assert!(
