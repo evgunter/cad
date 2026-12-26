@@ -192,9 +192,9 @@ fn a_cut_through_the_ball_and_bricks_circle_vertex_names_as_one_beside_it() {
 }
 
 /// **A union of the cap union alone, and a subtract of nothing from it,
-/// name**: each carries the cap union's entities in through its read,
-/// so the circle's vertex is the circle's again, under the carrying
-/// node's own name for the circle. Red where a door publishes a table
+/// name**: the union carries the cap union's entities in through its
+/// read and the subtract passes them on, so the circle's vertex is the
+/// circle's again, under the name that each has for the circle. Red where a door publishes a table
 /// without naming its conventional vertices.
 #[test]
 fn a_lone_member_union_and_a_toolless_subtract_name_the_circles_vertex() {
@@ -213,9 +213,11 @@ fn a_lone_member_union_and_a_toolless_subtract_name_the_circles_vertex() {
         },
     );
     let ev = run(&doc);
-    for (what, node) in [
-        ("the lone-member union", lone),
-        ("the toolless subtract", toolless),
+    // The union carries the circle in under a name of its own; the
+    // subtract passes on the cap union's.
+    for (what, node, named_at) in [
+        ("the lone-member union", lone, lone),
+        ("the toolless subtract", toolless, cap),
     ] {
         if let Some(e) = failure(&ev, node) {
             panic!("{what} names: {e}");
@@ -229,8 +231,8 @@ fn a_lone_member_union_and_a_toolless_subtract_name_the_circles_vertex() {
             .collect();
         assert_eq!(
             vertices,
-            [node],
-            "{what}: one vertex, named for its own name of the circle"
+            [named_at],
+            "{what}: one vertex, named for its name of the circle"
         );
         let _ = conventional_point(&ev, node);
     }

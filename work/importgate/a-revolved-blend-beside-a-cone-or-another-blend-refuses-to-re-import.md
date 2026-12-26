@@ -65,6 +65,13 @@ whose pairs share no axis.
 Both profiles and the Klein bottle's bulb re-import, each with its volume
 and its faces' kinds unchanged.
 
+## The joined Klein bottle (2026-12-24, PR 10298)
+
+The tour now draws the bottle as one body, the union of its bulb and its
+loop. Since PR 10467 its re-import (ε 1e-9) passes the loop's bends and
+stops here: `NotYetSupported { entity: Edge, what: "a tangency of its torus
+and its cone with no closed-form locus" }`, the bulb's own blend beside its
+cone. The tour's run writes the file and does not read it back.
 ## Closed
 
 `geom_brep::coaxial_tangent` reads cone × torus, cone × sphere and

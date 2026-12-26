@@ -200,8 +200,8 @@ fn straight_joint_at_start(eps0: f64) -> Door {
         .and_then(|p| p.line_to(Point2::new(-2.0, 0.9 * eps0), t))
         .and_then(|p| p.angle(0.0, t))
         .and_then(|p| p.line(1.0, t))
-        .and_then(|p| p.continue_to(Point2::new(-0.5, 0.9 * eps0), t))
-        .and_then(|p| p.continue_to(Start.arrives_tangent(), t));
+        .and_then(|p| p.tangent().line_to(Point2::new(-0.5, 0.9 * eps0), t))
+        .and_then(|p| p.tangent().line_to(Start.arrives_tangent(), t));
     match closed {
         Ok(closed) => match crate::common::profile(vec![crate::common::pinned(closed)]).validate(t)
         {
@@ -225,7 +225,7 @@ fn straight_run(d: f64) -> Door {
         Open.at(Point2::new(0.0, 0.0))
             .angle(0.0, t)
             .and_then(|p| p.line(2.0, t))
-            .and_then(|p| p.fillet(0.5, t))
+            .and_then(|p| p.tangent().fillet(0.5, t))
             .and_then(|p| p.toward(0.0, 1.0, t))
             .and_then(|p| p.to(Point2::new(2.5 + d, 2.0), t))
             .and_then(|p| p.line_to(Start, t)),
@@ -362,7 +362,7 @@ const DRIVEN: &[Driven] = &[
                 Open.at(Point2::new(0.0, 0.0))
                     .angle(0.0, tol())
                     .and_then(|p| p.line(1.0, tol()))
-                    .and_then(|p| p.continue_to(Point2::new(2.0, 1.5 * e), tol())),
+                    .and_then(|p| p.tangent().line_to(Point2::new(2.0, 1.5 * e), tol())),
             )
         },
     },
@@ -376,7 +376,7 @@ const DRIVEN: &[Driven] = &[
                 Open.at(Point2::new(0.0, 0.0))
                     .angle(0.0, tol())
                     .and_then(|p| p.line(1.0, tol()))
-                    .and_then(|p| p.line(3.0 * e, tol())),
+                    .and_then(|p| p.tangent().line(3.0 * e, tol())),
             )
         },
     },
@@ -390,7 +390,7 @@ const DRIVEN: &[Driven] = &[
     Driven {
         id: "a junction's turn",
         gate: Gate::PathJunctionTurn,
-        lever: "if smooth, declare it: .tangent()",
+        lever: "if smooth, continue smoothly (`tangent`)",
         offers: false,
         run: |e| {
             path(
@@ -502,7 +502,7 @@ const DRIVEN: &[Driven] = &[
     Driven {
         id: "a stretch near a circle",
         gate: Gate::PathStretchRound,
-        lever: "write `arc_to` for a circular arc",
+        lever: "write an arc (`arc_to`) for a circular one",
         offers: true,
         run: |e| {
             stretched_arc(
@@ -613,6 +613,7 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::PathCornerReachArc, NO_FIXTURE),
     (Gate::PathDirectorNorm, NO_FIXTURE),
     (Gate::PathFilletRadius, NO_FIXTURE),
+    (Gate::PathFilletRunFull, NO_FIXTURE),
     (Gate::PathJunctionSide, NO_FIXTURE),
     (Gate::PathLineReach, READ_BACK),
     (Gate::PathEllipseSemiAxis, NO_FIXTURE),
@@ -620,6 +621,11 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::PathSeamArrivalLever, NO_FIXTURE),
     (Gate::PathSeamArrivalSide, NO_FIXTURE),
     (Gate::PathStretchFactor, EXACT),
+    (
+        Gate::PointInLoop,
+        "the question the containment rays answer: where none does the refusal is \
+         `RayCastingExhausted`, which carries no gate",
+    ),
     (Gate::RayAdvance, NO_FIXTURE),
     (Gate::RaySide, NO_FIXTURE),
     (
@@ -628,12 +634,16 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
          expression: no f64 door reads it (audit row F43; its refusal is \
          `recorded_directions`' `the_axis_is_signed_by_one_reading_and_an_undecided_sign_refuses`)",
     ),
-    (
-        Gate::SegmentDirectionSign,
-        "read outside the log at the least band, a choice between two sound spellings: \
-         it never refuses (audit row F43)",
-    ),
     (Gate::SegmentGap, NO_FIXTURE),
+    (
+        Gate::SegmentsMeet,
+        "the question a pair of segments is asked: its refusal carries the gate of the reading \
+         that was left undecided",
+    ),
+    (
+        Gate::SegmentsMeetHow,
+        "said beside the pair's answer, never read against a margin",
+    ),
 ];
 
 const EXACT: &str = "classified against the exact-order band, which no f64 margin lies inside";

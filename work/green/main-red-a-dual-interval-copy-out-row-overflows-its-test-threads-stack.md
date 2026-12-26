@@ -20,3 +20,5 @@ So the cost is to a local run at the plain dev profile: the row needs more than 
 ## A second row (2026-12-24, from PR 10471)
 
 `editor-core`'s `a_flush_pair_unions_over_a_box_interval::a_disc_standing_on_another_unions_over_a_box_on_its_turn` overflows the same way in a plain local debug build, on main at `1cc86ea66c` and on the PR alike. It aborts at 2,048 KiB, the default, and passes at 2,150 KiB, so it is green under the gate's 8 MiB.
+
+- 2026-12-24 (UX, landing PR 10701): **a second row, in editor-core, at the `ci` profile's opt levels and `RUST_MIN_STACK` unset.** `review_replay_switch_rows::a_dual_over_interval_stands_where_interval_stands` (slow set) aborts on the test's own thread at 1.5, 1.75 and 2 MiB on main `e8057299fb2`, and at 2 MiB with PR 10701, which passes it at 3 MiB. It is green where the 8 MiB is set. So a local run of the slow set needs the gate's `RUST_MIN_STACK=8388608` with every crate, and not only with `sweep`.

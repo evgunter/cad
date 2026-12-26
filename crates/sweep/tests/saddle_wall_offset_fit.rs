@@ -121,10 +121,12 @@ fn a_larger_factor_answers_where_the_cap_stopped_and_moves_no_fit() {
     }
     let (_, cert) = fit(past_the_cap, 2).expect("twice the cap is enough");
     assert!(cert.hull_sup <= past_the_cap, "{:e}", cert.hull_sup);
+    assert_eq!(cert.need.factor().get(), 2);
 
     let within = SADDLE_WALL_CAP_REACH * 2.0;
     let bits = |factor| format!("{:?}", fit(within, factor).expect("within the cap"));
     let at_1 = bits(1);
+    assert!(at_1.contains("need: WorkNeed { factor: 1 }"), "{at_1}");
     assert_eq!(at_1, bits(2));
     assert_eq!(at_1, bits(8));
 

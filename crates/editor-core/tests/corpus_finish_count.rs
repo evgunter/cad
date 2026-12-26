@@ -106,5 +106,14 @@ fn the_corpus_runs_its_pinned_count_of_finishes() {
 /// `f64` and so finished again: 365 -> 417, in the three documents whose
 /// checks offer one (die 71 -> 114, kitchen_sink 13 -> 20,
 /// revolves_on_one_axis 6 -> 8).
+/// Then a cut across a rounded edge no longer warns of its own crossing
+/// (PR 10277: a vertex the crossing minted takes no margin), so fewer
+/// coincidence cautions offer an edit to check: 417 -> 355, all in four
+/// die documents (die_composed_tour 69 -> 26, die_tool 21 -> 8, die_pips
+/// 6 -> 3, die_composed 7 -> 4).
+/// Then the coincidence door proves each asking row on its cut of the
+/// document and keeps the answer (PR 10773), and kitchen_sink's replays
+/// run five finishes more than its one replay did: 355 -> 360 (12 -> 17
+/// under the door: two splits, an extrude, a combine and a revolve).
 #[cfg(debug_assertions)]
-const PINNED: u64 = 417;
+const PINNED: u64 = 360;

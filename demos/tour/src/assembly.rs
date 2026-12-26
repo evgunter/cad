@@ -472,6 +472,7 @@ fn prism_part(
         Node::Extrude {
             profile: profile.into(),
             distance: pe(length, &scope),
+            slide: pncad::document::straight(),
         },
         tol,
     );

@@ -10,7 +10,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::shared::tol::band;
-use geom::{Curve3, Frame, HalfAngle, Radius, RingTorus, Surface};
+use geom::{ConeSlope, Curve3, Frame, Radius, RingTorus, Surface};
 use geom_brep::{
     CoaxialTangent, SectionError, coaxial_tangent, coaxial_tangent_circles, implicit_residual,
 };
@@ -25,7 +25,7 @@ fn at(x: f64, z: f64) -> Frame<f64> {
 fn cone(degrees: f64) -> Surface<f64> {
     Surface::Cone {
         frame: at(0.0, 0.0),
-        half_angle: HalfAngle::fixture(degrees.to_radians()),
+        slope: ConeSlope::fixture_half_angle(degrees.to_radians()),
     }
 }
 

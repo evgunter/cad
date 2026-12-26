@@ -325,7 +325,7 @@ fn the_general_rung_carries_through_its_door() {
         "a closed certified loop"
     );
     assert!(
-        matches!(c.carrier(), Curve3::Periodic(_)) && c.carrier().period().is_some(),
+        matches!(**c.carrier(), Curve3::Periodic(_)) && c.carrier().period().is_some(),
         "a closed fitted loop is a periodic cubic: {:?}",
         c.carrier().kind()
     );
@@ -522,7 +522,7 @@ fn every_other_pair_is_read_elsewhere() {
     };
     let cone = |apex: Point3<f64>, axis: Vec3<f64>, half: f64| Surface::Cone {
         frame: frame(apex, axis),
-        half_angle: geom::HalfAngle::fixture(half),
+        slope: geom::ConeSlope::fixture_half_angle(half),
     };
     let k = cone(Point3::new(0.0, 0.0, -3.0), z, 0.5);
     let through = cone(Point3::new(0.0, 0.0, -3.0), Vec3::new(1.0, 0.0, 0.0), 0.4);
@@ -1289,7 +1289,7 @@ fn a_tilted_plane_carries_its_loops_through_the_march() {
             assert!(
                 c.closed()
                     && c.certificate().is_some()
-                    && matches!(c.carrier(), Curve3::Periodic(_)),
+                    && matches!(**c.carrier(), Curve3::Periodic(_)),
                 "s {s}, h {h}: a closed certified loop"
             );
         }
@@ -1301,7 +1301,7 @@ fn a_tilted_plane_carries_its_loops_through_the_march() {
         square.components().len() == 2
             && square.components().iter().all(|c| c.closed()
                 && c.certificate().is_none()
-                && matches!(c.carrier(), Curve3::Circle(_))),
+                && matches!(**c.carrier(), Curve3::Circle(_))),
         "square to the axis, the closed form's two circles"
     );
 }
@@ -1489,7 +1489,7 @@ fn a_torus_at_a_placement_that_is_no_number_escalates_against_every_kind() {
         },
         Surface::Cone {
             frame: at(o),
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         },
         Surface::Torus {
             frame: at(o),
@@ -1608,7 +1608,7 @@ fn a_coaxial_tangency_on_a_torus_reads_its_coaxialitys_margin() {
         // Its wall passes a tube's radius from the tube's centre, 45° up.
         let cone = Surface::Cone {
             frame: frame(x, 0.5 * std::f64::consts::SQRT_2 - 2.0),
-            half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
         };
         let in_cone = Surface::Sphere {
             frame: frame(x, 0.5 * std::f64::consts::SQRT_2 - 1.0),
@@ -1616,7 +1616,7 @@ fn a_coaxial_tangency_on_a_torus_reads_its_coaxialitys_margin() {
         };
         let cone_on_axis = Surface::Cone {
             frame: frame(0.0, 0.5 * std::f64::consts::SQRT_2 - 2.0),
-            half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
         };
         for (name, other, torus) in [
             ("a ball on it", &ball, &torus),

@@ -79,17 +79,12 @@ fn arm(
     side: Sign,
     locus: Option<geom::Circle<f64>>,
 ) -> Result<CurvedEvent<f64>, BooleanError> {
-    let (u, v) = crate::query::edge_ends(x, edge);
     curved_face_arm(
         x,
         &mut y.clone(),
         Operand::A,
         x.proven_edge(edge),
-        u,
-        v,
         face,
-        point(x, u),
-        point(x, v),
         &glued((parent, face), side, locus),
         &mut ContactAcc::default(),
         band(),
@@ -814,6 +809,7 @@ fn a_reading_the_cover_rules_out_is_not_passed_over() {
             why: CrossWhy::Pose(PoseRefusal::Fault("the row's fault")),
         }],
         beside_ends: Vec::new(),
+        open_end: false,
     }));
     assert!(
         matches!(

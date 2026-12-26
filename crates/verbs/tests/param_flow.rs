@@ -33,9 +33,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeSet;
-use sweep::ExtrudeSide;
 
-use geom_core::{Affine3, Vec3};
+use geom_core::{Affine3, Vec2, Vec3};
 use sweep::Revolution;
 use sweep::blend::naming::BlendNaming;
 use topo::{Body, BooleanOp, SweepStrategy};
@@ -424,7 +423,7 @@ fn only_profile_operand_verbs_declare_a_profile_edge_source() {
 fn the_sweeps_flow_names_the_wall_family_their_records_mint() {
     let built = Extrude {
         distance: 1.0,
-        side: ExtrudeSide::Along,
+        slide: Vec2::new(0.0, 0.0),
     }
     .run_profile(&disc(0.5), tol())
     .expect("the disc extrudes");

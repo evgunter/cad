@@ -39,10 +39,11 @@
 //! shell is a typed kernel-bug error; a shell with NO section face
 //! (an uncut component) reads its own side (`shell_side`): its
 //! vertices' cached sides, then its curved edges'.
-//! A shell consisting **only** of section faces bounds no volume. The
-//! join's zero-area check refuses every area section that could make
-//! one, so such a shell is a kernel defect, refused loudly
-//! ([`SplitFinishError::DegenerateSide`]).
+//! A shell consisting **only** of section faces bounds no volume. No
+//! area section makes one: the join keeps the sections whose loops bound
+//! something, and each such loop's turn is read before the sweep
+//! ([`section_loops::loop_sense`]). So such a shell is a kernel defect,
+//! refused loudly ([`SplitFinishError::DegenerateSide`]).
 //!
 //! # Each side's half-space
 //!
@@ -270,6 +271,11 @@ pub struct SplitResult<T: crate::props::AtRestPolicy> {
     /// the operand edges ON the plane its slits lie over), in the
     /// operand's keys ([`crate::coincidence`]).
     pub coincidences: Vec<crate::Coincidence>,
+    /// What each side's gate decided of the cells the cut made on it,
+    /// against the side's other pieces ([`crate::MadeRead`]), above then
+    /// below, in the side's keys. A side's record cites a row of these by
+    /// its place after [`Self::coincidences`], the above side's first.
+    pub made: [crate::MadeRead; 2],
 }
 
 /// The operand's contact records carried onto the split's two sides
@@ -814,12 +820,13 @@ impl<T: crate::props::AtRestPolicy> SplitResult<T> {
 #[derive(Debug)]
 pub struct SplitNaming {
     /// The section faces each side keeps, with their side, in section
-    /// completion order (the join's sweep order and its per-face line
-    /// order are recorded predicate verdicts, so the position is a
-    /// function of the verdict vector — N4's covariance). A section
-    /// polygon nested as a ring of another (`section_loops::nest`) has
-    /// no face of its own and no row; the face that took it as a ring
-    /// keeps its own row.
+    /// completion order. The join takes its pairs face by face, in the order
+    /// the reduction's records first reach the faces, and each face's along
+    /// its section, by recorded predicate verdicts: so the position is a
+    /// function of the operand's arenas and the verdict vector (N4's
+    /// covariance). A section polygon nested as a ring of another
+    /// (`section_loops::nest`) has no face of its own and no row; the face
+    /// that took it as a ring keeps its own row.
     pub sections: Vec<(FaceKey, PlaneSide)>,
     /// Chord-mef fragment rows: `(new face, divided-from face)` in
     /// mint order, call-time keys ([`crate::chord_join`]'s `ChordJoiner`
@@ -864,7 +871,7 @@ pub struct SplitNaming {
     /// them (`docs/DESIGN.md`, maximal edges).
     pub edge_joins: Vec<(PlaneSide, crate::boolean::EdgeJoin)>,
     /// Killed edge → the edge it was split from, for each edge a side's
-    /// join killed that held a `SplitEdge` record: a kill takes its
+    /// merge or join killed that held a `SplitEdge` record: a kill takes its
     /// edge's birth record with it, and this is the lineage a joined
     /// edge's cover is read through to the operand edges it lies along.
     /// A copy of the records as they stood before the kills, not a list
@@ -872,6 +879,12 @@ pub struct SplitNaming {
     /// ([`crate::provenance::Provenance::SplitEdge`] says why a copy is
     /// as acyclic as the records).
     pub joined_lineage: std::collections::BTreeMap<crate::entity::EdgeKey, crate::entity::EdgeKey>,
+    /// Killed vertex → the edge its `SplitEdge` record says it was minted
+    /// on, for each vertex a side's merge or join killed that held one: its
+    /// copy on the other side can outlive it, and is a crossing of that
+    /// edge.
+    pub killed_crossings:
+        std::collections::BTreeMap<crate::entity::VertexKey, crate::entity::EdgeKey>,
     /// The coplanar merges each side ended with
     /// ([`Body::merge_coplanar_faces`], [`end_maximal`]), in group
     /// order, with the side whose body they were made on: each group's
@@ -945,7 +958,7 @@ impl SplitNaming {
         split_from: &std::collections::BTreeMap<crate::entity::EdgeKey, crate::entity::EdgeKey>,
         joins: Vec<crate::boolean::EdgeJoin>,
     ) {
-        crate::boolean::edge_join::record_killed_lineage(
+        crate::lineage::record_killed_lineage(
             &mut self.joined_lineage,
             split_from,
             joins.iter().map(|j| j.gone),
@@ -1045,7 +1058,14 @@ pub(super) fn end_maximal<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<(), SplitFinishError> {
     // Taken before the kills, which drop it (`SplitNaming::joined_lineage`).
-    let split_from = crate::boolean::edge_join::split_records(body);
+    let split_from = crate::lineage::split_records(body);
+    let crossed: Vec<(crate::entity::VertexKey, crate::entity::EdgeKey)> = body
+        .vertices()
+        .filter_map(|(v, _)| match body.vertex_provenance_of(v) {
+            Some(crate::provenance::Provenance::SplitEdge { edge }) => Some((v, *edge)),
+            _ => None,
+        })
+        .collect();
     let merged = body
         .merge_coplanar_faces(tol)
         .map_err(|error| match error {
@@ -1075,6 +1095,23 @@ pub(super) fn end_maximal<T: Decide + crate::props::AtRestPolicy>(
             error: crate::MergeCoplanarError::of_kept_boundary(&boundary, refusal),
         })?;
     }
+    // A section loop that meets a wall's wrap edge at one vertex can leave
+    // that edge between two faces of the wall. The merge reads the flag to
+    // glue across it, and one it leaves comes to rest as an ordinary image.
+    body.rest_parted_wrap_edges(tol)?;
+    naming.killed_crossings.extend(
+        crossed
+            .into_iter()
+            .filter(|&(v, _)| body.get_vertex(v).is_none()),
+    );
+    crate::lineage::record_killed_lineage(
+        &mut naming.joined_lineage,
+        &split_from,
+        merged
+            .groups
+            .iter()
+            .flat_map(|g| g.killed_edges.iter().copied()),
+    );
     naming
         .merge_groups
         .extend(merged.groups.into_iter().map(|g| (side, g)));
@@ -1156,6 +1193,7 @@ impl Default for SplitNaming {
             edge_copies: crate::lineage::EdgeCopies::new(crate::lineage::LineageRows::EdgeCopies),
             edge_joins: Default::default(),
             joined_lineage: Default::default(),
+            killed_crossings: Default::default(),
             merge_groups: Default::default(),
             merge_skipped: Default::default(),
             islands: Default::default(),
@@ -1417,9 +1455,7 @@ pub enum SplitFinishError {
     /// Which way a section loop turns about its chart normal is not
     /// read, so neither is the section face's material side (`unread`),
     /// or (`None`) the loop encloses nothing or carries an edge the
-    /// winding does not read. The split's carrier gate admits only line,
-    /// circle and ellipse edges, so every section edge is one the
-    /// winding reads.
+    /// winding does not read (`crate::loop_winding::Unwound`).
     SectionWindingUndecided {
         /// The null face the section loop bounds.
         face: FaceKey,
@@ -1561,6 +1597,9 @@ pub enum SplitFinishError {
         error: crate::MergeCoplanarError,
     },
 }
+
+/// What helps where a piece is too small for its volume's sign to be read.
+const SMALL_PIECE_RECOURSE: &str = "Recourse: move the split plane so that the piece is larger";
 
 impl SplitFinishError {
     /// **A side its finish refused**: the escalation it is where every
@@ -1775,12 +1814,7 @@ impl SplitFinishError {
                     return geom_brep::recourse::undecided_at(
                         &diag,
                         format_args!("{question}{at_station}"),
-                        at.map(|at| {
-                            geom_brep::recourse::not_yet(
-                                geom_brep::recourse::RefusedArm::Undecided(&diag),
-                                at,
-                            )
-                        }),
+                        at.and_then(|at| escalation.limit_ending(at)),
                     )
                     .fmt(f);
                 }
@@ -1936,13 +1970,27 @@ impl SplitFinishError {
                     escalation.recourse(),
                 )
                 .fmt(f),
-            Self::ResultNotAtRest { side, findings } => write!(
-                f,
-                "the piece on the {} side of the plane is not a finished body, so no body is \
-                 returned: {}",
-                side.word(),
-                read_at(findings, at)
-            ),
+            Self::ResultNotAtRest { side, findings } => {
+                write!(
+                    f,
+                    "the piece on the {} side of the plane is not a finished body, so no body is \
+                     returned: ",
+                    side.word()
+                )?;
+                match findings.as_slice() {
+                    // The operand's own sign was read, so what a curved
+                    // face's quadrature does not reach is how small the
+                    // plane left the piece, and the plane is a lever.
+                    [
+                        crate::ValidationError::VolumeSignUnresolved {
+                            limit: limit @ crate::props::SignLimit::Quadrature,
+                            volume,
+                            ..
+                        },
+                    ] => limit.unread_volume(f, *volume, SMALL_PIECE_RECOURSE),
+                    _ => write!(f, "{}", read_at(findings, at)),
+                }
+            }
             Self::CellOffItsSide {
                 side,
                 cell,
@@ -2109,6 +2157,7 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
         edge_copies,
         edge_joins: Vec::new(),
         joined_lineage: Default::default(),
+        killed_crossings: Default::default(),
         merge_groups: Vec::new(),
         merge_skipped: Vec::new(),
         islands: Vec::new(),
@@ -2251,10 +2300,6 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
     for face in section_faces {
         describe_section_boundary(&mut body, face, band, tol)?;
     }
-    // A section loop that meets a wall's wrap edge at one vertex can
-    // leave that edge between two faces of the wall; it comes to rest
-    // as an ordinary image there.
-    body.rest_parted_wrap_edges(tol)?;
 
     // ---- Distribution: movefac every shell of the solid. ----
     let shells: Vec<ShellKey> = body
@@ -2696,13 +2741,15 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
             .wedge_reach([face, other_face], carrier, interval, band);
         let reach = reach_read.bounds();
         let witness = draft.witness;
+        let tangent =
+            geom_brep::Station::on(carrier, geom::mid_param(interval.0, interval.1)).tangent();
         let undescribed = |failure| SplitFinishError::Undescribed { edge, failure };
         let seam_face = |h, surface| {
             crate::pcurves::seam_face(body, h, surface, existing.as_ref(), band)
                 .ok_or(undescribed(crate::EdgeDescribeFailure::Unplaced))
         };
         let faces = [seam_face(he, surf_self)?, seam_face(mate, surf_other)?];
-        match crate::pcurves::seam_reading(faces, witness, reach, band) {
+        match crate::pcurves::seam_reading(faces, witness, Some(tangent), reach, band) {
             Ok(geom_brep::DihedralClass::Transverse) => {
                 let carrier = draft.span().0.kind();
                 let drafted = crate::pcurves::seam_intersection(
@@ -4753,5 +4800,40 @@ mod half_space_rows {
         assert_eq!(side, PlaneSide::Above);
         assert_eq!(cell, EntityId::Face(cap), "the cap, past its rim plane");
         assert!(matches!(reading, HalfSpaceReading::Reach), "{reading:?}");
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod span_ending_rows {
+    use geom_brep::recourse::Reading;
+    use geom_brep::{SpanCap, WedgeEscalation, WedgeRung};
+    use geom_core::{Band, Indeterminate, KERNEL_LIMIT_RECOURSE, MarginDiag, NOT_YET_ENDING};
+
+    use super::SplitFinishError;
+    use crate::entity::EdgeKey;
+
+    /// **A wedge whose span's cap ran out ends on the kernel's limit, and one
+    /// no bound reads on no way through yet.** Mutant: the spent arm taken
+    /// out.
+    #[test]
+    fn a_spent_span_ends_on_the_kernels_limit() {
+        let diag = Indeterminate {
+            margin: MarginDiag::value(-0.5),
+            band: Band::new(1e-9, 1e-8).unwrap(),
+            predicate: Some(geom_brep::WedgeChartRead::Span.erased()),
+            terminal_sliver: false,
+        };
+        for (escalation, ending) in [
+            (
+                WedgeEscalation::spent(diag, SpanCap::Halvings),
+                KERNEL_LIMIT_RECOURSE,
+            ),
+            (WedgeEscalation::at(WedgeRung::Span, diag), NOT_YET_ENDING),
+        ] {
+            let edge = EdgeKey::default();
+            let text = SplitFinishError::WedgeEscalated { edge, escalation }.render(Reading::Build);
+            assert!(text.ends_with(ending), "{text}");
+        }
     }
 }

@@ -1302,7 +1302,7 @@ mod tests {
         let apex = Point3::new(1.0, 2.0, 3.0);
         let cone = geom::Surface::Cone {
             frame: geom::Frame::new(apex, axis, Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(half),
+            slope: geom::ConeSlope::fixture_half_angle(half),
         };
         // Slants from the apex, signed by nappe: the rims, and the circle.
         for (rims, s) in [((1.0, 4.0), 1.5), ((-4.0, -1.0), -1.5), ((0.0, 4.0), 1.5)] {

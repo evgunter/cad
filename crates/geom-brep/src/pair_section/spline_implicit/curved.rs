@@ -146,7 +146,8 @@ pub(super) fn section(
         Sweep::Declined(declined) => {
             let out = super::Whole::read(reading, |r| {
                 r.all().map_err(super::super::whole_reading_refused)
-            })?;
+            })
+            .inspect_err(|_| declined.rests())?;
             super::never_empty_in_band(&out, declined, (pose.net(), &form), band)?;
             let partner = Bracketed {
                 surface: &partner,
