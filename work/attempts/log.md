@@ -708,3 +708,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **PR 11280, the cure of PR 10525's red, is open and out for its one full review**, frozen at d9ff7c72eb. No wrong side was found; over whole questions 15,600 members, none apart. It costs 220 clean boxes against 285 on rays made to hit thin corners, and nothing on 10525's own draw.
 - BORDERS' PR 11206 is on main, so the debug panic of PR 11053 is a red there now, under two rows; the ladders lane's cure closes both. What a build without debug assertions answers is being run here.
+
+2026-12-26, 00:28Z
+
+- **The debug panic of PR 11053 hides no wrong body.** With that one assertion taken out of main 816dc7d28a3, a pipe, a cup, a cone and a rod less a round pin have the volume of a quadrature within 2e-7, at every seam. So its two rows are P1; the ladders lane has the cure since 00:23Z (its queue had gone unread since 20:57Z), and the assertion alone may land first. Whether the same rung is read rightly over a box of parameters is still open.
+- **PR 11268, the ladders' group 3 in the census, is out for its one full review**, frozen at ace478667e4. Group 4's plan is approved, in three PRs, after PR 11125.
