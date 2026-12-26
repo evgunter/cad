@@ -18,7 +18,7 @@ use crate::blocks::block;
 use crate::fixture::{self, on_pool};
 use editor_core::{
     Bodies, CancelToken, DocEdit, DocRef, EvalOptions, Evaluation, Halted, Node, Owed, PriorRun,
-    ProfileDoc, RecipeNodeId, Rehearsal, SlotId, Underway, evaluate_seen,
+    ProfileDoc, RecipeNodeId, Rehearsal, RunWatch, SlotId, Underway, evaluate_seen,
 };
 use geom_core::Tol;
 
@@ -193,7 +193,7 @@ fn review_what_is_shown_as_nodes_settle_is_the_finished_runs() {
                 None,
                 &CancelToken::new(),
                 &opts,
-                &seen,
+                &RunWatch::telling(&seen),
                 Tol::witness(),
             )
         });
@@ -539,7 +539,7 @@ fn review_two_readers_of_one_assembly_record_alike_whichever_ran_first() {
             None,
             &CancelToken::new(),
             &opts,
-            &seen,
+            &RunWatch::telling(&seen),
             Tol::witness(),
         )
     });

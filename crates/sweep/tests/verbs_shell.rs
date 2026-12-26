@@ -935,7 +935,7 @@ fn lipped_volume(foot: f64, brim: f64, rise: f64, t: f64) -> f64 {
 /// about `2t`; at `t = 0.1`, a lip `0.1` wide at its foot rising to
 /// `0.3` (leaning back over the top, so the moved top reaches forward
 /// under it) is one. Its moved section inverts, and the offset door
-/// refuses the edge whose parameter then runs backwards, before the
+/// refuses the edge whose corners then pass each other, before the
 /// tilted read runs. A lip `0.5` wide at its foot, leaning the same way,
 /// keeps its walls apart, and the read, which now takes the adjacent
 /// top and front less their common edges, lets it build to its closed
@@ -951,11 +951,15 @@ fn an_adjacent_pair_crossing_away_from_its_edge_refuses_at_the_offset_door() {
         geom_core::WorkAllowance::ONE,
     )
     .expect_err("a lip 0.1 wide cannot hold two 0.1 walls");
+    // The lip's top and its end both run out at that edge, so neither is
+    // named.
     assert!(
-        matches!(e, ShellError::Face { .. })
-            && e.render(geom_brep::recourse::Reading::Build)
-                .contains("runs backwards"),
-        "the moved lip inverts an edge at the offset door, got {e_at}",
+        matches!(&e, ShellError::Face { error, .. }
+        if matches!(**error, topo::ReplaceFaceError::MovedCornersPass {
+            cause: topo::PassCause::Unnamed,
+            ..
+        })),
+        "two corners of the lip pass each other at the offset door, got {e_at}",
         e_at = e.render(geom_brep::recourse::Reading::Build)
     );
     let hollow = topo::shell(
@@ -2059,10 +2063,7 @@ fn a_hex_prism_with_a_coaxial_bore_hollows_to_its_closed_form() {
         .expect("a bored hexagon validates");
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the bored hex prism extrudes")
@@ -2112,10 +2113,7 @@ fn assert_extrusion_hollows_axially(
         .unwrap_or_else(|e| panic!("{what}: the profile validates: {e:?}"));
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap_or_else(|e| panic!("{what}: extrudes: {e:?}"))
@@ -3258,10 +3256,7 @@ fn holed_box(side: f64, bore: f64, h: f64) -> Body<f64> {
     .expect("a square with a square hole is a valid profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the holed square extrudes")

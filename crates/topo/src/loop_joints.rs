@@ -369,6 +369,9 @@ fn wedge_of<T: crate::props::AtRestPolicy>(
     let class =
         crate::edge_wedge::edge_wedge_fold_class(body, edge, band).ok_or(NoJoint::Unread)?;
     match (stored, class) {
+        // A stored tangency, and a row or a crossing of the two walls, which
+        // tells where the edge lies and not how they meet there: the walls of
+        // a drawn cusp are described by any of the three.
         (_, C::End { .. }) => Err(NoJoint::Cusp),
         (true, C::Lamina) => Err(NoJoint::Undecided(class)),
         (true, _) => Ok((LoopJointKind::Tangent, JointRead::Stored)),

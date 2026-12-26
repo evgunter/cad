@@ -80,8 +80,8 @@ fn cylinder_step() -> String {
 ///
 /// Both routes below make the eccentric-anomaly `atan2` answer NaN.
 /// Without the refusal each reaches the adoption gate instead and is
-/// declined there as `Adoption { attempts: [.. ParamSpan Indeterminate
-/// ..] }`, which names an interval span rather than the vertex data
+/// declined there as an `Adoption` over a `ParamSpan` in band, which
+/// names an interval span rather than the vertex data
 /// that is actually wrong.
 #[test]
 fn a_conic_self_loop_with_a_nonfinite_angle_refuses_typed() {
@@ -242,5 +242,30 @@ fn a_distance_that_overflows_offers_no_epsilon() {
     );
     for absent in ["NaN", " inf", "≥", ", ,"] {
         assert!(!text.contains(absent), "{absent:?}: {text}");
+    }
+}
+
+/// The edge-free sphere's import mints its poles and meridian past the
+/// greatest id in the file, so an id with no room above it refuses
+/// typed, naming that id, rather than overflowing the count or minting
+/// onto it.
+#[test]
+fn an_entity_id_with_no_room_above_it_refuses_typed() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/freecad/sphere.step"
+    );
+    let text = std::fs::read_to_string(path).unwrap();
+    let (data, trailer) = text.rsplit_once("ENDSEC;").unwrap();
+    for greatest in [u64::MAX, u64::MAX - 1] {
+        let hostile =
+            format!("{data}#{greatest} = CARTESIAN_POINT('',(0.,0.,0.));\nENDSEC;{trailer}");
+        match import_step(&hostile, &ImportOptions::default(), Tol::witness()) {
+            Err(StepImportError::MalformedRecord { id, expected }) => {
+                assert_eq!(id, greatest, "the refusal names the id");
+                assert!(expected.contains("below 2^63"), "{expected}");
+            }
+            other => panic!("#{greatest} must refuse typed, got {other:?}"),
+        }
     }
 }

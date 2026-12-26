@@ -51,3 +51,14 @@ certifies late (9056's `A ∖ B`) from a touch that never resolves (the
 graze, the far corner), so that the walk could stop on that rather than
 on depth? Typing such a pair stuck is
 `work/embedcone/a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget.md`'s.
+
+## What it costs a PR (BYPIECE, 2026-12-25)
+
+A PR whose diff selects these rows waits on them in its gate. In PR 10999's
+slow-set job (29 minutes of tests, 218 rows), four rows took 10 to 19
+minutes each and decided its length:
+`tongue_rows::*::a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded`
+(1,123 s at f64, 984 s at Interval) and
+`near_run_bodies::*::a_part_within_the_band_of_the_other_face_refuses_by_name`
+(635 s and 628 s). The next longest took 214 s. That is past the
+25 minutes that a PR on topo may take.

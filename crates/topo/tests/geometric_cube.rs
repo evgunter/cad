@@ -163,10 +163,10 @@ fn wrong_cache_is_rejected_at_attachment() {
     let edges_before = body.edges().count();
     let mut spec =
         EdgeCurveSpec::line_between(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
-    spec.carrier = Curve3::line(
+    spec.carrier = geom_brep::StatedCurve::new(Curve3::line(
         Point3::new(0.0, 100.0 * eps, 0.0),
         geom_core::UnitVec3::exact_x(),
-    );
+    ));
     let err = body
         .mev(
             MevSite::Lone {
@@ -395,10 +395,10 @@ fn a_minted_chords_refusal_names_the_minted_edge() {
         .unwrap();
     let mut chord =
         EdgeCurveSpec::line_between(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
-    chord.carrier = Curve3::line(
+    chord.carrier = geom_brep::StatedCurve::new(Curve3::line(
         Point3::new(0.0, 100.0 * eps, 0.0),
         geom_core::UnitVec3::exact_x(),
-    );
+    ));
     let err = body
         .mef(
             MefSite::Chords {
@@ -455,7 +455,7 @@ fn totality_no_panics_on_poison_inputs() {
     ));
     let mut spec =
         EdgeCurveSpec::line_between(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
-    spec.carrier = geom::test_support::poisoned_nurbs_segment();
+    spec.carrier = geom_brep::StatedCurve::new(geom::test_support::poisoned_nurbs_segment());
     // The poisoned net bounds no region: the edge has no cover, and the
     // session box refuses it first, by that cause.
     assert!(matches!(
@@ -542,6 +542,7 @@ fn every_structural_door_judges_orientation_at_any_scalar() {
         // Raw door: the measured body is an inside-out cube at a dual, read beside tier 3's refusal of it (NegativeVolume).
         topo::test_support::measure_unvalidated_structural(&d_inverted, tol)
             .expect("the closed form computes a volume at a dual")
+            .closed
             .volume
             .value
             < 0.0,

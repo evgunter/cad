@@ -725,6 +725,18 @@ const CORPUS: &[(&str, Disposition)] = &[
         Pass(1, 1, 6, 12, 8),
     ),
     (
+        "tests/fixtures/doubling/far_rim.step",
+        Refused("(step_import::Reading::EdgeOnDescription)"),
+    ),
+    (
+        "tests/fixtures/doubling/short_edge_beside_long.step",
+        Refused("(step_import::Reading::EdgeOnDescription)"),
+    ),
+    (
+        "tests/fixtures/doubling/short_edge_alone.step",
+        Refused("(step_import::Reading::EdgeOnDescription)"),
+    ),
+    (
         "tests/fixtures/doubling/shared_rim.step",
         Refused("(step_import::Reading::EdgeOnDescription)"),
     ),
@@ -739,6 +751,19 @@ const CORPUS: &[(&str, Disposition)] = &[
     (
         "tests/fixtures/doubling/doubled_back.step",
         Refused("whose printed curve runs back along it at its middle"),
+    ),
+    // -- tests/fixtures/uneven-weights/ ------------------------------
+    // A prism whose rim dips (`a_rim_on_uneven_weights_that_dips_is_never_sound`).
+    (
+        "tests/fixtures/uneven-weights/rim_below_its_corner.step",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    // -- tests/fixtures/flat-foot/ -----------------------------------
+    // A prism whose rim touches a plate twice
+    // (`a_rim_that_comes_back_to_the_plate_is_never_sound`).
+    (
+        "tests/fixtures/flat-foot/rim_back_on_the_plate.step",
+        Pass(1, 1, 6, 12, 8),
     ),
     // -- tests/fixtures/retimed-seam/ --------------------------------
     // The nonuniform loft with one seam straight on a re-timed column
@@ -1018,7 +1043,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/openbot/glue_connector_bottom.step",
-        Refused("a tangency of its cone and its plane with no closed-form locus"),
+        Pass(1, 1, 10, 22, 14),
     ),
     (
         "tests/fixtures/wild/openbot/glue_connector_top_A.step",
@@ -1036,7 +1061,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/foxtrot/abstract_pca.step",
-        Refused("is an unrecorded contact"),
+        Pass(2, 2, 9, 15, 10),
     ),
     (
         "tests/fixtures/wild/framework/13_5_hinge_l_assy.stp",

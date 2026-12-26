@@ -17,7 +17,10 @@ use profile::{ProfileLoop, RawLoop};
 use sweep::Section;
 use sweep::test_support::{brick, finished, stacked_at};
 use topo::splitting::WallSectionFault;
-use topo::{AtRestBody, SplitError, SplitReduceError, SplitResult};
+use topo::{
+    AtRestBody, Cell, CensusContact, ContactRecords, SplitError, SplitReduceError, SplitResult,
+    ValidationError,
+};
 
 /// Three stations' radii, at `z = 0, 1, 2`: a belly, and a waist.
 const BELLY: [f64; 3] = [1.0, 1.4, 1.0];
@@ -73,11 +76,16 @@ impl Loft {
             loops
         };
         let sections: Vec<Section> = self.radii.iter().enumerate().map(station).collect();
-        let body =
-            sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), self.degree, tol())
-                .expect("the loft builds")
-                .body
-                .into_body();
+        let body = sweep::loft_body::<f64>(
+            &sections,
+            &stacked_at(&[0.0, 1.0, 2.0]),
+            &sweep::LoftMatch::InOrder,
+            self.degree,
+            tol(),
+        )
+        .expect("the loft builds")
+        .body
+        .into_body();
         finished("the loft", body, tol())
     }
 
@@ -369,10 +377,16 @@ fn knotted() -> AtRestBody<f64> {
             vec![square]
         })
         .collect();
-    let body = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0, 3.0]), 2, tol())
-        .expect("the loft builds")
-        .body
-        .into_body();
+    let body = sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0, 3.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    )
+    .expect("the loft builds")
+    .body
+    .into_body();
     finished("the loft", body, tol())
 }
 
@@ -484,11 +498,16 @@ fn a_leaning_wall_cut_a_few_eps_from_its_knot_is_two_halves() {
             vec![square]
         })
         .collect();
-    let body =
-        sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0, 3.0, 4.0]), 2, tol())
-            .expect("the loft builds")
-            .body
-            .into_body();
+    let body = sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0, 3.0, 4.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    )
+    .expect("the loft builds")
+    .body
+    .into_body();
     let loft = finished("the loft", body, tol());
     let volume = |body: &AtRestBody<f64>| {
         topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
@@ -562,27 +581,60 @@ fn two_frusta_cut_across_along_and_at_their_ring_are_two_halves() {
 /// is read on their own charts.
 ///
 /// Where both leave it to one side with the material round them, a waist's
-/// ring, the plane cuts and that side's two pieces touch along the ring.
-/// *Not yet*: the gate at rest does not read a spline wall's side of an edge
-/// two pieces share, so the split refuses there, as the boolean does
-/// (`work/sectarms/two-pieces-that-touch-along-a-spline-walls-edge-are-not-read-at-rest.md`).
+/// ring, the plane cuts, and that side is two solids that touch along the
+/// ring, as a prism over the same outline is. *Not yet*: a block that takes
+/// the same side refuses
+/// (`work/sectarms/a-boolean-with-a-spline-edge-in-the-others-face-reads-no-normal.md`).
 #[test]
-fn a_plane_holding_a_ring_edge_cuts_the_narrowing_and_only_touches_the_belly() {
+fn a_plane_holding_a_ring_edge_cuts_or_only_touches() {
     let x = Vec3::new(1.0, 0.0, 0.0);
     let at_the_ring = (Point3::new(1.0, 0.0, 0.0), x);
     halves(NARROWING, at_the_ring);
     let touched = split(&FRUSTA.body(), (Point3::new(1.4, 0.0, 0.0), x)).unwrap();
     assert!(touched.above.body().is_none() && touched.below.body().is_some());
-    let pinched = split(&PINCHED.body(), at_the_ring);
-    let Err(SplitError::Finish(topo::splitting::SplitFinishError::ResultNotAtRest {
-        side: topo::splitting::PlaneSide::Above,
-        findings,
-    })) = &pinched
-    else {
-        panic!("two pieces above touch along the ring: {pinched:?}")
+    let [above, below] = halves(PINCHED, at_the_ring);
+    assert_eq!((above.solids().count(), below.solids().count()), (2, 1));
+}
+
+/// **Two pieces that overlap along a spline edge are refused**: the two
+/// that touch along a waist's ring, turned to voids of a block, leave the
+/// block's own material on both sides of the ring, round one piece and
+/// round the other, so its wedges there overlap.
+#[test]
+fn pieces_that_overlap_along_a_spline_edge_are_refused() {
+    let at_the_ring = (Point3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
+    let [pieces, _] = halves(PINCHED, at_the_ring);
+    let mut voided = brick::<f64>((0.0, 3.0), (-3.0, 3.0), (-1.0, 3.0), tol());
+    let (solid, _) = voided.solids().next().expect("the block's solid");
+    let evidence = topo::VoidEvidence {
+        shells: pieces
+            .shells()
+            .map(|(s, _)| (s, topo::VoidContainment::Probed(topo::SolidContainment::In)))
+            .collect(),
     };
-    let told = format!("{findings:?}");
-    assert!(told.contains("CoincidentWedgesOverlapUndecided"), "{told}");
+    let solids = vec![solid; pieces.solids().count()];
+    topo::insert_voids(&mut voided, &solids, (*pieces).clone(), &evidence).expect("two voids");
+    let sides = |held: &ContactRecords| {
+        topo::validate_pseudomanifold(&voided, held, tol()).expect_err("the ring")
+    };
+    let along_the_ring = sides(&ContactRecords::default())
+        .iter()
+        .filter_map(|e| match e {
+            ValidationError::UnrecordedContact {
+                contact: CensusContact::EdgeEdgeOverlap { a, b },
+                ..
+            } => Some((Cell::Edge(*a), Cell::Edge(*b))),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(along_the_ring.len(), 1, "the ring's two edges");
+    let found = sides(&topo::test_support::records(&voided, along_the_ring));
+    assert!(
+        found
+            .iter()
+            .any(|e| matches!(e, ValidationError::CoincidentWedgesOverlap { .. })),
+        "{found:?}"
+    );
 }
 
 /// A plane through a corner cuts the two walls that meet there and touches
@@ -643,10 +695,16 @@ fn a_half_is_cut_again_across_its_cap() {
     held(&again, want, "the half cut again");
 }
 
+/// **Along two corner edges**, which the plane `x + y = 0` holds whole.
+#[test]
+fn a_barrel_cut_along_two_corner_edges_is_two_halves() {
+    for loft in [BARREL, FRUSTA] {
+        halves(loft, (Point3::origin(), Vec3::new(1.0, 1.0, 0.0)));
+    }
+}
+
 /// **What still refuses, by name**, each as the boolean refuses the same
 /// cut:
-/// - a plane that holds a spline edge whole (the barrel's two corner edges
-///   in `x + y = 0`), at a wall's side of the plane at the edge's end;
 /// - a plane whose section closes inside a wall, meeting none of its
 ///   edges (a round loft near its belly), at the wall.
 ///
@@ -654,16 +712,6 @@ fn a_half_is_cut_again_across_its_cap() {
 /// a wall, at the finish.
 #[test]
 fn the_cuts_that_refuse_do_so_by_name() {
-    let square = BARREL.body();
-    let got = split(&square, (Point3::origin(), Vec3::new(1.0, 1.0, 0.0)));
-    assert!(
-        matches!(
-            got,
-            Err(SplitError::Reduce(SplitReduceError::SliverSector { .. }))
-        ),
-        "the plane holds two edges: {:?}",
-        got.err()
-    );
     let got = split(
         &ROUND.body(),
         (Point3::new(0.92, 0.92, 1.0), Vec3::new(1.0, 1.0, 0.0)),

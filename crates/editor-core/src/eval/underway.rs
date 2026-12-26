@@ -8,7 +8,7 @@
 //! settled ([`Underway::reads`]).
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use geom_core::Decide;
 
@@ -25,7 +25,7 @@ use crate::node::RecipeNodeId;
 /// **A run that has not finished**: one still going, as its caller is
 /// shown it ([`super::evaluate_seen`]), or one that stopped short
 /// ([`Self::halted`]). It does not change once handed out, and cloning it
-/// copies no result.
+/// copies nothing ([`RunWatch`] says what a run pays for one that is kept).
 ///
 /// Handed on as a prior, it serves what it settled, and a stopped one
 /// what the runs before it left, each at its own keys.
@@ -182,7 +182,7 @@ pub(super) struct Of<T: topo::AtRestPolicy + Decide> {
     /// Where the member budget ran out, and the nodes it leaves unrun.
     pub(super) exhausted: Option<(Halted, BTreeSet<RecipeNodeId>)>,
     pub(super) env: crate::expr::VarEnv<T>,
-    pub(super) reads: Arc<BTreeMap<crate::VarId, (RecipeNodeId, u8)>>,
+    pub(super) reads: Arc<super::OutputPorts>,
     pub(super) sourced: Arc<BTreeMap<crate::VarId, (RecipeNodeId, u8)>>,
     pub(super) spaces: Arc<BTreeMap<RecipeNodeId, crate::VarId>>,
     pub(super) sym_table: Option<u64>,
@@ -213,6 +213,7 @@ struct Progress<T: topo::AtRestPolicy + Decide> {
 
 impl<T: topo::AtRestPolicy + Decide> Clone for Progress<T> {
     fn clone(&self) -> Self {
+        super::counters::run_copy();
         Self {
             of: Arc::clone(&self.of),
             nodes: self.nodes.clone(),
@@ -225,6 +226,129 @@ impl<T: topo::AtRestPolicy + Decide> Clone for Progress<T> {
             parts: Arc::clone(&self.parts),
             unreached: self.unreached.clone(),
         }
+    }
+}
+
+/// **Where a run is looked at while it goes on**
+/// ([`super::evaluate_seen`]), from any thread.
+///
+/// The run is kept here, and steps on in place. A state that somebody took
+/// and still holds is copied at the run's next step, so what a run pays for
+/// being watched grows with the looks taken, and a step after which nobody
+/// looked costs nothing.
+pub struct RunWatch<'a, T: topo::AtRestPolicy + Decide> {
+    at: Mutex<Watched<T>>,
+    told: Option<Told<'a, T>>,
+}
+
+/// What is told of every step of a run.
+type Told<'a, T> = &'a (dyn Fn(&Underway<T>) + Sync);
+
+struct Watched<T: topo::AtRestPolicy + Decide> {
+    /// The run, from its start to its end.
+    run: Option<Underway<T>>,
+    /// Whether it went a step since the last look.
+    stepped: bool,
+}
+
+impl<T: topo::AtRestPolicy + Decide> Default for RunWatch<'_, T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<T: topo::AtRestPolicy + Decide> core::fmt::Debug for RunWatch<'_, T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self { at: _, told } = self;
+        f.debug_struct("RunWatch")
+            .field("told", &told.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'a, T: topo::AtRestPolicy + Decide> RunWatch<'a, T> {
+    /// A watch of one run, to be looked at.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            at: Mutex::new(Watched {
+                run: None,
+                stepped: false,
+            }),
+            told: None,
+        }
+    }
+
+    /// **A watch that tells of every step**: `told` is shown the run each
+    /// time a node starts or settles, one call at a time, from whichever
+    /// thread it happened on and in the pool that the node ran in, so
+    /// parallel work of its own runs there; and once more where the run
+    /// stops short. The run goes no further while `told` holds it. `told` may
+    /// stop the run ([`super::CancelToken`]), but only from the thread it is called
+    /// on; a look taken inside it never returns.
+    #[must_use]
+    pub fn telling(told: &'a (dyn Fn(&Underway<T>) + Sync)) -> Self {
+        Self {
+            told: Some(told),
+            ..Self::new()
+        }
+    }
+
+    fn held(&self) -> MutexGuard<'_, Watched<T>> {
+        self.at.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// **The run as far as it has got**, where it went a step since the
+    /// last look; `None` too before its first step and once it has ended,
+    /// when the evaluation's caller has it.
+    pub fn look(&self) -> Option<Underway<T>> {
+        let mut at = self.held();
+        let run = at.run.clone()?;
+        core::mem::take(&mut at.stepped).then_some(run)
+    }
+
+    /// **A run to be watched here**, from before its first step until the
+    /// answer goes, whatever ends it: nothing is seen of a run before it,
+    /// nor of one that is over.
+    pub(super) fn watching(&self) -> Watching<'_, 'a, T> {
+        self.held().run = None;
+        Watching(self)
+    }
+
+    /// `run` is about to start.
+    pub(super) fn starts(&self, run: Underway<T>) {
+        *self.held() = Watched {
+            run: Some(run),
+            stepped: false,
+        };
+    }
+
+    /// The run goes the step `change` makes.
+    pub(super) fn steps(&self, change: impl FnOnce(&mut Underway<T>)) {
+        let mut at = self.held();
+        let at = &mut *at;
+        let Some(run) = &mut at.run else {
+            unreachable!("a run steps between its start and its end")
+        };
+        change(run);
+        at.stepped = true;
+        if let Some(told) = self.told {
+            told(run);
+        }
+    }
+
+    /// The run at its last step, which nobody sees here any more.
+    pub(super) fn ends(&self) -> Underway<T> {
+        (self.held().run.take()).unwrap_or_else(|| unreachable!("a run ends once, after its start"))
+    }
+}
+
+/// One evaluation's hold on its watch ([`RunWatch::watching`]).
+pub(super) struct Watching<'w, 'a, T: topo::AtRestPolicy + Decide>(&'w RunWatch<'a, T>);
+
+impl<T: topo::AtRestPolicy + Decide> Drop for Watching<'_, '_, T> {
+    fn drop(&mut self) {
+        self.0.held().run = None;
     }
 }
 
@@ -345,7 +469,7 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
             .filter(|(id, _)| nodes.contains_key(id))
             .map(|(&id, loops)| (id, Arc::clone(loops)))
             .collect();
-        Ok(ReadEvaluation(run.evaluation(nodes, written)))
+        Ok(ReadEvaluation(run.evaluation(nodes, written), None))
     }
 
     /// **The nodes that settled, as an evaluation of a document that
@@ -365,7 +489,7 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
     #[must_use]
     pub fn reads_settled(&self) -> ReadEvaluation<T> {
         let run = &*self.0;
-        ReadEvaluation(run.evaluation(run.nodes.clone(), run.written.clone()))
+        ReadEvaluation(run.evaluation(run.nodes.clone(), run.written.clone()), None)
     }
 
     /// The operation and the port the run read `var` at
@@ -426,6 +550,13 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
     #[must_use]
     pub fn part_evaluations(&self) -> usize {
         self.0.built.values().map(Vec::len).sum()
+    }
+
+    /// The least work factor at which every answer it holds so far would
+    /// have been given ([`Evaluation::work_need`]).
+    #[must_use]
+    pub fn work_need(&self) -> geom_core::WorkNeed {
+        super::need_of(&self.0.nodes)
     }
 
     /// **What stands for each node that settled**, by id
@@ -506,6 +637,21 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
         run.nodes.insert(id, result);
     }
 
+    /// `ids` wait for a step of another run: one that makes what they are
+    /// owed, so that they are being worked out, or else one that has to end
+    /// before they start.
+    pub(super) fn waits(&mut self, ids: &[RecipeNodeId], on: super::kept::Working) {
+        let run = self.progress();
+        match on {
+            super::kept::Working::OnIt => run.running.extend(ids),
+            super::kept::Working::OnOthers => {
+                for id in ids {
+                    run.running.remove(id);
+                }
+            }
+        }
+    }
+
     /// `id` was stopped inside its step.
     pub(super) fn abandons(&mut self, id: RecipeNodeId) {
         self.progress().running.remove(&id);
@@ -517,7 +663,8 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
 
     /// The run at its end: whole, its appearance told by `appearance`, or
     /// stopped, over what `prior` left. A run stopped once nothing was
-    /// owed any more is whole.
+    /// owed any more is whole. One over its budget never is: that is said of
+    /// the document, and so not by what a memo happened to hold.
     pub(super) fn ends(
         mut self,
         prior: Option<Left<'_, T>>,
@@ -530,8 +677,10 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
         }
         let run = &*self.0;
         let owes = (run.of.upstream.keys()).any(|id| !run.nodes.contains_key(id));
-        if run.halted.is_some() && owes {
+        if run.halted.is_some() && (owes || run.of.exhausted.is_some()) {
             let run = self.progress();
+            // What waited for a step of another run waits no more.
+            run.running.clear();
             run.unreached = prior
                 .and_then(|prior| prior.unreached_by(&run.nodes, &run.parts))
                 .map(Arc::new);
@@ -681,7 +830,10 @@ impl<T: topo::AtRestPolicy + Decide> sealed::Leaves<T> for Evaluation<T> {
 
 impl<T: topo::AtRestPolicy + Decide> sealed::Leaves<T> for ReadEvaluation<T> {
     fn left(&self) -> Left<'_, T> {
-        self.0.left()
+        Left {
+            unreached: self.1.as_deref(),
+            ..self.0.left()
+        }
     }
 }
 
@@ -737,7 +889,11 @@ impl<'a, T: topo::AtRestPolicy + Decide> Left<'a, T> {
     /// `None` where the two hold different builds of one part, since an
     /// instance's keys name its part by reference alone and a row could
     /// then answer for a value built over the other.
-    fn unreached_by(self, nodes: &Settled<T>, parts: &Carried<T>) -> Option<Unreached<T>> {
+    pub(super) fn unreached_by(
+        self,
+        nodes: &Settled<T>,
+        parts: &Carried<T>,
+    ) -> Option<Unreached<T>> {
         let parts = parts.beside(self.parts())?;
         let Some(before) = self.unreached else {
             return Some(Unreached {

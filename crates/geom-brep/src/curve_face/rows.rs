@@ -66,13 +66,14 @@ fn read(carrier: &Curve3<f64>, params: (f64, f64)) -> Result<Boundary<f64>, Boun
 #[test]
 fn every_kind_pair_routes_to_its_door() {
     use CurveKind::{Circle, Ellipse, Line, Nurbs, Spiric};
-    use SurfaceKind::{Approx, Cone, Cylinder, Plane, Sphere, Spindle, Torus};
+    use SurfaceKind::{Approx, Cone, Cylinder, Plane, Sphere, Spheroid, Spindle, Torus};
     let curves = [Line, Circle, Ellipse, Spiric, Nurbs];
     let surfaces = SurfaceKind::ALL;
     for c in curves {
         for s in surfaces {
             let want = match (c, s) {
                 (_, Spindle) => (Door::Sheet, false),
+                (_, Spheroid) => (Door::Spheroid, false),
                 (Spiric, SurfaceKind::Nurbs | Approx) => (Door::SplineFace, false),
                 (_, SurfaceKind::Nurbs | Approx) => (Door::SplineFace, true),
                 (Spiric, Plane) => (Door::SpiricPlane, true),
@@ -312,8 +313,8 @@ fn a_vertex_in_the_band_of_a_thin_ellipse_is_on_it() {
 /// 1000.2 m from the origin, so its foot, on the pass's band-only path,
 /// is posed against the box standing in for the run's rounding reach
 /// `R`, and shallow (`geom::one_foot`): its reach is about twice the
-/// escalation, and the vertex half a zero off is read as the straddle of
-/// gap and reach, not met. Posed against `R` it is steep and met; `R` is
+/// escalation, and the vertex half a zero off is undecided over it, not
+/// met. Posed against `R` it is steep and met; `R` is
 /// owed to this path
 /// (`work/scalar/the-run-s-rounding-reach-reaches-the-band-only-foot-readers.md`).
 #[test]
@@ -507,7 +508,7 @@ fn a_joint_between_two_runs_meets_the_span() {
 }
 
 /// **Choosing how much of a span to read about a crossing leaves no record
-/// at all** ([`super::Stored::part_about`], ledger row F60): a line crosses
+/// at all** ([`super::Stored::part_about`], ledger row F77): a line crosses
 /// `z = 0` at a sine of `3/5`, and the points asked halve toward the
 /// crossing, so some of them stand in the band's gap whatever the band. No
 /// verdict, escalation or mark reaches the node's frame, and no decision the

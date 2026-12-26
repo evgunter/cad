@@ -122,10 +122,7 @@ fn turned(body: &topo::Body<f64>) -> topo::Body<f64> {
 }
 
 fn up<T: Real>() -> Extrusion<T> {
-    Extrusion::Distance {
-        depth: T::from_f64(1.0),
-        side: ExtrudeSide::Along,
-    }
+    Extrusion::straight(T::from_f64(1.0), ExtrudeSide::Along)
 }
 
 /// The margin of the join that `got` refuses at the joint, `None` where

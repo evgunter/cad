@@ -25,7 +25,7 @@ fn swaying_loft(tol: Tol) -> AtRestBody<f64> {
     };
     let sections = [-0.3, 0.3, -0.3, 0.3].map(|dx| vec![square(dx)]);
     let places = [0.0, 1.0, 2.0, 3.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
-    sweep::loft_body::<f64>(&sections, &places, 2, tol)
+    sweep::loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 2, tol)
         .expect("the sections loft")
         .body
 }

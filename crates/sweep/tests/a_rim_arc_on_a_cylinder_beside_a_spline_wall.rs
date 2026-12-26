@@ -58,10 +58,7 @@ fn cylinder() -> AtRestBody<f64> {
         .unwrap();
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         tol(),
     )
     .unwrap()
@@ -100,7 +97,7 @@ fn tube(end: Point3<f64>) -> AtRestBody<f64> {
 /// and so escalates as the tube's failure to read the crossing
 /// (`geom_brep::ssi::certify::tube_enclosure_undecided`, PR 8922), not as
 /// a decided sliver (`TubeStraddles`) as it did before that PR. Its cost:
-/// `work/ssiedge/a-plane-nurbs-description-that-refuses-tube-straddles-spends-ten-minutes.md`.
+/// `work/ssi/a-plane-nurbs-description-that-refuses-tube-straddles-spends-ten-minutes.md`.
 /// The same holds with every reduction taking its vertex pairs and their
 /// records in reverse (`test_support::with_vertex_pairs_reversed`), where
 /// that edge is minted `9v3`.

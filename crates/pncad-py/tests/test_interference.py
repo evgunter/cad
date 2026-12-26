@@ -85,6 +85,7 @@ class TestInterferenceIsAFinding(unittest.TestCase):
         self.assertEqual(finding.census, doc.product, "under the `⊔` that decided it")
         self.assertIsNone(finding.quiet)
         interference = finding.evidence.interference
+        self.assertFalse(interference.added)
         self.assertTrue(interference.loud)
         self.assertIsNone(interference.quiet_by)
         pair = interference.quieting
@@ -143,6 +144,43 @@ class TestInterferenceIsAFinding(unittest.TestCase):
         )
         for faces in per_copy.values():
             self.assertEqual(len(set(faces)), len(faces), "each face once")
+
+    def test_an_overlap_an_operation_adds_is_told_apart_and_never_quiet(self):
+        """An L and a block that stands clear in its corner: chamfering the
+        corner fills into the block. That overlap is the chamfer's own, told
+        from two copies' by `added`, over the chamfer's output alone, with the
+        face it made and one of the block's; no assertion could quiet it, and
+        `enforce_checks` refuses it at no severity. Of the assembly's edges
+        the L's inner corner is the one whose chamfer adds material."""
+        doc = Doc()
+        corners = [(0, 0), (2, 0), (2, 1), (1, 1), (1, 2), (0, 2)]
+        outline = doc.insert(
+            Node.polygon(
+                [(Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in corners]
+            )
+        )
+        ell = doc.insert(Node.extrude(outline, Formula.length_in(1, m)))
+        doc.place(ell, doc.world)
+        block(doc, (1.05, 1.05), 0.5, 0.0, 1.0)
+        assemble_world_copies(doc)
+        (join,) = [n for n in doc.order() if doc.node_kind(n) == "assemble"]
+        self.assertEqual(at_rest(doc, evaluate(doc)), [], "the pieces stand clear")
+        for edge in evaluate(doc).all_edges(join):
+            doc.insert(Node.chamfer(join, Formula.length_in(0.4, m), [edge]))
+        findings = at_rest(doc, evaluate(doc))
+        (finding,) = [f for f in findings if f.evidence.variant == "interference"]
+        overlap = finding.evidence.interference
+        self.assertTrue(overlap.added)
+        self.assertEqual(overlap.a, overlap.b, "the chamfer's output, not two copies")
+        added, reached = overlap.faces
+        self.assertEqual({added.copy, reached.copy}, {finding.census})
+        self.assertNotEqual(added.face, reached.face)
+        self.assertTrue(overlap.loud)
+        self.assertIsNone(overlap.quiet_by)
+        self.assertIsNone(overlap.quieting)
+        self.assertIn("a chamfer's distance", str(finding))
+        report = run_checks(doc, evaluate(doc))
+        enforce_checks(report, ChecksConfig(at_rest=Severity.Error))
 
     def test_disjoint_copies_report_no_at_rest_finding(self):
         doc = Doc()
@@ -204,7 +242,7 @@ class TestAPartsFindingsAreThePart(unittest.TestCase):
         store = Workspace(str(directory))
         part = Doc(f"{label}-part")
         build(part)
-        store.create(part)
+        store.create(part, missing="refuse")
         outer = Doc(label)
         instance = outer.insert(
             Node.instantiate_part(DocRef(part.id, pncad.content_pin(part)), outer.world)
@@ -215,11 +253,13 @@ class TestAPartsFindingsAreThePart(unittest.TestCase):
     def test_a_parts_overlap_is_reported_as_carried(self):
         part, outer, instance, ev = self.instanced("pncad-carried-overlap", sunk)
         (own,) = at_rest(part, evaluate(part))
+        census = own.census
         own = own.evidence.interference
         (finding,) = at_rest(outer, ev)
         self.assertEqual(finding.evidence.variant, "carried_interference")
         self.assertIsNone(finding.evidence.interference, "not this document's overlap")
         carried = finding.evidence.carried_interference
+        self.assertEqual(carried.census.hex, census.hex, "the part's own `⊔`")
         self.assertEqual(carried.of, part.id)
         self.assertEqual(carried.through, instance)
         self.assertEqual(carried.via, [instance])
@@ -244,6 +284,12 @@ class TestAPartsFindingsAreThePart(unittest.TestCase):
         self.assertEqual(len(carried), len(own), "one carried finding per part row")
         rows = [f.evidence.at_rest.carried for f in carried]
         self.assertEqual([row.finding for row in rows], own, "the part's own evidence")
+        self.assertEqual([f.node for f in carried], [instance] * len(own))
+        self.assertEqual(
+            [row.census.hex for row in rows],
+            [f.census.hex for f in at_rest(part, evaluate(part))],
+            "the part's own `⊔`",
+        )
         for row in rows:
             self.assertEqual(row.of, part.id)
             self.assertEqual(row.through, instance)

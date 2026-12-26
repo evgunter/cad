@@ -26,7 +26,7 @@ Found on 2026-11-30 by the three designers weighing the question on `[ev]` PR 79
 - `bool_vertex_face_side` under a spent declaration reads an accumulation vertex against the joining face's carrier far past that face (a slab's far corner against a tilted plane 8ε away at x = 16, where that face ends at x = 0.5). It refuses three of four orders of a union the fourth builds, and it is what makes today's refusals on a plate with blocks at ±0.9 of the band and on a three-box chain the same in all six orders: a guard nobody designed.
 - Its curved counterpart: a solid with one cylinder surface on two records (a drum with a notch, a small piece of a second drum in the notch, a bar) refuses in ten poses with axes in the undecided band or radii 0.5ε or more apart, before any finish: `VertexOnCurvedFace`, `Coincidence(Rim)`, `CurvedPierceUnsupported`, each a read of the other operand's cylinder at vertices and edges its face does not reach.
 
-**A debug panic** (RUN): the holdings read, `overlap::place` → `Held::in_band`'s `debug_assert!` ("a point held on its face's carrier reads Negative"), from `nary::lift` → `overlap::overlap_as`, in order A, C, B of the three slabs at length 100. It holds a point on a member face's carrier "by the verdict that put both faces on one carrier", at a point that verdict never reached. A release build was not run.
+**A debug panic** (RUN): the holdings read, `overlap::place` → `Held::in_band`'s `debug_assert!` ("a point held on its face's carrier reads Negative"), from `nary::lift` → `overlap::region_meeting` (`overlap::overlap_as` when this ran), in order A, C, B of the three slabs at length 100. It holds a point on a member face's carrier "by the verdict that put both faces on one carrier", at a point that verdict never reached. A release build was not run.
 
 **One solid's surface on two records within ε** (by reading; NOT shown by a run): a glue can leave it, today and under PR 7926's rule (an unread face keeps its record, PR 6511). The at-rest census reads two same-solid faces that share no edge when they are on two records and skips them on one (`census::sweep_same_solid_tangent_lines`, plane × cylinder and cylinder × cylinder only), and an escalation there is `CensusEscalated`. No body reaching that sweep with the two in band could be built (the union refuses first, above). One candidate remedy, weighed and left out of PR 7926 by all three: when a record is retired, also read its other faces against the kept record (Zero moves, apart stays, undecided rules the candidate out); it newly refuses a body that builds today (a two-footed block tilted 0.3ε per unit, one foot on a plate, the other 30 away and 9ε off the plate's plane, builds in both orders today).
 
@@ -50,3 +50,21 @@ P1 by `work/README.md` Priority (an order of members that refuses where another 
 - The citation correction stands.
 
 Moved from ONEROUND to ONEDOOR's slate with the boolean fold it lives in.
+
+## Read 2026-12-26 (nothing run)
+
+Three of the points left "not re-read" on 2026-12-11:
+
+- `nary::tool_parts`: unchanged in kind. A carried record between two
+  solids becomes a `PairVerdict` with `GivenDecision::Rest { margin: None }`
+  on `contact::area_record` alone; no margin is read there.
+- `nary::MemberLineage`'s doc still says a superset is harmless because "a
+  verdict decides a carrier pair", and the module doc repeats it.
+  `given_pairs` hands a verdict to every accumulation face whose lineage
+  lists the member face, and checks only that two verdicts on one pair
+  agree in class (`VerdictsDisagree`). It does not check which record the
+  accumulation face wears.
+- The holdings panic: a `debug_assert!` with the same meaning is in
+  `held.rs`, its message now naming the premise ("a point held on its
+  face's carrier ({premise}) reads ..."). Whether the three slabs still
+  reach it needs a run.

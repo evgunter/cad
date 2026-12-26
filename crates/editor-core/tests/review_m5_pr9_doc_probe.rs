@@ -15,8 +15,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{len, len2};
-use editor_core::AuthoredNode;
 use editor_core::test_support::evaluate;
+use editor_core::{AuthoredNode, ProgramArcData};
 use editor_core::{
     BooleanValue, CancelToken, DocEdit, EvalOptions, LoopProgram, Node, ProfileDoc, ProfileProgram,
     ProgramStep, ProgramTarget, RecipeNodeId, ValuePayload, apply, load, save,
@@ -58,6 +58,7 @@ fn boss_union_doc() -> (ProfileDoc, RecipeNodeId) {
     let plate = r.insert(Node::Extrude {
         profile: plate_p.into(),
         distance: len(0.8),
+        slide: editor_core::straight(),
     });
     // v4: the corpus boss re-authored as circle_split (corpus ruling
     // (a)); this probe mirrors it so the closed-form volume row keeps
@@ -71,6 +72,7 @@ fn boss_union_doc() -> (ProfileDoc, RecipeNodeId) {
     let boss = r.insert(Node::Extrude {
         profile: boss_p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     // The boss stands a third of the way up the plate.
     let (doc, boss) = crate::fixture::slid(r.doc, plate, boss, [0.0, 0.0, 0.3]);
@@ -189,7 +191,7 @@ fn the_boss_union_document_row_interval_bit_replay() {
         .expect("the measured body")
         .met()
         .expect("the measured body")
-        .volume;
+        .volume_bracket();
         let expect = 7.2 + std::f64::consts::PI * 0.35 * 0.35 * 0.5;
         assert!(
             geom_core::test_support::RawEnds::lo(vol) <= expect
@@ -222,7 +224,9 @@ fn tangent_edges_survive_save_load_at_rest() {
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.75]))),
         ProgramStep::Tangent,
-        ProgramStep::TangentArcTo(ProgramTarget::Point(len2([0.75, 1.0]))),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point(len2([0.75, 1.0])),
+        }),
         ProgramStep::Tangent,
         // Declared-tangent straight leg: rides the inherited
         // direction, authored as its LENGTH (0.75 → lands at (0,1)).
@@ -237,6 +241,7 @@ fn tangent_edges_survive_save_load_at_rest() {
     let ex = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let count = |doc: &ProfileDoc| -> usize {
         let ev = evaluate::<f64>(

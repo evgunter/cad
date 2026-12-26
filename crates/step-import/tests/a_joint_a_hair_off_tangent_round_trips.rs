@@ -88,10 +88,7 @@ fn leans(tol: Tol) -> [f64; 6] {
 fn an_extruded_joint_round_trips() {
     let tol = Tol::witness();
     for lean in leans(tol) {
-        let depth = Extrusion::Distance {
-            depth: 0.4,
-            side: ExtrudeSide::Along,
-        };
+        let depth = Extrusion::straight(0.4, ExtrudeSide::Along);
         let body = extrude(&sketch(lean, 0.0, tol), depth, tol)
             .unwrap_or_else(|e| panic!("{lean:e}: {e}"))
             .body;

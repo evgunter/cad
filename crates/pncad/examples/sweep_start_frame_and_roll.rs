@@ -167,7 +167,14 @@ fn main() {
         })
         .collect();
     let sections: Vec<_> = (0..stations).map(|_| section.clone()).collect();
-    let loft = pncad::sweep::loft_body::<f64>(&sections, &places, 3, tol).expect("loft");
+    let loft = pncad::sweep::loft_body::<f64>(
+        &sections,
+        &places,
+        &pncad::sweep::LoftMatch::InOrder,
+        3,
+        tol,
+    )
+    .expect("loft");
     let ml = pncad::topo::mass_properties(
         &pncad::topo::finish(topo::Built::of(pncad::topo::Body::clone(&loft.body)), tol)
             .expect("the measured body passes tier 3"),

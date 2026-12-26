@@ -764,6 +764,7 @@ fn a_reading_the_cover_rules_out_is_not_passed_over() {
             why: CrossWhy::Pose(PoseRefusal::Fault("the row's fault")),
         }],
         beside_ends: Vec::new(),
+        open_end: false,
     }));
     assert!(
         matches!(

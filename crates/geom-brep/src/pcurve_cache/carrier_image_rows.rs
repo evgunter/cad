@@ -938,7 +938,7 @@ fn a_periodic_carriers_image_is_on_its_own_knots() {
         gap <= band().zero(),
         "the image holds the carrier: {gap:e} m"
     );
-    let rest = crate::edge_nurbs::chart_image(&carrier, span, (&wall, None), band(), |_, _| Ok(()))
+    let rest = crate::edge_nurbs::chart_image(&carrier, span, (&wall, None), band())
         .unwrap_or_else(|e| panic!("rest images the carrier: {e:?}"));
     assert!(
         bits(&rest) == bits(&minted),
@@ -2034,8 +2034,7 @@ fn every_lane_carries_where_an_image_stopped() {
             panic!("case {case}, the mint: {minted:?}")
         };
         assert!(holds(stop, case), "case {case}, the mint: {stop:?}");
-        let rest =
-            crate::edge_nurbs::chart_image(&carrier, span, (&wall, None), band(), |_, _| Ok(()));
+        let rest = crate::edge_nurbs::chart_image(&carrier, span, (&wall, None), band());
         let Err(PlaneNurbsRefusal::WallImage(at_rest)) = rest else {
             panic!("case {case}, rest: {rest:?}")
         };

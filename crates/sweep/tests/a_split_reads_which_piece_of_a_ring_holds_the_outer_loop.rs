@@ -301,7 +301,8 @@ fn a_spline_walls_ring_crossed_four_times_splits() {
     };
     let planes = sweep::test_support::stacked_at(&[-1.0, 0.0, 1.0]);
     let sections = [1.0, 1.4, 1.0].map(square);
-    let loft = sweep::loft_body::<f64>(&sections, &planes, 2, tol()).unwrap();
+    let loft =
+        sweep::loft_body::<f64>(&sections, &planes, &sweep::LoftMatch::InOrder, 2, tol()).unwrap();
     let mut body = finished("the loft", loft.body.into_body(), tol());
     for (y, z) in [
         ((-0.4, -0.2), (-0.3, 0.3)),

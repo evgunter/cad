@@ -91,16 +91,9 @@ fn rod(z0: f64, z1: f64) -> Body<f64> {
     let p = profile::Profile::new(plane, vec![lp.into()])
         .validate(tol)
         .unwrap();
-    let b = extrude(
-        &p,
-        Extrusion::Distance {
-            depth: z1 - z0,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let b = extrude(&p, Extrusion::straight(z1 - z0, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     spin(&b, Vec3::new(0.0, 0.0, 1.0), phi())
 }
 
@@ -1269,8 +1262,11 @@ fn tangent_rims_at_a_node_refuse_by_name() {
 /// rim's operand first and `VertexOnCurvedFace` with the rod first at
 /// `z = y/2`; at `z = 0`, from one zero off to ten either side,
 /// `VertexOnVertex` (to four zeros) or `Containment` (past them) with the
-/// rim's operand first and `Crossing(OnEdge)` with the rod first
-/// (`work/tang/a-seam-near-a-node-on-a-rim-refuses-by-sweep-order.md`).
+/// rim's operand first and, with the rod first, `EdgeEnd` on the cap's
+/// plane where the rod's end lies in the band's gap of it (read as its
+/// vertex's since PR 10851; the square mouth at every ε, the foot at the
+/// default ε) and `Crossing(OnEdge)` where the foot's crossing is read
+/// first (`work/tang/a-seam-near-a-node-on-a-rim-refuses-by-sweep-order.md`).
 #[test]
 fn a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order() {
     let tol = Tol::witness();
@@ -1331,23 +1327,44 @@ fn a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order() {
                     continue;
                 }
                 let kinds = [&ab, &ba].map(|r| r.as_ref().err().map(kind));
-                let by_order = if what.ends_with("z = y/2") && (0.5..10.0).contains(&k.abs()) {
-                    Some("Coincidence(VertexOnCurvedFace, Moot)")
-                } else if what != "the steep end" && (1.0..=10.0).contains(&k.abs()) {
-                    Some("Crossing(OnEdge)")
-                } else {
-                    None
-                };
+                // Since PR 10851 the rod's end in the band's gap of the cap's
+                // plane is read as its vertex's, `EdgeEnd` on that plane,
+                // where it read `Crossing(OnEdge)` before. Against the square
+                // mouth it is in the gap at every ε; against the foot at the
+                // default ε, and at `1e-6` and the least ε the foot's crossing
+                // is read first.
+                const END: &str = "EdgeEnd(EndAtFace { operand: A, ";
+                let by_order: Option<&[&str]> =
+                    if what.ends_with("z = y/2") && (0.5..10.0).contains(&k.abs()) {
+                        Some(&["Coincidence(VertexOnCurvedFace, Moot)"])
+                    } else if what == "the square mouth" && (1.0..=10.0).contains(&k.abs()) {
+                        Some(&[END])
+                    } else if what == "the foot" && (1.0..=10.0).contains(&k.abs()) {
+                        Some(&[END, "Crossing(OnEdge)"])
+                    } else if what != "the steep end" && (1.0..=10.0).contains(&k.abs()) {
+                        Some(&["Crossing(OnEdge)"])
+                    } else {
+                        None
+                    };
                 if let Some(rod_first) = by_order {
                     let rim_first = if k.abs() > 4.5 {
                         "Containment { decision: None, escalation: Margin }"
                     } else {
                         "VertexOnVertex"
                     };
-                    assert_eq!(
-                        [kinds[0].as_deref(), kinds[1].as_deref()],
-                        [Some(rim_first), Some(rod_first)],
-                        "{cut}, {op}: the rim's operand first, then the rod"
+                    let reads = |g: &str| {
+                        rod_first.iter().any(|&want| {
+                            g == want
+                                || (want == END
+                                    && g.starts_with(END)
+                                    && g.ends_with("read: Plane })"))
+                        })
+                    };
+                    let got = [kinds[0].as_deref(), kinds[1].as_deref()];
+                    assert!(
+                        got[0] == Some(rim_first) && got[1].is_some_and(reads),
+                        "{cut}, {op}: the rim's operand first, then the rod: got {got:?}, \
+                         want {rim_first} and one of {rod_first:?}"
                     );
                 } else if kinds[0] != kinds[1] {
                     unlike.push(format!("{cut}, {op}: {kinds:?}"));

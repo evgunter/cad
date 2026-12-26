@@ -10,7 +10,7 @@
 //! it is the one reading of the faces' contact over the whole edge
 //! ([`crate::contact`]), the identity of two analytic charts' gradients
 //! along a line or conic row, or the angle two spline charts leave the
-//! edge at along a row of both, or of their own copies of an arc rim.
+//! edge at along a row of both.
 //!
 //! An analytic row is read clear of its chart's singular points first
 //! (`row_clear_of_singularities`): a cone's normal flips across its apex,
@@ -21,7 +21,7 @@ use geom::{Curve3, Surface};
 use geom_core::{Band, Decide, Lever, Margin, Sign};
 
 use crate::certify::{CertifyError, NOT_A_SAMPLE, RowRefusal};
-use crate::description::{WallRow, harmonic_row, wall_row};
+use crate::description::{HarmonicRow, WallRow, harmonic_row, wall_row};
 use crate::keys::SurfaceKey;
 use crate::pcurve_cache::{Pcurve, PcurveCache, PcurveCheck};
 
@@ -41,11 +41,20 @@ pub enum RowContact {
 /// ([`crate::pcurve_cache::chart_pcurve_over`]) is a row of that wall's
 /// analytic chart (`certify::pair_rows`), clear of the chart's singular
 /// points. `None` otherwise, a generator that ends at its cone's apex among
-/// them: no row is certified there. A construction that knows its edge is a row of both walls' charts (a
-/// blend's section, where two bands meet) states it here. This is the
-/// pick; the shared row's certificate checks it where the description is
-/// written, certifying each image, and its refusal is that edge's finding.
-/// Neither asks how the two walls meet along the row.
+/// them: no row is certified there. A construction that knows its edge is a
+/// row of both walls' charts (a blend's section, where two bands meet)
+/// states it here. This is the pick; the shared row's certificate checks it
+/// where the description is written, certifying each image, and its refusal
+/// is that edge's finding. Neither asks how the two walls meet along the
+/// row.
+///
+/// **Which edges are stated so.** Between two walls that are not both
+/// planes, every edge that is such a row: the two surfaces may meet in
+/// several curves, or in a strip where they part by less than ε, and the row
+/// says which curve it is with no angle read. Two planes that cross do so in
+/// one line, which the pair names, so their edge is the pair's
+/// `Intersection`, and is stated as the row where the angle does not tell
+/// that they cross. [`geom::Surface::are_planes`] tells the two apart.
 pub fn analytic_shared_row<T: Decide>(
     pair: crate::SurfacePair,
     walls: [(SurfaceKey, &Surface<T>); 2],
@@ -62,14 +71,17 @@ pub fn analytic_shared_row<T: Decide>(
 }
 
 /// **`spec`'s shared row picked on the walls it names now**
-/// ([`analytic_shared_row`]), for a door that writes an edge on a wall that
-/// moved, or on another record of its wall. A row's images are read in its
-/// walls' charts, so they follow the walls, as a chart image that a door
-/// derives does; the carrier and the interval stay as they are. Where the
-/// two walls hold no row there any more, one of them a spline now, the
-/// edge is the pair's curve through its middle, which owes what any curve
-/// found on two walls does. A description that is no shared row, and a row
-/// of two spline walls, come back as they are.
+/// ([`analytic_shared_row`]), for the door that writes an edge on a body: a
+/// wall may have moved there, or be another record of itself. A row's images
+/// are read in its walls' charts, so they follow the walls, as a chart image
+/// that a door derives does; the carrier and the interval stay as they are.
+///
+/// Where the two walls hold no row there any more, one of them a spline now,
+/// the edge is the pair's curve through its middle. That is no lost finding:
+/// the row said that the carrier lies on both walls, and the certificate of
+/// a curve found on two walls asks that and more, so a carrier that has left
+/// a wall refuses there. A description that is no shared row, and a row of
+/// two spline walls, come back as they are.
 #[must_use]
 pub fn row_on_its_walls<T: Decide>(
     spec: crate::EdgeCurveSpec<T>,
@@ -150,7 +162,7 @@ pub(crate) fn row_clear_of_singularities<T: Decide>(
     if wall_row(wall, image) != Ok(WallRow::Analytic) {
         return Err(CertifyError::Unimplemented);
     }
-    let row = match harmonic_row(image, (t0, t1), band) {
+    let row = match harmonic_row(wall, image, (t0, t1), band) {
         Ok(Some(row)) => row,
         Ok(None) => return Err(CertifyError::Unimplemented),
         Err(cause) => {
@@ -183,7 +195,11 @@ pub(crate) fn row_clear_of_singularities<T: Decide>(
             let start = v(t0)?;
             // A parallel holds `v`; a generator's `v` is linear in `t`, so
             // its two ends' signs are its whole span's.
-            let end = if row.along_u { start } else { v(t1)? };
+            let end = if row == HarmonicRow::AlongU {
+                start
+            } else {
+                v(t1)?
+            };
             if start == Sign::Zero || start != end {
                 singular
             } else {

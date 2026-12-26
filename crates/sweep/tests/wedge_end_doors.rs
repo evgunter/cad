@@ -55,15 +55,8 @@ fn extruded(loops: Vec<ProfileLoop<f64>>, z0: f64, h: f64) -> Extruded<f64> {
     let profile = Profile::new(sketch_at(z0), loops)
         .validate(tol())
         .expect("the fixture's profile validates");
-    extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .expect("the fixture extrudes")
+    extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())
+        .expect("the fixture extrudes")
 }
 
 /// The 6 × 6 × 1 plate with a unit round hole on the z axis; the
@@ -1021,7 +1014,7 @@ fn a_plane_tangent_to_a_holes_union_is_embedded_whichever_side_hole_and_tilt() {
         tol(),
     );
     assert!(
-        matches!(got, Err(topo::BooleanError::Escalated { .. })),
+        matches!(got, Err(topo::BooleanError::Escalated(..))),
         "the cutter tilted 1e-9: want Escalated, got {got:?}"
     );
 }

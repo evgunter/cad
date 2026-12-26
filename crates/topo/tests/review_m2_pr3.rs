@@ -73,7 +73,10 @@ fn triangle_prism<T: Decide + topo::AtRestPolicy>() -> (
                 place,
             },
         )),
-        carrier: Curve3::line(p0, geom_core::UnitVec3::chord(p1 - p0).0),
+        carrier: geom_brep::StatedCurve::new(Curve3::line(
+            p0,
+            geom_core::UnitVec3::chord(p1 - p0).0,
+        )),
         param_start: T::zero(),
         param_end: p0.distance(p1),
     };
@@ -86,7 +89,7 @@ fn triangle_prism<T: Decide + topo::AtRestPolicy>() -> (
                 vec: w,
             },
         )),
-        carrier: Curve3::line(p0, geom_core::UnitVec3::chord(w).0),
+        carrier: geom_brep::StatedCurve::new(Curve3::line(p0, geom_core::UnitVec3::chord(w).0)),
         param_start: T::zero(),
         param_end: w.norm(),
     };
@@ -373,10 +376,10 @@ fn survives_atomicity_deep_snapshots_on_every_failure_path() {
 
     // 5. set_edge_curve: certification failure (shifted carrier).
     let mut spec = EdgeCurveSpec::line_between(p0, p1);
-    spec.carrier = Curve3::line(
+    spec.carrier = geom_brep::StatedCurve::new(Curve3::line(
         p0 + Vec3::new(0.0, 0.0, 100.0 * eps()),
         geom::stated_direction((p1 - p0) / p0.distance(p1)),
-    );
+    ));
     let err = body.set_edge_curve(ek, spec, Tol::witness()).unwrap_err();
     assert!(
         matches!(err, EulerOpError::DescriptionUncertified { .. }),
@@ -751,12 +754,12 @@ fn fixed_planar_face_arc_boundary_bulge_reported_at_tier3() {
                 place: Affine3::identity(),
             },
         )),
-        carrier: Curve3::circle(
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
             Point3::new(0.5, 0.0, 0.0),
             Vec3::unit_z(),
             geom_core::Size::fixture(0.5),
             Vec3::new(-1.0, 0.0, 0.0),
-        ),
+        )),
         param_start: 0.0,
         param_end: core::f64::consts::PI,
     };
@@ -812,12 +815,12 @@ fn fixed_aliased_interval_refused_at_public_setter() {
                 place: Affine3::identity(),
             },
         )),
-        carrier: Curve3::circle(
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
             Point3::new(0.5, 0.0, 0.0),
             Vec3::unit_z(),
             geom_core::Size::fixture(0.5),
             Vec3::new(-1.0, 0.0, 0.0),
-        ),
+        )),
         param_start: 0.0,
         param_end: t1,
     };

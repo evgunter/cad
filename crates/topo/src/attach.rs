@@ -396,14 +396,12 @@ impl<T: Decide> Body<T> {
                 (spec.param_start, spec.param_end),
             );
             let reach = reach_read.bounds();
-            let resolve = resolve(sides);
-            let spec = geom_brep::row_on_its_walls(spec.clone(), |k| resolve(k).ok(), band);
             let curve = crate::policy_lane::attach(
                 origin,
-                spec,
+                spec.clone(),
                 p_start,
                 p_end,
-                resolve,
+                resolve(sides),
                 reach,
                 band,
                 None,
@@ -975,7 +973,6 @@ impl<T: Decide> Body<T> {
                 .stored_curve_as(edge, Arg("redescriptions"))
                 .ok()
                 .map(geom_brep::Kept::of_edge);
-            let spec = geom_brep::row_on_its_walls(spec, |k| resolve(k).ok(), band()?);
             let curve = crate::policy_lane::attach(
                 origin,
                 spec,
@@ -3810,12 +3807,12 @@ mod tests {
                 pair: SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(Point3::new(-1.0, 0.0, 0.0)),
             },
-            carrier: geom::Curve3::circle(
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::circle(
                 Point3::origin(),
                 Vec3::unit_z(),
                 geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
-            ),
+            )),
             param_start: 0.0,
             param_end: core::f64::consts::TAU,
         }
@@ -5223,7 +5220,10 @@ mod tests {
             .unwrap();
         let ruling = |description| EdgeCurveSpec {
             description,
-            carrier: geom::Curve3::line(p0, geom_core::UnitVec3::exact_z()),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::line(
+                p0,
+                geom_core::UnitVec3::exact_z(),
+            )),
             param_start: 0.0,
             param_end: 1.0,
         };

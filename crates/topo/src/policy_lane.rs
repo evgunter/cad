@@ -140,7 +140,9 @@ impl Origin {
 /// [`EdgeCurve::attach`] with a chart image the body already holds for
 /// the edge on one of its surfaces and the certificates of edges whose
 /// carrier, interval and surfaces the door keeps, the wedge levered at
-/// `reach` ([`fn@crate::wedge_reach`]).
+/// `reach` ([`fn@crate::wedge_reach`]). A shared row is stated on the walls
+/// that `surfaces` holds, here and at no caller
+/// ([`geom_brep::row_on_its_walls`]).
 #[allow(clippy::too_many_arguments)] // the door's inputs, plus the stated image and kept certificates
 pub(crate) fn attach<T: Decide>(
     origin: Origin,
@@ -153,6 +155,7 @@ pub(crate) fn attach<T: Decide>(
     stated: Option<&StatedImage<T>>,
     kept: &[Kept<T>],
 ) -> Result<EdgeCurve<T>, CertifyError> {
+    let spec = geom_brep::row_on_its_walls(spec, |k| surfaces(k).ok(), band);
     EdgeCurve::attach(spec, start, end, surfaces, reach, band, stated, kept)
         .map_err(|error| origin.read(error))
 }
@@ -223,7 +226,7 @@ mod tests {
                 pair: SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(carrier.eval(T::from_f64(0.5))),
             },
-            carrier: Curve3::Nurbs(Arc::new(carrier)),
+            carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(carrier))),
             param_start: T::zero(),
             param_end: T::one(),
         };

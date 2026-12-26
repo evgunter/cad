@@ -1,7 +1,7 @@
 //! **A loft cut in two by a plane, and its halves united**
 //! (`work/splice/a-loft-cut-in-two-does-not-unite-again.md`): both halves
 //! build and their volumes add to the loft's; their union refuses, typed,
-//! at a wall's own edge read against the other half's copy of the wall.
+//! at an edge that the merge would dissolve.
 //! And a half against bricks that hold its cut face in one of theirs.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
@@ -33,7 +33,13 @@ fn lofted(widths: &[f64], tol: Tol) -> AtRestBody<f64> {
         .collect();
     let heights: Vec<_> = (0u32..).map(f64::from).take(widths.len()).collect();
     let degree = widths.len() - 1;
-    let built = sweep::loft_body::<f64>(&sections, &stacked_at(&heights), degree, tol);
+    let built = sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&heights),
+        &sweep::LoftMatch::InOrder,
+        degree,
+        tol,
+    );
     finished("the loft", built.unwrap().body.into_body(), tol)
 }
 
@@ -67,8 +73,13 @@ fn built(r: Result<BooleanResult<f64>, BooleanError>) -> AtRestBody<f64> {
 }
 
 /// **The halves of the barrel cut at `z = 0.6` hold its volume, and their
-/// union refuses at a wall's edge**, in either order. Red where the union
-/// builds: hold it to the barrel's volume, area and faces then.
+/// union refuses at an edge between two faces of one wall's record**, in either
+/// order: the merge states it in the kept wall's chart before it dissolves
+/// it, and no certifier derives an image in a spline's chart. The crossing
+/// search is past, which reads the cut's edge on the other half's wall by the
+/// glue's record, and so are the join along that edge and the walls' one
+/// record. Red where the union builds: hold it to the barrel's volume, area
+/// and faces then.
 #[test]
 fn a_cut_barrels_halves_hold_its_volume_and_their_union_refuses() {
     let tol = Tol::witness();
@@ -90,9 +101,11 @@ fn a_cut_barrels_halves_hold_its_volume_and_their_union_refuses() {
         assert!(
             matches!(
                 united,
-                Err(BooleanError::SplineCrossingUnsettled {
-                    why: geom_brep::roots::Unsettled::Floor,
-                    ..
+                Err(BooleanError::OneRecordUncertified {
+                    source: topo::EulerOpError::DescriptionUncertified {
+                        error: geom_brep::CertifyError::Unimplemented,
+                        ..
+                    }
                 })
             ),
             "{united:?}"
@@ -263,7 +276,7 @@ fn a_round_loft_cut_at_its_walls_knot_holds_its_halves() {
         })
         .collect();
     let at = stacked_at(&[0.0, 1.0, 2.0, 3.0]);
-    let loft = sweep::loft_body::<f64>(&sections, &at, 2, tol).unwrap();
+    let loft = sweep::loft_body::<f64>(&sections, &at, &sweep::LoftMatch::InOrder, 2, tol).unwrap();
     let loft = finished("the loft", loft.body.into_body(), tol);
     let far = 5.0;
     let above = brick::<f64>((-far, far), (-far, far), (1.5, far), tol);

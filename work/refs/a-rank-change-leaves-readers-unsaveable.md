@@ -2,11 +2,11 @@
 id: a-rank-change-leaves-readers-unsaveable
 kind: issue
 title: A door that changes a family's rank or a side index's definition admits a document the load door refuses
-status: open
+status: parked
 opened: 2026-11-10
-priority: P2
-cost: M
-design: true
+priority: P1
+cost: H
+blocked_on: [a-left-out-key-re-points-when-its-family-changes-shape-while-unresolved]
 ---
 
 Found by the review of PR 6555 (probes P1, P3, P5; the reviewer's `zz_review_probe.rs`).
@@ -19,3 +19,13 @@ Found by the review of PR 6555 (probes P1, P3, P5; the reviewer's `zz_review_pro
 The same shape: `DefineVar` turning a mate side's written index into an expression (`k mod 2`) is admitted, and save refuses `SideIndex { k: 0 }` (same test). Until save, the split's interface gather reads no head for that side (`crates/editor-core/src/mate/member.rs` `head_of` → `None`, `crates/editor-core/src/refactor.rs` crossing loop) and skips its crossing as AQ8 SKIP.
 
 The design question: should every door that changes a family's rank, or a written index's definition, re-check the readers it reaches and refuse, or should rank-stale and index-stale reads stay saveable and refuse at evaluation (as an index out of range does)? Done when one is chosen and the door and the load door agree, pinned by P1, P3 and P5's shapes.
+
+PR 10573's review met it again, with `assemble([xs[0]])` and a list that leaves a member out. The second is a new spelling, and it is refused at the edit door on every arm (`crates/editor-core/src/edit.rs` `check_left_out`). A member that is **read** is still admitted, since refusing it is the choice this row asks for. If the answer is to refuse, that function widens to every member read, to the selections that `seat_selections` walks, and to a source's definition (`Doc::member_rank_fault`), and the two rows of `select_member_read.rs` that reach the load door by such an edit change with it.
+
+**Decided** (Ev, PR 11430, 2026-12-26). Neither door refuses: the read is
+unresolved, reported by the edit, saved, and refused at evaluation;
+DESIGN `[recipe.unresolved]`. The keys come first
+(`a-left-out-key-re-points-when-its-family-changes-shape-while-unresolved`),
+since a stale key has to show that it is stale. **Review tier: dual**,
+since it retires refusals at every edit door and decides what a file may
+hold.

@@ -97,6 +97,7 @@ fn deep_document(levels: usize) -> (Recorder, RecipeNodeId, RecipeNodeId) {
     let extrude = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: deep_length(0.5, levels),
+        slide: editor_core::straight(),
     });
     let measure = r.insert(Node::Assertion(editor_core::Claim::Value {
         value: deep_sum(0.5, levels, levels.div_ceil(2)),
@@ -132,6 +133,7 @@ fn extrude_document(distance: Formula) -> (Recorder, RecipeNodeId) {
     let extrude = r.insert(Node::Extrude {
         profile: profile.into(),
         distance,
+        slide: editor_core::straight(),
     });
     (r, extrude)
 }
@@ -272,9 +274,9 @@ fn measured(ev: &editor_core::Evaluation<f64>, id: RecipeNodeId) -> f64 {
     }
 }
 
-/// The saved `text`'s body: everything from the brace that opens it.
+/// The saved `text`'s body.
 fn body(text: &str) -> &str {
-    &text[text.find('{').expect("a saved body is an object")..]
+    crate::wire::header_and_body(text).1
 }
 
 /// `text` with its first variable definition wrapped in `levels` more
@@ -315,11 +317,11 @@ fn wrap_definition(text: &str, levels: usize) -> String {
 /// after the one the definition opens on, where the wrapping negations
 /// are written.
 fn saved_negation_line(text: &str) -> usize {
-    let definition = text
+    let body = body(text);
+    let definition = body
         .find("\"Defined\": ")
         .expect("the save holds a definition");
-    let body_start = text.find('{').expect("a saved body is an object");
-    text[body_start..definition].matches('\n').count() + 2
+    body[..definition].matches('\n').count() + 2
 }
 
 /// **At the bound, every door takes the expression**, on the wasm32

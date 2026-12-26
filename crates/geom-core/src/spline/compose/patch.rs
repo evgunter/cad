@@ -140,29 +140,16 @@ impl PatchSpans {
     /// inf-side twin of [`Self::cell_norm_sup`], read from the coefficient
     /// vectors themselves rather than from three hulls folded into a norm.
     ///
-    /// The form lies in the convex hull of its coefficient vectors `cₖ`,
-    /// so for any direction `n ≠ 0` its norm is at least
-    /// `minₖ (cₖ·n)/‖n‖`, read here over the coefficient enclosures with
-    /// certified arithmetic. The direction is a CHOICE (any finite one is
-    /// sound), and every iterate below is read as a direction only: its
-    /// length divides out, and an iterate short of the nearest point costs
-    /// tightness alone. The largest reading over two kinds is kept: the mean of
-    /// the coefficient vectors' midpoints, which already reads at least the ball
-    /// `‖c̄‖ − maxₖ ‖cₖ − c̄‖` about it, and the iterates of two descents
-    /// toward the hull's point nearest the origin on the midpoints: Wolfe's
-    /// min-norm-point algorithm, whose last iterate is that point where its
-    /// affine systems are well posed, and Frank–Wolfe, which carries the
-    /// reading where rounding leaves them singular. Along it the reading is the hull's
-    /// distance from the origin, which no per-coordinate box's mignitude
-    /// exceeds; the row `the_hull_floor_is_never_above_a_hull_point`
-    /// measures the reading against sampled hull points and against the
-    /// box. Every step commutes with a rotation, so the bound is a function
-    /// of the coefficient vectors and a rotation moves it only by rounding
-    /// (DESIGN `[tolerance.residuals]`). `0.0` where no direction proves
-    /// the hull clear of the origin; `NaN` as [`Self::cell_norm_sup`] is,
-    /// and where a product along a direction does not certify.
+    /// The form lies in the convex hull of its coefficient vectors, whose
+    /// distance from the origin
+    /// [`hull_norm_inf`](crate::linalg::min_norm::hull_norm_inf) bounds,
+    /// and which no per-coordinate box's mignitude exceeds; the row
+    /// `the_hull_floor_is_never_above_a_hull_point` measures the reading
+    /// against sampled hull points and against the box. `0.0` where no
+    /// direction proves the hull clear of the origin; `NaN` as
+    /// [`Self::cell_norm_sup`] is, and where a product along a direction
+    /// does not certify.
     pub fn cell_norm_inf(channels: [&Self; 3], su: usize, sv: usize) -> f64 {
-        use crate::real::Bounds as _;
         let [a, b, c] = channels;
         if !a.aligned(b) || !a.aligned(c) || a.degree() != b.degree() || a.degree() != c.degree() {
             return f64::NAN;
@@ -171,80 +158,13 @@ impl PatchSpans {
         else {
             return f64::NAN;
         };
-        let blocks = [na, nb, nc];
-        if na.is_empty()
-            || blocks
-                .iter()
-                .flat_map(|b| b.iter())
-                .any(|x| !x.is_certified())
-        {
-            return f64::NAN;
-        }
-        let mids: Vec<[f64; 3]> = (0..na.len())
-            .map(|k| core::array::from_fn(|i| crate::interval::middle_of(blocks[i][k])))
+        let vectors: Vec<[Interval; 3]> = na
+            .iter()
+            .zip(nb)
+            .zip(nc)
+            .map(|((x, y), z)| [*x, *y, *z])
             .collect();
-        let dot = |p: &[f64; 3], q: &[f64; 3]| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
-        // The certified reading along `n`: `minₖ (cₖ·n)` over the
-        // coefficient enclosures, over `‖n‖` from above.
-        let along = |n: &[f64; 3]| -> f64 {
-            let n_iv = n.map(Interval::point);
-            let len = (n_iv[0].sqr() + n_iv[1].sqr() + n_iv[2].sqr()).sqrt();
-            let mut lo = f64::INFINITY;
-            for ((x, y), z) in blocks[0].iter().zip(blocks[1]).zip(blocks[2]) {
-                let p = *x * n_iv[0] + *y * n_iv[1] + *z * n_iv[2];
-                // A product that does not certify reads nothing: the
-                // whole reading refuses rather than skip it.
-                let Some(p) = p.ends() else {
-                    return f64::NAN;
-                };
-                lo = lo.min(p.lo());
-            }
-            let Some(len) = len.ends() else {
-                return f64::NAN;
-            };
-            let hi = len.hi();
-            if lo > 0.0 && hi > 0.0 && hi.is_finite() {
-                crate::interval::div_down(lo, hi)
-            } else {
-                0.0
-            }
-        };
-        // The reading along the mean of the coefficient vectors' midpoints
-        // first: it already
-        // reads at least the ball about that centre.
-        #[allow(clippy::cast_precision_loss)]
-        let count = mids.len() as f64;
-        let mean: [f64; 3] =
-            core::array::from_fn(|i| mids.iter().map(|m| m[i]).sum::<f64>() / count);
-        let mut best = 0.0_f64;
-        let mut read = |n: &[f64; 3]| -> bool {
-            if !n.iter().all(|v| v.is_finite()) || dot(n, n) == 0.0 {
-                return true;
-            }
-            let r = along(n);
-            if r.is_nan() {
-                return false;
-            }
-            best = best.max(r);
-            true
-        };
-        if !read(&mean) {
-            return f64::NAN;
-        }
-        // Then the hull's point nearest the origin, two ways, each read at
-        // every iterate: Wolfe's min-norm-point algorithm, exact where its
-        // corral's affine systems are well posed, and a Frank–Wolfe
-        // descent, which needs none and so carries the reading where
-        // rounding leaves a near-flat corral singular.
-        for x in crate::linalg::min_norm::min_norm_point_iterates(&mids)
-            .into_iter()
-            .chain(frank_wolfe_iterates(&mids, mean))
-        {
-            if !read(&x) {
-                return f64::NAN;
-            }
-        }
-        best
+        crate::linalg::min_norm::hull_norm_inf(&vectors)
     }
 
     /// Cell `(su, sv)`'s coefficients, row-major in `u`, `None` out of
@@ -730,42 +650,6 @@ fn mul_block(
                 out[r * out_v + t] = out[r * out_v + t] + p.mul_nonneg(w);
             }
         }
-    }
-    out
-}
-
-/// The iterates of a Frank–Wolfe descent toward the convex hull of
-/// `points`' point nearest the origin, from `start`, with exact line
-/// search: each moves toward the point furthest along `−x`. Only a
-/// DIRECTION is taken from these (as
-/// [`min_norm_point_iterates`](crate::linalg::min_norm::min_norm_point_iterates)'s), so
-/// the cap trades tightness for time, never soundness. Capped at 64
-/// steps.
-fn frank_wolfe_iterates(points: &[[f64; 3]], start: [f64; 3]) -> Vec<[f64; 3]> {
-    let dot = |p: &[f64; 3], q: &[f64; 3]| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
-    let mut x = start;
-    let mut out = Vec::new();
-    for _ in 0..64 {
-        if !x.iter().all(|v| v.is_finite()) || dot(&x, &x) == 0.0 {
-            break;
-        }
-        let Some(s) = points
-            .iter()
-            .min_by(|p, q| dot(p, &x).total_cmp(&dot(q, &x)))
-        else {
-            break;
-        };
-        let step: [f64; 3] = core::array::from_fn(|i| s[i] - x[i]);
-        let len2 = dot(&step, &step);
-        if len2.is_nan() || len2 <= 0.0 {
-            break;
-        }
-        let gamma = (-dot(&x, &step) / len2).clamp(0.0, 1.0);
-        if gamma.is_nan() || gamma <= 0.0 {
-            break;
-        }
-        x = core::array::from_fn(|i| x[i] + gamma * step[i]);
-        out.push(x);
     }
     out
 }

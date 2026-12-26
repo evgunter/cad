@@ -183,23 +183,21 @@ FORGE_RE='terminal_sliver[[:space:]]*:[[:space:]]*true'
 # attribute, any further attributes, then `mod name;`, resolved beside
 # the declaring file as `name.rs` or `name/mod.rs`.
 test_support_mounts() {
-  local f
-  for f in "$@"; do
-    awk -v F="$f" '
+  awk '
+      FNR == 1 { armed = 0 }
       /^[[:space:]]*#\[cfg\(any\(test, feature = "test-support"\)\)\]/ { armed = 1; next }
       armed && /^[[:space:]]*#\[/ { next }
       armed && match($0, /^[[:space:]]*(pub(\([a-z]+\))? )?mod [a-z_][a-z0-9_]*;/) {
         name = $0; sub(/^.*mod /, "", name); sub(/;.*$/, "", name)
-        dir = F; sub(/[^\/]*$/, "", dir)
-        base = F; sub(/^.*\//, "", base)
+        dir = FILENAME; sub(/[^\/]*$/, "", dir)
+        base = FILENAME; sub(/^.*\//, "", base)
         if (base != "lib.rs" && base != "mod.rs" && base != "main.rs") {
           stem = base; sub(/\.rs$/, "", stem); dir = dir stem "/"
         }
         print dir name ".rs"; print dir name "/mod.rs"
       }
       { armed = 0 }
-    ' "$f"
-  done
+    ' "$@"
 }
 
 # check_list WHAT RE ENTRY... — the hits of RE over production code,
@@ -213,8 +211,7 @@ check_list() {
   local what=$1 re=$2
   shift 2
   local full hits
-  full=$(gate_rust_code --skip-cfg-test "${GATE_SCAN[@]}" \
-    | gate_grep -E "$re" \
+  full=$(gate_grep -E "$re" < "$GATE_VIEW_FILE.view" \
     | gate_grep -vE "$(gate_record_anchor_any "${DEFINITION_HOMES[@]}")")
   hits=$(printf '%s\n' "$full" | cut -c1-200)
   CHECK_LIST_FIRED=
@@ -264,6 +261,8 @@ gate() {
     done
     [ "$skip" = true ] || GATE_SCAN+=("$f")
   done
+  # One view, asked every list below.
+  gate_rust_code --skip-cfg-test "${GATE_SCAN[@]}" > "$GATE_VIEW_FILE.view"
   local rc=0
   check_list call "$DOOR_RE" "${DOOR_ALLOWLIST[@]}" || rc=$?
   case $rc in

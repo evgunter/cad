@@ -139,10 +139,7 @@ fn one(tol: Tol) -> (Vec<Sketch>, Vec<f64>) {
 const DEPTH: f64 = 0.5;
 
 fn extruded(profile: &ValidatedProfile<f64>, tol: Tol) -> Result<AtRestBody<f64>, String> {
-    let depth = Extrusion::Distance {
-        depth: DEPTH,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(DEPTH, ExtrudeSide::Along);
     extrude(profile, depth, tol)
         .map(|e| e.body)
         .map_err(|e| format!("extrude: {e:?}"))
@@ -510,11 +507,7 @@ fn undecided(tol: Tol) -> Vec<(AtRestBody<f64>, EdgeKey)> {
     let (_, refused) = over((&few(), &quanta(tol)), tol, |sketch, q, body| {
         let joint = joints(&body, sketch.joint(q))[0];
         let wedge = topo::edge_wedge(&body, joint, band).unwrap();
-        use geom_brep::{MixedStations, WedgeVerdict};
-        if matches!(
-            wedge,
-            WedgeVerdict::InBand(_) | WedgeVerdict::Mixed(MixedStations::Contrary { .. })
-        ) {
+        if wedge.is_undecided() {
             found.push((body, joint));
         }
         Ok(())

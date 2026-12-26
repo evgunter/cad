@@ -328,6 +328,11 @@ pub(crate) fn sliver_text(
                 "{what} is neither a definite corner nor definitely smooth{at}: {source}"
             );
         }
+        WedgeRung::Kind(kind) => format!(
+            "how the faces at {what} meet, one of them on a {}, whose curvature the kernel does not \
+             yet read",
+            kind.word()
+        ),
         WedgeRung::Normal => format!("whether the spline face at {what} has one normal{at}"),
         WedgeRung::Image => format!(
             "where {what} lies on its spline face's chart{at}, which the kernel does not yet read"
@@ -707,9 +712,8 @@ impl<T: Real> SweptSeg<T> {
     }
 
     /// Segment `j` of the FORWARD traversal of `lp` — canonical segment
-    /// `j` as itself, which is what the loft's stacking door reads
-    /// outside a swept loop, and what
-    /// [`swept_segments`] builds for every `j` when it does not reverse.
+    /// `j` as itself, which is what [`swept_segments`] builds for every
+    /// `j` when it does not reverse.
     ///
     /// # Errors
     ///
@@ -727,6 +731,61 @@ impl<T: Real> SweptSeg<T> {
             canonical_segment: j,
         })
     }
+}
+
+/// **A segment cut at `parts` of its length**, ascending and each
+/// strictly inside it: one traversal per stretch, the first from the
+/// segment's own start and the last to its own end, every stretch between
+/// on the points and radials the two beside it hold. With no cut it is
+/// the segment itself.
+///
+/// A line's point is its stride's part, and an arc's its start turned by
+/// the part of its sweep (`Arc2::point_from`), its radial there the start
+/// radial turned the same way, so nothing divides.
+pub(crate) fn cut_at<T: Real>(seg: SweptSeg<T>, parts: &[T]) -> Vec<SweptSeg<T>> {
+    if parts.is_empty() {
+        return vec![seg];
+    }
+    let bounds: Vec<T> = core::iter::once(T::zero())
+        .chain(parts.iter().copied())
+        .chain(core::iter::once(T::one()))
+        .collect();
+    let last = bounds.len() - 2;
+    bounds
+        .windows(2)
+        .enumerate()
+        .map(|(i, f)| {
+            let part = f[1] - f[0];
+            let (a, b, kind) = match seg.kind.get() {
+                SweptKind::Line { stride } => {
+                    let at = |u: T| stride.part(u).end_from(seg.a);
+                    (at(f[0]), at(f[1]), seg.kind.line_part(part))
+                }
+                SweptKind::Arc {
+                    arc,
+                    radials: [start, end],
+                    ..
+                } => {
+                    let radial = |u: T| arc.radial_from(start, u);
+                    let radials = [
+                        if i == 0 { start } else { radial(f[0]) },
+                        if i == last { end } else { radial(f[1]) },
+                    ];
+                    (
+                        arc.point_from(seg.a, f[0]),
+                        arc.point_from(seg.a, f[1]),
+                        seg.kind.part(arc.sweep * part, radials),
+                    )
+                }
+            };
+            SweptSeg {
+                a: if i == 0 { seg.a } else { a },
+                b: if i == last { seg.b } else { b },
+                kind,
+                ..seg
+            }
+        })
+        .collect()
 }
 
 /// Builds the swept traversal of one canonical loop: forward, or
@@ -994,7 +1053,10 @@ pub(crate) fn placed_segment_spec_about<T: geom_core::SpanLocate, S: SweptChord<
         // (`the_placed_lines_far_end_folds_to_the_far_vertex_in_the_plain_tier`).
         SweptKind::Line { stride } => EdgeCurveSpec {
             description,
-            carrier: Curve3::line(q_from, place.direction(stride.director()).unit()),
+            carrier: geom_brep::StatedCurve::new(Curve3::line(
+                q_from,
+                place.direction(stride.director()).unit(),
+            )),
             param_start: T::zero(),
             param_end: stride.length(),
         },
@@ -1041,7 +1103,7 @@ pub(crate) fn placed_segment_spec_about<T: geom_core::SpanLocate, S: SweptChord<
             );
             EdgeCurveSpec {
                 description,
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: T::zero(),
                 param_end,
             }
@@ -1258,20 +1320,48 @@ where
     Ok((turn, swept))
 }
 
+/// What describes an edge between two walls once both faces exist
+/// ([`rest_by_wedge`]), by whether both walls are planes, whose crossing
+/// their pair names ([`geom_brep::analytic_shared_row`]), and by whether
+/// the faces run on to opposite sides of it ([`topo::edge_faces_run_on`]).
+/// Where they are not read to, they may stand over each other, and how they
+/// meet is all that holds them apart, so it is decided first.
+#[derive(Clone, Copy)]
+enum RestsAs {
+    /// The row both charts share, with nothing asked of how the walls meet.
+    Row,
+    /// The row, once how the walls meet is decided.
+    DecidedRow,
+    /// The crossing of two planes, or the row where that is undecided.
+    CrossingOrRow,
+    /// The crossing of two planes, once it is decided.
+    DecidedCrossing,
+}
+
+impl RestsAs {
+    fn of<T: Decide + topo::AtRestPolicy>(body: &Body<T>, edge: EdgeKey, band: Band) -> Self {
+        let walls = topo::edge_faces(body, edge).map(|face| {
+            body.get_surface(face_surface_key(body, face))
+                .unwrap_or_else(|_| unreachable!("{edge:?}'s walls carry their surfaces"))
+        });
+        let runs_on = topo::edge_faces_run_on(body, edge, band);
+        match (geom::Surface::are_planes(walls), runs_on) {
+            (false, true) => Self::Row,
+            (false, false) => Self::DecidedRow,
+            (true, true) => Self::CrossingOrRow,
+            (true, false) => Self::DecidedCrossing,
+        }
+    }
+}
+
 /// **An edge described where it rests**, once both its faces exist
 /// (`extrude`'s module docs, step 4): the one spelling of the rule the
-/// sweep verbs store a join, rim or hinge by.
+/// sweep verbs store a join, rim or hinge by ([`RestsAs`]).
 ///
-/// A row that both walls' charts share is stated as one
-/// ([`rest_shared_row`]). Where the walls run on to opposite sides of it
-/// ([`topo::edge_faces_run_on`]) nothing is asked of how they meet along it.
-/// Where they are not read to, they may stand over each other, and their
-/// angle or their bend is all that holds them apart: the whole wedge is read
-/// ([`topo::edge_wedge_description`]), and a refusal leaves as the caller's
-/// typed error through `refuse`. An edge that is no such row is described by
-/// what its wedge demands ([`store_demanded`]). Two planes that cross have
-/// one line, which states itself, so their edge is described by its wedge,
-/// and as a row where that is undecided and they run on.
+/// A row is stated by [`rest_shared_row`], and an edge that is none is
+/// described by what its wedge demands ([`topo::edge_wedge_description`],
+/// [`store_demanded`]). A wedge that has to be decided and is not leaves as
+/// the caller's typed error through `refuse`.
 ///
 /// The wedge's description is interim under DESIGN `[edges]` (D2): a
 /// construction never classifies its own joins by measurement, and SELECT's
@@ -1294,36 +1384,32 @@ pub(crate) fn rest_by_wedge<T: Decide + topo::AtRestPolicy, E: From<EulerOpError
     tol: Tol,
     refuse: impl FnOnce(WedgeRefusal) -> E,
 ) -> Result<(), E> {
-    let planes = topo::edge_faces(body, edge).map(|face| {
-        let surface = body.get_surface(face_surface_key(body, face));
-        matches!(surface, Ok(geom::Surface::Plane { .. }))
-    }) == [true; 2];
-    if !planes
-        && topo::edge_faces_run_on(body, edge, band)
-        && rest_shared_row(body, edge, band, tol)?
-    {
+    let rests_as = RestsAs::of(body, edge, band);
+    if matches!(rests_as, RestsAs::Row) && rest_shared_row(body, edge, band, tol)? {
         return Ok(());
     }
-    let (demanded, read) = geom_core::k_stats::detached(|| {
+    let demanded = geom_core::k_stats::sealed(|| {
         topo::edge_wedge_description(body, edge, band).unwrap_or_else(|| {
             unreachable!(
                 "{edge:?} was minted by this sweep with a certified carrier between two walls"
             )
         })
     });
-    if planes
-        && demanded.is_err()
-        && topo::edge_faces_run_on(body, edge, band)
-        && rest_shared_row(body, edge, band, tol)?
-    {
-        geom_core::k_stats::splice_superseded(read);
+    let row = match rests_as {
+        RestsAs::CrossingOrRow if demanded.look().is_err() => {
+            rest_shared_row(body, edge, band, tol)?
+        }
+        _ => false,
+    };
+    let demanded = demanded.splice_where(|_| !row);
+    if row {
         return Ok(());
     }
-    geom_core::k_stats::splice(read);
     let demanded = demanded.map_err(refuse)?;
-    if planes || !rest_shared_row(body, edge, band, tol)? {
-        store_demanded(body, edge, demanded, tol)?;
+    if matches!(rests_as, RestsAs::DecidedRow) && rest_shared_row(body, edge, band, tol)? {
+        return Ok(());
     }
+    store_demanded(body, edge, demanded, tol)?;
     Ok(())
 }
 
@@ -2055,8 +2141,8 @@ pub(crate) fn rest_join<T: Decide + topo::AtRestPolicy, E: From<EulerOpError>>(
 /// two walls' `Intersection` along the edge's stored carrier and
 /// interval, selected by the shared row, so the certificate reads that
 /// the row lies on both walls and nothing of how they meet along it. A
-/// construction that knows its edge is
-/// such a row by construction states it here.
+/// construction that knows its edge is such a row by construction states
+/// it here.
 ///
 /// `Ok(false)` where the edge's images in the two charts are not read as
 /// one row at `band`: nothing is stored then.
@@ -2520,7 +2606,7 @@ mod tests {
             let placing = Placing::from(place);
             let (q_from, q_to) = (placing.point(seg.a), placing.point(seg.b));
             let spec = placed_segment_spec(&seg, place, q_from, tol);
-            let Curve3::Circle(circle) = spec.carrier else {
+            let Curve3::Circle(circle) = *spec.carrier else {
                 panic!("an arc places onto a circle carrier");
             };
             let center = circle.frame().origin();
@@ -2672,7 +2758,7 @@ mod tests {
                 let to3 = |q: Point2<S>| place.transform_point(Point3::new(q.x, q.y, lit(0.0)));
                 let (q_from, q_to) = (to3(seg.a), to3(seg.b));
                 let spec = placed_segment_spec(&seg, place, q_from, tol);
-                let Curve3::Line(line) = spec.carrier else {
+                let Curve3::Line(line) = *spec.carrier else {
                     panic!("a line places onto a line carrier");
                 };
                 let end = line.at(spec.param_end);
@@ -2746,7 +2832,7 @@ mod tests {
             let to3 = |p: Point2<f64>| place.transform_point(Point3::new(p.x, p.y, 0.0));
             let (q_from, q_to) = (to3(seg.a), to3(seg.b));
             let spec = placed_segment_spec(seg, place, q_from, tol);
-            let Curve3::Line(line) = spec.carrier else {
+            let Curve3::Line(line) = *spec.carrier else {
                 panic!("a line places onto a line carrier");
             };
             let scale = q_to.x.abs().max(q_to.y.abs()).max(q_to.z.abs());
@@ -2765,7 +2851,7 @@ mod tests {
             let to3 = |p: Point2<Interval>| place.transform_point(Point3::new(p.x, p.y, lit(0.0)));
             let (q_from, q_to) = (to3(seg.a), to3(seg.b));
             let spec = placed_segment_spec(seg, place, q_from, tol);
-            let Curve3::Line(line) = spec.carrier else {
+            let Curve3::Line(line) = *spec.carrier else {
                 panic!("a line places onto a line carrier");
             };
             let end = line.at(spec.param_end);
@@ -2800,7 +2886,7 @@ mod tests {
                             |q: Point2<S>| place.transform_point(Point3::new(q.x, q.y, lit(0.0)));
                         let (q_from, q_to) = (to3(seg.a), to3(seg.b));
                         let spec = placed_segment_spec(seg, place, q_from, tol);
-                        let Curve3::Line(line) = spec.carrier else {
+                        let Curve3::Line(line) = *spec.carrier else {
                             panic!("a line places onto a line carrier");
                         };
                         let end = line.at(spec.param_end);
@@ -2863,7 +2949,7 @@ mod tests {
                         let a = seg.a;
                         let q_from = place.transform_point(Point3::new(a.x, a.y, z));
                         let spec = placed_segment_spec(&seg, place, q_from, tol);
-                        let Curve3::Line(line) = spec.carrier else {
+                        let Curve3::Line(line) = *spec.carrier else {
                             panic!("a line places onto a line carrier");
                         };
                         let EdgeDescriptionSpec::Scaffold(mapped) = spec.description else {
@@ -2930,7 +3016,7 @@ mod tests {
             let q_from = Point3::new(seg.a.x, seg.a.y, 0.0);
             let spec = placed_segment_spec(seg, place, q_from, tol);
             let (Curve3::Line(line), EdgeDescriptionSpec::Scaffold(mapped)) =
-                (spec.carrier, spec.description)
+                (spec.carrier.curve().clone(), spec.description)
             else {
                 panic!("a placed line is a line carrier under a sketch segment");
             };
@@ -2964,7 +3050,7 @@ mod tests {
             let q_from = turned.transform_point(Point3::new(seg.a.x, seg.a.y, 0.0));
             let spec = placed_segment_spec(seg, turned, q_from, tol);
             let (Curve3::Line(line), EdgeDescriptionSpec::Scaffold(mapped)) =
-                (spec.carrier, spec.description)
+                (spec.carrier.curve().clone(), spec.description)
             else {
                 panic!("a placed line is a line carrier under a sketch segment");
             };
@@ -2983,7 +3069,7 @@ mod tests {
             let q_from = Point3::new(seg.a.x, seg.a.y, Interval::zero());
             let spec = placed_segment_spec(seg, place, q_from, tol);
             let (Curve3::Line(line), EdgeDescriptionSpec::Scaffold(mapped)) =
-                (spec.carrier, spec.description)
+                (spec.carrier.curve().clone(), spec.description)
             else {
                 panic!("a placed line is a line carrier under a sketch segment");
             };
@@ -3179,7 +3265,7 @@ mod tests {
         let to3 = |p: Point2<f64>| place.transform_point(Point3::new(p.x, p.y, 0.0));
         let (q_from, q_to) = (to3(a), to3(b));
         let spec = placed_segment_spec(&seg, place, q_from, tol);
-        let Curve3::Line(line) = spec.carrier else {
+        let Curve3::Line(line) = *spec.carrier else {
             panic!("a line places onto a line carrier");
         };
         assert_eq!(

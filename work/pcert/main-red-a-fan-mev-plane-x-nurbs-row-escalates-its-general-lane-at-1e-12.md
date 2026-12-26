@@ -60,3 +60,16 @@ tolerance (a sixteenth of ε, which `f64` does not resolve on this wall),
 and the finding is `Certify { FittedCertificate { limb: Some(ImageMiss) } }`
 on the same half-edge, still ahead of `Unminted { face: 1v1 }`. The pin
 reads that finding. The row's question above is unchanged.
+
+## Read 2026-12-26 (nothing run)
+
+The pinned red still expects this order: `euler.rs`' wrapper of the row
+pins `WallImage(Spent(` ahead of `Pcurve { finding: Unminted` at the least
+ε. So the image's refusal has changed name again (it is a spent refinement
+of the wall image), and the question has not moved.
+
+The row now states one ε-dependent finding outright: its `third` is
+`WedgeCheck::Image` at the least ε and `WedgeCheck::Sign` above it. That is
+the shape of this row's first option (an expected finding per band), already
+used in the same test. The comment there still says that the `General` lane
+escalates, which the pin's text no longer does.

@@ -11,6 +11,7 @@ use crate::chain_parity::{ChainSideStop, ChainSideUnread};
 use crate::contain::{CurvedPlacement, FaceContainment, curved_face_placement};
 use crate::entity::FaceKey;
 use crate::euler::{FaceSurface, MefSite, MevSite};
+use crate::pcurves::RingMiss;
 use crate::spline_region::SplineRegionRead;
 use crate::spline_trim::SplineTrimRead;
 use geom::{NurbsSurface, Surface};
@@ -889,7 +890,7 @@ fn a_reading_past_its_work_caps_stands_unsettled() {
     assert!(
         matches!(
             capped,
-            Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work))
+            Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work(_)))
         ),
         "one piece: {capped:?}"
     );
@@ -929,6 +930,225 @@ fn a_way_out_of_the_window_within_the_band_keeps_a_query_near() {
         matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(SplineTrimRead::Side.erased())),
         "the way out of the window is in the band: {near:?}"
     );
+}
+
+/// The trim the polygon `corners` bounds on the unit domain, its channels
+/// closed with `periods`.
+fn stated(corners: &[[f64; 2]], periods: [Option<f64>; 2]) -> Trim<f64> {
+    let p: Vec<_> = corners.iter().copied().map(super::Piece::vertex).collect();
+    let n = p.len();
+    let chain = (0..n)
+        .map(|k| super::Piece::segment(p[k], p[(k + 1) % n]))
+        .collect();
+    let unit = super::Rect {
+        u: (0.0, 1.0),
+        v: (0.0, 1.0),
+    };
+    Trim::from_pieces(chain, unit, [0.0; 2], periods, Caps::READ.pieces).unwrap()
+}
+
+/// **A closed chart's seam is no edge**: a point and an outline slid
+/// together round a chart closed in one channel or both, wherever its seams
+/// then fall, read as they do away from them, as a query and as a ring's
+/// start. The slides put the point on each seam, a float and half a band to
+/// either side, and on the corner of both. The chart runs at one speed a
+/// channel, so nothing else tells one slide from another. One outline is
+/// longer than a period, and one stands within a hundredth of a period of
+/// its own next copy.
+///
+/// *Breaks if* a window is clipped at a closed channel's seam.
+#[test]
+fn a_point_on_a_closed_charts_seam_reads_as_it_does_off_it() {
+    let b = band();
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.0, 0.0)])).unwrap();
+    let square = |lo: f64, hi: f64| vec![[lo, 0.3], [hi, 0.3], [hi, 0.7], [lo, 0.7]];
+    let shelves = vec![
+        [0.1, 0.1],
+        [1.4, 0.1],
+        [1.4, 0.8],
+        [0.7, 0.8],
+        [0.7, 0.4],
+        [0.1, 0.4],
+    ];
+    // One metre per unit of `v`, two per unit of `u`.
+    let near = 0.3 + 0.5 * b.escalate();
+    let cases = [
+        ("inside", square(0.3, 0.7), [0.5, 0.5], "In"),
+        ("outside", square(0.3, 0.7), [0.8, 0.5], "Out"),
+        ("in the band", square(0.3, 0.7), [0.5, near], "Near"),
+        ("in a wide one", square(0.005, 0.995), [0.5, 0.5], "In"),
+        ("over the shelf", shelves.clone(), [0.5, 0.6], "Out"),
+        ("on the shelf's lap", shelves, [0.2, 0.6], "In"),
+    ];
+    let name = |side: &Side| match side {
+        Side::In => "In",
+        Side::Out => "Out",
+        Side::Near(_) => "Near",
+    };
+    let half = 0.5 * b.escalate();
+    for (what, outline, q, want) in &cases {
+        for closed in [[true, false], [false, true], [true, true]] {
+            // The longer outline laps itself where only `v` closes.
+            if *what == "on the shelf's lap" && !closed[0] {
+                continue;
+            }
+            let slides = |k: usize| -> Vec<f64> {
+                if !closed[k] {
+                    return vec![0.0];
+                }
+                let on = [0.0, 1.0].map(|seam| seam - q[k]);
+                let by = [0.0, half, -half, 1e-16, -1e-16, 0.03];
+                // On a chart closed both ways, the seams and half a band
+                // past them alone: the slides multiply.
+                let by = &by[..if closed == [true, true] { 2 } else { 6 }];
+                (on.into_iter())
+                    .flat_map(|s| by.iter().map(move |b| s + b))
+                    .chain([0.0])
+                    .collect()
+            };
+            for du in slides(0) {
+                for dv in slides(1) {
+                    let moved: Vec<_> = outline.iter().map(|p| [p[0] + du, p[1] + dv]).collect();
+                    let trim = stated(&moved, closed.map(|c| c.then_some(1.0)));
+                    let at = super::Rect::point(q[0] + du, q[1] + dv);
+                    let slid = format!("{what}, closed {closed:?}, slid ({du:e}, {dv:e})");
+                    let ring = trim.ring_shift(&cells, (at, None), b);
+                    let placed = match ring {
+                        Ok(_) => "In",
+                        Err(RingMiss::NoShift) => "Out",
+                        Err(RingMiss::Undecided(ChainSideUnread::InBand(_))) => "Near",
+                        Err(_) => "refused",
+                    };
+                    assert_eq!(placed, *want, "{slid}, as a ring's start: {ring:?}");
+                    // A chart closed both ways has more copies of a point
+                    // than one reading takes.
+                    if closed != [true, true] {
+                        let side = trim.place(&cells, at, b);
+                        assert_eq!(name(&side), *want, "{slid}: {side:?}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A window over a seam is metered by the cells on both sides of it.**
+/// The chart crawls along `v` just past its seam, where the outline's side
+/// stands a tenth of the band from the point, along the chart, and runs a
+/// metre a half period before the seam.
+///
+/// *Breaks if* the part of a window past a seam is read from the cells
+/// before it, or not read.
+#[test]
+fn a_window_over_a_seam_reads_the_slower_side() {
+    let b = band();
+    let crawl = b.escalate();
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (crawl, 0.0), (1.0, 0.0)])).unwrap();
+    let past = stated(
+        &[[0.2, 1.05], [0.8, 1.05], [0.8, 1.4], [0.2, 1.4]],
+        [None, Some(1.0)],
+    );
+    let side = past.place(&cells, super::Rect::point(0.5, 1.0 - 1e-12), b);
+    assert!(matches!(side, Side::Near(_)), "{side:?}");
+}
+
+/// **A window with no arm on one side of a seam has none**: the chart's
+/// last third before its seam has no length, and the point, just past the
+/// seam, is a third of the zero band along the chart from the outline's
+/// side, which stands in that third.
+///
+/// *Breaks if* a part of a window that has no arm is passed over for the
+/// others.
+#[test]
+fn a_window_with_no_arm_past_a_seam_has_none() {
+    let b = band();
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (2.0, 0.0)])).unwrap();
+    let before = stated(
+        &[[0.2, 0.8], [0.8, 0.8], [0.8, 0.999], [0.2, 0.999]],
+        [None, Some(1.0)],
+    );
+    // Six metres per unit of `v` in the first third.
+    let past = b.zero() / 18.0;
+    let side = before.place(&cells, super::Rect::point(0.5, past), b);
+    assert!(
+        matches!(
+            side,
+            Side::Near(ChainSideUnread::Stopped(ChainSideStop::NoWindow))
+        ),
+        "{side:?}"
+    );
+}
+
+/// **A seam where the chart's speed changes reads as a knot where it
+/// does**: a window over either is metered at the slower side's speed. The
+/// chart runs along `v` at three metres a unit up to `v = ½` and at one
+/// from there to its seam, and the outline stands in the slow half with a
+/// side on the knot or on the seam. A point on the fast side is in the band
+/// until it clears it at the slow speed.
+///
+/// *Breaks if* a window is clipped at the seam, or is metered on one side
+/// of it.
+#[test]
+fn a_seam_reads_as_a_knot_where_the_speed_changes() {
+    let b = band();
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.5, 0.0), (2.0, 0.0)])).unwrap();
+    let outline = |lo: f64, hi: f64| {
+        stated(
+            &[[0.2, lo], [0.8, lo], [0.8, hi], [0.2, hi]],
+            [None, Some(1.0)],
+        )
+    };
+    let (knot, seam) = (outline(0.5, 0.8), outline(0.7, 1.0));
+    for (bands, near) in [(0.5, true), (1.1, true), (2.9, true), (3.1, false)] {
+        let off = bands * b.escalate() / 3.0;
+        for (what, side) in [
+            (
+                "the knot",
+                knot.place(&cells, super::Rect::point(0.5, 0.5 - off), b),
+            ),
+            (
+                "the seam",
+                seam.place(&cells, super::Rect::point(0.5, off), b),
+            ),
+        ] {
+            let read = match side {
+                Side::Near(ChainSideUnread::InBand(_)) => near,
+                Side::Out => !near,
+                _ => false,
+            };
+            assert!(read, "{bands} bands from {what}: {side:?}");
+        }
+    }
+}
+
+/// **A closed channel's seam opens beside a collapsed end**: on a chart
+/// that is a point at `v = 1`, closed in `u`, a point on the seam is placed
+/// a twentieth of the chart short of that end, and `v`'s own end still
+/// clips.
+#[test]
+fn a_point_on_the_seam_is_placed_up_to_a_collapsed_end() {
+    let b = band();
+    let kv = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control = vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(0.5, 1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(0.5, 1.0, 0.0),
+    ];
+    let point = NurbsSurface::new(kv(), kv(), control, vec![1.0; 4]).unwrap();
+    let cells = bezier_cells(&point).unwrap();
+    let trim = stated(
+        &[[0.6, 0.1], [1.4, 0.1], [1.4, 1.0], [0.6, 1.0]],
+        [Some(1.0), None],
+    );
+    for v in [0.5, 0.9, 0.95] {
+        for u in [0.0, 1.0] {
+            let side = trim.place(&cells, super::Rect::point(u, v), b);
+            assert!(matches!(side, Side::In), "({u}, {v}): {side:?}");
+        }
+    }
+    let end = trim.place(&cells, super::Rect::point(1.0, 1.0), b);
+    assert!(matches!(end, Side::Near(_)), "{end:?}");
 }
 
 /// **A ring is placed by its whole first node, not by that node's
@@ -1232,19 +1452,19 @@ fn a_small_cell_beside_a_pole_is_placed() {
     }
 }
 
-/// **A point on a closed channel's seam has the chart's own end for a way
-/// out, which no wider window lengthens**, so one window is read there and not
-/// all six. Red where the wider ones are tried.
+/// **A point on a closed channel's seam reads the cell on each side of it**,
+/// in one window, and is placed. Red where the seam is a way out of the
+/// window, and where a wider window is tried.
 #[test]
-fn a_point_on_a_seam_reads_one_window() {
+fn a_point_on_a_seam_reads_the_cell_on_each_side() {
     let cells = bezier_cells(&even_strip(199, 1.0, 1)).unwrap();
     let trim = strip_trim::<f64>((0.1, 0.9), 1.0, Some(1.0));
     for u in [0.0, 0.1 * band().escalate()] {
         let q = super::Rect::point(u, 100.5 / 199.0);
         let read = || trim.place(&cells, q, band());
         let (side, read) = crate::spline_trim::probe::cells_read_by(read);
-        assert!(matches!(side, Side::Near(_)), "{side:?}");
-        assert_eq!(read, 1, "at u = {u:e}");
+        assert!(matches!(side, Side::Out), "{side:?}");
+        assert_eq!(read, 2, "at u = {u:e}");
     }
 }
 
@@ -2656,6 +2876,100 @@ fn a_trims_ring_with_no_box_is_on_the_record() {
             "{what}"
         );
     }
+}
+
+/// **A chart box is off a face only where every point of it is** past the
+/// band ([`super::OffTheTrim`]), its holes read. On the flat unit patch, the
+/// face `[0.1, 0.9]²` with the hole `[0.4, 0.6]²`: a box inside the hole or
+/// beyond the outer loop is off; one of the face is not, nor one that holds
+/// the whole hole, though its corners lie on the face, nor one outside that
+/// holds a piece of the rim. Beside the hole's side it is off 30 zeros into
+/// the hole and not at 0, 0.5 or 3.
+#[test]
+fn a_box_is_off_the_face_only_wholly_and_past_the_band() {
+    let chart = twisted(0.0);
+    let hole = rect((0.4, 0.6), (0.4, 0.6));
+    let (body, face) = holed_sheet(&chart, &rect((0.1, 0.9), (0.1, 0.9)), &[&hole]);
+    let off = super::OffTheTrim::of(&body, face, &chart, band());
+    let eps = band().zero();
+    for (name, at, want) in [
+        ("in the hole", [(0.45, 0.55), (0.42, 0.58)], true),
+        ("beyond the face", [(0.92, 0.99), (0.2, 0.8)], true),
+        ("on the face", [(0.2, 0.3), (0.2, 0.3)], false),
+        ("round the hole", [(0.35, 0.65), (0.35, 0.65)], false),
+        ("round the face", [(0.0, 1.0), (0.0, 1.0)], false),
+        ("across the rim", [(0.85, 0.95), (0.4, 0.5)], false),
+        ("across the hole's side", [(0.35, 0.45), (0.45, 0.5)], false),
+        ("at the hole's side", [(0.4, 0.41), (0.5, 0.51)], false),
+        (
+            "0.5 zeros in",
+            [(0.4 + 0.5 * eps, 0.41), (0.5, 0.51)],
+            false,
+        ),
+        ("3 zeros in", [(0.4 + 3.0 * eps, 0.41), (0.5, 0.51)], false),
+        ("30 zeros in", [(0.4 + 30.0 * eps, 0.41), (0.5, 0.51)], true),
+    ] {
+        assert_eq!(off.holds(at), want, "{name}: {at:?}");
+    }
+    off.answered();
+}
+
+/// **Over a closed chart's seam, a box is read on the sheet the face lies
+/// on**: the square tube's face `u ∈ [0.9, 1.1]`, whose part past the seam
+/// the chart holds at `u ∈ [0, 0.1]`. A box of either part is not off, and
+/// one across the tube is; in the hole at `u ∈ [1.02, 1.06]` one is off
+/// where the chart holds it. The tube runs at eight metres a unit of `u`,
+/// and the band is counted in metres: five zeros of `u` inside the hole's
+/// side is off, which five zeros of metres would not be.
+#[test]
+fn a_box_over_a_closed_charts_seam_is_read_on_the_faces_sheet() {
+    let chart = square_tube();
+    let eps = band().zero();
+    let outer = [
+        (0.9, 0.2),
+        (1.0, 0.2),
+        (1.1, 0.2),
+        (1.1, 0.8),
+        (1.0, 0.8),
+        (0.9, 0.8),
+    ];
+    let hole = [(1.02, 0.4), (1.06, 0.4), (1.06, 0.6), (1.02, 0.6)];
+    let (body, face) = holed_sheet(&chart, &outer, &[&hole]);
+    let off = super::OffTheTrim::of(&body, face, &chart, band());
+    for (name, at, want) in [
+        ("before the seam", [(0.95, 1.0), (0.45, 0.55)], false),
+        ("past the seam", [(0.0, 0.01), (0.45, 0.55)], false),
+        (
+            "past the seam, beyond the hole",
+            [(0.07, 0.09), (0.45, 0.55)],
+            false,
+        ),
+        ("in the hole", [(0.03, 0.05), (0.45, 0.55)], true),
+        (
+            "40 zeros of metres in",
+            [(0.02 + 5.0 * eps, 0.03), (0.45, 0.55)],
+            true,
+        ),
+        (
+            "2.4 zeros of metres in",
+            [(0.02 + 0.3 * eps, 0.03), (0.45, 0.55)],
+            false,
+        ),
+        ("across the tube", [(0.4, 0.6), (0.45, 0.55)], true),
+        (
+            "beside the face, past the seam",
+            [(0.12, 0.2), (0.45, 0.55)],
+            true,
+        ),
+        (
+            "beside the face, before the seam",
+            [(0.8, 0.88), (0.45, 0.55)],
+            true,
+        ),
+    ] {
+        assert_eq!(off.holds(at), want, "{name}: {at:?}");
+    }
+    off.answered();
 }
 
 /// **A ball is clear of a face where no point of the face lies in it, nor

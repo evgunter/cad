@@ -145,6 +145,7 @@ fn slab() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: Formula::named(VarName::from_static("depth"), Dimension::Length),
+            slide: editor_core::straight(),
         },
     );
     (doc, slab)
@@ -482,6 +483,7 @@ fn rods(wide_r: f64, thin_r: f64, off: f64) -> (ProfileDoc, RecipeNodeId, Recipe
         Node::Extrude {
             profile: p1.into(),
             distance: len(0.1),
+            slide: editor_core::straight(),
         },
     );
     let (doc, p2) = insert(&doc, circle(off, thin_r));
@@ -490,6 +492,7 @@ fn rods(wide_r: f64, thin_r: f64, off: f64) -> (ProfileDoc, RecipeNodeId, Recipe
         Node::Extrude {
             profile: p2.into(),
             distance: len(0.1),
+            slide: editor_core::straight(),
         },
     );
     // The thin rod joins the wide one's space where it stands.
@@ -615,6 +618,7 @@ fn r1_a_pin_in_a_real_bore_reads_its_fit() {
             Node::Extrude {
                 profile: outline.into(),
                 distance: len(0.1),
+                slide: editor_core::straight(),
             },
         );
         let (doc, p2) = insert(
@@ -633,6 +637,7 @@ fn r1_a_pin_in_a_real_bore_reads_its_fit() {
             Node::Extrude {
                 profile: p2.into(),
                 distance: len(0.1),
+                slide: editor_core::straight(),
             },
         );
         let (doc, pin) = fixture::against(doc, plate, pin, &editor_core::Frame::IDENTITY);
@@ -751,6 +756,7 @@ fn r1_skew_cylinder_axes_refuse_typed() {
         Node::Extrude {
             profile: p1.into(),
             distance: len(0.1),
+            slide: editor_core::straight(),
         },
     );
     let (doc, p2) = insert(
@@ -769,6 +775,7 @@ fn r1_skew_cylinder_axes_refuse_typed() {
         Node::Extrude {
             profile: p2.into(),
             distance: len(0.1),
+            slide: editor_core::straight(),
         },
     );
     // The pin stands on the bore's YZ plane, so its axis is x̂ against
@@ -1053,7 +1060,7 @@ fn r1_corrupt_v16_files_refuse_typed_at_the_load_door() {
     // well-formed and leaves exactly one thing wrong with the document
     // — the bound's dimension against its measure — which is what this
     // row is here to pin.
-    let (header, body) = text.split_once('\n').expect("a header line");
+    let (header, body) = crate::wire::header_and_body(&text);
     let mut wire: serde_json::Value = serde_json::from_str(body).expect("a JSON body");
     let bound: Vec<String> = wire["snapshot"]["vars"]
         .as_object()
@@ -1103,7 +1110,7 @@ fn r1_corrupt_v16_files_refuse_typed_at_the_load_door() {
 
     // (c) A reference whose minting node does not exist. The refs are
     // the names the measure's selections hold, minted by the extrude.
-    let (header, body) = text.split_once('\n').expect("a header line");
+    let (header, body) = crate::wire::header_and_body(&text);
     let mut wire: serde_json::Value = serde_json::from_str(body).expect("a JSON body");
     let selects: Vec<String> = wire["snapshot"]["vars"]
         .as_object()
@@ -1212,6 +1219,7 @@ fn r1_own_document_web_and_flip() {
         Node::Extrude {
             profile: p1.into(),
             distance: len(0.05),
+            slide: editor_core::straight(),
         },
     );
     let (d4, p2) = insert(&d3, circle(0.25));
@@ -1220,6 +1228,7 @@ fn r1_own_document_web_and_flip() {
         Node::Extrude {
             profile: p2.into(),
             distance: len(0.05),
+            slide: editor_core::straight(),
         },
     );
     // The second hole joins the first's space where it stands.

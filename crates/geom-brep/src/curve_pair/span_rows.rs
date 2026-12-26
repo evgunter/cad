@@ -190,7 +190,7 @@ fn a_point_reads_on_at_an_end_or_none() {
 /// whole turns away reads where the point lies, and the
 /// parameter an `On` reports is the span's.
 #[test]
-fn a_closed_carrier_reads_the_parameter_on_the_spans_branch() {
+fn a_closed_carrier_reads_the_parameter_on_the_spans_turn() {
     let b = band();
     for carrier in [circle(), ellipse()] {
         let span = Span::new(&carrier, (-0.4, 0.6));
@@ -202,7 +202,7 @@ fn a_closed_carrier_reads_the_parameter_on_the_spans_branch() {
             };
             assert!((t - 0.1).abs() < 1e-12, "{turns} turns away: read at {t}");
         }
-        // The antipode of the middle is past the span, whichever branch.
+        // The antipode of the middle is past the span, on whichever turn.
         let far = carrier.eval(0.1 + PI);
         assert_eq!(read(&span, far, 0.1 + PI), "none");
         assert_eq!(read(&span, far, 0.1 - PI), "none");
@@ -1278,10 +1278,10 @@ fn root(got: Result<super::RootPlace<f64>, super::RootUnplaced<f64>>) -> String 
             format!("Joined({})", ends.join(", "))
         }
         Ok(place) => format!("{place:?}"),
-        Err(super::RootUnplaced::Band(diag)) => {
+        Err(super::RootUnplaced::Band(gap)) => {
             format!(
                 "refused: {}",
-                diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+                gap.diag().predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
             )
         }
         Err(super::RootUnplaced::Run(..)) => "refused: a run".into(),
@@ -1489,10 +1489,10 @@ fn root_read<T: geom_core::Decide>(
         Ok(super::RootPlace::Inside) => "Inside".into(),
         Ok(super::RootPlace::Past) => "Past".into(),
         Ok(super::RootPlace::End(end)) => format!("End({end:?})"),
-        Err(super::RootUnplaced::Band(diag)) => {
+        Err(super::RootUnplaced::Band(gap)) => {
             format!(
                 "refused: {}",
-                diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+                gap.diag().predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
             )
         }
         Err(super::RootUnplaced::Run(..)) => "refused: a run".into(),
@@ -2586,7 +2586,7 @@ fn a_root_unplaced_by_two_runs_quotes_the_one_that_binds() {
         band,
     );
     assert!(
-        matches!(got, Err(RootUnplaced::Run(Some(diag), _)) if diag == stop),
+        matches!(got, Err(RootUnplaced::Run(Some(crate::curve_pair::RootGap::Root(diag)), _)) if diag == stop),
         "the stop's 2ε quoted: {got:?}"
     );
 }
