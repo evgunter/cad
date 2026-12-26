@@ -2,12 +2,13 @@
 id: a-reference-along-its-axis-is-admitted-at-the-least-band-by-its-own-rounding
 kind: issue
 title: A reference along its axis is admitted at the least band by its own rounding, so the importer's 'a parallel pair states no frame' holds on neither tree
-status: parked
+status: closed
 opened: 2026-12-11
+closed: 2026-12-26
 priority: P1
 refs: [9007]
 cost: M
-blocked_on: [no-door-takes-twelve-numbers-as-a-rigid-motion]
+branch: oneround/reference-along-its-axis
 ---
 
 The importer decides its frames at `Band::least`, an exact nonzero test
@@ -52,3 +53,18 @@ PR 9007; this row waits on it.
 **Acceptance**: every `axis * k`, k in `[1, −1, 2, 3, 4, 0.1, π]`, over
 drawn unit axes, refuses at `Band::least` through
 `from_axis_and_reference` (red on main and on PR 9006's head).
+
+## Closed
+
+A decided mint reads the part square to the axis of a reference that lies
+along it in its stored numbers as zero (`RigidMotion::residual`,
+`along_as_stored`, `crates/geom-core/src/linalg/rigid_motion.rs`): each
+number is opened to the floats either side of it, and the pair is parallel
+where the enclosed cross product holds zero. Every door above goes through
+it. The acceptance is `a_reference_along_its_axis_is_refused_at_the_least_band`,
+and a STEP cylinder with such a placement is
+`a_placement_whose_reference_lies_along_a_tilted_axis_refuses`.
+
+A pair printed to a few digits whose prints are no multiple of each other
+still states a frame: the two directions stand about a unit of the last
+digit apart, and the frame they define is the one that the file states.
