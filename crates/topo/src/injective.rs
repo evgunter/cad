@@ -1891,6 +1891,18 @@ impl Facts {
                         .flat_map(ties)
                         .filter_map(|t| {
                             let ([a, b], [x, y]) = (t.edges(), t.from_start());
+                            {
+                                use std::sync::Mutex;
+                                static SEEN: Mutex<Option<BTreeSet<String>>> = Mutex::new(None);
+                                let line = format!(
+                                    "TAH tie3 v={v:?} edges={:?} from_start={:?} horn={:?}",
+                                    t.edges(), t.from_start(), t.horn()
+                                );
+                                let mut seen = SEEN.lock().unwrap();
+                                if seen.get_or_insert_with(BTreeSet::new).insert(line.clone()) {
+                                    eprintln!("{line}");
+                                }
+                            }
                             Tie::crossed(t, [(a, x), (b, y)])
                         })
                         .collect();
@@ -14740,6 +14752,7 @@ fn beside_curve(
         .collect();
     let unread_at = unread_corners(piece, walls, &[], near_edges, near_vertices, band);
     if !unread_at.is_empty() {
+        two_arc_horn_probe(piece, walls, &unread_at, near_edges, near_vertices);
         return Unpresented::Structural(Stuck::Vertices(unread_at));
     }
     match curved.iter().find(|&&i| {
@@ -14750,6 +14763,72 @@ fn beside_curve(
         Some(&i) => unread(i, near_edges),
         None if curved.is_empty() => unread(first, near_edges),
         None => Unpresented::Local(None),
+    }
+}
+
+/// MEASUREMENT ONLY (embedcorner/two-arc-horn): what an unread corner is.
+fn two_arc_horn_probe(
+    piece: &Piece<'_>,
+    walls: &[usize],
+    unread: &[VertexKey],
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+) {
+    use std::sync::Mutex;
+    static SEEN: Mutex<Option<BTreeSet<String>>> = Mutex::new(None);
+    let b = piece.boundary;
+    let plane = match piece.surface {
+        Surface::Plane { frame } => {
+            let (o, u, v) = (frame.origin(), frame.u_ref(), frame.v_ref());
+            let n = u.cross(v);
+            format!(
+                "plane o=({:.6},{:.6},{:.6}) n=({:.6},{:.6},{:.6}) u=({:.6},{:.6},{:.6})",
+                mid(o.x), mid(o.y), mid(o.z), mid(n.x), mid(n.y), mid(n.z),
+                mid(u.x), mid(u.y), mid(u.z)
+            )
+        }
+        _ => "notplane".to_string(),
+    };
+    for &v in unread {
+        let mut line = format!(
+            "TAH unread v={v:?} {plane} whole={} orient={:?} near_e={:?} near_v={:?}",
+            piece.whole,
+            b.orientation(),
+            near_edges.iter().filter_map(|&i| b.edges.get(i).map(|e| e.key)).collect::<Vec<_>>(),
+            near_vertices
+        );
+        if let Some(p) = b.vertices.get(&v) {
+            line += &format!(" at=({:.9},{:.9},{:.9})", mid(p.x), mid(p.y), mid(p.z));
+        }
+        for &w in walls {
+            let Some(e) = b.edges.get(w) else { continue };
+            if !e.ends.contains(&v) {
+                continue;
+            }
+            line += &format!(" | edge {:?} ends={:?} plus={:?}", e.key, e.ends,
+                e.uses.iter().map(|u| u.plus).collect::<Vec<_>>());
+            if let (Some(end), Some((c, (t0, t1)))) = (End::of(e, v), e.over()) {
+                let t = end.pick((*t0, *t1));
+                let d = c.deriv(t) * at(end.away());
+                let d2 = c.deriv2(t);
+                let f = |x: Vec3<Interval>| format!("({:.9},{:.9},{:.9})", mid(x.x), mid(x.y), mid(x.z));
+                line += &format!(" end={end:?} away={} d2={} curved={}", f(d), f(d2), c.is_curved());
+            }
+        }
+        if let Some(ties) = b.facts.as_ref().and_then(|f| f.ties.get(&v)) {
+            for t in ties {
+                line += &format!(
+                    " | tie edges={:?} ends={:?} parting_dir=({:.6},{:.6},{:.6})",
+                    t.edges, t.ends, mid(t.parting_dir.x), mid(t.parting_dir.y), mid(t.parting_dir.z)
+                );
+            }
+        } else {
+            line += " | no tie";
+        }
+        let mut seen = SEEN.lock().unwrap();
+        if seen.get_or_insert_with(BTreeSet::new).insert(line.clone()) {
+            eprintln!("{line}");
+        }
     }
 }
 
