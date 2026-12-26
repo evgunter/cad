@@ -2,8 +2,9 @@
 id: main-red-the-torus-shells-pads-spread-186-times-since-the-seams-dropped
 kind: issue
 title: Main red (slow set): The volume pads of two tori on a bar spread 186 times over the rotations since PR 10527, where 2.52 is pinned
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -75,3 +76,5 @@ now cuts a long region there. The pads
 are then within 1.00001 times of each other, and the widest is 3.39e-5: less
 than the 8.55e-5 before PR 10527, because the top face is read about a point of
 its own plane.
+
+Closed by PR 11213 (`4b251e8b27`): the tori are regions of their own again, and the row passes at its pins in the hosted slow set.

@@ -676,6 +676,11 @@ pub trait ValueLanes:
         p: geom_core::Point3<Self::Value>,
         reach: Self::Value,
     ) -> Result<f64, crate::ChartArmRefusal>;
+
+    /// **The reader of a spline chart's curvature arm on this scalar's
+    /// value channel** ([`crate::NurbsLane::chart_arm`]), so an edge's
+    /// class is read there as a build at that scalar reads it.
+    fn arm_reader() -> crate::ArmReader<Self::Value>;
 }
 
 /// **A scalar whose value channel reads through the lanes too**: what code
@@ -806,6 +811,10 @@ macro_rules! the_reader {
             ) -> Result<f64, crate::ChartArmRefusal> {
                 crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach)
             }
+
+            fn arm_reader() -> crate::ArmReader<Self::Value> {
+                crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Self>::certified())
+            }
         }
     )*};
 }
@@ -841,6 +850,10 @@ where
     ) -> Result<f64, crate::ChartArmRefusal> {
         crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach)
     }
+
+    fn arm_reader() -> crate::ArmReader<Self::Value> {
+        crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Self>::certified())
+    }
 }
 
 /// A dual's method is its base scalar's, on its value part.
@@ -868,6 +881,10 @@ macro_rules! the_base {
                 reach: $base,
             ) -> Result<f64, crate::ChartArmRefusal> {
                 <$base as ValueLanes>::chart_arm(chart, p, reach)
+            }
+
+            fn arm_reader() -> crate::ArmReader<Self::Value> {
+                <$base as ValueLanes>::arm_reader()
             }
         }
     )*};
