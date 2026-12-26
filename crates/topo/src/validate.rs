@@ -17551,6 +17551,11 @@ mod tests {
             edge: EdgeKey::default(),
             escalation: geom_brep::MustCarryEscalation::at(geom_brep::MustCarryRung::Arm, in_band),
         };
+        let section_arc = crate::JoinError::SectionArcWidthEscalated {
+            face: FaceKey::default(),
+            ends: (VertexKey::default(), VertexKey::default()),
+            diag: in_band,
+        };
         let tellings = [
             (
                 "certify, undecided at rest",
@@ -17573,6 +17578,10 @@ mod tests {
             (
                 "merge, kept boundary",
                 merge.render(geom_brep::recourse::Reading::Build),
+            ),
+            (
+                "join, a piece of a section",
+                section_arc.render(geom_brep::recourse::Reading::Build),
             ),
         ];
         for (door, text) in &tellings {
