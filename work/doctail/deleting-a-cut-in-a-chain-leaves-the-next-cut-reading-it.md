@@ -2,10 +2,11 @@
 id: deleting-a-cut-in-a-chain-leaves-the-next-cut-reading-it
 kind: issue
 title: deleting a cut from a chain leaves the next cut reading the deleted one
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: E
+branch: doctail/delete-hands-over
 ---
 
 **What is wrong.** In a plate cut by one hole after another, the delete
