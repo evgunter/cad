@@ -16,7 +16,7 @@
 //! 2. **Carriers.** Each description's carrier is constructed at the run's
 //!    ε: the section nearest the printed carrier ([`topo::section_near`],
 //!    the pair section for the pairs it serves,
-//!    [`geom_brep::crossing_section_circles`] first), the tangent locus
+//!    [`geom_brep::joint_section_circles`] first), the tangent locus
 //!    ([`geom_brep::tangent_locus`], [`geom_brep::coaxial_tangent_circle`],
 //!    [`geom_brep::shared_section_circle`],
 //!    [`geom_brep::section_circle_at`] for two walls that do not place
@@ -78,9 +78,9 @@ pub(crate) enum Description {
     Intersection,
     /// The tangential contact of the two surfaces.
     Tangent,
-    /// The section circle or the ruling two walls share, a row of both
-    /// their charts ([`geom_brep::shared_section_circle`],
-    /// [`geom_brep::shared_ruling()`]).
+    /// The section circle two walls of a pipe touch along, or the ruling two
+    /// of a bar do, a row of both their charts ([`pipe_joint`],
+    /// [`section_circle`], [`touching_ruling`]).
     SharedRow,
     /// A spline wall's iso, a boundary column or row or an interior row
     /// a plane holds ([`level_iso`]): its chart image on the built
@@ -584,12 +584,17 @@ fn untouched(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepI
 }
 
 /// The escalation at the run's band of a reading that edge `id`'s
-/// surfaces cross along the circle that it is an arc of.
-fn uncrossed(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepImportError {
+/// surfaces meet along the circle that it is an arc of. Where they do, and
+/// whether they touch there is what is undecided, either answer is one, and
+/// it is the build's own question.
+fn unshared(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepImportError {
+    if source.predicate == Some(geom_brep::SectionCircleRead::FlareTouch.erased()) {
+        return escalated(file, id, source);
+    }
     escalated_at(
         file,
         (BuiltEntity::Edge, id),
-        BuildQuestion::Crossing,
+        BuildQuestion::SharedCircle,
         source,
     )
 }
@@ -1170,10 +1175,14 @@ fn analytic_pair(
 ) -> Result<Chosen, StepImportError> {
     use topo::SectionVerdict as V;
     let (id, file) = (unread.id, unread.file);
-    if let Some(circle) = section_circle(spec, (sa, sb), eps_band, unread)? {
+    if let Some((circle, meeting)) = section_circle(spec, (sa, sb), eps_band, unread)? {
         let carrier = running_with(id, circle, spec, file)?;
         let off = on_description(id, spec, &carrier, file)?;
-        return Ok(Chosen::built(Description::Intersection, carrier).standing(off));
+        let description = match meeting {
+            geom_brep::CircleMeeting::Crossing => Description::Intersection,
+            geom_brep::CircleMeeting::Touching => Description::SharedRow,
+        };
+        return Ok(Chosen::built(description, carrier).standing(off));
     }
     if let Some(ruling) = touching_ruling(spec, (sa, sb), region, eps_band, unread)? {
         let carrier = running_with(id, ruling, spec, file)?;
@@ -1244,41 +1253,42 @@ fn analytic_pair(
     }
 }
 
-/// **The section circle a taper or a ball and a bend cross along**
-/// ([`geom_brep::crossing_section_circles`]), where the printed edge is an
-/// arc of one ([`joint_circle`]). **The edge is read on the circle before the
-/// circle is asked of**: each is one component of the pair's section, so a
-/// printed edge clear of them is another's, and the section readings answer
-/// it, as they do an edge on a circle that the walls clearly do not share.
-/// They answer an edge too whose distance from the circle is not settled,
-/// which is no evidence either way.
+/// **The section circle a taper, a ball or a flare and a bend meet along,
+/// and how they meet there** ([`geom_brep::joint_section_circles`]), where the
+/// printed edge is of one. **The edge is read on the circle before the walls
+/// are asked whether they share it**, so that a pair in the band refuses no
+/// edge that runs elsewhere: each circle is one component of the pair's
+/// section, so a printed edge clear of them is another's, and the section
+/// readings answer it, as they do an edge on a circle that the walls clearly
+/// do not share. They answer an edge too whose distance from the circle is
+/// not settled, which is no evidence either way.
 fn section_circle(
     spec: &EdgeSpec,
     (sa, sb): (&Surface<f64>, &Surface<f64>),
     eps_band: geom_core::Band,
     unread: &mut Unread,
-) -> Result<Option<Curve3<f64>>, StepImportError> {
+) -> Result<Option<(Curve3<f64>, geom_brep::CircleMeeting)>, StepImportError> {
     let (id, file) = (unread.id, unread.file);
     let printed = joint_circle(spec);
-    let nearest = geom_brep::crossing_section_circles(sa, sb)
+    let nearest = geom_brep::joint_section_circles(sa, sb)
         .into_iter()
-        .map(|crossing| (printed_on(&printed, crossing.circle(), file), crossing))
+        .map(|placed| (printed_on(&printed, placed.circle(), file), placed))
         .min_by(|(a, _), (b, _)| a.sup.total_cmp(&b.sup));
-    let Some((off, crossing)) = nearest else {
+    let Some((off, placed)) = nearest else {
         return Ok(None);
     };
     let Some(on_it) = lies_on(off, unread) else {
         return Ok(None);
     };
-    let shared = crossing
+    let shared = placed
         .shared(eps_band)
-        .map_err(|source| uncrossed(file, id, source))?;
+        .map_err(|source| unshared(file, id, source))?;
     // An edge the file leaves undecided on it is refused only on a circle
     // that the walls share.
     shared
-        .map(|circle| match on_it {
-            Ok(_) => Ok(circle),
-            Err(_) => on_description(id, spec, &circle, file).map(|_| circle),
+        .map(|(circle, meeting)| match on_it {
+            Ok(_) => Ok((circle, meeting)),
+            Err(_) => on_description(id, spec, &circle, file).map(|_| (circle, meeting)),
         })
         .transpose()
 }
@@ -1605,7 +1615,9 @@ fn opened(
 /// parallel of a coaxial pair, the section circle two legs of a pipe
 /// share, or the ruling two legs of a bar do. No pair is of two of these
 /// kinds at once ([`geom_brep::shared_section_circle`],
-/// [`geom_brep::shared_ruling()`]). A pair the run reads apart
+/// [`geom_brep::shared_ruling()`]). A bend and a flare that touch along
+/// their circle are built before this ([`section_circle`]). A pair the run
+/// reads apart
 /// where the file reads it tangent is one the snap catalogue
 /// (`crate::snap`), run before this, has no construction for.
 fn tangent(
@@ -1668,7 +1680,12 @@ fn tangent(
             Ok(Some(found)) => found,
             Ok(None) => {
                 let at_file = match locus_at(file.band()) {
-                    Ok(locus) => locus.is_some(),
+                    // A flare read off the run's circle is on the file's.
+                    Ok(None) => {
+                        section_circle(spec, (sa, sb), file.band(), &mut Unread::of(id, file))
+                            .is_ok_and(|circle| circle.is_some())
+                    }
+                    Ok(Some(_)) => true,
                     Err(Err(source)) => return Err(ambiguous(id, &source, file)),
                     Err(Ok(_)) => false,
                 };
@@ -1746,7 +1763,7 @@ fn pipe_joint(
     match geom_brep::section_circle_at(sa, sb, place) {
         Some(stated) => stated
             .shared(band)
-            .and_then(|circle| circle.map_or(own, |circle| Ok(Some(circle)))),
+            .and_then(|shared| shared.map_or(own, |(circle, _)| Ok(Some(circle)))),
         None => own,
     }
 }
@@ -4141,11 +4158,17 @@ mod tests {
             Err(StepImportError::Interpretation { .. })
         ));
         let on = arc(0.0, 0.25);
-        assert!(matches!(read(&on, 0.0), Ok(Some(Curve3::Circle(_)))));
+        assert!(matches!(
+            read(&on, 0.0),
+            Ok(Some((
+                Curve3::Circle(_),
+                geom_brep::CircleMeeting::Crossing
+            )))
+        ));
         assert!(matches!(
             read(&on, 3.0 * e),
             Err(StepImportError::BuildEscalated {
-                question: BuildQuestion::Crossing,
+                question: BuildQuestion::SharedCircle,
                 ..
             })
         ));

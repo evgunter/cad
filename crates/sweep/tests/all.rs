@@ -90,6 +90,8 @@ mod a_boxed_loft_records_alike_at_every_scalar;
 mod a_boxed_lofts_finish_reads_every_crease;
 #[path = "a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn.rs"]
 mod a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn;
+#[path = "a_brick_through_what_a_cut_took_from_a_loft.rs"]
+mod a_brick_through_what_a_cut_took_from_a_loft;
 #[path = "a_carried_record_no_reading_covers.rs"]
 mod a_carried_record_no_reading_covers;
 #[path = "a_chord_on_a_spline_wall_reads_its_sections_proof.rs"]
@@ -1769,6 +1771,8 @@ mod a_boxed_motion_moves_a_finished_body;
 mod a_closed_conic_in_the_partners_face;
 #[path = "a_cone_with_a_tilted_seam.rs"]
 mod a_cone_with_a_tilted_seam;
+#[path = "a_cut_body_answers_its_own_tool_again.rs"]
+mod a_cut_body_answers_its_own_tool_again;
 #[path = "a_cut_loft_unites_again.rs"]
 mod a_cut_loft_unites_again;
 #[path = "a_cylinder_and_an_annulus_pinched_along_one_circle.rs"]

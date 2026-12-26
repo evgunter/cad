@@ -71,7 +71,7 @@ revolved blend beside a cone or another blend
   section with an arc centred on the bend's axis sweeps a ball there,
   tangent to the torus the arc sweeps in the next leg. (A ball that is
   wider crosses the bend, and imports:
-  `geom_brep::crossing_section_circles`.) The union of such a bend and
+  `geom_brep::joint_section_circles`.) The union of such a bend and
   ball refuses `TangencyUnsupported`. The same ball on a straight
   re-imports, as a coaxial pair.
 - **A bent bar of polygon section**

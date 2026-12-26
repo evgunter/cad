@@ -399,7 +399,7 @@ pub use row_contact::{
     RowContact, analytic_row_contact, analytic_shared_row, row_reaches_a_singularity,
 };
 pub use section_circle::{
-    PlacedCircle, SectionCircleRead, crossing_section_circles, section_circle_at,
+    CircleMeeting, PlacedCircle, SectionCircleRead, joint_section_circles, section_circle_at,
     shared_section_circle,
 };
 pub use sector_shape::SectorRead;

@@ -165,7 +165,7 @@ blind spots of the first four and found one member they missed.
 | `datums.rs` `metres_per_pixel_at` | 3-D norm by hand over `Point3` fields | filed on CHROME (above) |
 | `datums.rs` `screen_metres_at` | `mpp * px`, guarded | clean, as the row says |
 | `datums.rs` `span`, the tick and arrow offsets | squared distance and point ± dir·scale over `[f64; 3]` | CHROME's; array-lowered, waits on the linalg door |
-| `scene.rs` `triangle_normal` | cross + norm + normalize over `[f64; 3]` | already filed — `work/chord/degenerate-triangle-normal-is-substituted`; lowering half named on the linalg row |
+| `scene.rs` `triangle_normal` | cross + norm + normalize over `[f64; 3]` | already filed — `work/tesslane/degenerate-triangle-normal-is-substituted`; lowering half named on the linalg row |
 | `scene.rs` `extent` | `Vec3::new(...).norm()` | NOT a member — it calls the door |
 | `camera.rs` `view_matrix` | `dot` closure over `Vec3`/`Point3` | `vgeom/f32-seam`'s file; named on the linalg row |
 | `camera.rs` `project`, `mul` (`(0..4).map(...).sum()`), `cursor_projection` | 4x4 matvec, 4x4 product, perspective divide over `[[f64; 4]; 4]` | `f32-seam`'s file; **no door exists at all** — `geom-core/src/linalg/mat.rs` declares `Mat3` and no `Mat4`. Named on the linalg row |
