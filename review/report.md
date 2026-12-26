@@ -205,7 +205,7 @@ times its effort:
    `half_angle` read no ends. On 39,134 kissing pairs at ε 1e-9 and 1e-6, five
    answers got worse (M1), and 11 that were wrong on main are now right or
    `Undecided`.
-   All pairs of ordinary ellipses were right.
+   None of the 8,000 pairs of ordinary ellipses was wrong; 49 were refused, on main too.
 6. **The guard:** n1. No pose found, and no full proof.
 7. **The rows can go red: partly.** 17 mutants of mine, each switched at run
    time. Red: the target at half, 0.9, 1.05 and 1.5 times `2e`; four halvings;
