@@ -46,6 +46,15 @@
 //! wider tube where one may be proved (`ssi::accounted_r3`), and else its
 //! refusal stands.
 //!
+//! **A chart's accounting is given neither.** Its refusals here are beside a
+//! node whose two lines cross at a small angle, where the cells between the
+//! lines are no branch's, however wide its tube. On the node rows shorter
+//! spans won no pose there and cost minutes. As it stands (local, one
+//! machine, a wall and a level plane): at ε 1e-9 lines 9° to 45° apart are
+//! listed in about 2.5 s, and nearer ones refuse the node's own reading
+//! (`CriticalUnread`) in 12 to 16 s; at 1e-6 lines 0.5° to 45° apart are
+//! listed, in 2.5 to 22 s.
+//!
 //! The rule is fixed (D9), and it stops on its own terms, which the
 //! refusal then names ([`RefineStop`]): where every refused span is short
 //! of samples and no gap of theirs can be halved, half of each falling in
