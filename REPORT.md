@@ -220,12 +220,10 @@ Questions exercised: Q1, Q2, Q3, Q4, Q5, Q6, Q7, Q8. The first three matter most
    and its cavity twin". Sure.
 7. **`splice` (Q8)** holds the walk, the sorting into pieces, the sources and
    the turning over of faces, in some 130 lines. Unsure.
-8. **`pair_rings` (Q5)** reads no geometry now, and returns a `Vec` of at most
-   one pair, over which its callers loop. Unsure.
-9. **The module header of `shell.rs` (Q8)** grew again: the rule for a rising
+8. **The module header of `shell.rs` (Q8)** grew again: the rule for a rising
    wall is now told there, in `RimNaming::around`, in `RimPiece::of`, in
    `outline.rs`'s header, in the README and in the GUIDE. Likely.
-10. **The sweep's shape (Q6).** "Every other reader ... assumed one rim face" is
+9. **The sweep's shape (Q6).** "Every other reader ... assumed one rim face" is
     a sweep over readers of the record. It could not find an assumption between
     two of the module's own loops, which is where MAJOR 1 is. Sure.
 
@@ -246,8 +244,7 @@ tests; the PR's `step-import` row; Python and the viewer; a stored document; the
 first two box surveys ended early, where the probe itself panicked on an operand
 that touches itself. The surveys that I quote ran in short batches.
 
-I read no other review, log or transcript. The build queue's status lines showed
-me that another lane was building, and nothing else.
+I read no other review, log or transcript.
 
 Start 15:39 UTC, end 17:54 UTC, 2026-12-26.
 Tokens (input, output, cache write, cache read): 134, 87724, 2778265, 14810348 (up to the writing of this report)
