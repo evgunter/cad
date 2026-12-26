@@ -892,3 +892,14 @@ of it, tell PERF before it is built.
   that evidence: it is taken with the next unit, the silent arms of check 9.
 - Main has moved PLANAR's rows into CPAIR, and CONIC, NURBS and ISOTAIL's
   into CURVE.
+
+## 2026-12-26, 09:55Z: for PR 10868's fix pass
+
+- **TOPO** (PR 11426 asks Ev whether a line between two planes is always
+  stored as that line): take C2's sentence "is known in advance too,
+  whatever way it is named" out of `crates/geom-brep/README.md`, with the
+  comment that two planes "have one line, which states itself". TOPO writes
+  that paragraph with Ev's answer, and takes the wrong join that a decided
+  crossing may still allow in `edge_join`.
+- Tell TOPO on the thread when the head is final: it builds on
+  `describe_edges`.
