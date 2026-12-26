@@ -34,7 +34,7 @@ pub fn bounded_from_in_band_on<T>(
     let Some((_, diag)) = got.as_ref().err().and_then(topo::BooleanError::escalated) else {
         return false;
     };
-    diag.predicate == Some(predicate)
+    diag.predicate == predicate
         && matches!(
             diag.margin.diagnostic_f64_for_error_text(),
             geom_core::ErrorTextReading::Enclosure { lo, hi }
