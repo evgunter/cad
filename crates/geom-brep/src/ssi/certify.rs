@@ -138,7 +138,7 @@ use geom::{NurbsSurface, Surface};
 use geom_core::decision::{Decision, Escalation};
 use geom_core::descent::{Descent, Stop};
 use geom_core::interval::{certified_hi, certified_lo, max_bound};
-use geom_core::spline::algebra::{dehomogenize, domain_grid_points, range_grid_points};
+use geom_core::spline::algebra::{dehomogenize, range_grid_points};
 use geom_core::spline::compose::{CurveCertData, tensor};
 use geom_core::spline::{KnotVector, RingRefinement, restrict_segment};
 use geom_core::work::{Allowed, Cap, Counted, Counter};
@@ -496,8 +496,23 @@ impl SsiLimb {
     }
 }
 
+/// **The certificate's grid over a domain**: its [`SSI_CERT_SPANS`] equal
+/// spans' breaks, less each one on or near an interior knot of a curve in
+/// `clear_of` ([`geom_core::spline::algebra::GRID_CLEARANCE`] of the
+/// spacing), where it would raise the knot's multiplicity or open a
+/// narrow span beside it. Each caller names the curves its reading merges
+/// the grid with, and whether it needs one at all.
+fn spans_grid((lo, hi): (f64, f64), clear_of: &[&KnotVector]) -> Vec<f64> {
+    let knots: Vec<f64> = clear_of
+        .iter()
+        .flat_map(|kv| kv.interior_knots())
+        .map(|(k, _)| k)
+        .collect();
+    range_grid_points(lo, hi, SSI_CERT_SPANS, &knots)
+}
+
 /// The breaks limb 3's box chain cuts a spline carrier at so it has
-/// small spans to work with: the domain's `SSI_CERT_SPANS` grid. It
+/// small spans to work with: the domain's grid ([`spans_grid`]). It
 /// reads the DESCRIBED carrier with these breaks taken in the
 /// certification ring ([`refined_net`]), never a refined curve with
 /// `f64` weights.
@@ -507,9 +522,7 @@ fn cert_grid(kv: &KnotVector) -> Vec<f64> {
     if kv.control_count() >= SSI_CERT_SPANS + kv.degree() {
         return Vec::new();
     }
-    // A grid point on or near a knot is skipped: on it, refinement
-    // would raise multiplicity; beside it, it would open a narrow span.
-    domain_grid_points(kv, SSI_CERT_SPANS)
+    spans_grid(kv.domain(), &[kv])
 }
 
 /// What [`refined_net`] reads of a carrier: the refined vector, the
@@ -898,16 +911,14 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
 
 /// The breaks a chart round cuts `carrier` at besides its own `cuts`,
 /// against a pcurve on `image`: a spline's [`chart_breaks`]; any other
-/// carrier the image's interior knots and the image domain's
-/// [`SSI_CERT_SPANS`] grid clear of them.
+/// carrier the image's interior knots and the image domain's grid clear
+/// of them ([`spans_grid`]).
 pub(crate) fn chart_grid<T: Real>(carrier: &Curve3<T>, image: &KnotVector) -> Vec<f64> {
     if let Curve3::Nurbs(net) = carrier {
         return chart_breaks(net.knots_f64_interim(), image);
     }
-    let (lo, hi) = image.domain();
-    let knots: Vec<f64> = image.interior_knots().map(|(k, _)| k).collect();
-    let mut grid = range_grid_points(lo, hi, SSI_CERT_SPANS, &knots);
-    grid.extend(knots);
+    let mut grid = spans_grid(image.domain(), &[image]);
+    grid.extend(image.interior_knots().map(|(k, _)| k));
     grid
 }
 
@@ -1863,20 +1874,11 @@ fn image_escape(
     Some((over, escaped))
 }
 
-/// The uniform breaks limb 2's composite is cut at: the carrier
-/// domain's `SSI_CERT_SPANS` grid, minus every point within the grid's
-/// clearance ([`geom_core::spline::algebra::GRID_CLEARANCE`] of the
-/// spacing) of an interior knot of EITHER curve. The composite merges
-/// both curves' knots into its break list, so a grid point near either
-/// one's knot would open a narrow span beside it.
+/// The uniform breaks limb 2's composite is cut at: the carrier domain's
+/// grid ([`spans_grid`]) clear of the interior knots of EITHER curve,
+/// since the composite merges both curves' knots into its break list.
 pub(crate) fn chart_breaks(carrier: &KnotVector, pcurve: &KnotVector) -> Vec<f64> {
-    let (lo, hi) = carrier.domain();
-    let knots: Vec<f64> = carrier
-        .interior_knots()
-        .chain(pcurve.interior_knots())
-        .map(|(k, _)| k)
-        .collect();
-    range_grid_points(lo, hi, SSI_CERT_SPANS, &knots)
+    spans_grid(carrier.domain(), &[carrier, pcurve])
 }
 
 /// One link of limb 3's cover of a carrier: an enclosure of the carrier
