@@ -151,3 +151,51 @@ fn a_flipped_ringed_member_is_named_by_its_own_read_and_not_the_census() {
         "the door refuses the flip by a member's own side: {door:?}"
     );
 }
+
+/// **A ball drilled off its centre, its sphere faces turned, is claimed
+/// twice.** The rod crosses both seams, so neither lune's loop is of circles
+/// alone and each passes both poles: no bit is read by its own face, and the
+/// census is all that could read them. The turned body measures `2·(4π/3)`
+/// less the drilled ball's volume, more than the whole ball.
+#[test]
+fn a_ball_drilled_across_its_seams_with_its_sphere_faces_turned_is_refused() {
+    use geom_core::Point2;
+    use profile::{Profile, SketchPlane, test_support::bulge_loop};
+    use sweep::{ExtrudeSide, Extrusion, extrude};
+    let tol = Tol::witness();
+    let mut ball = ball_poled(1.0, v([0.0; 3]), v([0.0, 1.0, 0.0]), tol);
+    two_lunes(&mut ball, tol);
+    let ball = finished("ball", ball, tol);
+    // The rod's axis along each horizontal direction, off the centre by 0.3.
+    let mut crossed = 0;
+    for deg in [0.0_f64, 90.0] {
+        let turn = geom_core::Affine3::rotation_about_axis(
+            geom_core::Point3::origin(),
+            v([0.0, 1.0, 0.0]),
+            deg.to_radians(),
+        );
+        let at = turn * geom_core::Affine3::translation(v([0.0, 0.3, -2.0]));
+        let plane = SketchPlane::from_frame(geom_core::test_support::rigid(&at, tol));
+        let rim = [-0.2, 0.2].map(|x| (Point2::new(x, 0.0), 1.0)).to_vec();
+        let rim = Profile::new(plane, vec![bulge_loop(rim)])
+            .validate(tol)
+            .unwrap();
+        let rod = extrude(&rim, Extrusion::straight(4.0, ExtrudeSide::Along), tol).unwrap();
+        let rod = finished("rod", rod.body.into_body(), tol);
+        let cut = topo::boolean::subtract(&ball, &rod, tol).unwrap();
+        let body = Body::clone(&cut.body().unwrap().body);
+        assert_eq!(topo::validate_geometric(&body, tol), Ok(()));
+        let faces = sphere_faces(&body);
+        let ringed = |f| body.face(f).unwrap().loops().count() > 1;
+        if faces.len() != 2 || faces.iter().any(|&f| ringed(f)) {
+            continue;
+        }
+        crossed += 1;
+        let turned = flipped(&body.revert().unwrap(), &faces);
+        assert!(
+            topo::validate_geometric(&turned, tol).is_err(),
+            "{deg}: the turned ball passes tier 3"
+        );
+    }
+    assert!(crossed > 0, "no rod crossed both seams");
+}
