@@ -574,7 +574,7 @@ material, and that says what the result has there:
 | Material in the result | What stands on the piece |
 |---|---|
 | on both sides, void wedges | a touch. Each solid keeps its cells, and the touch is recorded, at each end too. A cut returns its operand, an intersection is empty, and a union is two solids, or one that is pinched |
-| only in the wedges | two knife edges at one place, one for each wedge |
+| only in the wedges | two knife edges at one place, one for each wedge. *Not yet* built by any operation (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`) |
 | on one side of one sheet | nothing. That face runs through |
 | where both faces end and bound it | one edge: a seam at half a turn, a knife edge at zero |
 
