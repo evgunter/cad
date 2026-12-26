@@ -275,7 +275,7 @@ impl Cell {
 /// The cells of the complex `faces` in ladder order (module docs), and
 /// the reader of each cell's witness: none for a cell already read.
 #[allow(clippy::type_complexity)]
-fn cells<'a, T: geom_brep::ScalarLanes>(
+fn cells<'a, T: crate::props::AtRestPolicy>(
     body: &'a Body<T>,
     faces: &'a [FaceKey],
     band: Band,
@@ -295,6 +295,7 @@ fn cells<'a, T: geom_brep::ScalarLanes>(
     let half = move |he: HalfEdgeKey| proven(&body.half_edges, he, EntityId::HalfEdge);
     let mut seen_vertex: SecondaryMap<VertexKey, ()> = SecondaryMap::new();
     let mut seen_edge: SecondaryMap<EdgeKey, ()> = SecondaryMap::new();
+    let mut completed = None;
     let witness = move |cell: Cell| -> Result<Offered<T>, LadderRefusal> {
         let at = match cell {
             Cell::Vertex(he) => {
@@ -309,7 +310,7 @@ fn cells<'a, T: geom_brep::ScalarLanes>(
                 curve.map(|curve| curve.mid_point())
             }
             Cell::Face(face) => return planar_offer(body, face, band),
-            Cell::Curved(face) => return curved_offer(body, face, band),
+            Cell::Curved(face) => return curved_offer(body, face, (faces, &mut completed), band),
         };
         Ok(Offered { at, open: false })
     };
@@ -403,7 +404,7 @@ pub(crate) enum Route {
 /// `probe`'s refusal, verbatim; the ladder's own ([`LadderRefusal`])
 /// where the complex does not walk or a face's interior candidate
 /// refuses other than in band.
-pub(crate) fn ladder<T: geom_brep::ScalarLanes, S, E: From<LadderRefusal>>(
+pub(crate) fn ladder<T: crate::props::AtRestPolicy, S, E: From<LadderRefusal>>(
     body: &Body<T>,
     faces: &[FaceKey],
     route: Route,
@@ -514,7 +515,7 @@ pub(crate) enum Agreed<S> {
 ///
 /// As [`ladder`]: a refusal about the complex or the probed surface
 /// stops the reading.
-pub(crate) fn ladder_agreeing<T: geom_brep::ScalarLanes, S, E: From<LadderRefusal>>(
+pub(crate) fn ladder_agreeing<T: crate::props::AtRestPolicy, S, E: From<LadderRefusal>>(
     body: &Body<T>,
     faces: &[FaceKey],
     band: Band,
@@ -614,6 +615,12 @@ fn planar_offer<T: geom_brep::ScalarLanes>(
 /// inside it, whatever its shape elsewhere. Each is a hint, and
 /// [`crate::curved_face_containment`] is what certifies one.
 ///
+/// **In the middle of an operation a spline face may hold edges with no
+/// chart image yet**, and its trim is not read without them. It is then
+/// read on a copy of the body with the images of the complex's spline
+/// `faces` filled in, taken once for all of them, in `completed`
+/// ([`crate::pcurves::completed_copy`]).
+///
 /// It offers none for a face with no edge, for a carrier with no foot (a
 /// torus that meets itself), and for a face narrower than its candidates
 /// find; a caller reads that as no claim.
@@ -623,9 +630,10 @@ fn planar_offer<T: geom_brep::ScalarLanes>(
 /// [`LadderRefusal::Desync`] where the face does not walk. A containment
 /// that refuses, whether of the one point or of the face, leaves the search
 /// open and no more: this rung only adds a side.
-fn curved_offer<T: geom_brep::ScalarLanes>(
+fn curved_offer<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     face: FaceKey,
+    (faces, completed): (&[FaceKey], &mut Option<Body<T>>),
     band: Band,
 ) -> Result<Offered<T>, LadderRefusal> {
     let none = Offered {
@@ -643,7 +651,19 @@ fn curved_offer<T: geom_brep::ScalarLanes>(
         return Ok(none);
     }
     if surface.spline_chart().is_some() {
-        let (at, open) = crate::spline_region::point_inside(body, face, band);
+        let inside = |body: &Body<T>| crate::spline_region::point_inside(body, face, band);
+        let found = inside(body).or_else(|| {
+            inside(completed.get_or_insert_with(|| {
+                let splines: Vec<FaceKey> = (faces.iter().copied())
+                    .filter(|&f| {
+                        let surface = body.face(f).and_then(|view| view.surface().ok());
+                        surface.is_some_and(|s| s.spline_chart().is_some())
+                    })
+                    .collect();
+                crate::pcurves::completed_copy(body, &splines, band)
+            }))
+        });
+        let (at, open) = found.unwrap_or((None, true));
         return Ok(Offered { at, open });
     }
     let sense = view.record().sense;
@@ -1434,7 +1454,7 @@ mod rung_three_rows {
         let offered = |body: &Body<f64>, face| {
             let none = planar_offer(body, face, band).unwrap();
             assert!(none.at.is_none() && !none.open, "rung 3 passes it");
-            let offered = curved_offer(body, face, band).unwrap();
+            let offered = curved_offer(body, face, (&[face], &mut None), band).unwrap();
             offered.at.expect("a point of the face")
         };
         for z in [-0.999, -0.5, 0.0, 0.9, 0.999] {
@@ -1452,7 +1472,7 @@ mod rung_three_rows {
         let on_net = (net.eval(q.x, q.y) - q).norm();
         assert!(on_net < 1e-12, "{q:?} is {on_net} off the net");
         let flat = body.faces().map(|(f, _)| f).find(|&f| f != top).unwrap();
-        let none = curved_offer(&body, flat, band).unwrap();
+        let none = curved_offer(&body, flat, (&[flat], &mut None), band).unwrap();
         assert!(none.at.is_none() && !none.open, "a plane's is rung 3's");
     }
 

@@ -363,21 +363,18 @@ fn grid_over<T: Decide>(
 /// **A point of a spline face inside its trim**: the first of the grid
 /// [`farthest_inside`] asks that the trim places `In`, so past the band from
 /// every edge along the chart, evaluated on the chart. Beside it, whether a
-/// point tried ahead of it, or the trim itself, was left unread.
+/// point tried ahead of it was left undecided. `None` where the trim itself
+/// is not read ([`Trim::of`]).
 pub(crate) fn point_inside<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     band: Band,
-) -> (Option<Point3<T>>, bool) {
+) -> Option<(Option<Point3<T>>, bool)> {
     let Some(chart) = body.proven_face(face).expect_described().spline_chart() else {
         unreachable!("the spline arm is reached on a spline chart")
     };
-    let Some(cells) = bezier_cells(&chart.value_view()) else {
-        return (None, true);
-    };
-    let Some(trim) = Trim::of(body, face, chart, &cells, PIECE_VISITS, band) else {
-        return (None, true);
-    };
+    let cells = bezier_cells(&chart.value_view())?;
+    let trim = Trim::of(body, face, chart, &cells, PIECE_VISITS, band)?;
     let window = trim.window();
     let mut open = false;
     for cell in &cells {
@@ -386,13 +383,15 @@ pub(crate) fn point_inside<T: Decide>(
         };
         for (u, v) in grid_over(cell, (u, v)) {
             match trim.place(&cells, Rect::point(u, v), band) {
-                Side::In => return (Some(chart.eval(grid_place(u), grid_place(v))), open),
+                Side::In => {
+                    return Some((Some(chart.eval(grid_place(u), grid_place(v))), open));
+                }
                 Side::Out => {}
                 Side::Near(_) => open = true,
             }
         }
     }
-    (None, open)
+    Some((None, open))
 }
 
 /// A coordinate of a chart grid ([`grid_over`]), a place it chose, at the
