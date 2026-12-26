@@ -44,7 +44,7 @@ fn cut_twice(corners: [(f64, f64); 4], half: f64, h: f64, (z, x): (f64, f64)) ->
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon_expr(outline)],
+            loops: vec![LoopProgram::polygon_expr(outline).into()],
             ids: Vec::new(),
             on: None,
         }),
