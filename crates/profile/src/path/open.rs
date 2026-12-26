@@ -8,12 +8,14 @@
 //! legs in order, a joint between each two, so a chain with no leg, or
 //! with a joint count that disagrees with its legs, cannot be written.
 
-use geom_core::{BandWidth, Decide, Point2, Real, Tol, UnitVec2, Vec2};
+use geom_core::k_stats::one_sided;
+use geom_core::{Arc2, Band, BandWidth, Decide, Margin, Point2, Real, Sign, Tol, UnitVec2, Vec2};
 
 use super::{Ends, HasPos, NoAng, PartialPath, PathError, WithIncoming};
+use crate::gate::Gate;
 use crate::path::program::Step;
 use crate::structure::ReplayStructure;
-use crate::{ConstructedSegment, Link};
+use crate::{ConstructedSegment, Link, seg};
 
 /// **A planar open chain of line, arc and ellipse-arc legs**, as a PATHS program
 /// that ends at a leg end lowers it.
@@ -110,7 +112,9 @@ pub enum Course<T: Real> {
         /// The signed turn from [`Leg::departs`] to [`Leg::arrives`],
         /// counterclockwise positive. The arc's own sweep wherever the two
         /// are equal over the reals; of an arc whose tangents were checked,
-        /// its sweep and what the check let through.
+        /// its sweep and what the check let through; and of one that stands
+        /// in for an ellipse arc ([`PlanarChain::legs_in_form`]), its own
+        /// sweep, which ends off [`Leg::arrives`] by what the two forms part.
         angle: T,
         /// Where the centre stands, to the left of the leg's start: the
         /// circle's radius, negative on a clockwise turn. It is the drawn
@@ -146,18 +150,9 @@ impl<T: Decide> Course<T> {
             ConstructedSegment::Ellipse { .. } => return Self::Ellipse,
             ConstructedSegment::Arc { arc, .. } => arc,
         };
-        // The start tangent is the chord turned back by half the sweep, and
-        // the centre's offset to its left is the arc's signed radius, read
-        // off the leg's own ends.
-        let chord = to - from;
-        let (sin, cos) = (T::zero() - arc.sweep / T::from_f64(2.0)).sin_cos();
-        let start = Vec2::new(chord.x * cos - chord.y * sin, chord.x * sin + chord.y * cos);
-        let own = start.perp_dot(arc.centre - from) / chord.norm();
+        let own = Self::centre_left(arc, [from, to]);
         if !checked {
-            return Self::Turn {
-                angle: arc.sweep,
-                centre_left: own,
-            };
+            return Self::own_turn(arc, [from, to]);
         }
         let (departs, arrives) = (departs.get(), arrives.get());
         let angle =
@@ -176,6 +171,25 @@ impl<T: Decide> Course<T> {
             angle,
             centre_left: own - back / angle,
         }
+    }
+
+    /// The course of `arc` by its own sweep, on its own circle.
+    fn own_turn(arc: &Arc2<T>, ends: [Point2<T>; 2]) -> Self {
+        Self::Turn {
+            angle: arc.sweep,
+            centre_left: Self::centre_left(arc, ends),
+        }
+    }
+
+    /// How far the centre of `arc`, from `from` to `to`, stands to the left
+    /// of its start. The start tangent is the chord turned back by half the
+    /// sweep, and the centre's offset to its left is the arc's signed
+    /// radius, read off the leg's own ends.
+    fn centre_left(arc: &Arc2<T>, [from, to]: [Point2<T>; 2]) -> T {
+        let chord = to - from;
+        let (sin, cos) = (T::zero() - arc.sweep / T::from_f64(2.0)).sin_cos();
+        let start = Vec2::new(chord.x * cos - chord.y * sin, chord.x * sin + chord.y * cos);
+        start.perp_dot(arc.centre - from) / chord.norm()
     }
 }
 
@@ -380,6 +394,110 @@ impl<T: Real> PlanarChain<T> {
                     },
                 },
             })
+    }
+}
+
+impl<T: Decide> PlanarChain<T> {
+    /// **The legs in the forms a sweep along them takes**: each as
+    /// [`Self::legs`] gives it, but a nearly round ellipse arc as the
+    /// circle's arc that stands in for it to within ε, chosen as
+    /// validation chooses a closed loop's ([`crate::round_leg`]). No form
+    /// moves a leg's ends, and the joints stay as they were written.
+    ///
+    /// **A path adds a reader with a lever of its own: the rest of the
+    /// path.** A sweep lays each leg from the frame that the one before it
+    /// left, so what an arc turns its end tangent by moves everything after
+    /// it, by more the further that runs. The arcs stand in only where every
+    /// vertex, and a section reaching `reach` from the path with it, is swept
+    /// to within ε of where it was drawn (`Gate::EllipseRoundPath`,
+    /// [`Self::strays`]). They stand in together or not at all: each moves
+    /// what follows it, and one ellipse arc is enough that the path is not
+    /// swept.
+    ///
+    /// Undecided, or beside a leg that is no segment at this band, the
+    /// ellipse arc stays.
+    #[must_use]
+    pub fn legs_in_form(&self, reach: T, band: Band) -> Vec<Leg<T>> {
+        use crate::round_leg::{Meets, circle_for, joints_of};
+        let written: Vec<Leg<T>> = self.legs().collect();
+        let n = written.len();
+        let read: Vec<Option<seg::Seg<T>>> = (written.iter())
+            .map(|leg| {
+                seg::build_constructed_seg(leg.from, leg.to, leg.segment.segment(), band).ok()
+            })
+            .collect();
+        let kinds: Vec<Meets> = (self.joints())
+            .map(|joint| match joint.kind {
+                JointKind::Corner { .. } => Meets::Corner,
+                JointKind::Tangent => Meets::Smooth,
+                JointKind::Cusp => Meets::Cusp,
+            })
+            .collect();
+        let round = |k: usize| {
+            let own = read[k].as_ref()?;
+            let beside = joints_of(k, n, false, |j| read[j].as_ref(), |j| kinds[j - 1])?;
+            circle_for(own, &beside, band).unwrap_or(None)
+        };
+        let mut formed = written.clone();
+        let mut any = false;
+        for (k, leg) in formed.iter_mut().enumerate() {
+            if let Some(arc) = round(k) {
+                any = true;
+                leg.course = Course::own_turn(&arc, [leg.from, leg.to]);
+                leg.segment = ConstructedSegment::Arc { arc, radials: None };
+            }
+        }
+        if !any {
+            return written;
+        }
+        let strays = Margin::of(Self::strays(&formed, &read, reach));
+        // The form taken rests on this reading whichever way it goes: a path
+        // that keeps an ellipse arc is refused for want of it.
+        let laid_alike = one_sided(
+            Gate::EllipseRoundPath,
+            strays,
+            band,
+            "a path whose arcs are not shown to lay it as drawn keeps its ellipse arcs, which are exact",
+        )
+        .rests()
+        .is_ok_and(|read| read.sign == Sign::Zero);
+        if laid_alike { formed } else { written }
+    }
+
+    /// **How far a sweep along `formed` strays from the path as drawn**, in
+    /// metres, `read` its legs as they were written: the greatest, over the
+    /// vertices, of how far the vertex is off with the sine of how far the
+    /// frame there is turned, over `reach`, added to it. A point of the
+    /// section meets both, and they run one way where a bend follows a run.
+    ///
+    /// Only an arc in an ellipse arc's place strays of itself. Every leg
+    /// after it is laid as it was drawn, from a frame that has moved.
+    fn strays(formed: &[Leg<T>], read: &[Option<seg::Seg<T>>], reach: T) -> T {
+        let turn =
+            |v: Vec2<T>, by: Vec2<T>| Vec2::new(v.x * by.x - v.y * by.y, v.x * by.y + v.y * by.x);
+        let mut off = Vec2::zero();
+        // The frame's turn off the drawn one, as its cosine and sine.
+        let mut turned = Vec2::new(T::one(), T::zero());
+        let mut most = T::zero();
+        for (leg, own) in formed.iter().zip(read) {
+            let drawn = leg.to - leg.from;
+            let mut swept = drawn;
+            let mut by = Vec2::new(T::one(), T::zero());
+            if let (Course::Turn { angle, centre_left }, Some(own)) = (leg.course, own)
+                && matches!(own.kind, seg::SegKind::Ellipse(_))
+            {
+                let (sin, cos) = angle.sin_cos();
+                let (arrives, leaves) = (own.heading_at(own.a), own.heading_at(own.b));
+                let out = Vec2::new(-arrives.y, arrives.x) * centre_left;
+                swept = out - turn(out, Vec2::new(cos, sin));
+                let ends = turn(arrives, Vec2::new(cos, sin));
+                by = Vec2::new(leaves.dot(ends), leaves.perp_dot(ends));
+            }
+            off = off + turn(swept, turned) - drawn;
+            turned = turn(turned, by);
+            most = most.max(off.norm() + turned.y.abs() * reach);
+        }
+        most
     }
 }
 

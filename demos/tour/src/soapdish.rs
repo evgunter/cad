@@ -31,9 +31,9 @@ use std::error::Error;
 
 use pncad::document::{
     Bodies, CancelToken, Coord, Dimension, Doc, DocEdit, EditError, EvalOptions, Evaluation,
-    Formula, FreeValue, FreeVar, LoopEntry, LoopProgram, Node, Operand, ParseError, Placed,
-    ProfileProgram, ProgramTarget, RecipeNodeId, Recording, Spell, TargetAxis, VarDecl, VarId,
-    VarName, apply, evaluate, parse_formula, straight,
+    Formula, FreeValue, FreeVar, LoopEntry, LoopProgram, Node, ParseError, ProfileProgram,
+    ProgramTarget, RecipeNodeId, Recording, Spell, TargetAxis, VarDecl, VarId, VarName, apply,
+    evaluate, parse_formula,
 };
 use pncad::geom_core::Tol;
 use pncad::pattern::{IndexRead, RowDirection, grid, index_def, yields_edit};
@@ -43,6 +43,7 @@ use pncad::topo::AtRestBody;
 use pncad::topo::readback::euler_counts;
 use pncad::trace::Chain;
 
+use crate::world::{prism, seat, with_product};
 use crate::{SceneBody, TourStop, View};
 
 /// The tray's lengths, in millimetres, each a document parameter.
@@ -127,7 +128,7 @@ pub fn document(slot_count: i64, row_count: i64, tol: Tol) -> Result<Recipe, Box
     };
     let plate = prism(
         &mut rec,
-        vec![outline.into(), each_slot],
+        [outline.into(), each_slot],
         formula("-thickness")?,
     )?;
 
@@ -140,9 +141,8 @@ pub fn document(slot_count: i64, row_count: i64, tol: Tol) -> Result<Recipe, Box
         ],
         radius: formula("peg_diameter / 2")?,
     };
-    let peg = prism(&mut rec, vec![foot.into()], formula("peg_height")?)?;
-    let on_plate = Operand::Var(rec.doc().node_space(plate).ok_or("the plate's space")?);
-    let seat = Placed::unmated(vec![
+    let peg = prism(&mut rec, [foot], formula("peg_height")?)?;
+    let first = vec![
         (
             Coord::slide(TargetAxis::X),
             formula("(pitch - slot_width) / 2")?,
@@ -151,8 +151,8 @@ pub fn document(slot_count: i64, row_count: i64, tol: Tol) -> Result<Recipe, Box
             Coord::slide(TargetAxis::Y),
             formula("width / scalar(rows) / 2")?,
         ),
-    ]);
-    let seated = rec.insert(Node::place(peg, on_plate.clone(), seat.bundle()))?;
+    ];
+    let seated = seat(&mut rec, peg, plate, first)?;
 
     // That peg for each rib and each row.
     let along = RowDirection::Axis(TargetAxis::X);
@@ -160,8 +160,8 @@ pub fn document(slot_count: i64, row_count: i64, tol: Tol) -> Result<Recipe, Box
     let pegs = rec.insert(grid(
         (&rib, (along, formula("pitch")?)),
         (&row, (across, formula("width / scalar(rows)")?)),
-        seated.into(),
-        on_plate,
+        seated.copy.into(),
+        seated.space,
         None,
     )?)?;
     // GAP (work/demos/the-tours-pattern-scenes-write-their-yields-by-hand.md):
@@ -187,7 +187,7 @@ fn slot(scope: &BTreeMap<VarName, Dimension>) -> Result<LoopProgram<Formula>, Pa
     let right = formula("pitch * scalar(k + 1)")?;
     let low = formula("rim + slot_width / 2")?;
     let high = formula("width - rim - slot_width / 2")?;
-    Ok(Chain::at(right.clone(), low.clone())
+    Ok(Chain::start(right.clone(), low.clone())
         .line_to(ProgramTarget::Point([right, high.clone()]))
         .tangent()
         .arc_about(
@@ -200,25 +200,6 @@ fn slot(scope: &BTreeMap<VarName, Dimension>) -> Result<LoopProgram<Formula>, Pa
         .tangent()
         .arc_about([middle, low], ArcSweep::Ccw, ProgramTarget::StartArriving)
         .into_loop())
-}
-
-/// `loops` drawn on their own `xy` and extruded by the signed
-/// `distance` along `z`.
-fn prism(
-    rec: &mut Recording<'_, ProfileProgram>,
-    loops: Vec<LoopEntry<Formula>>,
-    distance: Formula,
-) -> Result<RecipeNodeId, EditError> {
-    let profile = rec.insert(Node::Profile(ProfileProgram {
-        loops,
-        ids: Vec::new(),
-        on: None,
-    }))?;
-    rec.insert(Node::Extrude {
-        profile: profile.into(),
-        distance,
-        slide: straight(),
-    })
 }
 
 /// `recipe` with the count `name` set to `value`: one edit.
@@ -385,14 +366,14 @@ impl Closed {
 /// This scene's recipe at its first counts, as a document the GUI can
 /// open, the dish placed in the world.
 pub fn gallery_document(tol: Tol) -> Doc<ProfileProgram> {
-    let recipe = document(SLOTS, ROWS, tol).expect("the soap dish is written");
-    let placed = crate::world::place_in_world(&recipe.doc, recipe.dish, tol);
-    crate::world::set_product(&placed.doc, &[Operand::Node(placed.placement)], tol)
+    let recipe = document(SLOTS, ROWS, tol)
+        .unwrap_or_else(|err| panic!("the soap dish's document is refused: {err}"));
+    with_product(&recipe.doc, recipe.dish, tol)
 }
 
 /// The dish as first built, drawn, once both edits hold.
 pub fn stops(tol: Tol) -> Vec<TourStop> {
-    vec![stop(tol).expect("the soap dish is written, edited and built")]
+    vec![stop(tol).unwrap_or_else(|err| panic!("the soap dish: {err}"))]
 }
 
 fn stop(tol: Tol) -> Result<TourStop, Box<dyn Error>> {

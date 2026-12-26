@@ -18,7 +18,7 @@ from pncad import (
     EditError,
     Formula,
     Node,
-    Open,
+    start,
     Start,
     VarDecl,
     VarName,
@@ -36,7 +36,7 @@ SQUARE = [
 
 def pad():
     """A 0.4 m square, centred on the sketch origin."""
-    path = Open.at((-0.2 * m, -0.2 * m))
+    path = start((-0.2 * m, -0.2 * m))
     for x, y in [(0.2, -0.2), (0.2, 0.2), (-0.2, 0.2)]:
         path = path.line_to((x * m, y * m))
     return path.line_to(Start)

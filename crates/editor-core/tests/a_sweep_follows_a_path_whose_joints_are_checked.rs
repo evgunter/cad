@@ -12,8 +12,8 @@ use core::f64::consts::FRAC_PI_2;
 
 use editor_core::test_support::AnyEvaluate;
 use editor_core::{
-    Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
-    ProgramTarget, RecipeNodeId, ValuePayload,
+    Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramDirectedTarget,
+    ProgramDirection, ProgramStep, ProgramTarget, RecipeNodeId, ValuePayload,
 };
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Point2, Sym, Tol, Vec2};
@@ -198,7 +198,7 @@ fn off<T: AnyEvaluate>(steps: Steps) -> Result<f64, String> {
 /// before the long leg, tangent to what they end on.
 fn between(steps: Steps) -> Steps {
     let mut all = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Angle(ang(0.0)),
         ProgramStep::Line(len(2.0)),
     ];
@@ -334,7 +334,7 @@ fn rows() -> Vec<(&'static str, Steps, f64)> {
         (
             "a tilted arc leaving the entry",
             vec![
-                ProgramStep::At(len2([0.0, 0.0])),
+                ProgramStep::Start(len2([0.0, 0.0])),
                 ProgramStep::Angle(ang(0.0)),
                 tilted(Point2::origin(), 0.0).bulge(),
                 ProgramStep::Tangent,
@@ -345,9 +345,11 @@ fn rows() -> Vec<(&'static str, Steps, f64)> {
         (
             "an arc onto a direction that its chord runs along",
             vec![
-                ProgramStep::At(len2([0.0, 0.0])),
-                ProgramStep::ArcOnto(ProgramTarget::Point(len2([short(), slack()]))),
-                ProgramStep::Angle(ang(0.0)),
+                ProgramStep::Start(len2([0.0, 0.0])),
+                ProgramStep::ArcOnto(ProgramDirectedTarget::Point {
+                    p: len2([short(), slack()]),
+                    dir: ProgramDirection::Angle(ang(0.0)),
+                }),
                 ProgramStep::Tangent,
                 ProgramStep::Line(len(LONG)),
             ],

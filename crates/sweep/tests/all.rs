@@ -69,6 +69,8 @@ mod a_ball_cut_from_a_cone_beside_its_apex;
 mod a_ball_resting_at_a_point_builds_its_closed_forms;
 #[path = "a_bar_tangent_to_a_pipe_is_read_at_its_horns.rs"]
 mod a_bar_tangent_to_a_pipe_is_read_at_its_horns;
+#[path = "a_barrel_standing_on_a_slanted_plane.rs"]
+mod a_barrel_standing_on_a_slanted_plane;
 #[path = "a_blend_leaves_a_smooth_edge_as_it_is.rs"]
 mod a_blend_leaves_a_smooth_edge_as_it_is;
 #[path = "a_blend_names_a_line_contact_as_its_site.rs"]
@@ -345,6 +347,8 @@ mod a_rod_crossing_a_cones_side_at_a_tangency;
 mod a_rod_down_the_donuts_tube_answers_its_chord_integral;
 #[path = "a_rod_unions_with_what_ends_on_its_rim.rs"]
 mod a_rod_unions_with_what_ends_on_its_rim;
+#[path = "a_round_ellipse_sweeps_as_a_circle.rs"]
+mod a_round_ellipse_sweeps_as_a_circle;
 #[path = "a_ruled_edge_in_another_solids_face.rs"]
 mod a_ruled_edge_in_another_solids_face;
 #[path = "a_ruling_lying_on_a_wall.rs"]
@@ -377,6 +381,8 @@ mod a_sphere_moved_across_a_sphere_and_its_bore;
 mod a_sphere_or_spindle_cover_holds_its_face;
 #[path = "a_spheroid_face_refuses_by_its_kind_at_rest.rs"]
 mod a_spheroid_face_refuses_by_its_kind_at_rest;
+#[path = "a_spheroids_body_measures_its_closed_form.rs"]
+mod a_spheroids_body_measures_its_closed_form;
 #[path = "a_spiric_cut_far_off_and_turned_reads_as_at_home.rs"]
 mod a_spiric_cut_far_off_and_turned_reads_as_at_home;
 #[path = "a_split_and_reminted_loft_holds_its_volume.rs"]
@@ -798,6 +804,8 @@ mod verbs_offd;
 #[path = "verbs_shell.rs"]
 mod verbs_shell;
 
+#[path = "a_divider_stands_clear_of_its_partner.rs"]
+mod a_divider_stands_clear_of_its_partner;
 #[path = "a_record_no_lane_reads.rs"]
 mod a_record_no_lane_reads;
 #[path = "a_regulated_arm_holds_what_predicate_3_decided.rs"]

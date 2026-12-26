@@ -211,12 +211,10 @@ pub fn path_error_tag(err: &PathError<f64>) -> &'static str {
         PathErrorKind::NonpositiveStretchFactor => "nonpositive_stretch_factor",
         PathErrorKind::DegenerateStretch => "degenerate_stretch",
         PathErrorKind::StretchEndOffEllipse => "stretch_end_off_ellipse",
-        PathErrorKind::StretchNearCircle => "stretch_near_circle",
         PathErrorKind::DegenerateEllipseChord => "degenerate_ellipse_chord",
         PathErrorKind::ClosesWithNothingDrawn => "closes_with_nothing_drawn",
         PathErrorKind::ArcMissesAuthoredPoint => "arc_misses_authored_point",
         PathErrorKind::ArcMissBelowSceneResolution => "arc_miss_below_scene_resolution",
-        PathErrorKind::FarEndAnchorWithoutFillet => "far_end_anchor_without_fillet",
         PathErrorKind::Escalated => "escalated",
         PathErrorKind::Band => "band",
         PathErrorKind::UnderdeterminedLeg => "underdetermined_leg",
@@ -1482,7 +1480,6 @@ pub fn profile_error_tag(err: &ProfileError) -> &'static str {
         ProfileError::ArcBelowSceneResolution { .. } => "arc_below_scene_resolution",
         ProfileError::InconsistentEllipse { .. } => "inconsistent_ellipse",
         ProfileError::EllipseBelowSceneResolution { .. } => "ellipse_below_scene_resolution",
-        ProfileError::EllipseNearCircle { .. } => "ellipse_near_circle",
         ProfileError::EllipsePairUnbuilt { .. } => "ellipse_pair_unbuilt",
         ProfileError::EllipseContainmentUnbuilt { .. } => "ellipse_containment_unbuilt",
         ProfileError::NonSimple { .. } => "non_simple",
@@ -2101,8 +2098,6 @@ pub fn seam_sides_shape_tag(shape: &SeamSidesShape) -> &'static str {
 /// [`NamingError::UnsupportedJoin`].
 pub fn join_shape_tag(shape: &JoinShape) -> &'static str {
     match shape {
-        JoinShape::ChordWithPiece => "unsupported_join_chord_with_piece",
-        JoinShape::ChordBesideMergedFace => "unsupported_join_chord_beside_merged_face",
         JoinShape::Outright => "unsupported_join_outright",
     }
 }
@@ -2646,6 +2641,7 @@ pub fn step_import_error_tag(err: &StepImportError) -> &'static str {
         StepImportError::NotYetSupported { .. } => "not_yet_supported",
         StepImportError::BuildEscalated { .. } => "build_escalated",
         StepImportError::BuildSpent { .. } => "build_spent",
+        StepImportError::PlacementsCrossed { .. } => "placements_crossed",
         StepImportError::AssemblySpent { .. } => "assembly_spent",
         StepImportError::TierInvalid { .. } => "tier_invalid",
     }

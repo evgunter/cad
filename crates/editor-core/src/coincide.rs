@@ -1813,7 +1813,7 @@ fn departs_along_its_heading(step: &crate::ProgramStep) -> bool {
             A::Radius { .. } => false,
         },
         S::EllipseTo { .. } => false,
-        // A leg from a leg end or a point alone.
+        // Its departure is its arrival reflected across the chord.
         S::ArcOnto(_) => false,
         // A fillet's sides, which are no `Leg`.
         S::Fillet(_)
@@ -1822,7 +1822,8 @@ fn departs_along_its_heading(step: &crate::ProgramStep) -> bool {
         | S::ArcFilletArc { .. }
         | S::FarEndTo(_)
         | S::CloseTo => false,
-        S::At(_)
+        S::Start(_)
+        | S::At(_)
         | S::Angle(_)
         | S::Toward { .. }
         | S::Tangent

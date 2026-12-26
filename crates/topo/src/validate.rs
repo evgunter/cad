@@ -4795,18 +4795,18 @@ pub(crate) fn classify_mass_props(
             // bit, or a chart pole inside the face): stored data that is
             // wrong.
             P::SphereLoop { .. } => reading(
-                "a sphere face's boundary does not bound a region of its sphere",
+                "a sphere or spheroid face's boundary does not bound a region of its surface",
                 defect_ending(at).into(),
                 source.refusal(),
             ),
             P::SenseContradicted => reading(
-                "a sphere face is inside-out against its own boundary, or holds a pole of \
-                 its sphere inside it",
+                "a sphere or spheroid face is inside-out against its own boundary, or holds a \
+                 pole of its surface inside it",
                 defect_ending(at).into(),
                 source.refusal(),
             ),
             P::SenseInverted => reading(
-                "a sphere face with holes is inside-out against its own boundary",
+                "a sphere or spheroid face with holes is inside-out against its own boundary",
                 defect_ending(at).into(),
                 source.refusal(),
             ),
@@ -25052,13 +25052,15 @@ mod door_roster {
     }
 }
 
-/// **A finished body holding a record no gate confirmed**, for the rows
-/// that pin a door's gate reading the records its carry lands. No door
-/// stages one: a finished operand holds no record its own gate did not
-/// confirm, and a `⊔` takes its records off its arrivals. So this
-/// writes one into a finished body's fields, which only this module can
-/// reach, and is compiled for tests alone (the `test-support` feature
-/// for the crates above this one).
+/// **A finished body holding what no gate confirmed**: a record
+/// ([`unconfirmed::holding`]), for the rows that pin a door's gate reading
+/// the records its carry lands, or a whole body
+/// ([`unconfirmed::restated`]), for a door that reads geometry the gate does
+/// not read yet. No door stages either: a finished operand holds no record
+/// its own gate did not confirm, and a `⊔` takes its records off its
+/// arrivals. So this writes them into a finished body's fields, which only
+/// this module can reach, and is compiled for tests alone (the
+/// `test-support` feature for the crates above this one).
 #[cfg(any(test, feature = "test-support"))]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub mod unconfirmed {
@@ -25076,6 +25078,21 @@ pub mod unconfirmed {
         records.extend(extra.rows().iter().cloned());
         AtRestBody {
             records,
+            ..finished.clone()
+        }
+    }
+
+    /// `finished` with its body restated as `body`, which no gate read: for
+    /// a body that a reader of finished bodies takes and the gate does not
+    /// read yet. What the finish kept is `finished`'s own, so only a door
+    /// that reads the body and its records may be handed the result.
+    #[must_use]
+    pub fn restated<T: crate::props::AtRestPolicy>(
+        finished: &AtRestBody<T>,
+        body: Body<T>,
+    ) -> AtRestBody<T> {
+        AtRestBody {
+            body,
             ..finished.clone()
         }
     }
