@@ -130,9 +130,7 @@ fn f64_replay_or_unresolvable(
             PathError::ArcMissBelowSceneResolution { read, scale, .. } => {
                 unresolvable(read.gate().erased(), crate::common::told(scale))
             }
-            PathError::Escalated { source, .. } => {
-                source.predicate.is_some_and(|read| unresolvable(read, r))
-            }
+            PathError::Escalated { source, .. } => unresolvable(source.predicate, r),
             _ => false,
         },
         ReplayErrorKind::Transition { .. } => false,
@@ -224,7 +222,7 @@ fn clearance_reading(result: &Result<(), ProfileError>) -> (bool, bool) {
     let undecided = matches!(
         result,
         Err(ProfileError::Escalated { source, .. })
-            if source.predicate == Some(profile::Gate::ArcDiameterClearance.erased())
+            if source.predicate == profile::Gate::ArcDiameterClearance.erased()
     );
     (near_full, undecided)
 }
@@ -246,7 +244,7 @@ fn departure_line_refusal<T: profile::ArcCarrierScalar>(
                 _ => None,
             };
             let undecided = matches!(&e, PathError::Escalated { source, .. }
-                if source.predicate == Some(profile::Gate::PathCollinearTarget.erased()));
+                if source.predicate == profile::Gate::PathCollinearTarget.erased());
             Ok((chord, undecided))
         }
         Err(e) => Err(e.to_string()),
@@ -600,7 +598,7 @@ fn the_centre_arc_near_a_full_turn_keeps_its_end_vertex() {
             Err(ReplayError {
                 kind: ReplayErrorKind::Path(PathError::Escalated { source, .. }),
                 ..
-            }) if source.predicate == Some(profile::Gate::PathArcCenterEquidistant.erased())
+            }) if source.predicate == profile::Gate::PathArcCenterEquidistant.erased()
                 && 64.0 * r * ULP > tol().get().eps =>
             {
                 continue;

@@ -1011,6 +1011,10 @@ which is what actually moves the number.
 | draft.rs (`turned`) | DraftRead::WallClearOfNeutral | the sine from the drafted wall to the neutral plane, signed about the pivot line, levered as above | sine·m → m | OK |
 | draft.rs (`runs_forward`) | DraftRead::EdgeForward | the edge's chord after the draft (a metre vector) on one unit direction: its chord before, with the climb from the neutral plane weighed up by `CLIMB_WEIGHT`. That is the climb for an edge that climbs by more than about a part in a million, and the old chord for a level one. Only Positive keeps the edge | m | OK |
 | draft.rs (`Wall::turned_over`) | DraftRead::FeatureSide | a point's offset from a wall's plane before and after, or from the plane between its two directions out from the pivot line (metre vectors on unit normals, or on a sum of two of them, whose sign alone is read). Asked only after a pass is decided, to find the wall that did it, and recorded nowhere: whatever it cannot decide names no wall, and it changes no verdict | m | OK |
+| release.rs (`proven`) | ReleaseRead::Upright | twice the sum of the runs, from above, of the faces off the one convex surface that lean one way (`lean.rs`, lengths), and four times those of a torus about the pull: no less than the farthest a line that enters twice stands from one that does not. Zero proves a release; anything else leaves it undecided | m | OK |
+| release.rs (`undercut`) | ReleaseRead::Undercut | the lesser of the gap that a line along the pull crosses in air and the distance every line about it does so within (metres). Positive refutes a release; the search hands it none that is not | m | OK |
+| least_draft.rs (`Asked::of_face`) | LeastDraftRead::Held | how far sideways, at most, a face falls behind one at the asked angle over the height its steepest line climbs (metres). Zero holds; anything else is read from below | m | OK |
+| least_draft.rs (`least_draft`) | LeastDraftRead::Short | how far, at least, the face that falls the farthest behind does (metres). Positive refutes; the caller hands it none that is not | m | OK |
 | stands.rs (`across_edges`) | stands_across_meeting | `s`, where the inward line `m + s·w` from an edge's midpoint meets a line or conic carrier of the face's loops; `w` is a unit vector, so `s` is the distance along the line | m | OK (JOIN, `join/annular-tube-roles`) |
 
 Funnel bypasses found: **boolean/ops.rs:634/649** (`sign_within`
@@ -1673,7 +1677,8 @@ Flagged, NOT fixed here (dispositions):
   - `geom_core::Period::near` (`period_near_mark`): the half-period
     marks about a reference that pick which copy `t + k·P` of a value
     lies within half a period of it. A tie, a mark decided zero or
-    undecided, takes the upper copy.
+    undecided, takes the upper copy, so the marks are asked for no proof
+    (`k_stats::side_of_a_pick`).
   - `geom_core::Period::above` and `Period::at_or_above`
     (`period_window_end`, a `k_stats::respell` under this row): the side of `a` on which `near`'s copy about
     `a` lies, which decides whether it is lifted a period into
