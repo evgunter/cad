@@ -437,16 +437,16 @@ fn halves(what: &str, solid: &Solid, turn: f64) -> [f64; 2] {
     })
 }
 
-/// **Where both pieces of a wall have no width, silence is no side.** A ball
+/// **A hole beside two pieces of no width is placed in every order.** A ball
 /// drilled at azimuths 30 to 50 (and at 5 to 15, inside the wedge), against a
 /// wedge over both its poles with a side on its seam. The chord along that
 /// side and the seam bound both pieces, so no path and no width says which
-/// holds the drilled hole. In each order of the join's segments the result is
-/// the one the wedge has clear of the seam, or a refusal for that ring.
+/// holds the drilled hole, and it waits for the next chord. In each order of
+/// the join's segments the result is the one the wedge has clear of the seam.
 ///
-/// Red where a ring that nothing reads is put on either piece.
+/// Red where a ring that nothing reads is put on either piece at once.
 #[test]
-fn a_hole_beside_a_wedge_on_a_balls_seam_is_put_nowhere_unread() {
+fn a_hole_beside_a_wedge_on_a_balls_seam_is_placed_in_every_order() {
     for hole in [[30.0, 50.0], [5.0, 15.0]] {
         let pair = |turn: f64| {
             let drill = sector(hole.map(|a| a + turn), [-0.1, 0.1], [0.3, 1.5]);
@@ -473,7 +473,6 @@ fn a_hole_beside_a_wedge_on_a_balls_seam_is_put_nowhere_unread() {
                             let off = (got.volume - want).abs();
                             assert!(off < 1e-6, "{op:?} {order:?}: {} {want}", got.volume);
                         }
-                        Err(e) if format!("{e:?}").contains("RingHomingAmbiguous") => {}
                         other => panic!("{op:?} {order:?}: {other:?}"),
                     }
                 }
