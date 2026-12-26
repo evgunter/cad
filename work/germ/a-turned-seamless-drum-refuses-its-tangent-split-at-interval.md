@@ -57,3 +57,10 @@ splits:
 A third such pose is pinned:
 `an_undecided_side_of_a_divided_ring_escalates_at_interval`
 (`crates/topo/tests/a_band_cut_at_its_hole_alone.rs`).
+
+**Since PR 11053** (GREEN, lane A, 2026-12-26): the drum as built and a
+hundred units out refuse the same split at `Interval` too, at every ε, at
+the ring path's turn (margin `[0, 1.665]`, no terminal sliver), which an
+agreeing ladder no longer passes over a box. So no pose splits at
+`Interval` on main now; the row's second answer ("the as-built split is
+deciding a length it cannot see") is where main stands.
