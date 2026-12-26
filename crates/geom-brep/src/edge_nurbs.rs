@@ -2689,7 +2689,9 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     let class = geom_core::k_stats::sealed(|| branch_cofactor(&curve, params, s1, s2, band));
     if class.look().is_ok() {
         return match class.splice()? {
-            Some((cylinder, sphere)) => one_arc(carrier, &piece, params, (cylinder, &sphere), band),
+            Some([cylinder, sphere]) => {
+                one_arc(carrier, &piece, params, (&cylinder, &sphere), band)
+            }
             None => one_arc(carrier, &piece, params, (s1, s2), band),
         };
     }
@@ -2763,13 +2765,13 @@ fn one_arc<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
 ///
 /// The class's margin or the curve's distance from the cofactor undecided.
 // bounds: limbs — C2, analytic_rung3's own bound: the pair its limb 3 is read on
-fn branch_cofactor<'s, T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+fn branch_cofactor<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     curve: &Curve3<T>,
     params: (T, T),
-    s1: &'s Surface<T>,
-    s2: &'s Surface<T>,
+    s1: &Surface<T>,
+    s2: &Surface<T>,
     band: Band,
-) -> Result<Option<(&'s Surface<T>, Surface<T>)>, AnalyticRung3Refusal> {
+) -> Result<Option<[Surface<T>; 2]>, AnalyticRung3Refusal> {
     let (cylinder, torus) = match (s1, s2) {
         (Surface::Cylinder { .. }, Surface::Torus { .. }) => (s1, s2),
         (Surface::Torus { .. }, Surface::Cylinder { .. }) => (s2, s1),
@@ -2786,7 +2788,7 @@ fn branch_cofactor<'s, T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         return Ok(None);
     };
     match crate::within_band::edge_operand(curve, params, &sphere, band) {
-        Ok(crate::within_band::BandReading::Within { .. }) => Ok(Some((cylinder, sphere))),
+        Ok(crate::within_band::BandReading::Within { .. }) => Ok(Some([cylinder.clone(), sphere])),
         Ok(crate::within_band::BandReading::Off { .. }) => Ok(None),
         Err(refused) => {
             crate::within_band::as_limb(geom::SurfaceKind::Sphere, Err(refused)).map(|()| None)
