@@ -23,14 +23,17 @@ merge to main together. This PR stays open until then.
 - `from` is `Ahead` or an arc spec, admitted where `arc_to` of that spec
   is. `to` is `Line::along`, `Line::ends_at`, `Arc::Center`,
   `Arc::Radius` or `Arc::Via`, closing as the table in §2 says.
-- `along` draws RunIn and Arc and ends at the tangent point, a leg end.
-  `ends_at`, the arc arrivals and `along(Start)` draw RunIn, Arc and
-  RunOut. `along(Start)` draws its own straight to the entry, and moves
-  no earlier piece, so the first side may be an arc.
+- `along` draws RunIn and Arc, ends at the tangent point, a leg end, and
+  never closes (Ev, PR 11422). `ends_at` and the arc arrivals draw RunIn,
+  Arc and RunOut.
+- The seam fillet is `ends_at(StartArrivesTangent)`. It draws its own
+  straight to the entry, and moves no earlier piece, so the first side may
+  be an arc. `ends_at(Start(dir))` is a corner at the seam.
 - Nothing is owed to a later step: no `Pending`, bound arrival or retrim
   is used by this verb.
-- The fillet's choice among corners and its refusals are unchanged: it
-  calls the same fits as the four verbs.
+- It calls the same fits as the four verbs. Which corner it rounds where
+  its sides meet twice is
+  `which-crossing-a-fillet-rounds-where-its-sides-meet-twice`.
 
 **Done when**
 - each (`from` kind, `to` kind) pair has a drawn test, or is a pair that
