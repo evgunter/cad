@@ -188,13 +188,13 @@ pub fn coaxial_touch_sites<T: Decide>(a: &Surface<T>, b: &Surface<T>) -> Vec<Tou
 /// A cone's profile is two rays from its apex, one per nappe, and the
 /// circle is given only where the nappe it is not on is decided clear. A
 /// torus that touches one nappe and meets the other is
-/// [`CoaxialRead::Unread`] here, as is a sphere so small beside a cone so flat that it touches both;
-/// the circle such a torus does touch along is
+/// [`CoaxialRead::Unread`] here, as is a sphere so small beside a cone so
+/// flat that it touches both; the circle such a torus does touch along is
 /// [`coaxial_tangent_circle_by`]'s.
 ///
 /// Where it is no such pose, [`CoaxialRead`] says whether that is an answer
-/// for every curve. A pair of kinds with no arm is `Unread`. Of the pairs of analytic
-/// kinds not named above, none is tangent along a parallel: two planes,
+/// for every curve. A pair of kinds with no arm is `Unread`. Of the pairs of
+/// analytic kinds not named above, none is tangent along a parallel: two planes,
 /// cylinders, cones or spheres, a plane and a cylinder, a cylinder and a
 /// cone, and a plane against a cone or a sphere on one axis meet
 /// transversely, at a point, or not at all. A spindle's sheet is on no

@@ -1376,6 +1376,9 @@ fn tori_tangent_parallel<T: Decide>(rings: [Ring<T>; 2]) -> Result<Curve3<T>, Se
     Ok(rings[0].parallel(rho, p.y))
 }
 
+/// The parallel a pair is tangent along, with the margins that decided it.
+type Touch<T> = Option<(Curve3<T>, MarginDiag)>;
+
 /// **The parallel two coaxial tori are tangent along**, with the margins
 /// that decided it, the coaxiality's and the tube row's jointly; `None`
 /// for tori in any other pose, for two records of one torus, and for a
@@ -1390,7 +1393,7 @@ pub(super) fn coaxial_tori_tangent<T: Decide>(
     a: &Surface<T>,
     b: &Surface<T>,
     band: Band,
-) -> Result<(Option<(Curve3<T>, MarginDiag)>, bool), SectionError> {
+) -> Result<(Touch<T>, bool), SectionError> {
     let read = match ToriAxes::read(a, b, band) {
         None | Some(Err(TorusPoseRefusal::Coincident)) => return Ok((None, false)),
         Some(read) => read?,
