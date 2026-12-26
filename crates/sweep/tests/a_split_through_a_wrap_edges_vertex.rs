@@ -42,10 +42,9 @@
 //! the near rim at the vertex builds as through it. Every other pose
 //! crosses the rim, or meets the section's carrier, between ε and Kε
 //! from the vertex, and refuses typed with the margin it read in the
-//! band (D4); the two-arc form refuses those poses alike, but for one
-//! class that reads a sector's subdivision ray rather than the geometry
-//! (`work/hone/a-wide-sectors-subdivision-ray-along-the-planes-trace-reads-in-the-band.md`).
-//! A near pose is held to the closed form wherever it builds.
+//! band (D4); the two-arc form refuses those poses alike. A cap crossed
+//! along a diameter is no such pose, and builds
+//! (`a_divider_stands_clear_of_its_partner.rs`). A near pose is held to the closed form wherever it builds.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

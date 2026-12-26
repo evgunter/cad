@@ -695,13 +695,12 @@ fn renaming(
 /// that reads over δ is raised together, so a body is read at most
 /// twice; a face over δ on the second reading refuses. A refusal of any
 /// other kind, or a bound that is not a number, refuses at once.
-fn tessellate_impl(
-    finished: &AtRestBody<f64>,
+pub(crate) fn tessellate_impl(
+    body: &Body<f64>,
     chordal: f64,
     tol: Tol,
     mut memo: Option<&mut PatchMemo>,
 ) -> Result<(Mesh, PatchKeys), TessellateError> {
-    let body: &Body<f64> = finished;
     let mut over = HashSet::new();
     match read_once(
         body,

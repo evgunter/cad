@@ -164,7 +164,8 @@ fn inside<'a, T: geom_brep::ScalarLanes>(
 
 /// How far `p` stands off `surface`, signed along its gradient there; for a
 /// cone, off the nearer nappe's line, which no point of it is nearer than.
-/// `None` for a surface with no implicit form.
+/// `None` for a surface with no implicit form, and for a spheroid, whose
+/// residual is no distance off it.
 fn stand_off<T: Decide>(surface: &Surface<T>, p: Point3<T>) -> Option<T> {
     let axis = surface.axis_line();
     let off_axis = axis.map(|axis| axis.distance(p));
@@ -176,6 +177,6 @@ fn stand_off<T: Decide>(surface: &Surface<T>, p: Point3<T>) -> Option<T> {
             let (major, minor) = surface.revolved_radii();
             crate::solid_contain::torus_elevation(axis?, major, minor, p)
         }
-        Surface::Nurbs(_) | Surface::Approx(_) => return None,
+        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
     })
 }

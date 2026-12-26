@@ -32,3 +32,11 @@ in the row why the overshoot is bounded apart from it, and unpin.
 
     CAD_TOLERANCE_EPS=1e-6 cargo test -p sweep --test all -- --exact \
       germ_sphere_torus_placements::a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded
+
+## Since PR 10527 (GREEN, lane B, 2026-12-25)
+
+BORDERS' PR 10527 (`91b1e93a097`) moved where the row stops at 1e-6. On main `f0c54b3c50` it stops on the same face's other bound, read 2.8e-10 off:
+
+    FaceKey(2v3): [(-1.5327708190452132, 0.29227184707957043), (-1.5707963286492026, 1.5707963310063975)] read [(-1.5327708190452132, 0.29227184707957043), (-1.5707963283679254, 1.570796330862417)]
+
+The pin is moved to that reading. Its default-ε red is held on BORDERS' `main-red-two-donut-in-ball-rows-want-the-seams-that-the-merge-drops`.

@@ -110,6 +110,7 @@ pub(super) const fn armed(kind: geom::SurfaceKind) -> bool {
         | geom::SurfaceKind::Cone
         | geom::SurfaceKind::Nurbs => true,
         geom::SurfaceKind::Sphere
+        | geom::SurfaceKind::Spheroid
         | geom::SurfaceKind::Torus
         | geom::SurfaceKind::Spindle
         | geom::SurfaceKind::Approx => false,
@@ -681,7 +682,10 @@ mod tests {
     fn the_composites_in_band_meeting_asks_the_graze_at_the_split() {
         use geom_core::Decide;
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let diag = 3e-9_f64.sign_within(band).unwrap_err();
+        let diag = 3e-9_f64
+            .sign_within(band)
+            .unwrap_err()
+            .named(geom_core::test_support::StandIn::Reading.erased());
         let render = |door| {
             super::SplitReduceError::CrossingEscalated {
                 edge: crate::entity::EdgeKey::default(),
@@ -1114,10 +1118,10 @@ mod tests {
                             .ends_with(&format!(". Recourse: {}", geom_core::SPLIT_PLANE_RECOURSE)),
                     "{label}: the split's lever: {split}"
                 );
-                let boolean = crate::BooleanError::Escalated {
-                    decision: BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
+                let boolean = crate::BooleanError::escalated_on(
+                    BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
                     diag,
-                }
+                )
                 .render(geom_brep::recourse::Reading::Build);
                 assert!(
                     boolean.contains("if this gap is intended, tighten the tolerance below")

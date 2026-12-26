@@ -54,3 +54,19 @@ first.
 ## Evidence (2026-11-23, `orbit/one-sphere-escape-cut`)
 
 That branch retires the re-chart: every escape, closed group or trimmed, is cut in, so `apply_recuts`, the `Recharts` map and the turned-face arm of `respell_through_cuts` are gone. The re-chart half of this row goes with them. The cut-in half stands unchanged: `respell_through_cuts` still respells the rows through the cuts' division rows and not the verdicts, so a verdict on a cut piece would still name the piece's key. The row stays open on that half, and stays unmeasured.
+
+## Read 2026-12-26 (nothing run)
+
+The cut-in half still stands in the code. The re-entry now ends in
+`respell_through_cuts(&mut out.coincidences, cuts)` right after
+`boolean_pipeline(.., Pass::CutIn(cuts), ..)` (`boolean/ops.rs`), and
+nothing there touches `out.verdicts`, built inside the pipeline by
+`GlueVerdict::of_rows`. `verdict_row` (`boolean/nary.rs`) still compares
+`row.face_pair()` with the verdict's faces and panics on no match.
+Rebuilding the verdicts by calling `of_rows` again after the respelling is
+not enough alone: `of_rows` (`boolean/mod.rs`) looks up `loci`, `points` and
+`partings` by the row's face pair, and those maps are keyed by the cut
+operands' faces and are not on the returned body. Mapping each verdict's two
+faces through `ChartCuts::input_cell`, as the rows are, keeps its locus and
+parting. Two pieces of one face glued to one partner would then give two
+verdicts with one face pair, and `verdict_row` returns the first row for both.
