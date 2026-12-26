@@ -3,8 +3,8 @@
 Head `3276e7102a8`, against its merge base `7cdf33be92d`. Single full review.
 
 **Verdict: NOT-MERGEABLE-AS-IS.** One MAJOR: the new path can import a wrong
-body and say nothing. A one-sided check is the cause, and a trial cure of a
-few lines stops it and keeps the rods. Everything else is MINOR or below, and
+body and say nothing. A one-sided check is the cause, and a cure of a few
+lines stops it and keeps every body that reads. Everything else is MINOR or below, and
 the repair does what it is for: of 64 bodies written and read back, main reads
 4 and this PR reads 55, and none that main reads is lost or changed.
 
@@ -63,12 +63,64 @@ I made this file by hand. No exporter that I know of prints a 20 µm fold, and
 I found no wrong body without one. I grade it MAJOR because main refuses it,
 the PR's text says that the case is excluded, and nothing downstream sees it.
 
-**A cure that I tried**: also read the printed trim against the *cut* built
-trim (`stand_off` over the built window), at the band that `off` gives. The
-wrong file then refuses ("at least 1.06 m"). The unfolded file, the 0.4999 rods
-at 1e-9 and a turned pair at 1e-6 import as before. My trial refuses on a
-proved miss alone. The real one must refuse too where the distance is not
-settled.
+**The cure is to ask both ways**: the built trim near the printed one, as now,
+and the printed trim near the *cut* built one. It is worked out, attacked and
+measured in "The cure for M1" below, and a test for it is at the end of this
+report.
+
+## The cure for M1
+
+In `read_back`, where the edge comes by `own_piece`, and before the reading
+that is there now:
+
+```rust
+let a = max_bound(off, file.band().zero());
+let on = stand_off((&spec.carrier, (spec.t0, spec.t1)), built.0, Some(built.1), a);
+// refuse if on.proved > a       (a proved miss)
+// refuse if on.sup > 1.25 * a   (a distance that is not settled)
+```
+
+The window has to be the trim after it is cut. `off` itself is read against
+the whole turn, which holds both arcs, and so cannot tell them apart.
+
+**Why it should hold** (an argument, not a proof). The printed trim runs from
+one vertex to the other on one closed loop, so it covers one of the two arcs
+whole. If the other arc was built, every point of the covered arc must lie
+within 1.25a of the built one. The tube lets no second piece of the loop come
+that near, so only points about that close to a vertex can do so, and an arc
+longer than a few `a` refuses.
+
+**How it was attacked.** A unit probe draws printed curves as walks round a loop
+of radii 0.5 and 0.49 and takes each through the PR's own functions, at ε_in
+1e-6. There are 268 walks: two starting points; edges of nearly the whole loop
+(gaps of 1e-2, 1e-3 and 1e-4 rad), of half of it, of half more or less 1e-3 rad,
+and of 0.1 and 0.01 rad; folds of 1e-6 to 1e-3 rad at the middle, past the end,
+before the start and just inside the end; and curves that go round and back.
+(Shown.)
+
+| what the PR's code built | walks | the cure |
+|---|---|---|
+| the wrong arc, and accepted it | 23 | refuses all 23 |
+| an arc for a curve that names none (a lap and more, the long way out and back, a step back and then the long way) | 12 | refuses all 12 |
+| the right arc | 212 | accepts 122, refuses 90 |
+| nothing: refused before the cure is reached | 21 | not asked |
+
+- Every wrong arc is a nearly whole loop with a fold at its *middle*. A fold
+  anywhere else, or on an edge of about half the loop, never built a wrong
+  one. A short edge with a fold at its middle builds the right arc or is refused
+  by the check that is there now.
+- **What it costs.** The 90 are all the curves that run past a vertex by 1e-5 rad
+  or more (about 5e-6 m, five times ε_in) and come back. Those of 1e-6 rad are
+  accepted. The curve does stand off the built edge there by more than the file
+  says it may, so I think that the refusal is right. It would be a cost if an
+  exporter prints such ends. I know of none, and did not look at real files
+  for it.
+- **What it does not cost.** I read all 64 bodies of the table below that are
+  at 1e-9 and 1e-6 again with the cure on. The same 55 read, the same 9 refuse,
+  and every line is the same to the last digit.
+- The wrong file of M1 refuses, 1.06 m off, and the one without a fold reads.
+- Not tried: the walks at another ε_in or other radii, and a loop so small that
+  its whole length is a few `a`.
 
 ## MINOR
 
@@ -241,9 +293,10 @@ Questions exercised: Q1, Q2, Q3, Q4, Q6, Q7. Q5 and Q8 only in passing.
 ## Running the probes again
 
 `git apply review/PR-11709/probes.patch` on the head adds a test target
-`review_11709`, a unit probe in `build.rs`, and switches read from the
+`review_11709`, two unit probes in `build.rs`, and switches read from the
 environment: `OWN` prints each step, `NOTB` drops the second tube, `NOPT` the
-section point, `NOBACK` the tube check, `FIX` adds the trial cure.
+section point, `NOBACK` the tube check, `FIX` adds the cure. The walks take
+about 8 minutes optimised (`review_walks_about_a_loop`).
 
 - `scripts/make.sh` writes a body and `scripts/rd.sh` reads one, on the built
   test binary, copied beside them as `pr.bin`, `base.bin` or `dbg.bin`.
@@ -253,3 +306,257 @@ section point, `NOBACK` the tube check, `FIX` adds the trial cure.
   `python3 -I scripts/slide.py plug.step.fold slid.step 6e-8 2.E-8`, and read
   `slid.step` at 1e-9.
 - m4: `scripts/pushy.py` on the exported 0.4999 rods, with 1e-7.
+
+## A test for M1
+
+A whole test file, with the STEP text built in code and nothing to commit
+beside it. As it stands here it was built optimised and run at ε 1e-9:
+
+- on the PR's code it is **red** in 40 s: "the folded edge built the other way:
+  3.8641588540798537 is 3.421247483107377";
+- with the cure it is **green** in 41 s.
+
+It returns at once at an ε outside 1e-10 to 1e-7, because the file's own sizes
+are set for 1e-9, so **it holds nothing in a run at 1e-6**. I did not time it
+unoptimised, nor run clippy on it. A cheaper row beside it is the unit probe's
+"long 1e-3 fold mid" walk (`review_walks_about_a_loop` in the patch), which
+needs no body.
+
+```rust
+//! A printed edge that runs back on itself at its middle.
+
+use geom::Curve3;
+use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
+use step_import::{ImportOptions, StepImport, import_step};
+use sweep::Revolution;
+use sweep::test_support as ts;
+use topo::{AtRestBody, Body, BooleanResult};
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+fn at_rest(b: &Body<f64>) -> AtRestBody<f64> {
+    topo::test_support::finished("probe", b.clone(), tol())
+}
+fn solid(r0: f64, r1: f64, half: f64) -> AtRestBody<f64> {
+    let outline = [(0.0, -half), (r0, -half), (r1, half), (0.0, half)];
+    let corners = outline.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
+    at_rest(&ts::revolved_about_y(corners, Revolution::Full, tol()))
+}
+fn moved(b: &AtRestBody<f64>, axis: Vec3<f64>, deg: f64) -> AtRestBody<f64> {
+    if deg == 0.0 {
+        return b.clone();
+    }
+    let t = Affine3::rotation_about_axis(Point3::origin(), axis, deg.to_radians());
+    let t = geom_core::test_support::rigid(&t, tol());
+    at_rest(&topo::transform_rigid(b, &t).unwrap())
+}
+fn shifted(b: &AtRestBody<f64>, z: f64) -> AtRestBody<f64> {
+    if z == 0.0 {
+        return b.clone();
+    }
+    let t = Affine3::translation(Vec3::new(0.0, 0.0, z));
+    let t = geom_core::test_support::rigid(&t, tol());
+    at_rest(&topo::transform_rigid(b, &t).unwrap())
+}
+fn vol(b: &Body<f64>) -> (f64, f64) {
+    let r = topo::test_support::pinned_volume("probe", &at_rest(b), tol());
+    (r.volume, r.volume_pad)
+}
+
+/// **A printed edge that runs back on itself is not built the other way
+/// round its loop.** A rod of 0.4 across one of 0.5, 0.1001 off its axis,
+/// meets it in one loop; a plug cut out at the loop's lowest point leaves the
+/// loop as one long edge whose ends are 6 mm apart. The file prints that edge
+/// on the same curve, slid 6e-8 m along the walls where they cross at a small
+/// angle, and run back on itself for `fold` metres at its middle. Red where the
+/// built edge is asked only to lie near the printed one: it is then the 6 mm
+/// arc that the edge leaves out, and the body's volume is 3.864.
+#[test]
+fn a_printed_edge_that_folds_back_is_not_built_the_other_way_round() {
+    if !(1e-10..1e-7).contains(&tol().get().eps) {
+        return;
+    }
+    let (wide, thin, up) = (0.5, 0.4, 0.1001);
+    let (y, z) = (Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+    // The wide rod's seam crosses the loop beside its lowest point.
+    let low = up - f64::sqrt(thin * thin - 0.002 * 0.002);
+    let out = f64::sqrt(wide * wide - low * low);
+    let a = moved(
+        &solid(wide, wide, 1.5),
+        y,
+        f64::asin(-low / wide).to_degrees(),
+    );
+    let b = shifted(
+        &moved(&moved(&solid(thin, thin, 1.5), y, -90.0), z, 90.0),
+        up,
+    );
+    let BooleanResult::Body(both) = topo::union(&a, &b, tol()).unwrap() else {
+        panic!("one body")
+    };
+    let to = Affine3::translation(Vec3::new(out, 0.0, low));
+    let to = geom_core::test_support::rigid(&to, tol());
+    let plug = at_rest(&topo::transform_rigid(&solid(0.003, 0.003, 0.003), &to).unwrap());
+    let BooleanResult::Body(cut) = topo::subtract(&at_rest(&both.body), &plug, tol()).unwrap()
+    else {
+        panic!("one body")
+    };
+    let native = (*cut.body).clone();
+    let text = step_export::step_string(
+        &at_rest(&native),
+        &step_export::StepOptions::default(),
+        tol(),
+    )
+    .unwrap();
+    // The long edge: of the marched edges, the one of most controls.
+    let (n, (lo, hi)) = native
+        .edges()
+        .filter_map(|(_, e)| match native.get_curve_geom(e.curve) {
+            Some(topo::CurveGeom::Certified(c)) => match c.carrier() {
+                Curve3::Nurbs(n) => Some((n.clone(), c.params())),
+                _ => None,
+            },
+            _ => None,
+        })
+        .max_by_key(|(n, _)| n.control().len())
+        .unwrap();
+    // `p` put on both walls.
+    let onto = |mut p: Point3<f64>| {
+        for _ in 0..6 {
+            let g = [
+                Vec3::new(2.0 * p.x, 0.0, 2.0 * p.z),
+                Vec3::new(0.0, 2.0 * p.y, 2.0 * (p.z - up)),
+            ];
+            let f = [
+                p.x * p.x + p.z * p.z - wide * wide,
+                p.y * p.y + (p.z - up).powi(2) - thin * thin,
+            ];
+            let (m, k, q) = (g[0].dot(g[0]), g[0].dot(g[1]), g[1].dot(g[1]));
+            let det = m * q - k * k;
+            p = p - (g[0] * ((f[0] * q - f[1] * k) / det) + g[1] * ((m * f[1] - k * f[0]) / det));
+        }
+        p
+    };
+    let printed = |fold: f64| {
+        let mut us: Vec<f64> = n
+            .knot_values()
+            .breakpoints()
+            .filter(|&k| lo < k && k < hi)
+            .collect();
+        us.insert(0, lo);
+        us.push(hi);
+        let mut us: Vec<f64> = us
+            .windows(2)
+            .flat_map(|w| {
+                (0..3)
+                    .map(|k| w[0] + (w[1] - w[0]) * f64::from(k) / 3.0)
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        us.push(hi);
+        // The middle by length, which an interpolant's parameter runs by.
+        let mut run = vec![0.0];
+        for w in us.windows(2) {
+            run.push(run[run.len() - 1] + n.eval(w[0]).distance(n.eval(w[1])));
+        }
+        let half = run[run.len() - 1] / 2.0;
+        let i = run.iter().position(|&r| r > half).unwrap();
+        let (h, l) = (us[i] - us[i - 1], run[i] - run[i - 1]);
+        let mid = us[i - 1] + h * (half - run[i - 1]) / l;
+        let f = fold * h / l;
+        let near: Vec<f64> = core::iter::successors(Some(h), |x| Some(0.6 * x))
+            .take_while(|&x| x > 4.0 * f.max(0.05 * h) || (f > 0.0 && x > 4.0 * f))
+            .collect();
+        let mut ts: Vec<f64> = us.iter().copied().filter(|&u| u < mid - 1.2 * h).collect();
+        ts.extend(near.iter().map(|x| mid - x));
+        if f > 0.0 {
+            ts.extend([mid + f, mid - f]);
+        } else {
+            ts.push(mid);
+        }
+        ts.extend(near.iter().rev().map(|x| mid + x));
+        ts.extend(us.iter().copied().filter(|&u| u > mid + 1.2 * h));
+        let last = ts.len() - 1;
+        let points: Vec<_> = ts
+            .iter()
+            .enumerate()
+            .map(|(k, &t)| {
+                if k == 0 || k == last {
+                    n.eval(t)
+                } else {
+                    onto(n.eval(t))
+                }
+            })
+            .collect();
+        let c = geom::NurbsCurve3::interpolate(&points, 3).unwrap();
+        // Its spline record, in the place of the one of as many controls as `n`.
+        let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+        let at = lines
+            .iter()
+            .position(|l| {
+                l.contains("B_SPLINE_CURVE_WITH_KNOTS") && {
+                    let from = l.find("(#").unwrap();
+                    l[from..from + l[from..].find(')').unwrap()]
+                        .matches('#')
+                        .count()
+                        == n.control().len()
+                }
+            })
+            .unwrap();
+        let id = lines[at].split(" = ").next().unwrap().to_owned();
+        let points: Vec<String> = c
+            .control()
+            .iter()
+            .enumerate()
+            .map(|(j, p)| {
+                // Slid along the walls where they pass nearest a tangency.
+                let y = if p.z > 0.4999 {
+                    p.y + 6e-8 * p.y.signum()
+                } else {
+                    p.y
+                };
+                format!(
+                    "#{} = CARTESIAN_POINT('', ({:?}, {y:?}, {:?}));",
+                    900_000 + j,
+                    p.x,
+                    p.z
+                )
+            })
+            .collect();
+        let ids: Vec<String> = (0..points.len())
+            .map(|j| format!("#{}", 900_000 + j))
+            .collect();
+        let knots = c.knots_f64_interim();
+        let runs: Vec<&[f64]> = knots.knots().chunk_by(|a, b| a == b).collect();
+        let counts: Vec<String> = runs.iter().map(|r| r.len().to_string()).collect();
+        let values: Vec<String> = runs.iter().map(|r| format!("{:?}", r[0])).collect();
+        lines[at] = format!(
+            "{id} = B_SPLINE_CURVE_WITH_KNOTS('', 3, ({}), .UNSPECIFIED., .U., .U., ({}), ({}), .UNSPECIFIED.);",
+            ids.join(", "),
+            counts.join(", "),
+            values.join(", ")
+        );
+        lines.splice(at..at, points);
+        lines.join("\n") + "\n"
+    };
+    let options = ImportOptions {
+        eps_in: Some(2e-8),
+        ..ImportOptions::default()
+    };
+    let (out, pad) = vol(&native);
+    let read = |fold: f64| match import_step(&printed(fold), &options, tol()) {
+        Ok(StepImport::Solid { body, .. }) => Ok(vol(&body.into_body())),
+        Ok(other) => panic!("one solid: {other:?}"),
+        Err(e) => Err(e.render()),
+    };
+    let (home, home_pad) = read(0.0).expect("the edge printed without a fold reads back");
+    assert!((home - out).abs() <= pad + home_pad, "{home} is {out}");
+    match read(1e-5) {
+        Ok((v, p)) => assert!(
+            (v - out).abs() <= pad + p,
+            "the folded edge built the other way: {v} is {out}"
+        ),
+        Err(e) => assert!(e.contains("EdgeOnDescription"), "{e}"),
+    }
+}
+```

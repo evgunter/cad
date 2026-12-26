@@ -11,7 +11,7 @@ index ea78ca07e..2dfc9f19b 100644
 +name = "review_11709"
 +path = "tests/review_11709.rs"
 diff --git a/crates/step-import/src/build.rs b/crates/step-import/src/build.rs
-index e1cd74f11..13049fb91 100644
+index e1cd74f11..fdfea7b28 100644
 --- a/crates/step-import/src/build.rs
 +++ b/crates/step-import/src/build.rs
 @@ -1587,6 +1587,9 @@ fn served_pair(
@@ -70,7 +70,7 @@ index e1cd74f11..13049fb91 100644
          return None;
      }
      let zero = max_bound(off, file.band().zero());
-@@ -2360,6 +2377,13 @@ fn read_back(
+@@ -2360,6 +2377,18 @@ fn read_back(
      }
      let window = Some((spec.t0, spec.t1));
      let past = beside.unwrap_or_else(|| file.band().escalate());
@@ -79,12 +79,17 @@ index e1cd74f11..13049fb91 100644
 +        let a = max_bound(a, file.band().zero());
 +        let on = crate::stand_off::stand_off((&spec.carrier, (spec.t0, spec.t1)), built.0, Some(built.1), a);
 +        eprintln!("OWN edge {id} printed off the cut trim at {a:e}: {on:?}");
-+        proved_off(id, if on.proved > a { on.proved } else { 0.0 }, file, || AgreesAt::NotOffered)?;
++if on.proved > a {
++            proved_off(id, on.proved, file, || AgreesAt::NotOffered)?;
++        }
++        if on.sup > a * 1.25 {
++            return Err(unsettled(file, id, "the printed curve from the built edge", on));
++        }
 +    }
      // A copy of the built spline to the digits printed, read at the same
      // parameters: no farther than the move already certified by it.
      if let (Curve3::Nurbs(on), Curve3::Nurbs(printed)) = (built.0, &spec.carrier)
-@@ -2375,6 +2399,10 @@ fn read_back(
+@@ -2375,6 +2404,10 @@ fn read_back(
      let apart = beside
          .and(off)
          .map(|off| max_bound(off, file.band().zero()));
@@ -95,7 +100,7 @@ index e1cd74f11..13049fb91 100644
      let back = apart
          .map(|apart| crate::stand_off::stand_off(built, &spec.carrier, window, apart))
          .filter(|back| back.sup <= past)
-@@ -4058,6 +4086,94 @@ mod tests {
+@@ -4058,6 +4091,202 @@ mod tests {
          assert!(own(-1.0).is_none(), "the other piece");
      }
  
@@ -187,15 +192,123 @@ index e1cd74f11..13049fb91 100644
 +        }
 +    }
 +
++    /// REVIEW PROBE: printed curves that run about a loop in odd ways, each a
++    /// walk of angles; does the chain build the arc that the walk names?
++    #[test]
++    fn review_walks_about_a_loop() {
++        let tol = geom_core::Tol::witness();
++        let narrow: f64 = 0.49;
++        let about = |axis, radius| Surface::Cylinder {
++            frame: geom::Frame::new(Point3::origin(), axis, Vec3::unit_z()),
++            radius: geom::Radius::fixture(radius, tol),
++        };
++        let walls = (about(Vec3::unit_y(), 0.5), about(Vec3::unit_x(), narrow));
++        let at = |a: f64| {
++            let (z, y) = a.sin_cos();
++            let (z, y) = (narrow * z, narrow * y);
++            Point3::new((0.25 - z * z).sqrt(), y, z)
++        };
++        let tau = core::f64::consts::TAU;
++        let ring: Vec<_> = (0..1024).map(|k| at(tau * f64::from(k) / 1024.0)).collect();
++        let built = Curve3::Periodic(std::sync::Arc::new(
++            geom::PeriodicNurbs3::interpolate(&ring).unwrap(),
++        ));
++        // Dense at each turning point, so the interpolant stays on the walls.
++        let walk = |stops: &[f64]| {
++            let mut ts = vec![stops[0]];
++            for w in stops.windows(2) {
++                let (a, b) = (w[0], w[1]);
++                let len = (b - a).abs();
++                let mut d = vec![];
++                let mut x = (len / 4.0).min(2e-6);
++                let mut at = 0.0;
++                while at + x < len / 2.0 {
++                    at += x;
++                    d.push(at);
++                    x = (x * 1.4).min(6e-3);
++                }
++                ts.extend(d.iter().map(|d| a + (b - a).signum() * d));
++                ts.push(0.5 * (a + b));
++                ts.extend(d.iter().rev().map(|d| b - (b - a).signum() * d));
++                ts.push(b);
++            }
++            ts
++        };
++        let pi = core::f64::consts::PI;
++        let mut cases: Vec<(String, Vec<f64>, Option<f64>)> = vec![];
++        for s in [0.3, 1.2] {
++            for fold in [1e-6, 1e-5, 1e-4, 1e-3] {
++                for (name, len) in [
++                    ("long 1e-2", tau - 1e-2), ("long 1e-3", tau - 1e-3), ("long 1e-4", tau - 1e-4),
++                    ("half", pi), ("half less", pi - 1e-3), ("half more", pi + 1e-3),
++                    ("short 1e-1", 1e-1), ("short 1e-2", 1e-2),
++                ] {
++                    let (e, m) = (s + len, s + 0.5 * len);
++                    if fold * 4.0 > len { continue; }
++                    cases.push((format!("{name} fold mid {fold:e}"), vec![s, m + fold, m - fold, e], Some(len)));
++                    cases.push((format!("{name} overshoots end {fold:e}"), vec![s, e + fold, e], Some(len)));
++                    cases.push((format!("{name} backs off start {fold:e}"), vec![s, s - fold, e], Some(len)));
++                    cases.push((format!("{name} fold inside end {fold:e}"), vec![s, e - fold, e - 2.0 * fold, e], Some(len)));
++                }
++            }
++            for gap in [1e-2, 1e-3] {
++                cases.push((format!("a lap and {gap:e}"), vec![s, s + tau + gap], None));
++                cases.push((format!("long way out and back {gap:e}"), vec![s, s + tau - 2.0 * gap, s - gap], None));
++                cases.push((format!("short, back, then long {gap:e}"), vec![s, s - gap, s, s + tau - gap], None));
++            }
++        }
++        let (mut wrong, mut wrong_cured) = (0, 0);
++        for (name, stops, len) in cases {
++            let points: Vec<_> = walk(&stops).into_iter().map(at).collect();
++            let printed = geom::NurbsCurve3::interpolate(&points, 3).unwrap();
++            let mut spec = arc_edge(0.0, 1.0);
++            (spec.t0, spec.t1) = printed.domain();
++            spec.carrier = Curve3::Nurbs(std::sync::Arc::new(printed));
++            let file = FileBand::test(1e-6);
++            let answer = (|| -> Result<(f64, f64, bool, bool), &'static str> {
++                let own = own_piece(&spec, (&walls.0, &walls.1), &built, file).ok_or("not own")?;
++                let run = running_within(7, built.clone(), &spec, (file, own.feet)).map_err(|_| "sense")?;
++                let Curve3::Periodic(p) = run else { return Err("kind") };
++                let turn = opened(7, &p, &spec, (file, own.feet, crate::stand_off::tubes)).map_err(|_| "turn")?;
++                let ends = (spec.carrier.eval(spec.t0), spec.carrier.eval(spec.t1));
++                let (c, t0, t1) = params(7, Curve3::Nurbs(std::sync::Arc::new(turn)), ends, false, false, (tol, file)).map_err(|_| "params")?;
++                read_back(7, &spec, (&c, (t0, t1)), (Some(own.off), Some(own.beside)), file).map_err(|_| "read_back")?;
++                // The cure, both ways within `off`'s own band.
++                let a = max_bound(own.off, file.band().zero());
++                let on = crate::stand_off::stand_off((&spec.carrier, (spec.t0, spec.t1)), &c, Some((t0, t1)), a);
++                let cured = on.sup <= 1.25 * a;
++                let got: f64 = (0..400).map(|k| {
++                    let at = |k: u32| c.eval(t0 + (t1 - t0) * f64::from(k) / 400.0);
++                    at(k).distance(at(k + 1))
++                }).sum();
++                // The length of the arc that the walk names, if it names one.
++                let want: f64 = len.map_or(f64::NAN, |len| (0..400).map(|k| {
++                    let p = |k: u32| at(stops[0] + len * f64::from(k) / 400.0);
++                    p(k).distance(p(k + 1))
++                }).sum());
++                Ok((got, want, cured, (got - want).abs() < 0.02 * want))
++            })();
++            match answer {
++                Ok((got, want, cured, right)) => {
++                    wrong += u32::from(!right);
++                    wrong_cured += u32::from(!right && cured);
++                    println!("WALK {name}: built {got:.6} for {want:.6} {} cured {}", if right { "right" } else { "WRONG" }, if cured { "accepts" } else { "refuses" });
++                }
++                Err(why) => println!("WALK {name}: refused at {why}"),
++            }
++        }
++        println!("WALKS wrong {wrong}, past the cure {wrong_cured}");
++    }
++
      /// **A marched loop is cut clear of its edge, and not at all where the
      /// search for the edge's ends ran out**: the turn that holds an arc
      /// across the loop's start starts half round from it. Red if a search
 diff --git a/crates/step-import/tests/review_11709.rs b/crates/step-import/tests/review_11709.rs
 new file mode 100644
-index 000000000..a6ee6a942
+index 000000000..395e872eb
 --- /dev/null
 +++ b/crates/step-import/tests/review_11709.rs
-@@ -0,0 +1,212 @@
+@@ -0,0 +1,514 @@
 +//! Review probes for PR 11709. Driven by env: see each test.
 +#![allow(clippy::all, clippy::pedantic, warnings)]
 +use geom::Curve3;
@@ -205,24 +318,32 @@ index 000000000..a6ee6a942
 +use sweep::test_support as ts;
 +use topo::{AtRestBody, Body, BooleanResult};
 +
-+fn tol() -> Tol { Tol::witness() }
++fn tol() -> Tol {
++    Tol::witness()
++}
 +fn at_rest(b: &Body<f64>) -> AtRestBody<f64> {
 +    topo::test_support::finished("probe", b.clone(), tol())
 +}
-+fn var(k: &str) -> Option<String> { std::env::var(k).ok() }
++fn var(k: &str) -> Option<String> {
++    std::env::var(k).ok()
++}
 +fn solid(r0: f64, r1: f64, half: f64) -> AtRestBody<f64> {
 +    let outline = [(0.0, -half), (r0, -half), (r1, half), (0.0, half)];
 +    let corners = outline.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
 +    at_rest(&ts::revolved_about_y(corners, Revolution::Full, tol()))
 +}
 +fn moved(b: &AtRestBody<f64>, axis: Vec3<f64>, deg: f64) -> AtRestBody<f64> {
-+    if deg == 0.0 { return b.clone(); }
++    if deg == 0.0 {
++        return b.clone();
++    }
 +    let t = Affine3::rotation_about_axis(Point3::origin(), axis, deg.to_radians());
 +    let t = geom_core::test_support::rigid(&t, tol());
 +    at_rest(&topo::transform_rigid(b, &t).unwrap())
 +}
 +fn shifted(b: &AtRestBody<f64>, z: f64) -> AtRestBody<f64> {
-+    if z == 0.0 { return b.clone(); }
++    if z == 0.0 {
++        return b.clone();
++    }
 +    let t = Affine3::translation(Vec3::new(0.0, 0.0, z));
 +    let t = geom_core::test_support::rigid(&t, tol());
 +    at_rest(&topo::transform_rigid(b, &t).unwrap())
@@ -235,11 +356,17 @@ index 000000000..a6ee6a942
 +#[test]
 +fn make() {
 +    let Some(case) = var("CASE") else { return };
-+    let v: Vec<f64> = case.split_whitespace().map(|x| x.parse().unwrap()).collect();
++    let v: Vec<f64> = case
++        .split_whitespace()
++        .map(|x| x.parse().unwrap())
++        .collect();
 +    let y = Vec3::new(0.0, 1.0, 0.0);
 +    let z = Vec3::new(0.0, 0.0, 1.0);
 +    let a = moved(&solid(v[0], v[1], 1.5), y, v[6]);
-+    let b = shifted(&moved(&moved(&solid(v[2], v[3], 1.5), y, v[7]), z, v[4]), v[5]);
++    let b = shifted(
++        &moved(&moved(&solid(v[2], v[3], 1.5), y, v[7]), z, v[4]),
++        v[5],
++    );
 +    let op = var("OP").unwrap_or("union".into());
 +    let t = std::time::Instant::now();
 +    let got = match op.as_str() {
@@ -250,10 +377,20 @@ index 000000000..a6ee6a942
 +    match got {
 +        Ok(BooleanResult::Body(r)) => {
 +            let body = (*r.body).clone();
-+            let text = step_export::step_string(&at_rest(&body), &step_export::StepOptions::default(), tol()).unwrap();
++            let text = step_export::step_string(
++                &at_rest(&body),
++                &step_export::StepOptions::default(),
++                tol(),
++            )
++            .unwrap();
 +            std::fs::write(var("OUT").unwrap(), text).unwrap();
 +            let (vv, p) = vol(&body);
-+            println!("MADE {:.1?} edges {} verts {} vol {vv:.17e} pad {p:e}", t.elapsed(), body.edges().count(), body.vertices().count());
++            println!(
++                "MADE {:.1?} edges {} verts {} vol {vv:.17e} pad {p:e}",
++                t.elapsed(),
++                body.edges().count(),
++                body.vertices().count()
++            );
 +        }
 +        Ok(o) => println!("MADE-NONE {:.80}", format!("{o:?}")),
 +        Err(e) => println!("MADE-ERR {:.200}", format!("{e:?}")),
@@ -269,15 +406,31 @@ index 000000000..a6ee6a942
 +        let got = import_step(&text, &ImportOptions::default(), tol());
 +        let el = t.elapsed();
 +        match got {
-+            Ok(StepImport::Solid { body, normalizations, .. }) => {
++            Ok(StepImport::Solid {
++                body,
++                normalizations,
++                ..
++            }) => {
 +                let body = body.into_body();
-+                let m = normalizations.iter().filter_map(|n| match n.kind {
-+                    NormalizationKind::CarrierBuilt { moved_by } => Some(moved_by), _ => None }).fold(0.0, f64::max);
++                let m = normalizations
++                    .iter()
++                    .filter_map(|n| match n.kind {
++                        NormalizationKind::CarrierBuilt { moved_by } => Some(moved_by),
++                        _ => None,
++                    })
++                    .fold(0.0, f64::max);
 +                let (vv, p) = vol(&body);
-+                println!("READ {f} OK {el:.1?} edges {} verts {} vol {vv:.17e} pad {p:e} moved {m:e}", body.edges().count(), body.vertices().count());
++                println!(
++                    "READ {f} OK {el:.1?} edges {} verts {} vol {vv:.17e} pad {p:e} moved {m:e}",
++                    body.edges().count(),
++                    body.vertices().count()
++                );
 +            }
 +            Ok(o) => println!("READ {f} OTHER {:.80}", format!("{o:?}")),
-+            Err(e) => println!("READ {f} REFUSED {el:.1?} {}", e.render().replace('\n', " ")),
++            Err(e) => println!(
++                "READ {f} REFUSED {el:.1?} {}",
++                e.render().replace('\n', " ")
++            ),
 +        }
 +    }
 +}
@@ -301,19 +454,32 @@ index 000000000..a6ee6a942
 +    let xt = (ra * ra - zt * zt).sqrt();
 +    let a = moved(&solid(ra, ra, 1.5), y, (-zt / ra).asin().to_degrees());
 +    let b = shifted(&moved(&moved(&solid(rb, rb, 1.5), y, -90.0), z, 90.0), off);
-+    let BooleanResult::Body(u) = topo::union(&a, &b, tol()).unwrap() else { panic!() };
++    let BooleanResult::Body(u) = topo::union(&a, &b, tol()).unwrap() else {
++        panic!()
++    };
 +    let at = Point3::new(xt, 0.0, zt);
 +    let t = geom_core::test_support::rigid(&Affine3::translation(at - Point3::origin()), tol());
 +    let tool = at_rest(&topo::transform_rigid(&solid(plug, plug, plug), &t).unwrap());
 +    let body = if plug > 0.0 {
 +        match topo::subtract(&at_rest(&u.body), &tool, tol()) {
 +            Ok(BooleanResult::Body(r)) => (*r.body).clone(),
-+            other => { println!("PLUG {:.300}", format!("{other:?}")); return; }
++            other => {
++                println!("PLUG {:.300}", format!("{other:?}"));
++                return;
++            }
 +        }
-+    } else { (*u.body).clone() };
++    } else {
++        (*u.body).clone()
++    };
 +    let (vv, p) = vol(&body);
-+    println!("MADE edges {} verts {} vol {vv:.15e} pad {p:e}", body.edges().count(), body.vertices().count());
-+    let text = step_export::step_string(&at_rest(&body), &step_export::StepOptions::default(), tol()).unwrap();
++    println!(
++        "MADE edges {} verts {} vol {vv:.15e} pad {p:e}",
++        body.edges().count(),
++        body.vertices().count()
++    );
++    let text =
++        step_export::step_string(&at_rest(&body), &step_export::StepOptions::default(), tol())
++            .unwrap();
 +    std::fs::write(&out, &text).unwrap();
 +    let mut best = (0.0, None);
 +    for (_, e) in body.edges() {
@@ -321,20 +487,35 @@ index 000000000..a6ee6a942
 +            && let Curve3::Nurbs(n) = c.carrier()
 +        {
 +            let (lo, hi) = c.params();
-+            let l: f64 = (0..4000).map(|k| {
-+                let at = |k: usize| n.eval(lo + (hi - lo) * k as f64 / 4000.0);
-+                at(k).distance(at(k + 1))
-+            }).sum();
-+            println!("EDGE length {l:.6} controls {} ends {:?} {:?}", n.control().len(), n.eval(lo), n.eval(hi));
-+            if l > best.0 { best = (l, Some((n.clone(), lo, hi))); }
++            let l: f64 = (0..4000)
++                .map(|k| {
++                    let at = |k: usize| n.eval(lo + (hi - lo) * k as f64 / 4000.0);
++                    at(k).distance(at(k + 1))
++                })
++                .sum();
++            println!(
++                "EDGE length {l:.6} controls {} ends {:?} {:?}",
++                n.control().len(),
++                n.eval(lo),
++                n.eval(hi)
++            );
++            if l > best.0 {
++                best = (l, Some((n.clone(), lo, hi)));
++            }
 +        }
 +    }
 +    let (_, Some((n, lo, hi))) = best else { return };
 +    // Points of the exact section, thrice a span of the carrier's.
 +    let onto = |mut p: Point3<f64>| {
 +        for _ in 0..6 {
-+            let f = [p.x * p.x + p.z * p.z - ra * ra, p.y * p.y + (p.z - off).powi(2) - rb * rb];
-+            let g = [[2.0 * p.x, 0.0, 2.0 * p.z], [0.0, 2.0 * p.y, 2.0 * (p.z - off)]];
++            let f = [
++                p.x * p.x + p.z * p.z - ra * ra,
++                p.y * p.y + (p.z - off).powi(2) - rb * rb,
++            ];
++            let g = [
++                [2.0 * p.x, 0.0, 2.0 * p.z],
++                [0.0, 2.0 * p.y, 2.0 * (p.z - off)],
++            ];
 +            let d = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 +            let (m, k, q) = (d(g[0], g[0]), d(g[0], g[1]), d(g[1], g[1]));
 +            let det = m * q - k * k;
@@ -344,16 +525,24 @@ index 000000000..a6ee6a942
 +        }
 +        p
 +    };
-+    let mut knots: Vec<f64> = n.knot_values().breakpoints().filter(|&k| lo < k && k < hi).collect();
++    let mut knots: Vec<f64> = n
++        .knot_values()
++        .breakpoints()
++        .filter(|&k| lo < k && k < hi)
++        .collect();
 +    knots.insert(0, lo);
 +    knots.push(hi);
 +    let mut us: Vec<f64> = vec![];
 +    for w in knots.windows(2) {
-+        for k in 0..3 { us.push(w[0] + (w[1] - w[0]) * f64::from(k) / 3.0); }
++        for k in 0..3 {
++            us.push(w[0] + (w[1] - w[0]) * f64::from(k) / 3.0);
++        }
 +    }
 +    us.push(hi);
 +    let mut run = vec![0.0];
-+    for w in us.windows(2) { run.push(run[run.len() - 1] + n.eval(w[0]).distance(n.eval(w[1]))); }
++    for w in us.windows(2) {
++        run.push(run[run.len() - 1] + n.eval(w[0]).distance(n.eval(w[1])));
++    }
 +    let half = run[run.len() - 1] / 2.0;
 +    let i = run.iter().position(|&r| r > half).unwrap();
 +    let mid = us[i - 1] + (us[i] - us[i - 1]) * (half - run[i - 1]) / (run[i] - run[i - 1]);
@@ -364,47 +553,273 @@ index 000000000..a6ee6a942
 +    if f > 0.0 {
 +        let mut x = h;
 +        let mut near = vec![];
-+        while x > 4.0 * f { near.push(x); x *= 0.6; }
++        while x > 4.0 * f {
++            near.push(x);
++            x *= 0.6;
++        }
 +        ts.extend(near.iter().map(|x| mid - x));
 +        ts.extend([mid + f, mid - f]);
 +        ts.extend(near.iter().rev().map(|x| mid + x));
-+    } else { ts.extend([mid - h / 2.0, mid, mid + h / 2.0]); }
++    } else {
++        ts.extend([mid - h / 2.0, mid, mid + h / 2.0]);
++    }
 +    ts.extend(us.iter().copied().filter(|&u| u > mid + 1.2 * h));
 +    let last = ts.len() - 1;
-+    let points: Vec<_> = ts.iter().enumerate().map(|(k, &t)| {
-+        let p = n.eval(t);
-+        if k == 0 || k == last { p } else { onto(p) }
-+    }).collect();
++    let points: Vec<_> = ts
++        .iter()
++        .enumerate()
++        .map(|(k, &t)| {
++            let p = n.eval(t);
++            if k == 0 || k == last { p } else { onto(p) }
++        })
++        .collect();
 +    let new = geom::NurbsCurve3::interpolate(&points, 3).unwrap();
 +    // Swapped into the file for the spline of as many controls and one start.
 +    let c0 = n.control()[0];
 +    let start = format!("({:?}, {:?}, {:?})", c0.x, c0.y, c0.z);
 +    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
-+    let k = lines.iter().position(|l| {
-+        l.contains("B_SPLINE_CURVE_WITH_KNOTS") && {
-+            let from = l.find("(#").unwrap() + 1;
-+            let to = from + l[from..].find(')').unwrap();
-+            let ids: Vec<&str> = l[from..to].split(", ").collect();
-+            ids.len() == n.control().len()
-+                && text.lines().any(|q| q.starts_with(&format!("{} = CARTESIAN_POINT", ids[0])) && q.contains(&start[1..start.len() - 1]))
-+        }
-+    }).expect("the edge's spline");
++    let k = lines
++        .iter()
++        .position(|l| {
++            l.contains("B_SPLINE_CURVE_WITH_KNOTS") && {
++                let from = l.find("(#").unwrap() + 1;
++                let to = from + l[from..].find(')').unwrap();
++                let ids: Vec<&str> = l[from..to].split(", ").collect();
++                ids.len() == n.control().len()
++                    && text.lines().any(|q| {
++                        q.starts_with(&format!("{} = CARTESIAN_POINT", ids[0]))
++                            && q.contains(&start[1..start.len() - 1])
++                    })
++            }
++        })
++        .expect("the edge's spline");
 +    let id = lines[k].split(" = ").next().unwrap().to_owned();
 +    let mut ids = vec![];
 +    let mut extra = vec![];
 +    for (j, c) in new.control().iter().enumerate() {
-+        extra.push(format!("#{} = CARTESIAN_POINT('', ({:?}, {:?}, {:?}));", 900000 + j, c.x, c.y, c.z));
++        extra.push(format!(
++            "#{} = CARTESIAN_POINT('', ({:?}, {:?}, {:?}));",
++            900000 + j,
++            c.x,
++            c.y,
++            c.z
++        ));
 +        ids.push(format!("#{}", 900000 + j));
 +    }
 +    let raw = new.knots_f64_interim().knots().to_vec();
 +    let (mut ks, mut ms): (Vec<f64>, Vec<u32>) = (vec![], vec![]);
 +    for u in raw {
-+        if ks.last() == Some(&u) { *ms.last_mut().unwrap() += 1; } else { ks.push(u); ms.push(1); }
++        if ks.last() == Some(&u) {
++            *ms.last_mut().unwrap() += 1;
++        } else {
++            ks.push(u);
++            ms.push(1);
++        }
 +    }
 +    let list = |v: Vec<String>| v.join(", ");
-+    lines[k] = format!("{id} = B_SPLINE_CURVE_WITH_KNOTS('', 3, ({}), .UNSPECIFIED., .U., .U., ({}), ({}), .UNSPECIFIED.);",
-+        list(ids), list(ms.iter().map(u32::to_string).collect()), list(ks.iter().map(|k| format!("{k:?}")).collect()));
++    lines[k] = format!(
++        "{id} = B_SPLINE_CURVE_WITH_KNOTS('', 3, ({}), .UNSPECIFIED., .U., .U., ({}), ({}), .UNSPECIFIED.);",
++        list(ids),
++        list(ms.iter().map(u32::to_string).collect()),
++        list(ks.iter().map(|k| format!("{k:?}")).collect())
++    );
 +    lines.splice(k..k, extra);
 +    std::fs::write(format!("{out}.fold"), lines.join("\n") + "\n").unwrap();
 +    println!("FOLDED {} controls", new.control().len());
++}
++
++/// **A printed edge that runs back on itself is not built the other way
++/// round its loop.** A rod of 0.4 across one of 0.5, 0.1001 off its axis,
++/// meets it in one loop; a plug cut out at the loop's lowest point leaves the
++/// loop as one long edge whose ends are 6 mm apart. The file prints that edge
++/// on the same curve, slid 6e-8 m along the walls where they cross at a small
++/// angle, and run back on itself for `fold` metres at its middle. Red where the
++/// built edge is asked only to lie near the printed one: it is then the 6 mm
++/// arc that the edge leaves out, and the body's volume is 3.864.
++#[test]
++fn a_printed_edge_that_folds_back_is_not_built_the_other_way_round() {
++    if !(1e-10..1e-7).contains(&tol().get().eps) {
++        return;
++    }
++    let (wide, thin, up) = (0.5, 0.4, 0.1001);
++    let (y, z) = (Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
++    // The wide rod's seam crosses the loop beside its lowest point.
++    let low = up - f64::sqrt(thin * thin - 0.002 * 0.002);
++    let out = f64::sqrt(wide * wide - low * low);
++    let a = moved(
++        &solid(wide, wide, 1.5),
++        y,
++        f64::asin(-low / wide).to_degrees(),
++    );
++    let b = shifted(
++        &moved(&moved(&solid(thin, thin, 1.5), y, -90.0), z, 90.0),
++        up,
++    );
++    let BooleanResult::Body(both) = topo::union(&a, &b, tol()).unwrap() else {
++        panic!("one body")
++    };
++    let to = Affine3::translation(Vec3::new(out, 0.0, low));
++    let to = geom_core::test_support::rigid(&to, tol());
++    let plug = at_rest(&topo::transform_rigid(&solid(0.003, 0.003, 0.003), &to).unwrap());
++    let BooleanResult::Body(cut) = topo::subtract(&at_rest(&both.body), &plug, tol()).unwrap()
++    else {
++        panic!("one body")
++    };
++    let native = (*cut.body).clone();
++    let text = step_export::step_string(
++        &at_rest(&native),
++        &step_export::StepOptions::default(),
++        tol(),
++    )
++    .unwrap();
++    // The long edge: of the marched edges, the one of most controls.
++    let (n, (lo, hi)) = native
++        .edges()
++        .filter_map(|(_, e)| match native.get_curve_geom(e.curve) {
++            Some(topo::CurveGeom::Certified(c)) => match c.carrier() {
++                Curve3::Nurbs(n) => Some((n.clone(), c.params())),
++                _ => None,
++            },
++            _ => None,
++        })
++        .max_by_key(|(n, _)| n.control().len())
++        .unwrap();
++    // `p` put on both walls.
++    let onto = |mut p: Point3<f64>| {
++        for _ in 0..6 {
++            let g = [
++                Vec3::new(2.0 * p.x, 0.0, 2.0 * p.z),
++                Vec3::new(0.0, 2.0 * p.y, 2.0 * (p.z - up)),
++            ];
++            let f = [
++                p.x * p.x + p.z * p.z - wide * wide,
++                p.y * p.y + (p.z - up).powi(2) - thin * thin,
++            ];
++            let (m, k, q) = (g[0].dot(g[0]), g[0].dot(g[1]), g[1].dot(g[1]));
++            let det = m * q - k * k;
++            p = p - (g[0] * ((f[0] * q - f[1] * k) / det) + g[1] * ((m * f[1] - k * f[0]) / det));
++        }
++        p
++    };
++    let printed = |fold: f64| {
++        let mut us: Vec<f64> = n
++            .knot_values()
++            .breakpoints()
++            .filter(|&k| lo < k && k < hi)
++            .collect();
++        us.insert(0, lo);
++        us.push(hi);
++        let mut us: Vec<f64> = us
++            .windows(2)
++            .flat_map(|w| {
++                (0..3)
++                    .map(|k| w[0] + (w[1] - w[0]) * f64::from(k) / 3.0)
++                    .collect::<Vec<_>>()
++            })
++            .collect();
++        us.push(hi);
++        // The middle by length, which an interpolant's parameter runs by.
++        let mut run = vec![0.0];
++        for w in us.windows(2) {
++            run.push(run[run.len() - 1] + n.eval(w[0]).distance(n.eval(w[1])));
++        }
++        let half = run[run.len() - 1] / 2.0;
++        let i = run.iter().position(|&r| r > half).unwrap();
++        let (h, l) = (us[i] - us[i - 1], run[i] - run[i - 1]);
++        let mid = us[i - 1] + h * (half - run[i - 1]) / l;
++        let f = fold * h / l;
++        let near: Vec<f64> = core::iter::successors(Some(h), |x| Some(0.6 * x))
++            .take_while(|&x| x > 4.0 * f.max(0.05 * h) || (f > 0.0 && x > 4.0 * f))
++            .collect();
++        let mut ts: Vec<f64> = us.iter().copied().filter(|&u| u < mid - 1.2 * h).collect();
++        ts.extend(near.iter().map(|x| mid - x));
++        if f > 0.0 {
++            ts.extend([mid + f, mid - f]);
++        } else {
++            ts.push(mid);
++        }
++        ts.extend(near.iter().rev().map(|x| mid + x));
++        ts.extend(us.iter().copied().filter(|&u| u > mid + 1.2 * h));
++        let last = ts.len() - 1;
++        let points: Vec<_> = ts
++            .iter()
++            .enumerate()
++            .map(|(k, &t)| {
++                if k == 0 || k == last {
++                    n.eval(t)
++                } else {
++                    onto(n.eval(t))
++                }
++            })
++            .collect();
++        let c = geom::NurbsCurve3::interpolate(&points, 3).unwrap();
++        // Its spline record, in the place of the one of as many controls as `n`.
++        let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
++        let at = lines
++            .iter()
++            .position(|l| {
++                l.contains("B_SPLINE_CURVE_WITH_KNOTS") && {
++                    let from = l.find("(#").unwrap();
++                    l[from..from + l[from..].find(')').unwrap()]
++                        .matches('#')
++                        .count()
++                        == n.control().len()
++                }
++            })
++            .unwrap();
++        let id = lines[at].split(" = ").next().unwrap().to_owned();
++        let points: Vec<String> = c
++            .control()
++            .iter()
++            .enumerate()
++            .map(|(j, p)| {
++                // Slid along the walls where they pass nearest a tangency.
++                let y = if p.z > 0.4999 {
++                    p.y + 6e-8 * p.y.signum()
++                } else {
++                    p.y
++                };
++                format!(
++                    "#{} = CARTESIAN_POINT('', ({:?}, {y:?}, {:?}));",
++                    900_000 + j,
++                    p.x,
++                    p.z
++                )
++            })
++            .collect();
++        let ids: Vec<String> = (0..points.len())
++            .map(|j| format!("#{}", 900_000 + j))
++            .collect();
++        let knots = c.knots_f64_interim();
++        let runs: Vec<&[f64]> = knots.knots().chunk_by(|a, b| a == b).collect();
++        let counts: Vec<String> = runs.iter().map(|r| r.len().to_string()).collect();
++        let values: Vec<String> = runs.iter().map(|r| format!("{:?}", r[0])).collect();
++        lines[at] = format!(
++            "{id} = B_SPLINE_CURVE_WITH_KNOTS('', 3, ({}), .UNSPECIFIED., .U., .U., ({}), ({}), .UNSPECIFIED.);",
++            ids.join(", "),
++            counts.join(", "),
++            values.join(", ")
++        );
++        lines.splice(at..at, points);
++        lines.join("\n") + "\n"
++    };
++    let options = ImportOptions {
++        eps_in: Some(2e-8),
++        ..ImportOptions::default()
++    };
++    let (out, pad) = vol(&native);
++    let read = |fold: f64| match import_step(&printed(fold), &options, tol()) {
++        Ok(StepImport::Solid { body, .. }) => Ok(vol(&body.into_body())),
++        Ok(other) => panic!("one solid: {other:?}"),
++        Err(e) => Err(e.render()),
++    };
++    let (home, home_pad) = read(0.0).expect("the edge printed without a fold reads back");
++    assert!((home - out).abs() <= pad + home_pad, "{home} is {out}");
++    match read(1e-5) {
++        Ok((v, p)) => assert!(
++            (v - out).abs() <= pad + p,
++            "the folded edge built the other way: {v} is {out}"
++        ),
++        Err(e) => assert!(e.contains("EdgeOnDescription"), "{e}"),
++    }
 +}
