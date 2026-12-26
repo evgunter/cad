@@ -1,12 +1,13 @@
 ---
 id: selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-seams
 kind: issue
-title: "select: no convexity atom (GS-Q2), so a kind-pair description cannot tell a crease from a tangent seam — the GS-Q2 Convex/Reflex demand row"
+title: select: no convexity atom (GS-Q2), so a kind-pair description cannot tell a crease from a tangent seam — the GS-Q2 Convex/Reflex demand row
 status: open
 opened: 2026-10-02
 priority: P1
 cost: M
 design: true
+pr: 11357
 ---
 
 
