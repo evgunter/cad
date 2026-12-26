@@ -15,10 +15,9 @@
 
 use crate::fixture;
 
-use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, EntityKind, EvalOptions, Evaluation, NameTable, Node, ProfileDoc, RecipeNodeId,
-    Resolution, ResolveError, RoleSeg, RunCtx, StableName, names::Entry, names::FragmentGroups,
+    EntityKind, EvalOptions, Evaluation, NameTable, Node, ProfileDoc, RecipeNodeId, Resolution,
+    ResolveError, RoleSeg, RunCtx, StableName, names::Entry, names::FragmentGroups,
     names::Qualifier, resolve::Diagnosis, resolve::GroupCutters,
 };
 use fixture::{insert, len, minted};
@@ -30,16 +29,6 @@ use geom_core::{Sign, Tol};
 // descends as a multi-fragment group discriminated against the
 // bar's walls.
 // ---------------------------------------------------------------
-
-fn run(doc: &editor_core::ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evaluation<f64> {
-    evaluate::<f64>(
-        doc,
-        prior,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        Tol::witness(),
-    )
-}
 
 /// A block on its own xy: a construction, the root of its own space.
 fn block(
@@ -235,7 +224,7 @@ fn a_unions_slide_sweep_names_the_search_its_runs_part_at() {
             members: editor_core::Bodies::spelled(vec![a.into(), bar.placement.into()]),
         },
     );
-    let ev1 = run(&doc, None);
+    let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
     let minted: Vec<StableName> = ev1
         .table_at(union)
         .expect("the union evaluates")
@@ -257,7 +246,7 @@ fn a_unions_slide_sweep_names_the_search_its_runs_part_at() {
         (3.0, edge),
     ] {
         let doc2 = crate::resolve_group_membership::moved(doc.clone(), &bar, [to, 0.0, 0.0]);
-        let ev2 = run(&doc2, Some(&ev1));
+        let ev2 = fixture::run_after(&doc2, Some(&ev1), &EvalOptions::default());
         let now = ev2.table_at(union).expect("the union evaluates");
         // An edge left in one piece is still what its name denotes.
         let gone: Vec<&StableName> = minted.iter().filter(|n| now.denotes(n).is_none()).collect();
@@ -424,10 +413,10 @@ fn a_withdrawn_bar_names_where_its_cuts_runs_part() {
     // parting rung names the query, above the group-size rung (two
     // pieces became one). The hand-built rows below hold the order.
     let s = slot();
-    let ev1 = run(&s.doc, None);
+    let ev1 = fixture::run_after(&s.doc, None, &EvalOptions::default());
     let frags = border_pieces(&ev1, s.cut);
     let doc2 = slide(&s, 0, 5.0);
-    let ev2 = run(&doc2, Some(&ev1));
+    let ev2 = fixture::run_after(&doc2, Some(&ev1), &EvalOptions::default());
     assert!(border_pieces(&ev2, s.cut).is_empty(), "the cap is whole");
     let res = crate::fixture::resolve_with_prior_in(
         RunCtx {
@@ -491,10 +480,10 @@ fn a_collapsed_borders_group_is_diagnosed_group_resized_and_offers_the_survivor(
     // offered for an explicit rebind.
     for to in [2.5_f64, 3.5] {
         let s = slot();
-        let ev1 = run(&s.doc, None);
+        let ev1 = fixture::run_after(&s.doc, None, &EvalOptions::default());
         let frags = border_pieces(&ev1, s.cut);
         let doc2 = slide(&s, 1, to);
-        let ev2 = run(&doc2, Some(&ev1));
+        let ev2 = fixture::run_after(&doc2, Some(&ev1), &EvalOptions::default());
         // The real runs part at the cut's first query, and the parting
         // rung answers above this one, so the rung is read silent.
         parted_at_the_cut(&s, (&doc2, &ev2), &ev1, &frags[0], "y = {to}");
@@ -544,7 +533,7 @@ fn a_collapsed_edge_piece_group_at_the_cut_is_diagnosed_group_resized() {
     // `Ends` half, on a subtract rather than the corpus union.
     for to in [2.5_f64, 3.5] {
         let s = slot();
-        let ev1 = run(&s.doc, None);
+        let ev1 = fixture::run_after(&s.doc, None, &EvalOptions::default());
         let Some(Node::Subtract { from: plate, .. }) = s.doc.node(s.cut) else {
             panic!("the cut is a subtract")
         };
@@ -566,7 +555,7 @@ fn a_collapsed_edge_piece_group_at_the_cut_is_diagnosed_group_resized() {
             "the cut names some edge pieces by their ends"
         );
         let doc2 = slide(&s, 1, to);
-        let ev2 = run(&doc2, Some(&ev1));
+        let ev2 = fixture::run_after(&doc2, Some(&ev1), &EvalOptions::default());
         // The real runs part at the cut's first query; the rung is read
         // silent, as the row above.
         for name in pieces.iter().filter(|n| {

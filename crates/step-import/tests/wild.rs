@@ -37,7 +37,7 @@ use step_import::{ImportOptions, StepImport, StepImportError, import_step};
 /// The imports-class corpus: files that import to a first-class,
 /// tier-valid body, each with an oracle-derived `.expect` sidecar, read at
 /// [`options`]'s ε_in.
-pub(crate) const WILD_IMPORTS: [(&str, Settles); 15] = [
+pub(crate) const WILD_IMPORTS: [(&str, Settles); 16] = [
     ("adafruit/328_2500mAh_battery.step", AtTheSecondTrip),
     ("adafruit/1982_MPR121.step", AtTheSecondTrip),
     ("adafruit/805_slide_switch.step", AtTheSecondTrip),
@@ -58,6 +58,9 @@ pub(crate) const WILD_IMPORTS: [(&str, Settles); 15] = [
     ("occ-oss/b123d_nema17_bracket.step", AtTheSecondTrip),
     // Siemens NX, by ST-Developer.
     ("openbot/Name_Back.step", AtTheSecondTrip),
+    // A slot countersunk along its length: a cone at each end, and flat
+    // walls tangent to them along rulings that run to their apexes.
+    ("openbot/glue_connector_bottom.step", AtTheSecondTrip),
     // Zoo's writer: a cylinder in an AP242 file.
     (
         "zoo/helix_defaults_negative_extrude_output.step",
@@ -118,7 +121,7 @@ use Class::{ByEps, Says};
 /// The refusal corpus: files whose typed refusal is itself the
 /// contract being pinned. Each entry is the fixture and the substring
 /// its message must carry — the class, not the prose.
-const WILD_REFUSALS: [(&str, Class); 11] = [
+const WILD_REFUSALS: [(&str, Class); 10] = [
     // **Two refusals retired under this row, and it is still a
     // refusal.** The M7-4 Leg D instancing gate went in M8 (all seven
     // occurrences materialize under their own frames); the D7 ladder's
@@ -161,11 +164,6 @@ const WILD_REFUSALS: [(&str, Class); 11] = [
         Says("(ADVANCED_FACE) is outside the imported subset"),
     ),
     // Each file below refuses for one cause its tracker row owns.
-    // `an-imported-tangency-with-no-closed-form-locus-refuses`.
-    (
-        "openbot/glue_connector_bottom.step",
-        Says("a tangency of its plane and its cone with no closed-form locus"),
-    ),
     // `degenerate-toroidal-surface-imports-as-a-spindle-sheet`.
     (
         "openbot/glue_connector_top_A.step",

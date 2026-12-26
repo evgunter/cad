@@ -12,7 +12,7 @@ closed: 2026-10-29
 
 Found by the rim-exact-image lane while measuring where lily stops next.
 Until now it was recorded only as prose in
-`ssiedge/plane-nurbs-certificate-bound-does-not-refine-with-eps`
+`ssi/plane-nurbs-certificate-bound-does-not-refine-with-eps`
 (its 2026-10-28 ε 1e-6 note).
 
 ## What

@@ -116,3 +116,9 @@ The section that is marched and has no lane at this scalar is the first stopper 
 In the same survey a plate and a square tube, turned 30° about its axis or tilted 30°, certify over
 ±1e-3 for −, ∩ and ∪, and a box and a round rod through it, the radius boxed, over ±1e-6. On PR 11155's
 head `0e906bd3355` the rod certifies over ±1e-3 for all three, and over ±1e-2 for −.
+
+## Read 2026-12-26 (nothing run)
+
+- Part (3) is not built: `RefusalReason` in `crates/editor-core/src/drive.rs` has no `Implicit` variant.
+- The names above have moved. The SSI pair is `SectionLimbRead::OnLocus` and `OnLocusFoot` in `crates/geom-brep/src/ssi/certify.rs`, which has gained a third, `OnLocusStoppedFoot`; the plane × NURBS one is likely `CertCheck::PlaneNurbsOnLocus`; the offset corner is `OffsetDeriveRead::CornerOnSurface` in `offset_derive.rs`.
+- So a refusal naming the frontier can be keyed on typed predicates. `OnLocusStoppedFoot` is not in the census of four, and whether it belongs there was not traced.

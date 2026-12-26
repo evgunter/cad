@@ -1739,6 +1739,12 @@ mod sealed {
     pub trait Sealed: Copy {
         fn sign_of<T: Decide>(self, reading: T, against: Against)
         -> Result<Decided, Indeterminate>;
+
+        /// Whether a reading under these terms over a box holds what each of
+        /// its members reads ([`super::Margin::holds_its_members`]).
+        fn holds_members(self) -> bool {
+            true
+        }
     }
 
     impl Sealed for () {
@@ -1764,6 +1770,10 @@ mod sealed {
                     e.a_split_may_decide()
                 }
             })
+        }
+
+        fn holds_members(self) -> bool {
+            false
         }
     }
 
@@ -1882,6 +1892,14 @@ impl<T: Decide, A: MarginTerms> Margin<T, A> {
     /// the band, the bound (if any) applied.
     pub(crate) fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
         self.terms.sign_of(self.reading, against.into())
+    }
+
+    /// **Whether this margin's reading over a box holds what each member
+    /// reads.** It does not where an `f64` bound went in, which is less at a
+    /// member: 13.1 ε less a bound of 4 ε reads 9.1 ε over the box, and 13.1 ε
+    /// at a member whose own bound is zero.
+    pub(crate) fn holds_its_members(&self) -> bool {
+        self.terms.holds_members()
     }
 }
 
@@ -2744,13 +2762,17 @@ impl ErrorTextReading {
 
 /// The pass set of a decision on a size the user may intend: one that
 /// passes on a nonzero sign, the only kind a smaller tolerance can
-/// decide passing (D4 ¶1 (i)).
+/// decide passing (D4 ¶1 (i)). **Also the signs that show a one-sided test**
+/// ([`crate::k_stats::OneSided`]), whose margin need be no size: the name is
+/// the first use's, and what a set admits is the same in both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SizedPass {
     /// A definitely positive margin.
     Positive,
     /// A positive or zero margin.
     NonNegative,
+    /// A negative or zero margin.
+    NonPositive,
     /// A definitely positive or definitely negative margin: the decision
     /// passes on either side and refuses only at zero.
     NonZero,
@@ -2768,10 +2790,11 @@ pub enum SizedPass {
 
 impl SizedPass {
     /// Whether a verdict of `sign` passes this decision.
-    pub(crate) fn admits(self, sign: Sign) -> bool {
+    #[must_use]
+    pub fn admits(self, sign: Sign) -> bool {
         match sign {
             Sign::Zero => self.passes_zero(),
-            Sign::Positive => !matches!(self, Self::Negative | Self::Zero),
+            Sign::Positive => !matches!(self, Self::Negative | Self::NonPositive | Self::Zero),
             Sign::Negative => !matches!(self, Self::Positive | Self::NonNegative | Self::Zero),
         }
     }
@@ -2781,7 +2804,7 @@ impl SizedPass {
     pub fn passes_zero(self) -> bool {
         match self {
             Self::Positive | Self::NonZero | Self::Negative => false,
-            Self::NonNegative | Self::AnySign | Self::Zero => true,
+            Self::NonNegative | Self::NonPositive | Self::AnySign | Self::Zero => true,
         }
     }
 

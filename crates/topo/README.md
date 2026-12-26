@@ -438,30 +438,44 @@ the *one-sided cover*:
   is, where each of its own faces is decided to be on another surface.
   If one is not, the question is whether the two faces are one surface,
   and that has its own door.
-  *Not yet*: a vertex against the inside of a face, and a vertex on a
-  plane, read such an edge by measuring it and not from the glue's record
-  (`work/topo/two-corner-readers-of-an-edge-on-a-glued-face-ask-no-record.md`);
-  an edge lying in a spline, cone or spindle face is on it only by a glue
+  *Not yet*: an edge lying in a spline, cone or spindle face is on it only by a glue
   (`work/topo/a-departure-reads-no-side-of-a-spline-cone-or-spindle-face.md`);
   and the condition on its own faces is relied on and not checked
   (`work/topo/an-edges-on-by-lying-assumes-its-own-faces-are-elsewhere.md`).
 
 **A cut reads its tool as material.** `[topo.cut-material]` A tool may
-be several solids that rest on each other. Then `t − (p ⊔ q)` is
-computed as `t − (p ∪ q)`: the solids are united first, on the records
-between them. This is sound because a cut removes material, and `⊔` and
-`∪` have the same material. Each touch is the tool's own decision,
-carried on and not decided again ([coincidence.booleans]). And nothing
-of the tool's inner touches can reach the result. So:
+be several solids that rest on each other or overlap. Then `t − (p ⊔ q)`
+is computed as `t − (p ∪ q)`: those solids are united first. This is
+sound because a cut removes material, and `⊔` and `∪` have the same
+material. Cut out as they stand, two solids that overlap would leave one
+cavity whose walls cross. Nothing of the tool's inner meetings can reach
+the result. So:
 
-- a planar face record between two solids is taken at its word, as a
-  `Rest`. A false one refuses where the union reads the glued faces, and
-  never builds;
-- a record that says less than that refuses `ToolSeatUnread`: one
-  between curved faces, which may be an area or a line, or one between
-  lower cells of two solids that are to be united. A solid that touches
-  itself over an area is `TouchesItself`, and a refusal of the union
-  itself is `ToolFuseRefused`;
+- a touch is the tool's own decision, carried on and not decided again
+  ([coincidence.booleans]). A planar face record between two solids is
+  taken at its word, as a `Rest`. A false one refuses where the union
+  reads the glued faces, and never builds;
+- an overlap is on no record, so it is read (`[topo.one-run]`). Only the
+  solids that a seat or an overlap joins are united, and any other stands
+  as it is. A record between two solids does not say that they overlap
+  nowhere else;
+- no two orders of the tool's solids give two answers. How every two
+  solids of a group stand is read before any two are united, and each union
+  is given those readings and decides none of its own. *Not yet:* a union
+  can refuse in one order and build in another, and then so does the cut
+  (`work/bypiece/a-cut-refuses-in-one-order-of-its-tools-pieces-and-builds-in-another.md`);
+- a record of the tool is a record of its material. Where a union did not
+  leave the cell that it names whole, the touch is read again between the
+  united solids, and cites that record. A touch that is on no record of the
+  tool refuses;
+- a record that says less than a planar face record refuses
+  `ToolSeatUnread`: one between curved faces, which may be an area or a
+  line, or one between lower cells of two solids that do not overlap, where
+  the union is told of nothing but seats: the two have one, or seats alone
+  join their group. Any other two solids of a group are judged by their own
+  union, which has every meeting of theirs in it. A solid that touches itself
+  over an area is `TouchesItself`. `ToolFuseRefused` is a refusal of a union, or a pair
+  that the target reaches and no reading decides;
 - the result is told in the tool's own cells, and not in the union's
   (`boolean/material.rs`). An edge that the union made has no such cell,
   so the naming is told what each is: a piece of an edge of the tool, or a
@@ -472,6 +486,40 @@ of the tool's inner touches can reach the result. So:
   (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`,
   `work/borders/a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only.md`).
 
+**A point is asked of a body solid by solid.** `[topo.body-material]` A
+body's material is the union of its solids' materials (`BodyMaterial`).
+The point-in-solid door reads a side off the first boundary that a ray
+leaves or enters, so the faces it is handed have to bound one embedded
+region. The faces of two solids that overlap do not: a ray from inside
+one can enter the other before it leaves the first. A solid that holds the
+point answers past one that refuses it, and nothing else does.
+
+**One run reads an operand whole, so its solids may not overlap where the
+run reaches.** `[topo.one-run]` A cut acts on its target piece by piece,
+and a meet on both its operands (`docs/DESIGN.md`,
+[operations.operators]), so what two solids of one operand share is in the
+result with each. One run holds it once. So:
+
+- two solids that overlap inside a box of the other operand's refuse
+  `SolidsOverlap`, before the run. The n-ary door refuses the same of a
+  member. A cut's tool is its material, and is united instead;
+- how two solids stand has one reader (`boolean/solid_pairs.rs`), and four
+  answers: apart, touching and no more, overlapping, or not decided;
+- a union may join `t` to either of two overlapping solids, or to neither,
+  but may not make one solid of the two. Once it has run, each two solids
+  of an operand that a solid of the result holds are asked whether they
+  overlap, and refuse `SolidsOverlap` if they do. So are two of which one
+  has no face left: the other operand holds that one whole, so whatever
+  overlaps it was joined with it. Where `t` lies wholly inside both, the
+  assembly comes back as it was. The gate's own refusal of two joined solids
+  that rest on each other comes after;
+- a pair not decided refuses as one that overlaps does, and says what
+  stopped the reading. To take it for a touch could keep the shared
+  material once.
+
+*Not yet:* a run for each solid
+(`work/bypiece/a-boolean-of-a-body-whose-solids-overlap-refuses.md`).
+
 **C5 — The gap between two faces is a signed length.** It is the
 distance from the outer face's surface to the point of the inner one
 that would touch it first, along the outer face's outward normal. It is
@@ -480,7 +528,7 @@ parallel axes, and a plane with a sphere or a cylinder.
 
 - **Between faces that oppose each other**, positive is clearance and
   negative is interference. It reads the same whichever is called the
-  outer.
+  outer, where it can be read from both.
 - **Between faces that look the same way** the sign says which stands
   out farther. Swapping them flips it, and it is neither clearance nor
   interference.
@@ -494,16 +542,19 @@ parallel axes, and a plane with a sphere or a cylinder.
 - **A vertex or an edge** has a gap too: how far it stands out of the
   other's material.
 
-A document measures it with `MeasurePrimitive::Gap { outer, inner }`.
-The author says which is the outer, and nothing infers it
-(`crates/editor-core/src/measure.rs`).
+A document measures it as an offset of the inner from the outer: the bare
+offset between two flat faces, and otherwise the `min` or the `max`
+(ERROR-DESIGN E3). The author says which is the outer, and nothing infers
+it. *Not yet:* all are `MeasurePrimitive::Gap { outer, inner }`
+(`crates/editor-core/src/measure.rs`,
+`work/lever/a-measure-is-read-where-its-faces-carriers-are-stored.md`).
 
 **C6 — An interference is always reported.** Inside one body it is an
 error (`InstanceInterference`, `SameSideInterference`,
 `TouchInterference`). Between two copies at rest it is a finding, and
-only a one-sided `Gap` assertion at that place quiets it (ASSEMBLY A5).
+only a one-sided `offset` assertion at that place quiets it (ASSEMBLY A5).
 There is no switch for turning the check off. No class states a press
-fit. A `Gap` with a negative bound quiets the overlap, but a way to
+fit. An `offset` with a negative bound quiets the overlap, but a way to
 state the fit itself is still to come (`docs/LONGTERM-IDEAS.md` I3).
 
 **C7 — What a boolean makes of a tangent pair.** Where first-order
@@ -737,11 +788,22 @@ promises. Here is how each is checked.
   no loop of a planar face crosses itself (`loop_crossing.rs`). Where a
   loop only touches itself, tier 3 hands the touch to the gate, which
   refuses it (`UnrecordedContact`) where no record of its two cells is
-  handed over. *Not yet*, on a spiric, spline or periodic edge: two cycles
-  that meet where neither has a vertex
-  (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
-  and a loop against itself
-  (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`).
+  handed over. A spline edge that turns back within the band's escalation
+  of one place is undecided, as the band cannot tell it from a cusp. So
+  is one with two knots nearer each other than its control points are
+  held (an `Interval` net 1e-10 m wide, at the default ε), as which way it
+  runs between the two is not read. And so may be one that crosses itself
+  by a loop under a hundred ε in radius: the walk finds the crossing, but
+  not at an angle that it can prove.
+  *Not yet*, where a spline edge of the loop meets another, or itself,
+  inside both at no angle: a kiss, a crossing where neither bends to a
+  side, or either with a second meeting so near that the two hardly leave
+  the band between; and, at the least ε, a crossing close beside a narrow
+  crease. Tier 3 refuses the loop undecided
+  (`work/restfront/a-kiss-of-two-smooth-splines-on-one-loop-is-undecided.md`).
+  *Not yet*, on a spiric, spline or periodic edge: two cycles that meet
+  where neither has a vertex
+  (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`).
   *Not yet*, off the plane: two cycles that meet so, on a spline chart only
   on a face the region arm exempts (`one_region.rs` lists them)
   (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`),
