@@ -26,16 +26,11 @@ const LID: f64 = 5.0;
 fn fixture(label: &str) -> (TwoBolts, RecipeNodeId, RecipeNodeId) {
     let mut at = two_bolts(label, |copy, path| Operand::pick(copy, path.to_vec()));
     let (doc, lid_block) = block(at.doc.clone(), 0.1, len(0.5));
-<<<<<<< Updated upstream
     let (doc, lid) = crate::fixture::in_world(
         doc,
         lid_block,
         &editor_core::test_support::shift([0.0, 0.0, LID]),
     );
-=======
-    let up = editor_core::test_support::shift([0.0, 0.0, LID]);
-    let (doc, lid) = crate::fixture::in_world(doc, lid_block, &up);
->>>>>>> Stashed changes
     at.doc = doc;
     (at, lid, lid_block)
 }
