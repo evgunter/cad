@@ -51,10 +51,9 @@ surface, placed or not, comes from `carrier_lifted`, which lifts an
 approximated face's fit as `Surface::Nurbs`. In
 `crates/topo/src/injective.rs`:
 
-- `present`'s `Approx` arm, which gave the face a policy of its own, is
-  `unreachable!("an approximated face is read as its fit")`, as
-  `window_of`'s own arm is. A piece's surface is a window's, or a
-  sphere's pose.
+- `present`'s `Approx` arm keeps its refusal, and says that no window
+  `window_of` makes comes to it. It is not `unreachable!`: a refusal costs
+  nothing there, and a test already builds a window that holds the surface.
 - `by_kind` keeps `Nurbs | Approx` folded, and says why there. It is not
   `unreachable!`, because the test
   `a_face_refused_by_its_kind_ends_the_ask_before_the_walk`

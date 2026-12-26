@@ -6969,8 +6969,10 @@ fn present<'a: 'h, 'h>(
             }
             read => read,
         },
-        // [`crate::clearance`]'s `window_of` lifts the fit, as `Nurbs`.
-        Surface::Approx(_) => unreachable!("an approximated face is read as its fit"),
+        // [`crate::clearance`]'s `window_of` lifts the fit, as `Nurbs`, so
+        // no window it makes comes here, and no chart is read on the
+        // carrier itself.
+        Surface::Approx(_) => Err(Unpresented::Structural(Stuck::Face)),
     }
 }
 
