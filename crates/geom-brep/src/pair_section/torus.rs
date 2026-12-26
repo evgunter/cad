@@ -41,12 +41,13 @@
 use geom::cover::Cover;
 use geom::{Curve3, Surface};
 use geom_core::k_stats::decide_reported;
+use geom_core::work::RanOut;
 use geom_core::{
     Band, Circles, Decide, Indeterminate, Margin, MarginDiag, Point2, Point3, Real, Sign, Vec2,
     Vec3, rounding_charge,
 };
 
-use super::gap::{Core, Gap, GapRows, Spine, critical_gap};
+use super::gap::{Core, Gap, GapRefusal, GapRows, Spine, critical_gap};
 use super::torus_arms::{self, ArmRefusal, Pinch, SphereMeridian, SphereParts, SquareWall};
 use super::torus_coincidence::{TorusCoincidence, TorusData, tori_coincide};
 use super::{
@@ -79,9 +80,6 @@ geom_core::decisions! {
         /// The narrowest cell's two bounds on the wall and the tube's
         /// gap disagree.
         CylinderGapStraddle,
-        /// The sweep's cells are spent before any cell of the wall and the tube's gap
-        /// is at the narrowest.
-        CylinderGapBudget,
         /// The gap between the two tubes closes.
         ToriGap,
         /// A cell of the two tubes' gap stands past the band.
@@ -93,9 +91,6 @@ geom_core::decisions! {
         /// The narrowest cell's two bounds on the two tubes' gap
         /// disagree.
         ToriGapStraddle,
-        /// The sweep's cells are spent before any cell of the two tubes' gap
-        /// is at the narrowest.
-        ToriGapBudget,
         /// The sphere touches the tube.
         SphereGap,
         /// The sphere stands off a touch, past the rounding.
@@ -265,6 +260,9 @@ pub enum TorusPoseRefusal {
         /// Its diagnostics.
         diag: Indeterminate,
     },
+    /// The critical gap's sweep spent the cells it may read with one still
+    /// open that it could halve: the kernel's limit, and no reading.
+    Spent(RanOut),
 }
 
 impl From<TorusPoseRefusal> for SectionError {
@@ -272,6 +270,7 @@ impl From<TorusPoseRefusal> for SectionError {
         match refusal {
             TorusPoseRefusal::Coincident => Self::CoincidentSurfaces,
             TorusPoseRefusal::Undecided { diag, .. } => Self::undecided_on(diag),
+            TorusPoseRefusal::Spent(cap) => Self::Spent(cap),
         }
     }
 }
@@ -401,10 +400,8 @@ pub(super) fn swept<N: geom_core::decision::Names, T: Decide>(
             margin,
             at: None,
         }),
-        Err(diag) => Err(TorusPoseRefusal::Undecided {
-            question: TorusQuestion::Gap,
-            diag,
-        }),
+        Err(GapRefusal::Undecided(diag)) => Err(undecided_gap(diag)),
+        Err(GapRefusal::Spent(cap)) => Err(TorusPoseRefusal::Spent(cap)),
     }
 }
 
@@ -1392,8 +1389,19 @@ fn floor_of(row: TorusPairRead) -> TorusPairRead {
 /// first sweep decides finds what the other order's sweeps find, one of
 /// them deciding.
 fn torus_gap<T: Decide>([a, b]: [Ring<T>; 2], band: Band) -> Result<TorusGap<T>, TorusPoseRefusal> {
-    swept(a, circle(b), [a.r(), b.r()], &TT_GAP, band)
-        .or_else(|first| swept(b, circle(a), [b.r(), a.r()], &TT_GAP, band).map_err(|_| first))
+    swept(a, circle(b), [a.r(), b.r()], &TT_GAP, band).or_else(|first| {
+        swept(b, circle(a), [b.r(), a.r()], &TT_GAP, band).map_err(|second| said(first, second))
+    })
+}
+
+/// What two walks of one question that both stopped say: the first's
+/// refusal, but where it spent its cells and the second met its floor, the
+/// floor.
+fn said(first: TorusPoseRefusal, second: TorusPoseRefusal) -> TorusPoseRefusal {
+    match first {
+        TorusPoseRefusal::Spent(_) => second,
+        first => first,
+    }
 }
 
 fn circle<T: Real>(ring: Ring<T>) -> Spine<T> {
@@ -1460,10 +1468,27 @@ pub(super) fn torus_torus<T: Decide>(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod unordered_rows {
-    use super::{SectionError, arm_refused};
+    use super::{SectionError, TorusPoseRefusal, arm_refused, said, undecided_gap};
     use crate::pair_section::torus_arms::{TorusArmRead, ordered_side_as};
     use geom_core::Band;
+
+    /// **Of a pair's two orders, one at its floor speaks for one that spent
+    /// its cells**, whichever ran first. Mutant: the first's word kept.
+    #[test]
+    fn a_floor_in_either_order_is_said_over_a_spent_cap() {
+        let floor = undecided_gap(geom_core::Indeterminate {
+            margin: geom_core::MarginDiag::value(5e-9),
+            band: Band::new(1e-9, 1e-8).unwrap(),
+            predicate: None,
+            terminal_sliver: false,
+        });
+        let spent = TorusPoseRefusal::Spent(crate::SpanCap::Halvings.ran_out());
+        assert_eq!(said(spent.clone(), floor.clone()), floor);
+        assert_eq!(said(floor.clone(), spent.clone()), floor);
+        assert_eq!(said(spent.clone(), spent.clone()), spent);
+    }
 
     /// **An unordered crossing reads by its side's margin**: decided
     /// `Zero` it is the crossing unordered, in band; undecided it is the

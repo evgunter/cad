@@ -100,7 +100,7 @@ fn at(wall: &NurbsSurface<f64>, u: f64, z: f64) -> Point3<f64> {
 
 /// The rim from `u = a` to `u = b`, `a < b`, at height `z`, stated as one
 /// edge: the wall's own arcs, joined at its knots, and the row it is.
-fn rim(
+pub(crate) fn rim(
     wall: &NurbsSurface<f64>,
     key: SurfaceKey,
     axis: ChartAxis,
@@ -145,9 +145,9 @@ fn rim(
     .unwrap();
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(key, Pcurve::General(Arc::new(image))),
-        carrier: Curve3::Nurbs(Arc::new(
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(KnotVector::clamped(knots, 2).unwrap(), control, weights).unwrap(),
-        )),
+        ))),
         param_start: a,
         param_end: b,
     }
@@ -179,21 +179,23 @@ fn generator(
 ) -> EdgeCurveSpec<f64> {
     let foot = at(wall, u, 0.0);
     // The net's first column stands at `(s, 0, z)`, `s` its row's scale.
-    let rows = &wall.control()[..3];
+    // One span along `v`, of whatever degree the wall is raised to.
+    let count = wall.control_counts().1;
+    let rows = &wall.control()[..count];
     let control = rows
         .iter()
         .map(|p| Point3::new(p.x * foot.x, p.x * foot.y, p.z));
-    let knots = vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+    let knots = [vec![0.0; count], vec![1.0; count]].concat();
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(key, upright(axis, u, (0.0, 1.0))),
-        carrier: Curve3::Nurbs(Arc::new(
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(
-                KnotVector::clamped(knots, 2).unwrap(),
+                KnotVector::clamped(knots, count - 1).unwrap(),
                 control.collect(),
-                vec![1.0; 3],
+                vec![1.0; count],
             )
             .unwrap(),
-        )),
+        ))),
         param_start: 0.0,
         param_end: 1.0,
     }
@@ -421,9 +423,9 @@ fn iso_rim(
                 ChartAxis::V => Pcurve::iso_column(z, (a, b), (a, b)),
             },
         ),
-        carrier: Curve3::Nurbs(Arc::new(
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(wall.knot_values_u().clone(), control, weights).unwrap(),
-        )),
+        ))),
         param_start: a,
         param_end: b,
     }

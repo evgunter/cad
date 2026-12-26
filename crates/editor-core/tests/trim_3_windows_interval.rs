@@ -176,6 +176,7 @@ fn extruded(r: &mut Recorder, points: &[(f64, f64)], depth: f64) -> RecipeNodeId
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(depth),
+        slide: editor_core::straight(),
     })
 }
 
@@ -394,6 +395,7 @@ fn scalloped_block() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     // The probe: x ∈ [0.9, 1.1], y ∈ [0.62, 0.8] — 0.12 above the
     // scallop's lowest point (1, 0.5) — placed along z by the
@@ -503,6 +505,7 @@ fn split_peg(r: &mut Recorder, n: u32, phase: f64) -> RecipeNodeId {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     })
 }
 
@@ -825,6 +828,7 @@ fn a_holed_cylinder_wall_drops_the_cells_in_its_hole() {
     let cylinder = r.insert(Node::Extrude {
         profile: disc.into(),
         distance: len(2.0),
+        slide: editor_core::straight(),
     });
     let tool = extruded(
         &mut r,

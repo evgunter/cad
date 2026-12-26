@@ -23,10 +23,7 @@ fn extruded(points: &[((f64, f64), f64)]) -> Body<f64> {
         .unwrap();
     extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()

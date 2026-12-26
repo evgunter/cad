@@ -216,6 +216,7 @@ pub(crate) fn window_beside<T: Decide>(
 
 /// The copies of a closed channel a window over them may meet, more than
 /// which is no window an edge's span has.
+// work-bound: unsettled — the wall's turn is not bounded, and a body at rest stands on the edge left unread (work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on)
 const WINDOW_COPIES: i32 = 4;
 
 /// The first and the last copy of the domain of `chart`'s channel `axis`
@@ -285,6 +286,11 @@ fn split<T: Decide>(
 /// How far `chart`'s unit normal turns across the seam of its closed
 /// channel `axis` at `beside` of the other, in radians: an angle `θ` whose
 /// unit normals' chord is `2 sin(θ/2)` is at most a right angle times it.
+///
+/// `dihedral_side`'s `one_normal` reads the same chord at one point and
+/// decides whether the seam is smooth there. This is a length to add to other
+/// turns, so it is an angle and not decided, and a side with no normal is
+/// poison in the sum, where `one_normal` refuses it by name.
 fn turn_across<T: Decide>(chart: &NurbsSurface<T>, axis: ChartAxis, beside: T) -> T {
     use geom::RunSide;
     let knots = match axis {

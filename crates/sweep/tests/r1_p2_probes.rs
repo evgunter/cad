@@ -69,10 +69,16 @@ fn prism(scale: f64) -> Body<f64> {
         SketchPlane::xy_at(Point3::new(0.5 * scale, 0.0, 1.0 * scale)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0 * scale)),
     ];
-    sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
-        .expect("the offset square prism builds")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the offset square prism builds")
+    .body
+    .into_body()
 }
 
 fn is_flat_wall(body: &Body<f64>, key: topo::SurfaceKey, scale: f64) -> bool {
@@ -171,7 +177,7 @@ fn intrinsic_seam_at(
                 pair: SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(carrier.eval((t0 + t1) * 0.5)),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         },
@@ -588,6 +594,7 @@ fn r1_dual_scalar_wall_seam_arm_names_the_missing_lane() {
     let mut body = sweep::loft_body::<Dual64>(
         &sweep::test_support::lift_sections::<Dual64>(&sections),
         &sweep::test_support::lift_places::<Dual64>(&places, geom_core::Tol::witness()),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )

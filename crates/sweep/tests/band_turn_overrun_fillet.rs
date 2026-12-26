@@ -726,11 +726,10 @@ fn the_overrun_carves_at_the_certified_scalar() {
             topo::test_support::pinned_resolution(tol()),
         )
         .expect("props");
-        let removed = v0.enclosure.volume - p.enclosure.volume;
-        let pad = v0.enclosure.volume_pad.hi() + p.enclosure.volume_pad.hi();
+        let removed = v0.enclosure.volume_bracket() - p.enclosure.volume_bracket();
         assert!(
-            removed.lo() - pad <= want && want <= removed.hi() + pad,
-            "{what}: ΔV {removed:?} ± {pad} brackets {want}"
+            removed.lo() <= want && want <= removed.hi(),
+            "{what}: ΔV {removed:?} brackets {want}"
         );
         // Apart from the bracket, which loosens as the enclosure widens:
         // the midpoint (measured within `1.5e-10`) and the width
@@ -741,8 +740,8 @@ fn the_overrun_carves_at_the_certified_scalar() {
             "{what}: ΔV's midpoint {mid} against the oracle's {want}"
         );
         assert!(
-            removed.hi() - removed.lo() + 2.0 * pad < 2.0 * pad_ceiling(),
-            "{what}: the enclosure is a claim: {removed:?} ± {pad}"
+            removed.hi() - removed.lo() < 2.0 * pad_ceiling(),
+            "{what}: the enclosure is a claim: {removed:?}"
         );
     }
 }

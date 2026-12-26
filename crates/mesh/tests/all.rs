@@ -56,6 +56,8 @@ mod euler_cube_support;
 
 #[path = "a_certified_mesh_is_within_delta_far_from_the_origin.rs"]
 mod a_certified_mesh_is_within_delta_far_from_the_origin;
+#[path = "a_cut_beside_a_bound_cell_meshes.rs"]
+mod a_cut_beside_a_bound_cell_meshes;
 #[path = "a_cut_sphere_wedge_meshes.rs"]
 mod a_cut_sphere_wedge_meshes;
 #[path = "a_face_across_its_walls_seam_meshes.rs"]
@@ -64,6 +66,8 @@ mod a_face_across_its_walls_seam_meshes;
 mod a_filleted_rods_cap_meshes;
 #[path = "a_fraction_of_a_turn_counts_alike.rs"]
 mod a_fraction_of_a_turn_counts_alike;
+#[path = "a_merged_spline_wall_meshes.rs"]
+mod a_merged_spline_wall_meshes;
 #[path = "a_remnant_keeps_its_seam.rs"]
 mod a_remnant_keeps_its_seam;
 #[path = "a_ring_outside_its_face_refuses.rs"]

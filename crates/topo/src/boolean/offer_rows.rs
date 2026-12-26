@@ -69,6 +69,13 @@ const Z: f64 = 5e-10;
 /// `1 ∓ D` ([`circle_roots`]): `sin(1)·D`, in the band's gap.
 const STOP_OFF: f64 = D * 0.841_470_984_807_896_5;
 
+/// An edge's end off a wall: in the band's gap at [`DESIGN_EPS`].
+const END: f64 = 1.8e-9;
+
+/// That end's vertex off it, towards the wall: within the zero band of the
+/// end, and of the wall.
+const STOOD: f64 = 0.9e-9;
+
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
@@ -240,6 +247,12 @@ cases! {
         line_drifting_off_a_walls_axis(D);
     endpoint_inside_a_wall: "Coincidence(VertexOnCurvedFace)", -D, CURVED_ARM_SITE, Valued =>
         line_run([(1.0 - D, 0.0), (2.0, 0.0), (2.0, 2.0), (1.0 - D, 2.0)]);
+    // The edge's end in the gap, its vertex in the zero band: below the
+    // value the vertex is asked the same question, and its own offer passes.
+    edge_end_clear_of_a_wall: "EdgeEnd(VertexOnCurvedFace)", END, CURVED_ARM_SITE, Valued =>
+        end_against_a_wall(END, -STOOD, (1.1, 1.0));
+    edge_end_inside_a_wall: "EdgeEnd(VertexOnCurvedFace)", -END, CURVED_ARM_SITE, Valued =>
+        end_against_a_wall(-END, STOOD, (0.99, 0.1));
     thin_wedge_on_a_block: "Coincidence(CornerBound)", D * sin_deg(5.0), Public, Valued =>
         wedge_on_a_block(super::super::BooleanOp::Union, 5.0, D);
     thin_wedge_cut_from_a_block: "Coincidence(CornerBound)", D * sin_deg(5.0), Public, Valued =>
@@ -572,7 +585,7 @@ fn conic_bend(margin: f64) -> Result<(), BooleanError> {
         },
         n,
         crate::bound_side::FaceBend::Plane,
-        NO_CURVATURE(),
+        crate::bound_side::ChargeLever::Read(NO_CURVATURE()),
         crate::link::metric::Reading::plain(band()),
     )
     .map(|_| ())
@@ -713,12 +726,28 @@ fn line_drifting_off_a_walls_axis(drift: f64) -> Result<(), BooleanError> {
     crate::boolean::reduce::crossing_mapped(&line, (0.0, 1.0), &wall, band()).map(|_| ())
 }
 
+/// A line from `off` past the unit wall to `far`, its vertex at the wall
+/// stored `stood` farther from the axis than the line's end. It leaves the
+/// end at a tenth, so its crossing stands past the band's escalation from
+/// there.
+fn end_against_a_wall(off: f64, stood: f64, (x, y): (f64, f64)) -> Result<(), BooleanError> {
+    line_run_stood([(1.0 + off, 0.0), (2.0, 0.0), (2.0, y), (x, y)], stood)
+}
+
 fn line_run(profile: [(f64, f64); 4]) -> Result<(), BooleanError> {
+    line_run_stood(profile, 0.0)
+}
+
+/// [`line_run`], the vertex at the profile's first corner stored `stood`
+/// along `x` from its edges' ends.
+fn line_run_stood(profile: [(f64, f64); 4], stood: f64) -> Result<(), BooleanError> {
     let tol = Tol::witness();
     let prism = prism_z::<f64>(&profile, 0.25, 0.75, tol);
-    let x = prism.body;
+    let mut x = prism.body;
+    let at = x.vertices[prism.bottom[0]].point;
+    let corner = x.points[at];
+    x.points[at] = corner + Vec3::unit_x() * stood;
     let (u, v) = (prism.bottom[3], prism.bottom[0]);
-    let pt = |k: VertexKey| *x.get_point(x.get_vertex(k).unwrap().point).unwrap();
     let (edge_key, _) = x
         .edges()
         .find(|&(k, _)| {
@@ -727,7 +756,6 @@ fn line_run(profile: [(f64, f64); 4]) -> Result<(), BooleanError> {
         })
         .map(|(k, e)| (k, e.clone()))
         .unwrap();
-    let (a, c) = crate::query::edge_ends(&x, edge_key);
     let mut y: crate::body::Body<f64> = crate::body::Body::new();
     let wall = cyl_wall_sheet(
         &mut y,
@@ -736,6 +764,8 @@ fn line_run(profile: [(f64, f64); 4]) -> Result<(), BooleanError> {
         (0.0, 1.0),
         tol,
     );
+    // The face is the strip its loop bounds, and not the wall around it.
+    crate::test_support_fixtures::set_sheet_sense(&mut y, wall, geom_brep::FaceSense::AGAINST, tol);
     let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
     let mut acc = ContactAcc::default();
     curved_face_arm(
@@ -743,11 +773,7 @@ fn line_run(profile: [(f64, f64); 4]) -> Result<(), BooleanError> {
         &mut y,
         Operand::A,
         x.proven_edge(edge_key),
-        a,
-        c,
         wall,
-        pt(a),
-        pt(c),
         &declared,
         &mut acc,
         band(),
@@ -795,19 +821,13 @@ fn arc_on_its_glued_wall() -> Result<(), BooleanError> {
             )
         })
         .unwrap();
-    let (a, c) = crate::query::edge_ends(&x, edge_key);
-    let pt = |k: VertexKey| *x.get_point(x.get_vertex(k).unwrap().point).unwrap();
     let mut acc = ContactAcc::default();
     curved_face_arm(
         &x,
         &mut y,
         Operand::A,
         x.proven_edge(edge_key),
-        a,
-        c,
         yw,
-        pt(a),
-        pt(c),
         &declared,
         &mut acc,
         band(),
@@ -1317,6 +1337,7 @@ fn conic_roots(carrier: &geom::Curve3<f64>, span: (f64, f64), x0: f64) -> Result
         Ok(_) => Ok(()),
         Err(refused) => super::super::reduce::plane_refused::<f64>(
             refused.leading().why,
+            super::super::reduce::EdgeEnds::unnamed(),
             |diag| BooleanError::Escalated {
                 decision: BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
                 diag,
@@ -2151,6 +2172,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::VertexReadTwice
         | BooleanErrorKind::PartnerAlongFace
         | BooleanErrorKind::TouchesItself
+        | BooleanErrorKind::JoinedRestUnread
         | BooleanErrorKind::ToolSeatUnread
         | BooleanErrorKind::ToolFuseRefused
         | BooleanErrorKind::ClassificationInvariant

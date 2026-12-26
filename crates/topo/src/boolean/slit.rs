@@ -1263,8 +1263,9 @@ impl ClosedStrut {
 ///
 /// # Errors
 ///
-/// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a strut's face is
-/// not a plane ([`crate::strut::StrutRefusal::Curved`]);
+/// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a strut has both
+/// ends free in a face that is no plane, or its free end where the face's
+/// chart is singular ([`crate::strut::StrutRefusal::Curved`]);
 /// [`BooleanError::SlitFaceClosesMidSlit`] where a stretch does not part
 /// its loop into a ring of the slit ([`part_mid_slit`]);
 /// [`BooleanError::JoinDesync`] where a strut with both ends free is its
@@ -1276,6 +1277,7 @@ pub(super) fn close_struts<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<Vec<ClosedStrut>, BooleanError> {
     let one_face = |body: &Body<T>, edge: EdgeKey| body.both_sides_face(edge).flatten();
+    let band = Band::linear(tol)?;
     let mut closed = Vec::new();
     loop {
         let open: Vec<(EdgeKey, FaceKey)> = candidates
@@ -1293,16 +1295,16 @@ pub(super) fn close_struts<T: Decide + crate::props::AtRestPolicy>(
             closed.push(ClosedStrut::Parted { face, edge });
             continue;
         };
-        let plan = body
-            .plan_strut_prune(face, toward_free)
-            .map_err(|refusal| match refusal {
-                crate::strut::StrutRefusal::Curved => {
-                    BooleanError::CurvedFaceClosesAcrossSlit { face, edge }
-                }
-                crate::strut::StrutRefusal::LoneOutline => BooleanError::JoinDesync {
-                    what: "a strut the zip kept with both ends free is its face's outline",
-                },
-            })?;
+        let plan =
+            body.plan_strut_prune(face, toward_free, band)
+                .map_err(|refusal| match refusal {
+                    crate::strut::StrutRefusal::Curved => {
+                        BooleanError::CurvedFaceClosesAcrossSlit { face, edge }
+                    }
+                    crate::strut::StrutRefusal::LoneOutline => BooleanError::JoinDesync {
+                        what: "a strut the zip kept with both ends free is its face's outline",
+                    },
+                })?;
         let vertices = body.prune_strut(&plan, tol)?;
         closed.push(ClosedStrut::Pruned {
             face,
@@ -1427,10 +1429,10 @@ impl CutRoots {
 ///   survivor ([`ClosedStrut::Merged`]), so a record on either piece
 ///   lands on the one face;
 /// - a piece one of whose ends dangles goes with that end (`kev`,
-///   [`crate::strut`]), on a plane. Two meridians of one sphere meet only
-///   at its poles, which keep their own seam or wrap edge, so no measured
-///   sphere cut leaves one; a piece that dangled on a curved face would
-///   refuse as a strut there does;
+///   [`crate::strut`]), unless that end is a pole of the face's chart or
+///   both ends are free in a curved face, which refuse. Two meridians of
+///   one sphere meet only at its poles, which keep their own seam or wrap
+///   edge, so no measured sphere cut leaves one;
 /// - a piece with one face on both sides and no free end parts that
 ///   face's loop (`kemr`, [`part_cut`]).
 ///
@@ -1446,9 +1448,8 @@ impl CutRoots {
 /// by section circles alone has its chart pole beyond it;
 /// [`BooleanError::JoinDesync`] where a
 /// piece with both ends free is its face's outline, and
-/// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a piece with a free
-/// end lies in a curved face ([`crate::strut::StrutRefusal`]); the Euler operators'
-/// refusals.
+/// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a dangling piece
+/// stays in a curved face ([`crate::strut::StrutRefusal`]); the Euler operators' refusals.
 pub(super) fn close_cuts<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     pieces: &[EdgeKey],
@@ -1519,16 +1520,16 @@ pub(super) fn close_cuts<T: Decide + crate::props::AtRestPolicy>(
             .find_map(|&edge| body.toward_free_end(edge).map(|t| (edge, t)))
         {
             let face = one_face(edge);
-            let plan =
-                body.plan_strut_prune(face, toward_free)
-                    .map_err(|refusal| match refusal {
-                        crate::strut::StrutRefusal::Curved => {
-                            BooleanError::CurvedFaceClosesAcrossSlit { face, edge }
-                        }
-                        crate::strut::StrutRefusal::LoneOutline => BooleanError::JoinDesync {
-                            what: "a chart cut's piece with both ends free is its face's outline",
-                        },
-                    })?;
+            let plan = body
+                .plan_strut_prune(face, toward_free, band)
+                .map_err(|refusal| match refusal {
+                    crate::strut::StrutRefusal::Curved => {
+                        BooleanError::CurvedFaceClosesAcrossSlit { face, edge }
+                    }
+                    crate::strut::StrutRefusal::LoneOutline => BooleanError::JoinDesync {
+                        what: "a chart cut's piece with both ends free is its face's outline",
+                    },
+                })?;
             let vertices = body.prune_strut(&plan, tol)?;
             closed.push(ClosedStrut::Pruned {
                 face,
@@ -2971,7 +2972,12 @@ fn spline_floor<T: Decide>(
     if chart.spline_chart().is_none() {
         return Ok(None);
     }
-    let uv = match crate::spline_region::spline_face_placement(body, f, p, band) {
+    let uv = match crate::spline_region::spline_face_placement(
+        body,
+        f,
+        p.map(T::without_tangent),
+        band,
+    ) {
         Ok((_, Some(foot))) => foot.uv,
         Ok((_, None)) => return Ok(None),
         Err(ContainError::Escalated {
@@ -4517,7 +4523,7 @@ mod marched_rider {
         let carried = section
             .carry(Some(geom_brep::SsiLane::marched()), band)
             .unwrap();
-        let geom::Curve3::Periodic(loop_) = &carried.components()[0].carrier() else {
+        let geom::Curve3::Periodic(loop_) = &**carried.components()[0].carrier() else {
             panic!("a marched loop is a periodic cubic");
         };
         let (a, b) = loop_.base_span();
@@ -4693,7 +4699,10 @@ mod spline_rider {
             .clone();
         let (t0, t1) = curve.params();
         let mut spec = curve.restated_spec();
-        spec.carrier = straight(curve.carrier().eval(t0), curve.carrier().eval(t1));
+        spec.carrier = geom_brep::StatedCurve::new(straight(
+            curve.carrier().eval(t0),
+            curve.carrier().eval(t1),
+        ));
         (spec.param_start, spec.param_end) = (0.0, 1.0);
         body.set_edge_curve(keel, spec, Tol::witness())
             .expect("the straight NURBS keel certifies on its two walls");
@@ -5793,7 +5802,6 @@ mod curved_carrier_rows {
         let s = spiric(0.5);
         let hub = s.eval(0.0);
         assert!((hub.x - 0.5).abs() < 1e-15, "the hub lies in the plane");
-        let tan = 0.3_f64.atan();
         for (what, surface) in [
             (
                 "a cylinder",
@@ -5806,7 +5814,7 @@ mod curved_carrier_rows {
                 "a cone",
                 geom::Surface::Cone {
                     frame: geom::Frame::new(hub - Vec3::unit_x(), Vec3::unit_x(), Vec3::unit_y()),
-                    half_angle: geom::HalfAngle::fixture(tan),
+                    slope: geom::ConeSlope::fixture(0.3_f64),
                 },
             ),
             (

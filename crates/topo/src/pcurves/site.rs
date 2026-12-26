@@ -216,7 +216,7 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
         let loop_ = half_edge_curve(body, half_edge)
             .ok()
             .map(geom_brep::EdgeCurve::stored_carrier)
-            .filter(|stored| matches!(stored, geom::Curve3::Periodic(_)));
+            .filter(|stored| matches!(stored.curve(), geom::Curve3::Periodic(_)));
         let read_on = |a: T, b: T| match loop_.map(|l| l.clamped_net((a, b))) {
             None => carrier.clone(),
             Some(Some(Ok(view))) => geom::Curve3::Nurbs(view),
@@ -1104,11 +1104,11 @@ pub(crate) fn site_rows<T: Decide>(
                 (Some(cache), SiteHalf::Existing(he)) => {
                     debug_assert!(
                         !matches!(
-                            geom_core::k_stats::detached(|| {
+                            geom_core::k_stats::sealed(|| {
                                 let (carrier, ..) = traversal(SiteHalf::Existing(he));
                                 row_interval(body, he, cache, &carrier, band)
                             })
-                            .0,
+                            .dropped_under("F83"),
                             Err(PcurveMintError::RowInterval { .. })
                         ),
                         "site_rows: the image kept for {he:?} spans an interval its edge does not"

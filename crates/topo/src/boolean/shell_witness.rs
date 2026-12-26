@@ -4,8 +4,8 @@
 //!
 //! 1. **a side**, In or Out, from the complex's own points
 //!    (the cell-dimension witness ladder, [`complex_side`]);
-//! 2. for a whole shell the ladder leaves undecided with every witness
-//!    ON the other boundary, **`On`** — the shell lies on a shell of
+//! 2. for a whole shell of which no witness finds a side
+//!    ([`Against::NoSide`]), **`On`** — the shell lies on a shell of
 //!    the other operand — from the coincidences the reduction settled
 //!    ([`on_verdict`], [`check_mutual`]).
 //!
@@ -22,12 +22,20 @@
 //!   section pass defers it to the shells' verdicts
 //!   (`ops::OnDeferred::answered` states when they answer it).
 //!   `setopfinish` classifies a component that carries no section face,
-//!   so its ground is the join's: every crossing of the two boundaries
-//!   was found and cut, and this component met none.
+//!   on the crossings path below.
 //! - **section-loop role resolution** (`join::resolve_roles_geometric`):
 //!   the region faces flanking each loop of a completed section
-//!   polygon, read once every polygon is cut, so no crossing runs
-//!   through them. Only the side applies: a region is not a shell.
+//!   polygon, read once every polygon is cut, on the crossings path.
+//!   Only the side applies: a region is not a shell.
+//!
+//! **On the crossings path the complex may be crossed when it is read.**
+//! The join cuts every crossing the reduction found, and a section loop
+//! that lies inside a face of each operand is not one of those: the
+//! interior-loop guard finds or excludes it, before the join, and its
+//! refusal is raised only once the body is built and gated
+//! (`ops::Joined::Connected`'s `interior_loops`). So a side read here of a
+//! complex that such a loop crosses may be wrong, and the operation then
+//! refuses: no result rests on it.
 //!
 //! # The side: the witness ladder
 //!
@@ -83,6 +91,7 @@
 //! boundary, its midpoint sides the shell. Any other such shell refuses
 //! typed.
 
+use geom_core::k_stats;
 use geom_core::{Band, Decide, Tol};
 use std::collections::BTreeSet;
 
@@ -90,15 +99,50 @@ use super::CarrierUse;
 use super::{BooleanError, BooleanOp, Operand, ReductionContacts, SettledPair, SideCode};
 use crate::body::Body;
 use crate::entity::{FaceKey, ShellKey, VertexKey};
+use crate::face_boxes::Indexed;
 use crate::solid_contain::{
-    PointInSolidError, SolidContainment, operand_faces, point_in_solid, point_in_solid_faces,
+    PointInSolidError, SolidContainment, point_in_solid, point_in_solid_faces,
 };
-use crate::stands::{LadderRefusal, Strict, Witness, ladder};
+use crate::stands::{LadderRefusal, Reading, Route, Strict, Witness, ladder};
 use geom_core::ladder::Ranked;
 
-/// What the ladder read off a complex: the first decisive witness's
-/// side, `In` or `Out`, or the tally of a complex none decided.
-pub(super) type Reading = crate::stands::Reading<SideCode>;
+geom_core::decisions! {
+    /// Where a cell complex of one operand stands against the other.
+    pub enum ShellWitnessRead {
+        /// Which side of the other operand's boundary the complex lies on,
+        /// or that no witness read one ([`Against::NoSide`]).
+        Side,
+    }
+}
+
+/// **What a complex is to the other operand's boundary**
+/// ([`complex_side`]).
+#[derive(Debug)]
+pub(super) enum Against {
+    /// Off it, on this side: a witness of the complex reads it.
+    Off(Strict),
+    /// No witness found a side, and none was refused. Each point the
+    /// complex offers lies on the boundary; it may offer none (a closed
+    /// curved face), or a face of it none (a curved one, or a flat one where
+    /// no point tried is certified in it: [`crate::stands`]). A point tried
+    /// and left undecided is said beside the answer ([`complex_side`]). So it
+    /// is no claim that the complex lies on the boundary: a caller that needs
+    /// that asks it ([`on_verdict`]).
+    NoSide,
+    /// No witness found a side, and one was refused.
+    Undecided(Box<crate::stands::Tally>),
+}
+
+/// [`Against`] as the record holds it, where it is an answer: the side, or
+/// none found.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Said(Option<Strict>);
+
+impl k_stats::Answer for Said {
+    fn says(self) -> k_stats::Says {
+        self.0.map_or(geom_core::Sign::Zero, Strict::sign).says()
+    }
+}
 
 impl From<LadderRefusal> for BooleanError {
     fn from(refusal: LadderRefusal) -> Self {
@@ -109,11 +153,29 @@ impl From<LadderRefusal> for BooleanError {
     }
 }
 
-/// The side of `other` the cell complex `faces` of `body` lies on,
-/// read off its first decisive witness ([`crate::stands::ladder`]).
+/// What the cell complex `faces` of `body` is to `other`'s boundary, read
+/// off its first decisive witness ([`crate::stands::ladder`]).
+///
+/// **The premise is the caller's**: the complex crosses no part of the
+/// boundary. Each caller says at its call what proves it, or what refuses
+/// the operation where it does not hold; nothing here checks it, and what
+/// the witnesses read is not on the record to show it broken.
+///
+/// **It is one question** ([`k_stats::asked`]), and the record holds its
+/// answer and none of the witnesses read on the way. By the premise every
+/// point of the complex off the boundary is on the one side, so a member of
+/// a box that reads its side off another witness reads the same side. That
+/// no witness found a side rests on every one of them: with one refused,
+/// which a member may decide, the question stands unanswered with its
+/// escalation; and where the search for a face's point left something
+/// undecided, the answer is given with that beside it, an escalation or a
+/// candidate left unread ([`crate::stands::ladder`], which says what a
+/// drive makes of the second).
+///
 /// `other` is the operand `other_operand` as its caller handed it in,
-/// read as given ([`crate::solid_contain::operand_faces`]), selected
-/// once for every witness.
+/// read as given ([`crate::solid_contain::operand_faces`]) and selected
+/// once an operation ([`Indexed::faces`]), whose every witness reads the
+/// faces near it.
 ///
 /// # Errors
 ///
@@ -125,31 +187,36 @@ impl From<LadderRefusal> for BooleanError {
 pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     faces: &[FaceKey],
-    (other, other_operand): (&Body<T>, Operand),
+    (other, other_operand): (&Indexed<'_, T>, Operand),
     band: Band,
     tol: Tol,
-) -> Result<Reading, BooleanError> {
-    let sel = operand_faces(other);
-    ladder(body, faces, band, |q| {
-        let read = sel
-            .as_ref()
-            .map_err(Clone::clone)
+) -> Result<Against, BooleanError> {
+    enum Unsided {
+        Undecided(Box<crate::stands::Tally>),
+        Refused(BooleanError),
+    }
+    let probe = |q| {
+        let read = other
+            .faces()
             .and_then(|sel| point_in_solid_faces(sel, q, band, tol));
-        Ok(
-            match Witness::of(read).map_err(|e| match e {
-                PointInSolidError::InsideOut => {
-                    inside_out_operand(other, other_operand, q, band, tol)
-                }
-                e => BooleanError::Containment(e),
-            })? {
-                Witness::Side(Strict::In) => Witness::Side(SideCode::In),
-                Witness::Side(Strict::Out) => Witness::Side(SideCode::Out),
-                Witness::On => Witness::On,
-                Witness::Blocked(e) => Witness::Blocked(e),
-                Witness::InBand(e) => Witness::InBand(e),
-            },
-        )
-    })
+        Witness::of(read).map_err(|e| match e {
+            PointInSolidError::InsideOut => inside_out_operand(other, other_operand, q, band, tol),
+            e => BooleanError::Containment(e),
+        })
+    };
+    let read = k_stats::asked_bare(ShellWitnessRead::Side, || {
+        match ladder(body, faces, Route::Dropped, band, probe).map_err(Unsided::Refused)? {
+            Reading::Side(side) => Ok(Said(Some(side))),
+            Reading::Undecided(t) if t.kept.is_empty() => Ok(Said(None)),
+            Reading::Undecided(t) => Err(Unsided::Undecided(t)),
+        }
+    });
+    match read {
+        Ok(Said(Some(side))) => Ok(Against::Off(side)),
+        Ok(Said(None)) => Ok(Against::NoSide),
+        Err(Unsided::Undecided(t)) => Ok(Against::Undecided(t)),
+        Err(Unsided::Refused(e)) => Err(e),
+    }
 }
 
 /// **The refusal for an operand read inside-out at `q`**:
@@ -243,7 +310,7 @@ pub enum ShellOrientation {
 /// does not walk.
 pub(super) fn shell_verdict<T: Decide + crate::props::AtRestPolicy>(
     (body, shell, operand): (&Body<T>, ShellKey, Operand),
-    other: &Body<T>,
+    other: &Indexed<'_, T>,
     coincident: &[SettledPair],
     band: Band,
     tol: Tol,
@@ -254,9 +321,15 @@ pub(super) fn shell_verdict<T: Decide + crate::props::AtRestPolicy>(
             what: "uncut shell no longer resolves",
         })?
         .faces;
+    // The premise: the containment fallback runs only where the operands'
+    // boundaries were found to have no crossing. `setopfinish` asks of a
+    // component that met none of those the join cut, and a loop that crosses
+    // it inside a face refuses the operation after (module docs).
     let t = match complex_side(body, faces, (other, operand.other()), band, tol)? {
-        Reading::Side(s) => return Ok(ShellVerdict::Side(s)),
-        Reading::Undecided(t) => t,
+        Against::Off(Strict::In) => return Ok(ShellVerdict::Side(SideCode::In)),
+        Against::Off(Strict::Out) => return Ok(ShellVerdict::Side(SideCode::Out)),
+        Against::NoSide => return on_verdict((shell, operand), faces, other, coincident),
+        Against::Undecided(t) => t,
     };
     match t.kept.ranked() {
         Ranked::Capped(e) | Ranked::Blocked(e) => Err(BooleanError::Containment(e)),
@@ -267,7 +340,9 @@ pub(super) fn shell_verdict<T: Decide + crate::props::AtRestPolicy>(
             in_band: t.in_band,
             first_in_band: Some(e),
         }),
-        Ranked::Neither => on_verdict((shell, operand), faces, other, coincident),
+        Ranked::Neither => {
+            unreachable!("a complex is undecided only where a witness was refused")
+        }
     }
 }
 
@@ -598,3 +673,6 @@ mod tally_rows {
         ));
     }
 }
+
+#[cfg(test)]
+mod complex_side_rows;

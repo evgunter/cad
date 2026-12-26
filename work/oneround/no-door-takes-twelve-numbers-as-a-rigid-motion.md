@@ -2,12 +2,12 @@
 id: no-door-takes-twelve-numbers-as-a-rigid-motion
 kind: unit
 title: No door takes twelve numbers as a rigid motion: STEP, the editor's frames and a saved layout hold a construction
-status: parked
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
-blocked_on: [a-rigid-motion-is-made-by-a-construction-and-a-product-steps-to-its-nearest-rotation]
 parent: site-rounding-charges-owed-a-re-posing
+branch: oneround/twelve-numbers
 ---
 
 

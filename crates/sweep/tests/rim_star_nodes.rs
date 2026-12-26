@@ -91,16 +91,9 @@ fn rod(z0: f64, z1: f64) -> Body<f64> {
     let p = profile::Profile::new(plane, vec![lp.into()])
         .validate(tol)
         .unwrap();
-    let b = extrude(
-        &p,
-        Extrusion::Distance {
-            depth: z1 - z0,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let b = extrude(&p, Extrusion::straight(z1 - z0, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     spin(&b, Vec3::new(0.0, 0.0, 1.0), phi())
 }
 
@@ -279,15 +272,12 @@ struct Shape {
 }
 
 /// A cell's valences off the seams' edges and its vertex–vertex and
-/// edge–edge records, with the seams at the nodes, and whether tier 3′
-/// then answers only a self-touch at each node unread
-/// (`work/censusread/a-pair-with-a-mouth-on-each-sheet-is-unread.md`).
+/// edge–edge records, with the seams at the nodes.
 #[derive(Clone, Copy, Debug)]
 struct Seamed {
     valences: &'static [usize],
     vertex_vertex: usize,
     edge_edge: usize,
-    unread: bool,
 }
 
 const fn one(valences: &'static [usize]) -> Shape {
@@ -343,22 +333,6 @@ const fn at_seams(shape: Shape, valences: &'static [usize], vv: usize, ee: usize
             valences,
             vertex_vertex: vv,
             edge_edge: ee,
-            unread: false,
-        }),
-        ..shape
-    }
-}
-
-/// [`at_seams`], where tier 3′ answers only the self-touch at each node
-/// unread: the seam passes through the vertex the solid touches itself
-/// at.
-const fn unread_at_seams(shape: Shape, valences: &'static [usize], vv: usize) -> Shape {
-    Shape {
-        seamed: Some(Seamed {
-            valences,
-            vertex_vertex: vv,
-            edge_edge: 0,
-            unread: true,
         }),
         ..shape
     }
@@ -431,19 +405,16 @@ fn assert_class(what: &str, x: &Body<f64>, vx: f64, partners: Vec<Partner>, seam
                     "seams off"
                 };
                 let cut = format!("{what} (x), {name} (y), {at}, {posed}, {op}");
-                let (shape, unread) = match shape.seamed {
-                    Some(s) if seams => (
-                        Shape {
-                            valences: s.valences,
-                            vertex_vertex: s.vertex_vertex,
-                            edge_edge: s.edge_edge,
-                            ..shape
-                        },
-                        s.unread,
-                    ),
-                    _ => (shape, false),
+                let shape = match shape.seamed {
+                    Some(s) if seams => Shape {
+                        valences: s.valences,
+                        vertex_vertex: s.vertex_vertex,
+                        edge_edge: s.edge_edge,
+                        ..shape
+                    },
+                    _ => shape,
                 };
-                assert_cell(r, want, (shape, unread), nodes, &cut);
+                assert_cell(r, want, shape, nodes, &cut);
             }
         }
     }
@@ -452,7 +423,7 @@ fn assert_class(what: &str, x: &Body<f64>, vx: f64, partners: Vec<Partner>, seam
 fn assert_cell(
     r: Result<BooleanResult<f64>, topo::BooleanError>,
     want: f64,
-    (shape, unread): (Shape, bool),
+    shape: Shape,
     nodes: [Point3<f64>; 2],
     cut: &str,
 ) {
@@ -517,24 +488,7 @@ fn assert_cell(
     );
     let three = topo::validate_geometric(body, tol);
     assert!(three.is_ok(), "{cut}: tier 3: {three:?}");
-    let prime = topo::validate_pseudomanifold(body, out.contacts(), tol);
-    if unread {
-        let at_nodes = prime.as_ref().err().is_some_and(|e| {
-            e.len() == 2
-                && nodes.iter().all(|&n| {
-                    e.iter().any(|f| {
-                        matches!(f, topo::ValidationError::BoundaryCrossesItselfUndecided { why, witness, .. }
-                            if format!("{why:?}").contains("Unreadable") && witness_at(witness, n))
-                    })
-                })
-        });
-        assert!(
-            at_nodes,
-            "{cut}: tier 3′ reads each node's self-touch unread, got {prime:?}"
-        );
-        return;
-    }
-    match prime {
+    match topo::validate_pseudomanifold(body, out.contacts(), tol) {
         Ok(_) => assert!(
             !shape.frontier,
             "{cut}: tier 3′ reads the frontier's pairs now"
@@ -738,10 +692,8 @@ fn a_rods_steep_end_through_the_nodes_builds() {
 /// rims' edge–edge touches. With the seams at the nodes each rim keeps
 /// its seam's vertex there: the foot's in `∪`, the rod's in `∩`, and in
 /// foot `∖` rod both, a vertex–vertex record each. That last body's
-/// self-touch is unread at tier 3′: past the edge where each sheet of the
-/// pair ends the other runs on, so the wedge they share is a mouth at both
-/// ends, one on each sheet
-/// (`work/censusread/a-pair-with-a-mouth-on-each-sheet-is-unread.md`).
+/// self-touch is a lune with a mouth on each sheet: past the edge where
+/// each of its two walls ends, the other runs on.
 #[test]
 fn a_rod_on_a_steep_slab_through_the_nodes_builds() {
     let inside = Shape {
@@ -764,7 +716,7 @@ fn a_rod_on_a_steep_slab_through_the_nodes_builds() {
                     [
                         at_seams(one(&[]), &[2], 0, 0),
                         at_seams(one(&[]), &[2], 0, 0),
-                        unread_at_seams(inside, &[2, 2], 2),
+                        at_seams(inside, &[2, 2], 2, 0),
                         EMPTY,
                     ],
                     [one(&[4]), one(&[4]), one(&[6]), one(&[2])],
@@ -1534,16 +1486,6 @@ fn a_rim_through_one_node_touching_itself_passes_tier_3_prime() {
             }
         }
     });
-}
-
-/// Whether a finding's witness, written `(x, y, z)`, is the point `p`.
-fn witness_at(witness: &str, p: Point3<f64>) -> bool {
-    let c: Vec<f64> = witness
-        .trim_matches(|c| c == '(' || c == ')')
-        .split(',')
-        .filter_map(|x| x.trim().parse().ok())
-        .collect();
-    c.len() == 3 && (Point3::new(c[0], c[1], c[2]) - p).norm() < 1e-9
 }
 
 /// **A rod about `y` built of two pieces, its seams at the nodes, builds

@@ -6,7 +6,7 @@ status: dispatched
 opened: 2026-12-05
 priority: P1
 cost: H
-branch: attempts/ladders
+branch: attempts/ladder-sites
 ---
 
 
@@ -135,6 +135,38 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   answer's only trace is a wrong certificate. In two parts, each its own
   PR: first every ladder and held run sorted by what its record is for,
   with `ladder`'s own door; then the sites, moved in groups.
+- 2026-12-24 — **Part 1 (PR 10501): the door, and every site sorted.** The
+  sorted table is in that PR's body. What it corrects here:
+  - **The counts.** 77 ladders, not 58: the search above misses `Any`
+    reached through `read_identity` (11) and `argmin_decided` (8). 81 runs
+    held by hand, 20 of them the answer's only trace on some arm, 16 a
+    route that another logged reading answers.
+  - **The fix is not `ladder`'s `Held`.** At about a dozen of the 58 the
+    answer is written beside the climb, where `Held` never sees it
+    (`pole_side`'s circulations, `bounds_overlap`'s ties, `pairs_parity`'s
+    count, `sides_turn`, `cycles_wrap`, `probe_vertices`, `link::place`,
+    `proper_crossings`, `arc_arc`, `carried_alike`, `unheld_walk`,
+    `insides_at`). The other eighteen of the thirty return the climb's own
+    answer, which is more than a yes or a no. Either way the question is
+    larger than the climb, so the door is `k_stats::asked` around it, with
+    `ladder::climb_any` and `climb_every` over it for a yes or a no.
+  - **Six of the twenty-five yes-or-no ladders hand back which item
+    answered**: `blocked`, `held_cut`, `wedges_overlap` (both),
+    `gaps_apart`, `walls_cross`, `face_crossings`. `climb_any` gives them
+    the yes alone. Each uses the item to name a refusal, traced for
+    `face_crossings`, whose production reader takes the window's `why`
+    into one; the others are by their docs and are traced as they move.
+  - Moved: `profile`'s `point_in_loop` (the plate above certifies in 1
+    leaf at both distances), `rays_within`, `any_corner_meets`,
+    `pole_side`, `partner_side`, `settle_in_face`.
+  - **Part 2 is done when** no `Answering::Any` climb compiles outside a
+    question (a token that only the door hands out; else `any-climb-pins`
+    holds it), and each moved site has a box-against-members row as
+    `topo`'s `ladder_question_rows` and `piece_held_rows` have.
+  - What a question's record owes, from the review of PR 10501: a refusal
+    with no escalation is recorded (`DoorRead::Unanswered`), every answer
+    states names whose signs turn (`test_support::first_parting`), and
+    every name has words where `topo::decision_words` can say them.
 - 2026-12-24 — **a parting measured in `topo`, where neither build used what
   they part on**: `stands::ladder`, the witnesses of a shell's side (PR 10137's
   lane, traced on one draw of a build of its `c911669b1b`). A `subtract` asks for
@@ -156,3 +188,83 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   `LoopRead::PolygonSegment` in its place. That build read an edge wider than
   main does. PR 10137 as it landed reads it narrower, and none of the 400 parts
   so. PR 10267 cures the same shape at another reader. (BOXFINISH)
+- 2026-12-24 — **Part 2, its first group** (`attempts/ladder-sites`): fifteen
+  sites. `rim_exists`, `meets_axis`, `sides_turn`, `group_nappe`,
+  `ringed_by`, `off_face`, `ball_clear_at`, `crescent`, `sector_overlap`
+  (over `bounds_overlap`, whose tied pairs no two verdicts can state),
+  `loop_circle`, `certify_plane`, `rim_pinned`, `point_in_solid_faces`, and
+  the boundary pre-passes `ray_walk::any_segment` and
+  `Region::on_boundary`. Each has a row that draws boxes and reads every
+  member (`geom_core::test_support::members`), and each row is red where the
+  door leaves its route on the record **and where a fault is planted at the
+  site itself** (a reading in band dropped and read as one that decided),
+  which is what every later group's row owes too. For the rest:
+  - **An agreement is no theorem over a box.** `group_nappe` answered past a
+    face it had not decided, since the faces of a chart agree. A member may
+    read that face across the apex and refuse, so a leaf certified past
+    it (460 of 1,994 boxes that answered). PR 10913 cured it by itself:
+    every face decides, or none answers. The other readers of `climb_agreeing` had the
+    same hole, and the ladder now closes it for them all
+    (`attempts/agreeing-door`): over a box it answers past a kept rung only
+    where every reading that rung left is a terminal sliver, so that each
+    member leaves it undecided too. Before, a box passed over a rung that some
+    member decides against the rest: 53 of 4,446 boxes of two rims, 15 of 188
+    of a ring's corners, 37 of 184 of a cycle in a cylinder's face
+    (`one_region`), 1,107 of 4,419 of a complex's witnesses. The record does
+    not catch it: all of the ring's and the cycle's wrong boxes, and 93 of the
+    witnesses', leave the verdicts of their middle member. **The at-rest gate
+    certified falsely by it**:
+    `validate_geometric` answered Ok over a box where a cavity crosses its
+    block's wall at a member that it refuses. No document drive was seen to
+    reach it. A caller states
+    no reason, since the reasons did not hold: a ring that crosses its loop is
+    check 9's to refuse, which has no contact arm off a plane or on a spline's
+    edge. `climb_differing` keeps no rung past an agreement. A rung kept on no
+    margin leaves the ladder open over a box, and is answered past at a
+    point.
+  - **An open ladder leaves nothing final** (the review of PR 11053): the
+    driver refuses a leaf outright at a terminal sliver and at a parting, so
+    the kept readings are left as ones a split may decide, and a rung open on
+    no margin is named as an unread candidate of the search `agreeing_rungs`.
+  - **No row of their own**, so main's rule put back turns nothing red there:
+    `climb_agreeing`'s callers in `boolean/join.rs`, `boolean/sectors.rs`,
+    `chord_join.rs`, `link/second_order.rs` and, new on main,
+    `boolean/reduce.rs` (`off_the_rim`).
+  - **Two readings the ladder never sees**: `one_region::door_side` maps
+    `RegionRayExhausted` to a pass, and check 10 goes on past
+    `EveryInside::Unread` with no trace (a documented residue).
+  - A box beside a spline top's trim stays open at every width
+    (`a-spline-carriers-walk-ends-on-a-reading-of-a-cell-it-quartered`).
+  - **A row has to pose the kept rung.** Five of them were green under a
+    broken door until their poses held a reading in band ahead of one that
+    answers, so run each new row against such a door.
+  - **A row asks its site alone.** Read through a larger question, a fault
+    at the site was hidden by what the larger one read after it (a ray, a
+    region's interior), so `before_rays` is a function of its own and the
+    wall's row calls `Region::on_boundary`.
+  - `point_in_solid_faces`' pre-pass (`before_rays`) records the side alone,
+    over every face or those near the point (PR 10657's query). What building
+    a face decided is on no record: which faces are built is the route, and a
+    closure decided over a box is decided so at every member. What building
+    one left undecided goes on the record of each reading of it
+    (`k_stats::undecided_in`), since a query keeps the geometry past the ray
+    that built it.
+  - `census.rs`'s ladders can move now that PR 10267 has landed.
+- 2026-12-24 — **another parting with nothing open, in `geom-brep`**:
+  `curve_pair::pose`'s `beside` asks `EdgePairPose::Overlap` in a held attempt,
+  and where that is undecided it answers "neither beside nor end to end" and the
+  record is spliced superseded, so the reading leaves no trace. A flush union
+  over a corner's slide read Zero there at the nominal and nothing over the box
+  (`a-flush-unions-record-parts-where-an-edges-end-moves-along-its-own-line`).
+  That pair's overlap is decided on its bare length since, and no longer shows it. The answer
+  that an undecided overlap gives is still left out of the record. (BOXFINISH)
+- 2026-12-25 — **`stands::ladder` as `shell_witness::complex_side` reads it is
+  one question** (BOXFINISH, `ShellWitnessRead::Side`): the parting measured
+  above, of 2026-12-24. Its answer is a side, or that no witness found one,
+  which its callers go on from; with a witness refused and none that finds a
+  side it stands unanswered. **What the search for a face's point left undecided
+  goes only where that point reads a side** (`stands::Route::Dropped`): the
+  premise is about the points off the boundary, so a point that lies on it
+  answers for no other. Rows: `boolean/shell_witness/complex_side_rows.rs`. Left as they are:
+  `stands::witness_insides`, which asks no one question and keeps its route
+  (`Route::Kept`), and `ladder_agreeing`, which checks the premise. (BOXFINISH)
