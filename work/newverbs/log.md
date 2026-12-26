@@ -631,3 +631,12 @@ Nothing dispatched.
   row of its own. **What its author's tests had in common was a pose that
   happened to work**: upright, at the origin, starting 0.1 or 0.37 of a
   turn round.
+- 2026-12-26 — **The kernel's half of DR6 is built** (PR 11414), under one
+  full review: a single, since both answers are new functions that nothing
+  reads yet and the parts are checked against an oracle that shares no code
+  with them. A level slot and two towers are not decided by it, and those
+  are the undercuts people make, so its author goes on, stacked: refute by
+  any pair of faces, then prove by parting pairs. The winding of the
+  outline, which stepped parts need, stays a row. A shortfall of draft is
+  read over the same height, as DR6 puts it, and not over the same length
+  of wall.
