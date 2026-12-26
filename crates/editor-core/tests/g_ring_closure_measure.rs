@@ -90,13 +90,16 @@ fn wedge(doc: ProfileDoc, n: u64, far: Far) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At([f("ri"), zero()]),
-                ProgramStep::LineTo(ProgramTarget::Point([f("ro"), zero()])),
-                ProgramStep::LineTo(ProgramTarget::Point(at("ro"))),
-                ProgramStep::LineTo(ProgramTarget::Point(at("ri"))),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::At([f("ri"), zero()]),
+                    ProgramStep::LineTo(ProgramTarget::Point([f("ro"), zero()])),
+                    ProgramStep::LineTo(ProgramTarget::Point(at("ro"))),
+                    ProgramStep::LineTo(ProgramTarget::Point(at("ri"))),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -342,13 +345,16 @@ fn two_wedges(near: &str, spin: impl Fn(&ProfileDoc) -> Formula) -> Vec<Seat> {
         let (d, profile) = insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Chain(vec![
-                    ProgramStep::At(ray("ri", near)),
-                    ProgramStep::LineTo(ProgramTarget::Point(ray("ro", near))),
-                    ProgramStep::LineTo(ProgramTarget::Point(ray("ro", far))),
-                    ProgramStep::LineTo(ProgramTarget::Point(ray("ri", far))),
-                    ProgramStep::LineTo(ProgramTarget::Start),
-                ])],
+                loops: vec![
+                    LoopProgram::Chain(vec![
+                        ProgramStep::At(ray("ri", near)),
+                        ProgramStep::LineTo(ProgramTarget::Point(ray("ro", near))),
+                        ProgramStep::LineTo(ProgramTarget::Point(ray("ro", far))),
+                        ProgramStep::LineTo(ProgramTarget::Point(ray("ri", far))),
+                        ProgramStep::LineTo(ProgramTarget::Start),
+                    ])
+                    .into(),
+                ],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -442,7 +448,7 @@ fn a_rectangle_on_a_table_polygon() -> Vec<Seat> {
         let (d, profile) = insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![loop_],
+                loops: vec![loop_.into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -541,7 +547,7 @@ fn flush_tops_on_one_long_span(terms: usize, sloped: bool) -> Vec<String> {
         let (d, profile) = insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![loop_],
+                loops: vec![loop_.into()],
                 ids: Vec::new(),
                 on: None,
             }),

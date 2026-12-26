@@ -25,7 +25,11 @@ fn disc(doc: ProfileDoc, cx: f64, cy: f64, r: f64, h: f64) -> (ProfileDoc, Recip
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle(cx, cy, r).expect("a finite circle")],
+            loops: vec![
+                LoopProgram::circle(cx, cy, r)
+                    .expect("a finite circle")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -174,8 +178,12 @@ fn a_plate_holes_two_rims_fillet_in_one_node() {
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![
-                LoopProgram::polygon(fixture::square(0.0, 0.0, 1.0)).expect("a square"),
-                LoopProgram::circle(0.0, 0.0, 0.3).expect("a finite hole"),
+                LoopProgram::polygon(fixture::square(0.0, 0.0, 1.0))
+                    .expect("a square")
+                    .into(),
+                LoopProgram::circle(0.0, 0.0, 0.3)
+                    .expect("a finite hole")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,
