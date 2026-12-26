@@ -231,7 +231,7 @@ fn clearance_reading(result: &Result<(), ProfileError>) -> (bool, bool) {
 /// `DegenerateArcChord` reports (its enclosure's ends), and whether the replay escalates on
 /// `profile::Gate::PathCollinearTarget` instead; the replay's own answer when it is
 /// anything else.
-fn departure_line_refusal<T: profile::ArcCarrierScalar>(
+fn departure_line_refusal<T: profile::ArcCarrierScalar + geom::StoresFoot>(
     steps: &[Step<f64>],
 ) -> Result<(Option<(f64, f64)>, bool), String> {
     match try_replay_at::<T>(steps) {
@@ -252,7 +252,9 @@ fn departure_line_refusal<T: profile::ArcCarrierScalar>(
     }
 }
 
-fn validated<T: profile::ArcCarrierScalar>(lp: &ConstructedLoop<T>) -> Result<(), ProfileError> {
+fn validated<T: profile::ArcCarrierScalar + geom::StoresFoot>(
+    lp: &ConstructedLoop<T>,
+) -> Result<(), ProfileError> {
     ConstructedProfile::new(SketchPlane::xy(), vec![lp.clone()])
         .validate(tol())
         .map(|_| ())

@@ -17,7 +17,7 @@ const L: [(f64, f64); 6] = [
     (0.0, 2.0),
 ];
 
-fn the_l<T: geom_core::Decide>(plane: SketchPlane<T>) -> ValidatedProfile<T> {
+fn the_l<T: geom::StoresFoot>(plane: SketchPlane<T>) -> ValidatedProfile<T> {
     let k = T::from_f64;
     Profile::new(
         plane,
@@ -30,7 +30,7 @@ fn the_l<T: geom_core::Decide>(plane: SketchPlane<T>) -> ValidatedProfile<T> {
 }
 
 /// The disc of radius ½ about the origin.
-fn a_disc<T: geom_core::Decide + geom_core::Bounds>() -> ValidatedProfile<T> {
+fn a_disc<T: geom::StoresFoot + geom_core::Bounds>() -> ValidatedProfile<T> {
     let disc = profile::replay(
         &[profile::Step::Circle {
             centre: Point2::new(T::zero(), T::zero()),
