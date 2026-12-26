@@ -467,3 +467,45 @@ fn a_hole_under_a_corner_whose_third_edge_leans_out_is_read() {
         }
     }
 }
+
+/// **What lies past a short side's far end stays**: a side that turns up by
+/// 10° for 0.15, and then away. Run on, the first side's band would hold a
+/// void over there, inside the short side's wall and far from every edge. The
+/// body with the void is the blend without it, less the void.
+#[test]
+fn a_void_past_the_far_end_of_a_short_side_stays() {
+    let (sin, cos) = 10.0_f64.to_radians().sin_cos();
+    let far = (1.0 + 0.15 * cos, 0.15 * sin);
+    let away = (far.0 + 0.2, far.1 - 0.4 * 0.75_f64.sqrt());
+    let o = vec![
+        (0.0, 0.0, 0.0),
+        (1.0, 0.0, 0.0),
+        (far.0, far.1, 0.0),
+        (away.0, away.1, 0.0),
+        (2.0, away.1, 0.0),
+        (2.0, 1.5, 0.0),
+        (0.0, 1.5, 0.0),
+    ];
+    let plain = Plate.body(&o);
+    let void = prism::<f64>(
+        &square(1.3, 0.07, HALF),
+        at_height(0.988 - HALF),
+        2.0 * HALF,
+    );
+    let body = less(&plain, &at_rest(&void, tol()));
+    for verb in [Verb::Fillet, Verb::Chamfer] {
+        let [bare, held] = [&plain, &body].map(|b| {
+            verb.apply::<f64>(b, &rim(b, &o), 0.1)
+                .unwrap_or_else(|e| panic!("{verb:?}: {e}"))
+                .body
+        });
+        assert_eq!(held.faces().count(), bare.faces().count() + 6, "{verb:?}");
+        validate_geometric(&held, tol()).unwrap_or_else(|e| panic!("{verb:?}: {e:?}"));
+        let ((v0, w0), (v1, w1)) = (volume::<f64>(&bare), volume::<f64>(&held));
+        assert!(
+            (v0 - v1 - 8.0 * HALF.powi(3)).abs() <= w0 + w1 + 1e-12,
+            "{verb:?}: {}",
+            v0 - v1
+        );
+    }
+}
