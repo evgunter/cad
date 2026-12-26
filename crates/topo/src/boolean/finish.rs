@@ -500,7 +500,26 @@ fn discarded<T: crate::props::AtRestPolicy>(
                 &twin_of(across).map_or_else(|| Ok(BTreeSet::new()), on_face)?,
             )))
         };
-    let kept_ends = |mate: HalfEdgeKey, u, w| {
+    // A section edge the fate cut broke on this side alone is read as the edge it
+    // was, which is the kept side's: from the first unbroken end back along the
+    // section face's loop to the next one on.
+    let broken = |he: HalfEdgeKey| {
+        let start = proven(&body.half_edges, he, EntityId::HalfEdge).start;
+        chords.0.is_broken_at(operand, start)
+    };
+    let whole = |mut he: HalfEdgeKey| {
+        while broken(he) {
+            he = proven(&body.half_edges, he, EntityId::HalfEdge).prev;
+        }
+        let mut next = proven(&body.half_edges, he, EntityId::HalfEdge).next;
+        while broken(next) {
+            next = proven(&body.half_edges, next, EntityId::HalfEdge).next;
+        }
+        let start = |h| proven(&body.half_edges, h, EntityId::HalfEdge).start;
+        (he, start(next), start(he))
+    };
+    let kept_ends = |mate: HalfEdgeKey, _, _| {
+        let (mate, u, w) = whole(mate);
         let across = body
             .face_of_half_edge(mate)
             .ok_or_else(|| desync("a section half-edge has no face"))?;
@@ -512,8 +531,12 @@ fn discarded<T: crate::props::AtRestPolicy>(
         // than once: the stretch's kept ends are its own copy's.
         let refuse = || desync("a section vertex's null-edge copies have not exactly one kept end");
         let twin = twin_of(across).ok_or_else(refuse)?;
+        let unbroken = section_loops(body, across)?
+            .into_iter()
+            .map(|l| l.into_iter().filter(|&he| !broken(he)).collect())
+            .collect::<Vec<Vec<_>>>();
         let at = twin_copy(
-            (&section_loops(body, across)?, &section_loops(body, twin)?),
+            (&unbroken, &section_loops(body, twin)?),
             mate,
             |he| proven(&body.half_edges, he, EntityId::HalfEdge).start,
             |x, y| copy.of(x).contains(&y),
