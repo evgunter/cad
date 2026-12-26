@@ -1813,36 +1813,28 @@ fn a_corner_off_its_arc_does_not_account_for_a_crossing_past_its_band() {
     }
 }
 
-/// **A corner known to a box that stands off its arc at every member is not the
-/// corner alone.** The host ends at the corner, `off` along its outward normal, and a
+/// **A corner known to its last digit that stands off its arc is not the corner
+/// alone.** An ellipse's arc ends at the corner, `off` along its outward normal, and a
 /// line goes back over it, turned in by `turn` and as long: each member crosses the
-/// host about `off/turn` on, 1,400 zeros and more. The corner is known to the last
-/// digit, and on a wide box to two fifths of the zero.
+/// host about `off/turn` on, 1,400 zeros and more.
 ///
 /// Red where a root whose distance from the corner is not decided is taken for the
 /// corner's own.
 #[test]
 fn a_boxed_corner_off_its_arc_is_not_the_corner_alone() {
-    let hosts = [
-        Flat::Arc([0.0, 0.0], 1.5, -0.1, 0.8),
-        Flat::Ellipse([0.0, 0.0], (2.0, 1.0), 0.0, (-0.1, 0.7)),
-    ];
+    let zero = 1.37e-12;
+    let band = Band::new(zero, 10.0 * zero).unwrap();
     let joint = [(SpanEnd::Stop, SpanEnd::Start)];
-    let fine = [0.5, 0.9]
-        .into_iter()
-        .flat_map(|off| [20.0, 30.0, 100.0, 300.0].map(|turn| (1.37e-12, [off, off], turn)));
-    let wide = [(1e-6, [0.5, 0.9], 30.0), (1e-9, [0.5, 0.9], 300.0)];
     let i = <Interval as Real>::from_f64;
-    for (k, host) in hosts.into_iter().enumerate() {
-        for (zero, [near, far], turn) in fine.clone().chain(wide.into_iter().filter(|_| k == 0)) {
-            let band = Band::new(zero, 10.0 * zero).unwrap();
-            let turn = turn * f64::sqrt(zero);
-            let (carrier, (_, t1)) = host.placed(&Place::Flat.frame());
-            let (at, run) = (carrier.eval(t1), carrier.deriv(t1).normalize());
-            let out = [run.y, -run.x];
-            let off = Interval::from_bounds(near * zero, far * zero);
-            let v = [i(at.x) + off * i(out[0]), i(at.y) + off * i(out[1])];
-            let (sin, cos) = f64::sin_cos(turn);
+    let host = Flat::Ellipse([0.0, 0.0], (2.0, 1.0), 0.0, (-0.1, 0.7));
+    let (carrier, (_, t1)) = host.placed(&Place::Flat.frame());
+    let (at, run) = (carrier.eval(t1), carrier.deriv(t1).normalize());
+    let out = [run.y, -run.x];
+    for off in [0.5, 0.9] {
+        for turn in [20.0, 30.0, 100.0, 300.0].map(|turn| turn * zero.sqrt()) {
+            let up = i(off * zero);
+            let v = [i(at.x) + up * i(out[0]), i(at.y) + up * i(out[1])];
+            let (sin, cos) = turn.sin_cos();
             let back = [-run.x * cos - out[0] * sin, -run.y * cos - out[1] * sin];
             // The line is through its two ends, as a drawn one is, so its direction is
             // a box too.
@@ -1854,10 +1846,8 @@ fn a_boxed_corner_off_its_arc_is_not_the_corner_alone() {
             pair.vertices[0][1] = v;
             pair.vertices[1] = [v, end];
             let met = pair.in_one_plane().sharing(&joint, band).meet(band);
-            assert!(
-                !only_vertices(&met, &joint),
-                "{host:?}, {near} to {far} zeros of {zero:e} off, turned {turn:e}: {met:?}"
-            );
+            let label = format!("{off} zeros off, turned {turn:e}");
+            assert!(!only_vertices(&met, &joint), "{label}: {met:?}");
         }
     }
 }

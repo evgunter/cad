@@ -61,11 +61,24 @@ quarter of them ordinary corners at any angle:
   `a_joint_at_a_crossing_of_near_concentric_carriers_is_a_corner`
   (`crates/profile/tests/rejections.rs`), a corner that `seg` validates, lists it.
 
-**A corner's own root can be proved without its distance.** The corner is within a known
-`h` of both curves. Where they cross at an angle of `φ` or more all along the stretch
-about it, at every member, a root stands within about `h/φ` of it. Where that is under
-the escalation, that root is the corner's, and only the other is offered. It needs the
-bound derived with the curves' bends, and it is not measured how many it wins back.
+**First to try: the depth, and not the distance.** `seg` settles such a corner in
+`end_in_stretch` (`crates/profile/src/seg.rs`), and PR 11655 is to give the proof in its
+doc. Where the corner is within ε of both curves and nearer to a root than to every
+other, the distance between the curves only falls from the corner to that root. So what
+lies between is under ε deep at every member, however far along the root is. The reader
+could take an undecided root for the corner's own by that, and it needs no angle.
+
+It is another rule than this reader's today, by which a root more than 10 ε from the
+corner is a place of its own at any depth. So it comes with a choice of which holds, and
+with it change C5's sentence on what cannot be told from a meeting, the judge
+`a_joint_that_the_instance_excuses_has_no_crossing_but_its_own`, and the rows of corners
+off their arc in `in_one_plane_rows.rs`.
+
+**Else the crossing angle.** The corner is within a known `h` of both curves. Where they
+cross at an angle of `φ` or more all along the stretch about it, at every member, a root
+stands within about `h/φ` of it. Where that is under the escalation, that root is the
+corner's, and only the other is offered. It needs the bound derived with the curves'
+bends. Neither way is built, or measured for how many it wins back.
 
 **Lines and arcs do not move onto this reader before that is built, or measured to be not
 worth it.**
@@ -73,7 +86,7 @@ worth it.**
 ## Owed
 
 A carrier reading left in the band is read again from the two segments, as `seg` does,
-before the pair refuses; and the proof above, or the measurement against it.
+before the pair refuses; and one of the two ways above, or the measurement against both.
 
 **Closes when** the reader answers the clear pairs, and each corner that it still refuses
 is one that ought to be, by a judge that is neither reader.
