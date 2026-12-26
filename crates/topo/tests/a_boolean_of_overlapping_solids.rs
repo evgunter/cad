@@ -1896,7 +1896,8 @@ fn overlap(pieces: &[Brick]) -> bool {
 /// [0, 4] × [3, 4] × [2, 3]. A cut that refuses so is
 /// [2, 4] × [0, 3] × [2, 3] cut by [3, 4] × [3, 4] × [0, 4],
 /// [2, 3] × [1, 3] × [1, 4] and [0, 4] × [2, 3] × [3, 4], alike when the
-/// three are united first.
+/// three are united first
+/// (`work/bypiece/a-cut-by-three-flush-pieces-refuses-in-the-join.md`).
 const FLUSH_REFUSALS: [BooleanErrorKind; 13] = [
     BooleanErrorKind::Join,
     BooleanErrorKind::CoincidentShell,
