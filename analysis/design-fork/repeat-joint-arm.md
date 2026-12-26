@@ -1,0 +1,9 @@
+# Design fork: the arm a joint's turn is read over (REPEAT)
+
+Row: work/repeat/the-pages-walk-reads-a-joint-over-one-arm-and-validation-over-the-lesser-of-two.md
+Date: 2026-12-26. Protocol: 548f17902
+
+- Byte 1 (arm): 187, so two designers.
+- Byte 2 (labels): 28, even, so A = Opus, B = Fable.
+
+Exact versions are filled in from the harness when the reports arrive.
