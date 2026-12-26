@@ -12,7 +12,7 @@ the page asks for beyond them:
 | a drafted cylinder (DR1) | [a cylinder wall drafts into a cone](../work/newverbs/a-cylinder-wall-drafts-into-a-cone.md) |
 | any other curved wall (DR1) | [a cone or spline wall](../work/newverbs/a-cone-or-spline-wall-cannot-be-drafted.md) |
 | a plane wall that meets a curved face (DR1) | [a wall beside a curved face](../work/newverbs/a-wall-beside-a-curved-face-cannot-be-drafted.md) |
-| a recorded touch, or a corner on a point two vertices share, on a face the draft changes (DR2) | [a draft that moves a recorded touch](../work/newverbs/a-draft-that-moves-a-recorded-touch-refuses.md) |
+| a recorded touch between two cells of one solid, or a corner on a point two vertices of it share, on a face the draft changes (DR2) | [a draft that moves a recorded touch](../work/newverbs/a-draft-that-moves-a-recorded-touch-refuses.md) |
 | an imported body in a document (DR2): `topo::draft_faces` drafts one, and no document operation of any kind holds one | [a document cannot hold an imported body](../work/export/a-document-cannot-hold-an-imported-body.md) |
 | a corner of four faces or more that the draft would split, where the topology does change (DR2) | [a draft that splits a corner](../work/newverbs/a-draft-that-would-split-a-corner-of-four-faces-refuses.md) |
 | a wall that passes its neighbour's plane under a neutral plane that their edge is not level with, though the body would be sound (DR2) | [a draft that turns a convex edge concave](../work/newverbs/a-draft-that-turns-a-convex-edge-concave-refuses.md) |

@@ -789,38 +789,12 @@ fn an_l_shaped_part_matches_its_sections() {
     }
 }
 
-/// **Another solid of the body is read too**: a wall that leans out over
-/// the gap reaches its neighbour, or passes a small one whole.
+/// **A recorded touch of another solid is no reason to refuse**: a pyramid
+/// whose apex stands on a block's underside, the block's wall drafted, and
+/// a wall of a second block apart from both. The pyramid's apex is still
+/// where it was, and the record with it.
 #[test]
-fn a_wall_that_reaches_another_solid_refuses() {
-    let beside = |x: (f64, f64), z: (f64, f64)| {
-        at_rest(crate::shell8_common::beside(
-            &block(),
-            &slab(&[&rect((0.0, x.1 - x.0), (1.0, 2.0))], z),
-            x.0,
-        ))
-    };
-    let near = beside((4.1, 5.0), (0.0, 2.0));
-    let wall = facing(&near, [1.0, 0.0, 0.0], [4.0, 0.5, 1.0]);
-    draft_faces(&near, &[wall], from_level(0.0, -TWO), tol()).unwrap();
-    assert!(matches!(
-        draft_faces(&near, &[wall], from_level(0.0, -5.0 * DEG), tol()),
-        Err(DraftError::Interfere { wall: w, .. }) if w == wall
-    ));
-    // Within x 4.1..4.2 and z 1.4..1.8, where the wall is 0.5 out at 1.
-    let small = beside((4.1, 4.2), (1.4, 1.8));
-    let wall = facing(&small, [1.0, 0.0, 0.0], [4.0, 0.5, 1.0]);
-    assert!(matches!(
-        draft_faces(&small, &[wall], from_level(0.0, -(0.5_f64.atan())), tol()),
-        Err(DraftError::Passes { wall: Some(w), .. }) if w == wall
-    ));
-}
-
-/// **A recorded touch refuses unread where the draft changes a face at
-/// it**, and is carried where it does not: a pyramid whose apex stands on
-/// a block's underside, and a second block apart from both.
-#[test]
-fn a_recorded_touch_refuses_where_the_draft_changes_its_face() {
+fn a_touch_that_stands_still_is_still_recorded() {
     let join = |a: &Done<f64>, b: Body<f64>| {
         let out = topo::union(a, &at_rest(b), tol()).unwrap();
         out.body().unwrap().body.clone()
@@ -830,28 +804,25 @@ fn a_recorded_touch_refuses_where_the_draft_changes_its_face() {
     let operand = join(&touching, boxed((20.0, 21.0), (0.0, 1.0), (0.0, 1.0)));
     let records = topo::FinishedBody::records(&operand).len();
     assert!(records > 0, "the touch is recorded");
-    let wall = facing(&operand, [1.0, 0.0, 0.0], [2.0, 0.0, 2.0]);
-    assert!(matches!(
-        draft_faces(&operand, &[wall], from_level(2.0, TWO), tol()),
-        Err(DraftError::RecordedTouch { wall: w, .. }) if w == wall
-    ));
-    let away = facing(&operand, [1.0, 0.0, 0.0], [21.0, 0.5, 0.5]);
-    let out = draft_faces(&operand, &[away], from_level(0.5, TWO), tol()).unwrap();
-    assert_eq!(topo::FinishedBody::records(&out.body).len(), records);
+    for (at, z0) in [([2.0, 0.0, 2.0], 2.0), ([21.0, 0.5, 0.5], 0.5)] {
+        let wall = facing(&operand, [1.0, 0.0, 0.0], at);
+        let out = draft_faces(&operand, &[wall], from_level(z0, TWO), tol()).unwrap();
+        assert!(out.made.overlaps.is_empty() && out.made.undecided.is_empty());
+        assert_eq!(topo::FinishedBody::records(&out.body).len(), records);
+    }
 }
 
-/// **Two corners on one point refuse unread**, where a body carries them
-/// with no record: two blocks that touch corner to corner, taken bare.
+/// **Two corners of two solids on one point part where the draft moves
+/// one**: two blocks that touch corner to corner, taken bare, with no record.
 #[test]
-fn a_shared_point_refuses_where_the_draft_changes_a_face_at_it() {
+fn a_point_that_two_solids_share_parts() {
     let operand = at_rest(joined(block(), boxed((4.0, 6.0), (3.0, 5.0), (2.0, 4.0))));
     assert_eq!(topo::FinishedBody::records(&operand).len(), 0);
-    for at in [[4.0, 0.5, 1.0], [6.0, 4.0, 3.0]] {
+    for (at, moves) in [([4.0, 0.5, 1.0], 24.0), ([6.0, 4.0, 3.0], 24.0)] {
         let wall = facing(&operand, [1.0, 0.0, 0.0], at);
-        assert!(matches!(
-            draft_faces(&operand, &[wall], from_level(at[2], TWO), tol()),
-            Err(DraftError::SharedPoint { wall: w, .. }) if w == wall
-        ));
+        let out = draft_faces(&operand, &[wall], from_level(at[2], TWO), tol()).unwrap();
+        // About its middle a wall takes off what it puts on.
+        volume_is::<f64>(&out.body, moves + 8.0);
     }
 }
 
@@ -1018,10 +989,10 @@ fn cut_bar_by_a_block() -> Done<f64> {
     with(&two, &boxed((-3.0, 4.0), (-2.0, 3.0), (7.0, 12.0)))
 }
 
-/// **A solid that moves whole into another refuses.** No vertex of the
-/// block it ends in changes side of it, so its own are asked.
+/// **A solid that moves whole into another says so.** No face of either
+/// meets the other's.
 #[test]
-fn a_solid_that_moves_whole_into_another_refuses() {
+fn a_solid_that_moves_whole_into_another_is_said() {
     let operand = cut_bar_by_a_block();
     let leaning: Vec<FaceKey> = operand
         .faces()
@@ -1031,18 +1002,20 @@ fn a_solid_that_moves_whole_into_another_refuses() {
         })
         .collect();
     assert_eq!(leaning.len(), 4);
+    let block = facing(&operand, [0.0, 0.0, 1.0], [0.0, 0.0, 12.0]);
     for z0 in [0.0, 1.0] {
-        let Err(DraftError::Passes {
-            wall: Some(wall),
-            feature,
-        }) = draft_faces(&operand, &leaning, from_level(z0, 0.0), tol())
-        else {
-            panic!("from {z0} the upper half stands in the block");
+        let out = draft_faces(&operand, &leaning, from_level(z0, 0.0), tol()).unwrap();
+        let [said] = out.made.overlaps[..] else {
+            panic!(
+                "from {z0} the upper half stands in the block: {:?}",
+                out.made
+            );
         };
-        assert!(leaning.contains(&wall));
-        let block = facing(&operand, [0.0, 0.0, 1.0], [0.0, 0.0, 12.0]);
-        let shell = |f: FaceKey| operand.get_face(f).unwrap().shell;
-        assert_eq!(shell(feature), shell(block), "the block is what it passed");
+        assert!(leaning.contains(&said.added));
+        assert_eq!(
+            operand.solid_of_face(said.reached),
+            operand.solid_of_face(block)
+        );
     }
 }
 
@@ -1061,53 +1034,35 @@ fn a_pocket_that_grows_over_another_refuses() {
     ));
 }
 
-/// **A wall that comes flush with another solid's leaning face refuses**:
-/// the two faces are on one plane, and the faces beside the other's read
-/// the overlap.
-#[test]
-fn a_wall_that_comes_flush_with_another_solid_refuses() {
-    let k = (5.0 * DEG).tan();
-    let leaning = [
-        (4.0 + 0.5 * k, 0.5),
-        (6.0, 0.5),
-        (6.0, 1.5),
-        (4.0 + 1.5 * k, 1.5),
-    ];
-    let operand = with(&block(), &on_its_side(&leaning, (1.0, 2.0)));
-    let wall = facing(&operand, [1.0, 0.0, 0.0], [4.0, 0.5, 1.0]);
-    draft_faces(&operand, &[wall], from_level(0.0, -4.0 * DEG), tol()).unwrap();
-    assert!(matches!(
-        draft_faces(&operand, &[wall], from_level(0.0, -5.0 * DEG), tol()),
-        Err(DraftError::Interfere { wall: w, .. }) if w == wall
-    ));
-}
-
 /// **A refusal names the wall that passed the feature**, and not another
 /// drafted one whose plane, run on past its face, passes it too.
 #[test]
 fn a_passed_feature_names_the_wall_that_passed_it() {
     let outline = [
-        (0.0, 0.0),
-        (4.0, 0.0),
+        (0.0, -2.0),
+        (4.0, -2.0),
         (4.0, 1.0),
         (1.0, 1.0),
         (1.0, 3.0),
         (0.0, 3.0),
     ];
-    let operand = with(
-        &slab(&[&outline], (0.0, 2.0)),
-        &boxed((-0.2, -0.1), (1.1, 1.2), (1.4, 1.8)),
-    );
+    // A void inside the side wall, below the step's plane and beside its
+    // face.
+    let operand = at_rest(less(
+        slab(&[&outline], (0.0, 2.0)),
+        boxed((0.1, 0.2), (0.5, 0.6), (1.4, 1.8)),
+    ));
     let step = facing(&operand, [0.0, 1.0, 0.0], [2.0, 1.0, 1.0]);
     let side = facing(&operand, [-1.0, 0.0, 0.0], [0.0, 0.5, 1.0]);
     let draft =
-        |walls: &[FaceKey]| draft_faces(&operand, walls, from_level(0.0, -(0.5_f64.atan())), tol());
+        |walls: &[FaceKey]| draft_faces(&operand, walls, from_level(0.0, 0.45_f64.atan()), tol());
     draft(&[step]).unwrap_or_else(|e| panic!("the step passes nothing: {e:?}"));
     for walls in [[step, side], [side, step]] {
-        assert!(matches!(
-            draft(&walls),
-            Err(DraftError::Passes { wall: Some(w), .. }) if w == side
-        ));
+        let refused = draft(&walls);
+        assert!(
+            matches!(refused, Err(DraftError::Passes { wall: Some(w), .. }) if w == side),
+            "{refused:?}"
+        );
     }
 }
 
