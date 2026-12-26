@@ -2,8 +2,9 @@
 id: a-spheroid-writes-exact-step-as-a-surface-of-revolution
 kind: unit
 title: A spheroid face writes exact STEP: SURFACE_OF_REVOLUTION over an ELLIPSE
-status: dispatched
+status: review
 branch: ovoid/spheroid-step
+pr: 11607
 opened: 2026-11-22
 priority: P0
 cost: E
@@ -47,3 +48,5 @@ spheroid does not read back. That is EXCH's
 - 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.
 
 - 2026-12-26 — **It does not wait for the revolve.** Its bodies are a sphere's stretched by test support (`topo::test_support::stretched_along`), as the tessellation's were. The revolve's own bodies go to `a-spheroid-face-is-read-by-every-reader-at-rest`, which lands last.
+
+- 2026-12-26 — **Built, PR 11607.** Its bodies are the stretched sphere's, so "every body unit 5 builds writes" is still to be seen on the revolve's own. The entity was read in STEPcode's AP214 schema and Open CASCADE's source, since ISO 10303-42 itself was not reachable. Open CASCADE reads a flat spheroid's pole face wrongly from an `ELLIPSE`: `work/export/a-flat-spheroids-pole-face-is-misread-by-open-cascade.md`.
