@@ -90,6 +90,13 @@ failure-output = "immediate-final"
 #  190   s  sweep::all a_cut_loft_unites_again::a_round_loft_cut_at_its_walls_knot_holds_its_halves
 #   23.5 s  sweep::all a_cut_loft_unites_again::a_cut_barrels_halves_hold_its_volume_and_their_union_refuses
 #   22.8 s  sweep::all a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut
+# A loft's ring edge lying in a block's face, and a pair of straight edges beside
+# a spline face that turns, each proved apart along its run (this box, opt 0,
+# three at a time, at 1e-9; the first two 147 s and 88 s at 1.37e-12):
+#   47   s  sweep::all a_spline_edge_lying_in_a_face::a_waist_past_the_plane_of_its_ring_is_two_solids
+#   31   s  sweep::all a_spline_edge_lying_in_a_face::a_block_and_two_waists_part_alike_in_either_order
+#    2.5 s  sweep::all a_spline_edge_lying_in_a_face::a_block_less_a_loft_that_reaches_its_face
+#    1.4 s  topo census::curved_edge_edge::a_line_pair_beside_a_turning_spline_face_is_proved_along_its_run
 # A brick whose edges meet the part of a loft's wall that a cut took away, both
 # orders, each volume read and each body's points placed (this box, opt 0, four
 # at a time):
@@ -4816,6 +4823,8 @@ failure-output = "immediate-final"
 #    0.54 s  sweep::all a_side_no_lane_reads_is_read_at_a_point::a_cone_face_between_hyperbolas_is_named_when_turned
 default-filter = """
 not (
+  (binary_id(sweep::all) & (test(=a_spline_edge_lying_in_a_face::a_waist_past_the_plane_of_its_ring_is_two_solids) | test(=a_spline_edge_lying_in_a_face::a_block_and_two_waists_part_alike_in_either_order) | test(=a_spline_edge_lying_in_a_face::a_block_less_a_loft_that_reaches_its_face))) |
+  (binary_id(topo) & test(=census::curved_edge_edge::a_line_pair_beside_a_turning_spline_face_is_proved_along_its_run)) |
   (binary_id(sweep::all) & (test(=a_lofts_turns_against_its_slices::a_fold_beside_a_walls_point_is_refused) | test(=a_lofts_turns_against_its_slices::a_fold_beside_a_pinch_is_not_read_flat) | test(=a_lofts_turns_against_its_slices::a_random_lofts_turns_are_the_blends) | test(=a_lofts_turns_against_its_slices::an_elbows_rims_turn_where_its_chords_leave_the_caps) | test(=a_lofts_turns_against_its_slices::a_smooth_seam_turns_at_no_size) | test(=a_lofts_turns_against_its_slices::a_piece_that_a_cut_leaves_does_not_turn) | test(=a_lofts_turns_against_its_slices::a_match_offered_between_two_of_three_sections_builds) | test(=a_seam_that_turns_is_two_edges::a_wrapped_lofts_interior_sides_turn_and_its_seams_do_not) | test(=a_seam_that_turns_is_two_edges::a_turn_beside_a_walls_point_is_cut_or_left_open))) |
   (binary_id(editor-core::all) & (test(=a_documents_loft_holds_its_match::a_turned_loft_has_its_plain_names_at_a_dual) | test(=a_documents_loft_holds_its_match::a_wrapped_lofts_turn_comes_after_the_name_its_side_has) | test(=a_turned_lofts_sensitivity::a_turns_vertex_moves_with_the_lofts_height))) |
   (binary_id(step-import::all) & (test(=a_ruled_vase_comes_back::a_ruled_vase_whose_ring_turns_comes_back))) |
