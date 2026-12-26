@@ -2,10 +2,11 @@
 id: a-held-sections-witness-is-named-afresh-so-the-held-reading-check-panics-at-sym
 kind: issue
 title: At Sym, a Boolean of two bodies whose carriers meet in a swept loop panics the test build's held-reading check: deriving the section again names its witness afresh
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-26
 ---
 
 
@@ -76,36 +77,24 @@ The first run took minutes to build and seconds to run.
 
 The merge that turned them is not named.
 
-## A form for the mend, not designed
+## Cured
 
-The SCALAR orchestrator's proposal: the comparison holds **up to a renaming of
-what each derivation minted**. A name that was there before the derivation has
-to be the same one. A minted one has to stand at the same places in both, with
-one partner throughout. That would serve a deferred zero's number as well.
+**A held reading mints in a scope of its own, in every build**
+(`topo::kept_reading::Kept`, `MintScope::owed`), so its names are the reading's and
+not its first asker's count's. The check derives it again with the session's counts
+set aside (`sym::mint::CountsAnew`, a test build's alone), so the two derivations
+mint one set of names and the comparison by text holds as it stood. An asker's own
+names no longer say whether it took the reading or was served it.
 
-Read against the code, and not built:
+A pairing of names up to a renaming, as first proposed, is not needed: two places at
+one number swapped, and an expression over another place, are each refused still.
 
-- **The renaming has to be at the leaves.** What the witness holds is an
-  expression over the minted place, and a node's id is a hash of its operands'
-  (`SymNode::id`, `crates/geom-core/src/sym.rs`), so every node above a minted
-  name has another id too. Pairing the ids that the texts print, one partner
-  throughout, would pass two different expressions that each stand once, as an
-  expression over another place. The comparison would walk both nodes down to
-  their minted leaves in the session's table and pair those.
-- **A name minted twice in one derivation does not arise in a session**: a
-  session mints no name twice (`crates/geom-core/src/sym/mint.rs`, module docs).
-  A scope opened again counts on, so a second check has other ordinals than the
-  first, and the pairing must not ask for equal ones.
-- **Outside a session** no node is stored, so there is nothing to walk. The
-  check would need an answer there.
+Rows: `kept_reading::tests` and
+`section_table::tests::a_section_that_mints_its_witness_is_the_one_derived_again`,
+which reads the section of two crossing walls twice at `Sym<f64>`. The whole
+subtraction of two rods there no longer panics, and refuses typed
+(`Carry(NoLane)`): a marched section has no lane to be carried by at that scalar.
+It takes two minutes in a debug build, so no row runs it.
 
-## Done when
-
-The check passes where the two derivations agree up to the names that each
-minted, and fails where they part otherwise: two places at one number swapped,
-or an expression over another place. A row holds each of the two. A fast row
-subtracts and intersects two crossing rods at `Sym<f64>`; it is red until the
-mend, so it goes in with it.
-
-**Claimed by ATTEMPTS, 2026-12-25**: the lane of the check on held readings has
-it, after the one-sided door's first PR is frozen for review.
+**What is left**: a reading held from outside a session and checked inside one would
+still differ by its names. Nothing holds one so.

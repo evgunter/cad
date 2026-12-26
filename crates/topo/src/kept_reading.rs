@@ -16,7 +16,9 @@ use geom_core::sym::MintScope;
 ///
 /// It is held for one operation, inside one symbolic session. Held longer, a
 /// margin whose proof the session defers would read as unproven, and never as
-/// proven by another's entry ([`geom_core::sym::deferred`]).
+/// proven by another's entry ([`geom_core::sym::deferred`]), and
+/// one that minted names before the session would turn its check red, since
+/// what is minted outside one is named by the thread's count and no scope.
 ///
 /// One thread asks. A reading that a pool's workers share leaves its record
 /// with every asker instead (`solid_contain`'s side at infinity). Directions
