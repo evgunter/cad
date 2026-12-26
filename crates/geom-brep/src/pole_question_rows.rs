@@ -114,23 +114,13 @@ fn run(
 
 #[test]
 fn a_poles_side_of_every_loop_records_what_every_member_records() {
-    let tally = run(
-        ("pole in face", 0x1126_4001, 4_000),
-        true,
-        |p, rings| held(p, rings),
-        |p, rings| held(p, rings),
-    );
+    let tally = run(("pole in face", 0x1126_4001, 4_000), true, held, held);
     tally.holds_beside("holds", 500);
 }
 
 #[test]
 fn a_regions_side_by_a_held_pole_records_what_every_member_records() {
-    let tally = run(
-        ("pole held", 0x1126_4002, 4_000),
-        false,
-        |p, rings| sided(p, rings),
-        |p, rings| sided(p, rings),
-    );
+    let tally = run(("pole held", 0x1126_4002, 4_000), false, sided, sided);
     tally.holds_beside("sphere_region_material_sign", 500);
 }
 
