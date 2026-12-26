@@ -10,7 +10,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
-use geom_core::{Point2, Point3, Tol};
+use geom_core::{Interval, Point2, Point3, Real, Tol};
 use sweep::blend::fillet_edges;
 use sweep::test_support::{block, finished, prism};
 use topo::{Body, EdgeKey, FaceKey};
@@ -71,19 +71,25 @@ impl Rounded {
             }
     }
 
-    fn body(self, tol: Tol) -> Body<f64> {
+    /// The block with these edges rounded.
+    fn body<T: topo::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+        self,
+        tol: Tol,
+    ) -> Body<T> {
         let [w, d, h] = BLOCK;
-        let sharp = finished("the block", block::<f64>(w, d, h, tol), tol);
-        let at = |v| sharp.vertex_points().find(|(k, _)| *k == v).unwrap().1;
-        let edges: Vec<EdgeKey> = sharp
+        // The keys of the edges are read off the same block at `f64`.
+        let plain = finished("the block", block::<f64>(w, d, h, tol), tol);
+        let at = |v| plain.vertex_points().find(|(k, _)| *k == v).unwrap().1;
+        let edges: Vec<EdgeKey> = plain
             .edges()
             .map(|(k, _)| k)
             .filter(|&e| {
-                let (a, b) = sharp.edge_vertices(e).unwrap();
+                let (a, b) = plain.edge_vertices(e).unwrap();
                 self.takes([at(a), at(b)])
             })
             .collect();
-        let round = fillet_edges(&sharp, &edges, ROUND, tol)
+        let sharp = finished("the block", block::<T>(w, d, h, tol), tol);
+        let round = fillet_edges(&sharp, &edges, T::from_f64(ROUND), tol)
             .unwrap_or_else(|e| panic!("{self:?} rounds: {e}"));
         topo::Body::clone(&round.body)
     }
@@ -104,7 +110,7 @@ fn top(body: &Body<f64>) -> FaceKey {
 /// volume the closed form's.
 fn shells(rounded: Rounded) {
     let tol = Tol::witness();
-    let body = finished("the rounded block", rounded.body(tol), tol);
+    let body = finished("the rounded block", rounded.body::<f64>(tol), tol);
     let ([w, d, h], t) = (BLOCK, WALL);
     let within = |up: f64| [w - 2.0 * t, d - 2.0 * t, h - up];
     for (how, open, cavity) in [
@@ -204,6 +210,25 @@ fn one_round_beside_a_creased_wall_shells_closed() {
             "a crease of {crease} degrees: volume {} (pad {}), want {want}",
             props.volume,
             props.volume_pad,
+        );
+    }
+}
+
+/// The mitre's corner is a root of one round's line on the other round's
+/// cylinder, and the certifying scalar decides it by its closed form.
+#[test]
+fn rounds_that_meet_in_a_mitre_shell_closed_at_interval() {
+    let tol = Tol::witness();
+    for rounded in [Rounded::TwoBottomThatMeet, Rounded::Bottom] {
+        let body = finished("the rounded block", rounded.body::<Interval>(tol), tol);
+        let wall = Interval::from_f64(WALL);
+        let shelled = topo::shell_open(&body, wall, &[], tol, geom_core::WorkAllowance::ONE)
+            .unwrap_or_else(|e| panic!("{rounded:?}: {e}"))
+            .body;
+        assert_eq!(
+            topo::validate_geometric(&shelled, tol),
+            Ok(()),
+            "{rounded:?}"
         );
     }
 }

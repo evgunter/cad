@@ -276,28 +276,17 @@ fn a_cavity_crossing_its_own_piece_refuses_whichever_piece_is_grafted_first() {
 
 /// **The planar dumbbell's curved twin** — bulge −0.2 narrows the neck
 /// to 0.2 at `x = 2.5`, and two walls of 0.15 need 0.3 — refuses at
-/// `Interval` in the general offset door before the cavity is built, an
-/// escalation at `topo::OffsetDeriveRead::CornerOnSurface`. It waits on
-/// `work/shell/offset-corner-on-surface-escalates-at-interval-on-an-arc-necked-extrude.md`,
-/// whose fix turns this row into one on the neck. At ε = 1e-6 it is that
-/// row already: every corner is placed, and the door refuses the neck's
-/// two arcs, eroded toward each other, since they cross.
+/// `Interval` in the general offset door, before the cavity is built:
+/// every corner is placed, and the neck's two arcs, eroded toward each
+/// other, cross.
 #[test]
-fn the_curved_dumbbell_waits_on_the_offset_door_at_interval() {
-    let at_1e6 = Tol::witness().eps() == 1e-6;
+fn the_curved_dumbbell_refuses_at_its_neck_at_interval() {
     let operand: Body<Interval> = dumbbell(-0.2);
     match shell(operand.clone(), 0.15) {
         Err(ShellError::Face { error, .. })
-            if at_1e6 && matches!(&*error, topo::ReplaceFaceError::MovedEdgesMeet { .. }) => {}
-        Err(ShellError::Face { error, .. })
-            if !at_1e6
-                && matches!(
-                    &*error,
-                    topo::ReplaceFaceError::Escalated { source }
-                        if source.predicate == Some(topo::OffsetDeriveRead::CornerOnSurface.erased())
-                ) => {}
+            if matches!(&*error, topo::ReplaceFaceError::MovedEdgesMeet { .. }) => {}
         other => panic!(
-            "the general offset door refuses the curved twin at Interval, typed; got {:?}",
+            "the general offset door refuses the curved twin at its neck, typed; got {:?}",
             other.map(|_| ())
         ),
     }
