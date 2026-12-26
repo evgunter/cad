@@ -416,10 +416,9 @@ fn thin_rods_read_crossing_at_the_region_and_refuse_typed() {
     if band().zero() < 1e-10 {
         match geom_brep::pair_section(&a, &b, Some(far_region), None::<geom_core::NoLane>, band()) {
             Err(SectionError::Escalated(diag)) => assert!(
-                (diag
-                    .predicate
+                diag.predicate
                     .name()
-                    .starts_with(geom_brep::RulingRead::Cut.key())),
+                    .starts_with(geom_brep::RulingRead::Cut.key()),
                 "on the cut: {diag:?}"
             ),
             other => panic!("at ε {:e} the sweep escalates: {other:?}", band().zero()),
@@ -774,10 +773,9 @@ fn a_region_through_a_branch_point_escalates() {
         band(),
     ) {
         Err(SectionError::Escalated(diag)) => assert!(
-            (diag
-                .predicate
+            diag.predicate
                 .name()
-                .starts_with(geom_brep::RulingRead::Branch.key())),
+                .starts_with(geom_brep::RulingRead::Branch.key()),
             "on the branch cell: {diag:?}"
         ),
         other => panic!("a sphere through the branch points escalates: {other:?}"),

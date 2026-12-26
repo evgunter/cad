@@ -1489,8 +1489,8 @@ impl SsiError {
     /// **The tangency this refusal reports**, by the decision that
     /// refused it: the march's transversality, a graze of a side, or a
     /// side held tangent, each toward the C7 regime. The predicate is the
-    /// escalation's own where it carries one, else the decision's row.
-    /// `None` for every other refusal.
+    /// escalation's own where the reading was undecided, and the
+    /// decision's row where it was refused. `None` for every other refusal.
     #[must_use]
     pub fn tangency(&self) -> Option<geom_core::Predicate> {
         let named = |verdict: &BandVerdict, row: geom_core::Predicate| match verdict {

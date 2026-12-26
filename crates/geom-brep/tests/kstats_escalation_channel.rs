@@ -294,7 +294,7 @@ fn the_mint_scanner_finds_a_shipped_literal_and_nothing_else() {
     let found = |src: &str| shipped_mints(&test_utils::source::code_only(src)).len();
 
     assert_eq!(
-        found("fn f() -> R { Err(Indeterminate { margin: m, band, predicate: None }) }"),
+        found("fn f() -> R { Err(Indeterminate { margin: m, band, predicate: p }) }"),
         1,
         "a shipped mint"
     );

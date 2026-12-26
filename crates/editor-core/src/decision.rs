@@ -131,8 +131,9 @@ pub(crate) fn subject(source: &Indeterminate) -> &'static str {
 }
 
 /// The one ending of an escalation under `predicate`, read at the build
-/// its door reports: its [`Decision`]'s kind. A name with no row ends as a sized one and
-/// says no recourse is recorded for it ([`geom_core::MissingRecourse`]).
+/// its door reports: its [`Decision`]'s kind. A name with no row ends as a
+/// sized one and says no recourse is recorded for it
+/// ([`geom_core::MissingRecourse`]).
 pub(crate) fn ending(predicate: geom_core::Predicate, source: &Indeterminate) -> String {
     source.ending_by(Decision::named(predicate).map(Decision::ending))
 }

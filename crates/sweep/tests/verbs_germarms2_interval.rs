@@ -127,7 +127,7 @@ fn union_err(a: &Body<Interval>, b: &Body<Interval>) -> BooleanError {
 ///   check: EndpointStart, sample: 0, cause: Indeterminate {
 ///     margin: Enclosure { lo: 0.0, hi: 1.5324803774465046e-12 },
 ///     band: Band { zero: 1e-12, escalate: 1e-11 },
-///     predicate: Some("carrier_endpoint_start") } } })))
+///     predicate: "carrier_endpoint_start" } } })))
 /// ```
 ///
 /// **Both narrowings matter, and neither is cosmetic.**
