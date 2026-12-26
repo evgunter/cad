@@ -1055,6 +1055,30 @@ fn plain_hole<T: Lane>() {
     }
 }
 
+/// Two blind pockets whose axes cross `ahead` of the old wall: a wall that
+/// moves out past the crossing has rims that stand apart again, over two
+/// walls that cross.
+fn crossing<T: Lane>() {
+    for ahead in [0.25, 0.4] {
+        for r in [0.06, 0.1] {
+            let tool = |side: f64| {
+                let at = |x: f64| [x, 1.5 + side * 1.2 * (4.0 + ahead - x), 1.0];
+                Prim::Cyl { from: at(3.3), to: at(6.5), r }
+            };
+            let part = Part { size: [4.0, 3.0, 2.0], tools: vec![(false, tool(1.0)), (false, tool(-1.0))] };
+            for d in [-3.0, -6.0, -10.0, -14.0, -20.0, -25.0, -30.0, -36.0, -42.0] {
+                say::<T>(&format!("crossing {ahead} r {r}"), &part, &[0], level(0.0, d));
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "a review probe"]
+fn review_crossing_f64() {
+    crossing::<f64>();
+}
+
 #[test]
 #[ignore = "a review probe"]
 fn review_plain_f64() {
