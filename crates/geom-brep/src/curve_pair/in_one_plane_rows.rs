@@ -1900,6 +1900,59 @@ fn a_boxed_corner_off_its_arc_is_not_the_corner_alone() {
     }
 }
 
+/// **A corner of an arc and a short line known to a box is the corner alone**: a
+/// thousandth of the zero each way on every coordinate and size, a line from a
+/// micrometre to a tenth of a metre, off a circle's arc and an ellipse's.
+///
+/// The line's direction is known to the box over its length, and its carrier takes that
+/// across the arc. Red below about a centimetre at 45° where the roots are read from the
+/// carriers alone.
+#[test]
+fn a_boxed_corner_of_a_short_line_is_the_corner_alone() {
+    let band = band();
+    let joint = [(SpanEnd::Stop, SpanEnd::Start)];
+    let i = <Interval as Real>::from_f64;
+    let known = |x: f64| Interval::from_bounds(x - 1e-3 * Z, x + 1e-3 * Z);
+    let boxed_at = |[x, y]: [f64; 2]| Point3::new(known(x), known(y), i(0.0));
+    let span = (-0.7, 0.3);
+    for host in [
+        Flat::Arc([0.0, 0.0], 1.0, span.0, 1.0),
+        Flat::Ellipse([0.0, 0.0], (1.0, 0.6), 0.0, span),
+    ] {
+        let (carrier, (_, t1)) = host.placed(&Place::Flat.frame());
+        let (at, run) = (carrier.eval(t1), carrier.deriv(t1).normalize());
+        let v = [at.x, at.y];
+        for degrees in [5.0_f64, 45.0, 90.0] {
+            // Out of the arc, this far off its tangent.
+            let (sin, cos) = degrees.to_radians().sin_cos();
+            let u = [run.x * cos + run.y * sin, run.y * cos - run.x * sin];
+            for long in [1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1] {
+                let end = [v[0] + long * u[0], v[1] + long * u[1]];
+                let mut pair = boxed(Place::Flat, [host, Flat::Line(v, end)]);
+                let centred = |frame: Frame<Interval>| frame.with_origin(boxed_at([0.0, 0.0]));
+                pair.spans[0].0 = match &pair.spans[0].0 {
+                    Curve3::Circle(k) => {
+                        let size = Size::fixture(known(1.0));
+                        Curve3::Circle(geom::Circle::new(centred(k.frame()), size))
+                    }
+                    Curve3::Ellipse(k) => {
+                        let [a, b] = [1.0, 0.6].map(|r| Size::fixture(known(r)));
+                        Curve3::Ellipse(geom::Ellipse::new(centred(k.frame()), a, b))
+                    }
+                    other => panic!("an arc's carrier is a conic, not {other:?}"),
+                };
+                let ends = [v, end].map(boxed_at);
+                let (line, length) = geom::Line::chord(ends[0], ends[1]);
+                pair.spans[1] = (Curve3::Line(line), (i(0.0), length));
+                pair.vertices = [[pair.vertices[0][0], ends[0]], ends];
+                let met = pair.in_one_plane().sharing(&joint, band).meet(band);
+                let label = format!("{host:?}, {long} m at {degrees}\u{b0}");
+                assert!(only_vertices(&met, &joint), "{label}: {met:?}");
+            }
+        }
+    }
+}
+
 /// **Nor is it for two arcs**, by [`a_boxed_corner_off_its_arc_is_not_the_corner_alone`]:
 /// the second one's centre is known to 0.69 of `off` in each coordinate, which moves its
 /// circle by 0.973 of `off` at the most. So each member crosses the host 0.027 of

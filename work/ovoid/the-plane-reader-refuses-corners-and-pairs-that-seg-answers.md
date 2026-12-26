@@ -34,7 +34,7 @@ Whether each corner is sound was not judged: some are slivers
 P0, as what waits on it is: `profile-validation-reads-its-pairs-through-the-plane-instance` deletes `seg`'s
 reader, and these profiles would stop validating with it.
 
-## Over a box, a sound corner near a tangent or of a short line refuses
+## Over a box, a sound corner near a tangent refuses
 
 A root whose distance from a found corner is not decided over a box is held as undecided,
 and the pair refuses (`crates/geom-brep/src/curve_pair/pose.rs`, "A root at a found
@@ -69,33 +69,32 @@ quarter of them ordinary corners at any angle:
   excused it at 4f54eab5d0 at ±5 ε. A stored ellipse arc's landing check stops such a box
   before any pair is read, so only a constructed corner gets this far.
 
-**An ordinary corner of an arc and a short line refuses too.** The line's direction is
-known to about `w/L`, `w` the half-width of the box and `L` its length, and the root is
-off by that over the arc's radius `r`. So a line shorter than about `10·r·w/ε` refuses at
-45° and at 90° to the arc, and one shorter than about `60·r·w/ε` at 5°. Measured on 81
-lengths a case, `seg` clear in each. The longest line that refuses, at 1e-9 and 2 ulp:
+**An ordinary corner of an arc and a short line refused too, and no longer does.** The
+line's direction is known to about `w/L`, `w` the half-width of the box and `L` its
+length, and its carrier took that across the arc's radius `r`: a line shorter than about
+`10·r·w/ε` refused at 45°, and one shorter than about `60·r·w/ε` at 5°. At 1e-9, 2 ulp
+and `r` = 1 m that was 3 µm at the origin and 0.4 mm at 100 m off; at 1e-3 ε, 1 cm. The
+root is now read from the shared corner too (`roots_from`, `pose.rs`). Of the 720 cases
+of radius, place, angle and box at each ε, 81 lengths each, none refuses now at 1e-6 and
+1e-9 and one at 1.37e-12 (a 10 m line at 5° to an arc of 100 m, 100 m off, at 2 ulp).
+`a_boxed_corner_of_a_short_line_is_the_corner_alone` holds it.
 
-| `r`, and the circle's centre from the origin | 45° | 5° |
-|---|---|---|
-| 0.1 m, at it | under 0.1 µm | 0.1 µm |
-| 1 m, at it | 3 µm | 10 µm |
-| 1 m, 10 m | 0.04 mm | 0.2 mm |
-| 1 m, 100 m | 0.4 mm | 2 mm |
-| 10 m, at it | 0.3 mm | 1 mm |
-| 100 m, at it | 3 cm | 10 cm |
-
-A wider box or a finer ε brings it to lengths that a person draws. At `r` = 1 m and 45°:
+**What is left of a found corner's root**, 3,000 corners drawn a tolerance, every
+coordinate boxed, `seg` clear; left at `MeetRead::PairGap` before that change and after:
 
 | box | 1e-6 | 1e-9 | 1.37e-12 |
 |---|---|---|---|
-| 2 ulp each side | none | 3 µm | 2 mm |
-| 128 ulp | none | 0.2 mm | 20 cm |
-| 1e-3 ε | 1 cm | 1 cm | 1 cm |
+| no width | 0, 0 of 1,860 | 5, 5 of 1,924 | 122, 101 of 1,818 |
+| 2 ulp each side | 0, 0 of 1,859 | 7, 5 of 1,819 | 188, 156 of 1,641 |
+| 1e-3 ε each side | 151, 83 of 1,695 | 231, 151 of 1,646 | 295, 225 of 1,596 |
 
-An arc for the short leg refuses only up to about `2√(rε)`: 0.06 mm at 1e-9 and 1 m.
+No corner at an ordinary angle is among those left. Over these and boxes at the corner,
+the centre or the far end alone, about 700 more are excused a tolerance and none is lost.
+None of them crosses past 10 ε from its corner at any of 384 members tried. The same
+reading for two circles won back about 0.1% of the draws, and was not kept.
 
-A root found from the shared corner, and not from the line's stored direction, would not
-carry that direction's width. It is not built or measured.
+At `f64` no root is left open: 1.7% to 3.4% of 40,000 refuse, at `CarrierRead::Gap`,
+`MeetRead::Stretch` and `EdgePairPose::Centres`.
 
 **No row holds the refusal for two ellipses, or an ellipse and a circle.** The old rule,
 which dropped such a root unsaid, turns a row red when it is put back for a line and a
