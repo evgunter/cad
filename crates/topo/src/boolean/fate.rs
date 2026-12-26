@@ -1615,6 +1615,50 @@ struct Laid<T> {
     over: (T, T),
 }
 
+/// **Whether a piece's boundary leads from `h` to one of `end` along the kept
+/// edge's line**: on from `h`'s end (`onward`), or back from its start, through
+/// vertices that all stand on the line. `h` runs past the kept edge's end, so the
+/// boundary turns back on itself there, with nothing between.
+fn back_to<T: Decide>(
+    body: &Body<T>,
+    h: HalfEdgeKey,
+    end: &[VertexKey],
+    (run, onward): (&Run<T>, bool),
+    band: Band,
+) -> Result<bool, BooleanError> {
+    let desync = || BooleanError::JoinDesync {
+        what: "a fate cut's piece does not walk",
+    };
+    let geom::Curve3::Line(line) = *run.curve.carrier() else {
+        return Ok(false);
+    };
+    let mut at = h;
+    loop {
+        let here = body.get_half_edge(at).ok_or_else(desync)?;
+        at = if onward { here.next } else { here.prev };
+        let half = body.get_half_edge(at).ok_or_else(desync)?;
+        if at == h || !crate::census::edge_is_line(body, half.edge) {
+            return Ok(false);
+        }
+        let v = if onward {
+            body.half_edge_end(at).ok_or_else(desync)?
+        } else {
+            half.start
+        };
+        if end.contains(&v) {
+            return Ok(true);
+        }
+        let p = body
+            .get_vertex(v)
+            .and_then(|v| body.get_point(v.point))
+            .ok_or_else(desync)?;
+        let off = Margin::of(line.distance(*p));
+        if crate::validate::decide(FateRead::RunOn, off, band)? != Sign::Zero {
+            return Ok(false);
+        }
+    }
+}
+
 /// **Lays a kept edge along its dropped face**: the stretches at its two ends
 /// that run along the face's division, where nothing is to be cut, and the one
 /// between them, where a chord is.
@@ -1638,7 +1682,9 @@ struct Laid<T> {
 /// face's outline goes on from that vertex: the last stretch takes a chord to it,
 /// beside the edge and on the side the kept face holds, with nothing between the
 /// two. Where the piece holds no vertex there, no outline turns in it, and it is
-/// divided along the whole stretch.
+/// divided along the whole stretch. It is too where the piece's own boundary runs
+/// on past the end and back along the line to that vertex ([`back_to`]): the edge
+/// and the outline are joined already.
 ///
 /// **What is left between is one chord**, though the edge may meet the division
 /// again inside it. No two edges of the kept operand cross, so it does not cross
@@ -1711,7 +1757,11 @@ fn lay<T: Decide>(
             };
             let past = !ended(v) && !run.short_of(point(v)?, toward, band)?;
             let piece = face_of_he(body, h)?;
-            if past && holds(body, &run.owed.ends[toward], |f| f == piece) {
+            let end = &run.owed.ends[toward];
+            if past
+                && holds(body, end, |f| f == piece)
+                && !back_to(body, h, end, (run, from == first), band)?
+            {
                 // The corner on the left of `h` at this end: a corner is named
                 // by the half-edge that leaves it.
                 let leaves = if from == first {
