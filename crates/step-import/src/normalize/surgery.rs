@@ -175,10 +175,6 @@ pub(crate) fn split_at_point(
         let Some(spec) = solid.edges.get_mut(&half) else {
             unreachable!("a piece `split_edge` minted is in `solid.edges`")
         };
-        // A spline's half keeps its part of the edge's own interval.
-        if matches!(spec.carrier, Curve3::Nurbs(_)) {
-            continue;
-        }
         let self_loop = spec.start == spec.end;
         let (ps, pe) = (solid.vertices[&spec.start], solid.vertices[&spec.end]);
         let (t0, t1) = crate::geometry::endpoint_params(half, &spec.carrier, ps, pe, self_loop)?;

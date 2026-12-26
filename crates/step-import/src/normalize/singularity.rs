@@ -1920,3 +1920,115 @@ mod every_point_of_an_edge {
         assert!(what.contains("vertices do not lie on its circle"), "{what}");
     }
 }
+
+/// **A pole inside a spline edge splits it there**, each half on its own
+/// part of the spline: the half-cap of a unit sphere above latitude 0.5 in
+/// `y ≥ 0`, its meridian side stated as one rational arc over the north
+/// pole. Mutant: a gate on the carrier's kind.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod a_pole_inside_a_spline_edge {
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
+    use geom::{Curve3, Surface};
+    use geom_core::{Point3, Vec3};
+
+    use crate::entities::{BoundRole, EdgeSpec, EdgeUse, FaceSpec, LoopSpec, SolidSpec};
+    use crate::{NormalizationKind, SingularityFound};
+
+    #[test]
+    fn splits_it_there() {
+        let half = core::f64::consts::FRAC_PI_2 - 0.5;
+        let (a, b) = (
+            Point3::new(half.sin(), 0.0, half.cos()),
+            Point3::new(-half.sin(), 0.0, half.cos()),
+        );
+        let rim = Curve3::circle(
+            Point3::new(0.0, 0.0, half.cos()),
+            Vec3::new(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(half.sin()),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let knots = vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+        let arc = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(knots, 2).unwrap(),
+            vec![b, Point3::new(0.0, 0.0, 1.0 / half.cos()), a],
+            vec![1.0, half.cos(), 1.0],
+        );
+        let edge = |start, end, carrier, t1| EdgeSpec {
+            start,
+            end,
+            carrier,
+            t0: 0.0,
+            t1,
+            reversed: false,
+            curve: None,
+        };
+        let mut solid = SolidSpec {
+            id: 100,
+            faces: vec![FaceSpec {
+                id: 101,
+                record: 900,
+                sense: true,
+                loops: vec![LoopSpec {
+                    role: BoundRole::Outer,
+                    uses: [11, 12]
+                        .map(|edge| EdgeUse {
+                            edge,
+                            forward: true,
+                        })
+                        .to_vec(),
+                }],
+            }],
+            edges: BTreeMap::from([
+                (11, edge(1, 2, rim, core::f64::consts::PI)),
+                (12, edge(2, 1, Curve3::Nurbs(Arc::new(arc.unwrap())), 1.0)),
+            ]),
+            vertices: BTreeMap::from([(1, a), (2, b)]),
+            surfaces: crate::entities::records_of([(
+                900,
+                Surface::Sphere {
+                    frame: geom::Frame::new(
+                        Point3::new(0.0, 0.0, 0.0),
+                        Vec3::new(0.0, 0.0, 1.0),
+                        Vec3::new(1.0, 0.0, 0.0),
+                    ),
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+                },
+            )]),
+            band_seams: Default::default(),
+        };
+        let file = crate::interpret::FileBand::with_run(1e-9, 1e-9, 10.0).unwrap();
+        let mut next = 1000;
+        let mut mint = || {
+            next += 1;
+            next
+        };
+        let mut said = Vec::new();
+        super::singularity_vertices(&mut solid, file, &mut mint, &mut said).unwrap();
+        assert!(
+            matches!(
+                said.as_slice(),
+                [one] if one.kind == NormalizationKind::ChartSingularityVertex {
+                    found: SingularityFound::InsideEdge,
+                }
+            ),
+            "{said:?}"
+        );
+        let uses = &solid.faces[0].loops[0].uses;
+        assert_eq!(uses.len(), 3, "the arc is two edges now");
+        for u in &uses[1..] {
+            let spec = &solid.edges[&u.edge];
+            for (t, v) in [(spec.t0, spec.start), (spec.t1, spec.end)] {
+                let off = (spec.carrier.eval(t) - solid.vertices[&v]).norm();
+                assert!(off < 1e-9, "a half's end {t} stands {off} off its vertex");
+            }
+        }
+        let pole = solid.vertices[&solid.edges[&uses[1].edge].end];
+        assert!(
+            (pole - Point3::new(0.0, 0.0, 1.0)).norm() < 1e-12,
+            "{pole:?}"
+        );
+    }
+}

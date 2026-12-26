@@ -252,8 +252,17 @@ fn a_frustum_cut_parallel_to_a_generator_reads_back() {
 
 #[test]
 fn a_cone_cut_in_a_parabola_reads_back_with_its_apex_kept() {
-    let wall = beyond(0.5, generator());
-    round_trips_seamless("the cone", &common(&cone(), &wall), 1);
+    let native = common(&cone(), &beyond(0.5, generator()));
+    round_trips("the cone", &native);
+    let back = reads_back("the cone", &native, &seamless(&written(&native)), 1);
+    // The parabola's point nearest the apex, on the generator facing the
+    // cut's: the seam that import mints ends there.
+    let nearest = Point3::new(-0.25, 1.5, 0.0);
+    let off = back
+        .vertices()
+        .map(|(_, v)| back.get_point(v.point).unwrap().distance(nearest))
+        .fold(f64::INFINITY, f64::min);
+    assert!(off < 1e-8, "no vertex within {off} of the nearest point");
 }
 
 #[test]
