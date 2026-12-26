@@ -3393,8 +3393,7 @@ fn two_parts_of_one_lost_region_that_stand_apart_are_two_obstacles() {
 
 /// `h` and `g` are rods about one axis. `h` covers all of `g`'s top, and parts of
 /// `k`'s and `m`'s that stand 2 apart, each with an arc of the one rim. `a` lies
-/// on `m`'s part alone, so its walls are no divider's. The orders are two that
-/// merge the tops before `h` covers them and two that do not.
+/// on `m`'s part alone, so its walls are no divider's. Four of its orders.
 #[test]
 fn two_parts_with_arcs_of_one_rim_are_two_obstacles() {
     let (doc, ids, labels) = labelled(
@@ -3421,7 +3420,12 @@ fn two_parts_with_arcs_of_one_rim_are_two_obstacles() {
         (order.to_vec(), read_splits(&d, n, &labels))
     })
     .collect();
-    assert_right("arcs of one rim", &read, &[]);
+    let rim = || vec![w(&["h:curved+h:curved"])];
+    assert_right(
+        "arcs of one rim",
+        &read,
+        &[("k:z=2.00", rim()), ("k:z=2.00+m:z=2.00+n:z=2.00", rim())],
+    );
 }
 
 /// `a` lies apart from `t`, so the result of `t`'s step with it can be `a`
