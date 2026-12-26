@@ -602,6 +602,7 @@ fn stable_azimuth_as<T: Decide>(row: impl Names, y: T, x: T, start: T, band: Ban
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use geom_core::Real;
 
@@ -857,7 +858,10 @@ mod tests {
             on_the_line(&run, "a point at Interval");
             let hair = Interval::from_bounds(-1e-12, 1e-12);
             let (read, run) = detached(|| Azimuth::of(hair, hair).principal_in(window, band));
-            assert!(read.hi() - read.lo() > 6.28, "{window:?}: {read:?}");
+            assert!(
+                read.hi() - read.lo() > f64::tau() - 1e-12,
+                "{window:?}: {read:?}"
+            );
             on_the_line(&run, "a box in band");
             let (_, run) = detached(|| Azimuth::of(1e-12, -1e-12).principal_in(window, band));
             on_the_line(&run, "a member of it");
