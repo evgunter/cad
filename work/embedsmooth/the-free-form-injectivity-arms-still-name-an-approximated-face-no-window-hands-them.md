@@ -2,11 +2,13 @@
 id: the-free-form-injectivity-arms-still-name-an-approximated-face-no-window-hands-them
 kind: issue
 title: injective::by_kind's Nurbs | Approx arm and present's Spindle | Approx arm name an approximated face, which no window hands them since the window reads it as its fit
-status: dispatched
+status: closed
 opened: 2026-11-25
 priority: P4
 cost: E
 branch: embedsmooth/quick-deadarms
+closed: 2026-12-26
+pr: 11473
 ---
 
 
