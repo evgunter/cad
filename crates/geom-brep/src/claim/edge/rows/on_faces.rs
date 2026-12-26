@@ -328,25 +328,33 @@ fn nearest(q: Point3<f64>, e: &Edge, coarse: &[Point3<f64>]) -> (f64, f64) {
             .unwrap()
     };
     let best = near(0..=last);
-    // A closed edge's joint is both its ends: the nearer side of it.
-    let best = match best {
-        0 if (coarse[last] - coarse[0]).norm() < 1e-13 => near(1..=last - 1),
-        k if k == last && (coarse[last] - coarse[0]).norm() < 1e-13 => near(1..=last - 1),
-        k => k,
-    };
-    let (mut lo, mut hi) = (
-        best.saturating_sub(1) as f64 / last as f64,
-        (best + 1).min(last) as f64 / last as f64,
-    );
-    for _ in 0..70 {
-        let third = (hi - lo) / 3.0;
-        if gap(lo + third) < gap(hi - third) {
-            hi -= third;
-        } else {
-            lo += third;
+    let about = |best: usize| {
+        let (mut lo, mut hi) = (
+            best.saturating_sub(1) as f64 / last as f64,
+            (best + 1).min(last) as f64 / last as f64,
+        );
+        for _ in 0..70 {
+            let third = (hi - lo) / 3.0;
+            if gap(lo + third) < gap(hi - third) {
+                hi -= third;
+            } else {
+                lo += third;
+            }
         }
+        (0.5 * (lo + hi), gap(0.5 * (lo + hi)))
+    };
+    // A closed edge's joint is both its ends: the nearer side of it.
+    if (best == 0 || best == last) && (coarse[last] - coarse[0]).norm() < 1e-3 * coarse_step(coarse)
+    {
+        let [out, back] = [about(0), about(last)];
+        return if back.1 < out.1 { back } else { out };
     }
-    (0.5 * (lo + hi), gap(0.5 * (lo + hi)))
+    about(best)
+}
+
+/// How far apart the first two of an edge's stations are.
+fn coarse_step(coarse: &[Point3<f64>]) -> f64 {
+    (coarse[1] - coarse[0]).norm()
 }
 
 /// **On curved faces an answer is the edges' own**: the side is the one a
@@ -542,16 +550,16 @@ fn a_dip_that_ends_at_a_crease_is_read() {
 /// are meetings of it. Each has a side while the end stands within the
 /// band's zero of the plane: in the band, the ends are not asked to be one
 /// point. An end that stands in the band's gap off the plane is a meeting
-/// the crossing reading does not decide, and the departure from it refuses
-/// under that reading.
+/// the crossing reading does not decide, and the departure from it is read by
+/// a point known clear, the arc up to it on that side of the plane.
 #[test]
 fn a_nearly_closed_arc_departs_by_both_ends() {
-    use crate::curve_face::carrier_distance::{ANY_READING, DepartureRefusal, departed};
+    use crate::curve_face::carrier_distance::{ANY_READING, Departed, departed};
     let up = Vec3::unit_z();
     let floor = plane(Point3::origin(), up);
-    let mut refused = Vec::new();
+    let mut wrong = Vec::new();
     // At a gap of 50ε the arc's far end stands 2.5ε off the plane.
-    for (gap, in_gap) in [(0.0, false), (0.5, false), (5.0, false), (50.0, true)] {
+    for gap in [0.0, 0.5, 5.0, 50.0] {
         // A unit circle leaving the plane at 0.05.
         let (s, c) = 0.05f64.sin_cos();
         let ahead = Vec3::unit_x() * c + up * s;
@@ -566,18 +574,17 @@ fn a_nearly_closed_arc_departs_by_both_ends() {
         for from in [SpanEnd::Start, SpanEnd::Stop] {
             let span = crate::curve_pair::Span::new(&circle, params);
             let read = departed(ANY_READING, &span, from, &floor, band());
-            let wants_refusal = in_gap && from == SpanEnd::Stop;
-            let got = match read.as_ref().map_err(|undeparted| &undeparted.why) {
-                Ok(_) => !wants_refusal,
-                Err(DepartureRefusal::Cross(_)) => wants_refusal,
-                Err(_) => false,
+            // It climbs from its start, and comes back to its end from under.
+            let leaves = match from {
+                SpanEnd::Start => NonzeroSign::Positive,
+                SpanEnd::Stop => NonzeroSign::Negative,
             };
-            if !got {
-                refused.push(format!("gap {gap}ε, {from:?}: {read:?}"));
+            if !matches!(&read, Ok(Departed::Off { side, .. }) if *side == leaves) {
+                wrong.push(format!("gap {gap}ε, {from:?}: {read:?}"));
             }
         }
     }
-    assert!(refused.is_empty(), "{refused:#?}");
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// The torus of radii 2 and `small`, the left of `b` at the foot of the

@@ -602,7 +602,9 @@ promises. Here is how each is checked.
   no loop of a planar face crosses itself (`loop_crossing.rs`). Where a
   loop only touches itself, tier 3 hands the touch to the gate, which
   refuses it (`UnrecordedContact`) where no record of its two cells is
-  handed over. *Not yet*, on a spiric, spline or periodic edge: two cycles
+  handed over. A loop that runs along itself within the band's zero on two
+  curves is refused undecided: its corners do not say whether it crosses
+  along the run. *Not yet*, on a spiric, spline or periodic edge: two cycles
   that meet where neither has a vertex
   (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
   and a loop against itself

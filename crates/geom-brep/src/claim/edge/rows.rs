@@ -670,10 +670,11 @@ fn a_side_read_is_the_side_the_edges_stand_on() {
     }
 }
 
-/// **An edge in no plane of the other's refuses**, where neither has a
-/// wall.
+/// **Two edges in no common plane are read along the face**, where neither
+/// has a wall: the first bends down `y`, the second leaves up it and climbs
+/// off the face.
 #[test]
-fn two_splines_in_no_common_plane_refuse() {
+fn two_splines_in_no_common_plane_read_the_side_they_leave_on() {
     let (a, mut b) = (parabola(0.0, 1.0, 0.9), parabola(0.1, 0.5, 0.9));
     b.carrier = match b.carrier {
         Curve3::Nurbs(net) => {
@@ -683,11 +684,16 @@ fn two_splines_in_no_common_plane_refuse() {
         }
         other => other,
     };
-    let answer = read(&a, &b);
-    assert!(
-        matches!(answer, Err(EdgeSideRefusal::Unread(Unread::NoCommonPlane))),
-        "{answer:?}"
-    );
+    for (first, second, side) in [
+        (&a, &b, NonzeroSign::Negative),
+        (&b, &a, NonzeroSign::Positive),
+    ] {
+        let answer = read(first, second);
+        assert!(
+            matches!(&answer, Ok(EdgeSide::Clear(clear)) if clear.side() == side),
+            "{answer:?}"
+        );
+    }
 }
 
 /// A cubic beside a helix of the unit cylinder, from `(1, 0, 0)` at the angle `slope` over its rim.
@@ -758,26 +764,24 @@ fn two_rims_past_a_walls_reach_part_along_the_normal() {
 }
 
 /// **An edge that comes back beside the point is not read by how it
-/// leaves**: what is read about the point is a side of the whole edge only
-/// where the rest of it stays away.
+/// leaves**: a side is one of the whole edge only where the rest of it stays
+/// farther off than the foot. One comes back near the point down the wall's
+/// normal, and one along the first edge, to its other side.
 #[test]
 fn an_edge_that_comes_back_beside_the_point_has_no_side_by_how_it_leaves() {
     let first = on_the_shaft(0.3, 1e-5);
     let start = Point3::new(1.0, 0.0, 0.0);
-    let loops_to = |z: f64| {
+    let loops_by = |round: Vec3<f64>| {
         let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
         let out = start + Vec3::new(0.0, 1.0, 0.0);
-        let round = start + Vec3::new(-1.0, 0.0, 1.0);
-        net(
-            knots,
-            vec![start, out, round, start + Vec3::new(0.0, 0.0, z)],
-        )
+        let end = start + Vec3::new(0.0, 0.0, 1e-9);
+        net(knots, vec![start, out, start + round, end])
     };
-    let read = |z| read_on(&unit_cylinder(), Vec3::unit_x(), &first, &loops_to(z));
-    let away = read(1e-2);
+    let read = |round| read_on(&unit_cylinder(), Vec3::unit_x(), &first, &loops_by(round));
+    let away = read(Vec3::new(-1.0, 0.0, 1.0));
     assert!(matches!(away, Ok(EdgeSide::Clear(_))), "{away:?}");
-    let back = read(3e-6);
-    assert!(matches!(back, Err(EdgeSideRefusal::Unread(_))), "{back:?}");
+    let back = read(Vec3::new(0.0, 0.4f64.cos(), 0.4f64.sin()));
+    assert!(back.is_err(), "{back:?}");
 }
 
 /// **The claims a side holds**: the part runs from the point to the known
@@ -1019,4 +1023,16 @@ fn a_tight_rim_square_to_a_line_is_apart_by_its_radius() {
         assert!(matches!(read(10.2 * ZERO), Ok(EdgeSide::Apart)), "{turn}");
         assert!(read(9.9 * ZERO).is_err(), "{turn}");
     }
+}
+
+/// **A short edge square to a whole rim is apart from it by its own length**:
+/// the rim's first chord is nothing, and the edge is not halved with it.
+#[test]
+fn a_short_edge_square_to_a_whole_rim_is_apart_by_its_length() {
+    let rim = arc(std::f64::consts::FRAC_PI_2, 1.0, std::f64::consts::TAU);
+    let read = |length: f64| super::apart(&[line(0.0, length), rim.clone()], band());
+    for zeros in [10.2, 18.3, 1e3] {
+        assert!(matches!(read(zeros * ZERO), Ok(EdgeSide::Apart)), "{zeros}");
+    }
+    assert!(read(9.9 * ZERO).is_err());
 }

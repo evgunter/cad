@@ -2570,6 +2570,14 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "SliverSector/EdgesUnread",
+            R::SliverSector {
+                vertex,
+                face,
+                reading: topo::SectorReading::EdgesUnread,
+            },
+        ),
+        (
             "SliverSector/SideOfFaceUnproved",
             R::SliverSector {
                 vertex,

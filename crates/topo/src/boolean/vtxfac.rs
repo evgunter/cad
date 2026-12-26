@@ -829,23 +829,23 @@ struct ReadRun<T: geom_core::Real> {
     bends: [Option<GermBend<T::Value>>; 2],
 }
 
-/// **Whether a divider's side decides nothing**: divider `k` of the ring
-/// `sides` stands between two bounds decided off the face on opposite
+/// **A side for a divider whose own decides nothing**: divider `k` of the
+/// ring `sides` stands between two bounds decided off the face on opposite
 /// sides of it. The two sectors it parts are one face's, which crosses the
 /// pierced face once between those bounds wherever the divider stands, so
-/// either side of it is a true reading. Beside a bound that is itself
-/// `held`, on the face, or on the other neighbour's side, it is what says
-/// whether the face crosses at all.
-fn between_two_sides(sides: &[SideCode], held: &[usize], k: usize) -> bool {
+/// either side of it is a true reading, and it takes the one before it.
+/// `None` beside a bound that is itself `held`, on the face, or on the other
+/// neighbour's side: there the divider says whether the face crosses at all.
+fn between_two_sides(sides: &[SideCode], held: &[usize], k: usize) -> Option<SideCode> {
     let n = sides.len();
     let (before, after) = ((k + n - 1) % n, (k + 1) % n);
-    sides[k] != SideCode::On
-        && !held.contains(&before)
-        && !held.contains(&after)
-        && matches!(
-            (sides[before], sides[after]),
-            (SideCode::In, SideCode::Out) | (SideCode::Out, SideCode::In)
-        )
+    if held.contains(&before) || held.contains(&after) {
+        return None;
+    }
+    match (sides[before], sides[after]) {
+        (side @ SideCode::In, SideCode::Out) | (side @ SideCode::Out, SideCode::In) => Some(side),
+        _ => None,
+    }
 }
 
 /// Classifies `contact.vertex` (in the piercing body) against
@@ -1128,18 +1128,8 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             .map_err(super::sectors::NoCode::refusal),
             None => Ok(None),
         };
-        // A divider's side in the band is held as its direction's, uncharged
-        // for its bend, and stands where the bounds beside it need none
-        // ([`between_two_sides`]).
-        let (departs, uncharged) = match departs {
-            Err(why @ BooleanError::Escalated { .. }) if !s.end_edge() => {
-                unsided.push((k, why));
-                (None, true)
-            }
-            departs => (departs?, false),
-        };
         let unread = match departs {
-            None if !uncharged => s.curve(super::sectors::Which::End),
+            Ok(None) => s.curve(super::sectors::Which::End),
             _ => None,
         };
         let end_reach = s.end_reach.projected();
@@ -1151,7 +1141,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             super::sectors::bent_lever(datum.lever.within(end_reach.lever().length()), unread),
             crate::link::metric::Reading::plain(band),
         );
-        let side = match departs {
+        let side = departs.and_then(|departs| match departs {
             // The side is the departure's; a first-order tie of the
             // bound's direction with the face is kept, for the readers of
             // the tangency.
@@ -1167,13 +1157,23 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 super::sectors::unproved_bend(code, on.as_ref(), unread, band)?;
                 Ok((code, on))
             }),
-        };
+        });
         let (class, tie) = match side {
             Ok((code, on)) => (code, on.map(EntryTie::Tie)),
             Err(BooleanError::Escalated {
                 decision: super::BooleanDecision::ConicBend,
                 diag,
             }) => (SideCode::On, Some(EntryTie::Bend(diag))),
+            // A divider that reads no side is held, and takes a side of the
+            // bounds beside it where it needs none of its own
+            // ([`between_two_sides`]).
+            Err(
+                why @ (BooleanError::Escalated { .. }
+                | BooleanError::CurvedSectorSideUnsupported { .. }),
+            ) if !s.end_edge() => {
+                unsided.push((k, why));
+                (SideCode::On, None)
+            }
             Err(e) => return Err(e),
         };
         entries.push(Entry {
@@ -1187,9 +1187,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     let sides: Vec<SideCode> = entries.iter().map(|e| e.class).collect();
     let held: Vec<usize> = unsided.iter().map(|&(k, _)| k).collect();
     for (k, why) in unsided {
-        if !between_two_sides(&sides, &held, k) {
-            return Err(why);
-        }
+        entries[k].class = between_two_sides(&sides, &held, k).ok_or(why)?;
     }
 
     // Delta 2 (rule (a) analogue): coplanar sectors lump per Eq. 15.3.
@@ -4573,7 +4571,7 @@ mod tests {
     /// side says whether the face crosses at all.
     #[test]
     fn a_divider_is_held_only_between_two_decided_sides() {
-        for own in [In, Out] {
+        for own in [In, Out, On] {
             for (before, after, held, stands) in [
                 (In, Out, &[1_usize][..], true),
                 (Out, In, &[1], true),
@@ -4585,15 +4583,19 @@ mod tests {
                 (In, Out, &[1, 2], false),
             ] {
                 let got = super::between_two_sides(&[before, own, after, own], held, 1);
-                assert_eq!(got, stands, "{before:?} {own:?} {after:?}, held {held:?}");
+                let want = stands.then_some(before);
+                assert_eq!(got, want, "{before:?} {own:?} {after:?}, held {held:?}");
             }
         }
         // The ring closes: the last bound's neighbours are its first and
         // the one before it.
-        assert!(super::between_two_sides(&[In, Out, In], &[2], 2));
-        assert!(!super::between_two_sides(&[In, In, In, In], &[3], 3));
-        assert!(super::between_two_sides(&[In, Out, Out, In], &[3], 3));
-        assert!(!super::between_two_sides(&[In, On, Out], &[1], 1));
+        assert_eq!(super::between_two_sides(&[In, Out, In], &[2], 2), Some(Out));
+        assert_eq!(super::between_two_sides(&[In, In, In, In], &[3], 3), None);
+        assert_eq!(
+            super::between_two_sides(&[In, Out, Out, In], &[3], 3),
+            Some(Out)
+        );
+        assert_eq!(super::between_two_sides(&[In, On, Out], &[1], 1), Some(In));
     }
 
     /// **The pierces of one face at one point are one class, tied by the

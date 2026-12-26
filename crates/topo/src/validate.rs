@@ -402,7 +402,7 @@ use std::borrow::Cow;
 
 use geom::Surface;
 
-use geom_brep::claim::corner::{Holds, corner_holds};
+use geom_brep::claim::corner::{Bound, Holds, corner_holds};
 use geom_brep::claim::edge::{EdgeRun, EdgeSideRefusal, FaceAt, Unread};
 use geom_brep::recourse::{
     ReadAt, Reading, Refused, RefusedArm, RefusedSide, SizedDecision, SizedPass, Standing,
@@ -11132,6 +11132,8 @@ fn pinch_corners_at<T: geom_brep::ScalarLanes>(
             }
             Ok(false) | Err(SectorUnread::RefusedTie | SectorUnread::Side(Unread::OneBound)) => {}
             Err(SectorUnread::Escalated(source)) => return Err(escalated(vertex)(source)),
+            // [`Sector::holds`] reads a side along a bound as on it.
+            Err(SectorUnread::Unsided) => {}
             Err(SectorUnread::Side(why)) => {
                 return Err(ValidationError::PinchCornerUnread { face, vertex, why });
             }
@@ -11209,6 +11211,9 @@ pub(crate) enum SectorUnread {
     RefusedTie,
     /// What was not read of a side, no number lying in the band.
     Side(Unread),
+    /// A side runs along the sector's bound on another curve, and which way
+    /// the loop crosses the run, if it does, is not read.
+    Unsided,
 }
 
 impl<T: geom_brep::ScalarLanes> Sector<T> {
@@ -11216,7 +11221,6 @@ impl<T: geom_brep::ScalarLanes> Sector<T> {
     /// the one reading of a face's boundary crossing itself
     /// ([`corner_holds`]). A side of the sector itself is on its bound,
     /// and so is one that runs along its bound or stands over it.
-    /// `refused` are the ties tier 3 refused.
     ///
     /// # Errors
     ///
@@ -11229,8 +11233,27 @@ impl<T: geom_brep::ScalarLanes> Sector<T> {
         refused: &[(VertexKey, [EdgeKey; 2])],
         band: Band,
     ) -> Result<bool, SectorUnread> {
+        Ok(self
+            .bound_beside(side, face, refused, band)?
+            .is_ok_and(|inside| inside))
+    }
+
+    /// **Whether this sector of `face` holds `side`**, inside or out, or the
+    /// edge of its bound that `side` runs along or stands over. `refused` are
+    /// the ties tier 3 refused.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::holds`]'.
+    pub(crate) fn bound_beside(
+        &self,
+        side: &CornerSide<T>,
+        face: FaceAt<'_, T>,
+        refused: &[(VertexKey, [EdgeKey; 2])],
+        band: Band,
+    ) -> Result<Result<bool, EdgeKey>, SectorUnread> {
         if self.bounded_by(side) {
-            return Ok(false);
+            return Ok(Ok(false));
         }
         let [out, back] = &self.sides;
         let read = [out.1, back.1, side.1];
@@ -11238,8 +11261,12 @@ impl<T: geom_brep::ScalarLanes> Sector<T> {
             self.cell == crate::Cell::Vertex(*v) && tie.iter().all(|e| read.contains(e))
         });
         match corner_holds(&side.2, [&out.2, &back.2], face, band) {
-            Ok(Holds::In) => Ok(true),
-            Ok(Holds::Out | Holds::Along(_) | Holds::Over(_)) => Ok(false),
+            Ok(Holds::In) => Ok(Ok(true)),
+            Ok(Holds::Out) => Ok(Ok(false)),
+            Ok(Holds::Along(bound) | Holds::Over(bound)) => Ok(Err(match bound {
+                Bound::First => out.1,
+                Bound::Second => back.1,
+            })),
             Ok(Holds::OneBound) => Err(SectorUnread::Side(Unread::OneBound)),
             Err(_) if tie_refused => Err(SectorUnread::RefusedTie),
             Err(EdgeSideRefusal::InBand(source)) => Err(SectorUnread::Escalated(source)),

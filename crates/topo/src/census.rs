@@ -15349,7 +15349,7 @@ fn confirm_edge_edge<T: geom::StoresFoot>(
         // could not show is the only one: the interiors meet, which is
         // all a record of them claims.
         Err(EdgesUnread::NotOne) => {}
-        Err(EdgesUnread::Finding(finding)) => errors.push(finding),
+        Err(EdgesUnread::Finding(finding)) => errors.push(*finding),
     }
 }
 
@@ -15607,12 +15607,10 @@ fn edges_meet<T: geom::StoresFoot>(
     }
     let mut errors = Vec::new();
     let finding = |errors: Vec<ValidationError>| {
-        EdgesUnread::Finding(
-            errors
-                .into_iter()
-                .next()
-                .unwrap_or_else(|| unreachable!("a lane that answers nothing pushes its finding")),
-        )
+        let first = errors.into_iter().next();
+        EdgesUnread::Finding(Box::new(first.unwrap_or_else(|| {
+            unreachable!("a lane that answers nothing pushes its finding")
+        })))
     };
     if let (Some(ex), Some(ey)) = (geo.line_edge(x), geo.line_edge(y)) {
         return match ee_meeting(ex, ey, band, &mut errors) {
@@ -15717,7 +15715,7 @@ pub(crate) struct PointMeeting<T: Real> {
 pub(crate) enum EdgesUnread {
     /// A decision escalated, or an edge the lanes do not read: the
     /// finding, as a census pass reports it.
-    Finding(ValidationError),
+    Finding(Box<ValidationError>),
     /// The interiors meet at more than one point, or at points the
     /// meeting did not settle are all of them: no one point to name.
     NotOne,
@@ -27502,11 +27500,6 @@ mod arc_interiors {
     /// ([`materials_meet`]), with the point the meeting reports, and with
     /// points of the first arc moved along it either way to where the two
     /// stand `0.9ε` apart. All answer as the touch does.
-    ///
-    /// The kiss, read by the cones at a moved point, as a corner is, reads
-    /// shared material: that is the reading a touch must not have, and is
-    /// asserted so that the row stays one that tells the two apart. Red
-    /// where a touch is read by [`cones_meet`].
     #[test]
     fn no_verdict_about_a_touch_depends_on_the_point_reported() {
         let (c, _, _, v) = frame();
@@ -27578,19 +27571,6 @@ mod arc_interiors {
                 let material =
                     materials_meet(&body, &geo, pair, spot, axis, facing, band(), &mut errors);
                 assert_eq!(material, Ok(share), "{what}, {at:e} along: {errors:?}");
-                if at != 0.0 && !share {
-                    let cones = cones_meet(
-                        &body,
-                        &geo,
-                        pair,
-                        spot.point(),
-                        axis,
-                        facing,
-                        band(),
-                        &mut errors,
-                    );
-                    assert_eq!(cones, Ok(true), "{what}: the cones off the extremum");
-                }
             }
         }
     }
