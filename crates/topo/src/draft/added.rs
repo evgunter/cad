@@ -10,7 +10,7 @@
 //! is in that solid whole or not at all, so a place in the cell says which.
 //! Every changed face is flat. A curved face of the other solid parts
 //! nothing: it is left out where it is certified clear of the added material,
-//! and elsewhere a place that is in both is looked for.
+//! and elsewhere the cell is halved, some times over, for a place in both.
 //!
 //! Where nothing certain is read the pair is said undecided. A cell that only
 //! touches is no overlap: the gate's reading of the cells the draft made
@@ -169,12 +169,6 @@ impl<'b, T: crate::props::CertifiedPolicy> Solids<'b, T> {
             was => is.zip(was).map(|_| true),
         }
     }
-
-    /// Whether the place is certainly in the added material and in the other
-    /// solid.
-    fn share(&self, at: [f64; 3]) -> bool {
-        self.holds(&self.other, at) == Some(true) && self.adds(at) == Some(true)
-    }
 }
 
 /// One drafted solid against one other.
@@ -186,11 +180,8 @@ struct Pair<'r, T: Real> {
     band: Band,
 }
 
-/// A curved face of the other solid, with its cover where it has one.
-struct Round<T: Real> {
-    face: FaceKey,
-    cover: Option<geom::cover::Cover<T>>,
-}
+/// A curved face of the other solid, by its cover where it has one.
+struct Round<T: Real>(Option<geom::cover::Cover<T>>);
 
 /// The faces that may part the box, or be entered by it.
 struct Faces<T: Real> {
@@ -271,11 +262,11 @@ impl<'r, T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'r,
             match flat(after, face) {
                 Some(flat) => other.push(flat),
                 None if self.clear_of_the_added(face) => {}
-                None => round.push(Round {
-                    face,
+                None => {
                     // cover-reader: prunes — a curved face whose cover is past a side of a cell is not looked for in it; a bigger cover leaves the pair undecided, never clear
-                    cover: crate::cover::face_cover(after, face, self.band).ok(),
-                }),
+                    let cover = crate::cover::face_cover(after, face, self.band);
+                    round.push(Round(cover.ok()));
+                }
             }
         }
         Faces {
@@ -310,9 +301,14 @@ impl<'r, T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'r,
         }
         let at = centre(&corners);
         // Whole on one side of a solid, the cell is where any place of it that
-        // reads is.
+        // reads is: the middle, or one between it and a corner where the middle
+        // is on a face that bounds nothing in the cell.
         let whole = |first: Option<bool>, holds: &dyn Fn([f64; 3]) -> Option<bool>| {
-            first.or_else(|| toward(&corners, at).find_map(holds))
+            let mut between = corners.iter().map(|&x| {
+                let x = middle(x);
+                core::array::from_fn(|k| 0.5 * (x[k] + at[k]))
+            });
+            first.or_else(|| between.find_map(holds))
         };
         let solids = &self.solids;
         let enters = |flat: &FlatFace<T>, solid| {
@@ -349,70 +345,15 @@ impl<'r, T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'r,
         }
         if let Some(sheet) = cell.parting(faces) {
             Read::Parted(cell.cut(sheet))
-        } else if !cell.round.is_empty() {
-            self.look(cell, &faces.round, &corners, at)
+        } else if !cell.round.is_empty() && cell.halved < HALVINGS {
+            // The blend looks along the straight edges of a flat face for a
+            // place in a round band. Here the material is flat and the other
+            // face round, with no such edge, so the cell is halved instead.
+            cell.halved += 1;
+            Read::Parted(cell.cut(halving(&corners, at)))
         } else {
-            let mut places = toward(&corners, at);
-            places
-                .find(|&x| solids.share(x))
-                .map_or(Read::Undecided(at), Read::Shared)
+            Read::Undecided(at)
         }
-    }
-
-    /// What a cell says that no flat face enters and curved ones of the other
-    /// solid do: a place in both that is found in it, or halves of it.
-    ///
-    /// The blend's search runs along the straight edges of a flat face through
-    /// a round band (`sweep`'s `blend/reach/beside.rs`). Here the material is
-    /// flat and the other face round, so there is no such edge to run along.
-    fn look(
-        &self,
-        cell: Cell<T>,
-        round: &[Round<T>],
-        corners: &[Point3<T>],
-        at: [f64; 3],
-    ) -> Read<T> {
-        if cell.halved == 0 {
-            let near = cell.round.iter().flat_map(|&k| self.places_on(&round[k]));
-            let near = near.flat_map(|x| {
-                let steps = NEAR.into_iter().flat_map(|s| [s, -s]);
-                steps.map(move |s| between(x, at, s))
-            });
-            let mut places = toward(corners, at).chain(near);
-            if let Some(at) = places.find(|&x| self.solids.share(x)) {
-                return Read::Shared(at);
-            }
-        }
-        if cell.halved == HALVINGS {
-            return Read::Undecided(at);
-        }
-        let halved = cell.halved + 1;
-        Read::Parted(
-            cell.cut(halving(corners, at))
-                .map(|part| Cell { halved, ..part }),
-        )
-    }
-
-    /// Places on a curved face: its vertices, its crests and the middles of
-    /// its edges.
-    fn places_on(&self, round: &Round<T>) -> Vec<[f64; 3]> {
-        let (_, after) = self.bodies;
-        let corners = vertices_of(after, round.face);
-        let mut on: Vec<Point3<T>> = corners.into_iter().map(|v| point_at(after, v)).collect();
-        // cover-reader: examines — the crests are places to look at, each decided where it is read
-        on.extend(crate::cover::face_extreme_points(
-            after, round.face, self.band,
-        ));
-        for (_, cycle) in after.proven_face(round.face).cycles() {
-            for he in cycle {
-                let edge = after.get_half_edge(he).map(|h| h.edge);
-                if let Some(curve) = edge.and_then(|e| after.stored_curve(e).ok()) {
-                    let (t0, t1) = curve.params();
-                    on.push(curve.carrier().eval(geom::mid_param(t0, t1)));
-                }
-            }
-        }
-        on.into_iter().map(middle).collect()
     }
 
     /// The drafted wall that put material at `at`: the one that turned over
@@ -548,7 +489,7 @@ impl<T: geom_core::Bounds> Cell<T> {
 impl<T: geom_core::Bounds> Round<T> {
     /// Whether the face may come deeper than `set` into `region`.
     fn enters(&self, region: &FlatRegion<T>, set: T) -> bool {
-        self.cover.as_ref().is_none_or(|cover| {
+        self.0.as_ref().is_none_or(|cover| {
             region
                 .sides
                 .iter()
@@ -560,7 +501,7 @@ impl<T: geom_core::Bounds> Round<T> {
 /// How often a cell that curved faces enter is halved in search of a place in
 /// both solids: a recorded run dial, and past it the cell is said undecided.
 // work-bound: cap — says the pair undecided
-const HALVINGS: u32 = 6;
+const HALVINGS: u32 = 9;
 
 /// The plane through `at` across the longest side of the box of `corners`.
 fn halving<T: geom_core::Bounds>(corners: &[Point3<T>], at: [f64; 3]) -> Sheet<T> {
@@ -584,25 +525,6 @@ fn halving<T: geom_core::Bounds>(corners: &[Point3<T>], at: [f64; 3]) -> Sheet<T
         normal,
         axes,
     }
-}
-
-/// How far from a place on a boundary toward the inside of a cell the places
-/// looked at stand, of the whole way: the solids meet in a hair of the cell
-/// or in much of it.
-const NEAR: [f64; 3] = [1.0 / 1024.0, 1.0 / 32.0, 0.25];
-
-/// The place `s` of the way from `a` to `b`.
-fn between(a: [f64; 3], b: [f64; 3], s: f64) -> [f64; 3] {
-    core::array::from_fn(|k| a[k] + (b[k] - a[k]) * s)
-}
-
-/// Places from each corner of a cell toward `at`, a place inside it.
-fn toward<T: geom_core::Bounds>(
-    corners: &[Point3<T>],
-    at: [f64; 3],
-) -> impl Iterator<Item = [f64; 3]> + '_ {
-    let corners = corners.iter().map(|&corner| middle(corner));
-    corners.flat_map(move |corner| NEAR.map(|s| between(corner, at, s)))
 }
 
 /// The mean of the corners' places, which is inside their hull.

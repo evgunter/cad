@@ -196,6 +196,18 @@ fn an_island_in_a_pocket_is_read_against_its_walls() {
     }
 }
 
+/// **A tube whole in the wedge**: its middle is in neither its wall nor any
+/// flat face, and no face of it comes near one that the draft changed.
+#[test]
+fn a_tube_whole_in_the_wedge_is_found() {
+    let round = |r: f64, z: f64, h: f64| {
+        let at = Point2::new(4.35, 1.5);
+        sweep::test_support::cylinder_of_arcs_at(3, r, at, z, h, tol())
+    };
+    let tube = less(round(0.1, 1.5, 0.3), round(0.08, 1.0, 1.0));
+    assert_eq!(said(&leaned_at::<f64>(&[tube], 0.5)), Said::Overlap);
+}
+
 /// **A round neighbour**: a ball deep in the wedge, one the wall reaches,
 /// one clear of it, and one that holds the wedge.
 #[test]
@@ -338,6 +350,59 @@ fn a_finding_names_its_wall_and_the_face_beside_it() {
             assert_eq!(out.made.overlaps, [want], "{x:?} {y:?}");
         }
     }
+}
+
+/// **A finding names its wall where the walls' planes do not tell**: two
+/// prongs that end on one plane, both drafted, with a post by one; and a plate
+/// on one wall's old plane, too thin to say on which side of it, which leaves
+/// open whether the wall turned over it.
+#[test]
+fn a_finding_names_the_wall_by_its_place_and_by_its_planes() {
+    let slot = || boxed((2.0, 5.0), (1.0, 2.0), (-1.0, 3.0));
+    let pronged = || less(block::<f64>(), slot());
+    let post = boxed((4.7, 7.0), (2.2, 2.8), (0.5, 3.5));
+    let operand = beside::<f64>(&[pronged(), post]).body;
+    let ends = all_facing::<f64>(&operand, [1.0, 0.0, 0.0], [4.0, 0.0, 0.0]);
+    let by = |wall: FaceKey| {
+        let corners = operand.face(wall).unwrap();
+        let vertices = operand.vertices().filter(|&(v, _)| {
+            let faces = operand.faces_of_vertex(v).unwrap();
+            faces.contains(&corners.key())
+        });
+        vertices.fold(f64::INFINITY, |y, (_, v)| {
+            y.min(operand.get_point(v.point).unwrap().y)
+        })
+    };
+    assert_eq!(ends.len(), 2, "each prong's end is a face");
+    let want = *ends.iter().find(|&&wall| by(wall) > 1.5).unwrap();
+    let plate = boxed((4.0, 4.0 + 20.0 * tol().eps()), (1.0, 2.0), (1.0, 1.8));
+    let plated = beside::<f64>(&[block(), plate]).body;
+    let left = facing::<f64>(&plated, [-1.0, 0.0, 0.0], [0.0, 0.0, 0.0]);
+    let on_it = right::<f64>(&plated);
+    for (body, walls, want, says) in [
+        (&operand, [ends[0], ends[1]], want, Said::Overlap),
+        (&plated, [left, on_it], on_it, Said::Undecided),
+    ] {
+        for walls in [walls, [walls[1], walls[0]]] {
+            let out = drafted::<f64>(body, &walls, from_level(0.0, -(0.5_f64.atan())));
+            assert_eq!(said(&out.made), says, "{:?}", out.made);
+            let pairs = [out.made.overlaps, out.made.undecided].concat();
+            assert_eq!(pairs.len(), 1);
+            assert_eq!(pairs[0].added, want, "{walls:?}");
+        }
+    }
+}
+
+/// **A face that the draft leaves and that runs through a cell's middle bounds
+/// nothing in it**: a box half in the upper step of an L, about the middle of
+/// the step's wall, whose lower end is drafted away from it.
+#[test]
+fn a_box_about_a_wall_the_draft_leaves_is_clear() {
+    let step = || boxed((2.0, 5.0), (-1.0, 4.0), (1.0, 3.0));
+    let about = boxed((1.5, 2.5), (1.0, 2.0), (1.25, 1.75));
+    let operand = beside::<f64>(&[less(block(), step()), about]).body;
+    let out = drafted::<f64>(&operand, &[right::<f64>(&operand)], from_level(0.0, -0.4));
+    assert_eq!(said(&out.made), Said::Clear, "{:?}", out.made);
 }
 
 /// **A plate as thin as the band, inside the wedge, does not go unsaid**: free
