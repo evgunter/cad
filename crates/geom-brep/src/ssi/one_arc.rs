@@ -1036,7 +1036,9 @@ pub(crate) fn refuses_an_end<'p, T: CertifiedBounds>(
 ///   box at an end of the chain ([`super::certify::ChartWindow::node`]),
 ///   whose claim is the node's own reading and whose arc ends at the
 ///   node, the carrier's end.
-/// - **Consecutive windows:** their pieces meet ([`link`]).
+/// - **Consecutive windows:** their pieces meet ([`link`]), the last's
+///   and the first's too where the carrier closes ([`closes`]) and its
+///   image closes in the chart, unless either is a node's box.
 /// - **The carrier's ends:** the first window's piece reaches the
 ///   carrier's start, the last window's its end ([`reaches_end`]).
 ///
@@ -1109,14 +1111,23 @@ pub(crate) fn one_arc<'p, T: CertifiedBounds>(
         }
         other => other?,
     };
-    for k in 1..windows.len() {
-        let overlap = meet(clipped[k - 1], clipped[k]).ok_or(Shortfall::Undecided)?;
-        let (w, e) = windows[k - 1];
+    let n = windows.len() - 1;
+    // A closed carrier whose image runs from one side of the chart to
+    // another, across a wall's own seam, has end windows that do not hold
+    // each other's ends.
+    let closed = closes(ends)
+        && !(windows[0].0.node || windows[n].0.node)
+        && clipped[n].holds(start.0)
+        && clipped[0].holds(end.0);
+    let closing = (n > 0 && closed).then_some((n, 0));
+    for (j, k) in (1..=n).map(|k| (k - 1, k)).chain(closing) {
+        let overlap = meet(clipped[j], clipped[k]).ok_or(Shortfall::Undecided)?;
+        let (w, e) = windows[j];
         link(
             boxes,
             partner,
             (domain, &readers, band.zero()),
-            (pieces[k - 1], pieces[k]),
+            (pieces[j], pieces[k]),
             overlap,
             (chart_point(pcurve, w.ends.1), e),
         )?;
@@ -1722,6 +1733,13 @@ pub(crate) fn dominant_axis(e: [f64; 3]) -> usize {
     }
 }
 
+/// **Whether a carrier whose ends these enclose may close**: they are not
+/// read apart. An open carrier so short of closing owes the closing link
+/// too, which only refuses more.
+fn closes([start, end]: [Box3; 2]) -> bool {
+    !start.definitely_disjoint(end)
+}
+
 /// One end of an ℝ³ chain ([`one_arc_r3`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum ChainEnd {
@@ -1749,6 +1767,8 @@ pub(crate) enum ChainEnd {
 /// - **Consecutive boxes:** they share their piece where a boundary
 ///   solution of either lies in the other, which then holds it too; a
 ///   box beside a node's cube has a boundary solution in the cube.
+/// - **A closed carrier** ([`closes`]): the last box and the first are
+///   consecutive too, so the arc closes.
 /// - **The carrier's ends:** the first box's piece reaches the carrier's
 ///   start, the last box's its end ([`r3_reaches_end`]), where `ends`
 ///   holds each end's point and the axis the carrier runs most along
@@ -1757,7 +1777,7 @@ pub(crate) enum ChainEnd {
 /// # Errors
 ///
 /// The first [`Shortfall`] met, boxes in order, then links in order,
-/// then the start and the end.
+/// the closing one last, then the start and the end.
 pub(crate) fn one_arc_r3<T: CertifiedBounds>(
     s1: &Surface<T>,
     s2: &Surface<T>,
@@ -1796,13 +1816,16 @@ pub(crate) fn one_arc_r3<T: CertifiedBounds>(
             None => return Err(Shortfall::Undecided),
         }
     }
-    (1..cut.len()).try_for_each(|k| {
+    let closed = matches!(ends, [ChainEnd::At(a, _), ChainEnd::At(b, _)] if closes([a, b]));
+    let closing = (n > 0 && closed).then_some((n, 0));
+    let mut links = (1..cut.len()).map(|k| (k - 1, k)).chain(closing);
+    links.try_for_each(|(j, k)| {
         let into = |from: usize, to: usize| roots[from].iter().any(|q| q.contained_in(cut[to]));
-        let shared = match (node(k - 1), node(k)) {
+        let shared = match (node(j), node(k)) {
             (true, true) => false,
-            (false, true) => into(k - 1, k),
-            (true, false) => into(k, k - 1),
-            (false, false) => into(k - 1, k) || into(k, k - 1),
+            (false, true) => into(j, k),
+            (true, false) => into(k, j),
+            (false, false) => into(j, k) || into(k, j),
         };
         if shared {
             Ok(())
@@ -2645,6 +2668,64 @@ mod tests {
                 1e-9
             ),
             Err(Shortfall::Unlinked)
+        );
+    }
+
+    /// **A closed chain's last box must share its piece with its first**
+    /// ([`one_arc_r3`]): the unit circle of
+    /// `two_boxes_on_two_arcs_do_not_link`, in eight boxes of an eighth of
+    /// a turn from angle zero. Where the first and the last stop
+    /// `10⁻¹⁰` m short of it on either side, both reach the carrier's ends
+    /// within ε and no point is in both, so the chain is one arc for a
+    /// carrier stopping `10⁻¹⁰` m short too and not for a closed one.
+    /// Where they overlap there, it is one for both.
+    #[test]
+    fn a_closed_chains_last_box_links_to_its_first() {
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let sphere = Surface::Sphere {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(3.0, geom_core::Tol::witness()),
+        };
+        let z0 = 8.0f64.sqrt();
+        let chain = |past: f64| -> Vec<Box3> {
+            let (n, pad) = (8, 0.02);
+            (0..n)
+                .map(|k| {
+                    let at = |k: i32| (f64::from(k) * core::f64::consts::FRAC_PI_4).sin_cos();
+                    let ((s0, c0), (s1, c1)) = (at(k), at(k + 1));
+                    let mut y = (s0.min(s1) - pad, s0.max(s1) + pad);
+                    if k == 0 {
+                        y.0 = -past;
+                    }
+                    if k == n - 1 {
+                        y.1 = past;
+                    }
+                    let x = (c0.min(c1) - pad, c0.max(c1) + pad);
+                    bx(x, y, (z0 - pad, z0 + pad))
+                })
+                .collect()
+        };
+        let read = |past: f64, closed: bool| {
+            let end = |y: f64| ChainEnd::At(Box3::point_of(Point3::new(1.0, y, z0)), 1);
+            let short = if closed { 0.0 } else { 1e-10 };
+            one_arc_r3(
+                &cylinder,
+                &sphere,
+                (&chain(past), None),
+                [end(short), end(-short)],
+                1e-9,
+            )
+        };
+        assert_eq!(read(0.02, true), Ok(()), "overlapping, closed");
+        assert_eq!(read(0.02, false), Ok(()), "overlapping, open");
+        assert_eq!(read(-1e-10, false), Ok(()), "apart, open");
+        assert_eq!(
+            read(-1e-10, true),
+            Err(Shortfall::Unlinked),
+            "apart, closed"
         );
     }
 
