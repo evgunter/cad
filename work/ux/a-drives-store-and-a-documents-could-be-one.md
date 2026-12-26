@@ -25,3 +25,18 @@ What does differ is where a refusal is kept and the type of a claim
 
 **Repair shape.** One store, whose owner says what stays and whether an asker
 may wait.
+
+## Read 2026-12-26 (nothing run)
+
+Are the three differences all of them? Two more turned up in the code, and
+both are rules of an owner rather than of a key:
+- the document's store counts versions of one node (`AT_ONCE`, two) and tells a
+  third to wait (`Working::OnOthers`, `eval/kept.rs`). A drive's leaves ask for
+  many versions of one node at once, one a box. That is the third difference
+  seen from the other side: "may not wait" has to switch this count off too, as
+  `RunOf::Trial` already does.
+- a drive's leaf that finds a slot claimed works the result out itself and
+  does not publish it, and in a debug build it is compared with the holder's
+  (`Duplicate`, `eval/store.rs`).
+So `RunOf::Trial` is likely the nearest thing the document's store has to a
+drive's leaf: not counted, and held by a handle (`Stay`) until its owner lets go.

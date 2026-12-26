@@ -7,7 +7,7 @@ opened: 2026-12-26
 priority: P1
 cost: H
 parent: the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to
-blocked_on: [one-fillet-verb-draws-every-piece-at-its-own-step, arc-onto-names-its-arrival-direction-in-its-target, the-entry-is-one-value-start-p]
+blocked_on: [one-fillet-verb-draws-every-piece-at-its-own-step, arc-onto-names-its-arrival-direction-in-its-target, the-entry-is-one-value-start-p, which-crossing-a-fillet-rounds-where-its-sides-meet-twice]
 ---
 
 A cut of `the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to`, stacked on `one-fillet-verb-draws-every-piece-at-its-own-step` and landing with it.
@@ -30,6 +30,18 @@ A cut of `the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to`, sta
 - The names README, the guide, the north-star audit and `pncad.pyi`
   change with it. A far-end side is named `{fillet, RunOut}`.
 - `a-close-to-start-lists-a-leg-it-never-draws` closes here.
+- **What kept the working name out of a document goes** (PR 11378):
+  `Verb::is_offered` and its readers, and `NoStepForVerb`. The step gets
+  its place in the document, the viewer and Python.
+- **The outlines that a fillet's corner moves**: 12 in `profile`'s tests,
+  one in the viewer's, `docs/GUIDE.md`'s two arc examples, the tour's
+  rocker and the Python north star. PR 11378's body lists them. Each
+  takes the spelling that
+  `which-crossing-a-fillet-rounds-where-its-sides-meet-twice` decides, and
+  a test holds where the fillet ends and not only the vertex count.
+- **One `Bearing` and one `Pose`**: this unit's and `arc_onto`'s
+  (PR 11501) are the same types. Keep `arc_onto`'s. Look again then at
+  whether an arrival needs its typed, stored and form spellings all three.
 
 **Done when** a grep for each deleted name finds none, and every
 re-blessed golden is listed with what moved.
@@ -37,3 +49,18 @@ re-blessed golden is listed with what moved.
 Review: single, full. The claims to falsify are that no caller's geometry
 moved unexplained, and that each deleted name is gone and not renamed.
 Difficulty L.
+
+## Shared with SELFREF
+
+- **Points.** `selfref/point2-argument` makes each point argument of a
+  stored step one `Point2` variable. The points of the stored `fillet`
+  (`ends_at`, `center`, `via`, a pose's point) become the same kind.
+  Whichever lands second merges the other.
+- **The seam fillet** is `Line::ends_at` the entry with the arrival mark
+  (`StartArrivesTangent`), and `Line::along` never closes (Ev, PR 11422).
+  Every seam fillet is respelled so.
+- **`Start` in the document.** SELFREF replaces the stored `Start` target
+  by a read of the entry
+  (`work/selfref/a-profile-program-refers-to-its-entry-and-its-own-copy.md`).
+  Until that lands, the stored `fillet` says `Start` in the form that the
+  other stored targets have, and brings no form of its own.

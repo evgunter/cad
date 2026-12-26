@@ -51,3 +51,17 @@ Measured by BOXFINISH's copy-out comparison (`topo::copy_out`, branch `boxfinish
 What to decide: drop the locus at a remap that reverses the pair (the next read derives it, as it does today), or carry it only where the order is kept.
 
 `EdgeCurve::carried` clones the certificate now, locus included, rather than writing `locus: None` (2026-12-24). The locus still holds the support it was derived over, so a moved edge's next read derives it again, as this row says.
+
+## Read 2026-12-26 (nothing run)
+
+
+The merged finding (a remap that reverses the pair keeps a certificate no read
+accepts) no longer holds. `LocusCertificate::reads` is gone;
+`LocusCertificate::covers` (`crates/geom-brep/src/locus_certificate.rs`) takes
+the two surfaces "in either order", and `EdgeCurve::recertify`'s doc says check
+6 reads the kept locus where it covers the edge. So
+`EdgeCurve::try_with_remapped_surfaces`, which clones the certificate, keeps one
+that is still read, and "What to decide" there has nothing left to decide.
+The first finding stands: `EdgeCurve::carried` clones the certificate over the
+mapped carrier, and `covers` compares carrier and surfaces by value, so a moved
+edge's certificate still does not cover it. What is left is the move alone.

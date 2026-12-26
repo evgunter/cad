@@ -143,7 +143,7 @@ use geom_core::spline::{KnotVector, RingRefinement, split_restrict};
 use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{
     Band, Bounds, CertifiedBounds, CertifiedEnclosure, Decide, Decided, Ends, Indeterminate,
-    Interval, Margin, Real, Sign, SpanLocate as _, Vec3,
+    Interval, Margin, Real, SettledSign, Sign, SpanLocate as _, Vec3,
 };
 
 use crate::carrier_net::SpanParam;
@@ -1065,15 +1065,15 @@ fn chart_composite(
 /// answers it.
 fn limb_verdict(
     limb: SsiLimb,
-    decided: Result<Decided, Indeterminate>,
+    decided: Result<impl Into<SettledSign>, Indeterminate>,
     definite: impl FnOnce() -> RefusedResidual,
     at: &mut Refused,
 ) -> Result<(), SsiError> {
-    match decided {
-        Ok(Decided {
+    match decided.map(Into::into) {
+        Ok(SettledSign {
             sign: Sign::Zero, ..
         }) => Ok(()),
-        Ok(Decided { margin, .. }) => {
+        Ok(SettledSign { margin, .. }) => {
             at.refusal = Some(LimbRefusal {
                 limb,
                 margin,
@@ -1106,7 +1106,7 @@ fn miss_verdict(
 ) -> Result<(), SsiError> {
     let decided = match decided {
         Ok(Miss::NotShown) => return Ok(()),
-        Ok(Miss::Shown(margin)) => Ok(Decided {
+        Ok(Miss::Shown(margin)) => Ok(SettledSign {
             sign: Sign::Positive,
             margin,
         }),
@@ -3462,9 +3462,23 @@ pub(crate) const PAIR_TUBE_BOXES: usize = 16;
 /// spans: both are fitted on the carrier's own parameter, so their spans
 /// are one list.
 pub(crate) fn pair_tube_chain<T: geom_core::CertifiedBounds>(
+    pcurves: (&NurbsCurve2<T>, &NurbsCurve2<T>),
+    pads: PairPads,
+) -> Option<Vec<(super::four::Box4, f64)>> {
+    Some(
+        pair_tube_windows(pcurves, pads)?
+            .into_iter()
+            .map(|(x, (from, to))| (x, geom::mid_param(from, to)))
+            .collect(),
+    )
+}
+
+/// [`pair_tube_chain`]'s boxes, each with the parameter range of its run.
+#[allow(clippy::type_complexity)] // (box, range)
+pub(crate) fn pair_tube_windows<T: geom_core::CertifiedBounds>(
     (pa, pb): (&NurbsCurve2<T>, &NurbsCurve2<T>),
     (pad_a, pad_b): PairPads,
-) -> Option<Vec<(super::four::Box4, f64)>> {
+) -> Option<Vec<(super::four::Box4, (f64, f64))>> {
     let wa = span_windows(pa, pad_a)?;
     let wb = span_windows(pb, pad_b)?;
     if wa.len() != wb.len() || wa.is_empty() || wa.iter().zip(&wb).any(|(a, b)| a.ends != b.ends) {
@@ -3491,8 +3505,7 @@ pub(crate) fn pair_tube_chain<T: geom_core::CertifiedBounds>(
             _ => chain.push((b, ends)),
         }
     }
-    let boxed = |(b, (t0, t1))| (b, geom::mid_param(t0, t1));
-    Some(chain.into_iter().map(boxed).collect())
+    Some(chain)
 }
 
 /// Each of `spans`' run, by its index along the curve, no more than
@@ -5970,7 +5983,13 @@ mod tests {
             Ok(()) => None,
             Err(other) => panic!("not the tube's refusal: {other}"),
         };
-        let zero = |margin| Some(Refused::Zero(Classified { margin, band }));
+        let zero = |margin| {
+            Some(Refused::Zero(Classified {
+                margin,
+                band,
+                predicate: super::SectionLimbRead::TubeTransversalityStraddleEnd.erased(),
+            }))
+        };
         let clear = |lo, hi| Clearance::Clear(Interval::from_bounds(lo, hi));
         let sliver = Clearance::Straddles(Interval::from_bounds(-1e-10, 2.5e-10));
         for (clearance, arm, levered) in [

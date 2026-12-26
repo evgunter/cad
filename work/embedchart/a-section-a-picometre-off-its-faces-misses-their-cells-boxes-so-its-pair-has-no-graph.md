@@ -92,3 +92,22 @@ Before either change it was refused at 1e-5 and 5e-6.
 
 Not done here: none of the bodies in the table above was read again, so the
 row stays open. `graph_run`'s own call of `edge_piece` is as it was.
+
+## Read 2026-12-26 (nothing run)
+
+- Question: may the boxes be widened by the section's own error without a
+  soundness cost? In `crates/topo/src/injective.rs`, `graph_pieces` hands
+  `edge_piece` the two images' boxes (`px.whole()`, `py.whole()`) as they
+  are, and `edge_piece`'s `meets` compares them by `overlap`, with no slack.
+- `edge_piece`'s own work-bound note says that a wider piece "can only
+  withhold a certificate", and `graph_pieces` already grows the piece after
+  the search (the fold over `along.ending`), before the root, the slope and
+  the signs are read. So boxes widened for the search alone would likely
+  move no sign, only lengthen the piece.
+- That covers both shapes in the finding: no piece (`None` at the `?`), and
+  a piece shorter than a curve's parameters. For the second,
+  `misses_by_a_rounding` is the gate that says no, on `chart_slack`.
+- `edge_piece` has a second caller, which passes one image (`&[image]`), so
+  a change inside it reaches that reader too. Its needs were not read.
+- Next step: which certified bound of the edge to widen by, and what the
+  longer piece costs the slope at a small cell.

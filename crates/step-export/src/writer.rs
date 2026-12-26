@@ -24,24 +24,9 @@ use topo::{
 };
 
 use crate::real::fmt_real;
+use crate::spiric::spiric_export_spline;
 use crate::{SharedIds, StepExportError, StepOptions, quoted};
 use geom_core::Tol;
-
-/// The node-count ceiling of the spiric export lane
-/// (`Writer::spiric_spline`): the largest number of cubic node
-/// intervals the writer will spend before refusing typed. A cap rather
-/// than an unbounded search because a file whose one curve carries a
-/// thousand spans is already past the point where an approximation is
-/// the right answer, and a runaway loop is not a tolerance report.
-const SPIRIC_MAX_NODES: usize = 1024;
-
-/// The node-count FLOOR of the spiric export lane: a cubic
-/// interpolation needs `degree + 1` points, so four node intervals
-/// (five points) is the smallest schedule there is. Named beside the
-/// cap because the two together are the window the search walks, and
-/// because the floor's own bound is what a very loose `uncertainty_m`
-/// buys (`Writer::spiric_spline`'s docs).
-const SPIRIC_MIN_NODES: usize = 4;
 
 /// `found`, which a finished body holds: its gate refuses a body with a
 /// key that does not resolve or a loop that does not close (tier 1), and
@@ -66,8 +51,8 @@ struct Writer<'a> {
     next_id: u64,
     data: String,
     shared: SharedIds,
-    /// The run's length tolerance — the budget the spiric lane's
-    /// node-count schedule spends (`edge_curve`'s `Spiric` arm).
+    /// The file's stated uncertainty, which a spiric's spline is
+    /// certified within a quarter of (`edge_curve`'s `Spiric` arm).
     eps: f64,
     /// The worst spiric approximation bound emitted so far, in metres;
     /// `None` until a spiric edge is written. The header states it
@@ -112,110 +97,6 @@ fn run_length_knots(
         values.push_str(&fmt_real(value, context)?);
     }
     Ok((mults, values))
-}
-
-/// The **export-only** cubic interpolating spline of a spiric over
-/// `[t0, t1]`, with the bound it is certified to, in metres.
-///
-/// # The construction
-///
-/// The interpolation parameters are the carrier's own `v` samples,
-/// NORMALIZED: `geom::NurbsCurve3::interpolate_with_params` takes
-/// a clamped `0 → 1` parameterization and refuses any other, so
-/// the spline's parameter is `τ = (v − t₀)/(t₁ − t₀)` rather than
-/// `v` itself. What that contract is for survives the rescaling
-/// intact — the samples are the carrier's, node for node, so
-/// `D(τ) = spline(τ) − P(v(τ))` vanishes at every node and the
-/// spline is an affine reparameterization of the one a
-/// `v`-parameterized fit would produce.
-///
-/// On a node interval of width `h = 1/n` in `τ`, a function
-/// vanishing at both ends satisfies `sup|D| ≤ h²·sup|D″|/8`, and
-/// `sup|D″| ≤ M_s + M_P·Δt²` with `M_P = sup‖P″‖` in closed form
-/// ([`geom::spiric_curvature_sup`], per radian squared) carried
-/// into `τ` by the chain rule, `Δt = t₁ − t₀`, and
-/// `M_s = sup‖spline″‖` from the control-net difference hull
-/// ([`geom::nonrational_second_derivative_sup`], already in `τ`).
-/// Both terms are curve-side only: no surface operand enters, so
-/// none of the torus's missing metres conversion is needed to
-/// state this bound.
-///
-/// # The schedule
-///
-/// The node count is the **least power of two** whose bound is
-/// `≤ ε/4` — the quarter keeps a re-imported spline off the margin
-/// of the 9-sample `carrier_on_surface_*` gate that adopts it —
-/// searched from [`SPIRIC_MIN_NODES`] (the cubic's own minimum) up
-/// to [`SPIRIC_MAX_NODES`]. Past the cap the arm refuses typed
-/// rather than emitting a curve the file's own sentence would
-/// misstate.
-///
-/// **There is a floor as well as a cap, and it is the one a loose
-/// tolerance meets.** At four intervals this fixture's bound is
-/// `3.3e-1` m, so an `uncertainty_m` of, say, `1e9` is "met" by a
-/// 33 cm approximation — true as a bound and useless as a
-/// statement. The arm does not silently accept that: the search
-/// starts at the floor and the FILE states the bound the floor
-/// actually achieved, never the tolerance that was asked for, so
-/// the number a reader holds the document to is the one the
-/// geometry earned.
-///
-/// # Errors
-///
-/// [`StepExportError::UnsupportedCurve`] when no admissible node
-/// count under the cap meets the bound, or when the fit itself
-/// refuses.
-#[allow(clippy::too_many_arguments)]
-pub fn spiric_export_spline(
-    eps: f64,
-    carrier: &Curve3<f64>,
-    edge_key: EdgeKey,
-    t0: f64,
-    t1: f64,
-    major: f64,
-    minor: f64,
-    offset: f64,
-) -> Result<(geom::NurbsCurve3<f64>, f64), StepExportError> {
-    let curvature = geom::spiric_curvature_sup(major, minor, offset);
-    if !curvature.is_finite() {
-        return Err(StepExportError::UnsupportedCurve {
-            edge: edge_key,
-            kind: "spiric: the kind's curvature bound is not finite (off-regime carrier)",
-        });
-    }
-    let dt = t1 - t0;
-    let mut nodes = SPIRIC_MIN_NODES;
-    while nodes <= SPIRIC_MAX_NODES {
-        #[allow(clippy::cast_precision_loss)]
-        let n = nodes as f64;
-        #[allow(clippy::cast_precision_loss)]
-        let params: Vec<f64> = (0..=nodes).map(|i| i as f64 / n).collect();
-        let points: Vec<Point3<f64>> = params.iter().map(|f| carrier.eval(t0 + dt * f)).collect();
-        let Ok(spline) = geom::NurbsCurve3::interpolate_with_params(&points, 3, &params) else {
-            return Err(StepExportError::UnsupportedCurve {
-                edge: edge_key,
-                kind: "spiric: the export-only cubic interpolation refused",
-            });
-        };
-        // A structure the hull cannot license is not a tolerance
-        // question: it is a spline this lane should not have
-        // built, and the search stops rather than doubling into it.
-        let m_s = geom::nonrational_second_derivative_sup(&spline).map_err(|_| {
-            StepExportError::UnsupportedCurve {
-                edge: edge_key,
-                kind: "spiric: the export-only cubic's second-derivative hull states no bound",
-            }
-        })?;
-        let bound = (m_s + curvature * dt.powi(2)) / (8.0 * n.powi(2));
-        if bound.is_finite() && bound <= eps / 4.0 {
-            return Ok((spline, bound));
-        }
-        nodes *= 2;
-    }
-    Err(StepExportError::UnsupportedCurve {
-        edge: edge_key,
-        kind: "spiric: export tolerance not met",
-    })
 }
 
 impl<'a> Writer<'a> {
@@ -421,19 +302,9 @@ impl<'a> Writer<'a> {
             // genus 1, so no rational parameterization of it exists —
             // and its export is therefore the one APPROXIMATION this
             // writer emits, at a bound the FILE states.
-            Curve3::Spiric { ring, offset, .. } => {
-                let major_radius = ring.major_radius();
-                let minor_radius = ring.minor_radius();
-                let (t0, t1) = certified_curve(edge).params();
-                let (spline, bound) = self.spiric_spline(
-                    carrier,
-                    edge_key,
-                    t0,
-                    t1,
-                    major_radius,
-                    minor_radius,
-                    offset,
-                )?;
+            Curve3::Spiric { .. } => {
+                let span = certified_curve(edge).params();
+                let (spline, bound) = spiric_export_spline(self.eps, carrier, edge_key, span)?;
                 self.spiric_bound = Some(match self.spiric_bound {
                     None => bound,
                     Some(worst) => worst.max(bound),
@@ -459,22 +330,6 @@ impl<'a> Writer<'a> {
         let id = self.emit(&format!("EDGE_CURVE('', #{start}, #{end}, #{curve}, .T.)"));
         self.shared.edge_curves.insert(edge_key, id);
         Ok(id)
-    }
-
-    /// [`spiric_export_spline`] with this writer's own budget — the
-    /// one place the writer's `Curve3::Spiric` arm spends it.
-    #[allow(clippy::too_many_arguments)]
-    fn spiric_spline(
-        &self,
-        carrier: &Curve3<f64>,
-        edge_key: EdgeKey,
-        t0: f64,
-        t1: f64,
-        major: f64,
-        minor: f64,
-        offset: f64,
-    ) -> Result<(geom::NurbsCurve3<f64>, f64), StepExportError> {
-        spiric_export_spline(self.eps, carrier, edge_key, t0, t1, major, minor, offset)
     }
 
     /// `B_SPLINE_CURVE_WITH_KNOTS` for a validated kernel NURBS
@@ -854,6 +709,14 @@ impl<'a> Writer<'a> {
             // conversation (AP214 has OFFSET_SURFACE); until it
             // happens, the refusal is the truthful export.
             Surface::Approx(_) => {
+                return Err(StepExportError::UnsupportedSurface {
+                    face: face_key,
+                    kind: surface.kind().name(),
+                });
+            }
+            // AP214 has no spheroid; its twin is a `SURFACE_OF_REVOLUTION`
+            // of an ellipse arc, whose printer is not written yet.
+            Surface::Spheroid { .. } => {
                 return Err(StepExportError::UnsupportedSurface {
                     face: face_key,
                     kind: surface.kind().name(),
