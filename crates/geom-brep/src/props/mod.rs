@@ -549,8 +549,8 @@ pub enum PropsError {
     ///
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     Unimplemented,
-    /// A face on an analytic kind whose area and volume no lane measures
-    /// yet ([`crate::unbuilt_kind`]). The face is valid.
+    /// A face on an analytic kind that no lane measures at its shape: a
+    /// spheroid's that is no iso rectangle of its chart. The face is valid.
     ///
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     KindUnbuilt {
@@ -661,7 +661,8 @@ pub enum PropsError {
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     NappeSpanning,
-    /// A sphere face (`curved::sphere_face`) fails a premise of its
+    /// A sphere face (`curved::sphere_face`), or a spheroid's read on its
+    /// sphere (`curved::spheroid`), fails a premise of its
     /// Gauss–Bonnet closed form: an edge not a circle on the sphere,
     /// a loop that does not close, a cusp, or a degenerate area.
     /// Name-only, as [`Self::NotIsoRectangle`]: `what` is the deciding
@@ -1031,7 +1032,8 @@ impl PropsError {
             ),
             Self::KindUnbuilt { kind } => write!(
                 f,
-                "a {} face's area and volume are not measured yet; the face is valid. {}",
+                "the area and volume of a {} face of this shape are not measured yet; the \
+                 face is valid. {}",
                 kind.word(),
                 geom_core::NOT_YET_ENDING
             ),
@@ -1057,9 +1059,9 @@ impl PropsError {
             ),
             Self::SphereLoop { what } => write!(
                 f,
-                "a sphere face's boundary does not bound a region of its sphere ({what}). \
-                 Recourse: state its edges as circles ON the sphere, meeting end to end with \
-                 no cusp, around an area short of the whole sphere"
+                "a sphere or spheroid face's boundary does not bound a region of its surface \
+                 ({what}). Recourse: state its edges as sections ON the surface, meeting end \
+                 to end with no cusp, around an area short of the whole surface"
             ),
             Self::ConeLoop { what } => write!(
                 f,
@@ -1089,13 +1091,13 @@ impl PropsError {
             ),
             Self::SenseContradicted => write!(
                 f,
-                "a sphere face's orientation sense contradicts the side its boundary encodes: \
-                 either the face is inside-out, or it holds a pole of its sphere in its \
-                 interior, which import must make a vertex of the face{defect}"
+                "a sphere or spheroid face's orientation sense contradicts the side its \
+                 boundary encodes: either the face is inside-out, or it holds a pole of its \
+                 surface in its interior, which import must make a vertex of the face{defect}"
             ),
             Self::SenseInverted => write!(
                 f,
-                "a sphere face with holes is inside-out: its orientation sense contradicts \
+                "a sphere or spheroid face with holes is inside-out: its orientation sense contradicts \
                  the side of its boundary that has positive area{defect}"
             ),
             Self::RingWoundWithFace => write!(
@@ -1298,22 +1300,6 @@ pub fn first_by_coordinates<T: Decide>(p: Point3<T>, q: Point3<T>) -> Option<boo
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-
-    /// **Whether a spheroid is closed is not read as "no"**: its measures
-    /// are unbuilt, and the refusal names the kind.
-    #[test]
-    fn a_spheroids_closure_refuses_by_its_kind() {
-        let s = geom::Surface::Spheroid {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radii: geom::SpheroidRadii::<f64>::fixture(2.0, 0.5, geom_core::Tol::witness()),
-        };
-        assert!(matches!(
-            closed_surface(&s),
-            Err(PropsError::KindUnbuilt {
-                kind: geom::SurfaceKind::Spheroid
-            })
-        ));
-    }
 
     fn line_edge(a: Point3<f64>, b: Point3<f64>) -> LoopEdge<f64> {
         let d = b - a;

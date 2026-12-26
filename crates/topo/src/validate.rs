@@ -4782,18 +4782,18 @@ pub(crate) fn classify_mass_props(
             // bit, or a chart pole inside the face): stored data that is
             // wrong.
             P::SphereLoop { .. } => reading(
-                "a sphere face's boundary does not bound a region of its sphere",
+                "a sphere or spheroid face's boundary does not bound a region of its surface",
                 defect_ending(at).into(),
                 source.refusal(),
             ),
             P::SenseContradicted => reading(
-                "a sphere face is inside-out against its own boundary, or holds a pole of \
-                 its sphere inside it",
+                "a sphere or spheroid face is inside-out against its own boundary, or holds a \
+                 pole of its surface inside it",
                 defect_ending(at).into(),
                 source.refusal(),
             ),
             P::SenseInverted => reading(
-                "a sphere face with holes is inside-out against its own boundary",
+                "a sphere or spheroid face with holes is inside-out against its own boundary",
                 defect_ending(at).into(),
                 source.refusal(),
             ),
