@@ -5,7 +5,7 @@ title: A shell whose moved loop runs clear of the old edge refuses with "There i
 status: open
 opened: 2026-12-26
 priority: P2
-cost: S
+cost: E
 refs: [a-shell-whose-inset-slides-a-seam-past-a-corner-or-an-edge-refuses]
 ---
 
