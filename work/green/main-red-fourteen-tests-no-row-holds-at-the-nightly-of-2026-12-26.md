@@ -13,6 +13,7 @@ nightly before it (51731502766, at 977a256b55); these fourteen of the 52 have
 no open row that a search for the test's name finds. The rest have one. "Newly" is against that one nightly; no earlier one was compared.
 
 - `a_body_on_a_rods_cap_glues_as_its_rim_reads::a_corner_in_band_far_off_leaves_the_walls_side_read` (eps 1E-06): `crates/sweep/tests/a_body_on_a_rods_cap_glues_as_its_rim_reads.rs:704`
+  Also red at the default ε on main `1d391bbb00`: four `topo::LinkRead::Wedge` escalations are left open, each at a margin of 2.36e-9.
 - `a_part_turn_of_a_spindle_capped_frustum_finishes_at_home::a_part_turn_of_a_spindle_capped_frustum_finishes_with_its_share_of_the_volume` (eps least): `crates/sweep/tests/a_part_turn_of_a_spindle_capped_frustum_finishes_at_home.rs`
 - `a_ray_past_an_arc_leaves_no_belly_open::a_rod_two_long_and_a_quarter_ball_leave_nothing_open` (eps least): `crates/sweep/tests/a_ray_past_an_arc_leaves_no_belly_open.rs:75:5`
 - `a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_read_on_a_later_aim_certifies_with_the_door_shut_or_open` (eps 1E-06, eps default, eps least): `crates/editor-core/tests/a_tilted_cut_read_on_a_later_aim_certifies_whole.rs`
