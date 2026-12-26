@@ -222,7 +222,9 @@ fn on_the_far_side() -> Spot {
 /// The body that meets the sphere face in one loop at a [`Spot`].
 #[derive(Clone, Copy, Debug)]
 enum Partner {
-    /// The brick up to the section's plane.
+    /// The brick up to the section's plane. It shows that the op builds, and
+    /// not where the cut ends: a cut run on past the nearest boundary
+    /// closes as well, and [`Self::Ball`] is what refuses it.
     UpTo,
     /// A ball about a point outside, its seam away from the section.
     Ball,
