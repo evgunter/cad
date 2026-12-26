@@ -2136,13 +2136,13 @@ fn explore<T: Decide>(
 /// does not turn on how far its cover halved, which a box and its member
 /// may differ in.
 ///
-/// No comparison of two margins' values picks a piece, but two choices of
-/// what to record rest on what is decided at this run's parameters: whether
+/// No comparison of two margins' values picks a piece, but one choice of
+/// what to record rests on what is decided at this run's parameters: whether
 /// the one decision of all the pieces is reached, or the first piece's is
-/// recorded in its place; and which of a touch's factors decides it first.
-/// So the record is one expression at every parameter where those two come
-/// out alike, and two builds they come out differently for record different
-/// margins.
+/// recorded in its place. So a crossing's record is one expression at every
+/// parameter where that comes out alike, and two builds it comes out
+/// differently for record different margins. A touch's is its answer alone
+/// ([`touch`]), whichever piece and factor decide it.
 ///
 /// # Errors
 ///
