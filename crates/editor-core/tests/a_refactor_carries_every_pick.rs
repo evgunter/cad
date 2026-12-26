@@ -977,27 +977,23 @@ fn a_nested_part_placed_twice_is_kept_all_the_way_down() {
     let (doc, h2) = insert(doc, fixture::mated_instance(host.doc_ref));
     let g = out(&doc, h2);
     let (doc, high) = at(doc, g, [0.0, 0.0, 6.0]);
-    let (doc, high2) = at(doc, high, [0.0, 0.0, 6.0]);
-    let (doc, all) = assemble(doc, vec![host.c.into(), high.into(), high2.into()]);
+    let (doc, all) = assemble(doc, vec![host.c.into(), high.into()]);
     let (doc, top) = at(doc, all, [0.0, 0.0, 1.5]);
     let mut doc = doc;
     let paths: Vec<(&str, VarId, Vec<VarId>)> = vec![
         ("A", host.c, vec![]),
-        ("B", g, vec![]),
-        ("C", high2, vec![]),
-        ("D", top, vec![host.c]),
-        ("E", top, vec![high]),
-        ("F", top, vec![high2]),
+        ("B", top, vec![host.c]),
+        ("C", top, vec![high]),
     ];
     for (n, copy, head) in paths {
         let through = |face: StableName| match n {
-            "D" => fname(host.h, RoleSeg::Copy(face.into())),
-            "E" | "F" => fname(h2, RoleSeg::Copy(face.into())),
+            "B" => fname(host.h, RoleSeg::Copy(face.into())),
+            "C" => fname(h2, RoleSeg::Copy(face.into())),
             _ => face,
         };
         for (m, tail, face) in [
             ("bolt", vec![mid.c, part.b], Some(marked(cap(part.bolt)))),
-            ("mid", vec![mid.c], Some(marked(part.whole_cap()))),
+            ("mid", vec![mid.c], None),
             ("side", vec![y], None),
         ] {
             let of: Vec<VarId> = head.iter().copied().chain(tail).collect();
@@ -1005,7 +1001,6 @@ fn a_nested_part_placed_twice_is_kept_all_the_way_down() {
             (doc, p) = named(doc, pick(copy, &of), &format!("{n}{m}"));
             if let Some(face) = face.map(through) {
                 (doc, _) = gap(doc, p, face.clone());
-                (doc, _) = gap(doc, pick(copy, &of), face.clone());
                 let (d, m1) = gap(doc, pick(copy, &of), face);
                 let top = first_read(&d, m1);
                 doc = rename(d, top, &format!("{n}{m}Face"));

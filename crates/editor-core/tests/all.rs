@@ -1237,6 +1237,8 @@ mod a_block_clear_of_a_cube_certifies_whole;
 mod a_boolean_over_a_wide_box_leaves_its_nominals_record_interval;
 #[path = "a_corpus_variable_moved_alone_certifies_interval.rs"]
 mod a_corpus_variable_moved_alone_certifies_interval;
+#[path = "a_refactor_carries_every_pick.rs"]
+mod a_refactor_carries_every_pick;
 #[path = "a_turned_lofts_sensitivity.rs"]
 mod a_turned_lofts_sensitivity;
 #[path = "a_wrapped_lofts_names_stay_where_they_were.rs"]
@@ -1247,5 +1249,3 @@ mod review_10701_b;
 mod review_10701_b_time;
 #[path = "two_bodies_on_one_plane_that_never_touch_are_never_glued.rs"]
 mod two_bodies_on_one_plane_that_never_touch_are_never_glued;
-#[path = "a_refactor_carries_every_pick.rs"]
-mod a_refactor_carries_every_pick;
