@@ -116,3 +116,8 @@ its last note). As the walls are splines, so the fact's reading has to take
 a spline's jet, and `injective` needs a separator between two carriers that
 have no closed form. The quadric midway between them (`injective/quadric.rs`)
 is one, read today across a shared edge alone.
+
+## Read 2026-12-26 (nothing run)
+
+Has any half of the ruling landed on main? Not in the embedding question: `injective::pencil` still documents reading κ itself, along one direction (the bisector of the two arcs), and `injective::arc_pencil` still calls `tied_vertex::parting_along`, the stopgap that goes with this unit. The build is on PR 10175 (`embedgate/tied-faces`), by the note of today on `two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact`.
+For the review of it: that row says that the spline case is refused today in `tangent_sheets` (`injective.rs`), which is a third place in the embedding question that needs the fact, beside the two pencils named above.

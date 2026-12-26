@@ -49,6 +49,17 @@ length and return. At the default ε the loft builds. At 1e-6 each is
 refused `MixedStations::Turn { sign: false }`, a crossing beside a touch
 (`sweep`'s `degree1_loft_slabs::an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_creased_seams`).
 
+## Read 2026-12-26 (nothing run)
+
+Where is a dip told from a turn? Nowhere, but one place holds what it takes. `decide_cover`
+(`crates/geom-brep/src/contact.rs`) sorts the decided pieces and returns `Contact::Mixed` at the first two
+neighbours whose classes differ, with `sign: false` for a crossing beside a touch. It does not look at the
+piece after the touch, so "crossing, touch, crossing of the same sign" and "crossing, then touch to the
+end" give the same answer. The whole ordered list `read` is in hand there, so the shape of the dip can be
+seen without another walk. What is not in hand is the lean across it: `PieceRead::Touching` carries no
+bound, and the bound the rule needs (nowhere the other way by more than ε) would have to be asked of the
+touching pieces.
+
 ## Closed
 
 PR 10403: a crease is read from two lengths of the whole edge, so a dip within

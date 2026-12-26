@@ -43,3 +43,15 @@ the tool's own keys. The cut is then named, with one set of names in every
 order of the parts, and the *Not yet* in `[topo.cut-material]` comes out.
 The rows that pin the refusal read `PARTS_MEET` in the test file above, and
 turn over to the names.
+
+## Read 2026-12-26 (nothing run)
+
+Still so in the code. `Through` (`crates/topo/src/boolean/material.rs`) has no
+field for a step's `edge_classes`; `crossings` holds cells alone, with no sense.
+`Through::restate` only re-keys the cut's own rows, and `Through::vertex` hands a
+minted point back under its material key.
+The refusal `fused_tool_point` has two sites in `senses_at` (`emit_topo.rs`): a
+class row whose edge reads `OperandEdge::Unread`, and a tool edge classed on one
+side of the vertex only. The second is likely this row's, since each rim ends at
+the point in the fused tool. A cure that carries classes must pass both
+`Through::of` (several steps) and `Through::absorb` (several fused groups).

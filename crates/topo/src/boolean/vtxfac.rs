@@ -4155,7 +4155,7 @@ const fn one_sheeted(kind: geom::SurfaceKind) -> bool {
     match kind {
         // Each is embedded; a torus of this kind is a ring's, whose tube
         // stays off the axis.
-        K::Plane | K::Cylinder | K::Sphere | K::Torus => true,
+        K::Plane | K::Cylinder | K::Sphere | K::Spheroid | K::Torus => true,
         // The double cone, whose two nappes meet at the apex.
         K::Cone => false,
         // A horn's two ends meet at its one apex, and the kind does not say
@@ -5727,6 +5727,7 @@ mod tests {
             arm: geom_core::test_support::fixture_lever(40.0),
             reach: DividerReach::Without(NoReach::CutWithoutFarSide),
             bend: Some(Vec3::new(0.0, 0.0, 0.0)),
+            run: None,
         };
         let got = octant_reads(
             [
@@ -7160,3 +7161,7 @@ mod vtxfac_review_rows;
 #[cfg(test)]
 #[path = "vtxfac_held_carrier_rows.rs"]
 mod vtxfac_held_carrier_rows;
+
+#[cfg(test)]
+#[path = "vtxfac_tied_solids_rows.rs"]
+mod vtxfac_tied_solids_rows;

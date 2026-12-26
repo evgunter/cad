@@ -44,7 +44,7 @@ already covers the point, and put that statement at the site.
 
 ## Evidence (ONEHOME, PR 6327, 2026-11-02)
 
-The circle's on-carrier check is now one foot (`Curve3::foot`): `Foot::on_carrier` decides it (rows `curve_carrier_*`, not `bool_contact_arc`, which is retired), and the foot's azimuth on the branch about the span's middle (`Span::branch`) is the split parameter. `point_on_circle` is gone. Extending the check to an ellipse is now a widening of that `if let` to the ellipse arm, with its foot's parameter in place of `param_near`'s unit-image anomaly; the period guard the row asks for is still owed.
+The circle's on-carrier check is now one foot (`Curve3::foot`): `Foot::on_carrier` decides it (rows `curve_carrier_*`, not `bool_contact_arc`, which is retired), and the foot's azimuth on the turn about the span's middle (`Span::turn_about_middle`) is the split parameter. `point_on_circle` is gone. Extending the check to an ellipse is now a widening of that `if let` to the ellipse arm, with its foot's parameter in place of `param_near`'s unit-image anomaly; the period guard the row asks for is still owed.
 
 ## Merged from boolean-param-near-sites-take-ellipse-edges-with-no-operand-reaching-them
 
@@ -94,4 +94,4 @@ edge is an ellipse.
 
 ## What is left (2026-12-24)
 
-The period half is done: a span's turn is decided where the edge is certified (`SpanTurn`), and `Span::branch` reads it. The on-carrier check in `split_other_at_point` is still asked of a circle alone, and an ellipse still goes through `param_near`. The fix is the ellipse's own foot (`Curve3::foot`), which also cures the thin-ellipse refusal measured above. `carrier_cross.rs` no longer reads `param_near`; it is read today in `boolean/reduce.rs`, `boolean/overlap.rs` and `boolean/fate.rs`.
+The period half is done: a span's turn is decided where the edge is certified (`SpanTurn`), and `Span::turn_about_middle` reads it. The on-carrier check in `split_other_at_point` is still asked of a circle alone, and an ellipse still goes through `param_near`. The fix is the ellipse's own foot (`Curve3::foot`), which also cures the thin-ellipse refusal measured above. `carrier_cross.rs` no longer reads `param_near`; it is read today in `boolean/reduce.rs`, `boolean/overlap.rs` and `boolean/fate.rs`.
