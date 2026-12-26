@@ -1309,6 +1309,68 @@ mod cover_rows {
         assert!(on(2.0, &[(-1.0, 3.0, 0.0)]), "past both its ends");
     }
 
+    /// A spline over `0..1` from the origin a metre along `x`, or against
+    /// it (`way`), a tenth of ε off the axis at most. Where it is `hooked`
+    /// it leaves the origin the other way, by a hook a tenth of ε long.
+    fn bristle<T: geom_core::Real>(way: f64, hooked: bool) -> Curve3<T> {
+        let h = 0.1 * Tol::witness().eps();
+        let first = if hooked { -h } else { h };
+        let points = [(0.0, 0.0), (first, 0.0), (first, h), (0.5, h), (1.0, 0.0)];
+        let knots = [0.0, 0.0, 0.0, 2.0 * h, 4.0 * h, 1.0, 1.0, 1.0];
+        let f = T::from_f64;
+        let points = points.map(|(x, y)| Point3::new(f(way * x), f(y), f(0.0)));
+        let knots = geom_core::spline::KnotVector::clamped(knots.to_vec(), 2).unwrap();
+        let curve = geom::NurbsCurve3::new(knots, points.to_vec(), vec![T::one(); 5]).unwrap();
+        Curve3::Nurbs(std::sync::Arc::new(curve))
+    }
+
+    /// **The way a run goes is where it goes, and not its slope at its
+    /// end**: a spline within a tenth of ε of the line it is fitted to may
+    /// leave its end backward. On the edge or on the run beside it, that
+    /// neither uncovers an edge nor covers the stretch past a run that
+    /// stops. Red where the way is the sign of the two slopes.
+    #[test]
+    fn a_hooked_run_goes_the_way_its_places_do() {
+        fn rows<T: geom::StoresFoot>() {
+            type Run<'a, T> = (&'a Curve3<T>, (f64, f64));
+            let f = T::from_f64;
+            let on = |own: Run<'_, T>, run: Run<'_, T>| {
+                let span = |(c, (a, b)): Run<'_, T>| (Span::new(c, (f(a), f(b))), None);
+                super::runs_cover(span(own), &[span(run)], band())
+            };
+            let axis = line();
+            let mut wrong = Vec::new();
+            for hooked in [false, true] {
+                let (ahead, against) = (bristle(1.0, hooked), bristle(-1.0, hooked));
+                let slope = ahead.deriv(f(0.0)).x;
+                assert_eq!(slope.structure_positive(), !hooked);
+                for (what, run) in [
+                    ("as it is", (&against, (0.0, 1.0))),
+                    ("run back", (&against.reversed(), (-1.0, 0.0))),
+                ] {
+                    for (own, want) in [((-1.0, 0.0), true), ((-1.0, 1.0), false)] {
+                        let got = on((&axis, own), run);
+                        if got != Ok(want) {
+                            wrong.push(format!("{what}, hooked {hooked}, over {own:?}: {got:?}"));
+                        }
+                    }
+                }
+                for (what, own, run) in [
+                    ("the run", (&axis, (0.0, 1.0)), (&ahead, (0.0, 1.0))),
+                    ("the edge", (&ahead, (0.0, 1.0)), (&axis, (0.0, 1.0))),
+                ] {
+                    let got = on(own, run);
+                    if got != Ok(true) {
+                        wrong.push(format!("{what} hooked {hooked}: {got:?}"));
+                    }
+                }
+            }
+            assert!(wrong.is_empty(), "{wrong:#?}");
+        }
+        rows::<f64>();
+        rows::<Interval>();
+    }
+
     /// On a whole turn, a run across the place where the parameters start again goes on from a stop of a
     /// greater parameter. Red where "goes on past" compares the parameters.
     #[test]

@@ -158,6 +158,7 @@ at_each_scalar! {
     a_slit_parts_from_itself_by_less_than_a_movement => parts_f64, parts_interval, parts_dual;
     a_slit_on_an_ellipse_is_the_gates => ellipse_slit_f64, ellipse_slit_interval, ellipse_slit_dual;
     a_slit_on_a_spline_is_refused_at_its_tips_too => spline_slit_f64, spline_slit_interval, spline_slit_dual;
+    a_slit_on_a_hooked_spline_is_the_gates => hooked_slit_f64, hooked_slit_interval, hooked_slit_dual;
     a_slit_with_a_strut_is_the_gates => strut_f64, strut_interval, strut_dual;
     two_edges_that_run_one_way_are_no_slit => one_way_f64, one_way_interval, one_way_dual;
     a_run_covers_an_edge_in_every_place => covers_f64, covers_interval, covers_dual;
@@ -575,6 +576,63 @@ fn a_slit_on_a_spline_is_refused_at_its_tips_too<T: Scalar>() {
     let (errors, _) = T::tier_3(&slit.body);
     let tips = |e: &ValidationError| matches!(e, ValidationError::TiedVertexUnread { .. });
     assert!(errors.iter().any(tips), "{errors:?}");
+}
+
+/// **A slit on a spline whose slope at its end is its fit's own is the
+/// gate's**: two edges fitted to one line on one basis, run out and back.
+/// One leaves their vertex backward, by a hook a tenth of ε long. Red where
+/// the way an edge runs is the sign of its slope there: the slit refuses as
+/// undecided.
+fn a_slit_on_a_hooked_spline_is_the_gates<T: Scalar>() {
+    use geom_core::spline::{KnotVector, Knots};
+    let h = 0.1 * tol().eps();
+    for hooks in [[h, h], [h, -h], [-h, h], [-h, -h]] {
+        let (mut body, corners, edges) = strut_and_chord::<T>();
+        let faces: Vec<_> = body.faces().map(|(face, _)| face).collect();
+        for &face in &faces {
+            let (surface, sense) = (flat(), FaceSense::ALONG);
+            body.set_face_surface(face, FaceSurface::New { surface, sense })
+                .unwrap();
+        }
+        let mut slit = Sheet {
+            body,
+            faces: [faces[0], faces[1]],
+            corners,
+            edges,
+        };
+        for (i, first) in hooks.into_iter().enumerate() {
+            let points = [(0.0, 0.0), (first, 0.0), (first, h), (0.5, h), (1.0, 0.0)];
+            let points = points.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec();
+            let knots = [0.0, 0.0, 0.0, 2.0 * h, 4.0 * h, 1.0, 1.0, 1.0];
+            let knots = KnotVector::clamped(knots.to_vec(), 2).unwrap();
+            let curve = geom::NurbsCurve3::new(Knots::from(knots), points, vec![1.0; 5]).unwrap();
+            let curve = Curve3::Nurbs(std::sync::Arc::new(curve));
+            set_on(&mut slit, i, &curve, (0.0, 1.0));
+        }
+        let (errors, touches) = T::tier_3(&slit.body);
+        println!("{hooks:?}: {errors:#?} {touches:?}");
+        assert_eq!(of_the_turn(errors), [], "{hooks:?}");
+        assert_eq!(touches.len(), 1, "{hooks:?}: {touches:?}");
+    }
+}
+
+/// Two edges a metre long along `x`, each from the first vertex to the
+/// second, and the two faces between them.
+fn strut_and_chord<T: Scalar>() -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
+    let f = T::from_f64;
+    let at = |x: f64| Point3::new(f(x), f(0.0), f(0.0));
+    let mut body = Body::<T>::new();
+    let seed = body.mvfs(at(0.0), FaceSense::ALONG).unwrap();
+    let r#loop = seed.r#loop;
+    let out = body
+        .mev_line(crate::euler::MevSite::Lone { r#loop }, at(1.0), tol())
+        .unwrap();
+    let site = crate::euler::MefSite::Chords {
+        he1: out.he_plus,
+        he2: out.he_minus,
+    };
+    let chord = body.mef_chord(site, tol()).unwrap();
+    (body, vec![seed.vertex, out.vertex], vec![out.edge, chord.edge])
 }
 
 /// The half-edges of `l`, in order.
