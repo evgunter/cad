@@ -50,26 +50,41 @@ A path with no crate is in this one.
 
 ### The locus ladder and its certificate
 
-**C1 — The curve where two surfaces meet is stored in the most exact
-form that the pair of kinds allows.** The *carrier* of an edge is the
-3-D curve cached for it. There are three rungs:
+**C1 — An edge's description says which curve it is, and its carrier is
+a curve held within ε of it.** The *carrier* of an edge is the 3-D curve
+cached for it. There are three rungs:
 
 1. A line or a circle.
 2. An ellipse, or a `Spiric`: the section of a torus by a plane parallel
    to its axis. A plane that holds the axis cuts circles, and the circle
    is the form used.
-3. No closed form is known, as with a spline. The carrier is then
-   evidence from any source: a curve that the kernel fitted, or one that
-   a file stated.
+3. Every other curve. The carrier is then a spline from any source: a
+   curve that the kernel fitted, or one that a file stated.
 
 - **The rung is the pair's**, from C5's table. What a carrier has to
   prove (C2) depends on the pair and on the description, and never on
   the carrier's own kind or on who made it.
-- **The kinds of curve are closed**: line, circle, ellipse, `Spiric`,
-  NURBS and periodic cubic. A section with a closed form but no kind of
-  its own is written exactly as a NURBS curve. Some planes cut a cone in
-  a parabola or a hyperbola, and each is stored as a rational quadratic
-  arc.
+- **A curve has a kind of its own where the kind is worth what it costs.**
+  The cost is a method of its own, for good, in everything that reads
+  curves. What it gives in return is weighed as a whole. Today that is
+  mostly two things: it keeps data that someone states or asks for (a
+  radius that is dimensioned, an axis that is mated), which a spline
+  within ε would lose, and it is faster. Another gain counts in the same
+  way.
+- **A gain in speed is measured**, against a spline whose readers have no
+  known defect, since a slow reader that is repaired speeds up every
+  spline and not one class.
+- **A kind covers the whole class of curves that share its formula**, so
+  that its cost is paid once. *Not yet*: `Spiric` covers one pose of its
+  class, and whether the class is worth a kind has not been measured
+  ([row](../../work/sect/one-kind-for-the-square-root-curves-is-timed-beside-the-fit.md)).
+- **The kinds are closed, and every other curve is a spline.** It is
+  exact where a spline can be: some planes cut a cone in a parabola or a
+  hyperbola, and each is stored as a rational quadratic arc.
+- **A fitted curve is as small as its certificate allows.** Its spans
+  come from the curve's shape and ε, and never from the steps of the
+  search that found it. *Not yet*
+  ([row](../../work/sect/a-fitted-section-holds-a-span-for-every-step-of-its-march.md)).
 - **There are no polylines.** Lines, circles and ellipses become NURBS
   only for export or meshing.
 
@@ -803,9 +818,12 @@ reader.
   apart afterwards. One operation cuts, for whichever door gives the edge
   its description. It returns the pieces in order and the vertex between
   them, which is what names them. A crease that goes flat and returns to
-  its own side has not changed, and has no vertex there. *Not yet:* it is
-  not built
-  (`work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md`).
+  its own side has not changed, and has no vertex there. Today's means:
+  the reading is `WedgeWalk::changes`, on a row of a spline chart against
+  another row or a plane, and the cut is `topo`'s `part_at_changes`,
+  which the loft calls. *Not yet:* any other door, and an edge between
+  two analytic faces
+  (`work/loftmatch/only-a-lofts-edges-end-where-their-faces-turn.md`).
 - **The method is chosen by the geometry**, and never by the class that
   the stations suggest. The methods are today's means: a trigonometric
   polynomial along a line or conic, a polynomial per knot span along a
@@ -1072,7 +1090,7 @@ loop, so the rest of the torus does not have it. From this:
   inside-out: a band, or the torus less a disc, whose seams cut it open.
   *Not yet* reported: a face too thin for its area to say how much of the
   torus it claims, which the count below leaves out
-  (`work/scalar/check-6-passes-an-analytic-curved-face-whose-side-it-does-not-read.md`).
+  (`work/scalar/a-torus-face-too-thin-to-have-a-side-has-its-bit-held-by-its-edges-alone.md`).
 - **A face that is all of its torus less discs is a face like any other.**
   *Not yet* finished: its bit alone tells it from the patch inside its
   loops, and where that bit is wrong nothing yet sees the face run through

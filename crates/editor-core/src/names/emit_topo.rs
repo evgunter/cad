@@ -828,6 +828,16 @@ enum Joined {
     },
 }
 
+/// What a joined edge that does not close ends at, where it lies along whole
+/// operand edges ([`Joined::runs_along`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WholeEnds {
+    /// The operand's own vertices: it holds no crossing.
+    OperandVertices,
+    /// Two copies of one crossing, the cusps of a half pinched at a touch.
+    OneCrossing,
+}
+
 impl Joined {
     /// The operand edges whose crossings joined edge `e` of `body` holds at
     /// its ends, each with whether `e` runs its way.
@@ -836,11 +846,10 @@ impl Joined {
     /// it runs, so no way is read: the plane touches the operand edge there,
     /// or the vertex is no crossing.
     ///
-    /// One that lies along whole operand edges and does not close is read as
-    /// holding no crossing. *Not yet* true of a bore's rim that the plane
-    /// touches: its material side is pinched to two cusps there, so the rim
-    /// runs whole from one vertex of the touch to the other
-    /// (`work/borders/a-cut-that-touches-a-bores-rim-refuses-its-names-as-a-kernel-bug.md`).
+    /// One that lies along whole operand edges and does not close ends at the
+    /// operand's own vertices, and holds no crossing, except where the half
+    /// is pinched at a touch: a bore's rim runs whole from one cusp to the
+    /// other ([`WholeEnds::OneCrossing`]).
     ///
     /// # Errors
     ///
@@ -852,6 +861,7 @@ impl Joined {
         e: EdgeKey,
         body: &Body<T>,
         target_body: &Body<T>,
+        whole_ends: WholeEnds,
         bnd: geom_core::Band,
     ) -> Result<Vec<(EdgeKey, bool)>, NamingError> {
         let (roots, piece) = match self {
@@ -864,7 +874,7 @@ impl Joined {
         if start == end {
             return Ok(roots.iter().map(|&r| (r, true)).collect());
         }
-        if !piece {
+        if !piece && whole_ends == WholeEnds::OperandVertices {
             return Ok(Vec::new());
         }
         let joined = EdgeCarrier::of_edge(body, e)?;
@@ -1124,6 +1134,31 @@ fn name_split_edges_vertices<T: Decide>(
         target_node,
         target_table,
     )?;
+    // Each vertex a fusion kept → the vertices fused into it.
+    let mut fused_into: BTreeMap<VertexKey, Vec<VertexKey>> = BTreeMap::new();
+    for &(dead, _) in naming.vertex_fusions.rows() {
+        fused_into
+            .entry(naming.vertex_fusions.survivor(dead))
+            .or_default()
+            .push(dead);
+    }
+    // The vertex `v` stands for: itself, or the original its null-pair copy
+    // rows end at. A vertex a fusion of a pinch's cones kept stands for each
+    // vertex fused into it too (`SplitNaming::vertex_fusions`), and takes
+    // the one of those the target names least, whichever key survived.
+    let stands_for = |v: VertexKey| {
+        fused_into
+            .get(&v)
+            .map_or(Ok(naming.vertex_copies.root(v)), |dead| {
+                least_named(
+                    core::iter::once(v)
+                        .chain(dead.iter().copied())
+                        .map(|k| naming.vertex_copies.root(k)),
+                    target_table,
+                    target_node,
+                )
+            })
+    };
     // Each side's crossings, named once both sides have theirs: a touch is
     // confirmed against the other side ([`crossing_sense`]).
     let mut crossed: [BTreeMap<EdgeKey, Crossed>; 2] = Default::default();
@@ -1165,7 +1200,21 @@ fn name_split_edges_vertices<T: Decide>(
         // Remaining edges: pass-through or crossing-cut fragments.
         for (e, _) in body.edges() {
             if let Some(joined) = joined.get(&e) {
-                for (root, same) in joined.runs_along(e, body, target_body, bnd)? {
+                // Two copies of one crossing at its ends, where a copy of the
+                // operand's own corner is no crossing.
+                let (start, end) = edge_ends(body, e);
+                let src = stands_for(start)?;
+                let one_crossing = start != end
+                    && src == stands_for(end)?
+                    && target_table
+                        .name_of(&ent(0, EntityKey::Vertex(src)))
+                        .is_none();
+                let ends = if one_crossing {
+                    WholeEnds::OneCrossing
+                } else {
+                    WholeEnds::OperandVertices
+                };
+                for (root, same) in joined.runs_along(e, body, target_body, ends, bnd)? {
                     pieces_of.entry(root).or_default().push((e, same));
                 }
             }
@@ -1255,14 +1304,6 @@ fn name_split_edges_vertices<T: Decide>(
             .iter()
             .map(|&(_, o)| o)
             .collect();
-        // Each vertex a fusion kept → the vertices fused into it.
-        let mut fused_into: BTreeMap<VertexKey, Vec<VertexKey>> = BTreeMap::new();
-        for &(dead, _) in naming.vertex_fusions.rows() {
-            fused_into
-                .entry(naming.vertex_fusions.survivor(dead))
-                .or_default()
-                .push(dead);
-        }
         let crossings = &mut crossed[slot];
         // Copies of an operand vertex the plane passed through, by that
         // vertex.
@@ -1278,22 +1319,7 @@ fn name_split_edges_vertices<T: Decide>(
                 tie.carry(up, ent(0, EntityKey::Vertex(v)))?;
                 continue;
             }
-            // The vertex it stands for: itself, or the original its
-            // null-pair copy rows end at. A vertex a fusion of a pinch's
-            // cones kept stands for each vertex fused into it too
-            // (`SplitNaming::vertex_fusions`), and takes the one of
-            // those the target names least, whichever key survived.
-            let src = fused_into
-                .get(&v)
-                .map_or(Ok(naming.vertex_copies.root(v)), |dead| {
-                    least_named(
-                        core::iter::once(v)
-                            .chain(dead.iter().copied())
-                            .map(|k| naming.vertex_copies.root(k)),
-                        target_table,
-                        target_node,
-                    )
-                })?;
+            let src = stands_for(v)?;
             let src_name = target_table.name_of(&ent(0, EntityKey::Vertex(src)));
             // The plane through the target's conventional vertex crosses
             // its closed edge's interior there, as a plane a hair away
@@ -1499,15 +1525,12 @@ struct CrossedAt {
     runs: Vec<Sense>,
 }
 
-impl CrossedAt {
-    /// Whether the half holds the edge on both sides of the vertex: one
-    /// piece ends there and one starts, or one closed piece does both.
-    fn holds_both(&self) -> bool {
-        matches!(
-            self.runs.as_slice(),
-            [Sense::Enters, Sense::Leaves] | [Sense::Leaves, Sense::Enters]
-        )
-    }
+/// Whether `runs` hold a crossed edge on both sides of one point: exactly
+/// one piece ends there and one starts, or one closed piece does both.
+fn holds_both<'a>(runs: impl Iterator<Item = &'a Sense>) -> bool {
+    let mut runs: Vec<&Sense> = runs.collect();
+    runs.sort();
+    runs == [&Sense::Enters, &Sense::Leaves]
 }
 
 /// How the `pieces` of one crossed edge that a half holds run at its vertex
@@ -1535,26 +1558,29 @@ fn runs_at<T: geom_core::Real>(
 }
 
 /// **The sense of a Split's crossing `here`** (N2) against the half that
-/// holds it: the edge crosses where the half holds it on one side of the
-/// vertex, and touches the plane where one half holds it on both, `Inside`
-/// that half and `Outside` the other. `across` are the other half's
-/// vertices on the same edge.
+/// holds it, by the sides of the vertex on which it holds the edge:
 ///
-/// A half that holds no piece there says `Outside` only where the other is
-/// seen to hold both: a piece whose record is lost reads as none too.
-/// *Not yet* right for a bore's rim, whose half holds the touch as two
-/// vertices of one piece each
-/// (`work/borders/a-cut-that-touches-a-bores-rim-refuses-its-names-as-a-kernel-bug.md`).
+/// - **one**: the edge enters or leaves the half there. A crossing has one
+///   such vertex in each half. A half pinched to two cusps at a touch, as
+///   round a bore's rim, has both itself: the rim enters at one cusp and
+///   leaves at the other.
+/// - **both**: the edge touches the plane from `Inside` the half.
+/// - **none**: it touches the plane from `Outside`, where the other half is
+///   seen to hold both sides, at one vertex or at two. An edge has two sides
+///   at a point, so those leave this half none. Short of that, a piece
+///   whose record is lost would read as none too, and refuses.
+///
+/// `across` are the other half's vertices on the same edge.
 ///
 /// # Errors
 ///
-/// [`NamingError::Emission`] for a crossing that is neither.
+/// [`NamingError::Emission`] for a crossing that is none of these.
 fn crossing_sense(here: &CrossedAt, across: &[CrossedAt]) -> Result<Sense, NamingError> {
-    let mut copies = across.iter().filter(|other| other.src == here.src);
+    let copies = across.iter().filter(|other| other.src == here.src);
     match here.runs.as_slice() {
         [one] => Ok(one.clone()),
-        _ if here.holds_both() => Ok(Sense::Inside),
-        [] if copies.any(CrossedAt::holds_both) => Ok(Sense::Outside),
+        runs if holds_both(runs.iter()) => Ok(Sense::Inside),
+        [] if holds_both(copies.flat_map(|other| &other.runs)) => Ok(Sense::Outside),
         _ => Err(NamingError::Emission {
             what: "a split's crossing vertex holds neither one piece of the edge it crosses nor \
                    both, and the other half does not hold both",
@@ -6111,10 +6137,10 @@ mod tests {
     }
 
     /// **A touch is said where a half is seen to hold both pieces**, and a
-    /// half that holds none says it on the other's word alone. *Breaks if* a
-    /// lost piece reads as a touch from outside. Two copies of one piece each
-    /// refuse with the lost records, though a bore's touched rim is held so
-    /// (`work/borders/a-cut-that-touches-a-bores-rim-refuses-its-names-as-a-kernel-bug.md`).
+    /// half that holds none says it on the other's word alone: that of one
+    /// vertex, or of the two cusps round a bore's rim, which hold one piece
+    /// each. *Breaks if* a lost piece reads as a touch from outside, as where
+    /// a cusp's record is gone or a crossing's is.
     #[test]
     fn a_split_touch_is_said_only_where_one_half_holds_both_pieces() {
         use Sense::{Enters, Leaves};
@@ -6122,11 +6148,16 @@ mod tests {
         let both = vec![Leaves, Enters];
         assert_eq!(crossing(v, both.clone(), &[&[]]).unwrap(), Sense::Inside);
         assert_eq!(crossing(v, vec![], &[&both]).unwrap(), Sense::Outside);
+        let cusps: [&[Sense]; 2] = [&[Leaves], &[Enters]];
+        assert_eq!(crossing(v, vec![], &cusps).unwrap(), Sense::Outside);
+        assert_eq!(crossing(v, vec![Enters], &[&[]]).unwrap(), Enters);
         for (runs, across) in [
             (vec![], vec![]),
             (vec![], vec![&[][..]]),
             (vec![], vec![&[Enters][..]]),
-            (vec![], vec![&[Leaves][..], &[Enters][..]]),
+            (vec![], vec![&[Enters][..], &[][..]]),
+            (vec![], vec![&[Enters][..], &[Enters][..]]),
+            (vec![], vec![&both[..], &[Enters][..]]),
             (vec![Enters, Enters], vec![&[][..]]),
         ] {
             let read = crossing(v, runs.clone(), &across);
@@ -6534,6 +6565,7 @@ mod tests {
                 operand: topo::Operand::A,
                 face,
                 region: topo::RegionCell::Face(face),
+                united: None,
                 bordered: Vec::new(),
                 bordered_through: Vec::new(),
                 boundary_chains: vec![vec![e1, e0]],

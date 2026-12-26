@@ -180,6 +180,10 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
                    "declaration in crates/sweep/src/loft.rs; the carry "
                    "is the facade crate's row and owes the CUR3 property "
                    "row plus a Python word"),
+    "WallsMeet": ("argued", "non-carriage with its falsifier, beside the "
+                  "declaration in crates/sweep/src/strut.rs; the carry "
+                  "is the facade crate's row and owes the CUR3 property "
+                  "row plus a Python word"),
     "ClassReading": ("argued", "non-carriage with its falsifier, beside the "
                      "declaration in crates/topo/src/one_record.rs; the carry "
                      "is the facade crate's row and owes the CUR3 property "
@@ -314,7 +318,7 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     "LoopTurnWhy": ("argued", "non-carriage with its falsifier, beside the declaration "
                     "in crates/topo/src/loop_winding/turn.rs; the carry is "
                     "work/bind/payload-rungs-behind-struct-payloads.md"),
-    "SplineSideWhy": ("argued", "non-carriage with its falsifier, beside the declaration "
+    "CurvedSideWhy": ("argued", "non-carriage with its falsifier, beside the declaration "
                       "in crates/topo/src/spline_trim.rs; the carry is "
                       "work/bind/payload-rungs-behind-struct-payloads.md"),
     "SelfMeetingUnread": ("argued", "non-carriage with its falsifier, beside the declaration "

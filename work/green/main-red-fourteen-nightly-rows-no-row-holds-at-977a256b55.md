@@ -2,10 +2,11 @@
 id: main-red-fourteen-nightly-rows-no-row-holds-at-977a256b55
 kind: issue
 title: main red: fourteen tests new in the 12-25 nightly (main 977a256b55) that no row holds
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-25
 ---
 
 
@@ -34,3 +35,13 @@ is the least-ε leg):
 
 Each one is green on main, re-blessed with its merge's reason, or pinned at
 main's reading with a fix row on the owner that names the bisected merge.
+
+## Closed (GREEN, lane B, PR 11275)
+
+All fourteen are dealt with. Lane A's PR 11266 takes its seven (the two censuses, the three spline-volume rows, the editor-core shell, the torus near misses). PR 11275 takes these seven:
+
+- the barrel bossed at its rim: settled on main by SECT's PR 11095;
+- the sphere and torus sharing two halves: settled on main by ATTEMPTS's PR 11182 (bisected);
+- the fat one-face ring and the pencil's cut: pinned at the least ε since PR 9580, with EMBEDCHART rows;
+- the split edge's mint and the ball on a round loft: pinned at 1e-6 since PRs 10212 and 10914, with SECTARMS and LATHE rows;
+- the needle cone cut: re-blessed. Since PR 9580 moved the least ε to 1.37e-12 the cut is `Embedded` there, so its refusal pin is keyed on 1e-12, where it still refuses (EMBEDCONE's row notes it).

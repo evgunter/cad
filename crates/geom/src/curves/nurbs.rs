@@ -190,6 +190,9 @@ use crate::net;
 
 pub(in crate::curves) mod cut;
 mod speeds;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod speeds_rows;
 
 pub use speeds::SpeedsBySpan;
 #[cfg(any(test, feature = "test-support"))]
