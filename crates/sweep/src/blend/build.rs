@@ -118,6 +118,11 @@ pub struct Blended<T: topo::AtRestPolicy> {
     /// ([`super::BatteryVerdict::coincidences`]) and the source body's
     /// keys ([`topo::coincidence`]).
     pub coincidences: Vec<topo::Coincidence>,
+    /// **What the blend did to the other solids of the body**: the touches
+    /// its made cells have with them, whose rows follow
+    /// [`Self::coincidences`], what the material it added overlaps, and what
+    /// did not read. None of it refuses.
+    pub made: topo::MadeRead,
 }
 
 impl<T: topo::AtRestPolicy> Blended<T> {

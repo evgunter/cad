@@ -35,9 +35,9 @@
 //!
 //! 1. [`radius_headroom`] — `BlendDecision::RadiusHeadroom`
 //! 2. [`face_clearance`] — `BlendDecision::FaceClearance`; its
-//!    reach arm (`reach`), every band against every face of the body,
-//!    needs the plan's feet and runs in the surgery after 6, before any
-//!    mutation
+//!    reach arm (`reach`), every band against every face of its piece,
+//!    and one that adds material against the body's other pieces, needs the
+//!    plan's feet and runs in the surgery after 6, before any mutation
 //! 3. [`spine_regularity`] — `BlendDecision::SpineRegularity` on a
 //!    circular spine, `geom::RadiusMint::BlendCylinder` on a straight one
 //! 4. [`chain_g1`] — `BlendDecision::ChainG1`
@@ -427,7 +427,8 @@ impl BlendDecision {
     pub const fn of_wedge(rung: geom_brep::WedgeRung) -> Self {
         match rung {
             geom_brep::WedgeRung::Arm => Self::ChainArm,
-            geom_brep::WedgeRung::Normal
+            geom_brep::WedgeRung::Kind(_)
+            | geom_brep::WedgeRung::Normal
             | geom_brep::WedgeRung::Image
             | geom_brep::WedgeRung::Span
             | geom_brep::WedgeRung::Wedge
@@ -445,7 +446,8 @@ impl BlendDecision {
         match rung {
             geom_brep::MustCarryRung::Arm => Self::ContactArm,
             geom_brep::MustCarryRung::Wedge => Self::ContactWedge,
-            geom_brep::MustCarryRung::Span => Self::ContactSpan,
+            // A limit of the kernel either way, whose question is the contact's.
+            geom_brep::MustCarryRung::Span | geom_brep::MustCarryRung::Kind(_) => Self::ContactSpan,
             geom_brep::MustCarryRung::Bend => Self::ContactSecondOrder,
         }
     }
@@ -1808,7 +1810,8 @@ pub const FILLET3_SEAM_VERTEX_RECOURSE: &str = "request the rim whole, every arc
 /// surfaces of revolution.
 ///
 /// It names each termination the surgery carves: a plane–plane link
-/// ends at a trivalent vertex between planes, a RULED link (a cylinder
+/// ends at a trivalent vertex between planes, an arc of a flat
+/// face's rim at one between walls square to the face, a RULED link (a cylinder
 /// with a plane or another cylinder, along the ruling they share) ends at
 /// plane caps, and an arc of a latitude rim at flat faces that hold its
 /// axis. The sentence rides refusals of both verbs and must not speak
@@ -1823,9 +1826,10 @@ pub const FILLET3_SEAM_VERTEX_RECOURSE: &str = "request the rim whole, every arc
 /// (`ring_clearance_forms::the_bosss_top_outer_rim_carves_on_a_ringed_host`).
 /// `blend_recourse_followability` follows the clause to a carve.
 pub const FILLET3_ASSEMBLY_RECOURSE: &str = "blend chains of plane\u{2013}plane links and tangent \
-     bands of revolution, ending at trivalent vertices between planes, or single cylinder-ruling \
-     links at TRANSVERSE CAPS. Also a whole latitude rim, or an arc between flat faces through its \
-     axis, carves where the verb's arms cover it, its rings clear of the band's setback";
+     bands of revolution, ending at trivalent vertices between planes or, on a flat face's round \
+     rim, between walls square to that face, or single cylinder-ruling links at TRANSVERSE CAPS. \
+     Also a whole latitude rim, or an arc between flat faces through its axis, carves where the \
+     verb's arms cover it, its rings clear of the band's setback";
 /// The recourse for a stored geometry the surgery's closed forms do not
 /// cover. Everything the surgery decides is exact and stored, never
 /// sampled, so a carrier outside the covered shapes refuses rather than
@@ -3218,6 +3222,17 @@ impl BlendError {
             Self::WedgeUnsettled {
                 wedge: UnsettledWedge::InBand(escalation),
                 ..
+            } if let geom_brep::WedgeRung::Kind(kind) = escalation.rung() => write!(
+                f,
+                "{} is not read yet: one of its faces is on a {}, whose curvature the kernel \
+                 does not read. {}",
+                BlendDecision::of_wedge(escalation.rung()).subject(),
+                kind.word(),
+                geom_core::NOT_YET_ENDING
+            ),
+            Self::WedgeUnsettled {
+                wedge: UnsettledWedge::InBand(escalation),
+                ..
             } => {
                 let diag = escalation.diag();
                 let decision = BlendDecision::of_wedge(escalation.rung());
@@ -3969,6 +3984,18 @@ mod recourse_tests {
             BlendError::WedgeUnsettled {
                 edge: EdgeKey::default(),
                 wedge: UnsettledWedge::Lamina,
+            },
+            BlendError::WedgeUnsettled {
+                edge: EdgeKey::default(),
+                wedge: UnsettledWedge::InBand(geom_brep::WedgeEscalation::at(
+                    geom_brep::WedgeRung::Kind(geom::SurfaceKind::Spheroid),
+                    Indeterminate {
+                        margin: MarginDiag::INVALID,
+                        band: Band::new(1e-9, 1e-8).expect("a band"),
+                        predicate: Some(geom_brep::WedgeRead::Arm.erased()),
+                        terminal_sliver: false,
+                    },
+                )),
             },
             BlendError::WedgeUnsettled {
                 edge: EdgeKey::default(),

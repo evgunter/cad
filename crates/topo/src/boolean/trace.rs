@@ -805,7 +805,10 @@ pub fn plane_misses<T: Decide>(
             (T::zero() - hi).max(lo)
         }
         Surface::Cone { .. } => return Ok(false),
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+        Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => {
             return Err(TraceFault::Unsupported {
                 carrier: surface.kind(),
             });

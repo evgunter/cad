@@ -33,6 +33,18 @@ between three planes. The corner's plan (`corner_plan`, `CornerFaces`,
 `corner_ball`) and the reach read three planes today. The chamfer waits on
 its strip along a ruling first.
 
+## Read 2026-12-26 (nothing run)
+
+Where three planes are assumed behind the first refusal: `open::planar::corner_plan`
+takes each support's normal from `outward_of` and refuses any face without one
+(`CORNER_SUPPORT_NOT_PLANAR`), for both verbs. `arms::corner_ball` then solves
+the centre by Cramer's rule on three fixed normals, and `corner_plan` gets each
+foot as the centre plus that normal times the radius. On a round wall the
+normal at the foot is not the one at the vertex, so both the centre and that
+foot need another form. The reach makes the same `corner_ball` call from the
+normals at the vertex. So lifting `admit::open_link`'s refusal alone reaches
+the next one.
+
 ## Closed
 
 The fillet builds. The ball at rest stands one radius below the crossing of
