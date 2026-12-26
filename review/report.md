@@ -57,7 +57,7 @@ touch is at the ellipse's angle `-0.01122`. The circle's arc is `-2.9e-5` to
 | over `2ε` | 0 | 0 |
 
 The second to fourth rows are of a run of 1,390 touches over angles to 0.3.
-In the general sweep, 58 ends of 9,440 on thin ellipses were short this way,
+In the general sweep, 56 ends of 9,440 on thin ellipses were short this way,
 and two arcs had no length on either side
 (`f4#517`: `19310ε × 188.3ε` and `5.37e9ε × 27.52ε`, ε 1.37e-12).
 
@@ -132,7 +132,7 @@ times its effort:
 ## NOTE
 
 - **n1. The guard of one turn is not needed on anything I could reach**
-  (claim 6). With it removed, no arc ran past a turn in 60,000 pairs near one
+  (claim 6). With it removed, no arc ran past a turn in 78,800 pairs near one
   curve (five bands, `e/ε` 2.4 to 30) and 24,000 flat conics lying along a
   larger one. I have a reason for small conics and none for the rest. Where
   `least` is over a 32nd of a turn, which is a conic of semi-axis under about
@@ -176,10 +176,10 @@ times its effort:
      negative and only its square enters. A false root would then need
      `|r − d| < 2e − R`, with `r + d = R` at the touch, so `d < e`, which the
      centres' decision rules out. Held.
-   - *The search.* 23,656 arcs judged in 128-bit floats, by bisecting the
+   - *The search.* 47,312 arcs of 23,656 touches judged in 128-bit floats, by bisecting the
      foot's own equation. ε 1e-6, 1e-9 and 1.37e-12; sizes `1e-4` to `1e3` m and
      from the band up; positions to 1 km in tilted planes; both sides; at the
-     apexes, near them and between. Away from thin ellipses, one end of 45,000
+     apexes, near them and between. Away from thin ellipses, one end of 85,184
      fell short, at `0.967` of what its curve reaches.
    - *The first place.* A later one is returned at times (m1). I found no
      meeting jumped over but for M1's.
@@ -192,9 +192,9 @@ times its effort:
    the same. Boxes: n5.
 3. **The order does not matter: held, but for M1.** On 22,002 pairs answered in
    both orders, away from thin ellipses, the ends measured from the touch agree
-   to `1e-2` of the arc on all but three. In the three I looked at (one of them
-   ordinary, two thin) the ends agree and the reported touch moves, as it did
-   before.
+   to `1e-2` of the arc on all but three. I looked at one of the three, and at
+   four on thin ellipses: the ends themselves agree, and only the reported touch
+   moves, whose place is main's (claim 4).
 4. **Every other answer is unchanged: held.** Kind, sides, normal, places with
    their margins, points, and each refusal's text are identical to main on
    62,910 reads at `f64` (31,455 pairs, both orders), 49,828 with a touch. I
@@ -205,7 +205,7 @@ times its effort:
    `half_angle` read no ends. On 39,134 kissing pairs at ε 1e-9 and 1e-6, five
    answers got worse (M1), and 11 that were wrong on main are now right or
    `Undecided`.
-   All 800 pairs of ordinary ellipses in the first run were right.
+   All pairs of ordinary ellipses were right.
 6. **The guard:** n1. No pose found, and no full proof.
 7. **The rows can go red: partly.** 17 mutants of mine, each switched at run
    time. Red: the target at half, 0.9, 1.05 and 1.5 times `2e`; four halvings;
