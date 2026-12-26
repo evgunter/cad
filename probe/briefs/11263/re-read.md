@@ -67,3 +67,5 @@ Drawn orders build 5015, 5572, 5617, 5807 and `tilt` 5158 here; the other four I
 Ran: the above, `f64` at default ε, opt 1, debug assertions on. Read: the unit rows, `Together`, `side_of_what_is_to_come`, the merges. Not run: suites, 1e-6, `wlong`, `chain`, `inset`, splits, a torus, names.
 
 Probes: `review/ring-goes-with-its-partner`, README's last section.
+
+Correction from the reviewer: in the audit table, the last row is 231 groups on a plane, of which 202 have a middle that decides and so could be compared, not 214. Contradicted: still 0.
