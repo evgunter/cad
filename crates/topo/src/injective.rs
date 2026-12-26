@@ -4197,6 +4197,22 @@ fn beside_into_corner(
     toward: Sign,
     band: Band,
 ) -> Option<Depth> {
+    beside_into_corner_m(psi, q, s, at_v, toward, band, 0)
+}
+
+/// MEASUREMENT ONLY (review probe): [`beside_into_corner`] with mutant `m`
+/// (0 none; 1 H_ab dropped; 2 H_bb dropped; 3 b-behind dropped; 4 f(c)
+/// dropped; 5 H_aa read at the point alone; 6 C read at the point alone).
+#[allow(clippy::too_many_arguments)]
+fn beside_into_corner_m(
+    psi: &Psi,
+    q: &Presented<'_>,
+    s: Side,
+    at_v: Point3<Interval>,
+    toward: Sign,
+    band: Band,
+    m: u8,
+) -> Option<Depth> {
     let (fx, fy, _) = q.jet();
     let corner = q.image((q.x.0, q.x.0), (q.y.0, q.y.0));
     // The vertex's point in the chart: its offset from the corner, solved
@@ -4227,11 +4243,22 @@ fn beside_into_corner(
     let still = along * at(0.0);
     let f0 = psi.value(c)?;
     let (ga, gb) = (psi.rate(c, along), psi.rate(c, across));
-    let haa = psi.second(whole, along, still)?;
-    let hbb = psi.second(whole, across, still)?;
-    let hab = (psi.second(whole, along + across, still)?
-        - psi.second(whole, along - across, still)?)
-        / at(4.0);
+    let haa = if m == 5 {
+        psi.second(c, along, still)?
+    } else {
+        psi.second(whole, along, still)?
+    };
+    let hbb = if m == 2 {
+        at(0.0)
+    } else {
+        psi.second(whole, across, still)?
+    };
+    let hab = if m == 1 {
+        at(0.0)
+    } else {
+        (psi.second(whole, along + across, still)? - psi.second(whole, along - across, still)?)
+            / at(4.0)
+    };
     let sigma = at(if toward == Sign::Negative { -1.0 } else { 1.0 });
     let grad = psi.gradient_norm();
     let speed = grad * along.norm();
@@ -4239,7 +4266,12 @@ fn beside_into_corner(
         return None;
     }
     let rate = ga / speed;
-    let behind = (-certified_lo(b)).max(0.0);
+    let behind = if m == 3 {
+        0.0
+    } else {
+        (-certified_lo(b)).max(0.0)
+    };
+    let f0 = if m == 4 { at(0.0) } else { f0 };
     let beside = |cross: Interval| ((f0 * -sigma).max(at(0.0)) + at(behind) * cross.abs()) / grad;
     // The vertex's point alone.
     if enclosure_sign_as(gb, InjectiveRead::SecondOrder) != Some(toward) {
@@ -4250,7 +4282,11 @@ fn beside_into_corner(
         return Some(Depth::Refuse(refused));
     }
     // Over the rectangle.
-    let cross = gb + hab * a + hbb * b * at(0.5);
+    let cross = if m == 6 {
+        gb
+    } else {
+        gb + hab * a + hbb * b * at(0.5)
+    };
     if enclosure_sign_as(cross, InjectiveRead::SecondOrder) != Some(toward) {
         return Some(Depth::Split);
     }
@@ -4284,6 +4320,9 @@ fn beside_into_corner(
 ///   `[−0.26, 1.89]`), so the Taylor bound's premise fails and the cell
 ///   splits. Red without the cell check: the curvature alone reads
 ///   Within there.
+#[cfg(test)]
+mod review_probe;
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod into_corner_rows {
