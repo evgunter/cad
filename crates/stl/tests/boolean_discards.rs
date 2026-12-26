@@ -48,7 +48,8 @@ pub(crate) fn bordered_edges(out: &BooleanBody<f64>) -> Vec<Vec<Stretch>> {
             d.bordered
                 .iter()
                 .chain(&d.bordered_through)
-                .map(|&(u, w)| {
+                .map(|s| {
+                    let (u, w) = s.ends;
                     let (us, ws) = (settle(u), settle(w));
                     let mut found = Vec::new();
                     for (&u, &w) in us.iter().flat_map(|u| ws.iter().map(move |w| (u, w))) {

@@ -811,6 +811,7 @@ impl<T: Decide> ConicBranch<T> {
 /// `10³⁰¹`, near the last ratio of `s` whose square root times a length is
 /// a finite height. A ratio still not read under `4ⁿ` at it is not a
 /// finite window's ([`ConicArcError::SpansUnsettled`]).
+// work-bound: construction — a span is left whole past it (`cut_to_turn`); the count refuses there, as `ConicArcError::SpansUnsettled`
 const MAX_SPANS: usize = 500;
 
 /// **The least `n` with `ratio < 4ⁿ`**, `ratio = e^{|t₁ − t₀|} ≥ 1` the

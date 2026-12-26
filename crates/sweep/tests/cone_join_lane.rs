@@ -142,12 +142,12 @@ fn same_cone(s: &Surface<f64>, cone: &Surface<f64>) -> bool {
         (
             Surface::Cone {
                 frame: cone_frame_2,
-                half_angle,
+                slope,
                 ..
             },
             Surface::Cone {
                 frame: cone_frame,
-                half_angle: h2,
+                slope: h2,
                 ..
             },
         ) => {
@@ -155,7 +155,7 @@ fn same_cone(s: &Surface<f64>, cone: &Surface<f64>) -> bool {
             let (a2, x2) = (cone_frame.origin(), cone_frame.axis());
             (apex - a2).norm() < 1e-12
                 && (axis - x2).norm() < 1e-12
-                && (half_angle.get() - h2.get()).abs() < 1e-12
+                && (slope.get() - h2.get()).abs() < 1e-12
         }
         _ => false,
     }
@@ -213,7 +213,7 @@ fn section(
 ) -> (Point3<f64>, Vec3<f64>, f64, f64) {
     let &Surface::Cone {
         frame: carrier_frame,
-        half_angle,
+        slope,
         ..
     } = cone
     else {
@@ -221,7 +221,7 @@ fn section(
     };
     let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
     let n = n.normalize();
-    let (s, c_a) = half_angle.sin_cos();
+    let (s, c_a) = slope.sin_cos();
     let c = axis.dot(n);
     let delta = (apex - q).dot(n);
     let k = c * c - s * s;
@@ -408,16 +408,13 @@ fn ellipse_param(e: &Curve3<f64>, p: Point3<f64>) -> f64 {
 /// the axis side of the wall: off the axis and against it by the
 /// half-angle.
 fn cone_outward(cone: &Surface<f64>, p: Point3<f64>) -> Vec3<f64> {
-    let &Surface::Cone {
-        frame, half_angle, ..
-    } = cone
-    else {
+    let &Surface::Cone { frame, slope, .. } = cone else {
         panic!("a cone")
     };
     let (apex, axis) = (frame.origin(), frame.axis());
     let d = p - apex;
     let radial = (d - axis * d.dot(axis)).normalize();
-    radial * half_angle.cos() - axis * half_angle.sin()
+    radial * slope.cos() - axis * slope.sin()
 }
 
 /// Where a lune loop stands on its face ([`lune_loops`]).

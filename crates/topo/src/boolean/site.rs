@@ -12,7 +12,7 @@
 //! does not say where; no refusal carries one today, so each answers
 //! `None`.
 //!
-//! A subtract whose tool's solids rest on each other cuts against the
+//! A subtract whose tool's solids rest on each other or overlap cuts against the
 //! tool's fused material (`nary::cut_by_material`); a refusal it raises
 //! has its `B` side read back to the tool's keys
 //! ([`BooleanError::read_back_b`]), so the operand is still the one the
@@ -212,6 +212,11 @@ macro_rules! each_cited {
                 operand,
                 faces: [f, g],
                 ..
+            }
+            | BooleanError::JoinedRestUnread {
+                operand,
+                faces: [f, g],
+                ..
             } => {
                 $c!(*operand, Face, *f);
                 $c!(*operand, Face, *g);
@@ -321,6 +326,13 @@ macro_rules! each_cited {
                 $c!(*operand, Vertex, *vertex);
                 $c!(operand.other(), Face, *face);
                 $c!(operand.other(), Vertex, *partner);
+            }
+            BooleanError::SolidsOverlap {
+                operand, solids, ..
+            } => {
+                for solid in solids {
+                    $c!(*operand, Solid, *solid);
+                }
             }
             BooleanError::ToolSeatUnread { cells: [c, d], .. } => {
                 $c!(Operand::B, Cell, *c);

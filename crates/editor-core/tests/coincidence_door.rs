@@ -55,7 +55,11 @@ fn rows(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<NamedCoincidence> {
 
 /// The door's proof of each of `node`'s `rows`, given in its decision
 /// order.
-fn proofs(doc: &ProfileDoc, node: RecipeNodeId, rows: &[NamedCoincidence]) -> Vec<Proof> {
+pub(crate) fn proofs(
+    doc: &ProfileDoc,
+    node: RecipeNodeId,
+    rows: &[NamedCoincidence],
+) -> Vec<Proof> {
     coincide::prove(
         doc,
         &[(node, rows)],
@@ -2923,15 +2927,11 @@ fn matches_f64(cd: &crate::corpus::CorpusDoc, iv: &editor_core::NodeValue<geom_c
     let want = topo::test_support::pinned_volume(cd.name, &f, tol).volume;
     let m = topo::mass_properties(&i, tol, topo::test_support::pinned_resolution(tol))
         .expect("interval props");
-    let (lo, hi) = (
-        m.enclosure.volume.lo() - m.enclosure.volume_pad,
-        m.enclosure.volume.hi() + m.enclosure.volume_pad,
-    );
+    let bracket = m.enclosure.volume_bracket();
+    let (lo, hi) = (bracket.lo(), bracket.hi());
     assert!(
-        lo <= want
-            && want <= hi
-            && m.enclosure.volume.hi() - m.enclosure.volume.lo() <= 1e-9 * want.abs().max(1.0),
-        "{}: Interval volume [{lo}, {hi}] against f64 {want}, its enclosure less the pad no wider than 1e-9 of it",
+        lo <= want && want <= hi && hi - lo <= 1e-9 * want.abs().max(1.0),
+        "{}: Interval volume [{lo}, {hi}] against f64 {want}, no wider than 1e-9 of it",
         cd.name
     );
 }
@@ -3540,11 +3540,8 @@ fn the_balls_interval_union_encloses_its_closed_form_under_a_bounded_pad() {
     );
     let m = topo::mass_properties(&i, tol, topo::test_support::pinned_resolution(tol))
         .expect("interval props");
-    let (lo, hi, pad) = (
-        m.enclosure.volume.lo(),
-        m.enclosure.volume.hi(),
-        m.enclosure.volume_pad,
-    );
+    let held = m.enclosure.volume_bracket();
+    let (lo, hi, pad) = (held.lo(), held.hi(), m.enclosure.volume_pad);
     println!(
         "ε {:e}: closed form {want}, Interval volume [{lo}, {hi}] (width {:e}), pad {pad:e}, \
          f/e/v {:?}",
@@ -3553,8 +3550,8 @@ fn the_balls_interval_union_encloses_its_closed_form_under_a_bounded_pad() {
         (i.faces().count(), i.edges().count(), i.vertices().count()),
     );
     assert!(
-        lo - pad <= want && want <= hi + pad,
-        "the closed form {want} inside [{lo}, {hi}] ± {pad:e}"
+        lo <= want && want <= hi,
+        "the closed form {want} inside [{lo}, {hi}]"
     );
     assert!(pad <= 1e-6 * want, "the pad {pad:e} against 1e-6 of {want}");
 }

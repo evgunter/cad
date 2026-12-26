@@ -45,3 +45,43 @@ rarer: over 2,800 poses a width, drawn at any azimuth, none parted at 1e-9 or 1e
 the end's spread. It is answered alike whichever window was found, and however the rest of the
 span was read. Leaving a halving's undecided reading open does not cure the first case, where
 nothing is undecided.
+
+## The direction (2026-12-25)
+
+**The question is: does the span hold a root of the surface past its junction ends, and where.**
+One door asks it and records its answer whole. The windows found, `EndRootRead::Whole`,
+`ReduceUnraisedRead::JunctionWindowsApart` and the readings of the crossing on what is left are the
+route, off the record.
+
+**Who reads the window today** (`crates/topo/src/boolean/reduce.rs`):
+
+| reader | what it takes | served by the one answer |
+|---|---|---|
+| the arm with one end on the surface | `whole` for no interior, else `at`, where `wall_crossing` starts | yes |
+| the arm with both ends on it | `at` of each end. A whole window reaches it as `at` at the far end, so `JunctionWindowsApart` finds nothing left | yes: the same question, asked a second way |
+| `junction_side`, `junction_end_boundary_clear` | `spread` | no: how the faces stand within the spread is another question |
+
+The answer still carries the root and its place, from which the first arm mints a pierce, and
+`LiesOn`, on which the second acts.
+
+**To settle before code:**
+
+- What the route left undecided comes to rest on the record where the answer rests on it, and on
+  every refusal.
+- The answer may not depend on which window was found. A certified window holds no other root, so
+  two windows should agree, and the drawn poses above lost none. It is not proved over a box.
+- `spread` varies with the pivot as `at` does, so its two readers may part between a box and its
+  member too. Not measured.
+
+**Where the document meets it.** The switch is between lengths 1.732 and 1.734 at `f64`. At length 2 it
+shows at no width from 1e-10 to 0.1, and what stops that drive is `ConicQuadricRead::SubSide`.
+
+**It certified over a member that refuses (2026-12-26, from the reviews of PR 11234).** An arc
+tangent to a unit wall, its radius at the turn (about 0.5 and 1.5), its span π/2 plus 2, 5 or 9 ε/ρ,
+half width 0.1 ε to 1e3 ε: a member shown the full run reads what is left past a quarter turn, in
+band, and refuses `Window(Some)`; the box, not shown the full run, halves, reads `Whole` Positive and
+answers. On main that is 24 of 24 boxes at 1e-9, each with its middle's record. By reading,
+`junction_end_window` maps the refusal to `JunctionEndUnsettled::InBand`; no document was driven, and
+in 28 corpus documents none asks for an end root's window. PR 11234 cures this case: a window's
+undecided reading stays open where the rest past the full run is undecided too. Where that rest is
+decided, a box and its member may still find different windows and both answer, which is this row's.

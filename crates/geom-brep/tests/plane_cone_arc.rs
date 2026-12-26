@@ -18,7 +18,7 @@ use crate::shared::tol::band;
 fn cone(alpha: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     }
 }
 
@@ -724,7 +724,7 @@ fn an_enclosure_mints_the_parabola_and_refuses_the_hyperbola() {
     let apex = Point3::new(at(0.0), at(0.0), at(1.0));
     let cone = Surface::Cone {
         frame: geom::Frame::new(apex, up, Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(at(alpha)),
+        slope: geom::ConeSlope::fixture_half_angle(at(alpha)),
     };
     let reach = Reach::fixture(apex, at(4.0));
     let arc = |q: Point3<Interval>, n: Vec3<Interval>| {

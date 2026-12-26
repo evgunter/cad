@@ -2,10 +2,13 @@
 id: two-meetings-in-an-order-a-box-leaves-open-are-asked-apart-between-the-wrong-neighbours
 kind: issue
 title: Two meetings whose order a box leaves open are put in either order, and only neighbours are asked whether they stand apart
-status: open
+status: closed
 opened: 2026-12-25
-priority: P1
+closed: 2026-12-25
+pr: 10993
+priority: P2
 cost: M
+branch: boxfinish/a-pick-off-the-record-holds-for-every-member
 ---
 
 ## What
@@ -36,3 +39,10 @@ at `f64` and over a box, and how many refuse under each cure:
   meeting's fault;
 - the point is asked between every two meetings that may stand next to each
   other. This refuses nothing that answers now for its order alone.
+
+## What was done
+
+An open order between two meetings of two stretches escalates. It refuses no
+pair that was found: in 13,781 calls and about 20,000 drawn boxes none had an
+open order, and no box with three meetings or more answered. Called on three
+places by hand, `stretches` did answer in three of their six orders.
