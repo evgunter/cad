@@ -137,8 +137,8 @@
 //! is) takes its closed form at Zero; a structural act (one record, a
 //! vertex at the seam) acts at Zero, keeps apart past the band, and in it
 //! refuses where something is built on the answer, naming what would
-//! decide it: two records undecided as one stay two where their faces
-//! share no edge. One pass still reads ε_in as a raw distance, the C⁰-knot
+//! decide it: two records undecided as one stay two, and an edge between
+//! them refuses only where the two surfaces have no curve of their own. One pass still reads ε_in as a raw distance, the C⁰-knot
 //! split
 //! (`work/importgate/the-c0-knot-split-reads-eps-in-raw-not-at-the-file-band.md`).
 //! What interpretation moves is on the result's move ledger
@@ -982,11 +982,9 @@ impl StepImport {
 /// at the tolerance the body was built at, comes back within ε of it and
 /// not record for record: two records that read one locus come back as one
 /// ([`NormalizationKind::OneRecord`]), and two left undecided come back as
-/// two where their faces share no edge. Two shapes of finished body are
-/// known to refuse instead: faces stepped by less than ε over a rise of
-/// more, where no record holds them all
-/// (`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
-/// and two faces folded a few ε past the band along a shared edge
+/// two. One shape of finished body is
+/// known to refuse instead: two faces folded a few ε past the band along a
+/// shared edge
 /// (`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`).
 pub fn import_step(
     file: impl AsRef<[u8]>,

@@ -13,8 +13,8 @@
 //! lane otherwise; a structural one acts at Zero, keeps apart where
 //! apart, and in band refuses where something is built on the answer
 //! ([`Refusal::Ambiguous`]), naming what would decide it. Where nothing
-//! is, in band changes nothing: two records undecided as one locus over
-//! faces that share no edge stay two ([`crate::one_record`]). One pass still reads ε_in as a raw distance: the C⁰-knot
+//! is, in band changes nothing: two records undecided as one locus stay
+//! two ([`crate::one_record`]). One pass still reads ε_in as a raw distance: the C⁰-knot
 //! split (`knot_split`,
 //! `work/importgate/the-c0-knot-split-reads-eps-in-raw-not-at-the-file-band.md`).
 
@@ -741,8 +741,9 @@ pub enum Refusal {
         /// The run's ε (metres), which floors the band.
         run_eps: f64,
     },
-    /// **A set of records no one of which holds every face**: each reads
-    /// one locus with the next at the band the file is read at, and the
+    /// **An edge with no curve of its own inside a set of records no one of
+    /// which holds every face**: none reads apart from the next at the band
+    /// the file is read at, and the
     /// farthest face stands `gap` off the first of them stated, more than
     /// the band's zero, as some face does off every other. An ε_in at or
     /// above `gap` lets the first hold them all; a band that reads `step`
@@ -900,7 +901,7 @@ impl Refusal {
                 run_eps,
                 ..
             } => format!(
-                "a set of surface records reads each as one with the next at the band the file is \
+                "a set of surface records reads none apart from the next at the band the file is \
                  read at (from the larger of its declared ε_in = {} m and this run's tolerance \
                  {} m), and no record of it holds every face: a face on this one stands {} m \
                  ({reading}) off the first stated",

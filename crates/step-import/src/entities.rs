@@ -2248,7 +2248,7 @@ impl<'a> Resolver<'a> {
             &mut solid,
             self.budget(),
             &mut self.normalizations.borrow_mut(),
-        )?;
+        );
         // Each relation the file band reads Zero between two surfaces,
         // made exact by the snap catalogue.
         crate::snap::snap(

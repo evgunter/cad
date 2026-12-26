@@ -2,8 +2,9 @@
 id: a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import
 kind: issue
 title: A kernel-built staircase of steps under ε does not re-import: no record holds its set, and two ratified sentences disagree
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-26
 priority: P2
 cost: M
 design: true
@@ -44,3 +45,11 @@ weighed:
 - the set is split at some step, which is a guess at which link to drop, as
   `[topo.one-record.refusal]` says of a class at a glue;
 - the promise of `[tolerance.boundary]` excepts such a body.
+
+## Closed
+
+By the first of the three. DESIGN `[topology.conventions]`, as Ev approved it
+on PR 10863 (2026-12-26): faces not shown to be one surface stay two, so a set
+no record holds stays as the file states it. `[topo.one-record.refusal]` is a
+rule for what an operation glues. The staircase imports with its four records
+in every order (`a_chain_no_record_holds_stays_whole_in_every_order`).

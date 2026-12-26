@@ -18,8 +18,8 @@ use geom_core::{Point2, Point3, Tol, Vec2};
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane};
 use step_export::{StepOptions, step_string};
 use step_import::{
-    ImportOptions, InterpretationReading, InterpretationRefusal, NormalizationKind, StepImport,
-    StepImportError, import_step,
+    ImportOptions, InterpretationRefusal, NormalizationKind, StepImport, StepImportError,
+    import_step,
 };
 use topo::test_support::{brick, finished};
 use topo::{AtRestBody, BooleanResult};
@@ -288,82 +288,39 @@ fn an_undecided_record_changes_no_join_whichever_order_states_it() {
     }
 }
 
-/// **A set no record holds refuses the file, in every order.** Four tops
-/// 0.8ε apart each read Zero with the next, and each stands 1.6ε or more
-/// off some other. The refusal names the top farthest from the first
-/// stated, by that distance, and the step between two tops.
+/// **A set no record holds stays, in every order.** Four tops 0.8ε apart
+/// each read Zero with the next, and each stands 1.6ε or more off some
+/// other. The body imports with the four records the file states, and no
+/// two of them join, though two alone would.
 #[test]
-fn a_chain_no_record_holds_refuses_in_every_order() {
-    let eps = Tol::witness().eps();
-    let heights = [0.0, 0.8, 1.6, 2.4];
-    let (text, tops) = stated(&heights);
+fn a_chain_no_record_holds_stays_whole_in_every_order() {
+    let (text, tops) = stated(&[0.0, 0.8, 1.6, 2.4]);
     for order in orders(&tops) {
-        let first = tops.iter().position(|&t| t == order[0]).unwrap();
-        let farthest = heights
-            .iter()
-            .map(|h| (h - heights[first]).abs())
-            .fold(0.0, f64::max);
-        match joins(&stated_in_order(&text, &order), &tops) {
-            Err(StepImportError::Interpretation {
-                id,
-                refusal:
-                    InterpretationRefusal::Unheld {
-                        reading, gap, step, ..
-                    },
-                ..
-            }) => {
-                assert_eq!(reading, InterpretationReading::OneRecord, "{order:?}");
-                assert!(tops.contains(&id) && id != order[0], "{order:?}: #{id}");
-                assert!(
-                    (gap - farthest * eps).abs() <= 0.05 * eps,
-                    "{order:?}: {gap:e} off the first stated, not {farthest}ε"
-                );
-                assert!(
-                    (step - 0.8 * eps).abs() <= 0.05 * eps,
-                    "{order:?}: steps of 0.8ε, not {step:e}"
-                );
-            }
-            other => panic!("{order:?}: a set no record holds refuses: {other:?}"),
-        }
+        let joined = joins(&stated_in_order(&text, &order), &tops)
+            .unwrap_or_else(|e| panic!("{order:?}: {}", e.render()));
+        assert_eq!(joined, BTreeSet::new(), "{order:?}");
     }
 }
 
-/// **The refusal's two ways out both import the file.** The four tops of a
-/// chain 800ε a step, read at an ε_in of 1000ε, are held by none. At the
-/// smaller ε_in the refusal names they are four records, and just past the
-/// larger one record. It asks for no other file, for this one states its surfaces
-/// exactly.
+/// **A set is read at the file's own uncertainty.** The four tops of a
+/// chain 800ε a step are four records at an ε_in of 1000ε, where each reads
+/// Zero with the next and none holds the others. They are four at an ε_in
+/// that parts each from the next, and one record at an ε_in past the
+/// chain's length.
 #[test]
-fn a_set_no_record_holds_imports_by_either_way_out_its_refusal_names() {
+fn a_chain_is_one_record_only_where_one_holds_it() {
     let eps = Tol::witness().eps();
     let text = export(&posts(&[0.0, 800.0, 1600.0, 2400.0]));
-    let at = |eps_in: f64| {
+    for (eps_in, stay) in [(70.0, 4), (1000.0, 4), (2410.0, 1)] {
         let options = ImportOptions {
-            eps_in: Some(eps_in),
+            eps_in: Some(eps_in * eps),
         };
-        import_step(&text, &options, Tol::witness())
-    };
-    let refused = at(1000.0 * eps).expect_err("no top holds the four");
-    let StepImportError::Interpretation {
-        refusal: InterpretationRefusal::Unheld { gap, step, k, .. },
-        ..
-    } = refused
-    else {
-        panic!("a set no record holds: {}", refused.render())
-    };
-    let said = refused.render();
-    assert!(
-        said.contains("import with ε_in below") && said.contains("import with ε_in ≥"),
-        "{said}"
-    );
-    assert!(!said.contains("re-export the file"), "{said}");
-    for (eps_in, stay) in [(0.99 * step / k, 4), (1.001 * gap, 1)] {
-        match at(eps_in) {
+        match import_step(&text, &options, Tol::witness()) {
             Ok(StepImport::Solid { body, .. }) => {
-                assert_eq!(records(&body, a_top), stay, "at ε_in {eps_in:e}");
+                assert_eq!(records(&body, a_top), stay, "at ε_in {eps_in}ε");
             }
-            Ok(_) => panic!("at ε_in {eps_in:e}: a solid"),
-            Err(e) => panic!("at ε_in {eps_in:e}: {}", e.render()),
+            Ok(_) => panic!("at ε_in {eps_in}ε: a solid"),
+            Err(e) => panic!("at ε_in {eps_in}ε: {}", e.render()),
         }
     }
 }

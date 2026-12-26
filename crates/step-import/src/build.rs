@@ -645,14 +645,14 @@ fn choose(
             (file, eps_band),
         );
     }
-    // Where the build finds no curve between two faces undecided as one
-    // locus, what would decide the edge is whether they are one. A printed
+    // Where the build finds no curve between two faces not shown to be one
+    // locus or two, what would decide the edge is whether they are one. A printed
     // curve off the one it found keeps its own refusal.
     analytic_pair(id, spec, (sa, sb), &region, extent, (file, eps_band)).map_err(|refused| {
         if off_its_description(&refused) {
             return refused;
         }
-        crate::one_record::undecided(solid, (plus, minus), file).unwrap_or(refused)
+        crate::one_record::unshown(solid, (plus, minus), file).unwrap_or(refused)
     })
 }
 
@@ -3801,8 +3801,7 @@ mod tests {
         // other's plane, undecided as one locus, and their planes still
         // cross definitely over the run: the edge decides, and builds.
         assert!(
-            crate::one_record::undecided(&folded_discs(4e-6), (0, 1), FileBand::test(1e-6))
-                .is_some(),
+            crate::one_record::unshown(&folded_discs(4e-6), (0, 1), FileBand::test(1e-6)).is_some(),
             "the discs are undecided as one locus"
         );
         assert!(

@@ -7,10 +7,6 @@
 //! Lengths are in ε, at the sizes a few millimetres are at ε = 1e-6. A
 //! facet's far corner stands about `r · (2π/n)² · cos(slope)` off its
 //! neighbour's plane.
-//!
-//! *Not yet*: facets so fine that the importer's own reading chains them
-//! into one set that no record holds, from about 300 on
-//! (`work/lever/a-body-refuses-where-two-of-its-faces-are-not-decided-to-lie-on-one-surface-or-two.md`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -54,7 +50,8 @@ impl Round {
         area * (b - a) * (p * p + p * q + q * q) / 3.0
     }
 
-    fn text(self, uncertainty: Option<f64>) -> String {
+    /// Its points, in metres, and its faces over them, the foot first.
+    fn shell(self) -> (Vec<Point3<f64>>, Vec<Vec<usize>>) {
         let (n, eps) = (self.n, tol().eps());
         let ring = |r: f64, z: f64| {
             (0..n).map(move |i| {
@@ -73,6 +70,11 @@ impl Round {
             points.push(Point3::new(0.0, 0.0, self.h * eps));
             faces.extend((0..n).map(|i| vec![i, next(i), n]));
         }
+        (points, faces)
+    }
+
+    fn text(self, uncertainty: Option<f64>) -> String {
+        let (points, faces) = self.shell();
         faceted(&points, &faces, uncertainty)
     }
 
@@ -93,13 +95,12 @@ fn import(text: &str) -> Result<AtRestBody<f64>, StepImportError> {
     }
 }
 
-/// How many pairs of `body`'s neighbours are decided neither one surface nor
-/// two: what these rows are about.
-fn undecided(body: &AtRestBody<f64>) -> usize {
+/// How many pairs of `body`'s neighbours are not decided to be two
+/// surfaces: what these rows are about.
+fn not_two(body: &AtRestBody<f64>) -> usize {
     let band = Band::linear(tol()).unwrap();
     let read = topo::test_support::neighbours_by_value(body, band);
-    assert!(read.one.is_empty(), "decided one: {:?}", read.one);
-    read.undecided.len()
+    read.one.len() + read.undecided.len()
 }
 
 /// `body` is a finished body of `volume` ε³.
@@ -165,12 +166,16 @@ fn a_round_shape_in_fine_facets_imports_at_every_count() {
         Round::new(2000.0, 2000.0, 5000.0, 80),
         Round::new(2000.0, 2000.0, 5000.0, 100),
         Round::new(2000.0, 2000.0, 5000.0, 200),
+        // From here each facet lies within ε of the next one's plane.
+        Round::new(2000.0, 0.0, 5000.0, 400),
+        Round::new(3000.0, 2000.0, 1000.0, 400),
+        Round::new(2000.0, 2000.0, 5000.0, 400),
     ];
     for shape in shapes {
         // At 80 facets each is decided two from the next, and the finer
-        // shapes' neighbours are all undecided.
+        // shapes' neighbours are none of them decided so.
         let want = if shape.n == 80 { 0 } else { shape.n };
-        assert_eq!(undecided(&shape.body()), want, "{shape:?}");
+        assert_eq!(not_two(&shape.body()), want, "{shape:?}");
     }
 }
 
@@ -225,11 +230,30 @@ fn a_cone_in_fine_facets_imports_at_its_files_own_uncertainty() {
     holds("a coarser file", &body, cone.between(0.0, cone.h));
 }
 
+/// **A facet stated as two faces beside neighbours in the band**: a cone of
+/// 100 facets, one of them cut from the middle of its foot to the tip, its
+/// halves on two records of one plane. The cone's records are one set that
+/// none holds, so the halves stay two like any other neighbours.
+#[test]
+fn a_cone_with_one_facet_in_two_halves_imports_with_both() {
+    let cone = Round::new(2000.0, 0.0, 5000.0, 100);
+    let (mut points, mut faces) = cone.shell();
+    let (foot, first, tip) = (points.len(), 0, cone.n);
+    points.push(points[first] + (points[first + 1] - points[first]) * 0.5);
+    let side = faces.iter().position(|f| *f == [first, first + 1, tip]);
+    faces[side.expect("the first facet")] = vec![first, foot, tip];
+    faces.push(vec![foot, first + 1, tip]);
+    let base = faces[0].iter().position(|&p| p == first).unwrap();
+    faces[0].insert(base, foot);
+    let body = import(&faceted(&points, &faces, None)).unwrap_or_else(|e| panic!("{}", e.render()));
+    assert_eq!(body.faces().count(), cone.n + 2);
+    holds("a facet in two", &body, cone.between(0.0, cone.h));
+}
+
 /// **A cone of 240 facets, 20 000ε in radius, cut at three tip radii**: the
 /// facets of the tip are narrower the nearer it is cut, down to neighbours
-/// that all lie within ε of each other's planes. The two larger tips come
-/// back from their own files. *Not yet*: the third, whose facets chain into
-/// one set for the importer (module docs).
+/// that all lie within ε of each other's planes. Each tip comes back from
+/// its own file.
 #[test]
 fn a_cone_of_fine_facets_is_cut_near_its_tip() {
     let cone = Round::new(20_000.0, 0.0, 40_000.0, 240);
@@ -241,11 +265,7 @@ fn a_cone_of_fine_facets_is_cut_near_its_tip() {
         assert_eq!(above.faces().count(), 241, "{what}");
         holds(&format!("{what}, below"), &below, cone.between(0.0, z));
         let volume = cone.between(z, cone.h);
-        if tip > 1400.0 {
-            holds_and_returns(&what, &above, volume);
-        } else {
-            holds(&what, &above, volume);
-        }
+        holds_and_returns(&what, &above, volume);
     }
 }
 
@@ -329,7 +349,7 @@ fn a_bar_with_a_low_crown_builds_and_imports_and_is_an_operand() {
         for (route, body) in [("met", met), ("read", read)] {
             let what = format!("{what}, {route}");
             assert_eq!(body.faces().count(), 7, "{what}");
-            assert_eq!(undecided(&body), 1, "{what}: the two tops");
+            assert_eq!(not_two(&body), 1, "{what}: the two tops");
             holds_and_returns(&what, &body, volume);
             let slab = |z| block((-3.0 * w - deep, 3.0 * w + deep), (-3.0 * deep, deep), z);
             let across = (6.0 * w + 2.0 * deep) * 4.0 * deep;
