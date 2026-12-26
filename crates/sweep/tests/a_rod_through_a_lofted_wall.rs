@@ -848,9 +848,15 @@ fn probe_body(name: &str, body: &Body<f64>, res: f64, t: Tol) {
         }
         Err(e) => println!("  mp {e:?}"),
     }
-    let pts: Vec<Point3<f64>> = body.vertices().map(|(k, _)| body.vertex_points().find(|v| v.0 == k).unwrap().1).collect();
+    let pts: Vec<Point3<f64>> = body
+        .vertices()
+        .map(|(k, _)| body.vertex_points().find(|v| v.0 == k).unwrap().1)
+        .collect();
     let n = pts.len() as f64;
-    let mean = pts.iter().fold(Vec3::zero(), |a, p| a + (*p - Point3::origin())) / n;
+    let mean = pts
+        .iter()
+        .fold(Vec3::zero(), |a, p| a + (*p - Point3::origin()))
+        / n;
     let mut about: Vec<(String, Point3<f64>)> = vec![
         ("ref".into(), refs[0].1),
         ("mean".into(), Point3::origin() + mean),
@@ -914,7 +920,12 @@ fn zz_lens() {
     };
     println!("shared {:e}", grazing(depth, t).shared);
     match run(BooleanOp::Intersect, (&host.body, &rod.body(t)), t) {
-        Ok(got) => probe_body("lens", &got.body().unwrap().body, env("RES", 1.0) * t.eps(), t),
+        Ok(got) => probe_body(
+            "lens",
+            &got.body().unwrap().body,
+            env("RES", 1.0) * t.eps(),
+            t,
+        ),
         Err(e) => println!("{:.300}", format!("{e:?}")),
     }
 }
@@ -923,7 +934,10 @@ fn zz_lens() {
 /// of two of the kernel's budget that meets.
 fn zz_rot(name: &str, body: &Body<f64>, t: Tol) {
     use topo::test_support as ts;
-    let n = *ts::rotate_shell_faces(&mut body.clone(), 0).iter().max().unwrap();
+    let n = *ts::rotate_shell_faces(&mut body.clone(), 0)
+        .iter()
+        .max()
+        .unwrap();
     for k in 0..n {
         let mut b = body.clone();
         ts::rotate_shell_faces(&mut b, k);
@@ -935,7 +949,9 @@ fn zz_rot(name: &str, body: &Body<f64>, t: Tol) {
         let mut need = None;
         for p in -12..4 {
             let w = (geom_brep::props::quad::KERNEL_QUESTION_WORK as f64 * 2f64.powi(p)) as usize;
-            let q = ts::pinned_resolution::<f64>(t).settle.within(topo::Budget::work(w));
+            let q = ts::pinned_resolution::<f64>(t)
+                .settle
+                .within(topo::Budget::work(w));
             if let Ok((m, _)) = ts::mass_properties_with_face_terms(&b, t, q) {
                 if format!("{:?}", m.stop).starts_with("Met") {
                     need = Some(p);
@@ -1029,7 +1045,12 @@ fn zz_far() {
     let h = env("H", 0.3);
     let r = env("R", 0.1);
     let post = Loft([(h, 0.0), (h, 0.15), (h, 0.3)]);
-    let slab = topo::test_support::brick::<f64>((-l - 1.0, l + 1.0), (-1.0, 1.0), (-0.5, env("TOP", 0.0)), t);
+    let slab = topo::test_support::brick::<f64>(
+        (-l - 1.0, l + 1.0),
+        (-1.0, 1.0),
+        (-0.5, env("TOP", 0.0)),
+        t,
+    );
     let mut body = finished("slab", slab, t);
     let (s, c) = 0.15f64.sin_cos();
     for x in [-l, l] {
@@ -1048,8 +1069,16 @@ fn zz_far() {
             Err(e) => return println!("union {:.200}", format!("{e:?}")),
         };
     }
-    for (_, regions) in topo::test_support::region_carries_of(&body, geom_core::Band::linear(t).unwrap()) {
-        println!("{:?}", regions.iter().map(|(f, c)| (f.len(), c.is_some())).collect::<Vec<_>>());
+    for (_, regions) in
+        topo::test_support::region_carries_of(&body, geom_core::Band::linear(t).unwrap())
+    {
+        println!(
+            "{:?}",
+            regions
+                .iter()
+                .map(|(f, c)| (f.len(), c.is_some()))
+                .collect::<Vec<_>>()
+        );
     }
     zz_rot(&format!("far {l}"), &body, t);
 }
@@ -1073,7 +1102,9 @@ fn zz_scan() {
                 }
             };
             let body = &got.body().unwrap().body;
-            let spans: Vec<usize> = body.curves().map(|(_, c)| c)
+            let spans: Vec<usize> = body
+                .curves()
+                .map(|(_, c)| c)
                 .map(|c| match c {
                     topo::CurveGeom::Certified(c) => match &**c.stored_carrier() {
                         geom::Curve3::Periodic(p) => format!("{p:?}").len(),
@@ -1095,15 +1126,23 @@ fn zz_scan() {
             if format!("{:?}", m.stop).starts_with("Met") {
                 continue;
             }
-            let q = ts::pinned_resolution::<f64>(t).settle.within(topo::Budget::work(
-                geom_brep::props::quad::KERNEL_QUESTION_WORK * 2,
-            ));
+            let q = ts::pinned_resolution::<f64>(t)
+                .settle
+                .within(topo::Budget::work(
+                    geom_brep::props::quad::KERNEL_QUESTION_WORK * 2,
+                ));
             let (m, _) = ts::mass_properties_with_face_terms(body, t, q).unwrap();
             println!("   twice: {:?} pad {:e}", m.stop, m.enclosure.volume_pad);
             let refs = ts::shell_references(body);
             for (f, _) in body.faces() {
-                for (who, p) in [("ref", refs[0].1), ("centre", Point3::new(at[0], at[1], at[2]))] {
-                    println!("   {f:?} {who} {:?}", ts::face_flux_at(body, f, t, 2.0 * t.eps(), p, None));
+                for (who, p) in [
+                    ("ref", refs[0].1),
+                    ("centre", Point3::new(at[0], at[1], at[2])),
+                ] {
+                    println!(
+                        "   {f:?} {who} {:?}",
+                        ts::face_flux_at(body, f, t, 2.0 * t.eps(), p, None)
+                    );
                 }
             }
         }
@@ -1133,7 +1172,11 @@ fn zz_work() {
             }
             for (_, c) in body.curves() {
                 if let topo::CurveGeom::Certified(c) = c {
-                    println!("   edge {:?} {:.100}", c.params(), format!("{:?}", c.stored_carrier()));
+                    println!(
+                        "   edge {:?} {:.100}",
+                        c.params(),
+                        format!("{:?}", c.stored_carrier())
+                    );
                 }
             }
         }
