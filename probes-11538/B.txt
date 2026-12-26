@@ -1,0 +1,70 @@
+deg=53.8 r=1 t=2 off=-3.96 H=90 far=90 sh=0 sr=0.873 nh=3 nr=2 mode=open
+deg=33.9 r=1 t=0.2 off=0 H=90 far=90 sh=0 sr=0 nh=2 nr=3 mode=open
+deg=28.9 r=1.5 t=0.5 off=1.28 H=90 far=90 sh=1.243 sr=0 nh=3 nr=1 K=-0.05
+deg=73.6 r=4 t=1 off=0 H=90 far=90 sh=-1.698 sr=-1.188 nh=2 nr=1 op=join
+deg=37.9 r=2.5 t=0.5 off=1.88 H=90 far=90 sh=0 sr=2.271 nh=3 nr=3 from=1
+deg=59.8 r=1 t=0.3 off=0 H=90 far=90 sh=2.073 sr=0 nh=3 nr=1 mode=hole
+deg=85.1 r=4 t=0.2 off=0 H=90 far=90 sh=0 sr=2.612 nh=1 nr=2 op=join from=0
+deg=54.2 r=4 t=0.5 off=0 H=90 sh=1.246 sr=0 nh=2 nr=3 z=-45 r2=2 deg2=50 z2=45 az2=2.88 sh2=0.59 step=1
+deg=50.1 r=1.5 t=0.5 off=3.64 H=90 far=90 sh=-2.999 sr=0 nh=2 nr=2 K=0.06 step=1
+deg=72.8 r=2.5 t=-0.3 off=0 H=90 far=90 sh=0 sr=-1.336 nh=2 nr=2 mode=hole
+deg=33.5 r=4 t=1 off=0 H=90 far=90 sh=0 sr=0 nh=1 nr=1 from=-2 step=1
+deg=71.7 r=4 t=0.5 off=1.57 H=90 far=90 sh=-2.914 sr=0.653 nh=1 nr=3 from=0
+deg=39.0 r=6 t=-2 off=-1.22 H=90 far=90 sh=0.669 sr=3.084 nh=2 nr=2 mode=hole step=1
+deg=30.3 r=6 t=1 off=0.61 H=90 sh=0 sr=0.683 nh=2 nr=2 z=-45 r2=3 deg2=50 z2=45 az2=1.67 sh2=2.72
+deg=32.7 r=2.5 t=-2 off=0 H=90 far=90 sh=1.023 sr=0 nh=3 nr=2 mode=wall
+deg=81.4 r=1.5 t=2 off=0 H=90 far=90 sh=-1.61 sr=0 nh=1 nr=1 mode=hole step=1
+deg=60.4 r=1.5 t=-2 off=-4.37 H=90 far=90 sh=0 sr=-1.334 nh=3 nr=1 mode=wall step=1
+deg=44.3 r=2.5 t=2 off=2.23 H=90 sh=0 sr=0 nh=1 nr=3 z=-45 r2=1 deg2=50 z2=45 az2=0.83 sh2=1.25
+deg=80.5 r=2.5 t=0.2 off=0 H=90 sh=0 sr=-0.633 nh=3 nr=1 z=-45 r2=1 deg2=35 z2=45 az2=1.56 sh2=1.0
+deg=74.9 r=1.5 t=2 off=0 H=90 far=90 sh=-2.386 sr=-0.012 nh=3 nr=2 from=1
+deg=59.6 r=1 t=1 off=0 H=90 far=90 sh=0.395 sr=-2.679 nh=2 nr=2 K=0.06
+deg=69.3 r=1 t=1 off=-0.19 H=90 far=90 sh=-1.224 sr=0 nh=2 nr=3 mode=open step=1
+deg=47.0 r=6 t=0.5 off=0 H=90 sh=-1.166 sr=0 nh=1 nr=1 z=-45 r2=3 deg2=90 z2=45 az2=2.32 sh2=0.97
+deg=49.3 r=2.5 t=2 off=-0.03 H=90 sh=0 sr=0 nh=3 nr=1 z=-45 r2=1 deg2=50 z2=45 az2=2.12 sh2=2.69
+deg=47.3 r=4 t=0.2 off=0 H=90 far=90 sh=2.328 sr=0 nh=3 nr=3 mode=open
+deg=73.6 r=2.5 t=0.2 off=0 H=90 far=90 sh=0 sr=0.802 nh=3 nr=1 op=join
+deg=44.1 r=1 t=-1 off=0 H=90 far=90 sh=0 sr=0 nh=3 nr=1 mode=wall
+deg=67.1 r=1.5 t=0.5 off=0 H=90 sh=-0.408 sr=0 nh=2 nr=2 z=-45 r2=3 deg2=50 z2=45 az2=2.84 sh2=0.27
+deg=66.1 r=4 t=1 off=0 H=90 sh=0.485 sr=0 nh=1 nr=2 z=-45 r2=1 deg2=35 z2=45 az2=1.74 sh2=1.05 step=1
+deg=24.1 r=6 t=0.5 off=-0.94 H=90 far=90 sh=0 sr=2.779 nh=1 nr=3 K=0.03
+deg=46.8 r=2.5 t=0.2 off=0 H=90 sh=0 sr=0 nh=1 nr=3 z=-45 r2=3 deg2=50 z2=45 az2=2.38 sh2=0.32 step=1
+deg=39.4 r=1.5 t=0.5 off=0.42 H=90 far=90 sh=-2.479 sr=0.288 nh=3 nr=1 K=0.06
+deg=63.6 r=1.5 t=1 off=0 H=90 far=90 sh=0 sr=0 nh=1 nr=1 mode=hole step=1
+deg=65.8 r=1.5 t=1 off=0 H=90 far=90 sh=0 sr=0.759 nh=1 nr=3 mode=hole step=1
+deg=59.5 r=6 t=0.2 off=0 H=90 far=90 sh=1.105 sr=0 nh=2 nr=1 op=join from=0 step=1
+deg=25.4 r=1 t=1 off=-3.47 H=90 far=90 sh=3.008 sr=-1.488 nh=3 nr=1 from=1 step=1
+deg=57.2 r=1 t=-2 off=0 H=90 far=90 sh=-3.048 sr=0 nh=2 nr=2 mode=wall step=1
+deg=29.0 r=1.5 t=0.5 off=0 H=90 far=90 sh=0 sr=2.888 nh=1 nr=3 mode=open step=1
+deg=86.5 r=2.5 t=2 off=0 H=90 far=90 sh=0 sr=2.443 nh=2 nr=1 mode=hole
+deg=37.0 r=1.5 t=2 off=0 H=90 far=90 sh=0 sr=1.154 nh=1 nr=3 k=0.015
+deg=60.7 r=4 t=0.2 off=0.88 H=90 far=90 sh=1.038 sr=0 nh=3 nr=3 op=join from=0
+deg=30.9 r=1.5 t=-0.3 off=-3.64 H=90 far=90 sh=-2.777 sr=-2.14 nh=3 nr=1 mode=hole
+deg=42.6 r=1 t=-1 off=-1.15 H=90 far=90 sh=2.926 sr=-1.424 nh=3 nr=1 mode=wall
+deg=73.4 r=2.5 t=0.2 off=1.93 H=90 far=90 sh=0 sr=-1.961 nh=1 nr=3 k=0.015 step=1
+deg=70.5 r=1.5 t=1 off=0 H=90 far=90 sh=1.875 sr=0 nh=1 nr=1 K=-0.05 step=1
+deg=85.6 r=2.5 t=1 off=0.53 H=90 far=90 sh=1.876 sr=0 nh=3 nr=2 mode=wall step=1
+deg=57.9 r=1.5 t=2 off=4.06 H=90 far=90 sh=-2.577 sr=0 nh=1 nr=3 from=1
+deg=34.8 r=2.5 t=2 off=0 H=90 far=90 sh=0 sr=0 nh=1 nr=2 op=join from=0
+deg=37.6 r=2.5 t=0.2 off=0 H=90 sh=0 sr=-0.099 nh=2 nr=2 z=-45 r2=1 deg2=90 z2=45 az2=2.68 sh2=1.73
+deg=33.7 r=1.5 t=-0.3 off=4.13 H=90 far=90 sh=0 sr=-2.268 nh=1 nr=3 mode=wall
+deg=67.1 r=6 t=0.2 off=0 H=90 far=90 sh=-2.158 sr=-0.216 nh=1 nr=2 op=join from=0 step=1
+deg=78.9 r=1.5 t=0.2 off=-3.7 H=90 far=90 sh=0 sr=-2.239 nh=3 nr=2 mode=open step=1
+deg=77.4 r=4 t=0.2 off=-2.54 H=90 far=90 sh=0.513 sr=-2.073 nh=1 nr=1 op=join from=0
+deg=24.1 r=6 t=1 off=0.01 H=90 far=90 sh=0 sr=0 nh=3 nr=3 k=0.01
+deg=43.2 r=6 t=0.2 off=0.54 H=90 far=90 sh=0 sr=2.519 nh=3 nr=1 k=0.015
+deg=89.4 r=1.5 t=0.5 off=0.5 H=90 sh=-2.465 sr=-1.527 nh=1 nr=2 z=-45 r2=3 deg2=50 z2=45 az2=2.82 sh2=0.79
+deg=36.1 r=2.5 t=1 off=-0.14 H=90 far=90 sh=0 sr=0 nh=2 nr=2 mode=hole
+deg=46.7 r=2.5 t=0.2 off=-3.22 H=90 sh=1.45 sr=-2.101 nh=3 nr=3 z=-45 r2=3 deg2=50 z2=45 az2=2.13 sh2=1.55 step=1
+deg=79.6 r=6 t=0.3 off=-1.25 H=90 far=90 sh=0 sr=-2.963 nh=1 nr=1 mode=hole
+deg=70.9 r=6 t=0.5 off=0 H=90 far=90 sh=1.752 sr=-1.447 nh=3 nr=1 op=join
+deg=84.7 r=4 t=2 off=0 H=90 far=90 sh=0 sr=0 nh=2 nr=2 op=join from=0
+deg=55.2 r=1 t=0.5 off=-2.69 H=90 far=90 sh=0 sr=0 nh=2 nr=3 k=0.015 step=1
+deg=89.5 r=2.5 t=2 off=-3.38 H=90 far=90 sh=0 sr=-2.288 nh=3 nr=1 mode=hole
+deg=52.4 r=1.5 t=0.2 off=-1.37 H=90 far=90 sh=0.482 sr=-2.291 nh=2 nr=1 from=0
+deg=82.0 r=1.5 t=1 off=0 H=90 far=90 sh=0 sr=0 nh=2 nr=1 mode=open step=1
+deg=54.4 r=1.5 t=-0.3 off=-4.26 H=90 far=90 sh=1.724 sr=0 nh=1 nr=2 mode=hole step=1
+deg=65.2 r=6 t=1 off=-0.72 H=90 far=90 sh=0 sr=2.19 nh=1 nr=1 mode=open step=1
+deg=77.0 r=6 t=0.5 off=0.37 H=90 far=90 sh=3.054 sr=0 nh=2 nr=2 from=-2 step=1
+deg=52.1 r=1 t=0.3 off=1.58 H=90 far=90 sh=-2.328 sr=0 nh=1 nr=3 mode=wall step=1
+deg=73.9 r=1 t=2 off=0 H=90 far=90 sh=-3.086 sr=0 nh=1 nr=3 mode=open

@@ -1,0 +1,116 @@
+deg=25 r=3 t=0.5 H=80 far=80 step=1
+deg=45 r=1.5 t=2.5 H=80 far=80 step=1
+deg=25 r=1.5 t=2.5 H=80 far=80 step=1
+deg=28 r=1.5 t=2.5 H=80 far=80 step=1
+deg=25 r=1.5 t=0.5 H=80 far=80 sh=0.6 sr=0.1 step=1
+deg=60 r=1.5 t=2.5 H=80 far=80 sh=0.6 sr=0.1 step=1
+deg=25 r=5 t=1.5 off=0 H=90 far=90 sh=0 sr=0.079 nh=2 nr=1 step=1
+deg=45 r=8.5 t=0.5 off=0 H=90 far=90 sh=0 sr=-1.187 nh=1 nr=2 pose=1.33 step=1
+deg=72.11 r=0.5 t=1.845 off=-3.51 H=90 far=90 sh=-2.505 sr=2.858 nh=2 nr=2 step=1
+deg=30 r=3 t=1 off=0 H=90 far=90 sh=0 sr=0 nh=1 nr=2 pose=0.47
+deg=55.43 r=8.5 t=0.311 off=0.27 H=90 far=90 sh=-0.706 sr=-0.942 nh=3 nr=2 step=1
+deg=29.15 r=2 t=0.1 off=0 H=90 far=90 sh=-0.823 sr=0 nh=2 nr=1 step=1
+deg=21.21 r=7 t=0.3 off=0.37 H=90 far=90 sh=-1.594 sr=-0.646 nh=2 nr=2 pose=0.76
+deg=74.41 r=1.5 t=1 off=0 H=90 far=90 sh=0 sr=0 nh=3 nr=2
+deg=30 r=5 t=1 off=0 H=90 far=90 sh=-2.844 sr=-0.811 nh=2 nr=1 step=1
+deg=45 r=2 t=3.54 off=0 H=90 far=90 sh=0.684 sr=-0.082 nh=3 nr=2 pose=1.86
+deg=30 r=0.5 t=0.3 off=-1.3 H=90 far=90 sh=0 sr=-1.63 nh=2 nr=2
+deg=75 r=2 t=1 off=-3.12 H=90 far=90 sh=0.531 sr=2.225 nh=2 nr=1 pose=0.42 step=1
+deg=87.01 r=8.5 t=0.1 off=-0.07 H=90 far=90 sh=-3.069 sr=1.768 nh=3 nr=2
+deg=23.06 r=1 t=2.5 off=1.25 H=90 far=90 sh=-0.725 sr=2.326 nh=2 nr=3 pose=0.49 step=1
+deg=90 r=5 t=0.723 off=0 H=90 far=90 sh=0 sr=0 nh=2 nr=2
+deg=88.8 r=1.5 t=0.3 off=0 H=90 far=90 sh=0 sr=1.746 nh=2 nr=3
+deg=90 r=3 t=1.352 off=-3.54 H=90 far=90 sh=-1.079 sr=0 nh=1 nr=1 pose=1.64
+deg=66.87 r=5 t=1.675 off=0 H=90 far=90 sh=0 sr=0.539 nh=2 nr=2 step=1
+deg=43.09 r=8.5 t=0.251 off=-0.39 H=90 far=90 sh=0 sr=0 nh=3 nr=2 step=1
+deg=35 r=1 t=0.1 off=0 H=90 far=90 sh=0 sr=0 nh=2 nr=3 step=1
+deg=30 r=8.5 t=0.3 off=0 H=90 far=90 sh=-2.089 sr=0 nh=3 nr=2 pose=1.13 step=1
+deg=43.53 r=2 t=0.5 off=0 H=90 far=90 sh=0 sr=0 nh=2 nr=3 step=1
+deg=60 r=1.5 t=1.025 off=-5.72 H=90 far=90 sh=0 sr=2.743 nh=1 nr=2 pose=0.54 step=1
+deg=83.79 r=7 t=0.239 off=1.41 H=90 far=90 sh=0 sr=0 nh=1 nr=3
+deg=15 r=3 t=0.811 off=0 H=90 far=90 sh=0 sr=0 nh=3 nr=2
+deg=75.88 r=5 t=0.1 off=0 H=90 far=90 sh=-0.657 sr=0.729 nh=3 nr=1 step=1
+deg=45.24 r=3 t=0.787 off=0 H=90 far=90 sh=0.322 sr=0 nh=3 nr=2
+deg=41.49 r=1.5 t=1.5 off=3.63 H=90 far=90 sh=-1.942 sr=0 nh=2 nr=2 pose=0.45 step=1
+deg=35 r=5 t=0.3 off=0 H=90 far=90 sh=0 sr=0 nh=2 nr=1 pose=0.39
+deg=53.08 r=2 t=1.12 off=0 H=90 far=90 sh=0 sr=0.076 nh=2 nr=2 pose=1.94
+deg=51.03 r=8.5 t=0.494 off=0 H=90 far=90 sh=0.753 sr=2.6 nh=1 nr=2 pose=1.99
+deg=63.01 r=5 t=1.501 off=0 H=90 far=90 sh=-2.364 sr=-1.113 nh=2 nr=2 step=1
+deg=15 r=7 t=0.368 off=0 H=90 far=90 sh=-0.574 sr=0 nh=2 nr=3 pose=1.33 step=1
+deg=25 r=2 t=1 off=0 H=90 far=90 sh=0 sr=2.739 nh=2 nr=2 pose=1.93
+deg=49.24 r=3 t=0.5 off=-1.12 H=90 far=90 sh=0 sr=-1.506 nh=1 nr=2
+deg=45 r=0.5 t=2.5 off=0 H=90 far=90 sh=0 sr=1.756 nh=2 nr=3 pose=1.46 step=1
+deg=39.3 r=1 t=1.129 off=5.3 H=90 far=90 sh=1.724 sr=-1.022 nh=3 nr=1 pose=0.75
+deg=25 r=3 t=0.5 off=0 H=90 far=90 sh=2.254 sr=0 nh=3 nr=2 step=1
+deg=75 r=7 t=1 off=0.79 H=90 far=90 sh=0 sr=0 nh=3 nr=1 step=1
+deg=60 r=3 t=0.3 off=0 H=90 far=90 sh=-1.596 sr=-2.309 nh=1 nr=3
+deg=60 r=8.5 t=0.626 off=0 H=90 far=90 sh=0 sr=3.021 nh=2 nr=1 pose=1.46 step=1
+deg=30.52 r=2 t=1.5 off=0 H=90 far=90 sh=0 sr=0 nh=2 nr=2 pose=0.37
+deg=30.6 r=1.5 t=2.5 off=0 H=90 far=90 sh=0 sr=0 nh=2 nr=2 step=1
+deg=65.73 r=0.5 t=2.5 off=-1.72 H=90 far=90 sh=0 sr=0 nh=3 nr=1 step=1
+deg=20 r=1.5 t=0.779 off=5.7 H=90 far=90 sh=1.627 sr=-0.994 nh=1 nr=2 step=1
+deg=18 r=5 t=0.1 off=1.49 H=90 far=90 sh=0 sr=0 nh=3 nr=2 pose=0.49 step=1
+deg=35 r=5 t=1.503 off=0 H=90 far=90 sh=-2.095 sr=0 nh=3 nr=1
+deg=45 r=1 t=0.3 off=0 H=90 far=90 sh=2.06 sr=0 nh=1 nr=2 step=1
+deg=15 r=1 t=2.5 off=0 H=90 far=90 sh=0 sr=1.488 nh=3 nr=2
+deg=80.68 r=1 t=4 off=0 H=90 far=90 sh=-0.231 sr=0 nh=2 nr=2 pose=1.5 step=1
+deg=45 r=3 t=1.5 off=0 H=90 far=90 sh=-0.888 sr=0 nh=3 nr=2
+deg=85.28 r=2 t=0.5 off=0 H=90 far=90 sh=0 sr=0.054 nh=3 nr=1 step=1
+deg=15 r=3 t=1.5 off=0 H=90 far=90 sh=0 sr=0 nh=2 nr=1
+deg=25 r=7 t=0.3 off=0 H=90 far=90 sh=0 sr=-1.404 nh=1 nr=3 step=1
+deg=68.49 r=5 t=1.323 off=-0.25 H=90 far=90 sh=2.886 sr=0 nh=2 nr=3
+deg=35 r=0.5 t=0.3 off=0 H=90 far=90 sh=2.013 sr=0 nh=3 nr=2 step=1
+deg=64.72 r=1.5 t=1 off=0 H=90 far=90 sh=1.884 sr=-0.026 nh=2 nr=3
+deg=45 r=2 t=0.3 off=0 H=90 far=90 sh=2.905 sr=0.904 nh=3 nr=3
+deg=63.06 r=8.5 t=0.5 off=0 H=90 far=90 sh=0.093 sr=0 nh=3 nr=2
+deg=60 r=2 t=0.3 off=0 H=90 far=90 sh=0 sr=-2.728 nh=2 nr=2 step=1
+deg=25 r=2 t=1 off=-1.72 H=90 far=90 sh=-1.443 sr=0 nh=2 nr=2
+deg=75 r=7 t=0.1 off=0.36 H=90 far=90 sh=-2.389 sr=0 nh=2 nr=3 pose=0.45 step=1
+deg=18 r=0.5 t=0.3 off=0 H=90 far=90 sh=0 sr=-2.121 nh=2 nr=2
+deg=15 r=3 t=1 off=0 H=90 far=90 sh=2.92 sr=0 nh=3 nr=2
+deg=90 r=3 t=1 off=-4.14 H=90 far=90 sh=-0.654 sr=0 nh=2 nr=2 step=1
+deg=42.22 r=8.5 t=0.309 off=0.06 H=90 far=90 sh=0.949 sr=0 nh=2 nr=1 step=1
+deg=35 r=2 t=1.5 off=0 H=90 far=90 sh=0 sr=1.353 nh=3 nr=1 step=1
+deg=22.5 r=3 t=1.5 off=0 H=90 far=90 sh=0 sr=0 nh=3 nr=1 pose=1.36
+deg=78.78 r=0.5 t=1 off=0 H=90 far=90 sh=0 sr=0 nh=2 nr=2
+deg=84.85 r=5 t=0.3 off=1.33 H=90 far=90 sh=0 sr=0 nh=2 nr=2 pose=0.27
+deg=15 r=5 t=0.5 off=0 H=90 far=90 sh=-2.658 sr=-0.154 nh=1 nr=2 pose=0.85
+deg=90 r=1.5 t=0.5 off=0 H=90 far=90 sh=0 sr=-2.867 nh=3 nr=3 step=1
+deg=45 r=2 t=0.1 off=0 H=90 far=90 sh=0 sr=1.069 nh=3 nr=2 pose=0.99
+deg=46.84 r=8.5 t=0.1 off=0 H=90 far=90 sh=0 sr=0 nh=3 nr=1 step=1
+deg=45 r=1.5 t=0.1 off=-5.46 H=90 far=90 sh=0 sr=0 nh=1 nr=2
+deg=31.3 r=0.5 t=4 off=0 H=90 far=90 sh=0 sr=2.546 nh=2 nr=3 step=1
+deg=21.46 r=2 t=0.1 off=0 H=90 far=90 sh=2.763 sr=2.726 nh=2 nr=3
+deg=38.42 r=3 t=1.5 off=0 H=90 far=90 sh=-1.513 sr=1.544 nh=2 nr=3 step=1
+deg=60 r=1 t=1 off=1.42 H=90 far=90 sh=-2.252 sr=1.422 nh=1 nr=3 step=1
+deg=22.09 r=8.5 t=0.144 off=0.06 H=90 far=90 sh=0 sr=-0.764 nh=2 nr=1 pose=1.24 step=1
+deg=20 r=7 t=0.479 off=0 H=90 far=90 sh=0 sr=0 nh=1 nr=1 step=1
+deg=22.98 r=1.5 t=0.1 off=-2.88 H=90 far=90 sh=1.404 sr=0 nh=2 nr=3 step=1
+deg=15 r=7 t=1 off=0 H=90 far=90 sh=0 sr=-1.049 nh=2 nr=3
+deg=30 r=2 t=0.5 off=0 H=90 far=90 sh=2.8 sr=1.204 nh=2 nr=3
+deg=65.22 r=1 t=1.5 off=0 H=90 far=90 sh=-0.053 sr=0 nh=2 nr=1
+deg=37.75 r=3 t=0.5 off=0 H=90 far=90 sh=-1.122 sr=0.25 nh=3 nr=2 pose=0.7
+deg=35 r=5 t=1.886 off=-0.14 H=90 far=90 sh=-3.092 sr=0.968 nh=2 nr=3
+deg=39.7 r=1 t=1.5 off=5.93 H=90 far=90 sh=0 sr=0 nh=3 nr=2 step=1
+deg=75 r=1.5 t=1.5 off=0 H=90 far=90 sh=2.485 sr=0 nh=1 nr=2
+deg=56.84 r=2 t=2.5 off=0 H=90 far=90 sh=0 sr=1.676 nh=2 nr=2 step=1
+deg=15 r=8.5 t=0.1 off=0 H=90 far=90 sh=0 sr=0 nh=1 nr=2 pose=0.42
+deg=15 r=5 t=1.339 off=0 H=90 far=90 sh=0 sr=-1.317 nh=1 nr=3 step=1
+deg=18 r=5 t=0.1 off=-2.96 H=90 far=90 sh=2.719 sr=0 nh=2 nr=2 pose=1.16
+deg=36.54 r=3 t=0.924 off=0 H=90 far=90 sh=0 sr=0 nh=1 nr=2
+deg=88.58 r=8.5 t=0.412 off=0 H=90 far=90 sh=0 sr=0 nh=2 nr=2 step=1
+deg=20 r=7 t=0.3 off=0 H=90 far=90 sh=-0.881 sr=0 nh=3 nr=2 pose=0.45
+deg=88.06 r=2 t=0.5 off=0 H=90 far=90 sh=0.389 sr=-1.31 nh=2 nr=1
+deg=35 r=1 t=0.3 off=0 H=90 far=90 sh=0 sr=0 nh=2 nr=1 step=1
+deg=20 r=1 t=0.1 off=0 H=90 far=90 sh=0.296 sr=0 nh=2 nr=3 pose=0.6
+deg=90 r=2 t=1.5 off=0.52 H=90 far=90 sh=-2.877 sr=0 nh=1 nr=1 step=1
+deg=83.74 r=8.5 t=0.339 off=0.23 H=90 far=90 sh=0.549 sr=1.028 nh=1 nr=2 step=1
+deg=48.65 r=2 t=2.5 off=0 H=90 far=90 sh=-1.05 sr=-3.07 nh=2 nr=2
+deg=25 r=3 t=0.3 off=-3.94 H=90 far=90 sh=0 sr=0 nh=1 nr=2 step=1
+deg=90 r=1.5 t=0.3 off=0 H=90 far=90 sh=0 sr=0 nh=1 nr=2 step=1
+deg=18 r=1.5 t=2.5 off=0 H=90 far=90 sh=2.002 sr=1.015 nh=2 nr=2
+deg=45 r=2 t=0.3 off=0 H=90 far=90 sh=-2.859 sr=0 nh=3 nr=2
+deg=51.88 r=1 t=0.5 off=0 H=90 far=90 sh=0.641 sr=0 nh=2 nr=1
+deg=21.72 r=1.5 t=1.5 off=0 H=90 far=90 sh=0 sr=0 nh=1 nr=2 step=1
+deg=79.35 r=8.5 t=0.5 off=0 H=90 far=90 sh=0 sr=2.662 nh=3 nr=2 pose=0.4 step=1
+deg=90 r=0.5 t=2.5 off=0 H=90 far=90 sh=0 sr=0 nh=3 nr=2

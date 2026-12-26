@@ -1,0 +1,19 @@
+[package]
+name = "probes-11538"
+version = "0.0.0"
+edition = "2024"
+publish = false
+[workspace]
+[dependencies]
+geom-core = { path = "../crates/geom-core", features = ["test-support"] }
+geom = { path = "../crates/geom", features = ["test-support"] }
+topo = { path = "../crates/topo", features = ["test-support"] }
+sweep = { path = "../crates/sweep", features = ["test-support"] }
+step-export = { path = "../crates/step-export" }
+step-import = { path = "../crates/step-import" }
+mesh = { path = "../crates/mesh" }
+[profile.release]
+opt-level = 3
+debug-assertions = true
+debug = 1
+codegen-units = 16
