@@ -9,8 +9,11 @@
 //!
 //! **Going in** ([`member_view`]): each member's table enters its fold
 //! step already wrapped in one [`RoleSeg::From`] carrying that member's
-//! read. Every operand of every step is therefore in the
-//! union's own name space, and every name the pair emitter embeds — a
+//! read. A cut of several tools is this same fold: the body that it
+//! continues enters under a key of the fold's own
+//! ([`crate::names::FOLD_KEPT`]), which [`pass_on_kept`] takes off again
+//! at the end. Every operand of every step is therefore in the
+//! node's own name space, and every name the pair emitter embeds — a
 //! seam's two sides, a merge's constituents, a fragment's walls —
 //! already says which member it came from. It has to be put there: a
 //! pass-through op mints no name (N1), so N placements of one
@@ -112,7 +115,7 @@ use geom_core::k_stats::decide;
 use geom_core::{Margin, Sign};
 
 use crate::names::borders::Obstacles;
-use crate::names::defer::{TieRows, mint_candidates};
+use crate::names::defer::{Lineage, TieRows, mint_candidates};
 use crate::names::discriminate::{NameRead, band};
 use crate::names::emit::{
     DisagreeShape, Incidence, NamingError, SeamSidesShape, SeamVertexShape, UnionNameShape,
@@ -127,11 +130,11 @@ use crate::names::emit_topo::{
 use crate::names::groups::{GroupRecord, Parent as GroupParent, Rederived};
 use crate::names::nest::{Descent, Kept, Stopped, descend};
 use crate::names::role::{
-    Carry, EntityKind, NameRef, Qualifier, RoleSeg, RunLine, SegRewrite, Sense, StableName,
-    edge_line, is_fold_side, never_in_a_boolean_table,
+    Carry, EntityKind, FOLD_KEPT, NameRef, Qualifier, RoleSeg, RunLine, SegRewrite, Sense,
+    StableName, edge_line, is_fold_side, never_in_a_boolean_table,
 };
 use crate::names::seam_pair;
-use crate::names::table::{EntityKey, EntityRef, Entry, NameTable};
+use crate::names::table::{EdgeDescent, EntityKey, EntityRef, Entry, Fate, NameTable};
 use crate::node::RecipeNodeId;
 use crate::node::{SectionId, StrutId};
 use crate::var::VarId;
@@ -154,15 +157,82 @@ pub(crate) fn member_view(
     // handle rather than a copy, so a member name keeps its order
     // cache through the wrapper.
     table.seal_order();
-    let mut view = NameTable::new();
+    let wrap = |name: &NameRef| keyed(union, member, name.clone(), name.kind);
+    // The mark of a placed part stands on what an operation continues, and
+    // a gather continues none of its members.
+    let mut view = NameTable::made_from(table, None, |n| NameRef::new(wrap(n)), |e| Fate::Here(*e));
     for (name, entry) in table.iter_refs() {
-        put_entry(
-            &mut view,
-            keyed(union, member, name.clone(), name.kind),
-            entry,
-        )?;
+        put_entry(&mut view, wrap(name), entry)?;
     }
     Ok(view)
+}
+
+/// **One piece of a `⊔` that `cut` cut, as the cut's result names it**:
+/// `table` names what the cut made of the piece read through `piece`,
+/// from the `⊔`'s own spelling of its names. A name that the cut keeps is
+/// that spelling, and passes on. One that the cut minted is keyed by the
+/// piece, wherever a name cites it, since one wall of one tool can stand
+/// on several pieces.
+pub(crate) fn cut_piece_view(
+    cut: RecipeNodeId,
+    piece: VarId,
+    table: &NameTable,
+) -> Result<NameTable, NamingError> {
+    table.seal_order();
+    let name_of = |name: &NameRef| KeyMinted { cut, piece }.name(name);
+    // The cut put a placed part's mark on already.
+    let mut view = NameTable::made_from(table, None, name_of, |e| Fate::Here(*e));
+    for (name, row) in table.rows() {
+        super::defer::narrow_into(&mut view, name_of(name), row.pairs().collect())?;
+    }
+    Ok(view)
+}
+
+/// [`cut_piece_view`]'s rewrite of one name.
+struct KeyMinted {
+    cut: RecipeNodeId,
+    piece: VarId,
+}
+
+impl KeyMinted {
+    fn keyed(&self, minted: &NameRef) -> StableName {
+        keyed(self.cut, self.piece, minted.clone(), minted.kind)
+    }
+
+    fn name(mut self, name: &NameRef) -> NameRef {
+        if name.node == self.cut {
+            return NameRef::new(self.keyed(name));
+        }
+        match name.name().clone().rewrite_path(&mut self) {
+            Ok(walked) if walked == **name => name.clone(),
+            Ok(walked) => NameRef::new(walked),
+            Err(never) => match never {},
+        }
+    }
+}
+
+impl SegRewrite for KeyMinted {
+    type Error = core::convert::Infallible;
+
+    fn section(&mut self, s: SectionId) -> Result<SectionId, Self::Error> {
+        Ok(s)
+    }
+
+    fn strut(&mut self, s: StrutId) -> Result<StrutId, Self::Error> {
+        Ok(s)
+    }
+
+    fn carried(&mut self, level: super::Level<'_>) -> Result<Carry, Self::Error> {
+        Ok(if level.name.node == self.cut {
+            Carry::Replace(self.keyed(&NameRef::new(level.name.clone())))
+        } else {
+            Carry::Descend
+        })
+    }
+
+    fn index(&mut self, index: VarId) -> Result<VarId, Self::Error> {
+        Ok(index)
+    }
 }
 
 /// **One piece's view in a `⊔` that reads `member` more than once**:
@@ -171,17 +241,20 @@ pub(crate) fn member_view(
 /// ([`super::emit::name_assemble`]), numbered on from `next`, which
 /// carries the count from one piece of the read to the next. The
 /// gather carries the pieces' rows one source at a time, and these
-/// candidates merge back into that tie there.
+/// candidates merge back into that tie there. `keyed_by` is the `⊔` and
+/// the read, `None` for a piece whose table is spelled as its holder's.
 pub(crate) fn repeated_member_view(
-    union: RecipeNodeId,
-    member: VarId,
+    keyed_by: Option<(RecipeNodeId, VarId)>,
     table: &NameTable,
     next: &mut BTreeMap<StableName, u32>,
 ) -> Result<NameTable, NamingError> {
     table.seal_order();
     let mut view = NameTable::new();
     for (name, row) in table.rows() {
-        let wrapped = keyed(union, member, name.clone(), name.kind);
+        let wrapped = match keyed_by {
+            Some((union, member)) => keyed(union, member, name.clone(), name.kind),
+            None => name.name().clone(),
+        };
         let k = next.entry(wrapped.clone()).or_default();
         let pairs = row
             .pairs()
@@ -196,17 +269,23 @@ pub(crate) fn repeated_member_view(
     Ok(view)
 }
 
-/// **The table of a union or an intersect of one member** (DM4): the
-/// member's rows keyed by its read, as [`member_view`] keys them, and the
-/// body named by the node itself. No boolean runs, so this is the whole
-/// naming.
+/// **The table of an operator left with one body** (DM4): a union's or
+/// an intersect's member, its rows keyed by its read as [`member_view`]
+/// keys them, or the body that a cut with no tool continues (`member`
+/// `None`), its rows passed on. The body is named by the node itself. No
+/// boolean runs, so this is the whole naming.
 pub(crate) fn name_lone_member(
     union: RecipeNodeId,
-    member: VarId,
+    member: Option<VarId>,
     table: &NameTable,
 ) -> Result<NameTable, NamingError> {
     table.seal_order();
-    let mut out = NameTable::new();
+    let wrap = |name: &NameRef| match member {
+        Some(member) => NameRef::new(keyed(union, member, name.clone(), name.kind)),
+        None => name.clone(),
+    };
+    // As in [`member_view`], or marked before it came here.
+    let mut out = NameTable::made_from(table, None, wrap, |e| Fate::Here(*e));
     out.insert(
         StableName {
             kind: EntityKind::Body,
@@ -215,13 +294,17 @@ pub(crate) fn name_lone_member(
         },
         ent(0, EntityKey::Body),
     )?;
-    for (name, entry) in table.iter_refs() {
-        if name.kind != EntityKind::Body {
-            put_entry(
+    for (name, row) in table.rows() {
+        if name.kind == EntityKind::Body {
+            continue;
+        }
+        match member {
+            Some(member) => put_entry(
                 &mut out,
                 keyed(union, member, name.clone(), name.kind),
-                entry,
-            )?;
+                row.entry(),
+            )?,
+            None => super::defer::narrow_into(&mut out, name.clone(), row.pairs().collect())?,
         }
     }
     Ok(out)
@@ -233,6 +316,107 @@ pub(crate) fn name_lone_member(
 #[cfg(test)]
 fn member_name(union: RecipeNodeId, member: VarId, name: &StableName) -> StableName {
     keyed(union, member, NameRef::new(name.clone()), name.kind)
+}
+
+/// **What a cut of several tools publishes** (N1): `table`, the fold's
+/// published names, with the body that the cut continues passed on. Every
+/// name that the fold carried in from that seat ([`FOLD_KEPT`]) is the
+/// name it carried, wherever a row or a name inside one cites it, with
+/// the piece qualifiers that the fold put on it. The groups' bases are
+/// respelled alike. `kept` is that body's own table, and `edges` what
+/// the fold made of each of its edges.
+pub(crate) fn pass_on_kept<T: geom_core::Decide>(
+    node: RecipeNodeId,
+    body: &topo::Body<T>,
+    (table, groups): (&NameTable, Rederived),
+    (kept, edges): (&Arc<NameTable>, &EdgeDescent),
+) -> Result<(Arc<NameTable>, Rederived), NamingError> {
+    let bare = kept.bare().cloned();
+    let passed = |name: &StableName| passed_on(node, bare.as_ref(), name);
+    let mut out = NameTable::new();
+    for (name, entry) in table.iter() {
+        put_entry(&mut out, passed(name), entry)?;
+    }
+    out.keep_left(&*super::placed::continued_table(kept)?, edges);
+    let out = super::emit::finish(out, body, 0)?;
+    let groups = Rederived {
+        groups: groups.groups.rebased(passed),
+        by_fold: groups.by_fold.iter().map(passed).collect(),
+        kept: bare.clone(),
+    };
+    Ok((Arc::new(out), groups))
+}
+
+/// One name of a cut's fold with every name carried in from the body it
+/// continues passed on ([`pass_on_kept`]). A name that holds none is
+/// itself. `kept` is whose names that body holds bare.
+pub(crate) fn passed_on(
+    node: RecipeNodeId,
+    kept: Option<&super::placed::Bare>,
+    name: &StableName,
+) -> StableName {
+    let mut rewrite = PassOn { node, kept };
+    match name.clone().rewrite_path(&mut rewrite) {
+        Ok(walked) => rewrite.unseated(walked),
+        Err(never) => match never {},
+    }
+}
+
+/// [`passed_on`]'s walk: into every name the cut minted, and no deeper.
+struct PassOn<'a> {
+    node: RecipeNodeId,
+    kept: Option<&'a super::placed::Bare>,
+}
+
+impl PassOn<'_> {
+    /// `name`, its own names already passed on, off the kept seat.
+    fn unseated(&self, name: StableName) -> StableName {
+        match name.path.split_first() {
+            Some((RoleSeg::From { read, of }, tail))
+                if name.node == self.node && *read == FOLD_KEPT =>
+            {
+                let mut passed = match self.kept {
+                    Some(bare) => bare.passed(of).name().clone(),
+                    None => of.name().clone(),
+                };
+                passed.path.extend(tail.iter().cloned());
+                canonical::form(passed)
+            }
+            _ => name,
+        }
+    }
+}
+
+impl SegRewrite for PassOn<'_> {
+    type Error = core::convert::Infallible;
+
+    fn section(&mut self, s: SectionId) -> Result<SectionId, Self::Error> {
+        Ok(s)
+    }
+
+    fn strut(&mut self, s: StrutId) -> Result<StrutId, Self::Error> {
+        Ok(s)
+    }
+
+    fn carried(&mut self, level: super::Level<'_>) -> Result<Carry, Self::Error> {
+        Ok(if level.name.node == self.node {
+            Carry::Descend
+        } else {
+            Carry::Keep
+        })
+    }
+
+    fn descended(
+        &mut self,
+        _: &StableName,
+        walked: StableName,
+    ) -> Result<Option<StableName>, Self::Error> {
+        Ok(Some(self.unseated(walked)))
+    }
+
+    fn index(&mut self, index: VarId) -> Result<VarId, Self::Error> {
+        Ok(index)
+    }
 }
 
 /// The rule itself: one [`RoleSeg::From`] segment keyed by the member's
@@ -279,12 +463,13 @@ pub(crate) fn name_union<T: geom_brep::ScalarLanes>(
         seam: by_parents
             .seams
             .iter()
-            .flat_map(|g| g.edges.iter().map(move |&k| (k, &g.base)))
+            .flat_map(|g| g.edges.iter().map(move |&k| (k, g.base.name())))
             .collect(),
     };
     let mut groups = Rederived {
         groups: by_parents.groups,
         by_fold: BTreeSet::new(),
+        kept: None,
     };
     let mut t = cite_member_edges(
         t,
@@ -310,6 +495,12 @@ pub(crate) fn name_union<T: geom_brep::ScalarLanes>(
     }
     pieces.mint(&mut t, &mut tie)?;
     tie.flush(&mut t)?;
+    // No record follows a member's edge through the fold.
+    for m in members {
+        t.offer_left(m.table, |name| {
+            NameRef::new(keyed(node, m.read, name.clone(), name.kind))
+        });
+    }
     let t = super::emit::finish(t, body, 0)?;
     Ok((Arc::new(t), groups))
 }
@@ -320,7 +511,7 @@ pub(crate) fn name_union<T: geom_brep::ScalarLanes>(
 /// once the vertices are named ([`name_edge_pieces`]); a lone piece
 /// too, where a set-named edge holds the rest of its member edge.
 struct PieceGroup {
-    base: StableName,
+    base: NameRef,
     from_tie: bool,
     edges: Vec<topo::EdgeKey>,
     lone: Lone,
@@ -404,13 +595,13 @@ fn group_member_edges<T: geom_core::Decide>(
                 Along::One(_) if !(whole && edges.len() == 1) => Lone::Piece,
                 _ => Lone::Whole,
             },
-            base: match key {
+            base: NameRef::new(match key {
                 Along::One(e) => entity_name(flush.union, &e),
                 Along::Set(set) => crate::names::merged::edge_set(
                     flush.union,
                     set.iter().map(|e| entity_name(flush.union, e)),
                 ),
-            },
+            }),
             from_tie,
             edges,
         })
@@ -1834,8 +2025,8 @@ fn cite_member_edges<T: geom_core::Decide>(
         let cited = match (member_vertex, crossing) {
             (Some((m, v, e)), _) => {
                 let held = corners.entry(m.corners).or_insert_with(|| CornerCopies {
-                    name: m.name,
-                    tied: m.tied,
+                    name: NameRef::new(m.name),
+                    lineage: Lineage::minted(m.tied),
                     copies: Vec::new(),
                 });
                 held.copies.push((v, e));
@@ -2168,10 +2359,15 @@ impl<T: geom_core::Real> PairSenses<T> {
             let Some((member, other, at)) = place(row.operand, row.vertex)? else {
                 continue;
             };
+            let topo::OperandEdge::Of(edge) = row.edge(naming) else {
+                unreachable!(
+                    "a union fuses no tool, so each edge it classes is a member's: {row:?}"
+                )
+            };
             self.classes.push(PairClass {
                 member,
                 other,
-                edge: row.edge,
+                edge,
                 at,
                 starts: row.starts,
                 inside: row.class != topo::SideCode::Out,
@@ -2595,7 +2791,7 @@ fn name_by_parents<T: geom_brep::ScalarLanes>(
             seam_head.insert(k, base.clone());
         }
         groups.push(PieceGroup {
-            base,
+            base: NameRef::new(base),
             from_tie: tied,
             edges: keys,
             lone: Lone::Whole,
@@ -2618,8 +2814,8 @@ fn name_by_parents<T: geom_brep::ScalarLanes>(
             held_faces.insert(
                 f,
                 HeldFace {
-                    base: parent.name.clone(),
-                    tied: parent.tied,
+                    base: NameRef::new(parent.name.clone()),
+                    lineage: Lineage::minted(parent.tied),
                     holds: parent.entities.clone(),
                 },
             );
@@ -2807,8 +3003,17 @@ pub(crate) fn collapse_name(
 /// For a head followed by anything but `Fragment`s (a junction's run
 /// aside), a head no fold step mints, or a fold side's read under a
 /// `From`: the collapse mints none of those.
-pub(crate) fn member_cells(name: &StableName) -> Vec<(VarId, StableName)> {
-    try_member_cells(name).unwrap_or_else(|why| {
+pub(crate) fn member_cells(name: &StableName) -> Vec<MemberCell> {
+    flat(&member_slots(name))
+}
+
+/// [`try_member_slots`] of a fold row's cell.
+///
+/// # Panics
+///
+/// As [`member_cells`] does.
+pub(crate) fn member_slots(name: &StableName) -> Vec<Vec<MemberCell>> {
+    try_member_slots(name).unwrap_or_else(|why| {
         unreachable!(
             "a union fold row's cell {name:?} {why}: a fold row's cell is a collapsed name of \
              the fold's own table, whose every row the collapse rewrote into the union's \
@@ -2822,15 +3027,36 @@ pub(crate) fn member_cells(name: &StableName) -> Vec<(VarId, StableName)> {
 /// walk reads, where [`member_cells`] holds that a row's cell is never
 /// such a name. A closed edge's [`RoleSeg::ConventionalVertex`] is that
 /// edge's member cells (`names/README.md`, "A conventional vertex").
-pub(crate) fn try_member_cells(
-    name: &StableName,
-) -> Result<Vec<(VarId, StableName)>, &'static str> {
-    fn walk(name: &StableName, out: &mut Vec<(VarId, StableName)>) -> Result<(), &'static str> {
+pub(crate) fn try_member_cells(name: &StableName) -> Result<Vec<MemberCell>, &'static str> {
+    Ok(flat(&try_member_slots(name)?))
+}
+
+/// One member's cell: its member's read, and its name in that read's table.
+pub(crate) type MemberCell = (VarId, StableName);
+
+/// Each cell of `slots` once, sorted.
+pub(crate) fn flat(slots: &[Vec<MemberCell>]) -> Vec<MemberCell> {
+    let mut out = slots.concat();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// [`member_cells`], by what holds a point of the cell: a point of a crossing
+/// is in its edge and in its face, and one of a seam in both faces, each a slot
+/// of its own; a point of a face or an edge merged of several is in one or
+/// other of them, which are one slot's.
+///
+/// # Errors
+///
+/// [`try_member_cells`]'s.
+pub(crate) fn try_member_slots(name: &StableName) -> Result<Vec<Vec<MemberCell>>, &'static str> {
+    fn walk(name: &StableName, out: &mut Vec<Vec<MemberCell>>) -> Result<(), &'static str> {
         if let Some((read, of, _)) = member_piece(name) {
             if is_fold_side(read) {
                 return Err("is keyed by a fold side");
             }
-            out.push((read, of.name().clone()));
+            out.push(vec![(read, of.name().clone())]);
             return Ok(());
         }
         if is_junction(name) {
@@ -2860,15 +3086,18 @@ pub(crate) fn try_member_cells(
             RoleSeg::EdgeCrossing(run) => {
                 run.iter().try_for_each(|line| walk(line.line.name(), out))
             }
-            RoleSeg::Merged(set) => set.iter().try_for_each(|n| walk(n, out)),
+            RoleSeg::Merged(set) => {
+                let mut any = Vec::new();
+                set.iter().try_for_each(|n| walk(n, &mut any))?;
+                out.push(flat(&any));
+                Ok(())
+            }
             RoleSeg::ConventionalVertex(edge) => walk(edge.name(), out),
             _ => Err("has a head no fold step mints"),
         }
     }
     let mut out = Vec::new();
     walk(name, &mut out)?;
-    out.sort();
-    out.dedup();
     Ok(out)
 }
 
@@ -3737,7 +3966,7 @@ mod tests {
         let [group] = groups.as_slice() else {
             panic!("one group, got {}", groups.len());
         };
-        assert_eq!(group.base, member_name(union, read, &edge));
+        assert_eq!(*group.base, member_name(union, read, &edge));
         assert!(group.from_tie, "the group does not descend from the tie");
         assert_eq!(group.edges, vec![k0, k1]);
     }

@@ -38,11 +38,6 @@ fn folded(op: NaryOp, bodies: &[AtRestBody<f64>], order: &[usize]) -> AtRestBody
     built.body.finished().expect("the last step's").clone()
 }
 
-/// Faces, edges and vertices.
-fn cells(b: &AtRestBody<f64>) -> [usize; 3] {
-    [b.faces().count(), b.edges().count(), b.vertices().count()]
-}
-
 fn volume(b: &AtRestBody<f64>) -> (f64, f64) {
     let read = topo::mass_properties(b, tol(), topo::test_support::pinned_resolution(tol()))
         .unwrap()

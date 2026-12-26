@@ -548,13 +548,13 @@ fn stacked_collars_cut_across_their_joint_name_their_rim() {
     close(volumes[1], volumes[2], "the upper seam turned");
 }
 
-/// The faces of `table`, each as the face of `stack` it is a piece of, and
-/// how many it has that are no piece of one, a face merged of several
-/// among them.
-fn stacks_faces(table: &NameTable, stack: RecipeNodeId) -> (Vec<StableName>, usize) {
-    fn within(name: &StableName, stack: RecipeNodeId) -> Option<&StableName> {
+/// The faces of `table`, each as the face of the stack it is a piece of,
+/// and how many it has that are no piece of one, a face merged of several
+/// among them. `stack` are the operations that made the stack's faces.
+fn stacks_faces(table: &NameTable, stack: &[RecipeNodeId]) -> (Vec<StableName>, usize) {
+    fn within<'n>(name: &'n StableName, stack: &[RecipeNodeId]) -> Option<&'n StableName> {
         match name.path.first() {
-            _ if name.node == stack => Some(name),
+            _ if stack.contains(&name.node) => Some(name),
             Some(RoleSeg::From { of, .. }) => within(of.name(), stack),
             Some(RoleSeg::SplitFragment { parent }) => within(parent, stack),
             _ => None,
@@ -623,7 +623,7 @@ fn a_slotted_stack_is_split_on_a_slant() {
         (editor_core::SplitHalf::Above, (4, 2)),
         (editor_core::SplitHalf::Below, (8, 1)),
     ] {
-        let (kept, fresh) = stacks_faces(crate::fixture::half(&ev, split, half), slotted);
+        let (kept, fresh) = stacks_faces(crate::fixture::half(&ev, split, half), &[stack, slotted]);
         assert_eq!((kept.len(), fresh), faces, "{half:?}: {kept:?}");
     }
 }
@@ -681,8 +681,8 @@ fn a_split_and_a_subtract_leave_a_cut_open_collar_the_same_faces() {
     let ev = run(&doc, cut);
     assert!(ev.node_error(split).is_none(), "the split builds");
     let below = crate::fixture::half(&ev, split, editor_core::SplitHalf::Below);
-    let (half, sections) = stacks_faces(below, stack);
-    let (kept, walls) = stacks_faces(table(&ev, cut), stack);
+    let (half, sections) = stacks_faces(below, &[stack]);
+    let (kept, walls) = stacks_faces(table(&ev, cut), &[stack]);
     assert_eq!((sections, walls), (1, 1), "one face where it is cut");
     assert_eq!(half.len(), 3, "a foot and two walls: {half:?}");
     assert_eq!(half, kept);
@@ -740,11 +740,11 @@ fn two_cone_collars_and_a_post_name_alike_in_every_order() {
         let doc = ProfileDoc::empty_derived("cones", Tol::witness());
         let (doc, [lower, upper]) = placed_collars(doc, [0.0, 0.0], [1.2, 1.0, 0.8]);
         let (doc, post) = block(doc, [-2.0, 0.0, 1.5], [0.0, 2.0, 5.0]);
-        let parts = [lower.into(), upper.into(), post.into()];
+        let parts = [lower, upper, post];
         let (doc, union) = insert(
             doc,
             Node::Union {
-                members: Bodies::spelled(order.map(|i| parts[i].clone()).to_vec()),
+                members: Bodies::spelled(order.map(|i| parts[i].clone().into()).to_vec()),
             },
         );
         let ev = run(&doc, union);
@@ -776,14 +776,14 @@ fn a_wall_a_later_member_closes_keeps_its_cuts_in_every_order() {
             let up = axes_at([0.0, 0.0, height], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
             let (d, part) = in_world(doc, disc, &up, Tol::witness());
             doc = d;
-            parts.push(Operand::Node(part).into());
+            parts.push(Operand::Node(part));
         }
         let (doc, post) = block(doc, [-2.0, -0.2, 1.5], [-0.4, 0.3, 7.0]);
-        parts.push(post.into());
+        parts.push(post);
         let (doc, union) = insert(
             doc,
             Node::Union {
-                members: Bodies::spelled(order.map(|i: usize| parts[i].clone()).to_vec()),
+                members: Bodies::spelled(order.map(|i: usize| parts[i].clone().into()).to_vec()),
             },
         );
         let ev = run(&doc, union);
