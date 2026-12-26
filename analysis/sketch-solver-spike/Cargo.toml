@@ -1,0 +1,18 @@
+# A measuring spike. Standalone: it is its own workspace and never merges to main.
+[workspace]
+
+[package]
+name = "sketch-solver-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+ezpz = "=0.2.29"
+libm = "0.2.15"
+
+[profile.release]
+debug-assertions = false
