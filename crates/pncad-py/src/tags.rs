@@ -2971,6 +2971,7 @@ pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
 /// The stable tag for an STL writer refusal.
 pub fn stl_error_tag(err: &StlError) -> &'static str {
     match err {
+        StlError::NoTriangles => "no_triangles",
         StlError::DegenerateTriangle { .. } => "degenerate_triangle",
         StlError::TooManyTriangles { .. } => "too_many_triangles",
         StlError::Io(_) => "io",
