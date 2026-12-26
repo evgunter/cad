@@ -25,3 +25,8 @@
   `ring_hunt arcplug 4 5` with
   `REVIEW_ORDER="4/pab Union:16,6,7,18,9,5,19,11,10,0,14,17,12,8,13,20,15,3,2,1,4"`
   refuses `RingHomingAmbiguous`, and builds with `REVIEW_M=allfaces`.
+- `crates/sweep/examples/seam_wedge.rs [all]`: a drilled ball less a wedge with a
+  side on its seam, `all` in every turn of the join's list. With debug
+  assertions the holes `near` and `in` panic in `ring_in_face`. For main at
+  1a06ae75cf take out the two `join_segments_in_order` lines.
+- `crates/sweep/examples/ball32.rs`: ball 32 at all 16 pairs of first corners.
