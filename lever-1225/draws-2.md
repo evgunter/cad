@@ -35,3 +35,6 @@ C, round 3: gives up its own test for the spread; mean and its rate; `rss` withh
 
 Round 4 (2026-12-26), on the words and the taxonomy, after Ev's comment on PR 11282; prompt `measured-distance/round-4-prompt.md`.
 B, round 4: two forms, `clearance` and `offset(A, from: B)`; `distance`, `gap` and `miss` go. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 54, 'cache_creation_input_tokens': 538910, 'cache_read_input_tokens': 4117592, 'output_tokens': 65434} 2026-12-25T23:33:35.521Z 2026-12-26T01:45:08.765Z
+B, round 4: harness 293,841 tokens in all.
+
+C, round 4: three forms, `offset(b, from a)`, `miss(b, a)` with a value, `clearance` with none; `thickness` as sugar; `distance` and `gap` go. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 54, 'cache_creation_input_tokens': 570440, 'cache_read_input_tokens': 4332764, 'output_tokens': 70524} 2026-12-25T23:33:35.521Z 2026-12-26T01:46:22.191Z
