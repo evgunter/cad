@@ -28,7 +28,7 @@ range [x] [y]  name [x] [y]
 ```
 
 - The verbs are the API's identifiers: `at`, `line_to`,
-  `continue_to`, `arc_to`, `tangent_arc_to`, `arc_onto`, `far_end_to`,
+  `arc_to`, `arc_onto`, `far_end_to`,
   … (eleven-plus, in the menu with no description beside them).
 - Every step has a `range x y name x y` row, which reads as noise
   until you know it means "give this coordinate a range / a variable

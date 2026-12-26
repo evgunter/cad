@@ -410,11 +410,11 @@ fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
         "path_sweeps's nodes 72, 97 and 105 at Interval",
         &[
             "path_sweeps's held nodes come out differently at Interval than at f64",
-            "left: [\"path_sweeps MintId { ordinal: 72, digest: 12803140154532867805 }: failed\", \
-             \"path_sweeps MintId { ordinal: 97, digest: 2254711437052267185 }: poisoned through \
-             MintId { ordinal: 72, digest: 12803140154532867805 }\", \"path_sweeps MintId { \
-             ordinal: 105, digest: 12795342418452593513 }: poisoned through MintId { ordinal: 72, \
-             digest: 12803140154532867805 }\"]",
+            "left: [\"path_sweeps MintId { ordinal: 72, digest: 1786908076546450774 }: failed\", \
+             \"path_sweeps MintId { ordinal: 97, digest: 15348625002696848154 }: poisoned through \
+             MintId { ordinal: 72, digest: 1786908076546450774 }\", \"path_sweeps MintId { \
+             ordinal: 105, digest: 16172629406187529054 }: poisoned through MintId { ordinal: 72, \
+             digest: 1786908076546450774 }\"]",
         ],
         std::panic::AssertUnwindSafe(|| {
             assert!(
@@ -433,9 +433,9 @@ fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
 /// compares on their own, under its pin: node 72 and the two read
 /// through it.
 const PATH_SWEEPS_HELD: [&str; 3] = [
-    "path_sweeps MintId { ordinal: 72, digest: 12803140154532867805 }:",
-    "path_sweeps MintId { ordinal: 97, digest: 2254711437052267185 }:",
-    "path_sweeps MintId { ordinal: 105, digest: 12795342418452593513 }:",
+    "path_sweeps MintId { ordinal: 72, digest: 1786908076546450774 }:",
+    "path_sweeps MintId { ordinal: 97, digest: 15348625002696848154 }:",
+    "path_sweeps MintId { ordinal: 105, digest: 16172629406187529054 }:",
 ];
 
 /// **The `Interval` corpus with ids masked, pinned** — the witness of

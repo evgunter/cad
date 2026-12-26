@@ -17,7 +17,7 @@ operation does is on its own page (`crates/sweep/README.md`,
 | **Variable-radius fillet** | the canal surface, (f) below | |
 | **A fillet that ends in the middle of an edge** | nobody has needed one yet. A ball's cap is the presumptive first form (`crates/sweep/README.md`, A3-3) | fillet the whole edge |
 | **Asymmetric chamfer** | `chamfer_edges` takes one distance, and would take two | |
-| **Draft** | a pass that replaces walls in place (`docs/DRAFT-DESIGN.md`) | |
+| **Draft of a curved wall**, or of a plane wall beside a curved face | the cone that a drafted cylinder becomes, and its sections with tilted planes (`docs/DRAFT-DESIGN.md` has the table) | `topo::draft_faces`, and a document's draft, on plane walls among plane neighbours |
 | **Hole features**: counterbore, countersink, tapped hole | the vocabulary only, since each is booleans and patterns | subtract a placed cutter |
 | **Thread** | a section sweeps along a screw into a finished body (`sweep::screw_sweep`, `crates/sweep/README.md` `[sweep.screw]`), which a document and Python write (`SweepMotion.screw`), but no boolean cuts a screw's wall yet | a threaded rod or a spring as a body of its own |
 | **Sweep whose section scales or varies** | no operation does it in one call | place each station by hand, and loft |

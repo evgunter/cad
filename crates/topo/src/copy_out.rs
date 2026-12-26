@@ -36,7 +36,7 @@
 //!
 //! Its callers in the kernel are a dual's finish, leaf and flush
 //! ([`crate::OverBase`]), which gate the copy at its base, and a dual's
-//! role read ([`crate::props::AtRestPolicy::roles_at_base`]).
+//! role read ([`crate::props::roles_at_base`]).
 //!
 //! **A copy's certificates are earned for the record as it stands, never
 //! carried.** A plain build carries some certificates from the
@@ -98,11 +98,13 @@ pub enum CopyOutError {
         /// The refusal.
         error: geom_brep::ScrewFitError,
     },
-    /// An approximating surface at a base scalar that holds no offset
-    /// fit.
+    /// An approximating surface at a base scalar that holds no door for
+    /// the certificate of what it describes.
     ApproxUnfitted {
         /// The surface.
         surface: SurfaceKey,
+        /// What it describes.
+        of: geom::DescribedKind,
     },
     /// The run's band does not form at `tol`.
     Band(geom_core::BandError),
@@ -204,12 +206,17 @@ impl CopyOutError {
                 },
             },
             // Unreached from a body a door builds at a dual: the offset fit
-            // is the one door that makes an approximating surface, and a
-            // dual holds none (its shell door and offset fit are `None`).
+            // and the screw sweep are the doors that make an approximating
+            // surface, and a dual holds neither. Every base certifies a
+            // screw's wall.
             // A raw body reaches it at `Dual<Interval>`, whose base holds
             // no fit (`over_base_delta_rows`).
-            Self::ApproxUnfitted { surface } => match face_of(*surface) {
-                Some(face) => V::ApproxLaneUnsupported { face, scalar: base },
+            Self::ApproxUnfitted { surface, of } => match face_of(*surface) {
+                Some(face) => V::ApproxLaneUnsupported {
+                    face,
+                    of: *of,
+                    scalar: base,
+                },
                 None => V::OrphanGeometry {
                     geometry: GeomRef::Surface(*surface),
                 },
@@ -329,13 +336,15 @@ where
     // The arena is read raw, not through the edge view: the rebuild keeps
     // every slot at its version, and a curve no edge names is refused by
     // name, neither of which a per-edge view offers.
+    let mut images = geom_brep::Restated::default();
     let curves = rekeyed(&body.curves, |curve, geom| match geom {
         CurveGeom::NoCarrier(none) => Ok(CurveGeom::NoCarrier(*none)),
         CurveGeom::Certified(stored) => {
             let edge = *edge_of
                 .get(curve)
                 .ok_or(CopyOutError::OrphanCurve { curve })?;
-            edge_earned(body, &base, &wedges, edge, stored, band).map(CurveGeom::Certified)
+            edge_earned(body, &base, &wedges, edge, (stored, &mut images), band)
+                .map(CurveGeom::Certified)
         }
     })?;
     base.curves = curves;
@@ -384,7 +393,10 @@ fn edge_earned<'w, T>(
     base: &Body<T::Value>,
     wedges: &crate::wedge_reach::WedgeReach<'w, T>,
     edge: EdgeKey,
-    curve: &geom_brep::EdgeCurve<T>,
+    (curve, images): (
+        &geom_brep::EdgeCurve<T>,
+        &mut geom_brep::Restated<T, T::Value>,
+    ),
     band: Band,
 ) -> Result<geom_brep::EdgeCurve<T::Value>, CopyOutError>
 where
@@ -398,7 +410,11 @@ where
         base.resolve_vertex_point(start, crate::live::Proven)
     };
     let (start, end) = (point(record.he_plus), point(record.he_minus));
-    let spec = MapScalar::projected(curve);
+    let mut spec = MapScalar::projected(curve);
+    let Ok((carrier, ())) = images.image(curve.stored_carrier(), |curve| {
+        Ok::<_, core::convert::Infallible>((MapScalar::projected(curve), ()))
+    });
+    spec.carrier = carrier;
     let stated = curve
         .description()
         .resting_pair()
@@ -437,18 +453,20 @@ where
 }
 
 /// An approximating surface at the base: its spec certified by the
-/// base's offset fit, or by its certificate of a screw's, the base's earning (no certificate crosses).
+/// base's offset fit, or by its certificate of a screw's wall: the base's
+/// earning (no certificate crosses).
 fn approx_earned<V: AtRestPolicy>(
     surface: SurfaceKey,
     spec: geom::SurfaceSpec<V>,
     tol: Tol,
 ) -> Result<SurfaceSlot<V>, CopyOutError> {
-    if matches!(spec.description, geom::SurfaceDescription::Screw(_)) {
-        let lane = V::screw_lane().ok_or(CopyOutError::ApproxUnfitted { surface })?;
+    let of = spec.description.kind();
+    if of == geom::DescribedKind::Screw {
+        let lane = V::screw_lane().ok_or(CopyOutError::ApproxUnfitted { surface, of })?;
         return SurfaceSlot::certify_screw(spec, lane, tol)
             .map_err(|error| CopyOutError::Screw { surface, error });
     }
-    let lane = V::offset_fit_lane().ok_or(CopyOutError::ApproxUnfitted { surface })?;
+    let lane = V::offset_fit_lane().ok_or(CopyOutError::ApproxUnfitted { surface, of })?;
     SurfaceSlot::certify_by(spec, |description, fit, window| {
         geom_brep::OffsetFitLaneOf::remap(lane, description, fit, window, tol)
     })

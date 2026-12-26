@@ -446,6 +446,38 @@ fn a_general_torus_pose_is_read_from_its_march() {
         certify_section_pair(&unmarched, false, band(), |_| Sheet::Not, at(None, None)),
         Err(Refusal::NoLane("f64"))
     );
+    // A count whose sweep ran out of its cap refuses as the cap, and
+    // no tangency: it read no margin.
+    let cap = geom_core::work::Cap::new(
+        &geom_core::work::Counted {
+            name: "a_rows_cells",
+            unit: "cells",
+        },
+        8,
+    );
+    let out = geom_core::work::Allowed::fixed(cap).ran_out(8);
+    let spent = of_pair_section::<f64>(&Err(geom_brep::SectionError::Spent(out)), band(), |_| {
+        panic!("a refused section is not marched")
+    });
+    assert_eq!(
+        certify_section_pair(&spent, false, band(), |_| Sheet::Not, at(None, None)),
+        Err(Refusal::Spent(out))
+    );
+    // So does one whose march ran out of a cap, where any other refusal of
+    // the march is a march that refused.
+    let marched = |stop| {
+        of_carried::<f64>(Err(&geom_brep::CarryError::Refused(
+            geom_brep::CarryRefusal::March(geom_brep::SsiError::WallImage(stop)),
+        )))
+    };
+    assert!(matches!(
+        marched(geom_brep::WallImageStop::Spent(out)),
+        Section::Spent(cap) if cap == out
+    ));
+    assert!(matches!(
+        marched(geom_brep::WallImageStop::AmbiguousBranch { t: 0.0, apart: 1.0 }),
+        Section::Unmarched
+    ));
     // About `(1, 0, 0)` the second core passes `(3, 0, 0)` and
     // `(−1, 0, 0)`, each a unit from the first core along a common normal:
     // the tubes touch there, a tangency the critical gap decides.
@@ -486,7 +518,7 @@ fn a_marched_witness_is_placed_padded() {
         ("marched", pad, band().zero() + 2.0 * pad),
         ("closed form", 0.0, band().zero()),
     ] {
-        let s = Section::Components {
+        let s: Section<f64> = Section::Components {
             parts: vec![Component {
                 unbounded: false,
                 essential_f: false,
@@ -524,7 +556,7 @@ fn a_marched_witness_is_placed_padded() {
 fn intractable_poses_refuse_on_reach() {
     let cone = Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.4),
+        slope: geom::ConeSlope::fixture_half_angle(0.4),
     };
     let partner = torus(p(-2.5, 0.0, 3.0), 2.0, 0.5);
     for (what, f, g) in [
@@ -547,18 +579,25 @@ fn intractable_poses_refuse_on_reach() {
 /// So along every ray from the axis the cone starts above the bump and
 /// crosses it once: one loop, about the axis, reaching no side of the
 /// bump, whose corners the cone passes under. The loop is essential on the
-/// cone, which a spline pair's arm does not read, so it claims it on
-/// neither (module docs, "an arm that does not read it claims none").
+/// cone, and claimed on it alone.
 #[test]
 fn a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis() {
     let angle = 0.4;
     let cone = Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(angle),
+        slope: geom::ConeSlope::fixture_half_angle(angle),
     };
-    for (what, s) in [
-        ("the cone and the bump", classify(&cone, &bump())),
-        ("the bump and the cone", classify(&bump(), &cone)),
+    for (what, s, essential) in [
+        (
+            "the cone and the bump",
+            classify(&cone, &bump()),
+            (true, false),
+        ),
+        (
+            "the bump and the cone",
+            classify(&bump(), &cone),
+            (false, true),
+        ),
     ] {
         let Section::Components { parts, single } = &s else {
             panic!("{what}: {s:?}")
@@ -570,7 +609,11 @@ fn a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis() {
             *single && !part.unbounded && part.reaches.is_none(),
             "{what}: {s:?}"
         );
-        assert!(!part.essential_f && !part.essential_g, "{what}: {s:?}");
+        assert_eq!(
+            (part.essential_f, part.essential_g),
+            essential,
+            "{what}: {s:?}"
+        );
         let w = part.witness.expect("a loop has its witness");
         let off_cone = w.x.hypot(w.y) * angle.cos() - (3.0 - w.z) * angle.sin();
         let off_bump = w.z - 18.0 * (0.25 - w.x * w.x / 16.0) * (0.25 - w.y * w.y / 16.0);
@@ -1403,7 +1446,7 @@ fn torus_tangencies_at_a_saddle_or_along_a_circle_stay_r_tan() {
 /// pair).
 #[test]
 fn a_touch_clears_only_out_of_a_face_on_a_silent_pair() {
-    let s = Section::Touch(Touch {
+    let s: Section<f64> = Section::Touch(Touch {
         name: geom_brep::SectionPoseRead::PlaneSphereGap.erased(),
         at: p(0.0, 0.0, 1.0),
         apex: false,
@@ -1432,7 +1475,7 @@ fn a_touch_clears_only_out_of_a_face_on_a_silent_pair() {
         SectionCertRead::ConeApexes.erased(),
         FanRead::ShareApex.erased(),
     ] {
-        let apex = Section::Touch(Touch {
+        let apex: Section<f64> = Section::Touch(Touch {
             name,
             at: p(0.0, 0.0, 1.0),
             apex: true,
@@ -1588,12 +1631,12 @@ fn full_rim(
             pair: SurfacePair::new(cyl, rim_plane),
             selector: geom_brep::CurveSelector::Witness(p(-1.0, 0.0, z)),
         },
-        carrier: Curve3::circle(
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
             p(0.0, 0.0, z),
             Vec3::unit_z(),
             geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
-        ),
+        )),
         param_start: 0.0,
         param_end: TAU,
     };
@@ -1683,9 +1726,10 @@ pub(super) fn scan(
     b: &Body<f64>,
 ) -> Vec<Result<Vec<Cleared>, Refusal>> {
     ops::section_pairs(
-        a,
-        b,
+        &crate::face_boxes::Indexed::fresh(a, band()),
+        &crate::face_boxes::Indexed::fresh(b, band()),
         &regioned(),
+        &[],
         band(),
         ops::SectionPath::Crossings,
         ops::Exempt::Nothing,
@@ -1858,7 +1902,8 @@ fn a_far_origin_does_not_move_a_pins_offset() {
         | Section::Unordered(_)
         | Section::Intractable
         | Section::NoLane(_)
-        | Section::Unmarched => {
+        | Section::Unmarched
+        | Section::Spent(_) => {
             assert!(
                 !test_utils::kernel_limit::at_row(eps, &[geom_core::tolerance::DEFAULT_EPS]),
                 "the parallel reading refused at the default ε: {s:?}"
@@ -1902,9 +1947,10 @@ pub(super) fn scan_b(
     face: FaceKey,
 ) -> Vec<Result<Vec<Cleared>, Refusal>> {
     ops::section_pairs(
-        a,
-        b,
+        &crate::face_boxes::Indexed::fresh(a, band()),
+        &crate::face_boxes::Indexed::fresh(b, band()),
         &regioned(),
+        &[],
         band(),
         ops::SectionPath::Crossings,
         ops::Exempt::Nothing,
@@ -2003,7 +2049,12 @@ fn sphere_cut(c: Point3<f64>, k: Vec3<f64>) -> (Body<f64>, [FaceKey; 2], Surface
             pair: SurfacePair::new(key, cut_plane),
             selector: geom_brep::CurveSelector::Witness(c - u_ref * rho),
         },
-        carrier: Curve3::circle(c, k, geom_core::Size::fixture(rho), u_ref),
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
+            c,
+            k,
+            geom_core::Size::fixture(rho),
+            u_ref,
+        )),
         param_start: 0.0,
         param_end: TAU,
     };
@@ -2056,13 +2107,13 @@ fn w2_asked_of_a_sphere_or_a_plane_face_is_a_defect() {
 /// The mutant that drops the count lifts such a face.
 #[test]
 fn at_most_one_loop_meets_the_singular_set() {
-    use crate::pcurves::LoopWinding;
-    let off = |zero| LoopWinding {
+    use crate::pcurves::ChartWinding;
+    let off = |zero| ChartWinding {
         r#loop: crate::LoopKey::default(),
         singular: false,
         zero,
     };
-    let on = LoopWinding {
+    let on = ChartWinding {
         r#loop: crate::LoopKey::default(),
         singular: true,
         zero: false,
@@ -2195,7 +2246,7 @@ fn a_glued_pair_exempts_itself_only() {
 pub(super) fn unit_cone() -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(PI / 4.0),
+        slope: geom::ConeSlope::fixture_half_angle(PI / 4.0),
     }
 }
 
@@ -2230,12 +2281,12 @@ fn cone_bow_tie() -> (Body<f64>, FaceKey, FaceKey) {
                 pair: SurfacePair::new(cone, rim_plane),
                 selector: geom_brep::CurveSelector::Witness(rim_at(0.5 * (t0 + t1))),
             },
-            carrier: Curve3::circle(
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
                 p(0.0, 0.0, 1.0),
                 Vec3::unit_z(),
                 geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
-            ),
+            )),
             param_start: t0,
             param_end: t1,
         }
@@ -2471,7 +2522,7 @@ pub(super) fn cone_sheet(start: Point3<f64>, steps: &[Step]) -> (Body<f64>, Face
                     },
                     // A descending arc runs forward on the reversed
                     // axis, its seam moved to `t0`.
-                    carrier: Curve3::circle(
+                    carrier: geom_brep::StatedCurve::new(Curve3::circle(
                         p(0.0, 0.0, h),
                         if t1 > t0 {
                             Vec3::unit_z()
@@ -2484,7 +2535,7 @@ pub(super) fn cone_sheet(start: Point3<f64>, steps: &[Step]) -> (Body<f64>, Face
                         } else {
                             v(t0.cos(), t0.sin(), 0.0)
                         },
-                    ),
+                    )),
                     param_start: if t1 > t0 { t0 } else { 0.0 },
                     param_end: if t1 > t0 { t1 } else { t0 - t1 },
                 };
@@ -2653,10 +2704,10 @@ fn torus_iso(
             pair: SurfacePair::new(torus, cut),
             selector: geom_brep::CurveSelector::Witness(torus_at((major, minor), mid)),
         },
-        carrier: Curve3::Circle(geom::Circle::new(
+        carrier: geom_brep::StatedCurve::new(Curve3::Circle(geom::Circle::new(
             geom::Frame::new(center, axis, u_ref),
             geom_core::Size::fixture(radius),
-        )),
+        ))),
         param_start: 0.0,
         param_end: sweep,
     }
@@ -2665,10 +2716,7 @@ fn torus_iso(
 /// **One face of the ring torus `(R, r)` bounded by iso arcs through
 /// the chart corners**, in order ([`chain_sheet`]): the torus face a
 /// boolean mints where parallels and meridians cut the tube.
-pub(in crate::boolean) fn torus_sheet(
-    ring: (f64, f64),
-    corners: &[(f64, f64)],
-) -> (Body<f64>, FaceKey) {
+pub(crate) fn torus_sheet(ring: (f64, f64), corners: &[(f64, f64)]) -> (Body<f64>, FaceKey) {
     chain_sheet(
         torus(p(0.0, 0.0, 0.0), ring.0, ring.1),
         torus_at(ring, corners[0]),
@@ -3651,7 +3699,7 @@ fn cones_through_one_apex_too_near_coaxial_to_pair_are_r_tan_by_their_axes() {
                 Vec3::new(0.0, -t.sin(), t.cos()),
                 Vec3::unit_x(),
             ),
-            half_angle: geom::HalfAngle::fixture(PI / 4.0),
+            slope: geom::ConeSlope::fixture_half_angle(PI / 4.0),
         };
         let got = classify(&unit_cone(), &turned);
         assert!(

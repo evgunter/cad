@@ -24,6 +24,11 @@
 //! what is read there at other values refuses rather than reading at a
 //! number nobody would have reached there.
 //!
+//! **A sample is the exception.** A projection's seeding sweep reads the
+//! geometry at samples of each span, which the code chose and no search
+//! found, so it enters them as places ([`Real::from_place`]) through a
+//! step of its own.
+//!
 //! ```compile_fail,E0599
 //! fn at_a_dual(c: &geom::NurbsCurve3<geom_core::Dual64>) {
 //!     let _ = c.eval_at(0.5);
@@ -39,6 +44,18 @@
 //! ```compile_fail,E0599
 //! fn at_a_dual(s: &geom::Surface<geom_core::DualInterval>) {
 //!     let _ = s.eval_at(0.5, 0.5);
+//! }
+//! ```
+//!
+//! ```compile_fail,E0599
+//! fn at_a_dual(s: &geom::NurbsSurface<geom_core::DualInterval>) {
+//!     let _ = s.ders_at(0.5, 0.5);
+//! }
+//! ```
+//!
+//! ```
+//! fn at_an_interval_with_its_partials(s: &geom::NurbsSurface<geom_core::Interval>) {
+//!     let _ = s.ders_at(0.5, 0.5);
 //! }
 //! ```
 //!
@@ -63,10 +80,12 @@
 //! **What is read on a value view is not the scalar** (DL5.3: code a
 //! dual reaches through its value view returns no `T`). A view's
 //! geometry is held at `T::Value`, which code generic over `T` cannot
-//! turn back into a `T`: `Real` has no function from one to the other,
-//! and an `f64` read off it re-enters only through `from_computed` or
-//! `from_f64`, each of which a gate lists site by site
-//! (`scripts/gates/from-computed-sites.sh`, `from-f64-allowlist.sh`). So
+//! turn back into a `T`: `Real` has no function from one to the other
+//! (a solved root's door, [`crate::StoresFoot::found`], takes the root's
+//! tangent with it). An `f64` read off it comes back as a `T` through
+//! `from_f64` or `from_place`, with a zero tangent, and a gate lists each
+//! site (`scripts/gates/from-f64-allowlist.sh`, `from-computed-sites.sh`);
+//! `from_computed` answers at `T::Value`. So
 //! a point read there cannot be returned as the build's own, and a
 //! reader takes it at `T::Value` or takes a selection from it:
 //!
@@ -103,12 +122,12 @@ use geom_core::scalar_map::MapScalar;
 use geom_core::spline::SpanLocate;
 use geom_core::{CertifiedBounds, Point2, Point3, Real, Vec2, Vec3};
 
-use crate::curves::{Curve3, CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3};
-use crate::surfaces::{NurbsSurface, Surface, SurfaceProjectionRun};
+use crate::curves::{Curve3, CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3, PeriodicNurbs3};
+use crate::surfaces::{NurbsSurface, Surface, SurfaceJet, SurfaceProjectionRun, SurfaceWindow};
 
 /// **The step from a place to the scalar**, at a scalar that carries no
 /// tangent. Private, and called only in this file
-/// (`the_step_to_a_place_is_this_files_own` pins both). What it means at
+/// (`the_steps_to_a_place_are_this_files_own` pins both). What it means at
 /// each scalar the bound admits:
 ///
 /// - `f64` and the probe: the number itself.
@@ -123,6 +142,16 @@ fn at_place<T: Real<Value = T>>(x: f64) -> T {
     // from_computed: found — geom::places::at_place: the evaluators' step, handed chosen
     //   samples and found feet and iterates alike, read at and never held
     T::from_computed(x)
+}
+
+/// **The step from a sample the code chose to the scalar**, at a scalar
+/// that carries no tangent, private as [`at_place`] is: the number itself
+/// at `f64` and the probe, the point `[x, x]` at `Interval`, and at `Sym`
+/// a node a read over the box takes at its number ([`Real::from_place`]).
+/// Every caller is a seeding sweep, whose samples are fixed fractions of a
+/// span.
+fn at_sample<T: Real<Value = T>>(x: f64) -> T {
+    T::from_place(x)
 }
 
 macro_rules! value_views {
@@ -188,6 +217,29 @@ macro_rules! curve_places {
             pub fn eval_in_span_at(self, t: f64) -> $Point<T> {
                 self.eval_in_span(at_place(t))
             }
+
+            /// The point at the sample `t` of this span ([`at_sample`]).
+            pub(crate) fn sampled_in_span(self, t: f64) -> $Point<T> {
+                self.eval_in_span(at_sample(t))
+            }
+
+            /// The point and the first and second derivative at the place
+            /// `t` inside this span.
+            pub(crate) fn ders_in_span_at(self, t: f64) -> ($Point<T>, $Vector<T>, $Vector<T>) {
+                self.ders_in_span(at_place(t))
+            }
+
+            /// [`Self::ders_in_span_at`] with `other`'s point there: one
+            /// place, so at `Sym` the two read one unknown.
+            #[allow(clippy::type_complexity)] // a jet beside a point
+            pub(crate) fn ders_beside_at(
+                self,
+                other: Self,
+                t: f64,
+            ) -> (($Point<T>, $Vector<T>, $Vector<T>), $Point<T>) {
+                let at = at_place(t);
+                (self.ders_in_span(at), other.eval_in_span(at))
+            }
         }
     };
 }
@@ -240,6 +292,31 @@ impl<T: SpanLocate<Value = T>> NurbsSurface<T> {
     pub fn eval_at(&self, u: f64, v: f64) -> Point3<T> {
         self.eval(at_place(u), at_place(v))
     }
+
+    /// The jet at the place `(u, v)`.
+    #[must_use]
+    pub fn ders_at(&self, u: f64, v: f64) -> SurfaceJet<T> {
+        self.ders(at_place(u), at_place(v))
+    }
+}
+
+impl<T: Real<Value = T>> SurfaceWindow<'_, T> {
+    /// The point at the sample `(u, v)` of this span pair ([`at_sample`]).
+    pub(crate) fn sampled_in_span(self, u: f64, v: f64) -> Point3<T> {
+        self.eval_in_span(at_sample(u), at_sample(v))
+    }
+
+    /// The jet at the place `(u, v)` inside this span pair.
+    pub(crate) fn ders_in_span_at(self, u: f64, v: f64) -> SurfaceJet<T> {
+        self.ders_in_span(at_place(u), at_place(v))
+    }
+
+    /// [`Self::ders_in_span_at`] with `other`'s point there: one place, so
+    /// at `Sym` the two read one pair of unknowns.
+    pub(crate) fn ders_beside_at(self, other: Self, u: f64, v: f64) -> (SurfaceJet<T>, Point3<T>) {
+        let (u, v) = (at_place(u), at_place(v));
+        (self.ders_in_span(u, v), other.eval_in_span(u, v))
+    }
 }
 
 impl<T: SpanLocate<Value = T>> Surface<T> {
@@ -259,39 +336,55 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
     }
 }
 
+impl<T: CertifiedBounds> PeriodicNurbs3<T> {
+    /// **The whole turn from the place `start`** on, as its clamped view
+    /// ([`PeriodicNurbs3::clamped_view`]): `None` where the period is no
+    /// single number, and where the loop has no view there. The turn is
+    /// the period on from its start, which is what a view admits.
+    pub(crate) fn turn_from(&self, start: f64) -> Option<NurbsCurve3<T>> {
+        let period = self.period().point_value()?;
+        let ends = (at_place(start), at_place(start + period));
+        self.clamped_view(ends).ok()
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {
-    /// **The step to a place is this file's own**: `at_place` is declared
-    /// without `pub` of any kind, and no other file of the crate names it.
-    /// Red on a `pub`, `pub(crate)` or `pub(super)` step, and on a caller
-    /// elsewhere, which the E0603 doctest outside the crate cannot see.
+    /// **Each step to a place is this file's own**: `at_place` and
+    /// `at_sample` are declared without `pub` of any kind, and no other
+    /// file of the crate names either. Red on a `pub`, `pub(crate)` or
+    /// `pub(super)` step, and on a caller elsewhere, which the E0603
+    /// doctest outside the crate cannot see.
     #[test]
-    fn the_step_to_a_place_is_this_files_own() {
+    fn the_steps_to_a_place_are_this_files_own() {
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let own = test_utils::source::code_only(
             &std::fs::read_to_string(src.join("places.rs")).expect("places.rs reads"),
         );
         let body = own.split("#[cfg(test)]").next().unwrap_or_default();
-        let declared: Vec<&str> = body.lines().filter(|l| l.contains("fn at_place")).collect();
-        assert_eq!(
-            declared,
-            ["fn at_place<T: Real<Value = T>>(x: f64) -> T {"],
-            "at_place is declared once, at column zero, with no visibility"
-        );
-        let elsewhere: Vec<std::path::PathBuf> = test_utils::source::rust_sources(&src)
-            .into_iter()
-            .filter(|path| {
-                !path.ends_with("places.rs")
-                    && test_utils::source::code_only(
-                        &std::fs::read_to_string(path).expect("a source file reads"),
-                    )
-                    .contains("at_place")
-            })
-            .collect();
-        assert!(
-            elsewhere.is_empty(),
-            "at_place named outside places.rs: {elsewhere:?}"
-        );
+        for step in ["at_place", "at_sample"] {
+            let named = format!("fn {step}");
+            let declared: Vec<&str> = body.lines().filter(|l| l.contains(&named)).collect();
+            assert_eq!(
+                declared,
+                [format!("fn {step}<T: Real<Value = T>>(x: f64) -> T {{")],
+                "{step} is declared once, at column zero, with no visibility"
+            );
+            let elsewhere: Vec<std::path::PathBuf> = test_utils::source::rust_sources(&src)
+                .into_iter()
+                .filter(|path| {
+                    !path.ends_with("places.rs")
+                        && test_utils::source::code_only(
+                            &std::fs::read_to_string(path).expect("a source file reads"),
+                        )
+                        .contains(step)
+                })
+                .collect();
+            assert!(
+                elsewhere.is_empty(),
+                "{step} named outside places.rs: {elsewhere:?}"
+            );
+        }
     }
 }

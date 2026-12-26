@@ -85,6 +85,8 @@ pub enum NodeErrorClass {
     MissingInput,
     /// [`NodeErrorKind::UnresolvedRead`].
     UnresolvedRead,
+    /// [`NodeErrorKind::LoftStrut`].
+    LoftStrut,
     /// [`NodeErrorKind::AxisPiece`].
     AxisPiece,
     /// [`NodeErrorKind::SelectResolve`].
@@ -120,6 +122,8 @@ pub enum NodeErrorClass {
     UnfinishedLeaf,
     /// [`NodeErrorKind::MemberOutOfRange`].
     MemberOutOfRange,
+    /// [`NodeErrorKind::MemberLeftOut`].
+    MemberLeftOut,
     /// [`NodeErrorKind::MemberRefused`].
     MemberRefused,
     /// [`NodeErrorKind::TwoBinders`].
@@ -164,6 +168,10 @@ pub enum NodeErrorClass {
     Shell,
     /// [`NodeErrorKind::ShellLaneUnsupported`].
     ShellLaneUnsupported,
+    /// [`NodeErrorKind::Draft`].
+    Draft,
+    /// [`NodeErrorKind::DraftLaneUnsupported`].
+    DraftLaneUnsupported,
     /// [`NodeErrorKind::WitnessBifurcation`].
     WitnessBifurcation,
     /// [`NodeErrorKind::Part`] carrying [`PartFault::NoResolver`].
@@ -267,6 +275,7 @@ impl NodeErrorKind {
             Self::ScrewSweep(_) => C::ScrewSweep,
             Self::MissingInput { .. } => C::MissingInput,
             Self::UnresolvedRead { .. } => C::UnresolvedRead,
+            Self::LoftStrut { .. } => C::LoftStrut,
             Self::AxisPiece { .. } => C::AxisPiece,
             Self::SelectResolve { .. } => C::SelectResolve,
             Self::ToleranceConflict { .. } => C::ToleranceConflict,
@@ -286,6 +295,7 @@ impl NodeErrorKind {
             },
             Self::UnfinishedLeaf { .. } => C::UnfinishedLeaf,
             Self::MemberOutOfRange { .. } => C::MemberOutOfRange,
+            Self::MemberLeftOut { .. } => C::MemberLeftOut,
             Self::MemberRefused { .. } => C::MemberRefused,
             Self::TwoBinders { .. } => C::TwoBinders,
             Self::YieldsNothing { .. } => C::YieldsNothing,
@@ -311,6 +321,8 @@ impl NodeErrorKind {
             Self::FoldStep { .. } => C::FoldStep,
             Self::Shell(_) => C::Shell,
             Self::ShellLaneUnsupported { .. } => C::ShellLaneUnsupported,
+            Self::Draft { .. } => C::Draft,
+            Self::DraftLaneUnsupported { .. } => C::DraftLaneUnsupported,
             Self::WitnessBifurcation(_) => C::WitnessBifurcation,
             Self::Part { fault, .. } => match fault {
                 PartFault::NoResolver => C::PartNoResolver,

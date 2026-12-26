@@ -49,6 +49,9 @@
 //!    the product. Nothing about the stored net is assumed: one pole moved
 //!    shows here, by the distance that it moved.
 //!
+//! The three are read in the frame's coordinates, and what the frame's
+//! vectors are off square is charged beside them.
+//!
 //! The first two compare a polynomial with an analytic function over a
 //! span, as the difference of their Taylor coefficients about its middle
 //! and a Lagrange remainder read over the whole of it. Everything runs in
@@ -72,8 +75,8 @@ use geom_core::interval::certified_hi;
 use geom_core::scalar_map::Reads;
 use geom_core::spline::{Knots, SplineError};
 use geom_core::{
-    CertifiedBounds, CertifiedEnclosure, Interval, KERNEL_DEFECT_ENDING, Lit, NOT_YET_ENDING, Real,
-    Share, SpanLocate, Tol, lit,
+    Bounds as _, CertifiedBounds, CertifiedEnclosure, Interval, KERNEL_DEFECT_ENDING, Lit,
+    NOT_YET_ENDING, Real, Share, SpanLocate, Tol, lit,
 };
 
 /// The degree of both splines: the highest whose plane cap has its area
@@ -96,6 +99,28 @@ const LEAST_PER_TURN: f64 = 24.0;
 /// The most spans either way. Past it a sweep refuses.
 const MOST_SPANS: usize = 1 << 14;
 
+/// A direction of a screw wall's chart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScrewWay {
+    /// Along the screw, whose turns set the spans.
+    Turn,
+    /// Along the section, whose height in climbs and own turn set them.
+    Section,
+}
+
+/// What puts most of a wall's certified distance from its screw there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StrayCause {
+    /// The width of the numbers that the screw and its curve are stated
+    /// with.
+    Width,
+    /// The spacing of numbers as far from the world's origin as the
+    /// frame's own origin is.
+    Place,
+    /// The fit itself.
+    Fit,
+}
+
 /// Why a screw's wall was not fitted, or its fit not certified.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ScrewFitError {
@@ -109,6 +134,8 @@ pub enum ScrewFitError {
     NotFinite,
     /// The fit would need more spans than [`MOST_SPANS`] in one direction.
     TooManySpans {
+        /// Which direction.
+        way: ScrewWay,
         /// The bound asked, in metres.
         target: f64,
     },
@@ -118,6 +145,8 @@ pub enum ScrewFitError {
         bound: f64,
         /// The bound it had to keep, in metres.
         tolerance: f64,
+        /// What most of it comes from.
+        cause: StrayCause,
     },
     /// The net is no turned section on even knots: not a screw's fit.
     Shape,
@@ -157,14 +186,28 @@ impl core::fmt::Display for ScrewFitError {
             Self::NotFinite => f.write_str(
                 "a screw's wall holds a number that is not finite, or a climb with no extent",
             ),
-            Self::TooManySpans { target } => write!(
+            Self::TooManySpans { way, target } => write!(
                 f,
-                "a screw's wall cannot be fitted to {target:e} m within {MOST_SPANS} spans"
+                "a screw's wall needs more than {MOST_SPANS} spans {} to be fitted to {target:e} m",
+                match way {
+                    ScrewWay::Turn => "along its turns",
+                    ScrewWay::Section => "along its section",
+                }
             ),
-            Self::Strays { bound, tolerance } => write!(
+            Self::Strays {
+                bound,
+                tolerance,
+                cause,
+            } => write!(
                 f,
                 "a screw's wall is certified only to {bound:e} m of its screw, and the tolerance \
-                 is {tolerance:e} m"
+                 is {tolerance:e} m{}",
+                match cause {
+                    StrayCause::Width => ": its numbers are stated in ranges as wide as that",
+                    StrayCause::Place =>
+                        ": numbers as large as its place from the origin are no finer than that",
+                    StrayCause::Fit => "",
+                }
             ),
             Self::Shape => {
                 f.write_str("a wall that claims to be a screw's is not one section turned")
@@ -187,9 +230,29 @@ impl ScrewFitError {
             Self::NotFinite => {
                 "Recourse: give the screw and its section finite numbers, and a climb"
             }
-            Self::TooManySpans { .. } | Self::Strays { .. } => {
-                "Recourse: fewer turns, a smaller section, or a coarser tolerance"
+            Self::TooManySpans {
+                way: ScrewWay::Turn,
+                ..
+            } => "Recourse: sweep fewer turns, a section nearer the axis, or a coarser tolerance",
+            Self::TooManySpans {
+                way: ScrewWay::Section,
+                ..
+            } => "Recourse: give a section that is shorter along the axis against its climb",
+            Self::Strays {
+                cause: StrayCause::Width,
+                ..
+            } => {
+                "Recourse: give the climb, the turns and the section in narrower ranges, sweep \
+                 fewer turns, or take a coarser tolerance"
             }
+            Self::Strays {
+                cause: StrayCause::Place,
+                ..
+            } => "Recourse: sweep nearer the origin and move the body, or take a coarser tolerance",
+            Self::Strays {
+                cause: StrayCause::Fit,
+                ..
+            } => "Recourse: a smaller section, or a coarser tolerance",
             Self::Shape | Self::Window | Self::NotAScrew | Self::Structure => KERNEL_DEFECT_ENDING,
         }
     }
@@ -454,7 +517,7 @@ fn clamped<T: Real>(even: &[C<T>]) -> Vec<C<T>> {
 
 /// **The most that the turn's spline is off the turn**, for a unit radius,
 /// over one span and so over each: a span's poles are any other's by one
-/// rotation. `spans` bounds how far the phases go, and nothing else.
+/// rotation.
 fn turn_strays(theta: Interval, centre: Interval) -> f64 {
     let knots = unit_knots();
     let row: Vec<C<Interval>> = (0..=DEGREE)
@@ -482,7 +545,8 @@ fn turn_strays(theta: Interval, centre: Interval) -> f64 {
 }
 
 /// Into how many equal parts a span is cut to bound a difference on it.
-const PARTS: usize = 8;
+/// How the crossings and the area cut a span is each their own choice.
+const STRAY_PARTS: usize = 8;
 
 /// A bound on the difference of a polynomial, with the Taylor
 /// coefficients `fit` about a span's middle, and a function with the
@@ -499,10 +563,11 @@ fn strays(fit: &[C<Interval>], of: &[C<Interval>], rest: C<Interval>, half: f64)
         left.push(scale(d, power));
         power = power * half;
     }
-    let reach = 1.0 / int(PARTS);
-    let most = (0..PARTS)
+    let reach = 1.0 / int(STRAY_PARTS);
+    let most = (0..STRAY_PARTS)
         .map(|part| {
-            let at = Interval::integer(2 * part + 1) / Interval::integer(PARTS) - Interval::one();
+            let at =
+                Interval::integer(2 * part + 1) / Interval::integer(STRAY_PARTS) - Interval::one();
             let mut here = left.clone();
             for done in 0..here.len() {
                 for k in (done..here.len() - 1).rev() {
@@ -531,6 +596,16 @@ fn even_shares(spans: usize, whole: usize) -> impl Iterator<Item = Share> {
 /// The same as an `f64` vector.
 fn even_knots(spans: usize, whole: usize) -> Vec<f64> {
     even_shares(spans, whole).map(Share::get).collect()
+}
+
+/// The least length of a span of `spans` even ones over `[0, 1]`: they are
+/// even to rounding.
+fn narrowest(spans: usize) -> f64 {
+    even_knots(spans, spans)
+        .windows(2)
+        .map(|w| w[1] - w[0])
+        .filter(|w| *w > 0.0)
+        .fold(f64::INFINITY, geom_core::interval::min_bound)
 }
 
 /// Whether `knots` are those, each a point.
@@ -660,14 +735,15 @@ fn section_strays(s: &SweptByScrew<Interval>, row: &[C<Interval>]) -> Result<f64
 /// The least number of spans from `least` on, growing by a third, whose
 /// bound `strays` answers is within `target`, or past which more spans do
 /// not help: what is left then is the width of the numbers themselves,
-/// which the certificate answers for.
+/// which the certificate answers for. `way` is what a refusal names.
 fn spans_within(
+    way: ScrewWay,
     least: f64,
     target: f64,
     mut strays: impl FnMut(usize) -> Result<f64, ScrewFitError>,
 ) -> Result<usize, ScrewFitError> {
     if !least.is_finite() || least > int(MOST_SPANS) {
-        return Err(ScrewFitError::TooManySpans { target });
+        return Err(ScrewFitError::TooManySpans { way, target });
     }
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     // read finite, at most MOST_SPANS
@@ -681,7 +757,7 @@ fn spans_within(
         before = now;
         spans += spans.div_ceil(3);
         if spans > MOST_SPANS {
-            return Err(ScrewFitError::TooManySpans { target });
+            return Err(ScrewFitError::TooManySpans { way, target });
         }
     }
 }
@@ -709,7 +785,7 @@ pub fn turn_spans<T: SpanLocate>(
     let turned = mid(rise * screw.rate()).ok_or(ScrewFitError::NotFinite)?;
     let target = tol.eps() * FIT_SHARE / 2.0;
     let least = ((turned / full_turn()).abs() * LEAST_PER_TURN).max(int(DEGREE));
-    spans_within(least, target, |n| {
+    spans_within(ScrewWay::Turn, least, target, |n| {
         let theta = turned / int(n);
         Ok(up_mul(
             turn_strays(point(theta), point(centring(theta))),
@@ -791,7 +867,7 @@ pub fn fit_section<T: CertifiedEnclosure>(
         })
         .sum();
     let least = ((own + heights) / full_turn() * LEAST_PER_TURN).max(int(DEGREE));
-    let spans = spans_within(least, target, |n| {
+    let spans = spans_within(ScrewWay::Section, least, target, |n| {
         let mut row = section_poles(&read, n)?;
         // The net's poles are points, or near them.
         for p in &mut row {
@@ -884,6 +960,11 @@ pub struct ScrewNet {
     centre: Interval,
     /// The most that a stored pole is off the product.
     net_sup: f64,
+    /// [`frame_skew`] of the frame.
+    skew: f64,
+    /// The most that the stored net's partials in `u` and in `s` are off
+    /// the product's: two poles' differences, over a span.
+    slack: (f64, f64),
     /// [`Self::stretch`]'s answer.
     stretch: OnceLock<Option<WallStretch>>,
 }
@@ -951,8 +1032,11 @@ impl ScrewNet {
         if !net_sup.is_finite() {
             return Err(ScrewFitError::NotFinite);
         }
+        let by = point(net_sup) * Interval::integer(2 * DEGREE);
         Ok(Self {
             stretch: OnceLock::new(),
+            skew: frame_skew(&s.screw.frame),
+            slack: (certified_hi(by / point(narrowest(along))), certified_hi(by)),
             of: s,
             section,
             spans,
@@ -963,7 +1047,52 @@ impl ScrewNet {
     }
 }
 
+/// How far a frame's three vectors are from unit and square: a bound on
+/// `|RᵀR − 1|`, which bounds by how much of a length the coordinates in it
+/// err.
+fn frame_skew(frame: &crate::Frame<Interval>) -> f64 {
+    let axes = [frame.u_ref(), frame.v_ref(), frame.axis()];
+    let mut skew = Interval::zero();
+    for (i, a) in axes.iter().enumerate() {
+        for (j, b) in axes.iter().enumerate() {
+            let one = if i == j {
+                Interval::one()
+            } else {
+                Interval::zero()
+            };
+            skew = skew + (a.dot(*b) - one).abs();
+        }
+    }
+    certified_hi(skew)
+}
+
 // ----------------------------------------------------- the certificate
+
+/// What most of `bound`, a wall's distance from its screw, comes from: the
+/// widths of the numbers in `s`, each as far as it carries a point that
+/// stands `reach` from the axis, or the spacing of numbers at the frame's
+/// place. A guide for a refusal's words, and not a proof.
+fn stray_cause(s: &SweptByScrew<Interval>, reach: f64, bound: f64) -> StrayCause {
+    let width = |x: Interval| x.ends().map_or(f64::INFINITY, |e| e.hi() - e.lo());
+    let most = |x: Interval| certified_hi(x.abs());
+    let o = s.screw.frame.origin();
+    let turned = most(s.rise * s.screw.rate()) * reach;
+    let widths = width(o.x)
+        + width(o.y)
+        + width(o.z)
+        + width(s.span.0)
+        + width(s.span.1)
+        + width(s.rise) * (1.0 + most(s.screw.rate()) * reach)
+        + turned * width(s.screw.climb) / most(s.screw.climb);
+    let ulp = (most(o.x) + most(o.y) + most(o.z)) * f64::EPSILON;
+    if widths >= ulp && widths >= bound / 8.0 {
+        StrayCause::Width
+    } else if ulp >= bound / 32.0 {
+        StrayCause::Place
+    } else {
+        StrayCause::Fit
+    }
+}
 
 /// The certificate of `fit` against the screw that `description` states,
 /// over the whole chart, at the run's ε (module docs).
@@ -989,7 +1118,18 @@ pub fn certify_screw<T: CertifiedBounds>(
     let turn_sup = up_mul(turn_strays(net.theta, net.centre), reach);
     let section_sup = section_strays(&net.of, &net.section)?;
     let net_sup = net.net_sup;
-    let hull_sup = up(up(section_sup, turn_sup), net_sup);
+    // All of that is read in the frame's coordinates. Of `RᵀR = 1 + E`
+    // with `|E|` at most the skew, a point's coordinates are off by
+    // `|E|` of how far it stands from the frame's origin, and a length read
+    // in them is the world's over `√(1 − |E|)`.
+    let far = up(up(reach, section_sup), certified_hi(net.of.rise.abs()));
+    let frame_sup = up_mul(net.skew, far);
+    let told = up(up(up(section_sup, turn_sup), net_sup), frame_sup);
+    let hull_sup = if net.skew <= 0.5 {
+        up_mul(told, up(1.0, net.skew))
+    } else {
+        f64::NAN
+    };
     if !hull_sup.is_finite() {
         return Err(ScrewFitError::NotFinite);
     }
@@ -997,6 +1137,7 @@ pub fn certify_screw<T: CertifiedBounds>(
         return Err(ScrewFitError::Strays {
             bound: hull_sup,
             tolerance: tol.eps(),
+            cause: stray_cause(&net.of, reach, hull_sup),
         });
     }
     Ok(ScrewCertificate {
@@ -1004,6 +1145,7 @@ pub fn certify_screw<T: CertifiedBounds>(
         section_sup,
         turn_sup,
         net_sup,
+        frame_sup,
         hull_sup,
     })
 }
@@ -1322,6 +1464,52 @@ mod tests {
         assert_eq!(ask(&offset, &spec.fit), Err(ScrewFitError::NotAScrew));
     }
 
+    /// **A long wall is held to its screw to its last turn**: over forty
+    /// turns, a pole of any span moved by twice ε is refused, and a climb
+    /// off by a part in a million is seen as the way that it carries the
+    /// far end, and refused where that is more than ε.
+    #[test]
+    fn a_long_wall_strays_at_its_far_end() {
+        let (_, mut s) = cases().remove(1);
+        s.rise *= 40.0;
+        let spec = built(&s, tol());
+        let eps = tol().eps();
+        let ask = |d: &SurfaceDescription<f64>, fit: &NurbsSurface<f64>| match certify_screw(
+            d,
+            fit,
+            spec.window,
+            tol(),
+        ) {
+            Ok(cert) => (true, cert.hull_sup),
+            Err(ScrewFitError::Strays { bound, .. }) => (false, bound),
+            Err(e) => panic!("{e}"),
+        };
+        assert!(ask(&spec.description, &spec.fit).0);
+        let (nu, nv) = spec.fit.control_counts();
+        for (row, column) in [(0, nv / 2), (nu / 2, nv - 5), (nu - 1, nv - 1)] {
+            let at = row * nv + column;
+            let moved = spec.fit.map_points_indexed(|k, p| {
+                let by = if k == at { 2.0 * eps } else { 0.0 };
+                p + Vec3::new(0.0, by, 0.0)
+            });
+            let (kept, bound) = ask(&spec.description, &moved);
+            assert!(!kept && bound >= 1.9 * eps, "{row}, {column}: {bound:e}");
+        }
+        for part in [1.0e-6, -1.0e-6] {
+            let screw = Screw {
+                climb: s.screw.climb * (1.0 + part),
+                ..s.screw
+            };
+            let other = SurfaceDescription::Screw(SweptByScrew { screw, ..s.clone() });
+            // The far end turns by this much too little, at no less than
+            // the thread's root.
+            let off = core::f64::consts::TAU * 40.0 * 1.0e-6 * 2.4e-3;
+            let (kept, bound) = ask(&other, &spec.fit);
+            assert!(bound >= off, "{part:e}: {bound:e} for {off:e}");
+            assert_eq!(kept, bound <= eps, "{part:e}: {bound:e}");
+        }
+    }
+
     /// Each case over 2.3 climbs, as its wall and the reading of its net.
     fn read_walls() -> Vec<(&'static str, NurbsSurface<f64>, ScrewNet)> {
         cases()
@@ -1559,5 +1747,580 @@ mod tests {
                 assert!(strut.sine_sup > 1e-4, "{name}: {strut:?}");
             }
         }
+    }
+
+    /// Points of the net against the screw: the most that one is off.
+    fn sampled(s: &SweptByScrew<f64>, fit: &NurbsSurface<f64>, (nu, nv): (u32, u32)) -> f64 {
+        let end = fit.knot_values_v().domain().1;
+        let mut most: f64 = 0.0;
+        for i in 0..=nu {
+            for j in 0..=nv {
+                let (u, v) = (f64::from(i) / f64::from(nu), f64::from(j) / f64::from(nv));
+                most = most.max(long(fit.eval(u, v * end) - s.at(u, v * s.rise)));
+            }
+        }
+        most
+    }
+
+    fn asked(
+        spec: &crate::SurfaceSpec<f64>,
+        fit: &NurbsSurface<f64>,
+    ) -> Result<ScrewCertificate, ScrewFitError> {
+        certify_screw(&spec.description, fit, spec.window, tol())
+    }
+
+    /// The bound of an answer, given or refused.
+    fn bound_of(answer: Result<ScrewCertificate, ScrewFitError>) -> f64 {
+        match answer {
+            Ok(cert) => cert.hull_sup,
+            Err(ScrewFitError::Strays { bound, .. }) => bound,
+            Err(e) => panic!("{e}"),
+        }
+    }
+
+    /// **A wall that is one section turned, of a section that is wrong in
+    /// one place**: each pole of the section in turn is off by what puts
+    /// the wall 1.1 ε from its screw at its worst, and the net is that
+    /// section's product throughout. Only the section's own term sees it,
+    /// and only on the spans that the pole reaches.
+    #[test]
+    fn a_section_wrong_on_a_few_spans_is_refused() {
+        let eps = tol().eps();
+        let (_, s) = cases().remove(1);
+        let spec = built(&s, tol());
+        let section = fit_section(&s, tol()).expect("fits");
+        let spans = spec.fit.control_counts().1 - DEGREE;
+        for at in 0..section.poles.len() {
+            let with = |by: f64| {
+                let mut section = section.clone();
+                section.poles[at].0 += by;
+                wall(&s, &section, spans).expect("stands").fit
+            };
+            // A pole's own weight at its worst place, by trial.
+            let weight = sampled(&s, &with(100.0 * eps), (400, 1)) / (100.0 * eps);
+            let wrong = with(1.1 * eps / weight);
+            let cert = asked(&spec, &wrong);
+            assert!(
+                matches!(
+                    cert,
+                    Err(ScrewFitError::Strays { bound, cause: StrayCause::Fit, .. })
+                        if (1.05 * eps..2.5 * eps).contains(&bound)
+                ),
+                "pole {at}: {cert:?}"
+            );
+        }
+    }
+
+    /// **A bound over a span reads all of it**: a bump at the middle of
+    /// each part in turn, which is slight on the rest, and a remainder
+    /// beside no difference at all.
+    #[test]
+    fn a_difference_is_bounded_on_every_part_of_a_span() {
+        let half = 0.75;
+        for part in 0..STRAY_PARTS {
+            let at = int(2 * part + 1) / int(STRAY_PARTS) - 1.0;
+            // `(1 − ((x/half − at)/2)²)^5`, about the middle.
+            let base = [1.0 - at * at / 4.0, at / 2.0 / half, -0.25 / half / half];
+            let mut of = vec![1.0];
+            for _ in 0..5 {
+                let mut next = vec![0.0; of.len() + 2];
+                for (i, a) in of.iter().enumerate() {
+                    for (j, b) in base.iter().enumerate() {
+                        next[i + j] += a * b;
+                    }
+                }
+                of = next;
+            }
+            let of: Vec<C<Interval>> = of
+                .iter()
+                .map(|a| (point(*a), zero::<Interval>().0))
+                .collect();
+            let bound = strays(&[], &of, zero(), half);
+            assert!((0.999..1.2).contains(&bound), "part {part}: {bound}");
+        }
+        let rest = (point(3.0), point(-4.0));
+        let bound = strays(&[], &[zero(); TERMS], rest, half);
+        let want = 5.0 * half.powi(12);
+        assert!(bound >= want && bound < 1.001 * want, "{bound} for {want}");
+    }
+
+    /// **What twelve terms leave of a series is charged**, for the turn and
+    /// for the section: on a span so wide that it is no rounding.
+    #[test]
+    fn the_rest_of_a_series_is_charged() {
+        // The turn, of six radians a span: `(θ/2)^12/12!`.
+        let theta = point(6.0);
+        let row: Vec<C<Interval>> = (0..=DEGREE)
+            .map(|j| scale(cis(theta * greville(j)), centring(theta)))
+            .collect();
+        let fit = piece_series(&unit_knots(), DEGREE, &row, point(0.5));
+        let factorial = (1..=TERMS).map(int).product::<f64>();
+        let phase = cis(theta * point(0.5));
+        // `i^k·θ^k/k!`, turned to the middle.
+        let of: Vec<C<Interval>> = (0..TERMS)
+            .map(|k| {
+                let size = (1..=k).map(|i| 6.0 / int(i)).product::<f64>();
+                let turned = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)][k % 4];
+                mul(phase, (point(turned.0 * size), point(turned.1 * size)))
+            })
+            .collect();
+        let without = strays(&fit, &of, zero(), 0.5);
+        let rest = 3.0_f64.powi(12) / factorial;
+        let bound = turn_strays(theta, centring(theta));
+        assert!(
+            bound >= without + 0.999 * rest,
+            "{bound} for {without} and {rest}"
+        );
+
+        // The section: a straight line up the thread's root is a turn of
+        // its height, so a climb's tenth on one span is one of 0.63.
+        let (_, mut s) = cases().remove(2);
+        s.span = (0.0, s.screw.climb);
+        let read = enclosed(&s).expect("read");
+        let row = section_poles(&read, 1).expect("poles");
+        let knots = points(&even_knots(1, 1));
+        let fit = piece_series(&knots, DEGREE, &row, point(0.5));
+        let mid = read.span.1 * point(0.5);
+        let mut power = Interval::one();
+        let of: Vec<C<Interval>> = flat_series(&read, mid, TERMS)
+            .expect("a line")
+            .into_iter()
+            .map(|c| {
+                let out = scale(c, power);
+                power = power * read.span.1;
+                out
+            })
+            .collect();
+        let without = strays(&fit, &of, zero(), 0.5);
+        let radius = 3.0e-3 - 0.541_265_877e-3;
+        let rest = radius * core::f64::consts::PI.powi(12) / factorial;
+        let bound = section_strays(&read, &row).expect("read");
+        assert!(
+            bound >= without + 0.99 * rest,
+            "{bound:e} for {without:e} and {rest:e}"
+        );
+    }
+
+    /// **A net that is off its product up the axis alone** is refused, one
+    /// pole and the whole of it.
+    #[test]
+    fn a_net_at_the_wrong_height_is_refused() {
+        let eps = tol().eps();
+        let (_, s) = cases().remove(1);
+        let spec = built(&s, tol());
+        let up = s.screw.frame.axis();
+        let (nu, nv) = spec.fit.control_counts();
+        for only in [
+            Some(0),
+            Some((nu / 2) * nv + nv / 2),
+            Some(nu * nv - 1),
+            None,
+        ] {
+            let off = spec.fit.map_points_indexed(|k, p| {
+                let by = if only.is_none_or(|at| at == k) {
+                    1.5 * eps
+                } else {
+                    0.0
+                };
+                p + up * by
+            });
+            let bound = bound_of(asked(&spec, &off));
+            assert!(
+                (1.5 * eps..2.0 * eps).contains(&bound),
+                "{only:?}: {bound:e}"
+            );
+        }
+    }
+
+    /// **The turn is charged at the farthest that the section stands**,
+    /// wherever along it that is: at neither end of the coil.
+    #[test]
+    fn the_turn_is_charged_at_the_farthest_pole() {
+        for (name, mut s) in cases() {
+            if name == "coil" {
+                // The arc's farthest point is where its angle is nought.
+                s.span = (-2.0, 1.4);
+            }
+            let spec = built(&s, tol());
+            let cert = asked(&spec, &spec.fit).expect("certifies");
+            let net = ScrewNet::read(&s, &spec.fit).expect("a screw's net");
+            let far = (0..=200)
+                .map(|k| {
+                    let (x, y, _) = s.screw.frame.local(s.at(f64::from(k) / 200.0, 0.0));
+                    x.hypot(y)
+                })
+                .fold(0.0, f64::max);
+            let unit = turn_strays(net.theta, net.centre);
+            assert!(
+                cert.turn_sup >= 0.999 * unit * far && cert.turn_sup <= 1.1 * unit * far,
+                "{name}: {cert:?}, {far:e} from the axis"
+            );
+            let first = size(net.section[0]);
+            assert!(name != "coil" || far > 1.02 * first, "{far:e}, {first:e}");
+        }
+    }
+
+    /// **A fit's shape is asked for all that the certificate takes of it**:
+    /// its window, the evenness of its knots either way, and one weight.
+    #[test]
+    fn a_net_of_another_shape_is_refused() {
+        let (_, s) = cases().remove(1);
+        let spec = built(&s, tol());
+        let (u, v) = (spec.fit.knot_values_u(), spec.fit.knot_values_v());
+        let (control, ones) = (spec.fit.control(), vec![1.0; spec.fit.control().len()]);
+        let with = |u: &Knots<f64>, v: &Knots<f64>, weights: &[f64]| {
+            NurbsSurface::new(u.clone(), v.clone(), control.to_vec(), weights.to_vec())
+                .expect("stands")
+        };
+        // One inner knot is off by a part in a thousand million of a span,
+        // which moves the wall by far less than ε.
+        let slid = |knots: &Knots<f64>| {
+            let mut at = knots.values().to_vec();
+            at[DEGREE + 2] += 1e-9 * (at[DEGREE + 2] - at[DEGREE + 1]);
+            Knots::from(geom_core::spline::KnotVector::clamped(at, DEGREE).expect("knots"))
+        };
+        assert!(asked(&spec, &with(u, v, &ones)).is_ok());
+        assert_eq!(
+            asked(&spec, &with(&slid(u), v, &ones)),
+            Err(ScrewFitError::Shape)
+        );
+        assert_eq!(
+            asked(&spec, &with(u, &slid(v), &ones)),
+            Err(ScrewFitError::Shape)
+        );
+        let mut heavy = ones.clone();
+        heavy[control.len() / 2] = 1.0 + 1e-9;
+        assert_eq!(asked(&spec, &with(u, v, &heavy)), Err(ScrewFitError::Shape));
+
+        let mut short = spec.window;
+        short.v.1 *= 0.5;
+        assert_eq!(
+            certify_screw(&spec.description, &spec.fit, short, tol()),
+            Err(ScrewFitError::Window)
+        );
+    }
+
+    /// **Two walls hold one strut only where they take one count of
+    /// spans**, whatever their screw.
+    #[test]
+    fn walls_of_other_counts_of_spans_share_no_strut() {
+        let (crest, flank) = (cases().remove(0).1, cases().remove(1).1);
+        let read = |s: &SweptByScrew<f64>, spans: usize| {
+            let section = fit_section(s, tol()).expect("fits");
+            ScrewNet::read(s, &wall(s, &section, spans).expect("stands").fit).expect("a net")
+        };
+        let one = read(&crest, 40);
+        assert!(one.along_strut(&read(&flank, 40), (1.0, 0.0)).is_some());
+        assert!(one.along_strut(&read(&flank, 41), (1.0, 0.0)).is_none());
+    }
+
+    /// **What a stored net is off its product by is in every measure of
+    /// it**: with each pole but the first row's put off by a
+    /// micron, out from the axis or any way at random, the flux, the
+    /// area, the crossings, the sine at a strut and the one patch that stands
+    /// for every span hold what the net itself shows, and hold it only by
+    /// that.
+    ///
+    /// The frame's skew is charged in each beside it. A frame's vectors are
+    /// unit and square to rounding by how they are made, so no wall here can
+    /// show that term.
+    #[test]
+    fn a_net_off_its_product_is_still_enclosed() {
+        let by = 1.0e-6;
+        let mut draw = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut sign = || {
+            draw ^= draw << 13;
+            draw ^= draw >> 7;
+            draw ^= draw << 17;
+            if draw & 1 == 0 { 1.0 } else { -1.0 }
+        };
+        for (name, mut s) in cases() {
+            s.rise = s.screw.climb.abs() * 0.4;
+            let spec = built(&s, tol());
+            let clean = ScrewNet::read(&s, &spec.fit).expect("a net");
+            let nv = spec.fit.control_counts().1;
+            let axis = s.screw.frame.axis();
+            for noisy in [false, true] {
+                let ways: Vec<Vec3<f64>> = (0..spec.fit.control().len())
+                    .map(|_| Vec3::new(sign(), sign(), sign()) / 3.0_f64.sqrt())
+                    .collect();
+                let fit = spec.fit.map_points_indexed(|k, p| {
+                    if k % nv == 0 {
+                        return p;
+                    }
+                    let q = p - s.screw.frame.origin();
+                    let out = q - axis * q.dot(axis);
+                    let way = if noisy { ways[k] } else { out / long(out) };
+                    p + way * by
+                });
+                let net = ScrewNet::read(&s, &fit).expect("a net");
+                assert!((by..1.001 * by).contains(&net.net_sup), "{:e}", net.net_sup);
+                let end = fit.knot_values_v().domain().1;
+                let (flux, area) = summed(&fit);
+                let own = net.measure((0.0, 1.0), (0.0, end), None).expect("measured");
+                let bare = clean
+                    .measure((0.0, 1.0), (0.0, end), None)
+                    .expect("measured");
+                for (what, held, bare, sum) in [
+                    ("flux", own.flux, bare.flux, flux),
+                    ("area", own.area, bare.area, area),
+                ] {
+                    assert!(
+                        holds(held, sum, 1e-12 * area),
+                        "{name}, {what}: {held:?}, {sum:e}"
+                    );
+                    assert!(
+                        noisy || !holds(bare, sum, 1e-12 * area),
+                        "{name}, {what}: {sum:e} shows nothing in {bare:?}"
+                    );
+                }
+                let row = net.along_row(axis.map(Interval::from_f64)).expect("a row");
+                let bare = clean
+                    .along_row(axis.map(Interval::from_f64))
+                    .expect("a row");
+                let mut seen = false;
+                for i in 0..=40 {
+                    for j in 0..=40 {
+                        let jet = fit.ders(f64::from(i) / 40.0, f64::from(j) / 40.0 * end);
+                        let turned = jet.du.cross(jet.dv).cross(axis).dot(jet.du) * net.spans().1;
+                        assert!(
+                            holds(row, turned, 1e-12 * turned.abs()),
+                            "{name}: {turned:e}"
+                        );
+                        seen |= !holds(bare, turned, 1e-12 * turned.abs());
+                    }
+                }
+                // Moved as one, the poles hardly turn the wall.
+                assert!(seen || !noisy, "{name}: no row leaves {bare:?}");
+                let (told, bare) = (net.span().expect("a patch"), clean.span().expect("a patch"));
+                let mut left = false;
+                for i in 0..net.spans().0 {
+                    let back = geom_core::interval::middle_of(net.theta) * i as f64;
+                    let up = geom_core::interval::middle_of(net.climb()) * i as f64;
+                    for (u, t) in [(0.0, 0.0), (0.3, 0.5), (0.5, 1.0), (1.0, 0.7)] {
+                        let q =
+                            fit.eval(u, (i as f64 + t) * net.spans().1) - s.screw.frame.origin();
+                        let (x, y) = (q.dot(s.screw.frame.u_ref()), q.dot(s.screw.frame.v_ref()));
+                        let (sin, cos) = back.sin_cos();
+                        let turned = [x * cos + y * sin, y * cos - x * sin, q.dot(axis) - up];
+                        let within = |patch: &NurbsSurface<Interval>| {
+                            let at = patch
+                                .eval(Interval::from_f64(u), Interval::from_f64(t * net.spans().1));
+                            [at.x, at.y, at.z]
+                                .into_iter()
+                                .zip(turned)
+                                .all(|(held, at)| holds(held, at, 1e-13))
+                        };
+                        assert!(
+                            within(&told),
+                            "{name}: span {i} at {u}, {t} leaves its patch"
+                        );
+                        left |= !within(&bare);
+                    }
+                }
+                assert!(left, "{name}: no span leaves the clean patch");
+            }
+        }
+    }
+
+    /// The flux about the origin and the area of a net over its chart, by
+    /// Gauss' rule on each span cut in four.
+    fn summed(fit: &NurbsSurface<f64>) -> (f64, f64) {
+        let (a, b) = (0.861_136_311_594_052_6, 0.339_981_043_584_856_3);
+        let (wa, wb) = (0.347_854_845_137_453_85, 0.652_145_154_862_546_2);
+        let rule = [(-a, wa), (-b, wb), (b, wb), (a, wa)];
+        let cuts = |knots: &Knots<f64>| -> Vec<(f64, f64)> {
+            let mut at = knots.values().to_vec();
+            at.dedup();
+            at.windows(2)
+                .flat_map(|w| {
+                    let step = (w[1] - w[0]) / 4.0;
+                    (0..4).map(move |k| (w[0] + step * f64::from(k), step))
+                })
+                .collect()
+        };
+        let (cu, cv) = (cuts(fit.knot_values_u()), cuts(fit.knot_values_v()));
+        let (mut flux, mut area) = (0.0, 0.0);
+        for (x, dx) in &cu {
+            for (y, dy) in &cv {
+                for (s, ws) in rule {
+                    for (t, wt) in rule {
+                        let jet = fit.ders(x + 0.5 * dx * (1.0 + s), y + 0.5 * dy * (1.0 + t));
+                        let n = jet.du.cross(jet.dv);
+                        let w = ws * wt * 0.25 * dx * dy;
+                        flux += w * (jet.point - Point3::origin()).dot(n);
+                        area += w * long(n);
+                    }
+                }
+            }
+        }
+        (flux, area)
+    }
+
+    /// **The sine at a strut is the nets' own at its most**: two halves of
+    /// one wall, whose normals are one, each put off its product by up to a
+    /// tenth of a micron beside the strut and on it.
+    #[test]
+    fn a_struts_sine_holds_what_the_nets_are_off() {
+        let by = 1.0e-7;
+        for (name, s) in cases() {
+            let ((a, b), mid) = (s.span, 0.5 * (s.span.0 + s.span.1));
+            let s = SweptByScrew {
+                rise: s.screw.climb.abs() * 0.3,
+                ..s
+            };
+            let far = fit_section(&s, tol()).expect("fits").reach();
+            let spans = turn_spans(&s.screw, s.rise, far, tol()).expect("turns");
+            let half = |span| {
+                let s = SweptByScrew { span, ..s.clone() };
+                let section = fit_section(&s, tol()).expect("fits");
+                let fit = wall(&s, &section, spans).expect("stands").fit;
+                (s, fit)
+            };
+            let ((left, one), (right, two)) = (half((a, mid)), half((mid, b)));
+            let (nu, nv) = one.control_counts();
+            // The column beside the strut on the left, and the strut's own on
+            // the right, each along the normal but for its first pole.
+            let n = |fit: &NurbsSurface<f64>, u: f64, v: f64| {
+                let jet = fit.ders(u, v);
+                let n = jet.du.cross(jet.dv);
+                n / long(n)
+            };
+            let end = one.knot_values_v().domain().1;
+            let lean = |fit: &NurbsSurface<f64>, column: usize, u: f64, wave: bool| {
+                fit.map_points_indexed(|k, p| {
+                    let j = k % nv;
+                    if k / nv != column || j == 0 {
+                        return p;
+                    }
+                    let to = if wave && j % 2 == 0 { -by } else { by };
+                    p + n(fit, u, end * int(j) / int(nv - 1)) * to
+                })
+            };
+            for (one, two) in [
+                (lean(&one, nu - 2, 1.0, false), two.clone()),
+                (one.clone(), lean(&two, 1, 0.0, false)),
+                (lean(&one, nu - 1, 1.0, true), two.clone()),
+                (one.clone(), lean(&two, 0, 0.0, true)),
+            ] {
+                let read = |s, fit| ScrewNet::read(s, fit).expect("a net");
+                let strut = read(&left, &one)
+                    .along_strut(&read(&right, &two), (1.0, 0.0))
+                    .expect("one screw");
+                let most = (0..=200)
+                    .map(|j| {
+                        let v = f64::from(j) / 200.0 * end;
+                        long(n(&one, 1.0, v).cross(n(&two, 0.0, v)))
+                    })
+                    .fold(0.0, f64::max);
+                assert!(
+                    most > 1e-6 && strut.sine_sup >= most,
+                    "{name}: {most:e} in {:e}",
+                    strut.sine_sup
+                );
+            }
+        }
+    }
+
+    /// **A refusal names its own cause, and each its own way out**: a wall
+    /// too long, a section too tall, a climb stated in a range, and a place
+    /// too far from the origin.
+    #[test]
+    fn a_refused_fit_says_what_to_change() {
+        use geom_core::scalar_map::Included as _;
+        let (_, s) = cases().remove(1);
+        let long = turn_spans(&s.screw, s.screw.climb * 700.0, 3.0e-3, tol());
+        let tall = fit_section(
+            &SweptByScrew {
+                span: (0.0, s.screw.climb * 1.0e4),
+                ..s.clone()
+            },
+            tol(),
+        );
+        let (Err(long), Err(tall)) = (long, tall) else {
+            panic!("served");
+        };
+        assert!(matches!(
+            long,
+            ScrewFitError::TooManySpans {
+                way: ScrewWay::Turn,
+                ..
+            }
+        ));
+        assert!(matches!(
+            tall,
+            ScrewFitError::TooManySpans {
+                way: ScrewWay::Section,
+                ..
+            }
+        ));
+
+        let spec = built(&s, tol());
+        let at = |x: f64| Interval::from_f64(x);
+        let frame = &s.screw.frame;
+        let vec = |v: Vec3<f64>| v.map(at);
+        let climb = s.screw.climb;
+        let ranged = SweptByScrew {
+            screw: Screw {
+                frame: Frame::new(
+                    frame.origin().map(at),
+                    vec(frame.axis()),
+                    vec(frame.u_ref()),
+                ),
+                climb: Interval::from_bounds(climb * (1.0 - 1e-4), climb * (1.0 + 1e-4)),
+            },
+            curve: s.curve.included(),
+            span: (at(s.span.0), at(s.span.1)),
+            rise: at(s.rise),
+        };
+        let wide = certify_screw(
+            &SurfaceDescription::Screw(ranged),
+            &spec.fit.included(),
+            spec.window,
+            tol(),
+        )
+        .expect_err("a wide climb");
+
+        let away = Frame::new(
+            Point3::new(1.0e9, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let start = away.at_local((3.0e-3, 0.0, 0.0));
+        let distant = SweptByScrew {
+            screw: Screw { frame: away, climb },
+            curve: Curve3::line(start, UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0))),
+            span: (0.0, 1.0e-3),
+            rise: s.rise,
+        };
+        let spec = built(&distant, tol());
+        let place = asked(&spec, &spec.fit).expect_err("too far out");
+        assert!(
+            matches!(
+                wide,
+                ScrewFitError::Strays {
+                    cause: StrayCause::Width,
+                    ..
+                }
+            ),
+            "{wide:?}"
+        );
+        assert!(
+            matches!(
+                place,
+                ScrewFitError::Strays {
+                    cause: StrayCause::Place,
+                    ..
+                }
+            ),
+            "{place:?}"
+        );
+        let mut ways: Vec<&str> = [long, tall, wide, place]
+            .iter()
+            .map(|e| e.recourse())
+            .collect();
+        ways.sort_unstable();
+        ways.dedup();
+        assert_eq!(ways.len(), 4);
     }
 }

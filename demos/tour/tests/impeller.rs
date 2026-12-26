@@ -22,7 +22,8 @@ mod tests {
             &CancelToken::new(),
             &EvalOptions::default(),
             tol,
-        );
+        )
+        .expect("nothing stops the run");
         let product = pncad::document::product(&doc, &evaluation, tol).expect("gathers");
         let mass = mass_properties(
             &demo_tour::booleans::at_rest(&product, tol),
@@ -56,17 +57,25 @@ mod tests {
             )),
             "the ring reads back as a ring"
         );
-        // Pinned red at main's digest at the default ε while
+        // Pinned red at main's digest, the same at every ε row, while
         // `work/germ/the-impellers-product-digest-moved-with-a-germ-merge-on-2026-12-02`
         // stays open: one of GERM's merges of 2026-12-02 (PRs 7818, 7999,
         // 8020, 8021, 8022) moved the volume one ulp and the points' digest.
+        // Then BOXFINISH PR 10738 read a line's end on a plane by one shared
+        // height: 20 of the 108 points (ten at each height, all at one
+        // distance from the axis) moved one or two ulp in `x` or `y`, and
+        // the volume went back to `WANT`'s bits; the points' digest is a
+        // third value. Then nearpoint's PR 11180 read a planar face by its
+        // strip, inside the feet of its stored boundary, and not at its
+        // edges' mean height: the volume rose one ulp again, and the points
+        // held.
         test_utils::pinned_red::row(
             tol.eps(),
-            &[1e-9],
+            &test_utils::pinned_red::every_row(),
             "the impeller's digest",
             &[
                 "the impeller's product moved",
-                "left: (4614309978810060333, 6501090659911577601, 108)",
+                "left: (4614309978810060333, 8480486460173044205, 108)",
             ],
             || {
                 let got = digest();

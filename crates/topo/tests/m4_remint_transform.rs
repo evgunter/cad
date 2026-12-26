@@ -103,6 +103,7 @@ fn transform_chain_stays_fresh() {
         .unwrap_or_else(|e| panic!("chain step {i} refused: {e:?}"));
     }
     let mid = (CERT_SAMPLES - 1) / 2;
+    let mut checked = 0usize;
     for (_k, e) in cur.edges() {
         let Some(topo::CurveGeom::Certified(ec)) = cur.get_curve_geom(e.curve) else {
             continue;
@@ -116,8 +117,13 @@ fn transform_chain_stays_fresh() {
             assert_eq!(witness.x.to_bits(), fresh.x.to_bits());
             assert_eq!(witness.y.to_bits(), fresh.y.to_bits());
             assert_eq!(witness.z.to_bits(), fresh.z.to_bits());
+            checked += 1;
         }
     }
+    assert!(
+        checked >= 4,
+        "expected several Intersection edges after the chain, got {checked}"
+    );
 }
 
 /// Determinism unchanged: the same transform twice gives bit-identical

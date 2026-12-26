@@ -20,11 +20,12 @@ use std::sync::Arc;
 use crate::corpus;
 use crate::fixture::{Recorder, len};
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Denotation, DocEdit, EditError, EntityKind, EvalOptions, Evaluation, Formula,
     Node, NodeError, NodeErrorKind, Operand, ProfileDoc, RecipeNodeId, ResolveError, RoleSeg,
     SlotId, SplitHalf, SplitSide, StableName, ValuePayload, VarId, all_edges, apply, denotation,
-    evaluate, names::EntityKey, names::Entry, product,
+    names::EntityKey, names::Entry, product,
 };
 use geom_core::{Dual, Tol};
 use topo::{Body, BooleanResult, transform_rigid};
@@ -54,6 +55,7 @@ fn unit_box(r: &mut Recorder) -> RecipeNodeId {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     })
 }
 
@@ -618,7 +620,7 @@ fn a4_every_refusal_is_typed() {
     assert!(
         matches!(
             refused,
-            Err(EditError::StructuralSlotNeedsStructuralEdit { slot: s }) if s == slot
+            Err(EditError::StructuralSlotNeedsStructuralEdit { slot: s, read: profile::ReadAs::Loops }) if s == slot
         ),
         "{refused:?}"
     );
@@ -787,6 +789,7 @@ fn prism(r: &mut Recorder, pts: Vec<(f64, f64)>, dz: f64) -> RecipeNodeId {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(dz),
+        slide: editor_core::straight(),
     })
 }
 

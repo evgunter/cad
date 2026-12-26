@@ -6,9 +6,9 @@ use crate::corpus;
 use crate::fixture;
 
 use corpus::{body_of, cup, eval, failures};
+use editor_core::test_support::evaluate;
 use editor_core::{
     DocEdit, EntityKind, Node, ProfileDoc, RecipeNodeId, RoleSeg, SlotId, StableName, apply,
-    evaluate,
 };
 use geom_core::Tol;
 

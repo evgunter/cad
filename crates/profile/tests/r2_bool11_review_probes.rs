@@ -45,7 +45,8 @@ fn r2_probe_band_edges_at_one_ulp() {
             .unwrap()
             .line(1.0, t)
             .unwrap()
-            .continue_to(Point2::new(2.0, dy), t)
+            .tangent()
+            .line_to(Point2::new(2.0, dy), t)
     };
     assert!(attempt(eps).is_ok(), "exactly eps must accept (<= zero)");
     assert!(
@@ -90,7 +91,8 @@ fn r2_probe_the_threshold_does_not_scale_with_the_leg() {
                 .unwrap()
                 .line(len, t)
                 .unwrap()
-                .continue_to(Point2::new(2.0 * len, dy), t)
+                .tangent()
+                .line_to(Point2::new(2.0 * len, dy), t)
         };
         assert!(attempt(0.5 * eps).is_ok(), "len={len}: 0.5*eps accepts");
         assert!(
@@ -117,7 +119,8 @@ fn r2_probe_escalation_at_the_geometric_midpoint() {
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .continue_to(Point2::new(2.0, mid), t);
+        .tangent()
+        .line_to(Point2::new(2.0, mid), t);
     assert!(
         matches!(att, Err(PathError::Escalated { .. })),
         "the geometric midpoint of the band must escalate: {att:?}"
@@ -142,14 +145,16 @@ fn r2_probe_the_along_extent_rides_the_same_band() {
     };
     assert!(
         matches!(
-            run().continue_to(Point2::new(-3.0, 1.0), t),
+            run().tangent().line_to(Point2::new(-3.0, 1.0), t),
             Err(PathError::ContinuationTargetOffRay { .. })
         ),
         "behind AND off-ray: the lateral miss wins"
     );
     assert!(
         matches!(
-            run().continue_to(Point2::new(1.0 + 0.5 * eps, 0.0), t),
+            run()
+                .tangent()
+                .line_to(Point2::new(1.0 + 0.5 * eps, 0.0), t),
             Err(PathError::NonpositiveLeg { .. })
         ),
         "sub-eps ahead is a degenerate leg"
@@ -157,7 +162,7 @@ fn r2_probe_the_along_extent_rides_the_same_band() {
     let mid = (eps * t.k() * eps).sqrt();
     assert!(
         matches!(
-            run().continue_to(Point2::new(1.0 + mid, 0.0), t),
+            run().tangent().line_to(Point2::new(1.0 + mid, 0.0), t),
             Err(PathError::Escalated { .. })
         ),
         "the along extent escalates in its band too"
@@ -184,7 +189,8 @@ fn r2_probe_the_closer_boundary_is_the_point_forms() {
             .unwrap()
             .line_to(Point2::new(1.0, 0.0), t)
             .unwrap()
-            .continue_to(Start, t)
+            .tangent()
+            .line_to(Start, t)
     };
     let closed = attempt(eps).expect("an entry eps off the closing ray still closes");
     let v = pinned(closed);

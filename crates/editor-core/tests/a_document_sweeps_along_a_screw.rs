@@ -15,7 +15,7 @@ use editor_core::{
     LineMove, LoopProgram, Node, NodeErrorKind, Operand, OperandSlot, PieceRole, Pose2Def,
     ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
     ScrewStance, SketchAxis, SlotId, SlotValue, StableName, StepArg, SweepMotion, ValuePayload,
-    evaluate, load, save,
+    load, save, test_support::evaluate,
 };
 use geom_core::{Dual64, Interval, Tol};
 use sweep::ScrewSweepError;
@@ -860,20 +860,21 @@ fn the_coincidence_walk_proves_a_screws_caps_and_nothing_of_its_walls() {
     }
 }
 
-/// **A tangency by a trace is an extrude's, and no screw's.** A boss
-/// drawn on a frame through a rod's wall leaves the wall's trace along its
-/// tangent. Where the traced wall is an extrude's, the extrude slides it
-/// along itself, and the walk proves the row; a screw carries its wall
-/// along no line, so the same row is unproven.
-#[test]
-fn a_tangency_to_a_rods_wall_is_unproven() {
+/// The proof of a tangency row between `screwed`'s wall of step 1 of the
+/// rod `s` and the wall of a boss drawn along that wall's trace, `screwed`
+/// being the body in `doc` that holds the rod's names.
+fn traced_on_a_rod(
+    s: &Swept,
+    doc: ProfileDoc,
+    screwed: RecipeNodeId,
+    parts: &EvalOptions,
+) -> editor_core::Proof {
     use editor_core::pose::{PoseDef, RoleRead};
-    use editor_core::{NamedCell, NamedCoincidence, Proof};
-    let s = rod(0.25);
+    use editor_core::{NamedCell, NamedCoincidence};
     let pose = |def| Operand::Pose(Box::new(def));
-    let pick = |name: StableName| Operand::select(Operand::output(s.screw, 0), vec![name]);
-    let wall = fixture::fname(s.screw, RoleSeg::Lateral(piece(&s, 1).into()));
-    let corner = RoleSeg::CapVertex(CapEnd::Start, piece(&s, 1).start());
+    let pick = |name: StableName| Operand::select(Operand::output(screwed, 0), vec![name]);
+    let wall = fixture::fname(s.screw, RoleSeg::Lateral(piece(s, 1).into()));
+    let corner = RoleSeg::CapVertex(CapEnd::Start, piece(s, 1).start());
     let corner = fixture::vname(s.screw, corner);
     let axis = pose(PoseDef::Axis {
         of: pick(wall.clone()),
@@ -890,12 +891,13 @@ fn a_tangency_to_a_rods_wall_is_unproven() {
             faces: vec![pick(wall.clone())],
         }),
     };
-    let (doc, foot) = insert(s.doc.clone(), Node::Profile(drawing));
+    let (doc, foot) = insert(doc, Node::Profile(drawing));
     let (doc, boss) = insert(
         doc,
         Node::Extrude {
             profile: foot.into(),
             distance: len(P),
+            slide: editor_core::straight(),
         },
     );
     let Some(Node::Profile(held)) = doc.node(foot) else {
@@ -914,7 +916,7 @@ fn a_tangency_to_a_rods_wall_is_unproven() {
     let row = NamedCoincidence {
         cells: vec![
             cell(boss, fixture::fname(boss, RoleSeg::Lateral(along.into()))),
-            cell(s.screw, wall),
+            cell(screwed, wall),
         ],
         origin: editor_core::RowOrigin::Node,
         relation: topo::Relation::SurfaceTangent,
@@ -922,11 +924,138 @@ fn a_tangency_to_a_rods_wall_is_unproven() {
         margin: geom_core::MarginDiag::value(0.0),
         discharge: topo::Discharge::Numeric,
     };
-    let proofs = crate::coincidence_door::proofs(&doc, boss, &[row]);
-    assert!(
-        matches!(proofs.as_slice(), [Proof::Unproven { .. }]),
-        "{proofs:?}"
+    let [proof] = crate::coincidence_door::proofs_with(&doc, parts, boss, &[row])
+        .try_into()
+        .expect("one row asked");
+    proof
+}
+
+/// **A tangency by a trace is an extrude's, and no screw's**, in this
+/// document and in a part. A boss drawn on a frame through a rod's wall
+/// leaves the wall's trace along its tangent. Where the traced wall is an
+/// extrude's, the extrude slides it along itself, and the walk proves the
+/// row (`intent_s6_d_tangency` holds both); a screw carries its wall along
+/// no line, so the same row is unproven.
+#[test]
+fn a_tangency_to_a_rods_wall_is_unproven() {
+    use editor_core::{Proof, VarId};
+    let s = rod(0.25);
+    let here = traced_on_a_rod(&s, s.doc.clone(), s.screw, &EvalOptions::default());
+    assert!(matches!(here, Proof::Unproven { .. }), "{here:?}");
+
+    let mut store = fixture::resolver::PartStore::new();
+    let (part, _) = store.insert_part((s.doc.clone(), s.screw), Tol::witness());
+    let host = ProfileDoc::empty_derived("a host of a rod", Tol::witness());
+    let instance = Node::instantiate_part(
+        part,
+        Operand::Var(VarId::WORLD),
+        editor_core::stand().bundle(),
     );
+    let (host, instance) = insert(host, instance);
+    let parts = fixture::resolver::with_resolver(store);
+    let there = traced_on_a_rod(&s, host, instance, &parts);
+    assert!(matches!(there, Proof::Unproven { .. }), "{there:?}");
+}
+
+/// A screw around an outline of `points`, in millimetres.
+fn around(points: &[(f64, f64)], climb: f64) -> (ProfileDoc, RecipeNodeId) {
+    let metres: Vec<(f64, f64)> = points.iter().map(|&(x, y)| (x * P, y * P)).collect();
+    let (doc, section) = insert(empty(), Node::Path(program(&metres, false)));
+    let axis = upright(0.0).into();
+    let stance = ScrewStance::Around { axis };
+    insert(doc, screw(section, stance, climb * P, 0.25))
+}
+
+/// **An outline whose turns meet, or that crosses itself, is told the way
+/// through that an outline has**: it rises by its climb, so a longer climb
+/// is given with its end moved, and one that crosses itself meets no turn.
+/// Each way said builds.
+#[test]
+fn an_outline_that_meets_itself_is_told_the_way_through() {
+    let builds = |points: &[(f64, f64)], climb: f64| {
+        let (doc, at) = around(points, climb);
+        body(&eval(&doc), at);
+    };
+    let refusal = |points: &[(f64, f64)], climb: f64| {
+        let (doc, at) = around(points, climb);
+        refused(&doc, at)
+    };
+    // A lip that hangs down over the turn below it.
+    let lip = |low: f64, end: f64| {
+        [
+            (3.0, 0.0),
+            (3.5, 0.0),
+            (3.5, low),
+            (3.6, low),
+            (3.6, 0.5),
+            (3.0, end),
+        ]
+    };
+    let (e, said) = refusal(&lip(-1.2, 1.0), 1.0);
+    assert!(
+        matches!(
+            e,
+            ScrewSweepError::TurnsMeet {
+                outline: true,
+                turns: 1..,
+                ..
+            }
+        ),
+        "{e:?}"
+    );
+    assert!(
+        said.contains("the outline's step ")
+            && said.contains(" climb")
+            && said.contains(
+                "Recourse: draw an outline that overhangs its climb by less, or give a longer \
+                 climb and end the outline as much further along the axis"
+            ),
+        "{said}"
+    );
+    // A longer climb alone leaves the outline open.
+    let (e, _) = refusal(&lip(-1.2, 1.0), 3.0);
+    assert!(matches!(e, ScrewSweepError::OutlineOpen), "{e:?}");
+    builds(&lip(-0.2, 1.0), 1.0);
+    builds(&lip(-1.2, 3.0), 3.0);
+
+    // It crosses itself, and no turn has a part in it.
+    let (e, said) = refusal(&[(3.0, 0.0), (4.0, 0.9), (4.0, 0.1), (3.0, 1.0)], 1.0);
+    assert!(
+        matches!(
+            e,
+            ScrewSweepError::TurnsMeet {
+                outline: true,
+                turns: 0,
+                ..
+            }
+        ),
+        "{e:?}"
+    );
+    assert!(
+        said.contains("the outline would meet itself")
+            && said.contains("the outline's step 1 and step 3. ")
+            && said.contains("Recourse: draw the outline so that it keeps clear of itself")
+            && !said.contains("climb")
+            && !said.contains("turn"),
+        "{said}"
+    );
+    builds(&[(3.0, 0.0), (4.0, 0.1), (4.0, 0.9), (3.0, 1.0)], 1.0);
+
+    // An outline that stops short of its climb is ended there.
+    let short = [(3.0, 0.0), (3.5, 0.5), (3.0, 1.0)];
+    let (e, said) = refusal(&short, 1.5);
+    assert!(matches!(e, ScrewSweepError::OutlineOpen), "{e:?}");
+    assert!(
+        said.contains("end the outline one climb from its start"),
+        "{said}"
+    );
+    builds(&[(3.0, 0.0), (3.5, 0.5), (3.0, 1.5)], 1.5);
+
+    // One that reaches the axis is moved clear of it.
+    let (e, said) = refusal(&[(0.5, 0.0), (0.0, 0.5), (0.5, 1.0)], 1.0);
+    assert!(matches!(e, ScrewSweepError::MeetsAxis), "{e:?}");
+    assert!(said.contains("move it clear of the axis"), "{said}");
+    builds(&[(1.5, 0.0), (1.0, 0.5), (1.5, 1.0)], 1.0);
 }
 
 /// **A refused screw is spoken by one id**, whether its axis' slide is a

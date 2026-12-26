@@ -28,7 +28,7 @@
 //! star at its partner faces' extremes ([`crate::star::Star::refine`]) so
 //! that it is.
 
-use crate::sector_shape::ApexSectorRead;
+use crate::sector_shape::WithinSectorRead;
 use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Margin, Point3, Sign, UnitVec3, Vec3};
 
@@ -120,8 +120,7 @@ pub(super) fn nappe_offset<T: Decide>(apex: &ConeApex<T>, like: Vec3<T>, q: Poin
         dir: a,
     }
     .height_and_distance(q);
-    let (sin, cos) = apex.half_angle.sin_cos();
-    geom_brep::implicit::cone_offset(rho, z, sin, cos)
+    geom_brep::implicit::cone_offset(rho, z, apex.slope)
 }
 
 /// **A bound's side of a sector's face** at the base vertex: a plane's
@@ -169,7 +168,7 @@ pub(super) fn face_side_code<T: Decide>(
 /// `super::sectors::within_signs` reads a planar one: the turns from the
 /// start bound to `dir` and from `dir` to the end bound in the face's
 /// sweep ([`ConeApex::turn`]), each levered at its bound's reach
-/// (`ApexSectorRead::Within`). A direction off the face's nappe reads
+/// (`WithinSectorRead::Within`). A direction off the face's nappe reads
 /// outside: its ruling is the other nappe's, which the face does not
 /// hold.
 ///
@@ -183,7 +182,7 @@ pub(super) fn fan_within_signs<T: Decide>(
     read: DeclarationRead,
     band: Band,
 ) -> Result<(Sign, Sign), BooleanError> {
-    let escalate = |diag| BooleanError::coincidence(Coincide::Sectors, read, diag);
+    let escalate = |why| BooleanError::with_read(why, Some(read));
     // A direction on the cone leaves the apex `cos α` along its nappe's
     // axis, well clear of zero: the nappe it lies on is read at the
     // sector's arm.
@@ -198,8 +197,8 @@ pub(super) fn fan_within_signs<T: Decide>(
     let c1 = Margin::levered(apex.turn(s.start, ruling), lever(s.start_reach));
     let c2 = Margin::levered(apex.turn(ruling, s.end), lever(s.end_reach));
     Ok((
-        decide(ApexSectorRead::Within, c1, band).map_err(|e| escalate(e.erased()))?,
-        decide(ApexSectorRead::Within, c2, band).map_err(|e| escalate(e.erased()))?,
+        decide(WithinSectorRead::Within, c1, band).map_err(escalate)?,
+        decide(WithinSectorRead::Within, c2, band).map_err(escalate)?,
     ))
 }
 
@@ -397,8 +396,7 @@ pub(super) fn fan_meeting<T: geom_brep::ScalarLanes>(
                 Coaxial::Other => return Ok(Meeting::Rays(Vec::new())),
                 Coaxial::Apart(axes) => axes,
             };
-            let m =
-                geom_brep::cone_cone_apex_meeting(axes, (pa.half_angle.get(), pb.half_angle.get()));
+            let m = geom_brep::cone_cone_apex_meeting(axes, (pa.slope, pb.slope));
             // `disc` levered by the arm reads the two rulings' half-angle
             // apart, `√disc`, against `√(ε/arm)`: rulings closer than that
             // read as a tangency and refuse, more than the band itself
@@ -414,7 +412,8 @@ pub(super) fn fan_meeting<T: geom_brep::ScalarLanes>(
 
 /// **Whether two cones share their apex**: the apexes' gap
 /// (a length) decided in the band under the caller's `reading`: the
-/// faces' section (`FanRead::ShareApex`) or the germs' join. The one home
+/// faces' section (`FanRead::ShareApex`, and `GermJoinRead::ConesShareApex`
+/// where a germ rides it) or the germs' join. The one home
 /// of the question, which the section certificate's cone pair and both
 /// of the join's cone-pair readings ask. It lives beside the fan arms
 /// because a shared apex is what makes two cone faces' sectors fans of
@@ -446,7 +445,8 @@ pub(super) enum Coaxial<T: geom_core::Real> {
 /// **The one-cone ladder** for two fans at one apex, each read by its
 /// nappe's axis ([`ConeApex::nappe_axis`], the caller's): coaxial
 /// (`FanRead::Coaxial`, `‖a₁ × a₂‖` levered by `arm`), then on one nappe
-/// (`FanNappeRead::Nappe`, `a₁·a₂`), then of one aperture (`FanRead::OneCone`).
+/// (`FanNappeRead::Nappe`, `a₁·a₂`), then of one aperture (`FanRead::OneCone`,
+/// the half-angles' difference by its sine, levered by `arm`).
 /// The one home of the reading, which [`meeting`] and [`nappe_classes`]
 /// both ask.
 ///
@@ -469,7 +469,7 @@ pub(super) fn one_cone<T: Decide>(
         == Sign::Positive;
     let one_angle = decide(
         FanRead::OneCone,
-        Margin::levered(pa.half_angle.get() - pb.half_angle.get(), arm),
+        Margin::levered(pa.slope.sine_from(pb.slope), arm),
         band,
     )? == Sign::Zero;
     Ok(if one_nappe && one_angle {
@@ -540,7 +540,7 @@ fn plane_fan<T: geom_brep::ScalarLanes>(
 /// **Whether two fans of one cone overlap**, as
 /// `super::sectors::sector_overlap` reads two coplanar sectors: some
 /// bound of one lies strictly within the other, or their bounds pair up
-/// along one ruling each (`ApexSectorRead::Within` at the bounds' reaches),
+/// along one ruling each (`WithinSectorRead::Within` at the bounds' reaches),
 /// the identical region either way round. Sharing a bound alone is no
 /// overlap.
 ///
@@ -881,7 +881,9 @@ mod rows {
     /// too ([`geom_brep::apex_ruling_miss`]).
     fn on_both(rays: &[Vec3<f64>], [one, two]: [(Vec3<f64>, f64); 2]) -> bool {
         rays.iter().all(|&d| {
-            geom_brep::apex_ruling_miss(d, one, two)
+            let slope =
+                |(a, half): (Vec3<f64>, f64)| (a, geom::ConeSlope::fixture_half_angle(half));
+            geom_brep::apex_ruling_miss(d, slope(one), slope(two))
                 .iter()
                 .all(|miss| miss.abs() <= 4.0 * f64::EPSILON)
         })

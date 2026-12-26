@@ -64,8 +64,9 @@ use super::table::EntityRef;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum OpGroup {
     /// Shared across body-producing ops ([`RoleSeg::OutputBody`],
-    /// [`RoleSeg::From`], an entity carried in through a read, and
-    /// [`RoleSeg::ConventionalVertex`], a closed edge's vertex).
+    /// [`RoleSeg::From`], an entity carried in through a read,
+    /// [`RoleSeg::ConventionalVertex`], a closed edge's vertex, and
+    /// [`RoleSeg::Copy`], a copy's entity).
     Shared,
     /// Extrude — and the swept solids of the same shape: the loft, whose
     /// caps, rims and cap vertices are the extrude's roles and whose
@@ -144,6 +145,10 @@ seg_tags! {
     LoftSectionVertex,
     SubArc,
     SubArcJoint,
+    Turn,
+    AtStrut,
+    Between,
+    AtFacing,
     // Path sweep
     Leg,
     LegJoint,
@@ -193,6 +198,8 @@ seg_tags! {
     HostFoot,
     // Any op, appended
     ConventionalVertex,
+    // A copy, appended
+    Copy,
 }
 
 /// The end/side discriminator a role segment can carry — the closed,
@@ -243,6 +250,10 @@ impl SegTag {
             RoleSeg::LoftSectionVertex(..) => Self::LoftSectionVertex,
             RoleSeg::SubArc(..) => Self::SubArc,
             RoleSeg::SubArcJoint(..) => Self::SubArcJoint,
+            RoleSeg::Turn(..) => Self::Turn,
+            RoleSeg::AtStrut(..) => Self::AtStrut,
+            RoleSeg::Between(..) => Self::Between,
+            RoleSeg::AtFacing(..) => Self::AtFacing,
             RoleSeg::Leg(..) => Self::Leg,
             RoleSeg::LegJoint(..) => Self::LegJoint,
             RoleSeg::Band(..) => Self::Band,
@@ -284,13 +295,16 @@ impl SegTag {
             RoleSeg::HoleRim { .. } => Self::HoleRim,
             RoleSeg::Member { .. } => Self::Member,
             RoleSeg::ConventionalVertex(..) => Self::ConventionalVertex,
+            RoleSeg::Copy(..) => Self::Copy,
         }
     }
 
     /// Which op minted segments with this tag.
     pub fn group(self) -> OpGroup {
         match self {
-            Self::OutputBody | Self::From | Self::ConventionalVertex => OpGroup::Shared,
+            Self::OutputBody | Self::From | Self::ConventionalVertex | Self::Copy => {
+                OpGroup::Shared
+            }
             Self::Cap
             | Self::Lateral
             | Self::RimEdge
@@ -302,6 +316,10 @@ impl SegTag {
             | Self::LoftSectionVertex
             | Self::SubArc
             | Self::SubArcJoint
+            | Self::Turn
+            | Self::AtStrut
+            | Self::Between
+            | Self::AtFacing
             | Self::Leg
             | Self::LegJoint => OpGroup::Extrude,
             Self::Band
@@ -369,6 +387,10 @@ fn side_of(seg: &RoleSeg) -> Option<Side> {
         | RoleSeg::LoftSectionVertex(..)
         | RoleSeg::SubArc(_)
         | RoleSeg::SubArcJoint(_)
+        | RoleSeg::Turn(_)
+        | RoleSeg::AtStrut(_)
+        | RoleSeg::Between(..)
+        | RoleSeg::AtFacing(..)
         | RoleSeg::Leg(_)
         | RoleSeg::LegJoint(_)
         | RoleSeg::Band(_)
@@ -399,7 +421,8 @@ fn side_of(seg: &RoleSeg) -> Option<Side> {
         | RoleSeg::Rim(_)
         | RoleSeg::HoleRim { .. }
         | RoleSeg::Member { .. }
-        | RoleSeg::ConventionalVertex(_) => None,
+        | RoleSeg::ConventionalVertex(_)
+        | RoleSeg::Copy(_) => None,
     }
 }
 
@@ -459,6 +482,7 @@ fn name_args(seg: &RoleSeg) -> Args<'_> {
         | RoleSeg::BandFoot(n)
         | RoleSeg::BandCut(n)
         | RoleSeg::ConventionalVertex(n)
+        | RoleSeg::Copy(n)
         | RoleSeg::Inner(n)
         | RoleSeg::Rim(n)
         | RoleSeg::HoleRim { of: n, hole: _ }

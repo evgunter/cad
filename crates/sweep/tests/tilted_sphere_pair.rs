@@ -223,7 +223,7 @@ fn a_tilted_sphere_pair_builds_at_the_interval_scalar() {
         .expect("the measured body")
         .met()
         .expect("the measured body")
-        .volume;
+        .volume_bracket();
         let slack = 1e-9 * expected.max(1.0);
         assert!(
             v.lo() - slack <= expected && expected <= v.hi() + slack,
@@ -662,7 +662,7 @@ fn a_section_passing_near_a_pole_or_through_it_builds() {
                     let refused = format!("{got:?}");
                     assert!(
                         refused.contains("Coincidence(SectorSide")
-                            && refused.contains(geom_brep::WallRead::Departure.key()),
+                            && refused.contains(topo::SectorPairRead::FaceDeparture.key()),
                         "δ {d}: the edge in band refuses its departure typed: {refused}"
                     );
                     continue;

@@ -16,7 +16,7 @@
 use std::path::Path;
 
 use pncad::geom_core::Tol;
-use viewer::evalseam::{EvalService, ThreadEvaluator};
+use viewer::evalseam::{EvalSeen, EvalService, ThreadEvaluator};
 use viewer::nodes::RowStatus;
 use viewer::props::SlotValue;
 use viewer::session::{DocSession, Selection, SessionOp};
@@ -74,11 +74,7 @@ fn main() {
     let history = docio::open(&dir.join("ring.pncad"), tol)
         .expect("ring opens")
         .0;
-    let mut session = DocSession::new(
-        history.doc().clone(),
-        tol,
-        Box::new(ThreadEvaluator::spawn().expect("the worker starts")),
-    );
+    let mut session = DocSession::new(history.doc().clone(), tol, Box::new(ThreadEvaluator::new()));
     pump_until_idle(&mut session, "first evaluation");
     show_nodes(&session);
     let rows = session.node_rows();
@@ -172,11 +168,7 @@ fn main() {
     let history = docio::open(&dir.join("diefillet.pncad"), tol)
         .expect("diefillet opens")
         .0;
-    let mut session = DocSession::new(
-        history.doc().clone(),
-        tol,
-        Box::new(ThreadEvaluator::spawn().expect("the worker starts")),
-    );
+    let mut session = DocSession::new(history.doc().clone(), tol, Box::new(ThreadEvaluator::new()));
     std::thread::sleep(std::time::Duration::from_millis(50));
     session.perform(SessionOp::CancelEvaluation);
     // UPDATED AT THE FIX PASS. This loop waited on `busy()`, which was
@@ -255,11 +247,7 @@ fn main() {
     let history = docio::open(&dir.join("heatsink.pncad"), tol)
         .expect("heatsink opens")
         .0;
-    let mut session = DocSession::new(
-        history.doc().clone(),
-        tol,
-        Box::new(ThreadEvaluator::spawn().expect("the worker starts")),
-    );
+    let mut session = DocSession::new(history.doc().clone(), tol, Box::new(ThreadEvaluator::new()));
     pump_until_idle(&mut session, "heatsink first evaluation");
     let rows = session.node_rows();
     assert!(!nodes::has_faults(&rows));
@@ -383,7 +371,7 @@ fn main() {
 
     // -- 6. The seam trait object is still honest about busy. -------
     banner("threaded seam: busy count over two submits");
-    let mut seam = ThreadEvaluator::spawn().expect("the worker starts");
+    let mut seam = ThreadEvaluator::new();
     let ring = docio::open(&dir.join("ring.pncad"), tol)
         .expect("ring opens")
         .0;
@@ -393,20 +381,23 @@ fn main() {
     ] {
         seam.submit(viewer::evalseam::EvalRequest {
             generation,
-            doc: ring.doc().clone(),
+            doc: std::sync::Arc::new(ring.doc().clone()),
             tol,
             resolver: None,
-            seed: None,
+            kept: (
+                pncad::document::KeptResults::default(),
+                pncad::document::RunOf::Committed,
+            ),
         });
     }
+    // The newest run's last word is the last there is; the first's comes
+    // before it, or not at all.
     let start = std::time::Instant::now();
     let mut answers = Vec::new();
-    while answers.len() < 2 {
-        if let Some(done) = seam.poll() {
-            answers.push((done.generation, done.evaluation.outcome));
-        }
-        if start.elapsed().as_secs() > 120 {
-            break;
+    while seam.busy() && start.elapsed().as_secs() <= 120 {
+        if let Some(done) = seam.poll().filter(EvalSeen::is_last) {
+            let generation = done.generation;
+            answers.push((generation, done.ended().is_some_and(|ran| ran.is_ok())));
         }
     }
     println!(

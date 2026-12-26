@@ -430,9 +430,9 @@ pub struct StepOptions {
     /// The header originating_system field (empty by default).
     pub originating_system: String,
     /// The `UNCERTAINTY_MEASURE_WITH_UNIT` length value in meters:
-    /// `Some(ε)` explicit (must be finite and > 0), `None` reads the
-    /// run's ambient tolerance `geom_core::Tolerance::get().eps` at
-    /// write time (D4 ¶1 — the one ε the body was built under).
+    /// `Some(ε)` explicit (must be finite and > 0), `None` states the
+    /// ε of the tolerance the export is given (D4 ¶1 — the one ε the
+    /// body was built under).
     pub uncertainty_m: Option<f64>,
 }
 

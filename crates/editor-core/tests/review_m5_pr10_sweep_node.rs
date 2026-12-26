@@ -12,9 +12,8 @@
 
 use crate::fixture;
 
-use editor_core::{
-    CancelToken, EvalOptions, Formula, Node, PathFault, ProfileDoc, ProgramRefusal, evaluate,
-};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, Formula, Node, PathFault, ProfileDoc, ProgramRefusal};
 use fixture::{insert, len, on_frame};
 use geom_core::Tol;
 
@@ -166,6 +165,7 @@ fn review_a_point_path_is_refused_by_kind() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // A point read off the block's start cap: a pose, not a path.

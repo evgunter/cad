@@ -37,6 +37,7 @@ fn build(steps: Vec<ProgramStep<Formula>>) -> (ProfileDoc, RecipeNodeId, RecipeN
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, p, ex)
@@ -102,7 +103,8 @@ fn a_station_joining_or_splitting_a_run_offers_across_it() {
     let joined = vec![
         ProgramStep::At(len2([0.0, 0.0])),
         ProgramStep::LineTo(to(1.0, 0.0)),
-        ProgramStep::ContinueTo(to(2.0, 0.0)),
+        ProgramStep::Tangent,
+        ProgramStep::LineTo(to(2.0, 0.0)),
         ProgramStep::LineTo(to(2.0, 2.0)),
         ProgramStep::LineTo(to(0.0, 2.0)),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -114,6 +116,7 @@ fn a_station_joining_or_splitting_a_run_offers_across_it() {
         vec![
             Some(i[0]),
             Some(i[1]),
+            None,
             None,
             Some(i[2]),
             Some(i[3]),
@@ -138,10 +141,8 @@ fn a_station_joining_or_splitting_a_run_offers_across_it() {
         &doc2,
         p,
         split,
-        match doc2.node(p) {
-            Some(Node::Profile(pp)) => pp.kept_in_place().remove(0),
-            other => panic!("not a profile: {other:?}"),
-        },
+        // Every step but the `tangent`.
+        [0, 1, 3, 4, 5, 6].map(|k| Some(ids(&doc2, p)[k])).to_vec(),
     );
     let got = offers(&doc3, &run_wall);
     for k in 0..2 {
@@ -162,7 +163,8 @@ fn run_names_agree_across_scalar_types() {
             vec![
                 ProgramStep::At(len2([0.0, 0.0])),
                 ProgramStep::LineTo(to(1.0, 0.7)),
-                ProgramStep::ContinueTo(to(2.0, 1.4)),
+                ProgramStep::Tangent,
+                ProgramStep::LineTo(to(2.0, 1.4)),
                 ProgramStep::LineTo(to(0.5, 3.0)),
                 ProgramStep::LineTo(ProgramTarget::Start),
             ],
@@ -173,7 +175,8 @@ fn run_names_agree_across_scalar_types() {
             vec![
                 ProgramStep::At(len2([0.0, 0.0])),
                 ProgramStep::LineTo(to(0.7, 0.0)),
-                ProgramStep::ContinueTo(to(2.0, 0.0)),
+                ProgramStep::Tangent,
+                ProgramStep::LineTo(to(2.0, 0.0)),
                 ProgramStep::LineTo(to(2.0, 2.0)),
                 ProgramStep::LineTo(to(0.0, 2.0)),
                 ProgramStep::LineTo(ProgramTarget::Start),
@@ -206,11 +209,12 @@ fn run_names_agree_across_scalar_types() {
                 Node::Extrude {
                     profile: p.into(),
                     distance: len(1.0),
+                    slide: editor_core::straight(),
                 },
             )
         };
         let ev = run(&doc, &Default::default());
-        let evi = editor_core::evaluate::<Interval>(
+        let evi = editor_core::test_support::evaluate::<Interval>(
             &doc,
             None,
             &editor_core::CancelToken::new(),
@@ -256,7 +260,8 @@ fn a_union_offers_its_members_run_wall_across_a_station() {
     let joined = vec![
         ProgramStep::At(len2([0.0, 0.0])),
         ProgramStep::LineTo(to(1.0, 0.0)),
-        ProgramStep::ContinueTo(to(2.0, 0.0)),
+        ProgramStep::Tangent,
+        ProgramStep::LineTo(to(2.0, 0.0)),
         ProgramStep::LineTo(to(2.0, 2.0)),
         ProgramStep::LineTo(to(0.0, 2.0)),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -268,6 +273,7 @@ fn a_union_offers_its_members_run_wall_across_a_station() {
         vec![
             Some(i[0]),
             Some(i[1]),
+            None,
             None,
             Some(i[2]),
             Some(i[3]),

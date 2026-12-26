@@ -2,11 +2,13 @@
 id: a-re-chart-keeps-a-restated-edges-rows-by-same-value-so-the-symbolic-scalar-drops-them
 kind: issue
 title: A re-chart keeps a listed edge's pcurve rows where its restated carrier passes same_value, which the symbolic scalar always answers false, so the box lane drops rows f64 keeps and axis_projection's vectors part at the nominal
-status: dispatched
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P1
 cost: E
 branch: boxfinish/a-restated-edge-keeps-its-rows
+pr: 10617
 ---
 
 
@@ -55,4 +57,16 @@ The same knob taken for another question:
 **A second document** (BOXFINISH, 2026-12-24): a disc standing on another of its
 radius, turned about their axis. Its union builds over ±1e-6 with nothing open
 and parts here, 14 half-edges' rows dropped where `f64` drops 10. No box that
-holds such a union certifies until this is cured.
+holds such a union certifies until this is cured. The records part at entry 18960, of 20383
+at `f64` and 20416 over the box: `f64` reads `ChartIncidence::Cylinder` where the box
+goes on to `WedgeRead::Arm`. By caller, `site_rows` derives 34 rows at `f64` and 32
+over the box, and `fill_face` 0 and 4, since `describe_edges` finds gaps on two walls
+and mints nothing there. The box's width has no part in it.
+
+## Closed (2026-12-24)
+
+The listing says which it is: `Redescription::KeepsCurve` holds a description alone,
+and the door reads the carrier and interval off the stored edge;
+`Redescription::TakesCurve` holds a curve. `set_face_surfaces_certifying` keeps the rows of
+the first on a face that keeps its chart, drops the rows of the second, and compares
+no curve. `axis_projection` and the two discs over ±1e-6 record as `f64` does.

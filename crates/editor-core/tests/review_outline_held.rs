@@ -138,6 +138,7 @@ fn a_path_wrong_before_its_last_step_is_not_quiet() {
             to(2.0, 0.0),
             ProgramStep::Cusp,
             ProgramStep::Line(len(1.0)),
+            ProgramStep::Tangent,
             ProgramStep::Fillet(len(0.1)),
         ],
         vec![
@@ -296,6 +297,7 @@ fn every_reader_makes_it_loud_until_it_is_deleted() {
                 by: len(1.0),
             }],
         }],
+        matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(1),
     };
     for (what, reader, read) in [
@@ -304,6 +306,7 @@ fn every_reader_makes_it_loud_until_it_is_deleted() {
             Node::Extrude {
                 profile: open.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
             open,
         ),

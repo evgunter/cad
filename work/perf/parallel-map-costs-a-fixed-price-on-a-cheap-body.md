@@ -123,5 +123,11 @@ constant on a developer box. `crates/mesh/tests/budget_meter.rs`'s
 `no_face_lane_runs_on_the_thread_that_called_tessellate` is the standing
 row that turns red if one appears.
 
+**The chord lens's round over the faces has the same price** (2026-12-24, 4
+vCPU, release, medians). As the same indexed map it took 9% off a washer and
+5% off a plate with 49 holes at four threads, and a coarse washer went from
+0.224 to 0.328 ms and a box from 0.147 to 0.221 ms. So `lens::cut` stays
+serial until the fixed price is gone.
+
 Raised by PERF-7 (`docs/PERF-7-SPEC.md` §3 calls a one-thread
 regression a finding) and re-measured against both reviews of PR 2448.

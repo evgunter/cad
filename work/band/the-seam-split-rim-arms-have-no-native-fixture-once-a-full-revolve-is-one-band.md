@@ -16,7 +16,7 @@ Found by the LATHE one-band lane (2026-11-23, PR 7414).
 
 The multi-link closed-rim band (`resolve_seam_split_rim`, the annulus
 walk through chart-seam vertices) and the hostless rim arm
-(`HostFoot::Strut`, `refresh_annulus_seams`) were built for a full
+(`HostFoot::Strut`) were built for a full
 revolve of a pole-touching profile, whose curved walls were two π-bands
 and whose rims were two arcs each (`crates/sweep/src/blend/surgery.rs`,
 `battery.rs`; `docs/KERNEL-VERBS.md`, the fillet row). A full revolve's

@@ -220,13 +220,14 @@ impl<T: Real> FaceRun<T> {
 }
 
 impl<T: Decide> FaceRun<T> {
-    /// A face's support either way along `dir` from `base`, the locus's
-    /// coordinate along it: a plane's run across a line it holds, or a
+    /// A face's support either way along `dir` from `at`, a point of the
+    /// locus: a plane's run across a line it holds, or a
     /// cylinder's along the axis from a coaxial circle. Exact, so its
     /// enclosure is a point and it states no allowance.
     #[must_use]
-    pub fn of_support(cover: &Cover<T>, dir: Vec3<T>, base: T) -> Self {
-        let (with, against) = (cover.support(dir) - base, cover.support(-dir) + base);
+    pub fn of_support(cover: &Cover<T>, at: Point3<T>, dir: Vec3<T>) -> Self {
+        let (lo, with) = cover.range_along(at, dir);
+        let against = T::zero() - lo;
         Self {
             toward: dir,
             runs: ((with, with), (against, against)),
@@ -2239,8 +2240,8 @@ mod tests {
         let t = across.across;
         shared_run(
             (
-                FaceRun::of_support(a, t, 0.0),
-                FaceRun::of_support(b, t, 0.0),
+                FaceRun::of_support(a, Point3::origin(), t),
+                FaceRun::of_support(b, Point3::origin(), t),
             ),
             &across,
             band(),
@@ -2294,8 +2295,8 @@ mod tests {
         let sides = |a: &Cover<f64>, b: &Cover<f64>| {
             shared_run_by_side(
                 (
-                    FaceRun::of_support(a, t, 0.0),
-                    FaceRun::of_support(b, t, 0.0),
+                    FaceRun::of_support(a, Point3::origin(), t),
+                    FaceRun::of_support(b, Point3::origin(), t),
                 ),
                 &locus,
                 band(),
@@ -2328,8 +2329,8 @@ mod tests {
         );
         let pair = shared_run(
             (
-                FaceRun::of_support(&a, t, 0.0),
-                FaceRun::of_support(&b, t, 0.0),
+                FaceRun::of_support(&a, Point3::origin(), t),
+                FaceRun::of_support(&b, Point3::origin(), t),
             ),
             &locus,
             band(),

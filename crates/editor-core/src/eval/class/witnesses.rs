@@ -52,6 +52,7 @@ all_classes! {
     ScrewSweep,
     MissingInput,
     UnresolvedRead,
+    LoftStrut,
     AxisPiece,
     SelectResolve,
     ToleranceConflict,
@@ -69,6 +70,7 @@ all_classes! {
     PastSessionBoxComputingFrame,
     UnfinishedLeaf,
     MemberOutOfRange,
+    MemberLeftOut,
     MemberRefused,
     TwoBinders,
     YieldsNothing,
@@ -91,6 +93,8 @@ all_classes! {
     FoldStep,
     Shell,
     ShellLaneUnsupported,
+    Draft,
+    DraftLaneUnsupported,
     WitnessBifurcation,
     PartNoResolver,
     PartNotHeld,
@@ -286,6 +290,12 @@ fn witness(class: C, tol: Tol) -> K {
             slot: crate::OperandSlot::Target,
             var: crate::VarId::new(3, 3),
         },
+        C::LoftStrut => K::LoftStrut {
+            strut: 0,
+            fault: crate::StrutFault::LoopsApart {
+                profiles: [n(1), n(2)],
+            },
+        },
         C::AxisPiece => K::AxisPiece {
             piece: crate::DrawnPiece {
                 step: crate::StepId::new(3, 3),
@@ -348,6 +358,11 @@ fn witness(class: C, tol: Tol) -> K {
         C::MemberOutOfRange => K::MemberOutOfRange {
             input: n(3),
             at: vec![7],
+        },
+        C::MemberLeftOut => K::MemberLeftOut {
+            input: n(3),
+            at: vec![1],
+            fault: crate::eval::LeftOutFault::Twice,
         },
         C::MemberRefused => K::MemberRefused {
             at: vec![(crate::VarId::new(2, 0), 3)],
@@ -422,6 +437,11 @@ fn witness(class: C, tol: Tol) -> K {
             refusal: topo::ThicknessRefusal::Band(topo::ThicknessVerdict::Zero),
         })),
         C::ShellLaneUnsupported => K::ShellLaneUnsupported { scalar: "interval" },
+        C::Draft => K::Draft {
+            error: Box::new(topo::DraftError::NoWalls),
+            site: super::super::Site::of(Vec::new()),
+        },
+        C::DraftLaneUnsupported => K::DraftLaneUnsupported { scalar: "dual" },
         C::WitnessBifurcation => K::WitnessBifurcation(crate::witness::WitnessBifurcation {
             kind: crate::witness::BifurcationKind::FoldProximity,
             margin: crate::witness::BranchMarginEvidence {
@@ -477,6 +497,7 @@ fn witness(class: C, tol: Tol) -> K {
         C::MateOverconstrained => mate(crate::MateFault::Overconstrained {
             placement: n(6),
             constraints: vec![c(1), c(2)],
+            finer: None,
             free: 1,
         }),
         C::MateUnpinned => mate(crate::MateFault::Unpinned {
@@ -519,10 +540,17 @@ fn witness(class: C, tol: Tol) -> K {
         }),
         C::MateReversed => mate(crate::MateFault::Reversed {
             mate: m(9),
-            side: crate::MateSide::To,
             var: crate::VarId::new(0, 6),
-            both: false,
-            write: crate::mate::MateSense::Opposed,
+            how: crate::mate::Reversal {
+                side: crate::MateSide::To,
+                flips: crate::mate::RefusedFlips {
+                    outside: true,
+                    beside: false,
+                },
+                other: None,
+                write: crate::mate::MateSense::Opposed,
+                negate: false,
+            },
         }),
         C::SpaceMismatch => K::SpaceMismatch {
             a: crate::VarId::WORLD,
