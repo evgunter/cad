@@ -271,8 +271,7 @@ fn round_faces(body: &Body<f64>) -> Vec<FaceKey> {
 }
 
 /// **Two rims that run into each other on the wall** are told as the two
-/// holes that the wall carries into each other, by the edges alone: the
-/// wall is flat and neither hole's wall is.
+/// holes that the wall carries into each other.
 #[test]
 fn two_rims_that_meet_are_told_as_the_two_holes() {
     let low = Round {

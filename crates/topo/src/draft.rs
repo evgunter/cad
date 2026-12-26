@@ -58,9 +58,11 @@
 //!   vertex, holds, and the wall's edge on it is derived as an offset
 //!   derives one (`crate::offset_derive`). Where the wall at the asked
 //!   angle no longer crosses it, the draft refuses
-//!   ([`DraftError::LeavesNeighbour`]), and where their section or a
+//!   ([`DraftError::LeavesNeighbour`]), as a wall soon does that all but
+//!   runs smoothly into it. Where their section or a
 //!   corner of it is one the kernel makes no edge of, such as a parabola
-//!   on a cone, it says which ([`DraftError::NeighbourUnserved`]).
+//!   on a cone, or runs over a seam of it, the refusal says which
+//!   ([`DraftError::NeighbourUnserved`]).
 //! - A **curved face that a drafted wall runs smoothly into**, as into a
 //!   fillet, is refused ([`DraftError::NeighbourTangent`]): it would have
 //!   to turn with the wall.
@@ -110,7 +112,9 @@
 //!    compared off what the faces share on that line. Taking off a shared
 //!    edge hides nothing, since by 1 nothing else of either face's
 //!    boundary reaches its inside. A pair with a curved face in it goes to
-//!    the clearance engine;
+//!    the clearance engine, unless what the walls swept cannot reach it
+//!    (`stood_apart`). A pair of faces that both hold is asked too: one of
+//!    them can grow into the other where no wall touches either;
 //! 4. **every two shells stand to each other as they stood.** By 3 their
 //!    surfaces are apart, so one vertex of each says whether either is
 //!    inside the other, and both are asked.

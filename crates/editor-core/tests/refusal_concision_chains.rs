@@ -7376,6 +7376,7 @@ fn draft() -> Vec<(String, NodeErrorKind)> {
                 D::LeavesNeighbour {
                     wall,
                     neighbour: other,
+                    shallow: true,
                 },
             ),
             (
@@ -7424,7 +7425,14 @@ fn draft() -> Vec<(String, NodeErrorKind)> {
                     edge,
                 },
             ),
-            ("Interfere", D::Interfere { wall, other }),
+            (
+                "Interfere",
+                D::Interfere {
+                    wall,
+                    moved: third,
+                    other,
+                },
+            ),
             (
                 "Passes",
                 D::Passes {
@@ -7444,6 +7452,7 @@ fn draft() -> Vec<(String, NodeErrorKind)> {
                 "InterferenceUncertified",
                 D::InterferenceUncertified {
                     wall,
+                    moved: third,
                     other,
                     refusal: topo::clearance::EngineRefusal::Uncertified {
                         a: wall,
