@@ -392,7 +392,8 @@ fn apart_along<T: Decide>(
 /// Whether the gap between two items' supports along one direction is decided
 /// one of `ways`. One that is not decided parts nothing there.
 fn parts<T: Decide>(gap: T, ways: &[Sign], band: Band) -> bool {
-    decide(SeparatingRead::Gap, Margin::of(gap), band).is_ok_and(|sign| ways.contains(&sign))
+    let gap = Margin::of(gap).zero_as_read();
+    decide(SeparatingRead::Gap, gap, band).is_ok_and(|sign| ways.contains(&sign))
 }
 
 /// **Whether one of `x`'s and `y`'s items lies no higher than the other
