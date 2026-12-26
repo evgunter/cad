@@ -150,3 +150,7 @@ number exists was not looked at. What `Sym` and `Dual` read there is open.
 
 **The question of stage 3** needs the whole grid drawn again once the heading
 is turned step by step: the pen-only column covers three falls and two runs.
+
+The program is at `analysis/lever-drawn-corners/README.md`. On the branch as it
+stands the gate `told-quantity-fields` is red, on `pose.rs`'s `Base`, which the
+sum needs and the pen does not.
