@@ -131,7 +131,7 @@ pub enum ConeTorusRefusal {
         what: &'static str,
         /// The magnitude decided `Zero`, in metres over the extent the
         /// section reads the cone on.
-        at: Classified,
+        at: crate::recourse::Classified,
     },
     /// The apex lies on the torus and the torus's tangent plane there
     /// holds one of the cone's rulings (`ConeTorusRead::ApexForm` decided `Zero`):

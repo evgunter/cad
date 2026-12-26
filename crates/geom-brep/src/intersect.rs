@@ -890,7 +890,7 @@ pub enum SectionError {
         what: &'static str,
         /// The magnitude decided `Zero`, in metres over the extent the
         /// section reads the cone on.
-        at: Classified,
+        at: crate::recourse::Classified,
     },
     /// The two surfaces are coincident (coaxial equal-radius cylinders):
     /// a same-surface locus is a coincidence to declare/merge, never an
