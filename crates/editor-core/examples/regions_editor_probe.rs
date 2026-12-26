@@ -185,6 +185,46 @@ fn families() {
     });
 }
 
+fn memo() {
+    guard("two shells of one word, each opened at another letter", || {
+        let (doc, p, e) = sketch("memo", vec![rect(0.0, 1.0, 0.0, 1.0), rect(2.0, 5.0, 0.0, 3.0)]);
+        let i = ids(&doc, p);
+        let (doc, a) = insert(doc, Node::shell(e, len(0.1), vec![cap(e, CapEnd::End, i[0][0])]));
+        let (doc, b) = insert(doc, Node::shell(e, len(0.1), vec![cap(e, CapEnd::End, i[1][0])]));
+        let ev = fixture::run(&doc, &EvalOptions::default()); println!("   failures {:?}", corpus::failures(&ev));
+        for (n, at) in [("opened at the small letter", a), ("opened at the large letter", b)] {
+            let body = corpus::body_of(&ev, at);
+            let small = body.solids().map(|(k, s)| s.shells.len()).collect::<Vec<_>>();
+            let v = body.faces().count();
+            println!("   {n}: shells per solid {small:?}, faces {v}");
+        }
+    });
+}
+
+fn memo_prior() {
+    guard("one shell re-opened at another letter, evaluated over the first run", || {
+        let (doc, p, e) = sketch("memo2", vec![rect(0.0, 1.0, 0.0, 1.0), rect(2.0, 5.0, 0.0, 3.0)]);
+        let i = ids(&doc, p);
+        let (one, a) = insert(doc.clone(), Node::shell(e, len(0.1), vec![cap(e, CapEnd::End, i[0][0])]));
+        let (two, b) = insert(doc, Node::shell(e, len(0.1), vec![cap(e, CapEnd::End, i[1][0])]));
+        let first = fixture::run(&one, &EvalOptions::default());
+        let shells = |ev: &_, at| corpus::body_of(ev, at).solids().map(|(_, s)| s.shells.len()).collect::<Vec<_>>();
+        println!("   same node id {}; first {:?}; second fresh {:?}; second over the first {:?}", a == b, shells(&first, a),
+            shells(&fixture::run(&two, &EvalOptions::default()), b), shells(&fixture::run_with_prior(&two, &first), b));
+    });
+}
+
+fn said() {
+    for d in corpus::documents() {
+        let ev = fixture::run(&d.doc, &EvalOptions::default());
+        let mut said = std::collections::BTreeSet::new();
+        for id in d.doc.ids() { for t in fixture::tables(&ev, id) { for (n, _) in t.iter() {
+            let t = editor_core::test_support::said_text(&d.doc.spoken_name(n)); if t.contains("cap over ") || t.contains("caps over ") { said.insert(t); }
+        } } }
+        if !said.is_empty() { println!("{}: {} names; e.g. {}", d.name, said.len(), said.iter().next().unwrap()); }
+    }
+}
+
 fn main() {
-    match std::env::args().nth(1).as_deref() { Some("edits") => edits(), Some("through") => through(), Some("families") => families(), Some("old") => for f in std::env::args().skip(2) { let t = std::fs::read_to_string(&f).unwrap(); println!("{f}: {}", match load(&t, tol()) { Ok(_) => "LOADED".to_string(), Err(e) => e.to_string() }); }, _ => panic!("which") }
+    match std::env::args().nth(1).as_deref() { Some("edits") => edits(), Some("through") => through(), Some("families") => families(), Some("said") => said(), Some("memo") => { memo(); memo_prior() } Some("old") => for f in std::env::args().skip(2) { let t = std::fs::read_to_string(&f).unwrap(); println!("{f}: {}", match load(&t, tol()) { Ok(_) => "LOADED".to_string(), Err(e) => e.to_string() }); }, _ => panic!("which") }
 }

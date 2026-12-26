@@ -188,6 +188,20 @@ fn fillets() {
         println!("  {n}: solids {} edges {}: {}", b.solids().count(), edges.len(), match sweep::blend::fillet_edges(b, &edges, 0.1, tol()) { Ok(f) => format!("built v={}", vol(&f.body)), Err(e) => e.to_string().chars().take(220).collect() });
     }
 }
+fn cuts() {
+    println!("n | one word, one cut | one cut per region | word through (no pocket floor) | word & plate");
+    for n in [12usize, 25, 50, 100] {
+        let side = (n as f64).sqrt().ceil() as usize;
+        let at = |i: usize| rect(1.0 + 2.0 * (i % side) as f64, 2.0 * (i / side) as f64, 1.0, 1.0);
+        let s = 2.0 * side as f64 + 2.0; let plate = |d: f64| extrude(&val(vec![rect(-1.0, -1.0, s, s)]), ext(d), tol()).unwrap().body;
+        let word = extrude(&val((0..n).map(at).collect()), ext(1.0), tol()).unwrap().body;
+        let t = Instant::now(); let a = body_of(topo::subtract(&plate(2.0), &word, tol()).unwrap()); let ta = t.elapsed().as_secs_f64();
+        let t = Instant::now(); let mut b = plate(2.0); for i in 0..n { let one = extrude(&val(vec![at(i)]), ext(1.0), tol()).unwrap().body; b = body_of(topo::subtract(&b, &one, tol()).unwrap()); } let tb = t.elapsed().as_secs_f64();
+        let t = Instant::now(); let _ = topo::subtract(&plate(1.0), &word, tol()).unwrap(); let tc = t.elapsed().as_secs_f64();
+        let t = Instant::now(); let _ = topo::intersect(&plate(2.0), &word, tol()).unwrap(); let td = t.elapsed().as_secs_f64();
+        println!("{n:4} | {ta:.3} | {tb:.3} | {tc:.3} | {td:.3}   volumes agree {}", (vol(&a) - vol(&b)).abs() < 1e-9);
+    }
+}
 fn nest() {
     // An even-depth contradiction: inside two loops that are not nested.
     let (_, mut rec) = Profile::new(SketchPlane::xy(), vec![rect(0.0, 0.0, 1.0, 1.0), rect(3.0, 0.0, 1.0, 1.0), rect(6.0, 0.0, 1.0, 1.0)]).validate_recording(tol()).unwrap();
@@ -197,6 +211,6 @@ fn nest() {
 
 fn main() {
     let which = std::env::args().nth(1).unwrap_or_default();
-    match which.as_str() { "builds" => builds(), "readers" => readers(), "path" => path(), "skins" => skins(), "timing" => timing(), "nest" => nest(), "cross" => cross(), "fillets" => fillets(), _ => panic!("which?") }
+    match which.as_str() { "builds" => builds(), "readers" => readers(), "path" => path(), "skins" => skins(), "timing" => timing(), "nest" => nest(), "cuts" => cuts(), "cross" => cross(), "fillets" => fillets(), _ => panic!("which?") }
     let _: Option<Body<f64>> = None;
 }
