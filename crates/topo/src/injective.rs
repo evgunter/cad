@@ -25569,6 +25569,49 @@ fn departure_of(
     if !matches!(got, Outcome::Split { .. }) {
         return got;
     }
+    if crate::gate_measure::on() {
+        let (ex, ey) = (near.side(false), near.side(true));
+        let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
+        let px = present(x, &ex, &near.vertices, band, &sx);
+        let py = present(y, &ey, &near.vertices, band, &sy);
+        let show = |p: &Result<Presentation<'_>, Unpresented>| match p {
+            Err(u) => format!("Err({u:?})"),
+            Ok(pr) => pr
+                .pieces()
+                .iter()
+                .map(|q| {
+                    format!(
+                        "[zero={:?} corner={} x={:?} y={:?}]",
+                        q.zero, q.corner, q.x, q.y
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("+"),
+        };
+        let ties = |p: &Piece<'_>| {
+            p.boundary
+                .facts
+                .as_ref()
+                .map(|f| f.ties.keys().copied().collect::<Vec<_>>())
+        };
+        crate::gate_measure::note(format!(
+            "pair {:?}/{:?} near.v={:?} near.e={:?} local.v={:?}/{:?} two={two} ties={:?}/{:?} got={:?} | px={} | py={}",
+            x.face,
+            y.face,
+            near.vertices,
+            near.edges.len(),
+            x.local.vertices,
+            y.local.vertices,
+            ties(x),
+            ties(y),
+            match &got {
+                Outcome::Split { arm, shared, .. } => format!("Split {arm:?} {shared:?}"),
+                _ => String::new(),
+            },
+            show(&px),
+            show(&py)
+        ));
+    }
     let tied = |v: &VertexKey| {
         [x, y].iter().any(|p| {
             p.boundary

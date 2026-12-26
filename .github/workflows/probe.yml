@@ -175,6 +175,15 @@ jobs:
           cargo nextest run "${args[@]}" "${run[@]}" ${FILTER:+-E "$FILTER"} || rc=$?
           scripts/nextest-failures.py "eps $EPS" "$rc"
           exit $rc
+      - name: gate log printed
+        if: always()
+        run: |
+          # MEASUREMENT ONLY (line-arc-tangent): the artifact host is out of
+          # reach of the lane's reader, so the log goes to the job's log too.
+          for f in "$RUNNER_TEMP"/gate-log/*.log; do
+            [ -f "$f" ] || continue
+            grep -v '^START' "$f" | cut -c1-600
+          done
       - name: gate log
         if: always()
         uses: actions/upload-artifact@v4

@@ -13,6 +13,22 @@ use std::io::Write as _;
 
 thread_local! {
     static TIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static NOTE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+/// MEASUREMENT ONLY: the last departure split's note on this thread.
+pub fn note(s: String) {
+    NOTE.with(|n| *n.borrow_mut() = s);
+}
+
+/// MEASUREMENT ONLY: writes the last note, at a depth-floor refusal.
+pub fn floor(a: crate::FaceKey, b: crate::FaceKey) {
+    let s = NOTE.with(|n| n.borrow().clone());
+    write(&format!(
+        "FLOOR\t{}\t{a:?}/{b:?}\t{}\n",
+        test_name(),
+        s.replace(['\t', '\n'], " ")
+    ));
 }
 
 /// The solid's point keys held by more than one of its vertices: ties
