@@ -999,7 +999,8 @@ impl<T: Decide> CornerFace<T> {
             return None;
         }
         let bounds: Vec<&Leaving<T>> = at.iter().filter(|s| self.sides.contains(&s.he)).collect();
-        if bounds.len() != 2 || bounds.iter().any(|b| tied(d, b, band)) {
+        // MUTANT m4: an edge tied to a side of the corner read anyway.
+        if bounds.len() != 2 {
             return None;
         }
         let (_, _, leaving) = crate::validate::side(body, d.he)?;
