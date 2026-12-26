@@ -12,6 +12,7 @@
   - PR 10386, CONIC's, finished and never merged, is brought up to main by the azimuth lane.
   - Four lanes run on the orchestrator's machine and three in one cloud session, to hold down the account's number of sessions. (CURVE orchestrator)
 
+- 2026-12-26 — **From TALLY, a crossing on this program's ground** (PR 11397): `within_reach` (`curve_face/pose.rs`) reads a stored frame out to the session box's diagonal, 3,464 m, where it stopped at the box's half width, and its lever is the farthest the span's cover stands from the stored point. The diagonal is the least rounding reach of an admitted run, so it holds at every ε. `the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down` stays open for levers past it, and says so.
 - 2026-12-26 — **Landed**: PRs 11485 (the first of the duals' two), 11465 (azimuth), 10386 (runs) and 11569 (limb 2's log). Decided, each with its reason in its row or PR body:
   - Window restriction: one generic body, `convex_row`, since the difference step widens an enclosure by up to 3^p; one door, `Knots::pieces_over`, in `geom_core::spline`; `structure_positive` for the weights at every scalar; `span_stretches`' behaviour at the edges.
   - An edge's refusal on a spline wall ends on the strongest thing that any of its walls shows, whatever their order: a definite miss, then another definite refusal, then in band, then unproved (PR 11579).
