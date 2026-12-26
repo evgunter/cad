@@ -4258,3 +4258,22 @@ not carry it, by reading, and PR 11299's lane was asked to try one. It did:
 the lane has it now, before its follow-up. A verdict that a row calls covered
 "by reading" is run when the row is written: this is the second time that it
 was not covered.
+
+### 2026-12-26 05:36Z: a second P0, from PR 11204, and the bend's cause (SCALAR orchestrator)
+
+- **PR 11204 refuses a simple sound body**: a ball drilled across its seam,
+  less a wedge past both poles
+  ([the row](a-ball-drilled-through-its-seam-less-a-wedge-over-both-poles-refuses-since-check-6-reads-its-side.md),
+  filed from the review of PR 11306). The PR stated the limit, for a loop that
+  passes a pole twice, and held it for one that only a body built by hand has.
+  A seam piece that the face has on both sides makes one of every drilled ball.
+  Its lane is back on it, with a count by a generator of poses on the seam.
+- **The bend's cause** is PR 11092's census: it enters torus faces at plain
+  intervals, where a junction that the symbols close reads as a gap over the
+  box, and its refusal goes to every member. The closed form measures those
+  faces. The lane has the mend.
+- **PR 11325** (the torus that a groove only touches) is in review.
+- **The face read from every cell** stays P1: in 2,310 assemblies the reading
+  that is wrong was never the one that answered.
+- **The torn wall**: the rule is built on `scalar/a-seam-closes-as-a-curve`,
+  the rows' distance bounded as curves with their weights.
