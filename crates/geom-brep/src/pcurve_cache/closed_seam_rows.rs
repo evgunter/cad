@@ -988,81 +988,144 @@ fn a_chain_of_windows_is_charged_the_seams_it_passes() {
     }
 }
 
-/// Two sides of five points and quadratic knots with breaks in them, the
-/// other channel linear: `first` and `last` the sides' points and weights.
-fn two_sides(first: &[(Point3<f64>, f64); 5], last: &[(Point3<f64>, f64); 5]) -> NurbsSurface<f64> {
-    let across = vec![0.0, 0.0, 0.0, 0.3, 0.6, 1.0, 1.0, 1.0];
+/// A net whose two sides have the points and weights `first` and `last`, over
+/// the knots `across`, the other channel linear.
+fn two_sides(
+    across: &KnotVector,
+    first: &[(Point3<f64>, f64)],
+    last: &[(Point3<f64>, f64)],
+) -> NurbsSurface<f64> {
     let both = || first.iter().chain(last);
     NurbsSurface::new(
         KnotVector::unit_segment(core::num::NonZeroUsize::MIN),
-        KnotVector::clamped(across, 2).unwrap(),
+        across.clone(),
         both().map(|&(p, _)| p).collect(),
         both().map(|&(_, w)| w).collect(),
     )
     .unwrap()
 }
 
-/// **The sides' bound holds their distance as curves**, in either channel,
-/// whatever their points and weights, and is their points' own where the
-/// weights are in one proportion or the side is one point.
+/// The greatest of [`crate::pcurve_cache::sides_apart`]'s lengths.
+fn most<T: geom_core::Decide>(net: &NurbsSurface<T>, axis: ChartAxis) -> T {
+    crate::pcurve_cache::sides_apart(net, axis)
+        .unwrap()
+        .into_iter()
+        .fold(T::zero(), |most, apart| most.max(apart))
+}
+
+/// **The sides' bound holds their distance as curves**, in either channel, at
+/// any degree, on knots that repeat inside, under weights a thousand times
+/// apart; and at an enclosure, where its upper end is a bound too. It is
+/// nought where the weights are in one proportion or the side is one point.
 ///
-/// *Breaks if* a pair that shares a span is left out, if the bound reads the
-/// points alone, or if it charges a factor common to a side's weights.
+/// *Breaks if* the bound reads the points alone, if the pairs are cut to the
+/// nearer places of a span, if it charges a factor common to a side's weights,
+/// or if a scalar's `max` or `abs` loses an upper end.
 #[test]
 fn the_sides_bound_holds_their_distance_as_curves() {
-    use crate::pcurve_cache::sides_apart;
-    let most = |net: &NurbsSurface<f64>| -> [f64; 2] {
-        [
-            (net.clone(), crate::ChartAxis::U),
-            (net.transposed(), crate::ChartAxis::V),
-        ]
-        .map(|(net, axis)| {
-            sides_apart(&net, axis)
-                .unwrap()
-                .into_iter()
-                .fold(0.0, f64::max)
-        })
-    };
-    let apart = |net: &NurbsSurface<f64>| {
-        (0..=200)
-            .map(|k| f64::from(k) / 200.0)
-            .map(|v| net.eval(0.0, v).distance(net.eval(1.0, v)))
-            .fold(0.0, f64::max)
-    };
-    let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
-    let mut draw = || {
-        seed ^= seed << 13;
-        seed ^= seed >> 7;
-        seed ^= seed << 17;
-        #[allow(clippy::cast_precision_loss)]
-        let unit = (seed >> 11) as f64 / (1_u64 << 53) as f64;
-        unit
-    };
+    let mut rng = test_utils::fuzz::pinned("the sides bound", 0x5ea1_b01d);
     let mut nearest = f64::INFINITY;
-    for _ in 0..2000 {
-        let mut side = || {
-            core::array::from_fn::<_, 5, _>(|_| {
-                let p = Point3::new(draw(), draw(), draw());
-                (p, 0.1 + 5.0 * draw())
-            })
+    for case in 0..300 {
+        let degree = 1 + case % 9;
+        let mut knots = vec![0.0; degree + 1];
+        let mut at = 0.0;
+        for _ in 0..case % 4 {
+            at += rng.range(0.05, 1.0);
+            knots.extend(vec![at; 1 + rng.below(degree)]);
+        }
+        knots.extend(vec![at + 1.0; degree + 1]);
+        let across = KnotVector::clamped(knots, degree).unwrap();
+        let mut side = || -> Vec<(Point3<f64>, f64)> {
+            (0..across.control_count())
+                .map(|_| {
+                    let mut x = || rng.range(-1.0, 1.0);
+                    (Point3::new(x(), x(), x()), rng.log_uniform(0.03, 30.0))
+                })
+                .collect()
         };
         let (first, other) = (side(), side());
-        let last = core::array::from_fn(|i| (first[i].0, other[i].1));
-        for net in [two_sides(&first, &last), two_sides(&first, &other)] {
-            let true_gap = apart(&net);
-            for bound in most(&net) {
-                assert!(true_gap <= bound * (1.0 + 1e-12), "{true_gap} past {bound}");
-                nearest = nearest.min(bound / true_gap);
+        let under = |points: &[(Point3<f64>, f64)], weights: &[(Point3<f64>, f64)]| {
+            let both = points.iter().zip(weights);
+            both.map(|(&(p, _), &(_, w))| (p, w)).collect::<Vec<_>>()
+        };
+        for last in [under(&first, &other), other.clone()] {
+            let net = two_sides(&across, &first, &last);
+            let apart = (0..=200)
+                .map(|k| f64::from(k) / 200.0 * (at + 1.0))
+                .map(|v| net.eval(0.0, v).distance(net.eval(1.0, v)))
+                .fold(0.0, f64::max);
+            for (net, axis) in [(net.transposed(), ChartAxis::V), (net, ChartAxis::U)] {
+                let bound = most(&net, axis);
+                assert!(
+                    apart <= bound * (1.0 + 1e-11),
+                    "case {case}, degree {degree}, {axis:?}: {apart} past {bound}"
+                );
+                nearest = nearest.min(bound / apart);
+                let enclosed = most(&net.fixture_at(Interval::from_f64), axis).hi();
+                assert!(bound <= enclosed, "case {case}: {enclosed} under {bound}");
             }
         }
-        let doubled = first.map(|(p, w)| (p, 2.0 * w));
-        assert_eq!(most(&two_sides(&first, &doubled)), [0.0; 2]);
-        let one = first[0].0;
-        let place = |side: [(Point3<f64>, f64); 5]| side.map(|(_, w)| (one, w));
-        assert_eq!(most(&two_sides(&place(first), &place(other))), [0.0; 2]);
+        let tripled: Vec<_> = first.iter().map(|&(p, w)| (p, 3.0 * w)).collect();
+        let bound = most(&two_sides(&across, &first, &tripled), ChartAxis::U);
+        assert!(bound <= 1e-14, "case {case}: in one proportion, {bound:e}");
+        let one = vec![(Point3::new(0.3, -0.7, 0.1), 0.0); first.len()];
+        let point = two_sides(&across, &under(&one, &first), &under(&one, &other));
+        assert_eq!(most(&point, ChartAxis::U), 0.0, "case {case}: one point");
     }
     assert!(
         nearest < 2.0,
         "the bound is never nearer than {nearest} times"
     );
+}
+
+/// **A side's own scale is no part of its closing.** Rows torn by one weight
+/// are open and rows in one proportion close, on scales where the product of
+/// two weights is past `f64`'s range; and where the weights of one side leave
+/// the range among themselves, no two sides that differ close.
+///
+/// *Breaks if* the share multiplies a weight of one side by one of the other,
+/// or if a share that is no number reads as zero.
+#[test]
+fn a_seam_closes_alike_at_every_scale_of_its_weights() {
+    let across = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let points = [(1.0, 0.0), (0.4, 0.5), (1.0, 1.0)].map(|(x, z)| Point3::new(x, 0.0, z));
+    let side = |weights: [f64; 3]| -> Vec<_> { points.into_iter().zip(weights).collect() };
+    let closes = |first: [f64; 3], last: [f64; 3]| {
+        let net = two_sides(&across, &side(first), &side(last));
+        let boxed = net.fixture_at(Interval::from_f64);
+        let at = |axis, net: &NurbsSurface<f64>| crate::spline_net_closes(net, axis, band());
+        let told = [
+            at(ChartAxis::U, &net),
+            at(ChartAxis::V, &net.transposed()),
+            crate::spline_net_closes(&boxed, ChartAxis::U, band()),
+        ];
+        assert_eq!(told, [told[0]; 3], "{first:?} beside {last:?}");
+        told[0]
+    };
+    let row = [1.0, 0.7, 2.0];
+    let scales = [1e-300, 1e-200, 1.7e-162, 1e-160, 1.0, 1e155, 1e200, 1e300];
+    for a in scales {
+        for b in scales {
+            let first = row.map(|w| a * w);
+            for tear in [1.3, 1.0001] {
+                let last = [b * row[0], b * row[1] * tear, b * row[2]];
+                assert!(
+                    !closes(first, last),
+                    "torn by {tear}, scales {a:e} and {b:e}"
+                );
+            }
+            assert!(closes(first, row.map(|w| 3.0 * b * w)), "{a:e}, {b:e}");
+        }
+    }
+    for wide in [
+        [1e-200, 1e200, 1.0],
+        [1e200, 1e-200, 1.0],
+        [1e-160, 1e155, 1.0],
+    ] {
+        for tear in [1.3, 1.0001] {
+            let last = [2.0 * wide[0], 2.0 * wide[1] * tear, 2.0 * wide[2]];
+            assert!(!closes(wide, last), "{wide:?} torn by {tear}");
+        }
+        assert!(closes(wide, wide), "{wide:?} beside itself");
+    }
 }

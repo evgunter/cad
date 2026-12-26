@@ -43,7 +43,14 @@ admit no other.) The fix below covers `v` with `u`.
 
 **Rows that part by their weights** are read as the two curves they are
 (`geom_brep::spline_net_closes`), so a share of the weights in band folds to
-open as a gap of the points does. The fix below covers it too.
+open as a gap of the points does. The fix below covers it too. Two things
+measured in PR 11332's review belong with it. The rule reads a bound of the
+rows' distance, 2.5 to 4.5 times the distance itself on a barrel, so walls
+whose rows part by 0.31 to 0.39 ε (a bound of 1.005 to 1.67 ε) are read as
+open and refused as `LoopDiscontinuity`, at ε 1e-9, 1e-6 and 1.37e-12. And a
+sound barrel 1 mm in size, its last column's weights the first's times √2,
+every weight rounded to 6 digits in its file (rows 0.77 ε apart, a bound of
+2.65 ε), does not import.
 
 **Pinned** by `pcurves::net_period_rows::a_seam_a_near_band_offset_apart`
 (`crates/topo/src/pcurves.rs`): a prism net closed in `v` whose last row

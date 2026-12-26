@@ -515,9 +515,10 @@ mod tests {
     }
 
     /// **A wall with unequal weights is repeated where its knots move
-    /// exactly, and refuses where they round, or where its seam's two rows
-    /// are one curve under other weights.** *Breaks if* its weights are dropped by the cut
-    /// into cells, or one side's weights are taken for the other's.
+    /// exactly.** It refuses where they round, and where its last row's
+    /// weights are its first's times a factor: the wall closes there, and no
+    /// one net holds both laps. *Breaks if* its weights are dropped by the
+    /// cut into cells, or one side's weights are taken for the other's.
     #[test]
     fn a_weighted_wall_whose_knots_round_refuses() {
         let read = |period: f64| {

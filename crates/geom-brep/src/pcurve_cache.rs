@@ -11078,11 +11078,18 @@ fn side_gaps<T: Decide>(
 ///   `½ Σ N_j N_k (b_j a_k + a_j b_k)`, so by the greatest
 ///   `|b_j a_k − a_j b_k| / (b_j a_k + a_j b_k) · |P_j − P_k|` at most, over
 ///   the pairs that share a knot span, whose places are the degree apart at
-///   most.
+///   most. With `q = (b_k / b_j)(a_j / a_k)` the share is `|1 − q| / (1 + q)`.
 ///
 /// Each length is its point's own gap and that greatest share of the weights.
-/// The share is nought where the weights are in one proportion, and where the
-/// side is one point.
+/// The share is nought, to a rounding, where the weights are in one
+/// proportion, and where the side is one point.
+///
+/// `q` divides within a side, so a side's own scale cancels and only weights
+/// of *one* side can leave the scalar's range. A `q` that overflows gives a
+/// share that is no number, which decides nothing, so the net is not closed;
+/// one that underflows gives the whole of `|P_j − P_k|`. A quotient that lost
+/// digits below the least normal number needs a factor past the greatest to
+/// bring `q` near one, so no torn side reads as a small share.
 pub(crate) fn sides_apart<T: Decide>(
     payload: &geom::NurbsSurface<T>,
     channel: crate::ChartAxis,
@@ -11104,8 +11111,8 @@ pub(crate) fn sides_apart<T: Decide>(
         .flat_map(|j| (j + 1..count.min(j + degree + 1)).map(move |k| (j, k)))
         .map(|(j, k)| {
             let ((aj, bj), (ak, bk)) = (pair(j), pair(k));
-            let (one, other) = (bj * ak, aj * bk);
-            (one - other).abs() / (one + other) * control[j * step].distance(control[k * step])
+            let q = (bk / bj) * (aj / ak);
+            (T::one() - q).abs() / (T::one() + q) * control[j * step].distance(control[k * step])
         })
         .fold(T::zero(), |most, share| most.max(share));
     Some(gaps.map(|gap| gap + share).collect())

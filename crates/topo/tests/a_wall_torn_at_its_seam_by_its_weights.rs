@@ -16,8 +16,8 @@ use geom::NurbsSurface;
 use geom_brep::ChartAxis;
 use geom_core::Tol;
 use topo::test_support::{
-    Stored, barrel, barrel_solid_one_face, barrel_volume, finished, pinned_len, restate_geometry,
-    volume_at, weighted,
+    Stored, barrel, barrel_solid, barrel_solid_one_face, barrel_volume, finished, pinned_len,
+    restate_geometry, volume_at, weighted,
 };
 use topo::{PcurveMintError, ValidationError};
 
@@ -96,21 +96,29 @@ fn a_wall_whose_seam_weights_are_in_proportion_builds() {
 /// **Tier 3 asks the closing again of the rows a body stores**: a sound body
 /// whose wall is torn under its minted rows is refused there, so it cannot be
 /// finished and [`topo::mass_properties`], which takes finished bodies, is
-/// never asked its volume.
+/// never asked its volume. The seam is one edge that one face uses twice, or
+/// parts two faces, each with one use of it.
 ///
-/// *Breaks if* tier 3 reads the seam's second use off the stored rows alone,
+/// *Breaks if* tier 3 reads the seam's other use off the stored rows alone,
 /// or finds the wall changed and not that its seam does not meet.
 #[test]
 fn a_wall_torn_under_its_stored_rows_is_refused_at_tier_three() {
-    // The last column's weights, in one proportion to the others and equal to
-    // no other scalar of the wall's.
+    // Every weight of the wall, equal to no other scalar of it.
     const MARK: f64 = 1.25;
     let tol = Tol::witness();
-    let wall = barrel(1.0, 0.0);
-    let last = wall.control_counts().0 - 1;
-    let wall = weighted(&wall, |i, _| if i == last { MARK } else { 1.0 });
-    for (axis, side) in STATED {
-        let sound = barrel_solid_one_face(&wall, axis, side, tol).unwrap();
+    let wall = weighted(&barrel(1.0, 0.0), |_, _| MARK);
+    let (columns, rows) = wall.control_counts();
+    // Where the last column's middle weight stands among the net's.
+    let place = |axis| match axis {
+        ChartAxis::U => (columns - 1) * rows + 1,
+        ChartAxis::V => columns + columns - 1,
+    };
+    let whole = STATED.map(|(axis, side)| {
+        let body = barrel_solid_one_face(&wall, axis, side, tol).unwrap();
+        (axis, body)
+    });
+    let split = (ChartAxis::U, barrel_solid(&wall, (0.0, 0.5), tol));
+    for (k, (axis, sound)) in whole.into_iter().chain([split]).enumerate() {
         for factor in [1.0, 3.0, 1.0001] {
             let mut body = sound.clone();
             let marks = Cell::new(0);
@@ -118,11 +126,10 @@ fn a_wall_torn_under_its_stored_rows_is_refused_at_tier_three() {
                 if stored != Stored::Surface || x != MARK {
                     return x;
                 }
-                marks.set(marks.get() + 1);
-                // The column's middle weight is the second of its three.
-                if marks.get() == 2 { x * factor } else { x }
+                let at = marks.replace(marks.get() + 1);
+                if at == place(axis) { x * factor } else { x }
             });
-            assert_eq!(marks.get(), 3, "the last column's weights");
+            assert_eq!(marks.get(), columns * rows, "the wall's weights");
             let read = topo::validate_geometric(&body, tol);
             let unmet = |findings: &Vec<ValidationError>| {
                 findings.iter().any(|finding| {
@@ -138,7 +145,7 @@ fn a_wall_torn_under_its_stored_rows_is_refused_at_tier_three() {
                 Ok(()) => factor == 1.0,
                 Err(findings) => factor != 1.0 && unmet(findings),
             };
-            assert!(as_told, "{axis:?}, {side}, by {factor}: {read:?}");
+            assert!(as_told, "body {k}, {axis:?}, by {factor}: {read:?}");
         }
     }
 }

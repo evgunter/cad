@@ -67,5 +67,6 @@ fn a_wall_torn_by_its_weights_does_not_import() {
     for (_, answer) in answers {
         let said = answer.err().map(|e| e.render()).unwrap_or_default();
         assert!(said.contains("two sides part along its seam"), "{said}");
+        assert!(said.contains("re-export the file more precisely"), "{said}");
     }
 }
