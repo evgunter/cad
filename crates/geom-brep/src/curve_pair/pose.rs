@@ -2475,13 +2475,59 @@ enum Beside {
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: how two lines stand over their overlap; an offset in the gap is held until the tilt settles it, and elsewhere the answer, the tilt's among them, rests on no escalation of these"
 )]
 fn beside<T: Decide>(rate: T, laid: &Laid<T>, end_to_end: bool, band: Band) -> Beside {
+    // Read along the first line, and along the second where they do not run by
+    // the first: two lines run where they do along either.
+    let (first, record) = beside_along(rate, laid, band);
+    let (read, record) = if matches!(first, Some(Ok(Beside::Run(_)))) {
+        (first, record)
+    } else {
+        let (second, other) = beside_along(rate, &laid.turned(), band);
+        if first.is_none() || matches!(second, Some(Ok(Beside::Run(_)))) {
+            (second, other)
+        } else {
+            (first, record)
+        }
+    };
+    match read {
+        Some(Err(first)) => Beside::Open(Some(OpenDistance {
+            first,
+            records: vec![record],
+        })),
+        Some(Ok(read)) => {
+            geom_core::k_stats::splice_superseded(record);
+            read
+        }
+        None => {
+            geom_core::k_stats::splice_superseded(record);
+            if end_to_end {
+                Beside::Ends
+            } else {
+                Beside::Open(None)
+            }
+        }
+    }
+}
+
+/// [`beside`] along the first line alone, off the log, with its record: `None`
+/// where the overlap is not past the band along it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the readings along one line, whose record its one caller, beside, keeps or drops whole"
+)]
+fn beside_along<T: Decide>(
+    rate: T,
+    laid: &Laid<T>,
+    band: Band,
+) -> (
+    Option<Result<Beside, Indeterminate>>,
+    geom_core::k_stats::Detached,
+) {
     let past = |length: T| {
         let read = || decide(EdgePairPose::Overlap, Margin::of(length), band);
         let (read, kept) = geom_core::k_stats::detached(read);
         (read == Ok(Sign::Positive), kept)
     };
-    // Along the first line, or along the second where that does not say so.
-    let along = |laid: &Laid<T>| {
+    geom_core::k_stats::detached(|| {
         // A no needs no charge, as for [`past_less`], and an overlap is
         // claimed on the charged length. The record keeps the reading that
         // answered, with its sign, so here the bare one is asked first: a box
@@ -2492,73 +2538,26 @@ fn beside<T: Decide>(rate: T, laid: &Laid<T>, end_to_end: bool, band: Band) -> B
         if positive {
             (positive, kept) = past(laid.at.extent() - laid.noise);
         }
-        (positive, kept)
-    };
-    let (read, record) = geom_core::k_stats::detached(|| {
-        let (mut positive, mut kept) = along(laid);
-        if !positive {
-            let (other, record) = along(&laid.turned());
-            if other {
-                (positive, kept) = (true, record);
-            }
-        }
         geom_core::k_stats::splice(kept);
         if !positive {
-            return Ok(if end_to_end {
-                Beside::Ends
-            } else {
-                Beside::Open(None)
-            });
+            return None;
         }
-        // The offsets at the overlap's two ends, on one line's reading of it.
         let ends = [laid.at.lo(), laid.at.hi()].map(|t| laid.offset(t));
-        let offsets = |ends: [Vec3<T>; 2]| {
-            geom_core::k_stats::detached(|| {
-                let [lo, hi] = ends.map(|w| {
-                    let offset = Margin::norm3(w);
-                    geom_core::k_stats::decide_reported(EdgePairPose::Offset, offset, band)
-                        .map_err(geom_core::decision::Escalation::erased)
-                });
-                Ok((lo?, hi?))
-            })
+        let [lo, hi] = ends.map(|w| {
+            geom_core::k_stats::decide_reported(EdgePairPose::Offset, Margin::norm3(w), band)
+                .map_err(geom_core::decision::Escalation::erased)
+        });
+        let (lo, hi) = match (lo, hi) {
+            (Ok(lo), Ok(hi)) => (lo, hi),
+            (Err(open), _) | (_, Err(open)) => return Some(Err(open)),
         };
-        let run =
-            |read: &Result<(geom_core::Decided, geom_core::Decided), Indeterminate>| match read {
-                Ok((lo, hi)) if (lo.sign, hi.sign) == (Sign::Zero, Sign::Zero) => {
-                    Some(Beside::Run(lo.margin.worst(hi.margin)))
-                }
-                _ => None,
-            };
-        let (read, kept) = offsets(ends);
-        if let Some(run) = run(&read) {
-            geom_core::k_stats::splice(kept);
-            return Ok(run);
-        }
-        let other = laid.turned();
-        let (along_other, record) =
-            offsets([other.at.lo(), other.at.hi()].map(|t| other.offset(t)));
-        if let Some(run) = run(&along_other) {
-            geom_core::k_stats::splice(record);
-            return Ok(run);
-        }
-        geom_core::k_stats::splice(kept);
-        let (lo, hi) = read?;
-        Ok(match (lo.sign, hi.sign) {
+        Some(Ok(match (lo.sign, hi.sign) {
+            (Sign::Zero, Sign::Zero) => Beside::Run(lo.margin.worst(hi.margin)),
             (Sign::Zero, _) | (_, Sign::Zero) => Beside::Crossing,
             _ if held_off(rate, ends, laid.noise, band) => Beside::Apart,
             _ => Beside::Open(None),
-        })
-    });
-    match read {
-        Err(first) => Beside::Open(Some(OpenDistance {
-            first,
-            records: vec![record],
-        })),
-        Ok(read) => {
-            geom_core::k_stats::splice_superseded(record);
-            read
-        }
-    }
+        }))
+    })
 }
 
 /// **Whether two lines stay past the band of each other over their
@@ -2689,26 +2688,39 @@ impl<T: Decide> Laid<T> {
     /// neither every member shares one nor none does; off the log until it
     /// stands. No other answer is a box's where this is open.
     ///
-    /// Two lines run where two things hold, each along either of the two:
-    /// their overlap is past the band (`EdgePairPose::Overlap`), and they lie
-    /// within the zero of each other at both its ends (`EdgePairPose::Offset`).
-    /// Each is read at the one edge of the band that parts the pairs. So one of
-    /// them that no member meets leaves nothing open, whatever the other reads,
-    /// and nothing is open at a point scalar.
+    /// Two lines run where three things hold along one of the two: their
+    /// overlap is past the band (`EdgePairPose::Overlap`), and they lie within
+    /// the zero of each other at both its ends (`EdgePairPose::Offset`), each
+    /// read at the one edge of the band that parts the pairs. So nothing is
+    /// open where along each line one of the three holds of no member, whatever
+    /// the others read, and nothing is open at a point scalar.
+    ///
+    /// Nor is it where the tilt keeps every member from a run: the offset is
+    /// affine along the overlap, so the farther of its two ends stands off by at
+    /// least half of what the lines part over it, and a run's overlap is longer
+    /// than the escalation's width. That reads the directions alone, and a box
+    /// that moves the ends of a corner leaves them still.
     #[expect(
         clippy::disallowed_methods,
         reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: whether some member of a box runs, held until the pose rests on it; one that no member meets settles it, and rests on none of the others"
     )]
     fn run_left_open(&self, band: Band) -> Option<OpenDistance> {
-        let asked: [&dyn Fn() -> Result<bool, Indeterminate>; 2] =
-            [&|| self.short(band), &|| match (
-                self.off_at_an_end(band),
-                self.turned().off_at_an_end(band),
-            ) {
-                (Ok(false), _) | (_, Ok(false)) => Ok(false),
-                (Err(open), _) | (_, Err(open)) => Err(open),
-                (Ok(true), Ok(true)) => Ok(true),
-            }];
+        let along = || match (self.none_runs(band), self.turned().none_runs(band)) {
+            (Ok(false), _) | (_, Ok(false)) => Ok(false),
+            (Err(open), _) | (_, Err(open)) => Err(open),
+            (Ok(true), Ok(true)) => Ok(true),
+        };
+        let tilted = || {
+            let parts = self.units[0].get().cross(self.units[1].get()).norm();
+            let least = parts * band.escalate_width().at::<T>() * T::from_f64(0.5);
+            stands(
+                EdgePairPose::Offset,
+                Margin::of(least),
+                BandEdge::Zero,
+                band,
+            )
+        };
+        let asked: [&dyn Fn() -> Result<bool, Indeterminate>; 2] = [&along, &tilted];
         // A no leaves nothing on the log. What a member shares with its box is the
         // answer that then stands, with a record of its own; which reading
         // showed that none runs is a route to it, and the two can go by
@@ -2725,42 +2737,45 @@ impl<T: Decide> Laid<T> {
         })
     }
 
-    /// Whether the second line stands past the zero of the first at one end of
-    /// the overlap along the first, the same one at every member.
+    /// Whether no member runs along the first line, by one reading that holds of
+    /// none.
     ///
     /// # Errors
     ///
-    /// The reading, where a member may stand on each side.
-    fn off_at_an_end(&self, band: Band) -> Result<bool, Indeterminate> {
+    /// The reading that a member may stand on each side of.
+    fn none_runs(&self, band: Band) -> Result<bool, Indeterminate> {
+        let short = self.short(band);
+        if short == Ok(true) {
+            return short;
+        }
         let off = |t: T| {
             let offset = Margin::norm3(self.offset(t));
             stands(EdgePairPose::Offset, offset, BandEdge::Zero, band)
         };
-        match [self.at.lo(), self.at.hi()].map(off) {
-            [Ok(true), _] | [_, Ok(true)] => Ok(true),
-            [Err(open), _] | [_, Err(open)] => Err(open),
-            [Ok(false), Ok(false)] => Ok(false),
+        match (short, off(self.at.lo()), off(self.at.hi())) {
+            (_, Ok(true), _) | (_, _, Ok(true)) => Ok(true),
+            (Err(open), ..) | (_, Err(open), _) | (.., Err(open)) => Err(open),
+            _ => Ok(false),
         }
     }
 
-    /// Whether no member's overlap is past the band, along either line.
+    /// Whether no member's overlap is past the band along the first line.
     ///
-    /// Along each it is read with its rounding, and both have to be short. Over
-    /// a box the one measured from a start that moves is as wide as the box. But
-    /// the overlap ends at an end of each span or of one, whichever they are at a
-    /// member, and either length is a projection of what lies between two of
-    /// them: so it is no more than the distance between any end that is an upper
-    /// one along the line and any that is a lower one, and one such distance short
-    /// of the edge at every member settles it.
+    /// It is read with its rounding, and over a box one measured from a start
+    /// that moves is as wide as the box. But the overlap ends at an end of each
+    /// span or of one, whichever they are at a member, and its length is a
+    /// projection of what lies between two of them: so it is no more than the
+    /// distance between any end that is an upper one along the line and any that
+    /// is a lower one, and one such distance short of the edge at every member
+    /// settles it.
     ///
     /// # Errors
     ///
     /// The reading, where some member's may be past the band.
     fn short(&self, band: Band) -> Result<bool, Indeterminate> {
         let row = EdgePairPose::Overlap;
-        let past =
-            [self, &self.turned()].map(|laid| past_less(row, laid.at.extent(), laid.noise, band));
-        if past == [Ok(false); 2] {
+        let past = past_less(row, self.at.extent(), self.noise, band);
+        if past == Ok(false) {
             return Ok(true);
         }
         let [(a0, a1), (b0, b1)] = self.ends;
@@ -2775,11 +2790,7 @@ impl<T: Decide> Laid<T> {
         if [(a0, a1), (b0, b1)].into_iter().chain(across).any(near) {
             return Ok(true);
         }
-        match past {
-            [Ok(true), _] | [_, Ok(true)] => Ok(false),
-            [Err(open), _] | [_, Err(open)] => Err(open),
-            [Ok(false), Ok(false)] => Ok(true),
-        }
+        past.map(|past| !past)
     }
 
     /// What the router's screens read along the first line.
