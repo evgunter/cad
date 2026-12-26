@@ -1726,9 +1726,7 @@ touched. So a key holds what each of its counts is a count of. Today it
 stores each count beside the id of its index, as a member's name does,
 and is written and shown by position, `xs[2]`. It resolves where its
 indices are its family's, or, at a list seat, the outermost of them,
-which is a row. *Not yet*: a key stores positions, and can come to mean
-another member with nothing said
-(`work/refs/a-left-out-key-re-points-when-its-family-changes-shape-while-unresolved.md`).
+which is a row.
 
 **Where an index enters.** Into a placement, an index enters as a slide
 or a spin that is an expression over it, or through a mate whose target

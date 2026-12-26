@@ -43,8 +43,9 @@ resolved.
 
 **VR4 — A slot holds a read and nothing else**: one variable's id, or a
 list of them where the slot takes several (REFERENCES DM4). A read of a
-family carries one `Count` per index (DM3), and a read of a finer pose
-carries its role (DESIGN `[variables.poses]`). So a slot showing `w * 2`
+family carries one `Count` per index (DM3), each beside the id of the
+index that it is a count of (DESIGN `[repetition.keys]`), and a read of
+a finer pose carries its role (DESIGN `[variables.poses]`). So a slot showing `w * 2`
 holds an anonymous defined variable, one showing `5 mm` an anonymous
 free one, and formulas have one home, the definitions.
 
