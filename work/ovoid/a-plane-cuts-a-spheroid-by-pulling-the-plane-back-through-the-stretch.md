@@ -7,7 +7,7 @@ opened: 2026-11-22
 priority: P1
 cost: H
 parent: an-ovoid-cannot-be-authored
-blocked_on: [the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis]
+blocked_on: [the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis, a-spheroid-face-is-read-by-every-reader-at-rest]
 ---
 
 
