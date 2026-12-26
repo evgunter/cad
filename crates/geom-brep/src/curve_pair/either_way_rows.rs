@@ -14,7 +14,7 @@ use geom_core::sym::{ParamSymbol, with_session_retry};
 use geom_core::{Band, Interval, Point3, Size, Sym, SymBudget, SymRetry, SymRules, Vec3};
 use test_utils::fuzz;
 
-use super::pose::{Coplanarity, EdgePairPose, Way, end_candidates};
+use super::pose::{Coplanarity, EdgePairPose, Way, end_candidates, feet};
 use super::{
     Arm, Candidate, Flank, Found, Hit, MeetFault, MeetRefusal, Meeting, MeetingKind, Meetings,
     Method, PairWindowRead, Parting, Span, SpanEnd, by_either_way, meet, method, posed_meetings,
@@ -91,10 +91,10 @@ fn ends_read<T: StoresFoot>(
     };
     let mut found = Found::default();
     let ends = end_candidates(a, b, &[], band);
-    for &c in &ends {
-        found.read(a, b, c, band);
+    for end in &ends {
+        found.read_end(a, b, end, band);
     }
-    (arm, found, ends)
+    (arm, found, feet(&ends))
 }
 
 /// How a pair is read.

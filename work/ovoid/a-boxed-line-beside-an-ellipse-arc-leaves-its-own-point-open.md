@@ -2,9 +2,11 @@
 id: a-boxed-line-beside-an-ellipse-arc-leaves-its-own-point-open
 kind: issue
 title: A boxed line's pair with an ellipse arc leaves a reading open at every width of box
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
+cost: H
+branch: ovoid/own-point
 ---
 
 Found when an ellipse arc's pair was put behind the profile's one question a pair
@@ -52,18 +54,11 @@ named: nothing is left open at `x` = 3 at any width in the table. `geom-brep` an
 - `a_closed_box_of_two_conics_answers_as_its_members` went red only under a cruder
   trial that told an end by its bounds, and passes with this one.
 
-**At `x` = 0.5 it is the root**, and another change. `Found::read_placed` reads the gap
-between the line's point at the root and the ellipse's (`MeetRead::PairGap`). They are
-one point, held as two boxes about it: 5e-8 apart at most for a half width of 1e-8, and
-0.005 for 1e-3. So the crossing refuses at every width above about ε. A root of both
-curves needs its place on each span and not a gap between the two. But that reading is
-also what backs the root where the arm's rounding could have missed, so it cannot only
-be dropped.
+**At `x` = 0.5 it is the root**, which is another change and a row of its own:
+[`a-boxed-crossing-is-undecided-because-its-root-is-held-as-two-boxes`](a-boxed-crossing-is-undecided-because-its-root-is-held-as-two-boxes.md).
 
 `two-ends-that-are-one-vertex-are-read-against-each-other` is the same want of a name,
 between two spans' ends.
 
-**Done when** the pair above leaves nothing open over each of those boxes, and the
-crossing is one over the narrow ones. The row is
-`crates/profile/src/validate.rs`, `an_ellipse_arcs_pair_leaves_one_answer`, which
-says *Not yet* of it.
+**Done when** the pair clear of the arc leaves nothing open over each of those boxes. The
+row is `crates/profile/src/validate.rs`, `an_ellipse_arcs_pair_leaves_one_answer`.

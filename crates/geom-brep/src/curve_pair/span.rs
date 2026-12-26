@@ -2178,6 +2178,22 @@ impl<'a, T: Decide> Span<'a, T> {
         }
     }
 
+    /// **An end of the span as its side of a meeting**: that end, with no
+    /// distance from it read. An arc that all but closes has its other end
+    /// there too, and a point at both is the start, as [`Self::read`] has it:
+    /// the stop is the start where the chord between them reads zero. A chord
+    /// left undecided stays on the record.
+    pub(super) fn own_end(&self, which: SpanEnd, band: Band) -> Hit<T> {
+        if which == SpanEnd::Stop {
+            let chord = Margin::norm3(self.ends.1 - self.ends.0);
+            let read = decide_reported(SpanRead::EndChord, chord, band);
+            if read.is_ok_and(|read| read.sign == Sign::Zero) {
+                return Hit::End(SpanEnd::Start);
+            }
+        }
+        Hit::End(which)
+    }
+
     /// **Whether `q` is on the span**, as a side of a meeting: [`Self::read`]
     /// as a [`Hit`], `None` off the span.
     ///

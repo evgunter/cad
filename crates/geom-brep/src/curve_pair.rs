@@ -673,9 +673,10 @@ fn closed<T: geom::StoresFoot>(
             .push(tangent::meeting((a, b), Root::Own, at, band));
     }
     let ends = pose::end_candidates(a, b, vertices, band);
-    for &c in &ends {
-        found.read(a, b, c, band);
+    for end in &ends {
+        found.read_end(a, b, end, band);
     }
+    let ends = pose::feet(&ends);
     let conics = matches!(
         arm,
         Arm::CircleCircle | Arm::EllipseCircle | Arm::CircleEllipse | Arm::EllipseEllipse
@@ -1463,8 +1464,8 @@ impl<T: geom_core::Real> Default for Found<T> {
 
 impl<T: Decide> Found<T> {
     /// **`c` read on both spans at its own point**, unless it is ringed:
-    /// a candidate whose point speaks for itself (an end, a witness, an
-    /// exact root), read by [`Span::contact`] on each span. A candidate
+    /// a candidate whose point speaks for itself (a witness, an exact root),
+    /// read by [`Span::contact`] on each span. A candidate
     /// with a window is a polished pair, read as that pair
     /// ([`Self::read_pair`], [`Self::read_posed`]); handed here it is a
     /// desync, held at its point.
@@ -1487,6 +1488,31 @@ impl<T: Decide> Found<T> {
             },
             band,
         );
+    }
+
+    /// **An end of one span read on the other**, unless it is ringed. On its
+    /// own span it is that end, with no distance read ([`Span::own_end`]).
+    fn read_end(
+        &mut self,
+        a: &Span<'_, T>,
+        b: &Span<'_, T>,
+        &pose::EndCandidate { of_second, end, at }: &pose::EndCandidate<T>,
+        band: Band,
+    ) where
+        T: geom::StoresFoot,
+    {
+        let read = || {
+            let contact = |span: &Span<'_, T>, near| {
+                let read = span.contact(at.point, near, band);
+                read.map_err(|r| r.refused())
+            };
+            if of_second {
+                both(contact(a, at.ta), Ok(Some(b.own_end(end, band))))
+            } else {
+                both(Ok(Some(a.own_end(end, band))), contact(b, at.tb))
+            }
+        };
+        self.offer((a, b), (at.point, at.root), read, band);
     }
 
     /// **A root of two curves given in one plane, settled by its place on

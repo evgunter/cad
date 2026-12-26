@@ -255,7 +255,8 @@ fn two_ends_apart_in_one_ring_refuse_on_the_one_in_the_gap() {
 /// escalations, or lies where the gap is. Boxed from just past the escalation
 /// to ten times that, the arc's middle may lie farther from the line's than
 /// the two ends are apart, as far as the enclosures tell. Red where that is
-/// read as a run along the arc.
+/// read as a run along the arc. The two meet at the line's end alone there, as
+/// at every member.
 #[test]
 fn a_gap_is_read_over_a_box_and_an_open_one_joins_nothing() {
     let f = <Interval as geom_core::Real>::from_f64;
@@ -293,7 +294,7 @@ fn a_gap_is_read_over_a_box_and_an_open_one_joins_nothing() {
         assert_eq!(read((lo, hi), true), ([Some(2); 2], false), "from {lo}");
         assert_eq!(read((lo, hi), false), ([Some(1); 2], true), "from {lo}");
     }
-    assert_eq!(read((1.2, 12.0), false), ([None; 2], false), "left open");
+    assert_eq!(read((1.2, 12.0), false), ([Some(1); 2], false), "left open");
 }
 
 /// A circle or a line that touches the circle of radius `R` about the origin
