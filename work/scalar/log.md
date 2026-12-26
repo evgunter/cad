@@ -4226,3 +4226,24 @@ build and takes ten seconds.
   `977a256b551` to `1659bda4d4d`. The bend at `Sym` passes at `35697501fcb`
   and fails at `081c7f8928d`, eleven merges on. The skew prism fails, by the
   seed that showed it, at every merge tried so far, so it is older.
+
+### 2026-12-26 04:51Z: PRs 11299 and 11305 are in, and two more reds of ours have a cause (SCALAR orchestrator)
+
+- **PR 11305 merged at 04:47Z** (`42a4d5245da`). The sound unions that PR 11129
+  refused build again, and two slow rows of `sweep` with them. Its next unit,
+  a face read at a point from every cell of it there, is started.
+- **PR 11299 merged at 04:50Z** (`def62353aca`), the last of the sites that took
+  a definite answer from the side that a bound does not show. Its review found
+  no wrong "closes" that main did not have. It found one that main has: a joint
+  closes on a net whose sides agree in points and not in weights, 0.25 m apart.
+  That is on PCERT's row, and a body with it is being tried.
+- **PR 11092 broke two slow rows**, bisected here to its merge (`bf58c776d29`).
+  A torus whose groove only touches it along a parallel is refused
+  (`SeamRegionCoverUnresolved`): the region's boundary is two coincident
+  circles with nothing between, and the census asked which side of it the
+  region lies on. The mend counts by the sum there. The other is the bend at
+  `Sym` ± 1e-6, in check 7's reading of one face, and is not the same fault.
+- **The skew prism** broke between `e523e10cd66` and `6d988e2e3f0`, six merges,
+  none of them SCALAR's.
+- PR 11319's code is settled and read. A trough on the plane is held where an
+  end of its edge is, so no run along the edge is certified for it.
