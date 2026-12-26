@@ -290,6 +290,10 @@ face's own loop"; N5).
   seam cannot declare a cusp, so the walk starts at another joint, and a loop
   whose joints are all cusps refuses. No answer reads where the walk starts.
 
+- **Offers.** Where a side is divided, a selection of its old wall refuses and
+  is offered the walls off the side's parts. N5 offers a face only a merge or
+  an undivided parent today, so this is the unit's to add.
+
 **Checks for the lane.** A mirrored body upstream reverses the walk, which
 swaps the two corners of a two-sided loop unless the mirror marks its names
 (N1, *Not yet*). The profile's memo key has to feel its pieces' edge names.
