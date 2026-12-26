@@ -7,6 +7,7 @@ opened: 2026-12-23
 priority: P1
 cost: H
 branch: newverbs/draft-curved-neighbour
+pr: 11527
 ---
 
 `topo::draft_faces` served a plane wall whose every neighbour, at an edge
