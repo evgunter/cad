@@ -138,7 +138,7 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Tol};
 use super::ops::{Descendants, describe_minted_edges};
 use super::{BooleanError, Cell};
 use crate::body::Body;
-use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
+use crate::entity::{EdgeKey, EntityId, HalfEdgeKey, VertexKey};
 use crate::geometry::PointKey;
 use crate::live::proven;
 use crate::readback::edge_sides_of;

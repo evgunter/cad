@@ -852,8 +852,12 @@ impl<T: Decide> Body<T> {
             .iter()
             .map(|(edge, curve)| (*edge, curve))
             .collect();
-        let mut rows =
-            self.description_rows(&curves, |body| Ok(body.kev_loops_after(&plan)), tol)?;
+        let mut rows = self.description_rows(
+            &curves,
+            Some((plan.w, plan.v)),
+            |body| Ok(body.kev_loops_after(&plan)),
+            tol,
+        )?;
         rows.extend(self.kev_released_rows(&plan, &curves, Some(tol))?);
         let result = self.kev_execute(plan);
         // Every listed edge is a merged member, and no merged member is

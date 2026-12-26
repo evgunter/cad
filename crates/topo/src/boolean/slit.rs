@@ -2367,7 +2367,7 @@ fn chart_crosses<T: crate::props::AtRestPolicy>(
     route.implemented
         && route.door == geom_brep::curve_face::Door::SplineFace
         && matches!(
-            T::spline_chart_meetings(carrier, (t0.min(t1), t0.max(t1)), chart, band),
+            T::spline_chart_meetings(carrier, (t0.min(t1), t0.max(t1)), chart, band, None),
             Some(Ok(_))
         )
 }

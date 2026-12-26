@@ -5661,8 +5661,8 @@ class Workspace:
         self,
         doc: Doc,
         *,
+        missing: Literal["refuse", "keep"],
         from_: Workspace | Sequence[Workspace] | None = None,
-        missing: Literal["refuse", "keep"] = "refuse",
     ) -> str:
         """Write `doc` into the store as a new `{id}.pncad` and answer
         its path. An id the store already holds refuses
@@ -5676,21 +5676,21 @@ class Workspace:
         the store that holds them named: created first with none
         named, it refuses `not_held` for the first part it pins.
 
-        `missing="keep"` saves anyway: a pinned version nothing holds
-        is left not held, as it already was, so resolving it still
-        refuses — `not_held` where the store has a head of that
-        document, `unknown_id` where it holds nothing of it — and
-        every version the store or a source holds is kept as before. Every write door takes `from_` and
-        `missing`, no source and `"refuse"` by default. Raises
-        WorkspaceError, typed."""
+        `missing` is required, and says what to do about such a
+        version: `"refuse"` writes nothing, and `"keep"` saves anyway.
+        A pinned version nothing holds is then left not held, as it
+        already was, so resolving it still refuses — `not_held` where
+        the store has a head of that document, `unknown_id` where it
+        holds nothing of it — and every version the store or a source
+        holds is kept as before. Raises WorkspaceError, typed."""
 
     def resave(
         self,
         doc: Doc,
         *,
         replaces: ContentPin | Literal["overwrite"],
+        missing: Literal["refuse", "keep"],
         from_: Workspace | Sequence[Workspace] | None = None,
-        missing: Literal["refuse", "keep"] = "refuse",
     ) -> str:
         """Rewrite an EXISTING document's head with `doc`'s current
         state, keeping its path, and answer that path. Never creates:
@@ -5701,7 +5701,11 @@ class Workspace:
         replaces (`current_pin(id)` when it was read), or
         `"overwrite"`. Another head there refuses (`head_moved`,
         `wanted` the head named, `found` the one there) and nothing is
-        written. `from_` and `missing` are as `create` reads them.
+        written.
+
+        `missing` is required, as at `create`: where a pinned version
+        is held nowhere, `"refuse"` writes nothing and `"keep"` saves
+        anyway, leaving it not held. `from_` is as `create` reads it.
         Raises WorkspaceError, typed."""
 
     def save_at(
@@ -5710,8 +5714,8 @@ class Workspace:
         target: str,
         *,
         replaces: ContentPin | Literal["overwrite"],
+        missing: Literal["refuse", "keep"],
         from_: Workspace | Sequence[Workspace] | None = None,
-        missing: Literal["refuse", "keep"] = "refuse",
     ) -> str:
         """Save `doc` at `target`, a save file of this store, and
         answer its path — the ordinary "save at path", the FIRST of
@@ -5745,7 +5749,9 @@ class Workspace:
         different root is a different store, and copying a document
         between stores is not this door.
 
-        `from_` and `missing` are as `create` reads them.
+        `missing` is required, as at `create`: where a pinned version
+        is held nowhere, `"refuse"` writes nothing and `"keep"` saves
+        anyway, leaving it not held. `from_` is as `create` reads it.
 
         Raises WorkspaceError, typed."""
 
@@ -5754,8 +5760,8 @@ class Workspace:
         doc: Doc,
         target: str,
         *,
+        missing: Literal["refuse", "keep"],
         from_: Workspace | Sequence[Workspace] | None = None,
-        missing: Literal["refuse", "keep"] = "refuse",
     ) -> tuple[str, str]:
         """Save `doc` AS A NEW DOCUMENT — the same content under a
         fresh random identity, at `target` (a save file of this store,
@@ -5775,8 +5781,11 @@ class Workspace:
         differ, in the `id:` header line and the snapshot's own id.
 
         `doc` is not modified: its identity is the caller's value and
-        the fresh one is answered here. `from_` and `missing` are as
-        `create` reads them.
+        the fresh one is answered here.
+
+        `missing` is required, as at `create`: where a pinned version
+        is held nowhere, `"refuse"` writes nothing and `"keep"` saves
+        anyway, leaving it not held. `from_` is as `create` reads it.
 
         Raises WorkspaceError, typed."""
 
@@ -6174,7 +6183,10 @@ def carried(node: NodeId, read: Var, inner: str) -> str:
 
 class MassProperties:
     """Volume in m^3 and area in m^2 — dimensions outside D6's closed
-    set, so they cross as canonical-unit floats."""
+    set, so they cross as canonical-unit floats. Each is the middle of
+    an enclosure whose half-width is the pad beside it, and the true
+    value is within the two up to floating-point rounding. The repr
+    shows both: `volume=9.0 ± 0.0 m^3`."""
 
     @property
     def volume(self) -> float: ...

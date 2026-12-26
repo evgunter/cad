@@ -2,10 +2,11 @@
 id: no-row-re-points-a-name-from-one-pick-to-another-over-a-prior
 kind: issue
 title: No test re-points a name from one pick to another over a prior evaluation, the case where a pick's path was left out of the reader's key
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P2
 cost: E
+branch: doctail/re-pointed-pick
 ---
 
 A pick's path decides which piece of a copy its reader gets, and no

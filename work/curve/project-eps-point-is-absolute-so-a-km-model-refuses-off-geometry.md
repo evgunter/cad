@@ -10,7 +10,7 @@ cost: M
 ---
 
 
-(SSI measurement lane, from `work/ssiedge/plane-nurbs-certificate-bound-does-not-refine-with-eps.md`,
+(SSI measurement lane, from `work/ssi/plane-nurbs-certificate-bound-does-not-refine-with-eps.md`,
 2026-10-01. Measured.)
 
 `crates/geom/src/projection_policy.rs`'s `PROJECT_EPS_POINT` = 1e-13 m
@@ -57,7 +57,7 @@ is this one.
   through limb 1's certified feet (`crates/geom-brep/src/ssi/certify.rs:644`,
   `NurbsSurface::project_from_seed`): the strip loft and the translated
   arc prism (3 rows in the other designer's run; also listed in
-  `work/ssiedge/plane-nurbs-certificate-refuses-at-rest-rows-of-lofts-and-sweeps.md`).
+  `work/ssi/plane-nurbs-certificate-refuses-at-rest-rows-of-lofts-and-sweeps.md`).
 - A foot coincident to ~1e-13 m is four orders inside ε. The Newton
   loop (`crates/geom/src/surfaces/projection.rs`) accepts it only at
   `dist <= PROJECT_EPS_POINT` (1e-13, `crates/geom/src/projection_policy.rs:137`)
