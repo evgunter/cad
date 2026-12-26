@@ -291,7 +291,7 @@
 //! **Where the pair's ends met already, the stage is not read**, since no
 //! bound can reach `e`. So two spans that share an end still escalate on a
 //! near touch of their carriers that neither holds. *Not yet*:
-//! `work/planar/two-spans-that-share-an-end-escalate-on-a-near-touch-neither-holds.md`.
+//! `work/cpair/two-spans-that-share-an-end-escalate-on-a-near-touch-neither-holds.md`.
 //!
 //! # A first harmonic's roots, and a double root
 //!
@@ -3246,7 +3246,7 @@ enum Coplanar {
 /// ([`nearer_by_belly`]'s docs); on a near-coplanar pair, whose swing is
 /// about that parting, a pair of extremes from the two models is off by
 /// as much as the swing, and its roots with it
-/// (`work/conic/a-conics-belly-and-height-read-two-models-at-f64.md`).
+/// (`work/curve/a-conics-belly-and-height-read-two-models-at-f64.md`).
 struct Over<T: geom_core::Real> {
     h: ConicPoly<T>,
     level: T,
@@ -3752,7 +3752,7 @@ pub(crate) fn ends_as<N: geom_core::decision::Names, T: Decide>(
 /// one plane.
 #[expect(
     clippy::disallowed_methods,
-    reason = "two circles' centres, which circles store: a circle's datum (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "two circles' centres, which circles store: a circle's datum (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn coplanar_circles<T: Decide>(
     ka: &dyn Conic<T>,
@@ -3993,7 +3993,7 @@ fn coplanar_ellipses<T: Decide>(
 /// `0.36(K − 1)ε`, at any K. A reader turns `F` into a length through its
 /// gradient or through `D ≤ L·|F|`, which is loose by the factor that
 /// scales its rounding
-/// (`work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`).
+/// (`work/curve/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`).
 /// A reading over a piece takes the jet at its middle and
 /// [`Level::fourth`] for Taylor's remainder, a bound that needs no
 /// precision.

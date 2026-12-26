@@ -732,7 +732,7 @@ mod far_clear_rows {
     /// - **`placed`.** Among the wrong clears, `placed` counts those whose
     ///   exact belly lies within the band's zero: there the touch is
     ///   dropped by the carrier walk
-    ///   (`work/conic/a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre.md`),
+    ///   (`work/curve/a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre.md`),
     ///   not by the belly.
     fn far_segment_clears(far: f64) -> (usize, usize, usize) {
         let band = Band::linear_at(geom_core::Tol::witness(), 1e-12).unwrap();

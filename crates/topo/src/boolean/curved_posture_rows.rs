@@ -569,12 +569,9 @@ fn a_refused_window_is_read_alike_by_both_maps() {
         pose: "a row's pose",
     });
     let edge = |why| {
-        super::crossing_refused(
-            why,
-            (&ring(), super::EdgeEnds::unnamed()),
-            &cone,
-            &|_, _| Err(frontier()),
-        )
+        super::crossing_refused(why, (&ring(), super::EdgeEnds::unnamed()), &cone, &|_| {
+            Err(frontier())
+        })
     };
     assert!(
         matches!(edge(apex_in_zero_band), Ok(Verdict::AtApex)),

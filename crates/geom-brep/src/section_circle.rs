@@ -1,6 +1,7 @@
-//! **The section circle two tube walls share** where one leg of a pipe
-//! runs into the next: a cylinder against a ring torus, or two ring tori,
-//! joined along a meridian circle of each.
+//! **The section circle two walls of a pipe share** where one leg runs into
+//! the next, a cylinder against a ring torus or two ring tori joined along a
+//! meridian circle of each, or where a bend runs into a taper, a ball or a
+//! flare about its line.
 //!
 //! A cylinder and a ring torus are each a tube of one radius about a
 //! *spine*, the cylinder's axis or the circle of the torus's tube
@@ -11,7 +12,10 @@
 //! [`section_circle_at`] where a place is stated). A cone whose axis touches a
 //! bend's spine where it is as wide as the tube shares the circle too, and
 //! crosses the bend along it; so does a ball whose centre a tangent of the
-//! spine passes ([`crossing_section_circles`]).
+//! spine passes. A second torus whose *axis* touches the bend's spine is a
+//! flare or a bulb about it: it crosses the bend along the circle too, or is
+//! tangent to it there where the circle is the innermost or the outermost of
+//! the flare's parallels ([`joint_section_circles`]).
 //!
 //! **A tangent circle says nothing of sides.** Past it the walls part at second
 //! order by the difference of their spines' curvatures, to opposite sides
@@ -39,6 +43,9 @@ geom_core::decisions! {
         /// A ball's centre is outside a torus's spine, where the spine's
         /// tangents reach.
         OutsideSpine,
+        /// A flare is tangent to the bend along the circle: its wall need not
+        /// move to be so.
+        FlareTouch,
         /// The bend's section circle, where the other wall's spine, its axis
         /// or a tangent through its centre touches the bend's, is on that
         /// wall.
@@ -93,7 +100,7 @@ impl<T: Real> Section<T> {
 }
 
 /// **A circle that two walls share if they share any there**
-/// ([`crossing_section_circles`], [`section_circle_at`]): a section circle of
+/// ([`joint_section_circles`], [`section_circle_at`]): a section circle of
 /// the bend, placed and not yet read. A reader that holds an edge asks first
 /// whether the edge lies on it, so that a pair in the band refuses no edge
 /// that runs elsewhere, and only then whether the walls share it
@@ -103,9 +110,32 @@ pub struct PlacedCircle<T: Real> {
     circle: Curve3<T>,
     /// How far any point of it stands off the other wall, at most.
     miss: T,
-    /// How far outside the spine the line that places it passes, where that
-    /// is a tangent through a point: there is none inside.
-    outside: Option<T>,
+    meets: Meets<T>,
+}
+
+/// What is asked of the walls beside a [`PlacedCircle`], and how they meet
+/// along it.
+#[derive(Clone, Copy, Debug)]
+enum Meets<T> {
+    /// Two legs of a pipe, tangent along any circle that they share.
+    Leg,
+    /// A taper, which leans out of the circle's plane.
+    Taper,
+    /// A ball, and how far it stands outside the spine: a tangent of the
+    /// spine passes its centre from outside alone.
+    Ball { outside: T },
+    /// A flare, and the least that its wall would move, along its axis or
+    /// turned at the circle, to be tangent to the bend there.
+    Flare { off_touch: T },
+}
+
+/// How two walls meet along a circle that they share.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CircleMeeting {
+    /// They are tangent all along it.
+    Touching,
+    /// They cross along it, at one angle.
+    Crossing,
 }
 
 impl<T: Real> PlacedCircle<T> {
@@ -115,29 +145,38 @@ impl<T: Real> PlacedCircle<T> {
         &self.circle
     }
 
-    /// The circle where both walls hold it; `None` where they do not.
+    /// The circle where both walls hold it, and how they meet there; `None`
+    /// where they do not hold it.
     ///
     /// # Errors
     ///
     /// A reading in the band.
-    pub fn shared(self, band: Band) -> Result<Option<Curve3<T>>, Indeterminate>
+    pub fn shared(self, band: Band) -> Result<Option<(Curve3<T>, CircleMeeting)>, Indeterminate>
     where
         T: Decide,
     {
-        if let Some(outside) = self.outside {
-            match decide(SectionCircleRead::OutsideSpine, Margin::of(outside), band)
-                .map_err(|e| e.erased())?
-            {
-                Sign::Positive => {}
-                Sign::Zero | Sign::Negative => return Ok(None),
-            }
-        }
-        match decide(SectionCircleRead::Circles, Margin::of(self.miss), band)
-            .map_err(|e| e.erased())?
+        let read = |reading: SectionCircleRead, x: T| -> Result<Sign, Indeterminate> {
+            decide(reading, Margin::of(x), band).map_err(|e| e.erased())
+        };
+        if let Meets::Ball { outside } = self.meets
+            && read(SectionCircleRead::OutsideSpine, outside)? != Sign::Positive
         {
-            Sign::Zero => Ok(Some(self.circle)),
-            Sign::Positive | Sign::Negative => Ok(None),
+            return Ok(None);
         }
+        if read(SectionCircleRead::Circles, self.miss)? != Sign::Zero {
+            return Ok(None);
+        }
+        let touching = match self.meets {
+            Meets::Leg => true,
+            Meets::Taper | Meets::Ball { .. } => false,
+            Meets::Flare { off_touch } => read(SectionCircleRead::FlareTouch, off_touch)?.is_zero(),
+        };
+        let meeting = if touching {
+            CircleMeeting::Touching
+        } else {
+            CircleMeeting::Crossing
+        };
+        Ok(Some((self.circle, meeting)))
     }
 }
 
@@ -259,7 +298,10 @@ impl<T: Real> Bend<T> {
         Some(PlacedCircle {
             circle: self.circle(origin + center, UnitVec3::along(along)),
             miss,
-            outside: None,
+            meets: match wall {
+                Surface::Cone { .. } => Meets::Taper,
+                _ => Meets::Leg,
+            },
         })
     }
 
@@ -275,6 +317,7 @@ impl<T: Real> Bend<T> {
     {
         self.placed(wall, places)
             .map_or(Ok(None), |circle| circle.shared(band))
+            .map(|shared| shared.map(|(circle, _)| circle))
     }
 }
 
@@ -370,23 +413,26 @@ pub fn section_circle_at<T: Real>(
     bend.placed(other, [bend.section(p)])
 }
 
-/// **The section circles a ring torus and a cone or a sphere may cross
-/// along**, in either order, where a taper or a ball runs into a bend; none
-/// for any other two kinds. Each is placed and not read: whether the walls
-/// share it is [`PlacedCircle::shared`]'s to answer. The line that
-/// touches the torus's spine at the circle's centre is the cone's axis, or
-/// runs through the ball's centre, and the cone or the ball is as wide as
-/// the tube there. A cone shares at most one circle, on either nappe; a
-/// ball at most two, one to each side of its centre. A cone's is read and
-/// built as a cylinder's in [`shared_section_circle`], with the cone's width
-/// at the touch for the cylinder's; a ball's by the ball's width there and
-/// how far its centre stands out of the spine's plane.
+/// **The section circles a ring torus and a cone, a sphere or another ring
+/// torus may meet along**, in either order, where a taper, a ball or a flare
+/// runs into a bend; none for any other two kinds. Each is placed and not
+/// read: whether the walls share it, and whether they touch or cross there, is
+/// [`PlacedCircle::shared`]'s to answer. The line that touches the bend's
+/// spine at the circle's centre is the cone's or the flare's axis, or runs
+/// through the ball's centre, and the other wall is as wide as the tube there.
+/// A cone shares at most one circle, on either nappe; a ball at most two, one
+/// to each side of its centre; two tori at most two, since each may be the
+/// other's flare. A cone's is read and built as a cylinder's in
+/// [`shared_section_circle`], with the cone's width at the touch for the
+/// cylinder's; a ball's by the ball's width there and how far its centre
+/// stands out of the spine's plane; a flare's by how far its wall stands off
+/// the circle.
 ///
-/// The walls cross along a circle at one angle all the way round, since the
+/// The walls meet along a circle at one angle all the way round, since the
 /// tube's normal lies in the circle's plane and the other wall's leans out
-/// of it by that angle. So no other part of the pair's section meets the
-/// circle, but **there may be other parts**: each is one component and
-/// never the section. A ball of the tube's own radius centred on the spine
+/// of it by that angle. So no other part of the pair's section meets one that
+/// they cross along, but **there may be other parts**: each is one component
+/// and never the section. A ball of the tube's own radius centred on the spine
 /// is tangent to the tube and shares none here. Nor does a ball centred `s`
 /// from its circle's centre along the tangent, where that is so short that
 /// the centre stands no further outside the spine than ε (`s` under about
@@ -394,7 +440,7 @@ pub fn section_circle_at<T: Real>(
 /// spine by about `ring·ε/s`, many times ε, so the pair does not say where
 /// they are.
 #[must_use]
-pub fn crossing_section_circles<T: Real>(a: &Surface<T>, b: &Surface<T>) -> Vec<PlacedCircle<T>> {
+pub fn joint_section_circles<T: Real>(a: &Surface<T>, b: &Surface<T>) -> Vec<PlacedCircle<T>> {
     let Some((bend, other)) = Bend::first(a, b) else {
         return Vec::new();
     };
@@ -404,8 +450,46 @@ pub fn crossing_section_circles<T: Real>(a: &Surface<T>, b: &Surface<T>) -> Vec<
             .into_iter()
             .collect(),
         Surface::Sphere { frame, radius } => balls(&bend, frame.origin(), radius.get()).to_vec(),
-        _ => Vec::new(),
+        _ => Bend::of(other).map_or_else(Vec::new, |other| flares(&bend, &other)),
     }
+}
+
+/// The circles two ring tori may share as a bend and a flare, either the
+/// bend: its sections at the two points where its spine runs along the
+/// other's axis.
+fn flares<T: Real>(a: &Bend<T>, b: &Bend<T>) -> Vec<PlacedCircle<T>> {
+    [(a, b), (b, a)]
+        .into_iter()
+        .flat_map(|(bend, flare)| {
+            bend.ends(flare.axis).map(|own| {
+                let height = (own.center - flare.center).dot(flare.axis);
+                // In a plane through the flare's axis the wall is a circle
+                // about the flare's spine, and this is how far the rim is off
+                // it. It stands for a difference of radii in the miss.
+                let off_wall =
+                    ((own.radius - flare.ring).powi(2) + height.powi(2)).sqrt() - flare.tube.get();
+                let wall = Section {
+                    center: flare.center + flare.axis * height,
+                    along: flare.axis,
+                    radius: own.radius + off_wall,
+                };
+                // The wall runs along the axis in the flare's centre plane, so
+                // sliding it by the height makes the two tangent; and so does
+                // turning it by its slope, which moves the rim by as much of
+                // the bend's radius. On a flare much larger than the pipe the
+                // height is far more than ε where the slope is nothing.
+                let slide = height.abs();
+                let turn = slide * own.radius / flare.tube.get();
+                PlacedCircle {
+                    circle: bend.circle(own.center, UnitVec3::squared(own.along)),
+                    miss: own.miss(&wall),
+                    meets: Meets::Flare {
+                        off_touch: (turn - slide).select_le_zero(turn, slide),
+                    },
+                }
+            })
+        })
+        .collect()
 }
 
 /// The circles a bend may share with a ball: at each of the two points of
@@ -433,7 +517,9 @@ fn balls<T: Real>(bend: &Bend<T>, center: Point3<T>, radius: T) -> [PlacedCircle
                 UnitVec3::along(bend.axis.cross(radial)),
             ),
             miss: off,
-            outside: Some(reach - bend.ring),
+            meets: Meets::Ball {
+                outside: reach - bend.ring,
+            },
         }
     })
 }
@@ -586,12 +672,23 @@ mod tests {
         }
     }
 
-    /// The circles that both walls are read to hold.
+    /// The circles that both walls are read to hold, and to cross along.
     fn shared(a: &Surface<f64>, b: &Surface<f64>) -> Result<Vec<Curve3<f64>>, Indeterminate> {
-        crossing_section_circles(a, b)
+        joint_section_circles(a, b)
             .into_iter()
             .filter_map(|circle| circle.shared(band()).transpose())
+            .map(|shared| {
+                shared.map(|(circle, meeting)| {
+                    assert_eq!(meeting, CircleMeeting::Crossing);
+                    circle
+                })
+            })
             .collect()
+    }
+
+    /// How far `p` stands off `wall`.
+    fn off(wall: &Surface<f64>, p: Point3<f64>) -> f64 {
+        crate::implicit_residual(wall, p) / crate::implicit_gradient(wall, p).norm()
     }
 
     /// A cone off the section circle in any way is not read as holding it:
@@ -663,10 +760,7 @@ mod tests {
                 for circle in &circles {
                     for i in 0..8 {
                         let p = circle.eval(f64::from(i));
-                        for (wall, off) in [("bend", &bend), ("ball", &ball)].map(|(name, wall)| {
-                            let n = crate::implicit_gradient(wall, p);
-                            (name, crate::implicit_residual(wall, p) / n.norm())
-                        }) {
+                        for (wall, off) in [("bend", off(&bend, p)), ("ball", off(&ball, p))] {
                             assert!(off.abs() < 1e-12, "{s}: {off:e} off the {wall}");
                         }
                     }
@@ -699,6 +793,118 @@ mod tests {
                 circles.is_ok_and(|c| c.is_empty()),
                 "{s:e} from its circles"
             );
+        }
+    }
+
+    /// The centre of every circle that the walls share, on both to rounding,
+    /// and how they meet there.
+    fn read(a: &Surface<f64>, b: &Surface<f64>) -> Vec<(Point3<f64>, CircleMeeting)> {
+        joint_section_circles(a, b)
+            .into_iter()
+            .filter_map(|circle| circle.shared(band()).expect("read"))
+            .map(|(circle, meeting)| {
+                for i in 0..8 {
+                    for wall in [a, b] {
+                        let off = off(wall, circle.eval(f64::from(i)));
+                        assert!(off.abs() < 1e-13, "{off:e} off a wall");
+                    }
+                }
+                let Curve3::Circle(circle) = circle else {
+                    panic!("{circle:?}");
+                };
+                (circle.frame().origin(), meeting)
+            })
+            .collect()
+    }
+
+    /// **A flare meets a bend along the bend's section**, touching it at the
+    /// flare's waist or round its outside and crossing it anywhere else; two
+    /// rings that are each the other's flare touch along two.
+    #[test]
+    fn a_bend_and_a_flare_meet_along_the_section() {
+        use CircleMeeting::{Crossing, Touching};
+        let e = band().zero();
+        let at = v(3.0, -2.0, 0.5);
+        let z = Vec3::unit_z();
+        let bend = bend(at, 1.0, 2.0);
+        // `height` along the pipe from the flare's centre plane to the bend.
+        for (name, ring, tube, height, meets) in [
+            ("waist", 0.35, 0.1, 0.0, Touching),
+            ("outside", 0.15, 0.1, 0.0, Touching),
+            ("waist, sloped", 0.33, 0.1, 0.06, Crossing),
+            ("outside, sloped", 0.19, 0.1, -0.08, Crossing),
+        ] {
+            let flare = torus(at - z * height, z, ring, tube);
+            for (a, b) in [(&bend, &flare), (&flare, &bend)] {
+                let circles = read(a, b);
+                let [(center, meeting)] = circles[..] else {
+                    panic!("{name}: {circles:?}");
+                };
+                assert_eq!(meeting, meets, "{name}");
+                let miss = (center - Point3::origin() - at).norm();
+                assert!(miss < 1e-13, "{name}: {miss:e} off the joint");
+                assert!(
+                    matches!(shared_section_circle(a, b, band()), Ok(None)),
+                    "{name}"
+                );
+            }
+        }
+        for (flare, asked) in [
+            (
+                torus(at, z, 0.35 + 3.0 * e, 0.1),
+                SectionCircleRead::Circles,
+            ),
+            (
+                torus(at + z.cross(v(1.0, 0.0, 0.0)) * (3.0 * e), z, 0.35, 0.1),
+                SectionCircleRead::Circles,
+            ),
+            (
+                torus(at + z * (3.0 * e), z, 0.35, 0.1),
+                SectionCircleRead::FlareTouch,
+            ),
+        ] {
+            let undecided: Vec<_> = joint_section_circles(&bend, &flare)
+                .into_iter()
+                .filter_map(|circle| circle.shared(band()).err())
+                .map(|undecided| undecided.predicate)
+                .collect();
+            assert_eq!(undecided, [Some(asked.erased())], "{flare:?}");
+        }
+        // Each ring's spine passes through the other's centre.
+        let o = v(0.0, 0.0, 0.0);
+        let (one, other) = (
+            torus(o, Vec3::unit_y(), 1.0, 0.5),
+            torus(v(1.0, 0.0, 0.0), z, 1.0, 0.5),
+        );
+        let circles = read(&one, &other);
+        let [(first, Touching), (second, Touching)] = circles[..] else {
+            panic!("{circles:?}");
+        };
+        assert!((first.distance(second) - 1.0).abs() < 1e-13);
+    }
+
+    /// **A flare touches the bend where the least move of its wall that makes
+    /// them tangent is within ε**: on one far larger than the pipe that is a
+    /// turn of its wall at the rim, and the circle may stand many ε off the
+    /// flare's centre plane.
+    #[test]
+    fn a_flare_far_larger_than_the_pipe_touches_off_its_centre_plane() {
+        let e = band().zero();
+        let (at, z) = (v(0.0, 0.0, 0.0), Vec3::unit_z());
+        let bend = bend(at, 1.0, 2.0);
+        for (tube, height, meets) in [
+            (5.0, 10.0, Ok(CircleMeeting::Touching)),
+            (40.0, 100.0, Ok(CircleMeeting::Touching)),
+            (40.0, 500.0, Err(())),
+            (40.0, 5000.0, Ok(CircleMeeting::Crossing)),
+        ] {
+            let flare = torus(at - z * (height * e), z, 0.25 + tube, tube);
+            let met: Vec<_> = joint_section_circles(&bend, &flare)
+                .into_iter()
+                .filter_map(|circle| circle.shared(band()).transpose())
+                .map(|shared| shared.map(|(_, meeting)| meeting).map_err(|_| ()))
+                .collect();
+            assert_eq!(met, [meets], "{height} ε on a flare of {tube}");
         }
     }
 
@@ -799,7 +1005,14 @@ mod tests {
         b: &Surface<f64>,
         p: Point3<f64>,
     ) -> Result<Option<Curve3<f64>>, Indeterminate> {
-        section_circle_at(a, b, p).map_or(Ok(None), |circle| circle.shared(band()))
+        section_circle_at(a, b, p)
+            .map_or(Ok(None), |circle| circle.shared(band()))
+            .map(|shared| {
+                shared.map(|(circle, meeting)| {
+                    assert_eq!(meeting, CircleMeeting::Touching);
+                    circle
+                })
+            })
     }
 
     /// **Rings that are nearly one share a circle wherever the joint is
@@ -893,9 +1106,7 @@ mod tests {
                 let Some(on) = larger else { continue };
                 let on = if on == 1.0 { &small } else { &other };
                 for i in 0..8 {
-                    let p = one.eval(f64::from(i));
-                    let n = crate::implicit_gradient(on, p).norm();
-                    let off = crate::implicit_residual(on, p) / n;
+                    let off = off(on, one.eval(f64::from(i)));
                     assert!(off.abs() < 1e-14, "{name}: {off:e} off the larger ring");
                 }
             }
