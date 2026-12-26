@@ -3899,6 +3899,10 @@ impl Real for Probe {
         f64::nearest_unit(v.map(|x| x.0)).map(Self)
     }
 
+    fn unit_along(v: [Self; 3]) -> [Self; 3] {
+        f64::unit_along(v.map(|x| x.0)).map(Self)
+    }
+
     fn axis_foot(
         at: [Self; 3],
         by: [Self; 3],

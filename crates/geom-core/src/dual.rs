@@ -978,6 +978,17 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         })
     }
 
+    /// The value `T`'s ([`Real::unit_along`]); the derivative the
+    /// quotient's own.
+    fn unit_along(v: [Self; 3]) -> [Self; 3] {
+        let plain = crate::real::plain_unit_along(v);
+        let value = T::unit_along(v.map(|x| x.value));
+        core::array::from_fn(|r| Self {
+            value: value[r],
+            ..plain[r]
+        })
+    }
+
     /// The value `T`'s ([`Real::axis_foot`]); the derivative the plain
     /// formulas' chain rule.
     fn axis_foot(

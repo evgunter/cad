@@ -927,6 +927,34 @@ impl Real for Interval {
         v
     }
 
+    /// Each component's range over the box, found at two corners.
+    fn unit_along(v: [Self; 3]) -> [Self; 3] {
+        let squares = v.map(|x| x.powi(2));
+        let square = squares[0] + squares[1] + squares[2];
+        // Outside these the squares leave the format, or the box may hold
+        // the zero vector.
+        let in_range = |x: f64| (2f64.powi(-1000)..=2f64.powi(1000)).contains(&x);
+        if !(square.is_certified() && in_range(square.0.lo()) && in_range(square.0.hi())) {
+            return crate::real::plain_unit_along(v);
+        }
+        let point = |x: f64| Self::from_bounds(x, x);
+        let at = |x: f64, q: f64| {
+            if x == 0.0 || q == 0.0 {
+                // On its own axis, or square to it: exact.
+                return point(if x == 0.0 { x } else { x.signum() });
+            }
+            point(x) / (point(x).powi(2) + point(q)).sqrt()
+        };
+        core::array::from_fn(|i| {
+            let q = squares[(i + 1) % 3] + squares[(i + 2) % 3];
+            let (ql, qh) = (q.0.lo(), q.0.hi());
+            let (lo, hi) = (v[i].0.lo(), v[i].0.hi());
+            let least = at(lo, if lo < 0.0 { ql } else { qh }).0.lo().max(-1.0);
+            let most = at(hi, if hi > 0.0 { ql } else { qh }).0.hi().min(1.0);
+            Self(DInterval::from_bounds(least, most).with_dec_capped(square.0.decoration()))
+        })
+    }
+
     /// **The exact foot at the inputs' middles, and each input's width once.**
     /// At the middles the exact expansions are enclosed
     /// ([`stated_axis_foot`]), which is the whole reading where every

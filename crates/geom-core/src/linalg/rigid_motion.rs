@@ -417,9 +417,9 @@ mod held {
     /// A frame's three axes, made only by this module's doors.
     #[derive(Debug, Clone, Copy)]
     pub(super) struct Axes<T: Real> {
-        u: UnitVec3<T>,
-        v: UnitVec3<T>,
-        w: UnitVec3<T>,
+        u: Vec3<T>,
+        v: Vec3<T>,
+        w: Vec3<T>,
     }
 
     /// How [`Axes::relabelled`] takes a held axis: as it is, negated,
@@ -433,23 +433,24 @@ mod held {
 
     impl<T: Real> Axes<T> {
         pub(super) fn u(self) -> UnitVec3<T> {
-            self.u
+            UnitVec3::along(self.u)
         }
 
         pub(super) fn v(self) -> UnitVec3<T> {
-            self.v
+            UnitVec3::along(self.v)
         }
 
         pub(super) fn w(self) -> UnitVec3<T> {
-            self.w
+            UnitVec3::along(self.w)
+        }
+
+        /// The three as columns, as they are stored.
+        pub(super) fn columns(self) -> Mat3<T> {
+            Mat3::from_cols(self.u, self.v, self.w)
         }
 
         fn given(u: Vec3<T>, v: Vec3<T>, w: Vec3<T>) -> Self {
-            Self {
-                u: UnitVec3::by_construction(u),
-                v: UnitVec3::by_construction(v),
-                w: UnitVec3::by_construction(w),
-            }
+            Self { u, v, w }
         }
 
         /// **A turn's own columns `m`, no product formed**, taken to the
@@ -494,14 +495,14 @@ mod held {
         /// ([`Real::nearest_unit`]), since the cross product of two
         /// rounded units is not unit to rounding of one.
         pub(super) fn squared(w: Vec3<T>, u: Vec3<T>) -> Self {
-            Self::seamed_about(UnitVec3::squared(w), u)
+            Self::seamed_about(w.normalize(), u)
         }
 
         /// [`Self::squared`] about a unit axis the caller holds, taken to
         /// the unit vector nearest it however it was held
         /// ([`Real::nearest_unit`]).
         pub(super) fn squared_about(w: UnitVec3<T>, u: Vec3<T>) -> Self {
-            Self::seamed_about(over_its_length(w), u)
+            Self::seamed_about(w.get(), u)
         }
 
         /// The frame about `w` whose first axis is the direction `u`,
@@ -509,18 +510,21 @@ mod held {
         /// scalar; at an enclosure scalar `u` encloses it, and is kept.
         pub(super) fn seamed(w: UnitVec3<T>, u: UnitVec3<T>) -> Self {
             match T::WITNESS {
-                Witness::Exact => Self {
-                    u,
-                    v: UnitVec3::cross_of_orthonormal(w, u),
-                    w,
-                },
+                Witness::Exact => {
+                    let (w, u) = (w.get(), u.get());
+                    Self {
+                        u,
+                        v: w.cross(u),
+                        w,
+                    }
+                }
                 Witness::Inexact => Self::squared_about(w, u.get()),
             }
         }
 
-        fn seamed_about(w: UnitVec3<T>, u: Vec3<T>) -> Self {
-            let u = UnitVec3::squared(square_part(w.get(), u));
-            let v = over_its_length(UnitVec3::cross_of_orthonormal(w, u));
+        fn seamed_about(w: Vec3<T>, u: Vec3<T>) -> Self {
+            let u = square_part(w, u).normalize();
+            let v = over_its_length(w.cross(u));
             Self { u, v, w }
         }
 
@@ -537,7 +541,8 @@ mod held {
         /// The frame on two unit axes square to each other, `w` the unit
         /// vector nearest their cross product.
         pub(super) fn crossed(u: UnitVec3<T>, v: UnitVec3<T>) -> Self {
-            let w = over_its_length(UnitVec3::cross_of_orthonormal(u, v));
+            let (u, v) = (u.get(), v.get());
+            let w = over_its_length(u.cross(v));
             Self { u, v, w }
         }
 
@@ -558,7 +563,10 @@ mod held {
         /// these axes.
         pub(super) fn about_at_an_enclosure(self, aim: UnitVec3<T>) -> Self {
             match T::WITNESS {
-                Witness::Exact => Self { w: aim, ..self },
+                Witness::Exact => Self {
+                    w: aim.get(),
+                    ..self
+                },
                 Witness::Inexact => self,
             }
         }
@@ -566,14 +574,14 @@ mod held {
         /// The rows as columns: the inverse turn's axes, the same nine
         /// numbers.
         pub(super) fn transposed(self) -> Self {
-            let m = Mat3::from_cols(self.u.get(), self.v.get(), self.w.get()).transpose();
+            let m = self.columns().transpose();
             Self::given(m.c0, m.c1, m.c2)
         }
 
         /// One of two frames' axes by the sign of `d`, entry by entry
         /// ([`Real::select_le_zero`]).
         pub(super) fn selected(d: T, when_le: Self, when_gt: Self) -> Self {
-            let pick = |a: UnitVec3<T>, b: UnitVec3<T>| Vec3::select(d, a.get(), b.get());
+            let pick = |a: Vec3<T>, b: Vec3<T>| Vec3::select(d, a, b);
             Self::given(
                 pick(when_le.u, when_gt.u),
                 pick(when_le.v, when_gt.v),
@@ -589,9 +597,9 @@ mod held {
                 "a frame's entries mean another thing at another witness kind"
             );
             Axes::given(
-                self.u.get().map(&f),
-                self.v.get().map(&f),
-                self.w.get().map(&f),
+                self.u.map(&f),
+                self.v.map(&f),
+                self.w.map(&f),
             )
         }
 
@@ -601,19 +609,21 @@ mod held {
         where
             T: SpanLocate,
         {
+            let read = |x: T| x.point_value().filter(|x| x.is_finite());
+            let axis = |v: Vec3<T>| Some(Vec3::new(read(v.x)?, read(v.y)?, read(v.z)?));
             Some(Axes {
-                u: self.u.point_value()?,
-                v: self.v.point_value()?,
-                w: self.w.point_value()?,
+                u: axis(self.u)?,
+                v: axis(self.v)?,
+                w: axis(self.w)?,
             })
         }
 
         /// The world axes, `x̂`, `ŷ`, `ẑ` each as written.
         pub(super) fn world() -> Self {
             Self {
-                u: UnitVec3::exact_x(),
-                v: UnitVec3::exact_y(),
-                w: UnitVec3::exact_z(),
+                u: Vec3::unit_x(),
+                v: Vec3::unit_y(),
+                w: Vec3::unit_z(),
             }
         }
 
@@ -624,9 +634,9 @@ mod held {
             assert!(u.0 < 3 && v.0 < 3 && u.0 != v.0, "two distinct world axes");
             let axis = |(k, negative): (usize, bool)| {
                 let e = [
-                    UnitVec3::exact_x(),
-                    UnitVec3::exact_y(),
-                    UnitVec3::exact_z(),
+                    Vec3::unit_x(),
+                    Vec3::unit_y(),
+                    Vec3::unit_z(),
                 ][k];
                 if negative { -e } else { e }
             };
@@ -634,7 +644,7 @@ mod held {
             Self {
                 u,
                 v,
-                w: UnitVec3::cross_of_orthonormal(u, v),
+                w: u.cross(v),
             }
         }
 
@@ -659,7 +669,7 @@ mod held {
             let take = |(k, how): (usize, Signed)| match how {
                 Signed::Kept => axes[k],
                 Signed::Negated => -axes[k],
-                Signed::Difference => UnitVec3::by_construction(Vec3::zero() - axes[k].get()),
+                Signed::Difference => Vec3::zero() - axes[k],
             };
             Self {
                 u: take(picks[0]),
@@ -670,11 +680,7 @@ mod held {
 
         /// Every entry poison.
         pub(super) fn poisoned() -> Self {
-            let p = UnitVec3::by_construction(Vec3::new(
-                crate::poison(),
-                crate::poison(),
-                crate::poison(),
-            ));
+            let p = Vec3::new(crate::poison(), crate::poison(), crate::poison());
             Self { u: p, v: p, w: p }
         }
 
@@ -710,12 +716,12 @@ mod held {
         /// square to it is zero.
         pub(super) fn stated(w: Vec3<f64>, u: Vec3<f64>) -> Option<(Self, usize)> {
             let about =
-                |w: Vec3<f64>, u: Vec3<f64>| Self::given(u, UnitVec3::squared(w.cross(u)).get(), w);
+                |w: Vec3<f64>, u: Vec3<f64>| Self::given(u, w.cross(u).normalize(), w);
             let mut held = about(w, u);
             let mut corrections = 0;
             loop {
-                let w = UnitVec3::squared(held.w.get()).get();
-                let u = UnitVec3::squared(square_part(w, held.u.get())).get();
+                let w = held.w.normalize();
+                let u = square_part(w, held.u).normalize();
                 let corrected = about(w, u);
                 let measured = corrected.off_square();
                 if !measured.is_finite() {
@@ -733,7 +739,7 @@ mod held {
         /// The greatest entry of `|MᵀM − I|`, `M` these axes as columns;
         /// infinite where an entry is not a number.
         fn off_square(self) -> f64 {
-            let [u, v, w] = [self.u, self.v, self.w].map(UnitVec3::get);
+            let Self { u, v, w } = self;
             [
                 u.dot(u) - 1.0,
                 v.dot(v) - 1.0,
@@ -753,15 +759,12 @@ mod held {
         /// entries unchanged, and nothing is squared again.
         pub(super) fn signed_zeros_folded(self) -> Self {
             let folded = Self {
-                u: self.u.signed_zeros_folded(),
-                v: self.v.signed_zeros_folded(),
-                w: self.w.signed_zeros_folded(),
+                u: self.u.map(crate::fold_signed_zero),
+                v: self.v.map(crate::fold_signed_zero),
+                w: self.w.map(crate::fold_signed_zero),
             };
             let entries = |a: Self| {
-                [a.u, a.v, a.w].map(|c| {
-                    let c = c.get();
-                    [c.x, c.y, c.z]
-                })
+                [a.u, a.v, a.w].map(|c| [c.x, c.y, c.z])
             };
             assert!(
                 entries(folded)
@@ -806,10 +809,9 @@ fn stepped<T: Real>(m: Mat3<T>) -> Mat3<T> {
 
 /// The unit vector nearest `v`: `v` over its length at a point scalar
 /// ([`Real::nearest_unit`]).
-fn over_its_length<T: Real>(v: UnitVec3<T>) -> UnitVec3<T> {
-    let v = v.get();
+fn over_its_length<T: Real>(v: Vec3<T>) -> Vec3<T> {
     let [x, y, z] = T::nearest_unit([v.x, v.y, v.z]);
-    UnitVec3::by_construction(Vec3::new(x, y, z))
+    Vec3::new(x, y, z)
 }
 
 /// Whether every entry of `m`'s value channel is exactly `0` or `±1`: for
@@ -1174,7 +1176,7 @@ impl<T: Real> RigidMotion<T> {
     /// The linear part: columns `u`, `v`, `w` ([`Mat3::from_cols`]).
     #[must_use]
     pub fn linear(self) -> Mat3<T> {
-        Mat3::from_cols(self.u().get(), self.v().get(), self.w().get())
+        self.axes.columns()
     }
 
     /// The translation: `origin − Point3::origin()`, componentwise
@@ -1218,7 +1220,7 @@ impl<T: Real> RigidMotion<T> {
     /// its rounding, squared past it, poison past any rounding.
     #[must_use]
     pub fn turn(self, d: UnitVec3<T>) -> UnitVec3<T> {
-        d.through_isometry(self.linear()).0
+        UnitVec3::along(self.linear() * d.stored())
     }
 
     /// **A direction swung in this frame's `w`–`u` plane**: `w·c + u·s`,
@@ -1238,7 +1240,8 @@ impl<T: Real> RigidMotion<T> {
     /// included.
     #[must_use]
     pub fn swing(self, c: T, s: T) -> UnitVec3<T> {
-        UnitVec3::kept_or_squared(self.w().get() * c + self.u().get() * s).0
+        let axes = self.linear();
+        UnitVec3::along(axes.c2 * c + axes.c0 * s)
     }
 
     /// The identity motion: the world xy frame at the coordinate
@@ -1815,10 +1818,8 @@ fn square_part<T: Real>(a: Vec3<T>, x: Vec3<T>) -> Vec3<T> {
 /// the centered form's evaluations run ([`Real::square_frame`]).
 pub(crate) fn squared_columns<T: Real>(w: [T; 3], u: [T; 3]) -> [[T; 3]; 3] {
     let axes = held::Axes::squared(Vec3::new(w[0], w[1], w[2]), Vec3::new(u[0], u[1], u[2]));
-    [axes.u(), axes.v(), axes.w()].map(|d| {
-        let v = d.get();
-        [v.x, v.y, v.z]
-    })
+    let Mat3 { c0, c1, c2 } = axes.columns();
+    [c0, c1, c2].map(|v| [v.x, v.y, v.z])
 }
 
 impl<T: Real> RigidMotion<T> {
@@ -1839,7 +1840,7 @@ impl<T: Real> RigidMotion<T> {
         reason = "the held-stated door's own fallback where no stated read applies (at `f64`, and at a bracket)"
     )]
     pub fn squared_about_stated(origin: Point3<T>, w: UnitVec3<T>, u: Vec3<T>) -> Self {
-        if let Some(stated) = Self::squared_as_stated(w.get(), u) {
+        if let Some(stated) = Self::squared_as_stated(w.stored(), u) {
             return Self { origin, ..stated };
         }
         Self::squared_about(origin, w, u)
@@ -2077,11 +2078,12 @@ impl<T: Real> RigidMotion<T> {
                 axes: self.axes.carried(f),
             }
         } else {
-            let column = |d: UnitVec3<T>| {
-                let c = d.get().map(&f);
+            let column = |c: Vec3<T>| {
+                let c = c.map(&f);
                 [c.x, c.y, c.z]
             };
-            let stated = [column(self.u()), column(self.v()), column(self.w())];
+            let Mat3 { c0, c1, c2 } = self.linear();
+            let stated = [column(c0), column(c1), column(c2)];
             let stated_whole = stated.iter().flatten().all(|x| !x.is_poison());
             match U::enclose_rotation(stated) {
                 Some([u, v, w]) => {

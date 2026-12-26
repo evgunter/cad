@@ -256,6 +256,13 @@ pub enum Witness {
     Inexact,
 }
 
+/// `v/|v|` by the plain formula ([`Vec3::normalize`](crate::Vec3::normalize)):
+/// [`Real::unit_along`] over the reals.
+pub(crate) fn plain_unit_along<T: Real>([x, y, z]: [T; 3]) -> [T; 3] {
+    let d = crate::Vec3::new(x, y, z).normalize();
+    [d.x, d.y, d.z]
+}
+
 /// **The plain formula `(q − o)·n`**, in [`crate::Vec3::dot`]'s order:
 /// the reading a scalar falls back to where its posed one
 /// ([`Real::difference_dot`]) does not apply.
@@ -980,6 +987,21 @@ pub trait Real:
     /// form. There is no default, as for [`Real::difference_dot`].
     #[must_use]
     fn nearest_unit(v: [Self; 3]) -> [Self; 3];
+
+    /// **The unit vector along `v`**, `v/|v|` of a `v` of any length: the
+    /// one read of a stored direction ([`UnitVec3::get`](crate::UnitVec3::get)).
+    /// At a value scalar the plain quotient, read at an exact power of two
+    /// that keeps the squares in the format. At an enclosure each
+    /// component's own range over the box: `x/√(x² + q)`, `q` the other
+    /// two's squares, rises with `x` and is monotone in `q`, so its two
+    /// ends stand at two corners, where the plain quotient would count the
+    /// length's width a second time; a box that may hold the zero vector
+    /// has the plain quotient's unbounded answer. A scalar that carries
+    /// `T`'s value channel computes it through `T`'s own, and its
+    /// derivative or form is the plain quotient's. There is no default, as
+    /// for [`Real::difference_dot`].
+    #[must_use]
+    fn unit_along(v: [Self; 3]) -> [Self; 3];
 
     /// **The offset of the point `at + by` from the axis through `o`
     /// along `k`, and its standing off the cylinder of radius `r` about
@@ -3402,6 +3424,11 @@ impl Real for f64 {
     fn nearest_unit(v: [Self; 3]) -> [Self; 3] {
         let n = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
         v.map(|x| x / n)
+    }
+
+    /// The plain quotient.
+    fn unit_along(v: [Self; 3]) -> [Self; 3] {
+        plain_unit_along(v)
     }
 
     /// The double-double reading where it already holds the belly

@@ -5813,6 +5813,10 @@ impl<T: Real> Real for Sym<T> {
         Self::posed_nearest_unit(v)
     }
 
+    fn unit_along(v: [Self; 3]) -> [Self; 3] {
+        Self::posed_unit_along(v)
+    }
+
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
         Self::posed_quartic(p, q_hat, s)
     }

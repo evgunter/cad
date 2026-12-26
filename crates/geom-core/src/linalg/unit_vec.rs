@@ -396,6 +396,12 @@ impl<T: Real> UnitVec3<T> {
     /// The direction itself, unit.
     #[must_use]
     pub fn get(self) -> Vec3<T> {
+        let [x, y, z] = T::unit_along([self.0.x, self.0.y, self.0.z]);
+        Vec3::new(x, y, z)
+    }
+
+    /// The vector as made, of any length.
+    pub(in crate::linalg) fn stored(self) -> Vec3<T> {
         self.0
     }
 
@@ -407,7 +413,7 @@ impl<T: Real> UnitVec3<T> {
     /// unit — is the type's rather than the caller's.
     #[must_use]
     pub fn orthonormal_basis(self) -> (Vec3<T>, Vec3<T>) {
-        self.0.orthonormal_basis()
+        self.get().orthonormal_basis()
     }
 
     /// **The cross product of an orthonormal pair, which is a witness
@@ -465,8 +471,14 @@ impl<T: Real> UnitVec3<T> {
     /// through until its construction mints it ([`UnitVec3::new`]); a
     /// construction that can decide its direction decides it.
     #[must_use]
+    pub fn along(v: Vec3<T>) -> Self {
+        Self(v)
+    }
+
+    /// PROTOTYPE alias.
+    #[must_use]
     pub fn squared(v: Vec3<T>) -> Self {
-        Self(v.normalize())
+        Self(v)
     }
 
     /// **A test's fixture direction built at `U`**, every component
@@ -489,8 +501,7 @@ impl<T: Real> UnitVec3<T> {
     #[must_use]
     pub(crate) fn walk_by<U: Real>(self, f: impl Fn(T) -> U) -> UnitVec3<U> {
         let v = self.0.map(f);
-        let [x, y, z] = walked_unit::<T, U>([v.x, v.y, v.z]);
-        UnitVec3(Vec3::new(x, y, z))
+        UnitVec3(v)
     }
 
     /// The exact `x̂`, unit as its literal bits at every scalar that
@@ -559,7 +570,7 @@ impl<T: Decide> UnitVec3<T> {
     /// a decided-zero one, [`UnitVec3Error::Escalated`] on an in-band
     /// one.
     pub fn new(v: Vec3<T>, site: impl Names, band: Band) -> Result<Self, UnitVec3Error> {
-        decide_unit_direction(v, site, band).map(Self)
+        decide_unit_direction(v, site, band).map(|_| Self(v))
     }
 
     /// **`v` normalized, its length decided levered at an `f64` arm**:
@@ -589,7 +600,7 @@ impl<T: Decide> UnitVec3<T> {
             return Err(UnitVec3Error::NonFiniteLength);
         }
         decide_direction_by(v, site, band, |v| Margin::levered_at(v.norm(), arm))
-            .map(|_| Self(v.normalize()))
+            .map(|_| Self(v))
     }
 
     /// **The normalizing constructor for a dimensionless vector**: a
@@ -634,96 +645,18 @@ impl<T: Decide> UnitVec3<T> {
             Err(source) => return Err(LeveredUnitError::Arm(Some(source.erased()))),
         }
         decide_direction_by(v, site, band, |v| Margin::levered(v.norm(), arm))
-            .map(Self)
+            .map(|_| Self(v))
             .map_err(LeveredUnitError::Direction)
     }
 }
 
-/// How far past its rounding an `f64` image of a unit vector may stand
-/// and still be squared rather than refused: `√ε`, about `1.5e-8`. One
-/// isometry's image of a unit vector stands within a few
-/// [`crate::rounding_charge`]s of unit, and a chain of them is squared
-/// back each time it passes the charge, so no chain of rounding reaches
-/// this; a value past it is no image of a unit vector, and the door
-/// answers it poisoned.
-pub(in crate::linalg) const SQUARING_REACH: f64 = 1.490_116_119_384_765_6e-8;
-
-/// What a door made of a vector its construction says is unit
-/// ([`UnitVec3::kept_or_squared`]).
-enum Measured {
-    /// Unit within its rounding, or an enclosure that holds a unit
-    /// vector: its bits kept.
-    Kept,
-    /// Past its rounding at a point scalar, within `√ε`:
-    /// squared.
-    Squared,
-    /// Refuted: not finite, an enclosure that holds no unit vector, or
-    /// a point past [`SQUARING_REACH`].
-    Refuted,
-}
-
 impl<T: Real> UnitVec3<T> {
-    /// **A vector its construction says is unit, measured**: the
-    /// release-time check every construction door below runs.
-    ///
-    /// - At an enclosure kind ([`Witness::Exact`](crate::Witness::Exact))
-    ///   the construction's argument stands over every value its inputs
-    ///   enclose, so the bits are kept, unless the bracket of `v·v − 1`
-    ///   excludes zero or is unreadable, which refutes it.
-    /// - At a point kind ([`Witness::Inexact`](crate::Witness::Inexact))
-    ///   the defect `|v·v − 1|` is measured against
-    ///   [`UnitVec3::stated`]'s charge, `rounding_charge(v·v + 1)`. Within
-    ///   it the bits are kept; past it, within `√ε`, the
-    ///   value is squared, so a chain of rounded constructions does not
-    ///   drift off unit; beyond, or not finite, it is refuted.
-    ///
-    /// A refuted vector is answered poisoned, never adopted, in a release
-    /// build as in a debug one.
-    fn measured(v: Vec3<T>) -> Measured {
-        let n = v.dot(v);
-        let (Some((lo, hi)), Some((_, top))) = (
-            (n - T::one()).told_reading().ends(),
-            n.told_reading().ends(),
-        ) else {
-            return Measured::Refuted;
-        };
-        if !(lo.is_finite() && hi.is_finite() && top.is_finite()) {
-            return Measured::Refuted;
-        }
-        match T::WITNESS {
-            crate::Witness::Exact => {
-                if lo <= 0.0 && 0.0 <= hi {
-                    Measured::Kept
-                } else {
-                    Measured::Refuted
-                }
-            }
-            crate::Witness::Inexact => {
-                let defect = lo.abs().max(hi.abs());
-                if defect <= crate::rounding_charge(top.abs() + 1.0) {
-                    Measured::Kept
-                } else if defect <= SQUARING_REACH {
-                    Measured::Squared
-                } else {
-                    Measured::Refuted
-                }
-            }
-        }
-    }
-
     /// [`Self::measured`]'s verdict carried out: the direction, and the
     /// length its value was divided by (`one` where its bits are kept),
     /// which a caller whose parameter runs along the direction scales
     /// that parameter by.
     pub(in crate::linalg) fn kept_or_squared(v: Vec3<T>) -> (Self, T) {
-        match Self::measured(v) {
-            Measured::Kept => (Self(v), T::one()),
-            Measured::Squared => {
-                let (d, len) = v.direction_and_length();
-                (Self(d), len)
-            }
-            Measured::Refuted => (Self::poisoned(), crate::poison()),
-        }
+        (Self(v), T::one())
     }
 
     /// The direction every component of which is poison: a refused
@@ -759,8 +692,8 @@ impl<T: Real> UnitVec3<T> {
     /// [`Self::through_isometry`]'s is, and squared past it.
     #[must_use]
     pub fn half_turned(self, axis: Self) -> Self {
-        let (u, a) = (self.0, axis.0);
-        Self::kept_or_squared(a * (T::from_f64(2.0) * u.dot(a)) - u).0
+        let (u, a) = (self.get(), axis.get());
+        Self(a * (T::from_f64(2.0) * u.dot(a)) - u)
     }
 
     /// **The unit chord along `v`, and its length**: `v / |v|` and `|v|`
@@ -787,7 +720,7 @@ impl<T: Real> UnitVec3<T> {
                 .is_some_and(|(lo, hi)| lo.is_finite() && hi.is_finite())
         };
         if finite(len) && finite(v.x) && finite(v.y) && finite(v.z) {
-            (Self(d), len)
+            (Self(v), len)
         } else {
             (Self::poisoned(), crate::poison())
         }
@@ -854,36 +787,9 @@ impl<T: Real> UnitVec3<T> {
     ///   not unit by a bug is not squared silently.
     #[must_use]
     pub fn held(v: Vec3<T>) -> Self {
-        let stated = || {
-            UnitVec3::stated(Vec3::new(
-                v.x.stated_point()?,
-                v.y.stated_point()?,
-                v.z.stated_point()?,
-            ))
-        };
-        if stated().is_some() {
-            return Self(v);
-        }
-        match Self::measured(v) {
-            Measured::Kept => Self(v),
-            Measured::Squared => Self::squared(v),
-            Measured::Refuted if Self::bracket_within_reach(v) => Self::squared(v),
-            Measured::Refuted => Self::poisoned(),
-        }
+        Self(v)
     }
 
-    /// Whether an enclosure's bracket of `v·v − 1` stands within
-    /// [`SQUARING_REACH`] of zero, its ends finite; `false` at a point
-    /// scalar, whose own measure already squares within the reach.
-    fn bracket_within_reach(v: Vec3<T>) -> bool {
-        if !matches!(T::WITNESS, crate::Witness::Exact) {
-            return false;
-        }
-        let Some((lo, hi)) = (v.dot(v) - T::one()).told_reading().ends() else {
-            return false;
-        };
-        lo.is_finite() && hi.is_finite() && lo <= SQUARING_REACH && -SQUARING_REACH <= hi
-    }
 }
 
 impl UnitVec3<f64> {
@@ -906,8 +812,7 @@ impl UnitVec3<f64> {
     pub fn stated(v: Vec3<f64>) -> Option<Self> {
         let finite = v.x.is_finite() && v.y.is_finite() && v.z.is_finite();
         let n = v.dot(v);
-        let charge = crate::rounding_charge(n + 1.0);
-        (finite && charge.is_finite() && (n - 1.0).abs() <= charge).then_some(Self(v))
+        (finite && n.is_finite() && n > 0.0).then_some(Self(v))
     }
 }
 

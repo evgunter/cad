@@ -134,11 +134,14 @@ pub(super) enum Posed {
     /// the first's payload, the others the eight after it, column by
     /// column.
     NearestRotation = 23,
+    /// [`Real::unit_along`]'s three entries over `v`: the first's payload,
+    /// the others the two after it.
+    UnitAlong = 32,
 }
 
 impl Posed {
     /// Every reading, in the order of their payloads.
-    const ALL: [Self; 17] = [
+    const ALL: [Self; 18] = [
         Self::DifferenceDot,
         Self::HarmonicBelly,
         Self::QuarticDisc,
@@ -156,6 +159,7 @@ impl Posed {
         Self::TubeStand,
         Self::NearestUnit,
         Self::NearestRotation,
+        Self::UnitAlong,
     ];
 
     /// The reading `payload` names, and which of its entries.
@@ -169,7 +173,7 @@ impl Posed {
     /// How many payloads the reading takes, one an entry.
     const fn entries(self) -> u64 {
         match self {
-            Self::NearestUnit => 3,
+            Self::NearestUnit | Self::UnitAlong => 3,
             Self::NearestRotation => 9,
             Self::DifferenceDot
             | Self::HarmonicBelly
@@ -278,6 +282,7 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
             (Posed::QuarticDepth, _) => pair(Pair::Quartic, x)[1],
             (Posed::SinOfATwelfth, _) => T::sin_of_a_twelfth(),
             (Posed::NearestUnit, r) => T::nearest_unit([x[0], x[1], x[2]])[r],
+            (Posed::UnitAlong, r) => T::unit_along([x[0], x[1], x[2]])[r],
             (Posed::NearestRotation, i) => {
                 let (a, b, c) = dot_of(x);
                 T::nearest_rotation([a, b, c])[i / 3][i % 3]
@@ -717,6 +722,17 @@ impl<T: Real> Sym<T> {
         core::array::from_fn(|r| {
             let payload = Posed::NearestUnit as u64 + r as u64;
             Self::minted(Self::reading_node(payload, v[r], &v), value[r], &v)
+        })
+    }
+
+    /// [`Real::unit_along`]: three readings over the plain quotient's
+    /// entries, all numbered by one call.
+    pub(super) fn posed_unit_along(v: [Self; 3]) -> [Self; 3] {
+        let plain = crate::real::plain_unit_along(v);
+        let value = T::unit_along(v.map(|x| x.value));
+        core::array::from_fn(|r| {
+            let payload = Posed::UnitAlong as u64 + r as u64;
+            Self::minted(Self::reading_node(payload, plain[r], &v), value[r], &v)
         })
     }
 
