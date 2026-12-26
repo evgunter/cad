@@ -196,6 +196,51 @@ fn a_part_in_the_hole_of_another_stands_apart_from_it() {
     }
 }
 
+/// **Two parts whose outlines run along one circle touch only where their arcs
+/// do.** Half a disc, held on either side of a strip: the two parts are 0.7
+/// apart, and each has an arc of the one rim.
+#[test]
+fn two_parts_with_arcs_of_one_circle_can_stand_apart() {
+    let top = |body, face| {
+        super::LostRegion::standing(std::sync::Arc::new(body), RegionCell::Face(face), false)
+    };
+    let (half, cap, _) = crate::test_support_fixtures::half_disc_cap(0.0, tol());
+    let region = top(half, cap);
+    let of = |x: (f64, f64)| {
+        let over = prism_z::<f64>(&rect(x, (-1.0, 2.0)), -1.0, 0.0, tol());
+        HeldPart::of(&region, &top(over.body, over.top_face), band()).unwrap()
+    };
+    let (left, right) = (of((-2.0, -0.3)), of((0.4, 2.0)));
+    let beside = of((-0.3, 0.1));
+    for (a, b, touch) in [
+        (&left, &right, false),
+        (&left, &beside, true),
+        (&beside, &right, false),
+    ] {
+        assert_eq!(a.touches(b, band()).unwrap(), touch);
+        assert_eq!(b.touches(a, band()).unwrap(), touch);
+    }
+}
+
+/// **What does not hold a point says so past another that gave no verdict.** The
+/// middles of a post's sides are in band of the region's edge, and clear of the
+/// face that holds the part.
+#[test]
+fn a_point_clear_of_one_holder_is_off_the_part_where_the_other_is_unread() {
+    let t = tol();
+    let gap = t.eps() * (1.0 + t.k()) / 2.0;
+    let top = |x, y| {
+        let (body, face) = at_one(&rect(x, y), true);
+        super::LostRegion::standing(std::sync::Arc::new(body), RegionCell::Face(face), false)
+    };
+    let region = top((0.0, 6.0), (0.0, 2.0));
+    let part = HeldPart::of(&region, &top((-1.0, 2.0), (-1.0, 3.0)), band()).unwrap();
+    // From y = 1 to 3, and a hair more.
+    let post = HeldPart::whole(&top((4.0, 5.0), (1.0, 3.0 + 2.0 * gap))).unwrap();
+    assert!(!part.touches(&post, band()).unwrap());
+    assert!(!post.touches(&part, band()).unwrap());
+}
+
 /// **The door says how two faces meet**: in area by each kind of witness,
 /// along an edge, at a point, or not at all.
 #[test]

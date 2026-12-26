@@ -576,9 +576,12 @@ impl<T: geom_brep::ScalarLanes> HeldPart<T> {
         any_stretches_meet(pairs.chain(inside), |ask| match ask {
             Ask::Meet(a, b) => {
                 let [a, b] = [a, b].map(|s| Span::new(&s.carrier, s.span));
-                geom_brep::curve_pair::meet(&a, &b, band)
-                    .map(|met| met.shared.is_some() || !met.points.is_empty())
-                    .map_err(|r| OverlapRefusal::Meeting(BoundaryRefusal::of(r.fault)))
+                let met = geom_brep::curve_pair::meet(&a, &b, band).map_err(|r| r.fault);
+                met.and_then(|met| match met.undecided {
+                    Some(fault) if !met.meets() => Err(fault),
+                    _ => Ok(met.meets()),
+                })
+                .map_err(|fault| OverlapRefusal::Meeting(BoundaryRefusal::of(fault)))
             }
             Ask::Inside(stretch, part) => part.holds(stretch.points()[1], band),
         })

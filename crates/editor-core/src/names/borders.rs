@@ -1359,6 +1359,103 @@ mod tests {
         assert_eq!(walls_of(2, Err(in_band()), Ok(true)).unwrap(), apart);
     }
 
+    type Run = topo::NaryRun<f64>;
+    type Bodies = [topo::AtRestBody<f64>];
+
+    fn union_of(bodies: &Bodies) -> Run {
+        let members: Vec<topo::NaryMember<'_, f64>> = (0..)
+            .zip(bodies)
+            .map(|(rank, body)| topo::NaryMember { body, rank })
+            .collect();
+        let sweep = topo::SweepStrategy::Realized;
+        let run = topo::nary_boolean(topo::NaryOp::Union, &members, sweep, Tol::witness());
+        assert!(matches!(run.end, topo::NaryEnd::Built), "{:?}", run.end);
+        run
+    }
+
+    /// The obstacles that `run` leaves, each part of a lost region as `plant`
+    /// gives it.
+    fn recorded(
+        run: &Run,
+        plant: impl Fn(super::Part<f64>) -> super::Part<f64>,
+    ) -> Obstacles<topo::MemberFace, f64> {
+        let mut obstacles = Obstacles::new();
+        for step in &run.steps {
+            let held = |row| step.holdings.lost(row).unwrap().faces().unwrap().clone();
+            let parts = |row: usize| {
+                let parts = step.parts[row].clone().into_iter();
+                parts.map(|(m, part)| (m, plant(part))).collect()
+            };
+            let out = &step.body;
+            obstacles
+                .record(&out.naming, &out.lost, &out.body, |row| {
+                    Ok((held(row), parts(row)))
+                })
+                .unwrap();
+        }
+        obstacles
+    }
+
+    /// The finished faces that hold area of `member`'s top, at z = 1, and all
+    /// that they hold.
+    fn top_of(
+        run: &Run,
+        bodies: &Bodies,
+        member: usize,
+    ) -> (BTreeSet<topo::MemberFace>, Vec<FaceKey>) {
+        let top = bodies[member]
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                matches!(bodies[member].face_surface(f), Ok(topo::Surface::Plane { frame, .. })
+                if frame.origin().z > 0.5 && frame.axis().z.abs() > 0.5)
+            })
+            .unwrap();
+        let last = run.steps.last().unwrap();
+        let held_by = |f| last.holdings.of(f).unwrap().faces().unwrap();
+        let faces = last.body.body.faces().map(|(f, _)| f);
+        let tops: Vec<FaceKey> = faces
+            .filter(|&f| held_by(f).contains(&(member, top)))
+            .collect();
+        assert_eq!(tops.len(), 2, "the top is in two pieces");
+        (
+            tops.iter().flat_map(|&f| held_by(f)).copied().collect(),
+            tops,
+        )
+    }
+
+    /// **A part that could not be read refuses the names that it decides.** One
+    /// block covers a corner of a top, and all of another's that lies beside it, and
+    /// a bar over that corner's end cuts what is left in two. Whether the block is
+    /// one obstacle with the bar is for the first top's part to say. No body is
+    /// known whose part is not read, so that is planted.
+    #[test]
+    fn a_part_that_is_not_read_refuses_the_walls_that_it_decides() {
+        let tol = Tol::witness();
+        let block = |x, y, z| finished("a block", brick::<f64>(x, y, z, tol), tol);
+        let bodies = [
+            block((0.0, 6.0), (0.0, 4.0), (0.0, 1.0)),
+            block((6.0, 8.0), (0.0, 2.0), (0.0, 1.0)),
+            block((2.0, 9.0), (-1.0, 2.0), (0.5, 1.5)),
+            block((1.0, 2.5), (-1.0, 5.0), (0.5, 2.5)),
+        ];
+        let run = union_of(&bodies);
+        let body = &run.steps.last().unwrap().body.body;
+        let (held, tops) = top_of(&run, &bodies, 0);
+        let walls = |obstacles: Obstacles<_, _>| {
+            obstacles.held_walls(body, &held, &tops, Band::linear(tol).unwrap(), Ok)
+        };
+        let read: Vec<BTreeSet<FaceKey>> = walls(recorded(&run, |part| part)).unwrap();
+        let mut counts: Vec<usize> = read.iter().map(BTreeSet::len).collect();
+        counts.sort_unstable();
+        assert_eq!(counts, [1, 2], "the bar's, and the bar's and the block's");
+        let unread = recorded(&run, |_| Err(topo::OverlapRefusal::OppositeSenses));
+        assert!(matches!(
+            walls(unread),
+            Err(NamingError::LostRegionsUnread(_))
+        ));
+    }
+
     /// **The order the discards are read in shows in no wall.** Two blocks
     /// touch under a third, `m`, which is folded between them, and a U round
     /// them makes their tops one face, cut in two by `m` and a bar. So one
@@ -1385,46 +1482,10 @@ mod tests {
             finished("the U", prism_z::<f64>(&ring, 0.0, 1.0, tol).body, tol),
             block((0.9, 1.1), (2.5, 4.5), (0.5, 1.5)),
         ];
-        let members: Vec<topo::NaryMember<'_, f64>> = (0..)
-            .zip(&bodies)
-            .map(|(rank, body)| topo::NaryMember { body, rank })
-            .collect();
-        let run = topo::nary_boolean(
-            topo::NaryOp::Union,
-            &members,
-            topo::SweepStrategy::Realized,
-            tol,
-        );
-        assert!(matches!(run.end, topo::NaryEnd::Built), "{:?}", run.end);
-        let mut obstacles = Obstacles::<topo::MemberFace, f64>::new();
-        for step in &run.steps {
-            let held = |row| step.holdings.lost(row).unwrap().faces().unwrap().clone();
-            let lost = |row| Ok((held(row), step.parts[row].clone()));
-            let out = &step.body;
-            obstacles
-                .record(&out.naming, &out.lost, &out.body, lost)
-                .unwrap();
-        }
-        let last = run.steps.last().unwrap();
-        let body = &last.body.body;
-        // The two tops at z = 1: of the finished faces, those that hold area
-        // of the U's top.
-        let top = bodies[3]
-            .faces()
-            .map(|(f, _)| f)
-            .find(|&f| {
-                matches!(bodies[3].face_surface(f), Ok(topo::Surface::Plane { frame, .. })
-                if frame.origin().z > 0.5 && frame.axis().z.abs() > 0.5)
-            })
-            .unwrap();
-        let held_by = |f| last.holdings.of(f).unwrap().faces().unwrap();
-        let tops: Vec<FaceKey> = body
-            .faces()
-            .map(|(f, _)| f)
-            .filter(|&f| held_by(f).contains(&(3, top)))
-            .collect();
-        assert_eq!(tops.len(), 2, "the top is in two pieces");
-        let held = tops.iter().flat_map(|&f| held_by(f)).copied().collect();
+        let run = union_of(&bodies);
+        let mut obstacles = recorded(&run, |part| part);
+        let (held, tops) = top_of(&run, &bodies, 3);
+        let body = &run.steps.last().unwrap().body.body;
         let band = Band::linear(tol).unwrap();
         let walls = |obstacles: &Obstacles<_, _>| {
             obstacles.held_walls(body, &held, &tops, band, Ok).unwrap()
