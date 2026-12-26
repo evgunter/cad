@@ -954,6 +954,8 @@ impl<E> Held<E> {
     /// or `None` where it answers past every kept rung.
     fn agreed<T: Decide>(self, answered: bool) -> Option<Evidence<E>> {
         let at_a_point = matches!(T::WITNESS, crate::real::Witness::Inexact);
+        // Misses a rung that only straddles over a box, the one that a point
+        // `T` would wrongly answer past: `climb_agreeing` says why.
         debug_assert!(
             !at_a_point
                 || (self
@@ -1032,15 +1034,20 @@ pub struct Disagree<A> {
 /// ([`Indeterminate::terminal_sliver`]). At a point there are no other
 /// members, and only a poisoned margin is not answered past.
 ///
-/// `T` is the scalar that the rungs read at. A debug assertion refuses a point
-/// `T` whose rung left a reading in band throughout a box; the other way round
-/// is not checked, and nor is a point `T` whose rungs left only readings that
-/// straddle the band. Those a point run leaves too: two bounds of one number
-/// that disagree ([`crate::k_stats::straddle`]) give an enclosure and no box,
-/// as a ring's paths across a round wall do. A reader that decides over boxes
-/// of its own in a point run would meet the assertion, though to answer past it
-/// is right there: `geom_brep`'s spline-face search and `within_band`'s floor
-/// do, and no agreeing ladder is known to read them.
+/// `T` is the scalar that the rungs read at, and **a point `T` over boxes
+/// answers past what it must not**. A debug assertion refuses a point `T` whose
+/// rung left a reading in band throughout a box, and **that misses the case
+/// that would do harm**: such a rung is passed by a box's own rule too, and the
+/// one that must not be, whose readings only straddle the band, is not caught.
+/// A point run leaves those as well: two bounds of one number that disagree
+/// ([`crate::k_stats::straddle`]) give an enclosure and no box, as a ring's
+/// paths across a round wall do, and that door knows no scalar to tell the two
+/// apart by. *Not yet*: it is told one
+/// (`work/attempts/a-point-ladder-over-boxes-is-not-caught-where-a-rung-only-straddles.md`).
+/// A reader that decides over boxes of its own in a point run would meet the
+/// assertion, though to answer past it is right there: `geom_brep`'s
+/// spline-face search and `within_band`'s floor do, and no agreeing ladder is
+/// known to read them.
 ///
 /// **Otherwise the ladder is undecided, and a split may decide it**: every run
 /// is live, and none of its readings is final, since the driver refuses a
