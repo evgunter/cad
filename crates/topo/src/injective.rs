@@ -16106,7 +16106,8 @@ fn bends_onto_face(
 /// came to the vertex. One leaving the other way runs back along the read
 /// edge's own ray: a tied vertex, tier 3's, which the order-two reading does
 /// not read, but at a rim closed at the vertex, whose line runs on both ways
-/// and whose caller has read the tie ([`leaves_rim`]). The one test of all
+/// and whose caller has read the tie ([`leaves_rim`]), and at a plane's horn
+/// of two curves, its side the tie's ([`horn_tied`]). The one test of all
 /// three readers ([`leaves_line`], [`leaving`], [`leaves_curve`]), each
 /// handing in its edge's advance at the vertex.
 fn straight_angle(advance: Interval, onward: Sign) -> bool {
@@ -17656,7 +17657,9 @@ fn reach_of(boxes: impl Iterator<Item = [Interval; 2]>) -> [(f64, f64); 2] {
 enum Leaves {
     /// Onto the curve's face side: strictly, at first order; or at a
     /// straight angle at order two, beside the vertex within the depth
-    /// decided within ε ([`bends_onto_face`]).
+    /// decided within ε ([`bends_onto_face`]); or, at a plane's horn of two
+    /// curves, the same way from the side tier 3's tie settles
+    /// ([`horn_tied`]).
     Face,
     /// Strictly onto its other side: a reflex corner.
     Reflex,
@@ -17977,6 +17980,17 @@ fn line_advances(l: &Leaving, column: Axis, toward: Sign) -> bool {
 /// is read over the columns' `g′` and `g″` (`ts`), so halving the piece
 /// does not tighten those.
 ///
+/// **At a plane's horn** the edge leaves back along the curve's own ray,
+/// into the columns the curve came by, and tier 3 keeps a tie at the
+/// vertex. Where that tie puts the
+/// edge past the curve toward its face ([`horn_tied`]), the edge is read
+/// one order up the same way, from the vertex over each piece's whole
+/// stretch, the curve's own bend `g″` taken in, so the edge stands on the
+/// curve's face side wherever it is in `R`, within the depth: the face is
+/// the horn between the two. A slit,
+/// the face all round them, is tied away from the curve's face side and
+/// not read so.
+///
 /// **Defence, not load-bearing.** The height alone keeps the edge on
 /// the face's side wherever it is in the columns, since `g′` is read
 /// over every column (`ts`); the advance and the walk's `gone` each keep
@@ -18046,12 +18060,34 @@ fn leaves_curve(
         })
         .flatten();
     let metres_per_unit = speed[0].max(speed[1]);
+    // A plane's horn: where the edge leaves back along the curve's own ray,
+    // the side at the vertex is tier 3's tie's ([`horn_tied`]), and the
+    // piece there is read one order up as at a straight angle.
+    let tied = graph
+        .as_ref()
+        .is_some_and(|g| horn_tied(piece, th, end, a, g, vertex));
     // The advance along the columns, one strict sign over the whole run.
     let mut advance: Option<Sign> = None;
+    // The height's bend over `t`, against the curve's graph `g`.
+    let bend_over = |g: &OverGraph, t: Interval| {
+        g.bend(h.rate(a, t), (h.second_rate(a, t), h.second_rate(b, t)))
+    };
     let read = |t: Interval, order| {
         let ha = h.rate(a, t);
         let on = column_advance(ha * away);
         let side_read = match (order, &graph) {
+            // A tied horn's piece off the vertex is read from the vertex:
+            // its height's bend over the whole stretch from `V` to the
+            // piece's far end, as the piece at `V` is ([`horn_tied`]). Its
+            // tangent lies inside the range the curve's own takes over
+            // `R`, so the first order cannot sign it, at any depth.
+            (AtOrder::First, Some(g)) if tied => {
+                let stretch = hull(t_v, t);
+                let rate = g.rate((h.rate(a, t_v), h.rate(b, t_v))) * away;
+                (straight_angle(h.rate(a, stretch) * away, onward.flip())
+                    && bends_onto_face(rate, || bend_over(g, stretch), metres_per_unit, band))
+                .then_some(Sign::Positive)
+            }
             (AtOrder::First, _) => {
                 let hb = h.rate(b, t);
                 enclosure_sign_as(
@@ -18063,11 +18099,16 @@ fn leaves_curve(
             // `onward` along the columns. The piece holds the vertex, so
             // this holds at the vertex too (a horn leaves back along the
             // curve's own ray there), and over the whole piece (a cusp
-            // turns back inside it).
-            (AtOrder::Two, Some(g)) if straight_angle(ha * away, onward) => {
+            // turns back inside it). A horn tier 3 tied onto the face's side
+            // is read the same way, its advance decided back along the ray
+            // over the whole piece.
+            (AtOrder::Two, Some(g))
+                if straight_angle(ha * away, onward)
+                    || (tied && straight_angle(ha * away, onward.flip())) =>
+            {
                 let rate = g.rate((h.rate(a, t_v), h.rate(b, t_v))) * away;
-                let bend = || g.bend(ha, (h.second_rate(a, t), h.second_rate(b, t)));
-                bends_onto_face(rate, bend, metres_per_unit, band).then_some(Sign::Positive)
+                bends_onto_face(rate, || bend_over(g, t), metres_per_unit, band)
+                    .then_some(Sign::Positive)
             }
             (AtOrder::Two, _) => None,
         };
@@ -18085,8 +18126,75 @@ fn leaves_curve(
     match walked {
         Walked::Holds => Some(Leaves::Face),
         Walked::Reflex => Some(Leaves::Reflex),
+        // A tied horn not read here is read in a smaller cell, where the
+        // curve's slope over `R` spreads the bend less ([`horn_tied`]).
+        Walked::Unread if tied => Some(Leaves::Undecided),
         Walked::Unread => None,
     }
+}
+
+/// **A plane's horn of two curves, tied onto the read curve's face side**
+/// ([`leaves_curve`]): the curve `E` read through the corner and its other
+/// edge `O`, which leaves the vertex back along `E`'s own ray, so that no
+/// order of contact decides `O`'s side of `E` there. That side is tier 3's
+/// (`[topology.tiers]`: a tied vertex's side is settled once for every
+/// reader), as a horn's straight side is ([`horn_graph`],
+/// [`present_plane_corner`]): its tie at `V` between `E` and `O`, at their
+/// ends there, puts `O` past `E` along its whole parting, and that
+/// direction, read in the plane's chart, rises off `E`'s graph toward the
+/// face (`g`, [`OverGraph::rate`] at `O`'s end, against the graph's slope
+/// there): decided by its sign alone. The direction is the fact's, never
+/// read off the edges.
+///
+/// The tie only settles the side at `V`. [`leaves_curve`] then reads `O`'s
+/// height `η` over `E`'s graph as at a straight angle: `η′` at `V` held to
+/// zero, and `η″`, `E`'s own bend `g″` taken in ([`OverGraph::bend`]),
+/// decided onto the face over the stretch of `O` from `V` to each piece's
+/// far end, with the depth `η′²/(2·min η″)` decided within ε
+/// ([`bends_onto_face`]). By Taylor's theorem from `V`, every point of the
+/// stretch stands on `E`'s face side but within that depth. A piece off
+/// `V` is read so too, not at first order: its tangent lies inside the
+/// range `E`'s own takes over `R`, so the first order cannot sign it at
+/// any depth. So a horn whose curves part only past second order, their
+/// bends equal at `V`, is not read, and neither is one whose curves cross
+/// again in `R`, where `η″` turns. Curves whose bends are near equal are
+/// read only in a cell small enough that `E`'s slope over it does not
+/// spread `η″`'s enclosure past its size, and the spread grows with the
+/// angle between the curve's ray and the column axis, as `O`'s bend gains
+/// a part along the columns: a wider cell is `Local`
+/// ([`Leaves::Undecided`]), split to a smaller one, not one run with `E`.
+///
+/// A plane's only: the tie is a direction in space, and a plane's chart is
+/// its frame's own, `(p − o)·u` and `(p − o)·v`, so a direction's chart
+/// rates are its two dots. `false` where the vertex holds no such tie.
+fn horn_tied(
+    piece: &Piece<'_>,
+    th: &Through,
+    end: End,
+    column: Axis,
+    g: &OverGraph,
+    vertex: [Interval; 2],
+) -> bool {
+    let &Surface::Plane { frame } = piece.surface else {
+        return false;
+    };
+    let b = piece.boundary;
+    let (Some(e), Some(o)) = (b.edges.get(th.corner.read), b.edges.get(th.corner.other)) else {
+        return false;
+    };
+    LensVertex::tied(
+        b,
+        th.corner.vertex,
+        vertex,
+        (e.key, o.key),
+        [Some(th.end), Some(end)],
+    )
+    .is_some_and(|t| {
+        let past = t.tie.parting_dir * at(t.past);
+        let rates = (past.dot(frame.u_ref()), past.dot(frame.v_ref()));
+        let rise = g.rate((column.of(rates), column.other().of(rates)));
+        enclosure_sign_as(rise, InjectiveRead::DepartureSide) == Some(Sign::Positive)
+    })
 }
 
 /// **What a run's other edge adds to `R`** ([`graph_read`]): its reach
@@ -22403,6 +22511,11 @@ fn graph_read(
                         .is_some_and(|e| walls_run(surface, e, o));
                 if leaves == Some(Leaves::Face) && !th.stops && th.corner.on != OnShared::Alone {
                     None
+                } else if leaves == Some(Leaves::Undecided) {
+                    // A tied horn left to a smaller cell ([`leaves_curve`]),
+                    // not one run with the curve, which [`curve_onward`]
+                    // would refuse for good.
+                    return None;
                 } else if !runs_on {
                     return match leaves {
                         Some(Leaves::Reflex) => {
@@ -78362,6 +78475,8 @@ mod lens_reading_rows {
     use super::*;
     use core::f64::consts::FRAC_PI_2;
     use geom_core::test_support::RawEnds as _;
+
+    mod two_arc_horn_rows;
 
     fn circle(r: f64) -> Curve3<Interval> {
         Curve3::Circle(geom::Circle::new(
