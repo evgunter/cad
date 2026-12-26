@@ -4191,6 +4191,7 @@ mod mid_pad_rows {
 /// [`stepped_parts`] by the area of the region, against the walk's own
 /// shoelace sum.
 #[cfg(test)]
+#[allow(clippy::expect_used)]
 mod stepped_parts_rows {
     use super::*;
     use geom_brep::ChartAxis;

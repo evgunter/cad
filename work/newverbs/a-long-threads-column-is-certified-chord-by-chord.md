@@ -4,7 +4,7 @@ kind: issue
 title: Turning down a long thread spends most of its time certifying each cut's chord over the whole wall
 status: open
 opened: 2026-12-26
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -21,6 +21,15 @@ The time is in three places, seen by sampling a 20-turn run at opt 1:
 - the chord's images on the partner's chart are fitted (`fitted_door`);
 - the helical strips left on the cylinder are measured by general quadrature
   (`rotational_face`).
+
+**At a tight tolerance it is far worse.** At ε = 1.37e-12 a shank of radius
+2.759 mm run through 20 turns of M6 is joined to the right volume in 1733 s,
+beside other work, where ε = 1e-9 takes seconds. Sampled, nearly all of it is
+`ChordJoiner::rehome_rings`: for every chord minted, `path_ring_side`
+projects points to the whole wall (`SplineWall::paths`) and meets the wall's
+rows and columns with the chords by the general curve-pair reader
+(`ring_path`'s `spline_crossings`). Both are lines of the one chart there, so
+where they cross is known from their chart values.
 
 A column is one curve moved by the screw, so what is proved of one turn is
 proved of all of it, as `[sweep.screw]` asks. The chord wants the

@@ -1365,15 +1365,18 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
         {
             return true;
         }
-        let Some(dir) = self
-            .anchor
-            .and_then(|a| UnitVec3::new(q - a, SolidPointRead::Axis, band).ok())
-        else {
+        let Some(dir) = self.anchor.and_then(|a| way_from(q - a, band)) else {
             return false;
         };
         let items = self.faces.iter().map(|&f| Item::Face(f));
         separating::support_along(self.body, items, dir, band).is_some_and(|s| past_along(dir, s))
     }
+}
+
+/// The direction of `off`, an offset to a point asked; `None` where its
+/// length is not decided past the band.
+fn way_from<T: Decide>(off: Vec3<T>, band: Band) -> Option<UnitVec3<T>> {
+    UnitVec3::new(off, SolidPointRead::Axis, band).ok()
 }
 
 /// Whether `q` lies definitely outside the hull of every face's
@@ -1422,7 +1425,7 @@ fn past_a_screws_faces<T: geom_brep::ScalarLanes>(
         let (from, axis) = (screw.screw.frame.origin(), screw.screw.frame.axis());
         let off = q - from;
         let across = off - axis * off.dot(axis);
-        let Ok(dir) = UnitVec3::new(across, SolidPointRead::Axis, band) else {
+        let Some(dir) = way_from(across, band) else {
             continue;
         };
         let out = dir.get();
@@ -1430,10 +1433,12 @@ fn past_a_screws_faces<T: geom_brep::ScalarLanes>(
             Some((own, far)) if own.same_motion(screw, same) => Some(far),
             _ => {
                 // cover-reader: refuses — a face's reach straight out from a screw's axis: looser reaches past the point, refusing the grant
-                let cover = crate::cover::face_cover(body, f, band).ok()?;
-                // cover-reader: refuses — a face's reach straight out from a screw's axis: looser reaches past the point, refusing the grant
-                let reach = crate::cover::face_reach_along(body, f, &cover, out, band);
-                Some(reach - (from - Point3::origin()).dot(out))
+                let cover = crate::cover::face_cover(body, f, band).ok();
+                cover.map(|cover| {
+                    // cover-reader: refuses — a face's reach straight out from a screw's axis: looser reaches past the point, refusing the grant
+                    let reach = crate::cover::face_reach_along(body, f, &cover, out, band);
+                    reach - (from - Point3::origin()).dot(out)
+                })
             }
         };
         let Some(far) = (faces.iter().map(|&f| reach(f)))
@@ -1985,22 +1990,18 @@ pub fn point_in_solid_faces<T: Decide + crate::props::AtRestPolicy>(
     // (`missed_side`), which says how the ray's reading ranks.
     let read = QueryInfinity::new();
 
-    // ---- Past a screw's faces, no ray need be read against its turns. ----
-    if past_a_screws_faces(body, faces, q, band) {
-        match missed_side(sel, band, tol, &read) {
-            Ok(side) => return Ok(side.into()),
-            Err(RayFault::Fatal(e)) => return Err(e),
-            // The schedule's rays say how such a reading ranks.
-            Err(_) => {}
-        }
-    }
-
     // ---- Closest-hit ray sweep over the fixed schedule. ----
+    // Past a screw's faces the way out is known to cross nothing, so no ray
+    // is read against the turns unless the side at infinity does not read.
+    let clear = past_a_screws_faces(body, faces, q, band);
     let ball = selection_ball(body, faces, q, band)?;
     ray_walk::walk(
         SolidPointRead::Read,
         &SCHEDULE,
         |r| {
+            if clear && let Ok(side) = missed_side(sel, band, tol, &read) {
+                return Ok(side);
+            }
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
             //   held as f64): a fixed ray direction of the schedule
             let d = UnitVec3::squared(r.map(T::from_f64));
