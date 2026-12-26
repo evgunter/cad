@@ -68,3 +68,13 @@ When both orders of the four posts give one result, and a wall that does wind
 still keeps the edge that holds its period open.
 `a_block_less_a_ring_cap_and_a_post_builds_in_both_tool_orders` in `editor-core`
 then compares the names of the post across the seam too.
+
+## Read 2026-12-26 (nothing run)
+
+Confirmed in `crates/topo/src/merge_faces.rs`: `Body::doubled` picks
+`Doubled::PeriodCut` for a whole curved run from the kind and the surface alone
+(`simply_connected`). It takes the survivor and reads neither the run's loops
+nor its other faces. `Doubled::RoundAHole` is built in one place,
+`Body::adopt_part`, for a part of a skipped run (`Body::wrap_parts`).
+`Body::held_cap` also calls `absorption` with `PeriodCut`, so a change to the
+whole-run reading has that second caller to consider.
