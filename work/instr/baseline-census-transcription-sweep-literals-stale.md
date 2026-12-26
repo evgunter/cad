@@ -2,13 +2,10 @@
 id: baseline-census-transcription-sweep-literals-stale
 kind: issue
 title: The transcription sweep's hit list certifies a sweep whose subject has moved, and nothing schedules a re-sweep
-status: closed
+status: open
 opened: 2026-09-16
 priority: P3
 cost: E
-branch: embedsmooth/quick-instrstale
-closed: 2026-12-26
-pr: 11484
 ---
 
 
@@ -81,12 +78,12 @@ grep -rnE '362[,_]?154|261[,_]?106|88[,_]?036|147[,_]?960|127[,_]?966|76[,_]?599
   remedy this row already proposes, and the sizing half now has a
   second instance of the cost.
 
-## Closed
+## Re-run, and what is left (2026-12-26)
 
-`docs/TESS-BUDGET.md`'s "Re-cutting the baseline" now says that a re-cut
-which fails a census also re-runs the sweep, with the pattern taken from
-the failed assertions. The census's module docs point there, and mark the
-old literals as the first run's.
+The census's module docs no longer hold a pattern, and mark the old
+literals as the first run's. **What is left is when to re-run**: this row's
+remedy, a step in `docs/TESS-BUDGET.md`'s "Re-cutting the baseline", is a
+standing rule for future re-cuts, so it is left to whoever holds INSTR.
 
 The sweep was re-run on 2026-12-26 at `d3d6448ed7f`:
 

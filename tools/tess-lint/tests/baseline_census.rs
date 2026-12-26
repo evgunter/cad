@@ -110,8 +110,8 @@
 //! The sweep looks for prose copies of the figures the two censuses
 //! assert. **Its pattern is re-derived from the assertions below each
 //! time and is not written here**, because it goes stale at the next
-//! re-cut. `docs/TESS-BUDGET.md`'s "Re-cutting the baseline" says when to
-//! run it. The latest run was on 2026-12-26, over the tree's
+//! re-cut. No rule says when to run it. The latest run was on
+//! 2026-12-26, over the tree's
 //! `md`, `rs`, `py`, `sh`, `toml` and `yml` files, and found no
 //! current-tense copy outside this file;
 //! `work/instr/baseline-census-transcription-sweep-literals-stale.md`
