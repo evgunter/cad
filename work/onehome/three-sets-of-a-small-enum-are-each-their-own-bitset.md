@@ -29,5 +29,5 @@ whose `Debug` prints the members.
 
 Built (PR 11357), since the set of an edge's turns would have been a
 fourth. `topo::query::SetOf` is the one set of a `Listed` enum: it asserts
-that the enum fits its `u8`, and it prints its members. `CurveKindSet`,
+that the enum fits its bits, and it prints its members. `CurveKindSet`,
 `SurfaceKindSet`, `EdgeTurnSet` and `LeanSet` are names for it.

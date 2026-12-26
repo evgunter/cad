@@ -119,7 +119,7 @@ pub trait Listed: Copy + 'static {
 /// `Copy`, `Ord` and canonical (no ordering or duplicate freedom to
 /// disagree about between two equal sets).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct SetOf<E>(u8, core::marker::PhantomData<E>);
+pub struct SetOf<E>(u16, core::marker::PhantomData<E>);
 
 /// A set of [`CurveKind`]s.
 pub type CurveKindSet = SetOf<CurveKind>;
@@ -165,8 +165,8 @@ impl<E: Listed> SetOf<E> {
     }
 
     /// A member's bit: its place in [`Listed::ALL`].
-    fn bit(member: E) -> u8 {
-        const { assert!(E::ALL.len() <= u8::BITS as usize) };
+    fn bit(member: E) -> u16 {
+        const { assert!(E::ALL.len() <= u16::BITS as usize) };
         1 << member.place()
     }
 }
