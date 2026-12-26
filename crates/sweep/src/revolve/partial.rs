@@ -755,6 +755,10 @@ pub(super) fn section_centre<T: Real>(segs: &[SweptSeg<T>]) -> Point2<T> {
         if let SweptKind::Arc { arc, .. } = s.kind.get() {
             points.push(arc.apex(s.a, s.b));
         }
+        if let SweptKind::Ellipse(arc) = s.kind.get() {
+            let half = T::one() / (T::one() + T::one());
+            points.push(arc.ellipse.point_from(s.a, half));
+        }
     }
     // The count is summed in `T` beside the coordinates, one per point,
     // so no computed value enters through `from_f64`.

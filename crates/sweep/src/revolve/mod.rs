@@ -590,19 +590,18 @@ pub enum RevolveError {
     },
     /// The profile has no loops: the empty region sweeps nothing.
     EmptyProfile,
-    /// A segment is an ellipse arc, whose wall is not built yet: a
-    /// spheroid where the arc's centre and a principal direction are on
-    /// the axis
-    /// (`work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md`),
-    /// and a NURBS wall otherwise
+    /// A segment is an ellipse arc that stands off the axis, by its
+    /// centre or by its principal directions. It sweeps no spheroid, and
+    /// the NURBS wall it does sweep is not built yet
     /// (`work/splinewall/the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits.md`).
-    /// The profile may be valid. Which of the two it is is not decided,
-    /// since both refuse.
+    /// The profile may be valid.
     EllipseUnbuilt {
         /// Canonical index of the loop.
         loop_index: usize,
         /// Canonical index of the segment.
         segment_index: usize,
+        /// What of the ellipse stands off the axis.
+        off: EllipseOff,
     },
     /// The axis direction's length is **not a finite number**: its
     /// components overflow the norm (past ~1e154), or one of them is
@@ -923,6 +922,18 @@ geom_core::decisions! {
         /// circle sweeps: its distance along the axis from the nearest,
         /// zero where the reading holds it.
         ApexEnd,
+        /// An ellipse centre's distance from the axis: zero is what a
+        /// spheroid needs.
+        EllipseCenter,
+        /// A principal direction of an ellipse against the axis: the sine
+        /// between the two, at the greater semi-axis. Zero of either makes
+        /// a spheroid.
+        EllipsePrincipal,
+        /// Whether an ellipse arc centred on the axis keeps off its
+        /// ellipse's far side: the turn, in the eccentric anomaly, from its
+        /// start to the point farthest across the axis less its span, at the
+        /// lesser semi-axis.
+        EllipseInterior,
     }
 }
 
@@ -931,7 +942,7 @@ impl ClearanceDecision {
     /// a turn. The line runs select the wall's form (zero a cylinder or
     /// a plane annulus, either sign a cone), and the centre's distance
     /// selects a sphere (zero) or not, each passing on any definite
-    /// sign. The reach is the distance the circle keeps from the axis,
+    /// sign, as an ellipse's two selects a spheroid. The reach is the distance the circle keeps from the axis,
     /// whose sign picks ring or sheet.
     #[must_use]
     pub const fn sized(self) -> bool {
@@ -951,6 +962,9 @@ impl ClearanceDecision {
                 "the end of the arc on the revolve axis",
                 "lies at an apex of the sheet the arc sweeps",
             ),
+            Self::EllipseCenter => ("the centre of the ellipse", "lies on the revolve axis"),
+            Self::EllipsePrincipal => ("an axis of the ellipse", "runs along the revolve axis"),
+            Self::EllipseInterior => ("the ellipse arc", "keeps its interior off the revolve axis"),
         }
     }
 
@@ -986,10 +1000,14 @@ impl RevolveError {
             Self::EllipseUnbuilt {
                 loop_index,
                 segment_index,
+                off,
             } => write!(
                 f,
-                "profile loop {loop_index} segment {segment_index} {}",
-                crate::swept::ELLIPSE_UNBUILT
+                "profile loop {loop_index} segment {segment_index} is an ellipse arc {}, whose \
+                 wall the kernel does not build yet, so a valid profile refuses here too. \
+                 Recourse: centre the ellipse on the revolve axis with one of its own axes along \
+                 it, or draw that side with lines and circular arcs",
+                off.clause()
             ),
             Self::NonFiniteAxis => write!(
                 f,
@@ -1220,15 +1238,22 @@ impl RevolveError {
 
 geom_brep::ended_by_write!(RevolveError);
 
-impl RevolveError {
-    /// The refusal of an ellipse arc of loop `loop_index`.
-    pub(crate) fn ellipse_unbuilt(
-        loop_index: usize,
-        crate::swept::EllipseUnbuilt { segment_index }: crate::swept::EllipseUnbuilt,
-    ) -> Self {
-        Self::EllipseUnbuilt {
-            loop_index,
-            segment_index,
+/// **What of an ellipse arc's carrier stands off the revolve axis**, so
+/// that the arc sweeps no spheroid ([`RevolveError::EllipseUnbuilt`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EllipseOff {
+    /// Its centre.
+    Centre,
+    /// Both its principal directions: neither runs along the axis.
+    Principal,
+}
+
+impl EllipseOff {
+    /// The clause after "is an ellipse arc".
+    const fn clause(self) -> &'static str {
+        match self {
+            Self::Centre => "whose centre is off the revolve axis",
+            Self::Principal => "neither of whose own axes runs along the revolve axis",
         }
     }
 }
@@ -1250,7 +1275,19 @@ impl From<EulerOpError> for RevolveError {
 /// decided per wall class (`axis::WallKind`, `axis::classify_segment`)
 /// and not per segment, so this verb needs nothing beyond the shared
 /// record — unlike `extrude`, which wraps it to add an orientation bit.
-pub(super) use crate::swept::{SweptSeg, swept_segments};
+pub(super) use crate::swept::swept_segments;
+/// A revolve's segment: the shared record, an ellipse arc held.
+pub(super) type SweptSeg<T> = crate::swept::SweptSeg<T, crate::swept::SweptEllipse<T>>;
+
+/// [`swept_segments`], every ellipse arc held.
+pub(super) fn held_segments<T: Real>(
+    lp: &profile::ValidatedLoop<T>,
+    reverse: bool,
+) -> Vec<SweptSeg<T>> {
+    swept_segments(lp, reverse).unwrap_or_else(|crate::swept::EllipseUnbuilt { .. }| {
+        unreachable!("a revolve holds every ellipse arc")
+    })
+}
 
 /// **A partial revolve's angle `t`, classified** (module docs) at the
 /// profile's widest radius `r_max`: definitely nonzero
@@ -1422,7 +1459,7 @@ impl<T: Decide> Classified<T> {
         let authored = axis::AxisFrame::build(*profile.plane(), &axis, band)?;
         // ---- The side (module docs: axis): a profile to the axis's left
         // builds as the same turn about the reversed axis. ----
-        let reach = axis::RadialReach::of(profile, &authored)?;
+        let reach = axis::RadialReach::of(profile, &authored);
         let (frame, revolution) = if reach.lies_left(band) {
             let revolution = match revolution {
                 Revolution::Full => Revolution::Full,
@@ -1456,11 +1493,8 @@ impl<T: Decide> Classified<T> {
             .loops()
             .iter()
             .enumerate()
-            .map(|(li, lp)| {
-                swept_segments(lp, if full && li > 0 { false } else { reverse })
-                    .map_err(|unbuilt| RevolveError::ellipse_unbuilt(li, unbuilt))
-            })
-            .collect::<Result<_, _>>()?;
+            .map(|(li, lp)| held_segments(lp, if full && li > 0 { false } else { reverse }))
+            .collect();
         let mut classes = Vec::with_capacity(loops.len());
         for (li, segs) in loops.iter().enumerate() {
             classes.push(axis::classify_loop(segs, &frame, li, reverse, band)?);
@@ -1525,6 +1559,22 @@ mod tests {
                 "whether the end of the arc on the revolve axis at loop 0 segment 2 lies at an \
                  apex of the sheet the arc sweeps",
                 SIZED,
+            ),
+            (
+                ClearanceDecision::EllipseCenter,
+                "whether the centre of the ellipse at loop 0 segment 2 lies on the revolve axis",
+                LEVER,
+            ),
+            (
+                ClearanceDecision::EllipsePrincipal,
+                "whether an axis of the ellipse at loop 0 segment 2 runs along the revolve axis",
+                LEVER,
+            ),
+            (
+                ClearanceDecision::EllipseInterior,
+                "whether the ellipse arc at loop 0 segment 2 keeps its interior off the revolve \
+                 axis",
+                LEVER,
             ),
         ];
         assert_eq!(clearances.map(|(d, ..)| d), ClearanceDecision::ALL);

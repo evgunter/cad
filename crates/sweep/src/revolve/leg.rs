@@ -18,7 +18,7 @@ use super::axis::{AxisFrame, RadialReach, WallClass, WallKind, classify_loop};
 pub(crate) use super::partial::join_refused;
 use super::partial::{Minted, mint_loop};
 use super::runs::{Collapsed, collapse_runs};
-use super::{RevolveAxis, RevolveError, partial_angle_reverses, swept_segments};
+use super::{RevolveAxis, RevolveError, held_segments, partial_angle_reverses};
 use crate::swept::Placing;
 
 /// A turn leg, classified and ready to sweep (module docs).
@@ -92,19 +92,18 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
         band: Band,
     ) -> Result<Self, RevolveError> {
         let authored = AxisFrame::build_on(station, axis, band)?;
-        let reach = RadialReach::of(profile, &authored)?;
+        let reach = RadialReach::of(profile, &authored);
         let (frame, theta) = if reach.lies_left(band) {
             (authored.reflected(), T::zero() - angle)
         } else {
             (authored, angle)
         };
         let r_max = reach.extent();
-        let axial = axial_reach(profile, &frame)?;
+        let axial = axial_reach(profile, &frame);
         let reverse = partial_angle_reverses(theta, r_max, band)?;
         let mut cols = Vec::with_capacity(profile.loops().len());
         for (li, lp) in profile.loops().iter().enumerate() {
-            let segs = swept_segments(lp, false)
-                .map_err(|unbuilt| RevolveError::ellipse_unbuilt(li, unbuilt))?;
+            let segs = held_segments(lp, false);
             let cls = classify_loop(&segs, &frame, li, false, band)?;
             cols.push(collapse_runs(&segs, &cls, li, band)?);
         }
@@ -278,19 +277,12 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
 
 /// **The section's least and greatest axial coordinates** along
 /// `frame`'s axis: every segment's start, and an arc's whole circle
-/// (its centre's coordinate, widened by its radius), which bounds the
-/// arc whichever way it turns.
-///
-/// # Errors
-///
-/// [`RevolveError::EllipseUnbuilt`], of an ellipse arc.
-fn axial_reach<T: Decide>(
-    profile: &ValidatedProfile<T>,
-    frame: &AxisFrame<T>,
-) -> Result<(T, T), RevolveError> {
+/// (its centre's coordinate, widened by its radius) or whole ellipse,
+/// which bounds the arc whichever way it turns.
+fn axial_reach<T: Decide>(profile: &ValidatedProfile<T>, frame: &AxisFrame<T>) -> (T, T) {
     let mut reach: Option<(T, T)> = None;
-    for (loop_index, lp) in profile.loops().iter().enumerate() {
-        for (segment_index, s) in lp.segments().iter().enumerate() {
+    for lp in profile.loops() {
+        for s in lp.segments() {
             let at = frame.axial(s.start);
             let (mut lo, mut hi) = reach.map_or((at, at), |(lo, hi)| (lo.min(at), hi.max(at)));
             match s.kind {
@@ -300,15 +292,24 @@ fn axial_reach<T: Decide>(
                     lo = lo.min(c - arc.radius);
                     hi = hi.max(c + arc.radius);
                 }
-                profile::SegmentKind::Ellipse { .. } => {
-                    return Err(RevolveError::EllipseUnbuilt {
-                        loop_index,
-                        segment_index,
-                    });
+                profile::SegmentKind::Ellipse {
+                    ellipse,
+                    turn,
+                    phases,
+                } => {
+                    let c = frame.axial(ellipse.centre);
+                    let arc = crate::swept::SweptEllipse {
+                        ellipse,
+                        turn,
+                        phases,
+                    };
+                    let (most, _) = arc.reach_along(frame.dir_sk);
+                    lo = lo.min(c - most);
+                    hi = hi.max(c + most);
                 }
             }
             reach = Some((lo, hi));
         }
     }
-    Ok(reach.unwrap_or((T::zero(), T::zero())))
+    reach.unwrap_or((T::zero(), T::zero()))
 }

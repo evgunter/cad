@@ -12,13 +12,13 @@
 
 use geom_core::scalar_map::resting_on;
 use geom_core::{
-    Affine3, Arc2, ArcSweep, Band, Decide, Decided, InfSpeed, Margin, MarginDiag, Point2, Point3,
-    Real, RigidMotion, Sign, UnitVec3, UnitVec3Error, Vec2, Vec3,
+    Affine3, Arc2, ArcSweep, Band, Decide, Decided, Ellipse2, InfSpeed, Margin, MarginDiag, Point2,
+    Point3, Real, RigidMotion, Sign, UnitVec3, UnitVec3Error, Vec2, Vec3,
 };
 use profile::{SketchPlane, ValidatedProfile};
 
-use super::{ClearanceDecision, RevolveAxis, RevolveError, RevolveRead, SweptSeg};
-use crate::swept::{Placing, SweptKind, decide, decide_reported};
+use super::{ClearanceDecision, EllipseOff, RevolveAxis, RevolveError, RevolveRead, SweptSeg};
+use crate::swept::{Placing, SweptEllipse, SweptKind, decide, decide_reported};
 use profile::SegmentKind;
 
 /// The classified axis in both coordinate systems: the sketch-plane
@@ -334,6 +334,10 @@ impl<T: Real> AxisFrame<T> {
 /// **arc-interior radial extremum**. Read once, against the authored
 /// axis; [`Self::extent`] and [`Self::lies_left`] are its two readings.
 ///
+/// An ellipse arc's is the same reading of its unit circle's arc: `r`
+/// is extremal at the image of the phase that the stretch carries
+/// farthest that way ([`SweptEllipse::reach_along`]).
+///
 /// On an arc's carrier, `r` is extremal at `c ± R·ê_r` (carrier angles
 /// 0 and π of the radial direction), so the arc's own extremes are its
 /// ends or whichever of those two points lies on it. Membership is
@@ -351,20 +355,11 @@ pub(super) struct RadialReach<T> {
 
 impl<T: geom_core::SpanLocate> RadialReach<T> {
     /// The fold over `profile`, against `frame`.
-    ///
-    /// # Errors
-    ///
-    /// [`RevolveError::EllipseUnbuilt`], of an ellipse arc: the first
-    /// reading of a revolve's segments, so an ellipse arc is refused
-    /// before the axis classifies anything.
-    pub(super) fn of(
-        profile: &ValidatedProfile<T>,
-        frame: &AxisFrame<T>,
-    ) -> Result<Self, RevolveError> {
+    pub(super) fn of(profile: &ValidatedProfile<T>, frame: &AxisFrame<T>) -> Self {
         let e_r = frame.e_r();
         let mut reach: Option<Self> = None;
-        for (loop_index, lp) in profile.loops().iter().enumerate() {
-            for (segment_index, s) in lp.segments().iter().enumerate() {
+        for lp in profile.loops() {
+            for s in lp.segments() {
                 let at = frame.r(s.start);
                 let Self { mut hi, mut lo } = reach.map_or(Self { hi: at, lo: at }, |r| Self {
                     hi: r.hi.max(at),
@@ -372,11 +367,26 @@ impl<T: geom_core::SpanLocate> RadialReach<T> {
                 });
                 match s.kind {
                     SegmentKind::Line { .. } => {}
-                    SegmentKind::Ellipse { .. } => {
-                        return Err(RevolveError::EllipseUnbuilt {
-                            loop_index,
-                            segment_index,
-                        });
+                    SegmentKind::Ellipse {
+                        ellipse,
+                        turn,
+                        phases,
+                    } => {
+                        let arc = SweptEllipse {
+                            ellipse,
+                            turn,
+                            phases,
+                        };
+                        let (most, phase) = arc.reach_along(e_r);
+                        let (start, unit) = arc.unit();
+                        let rc = frame.r(ellipse.centre);
+                        let toward = |r: T, phase: Vec2<T>| {
+                            let held = T::zero() - turn_past(start, unit, turn, phase);
+                            // copysign-mint: asked — the radial extent takes the held side's sign
+                            (r - at).abs().copysign(held)
+                        };
+                        hi = hi.max(at + toward(rc + most, phase));
+                        lo = lo.min(at - toward(rc - most, Vec2::zero() - phase));
                     }
                     SegmentKind::Arc { arc, turn, .. } => {
                         let toward = |toward: Vec2<T>| {
@@ -392,10 +402,10 @@ impl<T: geom_core::SpanLocate> RadialReach<T> {
                 reach = Some(Self { hi, lo });
             }
         }
-        Ok(reach.unwrap_or(Self {
+        reach.unwrap_or(Self {
             hi: T::zero(),
             lo: T::zero(),
-        }))
+        })
     }
 
     /// The profile's maximum radial extent (meters), `max(hi, −lo)`:
@@ -502,6 +512,10 @@ impl<T: Decide> WallClass<T> {
                 center_sk: resting_on(&center_sk, zero),
                 radius: resting_on(&radius, zero),
             },
+            WallKind::Spheroid { center_sk, radii } => WallKind::Spheroid {
+                center_sk: resting_on(&center_sk, zero),
+                radii: resting_on(&radii, zero),
+            },
             WallKind::Torus { center_sk, ring } => WallKind::Torus {
                 center_sk: resting_on(&center_sk, zero),
                 ring: resting_on(&ring, zero),
@@ -527,7 +541,8 @@ impl<T: Real> WallClass<T> {
 
 /// The classified surface-of-revolution catalog (ratified in M2-PLAN
 /// PR 5): line ∥ axis ⇒ cylinder, line ⊥ axis ⇒ plane annulus,
-/// oblique line ⇒ cone, arc centered on axis ⇒ sphere, arc centered
+/// oblique line ⇒ cone, arc centered on axis ⇒ sphere, ellipse arc
+/// centred on it with an axis along it ⇒ spheroid, arc centered
 /// off axis ⇒ ring torus where its circle clears the axis and one
 /// spindle sheet where it reaches it (`crates/topo/README.md`'s
 /// structural conventions).
@@ -569,6 +584,15 @@ pub(super) enum WallKind<T: Real> {
         /// classified.
         radius: geom::Radius<T>,
     },
+    /// Ellipse arc centred on the axis with a principal direction along
+    /// it: a spheroid (endpoints on the axis are poles), resting on the two
+    /// readings decided zero ([`Decide::resting_on`]).
+    Spheroid {
+        /// The carrier centre (on the axis), sketch coordinates.
+        center_sk: Point2<T>,
+        /// The semi-axis across the axis, and the one along it.
+        radii: geom::SpheroidRadii<T>,
+    },
     /// Arc centered off the axis on a circle clear of it: a ring torus.
     Torus {
         /// The carrier center, sketch coordinates.
@@ -589,6 +613,11 @@ pub(super) enum WallKind<T: Real> {
         sheet: geom::SpindleSheet<T>,
     },
 }
+
+/// [`RevolveError::WallInvariant`]'s premise for a spheroid's radii.
+const ELLIPSE_RADII_PAST_THE_BAND: &str = "a validated ellipse arc's semi-axes, which the \
+     profile's gates decided past the band, were not decided a spheroid's radii where its wall is \
+     minted";
 
 /// One loop's classification, parallel to its swept segments.
 #[derive(Debug)]
@@ -940,6 +969,88 @@ pub(super) fn classify_segment<T: Decide>(
                 sense,
             })
         }
+        SweptKind::Ellipse(arc) => {
+            let Ellipse2 {
+                centre,
+                principal,
+                semi_u,
+                semi_v,
+                ..
+            } = arc.ellipse;
+            let off = |off| RevolveError::EllipseUnbuilt {
+                loop_index,
+                segment_index: s.canonical_segment,
+                off,
+            };
+            let centred = classify(
+                ClearanceDecision::EllipseCenter,
+                Margin::of(frame.r(centre)),
+            )?;
+            if !matches!(centred.sign, Sign::Zero) {
+                return Err(off(EllipseOff::Centre));
+            }
+            // The sine between the axis and each principal direction, at
+            // the semi-axis that swings farther. The two are square, so one
+            // at most reads zero, and it says which semi-axis runs along
+            // the axis: a quarter turn of the stored frame is a spelling of
+            // the same ellipse.
+            let swing = semi_u.max(semi_v);
+            let along = |d: Vec2<T>| {
+                classify(
+                    ClearanceDecision::EllipsePrincipal,
+                    Margin::of(frame.dir_sk.perp_dot(d) * swing),
+                )
+            };
+            let u = along(principal.get())?;
+            let (aligned, equatorial, polar) = if matches!(u.sign, Sign::Zero) {
+                (u, semi_v, semi_u)
+            } else {
+                let v = along(principal.quarter_turn().get())?;
+                if !matches!(v.sign, Sign::Zero) {
+                    return Err(off(EllipseOff::Principal));
+                }
+                (v, semi_u, semi_v)
+            };
+            // The arc's interior against the axis: whether it reaches the
+            // ellipse's point of least radius, at `r = −equatorial` and so
+            // never an end.
+            let (_, outward) = arc.reach_along(frame.e_r());
+            let (start, unit) = arc.unit();
+            let interior = classify(
+                ClearanceDecision::EllipseInterior,
+                Margin::metered(
+                    turn_past(start, unit, arc.turn, Vec2::zero() - outward),
+                    InfSpeed::new(equatorial.min(polar)),
+                ),
+            )?;
+            if !matches!(interior.sign, Sign::Positive) {
+                return Err(RevolveError::ArcCrossesAxis {
+                    loop_index,
+                    segment_index: s.canonical_segment,
+                });
+            }
+            let radii = geom::SpheroidRadii::new(equatorial, polar, band).map_err(|_| {
+                RevolveError::WallInvariant {
+                    loop_index,
+                    segment_index: s.canonical_segment,
+                    detail: ELLIPSE_RADII_PAST_THE_BAND,
+                }
+            })?;
+            let on_axis = centred.margin.jointly(aligned.margin);
+            Ok(WallClass::Wall {
+                kind: WallKind::Spheroid {
+                    center_sk: resting_on(&centre, on_axis),
+                    radii: resting_on(&radii, aligned.margin),
+                },
+                sense: geom_brep::FaceSense::of_same_sense(crate::swept::centre_on_material_side(
+                    if reverse {
+                        arc.turn.reversed()
+                    } else {
+                        arc.turn
+                    },
+                )),
+            })
+        }
     }
 }
 
@@ -1112,9 +1223,7 @@ mod tests {
     #[test]
     fn radial_extent_sees_arc_interior_maximum() {
         let vp = segment_profile(-90f64.to_radians(), 130f64.to_radians());
-        let ext = RadialReach::of(&vp, &frame_y(&vp))
-            .expect("no ellipse arc")
-            .extent();
+        let ext = RadialReach::of(&vp, &frame_y(&vp)).extent();
         assert!((ext - 3.0).abs() < 1e-9, "extent {ext}, want 3.0");
     }
 
@@ -1124,9 +1233,7 @@ mod tests {
     #[test]
     fn radial_extent_gates_off_arc_extremum() {
         let vp = segment_profile(30f64.to_radians(), 150f64.to_radians());
-        let ext = RadialReach::of(&vp, &frame_y(&vp))
-            .expect("no ellipse arc")
-            .extent();
+        let ext = RadialReach::of(&vp, &frame_y(&vp)).extent();
         let want = 2.0 + 30f64.to_radians().cos();
         assert!((ext - want).abs() < 1e-9, "extent {ext}, want {want}");
     }

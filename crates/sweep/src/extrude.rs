@@ -732,6 +732,7 @@ fn wall_sense_of<T: Real>(s: &profile::ValidatedSegment<T>) -> geom_brep::FaceSe
 }
 
 impl<T: Real> SweptChord<T> for WallSeg<T> {
+    type Ellipse = core::convert::Infallible;
     fn a(&self) -> Point2<T> {
         self.chord.a
     }
