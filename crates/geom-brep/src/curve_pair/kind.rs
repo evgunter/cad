@@ -19,11 +19,9 @@
 //! (`Found::offer`): the curves pass each other twice there or not at all,
 //! and a reader that counts would count one.
 
-use geom_core::k_stats::proved;
 use geom_core::period::Period;
-use geom_core::{Band, Decide, Margin, Real, Vec3};
+use geom_core::{Band, Decide, Real, Vec3};
 
-use super::pose::EdgePairPose;
 use super::{Hit, Root, Span};
 
 /// **What two spans do at a meeting**, decided with it.
@@ -109,12 +107,11 @@ pub struct Parting<T: Real> {
     /// period off does. On a carrier that comes round they are never more
     /// than a whole turn apart.
     ///
-    /// Each is a place where that curve stands twice the band's escalation
-    /// or more off the other, or, where it never parts that far, as far as it
-    /// does. A line and a conic have each their own places. Of two conics the
-    /// second's are the feet of the first's. Beside a small circle or a
-    /// slanted ellipse those can fall short of that, or both on one side of
-    /// the touch (`work/ovoid/of-two-conics-the-seconds-arc-about-a-touch-is-the-feet-of-the-firsts.md`).
+    /// Each is a place where that curve is decided past the band's escalation
+    /// off the other: the first, along it, that stands twice that far off, or,
+    /// where it comes back into the band before it gets so far, the farthest
+    /// before that. A curve that never leaves the band has no such place, and
+    /// its touch is undecided ([`MeetingKind::Undecided`]).
     /// A place may lie past an end of its span, on the carrier.
     pub ends: [(T, T); 2],
 }
@@ -156,36 +153,26 @@ impl<T: Real> Parting<T> {
 }
 
 impl<T: Decide> Parting<T> {
-    /// The parting of the touch at the first conic's angle `theta` and the
-    /// second's `other`, in the plane of `normal`: the first curve on the
-    /// second's side `of_second`, the two running as their directions there
-    /// `d` say, clear at `ends`. `None` where a box is too wide to say
-    /// whether they run alike.
-    pub(super) fn read(
+    /// The parting of a touch in the plane of `normal`, each curve on the
+    /// side of the other that `sides` say, the first's and the second's, and
+    /// clear at its own `ends`, the lower parameter first.
+    pub(super) fn of_sides(
         normal: Vec3<T>,
-        of_second: Flank,
-        (da, db): (Vec3<T>, Vec3<T>),
-        ends: [(T, T); 2],
-    ) -> Option<Self> {
-        // `±1` at a touch, so the sign is a proof's and claims no length.
-        let cosine = da.normalize().dot(db.normalize());
-        let positive = |cosine: T| {
-            let sign = Margin::sign_of(cosine);
-            proved(EdgePairPose::TouchAlike, sign, "the other way is asked")
-        };
-        let of_first = if positive(cosine) {
-            of_second.other()
-        } else if positive(-cosine) {
-            of_second
+        (of_first, of_second): (Flank, Flank),
+        ([a0, a1], [b0, b1]): ([T; 2], [T; 2]),
+    ) -> Self {
+        // In the order the first runs.
+        let ends = if of_first == of_second {
+            [(a0, b1), (a1, b0)]
         } else {
-            return None;
+            [(a0, b0), (a1, b1)]
         };
-        Some(Self {
+        Self {
             normal,
             of_first,
             of_second,
             ends,
-        })
+        }
     }
 
     /// Its ends named either side of the meeting's own parameters `(s, t)`

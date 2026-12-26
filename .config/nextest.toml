@@ -2953,6 +2953,8 @@ failure-output = "immediate-final"
 #    2.74 s  editor-core::all onehome_switch_parity_interval::a_body_too_wide_to_finish_is_a_finding_and_not_a_count
 #   19.0 s  editor-core::all a_boxed_lofts_copies_census_as_at_the_nominal::a_boxed_lofts_copies_census_as_at_the_nominal (run 51028666880)
 #   12.0 s  geom-brep curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_as_the_grid_finds_them (run 51098971175)
+#    0.8 s  geom-brep curve_pair::parted_fuzz::each_conics_arc_ends_where_it_has_parted (a development box, opt 0, and the next)
+#    0.8 s  geom-brep curve_pair::parted_fuzz::each_conics_arc_ends_where_it_has_parted_over_enclosures
 #    0.31 s  geom-brep::all spans_of_one_spline::two_boxed_rails_over_spans_apart_are_read_apart (run 51028666880, alone)
 #    8.4 s  geom-brep::all spans_of_one_spline::a_crossing_where_the_run_ends_is_not_lost_over_a_box (the same run)
 #    4.2 s  geom-brep curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_alike_over_enclosures (the same run)
@@ -5630,6 +5632,8 @@ not (
   (binary_id(geom-brep::all) & test(=spans_of_one_spline::a_crossing_where_the_run_ends_is_not_lost_over_a_box)) |
   (binary_id(geom-brep) & test(=curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_alike_over_enclosures)) |
   (binary_id(geom-brep) & test(=curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_as_the_grid_finds_them)) |
+  (binary_id(geom-brep) & test(=curve_pair::parted_fuzz::each_conics_arc_ends_where_it_has_parted)) |
+  (binary_id(geom-brep) & test(=curve_pair::parted_fuzz::each_conics_arc_ends_where_it_has_parted_over_enclosures)) |
   (binary_id(geom-brep) & (test(=curve_pair::two_arc_rows::a_run_named_over_a_box_is_inside_both_arcs_at_every_member) | test(=curve_pair::two_arc_rows::two_arcs_in_a_symmetric_pose_leave_nothing_open_over_a_box) | test(=curve_pair::two_arc_rows::what_a_wide_box_says_is_every_members_answer))) |
   (binary_id(editor-core::all) & test(=a_boxed_lofts_copies_census_as_at_the_nominal::a_boxed_lofts_copies_census_as_at_the_nominal)) |
   (binary_id(sweep::all) & (test(=a_ring_on_a_cone_face::the_rings_volume_brackets_its_closed_form_at_the_certified_scalar) | test(=a_ring_on_a_cone_face::the_rings_volume_brackets_its_closed_form_through_point_maps) | test(=a_ring_on_a_cone_face::the_overlap_is_its_grid_integral))) |

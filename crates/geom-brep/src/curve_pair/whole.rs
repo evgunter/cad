@@ -75,7 +75,7 @@ fn window<'a, T: Decide>(
     const DOUBLINGS: u32 = 80;
     let carrier = span.carrier();
     let round = carrier.conic().is_some();
-    let clear = crate::half_angle::clear_of_a_touch::<T>(band);
+    let clear = super::parted::clear_of_a_touch::<T>(band);
     let first = clear / geom::carrier_speed::speed_sup(carrier).get();
     let two = T::from_f64(2.0);
     let out = |way: T| {

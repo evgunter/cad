@@ -290,21 +290,8 @@ pub struct Touch<T> {
     pub at: T,
     /// How far in metres the reported point can lie from the extremum's.
     pub spread: T,
-    /// The parameters either side of the touch where the residual reads
-    /// [`clear_of_a_touch`], the lower first: the ends of the convex piece
-    /// where it does not reach that. The piece holds no other touch or root.
-    /// They are on the turn the subdivision walked, which can be a whole
-    /// turn from [`Self::at`]'s, so a reader names them about `at` first.
-    pub clear: (T, T),
     /// Whether the residual is positive off the touch, and not negative.
     pub above: bool,
-}
-
-/// How far apart two touching curves stand where they are read as parted
-/// (`curve_pair::Parting`): twice the band's escalation, so that a decision
-/// of the gap there is clear of the band's edge.
-pub(crate) fn clear_of_a_touch<T: Decide>(band: Band) -> T {
-    band.escalate_width().at::<T>() * T::integer(2)
 }
 
 /// `F·(1 + t²)²` in `t = tan((θ − anchor)/2)`, low coefficient first:
@@ -1510,27 +1497,9 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
                         + slope_hi.powi(2) / (two * curve);
                     match decide(touch.stretch(), Margin::of(fall / f_per_metre), band) {
                         Ok(Sign::Zero) => {
-                            let level = clear_of_a_touch::<T>(band);
-                            let past = |t: T, start: Sign| {
-                                let r = residual(t);
-                                let r = if sl == Sign::Positive { r } else { -r };
-                                Side::of(
-                                    geom_core::k_stats::prove(
-                                        HalfAngleRead::BisectedSide,
-                                        Margin::sign_of(r - level),
-                                    )
-                                    .map_err(Escalation::erased),
-                                    start,
-                                )
-                            };
-                            // The outer end of each bracket, where the
-                            // residual is still past the level.
-                            let (from, _) = sign_change(&|t| past(t, Sign::Positive), (l, at));
-                            let (_, to) = sign_change(&|t| past(t, Sign::Negative), (at, r));
                             touches.push(Touch {
                                 at: reported(at),
                                 spread: speed_hi * slope_hi / curve,
-                                clear: (from, to),
                                 above: sl == Sign::Positive,
                             });
                             return Step::Settled;

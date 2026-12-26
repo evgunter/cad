@@ -1887,7 +1887,8 @@ pub fn is_finite_length<T: Real>(x: T) -> bool {
 /// gives its own spread otherwise, and a site that spells `x − x` reads
 /// as a mistake. Its callers are what `grep -rn "geom_core::width\|real::width"
 /// crates` finds: [`is_finite_length`], and `geom_brep::curve_pair`'s
-/// touch spread, a closed form's angle read as its enclosure.
+/// touch spread, a closed form's angle read as its enclosure, and its search
+/// for a touch's ends, which asks what a level's middle is worth.
 #[allow(clippy::eq_op)]
 pub fn width<T: Real>(x: T) -> T {
     x - x

@@ -1,10 +1,13 @@
 ---
 id: of-two-conics-the-seconds-arc-about-a-touch-is-the-feet-of-the-firsts
-kind: issue
+kind: unit
 title: Of two conics that touch, the second's arc is the feet of the first's, so a kiss with a slanted ellipse can read as shared material
-status: dispatched
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P1
+branch: ovoid/touch-second-arc
+cost: M
 ---
 
 Found in the second and third reads of `ovoid/meeting-kind` (PR 10332).
@@ -62,3 +65,22 @@ subdivision with the roles swapped.
 **Done when** each end stands `2e` off the other curve, or as far as its own
 curve gets, for a small circle and a thin ellipse as the first of two
 conics, and the three poses above read as sharing nothing in both orders.
+
+## Closed (2026-12-24)
+
+Each conic has its own arc, solved along it: two circles in closed form, and
+any other two conics by a search along each
+(`crates/geom-brep/src/curve_pair/parted.rs`). Each end is proved past `e`
+off, and stands `2e` off or as far as its curve gets before it comes back
+into the band. A touch of which either curve never leaves the band is
+`Undecided`.
+The three poses read as
+sharing nothing in both orders
+(`an_arcs_midpoint_by_a_slanted_ellipse_answers_as_the_touch` in
+`crates/topo/src/census.rs`).
+
+That row cuts the ellipse evenly about the touch. Under the review probe's
+own cut, 11 of its 12 wrong pairs now read `Undecided`, two of the three
+poses among them. The ellipse's own midpoint there stands between `ε` and
+`10ε` off the arc, in the band's gap, and the reading refuses it as it did
+before.
