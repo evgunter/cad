@@ -64,8 +64,19 @@ impl<const N: usize> Net<N> {
 
     /// The box of the nodes' points; `None` where one has no value.
     fn bounds(&self) -> Option<Extents<N>> {
+        Self::holding(&self.0)
+    }
+
+    /// The box of the point the piece starts at; `None` where it has no
+    /// value.
+    #[must_use]
+    pub fn start(&self) -> Option<Extents<N>> {
+        Self::holding(self.0.get(..1)?)
+    }
+
+    fn holding(nodes: &[Node<N>]) -> Option<Extents<N>> {
         let mut held = [(f64::INFINITY, f64::NEG_INFINITY); N];
-        for node in &self.0 {
+        for node in nodes {
             for (side, x) in held.iter_mut().zip(node.point()) {
                 let (lo, hi) = (certified_lo(x), certified_hi(x));
                 if !(lo.is_finite() && hi.is_finite()) {
@@ -156,7 +167,8 @@ impl<const N: usize> Run<N> {
 
     /// The two halves; `None` for a piece at the resolution of its
     /// coordinates, a half of which is as large as the whole.
-    fn halves(&self) -> Option<[Self; 2]> {
+    #[must_use]
+    pub fn halves(&self) -> Option<[Self; 2]> {
         match &self.under {
             Under::Halves(halves) => Some((**halves).clone()),
             Under::Piece(piece) => {

@@ -183,6 +183,8 @@ mod a_flank_touch_at_a_shared_corner;
 mod a_flat_frustum_revolves;
 #[path = "a_flat_on_a_round_rimmed_disc_moves.rs"]
 mod a_flat_on_a_round_rimmed_disc_moves;
+#[path = "a_flat_ring_stands_from_its_axis_by_its_bores_radius.rs"]
+mod a_flat_ring_stands_from_its_axis_by_its_bores_radius;
 #[path = "a_flipped_shallow_dimple.rs"]
 mod a_flipped_shallow_dimple;
 #[path = "a_form_names_the_zero_it_was_chosen_on.rs"]
@@ -227,6 +229,8 @@ mod a_lofts_match_decides_its_walls;
 mod a_lofts_turns_against_its_slices;
 #[path = "a_lofts_wall_clipped_or_cut_twice_has_a_volume.rs"]
 mod a_lofts_wall_clipped_or_cut_twice_has_a_volume;
+#[path = "a_lofts_wall_that_comes_back_on_itself.rs"]
+mod a_lofts_wall_that_comes_back_on_itself;
 #[path = "a_long_bound_beside_a_short_arm.rs"]
 mod a_long_bound_beside_a_short_arm;
 #[path = "a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant.rs"]
