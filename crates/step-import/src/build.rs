@@ -2399,7 +2399,8 @@ fn standing_on(id: u64, off: StandOff, file: FileBand) -> Result<f64, StepImport
 /// lies along** (the iso rung): matched by locus ([`column_match`]), and
 /// carried on the column itself, or on the straight line its ends span
 /// where the column reads as that straight map; the image is on the
-/// carrier's own parameter.
+/// carrier's own parameter. An edge that is a piece of a side two walls
+/// share is matched after every whole one ([`side_piece`]).
 fn iso_of_wall(
     spec: &EdgeSpec,
     (sa, sb): (&Surface<f64>, &Surface<f64>),
@@ -2436,23 +2437,11 @@ fn iso_of_wall(
     for column in [true, false] {
         for end in [false, true] {
             for &(wall, net) in &walls {
-                let iso = if column {
-                    geom_brep::boundary_iso_u(net, end)
-                } else {
-                    geom_brep::boundary_iso_v(net, end)
-                }
-                .map_err(structure)?;
-                let ((d0, d1), (r0, r1)) = if column {
-                    (net.knot_values_u().domain(), net.knot_values_v().domain())
-                } else {
-                    (net.knot_values_v().domain(), net.knot_values_u().domain())
-                };
-                let fixed = if end { d1 } else { d0 };
-                let own = IsoMap {
-                    fixed,
-                    column,
-                    running: Running::Own,
-                };
+                let WallSide {
+                    iso,
+                    own,
+                    runs: (r0, r1),
+                } = WallSide::of(net, column, end).map_err(structure)?;
                 // A spline row is matched between two walls only: beside an
                 // analytic face the row is a section.
                 if !(column || both) {
@@ -2477,9 +2466,8 @@ fn iso_of_wall(
                         let (dir, len) = chord.direction_and_length();
                         let (from, to) = if forward { (r0, r1) } else { (r1, r0) };
                         let map = IsoMap {
-                            fixed,
-                            column,
                             running: Running::Chord { from, to, len },
+                            ..own
                         };
                         let line = Curve3::line(origin, unit_direction(id, dir)?);
                         return Ok(Some(chosen(wall, line, map)));
@@ -2489,7 +2477,117 @@ fn iso_of_wall(
             }
         }
     }
+    if let (&[one, other], false) = (walls.as_slice(), one_record) {
+        return side_piece(spec, [one, other], unread);
+    }
     Ok(None)
+}
+
+/// A side of a spline wall: its curve, as the wall's iso on its own
+/// parameter, and the domain that parameter runs over.
+struct WallSide {
+    iso: geom::NurbsCurve3<f64>,
+    own: IsoMap,
+    runs: (f64, f64),
+}
+
+impl WallSide {
+    /// The boundary column (`column`) or row of `net` at the start or the
+    /// `end` of the coordinate it holds.
+    fn of(
+        net: &geom::NurbsSurface<f64>,
+        column: bool,
+        end: bool,
+    ) -> Result<Self, geom_core::spline::Built<geom_core::spline::SplineError>> {
+        let (u, v) = (net.knot_values_u().domain(), net.knot_values_v().domain());
+        let (iso, held, runs) = if column {
+            (geom_brep::boundary_iso_u(net, end)?, u, v)
+        } else {
+            (geom_brep::boundary_iso_v(net, end)?, v, u)
+        };
+        Ok(Self {
+            iso,
+            own: IsoMap {
+                fixed: if end { held.1 } else { held.0 },
+                column,
+                running: Running::Own,
+            },
+            runs,
+        })
+    }
+}
+
+/// **An edge that is a piece of a side two spline walls share**: the sides
+/// of a loft's wall end at its corners, and an edge on one ends also where
+/// the two walls turn from convex to concave. The printed carrier lies on a
+/// side of each wall over its trim, read at the file's band
+/// ([`Unread::lies_on`]), and the edge is described as the first wall's and
+/// carried on the whole of it, as an edge that spans the side is: on its
+/// line where the side reads as the straight map, else on the side itself.
+///
+/// **Both walls hold the edge on a side, or it is the section's.** One
+/// wall's side that runs through the inside of the other is a crossing of
+/// the two or a touch, which the section reads. A side that closes on
+/// itself is withheld: lying on it does not say which way round the edge
+/// runs.
+///
+/// The edge's distance from the second wall's side is within the file's
+/// band and no less than that, as an iso's from the plane that holds it is
+/// ([`level_iso`]): the description says that it is the first wall's iso
+/// and claims nothing exact of the second.
+fn side_piece(
+    spec: &EdgeSpec,
+    walls: [(Side, &geom::NurbsSurface<f64>); 2],
+    unread: &mut Unread,
+) -> Result<Option<Chosen>, StepImportError> {
+    let id = unread.id;
+    let [first, second] = walls.map(|(wall, net)| -> Result<_, StepImportError> {
+        for (column, end) in [(true, false), (true, true), (false, false), (false, true)] {
+            let side = WallSide::of(net, column, end)
+                .map_err(|source| StepImportError::WallColumnStructure { id, source })?;
+            let (a, b) = side.iso.domain();
+            let across = side.iso.eval(a).distance(side.iso.eval(b));
+            if unread.file.read(Reading::RecognizedClosure, across) != Read::Apart {
+                continue;
+            }
+            let whole = Curve3::Nurbs(std::sync::Arc::new(side.iso.clone()));
+            if let Some(off) = unread.lies_on(spec, &whole) {
+                return Ok(Some((wall, side, off)));
+            }
+        }
+        Ok(None)
+    });
+    let (Some((wall, side, off)), Some(_)) = (first?, second?) else {
+        return Ok(None);
+    };
+    let WallSide {
+        iso,
+        own,
+        runs: (r0, r1),
+    } = side;
+    let straight = crate::recognize_curve::straight_map(&iso, unread.file).is_some();
+    let (from, to) = (iso.eval(r0), iso.eval(r1));
+    let Some((carrier, running)) = column_carrier(iso, spec, unread) else {
+        return Ok(None);
+    };
+    if straight {
+        let ((origin, end), (from, to)) = match running {
+            Running::Mirror => ((to, from), (r1, r0)),
+            _ => ((from, to), (r0, r1)),
+        };
+        let (dir, len) = (end - origin).direction_and_length();
+        let line = Curve3::line(origin, unit_direction(id, dir)?);
+        let map = IsoMap {
+            running: Running::Chord { from, to, len },
+            ..own
+        };
+        return Ok(unread
+            .lies_on(spec, &line)
+            .map(|off| Chosen::wall_iso(wall, line, map).standing(off)));
+    }
+    let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier));
+    let map = IsoMap { running, ..own };
+    Ok(Some(Chosen::wall_iso(wall, carrier, map).standing(off)))
 }
 
 /// **A cap's rim that is the wall's own boundary row** (`rational_only`:
@@ -3087,7 +3185,9 @@ fn build_vertices(
                     return Err(StepImportError::Topology { id: v, what });
                 }
                 Ok(Rooted::Unsupported(what, out)) => {
-                    match singular_point(solid, faces, printed, file)? {
+                    match singular_point(solid, faces, printed, file)?
+                        .or_else(|| straight_iso_end(chosen, edges, printed, file))
+                    {
                         Some(point) => Some(point),
                         None => return Err(unrooted(file, v, &what, out)),
                     }
@@ -3262,23 +3362,45 @@ fn iso_end(
         else {
             return None;
         };
-        domain_end_at(iso, printed, file)
+        let (lo, hi) = iso.domain();
+        end_at([lo, hi].map(|t| iso.eval(t)), printed, file)
     })
 }
 
-/// The one end of `iso`'s domain the printed point reads Zero against at
-/// the file's band ([`iso_end`]).
-fn domain_end_at(
-    iso: &geom::NurbsCurve3<f64>,
+/// **An end of a straight iso a vertex stands at**: [`iso_end`] of an edge
+/// carried on the line that a wall's side is, whose ends are the side's. A
+/// line has roots with the other surfaces at the vertex, so this is asked
+/// where those have no construction: at a corner where only spline walls
+/// meet, which is an end of a side of each.
+fn straight_iso_end(
+    chosen: &BTreeMap<u64, Chosen>,
+    edges: &[u64],
     printed: Point3<f64>,
     file: FileBand,
 ) -> Option<Point3<f64>> {
-    let (lo, hi) = iso.domain();
-    let at = |t: f64| {
-        let p = iso.eval(t);
-        (file.read(Reading::VertexBuilt, p.distance(printed)) == Read::Zero).then_some(p)
-    };
-    match (at(lo), at(hi)) {
+    edges.iter().find_map(|e| {
+        let Chosen {
+            carrier: Some(line @ Curve3::Line(_)),
+            iso:
+                Some(IsoMap {
+                    running: Running::Chord { len, .. },
+                    ..
+                }),
+            ..
+        } = &chosen[e]
+        else {
+            return None;
+        };
+        end_at([line.eval(0.0), line.eval(*len)], printed, file)
+    })
+}
+
+/// The one of an iso's two ends the printed point reads Zero against at
+/// the file's band ([`iso_end`]).
+fn end_at(ends: [Point3<f64>; 2], printed: Point3<f64>, file: FileBand) -> Option<Point3<f64>> {
+    let [lo, hi] = ends
+        .map(|p| (file.read(Reading::VertexBuilt, p.distance(printed)) == Read::Zero).then_some(p));
+    match (lo, hi) {
         (Some(p), None) | (None, Some(p)) => Some(p),
         _ => None,
     }
@@ -4628,6 +4750,112 @@ mod tests {
             !circle_column_match(&piece, &circle, (on(4.0 * h), on(5.0 * h)), None, file),
             "nor one whose ends are not the edge's"
         );
+    }
+
+    /// **An edge on a piece of a side that two spline walls share is the
+    /// first wall's iso there**, whichever way it runs, straight or curved;
+    /// and it is read so only where a side of each wall holds it. The second
+    /// wall's side half an ε off is the file's precision and the edge stays
+    /// the first wall's; three ε off, clear of the edge, or run through the
+    /// inside of the second wall, the edge is the section's to read. So is
+    /// one on a side that closes on itself.
+    #[test]
+    fn a_piece_of_a_side_is_an_iso_only_where_both_walls_hold_it() {
+        let tol = Tol::witness();
+        let file = FileBand::new(1e-9, tol).unwrap();
+        let eps = file.band().zero();
+        let knots = |degree: usize| {
+            let ends = [0.0, 1.0].map(|t| vec![t; degree + 1]).concat();
+            KnotVector::clamped(ends, degree).unwrap()
+        };
+        // Ruled from the side through `side` along `up`, starting `from` up.
+        let wall = |side: &[Point3<f64>], up: Vec3<f64>, from: f64| {
+            let control = side
+                .iter()
+                .flat_map(|&p| [p + up * from, p + up * (from + 1.0)])
+                .collect();
+            let weights = vec![1.0; 2 * side.len()];
+            geom::NurbsSurface::new(knots(side.len() - 1), knots(1), control, weights).unwrap()
+        };
+        let p = Point3::new;
+        let straight = [p(0.0, 0.0, 0.0), p(2.0, 0.0, 0.0)];
+        let bowed = [p(0.0, 0.0, 0.0), p(1.0, 1.0, 0.0), p(2.0, 0.0, 0.0)];
+        let closed = [
+            p(0.0, 0.0, 0.0),
+            p(2.0, 2.0, 0.0),
+            p(-2.0, 2.0, 0.0),
+            p(0.0, 0.0, 0.0),
+        ];
+        let (up, down) = (Vec3::new(0.0, 0.1, 1.0), Vec3::new(0.0, 0.2, -1.0));
+        let read = |side: &[Point3<f64>], back: bool, off: f64, from: f64| {
+            let first = wall(side, up, 0.0);
+            // The curve cut to the edge, so that it repeats no side whole.
+            let curve = geom_brep::boundary_iso_v(&first, false).unwrap();
+            let curve = curve.split_at(0.25).unwrap().1.split_at(0.6).unwrap().0;
+            let (carrier, t0, t1) = match (side.len(), back) {
+                (2, false) => (
+                    Curve3::line(side[0], geom_core::UnitVec3::exact_x()),
+                    0.5,
+                    1.2,
+                ),
+                (2, true) => (
+                    Curve3::line(side[1], -geom_core::UnitVec3::exact_x()),
+                    0.8,
+                    1.5,
+                ),
+                (_, false) => (Curve3::Nurbs(std::sync::Arc::new(curve)), 0.25, 0.6),
+                (_, true) => (
+                    Curve3::Nurbs(std::sync::Arc::new(curve.reversed())),
+                    -0.6,
+                    -0.25,
+                ),
+            };
+            let moved: Vec<_> = side.iter().map(|&q| q + Vec3::unit_z() * off).collect();
+            let second = Surface::Nurbs(std::sync::Arc::new(wall(&moved, down, from)));
+            let ends = (carrier.eval(t0), carrier.eval(t1));
+            let spec = EdgeSpec {
+                start: 1,
+                end: 2,
+                carrier,
+                t0,
+                t1,
+                reversed: false,
+                curve: None,
+            };
+            let first = Surface::Nurbs(std::sync::Arc::new(first));
+            let mut unread = Unread::of(7, file);
+            iso_of_wall(&spec, (&first, &second), ends, false, &mut unread)
+                .unwrap()
+                .map(|chosen| {
+                    let wall = match chosen.description {
+                        Description::Iso { wall, .. } => wall,
+                        other => panic!("an iso: {other:?}"),
+                    };
+                    // The wall's point at each end of the edge's image.
+                    let (map, built) = (chosen.iso.unwrap(), chosen.carrier.unwrap());
+                    let kind = matches!(built, Curve3::Line(_));
+                    let (_, lo, hi) = params(7, built, ends, false, true, (tol, file)).unwrap();
+                    let image = map.image(lo, hi);
+                    let at = [lo, hi].map(|t| first.eval(image.eval(t).x, image.eval(t).y));
+                    let gap = at[0].distance(ends.0).max(at[1].distance(ends.1));
+                    (wall, kind, gap <= eps)
+                })
+        };
+        for back in [false, true] {
+            for (side, line) in [(&straight[..], true), (&bowed[..], false)] {
+                for off in [0.0, 0.5 * eps] {
+                    assert_eq!(
+                        read(side, back, off, 0.0),
+                        Some((Side::Plus, line, true)),
+                        "back {back}, line {line}, {off} off"
+                    );
+                }
+                for (off, from) in [(3.0 * eps, 0.0), (20.0 * eps, 0.0), (0.0, -0.5)] {
+                    assert_eq!(read(side, back, off, from), None, "{off} off, from {from}");
+                }
+            }
+            assert_eq!(read(&closed, back, 0.0, 0.0), None, "a closed side");
+        }
     }
 
     /// **A vertex only unsupported roots fix refuses, never footed**
