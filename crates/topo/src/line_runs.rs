@@ -117,16 +117,16 @@ pub(crate) fn line_runs_in_face<T: geom_brep::ScalarLanes, E>(
 
 /// **Whether `curve` over `span` keeps to `face`**, whose surface holds it to
 /// the zero band: no run of it between two crossings of the face's boundary
-/// has its middle out of the face.
+/// is out of the face ([`run_in_face`]).
 ///
 /// A run too short for its middle to stand clear of its ends, by the
 /// escalation either way and as much again for a side at a slant, keeps to the
-/// face: no gap that short is told from the band. Where the boundary itself is
+/// face where it is unread: no gap that short is told from the band. Where the boundary itself is
 /// in band of the curve all along a run, a middle that is in the face answers.
 ///
 /// # Errors
 ///
-/// Why the middle of a longer run was left unread.
+/// Why a longer run was left unread.
 pub(crate) fn keeps_to_face<T: geom_brep::ScalarLanes>(
     (body, face): (&Body<T>, FaceKey),
     curve: &geom::Curve3<T>,
@@ -139,13 +139,15 @@ pub(crate) fn keeps_to_face<T: geom_brep::ScalarLanes>(
     cuts.extend(met.located.cuts());
     sort(&mut cuts);
     let short = band.escalate_width().at::<T>() * T::from_f64(3.0);
+    let undecided = met.located.undecided();
     for run in cuts.windows(2).map(|run| (run[0], run[1])) {
         if stops_by(&swept, (run.1, run.0), band) {
             continue;
         }
-        let station = crate::held::Held::in_band(curve.eval(geom::mid_param(run.0, run.1)));
-        let at = crate::contain::placement_on_carrier(body, face, station, band).map(|(at, ..)| at);
-        match station_place(at) {
+        let doubted = undecided
+            .iter()
+            .any(|u| overlaps(&swept, u.window, run, band));
+        match run_in_face((body, face), curve, run, doubted, band) {
             Ok(FaceContainment::Out) => return Ok(false),
             Ok(_) => {}
             Err(why) => {
@@ -162,6 +164,45 @@ pub(crate) fn keeps_to_face<T: geom_brep::ScalarLanes>(
         }
     }
     Ok(true)
+}
+
+/// **Where a run of `curve` between two cuts by `face`'s boundary stands
+/// against the face**, read at its middle. Where the middle is unread, an end
+/// of the run that stands clear inside the face or clear of it answers: no
+/// boundary crosses the run between them. Not so on a run `doubted`, that some
+/// of the boundary is undecided over, which only its middle speaks for.
+///
+/// # Errors
+///
+/// Why the middle was left unread, where no end answers.
+fn run_in_face<T: geom_brep::ScalarLanes>(
+    (body, face): (&Body<T>, FaceKey),
+    curve: &geom::Curve3<T>,
+    run: (T, T),
+    doubted: bool,
+    band: Band,
+) -> Result<FaceContainment, FaceUnread> {
+    let read = |t| {
+        let at = crate::held::Held::in_band(curve.eval(t));
+        let at = crate::contain::placement_on_carrier(body, face, at, band);
+        station_place(at.map(|(at, ..)| at))
+    };
+    let clear = |at: &FaceContainment| matches!(at, FaceContainment::In | FaceContainment::Out);
+    read(geom::mid_param(run.0, run.1)).or_else(|why| {
+        let mut ends = [run.0, run.1].into_iter().filter(|_| !doubted);
+        let at = ends.find_map(|t| read(t).ok().filter(clear));
+        at.ok_or(why)
+    })
+}
+
+/// Whether two stretches of the locus `swept` share more than a place.
+fn overlaps<T: geom::StoresFoot>(
+    swept: &geom_brep::curve_pair::Span<'_, T>,
+    window: (T, T),
+    run: (T, T),
+    band: Band,
+) -> bool {
+    !stops_by(swept, (run.1, window.0), band) && !stops_by(swept, (window.1, run.0), band)
 }
 
 /// **Where a tangent line runs through two faces' interiors**, or a line
@@ -586,8 +627,8 @@ pub(crate) fn touch_ends<T: geom_brep::ScalarLanes, E>(
 const ENDS_WHERE_NOTHING_CROSSES: &str = "a touch of two faces stops where no boundary of either \
      face crosses it";
 
-/// **One run of the locus between two cuts, read at its middle**
-/// ([`touch_ends`]). A face that is out there settles it, unless its own
+/// **One run of the locus between two cuts, read against each face**
+/// ([`touch_ends`], [`run_in_face`]). A face that is out there settles it, unless its own
 /// boundary is undecided over the run. A run that is unread is pushed on
 /// `held`.
 fn run_between<T: geom_brep::ScalarLanes, E>(
@@ -602,17 +643,13 @@ fn run_between<T: geom_brep::ScalarLanes, E>(
     unread: &impl Fn(usize, FaceUnread, &mut Vec<E>),
     held: &mut Vec<UnreadRun<T, E>>,
 ) -> Run {
-    let middle = locus.eval(geom::mid_param(run.0, run.1));
     let (mut why, mut doubts) = (Vec::new(), Vec::new());
     for (i, (body, face)) in faces.into_iter().enumerate() {
-        let over = |u: &&Undecided<T>| {
-            !stops_by(swept, (run.1, u.window.0), band)
-                && !stops_by(swept, (u.window.1, run.0), band)
-        };
+        let over = |u: &&Undecided<T>| overlaps(swept, u.window, run, band);
         let mut over = boundaries[i].undecided.iter().filter(over).peekable();
-        let station = crate::held::Held::in_band(middle);
-        let at = crate::contain::placement_on_carrier(body, face, station, band).map(|(at, ..)| at);
-        match (station_place(at), over.peek()) {
+        let doubted = over.peek().is_some();
+        let at = run_in_face((body, face), locus, run, doubted, band);
+        match (at, over.peek()) {
             (Ok(FaceContainment::In), None) => {}
             (Ok(_), None) => return Run::Out,
             (_, Some(first)) => unread(i, FaceUnread::Boundary(first.why), &mut why),
@@ -1088,15 +1125,15 @@ mod rows {
         );
     }
 
-    /// **A side undecided along a touch refuses, and ends nothing**: it stands
-    /// in band of the line for the last half of the touch, and may cross it
-    /// anywhere there. The place where that stretch starts is no end, for no
+    /// **A side undecided along a touch leaves it unread there, and ends
+    /// nothing**: it stands in band of the line for the last half of the touch,
+    /// and may cross it anywhere there. The place where that stretch starts is no end, for no
     /// boundary crosses the line at it.
     ///
     /// Mutants, each red: a place that no boundary crosses read as an end; what
     /// a boundary leaves undecided over a run passed by.
     #[test]
-    fn a_side_undecided_along_a_touch_refuses() {
+    fn a_side_undecided_along_a_touch_ends_nothing() {
         let near = 5.0 * Tol::witness().eps();
         let sided = [
             (-1.0, -0.5),
@@ -1105,10 +1142,13 @@ mod rows {
             (1.0, 0.5),
             (-1.0, 0.5),
         ];
-        assert_eq!(
-            places(ends_on([&sided, &WIDE], (-1.0, 1.0))),
-            Err(vec![true])
-        );
+        let read = ends_on([&sided, &WIDE], (-1.0, 1.0)).unwrap();
+        assert_eq!(read.inside.len(), 1);
+        assert!(!read.unread.is_empty());
+        for run in &read.unread {
+            assert!(!run.doubts.is_empty() && run.doubts.iter().all(|d| d.face == 0));
+        }
+        assert_eq!(places(Ok(read)), Ok(vec![-1.0]));
     }
 
     /// **What an edge leaves undecided far from a run does not leave the run's

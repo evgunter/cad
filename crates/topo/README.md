@@ -243,20 +243,25 @@ of touch it is follows from the two cells.
   today: the two may share several pieces of the curve, and each piece
   has its own ends. An end is where the boundary of one of the faces
   crosses the curve, so a hole's corner on the curve is one, and a face's
-  own seam across it is not. Neither is a place where a boundary is only
-  undecided: over that stretch the touch may end anywhere, so it refuses
-  undecided and asks for no record. The records state an end where they
+  own seam across it is not. The records state an end where they
   name a cell of each face there. They also state it where a vertex there
   is recorded on the other face or its boundary, and where an edge there
   runs on to a recorded meeting with the other face, and on the way every
   point of it is certified in that face's zero band and is in the face or
   on its boundary. No point between the two is off the face, so they are
-  one meeting. Where it is in band whether the edge leaves the face on the
-  way, the end refuses undecided. A record names cells and not places: an
+  one meeting. Where the edge runs in band of the face's boundary on the
+  way, a stretch no longer than the band itself is no gap, and over a longer
+  one the end refuses undecided. A record names cells and not places: an
   edge that crosses the curve twice has one record with the other face,
   which bounds both ends. An end whose cells read in the band refuses
-  undecided. So does an end that is there only if a piece too short to read
-  is inside both faces, unless the records state it.
+  undecided.
+
+  Where a piece of the curve is not read, because it is too short or because
+  a boundary is undecided over it, the touch may end at either side of it, or
+  wherever that boundary may cross. If the records state the end at each of
+  those places, nothing turns on it. If they do not, the touch refuses
+  undecided. It never asks for a record there, since nothing is known to
+  cross.
 
   A straight edge in a plane, a cylinder or a cone is read in closed
   form: the whole edge is on the surface, and a piece of it is inside

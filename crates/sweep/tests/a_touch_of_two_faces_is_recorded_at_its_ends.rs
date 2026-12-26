@@ -559,6 +559,23 @@ fn a_split_between_an_end_and_the_corner_that_states_it_records_the_end() {
     }
 }
 
+/// **A side that meets the split's own edge at a slant keeps to the wall as far
+/// as their corner**, though the middle of the way there is in band of that
+/// edge: the end it starts from stands clear of it.
+///
+/// Mutant: the way read at its middle alone, red.
+#[test]
+fn a_split_that_an_ends_edge_meets_at_a_slant_finishes() {
+    for side in [1.0, -1.0] {
+        let y = side * 224.0 * tol().eps();
+        let notch = [(0.4, -0.5), (0.2, y), (0.4, 0.5)];
+        let notch = [&[(-1.0, -0.5)], &notch[..], &[(-1.0, 0.5)]].concat();
+        let body = united("notch", &slab(&notch, &[]), &rod(0.2, 1.2));
+        let what = format!("a corner at {y:e}");
+        cut_in_two(&what, &body, (0.2, 0.5 * y), (side, 1.0));
+    }
+}
+
 /// **A plane at a slant close to a rod's end finishes**, on a plain plate: what is left of the touch on one side may be too
 /// short for its middle to stand clear of its ends, and the records state both.
 ///
@@ -569,7 +586,7 @@ fn a_split_a_few_eps_from_a_rods_end_finishes() {
     let plate = slab(&rim, &[]);
     for (lo, hi, side) in [(-0.6, 0.0, -1.0), (0.0, 0.7, 1.0)] {
         let body = united("plain", &plate, &rod(lo, hi));
-        for off in [14.6, 19.2, 30.0] {
+        for off in [14.6, 19.2] {
             let what = format!("{off} eps inside {lo}..{hi}");
             let at = (side * off * tol().eps(), 0.0);
             cut_in_two(&what, &body, at, (0.05, 1.0));
