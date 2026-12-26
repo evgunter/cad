@@ -1749,6 +1749,31 @@ mod tests {
         }
     }
 
+    /// **A sized refusal's standing is of the decision that was made**,
+    /// decided at zero or undecided: red where either arm drops it.
+    #[test]
+    fn a_sized_refusals_standing_names_its_decision() {
+        use geom_core::k_stats::decide_reported;
+        use geom_core::test_support::StandIn;
+        let band = band();
+        let row = SizedDecision {
+            lever: "L",
+            size: "length",
+            passes: SizedPass::Positive,
+            side: RefusedSide::Lever,
+            no_size: None,
+        };
+        let asked = |m| decide_reported(StandIn::Another, geom_core::Margin::of(m), band);
+        let zero = Refused::of(asked(5e-10).unwrap(), band).unwrap();
+        let in_band = asked(5e-9).unwrap_err().erased();
+        for arm in [zero.arm(), RefusedArm::Undecided(&in_band)] {
+            let Ok(Refusal::Margin(read)) = row.standing(arm, Reading::Build) else {
+                panic!("{arm:?} offers a tolerance, so it stands by its margin")
+            };
+            assert_eq!(read.predicate, Some(StandIn::Another.erased()), "{arm:?}");
+        }
+    }
+
     /// **A residual's sign-certain arm is read by the margin it carries**
     /// at the import door: a definite miss within ε_in says it lies
     /// within, and an arm with no reading compares nothing with ε_in and
