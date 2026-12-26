@@ -89,7 +89,7 @@ fn gap_from(doc: ProfileDoc, bolt: RecipeNodeId, body: Operand) -> (ProfileDoc, 
     let (doc, lid) = crate::fixture::in_world(
         doc,
         lid_block,
-        &editor_core::Frame::translation([0.0, 0.0, 3.0]),
+        &editor_core::test_support::shift([0.0, 0.0, 3.0]),
     );
     crate::fixture::measure_node(
         &doc,
