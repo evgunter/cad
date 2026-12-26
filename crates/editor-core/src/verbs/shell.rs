@@ -406,6 +406,8 @@ fn fold_corner_verdict<T: Real>(
         C::Unread { why } => C::Unread { why },
         C::Unstored { why } => C::Unstored { why },
         C::Undecided { source } => C::Undecided { source },
+        C::PathUnread { why } => C::PathUnread { why },
+        C::ReturnUnread { spent } => C::ReturnUnread { spent },
         C::Fault { what } => C::Fault { what },
         C::Unsupported { what } => C::Unsupported { what },
     }
