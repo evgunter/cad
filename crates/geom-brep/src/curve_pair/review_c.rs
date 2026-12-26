@@ -324,3 +324,52 @@ fn poly_boxes() {
     } }
     println!("== boxes z {z:e} {count:#?}");
 }
+
+/// Spans that end at or beside a crease of their spline.
+#[test]
+#[ignore]
+fn trim_sweep() {
+    use std::io::Write;
+    let z = band().zero();
+    let mut f = std::io::BufWriter::new(std::fs::File::create(std::env::var("PC_OUT").unwrap()).unwrap());
+    let mut count = std::collections::BTreeMap::<String, usize>::new();
+    let mut shown = 0;
+    for i in 0..var("PC_N", 1000) {
+        let mut r = Rng::from_seed(var("PC_SEED", 1) * 1_000_037 + i);
+        let fam = r.below(5);
+        let (mut a, mut b) = draw(&mut r, fam, z);
+        a.w = false; b.w = false; a.line = false; b.line = false;
+        let mut trim = |s: &Side| {
+            let legs = s.v.len() - 1;
+            let mut end = |k: usize| {
+                let k = k.min(legs); let leg = k.min(legs - 1);
+                let speed = dist(s.v[leg], s.v[leg + 1]) / (s.t[leg + 1] - s.t[leg]);
+                let off = if r.below(3) == 0 { 0.0 } else { sg(&mut r) * r.log_uniform(0.05, 30.0) * z / speed };
+                (s.t[k] + off).clamp(s.t[0], s.t[legs])
+            };
+            let (l, h) = (end(if legs > 1 { 1 } else { 0 }), end(legs));
+            let (l, h) = if h > l { (l, h) } else { (s.t[0], s.t[legs]) };
+            let pt = |t: f64| { let k = (0..legs).rfind(|&k| s.t[k] <= t).unwrap(); at((s.v[k], s.v[k + 1]), (t - s.t[k]) / (s.t[k + 1] - s.t[k])) };
+            let mut v = vec![pt(l)];
+            v.extend((0..=legs).filter(|&k| s.t[k] > l && s.t[k] < h).map(|k| s.v[k]));
+            v.push(pt(h));
+            (v, (l, h))
+        };
+        let ((va, sa), (vb, sb)) = (trim(&a), trim(&b));
+        let ((ca, _), (cb, _)) = (a.curve(), b.curve());
+        let (pa, pb) = (Span::new(&ca, sa), Span::new(&cb, sb));
+        for flip in [false, true] {
+            let got = if flip { meet(&pb, &pa, band()) } else { meet(&pa, &pb, band()) };
+            let (say, pts, why) = match &got {
+                Ok(m) => (if m.shares_a_run() { "run" } else { "ok" }, m.points.iter().map(|m| [m.point.x, m.point.y]).collect::<Vec<P>>(), String::new()),
+                Err(e) => ("refused", vec![[0.0, 0.0]; e.found.len()], format!("{:?}", e.fault).replace(char::is_whitespace, "").chars().take(110).collect()),
+            };
+            let bad = if say == "ok" { judge(&va, &vb, &pts, z) } else { vec![] };
+            *count.entry(say.into()).or_default() += 1;
+            for x in &bad { *count.entry(format!("BAD {}", x.split(' ').next().unwrap())).or_default() += 1; }
+            if !bad.is_empty() && shown < 3 { shown += 1; println!("trim fam {fam} i {i} flip {flip}: {bad:?} got {pts:?}\n  a {va:?} {sa:?} {a:?}\n  b {vb:?} {sb:?} {b:?}"); }
+            writeln!(f, "t{fam} {i} {flip} {say} {} {} {}", pts.len(), bad.iter().map(|b| b.split(' ').next().unwrap()).collect::<Vec<_>>().join(","), why).unwrap();
+        }
+    }
+    println!("== trim z {z:e}: {count:?}");
+}
