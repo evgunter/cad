@@ -78,7 +78,7 @@ fn contact_in_band_margin(result: Result<Filleted<f64>, BlendRefusal>, what: &st
             };
             assert_eq!(
                 source.predicate,
-                Some(geom_brep::WedgeRead::SecondOrder.erased()),
+                geom_brep::WedgeRead::SecondOrder.erased(),
                 "{what}"
             );
             let ErrorTextReading::Value(m) = source.margin.diagnostic_f64_for_error_text() else {

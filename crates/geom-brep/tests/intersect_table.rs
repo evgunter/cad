@@ -752,7 +752,7 @@ fn plane_cone_parabola_and_hyperbola_are_served_as_their_conic() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::PlaneConeType.erased())
+        geom_brep::SectionPoseRead::PlaneConeType.erased()
     );
 }
 
@@ -1165,7 +1165,7 @@ fn an_off_axis_centre_takes_the_general_rung_and_an_in_band_one_escalates() {
         };
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::CsDecision::Coaxial.erased()),
+            geom_brep::CsDecision::Coaxial.erased(),
             "{label}"
         );
     }
@@ -1207,7 +1207,7 @@ fn the_reach_trilean_escalates_in_band() {
         };
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::CsDecision::WallReach.erased()),
+            geom_brep::CsDecision::WallReach.erased(),
             "{label}"
         );
     }
@@ -1711,10 +1711,7 @@ fn cc_axes_parallel_in_band_escalates() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(
-        diag.predicate,
-        Some(geom_brep::CcDecision::Parallel.erased())
-    );
+    assert_eq!(diag.predicate, geom_brep::CcDecision::Parallel.erased());
 }
 
 /// `geom_brep::CcDecision::Coaxial` in-band: parallel equal-radius cylinders 3ε apart are
@@ -1739,10 +1736,7 @@ fn cc_coaxial_in_band_escalates() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(
-        diag.predicate,
-        Some(geom_brep::CcDecision::Coaxial.erased())
-    );
+    assert_eq!(diag.predicate, geom_brep::CcDecision::Coaxial.erased());
 }
 
 /// `geom_brep::SectionPoseRead::PlaneConeApexSection` in-band: an apex-through plane whose two-line
@@ -1766,7 +1760,7 @@ fn pn_apex_section_in_band_escalates() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::PlaneConeApexSection.erased())
+        geom_brep::SectionPoseRead::PlaneConeApexSection.erased()
     );
 }
 
@@ -2272,7 +2266,7 @@ fn plane_torus_cap_gap_trilean_trio() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::PlaneTorusCap.erased())
+        geom_brep::SectionPoseRead::PlaneTorusCap.erased()
     );
 }
 
@@ -2438,7 +2432,7 @@ fn plane_torus_tilted_and_offset_route_to_rung_3() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::PlaneTorusAxisGap.erased())
+        geom_brep::SectionPoseRead::PlaneTorusAxisGap.erased()
     );
     // In-band on `geom_brep::SectionPoseRead::PlaneTorusNormal`: normal 3ε/R of a radian off the
     // axis (sine levered at R + r ⇒ margin 3ε·(1 + r/R)).
@@ -2812,7 +2806,7 @@ fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::ConeCylinderParallel.erased())
+        geom_brep::SectionPoseRead::ConeCylinderParallel.erased()
     );
     // In-band on `geom_brep::SectionPoseRead::ConeCylinderCoaxial`: parallel, 3ε off the axis.
     let near = cyl_at(apex + u_ref * (3.0 * eps()), axis);
@@ -2823,7 +2817,7 @@ fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::ConeCylinderCoaxial.erased())
+        geom_brep::SectionPoseRead::ConeCylinderCoaxial.erased()
     );
 }
 
@@ -2855,7 +2849,7 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
         surf::unminted(3.0 * eps())
             .expect_err("a radius in the band is undecided")
             .predicate,
-        Some(geom::RadiusMint::Convention.erased()),
+        geom::RadiusMint::Convention.erased(),
         "the in-band radius"
     );
     // A half-angle one ulp inside either end of its range is decided
@@ -2899,7 +2893,7 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
         let SectionError::Escalated(diag) = err else {
             panic!("{what}: expected its escalation, got {err:?}");
         };
-        assert_eq!(diag.predicate, Some(predicate), "{what}");
+        assert_eq!(diag.predicate, predicate, "{what}");
     }
     // Wrong-lane kinds refuse typed, both sides (the cylinder-first
     // spelling is a caller bug, not a symmetric alternative).
@@ -3027,7 +3021,7 @@ fn cone_cylinder_parallel_lever_is_linear_in_the_extent() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::ConeCylinderParallel.erased())
+        geom_brep::SectionPoseRead::ConeCylinderParallel.erased()
     );
 }
 
@@ -3054,7 +3048,7 @@ fn cone_cylinder_aperture_guard_is_levered() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::ConeCylinderSin.erased())
+        geom_brep::SectionPoseRead::ConeCylinderSin.erased()
     );
 }
 
@@ -3203,7 +3197,7 @@ fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
                  b: &Surface<f64>,
                  extent: geom_core::Lever<f64>,
                  band: geom_core::Band| {
-        geom_brep::coaxial_tangent(a, b, extent, band).map(|t| t.map(|t| t.circle))
+        geom_brep::coaxial_tangent(a, b, extent, band).map(|t| t.along().map(|t| t.circle))
     };
     let axis = Vec3::new(0.0, 0.0, 1.0);
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
@@ -3266,7 +3260,7 @@ fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
     let tilted = cap(0.5 * eps());
     let got = touch(&tilted, &torus, fixture_lever(4.0), band());
     assert!(
-        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneTorusNormal.erased())),
+        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == geom_brep::SectionPoseRead::PlaneTorusNormal.erased()),
         "an in-band tilt leaves the tangency undecided: {got:?}"
     );
     assert!(

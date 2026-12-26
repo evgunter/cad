@@ -140,7 +140,7 @@ pub fn reads_the_domain(source: &Indeterminate) -> bool {
         RulingRead::BranchStraddle,
     ]
     .iter()
-    .any(|read| source.predicate == Some(read.erased()))
+    .any(|read| source.predicate == read.erased())
 }
 
 /// Which of a ladder's balls a reading is of ([`read_widening`]).
@@ -436,7 +436,7 @@ mod tests {
         let knots = vec![0.0, 0.0, 0.0, 0.0, 0.3, 0.7, 1.0, 1.0, 1.0, 1.0];
         let control = (0..6).map(|k| Point3::new(f64::from(k), 0.0, 0.0));
         let branch = geom::NurbsCurve3::new(
-            geom::KnotVector::clamped(knots, 3).unwrap(),
+            geom_core::spline::KnotVector::clamped(knots, 3).unwrap(),
             control.collect(),
             vec![1.0; 6],
         )

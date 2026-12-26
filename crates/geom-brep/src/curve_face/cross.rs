@@ -1140,8 +1140,8 @@ impl<T: Real> BesideEnd<T> {
     /// The root's parameter on the value channel: where it lies, to
     /// choose among roots by, never a value to store. Its one reader is
     /// the corner's root along a spline edge (topo's `plane_spline_root`),
-    /// which picks the root nearest its seed by it: a comparison, whose
-    /// pick is then stored through [`Self::stored`] (DL5.1, "only
+    /// which picks by it the root nearest its seed, or the first on the
+    /// corner's walk: a comparison, whose pick is then stored through [`Self::stored`] (DL5.1, "only
     /// compared").
     #[must_use]
     pub fn value(&self) -> T::Value {
@@ -1200,7 +1200,7 @@ impl CrossRefusal<f64> {
                         fault: MeetFault::Escalated(diag),
                         ..
                     }
-                    | CrossWhy::End { diag, .. } if diag.predicate == Some(predicate)
+                    | CrossWhy::End { diag, .. } if diag.predicate == predicate
                 )
         })
     }
@@ -1969,8 +1969,8 @@ fn owed_ends<T: Decide>(
                 .place
                 .decide(|_, root| crate::curve_pair::ringed_by([root], point, band)),
         };
-        open_end |= read.open;
-        read.ringed
+        open_end |= read == crate::curve_pair::Ringed::Open;
+        read != crate::curve_pair::Ringed::Out
     };
     for (end, other) in [
         (SpanEnd::Start, SpanEnd::Stop),
@@ -2057,7 +2057,7 @@ fn line_patch_method<T: Decide>(
     on: &dyn Fn(Run<T>) -> RunReading,
     band: Band,
 ) -> Result<Crossings<T>, Unrested<T>> {
-    use super::line_patch::{PatchRefusal, read};
+    use super::line_patch::{PatchRefusal, read_on};
     let door = Door::SplineFace;
     let whole = |fault| {
         Unrested::over(Undecided {
@@ -2065,10 +2065,10 @@ fn line_patch_method<T: Decide>(
             why: CrossWhy::Method { door, fault },
         })
     };
-    let (&geom::Curve3::Line(line), Some(chart)) = (span.carrier(), surface.spline_chart()) else {
+    let &geom::Curve3::Line(line) = span.carrier() else {
         return Err(whole(MeetFault::Desync));
     };
-    let (found, unread) = match read(&line, span.params(), chart, band) {
+    let (found, unread) = match read_on(&line, span.params(), surface, band) {
         Ok(found) => (found, Vec::new()),
         Err(PatchRefusal::Stretches { found, unread }) => (found, unread),
         Err(PatchRefusal::Whole(fault)) => return Err(whole(fault)),
@@ -3349,7 +3349,7 @@ mod owed_ends_rows {
         let cos = (1.0 - slope * slope).sqrt();
         Curve3::line(
             Point3::origin(),
-            UnitVec3::squared(Vec3::new(cos, 0.0, slope)),
+            UnitVec3::along(Vec3::new(cos, 0.0, slope)),
         )
     }
 
@@ -3451,7 +3451,7 @@ mod owed_ends_rows {
     /// The refusal of the end `at` in the gap, naming that end.
     fn in_gap(at: SpanEnd, why: CrossWhy) -> bool {
         matches!(why, CrossWhy::End { end, diag, .. }
-            if end == at && diag.predicate == Some(crate::curve_face::carrier_distance::EndRunRead::At.erased()))
+            if end == at && diag.predicate == crate::curve_face::carrier_distance::EndRunRead::At.erased())
     }
 
     /// **An end owed on a span with no least speed is owed the whole
@@ -3530,7 +3530,7 @@ mod owed_ends_rows {
         fn read<T: Decide>(x: T, stop: f64) -> (usize, bool, usize) {
             let k = T::from_f64;
             let origin = Point3::new(x, T::zero(), T::zero());
-            let dir = UnitVec3::squared(Vec3::new(k(0.8), T::zero(), k(0.6)));
+            let dir = UnitVec3::along(Vec3::new(k(0.8), T::zero(), k(0.6)));
             let line = Curve3::line(origin, dir);
             let plane = Surface::Plane {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),

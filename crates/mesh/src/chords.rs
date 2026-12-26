@@ -1441,7 +1441,7 @@ pub(crate) mod tests {
         let tilt = (0.2 * eps).sqrt() / 0.2;
         let skew = Curve3::line(
             Point3::new(1.0, 0.0, 0.0),
-            geom_core::UnitVec3::squared(geom_core::Vec3::new(0.0, tilt, 1.0)),
+            geom_core::UnitVec3::along(geom_core::Vec3::new(0.0, tilt, 1.0)),
         );
         let image = geom_brep::chart_pcurve_over(&skew, -0.2, 0.2, &cylinder, band)
             .expect("a line off a ruling has a projected image");
@@ -2048,7 +2048,7 @@ pub(crate) mod tests {
                 matches!(
                     &refused,
                     Err(topo::boolean::BooleanError::CurvedPierceEscalated { asked: diag, .. })
-                        if diag.predicate == Some(geom_brep::EndRunRead::Off.erased())
+                        if diag.predicate == geom_brep::EndRunRead::Off.erased()
                 ),
                 "d 1e-5 pinned to refuse at ε 1e-6: {:?}",
                 refused.map(|_| "a body")
