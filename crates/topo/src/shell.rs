@@ -1114,20 +1114,31 @@ impl<T: Real> AsShelled<'_, T> {
                  other edge"
             ),
             R::MovedCornersPass {
-                used_up: Some(face),
+                cause: crate::replace_face::PassCause::UsedUp(face),
                 ..
             } => write!(
                 f,
                 "a wall this thick leaves {face} no width: the walls on either side of it meet \
                  across it. Recourse: {THINNER_WALL}"
             ),
-            R::MovedCornersPass { used_up: None, .. } => write!(
+            R::MovedCornersPass {
+                cause: crate::replace_face::PassCause::Seam,
+                ..
+            } => write!(
                 f,
                 "a wall this thick carries two corners of a face past each other along the edge \
                  between them. Recourse: {THINNER_WALL}, or turn a round wall so that its seam \
                  stands farther from the other corner"
             ),
             R::CutNotLaid { why, .. } => why.write(f, "thinner or thicker wall"),
+            R::MovedCornersPass {
+                cause: crate::replace_face::PassCause::Unnamed,
+                ..
+            } => write!(
+                f,
+                "a wall this thick carries two corners of a face past each other along the edge \
+                 between them. Recourse: {THINNER_WALL}"
+            ),
             R::CornerSection {
                 verdict: verdict @ crate::offset_derive::CornerVerdict::NoRoot,
                 ..
@@ -4992,7 +5003,7 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::CutNotLaid { face, .. }
         | ReplaceFaceError::ApexWindowUnknown { face }
         | ReplaceFaceError::MovedCornersPass {
-            used_up: Some(crate::replace_face::UsedUp { face, .. }),
+            cause: crate::replace_face::PassCause::UsedUp(crate::replace_face::UsedUp { face, .. }),
             ..
         } => Some(*face),
         ReplaceFaceError::TogetherCorner { vertex, .. }
@@ -5020,7 +5031,7 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::MovedEdgesUnread { edge, .. }
         | ReplaceFaceError::MovedCornersPass {
             edge,
-            used_up: None,
+            cause: crate::replace_face::PassCause::Seam | crate::replace_face::PassCause::Unnamed,
         }
         | ReplaceFaceError::EdgeUncovered { edge, .. }
         | ReplaceFaceError::NeighborPairUnroutable { edge, .. }

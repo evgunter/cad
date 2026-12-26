@@ -174,7 +174,7 @@
 //! meeting line stands `t/sin 10° ≈ 0.288` from the axis, past the
 //! shrunk circle's `r − t = 0.25`) — both `torax_axial`;
 //! `TogetherNotAxial`'s oblique-plane arm; `TogetherEdgeDisagreement`
-//! (`sf2b_r1_probes`); the window's no-forward-window refusal
+//! (`sf2b_r1_probes`); [`ReplaceFaceError::MovedCornersPass`]
 //! (`sf2b_r1_probes::r1p2`'s sliver wedge, whose moved meridian planes
 //! cross outside the shrunk wall, and `sf2b_r2_probes`'s 1/12-turn
 //! conical wedge, whose moved caps cross outside the shrunk top disc);
@@ -279,8 +279,8 @@
 //!   outside the shrunk wall has no cavity at all, and every one of its
 //!   rim corners still solves locally — each meets only ONE meridian
 //!   plane — but the rim edge between two of them reads backwards, and
-//!   the window's forward decision refuses it at the door
-//!   (`OffsetAxialRead::EdgeWindow`, measured on `sf2b_r1_probes::r1p2`).
+//!   the read of its corners' order refuses it at the door
+//!   (`ReplaceFaceRead::MovedEdgeRun`, measured on `sf2b_r1_probes::r1p2`).
 //!   That is a local symptom of a global fact, not a clearance meter.
 //! - **It does not build a body whose topology the offset changes.** Two
 //!   moved planes parallel to the axis that share no edge meet in a line
@@ -432,8 +432,6 @@ geom_core::decisions! {
         EdgeCarried,
         /// An edge's ends are a whole number of turns apart.
         EdgeTurn,
-        /// An edge's window runs forward.
-        EdgeWindow,
         /// An edge keeps the turn it had.
         KeepTurn,
         /// A recorded extrusion has a rise.
@@ -984,16 +982,11 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 read(t1_old, end, q_end, p_end)?,
             ),
         };
-        let t1 =
-            forward_window(&carrier, (t0_old, t1_old), t0, t1, edge, band).map_err(|refused| {
-                match refused {
-                    ReplaceFaceError::MovedCornersPass { edge, .. } => {
-                        let used_up = crate::replace_face::used_up(body, edge, point_at, band);
-                        ReplaceFaceError::MovedCornersPass { edge, used_up }
-                    }
-                    other => other,
-                }
-            })?;
+        let t1 = on_the_old_turn(&carrier, (t0_old, t1_old), t0, t1, edge, band)?;
+
+        // An arc minted between its moved corners (`arc_ends`) runs forward
+        // by its making, so this reads nothing of whether they passed.
+        crate::replace_face::corners_in_order(body, edge, (&carrier, (t0, t1)), point_at, band)?;
 
         // The carrier is VERIFIED onto both moved surfaces at its own
         // midpoint: a re-derived edge's claim is that it lies on the two
@@ -3698,7 +3691,7 @@ fn end_agrees<T: Decide>(
 /// angle between the two points' rays about its centre, on a spiric
 /// within a half turn of it — so what is re-derived is only the
 /// motion; which way round the two ends make a window is
-/// [`forward_window`]'s.
+/// [`on_the_old_turn`]'s.
 ///
 /// **The first read starts on the near half of the turn.** A periodic
 /// read is an `atan2` about a guess, cut opposite it, and a fresh
@@ -3801,11 +3794,9 @@ fn param_on<T: Decide>(
 /// its span is taken a whole number of periods from the read one,
 /// nearest the old span ([`keep_turn`], the rule an arc's re-authored
 /// sweep keeps in [`reauthor`]). A read span already nearest the old
-/// one is returned as read. The span is then DECIDED forward — an arc
-/// of the carrier in metres, metered at the speed's floor, so a span
-/// decided forward is one in metres — and one that cannot be told from
-/// zero is no edge.
-fn forward_window<T: Decide>(
+/// one is returned as read. Whether the span then runs forward is
+/// [`crate::replace_face::corners_in_order`]'s question.
+fn on_the_old_turn<T: Decide>(
     carrier: &Curve3<T>,
     old_span: (T, T),
     t0: T,
@@ -3813,39 +3804,19 @@ fn forward_window<T: Decide>(
     edge: EdgeKey,
     band: Band,
 ) -> Result<T, ReplaceFaceError<T>> {
-    let speeds = param_speeds(carrier);
-    let t1 = match speeds {
-        Some((floor, ceiling)) => {
-            let old = old_span.1 - old_span.0;
-            let kept = keep_turn(old, t1 - t0, floor, edge, band)?;
-            // Zero or a whole number of turns, so never near the band.
-            match decide(
-                OffsetAxialRead::EdgeTurn,
-                Margin::metered_sup(kept - (t1 - t0), ceiling),
-                band,
-            ) {
-                Ok(Sign::Zero) => t1,
-                Ok(_) => t0 + kept,
-                Err(source) => {
-                    return Err(ReplaceFaceError::Escalated {
-                        source: source.erased(),
-                    });
-                }
-            }
-        }
-        None => t1,
+    let Some((floor, ceiling)) = param_speeds(carrier) else {
+        return Ok(t1);
     };
-    let span = t1 - t0;
-    let margin = match speeds {
-        Some((floor, _)) => Margin::metered(span, floor),
-        None => Margin::of(span),
-    };
-    match decide(OffsetAxialRead::EdgeWindow, margin, band) {
-        Ok(Sign::Positive) => Ok(t1),
-        Ok(Sign::Zero | Sign::Negative) => Err(ReplaceFaceError::MovedCornersPass {
-            edge,
-            used_up: None,
-        }),
+    let old = old_span.1 - old_span.0;
+    let kept = keep_turn(old, t1 - t0, floor, edge, band)?;
+    // Zero or a whole number of turns, so never near the band.
+    match decide(
+        OffsetAxialRead::EdgeTurn,
+        Margin::metered_sup(kept - (t1 - t0), ceiling),
+        band,
+    ) {
+        Ok(Sign::Zero) => Ok(t1),
+        Ok(_) => Ok(t0 + kept),
         Err(source) => Err(ReplaceFaceError::Escalated {
             source: source.erased(),
         }),
@@ -3872,13 +3843,13 @@ fn param_speeds<T: SpanLocate>(carrier: &Curve3<T>) -> Option<(InfSpeed<T>, SupS
 /// **The turn-keeping rule**: a re-read sweep `read` of a periodic
 /// carrier, taken the whole number of turns from it that lands nearest
 /// the `old` sweep it replaces — the moved edge keeps the old one's
-/// side of every cut. Shared by [`forward_window`] and an arc's
+/// side of every cut. Shared by [`on_the_old_turn`] and an arc's
 /// re-authored sweep in [`reauthor`].
 ///
 /// The number of turns is decided as structure
 /// ([`geom_brep::Period::decide`]): sign decisions at the half-turn
 /// marks of `read − old`, metered at `rate` ([`Margin::metered`]), so
-/// it is a literal at every scalar, and [`forward_window`]'s
+/// it is a literal at every scalar, and [`on_the_old_turn`]'s
 /// `OffsetAxialRead::EdgeTurn` reads `kept − read` as the constant it is. A mark decided either way admits
 /// a turn, so the rate is the carrier's speed FLOOR ([`param_speeds`]'
 /// rule for a decision whose sign admits); an arc's re-authored sweep
@@ -5538,7 +5509,7 @@ mod keep_turn_rows {
         }
     }
 
-    /// The window `forward_window` keeps, over a box: a read `k` turns
+    /// The window `on_the_old_turn` keeps, over a box: a read `k` turns
     /// from the old span lands on the old span, as the zero polynomial,
     /// at `k` either side of zero — `OffsetAxialRead::EdgeTurn` reading
     /// `kept − read` as the constant it is.
@@ -5559,7 +5530,7 @@ mod keep_turn_rows {
                     // A unit added to both spans keeps the forward decision
                     // clear of zero over the box.
                     let (old, read) = (old + f(1.0), read + f(1.0));
-                    let t1 = forward_window(
+                    let t1 = on_the_old_turn(
                         &carrier,
                         (f(0.0), old),
                         f(0.0),
@@ -5616,7 +5587,7 @@ mod keep_turn_rows {
         let off = 0.95 * band.escalate() / floor;
         assert!(off * ceiling > band.escalate() && off * floor > band.zero());
         let old = 0.3;
-        let got = forward_window(
+        let got = on_the_old_turn(
             &carrier,
             (0.0, old),
             0.0,

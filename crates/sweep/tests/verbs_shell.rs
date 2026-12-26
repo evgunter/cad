@@ -951,13 +951,15 @@ fn an_adjacent_pair_crossing_away_from_its_edge_refuses_at_the_offset_door() {
         geom_core::WorkAllowance::ONE,
     )
     .expect_err("a lip 0.1 wide cannot hold two 0.1 walls");
+    // The lip's top and its end both run out at that edge, so neither is
+    // named.
     assert!(
         matches!(&e, ShellError::Face { error, .. }
-            if matches!(**error, topo::ReplaceFaceError::MovedCornersPass {
-                used_up: Some(topo::UsedUp { across, .. }),
-                ..
-            } if (across - 0.3).abs() < 1e-12)),
-        "the lip's top, 0.3 across, is left no width at the offset door, got {e_at}",
+        if matches!(**error, topo::ReplaceFaceError::MovedCornersPass {
+            cause: topo::PassCause::Unnamed,
+            ..
+        })),
+        "two corners of the lip pass each other at the offset door, got {e_at}",
         e_at = e.render(geom_brep::recourse::Reading::Build)
     );
     let hollow = topo::shell(

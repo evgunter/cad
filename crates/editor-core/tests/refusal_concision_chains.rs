@@ -7667,17 +7667,24 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                 "MovedCornersPass",
                 R::MovedCornersPass {
                     edge,
-                    used_up: None,
+                    cause: topo::PassCause::Seam,
                 },
             ),
             (
                 "MovedCornersPass",
                 R::MovedCornersPass {
                     edge,
-                    used_up: Some(topo::UsedUp {
+                    cause: topo::PassCause::Unnamed,
+                },
+            ),
+            (
+                "MovedCornersPass",
+                R::MovedCornersPass {
+                    edge,
+                    cause: topo::PassCause::UsedUp(topo::UsedUp {
                         face,
                         kind: geom::SurfaceKind::Plane,
-                        across: 0.0005,
+                        width: 0.0005,
                     }),
                 },
             ),

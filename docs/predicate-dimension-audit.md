@@ -964,21 +964,22 @@ which is what actually moves the number.
 | offset_axial.rs (SHELL axial-closed) | offset_axial_rim_sense | the old carrier's plane normal (a circle's `axis`, a spiric's `u_ref`) against the section curve's, a cosine of unit vectors levered at the body's radial extent | m | OK (re-spelled in SHELL axial-closed; new in CURVED-SPIRIC) |
 | offset_axial.rs (cone × axis-parallel cap) | offset_axial_generator_side | the old generator's midpoint's distance from the moved pair's second line less its distance from the first | m | OK (new in OFFSET conic arc) |
 | offset_axial.rs (cone × axis-parallel cap) | offset_axial_generator_sense | the old line's unit direction against the chosen one's, a cosine levered at the body's radial extent | m | OK (new in OFFSET conic arc) |
-| offset_axial.rs (`forward_window`) | offset_axial_edge_turn | the turn-kept span less the read one, `keep_turn(s_old, t₁ − t₀) − (t₁ − t₀)` (radians, zero or whole turns) levered at the carrier's speed ceiling (`param_speeds`: a circle's radius; a spiric's `r(R − r)/√((R − r)² − d²)`). Routing only: `Zero` keeps the read end | m | OK (new in SHELL axial-closed) |
-| offset_axial.rs (`forward_window`) | offset_axial_edge_window | a moved edge's window span `t₁ − t₀`, levered at the carrier's speed floor on a periodic carrier (`param_speeds`: a circle's radius, a spiric's tube radius — an arc in metres at least) and unlevered on a line (arc length). `Positive` required; else the edge has no forward window | m | **GAP** on an ellipse or a spline: `param_speeds` answers `None` there, so the window decides unlevered, an ellipse's radians as metres (`work/shell/an-ellipse-edges-offset-window-decides-radians-as-metres.md`). OK on a circle, a spiric and a line (SHELL axial-closed; was `offset_axial_rim_window`, spiric rims only) |
 | offset_derive.rs (`kept_root`) | `topo::OffsetDeriveRead::CornerSense` | the sine at which a moved corner's edge crosses the third face at the root found, times the old corner's own sine, levered at the edge's reach from the root. Routing only: `Negative` looks for the other crossing; `Zero`, `Positive` and an escalation keep the root, as the Newton's own readings admit it | m | OK |
 | offset_derive.rs (`kept_root`) | `topo::OffsetDeriveRead::CornerSide` | the third face's residual at the point the root is sought from, times the old corner's sine (dimensionless, at most 1). `Positive` looks back along the carrier, `Negative` forward, `Zero` has no root | m | OK |
 | replace_face.rs (`past_its_reading`) | `topo::ReplaceFaceRead::MovedCornerInRegion` | the radius of the ball a moved edge's section was read across, less a corner's distance from its centre. Routing only: `Zero` or `Negative` reads the section again over a ball that holds the corners | m | OK |
 | replace_face.rs (`on_its_turn`, `turned_over`) | `topo::ReplaceFaceRead::MovedEdgeRun` | a run of parameter along a section, levered at its speed at the run's start: the edge's own, what a turn leaves over, and a foot's from each end. A definite sign only places a point before or after another; the speed at one point makes the metres first order | m | OK |
 | offset_together.rs (`offset_planes_together_staged`) | `topo::OffsetTogetherRead::EdgeRun` | a moved straight edge's run between its corners, `t₁ − t₀` on a unit-speed line. `Positive` required; else its corners pass each other (`MovedCornersPass`) | m | OK |
-| replace_face.rs (`used_up`) | `topo::ReplaceFaceRead::FaceWidth` | twice the area a face's corners go round, over the ring's length. Asked only after an edge is refused, to find the face to name, and recorded nowhere: whatever it cannot decide names no face | m | OK |
-| replace_face.rs (`used_up`) | `topo::ReplaceFaceRead::MovedFaceWidth` | the moved corners' vector area along the old one's direction, doubled, over the old ring's length. `Zero` or `Negative` names the face | m | OK |
 | cuts.rs (`on_one_line`) | `topo::CutRead::OneLine` | an end's distance from the other cut's line. `Zero` at both ends puts two cuts on one line; an escalation leaves them two lines | m | OK |
 | cuts.rs (`side`) | `topo::CutRead::Facing` | a point's offset from a round wall's axis along the unit direction from the axis to the cut. `Positive` is on the cut's side; else the point is not read | m | OK |
 | cuts.rs (`side`) | `topo::CutRead::Side` | a point's offset from the plane through the axis and the cut. A corner whose sign changes over the move has passed the cut, and one whose moved sign escalates has the cut laid again, where the touch is read | m | OK |
 | cuts.rs (`in_wedge`) | `topo::CutRead::Turn` | the sine between two unit directions at a point of a round wall, levered at the point's distance from the axis | m | OK |
 | cuts.rs (`along`, `stretches`, `order`) | `topo::CutRead::Order` | a run between two points of a line whose direction is a unit vector; in `corners`, between two parameters of an edge, levered at the edge's speed at its start | m | OK |
 | cuts.rs (`goes_round`) | `topo::CutRead::Winds` | a loop's whole turn about the axis less a half turn, levered at its least distance from the axis. The turn is zero or whole, so it is far from the band | m | OK |
+| offset_axial.rs (`on_the_old_turn`) | offset_axial_edge_turn | the turn-kept span less the read one, `keep_turn(s_old, t₁ − t₀) − (t₁ − t₀)` (radians, zero or whole turns) levered at the carrier's speed ceiling (`param_speeds`: a circle's radius; a spiric's `r(R − r)/√((R − r)² − d²)`). Routing only: `Zero` keeps the read end | m | OK (new in SHELL axial-closed) |
+| replace_face.rs (`corners_in_order`, asked by the three offset doors) | `topo::ReplaceFaceRead::MovedEdgeRun` | a moved edge's run between its corners, `t₁ − t₀`, metered at the carrier's least speed on a closed form (`carrier_speed::speed_inf`: 1 on a line, a circle's radius, an ellipse's smaller semi-axis, a spiric's tube radius) and levered at a spline's speed at its start. `Positive` required; else its corners pass each other (`MovedCornersPass`) | m | OK; first order on a spline |
+| replace_face.rs (`is_used_up`) | `topo::ReplaceFaceRead::FaceWidth` | twice the vector area a face's sides go round, over the ring's length. Read under F95, to name a face in a refusal: whatever it cannot decide names no face | m | OK |
+| replace_face.rs (`is_used_up`) | `topo::ReplaceFaceRead::MovedFaceWidth` | the moved ring's vector area along the old one's direction, doubled, over the old ring's length; a side's bow off its chord is taken at its old shape and its chord's new length. `Zero` or `Negative` says the face is used up (F95) | m | OK |
+| replace_face.rs (`is_used_up`) | `topo::ReplaceFaceRead::MovedSideRun` | a side's moved chord along its old direction. The face is used up where every side reads `Zero` or `Negative` (F95) | m | OK |
 | offset_axial.rs (`param_on`) | offset_axial_edge_anchor | the distance from `q` to the new carrier's point a half turn on from the old parameter, less its distance to the old parameter's point — metres. `Negative` starts the read a half turn on, `Zero` or `Positive` at the old parameter; an escalation escalates | m | OK (new in SHELL axial-closed) |
 | offset_axial.rs (`param_on`) | offset_axial_edge_carried | the old point's read on the new carrier less its old parameter (radians) levered at the carrier's speed ceiling (`param_speeds`) — an arc in metres at most. Routing only: `Zero` keeps the old parameter verbatim (a carried frame), a definite read is the old point's place in a new frame | m | OK (new in SHELL axial-closed) |
 | offset_axial.rs (`reauthor`) | offset_axial_reauthor_plane / offset_axial_reauthor_end | a revolved point's moved start (end) corner's out-of-plane coordinate in its declaration's start (end) sketch plane — a rigid placement's inverse applied to a metre point, so a metre coordinate. Routing only: `Zero` keeps that end's azimuth, a definite side turns the declaration to the corner's own azimuth | m | OK (`_plane` routes since the equator-seam unit, where it had refused; `_end` new there) |
@@ -3887,25 +3888,21 @@ Notes (verified honest, kept for the design conversation):
   `face_boxes`: `a_finish_hands_its_boxes_to_the_next_operation` and
   `a_finishs_boxes_leave_their_escalations_and_no_verdict`.
 
-- **F95** (added by SHELL's seam-slides unit) which straight cuts of a round
-  wall an offset takes off and lays again (`topo/src/cuts.rs` `choosing`):
-  which cuts are on one line, whether a line meets the walls beside it another
-  number of times once both have moved, and whether a corner passes it. The
-  rows are `topo::CutRead`'s and the crossing lane's own.
-  - A line that is laid again is read on the record as it is laid: every
-    meeting, side and order, and one that does not decide escalates there. A
-    line laid again where nothing had changed gets the cells it had.
-  - A line that is left is read on the record on the moved body
-    (`replace_face::moved_edges_apart`, `turned_over`), which refuses an edge
-    that runs into another, or that its corners pass.
-  - A meeting count that reads before the move and not after it, or the other
-    way, takes the line off, so its escalation reaches the node. So does a
-    corner whose moved side does not read.
+- **F95** (added by SHELL's reading of a face that a move uses up)
+  `topo/src/replace_face.rs` `is_used_up`, under
+  `ReplaceFaceRead::{FaceWidth, MovedFaceWidth, MovedSideRun}`: whether a
+  move leaves a face beside a refused edge no width, on the area its sides go
+  round before and after and the way each side runs. The edge's corners are
+  decided to pass each other before it is asked, and it names a face in that
+  refusal; what it cannot decide names none. So nothing that a leaf certifies
+  rests on it, and logged, it would leave an escalation beside a refusal that
+  is decided, as F75's would.
 
-  **Kind: search.** What the choice hands on is decided on its own.
+  **Kind: search.** It words a refusal that is made either way.
 
-  **Carried as `k_stats::unlogged("F95", ..)`**. Not a `decide_flagged`
-  site; `LEDGER_FLAGGED_SITES` does not move.
+  **Carried as `k_stats::unlogged("F95", ..)`**, one scope a face; its K
+  samples reach the sink under their own names. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move.
 
 - **F96** (added by SECTARMS's glued-face unit)
   `topo/src/boolean/reduce.rs` `quoted`: the offset, a length, of a corner
@@ -3921,3 +3918,23 @@ Notes (verified honest, kept for the design conversation):
   **Carried as `k_stats::quote(.., "F96")`**. Not a `decide_flagged`
   site; `LEDGER_FLAGGED_SITES` does not move. Row: `topo`
   `a_glued_faces_corners_bound_the_result_beside_a_corner_at_rest`.
+
+- **F97** (added by SHELL's seam-slides unit) which straight cuts of a round
+  wall an offset takes off and lays again (`topo/src/cuts.rs` `choosing`):
+  which cuts are on one line, whether a line meets the walls beside it another
+  number of times once both have moved, and whether a corner passes it. The
+  rows are `topo::CutRead`'s and the crossing lane's own.
+  - A line that is laid again is read on the record as it is laid: every
+    meeting, side and order, and one that does not decide escalates there. A
+    line laid again where nothing had changed gets the cells it had.
+  - A line that is left is read on the record on the moved body
+    (`replace_face::moved_edges_apart`, `corners_in_order`), which refuses an edge
+    that runs into another, or that its corners pass.
+  - A meeting count that reads before the move and not after it, or the other
+    way, takes the line off, so its escalation reaches the node. So does a
+    corner whose moved side does not read.
+
+  **Kind: search.** What the choice hands on is decided on its own.
+
+  **Carried as `k_stats::unlogged("F97", ..)`**. Not a `decide_flagged`
+  site; `LEDGER_FLAGGED_SITES` does not move.

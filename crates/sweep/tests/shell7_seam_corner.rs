@@ -796,7 +796,7 @@ fn a_line_profile_beside_one_meridian_cap_refuses_at_the_direct_door() {
 /// has a [torus, meridian cap] corner whose azimuth the MOVED cap fixes
 /// — off the sketch plane — and the rim edge between the torus and the
 /// cap is minted as the spiric it is, its window read forward of its
-/// start (`topo::OffsetAxialRead::EdgeWindow`). Its two equator seams are
+/// start (`topo::ReplaceFaceRead::MovedEdgeRun`). Its two equator seams are
 /// `RevolvedPoint` declarations whose ends the moved caps turn about
 /// the axis, and they re-author onto the moved corners. The hollow
 /// passes tier 3, check 7 measuring its spiric-bounded faces, and its
