@@ -211,14 +211,17 @@ fn a_members_key_does_not_turn_about_with_its_familys_indices() {
 
     let (apart, _) = step(doc.clone(), seated(j, 3, None));
     assert_unfit(&apart, list, &[k, j], &[k]);
-    let (turned, _) = step(apart, seated(k, 3, Some(j)));
+    let (turned, _) = step(apart.clone(), seated(k, 3, Some(j)));
     assert_unfit(&turned, list, &[k, j], &[j, k]);
     assert_kept(&turned);
 
-    // Put back, the family has the member again.
-    let (back, _) = step(turned.clone(), seated(k, 3, None));
-    let (back, _) = step(back, seated(j, 3, Some(k)));
+    // Put back, the family has the member again; an index of the same name
+    // in its place is another one.
+    let (back, _) = step(apart.clone(), seated(j, 3, Some(k)));
     assert_eq!(corners(&run(&back), list), BTreeSet::from([[4, 0]]));
+    let (gone, _) = step(apart, DocEdit::DeleteVar { var: j.into() });
+    let (again, second) = fixture::index_of(gone, "j", count(3), Some(k));
+    assert_unfit(&again, list, &[k, j], &[k, second]);
 
     // Each count written again is of the index at its place now.
     let set = |doc: ProfileDoc, k, value| {
@@ -472,7 +475,7 @@ fn a_takeover_makes_no_key_another_members() {
 /// refusal says which key.
 #[test]
 fn a_split_and_an_inline_carry_a_key() {
-    let (doc, _, at, xs) = nested();
+    let (nest, block, [k, j], xs) = nested();
     let entries = vec![
         Spell::less(
             xs,
@@ -482,8 +485,11 @@ fn a_split_and_an_inline_carry_a_key() {
         ),
         Spell::One(BodyRead::member(xs, &[0, 1])),
     ];
-    let (doc, list) = insert(doc, listing(entries));
-    let (doc, _) = fixture::in_world(doc, list, &editor_core::Frame::translation([0.0; 3]));
+    let placed = |(doc, list): (ProfileDoc, RecipeNodeId)| {
+        let here = editor_core::Frame::translation([0.0; 3]);
+        (fixture::in_world(doc, list, &here).0, list)
+    };
+    let (doc, list) = placed(insert(nest.clone(), listing(entries)));
     let split = |doc: &ProfileDoc| {
         let cut: BTreeSet<_> = (doc.ids().into_iter())
             .filter(|&id| id != RecipeNodeId::WORLD)
@@ -515,26 +521,33 @@ fn a_split_and_an_inline_carry_a_key() {
     assert_eq!(corners(&run(&flat), here), whole, "flattened");
     assert_kept(&flat);
 
-    // `j`, out of the family's binder, is read by no node that goes.
-    let [apart, _] = turned(doc, at);
-    let stays = |error: &EditError| {
-        matches!(
-            error,
+    // An index out of its family's binder is read by no node that goes: a
+    // member read's, and a left-out key's.
+    let stays = |doc: &ProfileDoc, key: Option<usize>| match split(doc).err() {
+        Some(SplitError::PartEdit { error }) => match *error {
             EditError::IndexedRead {
-                fault: InputFault::KeyOfOthers {
-                    at: KeySeat {
-                        left_out: Some(0),
-                        ..
-                    }
-                },
+                fault: InputFault::KeyOfOthers { at },
                 ..
-            }
-        )
-    };
-    match split(&apart).err() {
-        Some(SplitError::PartEdit { error }) => assert!(stays(&error), "{error:?}"),
+            } => assert_eq!(at.left_out, key),
+            other => panic!("{other:?}"),
+        },
         other => panic!("{other:?}"),
-    }
+    };
+    let member = Spell::One(BodyRead::member(xs, &[2, 1]));
+    let (doc, _) = placed(insert(nest.clone(), listing(vec![member])));
+    let (apart, _) = step(doc, seated(j, 3, None));
+    stays(&apart, None);
+    let (gone, _) = step(apart, DocEdit::DeleteVar { var: j.into() });
+    stays(&gone, None);
+
+    let (doc, u) = declared(nest, "u", BodyRead::plain(xs));
+    let (doc, _) = placed(insert(doc, less_through(u, vec![count(1), count(1)])));
+    let (doc, _, cells) = grid(doc, block, ["p", "q"]);
+    let (doc, _) = step(doc, redefined(u, cells));
+    let (doc, _) = step(doc, DocEdit::DeleteNode { id: xs });
+    let (doc, _) = step(doc, DocEdit::DeleteVar { var: j.into() });
+    let (doc, _) = step(doc, DocEdit::DeleteVar { var: k.into() });
+    stays(&doc, Some(0));
 }
 
 /// **An edit of a list writes the entry that it writes**: the one beside it
