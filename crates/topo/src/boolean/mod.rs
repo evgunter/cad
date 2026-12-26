@@ -6224,7 +6224,7 @@ impl BooleanError {
     /// An escalation of a plane-identity `rung` between neighbours of one
     /// operand, routed to the decision the rung asks there
     /// ([`BooleanDecision::of_plane_rung`]).
-    #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
+    #[cfg(test)]
     pub(crate) const fn plane_identity(rung: PlaneRung, diag: Indeterminate) -> Self {
         Self::Escalated {
             decision: BooleanDecision::of_plane_rung(rung),

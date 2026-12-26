@@ -6713,6 +6713,7 @@ impl ValidationError {
                 | Merge::PoisonedSurfaceDescription { .. }
                 | Merge::Op { .. }
                 | Merge::OneRecordUncertified { .. }
+                | Merge::RunFacing { .. }
                 | Merge::PairExtentUnread { .. }
                 | Merge::PairInsideUnknown { .. }
                 | Merge::PairInsideDisagrees { .. }

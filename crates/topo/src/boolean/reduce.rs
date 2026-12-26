@@ -1019,7 +1019,8 @@ fn vertex_refusal(
 /// F7: the maximal-faces precondition — tier 3's check 12
 /// ([`crate::merge_faces::unmerged_pairs`]) as a [`BooleanError`]: a
 /// pair the merge would glue is [`BooleanError::NonMaximalFaces`], and
-/// one the merge cannot read surfaces as that reading's typed refusal.
+/// one that faces apart and is not decided to be two surfaces as that
+/// reading's typed refusal.
 ///
 /// No public boolean door asks it: they take finished operands, which
 /// check 12 has already read. The pipeline's re-entry over cut operands
@@ -1057,25 +1058,6 @@ pub(super) fn gate_maximal_faces<T: crate::props::AtRestPolicy>(
             faces: pair.faces,
             offset: super::readable_coincidence(coincidence, sides)?,
         },
-        // A margin the plane ladder cannot read is a normal that is not
-        // finite: the operand's datum, poisoned at rest.
-        UnmergedReading::Unread(ContinuationUnread::Carrier(
-            geom_brep::CarrierEqError::Escalated { diag, .. },
-        )) if diag.margin.is_invalid() => BooleanError::PoisonedCarrierDatum {
-            pair: sides,
-            datum: super::PoisonedDatum::Normal,
-            diag,
-        },
-        UnmergedReading::Unread(ContinuationUnread::Carrier(
-            geom_brep::CarrierEqError::Escalated { rung, diag },
-        )) => BooleanError::plane_identity(rung, diag),
-        UnmergedReading::Unread(ContinuationUnread::Extent(_)) => BooleanError::InvalidInput {
-            operand,
-            what: concat!(
-                crate::merge_faces::extent_unread!("a face's"),
-                ", so whether it continues its neighbour's carrier is unread"
-            ),
-        },
         UnmergedReading::Unread(ContinuationUnread::Inside(..)) => BooleanError::InvalidInput {
             operand,
             what: "no point is known inside either face of a pair whose boundaries read in band \
@@ -1083,12 +1065,9 @@ pub(super) fn gate_maximal_faces<T: crate::props::AtRestPolicy>(
                    face too thin or degenerate for one is a common reason), so whether it \
                    continues its neighbour's carrier is unread",
         },
-        UnmergedReading::Unread(ContinuationUnread::Disagrees(..)) => BooleanError::InvalidInput {
-            operand,
-            what: "a point the placement door decided inside a face stands past the band off \
-                   the face's own cover, so two readings of the face disagree and whether it \
-                   continues its neighbour's carrier is unread",
-        },
+        UnmergedReading::Unread(unread) => {
+            unreachable!("check 12 reads a pair decided to face apart and no other: {unread:?}")
+        }
         UnmergedReading::Refused(error) => error.into(),
     })
 }

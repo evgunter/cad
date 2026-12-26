@@ -3923,11 +3923,9 @@ fn describe_worklist<T: Real>(
     // adjacency). A declared pair the door declined (a non-planar
     // carrier) enters this worklist through the same field: its faces
     // were left as the zip shipped them, and their boundaries are
-    // re-checked here for the same reason.
-    let skipped = boundary_edges(
-        body,
-        merged.skipped.iter().flat_map(|s| s.faces.iter().copied()),
-    );
+    // re-checked here for the same reason. A run of neighbours left on
+    // several records is not in it: nothing of it was classed as one.
+    let skipped = boundary_edges(body, merged.cut_faces());
     worklist.extend(skipped.into_iter().map(|(_, edge)| edge));
     worklist
 }

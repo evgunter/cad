@@ -1322,7 +1322,7 @@ impl BooleanDecision {
     /// refuses on it): both rungs ask the maximal-faces question. A norm
     /// read definitely negative is a negative lever arm, the kernel's
     /// own defect, which no move of the parts reads.
-    #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
+    #[cfg(test)]
     pub(crate) const fn of_plane_rung(rung: PlaneRung) -> Self {
         match rung {
             PlaneRung::Norm => Self::SelfCheck(SelfCheck::Normals),

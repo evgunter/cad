@@ -893,11 +893,12 @@ pub struct SplitNaming {
     /// `kept` face holds them. A section face a group absorbed keeps
     /// its row in [`Self::sections`].
     pub merge_groups: Vec<(PlaneSide, crate::merge_faces::MergedGroup)>,
-    /// The curved groups each side's merge left unglued as outside its
-    /// inventory ([`crate::MergeCoplanarOutcome::skipped`]), with their
-    /// side: a run that would close its chart's full period, such as a
-    /// two-piece cylinder wall cut across its axis. Those faces stay as
-    /// the cut left them, their boundaries re-described ([`end_maximal`]).
+    /// The runs each side's merge left
+    /// ([`crate::MergeCoplanarOutcome::skipped`]), with their side: a
+    /// curved run on one record that is outside its inventory, such as a
+    /// two-piece cylinder wall cut across its axis, whose faces stay as the
+    /// cut left them with their boundaries re-described ([`end_maximal`]);
+    /// and neighbours on several records that are not one face.
     pub merge_skipped: Vec<(PlaneSide, crate::merge_faces::SkippedMerge)>,
     /// Which ring holds which island, in each side as it ends
     /// ([`end_maximal`]): `(ring, island)` for each of the side's plane
@@ -1073,8 +1074,7 @@ pub(super) fn end_maximal<T: Decide + crate::props::AtRestPolicy>(
             side,
         }));
     }
-    let skipped_faces = merged.skipped.iter().flat_map(|s| s.faces.iter().copied());
-    let boundary = crate::boolean::boundary_edges(body, skipped_faces);
+    let boundary = crate::boolean::boundary_edges(body, merged.cut_faces());
     if !boundary.is_empty() {
         let band = geom_core::Band::linear(tol).map_err(SplitFinishError::Band)?;
         crate::boolean::describe_edges(

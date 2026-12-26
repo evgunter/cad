@@ -262,8 +262,10 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
 /// **A partial turn ends with the merge** (`docs/DESIGN.md`, maximal
 /// faces; Ev's PR 7891 ruling: every door that can leave a pair the
 /// merge would glue ends with it, reported). Where an axis edge joins
-/// the caps smoothly (`caps`, a half turn) they are one plane facing one
-/// way on one record, and the merge makes them one cap; walls the turn
+/// the caps smoothly and one of their planes holds both (`caps`, a half
+/// turn), they are on one record, and the merge makes them one cap. Where
+/// neither is shown to, they stay two caps, as those of any other turn
+/// are; walls the turn
 /// built on one record from arcs of one circle are glued too. Where the
 /// merge acted it is reported as [`RevolvedKind::Partial`]'s
 /// `closing_merge` ([`super::ClosingMerge`]), and every key the revolve names
@@ -275,10 +277,8 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
 ///
 /// # Errors
 ///
-/// [`RevolveError::MergeUndecided`]: the merge reads a pair of the
-/// turn's faces, or the join a vertex, inside the band, or no record of
-/// a run of faces it would leave on one record holds every cell it moves
-/// (`topo::MergeCoplanarError::ClassUnheld`).
+/// [`RevolveError::MergeUndecided`]: the merge reads a run on one record,
+/// or the join a vertex, inside the band.
 ///
 /// # Panics
 ///
@@ -316,19 +316,18 @@ fn closing_merge<T: Decide + topo::AtRestPolicy>(
     else {
         unreachable!("the partial build reports a partial revolve, its caps not yet merged")
     };
-    let outcome = body
-        .merge_coplanar_faces(tol)
-        .map_err(|refusal| match refusal {
-            topo::MergeCoplanarError::Escalated { .. }
-            | topo::MergeCoplanarError::Join { .. }
-            | topo::MergeCoplanarError::ClassUnheld { .. } => RevolveError::MergeUndecided {
-                refusal: Box::new(refusal),
-            },
-            refusal => unreachable!(
-                "a partial turn's closing merge refuses a tier-2-valid turn whose runs are \
+    let outcome =
+        body.merge_coplanar_faces(tol)
+            .map_err(|refusal| match refusal {
+                topo::MergeCoplanarError::Escalated { .. }
+                | topo::MergeCoplanarError::Join { .. } => RevolveError::MergeUndecided {
+                    refusal: Box::new(refusal),
+                },
+                refusal => unreachable!(
+                    "a partial turn's closing merge refuses a tier-2-valid turn whose runs are \
                      simple regions of one record each: {refusal:?}"
-            ),
-        })?;
+                ),
+            })?;
     if caps.is_none() && outcome.groups.is_empty() && outcome.joins.is_empty() {
         // Nothing merged and nothing joined: every key stands.
         return Ok(Revolved {
@@ -456,8 +455,8 @@ pub(super) fn he_edge<T: Decide>(body: &Body<T>, he: topo::HalfEdgeKey) -> EdgeK
 /// record ([`topo::Body::one_record_across`]), so no reading names a
 /// record an earlier act retired. Every smooth axis edge joins the same
 /// start cap to the same end cap (checked per verdict), so the first act
-/// moves the end cap onto the start cap's record and records the row,
-/// and the rest find them on one record already.
+/// leaves the caps on one record and records the row, and the rest find
+/// them there; or it finds that they stay two, and so does every later one.
 ///
 /// # Panics
 ///

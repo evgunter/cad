@@ -275,6 +275,7 @@ pub mod mirror;
 pub mod movefac;
 #[cfg(test)]
 mod n2r1_probes;
+pub(crate) mod neighbour_runs;
 pub mod null;
 pub mod offset_axial;
 pub mod offset_derive;
@@ -1843,7 +1844,7 @@ pub use instance::{
 pub use loop_winding::turn::{LoopTurnEdge, LoopTurnRead, LoopTurnUnread, LoopTurnWhy};
 pub use merge_faces::{
     EdgeDescribeFailure, MergeCoplanarError, MergeCoplanarOutcome, MergeDecision, MergeKind,
-    MergedGroup, OutlineVerdict, SkippedMerge,
+    MergedGroup, OutlineVerdict, SkippedMerge, SkippedRun,
 };
 pub use null::{CurveGeom, NoCarrier};
 pub use offset_axial::{is_axial, offset_charts_together};
