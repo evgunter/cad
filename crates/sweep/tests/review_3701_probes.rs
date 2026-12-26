@@ -5,7 +5,7 @@ use std::f64::consts::{FRAC_PI_2, PI};
 use sweep::ExtrudeSide;
 
 use geom_core::{Point2, Point3, Tol};
-use profile::{Open, Profile, ProfileLoop, SketchPlane, Start};
+use profile::{Profile, ProfileLoop, SketchPlane, Start, start};
 use sweep::{Extrusion, extrude};
 use topo::{Body, EdgeKey};
 
@@ -18,8 +18,7 @@ use crate::common::stations::{construction_state, cut_stations, joined};
 /// (`common::stations`).
 fn prism(w: f64, bottom: &[f64], top: &[f64], t: Tol) -> Body<f64> {
     let xs: Vec<f64> = bottom.iter().copied().chain([w]).collect();
-    let mut b = Open
-        .at(Point2::new(0.0, 0.0))
+    let mut b = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(xs[0], t)

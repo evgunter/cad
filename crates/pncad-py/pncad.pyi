@@ -14,7 +14,7 @@ two cannot drift.
 Refusals are typed: every exception below carries its payload as
 ATTRIBUTES, never as prose to be parsed.
 
-Profile authoring is the PATHS lattice (`Open`, `PathOpen`,
+Profile authoring is the PATHS lattice (`start`, `Open`, `PathOpen`,
 `PathPoint`, `PathDirectedPoint`, `PathAngle`, `PathDirected`,
 the arrival builders, `Start`, `circle`,
 `circle_split`, `ellipse`, `rectangle`) plus the straight-segment shortcut
@@ -601,7 +601,7 @@ class TessellateError(PncadError):
 
     `variant` is the refusing arm's tag —
     `invalid_chordal_tolerance`, `unsupported_nurbs_face`,
-    `unsupported_surface`, `unsupported_curve`, `domain_unread`, `missing_entity`,
+    `unsupported_curve`, `domain_unread`, `missing_entity`,
     `resolution_overflow`, `step_not_positive`, `certificate_exceeded`,
     `triangulation`, `self_touching_trim_loop` or `unresolved_winding`.
 
@@ -687,7 +687,7 @@ class StepImportError(PncadError):
     `unbanded_uncertainty`,
     `malformed_real`, `topology`,
     `assembly`, `adoption`, `not_yet_supported`, `build_escalated`,
-    `build_spent`, `assembly_spent`,
+    `build_spent`, `placements_crossed`, `assembly_spent`,
     `wall_column_structure`, `recognition_ambiguous`,
     `join`, `singularity_undecided`, `singularity_side_undecided`,
     `singularity_meet_unread`, `interpretation`, `placement`,
@@ -1640,8 +1640,8 @@ class Stretched(Generic[_T]):
     """`Stretched(c, along, factor, winding, p)` — `ellipse_to`'s spec:
     the circle about `c` through the tip, stretched by `factor` along
     `along`, a direction of any length, ending at `p`. `p` must lie on that ellipse, and
-    is checked, never moved. A factor whose ellipse the tolerance reads
-    as a circle refuses: `arc_to` writes one."""
+    is checked, never moved. A factor may be as near 1 as you like, and 1
+    draws a circle's arc."""
 
     def __init__(
         self,
@@ -1697,14 +1697,10 @@ _Tangent: TypeAlias = Sweep | ArcLen
 _DirectedIncoming: TypeAlias = _Tangent | End[_Pt] | Radius
 
 class Open:
-    """The entry: nothing bound. A token, not a value you construct."""
+    """The entry of a chain whose first side is an arc that a fillet
+    trims, which names the chain's first point itself. Every other
+    chain begins with `start(p)`. A token, not a value you construct."""
 
-    @staticmethod
-    def at(p: tuple[Length, Length]) -> PathPoint: ...
-    @staticmethod
-    def angle(theta: Angle) -> PathAngle: ...
-    @staticmethod
-    def toward(dx: float, dy: float) -> PathAngle: ...
     @staticmethod
     def arc_fillet(spec: Center[_Pt], radius: Length) -> PathOpen: ...
     @overload
@@ -2004,6 +2000,11 @@ class PathDirected:
 
 Start: Final[StartToken]
 
+def start(p: tuple[Length, Length]) -> PathPoint:
+    """Starts a chain at `p`, its first vertex. Its first direction
+    follows it (`.angle`, `.toward`), or is the one a self-aiming leg
+    leaves along."""
+
 def circle(centre: tuple[_LengthArg, _LengthArg], radius: _LengthArg) -> ClosedLoop:
     """The whole circle as one step. Written in `Length`s it is drawn
     here, and a refusal is raised here. With a `Var` or a `Formula`
@@ -2034,10 +2035,10 @@ def ellipse(
     `along`, and `b` across it, either the longer. Only the ratio of
     `along` is read, but its length is checked as a length in metres is:
     one within the tolerance of zero refuses, so write it near 1. It is one turn counterclockwise from the end of `a`, its
-    `Role.piece(0)`. Two semi-axes that the tolerance reads as equal
-    refuse, naming `circle`. Its arguments are read as `circle`'s are.
-    Not yet: a profile of an ellipse and another loop refuses, and so
-    does an `extrude`, a `revolve`, a `loft` or a `sweep` of one."""
+    `Role.piece(0)`. The two may be equal, and then it is a circle. Its arguments are read as `circle`'s are.
+    Not yet, unless the tolerance reads it as a circle: a profile of an
+    ellipse and another loop refuses, and so does an `extrude`, a
+    `revolve`, a `loft` or a `sweep` of one."""
 def rectangle(
     centre: tuple[_LengthArg, _LengthArg],
     width: _LengthArg,
@@ -2080,14 +2081,14 @@ class TraceTarget:
 _ChainTarget: TypeAlias = TraceTarget | StartToken | tuple[_LengthArg, _LengthArg]
 
 class Chain:
-    """A chain written step by step: start it with `Chain.at`; each
+    """A chain written step by step: start it with `Chain.start`; each
     method answers the chain with one more step. The document holds the
     steps as they are written, and checks them at `evaluate`: a step
     that cannot follow the one before it refuses there, and a chain
     that has not closed yet is unfinished (`Evaluation.unfinished`)."""
 
     @staticmethod
-    def at(x: _LengthArg, y: _LengthArg) -> Chain:
+    def start(x: _LengthArg, y: _LengthArg) -> Chain:
         """A chain starting at `(x, y)`."""
 
     def angle(self, theta: _AngleArg) -> Chain:
@@ -6573,11 +6574,27 @@ class PlacedInstance:
     @property
     def transform(self) -> Optional[int]: ...
     @property
+    def within(self) -> list[HeldBy]:
+        """The placements of the assemblies that hold this occurrence,
+        the nearest first; empty where nothing holds it. Two copies of
+        one sub-assembly hold the one `occurrence`, and differ here."""
+    @property
     def placement(self) -> Optional[Frame]: ...
     @property
     def eps_in(self) -> float:
         """The input tolerance this solid was read at, in metres: the
         call's `eps_in`, or the uncertainty the solid's own part declares."""
+
+class HeldBy:
+    """One placement of an assembly that holds an instance
+    (`PlacedInstance.within`), as the file's own records of it."""
+
+    @property
+    def relationship(self) -> int: ...
+    @property
+    def transform(self) -> int: ...
+    @property
+    def occurrence(self) -> Optional[int]: ...
 
 class ImportReport:
     """What a successful STEP import produced: the body, the gate's own
