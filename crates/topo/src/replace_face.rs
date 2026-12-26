@@ -6077,9 +6077,13 @@ fn moved_region<T: Decide>(
         Sign::Positive => {}
         Sign::Zero | Sign::Negative => return Ok(Err(MovedEdgeCause::TangentDihedral)),
     }
-    let stands_off = |s: &Surface<T>| match (s, region) {
-        (Surface::Plane { frame }, geom_brep::Reach::Region(cover)) => {
-            let (low, high) = cover.range_along(frame.origin(), frame.axis());
+    let flat = |s: &Surface<T>| match s {
+        Surface::Plane { frame } => Some((frame.origin(), frame.axis())),
+        _ => None,
+    };
+    let stands_off = |s: &Surface<T>| match (flat(s), region) {
+        (Some((at, normal)), geom_brep::Reach::Region(cover)) => {
+            let (low, high) = cover.range_along(at, normal);
             low.abs().max(high.abs())
         }
         _ => geom_brep::implicit_residual(s, mid).abs(),

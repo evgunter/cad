@@ -1327,7 +1327,8 @@ fn turned<T: geom_brep::ScalarLanes>(
     // does not reach far.
     let out = n.cross(t);
     let run = |dir| {
-        // cover-reader: two-sided — how far the wall runs from its pivot line either way, off its faces' covers, levers sines that act on either definite sign: exact on a face bounded by lines and conics, and past a spline edge a longer arm decides sooner
+        // Exact on a face bounded by lines and conics; past a spline edge
+        // a longer arm decides a definite sign of either kind sooner.
         geom_brep::extent::cover_run_from(&cover, pivot, dir)
     };
     let arm = run(out).max(run(-out));
@@ -1931,7 +1932,6 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
         let left = (spec.carrier.period()).filter(|_| start != end);
         for run in core::iter::once(run).chain(left.map(|turn| turn.length() - run)) {
             let forward = decide(DraftRead::EdgeForward, Margin::of(run * speed), self.band);
-            // question-mark: not-a-search — an arc is short of a turn and past nothing, both.
             if forward.map_err(|source| DraftError::Undecided {
                 wall: self.pair_at(Cell::Edge(edge)).map(|(wall, _)| wall),
                 question: DraftQuestion::Sweep,

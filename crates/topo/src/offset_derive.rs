@@ -1972,17 +1972,23 @@ fn plane_conic_root<T: Decide>(
     carrier: &Curve3<T>,
     (near, way): (T, Sign),
 ) -> Option<T> {
-    let (Surface::Plane { frame }, Curve3::Circle(_) | Curve3::Ellipse(_)) = (surface, carrier)
-    else {
+    use geom::{CurveKind, SurfaceKind};
+    if surface.kind() != SurfaceKind::Plane
+        || !matches!(carrier.kind(), CurveKind::Circle | CurveKind::Ellipse)
+    {
         return None;
-    };
-    let m = frame.axis();
+    }
     let half = T::from_f64(0.5);
-    let at = |quarters: i64| carrier.eval(T::pi() * half * T::integer(quarters));
-    let (east, north, west, south) = (at(0), at(1), at(2), at(3));
-    let (a, b) = ((east - west).dot(m) * half, (north - south).dot(m) * half);
-    let k = (frame.origin() - (west + (east - west) * half)).dot(m);
+    let off = |quarters: i64| {
+        let at = carrier.eval(T::pi() * half * T::integer(quarters));
+        geom_brep::implicit_residual(surface, at)
+    };
+    let (east, north, west, south) = (off(0), off(1), off(2), off(3));
+    let (a, b) = ((east - west) * half, (north - south) * half);
+    let k = T::zero() - (east + west) * half;
+    // atan2: harmonic — the distance's phase along the conic, read once
     let phi = b.atan2(a);
+    // atan2: upper-half — of a square root, so clear of the cut
     let delta = (a.powi(2) + b.powi(2) - k.powi(2)).sqrt().atan2(k);
     let root = if way == Sign::Positive {
         phi - delta
