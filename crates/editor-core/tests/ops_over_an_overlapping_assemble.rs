@@ -994,17 +994,19 @@ fn a_cut_leaving_a_rim_between_two_bars_names_it() {
     assert_built("t − ∪", &doc, cut, 0, 1, 2.4 - 0.3 - 0.45);
 }
 
-/// **A union of the `⊔` with a tool through both bars refuses, naming them,
-/// and one that reaches one bar builds.** Each bar's union with `t` builds
-/// alone; the `∪` that would make one solid of two overlapping pieces is the
-/// rule's refusal (`crates/topo/README.md`, `[topo.by-solid]`). A tool reaching only `x` builds `(x ∪ t) ⊔ y` with the
-/// `⊔`'s one finding, per the rule.
+/// **A union of the `⊔` with a tool through both bars refuses on a join
+/// desync, and one that reaches one bar builds.** Each bar's union with `t`
+/// builds alone. The `∪` that would make one solid of two overlapping pieces is
+/// the rule's refusal (`crates/topo/README.md`, `[topo.one-run]`), which is
+/// asked once the run has built; where `t` holds the bars' crossing the run
+/// refuses first. A tool reaching only `x` builds `(x ∪ t) ⊔ y` with the `⊔`'s
+/// one finding, per the rule.
 #[test]
 fn a_union_of_the_crossed_bars_refuses_where_it_fuses_both_and_builds_where_it_reaches_one() {
     let (doc, x, _, asm) = crossed("crossed-bars-union");
     let (doc, t) = block_in(doc, x, T);
     let (doc, b) = boolean(doc, '∪', asm.into(), t);
-    assert_refused("⊔ ∪ t", &doc, b, "SolidsOverlap");
+    assert_refused("⊔ ∪ t", &doc, b, "JoinDesync");
     for (which, shared) in [(0, 1.5), (1, 2.25)] {
         let (doc, x, y, _) = crossed("crossed-bars-union");
         let (doc, t) = block_in(doc, x, T);
