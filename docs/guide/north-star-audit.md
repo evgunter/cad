@@ -7,8 +7,8 @@ The demo tour is the measure of the Python bindings (Ev, 2026-08-09, in
 > what a demo cannot do through the curated document surface is a
 > named gap, not a private exception.
 
-**Result: 50 of the 54 tour stops are authorable through Python today**
-— 34 outright, and 16 more only with a caveat the row states. 4 are
+**Result: 52 of the 56 tour stops are authorable through Python today**
+— 34 outright, and 18 more only with a caveat the row states. 4 are
 blocked, each by a missing door.
 
 What Python offers is listed in `crates/pncad-py/pncad.pyi`.
@@ -79,6 +79,8 @@ There is one row for each stop of the tour, in the tour's order.
 | 52 | `clevis` | YES\* | — | no Python test yet. `tests/test_mirror.py` does the same on a simpler plate |
 | 53 | `bench60` | YES\* | — | the bench of row 44 at 60° |
 | 54 | `bench90` | YES\* | — | the bench of row 44 at 90° |
+| 55 | `soapdish4x2` | YES\* | — | the pegs are one `Doc.grid`. The test writes the slots out one by one, since Python cannot repeat a loop inside a profile (`work/pydoor/python-writes-each-k-around-a-loop-or-a-run.md`) |
+| 56 | `soapdish6x3` | YES\* | — | as row 55 |
 
 The rest is how the page is held true. A YES row is built by
 `crates/pncad-py/tests/test_north_star.py` and checked against the

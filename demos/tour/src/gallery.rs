@@ -14,7 +14,7 @@
 //!
 //! The document-authored scenes are the ones that build a `Doc` and
 //! evaluate it: **bracket, checks, ring, diefillet, heatsink, teapot,
-//! impeller, plate, chain, clevis**, plus **assembly**, whose documents are a
+//! impeller, plate, chain, clevis, soapdish**, plus **assembly**, whose documents are a
 //! workspace of several files and are written by that scene's own
 //! store. `plate` is the document the tolerance and plate-density
 //! cells share, and `chain` the one the chain-density and certified
@@ -55,6 +55,7 @@ pub fn run(dir: Option<String>, tol: Tol) {
         ("plate", crate::plate::gallery_document(tol)),
         ("chain", crate::chain::gallery_document(tol)),
         ("clevis", crate::clevis::gallery_document(tol)),
+        ("soapdish", crate::soapdish::gallery_document(tol)),
     ] {
         write_one(&dir, name, &doc, tol);
         written += 1;
