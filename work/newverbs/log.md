@@ -640,3 +640,14 @@ Nothing dispatched.
   outline, which stepped parts need, stays a row. A shortfall of draft is
   read over the same height, as DR6 puts it, and not over the same length
   of wall.
+
+**2026-12-26, the review of the release checks (PR 11414).** Single full
+review at a878e0fb9cd: approve with fixes, 3 MAJOR and 6 MINOR, no wrong
+answer seen. Taken: an undercut's `reach` is read from its two end faces
+and is false where another solid stands beside the line (I asked too
+whether a slit narrower than ε there makes the refutation itself false); a
+cone with a rim that is not level is not held at its own angle, because
+the bound divides by a distance that a cone's lean does not depend on;
+`least_draft` takes up to 26 s on a plate of 1,928 faces that builds in
+3.7 s. The author fixes them before going on with the outline work. The
+class: a distance promised about *other* lines was read on one line.
