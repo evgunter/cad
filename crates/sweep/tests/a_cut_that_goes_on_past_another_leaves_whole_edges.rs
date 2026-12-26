@@ -128,6 +128,10 @@ fn as_one(
         shape(what, &put_together(what, op, &all))
     };
     let want = with(whole.iter().collect(), &format!("{what}, whole"));
+    // What the records say of the whole edges is what they have to say of the
+    // joined ones: each record goes on to the edge that took its vertex or its
+    // edge, and none is lost.
+    assert!(!want.touching.is_empty(), "{what}: its edges touch");
     for order in orders(parts.len()) {
         let what = format!("{what}, {order:?}");
         let got = with(order.iter().map(|&i| &parts[i]).collect(), &what);

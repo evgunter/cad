@@ -4,7 +4,7 @@ kind: issue
 title: A post that touches a wall and its plate's edge parts the plate's top in two, and some member orders keep it one face, which passes validation and stops the mesher
 status: open
 opened: 2026-12-26
-priority: P1
+priority: P0
 cost: M
 ---
 
