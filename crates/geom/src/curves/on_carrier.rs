@@ -740,6 +740,9 @@ impl<T: Decide> Foot<'_, T> {
     /// At a foot nothing admitted, a gap read in the zero certifies no
     /// parameter: it is refused under `CarrierRead::Unadmitted`, so the
     /// point's reading escalates where nothing else decides it.
+    ///
+    /// The gap is a value, and not a bound: its zero is the answer, that the
+    /// point is on the carrier, so at `Sym` its proof is what is asked for.
     fn gap_reading(&self, band: Band) -> Result<Decided, CarrierEscalation> {
         let reach = if super::one_foot::mutant("on-without-reach") {
             None

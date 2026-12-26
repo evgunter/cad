@@ -1892,6 +1892,7 @@ pub fn match_error_tag(err: &MatchError) -> &'static str {
         MatchError::WallsUndecided { .. } => "walls_undecided",
         MatchError::EndsUndecided { .. } => "strut_ends_undecided",
         MatchError::StrutsCross { .. } => "struts_cross",
+        MatchError::WallsFold { .. } => "walls_fold",
         MatchError::NotParallel { .. } => "wrap_not_parallel",
         MatchError::ParallelUndecided { .. } => "wrap_parallel_undecided",
         MatchError::NotConvex { .. } => "wrap_not_convex",
@@ -1970,6 +1971,7 @@ pub fn loft_error_tag(err: &LoftError) -> &'static str {
         LoftError::NotFinished { .. } => "not_finished",
         LoftError::PinnedCorner { .. } => "pinned_corner",
         LoftError::CornerRimFlat { .. } => "corner_rim_flat",
+        LoftError::TurnUndecided { .. } => "turn_undecided",
         LoftError::CornerEscalated { .. } => "corner_escalated",
         LoftError::JointEscalated { .. } => "joint_escalated",
         LoftError::SectionsTouch { .. } => "sections_touch",
@@ -2164,7 +2166,6 @@ pub fn naming_error_tag(err: &NamingError) -> &'static str {
         // The PRECISION-LIMIT arms: a lever the model holds, neither a
         // kernel bug nor a missing rule.
         NamingError::WayInZeroBand { shape, .. } => way_shape_tag(shape),
-        NamingError::JoinedPieceOffRoot { .. } => "joined_piece_off_root",
         NamingError::BandVerdictsDisagree { shape, .. } => disagree_shape_tag(shape),
         NamingError::Band(e) => band_error_tag(e),
         NamingError::Escalated { .. } => "escalated",

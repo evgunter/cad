@@ -837,6 +837,9 @@ pub(crate) fn uncovered<T: Decide>(edge: &RegionEdge<T>) -> RegionEdge<T> {
 /// leg, so either answer is true. At `Interval` each cut is an enclosure,
 /// and the offset is read over all of it, so the stretch is taken from
 /// outside.
+///
+/// Either definite sign of an offset is used, and a zero says nothing here, so
+/// at `Sym` no proof of one is asked ([`Margin::zero_as_read`]).
 fn one_side_along<N: geom_core::Names, T: Decide>(
     offset: [T; 2],
     place: [T; 2],
@@ -848,9 +851,10 @@ fn one_side_along<N: geom_core::Names, T: Decide>(
     // length the reading allows past each end of the leg
     let past = T::from_f64(band.escalate());
     let far = end.unwrap_or(place[0].max(place[1])) + past;
+    let side = |offset| decide(row, Margin::of(offset).zero_as_read(), band);
     let one_side = |[a, b]: [T; 2]| {
-        let first = decide(row, Margin::of(a), band)?;
-        Ok::<_, N::Escalation>(first != Sign::Zero && decide(row, Margin::of(b), band)? == first)
+        let first = side(a)?;
+        Ok::<_, N::Escalation>(first != Sign::Zero && side(b)? == first)
     };
     // The offset where the edge is at `place`, or at its end nearer there.
     let at = |s: T| {
@@ -908,7 +912,10 @@ fn decided_clear(clear: impl FnOnce() -> bool) -> bool {
 /// used, so it is decided as a bound ([`Margin::hull_bound`]): at `Sym` no
 /// reading of it asks for a proof. A floor that reads zero says nothing, and
 /// costs the crossing it would have saved and no more, where the proof of
-/// that zero expands a hull's maxima and roots to show only that.
+/// that zero expands a hull's maxima and roots to show only that. What it
+/// risks: over a box a bound may stay undecided where a proof would decide,
+/// and the leaf is then refused as parted
+/// (`work/sect/a-clearance-bound-over-a-box-may-refuse-a-leaf-that-a-proof-would-certify.md`).
 ///
 /// **Which edges are passed over is on no record.** Every edge is asked under
 /// one name, so the signs do not say which one was shown clear. They need not:
@@ -2799,17 +2806,15 @@ mod tests {
 
     /// **A clearance read by distance builds no normal form at a symbolic
     /// scalar**, whatever it reads: a parallel and a ruling of a cylinder whose
-    /// radius and station are parameters, beside circles and splines that lie
-    /// on the leg, in the band, and clear of it. A line edge beside a ruling
-    /// is not asked here: its side of the leg ([`one_side_along`]) is decided
-    /// as a value. Each answers as at `f64`. What a cover's distance costs to
-    /// prove zero grows with the cover, and the answer is a crossing spared at
-    /// most.
+    /// radius and station are parameters, beside circles, splines and a line
+    /// edge that lie on the leg, in the band, and clear of it. Each answers as
+    /// at `f64`. What a cover's distance costs to prove zero grows with the
+    /// cover, and the answer is a crossing spared at most.
     ///
-    /// Mutant: the clearance decided as a value, whose zeros and undecided
-    /// readings each ask the identity test.
+    /// Mutant: the clearance, or an edge's side of a ruling, decided as a value,
+    /// whose zeros each ask the identity test.
     #[test]
-    fn a_clearance_by_distance_builds_no_normal_form_at_a_symbolic_scalar() {
+    fn a_clearance_builds_no_normal_form_at_a_symbolic_scalar() {
         use geom_core::sym::{ParamSymbol, SymBudget, profile, with_session};
         use geom_core::{Interval, Real, Sym};
 
@@ -2854,6 +2859,9 @@ mod tests {
                     geom_core::Size::fixture(radius),
                     aside,
                 );
+                // Beside the ruling, as far as the rim is over the parallel.
+                let beside = Point3::new(radius, c(k * b().escalate()), z);
+                let ruling = geom::Curve3::line(beside, geom_core::UnitVec3::exact_z());
                 // Tangent to the rim at its middle.
                 let spline = geom::Curve3::Nurbs(std::sync::Arc::new(
                     geom::NurbsCurve3::new(
@@ -2868,6 +2876,7 @@ mod tests {
                 for (what, edge) in [
                     ("rim", on(rim, (-0.5, 0.5))),
                     ("spline", on(spline, (0.0, 1.0))),
+                    ("ruling", on(ruling, (-1.0, 2.0))),
                 ] {
                     let round = leg_of(round).clear_of(&edge, AT, b());
                     answers.push((what, k, round));
@@ -2884,7 +2893,7 @@ mod tests {
 
         let plain = asked(1.25_f64, 0.5);
         for clear in [true, false] {
-            for what in ["rim", "spline"] {
+            for what in ["rim", "spline", "ruling"] {
                 let mut of = plain.iter().filter(|(of, ..)| *of == what);
                 assert!(of.any(|(.., got)| *got == clear), "{what}: none is {clear}");
             }
@@ -2907,7 +2916,7 @@ mod tests {
         assert_eq!(
             profile.walk_ledger(),
             "",
-            "a clearance by distance asked for a normal form"
+            "a clearance asked for a normal form"
         );
     }
 
