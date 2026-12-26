@@ -1,19 +1,26 @@
 ---
 id: main-red-the-turned-cuts-pads-pass-their-pins-since-a-plane-reads-its-strip
 kind: issue
-title: "Main red (slow set): The pads of a torus cut far off and turned pass their pins by 7% at 1e-9, and by more at the least ε"
+title: Main red: three turned-cut rows read a shell's volume pad about 7% past its pin, since a plane reads its strip
 status: open
 opened: 2026-12-26
 priority: P1
-cost: M
-refs: [11180, 11213]
 ---
 
-## Finding
 
-Three rows of sweep's slow suite `a_spiric_cut_far_off_and_turned_reads_as_at_home`
-are red on main `fb0b155c24`. The body is a torus and a half-space, turned about a
-skew axis and moved 890 m.
+Three slow rows of `crates/sweep/tests/a_spiric_cut_far_off_and_turned_reads_as_at_home.rs` are red on main:
+
+- `one_solid_in_two_face_orders_carries_nearly_one_pad`
+- `a_shells_pad_reads_alike_whichever_quadrature_face_it_stores_first`
+- `a_shell_whose_regions_all_lie_near_its_point_reads_as_about_one_point_bit_for_bit`
+
+**Measured** by the lane of PR 11213 on main's own copy at `fb0b155c24`, at ε 1e-9: the widest pad is 3.43e-5 m³ where the row allows 3.2e-5. At 1e-6 the two that are not pinned reds are red too, and at the least ε all three.
+
+**Likely cause, not bisected:** PR 11180 (merged 2026-12-26 00:47 UTC), which levers a plane's flux from another point. The rows passed with main merged in shortly before it landed.
+
+What to decide: whether the wider pad is a loss to cure, or the honest price of the new reading. The pins are to be moved only in the second case, with the reason. PR 11213 edits this file, so its slow set runs the rows; it lands over them.
+
+## Each row (BORDERS, PR 11213)
 
 | Row | ε | Main | Pin |
 |---|---|---|---|
@@ -28,16 +35,9 @@ At 1e-9 and at 1e-6 the three pass on PR 11213's branch with main merged at
 `534930f8b2b`, and are red with main merged at `eb22d577bfa`, with main's numbers.
 At the least ε the second was red there already, at 3.39 times.
 
-**Likely, not bisected:** PR 11180. It is the one change to how a plane face is
-measured in that window. A plane's flux is now levered from the foot of the
-face's least corner, where it was from its vertices' mean (`plane_cap`,
-`crates/topo/src/props/quad_lane.rs`). A corner of the face's box lies farther
-from the middle of a turned cap than the mean does, and a turned cap's vector
-area has a width in every component, so the flux's pad grows with that way.
-
-## Done when
-
-The rows pass, by a reading whose lever is as short as it was, or the wider pad
-is shown to be the price of the strip and the pins say so.
-
-Found by BORDERS (PR 11213).
+**How PR 11180 would do it:** a plane's flux was levered from its vertices' mean and
+is now from the foot of its least corner (`plane_cap`,
+`crates/topo/src/props/quad_lane.rs`). That corner lies farther from the middle
+of a turned cap, whose vector area has a width in every component, so the pad
+grows with the way. PR 11213 met the same thing on a long plane and chose its
+point to suit.
