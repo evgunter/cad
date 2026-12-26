@@ -936,8 +936,8 @@ pub(crate) enum MeetingAsked {
 }
 
 /// **The first meeting [`meet_unlogged`] places on both of `a`'s and
-/// `b`'s interiors**: pass 5′'s reading (`census::sweep_curved_edge_edge`),
-/// a curved edge–edge record's confirm, and [`super::curved_overlap`]. `Some(None)` where none is placed;
+/// `b`'s interiors**, for a reader that asks whether they meet and not of
+/// every place: [`super::curved_meeting`] and the searches of a face pair. `Some(None)` where none is placed;
 /// `None` where a decision escalated or an edge is not read (pushed).
 pub(super) fn interiors_meeting<T: geom::StoresFoot>(
     body: &Body<T>,
