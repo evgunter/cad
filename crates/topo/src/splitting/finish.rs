@@ -4221,7 +4221,7 @@ mod whole_body_side_rows {
         fn side<T: Decide>(body: &Body<T>, p: T, depths: [Off; 2]) -> Option<Option<PlaneSide>> {
             let [low, high] = depths.map(|d| off(p, d));
             // Its offset at `(0, 1, 0)` is the one and at `(0, 1, 1)` the other.
-            let normal = UnitVec3::squared(Vec3::new(T::zero(), T::one(), high - low));
+            let normal = UnitVec3::along(Vec3::new(T::zero(), T::one(), high - low));
             let middle = Point3::new(T::zero(), T::one(), T::zero());
             let plane = SplitPlane {
                 origin: middle - normal.get() * low,
