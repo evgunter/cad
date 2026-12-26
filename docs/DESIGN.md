@@ -1311,6 +1311,32 @@ comparison of printed values decides which record a face wears. Each
 face is certified against its record, and the writer emits one entity
 per record.
 
+**A document holds the file that it imports.** `[import.document]` A
+file is the text of a construction, as a profile's program is, so what a
+document states is the file's content and how to read it. The body is
+built from that content again whenever the document is, and is stored
+nowhere ([topology.body]). Nothing looks for the file outside the
+document ([pure-model]), so a part that is an import builds the same
+wherever it is taken, and a newer file on a disk changes nothing until
+someone puts it in the document. *Today's means:* an `Import` node, with
+its body in a space of its own; a saved document carries the bytes, and
+its hash covers them by their own hash. *Not yet*
+(`work/export/a-document-cannot-hold-an-imported-body.md`).
+
+**Replacing an import's file says that the same part has been revised.**
+`[import.revision]` The edit states which cells of the new file are which
+cells of the old. Those keep their names, wherever they now lie, so what
+selects them goes on, here and in every document that uses the part.
+Whatever the edit does not state is new, and the old name stops and says
+so ([loud-failure]). A file's own numbering keeps nothing, because it is
+the order in which one writer printed. What is the same is the author's
+to say, so nothing is kept unless a person has accepted it, and no check
+afterwards disputes it. To put *another* part there is a different act: a
+new import, with its readers re-pointed. *Today's means* of finding what
+to propose: a new face is offered as an old one where the two lie on one
+surface at the file's band, overlap, and are each other's only match.
+*Not yet* (the same row).
+
 **Non-goal: feature recognition.** Adoption recovers *what each locus
 is*, not *how the body was modeled*. An imported body carries no
 parameters, so error propagation has nothing to vary over it.
