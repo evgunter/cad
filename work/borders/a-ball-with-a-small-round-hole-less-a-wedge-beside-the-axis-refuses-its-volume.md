@@ -36,16 +36,24 @@ The wedge less the ball and the common part build in every line. A wedge with it
 edge at azimuth 200 answers alike. One of 40 degrees, from 230 to 270, builds with
 each hole.
 
-The review of PR 11365 read the same three refusals on main before that PR
+## Measured further, by the review of PR 11365
+
 (`review-probes/ball-wedge-11306/gen10.py vol`, on the branch
-`doors/lists-keep-their-entries-review`). It
-refuses so with a second wedge over both poles too.
+`doors/lists-keep-their-entries-review`.)
+
+It is on main without PRs 11306 and 11365, and the hole need not be small. Over
+radii from 0.04 to 0.2 and several places of the hole, the off-axis wedge alone
+refuses the same three operations each time: the ball less the wedge, and both
+unions. With a wedge over the axis alone all six build. With both wedges in one
+tool the off-axis one decides (42 results). Where the ball's seam stands counts
+as well: one scene (`cross23_ballh_40` of `gen8.py`) builds with it at 23° and
+refuses at 0° and -40°.
 
 ## Not known
 
-Which reading of the holed face's volume stays undecided, and what the wedge's
-width has to do with it: the wedge's sides cut the ball in circles that miss the
-axis, and the narrow wedge's meet at a sharper corner.
+Which reading of the holed face's share is left open, and what the wedge's width,
+its off-axis section and the seam's place do to it. The wedge's sides cut the ball
+in circles that miss the axis, and a narrow wedge's meet at a sharper corner.
 
 ## Done when
 
