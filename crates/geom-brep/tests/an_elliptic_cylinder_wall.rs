@@ -431,7 +431,7 @@ fn a_line_meets_the_wall_where_its_quadratic_does() {
 }
 
 /// **The doors with no reading of the kind say so**: both route tables but
-/// a line's row and a conic's, the offset, and the edge certificate of a spline.
+/// a line's row and a conic's, and the offset.
 #[test]
 fn the_unbuilt_doors_refuse_the_kind() {
     for other in SurfaceKind::ALL {
@@ -462,29 +462,56 @@ fn the_unbuilt_doors_refuse_the_kind() {
         };
         assert!(refused.to_string().ends_with(NOT_YET_ENDING), "{refused}");
     }
+}
+
+/// **The edge certificate reads a spline against the wall**: a ruling
+/// written as one lies on it, and what is not yet built is the tube that says
+/// the pair meets nowhere else beside it; pushed out along the wall's normal by
+/// a thousandth it is a measured miss of the wall.
+#[test]
+fn the_edge_certificate_reads_a_spline_against_the_wall() {
+    let w = wall::<f64>(2.0, 1.25);
     let (p, q) = (w.eval(0.4, 0.0), w.eval(0.4, 1.0));
-    let net = Curve3::Nurbs(std::sync::Arc::new(
-        geom::NurbsCurve3::new(
-            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-            vec![p, q],
-            vec![1.0, 1.0],
-        )
-        .expect("a segment"),
-    ));
+    // The plane that holds the ruling and the wall's normal along it.
+    let out = w.normal(0.4, 0.0);
     let along = Surface::Plane {
-        frame: geom::Frame::new(p, frame().axis(), frame().u_ref()),
+        frame: geom::Frame::new(p, frame().axis().cross(out), out),
     };
-    let got = geom_brep::analytic_edge_limbs(&net, (0.0, 1.0), &w, &along, band());
+    let limbs = |push: f64| {
+        let net = Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+                vec![p + out * push, q + out * push],
+                vec![1.0, 1.0],
+            )
+            .expect("a segment"),
+        ));
+        geom_brep::analytic_edge_limbs(&net, (0.0, 1.0), &w, &along, band())
+    };
+    let on = limbs(0.0);
     assert!(
         matches!(
-            got,
-            Err(AnalyticRung3Refusal::NoOffsetBound {
+            on,
+            Err(AnalyticRung3Refusal::NoTubeEnclosure {
                 operand: SurfaceKind::EllipticCylinder,
                 ..
             })
         ),
-        "{got:?}"
+        "{on:?}"
     );
+    for push in [1e-3, -1e-3] {
+        let got = limbs(push);
+        assert!(
+            matches!(
+                got,
+                Err(AnalyticRung3Refusal::Limb {
+                    operand: SurfaceKind::EllipticCylinder,
+                    ..
+                })
+            ),
+            "{got:?}"
+        );
+    }
 }
 
 /// A wall of semi-axes `(a, b)` on the axis through `at`, its first axis

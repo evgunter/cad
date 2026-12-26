@@ -321,8 +321,9 @@ pub(super) fn composite<T: Decide>(
 ) -> Option<(Powers<T>, T)> {
     let meters = Meters::of(surface, Locus::Carrier, |x| x)?;
     // A sheet's form is its whole torus's, whose zeros are not all the
-    // sheet's.
-    if matches!(meters, Meters::Spindle { .. }) {
+    // sheet's, and an elliptic cylinder's is its round image's, whose
+    // gradient is not the wall's.
+    if matches!(meters, Meters::Spindle { .. } | Meters::Elliptic { .. }) {
         return None;
     }
     let form = meters.form();

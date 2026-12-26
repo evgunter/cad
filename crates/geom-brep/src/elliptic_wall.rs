@@ -689,32 +689,8 @@ impl<T: Real> RoundWall<T> {
     /// the greatest radius is the least that each component of a direction
     /// is, and only the shrunk one enters.
     pub fn own_share(&self, points: impl IntoIterator<Item = Vec3<T>>) -> T {
-        let Some(Stretch { along, .. }) = self.stretch else {
-            return T::one();
-        };
-        let mut hull: Option<[T; 5]> = None;
-        for w in points {
-            let far = w.x.powi(2) + w.y.powi(2);
-            hull = Some(
-                hull.map_or([w.x, w.x, w.y, w.y, far], |[x0, x1, y0, y1, r]| {
-                    [
-                        x0.min(w.x),
-                        x1.max(w.x),
-                        y0.min(w.y),
-                        y1.max(w.y),
-                        r.max(far),
-                    ]
-                }),
-            );
-        }
-        let Some([x0, x1, y0, y1, far]) = hull else {
-            return T::one();
-        };
-        let least = |lo: T, hi: T| lo.max(-hi).max(T::zero()).powi(2) / far;
-        let lost = |k: T| T::one() - T::one() / k.powi(2);
-        (T::one() - lost(along.0) * least(x0, x1) - lost(along.1) * least(y0, y1))
-            .max(T::zero())
-            .sqrt()
+        self.stretch
+            .map_or_else(T::one, |s| share_of(s.along, points))
     }
 
     /// **The image of a point's foot on the wall**, `w` the point's image
@@ -743,6 +719,16 @@ impl<T: Real> RoundWall<T> {
         self.own_radial(w - foot).norm()
     }
 
+    /// The origin and the three vectors whose dot products with a point's
+    /// offset from it are the coordinates of the point's image in the
+    /// image's own frame: `None` on a round wall, whose frame they are.
+    pub(crate) fn axes(&self) -> Option<(Point3<T>, [Vec3<T>; 3])> {
+        self.stretch.map(|Stretch { own, along }| {
+            let axes = [own.u_ref() * along.0, own.v_ref() * along.1, own.axis()];
+            (own.origin(), axes)
+        })
+    }
+
     /// The point whose image is `p`.
     pub fn preimage(&self, p: Point3<T>) -> Point3<T> {
         let Some(Stretch { own, along }) = self.stretch else {
@@ -753,6 +739,33 @@ impl<T: Real> RoundWall<T> {
             + own.v_ref() * (p.y / along.1)
             + own.axis() * p.z
     }
+}
+
+/// [`RoundWall::own_share`] on a section grown by `along`.
+pub(crate) fn share_of<T: Real>(along: (T, T), points: impl IntoIterator<Item = Vec3<T>>) -> T {
+    let mut hull: Option<[T; 5]> = None;
+    for w in points {
+        let far = w.x.powi(2) + w.y.powi(2);
+        hull = Some(
+            hull.map_or([w.x, w.x, w.y, w.y, far], |[x0, x1, y0, y1, r]| {
+                [
+                    x0.min(w.x),
+                    x1.max(w.x),
+                    y0.min(w.y),
+                    y1.max(w.y),
+                    r.max(far),
+                ]
+            }),
+        );
+    }
+    let Some([x0, x1, y0, y1, far]) = hull else {
+        return T::one();
+    };
+    let least = |lo: T, hi: T| lo.max(-hi).max(T::zero()).powi(2) / far;
+    let lost = |k: T| T::one() - T::one() / k.powi(2);
+    (T::one() - lost(along.0) * least(x0, x1) - lost(along.1) * least(y0, y1))
+        .max(T::zero())
+        .sqrt()
 }
 
 impl<T: Decide> RoundWall<T> {

@@ -1,0 +1,324 @@
+//! **A spline on an elliptic cylinder**: its image, read on the round wall
+//! that the section stretches to ([`projected::form_frame`]), and what the
+//! certificate reads of it back on the wall.
+//!
+//! The oracle is the wall itself: the image evaluated on its chart against
+//! the curve, and a point's distance by the nearest point's own equation.
+
+use core::f64::consts::TAU;
+use std::sync::Arc;
+
+use geom::{Frame, SectionAxes, Surface};
+use geom_core::spline::KnotVector;
+use geom_core::{Bounds as _, Interval, Point3, Tol, Vec3};
+use test_utils::fuzz;
+
+use super::projected::{self, Meters, Offset, distance_floor, project, projected_envelope};
+use super::speed_rows::conic_arc;
+use super::*;
+
+/// A wall anywhere, its semi-axes `ratio` apart with either the longer.
+fn wall(g: &mut fuzz::Rng, size: f64, ratio: f64) -> Surface<f64> {
+    let unit = |g: &mut fuzz::Rng| loop {
+        let v = Vec3::new(g.range(-1.0, 1.0), g.range(-1.0, 1.0), g.range(-1.0, 1.0));
+        if (0.1..1.0).contains(&v.norm()) {
+            return v.normalize();
+        }
+    };
+    let axis = unit(g);
+    let across = axis.cross(unit(g)).normalize();
+    let (a, b) = if g.below(2) == 0 {
+        (size * ratio, size)
+    } else {
+        (size, size * ratio)
+    };
+    let origin = Point3::origin() + unit(g) * (size * g.range(0.0, 5.0));
+    Surface::EllipticCylinder {
+        frame: Frame::new(origin, axis, across),
+        section: SectionAxes::fixture(a, b, Tol::witness()),
+    }
+}
+
+fn parts(wall: &Surface<f64>) -> (Frame<f64>, SectionAxes<f64>) {
+    let Surface::EllipticCylinder { frame, section } = *wall else {
+        unreachable!()
+    };
+    (frame, section)
+}
+
+/// A cubic of two spans whose controls stand within `off` of the wall, over
+/// `turn` of the anomaly from `from`.
+fn along(g: &mut fuzz::Rng, on: &Surface<f64>, (from, turn): (f64, f64), off: f64) -> Curve3<f64> {
+    let (_, section) = parts(on);
+    let rise = section.least() * g.range(-2.0, 2.0);
+    let controls = (0..5)
+        .map(|i| {
+            let s = f64::from(i) / 4.0;
+            let (u, v) = (from + turn * s, rise * s);
+            on.eval(u, v) + on.normal(u, v) * g.range(-off, off)
+        })
+        .collect();
+    let weights = (0..5).map(|_| g.range(0.8, 1.25)).collect();
+    let knots = vec![0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0];
+    let knots = KnotVector::clamped(knots, 3).unwrap();
+    Curve3::Nurbs(Arc::new(
+        geom::NurbsCurve3::new(knots, controls, weights).unwrap(),
+    ))
+}
+
+/// The incidence that the certificate reads of `curve`, its nominal
+/// envelope's own term.
+fn incidence(curve: &Curve3<f64>, on: &Surface<f64>, cuts: usize) -> (Pcurve<f64>, f64, f64) {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let image = project(curve, None, on, band).unwrap();
+    let pcurve = Pcurve::Projected(Box::new(image.clone()));
+    let boxed = pcurve.chart_box(0.0, 1.0);
+    let lane = Some(crate::FittedLane::<f64>::certified());
+    let (terms, _) = projected_envelope(
+        &image,
+        0.0,
+        1.0,
+        &boxed,
+        curve,
+        on,
+        band,
+        lane,
+        Parts::Each(cuts),
+    )
+    .unwrap();
+    let incidence = terms.0[EnvelopeTerm::Incidence.slot()].hi();
+    (pcurve, incidence, terms.total().hi())
+}
+
+/// The wall's nearest distance to `p`, by a scan of the section and
+/// bisections of the nearest point's equation about its best place.
+fn nearest(on: &Surface<f64>, p: Point3<f64>) -> f64 {
+    let (frame, section) = parts(on);
+    let w = p - frame.origin();
+    let (x, y) = (w.dot(frame.u_ref()), w.dot(frame.v_ref()));
+    let (a, b) = (section.semi_u(), section.semi_v());
+    let far = |u: f64| (x - a * u.cos()).hypot(y - b * u.sin());
+    let n = 720;
+    let step = TAU / f64::from(n);
+    let best = (0..n)
+        .map(|i| f64::from(i) * step)
+        .min_by(|&s, &t| far(s).total_cmp(&far(t)))
+        .unwrap();
+    let slope = |u: f64| (x - a * u.cos()) * a * u.sin() - (y - b * u.sin()) * b * u.cos();
+    let (mut lo, mut hi) = (best - step, best + step);
+    for _ in 0..80 {
+        let mid = 0.5 * (lo + hi);
+        if slope(mid) < 0.0 { lo = mid } else { hi = mid }
+    }
+    far(0.5 * (lo + hi))
+}
+
+const RATIOS: [f64; 5] = [1.0, 1.3, 3.0, 10.0, 40.0];
+
+/// **The certificate's bound holds of the wall, and is tight on it**: over
+/// walls of any size and pose and curves that stray by up to a tenth of the
+/// section's lesser semi-axis, the image's point on the wall is never farther
+/// from the curve than the incidence read, and the reading is no more than a
+/// quarter over the farthest, once its parts are small beside the section's
+/// bends.
+///
+/// Mutants: the parts' miss kept at the round image's fails the second half,
+/// ten times over at 10 to 1; every part's share read as the ratio of the
+/// semi-axes fails the first; the section's two stretches exchanged puts the
+/// image off the curve.
+#[test]
+fn the_incidence_read_bounds_the_wall_and_is_tight() {
+    let mut g = fuzz::start("pcurve_cache::stretched_net::incidence");
+    for case in 0..fuzz::scaled(60) {
+        let ratio = RATIOS[g.below(5)];
+        let size = 10_f64.powf(g.range(-2.0, 2.0));
+        let on = wall(&mut g, size, ratio);
+        let turn = g.range(0.05, 0.5) * if g.below(2) == 0 { 1.0 } else { -1.0 };
+        let from = g.range(-TAU, TAU);
+        let off = size * 10_f64.powf(g.range(-6.0, -1.0));
+        let curve = along(&mut g, &on, (from, turn), off);
+        let (image, read, whole) = incidence(&curve, &on, 64);
+        let far = (0..=2048)
+            .map(|i| {
+                let t = f64::from(i) / 2048.0;
+                let at = image.eval(t);
+                on.eval(at.x, at.y).distance(curve.eval(t))
+            })
+            .fold(0.0, f64::max);
+        let what =
+            format!("case {case}: {ratio} to 1 at {size:e}, off {off:e}: {read:e} for {far:e}");
+        let rounding = 1e-13 * size * ratio;
+        assert!(read + rounding >= far, "unsound: {what}");
+        assert!(whole >= read, "{what}");
+        assert!(read <= 1.25 * far + rounding, "loose: {what}");
+    }
+}
+
+/// **A plane section written as a spline images as the closed form does**:
+/// the rational arcs of an oblique section, whose image runs the wall's
+/// chart to the arc's own point within rounding, and whose certificate says
+/// so.
+#[test]
+fn a_section_written_as_a_spline_is_its_closed_form() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let mut g = fuzz::start("pcurve_cache::stretched_net::section");
+    for case in 0..fuzz::scaled(40) {
+        let ratio = RATIOS[g.below(5)];
+        let on = wall(&mut g, g_size(case), ratio);
+        let (frame, section) = parts(&on);
+        let (a, b) = (section.semi_u(), section.semi_v());
+        let (rise, lean) = (g.range(-1.0, 1.0) * a, g.range(-1.0, 1.0) * b);
+        let centre = frame.origin() + frame.axis() * g.range(-3.0, 3.0) - Point3::origin();
+        let semi = (
+            frame.u_ref() * a + frame.axis() * rise,
+            frame.v_ref() * b + frame.axis() * lean,
+        );
+        let arc = conic_arc((centre, semi.0, semi.1), g.range(-TAU, TAU), 0.7, 3);
+        let curve = Curve3::Nurbs(Arc::new(arc));
+        let image = project(&curve, None, &on, band).unwrap();
+        let lane = Some(crate::FittedLane::<f64>::certified());
+        let row = PcurveCache::certify_projected(image, 0.0, 3.0, &curve, &on, band, lane).unwrap();
+        let whole = 1e-13 * (section.greatest() + rise.abs() + lean.abs() + 10.0);
+        assert!(row.certificate().envelope < whole, "case {case}: {row:?}");
+        for i in 0..=30 {
+            let t = f64::from(i) / 10.0;
+            let (p, at) = (curve.eval(t), row.pcurve().eval(t));
+            assert!(
+                on.eval(at.x, at.y).distance(p) < whole,
+                "case {case} at {t}"
+            );
+            // The anomaly is the section's own parameter.
+            let (c, s) = section.unit_of(&frame, p - frame.origin());
+            let turned = (at.x - s.atan2(c)) / TAU;
+            assert!((turned - turned.round()).abs() < 1e-9, "case {case} at {t}");
+        }
+    }
+}
+
+/// The sizes of [`a_section_written_as_a_spline_is_its_closed_form`]'s walls.
+fn g_size(case: usize) -> f64 {
+    [0.03, 1.0, 20.0][case % 3]
+}
+
+/// **An elliptic wall of equal semi-axes is the round one's lane**: one
+/// image and one incidence, to rounding.
+#[test]
+fn equal_semi_axes_read_as_the_round_wall() {
+    let mut g = fuzz::start("pcurve_cache::stretched_net::round");
+    for case in 0..fuzz::scaled(20) {
+        let on = wall(&mut g, 1.5, 1.0);
+        let (frame, section) = parts(&on);
+        let round = Surface::Cylinder {
+            frame,
+            radius: section.radii().0,
+        };
+        let span = (g.range(-3.0, 3.0), g.range(0.1, 0.8));
+        let curve = along(&mut g, &on, span, 1e-3);
+        let (image, read, _) = incidence(&curve, &on, 16);
+        let (own, want, _) = incidence(&curve, &round, 16);
+        assert!(
+            (read - want).abs() < 1e-14,
+            "case {case}: {read:e} {want:e}"
+        );
+        for i in 0..=16 {
+            let t = f64::from(i) / 16.0;
+            assert!(image.eval(t).distance(own.eval(t)) < 1e-13, "case {case}");
+        }
+    }
+}
+
+/// **A point's floor is under its distance, and is the distance to first
+/// order** wherever round the section it stands: over the flat side, where a
+/// miss on the round image is the ratio of the semi-axes longer, and at the
+/// sharp end, where it is the same. The range of its signed distance holds
+/// it, on its own side.
+///
+/// Mutant: the floor taken by the image's divisor alone, at the most the
+/// section stretches, is a tenth of the distance at the sharp end at 10 to 1.
+#[test]
+fn a_points_floor_is_under_its_distance_and_near_it() {
+    let mut g = fuzz::start("pcurve_cache::stretched_net::floor");
+    for case in 0..fuzz::scaled(400) {
+        let ratio = RATIOS[g.below(5)];
+        let size = 10_f64.powf(g.range(-2.0, 2.0));
+        let on = wall(&mut g, size, ratio);
+        let (_, section) = parts(&on);
+        let u = match g.below(3) {
+            0 => g.range(-TAU, TAU),
+            1 => 0.0,
+            _ => 0.25 * TAU,
+        };
+        let off = section.sharpest()
+            * 10_f64.powf(g.range(-4.0, 0.5))
+            * if g.below(2) == 0 { 1.0 } else { -0.1 };
+        let p = on.eval(u, 0.3) + on.normal(u, 0.3) * off;
+        let far = nearest(&on, p);
+        let (origin, axes) = projected::form_frame(&on).unwrap();
+        let at = axes.map(|e| Interval::from_f64((p - origin).dot(e)));
+        let meters = Meters::of(&on, projected::Locus::Carrier, Interval::from_f64).unwrap();
+        let Meters::Elliptic { round, .. } = meters else {
+            panic!("{meters:?}")
+        };
+        let value = at[0].powi(2) + at[1].powi(2) - round.powi(2);
+        let floor = distance_floor(meters, value, Vec3::new(at[0], at[1], at[2]));
+        let what = format!(
+            "case {case}: {ratio} to 1 at {size:e}, {off:e} off at {u}: {floor:e} for {far:e}"
+        );
+        let slack = 1e-12 * size * ratio;
+        assert!(floor <= far + slack, "over: {what}");
+        if off.abs() < 1e-2 * section.sharpest() {
+            assert!(floor >= 0.95 * far - slack, "far under: {what}");
+        }
+        let rho = (at[0].powi(2) + at[1].powi(2)).sqrt();
+        let signed = value / meters.signed_divisor(rho, at[2]).unwrap();
+        let ends = signed.ends().unwrap();
+        let own = far.copysign(off);
+        assert!(
+            ends.lo() <= own + slack && own - slack <= ends.hi(),
+            "signed: {what}: {ends:?}"
+        );
+    }
+}
+
+/// **Limb 2 reads a spline against the wall**: one written on it lies on it,
+/// one pushed off by a tenth of the section is a measured miss, whose floor is
+/// under its distance and whose bound is over it.
+#[test]
+fn limb_two_reads_a_spline_against_the_wall() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let mut g = fuzz::start("pcurve_cache::stretched_net::limb");
+    for case in 0..fuzz::scaled(30) {
+        let ratio = RATIOS[g.below(5)];
+        let on = wall(&mut g, 1.0, ratio);
+        let (frame, section) = parts(&on);
+        let (a, b) = (section.semi_u(), section.semi_v());
+        for push in [0.0, 0.1] {
+            let centre = frame.origin() - Point3::origin();
+            let out = 1.0 + push;
+            let semi = (frame.u_ref() * (a * out), frame.v_ref() * (b * out));
+            let arc = conic_arc((centre, semi.0, semi.1), g.range(-TAU, TAU), 0.7, 2);
+            let curve = Curve3::Nurbs(Arc::new(arc));
+            let read = limb2_offset_sup(&curve, (0.0, 2.0), &on, Limb2Locus::Face, band).unwrap();
+            let far: Vec<f64> = (0..=200)
+                .map(|i| nearest(&on, curve.eval(f64::from(i) / 100.0)))
+                .collect();
+            let most = far.iter().copied().fold(0.0, f64::max);
+            match read.offset {
+                Offset::Bound(bound, _) => {
+                    assert!(
+                        push == 0.0 && bound < 1e-12 * ratio,
+                        "case {case}: {bound:e}"
+                    );
+                }
+                Offset::Miss { floor, bound } => {
+                    assert!(push > 0.0, "case {case}: {floor:e}");
+                    assert!(
+                        floor <= most * (1.0 + 1e-9),
+                        "case {case}: {floor:e} {most:e}"
+                    );
+                    assert!(bound.unwrap() * (1.0 + 1e-9) >= most, "case {case}");
+                }
+            }
+        }
+    }
+}
