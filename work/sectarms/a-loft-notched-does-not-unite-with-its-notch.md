@@ -81,9 +81,9 @@ them.
 
 ## What is left, 2026-12-26
 
-**The turned loft at 1.37e-12**, in both orders, refusing as in the table: the
-one with the notched body first `Escalated` (`PierceCurvature`), the other
-`LineMaterialUnread`. The other 16 of the 18 unite, to the loft's volume,
+**The turned loft at 1.37e-12**, in both orders: `Escalated`, at
+`PierceCurvature`, with a margin of `[1.1e-22, ∞]`. (The piece first refused
+`LineMaterialUnread` until main at 76cd31080f was merged in.) The other 16 of the 18 unite, to the loft's volume,
 area, 6 faces, 12 edges and 8 vertices.
 
 - 1 needed no reading of the ring's way round. The two halves stand either

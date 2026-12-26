@@ -265,14 +265,14 @@ fn a_notch_in_a_turned_spline_wall_put_back_leaves_no_trace() {
         return;
     }
     let [off, piece] = halves("a turned loft", &loft, &in_a_lofts_wall());
-    let refused = topo::union(&off, &piece, tol());
-    assert!(
-        matches!(refused, Err(BooleanError::Escalated(_))),
-        "the notched body first: {refused:?}"
-    );
-    let refused = topo::union(&piece, &off, tol());
-    assert!(
-        matches!(refused, Err(BooleanError::LineMaterialUnread { .. })),
-        "the piece first: {refused:?}"
-    );
+    for (first, a, b) in [
+        ("the notched body", &off, &piece),
+        ("the piece", &piece, &off),
+    ] {
+        let refused = topo::union(a, b, tol());
+        assert!(
+            matches!(refused, Err(BooleanError::Escalated(_))),
+            "{first} first: {refused:?}"
+        );
+    }
 }
