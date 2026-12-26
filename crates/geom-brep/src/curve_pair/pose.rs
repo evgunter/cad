@@ -2916,6 +2916,9 @@ fn line_line<T: Decide>(
     //   definite over the farther one leaves (its end there is within the zero
     //   of the other line, and the middle too), and else in whether the crossing
     //   is offered, which is a candidate again.
+    // What the meetings leave open after it (`super::MeetRead::Same`) rests on
+    // arguments of its own, and not on this one
+    // (`work/boxfinish/a-decided-meeting-passes-an-open-same-by-arguments-that-no-row-holds.md`).
     let no_run = |pose: Pose<T>| match laid.run_left_open(band) {
         Some(run) => Err(MeetFault::Escalated(run.stands())),
         None => Ok(pose),
