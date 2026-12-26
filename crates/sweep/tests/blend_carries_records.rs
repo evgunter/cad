@@ -521,3 +521,63 @@ fn a_corner_resting_where_a_fill_goes_is_in_the_fill() {
         }
     }
 }
+
+/// **A minted edge keeps the record of a touch that no rest holds**: a
+/// cylinder lying on a box, its wall on the box's top along one line and its
+/// rim on that top at the line's end. Through a hand lineage that divides the
+/// wall, with the rim as a cell minted there, the wall's record lands on the
+/// wall and on the rim. Red where any touch of the two faces is taken to hold
+/// the wall's bound: a straight touch is confirmed by the records at its ends.
+#[test]
+fn a_minted_edge_beside_a_line_touch_keeps_its_record() {
+    let wall = vec![
+        (geom_core::Point2::new(0.0, 0.0), 0.0),
+        (geom_core::Point2::new(0.5, 0.0), 0.0),
+        (geom_core::Point2::new(0.5, 1.0), 0.0),
+        (geom_core::Point2::new(0.0, 1.0), 0.0),
+    ];
+    let turn = sweep::Revolution::Full;
+    let rod = sweep::test_support::revolved_about_y(wall, turn, tol());
+    let slab = topo::test_support::brick::<f64>((-1.0, 1.0), (-0.5, 1.5), (-1.5, -0.5), tol());
+    let both = match union(
+        &finished("a rod", rod, tol()),
+        &finished("a slab", slab, tol()),
+        tol(),
+    ) {
+        Ok(BooleanResult::Body(r)) => r,
+        other => panic!("the union builds: {other:?}"),
+    };
+    let rows = both.contacts().rows();
+    let of_faces = rows.iter().find_map(|r| match r.record.cells() {
+        [topo::Cell::Face(a), topo::Cell::Face(b)] => Some((r.clone(), [a, b])),
+        _ => None,
+    });
+    let (row, faces) = of_faces.expect("the wall is recorded on the top");
+    let curved = |f: &&topo::FaceKey| {
+        !matches!(both.body.face_surface(**f), Ok(topo::Surface::Plane { .. }))
+    };
+    let wall = *faces.iter().find(curved).expect("one is the wall");
+    let top = faces.into_iter().find(|f| *f != wall).unwrap();
+    let rim = rows.iter().find_map(|r| match r.record.cells() {
+        [topo::Cell::Edge(e), topo::Cell::Face(f)] if f == top => Some(e),
+        _ => None,
+    });
+    let rim = topo::Cell::Edge(rim.expect("a rim is recorded on the top"));
+
+    let one: ContactRecords = core::iter::once(row).collect();
+    let fate = topo::Fate::Divided(topo::Division {
+        pieces: vec![topo::Cell::Face(wall)],
+        minted: vec![rim],
+        removed: Vec::new(),
+    });
+    let lineage = topo::Lineage::new()
+        .with(topo::Cell::Face(wall), fate)
+        .unwrap();
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let region = Some(topo::RegionLane::certified());
+    let carried = one
+        .carried_through(0, &lineage, &both.body, band, region)
+        .expect("the record lands");
+    let on_the_rim = carried.rows().iter().filter(|r| r.record.cells()[0] == rim);
+    assert_eq!((carried.len(), on_the_rim.count()), (2, 1), "{carried:?}");
+}

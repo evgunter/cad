@@ -815,9 +815,11 @@ into pieces, or *removed*. One carry reads that, for every operation:
   so where its cells meet is where the record says. A boolean cuts with
   many surfaces, so it decides each such meeting, and the landing cites
   that decision too. Any other operation refuses.
-- **A cell made on the bound of a piece that rests on the same face** takes
-  no record of its own. The rest of the two faces holds its bound, as it does
-  where the census reads the touches afresh.
+- **A touch is recorded once.** Where a piece rests over an area of a face,
+  its rest holds its bound too, so the record of the two faces is the record
+  of what the operation made on that bound. Two faces that touch along a line
+  or at a point alone hold no more than that, and a cell made beside such a
+  touch has its own record.
 - **Landing on nothing**: the record is used up where the touch itself
   was removed, or where the two sides went to different bodies. An
   operation that removes part of a cell names that part and the body it cut

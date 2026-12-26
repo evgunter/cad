@@ -943,6 +943,18 @@ pub(crate) struct Landing<T: Real> {
     pub(in crate::boolean) meeting: Option<crate::census::PointMeeting<T>>,
 }
 
+/// Whether the pair `at` that touches is of two faces on one surface, so that
+/// they rest on each other over an area: two planes, or two faces of one stored
+/// surface. Two others may touch along a line or at a point alone.
+fn on_one_surface<T: Real>(body: &Body<T>, at: [Cell; 2]) -> bool {
+    let [Cell::Face(a), Cell::Face(b)] = at else {
+        return false;
+    };
+    let stored = |f: FaceKey| body.get_face(f).map(|face| face.surface);
+    let plane = |f: FaceKey| matches!(body.face_surface(f), Ok(crate::Surface::Plane { .. }));
+    stored(a) == stored(b) || (plane(a) && plane(b))
+}
+
 /// Whether `cell`, an edge or a vertex, is on the bound of the face `of`.
 fn bounds<T: Real>(body: &Body<T>, cell: Cell, of: Cell) -> bool {
     matches!(
@@ -1220,10 +1232,13 @@ fn faces_beside(
 /// same body ([`faces_beside`]), since an edge that ends a line touch is
 /// read off the line its own face and the other touch along.
 ///
-/// **A cell the op minted on the bound of a piece takes no record of its
-/// own where that piece lands on the same face.** The rest of the two faces
-/// holds the touch along its bound, as it does in a body whose touches are
-/// read afresh, where one record of the two faces stands for all of it.
+/// **Where a piece rests over an area of a face, that rest holds the piece's
+/// bound too**: a cell on the bound that meets the face has the piece's own
+/// part of it beside it, so the one touch is on record by the two faces, as it
+/// is in a body whose touches are read afresh. A cell that the op minted there
+/// takes no second record of it. Two faces that touch along a line or at a
+/// point alone hold nothing of the piece's bound but there, and a minted cell
+/// beside such a touch keeps its record.
 ///
 /// A row that lands nowhere, every pair read definitely, is **consumed**
 /// where:
@@ -1468,9 +1483,10 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                 }
             }
         }
-        // A cell the op minted on the bound of a piece that itself lands on
-        // the same face touches it as that piece's bound does: the piece's
-        // rest holds the touch, and the cell takes no record of its own.
+        // Where a piece rests over an area of a face, a cell on the piece's
+        // bound that meets that face lies on the rest's own bound: beside the
+        // place, the piece is in the face. So the piece's record holds a cell
+        // that the op minted there.
         let first = out.partition_point(|l| l.row < k);
         let lands: Vec<(usize, [Cell; 2])> = out[first..].iter().map(|l| (l.side, l.at)).collect();
         let bound_of_a_rest = |l: &Landing<T>| {
@@ -1480,7 +1496,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                     && lands.iter().any(|&(side, at)| {
                         side == l.side
                             && at[1 - i] == l.at[1 - i]
-                            && matches!(at, [Cell::Face(_), Cell::Face(_)])
+                            && on_one_surface(sides[side], at)
                             && bounds(sides[side], l.at[i], at[i])
                     })
             })

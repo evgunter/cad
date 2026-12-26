@@ -37,3 +37,12 @@ fillet or chamfer whose cut-off trims a recorded cap or end face now
 meets this refusal as `NodeErrorKind::ContactCarry`.
 
 Moved from `work/contacthold/` to `work/band/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+- 2026-12-26 (BYPIECE) — Done for the plane–plane band: the corner that its end
+  cuts off a cap is named removed (`crates/sweep/src/blend/strips.rs`,
+  `Strips::hold`), and a rest there goes, or keeps what is left of it, at f64
+  and at Interval
+  (`a_piece_resting_on_what_a_blend_takes_off_rests_there_no_longer` in
+  `crates/editor-core/tests/ops_over_an_overlapping_assemble.rs`). The same code
+  runs at the ruled band's cut-off and has no row there. What is left of this
+  row is that row, and the curved end faces.

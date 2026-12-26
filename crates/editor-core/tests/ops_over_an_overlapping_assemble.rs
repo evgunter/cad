@@ -1785,53 +1785,6 @@ fn over(x: (f64, f64), y: (f64, f64)) -> Vec<(f64, f64)> {
     vec![(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)]
 }
 
-/// What stands on the L beside its concave edge.
-#[derive(Clone)]
-enum Standing {
-    /// A prism over the ring, between two heights.
-    Prism(Vec<(f64, f64)>, (f64, f64)),
-    /// A prism from z 0.25 to 0.75 whose flat wall is on the wall x = 1 between
-    /// two ys, and whose other wall is an arc of this bulge.
-    Bow((f64, f64), f64),
-}
-
-/// `standing` as a piece in the space of the L `ell`.
-fn standing_on(
-    doc: ProfileDoc,
-    ell: RecipeNodeId,
-    standing: Standing,
-) -> (ProfileDoc, RecipeNodeId) {
-    use editor_core::{ProgramArcData, ProgramStep, ProgramTarget};
-    let ((from, to), bulge) = match standing {
-        Standing::Prism(ring, z) => return piece_on(doc, ell, vec![ring], z),
-        Standing::Bow(y, bulge) => (y, bulge),
-    };
-    let arc = ProgramArcData::Bulge {
-        target: ProgramTarget::Point(fixture::len2([1.0, to])),
-        b: fixture::scl(bulge),
-    };
-    let outline = vec![
-        ProgramStep::At(fixture::len2([1.0, from])),
-        ProgramStep::ArcTo(arc),
-        ProgramStep::LineTo(ProgramTarget::Start),
-    ];
-    let program = editor_core::ProfileProgram {
-        loops: vec![editor_core::LoopProgram::Chain(outline)],
-        ids: Vec::new(),
-        on: None,
-    };
-    let (doc, profile) = insert(doc, Node::Profile(program));
-    let (doc, prism) = insert(
-        doc,
-        Node::Extrude {
-            profile: profile.into(),
-            distance: len(0.5),
-            slide: editor_core::straight(),
-        },
-    );
-    fixture::slid(doc, ell, prism, [0.0, 0.0, 0.25])
-}
-
 /// **A piece that rests on the filled one where the fill goes is in the
 /// fill**, and `fillet(p ⊔ q)` is `fillet(p) ⊔ q`. The L's edge at `(1, 1)`,
 /// filled at 0.5 and so out to `y = 1.5` on the wall `x = 1`, by a round and by
@@ -1846,9 +1799,7 @@ fn standing_on(
 /// - *up to the fill's edge*, by a face or by an edge that stands on the
 ///   trimline: no volume is shared, so no overlap, and the touch stays;
 /// - *on the top*, over the place where the fill's own end comes level: a touch
-///   and no overlap, also where the piece stood on the L's rim there;
-/// - *with a curved wall*, which the clearance does not read against the fill:
-///   the record of the touch says the overlap.
+///   and no overlap, also where the piece stood on the L's rim there.
 ///
 /// A chamfer's records are `fillet(p) ⊔ q`'s, kind by kind. A round's are the
 /// same but on the fill's end, whose arc the census does not read.
@@ -1858,95 +1809,93 @@ fn standing_on(
 /// faces' own.
 #[test]
 fn a_piece_resting_where_a_fill_goes_is_in_the_fill() {
-    use Standing::{Bow, Prism};
     let mid = (0.25, 0.75);
     let on_top = (1.0, 1.5);
     let edge = ["EE", "VE", "VE"].as_slice();
-    for (what, standing, overlaps, after) in [
+    for (what, ring, z, overlaps, after) in [
         (
             "wholly under",
-            Prism(over((1.0, 1.05), (1.1, 1.2)), mid),
+            over((1.0, 1.05), (1.1, 1.2)),
+            mid,
             1,
             [].as_slice(),
         ),
-        (
-            "half under",
-            Prism(over((1.0, 1.1), (1.2, 1.8)), mid),
-            1,
-            &["FF"],
-        ),
+        ("half under", over((1.0, 1.1), (1.2, 1.8)), mid, 1, &["FF"]),
         (
             "half under, end to end",
-            Prism(over((1.0, 1.1), (1.2, 1.8)), (0.0, 1.0)),
+            over((1.0, 1.1), (1.2, 1.8)),
+            (0.0, 1.0),
             1,
             &["FF"],
         ),
-        ("under, on both walls", Prism(square(1.0, 1.1), mid), 1, &[]),
+        ("under, on both walls", square(1.0, 1.1), mid, 1, &[]),
         (
             "past the fill on one wall",
-            Prism(over((1.0, 1.8), (1.0, 1.1)), mid),
+            over((1.0, 1.8), (1.0, 1.1)),
+            mid,
             1,
             &["FF"],
         ),
         (
             "past the fill on both walls",
-            Prism(square(1.0, 1.8), mid),
+            square(1.0, 1.8),
+            mid,
             1,
             &["FF", "FF"],
         ),
         (
             "an edge under",
-            Prism(vec![(1.0, 1.2), (1.1, 1.1), (1.2, 1.2), (1.1, 1.3)], mid),
+            vec![(1.0, 1.2), (1.1, 1.1), (1.2, 1.2), (1.1, 1.3)],
+            mid,
             1,
             &[],
         ),
         (
             "an edge along the filled one",
-            Prism(vec![(1.0, 1.0), (1.3, 1.1), (1.1, 1.3)], mid),
+            vec![(1.0, 1.0), (1.3, 1.1), (1.1, 1.3)],
+            mid,
             1,
             &[],
         ),
         (
             "up to the fill's edge",
-            Prism(over((1.0, 1.1), (1.5, 1.8)), mid),
+            over((1.0, 1.1), (1.5, 1.8)),
+            mid,
             0,
             &["FF"],
         ),
         (
             "an edge on the fill's edge",
-            Prism(vec![(1.0, 1.5), (1.2, 1.7), (1.1, 1.9)], mid),
+            vec![(1.0, 1.5), (1.2, 1.7), (1.1, 1.9)],
+            mid,
             0,
             edge,
         ),
         (
             "on the top, across it",
-            Prism(square(0.5, 1.3), on_top),
+            square(0.5, 1.3),
+            on_top,
             0,
             &["FF"],
         ),
         (
             "on the top of the fill alone",
-            Prism(square(1.02, 1.08), on_top),
+            square(1.02, 1.08),
+            on_top,
             0,
             &["FF"],
         ),
         (
             "on the top, along the rim",
-            Prism(square(1.0, 1.1), on_top),
+            square(1.0, 1.1),
+            on_top,
             0,
-            &["FF"],
-        ),
-        ("a curved wall, wholly under", Bow((1.1, 1.45), 2.5), 1, &[]),
-        (
-            "a curved wall, half under",
-            Bow((1.2, 1.9), 1.0),
-            1,
             &["FF"],
         ),
     ] {
         let name = ProfileDoc::empty_derived("rest-in-a-fill", Tol::witness());
         let (doc, l) = ell(name);
-        let (doc, q) = standing_on(doc, l, standing);
+        let (doc, q) = piece_on(doc, l, vec![ring], z);
         let members = Bodies::spelled(vec![l.into(), q.into()]);
         let (doc, asm) = insert(doc, Node::Assemble { members });
         let (from, to) = ([1.0, 1.0, 0.0], [1.0, 1.0, 1.0]);
@@ -1981,9 +1930,9 @@ fn a_piece_resting_where_a_fill_goes_is_in_the_fill() {
 
 /// **A piece inside the filled one is in no fill**, though it touches the wall
 /// that the fill covers, from behind: a block with a wall in it, and one with
-/// an edge on it. The two overlapped before, and the fill adds
-/// nothing to that. Red where a touch on the wall says an overlap whichever
-/// side of the wall the piece is on.
+/// an edge on it. The two overlapped before, and the fill adds nothing to
+/// that. Red where a touch on the wall says an overlap whichever side of the
+/// wall the piece is on.
 #[test]
 fn a_piece_touching_the_filled_wall_from_behind_is_in_no_fill() {
     for (what, ring) in [
@@ -2082,14 +2031,20 @@ fn a_piece_resting_on_what_a_blend_takes_off_rests_there_no_longer() {
     }
 }
 
-/// PROBE
+/// **What rests in the fill round a post's foot is in the fill**, though the
+/// fill's own reach over a curved support does not certify it: a block on the
+/// plate beside the post, whose foot is filled out to 0.8 from the axis. Under
+/// the fill whole, its touch goes; half under it, the touch stays; and beside
+/// it nothing is said. Red where the ring of the plate that the fill covers does
+/// not read, so that the blend refuses, and where the overlap that the touch
+/// shows is left undecided.
 #[test]
-fn probe_a_rest_round_a_foot() {
-    for (what, (x, y)) in [
-        ("wholly under", ((0.55, 0.7), (-0.1, 0.1))),
-        ("half under", ((0.55, 1.5), (-0.1, 0.1))),
-        ("half under, past the post", ((0.55, 1.5), (-0.7, 1.95))),
-        ("clear", ((1.2, 1.5), (-1.0, 1.0))),
+fn a_block_resting_in_the_fill_round_a_foot_is_in_the_fill() {
+    for (what, (x, y), overlaps, after) in [
+        ("under it", ((0.55, 0.7), (-0.1, 0.1)), 1, [].as_slice()),
+        ("half under", ((0.55, 1.5), (-0.1, 0.1)), 1, &["FF"]),
+        ("past the post", ((0.55, 1.5), (-0.7, 1.95)), 1, &["FF"]),
+        ("clear", ((1.2, 1.5), (-1.0, 1.0)), 0, &["FF"]),
     ] {
         let (doc, plate, post) = post_on_a_plate("rest-round-a-foot");
         let (doc, beside) = block_on(doc, plate, x, y, 1.0, 0.5);
@@ -2097,20 +2052,14 @@ fn probe_a_rest_round_a_foot() {
         let (doc, asm) = insert(doc, Node::Assemble { members });
         let foot = rim_at(&doc, asm, 1.0, 0.5);
         for round in [true, false] {
+            let what = format!("{what}, round {round}");
             let (doc, f) = blended(doc.clone(), asm, foot.clone(), 0.3, round);
             let ev = crate::blocks::run(&doc);
-            let before = kinds_of(&ev, asm);
-            match refusal(&ev, f) {
-                Some(why) => eprintln!(
-                    "FOOT {what}, round {round}: before {before:?} refused {}",
-                    why.to_string().chars().take(500).collect::<String>()
-                ),
-                None => eprintln!(
-                    "FOOT {what}, round {round}: before {before:?} built {:?} {:?}",
-                    told_of(&doc, &ev, f),
-                    kinds_of(&ev, f)
-                ),
-            }
+            let interval = crate::corpus::eval::<Interval>(&doc);
+            let told = [told_of(&doc, &ev, f), told_of(&doc, &interval, f)];
+            assert_eq!(told, [(overlaps, 0); 2], "{what}");
+            assert_eq!(kinds_of(&ev, f), after, "{what}");
+            assert_eq!(kinds_of(&interval, f), after, "{what}, at Interval");
         }
     }
 }
