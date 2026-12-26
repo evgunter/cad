@@ -2,7 +2,8 @@
 id: a-draft-into-another-piece-refuses-where-the-rule-says-an-overlap
 kind: issue
 title: A draft that leans a wall of one piece into another refuses Interfere where the rule says an overlap
-status: open
+status: dispatched
+branch: bypiece/draft-by-piece
 opened: 2026-12-25
 priority: P1
 cost: H
