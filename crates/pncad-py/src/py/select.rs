@@ -629,16 +629,19 @@ impl NamePat {
         Self(self.0.clone().node(node.0))
     }
 
-    /// Constrains the role path, segment for segment. A piece the
-    /// kernel cut may be left out: `[LoftWall]` matches every piece of a
-    /// loft's wall, and `[LoftWall, SubArc]` the pieces alone. A seam
-    /// junction's lines, a set, come in any order.
+    /// Constrains the role path, segment for segment. Which piece of a
+    /// thing a name is may be left out: `[LoftWall]` matches every piece
+    /// of a loft's wall, and `[LoftWall, SubArc]` the pieces of the cut
+    /// arcs alone. A rim or a seam cut where its crease turns is not
+    /// covered yet
+    /// (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
+    /// A seam junction's lines, a set, come in any order.
     fn path(&self, path: Vec<SegPat>) -> Self {
         Self(self.0.clone().path(path.into_iter().map(|p| p.0)))
     }
 
-    /// Constrains the role path to ONE segment, or to that and the
-    /// pieces the kernel cut it into.
+    /// Constrains the role path to ONE segment, or to the pieces of what
+    /// that segment names.
     fn seg(&self, seg: &SegPat) -> Self {
         Self(self.0.clone().seg(seg.0.clone()))
     }

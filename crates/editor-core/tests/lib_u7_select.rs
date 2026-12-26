@@ -202,7 +202,7 @@ fn op_groups_partition_a_boxs_table() {
 /// out of a longer one is
 /// `a_pattern_of_a_whole_matches_the_pieces_it_is_cut_into`'s.
 #[test]
-fn a_path_pattern_matches_length_for_length() {
+fn a_path_pattern_matches_segment_for_segment() {
     let (doc, cube) = box_doc();
     let ev = eval(&doc);
     let two = Selector::of(NamePat::any().path([SegPat::any(), SegPat::any()]));

@@ -49,18 +49,19 @@ loft wall's selector spells `[LoftWall, any]`. Until then, say it in
 
 ## Closed
 
-**A pattern may leave out the kernel's own cuts.** `RoleSeg::is_piece`
-(`crates/editor-core/src/names/role.rs`) says which segments are one, by an
-exhaustive match: `SubArc` and `Between`. `NamePat` leaves them out of a name,
-finest first, until its path has the pattern's length (`whole_of_length`,
-`names/select.rs`), at every depth of the name. So `[LoftWall]` matches
-`[LoftWall, SubArc(q)]`, `[LoftWall, Between(..)]` and
-`[LoftWall, Between(..), SubArc(q)]`, and no joint, strut's end or turn.
+**A pattern may leave out which piece of a thing a name is.**
+`RoleSeg::is_piece` (`crates/editor-core/src/names/role.rs`) says which
+segments say so, by an exhaustive match: `SubArc` and `Between`, each a part of
+the same thing. `NamePat` walks its path and the name's together and skips a
+piece that it does not spell (`fits_in_order`, `names/select.rs`), at every
+depth of the name. So `[LoftWall]` matches `[LoftWall, SubArc(q)]`,
+`[LoftWall, Between(..)]` and `[LoftWall, Between(..), SubArc(q)]`, and no
+joint, strut's end or turn, and `[LoftWall, SubArc]` matches the first and the
+last.
 
 It holds for what follows a piece too: `[LoftWall, SubArcJoint]` matches the
 joint of a part between two struts, and `[LoftWall, Fragment]` a fragment of a
-sub-arc piece. A pattern whose length is the name's matches as before, so no
-selector lost a name that it had, and no name changed.
+sub-arc piece. No selector lost a name that it had, and no name changed.
 
 Pinned by `a_pattern_of_a_whole_matches_the_pieces_it_is_cut_into`
 (editor-core) and by

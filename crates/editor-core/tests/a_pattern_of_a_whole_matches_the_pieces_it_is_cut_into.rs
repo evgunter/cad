@@ -1,8 +1,7 @@
-//! **A pattern that names a loft entity's whole matches the pieces the
-//! kernel cut it into** (`names/README.md`, N1, "A loft's sub-arc
-//! pieces"): the author wrote one segment and asked for no cut, so the
-//! pattern need not say it. A joint, a strut's end and a turn are other
-//! things, and a piece the pattern does spell keeps its exact meaning.
+//! **A pattern that names a loft entity's whole matches its pieces**
+//! (`names/README.md`, N1): a piece is a part of the same thing, so a
+//! pattern may leave out which one a name is. A joint, a strut's end and a
+//! turn are other things.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{self, insert, len, len2, scl};
@@ -11,8 +10,8 @@ use editor_core::{
     Axis3, CapEnd, DrawnPiece, EntityKind, EvalOptions, Evaluation, Formula, LoftMatch,
     LoftSection, LoftStrut, LoftStrutEnd, LoopProgram, NamePat, Node, PartEnd, PieceRole,
     ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
-    RecipeNodeId, RoleSeg, SegPat, SegTag, Selector, StableName, StationMove, StepId, StrutId,
-    select,
+    RecipeNodeId, RoleSeg, SegPat, SegTag, Selector, SplitHalf, StableName, StationMove, StepId,
+    StrutId, select,
 };
 use geom_core::Tol;
 
@@ -162,7 +161,7 @@ fn a_whole_selects_the_pieces_of_a_part_between_two_struts() {
         "with the diameter's and the short part's"
     );
     assert_eq!(faces(&[wall, between]), 3, "the parts, however cut");
-    assert_eq!(faces(&[wall, sub_arc]), 0, "a whole wall cut by no strut");
+    assert_eq!(faces(&[wall, sub_arc]), 2, "the sub-arc pieces alone");
     let joints = |path: &[SegTag]| {
         count(
             &loft,
@@ -173,6 +172,109 @@ fn a_whole_selects_the_pieces_of_a_part_between_two_struts() {
     assert_eq!(joints(&[wall, SegTag::SubArcJoint]), 1, "the part's joint");
     assert_eq!(joints(&[wall, SegTag::AtStrut]), 1, "the strut's seam");
     assert_eq!(joints(&[wall]), 0, "neither is a wall");
+    let rim = vec![tag(SegTag::RimEdge).side(CapEnd::Start)];
+    assert_eq!(
+        count(&loft, EntityKind::Edge, rim),
+        4,
+        "the start cap's edges"
+    );
+}
+
+/// Whether `path` spells every segment of `name`.
+fn spells(name: &StableName, path: &[SegTag]) -> bool {
+    name.path.len() == path.len() && name.path.iter().zip(path).all(|(s, t)| SegTag::of(s) == *t)
+}
+
+/// **Over the names three built lofts publish, a pattern matches what it
+/// spells, and beside that only names with a `SubArc` or a `Between` left
+/// out**: every path of up to three tags against every name.
+#[test]
+fn a_pattern_matches_what_it_spells_and_pieces_beside() {
+    use SegTag as T;
+    let tags = [
+        T::LoftWall,
+        T::LoftSeam,
+        T::RimEdge,
+        T::LoftSectionEdge,
+        T::CapVertex,
+        T::Between,
+        T::SubArc,
+        T::SubArcJoint,
+        T::AtStrut,
+        T::Turn,
+        T::Fragment,
+    ];
+    let mut paths: Vec<Vec<SegTag>> = vec![Vec::new()];
+    let mut longer = paths.clone();
+    for _ in 0..3 {
+        longer = longer
+            .iter()
+            .flat_map(|p| {
+                tags.iter()
+                    .map(move |t| p.iter().copied().chain([*t]).collect())
+            })
+            .collect();
+        paths.extend(longer.iter().cloned());
+    }
+    let mut beside = 0;
+    for split in [None, Some(0.1), Some(0.5)] {
+        let (ev, loft) = evaluated(half_discs(split));
+        let names = select(&ev, loft, &Selector::of(NamePat::any()));
+        for name in &names {
+            for path in &paths {
+                let pat = NamePat::any().path(path.iter().copied().map(tag));
+                let (spelled, matched) = (spells(name, path), pat.matches(name));
+                assert!(matched || !spelled, "{path:?} misses {:?}", name.path);
+                if matched && !spelled {
+                    beside += 1;
+                    let kept: Vec<SegTag> = name.path.iter().map(SegTag::of).collect();
+                    let left = |ts: &[SegTag]| -> Vec<SegTag> {
+                        ts.iter()
+                            .copied()
+                            .filter(|t| !matches!(t, T::SubArc | T::Between))
+                            .collect()
+                    };
+                    assert_eq!(left(&kept), left(path), "{path:?} matches {:?}", name.path);
+                }
+            }
+        }
+    }
+    assert!(beside > 0);
+}
+
+/// **One operation later**, a split across the stack at `z = 1.5`: a
+/// pattern of the whole wall inside a split's wrapper reaches every wall
+/// (three, two of them pieces) and every section line, in each half.
+#[test]
+fn a_whole_inside_a_splits_names_reaches_the_pieces() {
+    let (doc, loft) = half_discs(None);
+    let tool = fixture::plane_on(&doc, loft, [0.0, 0.0, 1.5], [0.0, 0.0, 1.0]);
+    let (doc, split) = insert(
+        doc,
+        Node::Split {
+            target: loft.into(),
+            tool,
+        },
+    );
+    let ev = fixture::run(&doc, &EvalOptions::default());
+    let wall = || NamePat::of_kind(EntityKind::Face).seg(tag(SegTag::LoftWall));
+    for half in [SplitHalf::Above, SplitHalf::Below] {
+        let table = fixture::half(&ev, split, half);
+        let found = |kind, t| {
+            let pat = Selector::of(NamePat::of_kind(kind).seg(tag(t).of([wall()])));
+            table.iter().filter(|(n, _)| pat.matches(n)).count()
+        };
+        assert_eq!(
+            found(EntityKind::Face, SegTag::SplitFragment),
+            3,
+            "{half:?} walls"
+        );
+        assert_eq!(
+            found(EntityKind::Edge, SegTag::SectionEdge),
+            3,
+            "{half:?} lines"
+        );
+    }
 }
 
 fn name(kind: EntityKind, path: Vec<RoleSeg>) -> StableName {
@@ -211,7 +313,7 @@ fn a_pattern_leaves_out_pieces_and_nothing_else() {
         (vec![whole()], vec![0]),
         (vec![whole(), sub_arc()], vec![0, 2]),
         (vec![whole(), part()], vec![0, 1]),
-        (vec![whole(), part(), sub_arc()], vec![0, 1, 3]),
+        (vec![whole(), part(), sub_arc()], vec![0, 1, 2, 3]),
         (vec![whole(), joint()], vec![4]),
         (vec![whole(), part(), joint()], vec![4]),
         (vec![whole(), RoleSeg::AtStrut(StrutId::new(0, 5))], vec![5]),
@@ -220,8 +322,8 @@ fn a_pattern_leaves_out_pieces_and_nothing_else() {
         (vec![whole(), sub_arc(), turn()], vec![6]),
         (vec![whole(), fragment()], vec![7]),
         (vec![whole(), sub_arc(), fragment()], vec![7, 8]),
-        (vec![whole(), part(), sub_arc(), fragment()], vec![7]),
-        // A leg is one the author drew, and every path-swept wall says it.
+        (vec![whole(), part(), sub_arc(), fragment()], vec![7, 8]),
+        // Every path-swept wall says its leg, so there is no whole beside it.
         (vec![whole(), RoleSeg::Leg(0)], vec![]),
         // A piece heads no name, so there is no whole to leave it for.
         (vec![sub_arc()], vec![]),

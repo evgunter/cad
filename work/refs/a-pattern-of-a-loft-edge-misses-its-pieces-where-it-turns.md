@@ -17,10 +17,10 @@ convex to concave (DESIGN `[topology.conventions]`). The pieces are named as
 any edge's are, `[LoftSeam(..), Fragment(Ends(..))]` (`Runs::pieces`,
 `crates/editor-core/src/names/emit_sweep.rs`). So `seg(tag(LoftSeam))`, which
 reads "every seam of this loft", misses each seam that turns, and
-`seg(tag(RimEdge))` each rim that does. Nothing says so. The author asked for
-no cut, so the principle in `names/README.md` (N1, "A pattern that names a
-loft entity's whole matches its pieces") reaches these pieces, as it does
-`SubArc` and `Between`.
+`seg(tag(RimEdge))` each rim that does. Nothing says so but the guide's *Not
+yet*. These are parts of the same edge, so the principle in
+`names/README.md` (N1, "A pattern that names a loft entity's whole matches
+its pieces") reaches them, as it does `SubArc` and `Between`.
 
 **Why they were left out.** `Fragment` is also what a cut that the author did
 ask for writes, at a boolean or a split, and the segment does not say which
@@ -40,8 +40,9 @@ turns, so the two will meet on one edge.
   pieces, and "undivided" needs a form of its own?
 
 **Where.** `RoleSeg::is_piece` (`crates/editor-core/src/names/role.rs`) is the
-one place that says what a pattern may leave out, and `whole_of_length`
+one place that says what a pattern may leave out, and `fits_in_order`
 (`names/select.rs`) reads it.
 
 **Done when** `seg(tag(LoftSeam))` on a loft whose seam turns selects the
-seam's pieces, and the *Not yet* in `names/README.md` is gone.
+seam's pieces, and the *Not yet* is gone from `names/README.md`,
+`docs/guide/selecting.md` and the Python binding.
