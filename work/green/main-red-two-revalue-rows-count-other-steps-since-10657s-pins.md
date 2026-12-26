@@ -99,3 +99,22 @@ no longer parts.
 - **`revalue_loft_prism`**: pinned as comparing under `Move::InStep` alone, it now runs in step to its end under `Move::Apart` (1,281 choices compared, none laundered or drifted). Six `topo::CensusRead::EdgesParallel` turn from exactly 0 to between 2.0e-8 and 1.5e-7, and the row owes none by its pin. `boss_union` changed the same way at PR 10503, so that PR is the first to look at. Whether the six are owed is the question that `work/inlane/under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane.md` asks.
 
 The counts of the others moved again: `boss_union` 6,020 choices compared and 3,864 checks paired; `plate_param` apart [3898, 6970, 2338, 2286]. Nothing in any of them is laundered, drifted or escalated.
+
+2026-12-26 (RESTFRONT, PR 10868): that PR moves the counts again, for one
+reason, so whoever takes the pins at a tip that holds it finds the lower
+figures. The certificate of an edge known in advance no longer asks how its two
+faces meet, so its seven `WedgeRead::Arm`, seven `WedgeRead::Wedge`, one
+`ContactRead::Touch` and the crossing readings leave, for 54 edges as checks
+and 57 as choices on `plate_param`, and 24 and 12 on `boss_union`. On main at
+eb532a52f4a and on the PR's head over ab208ab0742, the default ε:
+
+| | main | the PR |
+|---|---|---|
+| `plate_param` apart | [3898, 6970, 2338, 2286] | [3486, 6106, 2234, 2200] |
+| `boss_union` apart | [6020, 3864, 4936, 0] | [5951, 3480, 4873, 0] |
+| margins moved, `plate_param` apart | 2743 | 2215 |
+| margins moved, `boss_union` | 4159 | 4003 |
+
+The PR's counts are the same at 1e-6 and 1.37e-12, where the moved margins are
+2199 and 2206 on `plate_param`, and 4004 and 4041 on `boss_union`. Nothing in
+either is laundered, drifted or escalated.
