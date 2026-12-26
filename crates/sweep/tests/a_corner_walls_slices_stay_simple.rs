@@ -123,20 +123,6 @@ fn volume(l: &Lofted<f64>) -> (f64, f64) {
 /// counted here and not refused.
 #[test]
 fn a_random_loft_that_builds_holds_its_slices_volume() {
-    // Pinned red at 1e-6, as it has been since PR 10577 landed it: there no
-    // loft through corner walls finishes, so none is counted as built
-    // (`work/loftmatch/no-random-loft-through-corner-walls-builds-at-1e-6.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6],
-        "a random loft that builds holds its slices volume",
-        &["corners true: NotFinished"],
-        a_random_loft_that_builds_holds_its_slices_volume_row,
-    );
-}
-
-/// The row [`a_random_loft_that_builds_holds_its_slices_volume`] runs, under its pin.
-fn a_random_loft_that_builds_holds_its_slices_volume_row() {
     let tol = Tol::witness();
     let mut rng = fuzz::start("sweep::corner_walls_slices");
     let mut tally = std::collections::BTreeMap::<String, usize>::new();
