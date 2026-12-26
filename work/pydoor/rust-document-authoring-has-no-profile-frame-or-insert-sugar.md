@@ -63,7 +63,7 @@ replaced by it.
 
 - 2026-12-26 (DEMOS, `s_duct` and `duct_adapter`): both scenes insert through `Recording`, and it does away with the insert helper. What still shows: it borrows its start, so an empty document has to be bound to a name of its own first, and `finish()` is one more unwrap for an error each `insert` has already given. `Node::Loft` and `Node::Sweep` are struct literals too, with `LoftSection { id: None }` and `first_id: None` for ids that the door mints, beside a `ProfileProgram { ids: Vec::new(), on: None }` for each profile and path.
 
-- 2026-12-26 (DEMOS): the value read has one home in the tour, `demos/tour/src/world.rs`: `evaluated`, `held_of` and `body_of`. It is still the tour's, and the façade has none. `skinned`, `adapter`, `checks`, `bracket`, `tubewall`, `ring`, `plate`, `diefillet`, `heatsink` and `impeller` use it. Copies left: `clevis`, `teapot`, `chain`, `mcplate`, `mcchain`, `chaintol` and `assembly`. Some of those pass options or another scalar, so only their body read is a copy.
+- 2026-12-26 (DEMOS): the value read has one home in the tour, `demos/tour/src/world.rs`: `evaluated`, `held_of` and `body_of`. It is still the tour's, and the façade has none. `skinned`, `adapter`, `checks`, `bracket`, `tubewall`, `ring`, `plate`, `diefillet`, `heatsink`, `impeller` and `clevis` use it. Copies left: `teapot`, `chain`, `mcplate`, `mcchain`, `chaintol` and `assembly`. Some of those pass options or another scalar, so only their body read is a copy.
 
 ## 2026-12-26 (DEMOS, the `Recording` pilot)
 

@@ -136,20 +136,22 @@ mod tests {
             Shape {
                 name: "clevis",
                 doc: demo_tour::clevis::gallery_document(tol),
-                placements: 1,
+                placements: 2,
                 at_rest: 0,
                 // The foot's six, each merged across the mirror plane;
                 // on each side the ear's five planes (its two faces,
                 // its two flanks, the hub's end) and its arc top, and
                 // the hub's wall and the bore's each in two seam halves
-                // (a `Circle` loop is two arcs).
+                // (a `Circle` loop is two arcs). The pin's two ends and its
+                // wall's two halves.
                 product: Some(Product {
-                    solids: 1,
-                    faces: 6 + 2 * (5 + 1 + 2 + 2),
+                    solids: 2,
+                    faces: 6 + 2 * (5 + 1 + 2 + 2) + 4,
                 }),
-                why: "one placement, the bored part: the ear and the hub are drawn, and the \
-                      bore placed, in the foot's space, not the world, and the mirror image \
-                      is unioned into the half before the bore",
+                why: "two placements, the bored part and its pin, which touch nowhere: the ear \
+                      and the hub are drawn, and the bore and the pin placed, in the foot's \
+                      space, not the world, and the mirror image is unioned into the half \
+                      before the bore",
             },
             Shape {
                 name: "soapdish",
