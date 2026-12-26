@@ -302,7 +302,8 @@ fn no_datum_and_no_side_is_summed_away() {
     let s = || var("slid", 0.0);
     let by_value = Some((SameOriented, false));
     type Pair = Box<dyn Fn() -> [CarrierDesc<S>; 2]>;
-    let rows: Vec<(&'static str, Pair, Option<(CarrierRelation, bool)>)> = vec![
+    type Row = (&'static str, Pair, Option<(CarrierRelation, bool)>);
+    let rows: Vec<Row> = vec![
         (
             "tori of two centres",
             Box::new(move || {
