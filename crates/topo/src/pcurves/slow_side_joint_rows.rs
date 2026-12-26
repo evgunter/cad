@@ -151,6 +151,31 @@ fn a_step_on_a_slow_part_is_closed_by_the_stretch_there() {
     read::<Interval>(Interval::from_f64);
 }
 
+/// **The stretch where the step lies counts down to a sixteenth of the whole
+/// net's.** One step in the model, 0.95 zeros, on two sheets pinched before
+/// the middle of the domain: it closes where the pinch is slower than the
+/// rest by 15.5, and is open where it is by 17.
+#[test]
+fn a_step_on_a_pinch_past_a_sixteenth_is_open() {
+    for (slower, closes) in [(15.5, true), (17.0, false)] {
+        let share = 1.0 / (1.0 + slower);
+        let control = [0.0, share, 1.0]
+            .into_iter()
+            .flat_map(|x| [Point3::new(x, 0.0, 0.0), Point3::new(x, 0.0, 1.0)]);
+        let broken = KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
+        let sheet = Surface::Nurbs(Arc::new(
+            NurbsSurface::new(broken, unit(1), control.collect(), vec![1.0; 6]).unwrap(),
+        ));
+        let d = 0.95 * band().zero() / (2.0 * share);
+        let got = step(&sheet, Point2::new(0.1, 0.5), Point2::new(0.1 + d, 0.5)).decide(
+            PcurveJointRead::Continuity,
+            0.0,
+            band(),
+        );
+        assert_eq!(matches!(got, Ok(Sign::Zero)), closes, "{slower}: {got:?}");
+    }
+}
+
 /// **A step is not closed by the stretch at one of its ends.** The sheet's
 /// speed is a half before the middle of its domain and 1.5 past it, and the
 /// step runs 0.8 zeros in the chart either side: 1.6 zeros in the model, and

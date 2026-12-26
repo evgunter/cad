@@ -2387,8 +2387,13 @@ pub(super) struct JointStep<'c, T: Real> {
 }
 
 /// The least share of the whole net's stretch that a step's own box is read
-/// at ([`JointStep::near`]): below it the chart is nearer to collapsing
-/// there than to being uneven.
+/// at ([`JointStep::near`]). **A loop's step may stand open in the chart by
+/// no more than 16 times what the whole chart's stretch allows**, because the
+/// chart's readers (the winding, a point's side, the trim, the area) take the
+/// loop as closed. It is a choice about the chart's shape, below which the
+/// chart is nearer to collapsing there than to being uneven, and pads no
+/// rounding. What those readers make of a loop open by the most it lets
+/// through is held by `spline_region_rows`.
 const LEAST_OF_WHOLE: f64 = 1.0 / 16.0;
 
 impl<T: Decide> JointStep<'_, T> {
