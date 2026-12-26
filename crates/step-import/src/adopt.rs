@@ -392,10 +392,10 @@ fn adopt_edges(
                     Some(Err(refusal)) => {
                         return Err(StepImportError::Adoption {
                             id: edge_id,
-                            attempts: vec![AdoptionAttempt {
+                            attempt: Box::new(AdoptionAttempt {
                                 candidate: AdoptionCandidate::TangentIntersection,
                                 refusal,
-                            }],
+                            }),
                             file,
                         });
                     }
@@ -453,7 +453,7 @@ fn adopt_edges(
                     fs_plus != fs_minus,
                 );
                 (
-                    AdoptionCandidate::MappedCurve,
+                    AdoptionCandidate::Chart,
                     match declared {
                         Some(mapped) => spec.declared_by(mapped),
                         None => spec,
@@ -480,10 +480,10 @@ fn adopt_edges(
         body.set_edge_curve(edge_key, attempt, tol)
             .map_err(|refusal| StepImportError::Adoption {
                 id: edge_id,
-                attempts: vec![AdoptionAttempt {
+                attempt: Box::new(AdoptionAttempt {
                     candidate,
                     refusal: refusal.from_driver(),
-                }],
+                }),
                 file,
             })?;
     }
