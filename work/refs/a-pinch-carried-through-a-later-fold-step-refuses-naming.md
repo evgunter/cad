@@ -149,6 +149,8 @@ Now, where a member's vertices at a point differ in name, a finished vertex is t
 one that the fold's name for it descends from. Position still brings the vertices
 of different members together.
 
+- `a_pinched_half_unites_with_a_body_clear_of_its_pinch` holds the eight unions of the
+  section on a split above, by name and in both orders.
 - `name_invariance` holds two fixtures with such a half, in every member and every
   operand order: one with members clear of the pinch, one with members that hold it.
 - `a_pinched_half_less_two_notches_keeps_its_cusps` holds the `Subtract`.
