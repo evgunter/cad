@@ -233,14 +233,14 @@ fn turn_across(wall: &NurbsSurface<f64>, v: f64) -> f64 {
 }
 
 /// **A wall that folds along the generator with no knot of full multiplicity
-/// refuses**: two neighbouring columns of control coincide, all along the line
-/// or over a stretch between two of the must-carry rule's stations, so the
+/// refuses**: two neighbouring columns of control coincide, over all of the line
+/// but its ends or a stretch between two of the must-carry rule's stations, so the
 /// wall turns a corner where its knots allow none.
 #[test]
 fn a_generator_where_columns_of_control_coincide_refuses() {
     for (name, rows) in [
         ("between two stations", 3..=6),
-        ("along the whole line", 0..=9),
+        ("over all of the line but its ends", 1..=8),
     ] {
         let wall = drawn(&[(4, 0.5), (5, 0.5)], rows);
         assert_eq!(wall.knot_values_u().crease_values(), Vec::<f64>::new());
@@ -255,20 +255,51 @@ fn a_generator_where_columns_of_control_coincide_refuses() {
     }
 }
 
-/// **On a knot line the cells at both sides are read**: a wall that is smooth
-/// across the generator and turns back on itself inside the cell below it, or
-/// inside the cell above it, over a stretch between its ends, refuses.
+/// **On a knot line the wall is read at both sides**: one that is smooth
+/// across the generator and turns back on itself a sixteenth of a cell below
+/// it, or above it, over a stretch between its ends, refuses, since no bound is
+/// read of the cells that touch the line there. A fold two thirds of a cell
+/// away is off the line, and the wall there is one smooth surface.
 #[test]
-fn a_fold_in_the_cell_at_either_side_of_a_knot_line_refuses() {
-    for (name, column, at, side) in [("below", 3, 0.5, -1.0), ("above", 6, 0.5, 1.0)] {
-        let wall = drawn(&[(column, at)], 3..=6);
-        assert!(turn_across(&wall, 0.56) < 1e-3, "{name}: smooth across it");
-        let speed = |u: f64| wall.ders(u, 0.56).du;
-        let (near, far) = (speed(0.25), speed(0.25 + side / 16.0));
-        assert!(near.dot(far) < 0.0, "{name}: it turns back in that cell");
-        let (mut body, edge, _) = cut_at(&wall, 0.25);
-        let got = describe(&mut body, edge);
-        assert!(refused_unread(&got), "{name}: {got:?}");
+fn a_fold_beside_a_knot_line_at_either_side_refuses() {
+    // The column beside the two, `out` of their distance back past them, turns
+    // `S_u` to zero `1 / (1 + out)` of the cell away from the line.
+    for (name, column, back, side) in [("below", 3, 1.0, -1.0), ("above", 6, -1.0, 1.0)] {
+        for (out, taken) in [(15.0, false), (0.5, true)] {
+            let at = if back > 0.0 { out } else { 1.0 - out };
+            let wall = drawn(&[(column, at)], 3..=6);
+            let name = format!("{name}, out {out}");
+            assert!(turn_across(&wall, 0.56) < 1e-3, "{name}: smooth across it");
+            let speed = |u: f64| wall.ders(u, 0.56).du;
+            let (near, far) = (speed(0.25), speed(0.25 + side / 16.0));
+            assert!(near.dot(far) < 0.0, "{name}: it turns back in that cell");
+            let (mut body, edge, key) = cut_at(&wall, 0.25);
+            let got = describe(&mut body, edge);
+            if taken {
+                assert!(got.is_ok(), "{name}: {got:?}");
+                assert!(in_chart(&body, edge, key), "{name}");
+            } else {
+                assert!(refused_unread(&got), "{name}: {got:?}");
+            }
+        }
+    }
+}
+
+/// **A line that runs on past the chart's end is not shown smooth**: a ring
+/// about the closed wall is where it stays in the chart, and is not where it
+/// runs on over the seam, which the bound's window is cut off at.
+#[test]
+fn a_line_over_the_charts_seam_is_not_shown_smooth() {
+    let turn = <f64 as crate::props::AtRestPolicy>::nurbs_lane()
+        .map(geom_brep::NurbsLaneOf::window_reader);
+    let wall = barrel(1.0, 0.0);
+    for (end, shown) in [(0.95, true), (1.2, false)] {
+        let ring = Pcurve::iso_row(0.5, (0.7, end), (0.0, 1.0));
+        assert_eq!(
+            geom_brep::one_smooth_line(&wall, [&ring, &ring], (0.0, 1.0), turn, band()),
+            shown,
+            "from 0.7 to {end}"
+        );
     }
 }
 
