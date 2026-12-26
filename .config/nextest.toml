@@ -3378,7 +3378,7 @@ failure-output = "immediate-final"
 # Rows in files that PR edits, over the bar (its gate, run 51359634759, alone):
 #    0.319 s geom-brep curve_pair::meet_oracle::the_closed_forms_decide_most_draws
 #    1.885 s geom-brep curve_pair::meet_rows::spans_near_a_turn_stand_apart_past_their_end (run 51484662472, alone, scaled)
-#    0.522 s topo loop_crossing_rows::a_corners_two_arcs_meeting_again_at_f64
+#    0.522 s topo loop_crossing_rows::a_corners_two_arcs_meeting_again_at_f64 (as above)
 #    0.320 s geom-brep curve_pair::meet_rows::two_spans_side_by_side_past_the_walks_budget_are_not_shown_apart (run 51508987568, alone, scaled)
 #    0.275 s geom-brep curve_pair::meet_rows::two_spans_stand_apart_past_a_shared_end (as above)
 #    0.395 s topo rest_rows::{at_f64,at_interval}::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width (as above)
