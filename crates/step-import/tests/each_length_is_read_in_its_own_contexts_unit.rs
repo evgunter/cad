@@ -190,6 +190,9 @@ fn import(text: &str) -> Result<StepImport, StepImportError> {
 fn refusal(text: &str) -> StepImportError {
     match import(text) {
         Err(e) => e,
+        Ok(StepImport::Wireframe { curves, .. }) => {
+            panic!("a refusal was expected, got {} curves", curves.len())
+        }
         Ok(imported) => panic!("a refusal was expected, got {:?}", boxes(imported)),
     }
 }
@@ -434,30 +437,22 @@ fn a_holder_stating_no_length_unit_or_two_refuses() {
 }
 
 /// A placement that its own representation does not list is in no context
-/// the file names. In one unit that asks nothing; in two, it refuses, and
-/// so does a pair stated the other way round.
+/// the file names. In one unit that asks nothing; in two, it refuses.
 #[test]
 fn a_placement_its_representation_does_not_list_refuses_between_two_units() {
-    let unlisted = |unit, swapped: bool| {
+    let unlisted = |unit| {
         let mut a = Assembly::new();
         let root = a.holder(&[unit]);
         let two = a.frame(At([1.0, 0.0, 0.0], X));
-        if swapped {
-            a.reps.get_mut(&root).unwrap().0 = vec![two];
-            a.relate((CUBE, two), (root, ORIGIN));
-        } else {
-            a.relate((CUBE, ORIGIN), (root, two));
-        }
+        a.relate((CUBE, ORIGIN), (root, two));
         a.text(&cube_alone())
     };
-    assert_cubes(&unlisted(MM, false), &[cube([1.0, 0.0, 0.0], 1.0)]);
-    for swapped in [false, true] {
-        match refusal(&unlisted(INCH, swapped)) {
-            StepImportError::Structure { what, .. } => {
-                assert!(what.contains("which unit"), "{what}");
-            }
-            other => panic!("the pair refuses, got {}", other.render()),
+    assert_cubes(&unlisted(MM), &[cube([1.0, 0.0, 0.0], 1.0)]);
+    match refusal(&unlisted(INCH)) {
+        StepImportError::Structure { what, .. } => {
+            assert!(what.contains("which unit"), "{what}");
         }
+        other => panic!("the pair refuses, got {}", other.render()),
     }
 }
 
@@ -603,6 +598,146 @@ fn an_assembly_that_doubles_at_every_level_is_laid_out_or_refused_by_its_count()
                 assert_eq!((out.cap().name(), out.spent()), ("assembly_placements", 0));
             }
             other => panic!("{levels} levels refuse, got {}", other.render()),
+        }
+    }
+}
+
+/// A pair that the two representations list the other way round refuses
+/// in any units, naming both placements, though a shared origin is in
+/// both lists. Where a list is only short, the record is read as it is.
+#[test]
+fn a_pair_of_placements_listed_the_other_way_round_refuses() {
+    let crossed = |unit, shared: bool| {
+        let mut a = Assembly::new();
+        let root = a.holder(&[unit]);
+        let first = a.frame(At([5.0, 0.0, 0.0], X));
+        let items = &mut a.reps.get_mut(&root).unwrap().0;
+        if !shared {
+            items.clear();
+        }
+        items.push(first);
+        a.relate((CUBE, first), (root, ORIGIN));
+        (a.text(&cube_alone()), first, root)
+    };
+    for unit in [MM, INCH] {
+        for shared in [false, true] {
+            let (text, at, into) = crossed(unit, shared);
+            match refusal(&text) {
+                StepImportError::PlacementsCrossed {
+                    first,
+                    second,
+                    placed,
+                    holder,
+                    ..
+                } => assert_eq!(
+                    (first, second, placed, holder),
+                    (at, ORIGIN, CUBE, into),
+                    "unit #{unit}, shared {shared}"
+                ),
+                other => panic!("the pair refuses, got {}", other.render()),
+            }
+        }
+    }
+    // The part lists its solid alone: nothing says that the pair is crossed.
+    let (text, ..) = crossed(MM, true);
+    let text = swap(
+        &text,
+        "REPRESENTATION('',(#11,#37),#187)",
+        "REPRESENTATION('',(#37),#187)",
+    );
+    assert_cubes(&text, &[cube([-5.0, 0.0, 0.0], 1.0)]);
+}
+
+const WIRE: &str = include_str!("fixtures/curveset_rational_circle.step");
+/// The wireframe's representation, which lists the placement `#13`.
+const WIRE_REP: u64 = 19;
+const WIRE_ORIGIN: u64 = 13;
+
+/// A wireframe is placed as a solid is: one copy for each path, by the
+/// composed motion, each level in its own unit. The fixture is a circle of
+/// radius 5 mm about the origin, in metres.
+#[test]
+fn a_placed_wireframe_is_copied_and_moved_with_its_assembly() {
+    let holder = |a: &mut Assembly, unit| {
+        let id = a.holder(&[unit]);
+        a.reps.get_mut(&id).unwrap().0 = vec![WIRE_ORIGIN];
+        id
+    };
+    let place = |a: &mut Assembly, rep, into, at| {
+        let two = a.frame(at);
+        a.reps.get_mut(&into).unwrap().0.push(two);
+        a.relate((rep, WIRE_ORIGIN), (into, two));
+    };
+    let mut a = Assembly::new();
+    let (inner, root) = (holder(&mut a, INCH), holder(&mut a, CM));
+    place(&mut a, WIRE_REP, inner, At([1.0, 0.0, 0.0], X));
+    place(&mut a, inner, root, At([0.0, 3.0, 0.0], Y));
+    place(&mut a, inner, root, At([0.0, 0.0, 7.0], X));
+    let imported = import(&a.text(WIRE)).unwrap_or_else(|e| panic!("{}", e.render()));
+    let StepImport::Wireframe { curves, .. } = imported else {
+        panic!("a wireframe was expected");
+    };
+    // Along x by an inch, then turned a quarter and moved, or moved.
+    let want = [[0.0, 55.4, 0.0], [25.4, 0.0, 70.0]];
+    assert_eq!(curves.len(), want.len());
+    for (curve, want) in curves.iter().zip(want) {
+        assert!(curve.span.is_none());
+        for k in 0..8 {
+            let p = curve
+                .carrier
+                .eval(std::f64::consts::FRAC_PI_4 * f64::from(k));
+            let (x, y, z) = (
+                p.x * 1e3 - want[0],
+                p.y * 1e3 - want[1],
+                p.z * 1e3 - want[2],
+            );
+            assert!(
+                (x.hypot(y) - 5.0).abs() <= 1e-9 && z.abs() <= 1e-9,
+                "{p:?} is not on the circle of 5 mm about {want:?} mm"
+            );
+        }
+    }
+
+    // A curve moved past the last number refuses, naming the transform.
+    let mut a = Assembly::new();
+    let up = holder(&mut a, METRE);
+    place(&mut a, WIRE_REP, up, At([1.7e308, 0.0, 0.0], X));
+    let far = swap(&a.text(WIRE), "(0.005, 0.0, 0.0)", "(1.7e308, 0.0, 0.0)");
+    match refusal(&far) {
+        StepImportError::Structure { what, .. } => {
+            assert!(what.contains("not a finite number"), "{what}");
+        }
+        other => panic!("the placement refuses, got {}", other.render()),
+    }
+
+    // Its copies are bounded too, by their own size. A set of no curves
+    // is placed as any other, and is no way round the bound.
+    let doubled = |levels| {
+        let mut a = Assembly::new();
+        let mut below = WIRE_REP;
+        for _ in 0..levels {
+            let up = holder(&mut a, MM);
+            place(&mut a, below, up, At([0.0; 3], X));
+            place(&mut a, below, up, At([1.0, 0.0, 0.0], X));
+            below = up;
+        }
+        a.text(WIRE)
+    };
+    let copies = |text: &str| match import(text) {
+        Ok(StepImport::Wireframe { curves, .. }) => curves.len(),
+        Ok(_) => panic!("a wireframe was expected"),
+        Err(e) => panic!("{}", e.render()),
+    };
+    let emptied = |text: &str| swap(text, "('', (#8))", "('', ())");
+    assert_eq!(copies(&doubled(5)), 32);
+    assert_eq!(copies(&emptied(&doubled(5))), 0);
+    let deep = doubled(30);
+    for text in [emptied(&deep), deep] {
+        match refusal(&text) {
+            StepImportError::AssemblySpent { id: WIRE_REP, out } => {
+                assert_eq!(out.cap().name(), "wireframe_placements");
+            }
+            other => panic!("2^30 copies refuse, got {}", other.render()),
         }
     }
 }

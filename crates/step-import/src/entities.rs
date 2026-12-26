@@ -52,29 +52,30 @@ pub(crate) struct Model {
     /// ONE promotion.
     pub(crate) curve_promotions: Vec<CurvePromotion>,
     /// **What the file asks to be MATERIALIZED**, in resolution order:
-    /// one entry per placed instance of a solid (M8 instancing), or —
-    /// for a file whose assembly places nothing — one unplaced entry
-    /// per solid. Never empty for a `Shape::Solids` model, and every
-    /// entry's `solid` indexes that vector.
-    pub(crate) instances: Vec<SolidInstance>,
+    /// one entry per placed instance of a solid or of a wireframe's curve
+    /// (M8 instancing), or — for a file whose assembly places nothing —
+    /// one unplaced entry each. Every entry's `item` indexes the
+    /// `shape`'s vector.
+    pub(crate) instances: Vec<Instanced>,
 }
 
-/// One materialization of one `MANIFOLD_SOLID_BREP`: which solid, and
-/// the rigid frame the assembly places that copy in.
+/// One materialization of one `MANIFOLD_SOLID_BREP`, or of one curve of a
+/// `GEOMETRIC_CURVE_SET`: which, and the rigid frame the assembly places
+/// that copy in.
 ///
 /// A component representation named by three
 /// `NEXT_ASSEMBLY_USAGE_OCCURRENCE`s yields three of these over the
-/// same `solid` index with three different maps — the copies are made
+/// same `item` index with three different maps — the copies are made
 /// at materialization (each its own body, each mapped through
 /// [`topo::transform_rigid`] and grafted in), never by sharing
 /// topology.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct SolidInstance {
-    /// Index into the model's `Shape::Solids` vector.
-    pub(crate) solid: usize,
-    /// The shape representation that NAMES this instance's solid —
+pub(crate) struct Instanced {
+    /// Index into the vector of the model's [`Shape`].
+    pub(crate) item: usize,
+    /// The shape representation that NAMES this instance's item —
     /// the component representation for an assembly, and the
-    /// representation the solid resolved under otherwise. The key of
+    /// representation the item resolved under otherwise. The key of
     /// the A7 association (component → instances → solids).
     pub(crate) component: u64,
     /// What the ASSEMBLY says about this copy, or `None` for a file
@@ -85,7 +86,7 @@ pub(crate) struct SolidInstance {
 }
 
 /// The assembly's statement about one instance (see
-/// [`SolidInstance::placed`]).
+/// [`Instanced::placed`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Placed {
     /// The rigid motion, composed along the placement chain — `None` is
@@ -2914,6 +2915,22 @@ impl Resolver<'_> {
             as_ref(id, from_ref, expected)?,
             as_ref(id, to_ref, expected)?,
         );
+        // **The lists have the pair the other way round**: each placement
+        // is an item of the other representation, and not each of its own
+        // as well (a shared origin is in both lists). The two readings are
+        // inverse motions, so the file has to say which it means.
+        if holder.items.contains(&one)
+            && placed.items.contains(&two)
+            && !(placed.items.contains(&one) && holder.items.contains(&two))
+        {
+            return Err(StepImportError::PlacementsCrossed {
+                id,
+                first: one,
+                second: two,
+                placed: rep,
+                holder: into,
+            });
+        }
         if placed.units.length != holder.units.length
             && !(placed.items.contains(&one) && holder.items.contains(&two))
         {
@@ -3268,7 +3285,7 @@ impl<'a> Resolver<'a> {
 ///   representation it names**, carrying that relationship's map;
 /// - a component representation named by three occurrences therefore
 ///   materializes three times, each copy mapped by its own frame
-///   ([`SolidInstance`]);
+///   ([`Instanced`]);
 /// - a pair that reads as the identity at the file's band is carried as
 ///   `None` — nothing moves, and the snap is on the ledger where it
 ///   moves any point — and an identity-placed component is
@@ -3300,8 +3317,8 @@ fn resolve_instances(
     roots: &ContentRoots,
     bands: &PartBands<'_>,
     owners: &std::collections::BTreeMap<u64, Vec<usize>>,
-    solids: usize,
-) -> Result<Vec<SolidInstance>, StepImportError> {
+    copied: &Copied,
+) -> Result<Vec<Instanced>, StepImportError> {
     // One edge of the assembly graph, in relationship-entity-id order:
     // (relationship id, rep_1 = the placed representation, rep_2 = the
     // representation it is placed INTO, transform id, the map).
@@ -3365,21 +3382,25 @@ fn resolve_instances(
     // the order they resolved. This is every own-corpus and most wild
     // files, and it is the same body it has always been.
     if relationships.is_empty() {
-        let mut out = Vec::with_capacity(solids);
+        let mut out = Vec::with_capacity(copied.sizes.len());
         for (&rep, mine) in owners {
-            for &solid in mine {
-                out.push(SolidInstance {
-                    solid,
+            for &item in mine {
+                out.push(Instanced {
+                    item,
                     component: rep,
                     placed: None,
                 });
             }
         }
         // `owners` is keyed by representation id, so the walk above is
-        // representation order, not solid order; the model's contract
-        // is the SOLIDS' own resolution order (D9, entity-id).
-        out.sort_by_key(|i| i.solid);
-        debug_assert_eq!(out.len(), solids, "every solid materializes once");
+        // representation order, not item order; the model's contract
+        // is the ITEMS' own resolution order (D9, entity-id).
+        out.sort_by_key(|i| i.item);
+        debug_assert_eq!(
+            out.len(),
+            copied.sizes.len(),
+            "every item materializes once"
+        );
         return Ok(out);
     }
     // `NEXT_ASSEMBLY_USAGE_OCCURRENCE` by relationship, for the A7
@@ -3459,10 +3480,14 @@ fn resolve_instances(
     // holder doubles the paths, so the file could ask for any number of
     // them. They are counted before one is walked.
     let mut counted = BTreeMap::new();
-    let mut work = Counter::new(Allowed::fixed(ASSEMBLY_PLACEMENTS));
+    let mut work = Counter::new(Allowed::fixed(copied.cap));
     for (&rep, mine) in owners {
-        let cost =
-            placements_above(&relationships, &from, rep, &mut counted)?.saturating_mul(mine.len());
+        // A set of no curves is walked all the same.
+        let size = mine
+            .iter()
+            .fold(0_usize, |sum, &item| sum.saturating_add(copied.sizes[item]))
+            .max(1);
+        let cost = placements_above(&relationships, &from, rep, &mut counted)?.saturating_mul(size);
         if !work.admits(cost) {
             return Err(StepImportError::AssemblySpent {
                 id: rep,
@@ -3474,8 +3499,7 @@ fn resolve_instances(
     let mut out = Vec::new();
     let mut used = vec![false; relationships.len()];
     for (start, e) in relationships.iter().enumerate() {
-        let mine = owners.get(&e.rep).map_or(&[][..], Vec::as_slice);
-        if mine.is_empty() {
+        let Some(mine) = owners.get(&e.rep) else {
             // Not a component's own edge. Either an intermediate one
             // (walked below, as the continuation of some component's
             // path) or the deduplication case, refused next.
@@ -3494,7 +3518,7 @@ fn resolve_instances(
                 });
             }
             continue;
-        }
+        };
         // Each entry is an edge still to walk and the motion of the path up
         // to it. Continuations go on in descending id order, so that they
         // come off ascending: the instances are in the file's own order.
@@ -3520,9 +3544,9 @@ fn resolve_instances(
                 stack.extend(next.iter().rev().map(|&edge| (edge, map)));
                 continue;
             }
-            for &solid in mine {
-                out.push(SolidInstance {
-                    solid,
+            for &item in mine {
+                out.push(Instanced {
+                    item,
                     component: e.rep,
                     placed: Some(Placed {
                         map,
@@ -3565,7 +3589,7 @@ struct Edge {
     map: Option<geom_core::RigidMotion<f64>>,
 }
 
-/// The placements that one file's instances may take.
+/// The placements that the copies of one file's solids may take.
 ///
 /// Each copy takes at least one, so this bounds the copies too. The size
 /// is where an import stops being worth starting: each copy is a body of
@@ -3581,6 +3605,52 @@ const ASSEMBLY_PLACEMENTS: Cap = Cap::new(
     },
     1 << 16,
 );
+
+/// The placements that the copies of one file's wireframe may take, each
+/// counted by the size of what it moves ([`Copied::of`]).
+///
+/// A copy of a curve is moved and not checked against the rest, so what
+/// bounds the copies is the memory that they are handed back in. One of
+/// size one holds about 40 bytes, so 2²³ hold some 340 megabytes.
+// work-bound: cap — nothing is instanced, and the bound is named (`StepImportError::AssemblySpent`)
+const WIREFRAME_PLACEMENTS: Cap = Cap::new(
+    &Counted {
+        name: "wireframe_placements",
+        unit: "placements of a wireframe's curves by the file's assembly, by their points",
+    },
+    1 << 23,
+);
+
+/// The size of a curve that holds no points, in points: its record and its
+/// instance's are some 310 bytes, and a point with its weight and its knot
+/// is 40.
+const CURVE_RECORD: usize = 8;
+
+/// What the copies of a file's items cost: each item's size, and the cap
+/// that they share.
+struct Copied {
+    sizes: Vec<usize>,
+    cap: Cap,
+}
+
+impl Copied {
+    /// A solid's size is one, and a curve's its points and its record.
+    fn of(shape: &Shape) -> Self {
+        match shape {
+            Shape::Solids(solids) => Self {
+                sizes: vec![1; solids.len()],
+                cap: ASSEMBLY_PLACEMENTS,
+            },
+            Shape::Wireframe(curves) => Self {
+                sizes: curves
+                    .iter()
+                    .map(|c| c.points().len().saturating_add(CURVE_RECORD))
+                    .collect(),
+                cap: WIREFRAME_PLACEMENTS,
+            },
+        }
+    }
+}
 
 /// **How many placements the walk up from representation `rep` takes**:
 /// one for each edge out of it, and for each what the walk up from its
@@ -3754,7 +3824,9 @@ fn resolve_shape(
                             referenced.insert(item_id, id);
                             r.read_in(id, id, bands.of(id)?)?;
                             eps_in.push(r.budget().eps_in());
-                            wireframe = Some((item_id, r.curve_set(item_id, sargs)?));
+                            let curves = r.curve_set(item_id, sargs)?;
+                            owners.insert(id, (0..curves.len()).collect());
+                            wireframe = Some((item_id, curves));
                         }
                         [(k, _)] if k == "AXIS2_PLACEMENT_3D" => {}
                         records => {
@@ -3923,15 +3995,7 @@ pub(crate) fn resolve(
         tol,
     };
     let (shape, owners, eps_in) = resolve_shape(&r, file, &bands)?;
-    // The instance list is resolved for a SOLID model only: a
-    // wireframe has no body to place, and an assembly of wireframes is
-    // not in the subset.
-    let instances = match shape {
-        Shape::Solids(ref solids) => {
-            resolve_instances(&r, file, &roots, &bands, &owners, solids.len())?
-        }
-        Shape::Wireframe(_) => Vec::new(),
-    };
+    let instances = resolve_instances(&r, file, &roots, &bands, &owners, &Copied::of(&shape))?;
     if declared.is_empty() {
         return Err(StepImportError::MissingUncertainty);
     }

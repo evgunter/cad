@@ -224,11 +224,14 @@
 //!   pcurves are not read: the importer mints its own and certifies the
 //!   3-D curve on both faces.
 //! - **Assemblies**: each path of `ITEM_DEFINED_TRANSFORMATION`s from a
-//!   part up to the root places one copy of the part, by the motions
+//!   part up to the root places one copy of the part, its solids or
+//!   its wireframe's curves, by the motions
 //!   composed along it. The first placement of a pair is read in the
 //!   placed representation's unit and the second in its holder's. A
 //!   transformation stated as an operator (which can mirror or scale) and
-//!   a `MAPPED_ITEM` refuse typed, and so does a file whose placements ask
+//!   a `MAPPED_ITEM` refuse typed, and so do a pair whose placements the
+//!   two representations list the other way round
+//!   ([`StepImportError::PlacementsCrossed`]) and a file whose placements ask
 //!   for more copies than one import makes
 //!   ([`StepImportError::AssemblySpent`]).
 //! - **Edge sense**: `EDGE_CURVE` `same_sense` `.F.` composes into the
@@ -815,6 +818,62 @@ pub struct WireframeCurve {
     pub span: Option<(f64, f64)>,
 }
 
+impl WireframeCurve {
+    /// The points that carry the curve: a spline's controls, and one point
+    /// of any other.
+    pub(crate) fn points(&self) -> Vec<geom_core::Point3<f64>> {
+        match &self.carrier {
+            geom::Curve3::Nurbs(n) => n.control().to_vec(),
+            geom::Curve3::Periodic(n) => {
+                let points = std::cell::RefCell::new(Vec::new());
+                let _ = n.map_points(|p| {
+                    points.borrow_mut().push(p);
+                    p
+                });
+                points.into_inner()
+            }
+            geom::Curve3::Line(_)
+            | geom::Curve3::Circle(_)
+            | geom::Curve3::Ellipse(_)
+            | geom::Curve3::Spiric { .. } => vec![self.carrier.eval(0.0)],
+        }
+    }
+
+    /// The copy of this curve that `instance` places.
+    fn placed(&self, instance: &entities::Instanced, eps_in: f64) -> Result<Self, StepImportError> {
+        let Some(entities::Placed {
+            map: Some(motion),
+            transform,
+            ..
+        }) = instance.placed
+        else {
+            return Ok(self.clone());
+        };
+        let (carrier, stretch) =
+            topo::transform::carrier_at(&motion, &self.carrier).map_err(|source| {
+                StepImportError::Placement {
+                    transform,
+                    source,
+                    file: geom_core::FileCoincidence::new(eps_in),
+                }
+            })?;
+        let span = self.span.map(|(from, to)| (stretch * from, stretch * to));
+        let moved = Self { carrier, span };
+        if !moved
+            .points()
+            .iter()
+            .all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite())
+        {
+            return Err(StepImportError::Structure {
+                id: transform,
+                what: "an assembly placement that takes a curve of the wireframe to a point \
+                       that is not a finite number",
+            });
+        }
+        Ok(moved)
+    }
+}
+
 /// Per-call import options (D7's ε_in override door).
 #[derive(Clone, Debug, Default)]
 pub struct ImportOptions {
@@ -908,8 +967,11 @@ pub enum StepImport {
     /// adopt, so there is nothing a `Body` could honestly represent; a
     /// disposition, not a skip.
     Wireframe {
-        /// The curve-set's curves in file order. A carrier that stays as
-        /// stated is exact (control points / knots / weights bitwise).
+        /// The curve-set's curves in file order: the set once where the
+        /// file's assembly places nothing, and otherwise once for each
+        /// path that places it, in the paths' order, moved by the motion
+        /// composed along the path. A carrier that stays as stated is
+        /// exact (control points / knots / weights bitwise).
         /// D7 stage-1 CURVE recognition runs on this lane too, so a
         /// carrier that CERTIFIES is handed back as its analytic kind,
         /// with the parameter range of it the file's carrier covers
@@ -1074,8 +1136,8 @@ fn import_bytes(
                 (topo::AtRestBody<f64>, Option<geom_core::RigidMotion<f64>>),
             > = std::collections::BTreeMap::new();
             for (index, instance) in model.instances.iter().enumerate() {
-                let spec = &solids[instance.solid];
-                let part_eps_in = model.eps_in[instance.solid];
+                let spec = &solids[instance.item];
+                let part_eps_in = model.eps_in[instance.item];
                 let file = geom_core::FileCoincidence::new(part_eps_in);
                 let motion = match instance.placed {
                     Some(entities::Placed {
@@ -1094,7 +1156,7 @@ fn import_bytes(
                            to compose",
                 };
                 let one =
-                    match finished.get(&instance.solid) {
+                    match finished.get(&instance.item) {
                         Some((source, at)) => {
                             let relative = |m: &geom_core::RigidMotion<f64>| {
                                 at.map_or(Ok(*m), |at| at.inverse().and_then(|i| m.compose(i)))
@@ -1128,8 +1190,8 @@ fn import_bytes(
                                 let later: std::collections::BTreeSet<usize> = model.instances
                                     [index + 1..]
                                     .iter()
-                                    .map(|later| later.solid)
-                                    .filter(|s| *s != instance.solid && !finished.contains_key(s))
+                                    .map(|later| later.item)
+                                    .filter(|s| *s != instance.item && !finished.contains_key(s))
                                     .collect();
                                 let (solids, eps_in) = (&solids, &model.eps_in);
                                 let shells = later.into_iter().flat_map(|s| {
@@ -1155,7 +1217,7 @@ fn import_bytes(
                             if topo::per_part_gate_owed(model.instances.len()) {
                                 let one = gate(one, Some(spec.id), tol, file)?;
                                 finished.insert(
-                                    instance.solid,
+                                    instance.item,
                                     (one.clone(), motion.as_ref().map(|(m, _)| *m)),
                                 );
                                 one.into_body()
@@ -1243,7 +1305,11 @@ fn import_bytes(
             })
         }
         entities::Shape::Wireframe(ref curves) => Ok(StepImport::Wireframe {
-            curves: curves.clone(),
+            curves: model
+                .instances
+                .iter()
+                .map(|instance| curves[instance.item].placed(instance, eps_in))
+                .collect::<Result<_, _>>()?,
             eps_in,
             normalizations: ledger(&model),
         }),
