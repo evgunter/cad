@@ -67,6 +67,6 @@ Three things narrow the bodies' refusal down:
 So the sentence a person would write, "the pin clears the link", is the one
 that does not certify, and the scene seats the two walls instead.
 
-The refusal is also what a claim gets that fails over part of a box: 0.045 mm,
-over a bore that may come out up to 0.02 mm small, spends the budget too, 88 s.
-Over a leaf where it fails throughout, the answer is a violation at once.
+A claim that fails refuses too, over part of a box or over all of it. The
+second is its own row,
+`a-lower-bound-that-fails-all-over-a-leaf-refuses-by-budget-unless-the-leaf-is-a-point`.
