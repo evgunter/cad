@@ -4346,11 +4346,18 @@ the lanes report.
    `a-face-is-read-at-a-point-from-one-of-the-cells-that-hold-it`): branch
    `scalar/a-face-read-from-every-cell`. Next: single full review, merge.
 6. **PR 11000, caps.** Ev, 2026-12-26: the caps stay, and can a cap correspond
-   to time, at least to an order of magnitude? Being measured:
-   `scalar/what-a-step-costs`, brief `what-a-step-of-each-cap-costs.md`. Then
-   weigh a shared limit again (its second and fourth counter-reasons rest on a
-   step not tracking time), answer on the PR, and put `[ev]` back on the title
-   if a question is left. Before it merges: the second half of row 11000 in
+   to time, at least to an order of magnitude? First numbers, posted there:
+   within a kind of body a step is even to 2-12 times over the middle 80% of
+   questions, and not across kinds (the embedding walk, 42 times), since a pair
+   hides work that nothing counts and part of each search runs under no cap.
+   Next, by `stepcost/README.md` on `scalar/what-a-step-costs` ("What is
+   left of the brief") and the brief `what-a-step-of-each-cap-costs.md`: the
+   same on a quiet machine, the other caps, a finer unit. Then weigh a shared limit
+   again (its second and fourth counter-reasons rest on a step not tracking
+   time), answer on the PR, and put `[ev]` back on the title if a question is
+   left. The volume's first reading and `rederive` run under no cap: a gap in
+   the rule that every search is bounded or says so, to check and file. Before
+   PR 11000 merges: the second half of row 11000 in
    `docs/DESIGN-FORK-LOG.md`, from `analysis/design-fork/scalar-what-a-bound-on-work-belongs-to`
    and with token counts, first report and total in context: A 170,765 / 252,223,
    B 177,027 / 265,434, C 187,448 / 214,584. After it: the bands of DOCTAIL's
