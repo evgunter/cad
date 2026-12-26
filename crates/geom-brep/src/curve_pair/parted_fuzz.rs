@@ -186,11 +186,26 @@ fn read<T: StoresFoot>(
     band: Band,
     swap: bool,
 ) -> Option<Vec<Said>> {
+    let round = (-0.5 * TAU, 0.5 * TAU);
+    read_on(ovals, [round; 2], lift, middle, band, swap)
+}
+
+/// [`read`], each on the span that runs from the one angle to the other about
+/// its place at the origin.
+fn read_on<T: StoresFoot>(
+    ovals: &[Oval; 2],
+    runs: [(f64, f64); 2],
+    lift: impl geom_core::lift::Lift<f64, T> + Copy,
+    middle: &impl Fn(T) -> f64,
+    band: Band,
+    swap: bool,
+) -> Option<Vec<Said>> {
     let curves = ovals.map(|o| o.curve());
-    let sides = curves.each_ref().map(|c| {
+    let sides = [0, 1].map(|i| {
+        let (c, (from, to)) = (&curves[i], runs[i]);
         let at = nearest(c, Point3::new(0.0, 0.0, 0.0));
-        let (t0, t1) = (at - 0.5 * TAU, at + 0.5 * TAU);
-        (c.fixture_at(lift), (T::from_f64(t0), T::from_f64(t1)))
+        let span = (T::from_f64(at + from), T::from_f64(at + to));
+        (c.fixture_at(lift), span)
     });
     let [x, y] = sides.each_ref().map(|(c, run)| Span::new(c, *run));
     let met = if swap {
@@ -356,6 +371,49 @@ fn an_arc_ends_as_far_off_as_its_curve_gets() {
             past[0].at[0] = 0.8 * eps - 0.55 * e;
             assert!((past[0].at[0] - past[1].at[0] - 1.01 * e).abs() < 1e-3 * e);
             assert_eq!(judge(&past, eps, &plain), 1);
+        }
+    }
+}
+
+/// **An arc is named about its touch on a long span too**: an ellipse or a
+/// circle, and a circle outside it or inside, each held on six radians of
+/// itself that start, or stop, a quarter of a radian from the touch, on its own
+/// turn and on others. Red, by the two circles, where an arc is left on the
+/// turn that it was solved on.
+#[test]
+fn an_arc_by_the_end_of_a_long_span_is_about_its_touch() {
+    let (eps, a) = (1e-9, 1.0_f64);
+    let same = geom_core::lift::Stated(|x: f64| x);
+    let near = [(-0.25, 5.75), (-5.75, 0.25)];
+    let on = |(from, to): (f64, f64), turns: f64| (from + turns * TAU, to + turns * TAU);
+    let places = [0.0, 0.1, 1.4, 3.0, 3.3, 5.0, 6.2_f64];
+    let ovals = places
+        .iter()
+        .flat_map(|&at| [0.5, 1.0_f64].map(|b| (at, b)));
+    for (i, (at, b)) in ovals.enumerate() {
+        // The ellipse's place at `at` is the origin, its outward normal up.
+        let (sin, cos) = at.sin_cos();
+        let size = (cos / a).hypot(sin / b);
+        let [u, v] = [sin / (b * size), cos / (a * size)];
+        let long = Oval {
+            at: [-(u * a * cos - v * b * sin), -(v * a * cos + u * b * sin)],
+            along: [u, v],
+            axes: (a, b),
+            left: i % 4 < 2,
+        };
+        for r in [0.3, -0.1_f64] {
+            let round = Oval {
+                at: [0.0, r],
+                along: [1.0, 0.0],
+                axes: (r.abs(), r.abs()),
+                left: true,
+            };
+            for (x, y, turns) in [(0, 0, 0.0), (0, 1, 1.0), (1, 0, -2.0), (1, 1, 0.0)] {
+                let runs = [on(near[x], turns), on(near[y], -turns)];
+                let read = |ovals: &_, band, swap| read_on(ovals, runs, same, &|t| t, band, swap);
+                let touches = judge(&[long, round], eps, &read);
+                assert_eq!(touches, 1, "at {at}, {r}, {runs:?}");
+            }
         }
     }
 }
