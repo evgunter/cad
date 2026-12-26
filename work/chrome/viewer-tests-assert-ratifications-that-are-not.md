@@ -2,11 +2,13 @@
 id: viewer-tests-assert-ratifications-that-are-not
 kind: issue
 title: Viewer test docs call something ratified that no ratified clause decides, and the README's ratif lines are unverdicted
-status: dispatched
+status: closed
 opened: 2026-09-24
 priority: P3
 cost: E
 branch: embedsmooth/quick-chromedocs
+closed: 2026-12-26
+pr: 11445
 ---
 
 Found by VNEWS's census,
@@ -56,3 +58,12 @@ unverdicted: `grep -niI ratif crates/viewer/README.md`, sorted by the
 census's test (find the clause, then the commit).
 
 Moved from VDOC to CHROME on 2026-11-20, by `git mv`, when VDOC merged into CHROME: VDOC held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CHROME carries.
+
+## Closed
+
+The README half has no member left. `grep -niI ratif
+crates/viewer/README.md` finds nothing: the rewrite at `05fadff1e8a`
+(2026-12-23) took every such line out. The three test-file fixes above
+still stand. One of them, on the checks badge in `frame_policy.rs`, cited
+a README sentence that the same rewrite removed, and now cites
+`frame::Affordance::Opens`, where the argument is written.

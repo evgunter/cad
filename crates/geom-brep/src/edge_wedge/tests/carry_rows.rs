@@ -540,3 +540,103 @@ fn a_narrow_box_about_a_smooth_seam_answers_as_every_member() {
     assert!(tally.answered + tally.open > 0, "{tally:?}");
     tally.answers_alike("a smooth seam", 0);
 }
+
+/// A flat spline floor in the unit circle, walked round at `n` phases, the seam
+/// of its own edge `seam` round: against a cylinder, or against a ring of tube
+/// `tube` about its outer equator, which turns too fast to be carried whole.
+fn rim<T: Decide>(
+    (n, tube): (u32, Option<f64>),
+    seam: T,
+    (lift, lane): (impl Fn(f64) -> T, impl crate::NurbsLaneOf<T>),
+) -> Option<Convexity> {
+    let floor = flat_square().fixture_at(geom_core::lift::Stated(&lift));
+    let circle = |phase: T| {
+        geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(T::one()),
+            Vec3::new(phase.cos(), phase.sin(), T::zero()),
+        )
+    };
+    let quarter = lift(0.25);
+    let (c, s) = (seam.cos() * quarter, seam.sin() * quarter);
+    let image = crate::Pcurve::free_harmonic(
+        geom_core::Point2::new(lift(0.5), lift(0.5)),
+        geom_core::Vec2::new(c, s),
+        geom_core::Vec2::new(-s, c),
+        geom_core::Vec2::new(T::zero(), T::zero()),
+    );
+    let image = SideImage::along(circle(seam), (T::zero(), T::pi() + T::pi()), image);
+    let (frame, tol) = (
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom_core::Tol::witness(),
+    );
+    let cylinder = match tube {
+        None => Surface::Cylinder {
+            frame,
+            radius: geom::Radius::fixture(T::one(), tol),
+        },
+        Some(r) => Surface::Torus {
+            frame,
+            ring: geom::RingTorus::fixture(lift(1.0 - r), lift(r), tol),
+        },
+    };
+    let round = circle(T::zero());
+    let [floor, cylinder] = [&floor, &cylinder].map(|surface| crate::SideFace {
+        surface,
+        sense: crate::FaceSense::ALONG,
+    });
+    let phases = core::num::NonZeroU32::new(n).unwrap();
+    let walk = WedgeWalk::around_circle(floor, cylinder, &round, phases)
+        .on_charts(Some(image), None)
+        .bounded_by(Some(lane));
+    let reach = crate::ReachBounds::exact(fixture_lever(T::one()));
+    crease(edge_wedge_over(&walk, reach, band()))
+}
+
+/// **A rim reads wherever its face's own seam stands**: at each of these seams
+/// a phase of the walk is a crest or a trough of the face's image, whose value
+/// there is a rounding past the amplitude, and the box of that one point was
+/// empty. Red where such a box is.
+#[test]
+fn a_rim_whose_phase_is_a_crest_of_its_image_reads() {
+    for (n, seam) in [
+        (5, 1.6421281798666925),
+        (8, 1.0805176124166826),
+        (32, 0.28415440310417067),
+    ] {
+        assert!(rim((n, None), seam, plain()).is_some(), "{n} at {seam}");
+    }
+}
+
+/// **A closed rim's box answers as every member does**, over where its face's
+/// own seam stands: on a phase, on a middle that a halving reads, and off both;
+/// and at a number it reads at every seam. Red as the row above.
+#[test]
+fn a_box_of_a_rims_seam_answers_as_every_member() {
+    let tol = geom_core::Tol::witness();
+    let mut rng = test_utils::fuzz::start("a rim's seam");
+    for (n, tube) in [(3, None), (5, None), (9, Some(0.2)), (9, Some(0.4))] {
+        let step = core::f64::consts::TAU / f64::from(n);
+        let mut tally = Tally::default();
+        for k in [1.0, 1.5, 1.0 + rng.unit()] {
+            for half in [0.5, 20.0, 1e4, 1e6].map(|h| h * tol.eps()) {
+                let at = k * step;
+                trial(
+                    &mut tally,
+                    (half, tol),
+                    |x| boxed(at, half, x, |seam| rim((n, tube), seam, over_boxes())),
+                    |x| rim((n, tube), at + x, plain()),
+                    || format!("a rim of {n}, tube {tube:?}, its seam at {at} ± {half:e}"),
+                );
+            }
+        }
+        println!("{n} {tube:?}: {tally:?}");
+        tally.holds(&format!("{n} {tube:?} {}", test_utils::fuzz::replay()), 6);
+        for _ in 0..test_utils::fuzz::scaled(100) {
+            let seam = rng.range(0.0, core::f64::consts::TAU);
+            let read = rim((n, tube), seam, plain());
+            assert!(read.is_some(), "a rim of {n}, tube {tube:?}, at {seam}");
+        }
+    }
+}

@@ -31,3 +31,27 @@ Ev, on PR 5913 (2026-10-28, 1b), asked how this case differs from the coplanar f
 The ladder reads spline carriers: at least a degree-1 net whose control points are coplanar, and ideally two spline carriers that are one surface. The join then merges the slabs. Flip the pinned row, and re-baseline the slab names that merge.
 
 Filed by the TESS orchestrator.
+
+
+## Read 2026-12-26 (nothing run)
+
+Half of "Owed" is there now. Two spline faces no longer read
+`PairUnread::OutsideInventory`; that is a spline beside a face that is not
+one. `carrier_pair/verdict.rs` `spline_pair` reads the pair on its nets
+(`geom_brep::one_net::one_surface`) and answers `PairVerdict::One`,
+`NoOneRecord` or `NetsUndecided`.
+
+It does not reach this row's witness. `one_surface` asks for one map of the
+parameters that carries one whole net to the other within the band's zero.
+Two slabs of one wall are different patches of one plane, so no such map
+fits, and each has corners off the other's patch: the answer is likely
+`NoOneRecord`, whose `relation()` is `None`. The pinned row
+(`the_output_stage_merge_keeps_every_slab_wall`) still expects no merge.
+Its doc's reason, "the carrier ladder cannot read a spline carrier", is out
+of date.
+
+So what is left is a reading of the surface that a patch lies on, first a
+net whose control points are coplanar, as a plane. `face_plane`
+(`face_normal.rs`) answers for `Surface::Plane` only. The same reading is
+what the two-section loft's flat wall needs beside a real plane, which is
+still `OutsideInventory`.
