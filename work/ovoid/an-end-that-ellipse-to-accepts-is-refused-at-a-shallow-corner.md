@@ -30,6 +30,9 @@ All 117 are on ellipses whose axes are 100 and 1,000 to 1. The refusal is
 `MeetingUndecided` or `MeetingUnread` near the band's edge and `NonSimple` past it. The
 piece that the two enclose between the corner and the crossing is less than ε deep.
 
+The refusal tells the way out, to put the corner exactly on both curves, and each of
+the 117 validates so. `ellipse_to`'s own docs say that such an end may still refuse.
+
 It is the rule that `seg` has for a line and a circle, and the reader before it
 accepted loops that cross in earnest, so the rule stands. What is owed is on the door's
 side.

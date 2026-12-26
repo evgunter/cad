@@ -1622,8 +1622,10 @@ class Stretched(Generic[_T]):
     """`Stretched(c, along, factor, winding, p)` — `ellipse_to`'s spec:
     the circle about `c` through the tip, stretched by `factor` along
     `along`, a direction of any length, ending at `p`. `p` must lie on that ellipse, and
-    is checked, never moved. A factor whose ellipse the tolerance reads
-    as a circle refuses: `arc_to` writes one."""
+    is checked, never moved. One that passes slightly off it can still
+    refuse at validation, where the next leg leaves at a shallow angle. A
+    factor whose ellipse the tolerance reads as a circle refuses: `arc_to`
+    writes one."""
 
     def __init__(
         self,

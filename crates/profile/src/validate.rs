@@ -282,6 +282,22 @@ use crate::{
     Stride,
 };
 
+/// **The way out where two segments that share a corner meet again beside
+/// it**: the corner, up to ε off one of the two curves, puts their crossing
+/// that far from it over the angle they meet at, which at a shallow angle is
+/// past the band. On both curves it is the crossing. Empty where the two
+/// can share no corner. A segment does not say how many its loop has, so the
+/// first and any later one may be neighbours, and the words are conditional.
+fn corner_recourse(first: SegmentRef, second: SegmentRef) -> &'static str {
+    let (a, b) = (first.segment_index, second.segment_index);
+    let may_share = a.abs_diff(b) == 1 || a.min(b) == 0;
+    if first.loop_index == second.loop_index && a != b && may_share {
+        ". If they share a corner and this is beside it, put that corner exactly on both curves"
+    } else {
+        ""
+    }
+}
+
 /// Identifies a segment of the *input* profile: `segment_index` k is the
 /// segment from vertex k to vertex k+1 (mod n) of loop `loop_index`, in
 /// the input's own ordering (errors always reference input indices —
@@ -1061,18 +1077,24 @@ impl fmt::Display for ProfileError {
                 source,
             } => write!(
                 f,
-                "{}",
+                "{}{}",
                 source.undecided(
                     format_args!("whether {first} and {second} meet"),
                     MEET_ENDING.end(source)
-                )
+                ),
+                corner_recourse(*first, *second)
             ),
             Self::MeetingUnread { first, second, why } => write!(
                 f,
                 "how {first} and {second} meet was not read, which says nothing about the \
-                 profile: {}. {}",
+                 profile: {}. {}{}",
                 why.sentence(),
-                why.recourse()
+                why.recourse(),
+                if why.is_defect() {
+                    ""
+                } else {
+                    corner_recourse(*first, *second)
+                }
             ),
             Self::EllipseContainmentUnbuilt {
                 loop_index,
@@ -1089,7 +1111,11 @@ impl fmt::Display for ProfileError {
                 kind,
             } => write!(
                 f,
-                "profile is not simple: {kind} between {first} and {second}"
+                "profile is not simple: {kind} between {first} and {second}{}",
+                match kind {
+                    ContactKind::Crossing => corner_recourse(*first, *second),
+                    ContactKind::Touch | ContactKind::Overlap => "",
+                }
             ),
             Self::TangentialContact { first, second } => write!(
                 f,

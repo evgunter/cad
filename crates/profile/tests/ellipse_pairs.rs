@@ -970,7 +970,7 @@ fn a_joint_the_reader_cannot_say_more_of_is_unread() {
             assert_eq!(*why, PairUnread::Kind, "{what}");
             let said = refused.to_string();
             assert!(
-                said.contains("clearly part") && said.ends_with("tighten the tolerance"),
+                said.contains("clearly part") && said.contains("tighten the tolerance"),
                 "{said}"
             );
         }

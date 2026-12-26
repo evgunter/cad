@@ -1104,6 +1104,21 @@ fn an_accepted_end_is_accepted_by_validation() {
                     );
                     let what = format!("{a} by {b}, at {t}, {off} eps off: {got:?}");
                     assert!(got.is_ok() || (past && another), "{what}");
+                    // The refusal's way out, which holds: the corner on the arc.
+                    if let Err(refused) = got {
+                        let said = refused.to_string();
+                        assert!(
+                            said.ends_with("put that corner exactly on both curves"),
+                            "{said}"
+                        );
+                        let on = on(O, (a, b), t);
+                        let fixed = Open
+                            .at(from)
+                            .ellipse_to(oval(O, (a, b), ArcSweep::Ccw, on), tol())
+                            .and_then(|t| t.line_to(Start, tol()))
+                            .expect("an end on the ellipse");
+                        validates(&fixed.loop_, &what);
+                    }
                     held += 1;
                 }
             }

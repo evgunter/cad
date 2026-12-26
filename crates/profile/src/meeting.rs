@@ -62,6 +62,11 @@ impl PairUnread {
         }
     }
 
+    /// Whether the kernel is at fault, and no drawing is.
+    pub(crate) fn is_defect(&self) -> bool {
+        matches!(self, Self::Span(_) | Self::Fault { .. })
+    }
+
     /// How the refusal ends. A reading that did not settle is of two
     /// segments near each other for the tolerance, so parting them or a
     /// tighter tolerance settles it. A looser one puts them in the band.
