@@ -3000,7 +3000,7 @@ fn line_beside_conic<T: geom::StoresFoot>(
             for theta in range.roots() {
                 roots.extend(place(theta, Root::Unread)?);
             }
-            return Ok(Pose::Generic(not_at_the_found(roots, known, band)));
+            return Ok(Pose::Generic(roots));
         }
     };
     Ok(match harmonic {
@@ -3626,7 +3626,7 @@ fn conics_in_one_plane<T: geom::StoresFoot>(
             let found = coplanar_ellipses(a, (ka, kb), planes, &place, band)?;
             Ok(match (planes, found) {
                 (Coplanarity::Given, Pose::Generic(roots)) => {
-                    Pose::Generic(not_at_the_found(roots, known, band))
+                    Pose::Generic(roots)
                 }
                 (_, pose) => pose,
             })
@@ -3947,7 +3947,7 @@ fn coplanar_circles<T: Decide>(
         }
         Owed::Other(_) | Owed::Across => {
             let roots = [ahead, behind].map(|root| place(root, Root::Unread));
-            return Ok(Pose::Generic(not_at_the_found(roots.into(), known, band)));
+            return Ok(Pose::Generic(roots.into()));
         }
     };
     Ok(match harmonic {
@@ -4091,37 +4091,6 @@ fn cut_deep<T: Decide>(
     });
     (!cut.iter().all(|&(at_the_touch, _)| at_the_touch))
         .then(|| cut.map(|(_, at)| place(at, Root::Unread)))
-}
-
-/// **The roots that no found meeting accounts for**, of a pair given in one plane
-/// (module docs, "A root at a found meeting"): a meeting accounts for the root
-/// nearest it, unless that is decided to be past the band of it as a point. A
-/// nearest that is not decided is none, and a touch is no root.
-fn not_at_the_found<T: Decide>(
-    mut roots: Vec<Candidate<T>>,
-    known: &[Candidate<T>],
-    band: Band,
-) -> Vec<Candidate<T>> {
-    for found in known {
-        let far = |c: &Candidate<T>| (c.point - found.point).norm();
-        let nearer = |k: usize, l: usize| {
-            first_road(Sign::Negative, || {
-                let (k, l) = (far(&roots[k]), far(&roots[l]));
-                geom_core::k_stats::param_order(EdgePairPose::RootSide, k, l)
-                    .map_err(geom_core::Escalation::erased)
-            })
-        };
-        let nearest = (0..roots.len()).find(|&k| {
-            !matches!(roots[k].root, Root::Contact(_))
-                && (0..roots.len()).all(|l| l == k || nearer(k, l))
-        });
-        if let Some(k) = nearest
-            && super::ringed_by([found.point], roots[k].point, band).ringed
-        {
-            roots.remove(k);
-        }
-    }
-    roots
 }
 
 /// **Two ellipses in one plane** (module docs): the first's level on
