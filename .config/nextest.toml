@@ -1428,6 +1428,9 @@ failure-output = "immediate-final"
 #    5.8 s   geom-brep curve_pair::either_way_rows::a_box_with_nothing_open_records_as_its_members_by_either_way
 #    1.7 s   geom-brep curve_pair::either_way_rows::a_turned_rim_and_its_meridian_leave_one_record_by_either_way
 #    0.25 s  geom::all r2_turn_probes::turn_defect_speeds_bound_the_speed_on_the_true_defect_at_f64_and_interval
+# The walk past a shared end, over boxes (this box, dev, opt 1):
+#    2.3 s   geom-brep curve_pair::beside_box_rows::the_walk_past_a_shared_end_stops_at_its_floor_over_a_box
+#    1.6 s   geom-brep curve_pair::beside_box_rows::the_walk_past_a_shared_end_shows_a_pair_apart_over_a_box
 #    0.25 s  sweep::all curved_mergedoor::floating_and_mid_bore_pegs_ship_honest_with_their_period_closures
 #    0.26 s  sweep::all fillet_h7_transverse_cap::an_oblique_cap_cuts_the_ruled_band_off_in_an_ellipse
 # The same rule by a module name: GERM U4c (PR 7818) opens
@@ -5611,6 +5614,7 @@ not (
   (binary_id(topo::all) & test(=a_seamless_pipe_cut_by_an_oblique_plane_measures::the_mitre_folded_back_through_the_wall_is_told_it_crosses)) |
   (binary_id(topo::all) & test(=props_sphere_cap_door::a_pole_a_hair_either_side_of_a_tilted_rim_is_read_at_both_scalars)) |
   (binary_id(geom-brep) & test(=curve_pair::walk::tests::a_held_window_at_a_crease_reads_each_spans_own_half_tangent)) |
+  (binary_id(geom-brep) & (test(=curve_pair::beside_box_rows::the_walk_past_a_shared_end_stops_at_its_floor_over_a_box) | test(=curve_pair::beside_box_rows::the_walk_past_a_shared_end_shows_a_pair_apart_over_a_box))) |
   (binary_id(geom-brep) & test(=curve_pair::walk::tests::a_held_window_reads_each_end_on_its_own_spans_side)) |
   (binary_id(geom-brep) & test(=curve_pair::walk::tests::a_held_window_reads_the_curvature_of_its_own_side)) |
   (binary_id(geom-brep) & test(=curve_pair::walk::tests::a_held_window_with_a_gap_reaches_its_overlap)) |
