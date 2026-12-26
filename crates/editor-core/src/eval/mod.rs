@@ -10861,6 +10861,7 @@ fn rebuild_read<T: topo::AtRestPolicy + Decide>(
 fn verb_tag(verb: profile::Verb) -> u8 {
     use profile::Verb as V;
     match verb {
+        V::Start => 48,
         V::At => 10,
         V::Angle => 12,
         V::Toward => 13,
@@ -11053,7 +11054,7 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
     }
     h.write_tag(verb_tag(step.verb()));
     match step {
-        Step::At(p) | Step::FarEndTo(p) => {
+        Step::Start(p) | Step::At(p) | Step::FarEndTo(p) => {
             f(h, p.x);
             f(h, p.y);
         }
@@ -11214,7 +11215,7 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
         }
     }
     match step {
-        Step::At(p) | Step::FarEndTo(p) => pt(h, p),
+        Step::Start(p) | Step::At(p) | Step::FarEndTo(p) => pt(h, p),
         Step::Angle(v) | Step::Turn(v) | Step::Line(v) | Step::LineToCoordinate { at: v, .. } => {
             f(h, v)
         }
