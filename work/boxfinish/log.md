@@ -7508,3 +7508,32 @@ answers at `f64` at the least tolerance, against main.
   PR 11700, after that merges.
 - **PR 11671's review, first findings:** `Meeting::point` is within the band of both curves and not
   on the first; the sentence changes, and each reader is looked at once.
+
+## 2026-12-26 (19:35Z)
+
+- **Merged**: PR 11700 (the check of a held value derives beside it in a
+  scope that gives its names back) and PR 11702 (a walk past two edges'
+  shared end cuts its pieces at shares and stops at its floor).
+- **A loft cut level over a box** ran out of memory because of one sum.
+  `pcurve_cache::seam_envelope` adds how far the span leaves the domain,
+  zero by value and not by form, to a hull that is zero by form and wide
+  by value, and the sum is shown zero by neither. The cure asks first
+  whether the domain covers the span, and adds nothing where it does. It
+  certifies no loft by itself: a plane is still not marched against a
+  spline wall over a box.
+- **PR 11301** (a tangent arc's half angle) was reviewed: no MAJOR, but
+  its spelling is wider than main's on ordinary families. Decided:
+  √(1 + t²) with t the ratio of the two lengths, which loses no width. A
+  new spelling of a construction is measured for its width on ordinary
+  families, and not only on the document that it cures.
+- **PR 11671** (where two curves meet, over a box) was reviewed: two
+  MAJORs. A step at a point-valued place was taken for exact where the
+  curve turned about it (cured: the scalar is asked whether it is a
+  point). And the promise that the place is on the first curve is false at
+  the second curve's end: it is within the band of both.
+- **PR 11685** (an edge's end near a parting rim) was reviewed: no MAJOR,
+  nothing lost over some 10,000 operations. The side that it keeps for an
+  end on the rim guards nothing and goes.
+- **PR 11693** (face names) lands before the ring stack (PRs 11156, 11167,
+  11263): together they lose nothing on the wedge series, and over a box
+  it refuses nothing that main certifies.
