@@ -266,3 +266,49 @@ fn a_bit_floating_in_what_a_corner_fills_is_read() {
         (-0.761562, -0.788941, 1.016291),
     );
 }
+
+/// **A band beside a round rim stops at the other wall of a corner that
+/// points out**: two bosses that mirror one another across a gap of a tenth,
+/// each with a sharp corner of a straight side and an arc on it, their tops
+/// rounded at 0.191. Run on square to its edge alone, a band at such a corner
+/// goes through the air to the other boss.
+#[test]
+fn a_boss_beside_a_corner_that_points_out_is_clear() {
+    let boss: Outline = vec![
+        (0.148332, 0.86992, 0.0),
+        (-0.636582, 0.278065, 0.399182),
+        (0.639445, -0.702153, -0.404746),
+    ];
+    let reach = 1.384992;
+    let twin = super::band_round_turn::mirrored(&boss)
+        .into_iter()
+        .map(|(x, y, q)| (x + reach, y, q))
+        .collect::<Outline>();
+    let block = at_rest(
+        &prism::<f64>(&square(0.7, 0.0, 4.0), at_height(-0.5), 1.0),
+        tol(),
+    );
+    let body = [&boss, &twin].into_iter().fold(block, |body, o| {
+        let boss = at_rest(&prism::<f64>(o, at_height(0.2), 0.8), tol());
+        let made = topo::boolean::union(&body, &boss, tol()).unwrap();
+        at_rest(&made.body().expect("a body").body, tol())
+    });
+    let tops = edges_where(&body, |p| (p.z - 1.0).abs() < 1e-9);
+    assert_eq!(tops.len(), 6, "FIXTURE: both tops");
+    let out = Verb::Fillet
+        .apply::<f64>(&body, &tops, 0.191)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let alone = Plate.body(&boss);
+    let one = Verb::Fillet
+        .apply::<f64>(&alone, &rim(&alone, &boss), 0.191)
+        .expect("one alone");
+    let moved = |a: &AtRestBody<f64>, b: &AtRestBody<f64>| {
+        let ((v0, w0), (v1, w1)) = (volume::<f64>(a), volume::<f64>(b));
+        (v0 - v1, w0 + w1)
+    };
+    let ((both, w), (single, u)) = (moved(&body, &out.body), moved(&alone, &one.body));
+    assert!(
+        (both - 2.0 * single).abs() <= w + 2.0 * u + 1e-12,
+        "{both}, not twice {single}"
+    );
+}
