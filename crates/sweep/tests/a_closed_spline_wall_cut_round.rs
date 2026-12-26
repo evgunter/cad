@@ -46,12 +46,13 @@ impl Walled {
     }
 }
 
-/// `body` holds `want`, and its mesh is closed and holds it too.
+/// `body` holds `want`, read to a litre or better (the brick beside a
+/// wall has 160 m² to read), and its mesh is closed and holds it too.
 fn holds(what: &str, body: &AtRestBody<f64>, want: f64) {
     let read = volume_at(what, body, tol(), 1e-5);
     let off = (read.volume - want).abs();
     assert!(
-        off <= read.volume_pad + 1e-13 && read.volume_pad < 1e-4,
+        off <= read.volume_pad + 1e-13 && read.volume_pad < 1e-3,
         "{what}: {} to {:e}, not {want}",
         read.volume,
         read.volume_pad
