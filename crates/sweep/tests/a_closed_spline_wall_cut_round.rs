@@ -150,7 +150,7 @@ fn half_spaces(wall: &Walled) {
 /// **A slab taken out leaves two pieces, and kept is the middle.**
 fn slab(wall: &Walled) {
     let (lo, hi) = (0.35, 0.6);
-    let partner = sweep::test_support::brick((-3.0, 3.0), (-3.0, 3.0), (lo, hi), tol());
+    let partner = sweep::test_support::brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (lo, hi), tol());
     let partner = finished("the slab", partner, tol());
     let middle = wall.below(hi) - wall.below(lo);
     for (what, got, want) in [
