@@ -8,6 +8,7 @@ priority: P1
 cost: M
 branch: reads/chord-and-piece
 closed: 2026-12-26
+pr: 11503
 ---
 
 ## Finding
