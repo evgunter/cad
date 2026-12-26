@@ -41,7 +41,7 @@ use geom_core::Point3;
 use geom_core::Tol;
 use profile::{Profile, SketchPlane};
 use sweep::ExtrudeSide;
-use sweep::{Section, loft_body};
+use sweep::Section;
 use topo::{MassMeasurement, Stop};
 
 /// The resolution this row reads at, as a multiple of ε: the pinned
@@ -88,7 +88,7 @@ fn blade(n: usize, v_degree: usize) -> sweep::Lofted<f64> {
             ))
         })
         .collect();
-    loft_body::<f64>(
+    sweep::test_support::loft_body_on_nets::<f64>(
         &sections,
         &places,
         &sweep::LoftMatch::InOrder,

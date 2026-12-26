@@ -53,7 +53,8 @@ fn wall_bits<
     wall_values(lofted, |x| x.value_channel().to_bits())
 }
 
-/// Every wall pole and weight of a loft, in face order, through `f`.
+/// Every value of a loft's walls in face order, through `f`: a net's
+/// poles and weights, a plane's frame.
 fn wall_values<
     T: topo::AtRestPolicy + geom_core::spline::SpanLocate,
     R,
@@ -83,7 +84,12 @@ fn wall_values<
                     .chain(n.weights().iter().copied())
                     .map(&f)
                     .collect::<Vec<_>>(),
-                other => panic!("a lofted wall is a NURBS surface, got {other:?}"),
+                Surface::Plane { frame } => {
+                    let o = frame.origin();
+                    let (n, u) = (frame.axis(), frame.u_ref());
+                    [o.x, o.y, o.z, n.x, n.y, n.z, u.x, u.y, u.z].map(&f).into()
+                }
+                other => panic!("a lofted wall is a plane or a NURBS surface, got {other:?}"),
             }
         })
         .collect()
@@ -112,9 +118,9 @@ fn at_f64_loft_profiles_is_loft_body() {
 }
 
 /// At `Dual64` the walls are the `f64` walls on the value channel, and
-/// a seeded section vertex moves the poles it sits under: the upper
-/// section's right corner is `r`, so the wall poles at `x = r` carry
-/// `∂x/∂r = 1`.
+/// a seeded section vertex moves the corners it is: the upper section's
+/// right corner is `r`, so the vertices at `x = r` carry `∂x/∂r = 1`,
+/// and the planes through them turn with it.
 #[test]
 fn at_dual_a_seeded_section_value_rides_into_the_walls() {
     let c = Dual64::constant;
@@ -132,15 +138,21 @@ fn at_dual_a_seeded_section_value_rides_into_the_walls() {
     )
     .expect("the f64 sections loft");
     assert_eq!(wall_bits(&lofted), wall_bits(&nominal));
-    let seeded: Vec<f64> = wall_values(&lofted, |x| x)
-        .into_iter()
+    let seeded: Vec<f64> = lofted
+        .body
+        .points()
+        .map(|(_, p)| p.x)
         .filter(|x| x.value == 1.2)
         .map(|x| x.deriv)
         .collect();
-    assert!(!seeded.is_empty(), "the upper right corner is a wall pole");
+    assert!(!seeded.is_empty(), "the upper right corner is a vertex");
     assert!(
         seeded.iter().all(|d| *d == 1.0),
-        "every pole at the seeded corner moves with it: {seeded:?}"
+        "every vertex at the seeded corner moves with it: {seeded:?}"
+    );
+    assert!(
+        wall_values(&lofted, |x| x).iter().any(|x| x.deriv != 0.0),
+        "a wall through the seeded corner moves with it"
     );
 }
 
@@ -148,6 +160,7 @@ fn at_dual_a_seeded_section_value_rides_into_the_walls() {
 /// enclosure of the `f64` loft its value channel describes.
 #[test]
 fn at_interval_a_point_polygon_lofts_on_its_value_channel() {
+    use geom_core::test_support::RawEnds as _;
     let i = Interval::from_f64;
     let lofted = sweep::test_support::loft_profiles_construction::<Interval>(
         &[
@@ -178,7 +191,14 @@ fn at_interval_a_point_polygon_lofts_on_its_value_channel() {
             .map(|u| Some(*u))
             .collect::<Vec<_>>()
     );
-    assert_eq!(wall_bits(&lofted), wall_bits(&nominal));
+    let (held, sought) = (wall_values(&lofted, |x| x), wall_values(&nominal, |x| x));
+    assert_eq!(held.len(), sought.len(), "the same walls of the same kinds");
+    for (k, (x, want)) in held.iter().zip(sought).enumerate() {
+        assert!(
+            x.lo() - 1e-15 <= want && want <= x.hi() + 1e-15 && x.hi() - x.lo() <= 1e-14,
+            "wall value {k}: {x:?} against {want}"
+        );
+    }
 }
 
 /// At `Interval` a section vertex wider than a point lofts in `T`, and

@@ -1904,7 +1904,9 @@ fn an_arcs_ends_name_the_struts_there_as_drawn() {
 }
 
 /// **A vertex part way along a straight side names the strut that it
-/// gives**, itself and not another of the run.
+/// gives**, itself and not another of the run. The side's walls are one
+/// plane, so one face, `Merged` of the three that the struts part, and each
+/// of the three runs between its own two struts.
 #[test]
 fn vertices_along_a_straight_side_name_their_own_struts() {
     use editor_core::{ProgramStep as S, ProgramTarget as T};
@@ -1924,27 +1926,37 @@ fn vertices_along_a_straight_side_name_their_own_struts() {
     let (doc, a) = drawn(empty("loft-wrap-run"), "Foot", cut);
     let (doc, b) = drawn(doc, "Head", square(4.0));
     let (doc, loft) = insert(doc, lofted(a, b, 5.0, LoftMatch::Wrap));
-    every_part_has_a_name(&doc, loft);
+    let names = every_part_has_a_name(&doc, loft);
     let drawn = steps(&doc, a);
-    let mut seen = Vec::new();
-    for (name, at) in stands(&doc, loft) {
-        if name.kind != editor_core::EntityKind::Vertex {
-            continue;
+    // The drawn step whose start a strut's end faces, `None` at a corner.
+    let vertex = |end: &PartEnd| match end {
+        PartEnd::Facing(_, faces @ LoftFacing::Vertex(_)) => {
+            let editor_core::ProfileEdgeRef::Piece { step, .. } = faces.piece() else {
+                panic!("a drawn piece")
+            };
+            Some(drawn.iter().position(|&s| s == step).unwrap())
         }
-        let Some(RoleSeg::AtFacing(_, faces @ LoftFacing::Vertex(_))) = name.path.last() else {
-            continue;
-        };
-        let editor_core::ProfileEdgeRef::Piece { step, .. } = faces.piece() else {
-            panic!("a drawn piece")
-        };
-        let from = drawn.iter().position(|&s| s == step).unwrap();
-        // On the head, which is half the foot's size: on the foot the
-        // vertex is the drawn one.
-        assert!(at[2] > 1.0, "{name:?} at {at:?}");
-        seen.push((from, (at[0] * 2.0 * 1e6).round() / 1e6));
-    }
-    seen.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    assert_eq!(seen, [(3, -2.0), (5, 1.0)]);
+        _ => None,
+    };
+    let mut sides = names.iter().filter_map(|name| match name.path.as_slice() {
+        [RoleSeg::Merged(of)] if name.kind == editor_core::EntityKind::Face => Some(of),
+        _ => None,
+    });
+    let side = sides.next().expect("the cut side is one face");
+    assert!(sides.next().is_none(), "no other side is cut");
+    let runs: BTreeSet<_> = side
+        .iter()
+        .map(|wall| {
+            let between = wall.path.iter().find_map(|seg| match seg {
+                RoleSeg::Between(from, to) => Some((vertex(from), vertex(to))),
+                _ => None,
+            });
+            between.unwrap_or_else(|| panic!("{wall:?} runs between struts"))
+        })
+        .collect();
+    let want = [(None, Some(3)), (Some(3), Some(5)), (Some(5), None)];
+    assert_eq!(side.len(), 3, "{side:?}");
+    assert_eq!(runs, want.into_iter().collect());
 }
 
 /// **Listing the sections in another order renames nothing**: of two

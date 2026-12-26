@@ -4543,6 +4543,20 @@ fn of_attachment(
     }
 }
 
+/// Whether the attachment gate refused a plane-spline intersection because
+/// the plane's numbers have width at this scalar
+/// ([`geom_brep::PlaneNurbsRefusal::partner_has_width`]). The gate has then
+/// read the carrier on both surfaces, and refused nothing of the edge.
+fn no_certificate_here(cause: &crate::euler::EulerOpError) -> bool {
+    matches!(
+        cause,
+        crate::euler::EulerOpError::DescriptionUncertified {
+            error: geom_brep::CertifyError::PlaneNurbs(refusal),
+            ..
+        } if refusal.partner_has_width()
+    )
+}
+
 /// Describes each worklist edge from its two faces' surfaces
 /// (structural adjacency): definitely transverse ⇒ `Intersection` with
 /// the chord-midpoint witness; definitely smooth ⇒ the must-carry rule
@@ -4550,8 +4564,16 @@ fn of_attachment(
 /// `TangentIntersection` where the surfaces determine the locus, else
 /// the conventional description (D2's split); an undecided reading,
 /// or a seam a corner at one station and smooth at another, refuses
-/// typed. `skipped` is the merge stage's record of the groups
-/// it left unglued. The boolean's minted edges and the merge door's
+/// typed. An edge that rests on a chart of one of its two faces is
+/// certified as it stands, and keeps that description where this scalar
+/// cannot give it another: beside a spline face with no spline lane to
+/// read the dihedral by ([`crate::props::AtRestPolicy::nurbs_lane`],
+/// a dual), or
+/// transverse where the gate read the edge on both faces and holds no
+/// certificate that they cross along it alone ([`no_certificate_here`], an
+/// enclosure). A certificate that is read and fails refuses. `skipped` is
+/// the merge stage's record of the groups it left unglued. The boolean's
+/// minted edges and the merge door's
 /// kept boundaries are both described here, and each door words the
 /// refusal as its own.
 ///
@@ -4595,6 +4617,17 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             |side: crate::readback::EdgeSide| body.proven_face(side.face).expect_described();
         let (surf1, surf2) = (surface_of(sides.plus), surface_of(sides.minus));
         let existing = body.proven_edge(edge).certified().cloned();
+        let rests_on_a_side = existing.as_ref().is_some_and(|c| {
+            matches!(
+                c.description(),
+                geom_brep::EdgeDescription::Chart(c)
+                    if !c.wrap && (c.surface == s1 || c.surface == s2)
+            )
+        });
+        let beside_a_spline = [surf1, surf2].iter().any(|s| s.spline_chart().is_some());
+        if rests_on_a_side && beside_a_spline && T::nurbs_lane().is_none() {
+            continue;
+        }
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
         let reach_read =
@@ -4631,13 +4664,24 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                     ],
                     band,
                 );
-                pass.describe_intersection(
+                let described = pass.describe_intersection(
                     crate::policy_lane::KernelSite::SeamIntersection,
                     edge,
                     drafted,
                     tol,
-                )
-                .map_err(|e| of_attachment(edge, EdgeDescribeFailure::Intersection, carrier, e))?;
+                );
+                match described {
+                    Err(e) if rests_on_a_side && no_certificate_here(&e) => {}
+                    Err(e) => {
+                        return Err(of_attachment(
+                            edge,
+                            EdgeDescribeFailure::Intersection,
+                            carrier,
+                            e,
+                        ));
+                    }
+                    Ok(_) => {}
+                }
             }
             geom_brep::DihedralClass::Smooth => {
                 // F1 (the declared-merge SKIP lane): a SURVIVING

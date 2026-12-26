@@ -625,6 +625,17 @@ impl core::fmt::Display for TubeRefusal {
 }
 
 impl PlaneNurbsRefusal {
+    /// Whether limb 3 had no partner to read: the analytic side's numbers
+    /// have width at the certificate's scalar, so its canonical form is a
+    /// family of surfaces. No number at a point scalar has width, so an
+    /// `f64` lane never answers it. Limbs 1 and 2 are read first, so the
+    /// carrier is on both surfaces, and nothing is refused about the edge.
+    #[must_use]
+    pub fn partner_has_width(&self) -> bool {
+        matches!(self, Self::Unsupported { what }
+            if *what == crate::ssi::certify::CHART_TUBE_PARTNER_INEXACT)
+    }
+
     /// The ending this refusal's decision gives it, read at `at`
     /// ([`Self::decided`], through the one decision table's
     /// [`Decision::ending`]): a check's refused arm by its routing

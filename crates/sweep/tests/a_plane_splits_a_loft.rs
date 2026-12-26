@@ -47,9 +47,15 @@ struct Loft {
     shape: Shape,
     radii: [f64; 3],
     degree: usize,
+    /// Whether a flat wall keeps its net, for the split's spline arms.
+    nets: bool,
 }
 
 impl Loft {
+    const fn on_nets(self) -> Self {
+        Self { nets: true, ..self }
+    }
+
     fn body(self) -> AtRestBody<f64> {
         let station = |(i, &r): (usize, &f64)| -> Section {
             let square = |half: f64, turn: f64| {
@@ -76,16 +82,25 @@ impl Loft {
             loops
         };
         let sections: Vec<Section> = self.radii.iter().enumerate().map(station).collect();
-        let body = sweep::loft_body::<f64>(
-            &sections,
-            &stacked_at(&[0.0, 1.0, 2.0]),
-            &sweep::LoftMatch::InOrder,
-            self.degree,
-            tol(),
-        )
-        .expect("the loft builds")
-        .body
-        .into_body();
+        let places = stacked_at(&[0.0, 1.0, 2.0]);
+        let built = if self.nets {
+            sweep::test_support::loft_body_on_nets::<f64>(
+                &sections,
+                &places,
+                &sweep::LoftMatch::InOrder,
+                self.degree,
+                tol(),
+            )
+        } else {
+            sweep::loft_body::<f64>(
+                &sections,
+                &places,
+                &sweep::LoftMatch::InOrder,
+                self.degree,
+                tol(),
+            )
+        };
+        let body = built.expect("the loft builds").body.into_body();
         finished("the loft", body, tol())
     }
 
@@ -261,11 +276,13 @@ const BARREL: Loft = Loft {
     shape: Shape::Square(0.0),
     radii: BELLY,
     degree: 2,
+    nets: false,
 };
 const FRUSTA: Loft = Loft {
     shape: Shape::Square(0.0),
     radii: BELLY,
     degree: 1,
+    nets: false,
 };
 const PINCHED: Loft = Loft {
     radii: WAIST,
@@ -280,16 +297,19 @@ const ROUND: Loft = Loft {
     shape: Shape::Round,
     radii: BELLY,
     degree: 2,
+    nets: false,
 };
 const HOLLOW: Loft = Loft {
     shape: Shape::Hollow,
     radii: BELLY,
     degree: 2,
+    nets: false,
 };
 const TWISTED: Loft = Loft {
     shape: Shape::Square(0.3),
     radii: BELLY,
     degree: 2,
+    nets: false,
 };
 
 /// The bits of every spline wall's control net, and of every spline edge's
@@ -567,11 +587,13 @@ fn a_barrel_cut_on_a_lean_is_two_halves() {
 /// in, which the plane holds and no chord is minted beside.
 #[test]
 fn two_frusta_cut_across_along_and_at_their_ring_are_two_halves() {
-    for plane in [ACROSS, ALONG] {
-        halves(FRUSTA, plane);
-    }
-    for half in halves(FRUSTA, AT_THE_RING) {
-        assert_eq!(half.faces().count(), 6, "a frustum");
+    for loft in [FRUSTA, FRUSTA.on_nets()] {
+        for plane in [ACROSS, ALONG] {
+            halves(loft, plane);
+        }
+        for half in halves(loft, AT_THE_RING) {
+            assert_eq!(half.faces().count(), 6, "a frustum");
+        }
     }
 }
 
@@ -589,11 +611,13 @@ fn two_frusta_cut_across_along_and_at_their_ring_are_two_halves() {
 fn a_plane_holding_a_ring_edge_cuts_or_only_touches() {
     let x = Vec3::new(1.0, 0.0, 0.0);
     let at_the_ring = (Point3::new(1.0, 0.0, 0.0), x);
-    halves(NARROWING, at_the_ring);
-    let touched = split(&FRUSTA.body(), (Point3::new(1.4, 0.0, 0.0), x)).unwrap();
-    assert!(touched.above.body().is_none() && touched.below.body().is_some());
-    let [above, below] = halves(PINCHED, at_the_ring);
-    assert_eq!((above.solids().count(), below.solids().count()), (2, 1));
+    for on in [|l: Loft| l, Loft::on_nets] {
+        halves(on(NARROWING), at_the_ring);
+        let touched = split(&on(FRUSTA).body(), (Point3::new(1.4, 0.0, 0.0), x)).unwrap();
+        assert!(touched.above.body().is_none() && touched.below.body().is_some());
+        let [above, below] = halves(on(PINCHED), at_the_ring);
+        assert_eq!((above.solids().count(), below.solids().count()), (2, 1));
+    }
 }
 
 /// **Two pieces that overlap along a spline edge are refused**: the two
@@ -603,7 +627,7 @@ fn a_plane_holding_a_ring_edge_cuts_or_only_touches() {
 #[test]
 fn pieces_that_overlap_along_a_spline_edge_are_refused() {
     let at_the_ring = (Point3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
-    let [pieces, _] = halves(PINCHED, at_the_ring);
+    let [pieces, _] = halves(PINCHED.on_nets(), at_the_ring);
     let mut voided = brick::<f64>((0.0, 3.0), (-3.0, 3.0), (-1.0, 3.0), tol());
     let (solid, _) = voided.solids().next().expect("the block's solid");
     let evidence = topo::VoidEvidence {
@@ -643,6 +667,7 @@ fn pieces_that_overlap_along_a_spline_edge_are_refused() {
 #[test]
 fn a_loft_cut_through_a_corner_is_two_halves() {
     halves(FRUSTA, AT_A_CORNER);
+    halves(FRUSTA.on_nets(), AT_A_CORNER);
     halves(BARREL, AT_A_CORNER);
 }
 
@@ -703,7 +728,7 @@ fn a_half_is_cut_again_across_its_cap() {
 ///   edges (a round loft near its belly), at the wall.
 ///
 /// And one that the boolean cuts: a plane through a notch's inner corner on
-/// a wall, at the finish.
+/// a wall, at the finish. On a plane wall the split cuts it too.
 #[test]
 fn the_cuts_that_refuse_do_so_by_name() {
     let square = BARREL.body();
@@ -731,14 +756,18 @@ fn the_cuts_that_refuse_do_so_by_name() {
         "the section is a loop inside one wall: {:?}",
         got.err()
     );
-    let notch = brick::<f64>((0.3, 3.0), (-3.0, 0.2), (1.5, 3.0), tol());
-    let notched =
-        topo::subtract(&FRUSTA.body(), &finished("the notch", notch, tol()), tol()).unwrap();
-    let notched = &notched.body().unwrap().body;
-    let got = split(
-        notched,
-        (Point3::new(1.2, 0.2, 1.5), Vec3::new(0.2, -1.0, 1.0)),
-    );
+    let through_the_corner = |loft: Loft| {
+        let notch = brick::<f64>((0.3, 3.0), (-3.0, 0.2), (1.5, 3.0), tol());
+        let notched =
+            topo::subtract(&loft.body(), &finished("the notch", notch, tol()), tol()).unwrap();
+        let notched = notched.body().unwrap().body.clone();
+        let got = split(
+            &notched,
+            (Point3::new(1.2, 0.2, 1.5), Vec3::new(0.2, -1.0, 1.0)),
+        );
+        (notched, got)
+    };
+    let (_, got) = through_the_corner(FRUSTA.on_nets());
     assert!(
         matches!(
             got,
@@ -748,6 +777,19 @@ fn the_cuts_that_refuse_do_so_by_name() {
         ),
         "the plane passes the notch's inner corner on the wall, both runs paired: {:?}",
         got.err()
+    );
+    let (whole, got) = through_the_corner(FRUSTA);
+    let got = got.unwrap_or_else(|e| panic!("on a plane wall: {e:?}"));
+    let volume = |body: &AtRestBody<f64>| {
+        topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
+            .expect("the body has a volume")
+            .enclosure
+            .volume
+    };
+    let parts = [&got.above, &got.below].map(|part| volume(part.body().expect("both sides")));
+    assert!(
+        parts[0] > 0.1 && parts[1] > 0.1 && (parts[0] + parts[1] - volume(&whole)).abs() < 1e-7,
+        "{parts:?}"
     );
 }
 

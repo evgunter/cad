@@ -53,3 +53,7 @@ not beside it.
 `crates/sweep/tests/a_loft_wall_runs_from_a_side_to_a_corner.rs`
 (`a_wall_comes_to_a_corner_at_every_scalar`) pins the refusal, so it goes
 red when this lands.
+
+**A loft stores a flat wall as a plane since SECTARMS' `a-lofts-flat-wall-is-stored-as-a-spline`**, so the
+third loft of the table builds at a dual, and the row pins the refusal on nets. What is left is a wall that
+is a net: a piece of a cone from an arc to a corner, and a twisted wall beside a pinned one.

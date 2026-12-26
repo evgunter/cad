@@ -53,6 +53,6 @@ glued.
   and intersection (seen at `x = 0.1` on the square barrel of half widths 1,
   1.25 and 1, with PRs 10300 and 10351 merged in). PRs 10060 and 10298
   change that guard.
-- Two walls of a degree-1 loft that lie in one plane, where neither net
-  reaches over the other
-  (`work/sectarms/a-lofts-flat-wall-is-stored-as-a-spline.md`).
+
+Two walls of a degree-1 loft that lie in one plane are not this row's: the
+loft stores each as that plane, and the merge joins them.

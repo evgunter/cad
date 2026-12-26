@@ -401,7 +401,7 @@ fn a_dual_scalar_refuses_the_spline_seam_re_anchor_by_name() {
         .iter()
         .map(|z| profile::SketchPlane::xy_at(geom_core::Point3::new(0.0, 0.0, *z)))
         .collect::<Vec<_>>();
-    let body = sweep::loft_body::<Dual64>(
+    let body = sweep::test_support::loft_body_on_nets::<Dual64>(
         &sweep::test_support::lift_sections::<Dual64>(&[square(), square()]),
         &sweep::test_support::lift_places::<Dual64>(&places, geom_core::Tol::witness()),
         &sweep::LoftMatch::InOrder,
@@ -833,7 +833,7 @@ fn at_interval_the_prism_moves_by_the_shortcut_and_a_slanted_rim_refuses_by_name
         .map(|z| profile::SketchPlane::xy_at(geom_core::Point3::new(0.0, 0.0, *z)))
         .collect::<Vec<_>>();
     let loft = |turn: f64| {
-        sweep::test_support::loft_body_construction::<Interval>(
+        sweep::test_support::loft_body_on_nets_construction::<Interval>(
             &sweep::test_support::lift_sections::<Interval>(&[square(0.0), square(turn)]),
             &sweep::test_support::lift_places::<Interval>(&places, geom_core::Tol::witness()),
             &sweep::LoftMatch::InOrder,

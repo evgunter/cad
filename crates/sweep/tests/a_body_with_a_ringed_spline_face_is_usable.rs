@@ -12,7 +12,7 @@ use crate::common::approx::{approx_cap, plain, planar_patch, top_face, with_spli
 use geom::Surface;
 use geom_brep::props::{PropsCheck, PropsError};
 use geom_core::{Band, Point3, Tol};
-use sweep::test_support::{finished, loft_prism, lofted_cylinder};
+use sweep::test_support::{finished, loft_prism_on_nets, lofted_cylinder};
 use topo::{
     AtRestBody, BooleanError, BooleanResult, MassPropsError, Settle, SettleVerdict,
     SolidContainment, Stop,
@@ -138,7 +138,7 @@ const OUT: SolidContainment = SolidContainment::Out;
 /// part of its curve.
 #[test]
 fn a_pocketed_flat_wall_is_measured_meshed_and_cut_again() {
-    let prism = finished("the loft prism", loft_prism(tol()), tol());
+    let prism = finished("the loft prism", loft_prism_on_nets(tol()), tol());
     let less = held(
         "prism ∖ brick",
         topo::subtract(
@@ -190,7 +190,7 @@ fn a_pocketed_flat_wall_is_measured_meshed_and_cut_again() {
 /// Red against: a ring whose way round is not decided for being thin.
 #[test]
 fn a_thin_slot_in_a_flat_wall_is_measured() {
-    let prism = finished("the loft prism", loft_prism(tol()), tol());
+    let prism = finished("the loft prism", loft_prism_on_nets(tol()), tol());
     let width = 1e4 * tol().eps();
     held(
         "a slot",

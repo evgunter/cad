@@ -73,9 +73,11 @@
 //!   most 3.3e-16 m.
 //! - trimmed on NURBS: `loft_prism` (walls of degree 1×2) and
 //!   `swept_elbow` (1×3), the described-NURBS lane with its
-//!   hull-derived certificate and its correction;
-//!   `pinned_wedge` and `corner_pinned_through_three`, walls with a
-//!   collapsed side, which the lane walks through its vertex. A
+//!   hull-derived certificate and its correction (two walls of each; the
+//!   other two are planes);
+//!   `corner_pinned_through_three`, walls with a collapsed side, which the
+//!   lane walks through its vertex. `pinned_wedge` is the loft that comes
+//!   out with planes alone. A
 //!   `Surface::Approx` face shares the `Nurbs` dispatch arm and the
 //!   same lane, on its fit, so these rows cover its code path; what no
 //!   fixture in this crate carries is a body that reaches it through
@@ -395,13 +397,13 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
         "wide_barred_wall",
         [0x1db3_e932_f2c5_847b, 0xe7b0_9df8_c210_8a33],
     ),
-    // Re-taken after PR 10790: positions identical, triangles re-chosen or re-ordered.
-    ("loft_prism", [0x734b_4113_6deb_4d66, 0x2083_bf81_d429_20e9]),
-    // δ 0.01 re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
-    // Re-taken after PR 10790: positions identical, triangles re-chosen.
+    // Re-taken when a loft's flat wall became a plane: two of its four walls.
+    ("loft_prism", [0x66cb_34ee_a6ae_5192, 0xef72_3134_a40c_9e30]),
+    // Re-taken when a loft's flat wall became a plane: every wall, so the mesh
+    // is the wedge itself at both δ.
     (
         "pinned_wedge",
-        [0x3b8a_ff1d_7e16_2c9a, 0x9968_6085_4381_e98e],
+        [0x8236_160e_8101_31b1, 0x8236_160e_8101_31b1],
     ),
     // δ 0.01 re-taken after PR 9073 decided the planar chart frame, δ 0.03 after PR 9006's
     // cross form: positions identical, triangles re-chosen or re-ordered.
@@ -410,12 +412,11 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
         "corner_pinned_through_three",
         [0xe0c1_3c3a_13e4_2749, 0x45d0_8688_8b9c_c155],
     ),
-    // Re-taken after PR 9031 tightened the mint invariant: positions within
-    // one rounding (1.1e-16 m), counts and triangles the same, check_mesh passes.
-    // Re-taken after PR 10790: 666 and 259 positions within one rounding (1.1e-16 m), two triangles re-chosen.
+    // Re-taken when a loft's flat wall became a plane: its two walls in the
+    // bend's plane.
     (
         "swept_elbow",
-        [0x98c1_fbab_7a26_8043, 0x3acb_ebec_c79a_65a5],
+        [0x37e5_bb9f_b0c6_8f91, 0x0c23_d382_271a_411b],
     ),
     // Re-taken after PR 10790: positions identical, triangles re-chosen.
     (

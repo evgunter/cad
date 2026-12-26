@@ -1273,6 +1273,20 @@ pub fn swept_elbow_lofted(tol: Tol) -> Lofted<f64> {
     .expect("the curved-path sweep body builds")
 }
 
+/// [`swept_elbow_lofted`] with every wall stored as its net, the two flat
+/// ones in the bend's plane too, for the suites that read a wall's chart.
+pub fn swept_elbow_on_nets(tol: Tol) -> Lofted<f64> {
+    sweep_body_on_nets::<f64>(
+        &elbow_section(),
+        SketchPlane::xy(),
+        &elbow_path(),
+        ELBOW_STATIONS,
+        ELBOW_V_DEGREE,
+        tol,
+    )
+    .expect("the curved-path sweep body builds")
+}
+
 /// [`swept_elbow_lofted`]'s body alone.
 pub fn swept_elbow(tol: Tol) -> Body<f64> {
     swept_elbow_lofted(tol).body.into_body()
@@ -1517,8 +1531,9 @@ pub fn loft_prism_at(zs: &[f64], tol: Tol) -> Body<f64> {
 }
 
 /// **The loft prism**: [`loft_prism_sections`] stacked at [`PRISM_Z`]
-/// and skinned at [`PRISM_V_DEGREE`] — 4 described non-rational NURBS
-/// walls, 2 planar caps, NURBS seam carriers on the 4 wall–wall edges,
+/// and skinned at [`PRISM_V_DEGREE`] — 2 described non-rational NURBS
+/// walls, 2 plane walls (the sides whose corners keep to one plane), 2
+/// planar caps, NURBS seam carriers on the 4 wall–wall edges,
 /// V = 9 m³ exactly (derived in `sweep/tests/m6_loft_body.rs`).
 ///
 /// The corpus's first NURBS-walled body, and the one every downstream
@@ -1528,6 +1543,26 @@ pub fn loft_prism_at(zs: &[f64], tol: Tol) -> Body<f64> {
 /// solid, and were each rebuilding it.
 pub fn loft_prism(tol: Tol) -> Body<f64> {
     loft_prism_at(&PRISM_Z, tol)
+}
+
+/// [`loft_prism_at`] with every wall stored as its net, the two flat ones
+/// too ([`loft_body_on_nets`]).
+pub fn loft_prism_on_nets_at(zs: &[f64], tol: Tol) -> Body<f64> {
+    loft_body_on_nets::<f64>(
+        &loft_prism_sections(),
+        &stacked_at(zs),
+        &crate::LoftMatch::InOrder,
+        PRISM_V_DEGREE,
+        tol,
+    )
+    .expect("the prism's sections skin")
+    .body
+    .into_body()
+}
+
+/// [`loft_prism`] with every wall stored as its net, the two flat ones too.
+pub fn loft_prism_on_nets(tol: Tol) -> Body<f64> {
+    loft_prism_on_nets_at(&PRISM_Z, tol)
 }
 
 /// **A lofted cylinder**: the unit circle as two semicircles (bulge 1)
@@ -3126,9 +3161,49 @@ pub fn loft_body_construction<T: geom_core::Decide + topo::AtRestPolicy>(
         .map(|lofted| completed_loft(lofted, tol))
 }
 
-/// [`loft_body_construction`] matched in order, with no edge read for a
-/// turn: the door to a loft whose walls fold through each other, which
-/// the loft refuses.
+/// **[`crate::loft_body`] with every wall stored as its net, a flat one
+/// too**, finished as the door finishes it. A loft stores a flat wall as a
+/// plane; its net is the same locus in the form the loft keeps where the
+/// kind reads in the band. For the suites whose subject is the general
+/// lane over a net and whose fixture is a flat one.
+///
+/// # Errors
+///
+/// The door's own.
+pub fn loft_body_on_nets<T: geom_core::Decide + topo::AtRestPolicy>(
+    sections: &[crate::skin::Section<impl crate::skin::SectionLoop<T>>],
+    places: &[profile::SketchPlane<T>],
+    matching: &crate::LoftMatch<T>,
+    v_degree: usize,
+    tol: geom_core::Tol,
+) -> Result<crate::Lofted<T>, crate::LoftError> {
+    crate::loft::loft_body_on_nets(sections, places, matching, v_degree, tol)?.leaf(tol)
+}
+
+/// [`loft_body_on_nets`] before its verdict, its rows completed
+/// ([`loft_body_construction`]).
+///
+/// # Errors
+///
+/// The door's own, short of its finish.
+///
+/// # Panics
+///
+/// Where the built body's rows do not complete.
+pub fn loft_body_on_nets_construction<T: geom_core::Decide + topo::AtRestPolicy>(
+    sections: &[crate::skin::Section<impl crate::skin::SectionLoop<T>>],
+    places: &[profile::SketchPlane<T>],
+    matching: &crate::LoftMatch<T>,
+    v_degree: usize,
+    tol: geom_core::Tol,
+) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
+    crate::loft::loft_body_on_nets(sections, places, matching, v_degree, tol)
+        .map(|lofted| completed_loft(lofted, tol))
+}
+
+/// [`loft_body_on_nets_construction`] matched in order, with no edge read
+/// for a turn: the door to a loft whose walls fold through each other,
+/// which the loft refuses.
 ///
 /// # Errors
 ///
@@ -3143,7 +3218,29 @@ pub fn loft_body_unparted<T: geom_core::Decide + topo::AtRestPolicy>(
     v_degree: usize,
     tol: geom_core::Tol,
 ) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
-    crate::loft::loft_body_unparted(sections, places, v_degree, tol)
+    let form = crate::loft::WallForm::Net;
+    crate::loft::loft_body_unparted(sections, places, v_degree, form, tol)
+        .map(|lofted| completed_loft(lofted, tol))
+}
+
+/// [`loft_body_unparted`] with a flat wall stored as its plane, as the loft
+/// stores one.
+///
+/// # Errors
+///
+/// [`loft_body_unparted`]'s.
+///
+/// # Panics
+///
+/// Where the built body's rows do not complete.
+pub fn loft_body_unparted_by_kind<T: geom_core::Decide + topo::AtRestPolicy>(
+    sections: &[crate::skin::Section<impl crate::skin::SectionLoop<T>>],
+    places: &[profile::SketchPlane<T>],
+    v_degree: usize,
+    tol: geom_core::Tol,
+) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
+    let form = crate::loft::WallForm::Kind;
+    crate::loft::loft_body_unparted(sections, places, v_degree, form, tol)
         .map(|lofted| completed_loft(lofted, tol))
 }
 
@@ -3312,6 +3409,24 @@ pub fn sweep_body_construction<T: geom_core::Decide + topo::AtRestPolicy>(
 ) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
     crate::loft::sweep_body_construction(profile, plane, path, stations, v_degree, tol)
         .map(|lofted| completed_loft(lofted, tol))
+}
+
+/// **[`crate::sweep_body`] with every wall stored as its net, a flat one
+/// too** ([`loft_body_on_nets`]'s reasons), finished as the door finishes
+/// it.
+///
+/// # Errors
+///
+/// The door's own.
+pub fn sweep_body_on_nets<T: geom_core::Decide + topo::AtRestPolicy>(
+    profile: &[impl crate::skin::SectionLoop<T>],
+    plane: profile::SketchPlane<T>,
+    path: &geom::NurbsCurve3<f64>,
+    stations: usize,
+    v_degree: usize,
+    tol: geom_core::Tol,
+) -> Result<crate::Lofted<T>, crate::LoftError> {
+    crate::loft::sweep_body_on_nets(profile, plane, path, stations, v_degree, tol)?.leaf(tol)
 }
 
 /// **[`crate::revolve()`] before its finish**: the built body in

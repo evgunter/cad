@@ -251,7 +251,8 @@ fn the_order_of_the_list_moves_nothing() {
 }
 
 /// **A side cut where nothing turns builds the uncut body**: a box, a
-/// hole through it, and a stretch of each cut by struts of its own.
+/// hole through it, and a stretch of each cut by struts of its own. The
+/// stretches of a flat side are one plane, so the loft leaves one face there.
 #[test]
 fn cuts_along_flat_walls_keep_the_box() {
     let hole = polygon(&[(-2.0, -2.0), (-2.0, 2.0), (2.0, 2.0), (2.0, -2.0)]);
@@ -284,6 +285,11 @@ fn cuts_along_flat_walls_keep_the_box() {
     assert_eq!(
         lofted.side_faces.iter().map(Vec::len).collect::<Vec<_>>(),
         [6, 6]
+    );
+    assert_eq!(
+        lofted.body.faces().count(),
+        2 + 4 + 4,
+        "stretches of one flat side are one face"
     );
     let m = topo::mass_properties(
         &topo::test_support::finished("the cut box", lofted.body, tol),

@@ -310,7 +310,7 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
             ],
         ),
         // The M6-3 loft: the corpus's first body whose KERNEL geometry
-        // is genuinely NURBS — 4 described non-rational walls and their
+        // is genuinely NURBS — 2 described non-rational walls and their
         // 4 seam carriers. For it the spline entities are the native
         // encoding, not an approximation; the no-B_SPLINE law below is
         // scoped off it by the body's own kernel state.
@@ -445,12 +445,13 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
             })
             .count();
         // The three NURBS-walled documents — loft_prism and the #210
-        // fold's two — each: 4 skinned walls, 4 seam carriers (the
-        // wall–wall edges; the 8 cap rims stay exact placed lines).
+        // fold's two — each: 2 skinned walls (the other 2 are flat, and
+        // planes), 4 seam carriers (the wall–wall edges, each on a
+        // skinned wall; the 8 cap rims stay exact placed lines).
         // Everyone else: none — a corpus document that acquired one
         // moves this pin deliberately, with its export row.
         let (want_faces, want_carriers) = match name {
-            "loft_prism" | "nonuniform_loft" | "swept_elbow" => (4usize, 4usize),
+            "loft_prism" | "nonuniform_loft" | "swept_elbow" => (2usize, 4usize),
             _ => (0, 0),
         };
         assert_eq!(

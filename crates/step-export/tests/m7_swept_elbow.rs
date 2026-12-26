@@ -82,8 +82,8 @@ fn the_swept_elbows_walls_go_out_non_rational() {
     let text = export(&swept_elbow(), "swept_elbow");
     assert_eq!(
         text.matches("B_SPLINE_SURFACE_WITH_KNOTS").count(),
-        4,
-        "one spline-surface record per wall"
+        2,
+        "one spline-surface record per wall that no plane holds"
     );
     assert_eq!(
         text.matches("RATIONAL_B_SPLINE_SURFACE").count(),
@@ -126,8 +126,8 @@ fn the_nonuniform_loft_exports_non_rational_and_both_oracles_reconstruct_it() {
 
     assert_eq!(
         text.matches("B_SPLINE_SURFACE_WITH_KNOTS").count(),
-        4,
-        "one spline-surface record per wall"
+        2,
+        "one spline-surface record per wall that no plane holds"
     );
     assert_eq!(
         text.matches("RATIONAL_B_SPLINE_SURFACE").count(),

@@ -189,3 +189,73 @@ fn a_boundary_is_read_as_it_stands() {
     // Six corners a cap, four a wall of the six, and the new vertex twice.
     assert_eq!(POINTS_WALKED.get() - walked, 2 * 6 + 6 * 4 + 2);
 }
+
+/// The unit cube under a bumped net, one top edge of it, and the plane of
+/// the wall that the edge rests on moved `off` along its normal and made
+/// `wide` either way: the edge's chart as it stood, and what describing it
+/// answers.
+fn beside_a_moved_plane<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    off: T,
+) -> (bool, Result<(), crate::merge_faces::DescribeRefusal>) {
+    let net = crate::test_support_fixtures::raised_top(0.3).fixture_at(T::from_f64);
+    let (mut body, top) = crate::test_support_fixtures::cube_topped_by::<T>(net);
+    let (edge, wall) = body
+        .edges()
+        .find_map(|(e, _)| {
+            let sides = crate::readback::edge_sides_of(&body, e, body.get_edge(e).unwrap());
+            match (sides.plus.face, sides.minus.face) {
+                (a, b) if a == top => Some((e, b)),
+                (a, b) if b == top => Some((e, a)),
+                _ => None,
+            }
+        })
+        .expect("the net's edges");
+    let key = body.get_face(wall).unwrap().surface;
+    let geom::Surface::Plane { frame, .. } = body.face_surface(wall).unwrap() else {
+        panic!("a cube's wall is a plane")
+    };
+    let moved = geom::Frame::new(
+        frame.origin() + frame.axis() * off,
+        frame.axis(),
+        frame.u_ref(),
+    );
+    body.surfaces[key] = crate::SurfaceSlot::plain(geom::Surface::Plane { frame: moved }).unwrap();
+    let described = describe_edges(&mut body, [edge], &[], band(), Tol::witness());
+    let curve = body
+        .proven_edge(edge)
+        .certified()
+        .expect("a described edge");
+    let kept = matches!(
+        curve.description(),
+        geom_brep::EdgeDescription::Chart(chart) if chart.surface == key
+    );
+    (kept, described)
+}
+
+/// **An edge on a chart beside a net keeps that description only where the
+/// scalar holds no certificate for the crossing, and never where one is
+/// read and fails.** With the plane where it was, `f64` describes the edge
+/// as the two faces' crossing. A plane a tenth of the tolerance wide has no
+/// form for the certificate to read at an enclosure, so the edge stays on
+/// its chart. A plane moved off the edge by a thousand tolerances refuses at
+/// both, the chart notwithstanding: the edge is read on both faces first.
+///
+/// Red where every unsupported certificate, or every failed one, keeps the
+/// chart.
+#[test]
+fn a_chart_edge_is_kept_only_where_no_certificate_is_held() {
+    use geom_core::Interval;
+    let eps = Tol::witness().eps();
+    let (kept, described) = beside_a_moved_plane::<f64>(0.0);
+    assert!(described.is_ok(), "at f64: {described:?}");
+    assert!(!kept, "at f64 the edge is the crossing of its faces");
+    let (kept, described) = beside_a_moved_plane(Interval::from_bounds(-0.1 * eps, 0.1 * eps));
+    assert!(described.is_ok(), "a wide plane: {described:?}");
+    assert!(kept, "beside a wide plane the edge keeps its chart");
+    let off = 1e3 * eps;
+    let (_, described) = beside_a_moved_plane::<f64>(off);
+    assert!(described.is_err(), "an edge off its plane at f64");
+    let wide = Interval::from_bounds(off - 0.1 * eps, off + 0.1 * eps);
+    let (_, described) = beside_a_moved_plane(wide);
+    assert!(described.is_err(), "an edge off its plane at an enclosure");
+}

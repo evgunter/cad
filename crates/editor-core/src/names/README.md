@@ -251,7 +251,9 @@ would rename everything after an insertion.
   names alone when another is inserted or reordered. A section is not
   keyed by its station's reads, since retyping a value mints a new
   variable. If a value edit changes which pieces pair, the old name
-  vanishes rather than following the position.
+  vanishes rather than following the position. Walls that the loft's
+  closing merge made one face, and seams that it made one edge, are
+  `Merged` of the names that each had (N3).
 - **Loft struts.** A wall runs from one strut of the loft's match to the
   next, and so does its rim in each section. Where both struts are at
   vertices of every section the part lies on, its pieces name it alone,

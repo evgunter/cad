@@ -77,7 +77,15 @@ fn wall_values<T: topo::AtRestPolicy + SpanLocate, R, B: LoftedBody<T>>(
                 out.extend(n.weights().iter().map(|w| f(*w)));
                 out.extend(n.knot_values_v().values().iter().map(|k| f(*k)));
             }
-            other => panic!("a lofted wall is a NURBS surface, got {other:?}"),
+            // A wall stored as a plane is its frame's values.
+            Surface::Plane { frame } => {
+                let o = frame.origin();
+                out.extend([f(o.x), f(o.y), f(o.z)]);
+                for d in [frame.axis(), frame.u_ref()] {
+                    out.extend([f(d.x), f(d.y), f(d.z)]);
+                }
+            }
+            other => panic!("a lofted wall is a plane or a NURBS surface, got {other:?}"),
         }
     }
     out

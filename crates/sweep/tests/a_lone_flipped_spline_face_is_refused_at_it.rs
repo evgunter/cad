@@ -35,7 +35,7 @@ fn wavy() -> topo::Body<f64> {
             )]
         })
         .collect();
-    sweep::loft_body::<f64>(
+    sweep::test_support::loft_body_on_nets::<f64>(
         &sections,
         &stacked_at(&[0.0, 1.0, 2.0, 3.0]),
         &sweep::LoftMatch::InOrder,
@@ -57,7 +57,7 @@ fn saddle() -> topo::Body<f64> {
             p(-1.0, -s),
         ])]
     };
-    sweep::loft_body(
+    sweep::test_support::loft_body_on_nets::<f64>(
         &[section(-1.0), section(1.0)],
         &stacked_at(&[-1.0, 1.0]),
         &sweep::LoftMatch::InOrder,

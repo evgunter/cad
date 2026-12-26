@@ -1,7 +1,7 @@
 //! **`Body::split_edge`'s pcurve-row carry on a DESCRIBED-NURBS chart**,
 //! and the re-mint beside it.
 //!
-//! `loft_body`'s prism walls are spline charts, and their rows are the
+//! The prisms' walls are held as spline charts, and their rows are the
 //! two kinds a cylinder-wall fixture never presents: `Pcurve::IsoLine`
 //! (a square profile's flat walls) and `Pcurve::IsoArc` (a bulged
 //! profile's arc rims). The carry restricts both exactly, like any
@@ -37,7 +37,7 @@ fn line_prism() -> Body<f64> {
             v(0.0, 2.0),
         ])]
     };
-    sweep::loft_body::<f64>(
+    sweep::test_support::loft_body_on_nets::<f64>(
         &[sq(), sq()],
         &stacked_at(&[0.0, 1.0]),
         &sweep::LoftMatch::InOrder,
@@ -57,15 +57,33 @@ fn line_prism() -> Body<f64> {
 /// than restricting it would move the image at a break first, and a
 /// single-span arc could not tell the two apart.
 fn bulged_prism() -> Body<f64> {
+    sweep::test_support::loft_body_on_nets::<f64>(
+        &[bulged(), bulged()],
+        &stacked_at(&[0.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol(),
+    )
+    .expect("the bulged prism builds")
+    .body
+    .into_body()
+}
+
+/// The bulged profile, its second segment the arc.
+fn bulged() -> sweep::Section {
     let v = |x: f64, y: f64, bulge: f64| (Point2::new(x, y), bulge);
-    let bulged = || {
-        vec![bulge_loop(vec![
-            v(0.0, 0.0, 0.0),
-            v(2.0, 0.0, 1.6),
-            v(2.0, 2.0, 0.0),
-            v(0.0, 2.0, 0.0),
-        ])]
-    };
+    vec![bulge_loop(vec![
+        v(0.0, 0.0, 0.0),
+        v(2.0, 0.0, 1.6),
+        v(2.0, 2.0, 0.0),
+        v(0.0, 2.0, 0.0),
+    ])]
+}
+
+/// [`bulged_prism`] as the loft stores it, its flat walls planes: the two
+/// seams between the arc's wall and a plane are columns of the arc wall's
+/// chart alone, each described by its iso image there.
+fn arc_wall_between_planes() -> Body<f64> {
     sweep::loft_body::<f64>(
         &[bulged(), bulged()],
         &stacked_at(&[0.0, 1.0]),
@@ -135,68 +153,42 @@ fn described_image(body: &Body<f64>, edge: EdgeKey) -> Option<String> {
         .map(|c| format!("{:?}", c.pcurve))
 }
 
-/// **A split edge's description carries the parent's image too.** Every
-/// edge of the two prisms whose description is an iso image on a spline
-/// wall (a wall–wall seam), split at a third: both children describe
+/// **A split edge's description carries the parent's image too.** Each
+/// edge of [`arc_wall_between_planes`] whose description is an iso image
+/// on the spline wall, split at a third: both children describe
 /// themselves by the parent's image, the same `Debug` bytes.
 ///
 /// Red under `EdgeCurve::split_specs` handing a child an image that
 /// differs from the parent's in any bit.
-///
-/// Since PR 9677 minted a loft's wall–wall junctions as shared rows of
-/// both walls' charts, the two prisms hold no edge described by an iso
-/// image, so the row reads nothing and is pinned there.
 #[test]
 fn a_split_edges_description_carries_the_parents_image() {
-    // Pinned red at every ε
-    // (`work/embedsmooth/split-edge-loft-charts-holds-no-iso-image-edge-since-pr-9677.md`).
-    test_utils::pinned_red::row(
-        tol().eps(),
-        &test_utils::pinned_red::every_row(),
-        "a split edge's description carries the parent's image",
-        &["the fixtures hold an edge described by an iso image: 0"],
-        a_split_edges_description_carries_the_parents_image_row,
+    let whole = arc_wall_between_planes();
+    let edges: Vec<EdgeKey> = whole
+        .edges()
+        .map(|(e, _)| e)
+        .filter(|&e| described_image(&whole, e).is_some_and(|d| d.starts_with("Iso")))
+        .collect();
+    assert!(
+        edges.len() >= 2,
+        "the arc wall's two seams are described by iso images: {edges:?}"
     );
-}
-
-/// The row [`a_split_edges_description_carries_the_parents_image`] runs, under its pin.
-fn a_split_edges_description_carries_the_parents_image_row() {
-    let mut read = 0;
-    for which in ["IsoLine", "IsoArc"] {
-        let edges: Vec<EdgeKey> = {
-            let body = body_of(which);
-            let mut edges: Vec<EdgeKey> = body
-                .pcurves()
-                .map(|(he, _)| body.get_half_edge(he).unwrap().edge)
-                .filter(|&e| described_image(&body, e).is_some_and(|d| d.starts_with("Iso")))
-                .collect();
-            edges.sort();
-            edges.dedup();
-            edges
-        };
-        for edge in edges {
-            let mut body = body_of(which);
-            let parent = described_image(&body, edge);
-            let (t0, t1) = body
-                .get_curve_geom(body.get_edge(edge).unwrap().curve)
-                .and_then(topo::CurveGeom::certified)
-                .unwrap()
-                .params();
-            let created = body.split_edge(edge, t0 + (t1 - t0) / 3.0, tol()).unwrap();
-            for child in [edge, created.new_edge] {
-                assert_eq!(
-                    described_image(&body, child),
-                    parent,
-                    "{which} {edge:?}: {child:?} describes itself by the parent's image"
-                );
-                read += 1;
-            }
+    for edge in edges {
+        let mut body = whole.clone();
+        let parent = described_image(&body, edge);
+        let (t0, t1) = body
+            .get_curve_geom(body.get_edge(edge).unwrap().curve)
+            .and_then(topo::CurveGeom::certified)
+            .unwrap()
+            .params();
+        let created = body.split_edge(edge, t0 + (t1 - t0) / 3.0, tol()).unwrap();
+        for child in [edge, created.new_edge] {
+            assert_eq!(
+                described_image(&body, child),
+                parent,
+                "{edge:?}: {child:?} describes itself by the parent's image"
+            );
         }
     }
-    assert!(
-        read >= 2,
-        "the fixtures hold an edge described by an iso image: {read}"
-    );
 }
 
 /// **The carry is exact on a spline chart too.** Splitting a wall edge

@@ -1,5 +1,6 @@
 //! **A partner across a lofted wall is joined on the pair's section
-//! value.** The loft prism's walls are splines; a ball or a brick across
+//! value.** The loft prism's walls are held as splines, its two flat ones
+//! too (`loft_prism_on_nets`); a ball or a brick across
 //! one meets it in an arc from the wall's rim to its rim, or from side to
 //! side, which the join reads as the carried component the section value
 //! lists, its chords spans of the reading's own certified carrier on
@@ -19,7 +20,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Tol, Vec3};
-use sweep::test_support::{ball_poled_z, finished, loft_prism};
+use sweep::test_support::{ball_poled_z, finished, loft_prism_on_nets};
 use topo::{BooleanError, JoinError};
 
 /// Whether the run passed the join's lanes and the inside/outside test
@@ -220,7 +221,7 @@ fn volume_holds(what: &str, body: &topo::AtRestBody<f64>, want: f64, t: Tol) {
 #[test]
 fn a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest() {
     let t = Tol::witness();
-    let prism = finished("the loft prism", loft_prism(t), t);
+    let prism = finished("the loft prism", loft_prism_on_nets(t), t);
     let ball_volume = 4.0 / 3.0 * core::f64::consts::PI * BALL_RADIUS.powi(3);
     // The flat wall is the plane `y = 1`, the flared one `y = −1`; the
     // prism lies between.
@@ -284,7 +285,7 @@ fn a_ball_across_two_close_arcs_of_a_lofted_wall_passes_the_carry_and_the_join()
     let t = Tol::witness();
     let prism = finished(
         "the shallow prism",
-        sweep::test_support::loft_prism_at(&[0.0, 0.2, 0.4], t),
+        sweep::test_support::loft_prism_on_nets_at(&[0.0, 0.2, 0.4], t),
         t,
     );
     let ball = finished(
@@ -389,7 +390,7 @@ fn every_op_builds_and_its_volumes_agree(
 #[test]
 fn a_brick_across_a_lofted_wall_is_joined_on_its_carried_arcs() {
     let t = Tol::witness();
-    let prism = finished("the loft prism", loft_prism(t), t);
+    let prism = finished("the loft prism", loft_prism_on_nets(t), t);
     let brick = |x, y, z| {
         finished(
             "the brick",
@@ -441,7 +442,7 @@ fn a_brick_across_a_lofted_wall_is_joined_on_its_carried_arcs() {
 #[test]
 fn a_brick_inside_a_lofted_walls_face_closes_a_ring_on_the_wall() {
     let t = Tol::witness();
-    let prism = finished("the loft prism", loft_prism(t), t);
+    let prism = finished("the loft prism", loft_prism_on_nets(t), t);
     let brick = finished(
         "the brick",
         topo::test_support::brick_with_fresh_keys::<f64>(
@@ -473,7 +474,7 @@ fn a_brick_inside_a_lofted_walls_face_closes_a_ring_on_the_wall() {
 #[test]
 fn a_fork_inside_a_lofted_walls_face_closes_two_rings_on_the_wall() {
     let t = Tol::witness();
-    let prism = finished("the loft prism", loft_prism(t), t);
+    let prism = finished("the loft prism", loft_prism_on_nets(t), t);
     let brick = |x, y| {
         finished(
             "a brick",
@@ -520,7 +521,7 @@ fn a_fork_inside_a_lofted_walls_face_closes_two_rings_on_the_wall() {
 #[test]
 fn a_fork_inside_and_across_the_rim_of_a_lofted_wall_refuses_its_re_homing_by_name() {
     let t = Tol::witness();
-    let prism = finished("the loft prism", loft_prism(t), t);
+    let prism = finished("the loft prism", loft_prism_on_nets(t), t);
     let brick = |x, y, z| {
         finished(
             "a brick",
@@ -580,7 +581,7 @@ fn a_fork_inside_and_across_the_rim_of_a_lofted_wall_refuses_its_re_homing_by_na
 #[test]
 fn a_slab_round_the_prism_closes_a_ring_on_each_of_its_big_faces() {
     let t = Tol::witness();
-    let prism = finished("the loft prism", loft_prism(t), t);
+    let prism = finished("the loft prism", loft_prism_on_nets(t), t);
     let slab = finished(
         "the slab",
         topo::test_support::brick_with_fresh_keys::<f64>((-3.0, 3.0), (-3.0, 3.0), (0.75, 1.25), t),

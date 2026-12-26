@@ -83,7 +83,9 @@ pub fn wall_point_at(body: &Body<f64>, face: FaceKey, su: f64, sv: f64) -> Point
 }
 
 /// One wall's point and the OUTWARD normal it claims: the shipped
-/// surface's `S_u × S_v` with the stored `sense` folded in.
+/// surface's `S_u × S_v` with the stored `sense` folded in. A wall stored
+/// as a plane has no chart to take fractions of: it is read at its middle,
+/// the origin its frame keeps (its corners' mean).
 pub fn wall_outward_at(
     body: &Body<f64>,
     face: FaceKey,
@@ -91,6 +93,13 @@ pub fn wall_outward_at(
     sv: f64,
 ) -> (Point3<f64>, Vec3<f64>) {
     let f = body.get_face(face).expect("wall face resolves");
+    if let Ok(Surface::Plane { frame }) = body.face_surface(face) {
+        assert_eq!((su, sv), (0.5, 0.5), "a plane wall is read at its middle");
+        return (
+            frame.origin(),
+            OutwardNormal::from_chart(frame.axis(), f.sense).vec(),
+        );
+    }
     let (s, u, v) = chart_at(body, face, su, sv);
     let jet = s.ders(u, v);
     (

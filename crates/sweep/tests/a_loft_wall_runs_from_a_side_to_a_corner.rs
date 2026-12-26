@@ -11,8 +11,8 @@ use geom_core::{Affine3, Arc2, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, Segment, SketchPlane};
 use sweep::test_support::{
-    lift_places, lift_sections, loft_body_construction, rectangle_to_circle, rigid_places,
-    stacked_at, turn_about, vertex_struts,
+    lift_places, lift_sections, loft_body_on_nets, loft_body_on_nets_construction,
+    rectangle_to_circle, rigid_places, stacked_at, turn_about, vertex_struts,
 };
 use sweep::{
     LoftError, LoftMatch, Lofted, MatchError, OneWall, Rim, SkinError, Strut, StrutEnd, Struts,
@@ -164,16 +164,23 @@ fn a_rectangle_to_a_circle_is_their_convex_hull() {
             assert_eq!(census(&l), (8, 16, 10), "{what}: a hull of 8 walls");
             holds(what, &l, want, 1e-9);
             watertight(what, &l);
+            let whys = |l: &Lofted<f64>| -> Vec<OneWall> {
+                l.one_wall_junctions.iter().map(|&(_, why)| why).collect()
+            };
             assert_eq!(
-                l.one_wall_junctions
-                    .iter()
-                    .map(|&(_, why)| why)
-                    .collect::<Vec<_>>(),
+                whys(&l),
+                [OneWall::BesidePlane; 8],
+                "{what}: every strut runs between a triangle's plane and a cone's net"
+            );
+            let nets = loft_body_on_nets::<f64>(sections, &places, struts, 1, tol())
+                .unwrap_or_else(|e| panic!("{what}: the loft builds on nets: {e}"));
+            assert_eq!(
+                whys(&nets),
                 [OneWall::CollapsedSide; 8],
                 "{what}: every strut ends on a wall's corner"
             );
             for wall in 0..8 {
-                let net = wall_net(&l, wall, 0, 0);
+                let net = wall_net(&nets, wall, 0, 0);
                 let (nu, nv) = net.control_counts();
                 assert_eq!(nv, 2, "{what}: wall {wall} is ruled");
                 let row = |v: usize| {
@@ -288,7 +295,8 @@ fn from_strut(at: &[usize], n: usize, first: usize) -> Vec<usize> {
 
 /// **Many walls at one vertex, and corners on both sections**: a hexagon
 /// under a triangle, two sides of the hexagon running to each corner of
-/// the triangle in one case (so three struts end there), and a triangle
+/// the triangle in one case (so three struts end there, one of them the
+/// diagonal of a flat trapezoid, which is one face), and a triangle
 /// under its half turn, whose sides and corners alternate all the way
 /// round (an antiprism).
 #[test]
@@ -303,7 +311,7 @@ fn several_walls_meet_at_one_vertex() {
             "two sides to each corner",
             vec![0, 1, 2, 2, 3, 4, 4, 5, 6],
             vec![0, 0, 0, 1, 1, 1, 2, 2, 2],
-            (9, 18, 11),
+            (9, 15, 8),
         ),
         (
             "sides to sides and to corners",
@@ -403,11 +411,13 @@ fn an_interior_section_gives_a_corner_to_both_slabs() {
     watertight("interior", &l);
 }
 
-/// **The walls build at an enclosure scalar as at `f64`**: the antiprism
-/// at `Interval`, each corner one stored point of the walls beside it.
-/// **At a dual the loft refuses its finish**, as every loft with a
-/// collapsed side does there: a dual has no identity channel to read the
-/// corner's row by
+/// **The walls build at every scalar as at `f64`**: the antiprism's six
+/// triangles are planes at `Interval` and at a dual.
+///
+/// **On nets**, each corner is one stored point of the walls beside it at
+/// `Interval`, and **at a dual the loft refuses its finish**, as every loft
+/// with a collapsed side on a net does there: a dual has no identity channel
+/// to read the corner's row by
 /// (`work/dualfinish/a-spline-walls-collapsed-side-is-not-read-at-a-dual.md`).
 /// The refusal is pinned so the row goes red when that lands. Once it
 /// does, ask here that the loft builds.
@@ -419,7 +429,12 @@ fn a_wall_comes_to_a_corner_at_every_scalar() {
         vec![polygon(&regular(3, 2.0, 1.0 / 6.0))],
     ];
     let places = stacked_at(&[0.0, 2.0]);
-    let l = loft_body_construction::<Interval>(
+    fn planes<T: geom_core::Real>(body: &topo::Body<T>) -> usize {
+        body.faces()
+            .filter(|&(f, _)| matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. })))
+            .count()
+    }
+    let l = loft_body::<Interval>(
         &lift_sections(&sections),
         &lift_places(&places, tol()),
         &vertex_struts(&[&ANTIPRISM]),
@@ -427,6 +442,25 @@ fn a_wall_comes_to_a_corner_at_every_scalar() {
         tol(),
     )
     .unwrap_or_else(|e| panic!("Interval: the antiprism builds, got {e}"));
+    assert_eq!(planes(&l.body), 8, "Interval: two caps and six triangles");
+    let l = loft_body::<Dual<f64>>(
+        &lift_sections(&sections),
+        &lift_places(&places, tol()),
+        &vertex_struts(&[&ANTIPRISM]),
+        1,
+        tol(),
+    )
+    .unwrap_or_else(|e| panic!("Dual: the antiprism builds, got {e}"));
+    assert_eq!(planes(&l.body), 8, "Dual: two caps and six triangles");
+
+    let l = loft_body_on_nets_construction::<Interval>(
+        &lift_sections(&sections),
+        &lift_places(&places, tol()),
+        &vertex_struts(&[&ANTIPRISM]),
+        1,
+        tol(),
+    )
+    .unwrap_or_else(|e| panic!("Interval: the antiprism builds on nets, got {e}"));
     let collapsed: usize = l
         .body
         .faces()
@@ -434,7 +468,7 @@ fn a_wall_comes_to_a_corner_at_every_scalar() {
         .map(|s| geom_brep::chart_singularity::singular_points(s).len())
         .sum();
     assert_eq!(collapsed, 6, "Interval: one collapsed side a wall");
-    let dual = loft_body::<Dual<f64>>(
+    let dual = loft_body_on_nets::<Dual<f64>>(
         &lift_sections(&sections),
         &lift_places(&places, tol()),
         &vertex_struts(&[&ANTIPRISM]),

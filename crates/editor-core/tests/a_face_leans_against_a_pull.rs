@@ -500,25 +500,26 @@ fn a_rounded_cubes_blends_lean_with_their_cap() {
 /// asked for ahead of the lean leaves it out.
 #[test]
 fn a_spline_wall_refuses_by_kind() {
-    let square = |doc, s: f64| {
+    // The far square is turned, so the walls twist and are no plane.
+    let quad = |doc, corners: [(f64, f64); 4]| {
         insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::rectangle(0.0, 0.0, s, s).unwrap()],
+                loops: vec![LoopProgram::polygon(corners).unwrap()],
                 ids: Vec::new(),
                 on: None,
             }),
         )
     };
-    let (doc, wide) = square(doc(), 1.0);
-    let (doc, narrow) = square(doc, 0.5);
+    let (doc, near) = quad(doc(), [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
+    let (doc, far) = quad(doc, [(0.5, 0.0), (1.0, 0.5), (0.5, 1.0), (0.0, 0.5)]);
     let (doc, loft) = insert(
         doc,
         Node::Loft {
-            first: wide.into(),
+            first: near.into(),
             then: vec![editor_core::LoftSection {
                 id: None,
-                profile: narrow.into(),
+                profile: far.into(),
                 station: vec![editor_core::StationMove::Slide {
                     along: editor_core::Axis3::Z,
                     by: len(1.0),

@@ -37,3 +37,17 @@ same 1405.8347308498753.
     nonuniform_loft: want KERNEL_VOLUME_PAD_MM3=2.3832787595286703E-5, sidecar has ["2.4128847068520073E-5"]
     swept_elbow: want KERNEL_VOLUME_MM3=1178109327.1662161, sidecar has ["1178109327.1662164"]
     swept_elbow: want KERNEL_VOLUME_PAD_MM3=1.55431223447522E-5, sidecar has ["1.7046561015447784E-5"]
+
+## 2026-12-24 (SECTARMS)
+
+At main `d27a14b18` the row names five fixtures: `cut_cylinder`
+(1405.834728925489), `boss_union` (`KERNEL_VOLUME_MM3` 16471238898.038467
+where 16471238898.038471 is pinned) and the three lofts. The branch that
+stores a loft's flat wall as a plane re-pins the lofts, whose bodies it
+changes; `cut_cylinder` and `boss_union` stay red, with the same two
+numbers there as on main.
+
+**2026-12-25, SECTARMS' `sectarms/a-lofts-wall-is-its-kind`, merged with main `213e36fee7`** (not run on plain main). `loft_prism`, `nonuniform_loft` and `swept_elbow` are re-pinned there, since their walls became planes. `cut_cylinder` and `boss_union` read as above, and two bodies with no loft in them moved by one or two ulps:
+
+    cone: want KERNEL_VOLUME_MM3=1047197551.1965975, sidecar has ["1047197551.1965976"]
+    donut: want KERNEL_VOLUME_MM3=9869604401.089355, sidecar has ["9869604401.089357"]
