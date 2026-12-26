@@ -7449,4 +7449,48 @@ answers at `f64` at the least tolerance, against main.
 - **PR 11234** (ATTEMPTS) has a note that our cure of the held-value panic closes their row of it.
 - **The join's order is cured on the ring stack already** (PR 11156), so that dispatch was mine to check first: *before a row goes to a lane, look whether a branch of ours closes it*. The lane takes CLEAVETAIL's `a-fate-cut-touch-end-on-an-edge-of-its-faces-division-is-unplaced` in its place, moved here and P0: 142 of 2,100 lumps of wedges refuse with it first.
 - **The stack against main over the 2,100 wedges:** 10 documents more are named, none fewer.
+
+## 2026-12-26 01:02Z — Check-in
+
+- Main at eb22d577bfa. SCALAR's PR 11219 landed on the census and the cover; told to the lanes of the backstop's solid pair and of the press fit, which read the same two.
+- **PR 11235 lands without the charge on the longer length**: the length is a projection of the distance between the overlap's two ends, "no run" stands only where that distance read short at every member, and an end left undecided refuses before it. No mutant could hold the charge, and it cost 10 refusals of 8,000 against 2.
+- Nothing new from Ev or for us on the open PRs. CI mindful, nothing queues.
+
+- 2026-12-26 01:07Z — **PR 11260 merged** (an arc is asked first whether it stands clear of a plane): a rod and a quarter ball certify within a tenth of a millimetre, where main left a reading open at a thousandth of one. At one millimetre a separating gap is left, PR 11247's.
+- **The tangent arc's cure waits for the touch's** (rows `a-radius-typed-with-a-tolerance-…`, `a-touch-decided-by-its-identity-…`): a cure that lets a box build whole can lose what main reached by splitting, since a parted leaf is refused and not split. *So the table of widths, main against head, is made before the PR and not after.*
 - 2026-12-26 12:29Z — **From ONEROUND: PR 11024's rounding charges are on our census.** `profile::seg`'s `span_excludes`, `arc_clear_of_carrier` and `end_clear_of_circle` add a rounding charge to a margin, which the README retires ("No site holds a rounding bound", Ev, PR 8299). They are right to have today, since your rows are red without them. The cure is another reading of an arc whose centre is far, and it is ours (U10 on `work/oneround/site-rounding-charges-owed-a-re-posing.md`). Nothing to do on your side but to add no more of them.
+
+## 2026-12-26 16:55Z — The account's usage is back
+
+- It ran out at about 01:16Z. All twenty sessions were woken at 16:55Z, each with what it was last asked and what main took meanwhile (well over 100 merges).
+- **PR 11260 broke main, and we mend it first** (`main-red-a-graze-of-a-far-centred-conic-is-read-wrong-by-a-plane-at-every-seed`): the bound that is asked first is read from the run's start, which may be far from the graze. *So the hosted run of a change to a reader has the slow set in, or its slow rows by name.* No rounding charge is the cure: "No site holds a rounding bound" (Ev, PR 8299).
+- **An unread candidate** (`a-…-unread` unit): of 25 certified leaves of the cut sketches 9 stand on one, and all 9 are one false "unread", a plane decided across a cylinder that the glue's door calls unsupported. Decided: the readers answer what they decided, and then the drive takes what is unread, or unanswered, as undecided (ERROR-DESIGN E6 as it stands). Not taken: a second kind of "unread" that still certifies over kinds nobody built.
+- **The flare's rim**: a touch may also be shown by the sum of the two closed distances, decided against the zero. It proves a touch and refutes none.
+- **DESIGN `[one-way.region]` is new and bears on the wall's one section**: which curve stands for a section is a choice, made once over everywhere that the pair's faces can meet. The lane is asked whether a face's class, read at its own reach, is a claim or a choice.
+- 2026-12-26 17:02Z — **PR 11656 merged** (2b16c5ed8ab): a clearance left open stands on the record ahead of the reading behind it, in `past_a_clearance`, as PR 11247's review asked for the Boolean's separating test. My own read.
+
+## 2026-12-26 17:50Z — Reviews move onto machines that we already have
+
+- **The account's limit on running sessions refuses new ones** (three starts between 17:31Z and 17:44Z). So reviews run as agents: of PRs 11671, 11301 and 11677 on the orchestrator's box, of PR 11208 on another lane's.
+- **PR 11674 merged** (01217e5a5c8): a walk over marks asks a side as a pick, with no proof, which is the first half of the wider ring's price.
+- **Read and under review:** PR 11671 (a crossing's point over a box says what it promises), PR 11301 (a tangent arc's quarter turn; it lands after the touch, with the table of widths made again), PR 11208 (whether two straight edges meet is one question), PR 11677 (a bare bound never ends a leaf, and a claim leaves its answer on the record and not its margin's sign).
+- **The fate cut's touching end (P0):** one cause for 208 of 2,000 drawn lumps. The cut takes a kept edge as one chord or one held edge, where it runs along the division over a part or over several. Decided: the edge is walked as stretches, and the division's edge is split on the one side. It is built on the ring stack.
+- **The ring stack against main, merged tree:** 0 operations lost of 11,913 in the documents drawn, 147 gained; the named list of lost ones (holes 139, 195, 210, 759, tilt 1067, eight of wlong) goes into the body.
+- **The margin of a press fit is read in the read door**, by a third method there, and by no second reading at the site: it feeds no rule, and ERROR-DESIGN E12's text covers it.
+
+## 2026-12-26 18:35Z — Four more read, and the press fit's first half
+
+- **Read, right, and under one full review each:** PR 11685 (an edge's end near a parting rim is asked whether it is on the rim, of both parents) and PR 11693 (a Boolean's face is named for the operand faces that it holds, also where a merged face was parted; P0). **To merge on their own CI:** PR 11235 (two lines over a short overlap), PR 11694 (the far conic, our main red from PR 11260) and PR 11697 (a flat ring stands from its bore's axis by the bore's radius: the first half of the press fit).
+- **Main's geom-brep tests did not compile** from 17:50Z to 18:18Z (PR 11656, ours, met CIW's PR 11617 in a signature). Mended by PR 11691. *Two green heads can meet in a signature: the merged tree is compiled when main moved in the same crates.*
+- **An extruded bore is likely a second blocker of the switch's deletion** (`a-bores-rim-of-two-half-circles-is-not-seen-to-stand-at-its-radius`, P1 now): its rim is two half circles, which tie at the crest. A document first, on main and on the deletion.
+- **Two lines tilted over an overlap of about the escalation:** the pose refuses unless one of the three conditions is false at every member. The distance between the overlap's two ends is tried before a charge for the tilt, and what f64 loses is counted first.
+- **The touch is one question now** (the bound first, then the form's identity), in `contact.rs::touch` alone. A fold's own weighing near its points is a row of its own.
+- **DESIGN `[verdicts.apart]`** (Ev, PR 11431) was told to the lanes of the separating gap and of the faces that stand clear, which read distances.
+
+## 2026-12-26 18:50Z — Three merged, and when a sliver is final
+
+- **Merged:** PR 11694 (the far conic, our main red from PR 11260), PR 11235 (two lines over a short overlap: the run is read by its length), PR 11697 (a face's least is its boundary's where the boundary bounds it: the first half of the press fit). Each on its own CI. PR 11700 (a test build's check of a held value compares two derivations that name their unknowns alike) waits for its own.
+- **A refusal under a solved place's reach is final only where the reading moved outward by the reach stays in one sliver** (review of PR 11677; main has the fault too). The rule so far put the reach back and asked for the reading alone, which holds only while the place stays put. A smaller box draws another candidate: [9, 10.6]ε was refused for good, and [10.4, 10.6]ε decides. The price, in leaves, is measured before it lands.
+- **A wall's section against a plane is one choice** for all the wall's faces that the plane crosses, and held (DESIGN `[one-way.region]`). A face's class read at its own reach is withdrawn, and with it the promise that nothing which main splits may refuse: grooved rods whose lean puts two of their faces in different classes refuse by type.
+- **A tilted overlap leaves no record of which pair of ends settled it.** The crossing's own record is what a member shares, and the way to "no run" is a route.
+- *A new row over a box is timed alone before the PR is marked ready*: PR 11697's took 0.42 s against the gate's 0.25 s, and only the gate said so.

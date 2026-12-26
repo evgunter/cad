@@ -17,7 +17,11 @@ asks for beyond them:
 | an imported body in a document (DR2): `topo::draft_faces` drafts one, and no document operation of any kind holds one | [a document cannot hold an imported body](../work/export/a-document-cannot-hold-an-imported-body.md) |
 | a corner of four faces or more that the draft would split, where the topology does change (DR2) | [a draft that splits a corner](../work/newverbs/a-draft-that-would-split-a-corner-of-four-faces-refuses.md) |
 | a wall that passes its neighbour's plane under a neutral plane that their edge is not level with, though the body would be sound (DR2) | [a draft that turns a convex edge concave](../work/newverbs/a-draft-that-turns-a-convex-edge-concave-refuses.md) |
-| the two claims (DR6) | [a body is certified to release](../work/newverbs/a-body-is-certified-to-release-along-a-pull-direction.md) |
+| the two claims (DR6), as assertions of a document: `topo::releases_along` and `topo::least_draft` answer them of a body | [a body is certified to release](../work/newverbs/a-body-is-certified-to-release-along-a-pull-direction.md) |
+| whether a body releases (DR6) where several surfaces lean each way, or walls within ε together overhang by more than half of it, unless a fold or a hollow shows that it does not | [a body releases by the outline of its shadows](../work/newverbs/a-body-releases-by-the-outline-of-its-shadows.md) |
+| a body with a spline or a spindle face (DR6), of which neither claim is decided: such a face's lean is not read | [the lean of a spline or spindle face](../work/newverbs/a-spline-or-spindle-faces-lean-is-not-bounded.md) |
+| a round face that leans by barely less than was asked over a small part of it (DR6), whose least draft is left undecided | [a face short by a hair](../work/newverbs/a-round-face-short-of-its-draft-by-a-hair-is-not-decided.md) |
+| a body that is moved, or turned with its pull (DR6), whose answer can go from refuted to not decided: where a line is sought turns on rounding. It never goes to proven | [a refutation is lost by a move](../work/newverbs/a-moved-body-can-lose-its-refutation.md) |
 
 **Draft** tilts a solid's walls a small angle away from a **pull
 direction**, so that the part releases from a mould. Each wall pivots
