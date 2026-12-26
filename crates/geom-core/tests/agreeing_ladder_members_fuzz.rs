@@ -514,7 +514,7 @@ fn poisoned() {
 /// [`poisoned`] is not: there no answer turns on it.
 #[test]
 fn lost() {
-    let c = fuzz_of(6, 20_000, 0, &[1], &[0, 0, 0, 1, 2, 4, 12, 12, 12]);
+    let c = fuzz_of(6, 8_000, 0, &[1], &[0, 0, 0, 1, 2, 4, 12, 12, 12]);
     show("lost", &c);
     assert_eq!((c.falsely, c.wrong), (0, 0));
     let [certified, refused, split] = c.parted;

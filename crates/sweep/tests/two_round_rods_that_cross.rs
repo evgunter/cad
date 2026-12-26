@@ -82,6 +82,6 @@ fn two_rods_that_cross_unite_at_their_volume() {
         let volume = topo::test_support::pinned_volume("the rods", &body, tol).volume;
         let whole = core::f64::consts::PI * (4.0 * WIDE * WIDE + 6.0 * thin * thin);
         let want = whole - shared(WIDE, thin);
-        assert!((volume - want).abs() < 1e-5, "{thin}: {volume}, not {want}");
+        assert!((volume - want).abs() < 1e-9, "{thin}: {volume}, not {want}");
     }
 }
