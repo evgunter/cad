@@ -108,7 +108,7 @@ fn only_doc() -> Option<String> {
 }
 
 /// The PREDICATE a refusal names, out of the refusal's `Debug` —
-/// the quoted name in `predicate: Some(..)`. The whole message is a
+/// the quoted name in `predicate: ".."`. The whole message is a
 /// paragraph of recourse; what a census row wants is which predicate
 /// ended the replay.
 fn refusal_predicate(refusal: &str) -> String {
