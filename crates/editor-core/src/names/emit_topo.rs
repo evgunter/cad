@@ -741,17 +741,18 @@ const BETWEEN_SECTIONS: &str = "each split half ends with maximal faces, and two
                                 plane across one edge are merged into one";
 
 /// Whether edge `e` of a split half `body`, whose stretch along `root`
-/// this asks of, is that operand edge there, or a piece of it: both its
-/// faces descend from the operand edge's two faces (N2). Otherwise the cut
-/// drew that stretch, and it is a chord of the face it crosses, though it
-/// lies along an operand edge in the plane. A face the merge kept descends
+/// this asks of, is that operand edge there, or a piece of it. In the plane
+/// it is only where both its faces descend from the operand edge's two faces
+/// (N2): otherwise the cut drew that stretch, and it is a chord of the face
+/// it crosses, though it lies along an operand edge. Off the plane the cut
+/// draws nothing, so it always is. A face the merge kept descends
 /// from the operand faces it holds, and one that holds the plane alone from
 /// none.
 ///
 /// # Panics
 ///
-/// Where the target table names `root` and the target body does not hold
-/// it, or `e`'s two faces do not read.
+/// Where `e` is not live in `body`, or the target table names `root` and
+/// the target body does not hold it.
 fn lies_as_operand_edge<T: Decide>(
     body: &Body<T>,
     e: EdgeKey,
@@ -760,6 +761,10 @@ fn lies_as_operand_edge<T: Decide>(
     target_table: &NameTable,
     target_body: &Body<T>,
 ) -> bool {
+    let (g0, g1) = live_edge_sides(body, e, "the half's own edge walk read it");
+    if !naming.holds_section(g0) && !naming.holds_section(g1) {
+        return true;
+    }
     if target_table
         .name_of(&ent(0, EntityKey::Edge(root)))
         .is_none()
@@ -774,7 +779,6 @@ fn lies_as_operand_edge<T: Decide>(
             .chain(absorbed)
             .any(|f| !section(f) && naming.face_fragments.root(f) == from)
     };
-    let (g0, g1) = live_edge_sides(body, e, "the half's own edge walk read it");
     let (fa, fb) = live_edge_sides(
         target_body,
         root,
@@ -907,17 +911,11 @@ fn split_joined_readings<T: Decide>(
             );
         }
         let body = half_holding(sides, kept);
-        let (f0, f1) = live_edge_sides(body, kept, "the half it was found in holds it");
-        // Off the plane the cut draws nothing, and every stretch is an
-        // operand edge's.
-        let on_plane = naming.holds_section(f0) || naming.holds_section(f1);
         let mut roots = BTreeSet::new();
         let mut drawn = false;
         for &c in cover {
             let root = chase_split_lineage(sides, target_table, lineage, c);
-            if !on_plane
-                || lies_as_operand_edge(body, kept, root, naming, target_table, target_body)
-            {
+            if lies_as_operand_edge(body, kept, root, naming, target_table, target_body) {
                 roots.insert(root);
             } else {
                 drawn = true;
@@ -928,6 +926,7 @@ fn split_joined_readings<T: Decide>(
             continue;
         }
         if drawn {
+            let (f0, f1) = live_edge_sides(body, kept, "the half it was found in holds it");
             let mut sides = Vec::with_capacity(2);
             for f in [f0, f1] {
                 sides.push(merged.parent_of(f, naming, target_node, target_table)?);
@@ -5703,8 +5702,6 @@ impl<T: Decide> KeepsReading<'_, '_, T> {
     ) -> Result<Qualifier, NamingError> {
         let mut lines = BTreeSet::new();
         for e in edges {
-            let (f0, f1) = live_edge_sides(body, e, "the half's own walk read it");
-            let on_plane = self.naming.holds_section(f0) || self.naming.holds_section(f1);
             for c in self.covers.get(&e).cloned().unwrap_or_else(|| vec![e]) {
                 let root = chase_split_lineage(
                     self.sides,
@@ -5714,7 +5711,7 @@ impl<T: Decide> KeepsReading<'_, '_, T> {
                 );
                 let holds = || {
                     let (table, target) = (self.target_table, self.target_body);
-                    !on_plane || lies_as_operand_edge(body, e, root, self.naming, table, target)
+                    lies_as_operand_edge(body, e, root, self.naming, table, target)
                 };
                 if parents.contains(&root) && holds() {
                     let up = upstream_name(

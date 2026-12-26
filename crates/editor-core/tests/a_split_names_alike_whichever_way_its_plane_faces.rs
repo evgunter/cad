@@ -263,13 +263,9 @@ fn a_line_along_two_inside_corners() {
     alike("two posts", (doc, bar, (whole, 0)), plane);
 }
 
-/// **A section that merged with a face of the part further along the plane.**
-/// The bar and post stood along z, with a wedge on the bar's back whose
-/// underside lies in the plane. The wedge is nowhere near the line, which is a
-/// chord of the bar's underside. Red where it is named as a seam of the merged
-/// face.
-#[test]
-fn a_line_beside_a_section_that_merged_further_along() {
+/// A bar and a post, stood along z, with a wedge on the bar's back whose
+/// underside lies in the plane through the post's corner.
+fn bar_post_and_wedge() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let ring = vec![(1.0, 1.5), (2.0, 1.5), (2.0, 2.5), (1.0, 2.5)];
     let (doc, bar) = prism(doc(), ring, 2.5);
     let ring = vec![(1.5, 0.0), (2.5, 0.0), (2.5, 2.0), (1.5, 2.0)];
@@ -279,8 +275,53 @@ fn a_line_beside_a_section_that_merged_further_along() {
     let (doc, wedge) = prism(doc, ring, 1.0);
     let (doc, wedge) = slid(doc, bar, wedge, [0.0; 3]);
     let (doc, whole) = union(doc, &[bar, post, wedge]);
-    let plane = ([1.5, 1.5, 0.0], [1.0, -1.0, 0.0]);
-    alike("a wedge", (doc, bar, (whole, 0)), plane);
+    (doc, bar, whole)
+}
+
+/// The plane through the corner of [`bar_post_and_wedge`].
+const LEANING: Plane = ([1.5, 1.5, 0.0], [1.0, -1.0, 0.0]);
+
+/// **A section that merged with a face of the part further along the plane.**
+/// The bar and post stood along z, with a wedge on the bar's back whose
+/// underside lies in the plane. The wedge is nowhere near the line, which is a
+/// chord of the bar's underside. Red where it is named as a seam of the merged
+/// face.
+#[test]
+fn a_line_beside_a_section_that_merged_further_along() {
+    let (doc, bar, whole) = bar_post_and_wedge();
+    alike("a wedge", (doc, bar, (whole, 0)), LEANING);
+}
+
+/// **The same, with a slot that parts the bar's underside.** One piece of it
+/// runs along the corner, and says nothing of the corner's edge (`Keeps`). Its
+/// chord there makes the other piece's chord one of two, so both state their
+/// ends. Red where either half of that turns on the facing.
+#[test]
+fn a_parted_face_beside_a_section_that_merged_further_along() {
+    let (doc, bar, whole) = bar_post_and_wedge();
+    let ring = vec![(0.5, 1.0), (1.75, 1.0), (1.75, 1.75), (0.5, 1.75)];
+    let (doc, slot) = prism(doc, ring, 0.3);
+    let (doc, slot) = slid(doc, bar, slot, [0.0, 0.0, 1.2]);
+    let (doc, slotted) = minus(doc, whole, slot);
+    alike("a slotted wedge", (doc, bar, (slotted, 0)), LEANING);
+}
+
+/// **An edge of the part that runs on along an inside corner**, in a plane
+/// that holds a face of the part: the edge for part, and drawn for the rest,
+/// so a seam of its two faces. Red where the corner's edge counts as held.
+#[test]
+fn an_edge_that_runs_on_along_an_inside_corner() {
+    let ring = vec![(-1.0, 0.0), (1.0, 0.0), (1.0, 1.0), (-1.0, 1.0)];
+    let (doc, bar) = prism(doc(), ring, 0.5);
+    let ring = vec![(-1.0, 0.0), (0.0, 0.0), (1.0, 1.0), (-1.0, 1.0)];
+    let (doc, ramp) = prism(doc, ring, 0.5);
+    let (doc, ramp) = slid(doc, bar, ramp, [0.0, 0.0, -0.5]);
+    let ring = vec![(0.0, -1.0), (0.9, -1.0), (0.9, 0.5), (0.0, 0.5)];
+    let (doc, post) = prism(doc, ring, 0.5);
+    let (doc, post) = slid(doc, bar, post, [0.0; 3]);
+    let (doc, whole) = union(doc, &[bar, ramp, post]);
+    let plane = ([0.0; 3], [1.0, -1.0, 0.0]);
+    alike("a ramp", (doc, bar, (whole, 0)), plane);
 }
 
 /// **A face that the split merged on both sides of the line**: a shaft with a

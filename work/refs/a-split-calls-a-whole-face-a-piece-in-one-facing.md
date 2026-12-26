@@ -4,7 +4,7 @@ kind: issue
 title: A split calls a face that it left whole a piece of itself, in one facing of its plane
 status: open
 opened: 2026-12-26
-priority: P2
+priority: P1
 cost: E
 ---
 
@@ -26,8 +26,9 @@ unions of blocks, split both ways by a slanted plane, have one, and it is the
 only way in which the two facings' names differ there. Found by the review of
 PR 11503, which did not cause it.
 
-**What it costs.** Flipping the plane of a split, which leaves both halves
-where they are, loses every selection of such a face.
+**What it costs.** An author puts a split in before a reader, and a selection
+of a face that the cut never touched stops resolving, in one of the plane's
+two facings. The loss is loud: the name is gone, and no other face takes it.
 
 **Where.** `name_split_faces` in `crates/editor-core/src/names/emit_topo.rs`
 passes a face on under its own name only if `SplitNaming::face_fragments` has
