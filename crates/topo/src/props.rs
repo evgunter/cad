@@ -14642,3 +14642,57 @@ mod own_sum_limit_rows {
         }
     }
 }
+
+/// Review probe: what a claim is said to wait on.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod kestrel_waits {
+    use super::*;
+
+    fn round(claim: Claim<Interval>, v: (f64, f64), area: (f64, f64), eps: f64) -> ClaimRound {
+        let change = BoundaryChange { eps, rest: 0.0 };
+        let area = Interval::from_bounds(area.0, area.1);
+        let (change, least_change) = change.at(area).unwrap();
+        let read = ClaimReading {
+            lo: ClaimEnd::new(Interval::from_f64(v.0), 0.0),
+            hi: ClaimEnd::new(Interval::from_f64(v.1), 0.0),
+            change,
+            least_change,
+        };
+        ClaimRound { step: claim.step(read), read, area }
+    }
+
+    /// The same flux, the area narrowed alone from `[lo, hi]` to its truth:
+    /// each case prints what the walk is told to refine, and what the
+    /// narrower area alone answers.
+    #[test]
+    fn an_area_alone_can_answer_where_flux_alone_is_asked() {
+        let name = geom_core::test_support::StandIn::Reading.erased();
+        let eps = 1e-6;
+        let bound = 1.0;
+        let claim = Claim::of(Settle::AtMost { bound: Interval::from_f64(bound), tolerance: Interval::zero(), name }).unwrap();
+        let truth = 6.0;
+        for (what, half, lo, hi) in [
+            ("flux wide by 4e-6, area [0.1, 60]", 2e-6, 0.1, 60.0),
+            ("flux wide by 2e-6, area [0, 1e6]", 1e-6, 0.0, 1e6),
+            ("flux wide by 6e-7, area [3.1, 60]", 3e-7, 3.1, 60.0),
+        ] {
+            let v = (bound - half, bound + half);
+            let wide = round(claim, v, (lo, hi), eps);
+            let narrow = round(claim, v, (truth, truth), eps);
+            let known = |r: &ClaimRound| matches!(&r.step, settle::Step::Open(o) if !o.could());
+            println!("{what}:");
+            println!("  as read: {:?} undetermined-known={} tells={} waits={:?} / told {:?}", wide.step, known(&wide), wide.tells(), wide.waits(claim, false, eps), wide.waits(claim, true, eps));
+            println!("  area alone narrowed: {:?} undetermined-known={} tells={}", narrow.step, known(&narrow), narrow.tells());
+        }
+    }
+
+    /// What a resolution waits on where the area has no upper end.
+    #[test]
+    fn an_area_with_no_end() {
+        let area = Interval::from_bounds(1.0, f64::INFINITY);
+        println!("certified {} hi {:e} across {:e}", area.is_certified(), certified_hi(area), across(area));
+        println!("meets: {:?}", geom_brep::props::quad::mean_boundary_displacement(Interval::from_bounds(-1e-9, 1e-9), area));
+        println!("at_floor(inf,inf)={} at_floor(nan,inf)={}", geom_brep::props::quad::at_floor(f64::INFINITY, f64::INFINITY), geom_brep::props::quad::at_floor(f64::NAN, f64::INFINITY));
+    }
+}

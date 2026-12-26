@@ -1063,7 +1063,7 @@ mod tests {
     }
 
     /// `polygon` clipped to the box `u × v` a side at a time.
-    fn clipped(polygon: &[(f64, f64)], u: (f64, f64), v: (f64, f64)) -> Vec<(f64, f64)> {
+    pub(super) fn clipped(polygon: &[(f64, f64)], u: (f64, f64), v: (f64, f64)) -> Vec<(f64, f64)> {
         // Each side as `sign·coordinate ≤ bound`.
         let sides = [
             (0, -1.0, -u.0),
@@ -1256,3 +1256,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod kestrel_probes;
