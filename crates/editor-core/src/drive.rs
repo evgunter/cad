@@ -1516,12 +1516,19 @@ pub(crate) fn does_not_build(
     doc: &Doc<ProfileProgram>,
     built: &Evaluation<f64>,
 ) -> Option<DriveRefusal> {
-    first_unusable(doc, built)
-        .or_else(|| {
-            (built.order.iter())
-                .filter(|&&id| certifies(doc, built, id))
-                .find_map(|&id| Some((doc.spoken(id), open_question(built, id)?.cause())))
-        })
+    let asked = || {
+        (built.order.iter())
+            .filter(|&&id| rv("certw") || certifies(doc, built, id))
+            .find_map(|&id| Some((doc.spoken(id), open_question(built, id)?.cause())))
+    };
+    let refused = if rv("base") {
+        first_unusable(doc, built)
+    } else if rv("order") {
+        asked().or_else(|| first_unusable(doc, built))
+    } else {
+        first_unusable(doc, built).or_else(asked)
+    };
+    refused
         .map(|(node, cause)| DriveRefusal::WitnessDoesNotBuild { node, cause })
 }
 
@@ -2375,11 +2382,13 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
         // (1b) A question left open over the leaf, whether the node built past
         // it or failed on it. Past a decision that turned it is not read: the
         // node is on another branch, and the turn is named below.
-        if certifies(doc, witness, node)
+        if (rv("certl") || certifies(doc, witness, node))
             && open_question(leaf, node).is_some()
-            && !(compare_at(witness, leaf, node).records)
+            && (rv("turn") || !(compare_at(witness, leaf, node).records)
                 .as_ref()
-                .is_some_and(Comparison::turned)
+                .is_some_and(Comparison::turned))
+            && (!rv("base")
+                || (compare_at(witness, leaf, node).records).is_some_and(|r| r.unread()))
         {
             return Undecided::Refinable.at(node);
         }
@@ -2559,6 +2568,11 @@ impl Undecided {
     }
 }
 
+/// PROBE: whether the mutant named is on (`RV_M`).
+fn rv(m: &str) -> bool {
+    std::env::var("RV_M").is_ok_and(|v| v == m)
+}
+
 /// **A question a node's record leaves open with no escalation to say so**
 /// ([`open_question`]).
 #[derive(Clone, Copy, Debug)]
@@ -2600,6 +2614,10 @@ fn open_question<T: topo::AtRestPolicy + geom_core::Decide>(
     let candidate = (path.marks.iter())
         .find(|m| unread(m))
         .map(|m| OpenQuestion::Candidate(m.site));
+    let candidate = if rv("cand") { None } else { candidate };
+    if rv("unans") {
+        return candidate;
+    }
     candidate.or_else(|| {
         let unanswered = geom_core::k_stats::DoorRead::Unanswered.erased();
         (path.verdicts.iter())

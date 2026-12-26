@@ -290,6 +290,15 @@ fn classify(leaf: &(Said, Recorded, Vec<bool>), witness: &(Said, Recorded, Vec<b
             Verdict::Split
         };
     }
+    // PROBE: the driver's read (1b) at 1ca79758a1c, `drive::open_question`.
+    let open = |r: &Recorded| {
+        let door = geom_core::k_stats::DoorRead::Unanswered.erased();
+        r.verdicts.iter().any(|v| v.predicate == door)
+            || (r.marks.iter()).any(|m| m.candidate().is_some_and(|(read, _)| !read.answered()))
+    };
+    if std::env::var_os("RV_HEAD").is_some() && (open(&leaf.1) || open(&witness.1)) {
+        return Verdict::Split;
+    }
     let same = leaf.1.verdicts == witness.1.verdicts && leaf.1.marks == witness.1.marks;
     if same && leaf.0 != Said::Refused {
         return Verdict::Certified;
