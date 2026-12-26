@@ -939,7 +939,6 @@ fn a_vertex_on_a_seat_that_is_no_crossing_of_it_reads_twice() {
 fn a_seat_met_with_a_seat_refuses_at_the_carry() {
     let seat = Seat::at(Pose::rest());
     let b = Blocks::of(&seat);
-    let s = Shape::Seat;
     let unread = |what: &str, r: Result<BooleanResult<f64>, BooleanError>| match r {
         Err(BooleanError::CarryRefused {
             refusal: topo::CarryRefusal::Unread { record: 0, .. },
