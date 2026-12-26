@@ -160,7 +160,7 @@ impl Net {
     }
 
     /// The bumped control's basis function's largest value, by a dense
-    /// walk: the net's miss from its image peaks at `height` times it
+    /// walk of each knot span: the net's miss from its image peaks at `height` times it
     /// (the chart is affine along the image, so the miss is the bumped
     /// control's chord times its basis function).
     fn peak(&self) -> f64 {
@@ -169,10 +169,10 @@ impl Net {
         let mut unit = vec![Point2::new(0.0, 0.0); count];
         unit[self.bumped] = Point2::new(1.0, 0.0);
         let basis = NurbsCurve2::new(knots, unit, vec![1.0; count]).unwrap();
-        let n = 1u32 << 14;
-        (0..=n)
-            .map(|i| f64::from(i) / f64::from(n))
-            .chain(self.greville())
+        let n = 1u32 << 12;
+        self.knots()
+            .windows(2)
+            .flat_map(|w| (0..=n).map(move |i| w[0] + (w[1] - w[0]) * f64::from(i) / f64::from(n)))
             .map(|t| basis.eval(t).x)
             .fold(0.0, f64::max)
     }

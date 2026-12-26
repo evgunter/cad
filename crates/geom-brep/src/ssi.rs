@@ -5114,27 +5114,18 @@ mod spline_jet_rows {
         let mut u = vec![0.0; 3];
         u.extend(inner);
         u.extend([1.0; 3]);
-        let x: Vec<f64> = KnotVector::clamped(u.clone(), 2)
-            .unwrap()
-            .greville_abscissae()
-            .collect();
+        let curved = KnotVector::clamped(u, 2).unwrap();
+        let x: Vec<f64> = curved.greville_abscissae().collect();
+        let curved = Knots::from(curved).fixture_at(Interval::from_f64);
         let v = [0.0, 1.0];
         let point = |i: usize, y: f64| Point3::new(x[i], y, z[i]).map(Interval::from_f64);
         let line = knots(vec![0.0, 0.0, 1.0, 1.0], 1);
         let (ku, kv, points): (_, _, Vec<_>) = if turned {
             let points = v.iter().flat_map(|&y| (0..z.len()).map(move |i| (i, y)));
-            (
-                line,
-                knots(u, 2),
-                points.map(|(i, y)| point(i, y)).collect(),
-            )
+            (line, curved, points.map(|(i, y)| point(i, y)).collect())
         } else {
             let points = (0..z.len()).flat_map(|i| v.map(|y| (i, y)));
-            (
-                knots(u, 2),
-                line,
-                points.map(|(i, y)| point(i, y)).collect(),
-            )
+            (curved, line, points.map(|(i, y)| point(i, y)).collect())
         };
         let weights = vec![Interval::from_f64(1.0); points.len()];
         NurbsSurface::new(ku, kv, points, weights).unwrap()

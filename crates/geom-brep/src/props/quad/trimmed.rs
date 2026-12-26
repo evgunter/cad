@@ -7245,12 +7245,6 @@ mod tests {
     fn a_straight_image_certifies_whatever_its_parametrisation_or_size() {
         let band = Band::linear(Tol::witness()).unwrap();
         let eps = Tol::witness().get().eps;
-        let greville = |knots: &[f64]| -> Vec<f64> {
-            KnotVector::clamped(knots.to_vec(), 3)
-                .unwrap()
-                .greville_abscissae()
-                .collect()
-        };
         let clamped = |interior: &[f64]| -> Vec<f64> {
             let mut knots = vec![0.0; 4];
             knots.extend_from_slice(interior);
@@ -7259,34 +7253,33 @@ mod tests {
         };
         // Area over boundary of the unit row's trapezoid.
         let mean_width = 0.5 / (2.0 + 1.04f64.sqrt());
-        let rows: [(&str, f64, Vec<f64>, Vec<f64>); 5] = [
-            ("from rest", 0.027, clamped(&[]), vec![0.0, 0.0, 0.5, 1.0]),
+        // Where each control point stands along the chord: at its Greville
+        // abscissa where the row states none.
+        let rows: [(&str, f64, Vec<f64>, Option<Vec<f64>>); 5] = [
+            (
+                "from rest",
+                0.027,
+                clamped(&[]),
+                Some(vec![0.0, 0.0, 0.5, 1.0]),
+            ),
             (
                 "knots 4e-16 apart",
                 0.027,
                 clamped(&[0.5, 0.5 + 4e-16]),
-                greville(&clamped(&[0.5, 0.5 + 4e-16])),
+                None,
             ),
-            (
-                "a 1e-7 span",
-                0.027,
-                clamped(&[0.3, 0.3 + 1e-7]),
-                greville(&clamped(&[0.3, 0.3 + 1e-7])),
-            ),
+            ("a 1e-7 span", 0.027, clamped(&[0.3, 0.3 + 1e-7]), None),
             (
                 "a face twice the band wide",
                 2.0 * band.escalate() / mean_width,
                 clamped(&[0.25, 0.5, 0.75]),
-                greville(&clamped(&[0.25, 0.5, 0.75])),
+                None,
             ),
-            (
-                "a 10 µm face",
-                1e-5,
-                clamped(&[0.25, 0.5, 0.75]),
-                greville(&clamped(&[0.25, 0.5, 0.75])),
-            ),
+            ("a 10 µm face", 1e-5, clamped(&[0.25, 0.5, 0.75]), None),
         ];
         for (label, s, knots, along) in rows {
+            let knots = KnotVector::clamped(knots, 3).unwrap();
+            let along = along.unwrap_or_else(|| knots.greville_abscissae().collect());
             let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
             let control: Vec<RVec3> = (0..2)
                 .flat_map(|i| {
@@ -7303,10 +7296,7 @@ mod tests {
             let line = TrimChord {
                 a: (pt(a.0), pt(a.1)),
                 b: (pt(b.0), pt(b.1)),
-                piece: Some(
-                    TrimPiece::new(KnotVector::clamped(knots, 3).unwrap(), image, vec![1.0; n])
-                        .unwrap(),
-                ),
+                piece: Some(TrimPiece::new(knots, image, vec![1.0; n]).unwrap()),
                 forward: true,
                 env: pt(0.0),
             };

@@ -12521,27 +12521,24 @@ fn seam_envelope<T: Decide>(
     esc: &impl Fn(Indeterminate) -> PcurveCertifyError,
 ) -> Result<Held<T>, PcurveCertifyError> {
     let span = t1 - t0;
-    // **The LINE-carrier limb** (#388): a straight ruling
-    // edge whose carrier was promoted to `Curve3::Line`
-    // upstream (D7 curve recognition) claims the same
-    // boundary column a spline seam claims, and the bound is
-    // a linear-precision hull. With `B` the traversed
-    // column (constant weights, gated below), `t(v)` the
-    // affine inverse of the image's `v(t)`, and
-    // `M(v) := C(t(v))` — affine in `v`, a line composed
-    // with an affine map —
+    // **The LINE-carrier limb** (#388): a straight ruling edge whose
+    // carrier was promoted to `Curve3::Line` upstream (D7 curve
+    // recognition) claims the same boundary column a spline seam claims,
+    // and the bound is a linear-precision hull. With `B` the traversed
+    // column (constant weights, gated below), `t(v)` the affine inverse of
+    // the image's `v(t)`, and `M(v) := C(t(v))`, affine in `v` (a line
+    // composed with an affine map):
     //   sup |S(P(t)) − C(t)| ≤ slack_u + hull + the banded
-    // domain-excursion fold, each term an inequality, no
-    // sampling (`geom_core::spline::greville` derives the hull).
-    // A RATIONAL column has none and refuses typed.
+    //   domain-excursion fold,
+    // each term an inequality, no sampling (`geom_core::spline::greville`
+    // derives the hull). A RATIONAL column has none and refuses typed.
     if let Some(geom::Line { origin, dir }) = carrier.as_line() {
         let (b, slack_u) = traversed_column(payload, u_start, stretch_u, band, esc)?;
         // The moving channel is decided to move (`run_iso_checks`),
-        // so `t(v) = (v − v0) / rate` divides by a nonzero rate. The hull
-        // runs over the FULL column —
-        // for an image trimmed to part of the domain that is
-        // a superset bound: sound and conservative, and no
-        // measured caller exercises the partial case.
+        // so `t(v) = (v − v0) / rate` divides by a nonzero rate. The
+        // hull runs over the FULL column: for an image trimmed to part of
+        // the domain that is a superset bound, sound and conservative, and
+        // no measured caller exercises the partial case.
         let Some(hull) = b.linear_precision_hull(&geom_core::spline::AffineMap {
             origin,
             step: dir.get(),

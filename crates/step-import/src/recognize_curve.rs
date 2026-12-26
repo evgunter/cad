@@ -104,7 +104,9 @@
 //!   chart image), the map itself is owed: `|C(t) − ℓ(t)|` within the
 //!   linear-precision hull `maxᵢ |cᵢ − ℓ(ξᵢ)|` at the Greville
 //!   abscissae (`geom_core::spline::greville`), the seam-class chart
-//!   limb's own bound. It carries the locus and the
+//!   limb's own bound. `ℓ` is an affine map onto the line the reading
+//!   returns, whose direction is the chord's rounded to `f64`, so that
+//!   rounding is metered. It carries the locus and the
 //!   segment with it, so it is the reading's whole residual. A rational
 //!   carrier has no linear-precision fact and refuses the reading.
 //!   Measured why it is owed there: a nonuniform
@@ -128,8 +130,12 @@
 //!   `cos`/`sin`), and the coverage's `f64` azimuth reads (`turning`'s
 //!   `total`, `low`, `high`) the arc's overrun is formed from; a fuzz of
 //!   the certificate measured the promoted carrier a few ulps past its
-//!   residual on that account. The line's projections and chord length
-//!   are the same: `f64` closed forms, compared outward.
+//!   residual on that account. The promoted line's direction is the same:
+//!   INV-C3 meters the locus from the line along the `f64` chord, and the
+//!   line promoted holds that chord's unit rounded to `f64`, so the two
+//!   part by a few ulps of the chord's length at its far end. Its
+//!   projections and overshoot (INV-C4) are metered against the direction
+//!   it holds.
 //!
 //!   **Hypothesis, stated rather than assumed**: the lower bound needs
 //!   `r − δ_s ≥ 0`. Where that fails the radicand `(r−δ_s)² − δ_p²`
@@ -514,17 +520,20 @@ pub(crate) fn try_line(curve: &NurbsCurve3<f64>, file: FileBand) -> Option<LineC
 /// which holds only at one constant weight (linear precision; a rational
 /// spline refuses) and bounds `|C(t) − ℓ(t)|` everywhere, so it carries
 /// the locus and the segment with it: no composite is read, and its
-/// residual has no square-root floor. It is computed at `Interval` and read
-/// outward, `ℓ` taken there from the first control to the last, so the
-/// residual is a proved bound.
+/// residual has no square-root floor. `ℓ` runs along the line returned,
+/// `p₀ + d̂·s` with the `f64` direction it holds and `s` from 0 to the
+/// chord's `f64` length, and the hull is computed at `Interval` and read
+/// outward, so the residual bounds the spline's distance from that line
+/// and the rounding of its direction is inside it.
 pub(crate) fn straight_map(curve: &NurbsCurve3<f64>, file: FileBand) -> Option<(Curve3<f64>, f64)> {
-    let Chord { first, dir, .. } = chord_of(curve, file)?;
+    let Chord {
+        first, dir, length, ..
+    } = chord_of(curve, file)?;
     let lifted = curve.included::<Interval>();
-    let (origin, end) = (*lifted.control().first()?, *lifted.control().last()?);
     let (start, stop) = lifted.knot_values().domain();
     let hull = certified_hi(lifted.linear_precision_hull(&AffineMap {
-        origin,
-        step: end - origin,
+        origin: first.map(Interval::point),
+        step: dir.map(Interval::point) * Interval::point(length),
         start,
         per: stop - start,
     })?);
@@ -1531,6 +1540,41 @@ mod tests {
         assert!(
             straight_map(&curve, band(0.025)).is_none(),
             "a budget below the hull refuses the map, though it promotes the locus"
+        );
+    }
+
+    /// **The map's residual bounds the line it returns**, whose direction
+    /// is a rounded unit vector: 1.6 km along this chord the line passes
+    /// 1.3e-13 m from the far control, a point of the spline.
+    #[test]
+    fn the_straight_maps_residual_reaches_the_far_end_of_the_line_it_returns() {
+        let far = [
+            910.993_220_963_642_9,
+            -942.789_416_427_219_7,
+            975.616_734_138_814_1,
+        ];
+        let curve = NurbsCurve3::new(
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            vec![
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(far[0], far[1], far[2]),
+            ],
+            vec![1.0; 2],
+        )
+        .unwrap();
+        let (line, residual) =
+            straight_map(&curve, crate::interpret::FileBand::test(1e-6)).unwrap();
+        let geom::Line { origin, dir } = line.as_line().unwrap();
+        assert_eq!(origin.to_array(), [0.0; 3]);
+        // `|q × d| / |d|`, whose lower end is a proved distance.
+        let p = Interval::point;
+        let q = Vec3::new(far[0], far[1], far[2]).map(p);
+        let d = dir.get().map(p);
+        let off = (q.cross(d).norm() / d.norm()).lo();
+        assert!(off > 1e-13, "the premise: {off:e}");
+        assert!(
+            (off..1e-12).contains(&residual),
+            "{residual:e} against a far control {off:e} off the line"
         );
     }
 
