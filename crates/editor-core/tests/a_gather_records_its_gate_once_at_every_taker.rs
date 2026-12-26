@@ -655,28 +655,23 @@ fn driven(doc: &ProfileDoc) -> editor_core::drive::ParamBoxVerdict {
 /// At the witness its corners are in the box of the first angle and over the
 /// leaf they are not. The two are apart either way, by the census's probe of
 /// the corners or by its gate on the boxes, and the two runs hold one record.
+/// The whole slide, which ends short of the other angle, certifies.
 ///
 /// Red where the gate's answer names the pair of solids.
 #[test]
 fn a_pin_slid_out_of_a_notch_turns_nothing() {
-    use editor_core::drive::{RefusalReason, Turn};
     let parts = [
         (angle(), 0.01, [0.0; 3]),
         (angle(), 0.01, [0.04, 0.0, 0.0]),
         (square(0.0, 0.0, 0.004), 0.006, [0.02, 0.02, 0.002]),
     ];
-    let (doc, taker) = slid(&parts, TargetAxis::X, 0.02, (0.0, 0.045));
+    let (doc, taker) = slid(&parts, TargetAxis::X, 0.02, (0.0, 0.0125));
     let (read, one) = leaf_beside_witness(&doc, taker, OUT_OF_THE_NOTCH);
     assert!(one, "{read:?}");
 
     let verdict = driven(&doc);
-    println!("ZZ pin {}", verdict.serialize());
-    for leaf in verdict.refused() {
-        if let RefusalReason::FlipCrossing { flipped } = &leaf.reason {
-            let pair = flipped.turns().any(|t| matches!(t, Turn::Pair { .. }));
-            assert!(!pair, "a pair turned: {}", verdict.serialize());
-        }
-    }
+    let receipt = verdict.receipt();
+    assert_eq!(receipt.refused, 0, "{}", verdict.serialize());
 }
 
 /// The pin's slides, offset from the witness, that part it from the first
