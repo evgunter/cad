@@ -16,7 +16,7 @@ the tolerance a refusal offers to tighten below as `|m| / k()`, with
 `k() = escalate / zero`. That is right for the run's band `(ε, Kε)`, whose
 two edges scale with ε. `Band::padded(pad)` builds `(ε + pad, Kε + pad)`,
 whose `escalate / zero` is less than K, so the offer is too large: a user
-who tightens below it can still be refused.
+who tightens below one can still be refused.
 
 By hand, with the pad equal to ε (a fit's, `FitAllowance::of`) and K = 10:
 the band is `(2ε, 11ε)`, its ratio 5.5, and the offer `|m| / 5.5`. The
@@ -29,22 +29,27 @@ so its ratio is above K. With the pad equal to ε its offer is right.
 
 ## Does such a refusal reach a user?
 
-Yes, by reading the code; no case has been produced and no refusal's text
-captured.
+Not shown. The refusals do; the offer does not, on the routes traced by
+reading, but for one that is open.
 
-- `pair_section.rs` decides `SectionSiteRead::CutEndAtEnd` at
-  `band.padded(b.pad)` and escalates with that reading as
-  `CarryError::Escalated`. `CarryError`'s own text writes the reading's
-  `Display`, which ends in the offer. The Boolean's join
-  (`boolean/join.rs`, `of_section_carry`) and the split
-  (`splitting/wall_runs.rs`) both pass it on in their refusals.
-- `pcurves/decision.rs` decides `PcurveJointRead::FitGap` at
-  `fits.clearance_band(band)`, and refuses with that reading where the
-  joint's own reading decided. What ending it is given was not read.
+`pair_section.rs` decides `SectionSiteRead::CutEndAtEnd` at
+`band.padded(b.pad)` and escalates with that reading
+(`CarryError::Escalated`):
 
-Not a refusal of the padded reading: `region.rs` `past_twice_the_band`,
-`pcurves/decision.rs`'s `JointRoom` and `section_cert.rs`'s side test each
-drop it for a plain no.
+- the Boolean passes it on as `Coincide::Section`, whose ending is a
+  lever, with no offer;
+- the split (`splitting/wall_runs.rs`) ends it in a lever too;
+- the offset (`offset_derive.rs` `section_marched`, then
+  `ReplaceFaceError::Escalated`) ends every undecided reading in
+  `Indeterminate::ending`, **which writes the offer**. Whether an offset's
+  section is ever read at a listed cut end was not traced. This is the
+  open one.
+
+`pcurves/decision.rs` refuses with `PcurveJointRead::FitGap`'s padded
+reading as `UndecidedPcurve::Gap`, which ends in a lever.
+
+`region.rs` `past_twice_the_band`, `pcurves/decision.rs`'s `JointRoom` and
+`section_cert.rs`'s side test drop the reading for a plain no.
 
 Not traced: `pair_section.rs`'s foot (`foot_within` and `foot` at the
 padded band), `spline_implicit.rs`'s section band, and
