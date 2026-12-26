@@ -44,11 +44,11 @@ The body and row F95 say the opposite of the code: "What a carried piece leaves 
 
 ## The charter's questions
 
-1. **Boxes against members**: M1. Otherwise nothing found. For three walks (the round walls; the knotted one ending across its knot, ± 1e-3 and ± 1e-7) I bisected the lean at which the box first carries, and drew boxes there and just above: no member refused, answered otherwise or parted. Not aimed at: closed rims, a run's start, spans of a few ε, a wedge turning through flat or a half turn.
+1. **Boxes against members**: M1. Otherwise nothing found. For three walks (the round walls; the knotted one ending across its knot, ± 1e-3 and ± 1e-7) I bisected the lean at which the box first carries, and drew boxes there and just above: no member refused or answered otherwise (a parting was not asserted there). Not aimed at: closed rims, a run's start, spans of a few ε, a wedge turning through flat or a half turn.
 2. **Is the one verdict true of the span?** Yes, by reading, but for M1. Every piece must carry the same sign: `carry_halves` gates each middle station against its ends' sign, and one refusal refuses the span. Two pieces cannot differ and still answer. With that gate taken out, `a_sine_against_the_stations_sign_is_not_carried_by_a_long_turn` goes red. Where a piece refuses, its verdicts are dropped and its escalations stay.
 3. **`f64` answers**: none changed in the ten seam poses read on both sides, and by reading none can: the control flow is the same and only the record moved. Records do change (n4).
 4. **Other scalars**: an `Interval` at a point answers and records as `f64` on ten poses at three ε. A `Dual` has no certified lane here, so its spline walls carry no span, as on main; by reading.
-5. **Faults planted**, below.
+5. **Faults planted**, below, each on the head with M1's cure in.
 
 | fault | fast row | slow draw |
 |---|---|---|
@@ -59,7 +59,7 @@ The body and row F95 say the opposite of the code: "What a carried piece leaves 
 | `rests()` at the cap dropped | green | not run |
 | `rests()` after a refused half dropped | green | not run |
 
-**The draw**: 32 boxes, 19 clean. 14 of the 19 cross a halved span at every member, but only **6 halve differently from some member**, all of them ends across the knot. Those 6 are the ones that test the claim. It does see a member that refuses: `Tally::holds` asserts `refused == 0`. The 13 others refuse, 12 of them beside the first refusal, where box and member part by less than the draw's step.
+**The draw**: 32 boxes, 19 clean. 14 of the 19 cross a halved span at every member, but only **6 halve differently from some member**, all of them ends across the knot. Those 6 are the ones that test the claim. It does see a member that refuses: `Tally::holds` asserts `refused == 0`. The 13 others refuse, 12 of them beside the first refusal, and a box that refuses is read no further.
 
 ## The body's claims
 
@@ -91,5 +91,5 @@ Questions exercised: Q1 to Q5, Q7.
 
 ## Run and not run
 
-Run, on 4 cores: the rows here on the head, on main's production code under the head's tests, and with the one-line cure; the lane's slow draw three times; the faults above; 228 fast rows.
+Run, on 4 cores: the rows here on the head, on main's production code under the head's tests, and with the one-line cure; the lane's slow draw on the bare head, and with the cure in, alone and under two faults; the faults above; 228 fast rows.
 Not run: `sweep`, `topo`, `editor-core`, the 54 documents, clippy and the gates, the slow draw at other ε, `member_rows`' new row with its change undone.
