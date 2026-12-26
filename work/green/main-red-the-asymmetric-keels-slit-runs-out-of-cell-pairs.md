@@ -38,15 +38,3 @@ No row in `work/` names it.
 ## Closed (2026-12-24, tracker clean-up): merged into `main-red-the-slit-keels-every-door-row-runs-out-of-cell-pairs`
 
 The same work: one lane would do both in one change. Its text is carried there.
-
-## The refusal since
-
-On main at `d9dbe50565` (2026-12-26), at the default ε, the row gets past the
-budget and refuses in band (`crates/topo/tests/coincident_line_wedges.rs:274`):
-
-```
-at rest, shallow+steep, ring: the slit's walls meet, read Refused(Sliver { predicate: "topo::ClearanceRead::SelfGap", a: FaceKey(2v1), b: FaceKey(7v3), near: Some(NearPart { shared: Edge(EdgeKey(26v3)), of: First, stranger: WholeEdge(EdgeKey(17v3)), length: (0.0, 1.1000000000000001e-8) }) })
-```
-
-`every_door_s_slit_reads_crossing_its_floor` refuses alike
-(`main-red-the-slit-keels-every-door-row-runs-out-of-cell-pairs.md`).

@@ -363,7 +363,7 @@ impl Links {
 }
 
 #[cfg(test)]
-mod tests {
+mod solid_pairs_rows {
     #![allow(clippy::unwrap_used, clippy::panic)]
 
     use geom_core::Tol;
