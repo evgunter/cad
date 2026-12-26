@@ -39,11 +39,12 @@
 //! - A straight link runs over the edge's window, closed at each end by
 //!   the plane of the face it runs into, and the window widens by the
 //!   cross-section's run along it; at a corner patch it ends where its
-//!   band meets the patch ([`PatchEnd`]). A cut-off, a cap or a mitre
-//!   ends the band within that plane — at a mitre, the other band's
-//!   support, but where the corner points in: there both bands run on past
-//!   it. What they take past both ends there is one region of its own
-//!   ([`turn_reach`]). At an overrun the far band runs on past the mitre's end
+//!   band meets the patch ([`PatchEnd`]). A cut-off or a cap ends the band
+//!   within that plane. At a mitre of a corner that points out the band
+//!   ends in the mitre's plane, and square to its edge at the edge's end but
+//!   for what a third edge that leans brings past both. Where the corner
+//!   points in both bands end square to their edges, and what they take past
+//!   both ends is one region of its own ([`turn_reach`]). At an overrun the far band runs on past the mitre's end
 //!   and is cut off by that same plane down to the third edge, so its
 //!   material still ends there and the cap holds. At a mixed turn the
 //!   near band ends in the far strip's plane instead ([`MixedCut`]).
@@ -2255,6 +2256,13 @@ fn walls_near<T: Decide + Bounds>(
 /// seam, so none is farther than the seam goes
 /// ([`Seam::past`](super::seam::Seam::past)); between two planes the seam is
 /// the mitre, and lies in the triangle of the vertex and its two ends.
+///
+/// This takes the two walls to lean alike off the shared face. Where they do
+/// not, solid can stand over one edge's run, outside that edge's wall and past
+/// the other's end, in neither band's reach nor in this region. No such
+/// corner that points in is built today: the battery refuses its feet or its
+/// lean before the reach is read. Whoever lifts that has to state this third
+/// place.
 ///
 /// **And all of it goes**, where it is solid: a point short of both sides is
 /// short of the one on whose side of the seam it lies. No bound is a wall's

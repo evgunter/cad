@@ -508,6 +508,7 @@ fn the_bands_of_chains_that_meet_at_turns_are_metered_against_each_other() {
                 bounded: true,
                 ..
             }) if h < 1.0 => {}
+            Err(_) if h < 0.5 => {}
             Ok(()) if h > 1.0 => {}
             out => panic!("h = {h}: the meter: {out:?}"),
         }

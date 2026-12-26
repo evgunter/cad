@@ -58,3 +58,8 @@ band's reach"). Its docs say why nothing else goes. The other wall's carrier
 bounds a band beside a round rim only near the vertex of a corner that points
 out (`reach::walls_near`). Rows:
 `crates/sweep/tests/band_turn_bits.rs`, both poses above among them.
+
+**Straight sides too, far from any corner.** A 2 by 2 plate with an arched top
+and one clipped corner, chamfered at 0.08 over a blind hole at (1.97, 0.45)
+ending 0.01 under the face, built wrong: the arch's circle cut the side's
+reach. The review found it.

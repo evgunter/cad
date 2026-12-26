@@ -480,8 +480,9 @@ refuse. A feature born with the edge has no reorder, and the sentence
 says so.
 
 **At a corner each band's own reach ends square to its edge, at the edge's
-end**, or, for two straight bands at a corner that points out, at the other
-wall's plane. At a corner that points in, solid stands past both ends. What
+end**, and, for two straight bands at a corner that points out, in the plane
+of their mitre too, so two bands across a short side meet only where the
+face closes. At a corner that points in, solid stands past both ends. What
 the two bands take there is one region: past both ends, under the shared
 face, short of both trims, outside both bands, and no farther from the
 vertex than their seam goes (`reach::turn_reach`, which says why nothing
