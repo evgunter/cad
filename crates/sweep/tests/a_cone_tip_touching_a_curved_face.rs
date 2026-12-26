@@ -182,6 +182,14 @@ fn resting(tilt: f64, off: f64) -> Vec<Partner> {
     vec![ball, face, edge, second]
 }
 
+/// One op: its name, its result, and the volume and region it owes.
+type Run<'a> = (
+    &'a str,
+    Result<BooleanResult<f64>, BooleanError>,
+    f64,
+    &'a dyn Fn(Point3<f64>) -> f64,
+);
+
 /// Holds the six ops of the cone of `alpha` and `turn` with `h`, whose
 /// common part holds `common`.
 fn six(what: &str, (alpha, turn): (f64, Turn), h: &Partner, common: f64) {
@@ -193,12 +201,7 @@ fn six(what: &str, (alpha, turn): (f64, Turn), h: &Partner, common: f64) {
     let either = |p| cone(p).max(partner(p));
     let c_less = |p| cone(p).min(-partner(p));
     let h_less = |p| partner(p).min(-cone(p));
-    let runs: [(
-        &str,
-        Result<_, BooleanError>,
-        f64,
-        &dyn Fn(Point3<f64>) -> f64,
-    ); 6] = [
+    let runs: [Run<'_>; 6] = [
         ("c ∩ h", intersect(c, &h.body, tol()), common, &both),
         ("h ∩ c", intersect(&h.body, c, tol()), common, &both),
         ("c ∪ h", union(c, &h.body, tol()), vc + vh - common, &either),
