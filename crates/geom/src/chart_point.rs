@@ -139,7 +139,7 @@ pub struct ChartInverse<T: Real> {
 /// data past the frame. A consumer serving fewer kinds matches on this
 /// answer rather than on the [`Surface`] again.
 #[derive(Clone, Copy, Debug)]
-pub enum ChartArm<T> {
+pub enum ChartArm<T: Real> {
     /// A plane; `v` along `normal × u_ref`.
     Plane,
     /// A cylinder of the radius; `v` axial metres.
@@ -147,11 +147,8 @@ pub enum ChartArm<T> {
         /// The radius.
         radius: T,
     },
-    /// A cone of the slope `tan α`; `v` slant metres from the apex.
-    Cone {
-        /// The slope `tan α`.
-        slope: crate::ConeSlope<T>,
-    },
+    /// A cone; `v` slant metres from its held circle.
+    Cone(crate::Cone<T>),
     /// A sphere of the radius; `v` latitude.
     Sphere {
         /// The radius.
@@ -196,7 +193,7 @@ impl<T: Real> ChartInverse<T> {
             Surface::Cylinder { radius, .. } => ChartArm::Cylinder {
                 radius: radius.get(),
             },
-            Surface::Cone { slope, .. } => ChartArm::Cone { slope },
+            Surface::Cone(cone) => ChartArm::Cone(cone),
             Surface::Sphere { radius, .. } => ChartArm::Sphere {
                 radius: radius.get(),
             },
@@ -285,13 +282,15 @@ impl ChartAngle {
 /// arithmetic, and the cone's nappe is the caller's: decided on `h` by
 /// [`ChartInverse::point`], fixed per image by the projected image.
 #[derive(Clone, Copy, Debug)]
-pub enum ChartChannels<T> {
+pub enum ChartChannels<T: Real> {
     /// `u = x`, `v = y`.
     Plane,
     /// `u` the azimuth, `v = h`.
     Cylinder,
-    /// `u` the azimuth of `σ·(x, y)`, `v = h·cos α + σ·ρ·sin α`.
+    /// `u` the azimuth of `σ·(x, y)`, `v = h·cos α + (σ·ρ − r)·sin α`.
     Cone {
+        /// Where the cone is held: its radius `r` at `h = 0`.
+        hold: crate::ConeHold<T>,
         /// `sin α`.
         sin: T,
         /// `cos α`.
@@ -344,7 +343,12 @@ impl<T: Real> ChartChannels<T> {
         let (u, v, rho) = match self {
             Self::Plane => (x, y, None),
             Self::Cylinder => (name(ChartAngle::Azimuth, radial), h, Some(rho())),
-            Self::Cone { sin, cos, mirror } => {
+            Self::Cone {
+                hold,
+                sin,
+                cos,
+                mirror,
+            } => {
                 let rho = rho();
                 // On the mirror nappe the radial term runs against
                 // `radial(u)`, so the azimuth is read off `−(x, y)`.
@@ -355,7 +359,7 @@ impl<T: Real> ChartChannels<T> {
                 };
                 (
                     name(ChartAngle::Azimuth, direction),
-                    h * cos + sigma * rho * sin,
+                    h * cos + hold.growth(sigma * rho) * sin,
                     Some(rho),
                 )
             }
@@ -444,19 +448,21 @@ impl<T: Decide> ChartInverse<T> {
     /// The chart's channels at a point `h` above its frame's origin, and
     /// whether the point's nappe is decided, which off a cone it is.
     fn channels(&self, h: T, band: Band) -> (ChartChannels<T>, bool) {
-        // The cone's nappe: the nearer of the two generators in the
-        // point's half-plane pair, the `+radial` one where `h > 0`, the
-        // mirror one where `h < 0`. Within the band of `h = 0` both
-        // pass within it, so neither is the point's.
+        // The cone's nappe ([`crate::Cone::nappe`]): the nearer of the two
+        // generators in the point's half-plane pair, the `+radial` one on
+        // the opening nappe, the mirror one on the other. Within the band
+        // of the apex plane both pass within it, so neither is the
+        // point's.
         let mut nappe_decided = true;
         let channels = match self.arm {
             ChartArm::Plane => ChartChannels::Plane,
             ChartArm::Cylinder { .. } => ChartChannels::Cylinder,
-            ChartArm::Cone { slope } => {
-                let (sin, cos) = slope.sin_cos();
-                let nappe = decide(ChartPointRead::ConeNappe, Margin::of(h), band);
+            ChartArm::Cone(cone) => {
+                let (sin, cos) = cone.slope().sin_cos();
+                let nappe = decide(ChartPointRead::ConeNappe, Margin::of(cone.nappe(h)), band);
                 nappe_decided = matches!(nappe, Ok(Sign::Positive | Sign::Negative));
                 ChartChannels::Cone {
+                    hold: cone.hold(),
                     sin,
                     cos,
                     mirror: matches!(nappe, Ok(Sign::Negative)),
@@ -506,7 +512,7 @@ impl<T: Decide> Surface<T> {
     /// |---|---|
     /// | plane | `p` less its offset along the normal ([`Line::square_foot`]) |
     /// | cylinder | the axis's foot `q` ([`Line::foot`]), then `radius` along `p − q` |
-    /// | cone | on the generator in `p`'s half-plane, on the nappe of `p`'s side of the apex plane by the raw sign of `axis · (p − apex)`, a zero's sign bit included, `apex + g·(w·g)` |
+    /// | cone | on the generator in `p`'s half-plane, on the nappe of `p`'s side of the apex plane by the raw sign of [`crate::Cone::nappe`], a zero's sign bit included, `b + g·((p − b)·g)` from where the generator passes the held point's plane, `b` |
     /// | sphere | `radius` along `p − center` |
     /// | torus | the tube circle's point `m` along `p − q`, then `minor_radius` along `p − m` |
     ///
@@ -560,17 +566,23 @@ impl<T: Decide> Surface<T> {
                 let (q, r) = about(frame.origin(), frame.axis_unit());
                 r.map(|r| q + r * radius.get())
             }
-            Self::Cone { frame, slope, .. } => {
-                let (apex, axis) = (frame.origin(), frame.axis());
-                let w = p - apex;
-                about(apex, frame.axis_unit()).1.map(|r| {
-                    let (sin, cos) = slope.sin_cos();
+            Self::Cone(cone) => {
+                let (held, axis) = (cone.held_point(), cone.axis());
+                about(held, cone.axis_unit()).1.map(|r| {
+                    let (sin, cos) = cone.slope().sin_cos();
+                    let nappe = cone.nappe(axis.dot(p - held));
                     // copysign-mint: asked — Surface::foot on a cone, the nappe of p's side of the
-                    // apex plane by the sign bit of axis·(p − apex); undecided within the apex
+                    // apex plane by the sign bit of Cone::nappe; undecided within the apex
                     // plane's band, where QueryFoot takes the chart's foot instead, and no measured
                     // document reaches it
-                    let g = axis * cos.copysign(axis.dot(w)) + r * sin;
-                    apex + g * w.dot(g)
+                    let g = axis * cos.copysign(nappe) + r * sin;
+                    // Where `p`'s generator passes the held point's plane.
+                    let base = match cone.hold() {
+                        crate::ConeHold::Apex => held,
+                        // copysign-mint: asked — as above, the same nappe's sign on the held radius
+                        crate::ConeHold::Circle(radius) => held + r * radius.get().copysign(nappe),
+                    };
+                    base + g * (p - base).dot(g)
                 })
             }
             Self::Sphere { frame, radius, .. } => {
@@ -617,10 +629,10 @@ mod tests {
                 frame: crate::Frame::new(o, axis, u_ref),
                 radius: crate::Radius::fixture(0.7, geom_core::Tol::witness()),
             },
-            Surface::Cone {
-                frame: crate::Frame::new(o, axis, u_ref),
-                slope: crate::ConeSlope::fixture_half_angle(0.4),
-            },
+            Surface::Cone(crate::Cone::at_apex(
+                crate::Frame::new(o, axis, u_ref),
+                crate::ConeSlope::fixture_half_angle(0.4),
+            )),
             Surface::Sphere {
                 frame: crate::Frame::new(o, axis, u_ref),
                 radius: crate::Radius::fixture(0.7, geom_core::Tol::witness()),
@@ -656,14 +668,14 @@ mod tests {
     fn each_arm_reads_a_point_as_its_foot() {
         let mut all = surfaces();
         for alpha in [1.2, 1.4] {
-            all.push(Surface::Cone {
-                frame: crate::Frame::new(
+            all.push(Surface::Cone(crate::Cone::at_apex(
+                crate::Frame::new(
                     Point3::new(0.2, -0.1, 0.3),
                     Vec3::new(0.0, 0.6, 0.8),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                slope: crate::ConeSlope::fixture_half_angle(alpha),
-            });
+                crate::ConeSlope::fixture_half_angle(alpha),
+            )));
         }
         // A lemon (`v* ≈ 1.459`) and apples from `v* ≈ 1.982` to within
         // `0.045` of the horn: the sheet's foot is read by the signed
@@ -835,9 +847,8 @@ mod tests {
                 }
                 match *surface {
                     // Beside the apex plane, out along it.
-                    Surface::Cone { frame, .. } => {
-                        let apex = frame.origin();
-                        out.push(apex + radial * (0.4 + f64::from(k) * 0.2) + a * off);
+                    Surface::Cone(cone) => {
+                        out.push(cone.apex() + radial * (0.4 + f64::from(k) * 0.2) + a * off);
                     }
                     // Beside the tube circle, along its plane and across it.
                     Surface::Torus { frame, ring, .. } if off != 0.0 => {
@@ -911,10 +922,7 @@ mod tests {
                 // axis's, so the flipped frame names the other (`foot`'s
                 // docs).
                 let on_apex_plane = match surface {
-                    Surface::Cone { frame, .. } => {
-                        let (apex, axis) = (frame.origin(), frame.axis());
-                        axis.dot(p - apex) == 0.0
-                    }
+                    Surface::Cone(cone) => cone.axis().dot(p - cone.apex()) == 0.0,
                     _ => false,
                 };
                 let frames = crate::test_support::CHART_FRAMES[1..].iter();
@@ -949,10 +957,10 @@ mod tests {
                 frame: crate::Frame::new(o, z, x),
                 radius: crate::Radius::fixture(0.7, geom_core::Tol::witness()),
             },
-            Surface::Cone {
-                frame: crate::Frame::new(o, z, x),
-                slope: crate::ConeSlope::fixture_half_angle(0.4),
-            },
+            Surface::Cone(crate::Cone::at_apex(
+                crate::Frame::new(o, z, x),
+                crate::ConeSlope::fixture_half_angle(0.4),
+            )),
             Surface::Sphere {
                 frame: crate::Frame::new(o, z, x),
                 radius: crate::Radius::fixture(0.7, geom_core::Tol::witness()),
@@ -1060,18 +1068,18 @@ mod tests {
                 "the cylinder's axis",
             ),
             (
-                Surface::Cone {
-                    frame: crate::Frame::new(lifted(o), a, u),
-                    slope: crate::ConeSlope::fixture_half_angle(iv(0.4)),
-                },
+                Surface::Cone(crate::Cone::at_apex(
+                    crate::Frame::new(lifted(o), a, u),
+                    crate::ConeSlope::fixture_half_angle(iv(0.4)),
+                )),
                 on_axis,
                 "the cone's axis",
             ),
             (
-                Surface::Cone {
-                    frame: crate::Frame::new(lifted(o), a, u),
-                    slope: crate::ConeSlope::fixture_half_angle(iv(0.4)),
-                },
+                Surface::Cone(crate::Cone::at_apex(
+                    crate::Frame::new(lifted(o), a, u),
+                    crate::ConeSlope::fixture_half_angle(iv(0.4)),
+                )),
                 o,
                 "the cone's apex",
             ),
@@ -1173,14 +1181,14 @@ mod tests {
             );
         }
         for alpha in [1.2, 1.4] {
-            let wide = Surface::Cone {
-                frame: crate::Frame::new(
+            let wide = Surface::Cone(crate::Cone::at_apex(
+                crate::Frame::new(
                     Point3::new(0.2, -0.1, 0.3),
                     Vec3::new(0.0, 0.6, 0.8),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                slope: crate::ConeSlope::fixture_half_angle(alpha),
-            };
+                crate::ConeSlope::fixture_half_angle(alpha),
+            ));
             let in_band = wide.chart_point(wide.eval(0.7, -2e-8), band()).unwrap();
             assert!(in_band.singular, "α {alpha}: an apex-plane point in band");
             let past = wide.eval(0.7, -1e-6);

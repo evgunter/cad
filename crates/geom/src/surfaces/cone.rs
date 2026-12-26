@@ -1,0 +1,415 @@
+//! **A cone as its surface holds it**: a point of its axis, its radius
+//! there, and its slope (`crates/geom-core/README.md`, "Where a carrier
+//! is held").
+//!
+//! The point is the origin of the cone's frame. A cone held at a
+//! **circle** has a radius there, decided positive. One held at its
+//! **apex** has none, and its origin is the apex. The two are cases, and
+//! not a radius that may be zero, so a cone held at its apex forms no sum
+//! with a zero, and a radius that is neither cannot be stated.
+//!
+//! **The chart is measured from the held point.** `v` runs along the
+//! generator from the held circle, and the apex stands at
+//! [`Cone::apex_v`]. The formulas of a point are formed from the radius
+//! at its height, `r + k·h`, and never from the apex, which stands `r/k`
+//! off and far away on a slender cone.
+//!
+//! **The held point is not the apex**, so the fields are private: a
+//! reader asks [`Cone::apex`] for the one and [`Cone::held_point`] for
+//! the other.
+//!
+//! ```compile_fail,E0616
+//! fn read(cone: geom::Cone<f64>) -> geom::Frame<f64> {
+//!     cone.frame
+//! }
+//! ```
+
+use core::fmt;
+
+use geom_core::lift::Lift;
+use geom_core::{Point3, Real, UnitVec3, Vec3};
+
+use super::{ConeSlope, Radius, SurfaceJet};
+use crate::{Frame, Line, azimuth};
+
+/// **Where on its axis a cone is held** (the module docs).
+#[derive(Clone, Copy, Debug)]
+pub enum ConeHold<T: Real> {
+    /// At its apex, where its radius is zero exactly.
+    Apex,
+    /// At a circle of this radius. The cone opens along its axis, so its
+    /// apex stands behind the held point.
+    Circle(Radius<T>),
+}
+
+impl<T: Real> ConeHold<T> {
+    /// `r + grown`: the signed radius where it has grown by `grown` since
+    /// the held point.
+    #[must_use]
+    pub fn grown(self, grown: T) -> T {
+        match self {
+            Self::Apex => grown,
+            Self::Circle(radius) => radius.get() + grown,
+        }
+    }
+
+    /// `rho − r`: how far the signed radius `rho` has grown since the held
+    /// point.
+    #[must_use]
+    pub fn growth(self, rho: T) -> T {
+        match self {
+            Self::Apex => rho,
+            Self::Circle(radius) => rho - radius.get(),
+        }
+    }
+}
+
+/// **A cone** (the module docs): see [`crate::Surface::Cone`] for its
+/// chart.
+#[derive(Clone, Copy)]
+pub struct Cone<T: Real> {
+    /// The held point, the axis that the radius grows along, and the
+    /// seam.
+    frame: Frame<T>,
+    hold: ConeHold<T>,
+    slope: ConeSlope<T>,
+}
+
+/// A cone held at its apex reads as the frame and the slope that state
+/// it, and one held at a circle has its radius beside them.
+impl<T: Real> fmt::Debug for Cone<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut out = f.debug_struct("Cone");
+        out.field("frame", &self.frame);
+        if let ConeHold::Circle(radius) = &self.hold {
+            out.field("radius", radius);
+        }
+        out.field("slope", &self.slope).finish()
+    }
+}
+
+impl<T: Real> Cone<T> {
+    /// The cone of `slope` whose apex is `frame`'s origin, opening along
+    /// its axis.
+    #[must_use]
+    pub fn at_apex(frame: Frame<T>, slope: ConeSlope<T>) -> Self {
+        let hold = ConeHold::Apex;
+        Self { frame, hold, slope }
+    }
+
+    /// The cone of `slope` whose circle about `frame`'s origin, square to
+    /// its axis, has `radius`, opening along that axis.
+    #[must_use]
+    pub fn at_circle(frame: Frame<T>, radius: Radius<T>, slope: ConeSlope<T>) -> Self {
+        let hold = ConeHold::Circle(radius);
+        Self { frame, hold, slope }
+    }
+
+    /// This cone in another place: the same radius and slope about
+    /// `frame`, which keeps every `(u, v)`.
+    #[must_use]
+    pub fn placed(self, frame: Frame<T>) -> Self {
+        Self { frame, ..self }
+    }
+
+    /// The frame it is held in. **Its origin is the held point, and not
+    /// the apex.**
+    #[must_use]
+    pub fn held_frame(&self) -> Frame<T> {
+        self.frame
+    }
+
+    /// [`Self::held_frame`], to place the cone again.
+    pub fn held_frame_mut(&mut self) -> &mut Frame<T> {
+        &mut self.frame
+    }
+
+    /// The point of the axis that it is held at.
+    #[must_use]
+    pub fn held_point(&self) -> Point3<T> {
+        self.frame.origin()
+    }
+
+    /// Where on its axis it is held.
+    #[must_use]
+    pub fn hold(&self) -> ConeHold<T> {
+        self.hold
+    }
+
+    /// The axis that the radius grows along.
+    #[must_use]
+    pub fn axis(&self) -> Vec3<T> {
+        self.frame.axis()
+    }
+
+    /// [`Self::axis`] as the unit it is.
+    #[must_use]
+    pub fn axis_unit(&self) -> UnitVec3<T> {
+        self.frame.axis_unit()
+    }
+
+    /// The seam direction.
+    #[must_use]
+    pub fn u_ref(&self) -> Vec3<T> {
+        self.frame.u_ref()
+    }
+
+    /// The axis as a line from the held point.
+    #[must_use]
+    pub fn axis_line(&self) -> Line<T> {
+        self.frame.axis_line()
+    }
+
+    /// The slope `k = tan α`.
+    #[must_use]
+    pub fn slope(&self) -> ConeSlope<T> {
+        self.slope
+    }
+
+    /// **The apex.** The stored point where the cone is held there, and
+    /// otherwise the held point less `axis·(r/k)`.
+    ///
+    /// **Ask it over a region that reaches the apex, and nowhere else.**
+    /// The quotient carries the radius's and the slope's rounding out to
+    /// the apex, which a slender cone has kilometres from its wall. A
+    /// reading of the wall is formed from [`Self::radius_at`].
+    #[must_use]
+    pub fn apex(&self) -> Point3<T> {
+        match self.hold {
+            ConeHold::Apex => self.held_point(),
+            ConeHold::Circle(radius) => {
+                self.held_point() - self.axis() * (radius.get() / self.slope.get())
+            }
+        }
+    }
+
+    /// The apex's `v`: `−r/sin α`, as well conditioned as
+    /// [`Self::apex`].
+    #[must_use]
+    pub fn apex_v(&self) -> T {
+        match self.hold {
+            ConeHold::Apex => T::zero(),
+            ConeHold::Circle(radius) => -(radius.get() / self.slope.sin()),
+        }
+    }
+
+    /// The signed radius at the height `h` above the held point,
+    /// `r + k·h`: positive on the nappe that opens along the axis, and
+    /// negative on its mirror.
+    #[must_use]
+    pub fn radius_at(&self, h: T) -> T {
+        self.hold.grown(h * self.slope.get())
+    }
+
+    /// The signed radius at the slant `v`, `r + v·sin α`.
+    #[must_use]
+    pub fn radius_along(&self, v: T) -> T {
+        self.hold.grown(v * self.slope.sin())
+    }
+
+    /// **Which nappe the height `h` above the held point is on, by its
+    /// sign**: positive on the one that opens along the axis. Held at the
+    /// apex it is `h`, and at a circle the radius there
+    /// ([`Self::radius_at`]), which is `k` times the height above the
+    /// apex. The two agree in sign and not in size.
+    #[must_use]
+    pub fn nappe(&self, h: T) -> T {
+        match self.hold {
+            ConeHold::Apex => h,
+            ConeHold::Circle(_) => self.radius_at(h),
+        }
+    }
+
+    /// The point at `(u, v)`.
+    pub(super) fn point(&self, u: T, v: T) -> Point3<T> {
+        let radial = azimuth::frame(&self.frame, u).radial.0;
+        self.held_point() + self.axis() * (v * self.slope.cos()) + radial * self.radius_along(v)
+    }
+
+    /// The second-order jet at `(u, v)`.
+    pub(super) fn jet(&self, u: T, v: T) -> SurfaceJet<T> {
+        let axis = self.axis();
+        let (s_a, c_a) = self.slope.sin_cos();
+        let f = azimuth::frame(&self.frame, u);
+        let (radial, tangential) = (f.radial.0, f.tangential.0);
+        let rho = self.radius_along(v);
+        SurfaceJet {
+            point: self.held_point() + axis * (v * c_a) + radial * rho,
+            du: tangential * rho,
+            dv: axis * c_a + radial * s_a,
+            duu: radial * (-rho),
+            duv: tangential * s_a,
+            dvv: Vec3::zero(),
+        }
+    }
+
+    /// **This cone at another scalar**, its frame by `frame_of` and its
+    /// sizes by the sealed lift `lift`, which keeps where it is held.
+    pub(crate) fn lifted<U: Real>(
+        &self,
+        lift: &impl Lift<T, U>,
+        frame_of: impl Fn(&Frame<T>) -> Frame<U>,
+    ) -> Cone<U> {
+        Cone {
+            frame: frame_of(&self.frame),
+            hold: match self.hold {
+                ConeHold::Apex => ConeHold::Apex,
+                ConeHold::Circle(radius) => ConeHold::Circle(radius.lifted(lift)),
+            },
+            slope: self.slope.lifted(lift),
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use crate::Surface;
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Interval, Tol};
+
+    /// Walls of radius 1 that grow by 0.25 to 1.2e-7 per meter. The slopes
+    /// are powers of two, so `r/k` is exact.
+    const SLOPES: [f64; 4] = [0.25, 0.0009765625, 1.52587890625e-5, 1.1920928955078125e-7];
+
+    fn placement<T: Real>() -> Frame<T> {
+        let f = T::from_f64;
+        Frame::new(
+            Point3::new(f(0.3), f(-1.2), f(0.7)),
+            Vec3::new(f(0.0), f(0.6), f(0.8)),
+            Vec3::unit_x(),
+        )
+    }
+
+    /// One cone held at its circle of radius 1, and at its apex, which is
+    /// formed here and not asked of the first.
+    fn held_twice<T: geom_core::Decide>(k: f64) -> (Surface<T>, Surface<T>) {
+        let slope = ConeSlope::fixture(T::from_f64(k));
+        let radius = Radius::fixture(T::one(), Tol::witness());
+        let at = placement::<T>();
+        let apex = at.origin() - at.axis() * T::from_f64(1.0 / k);
+        (
+            Surface::Cone(Cone::at_circle(at, radius, slope)),
+            Surface::Cone(Cone::at_apex(
+                Frame::new(apex, at.axis(), at.u_ref()),
+                slope,
+            )),
+        )
+    }
+
+    /// The parameters of a wall 2 m long about the held circle, and at the
+    /// widest slope ones on the mirror nappe, past the apex at `v ≈ −4.1`.
+    fn params(k: f64) -> Vec<(f64, f64)> {
+        let mut vs = vec![-1.0, -0.3, 0.0, 1e-9, 0.7, 1.0];
+        if k == SLOPES[0] {
+            vs.extend([-5.0, -9.5]);
+        }
+        let us = [0.2, 1.1, 3.0, 4.4, 6.0];
+        us.iter()
+            .flat_map(|&u| vs.iter().map(move |&v| (u, v)))
+            .collect()
+    }
+
+    fn meet(what: &str, a: Interval, b: Interval) {
+        let (a, b) = ((a.lo(), a.hi()), (b.lo(), b.hi()));
+        assert!(a.0 <= b.1 && b.0 <= a.1, "{what}: {a:?} against {b:?}");
+    }
+
+    fn vectors_meet(what: &str, a: Vec3<Interval>, b: Vec3<Interval>) {
+        for (a, b) in [(a.x, b.x), (a.y, b.y), (a.z, b.z)] {
+            meet(what, a, b);
+        }
+    }
+
+    /// **The two holds state one surface.** At [`Interval`] both enclose
+    /// it, so every coordinate of the point, of the five derivatives and
+    /// of the normal has to meet its twin's at the same place, `r/sin α`
+    /// further along from the apex. The one held at its circle is narrow
+    /// beside it: 1e-14 m, however far off the apex is.
+    #[test]
+    fn a_cone_held_at_its_circle_is_the_one_held_at_its_apex() {
+        let iv = Interval::from_f64;
+        for k in SLOPES {
+            let (circle, apex) = held_twice::<Interval>(k);
+            let slant = iv(1.0) / ConeSlope::fixture(iv(k)).sin();
+            for (u, v) in params(k) {
+                let what = format!("k = {k:e}, (u, v) = ({u}, {v})");
+                let (u, v) = (iv(u), iv(v));
+                let (a, b) = (circle.jet(u, v), apex.jet(u, v + slant));
+                let point = a.point - Point3::origin();
+                vectors_meet(&what, point, b.point - Point3::origin());
+                for (a, b) in [
+                    (a.du, b.du),
+                    (a.dv, b.dv),
+                    (a.duu, b.duu),
+                    (a.duv, b.duv),
+                    (a.dvv, b.dvv),
+                    (circle.normal(u, v), apex.normal(u, v + slant)),
+                ] {
+                    vectors_meet(&what, a, b);
+                }
+                for x in [point.x, point.y, point.z] {
+                    assert!(x.hi() - x.lo() < 1e-13, "{what}: {x:?}");
+                }
+            }
+        }
+    }
+
+    /// **The chart is read back from the held circle.** `(u, v)` returns
+    /// to 1e-13 for a point on the wall and for one off it along the
+    /// normal, and the foot of the second is the first, on both nappes and
+    /// at each ε. Red where the radius is left out of the inversion or of
+    /// the foot, and where a nappe is read off the height alone, which
+    /// puts half of every wall here on the mirror.
+    #[test]
+    fn a_cone_held_at_its_circle_inverts_its_chart() {
+        for zero in [1e-6, 1e-9, 1.37e-12] {
+            let band = Band::new(zero, 10.0 * zero).unwrap();
+            for k in SLOPES {
+                let (cone, _) = held_twice::<f64>(k);
+                for (u, v) in params(k) {
+                    let what = format!("ε {zero:e}, k = {k:e}, (u, v) = ({u}, {v})");
+                    let on = cone.eval(u, v);
+                    let n = cone.normal(u, v);
+                    for off in [0.0, 0.05, -0.05] {
+                        let p = on + n * off;
+                        let read = cone.chart_point(p, band).unwrap();
+                        assert!(!read.singular, "{what}, off {off}");
+                        let miss = (read.uv.x - u).abs().max((read.uv.y - v).abs());
+                        assert!(miss < 1e-13, "{what}, off {off}: {:?}", read.uv);
+                        let foot = cone.foot(p).unwrap();
+                        assert!((foot - on).norm() < 1e-13, "{what}, off {off}: {foot:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// **The apex derived is the apex**, by its point, its `v` and the
+    /// surface's own point there, to the rounding of a length its size.
+    #[test]
+    fn the_apex_is_derived_from_the_held_circle() {
+        for k in SLOPES {
+            let (circle, apex) = held_twice::<f64>(k);
+            let (Surface::Cone(circle), Surface::Cone(apex)) = (circle, apex) else {
+                panic!("two cones");
+            };
+            let near = 1e-15 / k;
+            assert!((circle.apex() - apex.held_point()).norm() <= near, "{k:e}");
+            assert!((circle.point(0.4, circle.apex_v()) - circle.apex()).norm() <= near);
+            assert_eq!((apex.apex() - apex.held_point()).norm(), 0.0);
+            assert_eq!(apex.apex_v(), 0.0);
+        }
+    }
+
+    /// **A cone held at its apex reads as it did when it was a frame and a
+    /// slope**: digests and memo keys read this text.
+    #[test]
+    fn a_cone_held_at_its_apex_reads_as_a_frame_and_a_slope() {
+        let (circle, apex) = held_twice::<f64>(0.25);
+        let (frame, text) = (apex.frame().unwrap(), format!("{apex:?}"));
+        assert_eq!(text, format!("Cone {{ frame: {frame:?}, slope: 0.25 }}"));
+        assert!(format!("{circle:?}").contains("radius: 1.0, slope: 0.25 }"));
+    }
+}

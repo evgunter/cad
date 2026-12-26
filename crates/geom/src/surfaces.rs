@@ -56,6 +56,7 @@
 
 pub mod along;
 pub mod approx;
+pub mod cone;
 pub mod cone_slope;
 pub mod inversion;
 mod nearest;
@@ -85,6 +86,7 @@ pub use approx::{
     ApproxSurface, ApproxWindow, DescribedKind, OffsetCertificate, OffsetClassification,
     ScrewCertificate, SurfaceDescription, SurfaceSpec,
 };
+pub use cone::{Cone, ConeHold};
 pub use cone_slope::{ConeSlope, ConeSlopeRefusal, HalfAngleRefusal};
 pub use inversion::{
     INVERT_DEPTH, INVERT_FLOOR, INVERT_MAX_CELLS, INVERT_SAME_FOOT, SurfaceInversion,
@@ -109,8 +111,8 @@ pub use spheroid::{NotASpheroid, SpheroidEnd, SpheroidMiss, SpheroidRadii};
 /// sphere's `radius` is a [`Radius`], so stating one takes a radius
 /// decided positive on the run's band ([`Radius::of`]); a torus's
 /// `ring` is a [`RingTorus`], decided a ring on it ([`RingTorus::of`]);
-/// a cone's `slope` is a [`ConeSlope`], minted by
-/// [`ConeSlope::of`]; a spindle's `sheet` is a [`SpindleSheet`],
+/// a cone is a [`Cone`], held at its apex or at a circle, its slope a
+/// [`ConeSlope`], minted by [`ConeSlope::of`]; a spindle's `sheet` is a [`SpindleSheet`],
 /// decided a sheet's on the run's band ([`SpindleSheet::of`]); and a
 /// spheroid's `radii` are [`SpheroidRadii`], each decided positive on it
 /// ([`SpheroidRadii::of`]).
@@ -120,7 +122,7 @@ pub use spheroid::{NotASpheroid, SpheroidEnd, SpheroidMiss, SpheroidRadii};
 /// the enum is cheap to clone (one refcount) but no longer `Copy`. The
 /// payload is immutable after validated construction — sharing is
 /// D9-clean (no address-dependent behavior, no interior mutability).
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub enum Surface<T: Real> {
     /// The infinite plane `S(u, v) = origin + u_ref·u + v_ref·v` with
     /// `v_ref = normal × u_ref`.
@@ -156,45 +158,42 @@ pub enum Surface<T: Real> {
         radius: Radius<T>,
     },
 
-    /// The (double) cone with apex `apex`, axis `axis`, and **slope**
-    /// `slope` = tan α, `α` ∈ (0, π/2) the half-angle between axis and
-    /// generators:
-    /// `S(u, v) = apex + axis·(v·cos α) + radial(u)·(v·sin α)`.
+    /// The (double) cone about `axis` through the circle of radius `r`
+    /// about `held`, a point of its axis, of **slope** `slope` = tan α,
+    /// `α` ∈ (0, π/2) the half-angle between axis and generators:
+    /// `S(u, v) = held + axis·(v·cos α) + radial(u)·(r + v·sin α)`.
     ///
     /// - `u` in radians, 2π-periodic (azimuth; seam at `u_ref`).
     /// - `v` in meters **along the slant** (arc length of the
-    ///   generator lines; `|∂S/∂v| = 1`): the (u, v) convention chosen
-    ///   so both parameters are honest lengths/angles. `v = 0` is the
-    ///   apex; `v > 0` is the nappe opening along `+axis`; `v < 0`
-    ///   evaluates the mirror nappe (the complete locus — kernel faces
-    ///   will bound a single nappe by their vertices, as everywhere).
-    /// - **The apex, honestly**: at `v = 0` the parameterization is
+    ///   generator lines; `|∂S/∂v| = 1`), from the held circle: the
+    ///   (u, v) convention chosen so both parameters are honest
+    ///   lengths/angles. The apex is at `v = −r/sin α`
+    ///   ([`Cone::apex_v`]), which is `v = 0` for a cone held at its
+    ///   apex, where `r` is zero. Past it lies the nappe opening along
+    ///   `+axis`; short of it the chart evaluates the mirror nappe (the
+    ///   complete locus — kernel faces will bound a single nappe by their
+    ///   vertices, as everywhere).
+    /// - **The apex, honestly**: there the parameterization is
     ///   singular (`∂S/∂u = 0`, every azimuth maps to the apex) AND the
     ///   surface itself is singular — the cone has no tangent plane at
     ///   its apex; this is a true geometric singularity, unlike the
     ///   sphere's pole, which is purely a chart artifact. The derived
-    ///   normal at `v = 0` is therefore poison (0-vector normalized),
-    ///   which is the correct answer, not a limitation: any definite
-    ///   vector would fabricate a tangent plane that does not exist.
-    ///   (NaN-poison holds exactly at `v = 0`; at any `v ≠ 0`, however
-    ///   small, the normal is the nappe's — see this module's
-    ///   singularity bullet.)
+    ///   normal where the radius is zero exactly is therefore poison
+    ///   (0-vector normalized), which is the correct answer, not a
+    ///   limitation: any definite vector would fabricate a tangent plane
+    ///   that does not exist. (NaN-poison holds exactly there; at any
+    ///   other radius, however small, the normal is the nappe's — see
+    ///   this module's singularity bullet.)
     ///   Away from the apex the chart normal is
-    ///   `radial(u)·cos α − axis·sin α` for `v > 0` (tilted outward,
-    ///   perpendicular to the generator) and its negation for `v < 0`.
+    ///   `radial(u)·cos α − axis·sin α` on the nappe along `+axis`
+    ///   (tilted outward, perpendicular to the generator) and its negation
+    ///   on the mirror.
     /// - `slope` is positive and short of a plane's by its type
     ///   ([`ConeSlope`]): 0 degenerates to a line, and past
     ///   [`cone_slope::FLAT`] no half-angle states it. `sin α`
     ///   and `cos α` are read from it with no transcendental
     ///   ([`ConeSlope::sin_cos`]).
-    Cone {
-        /// The placement: the apex, the axis the `v > 0` nappe opens
-        /// along, and the seam, held as the rigid frame it is.
-        frame: Frame<T>,
-        /// The slope `tan α`: a generator's run off `axis` per unit of
-        /// rise along it.
-        slope: ConeSlope<T>,
-    },
+    Cone(Cone<T>),
 
     /// The sphere
     /// `S(u, v) = center + (radial(u)·cos v + axis·sin v)·radius`.
@@ -348,6 +347,28 @@ pub enum Surface<T: Real> {
     Approx(Arc<ApproxSurface<T>>),
 }
 
+/// A surface reads as its kind and the data that state it. A cone's are
+/// its own ([`Cone`]).
+impl<T: Real> core::fmt::Debug for Surface<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let mut placed = |kind: &str, frame: &Frame<T>, size: (&str, &dyn core::fmt::Debug)| {
+            let mut out = f.debug_struct(kind);
+            out.field("frame", frame).field(size.0, size.1).finish()
+        };
+        match self {
+            Self::Plane { frame } => f.debug_struct("Plane").field("frame", frame).finish(),
+            Self::Cylinder { frame, radius } => placed("Cylinder", frame, ("radius", radius)),
+            Self::Cone(cone) => cone.fmt(f),
+            Self::Sphere { frame, radius } => placed("Sphere", frame, ("radius", radius)),
+            Self::Spheroid { frame, radii } => placed("Spheroid", frame, ("radii", radii)),
+            Self::Torus { frame, ring } => placed("Torus", frame, ("ring", ring)),
+            Self::Spindle { frame, sheet } => placed("Spindle", frame, ("sheet", sheet)),
+            Self::Nurbs(net) => f.debug_tuple("Nurbs").field(net).finish(),
+            Self::Approx(approx) => f.debug_tuple("Approx").field(approx).finish(),
+        }
+    }
+}
+
 /// Which [`Surface`] variant a surface is: the workspace's one
 /// fieldless mirror of the surface enum ([`Surface::kind`]).
 ///
@@ -405,8 +426,16 @@ impl<T: Real> Surface<T> {
                     radius: r,
                 },
             ) => frame(f, g) && same(radius.get(), r.get()),
-            (Self::Cone { frame: f, slope }, Self::Cone { frame: g, slope: h }) => {
-                frame(f, g) && same(slope.get(), h.get())
+            (Self::Cone(a), Self::Cone(b)) => {
+                let hold = match (a.hold(), b.hold()) {
+                    (ConeHold::Apex, ConeHold::Apex) => true,
+                    (ConeHold::Circle(r), ConeHold::Circle(s)) => same(r.get(), s.get()),
+                    (ConeHold::Apex, ConeHold::Circle(_))
+                    | (ConeHold::Circle(_), ConeHold::Apex) => false,
+                };
+                frame(&a.held_frame(), &b.held_frame())
+                    && hold
+                    && same(a.slope().get(), b.slope().get())
             }
             (
                 Self::Sphere { frame: f, radius },
@@ -435,7 +464,7 @@ impl<T: Real> Surface<T> {
             (
                 Self::Plane { .. }
                 | Self::Cylinder { .. }
-                | Self::Cone { .. }
+                | Self::Cone(_)
                 | Self::Sphere { .. }
                 | Self::Spheroid { .. }
                 | Self::Torus { .. }
@@ -462,7 +491,7 @@ impl<T: Real> Surface<T> {
             Self::Approx(a) => Some(a),
             Self::Plane { .. }
             | Self::Cylinder { .. }
-            | Self::Cone { .. }
+            | Self::Cone(_)
             | Self::Sphere { .. }
             | Self::Spheroid { .. }
             | Self::Torus { .. }
@@ -480,7 +509,7 @@ impl<T: Real> Surface<T> {
         match self {
             Self::Plane { .. } => SurfaceKind::Plane,
             Self::Cylinder { .. } => SurfaceKind::Cylinder,
-            Self::Cone { .. } => SurfaceKind::Cone,
+            Self::Cone(_) => SurfaceKind::Cone,
             Self::Sphere { .. } => SurfaceKind::Sphere,
             Self::Spheroid { .. } => SurfaceKind::Spheroid,
             Self::Torus { .. } => SurfaceKind::Torus,
@@ -491,7 +520,7 @@ impl<T: Real> Surface<T> {
     }
 
     /// **A surface of revolution's axis, as a line**: from a cylinder's
-    /// axis point, a cone's apex, or a sphere's, a spheroid's, a torus's
+    /// axis point, a cone's held point, or a sphere's, a spheroid's, a torus's
     /// or a spindle's centre, along its stored axis as stored ([`Frame::axis_line`] of
     /// [`Self::frame`]), its direction the frame's unit axis. `None` for a
     /// plane, whose frame axis is a normal and not an axis line, and for
@@ -500,17 +529,18 @@ impl<T: Real> Surface<T> {
     pub fn axis_line(&self) -> Option<Line<T>> {
         match self {
             Self::Cylinder { frame, .. }
-            | Self::Cone { frame, .. }
             | Self::Sphere { frame, .. }
             | Self::Spheroid { frame, .. }
             | Self::Torus { frame, .. }
             | Self::Spindle { frame, .. } => Some(frame.axis_line()),
+            Self::Cone(cone) => Some(cone.axis_line()),
             Self::Plane { .. } | Self::Nurbs(_) | Self::Approx(_) => None,
         }
     }
 
     /// **The placement of an analytic surface**: a plane's origin,
-    /// normal and `u` axis, a cylinder's axis point, a cone's apex, a
+    /// normal and `u` axis, a cylinder's axis point, a cone's held point
+    /// (which is not its apex: [`Cone::apex`]), a
     /// sphere's, a spheroid's or a torus's centre, each with its axis and seam `u_ref`
     /// (each variant's docs say what they place). `None` for a net.
     #[must_use]
@@ -518,11 +548,11 @@ impl<T: Real> Surface<T> {
         match self {
             Self::Plane { frame }
             | Self::Cylinder { frame, .. }
-            | Self::Cone { frame, .. }
             | Self::Sphere { frame, .. }
             | Self::Spheroid { frame, .. }
             | Self::Torus { frame, .. }
             | Self::Spindle { frame, .. } => Some(*frame),
+            Self::Cone(cone) => Some(cone.held_frame()),
             Self::Nurbs(_) | Self::Approx(_) => None,
         }
     }
@@ -533,11 +563,11 @@ impl<T: Real> Surface<T> {
         match self {
             Self::Plane { frame }
             | Self::Cylinder { frame, .. }
-            | Self::Cone { frame, .. }
             | Self::Sphere { frame, .. }
             | Self::Spheroid { frame, .. }
             | Self::Torus { frame, .. }
             | Self::Spindle { frame, .. } => Some(frame),
+            Self::Cone(cone) => Some(cone.held_frame_mut()),
             Self::Nurbs(_) | Self::Approx(_) => None,
         }
     }
@@ -761,7 +791,7 @@ impl<T: Real> Surface<T> {
             Surface::Spindle { sheet, .. } => sheet.radii(),
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Sphere { .. }
             | Surface::Spheroid { .. }
             | Surface::Nurbs(_)
@@ -902,7 +932,7 @@ impl<T: Real> Surface<T> {
         match self {
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Sphere { .. }
             | Surface::Spheroid { .. }
             | Surface::Torus { .. }
@@ -932,7 +962,7 @@ impl<T: Real> Surface<T> {
         let angle = || Some(Period::angle());
         match *self {
             Surface::Plane { .. } => Some((None, None)),
-            Surface::Cylinder { .. } | Surface::Cone { .. } => Some((angle(), None)),
+            Surface::Cylinder { .. } | Surface::Cone(_) => Some((angle(), None)),
             Surface::Sphere { .. }
             | Surface::Spheroid { .. }
             | Surface::Torus { .. }
@@ -952,7 +982,7 @@ impl<T: Real> Surface<T> {
             Surface::Sphere { .. } | Surface::Spheroid { .. } => true,
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Torus { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
@@ -970,7 +1000,8 @@ impl<T: Real> Surface<T> {
 // feature, test builds only).
 #[cfg_attr(feature = "test-support", derive(strum::EnumIter))]
 pub enum SurfaceDatum {
-    /// A plane's or cylinder's `origin`.
+    /// A plane's or cylinder's `origin`, and the held point of a cone held
+    /// at a circle.
     Origin,
     /// A plane's `normal`.
     Normal,
@@ -978,9 +1009,9 @@ pub enum SurfaceDatum {
     URef,
     /// The `axis` of a cylinder, cone, sphere, spheroid, torus or spindle.
     Axis,
-    /// A cylinder's or sphere's `radius`.
+    /// A cylinder's or sphere's `radius`, and that of a cone's held circle.
     Radius,
-    /// A cone's `apex`.
+    /// The `apex` of a cone held there.
     Apex,
     /// A cone's `slope`.
     Slope,
@@ -1097,14 +1128,24 @@ impl<T: Real> Surface<T> {
                     (D::URef, Direction(u_ref)),
                 ])
             }
-            Surface::Cone { frame, slope } => {
-                let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-                AnalyticData::new([
-                    (D::Apex, Point(apex)),
-                    (D::Axis, Direction(axis)),
-                    (D::Slope, Held(slope.get())),
-                    (D::URef, Direction(u_ref)),
-                ])
+            Surface::Cone(cone) => {
+                let slope = (D::Slope, Held(cone.slope().get()));
+                let (axis, u_ref) = (
+                    (D::Axis, Direction(cone.axis())),
+                    (D::URef, Direction(cone.u_ref())),
+                );
+                match cone.hold() {
+                    ConeHold::Apex => {
+                        AnalyticData::new([(D::Apex, Point(cone.apex())), axis, slope, u_ref])
+                    }
+                    ConeHold::Circle(radius) => AnalyticData::new([
+                        (D::Origin, Point(cone.held_point())),
+                        axis,
+                        (D::Radius, Held(radius.get())),
+                        slope,
+                        u_ref,
+                    ]),
+                }
             }
             Surface::Sphere { frame, radius } => {
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
@@ -1208,15 +1249,7 @@ impl<T: SpanLocate> Surface<T> {
                 let radial = azimuth::frame(&carrier_frame, u).radial.0;
                 origin + radial * radius.get() + axis * v
             }
-            &Surface::Cone {
-                frame: carrier_frame,
-                slope,
-            } => {
-                let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
-                let (s_a, c_a) = slope.sin_cos();
-                let radial = azimuth::frame(&carrier_frame, u).radial.0;
-                apex + axis * (v * c_a) + radial * (v * s_a)
-            }
+            Surface::Cone(cone) => cone.point(u, v),
             &Surface::Sphere {
                 frame: carrier_frame,
                 radius,
@@ -1370,24 +1403,7 @@ impl<T: SpanLocate> Surface<T> {
                     dvv: Vec3::zero(),
                 }
             }
-            &Surface::Cone {
-                frame: carrier_frame,
-                slope,
-            } => {
-                let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
-                let (s_a, c_a) = slope.sin_cos();
-                let f = azimuth::frame(&carrier_frame, u);
-                let radial = f.radial.0;
-                let tangential = f.tangential.0;
-                SurfaceJet {
-                    point: apex + axis * (v * c_a) + radial * (v * s_a),
-                    du: tangential * (v * s_a),
-                    dv: axis * c_a + radial * s_a,
-                    duu: radial * (-(v * s_a)),
-                    duv: tangential * s_a,
-                    dvv: Vec3::zero(),
-                }
-            }
+            Surface::Cone(cone) => cone.jet(u, v),
             &Surface::Sphere {
                 frame: carrier_frame,
                 radius,
@@ -1623,10 +1639,10 @@ mod tests {
             ),
             (
                 "cone",
-                Surface::Cone {
-                    frame: crate::Frame::new(t_center(), t_axis(), t_uref()),
-                    slope: crate::ConeSlope::fixture_half_angle(FRAC_PI_6),
-                },
+                Surface::Cone(crate::Cone::at_apex(
+                    crate::Frame::new(t_center(), t_axis(), t_uref()),
+                    crate::ConeSlope::fixture_half_angle(FRAC_PI_6),
+                )),
             ),
             (
                 "sphere",
@@ -1779,10 +1795,10 @@ mod tests {
     #[test]
     fn cone_slant_parameterization() {
         // Half-angle π/6: cos = √3/2, sin = 1/2.
-        let c = Surface::Cone {
-            frame: crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: crate::ConeSlope::fixture_half_angle(FRAC_PI_6),
-        };
+        let c = Surface::Cone(crate::Cone::at_apex(
+            crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            crate::ConeSlope::fixture_half_angle(FRAC_PI_6),
+        ));
         // v is slant length: |S(u, v) − apex| = |v| (unit generator).
         for v in [0.5, 2.0, -1.5] {
             let q = c.eval(0.3, v);
@@ -1827,9 +1843,9 @@ mod tests {
                 let residual = match s {
                     Surface::Plane { .. } => along, // in-plane ⇔ no axis component
                     Surface::Cylinder { radius, .. } => rho - radius.get(),
-                    Surface::Cone { slope, .. } =>
+                    Surface::Cone(cone) =>
                         // slant |v|: axis component v·cosα, radial |v|·sinα
-                        rho - d.norm() * slope.sin(),
+                        rho - d.norm() * cone.slope().sin(),
                     Surface::Sphere { radius, .. } => d.norm() - radius.get(),
                     Surface::Spheroid { radii, .. } => {
                         (rho / radii.equatorial_radius()).hypot(along / radii.polar_radius()) - 1.0

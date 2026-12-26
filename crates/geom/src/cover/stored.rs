@@ -127,7 +127,7 @@ impl<T: Real> Surface<T> {
                 StoredExtent::one(AxisPoint, frame.origin(), radius.get())
             }
             // The apex is not asked (module docs).
-            Self::Cone { .. } => StoredExtent::NONE,
+            Self::Cone(_) => StoredExtent::NONE,
             Self::Sphere { frame, radius } => {
                 StoredExtent::one(Centre, frame.origin(), radius.get())
             }

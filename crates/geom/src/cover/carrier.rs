@@ -78,7 +78,7 @@ pub(super) fn off_meridian_line<T: Real>((sin, cos): (T, T), (rho, h): (T, T)) -
 /// at least the distance ([`Self::signed`]) to the whole of this curve.
 /// The one home of that distance's closed forms.
 #[derive(Clone, Copy, Debug)]
-pub enum Meridian<T> {
+pub enum Meridian<T: Real> {
     /// A circle of radius `minor` about `(major, 0)`: a ring torus's
     /// meridian, and a spindle sheet's with `major` signed. A sheet's is
     /// the part in `ρ ≥ 0`, and where the circle's nearest point is not on
@@ -94,9 +94,11 @@ pub enum Meridian<T> {
         /// The cylinder's radius.
         radius: T,
     },
-    /// The two lines `ρ cos = ±h sin` through the apex: a cone's, one for
-    /// each nappe.
+    /// The two lines `(ρ ∓ r) cos = ±h sin` through the apex: a cone's of
+    /// radius `r` at `h = 0`, one for each nappe.
     Lines {
+        /// Where the cone is held: its radius at `h = 0`.
+        hold: crate::ConeHold<T>,
         /// The half-angle's sine.
         sin: T,
         /// The half-angle's cosine.
@@ -124,9 +126,10 @@ impl<T: Real> Meridian<T> {
             Surface::Cylinder { radius, .. } => Some(Self::Wall {
                 radius: radius.get(),
             }),
-            Surface::Cone { slope, .. } => {
-                let (sin, cos) = slope.sin_cos();
-                Some(Self::Lines { sin, cos })
+            Surface::Cone(cone) => {
+                let (sin, cos) = cone.slope().sin_cos();
+                let hold = cone.hold();
+                Some(Self::Lines { hold, sin, cos })
             }
             Surface::Sphere { .. }
             | Surface::Spheroid { .. }
@@ -146,9 +149,9 @@ impl<T: Real> Meridian<T> {
                 (((rho - major).powi(2) + h.powi(2)).sqrt() - minor, None)
             }
             Self::Wall { radius } => (rho - radius, None),
-            Self::Lines { sin, cos } => (
-                off_meridian_line((sin, cos), (rho, h)),
-                Some(off_meridian_line((-sin, cos), (rho, h))),
+            Self::Lines { hold, sin, cos } => (
+                off_meridian_line((sin, cos), (hold.growth(rho), h)),
+                Some(off_meridian_line((-sin, cos), (hold.grown(rho), h))),
             ),
         }
     }
@@ -174,7 +177,7 @@ pub fn cone_lines(
     p: &Point3<Interval>,
 ) -> Option<[(Interval, Vec3<Interval>); 2]> {
     let (frame, meridian) = (surface.frame()?, Meridian::of(surface)?);
-    let Meridian::Lines { sin, cos } = meridian else {
+    let Meridian::Lines { sin, cos, .. } = meridian else {
         return None;
     };
     let (o, a) = (frame.origin(), frame.axis_unit().get());
