@@ -183,6 +183,8 @@ mod a_flank_touch_at_a_shared_corner;
 mod a_flat_frustum_revolves;
 #[path = "a_flat_on_a_round_rimmed_disc_moves.rs"]
 mod a_flat_on_a_round_rimmed_disc_moves;
+#[path = "a_flat_ring_stands_from_its_axis_by_its_bores_radius.rs"]
+mod a_flat_ring_stands_from_its_axis_by_its_bores_radius;
 #[path = "a_flipped_shallow_dimple.rs"]
 mod a_flipped_shallow_dimple;
 #[path = "a_form_names_the_zero_it_was_chosen_on.rs"]
