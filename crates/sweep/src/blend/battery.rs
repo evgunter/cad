@@ -837,10 +837,14 @@ impl ClearanceClaim {
         let about = |x: f64| geom_core::Told::about(&x, geom_core::Dimension::Length, 4);
         super::ClearanceFit {
             size: self.size.map(about),
-            measured: Some((
-                about(self.setback).beside(&about(self.room)),
-                self.room_kind,
-            )),
+            // Less than nothing is how far two shadows overlap, and no
+            // room to state.
+            measured: (self.room >= 0.0).then(|| {
+                (
+                    about(self.setback).beside(&about(self.room)),
+                    self.room_kind,
+                )
+            }),
             share: None,
             search: None,
         }
