@@ -1627,7 +1627,7 @@ impl EndsOn {
 }
 
 /// **A box's pair with both points in a found meeting's ring answers only
-/// where every member's is there** ([`super::Found::answers_for`]): the
+/// where every member's is there** ([`super::Seat::against`]): the
 /// ellipse's centre boxed to a third of the zero, whose own polish lands both
 /// points at the line's end, while a member crosses past the ring. Red where
 /// the ring is asked about both points of the box's own pair and no farther,

@@ -74,7 +74,8 @@
 //! **This is the one list of the readings that leave nothing.** Most are taken
 //! on the log, where an undecided one leaves its escalation. The others are
 //! found by their doors: `proved(`, `prove_one_sided(`, `first_road(`,
-//! `detached(`, `step(`, `Wanting::reading(`, `steer(` and a `PlaceRead`'s
+//! `detached(`, `sealed(`, `gone_past(`, `settled_past(`, `step(`,
+//! `read_in_turn_with(`, `Wanting::reading(`, `steer(` and a `PlaceRead`'s
 //! `place` in this module and under it.
 //!
 //! - **A proof that lets the pose stop, or take a shorter road** (the spans
@@ -104,8 +105,8 @@
 //! These stand where a member may read a yes, since nothing after them asks:
 //!
 //! - **Whether two spans that part, or lie end to end, are of one curve**, and
-//!   **an overlap of two lines that may hold a run** (`pose`'s `left_open` and
-//!   `run_left_open`).
+//!   **an overlap of two lines that may hold a run** (`pose`'s
+//!   `one_curve_left_open` and `run_left_open`).
 //! - **A ring open to a found crossing** by a second one, which would make it
 //!   none (`Found::passes`).
 //! - **Whether two conics run alike at their touch** (`Parting::read`): not
@@ -113,7 +114,7 @@
 //!
 //! **A search's output is a place, and no enclosure of its members'
 //! outputs**: a box's foot, seed or polished pair need not hold the place that
-//! a member's search ends at. So each "no" read at one has to hold at any
+//! a member's search ends at. So whatever is read at one has to hold at any
 //! place, which is the condition on a pick off the record
 //! ([`geom_core::k_stats::Pick`]) for a place found:
 //!
@@ -125,8 +126,11 @@
 //!   bounds over the window, which hold about any pair of it (`window_off`).
 //! - **No second meeting at a polished pair in a found one's ring** rests on
 //!   both its points being there (`Seat`), on how far from it a member's pair
-//!   can lie (`Found::answers_for`), and in the walk on its pieces holding no
+//!   can lie (`Seat::against`), and in the walk on its pieces holding no
 //!   other (`walk`'s `strayed`).
+//! - **Two meetings that a run joins are one** rests on the run between places
+//!   that enclose every member's (`over_members`), and so does the order that
+//!   two stretches come in.
 //! - **No run between two meetings** rests on some point between them off the
 //!   other span, and any point there will do (`stretches`). So does **no way
 //!   back into the band** (`walk`'s `leaves`), which refuses where it finds

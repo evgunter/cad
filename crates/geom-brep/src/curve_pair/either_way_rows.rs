@@ -657,6 +657,36 @@ fn where_the_first_way_refuses_the_other_answers() {
     assert_eq!(left.verdicts, member.verdicts, "box and member");
 }
 
+/// **Two conics in planes square to each other are no one curve, and nothing is
+/// left open of it**: a circle's arc and an ellipse a metre from it, each
+/// conic through the other's plane. Red where the one-curve reading is kept: the
+/// nearer way up to pair the two is a tie there, and at `f64` the reading is no
+/// number.
+#[test]
+fn two_conics_in_square_planes_leave_no_one_curve_open() {
+    let x = Vec3::unit_x();
+    let arc = |c, n, b, span| Arc {
+        c,
+        n,
+        u: x,
+        a: 1.0,
+        b,
+        span,
+    };
+    let arcs = [
+        arc(x * 0.0, Vec3::unit_z(), None, (PI - 0.1, PI + 0.1)),
+        arc(x, Vec3::unit_y(), Some(0.4), (-PI, PI)),
+    ];
+    let pair = Pair { arcs, way: x };
+    let member = pair.read::<f64>(0.0, By::Meet);
+    assert_eq!(member.answer, Some((false, 0)));
+    assert!(member.open.is_empty(), "{:?}", member.open);
+    let boxed = pair.read(Interval::from_bounds(-1e-9, 1e-9), By::Meet);
+    assert_eq!(boxed.answer, member.answer);
+    let one_curve = EdgePairPose::OneCurve.erased().to_string();
+    assert!(!boxed.open.contains(&one_curve), "{:?}", boxed.open);
+}
+
 /// **Two answers that differ say so**: every place on each span, every kind,
 /// a touch's sides, and one meeting more or fewer. Red where one of them is
 /// left off the record.

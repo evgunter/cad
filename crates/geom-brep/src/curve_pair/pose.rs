@@ -3428,7 +3428,7 @@ fn conic_conic<T: geom::StoresFoot>(
     if planes == Coplanarity::Given {
         let one = one_look();
         if cleared(&one) {
-            one_curve_left_open(one);
+            one_curve_left_open(one, || true);
             return Ok(Pose::Apart);
         }
         let flat = (coplanar, T::zero(), arm);
@@ -3450,7 +3450,17 @@ fn conic_conic<T: geom::StoresFoot>(
     }
     let one = one_look();
     if cleared(&one) {
-        one_curve_left_open(one);
+        // Two that no member holds in one plane are no one curve, as below.
+        let level = || {
+            sides.into_iter().any(|h| {
+                let swing = || decide(EdgePairPose::Swing, Margin::of(h.swing()), band);
+                match settled_past(geom_core::k_stats::sealed(swing), |_| false) {
+                    Ok(sign) => sign == Sign::Zero,
+                    Err(open) => open.source().may_be_zero(),
+                }
+            })
+        };
+        one_curve_left_open(one, level);
         return Ok(Pose::Apart);
     }
     // Both swings are read before either is acted on, so the route does
@@ -3507,11 +3517,13 @@ fn conic_conic<T: geom::StoresFoot>(
 /// **The one-curve reading of two spans read apart**: they have no meeting
 /// either way, and whether they are said to be of one curve still turns on it
 /// ([`super::MeetAnswer::Shared`]). So where some member may read them one, its
-/// record stands ([`gone_past`]), and else it is dropped.
-fn one_curve_left_open(one: OneLook) {
+/// record stands ([`gone_past`]), and else it is dropped. None may where no
+/// member holds the two in one plane, which `level` says: of two in planes square
+/// to each other the reading is no number, since neither way up is the nearer.
+fn one_curve_left_open(one: OneLook, level: impl FnOnce() -> bool) {
     let _read = settled_past(
         one,
-        |read| matches!(read, Err(MeetFault::Escalated(open)) if open.may_be_zero()),
+        |read| matches!(read, Err(MeetFault::Escalated(open)) if open.may_be_zero() && level()),
     );
 }
 
