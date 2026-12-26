@@ -208,3 +208,50 @@ one loft has two surfaces at two scalars; d1 is not said there.
 The crates' own test suites, STEP import, the viewer and Python; matches with
 struts inside an arc but for `unlike`; `Sym`; sweeps along a path, but by reading;
 a fillet or a shell of a round loft refuses on main and here alike.
+
+## The delta of M1's mend and the merge with main, at `2ff5861a05`
+
+**M1 is mended: `47ce5385c` is right.** The merge has lost one kind of loft (MAJOR
+below). REQUEST-CHANGES for that alone.
+
+**The mend, read.** "Nearest breakpoint" is safe. Of two knots about a joint the
+nearer is written as the joint and the other keeps its own side of it, so their
+order stands; a sliver of a rounding's width whose middle rounds over the joint is
+read by the next sub-arc's polynomial run on, as in the certificate. A joint with
+no knot of its own lays two joints on one place, and that is the image
+certificate's refusal (`weighted_arc_row`, the same `lay_joints`, its answer
+decided in metres), which stands before this reader. NOTE: `PosedRow::of` drops
+`lay_joints`' answer; a word that the certificate has decided it, or a `None` past
+half a sub-arc, would keep that from resting on the caller. By reading, not run.
+
+**Hidden turns: none left.** Main's side of the merge is `1fc0ccfb0d`.
+| Run | Built | Hold a turn |
+|---|---|---|
+| `hidden_any 1 300` at ε 1e-6, 1e-9, 1.37e-12 | 221, 235, 235 | 0 |
+| `hidden_any 5000 400`, 1e-9 | 322 | 0 |
+| `hidden_any 9000 1200`, 1e-9, sines from 1e-5 | 960 | 0 |
+| `hidden 20000 1500`, 1e-9, sines from 1e-5 | 1065 | 0 |
+
+The seven seeds build at 1e-9 and 1.37e-12; at 1e-6 six do, and 45's outline is
+undecided there. `hidden 1124` builds and is clean. Nothing that built at
+`9a6c8c69b` is refused at 1e-9, and 11 more build. `bool 7001` and `7002` build. Of
+50 stacks on their own outline (lines and arcs, discs cut by a chord) every one
+unites, meets and subtracts, each volume within its pads of the sum, tier 3 Ok, no
+turn left inside an edge. `bool 3012` (m2b) builds, 10.1373186, main's volume.
+
+**MAJOR, M4. The merge refuses a loft that main builds: a segment that comes to a
+corner in two neighbouring sections** (`review_wall corners 0 0`): a square over two
+triangles, v-degree 1, the square's second side to one corner of both. Main
+4.06, 9 faces; head `Skin(TooFewSections { have: 0, need: 2 })`. Main allows such
+a slab (it has no wall) and gave `section_slab` its `any` side for it; the exact
+branch of `body_walls` calls `slab_rows` first (`skin.rs:3086`), which makes no
+sides compatible. Such a slab wants the `any` row, or none, before `one_weight`.
+
+**The merge's other hand-written parts**, read: `part_at_turns` keeps the cuts made
+before a refusal and leaves the turning piece whole; `explore`'s two arguments;
+the seams' docs; `held_weights`. Right. The strut that wrapped a closed wall is
+gone with nothing left to reach it.
+
+**`627ee808b8` and `2f1d56ebad`** (a long side read in parts), read only: cutting a
+row's own line changes no point and is certified afresh; the parts cover the
+strip, and a sign is taken only where the hull of all of them has one. Right.
