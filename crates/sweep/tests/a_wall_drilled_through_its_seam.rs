@@ -416,3 +416,52 @@ fn a_drilled_pipe_splits_through_its_seam_as_clear_of_it() {
         }
     }
 }
+
+/// **A ball drilled through its seam takes a wedge over both poles in every
+/// op**, the wedge clear of the seam and of the hole. What the hole leaves of
+/// the seam is an edge that the ball's face has on both sides.
+///
+/// *Breaks if* the ball's side is asked of its loop with that edge in it, which
+/// passes one pole twice.
+#[test]
+fn a_ball_drilled_through_its_seam_meets_a_wedge_over_both_poles() {
+    // A wedge of 20 degrees, from the axis past the ball.
+    let edge = |degrees: f64| {
+        let (s, c) = degrees.to_radians().sin_cos();
+        (Point2::new(3.0 * c, 3.0 * s), 0.0)
+    };
+    let outline = vec![(Point2::origin(), 0.0), edge(23.0), edge(43.0)];
+    let floor = Point3::new(0.0, -2.0, 0.0);
+    let sketch = sketch_from_axes(floor, Vec3::unit_x(), -Vec3::unit_z(), tol());
+    let wedge = extruded(sketch, vec![bulge_loop(outline)], 4.0, tol());
+    let wedge = at_rest(&wedge, tol());
+    // A round hole at the seam's middle, clear of the poles and the wedge.
+    let across = Vec3::new(0.0, 0.0, 1.0);
+    let sketch = sketch_from_axes(Point3::new(0.3, 0.0, 0.0), Vec3::unit_y(), across, tol());
+    let round = [0.26, 0.46].map(|y| (Point2::new(y, 0.0), 1.0)).to_vec();
+    let peg = at_rest(
+        &extruded(sketch, vec![bulge_loop(round)], 2.0, tol()),
+        tol(),
+    );
+    let holed = topo::boolean_op_with(
+        BooleanOp::Subtract,
+        &ball(),
+        &peg,
+        topo::SweepStrategy::Realized,
+        tol(),
+    );
+    let Ok(BooleanResult::Body(holed)) = holed else {
+        panic!("the hole: {holed:?}");
+    };
+    let own = |b| topo::test_support::pinned_volume("an operand", b, tol()).volume;
+    let (whole, tool) = (own(&holed.body), own(&wedge));
+    let shared = 4.0 / 3.0 * std::f64::consts::PI * 20.0 / 360.0;
+    let ask = |op, a, b, want: f64| {
+        let got = volume(&format!("{op:?}"), op, a, b);
+        assert!((got - want).abs() < 1e-6, "{op:?}: {got} against {want}");
+    };
+    ask(BooleanOp::Subtract, &holed.body, &wedge, whole - shared);
+    ask(BooleanOp::Subtract, &wedge, &holed.body, tool - shared);
+    ask(BooleanOp::Intersect, &holed.body, &wedge, shared);
+    ask(BooleanOp::Union, &holed.body, &wedge, whole + tool - shared);
+}

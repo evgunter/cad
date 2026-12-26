@@ -94,7 +94,7 @@ pub(crate) fn loops_bound_a_region<T: Decide>(
     let cells = bezier_cells(&chart.value_view()).ok_or(unread(SplineTrimGap::NoCells))?;
     let (mut chains, mut edges) = (Vec::new(), Vec::new());
     let mut take = |of| -> Result<(), LoopsUnread> {
-        let chain = sheet.chain(body, of).map_err(unread)?;
+        let chain = sheet.chain(of).map_err(unread)?;
         edges.push(TrimChart::edges(body, of, &chain.rows).map_err(unread)?);
         chains.push(chain);
         Ok(())

@@ -176,6 +176,43 @@ pub fn surface_cycle_windings<T: Real>(
     body: &Body<T>,
     face: FaceKey,
 ) -> Result<Vec<WoundCycle>, &'static str> {
+    let wound = |walk: SurfaceWalk| {
+        let elements = walk.entered.iter().map(|&h| body.joint(h)).collect();
+        let elements: Option<Vec<_>> = elements;
+        (walk.cycle(), elements.map(crate::joint::Winding::of))
+    };
+    Ok(surface_walks(body, face)?.into_iter().map(wound).collect())
+}
+
+/// **The walk of one surface cycle**: every half-edge it enters, in walk
+/// order from the cycle's first member, the members and the edges the face
+/// lies on both sides of that it turns through.
+pub(crate) struct SurfaceWalk {
+    pub(crate) entered: Vec<HalfEdgeKey>,
+    members: Vec<HalfEdgeKey>,
+}
+
+impl SurfaceWalk {
+    /// The cycle's half-edges, in walk order.
+    pub(crate) fn cycle(self) -> Vec<HalfEdgeKey> {
+        self.members
+    }
+
+    /// The cycle's half-edges, in walk order.
+    pub(crate) fn members(&self) -> &[HalfEdgeKey] {
+        &self.members
+    }
+}
+
+/// [`surface_cycles`], each with what its walk enters.
+///
+/// # Errors
+///
+/// As [`surface_cycles`].
+pub(crate) fn surface_walks<T: Real>(
+    body: &Body<T>,
+    face: FaceKey,
+) -> Result<Vec<SurfaceWalk>, &'static str> {
     let unresolved = "a surface boundary walked a key that does not resolve";
     let f = body.face(face).ok_or(unresolved)?;
     let members: Vec<HalfEdgeKey> = f
@@ -201,22 +238,19 @@ pub fn surface_cycle_windings<T: Real>(
             open.push(h);
         }
     }
-    let mut elements: Vec<Option<Vec<crate::joint::JointElement>>> = Vec::new();
+    let mut entered: Vec<Vec<HalfEdgeKey>> = Vec::new();
     let cycles = boundary_cycles(body, open, members.len(), both_sides, |k, h| {
-        if elements.len() <= k {
-            elements.push(Some(Vec::new()));
+        if entered.len() <= k {
+            entered.push(Vec::new());
         }
-        let entered = &mut elements[k];
-        match (entered.as_mut(), body.joint(h)) {
-            (Some(list), Some(element)) => list.push(element),
-            _ => *entered = None,
-        }
+        entered[k].push(h);
     })?;
-    Ok(cycles
-        .into_iter()
-        .zip(elements)
-        .map(|(cycle, elements)| (cycle, elements.map(crate::joint::Winding::of)))
-        .collect())
+    // The last half-edge that a walk enters is the one it started from.
+    let walk = |(members, mut entered): (Vec<HalfEdgeKey>, Vec<HalfEdgeKey>)| {
+        entered.rotate_right(1);
+        SurfaceWalk { entered, members }
+    };
+    Ok(cycles.into_iter().zip(entered).map(walk).collect())
 }
 
 /// **The boundary cycles of a set of half-edges**: from each of `open`,
