@@ -38,3 +38,13 @@ The fix is in the naming, so it changes the names of saved documents that
 select on such a boolean. The product's own census names its pieces the
 same way (`product.rs`, `census_of`, `member_view(pieces.by, piece.read,
 ..)`), and changes with it.
+
+## What is left (2026-12-26, PR 11250)
+
+An instance marks every name of its copy, so what such a boolean **keeps** of
+the copy is spelled `Copy(instance, From { read, of })`, with the part's read
+under the mark. What the boolean itself **makes** is still keyed by the piece's
+bare read, at the host's own level (`names::cut_piece_view`, `KeyMinted`), and
+so is every name of an intersect of one. `Pieces::spelled`
+(`crates/editor-core/src/eval/mod.rs`) is the way to say the piece with its
+marks. The product's own census is settled: it reads the marked spelling.
