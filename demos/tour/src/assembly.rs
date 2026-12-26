@@ -2,8 +2,8 @@
 //! v1 scope): three part documents, a workspace on disk, and two
 //! assembly documents built out of them — one a flat-pack layout that
 //! patterns a part, one a mated bench standing on a turntable, whose
-//! placements are solved constructively from their mates onto the one
-//! copy pinned to the world through a turn a document parameter drives.
+//! parts are placed constructively, from their mates, in a space of
+//! their own, and turned together by a document parameter.
 //!
 //! Written the way a user writes an assembly, through the public
 //! doors: `Workspace` to hold the documents, `InstantiatePart` to
@@ -11,8 +11,8 @@
 //! constraints says where it sits), values on the world's axes to
 //! place one in the world at a pose, a placement over an index to replicate one, `SetConstraints` to seat
 //! one part on another by a mate in the mover's bundle with the values
-//! that set the freedoms the mate leaves, `SetVarValue` to turn the
-//! turntable, `assemble` for the at-rest
+//! that set the freedoms the mate leaves, a datum for the turntable and
+//! one spin about its axis, `SetVarValue` to turn it, `assemble` for the at-rest
 //! gate, `split`/`inline` to refactor, `update_to_store` to accept a
 //! new version of a part, and `save` / `load` to round-trip. What
 //! this stop reports it MEASURED on this run; what refuses, refuses
@@ -21,10 +21,10 @@
 //! # The two documents, and why there are two
 //!
 //! `bench-stand` is the assembled object: two posts and a shelf, the
-//! shelf seated on the posts by mates, the near post pinned to the world
-//! through a turntable whose swing is the document's `swing` parameter,
-//! and a crate resting
-//! on the shelf's top face. `bench-layout` is the post
+//! shelf seated on the posts by mates, and a crate resting on the
+//! shelf's top face, all four in a space of their own; and one copy of
+//! the four in the world, spun about a turntable's axis by the
+//! document's `swing` parameter. `bench-layout` is the post
 //! and the shelf laid out flat for shipping — two posts on their side
 //! (one instance, patterned) and the shelf beside them, nothing
 //! touching. Both are real things a user models, and between them they
@@ -32,8 +32,8 @@
 //! and its at-rest check finds nothing; the stand TOUCHES, and its
 //! check finds nothing either, its two flush seats and the crate's rest included
 //! (see [`stand_scene`]). Three `SetVarValue`
-//! edits on `swing` render three poses, each re-running only the
-//! instances the turntable places (see [`poses`]).
+//! edits on `swing` render three poses, each re-running only the one
+//! copy on the turntable (see [`poses`]).
 //!
 //! Every door this file uses is `pncad::…`, the tour's standing
 //! invariant: the demos are the façade's acceptance corpus, so a scene
@@ -69,23 +69,17 @@
 //!   each asserted here against the library's own constant
 //!   (`refusals`).
 //! - **#948** — no parametric loop constructor (`rect`).
-//! - **The turntable is one turn about one axis.** Every value charts
-//!   on the world's axes, so each copy's values carry the turn: a spin
-//!   about the world's vertical by the swing, and slides that are the
-//!   copy's spot turned about the pivot — formulas of the swing, so the
-//!   swing is a document parameter every bundle reads (`swung`).
+//! - **The turntable is one spin about one axis, once the bench is one
+//!   body.** A value charts on its target space's axes, so a copy
+//!   mated straight into the world would have to say where the swing
+//!   carries it. In a space of its own the bench is built square, and
+//!   the turn is one value, a spin about the turntable's axis
+//!   ([`on_the_turntable`]).
 //! - **A part resting on another follows a part edit.** The crate's
 //!   mate rests its bottom face on the shelf's top FACE, and its values
 //!   say where on the top it stands, so a thicker shelf lifts it and
 //!   shorter posts lower it, and the at-rest check finds nothing in either
 //!   (`update_door`).
-//! - **A seat's spin turns about the face it rests on.** A value is
-//!   measured on the world's axes, carried onto the mated direction by
-//!   the least turn from where the mate's orientation puts the copy's,
-//!   and the spin is the turn left about the target face's own outward
-//!   normal, whatever the rest's sense. A seat on an
-//!   upward face writes a turn about the world's vertical as it is, and
-//!   a seat under a downward face writes it negated (`stand_doc`).
 //!
 //! The declared direction's frontier — a mated assembly's gate can
 //! neither certify nor refute — is not new here; it is the census
@@ -102,13 +96,13 @@ use std::sync::Arc;
 use pncad::document::coincidence::Relation;
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::document::{
-    Advisory, BodyRead, CancelToken, CheckEvidence, CheckId, ChecksConfig, Constraint, Coord,
-    Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, Frame, FreeValue,
-    FreeVar, LoopProgram, Mate, MateFault, MateRef, MateSense, Node, OVERCONSTRAINED_RECOURSE,
-    Operand, PartResolver, Placed, ProfileDoc, ProfileProgram, RecipeNodeId, Sensed, SitedFace,
-    SolvedPoses, Subject, TargetAxis, UNPINNED_RECOURSE, VarId, VarName, apply, content_pin,
-    evaluate, flatten, inline, load, mixed_pins, parse_formula, product_named, product_recorded,
-    run_checks, run_checks_on, save, split, stand,
+    Advisory, Bodies, BodyRead, CancelToken, CheckEvidence, CheckId, ChecksConfig, Constraint,
+    Coord, Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, Frame,
+    FreeValue, FreeVar, LoopProgram, Mate, MateFault, MateRef, MateSense, Node,
+    OVERCONSTRAINED_RECOURSE, Operand, PartResolver, Placed, ProfileDoc, ProfileProgram,
+    RecipeNodeId, Sensed, SitedFace, SolvedPoses, Subject, TargetAxis, UNPINNED_RECOURSE, VarId,
+    VarName, apply, content_pin, evaluate, flatten, inline, load, mixed_pins, parse_formula,
+    product_named, product_recorded, run_checks, run_checks_on, save, split, stand,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -318,13 +312,13 @@ fn add_constraint(placement: RecipeNodeId, mate: Mate<Formula>) -> DocEdit<Profi
     }
 }
 
-/// A plane mate's three freedoms set: the slides along its chart's `x`
-/// and `y` and the spin about its normal.
-fn seated_at(x: Formula, y: Formula, spin: Formula) -> [(Coord<Operand>, Formula); 3] {
+/// A plane mate's three freedoms set: the copy's origin at `at` on the
+/// target space's `x` and `y`, and square to it.
+fn seated_at(at: [f64; 2]) -> [(Coord<Operand>, Formula); 3] {
     [
-        (Coord::slide(TargetAxis::X), x),
-        (Coord::slide(TargetAxis::Y), y),
-        (Coord::SPIN, spin),
+        (Coord::slide(TargetAxis::X), length(at[0])),
+        (Coord::slide(TargetAxis::Y), length(at[1])),
+        (Coord::SPIN, Formula::zero(Dimension::Angle)),
     ]
 }
 
@@ -575,9 +569,9 @@ fn placed_body(doc: &ProfileDoc) -> (RecipeNodeId, RecipeNodeId) {
     (placement, node)
 }
 
-/// Whether `placement`'s bundle places its copy in the world by values
-/// alone, no mate reading another copy.
-fn on_the_world(doc: &ProfileDoc, placement: RecipeNodeId) -> bool {
+/// Whether `placement`'s bundle places its copy by values alone, no mate
+/// reading another copy.
+fn by_values_alone(doc: &ProfileDoc, placement: RecipeNodeId) -> bool {
     match doc.node(placement) {
         Some(Node::InstantiatePart { constraints, .. } | Node::Place { constraints, .. }) => {
             constraints.iter().all(|c| c.mate().is_none())
@@ -719,15 +713,14 @@ fn layout_doc(post: DocRef, shelf: DocRef, tol: Tol) -> (ProfileDoc, RecipeNodeI
 }
 
 /// The stand: a post at each end of the shelf, the shelf SEATED on
-/// them by mates, the three turning on a turntable whose swing is the
-/// document's `swing` parameter. Only the near post is pinned to the
-/// world — its pin's world frame is its spot on the turntable, spun
-/// about the turntable's axis by the swing — and each other copy's
-/// bundle is the one mate that places it and the values that set the
-/// freedoms the mate leaves: the shelf on the near post, the far post
-/// under the shelf.
+/// them by mates, in a space of its own. The near post is set down by
+/// values, and each other copy's bundle is the one mate that places it
+/// and the values that set the freedoms the mate leaves: the shelf on
+/// the near post, the far post under the shelf.
 struct Stand {
     doc: ProfileDoc,
+    /// The space the stand is built in.
+    space: RecipeNodeId,
     post_a: RecipeNodeId,
     shelf_i: RecipeNodeId,
     post_b: RecipeNodeId,
@@ -735,8 +728,8 @@ struct Stand {
     mate_1: MateRef,
     /// The far post's mate under the shelf, in the far post's bundle.
     mate_2: MateRef,
-    /// Where the shelf's origin stands at swing zero, on the world's
-    /// `x` and `y`.
+    /// Where the shelf's origin stands, on the stand's space's `x` and
+    /// `y`.
     shelf_at: [f64; 2],
 }
 
@@ -745,117 +738,106 @@ fn swing() -> VarName {
     VarName::from_static("swing")
 }
 
-/// **`spot`, on the turntable, where the swing turns it**: the point
-/// turned about [`PIVOT`] by the document's `swing`, as two formulas on
-/// the world's `x` and `y` — `p + R(swing)·(spot − p)`.
-fn swung(spot: [f64; 2], scope: &BTreeMap<VarName, Dimension>) -> [Formula; 2] {
-    let [px, py, _] = PIVOT;
-    let (dx, dy) = (spot[0] - px, spot[1] - py);
-    let trig = |f: fn(Formula) -> Result<Formula, pncad::document::DimensionError>| {
-        f(pe("swing", scope)).expect("an angle's ratio")
-    };
-    let times = |metres: f64, ratio: Formula| {
-        Formula::mul(length(metres), ratio).expect("a length times a ratio")
-    };
-    let add = |a: Formula, b: Formula| Formula::add(a, b).expect("lengths add");
-    let sub = |a: Formula, b: Formula| Formula::sub(a, b).expect("lengths subtract");
-    [
-        add(
-            length(px),
-            sub(times(dx, trig(Formula::cos)), times(dy, trig(Formula::sin))),
-        ),
-        add(
-            length(py),
-            add(times(dx, trig(Formula::sin)), times(dy, trig(Formula::cos))),
-        ),
-    ]
-}
-
-/// **The near post on the turntable**: values on the world's axes, its
-/// own frame at `spot` turned about the turntable's axis by `swing` —
-/// the spin about the world's vertical, and the slides that carry its
-/// origin to `spot` turned about [`PIVOT`] ([`swung`]). The swing is a
-/// formula inside the values, so it stays a variable inside the pin.
-fn on_the_turntable(spot: [f64; 3], scope: &BTreeMap<VarName, Dimension>) -> Placed {
-    let [x, y] = swung([spot[0], spot[1]], scope);
-    Placed::unmated(vec![
-        (Coord::Spin(Some(TargetAxis::Z)), pe("swing", scope)),
-        (Coord::slide(TargetAxis::X), x),
-        (Coord::slide(TargetAxis::Y), y),
-        (Coord::slide(TargetAxis::Z), length(spot[2])),
-    ])
-}
-
-/// Builds the stand.
-///
-/// The seats' values are where the posts meet the shelf, [`SEAT_A`]
-/// and [`SEAT_B`]: each copy's origin at swing zero, turned about the
-/// pivot by the swing ([`swung`]), on the world's axes, and its spin the
-/// swing about the target face's own normal. The shelf's seat reads the
-/// near post's top, which faces up, so its spin is the swing; the far
-/// post's reads the shelf's underside, which faces down, so a turn by
-/// the swing about the world's `+z` is a spin of the negated swing.
-fn stand_doc(parts: &Parts, tol: Tol) -> Stand {
-    let (post, shelf) = (parts.post, parts.shelf);
-    let (post_top, shelf_bottom) = (&parts.post_top, &parts.shelf_bottom);
-    let mut doc = ProfileDoc::empty(DocumentId::derive("pncad-demo-stand"), tol);
+/// **`standing`, together on the turntable**: the copies side by side as
+/// one body in the space they are built in, the turntable a datum at
+/// [`PIVOT`] in the world, and one copy of that body in the world, spun
+/// about the datum's `z` by the document's `swing`. Answers that copy,
+/// which is the document's product.
+fn on_the_turntable(doc: &mut ProfileDoc, standing: &[RecipeNodeId], tol: Tol) -> RecipeNodeId {
+    let world = || Operand::Var(VarId::WORLD);
     edit(
-        &mut doc,
+        doc,
         &DocEdit::DeclareVar {
             name: swing(),
             def: pncad::document::VarDecl::Free(FreeVar::continuous(Dimension::Angle, 0.0)),
         },
         tol,
     );
-    let scope = BTreeMap::from([(swing(), Dimension::Angle)]);
+    let members = standing
+        .iter()
+        .map(|&copy| BodyRead::plain(Operand::Node(copy)))
+        .collect();
+    let bench = insert(
+        doc,
+        Node::Assemble {
+            members: Bodies::spelled(members),
+        },
+        tol,
+    );
+    let turntable = insert(
+        doc,
+        Node::datum(
+            world(),
+            Placed::unmated(crate::world::slides(PIVOT)).bundle(),
+        ),
+        tol,
+    );
+    let axis = RoleRead::through(Operand::output(turntable, 0), PoseRole::Z);
+    let turn = Placed::unmated(vec![(
+        Coord::SpinAbout(axis),
+        Formula::named(swing(), Dimension::Angle),
+    )]);
+    let turned = insert(
+        doc,
+        Node::place(
+            BodyRead::plain(Operand::Node(bench)),
+            world(),
+            turn.bundle(),
+        ),
+        tol,
+    );
+    *doc = crate::world::set_product(doc, &[Operand::Node(turned)], tol);
+    turned
+}
+
+/// Builds the stand, square to the axes of a space of its own.
+///
+/// The seats' values are where the posts meet the shelf, [`SEAT_A`]
+/// and [`SEAT_B`]: each copy's origin, on the space's axes.
+fn stand_doc(parts: &Parts, tol: Tol) -> Stand {
+    let (post, shelf) = (parts.post, parts.shelf);
+    let (post_top, shelf_bottom) = (&parts.post_top, &parts.shelf_bottom);
+    let mut doc = ProfileDoc::empty(DocumentId::derive("pncad-demo-stand"), tol);
+    let space = insert(&mut doc, Node::Space, tol);
     let spot = [0.0, (SHELF_DEPTH - POST_SECTION) / 2.0, 0.0];
-    let world = || Operand::Var(VarId::WORLD);
-    let post_a = instance(&mut doc, post, world(), tol);
-    edit(&mut doc, &on_the_turntable(spot, &scope).write(post_a), tol);
-    let shelf_i = instance(&mut doc, shelf, world(), tol);
-    let post_b = instance(&mut doc, post, world(), tol);
+    let post_a = instance(&mut doc, post, Operand::Node(space), tol);
+    edit(
+        &mut doc,
+        &Placed::unmated(crate::world::slides(spot)).write(post_a),
+        tol,
+    );
+    let shelf_i = instance(&mut doc, shelf, Operand::Node(space), tol);
+    let post_b = instance(&mut doc, post, Operand::Node(space), tol);
 
     // Each mate names the part it moves first and goes in that part's
     // bundle: "mate the shelf to the post" places the shelf on the
-    // pinned post, and the far post under the placed shelf. Each side
+    // standing post, and the far post under the placed shelf. Each side
     // is its head face's plane, read off the part's own evaluation, so
     // no number here can disagree with the model.
     let half = POST_SECTION / 2.0;
-    // Each copy's origin at swing zero, in the world.
+    // Each copy's origin, in the stand's space.
     let shelf_at = [spot[0] + half - SEAT_A[0], spot[1] + half - SEAT_A[1]];
     let post_b_at = [
         shelf_at[0] + SEAT_B[0] - half,
         shelf_at[1] + SEAT_B[1] - half,
     ];
-    let on_top = |at: [f64; 2]| {
-        let [x, y] = swung(at, &scope);
-        seated_at(x, y, pe("swing", &scope))
-    };
-    // A seat under a downward face spins about its normal, the world's
-    // `-z`: a turn about the world's `+z` is a spin of the negated swing.
-    let under = |at: [f64; 2]| {
-        let [x, y] = swung(at, &scope);
-        seated_at(x, y, pe("-swing", &scope))
-    };
     let mate_1 = constrain(
         &mut doc,
         shelf_i,
         rest(plane(shelf_i, shelf_bottom), plane(post_a, post_top)),
-        on_top(shelf_at),
+        seated_at(shelf_at),
         tol,
     );
     let mate_2 = constrain(
         &mut doc,
         post_b,
         rest(plane(post_b, post_top), plane(shelf_i, shelf_bottom)),
-        under(post_b_at),
+        seated_at(post_b_at),
         tol,
     );
-    // What the stand is: its two posts and its shelf.
-    let made = [post_a, shelf_i, post_b].map(Operand::Node);
-    let doc = crate::world::set_product(&doc, &made, tol);
     Stand {
         doc,
+        space,
         post_a,
         shelf_i,
         post_b,
@@ -865,34 +847,32 @@ fn stand_doc(parts: &Parts, tol: Tol) -> Stand {
     }
 }
 
-/// The bench as it ships: the stand, and a crate set on its shelf.
+/// The bench as it ships: the stand, a crate set on its shelf, and the
+/// four of them on the turntable.
 struct Bench {
     doc: ProfileDoc,
     crate_i: RecipeNodeId,
     crate_mate: MateRef,
+    /// The one copy in the world: the bench, turned by the swing.
+    turned: RecipeNodeId,
 }
 
-/// Sets a crate on the stand's shelf.
+/// Sets a crate on the stand's shelf, and the bench on its turntable.
 ///
 /// The crate rests on the shelf's top face, by a placing `Rest` mate —
 /// the crate's bottom face against the shelf's top — and the values
 /// that set where on the top it stands: [`CRATE_SLIDE`] along the
-/// shelf from its centre, squared to it — its origin at swing zero
-/// turned about the pivot by the swing, on the world's axes. The crate is
-/// an instance whose bundle is that mate and its values, so it is
-/// placed on the shelf: it swings with the stand and follows any
-/// edit of the shelf or the posts under it.
+/// shelf from its centre, squared to it. The crate is an instance whose
+/// bundle is that mate and its values, so it is placed on the shelf: it
+/// swings with the stand and follows any edit of the shelf or the posts
+/// under it.
 fn bench(stand: &Stand, parts: &Parts, tol: Tol) -> Bench {
     let mut doc = stand.doc.clone();
-    let crate_i = instance(&mut doc, parts.crate_ref, Operand::Var(VarId::WORLD), tol);
-    let scope = BTreeMap::from([(swing(), Dimension::Angle)]);
-    let [x, y] = swung(
-        [
-            stand.shelf_at[0] + (SHELF_LENGTH - CRATE_WIDTH) / 2.0 + CRATE_SLIDE,
-            stand.shelf_at[1] + (SHELF_DEPTH - CRATE_DEPTH) / 2.0,
-        ],
-        &scope,
-    );
+    let crate_i = instance(&mut doc, parts.crate_ref, Operand::Node(stand.space), tol);
+    let at = [
+        stand.shelf_at[0] + (SHELF_LENGTH - CRATE_WIDTH) / 2.0 + CRATE_SLIDE,
+        stand.shelf_at[1] + (SHELF_DEPTH - CRATE_DEPTH) / 2.0,
+    ];
     let crate_mate = constrain(
         &mut doc,
         crate_i,
@@ -900,16 +880,16 @@ fn bench(stand: &Stand, parts: &Parts, tol: Tol) -> Bench {
             plane(crate_i, &parts.crate_bottom),
             plane(stand.shelf_i, &parts.shelf_top),
         ),
-        seated_at(x, y, pe("swing", &scope)),
+        seated_at(at),
         tol,
     );
-    // The stand's product, the crate with it.
-    let made = [stand.post_a, stand.shelf_i, stand.post_b, crate_i].map(Operand::Node);
-    let doc = crate::world::replace_product(&doc, &made, tol);
+    let standing = [stand.post_a, stand.shelf_i, stand.post_b, crate_i];
+    let turned = on_the_turntable(&mut doc, &standing, tol);
     Bench {
         doc,
         crate_i,
         crate_mate,
+        turned,
     }
 }
 
@@ -1072,34 +1052,32 @@ fn layout_scene(ws: &Workspace, doc: &ProfileDoc, pattern: RecipeNodeId, tol: To
     .of_product(doc, &ev, tol)
 }
 
-/// The assembled bench at its authored swing: the near post's world
-/// mate places it through the turntable, the mates place the rest onto
-/// it, the census records the seats, and the at-rest check finds nothing.
+/// The assembled bench at its authored swing: the mates place its parts
+/// onto the near post, one copy of them stands on the turntable, the
+/// census records the seats, and the at-rest check finds nothing.
 fn stand_scene(ws: &Workspace, stand: &Stand, bench: &Bench, tol: Tol) -> Evaluation<f64> {
     let doc = &bench.doc;
     let ev = run(doc, &with_store(ws), tol);
 
-    // The solve, read the way an author reads it: every copy is in the
-    // world's space — the near post by its pin, the rest because each
-    // bundle's one mate pins it onto a copy that is — and no bundle
-    // records a fault.
+    // The solve, read the way an author reads it: the four parts are in
+    // the bench's own space — the near post by its values, the rest
+    // because each bundle's one mate pins it onto a copy that is — their
+    // one copy is in the world, and no bundle records a fault.
     let poses = SolvedPoses::of(doc, &ev);
-    for (copy, what) in [
-        (stand.post_a, "the near post"),
-        (stand.shelf_i, "the shelf"),
-        (stand.post_b, "the far post"),
-        (bench.crate_i, "the crate"),
+    let bench_space = doc.output(stand.space, 0);
+    for (copy, what, space) in [
+        (stand.post_a, "the near post", bench_space),
+        (stand.shelf_i, "the shelf", bench_space),
+        (stand.post_b, "the far post", bench_space),
+        (bench.crate_i, "the crate", bench_space),
+        (bench.turned, "the bench", Some(VarId::WORLD)),
     ] {
         assert!(
             poses.fault(copy).is_none(),
             "{what}'s bundle records no fault: {:?}",
             poses.fault(copy)
         );
-        assert_eq!(
-            poses.space(copy),
-            Some(VarId::WORLD),
-            "{what} is in the world's space"
-        );
+        assert_eq!(poses.space(copy), space, "{what} is in its space");
     }
     for (mate, what) in [
         (stand.mate_1, "the shelf"),
@@ -1125,19 +1103,23 @@ fn stand_scene(ws: &Workspace, stand: &Stand, bench: &Bench, tol: Tol) -> Evalua
             "{what}'s values each set a freedom that mate leaves"
         );
         assert!(
-            !on_the_world(doc, mate.placement),
-            "{what} is placed by its mate, not pinned to the world"
+            !by_values_alone(doc, mate.placement),
+            "{what} is placed by its mate, not by values alone"
         );
     }
     assert!(
-        on_the_world(doc, stand.post_a),
-        "the near post is pinned to the world on the turntable, by values alone"
+        by_values_alone(doc, stand.post_a),
+        "the near post is set down by values alone"
+    );
+    assert!(
+        by_values_alone(doc, bench.turned),
+        "the bench is turned by a value alone"
     );
     println!(
-        "   [stand] 4 instances in the world: node {} pinned to it on the turntable, and 3 \
+        "   [stand] 4 instances in a space of their own: node {} set down by values, and 3 \
          mates each in the bundle of the copy it places, its freedoms set by values — the \
          shelf on the near post, the far post under the shelf, the crate on the shelf's top \
-         face",
+         face; and one copy of the four in the world, spun about the turntable's axis",
         stand.post_a,
     );
     placed_as_composed(ws, stand, bench, &ev, 0.0, tol);
@@ -1234,8 +1216,7 @@ const fn bench_swing(name: &'static str, degrees: f64) -> (f64, &'static str) {
 /// **The three poses**: one `SetVarValue` on `swing` each, every
 /// evaluation fed the one before it as its memo.
 ///
-/// A swing re-runs the four instances the turntable places, and
-/// nothing else. Each pose is checked against the chain composed here
+/// A swing re-runs the one copy on the turntable, and nothing else. Each pose is checked against the chain composed here
 /// and its volume against the bench's material, and its at-rest check
 /// is run again.
 fn poses(
@@ -1270,16 +1251,9 @@ fn poses(
             ev.recomputed, ev.reused
         );
         println!("   [pose] {counters}");
-        // WHICH nodes re-ran, not only how many: the ones whose content
-        // key the edit moved. The near post's pin reads `swing`,
-        // and a placement's key carries the copies its bundle's mates
-        // read (D10), so the shelf, the far post and the crate re-key
-        // with the post they stand on, and the product's `⊔` with the
-        // four it reads.
-        let product = doc
-            .product()
-            .and_then(|var| doc.operation_of(var))
-            .expect("the bench sets its product");
+        // WHICH node re-ran, not only how many: the one whose content
+        // key the edit moved, the copy on the turntable, whose spin
+        // reads `swing`.
         let moved: BTreeSet<RecipeNodeId> = doc
             .ids()
             .iter()
@@ -1290,14 +1264,8 @@ fn poses(
             .collect();
         assert_eq!(
             moved,
-            BTreeSet::from([
-                stand.post_a,
-                stand.shelf_i,
-                stand.post_b,
-                bench.crate_i,
-                product
-            ]),
-            "a swing re-keys the four instances on the turntable and the product, and nothing else"
+            BTreeSet::from([bench.turned]),
+            "a swing re-keys the copy on the turntable, and nothing else"
         );
         assert_eq!(
             (ev.recomputed, ev.reused),
@@ -1305,8 +1273,7 @@ fn poses(
             "what re-keyed re-ran, and everything else was reused"
         );
         placed_as_composed(ws, stand, bench, &ev, degrees.to_radians(), tol);
-        far_post_solved(&doc, stand, &ev, degrees.to_radians());
-        shelf_stays_on_the_pivot(&ev, stand, degrees, tol);
+        solved_as_composed(&doc, stand, bench, &ev, degrees.to_radians());
         let (gathered, _) = product_of(&doc, &ev, tol);
         let volume = pncad::topo::mass_properties(
             &crate::booleans::at_rest(&gathered, tol),
@@ -1333,16 +1300,19 @@ fn poses(
     out
 }
 
-/// **The oracle**: every vertex of every placed body is its part's own
-/// vertex carried by the chain composed HERE — the turntable's turn by
-/// `swing` about [`PIVOT`], after the instance's pose on the turntable
+/// **The oracle**: every vertex of the bench in the world is its part's
+/// own vertex carried by the chain composed HERE — the turntable's turn
+/// by `swing` about [`PIVOT`], after the part's pose on the turntable
 /// — never read back from the kernel.
 ///
 /// Each pose on the turntable is a translation stated by the model's
 /// dimensions: the near post's authored spot, the shelf `POST_HEIGHT`
 /// up on it, the far post one shelf length minus a section along, and
 /// the crate on the shelf's top, [`CRATE_SLIDE`] along it from its
-/// centre.
+/// centre. The parts are the bench's pieces in the order it lists them.
+///
+/// The pivot is under the shelf's centre, so the shelf's eight corners
+/// keep their mean on it at every swing.
 fn placed_as_composed(
     ws: &Workspace,
     stand: &Stand,
@@ -1361,6 +1331,8 @@ fn placed_as_composed(
             p[2],
         ]
     };
+    let bench_in_world = points(&instance_body(ev, bench.turned, "the bench", tol));
+    let mut placed = bench_in_world.as_slice();
     for (instance, what, at) in [
         (stand.post_a, "the near post", [0.0, inset, 0.0]),
         (stand.shelf_i, "the shelf", [0.0, 0.0, POST_HEIGHT]),
@@ -1388,13 +1360,11 @@ fn placed_as_composed(
             &part,
             tol,
         ));
-        let placed = points(&instance_body(ev, instance, what, tol));
-        assert_eq!(
-            own.len(),
-            placed.len(),
-            "{what}: one placed vertex per part vertex"
-        );
-        for (p, q) in own.iter().zip(&placed) {
+        let (piece, rest) = placed
+            .split_at_checked(own.len())
+            .unwrap_or_else(|| panic!("{what}: one placed vertex per part vertex"));
+        placed = rest;
+        for (p, q) in own.iter().zip(piece) {
             let want = turn([p[0] + at[0], p[1] + at[1], p[2] + at[2]]);
             assert!(
                 want.iter().zip(q).all(|(w, q)| (w - q).abs() < 1e-12),
@@ -1402,64 +1372,71 @@ fn placed_as_composed(
                  evaluated {q:?}"
             );
         }
+        if instance == stand.shelf_i {
+            let n = piece.len() as f64;
+            let centre = [0, 1].map(|k| piece.iter().map(|p| p[k]).sum::<f64>() / n);
+            assert!(
+                (centre[0] - PIVOT[0]).abs() < 1e-12 && (centre[1] - PIVOT[1]).abs() < 1e-12,
+                "the shelf's centre stays on the pivot at {swing} rad: {centre:?} vs {PIVOT:?}"
+            );
+        }
     }
+    assert!(placed.is_empty(), "the bench is its four parts");
 }
 
-/// Where the mates put the far post, read through the solve's own
-/// world-pose door: SOLVED, composed outward from the near post's pin
-/// along the mates, never stored.
+/// Where the mates put the far post and the spin puts the bench, read
+/// through the solve's own pose doors.
 ///
-/// The translation is the far post's pose in the turntable, one shelf
-/// length minus a section along, turned about [`PIVOT`]. The rotation
-/// is the half a translation check cannot see: each seat's spin is the
-/// swing about its face's own normal, so the post turns by the swing and
-/// no more — a solve that
-/// rotated it further and still landed its seating point would pass
-/// the translation check and put the part in sideways.
-fn far_post_solved(doc: &ProfileDoc, stand: &Stand, ev: &Evaluation<f64>, swing: f64) {
-    let solved = SolvedPoses::of(doc, ev)
-        .placement(doc, stand.post_b)
+/// The far post stands square in the bench's space, one shelf length
+/// minus a section along, at every swing: the turn is the bench's and no
+/// part's. The bench's pose is that turn about [`PIVOT`], `R` on its
+/// columns and `p − R·p` where it puts the space's origin.
+fn solved_as_composed(
+    doc: &ProfileDoc,
+    stand: &Stand,
+    bench: &Bench,
+    ev: &Evaluation<f64>,
+    swing: f64,
+) {
+    let poses = SolvedPoses::of(doc, ev);
+    let far_post = poses
+        .relative(stand.post_b)
         .expect("the far post is placed");
+    let turned = poses
+        .placement(doc, bench.turned)
+        .expect("the bench is placed in the world");
     let (sin, cos) = swing.sin_cos();
-    let (x, y) = (
-        SEAT_B[0] - SEAT_A[0] - PIVOT[0],
-        (SHELF_DEPTH - POST_SECTION) / 2.0 - PIVOT[1],
-    );
-    let translation = [
-        PIVOT[0] + cos * x - sin * y,
-        PIVOT[1] + sin * x + cos * y,
-        0.0,
-    ];
-    let columns = [[cos, sin, 0.0], [-sin, cos, 0.0], [0.0, 0.0, 1.0]];
+    let [px, py, _] = PIVOT;
     let close = |a: &[f64; 3], b: &[f64; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-12);
-    assert!(
-        close(&solved.translation, &translation),
-        "the far post's solved translation at a swing of {swing} rad is {:?}, expected \
-         {translation:?}",
-        solved.translation
-    );
-    assert!(
-        solved
-            .columns
-            .iter()
-            .zip(&columns)
-            .all(|(a, b)| close(a, b)),
-        "the far post turns by the swing and no more: {:?}, expected {columns:?}",
-        solved.columns
-    );
-}
-
-/// The turntable turns the bench about the shelf's centre, which is
-/// the point of the pivot: the mean of the shelf's eight corners — its
-/// centroid in plan — stays on [`PIVOT`] at every swing.
-fn shelf_stays_on_the_pivot(ev: &Evaluation<f64>, stand: &Stand, degrees: f64, tol: Tol) {
-    let corners = points(&instance_body(ev, stand.shelf_i, "the shelf", tol));
-    let n = corners.len() as f64;
-    let centre = [0, 1].map(|k| corners.iter().map(|p| p[k]).sum::<f64>() / n);
-    assert!(
-        (centre[0] - PIVOT[0]).abs() < 1e-12 && (centre[1] - PIVOT[1]).abs() < 1e-12,
-        "the shelf's centre stays on the pivot at {degrees} deg: {centre:?} vs {PIVOT:?}"
-    );
+    for (what, solved, translation, columns) in [
+        (
+            "the far post",
+            far_post,
+            [
+                SEAT_B[0] - SEAT_A[0],
+                (SHELF_DEPTH - POST_SECTION) / 2.0,
+                0.0,
+            ],
+            Frame::IDENTITY.columns,
+        ),
+        (
+            "the bench",
+            turned,
+            [px - (cos * px - sin * py), py - (sin * px + cos * py), 0.0],
+            [[cos, sin, 0.0], [-sin, cos, 0.0], [0.0, 0.0, 1.0]],
+        ),
+    ] {
+        assert!(
+            close(&solved.translation, &translation)
+                && solved
+                    .columns
+                    .iter()
+                    .zip(&columns)
+                    .all(|(a, b)| close(a, b)),
+            "{what} at a swing of {swing} rad is solved at {solved:?}, expected \
+             {translation:?} turned {columns:?}"
+        );
+    }
 }
 
 /// A part document's product body: its one placement's value.
@@ -1835,11 +1812,11 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
     // own, at the pose its bundle gives it; that space is placed into
     // the world at the identity, the remainder instance's bundle.
     assert!(
-        on_the_world(&back.doc, restored),
+        by_values_alone(&back.doc, restored),
         "the restored shelf is placed by its own bundle"
     );
     assert!(
-        on_the_world(&back.doc, back.placement),
+        by_values_alone(&back.doc, back.placement),
         "the part's world is placed into the world by values alone"
     );
     let poses = SolvedPoses::of(&back.doc, &back_ev);
@@ -1954,7 +1931,7 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     println!("\n-- the update door: moving a pin is a recorded edit --");
     let before = run(&bench.doc, &with_store(ws), tol);
     let crate_before = SolvedPoses::of(&bench.doc, &before)
-        .placement(&bench.doc, bench.crate_i)
+        .relative(bench.crate_i)
         .expect("the crate is placed on the shelf");
     let (before_body, _) = product_of(&bench.doc, &before, tol);
     let before_volume = pncad::topo::mass_properties(
@@ -2028,7 +2005,7 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     // stands.
     let after_poses = SolvedPoses::of(&updated, &after);
     let crate_after = after_poses
-        .placement(&updated, bench.crate_i)
+        .relative(bench.crate_i)
         .expect("the crate is placed on the thicker shelf");
     let risen = crate_after.translation[2] - crate_before.translation[2];
     assert!(
@@ -2071,7 +2048,7 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     // Where the shelf sits on the posts as they are: read off `after`,
     // the evaluation taken before either post is migrated.
     let shelf_before = after_poses
-        .placement(&updated, stand.shelf_i)
+        .relative(stand.shelf_i)
         .expect("the shelf is solved before the migration");
     let mut shorter = ws
         .resolve(
@@ -2162,7 +2139,7 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     let ev = run(&migrated, &with_store(ws), tol);
     let migrated_poses = SolvedPoses::of(&migrated, &ev);
     let shelf_after = migrated_poses
-        .placement(&migrated, stand.shelf_i)
+        .relative(stand.shelf_i)
         .expect("the shelf is solved after the migration");
     let dropped = shelf_before.translation[2] - shelf_after.translation[2];
     assert!(
@@ -2178,7 +2155,7 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     // shelf by the same height; the at-rest check finds nothing on the
     // migrated bench.
     let crate_migrated = migrated_poses
-        .placement(&migrated, bench.crate_i)
+        .relative(bench.crate_i)
         .expect("the crate is solved after the migration");
     let crate_dropped = crate_after.translation[2] - crate_migrated.translation[2];
     assert!(
@@ -2317,13 +2294,12 @@ fn round_trip(ws: &Workspace, doc: &ProfileDoc, label: &str, tol: Tol) {
 /// the shortened posts and the at-rest check still finds nothing; the crate rests
 /// on the shelf's top face, so it follows the shelf.
 ///
-/// # A pin places the stand, and a parameter drives the pin
+/// # One spin turns the bench, and a parameter drives the spin
 ///
-/// The near post's pin to the world spins its world frame about the
-/// turntable's axis by the swing, so every copy the mates place onto
-/// it is turned with it, and the swing is a document parameter: one
-/// value edit moves every part on it, the crate included, and re-runs
-/// those four instances alone.
+/// The bench is one body in a space of its own, and its copy in the
+/// world is spun about the turntable's axis by the swing. The swing is a
+/// document parameter: one value edit moves every part on it, the crate
+/// included, and re-runs that one copy alone.
 pub fn stops(work: &Path, tol: Tol) -> Vec<TourStop> {
     let (mut ws, parts) = workspace(work, tol);
     println!(
@@ -2374,21 +2350,21 @@ pub fn stops(work: &Path, tol: Tol) -> Vec<TourStop> {
     // its placements (see `layout_doc`), where a layout's placements
     // are its subject. The other two swings render on their own.
     let bench_ops = "post.pncad + shelf.pncad + crate.pncad -> \
-                     InstantiatePart (values on the world's axes, turned about the turntable's \
-                     axis by swing) + InstantiatePart x2 -> SetConstraints x2 (a Rest, plane on \
+                     InstantiatePart x3 (into a new space) -> SetConstraints x2 (a Rest, plane on \
                      flipped plane, and its slide x, slide y and spin, the whole bundle of the \
                      copy it places) -> constructive solve; InstantiatePart (crate) -> \
                      SetConstraints (a Rest, crate's bottom on the shelf's top face, and its \
-                     three values) -> A10 product gather -> \
+                     three values) -> Assemble -> Datum (the turntable) -> Place (one spin about \
+                     the datum's z, by swing) -> A10 product gather -> \
                      SetVarValue(swing)";
     let bench_story = "an ASSEMBLY document: two instances of a post document and one of a \
                        shelf document, the shelf SEATED on both by mates — only the near post \
-                       is pinned to the world, the other two poses are solved — and the near \
-                       post's pin turns on a TURNTABLE whose swing is a document parameter. \
+                       is set down by values, the other two poses are solved — and the whole \
+                       bench spun about the axis of a TURNTABLE by a document parameter. \
                        A crate rests on the shelf's top face, set where it stands by values, \
                        by a mate that places it on the shelf, so it swings with the stand and \
                        follows any edit of the shelf. One SetVarValue on the swing moves all four \
-                       parts";
+                       parts, and re-runs one node";
     let assembled = |counters: &str| {
         format!(
             "{counters}. ASSEMBLED: 4 solids, V = {BENCH_VOLUME:.6} m^3 at every swing; every \
@@ -2422,17 +2398,17 @@ pub fn stops(work: &Path, tol: Tol) -> Vec<TourStop> {
                      plus the shelf, nothing touching, which is A5's disjoint half where the \
                      at-rest check finds nothing at all. The bench: an ASSEMBLY document — two \
                      instances of a post document and one of a shelf document, the shelf \
-                     SEATED on both by mates, only the near post pinned to the world — its \
-                     pin turning on a TURNTABLE whose swing is a document parameter — and a \
+                     SEATED on both by mates, only the near post set down by values — and a \
                      crate resting on the shelf's top face, set where it stands by values \
-                     and placed on the shelf",
+                     and placed on the shelf, the whole bench spun about a TURNTABLE's axis by \
+                     a document parameter",
                         "post.pncad + shelf.pncad + crate.pncad -> \
-                     InstantiatePart (values on the world's axes, turned about the turntable's \
-                     axis by swing) + InstantiatePart x2 -> SetConstraints x2 (a Rest, plane on \
+                     InstantiatePart x3 (into a new space) -> SetConstraints x2 (a Rest, plane on \
                      flipped plane, and its slide x, slide y and spin, the whole bundle of the \
                      copy it places) -> constructive solve; InstantiatePart (crate) -> \
                      SetConstraints (a Rest, crate's bottom on the shelf's top face, and its \
-                     three values) -> A10 product gather -> \
+                     three values) -> Assemble -> Datum (the turntable) -> Place (one spin about \
+                     the datum's z, by swing) -> A10 product gather -> \
                      SetVarValue(swing); and \
                      InstantiatePart (into a new space) -> k = index(2) -> Place (a row over k) -> \
                      Place x2 of its members \

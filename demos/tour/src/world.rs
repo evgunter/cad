@@ -75,31 +75,6 @@ pub fn set_product(doc: &Doc<ProfileProgram>, bodies: &[Operand], tol: Tol) -> D
         .doc
 }
 
-/// **The product said anew** as `bodies` ([`set_product`]): the `⊔` the
-/// product read before is deleted first, so the product is set anew
-/// rather than beside it.
-///
-/// # Panics
-///
-/// If `bodies` is empty or an edit refuses.
-pub fn replace_product(
-    doc: &Doc<ProfileProgram>,
-    bodies: &[Operand],
-    tol: Tol,
-) -> Doc<ProfileProgram> {
-    let held = doc
-        .product()
-        .and_then(|var| doc.operation_of(var))
-        .filter(|&at| matches!(doc.node(at), Some(pncad::document::Node::Assemble { .. })));
-    let mut doc = doc.clone();
-    if let Some(id) = held {
-        doc = apply(&doc, &DocEdit::DeleteNode { id }, tol)
-            .unwrap_or_else(|err| panic!("the old product's `⊔` deletes: {err}"))
-            .doc;
-    }
-    set_product(&doc, bodies, tol)
-}
-
 /// One copy of `body` in the world where it stands ([`stand`]).
 ///
 /// # Panics
