@@ -53,3 +53,12 @@ encloses a rotation exactly".
   on the list: `Axes::seamed`, `Axes::aimed` and `Axes::crossed`.
 Next: add this mint to the review's probe, with a point aim that is a rounded
 unit vector. A Gram matrix check at the readers would have to allow for it.
+
+## The aim door holds the premise now (2026-12-26)
+
+A direction at an enclosure is a box that holds its unit vector, so an aim
+is never a point box of a rounded one. The aim door keeps the aim as `w`,
+squares `u` and `v` against it, and the columns' products hold a rotation's
+over 2,000 drawn aims (`the_aim_door_keeps_its_aim_as_its_axis`).
+`about_at_an_enclosure` is gone. The other three mints named above were not
+probed.
