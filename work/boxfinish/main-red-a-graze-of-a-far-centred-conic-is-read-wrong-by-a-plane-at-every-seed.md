@@ -24,7 +24,14 @@ At `CAD_FUZZ_SEED=0x24321e1ac93f8431`, of 2,000 poses each:
 Seeds 0x1, 0x2 and 0x3 read alike on PR 11234's head with that main merged in, and
 PR 11234 changes none of it: at the first seed its six counts are main's.
 
-**What turned it is not looked for.** It read none wrong when PR 7553 merged
+**PR 11260 turned it.** At its merge's first parent (`8c4785e1ffb^1`) the row passes
+at all four seeds; at the merge (`8c4785e1ffb`) it is red at all four, with the counts
+above at the first. By reading, the arc's heights come from its cover about the span's
+start since then (`span_over` in `curve_face/pose.rs`), and came from
+`Conic::extent_along` before. That change was not taken out alone. No body was looked
+for that comes out wrong by it.
+
+The row read none wrong when PR 7553 merged
 (`work/germ/the-plane-arms-harmonic-amplitude-rounds-at-a-far-centred-conics-reach.md`,
 closed), and the counts at 1e4 and 1e5 are of the size that row gives for the belly
-before that PR. No body was looked for that comes out wrong by it.
+before that PR.
