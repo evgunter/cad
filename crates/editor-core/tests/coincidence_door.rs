@@ -3380,7 +3380,15 @@ fn a_cone_typed_tangent_to_a_sphere_unions_along_its_rim() {
         v.payload.output_body(0).expect("one body").body().clone(),
         Tol::witness(),
     );
-    assert_eq!(body.faces().count(), 2, "the ball's wall and the cone's");
+    assert_eq!(
+        (
+            body.faces().count(),
+            body.edges().count(),
+            body.vertices().count()
+        ),
+        (2, 3, 3),
+        "two walls, the rim, a seam each; the ball's pole, the apex, the rim's vertex"
+    );
     let got = topo::test_support::pinned_volume(cd.name, &body, Tol::witness()).volume;
     let want = crate::corpus::cone_on_sphere::union_volume();
     assert!(

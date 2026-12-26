@@ -83,7 +83,8 @@ pub struct TouchSite<T: Real> {
 }
 
 /// **The parallels a pair would touch along**, read as one about its
-/// axis: one, or one per nappe of a cone. Where the pair all but touches,
+/// axis: one, or one per nappe of a cone, or for a plane the torus's top
+/// and bottom, wherever the plane stands. Where the pair all but touches,
 /// it does so beside one of them, within the strip its parting gives, and
 /// stands farther apart everywhere else, so a face that does not come to
 /// any of them takes no part in the touch. None for a pair with no arm.
@@ -334,8 +335,9 @@ fn cone_sphere_touches<T: Decide>(
 enum Straight<T: Real> {
     /// A cylinder's: along the axis, this far from it.
     Wall(T),
-    /// A plane's: across the axis, at this height.
-    Level(T),
+    /// A plane's: across the axis, where the plane is square to it. Its
+    /// height is not kept, a plane that is not square having none.
+    Level,
     /// A cone's: from the apex at a height, up and down, each leaning off
     /// the axis by the half angle of this sine and cosine.
     Rays { apex: T, sin: T, cos: T },
@@ -380,11 +382,7 @@ impl<T: Decide> Meridian<T> {
         };
         let straight = |s: &Surface<T>| match s {
             Surface::Cylinder { radius, .. } => Some(Straight::Wall(radius.get())),
-            Surface::Plane { frame } => {
-                let n = frame.axis();
-                let up = (frame.origin() - axis.origin).dot(n) / axis.dir.get().dot(n);
-                Some(Straight::Level(up))
-            }
+            Surface::Plane { .. } => Some(Straight::Level),
             Surface::Cone { frame, slope } => {
                 let (sin, cos) = slope.sin_cos();
                 // The ray that opens along the cone's own axis, which may
@@ -408,14 +406,17 @@ impl<T: Decide> Meridian<T> {
     }
 
     /// The points the two profiles come nearest at, on a wall: two circles'
-    /// contact, a circle's centre's foot on a line, and its feet on a cone's
-    /// two rays, the ray that opens along the cone's axis first. A foot
-    /// behind the apex is the apex, the ray's nearest point.
+    /// contact, a circle's centre's foot on a cylinder's line, the circle's
+    /// top and bottom for a plane, and the centre's feet on a cone's two
+    /// rays, the ray that opens along the cone's axis first. A foot behind
+    /// the apex is the apex, the ray's nearest point.
     fn sites(&self) -> Vec<Point2<T>> {
         match self.profiles {
             Profiles::Circles([a, b]) => vec![Circles2::new(a, b).contact()],
             Profiles::Straight((c, _), Straight::Wall(rho)) => vec![Point2::new(rho, c.y)],
-            Profiles::Straight((c, _), Straight::Level(h)) => vec![Point2::new(c.x, h)],
+            Profiles::Straight((c, r), Straight::Level) => {
+                vec![Point2::new(c.x, c.y + r), Point2::new(c.x, c.y - r)]
+            }
             Profiles::Straight((c, _), Straight::Rays { apex, sin, cos }) => [cos, -cos]
                 .into_iter()
                 .map(|cos| {
