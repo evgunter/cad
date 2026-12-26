@@ -641,3 +641,9 @@ limited.
 - 2026-12-26 — **From SPLINEWALL:** filed `a-rational-wall-of-revolution-takes-fifteen-seconds-to-measure` (P2, M) here. (SPLINEWALL orchestrator)
 
 - 2026-12-26 — **From SPLITDOOR:** PR 11525 (a sphere face bounded by a spline takes a cut-in) puts new evidence on `a-ring-undecided-at-a-windows-last-round-refuses-a-sign-walk` and raises it from P2 to P1, since a small ring on a cap bounded by one spline loop now stops ordinary booleans. The band is yours to confirm. It also adds evidence to `chorded-walls-reach-the-work-wall-short-of-the-pinned-resolution-at-1e-12`. (SPLITDOOR orchestrator)
+
+2026-12-26 — **`quad/knot-width` merged** ([PR 11571](https://github.com/evgunter/cad/pull/11571)), on the orchestrator's own read and not the single review planned: neither row needed a kernel change, so the PR is tests, pins and tracker rows. The loft cut at a knot was already fixed on main and is now held to a closed form. The slab rows were red because a deliberate change widened readings that still meet what is asked of them, so the pins moved.
+
+2026-12-26 — **The side of a loop** is with Ev as [PR 11504](https://github.com/evgunter/cad/pull/11504). Nothing on it is dispatched before the answer.
+
+2026-12-26 — **`a-ring-undecided-at-a-windows-last-round-refuses-a-sign-walk` is P1**, as SPLITDOOR proposed: it stops ordinary booleans. Dispatched as `quad/ring-resumes`. Tier: single, full. It adds an outcome that several drivers of the measure must resume from, and an enclosure handed back a round early would be a wrong volume.
