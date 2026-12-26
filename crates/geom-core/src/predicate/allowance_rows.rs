@@ -1164,23 +1164,120 @@ fn a_computed_lower_bound_is_positive_or_open() {
     rows::<Interval>(Interval::from_f64);
 }
 
-/// **A floor shows a miss past the band and nothing short of it**: a zero
-/// floor is an answer, and one in the band is refused as a sliver is.
+/// **A lower bound shows two things apart past the band, and nothing short of
+/// it**: in the band, at zero and below it is one answer and no refusal, and
+/// the record holds one verdict for all of them. A bound that is no number is
+/// refused.
 #[test]
-fn a_floor_shows_a_miss_or_does_not() {
-    fn rows<T: Decide>() {
-        let read = |x: f64| {
-            k_stats::decide_miss(AllowanceAsked::AllowanceRows, Margin::<T>::floor(x), band())
-                .map_err(|e| e.erased())
+fn a_floor_shows_apart_or_does_not() {
+    fn rows<T: Decide>(at: impl Fn(f64) -> T) {
+        let left = |x: f64, less: Option<f64>| {
+            let bracket = k_stats::Bracket::open();
+            let name = AllowanceAsked::AllowanceRows;
+            let read = match less {
+                None => k_stats::decide_apart(name, DistanceFloor::<T, _>::bound(x), band()),
+                Some(e) => {
+                    k_stats::decide_apart(name, DistanceFloor::of(at(x)).less(at(e)), band())
+                }
+            };
+            let signs: Vec<Sign> = bracket.finish().verdicts.iter().map(|v| v.sign).collect();
+            (read.map_err(|e| e.erased()), signs)
         };
-        assert!(matches!(read(1.0), Ok(k_stats::Miss::Shown(_))));
-        assert_eq!(read(0.0), Ok(k_stats::Miss::NotShown));
-        assert_eq!(read(-1.0), Ok(k_stats::Miss::NotShown));
-        assert!(!read(5e-9).unwrap_err().margin.is_invalid());
-        assert!(read(f64::NAN).unwrap_err().margin.is_invalid());
+        for (x, less, shown) in [
+            (1.0, None, true),
+            (5e-9, None, false),
+            (0.0, None, false),
+            (-5e-9, None, false),
+            (-1.0, None, false),
+            (3e-8, Some(1e-8), true),
+            (1.5e-8, Some(1e-8), false),
+            (1e-8, Some(1.0), false),
+        ] {
+            let (read, signs) = left(x, less);
+            let read = read.unwrap();
+            assert_eq!(
+                matches!(read, k_stats::Apart::Shown(_)),
+                shown,
+                "{x} less {less:?}"
+            );
+            let said = if shown { Sign::Positive } else { Sign::Zero };
+            assert_eq!(signs, [said], "{x} less {less:?}");
+        }
+        for less in [None, Some(0.0)] {
+            let (read, signs) = left(f64::NAN, less);
+            assert!(read.unwrap_err().margin.is_invalid());
+            assert_eq!(signs, []);
+        }
+    }
+    rows::<f64>(|x| x);
+    rows::<Interval>(Interval::from_f64);
+}
+
+/// **A floor that shows nothing escalates for a reader that needs the distance
+/// within ε, where it lies past ε and nowhere else**: the escalation is the
+/// floor's own, on the record, in band, and final only where a certifying
+/// scalar holds the floor.
+#[test]
+fn a_short_floor_past_zero_escalates_on_itself() {
+    fn rows<T: Decide>() {
+        for (x, open) in [(5e-9, true), (1e-9, false), (0.0, false), (-5e-9, false)] {
+            let bracket = k_stats::Bracket::open();
+            let floor = DistanceFloor::<T, _>::bound(x);
+            let read = k_stats::decide_apart(AllowanceAsked::AllowanceRows, floor, band());
+            let Ok(k_stats::Apart::NotShown(short)) = read else {
+                panic!("{x}: {read:?}");
+            };
+            let cause = short.escalate_past_zero();
+            let recorded = bracket.finish().escalations.len();
+            assert_eq!(
+                (cause.is_some(), recorded),
+                (open, usize::from(open)),
+                "{x}"
+            );
+            assert!(
+                cause.is_none_or(|c| c.in_band() && !c.terminal_sliver),
+                "{x}"
+            );
+        }
+        let held = DistanceFloor::of(T::from_f64(5e-9));
+        let read = k_stats::decide_apart(AllowanceAsked::AllowanceRows, held, band());
+        let Ok(k_stats::Apart::NotShown(short)) = read else {
+            panic!("{read:?}");
+        };
+        let cause = short.escalate_past_zero().unwrap();
+        assert!(cause.in_band());
+        let certifies = T::WITNESS == crate::real::Witness::Exact;
+        assert_eq!(cause.terminal_sliver, certifies);
     }
     rows::<f64>();
     rows::<Interval>();
+}
+
+/// **Over a box, a lower bound is undecided only across the band's far
+/// edge**: a smaller box may decide it, so the refusal is not final. Short of
+/// that edge at every member it is not shown, however far below zero it runs,
+/// where a length that runs so far below is no answer of
+/// [`k_stats::decide_past`]'s.
+#[test]
+fn a_floor_over_a_box_is_undecided_only_across_the_far_edge() {
+    let read = |lo: f64, hi: f64| {
+        let floor = DistanceFloor::of(Interval::from_bounds(lo, hi));
+        k_stats::decide_apart(AllowanceAsked::AllowanceRows, floor, band()).map_err(|e| e.erased())
+    };
+    for (lo, hi) in [(2e-9, 9e-9), (-1e-9, 9e-9), (-1.0, 9e-9), (-1.0, -0.5)] {
+        assert!(
+            matches!(read(lo, hi), Ok(k_stats::Apart::NotShown(_))),
+            "[{lo}, {hi}]"
+        );
+    }
+    assert!(matches!(read(1e-7, 1.0), Ok(k_stats::Apart::Shown(_))));
+    for (lo, hi) in [(5e-9, 1e-7), (-1.0, 1.0)] {
+        let open = read(lo, hi).unwrap_err();
+        assert!(
+            !open.terminal_sliver && !open.margin.is_invalid(),
+            "[{lo}, {hi}]"
+        );
+    }
 }
 
 /// **A distance held from above and measured below is one decision**: the

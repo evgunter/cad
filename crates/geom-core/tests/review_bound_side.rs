@@ -7,7 +7,7 @@
 use geom_core::k_stats::{self, Kept, Probe, SampleOutcome};
 use geom_core::solved::Reach;
 use geom_core::test_support::StandIn;
-use geom_core::{Band, Held, Margin, MarginTerms, Real, Sign};
+use geom_core::{Band, DistanceFloor, Held, Margin, MarginTerms, Real, Sign};
 
 fn band() -> Band {
     Band::new(1e-9, 1e-8).unwrap()
@@ -92,6 +92,25 @@ fn a_claim_in_the_band_that_holds_leaves_no_undecided_sample() {
             (None, vec![SampleOutcome::Indeterminate]),
             "{reach:?}"
         );
+    }
+}
+
+/// **A lower bound that shows nothing apart leaves a sample that says so**,
+/// wherever it lies short of the band's far edge.
+#[test]
+fn a_floor_that_shows_nothing_leaves_its_own_sample() {
+    for (x, want) in [
+        (1.0, SampleOutcome::Definite(Sign::Positive)),
+        (5e-9, SampleOutcome::NotShown),
+        (0.0, SampleOutcome::NotShown),
+        (-1.0, SampleOutcome::NotShown),
+        (f64::NEG_INFINITY, SampleOutcome::NotShown),
+    ] {
+        let floor = DistanceFloor::of(Probe::from_f64(x));
+        let (_, run) =
+            k_stats::detached(|| k_stats::decide_apart(StandIn::Reading, floor, band()).is_ok());
+        let left: Vec<_> = run.samples().iter().map(|s| s.outcome).collect();
+        assert_eq!(left, [want], "{x}");
     }
 }
 

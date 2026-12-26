@@ -4884,6 +4884,9 @@ impl<T: Decide> CarriedComponent<T> {
             // The arc to the foot in metres: the residual, a projection
             // onto the unit tangent, lengthened by the pure number
             // `1 / fall ≥ 1`. A length scaled by a dimensionless factor.
+            // Another candidate's differs by the reach to first order alone,
+            // since its fall is another too: in the band, by some 1e-8 of the
+            // reach at a metre's radius.
             let to_foot = geom_core::solved::decide_lengthened(
                 SectionSiteRead::SiteFootAlong,
                 Margin::of(along.abs() / fall),
@@ -5477,6 +5480,8 @@ fn clear_of<T: Decide>(
     // The foot the witness stands for lies within twice the zero of it, and
     // the foot's own candidates within their reach of that.
     let of_witness = Room::at_every_box(2.0 * band.zero());
+    // Metered at the greatest speed over the gap, a gap moves by the reach to
+    // first order alone: in the band, some 1e-8 of it more at a metre's radius.
     let past = |meter| span.end_gap(t, end, meter).plus_reach_in(of_witness, along);
     let far = decide_nonzero_reported(SectionSiteRead::SiteInSpanPast, past(GapMeter::Clear), band)
         .map_err(|e| SiteRefusal::undecided(e.erased()))?;

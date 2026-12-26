@@ -560,9 +560,9 @@ fn a_room_is_not_put_back_with_the_reach() {
 }
 
 /// What each question asked of a signed length under a reach refuses: its
-/// sign, the claim that it is not negative, and the claim that it is not
-/// positive.
-fn refusals<T: Decide>(value: T, reach: Option<Reach>, band: Band) -> [Option<Indeterminate>; 3] {
+/// sign, the claim that it is not negative, the claim that it is not
+/// positive, and whether it shows two things apart as a lower bound.
+fn refusals<T: Decide>(value: T, reach: Option<Reach>, band: Band) -> [Option<Indeterminate>; 4] {
     let row = SolvedAsked::SolvedRow;
     let claim = |within: T| {
         decide_bound_reaching(row, Margin::of(within), reach, band)
@@ -573,6 +573,11 @@ fn refusals<T: Decide>(value: T, reach: Option<Reach>, band: Band) -> [Option<In
         decide_reaching_signed(row, value, reach, band).err(),
         claim(value),
         claim(-value),
+        Margin::of(value)
+            .either_way(reach)
+            .sign_within(crate::predicate::Against::apart(band))
+            .err()
+            .map(|e| e.named(row.erased())),
     ]
 }
 
@@ -595,7 +600,7 @@ fn a_final_refusal_is_never_decided_by_a_smaller_box() {
     let read = |(lo, hi): (f64, f64), reach_m: f64| {
         let value = Interval::from_bounds(lo, hi);
         let reach = Some(Reach::metres(reach_m));
-        let [sign, negative, positive] =
+        let [sign, negative, positive, apart] =
             refusals(value, reach, band).map(|refused| refused.map(|d| d.terminal_sliver));
         let one_end = |margin| {
             let refused = crate::k_stats::decide(row, margin, band).err();
@@ -605,7 +610,7 @@ fn a_final_refusal_is_never_decided_by_a_smaller_box() {
         let near = one_end(Margin::of(value).less_reach(of));
         let far = one_end(Margin::of(value).plus_reach(of));
         if lo < 0.0 {
-            return [None, None, sign, negative, positive, near, far];
+            return [None, None, sign, negative, positive, near, far, apart];
         }
         let nearest = decide_reaching(row, Margin::of(value), reach, band).err();
         let farthest = decide_lengthened(row, Margin::of(value), reach, band).err();
@@ -617,10 +622,11 @@ fn a_final_refusal_is_never_decided_by_a_smaller_box() {
             positive,
             near,
             far,
+            apart,
         ]
     };
     let at = |k: i32| f64::from(k) * 0.5 * Z;
-    let mut finals = [0; 7];
+    let mut finals = [0; 8];
     for lo in -30..=30 {
         for width in [0, 1, 3] {
             for reach in (0..=30).chain((32..=60).step_by(4)) {
@@ -646,7 +652,10 @@ fn a_final_refusal_is_never_decided_by_a_smaller_box() {
             }
         }
     }
-    assert!(finals.iter().all(|&n| n > 50), "{finals:?}");
+    // Whether two things are apart is open across the band's edge alone.
+    let apart = finals[7];
+    assert_eq!(apart, 0);
+    assert!(finals[..7].iter().all(|&n| n > 50), "{finals:?}");
 }
 
 /// **Whether a refusal at both ends of a reach is final is whether both lie
@@ -685,7 +694,7 @@ fn a_refusal_at_both_ends_is_final_exactly_where_both_are_in_one_side_of_the_ban
                     alone_in += usize::from(parted);
                 };
                 let refused = refusals(value, reach, band);
-                for (why, last) in refused.into_iter().zip([either, below, above]) {
+                for (why, last) in refused.into_iter().zip([either, below, above, false]) {
                     if let Some(why) = why {
                         held(why, last);
                     }
@@ -785,4 +794,24 @@ fn a_reach_over_two_places_is_the_larger_and_over_two_ways_the_shorter() {
         assert!(a.larger(b).get().is_nan());
         assert_eq!(a.either(b), near);
     }
+}
+
+/// **A lower bound over a reach shows nothing where neither end does**: ends
+/// that read zero and negative are one answer, not shown apart, and only a
+/// reach across the band's far edge leaves it open, never for good. Red where a
+/// zero and a negative are told apart, and where the band's sliver ends it.
+#[test]
+fn a_floor_over_a_reach_is_open_across_the_far_edge_alone() {
+    let band = Band::new(1e-9, 1e-8).expect("a band");
+    let read = |x: f64, reach: f64| {
+        Margin::of(Interval::from_f64(x))
+            .either_way(Some(Reach::metres(reach)))
+            .sign_within(crate::predicate::Against::apart(band))
+            .map(|d| d.sign == Sign::Positive)
+            .map_err(|e| e.terminal_sliver)
+    };
+    assert_eq!(read(-1.1e-8, 1.05e-8), Ok(false));
+    assert_eq!(read(5e-9, 3e-9), Ok(false));
+    assert_eq!(read(3e-8, 1e-9), Ok(true));
+    assert_eq!(read(9.5e-9, 1e-9), Err(false));
 }
