@@ -410,6 +410,16 @@ impl<T: Real> UnitVec3<T> {
         Self(Vec3::new(x, y, z))
     }
 
+    /// **This direction, each component also read as `again` reads it**
+    /// ([`Real::meet_readings`], whose rules `again` keeps): two readings
+    /// of one unit vector, met component by component. At a point scalar
+    /// it is this direction, and `again` is not run.
+    #[must_use]
+    pub fn also_read(self, again: impl Fn(fn(Vec3<T>) -> T) -> T) -> Self {
+        let read = |of: fn(Vec3<T>) -> T| T::meet_readings(of(self.0), || again(of));
+        Self(Vec3::new(read(|v| v.x), read(|v| v.y), read(|v| v.z)))
+    }
+
     /// **A test's fixture direction built at `U`**, every component
     /// through `f`, by the walk [`MapScalar`](crate::scalar_map::MapScalar)
     /// takes: test builds only.

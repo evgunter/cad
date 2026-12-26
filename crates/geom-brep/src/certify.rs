@@ -5388,22 +5388,15 @@ fn held_near<T: Real>(
 ) -> geom_core::UnitVec3<T> {
     let c = chord.get();
     let near = core::cell::OnceCell::new();
-    let read = |of: fn(geom_core::Vec3<T>) -> T| {
-        T::meet_readings(of(c), || {
-            let (d, off) = *near.get_or_init(|| {
-                let d = dir.turned_toward(across).get();
-                (d, across.cross(d).norm() / length * T::from_f64(2.0))
-            });
-            let held = of(d) + (of(c) - of(d)).max(T::zero() - off).min(off);
-            // A direction that nothing bounds says nothing of the chord.
-            if held.is_bounded() { held } else { of(c) }
-        })
-    };
-    geom_core::UnitVec3::along(geom_core::Vec3::new(
-        read(|v| v.x),
-        read(|v| v.y),
-        read(|v| v.z),
-    ))
+    chord.also_read(|of| {
+        let (d, off) = *near.get_or_init(|| {
+            let d = dir.turned_toward(across).get();
+            (d, across.cross(d).norm() / length * T::from_f64(2.0))
+        });
+        let held = of(d) + (of(c) - of(d)).max(T::zero() - off).min(off);
+        // A direction that nothing bounds says nothing of the chord.
+        if held.is_bounded() { held } else { of(c) }
+    })
 }
 
 impl<T: SpanLocate> IntersectionDraft<T> {
