@@ -574,7 +574,8 @@ mod tests {
         let reach = T::from_f64(4.0);
         let region = geom_brep::ExtentBall::fixture(geom_core::Point3::origin(), reach);
         let band = Band::linear(geom_core::Tol::witness()).expect("the run's band");
-        let read = geom_brep::pair_section(&rod(zero, one), &rod(x, r), Some(region), None, band);
+        let lane = None::<T::SsiLane>;
+        let read = geom_brep::pair_section(&rod(zero, one), &rod(x, r), Some(region), lane, band);
         read.err().map(|why| super::sectionless(&why))
     }
 
