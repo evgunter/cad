@@ -37,3 +37,7 @@ Two more seeds, 2026-12-25 (SCALAR, PR 11121's run of `topo`'s fast set):
 `CAD_FUZZ_SEED=0x47cd54cda726f771` on main alone at `1669d975848`, 6 mismatches,
 and `0x5204923f53a7446a` on that PR's branch, 12, both at `CAD_FUZZ_EFFORT=1`.
 Neither was replayed on the other.
+
+Two more, 2026-12-26 (SECTARMS, PR 10955), each with 2 mismatches on that PR's
+branch and the same 2 on main alone at `361b92a4ee`: `0x305335c5fb177649` at
+ε 1e-9 and `0x0dc4be562db20ac6` at ε 1.37e-12.
