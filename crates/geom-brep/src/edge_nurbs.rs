@@ -636,11 +636,12 @@ pub(crate) enum Shows {
     /// The carrier is read in the band of a surface, neither on it nor off
     /// ([`crate::IncidenceRefusal::shown_in_band`]).
     InBand,
-    /// A definite refusal: a distance measured past the band, a stated image
-    /// that misses the carrier, a crossing or a tube decided the wrong way,
-    /// or data no lane takes.
+    /// A definite refusal other than a miss: a stated image that is not the
+    /// edge, a crossing or a tube decided the wrong way, or data no lane
+    /// takes.
     Refused,
-    /// The carrier is read off a surface.
+    /// The carrier is off a surface: its distance from it is measured past
+    /// the band, or read there.
     Off,
 }
 
@@ -665,7 +666,8 @@ impl Shows {
     /// the edge states is [`Self::of_image`]'s.
     fn of_limb(limb: SsiLimb) -> Self {
         match limb {
-            SsiLimb::OnLocus | SsiLimb::HullValue | SsiLimb::Tube => Self::Refused,
+            SsiLimb::OnLocus | SsiLimb::HullValue => Self::Off,
+            SsiLimb::Tube => Self::Refused,
             SsiLimb::HullSup
             | SsiLimb::HullSupChart
             | SsiLimb::HullValueChart
@@ -681,7 +683,9 @@ impl PlaneNurbsRefusal {
         match self {
             Self::Limb { limb, .. } => Shows::of_limb(*limb),
             // The fitted image's limb is what refused past the exact image.
-            Self::ArcRim(refusal) => Shows::of_limb(refusal.limb),
+            // Its words are of the wall, whichever surface the limb measured
+            // a miss of, so a surface read off comes before it.
+            Self::ArcRim(refusal) => Shows::of_limb(refusal.limb).min(Shows::Refused),
             Self::WallImage(stop) => match stop {
                 Stop::OffWall {
                     every_sheet: true, ..

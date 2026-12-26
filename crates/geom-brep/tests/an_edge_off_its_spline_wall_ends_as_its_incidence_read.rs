@@ -27,8 +27,9 @@ use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::recourse::{INCIDENCE_UNSHOWN, Reading};
 use geom_brep::{
     CertCheck, CertifyError, CurveSelector, EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec,
-    IncidenceRead, NurbsLane, Pcurve, PcurveCache, RowRefusal, SharedRow, SplineChartRead,
-    StatedImage, Structural, SurfaceKey, SurfaceMiss, SurfacePair, pick_arc_rim,
+    IncidenceRead, NurbsLane, Pcurve, PcurveCache, PlaneNurbsRefusal, RowRefusal, SharedRow,
+    SplineChartRead, SsiLimb, StatedImage, Structural, SurfaceKey, SurfaceMiss, SurfacePair,
+    pick_arc_rim,
 };
 use geom_core::lift::Embed;
 use geom_core::{
@@ -320,9 +321,10 @@ fn in_band() -> f64 {
     0.5 * (b.zero() + b.escalate())
 }
 
-/// **A miss of either surface ends the edge, in band of the other or not.**
-/// Each carrier is in band of the wall and off the plane: a ruling a
-/// millimetre beside it, and a rim half a metre above it.
+/// **A miss of the plane ends the edge, though the carrier is in band of
+/// the wall**: a ruling a millimetre beside the plane, by the limb that
+/// measured it, and a rim half a metre above it, whose limb speaks of the
+/// wall, by the plane's incidence read.
 #[test]
 fn a_wall_in_band_does_not_hide_a_miss_of_the_plane() {
     let (side, out) = (1e-3_f64, in_band());
@@ -336,21 +338,23 @@ fn a_wall_in_band_does_not_hide_a_miss_of_the_plane() {
         Vec3::unit_x(),
     );
     for order in ORDERS {
-        for (what, form, plane, carrier, end) in [
-            (
-                "a crossing",
-                Form::Crossing,
-                transverse_plane(),
-                &beside,
-                1.0,
+        let crossing = (Form::Crossing, order);
+        let refusal = door::<f64>(crossing, [transverse_plane(), wall()], &beside, 1.0)
+            .expect_err("the ruling is off the plane");
+        assert!(
+            matches!(
+                refusal,
+                CertifyError::PlaneNurbs(PlaneNurbsRefusal::Limb {
+                    limb: SsiLimb::OnLocus,
+                    ..
+                })
             ),
-            ("an arc on a pair", Form::OnPair, cap(), &above, QUARTER),
-        ] {
-            let what = format!("{what}, {order:?}");
-            let refusal =
-                door::<f64>((form, order), [plane, wall()], carrier, end).expect_err(&what);
-            ends_as_its_read(&what, &refusal, false);
-        }
+            "{order:?}: {refusal:?}"
+        );
+        let on_pair = (Form::OnPair, order);
+        let refusal = door::<f64>(on_pair, [cap(), wall()], &above, QUARTER)
+            .expect_err("the rim is off the plane");
+        ends_as_its_read(&format!("{order:?}"), &refusal, false);
     }
 }
 

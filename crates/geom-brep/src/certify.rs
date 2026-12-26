@@ -5946,7 +5946,8 @@ fn from_plane_nurbs(e: crate::edge_nurbs::PlaneNurbsRefusal) -> CertifyError {
 /// judged by every wall of its pair, and ends on the strongest thing any of
 /// them shows ([`Shows`]), whichever wall was read first:
 ///
-/// 1. the carrier is off a wall ([`CertifyError::Incidence`]);
+/// 1. the carrier is off a wall, read ([`CertifyError::Incidence`]) or
+///    measured by the lane;
 /// 2. another definite refusal, in the lane's own words;
 /// 3. the carrier is in the band of a wall, in the read's lever;
 /// 4. the lane's own refusal, which proves nothing either way.
@@ -6020,6 +6021,11 @@ impl Judged {
 /// 2 bound the carrier within the band of both surfaces where they hold, so
 /// a refusal of limb 3 reads nothing.
 ///
+/// A lane that measured a miss itself keeps its words over the read of an
+/// analytic partner, whose distance is the one it measured and quotes. A
+/// spline wall's read comes before them, since the lane measured from a foot
+/// it found on the wall and cannot say that no nearer one is there.
+///
 /// The span is the edge's: a lane proves over the whole of a net the edge
 /// is a piece of, and a net off its wall past the edge's ends says nothing
 /// of the edge.
@@ -6041,11 +6047,18 @@ fn spline_lane_refusal<T: Decide>(
     if of_tube {
         return lane.refused;
     }
-    let judge = |lane: Judged, wall| match only_names(|| {
-        crate::read_edge_incidence(carrier, t0, t1, wall, band)
-    }) {
-        Err(PcurveCertifyError::Incidence(read)) => lane.or(Judged::of_read(read)),
-        _ => lane,
+    let judge = |lane: Judged, wall: &Surface<T>| {
+        let Err(PcurveCertifyError::Incidence(read)) =
+            only_names(|| crate::read_edge_incidence(carrier, t0, t1, wall, band))
+        else {
+            return lane;
+        };
+        let read = Judged::of_read(read);
+        if wall.spline_chart().is_some() && read.shows == Shows::Off {
+            read
+        } else {
+            lane.or(read)
+        }
     };
     pair.into_iter().fold(lane, judge).refused
 }
@@ -8290,10 +8303,7 @@ mod tests {
         ];
         let in_band = || read(IncidenceRefusal::undecided(0, within));
         let refused = || Judged::of_lane(rim(SsiLimb::OnLocus));
-        assert_eq!(
-            Judged::of_lane(limb(SsiLimb::OnLocus)).shows,
-            Shows::Refused
-        );
+        assert_eq!(Judged::of_lane(limb(SsiLimb::OnLocus)).shows, Shows::Off);
         for judged in unproved {
             assert_eq!(judged.shows, Shows::Unproved, "{:?}", judged.refused);
         }
