@@ -595,7 +595,8 @@ pub enum SplitReduceError {
     /// classify the contact — the surfaces under-determine it. Since
     /// M5 PR 9 a DEFINITELY-bending tangent contact classifies one
     /// order down instead of refusing here; in-band bending escalates
-    /// (F6).
+    /// (F6). A spline wall refuses here where it is not shown to stand on
+    /// one side of the plane, touching it only along its own edges.
     TangencyUnsupported {
         /// The tangent face.
         face: FaceKey,

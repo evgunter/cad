@@ -4319,8 +4319,10 @@ fn tie_breaks_after<T: Decide>(
 ///
 /// C8: a CURVED on-carrier sector is opened by the glue door's verdict
 /// and by nothing else. A tangency the witness lane verifies is glued
-/// and lumps by its curving, so what reaches here unglued lies outside
-/// the lane (a torus, a cone, a spline), or is a pair whose reading the
+/// and lumps by its curving, and a spline wall that stands on one side of the
+/// pierced plane by that side ([`super::section_table::SectionTable::stands`]),
+/// so what reaches here unglued lies outside both (a torus, a cone, any other
+/// spline), or is a pair whose reading the
 /// door swallowed: an in-band tangency surfaces here, not as its
 /// escalation (filed:
 /// `work/contacthold/the-glue-doors-tangency-swallows-its-escalations.md`).

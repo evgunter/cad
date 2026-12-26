@@ -135,6 +135,12 @@
 //!   on the same wall) and refuses as a sliver
 //!   ([`SectorReading::GrazeAgainstNeighbours`]); a wall that osculates
 //!   its tangent plane is [`SplitReduceError::TangencyUnsupported`].
+//! - A spline wall has no closed form to read a bend off. It is read whole
+//!   instead ([`super::wall_runs::WallStands`]): one that stands on one side
+//!   of the plane, touching it only along its own edges, is a convex graze
+//!   where its material lies on that side and a concave one where it lies
+//!   across, and any other is
+//!   [`SplitReduceError::TangencyUnsupported`].
 //! - At a smooth edge each face's parallelism is read over its own face
 //!   extent, so one tilt of the plane can read tangent over one face and
 //!   clear over the other; the two decided readings disagree and refuse
@@ -288,10 +294,8 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                     // refusal (the surfaces under-determine the
                     // contact — never guess); in-band escalates (F6:
                     // an osculating pair is a sliver at this ε).
-                    // A spline wall has no implicit form to read the bend
-                    // off. One shown to stand on one side of the plane off
-                    // its own edges bends to that side; any other's contact
-                    // is under-determined here.
+                    // A spline wall is read by the side it stands on
+                    // (module docs, the smooth edges).
                     if matches!(sector.carrier, SectorCarrier::Spline(_)) {
                         let Some(&side) = stands.get(face) else {
                             return Err(SplitReduceError::TangencyUnsupported { face, vertex });

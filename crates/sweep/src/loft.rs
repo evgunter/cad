@@ -1808,8 +1808,9 @@ fn describe_seam_on<T: Decide + topo::AtRestPolicy>(
     (key, net, end): (topo::SurfaceKey, &NurbsSurface<T>, bool),
     tol: Tol,
 ) -> Result<(), LoftError> {
-    let column = geom_brep::boundary_iso_u(net, end)
-        .map_err(|source| LoftError::SeamStructure { source })?;
+    let Ok(column) = geom_brep::boundary_iso_u(net, end) else {
+        unreachable!("a skinned wall's net has its boundary columns")
+    };
     let domain = net.knot_values_u().domain();
     let u = if end { domain.1 } else { domain.0 };
     let (zero, one) = (T::zero(), T::one());

@@ -56,6 +56,16 @@
 //! leaves one face across an edge that crosses the other (S), or it is
 //! within the band of an edge (S′).
 //!
+//! **A spline wall that stands on one side of the plane**, touching it only
+//! along its own edges, is asked before either
+//! ([`super::section_table::SectionTable::stands`]): a point of the wall on
+//! the plane is joined to such an edge by a way on the wall that stays
+//! within three zeros of the plane. A loop inside both faces is then that
+//! edge's own meeting, or the way leaves the planar face across an edge
+//! within three zeros of the wall, and the sweep records or refuses either
+//! (S′: its doors go silent past `Kε` alone, and three zeros are inside that at
+//! the default `K`).
+//!
 //! **Two implicit faces**, neither a plane's, are asked the same question
 //! by the same rule (`geom_brep`'s `faces::read_implicit`), and it leaves no
 //! loop to an edge, so S′ is not leaned on there. The surfaces' closed forms

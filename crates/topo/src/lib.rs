@@ -771,6 +771,22 @@ pub mod test_support {
         crate::census::stands_on::touches_as_recorded(wall, floor, &held, band).is_ok()
     }
 
+    /// **Which side of the plane through `origin` with normal `up` the spline
+    /// face `wall` is read to stand on**, touching it only along edges of its
+    /// own: the one reading that the split and the Boolean take. `None` where
+    /// that is not shown.
+    #[must_use]
+    #[allow(clippy::unwrap_used)]
+    pub fn stands_beside(
+        (body, wall): (&crate::Body<f64>, crate::FaceKey),
+        (origin, up): (geom_core::Point3<f64>, geom_core::Vec3<f64>),
+        tol: geom_core::Tol,
+    ) -> Option<geom_core::NonzeroSign> {
+        let band = geom_core::Band::linear(tol).unwrap();
+        let up = crate::test_support_fixtures::split_plane(origin, up, tol).normal;
+        crate::census::stands_on::stands_beside(body, wall, (origin, up), band)
+    }
+
     /// **`body`'s volume and area as numbers met at
     /// [`pinned_resolution`]**: [`crate::mass_properties`] under it, read
     /// through [`crate::MassMeasurement::met`], so a row that compares a

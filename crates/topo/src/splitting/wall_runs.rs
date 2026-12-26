@@ -43,8 +43,10 @@
 //! ([`WallSectionFault::Node`]).
 //!
 //! A wall that stands on one side of the plane, touching it only along its
-//! own edges ([`WallStands`]), holds no such loop: one would lie within the
-//! band of those edges, whose own reading against the plane is the split's.
+//! own edges ([`WallStands`]), is asked nothing. A point of it on the plane
+//! is joined to one of those edges by a way on the wall that stays within
+//! three zeros of the plane, so a loop there is that edge's own meeting,
+//! which the split reads at the edge.
 //!
 //! A wall surface no crossing stands on is asked for its loops alone, off
 //! the section's classification, so a wall the plane only touches at a

@@ -23,6 +23,12 @@
 //!   along; keyed by the germ's operand, its half-edge and the pair it
 //!   was read on, and held with the lane that read it ([`FootLane`]).
 //!
+//! Beside the sections it holds, for a plane against a spline wall, which
+//! side of the plane the wall stands on where it touches it only along its
+//! own edges ([`SectionTable::stands`]). There the surfaces are tangent
+//! along the shared edge and their section is not read: the vertex pass and
+//! the guard take the side instead.
+//!
 //! A pair the value reads elsewhere in its pose is held as the value's
 //! own where its door lists the components on the value
 //! ([`geom_brep::ClosedDoor::on_the_value`]: a cone with a sphere or a
