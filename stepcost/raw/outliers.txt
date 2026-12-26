@@ -1,0 +1,36 @@
+median 23.7 ns; over ten times it 923 of 11582 questions, 4.81 s of 689 s; under a tenth 0
+  over 2 times: 12.17% of the questions, 2.15% of the time
+  over 3 times: 11.12% of the questions, 1.01% of the time
+  over 5 times: 9.91% of the questions, 0.92% of the time
+  over 10 times: 7.97% of the questions, 0.70% of the time
+  over 30 times: 6.78% of the questions, 0.63% of the time
+  over 100 times: 4.47% of the questions, 0.42% of the time
+  ('counter@carrier_image.rs:1135', ''): 291, 1.44 s; longest 17.6 ms at 292 ns, a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut {'decide': 1704, 'spline': 18639, 'coeff': 1004099, 'ival': 60321, 'alloc': 185539, 'bytes': 5542329, 'isum': 32746, 'iprod': 20464, 'iquot': 7111} {}
+  ('counter@edge_wedge.rs:1193', ''): 167, 1.07 s; longest 22.6 ms at 276 ns, self_intersection_proves_injectivity::a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end {'decide': 16, 'spline': 7221, 'coeff': 35204, 'ival': 81711, 'alloc': 303564, 'hit': 15, 'miss': 1, 'bytes': 36282640, 'isum': 27923, 'iprod': 28600, 'iquot': 25188} {}
+  ('BALL_VISITS', ''): 236, 972 ms; longest 8.11 ms at 8.11 ms, a_cut_loft_unites_again::a_round_loft_cut_at_its_walls_knot_holds_its_halves {'decide': 2237, 'spline': 24696, 'coeff': 84672, 'alloc': 118968, 'bytes': 19765072} {}
+  ('line_patch::CELL_VISITS', 'f64'): 100, 862 ms; longest 68.3 ms at 68.3 ms, a_cut_loft_unites_again::a_point_on_a_cut_walls_carrier_reads_by_the_wall {'decide': 284463, 'alloc': 1565854, 'bytes': 86412768} {}
+  ('volume.reading', 'Sym<Interval>'): 23, 276 ms; longest 54 ms at 2.89 us, volume_premises_door_bodies::walked_and_lifted_agree_bitwise_on_door_built_bodies_and_moved_copies {'decide': 133, 'ival': 18656, 'sym': 15754, 'alloc': 447809, 'bytes': 75765970, 'isum': 7766, 'iprod': 8044, 'iquot': 2189, 'itrig': 657} {'faces': 2}
+  ('volume.reading', 'f64'): 69, 127 ms; longest 5.3 ms at 238 ns, shell_drafted_cup::a_drafted_cup_with_a_rounded_floor_shells_at_every_size {'decide': 11198, 'ival': 22268, 'alloc': 11602, 'bytes': 938732, 'isum': 10111, 'iprod': 9209, 'iquot': 2848, 'itrig': 100} {'faces': 18}
+  ('counter@blend/reach.rs:2772', ''): 23, 40.1 ms; longest 2.32 ms at 2.32 ms, band_planar_mitre::a_mitre_over_a_void_refuses_where_its_bands_reach_it {'decide': 2, 'alloc': 27, 'bytes': 786280} {}
+  ('volume.reading', 'Sym<f64>'): 8, 12.9 ms; longest 1.71 ms at 1.71 ms, volume_premises_door_bodies::a_misfit_wall_by_every_amount_reads_no_volume_it_lacks {'decide': 30, 'sym': 3324, 'alloc': 11630, 'bytes': 1234034} {'faces': 3}
+  ('volume.reading', 'Interval'): 2, 4.05 ms; longest 3.02 ms at 582 ns, self_intersection_proves_injectivity::a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_that_it_holds {'decide': 3, 'ival': 5184, 'alloc': 489, 'bytes': 150440, 'isum': 3118, 'iprod': 2026, 'iquot': 40} {'faces': 10}
+  ('counter@ssi/certify.rs:1339', ''): 1, 2.43 ms; longest 2.43 ms at 304 ns, self_intersection_proves_injectivity::a_cone_cut_a_millionth_and_a_hundred_thousandth_past_a_graze_is_embedded {'ival': 7974, 'alloc': 2314, 'miss': 18, 'bytes': 195328, 'isum': 2628, 'iprod': 3627, 'iquot': 1719} {}
+  ('bisect@ssi/one_arc.rs:276', '(f64, f64, usize)'): 1, 2.2 ms; longest 2.2 ms at 1.35 us, a_rim_notch_in_a_lofted_wall_holds_its_volume::a_notch_in_a_loft_of_a_flat_arc_and_a_long_one_holds_its_volume {'spline': 29, 'coeff': 133, 'ival': 1629, 'alloc': 138, 'bytes': 40824, 'isum': 436, 'iprod': 656, 'iquot': 537} {'roots': 1}
+  ('volume.refine', 'f64'): 1, 1.38 ms; longest 1.38 ms at 1.14 us, shell_drafted_cup::a_drafted_cup_with_a_rounded_floor_shells_at_every_size {'decide': 1, 'ival': 1213, 'alloc': 729, 'bytes': 47792, 'isum': 732, 'iprod': 450, 'iquot': 31} {'faces': 6, 'steps': 0}
+  ('bisect@curve_face/carrier_distance.rs:1250', '(Interval, Interval)'): 1, 1.3 ms; longest 1.3 ms at 795 ns, self_intersection_proves_injectivity::a_node_of_one_shared_arc_is_parted_by_its_pencil {'decide': 32, 'ival': 1632, 'alloc': 1, 'bytes': 1024, 'isum': 608, 'iprod': 864, 'iquot': 96, 'itrig': 64} {'roots': 16}
+embedding
+     ends:
+     13.5 ns 1.93 ms self_intersection_proves_injectivity::a_needle_is_embedded_along_its_sides_in_every_pose
+     86 ns 16.3 ms shell_cavity_embedded::a_void_dilated_through_the_curved_wall_refuses_with_a_witness
+offset_fit
+     ends:
+     17.6 ns 1.71 s saddle_wall_offset_fit::a_larger_factor_answers_where_the_cap_stopped_and_moves_no_fit
+     26.2 ns 592 ms encl_curved_loft_shell::a_moved_curved_fitted_cap_builds_where_its_fit_certifies
+volume.reading
+     ends:
+     14 ns 285 ms a_cut_loft_unites_again::a_round_loft_cut_at_its_walls_knot_holds_its_halves
+     4.15 ms 4.15 ms shell_general_door::tangent_charts_shell_onto_their_closed_forms
+volume.refine
+     ends:
+     15.6 ns 1.49 s a_cut_loft_unites_again::a_round_loft_cut_at_its_walls_knot_holds_its_halves
+     1.14 us 1.38 ms shell_drafted_cup::a_drafted_cup_with_a_rounded_floor_shells_at_every_size

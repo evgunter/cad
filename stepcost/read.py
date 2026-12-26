@@ -9,7 +9,7 @@ LEAF = ['decide', 'spline', 'coeff', 'ival', 'sym', 'alloc', 'hit', 'miss', 'byt
 
 class Q:
     __slots__ = ('kind', 'seq', 'parent', 'depth', 'name', 'scalar', 'cap', 'spent', 'end', 'ns',
-                 'child', 'counted', 'w', 'leaf', 'attrs', 'test', 'file')
+                 'child', 'counted', 'w', 'leaf', 'attrs', 'test', 'file', 'outer')
 
 
 def short(s):
@@ -17,9 +17,11 @@ def short(s):
     return re.sub(r'[a-z_0-9]+::', '', s)
 
 
-def load(dir):
-    out, sums, files = [], {}, {}
-    for f in sorted(glob.glob(os.path.join(dir, '*.tsv'))):
+def load(dir, files=None, keep=None):
+    """`dir`'s logs, or `files`; `keep` names the records to hold in memory."""
+    out, sums, files = [], {}, sorted(files or glob.glob(os.path.join(dir, '*.tsv')))
+    paths, files = files, {}
+    for f in paths:
         test = '?'
         for line in open(f, errors='replace'):
             p = line.rstrip('\n').split('\t')
@@ -28,6 +30,8 @@ def load(dir):
                 if p[1]:
                     test = p[1] + ' ' + test
             elif p[0] in 'QD' and len(p) >= 23:
+                if keep and p[4] not in keep:
+                    continue
                 q = Q()
                 q.kind, q.seq, q.parent, q.depth = p[0], int(p[1]), int(p[2]), int(p[3])
                 q.name, q.scalar = p[4], short(p[5])
@@ -46,6 +50,15 @@ def load(dir):
             elif p[0] == 'Z':
                 files[f] = (test, int(p[1]) / HZ, int(p[2]), int(p[3]) / HZ)
     return out, sums, files
+
+
+def by_test(dir):
+    """The log files of each test."""
+    at = {}
+    for f in glob.glob(os.path.join(dir, '*.tsv')):
+        with open(f, errors='replace') as h:
+            at.setdefault(h.readline().rstrip('\n').split('\t')[-1], []).append(f)
+    return at
 
 
 def wq(x, w, at):

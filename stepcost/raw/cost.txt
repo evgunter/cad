@@ -1,0 +1,4 @@
+8.64 s  9.36 s  +8.3%  encl_curved_loft_shell::shelling_the_curved_loft_builds_or_refuses_at_a_walls_fit
+6.65 s  6.89 s  +3.6%  band_open_mixed_chain::an_l_plates_filleted_run_is_embedded_in_every_pose
+5.38 s  5.47 s  +1.7%  self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_holds_in_every_placement
+3.52 s  3.54 s  +0.6%  a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut

@@ -8,25 +8,42 @@ build that counts little and the counts are those of the one that counts all.
 import sys
 from collections import defaultdict
 import numpy as np
-from read import load, t, wq
+from read import by_test, load, t, wq
 
 EXTRA = ('ival', 'isum', 'iprod', 'iquot', 'itrig', 'alloc', 'bytes')
 
 
-def joined(timed, counted):
-    qs, _, _ = load(timed)
-    cs, _, _ = load(counted)
-    at = {}
-    for c in cs:
-        at.setdefault((c.test, c.seq, c.name), c)
+SEARCHES = ('offset_fit', 'embedding', 'embedding.walk', 'volume.reading', 'volume.refine', 'face_flux')
+
+
+def joined(timed, counted, least=1e6):
+    """The questions of `least` ns and more, and all of [`SEARCHES`]; `outer`
+    is whether no counted question holds it."""
     out, lost = [], 0
-    for q in qs:
-        c = at.get((q.test, q.seq, q.name))
-        if c is None or c.spent != q.spent or c.leaf['decide'] != q.leaf['decide']:
+    A, B = by_test(timed), by_test(counted)
+    for test, files in A.items():
+        if test not in B or len(files) != len(B[test]):
             lost += 1
             continue
-        q.leaf = dict(q.leaf, **{k: c.leaf.get(k, 0) for k in EXTRA})
-        out.append(q)
+        qs, _, _ = load(None, files)
+        held = {(q.file, q.seq): q for q in qs}
+        want = {}
+        for q in qs:
+            if q.name not in SEARCHES and (q.kind != 'Q' or q.ns < least):
+                continue
+            p = held.get((q.file, q.parent))
+            while p is not None and p.kind != 'Q':
+                p = held.get((q.file, p.parent))
+            q.outer = p is None
+            want[(q.seq, q.name)] = q
+        cs, _, _ = load(None, B[test], keep={n for _, n in want})
+        for c in cs:
+            q = want.get((c.seq, c.name))
+            if q is not None and c.spent == q.spent and c.leaf['decide'] == q.leaf['decide']:
+                q.leaf = dict(q.leaf, **{k: c.leaf.get(k, 0) for k in EXTRA})
+                out.append(q)
+                del want[(c.seq, c.name)]
+        lost += len(want)
     return out, lost
 
 
@@ -93,23 +110,13 @@ def weights(g):
 
 
 if __name__ == '__main__':
-    qs, lost = joined(sys.argv[1], sys.argv[2])
     least = float(sys.argv[3]) * 1e6 if len(sys.argv) > 3 else 1e6
+    qs, lost = joined(sys.argv[1], sys.argv[2], least)
     print(len(qs), 'joined,', lost, 'not')
     three = ('offset_fit', 'embedding', 'volume.reading', 'volume.refine')
-    inner = {}
-    for q in qs:
-        inner[(q.file, q.seq)] = q
-    def outer(q):
-        p = inner.get((q.file, q.parent))
-        while p is not None:
-            if p.kind == 'Q':
-                return False
-            p = inner.get((q.file, p.parent))
-        return True
     sets = {
         'the three searches': [q for q in qs if q.name in three and q.ns >= least],
-        'every counted question under no other': [q for q in qs if q.kind == 'Q' and q.ns >= least and outer(q)],
+        'every counted question under no other': [q for q in qs if q.kind == 'Q' and q.ns >= least and q.outer],
         'every counted question, nested or not': [q for q in qs if q.kind == 'Q' and q.ns >= least],
     }
     for title, g in sets.items():

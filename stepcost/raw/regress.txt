@@ -1,0 +1,48 @@
+== offset_fit: 101 questions, a step p90/p10 11.7, every test alike
+   the inner counted searches taken out     left    11.7
+   steps spent (a set-up shared out)        left     1.8   explains  91%  power 0.51
+   coefficients a step                      left     2.1   explains  91%  power 1.14
+   interval operations a step               left     1.6   explains  97%  power 0.91
+   allocations a step                       left     1.8   explains  95%  power 1.57
+   bytes allocated a step                   left     2.4   explains  89%  power 1.15
+== embedding: 1259 questions, a step p90/p10 29.1, every test alike
+   the inner counted searches taken out     left    29.5
+   the scalar                               left    27.5   explains   9%
+   the kind of body or carrier              left     6.6   explains  50%
+   control points                           left    22.7   explains  12%  power 0.31
+   steps spent (a set-up shared out)        left    31.4   explains   2%  power -0.16
+   memo hits a step                         left    26.0   explains   4%  power 0.13
+   memo misses a step                       left    25.7   explains   6%  power 0.17
+   margins a step                           left    13.8   explains  44%  power 0.78
+   coefficients a step                      left    22.6   explains  14%  power 0.07
+   interval operations a step               left     1.8   explains  97%  power 1.05
+   allocations a step                       left     4.9   explains  73%  power 0.66
+   bytes allocated a step                   left     5.6   explains  73%  power 0.74
+== volume.reading: 2004 questions, a step p90/p10 27.6, every test alike
+   the inner counted searches taken out     left   508.5
+   the scalar                               left    27.6   explains   1%
+   steps spent (a set-up shared out)        left    13.8   explains  22%  power -0.21
+   margins a step                           left    27.6   explains   1%  power 0.07
+   coefficients a step                      left    20.0   explains  10%  power 0.09
+   symbolic operations a step               left    27.6   explains   0%  power 0.00
+   interval operations a step               left     3.7   explains  87%  power 0.80
+   allocations a step                       left    10.5   explains  55%  power 0.58
+   bytes allocated a step                   left     5.1   explains  73%  power 0.73
+== face_flux: 360 questions, a step p90/p10 13.6, every test alike
+   the inner counted searches taken out     left  2281.3
+   the kind of body or carrier              left     9.5   explains  66%
+   control points                           left    18.7   explains  31%  power 0.61
+   steps spent (a set-up shared out)        left    12.0   explains   0%  power -0.06
+   coefficients a step                      left     2.9   explains  80%  power 0.62
+   interval operations a step               left     1.8   explains  97%  power 0.75
+   allocations a step                       left     6.5   explains  75%  power 1.00
+   bytes allocated a step                   left     5.1   explains  76%  power 1.04
+== volume.refine: 28 questions, a step p90/p10 6.9, every test alike
+   the inner counted searches taken out     left    19.3
+   the scalar                               left     6.9   explains   0%
+   steps spent (a set-up shared out)        left     9.0   explains  11%  power -0.09
+   margins a step                           left     6.9   explains   9%  power 0.21
+   coefficients a step                      left     7.1   explains   1%  power -0.02
+   interval operations a step               left     1.4   explains  96%  power 0.92
+   allocations a step                       left     5.7   explains  11%  power 0.28
+   bytes allocated a step                   left     5.1   explains  38%  power 0.65

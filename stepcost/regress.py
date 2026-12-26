@@ -14,7 +14,8 @@ from units import joined, kind, weights
 if len(sys.argv) > 2:
     qs, _ = joined(sys.argv[1], sys.argv[2])
 else:
-    qs, _, _ = load(sys.argv[1])
+    from units import SEARCHES
+    qs, _, _ = load(sys.argv[1], keep=SEARCHES)
 
 
 def left(y, w):
