@@ -9,8 +9,7 @@
 use geom::cover::Site;
 use geom_core::sym::with_session;
 use geom_core::{
-    Band, Decide, Interval, ParamSymbol, Point2, Point3, Real as _, Sign, Sym, SymBudget, Tol,
-    UnitVec3, Vec2,
+    Band, Decide, Interval, ParamSymbol, Point2, Point3, Sign, Sym, SymBudget, Tol, UnitVec3, Vec2,
 };
 use profile::{Profile, ProfileLoop, RawLoop as _, SketchPlane};
 use sweep::{Revolution, RevolveAxis, revolve};
