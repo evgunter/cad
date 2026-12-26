@@ -1,0 +1,35 @@
+diff --git a/crates/geom/src/curves/nurbs.rs b/crates/geom/src/curves/nurbs.rs
+index 37c5101b1c7..a024988aa30 100644
+--- a/crates/geom/src/curves/nurbs.rs
++++ b/crates/geom/src/curves/nurbs.rs
+@@ -2517,18 +2517,19 @@ impl<T: SpanLocate> NurbsCurve3<T> {
+     pub(crate) fn proved_speeds(&self) -> Option<Arc<[SpanSpeed]>> {
+         session_memo(&self.memo.proved_speeds, || {
+             use geom_core::scalar_map::Reads as _;
+-            self.structure_brackets()?
+-                .span_speed_upper_bounds()?
+-                .into_iter()
+-                .map(|((a, b), sup)| {
+-                    let (a, b) = (a.structure_ends()?, b.structure_ends()?);
++            let c = self.structure_brackets()?;
++            let held = c.knots.values();
++            let mut out = Vec::new();
++            for span in c.speed_spans().cells.iter() {
++                let (a, b) = (held[span.0], held[span.0 + 1]);
++                let sups = c.span_sups(span)?;
++                for (j, sup) in sups.iter().enumerate() {
++                    let at = |j: usize| Interval::station(a, b, j, sups.len()).structure_ends();
+                     let sup = sup.structure_ends()?.hi();
+-                    sup.is_finite().then_some(SpanSpeed {
+-                        ends: (a.lo(), b.hi()),
+-                        sup,
+-                    })
+-                })
+-                .collect()
++                    out.push(sup.is_finite().then_some(SpanSpeed { ends: (at(j)?.lo(), at(j + 1)?.hi()), sup })?);
++                }
++            }
++            Some(out.into())
+         })
+     }
+ 

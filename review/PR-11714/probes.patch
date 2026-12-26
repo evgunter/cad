@@ -1,0 +1,466 @@
+diff --git a/probe/Cargo.toml b/probe/Cargo.toml
+new file mode 100644
+index 0000000..33f0fdc
+--- /dev/null
++++ b/probe/Cargo.toml
+@@ -0,0 +1,17 @@
++[package]
++name = "probe"
++version = "0.0.0"
++edition = "2024"
++[workspace]
++[dependencies]
++geom-core = { path = "../crates/geom-core", features = ["test-support"] }
++geom = { path = "../crates/geom", features = ["test-support"] }
++geom-brep = { path = "../crates/geom-brep" }
++topo = { path = "../crates/topo", features = ["test-support"] }
++sweep = { path = "../crates/sweep", features = ["test-support"] }
++step-export = { path = "../crates/step-export" }
++step-import = { path = "../crates/step-import" }
++[profile.release]
++opt-level = 2
++debug = false
++codegen-units = 16
+diff --git a/probe/cmp.py b/probe/cmp.py
+new file mode 100644
+index 0000000..d7a4dbc
+--- /dev/null
++++ b/probe/cmp.py
+@@ -0,0 +1,20 @@
++import re,glob,collections,os
++def load(p):
++    d={}
++    for l in open(p):
++        w=l.split()
++        if len(w)<4: continue
++        k=(int(w[1]),w[3] if w[3] in('plain','seamless') else 'x'); st=w[4] if k[1]!='x' else w[3]
++        d[k]=(st,l.strip())
++    return d
++for p in sorted(glob.glob('out/pr-*')):
++    q=p.replace('out/pr-','out/base-')
++    if not os.path.exists(q): continue
++    a,b=load(p),load(q); ks=sorted(set(a)&set(b))
++    c=collections.Counter((b[k][0],a[k][0]) for k in ks)
++    print(p[7:],'compared',len(ks),{f'{x}->{y}':n for (x,y),n in c.items()}, 'build-mismatch',sum((k[0],'x') in a for k in b if k[1]!='x'),sum((k[0],'x') in b for k in a if k[1]!='x'))
++    m=[(float(x.group(1)),k) for k in a if k[1]=='plain' for x in [re.search(r'apart/eps=(\S+)',a[k][1])] if x]
++    if m: print('   max apart/eps here',max(m))
++    for k in a:
++        y=a[k][0]
++        if y in('PANIC','OTHER','REFUSED','BACK-NOVOL') or 'census=false' in a[k][1] and k[1]=='plain': print('   HERE',(b.get(k) or ('-',))[0],a[k][1][:230])
+diff --git a/probe/src/bin/draw.rs b/probe/src/bin/draw.rs
+new file mode 100644
+index 0000000..f8a4a68
+--- /dev/null
++++ b/probe/src/bin/draw.rs
+@@ -0,0 +1,169 @@
++//! draw FAMILY SEED N : random Booleans of a cone or ball, written and read back.
++use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
++use std::panic::{AssertUnwindSafe, catch_unwind};
++use step_import::{ImportOptions, StepImport, import_step};
++use sweep::{Revolution, test_support as ts};
++use topo::{AtRestBody, Body, BooleanResult};
++struct R(u64);
++impl R {
++    fn u(&mut self) -> f64 {
++        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
++        let mut z = self.0;
++        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
++        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
++        ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
++    }
++    fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.u() }
++    fn l(&mut self, a: f64, b: f64) -> f64 { 10f64.powf(self.r(a.log10(), b.log10())) }
++}
++const CAP: geom_core::work::Cap = geom_core::work::Cap::new(&geom_core::work::Counted { name: "probe", unit: "pieces" }, 80_000);
++fn tol() -> Tol { Tol::witness() }
++fn rest(b: Body<f64>) -> AtRestBody<f64> { topo::test_support::finished("probe", b, tol()) }
++fn turned(p: &[(f64, f64, f64)]) -> AtRestBody<f64> {
++    rest(ts::revolved_about_y(p.iter().map(|&(x, y, b)| (Point2::new(x, y), b)).collect(), Revolution::Full, tol()))
++}
++fn mv(b: &AtRestBody<f64>, a: Affine3<f64>) -> AtRestBody<f64> {
++    let a = geom_core::test_support::rigid(&a, tol());
++    rest(topo::transform_rigid(b, &a).unwrap())
++}
++fn rot(ax: Vec3<f64>, by: f64) -> Affine3<f64> { Affine3::rotation_about_axis(Point3::origin(), ax.normalize(), by) }
++fn tr(v: Vec3<f64>) -> Affine3<f64> { Affine3::translation(v) }
++const X: Vec3<f64> = Vec3::new(1.0, 0.0, 0.0);
++const Y: Vec3<f64> = Vec3::new(0.0, 1.0, 0.0);
++const Z: Vec3<f64> = Vec3::new(0.0, 0.0, 1.0);
++fn rod(r: f64, l: f64) -> AtRestBody<f64> { turned(&[(0., -l, 0.), (r, -l, 0.), (r, l, 0.), (0., l, 0.)]) }
++/// The cone (radius r, height h) beyond x = d, exactly.
++fn beyond(r: f64, h: f64, d: f64) -> f64 {
++    let s = (r * r - d * d).sqrt();
++    let g = ((r + s) / d).ln();
++    let i2 = r * s / 2. + d * d / 2. * g;
++    (h / r) * (r.powi(3) / 3. * (d / r).acos() - d / 3. * i2 - d * (r * s / 2. - d * d / 2. * g))
++}
++/// Greatest distance (over eps) from a vertex, or a sample of an edge, of one body to the nearest surface
++/// pair of the other: each sample against the other's edges by the certified nearest search.
++fn apart(a: &Body<f64>, b: &Body<f64>) -> f64 {
++    let vs: Vec<_> = b.vertices().map(|(_, v)| *b.get_point(v.point).unwrap()).collect();
++    let mut worst = 0f64;
++    for (_, v) in a.vertices() { let p = *a.get_point(v.point).unwrap(); worst = worst.max(vs.iter().map(|q| (*q - p).norm()).fold(9e9, f64::min)); }
++    let on: Vec<geom::NearestOn> = b.edges().map(|(_, e)| { let c = b.get_curve_geom(e.curve).unwrap().certified().unwrap(); let (t0, t1) = c.params(); geom::NearestOn::over(c.carrier(), (t0, t1)) }).collect();
++    let mut on = on;
++    for (_, e) in a.edges() { let c = a.get_curve_geom(e.curve).unwrap().certified().unwrap(); let (t0, t1) = c.params();
++        for k in 1..12 { let p = c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 12.);
++            let i = geom_core::Point3::new(geom_core::Interval::from_bounds(p.x, p.x), geom_core::Interval::from_bounds(p.y, p.y), geom_core::Interval::from_bounds(p.z, p.z));
++            let mut best = 9e9f64;
++            for n in &mut on { let mut w = geom_core::work::Counter::new(geom_core::work::Allowed::fixed(CAP)); best = best.min(n.nearest(i, None, tol().eps() / 64., &mut w).upper); }
++            worst = worst.max(best); } }
++    worst / tol().eps()
++}
++fn vol(b: &AtRestBody<f64>) -> Result<(f64, f64, f64), String> {
++    if let Ok(r) = std::env::var("RES") { let r: f64 = r.parse().unwrap(); return catch_unwind(AssertUnwindSafe(|| topo::test_support::volume_at("v", b, tol(), r))).map(|m| (m.volume, m.volume_pad, m.surface_area)).map_err(|_| "novol".into()) }
++    catch_unwind(AssertUnwindSafe(|| topo::test_support::pinned_volume("v", b, tol())))
++        .map(|m| (m.volume, m.volume_pad, m.surface_area)).map_err(|_| "novol".into())
++}
++fn seamless(text: &str) -> String {
++    let e: std::collections::BTreeMap<&str, &str> = text.lines().filter_map(|l| {
++        let (id, r) = l.split_once(" = ORIENTED_EDGE('', *, *, ")?; Some((id, r.split_once(',')?.0)) }).collect();
++    text.lines().map(|l| {
++        let Some((id, r)) = l.split_once(" = EDGE_LOOP('', (") else { return format!("{l}\n") };
++        let u: Vec<&str> = r.trim_end_matches("));").split(", ").collect();
++        let k = geom_brep::chart_image::without_reversals(&u, |a, b| e[a] == e[b]);
++        format!("{id} = EDGE_LOOP('', ({}));\n", k.join(", ")) }).collect()
++}
++fn count(b: &Body<f64>) -> (usize, usize, usize) { (b.faces().count(), b.edges().count(), b.vertices().count()) }
++fn main() {
++    let a: Vec<String> = std::env::args().collect();
++    let (fam, seed, n) = (a[1].as_str(), a[2].parse::<u64>().unwrap(), a[3].parse::<u64>().unwrap());
++    let only: Option<u64> = a.get(4).map(|s| s.parse().unwrap());
++    std::panic::set_hook(Box::new(|_| {}));
++    for i in 0..n {
++        if only.is_some_and(|o| o != i) { continue }
++        let mut g = R(seed.wrapping_mul(1_000_003).wrapping_add(i).wrapping_mul(7919));
++        let sub = i % 2 == 0;
++        let (mut truth, mut note) = (None, String::new());
++        let t0 = std::time::Instant::now();
++        let made = catch_unwind(AssertUnwindSafe(|| {
++            let (r, h) = (g.r(0.4, 1.6), g.r(0.5, 2.5));
++            let cone = || turned(&[(0., 0., 0.), (r, 0., 0.), (0., h, 0.)]);
++            let (mut p, mut q) = match fam {
++                "apex" | "near" => {
++                    let d = if fam == "apex" { g.l(1e-13, 1e-3) } else { g.l(1e-10, 1e-6) };
++                    note = format!("d={d:.3e} r={r:.4} h={h:.4}");
++                    let b = beyond(r, h, d);
++                    let w = std::f64::consts::PI * r * r * h / 3.;
++                    truth = Some(if sub { w - b } else { b });
++                    let blk = rest(ts::brick((0., 9.), (-9., 9.), (-9., 9.), tol()));
++                    (cone(), mv(&blk, tr(X * d)))
++                }
++                "torus" => {
++                    let (big, sm) = (g.r(0.3, 1.2), g.r(0.08, 0.28));
++                    let t = turned(&[(big, -sm, 1.), (big, sm, 1.)]);
++                    let t = mv(&mv(&t, rot(Vec3::new(g.r(-1., 1.), 0.2, g.r(-1., 1.)), g.r(0., 1.5))), tr(Vec3::new(g.r(-0.5, 0.5), g.r(0., h), g.r(-0.5, 0.5))));
++                    (cone(), t)
++                }
++                "rod" => {
++                    let c = mv(&mv(&rod(g.r(0.05, 0.5), 5.), rot(Z, g.r(0.3, 1.57))), tr(Vec3::new(0., g.r(0.1, h), g.r(-0.4, 0.4))));
++                    (cone(), c)
++                }
++                "ball" => {
++                    let b = ts::ball_poled_y(g.r(0.2, 0.9), Vec3::new(g.r(-0.6, 0.6), g.r(0., h), g.r(-0.6, 0.6)), tol());
++                    (cone(), rest(b))
++                }
++                "spline" => {
++                    let c = rest(ts::lofted_cylinder(6., tol()));
++                    let c = mv(&mv(&mv(&c, tr(Z * -3.)), rot(Vec3::new(1., g.r(-1., 1.), 0.), g.r(0., 1.5))), tr(Vec3::new(g.r(0.6, 1.4), g.r(0., h), g.r(-0.4, 0.4))));
++                    (cone(), c)
++                }
++                "pole" => {
++                    let b = ts::ball_poled_y(r, Vec3::new(0., 0., 0.), tol());
++                    let d = g.l(1e-12, 0.5);
++                    note = format!("d={d:.3e}");
++                    let c = g.r(0.1, 0.35) * r;
++                    let y = rod(c, 5.);
++                    (rest(b), mv(&y, tr(X * (c + d))))
++                }
++                "plane" => {
++                    let blk = rest(ts::brick((0., 9.), (-9., 9.), (-9., 9.), tol()));
++                    (cone(), mv(&mv(&blk, rot(Z, g.r(-1.2, 1.2))), tr(X * g.r(-0.3, 0.6))))
++                }
++                _ => panic!(),
++            };
++            if fam != "apex" && fam != "near" || i % 4 >= 2 {
++                let m = [rot(Y, g.r(0., 6.)), rot(Vec3::new(g.r(-1., 1.), 0.6, g.r(-1., 1.)), g.r(0., 3.)), tr(Vec3::new(g.r(-2., 2.), g.r(-2., 2.), g.r(-2., 2.)))];
++                for m in m { p = mv(&p, m); q = mv(&q, m); }
++            }
++            let made = if sub { topo::subtract(&p, &q, tol()) } else { topo::intersect(&p, &q, tol()) };
++            match made {
++                Ok(BooleanResult::Body(b)) => Ok(b.body),
++                Ok(_) => Err("empty".to_string()),
++                Err(e) => { let s = format!("{e:?}"); Err(format!("refused {}", s.chars().take(90).collect::<String>())) }
++            }
++        }));
++        let op = if sub { "less" } else { "common" };
++        let built = t0.elapsed().as_millis();
++        let native = match made { Ok(Ok(b)) => b, Ok(Err(e)) => { println!("{fam} {i} {op} NOBUILD {e} {note}"); continue } Err(_) => { println!("{fam} {i} {op} NOBUILD panic {note}"); continue } };
++        let nv = vol(&native);
++        let text = match step_export::step_string(&native, &step_export::StepOptions::default(), tol()) { Ok(t) => t, Err(e) => { println!("{fam} {i} {op} NOWRITE {e:?} {note}"); continue } };
++        for (kind, text) in [("plain", text.clone()), ("seamless", seamless(&text))] {
++            let t1 = std::time::Instant::now();
++            let got = catch_unwind(AssertUnwindSafe(|| import_step(&text, &ImportOptions::default(), tol())));
++            let ms = t1.elapsed().as_millis();
++            let s = match got {
++                Ok(Ok(StepImport::Solid { body, .. })) => {
++                    let same = count(&body) == count(&native);
++                    match (&nv, vol(&body)) {
++                        (Ok((v, p, ar)), Ok((w, q, _))) => {
++                            let over = (v - w).abs() - p - q - 1e-13 * v.abs();
++                            let t = truth.map_or(String::new(), |t| format!(" natErr={:.2e} backErr={:.2e}", v - t, w - t));
++                            format!("{} census={same} dv={:.2e} pads={:.1e} area={ar:.3} disp/eps={:.3} apart/eps={:.3}{t}", if over > 0. { "BACK-OUT" } else { "BACK" }, w - v, p + q, (w - v).abs() / ar / tol().eps(), if std::env::var("APART").is_ok() { apart(&native, &body).max(apart(&body, &native)) } else { -1. })
++                        }
++                        (n, b) => format!("BACK-NOVOL native={} back={} census={same}", n.is_ok(), b.is_ok()),
++                    }
++                }
++                Ok(Ok(_)) => "OTHER".into(),
++                Ok(Err(e)) => format!("REFUSED {}", e.render().replace('\n', " ").chars().take(150).collect::<String>()),
++                Err(_) => "PANIC".into(),
++            };
++            println!("{fam} {i} {op} {kind} {s} {note} [{built}ms {ms}ms]");
++        }
++    }
++}
+diff --git a/probe/src/bin/place.rs b/probe/src/bin/place.rs
+new file mode 100644
+index 0000000..bfa8596
+--- /dev/null
++++ b/probe/src/bin/place.rs
+@@ -0,0 +1,40 @@
++use geom::{Curve3, NurbsCurve3, NearestOn};
++use geom_brep::{chart_singularity::{FaceLoop, Lies, Singularity, Unread, place_on_boundary}, props::LoopEdge};
++use geom_core::{Band, Interval, Point3, Tol, spline::KnotVector, work::{Allowed, Cap, Counted, Counter}};
++const CAP: Cap = Cap::new(&Counted { name: "probe", unit: "pieces" }, 400_000);
++struct R(u64);
++impl R { fn u(&mut self) -> f64 { self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15); let mut z = self.0;
++  z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9); z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
++  ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64 }
++  fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.u() } fn k(&mut self, n: usize) -> usize { (self.u() * n as f64) as usize } }
++fn main() {
++    let mut g = R(std::env::args().nth(1).unwrap().parse().unwrap());
++    let eps = Tol::witness().eps(); let band = Band::linear(Tol::witness()).unwrap();
++    let end = std::time::Instant::now() + std::time::Duration::from_secs(45);
++    let mut c = std::collections::BTreeMap::<String, u64>::new(); let mut wrong = 0; let mut slow = 0f64;
++    while std::time::Instant::now() < end {
++        let p = 2 + g.k(5); let mut ks = vec![0.; p + 1]; let mut at = 0f64;
++        for _ in 0..g.k(4) { at += [1e-9, 0.1, 1., 7.][g.k(4)]; ks.extend(vec![at; 1 + g.k(p)]); }
++        ks.extend(vec![at + 1.; p + 1]); let hi = at + 1.; let n = ks.len() - p - 1;
++        let sp = [0., 0., 2., 6., 12.][g.k(5)]; let rational = sp > 0.; let far = [0., 0., 100.][g.k(3)];
++        let w: Vec<f64> = (0..n).map(|_| if rational { 10f64.powf(sp * g.r(-0.5, 0.5)) } else { 1. }).collect();
++        let pt: Vec<_> = (0..n).map(|_| Point3::new(far + g.r(-1., 1.), g.r(-1., 1.), g.r(-1., 1.))).collect();
++        let Ok(cv) = NurbsCurve3::new(KnotVector::clamped(ks, p).unwrap(), pt, w) else { continue };
++        let t = g.r(0.02, 0.98) * hi; let (q, d) = (cv.eval(t), cv.deriv(t)); let l = d.norm(); if l < 1e-6 { continue }
++        let a = geom_core::Vec3::new(g.r(-1., 1.), g.r(-1., 1.), g.r(-1., 1.)); let nn = a - d * (a.dot(d) / (l * l)); let nn = nn * (1. / nn.norm());
++        let off = [0., 0.3, 0.9, 3., 9., 30., 1e3][g.k(7)] * eps; let x = q + nn * off;
++        let carrier = Curve3::Nurbs(std::sync::Arc::new(cv.clone()));
++        let (e0, e1) = (cv.eval(0.), cv.eval(hi)); if (e0 - x).norm() < 100. * eps || (e1 - x).norm() < 100. * eps { continue }
++        let e = [LoopEdge::hand_built(carrier.clone(), 0., hi, true, 0, 1)]; let corners = [e0, e1];
++        let t0 = std::time::Instant::now();
++        let got = place_on_boundary(&[FaceLoop { edges: &e, corners: &corners }], (Singularity::Apex, x), band);
++        slow = slow.max(t0.elapsed().as_secs_f64());
++        let xi = Point3::new(Interval::from_bounds(x.x, x.x), Interval::from_bounds(x.y, x.y), Interval::from_bounds(x.z, x.z));
++        let mut work = Counter::new(Allowed::fixed(CAP)); let near = NearestOn::whole(&carrier).nearest(xi, None, eps / 1e3, &mut work);
++        let s = match &got { Ok(Some(Lies::InsideEdge { t, .. })) => { if (cv.eval(*t) - x).norm() > eps * 1.0001 { wrong += 1; println!("WRONG on, {:e}", (cv.eval(*t) - x).norm()); } "on" }
++            Ok(None) => { if near.upper <= eps * (1. - 1e-6) { wrong += 1; println!("WRONG off at {:e} p={p} sp={sp}", near.upper); } "off" }
++            Err(Unread::Boundary { .. }) => "band", Err(Unread::Carrier { .. }) => "unsettled", _ => "other" };
++        *c.entry(format!("{} off={:>6}eps {s}", if rational { "rational" } else { "plain   " }, off / eps)).or_default() += 1;
++    }
++    println!("wrong {wrong}, slowest one {slow:.3}s"); for (k, v) in c { println!("{k}: {v}"); }
++}
+diff --git a/probe/src/bin/place2.rs b/probe/src/bin/place2.rs
+new file mode 100644
+index 0000000..89d45f4
+--- /dev/null
++++ b/probe/src/bin/place2.rs
+@@ -0,0 +1,40 @@
++use geom::{Curve3, NurbsCurve3, NearestOn};
++use geom_brep::{chart_singularity::{FaceLoop, Lies, Singularity, Unread, place_on_boundary}, props::LoopEdge};
++use geom_core::{Band, Interval, Point3, Tol, spline::KnotVector, work::{Allowed, Cap, Counted, Counter}};
++const CAP: Cap = Cap::new(&Counted { name: "probe", unit: "pieces" }, 400_000);
++struct R(u64);
++impl R { fn u(&mut self) -> f64 { self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15); let mut z = self.0;
++  z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9); z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
++  ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64 }
++  fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.u() } fn k(&mut self, n: usize) -> usize { (self.u() * n as f64) as usize } }
++fn main() {
++    let mut g = R(std::env::args().nth(1).unwrap().parse().unwrap());
++    let eps = Tol::witness().eps(); let band = Band::linear(Tol::witness()).unwrap();
++    let end = std::time::Instant::now() + std::time::Duration::from_secs(45);
++    let mut c = std::collections::BTreeMap::<String, u64>::new(); let mut wrong = 0; let mut slow = 0f64;
++    while std::time::Instant::now() < end {
++        let p = 2 + g.k(5); let mut ks = vec![0.; p + 1]; let mut at = 0f64;
++        for _ in 0..g.k(4) { at += [1e-9, 0.1, 1., 7.][g.k(4)]; ks.extend(vec![at; 1 + g.k(p)]); }
++        ks.extend(vec![at + 1.; p + 1]); let hi = at + 1.; let n = ks.len() - p - 1;
++        let sp = [0., 0., 2., 6., 12.][g.k(5)]; let rational = sp > 0.; let far = [0., 0., 100.][g.k(3)];
++        let w: Vec<f64> = (0..n).map(|_| if rational { 10f64.powf(sp * g.r(-0.5, 0.5)) } else { 1. }).collect();
++        let pt: Vec<_> = (0..n).map(|_| Point3::new(far + g.r(-1., 1.), g.r(-1., 1.), g.r(-1., 1.))).collect();
++        let Ok(cv) = NurbsCurve3::new(KnotVector::clamped(ks, p).unwrap(), pt, w) else { continue };
++        let t = g.r(0.02, 0.98) * hi; let (q, d) = (cv.eval(t), cv.deriv(t)); let l = d.norm(); if l < 1e-6 { continue }
++        let a = geom_core::Vec3::new(g.r(-1., 1.), g.r(-1., 1.), g.r(-1., 1.)); let nn = a - d * (a.dot(d) / (l * l)); let nn = nn * (1. / nn.norm());
++        let off = [0., 0.3, 0.9, 3., 9., 30., 1e3][g.k(7)] * eps; let x = q + nn * off;
++        let carrier = Curve3::Nurbs(std::sync::Arc::new(cv.clone()));
++        let (e0, e1) = (cv.eval(0.), cv.eval(hi)); if (e0 - x).norm() < 100. * eps || (e1 - x).norm() < 100. * eps { continue }
++        let e = [LoopEdge::hand_built(carrier.clone(), 0., hi, true, 0, 1)]; let corners = [e0, e1];
++        let t0 = std::time::Instant::now();
++        let got = place_on_boundary(&[FaceLoop { edges: &e, corners: &corners }], (Singularity::Apex, x), band);
++        slow = slow.max(t0.elapsed().as_secs_f64());
++        let xi = Point3::new(Interval::from_bounds(x.x, x.x), Interval::from_bounds(x.y, x.y), Interval::from_bounds(x.z, x.z));
++        let mut work = Counter::new(Allowed::fixed(CAP)); let near = NearestOn::whole(&carrier).nearest(xi, None, eps / 1e3, &mut work);
++        let s = match &got { Ok(Some(Lies::InsideEdge { t, .. })) => { if (cv.eval(*t) - x).norm() > eps * 1.0001 { wrong += 1; println!("WRONG on, {:e}", (cv.eval(*t) - x).norm()); } "on" }
++            Ok(None) => { if near.upper <= eps * (1. - 1e-6) { wrong += 1; println!("WRONG off at {:e} p={p} sp={sp}", near.upper); } "off" }
++            Err(Unread::Boundary { .. }) => "band", Err(Unread::Carrier { why, .. }) => match why { geom_brep::chart_singularity::CarrierUnread::NoSpeedBound => "NO-BOUND", geom_brep::chart_singularity::CarrierUnread::Floor => "FLOOR", _ => "SPENT" }, _ => "other" };
++        *c.entry(format!("spread 1e{sp:<2} degree {p} {s}")).or_default() += 1;
++    }
++    println!("wrong {wrong}, slowest one {slow:.3}s"); for (k, v) in c { println!("{k}: {v}"); }
++}
+diff --git a/probe/src/bin/speed.rs b/probe/src/bin/speed.rs
+new file mode 100644
+index 0000000..4843875
+--- /dev/null
++++ b/probe/src/bin/speed.rs
+@@ -0,0 +1,49 @@
++//! Attack on ProvedSpeed, and on cut_to at a cusp.
++use geom::{Curve3, NurbsCurve3, carrier_speed::ProvedSpeed};
++use geom_core::{Interval, Point3, Real, scalar_map::Included as _, spline::KnotVector, test_support::RawEnds as _};
++struct R(u64);
++impl R { fn u(&mut self) -> f64 { self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15); let mut z = self.0;
++  z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9); z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
++  ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64 }
++  fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.u() } fn k(&mut self, n: usize) -> usize { (self.u() * n as f64) as usize } }
++fn main() {
++    let seed: u64 = std::env::args().nth(1).unwrap().parse().unwrap();
++    let end = std::time::Instant::now() + std::time::Duration::from_secs(std::env::args().nth(2).map_or(45, |s| s.parse().unwrap()));
++    let mut g = R(seed);
++    let (mut n, mut none, mut low, mut tight, mut chord) = (0u64, 0u64, 0u64, f64::INFINITY, 0u64);
++    while std::time::Instant::now() < end {
++        let p = 1 + g.k(12);
++        let t0 = [0.0, 1.0, -1e6, 1e9][g.k(4)];
++        let mut ks = vec![t0; p + 1]; let mut at: f64 = t0;
++        for _ in 0..g.k(5) { at = match g.k(6) { 0 => at.next_up(), 1 => at + at.abs().max(1.) * 1e-15, 2 => at + at.abs().max(1.) * 1e-9, 3 => at + 1e-3, 4 => at + 1., _ => at + 1e4 }; let m = 1 + g.k(p); ks.extend(vec![at; m]); }
++        let hi = at + [1.0, 1e-6, 1e5][g.k(3)]; ks.extend(vec![hi; p + 1]);
++        let c = ks.len() - p - 1; let sp = [0., 2., 12., 40., 150.][g.k(5)]; let far = [0., 1e3, 1e8][g.k(3)]; let size = [1e-9, 1., 1e4][g.k(3)];
++        let w: Vec<f64> = (0..c).map(|_| 10f64.powf(sp * g.r(-0.5, 0.5))).collect();
++        let pt: Vec<_> = (0..c).map(|_| Point3::new(far + size * g.r(-1., 1.), size * g.r(-1., 1.), -far + size * g.r(-1., 1.))).collect();
++        let Ok(kv) = KnotVector::clamped(ks.clone(), p) else { continue };
++        let Ok(cv) = NurbsCurve3::new(kv, pt, w) else { continue };
++        n += 1;
++        let held = cv.included::<Interval>(); let of = Curve3::Nurbs(std::sync::Arc::new(cv.clone()));
++        let Some(pr) = ProvedSpeed::of(&of) else { none += 1; continue };
++        let mut bp: Vec<f64> = ks.clone(); bp.dedup();
++        for _ in 0..6 {
++            // both ends inside, on, or a float off a knot
++            let mut pick = |g: &mut R| { let k = g.k(bp.len() - 1); let v = match g.k(4) { 0 => bp[k], 1 => bp[k].next_up(), 2 => bp[k + 1].next_down(), _ => g.r(bp[k], bp[k + 1]) }; v.clamp(t0, hi) };
++            let (a, b) = (pick(&mut g), pick(&mut g)); let s = pr.sup_between(a, b).get();
++            for i in 0..=24 { let t = (a + (b - a) * f64::from(i) / 24.).clamp(a.min(b), a.max(b));
++                let f = held.deriv(Interval::from_f64(t)).norm().lo();
++                if f > 0. { tight = tight.min(s / f); }
++                if f > s { low += 1; println!("LOW {f} > {s} p={p} ks={ks:?} t={t}"); } }
++            // what the reader uses: the chord of two f64 samples against reach
++            let d = (cv.eval(b) - cv.eval(a)).norm(); let slack = 1e-13 * (far * 2. + size);
++            if d > s * (b - a).abs() + slack { chord += 1; println!("CHORD {d} > {} far={far} p={p} sp={sp}", s * (b - a).abs()); }
++        }
++    }
++    println!("seed {seed}: nets {n}, no bound {none}, low {low}, least bound/speed {tight}, chords past reach {chord}");
++    // P(t) = ((t-.4)^2, (t-.4)^3) on [0,1]: a cusp at .4, no inner knot.
++    let q = |a: f64, b: f64, c: f64| { let f = |t: f64| t - 0.4; (f(a) * f(b) + f(a) * f(c) + f(b) * f(c)).mul_add(1. / 3., 0.) };
++    let cu = |a: f64, b: f64, c: f64| (a - 0.4) * (b - 0.4) * (c - 0.4);
++    let net = [(0., 0., 0.), (0., 0., 1.), (0., 1., 1.), (1., 1., 1.)].map(|(a, b, c)| Point3::new(1. + q(a, b, c), cu(a, b, c), 0.));
++    let c = NurbsCurve3::new(KnotVector::clamped(vec![0., 0., 0., 0., 1., 1., 1., 1.], 3).unwrap(), net.to_vec(), vec![1.; 4]).unwrap();
++    for e in [0.4, 0.4000001] { let (x, at) = c.cut_to((e, 1.)).unwrap(); println!("cusp cut at {e}: speed {:e}, ends {at:?}, domain {:?}, start moved {:e} m", c.deriv(e).norm(), x.domain(), (c.eval(at.0) - c.eval(e)).norm()); }
++}
+diff --git a/probe/src/bin/timing.rs b/probe/src/bin/timing.rs
+new file mode 100644
+index 0000000..1e70267
+--- /dev/null
++++ b/probe/src/bin/timing.rs
+@@ -0,0 +1,89 @@
++//! draw FAMILY SEED N : random Booleans of a cone or ball, written and read back.
++use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
++use std::panic::{AssertUnwindSafe, catch_unwind};
++use step_import::{ImportOptions, StepImport, import_step};
++use sweep::{Revolution, test_support as ts};
++use topo::{AtRestBody, Body, BooleanResult};
++struct R(u64);
++impl R {
++    fn u(&mut self) -> f64 {
++        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
++        let mut z = self.0;
++        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
++        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
++        ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
++    }
++    fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.u() }
++    fn l(&mut self, a: f64, b: f64) -> f64 { 10f64.powf(self.r(a.log10(), b.log10())) }
++}
++const CAP: geom_core::work::Cap = geom_core::work::Cap::new(&geom_core::work::Counted { name: "probe", unit: "pieces" }, 80_000);
++fn tol() -> Tol { Tol::witness() }
++fn rest(b: Body<f64>) -> AtRestBody<f64> { topo::test_support::finished("probe", b, tol()) }
++fn turned(p: &[(f64, f64, f64)]) -> AtRestBody<f64> {
++    rest(ts::revolved_about_y(p.iter().map(|&(x, y, b)| (Point2::new(x, y), b)).collect(), Revolution::Full, tol()))
++}
++fn mv(b: &AtRestBody<f64>, a: Affine3<f64>) -> AtRestBody<f64> {
++    let a = geom_core::test_support::rigid(&a, tol());
++    rest(topo::transform_rigid(b, &a).unwrap())
++}
++fn rot(ax: Vec3<f64>, by: f64) -> Affine3<f64> { Affine3::rotation_about_axis(Point3::origin(), ax.normalize(), by) }
++fn tr(v: Vec3<f64>) -> Affine3<f64> { Affine3::translation(v) }
++const X: Vec3<f64> = Vec3::new(1.0, 0.0, 0.0);
++const Y: Vec3<f64> = Vec3::new(0.0, 1.0, 0.0);
++const Z: Vec3<f64> = Vec3::new(0.0, 0.0, 1.0);
++fn rod(r: f64, l: f64) -> AtRestBody<f64> { turned(&[(0., -l, 0.), (r, -l, 0.), (r, l, 0.), (0., l, 0.)]) }
++/// The cone (radius r, height h) beyond x = d, exactly.
++fn beyond(r: f64, h: f64, d: f64) -> f64 {
++    let s = (r * r - d * d).sqrt();
++    let g = ((r + s) / d).ln();
++    let i2 = r * s / 2. + d * d / 2. * g;
++    (h / r) * (r.powi(3) / 3. * (d / r).acos() - d / 3. * i2 - d * (r * s / 2. - d * d / 2. * g))
++}
++/// Greatest distance (over eps) from a vertex, or a sample of an edge, of one body to the nearest surface
++/// pair of the other: each sample against the other's edges by the certified nearest search.
++fn apart(a: &Body<f64>, b: &Body<f64>) -> f64 {
++    let vs: Vec<_> = b.vertices().map(|(_, v)| *b.get_point(v.point).unwrap()).collect();
++    let mut worst = 0f64;
++    for (_, v) in a.vertices() { let p = *a.get_point(v.point).unwrap(); worst = worst.max(vs.iter().map(|q| (*q - p).norm()).fold(9e9, f64::min)); }
++    let on: Vec<geom::NearestOn> = b.edges().map(|(_, e)| { let c = b.get_curve_geom(e.curve).unwrap().certified().unwrap(); let (t0, t1) = c.params(); geom::NearestOn::over(c.carrier(), (t0, t1)) }).collect();
++    let mut on = on;
++    for (_, e) in a.edges() { let c = a.get_curve_geom(e.curve).unwrap().certified().unwrap(); let (t0, t1) = c.params();
++        for k in 1..12 { let p = c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 12.);
++            let i = geom_core::Point3::new(geom_core::Interval::from_bounds(p.x, p.x), geom_core::Interval::from_bounds(p.y, p.y), geom_core::Interval::from_bounds(p.z, p.z));
++            let mut best = 9e9f64;
++            for n in &mut on { let mut w = geom_core::work::Counter::new(geom_core::work::Allowed::fixed(CAP)); best = best.min(n.nearest(i, None, tol().eps() / 64., &mut w).upper); }
++            worst = worst.max(best); } }
++    worst / tol().eps()
++}
++fn vol(b: &AtRestBody<f64>) -> Result<(f64, f64, f64), String> {
++    if let Ok(r) = std::env::var("RES") { let r: f64 = r.parse().unwrap(); return catch_unwind(AssertUnwindSafe(|| topo::test_support::volume_at("v", b, tol(), r))).map(|m| (m.volume, m.volume_pad, m.surface_area)).map_err(|_| "novol".into()) }
++    catch_unwind(AssertUnwindSafe(|| topo::test_support::pinned_volume("v", b, tol())))
++        .map(|m| (m.volume, m.volume_pad, m.surface_area)).map_err(|_| "novol".into())
++}
++fn seamless(text: &str) -> String {
++    let e: std::collections::BTreeMap<&str, &str> = text.lines().filter_map(|l| {
++        let (id, r) = l.split_once(" = ORIENTED_EDGE('', *, *, ")?; Some((id, r.split_once(',')?.0)) }).collect();
++    text.lines().map(|l| {
++        let Some((id, r)) = l.split_once(" = EDGE_LOOP('', (") else { return format!("{l}\n") };
++        let u: Vec<&str> = r.trim_end_matches("));").split(", ").collect();
++        let k = geom_brep::chart_image::without_reversals(&u, |a, b| e[a] == e[b]);
++        format!("{id} = EDGE_LOOP('', ({}));\n", k.join(", ")) }).collect()
++}
++fn count(b: &Body<f64>) -> (usize, usize, usize) { (b.faces().count(), b.edges().count(), b.vertices().count()) }
++fn main() {
++    // An n-gon bar pointed by a cone: n hyperbolas round one apex, each an edge of the cone's one face.
++    let mut sink = 0;
++    for n in [6u32, 24, 48] {
++        let c: Vec<_> = (0..n).map(|k| { let a = 0.1 + f64::from(k) * std::f64::consts::TAU / f64::from(n); let r = 1. / (std::f64::consts::PI / f64::from(n)).cos(); (Point2::new(r * a.cos(), r * a.sin()), 0.) }).collect();
++        let bar = mv(&rest(ts::prism_at(c, -2., 6., tol())), rot(X, -std::f64::consts::FRAC_PI_2));
++        let point = turned(&[(0., -3., 0.), (2.5, -3., 0.), (2.5, 0., 0.), (0., 3., 0.)]);
++        let t = std::time::Instant::now();
++        let b = match topo::intersect(&bar, &point, tol()) { Ok(BooleanResult::Body(b)) => b.body, o => { println!("n={n}: {}", format!("{o:?}").chars().take(200).collect::<String>()); continue } };
++        let boolean = t.elapsed().as_secs_f64() * 1e3;
++        let mut best = f64::INFINITY;
++        for k in 1..=7 { let a = geom_core::test_support::rigid(&tr(X * (0.01 * f64::from(k))), tol()); let m = topo::transform_rigid(&b, &a).unwrap(); 
++            let t = std::time::Instant::now(); let r = rest(m); best = best.min(t.elapsed().as_secs_f64() * 1e3); sink += r.edges().count(); }
++        println!("n={n}: boolean {boolean:.0} ms, at rest again on fresh curves, best of 7: {best:.1} ms, edges {}", b.edges().count());
++    }
++    assert!(sink > 0);
++}
