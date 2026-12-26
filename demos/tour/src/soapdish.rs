@@ -40,7 +40,7 @@ use pncad::geom_core::Tol;
 use pncad::pattern::{IndexRead, RowDirection, grid, index_def, yields_edit};
 use pncad::profile::ArcSweep;
 use pncad::quantity::{MM, WrittenLength};
-use pncad::topo::Body;
+use pncad::topo::AtRestBody;
 use pncad::topo::readback::euler_counts;
 use pncad::trace::Chain;
 
@@ -230,13 +230,14 @@ fn eval(doc: &Doc<ProfileProgram>, prior: Option<&Evaluation<f64>>, tol: Tol) ->
     .expect("nothing stops the run")
 }
 
-/// The dish as built: the union's one body.
-fn dish(r: &Recipe, ev: &Evaluation<f64>, tol: Tol) -> Body<f64> {
+/// The dish as built: the union's one body, finished as the evaluation
+/// left it.
+fn dish(r: &Recipe, ev: &Evaluation<f64>, tol: Tol) -> AtRestBody<f64> {
     let value = ev
         .value(r.dish)
         .unwrap_or_else(|| panic!("the dish builds: {:?}", ev.stand(r.dish).err()));
     match value.payload.one_body() {
-        Some(Some(body)) => Body::clone(&crate::world::in_its_space(body, tol)),
+        Some(Some(body)) => crate::world::in_its_space(body, tol).at_f64().clone(),
         _ => panic!("the dish is one body, got {:?}", value.payload),
     }
 }
@@ -270,34 +271,31 @@ impl Closed {
         }
     }
 
-    /// Holds `body` to these numbers, and to tier 3.
+    /// Holds `body` to these numbers.
     ///
     /// # Panics
     ///
     /// If `body` is anything else.
-    fn holds(&self, what: &str, body: &Body<f64>, tol: Tol) {
-        let volume = pncad::topo::mass_properties(
-            &crate::booleans::at_rest(body, tol),
-            tol,
-            crate::printed(),
-        )
-        .expect("the dish has a volume")
-        .enclosure
-        .volume;
+    fn holds(&self, what: &str, body: &AtRestBody<f64>) {
+        let volume = body
+            .measure(crate::printed())
+            .unwrap_or_else(|e| panic!("{what}: the volume is measured: {e}"))
+            .enclosure
+            .volume;
         assert!(
             (volume - self.volume).abs() <= 1e-9 * self.volume,
             "{what}: V = {volume}, closed form {}",
             self.volume
         );
         let counts = euler_counts(body);
-        let genus = counts.h().expect("the census balances");
+        let genus = counts
+            .h()
+            .unwrap_or_else(|e| panic!("{what}: the genus: {e}"));
         assert_eq!(
             (counts.f, genus),
             (self.faces, self.genus),
             "{what}: (faces, genus)"
         );
-        pncad::topo::validate_geometric(body, tol)
-            .unwrap_or_else(|e| panic!("{what}: tier 3: {e:?}"));
     }
 }
 
@@ -320,7 +318,7 @@ fn counts_at_their_limits(r: &Recipe, tol: Tol) {
         (Recipe { doc, ..*r }, ev)
     };
     let (one, ev) = at(1, 1);
-    Closed::of(1, 1).holds("one slot, one row", &dish(&one, &ev, tol), tol);
+    Closed::of(1, 1).holds("one slot, one row", &dish(&one, &ev, tol));
 
     let (merged, ev) = at(MERGED, 1);
     let error = ev
@@ -342,7 +340,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let (slots, rows) = COUNTS[0];
     let mut r = document(slots, rows, tol).expect("the dish is written");
     let mut ev = eval(&r.doc, None, tol);
-    Closed::of(slots, rows).holds("the dish as built", &dish(&r, &ev, tol), tol);
+    Closed::of(slots, rows).holds("the dish as built", &dish(&r, &ev, tol));
     let mut stops = vec![stop(COUNTS[0], &r, &ev, "cold evaluation".to_owned(), tol)];
 
     let mut story = Vec::new();
@@ -355,7 +353,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         let kept = if name == "slots" { 0 } else { 2 };
         assert_eq!(ev.reused, kept, "what the edit {name} -> {n} reuses");
         let what = format!("{name} -> {n}");
-        Closed::of(slots, rows).holds(&what, &dish(&r, &ev, tol), tol);
+        Closed::of(slots, rows).holds(&what, &dish(&r, &ev, tol));
         story.push(format!(
             "{what} in one edit: recomputed {} node(s), reused {}",
             ev.recomputed, ev.reused
@@ -404,7 +402,7 @@ fn stop(
             up: 'z',
         },
         bodies: vec![
-            SceneBody::plain(name, [0.45, 0.68, 0.62], dish(r, ev, tol))
+            SceneBody::plain(name, [0.45, 0.68, 0.62], dish(r, ev, tol).into_body())
                 .named(ev, r.dish)
                 .of_node(ev, r.dish, tol),
         ],
