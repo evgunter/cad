@@ -495,6 +495,15 @@ decided wherever it holds.
   and definite answer differently, as whether there is a gap at all,
   keeps the whole band. A claim on a volume states a tolerance of its
   own, and [tolerance.measure] says how it is read.
+- **The sliver band is counted once.** `[verdicts.apart]` The band alone
+  says how near is too near to tell, so no allowance taken off a distance
+  repeats it. A test of whether two things are apart works from a lower
+  bound on their distance. It takes off only the error by which what it
+  read may differ from the true geometry, which the test names and
+  derives, and asks whether the rest is past the band. It answers *shown
+  apart* or *not shown*. A lower bound never shows that things touch or
+  overlap, so *not shown* says nothing of the geometry, and at a point it
+  is an answer and no refusal.
 - **A structural decision in the band refuses typed**
   ([verdicts.consumers]). At `f64` the refusal reaches the user with its
   decision's recourse ([tolerance.recourse]). At a box scalar it unwinds
@@ -756,14 +765,6 @@ structural:
   data lives in per-kind enum variants.
 - **(iii) Parameter-space values cross to model space only through
   per-kind metric doors.**
-- **(iv) A distance less an allowance is read no lower than zero.** Some
-  questions ask whether two things are farther apart than an allowance
-  that is itself a multiple of ε. What is left when the allowance is
-  taken off is a lower bound on how far apart they are, and a bound
-  below zero says nothing, so it is read as zero. The answer is that
-  they are shown apart, or that they are not; it is never that they
-  overlap. A question that needs to know of an overlap decides the
-  distance itself.
 
 **Every derived cache carries a certified residual bound**
 `[tolerance.residuals]` against its description ([edges]), and in a
