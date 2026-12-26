@@ -7468,3 +7468,12 @@ answers at `f64` at the least tolerance, against main.
 - **The flare's rim**: a touch may also be shown by the sum of the two closed distances, decided against the zero. It proves a touch and refutes none.
 - **DESIGN `[one-way.region]` is new and bears on the wall's one section**: which curve stands for a section is a choice, made once over everywhere that the pair's faces can meet. The lane is asked whether a face's class, read at its own reach, is a claim or a choice.
 - 2026-12-26 17:02Z — **PR 11656 merged** (2b16c5ed8ab): a clearance left open stands on the record ahead of the reading behind it, in `past_a_clearance`, as PR 11247's review asked for the Boolean's separating test. My own read.
+
+## 2026-12-26 17:50Z — Reviews move onto machines that we already have
+
+- **The account's limit on running sessions refuses new ones** (three starts between 17:31Z and 17:44Z). So reviews run as agents: of PRs 11671, 11301 and 11677 on the orchestrator's box, of PR 11208 on another lane's.
+- **PR 11674 merged** (01217e5a5c8): a walk over marks asks a side as a pick, with no proof, which is the first half of the wider ring's price.
+- **Read and under review:** PR 11671 (a crossing's point over a box says what it promises), PR 11301 (a tangent arc's quarter turn; it lands after the touch, with the table of widths made again), PR 11208 (whether two straight edges meet is one question), PR 11677 (a bare bound never ends a leaf, and a claim leaves its answer on the record and not its margin's sign).
+- **The fate cut's touching end (P0):** one cause for 208 of 2,000 drawn lumps. The cut takes a kept edge as one chord or one held edge, where it runs along the division over a part or over several. Decided: the edge is walked as stretches, and the division's edge is split on the one side. It is built on the ring stack.
+- **The ring stack against main, merged tree:** 0 operations lost of 11,913 in the documents drawn, 147 gained; the named list of lost ones (holes 139, 195, 210, 759, tilt 1067, eight of wlong) goes into the body.
+- **The margin of a press fit is read in the read door**, by a third method there, and by no second reading at the site: it feeds no rule, and ERROR-DESIGN E12's text covers it.
