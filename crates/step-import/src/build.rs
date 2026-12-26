@@ -1237,7 +1237,7 @@ fn analytic_pair(
             ),
         }
     };
-    section().map_err(|refused| shared.ambiguous_beside(refused))
+    section().map_err(|refused| shared.or_parted(refused))
 }
 
 /// A closed-form curve that an edge's two walls may share, and how far the
@@ -1495,22 +1495,34 @@ impl<'a> SharedBeside<'a> {
         Err(unbuilt(file, id, what, lane))
     }
 
-    /// `refused`, the section's, or the file's own ambiguity where the edge
-    /// lies on a curve that the file's band leaves undecided and the run
-    /// reads the walls not to share. A miss proved of the file is said first.
-    fn ambiguous_beside(&self, refused: StepImportError) -> StepImportError {
+    /// `refused`, the section's, or what a curve that the edge lies on says
+    /// where the run reads the walls not to share it: the file's own
+    /// ambiguity, where its band leaves that undecided, or that two cones the
+    /// file reads on one axis are apart at the run's. A miss proved of the
+    /// file is said first.
+    fn or_parted(&self, refused: StepImportError) -> StepImportError {
         if is_printed_miss(&refused) {
             return refused;
         }
-        self.on
-            .iter()
-            .find_map(|candidate| match candidate.curve.read(self.file.band()) {
-                Err(geom_brep::CurveUnread::Undecided(source)) => {
-                    Some(ambiguous(self.id, &source, self.file))
-                }
-                _ => None,
-            })
-            .unwrap_or(refused)
+        let said = |candidate: &Candidate<'_>| match candidate.curve.read(self.file.band()) {
+            Err(geom_brep::CurveUnread::Undecided(source)) => {
+                Some(ambiguous(self.id, &source, self.file))
+            }
+            Ok(Some(_)) if candidate.curve.kind() == geom_brep::CurveKind::ConesCircle => {
+                Some(unbuilt(
+                    self.file,
+                    self.id,
+                    format!(
+                        "the circle that {} cross in is theirs at the file's band and not at \
+                         the run's",
+                        pair_names(self.walls.0, self.walls.1)
+                    ),
+                    crate::snap::UNCATALOGUED_LANE,
+                ))
+            }
+            _ => None,
+        };
+        self.on.iter().find_map(said).unwrap_or(refused)
     }
 }
 
@@ -4390,6 +4402,41 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    /// **Two cones that the file reads on one axis and the run reads apart are
+    /// told so**: their axes 40 ε apart, in a file 300 times less exact than
+    /// the run, with the edge printed on the circle they would cross in.
+    ///
+    /// Mutant: the section's own refusal left to stand.
+    #[test]
+    fn two_cones_on_one_axis_in_the_file_alone_are_told_the_run_parts_them() {
+        let tol = geom_core::Tol::witness();
+        let eps_band = geom_core::Band::linear(tol).unwrap();
+        let eps = eps_band.zero();
+        let file = FileBand::new(300.0 * eps, tol).unwrap();
+        let cone = |aside: f64, apex: f64| Surface::Cone {
+            frame: geom::Frame::new(
+                Point3::new(0.0, aside, apex),
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+            ),
+            slope: geom::ConeSlope::fixture_half_angle(0.25_f64.atan()),
+        };
+        let spec = arc_edge(0.0, 0.25);
+        let region = geom_brep::Reach::of_span(&spec.carrier, (spec.t0, spec.t1)).unwrap();
+        let extent = geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0));
+        let (one, other) = (cone(0.0, -1.0), cone(40.0 * eps, 1.0));
+        for walls in [(&one, &other), (&other, &one)] {
+            let mut unread = Unread::of(7, file);
+            let refused = analytic_pair(&spec, walls, &region, extent, eps_band, &mut unread);
+            assert!(
+                matches!(&refused, Err(StepImportError::NotYetSupported { what, .. })
+                    if what.contains("at the file's band and not at the run's")),
+                "{:?}",
+                refused.map(|chosen| chosen.description)
+            );
         }
     }
 
