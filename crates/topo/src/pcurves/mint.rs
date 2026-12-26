@@ -242,10 +242,10 @@ pub enum UndecidedPcurve {
 impl UndecidedPcurve {
     fn write(
         self,
-        f: &mut fmt::Formatter<'_>,
+        f: &mut core::fmt::Formatter<'_>,
         half_edge: HalfEdgeKey,
         cause: &Indeterminate,
-    ) -> fmt::Result {
+    ) -> core::fmt::Result {
         let (subject, ending) = match self {
             Self::Gap => (
                 format!("whether the pcurve of half-edge {half_edge} meets the one before it"),
