@@ -500,12 +500,17 @@ fn a_thin_skin_between_two_splines_finishes() {
         let sheet = Surface::Nurbs(std::sync::Arc::new(sheet));
         charts.push(Rechart::new(sheet, wall, sense));
     }
-    let mut specs = body
+    let carried = body
         .carried_redescriptions(&charts)
         .expect("the edges carry");
-    for (edge, spec) in &mut specs {
-        let [start, end] = corners(&body, *edge);
+    let mut specs = Vec::new();
+    for (edge, description) in carried {
+        let key = body.get_edge(edge).unwrap().curve;
+        let stored = body.get_curve_geom(key).and_then(|c| c.certified());
+        let mut spec = stored.unwrap().restated_as(description);
+        let [start, end] = corners(&body, edge);
         if stands_at(start, end) {
+            specs.push((edge, Redescription::KeepsCurve(spec.description)));
             continue;
         }
         let (knots, poles) = walls
@@ -527,6 +532,7 @@ fn a_thin_skin_between_two_splines_finishes() {
         };
         *selector =
             CurveSelector::Witness(spec.carrier.mid_point(spec.param_start, spec.param_end));
+        specs.push((edge, Redescription::TakesCurve(spec)));
     }
     body.set_face_surfaces_describing(charts, &specs, tol())
         .expect("the walls move");
