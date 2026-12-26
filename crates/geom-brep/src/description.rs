@@ -240,9 +240,11 @@ impl<T: geom_core::SpanLocate> CurveSelector<T> {
     /// split child, a join, a re-anchored end, a mapped carrier). A witness is re-pinned at the
     /// carrier's mid-parameter point, the point its certificate's
     /// mid-parameter pin reads. A structural selector is kept: its images
-    /// are functions of the carrier's own parameter, and its certificate
-    /// decides that the new interval still lies in each wall's row. Where
-    /// the parameter itself changed, [`CurveSelector::try_map_images`].
+    /// are functions of the carrier's own parameter, up to whole turns of
+    /// their charts, which a door that moved the interval settles with
+    /// [`crate::EdgeCurveSpec::placed`]; its certificate decides that the
+    /// interval still lies in each wall's row. Where the parameter itself
+    /// changed, [`CurveSelector::try_map_images`].
     #[must_use]
     pub fn repinned(&self, carrier: &geom::Curve3<T>, t0: T, t1: T) -> Self {
         match self {
