@@ -296,7 +296,7 @@ fn carried_of(
             geom_brep::SectionRead::Elsewhere(route) => panic!("{route:?}"),
         };
     assert_eq!(section.components().len(), count, "the section's loops");
-    let conic = section.components()[k].carrier().clone();
+    let conic = section.components()[k].carrier().curve().clone();
     (section, conic)
 }
 

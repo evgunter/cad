@@ -65,7 +65,7 @@
 //! Everything is comparison-free: `max` and `min` are the [`Real`]
 //! lattice operations.
 
-use geom::cover::{Around, BoxAxes, Core, Cover, ParamWindow, Pieced, Site, Uncovered};
+use geom::cover::{Around, BoxAxes, Core, Cover, Extent, ParamWindow, Pieced, Site, Uncovered};
 use geom::{Conic, Curve3, Ellipse, Line};
 use geom_core::UnitVec3;
 use geom_core::spline::SpanLocate;
@@ -506,7 +506,14 @@ impl<T: Real> ExtentBall<T> {
     /// section is read within.
     #[must_use]
     pub fn of_cover_within(cover: &Cover<T>, tolerance: T) -> Self {
-        let (center, radius) = cover.ball();
+        Self::of_extent_within(cover.extent(), tolerance)
+    }
+
+    /// [`Self::of_cover_within`] of a region held by its extent
+    /// ([`Cover::extent`]).
+    #[must_use]
+    pub fn of_extent_within(extent: Extent<T>, tolerance: T) -> Self {
+        let (center, radius) = extent.ball();
         Self::new(center, radius + tolerance)
     }
 
@@ -1407,37 +1414,6 @@ impl<T: geom_core::Decide> SideLength<T> {
         )
         .map(|d| d.sign)
     }
-
-    /// **The dimensionless `x` levered at the middle of a corner between
-    /// sides `a` and `b`**, its bounds' unit difference `chord` long:
-    /// `chord·ab/(a + b)`, the chord between the two bounds' points scaled
-    /// to the harmonic mean of their reaches, both lengths read together
-    /// at each bound ([`decide_at_levers`]); the middle leaves where `a`
-    /// does, and the gap between it and `other` is carried.
-    ///
-    /// # Errors
-    ///
-    /// As [`decide_at_lever`].
-    pub fn decide_middle<N: geom_core::Names>(
-        (a, b): (Self, Self),
-        chord: T,
-        other: Self,
-        names: (N, N),
-        x: T,
-        band: geom_core::Band,
-    ) -> Result<geom_core::Sign, N::Escalation> {
-        decide_at_levers(
-            names,
-            (a.bounds, b.bounds),
-            a.gap_to(other),
-            |la, lb| {
-                let (a, b) = (la.length(), lb.length());
-                geom_core::Margin::levered(x * chord * b / (a + b), la)
-            },
-            band,
-        )
-        .map(|d| d.sign)
-    }
 }
 
 impl<T: Real> From<EdgeReach<T>> for SideLength<T> {
@@ -1586,9 +1562,8 @@ pub fn decide_at_lever_off<N: geom_core::Names, T: geom_core::Decide>(
 /// two that differ refused as their straddle under `straddle_name`
 /// (`geom_core::k_stats::straddle`). The door of one lever read at both
 /// bounds under a caller's rule ([`decide_at_lever_off`] with the gap
-/// rule, `topo::link::metric` with the link's slack rule); it and the two
-/// levers read together ([`decide_at_levers`]) agree through one private
-/// `agreed`.
+/// rule, `topo::link::metric` with the link's slack rule); its readings
+/// agree through one private `agreed`.
 ///
 /// # Errors
 ///
@@ -1790,34 +1765,6 @@ fn read_off<N: geom_core::Names, T: geom_core::Decide>(
     match gap {
         None => decide_reported(names.0, m, band),
         Some(gap) => decide_across_served([names.0, names.1], m.value(), gap, band),
-    }
-}
-
-/// [`decide_at_lever`] of a reading set by two lengths at once, each
-/// known exactly or from both sides: read once where both are exact,
-/// else at the two bounds from below together and at the two from
-/// above together, a verdict only where they agree; a `gap` carried as
-/// [`decide_at_lever_off`] carries it.
-///
-/// # Errors
-///
-/// As [`decide_at_lever`].
-pub fn decide_at_levers<N: geom_core::Names, T: geom_core::Decide>(
-    names: (N, N),
-    (a, b): (LeverBounds<T>, LeverBounds<T>),
-    gap: Option<T>,
-    margin: impl Fn(Lever<T>, Lever<T>) -> geom_core::Margin<T>,
-    band: geom_core::Band,
-) -> Result<geom_core::Decided, N::Escalation> {
-    let read = |m| read_off(names, m, gap, band);
-    match (a, b) {
-        (LeverBounds::Exact(a), LeverBounds::Exact(b)) => read(margin(a, b)),
-        _ => agreed(
-            names.1,
-            read(margin(a.below(), b.below()))?,
-            read(margin(a.above(), b.above()))?,
-            band,
-        ),
     }
 }
 

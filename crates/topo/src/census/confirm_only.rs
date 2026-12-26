@@ -236,6 +236,8 @@ fn reading(finding: &ValidationError) -> Reading {
                 | Region::CarrierTilt
                 // The body's own state is wrong: a kernel defect.
                 | Region::Corrupt
+                // A face inside-out: a kernel defect, which check 6 refuses.
+                | Region::SenseInverted { .. }
                 // A face with no surface yet: a body mid-construction,
                 // which tier 3 has refused before any record is read.
                 | Region::PendingFace { .. }
@@ -252,6 +254,7 @@ fn reading(finding: &ValidationError) -> Reading {
                 | Region::ArmUnbounded { .. }
                 | Region::SeamBranch { .. }
                 | Region::LoopWinds { .. }
+                | Region::RestOfSurface { .. }
                 | Region::PeriodFold
                 | Region::DegenerateLoop { .. }
                 // A face with no outline is a skeleton, not a body at
@@ -335,6 +338,7 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::SplineSideUnread { .. }
         | ValidationError::SeamRegionOvercovered { .. }
         | ValidationError::SeamRegionCoverUnresolved { .. }
+        | ValidationError::TorusFaceOutsideItsLoops { .. }
         | ValidationError::ChartSingularityNotAVertex { .. }
         | ValidationError::ChartSingularityUndecided { .. }
         | ValidationError::WrapTipOffChartSingularity { .. }

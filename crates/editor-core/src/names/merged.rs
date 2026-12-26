@@ -31,13 +31,14 @@ pub(crate) const NESTED_MERGED: &str =
 
 /// One descent wrapper a set-holding name is read through: the `From`
 /// an operation carries an input's entity in by, with the read it
-/// names, and the shell's `Inner` (a cavity twin). A face carried
+/// names, a copy's mark, and the shell's `Inner` (a cavity twin). A face carried
 /// through any of them untouched is still that face, and a twin of a
 /// set is the set of the twins, so its set is read through them and
 /// each constituent re-wrapped by the same chain.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Wrap {
     From(crate::VarId),
+    Copy,
     Inner,
 }
 
@@ -55,6 +56,7 @@ impl Wrap {
             node,
             path: vec![match self {
                 Self::From(read) => RoleSeg::From { read, of: inner },
+                Self::Copy => RoleSeg::Copy(inner),
                 Self::Inner => RoleSeg::Inner(inner),
             }],
         }
@@ -66,6 +68,7 @@ impl Wrap {
 fn peel(name: &StableName) -> Option<(Wrap, &StableName)> {
     match name.path.as_slice() {
         [RoleSeg::From { read, of }] => Some((Wrap::From(*read), of)),
+        [RoleSeg::Copy(of)] => Some((Wrap::Copy, of)),
         [RoleSeg::Inner(inner)] => Some((Wrap::Inner, inner)),
         _ => None,
     }

@@ -996,8 +996,8 @@ mod kernel {
         pub(super) const DRAFT_ERROR: DraftError = [
             Band, NoWalls, WallStale, WallRepeated, NotPlanar, NeighbourNotPlanar, Angle,
             ParallelToNeutral, PivotMissesWall, FacesPull, TooSteep, MeetsNeutral, WallInPart,
-            Corner, SweptPast, Interfere, Passes, InterferenceUncertified, BoundaryUnread, PassUnread,
-            RecordedTouch, SharedPoint, Undecided, Restate, Carry, NotValid,
+            Corner, SweptPast, Interfere, Passes, PassEachOther, InterferenceUncertified,
+            BoundaryUnread, PassUnread, RecordedTouch, SharedPoint, Undecided, Restate, Carry, NotValid,
         ];
     }
 
@@ -1296,6 +1296,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 | D::SweptPast { .. }
                 | D::Interfere { .. }
                 | D::Passes { .. }
+                | D::PassEachOther { .. }
                 | D::InterferenceUncertified { .. }
                 | D::BoundaryUnread { .. }
                 | D::PassUnread { .. }
@@ -2171,7 +2172,9 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
         row(
             "PoseDegenerate",
             NodeErrorKind::PoseDegenerate {
-                construction: editor_core::pose::PoseConstruction::Meet,
+                construction: editor_core::pose::PoseConstruction::Cut {
+                    cut: editor_core::pose::CutOf::PlaneByPlane,
+                },
             },
         ),
         row(
@@ -4713,6 +4716,59 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::UnbuiltEnd(UnbuiltEnd::FootInsideAFace { vertex }),
         ),
         (
+            "UnbuiltEnd(BandsApart)",
+            E::UnbuiltEnd(UnbuiltEnd::BandsApart {
+                vertex,
+                below: 0.5,
+                margin: decided(
+                    sweep::blend::BlendDecision::TurnTrims.erased(),
+                    -1e-3,
+                    Sign::Negative,
+                ),
+            }),
+        ),
+        (
+            "UnbuiltEnd(NearlyTangent)",
+            E::UnbuiltEnd(UnbuiltEnd::NearlyTangent { vertex }),
+        ),
+        (
+            "UnbuiltEnd(SeamUnread, fillet)",
+            E::UnbuiltEnd(UnbuiltEnd::SeamUnread {
+                vertex,
+                kind: sweep::blend::BlendKind::Fillet,
+            }),
+        ),
+        (
+            "UnbuiltEnd(SeamUnread, chamfer)",
+            E::UnbuiltEnd(UnbuiltEnd::SeamUnread {
+                vertex,
+                kind: sweep::blend::BlendKind::Chamfer,
+            }),
+        ),
+        (
+            "UnbuiltEnd(WallsLeanApart)",
+            E::UnbuiltEnd(UnbuiltEnd::WallsLeanApart {
+                vertex,
+                margin: decided(
+                    sweep::blend::BlendDecision::TurnWallsLean.erased(),
+                    1e-3,
+                    Sign::Positive,
+                ),
+            }),
+        ),
+        (
+            "UnbuiltEnd(FaceCloses)",
+            E::UnbuiltEnd(UnbuiltEnd::FaceCloses {
+                edge,
+                below: 0.5,
+                margin: decided(
+                    sweep::blend::BlendDecision::FaceTrims.erased(),
+                    -1e-3,
+                    Sign::Negative,
+                ),
+            }),
+        ),
+        (
             "UnbuiltEnd(FeetCross)",
             E::UnbuiltEnd(UnbuiltEnd::FeetCross {
                 edge,
@@ -6981,6 +7037,7 @@ fn mate() -> Vec<(String, NodeErrorKind)> {
             M::Overconstrained {
                 placement: n(7),
                 constraints: vec![c(8), c(9)],
+                finer: None,
                 free: 0,
             },
         ),
@@ -7334,6 +7391,7 @@ fn draft() -> Vec<(String, NodeErrorKind)> {
                     feature: other,
                 },
             ),
+            ("PassEachOther", D::PassEachOther { shell: wall, other }),
             (
                 "InterferenceUncertified",
                 D::InterferenceUncertified {

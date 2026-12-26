@@ -20,7 +20,7 @@ split by the plane through the middle of its axis that leans 45° to it
 > exactly one piece of the edge it crosses
 
 The split itself is sound, and nobody can get either half. Raised by
-`split_sense` in `crates/editor-core/src/names/emit_topo.rs`. Not traced:
+`crossing_sense` in `crates/editor-core/src/names/emit_topo.rs`. Not traced:
 which vertex, and whether it holds no piece or two. Two such collars
 stacked, split on a slant through their joint, build and are named on the
 branch. Eight of those poses were refused there for a while, because a join

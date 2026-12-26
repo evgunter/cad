@@ -94,3 +94,12 @@ document holds a datum, P3 M (a node kind no corpus row reads).
 - **Main's reds in those runs:** three slow rows and the tour's impeller, filed on GREEN (`main-red-three-slow-fast-set-rows-and-the-impellers-digest-on-12-24`). The slow set named a renamed `editor-core` row, which reds `test (app)`; main has the new name since.
 - 2026-12-25 — **From SMOOTH, a crossing on this program's ground:** `smooth/recourses` rewords every path refusal that spelled a builder call, so that each says the act and the step's name ("continue smoothly (`tangent`)") on every door. The tests that pinned the old wording move with it, in `crates/profile/tests` and `editor-core`'s refusal census, which also drops two `FILED` entries.
 - 2026-12-25 — **From BOXFINISH, a crossing on this program's ground:** `boxfinish/an-l-whose-inner-wall-moves-is-read` adds `crates/editor-core/tests/a_sketch_whose_walls_draw_level_certifies_over_a_box.rs`, and re-pins the rows that counted a pair of segments' readings (`docm9_range`'s among them), since the record now holds the pair's answer alone. (an-l-whose-inner-wall lane)
+
+## 2026-12-25: the daily check, 18:23Z
+
+- **Nightly 51731502766** (main `977a256b55`): night 3 of 3, and the two P1 rows on its legs close. `full suite coverage` was red with every test reported; it now passes over nextest's setup script.
+- **The gate's wait** reads 16.3 minutes at the median (p90 26.1, 145 runs) from 00:30Z to 18:25Z, a quiet day. The three P0 rows wait for the nightly of 12-26, the first whose 24 hours all follow the label.
+- **Taken as the day's test improvement:** the nightly's `all-features` suite, whose build has lost its runner on every night with a log since 12-15 (GREEN's row, closed here). Letter **S**, tier **single, FULL**: it moves the shared build's step, and a mistake there costs a night. Review (PR 11196): approve with fixes, all taken. `memory.high` goes from both builds (`the-nightly-builds-memory-high-can-stall-it-short-of-its-kill`).
+- The other nightly reds have rows: GREEN's on the font readers' doc link and the wasm32 check, CIW's on the square gate's self-test. The code-quality scan of 12-25 filed 18 P3 rows here.
+- CIW is `active`, with nothing for this session.
+- **Main's reds in PR 11196's run:** a Python row and a slow `sweep` row, filed on GREEN (`main-red-a-python-row-reads-conformal-patch-and-a-donut-row-is-slow-on-12-25`); the impeller's digest and two `sweep` rows at 1e-6 have rows already.

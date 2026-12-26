@@ -699,16 +699,15 @@ fn a_resolve_row_names_the_slot_that_failed() {
 }
 
 /// **A strand row names the node the edit deleted**: a face painted at
-/// a Subtract's output, carried through its A — so its words say the
-/// block's end cap — and then the Subtract deleted. The row says the
-/// Subtract, which minted the name, not only the block its words say.
+/// a Subtract's output that its tool left, so its words say the tool's
+/// own face, and then the Subtract deleted. The row says the Subtract,
+/// which minted the name, not only the tool its words say.
 #[test]
 fn a_strand_row_names_the_node_the_delete_took() {
     use editor_core::{DocEdit, appearance::Attr, appearance::Rgba8, apply};
     let mut r = Recorder::new();
-    let (block, cut) = block_and_cut(&mut r);
+    let (_, cut) = block_and_cut(&mut r);
     let doc = r.doc;
-    let from_read = fixture::out(&doc, block);
     let ev = fixture::run(&doc, &EvalOptions::default());
     let painted = ev
         .table_at(cut)
@@ -717,12 +716,10 @@ fn a_strand_row_names_the_node_the_delete_took() {
         .map(|(n, _)| n.clone())
         .find(|n| {
             n.kind == EntityKind::Face
-                && matches!(
-                    n.path.as_slice(),
-                    [RoleSeg::From { read, .. }] if *read == from_read
-                )
+                && n.node == cut
+                && matches!(n.path.as_slice(), [RoleSeg::From { .. }])
         })
-        .expect("a face carried through A");
+        .expect("a face the tool left");
     let tol = fixture::tol();
     let doc = apply(
         &doc,

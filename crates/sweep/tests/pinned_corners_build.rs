@@ -488,7 +488,7 @@ fn an_edge_along_a_side_one_ulp_wide_refuses_at_the_attach_gate() {
         q,
         geom_brep::EdgeCurveSpec {
             description: geom_brep::EdgeDescriptionSpec::iso(chart, 0.0, 0.0, 1.0, 0.0, 1.0),
-            carrier: geom::Curve3::Nurbs(std::sync::Arc::new(side)),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(side))),
             param_start: 0.0,
             param_end: 1.0,
         },

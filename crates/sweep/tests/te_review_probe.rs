@@ -21,18 +21,18 @@ use sweep::test_support::{ball_poled, corners, extruded, revolved_about_y, sketc
 use topo::te_probe::{self as te};
 use topo::{AtRestBody, Body, BooleanResult, Built, FinishedBody};
 
-type B = AtRestBody<f64>;
-fn tol() -> Tol {
+pub type B = AtRestBody<f64>;
+pub fn tol() -> Tol {
     Tol::witness()
 }
 fn done(b: Body<f64>) -> B {
     topo::finish(Built::of(b), tol()).unwrap()
 }
-fn bx(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> B {
+pub fn bx(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> B {
     done(sweep::test_support::brick::<f64>(x, y, z, tol()))
 }
 /// Cylinder along axis `ax` (0,1,2) from `s0` to `s1`, centre `c` in the two other coordinates (cyclic).
-fn cyl(ax: usize, c: (f64, f64), r: f64, (s0, s1): (f64, f64), seam: f64) -> B {
+pub fn cyl(ax: usize, c: (f64, f64), r: f64, (s0, s1): (f64, f64), seam: f64) -> B {
     let e = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()];
     let o = Point3::origin() + e[ax] * s0;
     let plane = sketch_from_axes(o, e[(ax + 1) % 3], e[(ax + 2) % 3], tol());
@@ -137,7 +137,7 @@ fn run<R>(
         }
     }
 }
-fn body(r: Result<BooleanResult<f64>, topo::BooleanError>) -> Result<B, String> {
+pub fn body(r: Result<BooleanResult<f64>, topo::BooleanError>) -> Result<B, String> {
     match r {
         Ok(BooleanResult::Body(b)) => Ok(b.body.clone()),
         Ok(_) => Err("empty".into()),
@@ -207,22 +207,22 @@ fn after(t: &mut Tally, what: &str, u: &B) {
     });
 }
 
-fn seed() -> u64 {
+pub fn seed() -> u64 {
     std::env::var("TE_SEED")
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(1)
 }
-struct Rng(u64);
+pub struct Rng(pub u64);
 impl Rng {
-    fn n(&mut self) -> u64 {
+    pub fn n(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e3779b97f4a7c15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
         z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
         z ^ (z >> 31)
     }
-    fn of<T: Copy>(&mut self, xs: &[T]) -> T {
+    pub fn of<T: Copy>(&mut self, xs: &[T]) -> T {
         xs[(self.n() % xs.len() as u64) as usize]
     }
     fn span(&mut self, xs: &[f64]) -> (f64, f64) {
@@ -625,7 +625,7 @@ fn blends(t: &mut Tally, what: &str, u: &B) {
     }
 }
 
-fn prism(loops: Vec<Vec<(Point2<f64>, f64)>>) -> Option<B> {
+pub fn prism(loops: Vec<Vec<(Point2<f64>, f64)>>) -> Option<B> {
     catch_unwind(AssertUnwindSafe(|| {
         let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, -0.3));
         done(extruded(
