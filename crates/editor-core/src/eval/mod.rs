@@ -11589,7 +11589,6 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         // 65 was a part past a listed strut's, retired for `Between`.
         S::Between => 67,
         S::AtFacing => 68,
-        S::Turn => 69,
         S::Leg => 63,
         S::LegJoint => 64,
         S::Band => 7,
@@ -11622,6 +11621,7 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::HostFoot => 59,
         S::ConventionalVertex => 60,
         S::Copy => 69,
+        S::Turn => 70,
         S::BandFace => 34,
         S::BandTrim => 35,
         S::BandFoot => 36,

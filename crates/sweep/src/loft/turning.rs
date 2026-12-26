@@ -65,16 +65,16 @@ struct Sections<'a, T: Real> {
 
 /// Why a loft's edges were not ended where their faces turn.
 struct Unparted {
-    error: LoftError,
+    error: Box<LoftError>,
     /// The matches in order that may build where the one that folds does
     /// not ([`Sections::shifts`]), the likeliest first.
     shifts: Vec<usize>,
 }
 
 impl Unparted {
-    const fn of(error: LoftError) -> Self {
+    fn of(error: LoftError) -> Self {
         Self {
-            error,
+            error: Box::new(error),
             shifts: Vec::new(),
         }
     }
@@ -108,7 +108,7 @@ pub(super) fn parted_or_offer<T: Decide + topo::AtRestPolicy>(
         loop_index,
         join,
         ..
-    })) = &mut error
+    })) = &mut *error
         && offers
     {
         let builds = |shift: &usize| {
@@ -119,7 +119,7 @@ pub(super) fn parted_or_offer<T: Decide + topo::AtRestPolicy>(
         };
         *join = shifts.into_iter().find(builds);
     }
-    Err(error)
+    Err(*error)
 }
 
 /// **A match in order, but that loop `l` past section `near` is counted
@@ -266,15 +266,16 @@ impl<T: Decide> Sections<'_, T> {
                 // match changes.
                 let matched = !matches!(at, WallsMeet::Cap { .. });
                 let opposed = matched.then(|| self.opposed(pair, place)).flatten();
+                let fold = LoftError::Skin(SkinError::Match(MatchError::WallsFold {
+                    sections: [pair, pair + 1],
+                    loop_index,
+                    at,
+                    pinched: kind == geom_brep::ChangeKind::Pinch,
+                    opposed: opposed.map(|(sides, _)| sides),
+                    join: None,
+                }));
                 return Unparted {
-                    error: LoftError::Skin(SkinError::Match(MatchError::WallsFold {
-                        sections: [pair, pair + 1],
-                        loop_index,
-                        at,
-                        pinched: kind == geom_brep::ChangeKind::Pinch,
-                        opposed: opposed.map(|(sides, _)| sides),
-                        join: None,
-                    })),
+                    error: Box::new(fold),
                     shifts: if matched {
                         self.shifts(pair, loop_index)
                     } else {
