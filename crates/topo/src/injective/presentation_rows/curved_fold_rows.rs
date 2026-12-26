@@ -71,10 +71,12 @@ fn next_edge(lift: f64, lift_near: f64) -> Rim {
 /// The cell about the vertex every row reads.
 const CELL: ((f64, f64), (f64, f64)) = ((0.98, 1.02), (-0.02, 0.02));
 
-/// The presented rectangle's `v` range, whether its curve is read past
-/// nothing (no `past`, no `run`), and its `u` range; or why the cell is not
-/// presented.
-fn read(b: &Boundary) -> Result<((f64, f64), bool, (f64, f64)), Unpresented> {
+/// A presented rectangle's `v` range, whether its curve is read past nothing
+/// (no `past`, no `run`), and its `u` range.
+type Folded = ((f64, f64), bool, (f64, f64));
+
+/// The cell about the vertex as [`Folded`], or why it is not presented.
+fn read(b: &Boundary) -> Result<Folded, Unpresented> {
     at_spline_corner(b, CELL.0, CELL.1, |p| {
         let p = p?;
         let Presentation::Of(q) = &p else {
