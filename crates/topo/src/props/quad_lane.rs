@@ -2393,6 +2393,8 @@ pub(super) fn torus_cover<T: Decide + geom_core::CertifiedBounds>(
 /// closed form run again at the interval scalar over the stored geometry
 /// ([`closed_form`]). `None` where the closed form does not read the face,
 /// which is then the lane's to enter.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 fn torus_claim<T: Decide + geom_core::CertifiedBounds>(
     body: &Body<T>,
     surface: &Surface<T>,
@@ -2430,8 +2432,9 @@ fn torus_claim<T: Decide + geom_core::CertifiedBounds>(
             run.iter()
                 .map(|e| {
                     let e = certified_edge(e);
-                    let length = e.carrier.conic()?.speed_hi() * geom_core::Real::abs(e.t1 - e.t0);
-                    Some(geom_core::interval::certified_hi(length))
+                    let length = e.carrier.conic()?.speed_hi() * (e.t1 - e.t0);
+                    let hi = geom_core::interval::certified_hi;
+                    Some(hi(length).max(hi(-length)))
                 })
                 .collect::<Option<_>>()
         })
