@@ -2,12 +2,12 @@
 id: a-spheroid-writes-exact-step-as-a-surface-of-revolution
 kind: unit
 title: A spheroid face writes exact STEP: SURFACE_OF_REVOLUTION over an ELLIPSE
-status: parked
+status: dispatched
+branch: ovoid/spheroid-step
 opened: 2026-11-22
 priority: P0
 cost: E
 parent: an-ovoid-cannot-be-authored
-blocked_on: [the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis]
 ---
 
 
@@ -45,3 +45,5 @@ spheroid does not read back. That is EXCH's
   the standard. Difficulty **S**.
 
 - 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.
+
+- 2026-12-26 — **It does not wait for the revolve.** Its bodies are a sphere's stretched by test support (`topo::test_support::stretched_along`), as the tessellation's were. The revolve's own bodies go to `a-spheroid-face-is-read-by-every-reader-at-rest`, which lands last.

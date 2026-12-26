@@ -78,13 +78,16 @@ fn mate(a: f64, y0: f64, h: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let (doc, section) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.3, 0.0])),
-                ProgramStep::LineTo(to(0.6, 0.0)),
-                ProgramStep::LineTo(to(0.6, 1.0)),
-                ProgramStep::LineTo(to(0.3, 1.0)),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::At(len2([0.3, 0.0])),
+                    ProgramStep::LineTo(to(0.6, 0.0)),
+                    ProgramStep::LineTo(to(0.6, 1.0)),
+                    ProgramStep::LineTo(to(0.3, 1.0)),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -96,10 +99,13 @@ fn mate(a: f64, y0: f64, h: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let (doc, disc) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
-                radius: len(0.3),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(0.0), len(0.0)],
+                    radius: len(0.3),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
