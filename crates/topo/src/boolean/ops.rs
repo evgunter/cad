@@ -178,8 +178,6 @@ geom_core::decisions! {
         SphereCutOrder,
         /// A point is at the pole.
         SphereCutPole,
-        /// Which of two places on an arc is first.
-        SphereCutSpan,
         /// Two minted vertices are at one point.
         CarriedMintedMeeting,
         /// A point is at a vertex of the other body, or two pierces of
@@ -204,8 +202,7 @@ impl super::refusal_routes::OneQuestion for BooleanOpsRead {
             | Self::SphereCutVertex
             | Self::SphereCutArcSeam
             | Self::SphereCutOrder
-            | Self::SphereCutPole
-            | Self::SphereCutSpan => BooleanDecision::Sphere(SphereQuestion::CutIn),
+            | Self::SphereCutPole => BooleanDecision::Sphere(SphereQuestion::CutIn),
         }
     }
 }
@@ -9379,6 +9376,8 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 unreachable!("a sphere has meridians: {refused:?}")
             }
         };
+        // The plane each arc is read across, which a crossing is stored on.
+        let meridian_surface = meridian.plane_surface();
         // A point of the half-meridian by its coordinates across and
         // along the axis, `r·(cos φ, sin φ)`.
         let latitude = |p: Point3<T>| (h.dot(p - cut.center), axis.dot(p - cut.center));
@@ -9588,9 +9587,9 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             /// (`BooleanOpsRead::SphereCutPole`).
             pole: bool,
             vertex: Option<VertexKey>,
-            /// The arc, the root's parameter, whether the parameter
-            /// rises along the arc's edge, and the arc's radius.
-            split: Option<(EdgeKey, T, bool, T)>,
+            /// The arc, the hit's parameter as the body stores it, and its
+            /// place among the arc's crossings of the plane, ascending.
+            split: Option<(EdgeKey, T, usize)>,
         }
         let mut hits: Vec<Hit<T>> = Vec::new();
         // A point loop on the meridian would be a hit no arc reads.
@@ -9610,10 +9609,6 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 };
                 let (t0, t1) = curve.params();
                 let carrier = curve.carrier();
-                let &geom::Curve3::Circle(conic_k) = carrier else {
-                    return Err(refuse("a boundary edge of the sphere face is not a circle"));
-                };
-                let cr = conic_k.radius();
                 let uncertified = || {
                     refuse(
                         "a boundary arc of the sphere face meets the cut's meridian plane where \
@@ -9700,13 +9695,16 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                             .find_map(|w| w.why.diag())
                             .map_or_else(uncertified, esc));
                     }
+                    // The table reads every edge across a meridian's plane
+                    // but a spiric, which lies on no sphere.
                     Err(
                         geom_brep::curve_pair::on_surface::AcrossRefusal::NoPlane
                         | geom_brep::curve_pair::on_surface::AcrossRefusal::AgainstTheTable,
                     ) => {
-                        unreachable!(
-                            "the table reads a circle edge across a sphere meridian's plane"
-                        )
+                        return Err(refuse(
+                            "a boundary edge of the sphere face is of a kind that lies on no \
+                             sphere",
+                        ));
                     }
                     // Every piece inherits the cut face's record (the
                     // `mef` below): a piece on another is a fault here.
@@ -9718,47 +9716,51 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                          face's: the piece's {edge:?}, the face's {curve:?}"
                     ),
                 };
-                let rising = sign_as(
-                    BooleanOpsRead::SphereCutSpan,
-                    Margin::metered(t1 - t0, geom_core::InfSpeed::new(cr)),
-                )? == Sign::Positive;
-                for meeting in roots {
-                    // A circle against a plane is a closed form: solved.
-                    let Some((t, p)) = meeting.place.solved() else {
-                        return Err(corrupt(
-                            "cut-in: a boundary arc's crossing of the cut's meridian plane \
-                             is no closed form",
-                        ));
+                let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
+                for (rank, meeting) in roots.into_iter().enumerate() {
+                    // The hit as the cut splits the arc there: a root through
+                    // the storing door, and an end's meeting at that end.
+                    let end = meeting.on_span.end();
+                    let hit = match end {
+                        Some(end) => geom_brep::curve_face::Stored::at_end(&span, end),
+                        None => meeting
+                            .place
+                            .stored(&span, &meridian_surface, band)
+                            .map_err(|why| {
+                                if let Some(what) = why.fault() {
+                                    return corrupt(what);
+                                }
+                                why.diag().map_or_else(uncertified, esc)
+                            })?,
                     };
-                    // A meeting an end holds by its run is at that end.
-                    let p = match meeting.on_span {
-                        geom_brep::curve_face::OnSpan::Joined { end, .. } => {
-                            carrier.eval(match end {
-                                geom_brep::curve_pair::SpanEnd::Start => t0,
-                                geom_brep::curve_pair::SpanEnd::Stop => t1,
-                            })
-                        }
-                        geom_brep::curve_face::OnSpan::Inside
-                        | geom_brep::curve_face::OnSpan::End(_) => p,
+                    let (t, p, candidates) = hit.into_parts();
+                    // How far along the arc the crossing may stand from `p`.
+                    // The pole and the half are read for all of that. The
+                    // hit's height against the section and against another
+                    // hit is read at `p`: no other arc and no section
+                    // crosses this one, so the crossing is on the side of
+                    // them that `p` is.
+                    let reach = match candidates {
+                        geom_brep::curve_face::Candidates::Model => None,
+                        geom_brep::curve_face::Candidates::Within(bound) => bound.along(),
                     };
-                    let (theta, at_end) = match meeting.on_span {
-                        geom_brep::curve_face::OnSpan::Inside => (t, false),
-                        geom_brep::curve_face::OnSpan::End(_)
-                        | geom_brep::curve_face::OnSpan::Joined { .. } => (t0, true),
-                    };
-                    let at_pole = sign_as(
+                    let at_pole = geom_core::solved::decide_lengthened(
                         BooleanOpsRead::SphereCutPole,
                         Margin::of(axis.cross(p - cut.center).norm()),
-                    )? == Sign::Zero;
+                        reach,
+                        band,
+                    )?
+                    .sign
+                        == Sign::Zero;
                     if !at_pole
                         && meridian
-                            .section_of(p, None, InteriorCutRead::Half, band)
+                            .section_of(p, reach, InteriorCutRead::Half, band)
                             .map_err(esc)?
                             != Sign::Positive
                     {
                         continue;
                     }
-                    let vertex = if at_end {
+                    let vertex = if end.is_some() {
                         let start = hd.start;
                         let end = proven(&body.half_edges, hd.next, EntityId::HalfEdge).start;
                         let at = |v| {
@@ -9782,7 +9784,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                         s: latitude(p),
                         pole: at_pole,
                         vertex,
-                        split: vertex.is_none().then_some((edge, theta, rising, cr)),
+                        split: vertex.is_none().then_some((edge, t, rank)),
                     });
                 }
             }
@@ -9858,11 +9860,10 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         let (over_split, over_vertex) = (over.split, over.vertex);
         let mut arc_splits = Vec::new();
         let mut end =
-            |split: Option<(EdgeKey, T, bool, T)>, vertex: Option<VertexKey>| match (split, vertex)
-            {
+            |split: Option<(EdgeKey, T, usize)>, vertex: Option<VertexKey>| match (split, vertex) {
                 (_, Some(v)) => Ok(v),
-                (Some((edge, theta, _, _)), None) => {
-                    let created = body.split_edge(edge, theta, tol)?;
+                (Some((edge, t, _)), None) => {
+                    let created = body.split_edge(edge, t, tol)?;
                     arc_splits.push((created.vertex, created.new_edge, edge));
                     Ok(created.vertex)
                 }
@@ -9874,13 +9875,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         // first child, so the end farther along the arc's parameter is
         // split first and the nearer one still lies on the key.
         let below_first = match (below_split, over_split) {
-            (Some((e1, lo, rising, arm)), Some((e2, hi, _, _))) if e1 == e2 => {
-                let along = if rising { lo - hi } else { hi - lo };
-                sign_as(
-                    BooleanOpsRead::SphereCutSpan,
-                    Margin::metered(along, geom_core::InfSpeed::new(arm)),
-                )? == Sign::Positive
-            }
+            (Some((e1, _, lo)), Some((e2, _, hi))) if e1 == e2 => lo > hi,
             _ => true,
         };
         let (v_lo, v_hi) = if below_first {

@@ -4228,7 +4228,6 @@ pub(in crate::boolean) mod tests {
             (R::SphereCutArcSeam, sphere(SphereQuestion::CutIn)),
             (R::SphereCutOrder, sphere(SphereQuestion::CutIn)),
             (R::SphereCutPole, sphere(SphereQuestion::CutIn)),
-            (R::SphereCutSpan, sphere(SphereQuestion::CutIn)),
         ] {
             let escalation =
                 crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
