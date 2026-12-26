@@ -88,7 +88,7 @@
 //! Module kind: **vocabulary** (`crates/viewer/README.md`, Module
 //! boundaries). It names no driver type and no `app`-only crate.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use editor_core::At;
 use editor_core::names::{CarriedAs, SegOrigin, origin};
@@ -2520,7 +2520,7 @@ pub fn step_focus(
     let mut unread = 0;
     for &id in &built {
         let read = index.name_of(id).ok().zip(index.ids().key_of(id));
-        match read.and_then(|(name, patch)| {
+        match read.and_then(|(name, _)| {
             attribute(name).minted_by()?;
             swept_by(name, edited.step)
         }) {

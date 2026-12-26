@@ -101,14 +101,7 @@ fn target_world(
     let Some(Node::InstantiatePart { doc_ref, .. }) = doc.node(instance) else {
         panic!("the member stands on an instance");
     };
-    let face = fixture::in_the_part(instance, &face.into_name())
-        .expect("the instance marks its copy's faces")
-        .clone();
-    let pose = part_face_pose(
-        o,
-        doc_ref,
-        &editor_core::FaceName::new(face).expect("a face"),
-    );
+    let pose = part_face_pose(o, doc_ref, &face);
     let placed = solve(doc, o, Tol::witness())
         .placement(doc, instance)
         .expect("the member is placed")
@@ -539,15 +532,10 @@ fn a_mate_on_a_family_member_reads_the_masters_face_at_the_member() {
     let master = editor_core::head_face(&doc, b).expect("the strip");
     assert_eq!(
         master.clone().into_name(),
-        p.top_upper_cap(leg).marked(),
-        "the master's own row, as the leg's copy names it"
+        fixture::resolver::in_world(p.top_body, CapEnd::End),
+        "the master's own row, as the part's world names it"
     );
-    let own = fixture::resolver::in_world(p.top_body, CapEnd::End);
-    let pose = part_face_pose(
-        &o,
-        &p.top,
-        &editor_core::FaceName::new(own).expect("a face"),
-    );
+    let pose = part_face_pose(&o, &p.top, &master);
     let placed = solve(&doc, &o, Tol::witness())
         .placement(&doc, mover)
         .expect("the mover is placed");

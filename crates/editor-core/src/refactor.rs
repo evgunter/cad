@@ -136,8 +136,8 @@
 //!
 //! Split rewrites every remainder-side reference to a cut entity —
 //! fillet selections, frame faces, appearance keys — from its local
-//! name to the name the part's product spells it by, which the new
-//! instance's copy carries verbatim: the name the cut world placement's
+//! name to the name the part's product spells it by, under the new
+//! instance's mark: the name the cut world placement's
 //! copy carries, keyed by that copy's read (`From { read, of }` at the
 //! product's `⊔`) where the part has several world copies (a recorded
 //! [`DocEdit::Rebind`] per name), which is exactly how "every stable

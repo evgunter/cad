@@ -726,8 +726,10 @@ struct Scope<'a> {
 /// ([`Speaker::at`], [`Speaker::through`], [`Speaker::here`],
 /// [`Speaker::unread`]): the only one that says a name
 /// ([`SiteSpeaker::name`]), so whoever says one states where it was read,
-/// or that it was read nowhere. The ids of a part's name can be this
-/// document's too, and the place is what tells whose it is ([`Placed`]).
+/// or that it was read nowhere. The words do not turn on the place: the
+/// name itself says which of its levels are a part's (names README, N1).
+/// The type goes with
+/// `work/refs/a-speaker-is-told-where-a-name-is-read-and-nothing-asks.md`.
 #[derive(Clone, Copy)]
 pub struct SiteSpeaker<'a> {
     by: Speaker<'a>,
@@ -751,7 +753,7 @@ enum Site {
     Lost,
     /// Nowhere.
     Unread,
-    /// Nowhere yet: a door says the name by the mint log.
+    /// Nowhere yet: a door says it of an edit it judges.
     Minted,
 }
 
@@ -2212,9 +2214,7 @@ impl<'a> Speaker<'a> {
         self.formula(&written)
     }
 
-    /// **This speaker, saying the names read at the node `site`**: a
-    /// part's entity as the copy of the instance it came in through
-    /// ([`crate::LeafRole`]).
+    /// **This speaker, saying the names read at the node `site`**.
     #[must_use]
     pub fn at(self, site: RecipeNodeId) -> SiteSpeaker<'a> {
         SiteSpeaker {
@@ -2223,9 +2223,7 @@ impl<'a> Speaker<'a> {
         }
     }
 
-    /// [`Self::at`] the operation the variable `read` depends on; where
-    /// nothing at hand holds the variable, what was read through it is of
-    /// nobody known.
+    /// [`Self::at`] the operation the variable `read` depends on.
     #[must_use]
     pub fn through(self, read: crate::var::VarId) -> SiteSpeaker<'a> {
         let site = self
@@ -2251,9 +2249,7 @@ impl<'a> Speaker<'a> {
     }
 
     /// **This speaker, saying names that were read nowhere**, or nowhere
-    /// the sentence knows. They are the document's own where it holds no
-    /// part; where it does, nothing tells whose they are, and each is said
-    /// by its kind alone.
+    /// the sentence knows.
     #[must_use]
     pub fn unread(self) -> SiteSpeaker<'a> {
         SiteSpeaker {

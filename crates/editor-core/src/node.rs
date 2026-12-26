@@ -1012,9 +1012,8 @@ pub enum InterfaceCrossing {
     /// is the reference that moved into the part, spelled in the
     /// PART's own names — unwrapped, because that is what the part's
     /// product answers to and re-verification resolves against. The
-    /// instance's copy carries the part's product names verbatim, so
-    /// the remainder's mate reads that same name there, and storing
-    /// its host spelling too would be storing a derivable fact.
+    /// remainder's mate reads that name under the instance's mark, and
+    /// storing the host spelling too would be storing a derivable fact.
     ///
     /// **No provenance.** A crossing carries what the seam needs and
     /// nothing about where it came from: the mate the split observed

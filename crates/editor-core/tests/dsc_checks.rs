@@ -958,7 +958,7 @@ fn failed_placement_world(id: &str) -> (ProfileDoc, EvalOptions, RecipeNodeId) {
             placed,
             fixture::resolver::in_part(placed, body, CapEnd::Start),
         ),
-        fixture::head_at(base, nowhere),
+        fixture::worn_at(base, nowhere),
     );
     let (doc, _) = fixture::constrain_at(doc, placed, mate);
     (doc, opts, placed)

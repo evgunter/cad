@@ -248,9 +248,9 @@ fn a_tied_face_refuses_at_its_placement() {
     let s = scene("msolve5-tied-face", slotted_part("msolve5-tied-face-top"));
     let ev0 = run(&s.doc, &s.opts);
     let (tied, width) = tied_row(&ev0, s.top, EntityKind::Face);
-    assert_ne!(
-        tied.node, s.top,
-        "the tie is the part's name, which the instance's copy carries verbatim"
+    assert!(
+        fixture::in_the_part(s.top, &tied).is_some(),
+        "the tie is the part's name under the instance's mark: {tied:?}"
     );
     assert_eq!(width, 2);
     let base_top = fixture::head_at(s.base, in_part(s.base, s.base_body, CapEnd::End));

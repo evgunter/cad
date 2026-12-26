@@ -22,8 +22,8 @@ use crate::fixture;
 use std::collections::BTreeSet;
 
 use editor_core::{
-    CapEnd, DocumentId, EvalOptions, Formula, MateRef, Node, ProfileDoc, RecipeNodeId, StableName,
-    split, test_support::derivation_nodes,
+    CapEnd, DocumentId, EvalOptions, Formula, MateRef, Node, ProfileDoc, RecipeNodeId, RoleSeg,
+    StableName, split,
 };
 use fixture::resolver::in_part;
 use fixture::{in_copy, in_member, insert};
@@ -65,6 +65,20 @@ struct Sweep {
     straddling_mates: usize,
     /// Crossings the accepted cuts minted.
     crossings: usize,
+}
+
+/// The nodes this document spells in a side's name, down to an instance's
+/// mark.
+fn own_nodes(name: &StableName) -> BTreeSet<RecipeNodeId> {
+    let mut nodes = BTreeSet::from([name.node]);
+    for seg in &name.path {
+        match seg {
+            RoleSeg::Copy(_) => {}
+            RoleSeg::Member { of, .. } => nodes.extend(own_nodes(of)),
+            other => panic!("a copy's face or a family's, not {other:?}"),
+        }
+    }
+    nodes
 }
 
 /// Runs [`split`] over every non-empty subset of `doc`'s recipe (its
@@ -128,7 +142,7 @@ fn sweep_every_cut((doc, o): &(ProfileDoc, EvalOptions), label: &str) -> Sweep {
                 // The nodes this document spells in a name: what stands
                 // under an instance's mark is its part's.
                 let inside =
-                    |(_, name): &(RecipeNodeId, StableName)| derivation_nodes(name).is_subset(&cut);
+                    |(_, name): &(RecipeNodeId, StableName)| own_nodes(name).is_subset(&cut);
                 if inside(&on) == inside(&to) {
                     continue;
                 }

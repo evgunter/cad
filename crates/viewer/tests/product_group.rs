@@ -1077,6 +1077,7 @@ fn a_member_is_taken_out_though_a_pick_names_a_piece_of_a_copys_union() {
             of: editor_core::NameRef::new(cap(bolt, CapEnd::End)),
         }],
     };
+    let piece = crate::fixture::marked(instance, piece);
     rested_in_the_world(&mut session, bolt, instance, piece);
     did(
         &mut session,
