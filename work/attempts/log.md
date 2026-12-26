@@ -732,3 +732,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **PR 11234, the one-sided door, is mended and frozen** at 6fa5e2ca3f: the three MAJORs are cured in it, each with a row, and no document of 28 loses a leaf by them. Its second review, of what changed, runs on the orchestrator's machine, a cloud session having been refused a start. What is left of the end root's windows stays BOXFINISH's row, which has the finding now.
 - The tour's cut plate finds no wall for a hole on main (GREEN's row): the merge is being bisected here.
+
+2026-12-26, 01:58Z
+
+- **PR 11303, the cure of PR 11053's panic, was red and its first cure wrong**: marking `straddle`'s joined bounds as no box misreads `ssi/certify.rs`, which hands it the two ends of a true box as numbers. The lane caught it; the orchestrator had read it as right. For now the assertion fires on a reading in band throughout its box alone, and a P2 row has `straddle` told its scalar, so that the assertion gets its width back.
+- **PR 11280 is mended and read** (c3ffdafc9a), and merges on a green run.
+- **The tour's cut plate broke with PR 10961**, which lets a cut pass names on, as meant; the demo's pattern was the old one. PR 11309 mends the demo and closes GREEN's row.
