@@ -410,8 +410,8 @@ pub(crate) struct EndCell<T> {
 ///
 /// # Errors
 ///
-/// Where a face's boundary is unread, or a member of it over a run, which may
-/// end there; where a cell's place is in band of an end ([`end_at`]).
+/// Where a face's boundary is unread, or a member of it over a run, read alone
+/// too ([`cells_alone`]), which may end there; where a cell's place is in band of an end ([`end_at`]).
 /// All of `overlap` itself, where no stretch past it reads either.
 pub(crate) fn touch_ends<T: geom_brep::ScalarLanes, E>(
     faces: [(&Body<T>, FaceKey); 2],
@@ -443,15 +443,22 @@ fn ends_over<T: geom_brep::ScalarLanes, E>(
     let swept = geom_brep::curve_pair::Span::new(locus, over);
     let mut along = Vec::with_capacity(2);
     for (i, (read, (body, face))) in read.met.into_iter().zip(faces).enumerate() {
-        let reaches = |met: &Met<'_, T>| {
-            spans()
-                .find_map(|run| met.located.undecided_over(&swept, run, band))
-                .map(|u| FaceUnread::Boundary(u.why))
-        };
-        let read = read.and_then(|met| reaches(&met).map_or(Ok(met), Err));
-        match read {
-            Ok(met) => along.push(
-                met.cells(over, closed)
+        let cells = read.and_then(|met| {
+            let mut cells: Vec<_> = met.cells(over, closed).collect();
+            for run in spans() {
+                if let Some(window) = met.located.undecided_over(&swept, run, band) {
+                    let alone = (!closed)
+                        .then(|| cells_alone((body, face), locus, run, band))
+                        .flatten();
+                    cells.extend(alone.ok_or(FaceUnread::Boundary(window.why))?);
+                }
+            }
+            Ok(cells)
+        });
+        match cells {
+            Ok(cells) => along.push(
+                cells
+                    .into_iter()
                     .map(|(at, cell)| (at, cell, is_seam_of(body, cell.cell, face)))
                     .collect::<Vec<_>>(),
             ),
@@ -505,6 +512,38 @@ fn ends_over<T: geom_brep::ScalarLanes, E>(
         }
     }
     Ok(TouchEnds { ends, unread: held })
+}
+
+/// **The cells of `face`'s boundary along `run`, a run of a line, read with
+/// no more of the line than that** ([`past_extents`]), each with its place.
+/// What a whole boundary leaves undecided is a stretch as long as the edge
+/// that does ([`geom_brep::curve_pair::Span::window_near`]), though the place
+/// in doubt may be far along it, where the run is not.
+///
+/// `None` where the face's boundary is undecided over the run here too, and
+/// where it meets the run between its bounds.
+fn cells_alone<T: geom_brep::ScalarLanes>(
+    (body, face): (&Body<T>, FaceKey),
+    locus: &geom::Curve3<T>,
+    run: (T, T),
+    band: Band,
+) -> Option<Vec<(T, EndCell<T>)>> {
+    let over = past_extents(run, band);
+    let met = boundary_cuts(body, face, locus, over, band).ok()?;
+    let swept = geom_brep::curve_pair::Span::new(locus, over);
+    if met.located.undecided_over(&swept, run, band).is_some() {
+        return None;
+    }
+    let cells: Vec<_> = met.cells(over, false).collect();
+    // At or before the run's start, or at or past its end.
+    let past = |from, to| {
+        matches!(
+            cuts_apart(&swept, (from, to), band),
+            Ok(Sign::Zero | Sign::Negative)
+        )
+    };
+    let between = |at| !past(run.0, at) && !past(at, run.1);
+    (!cells.iter().any(|&(at, _)| between(at))).then_some(cells)
 }
 
 /// `overlap`, a stretch of a line, widened either way past anything in band
@@ -790,7 +829,7 @@ mod rows {
             (-1.0, 1.0),
         ];
         let [ends, _] = ends_on([&notched, &WIDE], (-1.0, 1.0));
-        let read = ends.expect("read");
+        let read = ends.unwrap();
         assert!(read.unread.is_empty());
         let at: Vec<f64> = read.ends.iter().map(|end| end.point.x).collect();
         assert_eq!(at, [-1.0, -0.25, 0.25, 1.0]);
@@ -817,15 +856,17 @@ mod rows {
         ];
         let [ends, short] = ends_on([&pointed, &WIDE], (-1.0, 0.2));
         assert_eq!(short.map(|read| read.ends.len()), Err(vec![true]));
-        assert_eq!(ends.expect("read past the corner").ends.len(), 2);
+        assert_eq!(ends.unwrap().ends.len(), 2);
     }
 
-    /// **A boundary left undecided along a stretch outside a face may bring
-    /// the line into it**: past a notch the plate comes to a steep corner,
-    /// where the stretch read stops. The middle of the notch is outside the
-    /// plate, and does not answer for the rest.
+    /// **A side left undecided over a stretch outside a face may bring the
+    /// line back into it**: past a notch, the plate comes to a corner just
+    /// under the line's end, and holds the last few eps of the line there. The
+    /// corner's side leans back over the notch, so it is undecided over a
+    /// stretch whose middle is well outside the plate, and that middle does not
+    /// answer for it.
     ///
-    /// Mutant: only one run asked for, red.
+    /// Mutant: a run left unread passed by where another is inside, red.
     #[test]
     fn a_side_undecided_along_a_notch_refuses() {
         let tip = 20.0 * Tol::witness().eps();
@@ -833,7 +874,7 @@ mod rows {
             (-1.0, -1.0),
             (1.0, -1.0),
             (1.0, 1.0),
-            (0.3, 1.0),
+            (-0.2, 1.0),
             (0.2, -tip),
             (0.3, -0.5),
             (-0.5, -0.5),
@@ -842,6 +883,30 @@ mod rows {
         ];
         let [_, short] = ends_on([&notched, &WIDE], (-1.0, 0.2));
         assert_eq!(short.map(|read| read.ends.len()), Err(vec![true]));
+    }
+
+    /// **What an edge leaves undecided far from a run does not leave the run's
+    /// ends undecided**: a side falls towards the line all along the touch, and
+    /// ends in band of it past where the other plate has stopped.
+    ///
+    /// Mutant: the run not read alone, red.
+    #[test]
+    fn a_side_in_band_of_the_line_past_a_touch_leaves_its_ends_read() {
+        let tip = 5.0 * Tol::witness().eps();
+        let falling = [(-1.0, -1.0), (1.0, -1.0), (1.0, tip), (-1.0, 0.5)];
+        let notched = [
+            (-2.0, -1.0),
+            (2.0, -1.0),
+            (2.0, 1.0),
+            (1.5, 1.0),
+            (1.5, -0.5),
+            (0.0, -0.5),
+            (0.0, 1.0),
+            (-2.0, 1.0),
+        ];
+        let [ends, _] = ends_on([&falling, &notched], (-1.0, 1.0));
+        let at: Vec<f64> = ends.unwrap().ends.iter().map(|end| end.point.x).collect();
+        assert_eq!(at, [-1.0, 0.0]);
     }
 
     /// **A web too thin to be read has its ends all the same**, each handed
@@ -867,7 +932,7 @@ mod rows {
             (-1.0, 1.0),
         ];
         let [read, _] = ends_on([&holed, &WIDE], (-1.0, 1.0));
-        let read = read.expect("read");
+        let read = read.unwrap();
         assert_eq!(read.unread.len(), 1);
         let unread: Vec<_> = read.ends.iter().map(|end| end.unread).collect();
         assert_eq!(unread, [None, None, Some(0), Some(0), None, None]);

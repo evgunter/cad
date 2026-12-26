@@ -483,6 +483,24 @@ fn a_split_across_a_side_beside_the_line_records_the_end_it_makes() {
     }
 }
 
+/// **A plane a hair off a rod's end, where the rod ends over a hole, leaves the
+/// touch elsewhere read.** The wall's new edge runs above the whole touch and
+/// is undecided against the line at the rod's end alone.
+///
+/// Mutant: a run that an undecided edge reaches over not read alone, red.
+#[test]
+fn a_split_beside_a_rods_end_over_a_hole_finishes() {
+    let rim = [(-1.0, -0.5), (1.0, -0.5), (1.0, 0.5), (-1.0, 0.5)];
+    let hole = [(-0.3, -0.1), (0.3, -0.1), (0.35, 0.1), (-0.25, 0.1)];
+    let body = united("hole", &slab(&rim, &[&hole]), &rod(-0.6, 0.0));
+    let at = Point3::new(5.5 * tol().eps(), 0.0, 0.0);
+    let plane = topo::test_support::split_plane(at, Vec3::new(0.2, 1.0, 0.0), tol());
+    let parts = topo::split(&body, &plane, tol()).unwrap();
+    for (what, part) in [("above", &parts.above), ("below", &parts.below)] {
+        part.body().unwrap_or_else(|| panic!("nothing {what}"));
+    }
+}
+
 /// **A record of an edge's end bounds the touch only where the edge stays on
 /// the wall as far as that end.** A round-topped hole's arc rises through the
 /// rod's line, over it, and comes down to a corner on the line. The touch
