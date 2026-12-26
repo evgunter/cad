@@ -1347,16 +1347,9 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
     pub(crate) fn past(&self, q: Point3<T>) -> bool {
         use crate::separating::{self, Item};
         let band = self.band;
-        let pad = crate::boxes::sweep_pad_width(band).at::<T>();
         let past_along = |dir: UnitVec3<T>, (lo, hi): (T, T)| {
             let at = dir.get().dot(Vec3::new(q.x, q.y, q.z));
-            let past = |m: T| {
-                matches!(
-                    decide(SolidPointRead::PastEveryReach, Margin::of(m - pad), band),
-                    Ok(Sign::Positive)
-                )
-            };
-            past(at - hi) || past(lo - at)
+            stands_past(at - hi, band) || stands_past(lo - at, band)
         };
         if self
             .fixed
@@ -1371,6 +1364,16 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
         let items = self.faces.iter().map(|&f| Item::Face(f));
         separating::support_along(self.body, items, dir, band).is_some_and(|s| past_along(dir, s))
     }
+}
+
+/// Whether a point `by` past the farthest reach along a direction is
+/// definitely past it, by more than the sweep pad.
+fn stands_past<T: Decide>(by: T, band: Band) -> bool {
+    let pad = crate::boxes::sweep_pad_width(band).at::<T>();
+    matches!(
+        decide(SolidPointRead::PastEveryReach, Margin::of(by - pad), band),
+        Ok(Sign::Positive)
+    )
 }
 
 /// The direction of `off`, an offset to a point asked; `None` where its
@@ -1449,12 +1452,7 @@ fn past_a_screws_faces<T: geom_brep::ScalarLanes>(
         else {
             continue;
         };
-        let pad = crate::boxes::sweep_pad_width(band).at::<T>();
-        let past = Margin::of(off.dot(out) - far - pad);
-        if matches!(
-            decide(SolidPointRead::PastEveryReach, past, band),
-            Ok(Sign::Positive)
-        ) {
+        if stands_past(off.dot(out) - far, band) {
             return true;
         }
     }
