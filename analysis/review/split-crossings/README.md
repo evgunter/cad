@@ -11,6 +11,8 @@ A stage is a directory with a built `pncad.so`, made as
 - `truth.py`: the side that a crossing says is entering, against the solid's own
   normals there.
 - `dt.py`: the PR's document test, through Python (`STAGE=<stage>`).
+- `rodtab.py <out.json>` (`STAGE=<stage>`): all the sets of `rt.py` in both member
+  orders, some as cuts and meets too; `rodtab.py cmp <old> <new>` compares two builds.
 - `faults.patch`, against `2a2dd42b1`: `FAULT=1` to `11`, read by
   `cargo test -p editor-core --lib split_crossings`. 10 and 11 stay green.
 
