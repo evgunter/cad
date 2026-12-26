@@ -499,6 +499,8 @@ mod an_edge_join_over_a_box_joins_by_what_its_witness_joins_by;
 mod an_edge_on_a_ruling_lying_in_its_own_face;
 #[path = "an_edge_running_past_a_face_reads_its_crossings.rs"]
 mod an_edge_running_past_a_face_reads_its_crossings;
+#[path = "an_edges_image_on_a_spline_wall_is_made_once.rs"]
+mod an_edges_image_on_a_spline_wall_is_made_once;
 #[path = "an_ellipse_arc_refuses_every_sweep_as_unbuilt.rs"]
 mod an_ellipse_arc_refuses_every_sweep_as_unbuilt;
 #[path = "an_inside_out_thin_tube_operand.rs"]

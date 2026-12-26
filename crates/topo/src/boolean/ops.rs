@@ -4461,7 +4461,33 @@ pub(super) fn describe_minted_edges<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<(), BooleanError> {
     let worklist = describe_worklist(body, seam_edges, merged);
+    complete_spline_faces(body, &worklist, tol);
     describe_edges(body, worklist, &merged.skipped, band, tol).map_err(of_describe)
+}
+
+/// **The spline faces that `edges` bound, completed**, so that an edge's
+/// image on a spline wall is made and proved once: the describer reads the
+/// wall beside the edge through it, and the finish keeps the row. The rows
+/// the faces hold are current and stand.
+fn complete_spline_faces<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    edges: &[crate::entity::EdgeKey],
+    tol: Tol,
+) {
+    let faces: BTreeSet<FaceKey> = edges
+        .iter()
+        .filter_map(|&edge| body.get_edge(edge))
+        .flat_map(|edge| [edge.he_plus, edge.he_minus])
+        .filter_map(|he| body.face_of_half_edge(he))
+        .filter(|&face| {
+            body.face_surface(face)
+                .is_ok_and(|surface| surface.spline_chart().is_some())
+        })
+        .collect();
+    let faces: Vec<FaceKey> = faces.into_iter().collect();
+    // A face whose derivation refuses keeps its gaps, which the finish
+    // completes or refuses with every other finding.
+    let _gaps = crate::pcurves::complete_faces(body, &faces, tol).err();
 }
 
 /// [`describe_minted_edges`]' worklist: the seam edges that survived
