@@ -35,3 +35,17 @@ designers measured both green under K plus the exact slope.
 ## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
 
 Shape only, not re-measured: a code finding with no failing case on main. `angle_rate` in `crates/geom-brep/src/pcurve_cache.rs` still reads `tau.rate(winding, tau)` (by inspection).
+
+## Read 2026-12-26 (nothing run)
+
+- The "land after K" condition is met: `log.md` records PR 8328 (clip-end K)
+  as merged on 2026-12-05. The two rows named above were not re-run.
+- No scalar door called `T::count` was found. The exact one is
+  `T::integer(k)`, which `Period::times` (`crates/geom-core/src/period.rs`)
+  already uses, so the fix is `angle_rate` returning `T::integer(winding)`.
+- `ChartCurve::harmonic` (`crates/topo/src/injective.rs`) already reads the
+  winding as `at(f64::from(winding))`, exact, not through `angle_rate`, so
+  `deck` sees 0 or ±1. Two readers of one row therefore differ at `Interval`
+  today: that one, and those through `Channel::stated` and `Channel::rates`.
+- Other callers that would narrow: `chart_region.rs` in topo, `division.rs`
+  in mesh, `pcurve_cache.rs` and `trig.rs` in geom-brep.

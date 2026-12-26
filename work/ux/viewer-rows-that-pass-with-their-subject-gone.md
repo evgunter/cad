@@ -26,3 +26,13 @@ Read from the code and not run.
   line, and asserts only that no text holds the placement's tag. It passes if
   the editor closed or drew no such line. Assert the line first, as the row
   above it does with `INCOMPLETE_MATE`.
+
+## Read 2026-12-26 (nothing run)
+
+All three still stand on main, at moved lines (find them by name).
+`rev_grid_spots_are_round_in_the_unit_at_the_bits` still only `eprintln!`s.
+`rev_no_frame_shows_the_row_moved` already collects one entry a frame in
+`ys`, so requiring the doors means replacing its `filter_map` by a check that
+`find` is `Some` in each entry; whether every frame does draw them needs a run.
+`a_deleted_placements_pending_line_spells_no_tag` still asserts only the
+tag's absence.

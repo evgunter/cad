@@ -47,3 +47,10 @@ shape, not by a record (runs 48538232207 and 48542494378):
 - Of the same test's 1,730 log-and-pass asks, 30 refuse on a budget and
   85 answer `Crosses` at a distance of 9.7e-16 to 1.9e-15. That is a sub-ε crossing
   verdict, not a budget, and it is not traced here.
+
+## Read 2026-12-26 (nothing run)
+
+Is the tie reading on main? No. This checkout has no `crates/topo/src/census/ties.rs`, no `self_ties`
+and no `SelfContactUnread`: a search of `crates/` finds none of the three names. So the refusal this row
+retires cannot be met on main, and the row is work on top of the gate's branch. Whoever takes it has to
+start from a branch that holds PR 8650's code, and the counts above are that branch's, not main's.

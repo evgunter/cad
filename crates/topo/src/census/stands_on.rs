@@ -313,7 +313,8 @@ pub(super) fn stands_over<T: geom_brep::ScalarLanes>(
             let least = on.least.ok_or(Unshown::No)?;
             inside_rises(x, w, (surface, chart), (over.values(), least), band)
         }
-        Surface::Approx(_) => Err(Unshown::No),
+        // Where a spheroid crests toward a plane is not read yet.
+        Surface::Spheroid { .. } | Surface::Approx(_) => Err(Unshown::No),
     }
 }
 
@@ -523,8 +524,8 @@ fn trough_held<T: geom_brep::ScalarLanes>(
 /// property of the whole carrier, and of no face on it.
 fn low_in_one_piece<T: Decide>(surface: &Surface<T>, over: Over<T>, band: Band) -> Shown<bool> {
     Ok(match surface {
-        // A cap.
-        Surface::Sphere { .. } => true,
+        // A cap, or a sphere's under the spheroid's stretch.
+        Surface::Sphere { .. } | Surface::Spheroid { .. } => true,
         // A ring whose axis leans has one lowest point, one highest and two
         // saddles. A piece of what is below a height has a lowest point of its
         // own, so there is one piece. So has a level ring, but it is lowest
