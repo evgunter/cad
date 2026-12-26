@@ -1447,6 +1447,70 @@ mod tests {
         assert!(tight_checks >= 3, "the tightness arm must actually run");
     }
 
+    /// **A flat arc is promoted only where its far centre still fixes it.**
+    /// The recognised circle is the evidence its edge is built from and is
+    /// stored by no body, so it is held at its centre, which on an arc of
+    /// sagitta `h` over a chord `L` stands `L²/8h` off and fixes a point
+    /// only to that distance's rounding. The certificate reads the spline
+    /// against that very centre at `Interval`, so the rounding is in the
+    /// residual the file's band decides: an arc whose circle holds it is
+    /// promoted, its points within the band of the arc the spline states,
+    /// and a flatter one stays the file's spline.
+    #[test]
+    fn c13_a_flat_arc_promotes_only_where_its_centre_fixes_it() {
+        let (mut promoted, mut kept) = (0, 0);
+        for eps_in in [1e-6, 1e-9] {
+            for chord in [1.0_f64, 30.0, 1000.0] {
+                for over in [3.0, 1e2, 1e4, 1e6] {
+                    let h = over * eps_in;
+                    if h > 0.01 * chord {
+                        continue;
+                    }
+                    let r = (chord * chord / 4.0 + h * h) / (2.0 * h);
+                    let half = (0.5 * chord / r).asin();
+                    // About its lowest point: `x² + y² = 2·r·y`.
+                    let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2);
+                    let arc = NurbsCurve3::new(
+                        knots.unwrap(),
+                        vec![
+                            Point3::new(-0.5 * chord, h, 0.25),
+                            Point3::new(0.0, h - 0.5 * chord * half.tan(), 0.25),
+                            Point3::new(0.5 * chord, h, 0.25),
+                        ],
+                        vec![1.0, half.cos(), 1.0],
+                    )
+                    .unwrap();
+                    let what = format!("ε_in {eps_in:e}, chord {chord}, r {r:e}");
+                    let got = recognize(&arc, crate::interpret::FileBand::test(eps_in));
+                    let CurveRecognition::Promoted {
+                        curve: circle @ Curve3::Circle(_),
+                        residual,
+                        covers: Some((t0, t1)),
+                        ..
+                    } = got
+                    else {
+                        kept += 1;
+                        continue;
+                    };
+                    let worst = (0..=256)
+                        .map(|k| circle.eval(t0 + (t1 - t0) * f64::from(k) / 256.0))
+                        .map(|p| (p.x.hypot(p.y).powi(2) / (2.0 * r) - p.y).hypot(p.z - 0.25))
+                        .fold(0.0_f64, f64::max);
+                    assert!(
+                        worst <= residual && residual <= eps_in,
+                        "{what}: the promoted circle leaves its arc by {worst:e}, certified \
+                         {residual:e}"
+                    );
+                    promoted += 1;
+                }
+            }
+        }
+        assert!(
+            promoted >= 8 && kept >= 2,
+            "both ways: {promoted} promoted, {kept} kept"
+        );
+    }
+
     /// The line pins' budget. The composite's certified sup carries
     /// the certification arithmetic's rounding slack, and the `√sup` metre
     /// conversion (INV-C3) turns a few-ulp slack on a centimetre-scale
