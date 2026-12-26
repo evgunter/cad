@@ -94,3 +94,13 @@ which can land first.
 Moved from CONEARM to SPIRICARM on 2026-11-20, by `git mv`, when CONEARM merged into SPIRICARM: CONEARM held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one SPIRICARM carries.
 
 - 2026-12-24 (tracker clean-up): open for one case, a loop that crosses itself between its vertices on a cone (or sphere) face. The rest has a home: tier 3's region arm (`crates/topo/src/one_region.rs`) reads rings that leave or overlap the region at their vertices, `check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges` holds rings that cross between vertices, and `props-cone-region-guards-retire-onto-the-region-arm` holds the lane's guards and docs. Known: `tier3-never-checks-a-planar-loop-is-simple` covers a plane only, and `validate_geometric`'s not-yet-checked list does not name this case off one. Not known: whether another check refuses such a body at rest; none has been built.
+
+## Read 2026-12-26 (nothing run)
+
+Question: does check 9 read a loop that crosses itself on a cone or a sphere? No.
+- `crates/topo/src/loop_crossing.rs`, the arm behind `ValidationError::LoopCrossesItself`, reads "a loop of a planar face" by its own module docs. `one_region.rs` reads a curved face's cycles against each other at their vertices, not one cycle against itself.
+- `cone_face_contribution`'s docs (`crates/geom-brep/src/props/curved.rs`) still say it: "Not decided: a loop that crosses itself between vertices".
+- The nearest built body is on a cylinder, and it is two loops and not one: `check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges` (2026-12-24) records a seam run across a hole, with `validate_geometric` answering `Ok`.
+- A reading that is not tied to a plane exists: `census::curved::meet_off_joints` takes any two edges of a body. `replace_face.rs` calls it, and the validator does not.
+
+Whether another check refuses the cone's case at rest is still not known.

@@ -97,3 +97,20 @@ they now certify at 1e-9 is for this row's next read.
 ## Clean-up (2026-12-24)
 
 Priced in the tracker clean-up.
+
+## Read 2026-12-26 (nothing run)
+
+The question the last read left open, whether the wide-arc cells certify at
+1e-9 now, is answered by the pinned census in
+`sweep/tests/shallow_arc_extrude_grid_interval.rs`: `(54, 6, 0, 0)` at 1e-9,
+no refusal at the extrude. The file's docs say why: a frame's own rounding is
+zero at an enclosure scalar, so the `l = 50, b = 1e-4` cells spend none of
+the envelope on `u_ref·u_ref − 1`. That is the count from before the row's
+finding.
+
+What is left is the least ε, pinned `(30, 18, 12, 0)`: twelve extrude
+refusals. The docs name the check for one of them (`off = 600, l = 0.1,
+b = 1e-4`): the attachment gate's start-endpoint residual, not the envelope.
+The grid's offsets are now 0, 37 and 600, so the 1e-12 cell at `off = 1000`
+above is no longer in it. The next step is one run at the least ε that prints
+each refusal's check. If none is `Envelope`, this row's subject is gone.
