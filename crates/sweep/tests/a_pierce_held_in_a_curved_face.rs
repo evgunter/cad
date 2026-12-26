@@ -90,16 +90,9 @@ fn extruded(
     let p = profile::Profile::new(plane, vec![lp])
         .validate(tol())
         .unwrap();
-    let body = extrude(
-        &p,
-        Extrusion::Distance {
-            depth,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .unwrap()
-    .body;
+    let body = extrude(&p, Extrusion::straight(depth, ExtrudeSide::Along), tol())
+        .unwrap()
+        .body;
     finished("the cylinder", body, tol())
 }
 
@@ -681,6 +674,27 @@ fn a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order() {
             99,
         );
     }
+}
+
+/// **The wall that holds the point stands in the search for such faces**,
+/// since the operation mints a ring vertex and a strut in it; a plate that
+/// the ruling does not reach leaves the search nothing. Red where a face
+/// read holding a pierce is answered clear.
+#[test]
+fn the_wall_that_holds_the_pierce_is_named_in_its_search() {
+    use geom_core::k_stats::{Bracket, CandidateRead, Mark};
+    let pair = joined("the pair", &rod(), &prism(&square_foot(TURNS[0]), SQ_Z));
+    let held = |z| {
+        let plate = finished("a plate", brick::<f64>(PLATE[0], PLATE[1], z, tol()), tol());
+        let bracket = Bracket::open();
+        topo::union(&pair, &plate, tol()).expect("they unite");
+        let marks = bracket.finish().marks;
+        let faces = marks.iter().filter(|m| m.site.name == "bool_held_pierces");
+        let named = faces.filter_map(Mark::candidate);
+        named.map(|(read, _)| read).collect::<Vec<_>>()
+    };
+    assert_eq!(held(PLATE[2]), [CandidateRead::Stands]);
+    assert_eq!(held((-1.0, 0.0)), []);
 }
 
 /// **A plane face holds the point over a curved pierced face**: two

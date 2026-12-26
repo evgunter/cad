@@ -164,11 +164,11 @@ fn rows() -> Vec<(String, u64)> {
             );
 
             // Basis rows and hull bounds, read through the same span.
-            let row = basis::basis_funs::<f64>(span, t);
+            let row = basis::basis_funs(span, t);
             for (j, n) in row.iter().enumerate() {
                 out.push((format!("{name}.basis@{index}.{j}"), n.to_bits()));
             }
-            let ders = basis::ders_basis_funs::<f64>(span, t, 2);
+            let ders = basis::ders_basis_funs(span, t, 2);
             for (o, r) in ders.iter().enumerate() {
                 for (j, n) in r.iter().enumerate() {
                     out.push((format!("{name}.ders_basis@{index}.{o}.{j}"), n.to_bits()));

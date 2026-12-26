@@ -224,6 +224,7 @@ pub(crate) fn boss_on_widened_box(half: f64) -> (ProfileDoc, RecipeNodeId, Recip
     let cube = r.insert(Node::Extrude {
         profile: p.into(),
         distance: Formula::named(VarName::from_static("h"), Dimension::Length),
+        slide: editor_core::straight(),
     });
     let boss_p = r.insert(Node::Profile(fixture::desc(vec![fixture::square(
         0.0, 0.0, 0.5,
@@ -231,6 +232,7 @@ pub(crate) fn boss_on_widened_box(half: f64) -> (ProfileDoc, RecipeNodeId, Recip
     let boss = r.insert(Node::Extrude {
         profile: boss_p.into(),
         distance: len(0.25),
+        slide: editor_core::straight(),
     });
     let top = cap_plane(&r.doc, cube, cube, CapEnd::End);
     let placed = seated(&mut r, boss, top);
@@ -250,6 +252,7 @@ pub(crate) fn boss_on_widened_authored_frame(half: f64) -> (ProfileDoc, RecipeNo
     let boss = r.insert(Node::Extrude {
         profile: boss_p.into(),
         distance: len(0.25),
+        slide: editor_core::straight(),
     });
     let z0 = Formula::named(VarName::from_static("z0"), Dimension::Length);
     let placed = seated_raised(&mut r, boss, z0);
@@ -271,6 +274,7 @@ pub(crate) fn transform_lifted_boss(half: f64) -> ProfileDoc {
     let cube = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let lift = Formula::named(VarName::from_static("lift"), Dimension::Length);
     let lifted = seated_raised(&mut r, cube, lift);
@@ -280,6 +284,7 @@ pub(crate) fn transform_lifted_boss(half: f64) -> ProfileDoc {
     let boss = r.insert(Node::Extrude {
         profile: boss_p.into(),
         distance: len(0.25),
+        slide: editor_core::straight(),
     });
     // The lifted copy stands upended, so its end cap faces down, the way
     // the boss's start cap does: the boss stands as it is drawn.

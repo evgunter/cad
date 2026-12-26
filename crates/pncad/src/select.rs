@@ -39,7 +39,8 @@
 //!    planar" is a comparison of — with [`edge_carrier_kind`] doing
 //!    the same for an edge's [`CurveKind`] tag. [`entity_pose`] answers
 //!    with the plane, axis or point a pose definition would read off the
-//!    entity, and [`entity_measure`] with the number a measure over two
+//!    entity, [`entity_pose_beside`] with the flag or pivot one would read
+//!    off a face and an entity beside it, and [`entity_measure`] with the number a measure over two
 //!    entities would read. Arena keys are
 //!    body-lineage-scoped and do not leave `editor-core`; a NURBS
 //!    face or edge has no canonical frame, so the frame doors refuse
@@ -101,17 +102,18 @@ pub use editor_core::test_support::{cap_role, swept_region};
 pub use editor_core::{
     At, BoundaryEdge, CONTACT_RECOURSE, CapEnd, Cmp, ContactPair, ContactReach, ContactRefusal,
     CrossingSensesShape, CurveKind, CurveKindSet, Denotation, DisagreeShape, DuplicateName,
-    EntityKind, EntityNamed, GeomPred, InterrogateError, JoinShape, KindMismatch, LeafRole, Lean,
-    LeanSet, LeanUnread, Level, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, NamingError,
-    OpGroup, PieceRole, PieceRun, ProfileEdgeRef, ProfilePieces, ProfileVertexRef, ReadIn,
-    RegionRef, RimShare, RimSupport, RolePath, RoleSeg, RunLine, SeamSidesShape, SeamVertexShape,
-    SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense,
-    ShortTie, Side, Spelled, SplitHalf, StepId, SurfaceKindSet, TagPat, UnionNameShape, WayShape,
-    Whose, all_bodies, all_edges, all_faces, all_vertices, attribute, band, band_rim,
-    boundary_corners, carried, denotation, edge_carrier_kind, edge_frame, edge_name,
-    entity_measure, entity_pose, face_carrier_kind, face_frame, face_name, family_entity,
-    leaf_role, member_entity, member_table, meridian_vertex, one_body, role_leaf, select,
-    select_member, select_where, select_where_member, vertex_position,
+    EdgeTurnTo, EntityKind, EntityNamed, GeomPred, InterrogateError, JoinShape, KindMismatch,
+    LeafRole, Lean, LeanSet, LeanUnread, Level, LoftFacing, LoftRim, MeridianEnd, NameOrigin,
+    NamePat, NameRef, NameTable, NamingError, OpGroup, PartEnd, PieceRole, PieceRun,
+    ProfileEdgeRef, ProfilePieces, ProfileVertexRef, ReadIn, RegionRef, RimShare, RimSupport,
+    RolePath, RoleSeg, RunLine, SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle,
+    SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense, ShortTie, Side, Spelled,
+    SplitHalf, StepId, SurfaceKindSet, TagPat, UnionNameShape, WayShape, Whose, all_bodies,
+    all_edges, all_faces, all_vertices, attribute, band, band_rim, boundary_corners, carried,
+    denotation, edge_carrier_kind, edge_facing, edge_frame, edge_name, entity_measure, entity_pose,
+    entity_pose_beside, face_carrier_kind, face_frame, face_name, family_entity, leaf_role,
+    member_entity, member_table, meridian_vertex, one_body, role_leaf, select, select_member,
+    select_where, select_where_member, vertex_position,
 };
 /// The kernel contact FINDING — "this face pair would verify as this
 /// class" — the last part of a vocabulary this list already carried the

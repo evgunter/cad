@@ -73,6 +73,7 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -263,6 +264,7 @@ fn appearance_edits_replay_bit_identically_and_diff_reports_them() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let cap = minted(
@@ -314,10 +316,12 @@ fn attribute_survives_no_flip_parameter_motion_on_the_die() {
     let face = final_table
         .iter()
         .find_map(|(n, e)| {
-            (n.kind == EntityKind::Face && matches!(e, editor_core::names::Entry::Unique(_)))
-                .then(|| n.clone())
+            (n.kind == EntityKind::Face
+                && n.node == d.final_node
+                && matches!(e, editor_core::names::Entry::Unique(_)))
+            .then(|| n.clone())
         })
-        .expect("final die table has a unique face");
+        .expect("the final node mints a face");
     let doc = set(
         d.doc,
         body.clone(),
@@ -630,6 +634,7 @@ fn tie_fixture() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, b) = fixture::slid(doc, a, b, [0.0, 0.0, 1.0]);

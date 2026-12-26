@@ -22,8 +22,8 @@ use geom_core::{Band, Decide, Decided, Margin, MarginDiag, Point3, Real, Sign, V
 use super::ruling::{self, RuledCylinders};
 use super::{
     ClassCarrier, Coincident, ComponentEnds, ComponentShape, Components, NodeEnd, NodeEnds,
-    NodeLine, PairPose, PairSection, PairSide, RaySense, SectionComponent, SectionDecision,
-    SectionNode, ZeroVerdict, node_joined,
+    NodeLine, PairPose, PairSection, PairSide, RaySense, SectionChoice, SectionComponent,
+    SectionDecision, SectionNode, ZeroVerdict, node_joined,
 };
 use crate::ExtentBall;
 use crate::extent::Reach;
@@ -31,8 +31,8 @@ use crate::intersect::{
     SectionError, cylinder_axes_parallel_reported, parallel_axes_at,
     parallel_cylinder_gap_reported, parallel_swing, tilted_section_major,
 };
-use geom_core::k_stats::decide_across_reported;
-use geom_core::scalar_map::resting_on;
+use geom_core::k_stats::{Pick, decide_across_reported};
+use geom_core::scalar_map::{MapScalar as _, resting_on};
 
 geom_core::decisions! {
     /// **The questions the cylinder pair's pose decides**, each on one
@@ -626,24 +626,14 @@ impl<T: Real> Occupant<T> {
 /// otherwise; a closed-form component is dropped where its own ball is
 /// clear of the region, and carried whole, flagged cut, where the region
 /// cuts it. A choice of listing,
-/// not a decision about the pair, so it reads the margins' signs without
-/// recording them.
+/// not a decision about the pair ([`SectionChoice::Listing`]).
 pub(super) fn placement<T: Decide>(
     Occupant { center, radius }: Occupant<T>,
     region: ExtentBall<T>,
     band: Band,
 ) -> RegionPlacement {
     let apart = (center - region.center()).norm();
-    let positive = |m: T| {
-        matches!(
-            // NO-DECISION: which listing of the pair to take, each sound.
-            m.sign_within(band),
-            Ok(Decided {
-                sign: Sign::Positive,
-                ..
-            })
-        )
-    };
+    let positive = |m: T| SectionChoice::Listing.by_length(m, band) == Pick::Positive;
     if positive(region.radius() - (apart + radius)) {
         RegionPlacement::Inside
     } else if positive(apart - (region.radius() + radius)) {
@@ -800,11 +790,11 @@ fn bisector_nodes<T: Decide>(
             point,
             normal: n_hat,
             lines: [u1, if i == 0 { u2 } else { -u2 }],
-            above: if i == 0 {
+            above: Some(if i == 0 {
                 PairSide::First
             } else {
                 PairSide::Second
-            },
+            }),
         });
     }
     let end = |i: usize, line, sense| index[i].map(|node| NodeEnd { node, line, sense });
@@ -1047,7 +1037,7 @@ pub(super) fn cylinder_cylinder<T: Decide>(
                     let ruled = pose.ruled().unwrap_or_else(|| {
                         unreachable!("a crossing stance's pose reads its ruled side")
                     });
-                    let swept = ruling::sweep(&ruled, pose.region, band)?;
+                    let swept = ruling::sweep(&ruled.projected(), pose.region.projected(), band)?;
                     debug_assert_eq!(
                         swept.loops,
                         if nest.map(|n| n.sign) == Some(Sign::Positive) {
@@ -1069,7 +1059,7 @@ pub(super) fn cylinder_cylinder<T: Decide>(
                         .into_iter()
                         .map(|c| SectionComponent {
                             cut_ends: c.cut_ends(),
-                            ..component(
+                            ..SectionComponent::witnessed(
                                 match c.cut_ends() {
                                     Some(_) => cut,
                                     None => ComponentShape::Loop,

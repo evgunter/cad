@@ -1159,7 +1159,8 @@ fn of_several_moves_the_one_in_the_way_is_named() {
         common::placed_by(&mut session, op)
     };
     let (free, read) = (place(pin), place(pin));
-    // Held in the plate's space, so no other will do.
+    // Held in the plate's space, so no other will do. (A cut of it, whose
+    // space is the first asked: a union's is that of the copy made first.)
     let [_, plate] = held_copy(&mut session, plate);
     // The union moves its copy into the pin's space, and reads it there.
     let union = common::named(&session, BooleanSpec::Union(vec![pin.into(), read.into()]));
@@ -1169,11 +1170,10 @@ fn of_several_moves_the_one_in_the_way_is_named() {
         &[(free, "Place 1"), (read, "Place 2"), (reader, "Union 1")],
     );
     let refusal = session
-        .combine_offer(&BooleanSpec::Union(vec![
-            plate.into(),
-            free.into(),
-            read.into(),
-        ]))
+        .combine_offer(&BooleanSpec::Subtract {
+            from: plate.into(),
+            tool: vec![free.into(), read.into()],
+        })
         .op
         .expect_err("the union holds Place 2 where it is");
     let Refusal::SpaceStillRead { placement, .. } = refusal.as_ref() else {

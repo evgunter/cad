@@ -19,9 +19,7 @@
 //!   said with its node, outermost first: a subtract's tool as "…, cut
 //!   in at Subtract 1669", a union's or an intersect's member as "…,
 //!   joined at Union d1aa from Place 3218", "…, intersected at
-//!   Intersect 77c1 from Extrude e548". A carry through a subtract's
-//!   `from` or a blend's or shell's target is the body's own
-//!   continuation and is silent. By tag, or where the document does not
+//!   Intersect 77c1 from Extrude e548". By tag, or where the document does not
 //!   hold the node, whether it joins is the document's to say, so the
 //!   carry says only the read it came through: "…, through read
 //!   478a00dd4941 at node a02b7dac9af0". Two names of one table first differ at a
@@ -87,11 +85,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::names::NameTable;
 use crate::names::attribute::{CarriedAs, SegOrigin, origin};
 use crate::names::role::{
-    CapEnd, EntityKind, MeridianEnd, NameRef, PieceRun, ProfileEdgeRef, ProfileVertexRef,
-    Qualifier, RegionRef, RimSupport, RoleSeg, SectionCircle, Sense, StableName,
-    fragment_tail_start,
+    CapEnd, EntityKind, LoftFacing, LoftRim, MeridianEnd, NameRef, PartEnd, PieceRun,
+    ProfileEdgeRef, ProfileVertexRef, Qualifier, RegionRef, RimSupport, RoleSeg, SectionCircle,
+    Sense, StableName, fragment_tail_start,
 };
-use crate::node::RecipeNodeId;
+use crate::node::{RecipeNodeId, SectionId};
 use crate::spoken::Carry;
 use crate::spoken::{Placed, Say, SiteSpeaker, Speaker};
 use profile::PieceRole;
@@ -567,7 +565,7 @@ impl<'s> Cites<'_, '_, 's> {
 /// A carry the walk looked through that changed the entity, said around
 /// the leaf.
 enum Wrap<'n, 's> {
-    /// A fragment, its qualifier said at the node that cut it.
+    /// A fragment, its qualifier said where the name is read.
     Part(&'n Qualifier, SiteSpeaker<'s>),
     /// A part's entity, as this instance's copy of it, the instance said
     /// by the document that holds it.
@@ -663,9 +661,11 @@ fn walk<'n, 's>(name: &'n StableName, mut by: SiteSpeaker<'s>) -> Walk<'n, 's> {
         }
         let tail = fragment_tail_start(&at.path);
         // `[parent, Fragment(q1), Fragment(q2)]` is the q2 part of the
-        // q1 part: the last qualifier is the outermost.
+        // q1 part: the last qualifier is the outermost. An operation that
+        // continues a body puts one on a name from below it, so what one
+        // cites is read where the name is, and not at the name's node.
         steps.extend(at.path[tail..].iter().rev().filter_map(|seg| match seg {
-            RoleSeg::Fragment(q) => Some(Step::Wrap(Wrap::Part(q, by.at(at.node)))),
+            RoleSeg::Fragment(q) => Some(Step::Wrap(Wrap::Part(q, by))),
             _ => None,
         }));
         let stop = |steps| Walk {
@@ -692,6 +692,9 @@ fn walk<'n, 's>(name: &'n StableName, mut by: SiteSpeaker<'s>) -> Walk<'n, 's> {
             CarriedAs::ToolCopy => Some(Step::Wrap(Wrap::ToolCopy)),
             CarriedAs::Member(at) => Some(Step::Wrap(Wrap::Member(at))),
             CarriedAs::Cut => Some(Step::Wrap(Wrap::Cut)),
+            // A part's name read at its instance says the copy itself.
+            CarriedAs::Copy => (!matches!(by.placed(of.node), Placed::Part(_)))
+                .then_some(Step::Wrap(Wrap::Instance(at.node, level))),
         });
         at = of;
     }
@@ -873,13 +876,11 @@ pub(crate) fn carried(name: &StableName) -> Vec<(RecipeNodeId, crate::VarId)> {
 }
 
 /// The words a join says after the name it carried: what the carrying
-/// node made of the read, and nothing where the entity is the body's
-/// own continuation (a target's survivor, a subtract's `from`).
+/// node made of the read. An entity of a body that an operation continues
+/// is not carried in, and its name says no such node (N1).
 fn join_words(Join { at, read }: Join, by: Speaker<'_>) -> Sentence {
     match by.carry(at) {
-        Some(Carry::Continued) => Sentence::new(),
-        Some(Carry::Subtract { from }) if from == read => Sentence::new(),
-        Some(Carry::Subtract { .. }) => sentence!(", cut in at ", by.node_as_kind(at, "Subtract")),
+        Some(Carry::Subtract) => sentence!(", cut in at ", by.node_as_kind(at, "Subtract")),
         Some(Carry::Union) => sentence!(
             ", joined at ",
             by.node_as_kind(at, "Union"),
@@ -963,7 +964,7 @@ fn meridian(e: MeridianEnd) -> &'static str {
 
 /// A profile piece's role as a noun phrase: an indexed piece by its
 /// index (`piece 1`), any other by its article (`the leg`).
-fn role_np(role: PieceRole) -> String {
+pub(crate) fn role_np(role: PieceRole) -> String {
     match role {
         PieceRole::Piece(_) => role.to_string(),
         PieceRole::Leg | PieceRole::RunIn | PieceRole::Arc | PieceRole::RunOut => {
@@ -1100,6 +1101,34 @@ fn vertex(v: &ProfileVertexRef, feature: RecipeNodeId, by: Speaker<'_>) -> Sente
     sentence!("the start of ", piece(&v.piece(), feature, by))
 }
 
+/// A wrapped loft's strut, by the piece of section `s` whose direction it is
+/// at.
+fn facing(s: SectionId, at: &LoftFacing, feature: RecipeNodeId, by: Speaker<'_>) -> Sentence {
+    let of = |e: &ProfileEdgeRef| piece(e, feature, by);
+    let section = format!("section {}'s strut at ", by.section_numeral(feature, s));
+    match at {
+        LoftFacing::Side(e) => sentence!(section, of(e)),
+        LoftFacing::ArcStart(e) => sentence!(section, "the start of ", of(e)),
+        LoftFacing::ArcEnd(e) => sentence!(section, "the end of ", of(e)),
+        // The corner that a strut at an arc's start is at reads alike.
+        LoftFacing::Vertex(v) => sentence!(section, "the point where ", of(&v.piece()), " starts"),
+    }
+}
+
+/// Where a part of a loft entity ends, `vertex` being what its pieces say.
+fn part_end(
+    end: &PartEnd,
+    vertex: &'static str,
+    feature: RecipeNodeId,
+    by: Speaker<'_>,
+) -> Sentence {
+    match end {
+        PartEnd::Vertex => Sentence::from(vertex.to_owned()),
+        PartEnd::Strut(s) => Sentence::from(format!("strut {}", by.strut_numeral(feature, *s))),
+        PartEnd::Facing(s, at) => facing(*s, at, feature, by),
+    }
+}
+
 /// The role the walk stopped at, in words, before its feature: one
 /// segment's role ([`role`]); at a seam junction, each seam that meets
 /// there; for a path no operation mints, each segment's role in turn,
@@ -1113,17 +1142,15 @@ fn head<'n, 's>(
     let (lead, segs) = match path {
         [] => return vec![text(format!("the {}", leaf.kind.noun()))],
         [seg] => return role(seg, leaf, by, cites),
-        // A sub-arc piece or joint of a loft entity, or a leg's piece
-        // or joint of a path sweep's, said before the whole it cuts.
-        [
-            whole,
-            part @ (RoleSeg::SubArc(_)
-            | RoleSeg::SubArcJoint(_)
-            | RoleSeg::Leg(_)
-            | RoleSeg::LegJoint(_)),
-        ] => {
-            let mut items = role(part, leaf, by, cites);
-            items.push(text(" "));
+        // A strut's part, a sub-arc piece or a joint of a loft entity, or
+        // a leg's piece or joint of a path sweep's, each said before the
+        // whole it cuts.
+        [whole, parts @ ..] if parts.iter().all(cuts) => {
+            let mut items = Vec::new();
+            for part in parts.iter().rev() {
+                items.extend(role(part, leaf, by, cites));
+                items.push(text(" "));
+            }
             items.extend(role(whole, leaf, by, cites));
             return items;
         }
@@ -1140,6 +1167,22 @@ fn head<'n, 's>(
         items.extend(role(seg, leaf, by, cites));
     }
     items
+}
+
+/// Whether a segment names a part of the whole the segment before it
+/// names.
+fn cuts(seg: &RoleSeg) -> bool {
+    matches!(
+        seg,
+        RoleSeg::SubArc(_)
+            | RoleSeg::SubArcJoint(_)
+            | RoleSeg::AtStrut(_)
+            | RoleSeg::Between(..)
+            | RoleSeg::AtFacing(..)
+            | RoleSeg::Turn(_)
+            | RoleSeg::Leg(_)
+            | RoleSeg::LegJoint(_)
+    )
 }
 
 /// A crossing's sense as the verb its line takes before what it is
@@ -1222,7 +1265,10 @@ fn role<'n, 's>(
                 "the loft wall {}over ",
                 between(at.iter().map(|&(s, _)| s), f, by)
             ),
-            pieces(at.iter().map(|(_, e)| piece(e, f, by)))
+            pieces(at.iter().map(|(_, rim)| match rim {
+                LoftRim::Side(e) | LoftRim::Within(e) => piece(e, f, by),
+                LoftRim::Corner(v) => vertex(v, f, by),
+            }))
         )),
         RoleSeg::LoftSeam(at) => one(sentence!(
             format_args!(
@@ -1248,6 +1294,26 @@ fn role<'n, 's>(
             q,
             u64::from(*q) + 1
         ))),
+        RoleSeg::Between(from, to) => one(sentence!(
+            "the part from ",
+            part_end(from, "its start", f, by),
+            " to ",
+            part_end(to, "its end", f, by),
+            ", of"
+        )),
+        RoleSeg::AtStrut(s) => one(Sentence::from(format!(
+            "the {kind} at strut {} of",
+            by.strut_numeral(f, *s)
+        ))),
+        RoleSeg::AtFacing(s, at) => one(sentence!(
+            format_args!("the {kind} at "),
+            facing(*s, at, f, by),
+            ", of"
+        )),
+        RoleSeg::Turn(to) => one(Sentence::from(match to {
+            super::role::EdgeTurnTo::Convex => "the vertex where the corner turns convex, of",
+            super::role::EdgeTurnTo::Concave => "the vertex where the corner turns concave, of",
+        })),
         RoleSeg::Leg(k) => one(Sentence::from(format!(
             "the sweep's leg {} of",
             u64::from(*k) + 1
@@ -1414,6 +1480,7 @@ fn role<'n, 's>(
             ]
         }
         RoleSeg::BandCut(of) => vec![text("the surviving part of "), cites.one(of)],
+        RoleSeg::Copy(of) => vec![text("the copy of "), cites.one(of)],
         RoleSeg::Fragment(q) => {
             let (word, names) = match q {
                 Qualifier::Borders(walls) => ("the part bordering ", walls),

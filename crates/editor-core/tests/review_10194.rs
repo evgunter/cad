@@ -277,7 +277,7 @@ fn press(doc: &ProfileDoc, n: usize, rng: &mut Rng) -> Option<Press> {
             _ => BodyRead::plain(read),
         })
     };
-    let members = |rng: &mut Rng| -> Option<Bodies<Read>> {
+    let members = |rng: &mut Rng| -> Option<Bodies<Formula>> {
         Some(match rng.below(5) {
             0 => Bodies::Family(read(rng)?),
             _ => Bodies::spelled(vec![read(rng)?, read(rng)?]),
@@ -371,7 +371,7 @@ fn press(doc: &ProfileDoc, n: usize, rng: &mut Rng) -> Option<Press> {
                 | Node::Assemble { members }
                 | Node::Subtract { tool: members, .. } => match members {
                     Bodies::Spelled(held) => held,
-                    Bodies::Family(read) => vec![editor_core::Spell::All(read)],
+                    Bodies::Family(read) => vec![editor_core::Spell::all(read)],
                 },
                 _ => return None,
             };

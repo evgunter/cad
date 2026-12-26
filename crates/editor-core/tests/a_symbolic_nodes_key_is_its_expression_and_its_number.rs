@@ -72,6 +72,7 @@ fn slab_by_a() -> (ProfileDoc, RecipeNodeId) {
     let extrude = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: reads("a"),
+        slide: editor_core::straight(),
     });
     (r.doc, extrude)
 }
@@ -290,6 +291,7 @@ fn holed_slab() -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: profile.into(),
         distance: reads("a"),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -314,6 +316,23 @@ fn names_minted(work: impl FnOnce()) -> std::collections::BTreeSet<u128> {
 /// root's first.
 #[test]
 fn a_nodes_values_with_no_expression_keep_their_names_whatever_was_minted_before() {
+    // Pinned red at every ε since PR 10346 (a line lies on a plane where its
+    // ends do): the hole's wall now certifies from its ends, so the replay
+    // mints no value without an expression and the row fails at its premise
+    // (`work/boxfinish/main-red-the-holed-slabs-wall-mints-no-value-without-an-expression.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a node's values with no expression keep their names",
+        &["the hole's wall mints"],
+        a_nodes_values_with_no_expression_keep_their_names_whatever_was_minted_before_row,
+    );
+}
+
+/// The row
+/// [`a_nodes_values_with_no_expression_keep_their_names_whatever_was_minted_before`]
+/// runs, under its pin.
+fn a_nodes_values_with_no_expression_keep_their_names_whatever_was_minted_before_row() {
     let doc = holed_slab();
     let opts = over_the_box(&doc);
     let replay = |early: bool| {

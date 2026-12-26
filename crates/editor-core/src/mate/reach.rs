@@ -305,7 +305,67 @@ pub(crate) fn loops_reach_from<T: Decide>(
     Ok(reach)
 }
 
-/// **A reach as a lever reads it**: its upper bound, refused where that
+/// **How far something reaches, over a box**: the least of any member and
+/// the farthest, one number at `f64`. A lever formed over it claims a
+/// definite sign at the least and a zero at the farthest
+/// ([`geom_core::ArmEnds`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Reached {
+    /// The least reach of any member.
+    pub(crate) least: f64,
+    /// The farthest.
+    pub(crate) farthest: f64,
+}
+
+impl Reached {
+    /// No reach at all.
+    pub(crate) const NOWHERE: Self = Self::exactly(0.0);
+
+    /// One reach for every member.
+    pub(crate) const fn exactly(reach: f64) -> Self {
+        Self {
+            least: reach,
+            farthest: reach,
+        }
+    }
+
+    /// The two ends of a length measured at a scalar.
+    pub(crate) fn of<T: super::SolveScalar>(length: T) -> Self {
+        Self {
+            least: length.lower(),
+            farthest: length.upper(),
+        }
+    }
+
+    /// `f` of each end, for an `f` that never falls as its argument grows.
+    pub(crate) fn map(self, f: impl Fn(f64) -> f64) -> Self {
+        Self {
+            least: f(self.least),
+            farthest: f(self.farthest),
+        }
+    }
+
+    /// The farther of two reaches at each member.
+    pub(crate) fn max(self, other: Self) -> Self {
+        Self {
+            least: self.least.max(other.least),
+            farthest: self.farthest.max(other.farthest),
+        }
+    }
+}
+
+impl core::ops::Add for Reached {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self {
+            least: self.least + other.least,
+            farthest: self.farthest + other.farthest,
+        }
+    }
+}
+
+/// **A reach as a lever reads it**: its two ends, refused where the upper
 /// is not finite. The one reading every carried extent's lever takes (a
 /// placed copy, a sweep, a profile's loops, a traced face).
 ///
@@ -314,10 +374,10 @@ pub(crate) fn loops_reach_from<T: Decide>(
 /// The reach's own refusal; [`ReachRefusal::NoFiniteBound`].
 pub(crate) fn lever_reach<T: super::SolveScalar>(
     reach: Result<T, ReachRefusal>,
-) -> Result<f64, ReachRefusal> {
-    reach.map(super::SolveScalar::upper).and_then(|hi| {
-        if hi.is_finite() {
-            Ok(hi)
+) -> Result<Reached, ReachRefusal> {
+    reach.map(Reached::of).and_then(|reach| {
+        if reach.farthest.is_finite() {
+            Ok(reach)
         } else {
             Err(ReachRefusal::NoFiniteBound)
         }

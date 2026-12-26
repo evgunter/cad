@@ -33,6 +33,7 @@ fn extrude(doc: ProfileDoc, loop_: Vec<(f64, f64)>, height: f64) -> (ProfileDoc,
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -183,6 +184,7 @@ mod real_bodies {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(h),
+                slide: editor_core::straight(),
             },
         )
     }

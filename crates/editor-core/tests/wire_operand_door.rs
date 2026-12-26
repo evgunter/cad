@@ -96,6 +96,7 @@ fn wired() -> (
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // Poses read off the body: its start cap's plane, a lateral edge's
@@ -213,6 +214,7 @@ fn wired() -> (
         Node::Extrude {
             profile: plane.clone(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
         body,
     );
@@ -275,6 +277,7 @@ fn wired() -> (
                     by: len(1.0),
                 }],
             }],
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
         },
@@ -295,6 +298,7 @@ fn wired() -> (
                     by: len(1.0),
                 }],
             }],
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
         },

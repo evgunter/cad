@@ -1,7 +1,7 @@
 //! **A fillet on a straight leg's end keeps the leg's end.**
 //!
-//! A bare `fillet(r)` and `.tangent().fillet(r)` on a straight leg's end
-//! open a ray that continues the leg, and the incoming run is emitted as
+//! `.tangent().fillet(r)` on a straight leg's end opens a ray that
+//! continues the leg, and the incoming run is emitted as
 //! a segment of its own from the leg's authored end, which stays a
 //! vertex with a constructed tangent joint. `.cusp()` reverses that ray:
 //! the run doubles back from the leg's end, emitted the same way, and
@@ -17,7 +17,7 @@
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Point2, Tol};
 use profile::{
-    ArcSweep, Center, ClosedLoop, ConstructedProfile, PathError, ProfileError, Segment,
+    ArcSweep, Center, ClosedLoop, ConstructedProfile, End, PathError, ProfileError, Segment,
     SketchPlane, Start, ValidatedProfile, replay_recording,
 };
 
@@ -82,7 +82,6 @@ fn assert_doubles_back<T: profile::ArcCarrierScalar + geom_core::Bounds>(
 
 #[derive(Clone, Copy)]
 enum Before {
-    Nothing,
     Tangent,
     Cusp,
 }
@@ -96,7 +95,6 @@ fn build(before: Before, x_arr: f64) -> Result<ClosedLoop<f64>, PathError<f64>> 
         .angle(0.0, t)?
         .line(2.0, t)?;
     match before {
-        Before::Nothing => leg.fillet(0.5, t)?,
         Before::Tangent => leg.tangent().fillet(0.5, t)?,
         Before::Cusp => leg.cusp().fillet(0.5, t)?,
     }
@@ -110,8 +108,8 @@ fn build(before: Before, x_arr: f64) -> Result<ClosedLoop<f64>, PathError<f64>> 
 /// to t1 = (2.5, 0), where the arc's joint is constructed too. Both
 /// validate as tangent joints, on one carrier at vertex 1.
 #[test]
-fn a_bare_fillet_keeps_the_straight_legs_end() {
-    let c = build(Before::Nothing, 3.0).expect("builds");
+fn a_fillet_after_tangent_keeps_the_straight_legs_end() {
+    let c = build(Before::Tangent, 3.0).expect("builds");
     assert_vertices(
         &c,
         &[(0.0, 0.0), (2.0, 0.0), (2.5, 0.0), (3.0, 0.5), (3.0, 2.0)],
@@ -122,19 +120,6 @@ fn a_bare_fillet_keeps_the_straight_legs_end() {
     let v = validated(&c).expect("validates");
     assert_eq!(v.regions()[0].outer().tangent_joints(), &[1, 2, 3]);
     assert!(v.regions()[0].outer().cusp_joints().is_empty());
-}
-
-/// `.tangent()` before the fillet declares the same joint the bare
-/// fillet's ray extension does, and lowers to the same loop bit for bit.
-#[test]
-fn tangent_then_fillet_is_the_bare_fillet() {
-    let c = build(Before::Tangent, 3.0).expect("builds");
-    let b = build(Before::Nothing, 3.0).expect("builds");
-    assert_eq!(
-        bits(c.loop_.clone().into_loop().vertices()),
-        bits(b.loop_.clone().into_loop().vertices())
-    );
-    assert_eq!(c.loop_.constructed_joints(), b.loop_.constructed_joints());
 }
 
 /// Corners inside the leg (1, 0), behind its start (-1, 0), and with
@@ -279,7 +264,12 @@ fn a_cusp_off_an_arc_leaves_on_a_line() {
         .at(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
-        .tangent_arc_to(Point2::new(2.0, 2.0), t)
+        .arc_to(
+            End {
+                p: Point2::new(2.0, 2.0),
+            },
+            t,
+        )
         .unwrap()
         .cusp()
         .line(1.0, t)

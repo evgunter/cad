@@ -52,6 +52,7 @@ fn step_split(at: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let tool = plane_at(&doc, ext, at);
@@ -558,6 +559,7 @@ fn a_repoint_that_takes_a_keys_name_out_of_reach_strands_it() {
     let ext = |p: RecipeNodeId| Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     };
     let (doc, a) = insert(doc, ext(pa));
     let (doc, b) = insert(doc, ext(pb));
@@ -632,6 +634,7 @@ fn cube_and_copy() -> (ProfileDoc, RecipeNodeId, RecipeNodeId, StableName) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, moved) = fixture::xform(doc, cube, [0.0, 0.0, 2.0], [0.0, 0.0, 1.0], 0.0);

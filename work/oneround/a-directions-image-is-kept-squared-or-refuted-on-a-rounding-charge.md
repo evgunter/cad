@@ -2,13 +2,13 @@
 id: a-directions-image-is-kept-squared-or-refuted-on-a-rounding-charge
 kind: issue
 title: a direction's image is kept, squared or refuted on a rounding charge, and a line's parameter is rescaled by the length the squaring divided by
-status: parked
+status: dispatched
 opened: 2026-12-11
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
-blocked_on: [a-rigid-motion-is-made-by-a-construction-and-a-product-steps-to-its-nearest-rotation]
 refs: [8299, 9965, a-square-at-f64-is-an-uninlined-call-to-the-general-power-loop]
+branch: oneround/stored-direction
 ---
 
 

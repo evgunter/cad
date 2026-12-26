@@ -102,6 +102,7 @@ fn block(label: &str, w: f64, h: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -815,9 +816,9 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// row's old pin holds, and every solved pose, placement and fault is
 /// unchanged.
 const PINNED_CORPUS_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 0x41b2_3268_52d8_ae3a),
-    ("1e-6", 0x9b96_bbb2_2758_7009),
-    ("least", 0x4e60_676f_2bd8_75f6),
+    ("1e-9", 0xe785_4e83_9028_8efc),
+    ("1e-6", 0x525b_6f96_b13f_30f0),
+    ("least", 0xfd69_3e39_96ed_43a5),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
@@ -922,6 +923,25 @@ fn each_seat_stands_on_what_it_is_seated_on() {
 /// are held by `each_seat_stands_on_what_it_is_seated_on`'s rows, green
 /// on the change; the solved maps were not dumped on both trees. The
 /// 1e-6 row was measured on `probe.yml`; the least row locally.
+///
+/// RE-PINNED when a frame product came to take one polar step (PR 10790):
+/// three instances of `pinned-chain` moved, their axis entries by at most
+/// 1.1e-16 and their translations by at most 4.4e-16 m. All that
+/// `solve_digest` feeds was dumped on both sides of that merge at the
+/// three ε: every other pose, and every fault, space and refusal, is the
+/// same.
+///
+/// RE-PINNED when an extrude came to hold its far end's two slides: each
+/// extrude mints two more constants, so later ids move. All that the
+/// digest feeds was dumped on both sides, at the three ε, and the
+/// evaluations' own feed at 1e-9: with the ids stripped, every line is
+/// the same. An evaluation's digest moves too, since it ranks ids of one
+/// ordinal by their digests.
+///
+/// RE-PINNED when an overconstrained fault came to carry the one mate
+/// that says what its mates say: the corpus's one such bundle has none,
+/// so its `Debug` gains `finer: None`. With that text struck out, the old
+/// pin holds at each of the three ε.
 ///
 /// In the slow set: the key-free evaluation digest reads every cell of
 /// every body the corpus builds (2.8 s on the hosted gate).
@@ -2438,7 +2458,12 @@ fn a_part_instancing_document_is_admitted_to_the_range_search() {
 /// *Red where* a point scalar takes a shortcut an enclosure cannot:
 /// bit-equal planes on one chart, bit-equal trims as one region, a
 /// carrier read at a span's end, or a reach placed at its own point
-/// decided at one bound.
+/// decided at one bound. Of what the region door reads for a pair at rest,
+/// the record holds the answer alone
+/// (`topo::CensusRead::RestsOverArea`), so a shortcut within the door shows
+/// here only where it moves that answer. `topo`'s
+/// `two_copies_of_a_planar_face_log_alike_over_a_box` holds the door's own
+/// readings to one log.
 #[test]
 fn a_gathers_finish_logs_alike_over_a_box() {
     let b = bolted("msolve14-lanes");
@@ -2466,8 +2491,9 @@ fn a_gathers_finish_logs_alike_over_a_box() {
     assert!(
         witness
             .iter()
-            .any(|v| v.predicate == topo::ChartRegionRead::CarrierTilt.erased()),
-        "the census reads a declared pair"
+            .any(|v| v.predicate == topo::CensusRead::RestsOverArea.erased()
+                && v.sign == geom_core::Sign::Positive),
+        "the census finds a pair at rest over an area"
     );
     let boxed = boxed(&b.doc, &b.opts, spacing(), -1e-9, 1e-9);
     let leaf = crate::fixture::in_session(|| finished!(Boxed, &boxed));

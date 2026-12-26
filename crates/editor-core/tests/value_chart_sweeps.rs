@@ -24,6 +24,7 @@ fn prism(doc: ProfileDoc, pts: Vec<(f64, f64)>, z: f64) -> (ProfileDoc, RecipeNo
         Node::Extrude {
             profile: profile.into(),
             distance: len(z),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -333,7 +334,7 @@ fn a_slid_copys_pole_verdict_moves_with_its_slide() {
     // Where the long slide's arm passes the run's rounding reach (at ε
     // 1e-12), no orientation clears its conditioning: the lever's
     // refusal, naming none. Elsewhere it is the pole band's.
-    if arm(1e4) > Tol::witness().rounding_reach() {
+    if arm(1e4) > Tol::witness().rounding_reach().get() {
         assert!(
             matches!(refused, Some(MateFault::Unleverable { refusal, .. })
                 if matches!(**refusal, LeverRefusal::PastRoundingReach { .. })),
@@ -383,7 +384,7 @@ fn an_exactly_backwards_copy_past_the_rounding_reach_refuses_as_its_lever() {
     // The boss's own reach, about 23, and the slide.
     let arm = 23.0 + 1e4;
     let refused = fault(backwards);
-    if arm > Tol::witness().rounding_reach() {
+    if arm > Tol::witness().rounding_reach().get() {
         assert!(
             past(&refused),
             "an exactly backwards copy past the reach refuses as its lever: {refused:?}"

@@ -10,6 +10,7 @@ use crate::fixture;
 
 use editor_core::test_support::evaluate;
 use editor_core::{CancelToken, EvalOptions, Evaluation, ProfileDoc, VarName};
+use fixture::digest::names_digest;
 use fixture::{DEPTH, die, step};
 use geom_core::Tol;
 
@@ -40,30 +41,11 @@ fn digest(ev: &Evaluation<f64>) -> u64 {
     h.finish()
 }
 
-/// Names-only digest (review R11): each name with its node ids spelled
-/// by their place and its entry's shape (`fixture::digest::name_shapes`)
-/// — no arena key, no mint id. It moves only where what the names SAY
-/// moves: the role vocabulary, the entry shapes, the recipe's structure.
-fn digest_names(ev: &Evaluation<f64>) -> u64 {
-    let mut h = crate::fixture::digest::Fnv::new();
-    for (place, id) in ev.order.iter().enumerate() {
-        h.feed(format!("@node{place}").as_bytes());
-        for row in crate::fixture::digest::name_shapes(ev, *id) {
-            h.feed(row.as_bytes());
-            h.feed(b";");
-        }
-    }
-    h.finish()
-}
-
-/// The pinned names-only die digest ([`digest_names`]); update only on a
+/// The pinned names-only die digest ([`names_digest`]): it moves only
+/// where what the names SAY moves, the role vocabulary, the entry shapes
+/// or the recipe's structure. Update only on a
 /// ratified naming change.
-///
-/// RE-PINNED when a cap's name came to say its region (`Cap(end,
-/// region)`): with the region left out of the names,
-/// this gives the value it held before, at every ε row, so nothing else
-/// moved.
-const DIE_NAMES_DIGEST: u64 = 0xc5ad_0e5c_2822_6341;
+const DIE_NAMES_DIGEST: u64 = 0xdbc9_f3a7_7608_668a;
 
 /// **The die's tables are a function of its recipe and verdicts, and
 /// its names are the ratified ones.** Two fresh evaluations of the die
@@ -84,10 +66,10 @@ fn die_name_tables_are_golden() {
         "two evaluations of the die named its entities differently: a replay-identity break"
     );
     assert_eq!(
-        digest_names(&ev),
+        names_digest(&ev),
         DIE_NAMES_DIGEST,
         "die NAMES-ONLY digest drifted (naming semantics changed): got {:#018x}",
-        digest_names(&ev)
+        names_digest(&ev)
     );
 }
 

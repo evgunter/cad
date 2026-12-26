@@ -41,10 +41,7 @@ fn swept(outline: ProfileLoop<Boxed>, depth: Boxed) -> Arc<AtRestBody<Boxed>> {
     let profile = Profile::new(SketchPlane::<Boxed>::xy(), vec![outline])
         .validate(tol())
         .expect("the profile validates over the box");
-    let depth = Extrusion::Distance {
-        depth,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(depth, ExtrudeSide::Along);
     let leaf = extrude(&profile, depth, tol()).expect("it extrudes").body;
     topo::take::<Boxed>(&Arc::new(leaf), tol()).expect("it finishes in its own frame")
 }

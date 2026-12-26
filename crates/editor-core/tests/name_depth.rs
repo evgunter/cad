@@ -40,6 +40,7 @@ fn chain(label: &str, k: usize) -> (ProfileDoc, RecipeNodeId, Vec<RecipeNodeId>)
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let mut unions = Vec::with_capacity(k);
@@ -148,6 +149,7 @@ fn a_split_remaps_a_name_past_every_stack_on_the_smallest_stack() {
             &map,
             &Default::default(),
             &Default::default(),
+            &Default::default(),
             &indices,
         )
         .expect("every id is mapped");
@@ -184,6 +186,7 @@ fn block(label: &str) -> (ProfileDoc, RecipeNodeId, StableName, StableName) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let rim = fixture::rim_edge(extrude, CapEnd::End, fixture::piece(&doc, extrude, 0, 0));

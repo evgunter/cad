@@ -70,6 +70,7 @@ fn extruded(doc: ProfileDoc, disc: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: disc.into(),
             distance: len(HEIGHT),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -132,6 +133,7 @@ fn boss_on_face(
         Node::Extrude {
             profile: drawn.profile.into(),
             distance: len(depth),
+            slide: editor_core::straight(),
         },
     );
     (doc, drawn.profile, boss)
@@ -341,6 +343,7 @@ fn extruded_by(doc: ProfileDoc, outline: RecipeNodeId, h: f64) -> (ProfileDoc, R
         Node::Extrude {
             profile: outline.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }

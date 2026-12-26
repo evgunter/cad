@@ -75,6 +75,7 @@ fn block(w: f64, h: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -273,6 +274,7 @@ fn a_bottom_caps_chart_is_the_identity_least_turn_and_a_boss_stands_outward() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     );
     let (doc, whole) = fixture::insert(
@@ -320,6 +322,7 @@ fn a_top_caps_chart_is_the_space_at_the_cap_and_a_boss_stands_above() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     );
     assert_eq!(heights(&eval(&doc), boss), [1.0, 1.5]);
@@ -486,6 +489,7 @@ fn placed_twin(
         Node::Extrude {
             profile: outline.into(),
             distance: len(depth),
+            slide: editor_core::straight(),
         },
     );
     let (doc, placement) =
@@ -624,6 +628,7 @@ fn carried(tilt: f64, height: f64, side: f64) -> Carried {
         Node::Extrude {
             profile: profile.into(),
             distance: len(side),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&drawn_doc);
@@ -771,7 +776,7 @@ fn a_boss_and_the_equal_placed_cube_agree_on_both_edges_of_the_band() {
     );
     built("wide edge", 2.0 * edge(cube), height, side);
 
-    let meet = (tol.k() * tol.eps() * tol.rounding_reach() / 2.0).sqrt();
+    let meet = (tol.k() * tol.eps() * tol.rounding_reach().get() / 2.0).sqrt();
     let side = meet / 20.0;
     let (loops, cube) = arms(side, side);
     assert!(
@@ -801,7 +806,7 @@ fn a_pockets_tool_is_carried_over_its_lifted_reach() {
     let edge = |arm| geom_core::test_support::least_turn_band_edge(tol, arm);
     let pole = |arm| tol.k() * tol.eps() / arm;
     let band = |arm: f64| edge(arm).max(pole(arm));
-    let meet = (tol.k() * tol.eps() * tol.rounding_reach() / 2.0).sqrt();
+    let meet = (tol.k() * tol.eps() * tol.rounding_reach().get() / 2.0).sqrt();
     let (radius, height, depth) = (meet / 8.0, meet, 3.0 * meet);
     let lifted = (radius * radius + depth * depth).sqrt() + height;
     let flipped = (radius * radius + 4.0 * depth * depth).sqrt() + height;
@@ -823,6 +828,7 @@ fn a_pockets_tool_is_carried_over_its_lifted_reach() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(-depth),
+                slide: editor_core::straight(),
             },
         );
         let ev = eval(&drawn_doc);
@@ -968,7 +974,7 @@ fn a_lens_is_carried_over_its_arcs_reach_on_both_edges() {
         agrees_with_twin(row, tilt, height, program, chord / 100.0)
     };
 
-    let meet = (tol.k() * tol.eps() * tol.rounding_reach() / 2.0).sqrt();
+    let meet = (tol.k() * tol.eps() * tol.rounding_reach().get() / 2.0).sqrt();
     let (chord, height) = (meet, 4.0 * meet);
     let wide = lens(chord, 1e-3);
     let (tight, bound) = (chord + height, wide.1 + height);
@@ -1022,7 +1028,7 @@ fn an_arc_is_measured_over_its_own_window_in_canonical_order() {
     let edge = |arm| geom_core::test_support::least_turn_band_edge(tol, arm);
     let pole = |arm| tol.k() * tol.eps() / arm;
     let band = |arm: f64| edge(arm).max(pole(arm));
-    let meet = (tol.k() * tol.eps() * tol.rounding_reach() / 2.0).sqrt();
+    let meet = (tol.k() * tol.eps() * tol.rounding_reach().get() / 2.0).sqrt();
     // The tilt between the true arm's band and the misread one's, with
     // the margin to each.
     let between = |row: &str, true_arm: f64, misread: f64| {
@@ -1365,6 +1371,7 @@ fn a_tilted_face_through_its_spaces_origin_charts_at_zero_slides() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);
@@ -1465,6 +1472,7 @@ fn a_negative_depth_is_a_pockets_tool_under_the_face() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(-0.5),
+            slide: editor_core::straight(),
         },
     );
     let (doc, at_start) = split_at(doc.clone(), tool, cap(&doc, tool, CapEnd::Start));
@@ -1499,6 +1507,54 @@ fn a_negative_depth_is_a_pockets_tool_under_the_face() {
     );
 }
 
+/// **A leaning pocket's tool is carried over its whole lift**: a square
+/// drawn on the near-pole cap and extruded down by a depth with its far
+/// end slid as far, so the far end stands farther from the frame's origin
+/// than its depth or its slide alone. Below the edge of the arm it
+/// reaches the tool refuses backwards, and past it it builds.
+///
+/// *Breaks if* the lifted reach is read from the depth alone: the arm is
+/// then shorter, and the tool builds at the first tilt.
+#[test]
+fn a_leaning_pockets_tool_is_carried_over_its_whole_lift() {
+    let tol = Tol::witness();
+    let edge = |arm| geom_core::test_support::least_turn_band_edge(tol, arm);
+    let meet = (tol.k() * tol.eps() * tol.rounding_reach().get() / 2.0).sqrt();
+    let (side, height, down) = (meet / 8.0, meet, 3.0 * meet);
+    let corner = |over: f64, below: f64| {
+        ((over + side).powi(2) + side.powi(2) + below.powi(2)).sqrt() + height
+    };
+    let whole = edge(corner(down, down));
+    let depth_alone = edge(corner(0.0, down).max(corner(down, 0.0)));
+    assert!(depth_alone < 0.8 * whole, "FIXTURE: {depth_alone} {whole}");
+    let backwards = oriented(SignedAxis::PlusX, SignedAxis::MinusZ);
+    let tool = |tilt| {
+        let (doc, copy, top, backwards) = near_the_pole(tilt, height);
+        let at = on(Some(backwards), 0.0, [0.0, 0.0]);
+        let square = [(0.0, 0.0), (side, 0.0), (side, side), (0.0, side)];
+        let square = LoopProgram::polygon(square).expect("finite corners");
+        let (doc, profile) = drawn_loop(&doc, copy, top, at, square);
+        let (doc, tool) = fixture::insert(
+            doc,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: len(-down),
+                slide: [len(down), len(0.0)],
+            },
+        );
+        let ev = eval(&doc);
+        assert!(chart_in(&ev, profile).is_ok(), "it charts at {tilt}");
+        built_or_refused(&ev, tool)
+    };
+    let short = tool((depth_alone * whole).sqrt());
+    assert!(
+        matches!(&short, Err(Some(e)) if refuses_backwards(e, backwards)),
+        "under the whole lift's edge: {short:?}"
+    );
+    let past = tool(1.2 * whole);
+    assert!(past.is_ok(), "past it: {past:?}");
+}
+
 /// **A zero depth refuses**, typed, as the sweep's own degenerate
 /// extrusion.
 #[test]
@@ -1510,6 +1566,7 @@ fn a_zero_depth_refuses() {
         Node::Extrude {
             profile: profile.into(),
             distance: Formula::zero(Dimension::Length),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);
@@ -1548,6 +1605,7 @@ fn a_pocket_on_a_bottom_cap_lies_inside_the_body() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(-0.5),
+            slide: editor_core::straight(),
         },
     );
     let (doc, at_start) = split_at(doc.clone(), tool, cap(&doc, tool, CapEnd::Start));
@@ -1614,6 +1672,7 @@ fn a_sweep_lifted_past_the_box_refuses_at_its_lift() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(-400.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);

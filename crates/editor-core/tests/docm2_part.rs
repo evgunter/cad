@@ -55,6 +55,7 @@ fn unit_box(r: &mut Recorder) -> RecipeNodeId {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     })
 }
 
@@ -619,7 +620,7 @@ fn a4_every_refusal_is_typed() {
     assert!(
         matches!(
             refused,
-            Err(EditError::StructuralSlotNeedsStructuralEdit { slot: s }) if s == slot
+            Err(EditError::StructuralSlotNeedsStructuralEdit { slot: s, read: profile::ReadAs::Loops }) if s == slot
         ),
         "{refused:?}"
     );
@@ -788,6 +789,7 @@ fn prism(r: &mut Recorder, pts: Vec<(f64, f64)>, dz: f64) -> RecipeNodeId {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(dz),
+        slide: editor_core::straight(),
     })
 }
 

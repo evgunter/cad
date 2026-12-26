@@ -132,19 +132,11 @@ pub fn selection(
         path: vec![seg],
     };
     let lower = crate::fixture::piece(doc, ball, 0, 0);
-    let mut out: Vec<StableName> = prism_edges(doc, cube, 4)
-        .into_iter()
-        .map(|e| {
-            at(RoleSeg::From {
-                read: crate::fixture::out(doc, cube),
-                of: e.into(),
-            })
-        })
-        .collect();
+    let mut out: Vec<StableName> = prism_edges(doc, cube, 4).into_iter().collect();
     // A seam's sides are the faces' parents as the subtract's own table
-    // names them, each carried in through the read its seat holds, in
-    // name order (N3).
-    let Some(Node::Subtract { from, tool }) = doc.node(pipped) else {
+    // names them, the cube's by its own name and the tool's carried in
+    // through its read, in name order (N3).
+    let Some(Node::Subtract { tool, .. }) = doc.node(pipped) else {
         panic!("the pipped cube is a subtract");
     };
     let carried = |read: editor_core::VarId, f: StableName| StableName {
@@ -153,7 +145,7 @@ pub fn selection(
         path: vec![RoleSeg::From { read, of: f.into() }],
     };
     let (x, y) = (
-        carried(from.read, cap_top),
+        cap_top,
         carried(
             tool.reads().next().expect("a subtract with one tool").read,
             ball_face(RoleSeg::Band(lower.into())),
@@ -174,15 +166,15 @@ pub fn selection(
 ///
 /// Two alternatives, one per row of `selection`'s table:
 ///
-/// 1. `From(RimEdge | LateralEdge)` — every box edge the subtraction
-///    carried in, i.e. the cube's twelve box edges (eight cap rims and
-///    four struts). Saying "a box edge carried through" is exactly the
+/// 1. `RimEdge | LateralEdge` — every box edge the subtraction kept,
+///    i.e. the cube's twelve box edges (eight cap rims and four struts),
+///    whose names it passes on. Saying "a box edge" is exactly the
 ///    intent; enumerating twelve `RimEdge`/`LateralEdge` names was the
 ///    P10 relocation.
-/// 2. `Seam { a: From(Cap(End)), b: From(Placed(Band)) }` — the pip
+/// 2. `Seam { a: Cap(End), b: From(Band) }` — the pip
 ///    rim, the circle the zip minted where the cube's end cap crosses
 ///    the ball's one band, which the pip's placement copies with its
-///    names as they are, each side carried in through its read. A
+///    names as they are, carried in through the tool's read. A
 ///    seam's sides are a set, so the pattern holds whichever side names
 ///    first.
 ///
@@ -204,13 +196,12 @@ pub fn selector() -> Selector {
     let from =
         |p: NamePat| NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::From).of([p]));
     let pip_rim = |band: SegTag| {
-        edge().seg(SegPat::tag(SegTag::Seam).of([from(cap_top.clone()), from(face(band))]))
+        edge().seg(SegPat::tag(SegTag::Seam).of([cap_top.clone(), from(face(band))]))
     };
-    let carried =
-        |tag: SegTag| edge().seg(SegPat::tag(SegTag::From).of([edge().seg(SegPat::tag(tag))]));
+    let kept = |tag: SegTag| edge().seg(SegPat::tag(tag));
     Selector::any_of([
-        carried(SegTag::RimEdge),
-        carried(SegTag::LateralEdge),
+        kept(SegTag::RimEdge),
+        kept(SegTag::LateralEdge),
         pip_rim(SegTag::Band),
     ])
 }
@@ -279,6 +270,7 @@ pub fn document() -> CorpusDoc {
     let cube = r.insert(Node::Extrude {
         profile: cube_p.into(),
         distance: len(DIE_L),
+        slide: editor_core::straight(),
     });
 
     // ---- the master ball, poled along the +Z face normal ----

@@ -43,6 +43,7 @@ fn block(label: &str) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -343,6 +344,7 @@ fn block_at(doc: ProfileDoc, half: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -515,6 +517,7 @@ fn a_mate_beyond_the_pin_refuses_at_the_door() {
             placement,
             constraints,
             free,
+            ..
         } => {
             assert_eq!(placement, b);
             assert!(constraints.contains(&rest.id), "{constraints:?}");
@@ -788,6 +791,7 @@ fn a_union_of_an_instances_copy_and_a_block_evaluates() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, other) = fixture::in_world(
@@ -930,6 +934,7 @@ fn a_place_of_an_assemble_picks_its_pieces() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // Both shapes in `first`'s space, so one `⊔` holds them both.

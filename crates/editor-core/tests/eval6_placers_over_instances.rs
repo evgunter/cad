@@ -44,6 +44,7 @@ pub(crate) fn cube_doc(label: &str) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -369,7 +370,7 @@ fn the_placers_admit_a_body_or_a_family_and_a_union_reads_a_family_whole() {
         doc,
         Node::Union {
             members: editor_core::Bodies::Spelled(vec![
-                editor_core::Spell::All(row.into()),
+                editor_core::Spell::all(row),
                 editor_core::Spell::One(cube.into()),
             ]),
         },

@@ -105,6 +105,7 @@ pub fn document() -> CorpusDoc {
     let blank = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(H),
+        slide: editor_core::straight(),
     });
     // The top: the extrude's END cap, the face the sweep vector points
     // out of. Authored, not queried — a designation FREEZES, so the

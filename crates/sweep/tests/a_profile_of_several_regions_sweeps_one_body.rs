@@ -159,6 +159,37 @@ fn each_region_sweeps_as_it_does_alone() {
     assert_eq!(got, points, "bit for bit");
 }
 
+/// **A slid extrusion leans every region alike**: each keeps the volume
+/// of its height, and the whole far end stands moved by the slide.
+#[test]
+fn a_slid_extrusion_leans_every_region() {
+    let vp = validated(island_and_block(0.0));
+    let slid = sweep::Extrusion::Distance {
+        depth: 2.0,
+        side: sweep::ExtrudeSide::Along,
+        slide: Vec2::new(0.5, -0.25),
+    };
+    let t = extrude(&vp, slid, Tol::witness()).unwrap();
+    assert_all_tiers(&t.body);
+    let volume = 2.0 * (20.0 + 4.0 + 6.0);
+    close("slid volume", measured_volume(&t.body), volume);
+    assert_eq!(t.regions.len(), 3);
+    let end = |height: f64, by: (f64, f64)| {
+        let mut at: Vec<[f64; 2]> = t
+            .body
+            .vertex_points()
+            .filter(|(_, p)| (p.z - height).abs() < 1e-9)
+            .map(|(_, p)| [p.x - by.0, p.y - by.1])
+            .collect();
+        at.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        at
+    };
+    // Whole corners and a slide of quarters: every sum is exact.
+    let near = end(0.0, (0.0, 0.0));
+    assert_eq!(near.len(), 16);
+    assert_eq!(near, end(2.0, (0.5, -0.25)));
+}
+
 /// **A path sweep builds each region** along the whole path.
 #[test]
 fn a_path_sweep_builds_each_region_as_a_solid() {
@@ -439,6 +470,7 @@ fn the_sweeps_build_several_regions_at_interval() {
         sweep::Extrusion::Distance {
             depth: lit(2.0),
             side: sweep::ExtrudeSide::Along,
+            slide: Vec2::new(lit(0.0), lit(0.0)),
         },
         tol,
     )
@@ -471,7 +503,13 @@ fn a_skin_refuses_a_profile_of_several_regions() {
         ([one, two.clone()], 1),
         ([island.clone(), island], 0),
     ] {
-        match loft_body(&sections, &places, 1, Tol::witness()) {
+        match loft_body(
+            &sections,
+            &places,
+            &sweep::LoftMatch::InOrder,
+            1,
+            Tol::witness(),
+        ) {
             Err(LoftError::Skin(SkinError::Section {
                 section,
                 source: ProfileRefusal::SeveralRegions { regions: 2 },

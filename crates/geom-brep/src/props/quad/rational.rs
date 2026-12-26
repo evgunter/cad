@@ -24,9 +24,11 @@ use crate::props::PropsError;
 use crate::props::bracket::{lo_or_refuse, pt};
 
 /// Weight of one cell of the rational lane's composite arm: the unit's ten.
+// work-bound: unspendable — no loop: what a cell is charged
 const W_RATIONAL_COMPOSITE: usize = 10;
 /// Weight of one cell of the rational lane's exact-v arm (a u cell
 /// against one v span, integrated exactly).
+// work-bound: unspendable — no loop: what a cell is charged
 const W_RATIONAL_EXACT_V: usize = 58;
 
 /// The derivative ladder of one polynomial (B-spline) net, built once.
@@ -377,6 +379,7 @@ pub(super) fn rational_patch<T: Decide, R>(
     let (u0, u1, v0, v1) = rect.corners();
     let (kv_u, kv_v) = (net.knots_u(), net.knots_v());
     net.weights_positive()?;
+    let measure = MeasureCells::build(net, rect)?;
     // The homogeneous position net `A = w·P` and the weight net, each
     // refined FIRST ([`RefinedNet`]): the weight hull and the
     // position bound below are control-net facts.
@@ -397,7 +400,6 @@ pub(super) fn rational_patch<T: Decide, R>(
     // unchanged), so cutting on them would only cost cells. What the
     // cells must land on is where the smoothness actually breaks.
     let (knots_u, knots_v) = (kv_u.knots(), kv_v.knots());
-    let measure = MeasureCells::build(net, rect)?;
 
     let over_all = (Collapse::Over(rect.u), Collapse::Over(rect.v));
     let g_w = w.chan(over_all.0, over_all.1);
@@ -449,10 +451,7 @@ pub(super) fn rational_patch<T: Decide, R>(
     // ([`CellsRun::area`]): a walk refining some cells keeps the area its
     // first reading read.
     let area_of = || -> Result<Interval, PropsError> {
-        let area_blocks = cells_u
-            .iter()
-            .flat_map(|u| cells_v.iter().map(|v| measure.area_bounds(u, v)))
-            .collect::<Result<Vec<_>, _>>()?;
+        let area_blocks = measure.area_bounds(&cells_u, &cells_v)?;
         // One u collapse per area column: the pass walks `u` outermost,
         // and each column's cells `v` upward, so the blocks advance in
         // step.
@@ -914,8 +913,8 @@ mod tests {
                 // basis ladder, S_d by the quotient rule.
                 let at = |u: f64, v: f64| -> ([f64; 3], [f64; 3], [f64; 3]) {
                     let (su, sv) = (kv_u.span_at(u).unwrap(), kv_v.span_at(v).unwrap());
-                    let bu = ders_basis_funs::<f64>(su, u, 1);
-                    let bv = ders_basis_funs::<f64>(sv, v, 1);
+                    let bu = ders_basis_funs(su, u, 1);
+                    let bv = ders_basis_funs(sv, v, 1);
                     // The `iu * nv + iv` stride stays written out on
                     // purpose: this oracle shares NO derivation with
                     // the code under test, so it does not borrow the
@@ -1083,6 +1082,92 @@ mod tests {
         );
     }
 
+    /// The quarter cylinder `r = 1`, height 2, its wall raised to bidegree
+    /// `(p, q)`: the arc's homogeneous net times a positive polynomial of
+    /// degree `p − 2` in `u`, and one of degree `q − 1` in `v`, which move
+    /// no point. The product is formed in certification arithmetic and
+    /// each point is its enclosure over the weight the net states, so the
+    /// net's own rounding is in its points.
+    fn raised_quarter_cylinder(p: usize, q: usize) -> Carrier {
+        use geom_core::spline::derivative::row_product;
+        let mul = |a: &[Interval], b: &[Interval]| row_product(a, b).unwrap();
+        let s = pt(0.5).sqrt();
+        let (one, zero) = (pt(1.0), pt(0.0));
+        let arc = [[one, s, zero], [zero, s, one], [one, s, one]];
+        // The factor's coefficients vary, so no elevation alone gives it.
+        let factor = |n: usize| -> Vec<Interval> {
+            (0..=n).map(|i| pt([1.0, 1.25, 0.875][i % 3])).collect()
+        };
+        let (gu, gv) = (factor(p - 2), factor(q - 1));
+        let [x, y, wu] = arc.map(|r| mul(&r, &gu));
+        let (z, wv) = (mul(&[zero, pt(2.0)], &gv), mul(&[one, one], &gv));
+        let (mut net, mut weights) = (Vec::new(), Vec::new());
+        for i in 0..=p {
+            for j in 0..=q {
+                let w = wu[i] * wv[j];
+                let stated = mid(w);
+                let over = |c: Interval| c / pt(stated);
+                net.push([over(x[i] * wv[j]), over(y[i] * wv[j]), over(wu[i] * z[j])]);
+                weights.push(stated);
+            }
+        }
+        (
+            "raised quarter cylinder",
+            KnotVector::bezier(p, (0.0, 1.0)).unwrap(),
+            KnotVector::bezier(q, (0.0, 1.0)).unwrap(),
+            net,
+            weights,
+        )
+    }
+
+    /// **A raised wall's flux and area hold the closed form at every
+    /// degree.** The quarter cylinder at bidegrees (13, 1) and (21, 1),
+    /// whose flux is read over `W⁵` at degree `5p` in `u`, past the
+    /// binomials an `f64` holds from degree 12: at the lane's first round
+    /// each holds `π`, and is a reading and not the whole line.
+    #[test]
+    fn a_raised_quarter_cylinder_brackets_the_closed_form() {
+        for (p, q) in [(13, 1), (21, 1)] {
+            let (_, ku, kv, net, weights) = raised_quarter_cylinder(p, q);
+            let run = nurbs_patch_face::<f64>(
+                &patch(&ku, &kv, &net, &weights),
+                (0.0, 1.0, 0.0, 1.0),
+                2.0f64.mul_add(2.0, core::f64::consts::PI),
+                0.0,
+                Band::linear(Tol::witness()).unwrap(),
+                &mut |_, _| Ok(true),
+            )
+            .unwrap();
+            let truth = core::f64::consts::PI;
+            for (what, x) in [("flux", run.bounds.flux), ("area", run.bounds.area)] {
+                encloses(x, truth, &format!("({p}, {q}) {what}"));
+                assert!(x.hi() - x.lo() < 0.2, "({p}, {q}) {what}: {x:?}");
+            }
+        }
+    }
+
+    /// **A wall too costly to measure is refused by name**, its degrees in
+    /// the words, before anything of its cost is formed.
+    #[test]
+    fn a_wall_too_costly_to_measure_names_its_degrees() {
+        let (_, ku, kv, net, weights) = raised_quarter_cylinder(200, 1);
+        let refused = nurbs_patch_face::<f64>(
+            &patch(&ku, &kv, &net, &weights),
+            (0.0, 1.0, 0.0, 1.0),
+            2.0f64.mul_add(2.0, core::f64::consts::PI),
+            0.0,
+            Band::linear(Tol::witness()).unwrap(),
+            &mut |_, _| Ok(true),
+        )
+        .unwrap_err();
+        assert!(matches!(refused, PropsError::WallCostly(_)), "{refused:?}");
+        assert_eq!(
+            refused.to_string(),
+            "a rational spline face of degree 200 by 1 takes too long to measure. Recourse: \
+             state the face at lower degrees"
+        );
+    }
+
     /// A rational carrier: `(name, kv_u, kv_v, net, weights)`.
     type Carrier = (&'static str, KnotVector, KnotVector, Vec<RVec3>, Vec<f64>);
 
@@ -1212,9 +1297,10 @@ mod tests {
                     }
                 }
             }
-            for cu in &cells_u {
-                for cv in &cells_v {
-                    let (g_u, g_v, g_hull) = measure.area_bounds(cu, cv).unwrap();
+            let bounds = measure.area_bounds(&cells_u, &cells_v).unwrap();
+            for (i, cu) in cells_u.iter().enumerate() {
+                for (j, cv) in cells_v.iter().enumerate() {
+                    let (g_u, g_v, g_hull) = bounds[i * cells_v.len() + j];
                     let (hu, hv) = (1e-4 * (cu.hi - cu.lo), 1e-4 * (cv.hi - cv.lo));
                     for u in samples(cu.lo, cu.hi) {
                         for v in samples(cv.lo, cv.hi) {

@@ -87,8 +87,11 @@
 //! comparisons below are structure selection under C6.
 
 use core::num::NonZeroUsize;
+use std::borrow::Cow;
 use std::sync::Arc;
 
+use crate::strut::{LoftMatch, MatchError, RimPiece, Struts, cut_sections, resolve};
+use crate::swept::{EllipseUnbuilt, SweptKind, SweptSeg, sketch_segment, swept_segments};
 use geom::NurbsCurve3;
 use geom::NurbsSurface;
 use geom::curves::fit::{
@@ -320,7 +323,7 @@ impl core::error::Error for ProfileRefusal {}
 /// ([`SkinError::Section`], from [`loft_geometry`] and the loft body),
 /// a path sweep's one profile ([`SkinError::Profile`], from
 /// [`sweep_geometry`] and the sweep body). The flat arms are refusals
-/// across sections — counts, shapes, the parameterization, the fit and
+/// across sections — counts, the match, the parameterization, the fit and
 /// the knot algebra — and the path's. The path sweep decides its
 /// station tangents, chords and fold-backs under the band
 /// ([`sweep_places`]), so [`SkinError::PathTangentVanishes`],
@@ -336,15 +339,33 @@ pub enum SkinError {
         /// Sections required.
         need: usize,
     },
-    /// The loft's sections do not describe the same thing: their loop
-    /// counts, or one loop's vertex counts, differ. A skin matches
-    /// vertex `j` of every section to vertex `j` of every other; there
-    /// is no honest way to guess a correspondence that was not given.
-    SectionShapeMismatch {
-        /// The section that disagrees with the first.
+    /// The loft's match does not decide its walls.
+    Match(MatchError),
+    /// Two consecutive struts of the author's list share a point on both
+    /// sections of a slab, one of them part way along a side, so they are
+    /// one edge there. An edge that ends part way along a side is named by
+    /// its strut, and this one would be both. Where both points are
+    /// vertices the vertices name it, and it is built.
+    StrutsShareASlab {
+        /// The loop, in canonical order (the outer first).
+        loop_index: usize,
+        /// The wall: from strut `wall` to the next.
+        wall: usize,
+        /// The slab — the pair [`crate::loft::SlabPair`] names.
+        slab: usize,
+    },
+    /// Section `section` gives a wall one corner, under a skin of
+    /// v-degree 2 or more. The wall meant is known: a corner is one point
+    /// at every `u` (`crates/sweep/README.md`, "What a loft's wall is").
+    /// It is not built, since the skin interpolates weighted control
+    /// points, and a corner has no weights of its own.
+    CornerRimDegree {
+        /// The loop, in canonical order (the outer first).
+        loop_index: usize,
+        /// The wall.
+        wall: usize,
+        /// The first section that gives it a corner.
         section: usize,
-        /// What differs.
-        mismatch: SectionMismatch,
     },
     /// A loft was given placements that are not one per section.
     PlacementCount {
@@ -484,235 +505,9 @@ pub enum SkinError {
     Structure(Built<SplineError>),
 }
 
-/// **What differs between two sections of a loft** that a pairing by
-/// order cannot join ([`SkinError::SectionShapeMismatch`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SectionMismatch {
-    /// How many loops each has.
-    Loops {
-        /// The first section's.
-        first: usize,
-        /// The disagreeing section's.
-        this: usize,
-    },
-    /// How many vertices one loop has in two of the sections, the pair
-    /// [`Self::among`] sets against each other.
-    Vertices {
-        /// Which loop, in canonical order (the outer first, the holes as
-        /// written).
-        loop_index: usize,
-        /// The earlier section's loop.
-        first: LoopOutline,
-        /// The later section's loop.
-        this: LoopOutline,
-    },
-}
-
-/// **A loop as a loft pairs it, and as its author can change it.**
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LoopOutline {
-    /// Which section it is of, the loft's first `0`.
-    pub section: usize,
-    /// How many vertices the loop holds.
-    pub vertices: usize,
-    /// How the loop is written.
-    pub form: LoopForm,
-    /// The number a sentence tells the loop from its section's others
-    /// by, or `None` where there is no other.
-    pub number: Option<usize>,
-}
-
-/// **How a loop is written**, which decides what can give it more
-/// vertices. The kernel holds vertices and segments alone, so only a
-/// caller that holds the written loop says more than [`Self::Unsaid`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LoopForm {
-    /// The kernel's own reading: vertices, however they were written.
-    Unsaid,
-    /// A `circle`: its vertices are its lowering's, not its author's.
-    Circle,
-    /// A `circle_split`: as many arcs as it is given, from its phase.
-    SplitCircle,
-    /// A `rectangle`: one step, which takes no point and starts at one
-    /// corner.
-    Rectangle,
-    /// A path, one step after another.
-    Path,
-}
-
-impl LoopOutline {
-    /// Whether it takes any count of vertices by being split: a circle,
-    /// a split circle, and the one-vertex loop, which is a full turn.
-    fn splits(self) -> bool {
-        matches!(self.form, LoopForm::Circle | LoopForm::SplitCircle) || self.vertices == 1
-    }
-}
-
 /// `n` and its noun, `1 loop`, `4 vertices`.
-fn counted(n: usize, one: &str, many: &str) -> String {
+pub(crate) fn counted(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
-}
-
-impl SectionMismatch {
-    /// **The pair to say of one loop across all of a loft's sections**,
-    /// `outlines` in section order; `None` where the counts agree.
-    ///
-    /// Every section is asked to come to ONE count, so that following
-    /// each refusal in turn ends: the largest among the loops that
-    /// cannot be split, which can only gain vertices, or the largest of
-    /// all where every loop splits. The pair is the first section off
-    /// that count and the first of those that set it.
-    #[must_use]
-    pub fn among(loop_index: usize, outlines: &[LoopOutline]) -> Option<Self> {
-        let sets = |o: &&LoopOutline| !o.splits() || outlines.iter().all(|o| o.splits());
-        let count = outlines.iter().filter(sets).map(|o| o.vertices).max()?;
-        let off = *outlines.iter().find(|o| o.vertices != count)?;
-        let on = *outlines.iter().filter(sets).find(|o| o.vertices == count)?;
-        let (first, this) = if off.section < on.section {
-            (off, on)
-        } else {
-            (on, off)
-        };
-        Some(Self::Vertices {
-            loop_index,
-            first,
-            this,
-        })
-    }
-
-    /// **The refusal's one sentence**, each section named by the caller:
-    /// `name` writes the name of the section at a position, and
-    /// `section` is the error's own, which a loop count disagrees at. The
-    /// kernel's own `Display` numbers them and a document names their
-    /// profiles, so both say one thing.
-    ///
-    /// The recourse is the change the loop's form admits
-    /// ([`LoopForm`]), and it always aims the changed loop's start:
-    /// equal counts from starts that face apart build a twisted body.
-    ///
-    /// # Errors
-    ///
-    /// The writer's.
-    pub fn write_naming<W: core::fmt::Write>(
-        &self,
-        section: usize,
-        out: &mut W,
-        name: impl Fn(&mut W, usize) -> core::fmt::Result,
-    ) -> core::fmt::Result {
-        match *self {
-            Self::Loops { first: a, this: b } => {
-                out.write_str("a loft joins its sections loop by loop, but ")?;
-                name(out, 0)?;
-                write!(out, " has {} and ", counted(a, "loop", "loops"))?;
-                name(out, section)?;
-                write!(
-                    out,
-                    " has {b}. Recourse: give both the same number of loops"
-                )
-            }
-            Self::Vertices {
-                first: a, this: b, ..
-            } => {
-                let loop_of = |out: &mut W, is_first: bool| {
-                    let outline = if is_first { a } else { b };
-                    if let Some(number) = outline.number {
-                        write!(out, "loop {number} of ")?;
-                    }
-                    name(out, outline.section)
-                };
-                out.write_str(
-                    "a loft joins its sections vertex by vertex, in order from where each \
-                     outline starts, but ",
-                )?;
-                loop_of(out, true)?;
-                let holds = |n| counted(n, "vertex", "vertices");
-                match (a.form, b.form) {
-                    (LoopForm::Circle, _) => {
-                        write!(
-                            out,
-                            " is a circle, with no vertices of its own to join the {} of ",
-                            holds(b.vertices)
-                        )?;
-                        loop_of(out, false)?;
-                        out.write_str(" to")?;
-                    }
-                    (_, LoopForm::Circle) => {
-                        write!(out, " has {} and ", holds(a.vertices))?;
-                        loop_of(out, false)?;
-                        write!(
-                            out,
-                            " is a circle, with no vertices of its own to join {} to",
-                            if a.vertices == 1 { "it" } else { "them" }
-                        )?;
-                    }
-                    _ => {
-                        write!(out, " has {} and ", holds(a.vertices))?;
-                        loop_of(out, false)?;
-                        write!(out, " has {}", b.vertices)?;
-                    }
-                }
-                out.write_str(". Recourse: ")?;
-                if a.form == LoopForm::Unsaid || b.form == LoopForm::Unsaid {
-                    return out.write_str(
-                        "give both as many vertices (a circle by `circle_split`), and start \
-                         both at vertices that should join",
-                    );
-                }
-                // The loop to change: one that splits, whatever its
-                // count, else the one short of vertices.
-                let first_changes = if a.splits() == b.splits() {
-                    a.vertices < b.vertices
-                } else {
-                    a.splits()
-                };
-                let (from, to) = if first_changes { (a, b) } else { (b, a) };
-                let short = to.vertices.saturating_sub(from.vertices);
-                match from.form {
-                    LoopForm::SplitCircle => {
-                        out.write_str("split ")?;
-                        loop_of(out, first_changes)?;
-                        write!(out, " into {} arcs, turned to start", to.vertices)?;
-                    }
-                    _ if from.splits() => {
-                        out.write_str("write ")?;
-                        loop_of(out, first_changes)?;
-                        write!(
-                            out,
-                            " as a split circle of {} arcs, turned to start",
-                            to.vertices
-                        )?;
-                    }
-                    form => {
-                        if form == LoopForm::Rectangle {
-                            out.write_str("draw ")?;
-                            loop_of(out, first_changes)?;
-                            write!(
-                                out,
-                                " as a path with {short} more {}",
-                                if short == 1 { "point" } else { "points" }
-                            )?;
-                        } else {
-                            write!(out, "add {} to ", counted(short, "point", "points"))?;
-                            loop_of(out, first_changes)?;
-                        }
-                        write!(
-                            out,
-                            " where the extra {} of ",
-                            if short == 1 { "vertex" } else { "vertices" }
-                        )?;
-                        loop_of(out, !first_changes)?;
-                        out.write_str(if form == LoopForm::Rectangle {
-                            " should join, starting"
-                        } else {
-                            " should join, and start it"
-                        })?;
-                    }
-                }
-                out.write_str(" where it should join the start of ")?;
-                loop_of(out, !first_changes)
-            }
-        }
-    }
 }
 
 /// The lever a loft or path sweep refused over a value that is no point
@@ -797,9 +592,33 @@ impl core::fmt::Display for SkinError {
                 "{have} sections were given and at least {need} are needed. Recourse: supply \
                  more sections"
             ),
-            Self::SectionShapeMismatch { section, mismatch } => {
-                mismatch.write_naming(*section, f, |f, at| write!(f, "section {}", ordinal(at)))
-            }
+            Self::Match(e) => write!(f, "{e}"),
+            Self::StrutsShareASlab {
+                loop_index,
+                wall,
+                slab,
+            } => write!(
+                f,
+                "both struts of wall {} of loop {} between {} join the same two points, so it has no width there. \
+                 Recourse: give the two struts different points on one of those sections, or \
+                 write one strut in place of both",
+                geom_core::ordinal(*wall),
+                geom_core::ordinal(*loop_index),
+                crate::loft::SlabPair(*slab)
+            ),
+            Self::CornerRimDegree {
+                loop_index,
+                wall,
+                section,
+            } => write!(
+                f,
+                "section {} gives wall {} of loop {} one point and no side, and at \
+                 v-degree 2 or more a wall through every section is not built from one. \
+                 Recourse: loft at v-degree 1",
+                geom_core::ordinal(*section),
+                geom_core::ordinal(*wall),
+                geom_core::ordinal(*loop_index)
+            ),
             Self::PlacementCount {
                 sections,
                 placements,
@@ -972,7 +791,7 @@ pub(crate) fn crease_columns<T: SpanLocate>(knots: &Knots<T>) -> Option<Vec<(f64
 ///   and the stride's far end ([`geom_brep::SketchLine::eval`] at 1), gated on the
 ///   stride's length, with the segment's own affine parameter. A
 ///   profile's own walls take the side's two vertices instead
-///   ([`side_curve`]): the stride's far end is a box at `Interval`
+///   ([`stretch_curve`]): the stride's far end is a box at `Interval`
 ///   wherever its director is a chord's quotient, and a wall's net is
 ///   points where the profile's vertices are.
 /// - **Arc** → the standard rational-quadratic circular representation
@@ -1626,26 +1445,26 @@ fn skin_with<T: SpanLocate>(
 // ---------------------------------------------------------------------
 
 /// The definitional geometry of a loft or a path sweep: one skinned
-/// wall per profile segment, plus the v-parameters the sections sit
-/// at.
+/// wall from each strut to the next, plus the v-parameters the sections
+/// sit at.
 ///
-/// The **segment structure is the u-direction** (spec §3): wall `[l][j]`
-/// spans profile loop `l`'s segment `j` across every section, so a
-/// profile corner is a wall–wall seam by construction and every
-/// cap–wall and wall–wall edge is an ISO-PARAMETER curve of the wall
-/// it bounds — `v = 0` / `v = 1` for the caps, `u = 0` / `u = 1` for
-/// the seams. That is the definitional payoff: those edges' pcurves are
-/// exact straight lines in UV, no fit anywhere.
+/// The **struts are the u-direction's structure**: wall `[l][j]` runs
+/// across every section from loop `l`'s strut `j` to the next. Every
+/// vertex lies on a strut, so a profile corner is a wall–wall seam by
+/// construction, and every edge is an iso-parameter curve of the walls it
+/// bounds: `v = 0` and `v = 1` for the caps, `u = 0` and `u = 1` for the
+/// seams. Those edges' pcurves are therefore exact straight lines in UV,
+/// with no fit.
 #[derive(Clone, Debug)]
 pub struct LoftGeometry<T: Real = f64> {
     /// Skinned walls, per loop (outer first, then holes in canonical
-    /// order), per segment in canonical order.
+    /// order), wall `k` between struts `k` and `k + 1` ([`Struts`]).
     pub walls: Vec<Vec<Arc<NurbsSurface<T>>>>,
     /// The v-parameter each section sits at (`params[0] = 0`,
     /// `params[k - 1] = 1`), shared by every wall — the sections are
     /// planar cross-sections of the whole loft at these values.
     pub section_params: Vec<T>,
-    /// The compatible section curves per (loop, segment), kept because
+    /// The compatible section curves per (loop, wall), kept because
     /// the cap and rim geometry is exactly section 0's and section
     /// `k − 1`'s — no re-derivation, no drift.
     pub sections: Vec<Vec<Vec<NurbsCurve3<T>>>>,
@@ -1658,6 +1477,9 @@ pub struct LoftGeometry<T: Real = f64> {
     /// over is what makes the caps the walls' own sections rather than
     /// a second validation of the same data agreeing by determinism.
     pub canonical: Vec<ValidatedProfile<T>>,
+    /// The struts the match gave over them, which say what each wall has
+    /// on each section.
+    pub struts: Struts<T>,
 }
 
 /// One section of a loft or sweep: its loops in the profile
@@ -1879,27 +1701,25 @@ pub(crate) fn validate_guided<T: Decide, L: SectionLoop<T>>(
 ///
 /// # The correspondence is the author's
 ///
-/// Wall `j` of loop `l` skins canonical segment `j` of canonical loop
-/// `l` in every section, so every section must present the same loop
-/// and vertex counts. The canonical form decides only what validity
-/// forces — each loop's traversal sense, outer counterclockwise and
-/// holes clockwise about the section's OWN plane normal — and keeps
-/// everything else as authored. Whether two sections' senses agree
-/// depends on how their normals face along the stack, which this door
-/// does not check: the loft body door decides every section's normal
-/// against its slabs (`crate::loft`'s stacking door). Beyond the sense, each loop starts
-/// at its authored vertex 0 and holes keep their authored order. So segment `j` is
-/// counted from the author's start in every section, and which edges
-/// line up — the loft's twist — is the author's choice, carried by
-/// where each section's loop starts. No per-section rule could recover
-/// it: a square rotated 90° about its centre is the same point set,
-/// and the untwisted and quarter-twisted lofts between it and the
-/// original are different solids.
+/// `matching` says which point of one section joins which point of the
+/// next ([`LoftMatch`]). It gives the struts, and wall `k` of a loop runs
+/// between struts `k` and `k + 1`. No section holds that, and no rule
+/// could recover it: a square rotated 90° about its centre is the same
+/// point set, and the untwisted and quarter-twisted lofts between it and
+/// the original are different solids.
+///
+/// The canonical form decides only what validity forces: each loop's
+/// traversal sense, outer counterclockwise and holes clockwise about the
+/// section's OWN plane normal. Each loop starts at its authored vertex 0
+/// and holes keep their authored order. Whether two sections' senses
+/// agree depends on how their normals face along the stack, which this
+/// door does not check: the loft body door decides every section's normal
+/// against its slabs (`crate::loft`'s stacking door).
 ///
 /// # Errors
 ///
-/// [`SkinError::TooFewSections`], [`SkinError::SectionShapeMismatch`]
-/// naming the disagreeing section and what differs,
+/// [`SkinError::TooFewSections`], [`SkinError::Match`] where the match
+/// does not decide the walls,
 /// [`SkinError::PlacementCount`],
 /// [`SkinError::Section`] for a section the profile door refuses or one
 /// with no loops (at `f64` no segment that passes the banded profile
@@ -1912,20 +1732,29 @@ pub(crate) fn validate_guided<T: Decide, L: SectionLoop<T>>(
 pub fn loft_geometry<L: SectionLoop>(
     sections: &[Section<L>],
     places: &[SketchPlane<f64>],
+    matching: &LoftMatch<f64>,
     v_degree: usize,
     params: &[f64],
     tol: Tol,
 ) -> Result<LoftGeometry, SkinError> {
     let (validated, _) = validate_loft(sections, places, v_degree, tol)?;
     check_parameters(params, sections.len())?;
-    let compat = compatible_strips(&loft_curves(&validated, places)?)?;
-    skin_strips(validated, compat, v_degree, params, None)
+    let sides = section_sides(&validated)?;
+    let struts = resolve(&sides, places, matching, v_degree, tol)?;
+    let curves = loft_curves(&cut_sections(&sides, &struts), places)?;
+    skin_strips(
+        validated,
+        struts,
+        grid_rows(&compatible_strips(&curves)?)?,
+        v_degree,
+        params,
+        None,
+    )
 }
 
 /// [`loft_geometry`]'s first half: every refusal that reads the
 /// sections one at a time or by count — section and placement counts,
-/// the degree, each section's profile door, and the loop and segment
-/// counts every section must share. What it returns is the canonical
+/// the degree and each section's profile door. What it returns is the canonical
 /// form the walls are built from, so a caller can decide something
 /// about the validated sections (the loft's stacking door) before any
 /// wall is built, and each section's structure record, which a lane
@@ -1941,7 +1770,6 @@ pub(crate) fn validate_loft<L: SectionLoop>(
     let (validated, structures): (Vec<_>, Vec<_>) = validate_sections(sections, places, tol)?
         .into_iter()
         .unzip();
-    check_shapes(&validated)?;
     Ok((validated, structures))
 }
 
@@ -1980,8 +1808,8 @@ pub(crate) const fn check_degree(v_degree: usize, k: usize) -> Result<(), SkinEr
     Ok(())
 }
 
-/// **The one region a skin takes of a profile**: what [`check_shapes`]
-/// asks of each loft section and the station sweep of its one profile.
+/// **The one region a skin takes of a profile**: what [`sides`]
+/// reads of each loft section and of the station sweep's one profile.
 ///
 /// # Errors
 ///
@@ -1999,94 +1827,61 @@ pub(crate) fn sole_region<T: Real>(
     }
 }
 
-/// Every canonical section is one region with no ellipse arc, of section
-/// 0's loop count and then, loop by loop, its vertex count: the shape a
-/// by-index pairing needs. Loops pair outer to outer and holes in written
-/// order.
-///
-/// An ellipse arc comes before the counts, because no count of vertices
-/// gives a section that has one a wall, and a refusal of the count would
-/// ask for a change that cannot help.
-///
-/// # Errors
-///
-/// [`SkinError::Section`] naming the first section that is no one region
-/// ([`sole_region`]), then the first with an ellipse arc
-/// ([`SegmentError::EllipseUnbuilt`]), then
-/// [`SkinError::SectionShapeMismatch`] naming the disagreeing section
-/// and what differs.
-pub(crate) fn check_shapes<T: Real>(validated: &[ValidatedProfile<T>]) -> Result<(), SkinError> {
-    let sections: Vec<Vec<&profile::ValidatedLoop<T>>> = validated
-        .iter()
-        .enumerate()
-        .map(|(i, s)| {
-            sole_region(s)
-                .map(|region| region.loops().collect())
-                .map_err(|refusal| section_refusal(i, refusal))
-        })
-        .collect::<Result<_, _>>()?;
-    let is_ellipse =
-        |s: &profile::ValidatedSegment<T>| matches!(s.kind, profile::SegmentKind::Ellipse { .. });
-    if let Some(section) = sections
-        .iter()
-        .position(|s| s.iter().any(|l| l.segments().iter().any(is_ellipse)))
-    {
-        return Err(section_refusal(
-            section,
-            ProfileRefusal::Segment(SegmentError::EllipseUnbuilt),
-        ));
-    }
-    let loops = sections[0].len();
-    for (i, s) in sections.iter().enumerate().skip(1) {
-        if s.len() != loops {
-            return Err(SkinError::SectionShapeMismatch {
-                section: i,
-                mismatch: SectionMismatch::Loops {
-                    first: loops,
-                    this: s.len(),
-                },
-            });
-        }
-    }
-    for l in 0..loops {
-        let outlines: Vec<LoopOutline> = sections
-            .iter()
-            .enumerate()
-            .map(|(section, s)| LoopOutline {
-                section,
-                vertices: s[l].vertices().len(),
-                form: LoopForm::Unsaid,
-                number: (loops > 1).then_some(l),
-            })
-            .collect();
-        let Some(section) = outlines
-            .iter()
-            .position(|o| o.vertices != outlines[0].vertices)
-        else {
-            continue;
-        };
-        if let Some(mismatch) = SectionMismatch::among(l, &outlines) {
-            return Err(SkinError::SectionShapeMismatch { section, mismatch });
-        }
-    }
-    Ok(())
-}
-
 /// Loft section `section`'s refusal of its own data.
 const fn section_refusal(section: usize, source: ProfileRefusal) -> SkinError {
     SkinError::Section { section, source }
 }
 
-/// An ellipse arc met in loft section `section` past the conversion that
-/// refuses it ([`side_curve`]), in that refusal's own words.
-pub(crate) const fn section_ellipse(
-    section: usize,
-    crate::swept::EllipseUnbuilt { .. }: crate::swept::EllipseUnbuilt,
-) -> SkinError {
-    section_refusal(
-        section,
-        ProfileRefusal::Segment(SegmentError::EllipseUnbuilt),
-    )
+/// One section's sides `[loop][side]`, as its loops are walked: its one
+/// region's outer loop and then the holes, so loops pair outer to outer.
+pub(crate) type Sides<T> = Vec<Vec<SweptSeg<T>>>;
+
+/// A validated section's sides.
+///
+/// # Errors
+///
+/// [`sole_region`]'s, then [`ellipse_refusal`]'s.
+fn sides<T: Real>(section: &ValidatedProfile<T>) -> Result<Sides<T>, ProfileRefusal> {
+    let walked = sole_region(section)?.loops();
+    walked
+        .map(|lp| swept_segments(lp, false).map_err(ellipse_refusal))
+        .collect()
+}
+
+/// Every loft section's sides.
+///
+/// # Errors
+///
+/// [`SkinError::Section`] of a section that is no one region or has an
+/// ellipse arc, which no match of the sections would let build.
+pub(crate) fn section_sides<T: Real>(
+    sections: &[ValidatedProfile<T>],
+) -> Result<Vec<Sides<T>>, SkinError> {
+    sections
+        .iter()
+        .enumerate()
+        .map(|(i, s)| sides(s).map_err(|refusal| section_refusal(i, refusal)))
+        .collect()
+}
+
+/// A path sweep's one profile's sides, on each of `stations` stations.
+///
+/// # Errors
+///
+/// [`SkinError::Profile`] of a profile that is no one region or has an
+/// ellipse arc.
+pub(crate) fn station_sides<T: Real>(
+    profile: &ValidatedProfile<T>,
+    stations: usize,
+) -> Result<Vec<Sides<T>>, SkinError> {
+    let one = sides(profile).map_err(SkinError::Profile)?;
+    Ok(vec![one; stations])
+}
+
+/// An ellipse arc in a section, in the words of the conversion that has
+/// no curve for it ([`segment_curve`]).
+const fn ellipse_refusal(EllipseUnbuilt { .. }: EllipseUnbuilt) -> ProfileRefusal {
+    ProfileRefusal::Segment(SegmentError::EllipseUnbuilt)
 }
 
 /// Curves three levels deep: a loft's section curves
@@ -2097,7 +1892,8 @@ pub(crate) type CurveGrid<T> = Vec<Vec<Vec<NurbsCurve3<T>>>>;
 pub(crate) type WallGrid<T> = Vec<Vec<Vec<Arc<NurbsSurface<T>>>>>;
 
 /// **A line's degree-1 net from `a` to `b`**, gated on the stride's
-/// `length`: the one spelling [`segment_curve`] and [`side_curve`] share.
+/// `length`: the one spelling [`segment_curve`] and [`stretch_curve`]
+/// share.
 #[allow(clippy::neg_cmp_op_on_partial_ord)]
 fn line_net<T: SpanLocate>(
     a: Point2<T>,
@@ -2116,68 +1912,100 @@ fn line_net<T: SpanLocate>(
     NurbsCurve3::new(knots, vec![sketch(a), sketch(b)], vec![T::one(), T::one()]).map_err(built)
 }
 
-/// **Side `j` of a validated loop as a wall's curve**: a line's net on
-/// the side's own two vertices, which are points where the profile's
+/// **What a wall has on one section, as the wall's curve**: a line's net
+/// on the stretch's own two ends, which are points where the profile's
 /// are, gated on its stride's length ([`line_net`]); an arc through
 /// [`segment_curve`].
-fn side_curve<T: SpanLocate>(
-    lp: &profile::ValidatedLoop<T>,
-    j: usize,
-) -> Result<NurbsCurve3<T>, SegmentError> {
-    let side = &lp.segments()[j];
-    match side.kind {
-        profile::SegmentKind::Line { stride } => line_net(side.start, side.end, stride.length()),
-        profile::SegmentKind::Arc { arc, .. } => segment_curve(SketchSegment::Arc {
-            a: side.start,
-            b: side.end,
-            arc,
-        }),
-        profile::SegmentKind::Ellipse { .. } => Err(SegmentError::EllipseUnbuilt),
+fn stretch_curve<T: SpanLocate>(stretch: &SweptSeg<T>) -> Result<NurbsCurve3<T>, SegmentError> {
+    match stretch.kind.get() {
+        SweptKind::Line { stride } => line_net(stretch.a, stretch.b, stride.length()),
+        SweptKind::Arc { .. } => segment_curve(sketch_segment(stretch)),
     }
 }
 
-/// A profile's curves, `[loop][segment]`, in its sketch coordinates:
-/// each canonical segment converted ([`side_curve`]).
+/// What a section gives a wall ([`RimPiece`]), as the skin takes it. A
+/// corner stays a corner until a wall's row is written of it ([`row`]).
+#[derive(Clone, Debug)]
+#[allow(clippy::large_enum_variant)] // one a wall and section, dropped with the skin
+pub(crate) enum RimCurve<T: Real> {
+    /// The stretch's curve.
+    Side(NurbsCurve3<T>),
+    /// The corner's point.
+    Corner(Point3<T>),
+}
+
+impl<T: Real> RimCurve<T> {
+    /// The curve, and `None` for a corner.
+    const fn side(&self) -> Option<&NurbsCurve3<T>> {
+        match self {
+            Self::Side(curve) => Some(curve),
+            Self::Corner(_) => None,
+        }
+    }
+
+    /// The control point at `at` of its row, a corner's being its one
+    /// point.
+    fn point(&self, at: usize) -> Point3<T> {
+        match self {
+            Self::Side(curve) => curve.control()[at],
+            Self::Corner(p) => *p,
+        }
+    }
+
+    /// The last index of its row, for [`Self::point`].
+    fn last(&self) -> usize {
+        self.side().map_or(0, |curve| curve.control().len() - 1)
+    }
+}
+
+/// One section's curves and corners, `[loop][wall]`, in its sketch
+/// coordinates ([`stretch_curve`]).
 fn sketch_curves<T: SpanLocate>(
-    profile: &ValidatedProfile<T>,
-) -> Result<Vec<Vec<NurbsCurve3<T>>>, SegmentError> {
-    profile
-        .loops()
+    section: &[Vec<RimPiece<T>>],
+) -> Result<Vec<Vec<RimCurve<T>>>, SegmentError> {
+    section
+        .iter()
         .map(|lp| {
-            (0..lp.vertices().len())
-                .map(|j| side_curve(lp, j))
+            lp.iter()
+                .map(|rim| match rim {
+                    RimPiece::Side(stretch) => stretch_curve(stretch).map(RimCurve::Side),
+                    RimPiece::Corner(p) => Ok(RimCurve::Corner(Point3::new(p.x, p.y, T::zero()))),
+                })
                 .collect()
         })
         .collect()
 }
 
-/// **Sketch curves set on a plane**: every control point mapped through
+/// **Sketch curves and corners set on a plane**: every control point mapped through
 /// its placement, the one way a section curve is placed. A placement is
 /// affine, so the weights and knots stay and the result is the segment's
 /// curve on that plane.
 fn placed_curves<T: SpanLocate>(
-    sketch: &[Vec<NurbsCurve3<T>>],
+    sketch: &[Vec<RimCurve<T>>],
     place: &SketchPlane<T>,
-) -> Vec<Vec<NurbsCurve3<T>>> {
+) -> Vec<Vec<RimCurve<T>>> {
     let place = place.placement();
     sketch
         .iter()
         .map(|lp| {
             lp.iter()
-                .map(|c| c.map_points(|p| place.transform_point(p)))
+                .map(|rim| match rim {
+                    RimCurve::Side(c) => RimCurve::Side(c.map_points(|p| place.transform_point(p))),
+                    RimCurve::Corner(p) => RimCurve::Corner(place.transform_point(*p)),
+                })
                 .collect()
         })
         .collect()
 }
 
-/// A loft's section curves: each section converted in its sketch
-/// coordinates and placed on its own plane, a refusal naming the
-/// section.
+/// A loft's section curves: each section's stretches
+/// ([`cut_sections`]) converted in its sketch coordinates and placed on
+/// its own plane, a refusal naming the section.
 pub(crate) fn loft_curves<T: SpanLocate>(
-    validated: &[ValidatedProfile<T>],
+    stretches: &[Vec<Vec<RimPiece<T>>>],
     places: &[SketchPlane<T>],
-) -> Result<CurveGrid<T>, SkinError> {
-    validated
+) -> Result<Vec<Vec<Vec<RimCurve<T>>>>, SkinError> {
+    stretches
         .iter()
         .zip(places)
         .enumerate()
@@ -2189,18 +2017,12 @@ pub(crate) fn loft_curves<T: SpanLocate>(
         .collect()
 }
 
-/// A path sweep's section curves: the one profile converted once in its
-/// sketch coordinates and placed on every station's plane.
-///
-/// # Errors
-///
-/// [`SkinError::Profile`]: [`sole_region`]'s, or a segment that does not
-/// convert.
+/// A path sweep's section curves: the one profile's stretches converted
+/// once in its sketch coordinates and placed on every station's plane.
 pub(crate) fn swept_curves<T: SpanLocate>(
-    profile: &ValidatedProfile<T>,
+    profile: &[Vec<RimPiece<T>>],
     places: &[SketchPlane<T>],
-) -> Result<CurveGrid<T>, SkinError> {
-    sole_region(profile).map_err(SkinError::Profile)?;
+) -> Result<Vec<Vec<Vec<RimCurve<T>>>>, SkinError> {
     let sketch =
         sketch_curves(profile).map_err(|e| SkinError::Profile(ProfileRefusal::Segment(e)))?;
     Ok(places.iter().map(|p| placed_curves(&sketch, p)).collect())
@@ -2221,22 +2043,89 @@ pub(crate) fn on_stations<T: Real>(
         .collect()
 }
 
-/// The compatible section curves of every strip, `[loop][segment]`,
-/// each strip one curve per section, from each section's curves
-/// `[section][loop][segment]`.
+/// What each section gives each strip, `[loop][wall][section]`.
+pub(crate) type RimGrid<T> = Vec<Vec<Vec<RimCurve<T>>>>;
+
+/// Every strip's rims, its sides brought to one knot vector, from what
+/// each section gives each wall `[section][loop][wall]`. A corner has no
+/// curve to bring there, and is written on the sides' knots with its row
+/// ([`row`]).
 pub(crate) fn compatible_strips<T: SpanLocate>(
-    sections: &[Vec<Vec<NurbsCurve3<T>>>],
-) -> Result<CurveGrid<T>, SkinError> {
+    sections: &[Vec<Vec<RimCurve<T>>>],
+) -> Result<RimGrid<T>, SkinError> {
+    let strip = |l: usize, wall: usize| {
+        let rims = || sections.iter().map(move |s| &s[l][wall]);
+        let sides: Vec<NurbsCurve3<T>> = rims().filter_map(RimCurve::side).cloned().collect();
+        // One side beside corners is compatible as it is.
+        let sides = if sides.len() == 1 && sections.len() > 1 {
+            sides
+        } else {
+            make_compatible(&sides)?
+        };
+        let mut sides = sides.into_iter();
+        Ok(rims()
+            .map(|rim| match rim {
+                RimCurve::Side(_) => RimCurve::Side(
+                    sides
+                        .next()
+                        .unwrap_or_else(|| unreachable!("one compatible curve per side")),
+                ),
+                RimCurve::Corner(at) => RimCurve::Corner(*at),
+            })
+            .collect())
+    };
     (0..sections[0].len())
         .map(|l| {
             (0..sections[0][l].len())
-                .map(|j| {
-                    let raw: Vec<NurbsCurve3<T>> =
-                        sections.iter().map(|s| s[l][j].clone()).collect();
-                    make_compatible(&raw)
-                })
+                .map(|wall| strip(l, wall))
                 .collect()
         })
+        .collect()
+}
+
+/// **The row of control points a rim gives a wall that runs to `beside`**:
+/// a side's own curve, and for a corner its one point at every control
+/// point, with the knots and the weights of `beside`. Weights of a row of
+/// one point move none of its points, and under the side's own the wall
+/// is `(1 − v)·corner + v·side(u)`, the cone over the side's curve in its
+/// own parameter, whatever weights the side is written in.
+fn row<'a, T: SpanLocate>(
+    rim: &'a RimCurve<T>,
+    beside: &NurbsCurve3<T>,
+) -> Result<Cow<'a, NurbsCurve3<T>>, SkinError> {
+    match rim {
+        RimCurve::Side(curve) => Ok(Cow::Borrowed(curve)),
+        RimCurve::Corner(at) => NurbsCurve3::new(
+            beside.knot_values().clone(),
+            vec![*at; beside.control().len()],
+            beside.weights().to_vec(),
+        )
+        .map(Cow::Owned)
+        .map_err(built),
+    }
+}
+
+/// A strip as one curve per section: each corner's [`row`] beside the
+/// last side before it, or the first after it where none is.
+fn strip_rows<T: SpanLocate>(strip: &[RimCurve<T>]) -> Result<Vec<NurbsCurve3<T>>, SkinError> {
+    let mut beside = strip
+        .iter()
+        .find_map(RimCurve::side)
+        .unwrap_or_else(|| unreachable!("a wall has a side on one of two adjacent sections"));
+    strip
+        .iter()
+        .map(|rim| {
+            beside = rim.side().unwrap_or(beside);
+            row(rim, beside).map(Cow::into_owned)
+        })
+        .collect()
+}
+
+/// Every strip as one curve per section ([`strip_rows`]).
+pub(crate) fn grid_rows<T: SpanLocate>(strips: &RimGrid<T>) -> Result<CurveGrid<T>, SkinError> {
+    strips
+        .iter()
+        .map(|lp| lp.iter().map(|strip| strip_rows(strip)).collect())
         .collect()
 }
 
@@ -2268,6 +2157,7 @@ fn strip_parameters<T: SpanLocate>(
 /// ([`skin_with`]).
 fn skin_strips<T: SpanLocate>(
     validated: Vec<ValidatedProfile<T>>,
+    struts: Struts<T>,
     strips: CurveGrid<T>,
     v_degree: usize,
     params: &[T],
@@ -2286,6 +2176,7 @@ fn skin_strips<T: SpanLocate>(
         section_params: params.to_vec(),
         sections: strips,
         canonical: validated,
+        struts,
     })
 }
 
@@ -2318,34 +2209,38 @@ fn skin_strips<T: SpanLocate>(
 /// [`SkinError::Structure`] where a curve rebuilt with the point is refused,
 /// which a curve of the counts it was read from cannot be.
 fn pin_strips<T: SpanLocate>(
-    strips: &mut [Vec<Vec<NurbsCurve3<T>>>],
+    strips: &mut [Vec<Vec<RimCurve<T>>>],
     pinned: &dyn Fn(usize, usize, usize) -> bool,
     joint: &dyn Fn(usize, usize, usize, usize) -> bool,
     columns: &[Vec<Vec<usize>>],
 ) -> Result<(), SkinError> {
-    let with_point = |c: &NurbsCurve3<T>, at: usize, p: Point3<T>| {
+    let with_point = |rim: &RimCurve<T>, at: usize, p: Point3<T>| {
+        let RimCurve::Side(c) = rim else {
+            return Ok(RimCurve::Corner(p));
+        };
         let mut control = c.control().to_vec();
         control[at] = p;
-        NurbsCurve3::new(c.knot_values().clone(), control, c.weights().to_vec()).map_err(built)
+        NurbsCurve3::new(c.knot_values().clone(), control, c.weights().to_vec())
+            .map(RimCurve::Side)
+            .map_err(built)
     };
     for (l, lp) in strips.iter_mut().enumerate() {
         let n = lp.len();
         let k = lp.first().map_or(0, Vec::len);
         for j in 0..n {
             let prev = (j + n - 1) % n;
-            let starts: Vec<Point3<T>> = lp[j].iter().map(|c| c.control()[0]).collect();
-            for (curve, point) in lp[prev].iter_mut().zip(starts) {
-                let last = curve.control().len() - 1;
-                *curve = with_point(curve, last, point)?;
+            let starts: Vec<Point3<T>> = lp[j].iter().map(|rim| rim.point(0)).collect();
+            for (rim, point) in lp[prev].iter_mut().zip(starts) {
+                *rim = with_point(rim, rim.last(), point)?;
             }
             for s in 0..k.saturating_sub(1) {
                 if !pinned(l, j, s) {
                     continue;
                 }
-                let point = lp[j][s].control()[0];
+                let point = lp[j][s].point(0);
                 for section in [s, s + 1] {
                     lp[j][section] = with_point(&lp[j][section], 0, point)?;
-                    let last = lp[prev][section].control().len() - 1;
+                    let last = lp[prev][section].last();
                     lp[prev][section] = with_point(&lp[prev][section], last, point)?;
                 }
             }
@@ -2354,7 +2249,7 @@ fn pin_strips<T: SpanLocate>(
                     if !joint(l, j, i, s) {
                         continue;
                     }
-                    let point = lp[j][s].control()[at];
+                    let point = lp[j][s].point(at);
                     lp[j][s + 1] = with_point(&lp[j][s + 1], at, point)?;
                 }
             }
@@ -2368,12 +2263,12 @@ fn pin_strips<T: SpanLocate>(
 /// scalar) and otherwise [`loft_parameters`]' answer over the
 /// compatible strips.
 fn section_parameters<T: SpanLocate>(
-    strips: &[Vec<Vec<NurbsCurve3<T>>>],
+    strips: &RimGrid<T>,
     shares: Option<StationShares>,
 ) -> Result<Vec<T>, SkinError> {
     match shares {
         Some(shares) => Ok(shares.iter().map(T::share).collect()),
-        None => strip_parameters(strips),
+        None => strip_parameters(&grid_rows(strips)?),
     }
 }
 
@@ -2424,7 +2319,7 @@ fn stated_knots<T: SpanLocate>(
 /// [`skin_on`]'s past its parameter check, and [`pin_strips`]';
 /// [`compatible_strips`]' answer is the caller's to have taken.
 pub(crate) fn body_walls<T: SpanLocate>(
-    mut strips: CurveGrid<T>,
+    mut strips: RimGrid<T>,
     v_degree: usize,
     shares: Option<StationShares>,
     pinned: &dyn Fn(usize, usize, usize) -> bool,
@@ -2443,9 +2338,13 @@ pub(crate) fn body_walls<T: SpanLocate>(
             lp.iter()
                 .map(|strip| {
                     if v_degree == 1 && strip.len() >= 3 {
-                        strip.windows(2).map(section_slab).collect()
+                        let any = strip.iter().find_map(RimCurve::side);
+                        strip
+                            .windows(2)
+                            .map(|pair| section_slab(pair, any))
+                            .collect()
                     } else {
-                        skin_with(strip, v_degree, &params, stated.as_ref())
+                        skin_with(&strip_rows(strip)?, v_degree, &params, stated.as_ref())
                             .map(|w| vec![Arc::new(w)])
                     }
                 })
@@ -2455,17 +2354,28 @@ pub(crate) fn body_walls<T: SpanLocate>(
     Ok((walls, params))
 }
 
-/// The ruled wall between two section curves of one compatible strip,
+/// The ruled wall between two sections' rims of one compatible strip,
 /// `pair[0]` its row `v = 0` and `pair[1]` its row `v = 1`: their poles
-/// and weights copied, the `u` knots `pair[0]`'s. The pole counts are
-/// checked and the `u` knots are not: [`compatible_strips`] refines a
-/// strip's curves onto one knot vector, and comparing two curves' knots
-/// here would read them as `f64` past the carrier's interim funnel
-/// (`scripts/gates/knots-f64-interim.sh`).
-fn section_slab<T: SpanLocate>(pair: &[NurbsCurve3<T>]) -> Result<Arc<NurbsSurface<T>>, SkinError> {
+/// and weights copied, a corner's being the [`row`] it gives beside the
+/// other, and the `u` knots `pair[0]`'s. So a section that is a corner
+/// between two slabs is written in each beside that slab's side. Where
+/// both are corners the slab has no wall there, and what is written, on the
+/// knots of the strip's `any` side, is on no face. The pole
+/// counts are checked and the `u` knots are not: [`compatible_strips`]
+/// refines a strip's curves onto one knot vector, and comparing two
+/// curves' knots here would read them as `f64` past the carrier's interim
+/// funnel (`scripts/gates/knots-f64-interim.sh`).
+fn section_slab<T: SpanLocate>(
+    pair: &[RimCurve<T>],
+    any: Option<&NurbsCurve3<T>>,
+) -> Result<Arc<NurbsSurface<T>>, SkinError> {
     let [lower, upper] = pair else {
         unreachable!("`windows(2)` yields pairs")
     };
+    let Some(side) = lower.side().or(upper.side()).or(any) else {
+        unreachable!("no strut is another's twin on every section ([`resolve`])")
+    };
+    let (lower, upper) = (row(lower, side)?, row(upper, side)?);
     let n = lower.control().len();
     if upper.control().len() != n {
         return Err(SkinError::NotCompatible {
@@ -2479,7 +2389,7 @@ fn section_slab<T: SpanLocate>(pair: &[NurbsCurve3<T>]) -> Result<Arc<NurbsSurfa
         geom_core::spline::Knots::new(vec![(T::zero(), two), (T::one(), two)], 1).map_err(built)?;
     let rows = |c: &NurbsCurve3<T>, i: usize| (c.control()[i], c.weights()[i]);
     let (control, weights) = (0..n)
-        .flat_map(|i| [rows(lower, i), rows(upper, i)])
+        .flat_map(|i| [rows(&lower, i), rows(&upper, i)])
         .unzip();
     NurbsSurface::new(lower.knot_values().clone(), knots_v, control, weights)
         .map(Arc::new)
@@ -2520,7 +2430,7 @@ fn section_slab<T: SpanLocate>(pair: &[NurbsCurve3<T>]) -> Result<Arc<NurbsSurfa
 /// # Errors
 ///
 /// [`SkinError::TooFewSections`], [`SkinError::PlacementCount`],
-/// [`SkinError::SectionShapeMismatch`] (loop and vertex counts),
+/// [`SkinError::Match`],
 /// [`SkinError::Section`],
 /// [`SkinError::BadDegree`], and every refusal
 /// [`make_compatible`] and [`skin_parameters`] carry.
@@ -2528,7 +2438,7 @@ fn section_slab<T: SpanLocate>(pair: &[NurbsCurve3<T>]) -> Result<Arc<NurbsSurfa
 /// ```
 /// use geom_core::{Point2, Point3, Tol};
 /// use profile::{Open, SketchPlane, Start};
-/// use sweep::{ProfileLoop, Section, loft_parameters};
+/// use sweep::{LoftMatch, ProfileLoop, Section, loft_parameters};
 ///
 /// let tol = Tol::witness();
 /// // A section is authored through the PATHS lattice, which classifies
@@ -2557,7 +2467,7 @@ fn section_slab<T: SpanLocate>(pair: &[NurbsCurve3<T>]) -> Result<Arc<NurbsSurfa
 ///     .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, *z)))
 ///     .collect();
 ///
-/// let params = loft_parameters(&sections, &places, 2, tol).expect("the sections skin");
+/// let params = loft_parameters(&sections, &places, &LoftMatch::InOrder, 2, tol).expect("the sections skin");
 /// // Ends pinned; the middle is the CHORD-length share averaged over
 /// // every corner, not the z-share (which would be 1/3): the flare
 /// // lengthens the first chord at the two bottom corners, giving
@@ -2569,11 +2479,15 @@ fn section_slab<T: SpanLocate>(pair: &[NurbsCurve3<T>]) -> Result<Arc<NurbsSurfa
 pub fn loft_parameters<L: SectionLoop>(
     sections: &[Section<L>],
     places: &[SketchPlane<f64>],
+    matching: &LoftMatch<f64>,
     v_degree: usize,
     tol: Tol,
 ) -> Result<Vec<f64>, SkinError> {
     let (validated, _) = validate_loft(sections, places, v_degree, tol)?;
-    strip_parameters(&compatible_strips(&loft_curves(&validated, places)?)?)
+    let sides = section_sides(&validated)?;
+    let struts = resolve(&sides, places, matching, v_degree, tol)?;
+    let curves = loft_curves(&cut_sections(&sides, &struts), places)?;
+    strip_parameters(&grid_rows(&compatible_strips(&curves)?)?)
 }
 
 // ---------------------------------------------------------------------
@@ -2625,13 +2539,18 @@ pub fn sweep_geometry<L: SectionLoop>(
     check_degree(v_degree, places.len())?;
     let (validated, _) = L::validate_recording(places[0], profile.to_vec(), tol)
         .map_err(|e| SkinError::Profile(ProfileRefusal::Invalid(e)))?;
-    let compat = compatible_strips(&swept_curves(&validated, &places)?)?;
+    let stations = on_stations(&validated, &places);
+    let sides = station_sides(&validated, places.len())?;
+    let struts = resolve(&sides, &places, &LoftMatch::InOrder, v_degree, tol)?;
+    let one = cut_sections(&sides[..1], &struts);
+    let compat = grid_rows(&compatible_strips(&swept_curves(&one[0], &places)?)?)?;
     // The carry's parameters are its station shares, `i / (stations −
     // 1)`: exactly 0 and 1 at the ends and strictly ascending by
     // construction, so they pass the fit's rule unchecked.
     let shares = carry.params();
     skin_strips(
-        on_stations(&validated, &places),
+        stations,
+        struts,
         compat,
         v_degree,
         &shares.iter().map(Share::get).collect::<Vec<_>>(),
@@ -2788,7 +2707,7 @@ impl PathCarry {
                 // The step is a selection at `f64` from the path alone: it
                 // selects the station's roll as a reference vector (fork 266),
                 // and each lane mints the station's frame from the tangent read
-                // there, aimed verbatim (`Self::minted`). No claim consumes the
+                // there, aimed along it (`Self::minted`). No claim consumes the
                 // step's landing, so it owes no conditioning: it decides the
                 // pole alone (`RigidMotion::least_turn_selected`), over the
                 // session box's lever, with no geometry in hand.

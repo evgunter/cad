@@ -259,7 +259,10 @@ pub fn stored_reading(
                             // singleton of its names' entity kind, as a
                             // distance reference mints one.
                             let at = match pose_read {
-                                crate::pose::PoseRead::Face | crate::pose::PoseRead::Of => {
+                                crate::pose::PoseRead::Face
+                                | crate::pose::PoseRead::Edge
+                                | crate::pose::PoseRead::Vertex
+                                | crate::pose::PoseRead::Of => {
                                     crate::OperandSlot::Measured(crate::MeasureVerb::Distance, 0)
                                 }
                                 _ => slot,
@@ -1005,8 +1008,32 @@ pub fn frame_on_in(
     crate::moved_frame(base, &spins.chain(slides).collect::<Vec<_>>())
 }
 
+/// A plane [`plane_on`] reads, its flip taken off, and whether it had one.
+fn looking_out(
+    plane: crate::pose::RoleRead<crate::Operand>,
+) -> (crate::pose::RoleRead<crate::Operand>, bool) {
+    use crate::pose::{PoseDef, RoleRead};
+    let crate::Operand::Pose(def) = &plane.read else {
+        return (plane, false);
+    };
+    match &**def {
+        PoseDef::Flip { pose } => (pose.clone(), true),
+        PoseDef::Slide { pose, along, by } => {
+            let (pose, turned) = looking_out(pose.clone());
+            let slid = PoseDef::Slide {
+                pose,
+                along: along.clone(),
+                by: by.clone(),
+            };
+            let read = crate::Operand::Pose(Box::new(slid));
+            (RoleRead::plain(read), turned)
+        }
+        _ => (plane, false),
+    }
+}
+
 /// **The axis through `origin` along `dir`, read off two faces of
-/// `body`** (both in `body`'s own coordinates): the meet of the planes
+/// `body`** (both in `body`'s own coordinates): the line of the planes
 /// through `origin` across `dir` along the two coordinate axes it is
 /// not ([`plane_on`]), so a coordinate axis of the body is written
 /// with no turn. A pattern's axis or an axis target where a test
@@ -1024,7 +1051,7 @@ pub fn axis_on(
     dir: [f64; 3],
     tol: geom_core::Tol,
 ) -> crate::pose::RoleRead<crate::Operand> {
-    use crate::pose::{PoseDef, RoleRead};
+    use crate::pose::{PoseDef, PoseRole, RoleRead};
     let body = body.into();
     // The two coordinate axes across `dir`, in the order whose cross
     // product is `dir`.
@@ -1034,9 +1061,14 @@ pub fn axis_on(
         [0.0, y, 0.0] if y != 0.0 => ([0.0, 0.0, 1.0], [y.signum(), 0.0, 0.0]),
         _ => panic!("{dir:?} is a coordinate axis"),
     };
-    let a = plane_on(doc, body.clone(), origin, a, tol);
-    let b = plane_on(doc, body, origin, b, tol);
-    RoleRead::plain(crate::Operand::Pose(Box::new(PoseDef::Meet { a, b })))
+    // Each plane as its face looks out, and the cut's two the other way
+    // round where that turned one of them: no flip is left for a mate's
+    // sense to be said twice by.
+    let (a, a_turned) = looking_out(plane_on(doc, body.clone(), origin, a, tol));
+    let (b, b_turned) = looking_out(plane_on(doc, body, origin, b, tol));
+    let (pose, by) = if a_turned == b_turned { (a, b) } else { (b, a) };
+    let cut = PoseDef::Cut { pose, by };
+    RoleRead::through(crate::Operand::Pose(Box::new(cut)), PoseRole::Line)
 }
 
 // --- recipes ---------------------------------------------------------
@@ -1079,6 +1111,7 @@ pub fn clipped_cylinder(tol: geom_core::Tol) -> (ProfileDoc, [RecipeNodeId; 2]) 
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: crate::straight(),
         },
     );
     let tool = plane_on_frame(&doc, ext, [0.0, 0.2, 0.0], [0.0, 1.0, -1.0], tol);
@@ -1176,6 +1209,8 @@ pub enum VerbatimKind {
     Reflected,
     /// `VerbatimEdge::Drafted`: a drafted body's cells.
     Drafted,
+    /// `VerbatimEdge::Continued`: what a cut, a blend or a shell keeps.
+    Continued,
     /// `VerbatimEdge::Copied`: a placement's or an instance's copy.
     Copied,
 }
@@ -1196,6 +1231,7 @@ pub fn verbatim_kind<P>(doc: &crate::doc::Doc<P>, node: &Node<P>) -> Option<Verb
         VerbatimEdge::Intact { .. } => VerbatimKind::Intact,
         VerbatimEdge::Reflected { .. } => VerbatimKind::Reflected,
         VerbatimEdge::Drafted { .. } => VerbatimKind::Drafted,
+        VerbatimEdge::Continued { .. } => VerbatimKind::Continued,
         VerbatimEdge::Copied { .. } => VerbatimKind::Copied,
     })
 }
@@ -1655,7 +1691,7 @@ pub fn assemble_world_copies_edits(
             copies
                 .iter()
                 .map(|&copy| match entry(&doc, copy) {
-                    crate::Spell::All(_) => crate::Spell::All(crate::BodyRead::plain(copy)),
+                    crate::Spell::All { .. } => crate::Spell::all(copy),
                     crate::Spell::One(_) => crate::Spell::One(crate::BodyRead::plain(copy)),
                 })
                 .collect(),
@@ -2006,6 +2042,7 @@ pub fn measured_slab(seed: &str, depth: f64, tol: geom_core::Tol) -> MeasuredSla
                     crate::VarName::from_static("depth"),
                     crate::Dimension::Length,
                 ),
+                slide: crate::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -2190,8 +2227,8 @@ pub fn lanes_at_the_nominal(
 }
 
 /// **How many times `ask` derives something of a whole document**, on
-/// this thread: builds one of the tables a document keeps, or binds an
-/// environment of its variables, whole or at one member of a family. A
+/// this thread: builds one of the tables a document keeps, orders its
+/// definitions, or binds an environment of its variables whole. A
 /// question of one node that does either makes a reader of every node
 /// cost the square of the document. A plain loop over the nodes or the
 /// variables is not counted.

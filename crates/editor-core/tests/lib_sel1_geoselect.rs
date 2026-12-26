@@ -60,6 +60,7 @@ fn box_doc() -> (ProfileDoc, RecipeNodeId, editor_core::StableName) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let floor = fixture::fname(
@@ -438,6 +439,7 @@ fn a_face_that_is_no_plane_refuses() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);
