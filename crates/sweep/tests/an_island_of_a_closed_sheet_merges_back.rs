@@ -378,8 +378,8 @@ fn goes_back(
     assert_eq!(topo::validate_closed(&body), Ok(()), "{what}: the cut body");
     let gone: BTreeSet<Cell> = {
         let ends = rim.iter().flat_map(|&e| {
-            let e = body.get_edge(e).unwrap();
-            [e.he_plus, e.he_minus].map(|h| body.get_half_edge(h).unwrap().start)
+            let (a, b) = body.edge_vertices(e).unwrap();
+            [a, b]
         });
         ends.map(Cell::Vertex)
             .chain(rim.iter().map(|&e| Cell::Edge(e)))
