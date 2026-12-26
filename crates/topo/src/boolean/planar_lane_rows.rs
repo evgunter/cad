@@ -1247,7 +1247,7 @@ fn a_record_of_an_edge_that_rests_and_then_dives_in_is_refused() {
 /// over a brick's top and goes down. Over the side `x = 1` it is on the plane,
 /// in band beneath it, or decided beneath it: its record is confirmed, refused
 /// in band, or stale. A ridge that ends over the top in band beneath it is
-/// refused in band.
+/// refused in band, and so is one that is in band over it throughout.
 ///
 /// Red where the edge is read on past the place where it is decided off the
 /// plane: the middle of what is beneath stands for the ridge that leaves
@@ -1278,6 +1278,12 @@ fn a_record_of_an_edge_in_band_beneath_its_face_is_refused_in_band() {
     let start = Vec3::new(0.3, 0.5, 1.0 + 0.5 * zero);
     let along = Vec3::new(0.4, 0.0, -5.5 * zero).normalize();
     assert_eq!(said((start, along, 0.4)), [false, true], "it ends in band");
+    let level = (
+        Vec3::new(0.3, 0.5, 1.0 + 5.0 * zero),
+        Vec3::new(1.0, 0.0, 0.0),
+        0.4,
+    );
+    assert_eq!(said(level), [false, true], "it is in band throughout");
 }
 
 /// **A record that an edge touching a face at a point lies in it is stale, and
@@ -1289,9 +1295,9 @@ fn a_record_of_an_edge_in_band_beneath_its_face_is_refused_in_band() {
 /// answered.
 ///
 /// Where the ridge goes out over a second side in band of the plane, whether it
-/// rests from side to side is in band, and its record is refused so. So is one
-/// of a ridge with its foot beside the side in its band: whether the side cuts
-/// it is not decided.
+/// rests from side to side is in band, and its record is refused so. One with its
+/// foot beside the side in its band is stale where it is steep: whether the side
+/// cuts it is not decided, and it is on the plane for no length either way.
 ///
 /// Red where such an edge is asked how long it stays near the plane, or where
 /// what is near it lies, and not whether it is on the plane at both ends of
@@ -1351,7 +1357,7 @@ fn a_record_that_an_edge_touching_a_face_at_a_point_lies_in_it_is_stale() {
         "over the side"
     );
     let beside = said(0.98, (0.1, 1.0), (-5.0 * zero, 0.0));
-    assert_eq!(beside, [false, true], "beside the side in its band");
+    assert_eq!(beside, [true, false], "beside the side in its band");
     // From the side `x = 1` in, and out over the side `y = 1` where it is `up`
     // zero bands over the plane.
     let over_another = |up: f64| {
@@ -1607,4 +1613,73 @@ fn an_edge_that_ends_on_a_faces_corner_leaves_no_record_that_it_lies_there() {
     let less = held(crate::subtract(&at, &tool, tol)).expect("the rest");
     assert!((joined + common - both).abs() < 1e-5, "{joined} {common}");
     assert!((less + common - volume(&at)).abs() < 1e-5, "{less}");
+}
+
+/// **A ridge that rests on a brick, and loses the side it leaves over, is
+/// refused by its record**: the ridge starts half a zero band beneath the
+/// brick's top, `50ε` inside its side, and rises over that side; a second brick,
+/// flush with the first, takes the side away. On the one top that is left the
+/// ridge comes off the plane over the face, so its record is stale, and the
+/// union that makes the two tops one is refused, whichever brick comes last.
+/// Where the bricks are one before the ridge comes, the union holds the volumes
+/// of its members and leaves the census nothing to report.
+///
+/// Red where a union builds with a touch that no record names, or with another
+/// volume, or is refused for another reason or in another order.
+#[test]
+fn a_ridge_whose_side_goes_away_is_refused_by_its_record() {
+    use crate::boolean::CarryRefusal;
+    let tol = Tol::witness();
+    let brick = crate::test_support_fixtures::brick::<f64>;
+    let unit = (0.0, 1.0);
+    let of = [
+        (bar_over_the_plane(50.0, -50.0, -1.0), 0.0045),
+        (brick(unit, unit, unit, tol), 1.0),
+        (brick((-1.0, 0.0), unit, unit, tol), 1.0),
+    ]
+    .map(|(b, v)| {
+        (
+            crate::finish(crate::Built::of(b), tol).expect("finished"),
+            v,
+        )
+    });
+    let (mut wrong, mut stale) = (Vec::new(), Vec::new());
+    for order in [[0, 1, 2], [1, 0, 2], [1, 2, 0], [0, 2, 1], [2, 0, 1]] {
+        let (mut at, mut owed) = of[order[0]].clone();
+        for &next in &order[1..] {
+            let (member, volume) = &of[next];
+            owed += volume;
+            match crate::union(&at, member, tol) {
+                Ok(crate::BooleanResult::Body(got)) => at = got.body,
+                Err(crate::BooleanError::CarryRefused {
+                    refusal: CarryRefusal::Stale { .. },
+                    ..
+                }) => {
+                    stale.push(order);
+                    break;
+                }
+                Err(crate::BooleanError::ResultInvalid { findings })
+                    if format!("{findings:?}").contains("StaleContactDeclaration") =>
+                {
+                    stale.push(order);
+                    break;
+                }
+                got => {
+                    wrong.push(format!("{order:?}, joining {next}: {:?}", got.err()));
+                    break;
+                }
+            }
+            let read = crate::mass_properties(&at, tol, crate::test_support::resolution(1e-6));
+            let holds = read.unwrap().met().unwrap().volume;
+            if (holds - owed).abs() > 1e-5 {
+                wrong.push(format!("{order:?}, joining {next}: {holds}, not {owed}"));
+            }
+            if let Err(found) = crate::validate_pseudomanifold(&at, at.records(), tol) {
+                wrong.push(format!("{order:?}, joining {next}: {found:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    let last = [[0, 1, 2], [1, 0, 2], [0, 2, 1], [2, 0, 1]];
+    assert_eq!(stale, last, "a brick comes last");
 }

@@ -16270,6 +16270,11 @@ fn on_plane<T: Decide>(e: &EdgeGeo<T>, f: &FaceGeo<T>, band: Band) -> OnPlane {
 /// are read first, and the place only of a cell that is on the plane at both. An
 /// end shown off the plane decides the cell whatever the other is.
 ///
+/// So no cell of an edge is longer than its slope lets it be on the plane
+/// ([`longest_on_plane`]). Where that is not shown to be a length, no cell is
+/// shown to have one, and the edge rests nowhere, wherever the sides cut it:
+/// they are not read, and one that passes its foot in band leaves nothing open.
+///
 /// One cell answers, whatever another leaves in band: it shows that the two
 /// interiors meet along it. But an edge that rests on one part of the face and
 /// goes down into the material through another ([`dives_in`]) crosses the face,
@@ -16291,6 +16296,21 @@ fn rests_in_planar_face<T: geom_brep::ScalarLanes>(
     band: Band,
     errors: &PairFindings,
 ) -> Result<Option<(T, T)>, PairFindings> {
+    let longest = k_stats::one_sided(
+        CensusRead::SpanGap,
+        Margin::of(longest_on_plane(e, f, band)),
+        band,
+        "a reading that a narrower box may settle leaves the edge to its cuts",
+    );
+    let short = match longest.shows() {
+        Some(length) => length != Sign::Positive,
+        None => longest.undecided().is_some_and(|cause| cause.in_band()),
+    };
+    if short {
+        // On the record: it alone decides the edge.
+        let _ = longest.rests();
+        return Ok(None);
+    }
     let mut refused = errors.again();
     let Some(cuts) = ef_cuts(body, e, f, geo, band, &mut refused).0 else {
         return Err(refused);
@@ -16343,6 +16363,16 @@ fn rests_in_planar_face<T: geom_brep::ScalarLanes>(
         }
         Err(never) => match never {},
     }
+}
+
+/// **The longest that a stretch of line edge `e` on `f`'s plane at both ends can
+/// be**: two points within the band's zero of the plane are at most two of them
+/// apart in height, and the edge climbs evenly. An edge that climbs no more than
+/// that from end to end, or is at one height throughout, can be on it whole.
+fn longest_on_plane<T: Decide>(e: &EdgeGeo<T>, f: &FaceGeo<T>, band: Band) -> T {
+    let zeros = band.zero_width().times(geom_core::lit!(2.0)).at::<T>();
+    let climb = (off_plane_at(e, f, e.len) - off_plane_at(e, f, T::zero())).abs();
+    e.len / (climb / zeros).max(T::one())
 }
 
 /// **Line edge `e` as far as it is near `f`'s plane**: to where it is decided
