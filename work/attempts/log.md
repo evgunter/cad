@@ -825,3 +825,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - PR 11361 (the boxed disc's aims) read; it merges on green. The gain came from PR 11138, and is every member's side.
 - PR 11018's M1 is rewritten to settle by the distance; not yet a head. PR 11050's fixes began at 07:17Z only: its lane had not looked at its queue.
 - PR 10991: three of its slow document rows refuse with today's main, which now refuses operands that may overlap within the band; the lane halves the leans.
+
+2026-12-26, 08:26Z
+
+- **A P0 of ours from BORDERS**: since PR 11053 two extruded round rods that cross at right angles refuse every Boolean at some radii. Bisected by them. The lane of 11053 and 11303 has it ahead of all else, branch `attempts/point-ladders-answer`: the cause first, then a rule for every agreeing ladder at a point.
+- **PR 11328 approved** at 8c255b3aff6 after its reviewer's rerun; it merges on green. A rounding in `coefficient_span` that makes a box empty at a crest, main's own, goes in a small PR of the same lane.
+- PR 11361 merged (42f9daae59c).
