@@ -222,6 +222,11 @@ impl<T: Decide> Body<T> {
                     diag,
                     spent: escalation.ran_out(),
                 },
+                // The refusal the child's own certificate gives.
+                geom_brep::MustCarryRung::Kind(kind) => EulerOpError::DescriptionUncertified {
+                    edge: crate::EdgeSubject::Keyed(edge),
+                    error: geom_brep::CertifyError::KindUnbuilt { kind },
+                },
             }
         };
         let refused = |refusal| match refusal {

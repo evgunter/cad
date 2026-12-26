@@ -257,13 +257,14 @@ impl<T: DoorScalar> Blend<T> {
             band_faces: _,
             naming,
             coincidences,
+            made,
         } = blended;
         Ok(VerbOut {
             body,
             record: naming,
             coincidences,
             need: geom_core::WorkNeed::ONE,
-            made: topo::MadeRead::default(),
+            made,
         })
     }
 }
