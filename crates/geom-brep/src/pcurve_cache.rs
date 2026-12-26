@@ -11118,13 +11118,16 @@ fn side_gaps<T: Decide>(
 /// one that underflows gives the whole of `|P_j − P_k|`. A quotient that lost
 /// digits below the least normal number needs a factor past the greatest to
 /// bring `q` near one, so no torn side reads as a small share.
+///
+/// Of a weight that is an interval the share encloses every member's, so a
+/// net closes only where each member's seam does.
 pub(crate) fn sides_apart<T: Decide>(
     payload: &geom::NurbsSurface<T>,
     channel: crate::ChartAxis,
 ) -> Option<Vec<T>> {
     let (count, step, across) = sides(payload, channel)?;
     let gaps = side_gaps(payload, channel)?;
-    let (control, weights) = (payload.control(), payload.weights());
+    let (control, weights) = (payload.control(), payload.held_weights());
     let pair = |j: usize| (weights[j * step], weights[j * step + across]);
     // Weights that are one number each side leave no share, and the points'
     // gaps are read as they are.

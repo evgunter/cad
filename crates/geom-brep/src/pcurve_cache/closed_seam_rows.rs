@@ -1130,3 +1130,33 @@ fn a_seam_closes_alike_at_every_scale_of_its_weights() {
         assert!(closes(wide, wide), "{wide:?} beside itself");
     }
 }
+
+/// **A lap's gap holds what its seam's weights part it by**: the two rows
+/// have the same points and part inside the band by their weights alone, so
+/// the net closes and the gap is a bound on that distance, in either channel.
+///
+/// *Breaks if* the gap is read off the rows' points.
+#[test]
+fn a_lap_holds_what_its_seams_weights_part_it_by() {
+    let wall = tube();
+    let last = wall.control_counts().0 * wall.control_counts().1 - 1;
+    let mut weights = wall.weights().to_vec();
+    weights[last] += 1.5 * band().zero();
+    let wall = NurbsSurface::new(
+        wall.knot_values_u().clone(),
+        wall.knot_values_v().clone(),
+        wall.control().to_vec(),
+        weights,
+    )
+    .unwrap();
+    let apart = wall.eval(0.0, 0.5).distance(wall.eval(1.0, 0.5));
+    assert!(apart > 0.3 * band().zero(), "{apart:e}");
+    for (net, axis) in [(wall.transposed(), ChartAxis::V), (wall, ChartAxis::U)] {
+        let laps = crate::chart_cover::laps::laps(&net, axis, band()).unwrap();
+        assert!(
+            laps.gap >= apart,
+            "{axis:?}: {:e} under {apart:e}",
+            laps.gap
+        );
+    }
+}
