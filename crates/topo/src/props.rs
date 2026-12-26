@@ -884,6 +884,12 @@ fn resolution_stop<T: AtRestPolicy + geom_core::Bounds>(
     Some(Ok(certificate.ran_out()))
 }
 
+/// How far apart an enclosure's ends stand: a weight that ranks work, and no
+/// bound.
+fn across(read: Interval) -> f64 {
+    certified_hi(read) - certified_lo(read)
+}
+
 /// **What a resolution of `len` waits on** at the faces as they stand;
 /// `None` where they meet it ([`whole_width_len`]).
 ///
@@ -912,7 +918,7 @@ fn resolution_waits<T: AtRestPolicy>(runs: &[FaceRun<T>], len: f64) -> Option<Wa
     Some(if least > 0.0 {
         Waits {
             flux: 1.0,
-            area: interval::certification::Certification::width(flux) / (2.0 * least),
+            area: across(flux) / (2.0 * least),
             of: None,
         }
     } else {
@@ -6685,8 +6691,8 @@ impl<T: Real> FaceRun<T> {
                 // the area alone, the flux at its floor.
                 let area = match (held, self.contribution.enclosure()) {
                     (None, Some((_, area))) => {
-                        let width = interval::certification::Certification::width(area);
-                        let floor = geom_brep::props::quad::at_floor(work.area_removable, width);
+                        let floor =
+                            geom_brep::props::quad::at_floor(work.area_removable, across(area));
                         if floor { 0.0 } else { work.area_removable }
                     }
                     _ => 0.0,
