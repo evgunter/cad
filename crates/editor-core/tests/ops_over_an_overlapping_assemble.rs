@@ -34,7 +34,7 @@ type Spans = ((f64, f64), (f64, f64), f64, f64);
 const T: Spans = ((-1.5, 1.5), (-1.5, 1.5), 0.5, 2.0);
 
 /// `body` stood in the world, where the product reads it.
-fn stand(doc: ProfileDoc, body: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn stand(doc: ProfileDoc, body: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
     let read = fixture::body_read(&doc, body.into());
     insert(doc, fixture::stood(BodyRead::plain(read)))
 }
@@ -87,7 +87,12 @@ fn split(
 }
 
 /// The verb `op` (`−`, `∪` or `∩`) of `a` and `t`.
-fn boolean(doc: ProfileDoc, op: char, a: Operand, t: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn boolean(
+    doc: ProfileDoc,
+    op: char,
+    a: Operand,
+    t: RecipeNodeId,
+) -> (ProfileDoc, RecipeNodeId) {
     let node = match op {
         '−' => Node::Subtract {
             from: BodyRead::plain(a),
@@ -154,7 +159,7 @@ fn solid_volumes(body: &topo::Body<f64>) -> Vec<f64> {
     volumes
 }
 
-fn framed<T: geom_core::Decide + topo::AtRestPolicy>(
+pub(crate) fn framed<T: geom_core::Decide + topo::AtRestPolicy>(
     ev: &Evaluation<T>,
     id: RecipeNodeId,
     port: u8,
@@ -165,7 +170,7 @@ fn framed<T: geom_core::Decide + topo::AtRestPolicy>(
 }
 
 /// The refusal `id` evaluated to, spelled, if it refused.
-fn refusal<T: geom_core::Decide + topo::AtRestPolicy>(
+pub(crate) fn refusal<T: geom_core::Decide + topo::AtRestPolicy>(
     ev: &Evaluation<T>,
     id: RecipeNodeId,
 ) -> Option<String> {
@@ -1126,7 +1131,7 @@ fn ell_and_two(
 }
 
 /// A prism over `rings`, the first the outer one, in `on`'s space.
-fn piece_on(
+pub(crate) fn piece_on(
     doc: ProfileDoc,
     on: RecipeNodeId,
     rings: Vec<Vec<(f64, f64)>>,
@@ -1145,7 +1150,7 @@ fn piece_on(
 }
 
 /// The fillet of `edges` of `asm` at `r`, or its chamfer.
-fn blended(
+pub(crate) fn blended(
     doc: ProfileDoc,
     asm: RecipeNodeId,
     edges: Vec<StableName>,
@@ -1245,13 +1250,16 @@ fn a_corner_that_the_request_takes_out_of_the_fill_overlaps_nothing() {
     }
 }
 
-/// A post of radius 0.5 on a plate whose top is z = 1, united: `(doc, plate,
-/// the union)`.
-fn post_on_a_plate(name: &str) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
-    let doc = ProfileDoc::empty_derived(name, Tol::witness());
-    let (doc, plate) = block(doc, (-2.0, 2.0), (-2.0, 2.0), 1.0);
-    let (doc, plate) = stand(doc, plate);
-    let circle = editor_core::LoopProgram::circle_split(0.0, 0.0, 0.5, 2, 0.0);
+/// A rod about the vertical through `at`, of radius `r` between the heights
+/// `z`, in `on`'s space.
+pub(crate) fn rod_on(
+    doc: ProfileDoc,
+    on: RecipeNodeId,
+    at: (f64, f64),
+    r: f64,
+    z: (f64, f64),
+) -> (ProfileDoc, RecipeNodeId) {
+    let circle = editor_core::LoopProgram::circle_split(at.0, at.1, r, 2, 0.0);
     let (doc, circle) = insert(
         doc,
         Node::Profile(editor_core::ProfileProgram {
@@ -1260,18 +1268,15 @@ fn post_on_a_plate(name: &str) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
             on: None,
         }),
     );
-    let (doc, post) = insert(
+    let (doc, rod) = insert(
         doc,
         Node::Extrude {
             profile: circle.into(),
-            distance: len(2.0),
+            distance: len(z.1 - z.0),
             slide: editor_core::straight(),
         },
     );
-    let (doc, post) = fixture::slid(doc, plate, post, [0.0, 0.0, 0.5]);
-    let members = Bodies::spelled(vec![BodyRead::plain(plate), post.into()]);
-    let (doc, post) = insert(doc, Node::Union { members });
-    (doc, plate, post)
+    fixture::slid(doc, on, rod, [0.0, 0.0, z.0])
 }
 
 /// **A fillet round a curved foot says what it reaches, or that it did not
@@ -1289,7 +1294,12 @@ fn a_fillet_round_a_curved_foot_says_what_it_reaches() {
         ("a wall in the fill", ((0.55, 1.5), (-0.7, 1.95)), 0, true),
         ("clear", ((1.2, 1.5), (-1.0, 1.0)), 0, false),
     ] {
-        let (doc, plate, post) = post_on_a_plate("fillet-round-a-foot");
+        let doc = ProfileDoc::empty_derived("fillet-round-a-foot", Tol::witness());
+        let (doc, plate) = block(doc, (-2.0, 2.0), (-2.0, 2.0), 1.0);
+        let (doc, plate) = stand(doc, plate);
+        let (doc, post) = rod_on(doc, plate, (0.0, 0.0), 0.5, (0.5, 2.5));
+        let members = Bodies::spelled(vec![BodyRead::plain(plate), post.into()]);
+        let (doc, post) = insert(doc, Node::Union { members });
         // Beside the foot, standing off the plate by 0.02.
         let (doc, beside) = block_on(doc, plate, x, y, 1.02, 0.5);
         let members = Bodies::spelled(vec![post.into(), beside.into()]);
@@ -1775,176 +1785,9 @@ fn a_block_cut_by_a_bolt_on_its_plate_builds() {
     assert_eq!(at_interval(&doc, less, 0), Ok(1));
 }
 
-/// The kinds of the cells of each record of `node`, sorted: `FF` a rest of two
-/// faces, `VE` a corner on an edge.
-fn kinds_of<T>(ev: &Evaluation<T>, node: RecipeNodeId) -> Vec<String>
-where
-    T: geom_core::Decide + topo::AtRestPolicy,
-{
-    let taken = framed(ev, node, 0)
-        .holding()
-        .finished(Tol::witness())
-        .unwrap_or_else(|e| panic!("{node:?}'s body finishes: {e:?}"));
-    let kind = |cell| match cell {
-        Cell::Vertex(_) => 'V',
-        Cell::Edge(_) => 'E',
-        Cell::Face(_) => 'F',
-    };
-    let rows = topo::FinishedBody::records(&*taken).rows();
-    let mut kinds: Vec<String> = rows
-        .iter()
-        .map(|row| row.record.cells().map(kind).iter().collect())
-        .collect();
-    kinds.sort_unstable();
-    kinds
-}
-
 /// The rectangle over `x` and `y`.
 fn over(x: (f64, f64), y: (f64, f64)) -> Vec<(f64, f64)> {
     vec![(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)]
-}
-
-/// **A piece that rests on the filled one where the fill goes is in the
-/// fill**, and `fillet(p ⊔ q)` is `fillet(p) ⊔ q`. The L's edge at `(1, 1)`,
-/// filled at 0.5 and so out to `y = 1.5` on the wall `x = 1`, by a round and by
-/// a chamfer. Beside each piece, whether the fill overlaps it, and the records
-/// after:
-///
-/// - *wholly under the fill*, on one wall or on both, or by an edge alone: the
-///   overlap is said once and the touch goes;
-/// - *half under it*: the overlap is said once, and the two faces' record
-///   stays for the rest of the touch, with none for the trimline that crosses
-///   it; a piece on both walls and past the fill on one keeps that one's;
-/// - *up to the fill's edge*, by a face or by an edge that stands on the
-///   trimline: no volume is shared, so no overlap, and the touch stays;
-/// - *on the top*, over the place where the fill's own end comes level: a touch
-///   and no overlap, also where the piece stood on the L's rim there.
-///
-/// A chamfer's records are `fillet(p) ⊔ q`'s, kind by kind. A round's are the
-/// same but on the fill's end, whose arc the census does not read.
-///
-/// Red where the blend refuses, where an overlap is missed, said twice or left
-/// undecided, and where a touch is dropped or put on a trimline beside the
-/// faces' own.
-#[test]
-fn a_piece_resting_where_a_fill_goes_is_in_the_fill() {
-    let mid = (0.25, 0.75);
-    let on_top = (1.0, 1.5);
-    let edge = ["EE", "VE", "VE"].as_slice();
-    for (what, ring, z, overlaps, after) in [
-        (
-            "wholly under",
-            over((1.0, 1.05), (1.1, 1.2)),
-            mid,
-            1,
-            [].as_slice(),
-        ),
-        ("half under", over((1.0, 1.1), (1.2, 1.8)), mid, 1, &["FF"]),
-        (
-            "half under, end to end",
-            over((1.0, 1.1), (1.2, 1.8)),
-            (0.0, 1.0),
-            1,
-            &["FF"],
-        ),
-        ("under, on both walls", square(1.0, 1.1), mid, 1, &[]),
-        (
-            "past the fill on one wall",
-            over((1.0, 1.8), (1.0, 1.1)),
-            mid,
-            1,
-            &["FF"],
-        ),
-        (
-            "past the fill on both walls",
-            square(1.0, 1.8),
-            mid,
-            1,
-            &["FF", "FF"],
-        ),
-        (
-            "an edge under",
-            vec![(1.0, 1.2), (1.1, 1.1), (1.2, 1.2), (1.1, 1.3)],
-            mid,
-            1,
-            &[],
-        ),
-        (
-            "an edge along the filled one",
-            vec![(1.0, 1.0), (1.3, 1.1), (1.1, 1.3)],
-            mid,
-            1,
-            &[],
-        ),
-        (
-            "up to the fill's edge",
-            over((1.0, 1.1), (1.5, 1.8)),
-            mid,
-            0,
-            &["FF"],
-        ),
-        (
-            "an edge on the fill's edge",
-            vec![(1.0, 1.5), (1.2, 1.7), (1.1, 1.9)],
-            mid,
-            0,
-            edge,
-        ),
-        (
-            "on the top, across it",
-            square(0.5, 1.3),
-            on_top,
-            0,
-            &["FF"],
-        ),
-        (
-            "on the top of the fill alone",
-            square(1.02, 1.08),
-            on_top,
-            0,
-            &["FF"],
-        ),
-        (
-            "on the top, along the rim",
-            square(1.0, 1.1),
-            on_top,
-            0,
-            &["FF"],
-        ),
-    ] {
-        let name = ProfileDoc::empty_derived("rest-in-a-fill", Tol::witness());
-        let (doc, l) = ell(name);
-        let (doc, q) = piece_on(doc, l, vec![ring], z);
-        let members = Bodies::spelled(vec![l.into(), q.into()]);
-        let (doc, asm) = insert(doc, Node::Assemble { members });
-        let (from, to) = ([1.0, 1.0, 0.0], [1.0, 1.0, 1.0]);
-        let filled = edge_named(&doc, asm, from, to);
-        for round in [true, false] {
-            let what = format!("{what}, round {round}");
-            let (doc, f) = blended(doc.clone(), asm, vec![filled.clone()], 0.5, round);
-            let (ev, interval) = (
-                crate::blocks::run(&doc),
-                crate::corpus::eval::<Interval>(&doc),
-            );
-            let told = [told_of(&doc, &ev, f), told_of(&doc, &interval, f)];
-            assert_eq!(told, [(overlaps, 0); 2], "{what}");
-            let on_its_arc = round && what.contains("on the top") && !what.contains("across");
-            if !on_its_arc {
-                assert_eq!(kinds_of(&ev, f), after, "{what}");
-                assert_eq!(kinds_of(&interval, f), after, "{what}, at Interval");
-            }
-
-            let own = edge_named(&doc, l, from, to);
-            let (doc, filled) = blended(doc, l, vec![own], 0.5, round);
-            let members = Bodies::spelled(vec![filled.into(), q.into()]);
-            let (doc, direct) = insert(doc, Node::Assemble { members });
-            let ev = crate::blocks::run(&doc);
-            assert_eq!(told_of(&doc, &ev, direct).0, overlaps, "{what}, by itself");
-            if !round {
-                assert_eq!(kinds_of(&ev, direct), after, "{what}, by itself");
-            }
-        }
-    }
 }
 
 /// **A piece inside the filled one is in no fill**, though it touches the wall
@@ -1970,117 +1813,6 @@ fn a_piece_touching_the_filled_wall_from_behind_is_in_no_fill() {
         for round in [true, false] {
             let (doc, f) = blended(doc.clone(), asm, vec![filled.clone()], 0.5, round);
             assert_eq!(told_at_both(&doc, f), [(0, 0); 2], "{what}, round {round}");
-        }
-    }
-}
-
-/// **A piece that rests on what a blend takes off rests there no longer.** A
-/// bar's top edge at `y = 0.5` rounded and chamfered at 0.2, under a block that
-/// rests on the strip taken off, wholly or in part: the touch goes or stays,
-/// and nothing is said, since nothing was added. Then the block's own lower
-/// edge at `y = 0.35` is blended too, and all of the touch is on what the two
-/// bands take; and the block stands on the bar's end instead, in the corner
-/// that the band cuts off it. Red where the blend refuses, where the touch stays on a face
-/// that no longer holds it, and where the trimline takes a record beside the
-/// faces' own.
-#[test]
-fn a_piece_resting_on_what_a_blend_takes_off_rests_there_no_longer() {
-    let top = (1.0, 1.5);
-    let nothing = [].as_slice();
-    for (what, ring, z, after) in [
-        (
-            "on the strip",
-            over((-0.5, 0.5), (0.35, 0.45)),
-            top,
-            nothing,
-        ),
-        (
-            "up to the edge",
-            over((-0.5, 0.5), (0.35, 0.5)),
-            top,
-            nothing,
-        ),
-        ("over the edge", over((-0.5, 0.5), (0.4, 0.8)), top, nothing),
-        (
-            "half on the strip",
-            over((-0.5, 0.5), (0.0, 0.4)),
-            top,
-            &["FF"],
-        ),
-        (
-            "over the bar's end too",
-            over((1.8, 2.5), (0.4, 0.8)),
-            top,
-            nothing,
-        ),
-        ("both blended", over((-0.5, 0.5), (0.35, 0.8)), top, nothing),
-        (
-            "on the end's corner",
-            over((2.0, 2.5), (0.45, 0.49)),
-            (0.95, 0.99),
-            nothing,
-        ),
-        (
-            "half on the end's corner",
-            over((2.0, 2.5), (0.2, 0.49)),
-            (0.7, 0.99),
-            &["FF"],
-        ),
-    ] {
-        let doc = ProfileDoc::empty_derived("rest-on-a-strip", Tol::witness());
-        let (doc, bar) = block(doc, (-2.0, 2.0), (-0.5, 0.5), 1.0);
-        let (doc, bar) = stand(doc, bar);
-        let (doc, q) = piece_on(doc, bar, vec![ring], z);
-        let members = Bodies::spelled(vec![bar.into(), q.into()]);
-        let (doc, asm) = insert(doc, Node::Assemble { members });
-        let mut edges = vec![edge_named(&doc, asm, [-2.0, 0.5, 1.0], [2.0, 0.5, 1.0])];
-        if what == "both blended" {
-            edges.push(edge_named(&doc, asm, [-0.5, 0.35, 1.0], [0.5, 0.35, 1.0]));
-        }
-        for round in [true, false] {
-            let what = format!("{what}, round {round}");
-            let (doc, f) = blended(doc.clone(), asm, edges.clone(), 0.2, round);
-            let ev = crate::blocks::run(&doc);
-            let interval = crate::corpus::eval::<Interval>(&doc);
-            let told = [told_of(&doc, &ev, f), told_of(&doc, &interval, f)];
-            assert_eq!(told, [(0, 0); 2], "{what}");
-            assert_eq!(kinds_of(&ev, f), after, "{what}");
-            assert_eq!(kinds_of(&interval, f), after, "{what}, at Interval");
-        }
-    }
-}
-
-/// **What rests in the fill round a post's foot is in the fill**, though the
-/// fill's own reach over a curved support does not certify it: a block on the
-/// plate beside the post, whose foot is filled out to 0.8 from the axis. Under
-/// the fill whole, at f64 and at Interval, its touch goes; half under it, the
-/// touch stays; and beside it nothing is said. Red where the ring of the plate
-/// that the fill covers does not read, so that the blend refuses, and where the
-/// overlap that the touch shows is left undecided.
-#[test]
-fn a_block_resting_in_the_fill_round_a_foot_is_in_the_fill() {
-    for (what, (x, y), overlaps, after) in [
-        ("under it", ((0.55, 0.7), (-0.1, 0.1)), 1, [].as_slice()),
-        ("half under", ((0.55, 1.5), (-0.1, 0.1)), 1, &["FF"]),
-        ("past the post", ((0.55, 1.5), (-0.7, 1.95)), 1, &["FF"]),
-        ("clear", ((1.2, 1.5), (-1.0, 1.0)), 0, &["FF"]),
-    ] {
-        let (doc, plate, post) = post_on_a_plate("rest-round-a-foot");
-        let (doc, beside) = block_on(doc, plate, x, y, 1.0, 0.5);
-        let members = Bodies::spelled(vec![post.into(), beside.into()]);
-        let (doc, asm) = insert(doc, Node::Assemble { members });
-        let foot = rim_at(&doc, asm, 1.0, 0.5);
-        for round in [true, false] {
-            let what = format!("{what}, round {round}");
-            let (doc, f) = blended(doc.clone(), asm, foot.clone(), 0.3, round);
-            let ev = crate::blocks::run(&doc);
-            assert_eq!(told_of(&doc, &ev, f), (overlaps, 0), "{what}");
-            assert_eq!(kinds_of(&ev, f), after, "{what}");
-            if after.is_empty() {
-                let interval = crate::corpus::eval::<Interval>(&doc);
-                assert_eq!(told_of(&doc, &interval, f), (overlaps, 0), "{what}");
-                assert_eq!(kinds_of(&interval, f), after, "{what}, at Interval");
-            }
         }
     }
 }

@@ -909,13 +909,8 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         super::consume::consume(&mut body, feature, &consuming, &mut rec, tol)?;
     }
     let sources = consuming.after_consuming();
-    let requested = verdict.chains.iter().flat_map(|c| {
-        c.links()
-            .map(|l| (l.edge(), l.convexity == Convexity::Convex))
-    });
     let recorded = !topo::FinishedBody::records(operand).is_empty();
-    let mut strips = Strips::of(requested.collect(), recorded);
-    strips.begin(&body);
+    let mut strips = Strips::of(recorded);
     let blank = BlankPlan {
         bands: &planar_bands,
         opens: &planar,
@@ -940,7 +935,6 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         kind,
     )?;
     for plan in &ruled_plans {
-        strips.begin(&body);
         let (face, mut arcs) =
             ruled_phase(&mut body, plan, &sources, (&mut rec, &mut strips), tol)?;
         described.append(&mut arcs);
@@ -1018,7 +1012,6 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     let mut band_faces = Vec::with_capacity(rims.len());
     let mut band_surfaces = Vec::with_capacity(rims.len());
     for rim in &rims {
-        strips.begin(&body);
         let link = rim.chain.first();
         if let RimShape::Mixed(mixed) = &rim.shape {
             let (faces, mut arcs) = rim_phase_mixed(
@@ -1139,6 +1132,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     let mut body = blended;
     for (plan, carve) in contact_plans.iter().zip(&contact_carves) {
         rec.contact_fates.extend(carve.fates(&body, plan.ends()));
+        rec.contact_grown.extend(carve.grown());
         // One merged edge, one face: checked here, so the naming's
         // lineage states each substitution once.
         for (dead, by) in carve.substitutions() {
@@ -1196,8 +1190,6 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     rec.source = topo::SourceGeometry::of(source);
     // The operand's records ride the blended body through the blend's
     // lineage, and the door's finish confirms each where it lands.
-    rec.spans
-        .retain(|(span, _)| strips.holds(topo::Cell::Edge(*span)));
     let of_contacts = rec.contact_fates.iter().filter_map(|(_, fate)| match fate {
         topo::Fate::Divided(division) => Some(division.removed.iter().copied()),
         _ => None,
@@ -1208,7 +1200,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         .into_iter()
         .chain(strips.bodies())
         .collect();
-    let carried = rec
+    let (carried, unread) = rec
         .carry_contacts(
             topo::FinishedBody::records(operand),
             &body,
@@ -1243,22 +1235,28 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
                 refusal => BlendError::Carry { refusal },
             }
         })?;
-    // What touches a strip that a band's added material covers is in that
-    // material there, whatever the reach read of it.
-    if strips.any_covered() {
-        let records = topo::FinishedBody::records(operand);
-        for (record, strip) in records.on_removed(&rec.lineage(), &cut_in, band, T::region_lane()) {
-            if let Some(crease) = strips.covered(strip) {
-                let touch = records.rows()[record as usize].record;
-                super::reach::covered(source, crease, touch, &mut neighbours);
-            }
+    // What still touches a strip that a band's added material covers, once
+    // every carve has cut what it cuts, is in that material there, whatever the
+    // reach read of it. A touch that does not read leaves what the reach read:
+    // it reads every face of each other solid, and certifies it clear or notes
+    // it.
+    let lineage = rec.lineage();
+    let covered = rec.strips.iter().filter(|strip| strip.covered);
+    let covered: Vec<topo::Cell> = covered.map(|s| topo::Cell::Face(s.face)).collect();
+    let records = topo::FinishedBody::records(operand);
+    let asked = (&covered[..], &cut_in[..]);
+    for (record, on) in records.resting_on(&lineage, &body, asked, band, T::region_lane()) {
+        let strip = |s: &&super::strips::Strip| topo::Cell::Face(s.face) == on;
+        if let Some(strip) = rec.strips.iter().find(strip) {
+            let touch = records.rows()[record as usize].record;
+            super::reach::covered(source, strip.crease, touch, &mut neighbours);
         }
     }
     // The cells the blend made are read against the other solids, and what
     // its added material reaches is stated with them.
     let made = topo::Made::of(
         source,
-        &rec.lineage(),
+        &lineage.with_grown(unread),
         &body,
         verdict.coincidences().count(),
         added_material((source, &body), &rec, &neighbours, (band, tol))?,
@@ -4725,7 +4723,11 @@ pub(super) fn split_fragment<T: Decide + topo::AtRestPolicy>(
     };
     rec.meridian_remnants.retain(|(piece, _)| *piece != edge);
     rec.meridian_remnants.push((far, source));
-    rec.spans.push((near, source));
+    rec.splits.push(super::strips::Split {
+        of: source,
+        at: created.vertex,
+        off: near,
+    });
     Ok(SplitFragments {
         near,
         far,
@@ -4953,6 +4955,7 @@ fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
         first_trim.get_or_insert(created.he_plus);
         rec.rim_trims
             .push((created.edge, plane_walk[i].2, RimSide::Host));
+        rec.strip(body, &created, (plane_walk[i].2, l0.convexity));
         let (curve, t0, t1) = ta_carriers[i].clone();
         described.push((
             created.edge,
@@ -5017,6 +5020,7 @@ fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
             crate::blend::chain::LinkAt::edge(e),
         ));
         rec.rim_trims.push((created.edge, e, RimSide::Mate));
+        rec.strip(body, &created, (e, l0.convexity));
         tb_edges.push(created.edge);
     }
 
@@ -5869,6 +5873,11 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
         )?);
     }
 
+    for (i, l) in rim.chain.links().enumerate() {
+        for trim in [&host_trims[i], &mate_trims[i]] {
+            rec.strip(body, trim, (l.edge(), l.convexity));
+        }
+    }
     strips.hold(body, rec);
     // ---- (5) Excise: kill each rim arc across its two strips, from the
     // HOST strip's side, so the mate strips survive as the band's
@@ -6223,6 +6232,11 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
         );
     }
 
+    for (i, l) in links.iter().enumerate() {
+        for trim in [&host_trims[i], &mate_trims[i]] {
+            rec.strip(body, trim, (l.edge(), l.convexity));
+        }
+    }
     strips.hold(body, rec);
     // ---- (5) Excise each arc from the host strip's side. ----
     for (i, _) in links.iter().enumerate() {
@@ -6974,8 +6988,10 @@ fn records_rooted<T: Real>(source: &topo::Body<T>, rec: &BlendNaming) {
         // carve read off the source.
         contact_fates: _,
         contact_substitutions: _,
+        // Faces of the result, which a cap that two pieces share can be.
+        contact_grown: _,
         strips,
-        spans,
+        splits,
         grown,
         dead:
             super::naming::Retired {
@@ -7000,7 +7016,7 @@ fn records_rooted<T: Real>(source: &topo::Body<T>, rec: &BlendNaming) {
                 .flat_map(|(_, e, b)| core::iter::once(e).chain(b)),
         )
         .chain(meridian_remnants.iter().map(|(_, e)| e))
-        .chain(spans.iter().map(|(_, e)| e))
+        .chain(splits.iter().map(|s| &s.of))
         .chain(
             slits
                 .iter()
@@ -7025,7 +7041,7 @@ fn records_rooted<T: Real>(source: &topo::Body<T>, rec: &BlendNaming) {
         .chain(host_feet.iter().map(|(_, v, _)| v))
         .chain(rim_feet.iter().map(|(_, v)| v))
         .chain(sections.iter().map(|(_, _, v)| v));
-    for support in strips.iter().map(|(_, f)| f).chain(grown) {
+    for support in strips.iter().map(|s| &s.of).chain(grown) {
         assert!(
             source.get_face(*support).is_some(),
             "surgery postcondition: a strip names {support:?} as its support, which the \

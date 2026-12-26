@@ -485,17 +485,23 @@ off** (`blend/strips.rs`): the strip of each support between its trimline and
 the blended edge, and the piece of each side edge that goes with it. The
 lineage names them removed, each in the body that the carve cut it in.
 A band's own seam, or a junction's section, that takes the key of such a piece
-is no piece of the edge: it lies on the band. A cap that the end of a fill makes
-larger is named as grown, with nothing removed.
+is no piece of the edge: it lies on the band. A face that a band gives more to,
+as the end of a fill does to the cap it ends in, is named as grown, whatever
+another band takes of it, and is read as made. What is named does not depend on
+whether the body has a touch at all.
 
 - *A touch wholly on them* goes, whether the band takes them off or covers
   them. One that lies partly on them keeps its record on what is left.
 - *A touch on a strip that `F` covers* is in the added material, so the two
   overlap there for certain, whatever the reading above says of the other
   solid's walls. It is one overlap with whatever that reading finds, and is
-  said once.
-- *A touch up to the trimline* shares no volume with `F`. It stays, and is no
-  overlap.
+  said once. The touch is read on what every band of the request leaves of the
+  other solid, so one whose own band takes it off the strip is in no fill.
+- *A touch at the trimline* is read there as any touch is, against what the
+  band made. A solid that ends on it, from outside, touches it and shares no
+  volume with `F`. One that leans from it into a chamfer's `F` overlaps it, and
+  has no touch there. One that rests on the band's own face has that rest on
+  record, which holds the trimline too.
 
 *Not yet:*
 

@@ -12275,11 +12275,13 @@ pub(crate) use curved::{
 use pair_findings::{PairFindings, TakesUndecided, cell_unread, cells_undecided, faces_unread};
 use pair_reads::PairReads;
 mod finding_solids;
+mod made_touches;
 #[cfg(test)]
 pub(crate) use confirm_only::decided_apart;
 pub(crate) use confirm_only::{Confirmation, RecordedPairs, confirm_only, unbacked};
 pub(crate) use curved::{EdgeSpan, edge_span, runs_along_whole};
 pub use finding_solids::census_finding_solids;
+pub(crate) use made_touches::less_what_the_gate_reads_otherwise;
 pub(crate) mod depth_gap;
 mod face_pair;
 pub(crate) use face_pair::{faces_apart, faces_parted};

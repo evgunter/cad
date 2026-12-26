@@ -149,7 +149,7 @@ impl MadeCells {
             carried.extend(
                 unmoved(cell)
                     .into_iter()
-                    .filter(|&image| material_kept(cell, image)),
+                    .filter(|&image| !grown.contains(&image) && material_kept(cell, image)),
             );
         }
         let origins = FaceOrigins::of(

@@ -1,0 +1,96 @@
+//! **Which of the records that a door carried stand on what it made.**
+//!
+//! A door that adds material carries a record onto an edge or a vertex that it
+//! made: the touch is there still, but what its material does beside it the
+//! carry does not read. The door's gate reads each such cell afresh against the
+//! operand's other pieces ([`super::census_of_made`]), and its answer is the
+//! one that a union with the finished body would have.
+
+// engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+use crate::{Body, Cell, ContactRecords, SolidKey};
+use geom_core::{Band, Bounds, Decide, Tol};
+
+/// **`records` less each touch on an edge or a vertex that the door made which
+/// the gate's reading of that cell does not find**: the materials meet there,
+/// which is an overlap of what the door added, or a rest of two faces holds it,
+/// which is recorded by itself. Every other record stays.
+///
+/// One is let go only where that reason is there to see: where the door says
+/// that the two solids overlap or may, or where a rest of two of their faces is
+/// on record, and no finding is left of the two.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the census's BVH pre-filter,
+// spatial-index driver code over the C10 tree
+pub(crate) fn less_what_the_gate_reads_otherwise<
+    T: Decide + crate::props::AtRestPolicy + Bounds,
+>(
+    body: &Body<T>,
+    records: ContactRecords,
+    made: &crate::Made,
+    (band, tol): (Band, Tol),
+    region: Option<T::RegionLane>,
+) -> ContactRecords {
+    let crate::AddedMaterial::Reaching {
+        overlaps,
+        undecided,
+    } = &made.added
+    else {
+        return records;
+    };
+    let Some(cells) = &made.cells else {
+        return records;
+    };
+    let solids_of = |pair: [Cell; 2]| -> Option<[SolidKey; 2]> {
+        let [a, b] = pair.map(|cell| super::census_cell_solid(body, cell));
+        let (a, b) = (a?, b?);
+        Some([a.min(b), a.max(b)])
+    };
+    let on_a_made_bound = |pair: [Cell; 2]| {
+        let of = |cell| (cell, super::census_cell_solid(body, cell));
+        let bound = |cell: &Cell| !matches!(cell, Cell::Face(_)) && cells.made(*cell);
+        pair.iter().any(bound) && cells.reads(of(pair[0]), of(pair[1]))
+    };
+    let (asked, kept): (Vec<_>, Vec<_>) = (records.rows().iter().cloned())
+        .partition(|row: &crate::Cited<crate::Contact>| on_a_made_bound(row.record.cells()));
+    if asked.is_empty() {
+        return records;
+    }
+    let kept: ContactRecords = kept.into_iter().collect();
+    let confirmed = kept.rows().len();
+    let group: std::collections::BTreeMap<SolidKey, u32> =
+        body.solids().map(|(solid, _)| solid).zip(0..).collect();
+    let read = super::record_at_rest(
+        body,
+        &kept,
+        |held| super::census_of_made(body, (held, confirmed), band, tol, region, cells),
+        &|solid| group.get(&solid).copied(),
+        band,
+    );
+    let said = |of: [SolidKey; 2]| {
+        let pair = |p: &crate::AddedPair| solids_of([p.added, p.reached].map(Cell::Face));
+        let by_the_door = overlaps
+            .iter()
+            .chain(undecided)
+            .any(|p| pair(p) == Some(of));
+        let rests = kept.rows().iter().chain(read.records.rows());
+        let rests = rests.map(|row| row.record.cells());
+        let mut rests = rests.filter(|pair| matches!(pair, [Cell::Face(_), Cell::Face(_)]));
+        by_the_door || rests.any(|pair| solids_of(pair) == Some(of))
+    };
+    let left = |of: [SolidKey; 2]| {
+        read.findings.iter().any(|finding| {
+            let pair = super::census_finding_solids(body, finding);
+            pair.is_some_and(|(a, b)| [a.min(b), a.max(b)] == of)
+        })
+    };
+    let let_go = |row: &crate::Cited<crate::Contact>| {
+        let pair = row.record.cells();
+        let found = || read.records.rows().iter().any(|r| r.record == row.record);
+        on_a_made_bound(pair) && !found() && solids_of(pair).is_some_and(|of| said(of) && !left(of))
+    };
+    records
+        .rows()
+        .iter()
+        .filter(|row| !let_go(row))
+        .cloned()
+        .collect()
+}

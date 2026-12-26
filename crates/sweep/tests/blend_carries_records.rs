@@ -803,3 +803,34 @@ fn a_block_in_the_fill_of_a_contact_is_in_it() {
         assert_eq!(out.body.records().len(), kept, "x {x:?}, z {z:?}");
     }
 }
+
+/// **What a contact's fill gives its cap is read against what stands there**:
+/// the rod on the slab, their crescents filled, and a small block whose foot is
+/// level with their ends, over the crescent and on nothing. Over the fill it
+/// rests on the cap that the fill made larger, and one touch is on record.
+/// Past the fill there is none. Red where a cap that the carve divides passes
+/// for a face it left alone.
+#[test]
+fn a_block_over_the_end_of_a_contacts_fill_rests_on_it() {
+    use crate::line_contact_support as lines;
+    let pair = lines::union(
+        "a rod on a slab",
+        &lines::slab(vec![lines::rect(-2.0, -1.0, 2.0, 0.0)]),
+        &lines::slab(vec![lines::circle((0.0, 1.0), 1.0, 0.0)]),
+    );
+    for (x, y, rests) in [
+        ((0.2, 0.25), (0.005, 0.015), 1),
+        ((0.8, 0.9), (0.005, 0.015), 0),
+    ] {
+        let block = brick(Point3::new(x.0, y.0, 1.0), Point3::new(x.1, y.1, 1.4));
+        let three = laid(&[&pair, &finished("a block", block, tol())]);
+        let before = three.records().len();
+        assert_eq!(before, pair.records().len(), "it touches nothing before");
+        let contact = lines::contact_between(&three, (0.0, 1.0), None);
+        let meet = sweep::blend::Meet::Contact(contact);
+        let out = fillet_edges(&three, &[meet], 0.04, tol());
+        let out = out.unwrap_or_else(|e| panic!("x {x:?}: {:?}", e.error));
+        assert!(out.made.overlaps.is_empty(), "x {x:?}: {:?}", out.made);
+        assert_eq!(out.body.records().len(), rests, "x {x:?}: {:?}", out.made);
+    }
+}

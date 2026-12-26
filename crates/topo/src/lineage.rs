@@ -91,9 +91,11 @@ pub struct Division {
     /// face.
     pub minted: Vec<Cell>,
     /// The cells of the division the op removed (a boolean's discarded
-    /// fragments), in the keys of the body the carry reads them in
-    /// ([`crate::ContactRecords::carried_through_removing`]). That body
-    /// is not the result (the boolean's is its operand clones), so these
+    /// fragments, the strips a blend's bands take or cover), in the keys of the
+    /// bodies the carry reads them in
+    /// ([`crate::ContactRecords::carried_through_removing`]): one for a boolean,
+    /// and one for each of a blend's carves. No such body
+    /// is the result (the boolean's is its operand clones), so these
     /// keys share no arena with `pieces` and `minted`, and no key check
     /// between them means anything: a removed member is a part of the
     /// cell no piece holds by the op's statement, not by key.

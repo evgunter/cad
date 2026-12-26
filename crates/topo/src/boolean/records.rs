@@ -694,6 +694,11 @@ impl ContactRecords {
     /// record's two cells are read as themselves, a divided one with its
     /// pieces and members too.
     ///
+    /// Answered with the cells of `result` that a record's touch was left
+    /// unread on, because a member that the op removed holds it. What the touch
+    /// is on such a cell the carry does not know, so the op has its gate read
+    /// the cell afresh ([`crate::Lineage::with_grown`]).
+    ///
     /// # Errors
     ///
     /// As [`Self::carried_through`].
@@ -705,42 +710,101 @@ impl ContactRecords {
         removed: &[(&Body<T>, Vec<Cell>)],
         band: geom_core::Band,
         region: Option<T::RegionLane>,
-    ) -> Result<Self, CarryRefusal> {
+    ) -> Result<(Self, Vec<Cell>), CarryRefusal> {
         let removed = self.removed_in(lineage, removed);
-        let out = self.placed(input, lineage, (&[result], &removed), (band, region))?;
+        let (out, unread) = self.placed(input, lineage, (&[result], &removed), (band, region))?;
         let [out] = <[Self; 1]>::try_from(out)
             .unwrap_or_else(|_| unreachable!("one side carries one list"));
-        Ok(out)
+        Ok((out, unread))
     }
 
-    /// **The records that touch what an op removed**: the place in this list
-    /// of each one whose touch is found on a member that `lineage` names
-    /// removed, with that member, once for each. `removed` holds the members,
-    /// as in [`Self::carried_through_removing`], which consumes such a record
-    /// only where it lands nowhere: this says it too of one that lies on what
-    /// the op kept as well. A member that does not read is not found.
+    /// **The records whose touch rests on what an op cut off, as the op left
+    /// the other cell**: for each of `cut_off`, members that `lineage` names
+    /// removed, each record of the cell it was a part of whose other cell
+    /// touches the member still in `result`. `removed` holds the members, as in
+    /// [`Self::carried_through_removing`].
+    ///
+    /// The carry's own reading of a member ([`Self::carried_through_removing`])
+    /// asks what the touch was; this asks what is left of it after the whole
+    /// op, which can have taken the other cell away from the member too.
+    ///
+    /// Answered with each record's place in this list and the member. A pair that
+    /// does not read is not among them: the caller, which knows what it put
+    /// where the member was, answers for the solids beside that as a whole.
     #[must_use]
-    pub fn on_removed<T: crate::props::AtRestPolicy>(
+    pub fn resting_on<T: crate::props::AtRestPolicy>(
         &self,
         lineage: &crate::Lineage,
-        removed: &[(&Body<T>, Vec<Cell>)],
+        result: &Body<T>,
+        (cut_off, removed): (&[Cell], &[(&Body<T>, Vec<Cell>)]),
         band: geom_core::Band,
         region: Option<T::RegionLane>,
     ) -> Vec<(u32, Cell)> {
-        let rows: Vec<[Cell; 2]> = self.rows.iter().map(|r| r.cells()).collect();
-        let removed = self.removed_in(lineage, removed);
-        let members = RemovedMembers::of(&rows, &removed);
-        let mut confirm = None;
-        let mut out = Vec::new();
-        for (k, &cells) in rows.iter().enumerate() {
-            for at in RemovedMembers::<T>::named(lineage, cells) {
-                let touch = members.touched(k, at, &mut confirm, (band, region));
-                if matches!(touch, Ok(Touched::On)) {
-                    out.push((super::reduce::index(k), at.0));
-                }
+        let part_of = |member: Cell, cell: Cell| {
+            let fate = lineage.fate(cell);
+            fate.division().is_some_and(|d| d.removed.contains(&member))
+        };
+        // Each record with a member of one of its cells, and its other cell.
+        let mut asked: Vec<(usize, Cell, Cell)> = Vec::new();
+        for (k, row) in self.rows.iter().enumerate() {
+            let [x, y] = row.cells();
+            for (cell, other) in [(x, y), (y, x)] {
+                let of = cut_off.iter().filter(|&&m| part_of(m, cell));
+                asked.extend(of.map(|&m| (k, m, other)));
             }
         }
-        out
+        if asked.is_empty() {
+            return Vec::new();
+        }
+        // The result, with each body that holds one of `cut_off` beside it.
+        let mut both = result.clone();
+        let mut there: BTreeMap<Cell, Cell> = BTreeMap::new();
+        for (body, members) in removed {
+            let held: Vec<Cell> = (cut_off.iter().copied())
+                .filter(|m| members.contains(m))
+                .collect();
+            if held.is_empty() {
+                continue;
+            }
+            let Ok(keys) = crate::graft_disjoint_all_keyed(&mut both, body) else {
+                continue;
+            };
+            for member in held {
+                let at = match member {
+                    Cell::Face(f) => keys.face(f).map(Cell::Face),
+                    Cell::Edge(e) => keys.edge(e).map(Cell::Edge),
+                    Cell::Vertex(v) => keys.vertex(v).map(Cell::Vertex),
+                };
+                there.extend(at.map(|at| (member, at)));
+            }
+        }
+        let left = |cell: Cell| -> Vec<Cell> {
+            let mut left = lineage.images(cell);
+            left.retain(|c| c.held_by(result));
+            left
+        };
+        let faces_of = |&(_, member, other): &(usize, Cell, Cell)| {
+            let at = there.get(&member).copied();
+            left(other)
+                .into_iter()
+                .filter_map(move |other| match (at, other) {
+                    (Some(Cell::Face(a)), Cell::Face(b)) => Some([(a, b), (b, a)]),
+                    _ => None,
+                })
+        };
+        let beside = asked.iter().flat_map(faces_of).flatten().collect();
+        let confirm = crate::census::RecordConfirm::of(&both, band, region);
+        let rests = |&(_, member, other): &(usize, Cell, Cell)| {
+            let at = there.get(&member);
+            at.is_some_and(|&at| {
+                let touch = touch_of(&confirm, at, left(other), &beside);
+                matches!(touch, Ok(Touched::On))
+            })
+        };
+        let asked = asked.into_iter().filter(rests);
+        asked
+            .map(|(k, member, _)| (super::reduce::index(k), member))
+            .collect()
     }
 
     /// Each of `removed` with these records' cells there: a cell that the op
@@ -797,17 +861,19 @@ impl ContactRecords {
         band: geom_core::Band,
         region: Option<T::RegionLane>,
     ) -> Result<Vec<Self>, CarryRefusal> {
-        self.placed(input, lineage, (sides, &[]), (band, region))
+        let (out, _) = self.placed(input, lineage, (sides, &[]), (band, region))?;
+        Ok(out)
     }
 
-    /// [`Self::carried_onto`], removed members read in `removed`.
+    /// [`Self::carried_onto`], removed members read in `removed`, with the
+    /// cells it left unread ([`Self::carried_through_removing`]).
     fn placed<T: crate::props::AtRestPolicy>(
         &self,
         input: u32,
         lineage: &crate::Lineage,
         (sides, removed): (&[&Body<T>], &[RemovedIn<'_, T>]),
         (band, region): (geom_core::Band, Option<T::RegionLane>),
-    ) -> Result<Vec<Self>, CarryRefusal> {
+    ) -> Result<(Vec<Self>, Vec<Cell>), CarryRefusal> {
         let rows: Vec<[Cell; 2]> = self.rows.iter().map(|r| r.cells()).collect();
         let mut confirms = Confirms::new(sides.len());
         let landed = landings(
@@ -821,6 +887,9 @@ impl ContactRecords {
         let mut out: Vec<Self> = sides.iter().map(|_| Self::default()).collect();
         for landing in landed {
             let record = super::reduce::index(landing.row);
+            if landing.held && lineage.on_the_cut().is_none() {
+                continue;
+            }
             if landing.minted && lineage.on_the_cut().is_none() {
                 return Err(CarryRefusal::MintedMeeting {
                     record,
@@ -832,7 +901,7 @@ impl ContactRecords {
                 Cites::one(Backing::Carried { input, record }),
             ));
         }
-        Ok(out)
+        Ok((out, confirms.unread))
     }
 
     /// These records with every citation mapped through `f`, each to
@@ -936,6 +1005,10 @@ pub(crate) struct Landing<T: Real> {
     /// record's cells, meeting at a point (D1): only a cut that made
     /// both, or an op that decides the meeting at its door, backs one.
     pub(crate) minted: bool,
+    /// Whether the two are each on the bound of a face, and the row lands on
+    /// those two faces resting on each other, which holds the touch
+    /// ([`landings`]).
+    pub(in crate::boolean) held: bool,
     /// For two minted edges of a minted meeting, the meeting as the one
     /// reading of the pair decided it
     /// ([`crate::census::RecordConfirm::edges_meet`]), its margin the one
@@ -943,16 +1016,14 @@ pub(crate) struct Landing<T: Real> {
     pub(in crate::boolean) meeting: Option<crate::census::PointMeeting<T>>,
 }
 
-/// Whether the pair `at` that touches is of two faces on one surface, so that
-/// they rest on each other over an area: two planes, or two faces of one stored
-/// surface. Two others may touch along a line or at a point alone.
-fn on_one_surface<T: Real>(body: &Body<T>, at: [Cell; 2]) -> bool {
-    let [Cell::Face(a), Cell::Face(b)] = at else {
-        return false;
-    };
-    let stored = |f: FaceKey| body.get_face(f).map(|face| face.surface);
-    let plane = |f: FaceKey| matches!(body.face_surface(f), Ok(crate::Surface::Plane { .. }));
-    stored(a) == stored(b) || (plane(a) && plane(b))
+/// Whether the pair `at` that touches is of two planar faces, which then rest
+/// on each other over an area. Two curved ones may touch along a line or at a
+/// point alone.
+fn two_planes<T: Real>(body: &Body<T>, at: [Cell; 2]) -> bool {
+    at.iter().all(|cell| match *cell {
+        Cell::Face(f) => matches!(body.face_surface(f), Ok(crate::Surface::Plane { .. })),
+        Cell::Edge(_) | Cell::Vertex(_) => false,
+    })
 }
 
 /// Whether `cell`, an edge or a vertex, is on the bound of the face `of`.
@@ -979,6 +1050,9 @@ struct Held {
 pub(crate) struct Confirms<'b, T: crate::props::AtRestPolicy> {
     sides: Vec<Option<crate::census::RecordConfirm<'b, T>>>,
     removed: Option<crate::census::RecordConfirm<'b, T>>,
+    /// The cells of a side that a landing left unread, the touch being
+    /// settled by what the op removed ([`landings`]).
+    unread: Vec<Cell>,
 }
 
 impl<'b, T: crate::props::AtRestPolicy> Confirms<'b, T> {
@@ -1024,6 +1098,7 @@ impl<T: crate::props::AtRestPolicy> Confirms<'_, T> {
         Self {
             sides: (0..sides).map(|_| None).collect(),
             removed: None,
+            unread: Vec::new(),
         }
     }
 }
@@ -1120,30 +1195,45 @@ impl<'r, 'b, T: crate::props::AtRestPolicy> RemovedMembers<'r, 'b, T> {
         }
         let confirm = held
             .get_or_insert_with(|| crate::census::RecordConfirm::of(removed.body, band, region));
-        let member = conventional_edge(removed.body, member);
-        let mut out = Touched::Unasked;
-        let mut unsettled = None;
-        for o in removed.of(other) {
-            let o = conventional_edge(removed.body, o);
-            let Ok(pair) = Contact::new(removed.body, member, o) else {
-                continue;
-            };
-            out = Touched::Off;
-            // The reading body holds the cells as the cut left them, not as
-            // the result's sides and senses, so the touch is read for its
-            // presence alone.
-            let touch = match pair.cells() {
-                [Cell::Face(a), Cell::Face(b)] => confirm.faces_touch(a, b),
-                _ => confirm.meets(pair, beside),
-            };
-            match touch {
-                Ok(true) => return Ok(Touched::On),
-                Ok(false) => {}
-                Err(_) => unsettled = unsettled.or(Some(unread(pair.cells()))),
-            }
-        }
-        unsettled.map_or(Ok(out), Err)
+        touch_of(confirm, member, removed.of(other), beside).map_err(unread)
     }
+}
+
+/// **Whether a touch of `member` with one of `others` is there**, cells of the
+/// body that `confirm` reads, `beside` the face pairs that touch in it.
+///
+/// # Errors
+///
+/// Where none is, the first pair that the confirm cannot read.
+fn touch_of<T: crate::props::AtRestPolicy>(
+    confirm: &crate::census::RecordConfirm<'_, T>,
+    member: Cell,
+    others: Vec<Cell>,
+    beside: &crate::census::TouchingFaces,
+) -> Result<Touched, [Cell; 2]> {
+    let body = confirm.body();
+    let member = conventional_edge(body, member);
+    let mut out = Touched::Unasked;
+    let mut unsettled = None;
+    for o in others {
+        let Ok(pair) = Contact::new(body, member, conventional_edge(body, o)) else {
+            continue;
+        };
+        out = Touched::Off;
+        // The reading body holds the cells as the cut left them, not as the
+        // result's sides and senses, so the touch is read for its presence
+        // alone.
+        let touch = match pair.cells() {
+            [Cell::Face(a), Cell::Face(b)] => confirm.faces_touch(a, b),
+            _ => confirm.meets(pair, beside),
+        };
+        match touch {
+            Ok(true) => return Ok(Touched::On),
+            Ok(false) => {}
+            Err(_) => unsettled = unsettled.or(Some(pair.cells())),
+        }
+    }
+    unsettled.map_or(Ok(out), Err)
 }
 
 /// **A division's minted cells as one reads them**: each read through
@@ -1247,6 +1337,8 @@ fn faces_beside(
 /// where:
 ///
 /// - its touch is found on a member its cells' divisions name removed,
+///   whatever a pair of kept cells leaves unread (those cells are then
+///   answered as unread),
 ///   each member against every cell `removed` holds of the other record
 ///   cell, in `removed`'s body, read for the touch's presence whatever
 ///   class the census would give it there
@@ -1341,6 +1433,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
         let mut on_structure = false;
         let mut held_by: [bool; 2] = [false, false];
         let mut held_at: [Vec<(usize, Cell)>; 2] = [Vec::new(), Vec::new()];
+        let mut kept_unread: Vec<[Cell; 2]> = Vec::new();
         for (s, &body) in sides.iter().enumerate() {
             // Each held image as the cell a record lands on, whether the
             // op minted it, and whether it is a point: read before a
@@ -1425,6 +1518,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                                 pair,
                                 owned: true,
                                 minted: false,
+                                held: false,
                                 meeting: None,
                             }));
                             continue;
@@ -1466,8 +1560,14 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                                 }
                             }
                             _ => {
-                                if !confirm.meets(pair, &beside[s]).map_err(|_| unread_pair())? {
-                                    continue;
+                                match confirm.meets(pair, &beside[s]) {
+                                    Ok(true) => {}
+                                    Ok(false) => continue,
+                                    // What the op removed may settle it, below.
+                                    Err(_) => {
+                                        kept_unread.push(pair.cells());
+                                        continue;
+                                    }
                                 }
                             }
                         }
@@ -1481,6 +1581,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                         pair,
                         owned: false,
                         minted: at_a_point && both_minted,
+                        held: false,
                         meeting,
                     });
                 }
@@ -1491,22 +1592,25 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
         // place, the piece is in the face. So the piece's record holds a cell
         // that the op minted there.
         let first = out.partition_point(|l| l.row < k);
-        let lands: Vec<(usize, [Cell; 2])> = out[first..].iter().map(|l| (l.side, l.at)).collect();
-        let bound_of_a_rest = |l: &Landing<T>| {
-            (0..2).any(|i| {
-                minted[i].contains(&l.at[i])
-                    && !minted[1 - i].contains(&l.at[1 - i])
-                    && lands.iter().any(|&(side, at)| {
-                        side == l.side
-                            && at[1 - i] == l.at[1 - i]
-                            && on_one_surface(sides[side], at)
-                            && bounds(sides[side], l.at[i], at[i])
-                    })
-            })
-        };
+        // Two that it minted, one on the bound of each, are held alike; there
+        // an op that made both by one cut, or that decides their meeting at its
+        // door, says so itself.
+        let rests: Vec<[Cell; 2]> = (out[first..].iter())
+            .filter(|l| two_planes(sides[l.side], l.at))
+            .map(|l| l.at)
+            .collect();
+        for l in &mut out[first..] {
+            let body = sides[l.side];
+            let held = |i: usize, by: Cell| {
+                l.at[i] == by || (minted[i].contains(&l.at[i]) && bounds(body, l.at[i], by))
+            };
+            l.held = !rests.contains(&l.at)
+                && (rests.iter()).any(|&by| held(0, by[0]) && held(1, by[1]));
+        }
         let kept = out.split_off(first);
-        out.extend(kept.into_iter().filter(|l| !bound_of_a_rest(l)));
-        if landed || on_structure {
+        let one_side = |l: &Landing<T>| (0..2).any(|i| !minted[i].contains(&l.at[i]));
+        out.extend(kept.into_iter().filter(|l| !(l.held && one_side(l))));
+        if kept_unread.is_empty() && (landed || on_structure) {
             continue;
         }
         // The touch read against what the op removed: the members each
@@ -1530,7 +1634,11 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
             }
         }
         if on_removed {
+            confirms.unread.extend(kept_unread.iter().flatten());
             continue;
+        }
+        if let Some(&cells) = kept_unread.first() {
+            return Err(CarryRefusal::Unread { record, cells });
         }
         if let Some(refusal) = unread {
             return Err(refusal);

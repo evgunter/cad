@@ -127,6 +127,11 @@ lies on a split's plane is made, though it keeps its place. These two
 doors only take material away, so an overlap that they meet is the
 operand's, and they say nothing of it. A pair that they cannot read is
 handed back beside the body (`MadeRead::unread`) and refuses nothing.
+A blend is read the same way. It adds material, so it says what that
+material overlaps itself (`AddedMaterial`), and a record that it carried onto
+an edge or a vertex it made stands only where this reading finds a touch there
+too, and not the materials meeting or a rest that holds it
+(`census/made_touches.rs`).
 
 Two copies can overlap in one place and rest on each other in another.
 The census then says both: it records a touch where it reads the two
@@ -815,15 +820,17 @@ into pieces, or *removed*. One carry reads that, for every operation:
   so where its cells meet is where the record says. A boolean cuts with
   many surfaces, so it decides each such meeting, and the landing cites
   that decision too. Any other operation refuses.
-- **A touch is recorded once.** Where a piece rests over an area of a face,
-  its rest holds its bound too, so the record of the two faces is the record
-  of what the operation made on that bound. Two faces that touch along a line
-  or at a point alone hold no more than that, and a cell made beside such a
-  touch has its own record.
+- **A touch is recorded once.** Where a planar piece rests over an area of a
+  planar face, their rest holds its bound too, so the record of the two faces
+  is the record of what the operation made on that bound, on one of them or on
+  both. Two faces that touch along a line or at a point alone hold no more
+  than that, and a cell made beside such a touch has its own record.
 - **Landing on nothing**: the record is used up where the touch itself
   was removed, or where the two sides went to different bodies. An
   operation that removes part of a cell names that part and the body it cut
-  it in, and the touch is read against it there.
+  it in, and the touch is read against it there. A touch found there is
+  settled, whatever a piece that was kept leaves unread, and the operation's
+  gate then reads that piece afresh.
   Otherwise it is stale. A cell that was not accounted for refuses.
 - **A cut copies a cell that lies on it once for each run of material
   that the cell bounds there**, and says so where it makes the copy.

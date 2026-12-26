@@ -246,7 +246,7 @@ pub(in crate::blend) fn ruled_phase<T: Decide + Bounds + topo::AtRestPolicy>(
     // crease runs along a through-hole. ----
     let mut cuts: Vec<CutRims> = Vec::with_capacity(2);
     for end in &plan.ends {
-        let (rims, row) = cut_off(body, end, crease, (l.face_a, l.face_b), rec, tol)?;
+        let (rims, row) = cut_off(body, end, l, rec, tol)?;
         described.push(row);
         cuts.push(rims);
     }
@@ -288,6 +288,7 @@ pub(in crate::blend) fn ruled_phase<T: Decide + Bounds + topo::AtRestPolicy>(
             crate::blend::chain::LinkAt::edge(crease),
         ));
         rec.trims.push((created.edge, crease, face));
+        rec.strip(body, &created, (crease, l.convexity));
         trims.push(created.edge);
     }
 

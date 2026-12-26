@@ -13957,6 +13957,25 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         built: crate::finish::Built<T>,
         tol: Tol,
     ) -> Result<Self, Vec<ValidationError>> {
+        Self::validate_settling(built, |_, records, _| records, tol)
+    }
+
+    /// [`Self::validate`], `settle` saying which of the records handed beside
+    /// the body are still of it, read once tier 3 has passed and before any
+    /// record is confirmed.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::validate`].
+    fn validate_settling(
+        built: crate::finish::Built<T>,
+        settle: impl FnOnce(
+            &Body<T>,
+            crate::boolean::ContactRecords,
+            Band,
+        ) -> crate::boolean::ContactRecords,
+        tol: Tol,
+    ) -> Result<Self, Vec<ValidationError>> {
         crate::finish::count_finish();
         let crate::finish::Built { body, records } = built;
         let boxes = crate::face_boxes::HeldBoxes::default();
@@ -13971,6 +13990,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // backed by a record, whose confirmation reads it, or refuses. The
         // confirm is a check like tier 3's.
         let band = linear_band(tol)?;
+        let records = settle(&body, records, band);
         let mut read = geom_core::k_stats::checking(|| {
             crate::census::confirm_only(
                 &body,
@@ -14006,7 +14026,9 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     /// the census of those pairs alone ([`crate::census::census_of_made`])
     /// as the deciding operation ([`crate::census::record_at_rest`]), each
     /// solid a group of its own. A touch it records joins the body's
-    /// records, citing its row past the door's own. What material the door
+    /// records, citing its row past the door's own, and a record that the door
+    /// carried onto a cell it made is held to the same reading first
+    /// ([`crate::census::less_what_the_gate_reads_otherwise`]). What material the door
     /// added overlaps is handed on as the door states it
     /// ([`crate::AddedMaterial`]).
     ///
@@ -14022,7 +14044,17 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         made: &crate::Made,
         tol: Tol,
     ) -> Result<crate::FinishedMade<T>, Vec<ValidationError>> {
-        let mut finished = Self::validate(built, tol)?;
+        let region = Some(CertifiedLanes::<T>::held().region);
+        let settle = |body: &Body<T>, records, band| {
+            crate::census::less_what_the_gate_reads_otherwise(
+                body,
+                records,
+                made,
+                (band, tol),
+                region,
+            )
+        };
+        let mut finished = Self::validate_settling(built, settle, tol)?;
         // What the operand held of an overlap the census passes over as the
         // operand's; what the door added is the door's to say, whether or not
         // there is a cell to read.
@@ -14050,7 +14082,6 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             .zip(0..)
             .collect();
         let band = linear_band(tol)?;
-        let region = Some(CertifiedLanes::<T>::held().region);
         let (body, records) = (&finished.body, &finished.records);
         let confirmed = records.rows().len();
         let recorded = crate::census::record_at_rest(
