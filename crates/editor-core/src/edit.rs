@@ -3742,7 +3742,7 @@ pub enum EditError {
         /// The name.
         name: SpokenName,
         /// The file it spells.
-        file: FileId,
+        file: crate::FileId,
     },
     /// A reference's READ SITE — the operand a mate is authored
     /// against ([`Node::payload_read_sites`]) — names a node that does

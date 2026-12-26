@@ -143,6 +143,7 @@ fn a_name_under_a_file_nobody_minted_is_refused() {
             thickness: len(0.125),
             open: Operand::select(Operand::output(node, 0), vec![name]),
         }),
+        fresh: Vec::new(),
     };
     assert!(matches!(
         apply(&doc, &shell, Tol::witness()),
