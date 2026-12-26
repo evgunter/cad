@@ -1117,7 +1117,7 @@ fn faces_on(doc: &ProfileDoc, node: RecipeNodeId, n: [f64; 3], at: [f64; 3]) -> 
     let ev = crate::blocks::run(doc);
     let body = fixture::in_space(framed(&ev, node, 0));
     let there = |f| {
-        topo::face_normal::face_plane(body, f).is_some_and(|p| {
+        topo::face_normal::face_plane(&body, f).is_some_and(|p| {
             let to = Point3::new(at[0], at[1], at[2]) - p.origin;
             (p.normal - geom_core::Vec3::new(n[0], n[1], n[2])).norm() < 1e-9
                 && to.dot(p.normal).abs() < 1e-9
@@ -1150,7 +1150,7 @@ fn drafted(
         read.clone(),
         walls,
         level(z0),
-        editor_core::RoleRead::through(level(0.0).read, editor_core::PoseRole::Normal),
+        editor_core::pose::RoleRead::through(level(0.0).read, editor_core::pose::PoseRole::Normal),
         fixture::ang(slope.atan()),
     );
     insert(doc, node)
