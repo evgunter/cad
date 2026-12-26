@@ -1262,9 +1262,10 @@ fn tangent_rims_at_a_node_refuse_by_name() {
 /// rim's operand first and `VertexOnCurvedFace` with the rod first at
 /// `z = y/2`; at `z = 0`, from one zero off to ten either side,
 /// `VertexOnVertex` (to four zeros) or `Containment` (past them) with the
-/// rim's operand first and, with the rod first, `EdgeEnd` on the cap's
-/// plane: the rod's end in the band's gap of that plane, read as its
-/// vertex's since PR 10851, where it read `Crossing(OnEdge)` before
+/// rim's operand first and `Crossing(OnEdge)` with the rod first; against
+/// the square mouth the rod first reads `EdgeEnd` on the mouth's plane, the
+/// rod's end in the band's gap of that plane, read as its vertex's since
+/// PR 10851, where it read `Crossing(OnEdge)` before
 /// (`work/tang/a-seam-near-a-node-on-a-rim-refuses-by-sweep-order.md`).
 #[test]
 fn a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order() {
@@ -1328,11 +1329,13 @@ fn a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order() {
                 let kinds = [&ab, &ba].map(|r| r.as_ref().err().map(kind));
                 let by_order = if what.ends_with("z = y/2") && (0.5..10.0).contains(&k.abs()) {
                     Some("Coincidence(VertexOnCurvedFace, Moot)")
-                } else if what != "the steep end" && (1.0..=10.0).contains(&k.abs()) {
-                    // The rod's end in the band's gap of the cap's plane,
+                } else if what == "the square mouth" && (1.0..=10.0).contains(&k.abs()) {
+                    // The rod's end in the band's gap of the mouth's plane,
                     // read as its vertex's since PR 10851 (it read
                     // `Crossing(OnEdge)` before).
                     Some("EdgeEnd(EndAtFace { operand: A, ")
+                } else if what != "the steep end" && (1.0..=10.0).contains(&k.abs()) {
+                    Some("Crossing(OnEdge)")
                 } else {
                     None
                 };
