@@ -1121,9 +1121,9 @@ impl StepsEdit {
             .collect()
     }
 
-    /// **Whether a held step lowers against the pen** — reads a
-    /// trace, or runs to a written coordinate along its heading — so
-    /// that only an evaluation draws the held program.
+    /// **Whether a held step lowers against the pen**
+    /// ([`HeldStep::runs_from_the_pen`]), so that only an evaluation
+    /// draws the held program.
     pub(crate) fn runs_from_the_pen(&self) -> bool {
         self.loops.iter().flatten().any(HeldStep::runs_from_the_pen)
     }
@@ -2359,6 +2359,7 @@ impl Drafts {
             ToolKind::Loft => "Loft",
             ToolKind::Sweep => "Sweep",
             ToolKind::Shell => "Shell",
+            ToolKind::Draft => "Draft",
             // A re-pointed axis creates no node; a new revolve is named
             // where its click commits.
             ToolKind::RevolveAxis => "Revolve",

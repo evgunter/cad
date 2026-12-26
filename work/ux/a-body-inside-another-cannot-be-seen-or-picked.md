@@ -35,3 +35,18 @@ second is cheap and also covers bodies hidden by hiding.
 Related: `New profile` always lands on the world XY plane at the
 origin, with no plane choice besides `New profile on a face…`, which
 is why the second body lands inside the first.
+
+## Read 2026-12-26 (nothing run)
+
+Is it still so that no click can give the boolean tool the inner body? No, not
+by the code. Its picks go through `Tools::feed` and `on_body_pick`
+(`crates/viewer/src/tools.rs`), which take `Selection::seat_node`
+(`session/select.rs`): a recipe-graph click on a node counts there directly,
+as a viewport pick does. The "does not say which body" refusal quoted above is
+the blend tool's alone. A graph click names no output body, so a node that
+makes several asks for the half or the member in the form (`half_rows`,
+`member_rows`, `pane/create.rs`).
+So the second of the three fixes is likely in place, and what is left is that
+nothing in the viewport shows the inner body, nor says that the graph can be
+used: the prompt reads "pick the body to keep, then the body to remove"
+(`boolean_prompt`). Worth one drive to confirm.

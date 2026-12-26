@@ -33,3 +33,22 @@ smaller's) stands at these sites:
 Each is a candidate or a placed point that a later decision reads, so
 the symptom is an escalation or a dropped candidate, not a wrong
 verdict.
+
+## Read 2026-12-26 (nothing run)
+
+Two of the three sites still stand:
+
+- `pair_section/cylinders.rs`: `radical_foot` and `parallel_rulings` keep
+  both subtracting forms. `parallel_rulings` clamps the square at zero,
+  while `Circles::half_chord` does not clamp, so the replacement is
+  `half_chord_squared().max(zero).sqrt()` to keep a tangency's two rulings
+  coincident.
+- `boolean/ops/interior_cuts.rs`: `closing_meridians` keeps
+  `t = (d2 + r² − r_p²)/(d2 + d2)`. Its `t` feeds only the point of the
+  partner's section plane that the `MeridianSectionOffset` read measures.
+
+The third is gone: `rim_wedge::crossings` has no line arms of its own now.
+It reads both curves through `census::meet_unlogged_past`, over
+`geom_brep::curve_pair` spans. Whether that reader's own line against a
+circle cancels was not looked at. `geom_core::Line2::half_chord` still
+reads `(r_sq − side²).sqrt()`; its callers were not looked at either.
