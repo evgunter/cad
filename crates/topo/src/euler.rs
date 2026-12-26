@@ -3469,7 +3469,8 @@ impl<T: Decide> Body<T> {
         // ---- The pcurve rows the new halves need (still no mutation).
         // The old loop becomes `he_plus` then he2's side, the new loop
         // `he_minus` then the run; both are re-anchored at the new half.
-        let rows = match along.and_then(|half| self.rows_along(half, new.certified())) {
+        let along = along.filter(|_| new.certified().is_some());
+        let rows = match along.and_then(|half| self.rows_along(half)) {
             Some(rows) => vec![rows],
             None => self.plan_new_site_rows(
                 &[loop_key],
@@ -4219,7 +4220,7 @@ impl<T: Decide> Body<T> {
         }
     }
 
-    /// **The rows of a new edge `new` along `half`'s**, for the `mef` that
+    /// **The rows of a new edge along `half`'s**, for the `mef` that
     /// parts `half` off alone. The new edge is on `half`'s carrier and
     /// interval, so its image on their chart is `half`'s, row and
     /// certificate: its plus half takes `half`'s place in the loop, with
@@ -4232,15 +4233,10 @@ impl<T: Decide> Body<T> {
     ///
     /// The caller states `new` from `half`'s edge ([`NewCurve::Along`]); a
     /// row that is not over that interval is one tier 3 refuses at rest.
-    fn rows_along(&self, half: HalfEdgeKey, new: Option<&EdgeCurve<T>>) -> Option<SiteRows<T>> {
+    fn rows_along(&self, half: HalfEdgeKey) -> Option<SiteRows<T>> {
         let on = self.proven_face(self.face_of_half_edge(half)?);
         on.slot().described().ok()?.spline_chart()?;
-        let (row, new) = (self.pcurve(half)?, new?);
-        let same = |a: T, b: T| geom_core::bit_identity::eq_bits(&a, &b) != Some(false);
-        debug_assert!(
-            same(new.params().0, row.params().0) && same(new.params().1, row.params().1),
-            "a new edge along {half:?} is stated over another interval than its row"
-        );
+        let row = self.pcurve(half)?;
         let identity = crate::joint::JointElement::IDENTITY;
         let mut joints = vec![
             (SiteHalf::Existing(half), identity),
