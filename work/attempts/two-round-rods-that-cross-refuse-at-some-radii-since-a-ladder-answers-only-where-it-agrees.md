@@ -2,8 +2,9 @@
 id: two-round-rods-that-cross-refuse-at-some-radii-since-a-ladder-answers-only-where-it-agrees
 kind: issue
 title: Two extruded round rods whose axes cross at right angles refuse every Boolean at some radii, as a kernel defect, since PR 11053
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 priority: P0
 cost: M
 refs: [a-rod-less-a-cross-pin-panics-in-debug-where-a-ring-path-search-leaves-a-box-reading]
@@ -99,5 +100,33 @@ On which predicate leaves the reading, narrowed and not settled:
   `climb_agreeing`. The path's own reading there is `RingPathRead::Lean` or its
   `parity`, so these are the likely candidates.
 
-Next: print the predicate of the `WindingMargin` that `of_ring_run` is given,
-before the self check's name goes over it.
+## The cause, and the cure (2026-12-26)
+
+**One kept rung kept four decided ones from answering.** `path_island_winding`
+reads the loop's winding from each outer corner of the face, as an agreeing
+ladder (`IslandReading::read_paths_from`, `ladder::climb_agreeing`). In the first
+pose four of eight corners decided, all alike. The other four were kept in band,
+and one of those runs held, among 205 readings that the walk of two curves left
+undecided, one that is no number. PR 11053's rule for a point went past a kept
+rung unless its run held such a reading. So the ladder ended undecided and the
+refusal quoted the first kept rung's margin, the straddle above.
+
+**The reading that is no number says nothing.** `curve_pair::walk`'s
+`pieces_apart` bounds two pieces' distance along three directions, one of them
+the part of the gap between their middles that is across a piece's tangent. Where
+the gap lies along that tangent the part is zero, and its direction a division by
+zero (printed: middles one unit apart, end to end). It reads as "not shown apart"
+that way, which keeps the pieces open to be halved, so no answer of the walk rests
+on it. Which radius it comes up at is chance.
+
+**The cure**: at a point any decided rung answers past every kept one, whatever it
+was kept on, as before PR 11053. Over a box nothing changes. One line, in
+`geom_core::ladder`'s `Run::passed`, for every agreeing ladder.
+
+**The kernel alone shows it** where the first rod starts at the origin, the frame
+that a document unites in.
+
+Rows: `ladder::agreeing_rows::a_poisoned_reading_in_a_kept_rung_keeps_no_other_from_answering_at_a_point`
+in the fast set, red without the cure. `agreeing_ladder_members_fuzz::poisoned`
+holds each box to its members and its own `f64` witness. The rods themselves, in `sweep`'s
+`two_round_rods_that_cross`, take 5.6 s a union and are in the slow set.
