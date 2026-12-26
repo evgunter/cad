@@ -112,7 +112,7 @@ fn scene(out: &mut impl Write, label: &str, op: Op, parts: &[Prism], pose: &Turn
         let node = match op {
             Op::Meet => Node::Intersect { members: Bodies::spelled(list) },
             Op::Join => Node::Union { members: Bodies::spelled(list) },
-            Op::Cut => Node::Subtract { from: Bodies::spelled(vec![members[0].into()]),
+            Op::Cut => Node::Subtract { from: members[0].into(),
                 tool: Bodies::spelled(list[1..].to_vec()) },
         };
         let (d, n) = insert(doc, node);
