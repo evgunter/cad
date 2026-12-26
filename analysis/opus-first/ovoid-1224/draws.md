@@ -126,3 +126,5 @@ PR 11524 (the spheroid's tessellation): single, FULL, M; reviewer q2 from 2026-1
 
 PR 11541 (the revolve mints a spheroid): letter H, tier **dual**, as its row says since before it was built; logged 2026-12-26 11:24Z, before any draw.
 PR 11524: q2 reported 11:42Z, 254615c557, APPROVE-WITH-FIXES 0/3/6. Fix pass sent 11:45Z; the orchestrator reads it.
+
+PR 11541: byte 120, 2026-12-26T11:45Z, arm OO (R2 a second Opus). Frozen head 1e91edbfdf, base 6c04d5376f. R1 lane k3, R2 lane v7. Protocol 1a8bbd3642.
