@@ -21317,7 +21317,7 @@ mod tests {
         (top, corner): (FaceKey, VertexKey),
         held: &[(f64, f64)],
     ) {
-        use super::FaceContainment::OnVertex;
+        use FaceContainment::OnVertex;
         for step in 0..72 {
             let (from, wide) = (5.0 * f64::from(step) + 1.0, 7.0);
             let share = held.iter().any(|&(lo, hi)| {
@@ -21374,6 +21374,73 @@ mod tests {
         let (slab, top, corner) = pinched_prism(&notched_quarter());
         let held = [(0.0, 20.0), (30.0, 60.0), (70.0, 90.0)];
         turn_a_wedge_about(&slab, (top, corner), &held);
+    }
+
+    /// The top of a notched quarter at its corner, and the foot of a block of
+    /// outline `ring` standing on it with its first point there: the body, and
+    /// each face as a cone reads it.
+    fn on_a_notched_quarter(ring: &[(f64, f64)]) -> (Body<f64>, [(FaceKey, FaceContainment); 2]) {
+        let (mut body, top, corner) = pinched_prism(&notched_quarter());
+        let block = crate::test_support_fixtures::prism_z::<f64>(ring, 1.0, 2.0, Tol::witness());
+        let keys = crate::graft_disjoint_all_keyed(&mut body, &block.body).unwrap();
+        let foot = keys.face(block.bottom_face).unwrap();
+        let tip = keys.vertex(block.bottom[0]).unwrap();
+        let on = [
+            (top, FaceContainment::OnVertex(corner)),
+            (foot, FaceContainment::OnVertex(tip)),
+        ];
+        (body, on)
+    }
+
+    /// **A sector too close to call leaves the question unread only where
+    /// nothing else settles it.** A wedge on the notched quarter starts a few
+    /// tolerances inside the first stretch that the quarter holds. One that
+    /// ends in the first notch may share that sliver or nothing, and is
+    /// refused with the reading that did not decide. One that ends in the
+    /// second stretch shares that, and nothing is left on the record of the
+    /// first. Red where an unread sector counts as shared or as not, and
+    /// where its reading is reported beside an answer.
+    #[test]
+    fn a_sliver_at_one_stretch_is_unread_until_another_settles_it() {
+        let eps = Tol::witness().eps();
+        let from = 20.0 - (3.0 * eps / 0.5).to_degrees();
+        for (to, share) in [(27.0, None), (50.0, Some(true))] {
+            let ring = [(0.0, 0.0), out_along(from, 0.5), out_along(to, 0.5)];
+            let (body, on) = on_a_notched_quarter(&ring);
+            let geo = snapshot(&body);
+            for pair in [on, [on[1], on[0]]] {
+                let axis = crate::face_normal::face_outward_normal(&body, pair[0].0).unwrap();
+                let at = (Point3::new(0.0, 0.0, 1.0), super::Angles::Asked);
+                let mut read = PairFindings::stand_in();
+                let (axis, facing) = (axis.vec(), Facing::Opposite);
+                let meet =
+                    super::cones_meet(&body, &geo, pair, at, axis, facing, band(), &mut read);
+                assert_eq!(meet.ok(), share, "to {to}");
+                assert_eq!(read.is_empty(), share.is_some(), "to {to}: {read:?}");
+            }
+        }
+    }
+
+    /// **A witness is looked for in every sector two faces share at a
+    /// point.** A square over the notched quarter shares three stretches with
+    /// it at its corner, and each has a middle to step along. Red where one
+    /// pass alone is read.
+    #[test]
+    fn every_stretch_shared_at_a_pinch_has_its_middle() {
+        let (body, on) = on_a_notched_quarter(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
+        let met = super::MeetingAt {
+            q: Point3::new(0.0, 0.0, 1.0),
+            on,
+        };
+        let along: Vec<f64> =
+            super::shared_middles(&body, &snapshot(&body), &met, Facing::Opposite, band())
+                .into_iter()
+                .map(|d| d.get().y.atan2(d.get().x).to_degrees())
+                .collect();
+        for (lo, hi) in [(0.0, 20.0), (30.0, 60.0), (70.0, 90.0)] {
+            let within = |&a: &f64| lo + 1.0 < a && a < hi - 1.0;
+            assert!(along.iter().any(within), "{lo} to {hi}: {along:?}");
+        }
     }
 
     /// **An edge with the face on both sides ends no sector that it starts.**
