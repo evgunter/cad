@@ -534,7 +534,7 @@ it, and answers where they meet.
   (`work/ovoid/a-cover-reads-no-distance-about-an-ellipse.md`), and two
   spans that share an end, as consecutive edges do, still escalate on a
   near touch that neither holds
-  (`work/planar/two-spans-that-share-an-end-escalate-on-a-near-touch-neither-holds.md`).
+  (`work/cpair/two-spans-that-share-an-end-escalate-on-a-near-touch-neither-holds.md`).
 
 **Two curves on one surface are a different question.** Their distance
 in space is zero wherever they cross on the surface, so measuring it
@@ -553,7 +553,7 @@ says which curve is met with which one's surface, and a pair with no
 such choice is fixed all the same and escalates in the band. In a plane
 surface no such plane exists, so its curves are met by formulas of the
 plane (`curve_pair::InOnePlane`; *not yet* a spline or a spiric,
-`work/planar/two-curves-in-one-plane-have-no-arm-for-a-spline-or-a-spiric.md`).
+`work/cpair/two-curves-in-one-plane-have-no-arm-for-a-spline-or-a-spiric.md`).
 So that a curve is really on its surface, a curve on a surface is
 built from chart coordinates on a surface record, and a pair on two
 records refuses.

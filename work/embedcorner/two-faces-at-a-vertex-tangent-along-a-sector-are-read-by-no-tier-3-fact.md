@@ -2,10 +2,11 @@
 id: two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact
 kind: issue
 title: Two faces at a vertex whose corners overlap in one tangent plane are the body's tangency, and nothing reads them
-status: open
+status: parked
 opened: 2026-12-13
 priority: P1
 cost: M
+blocked_on: [tier-3-keeps-no-tie-at-a-lens-node]
 ---
 
 ## What
@@ -81,3 +82,12 @@ with nothing spent (`injective.rs`, `tangent_sheets`), as it does with no fact.
 The four other pairs of the same body that meet at a vertex alone hold
 (`a_leaning_cut_through_a_lofts_section_parts_the_walls_at_its_corners`). When
 tier 3 keeps the side, that test's one refused pair is the row to turn.
+
+## Parked (2026-12-26, EMBEDCORNER orchestrator)
+
+Ev's ruling on PR 9909 makes one reading for every shape of this contact, "both rims of the sector shared …, one
+shared …, none (this row)", and that reading is the unit `tier-3-keeps-no-tie-at-a-lens-node`, which EMBEDGATE is
+building (PR 10175, `embedgate/tied-faces`). A second build here would make the second reading the ruling forbids,
+so the row waits on that unit. When it lands, the two no-shared-edge bodies above (the crossing rims, the cut lune
+loft) are the rows to read again; what the unit leaves of them (a spline jet, a separator between two spline
+carriers) is this row's.
