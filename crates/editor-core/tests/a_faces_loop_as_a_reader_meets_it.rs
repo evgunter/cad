@@ -306,10 +306,7 @@ fn one_keyway_leaves_neither_arc_of_a_bores_rim_its_name() {
             unreachable!()
         };
         for arc in &rim {
-            assert!(
-                joined.iter().any(|name| *name == *arc),
-                "{what}: {joined:?}"
-            );
+            assert!(joined.contains(arc), "{what}: {joined:?}");
             assert!(!resolves(&doc, &ev, keyed, arc), "{what}: {arc:?}");
         }
     }
@@ -450,7 +447,7 @@ fn a_rib_across_a_hole_leaves_the_sides_it_misses_their_names() {
             .iter()
             .find(|(name, _)| {
                 **name == worn
-                    || matches!(name.path.as_slice(), [RoleSeg::Merged(of)] if of.iter().any(|n| *n == worn))
+                    || matches!(name.path.as_slice(), [RoleSeg::Merged(of)] if of.contains(&worn))
             })
             .unwrap();
         let found = walk(body(&ev, both), names, face);
