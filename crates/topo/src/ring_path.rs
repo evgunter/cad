@@ -1189,16 +1189,26 @@ impl<T: Decide> SplineArc<T> {
         }
     }
 
-    /// The arc of `component`, a fitted component of a section of the
-    /// face's surface, over `params`: a piece of its own carrier that its
-    /// certificate covers ([`geom_brep::CarriedComponent::certified_piece`]);
-    /// `None` for a component with no certificate, or a span it does not
-    /// cover.
+    /// The arc of `component`, a component of a section of the face's
+    /// surface, over `params`, on its own carrier: a fitted one's, where
+    /// its certificate covers the piece
+    /// ([`geom_brep::CarriedComponent::certified_piece`]), and an exact
+    /// one's whose carrier is a spline (a plane × cone parabola's or
+    /// hyperbola's arc, [`geom_brep::ConicBranch::arc`]), on its closed
+    /// form ([`geom_brep::CarriedComponent::is_exact`]). `None` for a
+    /// carrier with no spline arc ([`Self::spline`]), for a component that
+    /// is neither exact nor certified, and for a span its certificate does
+    /// not cover.
     pub(crate) fn of_section(
         component: &geom_brep::CarriedComponent<T>,
         params: (T, T),
     ) -> Option<Self> {
-        Self::spline(component.certified_piece(params).ok()?, params)
+        let carrier = if component.is_exact() {
+            component.carrier()
+        } else {
+            component.certified_piece(params).ok()?
+        };
+        Self::spline(carrier, params)
     }
 
     /// A fixture's arc, whose spline lies on the surface by construction.
@@ -1249,7 +1259,7 @@ impl<T: Real> LoopArc<T> {
 /// join's edge plane.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a decision on the circle's stored centre, owed a reading through the position; the plane's point is the conic's stored point (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "a decision on the circle's stored centre, owed a reading through the position; the plane's point is the conic's stored point (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 pub(crate) fn conic_plane<T: Real>(conic: &dyn Conic<T>) -> (Point3<T>, Vec3<T>) {
     conic.plane()
@@ -1687,7 +1697,7 @@ impl<T: Decide> Quadric<T> {
 ///   decided arc length away can still be inside its reach.)
 #[expect(
     clippy::disallowed_methods,
-    reason = "a decision on the circle's stored centre (the meridian crest's radial and plane, a ruling's crossing of the circle's plane), owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "a decision on the circle's stored centre (the meridian crest's radial and plane, a ruling's crossing of the circle's plane), owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
     path: &Path<T>,
@@ -2363,7 +2373,7 @@ fn resolution<T: Real>(points: &[Point3<T>]) -> T {
 /// rounding its stored semi-axes and far centre amplify.
 #[expect(
     clippy::disallowed_methods,
-    reason = "stored circle centres among the terms a path's readings are charged the spread of, while those readings read them (work/conic/topos-reporters-and-turning-axes-of-a-conic-read-its-centre-and-wait-on-the-centre-datum.md)"
+    reason = "stored circle centres among the terms a path's readings are charged the spread of, while those readings read them (work/curve/topos-reporters-and-turning-axes-of-a-conic-read-its-centre-and-wait-on-the-centre-datum.md)"
 )]
 fn path_resolution<T: Decide>(path: &Path<T>, arcs: &[LoopArc<T>]) -> T {
     let mut points = Vec::with_capacity(3 * path.pieces.len() + arcs.len());

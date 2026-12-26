@@ -73,3 +73,5 @@ two designers and then Ev. It also waits on the owners' reading: if a
 walk's samples turn out to be wrong, there is nothing to rule. The
 lily's scenes are not recorded at 1e-12 (the stem's pinned stop), so
 the walks' 1e-12 population is unknown.
+
+- 2026-12-26 (DEMOS) — The three walks here are read on `demo/lily_walls`, so they cannot be read again now: `demo/lily_walls` records nothing while it is pinned, so a zero there is not a fix. See `work/sect/the-recording-scalar-has-no-ssi-lane.md` ("What the pin hides from the k-lint rows").

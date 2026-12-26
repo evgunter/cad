@@ -17,14 +17,16 @@ use geom_core::{Decide, Interval, Point3, Real as _, Tol, Vec3};
 #[test]
 fn a_window_the_face_holds_answers_past_one_in_band() {
     let band = members::band(Tol::witness());
-    let in_band = || BooleanError::Escalated {
-        decision: BooleanDecision::Coincidence(Coincide::EdgeOnPlane, DeclarationRead::Moot),
-        diag: geom_core::Indeterminate {
-            margin: geom_core::MarginDiag::value(f64::midpoint(band.zero(), band.escalate())),
-            band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
-            terminal_sliver: false,
-        },
+    let in_band = || {
+        BooleanError::escalated_on(
+            BooleanDecision::Coincidence(Coincide::EdgeOnPlane, DeclarationRead::Moot),
+            geom_core::Indeterminate {
+                margin: geom_core::MarginDiag::value(f64::midpoint(band.zero(), band.escalate())),
+                band,
+                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                terminal_sliver: false,
+            },
+        )
     };
     let read = |w: &usize| match w {
         0 => Err(in_band()),
@@ -35,10 +37,7 @@ fn a_window_the_face_holds_answers_past_one_in_band() {
     let got = first_held([0, 1, 2, 3], read);
     assert!(matches!(got, Ok(Some(2))), "{got:?}");
     let got = first_held([1, 0, 1], read);
-    assert!(
-        matches!(got, Err(BooleanError::Escalated { .. })),
-        "{got:?}"
-    );
+    assert!(matches!(got, Err(BooleanError::Escalated(..))), "{got:?}");
     let got = first_held([1, 1], read);
     assert!(matches!(got, Ok(None)), "{got:?}");
     let got = first_held([0, 4, 2], read);

@@ -802,6 +802,7 @@ fn a_node_the_reading_cannot_account_for_reads_as_a_tangency() {
         verdict: crate::recourse::Refused::Zero(crate::recourse::Classified {
             margin: geom_core::MarginDiag::value(0.0),
             band: band(),
+            predicate: crate::SectionLimbRead::TubeTransversality.erased(),
         }),
         boxes: 1,
         stop: None,
@@ -1898,7 +1899,7 @@ fn a_witness_is_read_in_an_arcs_own_window() {
 /// both and escalates as if at the node).
 #[test]
 fn two_arcs_of_one_node_are_held_apart_outside_its_box() {
-    use super::cells::{Stand, stand};
+    use crate::pair_section::cells::{Stand, stand};
     use crate::ssi::enclose::Box3;
     use geom_core::Interval;
     let cell = |lo: [f64; 3], hi: [f64; 3]| Box3 {

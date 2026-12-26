@@ -82,6 +82,36 @@ pub(super) fn first_breaks(end: BranchEnd) -> Vec<f64> {
         .collect()
 }
 
+/// **A placement's spans, each by how often the unit was halved for it**:
+/// the breaks start at eighths ([`first_breaks`]) and every other is a
+/// span's middle, so the counts are the breaks, exactly.
+#[derive(Clone, Debug)]
+pub(super) struct Halvings(Vec<i32>);
+
+impl Halvings {
+    /// `breaks`' own.
+    pub(super) fn of(breaks: &[f64]) -> Self {
+        let halvings = Self(
+            breaks
+                .windows(2)
+                .map(|span| -libm::ilogb(span[1] - span[0]))
+                .collect(),
+        );
+        debug_assert_eq!(halvings.breaks(), breaks, "every span is a halved one");
+        halvings
+    }
+
+    /// The breaks. Each is a value of the run it is summed to, so no sum
+    /// rounds.
+    pub(super) fn breaks(&self) -> Vec<f64> {
+        let ends = self.0.iter().scan(0.0, |at, &times| {
+            *at += libm::ldexp(1.0, -times);
+            Some(*at)
+        });
+        core::iter::once(0.0).chain(ends).collect()
+    }
+}
+
 /// One sample of the branch.
 struct Sample {
     /// Its arc length along the branch, over the whole.
@@ -390,6 +420,21 @@ mod tests {
                 let off = (libm::hypot(p.x, p.y) - 1.0).abs();
                 assert!(off < 2.0 * aim, "{end:?} at {i}: {off:e}");
             }
+        }
+    }
+
+    /// **A placement's breaks are its halvings, bit for bit**, from either
+    /// start and beside an end halved past the last place of one.
+    #[test]
+    fn a_placement_is_kept_by_its_halvings() {
+        for (end, k) in [(BranchEnd::Closed, 3), (BranchEnd::Cut, 70)] {
+            let mut breaks = first_breaks(end);
+            for i in 0..k {
+                breaks.insert(1, geom::mid_param(breaks[0], breaks[1]));
+                let last = breaks.len() - 1 - i % 2;
+                breaks.insert(last, geom::mid_param(breaks[last - 1], breaks[last]));
+            }
+            assert_eq!(Halvings::of(&breaks).breaks(), breaks, "{end:?}");
         }
     }
 

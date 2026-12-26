@@ -69,7 +69,7 @@
 //! rounds ([`stopped_falling`]) asks limb 3, and names the wall the step
 //! budget met ([`ResidualTrend`]). Each round's time is
 //! linear in the samples and the spans, and only the wall bounds the rounds
-//! (`work/ssiarith/ssi-refinement-can-spend-hours-on-one-branch-before-the-step-wall.md`).
+//! (`work/ssi/ssi-refinement-can-spend-hours-on-one-branch-before-the-step-wall.md`).
 
 use crate::ssi::march::MarchRead;
 use geom_core::linalg::svd::Svd;
@@ -104,7 +104,8 @@ const SPAN_GAPS: usize = 4;
 pub(crate) struct Finer {
     /// The states, end to end.
     states: Vec<f64>,
-    breaks: Vec<f64>,
+    /// The breaks, by how often each span between them was halved.
+    placed: fit::Halvings,
 }
 
 /// A followed branch, as refinement takes it.
@@ -283,7 +284,7 @@ where
         states: states.to_vec(),
         end,
     };
-    refine_from(sys, (marched, finer.breaks.clone()), ctx, band, certify)
+    refine_from(sys, (marched, finer.placed.breaks()), ctx, band, certify)
 }
 
 /// [`refine_by_certificate`] from the breaks given.
@@ -319,7 +320,7 @@ where
             Ok(certified) => {
                 let finer = halved_on_samples(&followed, &placed).map(|breaks| Finer {
                     states: states.as_flattened().to_vec(),
-                    breaks,
+                    placed: fit::Halvings::of(&breaks),
                 });
                 return Ok((certified, finer));
             }
@@ -909,6 +910,7 @@ mod tests {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(0.0),
                 band: Band::new(1.0e-9, 1.0e-8).unwrap(),
+                predicate: crate::SectionLimbRead::TubeTransversality.erased(),
             }),
             boxes: 1,
             stop: None,
