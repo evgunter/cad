@@ -6,7 +6,8 @@ status: closed
 opened: 2026-11-30
 priority: P3
 cost: E
-closed: 2026-12-24
+closed: 2026-12-26
+pr: 11608
 ---
 
 

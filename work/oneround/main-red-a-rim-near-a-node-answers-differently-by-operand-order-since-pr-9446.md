@@ -7,7 +7,8 @@ opened: 2026-12-22
 priority: P1
 cost: M
 branch: oneround/rim-near-a-node
-closed: 2026-12-24
+closed: 2026-12-26
+pr: 11608
 ---
 
 
