@@ -2935,7 +2935,8 @@ impl<P> Doc<P> {
     /// member read's indices each the formula it was written as
     /// ([`Self::written`]), so a selection authored afresh over another
     /// read of its body reads the same member.
-    pub(crate) fn written_body(
+    #[must_use]
+    pub fn written_body(
         &self,
         body: &crate::BodyRead<VarId>,
         read: crate::Operand,
