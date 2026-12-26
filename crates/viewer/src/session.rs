@@ -6853,8 +6853,10 @@ impl DocSession {
                     self.commit_written(set)
                 } else {
                     // A member's indices are the seat's own Count
-                    // slots, which the read's write keeps: each is
-                    // written beside it, in the one step.
+                    // slots, written in the one step with the read, and
+                    // ahead of it: the read's write carries the key over
+                    // to the family picked, and a key of no family it
+                    // refuses.
                     let indices = read.at.into_iter().enumerate().map(|(k, at)| {
                         DocEdit::SetStructuralParam {
                             node,
@@ -6863,7 +6865,7 @@ impl DocSession {
                             fresh: Vec::new(),
                         }
                     });
-                    self.commit_action(core::iter::once(set).chain(indices).collect())
+                    self.commit_action(indices.chain(core::iter::once(set)).collect())
                 }
             }
             Err(refusal) => OpOutcome::refused(refusal),

@@ -310,8 +310,11 @@ pub(crate) enum Named {
     /// and for a shorter one every member of its row, which may have none.
     Members(Vec<u32>),
     /// No member and no row, though each index has a value: a count came
-    /// down, or the key is of other indices than the family's.
+    /// down.
     Gone,
+    /// None, and none whatever the counts: the key is of other indices than
+    /// the family's ([`pncad::document::is_key_of`]).
+    Unfit,
     /// An index has no value there.
     Unsaid,
 }
@@ -328,9 +331,8 @@ pub(crate) fn named_by(
 ) -> Named {
     let reach = doc.node_reach(family);
     let chain = reach.chain().unwrap_or_default();
-    let of_its = key.len() <= chain.len() && key.iter().zip(chain).all(|(at, &of)| at.of == of);
-    if !of_its {
-        return Named::Gone;
+    if !pncad::document::is_key_of(key.iter().map(KeyCount::index), chain, true) {
+        return Named::Unfit;
     }
     let values = key.iter().map(|at| doc.count_at(at.count, reader));
     let (Some(values), Some(members)) = (values.collect::<Option<Vec<i64>>>(), doc.members(family))
@@ -1816,17 +1818,7 @@ pub fn placements_of_read(doc: &Doc<ProfileProgram>, read: &Operand) -> Vec<Reci
 /// one output, a port the output it names. `None` for a selection, a
 /// pose or a pick, and for a read the document does not define.
 pub fn read_var(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<VarId> {
-    match read {
-        Operand::Node(node) => doc.read_of_node(*node),
-        Operand::Output { node, port } => doc.output(*node, *port),
-        Operand::Var(var) => Some(*var),
-        Operand::Name(name) => doc.var_named(name.as_str()),
-        Operand::Select { .. }
-        | Operand::Pose(_)
-        | Operand::Pose2(_)
-        | Operand::Pick { .. }
-        | Operand::Source(_) => None,
-    }
+    doc.authored_var(read)
 }
 
 /// **The variables the product reads** (D10 `[operations]`), one per

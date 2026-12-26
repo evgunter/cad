@@ -3131,8 +3131,10 @@ pub enum NodeErrorKind {
     MemberKeyUnfit {
         /// The operation whose family was read.
         input: RecipeNodeId,
-        /// The index that each count of the key is of, as written.
-        key: Vec<crate::VarId>,
+        /// Where the key stands, or the operand that it is read by way of.
+        at: crate::KeySeat,
+        /// The key: each count's value, with the index that it is of.
+        key: Vec<(crate::VarId, i64)>,
         /// The family's indices, outermost first; none for one body.
         over: Vec<crate::VarId>,
     },
@@ -4111,31 +4113,41 @@ impl crate::spoken::Say for NodeErrorKind {
                     )
                 )
             }
-            Self::MemberKeyUnfit { input, key, over } => {
+            Self::MemberKeyUnfit {
+                input,
+                at,
+                key,
+                over,
+            } => {
+                let (of, counts): (Vec<_>, Vec<_>) = key
+                    .iter()
+                    .map(|&(of, count)| (of, count.to_string()))
+                    .unzip();
+                let counts = counts.join(", ");
                 if over.is_empty() {
                     say!(
                         f,
-                        "a member is read of ",
+                        format_args!("{at} is of the member [{counts}] of "),
                         by.node(*input),
-                        " by ",
-                        by.vars_as("index", key),
+                        ", counted by ",
+                        by.vars_as("index", &of),
                         format_args!(
-                            ", and it is one body. {}",
+                            ", and that is one body. {}",
                             crate::sentence::Recourse("read it whole")
                         )
                     )
                 } else {
                     say!(
                         f,
-                        "a member of ",
+                        format_args!("{at} is of the member [{counts}] of "),
                         by.node(*input),
-                        " is read by ",
-                        by.vars_as("index", key),
+                        ", counted by ",
+                        by.vars_as("index", &of),
                         ", and its members are told apart by ",
                         by.vars_as("index", over),
                         format_args!(
                             ". {}",
-                            crate::sentence::Recourse("write the read again, for the member meant")
+                            crate::sentence::Recourse("write that key again, for the member meant")
                         )
                     )
                 }
@@ -9025,22 +9037,30 @@ where
         }
     };
     // A key that names no member of its family (DESIGN `[repetition.keys]`)
-    // refuses here, ahead of the content key, which holds a key's counts
-    // and not what they are counts of: past here every key names what it
-    // says.
+    // refuses here, ahead of the content key, which holds a key's counts and
+    // not what they are of. The read that picks the member asks it again of
+    // the family that it holds (`wire::member_at`), for a reader outside a
+    // node's evaluation. A key with a count of no value is the slots' to
+    // refuse.
     if let Some(unfit) = doc.node_unfit_key(node) {
         let root = doc.through_sources(unfit.read).read;
-        return match doc.operation_of(root) {
-            Some(input) => fail(
+        let Some(input) = doc.operation_of(root) else {
+            unreachable!("a read whose body is gone refused above")
+        };
+        let counts = (unfit.key.iter())
+            .map(|at| Ok((at.of, crate::expr::eval_var_count(at.count, env)?)))
+            .collect::<Result<Vec<_>, crate::expr::EvalError>>();
+        if let Ok(key) = counts {
+            return fail(
                 bracket,
                 NodeErrorKind::MemberKeyUnfit {
                     input,
-                    key: unfit.key,
+                    at: unfit.seat,
+                    key,
                     over: unfit.over,
                 },
-            ),
-            None => unreachable!("a read whose body is gone refused above"),
-        };
+            );
+        }
     }
     // Slot evaluation — the (node, slot) context door (PR 1's banked
     // NonFiniteResult obligation lands here). TWICE, through the one

@@ -412,7 +412,12 @@ pub trait LeafSet: Clone + core::fmt::Debug + PartialEq + sealed::Sealed {
     /// What says which index a count of a member's key is for in this form
     /// ([`crate::KeyCount::of`]): the index's id, or, as authored, that or
     /// nothing, for the one at the count's place.
-    type Index: Copy + core::fmt::Debug + Eq + serde::Serialize + for<'de> serde::Deserialize<'de>;
+    type Index: Copy
+        + core::fmt::Debug
+        + Eq
+        + Into<Option<VarId>>
+        + serde::Serialize
+        + for<'de> serde::Deserialize<'de>;
     /// The text of one such leaf, read at `dim` ([`unparse`]).
     fn write(&self, dim: Dimension, out: &mut String);
     /// Pushes the bits of every float the leaf holds
@@ -466,7 +471,12 @@ pub trait Slot:
     /// What says which index a count of a member's key is for in this form
     /// ([`crate::KeyCount::of`]): the index's id, or, as authored, that or
     /// nothing, for the one at the count's place.
-    type Index: Copy + core::fmt::Debug + Eq + serde::Serialize + for<'de> serde::Deserialize<'de>;
+    type Index: Copy
+        + core::fmt::Debug
+        + Eq
+        + Into<Option<VarId>>
+        + serde::Serialize
+        + for<'de> serde::Deserialize<'de>;
     /// The variables it reads by id, in pre-order.
     fn var_ids(&self, out: &mut Vec<VarId>);
     /// How many levels the value nests, itself included: a stored

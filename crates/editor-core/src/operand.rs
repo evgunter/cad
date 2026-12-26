@@ -540,7 +540,7 @@ impl From<crate::SitedFace> for Operand {
     }
 }
 
-/// **A `Bodies` argument** (&e.countERENCES DM4; D10): the one argument a
+/// **A `Bodies` argument** (REFERENCES DM4; D10): the one argument a
 /// union, an intersect and an assemble take, and a subtract's tool,
 /// defined by index or by enumeration.
 /// Every reader of a `Bodies` takes either form. A family inside a
@@ -606,6 +606,30 @@ impl<S: crate::expr::Slot> KeyCount<S> {
     }
 }
 
+impl<S: crate::expr::Slot> KeyCount<S> {
+    /// The index that the count is of; `None` where it is written by place.
+    #[must_use]
+    pub fn index(&self) -> Option<VarId> {
+        self.of.into()
+    }
+}
+
+/// **Whether counts of the indices `of`, in order, are a key of a family
+/// over the indices `over`** (DESIGN `[repetition.keys]`): they are its
+/// indices, or where a `row` may be read the outermost of them. A count of
+/// no stated index is of the one at its place, and no counts are the key of
+/// the family whole.
+///
+/// The one statement of the rule: the evaluation, the edit doors and every
+/// reader of the document ask it.
+#[must_use]
+pub fn is_key_of(of: impl IntoIterator<Item = Option<VarId>>, over: &[VarId], row: bool) -> bool {
+    let mut places = over.iter();
+    let of_its = (of.into_iter())
+        .all(|of| (places.next()).is_some_and(|&index| of.is_none_or(|of| of == index)));
+    of_its && (row || places.len() == 0 || places.len() == over.len())
+}
+
 /// **Where a key stands in a node** ([`crate::Node::try_map_slots`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct KeySeat {
@@ -614,6 +638,17 @@ pub struct KeySeat {
     /// Which key the splice there leaves out, from 0; `None` for the key
     /// of what is read.
     pub left_out: Option<usize>,
+}
+
+impl core::fmt::Display for KeySeat {
+    /// What is read by the key, as a sentence's subject.
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let seat = self.seat;
+        match self.left_out {
+            Some(k) => write!(f, "left-out member {} at its {seat}", ordinal(k)),
+            None => write!(f, "the read at its {seat}"),
+        }
+    }
 }
 
 impl BodyRead<VarId> {
@@ -1317,9 +1352,18 @@ impl BodyRead<crate::Formula> {
     /// per index: `Some(vec![])` for a plain read, `None` where an index
     /// is an expression an evaluation would value, or a count no `u32`
     /// holds. One rule with a stored read's ([`crate::edit::written_index`]):
-    /// a count literal, or a read of a free count.
+    /// a count literal, or a read of a free count. `None` too for a key of
+    /// other indices than those of what is read ([`is_key_of`]).
     #[must_use]
-    pub fn written_member<P>(&self, doc: &crate::doc::Doc<P>) -> Option<Vec<u32>> {
+    pub fn written_member<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &crate::doc::Doc<P>,
+    ) -> Option<Vec<u32>> {
+        let by_place = self.at.iter().all(|at| at.index().is_none());
+        let fits = |read| doc.key_fits(read, &self.at, false);
+        if !by_place && !doc.authored_var(&self.read).is_some_and(fits) {
+            return None;
+        }
         self.at
             .iter()
             .map(|at| crate::edit::written_index(doc, &at.count))

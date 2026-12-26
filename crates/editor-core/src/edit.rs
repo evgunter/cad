@@ -8751,35 +8751,58 @@ fn set_operand<P: Clone + crate::program::ProfilePayload>(
             *held = var;
         }
     }
-    // The counts are a key of what is now read, by position as they stand,
-    // unless they were none of what was read: those name no member still.
-    let named = doc.node(node).is_none_or(|held| {
-        (held.body_read(slot)).is_none_or(|read| {
-            let less = held.family_read(slot);
-            let keys = less.into_iter().flatten().map(Vec::as_slice);
-            doc.key_fits(read.read, &read.at, less.is_some())
-                && (keys.into_iter()).all(|key| doc.key_fits(read.read, key, true))
-        })
-    });
-    let unresolved = || EditError::OperandUnresolved {
-        node: spoken(),
-        slot: SlotId::Operand(slot),
-        read: Box::new(read.clone()),
+    // The keys that this edit does not write are of what is now read, by
+    // place, where that keeps what each named: a member a member, and a row
+    // a row. One of another family's indices has named nothing since, and
+    // stays as it is if this family is the one it was of. Where neither
+    // holds, nobody has said which member is read, and the edit is refused.
+    let less = rewritten.family_read(slot).is_some();
+    let was = (doc.node(node).and_then(|held| held.body_read(slot)))
+        .and_then(|read| doc.family_indices(read.read));
+    let read_again = |at: crate::KeySeat, key: &[crate::KeyCount<VarId>]| {
+        let unresolved = || EditError::OperandUnresolved {
+            node: spoken(),
+            slot: SlotId::Operand(slot),
+            read: Box::new(read.clone()),
+        };
+        let over = new.family_indices(var).ok_or_else(unresolved)?;
+        let of: Vec<VarId> = key.iter().map(|at| at.of).collect();
+        let is_of = |over: &[VarId], row| {
+            crate::is_key_of(key.iter().map(crate::KeyCount::index), over, row)
+        };
+        let (by_place, as_it_is) = match &was {
+            // A key gone with its family is taken for a member's alone.
+            None => (key.len() == over.len(), false),
+            Some(was) if is_of(was, less) => {
+                let member = |over: &[VarId]| key.len() == over.len();
+                (member(was) == member(&over), false)
+            }
+            Some(_) => (false, is_of(&over, false)),
+        };
+        // More counts than the family has indices, or fewer at a seat that
+        // reads no row, is the rank rule's to refuse ([`Node::input_fault`]).
+        let ranked = key.len() == over.len() || (less && key.len() < over.len());
+        if as_it_is || !ranked {
+            Ok(of)
+        } else if by_place {
+            Ok(over[..key.len()].to_vec())
+        } else {
+            Err(EditError::IndexedRead {
+                node: spoken(),
+                fault: crate::node::InputFault::KeyOfOthers { at },
+            })
+        }
     };
     let rewritten = rewritten.try_map_slots(
         |payload, _, _| Ok(payload.clone()),
         &mut |&slot| Ok::<_, EditError>(slot),
         &mut |_, &read| Ok(read),
         &mut |at, key| {
-            if at.seat != slot || !named {
-                return Ok(key.iter().map(|at| at.of).collect());
+            if at.seat == slot {
+                read_again(at, key)
+            } else {
+                Ok(key.iter().map(|at| at.of).collect())
             }
-            let by_place = |at: &crate::KeyCount<VarId>| crate::KeyCount {
-                of: None,
-                count: Formula::var(at.count, Dimension::Count),
-            };
-            let key: Vec<_> = key.iter().map(by_place).collect();
-            new.key_indices(var, &key).ok_or_else(unresolved)
         },
     )?;
     write_reads(doc, new, reported, node, rewritten)

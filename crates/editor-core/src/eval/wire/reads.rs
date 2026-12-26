@@ -22,8 +22,8 @@ use std::sync::Arc;
 use geom_core::Decide;
 
 use super::{
-    OpOut, ValuePayload, member_at, member_port, member_read, names, selection_member, value_as,
-    wrong_operand,
+    OpOut, ReadKey, ValuePayload, member_at, member_port, member_read, names, selection_member,
+    value_as, wrong_operand,
 };
 use crate::eval::slots::SlotValues;
 use crate::eval::{FamilyResult, NodeErrorKind, NodeValue, Stand};
@@ -70,8 +70,8 @@ enum Seen {
     Stands,
     /// The family whole.
     Whole,
-    /// The member of the family at these index values.
-    Member(Vec<i64>),
+    /// The member of the family that this key names.
+    Member(ReadKey),
 }
 
 /// **What a read sees of an operation, resolved against the entry that
@@ -83,8 +83,8 @@ enum Sight<'v, T: topo::AtRestPolicy + Decide> {
     Stands(Stand<'v, T>),
     /// The entry that stands, read whole: the family a member's view
     /// stands for, the family that stands, or the one value where there
-    /// is no family. A member read that picks no member (another rank,
-    /// a value no member stands at, an operation that is no family) is
+    /// is no family. A member read that picks no member (a key of
+    /// other indices, a value no member stands at, an operation that is no family) is
     /// the op's to refuse, and sees it so.
     Whole(Stand<'v, T>),
     /// One member of a family.
@@ -93,8 +93,8 @@ enum Sight<'v, T: topo::AtRestPolicy + Decide> {
         stands: Stand<'v, T>,
         /// The family it is a member of.
         family: &'v FamilyResult<T>,
-        /// Its index values.
-        values: Vec<i64>,
+        /// The key it is read by.
+        values: ReadKey,
         /// Its place among the family's bodies.
         place: u32,
         /// Its value.
@@ -359,7 +359,7 @@ pub(super) fn selection_read<T: Decide>(
     slot: crate::OperandSlot,
     var: crate::VarId,
     params: &crate::expr::VarEnv<T>,
-) -> Result<Option<(RecipeNodeId, Vec<i64>)>, NodeErrorKind> {
+) -> Result<Option<(RecipeNodeId, ReadKey)>, NodeErrorKind> {
     match doc.selection(var) {
         Some(select) => selection_member(doc, slot, select, params),
         None => Ok(None),
@@ -472,7 +472,7 @@ struct Held<'r, T: topo::AtRestPolicy + Decide> {
     whole: Option<(&'r FamilyResult<T>, bool)>,
     /// The members a member read of it may take: every member of a
     /// family read whole, the one member a member read picks.
-    members: Option<(&'r FamilyResult<T>, Option<Vec<i64>>)>,
+    members: Option<(&'r FamilyResult<T>, Option<ReadKey>)>,
     /// The entry that stands, where it is one member's view of its
     /// family: in a member's evaluation, the member the reader stands at.
     bound: Option<&'r NodeValue<T>>,
@@ -625,7 +625,11 @@ impl<'r, T: topo::AtRestPolicy + Decide> View<'r, T> {
     /// The refusal of a read of no family as one; another member than
     /// the one the read picks is no value the view holds, a missing
     /// input.
-    fn holder(&self, at: RecipeNodeId, values: &[i64]) -> Result<&FamilyResult<T>, NodeErrorKind> {
+    fn holder(
+        &self,
+        at: RecipeNodeId,
+        values: &ReadKey,
+    ) -> Result<&FamilyResult<T>, NodeErrorKind> {
         match self.held(at).and_then(|held| held.members.as_ref()) {
             Some((family, None)) => Ok(family),
             Some((family, Some(picked))) if picked == values => Ok(family),
@@ -647,7 +651,7 @@ impl<'r, T: topo::AtRestPolicy + Decide> View<'r, T> {
     pub(crate) fn member(
         &self,
         at: RecipeNodeId,
-        values: &[i64],
+        values: &ReadKey,
     ) -> Result<(u32, &NodeValue<T>), NodeErrorKind> {
         member_at(at, &self.holder(at, values)?.members, values)
     }
@@ -662,7 +666,7 @@ impl<'r, T: topo::AtRestPolicy + Decide> View<'r, T> {
         &self,
         at: RecipeNodeId,
         port: u8,
-        values: &[i64],
+        values: &ReadKey,
     ) -> Result<Replacement<T>, NodeErrorKind> {
         let (at, _, value) = member_projected(self.holder(at, values)?, port, values)?;
         Ok(Replacement {
@@ -714,12 +718,12 @@ impl<'r, T: topo::AtRestPolicy + Decide> View<'r, T> {
 ///
 /// # Errors
 ///
-/// [`NodeErrorKind::MemberOutOfRange`] where no member stands at `at`;
+/// [`member_at`]'s where `at` names no member;
 /// [`member_port`]'s refusal of a member that holds no body.
 pub(super) fn member_projected<T: topo::AtRestPolicy + Decide>(
     family: &FamilyResult<T>,
     port: u8,
-    at: &[i64],
+    at: &ReadKey,
 ) -> Result<(RecipeNodeId, u32, NodeValue<T>), NodeErrorKind> {
     let node = family.node;
     let (index, member) = member_at(node, &family.members, at)?;

@@ -1730,6 +1730,17 @@ pub enum InputFault {
         /// Which of its left-out keys covers the row, from 0.
         key: usize,
     },
+    /// **A key that nothing says a member or a row of the family read
+    /// for**: its counts are of other indices (DESIGN
+    /// `[repetition.keys]`), and what it named there is no guide. Refused
+    /// where an edit points the read at another family and does not write
+    /// the key, unless it named a member there and names one here, or a row
+    /// and a row; and where a split or an inline would carry a key whose
+    /// index stays behind.
+    KeyOfOthers {
+        /// Where the key stands.
+        at: crate::KeySeat,
+    },
 }
 
 impl InputFault {
@@ -1757,6 +1768,10 @@ impl InputFault {
             Self::LeftOutRow { .. } => (
                 "cannot leave that row out",
                 "take the entry out of the list, or leave out members of its row",
+            ),
+            Self::KeyOfOthers { .. } => (
+                "cannot say which member that is",
+                "write the list's entry again with its key, or make the operation again",
             ),
         }
     }
@@ -1803,6 +1818,10 @@ impl core::fmt::Display for InputFault {
                 "the entry at its {seat} reads one row and leaves all of it out, by left-out \
                  member {}",
                 crate::operand::ordinal(*key)
+            ),
+            Self::KeyOfOthers { at } => write!(
+                f,
+                "{at} is by a key of other indices than those of the family that it reads"
             ),
         }
     }
@@ -1853,6 +1872,11 @@ pub enum ListFault {
         /// Which of its left-out keys covers the row, from 0.
         key: usize,
     },
+    /// [`InputFault::KeyOfOthers`].
+    KeyOfOthers {
+        /// Where the key stands.
+        at: crate::KeySeat,
+    },
 }
 
 impl InputFault {
@@ -1876,6 +1900,7 @@ impl InputFault {
             Self::LeftOutTwice { seat, key } => ListFault::LeftOutTwice { seat, key },
             Self::SplicedMember { seat } => ListFault::SplicedMember { seat },
             Self::LeftOutRow { seat, key } => ListFault::LeftOutRow { seat, key },
+            Self::KeyOfOthers { at } => ListFault::KeyOfOthers { at },
         }
     }
 }
@@ -1899,6 +1924,7 @@ impl From<ListFault> for InputFault {
             ListFault::LeftOutTwice { seat, key } => Self::LeftOutTwice { seat, key },
             ListFault::SplicedMember { seat } => Self::SplicedMember { seat },
             ListFault::LeftOutRow { seat, key } => Self::LeftOutRow { seat, key },
+            ListFault::KeyOfOthers { at } => Self::KeyOfOthers { at },
         }
     }
 }

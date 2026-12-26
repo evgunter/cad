@@ -110,8 +110,7 @@ fn on_another(
     key: &[KeyCount<Formula>],
 ) -> Vec<KeyCount<Formula>> {
     let over = doc.family_indices(from).unwrap_or_default();
-    let fits = key.len() <= over.len()
-        && (key.iter().zip(&over)).all(|(at, &index)| at.of.is_none_or(|of| of == index));
+    let fits = pncad::document::is_key_of(key.iter().map(KeyCount::index), &over, true);
     let at = |at: &KeyCount<Formula>| KeyCount {
         of: at.of.filter(|_| !fits),
         count: at.count.clone(),
@@ -478,8 +477,12 @@ pub fn names_a_member_gone(
     family_of(doc, var).is_some_and(|family| {
         let mut its = entries.iter().filter(|entry| is_it(entry.var()));
         its.any(|entry| {
-            entry.reads.read().is_indexed()
-                && named_by(doc, list, family, &entry.reads.read().at) == Named::Gone
+            let read = &entry.reads.read().at;
+            !read.is_empty()
+                && matches!(
+                    named_by(doc, list, family, read),
+                    Named::Gone | Named::Unfit
+                )
         })
     })
 }
@@ -500,7 +503,8 @@ fn keeping(mut entry: Rewritten, stays: &[bool]) -> Rewritten {
 /// leaves it out no more, and one that no entry leaves out by its own key is an
 /// entry of its own after the rest: a row left out stays out beside it. What
 /// names a member or a row that the family does not have any more goes with
-/// it, a key or an entry. `None` where no entry spells the
+/// it, a key or an entry; a key of other indices than the family's stays as
+/// it was written, since nothing says what it named. `None` where no entry spells the
 /// member.
 pub fn with_member(
     doc: &Doc<ProfileProgram>,
@@ -526,7 +530,7 @@ pub fn with_member(
                 absent = false;
                 false
             }
-            Named::Members(_) | Named::Unsaid => true,
+            Named::Members(_) | Named::Unsaid | Named::Unfit => true,
             Named::Gone => false,
         };
         let stays: Vec<bool> = entry.reads.left_out().iter().map(stays).collect();
@@ -543,7 +547,8 @@ pub fn with_member(
 /// follows the family's count. It stands where the first entry of the family
 /// did, and the entries of the members and of the rows go into it, with any that
 /// names one the family does not have any more. An entry that reads a member for
-/// each of the list's own stays as it is. `None` where a member has no key.
+/// each of the list's own stays as it is, and so does a key of other indices
+/// than the family's. `None` where a member has no key.
 pub fn with_the_family(
     doc: &Doc<ProfileProgram>,
     (list, entries): (RecipeNodeId, Vec<Entry>),
@@ -554,7 +559,10 @@ pub fn with_the_family(
     let goes_in = |entry: &Entry| {
         is_it(entry.var())
             && !(entry.reads.read().is_indexed()
-                && named_by(doc, list, family, &entry.reads.read().at) == Named::Unsaid)
+                && matches!(
+                    named_by(doc, list, family, &entry.reads.read().at),
+                    Named::Unsaid | Named::Unfit
+                ))
     };
     // The family's own entry keeps the keys of the members still left out as
     // they were written, and those that say nothing here. A row's is no entry
@@ -574,7 +582,7 @@ pub fn with_the_family(
                     }
                     out
                 }
-                Named::Unsaid => true,
+                Named::Unsaid | Named::Unfit => true,
                 Named::Gone => false,
             };
             let stays: Vec<bool> = entry.reads.left_out().iter().map(stays).collect();
@@ -1857,11 +1865,10 @@ fn read_by(doc: &Doc<ProfileProgram>, read: &BodyRead<Formula>) -> Option<ReadBo
     let split = matches!(doc.node(shown.node), Some(Node::Split { .. }));
     let source = doc.through_sources(var);
     let values: Vec<i64> = if read.is_indexed() {
-        let over = doc.family_indices(var)?;
-        let values = read.at.iter().enumerate().map(|(place, at)| {
-            if at.of.is_some_and(|of| over.get(place) != Some(&of)) {
-                return None;
-            }
+        if !doc.key_fits(var, &read.at, false) {
+            return None;
+        }
+        let values = read.at.iter().map(|at| {
             let index = doc.resolve(&at.count).ok()?;
             pncad::document::eval_count(&index, doc.nominal_env()).ok()
         });

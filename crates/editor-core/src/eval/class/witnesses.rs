@@ -356,7 +356,11 @@ fn witness(class: C, tol: Tol) -> K {
         },
         C::MemberKeyUnfit => K::MemberKeyUnfit {
             input: n(3),
-            key: vec![crate::VarId::new(2, 0)],
+            at: crate::KeySeat {
+                seat: crate::OperandSlot::Member(1),
+                left_out: Some(0),
+            },
+            key: vec![(crate::VarId::new(2, 0), 1)],
             over: vec![crate::VarId::new(3, 1), crate::VarId::new(2, 0)],
         },
         C::MemberLeftOut => K::MemberLeftOut {

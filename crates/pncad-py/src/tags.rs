@@ -627,6 +627,7 @@ pub fn input_fault_tag(fault: &pncad::document::InputFault) -> &'static str {
         F::LeftOutTwice { .. } => "left_out_twice",
         F::SplicedMember { .. } => "spliced_member",
         F::LeftOutRow { .. } => "left_out_row",
+        F::KeyOfOthers { .. } => "key_of_others",
     }
 }
 

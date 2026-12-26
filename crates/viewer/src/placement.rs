@@ -1541,6 +1541,9 @@ fn carrier_of(
     let var = crate::world::read_var(doc, &body.read)?;
     let on = |name| carrier_in(ev, var, name)?.ok();
     let member = if body.is_indexed() {
+        if !doc.key_fits(var, &body.at, false) {
+            return None;
+        }
         body.at
             .iter()
             .map(|at| {
