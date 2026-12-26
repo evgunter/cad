@@ -4661,8 +4661,7 @@ failure-output = "immediate-final"
 #    1.5 s  editor-core::all review_10323::every_state_the_doors_reach_opens_again
 #   56.5 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::a_clearance_is_decided_over_a_toleranced_slide
 #    8.8 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::a_toleranced_slide_is_sampled_and_stacked_up
-# Sections swept along a screw (this box, opt 1, alone; the long ones take up to
-# 35 s at ε 1e-12 and 140 s at 1e-6, a ray reading every turn):
+# Sections swept along a screw (this box, opt 1, alone):
 #    4.5 s  sweep::all sections_swept_along_a_screw::a_long_rod_stands_through_every_stage
 #   12.9 s  sweep::all sections_swept_along_a_screw::a_long_spring_stands_through_every_stage
 #    6.3 s  sweep::all sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_first_third
@@ -4683,6 +4682,17 @@ failure-output = "immediate-final"
 #    1.1 s  geom surfaces::screw_fit::tests::a_wall_measures_what_its_net_does
 #    0.4 s  geom surfaces::screw_fit::tests::a_fit_keeps_to_its_screw_and_the_certificate_says_by_how_much
 #    0.4 s  geom surfaces::screw_fit::tests::one_span_bounds_every_span
+# A line against a screw's wall (a box that takes twice as long, opt 1, alone):
+#    6.9 s  sweep::all sections_swept_along_a_screw::a_long_rod_says_what_it_holds
+#   12.4 s  sweep::all sections_swept_along_a_screw::a_long_spring_says_what_it_holds
+#   24.0 s  geom-brep::all a_line_meets_a_screws_wall_in_its_section::the_section_reads_what_the_walk_of_every_turn_does
+#    3.4 s  geom-brep::all a_line_meets_a_screws_wall_in_its_section::a_part_that_a_line_comes_near_is_listed
+#    0.9 s  geom-brep::all a_line_meets_a_screws_wall_in_its_section::a_stretch_of_a_part_that_stands_off_the_line_is_not_the_sections
+#    0.4 s  geom-brep::all a_line_meets_a_screws_wall_in_its_section::what_the_section_drops_stands_off_the_line
+#    1.5 s  geom-brep::all a_line_meets_a_screws_wall_in_its_section::a_line_out_through_a_thread_is_read_in_few_regions
+#   29.1 s  geom-brep::all a_line_meets_a_spline_chart_where_newtons_method_does::a_line_meets_a_chart_where_newtons_method_does
+#   15.6 s  geom-brep curve_face::line_patch::region_rows::a_region_shown_one_to_one_meets_no_line_twice
+#    3.8 s  geom-brep curve_face::line_patch::region_rows::a_region_is_clear_of_a_line_from_the_bands_edge
 # A document's sweep along a screw (this box, opt 1, alone):
 #    12.8 s  editor-core::all a_document_sweeps_along_a_screw::the_coincidence_walk_proves_a_screws_caps_and_nothing_of_its_walls
 #       8 s  editor-core::all a_document_sweeps_along_a_screw::an_edit_of_any_number_builds_what_a_fresh_run_does
@@ -4854,6 +4864,21 @@ failure-output = "immediate-final"
 #   90.4 s  step-import::all a_ruled_vase_comes_back::a_ruled_vase_whose_ring_turns_comes_back
 #   61.6 s  step-import::all a_drilled_rod_read_back_shells::a_tip_that_outruns_its_edges_middle
 #   48.7 s  step-import::all a_drilled_rod_read_back_shells::a_corner_nearer_the_far_side
+# A cone cut in a conic, read back; a dome less its top; the proved speed over
+# drawn nets (this box, dev, each alone):
+#    1.4 s  geom::all curves_speed_upper_bound::a_proved_speed_covers_random_rational_nets
+#    41 s  step-import::all a_spline_walls_pole_is_read_where_its_half_bands_meet::a_dome_less_its_top_is_held
+#    6 s  step-import::all conic_cut_cones_read_back::a_cone_cut_in_a_hyperbola_near_a_parabola_reads_back
+#    6.1 s  step-import::all conic_cut_cones_read_back::a_cone_cut_in_a_hyperbola_reads_back
+#    0.51 s  step-import::all conic_cut_cones_read_back::a_cone_cut_in_a_parabola_reads_back_with_its_apex_kept
+#    0.49 s  step-import::all conic_cut_cones_read_back::a_cone_cut_in_a_part_of_an_ellipse_reads_back
+#    0.5 s  step-import::all conic_cut_cones_read_back::a_cone_cut_in_an_ellipse_reads_back
+#    0.66 s  step-import::all conic_cut_cones_read_back::a_frustum_cut_parallel_to_a_generator_reads_back
+#    4 s  step-import::all conic_cut_cones_read_back::a_frustum_cut_parallel_to_its_axis_reads_back
+#    4.6 s  step-import::all conic_cut_cones_read_back::a_hex_bolt_reads_back
+#    9.8 s  step-import::all conic_cut_cones_read_back::a_hex_nut_chamfered_on_both_faces_reads_back
+#    1.8 s  step-import::all conic_cut_cones_read_back::a_parabolas_edge_that_ends_a_rounding_off_a_knot_reads_back
+#    8.8 s  step-import::all conic_cut_cones_read_back::a_pencils_point_reads_back
 #   56.0 s  step-import::all a_drilled_rod_read_back_shells::an_end_between_the_loops_two_sides
 #   40 s  step-import::all a_ruled_vase_comes_back::a_vase_whose_rings_turn_the_other_way_or_twice_comes_back
 #   1.4 s  sweep::all a_lofts_turns_against_its_slices::a_refused_edge_leaves_a_body_that_stands
@@ -5142,28 +5167,17 @@ failure-output = "immediate-final"
 #    0.97 s  sweep::all bodies_flush_at_the_size_of_the_box::two_turned_blocks_unite
 # A flat ring's least from its axis over a box (hosted runner, alone):
 #    0.42 s  sweep::all a_flat_ring_stands_from_its_axis_by_its_bores_radius::a_flat_rings_least_from_its_axis_is_its_bores_radius_over_a_box
-# A cone cut in a conic, read back; a dome less its top; the proved speed over
-# drawn nets (this box, dev, each alone):
-#    1.4 s  geom::all curves_speed_upper_bound::a_proved_speed_covers_random_rational_nets
-#    41 s  step-import::all a_spline_walls_pole_is_read_where_its_half_bands_meet::a_dome_less_its_top_is_held
-#    6 s  step-import::all conic_cut_cones_read_back::a_cone_cut_in_a_hyperbola_near_a_parabola_reads_back
-#    6.1 s  step-import::all conic_cut_cones_read_back::a_cone_cut_in_a_hyperbola_reads_back
-#    0.51 s  step-import::all conic_cut_cones_read_back::a_cone_cut_in_a_parabola_reads_back_with_its_apex_kept
-#    0.49 s  step-import::all conic_cut_cones_read_back::a_cone_cut_in_a_part_of_an_ellipse_reads_back
-#    0.5 s  step-import::all conic_cut_cones_read_back::a_cone_cut_in_an_ellipse_reads_back
-#    0.66 s  step-import::all conic_cut_cones_read_back::a_frustum_cut_parallel_to_a_generator_reads_back
-#    4 s  step-import::all conic_cut_cones_read_back::a_frustum_cut_parallel_to_its_axis_reads_back
-#    4.6 s  step-import::all conic_cut_cones_read_back::a_hex_bolt_reads_back
-#    9.8 s  step-import::all conic_cut_cones_read_back::a_hex_nut_chamfered_on_both_faces_reads_back
-#    1.8 s  step-import::all conic_cut_cones_read_back::a_parabolas_edge_that_ends_a_rounding_off_a_knot_reads_back
-#    8.8 s  step-import::all conic_cut_cones_read_back::a_pencils_point_reads_back
 # A conic face bitten by a pocket, cut on a hyperbola and on a parabola (hosted runner, alone):
 #    0.90 s  sweep::all reach_cone_split::a_pocket_across_the_arc_leaves_two_chords
 #    1.92 s  sweep::all a_booleans_searches_name_what_stands::a_pair_of_a_decided_pose_is_left_unread_by_no_search (hosted gate, alone)
+# Walls closed on their seams, main's own rows (hosted gate, alone):
+#    4.64 s  geom-brep pair_section::spline_implicit::seam_rows::a_wall_closed_both_ways_lists_either_seam_once
+#    1.52 s  geom-brep pair_section::spline_implicit::seam_rows::a_wall_not_decided_closed_keeps_its_two_sides
 default-filter = """
 not (
-  (binary_id(step-import::all) & (test(=a_spline_walls_pole_is_read_where_its_half_bands_meet::a_dome_less_its_top_is_held) | test(=conic_cut_cones_read_back::a_cone_cut_in_a_hyperbola_near_a_parabola_reads_back) | test(=conic_cut_cones_read_back::a_cone_cut_in_a_hyperbola_reads_back) | test(=conic_cut_cones_read_back::a_cone_cut_in_a_parabola_reads_back_with_its_apex_kept) | test(=conic_cut_cones_read_back::a_cone_cut_in_a_part_of_an_ellipse_reads_back) | test(=conic_cut_cones_read_back::a_cone_cut_in_an_ellipse_reads_back) | test(=conic_cut_cones_read_back::a_frustum_cut_parallel_to_a_generator_reads_back) | test(=conic_cut_cones_read_back::a_frustum_cut_parallel_to_its_axis_reads_back) | test(=conic_cut_cones_read_back::a_hex_bolt_reads_back) | test(=conic_cut_cones_read_back::a_hex_nut_chamfered_on_both_faces_reads_back) | test(=conic_cut_cones_read_back::a_parabolas_edge_that_ends_a_rounding_off_a_knot_reads_back) | test(=conic_cut_cones_read_back::a_pencils_point_reads_back))) |
-  (binary_id(geom::all) & test(=curves_speed_upper_bound::a_proved_speed_covers_random_rational_nets)) |
+  (binary_id(geom-brep) & (test(=pair_section::spline_implicit::seam_rows::a_wall_closed_both_ways_lists_either_seam_once) | test(=pair_section::spline_implicit::seam_rows::a_wall_not_decided_closed_keeps_its_two_sides))) |
+  (binary_id(geom-brep) & (test(=curve_face::line_patch::region_rows::a_region_shown_one_to_one_meets_no_line_twice) | test(=curve_face::line_patch::region_rows::a_region_is_clear_of_a_line_from_the_bands_edge))) |
+  (binary_id(geom-brep::all) & (test(=a_line_meets_a_screws_wall_in_its_section::the_section_reads_what_the_walk_of_every_turn_does) | test(=a_line_meets_a_screws_wall_in_its_section::a_part_that_a_line_comes_near_is_listed) | test(=a_line_meets_a_screws_wall_in_its_section::a_stretch_of_a_part_that_stands_off_the_line_is_not_the_sections) | test(=a_line_meets_a_spline_chart_where_newtons_method_does::a_line_meets_a_chart_where_newtons_method_does) | test(=a_line_meets_a_screws_wall_in_its_section::what_the_section_drops_stands_off_the_line) | test(=a_line_meets_a_screws_wall_in_its_section::a_line_out_through_a_thread_is_read_in_few_regions))) |
   (binary_id(sweep::all) & test(=a_booleans_searches_name_what_stands::a_pair_of_a_decided_pose_is_left_unread_by_no_search)) |
   (binary_id(sweep::all) & test(=reach_cone_split::a_pocket_across_the_arc_leaves_two_chords)) |
   (binary_id(sweep::all) & test(=a_held_section_at_sym_is_the_one_derived_again::two_crossing_rods_subtract_and_intersect_at_sym)) |
@@ -5178,11 +5192,13 @@ not (
   (binary_id(topo) & (test(=solid_contain::per_solid_entry_tests::a_ray_reads_a_crossing_at_the_farthest_point_of_its_selection) | test(=spline_trim::side::side_rows::a_gear_reads_whichever_corner_it_is_stated_from) | test(=spline_trim::side::side_rows::a_segment_that_closes_a_joint_is_held_clear) | test(=spline_trim::side::side_rows::a_corner_that_a_level_passes_over_is_looked_from_later) | test(=spline_trim::side::side_rows::a_face_of_more_edges_than_the_cap_is_read))) |
   (binary_id(mesh) & (test(=nurbs_cert::tests::a_strip_lattice_off_row_sliver_stays_inside_the_box_bound))) |
   (binary_id(geom) & (test(=surfaces::screw_fit::tests::a_net_off_its_product_is_still_enclosed) | test(=surfaces::screw_fit::tests::a_wall_measures_what_its_net_does) | test(=surfaces::screw_fit::tests::a_fit_keeps_to_its_screw_and_the_certificate_says_by_how_much) | test(=surfaces::screw_fit::tests::one_span_bounds_every_span))) |
-  (binary_id(sweep::all) & (test(=sections_swept_along_a_screw::a_long_rod_stands_through_every_stage) | test(=sections_swept_along_a_screw::a_long_spring_stands_through_every_stage) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_first_third) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_second_third) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_last_third) | test(=sections_swept_along_a_screw::either_hand_and_either_side_of_a_leaning_axis) | test(=sections_swept_along_a_screw::a_section_of_arcs_is_swept) | test(=sections_swept_along_a_screw::a_spring_builds_at_every_scalar_that_certifies) | test(=sections_swept_along_a_screw::a_rod_and_a_spring_of_a_turn_stand_through_every_stage) | test(=sections_swept_along_a_screw::an_outline_starts_anywhere_on_its_thread) | test(=sections_swept_along_a_screw::a_bar_twists_about_an_axis_across_it) | test(=sections_swept_along_a_screw::a_longer_screw_is_decided_by_no_more_questions) | test(=sections_swept_along_a_screw::what_is_no_screw_is_refused) | test(=sections_swept_along_a_screw::a_screw_body_moves_and_mirrors) | test(=sections_swept_along_a_screw::turns_that_stand_nearer_than_the_section_shows_are_refused) | test(=sections_swept_along_a_screw::turns_that_touch_at_a_corner_meet) | test(=sections_swept_along_a_screw::close_turns_of_a_shallow_screw_are_served))) |
+  (binary_id(sweep::all) & (test(=sections_swept_along_a_screw::a_long_rod_says_what_it_holds) | test(=sections_swept_along_a_screw::a_long_spring_says_what_it_holds) | test(=sections_swept_along_a_screw::a_long_rod_stands_through_every_stage) | test(=sections_swept_along_a_screw::a_long_spring_stands_through_every_stage) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_first_third) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_second_third) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_last_third) | test(=sections_swept_along_a_screw::either_hand_and_either_side_of_a_leaning_axis) | test(=sections_swept_along_a_screw::a_section_of_arcs_is_swept) | test(=sections_swept_along_a_screw::a_spring_builds_at_every_scalar_that_certifies) | test(=sections_swept_along_a_screw::a_rod_and_a_spring_of_a_turn_stand_through_every_stage) | test(=sections_swept_along_a_screw::an_outline_starts_anywhere_on_its_thread) | test(=sections_swept_along_a_screw::a_bar_twists_about_an_axis_across_it) | test(=sections_swept_along_a_screw::a_longer_screw_is_decided_by_no_more_questions) | test(=sections_swept_along_a_screw::what_is_no_screw_is_refused) | test(=sections_swept_along_a_screw::a_screw_body_moves_and_mirrors) | test(=sections_swept_along_a_screw::turns_that_stand_nearer_than_the_section_shows_are_refused) | test(=sections_swept_along_a_screw::turns_that_touch_at_a_corner_meet) | test(=sections_swept_along_a_screw::close_turns_of_a_shallow_screw_are_served))) |
   (binary_id(editor-core::all) & (test(=refusal_concision::a_block_across_a_cones_wall_unions_through_the_document))) |
   (binary_id(sweep::all) & (test(=cone_operand_rows::the_bite_builds_its_union) | test(=cone_operand_rows::the_bite_builds_its_intersection) | test(=cone_operand_rows::the_cone_less_the_bite_builds) | test(=cone_operand_rows::the_bite_less_the_cone_builds) | test(=cone_operand_rows::a_bite_of_two_lumps_builds_its_intersection) | test(=cone_join_lane::a_cut_near_a_cones_axis_builds_as_one_far_from_it_does) | test(=cone_join_lane::a_parabola_near_the_apex_builds) | test(=cone_join_lane::an_open_conics_cut_builds_moved_and_turned) | test(=cone_operand_rows::the_apex_pin_builds_its_true_bodies) | test(=a_cone_apex_meets_a_vertex::a_box_whose_side_holds_the_80_degree_wrap_seam_builds_every_op) | test(=verbs_germarms::a_cone_wall_cut_along_its_axis_builds_on_its_hyperbolas) | test(=cone_join_lane::a_cut_along_the_axis_builds_across_the_whole_wall) | test(=cone_join_lane::a_cut_along_the_axis_builds_over_the_hyperbolas_vertex) | test(=cone_join_lane::a_brick_through_the_wall_builds_on_hyperbolas_and_circles) | test(=cone_join_lane::a_cut_parallel_to_a_generator_builds_on_its_parabola) | test(=cone_join_lane::a_hex_nuts_chamfer_builds_on_six_hyperbolas) | test(=operand_gate_pose::a_bar_through_the_cone_wall_builds_at_every_pose))) |
   (binary_id(sweep::all) & (test(=a_lofts_turns_against_its_slices::a_fold_beside_a_walls_point_is_refused) | test(=a_lofts_turns_against_its_slices::a_fold_beside_a_pinch_is_not_read_flat) | test(=a_lofts_turns_against_its_slices::a_random_lofts_turns_are_the_blends) | test(=a_lofts_turns_against_its_slices::an_elbows_rims_turn_where_its_chords_leave_the_caps) | test(=a_lofts_turns_against_its_slices::a_smooth_seam_turns_at_no_size) | test(=a_lofts_turns_against_its_slices::a_piece_that_a_cut_leaves_does_not_turn) | test(=a_lofts_turns_against_its_slices::a_match_offered_between_two_of_three_sections_builds) | test(=a_seam_that_turns_is_two_edges::a_wrapped_lofts_interior_sides_turn_and_its_seams_do_not) | test(=a_seam_that_turns_is_two_edges::a_turn_beside_a_walls_point_is_cut_or_left_open))) |
   (binary_id(editor-core::all) & (test(=a_documents_loft_holds_its_match::a_turned_loft_has_its_plain_names_at_a_dual) | test(=a_documents_loft_holds_its_match::a_wrapped_lofts_turn_comes_after_the_name_its_side_has) | test(=a_turned_lofts_sensitivity::a_turns_vertex_moves_with_the_lofts_height))) |
+  (binary_id(step-import::all) & (test(=a_spline_walls_pole_is_read_where_its_half_bands_meet::a_dome_less_its_top_is_held) | test(=conic_cut_cones_read_back::a_cone_cut_in_a_hyperbola_near_a_parabola_reads_back) | test(=conic_cut_cones_read_back::a_cone_cut_in_a_hyperbola_reads_back) | test(=conic_cut_cones_read_back::a_cone_cut_in_a_parabola_reads_back_with_its_apex_kept) | test(=conic_cut_cones_read_back::a_cone_cut_in_a_part_of_an_ellipse_reads_back) | test(=conic_cut_cones_read_back::a_cone_cut_in_an_ellipse_reads_back) | test(=conic_cut_cones_read_back::a_frustum_cut_parallel_to_a_generator_reads_back) | test(=conic_cut_cones_read_back::a_frustum_cut_parallel_to_its_axis_reads_back) | test(=conic_cut_cones_read_back::a_hex_bolt_reads_back) | test(=conic_cut_cones_read_back::a_hex_nut_chamfered_on_both_faces_reads_back) | test(=conic_cut_cones_read_back::a_parabolas_edge_that_ends_a_rounding_off_a_knot_reads_back) | test(=conic_cut_cones_read_back::a_pencils_point_reads_back))) |
+  (binary_id(geom::all) & test(=curves_speed_upper_bound::a_proved_speed_covers_random_rational_nets)) |
   (binary_id(step-import::all) & (test(=a_ruled_vase_comes_back::a_ruled_vase_whose_ring_turns_comes_back) | test(=a_ruled_vase_comes_back::a_vase_whose_rings_turn_the_other_way_or_twice_comes_back))) |
   (binary_id(sweep::all) & test(=a_lofts_turns_against_its_slices::a_refused_edge_leaves_a_body_that_stands)) |
   (binary_id(editor-core::all) & test(=a_documents_loft_holds_its_match::a_piece_of_a_turned_seam_does_not_become_the_seam)) |
