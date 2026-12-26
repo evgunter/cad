@@ -170,7 +170,7 @@ fn finding(e: &topo::ValidationError) -> String {
         let said = e.split(mark).nth(1)?;
         said.split(end).next().map(str::to_owned)
     };
-    after("predicate: Some(\"", '"').unwrap_or_else(|| {
+    after("predicate: \"", '"').unwrap_or_else(|| {
         let kind = e.split(' ').next().unwrap_or(&e);
         let why = after("why: ", ' ').or_else(|| after("reason: ", ' '));
         format!("{kind}({})", why.unwrap_or_default())

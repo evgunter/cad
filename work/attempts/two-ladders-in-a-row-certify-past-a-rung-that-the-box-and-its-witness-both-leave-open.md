@@ -65,5 +65,8 @@ thing. With ε they need not, since beside a rim the two carriers part to second
 order: a legal vertex can be on one rim and `√ε` off the other. So one face that
 decides does not speak for one left open, and `climb_agreeing`'s rule is the right
 one there. Counted at every edge that it reads in two corpora at `f64` (3,064
-operations) and in 28 unions over boxes: 1,338 edges have two rims, all decided, none
-two that differ, and none one open beside one decided.
+operations) and in 28 unions over boxes: 1,338 reads had two rims, all decided and
+none two that differ. Most of them were seams, whose one face was asked twice, so
+they show nothing of two faces. Over cut elbows 738 reads were of two different
+faces, and none differed; no finished body was among them. So a pair of faces that
+differ is not ruled out by a count, only allowed for by the rule.

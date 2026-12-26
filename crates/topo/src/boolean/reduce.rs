@@ -3205,38 +3205,18 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// **What an edge of `x` meets of `face` where a parent of it was glued to
 /// `face` a junction, and the two carriers meet at the rim alone**
 /// ([`super::JunctionRim::alone`]): the edge lies on its parent's carrier, so it
-/// meets `face`'s where it meets the rim's circle, and its crossings of that
-/// carrier are not asked for. How far either face runs is not asked either: a
-/// point of the circle is placed in `face`'s trim, as any end on its carrier is.
-/// An edge clear of the circle between its ends meets it there alone, and they
-/// are its whole incidence ([`covered_ends`]). `None` where no parent answers:
-/// its crossing reading then does.
+/// meets `face`'s where it meets the rim's circle, however near it runs beside.
+/// Clear of the circle between its ends, it has its ends on the rim for its whole
+/// incidence, and each is placed in `face`'s trim as any end on its carrier is
+/// ([`covered_ends`]). `None` where no parent answers: its crossing reading does.
 ///
-/// **What is asked of an end is whether it is on the rim**, which the reading
-/// against the circle says. One off it is off `face`'s carrier, however near: a
-/// little off the rim the two carriers part by less than the band, so the end's
-/// own distance from `face`'s would be read in band, and says nothing. One on
-/// the rim is read against `face` as any end on its carrier is.
-///
-/// **A parent answers where the edge is read clear of its rim.** Which side of
-/// `face`'s carrier it is on is not asked: a face that comes near the rim has
-/// none that is read ([`super::CoverSide::Unread`]), and no end needs it.
-///
-/// **Both parents are asked, and an end on either's rim is on the rim**
-/// ([`geom_core::ladder::climb_agreeing`]). The edge is on both, and each meets
-/// the carrier of `face` at its rim alone, so the two rims meet the edge at the
-/// same points, exactly. The tolerance does not carry that over: beside a rim
-/// the carriers part to second order, so a vertex within the zero of all three
-/// may be on one rim and `√ε` off the other. So neither parent speaks for the
-/// other, which end is on is asked of both, and no order of them matters. At a
-/// point one that answers is enough past one left in band. Over a box the other
-/// has to be in band at every member too, or neither answers.
-///
-/// *Not yet* where neither answers, one left open beside one that decided among
-/// them: the crossing reading then does, with what they left open on the record,
-/// and may answer as no member's rim does
+/// **An end on either parent's rim is on the rim**, so both are asked
+/// ([`geom_core::ladder::climb_agreeing`]). Exactly they say one thing, but beside
+/// a rim the carriers part to second order, so a vertex within the zero of all
+/// three may be on one rim and `√ε` off the other: neither parent speaks for the
+/// other. *Not yet* over a box where one is left open: the crossing reading
+/// answers past it
 /// (`work/attempts/two-ladders-in-a-row-certify-past-a-rung-that-the-box-and-its-witness-both-leave-open.md`).
-/// No edge drawn so far leaves a rim open beside one that decides.
 ///
 /// # Errors
 ///
@@ -3261,9 +3241,7 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
         let rim = declared.junction(x_is, f, x_is.other(), face)?.alone()?;
         Some((rim.circle(), cover))
     });
-    // What the parents that answer say: the ends on a rim, and the side, where
-    // one is read.
-    let (mut on_the_rim, mut side) = (Vec::new(), super::CoverSide::Unread);
+    let mut on_the_rim = Vec::new();
     let clear_of = |(rim, cover): (geom::Curve3<T>, super::CoverSide)| match span_on_locus(
         &span,
         (&rim, whole_turn(&rim)),
@@ -3271,9 +3249,6 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
     ) {
         Ok(LocusMeetings::Points { inside, ends }) if inside.is_empty() => {
             on_the_rim.extend(ends);
-            if cover != super::CoverSide::Unread {
-                side = cover;
-            }
             Rung::Answers(Ok(cover))
         }
         Ok(LocusMeetings::Points { .. } | LocusMeetings::Along) => Rung::Passes,
@@ -3301,7 +3276,9 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
         x_is,
         (y, face, surface),
         [on_it(SpanEnd::Start, start), on_it(SpanEnd::Stop, stop)],
-        |sign| side.admits(sign),
+        // The rim is within the zero of both carriers, so an end on it stands
+        // far short of a decided side of `face`'s.
+        |_| false,
         |which| edge_face_read(x, x_is, edge, face, declared, which),
         (true, |_, _| Ok(None)),
         contacts,
@@ -3507,7 +3484,7 @@ fn edge_covers<T: crate::props::AtRestPolicy>(
 }
 
 /// An edge's parent faces that hold a one-sided cover against `face`,
-/// each with its cover ([`super::GluedPairs::cover`]).
+/// each with its cover ([`super::GluedPairs::cover`]); a seam's one face, once.
 fn covering_parents<'a, T: crate::props::AtRestPolicy>(
     x: &'a Body<T>,
     x_is: Operand,
@@ -3515,13 +3492,14 @@ fn covering_parents<'a, T: crate::props::AtRestPolicy>(
     face: FaceKey,
     declared: &'a super::GluedPairs<T>,
 ) -> impl Iterator<Item = (FaceKey, super::CoverSide)> + 'a {
-    [
+    let (one, other) = (
         x.face_of_half_edge(edge.he_plus),
         x.face_of_half_edge(edge.he_minus),
-    ]
-    .into_iter()
-    .flatten()
-    .filter_map(move |f| Some((f, declared.cover(x_is, f, x_is.other(), face)?)))
+    );
+    [one, other.filter(|_| other != one)]
+        .into_iter()
+        .flatten()
+        .filter_map(move |f| Some((f, declared.cover(x_is, f, x_is.other(), face)?)))
 }
 
 /// **The window past the `end` of `edge`, at its point `p`, that lies on a
@@ -9988,7 +9966,7 @@ mod declaration_order_rows {
         );
         assert_eq!(
             asked.predicate,
-            Some(geom_brep::EdgeFacePose::TorusPlaneHeight.erased())
+            geom_brep::EdgeFacePose::TorusPlaneHeight.erased()
         );
         let text = got.render(geom_brep::recourse::Reading::Build);
         assert!(
@@ -10130,7 +10108,7 @@ mod wall_root_tests {
             panic!("the lane escalates: {err:?}");
         };
         assert_eq!(decision, BooleanDecision::WallRoots(WallRung::Discriminant));
-        assert_eq!(diag.predicate, Some(geom_brep::EdgeFacePose::Disc.erased()));
+        assert_eq!(diag.predicate, geom_brep::EdgeFacePose::Disc.erased());
         let text =
             BooleanError::escalated_on(decision, diag).render(geom_brep::recourse::Reading::Build);
         assert_eq!(test_utils::refusal::recourse_markers(&text), 1, "{text}");
@@ -12489,7 +12467,7 @@ mod conic_root_lane_tests {
         radius: f64,
         z: f64,
         surface: &geom::Surface<f64>,
-    ) -> (BooleanDecision, Option<geom_core::Predicate>) {
+    ) -> (BooleanDecision, geom_core::Predicate) {
         let band = Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("{e:?}"));
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, z),
@@ -12528,7 +12506,7 @@ mod conic_root_lane_tests {
             escalated_as(rho, 0.0, &sphere),
             (
                 BooleanDecision::ArcSphereRoots,
-                Some(geom_brep::EdgeFacePose::Constant.erased())
+                geom_brep::EdgeFacePose::Constant.erased()
             )
         );
     }
@@ -12549,7 +12527,7 @@ mod conic_root_lane_tests {
             escalated_as(rho, 0.0, &wall),
             (
                 BooleanDecision::ArcCylinderRoots,
-                Some(geom_brep::EdgeFacePose::Constant.erased())
+                geom_brep::EdgeFacePose::Constant.erased()
             )
         );
     }
@@ -12572,7 +12550,7 @@ mod conic_root_lane_tests {
             escalated_as(rho, 0.0, &cone),
             (
                 BooleanDecision::ArcConeRoots,
-                Some(geom_brep::EdgeFacePose::Constant.erased())
+                geom_brep::EdgeFacePose::Constant.erased()
             )
         );
     }
@@ -13059,16 +13037,24 @@ mod junction_end_rows {
     /// where the first face that answers speaks for the other.
     ///
     /// Two faces on opposite sides are a broken invariant.
-    ///
-    /// **Over a box** in which one face's rim is known to `20ε`, a member has the
-    /// foot on it, in its band or off it: the edge is left to its crossing
-    /// reading, and what is open stays on the record, for a smaller box to decide.
     #[test]
     fn a_face_whose_rim_is_in_band_leaves_the_edge_to_the_other() {
         let unit = (0.0, 1.0);
         let tol = geom_core::Tol::witness();
         let brick = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, tol);
         either_face_answers(&brick, None);
+    }
+
+    /// **Over a box in which one face's rim is known to `20ε`**, a member has the
+    /// foot on it, in its band or off it: the edge is left to its crossing
+    /// reading, whatever the other face says, and what is open stays on the
+    /// record, for a smaller box to decide. So it is beside a rim in band of the
+    /// foot, which a walk over enclosures leaves more of open than its place in
+    /// band. What the two faces decide is as at a point.
+    #[test]
+    fn a_rim_left_open_over_a_box_leaves_the_edge_to_its_crossing_reading() {
+        let unit = (0.0, 1.0);
+        let tol = geom_core::Tol::witness();
         let brick =
             crate::test_support_fixtures::brick::<geom_core::Interval>(unit, unit, unit, tol);
         let known = geom_core::Interval::from_bounds(0.0, 20.0 * band().zero());
@@ -13179,9 +13165,13 @@ mod junction_end_rows {
             T::from_f64(3.0 * band().zero()),
         );
         let mut poses = vec![[out, unread], [unread, out], [out, out], [unread, unread]];
-        // Over a box the walk leaves more of such a rim than its place in band.
-        if known.is_none() {
-            poses.extend([[out, astride], [astride, out], [unread, astride]]);
+        let mut undecided = vec![([astride, astride], false)];
+        let beside = [[out, astride], [astride, out], [unread, astride]];
+        if let Some(open) = known.map(|raised| (CoverSide::Unread, raised)) {
+            undecided.extend(beside.map(|pose| (pose, false)));
+            undecided.extend([[open, open], [out, open], [open, out]].map(|pose| (pose, true)));
+        } else {
+            poses.extend(beside);
         }
         // Below the foot, where the upright does not run.
         let clear = (CoverSide::Unread, T::from_f64(-1e3 * band().zero()));
@@ -13191,10 +13181,6 @@ mod junction_end_rows {
             let event = event.unwrap_or_else(|e| panic!("{covers:?}: {e:?}"));
             assert!(event.is_some(), "{covers:?}: one face answers");
             assert_eq!(contacts.seen.len(), 1, "{covers:?}: the foot");
-        }
-        let mut undecided = vec![([astride, astride], false)];
-        if let Some(open) = known.map(|raised| (CoverSide::Unread, raised)) {
-            undecided.extend([[open, open], [out, open], [open, out]].map(|pose| (pose, true)));
         }
         for (pose, a_split_may) in undecided {
             let (event, contacts, open) = read(pose);
@@ -13898,7 +13884,7 @@ mod touch_sheets_part_rows {
         );
         assert_eq!(
             read(-small).unwrap_err().source().predicate,
-            Some(super::TOUCH_SHEETS_PART.straddle.erased()),
+            super::TOUCH_SHEETS_PART.straddle.erased(),
             "a Zero over a Negative straddles"
         );
     }
@@ -13999,7 +13985,7 @@ mod end_rule_rows {
                 ),
             })
             .collect();
-        assert_eq!(quoted, [Some(geom_brep::EndRunRead::Off.erased()); 3]);
+        assert_eq!(quoted, [geom_brep::EndRunRead::Off.erased(); 3]);
     }
 
     /// A crossing read at `x = 0`, on an edge of the face, whatever else it
