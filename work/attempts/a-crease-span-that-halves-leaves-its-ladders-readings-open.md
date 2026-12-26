@@ -2,8 +2,9 @@
 id: a-crease-span-that-halves-leaves-its-ladders-readings-open
 kind: issue
 title: A crease's span that is halved and then carried leaves its cell ladder's undecided readings open, so a loft cut by a wavy wall's edge certifies nowhere
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P1
 cost: E
 ---
@@ -25,5 +26,6 @@ at `f64`. Their boxes were not driven here; a loft's cut refuses `NoMarch` over 
 box where a plane meets a spline wall
 (`a-lofts-flat-wall-is-a-spline-so-no-plane-cuts-it-over-a-box`).
 
-**The cure.** A span's readings go on the record only where the span is refused, by
-its own caps or in a half.
+**The cure**, in `carry` and `carry_halves`. A span's readings go on the record only where the span is refused, by
+its own caps or in a half. With it the 54
+documents leave none open.
