@@ -26,6 +26,10 @@ Found and demonstrated by the review of PR 11356: 29 of the intersects of three 
 members that it drew. Main refused these orders before that PR, as
 `an-intersect-with-a-notch-whose-tip-meets-the-top-refuses-in-one-order`.
 
+**Main had the same disagreement elsewhere before it**: 33 intersects and 8 cuts of the
+drawn scenes, and the scene above with the notch over y in `[1,5]`, where three of the
+orders built and gave names that differ.
+
 P1: names must not follow the order of the members
 (`crates/editor-core/src/names/README.md`, N2).
 
@@ -37,4 +41,5 @@ own and keeps its name. N1 says that a name is never a fold step's.
 
 ## Done when
 
-The six orders give one table, each name in one place, for both `T`s.
+The six orders give one table, each name in one place, for both `T`s and for the notch
+over y in `[1,5]`, and so do the other intersects and cuts that the review drew.

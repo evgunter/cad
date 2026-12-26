@@ -180,8 +180,8 @@ fn a_tip_that_runs_past_both_rims_names_in_both_orders() {
 }
 
 /// The tip ends inside the top, so its two ends are corners of the notched
-/// block. Each of the two vertices there is that corner, and nothing tells
-/// them apart: they are one tied name.
+/// block. Each of the two vertices there is that corner, and the naming ties
+/// them, as it did in the order that named before.
 #[test]
 fn a_tip_that_ends_inside_the_top_names_in_both_orders() {
     let (doc, members) = notched(&outline((2.0, 4.0), 2.0, 9.0), (1.0, 5.0));

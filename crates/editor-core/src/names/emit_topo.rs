@@ -3558,9 +3558,6 @@ struct Fused {
     one_point: Vec<((topo::Operand, VertexKey), (topo::Operand, VertexKey))>,
     /// The copies per cone (`BooleanNaming::cone_splits`).
     cones: topo::ConeCopies,
-    /// Each copy per cone → the vertex it copies, and how many fusions came
-    /// before it.
-    copied: BTreeMap<VertexKey, (VertexKey, usize)>,
 }
 
 impl Fused {
@@ -3591,7 +3588,6 @@ impl Fused {
                 .copied()
                 .flat_map(|(side, x, y)| [((side, x), (side, y)), ((side, y), (side, x))])
                 .collect(),
-            copied: cones.copies().map(|(c, from, n)| (c, (from, n))).collect(),
             cones,
         }
     }
@@ -3618,7 +3614,7 @@ impl Fused {
                     } else if !own.contains(&root) && !shared.contains(&root) {
                         shared.push(root);
                     }
-                    if let Some(&copied) = self.copied.get(&k) {
+                    if let Some(copied) = self.cones.copied(k) {
                         todo.push_back(copied);
                     }
                 }
