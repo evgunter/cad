@@ -2,10 +2,11 @@
 id: viewer-error-display-prose-bans-one-identifier-per-arm
 kind: issue
 title: viewer's error_display prose helper bans one identifier per arm, so a sibling leak passes at 29 call sites
-status: open
+status: dispatched
 opened: 2026-09-19
 priority: P4
 cost: E
+branch: embedsmooth/quick-fixtures
 ---
 
 Found by S-DUP's F6 fold of `crates/viewer/tests/panel_edits.rs`, whose
