@@ -1126,10 +1126,10 @@ mod tests {
                             .ends_with(&format!(". Recourse: {}", geom_core::SPLIT_PLANE_RECOURSE)),
                     "{label}: the split's lever: {split}"
                 );
-                let boolean = crate::BooleanError::Escalated {
-                    decision: BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
+                let boolean = crate::BooleanError::escalated_on(
+                    BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
                     diag,
-                }
+                )
                 .render(geom_brep::recourse::Reading::Build);
                 assert!(
                     boolean.contains("if this gap is intended, tighten the tolerance below")

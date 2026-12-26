@@ -1003,7 +1003,7 @@ pub(super) fn carried_node<T: Decide>(
 ///
 /// # Errors
 ///
-/// [`BooleanError::coincidence`] on [`super::Coincide::Sectors`] where a
+/// [`BooleanError::Escalated`] on [`super::Coincide::Sectors`] where a
 /// ray reading is in band; a desync where the node's arc ends are other
 /// than one per ray, or `dir` runs along two of its rays or none.
 pub(super) fn apex_arc<T: Decide>(
@@ -1018,11 +1018,9 @@ pub(super) fn apex_arc<T: Decide>(
     let j = node
         .ray_running(dir, arm, band)
         .map_err(|refused| match refused {
-            geom_brep::SiteRefusal::Escalated(margin) => BooleanError::coincidence(
-                super::Coincide::Sectors,
-                super::DeclarationRead::Moot,
-                margin.reading(),
-            ),
+            geom_brep::SiteRefusal::Escalated(margin) => {
+                super::refusal_routes::AskedReading::of_apex_node(&margin).raise()
+            }
             geom_brep::SiteRefusal::Desync(what) => desync(what),
             geom_brep::SiteRefusal::Unwalked(_) => desync("a node's ray reading walks no piece"),
         })?

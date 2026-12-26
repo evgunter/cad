@@ -64,8 +64,8 @@
 //!
 //! [`ApexSectionReading`] is how the section table's reading of a plane
 //! against a cone disagrees with a walk that read the plane through the
-//! cone's apex. It is declared here because [`apex_section_ruling`]
-//! finds the disagreement and one of its arms carries the table's
+//! cone's apex. It is declared here because [`apex_section_rulings`] and
+//! [`apex_section_ruling`] find the disagreement and one of its arms carries the table's
 //! [`JoinError`]; the split's reduction and the Boolean's pierce each
 //! wrap it in their own refusal.
 //!
@@ -4539,8 +4539,20 @@ pub(crate) fn path_island_winding<T: geom_brep::ScalarLanes>(
     run: (HalfEdgeKey, HalfEdgeKey),
     closing: Option<&EdgeCurveSpec<T>>,
     band: Band,
-) -> Result<Result<Sign, Indeterminate>, JoinError> {
+) -> Result<Result<Sign, WindingMargin>, JoinError> {
     path_island_winding_closed_by(body, face, run, (closing, None), band)
+}
+
+/// **An island's winding left undecided**, by whichever of its lane's
+/// readings refused it. Only this module builds one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct WindingMargin(Indeterminate);
+
+impl WindingMargin {
+    /// The reading.
+    pub(crate) const fn reading(&self) -> Indeterminate {
+        self.0
+    }
 }
 
 /// [`path_island_winding`] closed by `closing`, whose arc, where it is a
@@ -4552,14 +4564,14 @@ pub(crate) fn path_island_winding_closed_by<T: geom_brep::ScalarLanes>(
     run: (HalfEdgeKey, HalfEdgeKey),
     closing: (Option<&EdgeCurveSpec<T>>, Option<&SplineArc<T>>),
     band: Band,
-) -> Result<Result<Sign, Indeterminate>, JoinError> {
+) -> Result<Result<Sign, WindingMargin>, JoinError> {
     let island = match IslandReading::closed_by(body, face, run, closing, band)? {
         Ok(island) => island,
-        Err(diag) => return Ok(Err(diag)),
+        Err(diag) => return Ok(Err(WindingMargin(diag))),
     };
     match island.winding(body, face, band)? {
         Ok(Some(sign)) => Ok(Ok(sign)),
-        Err(diag) => Ok(Err(diag)),
+        Err(diag) => Ok(Err(WindingMargin(diag))),
         Ok(None) => Err(JoinError::SectionInvariant {
             face,
             what: "no outer-loop point of a cylinder, sphere, cone, torus or spline face reads \

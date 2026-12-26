@@ -26,6 +26,7 @@ use crate::common::membership::{self, Region};
 use crate::common::wrap_tip::{NORTH, one_wrap_edge};
 use core::f64::consts::PI;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
+use profile::RawLoop;
 use sweep::Revolution;
 use sweep::test_support::{ball_poled_z, finished, revolved_about_y};
 use topo::{AtRestBody, BooleanError, BooleanResult, intersect, subtract, union};
@@ -261,5 +262,53 @@ fn a_cone_tip_reaching_a_bore_from_the_material_builds_every_op() {
                 PI * r * r / 3.0,
             );
         }
+    }
+}
+
+/// **A tip on a spline wall still refuses by name**, whatever the op: the
+/// pierce holds a spline face's normal on the value channel, so it hands
+/// the cone's corner no plane to be subdivided by and reads no side of the
+/// rulings between its bounds
+/// (`work/splitdoor/a-cones-tip-touching-a-spline-wall-refuses-for-want-of-a-tangent-plane-datum.md`).
+/// The wall is flat: the square loft's side `y = 1`, the cone wholly under
+/// it.
+#[test]
+fn a_cone_tip_on_a_spline_wall_refuses_naming_the_wall() {
+    let square = || {
+        profile::ProfileLoop::polygon(
+            [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+                .into_iter()
+                .map(|(x, y)| Point2::new(x, y)),
+        )
+    };
+    let loft = sweep::loft_body::<f64>(
+        &[vec![square()], vec![square()], vec![square()]],
+        &sweep::test_support::stacked_at(&[-1.0, 0.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    )
+    .expect("the loft skins")
+    .body
+    .into_body();
+    let up = Affine3::translation(Vec3::new(0.0, 2.0, 0.0));
+    let wall = moved("the loft", &loft, &up);
+    let c = cone(45.0, false);
+    for (op, r) in [
+        ("c ∪ w", union(&c, &wall, tol())),
+        ("c ∩ w", intersect(&c, &wall, tol())),
+        ("c ∖ w", subtract(&c, &wall, tol())),
+        ("w ∖ c", subtract(&wall, &c, tol())),
+    ] {
+        assert!(
+            matches!(
+                r,
+                Err(BooleanError::CurvedBooleanUnsupported {
+                    kind: geom::SurfaceKind::Nurbs,
+                    ..
+                })
+            ),
+            "{op}: {r:?}"
+        );
     }
 }

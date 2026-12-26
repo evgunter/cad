@@ -2,12 +2,14 @@
 id: a-cone-by-curved-carrier-section-through-the-apex-has-no-germ-frame-or-certified-count
 kind: unit
 title: A cone × curved-carrier section through the apex has no germ frame or certified count
-status: dispatched
+status: closed
 opened: 2026-11-02
+closed: 2026-12-26
 priority: P1
 cost: H
 parent: a-cone-with-its-apex-against-its-copy-refuses-normal-at-cone-apex
 branch: splitdoor/apex-one-home
+pr: 0
 ---
 
 
@@ -94,3 +96,39 @@ The cone × ball and rod poses pinned through the apex now stop at the finish, o
 
 ## Opened (2026-12-22, SECTCONE orchestrator)
 The trigger fired: PR 9745 closed `a-fitted-section-arc-ending-at-a-cones-apex-has-no-image-on-the-cone-chart`. A fitted arc ending at a cone's apex now has a certified image on the cone chart, and the ball, rod and cone poses through the apex build in every op and order at ε 1e-6, 1e-9 and 1e-12 (`sweep` `a_cone_with_a_ball_or_a_cone_in_every_order.rs`), but for one order pinned at 1e-12 (`a-mirrored-ball-on-the-moved-cones-apex-mints-an-edge-whose-tube-probe-is-silent-at-1e-12`). So a witness row for the three follow-ons above can now read a body. Nothing else gates this row.
+
+## Closed (2026-12-26): the three follow-ons
+
+Since the last note main had moved one of them for a plane alone: the pierce
+read the node of a plane's two generators, but still picked its ray by a
+tangent-plane ruling of its own.
+
+- **`apex_section_ruling` reads the node.** It is handed the rulings the
+  pair's one section lists and picks the one inside the sub-sector: the
+  node's two lines in the Boolean, or for a plane whose pair the table holds
+  off the value, the reading at the cone face's reach that the join pairs its
+  germs by (`boolean::join::plane_apex_rulings`); the split's plane section in
+  the split. The pierce sections no tangent plane.
+- **`vtxfac`'s curved-apex gate** stands for a spline face alone.
+  - *An apex the section lists as a touch* builds where the pair crosses
+    nowhere that a germ rides: no germ leaves the apex, and the certificate
+    reads the touch as the vertex the cone's face holds
+    (`section_cert` `Component::apex_touch`). Where the pair crosses
+    elsewhere it waits on the carry, which refuses a section with a touch in
+    it: `a-coaxial-ball-through-a-cones-apex-carries-neither-its-circle-nor-its-touch`
+    (SECTCONE).
+  - *A spline face the cone crosses* waits on the value,
+    `a-spline-wall-crossing-a-cone-at-its-apex-lists-no-node` (SECTARMS). One
+    its tip only *touches* waits on the pierce,
+    `a-cones-tip-touching-a-spline-wall-refuses-for-want-of-a-tangent-plane-datum`.
+  - *A torus* has no section at the apex:
+    `a-cones-apex-on-a-torus-is-classified-and-lists-no-node-or-touch`
+    (SECTTORUS).
+- **The incidence has one home.** On a curved face the sweep reads a cone's
+  apex by the pose's margin (`reduce.rs` `apex_on_partner`). On a plane both
+  lanes read the pose: the split before it walks the vertex
+  (`vertex_section` `ApexStand`), the Boolean where the pierce mints the
+  germ.
+
+Found and filed: an apex on an *edge* of a curved face still refuses at the
+pair's node (`a-cones-apex-on-a-curved-faces-edge-refuses-at-the-pairs-node`).
