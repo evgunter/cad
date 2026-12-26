@@ -2967,6 +2967,17 @@ pub enum WedgeEnd {
 }
 
 impl WedgeEnd {
+    /// **Which side of a half turn the end is on**, by the angle of
+    /// material: a cusp's is the least there is, so it is convex, and a
+    /// slit's the greatest, so it is concave.
+    #[must_use]
+    pub const fn side(self) -> Convexity {
+        match self {
+            Self::Cusp => Convexity::Convex,
+            Self::Slit => Convexity::Concave,
+        }
+    }
+
     /// The verdict's name, for messages.
     #[must_use]
     pub const fn name(self) -> &'static str {

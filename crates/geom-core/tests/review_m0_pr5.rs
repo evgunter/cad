@@ -657,7 +657,7 @@ mod dual_interval {
         assert!(
             matches!(
                 m.deriv.sign_within(band).map(|d| d.sign),
-                Err(geom_core::Indeterminate {
+                Err(geom_core::OpenSign {
                     margin: MarginDiag::INVALID,
                     ..
                 })

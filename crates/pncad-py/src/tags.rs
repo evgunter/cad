@@ -316,6 +316,8 @@ pub fn select_refusal_tag(err: &pncad::select::SelectRefusal) -> &'static str {
         R::InBand { .. } => "in_band",
         R::TiedDisagrees { .. } => "tied_disagrees",
         R::LeanUnread { .. } => "lean_unread",
+        R::TurnUnread { .. } => "turn_unread",
+        R::NoTurnAsked => "no_turn_asked",
         R::Unreadable { .. } => "unreadable",
         R::Frame { .. } => "frame_refused",
         R::NotAPlane { .. } => "not_a_plane",
