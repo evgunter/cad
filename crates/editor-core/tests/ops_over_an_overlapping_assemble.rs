@@ -1362,7 +1362,8 @@ fn a_block_past_both_walls_of_a_filled_corner_overlaps_the_fill() {
     let members = Bodies::spelled(vec![boss.into(), beside.into()]);
     let (doc, asm) = insert(doc, Node::Assemble { members });
     let edges = [[-1.0, 0.0, 1.0], [0.0, -1.0, 1.0]];
-    let edges = edges.map(|end| edge_named(&doc, asm, [0.0, 0.0, 1.0], end));
+    let mut edges = edges.map(|end| edge_named(&doc, asm, [0.0, 0.0, 1.0], end));
+    edges.sort();
     for round in [true, false] {
         let (doc, f) = blended(doc.clone(), asm, edges.to_vec(), 0.1, round);
         assert_eq!(added_at_both(&doc, f), [1, 1], "round {round}");
