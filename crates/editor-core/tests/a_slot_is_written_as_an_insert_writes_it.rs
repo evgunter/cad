@@ -638,9 +638,10 @@ fn a_constraints_seats_take_a_role() {
         for (seat, _) in doc.node(node).expect("live").operand_rows() {
             let onto = match seat {
                 OperandSlot::Along { .. } | OperandSlot::About { .. } => along(PoseRole::X),
-                OperandSlot::Side { side, .. } if side == editor_core::MateSide::To => {
-                    along(PoseRole::Xy)
-                }
+                OperandSlot::Side {
+                    side: editor_core::MateSide::To,
+                    ..
+                } => along(PoseRole::Xy),
                 _ => continue,
             };
             kinds += 1;
