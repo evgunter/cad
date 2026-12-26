@@ -1528,21 +1528,21 @@ pub enum ValidationError {
     },
     /// Tier 3, check 12 (`docs/DESIGN.md`, maximal faces; Ev's PR 7891
     /// ruling): a body at rest holds a **mergeable face pair** — two
-    /// faces either side of an edge that [`crate::Body::merge_coplanar_faces`]
-    /// would glue ([`crate::merge_faces::unmerged_pairs`]). Every door
-    /// that can leave such a pair ends with that merge, so a finished
-    /// body holds none.
+    /// faces either side of an edge, on one side of one record, that
+    /// [`crate::Body::merge_coplanar_faces`] would glue
+    /// ([`crate::merge_faces::unmerged_pairs`]). Every door that can leave
+    /// such a pair ends with that merge, so a finished body holds none.
     MergeableFacesAtRest {
         /// The edge the merge would kill.
         edge: EdgeKey,
         /// The faces either side of it.
         faces: [FaceKey; 2],
     },
-    /// Tier 3, check 12's refusing arm: the merge cannot say whether the
-    /// faces either side of an edge are one face (its test does not read
-    /// the pair, or, for a curved pair its test continues, the merge
-    /// refuses), carried as the merge's own refusal. Refused at rest
-    /// rather than exempt, as check 11's band arm is.
+    /// Tier 3, check 12's refusing arm, carried as the merge's own
+    /// refusal: a curved pair on one record whose merge refuses, or two
+    /// faces whose outward normals oppose and that are not decided to be
+    /// two ([`crate::merge_faces::unmerged_pairs`]). No other pair on two
+    /// records is read.
     MergeUndecidedAtRest {
         /// The edge the pair meets at.
         edge: EdgeKey,
@@ -10655,12 +10655,11 @@ pub(crate) fn tier3_local_checks_marked<
     errors.extend(joinable_at_rest_errors(body, band));
 
     // ------------------------------------------------------------------
-    // Tier 3, check 12: no mergeable face pair at rest (`docs/DESIGN.md`,
-    // maximal faces; Ev's PR 7891 ruling): exactly what the merge leaves.
-    // Read by the merge's own test over its own enumeration, and a curved
-    // pair by the merge itself on a copy, so the check and the merge
-    // cannot disagree on which pair is one face. A refused reading
-    // refuses too.
+    // Tier 3, check 12: no two neighbours on one side of one record
+    // (`docs/DESIGN.md`, maximal faces; Ev's PR 7891 ruling), over the
+    // merge's own enumeration, and a curved pair by the merge itself on a
+    // copy, so the check and the merge cannot disagree on which pair is one
+    // face.
     // ------------------------------------------------------------------
     errors.extend(mergeable_at_rest_errors(body, band, tol));
 

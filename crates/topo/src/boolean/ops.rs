@@ -327,8 +327,8 @@ pub struct BooleanNaming {
     /// ([`Self::settler`]).
     pub substitutions: crate::lineage::Substitutions,
     /// Curved merge groups the output stage did NOT glue, as outside
-    /// the merge's Euler inventory (M4 PR 5), and declared surface pairs
-    /// the door has no rung for (a non-planar carrier) — the record's
+    /// the merge's Euler inventory (M4 PR 5), and neighbours it left on
+    /// their own records, not shown to be one face — the record's
     /// faces plus the typed
     /// [`MergeCoplanarError`](crate::merge_faces::MergeCoplanarError)
     /// that stopped each, carried whole. WHICH groups are recorded

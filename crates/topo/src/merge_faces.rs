@@ -4,12 +4,16 @@
 //! their carriers over both faces — killing the shared edges and
 //! re-homing rings.
 //!
-//! **What it leaves is the definition of maximal faces.** Tier 3's
-//! check 12 refuses at rest exactly the pairs this merge would glue
-//! or cannot read ([`unmerged_pairs`]), read by its own test
-//! ([`Body::pair_continues`]) over its own enumeration
-//! ([`Body::adjacent_pairs`]). Every door that can leave such a pair
-//! ends with this merge, reported, never silent (the M2
+//! **It is a simplification** (DESIGN `[verdicts.consumers]`): neighbours
+//! become one face where one record is shown to hold them all, and are
+//! right as they are where none is. So nothing undecided about where two
+//! neighbours lie refuses here: the run they are in stays, recorded
+//! ([`SkippedRun::Neighbours`]).
+//!
+//! **What it never leaves is two neighbours on one side of one record**,
+//! which tier 3's check 12 refuses at rest ([`unmerged_pairs`]) over the
+//! merge's own enumeration ([`Body::adjacent_pairs`]). Every door that can
+//! leave such a pair ends with this merge, reported, never silent (the M2
 //! no-automatic-face-merging ratification): a Boolean's output stage,
 //! STEP import, the half revolve. The boolean's operand gate is the
 //! same reading, asked of raw bodies only, since a finished operand
@@ -22,7 +26,9 @@
 //! ([`Body::faces_continue`]). Every pair on two records is read by the
 //! face-pair door ([`crate::boolean::carrier_pair_decided`]) and
 //! continues only on the door's aligned one-carrier verdict
-//! ([`Continuation`]); a pair whose margin lies in band refuses. A
+//! ([`Continuation`]). A pair on two records that the door does not decide
+//! links two faces of one run as a continuation does, and proposes no more
+//! than it ([`crate::neighbour_runs`]). A
 //! Boolean's glue hands the merge the classes its verdicts
 //! propose: a class and every run one of its faces lies in are one class,
 //! read whole once on the faces as the operands handed them, and two
@@ -32,8 +38,9 @@
 //! wears holds every cell the merge moves, its interior vertices
 //! included, within ε. The act leaves the run on the first such record
 //! in its listed order, then the surgery runs; a curved run whose surgery the
-//! inventory stops is left on that record unmerged. A run no record
-//! holds refuses typed ([`MergeCoplanarError::ClassUnheld`]). Which face survives the surgery does not enter: a plug in
+//! inventory stops is left on that record unmerged. A run that no record
+//! holds stays, no face of it moved, and a glued class that none holds
+//! refuses typed ([`MergeCoplanarError::ClassUnheld`]). Which face survives the surgery does not enter: a plug in
 //! another member's hole is read like any other member
 //! ([`MergedGroup::kept`]). A face whose surface slot is pending
 //! is a THIRD kind ([`MergeKind::Pending`]): the door
@@ -616,12 +623,13 @@ pub enum MergeCoplanarError {
         /// The re-chart's refusal.
         error: EulerOpError,
     },
-    /// A run whose every link reads one carrier, where no record the run
-    /// wears holds every cell the merge would move within ε (or a record
-    /// worn outside the run does not): in band or definite, the input's
-    /// geometry, refused before either failure regime applies, since which link
-    /// to leave unglued would be a guess
-    /// ([`crate::one_record::ClassUnheld`]).
+    /// A class of faces, where no record the class wears holds every cell
+    /// the act would move within ε (or a record worn outside the class does
+    /// not): in band or definite, the input's geometry
+    /// ([`crate::one_record::ClassUnheld`]). For a class that a glue binds
+    /// it is the call's refusal, before either failure regime applies, since
+    /// which link to leave unglued would be a guess. For a run of neighbours
+    /// it is why the run stays ([`SkippedMerge::reason`]).
     ClassUnheld {
         /// The class reading's refusal.
         refusal: crate::one_record::ClassUnheld,
@@ -2216,9 +2224,14 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// included, and its edges) against each record the run wears, and
     /// the run is left on the first listed that holds (module docs)
     /// before the surgery, so a deleted vertex was read
-    /// against the description that replaces it. A run no record holds
-    /// refuses ([`MergeCoplanarError::ClassUnheld`]). The survivor wears
-    /// that record, with its arena-first member's sense.
+    /// against the description that replaces it. The survivor wears that
+    /// record, with its arena-first member's sense.
+    ///
+    /// **A run that is not shown to be one face stays**, recorded with why
+    /// ([`SkippedRun::Neighbours`]): no record holds it, a face of it is not
+    /// shown to face as the others do, or its merge met a refusal further
+    /// on. A run of planes among them is as it was handed in, and so is
+    /// every curved one that no record holds.
     ///
     /// **The kept faces' boundaries are re-described.** An absorbed
     /// face's boundary edges end on its survivor still described
@@ -2268,13 +2281,13 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// merged* — either refuses the call or is recorded as a
     /// [`SkippedMerge`] while the remaining groups commit, and which
     /// of the two is a property of the GROUP: curved runs record,
-    /// planar runs refuse, whether their adjacency was structural or
-    /// glued. A planar group left unglued is two coplanar
-    /// neighbours, which the boolean's maximal-faces gate refuses as
-    /// an operand, so the boolean that
+    /// a planar group on one record refuses, whether its adjacency was
+    /// structural or glued. Left unglued it is two neighbours on one side
+    /// of one record, which no body holds at rest, so the boolean that
     /// licensed the merge refuses its own step instead of shipping
-    /// that body; a curved run's cut form is an operand that gate
-    /// accepts. Both raise
+    /// that body; a curved run's cut form stands at rest. A planar group
+    /// of neighbours on several records does neither: its run stays, and
+    /// the merge is made again without it. All raise
     /// the same [`MergeCoplanarError`] and a recorded one is carried
     /// whole in [`SkippedMerge::reason`], so the diagnosis a caller
     /// can make does not depend on which side of the boundary a group

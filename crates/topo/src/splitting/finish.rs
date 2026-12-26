@@ -85,8 +85,9 @@
 //! the plane (a pinch's tip line). Each side therefore ends with
 //! [`Body::merge_coplanar_faces`] ([`end_maximal`]), which ends with
 //! the join, so a side has maximal faces, except where a recorded skip
-//! leaves a curved run unglued, and maximal edges (`docs/DESIGN.md`),
-//! and is an operand any boolean accepts. The merge is not silent: its
+//! leaves a run as it was, and maximal edges (`docs/DESIGN.md`),
+//! and is an operand any boolean accepts. The section faces of a side wear
+//! one record, facing one way, so two across an edge are always one. The merge is not silent: its
 //! groups, its skips and its joins are recorded in
 //! [`SplitNaming::merge_groups`], [`SplitNaming::merge_skipped`] and
 //! [`SplitNaming::edge_joins`].
@@ -1038,7 +1039,7 @@ impl SplitNaming {
 }
 
 /// Ends `side`'s `body` with maximal faces, except where a recorded skip
-/// leaves a curved run unglued, and maximal edges (module docs,
+/// leaves a run as it was, and maximal edges (module docs,
 /// *Maximal faces*): [`Body::merge_coplanar_faces`], which ends with the
 /// join, its groups, skips and joins recorded in `naming`. A skipped
 /// group's faces have their boundaries re-described against the
@@ -2204,18 +2205,23 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
         // would be listed from both and refuse typed
         // (`DuplicateRedescription`), or, naming neither's chart,
         // `RechartUndescribed`.
+        //
+        // A side's sections wear one record, the first one's: they are one
+        // plane by construction, so two that meet are one face by their
+        // records, and the merge the side ends with reads nothing to join
+        // them ([`end_maximal`]).
         let promoted = body.mfkrh_minting(ring, FaceSurface::Inherit, tol)?;
+        let onto = |side: PlaneSide, face: FaceKey, same: bool| {
+            let sense = geom_brep::FaceSense::of_same_sense(same);
+            let first = side_sections(&naming, side).next();
+            match first.map(|f| body.proven_face(f).record().surface) {
+                Some(drawn) => Rechart::shared(drawn, face, sense),
+                None => Rechart::new(plane_for(side), face, sense),
+            }
+        };
         let charts = vec![
-            Rechart::new(
-                plane_for(ring_side),
-                promoted.face,
-                geom_brep::FaceSense::of_same_sense(ring_sense),
-            ),
-            Rechart::new(
-                plane_for(other_side),
-                section.face,
-                geom_brep::FaceSense::of_same_sense(outer_sense),
-            ),
+            onto(ring_side, promoted.face, ring_sense),
+            onto(other_side, section.face, outer_sense),
         ];
         let stranded = body.stranded_by(&charts)?;
         let mut restated = section_plane_restatements(&body, promoted.face, &stranded);

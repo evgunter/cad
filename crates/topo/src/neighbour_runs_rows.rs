@@ -36,17 +36,19 @@ fn between(body: &Body<f64>, [a, b]: [FaceKey; 2]) -> EdgeKey {
         .expect("the faces share an edge")
 }
 
-/// A prism over `z` in `[0, 1]` whose front wall is a row of unit-wide
-/// strips through `(i, y[i]·ε)`, and those strips in order. The strips'
-/// own edges, too flat for a corner, rest in a chart.
+/// [`wall_through`] `(i, y[i]·ε)`: unit-wide strips.
 fn wall(y: &[f64]) -> (Body<f64>, Vec<FaceKey>) {
-    let n = y.len() - 1;
-    let mut profile: Vec<(f64, f64)> = y
-        .iter()
-        .enumerate()
-        .map(|(i, &y)| (i as f64, y * tol().eps()))
-        .collect();
-    profile.push((n as f64, 1.0));
+    let through: Vec<_> = y.iter().enumerate().map(|(i, &y)| (i as f64, y)).collect();
+    wall_through(&through)
+}
+
+/// A prism over `z` in `[0, 1]` whose front wall is a row of strips through
+/// the points `(x, y·ε)`, the first at x = 0, and those strips in order. The
+/// strips' own edges, too flat for a corner, rest in a chart.
+fn wall_through(points: &[(f64, f64)]) -> (Body<f64>, Vec<FaceKey>) {
+    let n = points.len() - 1;
+    let mut profile: Vec<(f64, f64)> = points.iter().map(|&(x, y)| (x, y * tol().eps())).collect();
+    profile.push((points[n].0, 1.0));
     profile.push((0.0, 1.0));
     let prism = prism_z::<f64>(&profile, 0.0, 1.0, tol());
     let (mut body, mut strips) = (prism.body, prism.side_faces);
@@ -322,5 +324,112 @@ fn an_interval_leaf_that_cannot_show_a_run_records_the_question() {
             },
             "a bend up to {bend}ε: {out:?}"
         );
+    }
+}
+
+/// **Two faces a cut draws on one half are one, though the run they are in
+/// stays** (`editor-core`'s names rest on it: `emit_topo`'s
+/// `BETWEEN_SECTIONS`). A bar with a groove whose bottom line lies in the
+/// cut, beside a step that falls away in two strips: the first within ε of
+/// the plane, the second undecided against the first and 12ε off the plane
+/// at its far side. The half below the cut has a section face on each side
+/// of the groove, one run with both strips, and no plane holds the run. Red
+/// where a run that stays keeps its neighbours on one record apart.
+#[test]
+fn two_faces_a_cut_draws_are_one_in_a_run_that_stays() {
+    let eps = tol().eps();
+    let profile: Vec<(f64, f64)> = [
+        (-600.0, -300.0),
+        (1100.0, -300.0),
+        (1100.0, -12.0),
+        (100.0, -0.9),
+        (0.0, 0.0),
+        (0.0, 300.0),
+        (-100.0, 300.0),
+        (-200.0, 0.0),
+        (-300.0, 300.0),
+        (-600.0, 300.0),
+    ]
+    .map(|(x, y)| (x * eps, y * eps))
+    .to_vec();
+    let mut body = prism_z::<f64>(&profile, 0.0, 1e5 * eps, tol()).body;
+    crate::test_support_fixtures::describe_as_intersections(&mut body, tol());
+    let body = crate::test_support::finished("the grooved bar", body, tol());
+    let plane = crate::test_support_fixtures::split_plane(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::new(0.0, 1.0, 0.0),
+        tol(),
+    );
+    let halves = crate::splitting::split(&body, &plane, tol()).expect("the cut");
+    let crate::splitting::SplitPart::Body(below) = &halves.below else {
+        panic!("the half below holds the bar's foot");
+    };
+    let drawn: Vec<FaceKey> = below
+        .faces()
+        .map(|(f, _)| f)
+        .filter(|&f| halves.naming.holds_section(f))
+        .collect();
+    let mut runs = halves
+        .naming
+        .merge_skipped
+        .iter()
+        .filter(|(_, s)| s.run == SkippedRun::Neighbours);
+    let (Some((_, run)), None) = (runs.next(), runs.next()) else {
+        panic!("one run stays: {:?}", halves.naming.merge_skipped);
+    };
+    assert!(
+        matches!(run.reason, MergeCoplanarError::ClassUnheld { .. }),
+        "{:?}",
+        run.reason
+    );
+    assert_eq!(run.faces.len(), 4, "both sections and both strips: {run:?}");
+    assert_eq!(drawn.len(), 1, "one face is drawn below: {drawn:?}");
+}
+
+/// **Two spline neighbours that no reading decides stay two.** The wall's
+/// two strips on nets of their own, each the strip's plane well past its
+/// ends, so neither face leaves the other's patch: apart by up to 4.5ε at the
+/// second strip's far edge, in the band. The merge leaves both as they are, with the reading on the record,
+/// and nothing at rest refuses the pair. Under ε apart the same nets read
+/// one surface. Red where the nets' answer is read as a refusal.
+#[test]
+fn two_spline_neighbours_undecided_stay_two() {
+    use crate::boolean::PairVerdict;
+    use geom_core::k_stats;
+    let eps = tol().eps();
+    // The plane through `(x, y)` with slope `m` in y, over a net 1 past the
+    // wall every way.
+    let net = |m: f64| {
+        let knots =
+            || geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
+        let control = [-1.0, 1.0, 11.0]
+            .into_iter()
+            .flat_map(|x| [-1.0, 0.5, 2.0].map(|z| Point3::new(x, m * eps * (x - 1.0), z)))
+            .collect();
+        let net = geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; 9]).unwrap();
+        crate::Surface::Nurbs(std::sync::Arc::new(net))
+    };
+    for (slope, stays) in [(0.05, false), (0.5, true)] {
+        let (mut body, strips) = wall_through(&[(0.0, 0.0), (1.0, 0.0), (10.0, 9.0 * slope)]);
+        for (&strip, m) in strips.iter().zip([0.0, slope]) {
+            let key = surface(&body, strip);
+            *body.surface_mut(key).unwrap() = net(m);
+        }
+        let read = crate::boolean::carrier_pair_decided(&body, strips[0], &body, strips[1], band());
+        if !stays {
+            assert!(matches!(read, Ok(Ok(PairVerdict::One(_)))), "{read:?}");
+            continue;
+        }
+        assert!(
+            matches!(read, Ok(Ok(PairVerdict::NetsUndecided(_)))),
+            "{read:?}"
+        );
+        let before = crate::fixtures::deep_snapshot(&body);
+        let (out, log) = k_stats::detached(|| body.merge_coplanar_faces(tol()));
+        let out = out.expect("the strips stay");
+        assert_eq!(left(&out).0, strips);
+        assert!(!log.recorded().escalations.is_empty());
+        assert_eq!(crate::fixtures::deep_snapshot(&body), before);
+        assert!(crate::merge_faces::unmerged_pairs(&body, band(), tol()).is_empty());
     }
 }

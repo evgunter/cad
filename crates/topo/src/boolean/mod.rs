@@ -5457,8 +5457,8 @@ pub enum BooleanError {
     },
     /// A class of faces the operation would leave on one record, read
     /// whole, where no record it wears holds every cell of the faces it
-    /// moves within ε: a Boolean's glued classes with the output merge's
-    /// runs they meet, or an n-ary fold's class across its members, read
+    /// moves within ε: a Boolean's glued classes, each with the faces of
+    /// one record it meets, or an n-ary fold's class across its members, read
     /// before any step (`NaryRefusal::Class`)
     /// ([`crate::one_record::ClassUnheld`]): the input's geometry,
     /// refused with the class's lever.

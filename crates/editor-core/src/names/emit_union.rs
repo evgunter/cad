@@ -77,8 +77,10 @@
 //!
 //! These names are functions of the finished body, so they are
 //! order-free as far as the boolean's output is, and every output stage
-//! leaves maximal faces and maximal edges (`docs/DESIGN.md`), a complex
-//! unique to the union's region and face partition.
+//! leaves maximal edges (`docs/DESIGN.md`), a complex unique to the union's
+//! region and face partition. The partition itself follows the order where
+//! neighbours are not shown to be one face: each step reads the faces it is
+//! handed.
 //!
 //! A refusal raised mid-fold carries no fold-table name: a step's
 //! refusal is the kernel's own, under the member that step folds in
