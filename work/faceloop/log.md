@@ -76,3 +76,17 @@ A profile drawn on a face holds its outline or a hole of it (PR 11597),
 stacked on the entry type's PR 11564. The click (VSEAM) and the Python
 spelling (PYDOOR) are open. Filed: moving a profile that holds a hole to
 another body (here), and the corners that a mirror swaps (REFS). (U2's lane)
+
+## 2026-12-26: the entry type is on main, U2 is in review, U3 is dispatched
+
+- PR 11564 merged (`0672550d799`): a profile's list holds `LoopEntry`. It
+  touched some 330 files, so main went past it three times in an hour. It
+  landed on a compile and focused tests, with clippy and the Python suite run
+  on main after it (clean).
+- U2 is PR 11597, in dual review (letter H, tier decided when it was specified).
+- U3, the viewer's click
+  (`a-click-on-an-edge-of-the-sketched-face-writes-its-loop`), is moved here
+  from VSEAM, which nobody holds, and is dispatched stacked on U2: it reads the
+  stored form, and U2's review is more likely to move names and refusals.
+  Single style review, letter M. The Python spelling stays with PYDOOR, which
+  has an orchestrator.

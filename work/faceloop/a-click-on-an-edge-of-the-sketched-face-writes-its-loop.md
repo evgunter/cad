@@ -2,17 +2,19 @@
 id: a-click-on-an-edge-of-the-sketched-face-writes-its-loop
 kind: unit
 title: Sketching on a face, a click on one of its edges writes that face's loop (FACELOOP U3, the viewer's half)
-status: open
+status: dispatched
 opened: 2026-11-22
 priority: P1
 cost: M
 parent: a-faces-loop-or-closed-trace-cannot-become-a-profile-loop
+branch: faceloop/face-click
 ---
 
 
 The viewer's half of the face-loop build (FACELOOP,
 `work/faceloop/plan.md`), filed on VSEAM because it is a gesture the
-viewer holds on behalf of the document, on VSEAM's ground. The document
+viewer holds on behalf of the document, on VSEAM's ground. Moved to
+FACELOOP on 2026-12-26, whose orchestrator builds it. The document
 form that this click writes is FACELOOP's U2,
 `a-profile-on-a-face-holds-that-faces-outline-or-a-hole`:
 `LoopEntry::OfFace(FaceLoop)` in `crates/editor-core/src/face_loop.rs`,
