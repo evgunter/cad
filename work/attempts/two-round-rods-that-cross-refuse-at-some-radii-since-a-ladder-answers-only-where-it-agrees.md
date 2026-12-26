@@ -111,5 +111,6 @@ was kept on, as before PR 11053. Over a box nothing changes. One line, in
 that a document unites in.
 
 Rows: `ladder::agreeing_rows::a_poisoned_reading_in_a_kept_rung_keeps_no_other_from_answering_at_a_point`
-in the fast set, red without the cure. The rods themselves, in `sweep`'s
+in the fast set, red without the cure. `agreeing_ladder_members_fuzz::poisoned`
+holds each box to its members and its own `f64` witness. The rods themselves, in `sweep`'s
 `two_round_rods_that_cross`, take 5.6 s a union and are in the slow set.
