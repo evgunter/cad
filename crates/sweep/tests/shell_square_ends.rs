@@ -1057,7 +1057,7 @@ fn a_side_between_a_round_and_a_sharp_corner_opens() {
     .map(|(x, y, bulge)| (Point2::new(x * 1e-3, y * 1e-3), bulge));
     let body = finished("the bar", prism(outline.into(), 0.01, tol), tol);
     let side = on_plane(&body, (20., 10.), (1., 0.));
-    for t in [0.1, 1.0, 2.0] {
+    for t in [0.1_f64, 1.0, 2.0] {
         let off = |r: f64| (1.0 - PI / 4.0) * r * r;
         let whole = 400.0 - off(5.0);
         let hollow = (20.0 - 2.0 * t).powi(2) - off(5.0 - t);
