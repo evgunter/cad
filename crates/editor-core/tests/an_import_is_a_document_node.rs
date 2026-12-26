@@ -1,0 +1,543 @@
+//! **An imported body is a document node** (DESIGN `[import.document]`,
+//! `[import.revision]`): `Node::Import` holds the STEP file itself, its
+//! value is the file's one solid named by the file's own entities, and
+//! what reads the body reads one like any other.
+//!
+//! The files are committed exports of this kernel's: `cube.step`, and
+//! `notched.step`, whose entity numbers collide with the cube's.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use crate::fixture::{self, len};
+use editor_core::appearance::{Attr, Rgba8};
+use editor_core::names::imported::{CellOrigin, FaceOrigin, FaceSource, ImportedCell};
+use editor_core::names::{EntityKey, EntityRef};
+use editor_core::{
+    AuthoredNode, DocEdit, EditError, EntityKind, EvalOptions, Evaluation, FileId, FileIdBreak,
+    ImportFile, ImportUncertainty, Maintenance, Node, NodeErrorKind, Operand, PersistError,
+    ProfileDoc, RecipeNodeId, RoleSeg, SlotId, SnapshotError, StableName, Took, apply, load, save,
+};
+use geom_core::{Dual64, Interval, Tol};
+use step_import::StepImportError;
+
+const CUBE: &[u8] = include_bytes!("../../step-export/tests/fixtures/cube.step");
+const NOTCHED: &[u8] = include_bytes!("../../step-export/tests/fixtures/notched.step");
+const TWO_SOLIDS: &[u8] = include_bytes!("../../step-export/tests/fixtures/kiss_assembly.step");
+const WIREFRAME: &[u8] = include_bytes!("../../step-export/tests/fixtures/nurbs_wireframe.step");
+
+fn import(bytes: &[u8]) -> AuthoredNode {
+    Node::Import {
+        file: ImportFile::new(bytes),
+        uncertainty: ImportUncertainty::Declared,
+        id: None,
+    }
+}
+
+fn empty(name: &str) -> ProfileDoc {
+    ProfileDoc::empty_derived(name, Tol::witness())
+}
+
+fn edited(doc: &ProfileDoc, edit: &DocEdit<editor_core::ProfileProgram>) -> ProfileDoc {
+    apply(doc, edit, Tol::witness())
+        .expect("the edit applies")
+        .doc
+}
+
+fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
+    fixture::run(doc, &EvalOptions::default())
+}
+
+fn refusal(doc: &ProfileDoc, node: RecipeNodeId) -> NodeErrorKind {
+    let ev = eval(doc);
+    match fixture::own_failure(&ev, node) {
+        Some(e) => e.kind.clone(),
+        None => panic!("expected a refusal at {node:?}, got {:?}", ev.stand(node)),
+    }
+}
+
+fn file_id(doc: &ProfileDoc, node: RecipeNodeId) -> FileId {
+    doc.node(node)
+        .and_then(Node::import_file_id)
+        .expect("an import")
+        .expect("minted")
+}
+
+/// Every name of `node`'s table, of `kind`.
+fn names(ev: &Evaluation<f64>, node: RecipeNodeId, kind: EntityKind) -> Vec<StableName> {
+    ev.table_at(node)
+        .expect("a table")
+        .iter()
+        .filter(|(n, _)| n.kind == kind)
+        .map(|(n, _)| n.clone())
+        .collect()
+}
+
+fn said_cell(name: &StableName) -> &ImportedCell {
+    match name.path.as_slice() {
+        [RoleSeg::Imported(cell)] => cell,
+        other => panic!("an imported cell's name is one segment, got {other:?}"),
+    }
+}
+
+/// The name of the import's face stated by entity `#entity`.
+fn face(ev: &Evaluation<f64>, node: RecipeNodeId, entity: u64) -> StableName {
+    names(ev, node, EntityKind::Face)
+        .into_iter()
+        .find(|n| said_cell(n).of == CellOrigin::Face(FaceOrigin::Of(FaceSource::Stated(entity))))
+        .unwrap_or_else(|| panic!("#{entity} is a face of the file"))
+}
+
+/// The entity numbers a file states its faces by.
+fn stated_faces(bytes: &[u8]) -> Vec<u64> {
+    core::str::from_utf8(bytes)
+        .expect("text")
+        .lines()
+        .filter(|l| l.contains("ADVANCED_FACE"))
+        .map(|l| l[1..l.find(' ').unwrap()].parse().unwrap())
+        .collect()
+}
+
+/// A document of the cube imported, shelled open at one of its faces, and
+/// that face painted: the document, the import, the shell and the face.
+fn opened_cube() -> (ProfileDoc, RecipeNodeId, RecipeNodeId, StableName) {
+    opened_cube_in(empty("imported"))
+}
+
+/// [`opened_cube`] in `doc`.
+fn opened_cube_in(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, StableName) {
+    let (doc, node) = fixture::insert(doc, import(CUBE));
+    let top = face(&eval(&doc), node, stated_faces(CUBE)[0]);
+    let (doc, shell) = fixture::insert(
+        doc,
+        Node::Shell {
+            thickness: len(0.125),
+            open: Operand::select(Operand::output(node, 0), vec![top.clone()]),
+        },
+    );
+    let doc = edited(
+        &doc,
+        &DocEdit::SetAppearance {
+            body: doc.output(node, 0).unwrap(),
+            name: top.clone(),
+            attr: Attr::Color(Rgba8::opaque(200, 30, 30)),
+        },
+    );
+    (doc, node, shell, top)
+}
+
+fn faces_of(ev: &Evaluation<f64>, node: RecipeNodeId) -> usize {
+    let value = ev
+        .usable(node)
+        .unwrap_or_else(|_| panic!("{node:?}: {:?}", ev.node_error(node)));
+    let body = value.payload.output_body(0).expect("one body");
+    body.body().faces().count()
+}
+
+// ---- What it builds. ----
+
+/// **Each cell is named by the entity of the file that states it**, the
+/// value says how the file was read, and an operation takes a face by that
+/// name. Red if a cell has no name, or a name says another entity than
+/// the one that states it.
+#[test]
+fn an_imported_body_is_named_by_its_file_and_read_like_any_other() {
+    let (doc, node, shell, top) = opened_cube();
+    let ev = eval(&doc);
+    let value = ev.usable(node).ok().expect("the import evaluates");
+
+    let faces = names(&ev, node, EntityKind::Face);
+    let mut stated: Vec<u64> = faces
+        .iter()
+        .map(|n| match &said_cell(n).of {
+            CellOrigin::Face(FaceOrigin::Of(FaceSource::Stated(entity))) => *entity,
+            other => panic!("a cube's face is one the file states, got {other:?}"),
+        })
+        .collect();
+    stated.sort_unstable();
+    assert_eq!(stated, stated_faces(CUBE));
+    assert_eq!(names(&ev, node, EntityKind::Edge).len(), 12);
+    assert_eq!(names(&ev, node, EntityKind::Vertex).len(), 8);
+    let body = value.payload.output_body(0).unwrap().body();
+    let table = ev.table_at(node).unwrap();
+    for (key, _) in body.faces() {
+        let at = EntityRef {
+            body: 0,
+            key: EntityKey::Face(key),
+        };
+        assert_eq!(
+            said_cell(table.name_of(&at).unwrap()).file,
+            file_id(&doc, node)
+        );
+    }
+
+    let report = value.import.as_deref().expect("an import reports");
+    assert!((report.uncertainty - 1e-9).abs() < 1e-24);
+    let step_import::StepImport::Solid { normalizations, .. } =
+        step_import::import_step(CUBE, &Default::default(), Tol::witness()).expect("a cube")
+    else {
+        panic!("a cube is a solid")
+    };
+    assert_eq!(report.normalizations, normalizations);
+    assert_eq!(report.instance.solid, said_cell(&top).solid);
+
+    // Five walls outside, five in, and the rim: the shell opened the face
+    // the name says.
+    assert_eq!(faces_of(&ev, shell), 11);
+    assert!(ev.usable(shell).ok().unwrap().import.is_none());
+}
+
+/// **The document holds the file**: saved and loaded it is the same
+/// document, with the same bytes, and evaluates to the same names under
+/// the same content key. Red if the file or its id does not travel, or a
+/// key reads something a load does not restore.
+#[test]
+fn an_import_saves_loads_and_evaluates_alike() {
+    let (doc, node, shell, _) = opened_cube();
+    let text = save(&doc, Tol::witness()).expect("saves");
+    let back = load(&text, Tol::witness()).expect("loads");
+    assert_eq!(back, doc);
+    let Some(Node::Import { file, .. }) = back.node(node) else {
+        panic!("the import is there")
+    };
+    assert_eq!(file.bytes(), CUBE);
+    let (was, now) = (eval(&doc), eval(&back));
+    for at in [node, shell] {
+        let (was, now) = (was.usable(at).ok().unwrap(), now.usable(at).ok().unwrap());
+        assert_eq!(was.content_key, now.content_key);
+    }
+    assert_eq!(
+        was.table_at(shell).unwrap().iter().collect::<Vec<_>>(),
+        now.table_at(shell).unwrap().iter().collect::<Vec<_>>()
+    );
+}
+
+/// **Two imports of one file are two files**: neither's names are the
+/// other's. Red if the scope were the file's bytes.
+#[test]
+fn one_file_imported_twice_is_named_twice() {
+    let (doc, a) = fixture::insert(empty("twice"), import(CUBE));
+    let (doc, b) = fixture::insert(doc, import(CUBE));
+    assert_ne!(file_id(&doc, a), file_id(&doc, b));
+    let ev = eval(&doc);
+    let entity = stated_faces(CUBE)[0];
+    let (a, b) = (face(&ev, a, entity), face(&ev, b, entity));
+    assert_ne!(said_cell(&a).file, said_cell(&b).file);
+}
+
+// ---- What it refuses. ----
+
+/// **A file that does not read is a valid document whose import refuses**
+/// (`[recipe.doors]`): it inserts, saves and loads, byte for byte, and the
+/// refusal is the importer's own; and a file of no solid, or of several,
+/// refuses by how many it holds. Red if an edit or the load door judged
+/// the file.
+#[test]
+fn a_file_that_is_no_one_solid_is_a_document_whose_import_refuses() {
+    type Refused = fn(&NodeErrorKind) -> bool;
+    let undeclared = core::str::from_utf8(CUBE)
+        .unwrap()
+        .replace("GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#158))", "");
+    assert_ne!(undeclared.as_bytes(), CUBE, "the fixture declares one");
+    let rows: [(&str, &[u8], Refused); 5] = [
+        ("nothing", b"", |k| matches!(k, NodeErrorKind::Import(_))),
+        ("no UTF-8", b"ISO-10303-21;\n\xff\xfe", |k| {
+            matches!(k, NodeErrorKind::Import(_))
+        }),
+        ("no uncertainty", undeclared.as_bytes(), |k| {
+            matches!(k, NodeErrorKind::Import(e)
+                if matches!(**e, StepImportError::MissingUncertainty))
+        }),
+        ("a wireframe", WIREFRAME, |k| {
+            matches!(k, NodeErrorKind::ImportNotOneSolid { solids: 0 })
+        }),
+        ("two solids", TWO_SOLIDS, |k| {
+            matches!(k, NodeErrorKind::ImportNotOneSolid { solids: 2 })
+        }),
+    ];
+    for (what, bytes, refused) in rows {
+        let (doc, node) = fixture::insert(empty(what), import(bytes));
+        let back = load(&save(&doc, Tol::witness()).expect(what), Tol::witness()).expect(what);
+        let Some(Node::Import { file, .. }) = back.node(node) else {
+            panic!("{what}: the import is there")
+        };
+        assert_eq!(file.bytes(), bytes, "{what}");
+        let kind = refusal(&back, node);
+        assert!(refused(&kind), "{what}: {kind:?}");
+        // Another file is all the repair a reader needs.
+        let repaired = edited(
+            &back,
+            &DocEdit::ReplaceImportFile {
+                node,
+                file: ImportFile::new(CUBE),
+            },
+        );
+        assert_eq!(faces_of(&eval(&repaired), node), 6, "{what}");
+    }
+}
+
+/// **An import is built at `f64` alone**: a box or a dual refuses typed,
+/// so an analysis over an import says so rather than read one lane's body
+/// in another.
+#[test]
+fn the_other_scalars_refuse() {
+    let (doc, node) = fixture::insert(empty("lanes"), import(CUBE));
+    fn scalar<T: editor_core::test_support::AnyEvaluate>(
+        doc: &ProfileDoc,
+        node: RecipeNodeId,
+    ) -> NodeErrorKind {
+        let ev = crate::corpus::eval::<T>(doc);
+        fixture::own_failure(&ev, node)
+            .expect("no lane but f64's")
+            .kind
+            .clone()
+    }
+    assert!(matches!(
+        scalar::<Interval>(&doc, node),
+        NodeErrorKind::ImportLaneUnsupported { scalar: "interval" }
+    ));
+    assert!(matches!(
+        scalar::<Dual64>(&doc, node),
+        NodeErrorKind::ImportLaneUnsupported { scalar: "dual" }
+    ));
+}
+
+// ---- What its edits do. ----
+
+/// **A replaced file keeps no name** (`[import.revision]`): the file gets
+/// a new id, whether its entity numbers collide with the old file's or it
+/// is the same bytes; the selection and the paint that named the old one
+/// are reported and resolve to nothing; what reads the body still reads
+/// it, and how it is read is kept. Red if a number were read across files,
+/// or a stranded name went unsaid.
+#[test]
+fn a_replaced_file_keeps_no_name_and_reports_what_it_strands() {
+    let (doc, node, shell, top) = opened_cube();
+    let entity = stated_faces(CUBE)[0];
+    let doc = edited(
+        &doc,
+        &DocEdit::SetImportUncertainty {
+            node,
+            uncertainty: ImportUncertainty::Written(len(1e-7)),
+            fresh: Vec::new(),
+        },
+    );
+    let collides = stated_faces(NOTCHED).contains(&entity)
+        || core::str::from_utf8(NOTCHED)
+            .unwrap()
+            .contains(&format!("\n#{entity} = "));
+    assert!(collides, "the second file says #{entity} too");
+    for bytes in [NOTCHED, CUBE] {
+        let edit = DocEdit::ReplaceImportFile {
+            node,
+            file: ImportFile::new(bytes),
+        };
+        let applied = apply(&doc, &edit, Tol::witness()).expect("replaces");
+        assert_ne!(file_id(&applied.doc, node), file_id(&doc, node));
+        let mut took = Vec::new();
+        for m in &applied.maintenance {
+            match m {
+                Maintenance::StrandedSelection { name, took: t, .. } => {
+                    took.push(("selection", name.name().clone(), t.clone()));
+                }
+                Maintenance::StrandedAppearance { name, took: t, .. } => {
+                    took.push(("paint", name.name().clone(), t.clone()));
+                }
+                other => panic!("nothing else is reported, got {other:?}"),
+            }
+        }
+        assert_eq!(
+            took,
+            [
+                ("selection", top.clone(), Took::File),
+                ("paint", top.clone(), Took::File)
+            ]
+        );
+        let ev = eval(&applied.doc);
+        assert!(faces_of(&ev, node) >= 6, "the new file is read");
+        let kind = refusal(&applied.doc, shell);
+        assert!(
+            matches!(kind, NodeErrorKind::SelectResolve { .. }),
+            "the shell's face is no face of the new file: {kind:?}"
+        );
+        let Some(Node::Import { uncertainty, .. }) = applied.doc.node(node) else {
+            panic!("still an import")
+        };
+        assert!(matches!(uncertainty, ImportUncertainty::Written(_)));
+        // The document it leaves is one the load door admits.
+        let back =
+            load(&save(&applied.doc, Tol::witness()).unwrap(), Tol::witness()).expect("loads");
+        assert_eq!(back, applied.doc);
+
+        // A new choice of face repairs it.
+        let now = names(&ev, node, EntityKind::Face)[0].clone();
+        let repaired = edited(
+            &applied.doc,
+            &DocEdit::Rebind {
+                body: doc.output(node, 0),
+                from: top.clone(),
+                to: now,
+            },
+        );
+        assert!(faces_of(&eval(&repaired), shell) >= 11);
+    }
+}
+
+/// **A change of the reading keeps every name**: the file is the same one.
+/// A written distance is a slot, and the file's own comes back by the same
+/// edit. Red if the reading minted an id or reported a name.
+#[test]
+fn a_changed_reading_keeps_the_names() {
+    let (doc, node, shell, _) = opened_cube();
+    let read = |doc: &ProfileDoc| {
+        let ev = eval(doc);
+        assert_eq!(faces_of(&ev, shell), 11);
+        ev.usable(node)
+            .ok()
+            .unwrap()
+            .import
+            .as_ref()
+            .unwrap()
+            .uncertainty
+    };
+    let set = |doc: &ProfileDoc, uncertainty| {
+        let edit = DocEdit::SetImportUncertainty {
+            node,
+            uncertainty,
+            fresh: Vec::new(),
+        };
+        let applied = apply(doc, &edit, Tol::witness()).expect("sets");
+        assert!(
+            applied
+                .maintenance
+                .iter()
+                .all(|m| matches!(m, Maintenance::AnonymousVarRemoved { .. })),
+            "at most the old length goes: {:?}",
+            applied.maintenance
+        );
+        assert_eq!(file_id(&applied.doc, node), file_id(doc, node));
+        applied.doc
+    };
+    let written = set(&doc, ImportUncertainty::Written(len(1e-6)));
+    assert!((read(&written) - 1e-6).abs() < 1e-18);
+    let slotted = edited(
+        &written,
+        &DocEdit::SetParam {
+            node,
+            slot: SlotId::ImportUncertainty,
+            value: len(1e-7).into(),
+            fresh: Vec::new(),
+        },
+    );
+    assert!((read(&slotted) - 1e-7).abs() < 1e-18);
+    let declared = set(&slotted, ImportUncertainty::Declared);
+    assert!((read(&declared) - 1e-9).abs() < 1e-24);
+}
+
+/// **Each edit is an import's**, a written distance is a length, and a
+/// file's id is the document's to mint.
+#[test]
+fn the_edits_refuse_what_is_no_import() {
+    let (doc, node, shell, top) = opened_cube();
+    let refused = |edit| apply(&doc, &edit, Tol::witness()).expect_err("refuses");
+    let written = |node, by| DocEdit::SetImportUncertainty {
+        node,
+        uncertainty: ImportUncertainty::Written(by),
+        fresh: Vec::new(),
+    };
+    let replace = |node| DocEdit::ReplaceImportFile {
+        node,
+        file: ImportFile::new(CUBE),
+    };
+    for edit in [replace(shell), written(shell, len(1e-6))] {
+        let e = refused(edit);
+        assert!(
+            matches!(&e, EditError::ImportEditOnNonImport { node } if node.id() == shell),
+            "{e:?}"
+        );
+    }
+    let gone = RecipeNodeId::new(9, 9);
+    for edit in [replace(gone), written(gone, len(1e-6))] {
+        let e = refused(edit);
+        assert!(
+            matches!(&e, EditError::UnknownNode { id } if id.id() == gone),
+            "{e:?}"
+        );
+    }
+    let e = refused(written(node, fixture::ang(1.0)));
+    assert!(
+        matches!(e, EditError::SlotDimensionMismatch { .. }),
+        "{e:?}"
+    );
+    let e = refused(DocEdit::InsertNode {
+        node: Box::new(Node::Import {
+            file: ImportFile::new(CUBE),
+            uncertainty: ImportUncertainty::Declared,
+            id: Some(said_cell(&top).file),
+        }),
+        fresh: Vec::new(),
+    });
+    assert!(matches!(e, EditError::ImportFileIdSupplied { .. }), "{e:?}");
+}
+
+/// **The load door admits the ids the edits mint and no other**: a file
+/// with none, one the document never minted, and one that stands for two
+/// files each refuse.
+#[test]
+fn a_saved_files_id_is_one_the_document_minted() {
+    let (doc, a) = fixture::insert(empty("ids"), import(CUBE));
+    let (doc, b) = fixture::insert(doc, import(NOTCHED));
+    let text = save(&doc, Tol::witness()).expect("saves");
+    let spelled = |id| serde_json::to_string(&Some(file_id(&doc, id))).unwrap();
+    let (a, b) = (spelled(a), spelled(b));
+    let at = format!("\"id\": {b}");
+    assert_eq!(text.matches(&at).count(), 1, "the second import's own id");
+    let fault = |with: &str| match load(&text.replace(&at, with), Tol::witness()) {
+        Err(PersistError::Snapshot(SnapshotError::ImportFileId { fault, .. })) => fault,
+        other => panic!("the load door refuses the id, got {other:?}"),
+    };
+    assert_eq!(fault("\"id\": null"), FileIdBreak::Unminted);
+    assert!(matches!(
+        fault(&format!("\"id\": {a}")),
+        FileIdBreak::Repeated { .. }
+    ));
+    let stray = serde_json::to_string(&Some(FileId::new(7, 7))).unwrap();
+    assert!(matches!(
+        fault(&format!("\"id\": {stray}")),
+        FileIdBreak::NotMinted { .. }
+    ));
+}
+
+/// **An import cut into a part takes its file with it**: the part mints
+/// the file an id of its own, the names over it move with it, and the part
+/// builds. Red if a split left a name spelling the other document's file.
+#[test]
+fn a_split_carries_the_file_and_renames_its_cells() {
+    // A document's first edits mint the ids that the part's first do, so
+    // something stands before the import.
+    let (doc, _) = fixture::insert(empty("split"), import(NOTCHED));
+    let (doc, node, shell, top) = opened_cube_in(doc);
+    // The paint is on the import's body, which no placement places.
+    let doc = edited(
+        &doc,
+        &DocEdit::ClearAppearance {
+            body: doc.output(node, 0).unwrap(),
+            name: top,
+            kind: editor_core::appearance::AttrKind::Color,
+        },
+    );
+    let (doc, placed) = fixture::place(doc, shell);
+    let out = editor_core::split(
+        &doc,
+        &[node, shell, placed].into_iter().collect(),
+        editor_core::DocumentId::derive("imported-part"),
+        Tol::witness(),
+        None,
+        &editor_core::Stop::default(),
+    )
+    .unwrap_or_else(|e| panic!("splits: {e}"));
+    let (there, opened) = (out.node_map[&node], out.node_map[&shell]);
+    let was = file_id(&doc, node);
+    assert_eq!(out.file_map[&was], file_id(&out.part, there));
+    assert_ne!(out.file_map[&was], was);
+    assert_eq!(faces_of(&eval(&out.part), opened), 11);
+}
