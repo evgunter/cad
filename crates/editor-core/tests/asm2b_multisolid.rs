@@ -441,10 +441,9 @@ fn digest(ev: &Evaluation<f64>) -> u64 {
 /// bundle's constraints, and every id and name drawn after them, moved;
 /// the volume bits and the solid count held.
 ///
-/// D′3 moved the digest alone: an instance's copy carries its part's
-/// names verbatim, with no layer naming the instance, and the document's product
-/// is a `⊔` of its two copies, a node the ids after it count; the
-/// volume bits and the solid count held.
+/// D′3 moved the digest alone: the document's product is a `⊔` of its two
+/// copies, a node the ids after it count; the volume bits and the solid
+/// count held. So did an instance's mark on every name of its copy.
 ///
 /// The digest is pinned per ε: a document's tolerance is part of what
 /// its ids are minted from, so each eps row mints its own (the
@@ -453,9 +452,9 @@ fn digest(ev: &Evaluation<f64>) -> u64 {
 // it mints (VARIABLES VR4): one more minted variable per placement moves
 // every id the digest feeds; the volume did not move.
 const SINGLE_SOLID_NAMES_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 17_883_205_110_766_293_039),
-    ("1e-6", 9_077_399_503_172_850_497),
-    ("least", 17_228_918_796_442_647_451),
+    ("1e-9", 1_830_181_982_501_775_191),
+    ("1e-6", 11_619_334_037_537_528_723),
+    ("least", 5_837_656_434_274_890_283),
 ];
 const SINGLE_SOLID_VOLUME_BITS: u64 = 4_611_686_018_427_387_904; // 2.0
 

@@ -828,9 +828,9 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// row's old pin holds, and every solved pose, placement and fault is
 /// unchanged.
 const PINNED_CORPUS_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 0x314d_94cb_7971_0518),
-    ("1e-6", 0x3564_247a_c5d0_7acc),
-    ("least", 0x506a_921e_17ae_7c11),
+    ("1e-9", 0xc678_f8c2_ead8_42db),
+    ("1e-6", 0x4819_8254_1189_cfde),
+    ("least", 0x27c5_3989_8087_2cf1),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
@@ -949,6 +949,12 @@ fn each_seat_stands_on_what_it_is_seated_on() {
 /// evaluations' own feed at 1e-9: with the ids stripped, every line is
 /// the same. An evaluation's digest moves too, since it ranks ids of one
 /// ordinal by their digests.
+///
+/// RE-PINNED when an instance came to mark every name of its copy: the
+/// marks are fed, and an edit that writes one moves the ids after it. All
+/// that the digest feeds, the evaluations' own feed too, was dumped on both
+/// sides at the three ε: with the ids and the marks stripped, every line is
+/// the same.
 ///
 /// In the slow set: the key-free evaluation digest reads every cell of
 /// every body the corpus builds (2.8 s on the hosted gate).
