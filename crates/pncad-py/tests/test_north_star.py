@@ -43,6 +43,7 @@ from pncad import (
     LoftMatch,
     Node,
     Open,
+    VarDecl,
     VarName,
     Pose2Def,
     PoseDef,
