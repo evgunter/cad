@@ -451,7 +451,13 @@ impl Rat {
         }
         let bound = coeff_bound();
         if bound > COEFF_BITS {
-            super::form::spend(1 + (num.bits() / 64) * (den.bits() / 64));
+            // The dear step is the gcd below, of the two halves.
+            let gcd = (num.bits() / 64) * (den.bits() / 64);
+            super::form::spend(1 + gcd);
+            if gcd > 0 && super::form::spent_out() {
+                super::form::refused(super::form::Refusal::Budget);
+                return None;
+            }
         }
         let (num, den) = if den.is_negative() {
             (num.neg(), den.neg())

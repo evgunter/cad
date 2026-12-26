@@ -1436,6 +1436,9 @@ fn settle_gcd(num: &Poly, k: &Poly, budget: SymBudget) -> Option<Poly> {
                     spent,
                 },
             };
+            if spent_out() {
+                return None;
+            }
             SETTLE_GCDS.with(|m| {
                 let mut m = m.borrow_mut();
                 if m.len() >= SETTLE_GCDS_CAP {
@@ -1721,11 +1724,40 @@ impl Mark {
     }
 }
 
+std::thread_local! {
+    /// The count of [`Mark::spent`] past which the open [`Allowance`] is out.
+    static ALLOWED: Cell<u64> = const { Cell::new(u64::MAX) };
+}
+
+/// **The work one ask may come to at a wider ring**, open while this lives.
+/// Past it no coefficient that costs is made ([`spent_out`]), so whatever was
+/// being built is half done: its caller answers nothing with it, and no memo
+/// keeps it.
+pub(super) struct Allowance(u64);
+
+impl Allowance {
+    /// Allows `units` more from now.
+    pub(super) fn of(units: u64) -> Self {
+        Self(ALLOWED.replace(Mark::now().spent.saturating_add(units)))
+    }
+}
+
+impl Drop for Allowance {
+    fn drop(&mut self) {
+        ALLOWED.set(self.0);
+    }
+}
+
+/// Whether the open [`Allowance`] is out. `false` where none is open.
+pub(super) fn spent_out() -> bool {
+    NOTED.get().spent > ALLOWED.get()
+}
+
 /// Counts `units` of coefficient work done at a wider ring.
 pub(super) fn spend(units: u64) {
     if units > 0 {
         let mut noted = NOTED.get();
-        noted.spent = noted.spent.wrapping_add(units);
+        noted.spent = noted.spent.saturating_add(units);
         NOTED.set(noted);
     }
 }

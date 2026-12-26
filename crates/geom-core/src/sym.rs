@@ -2596,6 +2596,12 @@ struct NodeOverBrackets {
     /// [`OverBrackets::lost_early`]'s twin for the first door walk,
     /// cleared with `forms_door`.
     lost_door: IdMap<form::Lost>,
+    /// **What each node that the ring attempt built came to**
+    /// ([`form::Since::spent`]), on its early walk and on its door's: what
+    /// an ask over the node counts ([`RING_WORK`]), whichever ask built it.
+    ring_early: IdMap<u64>,
+    /// `ring_early`'s twin for the door walk, cleared with `forms_door`.
+    ring_door: IdMap<u64>,
     /// **The retry attempts' memos, one entry per attempt beyond the
     /// first** ([`SymRetry`]). An attempt's forms are built under its
     /// own rules or ring bound and are never read into the first
@@ -2947,6 +2953,7 @@ impl Session {
         self.node.registry.insert(a, b);
         self.node.node_forms.forms_door.clear();
         self.node.node_forms.lost_door.clear();
+        self.node.node_forms.ring_door.clear();
         for r in &mut self.node.node_forms.retries {
             r.door.clear();
         }
@@ -4435,6 +4442,7 @@ fn form_in(
 ) -> Arc<Form> {
     let (early, registry) = (kind != WalkKind::Plain, kind == WalkKind::Door);
     let first = pass == Pass::First;
+    let wider = pass == Pass::Wider;
     // The walk [`early_form`] runs: the one whose freezes
     // [`froze_on_its_budget`] reads the cause of.
     let notes_causes = first && kind == WalkKind::Early;
@@ -4472,9 +4480,29 @@ fn form_in(
             d.publish_form(id, form, froze);
         }
     };
+    // The nodes this ask has counted ([`RING_WORK`]), on a ring attempt.
+    let mut counted = IdSet::default();
     let mut stack = vec![(root, false)];
     while let Some((id, expanded)) = stack.pop() {
+        if wider && form::spent_out() {
+            return frozen(sess, root);
+        }
         if memo.contains_key(&id) {
+            // A node that this attempt built, for whichever ask, is counted
+            // with all that it stands on. A first form has no entry: it
+            // came to nothing here.
+            if wider
+                && let Some(work) = sess.ring_work(kind).get(&id).copied()
+                && counted.insert(id, ()).is_none()
+            {
+                form::spend(work);
+                let to = if registry { sess.alias(id) } else { id };
+                if to != id {
+                    stack.push((to, false));
+                } else if let Some(node) = sess.node_of(id) {
+                    stack.extend(node.kids().iter().map(|k| (*k, false)));
+                }
+            }
             continue;
         }
         // **A form the bound did not stop is the first attempt's own**:
@@ -4482,7 +4510,7 @@ fn form_in(
         // bit. Past this attempt's own terms it is built here instead, as
         // any other: whole, it would freeze what stands over it, where
         // frozen itself it is one indeterminate wherever it stands.
-        if let Pass::Wider(_) = pass
+        if wider
             && !sess.lost_at(kind, id).stopped
             && let Some(f) = sess.first_form(kind, id)
             && within(sess.budget, &f)
@@ -4502,6 +4530,11 @@ fn form_in(
                 if let Some(f) = memo.get(&to).cloned() {
                     if first {
                         sess.note_lost(kind, id, sess.lost_at(kind, to));
+                    }
+                    if wider {
+                        sess.ring_built(kind, id, 0);
+                        // It is counted with what it stands for.
+                        stack.push((id, false));
                     }
                     memo.insert(id, f);
                 } else {
@@ -4541,7 +4574,7 @@ fn form_in(
                 .kids()
                 .iter()
                 .copied()
-                .filter(|k| !memo.contains_key(k))
+                .filter(|k| !memo.contains_key(k) || (wider && !counted.contains_key(k)))
                 .collect();
             if !pending.is_empty() {
                 stack.push((id, true));
@@ -4564,15 +4597,12 @@ fn form_in(
             } else {
                 note(id, &f, false);
             }
+            if wider {
+                sess.ring_built(kind, id, 0);
+                counted.insert(id, ());
+            }
             memo.insert(id, f);
             continue;
-        }
-        if let Pass::Wider(start) = pass
-            && start.since().spent > RING_WORK
-        {
-            let f = frozen(sess, root);
-            memo.insert(root, Arc::clone(&f));
-            return f;
         }
         let empty = Form::zero();
         let fa = if arity >= 1 {
@@ -4679,6 +4709,14 @@ fn form_in(
                     .fold(before.lost(), |lost, k| lost.or(sess.lost_at(kind, *k)));
                 sess.note_lost(kind, id, lost);
             }
+            if wider {
+                // Given up inside the node: what it holds is half done.
+                if form::spent_out() {
+                    return frozen(sess, root);
+                }
+                sess.ring_built(kind, id, before.since().spent);
+                counted.insert(id, ());
+            }
             let made = combined.filter(|f| within(budget, f));
             #[cfg(feature = "sym-profile-testing")]
             profile::record_node(
@@ -4706,6 +4744,9 @@ fn form_in(
             note(id, &f, froze);
         }
         memo.insert(id, f);
+    }
+    if wider && form::spent_out() {
+        return frozen(sess, root);
     }
     memo.get(&root)
         .cloned()
@@ -4830,7 +4871,7 @@ fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
         absent.retain(|a| *a != id);
         mint_atom(sess, id, true, || info);
     }
-    if sess.reductions_held < REDUCTION_FORMS {
+    if sess.reductions_held < REDUCTION_FORMS && !form::spent_out() {
         absent.sort_unstable();
         absent.dedup();
         sess.reductions.entry(key).or_default().push(Reduction {
@@ -4927,17 +4968,17 @@ enum Pass {
     Anew,
     /// A retry under the first attempt's rules at a wider ring: it takes
     /// the first attempt's form of each node that the bound did not stop, and
-    /// gives its root up past [`RING_WORK`], counted from the mark it holds.
-    Wider(form::Mark),
+    /// gives its root up past [`RING_WORK`].
+    Wider,
 }
 
 impl Pass {
-    /// The pass of a retry's walk that starts now at the ring bound `bits`.
+    /// The pass of a retry's walk at the ring bound `bits`.
     /// Only the ring's own attempt is at a wider one, under the first
     /// attempt's rules ([`SymRetry::attempts`]).
     fn retry_at(bits: u64) -> Self {
         if bits > rational::COEFF_BITS {
-            Self::Wider(form::Mark::now())
+            Self::Wider
         } else {
             Self::Anew
         }
@@ -4993,6 +5034,20 @@ impl Session {
         };
         let at = held.entry(id).or_default();
         *at = at.or(lost);
+    }
+
+    /// What each node that the ring attempt's walk of `kind` built came to.
+    /// The plain walk is never retried, and reads the early walk's.
+    fn ring_work(&mut self, kind: WalkKind) -> &mut IdMap<u64> {
+        match kind {
+            WalkKind::Plain | WalkKind::Early => &mut self.node.node_forms.ring_early,
+            WalkKind::Door => &mut self.node.node_forms.ring_door,
+        }
+    }
+
+    /// Notes that the ring attempt's walk of `kind` built `id`, for `work`.
+    fn ring_built(&mut self, kind: WalkKind, id: SymId, work: u64) {
+        self.ring_work(kind).insert(id, work);
     }
 
     /// The first attempt's form of `id` on the walk of `kind`.
@@ -5076,7 +5131,21 @@ fn attempt_budget(budget: SymBudget, bits: u64) -> SymBudget {
     }
 }
 
-const RING_WORK: u64 = 1 << 20;
+/// **The most work that one ask may be to the ring attempt**, whatever its
+/// form: past it the attempt answers nothing, as it answers nothing for a
+/// root past its terms, and the ask stays as the first attempt left it.
+///
+/// What an ask comes to is the work of every node it stands on that the
+/// attempt built ([`form::spend`]), each once, over both its walks. It counts
+/// a node that an earlier ask built, and an answer that a memo held, as if it
+/// were built for this one. So whether an ask is answered turns on the ask
+/// alone, and not on what was asked before it. It stops at the coefficient
+/// that passes the bound: one product may be many times the bound.
+///
+/// The number is today's means, about twice the dearest proof found
+/// (`editor_core::drive::DEFAULT_SYM_RETRY`).
+// work-bound: construction — a root whose work is past it is frozen; the symbolic question reads it, and what it leaves unproved is built by its other spelling
+const RING_WORK: u64 = 1 << 21;
 
 /// **The one walk door**: `kind`'s form of `root` on `attempt` (0 the
 /// first, `k` the `k`th retry), under `rules` at the ring bound `bits`,
@@ -5129,7 +5198,8 @@ fn walk(
             form_in(sess, memo, root, kind, Pass::retry_at(bits))
         })
     };
-    let out = if kind != WalkKind::Plain && rules.angle_sum {
+    let wider = bits > rational::COEFF_BITS;
+    let out = if kind != WalkKind::Plain && rules.angle_sum && !(wider && form::spent_out()) {
         let before = form::Mark::now();
         let out = turn::settle(&out, sess).map_or(out, Arc::new);
         if first {
@@ -5142,6 +5212,9 @@ fn walk(
                     short: false,
                 },
             );
+        }
+        if wider && form::spent_out() {
+            return Arc::new(Form::poly(Poly::indet(root.bits())));
         }
         out
     } else {
@@ -5492,9 +5565,13 @@ fn rungs(
     // first attempt's, so where nothing was stopped it would build the
     // same forms again.
     let wider = attempt > 0 && bits > rational::COEFF_BITS;
-    let asks = |lost: form::Lost| !wider || lost.stopped;
+    // The one ask is counted over both its walks, and one past
+    // [`RING_WORK`] is asked no more.
+    let _allowed = wider.then(|| form::Allowance::of(RING_WORK));
+    let asks =
+        |sess: &Session, kind| !wider || (sess.lost_at(kind, id).stopped && !form::spent_out());
     if rules.early
-        && asks(sess.lost_at(WalkKind::Early, id))
+        && asks(sess, WalkKind::Early)
         && walk(sess, id, WalkKind::Early, attempt, (rules, bits)).is_zero()
     {
         return Some(Rung::Early);
@@ -5524,7 +5601,7 @@ fn rungs(
         && rules.registered
         && rules.early
         && !sess.node.registry.is_empty()
-        && asks(sess.lost_at(WalkKind::Door, id))
+        && asks(sess, WalkKind::Door)
         && walk(sess, id, WalkKind::Door, attempt, (rules, bits)).is_zero()
     {
         return Some(Rung::Door);
@@ -6728,6 +6805,80 @@ mod tests {
             let proof = discharge_in(sum.node(), Path::Decision);
             assert!(matches!(proof, Some((_, 1..))), "{proof:?}");
         });
+    }
+
+    /// A linear form in `x` and `y` of coefficients with a numerator and a
+    /// denominator of 53 bits, raised to `n` two ways, `a` and `n − a`
+    /// against a chain: past the ring's bound from the power 5, and dearer
+    /// to the ring attempt as `n` rises.
+    fn dear_two_ways(n: usize, a: usize) -> Sym<f64> {
+        let q = |v: f64| Sym::<f64>::from_f64(v) / Sym::from_f64(1.0 / 3.0);
+        let u = || q(0.7) + q(0.9) * p("x", 0.5) + q(1.1) * p("y", 0.5);
+        let chain = |k: usize| (1..k).fold(u(), |acc, _| acc * u());
+        chain(n) - chain(a) * chain(n - a)
+    }
+
+    /// Whether `m` is proved, and what the ask came to at the wider ring
+    /// ([`RING_WORK`]).
+    fn asked(m: Sym<f64>) -> (bool, u64) {
+        let before = form::Mark::now();
+        let proof = discharge_in(m.node(), Path::Decision);
+        (proof.is_some(), before.since().spent)
+    }
+
+    /// **An ask comes to what the work it stands on comes to, whoever built
+    /// it**: the same alone, asked again, and after an ask that built half of
+    /// it. An ask that the early walk leaves open counts the door's walk too.
+    /// Red with a node that the memo holds not counted, and with the count
+    /// begun again at the door.
+    #[test]
+    fn a_reused_form_is_counted_to_every_ask_over_it() {
+        let work = |powers: &[usize]| {
+            at_the_drives_dials(|| {
+                let ask = |n| {
+                    let m = dear_two_ways(n, n / 2) + p("x", 0.5);
+                    let (proved, work) = asked(m);
+                    assert!(!proved);
+                    work
+                };
+                powers.iter().map(|&n| ask(n)).collect::<Vec<_>>()
+            })
+        };
+        let (six, eight) = (work(&[6])[0], work(&[8])[0]);
+        assert!(0 < six && six < eight, "{six}, {eight}");
+        assert_eq!(work(&[8, 6, 8, 6]), [eight, six, eight, six]);
+        let both = at_the_drives_dials(|| {
+            let (x, y) = (p("x", 0.5), p("y", 0.5));
+            let (one, other) = ((x * y).node(), (y * x).node());
+            SESSION.with(|s| {
+                let mut s = s.borrow_mut();
+                s.as_mut().unwrap().record_identity(one, other);
+            });
+            let m = dear_two_ways(8, 4) + x;
+            asked(m)
+        });
+        assert_eq!(both, (false, 2 * eight), "the early walk's and the door's");
+    }
+
+    /// **Past [`RING_WORK`] an ask is answered nothing, in either order**: of
+    /// two that share most of their work, the one within it is proved and the
+    /// one past it is not, whichever comes first and however often. Red with
+    /// the work of a form that an earlier ask built not counted.
+    #[test]
+    fn an_ask_past_the_rings_work_is_open_in_either_order() {
+        for first_past in [false, true] {
+            at_the_drives_dials(|| {
+                for past in [first_past, !first_past, true] {
+                    let n = if past { 16 } else { 15 };
+                    let (proved, work) = asked(dear_two_ways(n, n / 2));
+                    assert_eq!(work > RING_WORK, past, "the power {n}: {work}");
+                    assert_eq!(proved, !past, "the power {n}");
+                    // It stops at the coefficient that passes the bound, and
+                    // not at the end of the product that holds it.
+                    assert!(work < RING_WORK + 1_000, "the power {n}: {work}");
+                }
+            });
+        }
     }
 
     /// **An attempt's dearest product costs what the first attempt's

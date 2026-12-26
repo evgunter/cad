@@ -373,6 +373,9 @@ fn closed_forms(arg: &Form, sess: &mut Session) -> Option<Rc<Closed>> {
     }
     let before = super::form::Mark::now();
     let built = build_closed_forms(arg, sess).map(Rc::new);
+    if super::form::spent_out() {
+        return None;
+    }
     sess.trig_closed.entry(key).or_default().push(Held {
         rules,
         bits,

@@ -135,3 +135,68 @@ fn a_form_the_bound_did_not_stop_is_the_same_at_a_wider_ring() {
     }
     println!("{read} forms read");
 }
+
+/// **What an ask comes to at the wider ring turns on the ask alone**
+/// ([`RING_WORK`]): the same in a session of its own, after another ask and
+/// asked again, on drawn expressions, with a registered identity for the
+/// door's walk. Red with a memo of the walk, of a gcd, of the closed forms or
+/// of the per-node reduction that keeps silent about what its answer cost.
+#[test]
+fn an_ask_comes_to_the_same_work_in_any_order() {
+    let mut rng = fuzz::start("ring work: an ask comes to the same in any order");
+    let ring = SymRetry {
+        bits: Some(1024),
+        ..SymRetry::none()
+    };
+    let budget = SymBudget {
+        max_terms: 1024,
+        max_degree: 128,
+    };
+    let mut dear = 0;
+    for case in 0..fuzz::scaled(40) {
+        let seed = rng.next_u64();
+        let works = |order: &[usize]| {
+            // The same draws each time: the asks are the same nodes.
+            let mut rng = Rng::from_seed(seed);
+            with_session_retry(budget, SymRules::shipped(), ring, || {
+                let mut made: Vec<S> = ["x", "y"]
+                    .map(|name| {
+                        let (lo, hi) = (0.5 - 1e-3, 0.5 + 1e-3);
+                        let symbol = ParamSymbol::new(test_utils::symbol_id(name));
+                        S::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi)
+                    })
+                    .to_vec();
+                let third = || S::from_f64(1.0 / 3.0);
+                made.push(third() / S::from_f64(0.7));
+                for _ in 0..4 {
+                    let next = draw(&mut rng, &made, 2);
+                    made.push(next);
+                }
+                let (a, b) = (made[rng.below(made.len())], made[rng.below(made.len())]);
+                let (one, other) = (a * b, b * a);
+                SESSION.with(|s| {
+                    let mut s = s.borrow_mut();
+                    s.as_mut()
+                        .unwrap()
+                        .record_identity(one.node(), other.node());
+                });
+                let asks = [draw(&mut rng, &made, 3), one - draw(&mut rng, &made, 3)];
+                let ask = |i: &usize| {
+                    let before = form::Mark::now();
+                    let _ = discharge_in(asks[*i].node(), Path::Decision);
+                    // Past the bound it stops counting where it stands.
+                    before.since().spent.min(RING_WORK + 1)
+                };
+                order.iter().map(ask).collect::<Vec<_>>()
+            })
+            .0
+        };
+        let (a, b) = (works(&[0])[0], works(&[1])[0]);
+        dear += usize::from(a > 0) + usize::from(b > 0);
+        for order in [&[0, 1, 0], &[1, 0, 1]] {
+            let alone: Vec<u64> = order.iter().map(|i| [a, b][*i]).collect();
+            assert_eq!(works(order), alone, "case {case}; {}", fuzz::replay());
+        }
+    }
+    println!("{dear} asks came to work at the wider ring");
+}
