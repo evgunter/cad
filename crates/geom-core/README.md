@@ -494,6 +494,8 @@ the cells it cuts:
   which the window's end overlaps its start is read at both ends, and
   whether that is sound is not shown
   ([row](../../work/embedchart/a-line-in-a-full-turn-windows-strip-is-read-at-both-ends.md));
+- the touch of a cell read as empty allows a few roundings (`vacuous`;
+  [row](../../work/embedchart/the-vacuous-touch-keeps-few-ulps-past-a-cells-side.md));
 - the ask of an edge's cover allows a few roundings at each end
   (`inward`; [row](../../work/embedchart/the-covers-want-is-taken-few-ulps-in-at-each-end.md));
 - a line in a sphere's re-posed chart is a hull, and is read as the side

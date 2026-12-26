@@ -132,7 +132,10 @@
 //!   cell that ends inside one at its near bound ([`line_cut`]). A cell
 //!   whose far side the line's whole enclosure lies at or past, off the
 //!   face side, lies outside it. An empty cell is touched by every value of
-//!   a line, or by one of a [`ThinLine`]. In a pose ([`present_posed`]) a
+//!   a line, or by one of a [`ThinLine`], the cell's side taken
+//!   [`few_ulps`] out
+//!   (`work/embedchart/the-vacuous-touch-keeps-few-ulps-past-a-cells-side.md`).
+//!   In a pose ([`present_posed`]) a
 //!   line is a hull of its edge's lift's values, not one value's enclosure,
 //!   and is read by the same rule
 //!   (`work/embedchart/a-posed-line-is-read-as-past-a-cell-where-any-point-of-its-hull-is.md`);
@@ -5140,8 +5143,9 @@ pub(crate) fn whole_turn(lo: f64, hi: f64) -> bool {
 const PIECES: usize = 64;
 
 /// **A few ulps of `x`**, never less than a few of 1: the slack the
-/// cover's want reads a cell's side with ([`inward`]), where an edge's end
-/// placed by whole turns, or read as its joint's enclosure, can pass a side the walk cut at another reading of the same value by
+/// vacuous touch and the cover's want read a cell's side with
+/// ([`vacuous`], [`inward`]), where a line placed by whole turns, or an
+/// edge's end read as its joint's enclosure, can pass a side the walk cut at another reading of the same value by
 /// a rounding. Every reading that grants it as a slack is an ε concession
 /// and says so where it does (the module docs list them). [`hair`] uses it
 /// otherwise: it widens a point's range by it into a box that still holds
@@ -8993,8 +8997,9 @@ fn placed(
 /// A line touches where every value of it does, or where some value does
 /// and it is no wider than a joint ([`ThinLine`]): the face that came back
 /// between the line's value and the cell would do so within that joint's
-/// width. **That is an ε concession**: such a face goes unread. A line no
-/// value of which reaches the cell says nothing, however near it is.
+/// width. A line within [`few_ulps`] of the cell's side touches it, as a line
+/// placed by whole turns is rounded. **Both are ε concessions**: a face that
+/// truly comes back in a gap that narrow goes unread.
 ///
 /// **The touching line's edges run on past the corners they end at**
 /// ([`run_on`]): an edge that ends at a vertex it shares, by key, with a
@@ -9020,11 +9025,15 @@ fn vacuous(
     outside.iter().any(|&(side, line, ei)| {
         let (lo, hi) = side.axis().of(rect);
         // Touched by every value of the line, or by one of a line no wider
-        // than a joint.
+        // than a joint. The cell's side is taken `few_ulps` out, the one
+        // allowance the touch makes; the row that removes it is
+        // `work/embedchart/the-vacuous-touch-keeps-few-ulps-past-a-cells-side.md`.
         let along = side.axis().other().of(rect);
         let (near, far) = if side.low() {
+            let hi = hi + few_ulps(hi);
             (certified_lo(line) <= hi, certified_hi(line) <= hi)
         } else {
+            let lo = lo - few_ulps(lo);
             (certified_hi(line) >= lo, certified_lo(line) >= lo)
         };
         let touches =
@@ -31987,10 +31996,11 @@ mod presentation_rows {
 
     /// **A line touches a cell by every value of it, or by one where it is no
     /// wider than a joint** ([`vacuous`]): the L-shape's notch, its two lines
-    /// a tenth, a thousandth and a millionth wide away from it, stored and
+    /// a tenth, a thousandth, `1000ε` and `4.1ε` wide away from it, stored and
     /// posed, against `3.9ε` wide and against no width. A line off the cell by
-    /// an ulp touches it nowhere. Red if a wide line touches by its near
-    /// bound, or if any gap does.
+    /// an ulp touches it, by the allowance, and by `1e-13` nowhere; one wholly past the cell's side touches it
+    /// however wide. Red if a wide line touches by its near bound, if any gap
+    /// does, or if the line's every value is not enough.
     #[test]
     fn a_line_touches_a_cell_by_every_value_or_a_joints_width() {
         let notch = ((1.0, 2.0), (0.5, 1.0));
@@ -32001,12 +32011,14 @@ mod presentation_rows {
             vacuous(&b, &floor(), notch, &outside, &[], band())
         };
         for posed in [false, true] {
-            for w in [0.1, 1e-3, 1e-6, 4.1 * band().zero()] {
+            for w in [0.1, 1e-3, 1e3 * band().zero(), 4.1 * band().zero()] {
                 assert!(!read(posed, w, |x| x), "posed {posed}, {w:e} wide");
             }
+            assert!(read(posed, 0.1, |x| x + 0.1), "posed {posed}, all past");
             for w in [3.9 * band().zero(), 0.0] {
                 assert!(read(posed, w, |x| x), "posed {posed}, {w:e} wide");
-                assert!(!read(posed, w, f64::next_down), "posed {posed}, an ulp off");
+                assert!(read(posed, w, f64::next_down), "posed {posed}, an ulp off");
+                assert!(!read(posed, w, |x| x - 1e-13), "posed {posed}, 1e-13 off");
             }
         }
     }
@@ -69905,7 +69917,7 @@ mod presentation_rows {
         for (d, conceded) in [
             (1.9 * eps, true),
             (2.1 * eps, false),
-            (1e-6, false),
+            (1e3 * eps, false),
             (1e-3, false),
         ] {
             let inside = open(d, (0.5 - d, 0.5 + d / 2.0));
@@ -69991,7 +70003,7 @@ mod presentation_rows {
     /// enclosure** ([`CornerAt::of_lines`]): the vertex is at the ruling's
     /// low bound and the cell runs to its high one, so a corner put there is
     /// `2d` from the vertex, the plane is within ε of it by its lean alone,
-    /// and the faces cross all along the cell. With the ruling `±5ε`, `±1e-6`
+    /// and the faces cross all along the cell. With the ruling `±5ε`, `±1000ε`
     /// and `±1e-3`, the parallel exact; and with both lines wide, `±5ε` by
     /// `±1.2ε`, the cell inside both. Inside a joint, `±0.5ε`, the crossing is
     /// the joint's own. Red if a corner is named with no width asked.
@@ -70007,7 +70019,7 @@ mod presentation_rows {
         };
         let below = (0.49, 0.5);
         assert!(certified((0.5 * eps, 0.0), below), "inside a joint");
-        for d in [5.0 * eps, 1e-6, 1e-3] {
+        for d in [5.0 * eps, 1e3 * eps, 1e-3] {
             assert!(!certified((d, 0.0), below), "±{d:e}");
         }
         let w = 1.2 * eps;

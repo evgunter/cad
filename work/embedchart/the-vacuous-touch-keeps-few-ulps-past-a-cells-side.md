@@ -2,9 +2,8 @@
 id: the-vacuous-touch-keeps-few-ulps-past-a-cells-side
 kind: issue
 title: vacuous reads a line within few_ulps past a cell's side as touching it, a slack the corner readings keep
-status: closed
+status: open
 opened: 2026-12-19
-closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -22,21 +21,24 @@ the cell where its near bound (a pose's far bound) lies within
 its enclosure holds the side. The corner-readings prototype kept this
 slack (`SLACK2`) with the cover's, and the landing reading keeps it.
 
-A stored line is read here by its NEAR bound alone, so one enclosed wider
-than the slack touches the cell though its value may lie farther off by the
-enclosure's width. The README's reading of a cell every value of a line is
-past ("holds none of the face") grants that; what it leaves out is another
-line of the face between the two, closer to the first than its enclosure is
-wide. No body with one is known. The width is not asked.
+How wide the line itself is, is asked since 2026-12-26: a line touches by
+every value of it, or by one value where it is no wider in metres than a joint
+concedes (`injective::joint::ThinLine`). Until then a stored line touched by its
+near bound at any width. What is left is the few ulps.
+
+## A body that needs them
+
+With the few ulps taken off and nothing else changed, one body of the
+suites is lost: `a_reflex_corner_on_a_cells_side`'s
+`the_notched_half_donut_is_embedded_at_f64`, mirrored across a generic plane,
+at ε `1.37e-12`. It runs out of pairs (65,536) between faces `4v1` and
+`9v5`; with them it holds in under 5 s. At `f64` a line and a cell's cut are
+points, so where they are two readings of one value they can stand a rounding
+apart, with no enclosure to hold the difference. At the default ε the fast
+sets and the 245 slow rows of the two crates pass without the few ulps.
 
 ## What closes it
 
-The vacuous reading's touch read three ways, with every row the
-prototype's `SLACK2` turned green still green.
-
-## How it closed
-
-`vacuous` asks the line's bounds against the cell's exact side: a line
-touches where every value of it does, or where one value does and the line is
-no wider in metres than a joint concedes (`injective::joint::ThinLine`). The
-`few_ulps` is gone from it, and a pose's line is read by the same rule.
+The vacuous reading's touch read against the cell's exact side, with that body
+still embedded: the cell cut at the line's own value, or the line placed
+once and read there by every reader.
