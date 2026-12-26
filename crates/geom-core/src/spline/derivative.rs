@@ -3125,11 +3125,12 @@ mod tests {
             super::CellAxis::Span(span, &held),
             super::CellAxis::Span(span, &held),
         );
+        let with_area = true;
         let (counts, pieces) = super::cell_second_quotients(
             axes,
             super::CellBlock::Homogeneous { a: &a, w: &w },
             (16, 16),
-            true,
+            with_area,
         )
         .expect("a degree-15 second order");
         assert_eq!(counts, (16, 16), "the pieces per axis");

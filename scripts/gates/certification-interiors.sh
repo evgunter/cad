@@ -127,7 +127,6 @@ CERT_FILES=(
   crates/geom-brep/src/ssi/four.rs
   crates/geom-core/src/spline/blossom.rs
   crates/geom-core/src/spline/net.rs
-  crates/mesh/src/nurbs_cert.rs
 )
 
 # How a holder is spelled: a lane trait applied, or the policy's lane.

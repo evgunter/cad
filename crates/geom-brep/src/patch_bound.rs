@@ -39,10 +39,13 @@
 //! A RATIONAL patch's partials are quotients with polynomial
 //! numerators — `S_u = Ã_u/W²` and `S_u × S_v = M̃/W³` at the first
 //! order, `S_uu`, `S_uv`, `S_vv` as `M/W³` at the second — and the
-//! arm reads every one of them from one statement,
-//! [`geom_core::spline::cell_second_quotients_and_ruled`]
+//! arm reads every one of them from one statement
 //! ([`geom_core::spline::derivative`], "The surface statement" and
-//! "The second order"): on each exact dyadic piece of a span cell,
+//! "The second order"), a [`PatchCell`]'s through
+//! [`geom_core::spline::cell_second_quotients_and_ruled`] and
+//! [`chart_sups`]' partials alone through
+//! [`geom_core::spline::cell_second_quotients`]: on each exact dyadic
+//! piece of a span cell,
 //! numerator and denominator are raised to one degree, and the
 //! quantity is a convex combination of the coefficient ratios
 //! `m_k/b_k`. So per piece:
@@ -760,7 +763,7 @@ type SupsMemo = Memo<Vec<u64>, Result<ChartSups, PatchBoundError>>;
 static CHART_SUPS: LazyLock<Mutex<SupsMemo>> = LazyLock::new(|| {
     Mutex::new(Memo::weighing(SUPS_ROOM, |key, sups| {
         size_of_val(key)
-            + size_of_val(key.as_slice())
+            + key.capacity() * size_of::<u64>()
             + sups.as_ref().map_or(0, |sups| size_of_val(&sups[..]))
     }))
 });
@@ -780,9 +783,11 @@ pub fn chart_sups_formed() -> usize {
 
 /// **The five sup bounds on each cell of a chart**
 /// ([`patch_cells_across_creases`]'s cells, gates and refusals), held under
-/// the chart's numbers ([`chart_key`]), so a chart is bounded once however
-/// often it is asked, on whatever thread, and through whatever surface
-/// value holds the same numbers.
+/// the chart's numbers ([`chart_key`]), so while a table is held it is
+/// formed once however often it is asked for, on whatever thread, and
+/// through whatever surface value holds the same numbers. The once is this
+/// table's: `offset_meters` holds whole [`PatchCell`]s of the same chart
+/// under the same key in a memo of its own, and forms them apart.
 ///
 /// **Held by its numbers and not on the surface.** An edit builds again
 /// everything that stands on the edited step, so a wall that it does not
@@ -790,9 +795,11 @@ pub fn chart_sups_formed() -> usize {
 /// placement or a mirror stands between. The table is a pure function of
 /// those bits ([`crate::memo`]): a hit is what a miss forms, bit for bit.
 ///
-/// **Only the sups are formed.** Of a [`PatchCell`] the area, its floor,
-/// the balls and the frame of a vanishing ruling are most of the cost, and
-/// no sup reads them.
+/// **On a rational chart only the sups are formed**, its span cells in
+/// parallel: of a [`PatchCell`] the area, its floor, the balls and the frame
+/// of a vanishing ruling are most of the cost, and no sup reads them. A
+/// chart of one constant weight has one cell a span and its cells are
+/// formed whole ([`cells`]).
 ///
 /// # Errors
 ///
@@ -819,11 +826,12 @@ fn form_chart_sups(n: &NurbsSurface<Interval>) -> Result<ChartSups, PatchBoundEr
     let sups = geom_core::k_stats::par_map(&blocks.cells, |&SpanBlock { spans, extents }| {
         let block = blocks.block(spans);
         let (points, weights, frame) = &block;
+        let with_area = false;
         let (counts, pieces) = cell_second_quotients(
             blocks.axes(spans),
             CellBlock::points_about(points, weights, *frame),
             (RATIONAL_CERT_SPLITS, RATIONAL_CERT_SPLITS),
-            false,
+            with_area,
         )
         .unwrap_or_else(|| blocks.unformed());
         let read = |(k, (first, second)): (usize, &(_, _))| {
@@ -1803,6 +1811,10 @@ fn on_window<X>(su: Span<'_>, sv: Span<'_>, at: impl Fn(usize, usize) -> X) -> V
 
 #[cfg(test)]
 mod moving_rows;
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod sups_fuzz;
 
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
