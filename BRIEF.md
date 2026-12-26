@@ -1,0 +1,15 @@
+You are an implementer lane for the SHELL program of evgunter/cad. Your branch is `shell/reanchor-on-the-loop`; push there and nowhere else (memories/orchestration-model.md gives the permission for `shell/*` branches). PR 11538 (branch shell/drilled-rod-vertex) changes the same file and is about to merge: cut your branch from main if it has landed, and else from that branch's head, and merge main in when it lands. Read first, in full: CLAUDE.md, docs/prompts/implementer-discipline.md, docs/prompts/ci-and-merging.md, and memories/MEMORY.md with what it points you to. Unlike the harness default, your commits carry NO Co-Authored-By trailer, and nothing that you write names a model.
+
+THE UNIT (letter M, one full review after you): `work/shell/a-flat-cut-across-a-joint-of-two-rods-cannot-be-moved-outward.md` (P1). Read the whole row, its section on what a fix meets, and the row that it refers to, `replace-face-writes-a-loop-edges-reading-back-as-its-stored-carrier`, which says why the site was not switched before. It was written on 2026-12-25: check each of its claims against the tree first.
+
+What I need from the result:
+1. An end that slides along a closed loop past the edge's old interval is served, and one that slides past the edge's other end, or a whole turn, refuses and never names the wrong arc. Say how the turn is chosen, and whether it can be chosen wrongly.
+2. Every edge that a door writes on a loop stores the loop, so that two edges of one loop share a carrier after a move as before. Take each site that the row lists: switch it, or say why not. Best is a form in which the clamped view cannot be stored by mistake; weigh what that costs and what else it touches before you do it, and tell me if it reaches beyond topo's offset doors.
+3. Out, in, and out again: a face pushed in and then back out past its first place gives the body of the single push, by volume and by the edge's stored interval.
+4. Whoever read the clamped view and now gets the loop must still be right: certificates, tessellation, the STEP writer, props. Include bodies written to STEP and read back, and a flat cut that meets the loop close to tangency.
+5. Counts before and after over a family of joints (radii, angles, offsets of the axes, cut heights, moves both ways), each new body against an independent volume.
+Run the rows at the default ε, at 1e-6 and at 1.37e-12.
+
+Other work in the same file: PR 11443 (shell/seam-slides) and the lane on shell/thin-loops. Main's editor-core tests do not compile until PR 11716 lands.
+
+Open a draft PR early, titled for what a user gains, its body by the repo's conventions. Mode is mindful: it stays draft until the review is in. When you think it is done, freeze the head, merge main in first, and report by the claude-code-remote send_message tool to session_01VyvYnLKk5qkbVKjPSsczhp: the head and its merge base, what you decided and why, what you measured, what you could not verify, and the rows filed. If the design question turns out to be a real fork, stop and tell me the problem as you see it.
