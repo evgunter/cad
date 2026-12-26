@@ -1889,7 +1889,7 @@ const RAY_STEP: f64 = geom_core::GOLDEN_ANGLE;
 /// to agree with, so each is a number the source fixes and enters as a
 /// point at every scalar. `every_ray_of_the_table_is_its_schedule_angles`
 /// holds the table to the angles.
-const RAYS: [(geom_core::Lit, geom_core::Lit); N_RAYS] = {
+pub(crate) const RAYS: [(geom_core::Lit, geom_core::Lit); N_RAYS] = {
     use geom_core::lit;
     [
         (lit!(0.8775825618903728), lit!(0.479425538604203)),
@@ -2572,7 +2572,7 @@ fn seg_refusal<T: Real>(
 /// The ends of segments `si < sj` of one `n`-segment loop that are a
 /// vertex they share: consecutive mod `n`, and both vertices for a
 /// two-vertex loop's pair.
-fn shared_ends(n: usize, si: usize, sj: usize) -> &'static [seg::SharedEnds] {
+pub(crate) fn shared_ends(n: usize, si: usize, sj: usize) -> &'static [seg::SharedEnds] {
     use seg::SharedEnds::{EndToStart, StartToEnd};
     match (sj == si + 1, si == 0 && sj == n - 1) {
         (true, true) => &[EndToStart, StartToEnd],

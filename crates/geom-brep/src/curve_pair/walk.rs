@@ -1618,6 +1618,9 @@ fn one_spline_run_back<T: geom::StoresFoot>(
             shared: turned(met.shared),
             points: all(met.points),
             beside: all(met.beside.into()).into(),
+            took_in: (met.took_in.iter())
+                .map(|&(k, m)| (k, forward(m)))
+                .collect(),
             undecided: met.undecided,
         })),
         Err(refusal) => Err(MeetRefusal {

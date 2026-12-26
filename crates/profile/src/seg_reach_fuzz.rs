@@ -59,7 +59,7 @@ fn dist(p: P, q: P) -> f64 {
 /// A segment as the oracle reads it: a chord, or an arc on a circle
 /// from a start angle through a signed sweep.
 #[derive(Clone, Copy, Debug)]
-enum Shape {
+pub(crate) enum Shape {
     Line {
         a: P,
         b: P,
@@ -73,7 +73,7 @@ enum Shape {
 }
 
 impl Shape {
-    fn ends(self) -> [P; 2] {
+    pub(crate) fn ends(self) -> [P; 2] {
         match self {
             Self::Line { a, b } => [a, b],
             Self::Arc { c, r, start, sweep } => [at(c, r, start), at(c, r, start + sweep)],
@@ -276,7 +276,7 @@ fn kernel<T: Decide>(s1: Shape, s2: Shape, band: Band) -> Read {
 /// segment ending at the edge of the band off another ([`band_edge`]),
 /// or two segments ending at the edge of the band either side of their
 /// carriers' crossing ([`crossing`]).
-fn draw(rng: &mut fuzz::Rng, eps: f64, k: f64) -> (Shape, Shape) {
+pub(crate) fn draw(rng: &mut fuzz::Rng, eps: f64, k: f64) -> (Shape, Shape) {
     match rng.below(3) {
         0 => near(rng, eps, k),
         1 => band_edge(rng, eps, k),
@@ -660,7 +660,7 @@ fn sharing(rng: &mut fuzz::Rng, eps: f64, k: f64) -> (Shape, Shape) {
 /// puts a segment's end beside one crossing while the pair meets at
 /// the other, which an in-band span reading, compressed past 5.6 rad
 /// or on a radius of a few Kε, can reach.
-fn rivals(rng: &mut fuzz::Rng, eps: f64, k: f64) -> (Shape, Shape) {
+pub(crate) fn rivals(rng: &mut fuzz::Rng, eps: f64, k: f64) -> (Shape, Shape) {
     let signed = |rng: &mut fuzz::Rng, lo: f64, hi: f64| {
         10f64.powf(rng.range(lo, hi)) * if rng.unit() < 0.5 { -1.0 } else { 1.0 }
     };
@@ -786,7 +786,7 @@ fn judge_joint<T: Decide>(s1: Shape, s2: Shape, v: P, band: Band) -> Judged {
 /// way, at a cusp or a smooth joint, each reaching a few times that
 /// stretch or up to 10⁻³ short of a full turn. Returns the two arcs and
 /// the joint.
-fn joint(rng: &mut fuzz::Rng, eps: f64, k: f64) -> (Shape, Shape, P) {
+pub(crate) fn joint(rng: &mut fuzz::Rng, eps: f64, k: f64) -> (Shape, Shape, P) {
     let sign = |rng: &mut fuzz::Rng| if rng.unit() < 0.5 { -1.0 } else { 1.0 };
     let c = (rng.range(-2.0, 2.0), rng.range(-2.0, 2.0));
     let r = 10f64.powf(rng.range(-1.0, 0.5));
