@@ -757,3 +757,12 @@ A reviewer reads those four and what came after the frozen commit.
 
 The crest's own radius is agreed as a true cylinder. Whether a face winds more
 than once or is split at each turn waits for a list of who assumes one turn.
+
+**2026-12-26, the review of a release by its outline** (PR 11650 at
+78095d878b7): NOT-MERGEABLE-AS-IS. The proof on paper and every constant and
+witness hold, but the code can take a direction made of rounding for one that
+is square to the pull, and then proves a release that is not there: a box over
+a ball, in about one turn in sixty. That is PR 11650's code and not main's as
+far as I read it; the author lists every such place, main's included. Also to
+mend: proofs lost when a part is turned, rounded steps on both sides of a
+plate, and round pins that take a minute. It comes before the rounds unit.
