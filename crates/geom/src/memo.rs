@@ -14,18 +14,43 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
-/// A spline's memoised reading: `compute` afresh inside a symbolic
-/// session, `cell`'s value outside one (filled on first read). A
-/// session's table holds the nodes built under it, and a node minted
-/// under no session is in it an unknown of its own
-/// (`geom_core::sym`, "No session, no tier"), so a memo served across
-/// that boundary would change what the session decides; inside one
-/// nothing the reading mints is kept.
-pub(crate) fn session_memo<V: Clone>(cell: &OnceLock<V>, compute: impl FnOnce() -> V) -> V {
-    if geom_core::sym::session_installed() {
+/// **One reading, and the table it was made under**: that of the
+/// symbolic session it was read in ([`geom_core::sym::table`]), `None`
+/// outside one.
+#[derive(Clone, Debug)]
+pub(crate) struct Kept<V>(OnceLock<(Option<u64>, V)>);
+
+impl<V> Default for Kept<V> {
+    fn default() -> Self {
+        Self(OnceLock::new())
+    }
+}
+
+impl<V> Kept<V> {
+    /// The reading held, whatever it was made under.
+    #[cfg(test)]
+    pub(crate) fn get(&self) -> Option<&V> {
+        self.0.get().map(|(_, v)| v)
+    }
+}
+
+/// A spline's memoised reading: `cell`'s where it was made under the
+/// table that is installed now, and `compute` afresh where it was not.
+/// The first reading is the one held.
+pub(crate) fn session_memo<V: Clone>(cell: &Kept<V>, compute: impl FnOnce() -> V) -> V {
+    let table = geom_core::sym::table();
+    // EXPERIMENT switch.
+    if table.is_some() && std::env::var_os("ZZMEMO").is_none() {
         return compute();
     }
-    cell.get_or_init(compute).clone()
+    match cell.0.get() {
+        Some((made, held)) if *made == table => return held.clone(),
+        Some(_) => return compute(),
+        None => {}
+    }
+    let made = compute();
+    let _ = cell.0.set((table, made.clone()));
+    made
 }
 
 /// Readings keyed by their arguments' exact bits: two keys are one

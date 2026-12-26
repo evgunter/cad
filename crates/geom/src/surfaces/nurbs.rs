@@ -44,9 +44,9 @@ use geom_core::spline::{
     self, KnotAlgebraError, KnotSpan, KnotVector, Knots, Span, SpanLocate, SplineError, Weights,
 };
 use geom_core::{Bounds, Interval, Point3, Real, Vec3};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
-use crate::memo::{Table, kept, session_memo};
+use crate::memo::{Kept, Table, kept, session_memo};
 use crate::net;
 
 /// The surface bounds' piece schedule per direction (D9: structure,
@@ -527,13 +527,13 @@ pub struct NurbsSurface<T: Real> {
     /// [`NurbsSurface::stretch_sup`], filled on first read outside a
     /// symbolic session; on the same terms as the curve's speed memos
     /// (nothing mutates the fields above after construction).
-    stretch: OnceLock<(geom_core::SupSpeed<T>, geom_core::SupSpeed<T>)>,
+    stretch: Kept<(geom_core::SupSpeed<T>, geom_core::SupSpeed<T>)>,
     /// [`NurbsSurface::stretch_floor`] along `u` and `v`, memoised as
     /// `stretch` is.
-    axis_floors: OnceLock<(T, T)>,
+    axis_floors: Kept<(T, T)>,
     /// [`NurbsSurface::area_floor`], memoised apart: its pieces reach
     /// degree 18 per axis where the per-axis floors reach 28.
-    area_floor: OnceLock<T>,
+    area_floor: Kept<T>,
     /// What [`NurbsSurface::with_rect_memo`] keeps; `None` keeps
     /// nothing.
     rects: Option<Arc<RectMemo>>,
@@ -611,9 +611,9 @@ impl<T: SpanLocate> NurbsSurface<T> {
             knots_v,
             control,
             weights: Weights::points(weights)?,
-            stretch: OnceLock::new(),
-            axis_floors: OnceLock::new(),
-            area_floor: OnceLock::new(),
+            stretch: Kept::default(),
+            axis_floors: Kept::default(),
+            area_floor: Kept::default(),
             rects: None,
         })
     }
@@ -823,9 +823,9 @@ impl<T: Real> NurbsSurface<T> {
             knots_v,
             control,
             weights,
-            stretch: OnceLock::new(),
-            axis_floors: OnceLock::new(),
-            area_floor: OnceLock::new(),
+            stretch: Kept::default(),
+            axis_floors: Kept::default(),
+            area_floor: Kept::default(),
             rects: None,
         }
     }
