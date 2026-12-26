@@ -5,9 +5,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use core::f64::consts::{FRAC_PI_2, PI, TAU};
+use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 
-use geom_core::{Ellipse2, Point2, Point3, Tol, UnitVec2, Vec2};
+use geom_core::{Arc2, Ellipse2, Point2, Point3, Tol, UnitVec2, Vec2};
 use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane, ValidatedProfile};
 use sweep::{ExtrudeSide, Extrusion, Revolution, RevolveAxis};
 
@@ -96,7 +96,7 @@ fn a_round_whole_ellipse_lofts() {
     sound(&lofted.body, "the loft");
 }
 
-/// A quarter arc between walls, entered and left smooth: exactly, and
+/// A quarter arc between lines, entered and left smooth at its axes' ends: exactly, and
 /// with a turn at its far joint that the tolerance still reads as none.
 /// The wedge over that joint's edge reads as the joint does.
 #[test]
@@ -125,6 +125,61 @@ fn a_round_leg_between_walls_builds_smooth() {
         );
         extruded(lp, &what);
     }
+}
+
+/// **A leg that took a circle's arc beside another arc builds**: smooth on
+/// into an arc of radius `rho` at an eighth of a turn from the axes, where
+/// the change of form turns the joint, and the certificate of the edge there
+/// reads that turn at a lever which grows as the two radii near each other.
+/// Where the lever takes it past ε the profile keeps the ellipse arc and
+/// says that its pairs are unbuilt, and nothing refuses for any other reason.
+///
+/// Red where the turn is read over the leg's own radius alone.
+#[test]
+fn a_round_leg_beside_an_arc_builds_or_stays_an_ellipse() {
+    let tol = Tol::witness();
+    let (mut built, mut kept) = (0, 0);
+    for rho in [0.3, 0.69, 0.9, 0.95, 1.0, 1.05, 1.5, 3.0, -0.9] {
+        for step in [0.0, 0.02, 0.1, 0.45, -0.1, -0.45] {
+            let what = format!("{step} from a circle, beside an arc of radius {rho}");
+            let (first, last) = (-0.6, FRAC_PI_4);
+            let leg = oval(0.0, step, last - first);
+            let on = |e: f64| leg.on_phase(UnitVec2::of_angle(e));
+            let end = on(last);
+            let along = Vec2::new(-leg.semi_u * last.sin(), last.cos()).normalize();
+            let next = Arc2 {
+                centre: end + Vec2::new(-along.y, along.x) * rho,
+                radius: f64::abs(rho),
+                sweep: 0.4 * f64::signum(rho),
+            };
+            let lp: ProfileLoop<f64> = RawLoop::new([
+                (on(first), Segment::Ellipse(leg)),
+                (end, Segment::Arc(next)),
+                (next.landing(end), Segment::Line),
+                (Point2::new(-0.3, 0.0), Segment::Line),
+            ]);
+            let profile = Profile::new(SketchPlane::xy(), vec![lp.clone()]);
+            match profile.validate(tol) {
+                Ok(profile) => {
+                    extruded(lp, &what);
+                    let axis = RevolveAxis {
+                        origin: Point2::new(-3.0, 0.0),
+                        dir: Vec2::new(0.0, 1.0),
+                    };
+                    let turned = sweep::revolve(&profile, axis, Revolution::Full, tol)
+                        .unwrap_or_else(|e| panic!("{what}, revolved: {e}"));
+                    sound(&turned.body, &what);
+                    built += 1;
+                }
+                Err(profile::ProfileError::EllipsePairUnbuilt { .. }) => {
+                    assert!(step != 0.0, "{what}: a circle is one");
+                    kept += 1;
+                }
+                Err(e) => panic!("{what}: {e}"),
+            }
+        }
+    }
+    assert!(built > 20 && kept > 10, "{built} built, {kept} kept");
 }
 
 /// A round half against the axis revolves to a ball.

@@ -701,6 +701,17 @@ class TestTheProfileNode(unittest.TestCase):
         doc.insert(Node.profile(half))
         self.assertTrue(doc.bit_eq(load(doc.save())))
 
+    def test_an_ellipse_of_two_equal_semi_axes_is_a_circle(self):
+        # Drawn as an ellipse and kept as one in the document, it sweeps to
+        # a circle's wall.
+        doc = Doc()
+        sketch = doc.insert(Node.profile(ellipse(ORIGIN, (1, 0), 1 * m, 1 * m)))
+        body = doc.insert(Node.extrude(sketch, Formula.length_in(1, m)))
+        built = evaluate(doc)
+        self.assertTrue(built.succeeded(sketch))
+        self.assertTrue(built.succeeded(body))
+        self.assertTrue(doc.bit_eq(load(doc.save())))
+
     def test_a_whole_ellipse_survives_persistence_and_reads_variables(self):
         doc = Doc()
         doc.insert(Node.profile(ellipse(ORIGIN, (3, 4), 2 * m, 1 * m)))

@@ -6942,8 +6942,8 @@ fn section_reach<T: Decide>(section: &profile::ValidatedProfile<T>) -> T {
 
 /// **A path's legs in its sweep's section coordinates** (DESIGN
 /// `[variables.kinds]`, a path sweep), each with its place on the
-/// author's path, for a section that reaches `reach` from it. The path's start frame stands on the profile: its
-/// start at the origin, its start tangent along +z, and its left, the
+/// author's path, for a section that reaches `reach` from it. The path's
+/// start frame stands on the profile: its start at the origin, its start tangent along +z, and its left, the
 /// side a counterclockwise turn bends toward, along `heading`. So the
 /// path's plane holds +z and `heading`, and its normal is `heading`
 /// turned a quarter turn counterclockwise in the profile's plane: the

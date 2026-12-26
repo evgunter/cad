@@ -284,29 +284,54 @@ slow end to its fast one, and that counts.
 
 **A nearly round ellipse arc is stored as a circle's arc where one stands
 in for it to within ε, and as the ellipse arc everywhere else**, in band
-included (DESIGN `[verdicts.consumers]`, a lane choice). So no arc refuses
-for being nearly round, and a slider that takes an ellipse through a circle
-rebuilds at each value.
+included (DESIGN `[verdicts.consumers]`, a lane choice). The ellipse arc is
+exact at every ratio of its semi-axes, so what a leg cannot have as a
+circle's arc it has as itself, and refuses only as an ellipse arc does.
 
-- **One function chooses** (`round_leg::circle_for`), and validation asks it: after the
-  arc's own facts and the joints beside it, which are read once on the legs
-  as they were written, and before the pairs, which see the stored form
-  alone. A loop holds what its author wrote, so an `ellipse_to` of factor 1
-  is an ellipse arc there, and the lift writes it back as `ellipse_to`. The
-  preview of a sketch draws from the loop too, within ε of the solid's edge.
-- **An open path is not validated**, so a sweep along one asks it for its
-  legs in form (`PlanarChain::legs_in_form`), by the same choice.
+**It stands in where everything read off the leg afterwards stays within ε
+of the drawing**, and not the leg's own points alone. The change of form
+turns the leg's tangent at its ends, by up to `g/r`, `g` the difference of
+the semi-axes and `r` their mean, and each reader takes that turn over a
+lever of its own.
+
+- **One function chooses** (`round_leg::circle_for`), and validation asks
+  it: after the arc's own facts and the joints beside it, which are read
+  once on the legs as they were written, and before the pairs, which see
+  the stored form alone. A loop holds what its author wrote, so an
+  `ellipse_to` of factor 1 is an ellipse arc there, and the lift writes it
+  back as `ellipse_to`. The preview of a sketch draws from the loop too,
+  within ε of the solid's edge.
 - **The circle is at the mean of the semi-axes**, about the ellipse's
   centre, with its sweep.
-- **One length chooses** (`Gate::EllipseRound`): the greatest of the
-  vertices' distances off that circle, the miss of its landing, and `2g + t`,
-  with `g` the difference of the semi-axes and `t` the greatest turn at the
-  arc's smooth joints. The circle's tangent stands within `g` of the
-  ellipse's, so a joint stored smooth turns by no more than ε whichever of
-  its legs changed form. `t` is over the arc's radius, where a swept wall
-  reads its wedge.
+- **The two are one along the leg** (`Gate::EllipseRound`): `2g` reads
+  zero. So two legs that both change form part by no more than ε there.
+- **And at its ends** (`Gate::EllipseRoundEnds`): the vertices' distances
+  off the circle, the miss of its landing, and the turn at each smooth joint
+  with the arc in place. That turn is taken at the longer of two levers: the
+  radius, where a swept wall reads its wedge, and `r₁r₂/|r₁ − r₂|` beside
+  another arc that bends the same way, which is how far a turn moves the
+  point where the two carriers touch. The contact of the two legs and the
+  edge between their walls are read there. Two arcs of one circle are one
+  carrier continuing, and have only the first. An authored turn counts too,
+  so a leg that is a circle to begin with stays an ellipse arc beside a
+  joint already turned that far.
 - **A corner stays a corner** (`Gate::EllipseRoundCorner`): where the change
   of form could take its turn into the band, the ellipse arc stays.
+- **An offset or a shell takes a joint's turn over its own distance**, which
+  no profile knows, so this choice does not answer for it.
+- **An open path is not validated**, so a sweep along one asks it for its
+  legs in form (`PlanarChain::legs_in_form`), by the same choice and one
+  reader more, the rest of the path (`Gate::EllipseRoundPath`): a sweep lays
+  each leg from the frame that the last one left. The arcs stand in where
+  every vertex after them, with the section on it, is swept to within ε of
+  where it was drawn, and together or not at all.
+- **The arc rests on the two semi-axes being one**, and says so to a proof
+  and to a derivative. A coincidence proven through it names that Zero.
+  Along a parameter that parts the semi-axes its slopes are unknown
+  (DESIGN `[scalars]`), since the ellipse there stretches one way alone and
+  no circle does. Along one that keeps them equal, and along every other,
+  they are the circle's. The leg's vertices keep the slopes they were
+  drawn with.
 - **A replay takes the form from the record.** A recorded ellipse arc is
   kept with nothing asked. A recorded circle's arc has to stand in over the
   whole box, or the replay refuses at the segment's shape. *Not yet:* a body

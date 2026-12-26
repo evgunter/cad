@@ -92,3 +92,7 @@ the sphere's), **stop and report**.
 - 2026-12-24 — Two facts from the spheroid kind (PR 10328), true off the surface, that this unit meets:
   - **The residual's size is no distance.** At the band it is the distance `δ` to first order. Farther outside it is between `δ/(a/c + c/a)` and `δ`. Farther inside it is at least `δ`, so as a clearance it is on the unsafe side.
   - **The inverse is no foot.** A point `δ` off the surface reads the place on its ray from the centre, up to `(a/c + c/a)/2 · δ` from it: 5δ at 10:1. So a point within ε can read a place outside ε. The azimuth is exact. A door that needs a foot brings its own.
+
+- 2026-12-24 — Two facts from the nearly round leg (PR 10743), which come back where a wall is a sphere or a spheroid, or a round or an elliptic cylinder, by a reading of its semi-axes:
+  - **A form taken where the semi-axes read equal has the wrong slope along what parts them.** The sphere's numbers go through `Decide::slope_resting_on` with the signed difference of the semi-axes, as `round_leg::nearly_round` does, so that such a slope is unknown and not a number.
+  - **The change of form turns the wall's tangent at its joints, and an edge's certificate reads that turn over `r₁r₂/|r₁ − r₂|`**, which has no bound beside an arc of nearly the same radius. A wall that changes form has to be held to that lever and not to its own radius (`round_leg::turn_in_metres`).
