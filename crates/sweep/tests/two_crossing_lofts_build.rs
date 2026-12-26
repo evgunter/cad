@@ -292,12 +292,13 @@ fn two_barrels_that_cross_build() {
     );
 }
 
-/// Whether the row `name` is asked at this run's ε: 1e-9 alone. The three
-/// rows above ask every ε of the same path, at a few minutes each.
+/// Whether the row `name` is asked at this run's ε: 1e-9 alone, for its
+/// cost. It takes a minute or two at each ε, and the three rows above ask
+/// every ε of the same path.
 fn asked_here(name: &str, t: Tol) -> bool {
     let asked = t.eps() == 1e-9;
     if !asked {
-        test_utils::vacuity::stood_down(name, "the pose is built and measured at 1e-9 alone");
+        test_utils::vacuity::stood_down(name, "a minute or two at each ε; the three rows before it ask every one");
     }
     asked
 }
@@ -494,9 +495,6 @@ fn a_lofted_cylinder_across_anothers_seams_builds() {
 #[test]
 fn a_rod_clear_of_a_barrels_bulge_meets_nothing_and_one_in_band_of_it_refuses() {
     let t = Tol::witness();
-    if !asked_here("a rod beside a barrel's bulge", t) {
-        return;
-    }
     let beside = |x: f64| {
         let pose = Pose {
             origin: [x, 0.0, 0.0],
