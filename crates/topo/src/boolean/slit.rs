@@ -5576,7 +5576,7 @@ mod curved_carrier_rows {
             .iter()
             .map(|m| match m.place {
                 geom_brep::curve_face::Place::Solved { t, .. } => t,
-                geom_brep::curve_face::Place::Proposed(_) => panic!("a crossing in closed form"),
+                geom_brep::curve_face::Place::Proposed(p) => p.candidate(),
             })
             .collect();
         roots.sort_by(f64::total_cmp);

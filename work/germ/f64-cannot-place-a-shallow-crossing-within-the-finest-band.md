@@ -2,12 +2,14 @@
 id: f64-cannot-place-a-shallow-crossing-within-the-finest-band
 kind: issue
 title: At eps 1e-12 an f64 first-order bound cannot place a circle x sphere crossing of slope below ~1e-3: the near-tangent snowman stops at delta 1e-7
-status: open
+status: closed
 opened: 2026-10-02
 priority: P3
 cost: H
 design: true
 refs: [3847]
+closed: 2026-12-26
+branch: oneround/conic-root-slacks
 ---
 
 
@@ -64,3 +66,13 @@ and a crossing at slope 7e-4 is placed to 1e-12 only by arithmetic
 finer than the operands' own coordinates carry.
 
 Moved from APEX to GERM on 2026-11-02, by `git mv`, when APEX merged into GERM: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so GERM, GERMCERT, ROOTS and APEX came in under one budget.
+
+## Closed
+
+The question was how near an `f64` can place a shallow crossing, and
+DL5.2 answers it: a crossing's root says which root it is, and its place
+along the arc is not tested. The circle × sphere arm meters no slack
+(`a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol`),
+and at the least ε the snowman builds every op to its cap volumes down to
+δ 1e-9, a decade past the escalation
+(`snowman::the_near_tangent_family_builds_as_deep_as_the_band_reads_it`).

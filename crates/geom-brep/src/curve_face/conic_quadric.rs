@@ -366,8 +366,9 @@ pub fn conic_quadric_roots<T: crate::ScalarLanes>(
 /// circle against a sphere in closed form
 /// ([`super::circle_roots::sphere_roots`]), and any other conic placed
 /// between its two extremes
-/// ([`super::circle_roots::roots_between_extremes`]); on the ladder lane, on a sphere or a wall, the walk on the
-/// conic's distance read past its refusals ([`crate::conic_distance`]),
+/// ([`super::circle_roots::roots_between_extremes`]); on the ladder lane,
+/// on a sphere or a wall, the walk on the conic's distance read past its
+/// refusals ([`crate::conic_distance`]),
 /// and on a cone its own ladder. On a cone every root's
 /// distance from the apex is decided after ([`off_the_apex`]): a root at
 /// the apex refuses the whole span.

@@ -199,9 +199,9 @@ pub fn sphere_roots<T: Decide>(h: &FirstHarmonic<T>, (t0, t1): (T, T)) -> [T; 2]
 /// **The two roots of a conic whose first harmonic the pose read
 /// crossing**, each placed on the surface's `residual` along the conic
 /// between the harmonic's two extremes, which the pose decided on either
-/// side of zero ([`crate::half_angle::placed_between`], module docs), on a carrier at most
-/// `speed_hi` fast. A half turn whose root does not read on the surface
-/// under `row` is a window.
+/// side of zero ([`crate::half_angle::placed_between`], module docs), on a
+/// carrier at most `speed_hi` fast. A half turn whose root does not read on
+/// the surface under `row` is a window.
 ///
 /// # Errors
 ///

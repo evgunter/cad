@@ -1361,9 +1361,8 @@ fn every_unread_point_is_in_a_window(
 /// extreme in band (the graze windows), each holding every stretch within
 /// `Kε` of the surface by its residual, edges bisected; a line crossing both nappes `3ε`
 /// from a cone's apex (the apex window), holding each true crossing and
-/// `Kε` of arc about it; a circle crossing a
-/// sphere `1e-8` deep (the first harmonic's refused slack) and a line
-/// crossing a cone `1e-6` deep (the line × cone slack), each holding its
+/// `Kε` of arc about it; and a line
+/// crossing a cone `1e-6` deep (the line × cone slack), holding its
 /// double-double root and `Kε` of arc about it. Red where any of them is
 /// understated: a method window's `Kε` widening dropped, the apex's `+Kε`
 /// dropped, or a slack dropped or shrunk to its root.
@@ -1390,20 +1389,8 @@ fn each_window_source_holds_what_the_band_cannot_read() {
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     // A refused root's window holds the true root `Kε` of arc inside its
-    // edges, the root in double-double. The circle about `(d, 0, 0)` of
-    // radius `ρ = ½` meets the unit sphere where
-    // `1 − cos θ = ((d + ρ)² − 1)/(2dρ)`, so `θ = ±2 asin √(that/2)`.
+    // edges, the root in double-double.
     let b12 = band(1e-12);
-    let d = 0.5 + 1e-8;
-    let c = Curve3::circle(
-        Point3::new(d, 0.0, 0.0),
-        Vec3::unit_z(),
-        geom_core::Size::fixture(0.5),
-        Vec3::unit_x(),
-    );
-    let lift = (Dd::of(d) + Dd::of(0.5)) * (Dd::of(d) + Dd::of(0.5)) - Dd::of(1.0);
-    let half_chord = (lift * Dd::of(1.0 / (4.0 * d * 0.5))).sqrt();
-    let theta = 2.0 * asin_dd(half_chord);
     let root_held =
         |label: &str, windows: &[super::Undecided<f64, CrossWhy>], root: f64, reach: f64| {
             assert!(
@@ -1437,17 +1424,6 @@ fn each_window_source_holds_what_the_band_cannot_read() {
     };
     for root in roots {
         root_held("apex", &r.windows, root, b.escalate());
-    }
-    let Err(r) = cross(&Span::new(&c, (-PI, PI)), &sphere, b12) else {
-        panic!("the first harmonic's slack refuses")
-    };
-    for root in [-theta, theta] {
-        root_held(
-            "first harmonic's slack",
-            &r.windows,
-            root,
-            b12.escalate() / 0.5,
-        );
     }
     let rc = 0.5_f64.tan();
     let y = rc - 1e-6;

@@ -990,7 +990,6 @@ pub fn circle_sphere_harmonic<T: Real>(
     let lo = extreme((offset - rho).hypot(e_n));
     let hi = extreme((offset + rho).hypot(e_n));
     CircleSphereHarmonic {
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         e_u: e_u.value,
         e_v: e_v.value,
         lo,
