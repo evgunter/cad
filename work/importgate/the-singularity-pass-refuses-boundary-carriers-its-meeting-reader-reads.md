@@ -2,8 +2,10 @@
 id: the-singularity-pass-refuses-boundary-carriers-its-meeting-reader-reads
 kind: issue
 title: the singularity pass refuses a face bounded by an ellipse or a spline, a limit of the meeting reader it no longer has
-status: dispatched
+status: closed
 opened: 2026-11-18
+closed: 2026-12-26
+pr: 11714
 priority: P0
 cost: M
 branch: importgate/conic-cut-cones
