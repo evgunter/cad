@@ -70,7 +70,7 @@ worst path end 0.976 ε.
 | Changed | Where |
 |---|---|
 | the share is a thirty-second, not a sixteenth | `round_leg.rs:244` |
-| the miss is not added to the turn on the second lever, `1/|κ₁ − κ₂|` | `round_leg.rs:252` |
+| the miss is not added to the turn on the second lever, `1/|κ₁ − κ₂|` | `round_leg.rs:251` |
 | a second round leg's turn replaces the first's, where they should compose | `path/open.rs:348` |
 
 Each was run alone on `profile` (1,007 rows), and the three at once against the
