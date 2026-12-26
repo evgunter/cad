@@ -1506,6 +1506,10 @@ impl<T: Decide> Classified<T> {
 mod spheroid_rows;
 
 #[cfg(test)]
+#[allow(clippy::all, clippy::pedantic, dead_code)]
+mod review_rows;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
