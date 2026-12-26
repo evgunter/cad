@@ -900,15 +900,22 @@ mod tests {
             .value(union)
             .expect("the union evaluates")
             .coincidences
+            .to_vec();
+        // Every row of the node: a row is matched to the replay's by its
+        // ordinal among them, so one asked alone reads as another decision.
+        let walls = rows
             .iter()
-            .filter(|row| row.relation == topo::Relation::SameOpposite)
-            .cloned()
-            .collect();
+            .position(|row| row.relation == topo::Relation::SameOpposite)
+            .expect("the walls meet");
         replay::FACES_ASKED.set(0);
         let proofs = crate::coincide::prove(&doc, &[(union, &rows)], None, tol, &stop)
             .expect("the door runs");
         assert!(
-            matches!(proofs[0].as_slice(), [crate::Proof::Unproven { .. }]),
+            matches!(
+                &proofs[0][walls],
+                crate::Proof::Unproven { residual, .. }
+                    if residual.replay == crate::coincide::Unreplayed::Numeric
+            ),
             "the walls meet by their values alone: {proofs:?}"
         );
         assert_eq!(replay::FACES_ASKED.get(), 0);

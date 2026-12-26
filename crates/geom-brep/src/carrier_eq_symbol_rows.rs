@@ -290,3 +290,166 @@ fn the_carriers_data_prove_one_carrier_only_where_no_variable_parts_them() {
         .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// **A review's pairs** (PR 11302): one a datum or a side could hide, each
+/// proven only where the two are one surface at every value.
+#[test]
+fn no_datum_and_no_side_is_summed_away() {
+    use CarrierRelation::SameOriented;
+    let zero = || S::from_f64(0.0);
+    let (r, big) = (|| var("r", 0.5), || var("big", 2.0));
+    let s = || var("slid", 0.0);
+    let by_value = Some((SameOriented, false));
+    type Pair = Box<dyn Fn() -> [CarrierDesc<S>; 2]>;
+    let rows: Vec<(&'static str, Pair, Option<(CarrierRelation, bool)>)> = vec![
+        (
+            "tori of two centres",
+            Box::new(move || {
+                [
+                    torus(s(), axis(false), big(), r(), true),
+                    torus(zero(), axis(false), big(), r(), true),
+                ]
+            }),
+            by_value,
+        ),
+        (
+            "tori trading ring for tube",
+            Box::new(move || {
+                [
+                    torus(zero(), axis(false), big() + s(), r() - s(), true),
+                    torus(zero(), axis(false), big(), r(), true),
+                ]
+            }),
+            by_value,
+        ),
+        (
+            "spheres tangent inside, the centre's slide the radius's",
+            Box::new(move || [sphere(s(), r() - s(), true), sphere(zero(), r(), true)]),
+            by_value,
+        ),
+        (
+            "spheres tangent inside, the other side",
+            Box::new(move || {
+                [
+                    sphere(zero() - s(), r() + s(), true),
+                    sphere(zero(), r(), true),
+                ]
+            }),
+            by_value,
+        ),
+        (
+            "cones trading apex for angle",
+            Box::new(move || {
+                [
+                    cone(s(), axis(false), r() + s(), true),
+                    cone(zero(), axis(false), r(), true),
+                ]
+            }),
+            by_value,
+        ),
+        (
+            "cones of leaning reversed axes",
+            Box::new(move || {
+                [
+                    cone(zero(), axis(true), r(), true),
+                    cone(zero(), leaning("lean"), r(), true),
+                ]
+            }),
+            by_value,
+        ),
+        (
+            "planes whose slide is squared",
+            Box::new(move || [plane(s() * s(), axis(false)), plane(zero(), axis(false))]),
+            by_value,
+        ),
+        (
+            "one plane, its height spelled two ways",
+            Box::new(move || {
+                [
+                    plane((s() + r()) * (s() - r()), axis(false)),
+                    plane(s() * s() - r() * r(), axis(false)),
+                ]
+            }),
+            Some((SameOriented, true)),
+        ),
+    ];
+    let wrong: Vec<_> = rows
+        .iter()
+        .map(|(w, p, want)| (w, read(p), want))
+        .filter(|(_, g, w)| g != *w)
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **A ball past the budget hides no proof**: the centre and reach of the
+/// ball are read only against the normals' cross product, so where that is
+/// zero in the symbols a ball whose own form outgrows the budget still
+/// proves one plane, cone or torus.
+#[test]
+fn a_ball_past_the_budget_still_proves_one_carrier() {
+    let budget = SymBudget {
+        max_terms: 512,
+        max_degree: 64,
+    };
+    let i = S::from_f64;
+    // (x0 + … + x39)² holds 820 terms.
+    let huge = || {
+        let sum = (0..40).fold(i(0.0), |all, k| all + var(&format!("x{k}"), 0.01));
+        sum * sum
+    };
+    type Pair = Box<dyn Fn() -> [CarrierDesc<S>; 2]>;
+    let (h, r, big) = (|| var("h", 0.2), || var("r", 0.5), || var("big", 2.0));
+    let pairs: Vec<(&str, Pair)> = vec![
+        (
+            "plane",
+            Box::new(move || {
+                [
+                    plane(h() + r(), leaning("lean")),
+                    plane(r() + h(), leaning("lean")),
+                ]
+            }),
+        ),
+        (
+            "cone",
+            Box::new(move || {
+                [
+                    cone(h(), leaning("lean"), r(), true),
+                    cone(h(), leaning("lean"), r(), true),
+                ]
+            }),
+        ),
+        (
+            "torus",
+            Box::new(move || {
+                [
+                    torus(h(), leaning("lean"), big(), r(), true),
+                    torus(h(), leaning("lean"), big(), r(), true),
+                ]
+            }),
+        ),
+    ];
+    for (what, pair) in pairs {
+        let proven =
+            with_deferred_session(budget, SymRules::shipped(), SymRetry::kept_atom(), || {
+                let [a, b] = pair();
+                let frame = geom::Frame::new(
+                    Point3::new(huge(), i(0.2), huge()),
+                    Vec3::new(i(0.0), i(0.0), i(1.0)),
+                    Vec3::new(i(1.0), i(0.0), i(0.0)),
+                );
+                let ball = ExtentBall::of_cover(
+                    &geom::cover::Cover::sphere(&frame, i(1.0) + huge()).unwrap(),
+                );
+                let band = Band::linear(Tol::witness()).unwrap();
+                match pair_door_reading(&a, &b, &ConsumedExtent::new(ball), band)
+                    .unwrap()
+                    .verdict()
+                {
+                    CarrierVerdict::Holds { margin, .. } => discharge(margin),
+                    other => panic!("{what}: {other:?}"),
+                }
+            })
+            .0;
+        assert!(proven, "{what}");
+    }
+}
