@@ -540,7 +540,9 @@ is `boolean_by_solid`:
 - a contact recorded between two solids of an operand that two runs read is
   carried onto what the runs left of it, by the one carry of records, and
   cites the operand's record ([coincidence.booleans]). One that lands
-  nowhere went with the material that a run removed;
+  nowhere went with the material that a run removed. A cut's tool has
+  none: every run reads it whole, as one material, and its walls are that
+  run's;
 - what two runs' results do to each other where a run made a cell of one is
   read once, by the gate that every door has for what it made
   ([topology.tiers]). A touch there is the operation's own record. An
@@ -822,11 +824,22 @@ promises. Here is how each is checked.
   no loop of a planar face crosses itself (`loop_crossing.rs`). Where a
   loop only touches itself, tier 3 hands the touch to the gate, which
   refuses it (`UnrecordedContact`) where no record of its two cells is
-  handed over. *Not yet*, on a spiric, spline or periodic edge: two cycles
-  that meet where neither has a vertex
-  (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
-  and a loop against itself
-  (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`).
+  handed over. A spline edge that turns back within the band's escalation
+  of one place is undecided, as the band cannot tell it from a cusp. So
+  is one with two knots nearer each other than its control points are
+  held (an `Interval` net 1e-10 m wide, at the default ε), as which way it
+  runs between the two is not read. And so may be one that crosses itself
+  by a loop under a hundred ε in radius: the walk finds the crossing, but
+  not at an angle that it can prove.
+  *Not yet*, where a spline edge of the loop meets another, or itself,
+  inside both at no angle: a kiss, a crossing where neither bends to a
+  side, or either with a second meeting so near that the two hardly leave
+  the band between; and, at the least ε, a crossing close beside a narrow
+  crease. Tier 3 refuses the loop undecided
+  (`work/restfront/a-kiss-of-two-smooth-splines-on-one-loop-is-undecided.md`).
+  *Not yet*, on a spiric, spline or periodic edge: two cycles that meet
+  where neither has a vertex
+  (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`).
   *Not yet*, off the plane: two cycles that meet so, on a spline chart only
   on a face the region arm exempts (`one_region.rs` lists them)
   (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`),

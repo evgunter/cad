@@ -25,7 +25,10 @@
 //! **A record between solids of two runs** is in neither run. It is carried
 //! here, by the one carry of records ([`super::records::landings`]), through
 //! what each run made of the record's two cells, and cites the operand's
-//! record: the operand decided that touch, and it is not decided again.
+//! record: the operand decided that touch, and it is not decided again. A cut's
+//! tool has none such, since every run reads it whole and as one material: a
+//! wall that it leaves is that run's own, and what the walls of two runs do to
+//! each other is read as what the cut made.
 //!
 //! **What the runs' results do to each other where a run made the cells** is
 //! read once, by the gate that every door has for it
@@ -300,6 +303,11 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
         Ok(all)
     }
 
+    /// The operands that `op` reads piece by piece: both, but for a cut's tool.
+    fn pieces(&self, op: BooleanOp) -> impl Iterator<Item = usize> + use<T> {
+        0..if op == BooleanOp::Subtract { 1 } else { 2 }
+    }
+
     /// **The records of an operand between solids of two runs, landed on what
     /// the runs made of them** (module docs).
     ///
@@ -312,12 +320,13 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
     /// [`BooleanError::CarryRefused`] for one the carry cannot read.
     fn carry_between(
         &self,
+        op: BooleanOp,
         made: &[[BTreeMap<Cell, Fate>; 2]],
         records: &mut ContactRecords,
     ) -> Result<(), BooleanError> {
         let band = Band::linear(self.tol)?;
         let mut confirms = super::records::Confirms::new(1);
-        for (s, side) in self.sides.iter().enumerate() {
+        for (s, side) in self.pieces(op).map(|s| (s, &self.sides[s])) {
             for row in side.pairs.records.rows() {
                 let cells = row.contact.cells();
                 let of = |cell| {
@@ -390,7 +399,7 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
             .map(|run| [0, 1].map(|s| fates(run, s, self.sides[s].pairs.body)))
             .collect();
         let mut records = self.records_within()?;
-        self.carry_between(&made, &mut records)?;
+        self.carry_between(op, &made, &mut records)?;
         let mut from: [crate::SolidDescent; 2] = Default::default();
         let mut carried = BTreeSet::new();
         for (run, read) in self.runs.iter().zip(&self.read) {
@@ -407,7 +416,7 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
                     let of = descent.get(&solid).cloned().unwrap_or_default();
                     from[s].insert(*own, of);
                 }
-                if !read[s].is_empty() {
+                if !read[s].is_empty() && self.pieces(op).any(|of| of == s) {
                     let (part, _) = self.sides[s].part(&read[s])?;
                     let lineage = unmerged(run, s, &part);
                     let made = MadeCells::of(&part, &lineage, run.left.body());

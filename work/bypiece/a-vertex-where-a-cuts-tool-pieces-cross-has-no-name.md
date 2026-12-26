@@ -1,11 +1,12 @@
 ---
 id: a-vertex-where-a-cuts-tool-pieces-cross-has-no-name
 kind: issue
-title: "A document's cut by pieces that overlap refuses its names where the result keeps a vertex at which the pieces' skins cross, though the kernel builds it"
-status: open
+title: A document's cut by pieces that overlap refuses its names where the result keeps a vertex at which the pieces' skins cross, though the kernel builds it
+status: closed
 opened: 2026-12-25
 priority: P1
-cost: H
+cost: M
+closed: 2026-12-26
 ---
 
 ## Finding
@@ -35,41 +36,19 @@ cell** in all 11 poses that refused a name.
 Not run: whether a tool whose pieces *rest* on each other reaches the same
 refusals, where an outline crosses a seat's rim.
 
-## Design
+## What a fix needs
 
-**The cut names its tool by the union's own table** wherever the kernel united
-pieces, and by the `⊔`'s for the pieces it left alone. The union has a name
-for each of these cells, as the poses above show, so no new kind of name is
-needed. (Agreed in outline with BYPIECE's orchestrator, 2026-12-25.)
-
-1. **The kernel hands out its fold.** A cut unites its tool by the n-ary fold
-   and keeps the steps (`ToolMaterial::steps`, `boolean/nary.rs`), in the type
-   (`NaryStep`) that a union publishes. Today it restates the cut's naming in
-   the tool's cells (`Through`, `boolean/material.rs`), so a vertex or an edge
-   that is on no one cell of the tool reaches the document only in coincidence
-   rows. The cut publishes the fold beside its result, with which solids of the
-   tool each group united.
-   *BORDERS' PR 11316 does this step*: `LostRegions::fused` holds a `ToolFold`
-   for each group, with its steps, their namings and holdings, and each edge of
-   the united tool in the keys of the cut's naming. The namer reads its lost
-   regions from it. What is left of this step is the vertices.
-2. **The document runs the union's namer over the fold**, each member named by
-   its piece's own table as the `⊔` spells it, and gets a table that is total
-   over the united tool.
-3. **The cut is named against that table**, so its naming has to be told in the
-   united tool's cells and not the pieces'. A piece that was left alone keeps
-   the `⊔`'s names.
-
-**Open: a face that several pieces share.** Flush faces of two pieces are one
-face of the union, whose name lists both. The cut of the `⊔` names such a wall
-by one piece's face today
-(`work/seal/a-row-on-a-merged-face-of-a-cuts-material-names-one-tool-face.md`).
-Taking the union's name is more exact, and it renames that wall in every
-document that has one: a fillet or a mate on it would lose its reference unless
-the old name still resolves. Which of the two it is comes before the rest.
-
-Also to settle: whether a name says that the tool was a `⊔` or a `∪`. If it
-does not, swapping one for the other in a document keeps every reference.
+- The name that a union's namer gives the same vertex or edge of `x ∪ y`: it
+  has one for each, as the poses above show. So the cut's tool operand is
+  named by the union's table wherever the kernel united pieces, and by the
+  `⊔`'s for the rest.
+- For that the kernel has to hand out its fold's naming. It keeps the fold's
+  steps (`boolean::nary`'s `ToolMaterial`), and tells the result in the
+  tool's cells instead (`boolean::material`'s `Through`: `crossings`,
+  `seam_faces`), so a vertex or an edge that is on no one cell of the tool
+  reaches the document only in coincidence rows.
+- `work/seal/a-row-on-a-merged-face-of-a-cuts-material-names-one-tool-face.md`
+  carries a neighbouring question (which tool face spells a seam).
 
 ## Done when
 
@@ -90,3 +69,9 @@ The error carries only the vertex and the shape, so the refusal does not say
 which. Not known: which one the pinned row meets. In 1 the kernel did not say
 the edge; in 2 the edge has a name and only the point has none. Next step:
 run the pinned row with the three told apart, since the fix may differ.
+
+## Closed (2026-12-26): one row for one question
+
+BORDERS' `a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named` (P1) asks
+the same, and is next on that program. The scene and the pinned test above are
+in it now, as a second shape of the point.

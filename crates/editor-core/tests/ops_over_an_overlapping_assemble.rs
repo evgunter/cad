@@ -879,7 +879,7 @@ fn a_split_leaving_one_piece_buried_in_the_other_keeps_both() {
 /// distribution's census over the cut pieces decides their overlap
 /// again at the cut, beside the `⊔`'s own. The rule reports it once, at
 /// the `⊔`; today's count moves under
-/// `work/tally/a-cut-distributed-over-a-seat-re-decides-the-seat-and-reports-its-split-tool.md`.
+/// `work/bypiece/a-cut-distributed-over-a-seat-re-decides-the-seat-and-reports-its-split-tool.md`.
 #[test]
 fn a_cut_of_the_crossed_bars_is_right_by_piece_and_reports_the_overlap_twice() {
     for (op, volume) in [('−', 2.0 * BAR - 1.5 - 2.25), ('∩', 1.5 + 2.25)] {

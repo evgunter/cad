@@ -1881,6 +1881,52 @@ fn a_cut_by_a_bar_on_two_feet_gives_each_edge_one_parent() {
     }
 }
 
+/// **So is one that a run by solid cuts by**: the same tool, alone and with a
+/// copy of itself clear of it, out of two blocks that overlap, each a run that
+/// reads the tool whole.
+#[test]
+fn a_cut_by_solid_by_a_bar_on_two_feet_gives_each_edge_one_parent() {
+    let parts = |y: f64| -> [Brick; 3] {
+        [
+            [(-1.5, -1.0), (y - 1.0, y + 1.0), (-0.1, 0.1)],
+            [(1.0, 1.5), (y - 1.0, y + 1.0), (-0.1, 0.1)],
+            [(-2.0, 2.0), (y - 0.2, y + 0.2), (0.1, 0.3)],
+        ]
+    };
+    let blocks: [Brick; 2] = [
+        [(-3.0, 3.0), (-0.5, 0.5), (0.05, 0.4)],
+        [(-3.0, 0.5), (-0.4, 4.0), (0.05, 0.35)],
+    ];
+    let target = bricks(&blocks);
+    let [near, far] = [parts(0.0), parts(3.0)];
+    for of in [&near[..], &[near, far].concat()] {
+        for order in [[0, 1, 2], [0, 2, 1], [2, 1, 0]] {
+            let of: Vec<Brick> = of
+                .chunks(3)
+                .flat_map(|three| order.map(|i: usize| three[i]))
+                .collect();
+            let tool = bricks(&of);
+            let what = format!("{} parts, {order:?}", of.len());
+            let runs = by_solid(BooleanOp::Subtract, &target, &tool)
+                .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+            assert_runs_by_the_rule(
+                &what,
+                BooleanOp::Subtract,
+                (&blocks, &of),
+                (&target, &tool),
+                &runs,
+            );
+            assert_eq!(runs.runs.len(), 2, "{what}");
+            for run in runs.runs {
+                let topo::RunLeft::Made(out) = run.left else {
+                    panic!("{what}: the tool reaches each block");
+                };
+                names_the_tools_cells(&what, &BooleanResult::Body(*out), &tool);
+            }
+        }
+    }
+}
+
 /// **A cut's classed pieces lie on the tool's edges** where its three pieces
 /// meet along whole faces and edges and overlap.
 #[test]
