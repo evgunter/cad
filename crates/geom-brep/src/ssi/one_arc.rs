@@ -1181,7 +1181,7 @@ impl Isolated {
                 narrowed(s1, s2, self.root, ((k + 1) % 3, (k + 2) % 3))
             }
             Region::Face(_, None) => self.root,
-            Region::Fold { fold, at, .. } => fold.narrowed((s1, s2), *at, self.root),
+            Region::Fold { fold, at, .. } => fold.narrowed((s1, s2), *at),
         };
     }
 }
@@ -1325,9 +1325,10 @@ impl Crossings {
         (self.found.iter_mut())
             .filter(|iso| !iso.root.definitely_disjoint(b))
             .for_each(|iso| iso.narrow(s));
-        if let Some(roots) = distinct(&self.found, self.r) {
-            self.roots = roots;
-        }
+        // A narrower enclosure lies in every box and region that held it
+        // and misses every one it missed, so no pair comes open.
+        self.roots = distinct(&self.found, self.r)
+            .unwrap_or_else(|| unreachable!("a narrowed crossing's pair was read"));
     }
 }
 
@@ -1502,7 +1503,7 @@ fn face_walk<T: CertifiedBounds>(
             return Step::Settled;
         }
         let grads = [f1.gradient(), f2.gradient()];
-        let image = image_with(x, (i, j), grads, || [f1.at_centre(), f2.at_centre()]);
+        let image = image_with(x, (i, j), grads, |m| [f1.value_at(m), f2.value_at(m)]);
         let face = walk.folds.map(|(_, hi)| (k, hi));
         match image.and_then(|k| classify(x, (i, j), k)) {
             Some(Krawczyk::One(root)) => {
@@ -1650,31 +1651,22 @@ fn image<T: CertifiedBounds>(
         implicit_gradient_enclosure(s1, x),
         implicit_gradient_enclosure(s2, x),
     ];
-    let c = x.center();
-    let mid = Box3::between(c, c);
-    image_with(x, ij, grads, || {
-        [s1, s2].map(|s| implicit_enclosure(s, mid))
-    })
+    image_with(x, ij, grads, |m| [s1, s2].map(|s| implicit_enclosure(s, m)))
 }
 
-/// [`image`] over `x`, given the pair's gradients over it and their values
-/// at its centre. `None` too where `x` has width along its held axis, since
-/// its centre stands for no one face there.
+/// [`image`] over `x`, given the pair's gradients over it and its values
+/// over a box.
 fn image_with(
     x: Box3,
     (i, j): (usize, usize),
     [g1, g2]: [[Interval; 3]; 2],
-    at_centre: impl FnOnce() -> [Interval; 2],
+    values: impl FnOnce(Box3) -> [Interval; 2],
 ) -> Option<(Interval, Interval)> {
     let (xi, xj) = (side(x, i), side(x, j));
     if !(xi.is_certified() && xj.is_certified()) {
         return None;
     }
-    side(x, 3 - i - j).ends().and_then(Ends::point)?;
-    // The very point `at_centre` is read at.
-    let c = x.center();
-    let m = [c.x, c.y, c.z];
-    let (mi, mj) = (m[i], m[j]);
+    let (mi, mj) = (xi.middle()?, xj.middle()?);
     let jac = [[g1[i], g1[j]], [g2[i], g2[j]]];
     if !jac.iter().flatten().all(|v| v.is_certified()) {
         return None;
@@ -1690,7 +1682,8 @@ fn image_with(
     if !det.is_finite() || det == 0.0 {
         return None;
     }
-    let [f1, f2] = at_centre();
+    let m = with_side(with_side(x, i, pt(mi)), j, pt(mj));
+    let [f1, f2] = values(m);
     let y = [[d / det, -b / det], [-c / det, a / det]].map(|row| row.map(pt));
     let (di, dj) = (xi - pt(mi), xj - pt(mj));
     let row = |r: usize, m: f64| {
@@ -1814,7 +1807,7 @@ pub(crate) enum ChainEnd {
 ///   cut to the searched `slab` where a search clips to one, but a
 ///   node's cube at an end ([`ChainEnd::Node`]).
 /// - **Each box:** exactly two simple solutions on its boundary
-///   ([`face_roots`]), or it is a node's cube.
+///   ([`Crossings::of`]), or it is a node's cube.
 /// - **Consecutive boxes:** they share their piece where a boundary
 ///   solution of either lies in the other, which then holds it too; a
 ///   box beside a node's cube has a boundary solution in the cube.
@@ -1907,9 +1900,9 @@ mod tests {
     use super::super::enclose::{Box3, ChartPhi, NurbsBoxes, UvWindow};
     use super::super::exhaust::UvRect;
     use super::{
-        ChainEnd, EXIT_PIECES, Isolated, Krawczyk, Region, Shortfall, Walk, boundary_zeros,
-        distinct, edge_runs, face_roots, face_walk, fold, krawczyk, one_arc_r3, pt, side,
-        with_side,
+        ChainEnd, Crossings, EXIT_PIECES, Isolated, Krawczyk, Region, Shortfall, Walk,
+        boundary_zeros, distinct, edge_runs, face_roots, face_walk, fold, krawczyk, one_arc_r3, pt,
+        side, with_side,
     };
 
     use geom_core::test_support::RawEnds as _;
@@ -2723,6 +2716,131 @@ mod tests {
             ),
             Err(Shortfall::Unlinked)
         );
+    }
+
+    /// **A link that only narrowed enclosures show is shown by the crossings
+    /// that meet the other box.** Three pairs of consecutive boxes on a
+    /// section, of which neither holds a crossing of the other as the walk
+    /// found it: the crossing isolated on a face, on a fold, and on a fold
+    /// read over a box that its first image does not halve, whose narrowing
+    /// has to start from that image. The crossings that meet the other box,
+    /// narrowed, are those that narrowing every one gives, one lies in it, and
+    /// the two boxes link. Red under the narrowing left out, and under a
+    /// fold's begun again from the box it was read over.
+    #[test]
+    fn a_link_shown_only_by_narrowing_is_shown_by_what_meets_the_other_box() {
+        let tol = geom_core::Tol::witness();
+        let frame =
+            |at: [f64; 3], axis, u| geom::Frame::new(Point3::new(at[0], at[1], at[2]), axis, u);
+        let ball = Surface::Sphere {
+            frame: frame([0.0; 3], Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        let flat = Surface::Plane {
+            frame: frame([0.18, 0.0, 0.24], Vec3::new(0.6, 0.0, 0.8), Vec3::unit_y()),
+        };
+        let upright = Surface::Torus {
+            frame: frame(
+                [
+                    0.646_489_397_453_756_9,
+                    -0.116_357_259_199_267_43,
+                    0.737_245_710_221_507_4,
+                ],
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+            ),
+            ring: geom::RingTorus::fixture(1.770_388_556_111_420_8, 0.459_171_932_087_832_9, tol),
+        };
+        let lying = Surface::Torus {
+            frame: frame(
+                [
+                    -0.519_256_202_977_613_3,
+                    2.414_983_782_666_839,
+                    0.057_824_335_241_783_986,
+                ],
+                Vec3::unit_x(),
+                Vec3::unit_y(),
+            ),
+            ring: geom::RingTorus::fixture(1.394_443_189_955_536, 0.453_521_492_091_311_8, tol),
+        };
+        let (round, rings) = ((&ball, &flat), (&upright, &lying));
+        for (what, s, on_fold, from, to) in [
+            (
+                "a face",
+                round,
+                false,
+                bx(
+                    (0.941_739_508_105_741_1, 0.942_189_817_163_315_6),
+                    (0.047_871_655_153_175_596, 0.057_999_328_052_222_18),
+                    (-0.331_642_379_046_482_75, -0.331_304_625_408_484_3),
+                ),
+                bx(
+                    (0.941_203_084_967_953_4, 0.941_739_535_056_660_2),
+                    (0.057_999_300_191_837_87, 0.068_120_426_515_941_68),
+                    (-0.331_304_640_757_603_4, -0.330_902_298_996_557_2),
+                ),
+            ),
+            (
+                "a fold",
+                round,
+                true,
+                bx(
+                    (-0.557_765_568_579_090_7, -0.554_160_756_675_626),
+                    (-0.260_428_303_499_258_83, -0.243_999_942_300_075_88),
+                    (0.790_620_395_817_578_3, 0.793_324_132_117_503_6),
+                ),
+                bx(
+                    (-0.561_133_284_116_790_5, -0.557_763_596_572_725),
+                    (-0.244_000_476_108_531_9, -0.227_493_804_985_287_87),
+                    (0.793_323_389_685_039_2, 0.795_850_597_933_069_7),
+                ),
+            ),
+            (
+                "a fold that stalls",
+                rings,
+                true,
+                bx(
+                    (-0.461_988_965_506_342_16, -0.365_641_112_174_172_6),
+                    (0.642_382_189_705_165_9, 0.717_851_248_052_949_1),
+                    (0.568_473_408_271_830_7, 0.717_696_237_289_914_5),
+                ),
+                bx(
+                    (-0.366_137_677_525_133_1, -0.302_666_695_553_392_6),
+                    (0.716_891_367_294_167_5, 0.816_165_177_022_579_6),
+                    (0.716_962_812_814_306, 0.869_316_048_864_595),
+                ),
+            ),
+        ] {
+            let lies = |c: &Crossings, b: Box3| c.roots.iter().any(|q| q.contained_in(b));
+            let found = |b| Crossings::of(s, b).expect("the walk resolves");
+            assert!(
+                !lies(&found(from), to) && !lies(&found(to), from),
+                "FIXTURE, {what}: no crossing as found shows the link"
+            );
+            let (mut asked, mut every) = (found(from), found(from));
+            assert!(
+                (asked
+                    .found
+                    .iter()
+                    .filter(|i| !i.root.definitely_disjoint(to)))
+                .all(|i| matches!(i.region, Region::Fold { .. }) == on_fold),
+                "FIXTURE, {what}: how the crossing was isolated"
+            );
+            asked.narrow_in(s, to);
+            every.narrow_in(s, from);
+            let near = |c: &Crossings| {
+                let near = c.roots.iter().filter(|q| !q.definitely_disjoint(to));
+                format!("{:?}", near.collect::<Vec<_>>())
+            };
+            assert_eq!(near(&asked), near(&every), "{what}: narrowed alike");
+            assert!(lies(&asked, to), "{what}: narrowed, it shows the link");
+            let ends = [ChainEnd::At(from, 0), ChainEnd::At(to, 0)];
+            assert_ne!(
+                one_arc_r3(s.0, s.1, (&[from, to], None), ends, 1e-9),
+                Err(Shortfall::Unlinked),
+                "{what}: the boxes link"
+            );
+        }
     }
 
     /// **Krawczyk accepts only an image strictly inside its piece.** The

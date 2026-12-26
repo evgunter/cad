@@ -492,3 +492,28 @@ owes before it answers, at what precision each is owed, and which of
 them can run at the same time, so that a ball × cylinder boolean answers
 in about 0.5 s without a claim that it has not proved. Or what the target
 should be instead, with the reason.
+
+## 2026-12-26: the two one-arc rows, cured (`ssi/walk-cost`)
+
+ball ∪ rod, callgrind, `--release`, one process, 10⁹ instructions of the
+operation alone, on PR 11224's head (`0d616aa129`) and with `ssi/walk-cost`
+on it. Since 2026-11-02 a run at 1e-12 is below the least ε admitted
+(1.37e-12), so which ε the later "1e-12" figures above had is not known.
+
+| ε | PR 11224 | with `ssi/walk-cost` | · the march | · · the narrow rung |
+|---|---|---|---|---|
+| 1e-6 | 3.68 | 2.05 | 1.00 | 0.45 |
+| 1e-9 | 5.90 | 3.86 | 2.00 | 1.28 |
+| 1.37e-12 | 12.61 | 9.99 | 3.56 | 1.47 |
+
+Of what this row named, `the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did`
+is closed. `a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube`
+stays open on one question, how long that rung's links should be, which is
+worth at most 0.6 × 10⁹ here.
+
+**What is left.** By the 12-24 section's rate, 0.5 s is about 4.6 × 10⁹ on
+one thread, so ball ∪ rod at the default ε is under this row's target **by
+instructions**. It has not been timed on a quiet machine, and only this one
+of the row's four operations was counted. So the row waits on PR 11224 and
+`ssi/walk-cost` landing, and then on the four operations timed again. Whether
+a design is still wanted turns on those seconds. (SSI walk-cost lane)

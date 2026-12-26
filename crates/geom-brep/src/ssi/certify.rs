@@ -370,8 +370,8 @@ pub enum SsiTube {
 pub struct NarrowRung {
     /// The rung, in metres.
     pub rung: f64,
-    /// How many boxes its chain has, which a reader re-deriving the
-    /// chain checks ([`counted_chain`]).
+    /// How many boxes its chain has, which the reader of the chain that its
+    /// proof hands on checks.
     pub boxes: u32,
 }
 
@@ -2738,15 +2738,15 @@ fn box_graph_margin<T: CertifiedBounds>(
 /// telemetry and blur the one decision that matters. The single named
 /// decision runs once, upstairs, on the chosen radius.
 ///
-/// `None` when the chain is empty or broken, a definite structural
-/// refusal; [`Rung::unmeasured`] where a box's transversality enclosure is.
+/// The cover is what the rung was read over. `None` when the chain is empty
+/// or broken, a definite structural refusal; [`Rung::unmeasured`] where a box's transversality enclosure is.
 // bounds: rung3 — M6-2, the SSI rung-3 certificate
 fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
     base: &CoverBase<'_, T>,
     (s1, s2): (&Surface<T>, &Surface<T>),
     (radius, cube_ends): (f64, [CubeEnd; 2]),
     (slab, ends, eps): (Option<Box3>, [Box3; 2], f64),
-) -> Option<Rung> {
+) -> Option<(Rung, Cover<T>)> {
     let nodes = cube_ends.map(CubeEnd::half);
     let tube = SsiTube::Spatial {
         radius,
@@ -2754,7 +2754,7 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
         nodes,
     };
     let cover = base.at((s1, s2), radius, nodes);
-    let padded = cover.padded;
+    let padded = &cover.padded;
     // The chain must actually be a chain: consecutive boxes share the
     // span endpoint the carrier passes through, so a definite separation
     // means the cover is not connected and the concatenation argument
@@ -2764,7 +2764,7 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
     }
     let (first, last) = (cover.links.first()?, cover.links.last()?);
     let Some(worst) = cover.clearance else {
-        return Some(Rung::unmeasured(tube));
+        return Some((Rung::unmeasured(tube), cover));
     };
     let axis = |e: &Vec3<T>| dominant_axis([e.x, e.y, e.z].map(|c| c.middle().unwrap_or(f64::NAN)));
     let end = |k: usize, at: Box3, e: &Vec3<T>| match nodes[k] {
@@ -2786,13 +2786,13 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
         one_arc_r3(
             s1,
             s2,
-            (&padded, slab),
+            (padded, slab),
             [end(0, ends[0], &first.e), end(1, ends[1], &last.e)],
             eps,
         )
     });
     #[allow(clippy::cast_possible_truncation)]
-    Some(Rung {
+    let rung = Rung {
         tube,
         clearance: Some(worst),
         boxes: padded.len() as u32,
@@ -2800,7 +2800,8 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
         stop: cover.stop,
         cut_short: false,
         refused_window: None,
-    })
+    };
+    Some((rung, cover))
 }
 
 /// One window of a pcurve's chart chain: in limb 3's tube
@@ -3886,9 +3887,10 @@ fn chain_of(cover: Cover<f64>) -> Vec<ChainBox<f64>> {
 
 /// **A certificate's chain, or nothing**: [`noded_chain`] at `rung`
 /// where it has the `boxes` the certificate counted there, `None` where
-/// it has another number. Every reader of a recorded rung takes its
+/// it has another number. Every reader of a tube's recorded rung takes its
 /// chain through here: the accounting banks no box of a chain that is
-/// not the one counted, and the carry desyncs.
+/// not the one counted, and the carry desyncs. The narrow rung's chain is
+/// handed on by its proof ([`narrow_rung`]).
 pub(crate) fn counted_chain(
     carrier: &NurbsCurve3<f64>,
     pair: (&Surface<f64>, &Surface<f64>),
@@ -3899,10 +3901,10 @@ pub(crate) fn counted_chain(
     (u32::try_from(chain.len()) == Ok(boxes)).then_some(chain)
 }
 
-/// **A certificate's narrow chain derived again** ([`narrow_rung`]), or
-/// `None` where it has not the `boxes` counted: what the chain handed on is
-/// checked against ([`crate::locus_certificate::Narrowed`]).
-#[cfg(any(test, feature = "read-pins-testing"))]
+/// The narrow chain a certificate's `narrow` rung derives, or `None` where
+/// it has not the `boxes` counted: what a row checks the proof's own chain
+/// against.
+#[cfg(test)]
 pub(crate) fn counted_narrow(
     carrier: &NurbsCurve3<f64>,
     pair: (&Surface<f64>, &Surface<f64>),
@@ -3918,9 +3920,9 @@ pub(crate) fn counted_narrow(
 /// the narrowest rung of the ladder below the tube's whose own cover of
 /// `carrier` is a graph and proved one arc, over the same slab, between
 /// the same ends and at the same ε as the tube was
-/// ([`narrowest_proving`]), beside the chain it was proved over. `tube` is
-/// the certificate's rung and count, which is the answer where no narrower
-/// rung proves, with no chain past the tube's own, and `nodes` its
+/// ([`narrowest_proving`]), beside the very chain it was proved over.
+/// `tube` is the certificate's rung and count, which is the answer where no
+/// narrower rung proves, with no chain past the tube's own, and `nodes` its
 /// node cubes, which every rung's chain ends at. Its first cover is the
 /// tube's with the links shortened ([`CoverBase::shortened`]).
 pub(crate) fn narrow_rung(
@@ -3936,18 +3938,21 @@ pub(crate) fn narrow_rung(
         Box3::between(p, p)
     });
     let base = CoverBase::of(carrier).shortened(nodes);
+    let proved = core::cell::Cell::new(None);
     let narrow = narrowest_proving((extent, band), tube, |radius| {
-        probe_tube_analytic(
+        let (rung, cover) = probe_tube_analytic(
             &base,
             (s1, s2),
             (radius, nodes.map(|h| h.map_or(CubeEnd::Arc, CubeEnd::Node))),
             (Some(slab), ends, band.zero()),
-        )
+        )?;
+        // The search ends at the first rung that proves.
+        if rung.proved() {
+            proved.set(Some(chain_of(cover)));
+        }
+        Some(rung)
     });
-    // A cover is a function of its base and its rung, so this is the chain
-    // that the rung was proved over.
-    let chain = (narrow.rung < tube.0).then(|| chain_of(base.at((s1, s2), narrow.rung, nodes)));
-    (narrow, chain)
+    (narrow, proved.into_inner())
 }
 
 /// The halvings [`wider_chain`] takes of the radii between a tube's rung
@@ -3984,7 +3989,7 @@ pub(crate) fn wider_chain(
     let wide = widest_between(radius, |mid| {
         let at = (mid, cubes);
         probe_tube_analytic(&base, (s1, s2), at, (Some(slab), ends, band.zero()))
-            .is_some_and(|rung| rung.proved())
+            .is_some_and(|(rung, _)| rung.proved())
     });
     (wide > radius).then(|| base.at((s1, s2), wide, nodes).padded)
 }
@@ -5200,7 +5205,8 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                         (s1, s2),
                         (radius, nodes),
                         (slab, ends, band.zero()),
-                    ))
+                    )
+                    .map(|(rung, _)| rung))
                 })?
             }
             (SsiOperand::Analytic(partner), SsiOperand::Nurbs(n))
@@ -7388,7 +7394,7 @@ mod tests {
                         let p = curve.eval(t);
                         for (side, c) in sides(half.raw).into_iter().zip([p.x, p.y, p.z]) {
                             assert!(
-                                side.lo() - CUT <= c && c <= side.hi() + CUT,
+                                side.lo() - 1e-14 <= c && c <= side.hi() + 1e-14,
                                 "depth {depth}, span {:?}: the carrier at {t} lies in its part",
                                 half.span
                             );
