@@ -1081,8 +1081,8 @@ fn pieces<T: geom_core::Real>(
 enum Lies {
     /// Inside this one piece.
     Inside(FaceKey),
-    /// Inside none, at these vertices of the pieces' loops, each once: a
-    /// vertex of the face's division. The edge on its other side may run past
+    /// Inside none, at these vertices of the pieces' loops, each once, with their
+    /// null-edge copies: a vertex of the face's division. The edge on its other side may run past
     /// it unbroken, where one side was split there alone: the pieces with such
     /// an edge, as [`Self::OnEdge`] gives them.
     AtCorners(Vec<VertexKey>, Vec<(FaceKey, EdgeKey)>),
@@ -1139,10 +1139,13 @@ fn trim_at(at: super::CurvedPlacement) -> Result<Option<super::FaceContainment>,
 
 /// Where `p` lies among the faces divided from `root`: inside one, at
 /// vertices of their loops, or on edges of them.
+///
+/// A piece that passes `p` more than once names one vertex there. The others are
+/// `copies` of one that is named, and are given with it.
 fn lies<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     root: FaceKey,
-    divisions: &FaceDivisions,
+    (divisions, copies): (&FaceDivisions, &NullCopies),
     p: Point3<T>,
     band: Band,
 ) -> Result<Lies, BooleanError> {
@@ -1161,7 +1164,7 @@ fn lies<T: geom_brep::ScalarLanes>(
         })?;
         match at {
             super::FaceContainment::In => inside.push(f),
-            super::FaceContainment::OnVertex(v) => corners.push(v),
+            super::FaceContainment::OnVertex(v) => corners.extend(copies.of(v)),
             super::FaceContainment::OnEdge(e) => on_edge.push((f, e)),
             super::FaceContainment::Out => {}
         }
@@ -1483,10 +1486,12 @@ impl<T: Decide> Run<T> {
 /// vertex. Drawn whole, the two chords would lie on each other, and where the two
 /// edges end at one point there would be a corner of no angle between them.
 ///
-/// Each end is asked once whether it lies on the line's stretch
-/// (`FateRead::RunOn`), a question about where the two edges are and not about
-/// their lines run on past them. One kept face's own edges are not asked against
-/// each other: they bound it, and meet at their ends.
+/// Each end is asked whether it lies on the edge's line (`FateRead::RunOn`), and
+/// where it does, whether it stands short of both ends of the edge
+/// (`FateRead::RunEnd`). The distance is the line's and not the edge's own: that
+/// one's foot is held between the edge's ends, and is no expression that is zero.
+/// One kept face's own edges are not asked against each other: they bound it, and
+/// meet at their ends.
 ///
 /// An edge that the face `held` already, from end to end, is not parted: other
 /// edges may run along parts of it there, and it is divided along its own.
@@ -1530,7 +1535,7 @@ fn part<T: Decide>(
             let Some(line) = run.curve.carrier().as_line() else {
                 unreachable!("a run that is no line has no others")
             };
-            let off = Margin::of(line.distance_within(p, run.over));
+            let off = Margin::of(line.distance(p));
             // question-mark: not-a-search — every other edge's end is read, on the line or off it.
             if crate::validate::decide(FateRead::RunOn, off, band)? != Sign::Zero
                 || !run.short_of(p, 0, band)?
@@ -1640,6 +1645,26 @@ fn back_to<T: Decide>(
         // question-mark: not-a-search — a walk: every vertex up to the end has to stand on the line.
         if crate::validate::decide(FateRead::RunOn, off, band)? != Sign::Zero {
             return Ok(false);
+        }
+    }
+}
+
+/// **Every vertex of the dropped face known to stand at `v`'s point**: its
+/// null-edge copies, any that one end of a kept edge names with one of them, and so
+/// on until no end names another. Which end is listed first says nothing of it.
+fn standing_with<T: Decide>(v: VertexKey, copies: &NullCopies, runs: &[Run<T>]) -> Vec<VertexKey> {
+    let mut at = copies.of(v);
+    loop {
+        let known = at.len();
+        for ws in runs.iter().flat_map(|r| &r.owed.ends) {
+            if ws.iter().any(|w| at.contains(w)) {
+                at.extend(ws);
+            }
+        }
+        at.sort();
+        at.dedup();
+        if at.len() <= known {
+            return at;
         }
     }
 }
@@ -2343,6 +2368,7 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
             }
         }
     }
+    let copies = [Operand::A, Operand::B].map(|o| NullCopies::of_operand(&red.null_edges, o));
     // Every edge that a kept edge breaks is broken before any lone vertex is
     // minted, each touch read once, on the edges as those before it left them.
     let mut placed = Vec::new();
@@ -2361,7 +2387,7 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
         // no record pairs with this one) the chord ends there, its corner
         // read by its direction (`places`); inside an edge of it, at a vertex
         // that breaks the edge; inside one piece, at a lone vertex.
-        let (mut ws, sides) = match lies(body, root, div_d, p, band)? {
+        let (mut ws, sides) = match lies(body, root, (div_d, &copies[dropped.index()]), p, band)? {
             Lies::Inside(face) => {
                 placed.push((holder, root, key, Err((face, p))));
                 continue;
@@ -2551,7 +2577,6 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
         };
         part(runs, root, |fe| by(fe.holder).root(fe.kept), held, band)?
     };
-    let copies = [Operand::A, Operand::B].map(|o| NullCopies::of_operand(&red.null_edges, o));
     let mut rest = runs.as_slice();
     while let Some((run, after)) = rest.split_first() {
         rest = after;
@@ -2573,19 +2598,7 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
             Operand::A => &mut red.a,
             Operand::B => &mut red.b,
         };
-        // Every vertex of the dropped face known to stand at `v`'s point: its
-        // null-edge copies, and any that one end of a kept edge names with it.
-        let together = |v: VertexKey| {
-            let mut at = copies[dropped.index()].of(v);
-            for ws in runs.iter().flat_map(|r| &r.owed.ends) {
-                if ws.iter().any(|w| at.contains(w)) {
-                    at.extend(ws);
-                }
-            }
-            at.sort();
-            at.dedup();
-            at
-        };
+        let together = |v| standing_with(v, &copies[dropped.index()], &runs);
         let Laid {
             along,
             rest: free,
@@ -2680,12 +2693,10 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
             Operand::A => &*div_b,
             Operand::B => &*div_a,
         };
-        let copies = [dropped, fc.holder].map(|o| NullCopies::of_operand(&red.null_edges, o));
-        let face = sector_piece((body, dropped), fc.dropped, (div_d, &copies[0]), band)?;
+        let [theirs, ours] = [dropped, fc.holder].map(|o| &copies[o.index()]);
+        let face = sector_piece((body, dropped), fc.dropped, (div_d, theirs), band)?;
         let by = match fc.kept {
-            KeptAt::Sector(s) => {
-                sector_piece((kept_body, fc.holder), s, (div_k, &copies[1]), band)?
-            }
+            KeptAt::Sector(s) => sector_piece((kept_body, fc.holder), s, (div_k, ours), band)?,
             KeptAt::Pierced(f, at, d) => {
                 let root = div_k.root(f);
                 let ring = red.pierce_rings.iter().find(|r| {
@@ -2694,8 +2705,7 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
                 match (one_piece(kept_body, root, div_k), ring) {
                     (Some(one), _) => one,
                     (None, Some(ring)) => {
-                        let copies =
-                            NullCopies::of_operand(&red.null_edges, fc.holder).of(ring.ring_vertex);
+                        let copies = ours.of(ring.ring_vertex);
                         let held = (kept_body, fc.holder);
                         piece_holding(held, (&copies, HeldAt::RingVertex), root, div_k, d, band)?
                     }
@@ -2709,7 +2719,7 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
                             .and_then(|v| body.get_point(v.point))
                             .copied()
                             .ok_or_else(|| desync("a piercing vertex has no point"))?;
-                        match lies(kept_body, root, div_k, p, band)? {
+                        match lies(kept_body, root, (div_k, ours), p, band)? {
                             Lies::Inside(one) => one,
                             Lies::AtCorners(corners, _) => piece_holding(
                                 (kept_body, fc.holder),
@@ -3221,7 +3231,7 @@ mod held_in_band_rows {
     use geom_brep::EdgeCurveSpec;
     use geom_core::{Band, Point3, Tol};
 
-    use super::{Lies, lies, rehome};
+    use super::{Lies, NullCopies, lies, rehome};
     use crate::body::Body;
     use crate::entity::{FaceKey, HalfEdgeKey, LoopBoundary, LoopKey};
     use crate::euler::{MefSite, MevSite};
@@ -3291,7 +3301,7 @@ mod held_in_band_rows {
         for (p, home) in points.into_iter().zip(homes) {
             // The rings' own vertices are not what places a cut's end.
             let p = Point3::new(p.x + 0.1, p.y + 0.1, p.z);
-            let at = lies(&body, top, &divisions, p, band);
+            let at = lies(&body, top, (&divisions, &NullCopies::default()), p, band);
             assert!(matches!(at, Ok(Lies::Inside(f)) if f == home), "at {p:?}");
         }
     }

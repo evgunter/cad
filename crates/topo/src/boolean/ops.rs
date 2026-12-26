@@ -10591,10 +10591,7 @@ fn fallback_fates<T: Decide + AtRestPolicy>(
     cuts.substituted.dedup();
     uncut.sort_by_key(|u: &super::UncutFace| (u.operand, u.face, u.by));
     uncut.dedup();
-    let refuse = |_: crate::entity::HalfEdgeKey,
-                  _: VertexKey,
-                  _: VertexKey|
-     -> Result<(VertexKey, VertexKey), BooleanError> {
+    let refuse = |_: crate::entity::HalfEdgeKey| -> Result<(VertexKey, VertexKey), BooleanError> {
         Err(BooleanError::JoinDesync {
             what: "a containment fallback's discard borders a kept face of its own operand",
         })

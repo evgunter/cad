@@ -44,13 +44,16 @@ fn volume(body: &AtRestBody<f64>) -> f64 {
     fixtures::pinned_volume("the solid", body, tol()).volume
 }
 
-/// The lump of `wedges`, united in turn.
+/// `parts` united in turn.
+fn united(parts: impl IntoIterator<Item = AtRestBody<f64>>) -> AtRestBody<f64> {
+    let unite = |lump, part| built(BooleanOp::Union, &lump, &part).unwrap();
+    parts.into_iter().reduce(unite).unwrap()
+}
+
+/// The lump of `wedges`.
 fn lump(wedges: &[Wedge]) -> AtRestBody<f64> {
-    wedges
-        .iter()
-        .map(|&([p, q], x)| prism(&[(2.0, 1.0), p, q], x))
-        .reduce(|lump, wedge| built(BooleanOp::Union, &lump, &wedge).unwrap())
-        .unwrap()
+    let wedges = wedges.iter();
+    united(wedges.map(|&([p, q], x)| prism(&[(2.0, 1.0), p, q], x)))
 }
 
 fn slab() -> AtRestBody<f64> {
@@ -156,6 +159,27 @@ fn an_edge_of_the_division_may_run_past_the_kept_edges_end() {
         &slab(),
         19.0 / 48.0,
     );
+}
+
+/// **A corner that pierces a divided face where one piece passes the point
+/// twice** is held by the piece's corner at either of its two vertices there. Two
+/// of the lump's corners stand on the slab's top at `(1.75, 2, 1)`.
+///
+/// Red where the face's division names one vertex of a piece at a point.
+#[test]
+fn a_piece_that_passes_a_pierce_twice_holds_its_corner_at_either() {
+    let prisms = [
+        ([(2.0, 1.75), (1.69, 1.31), (2.0, 1.0)], (1.25, 2.0)),
+        ([(1.62, 1.0), (2.0, 1.0), (2.0, 1.5)], (1.75, 2.0)),
+        ([(2.43, 1.43), (2.0, 1.0), (2.31, 1.0)], (0.5, 1.75)),
+        ([(2.82, 1.0), (2.0, 1.0), (2.47, 0.53)], (1.75, 2.875)),
+        ([(2.19, 1.19), (1.63, 1.37), (2.0, 1.0)], (1.375, 2.5)),
+    ];
+    let lump = united(prisms.map(|(outline, x)| prism(&outline, x)));
+    let slab = slab();
+    let outside = built(BooleanOp::Subtract, &lump, &slab).unwrap();
+    let whole = volume(&slab) + volume(&outside);
+    makes(BooleanOp::Union, &slab, &lump, whole);
 }
 
 /// **A bolt that stands on a plate, less a ledge that is sunk into the plate

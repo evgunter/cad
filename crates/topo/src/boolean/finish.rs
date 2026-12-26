@@ -502,7 +502,10 @@ fn discarded<T: crate::props::AtRestPolicy>(
         };
     // A section edge the fate cut broke on this side alone is read as the edge it
     // was, which is the kept side's: from the first unbroken end back along the
-    // section face's loop to the next one on.
+    // section face's loop to the next one on. A row's `ends` name the result's
+    // edge, and that one is whole. How much of it the lost face ran along is the
+    // row's own `edge`, so two parts of one kept edge are two rows with one pair
+    // of ends.
     let broken = |he: HalfEdgeKey| {
         let start = proven(&body.half_edges, he, EntityId::HalfEdge).start;
         chords.0.is_broken_at(operand, start)
@@ -518,7 +521,7 @@ fn discarded<T: crate::props::AtRestPolicy>(
         let start = |h| proven(&body.half_edges, h, EntityId::HalfEdge).start;
         (he, start(next), start(he))
     };
-    let kept_ends = |mate: HalfEdgeKey, _, _| {
+    let kept_ends = |mate: HalfEdgeKey| {
         let (mate, u, w) = whole(mate);
         let across = body
             .face_of_half_edge(mate)

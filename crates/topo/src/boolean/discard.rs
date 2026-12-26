@@ -342,8 +342,8 @@ pub(super) fn own_in_result<T: crate::props::AtRestPolicy>(
 ///
 /// `kept_across(mate)` says whether the face across an edge is one the
 /// result keeps beside it (the stretch is then `bordered`); `kept_ends`
-/// maps that stretch's two ends, in `body`'s keys, to the kept side's
-/// ends in result keys, given the half-edge across it. `chords` borders
+/// gives the kept side's two ends of that stretch, in result keys, from the
+/// half-edge across it. `chords` borders
 /// the row along the kept edges its one-sided chords run on; a path
 /// that cuts none passes `None`.
 ///
@@ -358,11 +358,7 @@ pub(super) fn discard_row<T: geom_core::Real>(
     face: FaceView<'_, T>,
     operand: Operand,
     kept_across: &dyn Fn(FaceKey) -> bool,
-    kept_ends: &dyn Fn(
-        HalfEdgeKey,
-        VertexKey,
-        VertexKey,
-    ) -> Result<(VertexKey, VertexKey), BooleanError>,
+    kept_ends: &dyn Fn(HalfEdgeKey) -> Result<(VertexKey, VertexKey), BooleanError>,
     chords: Option<&ChordsAcross<'_>>,
 ) -> Result<DiscardRow, BooleanError> {
     let mut row = DiscardRow {
@@ -388,7 +384,7 @@ pub(super) fn discard_row<T: geom_core::Real>(
         } else if kept_across(mate_face) {
             row.bordered.push(LostStretch {
                 edge: ek,
-                ends: kept_ends(mate, start, end)?,
+                ends: kept_ends(mate)?,
             });
         } else {
             let mut chain = Vec::new();

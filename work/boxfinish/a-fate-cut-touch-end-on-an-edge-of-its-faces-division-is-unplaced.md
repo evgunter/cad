@@ -79,5 +79,5 @@ vertex, which `ring_vertex_in` cannot mint on an edge), or refuse as a
     `a-lump-less-a-slab-refuses-a-slit-tip-unread-by-how-its-unions-were-joined`,
     `a-lumps-own-contact-goes-stale-when-a-slab-cuts-it`,
     `a-fate-cuts-chord-divides-nothing-where-a-lump-stands-inside-two-flush-ones`.
-  - **Not this fault:** `a-fate-cuts-end-lies-in-no-corner-under-some-orders-of-a-joins-segments`, a
-    pierced corner that is given two of the three vertices at its point.
+  - **With it closes** `a-fate-cuts-end-lies-in-no-corner-under-some-orders-of-a-joins-segments`: a
+    piece that passes a point twice named one of its two vertices there.

@@ -2,8 +2,9 @@
 id: a-fate-cuts-end-lies-in-no-corner-under-some-orders-of-a-joins-segments
 kind: issue
 title: A fate cut's end lies in no corner of the dropped face under some orders of a join's segments, so a union of a slab and a lump refuses
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -31,18 +32,15 @@ No order builds another body.
 
 **Done when** the union builds main's body in every order drawn.
 
-## 2026-12-26 — traced, and not the kept edges' walk
+## 2026-12-26 — closed, with the kept edge's walk (PR 11747)
 
-`a-fate-cut-touch-end-on-an-edge-of-its-faces-division-is-unplaced` cures the same words where a kept
-edge raised them; no operation of its two drawn sets says them any more. This document still does, in
-the same orders.
-
-- **It is a pierced corner.** Two corners of the lump pierce the slab's top at (1.75, 2, 1), and the
-  slab's division holds three vertices at that point. `cut` places the dropped sector there by the
-  first ring among `pierce_rings` that the vertex pierced, with its null-edge copies
-  (`KeptAt::Pierced`, `piece_holding`, `HeldAt::RingVertex`). Those are two of the three. The corner
-  that holds the sector is at the third, so no corner is found.
-- **Which vertices end up there follows the join's order**, and so the refusal does.
-- **A way through, not tried:** where the face is in pieces, ask `lies` for every vertex of the
-  division at the point, as the arm without a ring already does. `end_at` offers every ring for the
-  same reason.
+- **It was a pierced corner, where a piece of the divided face passes the point twice.** Two of the
+  lump's corners pierce the slab's top at (1.75, 2, 1), and no ring serves the one that is asked. So
+  the division is asked which vertices stand there (`fate::lies`), and it named one for each piece.
+  The corner that holds the sector was at the other vertex of the same piece. Which of the two is
+  named follows the join's order.
+- **`lies` now gives each vertex with its null-edge copies**, to this reading and to a touching end's
+  alike.
+- The union builds main's body in the join's own order and in each of 40 drawn ones. The document in
+  hundredths, which refused too, is a row:
+  `a_kept_edge_is_laid_along_its_dropped_face::a_piece_that_passes_a_pierce_twice_holds_its_corner_at_either`.
