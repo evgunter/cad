@@ -262,7 +262,7 @@
 //!   separator there goes unread.
 //!
 //! The one-chart reading ([`one_sphere_meets_on_shared`]) presents no
-//! face, so it drops no point in those eight places; it concedes two of
+//! face, so it drops no point in those places; it concedes two of
 //! its own, each a few ulps of the chart and decided within the band in
 //! metres, by the sphere's radius. **The cluster width**: the copies of a
 //! shared meridian's row meeting a cell merge within [`chart_slack`] of

@@ -136,13 +136,17 @@ Against main at `cc226939dc`, over five poses of each solid:
 - **The reflex-corner solids at `Interval`, ε 1e-12**: all 75 solids and
   poses hold; main refuses 23. They are the coaxial seam, on the grid
   and off it, turned, moved out and mirrored, and the bar, the vertex on
-  the box face and the notched half donut, mirrored. Main holds all of them at the default ε and at 1e-6,
-  and so does this.
+  the box face and the notched half donut, mirrored. Main holds all of them at the default ε and at 1e-6, and so
+  does this.
 - **The node body half, `one_arc_node_bodies(1, π/2)`, at `Interval`**:
-  "the rod less the foot" refused across a plane's edge with its own wall
-  at every ε. The line there is enclosed `6.8e-15` wide, past the old
-  limit on the corner cut. Its row now asks every solid to hold at both
-  scalars, and EMBEDCORNER's finding is closed.
+  "the rod less the foot" refused across a plane's edge with its own wall,
+  as built at every ε and turned at the default one. The line there is
+  enclosed `6.8e-15` wide, past the old limit on the corner cut. Its row
+  now asks every solid to hold at both scalars. The list of poses that
+  refuse, `ACROSS_THE_PLANES_EDGE`, is gone with the function that read it,
+  and EMBEDCORNER's finding is closed. EMBED's half-cut rod refused the same
+  way and holds too: EMBED measured it on `1f3cb68e80`, and PR 10824 brings
+  its row.
 
 The cone top across a box edge refused at 1e-12 in the pose main then
 pinned. All 30 poses now hold there, on main as well: that comes from
@@ -189,4 +193,47 @@ its crown, which main refuses with the same words.
   here against under 0.2 s. The time is the scalar's and not this change's,
   so no row is filed from here.
 
-@RAN@
+### What ran, and on which head
+
+Main is merged once, at `8199263fc2`, as `c966ed57cd`.
+
+On `c966ed57cd`:
+
+- Fast sets of `geom-core`, `topo`, `sweep` and `editor-core`, default ε:
+  15,821 of 15,821.
+- The unit's rows (`presentation_rows`, the reflex-corner bodies, the cone
+  top, the node bodies) at the default ε, 1e-6 and the least ε
+  (`1.37e-12`): 708 of 708 at each.
+
+On `170f904094`, which rewords one doc and one closure:
+
+- Clippy with `-D warnings`: the four crates with all targets and features,
+  and each `--lib` with default features. Format, `work.py lint`,
+  `check-gate-features.py --members`, and the 85 gates with `GATE_BASE` at
+  that main.
+
+On `e3fd64ad0a`, which changes one doc link and three findings' text; the
+head after it changes this file and one comment:
+
+- `rustdoc` on `topo`, `geom-core` and `sweep` with the doc gate's lints.
+- The slow rows of `clearance`, `injective` and
+  `self_intersection_proves_injectivity`, default ε: 245 of 245. At the
+  least ε: 233 of 245. The 12 that fail there fail on that main too, which
+  fails 13. The thirteenth is the cone top's row, whose pin of a refusal is
+  gone here.
+- The two soundness rows, random rods through a tube and every poked
+  crown: both pass at the default ε and at the least. The rods take an
+  hour and forty minutes at the least; main's nightly stops them at its
+  thirty at 1e-12.
+- The rods tangent to a cone's side, default ε: 10 of 11.
+  `a_rod_crossing_near_the_cones_base_rim_refuses_in_every_order` fails, and
+  fails on that main with the same words and the same margin
+  (`work/green/main-red-the-rod-by-a-cones-base-rim-refuses-at-a-minted-edges-start.md`).
+  At the least ε 10 pass, and the last,
+  `a_rod_turned_in_the_tangent_plane_builds_in_every_order`, was stopped
+  after an hour with no answer.
+
+The changes behind the table above were each made alone before this merge,
+on the code of `da6407780e`: 31 changes, every one red, with 5,061 of 5,061
+fast `topo` rows green without them. The merge left the text of those
+readers as it was. The depth budget's functions took main's names.
