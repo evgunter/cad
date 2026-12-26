@@ -58,9 +58,9 @@ use editor_core::AuthoredNode;
 use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, DocEdit, EntityKind, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, NameTable, Node, ProfileDoc, ProfileEdgeRef, ProfilePieces, ProfileProgram,
-    ProfileVertexRef, RecipeNodeId, RoleSeg, SitedRef, SolvedPoses, StableName, VarId, VarName,
-    names::EntityKey, names::Entry, solve_document,
+    LoopEntry, LoopProgram, NameTable, Node, ProfileDoc, ProfileEdgeRef, ProfilePieces,
+    ProfileProgram, ProfileVertexRef, RecipeNodeId, RoleSeg, SitedRef, SolvedPoses, StableName,
+    VarId, VarName, names::EntityKey, names::Entry, solve_document,
 };
 use geom_core::{Point3, Tol};
 use std::collections::HashSet;
@@ -2310,7 +2310,7 @@ pub struct Swept {
 ///
 /// If the document does not build — a fixture that will not author is
 /// a test failure, not a value to hand back.
-pub fn wall_row(id: &str, loops: Vec<LoopProgram<Formula>>) -> Swept {
+pub fn wall_row(id: &str, loops: Vec<LoopEntry<Formula>>) -> Swept {
     let doc = ProfileDoc::empty_derived(id, Tol::witness());
     let (doc, profile) = insert(
         doc,
@@ -2376,7 +2376,7 @@ impl Swept {
 pub fn desc(loops: Vec<Vec<(f64, f64)>>) -> ProfileProgram<Formula> {
     let loops = loops
         .into_iter()
-        .map(|pts| LoopProgram::polygon(pts).expect("finite corners"))
+        .map(|pts| LoopProgram::polygon(pts).expect("finite corners").into())
         .collect();
     ProfileProgram {
         loops,
