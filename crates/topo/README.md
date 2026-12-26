@@ -1238,9 +1238,31 @@ comes from structure is one record already.
 - **`[topo.one-record.act]` One act moves the faces**
   (`Body::one_record`), and only with a token. Each sense is restated so
   that the material stays on its side, stranded edges are restated, and
-  every moved edge is certified at the usual gate. The reading has
+  every moved edge is certified at the usual gate, now or as the next
+  clause says. The reading has
   already held each cell within ε, so a failure there is the kernel's
   (`OneRecordUncertified`).
+- **`[topo.one-record.withheld]` An edge that the merge is about to
+  delete is not described first.** Two faces left on one record no
+  longer need an edge between them, and a spline chart may have no
+  description to give one. So the merge's act takes the curve of such an
+  edge off the body, and nothing can read it until its own class's
+  surgery is over: no gate, and no other class, ever sees one. The body
+  is then asked which of these edges are gone, and no step predicts it.
+  One that is still there is certified where it rests, at the usual
+  gate. If the gate refuses it, the merge refuses, naming the edge and
+  both its faces. A class whose act withheld an edge is staged and gated
+  whole, and any other run by run. The price is that a gate that refuses
+  sets aside every run of the class that had merged, since it does not
+  say which was at fault. A run whose own surgery refuses is still set
+  aside alone. Which of two records is kept is by listing order, so
+  where an edge outlives the merge and the two nets are different maps,
+  one order skips the run and the other refuses: never a wrong body.
+  *Today's means* are a `Withheld` that the merge settles, and a spline
+  record: on any other the edge is certified as it moves. An act with no
+  surgery after it, an n-ary operation's or a half turn's, certifies
+  every edge. On a spline record it too states the image that the edge
+  had, which the gate takes where it holds on the kept net.
 - **`[topo.one-record.boolean]` A boolean** proposes pairs at its glue
   door, each read over both faces and every face that would move. A pair
   that fails there is not glued, and the stage that meets it refuses. Two

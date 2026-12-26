@@ -443,8 +443,8 @@ fn a_free_profile_runs_to_a_written_coordinate() {
         "and at y = 1, along (1, 1)",
     );
 
-    // Outside an evaluation nothing replays the prefix the leg runs
-    // from: a form previewing the loop refuses it, typed.
+    // It reads no prefix either, so a form previewing the loop outside an
+    // evaluation reads the leg as the evaluation does.
     let written = vec![LoopProgram::Chain(vec![
         ProgramStep::At(len2([0.0, 0.0])),
         ProgramStep::Toward {
@@ -454,14 +454,55 @@ fn a_free_profile_runs_to_a_written_coordinate() {
         ProgramStep::LineTo(ProgramTarget::AtX(len(1.0))),
         ProgramStep::LineTo(ProgramTarget::Start),
     ])];
-    match editor_core::resolve_written_loops(&written, Tol::witness()) {
-        Err(editor_core::WrittenLoopFault::Trace(refusal)) => assert_eq!(
-            (refusal.step, &refusal.fault),
-            (2, &TraceStepFault::Unevaluated),
-            "{refusal}"
+    let loops = editor_core::resolve_written_loops(&written, Tol::witness())
+        .expect("a preview reads the leg");
+    assert!(
+        matches!(
+            loops[0][2],
+            profile::Step::LineToCoordinate {
+                axis: profile::CoordinateAxis::X,
+                at: 1.0,
+            }
         ),
-        other => panic!("a preview refuses the leg: {other:?}"),
-    }
+        "{:?}",
+        loops[0][2]
+    );
+}
+
+/// **A nearly level leg runs to a written height**, and ends where the
+/// same corner typed as a point does: 1 cm long, its rise so small that
+/// the heading's lean over it is under ε.
+#[test]
+fn a_nearly_level_leg_runs_to_a_written_height() {
+    let slope = (Tol::witness().eps() / 0.02).sqrt();
+    let rise = 0.01 * slope;
+    let ends = [
+        ProgramTarget::AtY(len(rise)),
+        ProgramTarget::Point(len2([0.01, rise])),
+    ]
+    .map(|target| {
+        let doc = ProfileDoc::empty_derived("s6c_level_leg", Tol::witness());
+        let (doc, profile) = fixture::insert(
+            doc,
+            Node::Profile(ProfileProgram {
+                loops: vec![LoopProgram::Chain(vec![
+                    ProgramStep::At(len2([0.0, 0.0])),
+                    ProgramStep::Toward {
+                        dx: scl(1.0),
+                        dy: scl(slope),
+                    },
+                    ProgramStep::LineTo(target),
+                    ProgramStep::LineTo(ProgramTarget::Point(len2([0.005, 0.01]))),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])],
+                ids: Vec::new(),
+                on: None,
+            }),
+        );
+        swept_max(doc, profile, 0)
+    });
+    near(ends[0], 0.01, "the leg ends 1 cm along");
+    near(ends[0], ends[1], "where the typed corner is");
 }
 
 /// **A loft's first section may be drawn; a later one may not**: a
@@ -768,6 +809,62 @@ fn a_cone_drawn_on_a_sphere_runs_tangent_to_it_along_its_rim() {
     );
 }
 
+/// **A leg that does not reach its written coordinate is refused by the
+/// profile's own replay, at its step.**
+#[test]
+fn a_leg_that_misses_its_coordinate_refuses_at_its_step() {
+    use profile::PathErrorKind as K;
+    let tol = Tol::witness();
+    let mid = tol.eps() * (1.0 + tol.k()) / 2.0;
+    let sine = (REACH - mid) / geom_core::tolerance::SESSION_BOX_DIAGONAL;
+    let edge = sine / (1.0 - sine * sine).sqrt();
+    let x = || ProgramTarget::AtX(len(REACH));
+    for (what, lean, target, kind) in [
+        ("level with it", 0.0, x(), K::CoordinateUnreached),
+        ("a few eps toward it", mid, x(), K::CoordinateUnreached),
+        ("away from it", -1.0, x(), K::CoordinateUnreached),
+        ("toward it at the box's reach", edge, x(), K::Escalated),
+        (
+            "on it already",
+            0.0,
+            ProgramTarget::AtY(len(BACK)),
+            K::CoordinateAtDeparture,
+        ),
+    ] {
+        let steps = vec![
+            ProgramStep::At(len2([0.0, BACK])),
+            ProgramStep::Toward {
+                dx: scl(lean),
+                dy: scl(1.0),
+            },
+            ProgramStep::LineTo(target),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([REACH, BACK]))),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ];
+        let doc = ProfileDoc::empty_derived("s6c_missed_coordinate", tol);
+        let (doc, drawn) = fixture::insert(
+            doc,
+            Node::Profile(ProfileProgram {
+                loops: vec![LoopProgram::Chain(steps)],
+                ids: Vec::new(),
+                on: None,
+            }),
+        );
+        let ev = eval(&doc);
+        let Some(NodeErrorKind::ProfileReplay {
+            loop_: 0, error, ..
+        }) = ev.node_error(drawn).map(|e| &e.kind)
+        else {
+            panic!("{what}: {:?}", ev.node_error(drawn))
+        };
+        assert_eq!(error.step(), 2, "{what}: {error}");
+        assert!(
+            matches!(&error.kind, profile::ReplayErrorKind::Path(e) if e.kind() == kind),
+            "{what}: {error}"
+        );
+    }
+}
+
 /// **Each refusal names its step and its face**, at the scalar that
 /// decides it.
 #[test]
@@ -815,17 +912,6 @@ fn a_step_reading_a_trace_refuses_typed() {
                 crossing: TraceCrossing::first(TracePassage::Enter),
                 found: 0,
             },
-        ),
-        (
-            "a coordinate the heading never reaches",
-            closing(vec![
-                at(),
-                toward(0.0, 1.0),
-                ProgramStep::LineTo(ProgramTarget::AtX(len(REACH))),
-            ]),
-            2,
-            None,
-            F::Unreached,
         ),
         (
             "a line grazing the cylinder",
@@ -1025,14 +1111,6 @@ fn the_carrier_and_the_band_refuse_typed() {
             crossing: TraceCrossing::first(TracePassage::Leave),
         })
     };
-    let home = |mut steps: Vec<ProgramStep<Formula>>| {
-        steps.extend([
-            ProgramStep::LineTo(ProgramTarget::Point(len2([REACH, BACK]))),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ]);
-        steps
-    };
-
     // On the carrier: the frame stands in the base's plane, so a piece
     // in it lies on the base; the top, parallel and off it, has no trace.
     let (doc, cylinder) = cylinder(RADIUS, None);
@@ -1060,28 +1138,6 @@ fn the_carrier_and_the_band_refuse_typed() {
             (2, Some(0), TraceStepFault::NoTrace),
         ],
         "the base is under the piece, the top off its plane"
-    );
-
-    // The band: a heading whose `x` part, over the reach, lands between
-    // ε and K·ε.
-    let tol = Tol::witness();
-    let lean = tol.eps() * (1.0 + tol.k()) / 2.0;
-    let scene = traced_boss(
-        RADIUS,
-        None,
-        home(vec![
-            ProgramStep::At(len2([0.0, BACK])),
-            toward(lean, 1.0),
-            ProgramStep::LineTo(ProgramTarget::AtX(len(REACH))),
-        ]),
-    );
-    let refusal = trace_refusal(&eval(&scene.doc), scene.footprint);
-    assert!(
-        matches!(
-            (refusal.step, refusal.face, &refusal.fault),
-            (2, None, TraceStepFault::Carrier(TraceFault::Escalated(_)))
-        ),
-        "{refusal}"
     );
 
     // No closed form: a loft twisted a half radian has spline walls.

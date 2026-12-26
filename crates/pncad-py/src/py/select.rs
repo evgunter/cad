@@ -605,7 +605,7 @@ impl SegPat {
 }
 
 /// A pattern over a whole stable name: entity kind, minting node, and
-/// the exact shape of the role path.
+/// the shape of the role path.
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone)]
 pub(crate) struct NamePat(pub(crate) s::NamePat);
@@ -629,13 +629,19 @@ impl NamePat {
         Self(self.0.clone().node(node.0))
     }
 
-    /// Constrains the role path (exact length, segment-for-segment; a
-    /// seam junction's lines, a set, in any order).
+    /// Constrains the role path, segment for segment. Which piece of a
+    /// thing a name is may be left out: `[LoftWall]` matches every piece
+    /// of a loft's wall, and `[LoftWall, SubArc]` the pieces of the cut
+    /// arcs alone. A rim or a seam cut where its crease turns is not
+    /// covered yet
+    /// (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
+    /// A seam junction's lines, a set, come in any order.
     fn path(&self, path: Vec<SegPat>) -> Self {
         Self(self.0.clone().path(path.into_iter().map(|p| p.0)))
     }
 
-    /// Constrains the role path to ONE segment — the common case.
+    /// Constrains the role path to ONE segment, or to the pieces of what
+    /// that segment names.
     fn seg(&self, seg: &SegPat) -> Self {
         Self(self.0.clone().seg(seg.0.clone()))
     }
