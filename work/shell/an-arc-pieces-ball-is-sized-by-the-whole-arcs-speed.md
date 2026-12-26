@@ -33,5 +33,5 @@ at the finish, so no body that built is lost.
 
 A piece's ball by the speed over the piece
 (`geom::carrier_speed::speed_sup_between`), with the four shapes as rows.
-`work/chord/a-long-hyperbolas-one-span-is-meshed-in-proportion-to-its-weight.md`
+`work/tesslane/a-long-hyperbolas-one-span-is-meshed-in-proportion-to-its-weight.md`
 is the same bound read by the mesher.

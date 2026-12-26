@@ -33,7 +33,7 @@ On PR 7143's branch the whole of `mesh` and `editor-core` at ε = 1e-12 (`ci` pr
 
 ## Owed
 
-Whether the body the boolean now builds is right. If it is, the row's refusal pin goes and the build is checked as its other ε rows are (`Got::Meshed`); if not, the merge that moved it has a defect. The lane that caused the red owes the fix. `work/tesslie/a-cone-face-near-its-apex-meshes-an-edge-of-four-triangles.md` (P0, in flight on `tesslie/four-use-edge`) is about the same pose at the other ε rows.
+Whether the body the boolean now builds is right. If it is, the row's refusal pin goes and the build is checked as its other ε rows are (`Got::Meshed`); if not, the merge that moved it has a defect. The lane that caused the red owes the fix. `work/tesslane/a-cone-face-near-its-apex-meshes-an-edge-of-four-triangles.md` (P0, in flight on `tesslie/four-use-edge`) is about the same pose at the other ε rows.
 
 ## 2026-11-21: bisected to PR 7184 (GERM), and the new build is right
 
