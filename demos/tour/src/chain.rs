@@ -29,8 +29,8 @@
 //! the worse sentence. What a user writes first, "the parent's far end,
 //! turned by `joint_k`", refuses at the fourth link over the study.
 //! GAP: work/encl/a-frame-spun-about-its-own-axis-moves-its-origin-over-a-box.md
-//! Turned back on the link's side instead, it certifies, wider than the
-//! heading does, and the four-link drive certifies no leaf in its budget.
+//! Turned back on the link's side instead, it certifies, and wider than
+//! the heading does.
 //!
 //! The pins are hinged the same way and spun by their links' headings.
 //! A frame mate would turn a pin with its link and need no heading, and

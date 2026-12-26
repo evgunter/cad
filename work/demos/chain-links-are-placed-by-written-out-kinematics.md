@@ -29,6 +29,7 @@ Both scenes lost their trigonometry, by different forms.
   parent's far end, point on point, and spins it by its heading,
   `joint_1 + … + joint_k`. No link sums lengths or takes a sine. The
   heading is a sum because values chart on the world's axes.
+  The pins are hinged and spun the same way.
 - **The bench** (`demos/tour/src/assembly.rs`) is built square in a space of
   its own. One copy of it stands in the world, spun by `swing` about the `z`
   of a datum at the pivot (`Coord::SpinAbout`).
@@ -41,10 +42,18 @@ the certified lane, over ±0.03 rad at every joint:
 |---|---|
 | the old sums | 0.16 × 3.59 |
 | point mate to the parent's far end, spun by the heading. **Used** | 0.16 × 3.59 |
-| frame mate, the link's own joint frame turned back by `joint_k` | 1.08 × 3.74, and the four-link drive certifies 0 leaves of 64 where it had 2 |
+| frame mate, the link's own joint frame turned back by `joint_k` | 1.08 × 3.74 |
 | axis mate to the parent's pin, spun by the heading | 2.37 × 11.01 |
 | frame mate, the parent's far end turned by `joint_k` | link 4 refuses (`work/encl/a-frame-spun-about-its-own-axis-moves-its-origin-over-a-box.md`) |
 | `Coord::SpinAbout` the pin, beside a frame mate | refused at the door: the mate already fixes the turn |
+
+Those widths are over the whole box, and they do not tell all of it. With
+the used form for the links and the pins on frame mates, the pins' widths are
+the same and the drive over the study loses leaves: 19 for 21 at three links,
+and none for 2 at four. The tip's measured distance is what is wider
+(`work/encl/a-body-turned-by-a-frame-mate-is-measured-wider-than-one-spun-to-its-heading.md`).
+With the pins spun by the headings the drive keeps its pinned leaves at every
+link count. The other forms were tried with the pins on frame mates alone.
 
 `SpinAbout` in a second placement, of a link first laid straight on, is
 taken by the door. It needs two placements per link, and the one trial read
