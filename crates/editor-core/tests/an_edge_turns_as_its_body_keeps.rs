@@ -322,32 +322,31 @@ fn asking_for_no_turn_refuses() {
 
 /// **An edge the body was accepted with no class for refuses, naming it**,
 /// even under a set of every turn, and kinds asked for ahead of the turn
-/// leave it out: a square turned about a line that meets it in one corner
-/// alone, whose rims run into that corner.
+/// leave it out: a hexagon lofted to an octagon by wrapping, two of whose
+/// seams between its walls have none, asked for its rims alone.
 #[test]
 fn an_edge_with_no_class_refuses() {
-    let corner = [(0.0, 0.0), (1.0, 1.0), (0.0, 2.0), (-1.0, 1.0)];
-    let (mut doc, mut sections) = (doc(), Vec::new());
-    for _ in 0..3 {
-        let (next, section) = profile(doc, vec![LoopProgram::polygon(corner).unwrap()]);
-        doc = next;
-        sections.push(section);
-    }
-    let turned = |section: RecipeNodeId, by| LoftSection {
-        id: None,
-        profile: section.into(),
-        station: vec![StationMove::Spin {
-            about: Axis3::X,
-            by: ang(by),
-        }],
+    let ring = |n: u32, r: f64| {
+        let at = |k: u32| std::f64::consts::TAU * f64::from(k) / f64::from(n);
+        let corners: Vec<_> = (0..n).map(|k| (r * at(k).cos(), r * at(k).sin())).collect();
+        LoopProgram::polygon(corners).unwrap()
     };
+    let (doc, base) = profile(doc(), vec![ring(6, 1.0)]);
+    let (doc, top) = profile(doc, vec![ring(8, 0.8)]);
     let (doc, loft) = insert(
         doc,
         Node::Loft {
-            first: sections[0].into(),
-            then: vec![turned(sections[1], 0.4), turned(sections[2], 0.8)],
-            matching: LoftMatch::InOrder,
-            v_degree: Formula::count(2),
+            first: base.into(),
+            then: vec![LoftSection {
+                id: None,
+                profile: top.into(),
+                station: vec![StationMove::Slide {
+                    along: Axis3::Z,
+                    by: len(1.0),
+                }],
+            }],
+            matching: LoftMatch::Wrap,
+            v_degree: Formula::count(1),
             first_id: None,
         },
     );
@@ -385,8 +384,8 @@ fn an_edge_with_no_class_refuses() {
             other => panic!("expected TurnUnread, got {other:?}"),
         }
     }
-    let spline = SurfaceKindSet::just(SurfaceKind::Nurbs);
-    let walls = [GeomPred::AdjacentKinds(spline, spline), turning(SHARP)];
-    let struts = filtered(&ev, loft, EntityKind::Edge, &walls).unwrap();
-    assert_eq!(struts.len(), 3, "the corner sweeps no strut");
+    let [cap, wall] = [SurfaceKind::Plane, SurfaceKind::Nurbs].map(SurfaceKindSet::just);
+    let rims = [GeomPred::AdjacentKinds(cap, wall), turning(SHARP)];
+    let rims = filtered(&ev, loft, EntityKind::Edge, &rims).unwrap();
+    assert_eq!(rims.len(), 14, "each cap's rims");
 }

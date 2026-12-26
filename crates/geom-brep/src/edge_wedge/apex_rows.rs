@@ -36,13 +36,14 @@ impl Wall {
         Self::pinned(&[[1.0, -0.1, 0.4], [0.8, -0.3, 0.9]])
     }
 
-    /// Quadratic along the edge and across it, collapsed at the origin: at
-    /// `x` it leaves the edge, by `x`, with slope `near + (far − near)·x`.
-    fn turning(near: f64, far: f64) -> Self {
-        let column = |x: f64, y: f64, z: f64| vec![[x, 0.0, 0.0], [x, y, z], [x, 2.0 * y, 0.3 * x]];
+    /// Quadratic along the edge and across it, collapsed at the origin, the
+    /// slope it leaves the edge with `near` there and `far` at the other end:
+    /// at `x` it leaves by `x·(narrow + (1 − narrow)·x)`.
+    fn turning(near: f64, far: f64, narrow: f64) -> Self {
+        let column = |x: f64, y: f64, z: f64| vec![[x, 0.0, 0.0], [x, y, z], [x, 2.0 * x, 0.3 * x]];
         Self(vec![
             vec![[0.0; 3]; 3],
-            column(0.5, 0.5, 0.5 * near),
+            column(0.5, 0.5 * narrow, 0.5 * narrow * near),
             column(1.0, 1.0, far),
         ])
     }
@@ -73,55 +74,61 @@ impl Wall {
     }
 }
 
-/// `with` on the walk of the wall's edge against the plane `z = 0`.
+/// `with` on the walk of the wall's edge against the floor `z = 0`, a plane.
 fn walked<T: Decide + geom_core::Certifies, R>(
     wall: &Wall,
     lane: crate::NurbsLane<T>,
     with: impl FnOnce(&WedgeWalk<'_, T>) -> R,
 ) -> R {
-    walked_at(wall, T::from_f64, lane, with)
+    walked_at([wall, &Wall(Vec::new())], T::from_f64, lane, with)
 }
 
-/// [`walked`], each coordinate `at` of the wall's height over the plane.
+/// [`walked`], each coordinate `at` of the wall's height over the floor, and
+/// beside another wall over the same edge where `beside` has rows.
 fn walked_at<T: Decide + geom_core::Certifies, R>(
-    wall: &Wall,
+    [wall, beside]: [&Wall; 2],
     at: impl Fn(f64) -> T,
     lane: crate::NurbsLane<T>,
     with: impl FnOnce(&WedgeWalk<'_, T>) -> R,
 ) -> R {
     let t = T::from_f64;
-    let chart = wall.chart();
-    let still = chart.fixture_at(t);
-    let points = chart
-        .control()
-        .iter()
-        .map(|p| Point3::new(t(p.x), t(p.y), at(p.z)));
-    let wall = NurbsSurface::new(
-        still.knot_values_u().clone(),
-        still.knot_values_v().clone(),
-        points.collect(),
-        still.weights().to_vec(),
-    );
-    let wall = Surface::Nurbs(std::sync::Arc::new(wall.unwrap()));
-    let floor = Surface::Plane {
-        frame: geom::Frame::new(
-            Point3::new(t(0.0), t(0.0), t(0.0)),
-            Vec3::new(t(0.0), t(0.0), t(1.0)),
-            Vec3::new(t(1.0), t(0.0), t(0.0)),
-        ),
+    let nurbs = |wall: &Wall| {
+        let chart = wall.chart();
+        let still = chart.fixture_at(t);
+        let control = chart.control().iter();
+        let points = control.map(|p| Point3::new(t(p.x), t(p.y), at(p.z)));
+        let wall = NurbsSurface::new(
+            still.knot_values_u().clone(),
+            still.knot_values_v().clone(),
+            points.collect(),
+            still.weights().to_vec(),
+        );
+        Surface::Nurbs(std::sync::Arc::new(wall.unwrap()))
+    };
+    let wall = nurbs(wall);
+    let floor = if beside.0.is_empty() {
+        Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(t(0.0), t(0.0), t(0.0)),
+                Vec3::new(t(0.0), t(0.0), t(1.0)),
+                Vec3::new(t(1.0), t(0.0), t(0.0)),
+            ),
+        }
+    } else {
+        nurbs(beside)
     };
     let edge = Curve3::line(
         Point3::new(0.0, 0.0, 0.0),
         geom::stated_direction(Vec3::unit_x()),
     )
     .fixture_at(geom_core::lift::Embed);
-    let image = crate::Pcurve::iso_row(t(0.0), (t(0.0), t(1.0)), (t(0.0), t(1.0)));
+    let image = || crate::Pcurve::iso_row(t(0.0), (t(0.0), t(1.0)), (t(0.0), t(1.0)));
     let side = |surface| crate::SideFace {
         surface,
         sense: crate::FaceSense::ALONG,
     };
     let walk = WedgeWalk::along_edge(side(&wall), side(&floor), &edge, t(0.0), t(1.0))
-        .on_rows(Some(image), None)
+        .on_rows(Some(image()), (!beside.0.is_empty()).then(image))
         .bounded_by(Some(lane));
     with(&walk)
 }
@@ -171,7 +178,8 @@ fn class(wall: &Wall) -> Class {
 }
 
 /// **A rim into an apex is one crease**, the apex at either end of it,
-/// though the whole rim has no arm. Its folded faces open from the apex, so a body at rest
+/// though the whole rim has no arm, beside a plane and beside another wall
+/// that runs into the same one. Its folded faces open from the apex, so a body at rest
 /// takes it. Red where every piece is levered at the arm of the whole rim.
 #[test]
 fn a_rim_into_an_apex_is_a_crease() {
@@ -182,6 +190,19 @@ fn a_rim_into_an_apex_is_a_crease() {
         });
         assert!(whole.is_none(), "the apex bounds no arm: {whole:?}");
         assert!(matches!(class(&wall), Class::Crease(_)));
+        let mut below = wall.clone();
+        for [_, y, z] in below.0.iter_mut().flatten() {
+            (*y, *z) = (-*y, -0.7 * *z);
+        }
+        let both = walked_at([&wall, &below], |x| x, crate::NurbsLane::certified(), said);
+        assert!(matches!(both.0, Class::Crease(_)), "two walls: {both:?}");
+        let boxed = walked_at(
+            [&wall, &below],
+            Interval::from_f64,
+            crate::NurbsLane::certified(),
+            said,
+        );
+        assert_eq!(both, boxed, "two walls");
         walked(&wall, crate::NurbsLane::<f64>::certified(), |walk| {
             let verdict = edge_wedge_over(walk, reach(), band());
             let WedgeVerdict::Crease { convexity, .. } = verdict else {
@@ -196,15 +217,15 @@ fn a_rim_into_an_apex_is_a_crease() {
 /// crease, however short the stretch, the last `2e-8` of the rim where it is
 /// ten times ε at the apex (unread, since the wall's arm there is too short to
 /// decide it a turn); within ε it is a crease, though the wall's normal
-/// vanishes at the apex. Red where the piece at the apex reads its sine over
-/// the normal's length anywhere else (the lean past the band is conceded),
-/// and where the factor that vanishes is left in both (no lean is bounded).
+/// vanishes at the apex. Red where the lean is read over the normal's greatest
+/// length and not its least (a wall a hundredth as wide at its apex leans past
+/// the band by a coefficient within it), and where the factor that vanishes is left in both (no lean is bounded).
 #[test]
 fn a_rims_lean_at_its_apex_is_measured_there() {
     let eps = band().zero();
     for side in [1.0, -1.0] {
-        let read = |near: f64, far: f64| {
-            let wall = Wall::turning(side * near, side * far);
+        let narrowed = |near: f64, far: f64, narrow: f64| {
+            let wall = Wall::turning(side * near, side * far, narrow);
             let class = [class(&wall), class(&wall.clone().reversed())];
             assert_eq!(
                 class[0], class[1],
@@ -212,9 +233,13 @@ fn a_rims_lean_at_its_apex_is_measured_there() {
             );
             class[0]
         };
+        let read = |near: f64, far: f64| narrowed(near, far, 1.0);
         assert_eq!(read(-0.5, 0.5), Class::Turns);
         for near in [1e-3, 1e3 * eps, 10.0 * eps] {
-            assert_eq!(read(-near, 0.5), Class::Unread, "{near}");
+            for narrow in [1.0, 0.01] {
+                let class = narrowed(-near, 0.5, narrow);
+                assert_eq!(class, Class::Unread, "{near}, {narrow} as wide");
+            }
         }
         let sign = match read(0.5, 0.5) {
             Class::Crease(sign) => sign,
@@ -245,40 +270,49 @@ fn a_boxed_corner_is_no_apex() {
         }
     };
     let wall = Wall::three_sections();
-    let said = walked_at(&wall, at, crate::NurbsLane::certified(), said);
+    let said = walked_at(
+        [&wall, &Wall(Vec::new())],
+        at,
+        crate::NurbsLane::certified(),
+        said,
+    );
     assert_eq!(said.0, Class::Unread);
 }
 
 /// **A piece's own arm bounds the wall's radius of curvature at each of its
 /// points from below**, beside an apex about which that radius goes to zero.
-/// Red where the arm is read at the piece's middle with no slack to its ends.
+/// Red where the arm is read at the piece's middle with no slack to its ends,
+/// over a piece that starts a hundredth of the edge from the apex.
 #[test]
 fn a_pieces_own_arm_is_no_longer_than_the_walls_beside_it() {
-    for wall in [Wall::three_sections(), Wall::turning(0.5, 0.5)] {
+    let halves = (1..6_u32).flat_map(|depth| {
+        let n = 1_u32 << depth;
+        let at = move |i: u32| f64::from(i) / f64::from(n);
+        (0..n).map(move |k| (at(k), at(k + 1)))
+    });
+    let stretches: Vec<_> = halves
+        .chain([(0.1, 1.0), (0.01, 1.0), (0.05, 0.6)])
+        .collect();
+    for wall in [Wall::three_sections(), Wall::turning(0.5, 0.5, 1.0)] {
         let chart = wall.chart();
         let mut read = 0;
-        for depth in 1..6_u32 {
-            let n = 1_u32 << depth;
-            for k in 0..n {
-                let at = |i: u32| f64::from(i) / f64::from(n);
-                let ends = (at(k), at(k + 1));
-                let arm = walked(&wall, crate::NurbsLane::<f64>::certified(), |walk| {
-                    let cut = crate::CellResolution::Sixteenths;
-                    walk.contact().crossing_arm(reach(), cut, ends).arm
-                });
-                let Some(arm) = arm.and_then(|arm| arm.length().ends()) else {
-                    continue;
-                };
-                read += 1;
-                for i in 0..=16 {
-                    let u = ends.0 + (ends.1 - ends.0) * f64::from(i) / 16.0;
-                    let bend = crate::shape_operator::max_principal_curvature(&chart.ders(u, 0.0));
-                    let least = 1.0 / bend.abs();
-                    assert!(
-                        arm.lo() <= least,
-                        "over {ends:?}: {arm:?} past {least} at {u}"
-                    );
-                }
+        for &ends in &stretches {
+            let arm = walked(&wall, crate::NurbsLane::<f64>::certified(), |walk| {
+                let cut = crate::CellResolution::Sixteenths;
+                walk.contact().crossing_arm(reach(), cut, ends).arm
+            });
+            let Some(arm) = arm.and_then(|arm| arm.length().ends()) else {
+                continue;
+            };
+            read += 1;
+            for i in 0..=16 {
+                let u = ends.0 + (ends.1 - ends.0) * f64::from(i) / 16.0;
+                let bend = crate::shape_operator::max_principal_curvature(&chart.ders(u, 0.0));
+                let least = 1.0 / bend.abs();
+                assert!(
+                    arm.lo() <= least,
+                    "over {ends:?}: {arm:?} past {least} at {u}"
+                );
             }
         }
         assert!(read > 0, "some piece has an arm");
