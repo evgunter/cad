@@ -540,8 +540,15 @@ question its topology poses decides definite, or Zero and recorded.
 **What a consumer does with the answer.** `[verdicts.consumers]` A
 reading of which special case a geometry is (a class, a pose's trilean)
 answers *shown* (Zero), *ruled out* (definite) or *in band*, and in band
-means only that the case is not shown. Its consumer is one of three
-kinds, and says which.
+means only that the case is not shown. Its consumer is one of two kinds,
+and says which.
+
+A **simplification** takes a simpler description of what is already right
+in a more general one, and leaves the solid as it is. It acts only where
+the simpler description is shown to hold, and otherwise keeps the general
+one. It never refuses for want of an answer, since to leave a right
+description as it is is no guess, and a body that lacks one has no defect.
+There are two of them.
 
 A **lane choice** picks a form for one certified statement the body has
 either way: a pcurve row's class, an edge's rest locus, the kind a wall
@@ -560,8 +567,12 @@ lane, whose certificate does not rest on the answer.
   closed form's pose as its lever and never a tolerance offer. It never
   ends as a kernel defect at a build.
 
+A **merge of neighbouring faces** replaces several faces by one, where one
+surface is shown to hold them all, and takes them all or none
+([topology.conventions]).
+
 A **structural act** changes which cells the result has on the answer, and
-is no simplification (below): a boolean's glue, a vertex fusion, an edge
+is no simplification: a boolean's glue, a vertex fusion, an edge
 join, a split's ON verdict, a section trilean that decides how many curves
 meet and where.
 
@@ -572,13 +583,6 @@ meet and where.
   Zero but no one description holds the class, the act refuses with the
   class's lever, naming the worst cell: which link to leave unglued would
   be a guess ([intrinsic.no-guess]).
-
-A **simplification** replaces a description that is already right by a
-simpler one, and leaves the solid as it was: a merge of neighbouring faces.
-It acts only where one description is shown to hold everything it would
-replace, takes that whole, and otherwise changes nothing. It never refuses
-for want of an answer, since to leave a right description as it is is no
-guess. A body that lacks a simplification has no defect.
 
 At rest, only a definite contradiction of what is stored is a defect.
 
