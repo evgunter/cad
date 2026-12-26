@@ -53,8 +53,6 @@ mod common;
 
 #[path = "a_bent_pipe_round_trips.rs"]
 mod a_bent_pipe_round_trips;
-#[path = "a_pipe_is_cut_across_its_joint.rs"]
-mod a_pipe_is_cut_across_its_joint;
 #[path = "a_carrier_the_kernel_builds_is_reported_where_it_is_not_the_printed_one.rs"]
 mod a_carrier_the_kernel_builds_is_reported_where_it_is_not_the_printed_one;
 #[path = "a_certified_body_measures_only_itself.rs"]
@@ -69,6 +67,8 @@ mod a_foreign_carrier_splits_at_each_c0_knot;
 mod a_line_beside_a_straight_spline_joins;
 #[path = "a_line_two_planes_meet_in_is_stored_in_the_box.rs"]
 mod a_line_two_planes_meet_in_is_stored_in_the_box;
+#[path = "a_pipe_is_cut_across_its_joint.rs"]
+mod a_pipe_is_cut_across_its_joint;
 #[path = "a_printed_curve_that_bulges_between_samples_is_measured.rs"]
 mod a_printed_curve_that_bulges_between_samples_is_measured;
 #[path = "a_printed_rim_is_read_on_its_own_stretch.rs"]
