@@ -314,9 +314,7 @@ fn outward(
             let (origin, axis) = (frame.origin(), frame.axis());
             radial(p - origin, axis)
         }
-        S::Cone {
-            frame, half_angle, ..
-        } => {
+        S::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             let w = p - apex;
             let r = radial(w, axis);
@@ -324,7 +322,7 @@ fn outward(
             // − axis·sin α)` at `v < 0`, whose point lies along
             // `−radial(u)`.
             let tilt = if w.dot(axis) < 0.0 { -1.0 } else { 1.0 };
-            r * (half_angle.cos() / r.norm()) - axis * (tilt * half_angle.sin())
+            r * (slope.cos() / r.norm()) - axis * (tilt * slope.sin())
         }
         S::Sphere { frame, .. } => {
             let center = frame.origin();
@@ -359,12 +357,10 @@ fn distance(surface: &geom::Surface<f64>, p: Point3<f64>) -> Option<f64> {
             let (origin, axis) = (frame.origin(), frame.axis());
             (split(p - origin, axis).1 - radius.get()).abs()
         }
-        S::Cone {
-            frame, half_angle, ..
-        } => {
+        S::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             let (h, rho) = split(p - apex, axis);
-            let (s, c) = (half_angle.sin(), half_angle.cos());
+            let (s, c) = (slope.sin(), slope.cos());
             // The meridian section is two rays from the apex,
             // `t·(s, ±c)`, `t ≥ 0` in `(ρ, h)`.
             [1.0, -1.0]

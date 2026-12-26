@@ -3411,3 +3411,783 @@ build and takes ten seconds.
 - **PR 11000** has no answer yet, and nothing waits on it.
 - **The nightly** `51731502766`: each red job has a row, or is mended since. Its
   full suites still run.
+
+### 2026-12-25 08:54Z: PR 10977 is merged; PR 10923's last parts are read (SCALAR orchestrator)
+
+- **PR 10977** (`5a4d708e275`, 08:46Z): every integer constant of `topo` says
+  what happens when it is spent. Clippy, the format and all gates pass on the
+  merged tree. The doc check failed on main's own dead link in
+  `editor-core`, which PR 11055 mended while I was at it. Not run after the
+  merge: `topo`'s slow set.
+- **PR 10923**: I read the two parts that no review had seen, the
+  reconciliation with PR 10933's three verdicts and the two calls in
+  `edge_gap.rs`. Both are right. LATHE's note holds: the wall's stretch, which
+  meters the iso envelopes' slacks, is a bound formed at `T`, so the two sites
+  enter by `Held::bound_read` and say so. No verdict reads that mark. It merges
+  on its full run.
+- **The nightly** `51731502766`: five of ten full shards are in. No red in them
+  is new and ours. Six that no row names are on GREEN's slate
+  (`main-red-ten-slow-sweep-rows-no-row-holds-at-977a256b55`); in one, a pose
+  that refused now builds a body that nobody has read.
+
+### 2026-12-25 09:06Z: the ball through the apex is right, and three rows of ours are red off the default ε (SCALAR orchestrator)
+
+- **No fourth wrong answer.** The ball of radius 1.3 about (0, 0.8, 0)
+  through a conical hole's apex, which refused and now builds, agrees with
+  its closed-form volume and four points for every op, order and pose at
+  1e-9, 1e-6 and 1.37e-12. The row that pins the refusal is out of date.
+- **GREEN put three P1 rows on our slate**, each a test of PRs 10934 and
+  10940 that passes at the default ε alone: the box on a slide, the pole
+  over a box, the least on a link at a dual. They red other programs' CI.
+  One lane mends them with the ball's row (`scalar/four-rows-red-on-main`),
+  and first settles for two of them whether the fixture or the door is at
+  fault at the least ε. **For briefs: a row whose fixture has a length
+  beside ε runs at 1e-6 and at the least ε before it merges.**
+- **The nightly's nine shards of ten are read.** Two more reds are on no
+  row (GREEN's list has them), and three are in files that our PRs wrote;
+  those go to the same lane.
+
+### 2026-12-25 09:26Z: check 6's survey is in, and the reading is ruled (SCALAR orchestrator)
+
+- **Of 9,678 analytic curved face states in the fast sets, 73 that encode a
+  side go unread on sound bodies**: 56 torus faces (a spiric edge), 12
+  cylinder slivers (the lane's mean width in band), 5 cones (a hyperbola
+  edge). Two spheres are not settled; the rest encode none (whole spheres,
+  spindle sheets, seam regions).
+- **Ruled:** PR 10817's point reader takes the three kinds, after the closed
+  form and the lane, and an unread side refuses at every scalar. The lane
+  alone would leave 17 sound faces that could only refuse or go on unread.
+- **To be shown first:** a donut less a half space past its ring has the
+  rest of the torus as its face, round one contractible oval. That oval winds
+  round its hole −1 times, so the sign of the winding would call a sound face
+  inside-out. Brief `briefs/check-6-ruling-on-the-survey.md`.
+
+### 2026-12-25 09:41Z: check-in (SCALAR orchestrator)
+
+- **PR 10923**: the correction is read (`93896aedd3c`). The iso, focal and
+  spiric envelopes all enter as bounds, and each comment says which bound. It
+  merges on geom-brep's fast set, clippy and the gates.
+- **PR 11066**, the first half of
+  `a-margin-less-a-bound-answers-the-side-the-bound-does-not-show`: read, and
+  right as far as I can see. 87 readings in `sweep` and `topo` go from past to
+  undecided, and none turns. It adds the door that PR 10923 adds, so it takes
+  that one in first; then a single review.
+- **PR 11058** (P0): my message of 08:57Z had not reached its lane, which was
+  in one turn from before it. Sent again with an interrupt. **For the
+  orchestrator: a lane that waits on a long run in the foreground hears nothing.
+  A message without an answer after half an hour is looked into.**
+- **The nightly** `51731502766` is read whole: ten reds on no row, all in
+  GREEN's
+  `main-red-ten-slow-sweep-rows-no-row-holds-at-977a256b55`.
+
+### 2026-12-25 09:50Z: no loop says a side on a torus (SCALAR orchestrator)
+
+- **Check 6 and the torus**, the lane's second survey. A loop that winds
+  neither channel bounds a disc and the rest of the torus, and both are sound
+  faces: the small piece of a donut, turned round, is the big piece to ten
+  digits. So a reader of the winding's sign would refuse sound bodies, and no
+  torus face is refused for an unread side. What is wrong in the P1's body is an
+  **overlap**: its two faces each claim the rest of the torus. The sphere has
+  that check (its cover census, C12 item 7, "A region has to be claimed exactly
+  once"), and the torus gets the same one, in a PR of its own that goes first.
+  The point reader follows for the cylinder and the cone. The ruling is
+  `briefs/the-torus-is-claimed-once.md` on `scalar/briefs`.
+- **The same fact asks about the chart-region door**, by reading: it takes a
+  face's outer polygon as its region whichever way it runs, so of a face that is
+  the rest of a torus it takes the hole. That would be a third cause of a wrong
+  `Empty`. PR 11058's reviewer runs the table. Unit 5 has the sense in hand and
+  takes the mend; as it stood it would have called such a face inside-out.
+
+### 2026-12-25 09:52Z: PR 11066 is in review (SCALAR orchestrator)
+
+- **PR 11066** frozen at `4e136560f48`, PR 10923 merged in. My question found
+  something: a gap of 2.5e-9 within a reach of 3e-8 was refused as
+  "[-2.75e-8, 3.25e-8]", a distance below zero. The new door
+  `Margin::within` says it from zero up. One full review, by an agent here
+  (`briefs/review-a-margin-less-a-bound.md`); the claim that matters is that no
+  reader took a definite "off" that is now undecided as leave to go on.
+- **Its second PR** (the seven sites that make a margin from `Held` numbers) is
+  started on top. `Margin::lower_bound` is the door for five of them. Two wait
+  for counts: `bound_side::read`, whose `Zero` on a bound is a tie that
+  `descend` reads, and `sectors::cut_ray`, which names a ray by the side that
+  the bound does not show.
+- **PR 11058**'s lane has confirmed that it is on the fix pass.
+
+### 2026-12-25 09:54Z: the cone pair's crossing is in review (SCALAR orchestrator)
+
+- **PR 11072** (`53fed01e8d7`), the first of the ruling sweep's two: a cone's
+  crossing with its partner is formed from the two surfaces, and the angle that
+  the sweep found only picks between two rulings. Over 48 booleans the bodies are
+  the same and each asks one more decision, the pick; a ball asks none. A single
+  full review (`briefs/review-a-cone-pairs-crossing.md`), pointed at what the
+  PR's walk leaves out: it is of one ruled cone, at 45° and unit size, and the
+  pick's margin has that cone's sine in it.
+- The ruling sweep itself, the P1, is being built on top and waits for nothing.
+
+### 2026-12-25 10:05Z: check 4's envelope is a bound, and the last owed entries have lanes (SCALAR orchestrator)
+
+- **PR 10923 is merged** (`3011a10c1cd`) and its row closed. For LATHE: the
+  envelope's doors that `a-certificate-writes-out-a-spline-walls-stretch-to-multiply-it-by-zero`
+  builds on are on main now.
+- **The lever row is closed** (`lever-arms-read-as-f64-bounds-still-enter-lever-t`):
+  PR 10934 did its sites, and no marker names it any more.
+- **What is left of the false zero tangent (P1).** The gate counts nine owed
+  entries. A dual reaches three of them: the ruling sweep's two, being built,
+  and the ends that a closed loop's view is restated at (`restated`), which
+  nobody had. That one is INLANE's row; SCALAR takes the one site and leaves the
+  row open for the rest. The brief first asks what a view's end is, by its
+  readers, since the row's own reading took only the largest of three answers.
+  The same lane then takes `from_computed` off the dual by type, which closes
+  the P1 (`briefs/a-views-ends-and-from-computed-off-the-dual.md`).
+
+### 2026-12-25 10:07Z: the rest whose area is not read, ruled after its counts (SCALAR orchestrator)
+
+- **Nobody's body refuses that should not, so far.** The lane counted over the
+  fast sets of topo, sweep and editor-core: 32 pairs that the region door does
+  not read, 29 of them for an arc and none for the cap. 26 have a finding already
+  and one a record. Of the five that do not, one body has no finding at all today:
+  a round boss at rest on a plate, declared by the three vertices of its rim. No
+  body that finishes at the top tier has such a pair. A run with each pair made
+  a finding is still going, to confirm it.
+- **"The interiors meet" is not enough for a record.** The reading is of corners
+  and crossings on an outline, and a lens within the band reads as a meeting. So
+  the pair is recorded where a point is certified inside both faces by the band,
+  which is what the region door's own last rung claims. The step goes into that
+  door if it fits there, so that the reading that records a pair and the one that
+  confirms it cannot differ. What is not certified is a finding with the door's
+  refusal.
+- **The round boss gets the square one's rule.** Three vertices do not state an
+  area, and how many there are follows from how the circle was split. The test
+  changes: declared by the face pair alone it passes, and by the vertices alone
+  it refuses.
+
+### 2026-12-25 10:09Z: the round boss's test and PR 3422 (SCALAR orchestrator)
+
+- **The lane found a ruling of Ev's that names this test** (PR 3422, decision 2,
+  2026-09-29), and stopped. I read it as not in the way, and logged why so that
+  it can be overruled. Ev chose how a curved face's *side* is read, C1, which
+  keeps the declared boss; the change leaves C1 alone. The acceptance row says
+  "declared at the census's granularity", and that was three vertices only
+  because the census could not read the area of an arc pair. DESIGN
+  `[topology.records]` is later (2026-10-17): a record is a pair of cells whose
+  interiors meet, and a meeting with no record is never blessed. Only operations
+  mint records now, so no document changes from accepted to refused.
+- **The alternative** was an `[ev]` PR asking whether vertices may stand for the
+  area. The condition for not asking: a square boss declared by its vertices
+  alone is refused today. The lane runs that first.
+
+### 2026-12-25 10:11Z: a view's end is the edge's own (SCALAR orchestrator)
+
+- **The lane's reading replaces my premise.** I had hoped that a closed loop's
+  view could state its ends as places. An edge stores the view and hands it to
+  every reader, at a dual too, so its ends are data and are built at `T`. The
+  view is made by moving the whole opening by the turns and cutting it at the
+  edge's end; the other way, cutting at the end less the turns, has no exact cut
+  at `Interval`. A view whole turns away may move by rounding at `f64`. It is
+  compared with the loop itself, and not with the old view.
+- **A finding beside it**, to be filed by the lane: the offsets and
+  `replace_face` take `carrier()`, the view, as the new edge's stored carrier,
+  where `stored_carrier()` says that it is the one a restatement carries on. The
+  edge then forgets that it lies on a loop.
+
+### 2026-12-25 10:15Z: the third cause is real, and two mends have an order (SCALAR orchestrator)
+
+- **PR 11058's fix pass is in** (`175d14e5763`), and I have read the seam gate:
+  every channel that a chart closes in is asked, and the excess is metred where
+  the pair's window is widest. The lane reads no wrong `Empty` in the reviewer's
+  tables and in 432 rings in their cavities. The reviewer runs them itself now.
+- **The third cause.** A torus face that is the rest round one loop is read as
+  the patch inside it: `Empty` for 178 of 178 patches elsewhere, and
+  `PositiveArea` for 200 of 202 inside the hole, the first wrong area seen from
+  this door. No finished body has such a face today, because check 6 refuses it
+  as inside-out, which is wrong too. Its row is
+  `the-region-door-reads-the-rest-of-a-torus-as-its-hole`, P1.
+- **The order**: unit 5 mends the door, and then the torus's cover census may
+  land, since that is what lets such a face through check 6.
+
+### 2026-12-25 10:42Z: the region door's review is in, and the ruling sweep is up (SCALAR orchestrator)
+
+- **PR 11058**: the reviewer could not break the seam gate (nine walls, 432 rings,
+  six mutants). Owed before the merge: the donut row's pose; `SeamBranch`'s
+  advice, which is false for a tube's seam; the body; and CHARTTAIL's row for the
+  pairs that refuse now, which goes to P1 for two everyday poses.
+- **A false record between two tori finishes a body.** That is HELDRECORDS' open
+  row (a record that no lane reads is held on its citation), and I added the
+  pose to it.
+- **PR 11077**, the ruling sweep on the value channel, is up on top of PR 11072
+  and in review. A dual cannot be swept any more, by type. One mark is left: a
+  section's witness, which a reader places on a face at `T`. It has a row (P1),
+  and the same lane takes it next. With the loop views' ends it is the last place
+  that a dual reaches with `from_computed`.
+- **The torus's cover census** is built: 561 censuses in `sweep`'s fast set, none
+  unresolved. It merges after the region door reads the rest of a torus.
+- **The P0 rest** is written. The confirming run: of 13,703 tests, one is newly
+  red, the round boss that is declared by three vertices.
+
+### 2026-12-25 10:48Z: a loop's view is cut at the ends it is asked for (SCALAR orchestrator)
+
+- **PR 11080** is up and in a single full review at `441e1df6f24`. The two-turn
+  opening moves by the whole turns first, and the cut is made at the caller's
+  ends in `T`, so `restated` is gone. A knot at an end's place that moves
+  otherwise is left outside the view. Measured against the loop at `Interval`,
+  the worst error is 0.42 ulp of the parameter times the top speed (0.61
+  before). The review is asked whether `cut.rs` and `split_at` are now two
+  implementations of one insertion, and whether a stored reading ends at its
+  edge's vertex, tangent and all.
+- `from_computed` leaves the dual by type after this one, PR 11077 and the
+  witness row.
+
+### 2026-12-25 10:59Z: PR 11066's review is in (SCALAR orchestrator)
+
+- **PR 11066** (a reading less a bound): approve with fixes. No answer changed
+  side over 120,000 posed points. A `geom` row was red at the frozen head, since
+  the record comparison counts decisions and does not say that a test failed: **a
+  comparison of two trees' records is no run of the tests**.
+- **A panic that is on main**: `replace_face::within_eps_along` hands
+  `k_stats::straddle` its two bounds the wrong way round, so the door's
+  `unreachable!` is what every pose that comes there gets. It wants a reach of
+  4.5ε or more, no row runs it, and no body is known to reach it. It is as old as
+  PR 9200, whose review did not raise it. PR 11066 mends it, and says how large a
+  reach its callers hand it.
+- A bound past ε gets a variant of its own in `ClassReading`. Telling it from a
+  measured gap by the margin's form goes wrong at an enclosure scalar, and lets a
+  bound outrank a cell where something was measured.
+- **PR 11080** is frozen at `52779fa9395`. Its lane filed a SHELL row on edges
+  that store the view of their loop, and measures whether an end that slides past
+  that view is refused.
+
+### 2026-12-25 11:05Z: the witness is placed by values, and no false record on one torus finishes (SCALAR orchestrator)
+
+- **PR 11058**: its reviewer's last probe. A false record of two faces on one
+  torus is refused, 3 of 3, so the door that the PR mends takes none. Between two
+  surfaces that no lane reads most false records are held; the counts are on
+  HELDRECORDS' row.
+- **PR 11072**: base and head answer alike over 24,000 readings at `f64` and
+  6,000 at `Interval`, and the pick never refuses. One lead is open, a pair
+  tangent only within the band whose carry answers `Desync`. The walk that the
+  body gave at ε 1e-12 had run at 1e-9: **a binary run directly, past nextest,
+  takes an ε that is not admitted as the default and says nothing**.
+- **The witness row** (P1) is ruled. A dual's Boolean does reach the section
+  guard with a swept pair, by reading. The placement of a point on a face returns
+  a selection, so all that decides it goes to the value channel: what it gathers
+  from the body is projected, and not the body. Copying the operand out was
+  weighed and refused, since it certifies the operand again and a dual's Boolean
+  could then fail for that. Brief: `briefs/a-point-is-placed-on-a-face-by-values.md`.
+
+### 2026-12-25 11:07Z: the op that joins two pieces asks whether they lie on each other (SCALAR orchestrator)
+
+- **The second half of the unread rest is P0 too**, measured by its lane. Three
+  tools with a seat of arcs finish with their findings, and a union with an L
+  then builds one solid with the seat left in it, `Ok` and without a word;
+  `validate_pseudomanifold` refuses the result. One of the three cuts leaves two
+  faces on the seat's plane as well. A row and a PR of its own, stacked.
+- **Where the question goes.** The lane proposed that a finished body carry the
+  pairs that its census could not read. Not taken: Ev ruled on PR 7068 that
+  nothing about an overlap rides the finished body, and the op is where the wrong
+  body is made. Where a shell of the result holds faces of two solids of one
+  operand, the op reads each opposed pair between the two. An area refuses
+  `TouchesItself`, and an unread pair refuses as unread. The brief is
+  `briefs/an-op-joins-two-pieces-that-may-lie-on-each-other.md`.
+- **The round boss keeps its three vertices**, and the face pair is declared
+  beside them. Its walls against the plate's top are cleared by what the vertices
+  say, and the pair says the area. This corrects my entry of 10:07Z, "declared by
+  the face pair alone it passes". The condition held: a square boss declared by
+  its corners alone is refused on main.
+
+### 2026-12-25 11:08Z: PR 11072's review is in (SCALAR orchestrator)
+
+- **PR 11072** (a cone pair's crossing by its closed form): approve with fixes,
+  all small. No outcome changed over 43,726 readings. The gain is larger than the
+  PR said: main's node stood up to 9e-7 of the size off at ε 1e-6.
+- **Found beside it, on main too**: a rod and a cone tangent only within the band
+  build their section, and its carry answers `Desync`, which names a kernel
+  defect on a legal input. The lane files it, with what a Boolean says.
+
+### 2026-12-25 11:17Z: the rows red off the default ε are mended (SCALAR orchestrator)
+
+- **PR 11082 is merged** (`2453a5c3d31`), on my own read, since it changes
+  tests alone. Nine tests are mended: the four that were asked for, and five more
+  that were red at 1e-6 and on no row. Three main-red rows are closed. In each
+  the test was wrong and the kernel was right.
+- **The two pole rows were no pole.** At the least ε the pole certifies, and the
+  turn refuses for its conditioning: the lever `2·arm/chord` has to stay within
+  a reach that goes with ε, and the rows' arms did not.
+  `MateFault::Backwards` names both refusals, which hid it.
+- **For a brief:** a fixture's length that goes with ε has two ends. At 1e-6 a
+  unit of 5e8 ε is 500 m, and the third unit is past the session box.
+
+### 2026-12-25 11:18Z: an edge's end past its stored view refuses (SCALAR orchestrator)
+
+- **Asked of PR 11080's lane, and measured**: an end that slides past the
+  interval of a stored view is refused (`ReanchorPastCarrierEnd`), and never read
+  off the view's last polynomial. So it is no wrong answer. The pose is a rod
+  joined to a thicker one, cut flat, with the flat moved outward: 1 cm to 30 cm
+  all refuse, and the loop has curve there. An inward move is accepted and stores
+  the clamped net, so the edge has lost its loop.
+- **SHELL's row goes to P1**, from P2: an ordinary edit that no size of move
+  passes.
+
+### 2026-12-25 11:19Z: PR 11080's review is in (SCALAR orchestrator)
+
+- **PR 11080** (a loop's view is cut at the ends it is asked for): approve with
+  fixes. The motion of the vertices is met within 4.3e-14, where main is off by 9
+  to 26. **One MAJOR**: a view that starts a rounding below the base knot comes
+  back with weights of `1 - k ulp`, so it counts as rational, and a door with no
+  quadrature refuses its area. The weight takes the kernel's one step.
+- **A second MAJOR's worth of code goes the other way.** The rule for how many
+  copies of a knot a cut keeps changes no bit over 120,000 views, and it was the
+  longest argument in the module. It is taken out, and the kernel's split
+  becomes the same cut.
+- **For a brief:** a formula that is exact inside `[0, 1]` is asked what it gives a
+  rounding outside. `a·y + (1 − a)·x` of two equal numbers is not that number
+  there, and `x + (y − x)·a` is.
+
+### 2026-12-25 11:50Z: Ev asks on PR 11000 whether step caps should go; PR 11080's fixes are read (SCALAR orchestrator)
+
+- **PR 11000.** Ev, 11:40Z: "hm if steps doesn't really track seconds, should
+  we get rid of step caps entirely and just let the user cancel (and maybe
+  resume)?" Answered 11:50Z, and the body's alternative "No caps, only the
+  stop" is written out to match; the diff is unchanged. In short: a cap is not
+  there to keep time but because some searches go on practically forever, and
+  any finite count ends those. A script or CI has nobody to cancel, and by a
+  timer whether a document builds would follow the machine's speed. For
+  someone who watches, every cap can be lifted, since none changes an answer.
+- **What the question showed to be missing:** in the viewer nobody can raise a
+  cap (`work/vseam/the-viewer-cannot-allow-more-work.md`, which has no band)
+  or stop an operation that has started (DOCTAIL's row, P2). On a yes both are
+  raised, and the viewer's row gets the form: at a reached cap, "keep going"
+  runs that operation again with every cap lifted, until it ends or is stopped.
+- **One fit, timed** (a quarter cylinder of radius 1 m, offset by d, to 1e-3 m,
+  release build at main `2453a5c3d31`): it needs a factor of 2 at d = 1e-8
+  (15 s), 3 at 1e-9 (18 s) and 9 at 1e-10 (42 s). Each is refused at 1 in
+  2.5 s. So here the cap refuses fits that more work answers.
+- **PR 11080**: the fixes to `2c5c436eade` are read and accepted: the weight by
+  `homogeneous_step`, a knot of full multiplicity copied and any other blended,
+  and `split_at` on the same cut in 2D and 3D. SHELL's row is P1. The four fast
+  sets run on it now.
+- **PR 11077** at `ca8adc54f8d`, run here: `geom` 866, `topo` 6,670 and `sweep`
+  3,133 fast tests, all passed. Clippy is running, and its review is not in.
+- **The rest of a closed surface** is a PR of its own, before unit 5: read at
+  `61e2df256f1`, not compiled then. The review brief is written.
+
+### 2026-12-25 11:54Z: PRs 11066 and 11072, their fixes read and accepted (SCALAR orchestrator)
+
+- **PR 11066** at `2a3f2b49581`: a bound has a name of its own (`ClassReading::Bounded`), a cover's range no longer reads "definitely off", and `within_eps_along` hands the straddle door its bounds the right way round, with a row that reaches it. Main conflicts in one module doc (PR 11090's exact distance on a line and a circle). Checked by reading: `Unread::may_be_zero` is asked only where the foot is a closed form, which has no reach, so the enclosure that this PR makes of a gap read with a reach does not enter it.
+- **PR 11072** at `2caf707b919`: one `FormKind` for the partner, and the crossing's point is the double root on its own ruling. Main conflicts in one module doc.
+- Neither gets a second review. Each merges main in after its running sets, and runs its own crate and clippy again.
+
+### 2026-12-25 11:55Z: the torus's cover census is up (PR 11092), and its review is running (SCALAR orchestrator)
+
+- **PR 11092** at `02878d0390d`: a torus region is claimed once, asked at check 6 and at the measurement's door. 633 censuses over the fast sets, none undecided. A single full review started on that head without waiting for the lane's lint, gates and mutants, since the code is settled; the lane pushes its own fixes to a branch beside it. The merge waits for the mend of the region door that reads the rest of a torus as its hole.
+- **A hole in that count**, found by the lane: a census that the quadrature lane refuses outright was not logged. Check 6 leaves it to check 7, which names only a face that the closed form does not read. My first view is that such a face is named and does not go through silently. The lane counts them, and the reviewer reads the code for it.
+- **`from_computed` off the dual**: its lane listed what a dual still meets. Two production places (one goes with PR 11077 and the witness unit, one with PR 11080), `Sym`'s own impl, and nine test lines. It writes the unit now, and builds it when those three are in.
+
+### 2026-12-25 12:00Z: `from_computed` leaves the dual by answering without its tangent (SCALAR orchestrator)
+
+- Read `scalar/from-computed-leaves-the-dual` at `6ba9cc3714a`, written and not compiled. `Real::from_computed` answers at `Real::Value`: the scalar itself where it carries no tangent, and the base number at a dual, so code open to a dual that takes the answer for a `T` does not compile. **Accepted.** A bound on the method would leave the dual an impl that nothing may call, and a trait of its own would be named at every caller beside the `Value = T` that each writes already. Nothing leads back from `Value` to the scalar, and a row in `value_view.rs` holds that.
+- No `[ev]`: Ev ruled the end state on PR 9223 ("it should not have fake zeros in the first place"), and was told there that the method would come off the dual by type.
+- DL5.2's new sentence is cut back to that ruling. As written it said that no solved number enters a dual, where the same page has a crossing's door add the tangent of the equation solved.
+- PR 11077's workspace lint is clean at `ca8adc54f8d`. Its three fast sets passed before.
+
+### 2026-12-25 12:04Z: PR 11077's review: a touch is no witness (SCALAR orchestrator)
+
+- **APPROVE-WITH-FIXES** on `ca8adc54f8d` (`briefs/reports/review-pr-11077.md` on `scalar/briefs`). At `f64`, `Interval` and the two duals 6,000 runs are the same to the bit, and the time is the same. The fix list is `briefs/fix-the-ruling-sweep.md` @ `eab108b10a8`.
+- **The MAJOR, taken.** A cone pair's touch was placed at the one angle that the search picked, and that point decided whether the touch is in the region, for a whole box. Some members' touches were inside it, and `Sym<Interval>` answered "no touch" where the base refused. The mend is the closed form of PR 11072: a touch and a crossing are one double root, and one function gives both their point.
+- **The class.** A place serves a whole box only where each member has its own object *at* that place. An arc or a loop has a meeting at every angle that it spans, so a witness at a chosen angle is right for each member. A touch exists at one angle, which moves with the member. Whoever turns a found number into a place asks this first.
+- 58 of 754 random `Sym<Interval>` poses are answered that were refused before, all as their members answer. None went the other way.
+
+### 2026-12-25 12:25Z: what each open PR still owes before it merges (SCALAR orchestrator)
+
+- **PR 11080** passed the four fast sets on its final code, 14,875 rows, and no view newly refuses. It takes main in, lints, and runs the periodic rows at two more ε; then it merges. The slow rows and the doc gate follow the merge.
+- **PR 11058** (P0) goes the same way: main in, clippy, the changed rows, the body. `sweep`'s whole set follows. A wrong answer on main weighs more than a set that has little left to find: the change has been reviewed whole and `topo`'s set is in.
+- **PR 11072** has main in at `26b74356780`, the doc conflict resolved as asked. It waits for its own `topo` and `sweep` sets.
+- **The rest whose area is not read** (P0): arm 1's rows are brought to the new finding. A cap pair at rest is the planar arm's one finding, where the proximity arm called it undecided. No pair is left without either.
+
+### 2026-12-25 12:30Z: PR 11080 is on main, and what PR 11058 costs is counted (SCALAR orchestrator)
+
+- **PR 11080 merged at 12:29Z** (`e5d7f4d32c7`): a loop's view is cut at its own ends, in the scalar, and no view reaches `Real::from_computed`. Main was merged in after the fast sets had run. On the merged head clippy is clean and the 135 periodic rows of `geom` pass at 1e-6 and 1.37e-12. Its lane runs the slow rows that ask a view, the doc gate, the gates and, last, the four fast sets on main.
+- Of the places where a dual reaches `from_computed`, two are left: the ruling sweep's pick (PR 11077) and the witness (the unit after it).
+- **PR 11058 refuses more than its body said.** With the old gate and the new over its tables, 685 pairs that were rightly said to share an area refuse as `SeamBranch`; the body had 36. Accepted: those answers came from the reading that also gives the wrong `Empty`, and were right only where the two drawings happened to overlap. In `topo`'s fast set the gate refuses nothing new. The table goes on CHARTTAIL's row, which would win them back by comparing copies a period apart. The same look is owed over `sweep`'s rows before the merge.
+
+### 2026-12-25 12:31Z: PR 11072 is on main (SCALAR orchestrator)
+
+- **PR 11072 merged at 12:31Z** (`2ef88b95d17`): the point where a cone's side crosses its partner is formed from the two surfaces, and moves with both. `geom-brep`'s fast set, clippy, the gates and the doc gate passed with main in; `topo`'s and `sweep`'s on the same code before that merge. At `f64` main's point stood up to 9e-7 of the size off the place it was built on; it is now off by rounding.
+- Owed after it: `editor-core`'s slow parity rows, since a new decision (`ruling_crossing_ruling`) is asked. The lane runs them once, with PR 11077.
+- PR 11077's fix list is written and compiles; its lane drops the comparison over `sweep`'s sections, which the review's 6,000 runs answer.
+
+### 2026-12-25 12:57Z: main moved under three of our branches (SCALAR orchestrator)
+
+- **PR 11007** (BOXFINISH) gives a reach one type, `geom_core::solved::Reach`, with a rule for when a refusal under it is final. PR 11066 says which side a bound can show, at the same doors, and conflicts with it in eight files. The lane merges by meaning: both rules hold in one door, and its old runs are dropped. I read the resolution before the merge.
+- **PR 10890** (CONESLOPE) stores a cone's slope and not its half-angle, and DESIGN says so. PR 11077 and the witness unit meet it in `ruling.rs`; that lane is told.
+- **The rest whose area is not read** (P0): only rows have moved since the code was read, so its review starts on `72577d7ddc9` as soon as the PR is open, beside the lane's long runs.
+- **PR 11092**: a torus census that the quadrature lane refuses is now the measurement's own refusal, on every member, where a comment had said that check 7 would report it. That closes the silent case that I had asked about.
+
+### 2026-12-25 13:00Z: PR 11077's fixes read, PR 11106 under review (SCALAR orchestrator)
+
+- **PR 11077**, `ca8adc54f8d..385c7c54bce` read whole and accepted. A touch and a crossing are one object, the double root on the tangency's own ruling (`RuledCone::double_root`), and the point leaves with its true tangent. That mends the review's MAJOR (a touch that some members of a box have was listed as none), and at `f64` the point was up to 1.2e-4 off the place it was built on, and is 7.6e-13 off now. The witness alone is still read again at `T`, with its own row. Left: main with the slope of PR 10890, then the merge.
+- **PR 11106** (the P0 rest) opened at 12:58Z and is under a full review, frozen at `72577d7ddc9`. Its body says that the round boss's three joints no longer pass alone, and gives the other reading of Ev's decision 2 in PR 3422. Ev has been told that in chat, and has not objected so far.
+
+### 2026-12-25 13:07Z: PR 11092's count, and a main red that is ATTEMPTS' (SCALAR orchestrator)
+
+- **PR 11092**: 617 censuses of a torus's seam region in five fast sets. 607 read once, 6 twice, each a turned body, and the lane refuses 4, all in the one row that swaps two stored images on purpose. No sound body is refused or left undecided. A refusal of the lane's now reaches the user (`5146ce07e63`).
+- Its slow rows stop at a pin that main has red: a held value differs from the one derived again. The row is GREEN's and the ground is ATTEMPTS'. What our branch shows is written there: a fourth row, and PR 10891 is not the cause. The lane runs its slow rows with that one assertion off, locally and not committed.
+- **The op that joins pieces whose contact is unread** (P0, second PR): the pairs are read on the result's own faces, by solid and not by shell, at the one gate that every op passes. The shape is on `scalar/briefs`; the lane answers four points before it builds.
+
+### 2026-12-25 13:18Z: PR 11058 merged, two rulings, and two rules for PR 11106's second half (SCALAR orchestrator)
+
+- **PR 11058 MERGED** 13:18Z (P0: the chart-region door's wrong `Empty`). On its merge with main: clippy, 418 of 418 rows of `topo`, 118 of 119 of `sweep`'s. The other stops at main's held-value red, and I did not wait for it to be run on main. After: `sweep`'s whole fast set with the count of pairs that the gate refuses, the gates, the doc gate.
+- **PR 11066's merge with main** (`de327d70169`) read whole and accepted. One term for a reading under a reach each way, final where the reading alone lies in one side of the band. The end gap of a spline root is a measured distance there, so its refusal follows the plain rule; my earlier "not final" was for main's certificate number, which is gone.
+- **PR 11077's merge with main** read and accepted.
+- **The op that joins an operand's pieces** (P0, second PR). A probe shows two cracked solids returned as `Ok`: a tool of two solids whose seat lies inside the target, with the tool going through (one shell) and with the tool wholly inside (three shells, two cavities on each other). The second comes out of the *fallback* path, so every caller of the gate hands over the face-to-solid map. The gate is the one site. Asking the tool beforehand would refuse three cuts that are right today.
+  - Only opposed pairs are asked about. An operand whose own solids overlap is EMBEDGATE's.
+  - A dual asks its base, by the pattern of `claim_at_base`: it refuses where its base does and never on its own. *Not taken:* to refuse, which would stop every derivative of such a union, and to go on in silence, which rests on an `f64` run that nothing guarantees.
+- **PR 11080 after its merge**: 14,922 of 14,922 fast rows, gates, doc gate. One slow row, a corner patch at `Interval`, is being placed; PR 10193 is the lead.
+- The standing rules re-read at 13:14Z. `docs/DESIGN.md` changed in two places, a cone's slope and the mates' text.
+
+### 2026-12-25 13:22Z: the corner-patch red is main's (SCALAR orchestrator)
+
+- It fails alike on PR 11080's merge and on its first parent, so that PR did not make it. The row is GREEN's (P2), and NEARPOINT has a note, since PR 10193 is the last change at that read. The other three slow rows that the search met have rows.
+- **Unit 2** (`from_computed` off the dual) has main merged in (`726d38613f1`). Its first compile runs. `ruling.rs` is expected to fail until PR 11077 and the witness unit are in.
+
+### 2026-12-25 13:36Z: PR 11077 merged (SCALAR orchestrator)
+
+- **PR 11077 MERGED** 13:36Z (P1: the ruling sweep on the value channel). On its merge with main: clippy, `geom-brep` 4202 of 4202, the new rows at 1e-6 and 1.37e-12. Before that merge: `topo` 6697 and `sweep` 3147, all green. After: the gates, the doc gate, `editor-core`'s slow parity rows.
+- A slip of mine: I accepted a second scalar map for `ConeSlope` by reading, where the type had one by a macro (`walked_by_lifted!`). The compiler caught it. An impl that a merge "needed" is looked for by the trait's macros too, before it is accepted.
+- **The witness unit** goes on, and then unit 2 (`from_computed` off the dual), which waits for that alone.
+
+### 2026-12-25 13:40Z: PR 11080's search is done (SCALAR orchestrator)
+
+- One slow row of each of 842 modules: 45 modules ask a view, 8046 asks at `f64` and 14 at `Interval`, and none refuses. 43 rows hit a limit of 120 s, so what they ask after it is not counted. The 164 slow rows of the 45 modules run now.
+- **The corner-patch red is PR 10193's**, shown on both sides of its merge. NEARPOINT has a second note.
+- **Unit 2** has main with PR 11077 in it, and is being checked with `Cell::chosen` alone stubbed.
+
+### 2026-12-25 13:42Z: the op that joins an operand's pieces is written (SCALAR orchestrator)
+
+- A first probe of the second PR: both cracks that the op returned as `Ok` refuse `TouchesItself`, the three cuts with the seat outside the target still build at the right volume, and a union with a U that joins the two pieces refuses for all three seats. Not shown yet: the cut-in path, a dual, the round boss, point and line touches, and which sound results of the fast sets refuse now.
+- One door, `AtRestPolicy::at_base`, takes the place of `roles_at_base` and `claim_at_base` and serves this question too. `turn_at_base` copies no body and stays apart.
+- **PR 11106** has main merged on its `-fixes` branch (`c334245e31`). Main's logged run is in, 13,761 of 13,763, the two reds being our own rows copied in. The comparison follows the run on the head.
+
+### 2026-12-25 13:43Z: the held readings' check is slow (SCALAR orchestrator)
+
+- PR 11092's lane found that main's check of held readings (`replay_or_derive`, test builds alone) makes a donut's slow Boolean row take over 23 minutes where it took 26 s. Filed with ATTEMPTS (`the-check-behind-a-held-reading-makes-slow-boolean-rows-many-times-slower`). Our lanes that run slow Boolean rows may switch the check off locally, uncommitted, and say so.
+
+### 2026-12-25 13:54Z: PR 11121 in review (SCALAR orchestrator)
+
+- **PR 11121**, the rest of a closed surface (P1), is in its FULL review (single tier: about 80 lines, but a rule that a wrong sign would turn round silently), frozen at `266f793cb0c`. The merge of PR 11092 waits for it.
+- Its lane counts, over `sweep`'s and `topo`'s fast sets, the pairs that refuse `RestOfSurface`, and the real ones that refuse `SeamBranch` since PR 11058.
+- The standing rules were read again; nothing in them has changed.
+
+### 2026-12-25 13:56Z: a dual does place a swept witness on a face (SCALAR orchestrator)
+
+- Counted over `sweep`'s fast set on PR 11077's head: `ops::place_witness` is asked 1359 times at `f64`, 10 at `Interval` and 4 at `Dual64`, all four from a new row of the witness unit (a rod with a sector taken out, and a thin rod through the gap). So the unit is owed, and it is being built.
+- PR 11077's gates and doc gate pass on its head. `editor-core`'s slow parity rows are owed.
+
+### 2026-12-25 14:01Z: check-in (SCALAR orchestrator)
+
+- PRs 11000, 11066, 11092, 11106 and 11121 are open. No new comment from Ev. The rule files have not changed. No new P0 or P1 row.
+- **PR 11066** meets BOXFINISH's PR 11120 in `within_eps_along`: both mend one panic by the same swap. Its lane keeps main's row and drops its own.
+- **PR 11121**: over the 1200 pairs of the review of PR 11058, the rest of a torus gives no answer now, where it gave 325 wrong `Empty` and 382 wrong `PositiveArea`. The gates pass at its head, which holds PR 11058's merge.
+- **Unit 5**, a choice of the lane's that I accept against my brief: on a closed surface an outline too thin to have a turn refuses, since it may be a sliver or all but a sliver.
+
+### 2026-12-25 14:05Z: PR 11066 has main in it again (SCALAR orchestrator)
+
+- The conflict with PR 11120 is resolved as ruled: main's row stays, the lane's two cases went. The mutants are each red in `geom-core`, and `geom-core` is 1717 of 1717. Clippy and `topo`'s fast set run on the merged head, and then it merges.
+- `topo`'s library tests and its `all` binary, compiled at once, take more memory than a lane's machine has: the kernel killed `rustc`. They are built one after the other, or with `CARGO_BUILD_JOBS=1`.
+
+### 2026-12-25 14:18Z: PR 11126, `from_computed` leaves the dual (SCALAR orchestrator)
+
+- **PR 11126** (the last unit of the P1 parent `from-computed-claims-a-zero-tangent-at-a-dual`) is a draft, in a STYLE review (single tier: a signature, and the compiler says who is hit). It waits for the witness unit, whose one call keeps `geom-brep` from compiling there. With that call stubbed the workspace compiles, and four crates' fast sets pass, 10586.
+- PR 11080's slow rows: 29 of 164 done, no failure.
+
+### 2026-12-25 14:29Z: PR 11126's review is in (SCALAR orchestrator)
+
+- **APPROVE-WITH-FIXES, no MAJOR** (`briefs/reports/review-pr-11126.md` on `scalar/briefs`; the fix list beside it). The type is right. The README's new principle goes: DL5.2 has the rule already (the door adds the tangent of the equation solved, or refuses), and Ev's words on PR 9223 are why no zero stands in its place.
+- **What stays open beside it**: a dual gets a false zero from `T::from_f64` of a computed number, which a gate lists and no type refuses. The lane traces whether a dual runs through the two such sites that the review could not settle (`held_param`, and the near run's cutter).
+- A slip in my fix list, caught before it was sent: I had answered a finding from memory, without reading the function that it names.
+
+### 2026-12-25 14:36Z: the placement unit is PR 11127, in review (SCALAR orchestrator)
+
+- **PR 11127** (a point is placed on a face by values): FULL single review at `60d581d0586` (brief `briefs/review-a-point-is-placed-on-a-face-by-values.md`), because the door is read by most of `topo` and the change is to be invisible at every scalar but a dual. I read the diff: the gathering stays at `T`, and one function decides for every scalar. `ScalarLanes` is parted into `ValueLanes` and a blanket trait, with no new `Bounds` seam. The three fast sets pass; the comparison of the logs, the times and the mutant come from the lane beside the review.
+- PR 11126 merges after it.
+- LATHE's PR 11061 left a table on `a-margin-less-a-bound-…`: the sites that act on a definite sign of a sup stretch. None is a false pass, and the row takes them with its second PR.
+- Check-in: the standing rules read again, unchanged; no new P0 or P1 row; the one open branch in conflict with main is PR 11092's, on its own row's text.
+
+### 2026-12-25 14:38Z: PR 11129, two pieces that rest on each other are not joined (SCALAR orchestrator)
+
+- **PR 11129** (P0, draft, stacked on PR 11106's fixes): the result gate reads each opposed flat pair of two pieces that an op made one solid of. Main returns the crack as `Ok` in eight of the table's poses, and here each refuses. I read the gate and the lineage behind it (`CameFrom`), and they are what was ruled. The fast sets come next, then a FULL review.
+- **A curved seat is the same defect, and may be live**: a pin of its bore's own radius, clamped to its block round the outside, comes back as one solid with a crack. SEAL's row (`a-cut-by-a-curved-seat-…`, P2) holds that only a hand-made record reaches it. The lane measures it on main first. If main builds it, the row is a P0, comes to SCALAR, and is a unit of its own.
+
+### 2026-12-25 15:06Z: PR 11066 merged, PR 11092's review in, and a curved seat is a P0 (SCALAR orchestrator)
+
+- **PR 11066 merged** (`1669d975848`). On its merge with main: clippy over the workspace and every gate. The row stays open for the seven `Held` sites, whose lane goes on.
+- **PR 11092** (the torus is claimed once): NOT-MERGEABLE-AS-IS (`briefs/reports/review-pr-11092.md`). A ring with an everyday slot is refused at ε 1e-6 where main passes it, because the gap is metered over every member's rim, seams included. The mend is the ratified text's own arithmetic, the members' claims less the claim of the region's boundary, which my brief had pointed at and I had not compared with what was built. The loop of arcs becomes a PR of its own, so the census no longer waits for PR 11121.
+- **A curved seat is live on main**: a pin of its bore's own radius, joined to its block by a clamp, comes back as one solid with a crack, `Ok`. SEAL's row is moved here as a P0. Its open question is settled by `[topology.records]` and by what PR 11129 does for flat faces: the contact is read from the two faces, and no class is stored.
+- PR 11105 (SECT) mended the held value's red, and with it the slow Booleans under the derivation check.
+- **PR 11137** is unit 5 (a draft, stacked on PR 11121).
+- Lesson for briefs: where a brief says "as X does it", the reader of the built head opens X beside it, before the review does.
+
+### 2026-12-25 15:12Z: three more pieces run side by side (SCALAR orchestrator)
+
+- **PR 11129** (flat seats) and **PR 11137** (unit 5, the sense orders the outline) are read and frozen, and each has a FULL review running. The reviewer of PR 11137 also runs `topo`'s fast set at its head, which the lane had not come to.
+- **The curved seat** has a lane, stacked on PR 11129. By its reading, `census::door_one` calls two spline faces whose nets do not match "two carriers", which would have let a spline seat pass as a crack: it parts that answer. Its measure: an operand that `validate_pseudomanifold` passes never refuses at the gate, since the gate asks of two faces what the census asks while their pieces are two solids.
+- **Check 6's cylinders, cones and spheres** (17 faces that a sound body has and nothing reads, 2 more on spheres, then the refusal) go to a lane of their own, stacked on PR 11092. The torus's lane keeps the census and the loops of arcs.
+- **A correction**: PR 11105 mended only the false red of a held value. Slow Boolean rows stay slow in test builds (ATTEMPTS' row).
+
+### 2026-12-25 15:57Z: PR 11106's review is in, and two donut rows are not ours (SCALAR orchestrator)
+
+- **PR 11106** (a rest whose area is not read, P0): APPROVE-WITH-FIXES at `72577d7ddc9` (`briefs/reports/review-pr-11106.md`; fix list `briefs/fix-a-rest-whose-area-is-not-read.md` on `scalar/briefs`). No new silent wrong answer. On a round seat the census no longer named the joints, whose records are still what clears the round wall. The rule for the mend: what the census names, recorded, clears a sound body. The other way, that the pair's record clears the wall by itself, is filed and not built, since operators mint pairs and nothing reads whether the wall comes back through the plane. Whether that passes today with the joints recorded is being probed.
+- **PR 11092** (the torus is claimed once): the arithmetic is settled on paper. The remainder of the members' areas is the claim of the region's boundary, so the boundary is not walked. Each area carries its own images' residual, so an imperfect cancelling of the inner edges widens the remainder and cannot make it wrong.
+- **PR 11126**: no dual reaches `cut_middle` or `turned_span` in the fast sets, and `held_param` hands one only places that a halving chose. 17,985 fast tests pass with `Cell::chosen` stubbed. It waits for PR 11127.
+- **PR 11127**: main is taken in on its fixes branch; 12,108 of 12,217 rows decide the same to the bit, and the rest run again at a fixed seed.
+- **PR 11080's slow runs** found two donut-in-ball rows red. Run at four commits: PR 10527 (BORDERS) did it, and the row is on their slate.
+- **The curved seat** (P0) has a first build. A loose spline-walled peg in a round hole refuses: the at-rest census reports that operand already, so the gate says nothing new of it.
+- Lesson for briefs: a change that lets one record answer for others asks what each of those others was still needed for.
+
+### 2026-12-25 16:14Z: a silent wrong answer on main, taken from CENSUSREAD; PR 11121 is reviewed (SCALAR orchestrator)
+
+- **One recorded corner clears a whole curved wall** against the whole plane it stands on (`a-vf-record-defers-a-whole-curved-face-pair-at-the-backstop`, P3 on CENSUSREAD, "unmeasured, argued" since October). The review of PR 11106 led to it, and its lane measured two bodies that overlap and validate. Moved here at P0. Unit `scalar/a-corner-on-record-clears-the-touch-and-not-the-wall`, stacked on PR 11106's fixes, single and FULL. The same reading makes a round seat's joints needless beside its pair, so PR 11106's asking for them is the state until then.
+- **PR 11121** (the rest of a closed surface): APPROVE-WITH-FIXES at `266f793cb0c` (`briefs/reports/review-pr-11121.md`). No wrong reading in 2,100 random cases on five kinds of surface. Before the merge: a row for a spline closed both ways, which no row held, and a user's sentence that is false for a washer.
+- **The curved seat** (P0): built and counted. No operand that is clean at rest refuses, over 185 pairs in the fast sets of `sweep` and `editor-core`. The recourse on main ("unite the resting pieces first") is false for loose pieces, and "one piece at a time" is being probed in its place.
+- **Check 6 on cylinder, cone and sphere sides**: the spline's reader is made general over a chart, and no third one is written. Asked first: both halves of a ball cut by a plane through its pole share one circle, so such a loop may say no side.
+- Lesson for the slate: a row that says "unmeasured, argued" of a verdict that may be silent and wrong is measured when it is filed. This one waited ten weeks at P3.
+
+### 2026-12-25 16:17Z: PR 11129's review is in (SCALAR orchestrator)
+
+- **PR 11129** (an op joins two pieces that may lie on each other, flat): APPROVE-WITH-FIXES at `4701258a466` (`briefs/reports/review-pr-11129.md`). No joined flat rest came out cracked over about 4,200 cases. One class of sound result newly refuses: two pins apart sideways with their planes opposed and in band. Two arms ask whether a pair shares an area, and only one goes on to the faces' own reading. One function for both is the mend.
+- **The curved seat's lane takes PR 11129 over**, since it rewrites that function. The order of the merges stays: PR 11106, PR 11129, the curved seat.
+- Lesson for briefs: where one question has a decided and an undecided arm, the brief asks that both go through the same readings. The review found the difference by a row of gaps in multiples of ε.
+
+### 2026-12-25 16:23Z: PR 11127 is reviewed, PR 11161 is in review (SCALAR orchestrator)
+
+- **PR 11127** (a point is placed on a face by values): APPROVE-WITH-FIXES at `60d581d0586` (`briefs/reports/review-pr-11127.md`). On both trees, 23,880 placements and ten Booleans answer alike, and a dual's answer is its base scalar's byte for byte. To mend: doc links, and a row that holds "hands out no bracket" on the bound that `topo` uses.
+- **PR 11161** (the curved seat, P0): draft, frozen at `b2561a70fa`, FULL review running. The offer of both refusals is now "one of those pieces at a time", tried on 13 pairs.
+- **PR 11106** waits for one row more. The review's mutants show that no row it ran holds the *finding* of an unread rest, which is half of the mend. The lane has a row, and runs it against both mutants.
+- **PR 11066's leftovers**: three `revalue` rows of `editor-core` read other counts at its head, and two of them passed on main in the morning. The lane runs main's commit before the merge.
+- Lesson for briefs: a unit that turns silence into a finding is asked for the row that goes red when the finding is dropped again. Rows that hold only what is *recorded* do not show it.
+
+### 2026-12-25 16:41Z: a curved seat still passes where the two walls differ by very little (SCALAR orchestrator)
+
+- **PR 11161's review sent a MAJOR ahead of its report.** The op's gate takes Door 1's `Apart` as "these two faces share no area". That verdict is levered over a ball round both faces and is not shown of the faces, so a washer in a slowly tapered hole, or a coin turned by 10 to 40 ε in its bore, still builds a cracked solid. By my reading two surfaces of two kinds pass unread too. **Ruled:** two carriers part a pair only where a known point of one face is decided past the band from the other's surface, as `torus_pair_witnessed` does for two tori; otherwise the pair is unread, and `faces_apart` has the last word. It goes into the one function behind both arms, so PR 11129 takes it as well. The lane counts what newly refuses.
+- LEVER's row `a-definite-sign-over-a-face-is-levered-past-its-displacement-arm` asked whether any consumer builds on a false `Apart`. This one does, and the row says so now. LEVER's branch already has the door answer by a known point, so the gate's own reading goes when that branch is on main.
+- **PR 11106:** its reviewer proved the row that keeps an unread rest a finding (red under both mutants, green at three ε), and the lane takes it.
+- **PR 11066's leftovers are green on main** at `e3f2b080819`: both demos' clippy, the doc gate, and `pncad`'s payload row. Whose the three red `revalue` rows are is being settled by running them before the merge (the lane) and on main (here).
+- **Check 6 and spindles:** no lemon or apple with several of its lunes turned passes unseen, since its volume is negative. `turned-lunes-of-one-spindle-sheet-are-not-counted-together` stays P2, on condition that an enclosed lemon-shaped cavity with every lune turned is refused. That probe is running.
+- **Lesson for briefs:** where a gate reads "decided apart", ask what the verdict was shown *of*: these two faces, or a ball round them.
+
+### 2026-12-25 16:49Z: PR 11066 did not move the `revalue` rows; PR 11121 is read (SCALAR orchestrator)
+
+- **The three red `revalue` rows are not PR 11066's.** They read the same on `3d0e66187bb`, the commit before its merge. `boss_union` now goes through the whole apart move with no parting and nothing laundered, so two of the three pins are behind a better answer. A bisection runs between PR 10902 and that commit; the result goes on GREEN's row.
+- **PR 11121**, the rest of a closed surface: the fixes are read and accepted (`48f0574ddc9`). It merges once it compiles on today's main. After it, PR 11092's torus census can go.
+- **Check 6:** a brick less an enclosed lemon, or apple, is refused when the void's sheet is turned (check 10, two outer shells), so the spindle row stays P2. No half of a cut ball refuses as built, and every turned one is named, at three ε. Open: whether the point reader can tell the two sides of a loop with one pole on it.
+
+### 2026-12-25 16:56Z: PR 11121 is merged; PR 11137's review is in (SCALAR orchestrator)
+
+- **PR 11121 is on main** (`dd5bc9d18eb`): the chart-region door refuses a face that is the rest of a closed surface as `RestOfSurface`. The P1 row is closed. PR 11092 no longer waits on anything but its own head, and the gate of PRs 11129 and 11161 may trust the door's "no area" on a closed surface.
+- **PR 11137** (regions ordered by the face's sense): APPROVE-WITH-FIXES, no silent wrong answer in 7,500 random thin pairs at each of three ε. Three lint reds, one false statement about thin outlines, small rows. Fix list `fix-regions-ordered-by-the-faces-sense.md` on `scalar/briefs`. 18 mutants still run.
+- **PR 11106:** the post on a tread that touches a riser refuses on main as on the head, in the same four `MayOverlap`, so nothing sound is lost. A post sunk into the riser goes to the wall's reading (`a-vf-record-defers-a-whole-curved-face-pair-at-the-backstop`), with the tangent one.
+
+### 2026-12-25 17:15Z: A carrier pair's "apart" is never shown of the two faces, flat or curved (SCALAR orchestrator)
+
+- **PR 11161's review, two more scenes that build cracked and return `Ok`.** Two kinds (a cone of slope 1e-5 in a cylinder's bore) and, on the flat arm, a long thin bar on another, turned 20 ε about their length, no seat point more than 0.8 ε off. The plane door reads its ladder over the ball *first*, and the faces only once that has said One, so this is the ordinary path and no fallback. PR 11129 needs the witness rule as much as PR 11161: a pair is parted only by a known point of one face decided past the band from the other's surface.
+- **PR 11092** (`eac90355f33`): read whole and accepted. The torus's count is now the sphere's, less the boundary's claim, and a slot reads as its own width. It merges once main is in, three fast sets are green and its body tells the new count.
+- **The wall that comes back through its plane, counted** (`b4147d3872d`, fast sets of four crates): five tests reach the shortcut, and the three that validate stand wholly above the plane. Two PRs: the shortcut goes and a height reading replaces it (the P0), then a section reading that turns `MayOverlap` into a decided answer.
+- **Lesson for briefs:** a door that answers in stages is read for *which* stage each of its answers comes from. I took "the ball" for a fallback of the flat arm; it is its first stage.
+
+### 2026-12-25 17:44Z: PR 11106 read, a stricter rule for two surfaces, and what a bound shows at its last two readers (SCALAR orchestrator)
+
+- **PR 11106 (P0)**: the fix pass is read whole and accepted (`c93b9168c1d`). A joint stays a finding beside its seat until a corner's record brings the wall to the plane (`Declared::stands_a_wall`), so whoever records what the census names ends clean. That is there only for the shortcut that task 65's PR takes away, and goes with it. A fillet far from a square seat now asks for the seat's four corners, where main refuses the fillet outright. Main took PR 10814 at 17:05Z, which reads a corner by the order of its edges round the point, and it conflicts in `census.rs` and `validate.rs`. PR 11106's lane resolves it for all three stacked PRs.
+- **PRs 11129 and 11161 (P0)**: my rule was too weak. A pair is parted by its carriers only where **each** face has a known point decided past the band from the other's surface: a unit block on a plate 80 long, turned by 1 ε for each unit, stays within half an ε of it over its whole foot, while the plate's far end is 40 ε off. Built so (`census/off_surface.rs`), at every pair that the face-pair door answers as two. The count of what newly refuses is still owed before either is ready.
+- **The bound fork's second PR**: both open sites are built. Over the fast sets of `topo` no body reaches either (five more sites log no difference), so what goes is latent. `cut_ray` named a ray by a side that its bound did not show. The curvature charge at a lever that is a bound no longer ties, and is undecided. There is an eighth site, one line in `link::metric::settle_held`, through which every charge passes.
+- **Check 6 on the cylinder, the cone and the sphere**: over 8,070 face states of the fast sets of four crates, no sound face refuses as unread, and the point reader agrees on all 5,700 distinct cylinder and cone faces that the closed form or the lane reads. It is the spline faces' reader, made general over a chart. To try before the head: a lune with a hole, whose two loops get past the arm for a loop through both poles, where the reader agrees with either bit.
+- **PR 11127's merge does not wait for the comparison of its 109 rows' decisions**: a decision that moved is mended on main. The panic of "wedge and rod, its place boxed 1e-4" was seen without PR 11163, and is tried again with it before a row is filed.
+- **A lesson for briefs**: nextest runs no doc test, and the `compile_fail` rows are doc tests. A type that gains or loses a trait or a constructor needs `cargo test --doc -p <crate>`. PR 11127 kept a scalar map on two bounds that such a row forbids, and only that run showed it.
+- **The search for the merge that moved `boss_union`'s replay** is down to the merges between PR 11082 (`2453a5c3d31`, good) and PR 11044 (`63afd60f145`, bad).
+
+### 2026-12-25 17:54Z: the full review of PR 11161, and PR 11137's mutants (SCALAR orchestrator)
+
+- **PR 11161 (curved seats), full review: NOT-MERGEABLE-AS-IS** at `b2561a70fa5`, one MAJOR, `briefs/reports/review-pr-11161.md` on `scalar/briefs`. Two carriers were taken for "no shared area", which is false inside the band: a coin turned in its bore, a washer in a slow taper, a cone against a cylinder, and a long flat bar (PR 11129's arm). The fix was built while the review ran: `off_surface::carriers_part` parts a pair only where each face has a point past the band from the other's surface. The list is `fix-a-curved-seat-is-not-joined.md`: a row for each cause with a sound neighbour, rows for three arms that no test held, and the recourse.
+- **A recourse is tried at the scene in band too.** "One piece at a time" was tried on exact seats, where it is true. For the coin turned 3 ε all four orders refuse. A margin's refusal keeps the margin's own recourse, alone.
+- **For briefs**: a doc that says "two surfaces share a line at most" is asked what it says inside the band.
+- PR 11137's reviewer ran 18 mutants, 12 red. Two of the green ones want a row (a closed surface's undecided turn, and the facing at the in-band premise); both are with the lane. Reviewer closed.
+- Two notes on others' rows: LEVER's (two more consumers of a false `Apart`, one of them flat) and TOPO's (`Revert` says "no way through yet" where one piece at a time builds).
+- PR 11106 has main with PR 10814 merged locally, main's side standing in both files. Its rows and one full run are under way.
+
+### 2026-12-25 17:56Z: check-in (SCALAR orchestrator)
+
+- Main merged in (PRs 11027, 11047, 11165). No rule file changed; the standing rules are re-read. No new row in `work/scalar`. No reply on PR 11000.
+- **BOXFINISH's PR 11047 changes `door_one`** (`topo/src/census.rs`): a new answer, `DoorOne::Clear`, for two faces shown to stand clear where Door 1 does not decide. PR 11106 finishes its run on the head it has, then merges main and runs only the rows that meet it. PRs 11129 and 11161 ask `stand_clear` as their last word in place of `faces_apart` with no directions, and take their count of new refusals on that head.
+- The search for the merge that moved the two `revalue` rows: main is good at PR 11082's merge and bad at PR 11083's. Three merges are left (PRs 10503, 11079, 11083), none of them SCALAR's.
+
+### 2026-12-25 18:07Z: a sphere face through both poles, and PR 11092 accepted (SCALAR orchestrator)
+
+- **Check 6's point reader said yes to either bit** of a lune with a hole, and of a ball less a cap at each pole joined by a meridian. Turning the bit moves the turn at one pole by a whole turn forward and at the other by one back, so the chain closes either way. Not seen on a body (the closed form and the seam region answer first), and not excluded. Ruled: where the loops together pass both singular points, exactly one of them is an outline, or two are the rims of a strip, and every other is a hole; one loop alone that passes a pole more than once refuses as unread. A turned bit always makes *two* regions of such a face, each of which a winding count passes.
+- **For briefs**: a reader that accepts "every point I tried agrees" is asked for the case where the wrong answer describes two regions, each right by itself.
+- PR 11092's delta to `d84df735dd7` is read and accepted. It waits for `topo`'s and `sweep`'s fast sets.
+
+### 2026-12-25 18:08Z: the two `revalue` rows, bisected (SCALAR orchestrator)
+
+- `boss_union`'s rows moved at PR 10503 (ATTEMPTS), and for the better: under the apart move the document no longer parts. Evidence on GREEN's two rows, a note on ATTEMPTS's log. Nothing of it is SCALAR's.
+- **For the next bisection**: the logs that are there already are read first, and the script tells the old answer from the new by the *finding* and not by red and green, since these rows were red on both sides.
+
+### 2026-12-25 18:19Z: PR 11127 merged, the P0's first half read (SCALAR orchestrator)
+
+- **PR 11127 is on main** (`764aeb671d5`): where a point lies on a face is decided on the value channel, and the ruling sweep's last `from_computed` is gone. The merge was compiled with every test target first. 109 of 12,217 tests' decision logs differ and are run again at one seed, as a comment on the PR.
+- **PR 11126 has changed hands**: its own lane is on the P0, so PR 11127's lane merges main into it and runs it.
+- **The corner on record (P0), PR 1, read at `0e52b0c62d6`.** The wall is cleared by its least points: each part of it within the band of the plane holds a least point on its boundary or at a crest, and every one is above the plane or on record. The argument holds. One thing sent back: a check meant for a flat wall lying in the plane also refuses a dome on its rim and a whole ball at one point, whose whole boundary is on the plane. By reading, and to be probed first.
+- **For briefs**: a check that is there for one kind of face is asked what it says of each other kind that goes through it.
+- PR 11137's two added rows are read and accepted (`9b43ba230e0`). It waits for its last run.
+
+### 2026-12-25 18:29Z: A check that names turn red, and two rows that no body reaches (SCALAR orchestrator)
+
+- **PR 11127 did not bring the panic at `Sym`**: main at `e8039386cb8` panics on the same pairs. Every number is equal to the bit, and the coordinates of a section's witness have other names. The row went to ATTEMPTS, whose check it is.
+- **PR 11092's branch did not compile `topo`'s own rows** from `eac90355f33` to `d84df735dd7`, so the `topo` count in its body is of an older tree. The lane found it as I did, by the merge's clippy. Mended at `631e49727d7`; `topo` and `sweep` run there now. I had called the runs good without asking for a count.
+- **PR 11137: the two rows I accepted by reading were both red when run.** One is a triangle now and goes red as it should (`a3096c7c745`). The other described a pair of planes in band that the region door refuses first, on a tighter band, at three ε: it is gone, and CHARTTAIL has a P3 row for the arm that nothing reaches.
+- **For briefs**: a row is accepted when it has run, on both sides of its fault, and a count is asked for with the head that it was taken at.
+
+### 2026-12-25 18:40Z: PR 11106 read to its end, and PR 11189's review out (SCALAR orchestrator)
+
+- **PR 11106 (P0, the rest whose area is not read) is accepted**, its fixes and two merges of main included. It merges on `topo`'s fast set and its own rows, at `40a0be476e8`. The wider sets run after the merge. PRs 11129 and 11161 follow it in that order. The `-fixes` heads of both are accepted (`f13282ef637`, `26e19c395e1`), and each still owes what the new main asks of it.
+- **PR 11189, the bound fork's second PR** (a `Held` margin answers the side that its bound shows): one full review, on the frozen head `3d019da7570`. Single, since the choice was Ev's and is made, and full, since each site's side is a claim that reading does not settle.
+
+### 2026-12-25 19:15Z: three units on main, the first of the four P0s among them (SCALAR orchestrator)
+
+- **PR 11106** (18:57Z, P0, row closed): a rest whose area the region door
+  does not read is asked again in the other frame order and by a point inside
+  both faces, and what stays open is a finding of the pair.
+- **PR 11137** (19:04Z, unit 5 of `a-mean-width-or-thickness-is-not-a-distance-margin`):
+  a chart region is ordered by its face's sense. Unit 6 stays, and waits on
+  EMBEDGATE.
+- **PR 11092** (19:13Z, P1's torus half): a torus is held by a count of what its
+  faces cover. `sweep`'s fast set 3182 of 3182 on it merged with main.
+- **What the two merges taught.** PR 11106 made one function of the rest's area,
+  read by two callers as an opposed pair. PR 11137 gave the region door the way
+  the pair faces. Each is right alone, and merged, one of the callers hands an
+  aligned pair to a question that asks as opposed. No test and no text conflict
+  would have shown it. A merge of two PRs that touch one question is asked what
+  each one's callers hand the other's function.
+- In review: PR 11204 (check 6 on a cylinder, a cone and a sphere, P1) and PR
+  11189 (the bound fork's second PR). Next to merge: PR 11126 and PR 11129.
+
+### 2026-12-25 19:41Z: PR 11126 on main, the arcs of a torus, and a review with one answer in it (SCALAR orchestrator)
+
+**Merged:** PR 11126 (19:23Z, `590ae90d2c4`), which closes `from-computed-claims-a-zero-tangent-at-a-dual` (P1): a value that comes back from a computation enters as a value, and no door gives it a tangent of nought that nobody proved. The fast sets of four crates pass on the merged tree. Its slow sets were not run.
+
+**A row of ours is red at ε 1.37e-12 alone:** `a_recorded_pair_that_stays_unread_is_not_called_stale` (PR 11106). Its lens is 5e-9 deep at every ε, so at the least one the pair reads. The fault is the row's, and its lane mends it.
+
+**A face of arcs on a torus** (`a-loop-of-arcs-on-a-torus-is-read-for-a-side`, P1). No arc says which side of its loop is the face, so the reader answers by the stored bit. The lane then turned that bit on one face of three part-turn bodies, and two that cross themselves passed tiers 3 and 3′, which main refuses. Main refuses them by the wrong reading that this unit takes away. So a torus face of arcs whose loops all bound discs, and whose bit says that it is all the rest of the torus, is refused by name as a limit until EMBEDGATE's gate (`the-at-rest-gate-certifies-embedding`) reads embedding at rest. The measure is mended now.
+
+**For briefs: a unit that takes a refusal away is asked what else that refusal caught by accident**, and builds the wrong bodies as well as the sound ones it means to admit.
+
+**PR 11189 (held margins) is reviewed:** approve with fixes. A distance decided against a *bound* and then moved back by the slack between two vertices was handed on as "on the face", where a better bound reads it off. That is a bound picking which answer comes. Its lane mends it in the same PR: such a distance escalates.
+
+### 2026-12-25 20:20Z: PR 11219 in review, PR 11204's count, two lanes finished (SCALAR orchestrator)
+
+- **PR 11212 merged** (19:47Z, my own read): the unread seat's lens in
+  `a_recorded_pair_that_stays_unread_is_not_called_stale` is five of the
+  tolerance deep, so the row holds at 1.37e-12 too. The lanes of PRs 11106 and
+  11137 are finished and archived.
+- **PR 11219** (P0, `a-vf-record-defers-a-whole-curved-face-pair-at-the-backstop`):
+  a recorded corner clears its touch, and no longer the wall that leaves it.
+  Single, FULL, since believing it takes an argument about least points. Its
+  second PR (a wall that goes below the plane beside the face) waits for a count
+  of the sound bodies that it would give back, and for its cost per pair.
+- **PR 11204** (P1, check 6's cylinder, cone and sphere sides): of 8,225 sound
+  faces in four crates' fast sets the frozen head refuses one, a lune on a horn.
+  A horn's two poles are one place, its cusp, and the rule compared corners with
+  the poles in space. The mend tells the ends apart by the chart's own `v`. The
+  count is taken again on it.
+- **PR 11129** (P0, flat seats): `topo`'s fast set is green at `d8f25ee4db8`;
+  its merge with main is made and being compiled.
+- **`two-regions-of-one-surface-that-share-no-edge-are-not-counted-together` is
+  parked on EMBEDGATE's gate**: `[topology.tiers]` makes the embedding question
+  the one search for such a meeting. Whether the question answers for two faces
+  of one donut that lie over each other is being measured.
+- **Two things for later briefs.** A count of newly refused sound bodies is taken
+  again after every change of the rule: PR 11204's pole rule came in after its
+  first clean count. And a rule that compares points in space is asked about the
+  shapes where two of its points are one place.
+
+### 2026-12-25 21:02Z: Two P0 fixes tried on one tree, and what a height read in the band must be (SCALAR orchestrator)
+
+- **Main at `590ae90d2c4`** (PRs 11106, 11137, 11092 and 11126 in): the fast sets of sweep, editor-core, mesh, verbs, step-import, step-export and stl, 8102 run and 8102 passed.
+- **PR 11230** (a torus's loop of arcs says no side) is a draft in FULL review. A torus face that is the rest round its loops is measured rightly and refused by name, until EMBEDGATE's gate says that it stays clear of its body.
+- **PR 11129 beside PR 11219, on a trial merge** (branch `scalar/probe-a-recorded-arc-seat-in-an-op`). PR 11219 puts one seat with an arc on record, so an op then holds the record. Cuts by it build, where PR 11129 alone refuses, and the body is right: its area is the one with the seat open, 2 less than with a crack. A union refuses `CarryRefused`, a poorer name than the square seat's `TouchesItself`. Neither the volume nor tier 3′ would have told a crack from the open seat: a row on this is held by the *area*. For briefs: a unit that puts a new kind of contact on record is asked what each op does with that record.
+- **PR 11219's review, its first finding.** A wall of a rational spline that dips 80 ε below the plane still passes, on main too. Two causes, both classes of their own. A quantity read against the band has to be a length: the rise was scaled by the squared weights over the cell's first, which shrinks a fall to 1/400. And an allowance of one zero given to each cell adds up over the cells: one question spends one allowance. The lane mends both on `-fixes`.
+
+### 2026-12-25 21:07Z: Main did not compile for ten minutes; a turned fillet cut by a plane passes on main (SCALAR orchestrator)
+
+- **`topo` did not compile on main from `d02f0ce8fd5`** (20:57Z): PR 11053 gave `climb_agreeing` a scalar that its callers name, and a caller that came in beside it (PR 11045, `side_of_all`) did not. Each was green by itself. Mended by PR 11239, merged at 21:06Z. A lane that merges main takes `1014c13b199` or later. Main builds with rustc 1.97.1 now, so every lane's next build after that merge is a cold one.
+- **On main too** (measured at `ffac6a6fd97` by PR 11230's lane): a fillet of arcs with one end cut by a plane, its torus face's bit turned, passes tiers 3 and 3′, at volume 4.0128 for a body of 3.0654. PR 11230 refuses the faces whose loops are arcs alone; the rest is `work/embedgate/the-at-rest-gate-certifies-embedding.md`, which gets the numbers with that PR.
+- `a_torus_is_claimed_once::a_small_window_in_a_donut_is_sound` took 25 s of the fast set (3 s on a runner alone): it is in the slow set, by another program's edit that came in first.
+
+### 2026-12-25 21:25Z: PR 11129 is on main; PR 11219's review (SCALAR orchestrator)
+
+- **PR 11129 merged** (`5a9ab4d7f53`, 21:23Z), and the P0 row `an-op-does-not-see-an-operands-unread-contact` is closed: an op refuses an operand whose pieces rest on each other over an area that no record holds, for flat seats. On the merged tree: clippy clean, 974 of `topo`'s rows round the change, 258 of `sweep`'s seat, rest, contact and touch rows. No op newly refuses in the fast sets of four crates (24 ops, 166 pairs, all clear). Curved seats are PR 11161, which now takes main as its base.
+- **PR 11219's review: not mergeable as it stands.** A spline wall can still go below the plate beside its recorded corner, and two slow `step-import` pins move, rightly: `foxtrot/abstract_pca.step` imports, at the volume that OCCT gives. Two of the PR's own rows built bodies buried in the plate, so they held nothing. For every other kind of wall no bad body comes back sound. All of it is with the lane.
+- **For briefs:** a row that asks for *a* refusal is green for any body that is wrong, one built in the wrong place included. It names the finding that it expects, and asserts where the body stands.
+- PR 11126's lane is done and archived. `editor-core`'s five lane-parity rows pass at `40be0580752`; the three reds beside them are the `revalue` pins, which have moved again (GREEN's row has the numbers).
+
+### 2026-12-25 21:42Z: PR 11189 is on main; PR 11230's review; PR 11219's mend read (SCALAR orchestrator)
+
+- **PR 11189 merged** (`eae56d2bf8a`, 21:40Z): every decision made from a `Held` bound answers the side that its bound shows, and leaves the rest undecided. No body in the fast sets of `topo` or `sweep` changes its answer. Clippy clean on the merged tree, 1371 rows of `topo` and `geom-core` pass. The row `a-margin-less-a-bound-…` stays open for `bound_or_identity`, `projected.rs`'s sectors and levers, and the sup stretch's table; the lane first says at which of those a false definite answer can be told at all.
+- **PR 11230's review: approve with fixes.** No body found that main refuses and the PR passes: 228 with a wrong bit, at three ε. One of the PR's own slow rows is red. One rule answers three findings: a face that is the rest of its torus cannot have an edge that its loop uses both ways, so there the stored sense is wrong, and check 6 says so in main's words.
+- **On main and not that PR's**: a STEP torus band with two rims and no seam, `same_sense` flipped, imports and passes tiers 3 and 3′ at a wrong volume (3.0901 read as 2.4584, and five more). The bit is the file's only statement of which band is meant, so it is the embedding question. The table goes on EMBEDGATE's row with that PR.
+- **PR 11219's mend is read and accepted** (`cd459dea9b4`): a spline's rise is a length, and only the last cell on a way down may fall, so a whole wall has one allowance. Its reviewer looks at it a second time. Its second part (the section of a wall with the plane beside the face) is not built: no sound body in four fast sets needs it, and it becomes a P2 row.
+- PR 11204's count: none of 8261 sound faces in four fast sets is refused as unread.
+
+### 2026-12-25 21:52Z: A second touch passed the mended PR 11219; the rule that closes it (SCALAR orchestrator)
+
+- PR 11219's second look built a prism whose rim leaves its recorded corner, rises 12 cm and touches the plate again: `Ok` at `cd459dea9b4`, at three ε. It is older than the mend and stands on main as well, where any recorded corner clears the wall. A cell with control heights (+, 0, 0, 0, 0, +) was taken as clear, a height read Zero for nought.
+- **For briefs:** a coefficient read Zero is within the zero of nought, on either side of it, and is not nought. What a Bernstein form with such coefficients shows is told by the signs of `h − t` for a `t` between the zero and the escalate threshold: by variation diminishing it is under `t` in no more runs than its signs change.
+
+### 2026-12-25 22:10Z: PR 11219's second look is in, and PR 11230's rule is narrowed (SCALAR orchestrator)
+
+- **PR 11219**: not to merge as it stood (`cd459dea9b4`). The one allowance holds over 115,000 random curves and 14,000 charts. The High way is rewritten by the signs of `h − t`; the promise is now that every point in the band is joined to a touch on record by a way within three zeros of the plane, which is true at every admissible K. One more look follows on the mended head. Report: `briefs/reports/review-pr-11219-second.md` on `scalar/briefs`.
+- **PR 11230**: my rule "a face that is the rest of its torus has no edge that its loop uses both ways" was wrong. A slit between two notches is such an edge, and the face is sound. What the rest cannot have is an edge whose two uses lie a period apart on the loop's lift, a seam.
+- **For briefs:** an edge used twice in one loop is a seam or a slit. The lift tells them apart, and the count of its uses does not.
+- **PR 11161**: the head `ce4aac0c59d` is accepted, tests only since the last read; its last runs decide the merge.
+
+### 2026-12-25 22:58Z: PR 11161 is merged, and the last bounds unit has its list (SCALAR orchestrator)
+
+- **PR 11161 merged** (`1def3c6919b`): an op refuses to join two pieces seated on each other along a curved face. Its P0 row is closed, and SEAL's `a-seat-held-apart-across-two-shells-of-one-solid-passes-the-gate` with it. The count at `ce4aac0c59d`: of 7,005 fast rows of `sweep` and `editor-core` none refuses newly; 30 ops outside the PR's own rows join two pieces whose faces come near, 185 pairs, all clear. No cone, sphere, torus or spline pair is met there, so those kinds rest on the PR's own scenes.
+- **A claim of ours was read with the weaker door.** PR 11129's body says that no operand without findings is refused; that was read with `validate_pseudomanifold_structural`, which has no quadrature and no region door. The lane reads the operands again with the full door and comments on PR 11129.
+- **PR 11219**: the *High* way is mended (`bd1109c3a8c`), read by me, and is with the reviewer for a third look. The undecided heights may stand in the one mixed line, since for every level from the zero to the escalation the Zero lines lie under it and the Positive ones over it. Main is merged (`48e8d16b594`): where a pair has a touch on record, the height question comes first and the parting question after it, so a pair leaves one escalation.
+- **PR 11230**: the narrowed rule is built and read (`4c2d8d1c398`). A loop that uses one edge both ways at images a whole period apart runs a seam, and the rest of the torus has no such edge; at one image it is a slit and says nothing. It waits for its last runs.
+- **The last bounds unit** found two sites where a definite answer can be told that the bound does not show. A joint on an unevenly stretched net reads a gap of 4e-10 m as a defect: mended in this unit, by one decision over both ends of the step's length. An arc 1e-7 m from a sphere's pole is refused at a cap in the words of a singular set: a P2 row of its own.
+
+### 2026-12-25 23:14Z: PR 11161's merge had dropped three rows; they are back, and a script now looks (SCALAR orchestrator)
+
+- **What happened.** PR 11161's branch merged PR 11129's twice, and its own merge `f268414e530` resolved the rows file without three of PR 11129's rows and one mended comment. The lane did not see it, and neither did I when I read the PR: a lost row shows only among the lines that a merge takes *from main*. PR 11219's lane found it after the merge.
+- **Mended** by PR 11264 (`9e4c0fc6a0e`, 23:12Z). All 24 rows of the file pass against PR 11161's gate, so the gate was right while its rows were gone.
+- **How far it goes.** I compared the names of the test functions before and after each of our 108 merges since 2026-12-22. PR 11161's is the only one that lost a row by a merge's resolution. `an_upper_bound_in_t_keeps_its_zero_…` (PR 10923) and `the_one_sided_reading_turns_…` (PR 10173) went too, each with the door that it tested.
+- **From now on** my merge script compares the names of the head's test functions with its merge base's and stops at any that are gone, until each is accounted for. A unit that takes in another PR's branch is asked for that list in its report.
+- **PR 11161's refusals, read again**: 69 refused operands with the full door (`validate_pseudomanifold`), and none is clean. PR 11129 carries the correction, since its claim was read with `validate_pseudomanifold_structural`, which has no quadrature and no region door.
+- **PR 11204's review is in**: not mergeable at the frozen head for the horn's cusp, which the lane had mended on its own since. No silent wrong answer, and no face read as agreeing with both bits. Four small points went back.
+- **PR 11219's third look is in**: approve with fixes, no way past the rule in some 61,900 cells at three ε. Its four points are in `d7f265602dd`.
+- **For briefs**: several mutants go behind one environment switch, in a tree that is never committed, so that one build serves them all.
+
+### 2026-12-25 23:36Z: Four lint gates were red on main from PR 11129; the gates run before each merge now (SCALAR orchestrator)
+
+- **What was red.** `certification-interiors`, `from-f64-allowlist`, `line-distance-reads-distance` and the payload sweep, all on code of PR 11129. PR 11106 had mended the first for three of its functions, and PR 11129's merge took that back, as PR 11161's took back three rows. GREEN had filed them. PR 11269 mends them and closes the row.
+- **Nobody had run `scripts/run-gates.sh`** on those heads, which the implementers' brief asks for. Run on the merged tree of each open branch, it was red on PRs 11219, 11204 and the last bounds unit too, and each lane has its list.
+- **From now on** my merge script runs it on the head and stops at a red one. It takes about a minute and needs no build. One gate run by hand counts nothing without `GATE_BASE`, which the runner sets.
+
+### 2026-12-26 00:04Z: PRs 11269 and 11230 are merged; PR 11219 waits for its sweep rows (SCALAR orchestrator)
+
+- **PR 11269 merged** (`a07212042c2`): the four gates pass on main.
+- **PR 11230 merged** (`a9f59e13983`): a torus face is measured by its bit, and a loop of arcs on it says no side. A notched donut is refused by a name of its own (`TorusFaceOutsideItsLoops`) until the at-rest gate can tell it from a turned fillet; that row is parked on EMBEDGATE's.
+- **PR 11219**: the lane's head was red in clippy, which nobody had run on it: `trough_along` read a circle's centre, a datum that no decision may read. A conic's least point is read off its height now, and only where it is asked for, since the reading puts a choice of name on the log.
+- **For briefs:** "it compiles with its tests" is not clippy. `disallowed_methods` and `unwrap_used` are seen by clippy alone, so a lane's head is ready when `cargo clippy --workspace --exclude viewer --all-targets --features topo/test-support` and `scripts/run-gates.sh` have both passed on it.
+
+### 2026-12-26 00:34Z: Main's topo test build was red from PR 11230, and is mended; a new P1 from SPLICE is dispatched (SCALAR orchestrator)
+
+- **PR 11286 merged** (`cf882029ce9`): PR 11230's row `a_refused_census_is_reported_where_nothing_else_is` called `validate_geometric_certified` with two arguments, and main had given it a third in the meantime. The two merged with no conflict, and `topo`'s unit tests did not compile on main for half an hour. My clippy run was of a tree with an older main. **When main has moved in a file of the PR since the last compile, the merged head is compiled again before the merge, and not after.**
+- **`a-union-that-built-refuses-joined-rest-unread-at-a-touching-boundary` (P1, filed by SPLICE)** is dispatched on branch `scalar/a-joined-pair-that-only-touches`: twelve orders of two unions of plain leaning solids refuse since PR 11129. The lane first says what the pairs are, then what to mend.
+- **PR 11219 is held for two rows**, both wrong about the body and never run before: a ring's row that asked every wall to be refused where only the wall with the lowest point can be, and a split's row that asked for one record where the cut's own two edges touch as well. The code's verdicts are right in both.
+
+### 2026-12-26 00:51Z: PR 11219 is merged, and the P0 is closed (SCALAR orchestrator)
+
+- **PR 11219 merged** (`1659bda4d4d`): a corner on record clears its touch, and not the wall that leaves it. A wall that goes through the plate and comes up again is refused whatever is on record. `topo`'s rows pass 64 of 64 and `sweep`'s 47 of 47 at ε 1e-6 and 1.37e-12.
+- **PR 11291 merged** (`9f493d04389`): the one mutant of PR 11092's count that no row caught has a row.
+- Running on main since: import, editor and the four fast sets with the count of newly refused sound bodies (PR 11219's lane); the demos, the viewer and the slow sets of `topo` and `sweep` (PR 11230's lane).
+- **A row that was written and never run** is no evidence, and its author has to say so: two of PR 11219's were both wrong about the body, and the first run of them held the merge an hour.

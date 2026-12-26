@@ -1194,7 +1194,8 @@ fn a_meetings_check_admits_no_parameter_outside_its_box() {
         Some({
             let (t, point) = admitted.unwrap();
             let reach = t.into_parts().1.along();
-            assert!(reach <= 4e-15, "the box's length: {reach}");
+            let metres = geom_core::test_support::metres_of(reach);
+            assert!(metres <= 4e-15, "the box's length: {metres}");
             decide_reaching(
                 SplineFaceRead::RootAtEnd,
                 Margin::of((point - end).norm()),

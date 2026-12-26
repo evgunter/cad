@@ -149,6 +149,18 @@ impl Doubled {
         }
     }
 
+    /// Whether an edge that does not dangle refuses the run, as the cut
+    /// that keeps its period open.
+    fn refuses_a_cut(&self) -> bool {
+        matches!(self, Self::PeriodCut)
+    }
+
+    /// Whether a survivor that lost such an edge has its loops read in the
+    /// chart though no ring was made.
+    fn asks_the_chart(&self) -> bool {
+        matches!(self, Self::Windless)
+    }
+
     /// Whether a strut the survivor cannot lose is passed over for the next
     /// doubled edge, where it would refuse the run otherwise.
     fn passes_over_struts(&self) -> bool {
@@ -668,6 +680,15 @@ pub enum MergeCoplanarError {
         /// The shared edge whose kill would close the period.
         edge: EdgeKey,
     },
+    /// A run on a torus that would glue into a cap with no vertex on its
+    /// outline is left in its pieces: a later Boolean starts its section of
+    /// the cap from the edges that stay, and has no other way in yet
+    /// (`work/secttorus/a-cut-round-a-torus-cap-crosses-no-edge-and-refuses.md`).
+    /// Always a recorded skip. No period closes.
+    CapWithNoVertex {
+        /// The first edge that the run keeps inside the cap.
+        edge: EdgeKey,
+    },
     /// An internal Euler step refused — surfaced typed (unreachable on
     /// tier-2 input in the supported inventory). One that reports the
     /// arena refuses the call under both failure regimes; the class is
@@ -851,8 +872,8 @@ pub enum EdgeDescribeFailure {
     Pair,
     /// A spline face it bounds has no one normal where its dihedral is
     /// read: the point lies on a crease of the face's chart, on the line
-    /// where a closed chart's two ends meet, or on a point where the
-    /// chart's normal vanishes ([`geom_brep::SeamEscalation::Crease`]).
+    /// where a closed chart's two ends meet at a corner, or on a point
+    /// where the chart's normal vanishes ([`geom_brep::SeamEscalation::Crease`]).
     Crease,
     /// A spline face it bounds has no image of it in its chart to read
     /// the face's normal at: [`crate::pcurves::pcurve_of`] derives none, or
@@ -1605,6 +1626,13 @@ impl MergeCoplanarError {
                 f,
                 "removing an edge between curved faces would close their surface's full \
                  period, which the coplanar merge does not do: such a run keeps its cut{}",
+                not_yet()
+            ),
+            Self::CapWithNoVertex { .. } => write!(
+                f,
+                "faces of a ring that meet inside a cap keep the edges between them, since a \
+                 later cut round the cap starts from those: the coplanar merge does not take \
+                 them out{}",
                 not_yet()
             ),
             Self::Op { error } => write!(f, "merge_coplanar_faces: {}", read_at(error, at)),
@@ -2721,7 +2749,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     if let Some(edge) = surgery.held_cap(rep, &rest, &edge_order) {
                         outcome.skipped.push(SkippedMerge {
                             faces: core::iter::once(rep).chain(rest).collect(),
-                            reason: MergeCoplanarError::PeriodClosure { edge },
+                            reason: MergeCoplanarError::CapWithNoVertex { edge },
                         });
                         continue;
                     }
@@ -3591,14 +3619,14 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             let face = self.proven_face(f);
             !face.record().rings.is_empty() || face.boundary().nth(1).is_none()
         };
-        if doubled != Doubled::PeriodCut || rest.iter().any(stops) {
+        if !doubled.refuses_a_cut() || rest.iter().any(stops) {
             return None;
         }
         let Absorption { kills, left } = self.absorption(rep, rest, &doubled, edge_order);
         if kills.len() != rest.len() {
             return None;
         }
-        let left = if self.proven_face(rep).surface().is_ok_and(regular) {
+        let left = if self.prunes(rep) {
             self.undangled(&kills, left)
         } else {
             left
@@ -3675,6 +3703,12 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             }
         }
         (walked == outline.len()).then_some(first)
+    }
+
+    /// Whether `rep`, the survivor of a run on a carrier that is not simply
+    /// connected, loses an edge that dangles: on a [`regular`] chart.
+    fn prunes(&self, rep: FaceKey) -> bool {
+        self.proven_face(rep).surface().is_ok_and(regular)
     }
 
     /// What an edge a whole run leaves with both halves on `rep` means.
@@ -3910,7 +3944,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         //   ever sees an edge whose two ends both still bound
         //   something.
         let mut closed_through = false;
-        let prunes = self.proven_face(rep).surface().is_ok_and(regular);
+        let prunes = self.prunes(rep);
         loop {
             let mut duplicates = Vec::new();
             for (edge_key, edge) in self.edges() {
@@ -3960,7 +3994,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 group.killed_vertices.extend(deleted);
                 continue;
             }
-            if *doubled == Doubled::PeriodCut {
+            if doubled.refuses_a_cut() {
                 return Err(MergeCoplanarError::PeriodClosure { edge: first_key });
             }
             let (edge_key, (he_plus, hp), (he_minus, hm)) = duplicates[0];
@@ -4004,7 +4038,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // open at one height may meet itself at another, and an edge
         // along that meeting has its two halves on two sides of the
         // chart, so its kill leaves a loop that closes in space alone.
-        if !group.rings_made.is_empty() || (*doubled == Doubled::Windless && closed_through) {
+        if !group.rings_made.is_empty() || (doubled.asks_the_chart() && closed_through) {
             // The survivor is resolved HERE, where its liveness is
             // proven in this call: a same-face kill ran (`kemr` or a
             // strut's), which requires the duplicate's loop's face —
@@ -5744,7 +5778,7 @@ mod tests {
         };
         body.surfaces[key] = crate::SurfaceSlot::plain(Surface::Cone {
             frame,
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture(0.5),
         })
         .unwrap();
         body
@@ -5774,80 +5808,82 @@ mod tests {
     #[test]
     fn a_torus_cap_is_held_back_and_a_torus_corner_is_not() {
         let tol = Tol::witness();
-        let runs = |body: &Body<f64>| {
-            let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
-            let beside = |v| -> Vec<FaceKey> {
-                faces
-                    .iter()
-                    .copied()
-                    .filter(|&f| {
-                        body.proven_face(f)
-                            .half_edges()
-                            .iter()
-                            .any(|&h| body.half_edges[h].start == v)
-                    })
-                    .collect()
-            };
-            let (v, _) = body.vertices().next().expect("a cube has vertices");
-            (faces[..5].to_vec(), beside(v))
-        };
         let held = |body: &Body<f64>, run: &[FaceKey]| {
             body.held_cap(run[0], &run[1..], &body.edge_order())
         };
-        let torus = torus_same_key_cube(tol);
-        let (cap, corner) = runs(&torus);
-        assert_eq!(corner.len(), 3, "a cube's corner");
-        assert!(held(&torus, &cap).is_some(), "the cap");
-        assert_eq!(held(&torus, &corner), None, "the corner");
-        let cylinder = curved_same_key_cube(tol);
-        let (cap, _) = runs(&cylinder);
-        assert_eq!(held(&cylinder, &cap), None, "a cylinder's cap");
+        let (torus, cylinder) = (torus_same_key_cube(tol), curved_same_key_cube(tol));
+        let faces: Vec<FaceKey> = torus.faces().map(|(k, _)| k).collect();
+        for side in 0..faces.len() {
+            let mut cap = faces.clone();
+            let left_out = cap.remove(side);
+            assert!(held(&torus, &cap).is_some(), "all but {left_out:?}");
+            assert_eq!(held(&cylinder, &cap), None, "a cylinder's cap");
+        }
+        for (v, corner) in cube_corners(&torus) {
+            assert_eq!(held(&torus, &corner), None, "the corner at {v:?}");
+        }
 
         let (side, outcome) = merged_beside_a_pending_face(torus, tol);
         assert!(outcome.groups.is_empty(), "{:?}", outcome.groups);
         let [skipped] = &outcome.skipped[..] else {
             panic!("one recorded skip: {:?}", outcome.skipped)
         };
+        assert!(
+            matches!(skipped.reason, MergeCoplanarError::CapWithNoVertex { .. }),
+            "{:?}",
+            skipped.reason
+        );
         assert_eq!(skipped.faces.len(), 5);
         assert_eq!(outcome.pending, vec![side]);
+    }
+
+    /// Each vertex of a cube with the three faces at it.
+    fn cube_corners(body: &Body<f64>) -> Vec<(VertexKey, Vec<FaceKey>)> {
+        let corners: Vec<_> = body
+            .vertices()
+            .map(|(v, _)| {
+                let at: BTreeSet<FaceKey> = body
+                    .half_edges()
+                    .filter(|(_, he)| he.start == v)
+                    .map(|(h, _)| body.face_of_half_edge(h).unwrap())
+                    .collect();
+                assert_eq!(at.len(), 3, "a cube's corner");
+                (v, at.into_iter().collect())
+            })
+            .collect();
+        assert_eq!(corners.len(), 8, "a cube has eight");
+        corners
     }
 
     /// **A run whose faces meet round a vertex merges on a cylinder and
     /// stays on a cone**: absorbing the three faces at a cube's corner
     /// leaves one shared edge dangling at the corner. On a cylinder it
-    /// bounds nothing and goes with the corner; on a cone the corner could
-    /// be the apex, and the run keeps the period-closure skip.
+    /// bounds nothing and goes with the corner. On a cone the run keeps the
+    /// period-closure skip at every corner: at the one that is the apex the
+    /// edge cannot go, and at the others the merge does not take it yet.
     #[test]
     fn a_run_round_a_vertex_merges_only_where_the_chart_has_no_singular_point() {
         let tol = Tol::witness();
-        let corner = |body: &Body<f64>| -> Vec<FaceKey> {
-            let (v, _) = body.vertices().next().expect("a cube has vertices");
-            let mut at: Vec<FaceKey> = body
-                .half_edges()
-                .filter(|(_, he)| he.start == v)
-                .map(|(h, _)| body.face_of_half_edge(h).unwrap())
-                .collect();
-            at.sort_unstable();
-            at.dedup();
-            at
-        };
-        let mut body = curved_same_key_cube(tol);
-        let faces = corner(&body);
-        assert_eq!(faces.len(), 3, "a cube's corner");
-        let group = body
-            .merge_group(faces[0], &faces[1..], MergeKind::Curved, tol)
-            .expect("the corner's run is a disc");
-        assert_eq!(group.absorbed.len(), 2);
-        assert_eq!(group.killed_edges.len(), 3);
-        assert_eq!(group.killed_vertices.len(), 1);
-        assert!(group.rings_made.is_empty());
-
-        let mut body = cone_same_key_cube(tol);
-        let faces = corner(&body);
-        assert!(matches!(
-            body.merge_group(faces[0], &faces[1..], MergeKind::Curved, tol),
-            Err(MergeCoplanarError::PeriodClosure { .. })
-        ));
+        let (cylinder, cone) = (curved_same_key_cube(tol), cone_same_key_cube(tol));
+        for (v, faces) in cube_corners(&cylinder) {
+            let group = cylinder
+                .clone()
+                .merge_group(faces[0], &faces[1..], MergeKind::Curved, tol)
+                .expect("the corner's run is a disc");
+            assert_eq!(group.absorbed.len(), 2);
+            assert_eq!(group.killed_edges.len(), 3);
+            assert_eq!(group.killed_vertices, vec![v]);
+            assert!(group.rings_made.is_empty());
+        }
+        for (v, faces) in cube_corners(&cone) {
+            let kept = cone
+                .clone()
+                .merge_group(faces[0], &faces[1..], MergeKind::Curved, tol);
+            assert!(
+                matches!(kept, Err(MergeCoplanarError::PeriodClosure { .. })),
+                "{v:?}: {kept:?}"
+            );
+        }
     }
 
     /// **The surgery re-checks the kind it is told — the truthful
@@ -6548,12 +6584,12 @@ pub(crate) mod winding_arm_tests {
             .unwrap();
         let arc = |axis: Vec3<f64>| EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(surface),
-            carrier: geom::Curve3::circle(
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::circle(
                 Point3::new(0.0, 0.0, 0.0),
                 axis,
                 geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
-            ),
+            )),
             param_start: 0.0,
             param_end: core::f64::consts::PI,
         };
@@ -6607,12 +6643,12 @@ pub(crate) mod winding_arm_tests {
                 t.ab,
                 EdgeCurveSpec {
                     description: EdgeDescriptionSpec::chart(t.surface),
-                    carrier: geom::Curve3::circle(
+                    carrier: geom_brep::StatedCurve::new(geom::Curve3::circle(
                         Point3::new(0.0, 0.0, 0.0),
                         -Vec3::unit_z(),
                         geom_core::Size::fixture(1.0),
                         Vec3::unit_x(),
-                    ),
+                    )),
                     param_start: -core::f64::consts::FRAC_PI_2,
                     param_end: 0.0,
                 },
@@ -6632,7 +6668,7 @@ pub(crate) mod winding_arm_tests {
     fn measured_on(t: &mut Tri, carrier: geom::Curve3<f64>, tol: Tol) -> (f64, f64) {
         let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(t.surface),
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: -core::f64::consts::FRAC_PI_2,
             param_end: 0.0,
         };
@@ -6742,7 +6778,7 @@ pub(crate) mod winding_arm_tests {
                             .unwrap(),
                         )),
                     ),
-                    carrier: geom::Curve3::Nurbs(std::sync::Arc::new(
+                    carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(
                         geom::NurbsCurve3::new(
                             knots(),
                             vec![
@@ -6753,7 +6789,7 @@ pub(crate) mod winding_arm_tests {
                             weights(),
                         )
                         .unwrap(),
-                    )),
+                    ))),
                     param_start: 0.0,
                     param_end: 1.0,
                 },
@@ -6789,7 +6825,7 @@ pub(crate) mod winding_arm_tests {
             let image = geom_brep::pcurve_cache::Pcurve::General(image.clone());
             let spec = EdgeCurveSpec {
                 description: EdgeDescriptionSpec::chart_image(surface, image),
-                carrier: cubic.clone(),
+                carrier: geom_brep::StatedCurve::new(cubic.clone()),
                 param_start: t0,
                 param_end: t1,
             };

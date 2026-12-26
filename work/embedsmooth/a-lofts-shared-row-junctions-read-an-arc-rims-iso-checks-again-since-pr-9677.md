@@ -28,3 +28,15 @@ PR 9677 states each strut and interior line rim as a shared row. Its edge certif
 Find the new reads. If a shared row's certificate re-derives a check that another reader of the same rim already certified, read it once, as the sheath's history asks ("the rim is certified once, in the reader"). Then lift the two pins, whose counts are still 1 extra and 52. If the reads are the shared row's own and cannot be shared, say so on the two rows and close this.
 
 Reproduce: `cargo nextest run -p sweep --ignore-default-filter -E 'test(/a_lofted_arc_wall_is_a_function_of_the_sections_bulge|a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim/)'` (passes under the pins; remove them to see 2 and 56).
+
+## 2026-12-25: the arc wall's row is answered, the sheath's is left
+
+The two extra reads of `a_lofted_arc_wall_is_a_function_of_the_sections_bulge` are the arc wall's two struts. A strut is stated as the shared row of both walls that it parts, so its edge's certificate checks its image on each of them. Counted over the whole loft: walking the four walls' loops reads 22 iso-boundary `Zero`s (10 on the arc's wall and 4 on each flat one), the build reads 30, and the eight more are four struts times two images. Before PR 9677 a strut was one wall's image. The reads are the shared row's own, one a wall, and no check is read twice. The arc rims' weight margin is read as often by the build as by the walk.
+
+So the row asks for that count and its pin is gone. It counts reads and not theorems: since PR 11061 a gap is metered by the wall's stretch as a bound, a new unknown at each read, and one check read twice no longer has one node. The counts are the same before that PR (30 and 10) and after it.
+
+Left here: the sheath's 56 against 52.
+
+The sheath's row reads 40 on main at `b1937ce5c9` (2026-12-25, ATREST's PR 10814, which reads the same), under both the pin's 56 and the 52 that it asserts, so its pin is red. Which reads went is not traced.
+
+2026-12-25 (LATHE): the sheath on its blade now reads 40 checks, not 56, so its pin (56 against 52) fails: the same at c1fc8c4d34, 5d48996db2 and b0cdf9520a. Not bisected. Which 16 checks are gone, and whether another reader still makes them, was not looked at: that comes before the count is pinned again.

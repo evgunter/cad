@@ -704,9 +704,8 @@ pub(super) fn height_against_tube<T: Decide>(
     common_side(heights, |end| {
         decide(
             InteriorCutRead::LoopHeight,
-            // A position, and no bound that shrinks with the box
-            // (`geom_core::Allowance`).
-            Margin::of(height).less(end),
+            // A position, which a smaller box may move either way.
+            Margin::of(height).less_unsettled(end),
             band,
         )
     })
@@ -767,6 +766,19 @@ mod loop_tube_rows {
     fn place(tube: &Tube, height: f64) -> Sign {
         let band = Band::linear(Tol::witness()).unwrap();
         height_against_tube(&extents(tube, Vec3::new(0.0, 0.0, 1.0)), height, band).unwrap()
+    }
+
+    /// **A height in band of a tube piece's end is no final refusal**: over
+    /// a box the end is a position, which a smaller box may move either way,
+    /// so a height 5 nm over it may be decided there. Red where the end is
+    /// read as a bound that only shrinks.
+    #[test]
+    fn a_height_in_band_of_a_tubes_end_is_not_final() {
+        use geom_core::{Interval, Real as _};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let got = height_against_tube(&[(-1.0, 0.0)], Interval::from_f64(5e-9), band);
+        let why = got.unwrap_err().erased();
+        assert!(why.in_band() && !why.terminal_sliver, "{why:?}");
     }
 
     /// **An extent's two ends are its box's least and greatest corners**

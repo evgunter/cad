@@ -2,7 +2,8 @@
 //! their keys, held past the run that made them, and what of each node is
 //! being worked out, whichever run started it.
 //!
-//! **A result is worked out once, and a node by two steps at most.** A run
+//! **A result is worked out once, and a node by two steps at most for the
+//! document's runs.** A run
 //! that asks for a result is handed it where it is held, and waits where it
 //! is being worked out. Where it is neither, the run starts it, beside at
 //! most one older version of the node ([`AT_ONCE`]). An operation cannot be
@@ -31,12 +32,24 @@
 //! Nothing else is held past the end of the run that made it. A run that was
 //! stopped is no state, whatever it used. What a run has used stays while it
 //! goes, which costs nothing: the run holds it too.
+//!
+//! **A trial is beside the document's runs, and none of them**
+//! ([`RunOf::Trial`]). It takes what they made and they take what it made.
+//! But it is no state, and its end is none, so it moves nothing of the above.
+//! What it used stays as long as whoever ran it holds on to it ([`Stay`]), and
+//! no longer: an act can be pressed while its answer stands.
+//!
+//! **A trial's steps are not counted**, so nobody waits for a version that it
+//! did not ask for, neither a run of the document nor another trial. **Whoever
+//! runs trials bounds them**: this store does not. A run is over only once its
+//! steps are, stopped or not, so a thread that runs trials has one at a time.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-/// How many versions of one node are worked out at once: the newest, and one
-/// that it replaced.
+/// How many versions of one node are worked out at once for the document's
+/// runs: the newest, and one that it replaced. Trials' are beside them, as
+/// many as there are threads that run trials.
 const AT_ONCE: usize = 2;
 
 /// How many committed states are held before the last one's. A state can
@@ -53,6 +66,12 @@ pub enum RunOf {
     Committed,
     /// One on the way to another, as in a drag.
     Preview,
+    /// None of the document's yet: an act tried before it is pressed. What it
+    /// used stays while a handle holds on to it
+    /// ([`super::KeptResults::trying`]). Its operations wait for no other
+    /// version of their nodes and are not counted, so its caller bounds how
+    /// many trials run at once.
+    Trial,
 }
 
 /// **What a run that waits leaves behind**: called when the node it waits
@@ -74,16 +93,17 @@ struct Version<K, V> {
     id: u64,
     key: Arc<K>,
     value: Arc<V>,
-    /// The last run that used it, or that waits for it.
-    used: u64,
+    /// The document's last run that used it, or that waits for it, `None`
+    /// where trials alone have.
+    used: Option<u64>,
 }
 
 /// A version being worked out.
 struct AtWork<K> {
     key: Arc<K>,
-    /// The last run that will use it: the one whose step makes it, or one
-    /// that waits for it.
-    used: u64,
+    /// The document's last run that will use it: the one whose step makes it,
+    /// or one that waits for it. `None` where a trial alone will.
+    used: Option<u64>,
 }
 
 struct Node<K, V> {
@@ -96,14 +116,19 @@ struct Store<N, K, V> {
     nodes: BTreeMap<N, Node<K, V>>,
     /// How many versions there were.
     made: u64,
-    /// How many runs there were: each has the next number.
+    /// How many runs there were, trials too: each has the next number.
     runs: u64,
-    /// The newest that came to its own end.
+    /// The document's newest that came to its own end.
     ended: u64,
     /// The versions that each run has used that still goes, and each
     /// committed one that came to its own end and stays.
     going: BTreeMap<u64, BTreeSet<u64>>,
     states: BTreeMap<u64, BTreeSet<u64>>,
+    /// The versions that trials used that are over, by the [`Stay`] that
+    /// holds on to them.
+    tried: BTreeMap<u64, BTreeSet<u64>>,
+    /// How many [`Stay`]s there were.
+    stays: u64,
 }
 
 /// **The results of one document's nodes** (module docs): a handle, whose
@@ -125,8 +150,17 @@ impl<N, K, V> Default for Versions<N, K, V> {
             ended: 0,
             going: BTreeMap::new(),
             states: BTreeMap::new(),
+            tried: BTreeMap::new(),
+            stays: 0,
         })))
     }
+}
+
+/// **What holds on to the results that trials used** ([`Versions::run`]),
+/// until it is dropped.
+pub(crate) struct Stay<N: Ord + Clone, K: Eq, V> {
+    versions: Versions<N, K, V>,
+    at: u64,
 }
 
 /// **One run over the store**, which is trimmed as the run ends.
@@ -134,6 +168,8 @@ pub(crate) struct Run<N: Ord + Clone, K: Eq, V> {
     versions: Versions<N, K, V>,
     at: u64,
     state: RunOf,
+    /// The [`Stay`] that takes over what it used, where it is a trial.
+    stay: Option<u64>,
 }
 
 /// What a run is told of a result it asks for: `R`, or the claim `C` to work
@@ -174,8 +210,9 @@ impl<N: Ord + Clone, K: Eq, V> Versions<N, K, V> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Begins a run of `state`.
-    pub(crate) fn run(&self, state: RunOf) -> Run<N, K, V> {
+    /// Begins a run, of `state`. What it used stays with `stay` once it is
+    /// over, where it is a trial.
+    pub(crate) fn run(&self, state: RunOf, stay: Option<&Stay<N, K, V>>) -> Run<N, K, V> {
         let mut store = self.lock();
         store.runs += 1;
         let at = store.runs;
@@ -184,7 +221,48 @@ impl<N: Ord + Clone, K: Eq, V> Versions<N, K, V> {
             versions: self.clone(),
             at,
             state,
+            stay: stay.filter(|_| state == RunOf::Trial).map(|stay| stay.at),
         }
+    }
+
+    /// What holds on to what trials will use.
+    pub(crate) fn stay(&self) -> Stay<N, K, V> {
+        let mut store = self.lock();
+        store.stays += 1;
+        let at = store.stays;
+        store.tried.insert(at, BTreeSet::new());
+        Stay {
+            versions: self.clone(),
+            at,
+        }
+    }
+
+    /// **Another store that holds what this one does by now**, for a test
+    /// that runs one request twice: nothing worked out over either is in
+    /// the other.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn forked(&self) -> Self {
+        let from = self.lock();
+        let held = |node: &Node<K, V>| Node {
+            working: Vec::new(),
+            held: (node.held.iter())
+                .map(|version| Version {
+                    key: Arc::clone(&version.key),
+                    value: Arc::clone(&version.value),
+                    ..*version
+                })
+                .collect(),
+            waiting: Vec::new(),
+        };
+        Self(Arc::new(Mutex::new(Store {
+            nodes: (from.nodes.iter())
+                .map(|(at, node)| (at.clone(), held(node)))
+                .collect(),
+            going: BTreeMap::new(),
+            states: from.states.clone(),
+            tried: from.tried.clone(),
+            ..*from
+        })))
     }
 
     /// How many results are held.
@@ -204,6 +282,9 @@ impl<N: Ord, K: Eq, V> Store<N, K, V> {
     /// The run `at` came to its own end: what it used is a state, where it is
     /// a committed one's, and pushes out what is past the number held.
     fn ends(&mut self, at: u64, state: RunOf) {
+        if state == RunOf::Trial {
+            return;
+        }
         self.ended = self.ended.max(at);
         let used = self.going.remove(&at);
         if let Some(used) = used.filter(|_| state == RunOf::Committed) {
@@ -217,10 +298,20 @@ impl<N: Ord, K: Eq, V> Store<N, K, V> {
         }
     }
 
-    /// `node`'s result under `key` for the run `at`, held or being worked out.
+    /// The run `at` is over, come to its own end or not, and what it used
+    /// stays with `stay`, where that is still held.
+    fn over(&mut self, at: u64, stay: Option<u64>) {
+        let used = self.going.remove(&at);
+        if let Some(theirs) = stay.and_then(|stay| self.tried.get_mut(&stay)) {
+            theirs.extend(used.into_iter().flatten());
+        }
+    }
+
+    /// `node`'s result under `key` held or being worked out, for the run
+    /// `at`, which is `document` too where it is one of the document's.
     fn look(
         &mut self,
-        at: u64,
+        (at, document): (u64, Option<u64>),
         node: &N,
         key: &K,
         serves: impl Fn(&V) -> bool,
@@ -229,14 +320,14 @@ impl<N: Ord, K: Eq, V> Store<N, K, V> {
         let Some(slot) = self.nodes.get_mut(node) else {
             return Asked::Start(());
         };
-        if let Some((id, value)) = slot.serve(key, serves, at) {
+        if let Some((id, value)) = slot.serve(key, serves, document) {
             self.uses(at, id);
             return Asked::Held(value);
         }
         let Some(work) = slot.working.iter_mut().find(|work| *work.key == *key) else {
             return Asked::Start(());
         };
-        work.used = work.used.max(at);
+        work.used = work.used.max(document);
         slot.waiting.push(Arc::clone(wake));
         Asked::Wait(Working::OnIt)
     }
@@ -249,24 +340,25 @@ impl<N: Ord, K: Eq, V> Store<N, K, V> {
             ended,
             going,
             states,
+            tried,
             ..
         } = self;
-        let of_a_state = |version: &Version<K, V>| {
-            let mut runs = states.values().chain(going.values());
+        let stays = |version: &Version<K, V>| {
+            let mut runs = states.values().chain(going.values()).chain(tried.values());
             runs.any(|used| used.contains(&version.id))
         };
         let mut gone = Vec::new();
         for node in nodes.values_mut() {
             let beside = (node.held.iter())
-                .filter(|version| version.used >= *ended && !of_a_state(version))
+                .filter(|version| version.used >= Some(*ended) && !stays(version))
                 .map(|version| (version.used, version.id))
                 .max();
             node.held.retain(|version| {
-                let stays = of_a_state(version) || beside == Some((version.used, version.id));
-                if !stays {
+                let held = stays(version) || beside == Some((version.used, version.id));
+                if !held {
                     gone.push(Arc::clone(&version.value));
                 }
-                stays
+                held
             });
         }
         nodes.retain(|_, node| !node.held.is_empty() || !node.working.is_empty());
@@ -283,9 +375,21 @@ impl<K: Eq, V> Node<K, V> {
         }
     }
 
-    /// The result under `key` that `serves`, and its number, used by the run
-    /// `at`.
-    fn serve(&mut self, key: &K, serves: impl Fn(&V) -> bool, at: u64) -> Option<(u64, Arc<V>)> {
+    /// Whether a run of the document may start one more version beside those
+    /// being worked out. What one waits for counts as its own, whoever began it.
+    fn has_room(&self) -> bool {
+        let documents = self.working.iter().filter(|work| work.used.is_some());
+        documents.count() < AT_ONCE
+    }
+
+    /// The result under `key` that `serves`, and its number, used by the
+    /// document's run `at`, or by a trial.
+    fn serve(
+        &mut self,
+        key: &K,
+        serves: impl Fn(&V) -> bool,
+        at: Option<u64>,
+    ) -> Option<(u64, Arc<V>)> {
         let version = (self.held.iter_mut())
             .find(|version| *version.key == *key && serves(&version.value))?;
         version.used = version.used.max(at);
@@ -294,6 +398,11 @@ impl<K: Eq, V> Node<K, V> {
 }
 
 impl<N: Ord + Clone, K: Eq, V> Run<N, K, V> {
+    /// Its number, where it is the document's.
+    fn of_document(&self) -> Option<u64> {
+        (self.state != RunOf::Trial).then_some(self.at)
+    }
+
     /// **`node`'s result under `key`**, the step to work it out, or word to
     /// wait, `wake` being called when it is worth asking again.
     ///
@@ -307,20 +416,20 @@ impl<N: Ord + Clone, K: Eq, V> Run<N, K, V> {
         wake: &Arc<dyn Wake>,
     ) -> Asked<Arc<V>, Claim<N, K, V>> {
         let mut store = self.versions.lock();
-        match store.look(self.at, node, &key, serves, wake) {
+        match store.look((self.at, self.of_document()), node, &key, serves, wake) {
             Asked::Held(value) => return Asked::Held(value),
             Asked::Wait(on) => return Asked::Wait(on),
             Asked::Start(()) => {}
         }
         let slot = store.nodes.entry(node.clone()).or_insert_with(Node::empty);
-        if slot.working.len() >= AT_ONCE {
+        if self.state != RunOf::Trial && !slot.has_room() {
             slot.waiting.push(Arc::clone(wake));
             return Asked::Wait(Working::OnOthers);
         }
         let key = Arc::new(key);
         slot.working.push(AtWork {
             key: Arc::clone(&key),
-            used: self.at,
+            used: self.of_document(),
         });
         Asked::Start(Claim {
             versions: self.versions.clone(),
@@ -339,7 +448,7 @@ impl<N: Ord + Clone, K: Eq, V> Run<N, K, V> {
         serves: impl Fn(&V) -> bool,
         wake: &Arc<dyn Wake>,
     ) -> Asked<Arc<V>, ()> {
-        (self.versions.lock()).look(self.at, node, key, serves, wake)
+        (self.versions.lock()).look((self.at, self.of_document()), node, key, serves, wake)
     }
 
     /// **`node`'s result under `key` that `serves`, or `made`, held from now
@@ -355,16 +464,18 @@ impl<N: Ord + Clone, K: Eq, V> Run<N, K, V> {
         store.made += 1;
         let id = store.made;
         let slot = store.nodes.entry(node.clone()).or_insert_with(Node::empty);
-        let (id, value) = slot.serve(&key, serves, self.at).unwrap_or_else(|| {
-            let value = Arc::new(made());
-            slot.held.push(Version {
-                id,
-                key: Arc::new(key),
-                value: Arc::clone(&value),
-                used: self.at,
+        let (id, value) = slot
+            .serve(&key, serves, self.of_document())
+            .unwrap_or_else(|| {
+                let value = Arc::new(made());
+                slot.held.push(Version {
+                    id,
+                    key: Arc::new(key),
+                    value: Arc::clone(&value),
+                    used: self.of_document(),
+                });
+                (id, value)
             });
-            (id, value)
-        });
         store.uses(self.at, id);
         value
     }
@@ -380,7 +491,18 @@ impl<N: Ord + Clone, K: Eq, V> Drop for Run<N, K, V> {
     fn drop(&mut self) {
         let gone = {
             let mut store = self.versions.lock();
-            store.going.remove(&self.at);
+            store.over(self.at, self.stay);
+            store.trim()
+        };
+        drop(gone);
+    }
+}
+
+impl<N: Ord + Clone, K: Eq, V> Drop for Stay<N, K, V> {
+    fn drop(&mut self) {
+        let gone = {
+            let mut store = self.versions.lock();
+            store.tried.remove(&self.at);
             store.trim()
         };
         drop(gone);
@@ -471,7 +593,16 @@ mod kept_tests {
     /// A run that makes or is served `cut` under `key`, and comes to its own
     /// end; whether it made it.
     fn whole(kept: &Results, state: RunOf, key: u32) -> bool {
-        let run = kept.run(state);
+        let run = kept.run(state, None);
+        let made = makes(&run, "cut", key);
+        run.finish();
+        made
+    }
+
+    /// A trial that makes or is served `cut` under `key`, what it used staying
+    /// with `stay`; whether it made it.
+    fn tried(kept: &Results, stay: &Stay<Name, u32, u32>, key: u32) -> bool {
+        let run = kept.run(RunOf::Trial, Some(stay));
         let made = makes(&run, "cut", key);
         run.finish();
         made
@@ -479,7 +610,7 @@ mod kept_tests {
 
     /// The same, stopped once it has it.
     fn stopped(kept: &Results, state: RunOf, key: u32) -> bool {
-        makes(&kept.run(state), "cut", key)
+        makes(&kept.run(state, None), "cut", key)
     }
 
     /// **A node being worked out is adopted, and not started again**: the
@@ -487,11 +618,11 @@ mod kept_tests {
     #[test]
     fn a_result_being_worked_out_is_taken_when_it_comes() {
         let kept = Results::default();
-        let first = kept.run(RunOf::Committed);
+        let first = kept.run(RunOf::Committed, None);
         let Asked::Start(claim) = first.ask(&"cut", 1, |_| true, &nobody()) else {
             panic!("nothing holds it")
         };
-        let next = kept.run(RunOf::Committed);
+        let next = kept.run(RunOf::Committed, None);
         let woken = Arc::new(Woken::default());
         let wake: Arc<dyn Wake> = Arc::clone(&woken) as _;
         assert!(matches!(
@@ -512,14 +643,14 @@ mod kept_tests {
         let kept = Results::default();
         let mut claims = Vec::new();
         for key in 0..10 {
-            let run = kept.run(RunOf::Preview);
+            let run = kept.run(RunOf::Preview, None);
             if let Asked::Start(claim) = run.ask(&"cut", key, |_| true, &nobody()) {
                 claims.push((key, claim));
             }
         }
         let started: Vec<u32> = claims.iter().map(|(key, _)| *key).collect();
         assert_eq!(started, [0, 1]);
-        let last = kept.run(RunOf::Preview);
+        let last = kept.run(RunOf::Preview, None);
         assert!(matches!(
             last.ask(&"cut", 9, |_| true, &nobody()),
             Asked::Wait(Working::OnOthers)
@@ -537,7 +668,7 @@ mod kept_tests {
     #[test]
     fn a_claim_let_go_is_asked_for_again() {
         let kept = Results::default();
-        let run = kept.run(RunOf::Committed);
+        let run = kept.run(RunOf::Committed, None);
         let claim = run.ask(&"cut", 1, |_| true, &nobody());
         assert!(matches!(claim, Asked::Start(_)));
         let woken = Arc::new(Woken::default());
@@ -582,10 +713,10 @@ mod kept_tests {
         for key in 0..=last {
             assert!(whole(&kept, RunOf::Committed, key));
         }
-        let newest = kept.run(RunOf::Committed);
+        let newest = kept.run(RunOf::Committed, None);
         assert!(makes(&newest, "cut", last + 1));
         assert!(!stopped(&kept, RunOf::Preview, 0), "still there");
-        let newest = kept.run(RunOf::Committed);
+        let newest = kept.run(RunOf::Committed, None);
         assert!(!makes(&newest, "cut", last + 1));
         newest.finish();
         assert_eq!(kept.held(), BEFORE + 1);
@@ -649,9 +780,9 @@ mod kept_tests {
     fn a_run_that_ends_as_an_undo_begins_takes_nothing_from_it() {
         let kept = Results::default();
         assert!(whole(&kept, RunOf::Committed, 0), "the state before");
-        let given_up = kept.run(RunOf::Preview);
+        let given_up = kept.run(RunOf::Preview, None);
         assert!(whole(&kept, RunOf::Committed, 1), "the commit");
-        let undo = kept.run(RunOf::Committed);
+        let undo = kept.run(RunOf::Committed, None);
         drop(given_up);
         assert!(!makes(&undo, "cut", 0), "undone");
     }
@@ -661,9 +792,9 @@ mod kept_tests {
     #[test]
     fn a_run_that_ends_beside_a_newer_one_is_a_state_before_it() {
         let kept = Results::default();
-        let older = kept.run(RunOf::Committed);
+        let older = kept.run(RunOf::Committed, None);
         assert!(makes(&older, "cut", 1));
-        let newest = kept.run(RunOf::Committed);
+        let newest = kept.run(RunOf::Committed, None);
         assert!(makes(&newest, "cut", 2));
         older.finish();
         newest.finish();
@@ -679,11 +810,11 @@ mod kept_tests {
         let kept = Results::default();
         assert!(whole(&kept, RunOf::Committed, 0));
         assert!(stopped(&kept, RunOf::Preview, 1));
-        drop(kept.run(RunOf::Preview));
-        let newest = kept.run(RunOf::Preview);
+        drop(kept.run(RunOf::Preview, None));
+        let newest = kept.run(RunOf::Preview, None);
         assert!(!makes(&newest, "cut", 1));
         drop(newest);
-        kept.run(RunOf::Preview).finish();
+        kept.run(RunOf::Preview, None).finish();
         assert!(stopped(&kept, RunOf::Preview, 1), "it went with that end");
     }
 
@@ -693,12 +824,12 @@ mod kept_tests {
     #[test]
     fn a_result_that_is_waited_for_is_kept_for_who_waits() {
         let kept = Results::default();
-        let older = kept.run(RunOf::Preview);
+        let older = kept.run(RunOf::Preview, None);
         let Asked::Start(claim) = older.ask(&"cut", 1, |_| true, &nobody()) else {
             panic!("nothing holds it")
         };
-        let between = kept.run(RunOf::Preview);
-        let newest = kept.run(RunOf::Preview);
+        let between = kept.run(RunOf::Preview, None);
+        let newest = kept.run(RunOf::Preview, None);
         let asked = newest.ask(&"cut", 1, |_| true, &nobody());
         assert!(matches!(asked, Asked::Wait(Working::OnIt)));
         claim.publish(Arc::new(1));
@@ -708,12 +839,119 @@ mod kept_tests {
         assert!(!makes(&newest, "cut", 1));
     }
 
+    /// **What a trial made serves the press, and until then moves nothing**:
+    /// however many acts were tried, any is pressed for nothing, and an undo
+    /// after them makes nothing. Red if a trial is a state, or its end one, or
+    /// if what it made goes with it, or with the next.
+    #[test]
+    fn a_tried_act_is_pressed_for_nothing_and_a_trial_moves_nothing() {
+        let shown = u32::try_from(BEFORE).unwrap();
+        for pressed in (100..150).map(Some).chain([None]) {
+            let kept = Results::default();
+            let stay = kept.stay();
+            for key in 0..=shown {
+                assert!(whole(&kept, RunOf::Committed, key));
+            }
+            assert!(!tried(&kept, &stay, shown), "the shown state's");
+            for key in 100..150 {
+                assert!(tried(&kept, &stay, key));
+            }
+            if let Some(key) = pressed {
+                assert!(!whole(&kept, RunOf::Committed, key), "pressed");
+            }
+            drop(stay);
+            assert_eq!(kept.held(), BEFORE + 1, "the states alone");
+            let undone = pressed.map_or(0, |_| 1)..=shown;
+            for key in undone.rev() {
+                assert!(!whole(&kept, RunOf::Committed, key), "undone to {key}");
+            }
+        }
+    }
+
+    /// **A press finds its trial, whatever ends meanwhile**: the trial, which
+    /// the press gave up, another trial after it, and an older run of the
+    /// document. Red if what a trial used goes at the end of any run.
+    #[test]
+    fn a_press_finds_its_trial_whatever_ends_meanwhile() {
+        let kept = Results::default();
+        let stay = kept.stay();
+        let older = kept.run(RunOf::Preview, None);
+        assert!(makes(&older, "cut", 0));
+        assert!(tried(&kept, &stay, 1));
+        let another = kept.run(RunOf::Trial, None);
+        let press = kept.run(RunOf::Committed, None);
+        older.finish();
+        drop(another);
+        assert!(!makes(&press, "cut", 1));
+    }
+
+    /// **What trials used goes with the hold on it**, all of it, and what
+    /// another holds too stays: each of a hundred drafts, judged before the one
+    /// before it is let go of, leaves no more than the last. Red if any of it
+    /// is held longer, or if one hold's end takes what another holds.
+    #[test]
+    fn what_trials_used_goes_with_the_hold_on_it() {
+        let kept = Results::default();
+        assert!(whole(&kept, RunOf::Committed, 0));
+        let offers = kept.stay();
+        assert!(tried(&kept, &offers, 1));
+        let mut draft = kept.stay();
+        for key in 100..200 {
+            let next = kept.stay();
+            assert!(!tried(&kept, &next, 1), "what an offer holds");
+            assert!(tried(&kept, &next, key));
+            draft = next;
+            assert_eq!(kept.held(), 3, "the state, the offer and the last draft");
+        }
+        drop(draft);
+        assert_eq!(kept.held(), 2);
+        drop(offers);
+        assert_eq!(kept.held(), 1);
+        assert!(makes(&kept.run(RunOf::Trial, None), "cut", 2));
+        assert_eq!(kept.held(), 1, "a trial whose results nobody holds on to");
+    }
+
+    /// **A trial holds up nobody that did not ask for its version, and waits
+    /// for nobody's but its own**: with one at work on the node, two versions of
+    /// the document's still start, and a second trial beside them all. Red if a
+    /// trial's counts among the document's, or if trials have a limit.
+    #[test]
+    fn a_trial_holds_up_no_other_run() {
+        let kept = Results::default();
+        let (trial, preview) = (RunOf::Trial, RunOf::Preview);
+        let mut claims = Vec::new();
+        for (key, state) in (0..).zip([trial, preview, preview, trial]) {
+            let run = kept.run(state, None);
+            claims.push(run.ask(&"cut", key, |_| true, &nobody()));
+        }
+        assert!(claims.iter().all(|asked| matches!(asked, Asked::Start(_))));
+        let third = kept.run(preview, None).ask(&"cut", 9, |_| true, &nobody());
+        assert!(matches!(third, Asked::Wait(Working::OnOthers)));
+    }
+
+    /// **A press while its own trial is at work waits for that one**, and is
+    /// handed what it made. Red if it starts a second.
+    #[test]
+    fn a_press_waits_for_its_own_trial() {
+        let kept = Results::default();
+        let trial = kept.run(RunOf::Trial, None);
+        let Asked::Start(claim) = trial.ask(&"cut", 1, |_| true, &nobody()) else {
+            panic!("nothing holds it")
+        };
+        let press = kept.run(RunOf::Committed, None);
+        let asked = press.ask(&"cut", 1, |_| true, &nobody());
+        assert!(matches!(asked, Asked::Wait(Working::OnIt)));
+        claim.publish(Arc::new(1));
+        drop(trial);
+        assert!(!makes(&press, "cut", 1));
+    }
+
     /// A result that does not serve is worked out again beside it, and each
     /// is served where it does.
     #[test]
     fn a_result_that_does_not_serve_is_made_again() {
         let kept = Results::default();
-        let run = kept.run(RunOf::Committed);
+        let run = kept.run(RunOf::Committed, None);
         assert_eq!(*run.or_hold(&"copy", 0, |_| true, || 1), 1);
         assert_eq!(*run.or_hold(&"copy", 0, |_| true, || 2), 1);
         let Asked::Start(claim) = run.ask(&"copy", 0, |&v| v == 2, &nobody()) else {
@@ -734,12 +972,15 @@ mod kept_tests {
         state: RunOf,
         doc: [u32; 4],
         used: BTreeMap<Name, u32>,
+        /// The hold on what it used, where it is a trial.
+        stay: u32,
         run: Run<Name, u32, u32>,
     }
 
     /// **Never more is held than the rule says** (module docs), over drawn
-    /// sequences of runs that overlap: committed ones and previews, that
-    /// come to their end, or are stopped or halted part-way. The rule is
+    /// sequences of runs that overlap: committed ones, previews and trials,
+    /// that come to their end, or are stopped or halted part-way, and holds on
+    /// what trials used, each let go of when the next is taken. The rule is
     /// worked out here from what each run was served.
     #[test]
     fn no_more_is_held_than_the_states_and_one_version_more() {
@@ -752,24 +993,35 @@ mod kept_tests {
                 drawn % below
             };
             let kept = Results::default();
-            let (mut going, mut newest, mut ended) = (Vec::<Drawn>::new(), 0, 0);
+            let (mut going, mut begun) = (Vec::<Drawn>::new(), 0);
+            let (mut newest, mut ended) = (0, 0);
             let mut newest_used = BTreeMap::new();
             // The last that used each version, and the states in order.
             let mut last: BTreeMap<(Name, u32), u64> = BTreeMap::new();
             let mut states: BTreeMap<u64, BTreeMap<Name, u32>> = BTreeMap::new();
+            let mut stay = (kept.stay(), 0);
+            let mut tried: Vec<BTreeMap<Name, u32>> = Vec::new();
             let mut doc = [0; 4];
             for _ in 0..200 {
                 if going.is_empty() || draw(4) == 0 {
                     let edited = usize::try_from(draw(4)).unwrap();
                     doc[edited] = u32::try_from(draw(6)).unwrap();
-                    let state = [RunOf::Committed, RunOf::Preview][usize::from(draw(2) == 0)];
-                    (newest, newest_used) = (newest + 1, BTreeMap::new());
+                    let of = [RunOf::Committed, RunOf::Preview, RunOf::Trial];
+                    let state = of[usize::try_from(draw(3)).unwrap()];
+                    begun += 1;
+                    if state != RunOf::Trial {
+                        (newest, newest_used) = (begun, BTreeMap::new());
+                    } else if draw(3) == 0 {
+                        stay = (kept.stay(), stay.1 + 1);
+                        tried.clear();
+                    }
                     going.push(Drawn {
-                        at: newest,
+                        at: begun,
                         state,
                         doc,
                         used: BTreeMap::new(),
-                        run: kept.run(state),
+                        stay: stay.1,
+                        run: kept.run(state, Some(&stay.0)),
                     });
                 }
                 let which = usize::try_from(draw(going.len() as u64)).unwrap();
@@ -779,15 +1031,27 @@ mod kept_tests {
                     let (node, key) = (NODES[next], one.doc[next]);
                     makes(&one.run, node, key);
                     one.used.insert(node, key);
-                    let used = last.entry((node, key)).or_insert(0);
-                    *used = one.at.max(*used);
+                    if one.state != RunOf::Trial {
+                        let used = last.entry((node, key)).or_insert(0);
+                        *used = one.at.max(*used);
+                    }
                     if one.at == newest {
                         newest_used = one.used.clone();
                     }
                     continue;
                 }
                 let one = going.swap_remove(which);
-                if next == 4 || draw(3) == 0 {
+                if one.state == RunOf::Trial && one.stay == stay.1 {
+                    tried.push(one.used.clone());
+                }
+                if one.state == RunOf::Trial {
+                    // Come to its own end, or stopped: alike.
+                    if draw(2) == 0 {
+                        one.run.finish();
+                    } else {
+                        drop(one.run);
+                    }
+                } else if next == 4 || draw(3) == 0 {
                     ended = one.at.max(ended);
                     if one.state == RunOf::Committed {
                         let alike = states.iter().filter(|(_, used)| **used == one.used);
@@ -802,16 +1066,23 @@ mod kept_tests {
                 } else {
                     drop(one.run);
                 }
+                let stay = || states.values().chain(&tried);
                 let store = kept.lock();
                 for (&name, node) in &store.nodes {
                     let more: Vec<u32> = (node.held.iter().map(|version| *version.key))
-                        .filter(|key| states.values().all(|used| used.get(name) != Some(key)))
+                        .filter(|key| stay().all(|used| used.get(name) != Some(key)))
                         .filter(|key| going.iter().all(|one| one.used.get(name) != Some(key)))
                         .collect();
                     assert!(more.len() <= 1, "seed {seed}: {name} at {more:?} too");
-                    assert!(more.iter().all(|&key| last[&(name, key)] >= ended));
+                    for key in more {
+                        let used = last.get(&(name, key));
+                        assert!(
+                            used.is_some_and(|&used| used >= ended),
+                            "seed {seed}: {name} {key}"
+                        );
+                    }
                 }
-                for used in states.values().chain([&newest_used]) {
+                for used in stay().chain([&newest_used]) {
                     for (name, key) in used {
                         let held = &store.nodes[name].held;
                         assert!(held.iter().any(|v| *v.key == *key), "seed {seed}: {name}");

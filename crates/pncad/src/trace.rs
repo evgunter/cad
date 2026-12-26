@@ -162,16 +162,11 @@ impl Chain {
     /// `line_to(target)`: a straight leg to a point or the start, which
     /// after a director the replay checks to lie along it, or, along a
     /// director, to a crossing of a trace or a written coordinate.
+    /// `.tangent().line_to(target)` runs straight on from the previous
+    /// piece.
     #[must_use]
     pub fn line_to(self, target: ProgramTarget<Formula>) -> Self {
         self.then(ProgramStep::LineTo(target))
-    }
-
-    /// `continue_to(target)`: the straight continuation of the
-    /// previous piece, to a point or a crossing.
-    #[must_use]
-    pub fn continue_to(self, target: ProgramTarget<Formula>) -> Self {
-        self.then(ProgramStep::ContinueTo(target))
     }
 
     /// `arc_to(Center)`: an arc about `centre`, `winding` its sense, to
@@ -306,8 +301,9 @@ pub enum SketchTraceError {
     /// The frame or the face does not read against the evaluation, as a
     /// profile drawn on them would refuse.
     Read(Box<NodeErrorKind>),
-    /// The trace refuses: the frame's plane misses the face's carrier,
-    /// or the carrier has no closed form.
+    /// The trace refuses: no ray is read to cross the face's carrier and the frame's
+    /// plane is shown to miss it in the session box, or the carrier has no
+    /// closed form.
     Trace(TraceStepFault),
     /// The tolerance names no band to decide the trace under.
     Band(geom_core::BandError),

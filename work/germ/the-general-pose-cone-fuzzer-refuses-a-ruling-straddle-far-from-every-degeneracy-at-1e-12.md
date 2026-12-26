@@ -57,3 +57,7 @@ A third seed of the same row, `0xadc3f60beda619bb`, failed at the default ε in 
 refusal, `DiscriminantStraddle`, on a cone near its apex. It fails the same
 way on `oneround/ev-definite-sign` at `35ae273702b`, before that PR. It was
 not tried on main and is not traced.
+The pose, with `CAD_FUZZ_EFFORT=1`: apex (−19.4027, 25.0716, −24.5584), axis
+(−0.21352, −0.28377, 0.93482), α 0.070535, scale 32.33; the other apex
+(−25.9705, 7.6377, 13.2892), axis (0.59846, −0.76726, 0.23055), α 0.073080.
+It stands 1.609 m off every degeneracy, 1.41 of the must-answer floor.
