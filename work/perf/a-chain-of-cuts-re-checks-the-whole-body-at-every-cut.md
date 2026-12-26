@@ -220,7 +220,12 @@ each later operation over a second. (SECT orchestrator)
 **2026-12-25: a point's side reads what is near it (PR 10657, merged).**
 One more hole costs 380M instructions at 24 holes, 1,440M at 99 and
 2,878M at 199, which is 15% less at each. So it still grows with the
-holes. Next is `an-operations-other-searches-box-every-face-again`.
+holes.
+
+**2026-12-26: an operation's other searches start at the same boxes (PR
+11100).** One more hole is 5% cheaper at 24, 99 and 199 holes, 1,356M
+instructions at 99. Next is
+`a-result-boxes-its-operands-unchanged-faces-again`.
 
 **The operation's other searches start at the boxes**
 (`an-operations-other-searches-box-every-face-again`). One more hole costs

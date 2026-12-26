@@ -2,8 +2,9 @@
 id: an-operations-other-searches-box-every-face-again
 kind: issue
 title: an operation's other searches box every face again
-status: review
+status: closed
 opened: 2026-12-24
+closed: 2026-12-26
 priority: P0
 cost: M
 branch: perf/searches-start-at-the-boxes
@@ -47,3 +48,10 @@ Left as they are:
   face, and belongs to the ones that a result carries from its operand.
 
 Part of `[operations.local]` in `docs/DESIGN.md`.
+
+## Closed
+
+PR 11100. What is left of the glue door is
+`a-glued-pair-reads-every-ring-of-its-two-faces`, and the boxes that a
+result could take from its operand are
+`a-result-boxes-its-operands-unchanged-faces-again`.
