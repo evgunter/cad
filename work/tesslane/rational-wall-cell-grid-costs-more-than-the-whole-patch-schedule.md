@@ -82,3 +82,7 @@ The same floor seen on a lofted wall: `v_cuts` holds the 16 dyadic reading piece
 The direction it gave: `v_cuts` means both "where the bound is read" and "a mandatory row", and only the first is needed. Let rows skip reading cuts (`NurbsCellGrid::cert` already handles boxes that straddle cells), or coalesce pieces of equal bound before scheduling. Witness: the triangle count on a lofted rational wall at fixed δ falls, the falsifier stays green, and crease cuts (multiplicity at least the degree) still force rows.
 
 - 2026-12-26 — **Re-banded P1** (TESSLANE orchestrator; Ev, in chat: whatever would be likely to cause a perceptible lag in a very common situation is P1 at least). Every loft or sweep with an arc in its section has such a wall, and it emits two to three times the triangles that its certificate asks for, which is paid in meshing, in upload and in every frame drawn.
+
+## The witness left the tour (DEMOS, 2026-12-26)
+
+`lily_leaf_b` and `lily_leaf_c` are swept along their arc by `path_sweep` now (PR 11511), so their walls are tori and no rational skin, and the table above is of the scene before that. **The three sepals are the witness that is left**: in the nightly's release-budget sweep (run 51902506956) `lily_sepal_a` reads `held` 0.5x and `split` 0.8x, 8,725 of its 8,774 triangles on its two rational walls. `lily_leaf_a` reads `held` 0.9x, on 24,718 triangles.
