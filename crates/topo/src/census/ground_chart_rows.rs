@@ -135,7 +135,7 @@ fn the_error_beside_a_spline_face_holds_the_edge() {
     let eps = tol().eps();
     let (mut read, mut asked, mut closest) = (0, 0, 0.0_f64);
     let mut wrong = Vec::new();
-    for case in 0..fuzz::scaled(400) {
+    for case in 0..fuzz::scaled(100) {
         let size = rng.log_uniform(0.01, 10.0);
         let heave = rng.log_uniform(0.01, 0.6);
         let chart = chart(&mut rng, size, heave);

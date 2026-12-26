@@ -2,10 +2,11 @@
 id: a-wedge-beside-a-spline-face-is-read-by-its-edges-fitted-slope
 kind: issue
 title: A spline edge beside a spline face is read by its own fitted slope, at a vertex, inside it and in its wedge
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-26
 ---
 
 Found by reading, 2026-12-25 (CENSUSREAD, `edge-direction-error`), while

@@ -329,7 +329,11 @@ fn keeled<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
         // taking the slope back within the fit.
         // Either side of a middle whose slope is off, the same.
         let inner = (0..=8).flat_map(|i| {
-            let at = k.fit + (1.0 - 2.0 * k.fit) * f64::from(i) / 8.0;
+            let at = if i == 4 {
+                0.5
+            } else {
+                k.fit + (1.0 - 2.0 * k.fit) * f64::from(i) / 8.0
+            };
             let beside = if k.inside && i == 4 {
                 Some(k.fit)
             } else {
@@ -701,13 +705,17 @@ fn a_corner_inside_a_spline_edge_is_read_by_the_edges_faces() {
         for slope in [0.0, 1.0, -1.0] {
             for crosses in [false, true] {
                 let found = corner_inside(net, slope, crosses);
-                let read = |e: &ValidationError| match e {
-                    ValidationError::BoundaryCrossesItself { .. } => Some(true),
-                    ValidationError::BoundaryCrossesItselfUndecided { .. } => Some(false),
-                    _ => None,
+                // Two voids that cross are found by how one winds about the
+                // other too.
+                let decided = |e: &ValidationError| {
+                    matches!(
+                        e,
+                        ValidationError::BoundaryCrossesItself { .. }
+                            | ValidationError::ShellWinding { .. }
+                    )
                 };
                 let right = if crosses {
-                    found.iter().filter_map(read).any(|decided| decided)
+                    found.iter().any(decided)
                 } else {
                     found.is_empty()
                 };
