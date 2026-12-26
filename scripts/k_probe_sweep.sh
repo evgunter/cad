@@ -22,8 +22,8 @@
 # reading of one cut that nothing re-takes — it is here to say why the
 # durable record is gzipped, which stays true at any size in that
 # neighbourhood; the gzipped
-# baseline is the durable record — same rows, same columns). The ci
-# `k-lint` job runs the same sweep into a scratch dir and lints the
+# baseline is the durable record — same rows, same columns). The
+# nightly `k-lint` job runs the same sweep into a scratch dir and lints the
 # fresh rows against the thresholds pinned in tools/k-lint.
 #
 # THE M2 CORPUS RIDES BESIDE, NOT INSIDE. `crates/sweep/tests/k_report.rs`
@@ -33,7 +33,7 @@
 # the Band 4 corpus and the tour scenes, and folding ten more shapes into
 # it would move the gate's subject matter, which is a geometry
 # conversation and not a coverage one. What running it here buys is that
-# the harness is EXECUTED on every building merge — a type-check cannot
+# the harness is EXECUTED every nightly — a type-check cannot
 # see a panic — and that the command re-cutting the M2 baseline is this
 # script rather than a runbook line nothing runs.
 set -euo pipefail
@@ -205,7 +205,7 @@ run_plain() {
 # substitution or a `for` list is not subject to `set -e`, so a census
 # that refused would print its error and leave this loop running zero
 # invocations — the silence one level up from the one the census exists
-# to remove. `ci.yml`'s probe loop is bound first for the same reason.
+# to remove. `nightly.yml`'s probe loop is bound first for the same reason.
 roster=$(scripts/gates/probe-suite-census.sh --executed)
 [ -n "$roster" ] || { echo "ERROR: the probe census printed no executed-set roster." >&2; exit 1; }
 while IFS=$'\t' read -r mode pkg module _; do

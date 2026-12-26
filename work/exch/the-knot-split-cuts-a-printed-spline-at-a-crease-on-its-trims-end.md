@@ -30,3 +30,14 @@ its premise ("A B-spline edge spans its carrier's whole knot domain
 ... so every crease knot is strictly inside the edge"), which a trim on
 part of a spline breaks. Fix inside `split_edges`: only knots
 strictly inside `(t0, t1)`, read at the file's band.
+
+## Read 2026-12-26 (nothing run)
+
+Still so on main: `split_edges` (`crates/step-import/src/knot_split.rs`) passes
+every `crease_values()` knot to `split_edge` and compares none with the edge's
+`t0` and `t1`; its doc still states the premise quoted above.
+`split_edge` (`normalize/surgery.rs`) does not catch it either: it builds the
+pieces' intervals from `t0`, the knots and `t1` in order, so a knot at `t1` gives a
+piece `(t1, t1)` and one past `t1` a piece that runs backward.
+A filter must come before the `knots.is_empty()` test, or an edge whose only
+crease is at its end reports an `EdgeSplitAtC0Knot` of one piece.

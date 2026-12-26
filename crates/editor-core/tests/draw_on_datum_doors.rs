@@ -223,7 +223,7 @@ fn the_load_door_refuses_a_trace_step_past_the_traced_faces() {
     let scene = boss_on(doc, cyl, frame, boss_steps());
     let text = editor_core::persist::save(&scene.doc, Tol::witness()).expect("it saves");
     editor_core::persist::load(&text, Tol::witness()).expect("as saved, it loads");
-    let (header, body) = text.split_once('\n').expect("an id line");
+    let (header, body) = crate::wire::header_and_body(&text);
     let mut value: serde_json::Value = serde_json::from_str(body).expect("json");
     let mut hit = 0;
     fn walk(v: &mut serde_json::Value, hit: &mut usize) {

@@ -232,7 +232,7 @@ fn the_load_door_speaks_the_nodes_of_the_file_it_refuses() {
     let doc = set_label(doc, profile, Some("outline"));
     let doc = set_label(doc, extrude, Some("base \"plate\""));
     let text = save(&doc, tol).expect("saves");
-    let (header, body) = text.split_once('\n').expect("a header line, then the body");
+    let (header, body) = crate::wire::header_and_body(&text);
     let mut v: serde_json::Value = serde_json::from_str(body).expect("the body is JSON");
     let read = &mut v["snapshot"]["nodes"][extrude.0.to_string()]["Extrude"]["profile"];
     assert!(read.is_string(), "the extrude reads its profile");
