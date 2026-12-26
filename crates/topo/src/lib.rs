@@ -136,21 +136,24 @@
 mod lane_seal {
     pub trait Sealed {}
 
-    /// The seal on [`crate::AtRestPolicy::roles_at_base`]: only this crate
-    /// can name it, so only this crate's role reader asks the base.
+    /// The seal on [`crate::AtRestPolicy::at_base`] and
+    /// [`crate::AtRestPolicy::turn_at_base`]: only this crate can name it,
+    /// so only this crate's readers ask the base.
     pub struct Token(pub(crate) ());
 
-    /// What [`crate::AtRestPolicy::roles_at_base`] answers: one role or
-    /// refusal per selection, in their order.
-    pub struct BaseRoles(
-        pub(crate) Vec<Result<crate::props::ShellRole, crate::props::RoleWalkRefusal>>,
-    );
+    /// **A question [`crate::AtRestPolicy::at_base`] asks of a body copied
+    /// out**: what a dual may not decide for itself, decided by its base's
+    /// own code. A key the question holds names the same cell in the copy
+    /// ([`crate::copy_out`], keys for keys).
+    pub trait AskedAtBase<T: crate::AtRestPolicy> {
+        /// The base's answer.
+        type Answer;
 
-    /// The claim [`crate::AtRestPolicy::claim_at_base`] is asked.
-    pub struct BaseClaimed<T: geom_core::Real>(pub(crate) crate::props::settle::Claim<T>);
-
-    /// What [`crate::AtRestPolicy::claim_at_base`] answers.
-    pub struct BaseClaim(pub(crate) Result<crate::props::Stop, crate::props::MassPropsError>);
+        /// Asks `base`, the body's copy at the base scalar.
+        fn ask(self, base: &crate::Body<T::Value>, tol: geom_core::Tol) -> Self::Answer
+        where
+            T::Value: crate::AtRestPolicy;
+    }
 
     /// The loop [`crate::AtRestPolicy::turn_at_base`] is asked: its
     /// sides, how many edges were left out of it, and the face's normal.
@@ -1769,6 +1772,57 @@ pub mod test_support {
             .rings_at(body, face, p)
     }
 
+    /// The face pairs a boolean's search of `a` and `b` reads, of the kinds
+    /// `keep` takes, and the operation's region ([`Searched`]), twice: off
+    /// every face of each, and off the boxes an operand holds.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+    // reads no bracket of its own
+    pub fn searched_both_ways<T: crate::props::AtRestPolicy + geom_core::Bounds>(
+        a: &Body<T>,
+        b: &Body<T>,
+        keep: impl Fn(geom::SurfaceKind, geom::SurfaceKind) -> bool,
+        band: geom_core::Band,
+    ) -> (Searched, Searched) {
+        crate::face_boxes::searched_both_ways(a, b, keep, band)
+    }
+    pub use crate::face_boxes::Searched;
+
+    /// How far each solid of `body` reaches about `q`, as check 7 sizes
+    /// its rays, as text and twice: off every face's cover read for it, and
+    /// off the boxes a finish makes, in that order.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+    // reads no bracket of its own
+    pub fn reach_both_ways<T>(
+        body: &Body<T>,
+        q: geom_core::Point3<T>,
+        band: geom_core::Band,
+    ) -> Vec<(String, String)>
+    where
+        T: crate::props::AtRestPolicy + geom_core::Bounds,
+    {
+        let held = crate::face_boxes::HeldBoxes::default();
+        let finishing = crate::face_boxes::Finishing::into_held(&held);
+        body.solids()
+            .map(|(solid, _)| {
+                let every = crate::SolidFaces::of(body, solid)
+                    .unwrap_or_else(|e| unreachable!("the body's own solid: {e:?}"));
+                let boxed = every.clone().finishing(&finishing);
+                let ball = |sel: &crate::SolidFaces<'_, T>| {
+                    let query = crate::solid_contain::QueryFaces::of(sel, band);
+                    format!("{:?}", query.ball(q))
+                };
+                (ball(&every), ball(&boxed))
+            })
+            .collect()
+    }
+
+    /// How many faces' covers `work` read on this thread, apart from those
+    /// a body's boxes are made of, and its value.
+    pub fn face_covers_during<R>(work: impl FnOnce() -> R) -> (usize, R) {
+        // cover-reader: namesake — counts the covers `work` reads, for a pin
+        crate::cover::face_covers_during(work)
+    }
+
     /// How many faces the point-in-solid queries that read what is near
     /// resolved, and loops they walked, while `work` ran on this thread
     /// ([`PointReads`]).
@@ -1890,7 +1944,7 @@ pub use boolean::{
     NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy,
     NullEdgePairRecord, Operand, OperandKeys, OperandRecords, OverlapRefusal, PairRefusalSite,
     PairSite, PairTaken, PairUnread, PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum,
-    ReductionContacts, RefusedRow, RegionCell, RegionMeeting, RegionMeets, RimChord,
+    ReductionContacts, RefusedRow, RegionCell, RegionMeeting, RegionMeets, RestUnread, RimChord,
     SectionUnbuilt, SectorRead, SectorRung, SelfCheck, SettleError, Settler, Settling, SharedRim,
     SharedStarts, ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion,
     SplineFaceUnread, SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal, TrimUnread,
