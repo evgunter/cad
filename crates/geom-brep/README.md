@@ -771,6 +771,9 @@ reader.
   are read by nothing. Each length is a fact of the edge and not of the
   pieces it is read in, so a knot, a finer cut, or a member of a box
   bounds it more or less tightly and moves neither.
+  *Not yet*: a stretch short of the band between the ends still leaves the
+  class unread, and one beside an end is read by its order
+  (`work/embedsmooth/a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease.md`).
   *Not yet*: the angle is levered over the faces' whole reach, so a wall
   that bends back within the band can read as a crease
   (`work/restfront/a-curved-wall-whose-first-row-strays-by-less-than-eps-reads-a-crease.md`).
