@@ -3631,6 +3631,7 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::LoopCrossesItself { .. } => "loop_crosses_itself",
         ValidationError::LoopSelfMeetingUndecided { .. } => "loop_self_meeting_undecided",
         ValidationError::TiedVertexUnread { .. } => "tied_vertex_unread",
+        ValidationError::EdgeIntoCornerUnparted { .. } => "edge_into_corner_unparted",
         ValidationError::RingNestingUndecided { .. } => "ring_nesting_undecided",
         ValidationError::CycleOffFaceSide { .. } => "cycle_off_face_side",
         ValidationError::CycleSideUndecided { .. } => "cycle_side_undecided",

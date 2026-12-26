@@ -937,6 +937,26 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Parting
             | R::PartingStraddle
             | R::Normal => return None,
+            // Tier 3's edge into a face's corner (`tied_vertex`, "An edge
+            // into a corner").
+            R::IntoCornerRise => {
+                "whether an edge leaves a vertex in the plane a face it touches there is tangent to"
+            }
+            R::IntoCornerAfterLeaving
+            | R::IntoCornerBeforeArriving
+            | R::IntoCornerTurn
+            | R::IntoCornerStraight
+            | R::IntoCornerStraddle
+            | R::IntoCornerWedgeBend
+            | R::IntoCornerWedgeBendStraddle => {
+                "whether an edge leaving a vertex lies inside a face's corner there"
+            }
+            R::IntoCornerBend | R::IntoCornerBendStraddle => {
+                "which way an edge leaving a vertex along a face curves off it"
+            }
+            R::IntoCornerOff => {
+                "which side of a face a face of an edge leaving into its corner lies on"
+            }
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

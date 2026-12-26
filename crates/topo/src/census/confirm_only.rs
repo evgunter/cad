@@ -373,6 +373,7 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::LoopCrossesItself { .. }
         | ValidationError::LoopSelfMeetingUndecided { .. }
         | ValidationError::TiedVertexUnread { .. }
+        | ValidationError::EdgeIntoCornerUnparted { .. }
         | ValidationError::ShellWinding { .. }
         | ValidationError::SolidOuterShells { .. }
         | ValidationError::ShellRoleUndecided { .. }

@@ -256,7 +256,7 @@ pub(crate) mod tied_vertex;
 #[cfg(test)]
 mod tongue_rows;
 pub use loop_crossing::SelfMeetingUnread;
-pub use tied_vertex::{TieGap, TieRefused};
+pub use tied_vertex::{IntoCornerRefused, TieGap, TieRefused};
 
 #[cfg(any(test, feature = "test-support"))]
 thread_local! {
@@ -1950,7 +1950,7 @@ pub use loop_joints::{
     JointRead, LoopJoint, LoopJointKind, LoopJointRefusal, LoopJoints, face_loop_joints,
 };
 mod rest_facts;
-pub use rest_facts::{EdgeClass, Geometric, HeldResidual, TiedVertex, Tier3Facts};
+pub use rest_facts::{EdgeClass, Geometric, HeldResidual, IntoCorner, TiedVertex, Tier3Facts};
 mod crease_run;
 mod wedge_reach;
 pub use crease_run::{EdgeRun, EdgeTurn, PartingRefusal, PartingStopped};

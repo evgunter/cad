@@ -50,10 +50,33 @@
 //! record backs as it confirms the record. Two arcs that curve alike on
 //! two curves refuse [`TieRefused::CurveAlike`].
 //!
+//! **An edge into a corner** ([`into_corner_errors`], Ev's ruling in
+//! PR 9070): a side that leaves the vertex in another face's tangent
+//! plane there, strictly inside that face's corner and tied to neither of
+//! its sides, is no pair of sides, so no tie reads it. It is read as one
+//! side against one face: the side it bends to off the face, one order
+//! down (the edge's curvature vector along the face's outward normal,
+//! less the face's own normal section along the ray, as a sagitta at the
+//! shortest of the edge's and the corner's sides from below and from
+//! above), decided past the band, is kept as a fact of the vertex
+//! ([`crate::IntoCorner`]). A face of the edge that leaves it, at first
+//! order, to the other side of the face's tangent plane than the edge
+//! bends to passes through the face: a finding
+//! ([`IntoCornerRefused::Cross`]). A bend inside the band refuses naming
+//! the edge and the face ([`IntoCornerRefused::InBand`]). No arm and no
+//! run is kept.
+//!
 //! **What is not read.** A side on an uncertified carrier (check 2's);
-//! and a ray one side leaves along inside another face's corner rather
-//! than along its edge: a face tangent at the vertex to another's edge is
-//! not a pair of sides, and no row reaches it.
+//! an edge into the corner of a face whose normal at the vertex does not
+//! read, or escalates, or of a spline face, whose normal section is not
+//! read here: such an edge keeps no fact and refuses nothing, and the
+//! embedding question refuses its pair naming the vertex, as before; and
+//! an edge whose leaving, or whose lying inside the corner, the band
+//! leaves undecided at first order, which keeps no fact either; and an
+//! edge whose bend reads Zero at both bounds: it stays within the band of
+//! the face along its arm, so it lies along the face rather than leaving
+//! into its corner (a line on a plane, a ruling on a cylinder), and it
+//! keeps no fact and refuses nothing, as before.
 
 use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Sign, Vec3};
@@ -89,6 +112,41 @@ geom_core::decisions! {
         /// along a surface's normal at the vertex ([`parting_along`]),
         /// as a sagitta at the tie's arm, metres.
         Normal,
+        /// A side leaves the vertex in a face's tangent plane.
+        ///
+        /// The sine of the side's unit tangent off the face's tangent
+        /// plane at the vertex, levered at the side's extent from below,
+        /// metres ([`into_corner_errors`]).
+        IntoCornerRise,
+        /// A side bends off the face whose corner it leaves into.
+        ///
+        /// The side's curvature vector along the face's outward normal,
+        /// less the face's normal section along the side's ray (1/m), as
+        /// its sagitta at the shortest of the side's and the corner's
+        /// extents from below, metres.
+        IntoCornerBend,
+        /// That bend's two readings disagree.
+        IntoCornerBendStraddle,
+        /// A face of the side leaves it to one side of the face.
+        ///
+        /// The face's in-face direction off the side at the vertex along
+        /// the corner face's outward normal, levered at the side's extent
+        /// from below, metres.
+        IntoCornerOff,
+        /// Whether the side leaves the corner's first bound inward.
+        IntoCornerAfterLeaving,
+        /// Whether it lies short of the corner's second bound.
+        IntoCornerBeforeArriving,
+        /// Whether the corner turns under or over a half turn.
+        IntoCornerTurn,
+        /// Whether a corner of no turn is straight or a cusp.
+        IntoCornerStraight,
+        /// A corner sign's two readings disagree.
+        IntoCornerStraddle,
+        /// A side's order against a corner bound one order down.
+        IntoCornerWedgeBend,
+        /// That order's two readings disagree.
+        IntoCornerWedgeBendStraddle,
     }
 }
 
@@ -636,26 +694,24 @@ pub(crate) fn settle<T: geom_core::Real>(
     }
 }
 
-/// **Every tie at every vertex, decided**: each decided one kept in
-/// `facts`, each undecided one refused as
-/// [`crate::ValidationError::TiedVertexUnread`], in vertex-arena order,
-/// each coincidence handed on ([`settle`]), and each pair whose edges meet
-/// again at their far ends refused where its width is not decided past
-/// the band ([`lune`]). Where the
-/// pair is the corner of more than one face, every corner is read, and
-/// the horn kept is the face's that is the horn between them.
-pub(crate) fn tied_vertex_errors<T: geom::StoresFoot>(
-    body: &Body<T>,
-    band: Band,
-    facts: &mut Tier3Facts<T>,
-    handed: &mut crate::rest_facts::Coincidences,
-    errors: &mut Vec<crate::ValidationError>,
-) {
+/// A face's corner at a vertex: the face, its leaving side and the side
+/// its loop arrives along (the mate of the half-edge before it, which
+/// leaves the vertex).
+type CornerAt = (FaceKey, HalfEdgeKey, HalfEdgeKey);
+
+/// Each vertex's leaving sides, and each vertex's faces' corners
+/// ([`at_vertices`]).
+type AtVertices<T> = (
+    SecondaryMap<VertexKey, Vec<Leaving<T>>>,
+    SecondaryMap<VertexKey, Vec<CornerAt>>,
+);
+
+/// **Every side leaving each vertex, and every face's corner there**, in
+/// half-edge arena order: what [`tied_vertex_errors`] and
+/// [`into_corner_errors`] read.
+fn at_vertices<T: Decide>(body: &Body<T>) -> AtVertices<T> {
     let mut sides: SecondaryMap<VertexKey, Vec<Leaving<T>>> = SecondaryMap::new();
-    // A face's corner at a vertex: its leaving side and the side its
-    // loop arrives along.
-    let mut corners: SecondaryMap<VertexKey, Vec<(FaceKey, HalfEdgeKey, HalfEdgeKey)>> =
-        SecondaryMap::new();
+    let mut corners: SecondaryMap<VertexKey, Vec<CornerAt>> = SecondaryMap::new();
     for (he, h) in body.half_edges.iter() {
         let Some(side) = leaving(body, he) else {
             continue;
@@ -672,6 +728,25 @@ pub(crate) fn tied_vertex_errors<T: geom::StoresFoot>(
             corners[h.start].push((face, he, arriving));
         }
     }
+    (sides, corners)
+}
+
+/// **Every tie at every vertex, decided**: each decided one kept in
+/// `facts`, each undecided one refused as
+/// [`crate::ValidationError::TiedVertexUnread`], in vertex-arena order,
+/// each coincidence handed on ([`settle`]), and each pair whose edges meet
+/// again at their far ends refused where its width is not decided past
+/// the band ([`lune`]). Where the
+/// pair is the corner of more than one face, every corner is read, and
+/// the horn kept is the face's that is the horn between them.
+pub(crate) fn tied_vertex_errors<T: geom::StoresFoot>(
+    body: &Body<T>,
+    band: Band,
+    facts: &mut Tier3Facts<T>,
+    handed: &mut crate::rest_facts::Coincidences,
+    errors: &mut Vec<crate::ValidationError>,
+) {
+    let (sides, corners) = at_vertices(body);
     for (vertex, at) in sides.iter() {
         for (i, x) in at.iter().enumerate() {
             for y in &at[i + 1..] {
@@ -744,6 +819,307 @@ pub(crate) fn tied_vertex_errors<T: geom::StoresFoot>(
             }
         }
     }
+}
+
+/// Why an edge leaving a vertex tangent into another face's corner was
+/// not kept as a fact of the vertex ([`into_corner_errors`]), and why tier
+/// 3 refused it ([`crate::ValidationError::EdgeIntoCornerUnparted`]).
+///
+/// **NOT carried to the façade's curated list, and that is a decision
+/// rather than an omission**, as [`TieRefused`] is not, for the same
+/// reason: `pncad` re-exports `topo` whole, so a Rust caller can match it,
+/// and the prelude row and the Python word are the façade crate's to
+/// write (`work/bind/payload-rungs-behind-struct-payloads.md`).
+///
+/// **The falsifier is a Python caller who must tell apart a face that
+/// passes through the corner's face from an edge that stays within the
+/// band of it**: the first is a defect of the body, the second's recourse
+/// is to move the operands so the edge clearly bends off the face, and
+/// today that caller reads which one out of the sentence. When the façade
+/// carries it, delete this paragraph and the disposition row with it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum IntoCornerRefused {
+    /// A face of the edge leaves it, at first order, to the other side of
+    /// the corner's face than the edge bends to one order down: that face
+    /// passes through the corner's face beside the vertex.
+    Cross(FaceKey),
+    /// The edge's bend off the face is in band at a bound of its arm, or
+    /// reads differently at the two: whether it bends off the face, and
+    /// to which side, is not jet-determinate at this tolerance.
+    InBand(Indeterminate),
+}
+
+impl IntoCornerRefused {
+    /// **What this refusal is to a caller of the door whose result it
+    /// refuses**: the class of its one ending at rest
+    /// ([`Self::end`](crate::IntoCornerRefused::end)): a crossing a
+    /// defect, a bend in band ranked by its margin.
+    ///
+    /// # Errors
+    ///
+    /// [`geom_core::ladder::Aborts`] for a crossing.
+    pub fn refusal(&self) -> geom_brep::recourse::Standing {
+        // reads-at: at_rest — an edge into a corner is a finding of the body at rest
+        self.end().standing(geom_brep::recourse::Reading::AtRest)
+    }
+}
+
+/// **Every edge leaving a vertex tangent into another face's corner,
+/// read** (module docs, "An edge into a corner"): each kept in `facts`
+/// with the side it bends to, each whose bend the band leaves undecided,
+/// and each a face of which crosses the corner's face, refused as
+/// [`crate::ValidationError::EdgeIntoCornerUnparted`], in vertex-arena
+/// order.
+///
+/// A side is read against a corner of face `F` at the vertex where:
+/// - it is on an edge `F` does not bound;
+/// - its tangent's rise off `F`'s tangent plane, levered at its extent,
+///   reads Zero ([`TiedVertexRead::IntoCornerRise`]);
+/// - it is tied to neither of the corner's two sides ([`tied`]);
+/// - it lies strictly inside the corner at first order, about `F`'s
+///   outward normal ([`crate::validate::wedge_holds_named`]);
+/// - `F`'s normal at the vertex and its normal section along the ray read.
+///
+/// Any other side, and one whose reading of any of these escalates, keeps
+/// no fact and refuses nothing.
+pub(crate) fn into_corner_errors<T: geom::StoresFoot>(
+    body: &Body<T>,
+    band: Band,
+    facts: &mut Tier3Facts<T>,
+    errors: &mut Vec<crate::ValidationError>,
+) {
+    let (sides, corners) = at_vertices(body);
+    for (vertex, at) in sides.iter() {
+        let Some(p) = body
+            .vertices
+            .get(vertex)
+            .and_then(|v| body.points.get(v.point))
+            .copied()
+        else {
+            continue;
+        };
+        for &(face, out, back) in &corners[vertex] {
+            let Some(read) = CornerFace::of(body, face, (out, back), vertex, p, band) else {
+                continue;
+            };
+            for d in at {
+                if read.bounds(body, d) {
+                    continue;
+                }
+                match read.side_of(body, at, d, band) {
+                    Some(Ok(side)) => facts.keep_into_corner(
+                        vertex,
+                        crate::IntoCorner {
+                            edge: d.edge,
+                            from_start: d.plus,
+                            face,
+                            side,
+                        },
+                    ),
+                    Some(Err(cause)) => {
+                        errors.push(crate::ValidationError::EdgeIntoCornerUnparted {
+                            vertex,
+                            edge: d.edge,
+                            face,
+                            cause,
+                        });
+                    }
+                    None => {}
+                }
+            }
+        }
+    }
+}
+
+/// **A face's corner at a vertex, as an edge into it is read**
+/// ([`into_corner_errors`]): the face, its outward unit normal at the
+/// vertex, how it bends there, and its corner's two sides.
+struct CornerFace<T: Decide> {
+    face: FaceKey,
+    normal: Vec3<T>,
+    bend: crate::bound_side::FaceBend<T>,
+    sides: [HalfEdgeKey; 2],
+    wedge: [crate::validate::WedgeSide<T>; 2],
+}
+
+impl<T: Decide> CornerFace<T> {
+    /// `face`'s corner `(out, back)` at `vertex`, standing at `p`; `None`
+    /// where its normal does not read or escalates, its surface is not
+    /// described, or a side of its corner has no departure.
+    fn of(
+        body: &Body<T>,
+        face: FaceKey,
+        (out, back): (HalfEdgeKey, HalfEdgeKey),
+        vertex: VertexKey,
+        p: geom_core::Point3<T>,
+        band: Band,
+    ) -> Option<Self> {
+        let normal = crate::validate::corner_normal(body, face, vertex, band).ok()??;
+        let view = body.face(face)?;
+        let bend = crate::bound_side::FaceBend::at(view.surface().ok()?, view.sense(), p);
+        let wedge = |he| {
+            let (_, _, leaving) = crate::validate::side(body, he)?;
+            Some(crate::validate::WedgeSide::of(&leaving?))
+        };
+        Some(Self {
+            face,
+            normal,
+            bend,
+            sides: [out, back],
+            wedge: [wedge(out)?, wedge(back)?],
+        })
+    }
+
+    /// Whether `d` is on an edge the face bounds: a side of this corner,
+    /// or of another of the face's.
+    fn bounds(&self, body: &Body<T>, d: &Leaving<T>) -> bool {
+        let of = |he| body.face_of_half_edge(he) == Some(self.face);
+        of(d.he) || crate::validate::mate(body, d.he).is_some_and(of)
+    }
+
+    /// **The side `d` bends to off the face, where it leaves into this
+    /// corner**: `None` where it does not (it leaves off the tangent
+    /// plane, along a side of the corner, or outside it, or any of these
+    /// is undecided), where it lies along the face (its bend reads Zero),
+    /// or where the face's normal section does not read.
+    ///
+    /// # Errors
+    ///
+    /// [`IntoCornerRefused`]: a bend in band, or at the two bounds apart;
+    /// a face of `d`'s edge that leaves it to the other side.
+    fn side_of(
+        &self,
+        body: &Body<T>,
+        at: &[Leaving<T>],
+        d: &Leaving<T>,
+        band: Band,
+    ) -> Option<Result<Sign, IntoCornerRefused>> {
+        let n = self.normal;
+        let rise = crate::validate::decide(
+            TiedVertexRead::IntoCornerRise,
+            Margin::of(d.dir.dot(n) * d.extent.length()),
+            band,
+        );
+        if !matches!(rise, Ok(Sign::Zero)) {
+            return None;
+        }
+        let bounds: Vec<&Leaving<T>> = at.iter().filter(|s| self.sides.contains(&s.he)).collect();
+        if bounds.len() != 2 || bounds.iter().any(|b| tied(d, b, band)) {
+            return None;
+        }
+        let (_, _, leaving) = crate::validate::side(body, d.he)?;
+        let inside = crate::validate::wedge_holds_named(
+            &crate::rows::INTO_CORNER,
+            n,
+            self.wedge[0],
+            self.wedge[1],
+            crate::validate::WedgeSide::of(&leaving?),
+            band,
+        );
+        if !matches!(inside, Ok(true)) {
+            return None;
+        }
+        let side = match bend_off(n, self.bend, d, [bounds[0], bounds[1]], band)? {
+            Ok(side) => side,
+            Err(refused) => return Some(Err(refused)),
+        };
+        Some(match self.crossing(body, d, side, band) {
+            Some(through) => Err(IntoCornerRefused::Cross(through)),
+            None => Ok(side),
+        })
+    }
+
+    /// **A face of `d`'s edge that leaves it to the other side of the face
+    /// than `side`**, read at first order: its in-face direction off the
+    /// edge at the vertex, its outward normal there across the way its
+    /// loop runs the edge (the face lies left of its loop), along the
+    /// corner face's normal, levered at `d`'s extent. A face whose normal
+    /// does not read, or whose reading is Zero or undecided, crosses
+    /// nothing here: it leaves the edge in the corner face's tangent
+    /// plane, or near it, and the edge's own bend is all that is read.
+    fn crossing(&self, body: &Body<T>, d: &Leaving<T>, side: Sign, band: Band) -> Option<FaceKey> {
+        let vertex = body.half_edges.get(d.he)?.start;
+        let mate = crate::validate::mate(body, d.he)?;
+        let faces = [(d.he, d.dir), (mate, -d.dir)]
+            .into_iter()
+            .filter_map(|(he, travel)| Some((body.face_of_half_edge(he)?, travel)))
+            .filter(|&(g, _)| g != self.face)
+            .filter_map(|(g, travel)| {
+                let n_g = crate::validate::corner_normal(body, g, vertex, band).ok()??;
+                Some((g, n_g, travel))
+            });
+        crossed_by(self.normal, side, d.extent, faces, band)
+    }
+}
+
+/// **The side `d` bends to off a face whose corner it leaves into, one
+/// order down**: its curvature vector along the face's outward unit
+/// normal `n`, less the face's normal section along `d`'s ray (`bend`),
+/// as the sagitta it makes at the shortest of `d`'s and the corner's
+/// `bounds`' extents from below and their reaches from above, acted on
+/// only where the two agree ([`geom_brep::decide_at_lever`]). `Positive`
+/// away from the face's material, `Negative` into it. `None` where the
+/// face's normal section does not read (a spline face), and where the
+/// bend reads Zero at both bounds: the edge stays within the band of the
+/// face along its arm, lying along it, and no side is read.
+///
+/// # Errors
+///
+/// [`IntoCornerRefused::InBand`]: in band, or the two bounds apart.
+fn bend_off<T: Decide>(
+    n: Vec3<T>,
+    bend: crate::bound_side::FaceBend<T>,
+    d: &Leaving<T>,
+    bounds: [&Leaving<T>; 2],
+    band: Band,
+) -> Option<Result<Sign, IntoCornerRefused>> {
+    let k = d.bend.dot(n) - bend.section(d.dir, n)?;
+    let (below, above) = bounds.iter().fold((d.extent, d.reach), |(lo, hi), b| {
+        (lo.min(b.extent), hi.min(b.reach))
+    });
+    match geom_brep::decide_at_lever(
+        (
+            TiedVertexRead::IntoCornerBend,
+            TiedVertexRead::IntoCornerBendStraddle,
+        ),
+        geom_brep::LeverBounds::Between { below, above },
+        |lever| Margin::sagitta(k, lever),
+        band,
+    )
+    .map(|decided| decided.sign)
+    {
+        Ok(Sign::Zero) => None,
+        Ok(side) => Some(Ok(side)),
+        Err(raised) => Some(Err(IntoCornerRefused::InBand(raised.erased()))),
+    }
+}
+
+/// **The first of `faces` that leaves the edge to the other side of the
+/// corner's face than the edge bends to** (`side`), read at first order:
+/// each face's in-face direction off the edge at the vertex, its outward
+/// normal `n_g` across the way its loop runs the edge (`travel`; the face
+/// lies left of its loop), along the corner face's normal `n`, levered at
+/// the edge's `extent`. A face whose reading is Zero or undecided crosses
+/// nothing here: it leaves the edge in the corner face's tangent plane, or
+/// near it, and the edge's own bend is all that is read.
+fn crossed_by<T: Decide>(
+    n: Vec3<T>,
+    side: Sign,
+    extent: Lever<T>,
+    faces: impl IntoIterator<Item = (FaceKey, Vec3<T>, Vec3<T>)>,
+    band: Band,
+) -> Option<FaceKey> {
+    faces.into_iter().find_map(|(g, n_g, travel)| {
+        let off = crate::validate::decide(
+            TiedVertexRead::IntoCornerOff,
+            Margin::of(n_g.cross(travel).dot(n) * extent.length()),
+            band,
+        );
+        match off {
+            Ok(s @ (Sign::Positive | Sign::Negative)) if s != side => Some(g),
+            _ => None,
+        }
+    })
 }
 
 #[cfg(test)]
@@ -1331,5 +1707,286 @@ mod rows {
         ));
         let alone = read_at_corner(Ok(None), face(), &line, &arc, band()).unwrap();
         assert_eq!(alone.horn(), None);
+    }
+}
+
+/// Rows of an edge into a face's corner ([`bend_off`], [`crossed_by`]):
+/// an edge leaving the vertex along a face's tangent plane, the face a
+/// ball, a hollow or a plane, read in the program's poses (as built,
+/// turned about a generic axis, 100 units out, mirrored across a generic
+/// plane), on non-dyadic directions, at both scalars. Every input is a
+/// direction, a curvature or a length, so the move out reads as built: it
+/// is in the rows to show that no point enters them.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod into_corner_rows {
+    use super::{IntoCornerRefused, Leaving, bend_off, crossed_by};
+    use crate::bound_side::FaceBend;
+    use crate::entity::FaceKey;
+    use geom_core::interval::Interval;
+    use geom_core::{Affine3, Band, Decide, Mat3, Point3, Sign, Tol, Vec3};
+    use slotmap::KeyData;
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// A lever of exactly `length`.
+    fn lever<T: Decide>(length: f64) -> geom_core::Lever<T> {
+        let o = geom_core::Point3::origin();
+        geom_brep::ExtentBall::point(o + Vec3::new(length, 0.0, 0.0).map(T::from_f64)).lever_from(o)
+    }
+
+    /// A pose of the program's: a map of directions, and whether it
+    /// reflects.
+    type Pose = (&'static str, fn(Vec3<f64>) -> Vec3<f64>);
+
+    fn poses() -> [Pose; 4] {
+        fn built(v: Vec3<f64>) -> Vec3<f64> {
+            v
+        }
+        fn turned(v: Vec3<f64>) -> Vec3<f64> {
+            Affine3::rotation_about_axis(
+                Point3::new(0.3, -0.7, 0.1),
+                Vec3::new(0.37, -0.61, 0.7).normalize(),
+                1.1,
+            )
+            .transform_vec(v)
+        }
+        fn out(v: Vec3<f64>) -> Vec3<f64> {
+            Affine3::translation(Vec3::new(100.0, 100.0, 100.0)).transform_vec(v)
+        }
+        fn mirrored(v: Vec3<f64>) -> Vec3<f64> {
+            let m = Vec3::new(0.29, 0.83, -0.47).normalize();
+            v - m * (2.0 * v.dot(m))
+        }
+        [
+            ("as built", built),
+            ("turned", turned),
+            ("100 out", out),
+            ("mirrored", mirrored),
+        ]
+    }
+
+    /// The frame the rows are stated in: the edge's ray `d`, the face's
+    /// outward normal `n`, non-dyadic and square to each other.
+    fn frame() -> (Vec3<f64>, Vec3<f64>) {
+        let d = Vec3::new(0.3, 0.7, 0.1).normalize();
+        let raw = Vec3::new(-0.6, 0.2, 0.9);
+        let n = (raw - d * raw.dot(d)).normalize();
+        (d, n)
+    }
+
+    fn side<T: Decide>(k: u64, dir: Vec3<f64>, bend: Vec3<f64>, extent: f64) -> Leaving<T> {
+        Leaving {
+            he: KeyData::from_ffi(k | 1 << 32).into(),
+            edge: KeyData::from_ffi(k | 1 << 32).into(),
+            plus: true,
+            dir: dir.map(T::from_f64).normalize(),
+            bend: bend.map(T::from_f64),
+            extent: lever(extent),
+            reach: lever(extent),
+            straight: bend.norm() == 0.0,
+        }
+    }
+
+    /// A sphere's jet of `radius` at the vertex, its implicit gradient the
+    /// unit `gradient`: read about an outward normal along it, a ball;
+    /// against it, a hollow ([`FaceBend::ball`], at either scalar).
+    fn sphere<T: Decide>(gradient: Vec3<f64>, radius: f64) -> FaceBend<T> {
+        let k = T::from_f64(1.0 / radius);
+        let z = T::zero();
+        FaceBend::Implicit {
+            gradient: gradient.map(T::from_f64),
+            hessian: Mat3::from_cols(Vec3::new(k, z, z), Vec3::new(z, k, z), Vec3::new(z, z, k)),
+            radius: T::from_f64(radius),
+            round: None,
+        }
+    }
+
+    /// The edge's bend off the face, read in `pose` at the scalar `T`: a
+    /// straight edge `d` (with `bend` its curvature vector) and the
+    /// corner's two sides, all `0.83` long, against `face` whose outward
+    /// normal is `n`.
+    fn read<T: Decide>(
+        pose: fn(Vec3<f64>) -> Vec3<f64>,
+        face: impl Fn(fn(Vec3<f64>) -> Vec3<f64>) -> FaceBend<T>,
+        bend: Vec3<f64>,
+    ) -> Option<Result<Sign, IntoCornerRefused>> {
+        read_beside::<T>(pose, face, bend, 0.83)
+    }
+
+    /// As [`read`], the corner's two sides `sides` long.
+    fn read_beside<T: Decide>(
+        pose: fn(Vec3<f64>) -> Vec3<f64>,
+        face: impl Fn(fn(Vec3<f64>) -> Vec3<f64>) -> FaceBend<T>,
+        bend: Vec3<f64>,
+        sides: f64,
+    ) -> Option<Result<Sign, IntoCornerRefused>> {
+        let (d, n) = frame();
+        let across = n.cross(d);
+        let edge = side::<T>(1, pose(d), pose(bend), 0.83);
+        let a = side::<T>(2, pose(d * 0.5 + across), Vec3::zero(), sides);
+        let b = side::<T>(3, pose(d * 0.5 - across), Vec3::zero(), sides);
+        bend_off(
+            pose(n).map(T::from_f64),
+            face(pose),
+            &edge,
+            [&a, &b],
+            band(),
+        )
+    }
+
+    /// **A straight edge into a hollow's corner bends into the material;
+    /// into a ball's, away from it.** A line leaving the vertex along the
+    /// face's tangent plane, the face a sphere of radius `0.37` whose
+    /// material is outside it (a hollow, the face curving toward its
+    /// outward normal), reads `Negative`; inside it (a ball, curving away
+    /// from it), `Positive`; in every pose, at both scalars. Red if the
+    /// face's normal section is added rather than taken off, or the side
+    /// is read against the normal turned over in a pose.
+    #[test]
+    fn an_edge_into_a_hollow_bends_into_its_material_and_into_a_ball_away() {
+        fn at<T: Decide>(what: &str) {
+            for (pose, map) in poses() {
+                let (_, n) = frame();
+                let hollow = read::<T>(map, |p| sphere(p(-n), 0.37), Vec3::zero());
+                assert_eq!(hollow, Some(Ok(Sign::Negative)), "{what}, {pose}: hollow");
+                let ball = read::<T>(map, |p| sphere(p(n), 0.37), Vec3::zero());
+                assert_eq!(ball, Some(Ok(Sign::Positive)), "{what}, {pose}: ball");
+            }
+        }
+        at::<f64>("f64");
+        at::<Interval>("interval");
+    }
+
+    /// **An edge bending off a plane is read by its own bend.** An arc of
+    /// curvature `2.9` leaving a plane face's corner, its curvature vector
+    /// along the face's outward normal, bends away from the material;
+    /// against it, into it. Red if the edge's own bend is dropped.
+    #[test]
+    fn an_edge_bending_off_a_plane_reads_its_own_bend() {
+        fn at<T: Decide>(what: &str) {
+            for (pose, map) in poses() {
+                let (_, n) = frame();
+                let up = read::<T>(map, |_| FaceBend::Plane, n * 2.9);
+                assert_eq!(up, Some(Ok(Sign::Positive)), "{what}, {pose}: up");
+                let down = read::<T>(map, |_| FaceBend::Plane, n * -2.9);
+                assert_eq!(down, Some(Ok(Sign::Negative)), "{what}, {pose}: down");
+            }
+        }
+        at::<f64>("f64");
+        at::<Interval>("interval");
+    }
+
+    /// **A bend inside the band refuses, naming the contact; none at all
+    /// is no side.** A line along a plane face's corner reads Zero, lies
+    /// along the face, and keeps no fact and refuses nothing (`None`); an
+    /// arc whose sagitta over the corner's `0.83` is at the band's
+    /// midpoint is refused in band; an arc that hugs a hollow, its
+    /// curvature the hollow's to within the band, likewise. Red if an
+    /// in-band bend is read as a side, or a line on a plane is refused.
+    #[test]
+    fn a_bend_inside_the_band_refuses() {
+        fn at<T: Decide>(what: &str) {
+            let mid = 0.5 * (band().zero() + band().escalate());
+            // A sagitta `k·l²/2` at the band's midpoint over `l = 0.83`.
+            let k = 2.0 * mid / (0.83 * 0.83);
+            for (pose, map) in poses() {
+                let (_, n) = frame();
+                let flat = read::<T>(map, |_| FaceBend::Plane, Vec3::zero());
+                assert_eq!(flat, None, "{what}, {pose}: a line on a plane");
+                let faint = read::<T>(map, |_| FaceBend::Plane, n * k);
+                assert!(
+                    matches!(faint, Some(Err(IntoCornerRefused::InBand(_)))),
+                    "{what}, {pose}: {faint:?}"
+                );
+                let hugging = read::<T>(map, |p| sphere(p(-n), 0.37), n * (1.0 / 0.37 + k));
+                assert!(
+                    matches!(hugging, Some(Err(IntoCornerRefused::InBand(_)))),
+                    "{what}, {pose}: {hugging:?}"
+                );
+            }
+        }
+        at::<f64>("f64");
+        at::<Interval>("interval");
+    }
+
+    /// **A bend is levered at the corner's shorter sides.** An arc off a
+    /// plane face whose sagitta at `0.01` is the band's midpoint reads its
+    /// side where the corner's sides are as long as the edge, `0.83`, and
+    /// refuses in band where they are `0.01`: the face is not known to
+    /// run past its corner's sides. Red if the bend is levered at the
+    /// edge's own extent alone.
+    #[test]
+    fn a_bend_is_levered_at_the_corners_shorter_sides() {
+        fn at<T: Decide>(what: &str) {
+            let mid = 0.5 * (band().zero() + band().escalate());
+            let k = 2.0 * mid / (0.01 * 0.01);
+            for (pose, map) in poses() {
+                let (_, n) = frame();
+                assert_eq!(
+                    read_beside::<T>(map, |_| FaceBend::Plane, n * k, 0.83),
+                    Some(Ok(Sign::Positive)),
+                    "{what}, {pose}: long sides"
+                );
+                let short = read_beside::<T>(map, |_| FaceBend::Plane, n * k, 0.01);
+                assert!(
+                    matches!(short, Some(Err(IntoCornerRefused::InBand(_)))),
+                    "{what}, {pose}: short sides, {short:?}"
+                );
+            }
+        }
+        at::<f64>("f64");
+        at::<Interval>("interval");
+    }
+
+    /// **A spline face's corner is not read**: its normal section does
+    /// not read, so the edge keeps no fact and refuses nothing.
+    #[test]
+    fn a_spline_faces_corner_is_not_read() {
+        assert_eq!(read::<f64>(|v| v, |_| FaceBend::Fitted, Vec3::zero()), None);
+    }
+
+    /// **A face of the edge leaving it to the other side crosses the
+    /// corner's face.** The edge bends into the material (`Negative`); a
+    /// face of it whose in-face direction off the edge rises along the
+    /// corner face's normal passes through that face (a finding naming
+    /// it), one whose direction falls does not, and one leaving the edge
+    /// in the corner face's tangent plane is not read as crossing. In
+    /// every pose, at both scalars: under the mirror the face's normal and
+    /// its loop's travel both turn, and so does the corner's normal. Red
+    /// if the face's in-face direction is read off the travel's other
+    /// side.
+    #[test]
+    fn a_face_leaving_the_edge_to_the_other_side_crosses() {
+        fn at<T: Decide>(what: &str) {
+            let g: FaceKey = KeyData::from_ffi(9 | 1 << 32).into();
+            for (pose, map) in poses() {
+                let (d, n) = frame();
+                let across = n.cross(d);
+                // A face along the edge whose loop runs out along `d`: its
+                // in-face direction is `n_g × d`.
+                let reflects = map(n).dot(map(d).cross(map(across))) < 0.0;
+                let v = |x: Vec3<f64>| map(x).map(T::from_f64);
+                let n_g = |x: Vec3<f64>| {
+                    // A mirror turns the image's loops: the in-face
+                    // direction is the image of the one as built.
+                    if reflects { -v(x) } else { v(x) }
+                };
+                let faces = |rise: Vec3<f64>| {
+                    // `n_g × d = rise`: `n_g = d × rise`.
+                    [(g, n_g(d.cross(rise)), v(d))]
+                };
+                let arm = lever::<T>(0.83);
+                let read =
+                    |rise: Vec3<f64>| crossed_by(v(n), Sign::Negative, arm, faces(rise), band());
+                assert_eq!(read(n), Some(g), "{what}, {pose}: rising crosses");
+                assert_eq!(read(-n), None, "{what}, {pose}: falling does not");
+                assert_eq!(read(across), None, "{what}, {pose}: in the plane");
+            }
+        }
+        at::<f64>("f64");
+        at::<Interval>("interval");
     }
 }

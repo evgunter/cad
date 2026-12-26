@@ -169,6 +169,7 @@ pub fn census_finding_solids<T: Real>(
         | E::LoopCrossesItself { .. }
         | E::LoopSelfMeetingUndecided { .. }
         | E::TiedVertexUnread { .. }
+        | E::EdgeIntoCornerUnparted { .. }
         | E::ShellWinding { .. }
         | E::SolidOuterShells { .. }
         | E::ShellRoleUndecided { .. }

@@ -319,6 +319,9 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     "SelfMeetingUnread": ("argued", "non-carriage with its falsifier, beside the declaration "
                           "in crates/topo/src/loop_crossing.rs; the carry is "
                           "work/bind/payload-rungs-behind-struct-payloads.md"),
+    "IntoCornerRefused": ("argued", "non-carriage with its falsifier, beside the declaration "
+                          "in crates/topo/src/tied_vertex.rs; the carry is "
+                          "work/bind/payload-rungs-behind-struct-payloads.md"),
     "TieRefused": ("argued", "non-carriage with its falsifier, beside the declaration "
                    "in crates/topo/src/tied_vertex.rs; the carry is "
                    "work/bind/payload-rungs-behind-struct-payloads.md"),
