@@ -614,7 +614,8 @@ pyo3::create_exception!(
      kernel's door; this door raises ValueError for it first.\n\n\
      From the nominal build: a node does not build, or builds past a \
      question that no reading answers, so there is no build to prove an \
-     interval the same as (`witness_does_not_build`, `node` and `cause`), or the build was stopped (`stopped`).\n\n\
+     interval the same as (`witness_does_not_build`, `node` and \
+     `cause`), or the build was stopped (`stopped`).\n\n\
      `derivation` (`cause`), `seed_is_not_the_analyzed_axis` (`lo`, \
      `hi` and `analyzed`) and `more_than_one_axis_varies` (`varying`) \
      are the kernel's guards on its own derived document, and \
