@@ -31,7 +31,7 @@ fn line<T: StoresFoot>(y: T, lean: f64) -> Curve3<T> {
     let dir = Vec3::new(k(lean.cos()), k(lean.sin()), k(0.0));
     Curve3::Line(geom::Line {
         origin: Point3::new(k(0.0), y, k(0.0)),
-        dir: UnitVec3::squared(dir),
+        dir: UnitVec3::along(dir),
     })
 }
 
@@ -202,7 +202,7 @@ fn a_line_turning_about_a_point_beside_another_crosses_it_elsewhere() {
         let k = T::from_f64;
         Curve3::Line(geom::Line {
             origin: Point3::new(k(x), k(0.0), k(0.0)),
-            dir: UnitVec3::squared(Vec3::new(from_y.sin(), from_y.cos(), k(0.0))),
+            dir: UnitVec3::along(Vec3::new(from_y.sin(), from_y.cos(), k(0.0))),
         })
     }
     let (off_it, sine, w) = (1.0 + 0.5e-9, 1e-2, 1e-3);

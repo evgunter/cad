@@ -153,7 +153,7 @@ pub use reflection::Reflection;
 pub(crate) use rigid_motion::MINT_UNITS;
 pub use rigid_motion::{
     LeastTurn, MotionPart, Negated, OrthoAxis, OrthonormalizeError, RigidMotion, RigidMotionError,
-    TurnError,
+    SwingPlane, TurnError,
 };
 pub use svd::{Svd, Svd2x3, Svd3x4};
 pub use unit_vec::{

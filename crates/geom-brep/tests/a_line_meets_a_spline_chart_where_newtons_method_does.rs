@@ -260,7 +260,7 @@ fn case(seed: u64, asks: impl Fn(usize) -> bool, told: &mut Told) -> Vec<Answer>
         }
         let line = geom::Line {
             origin: jet.point + any_way(&mut rng) * rng.log_uniform(1.0e-10, 1.0e-2),
-            dir: UnitVec3::squared(d),
+            dir: UnitVec3::along(d),
         };
         let eps = [1.0e-6, 1.0e-9, 1.0e-12][rng.below(3)];
         let band = Band::new(eps, 10.0 * eps).unwrap();
