@@ -1,17 +1,32 @@
 //! The parametric heat-sink strip (#91 C5): the tour's first M4-layer
 //! showcase. ONE editor-core recipe document — base extrude, a fin
-//! extrude, a row of the fin — one placement over the index
-//! `k = index(5)`, fin `k` slid `scalar(k)·312.5 mm` (D10
-//! `[repetition]`) — a `Union` folding the base and the fin family into
-//! one body, and a `Fillet` rounding the base's twelve edges on the
-//! unioned part — evaluated three times with the fin count edited
+//! extrude seated on the base and drafted, a row of the fin — one
+//! placement over the index `k = index(5)`, fin `k` slid
+//! `scalar(k)·312.5 mm` (D10 `[repetition]`) — a `Union` folding the
+//! base and the fin family into one body, and a `Fillet` rounding the
+//! base's twelve edges on the unioned part — evaluated three times with the fin count edited
 //! 5 → 7 → 9 by redefining the index's count. Each re-eval feeds the
 //! PRIOR evaluation as the memo, so the caption's recompute counters are
 //! the downstream-only-recompute story: the count edit re-runs the row,
-//! the union and the fillet below it, and the five nodes upstream of the
-//! index — both profiles, both extrudes and the fin's placement on the
-//! base — are reused by content key. Stable names (each fin's names
-//! under its `Member(k)`) survive the edits, counted live.
+//! the union, the fillet and the count of its pieces, and everything
+//! upstream of the index — the base, the one fin, its draft and the
+//! measure of its lean — is reused by content key. Stable names (each
+//! fin's names under its `Member(k)`) survive the edits, counted live.
+//!
+//! # The fin is drafted once, before the row
+//!
+//! A cast fin tapers, so that it leaves its mould. The one fin's four
+//! walls are found by asking which stand parallel to the pull
+//! (`GeomPred::FaceLean`), and a `Draft` leans each by [`DRAFT`] about
+//! the plate's top face. So a fin is its drawn size where it leaves the
+//! plate, however deep its foot goes, and the row repeats the tapered
+//! fin.
+//!
+//! # What the document claims of itself
+//!
+//! Two assertions, re-decided at every evaluation: a fin's wall leans at
+//! least [`LEAST_DRAFT`], and the finished part is one solid, which is
+//! what the fins are sunk for ([`claims_hold`]).
 //!
 //! # Sunk fins, and flush ones ([`flush_fins`], run live)
 //!
@@ -51,19 +66,24 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use pncad::analysis::AssertionVerdict;
+use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::prelude::AuthoredNode;
 use std::collections::BTreeMap;
 
 use pncad::document::{
-    Bodies, BodyRead, CancelToken, Doc, DocEdit, EvalOptions, Evaluation, Formula, LoopProgram,
-    Node, Operand, ProfileProgram, RecipeNodeId, Spell, TargetAxis, VarDecl, VarId, VarName,
-    VarRef, apply, evaluate, parse_formula,
+    AssertionRelation, Bodies, BodyRead, CancelToken, Claim, Doc, DocEdit, EvalOptions, Evaluation,
+    Formula, LoopProgram, MeasurePrimitive, Node, Operand, ProfileProgram, RecipeNodeId, Spell,
+    TargetAxis, ValuePayload, VarDecl, VarId, VarName, VarRef, apply, evaluate, parse_formula,
 };
 // `probe_solids` is the only scene door pinned to the recording scalar
 // (see its note), and it rides the `probe` feature with it.
 #[cfg(feature = "probe")]
 use pncad::geom_core::Probe;
-use pncad::select::{EntityKind, NamePat, SegPat, SegTag, Selector, select};
+use pncad::select::{
+    CapEnd, EntityKind, GeomPred, Lean, LeanSet, NamePat, SegPat, SegTag, Selector, StableName,
+    select, select_where,
+};
 
 use crate::scalar::Scalar;
 
@@ -92,10 +112,13 @@ const BASE: [f64; 3] = [3.0, 1.0, 0.25];
 /// The base fillet's radius, as authored (`R` below is the same value).
 const RADIUS: &str = "31.25 mm";
 const R: f64 = 0.03125;
-/// Per-fin material gain: a 0.1875 × 0.75 footprint standing 0.75 above
-/// the base top. A sunk fin is 0.8125 tall with its bottom 1/16 inside
-/// the base, a flush one 0.75 tall on the top face: the same gain.
-const FIN_GAIN: f64 = 0.1875 * 0.75 * 0.75;
+/// The lean of a fin's walls from the pull.
+const DRAFT: &str = "3 deg";
+/// The least lean the document asks of a fin's walls.
+const LEAST_DRAFT: &str = "2 deg";
+/// A fin's footprint where it leaves the plate, and how far it stands
+/// above the plate's top.
+const FIN: [f64; 3] = [0.1875, 0.75, 0.75];
 
 /// How a fin meets the base.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -116,6 +139,8 @@ pub struct Recipe {
     /// The `Fillet` that rounds the plate's edges on the unioned part:
     /// the document's final body.
     pub solid: RecipeNodeId,
+    /// The assertions: the least draft, and the part one solid.
+    claims: [RecipeNodeId; 2],
 }
 
 fn insert(doc: &mut Doc<ProfileProgram>, node: AuthoredNode, tol: Tol) -> RecipeNodeId {
@@ -167,13 +192,25 @@ pub fn scene_doc(tol: Tol) -> Recipe {
     build_doc(tol, Seat::Sunk)
 }
 
+/// The face `extrude`'s sweep ends on, as `body` carries it.
+fn top_of(ev: &Evaluation<f64>, body: RecipeNodeId, extrude: RecipeNodeId) -> StableName {
+    let top = NamePat::of_kind(EntityKind::Face)
+        .node(extrude)
+        .seg(SegPat::tag(SegTag::Cap).side(CapEnd::End));
+    let mut found = select(ev, body, &Selector::of(top));
+    assert_eq!(found.len(), 1, "an extrude has one top: {found:?}");
+    found.remove(0)
+}
+
 /// Builds the heat sink at five fins. Where a stored selection is
-/// needed — the fillet's edges — it is taken
+/// needed — the fin's walls, the fillet's edges — it is taken
 /// from an evaluation of the document so far: evaluate, select, store.
 fn build_doc(tol: Tol, seat: Seat) -> Recipe {
-    // The base `[0, 3] × [0, 1]`; the fin `[0.25, 0.4375] × [0.125, 0.875]`.
+    // The base `[0, 3] × [0, 1]`; the fin `[0.25, 0.4375] × [0.125, 0.875]`
+    // where it leaves the base.
     let base_loops = vec![LoopProgram::rectangle(1.5, 0.5, 3.0, 1.0).expect("finite sides")];
-    let fin_loops = vec![LoopProgram::rectangle(0.34375, 0.5, 0.1875, 0.75).expect("finite sides")];
+    let fin_loops =
+        vec![LoopProgram::rectangle(0.34375, 0.5, FIN[0], FIN[1]).expect("finite sides")];
     let mut doc: Doc<ProfileProgram> = Doc::empty_derived("heatsink", tol);
     let base_p = insert(
         &mut doc,
@@ -215,8 +252,8 @@ fn build_doc(tol: Tol, seat: Seat) -> Recipe {
         },
         tol,
     );
-    // The fin is drawn on its own `xy`; its copy seated `fin_z` up the
-    // base is the fin the pattern repeats, in the base's space.
+    // The fin is drawn on its own `xy`, and seated `fin_z` up the base, in
+    // the base's space.
     let seated = crate::world::against(
         &doc,
         base,
@@ -225,7 +262,52 @@ fn build_doc(tol: Tol, seat: Seat) -> Recipe {
         tol,
     );
     doc = seated.doc;
-    let fin_e = seated.placement;
+    let seated = seated.placement;
+
+    // The draft: the walls that stand parallel to the way the fin is
+    // pulled, which is the way its tip faces, each leaned about the line
+    // it meets the plate's top face in.
+    let ev = eval(&doc, None, tol);
+    let tip = top_of(&ev, seated, fin_e);
+    let walls = select_where(
+        &ev,
+        seated,
+        &Selector::of(NamePat::of_kind(EntityKind::Face)),
+        &[GeomPred::FaceLean {
+            pull: tip.clone(),
+            leans: LeanSet::of([Lean::Parallel]),
+        }],
+        &doc.var_env::<f64>(),
+        tol,
+    )
+    .expect("a box's walls are far from any lean");
+    assert_eq!(walls.len(), 4, "the fin's walls: {walls:#?}");
+    let wall = walls[0].clone();
+    // GAP (work/selfref/a-face-read-as-a-plane-has-no-constructor.md):
+    // "this face as a plane" is spelled as its whole operand tree.
+    let deck = Operand::Pose(Box::new(PoseDef::Plane {
+        face: Operand::select(base, vec![top_of(&ev, base, base)]),
+    }));
+    let pull = RoleRead::through(deck.clone(), PoseRole::Normal);
+    let fin = insert(
+        &mut doc,
+        Node::draft(seated, walls, deck, pull, pe(DRAFT)),
+        tol,
+    );
+
+    // The least draft, asserted of the part: a wall stands a quarter turn
+    // from the tip, less its lean.
+    let to_tip = measured(
+        &mut doc,
+        &MeasurePrimitive::Angle {
+            a: Operand::select(fin, vec![tip]),
+            b: Operand::select(fin, vec![wall]),
+        },
+        tol,
+    );
+    let lean = Formula::sub(pe("turn/4"), to_tip).expect("two angles");
+    let drafted = claim(&mut doc, lean, AssertionRelation::AtLeast, LEAST_DRAFT, tol);
+
     // One fin per value of `k = index(5)`, fin `k` slid
     // `scalar(k)·312.5 mm` along the base's x.
     let k = VarName::new("k").expect("an index name");
@@ -238,13 +320,13 @@ fn build_doc(tol: Tol, seat: Seat) -> Recipe {
     .doc;
     let fins = doc.var_named("k").expect("the index just declared");
     let space = doc
-        .node_space(fin_e)
-        .expect("the seated fin is in the base's space");
+        .node_space(fin)
+        .expect("the drafted fin is in the base's space");
     let group = insert(
         &mut doc,
         pncad::pattern::linear_pattern(
             &k,
-            BodyRead::plain(Operand::Node(fin_e)),
+            BodyRead::plain(Operand::Node(fin)),
             Operand::Var(space),
             &[(
                 pncad::pattern::RowDirection::Axis(TargetAxis::X),
@@ -286,12 +368,70 @@ fn build_doc(tol: Tol, seat: Seat) -> Recipe {
     );
     assert_eq!(edges.len(), 12, "the plate's edges: {edges:#?}");
     let solid = insert(&mut doc, Node::fillet(union, pe(RADIUS), edges), tol);
+    let pieces = measured(
+        &mut doc,
+        &MeasurePrimitive::Solids {
+            of: Operand::Node(solid),
+        },
+        tol,
+    );
+    let one_piece = claim(&mut doc, pieces, AssertionRelation::Equal, "1", tol);
     Recipe {
         doc,
         group,
         fins,
         solid,
+        claims: [drafted, one_piece],
     }
+}
+
+/// `primitive` measured in the document, read back as the value it
+/// defines.
+fn measured(
+    doc: &mut Doc<ProfileProgram>,
+    primitive: &MeasurePrimitive<Operand>,
+    tol: Tol,
+) -> Formula {
+    let dim = primitive.dim();
+    let measure = insert(doc, Node::measure(primitive), tol);
+    let value = doc.output(measure, 0).expect("a measure defines its value");
+    Formula::var(value, dim)
+}
+
+/// The assertion that `value` stands in `relation` to `bound`.
+fn claim(
+    doc: &mut Doc<ProfileProgram>,
+    value: Formula,
+    relation: AssertionRelation,
+    bound: &str,
+    tol: Tol,
+) -> RecipeNodeId {
+    let bound = pe(bound);
+    let claim = Claim::Value {
+        value,
+        bound,
+        relation,
+    };
+    insert(doc, Node::Assertion(claim), tol)
+}
+
+/// The document's own two claims, held at this evaluation: the wall's
+/// lean, measured, is [`DRAFT`], and the part is one solid. Answers the
+/// lean.
+fn claims_hold(r: &Recipe, ev: &Evaluation<f64>) -> f64 {
+    let [lean, pieces] =
+        r.claims.map(
+            |at| match &ev.value(at).expect("the assertion evaluated").payload {
+                ValuePayload::Assertion(AssertionVerdict::Holds { measured, .. }) => *measured,
+                other => panic!("the document's claim holds, got {other:?}"),
+            },
+        );
+    assert!(
+        (lean - 3f64.to_radians()).abs() < 1e-12,
+        "a fin's wall leans {lean} rad, and it was drafted by {DRAFT}"
+    );
+    assert_eq!(pieces, 1.0, "the part is one solid");
+    lean
 }
 
 /// The document's OWN final body, read back, gated on the exact
@@ -325,7 +465,16 @@ pub fn solidify<S: Scalar>(
 
 /// The rounded plate's closed form plus `n` fins.
 fn volume(n: usize) -> f64 {
-    crate::oracles::rounded_box_volume(BASE, R) + n as f64 * FIN_GAIN
+    crate::oracles::rounded_box_volume(BASE, R) + n as f64 * fin_gain()
+}
+
+/// What one fin adds: its section `s` above the plate's top is its
+/// footprint less `s·tan 3°` at each side, `(w − 2ts)(d − 2ts)`,
+/// integrated over its height. The part of a sunk fin below the top is
+/// inside the plate, so a sunk fin and a flush one add the same.
+fn fin_gain() -> f64 {
+    let ([w, d, h], t) = (FIN, 3f64.to_radians().tan());
+    w * d * h - t * (w + d) * h * h + 4.0 / 3.0 * t * t * h * h * h
 }
 
 /// The recipe evaluated + solidified at every fin count the tour
@@ -391,6 +540,7 @@ fn flush_fins(tol: Tol) {
     let flush = build_doc(tol, Seat::Flush);
     let ev5 = eval(&flush.doc, None, tol);
     solidify(&flush, &ev5, 5, tol);
+    claims_hold(&flush, &ev5);
     println!(
         "   flush fins, 5 Rest contacts: the union glues them and builds, volume {} (gated 1e-9)",
         volume(5)
@@ -400,6 +550,7 @@ fn flush_fins(tol: Tol) {
     let ev7 = eval(&doc7, Some(&ev5), tol);
     let edited = Recipe { doc: doc7, ..flush };
     solidify(&edited, &ev7, 7, tol);
+    claims_hold(&edited, &ev7);
     println!(
         "   flush fins, count edited 5 -> 7: the union glues the two new feet and \
          builds, volume {} (one edit; recomputed {}, reused {}; the union keeps its id)",
@@ -433,16 +584,18 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             "count edit -> {n}: recomputed {} node(s), reused {} (downstream-only recompute)",
             ev.recomputed, ev.reused
         );
-        // The fin family, the union that consumes it and the fillet on
-        // the union re-run; both profiles, both extrudes and the fin's
-        // placement read no index and reuse by content key.
+        // The fin family, the union that consumes it, the fillet on the
+        // union and the count of its solids with its assertion re-run; the
+        // base, the one fin, its draft and the lean read no index and
+        // reuse by content key.
         assert_eq!(
-            ev.recomputed, 3,
-            "a count edit re-runs exactly the fin group, the union and the fillet below it"
+            ev.recomputed, 5,
+            "a count edit re-runs exactly the fin group, the union, the fillet and the \
+             claim that it is one solid"
         );
         assert_eq!(
             ev.reused,
-            doc.ids().len() - 3,
+            doc.ids().len() - 5,
             "everything upstream reuses by content key"
         );
         evs.push((n, ev, caption));
@@ -474,13 +627,15 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     flush_fins(tol);
 
     let recipe_ops = "ONE recipe doc: Profile -> Extrude (base), Profile -> Extrude (fin) -> \
-         Place over k = index(n) (a row) -> Union -> Fillet (the base's edges); count edited \
-         by redefining the index";
+         Place on the base -> Draft (the walls parallel to the pull, about the base's top) -> \
+         Place over k = index(n) (a row) -> Union -> Fillet (the base's edges); Measure + \
+         Assertion (a wall's lean; one solid); count edited by redefining the index";
     let colors = [[0.45, 0.62, 0.62], [0.38, 0.58, 0.68], [0.32, 0.54, 0.74]];
     evs.into_iter()
         .zip(colors)
         .map(|((n, ev, recompute_story), color)| {
             let body = solidify(&r, &ev, n, tol);
+            let lean = claims_hold(&r, &ev).to_degrees();
             let name: &'static str = match n {
                 5 => "heatsink5",
                 7 => "heatsink7",
@@ -501,8 +656,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 ops: recipe_ops,
                 delta: 1e-2,
                 note: Some(format!(
-                    "{recompute_story}; fins sunk 1/16 into a base rounded at r = 1/32 \
-                     after the union (volume {} = the rounded plate's closed form + {n} fins, \
+                    "{recompute_story}; the one fin drafted before the row, its walls \
+                     measured at {lean:.3} deg to the pull and asserted at least \
+                     {LEAST_DRAFT}, and the part asserted one solid; fins sunk 1/16 into \
+                     a base rounded at r = 1/32 after the union (volume {} = the rounded plate's closed form + {n} fins, \
                      gated 1e-9); flush fins build too, and a count edit's new feet glue \
                      on their decided zero",
                     volume(n)

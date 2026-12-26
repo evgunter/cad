@@ -22,6 +22,7 @@ from typing import ClassVar
 from pncad import (
     ArcSide,
     ArcSweep,
+    AssertionRelation,
     Bulge,
     Center,
     Cmp,
@@ -36,6 +37,8 @@ from pncad import (
     Formula,
     Frame,
     GeomPred,
+    Lean,
+    MeasurePrimitive,
     NamePat,
     LoftMatch,
     Node,
@@ -235,33 +238,127 @@ class TestProjectbox(unittest.TestCase):
 
 
 class TestHeatsink(unittest.TestCase):
-    """Tour scenes `heatsink5/7/9`, still YES* — the FUSED body.
+    """Tour scenes `heatsink5/7/9` (demos/tour/src/heatsink.rs): one
+    fin seated on the plate and drafted about the plate's top face, a
+    row of it under the document's `fins`, the row fused into the plate,
+    and the plate's twelve edges rounded on the finished part. The
+    document claims a least draft and one solid, and both hold at every
+    count."""
 
-    The scene's whole body is the fins unioned INTO a base, and that
-    last step is the residual G8 names: fusing an N-solid group into a
-    base needs a multi-solid boolean operand the kernel does not have
-    (`combine` takes two SINGLE-SOLID operands). So the fused body is
-    still reproduced here by hand-authoring each fin, one union apiece.
+    R = 0.03125
+    DRAFT = 3
 
-    What is no longer hand-authored is the fin family itself —
-    `TestHeatsinkFins` below says it as ONE node with a
-    parameter-driven count, which is the structural half of the scene.
-    """
-
-    def build(self, fins):
+    def build(self):
         doc = Doc()
-        root = body = slab(doc, (0, 3), (0, 1), (0, 0.25))
-        for i in range(fins):
-            dx = i * 0.3125
-            fin = slab(doc, (0.25 + dx, 0.4375 + dx), (0.125, 0.875), (0.1875, 1.0), on=root)
-            body = doc.insert(Node.union([body, fin]))
-        return volume_of(doc, body)
+        base = slab(doc, (0, 3), (0, 1), (0, 0.25))
+        fin = slab(doc, (0.25, 0.4375), (0.125, 0.875), (0.1875, 1.0), on=base)
+
+        ev = evaluate(doc)
+        faces = NamePat.of_kind(EntityKind.Face)
+        top = Selector.of(faces.seg(SegPat.tag(SegTag.Cap).side(CapEnd.End)))
+        (tip,) = ev.select(fin, top)
+        (deck,) = ev.select(base, top)
+        walls = ev.select_where(fin, Selector.of(faces), [GeomPred.face_lean(tip, Lean.Parallel)])
+        self.assertEqual(len(walls), 4)
+        plane = PoseDef.plane(base, deck)
+        fin = doc.insert(Node.draft(fin, walls, plane, RoleRead(plane, "normal"), self.DRAFT * deg))
+
+        (to_tip,) = doc.measure([MeasurePrimitive.angle((fin, tip), (fin, walls[0]))]).outputs
+        doc.apply(DocEdit.rename_var(to_tip, VarName("to_tip")))
+        lean = doc.insert(
+            Node.assertion(
+                doc.parse_formula("turn/4 - to_tip"),
+                AssertionRelation.AtLeast,
+                Formula.angle_in(2, deg),
+            )
+        )
+
+        doc.apply(DocEdit.declare_var(VarName("fins"), FreeVar.count(5)))
+        row = doc.linear_pattern(
+            doc.parse_formula("fins"), fin, doc.space(fin), [("x", Formula.length_in(0.3125, m))]
+        )
+        fused = doc.insert(Node.union([base, row.less()]))
+        edges = evaluate(doc).select(
+            fused,
+            Selector.of(
+                NamePat.of_kind(EntityKind.Edge).seg(
+                    SegPat.tag(SegTag.From).of([NamePat.any().node(base)])
+                )
+            ),
+        )
+        self.assertEqual(len(edges), 12)
+        part = doc.insert(Node.fillet(fused, Formula.length_in(self.R, m), edges))
+
+        (pieces,) = doc.measure([MeasurePrimitive.solids(part)]).outputs
+        one = doc.insert(Node.assertion(pieces, AssertionRelation.Equal, Formula.count(1)))
+        return doc, part, lean, one
+
+    def volume(self, fins):
+        """The rounded plate (the Steiner form of its core box), and
+        each fin's section `s` above the plate, `(w - 2ts)(d - 2ts)`,
+        over its height."""
+        r, t = self.R, math.tan(math.radians(self.DRAFT))
+        x, y, z = (side - 2 * r for side in (3, 1, 0.25))
+        plate = (
+            x * y * z
+            + 2 * r * (x * y + y * z + z * x)
+            + math.pi * r**2 * (x + y + z)
+            + 4 / 3 * math.pi * r**3
+        )
+        w, d, h = 0.1875, 0.75, 0.75
+        return plate + fins * (w * d * h - t * (w + d) * h**2 + 4 / 3 * t**2 * h**3)
 
     def test_each_fin_count_matches_the_scene_oracle(self):
+        doc, part, lean, one = self.build()
         for fins in (5, 7, 9):
             with self.subTest(fins=fins):
+                doc.apply(DocEdit.set_var_value(VarName("fins"), FreeValue.count(fins)))
+                self.assertAlmostEqual(volume_of(doc, part), self.volume(fins), delta=1e-9)
+                ev = evaluate(doc)
+                leans = ev.value(lean).assertion()
+                self.assertTrue(leans.holds)
+                self.assertAlmostEqual(leans.measured, math.radians(self.DRAFT), delta=1e-12)
+                self.assertTrue(ev.value(one).assertion().holds)
+
+
+class TestImpeller(unittest.TestCase):
+    """Tour scenes `impeller6/8/12` (demos/tour/src/impeller.rs): a
+    round hub, and one blade rung about the hub's axis, the count and
+    the step both reading `blades`. The ring turns about the axis of the
+    hub's wall."""
+
+    R, H = 1.0, 0.75
+    ROOT, TIP, HALF, Z = 0.85, 2.4, 0.11, (0.15, 0.6)
+
+    def build(self):
+        doc = Doc()
+        doc.apply(DocEdit.declare_var(VarName("blades"), FreeVar.count(6)))
+        hub = rod(doc, 0, 0, self.R, (0, self.H))
+        blade = slab(doc, (self.ROOT, self.TIP), (-self.HALF, self.HALF), self.Z, on=hub)
+        wall = evaluate(doc).select_where(
+            hub,
+            Selector.of(NamePat.of_kind(EntityKind.Face)),
+            [GeomPred.surface_kind(SurfaceKind.Cylinder)],
+        )[0]
+        ring = doc.bolt_circle(
+            doc.parse_formula("blades"), blade, doc.space(hub), PoseDef.axis(hub, wall)
+        )
+        return doc, doc.insert(Node.union([hub, ring.less()]))
+
+    def test_each_blade_count_matches_the_scene_oracle(self):
+        """The hub's cylinder, and the strip each blade adds from the
+        hub's circle out to its tip."""
+        doc, solid = self.build()
+        r, t = self.R, self.HALF
+        in_the_hub = t * math.sqrt(r * r - t * t) + r * r * math.asin(t / r)
+        blade = (2 * t * self.TIP - in_the_hub) * (self.Z[1] - self.Z[0])
+        for blades in (6, 8, 12):
+            with self.subTest(blades=blades):
+                doc.apply(DocEdit.set_var_value(VarName("blades"), FreeValue.count(blades)))
                 self.assertAlmostEqual(
-                    self.build(fins), 0.75 + fins * 0.10546875, delta=1e-12
+                    volume_of(doc, solid),
+                    math.pi * r * r * self.H + blades * blade,
+                    delta=1e-9,
                 )
 
 
@@ -271,11 +368,10 @@ class TestHeatsinkFins(unittest.TestCase):
 
     ONE row carries the whole fin family — a placement under the index
     `k = index(fins)`, `fins` the document parameter — fused by one
-    union, and 5 -> 7 -> 9 is ONE `define_var` edit each. That is what
-    G8 said could not be said: no pattern, no structural-param edit.
+    union, and 5 -> 7 -> 9 is ONE `define_var` edit each.
 
-    The BASE deliberately stays out, so this document says exactly what
-    the row buys and no more.
+    The BASE and the draft deliberately stay out, so this document says
+    exactly what the row buys and no more.
     """
 
     #: `heat_sink`'s own constants: footprint 0.1875 x 0.75, extruded
