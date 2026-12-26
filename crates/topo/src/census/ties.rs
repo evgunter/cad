@@ -50,8 +50,8 @@ impl<T: geom_core::Real> Default for SelfTies<T> {
 ///   whole link for one material ([`super::sweep_self_touch_points`]),
 ///   the reading the discovery direction makes at a self-touch, and a
 ///   point whose sides cross or do not read refuses there. Two edges that
-///   leave the two vertices along one ray and are decided apart one order
-///   down are kept as a tie of the point ([`crate::tied_vertex::ties_across`]);
+///   leave two such vertices, tied or on one key, along one ray and are
+///   decided apart one order down are kept as a tie of the point ([`crate::tied_vertex::ties_across`]);
 ///   one that does not decide is not kept, and refuses nothing here.
 /// - **Two line edges** a record ties, whose ends are one vertex, one
 ///   point key or two vertices a record ties, at both ends, are one
