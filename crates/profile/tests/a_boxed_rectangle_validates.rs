@@ -224,6 +224,7 @@ fn far_from_the_origin_an_adjacent_pairs_shared_vertex_decides_at_f64() {
 fn every_row_shows_the_differences_it_lists() {
     super::common::every_plane_row!(
         KNOWN,
+        include_str!("a_boxed_rectangle_validates.rs"),
         a_rectangle_with_a_boxed_width_validates_at_sym_interval,
         a_cornered_rectangle_with_a_boxed_width_validates_at_interval,
         a_pen_rectangle_turned_by_a_rounded_quarter_cannot_order_its_start,

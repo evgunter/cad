@@ -25,7 +25,7 @@ is within the zero of the other's line; else the angle decides, and it reads a
 crossing.
 
 **A leg folded back so that its far end is within the zero of the one before it
-is said**: that end is in the meeting's `joined`
+is said**: that end is in the meeting's `took_in`
 (`a_line_folded_back_along_its_neighbour_is_not_the_joint_alone`). What is not
 said is a run that stops short of either's end, two legs that lie within ε for a
 while and then part.
@@ -34,7 +34,7 @@ while and then part.
 cusp, on circles that nearly touch from inside, run within ε of each other for
 0.03 to 0.33 m and cross in it. `seg` reads the crossing at its place. The pose
 offers that crossing beside the joint, and the pair refuses, or its meeting names
-the crossing in `joined`
+the crossing in `took_in`
 (`crates/geom-brep/src/curve_pair/pose.rs`, "A root at a found meeting"). A caller
 excuses a shared vertex only where its meeting took in nothing.
 
@@ -42,7 +42,7 @@ excuses a shared vertex only where its meeting took in nothing.
 
 The pose: two legs leave a shared vertex, lie within ε of each other for a decided
 length, and part on the same side. There is a sliver and no crossing. **A pass that
-excuses the vertex where `joined` is empty accepts that pair** (PR 10614, for an
+excuses the vertex where `took_in` is empty accepts that pair** (PR 10614, for an
 ellipse arc's pairs), and nothing in the meeting tells it that there was a run.
 
 **`profile::seg` accepts most of them as well, on lines and circles, and not all.**
@@ -61,9 +61,9 @@ by neither (the leg's height over its neighbour at 4,000 places):
   from it, less than ε deep and within ε of the joint's tangent, which the band does
   not tell from the joint. `seg` excuses 8 of those and refuses 19. Eight more are a
   line and an arc of 200 m or more in radius, whose lens is within the rounding of
-  the radius. No other crosses by more than 1e-13 m. Before `joined` some 3,100
+  the radius. No other crosses by more than 1e-13 m. Before `took_in` some 3,100
   crossed further off than that tangent allows.
-- The other way, 20 that `seg` excuses, and that the instance did before `joined`,
+- The other way, 20 that `seg` excuses, and that the instance did before `took_in`,
   name more now: 19 legs that lie within ε of the neighbour's carrier all along,
   and one leg with a crossing 2e-6 m from the joint.
 

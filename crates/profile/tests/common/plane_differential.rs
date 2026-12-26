@@ -921,3 +921,18 @@ pub fn still_there(known: Known, case: &'static str, run: fn()) {
         assert_eq!(shown, listed, "{case}: shown against listed");
     }
 }
+
+/// **Asserts that `named` is every test in `source`** but the one that asks, so that
+/// a new row is compared in full too. A test is a `#[test]` and the next `fn`.
+pub fn names_every_test(source: &str, named: &[&str]) {
+    let tests = source.split("#[test]\n").skip(1).filter_map(|after| {
+        let (_, from) = after.split_once("fn ")?;
+        from.split_once('(').map(|(name, _)| name)
+    });
+    let missing: Vec<_> = tests
+        .filter(|&name| {
+            name != "every_row_shows_the_differences_it_lists" && !named.contains(&name)
+        })
+        .collect();
+    assert!(missing.is_empty(), "not in the list of rows: {missing:?}");
+}

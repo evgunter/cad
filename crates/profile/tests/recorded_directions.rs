@@ -2363,6 +2363,7 @@ fn an_endpoint_free_legs_radials_are_its_tangents_turned() {
 fn every_row_shows_the_differences_it_lists() {
     super::common::every_plane_row!(
         KNOWN,
+        include_str!("recorded_directions.rs"),
         a_circles_radials_are_exactly_plus_and_minus_x_over_a_box,
         a_reversed_loop_swaps_its_radials_and_negates_its_directors,
         a_rectangles_directors_are_the_axes_over_a_box,

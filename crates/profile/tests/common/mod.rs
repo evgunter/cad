@@ -1847,9 +1847,11 @@ pub fn close(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-9
 }
 
-/// [`plane_differential::still_there`] on every row named.
+/// [`plane_differential::still_there`] on every row named, which are every test of
+/// the file `$source` is the text of.
 macro_rules! every_plane_row {
-    ($known:expr, $($row:ident),* $(,)?) => {
+    ($known:expr, $source:expr, $($row:ident),* $(,)?) => {
+        $crate::common::plane_differential::names_every_test($source, &[$(stringify!($row)),*]);
         $($crate::common::plane_differential::still_there($known, stringify!($row), $row);)*
     };
 }

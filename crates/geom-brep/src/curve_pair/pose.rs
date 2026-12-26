@@ -964,8 +964,11 @@
 //! from it, as a corner known only to a box is on both curves. Where neither is
 //! nearest both are offered, and the pair refuses (`MeetRead::PairGap`).
 //!
-//! **A pair read as in one plane ([`Coplanarity::Read`]) is offered no touch.**
-//! Its readers take a meeting as a point, and excuse none.
+//! **All of this is of a pair given in one plane.** One read as in one plane
+//! ([`Coplanarity::Read`]) has its roots by the reflection of the found one, and is
+//! offered no touch: its readers take a meeting as a point, and excuse none. Two
+//! lines are the one arm that the two share. They cross once, so a found end is
+//! that crossing, and nothing is offered beside it.
 //!
 //! # A root past a span's end
 //!
@@ -2980,10 +2983,7 @@ fn line_beside_conic<T: geom::StoresFoot>(
     }
     let (harmonic, crossed) = match owed(&range, known, |c| c.tb, touches) {
         Owed::Across if planes == Coplanarity::Read => return Ok(Pose::Generic(Vec::new())),
-        Owed::Touch(_) if planes == Coplanarity::Read || range.rootless(k.speed_hi()) => {
-            return Ok(Pose::Generic(Vec::new()));
-        }
-        Owed::Touch(at) => (Harmonic::Cross(vec![at]), Root::Unread),
+        Owed::Touch(at) => (range.touch_offered(at, k.speed_hi(), planes), Root::Unread),
         Owed::Both => (all_roots(k, &range, band)?, Root::Crossing),
         Owed::Other(j) if planes == Coplanarity::Read && reflected(k, &range, j, e, band) => {
             (Harmonic::Cross(vec![range.mirror(j.tb)]), Root::Unread)
@@ -3936,10 +3936,7 @@ fn coplanar_circles<T: Decide>(
             && (planes == Coplanarity::Read || range.rootless(ra + rb) || one_with(at, ahead))
     };
     let (harmonic, crossed) = match owed(&range, known, |c| c.ta, touches) {
-        Owed::Touch(_) if planes == Coplanarity::Read || range.rootless(ra + rb) => {
-            return Ok(Pose::Generic(Vec::new()));
-        }
-        Owed::Touch(at) => (Harmonic::Cross(vec![at]), Root::Unread),
+        Owed::Touch(at) => (range.touch_offered(at, ra + rb, planes), Root::Unread),
         Owed::Both => (all_roots(ka, &range, band)?, Root::Crossing),
         Owed::Across if planes == Coplanarity::Read => return Ok(Pose::Generic(Vec::new())),
         Owed::Other(j) if planes == Coplanarity::Read => {
@@ -4049,19 +4046,21 @@ fn subdivided<T: Decide>(
     })
 }
 
-/// **How far `to` stands off the nearer of the two conics' tangents at
-/// `from`**, for two conics given in one plane (module docs, "A root at a found meeting").
+/// **How far the flatter of the two conics runs off its tangent from `from` to
+/// `to`**, for two conics given in one plane (module docs, "A root at a found
+/// meeting").
 fn rise<T: Decide>(
     (ka, kb): (&dyn Conic<T>, &dyn Conic<T>),
     from: &Candidate<T>,
     to: &Candidate<T>,
 ) -> T {
-    // Along the tangent's normal in the plane that holds both.
-    let off = |run: Vec3<T>| {
-        let up = ka.axis().cross(run).normalize();
-        (to.point - from.point).dot(up).abs()
+    // Along the tangent's normal in the plane that holds both. Each by its own two
+    // points: the first's alone are off both tangents by the first's own bend.
+    let off = |k: &dyn Conic<T>, at: T, to: T| {
+        let up = ka.axis().cross(k.derivative_at(at)).normalize();
+        (k.point_at(to) - k.point_at(at)).dot(up).abs()
     };
-    off(ka.derivative_at(from.ta)).min(off(kb.derivative_at(from.tb)))
+    off(ka, from.ta, to.ta).min(off(kb, from.tb, to.tb))
 }
 
 /// **The two crossings of a touch that is none**: where the first conic passes
@@ -4486,6 +4485,14 @@ impl<T: Decide> Range<T> {
             })
         };
         below(self.hi) || below(T::zero() - self.lo)
+    }
+
+    /// **The touch at `at` as it is offered beside a found meeting** (module docs,
+    /// "A root at a found meeting"): the extreme, and nothing in space or where the
+    /// two have no root but their rounding's.
+    fn touch_offered(&self, at: T, size: T, planes: Coplanarity) -> Harmonic<T> {
+        let none = planes == Coplanarity::Read || self.rootless(size);
+        Harmonic::Cross(if none { Vec::new() } else { vec![at] })
     }
 
     /// The reflection of `theta` across the extremes: the one root where

@@ -497,6 +497,15 @@ it, and answers where they meet.
   far end, or a place where the curves cross or come nearest
   (`Meetings::took_in`). So a reader that excuses a meeting, as the vertex
   that two edges share, sees where it would excuse a fold or a crossing.
+  What cannot be told from the meeting is the meeting: a place within the
+  band of its point, a touch, and a crossing of two curves that pass each
+  other by no more than they are stored to.
+  *Not yet*: it does not say how far its stretch runs, so a sliver between
+  two edges beside their vertex is excused
+  ([row](../../work/ovoid/a-meeting-does-not-say-how-far-its-stretch-runs.md));
+  and at a fine tolerance a shallow corner's own crossing is stored past the
+  band of it, and is named or refused
+  ([row](../../work/ovoid/a-shallow-corner-is-past-the-band-of-its-own-root-at-a-fine-tolerance.md)).
 - **A touch is an arc and not a point.** Two curves that touch stay
   within the band for a while. The answer gives a point and the arc.
   Whether the curves cross there, and on which side of each the other

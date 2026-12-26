@@ -1246,6 +1246,130 @@ fn a_found_end_is_the_crossing_of_two_lines() {
     }
 }
 
+/// **The reader in space owes a corner of two lines no second crossing either**
+/// ([`meet`]): the corner is a box, and the crossing solved from the lines' starts is
+/// a wider one round it.
+///
+/// Red where the crossing is offered.
+#[test]
+fn a_boxed_corner_of_two_lines_is_one_meeting_in_space() {
+    let [zero, one] = [0.0, 1.0].map(Interval::from_f64);
+    let width = Interval::from_bounds(1.0 - WIDE, 1.0 + WIDE);
+    let at = |x, y| Point3::new(x, y, zero);
+    let (start, corner, foot) = (at(width, one), at(zero, one), at(zero, zero));
+    let [roof, wall] =
+        [(start, corner), (corner, foot)].map(|(a, b)| Curve3::Line(geom::Line::chord(a, b).0));
+    let roof = Span::new(&roof, (zero, width))
+        .joined(SpanEnd::Start, start, band())
+        .joined(SpanEnd::Stop, corner, band());
+    let wall = Span::new(&wall, (zero, one))
+        .joined(SpanEnd::Start, corner, band())
+        .joined(SpanEnd::Stop, foot, band());
+    for (label, met, ends) in [
+        (
+            "roof first",
+            meet(&roof, &wall, band()),
+            [SpanEnd::Stop, SpanEnd::Start],
+        ),
+        (
+            "wall first",
+            meet(&wall, &roof, band()),
+            [SpanEnd::Start, SpanEnd::Stop],
+        ),
+    ] {
+        let met = met.unwrap_or_else(|e| panic!("{label}: {:?}", e.fault));
+        assert!(
+            matches!(&met.points[..], [m] if ends_at(m, ends)),
+            "{label}: {met:?}"
+        );
+    }
+}
+
+/// The two arcs from `corner` in space, each its far end, its centre and its radius
+/// and sweep, read by [`meet`] in both orders: whether each says the corner alone.
+fn corner_alone_in_space<T: StoresFoot>(
+    zero: f64,
+    corner: [f64; 2],
+    arcs: [([f64; 2], [f64; 2], (f64, f64)); 2],
+) -> [bool; 2] {
+    let band = Band::new(zero, 10.0 * zero).unwrap();
+    let i = T::from_f64;
+    let at = |[x, y]: [f64; 2]| Point3::new(i(x), i(y), i(0.0));
+    let circles = arcs.map(|(_, centre, (r, sweep))| {
+        let up = Vec3::new(i(0.0), i(0.0), i(f64::signum(sweep)));
+        let on = Frame::new(at(centre), up, at(corner) - at(centre));
+        Curve3::Circle(geom::Circle::new(on, Size::fixture(i(r))))
+    });
+    let span = |k: usize| {
+        let (stop, _, (_, sweep)) = arcs[k];
+        Span::new(&circles[k], (i(0.0), i(sweep.abs())))
+            .joined(SpanEnd::Start, at(corner), band)
+            .joined(SpanEnd::Stop, at(stop), band)
+    };
+    let at_starts = |m: &Meeting<T>| {
+        matches!(
+            (m.on_a, m.on_b),
+            (Hit::End(SpanEnd::Start), Hit::End(SpanEnd::Start))
+        )
+    };
+    [(0, 1), (1, 0)].map(|(k, l)| {
+        meet(&span(k), &span(l), band).is_ok_and(|met| {
+            met.took_in.is_empty() && matches!(&met.points[..], [m] if at_starts(m))
+        })
+    })
+}
+
+/// **The reader in space takes a corner of two arcs that nearly touch as one
+/// meeting**, a box's too: an extreme within the zero is owed nothing beside a found
+/// end there ([`Coplanarity::Read`]), wherever the roots are. Its readers take a
+/// meeting as a point, and excuse none.
+///
+/// Red where the touch is read in space as it is in one plane.
+#[test]
+fn a_corner_of_two_arcs_that_nearly_touch_is_one_meeting_in_space() {
+    let coarse = (
+        1e-6,
+        [-0.15338079159765372, 0.13388637608468823],
+        [
+            (
+                [-0.2321459570070806, 0.2109030051919189],
+                [-0.7369659508821919, -0.38416311327266894],
+                (0.7803505055810359, 0.14128648675166455),
+            ),
+            (
+                [-0.381292043351005, 0.3106037490897449],
+                [-0.7390123401256257, -0.3860723208445628],
+                (0.7831483621534524, 0.3703659455844166),
+            ),
+        ],
+    );
+    let fine = (
+        1.37e-12,
+        [0.04355851880683104, 0.5634015109741726],
+        [
+            (
+                [-0.3064579681083172, 0.31028127096228664],
+                [0.3138349371446192, -0.17890143936210656],
+                (0.7899765897717776, 0.5538406682101081),
+            ),
+            (
+                [0.08769346244358323, 0.5780153630497236],
+                [0.31383493315377664, -0.17890142847748325],
+                (0.7899765781786258, -0.05886021877907054),
+            ),
+        ],
+    );
+    for (zero, corner, arcs) in [coarse, fine] {
+        let points = corner_alone_in_space::<f64>(zero, corner, arcs);
+        let boxes = corner_alone_in_space::<Interval>(zero, corner, arcs);
+        assert_eq!(
+            (points, boxes),
+            ([true; 2], [true; 2]),
+            "a zero of {zero:e}"
+        );
+    }
+}
+
 /// Whether `m` is at these ends of the two spans.
 fn ends_at(m: &Meeting<Interval>, [on_a, on_b]: [SpanEnd; 2]) -> bool {
     matches!((m.on_a, m.on_b), (Hit::End(a), Hit::End(b)) if a == on_a && b == on_b)
@@ -1774,6 +1898,90 @@ fn a_two_leg_loop_that_crosses_beside_each_vertex_is_not_its_vertices_alone() {
             let said = lanes_excuse(legs, &vertices);
             let right = said.iter().all(|s| s.1 == sound);
             assert!(right || (sound && !all), "{label}: {said:?}");
+        }
+    }
+}
+
+/// **What a stretch took in is told with the meeting that took it**, by its index
+/// among the answer's meetings, and where its holder has it: each vertex of an arc
+/// and its chord has the crossing beside it, on a record off the origin too.
+///
+/// Red where every index is the first's, and where the places are left in the
+/// pair's own coordinates.
+#[test]
+fn what_a_stretch_took_in_is_told_with_its_meeting_and_in_its_holders_place() {
+    let vertices = [
+        (SpanEnd::Stop, SpanEnd::Stop),
+        (SpanEnd::Start, SpanEnd::Start),
+    ];
+    // The chord's ends half a zero outside the arc's, so each crosses the arc about
+    // `Z/2` over the half angle inside its vertex.
+    let half = 1e-4_f64;
+    let [x, y] = Flat::on_circle([0.0, 0.0], 1.0 + 0.5 * Z, half);
+    let legs = [
+        Flat::Arc([0.0, 0.0], 1.0, -half, 2.0 * half),
+        Flat::Line([x, -y], [x, y]),
+    ];
+    for place in [Place::Flat, Place::Tilted] {
+        let pair = edges(place, legs);
+        let met = pair.in_one_plane().sharing(&vertices, band()).meet(band());
+        let met = met.unwrap_or_else(|why| panic!("{place:?}: {why:?}"));
+        let mut of: Vec<_> = met.took_in.iter().map(|&(k, _)| k).collect();
+        of.sort_unstable();
+        assert_eq!((met.points.len(), &of[..]), (2, &[0, 1][..]), "{place:?}");
+        for (k, beside) in &met.took_in {
+            let far = |m: &Meeting<f64>| (m.point - beside.point).norm();
+            let [own, other] = [*k, 1 - *k].map(|k| far(&met.points[k]));
+            assert!(
+                own < 1e-8 && other > 1e-4,
+                "{place:?}: {own:e} from its own and {other:e} from the other"
+            );
+        }
+    }
+}
+
+/// **Two ellipses that pass each other within the zero touch where their crossings
+/// are within it of the flatter one's tangent, and else cross twice**, in either
+/// order: bends of 1 and `bend` at one normal, the rounder `deep` zeros past the
+/// flatter, which cross at `±√(2·deep/(1 − bend))`.
+///
+/// Red where the rounder is asked, or the first, and where the crossings are placed
+/// by their share and not by its root.
+#[test]
+fn two_ellipses_within_the_zero_touch_by_the_flatter_ones_tangent() {
+    // The end of the first axis is at `x`, and the bend there is `p/q²`.
+    let leg = |x: f64, p: f64, bend: f64| {
+        Flat::Ellipse([x - p, 0.0], (p, (p / bend).sqrt()), 0.0, (-0.3, 0.3))
+    };
+    for (bend, deep, one) in [(0.5, 0.2, true), (0.8, 0.2, true), (0.9, 0.2, false)] {
+        let pair = [leg(deep * Z, 0.8, 1.0), leg(0.0, 0.9, bend)];
+        let half = (2.0 * deep * Z / (1.0 - bend)).sqrt();
+        for pair in [pair, [pair[1], pair[0]]] {
+            let label = format!("bends 1 and {bend}, {deep}ε deep, {pair:?}");
+            let got = edges(Place::Flat, pair);
+            let got = got.in_one_plane().meet(band());
+            let at: Vec<f64> = match &got {
+                Ok(met) => {
+                    let (points, beside) = (met.points.iter(), met.took_in.iter());
+                    points
+                        .chain(beside.map(|(_, m)| m))
+                        .map(|m| m.point.y)
+                        .collect()
+                }
+                Err(why) => why.found.iter().map(|m| m.point.y).collect(),
+            };
+            if one {
+                assert!(got.is_ok() && at.len() == 1, "{label}: {got:?}");
+                assert!(at[0].abs() < 0.1 * half, "{label}: {at:?}");
+            } else {
+                assert_eq!(at.len(), 2, "{label}: {got:?}");
+                let off = at.iter().map(|y| (y.abs() / half - 1.0).abs());
+                assert!(
+                    off.fold(0.0, f64::max) < 0.05,
+                    "{label}: {at:?}, not ±{half:e}"
+                );
+                assert!(at[0] * at[1] < 0.0, "{label}: {at:?}");
+            }
         }
     }
 }

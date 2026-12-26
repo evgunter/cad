@@ -19,7 +19,9 @@ use geom_core::{Arc2, Band, Decide, Interval, Point2, Sym, Tol};
 use test_utils::fuzz;
 
 pub(crate) use reads::Lane;
-use reads::{Difference, Known, Shows, hold, in_session, judge_pair, one_more, still_there};
+use reads::{
+    Difference, Known, Shows, hold, in_session, judge_pair, names_every_test, one_more, still_there,
+};
 
 use crate::Segment;
 use crate::seg::{Consistency, Seg, SharedEnds, build_seg};
@@ -453,16 +455,111 @@ fn a_joint_that_the_instance_excuses_has_no_crossing_but_its_own() {
                 let half = ((m.point.x + v.0) / 2.0, (m.point.y + v.1) / 2.0);
                 apart_at([host, leg], half) <= stored
             });
-            // Past the edge of the band by the reach that `seg` reads less of.
-            let at_the_edge = place > t.k * t.eps && place < 1.05 * t.k * t.eps;
             assert!(
-                took_an_end || deep > 0.0 || its_own || at_the_edge,
+                took_an_end || deep > 0.0 || its_own,
                 "names more: {}",
                 pose()
             );
         }
     }
     assert!(excused > fuzz::scaled(2_000), "{excused} excused");
+}
+
+/// **What `seg` calls a crossing at a joint and the instance excuses, and the
+/// reverse at the charge**: each kind that the draws have, at a band of its own.
+///
+/// - **The corner's own root.** Stored to the last digit over a shallow angle, it is
+///   past the band of the corner. It is the corner, and no second place: the other
+///   root is behind it.
+/// - **Two roots that the rounding makes**: the arcs pass each other by less than
+///   their stored numbers say (`geom_core::rounding_charge`). `seg` calls one pair a
+///   crossing and clears the other.
+///
+/// The judge of the draws has no other allowance, so a third kind fails
+/// [`a_joint_that_the_instance_excuses_has_no_crossing_but_its_own`]. Red where the
+/// charge is a tenth of what it is.
+#[test]
+fn what_seg_calls_a_crossing_and_the_instance_excuses_is_the_corner_or_rounding() {
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let host = |r| Shape::Arc {
+        c: (0.0, 0.0),
+        r,
+        start: -1.0,
+        sweep: 1.0,
+    };
+    let leg = |c, r, start, sweep| Shape::Arc { c, r, start, sweep };
+    let cases = [
+        (
+            host(6.993218537097958),
+            leg(
+                (-3.9604669760606726e-5, -2.2010352145859043e-8),
+                6.993258141767718,
+                3.14736732144931e-9,
+                -0.10464482204114246,
+            ),
+            (true, false),
+        ),
+        (
+            host(1.0370848440345652),
+            leg(
+                (-1.830696854110414e-7, 1.6579145933993007e-11),
+                1.0370850271042507,
+                -1.5986293795297873e-11,
+                -0.7049085518024891,
+            ),
+            (true, true),
+        ),
+        (
+            host(0.31692734234790043),
+            leg(
+                (-2.843081158832028e-7, -2.3626155581649383e-11),
+                0.3169276266560163,
+                7.454747896526073e-11,
+                -1.5872289561280606,
+            ),
+            (false, true),
+        ),
+    ];
+    for (host, leg, (crosses, rounding)) in cases {
+        let label = format!("{host:?} and {leg:?}");
+        let v = host.ends()[1];
+        let pt = |(x, y): (f64, f64)| Point2::new(x, y);
+        let make = |s: Shape, a, b| {
+            let Shape::Arc { c, r, sweep, .. } = s else {
+                panic!("an arc")
+            };
+            let arc = Segment::Arc(Arc2 {
+                centre: pt(c),
+                radius: r,
+                sweep,
+            });
+            build_seg::<f64>(pt(a), pt(b), arc, Consistency::Decide, band)
+                .ok()
+                .unwrap()
+        };
+        let p = make(host, host.ends()[0], v);
+        let q = make(leg, v, leg.ends()[1]);
+        let read = PairAsRead::of(&p, &q, &[SharedEnds::EndToStart], band).unwrap();
+        let [one, two] = [0, 1].map(|k| reads::lowered(&read.pair[k]));
+        let met = InOnePlane::in_sketch(one, two)
+            .sharing(&[(SpanEnd::Stop, SpanEnd::Start)], band)
+            .meet(band)
+            .unwrap_or_else(|why| panic!("{label}: {why:?}"));
+        assert!(
+            met.points.len() == 1 && met.took_in.is_empty(),
+            "{label}: {met:?}"
+        );
+        let third = make(host, host.ends()[0], v);
+        let said = crate::validate::judge_pair(&[vec![p, q, third]], (0, 0), (0, 1), band);
+        assert_eq!(said.is_err(), crosses, "{label}: {said:?}");
+        let (deep, _) = nearest_extreme([host, leg], v, 0.0);
+        let radii = [host, leg].map(|s| match s {
+            Shape::Arc { r, .. } => r,
+            Shape::Line { .. } => 0.0,
+        });
+        let charge = geom_core::rounding_charge(radii[0] + radii[1]);
+        assert_eq!(deep.abs() <= charge, rounding, "{label}: {deep:e}");
+    }
 }
 
 /// Where the two differ on the pairs that `seg`'s own rows read, today
@@ -520,7 +617,13 @@ pub(crate) fn tap<T: Lane>(s1: &Seg<T>, s2: &Seg<T>, shared: Option<SharedEnds>,
 /// there: one that is mended comes off the list.
 #[test]
 fn every_row_shows_the_differences_it_lists() {
-    for (row, run) in crate::seg::pair_contact_tests::every_row() {
+    let rows = crate::seg::pair_contact_tests::every_row();
+    let source = include_str!("seg.rs");
+    let from = source.find("mod pair_contact_tests {").unwrap();
+    let long = source[from..].find("\n}\n").unwrap();
+    let named: Vec<_> = rows.iter().map(|&(row, _)| row).collect();
+    names_every_test(&source[from..from + long], &named);
+    for (row, run) in rows {
         still_there(KNOWN, row, run);
     }
 }

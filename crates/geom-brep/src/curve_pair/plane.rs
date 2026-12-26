@@ -283,8 +283,12 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
     /// span. Read as two points, a vertex that is a box stands as far from
     /// itself as the box is wide.
     ///
-    /// That they are one vertex is the caller's to hold. In debug builds,
-    /// panics where the two points are proved past `band` of each other.
+    /// **That they are one vertex is the caller's to hold.** A release build reads
+    /// no distance between them, and two ends wrongly named so are a meeting that
+    /// hides whatever is near it. In debug builds, panics where the two points are
+    /// proved past the escalation of `band` from each other.
+    ///
+    /// The ends named are these alone: a second call replaces the first's.
     #[must_use]
     pub fn sharing(self, vertices: &[(SpanEnd, SpanEnd)], band: Band) -> Self {
         debug_assert!(
