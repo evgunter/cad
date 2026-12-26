@@ -30,17 +30,18 @@
 //!
 //! A cell whose floor is decided past the band holds no point near the
 //! sample. Any other cell is halved by de Casteljau across its longer way
-//! (its control net's longer polyline), and the floor of
-//! the chart is the least floor over the cells that cleared. The chart's
-//! point at a kept cell's parameter centre bounds the sample's distance
-//! from above: decided within the zero band, the sample is on the
-//! chart. The walk ends when every cell has cleared (the sample is off),
-//! at such a point (on), with every cell's floor past the band's zero and
-//! a point read in the band (in band, by the first decision that read so),
-//! or at its depth or visit cap with a cell kept, unsettled: the first decision it made in band is the read's cause, or,
-//! where every decision was definite, the straddle of the kept cells'
-//! least floor (decided zero) and the points' least distance (decided
-//! past the band), [`geom_core::k_stats::straddle`].
+//! (its control net's longer polyline), and the floor of the chart is the
+//! least floor over the cells that cleared. The chart's point at a kept
+//! cell's parameter centre bounds the sample's distance from above:
+//! decided within the zero band, the sample is on the chart. The walk
+//! ends when every cell has cleared (the sample is off), at such a point
+//! (on), with every cell's floor past the band's zero and a point read in
+//! the band (in band, by the first decision that read so), or at its
+//! depth or visit cap with a cell kept, unsettled: the first decision it
+//! made in band is the read's cause, or, where every decision was
+//! definite, the straddle of the kept cells' least floor (decided zero)
+//! and the points' least distance (decided past the band),
+//! [`geom_core::k_stats::straddle`].
 //!
 //! **The foot first.** Before the walk, each sample's foot on the chart
 //! is found by Gauss–Newton on `|S(u, v) − q|²`, from the last sample's
