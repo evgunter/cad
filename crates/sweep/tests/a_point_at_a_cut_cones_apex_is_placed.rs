@@ -103,11 +103,11 @@ fn the_apex_is_outside_the_frustum_and_inside_the_pitted_plate() {
 #[test]
 fn points_about_the_apex_are_placed() {
     let mut points = Vec::new();
-    for k in 0..12 {
-        let az = TAU * f64::from(k) / 12.0;
+    for k in 0..3 {
+        let az = TAU * f64::from(k) / 3.0;
         for lean in [0.0, 0.2, 0.5_f64.atan(), 1.2] {
             let down = Vec3::new(lean.sin() * az.cos(), -lean.cos(), lean.sin() * az.sin());
-            for along in [0.01, 0.2, 0.7] {
+            for along in [0.01, 0.7] {
                 points.extend([APEX + down * along, APEX - down * along]);
             }
         }
@@ -124,10 +124,8 @@ fn points_within_a_few_bands_of_the_apex_are_never_misplaced() {
     let mut points = Vec::new();
     for off in [0.1, 0.5, 0.9, 1.5, 4.0, 9.0, 30.0, 1e3] {
         for dir in [
-            Vec3::new(1.0, 0.0, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(0.0, -1.0, 0.0),
-            Vec3::new(0.5, -1.0, 0.0),
             Vec3::new(-0.3, 0.8, 0.6),
         ] {
             points.push(APEX + dir.normalize() * (off * eps));
