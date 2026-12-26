@@ -5860,6 +5860,46 @@ fn face_reading_with(
     })
 }
 
+/// PROBE: `face` alone, about `about`, to `resolution`:
+/// `(flux, flux_pad, area, area_pad, round, work)`.
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+#[allow(clippy::type_complexity)]
+pub fn face_flux_at(
+    body: &Body<f64>,
+    face: FaceKey,
+    tol: Tol,
+    resolution: f64,
+    about: Point3<f64>,
+    round: Option<usize>,
+) -> Result<(f64, f64, f64, f64, Option<usize>), MassPropsError> {
+    let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
+    let hook = round_hook(Some(QuadLane::certified()));
+    let len = resolution_len(Length::from_meters(resolution), tol)?;
+    let window = round.map_or_else(
+        || RoundWindow::schedule(geom_brep::props::quad::KERNEL_QUESTION_WORK),
+        RoundWindow::at,
+    );
+    let run = face_flux_about(
+        body,
+        face,
+        band,
+        &hook,
+        tol,
+        FaceRead::Window(window),
+        about,
+        Some(len),
+    )?;
+    if let FaceState::Quad { work, taken, .. } = &run.state {
+        println!(
+            "      round {taken} reading {} spent {} next {:?}",
+            work.reading, work.spent, work.next_cost
+        );
+    }
+    let c = run.terms().told();
+    Ok((c.flux, c.flux_pad, c.area, c.area_pad, run.next_round()))
+}
+
 /// Every shell of `body` with the point its faces are read about
 /// ([`shell_reference`]), in arena order. Test vocabulary.
 #[cfg(any(test, feature = "test-support"))]

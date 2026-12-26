@@ -824,3 +824,318 @@ fn a_rod_grazing_the_bulge_builds() {
         }
     }
 }
+
+fn probe_body(name: &str, body: &Body<f64>, res: f64, t: Tol) {
+    use topo::test_support as ts;
+    println!("== {name} res {res:e}");
+    let band = geom_core::Band::linear(t).unwrap();
+    for (s, regions) in ts::region_carries_of(body, band) {
+        for (faces, c) in regions {
+            println!("  {s:?} region {faces:?} carried {:?}", c.map(|c| c.0));
+        }
+    }
+    let refs = ts::shell_references(body);
+    println!("  refs {refs:?}");
+    match ts::mass_properties_with_face_terms(body, t, ts::resolution(res)) {
+        Ok((m, terms)) => {
+            println!(
+                "  mp {:?} V {:e} pad {:e} S {:e}",
+                m.stop, m.enclosure.volume, m.enclosure.volume_pad, m.enclosure.surface_area
+            );
+            for (f, x, p) in terms {
+                println!("   {f:?} flux {x:e} pad {p:e}");
+            }
+        }
+        Err(e) => println!("  mp {e:?}"),
+    }
+    let pts: Vec<Point3<f64>> = body.vertices().map(|(k, _)| body.vertex_points().find(|v| v.0 == k).unwrap().1).collect();
+    let n = pts.len() as f64;
+    let mean = pts.iter().fold(Vec3::zero(), |a, p| a + (*p - Point3::origin())) / n;
+    let mut about: Vec<(String, Point3<f64>)> = vec![
+        ("ref".into(), refs[0].1),
+        ("mean".into(), Point3::origin() + mean),
+        ("origin".into(), Point3::origin()),
+    ];
+    for (i, p) in pts.iter().take(8).enumerate() {
+        about.push((format!("v{i}"), *p));
+    }
+    for (f, face) in body.faces() {
+        let kind = body.face_surface(f).map(|s| s.kind());
+        println!("  face {f:?} {kind:?} rings {}", face.rings.len());
+        for (who, c) in &about {
+            for round in [Some(0), Some(1), Some(2), None] {
+                match ts::face_flux_at(body, f, t, res, *c, round) {
+                    Ok((x, p, a, ap, next)) => println!(
+                        "   {who} ({:.4},{:.4},{:.4}) r{round:?}: flux {x:.4e} pad {p:.4e} area {a:.4e} ± {ap:.1e} next {next:?}",
+                        c.x, c.y, c.z
+                    ),
+                    Err(e) => println!("   {who} {round:?} {e:?}"),
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn zz_probe() {
+    let t = Tol::witness();
+    let host = TWISTED.host(t);
+    let env = |k: &str, d: f64| std::env::var(k).ok().map_or(d, |v| v.parse().unwrap());
+    let (s, c) = 0.15f64.sin_cos();
+    let y = env("Y", 0.3);
+    let at = [c - y * s, s + y * c, env("Z", 0.5)];
+    for (name, pole) in [("z", [0.0, 0.0, 1.0]), ("x", [1.0, 0.0, 0.0])] {
+        let b = finished("ball", ball_poled(0.2, vec3(at), vec3(pole), t), t);
+        match run(BooleanOp::Intersect, (&host.body, &b), t) {
+            Ok(got) => probe_body(name, &got.body().unwrap().body, ts_res(t), t),
+            Err(e) => println!("{name}: {:.300}", format!("{e:?}")),
+        }
+    }
+}
+
+fn ts_res(t: Tol) -> f64 {
+    topo::test_support::pinned_len(t)
+}
+
+#[test]
+fn zz_lens() {
+    let t = Tol::witness();
+    let host = BARREL.host(t);
+    let env = |k: &str, d: f64| std::env::var(k).ok().map_or(d, |v| v.parse().unwrap());
+    let depth = env("D", 30.0) * t.eps();
+    let r = 0.2;
+    let (s, c) = env("SEAM", 0.0).sin_cos();
+    let rod = Rod {
+        from: [1.3 + r - depth, 0.03, -1.0],
+        along: [0.0, 0.0, 1.0],
+        across: [c, s, 0.0],
+        r,
+        length: 3.0,
+    };
+    println!("shared {:e}", grazing(depth, t).shared);
+    match run(BooleanOp::Intersect, (&host.body, &rod.body(t)), t) {
+        Ok(got) => probe_body("lens", &got.body().unwrap().body, env("RES", 1.0) * t.eps(), t),
+        Err(e) => println!("{:.300}", format!("{e:?}")),
+    }
+}
+
+/// Over each rotation of the stored faces: stop, pad, and the least power
+/// of two of the kernel's budget that meets.
+fn zz_rot(name: &str, body: &Body<f64>, t: Tol) {
+    use topo::test_support as ts;
+    let n = *ts::rotate_shell_faces(&mut body.clone(), 0).iter().max().unwrap();
+    for k in 0..n {
+        let mut b = body.clone();
+        ts::rotate_shell_faces(&mut b, k);
+        let refs = ts::shell_references(&b);
+        let c = refs[0].1;
+        let clock = std::time::Instant::now();
+        let m = ts::mass_properties_with_face_terms(&b, t, ts::pinned_resolution(t)).map(|m| m.0);
+        let took = clock.elapsed().as_secs_f64();
+        let mut need = None;
+        for p in -12..4 {
+            let w = (geom_brep::props::quad::KERNEL_QUESTION_WORK as f64 * 2f64.powi(p)) as usize;
+            let q = ts::pinned_resolution::<f64>(t).settle.within(topo::Budget::work(w));
+            if let Ok((m, _)) = ts::mass_properties_with_face_terms(&b, t, q) {
+                if format!("{:?}", m.stop).starts_with("Met") {
+                    need = Some(p);
+                    break;
+                }
+            }
+        }
+        match m {
+            Ok(m) => println!(
+                "{name} k{k} ref ({:.3},{:.3},{:.3}) {:?} V {:.12e} pad {:.3e} need 2^{need:?} {took:.2}s",
+                c.x, c.y, c.z, m.stop, m.enclosure.volume, m.enclosure.volume_pad
+            ),
+            Err(e) => println!("{name} k{k} {:.200}", format!("{e:?}")),
+        }
+    }
+}
+
+#[test]
+fn zz_rotations() {
+    let t = Tol::witness();
+    let host = TWISTED.host(t);
+    let (s, c) = 0.15f64.sin_cos();
+    let ops = [BooleanOp::Intersect, BooleanOp::Subtract];
+    for y in [-0.4f64, -0.2, 0.1, 0.2, 0.3, 0.5] {
+        let at = [c - y * s, s + y * c, 0.5];
+        for (pn, pole) in [
+            ("z", [0.0, 0.0, 1.0]),
+            ("x", [1.0, 0.0, 0.0]),
+            ("y", [0.0, 1.0, 0.0]),
+            ("d", [0.6, 0.0, 0.8]),
+        ] {
+            let b = finished("ball", ball_poled(0.2, vec3(at), vec3(pole), t), t);
+            for op in ops {
+                let name = format!("ball y{y} pole {pn} {op:?}");
+                match run(op, (&host.body, &b), t) {
+                    Ok(got) => zz_rot(&name, &got.body().unwrap().body, t),
+                    Err(e) => println!("{name}: {:.160}", format!("{e:?}")),
+                }
+            }
+        }
+    }
+    for (hn, h) in [("barrel", BARREL), ("twisted", TWISTED)] {
+        let host = h.host(t);
+        let rod = Rod::through(MID, 0.2, 0.0, 0.0).body(t);
+        for op in ops {
+            let name = format!("{hn} rod {op:?}");
+            match run(op, (&host.body, &rod), t) {
+                Ok(got) => zz_rot(&name, &got.body().unwrap().body, t),
+                Err(e) => println!("{name}: {:.160}", format!("{e:?}")),
+            }
+        }
+    }
+}
+
+#[test]
+fn zz_lever() {
+    use topo::test_support as ts;
+    let t = Tol::witness();
+    let host = TWISTED.host(t);
+    let y = 0.3;
+    let (s, c) = 0.15f64.sin_cos();
+    let at = [c - y * s, s + y * c, 0.5];
+    let b = finished("ball", ball_poled(0.2, vec3(at), Vec3::unit_z(), t), t);
+    let got = run(BooleanOp::Intersect, (&host.body, &b), t).unwrap();
+    let body = &got.body().unwrap().body;
+    let n = Vec3::new(c, s, 0.0);
+    let u = Vec3::new(-s, c, 0.0);
+    for (f, _) in body.faces() {
+        println!("{f:?} {:?}", body.face_surface(f).map(|s| s.kind()));
+        for (dn, d) in [("n", n), ("u", u), ("z", Vec3::unit_z())] {
+            for k in [0.0, 1.0, 2.0, 4.0, 8.0, 16.0, 64.0] {
+                let p = Point3::new(at[0], at[1], at[2]) + d * (0.2 * k);
+                let row: Vec<String> = [0, 1, 2, 3, 5]
+                    .iter()
+                    .map(|&r| match ts::face_flux_at(body, f, t, 1e-9, p, Some(r)) {
+                        Ok(x) => format!("{:.2e}", x.1),
+                        Err(_) => "-".into(),
+                    })
+                    .collect();
+                println!("  {dn} {k}: {row:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn zz_far() {
+    let t = Tol::witness();
+    let env = |k: &str, d: f64| std::env::var(k).ok().map_or(d, |v| v.parse().unwrap());
+    let l = env("L", 6.0);
+    let h = env("H", 0.3);
+    let r = env("R", 0.1);
+    let post = Loft([(h, 0.0), (h, 0.15), (h, 0.3)]);
+    let slab = topo::test_support::brick::<f64>((-l - 1.0, l + 1.0), (-1.0, 1.0), (-0.5, env("TOP", 0.0)), t);
+    let mut body = finished("slab", slab, t);
+    let (s, c) = 0.15f64.sin_cos();
+    for x in [-l, l] {
+        let y = env("Y", 0.05);
+        let at = [h * c - y * s, h * s + y * c, 0.5];
+        let ball = finished("ball", ball_poled(r, vec3(at), Vec3::unit_z(), t), t);
+        let dented = run(BooleanOp::Subtract, (&post.body(t), &ball), t);
+        let dented = match dented {
+            Ok(d) => d.body().unwrap().body.clone(),
+            Err(e) => return println!("dent {:.200}", format!("{e:?}")),
+        };
+        let m = geom_core::test_support::rigid(&Affine3::translation(Vec3::new(x, 0.0, 0.0)), t);
+        let dented = finished("moved", topo::transform_rigid(&dented, &m).unwrap(), t);
+        body = match run(BooleanOp::Union, (&body, &dented), t) {
+            Ok(d) => d.body().unwrap().body.clone(),
+            Err(e) => return println!("union {:.200}", format!("{e:?}")),
+        };
+    }
+    for (_, regions) in topo::test_support::region_carries_of(&body, geom_core::Band::linear(t).unwrap()) {
+        println!("{:?}", regions.iter().map(|(f, c)| (f.len(), c.is_some())).collect::<Vec<_>>());
+    }
+    zz_rot(&format!("far {l}"), &body, t);
+}
+
+#[test]
+fn zz_scan() {
+    use topo::test_support as ts;
+    let t = Tol::witness();
+    let host = TWISTED.host(t);
+    let (s, c) = 0.15f64.sin_cos();
+    for i in 0..26 {
+        let y = -0.25 + 0.015 * f64::from(i);
+        let at = [c - y * s, s + y * c, 0.5];
+        for (name, pole) in [("z", [0.0, 0.0, 1.0]), ("x", [1.0, 0.0, 0.0])] {
+            let b = finished("ball", ball_poled(0.2, vec3(at), vec3(pole), t), t);
+            let got = match run(BooleanOp::Intersect, (&host.body, &b), t) {
+                Ok(got) => got,
+                Err(e) => {
+                    println!("{name} y{y:.3}: {:.120}", format!("{e:?}"));
+                    continue;
+                }
+            };
+            let body = &got.body().unwrap().body;
+            let spans: Vec<usize> = body.curves().map(|(_, c)| c)
+                .map(|c| match c {
+                    topo::CurveGeom::Certified(c) => match &**c.stored_carrier() {
+                        geom::Curve3::Periodic(p) => format!("{p:?}").len(),
+                        geom::Curve3::Nurbs(p) => format!("{p:?}").len(),
+                        _ => 0,
+                    },
+                    _ => 0,
+                })
+                .collect();
+            let (m, terms) =
+                ts::mass_properties_with_face_terms(body, t, ts::pinned_resolution(t)).unwrap();
+            println!(
+                "{name} y{y:.3} {:?} V {:e} pad {:e} {:?} chars {spans:?}",
+                m.stop,
+                m.enclosure.volume,
+                m.enclosure.volume_pad,
+                terms.iter().map(|x| (x.1, x.2)).collect::<Vec<_>>()
+            );
+            if format!("{:?}", m.stop).starts_with("Met") {
+                continue;
+            }
+            let q = ts::pinned_resolution::<f64>(t).settle.within(topo::Budget::work(
+                geom_brep::props::quad::KERNEL_QUESTION_WORK * 2,
+            ));
+            let (m, _) = ts::mass_properties_with_face_terms(body, t, q).unwrap();
+            println!("   twice: {:?} pad {:e}", m.stop, m.enclosure.volume_pad);
+            let refs = ts::shell_references(body);
+            for (f, _) in body.faces() {
+                for (who, p) in [("ref", refs[0].1), ("centre", Point3::new(at[0], at[1], at[2]))] {
+                    println!("   {f:?} {who} {:?}", ts::face_flux_at(body, f, t, 2.0 * t.eps(), p, None));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn zz_work() {
+    use topo::test_support as ts;
+    let t = Tol::witness();
+    let host = TWISTED.host(t);
+    let (s, c) = 0.15f64.sin_cos();
+    for y in [-0.055, -0.04, -0.025, 0.05, 0.3] {
+        let at = [c - y * s, s + y * c, 0.5];
+        for (name, pole) in [("z", [0.0, 0.0, 1.0]), ("x", [1.0, 0.0, 0.0])] {
+            let b = finished("ball", ball_poled(0.2, vec3(at), vec3(pole), t), t);
+            let got = run(BooleanOp::Intersect, (&host.body, &b), t).unwrap();
+            let body = &got.body().unwrap().body;
+            println!("{name} y{y:.3}");
+            for (f, _) in body.faces() {
+                println!("   {f:?} {:?}", body.face_surface(f).map(|s| s.kind()));
+                let p = Point3::new(at[0], at[1], at[2]);
+                for r in [0, 1, 4, 8, 9, 10] {
+                    let x = ts::face_flux_at(body, f, t, t.eps(), p, Some(r));
+                    println!("     r{r} pad {:?}", x.map(|x| x.1).ok());
+                }
+            }
+            for (_, c) in body.curves() {
+                if let topo::CurveGeom::Certified(c) = c {
+                    println!("   edge {:?} {:.100}", c.params(), format!("{:?}", c.stored_carrier()));
+                }
+            }
+        }
+    }
+}

@@ -879,7 +879,7 @@ pub mod test_support {
         ClosedFormRead, DoorOutcome, DoorRead, FaceReading, FaceTerm, closed_form_reads,
         every_door, face_reading, face_reading_structural, fold_order_bound,
         mass_properties_one_point, mass_properties_with_face_terms, measure_with_unmet_width,
-        quadrature_rounds, read_points, region_carries_of, shell_references,
+        face_flux_at, quadrature_rounds, read_points, region_carries_of, shell_references,
         volume_role_door_reading, volume_role_reading,
     };
     /// The sliver whose wall closes a lens at one vertex, posed.
