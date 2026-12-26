@@ -2004,7 +2004,8 @@ impl<P> Doc<P> {
                 out.extend(def.scalars().into_iter().map(|(_, &s)| s));
                 return out;
             }
-            // A line along a piece reads the piece, which is no variable.
+            // A read of a piece reads its key: the piece is no variable,
+            // nor is the block whose index the key names.
             Some(VarDef::Pose2(def)) => {
                 return def.scalars().into_iter().map(|(_, &s)| s).collect();
             }
@@ -2689,11 +2690,21 @@ impl<P> Doc<P> {
     /// **Whether `a` and `b` lower alike** (VR8): expanded through
     /// definitions to free ids and constants, the two read the same
     /// variables the same way, so they are already the same and sharing
-    /// one would change nothing.
+    /// one would change nothing. A line and a point lower as
+    /// [`crate::pose2`] says: number by number, or as the piece read.
     #[must_use]
-    pub fn lower_alike(&self, a: VarId, b: VarId) -> bool {
+    pub fn lower_alike(&self, a: VarId, b: VarId) -> bool
+    where
+        P: crate::program::ProfilePayload,
+    {
         let defs = crate::param_source::definitions_of(self);
-        crate::param_source::var_spelling(&defs, a) == crate::param_source::var_spelling(&defs, b)
+        match (self.pose2_lowering(a), self.pose2_lowering(b)) {
+            (Some(a), Some(b)) => a == b,
+            _ => {
+                crate::param_source::var_spelling(&defs, a)
+                    == crate::param_source::var_spelling(&defs, b)
+            }
+        }
     }
 
     /// **Whether `var` lowers to a constant** (VR8): expanded through
@@ -3077,11 +3088,19 @@ impl<P> Doc<P> {
                 }
                 None
             }
-            // A line along a piece reaches the profile that draws it.
-            VarDef::Pose2(def) => def
-                .piece()
-                .and_then(|piece| self.profile_of_step(piece.step))
-                .map(|profile| (profile, 0)),
+            // A line along a piece reaches the profile that draws it. A
+            // point read off a piece is read inside the program that
+            // draws the piece, in its order (VARIABLES VR3), and a
+            // profile is no input of its own.
+            VarDef::Pose2(def) => match def {
+                crate::Pose2Def::Along { piece } => {
+                    self.profile_of_step(piece.step).map(|at| (at, 0))
+                }
+                crate::Pose2Def::Moved { .. }
+                | crate::Pose2Def::Written { .. }
+                | crate::Pose2Def::Centre { .. }
+                | crate::Pose2Def::Vertex { .. } => None,
+            },
             VarDef::Free(_) | VarDef::Defined(_) | VarDef::Index(_) => None,
         };
         if let Some(at) = at
@@ -3118,11 +3137,19 @@ impl<P> Doc<P> {
                 .reads()
                 .into_iter()
                 .find_map(|(_, &read, _, _)| self.unresolved_read(read)),
-            // A line along a piece no profile holds any longer.
-            VarDef::Pose2(def) => def
-                .piece()
-                .is_some_and(|piece| self.profile_of_step(piece.step).is_none())
-                .then_some(var),
+            // A line along a piece no profile holds any longer. A point
+            // whose piece is gone is a point still: its program refuses
+            // the step that reads it ([`crate::PointFault::Dropped`]) and
+            // draws the others.
+            VarDef::Pose2(def) => match def {
+                crate::Pose2Def::Along { piece } => {
+                    (self.profile_of_step(piece.step).is_none()).then_some(var)
+                }
+                crate::Pose2Def::Moved { .. }
+                | crate::Pose2Def::Written { .. }
+                | crate::Pose2Def::Centre { .. }
+                | crate::Pose2Def::Vertex { .. } => None,
+            },
             VarDef::Free(_) | VarDef::Defined(_) | VarDef::Index(_) => Some(var),
         }
     }
@@ -4494,8 +4521,10 @@ impl<P> Doc<P> {
                     .insert(id, crate::EvalError::OutputRead { var: id });
                 env.written.insert(id, ());
             }
-            if let Some(&at) = var.def().pose2().and_then(crate::Pose2Def::written) {
-                env.points.insert(id, at);
+            if let Some(def) = var.def().pose2()
+                && def.kind() == crate::VarKind::Point2
+            {
+                env.points.insert(id, def.clone());
             }
             // An index has a value in one member's evaluation alone
             // ([`Self::bind_member`]).

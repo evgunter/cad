@@ -19,9 +19,9 @@ use editor_core::test_support::evaluate;
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DrawnOn, DrawnPiece, EditError, EvalOptions, Evaluation,
     Formula, LineFault, LineMove, LoopProgram, Maintenance, Node, NodeErrorKind, Operand,
-    OperandSlot, PersistError, PieceRole, Pose2Def, ProfileDoc, ProfileProgram, ProgramStep,
-    ProgramTarget, RecipeNodeId, SketchAxis, SlotId, SlotValue, SnapshotError, StepId, VarDef,
-    VarId, load, save,
+    OperandSlot, PersistError, PieceRead, PieceRole, Pose2Def, ProfileDoc, ProfileProgram,
+    ProgramStep, ProgramTarget, RecipeNodeId, SketchAxis, SlotId, SlotValue, SnapshotError, StepId,
+    VarDef, VarId, load, save,
 };
 use geom_core::sym::with_session_rules;
 use geom_core::{Dual64, Interval, Point3, Sym, SymBudget, SymRules, Tol, UnitVec3};
@@ -84,6 +84,11 @@ fn leg(doc: &ProfileDoc, profile: RecipeNodeId, at: usize) -> DrawnPiece {
     }
 }
 
+/// `piece` as a stored read of it, outside any block.
+fn read(piece: &DrawnPiece) -> PieceRead {
+    PieceRead::new(piece.step, piece.role)
+}
+
 fn revolve(profile: RecipeNodeId, line: Pose2Def<Formula>, angle: Formula) -> AuthoredNode {
     Node::Revolve {
         profile: profile.into(),
@@ -119,7 +124,7 @@ fn why<T: topo::AtRestPolicy + geom_core::Decide>(
 
 /// `node` stands at each scalar the kernel evaluates at beside `f64`;
 /// the session of symbols, the costly one, where `symbols` asks it.
-fn stands_at_the_other_scalars(doc: &ProfileDoc, node: RecipeNodeId, symbols: bool) {
+pub(crate) fn stands_at_the_other_scalars(doc: &ProfileDoc, node: RecipeNodeId, symbols: bool) {
     let tol = Tol::witness();
     let nominal = EvalOptions {
         param_box: Some(Arc::new(ParamBox::from_axes(BTreeMap::new()))),
@@ -335,7 +340,7 @@ fn a_dropped_piece_leaves_the_line_unresolved_and_reported() {
         applied.maintenance.iter().any(|row| matches!(
             row,
             Maintenance::StrandedAxis { node, of, piece }
-                if node.id() == turned && of.id() == half && *piece == side
+                if node.id() == turned && of.id() == half && *piece == read(&side)
         )),
         "reported: {:?}",
         applied.maintenance
@@ -345,7 +350,7 @@ fn a_dropped_piece_leaves_the_line_unresolved_and_reported() {
     assert!(
         matches!(
             fixture::own_failure(&ev, turned).map(|e| &e.kind),
-            Some(NodeErrorKind::AxisPiece { piece }) if *piece == side
+            Some(NodeErrorKind::AxisPiece { piece }) if *piece == read(&side)
         ),
         "refuses naming the piece: {:?}",
         why(&ev, turned)
@@ -454,7 +459,7 @@ fn a_piece_with_no_line_refuses_at_both_doors() {
     let arc = leg(&doc, half, 2);
     assert_eq!(
         refused(&doc, about(turned, Pose2Def::along(arc.clone()))),
-        LineFault::Arc { piece: arc.clone() }
+        LineFault::Arc { piece: read(&arc) }
     );
     let undrawn = DrawnPiece {
         role: PieceRole::RunOut,
@@ -462,7 +467,9 @@ fn a_piece_with_no_line_refuses_at_both_doors() {
     };
     assert_eq!(
         refused(&doc, about(turned, Pose2Def::along(undrawn.clone()))),
-        LineFault::NoSuchPiece { piece: undrawn }
+        LineFault::NoSuchPiece {
+            piece: read(&undrawn)
+        }
     );
     let side = leg(&doc, half, 1).step.full().to_string();
     let error = load_refusal(&doc, &side, &arc.step.full().to_string());
@@ -582,7 +589,7 @@ fn a_line_of_a_profile_on_the_same_frame_is_in_its_coordinates() {
     );
     assert!(matches!(
         fixture::own_failure(&eval(&applied.doc), turned).map(|e| &e.kind),
-        Some(NodeErrorKind::AxisPiece { piece }) if *piece == side
+        Some(NodeErrorKind::AxisPiece { piece }) if *piece == read(&side)
     ));
 }
 
@@ -989,7 +996,7 @@ fn a_line_of_an_unfinished_outline_is_refused_once_and_waits() {
         let (doc, _) = step(doc, redrawn(half, on_y(), kept));
         assert_eq!(why(&eval(&doc), body), None, "closed, it is turned");
         let (_, line) = doc.axis_line(doc.node(body).unwrap()).unwrap();
-        assert_eq!(line.piece(), Some(&side));
+        assert_eq!(line.piece(), Some(&read(&side)));
     }
 }
 
@@ -1077,4 +1084,40 @@ fn a_deleted_variable_a_revolve_reads_does_not_stop_its_other_edits() {
         }
     }
     assert!(refused.is_empty(), "{}", refused.join("\n"));
+}
+
+/// **An outline out of order before the piece is no fault of the line**:
+/// the doors judge that the step draws the piece, and evaluation judges
+/// the outline (`crates/profile/README.md` V2). The edit is accepted with
+/// nothing reported, the profile refuses at evaluation, and the edit that
+/// mends the outline finds the line where it was.
+#[test]
+fn an_outline_out_of_order_keeps_the_line_about_its_piece() {
+    let (doc, half, turned) = ball();
+    let ids = steps_of(&doc, half);
+    let write = |doc: &ProfileDoc, steps, ids| {
+        let edit = DocEdit::SetProgram {
+            node: half,
+            loops: vec![LoopProgram::Chain(steps)],
+            ids: vec![ids],
+            fresh: Vec::new(),
+        };
+        editor_core::apply(doc, &edit, Tol::witness())
+    };
+    let mut broken = half_disc(FROM, TO);
+    // `tangent` straight after `start` has no piece to continue.
+    broken.insert(1, ProgramStep::Tangent);
+    let kept = vec![Some(ids[0]), None, Some(ids[1]), Some(ids[2])];
+    let applied = write(&doc, broken, kept).expect("the doors judge no outline");
+    assert!(
+        !(applied.maintenance.iter()).any(|m| matches!(m, Maintenance::StrandedAxis { .. })),
+        "{:?}",
+        applied.maintenance
+    );
+    let text = save(&applied.doc, Tol::witness()).expect("saves");
+    let loaded = load(&text, Tol::witness()).expect("loads");
+    assert!(why(&eval(&loaded), half).is_some(), "the outline refuses");
+    let kept = ids.iter().copied().map(Some).collect();
+    let mended = write(&applied.doc, half_disc(FROM, TO), kept).expect("mended");
+    assert_eq!(why(&eval(&mended.doc), turned), None);
 }

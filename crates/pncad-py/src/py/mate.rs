@@ -1298,6 +1298,7 @@ impl Maintenance {
             d::Maintenance::Strand { node, .. }
             | d::Maintenance::StrandedRead { node, .. }
             | d::Maintenance::StrandedAxis { node, .. }
+            | d::Maintenance::StrandedPoint { node, .. }
             | d::Maintenance::StrandedStrut { node, .. }
             | d::Maintenance::StrandedSpace { node, .. }
             | d::Maintenance::ValueDropped {
@@ -1338,6 +1339,7 @@ impl Maintenance {
             }
             d::Maintenance::StrandedRead { .. }
             | d::Maintenance::StrandedAxis { .. }
+            | d::Maintenance::StrandedPoint { .. }
             | d::Maintenance::StrandedStrut { .. }
             | d::Maintenance::StrandedSpace { .. }
             | d::Maintenance::ProductOutsideWorld { .. }

@@ -215,7 +215,7 @@ fn a_dual_seed_on_a_profile_parameter_now_carries_a_tangent() {
     };
     // Pass 1: the f64 elaboration, and its record.
     let nominal = program
-        .resolve(&doc.doc.var_env::<f64>())
+        .resolve(&doc.doc.var_env::<f64>(), Tol::witness())
         .expect("resolves at f64")
         .loops;
     let mut records = Vec::new();
@@ -237,7 +237,10 @@ fn a_dual_seed_on_a_profile_parameter_now_carries_a_tangent() {
         let value = Dual64::variable(value.value);
         env.bind(var, ParamValue::Continuous { dim, value });
     }
-    let resolved = program.resolve(&env).expect("resolves at Dual").loops;
+    let resolved = program
+        .resolve(&env, Tol::witness())
+        .expect("resolves at Dual")
+        .loops;
     let mut seen_tangent = false;
     for (li, steps) in resolved.iter().enumerate() {
         let lp = profile::replay_guided(steps, &records[li], Tol::witness())
@@ -278,7 +281,7 @@ fn a_wide_interval_binding_aborts_typed_rather_than_certifying() {
         panic!("the plate's profile node is a profile node")
     };
     let nominal = program
-        .resolve(&doc.doc.var_env::<f64>())
+        .resolve(&doc.doc.var_env::<f64>(), Tol::witness())
         .expect("resolves at f64")
         .loops;
     let mut records = Vec::new();
@@ -303,7 +306,10 @@ fn a_wide_interval_binding_aborts_typed_rather_than_certifying() {
     // A box from a hair above zero to an order of magnitude up.
     let value = Interval::from_bounds(1e-4, 1.0);
     env.bind(hole_r, ParamValue::Continuous { dim, value });
-    let resolved = program.resolve(&env).expect("resolves at Interval").loops;
+    let resolved = program
+        .resolve(&env, Tol::witness())
+        .expect("resolves at Interval")
+        .loops;
     // The whole second pass, both halves — which is where the wall
     // actually is for THIS document. The plate's loops are a rectangle
     // and two circles: no fillet resolves anywhere in them, so the

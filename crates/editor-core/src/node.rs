@@ -997,6 +997,10 @@ impl SlotId {
                 },
                 Pose2Number::Coordinate(along),
             )),
+            Self::Index {
+                seat: seat @ (crate::OperandSlot::AxisLine | crate::OperandSlot::Point { .. }),
+                k,
+            } => Some((seat, Pose2Number::Key(k))),
             _ => None,
         }
     }

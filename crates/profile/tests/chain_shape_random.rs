@@ -496,6 +496,13 @@ fn joint_agrees(
     let n = segs.len();
     let p = (k + n - 1) % n;
     let (pieces, continues) = (shape.pieces(), shape.continues()[k]);
+    // What the piece's step says it runs along is what the replay drew.
+    let along = steps[pieces[k].step].form().runs_along(pieces[k].role);
+    let is_straight = along == Some(profile::PieceCurve::Straight);
+    assert_eq!(is_straight, straight(steps, pieces[k]), "{:?}", pieces[k]);
+    if let Segment::Arc(_) = segs[k] {
+        assert_eq!(along, Some(profile::PieceCurve::Arc), "{:?}", pieces[k]);
+    }
     let constructed = lp.constructed_joints().binary_search(&k).is_ok();
     match (&segs[p], &segs[k]) {
         (Segment::Line, Segment::Line)

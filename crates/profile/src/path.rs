@@ -472,7 +472,7 @@ pub use order::{Closer, OrderFault};
 pub use program::{circle, circle_split, ellipse, rectangle, start};
 pub use schedule::{Schedule, Scheduled, Settles};
 pub use shape::{
-    ArcForm, ChainShape, FormLowered, FormTarget, ShapeFault, ShapeFaultKind, StepForm,
+    ArcForm, ChainShape, FormLowered, FormTarget, PieceCurve, ShapeFault, ShapeFaultKind, StepForm,
     chain_shape, chain_so_far, chain_states, path_shape,
 };
 pub use verbs::{ArcLen, ArcSide, Bulge, Center, End, Radius, Stretched, Sweep, Via};

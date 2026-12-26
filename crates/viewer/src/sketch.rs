@@ -2237,6 +2237,9 @@ fn written_steps(
         WrittenLoopFault::Trace(refusal) => {
             unreachable!("steps at plain numbers read no trace, yet {refusal}")
         }
+        WrittenLoopFault::Read(refusal) => {
+            unreachable!("steps at plain numbers read no piece, yet {refusal}")
+        }
         WrittenLoopFault::Block { loop_, .. } => {
             unreachable!("steps lowered one loop each hold no block, yet loop {loop_} is one")
         }

@@ -31,14 +31,14 @@
 //! reads no trace and no prefix: it is a step of the profile's own
 //! ([`Step::LineToCoordinate`]).
 
-use geom_core::{Band, Decide, Point2, Point3, RigidMotion, Tol, Vec2, Vec3};
+use geom_core::{Band, Decide, Point2, Point3, RigidMotion, Vec2, Vec3};
 use profile::{ArcSweep, Step};
 use topo::boolean::trace::{self as kernel, Passage, TraceFault};
 
 use crate::expr::VarEnv;
 use crate::program::{
-    ProgramArcData, ProgramResolveFault, ProgramStep, ProgramTarget, TraceCrossing, TracePassage,
-    TraceSense, program_index,
+    Drawing, ProgramArcData, ProgramResolveFault, ProgramStep, ProgramTarget, Resolved, Stop,
+    TraceCrossing, TracePassage, TraceSense, program_index,
 };
 
 /// **One traced face, as the evaluation read it** at its lane scalar:
@@ -70,17 +70,12 @@ pub struct TracedFace<T: geom_core::Real> {
 
 /// **What an evaluation's resolution of a profile reads** for the steps
 /// that lower against the pen: its traced faces, by place
-/// ([`crate::DrawnOn::faces`]), where it is drawn on a frame; each
-/// loop's replay record where a lane's second pass replays guided; and
-/// the run's tolerance.
+/// ([`crate::DrawnOn::faces`]), where it is drawn on a frame, and the
+/// run's linear band.
 #[derive(Debug, Clone, Copy)]
 pub struct Traces<'a, T: geom_core::Real> {
     /// The traced faces, or none for a profile drawn on no frame.
     pub faces: Option<&'a [TracedFace<T>]>,
-    /// Each loop's record, on a guided pass.
-    pub records: Option<&'a [profile::ReplayStructure]>,
-    /// The run's tolerance, and its linear band.
-    pub tol: Tol,
     /// The band every trace decision is read under.
     pub band: Band,
 }
@@ -416,9 +411,9 @@ pub(crate) fn pen_fault_at(
 
 /// **One chain loop resolved, reading its traces** at the lane scalar.
 /// Each step that reads no trace resolves as every step does; each that
-/// reads one lowers as the module docs say. `loop_` is the written loop
-/// every refusal names, and `kernel_loop` the loop the guided pass's
-/// record is read at ([`crate::WrittenAt`]).
+/// reads one lowers as the module docs say. `at` is the kernel loop being
+/// drawn: the written loop every refusal names, and the record and
+/// tolerance its prefix is replayed under.
 ///
 /// # Errors
 ///
@@ -429,10 +424,11 @@ pub(crate) fn resolve_chain<
 >(
     steps: &[ProgramStep],
     env: &VarEnv<T>,
-    loop_: u32,
-    kernel_loop: usize,
+    at: Drawing<'_, T>,
     traces: Option<&Traces<'_, T>>,
-) -> Result<Vec<Step<T>>, ProgramResolveFault> {
+) -> Result<Resolved<T>, ProgramResolveFault> {
+    let loop_ = at.loop_;
+    let (tol, record) = at.replaying();
     let mut out: Vec<Step<T>> = Vec::with_capacity(steps.len());
     // The crossing the previous piece ran onto: its face, and the face's
     // outward gradient there, in the body's coordinates.
@@ -441,7 +437,11 @@ pub(crate) fn resolve_chain<
         let step = program_index(i);
         let ran_onto = reached.take();
         let Some(run) = crate::step_handle::pen_run(crate::step_handle::shape_of_program(s)) else {
-            out.push(crate::program::res_chain_step(s, env, loop_, step)?);
+            match crate::program::res_chain_step(s, env, at, &out) {
+                Ok(step) => out.push(step),
+                Err(Stop::Cut) => return Ok(Resolved::cut(out)),
+                Err(Stop::Refused(fault)) => return Err(fault),
+            }
             continue;
         };
         let refuse = |face: Option<u32>, fault| {
@@ -478,13 +478,12 @@ pub(crate) fn resolve_chain<
         // instead would be a second, differently typed report of one
         // refusal (`ReplayError<T>` is the lane's, and this fault is
         // the document's).
-        let record = traces.records.and_then(|r| r.get(kernel_loop));
-        let pen = match profile::path::program::pen(&out, record, traces.tol) {
+        let pen = match profile::path::program::pen(&out, record, tol) {
             Ok(pen) => pen,
-            Err(_) => return Ok(out),
+            Err(_) => return Ok(Resolved::cut(out)),
         };
-        let at = pen.map_or(profile::PenAt::NoPen, |pen| pen.state.pen());
-        pen_order(run, ran_onto.is_some(), at).map_err(|fault| refuse(None, fault))?;
+        let pen_at = pen.map_or(profile::PenAt::NoPen, |pen| pen.state.pen());
+        pen_order(run, ran_onto.is_some(), pen_at).map_err(|fault| refuse(None, fault))?;
         let Some(pen) = pen else {
             unreachable!("`pen_order` refuses a tip with no pen")
         };
@@ -513,17 +512,20 @@ pub(crate) fn resolve_chain<
             ProgramStep::ArcTo(ProgramArcData::Center {
                 c,
                 winding,
-                target: ProgramTarget::OnTrace { face: at, crossing },
+                target: ProgramTarget::OnTrace { face: on, crossing },
             }) => {
-                let centre =
-                    crate::program::res_point(*c, env, loop_, step, crate::PointArg::Center)
-                        .map_err(|(slot, source)| ProgramResolveFault::Expr { slot, source })?;
+                let seat = (step, crate::PointArg::Center);
+                let centre = match crate::program::res_point(*c, env, at, &out, seat) {
+                    Ok(centre) => centre,
+                    Err(Stop::Cut) => return Ok(Resolved::cut(out)),
+                    Err(Stop::Refused(fault)) => return Err(fault),
+                };
                 // question-mark: not-a-search — resolve_chain's steps are each read from the pen
                 // the step before left.
                 let (point, outward) =
-                    arc_to(face(*at)?, pen.at, centre, *winding, *crossing, band)
-                        .map_err(|fault| refuse(Some(*at), fault))?;
-                reached = Some((*at, outward));
+                    arc_to(face(*on)?, pen.at, centre, *winding, *crossing, band)
+                        .map_err(|fault| refuse(Some(*on), fault))?;
+                reached = Some((*on, outward));
                 Step::ArcTo(profile::ArcData::Center {
                     c: centre,
                     winding: *winding,
@@ -534,7 +536,7 @@ pub(crate) fn resolve_chain<
         };
         out.push(lowered);
     }
-    Ok(out)
+    Ok(Resolved::whole(out))
 }
 
 fn lift<T: Decide>(p: Point2<T>) -> Point3<T> {

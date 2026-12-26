@@ -296,7 +296,12 @@ fn read_row(
             Some(Pose2Def::Moved { axis, .. }) => {
                 Related::plain(format!("starts from the profile's {}", axis.label()))
             }
-            Some(Pose2Def::Along { .. } | Pose2Def::Written { .. }) => Related::plain(UNDRAWN),
+            Some(
+                Pose2Def::Along { .. }
+                | Pose2Def::Written { .. }
+                | Pose2Def::Centre { .. }
+                | Pose2Def::Vertex { .. },
+            ) => Related::plain(UNDRAWN),
             None if read.own_copy => Related::plain(OWN_COPY),
             None => Related::plain(DELETED),
         });

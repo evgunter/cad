@@ -2216,7 +2216,9 @@ fn revolve_axis<T: topo::AtRestPolicy + Decide>(
         });
     };
     Ok(match line {
-        Pose2Def::Written { .. } => unreachable!("a revolve's seat reads no point"),
+        Pose2Def::Written { .. } | Pose2Def::Centre { .. } | Pose2Def::Vertex { .. } => {
+            unreachable!("a revolve's seat reads no point")
+        }
         Pose2Def::Along { piece } => {
             let gone = || NodeErrorKind::AxisPiece {
                 piece: piece.clone(),
@@ -2226,7 +2228,12 @@ fn revolve_axis<T: topo::AtRestPolicy + Decide>(
             let ValuePayload::Profile(drawn) = drawn else {
                 return Err(gone());
             };
-            let (origin, ray) = drawn.lines.along(piece).ok_or_else(gone)?;
+            // The one copy the key counts: a negative count is none.
+            let named = piece.named(|k, _| {
+                let seat = crate::OperandSlot::AxisLine;
+                u32::try_from(slot_count(vals, SlotId::Index { seat, k })).map_err(|_| gone())
+            })?;
+            let (origin, ray) = drawn.lines.along(&named).ok_or_else(gone)?;
             RevolveAxis {
                 origin,
                 dir: ray.get(),

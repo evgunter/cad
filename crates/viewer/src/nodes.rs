@@ -2976,6 +2976,9 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         // The revolve's axis names a piece no profile draws: the repair
         // is another line at the revolve itself.
         | NodeErrorKind::AxisPiece { .. }
+        // A step's point is read off a piece that it may not read: the
+        // repair is the point's, at the profile itself.
+        | NodeErrorKind::PointRead(_)
         | NodeErrorKind::LoftStrut { .. }
         | NodeErrorKind::EmptyOperand { .. }
         | NodeErrorKind::MemberOutOfRange { .. }

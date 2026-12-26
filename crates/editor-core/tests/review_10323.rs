@@ -688,11 +688,11 @@ fn a_file_refuses_what_the_door_refuses() {
         matches!(
             door,
             Err(EditError::AxisLine {
-                fault: LineFault::NoSuchPiece { .. },
+                fault: LineFault::Copy { .. },
                 ..
             })
         ),
-        "a member of no block is no piece: {door:?}"
+        "a member of no block names no copy: {door:?}"
     );
     let text = save(&doc, Tol::witness()).unwrap();
     let at = text.find("\"Along\"").expect("a line along a piece");
@@ -937,7 +937,7 @@ fn a_piece_of_a_blocks_member() {
     assert!(matches!(
         editor_core::apply(&doc, &edit, Tol::witness()),
         Err(EditError::AxisLine {
-            fault: LineFault::NoSuchPiece { .. },
+            fault: LineFault::Copy { .. },
             ..
         })
     ));

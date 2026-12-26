@@ -71,3 +71,9 @@ Difficulty L.
   (`work/selfref/a-profile-program-refers-to-its-entry-and-its-own-copy.md`).
   Until that lands, the stored `fillet` says `Start` in the form that the
   other stored targets have, and brings no form of its own.
+- **Two refusals of a point read off a piece** leave with these verbs, in
+  `crates/editor-core/src/pose2.rs`: `PointFault::SeamMovesStart` (the
+  start of a loop's first piece, which the fillet that ends at `Start`
+  retrims) and `PointFault::NotYetDrawn` (a piece of a fillet read before
+  the step that binds its arrival, which passes the doors and refuses at
+  evaluation).

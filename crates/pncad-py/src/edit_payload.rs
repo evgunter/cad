@@ -318,6 +318,7 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
                 | ProgramRefusal::Unminted
                 | ProgramRefusal::StepIds(_)
                 | ProgramRefusal::Trace(_)
+                | ProgramRefusal::Read(_)
                 | ProgramRefusal::Unlisted { .. }
                 | ProgramRefusal::NestedBlock { .. }
                 | ProgramRefusal::NotAnIndex { .. }
@@ -420,6 +421,11 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             node: Some(node.id()),
             slot: Some(slot_id_tag(slot)),
             param: var.name(),
+            ..none
+        },
+        EditError::PointRead { node, refusal } => EditPayload {
+            node: Some(node.id()),
+            slot: Some(slot_id_tag(&pncad::document::SlotId::Operand(refusal.slot))),
             ..none
         },
         EditError::PoseShape { node, slot, fault: _ } => EditPayload {

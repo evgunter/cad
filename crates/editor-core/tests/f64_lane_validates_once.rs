@@ -43,7 +43,7 @@ fn the_f64_value_is_the_revalidated_form() {
                 panic!("{}: {id:?} carries a profile", d.name);
             };
             let loops = program
-                .resolve(&env)
+                .resolve(&env, Tol::witness())
                 .expect("the corpus program resolves at f64")
                 .loops
                 .iter()

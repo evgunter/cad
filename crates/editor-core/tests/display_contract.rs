@@ -1051,6 +1051,7 @@ test_utils::f6_variants! {
         LineShape,
         AxisLine,
         PointElsewhere,
+        PointRead,
         ReadCycle,
         WitnessSite,
         WitnessOnMissingNode,
@@ -1249,6 +1250,25 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
             vec![
                 "Revolve 000000000005 cannot turn about its line",
                 "not in the coordinates of the profile being turned",
+            ],
+        ),
+        (
+            SnapshotError::PointRead {
+                node: held(5, "Profile"),
+                refusal: editor_core::PointRefusal {
+                    slot: editor_core::OperandSlot::Point {
+                        loop_: 1,
+                        step: 0,
+                        arg: PointArg::Center,
+                    },
+                    fault: editor_core::PointFault::NotBefore {
+                        step: editor_core::StepId::new(0, 8),
+                    },
+                },
+            },
+            vec![
+                "Profile 000000000005 cannot read its",
+                "not drawn before the step that reads it",
             ],
         ),
         (
@@ -3014,6 +3034,7 @@ test_utils::f6_variants! {
         StrandedAppearance,
         StrandedRead,
         StrandedAxis,
+        StrandedPoint,
         StrandedStrut,
         StrandedSpace,
         ProductOutsideWorld,
@@ -3117,16 +3138,31 @@ fn maintenance_display_says_what_the_edit_did() {
             Maintenance::StrandedAxis {
                 node: held(5, "Revolve"),
                 of: held(7, "Profile"),
-                piece: editor_core::DrawnPiece {
-                    step: editor_core::StepId::new(0, 8),
-                    role: profile::PieceRole::Leg,
-                    member: Vec::new(),
-                },
+                piece: editor_core::PieceRead::new(
+                    editor_core::StepId::new(0, 8),
+                    profile::PieceRole::Leg,
+                ),
             },
             vec![
                 "Revolve 000000000005's axis runs along the leg, which this edit took from \
                  Profile 000000000007",
                 "refuses until its axis is another line",
+            ],
+        ),
+        (
+            Maintenance::StrandedPoint {
+                node: held(7, "Profile"),
+                slot: editor_core::OperandSlot::Point {
+                    loop_: 1,
+                    step: 0,
+                    arg: editor_core::PointArg::Center,
+                },
+                step: editor_core::StepId::new(0, 8),
+            },
+            vec![
+                "Profile 000000000007's",
+                "reads a step that this edit dropped",
+                "refuses until the point is written again",
             ],
         ),
         (

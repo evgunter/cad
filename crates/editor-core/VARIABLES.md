@@ -36,6 +36,15 @@ resolved.
   exact integer, and may be a binder's index.
 - A definition may not reach its own variable, refused at the edit door
   and at load, down any chain of sources.
+- **A definition that reads a piece of a profile is read only by a step
+  after the piece's**, in program order: loop order, then step order,
+  and a block's copies one after another. So no cycle can be written, and
+  a profile that reads its own piece is not upstream of itself. The doors
+  ask the order of every point that a step reads, after every edit and at
+  load, wherever the document alone says which copy is read: outside a
+  block, at the index of the copy being drawn, and at a written number.
+  Evaluation asks it at any other count. The refusals are
+  `crates/editor-core/src/pose2.rs`'s (`PointFault`).
 - Only a free variable has a distribution. A defined one's uncertainty
   is its inputs' pushed forward.
 - Every kind has families, keyed by index tuples. A binder yields one,

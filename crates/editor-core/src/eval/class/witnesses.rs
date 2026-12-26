@@ -35,6 +35,7 @@ all_classes! {
     ProfileReplay,
     ProfileLaneReplay,
     Trace,
+    PointRead,
     Extrude,
     Revolve,
     Tube,
@@ -244,6 +245,16 @@ fn witness(class: C, tol: Tol) -> K {
             face: Some(0),
             fault: crate::trace::TraceStepFault::NoTrace,
         }),
+        C::PointRead => K::PointRead(crate::PointRefusal {
+            slot: crate::OperandSlot::Point {
+                loop_: 0,
+                step: 2,
+                arg: crate::PointArg::Center,
+            },
+            fault: crate::PointFault::Dropped {
+                step: crate::StepId::new(3, 3),
+            },
+        }),
         C::Extrude => K::Extrude(sweep::ExtrudeError::ObliqueExtrusion),
         C::Revolve => K::Revolve(sweep::RevolveError::DegenerateAxis),
         C::Tube => K::Tube(Box::new(sweep::TubeError::DegenerateWindow)),
@@ -291,11 +302,7 @@ fn witness(class: C, tol: Tol) -> K {
             },
         },
         C::AxisPiece => K::AxisPiece {
-            piece: crate::DrawnPiece {
-                step: crate::StepId::new(3, 3),
-                role: crate::names::PieceRole::Leg,
-                member: Vec::new(),
-            },
+            piece: crate::PieceRead::new(crate::StepId::new(3, 3), crate::names::PieceRole::Leg),
         },
         C::SelectResolve => K::SelectResolve {
             slot: crate::OperandSlot::Selection,

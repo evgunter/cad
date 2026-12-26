@@ -2872,6 +2872,9 @@ pub enum NodeErrorKind {
     /// "Constructing a coincidence"; [`crate::trace`]), naming the step
     /// and the traced face.
     Trace(crate::trace::TraceRefusal),
+    /// A step's point is none it may read off a drawn piece
+    /// ([`crate::PointFault`]).
+    PointRead(crate::PointRefusal),
     /// The extrude op refused.
     Extrude(ExtrudeError),
     /// The revolve op refused.
@@ -2995,7 +2998,7 @@ pub enum NodeErrorKind {
     /// naming the axis again.
     AxisPiece {
         /// The piece.
-        piece: crate::DrawnPiece,
+        piece: crate::PieceRead,
     },
     /// **A name of a selection the node reads failed to resolve** (D10:
     /// the N5 ladder runs in the selection, [`crate::VarDef::Select`]).
@@ -3722,6 +3725,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 say!(f, format_args!("{chain} refused at "), told)
             }
             Self::Trace(refusal) => write!(f, "the profile's trace refused at {refusal}"),
+            Self::PointRead(refusal) => crate::Say::say(refusal, f, by),
             Self::Mate(fault) => say!(f, "the mate solve refused: ", Said(&**fault, by)),
             Self::SpaceMismatch { a, b } => say!(
                 f,
@@ -4409,6 +4413,7 @@ impl NodeErrorKind {
             | Self::ProfileReplay { .. }
             | Self::ProfileLaneReplay { .. }
             | Self::Trace(_)
+            | Self::PointRead(_)
             | Self::Extrude(_)
             | Self::Revolve(_)
             | Self::Tube(_)
@@ -8309,6 +8314,7 @@ fn resolve_refusal(fault: crate::program::ProgramResolveFault) -> NodeErrorKind 
             NodeErrorKind::Expr { slot, source }
         }
         crate::program::ProgramResolveFault::Trace(refusal) => NodeErrorKind::Trace(refusal),
+        crate::program::ProgramResolveFault::Read(refusal) => NodeErrorKind::PointRead(refusal),
         // A block's count, refused as every reader's of its index is.
         crate::program::ProgramResolveFault::Members { fault, .. } => fault.node_error(),
         crate::program::ProgramResolveFault::Unlisted { .. } => {
@@ -9047,7 +9053,7 @@ where
                       traces: Option<&crate::trace::Traces<'_, f64>>,
                       kind: &NodeErrorKind| {
         let loops = geom_core::k_stats::sealed(|| {
-            program.resolve_each_loop_with(op_env.lane.nominal, traces, doc)
+            program.resolve_each_loop_with(op_env.lane.nominal, tol, traces, doc)
         })
         .dropped_under("F83");
         wire::StepsRefused::unresolved(kind.clone(), loops, tol)
@@ -9115,30 +9121,32 @@ where
             };
             let nominal_traces = crate::trace::Traces {
                 faces: nominal_drawn.as_ref().map(|d| d.faces.as_slice()),
-                records: None,
-                tol,
                 band,
             };
             let nominal_traces = program.runs_from_the_pen().then_some(nominal_traces);
             let first_pass = T::is_first_pass(op_env.lane.params, op_env.lane.nominal);
-            let resolved =
-                match program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref(), doc) {
-                    Ok(r) => r,
-                    Err(fault) => {
-                        let kind = resolve_refusal(fault);
-                        // The loops that read no failing expression are
-                        // drawn in its place.
-                        let written = first_pass
-                            .then(|| {
-                                let on = drawn.as_ref().map(|d| d.on.clone());
-                                unresolved(program, nominal_traces.as_ref(), &kind)
-                                    .written(on, tol, T::motion_f64)
-                                    .1
-                            })
-                            .flatten();
-                        return failed(bracket, kind, written.map(Arc::new));
-                    }
-                };
+            let resolved = match program.resolve_with(
+                op_env.lane.nominal,
+                tol.into(),
+                nominal_traces.as_ref(),
+                doc,
+            ) {
+                Ok(r) => r,
+                Err(fault) => {
+                    let kind = resolve_refusal(fault);
+                    // The loops that read no failing expression are
+                    // drawn in its place.
+                    let written = first_pass
+                        .then(|| {
+                            let on = drawn.as_ref().map(|d| d.on.clone());
+                            unresolved(program, nominal_traces.as_ref(), &kind)
+                                .written(on, tol, T::motion_f64)
+                                .1
+                        })
+                        .flatten();
+                    return failed(bracket, kind, written.map(Arc::new));
+                }
+            };
             let pre = match wire::prepare_profile(&resolved, &program.ids, tol) {
                 Ok(pre) => pre,
                 Err(refused) if first_pass => {
@@ -9162,12 +9170,14 @@ where
                 None => {
                     let lane_traces = crate::trace::Traces {
                         faces: drawn.as_ref().map(|d| d.faces.as_slice()),
-                        records: Some(&pre.structure.replay),
-                        tol,
                         band,
                     };
+                    let replaying = crate::Replaying {
+                        tol,
+                        records: Some(&pre.structure.replay),
+                    };
                     let lane_traces = program.runs_from_the_pen().then_some(lane_traces);
-                    match program.resolve_with(env, lane_traces.as_ref(), doc) {
+                    match program.resolve_with(env, replaying, lane_traces.as_ref(), doc) {
                         Ok(r) => wire::ProfileForm::Lane(r),
                         Err(fault) => return fail(bracket, resolve_refusal(fault)),
                     }
@@ -9191,21 +9201,22 @@ where
                 Ok(band) => band,
                 Err(kind) => return fail(bracket, kind),
             };
-            let nominal_traces = program.runs_from_the_pen().then_some(crate::trace::Traces {
-                faces: None,
-                records: None,
-                tol,
-                band,
-            });
-            let resolved =
-                match program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref(), doc) {
-                    Ok(r) => r,
-                    Err(fault) => {
-                        let kind = resolve_refusal(fault);
-                        let refused = unresolved(program, nominal_traces.as_ref(), &kind);
-                        return failed(bracket, kind, path_written(refused));
-                    }
-                };
+            let nominal_traces = program
+                .runs_from_the_pen()
+                .then_some(crate::trace::Traces { faces: None, band });
+            let resolved = match program.resolve_with(
+                op_env.lane.nominal,
+                tol.into(),
+                nominal_traces.as_ref(),
+                doc,
+            ) {
+                Ok(r) => r,
+                Err(fault) => {
+                    let kind = resolve_refusal(fault);
+                    let refused = unresolved(program, nominal_traces.as_ref(), &kind);
+                    return failed(bracket, kind, path_written(refused));
+                }
+            };
             let pre = match wire::prepare_path(&resolved, tol) {
                 Ok(pre) => pre,
                 Err(refused) => {
@@ -9215,13 +9226,14 @@ where
             let form = match op_env.lane.path_pass_one(&pre) {
                 Some(first) => wire::PathForm::FirstPass(first.clone()),
                 None => {
-                    let lane_traces = program.runs_from_the_pen().then_some(crate::trace::Traces {
-                        faces: None,
-                        records: Some(core::slice::from_ref(&pre.structure)),
+                    let lane_traces = program
+                        .runs_from_the_pen()
+                        .then_some(crate::trace::Traces { faces: None, band });
+                    let replaying = crate::Replaying {
                         tol,
-                        band,
-                    });
-                    match program.resolve_with(env, lane_traces.as_ref(), doc) {
+                        records: Some(core::slice::from_ref(&pre.structure)),
+                    };
+                    match program.resolve_with(env, replaying, lane_traces.as_ref(), doc) {
                         Ok(r) => wire::PathForm::Lane(r.loops),
                         Err(fault) => return fail(bracket, resolve_refusal(fault)),
                     }

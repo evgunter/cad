@@ -1783,6 +1783,7 @@ fn maintenance_notice(row: &Maintenance) -> Option<Message> {
         // operand.
         Maintenance::StrandedRead { .. }
         | Maintenance::StrandedAxis { .. }
+        | Maintenance::StrandedPoint { .. }
         | Maintenance::StrandedStrut { .. } => Retold::Again,
         // The reader's own row refuses `SpaceMismatch` at the next
         // evaluation, naming both spaces.

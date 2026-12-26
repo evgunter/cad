@@ -100,7 +100,9 @@ fn run(doc: &ProfileDoc) -> Evaluation<f64> {
 /// checks the answers against the geometry the evaluation drew.
 fn records(doc: &editor_core::ProfileDoc, program: &ProfileProgram) -> Records {
     let env = doc.var_env::<f64>();
-    let resolved = program.resolve::<f64>(&env).expect("the corpus resolves");
+    let resolved = program
+        .resolve::<f64>(&env, tol())
+        .expect("the corpus resolves");
     let mut loops = Vec::new();
     let mut replay = Vec::new();
     for steps in &resolved.loops {
@@ -3590,7 +3592,7 @@ fn every_arc_mode_carries_a_radius_in_both_vocabularies_or_in_neither() {
                 &mut written,
                 &LoopProgram::Chain(vec![step]),
             )
-            .resolve::<f64>(&written.var_env(), 0)
+            .resolve::<f64>(&written.var_env(), 0, geom_core::Tol::witness())
             .expect("a literal spec resolves")
             .0;
             let wire = match &resolved[0] {

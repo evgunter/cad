@@ -394,9 +394,9 @@ fn sketch_axis_word(axis: d::SketchAxis) -> &'static str {
     }
 }
 
-/// Why no `Pose2Def` here is a written point.
+/// Why no `Pose2Def` here is a point.
 const NO_LINE: &str = "a `Pose2Def` is made by `along` and `moved` and read off a revolve's \
-                       axis, each of them a line, and a written point is none";
+                       axis, each of them a line, and a point is none";
 
 #[pymethods]
 impl Pose2Def {
@@ -444,7 +444,9 @@ impl Pose2Def {
         match self.inner {
             d::Pose2Def::Along { .. } => "along",
             d::Pose2Def::Moved { .. } => "moved",
-            d::Pose2Def::Written { .. } => unreachable!("{NO_LINE}"),
+            d::Pose2Def::Written { .. }
+            | d::Pose2Def::Centre { .. }
+            | d::Pose2Def::Vertex { .. } => unreachable!("{NO_LINE}"),
         }
     }
 
@@ -453,7 +455,7 @@ impl Pose2Def {
     fn piece(&self) -> PyResult<Option<super::step::Piece>> {
         self.inner
             .piece()
-            .map(super::step::Piece::of_drawn)
+            .map(super::step::Piece::of_read)
             .transpose()
     }
 
@@ -461,7 +463,10 @@ impl Pose2Def {
     #[getter]
     fn axis(&self) -> Option<&'static str> {
         match self.inner {
-            d::Pose2Def::Along { .. } | d::Pose2Def::Written { .. } => None,
+            d::Pose2Def::Along { .. }
+            | d::Pose2Def::Written { .. }
+            | d::Pose2Def::Centre { .. }
+            | d::Pose2Def::Vertex { .. } => None,
             d::Pose2Def::Moved { axis, .. } => Some(sketch_axis_word(axis)),
         }
     }
@@ -471,7 +476,10 @@ impl Pose2Def {
     #[getter]
     fn slides(&self) -> Option<(super::expr::Formula, super::expr::Formula)> {
         match &self.inner {
-            d::Pose2Def::Along { .. } | d::Pose2Def::Written { .. } => None,
+            d::Pose2Def::Along { .. }
+            | d::Pose2Def::Written { .. }
+            | d::Pose2Def::Centre { .. }
+            | d::Pose2Def::Vertex { .. } => None,
             d::Pose2Def::Moved { slides: [x, y], .. } => Some((
                 super::expr::Formula(x.clone()),
                 super::expr::Formula(y.clone()),
@@ -484,7 +492,10 @@ impl Pose2Def {
     #[getter]
     fn spin(&self) -> Option<super::expr::Formula> {
         match &self.inner {
-            d::Pose2Def::Along { .. } | d::Pose2Def::Written { .. } => None,
+            d::Pose2Def::Along { .. }
+            | d::Pose2Def::Written { .. }
+            | d::Pose2Def::Centre { .. }
+            | d::Pose2Def::Vertex { .. } => None,
             d::Pose2Def::Moved { spin, .. } => Some(super::expr::Formula(spin.clone())),
         }
     }
@@ -498,7 +509,7 @@ impl Pose2Def {
     fn __repr__(&self) -> PyResult<String> {
         Ok(match &self.inner {
             d::Pose2Def::Along { piece } => {
-                let piece = super::step::Piece::of_drawn(piece)?;
+                let piece = super::step::Piece::of_read(piece)?;
                 format!("Pose2Def.along({})", piece.repr())
             }
             d::Pose2Def::Moved {
@@ -509,7 +520,9 @@ impl Pose2Def {
                 "Pose2Def.moved({:?}, slides=({x}, {y}), spin={spin})",
                 sketch_axis_word(*axis)
             ),
-            d::Pose2Def::Written { .. } => unreachable!("{NO_LINE}"),
+            d::Pose2Def::Written { .. }
+            | d::Pose2Def::Centre { .. }
+            | d::Pose2Def::Vertex { .. } => unreachable!("{NO_LINE}"),
         })
     }
 }

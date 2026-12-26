@@ -115,6 +115,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use editor_core::program::SlotPayload;
+use geom_core::Tol;
 use std::collections::BTreeSet;
 
 use crate::fixture::{ang, len, len2, scl};
@@ -397,7 +398,7 @@ fn corpus_whole() -> (ProfileProgram, ProfileDoc) {
 /// A program lowered as the door lowers it, and the document its
 /// variables are in.
 fn lowered(program: &ProfileProgram<Formula>) -> (ProfileProgram, ProfileDoc) {
-    let mut doc = editor_core::test_support::scratch(geom_core::Tol::witness());
+    let mut doc = editor_core::test_support::scratch(Tol::witness());
     let program = editor_core::test_support::stored_program(&mut doc, program);
     (program, doc)
 }
@@ -594,7 +595,7 @@ fn every_table_verb_is_a_document_program() {
     // the chain. Walking every chain loop drops that assumption too.
     let (program, doc) = corpus_lowered();
     let resolved = program
-        .resolve(&doc.var_env::<f64>())
+        .resolve(&doc.var_env::<f64>(), Tol::witness())
         .expect("the corpus resolves at f64")
         .loops;
 
@@ -691,7 +692,7 @@ fn every_target_form_is_a_document_program() {
             on: None,
         });
         let resolved = program
-            .resolve(&doc.var_env::<f64>())
+            .resolve(&doc.var_env::<f64>(), Tol::witness())
             .expect("a one-step target witness resolves at f64")
             .loops;
         let profile::Step::LineTo(got) = &resolved[0][0] else {
@@ -718,7 +719,7 @@ fn every_target_form_is_a_document_program() {
     // adjudicated here.
     let seen: Vec<TargetKind> = {
         let (program, doc) = corpus_lowered();
-        program.resolve(&doc.var_env::<f64>())
+        program.resolve(&doc.var_env::<f64>(), Tol::witness())
     }
     .expect("the corpus resolves at f64")
     .loops
@@ -801,7 +802,7 @@ fn every_arc_mode_is_a_document_program() {
             on: None,
         });
         let resolved = program
-            .resolve(&doc.var_env::<f64>())
+            .resolve(&doc.var_env::<f64>(), Tol::witness())
             .expect("a one-step mode witness resolves at f64")
             .loops;
         let profile::Step::ArcTo(spec) = &resolved[0][0] else {
@@ -820,7 +821,7 @@ fn every_arc_mode_is_a_document_program() {
 
     let corpus_modes: Vec<ArcMode> = {
         let (program, doc) = corpus_lowered();
-        program.resolve(&doc.var_env::<f64>())
+        program.resolve(&doc.var_env::<f64>(), Tol::witness())
     }
     .expect("the corpus resolves at f64")
     .loops
@@ -1321,7 +1322,7 @@ fn every_enumerated_slot_is_where_its_refusal_reports() {
     for (slot, var) in &slots {
         let mut env = doc.var_env::<f64>();
         env.bind(*var, editor_core::expr::ParamValue::Count(1));
-        match program.resolve(&env) {
+        match program.resolve(&env, Tol::witness()) {
             Err(ProgramResolveFault::Expr { slot: reported, .. }) if reported == *slot => {}
             Err(ProgramResolveFault::Expr { slot: reported, .. }) => misplaced.push(format!(
                 "{} refuses at {}",
@@ -1330,6 +1331,10 @@ fn every_enumerated_slot_is_where_its_refusal_reports() {
             )),
             Err(ProgramResolveFault::Trace(refusal)) => misplaced.push(format!(
                 "{} refuses at a trace: {refusal}",
+                slot.label(profile::ReadAs::Loops)
+            )),
+            Err(ProgramResolveFault::Read(refusal)) => misplaced.push(format!(
+                "{} refuses at a read point: {refusal}",
                 slot.label(profile::ReadAs::Loops)
             )),
             Err(
@@ -1539,7 +1544,7 @@ fn every_enumerated_slot_resolves_into_the_field_its_role_names() {
             },
         );
         let loops = program
-            .resolve(&env)
+            .resolve(&env, Tol::witness())
             .unwrap_or_else(|fault| panic!("the literal corpus refuses: {fault}"))
             .loops;
         let resolved = &loops[loop_ as usize][step as usize];
@@ -1769,7 +1774,7 @@ fn the_persisted_spelling_of_the_program_is_pinned() {
 fn lifting_then_erasing_is_erasing_the_recording() {
     let (program, doc) = corpus_lowered();
     let resolved = program
-        .resolve(&doc.var_env::<f64>())
+        .resolve(&doc.var_env::<f64>(), Tol::witness())
         .expect("the corpus resolves at f64")
         .loops;
     for (l, steps) in resolved.iter().enumerate() {

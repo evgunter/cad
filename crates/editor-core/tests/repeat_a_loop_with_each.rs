@@ -714,7 +714,7 @@ fn the_block_lowers_to_flat_loops_its_map_agreeing_with_the_walk() {
         panic!("a profile")
     };
     let resolved = program
-        .resolve_with(&p.doc.var_env::<f64>(), None, &p.doc)
+        .resolve_with(&p.doc.var_env::<f64>(), Tol::witness().into(), None, &p.doc)
         .expect("the plate resolves");
     assert_eq!(resolved.loops.len(), 7, "seven kernel loops");
     assert!(

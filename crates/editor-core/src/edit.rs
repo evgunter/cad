@@ -3267,6 +3267,15 @@ pub enum EditError {
         /// The other reader.
         of: Box<SpokenNode>,
     },
+    /// The edit leaves a step's point read off a piece that the step may
+    /// not read ([`crate::PointFault`]): it wrote the step, or reordered
+    /// the program that holds both.
+    PointRead {
+        /// The profile or path reading it.
+        node: SpokenNode,
+        /// Where, and why.
+        refusal: crate::PointRefusal,
+    },
     /// The node this edit writes carries an indexed read, or leaves out
     /// a member, that its family cannot take
     /// ([`crate::node::InputFault`]).
@@ -4518,6 +4527,7 @@ impl EditError {
                 var: _,
                 of: _,
             }
+            | Self::PointRead { node, refusal: _ }
             | Self::IndexedRead { node, fault: _ }
             | Self::SetMembersOnNonList { node }
             | Self::SetLoftSectionsOnNonLoft { node }
@@ -4970,6 +4980,18 @@ impl EditError {
                         "draw the two profiles on one frame, or write the point again there"
                     ),
                 )
+            }
+            Self::PointRead {
+                node,
+                refusal: crate::PointRefusal { slot, fault },
+            } => {
+                say!(
+                    f,
+                    by.mention(node),
+                    format_args!(" cannot read its {}: ", slot.label()),
+                    Said(fault, by)
+                )?;
+                tail.recourse(f, format_args!("{}", fault.recourse()))
             }
             Self::SelectionNameKind {
                 node,
@@ -6530,7 +6552,21 @@ pub enum Maintenance {
         /// document the edit entered.
         of: SpokenNode,
         /// The piece.
-        piece: crate::DrawnPiece,
+        piece: crate::PieceRead,
+    },
+    /// **A step this edit left without the point it reads**: a step of
+    /// `node` reads its point off a piece, or a loop's entry, of `step`,
+    /// and the edit dropped that step. The point is never read off
+    /// another: evaluation refuses `node` as
+    /// [`crate::NodeErrorKind::PointRead`] until an edit writes the point
+    /// again.
+    StrandedPoint {
+        /// The profile or path, which held the step.
+        node: SpokenNode,
+        /// The seat that reads it.
+        slot: crate::OperandSlot,
+        /// The dropped step.
+        step: StepId,
     },
     /// **A loft this edit left with a strut that ends nowhere on one of
     /// its sections**: `node`'s match ends the strut at `piece`, and the
@@ -6691,6 +6727,7 @@ impl Maintenance {
             }),
             Self::StrandedRead { .. }
             | Self::StrandedAxis { .. }
+            | Self::StrandedPoint { .. }
             | Self::StrandedStrut { .. }
             | Self::StrandedSpace { .. }
             | Self::ProductOutsideWorld { .. }
@@ -6940,6 +6977,20 @@ impl crate::Say for Maintenance {
                 ", so ",
                 by.mention(node),
                 " refuses until its axis is another line"
+            ),
+            Self::StrandedPoint {
+                node,
+                slot,
+                step: _,
+            } => say!(
+                f,
+                by.mention(node),
+                format_args!(
+                    "'s {} reads a step that this edit dropped, so ",
+                    slot.label()
+                ),
+                by.mention(node),
+                " refuses until the point is written again"
             ),
             Self::StrandedStrut {
                 node,
@@ -7616,6 +7667,9 @@ pub struct Applied<P> {
 ///   only between two edits of the action strands nothing.
 /// - A [`Maintenance::StrandedAxis`] survives when its revolve is live
 ///   at the end, still turns about the piece, and no profile draws it.
+/// - A [`Maintenance::StrandedPoint`] survives when its profile is live
+///   at the end, a step of it still reads the dropped step, and no
+///   program holds that step.
 /// - A [`Maintenance::StrandedStrut`] survives when its loft is live at
 ///   the end, its match still ends a strut on that section at the piece,
 ///   and no profile draws it.
@@ -7671,11 +7725,18 @@ impl MaintenanceNet {
                     end.appearance_of(body.id(), name.name()).is_some()
                 }
                 Maintenance::StrandedAxis { node, piece, .. } => {
-                    end.profile_drawing(piece).is_none()
+                    drawing_read(end, piece).is_none()
                         && end
                             .node(node.id())
                             .and_then(|reader| end.axis_line(reader))
                             .is_some_and(|(_, line)| line.piece() == Some(piece))
+                }
+                Maintenance::StrandedPoint { node, step, .. } => {
+                    end.step_place(*step).is_none()
+                        && end.node(node.id()).is_some_and(|reader| {
+                            end.points_read(reader)
+                                .any(|(_, _, def)| def.drawn().is_some_and(|r| r.step == *step))
+                        })
                 }
                 Maintenance::StrandedStrut {
                     node,
@@ -7683,7 +7744,7 @@ impl MaintenanceNet {
                     piece,
                     ..
                 } => {
-                    end.profile_drawing(piece).is_none()
+                    drawing_named(end, piece).is_none()
                         && end
                             .node(node.id())
                             .and_then(Node::loft_match)
@@ -8891,19 +8952,87 @@ fn check_lines<P: crate::program::ProfilePayload>(
     })
 }
 
-/// **The profile an edit took `piece` from**: the one that drew it
-/// before, where none draws it now. The edit dropped the piece's step,
-/// deleted the profile, or kept the step and left it drawing no such
-/// piece.
+/// [`Doc::profile_drawing`] of a read's piece.
+fn drawing_read<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    piece: &crate::PieceRead,
+) -> Option<RecipeNodeId> {
+    let indices = piece.at.iter().map(|&(index, _)| index);
+    doc.profile_drawing(piece.step, piece.role, indices)
+}
+
+/// [`Doc::profile_drawing`] of a named piece.
+fn drawing_named<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    piece: &crate::DrawnPiece,
+) -> Option<RecipeNodeId> {
+    let indices = piece.member.iter().map(|&(index, _)| index);
+    doc.profile_drawing(piece.step, piece.role, indices)
+}
+
+/// **The profile an edit took a piece from**, `drawing` the one that
+/// draws it in a document: the one that drew it before, where none draws
+/// it now. The edit dropped the piece's step, deleted the profile, or
+/// kept the step and left it drawing no such piece.
 fn taken_from<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
     new: &Doc<P>,
-    piece: &crate::DrawnPiece,
+    drawing: impl Fn(&Doc<P>) -> Option<RecipeNodeId>,
 ) -> Option<SpokenNode> {
-    if new.profile_drawing(piece).is_some() {
+    if drawing(new).is_some() {
         return None;
     }
-    before.profile_drawing(piece).map(|was| before.spoken(was))
+    drawing(before).map(|was| before.spoken(was))
+}
+
+/// **Every point that the edit left read off a dropped step**
+/// ([`Maintenance::StrandedPoint`]), in document order.
+fn stranded_points<P: crate::program::ProfilePayload>(
+    before: &Doc<P>,
+    new: &Doc<P>,
+) -> Vec<Maintenance> {
+    let mut out = Vec::new();
+    for (&id, node) in new.nodes.iter() {
+        for (slot, _, def) in new.points_read(node) {
+            let Some(read) = def.drawn() else {
+                continue;
+            };
+            if new.step_place(read.step).is_none() && before.step_place(read.step).is_some() {
+                out.push(Maintenance::StrandedPoint {
+                    node: before.spoken(id),
+                    slot,
+                    step: read.step,
+                });
+            }
+        }
+    }
+    out
+}
+
+/// **Every point read off a piece is one its step may read**
+/// ([`crate::PointFault`]), asked of the whole document.
+fn check_points<P: crate::program::ProfilePayload>(
+    before: &Doc<P>,
+    new: &Doc<P>,
+) -> Result<(), EditError> {
+    new.first_read_fault().map_or(Ok(()), |(at, refusal)| {
+        Err(EditError::PointRead {
+            node: spoken_before_else_after(before, new, at),
+            refusal,
+        })
+    })
+}
+
+/// [`Doc::place_steps`] of the node an edit wrote, as a door refuses.
+fn place_steps<P: crate::program::ProfilePayload>(
+    before: &Doc<P>,
+    new: &mut Doc<P>,
+    id: RecipeNodeId,
+) -> Result<(), EditError> {
+    new.place_steps(id).map_err(|refusal| EditError::PointRead {
+        node: spoken_before_else_after(before, new, id),
+        refusal,
+    })
 }
 
 /// **Every revolve the edit left turning about a piece no profile draws**
@@ -8920,7 +9049,7 @@ fn stranded_axes<P: crate::program::ProfilePayload>(
             let piece = new.axis_line(node)?.1.piece()?;
             Some(Maintenance::StrandedAxis {
                 node: before.spoken(id),
-                of: taken_from(before, new, piece)?,
+                of: taken_from(before, new, |doc| drawing_read(doc, piece))?,
                 piece: piece.clone(),
             })
         })
@@ -8937,7 +9066,7 @@ fn stranded_struts<P: crate::program::ProfilePayload>(
     for (&id, node) in new.nodes.iter() {
         for (strut, section, end) in strut_ends(node) {
             let piece = end.piece();
-            if let Some(of) = taken_from(before, new, piece) {
+            if let Some(of) = taken_from(before, new, |doc| drawing_named(doc, piece)) {
                 out.push(Maintenance::StrandedStrut {
                     node: before.spoken(id),
                     strut,
@@ -8976,7 +9105,7 @@ fn undrawn_strut<P: crate::program::ProfilePayload>(
     strut_ends(node).find_map(|(strut, section, end)| {
         let piece = end.piece();
         let astray = doc.profile_of_step(piece.step).is_some()
-            && doc.profile_drawing(piece).is_none()
+            && drawing_named(doc, piece).is_none()
             && !held
                 .into_iter()
                 .flat_map(strut_ends)
@@ -9009,6 +9138,7 @@ fn write_reads<P: crate::program::ProfilePayload>(
 ) -> Result<EditRecord, EditError> {
     check_written_node(doc, new, id, &rewritten, Writes::Reads)?;
     new.nodes_mut().insert(id, rewritten);
+    place_steps(doc, new, id)?;
     check_acyclic(new, Some(id))?;
     // A profile re-pointed to another frame leaves the coordinates a
     // revolve's line was in.
@@ -10248,6 +10378,11 @@ fn door<P: Clone + crate::program::ProfilePayload, T>(
             of: Box::new(spoken_before_else_after(doc, &new, fault.of)),
         });
     }
+    // On every arm: a program reordered, a step rewritten to a verb that
+    // draws no such piece, or a count redefined can each leave a read of a
+    // piece out of order, and the step that reads it is not the one the
+    // edit wrote.
+    check_points(doc, &new)?;
     check_left_out(doc, &new)?;
     // VR2, on EVERY arm: an anonymous variable has one reader, so the
     // edit that gave it a second, or cleared the name two share, refuses
@@ -10438,6 +10573,7 @@ fn insert_into<P: Clone + crate::program::ProfilePayload>(
         .map(|bundle| mint_bundle(&mut new.mint, id, bundle, &[]))
         .unwrap_or_default();
     new.nodes_mut().insert(id, node);
+    place_steps(doc, new, id)?;
     let fresh = lowering.finish(new)?;
     // Each constraint's own admission speaks before the cycle check,
     // as `add_constraint`'s does.
@@ -11231,12 +11367,14 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             let reshaped = reshaped(doc, *node, payload, rewritten, &dropped)?;
             new.nodes_mut().insert(*node, probe);
             new.mint = mint;
+            place_steps(doc, new, *node)?;
             // A step that keeps its id keeps drawing the straight piece a
             // revolve turns about; a dropped step's read is reported.
             check_lines(doc, new)?;
             let fresh = lowering.finish(new)?;
             *reported = stranded_steps(doc, new, &dropped, reshaped.as_ref());
             reported.extend(stranded_axes(doc, new));
+            reported.extend(stranded_points(doc, new));
             reported.extend(stranded_struts(doc, new));
             // Structural whatever moved: the edit's class is a
             // rewrite of program structure — verbs, order, count —

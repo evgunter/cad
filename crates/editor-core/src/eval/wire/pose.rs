@@ -1453,18 +1453,11 @@ fn line_words<T>(
             return;
         }
         Pose2Def::Along { piece } => piece,
-        Pose2Def::Written { .. } => unreachable!("a revolve's seat reads no point"),
+        Pose2Def::Written { .. } | Pose2Def::Centre { .. } | Pose2Def::Vertex { .. } => {
+            unreachable!("a revolve's seat reads no point")
+        }
     };
-    let written = doc
-        .profile_of_step(piece.step)
-        .and_then(|at| match doc.node(at) {
-            Some(Node::Profile(p)) => p.ids.iter().enumerate().find_map(|(loop_, steps)| {
-                let step = steps.iter().position(|&held| held == piece.step)?;
-                Some((loop_, step))
-            }),
-            _ => None,
-        });
-    let Some((loop_, step)) = written else {
+    let Some(at) = doc.step_place(piece.step) else {
         out.push(PoseWord::Tag(arm::GONE));
         return;
     };
@@ -1477,15 +1470,16 @@ fn line_words<T>(
         PieceRole::Piece(k) => (5, u64::from(k)),
     };
     let head = [
-        loop_ as u64,
-        step as u64,
+        u64::from(at.loop_),
+        u64::from(at.step),
         role,
         k,
-        piece.member.len() as u64,
+        piece.at.len() as u64,
     ];
     out.extend(head.map(PoseWord::Count));
-    for &(index, k) in &piece.member {
-        let words = [u64::from(index.0.ordinal()), index.0.digest(), u64::from(k)];
+    // The key's counts are among the node's slot values.
+    for (index, _) in &piece.at {
+        let words = [u64::from(index.0.ordinal()), index.0.digest()];
         out.extend(words.map(PoseWord::Count));
     }
 }

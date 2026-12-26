@@ -550,6 +550,58 @@ fn carry<E>(
             unreachable!("an accepted insert mints its node")
         };
         node_map.insert(old, new);
+        if let (Node::Profile(from) | Node::Path(from), Some(Node::Profile(to) | Node::Path(to))) =
+            (node, target.doc().node(new))
+        {
+            let shape = |ids: &[Vec<StepId>]| ids.iter().map(Vec::len).collect::<Vec<_>>();
+            if shape(&from.ids) != shape(&to.ids) {
+                unreachable!(
+                    "the insert door mints one id per authored step, so a carried profile's step \
+                     ids have its source's shape: carried {:?}, source {:?}",
+                    shape(&to.ids),
+                    shape(&from.ids)
+                );
+            }
+            let images = in_id_order(&from.ids, &to.ids);
+            if images != to.ids {
+                // A read of the program's own step names it by its id, and
+                // the ids move among the steps: it is written again at the
+                // step's place, which stays.
+                let mut operand = |var: VarId| {
+                    let mut written = target.doc().written_operand(var);
+                    if let crate::Operand::Pose2(def) = &mut written
+                        && let Some((step, _)) = def.drawn_mut()
+                        && let Some((loop_, at)) =
+                            crate::pose2::place_of(&to.ids, StepId::from(*step))
+                    {
+                        *step = crate::StepRef::Written { loop_, step: at };
+                        return written;
+                    }
+                    crate::Operand::Var(var)
+                };
+                let loops = (to.loops.iter())
+                    .map(|lp| lp.authored_with(&mut crate::Formula::var, &mut operand))
+                    .collect();
+                target
+                    .apply(DocEdit::SetProgram {
+                        node: new,
+                        loops,
+                        ids: images
+                            .iter()
+                            .map(|lp| lp.iter().copied().map(Some).collect())
+                            .collect(),
+                        fresh: Vec::new(),
+                    })
+                    .map_err(&edit)?;
+            }
+            step_map.extend(
+                from.ids
+                    .iter()
+                    .flatten()
+                    .copied()
+                    .zip(images.into_iter().flatten()),
+            );
+        }
         // Each selection the insert minted stands for its source, and a
         // named one takes its name across.
         let minted_reads = target
@@ -594,41 +646,6 @@ fn carry<E>(
             {
                 yields.push((binder, minted));
             }
-        }
-        if let (Node::Profile(from) | Node::Path(from), Some(Node::Profile(to) | Node::Path(to))) =
-            (node, target.doc().node(new))
-        {
-            let shape = |ids: &[Vec<StepId>]| ids.iter().map(Vec::len).collect::<Vec<_>>();
-            if shape(&from.ids) != shape(&to.ids) {
-                unreachable!(
-                    "the insert door mints one id per authored step, so a carried profile's step \
-                     ids have its source's shape: carried {:?}, source {:?}",
-                    shape(&to.ids),
-                    shape(&from.ids)
-                );
-            }
-            let images = in_id_order(&from.ids, &to.ids);
-            if images != to.ids {
-                let loops = to.loops.iter().map(crate::LoopProgram::authored).collect();
-                target
-                    .apply(DocEdit::SetProgram {
-                        node: new,
-                        loops,
-                        ids: images
-                            .iter()
-                            .map(|lp| lp.iter().copied().map(Some).collect())
-                            .collect(),
-                        fresh: Vec::new(),
-                    })
-                    .map_err(&edit)?;
-            }
-            step_map.extend(
-                from.ids
-                    .iter()
-                    .flatten()
-                    .copied()
-                    .zip(images.into_iter().flatten()),
-            );
         }
         // A loft's sections map to the ids the door minted for them,
         // section by section: the carry writes each section in place.
@@ -941,30 +958,42 @@ fn remap_with_selects(
             crate::var::Select::canonical(selection_kind(source, var), names),
         ))
     };
-    // A line crosses as the one an earlier reader carried, or written
-    // again: its piece at the step the carried profile's insert minted,
-    // its numbers re-pointed at the variables the target holds.
+    // A line or a point crosses as the one an earlier reader carried, or
+    // written again: its piece at the step the carried profile's insert
+    // minted, or for a profile that reads its own piece at the step's
+    // place in it, which that insert mints; its numbers and its block's
+    // index re-pointed at the variables the target holds.
+    let own_ids = match node {
+        Node::Profile(program) | Node::Path(program) => program.ids.as_slice(),
+        _ => &[],
+    };
     let relined = |slot, var, line: &crate::Pose2Def| {
         let formula = |at: crate::Pose2Number, &scalar: &VarId| {
             let written = doc_written(source, scalar, at.dimension());
             mapped(slot, var, written)
         };
         let mut line = line.try_map(&mut |at, scalar| formula(at, scalar))?;
-        if let crate::Pose2Def::Along { piece } = &mut line {
+        if let Some((read, key)) = line.drawn_mut() {
             let gone = RemapMiss::Read {
                 slot,
                 var,
                 output: false,
             };
-            let member = |&(index, k): &(VarId, u32)| Some((*vars.map.get(&index)?, k));
-            let Some((&step, member)) = step_map
-                .get(&piece.step)
-                .zip(piece.member.iter().map(member).collect())
-            else {
-                return Err(gone);
+            let held = StepId::from(*read);
+            let step = match step_map.get(&held) {
+                Some(&step) => crate::StepRef::Held(step),
+                None => match crate::pose2::place_of(own_ids, held) {
+                    Some((loop_, step)) => crate::StepRef::Written { loop_, step },
+                    None => return Err(gone),
+                },
             };
-            piece.step = step;
-            piece.member = member;
+            *read = step;
+            for (index, _) in key {
+                let Some(&there) = vars.map.get(index) else {
+                    return Err(gone);
+                };
+                *index = there;
+            }
         }
         Ok(crate::Operand::Pose2(Box::new(line)))
     };
@@ -2429,6 +2458,7 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::PoseShape { .. }
             | EditError::AxisLine { .. }
             | EditError::PointElsewhere { .. }
+            | EditError::PointRead { .. }
             | EditError::PointCoordinate { .. }
             | EditError::IndexedRead { .. }
             | EditError::SetMembersOnNonList { .. }

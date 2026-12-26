@@ -158,11 +158,13 @@ pub use editor_core::{
 // The line of its profile a revolve turns about (`Operand::Pose2`): along
 // a straight piece, or the x or y axis moved, its numbers addressed by
 // `SlotId::AxisLine`. A point a step reads is one too (`PointArg`, its
-// coordinates two `Length`s), and `PointElsewhere` is one read in two
-// sets of coordinates.
+// coordinates two `Length`s, or a read of an earlier piece's centre or
+// start), `PointElsewhere` is one read in two sets of coordinates, and
+// `PointFault` why a step may not read a piece.
 pub use editor_core::program::{ArgRow, SlotPayload};
 pub use editor_core::{
-    DrawnPiece, LineFault, LineMove, PointElsewhere, Pose2Def, Pose2Number, SketchAxis,
+    DrawnPiece, DrawnRead, LineFault, LineMove, PieceRead, PointElsewhere, PointFault,
+    PointRefusal, Pose2Def, Pose2Number, SketchAxis, StepRef, VertexRead,
 };
 pub use editor_core::{
     Index, IndexFault, IndexSeat, KeptMember, MemberAt, MemberCountFault, MemberEnv, Reached,

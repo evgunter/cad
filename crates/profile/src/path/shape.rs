@@ -130,6 +130,17 @@ impl<T: Real> From<&ArcData<T>> for ArcForm {
     }
 }
 
+/// What a piece runs along, values erased ([`StepForm::runs_along`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PieceCurve {
+    /// A line.
+    Straight,
+    /// A circle's arc.
+    Arc,
+    /// An ellipse's arc.
+    Ellipse,
+}
+
 /// **One step, values erased**: its verb and the structural tags it
 /// carries (target forms, arc modes, sides, senses, a split's count),
 /// which is what [`chain_shape`] reads, and all it can. `K` is the
@@ -247,6 +258,46 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
     #[must_use]
     pub fn admits(self, role: PieceRole) -> bool {
         self.roles().admits(role, self.pieces())
+    }
+
+    /// **What this step's piece `role` runs along**, `None` for a role
+    /// it never draws. Its verb alone says, so no step before it and no
+    /// value moves the answer. The seam fillet's close draws none: its
+    /// fillet's run out is the loop's first piece, retrimmed.
+    #[must_use]
+    pub fn runs_along(self, role: PieceRole) -> Option<PieceCurve> {
+        use PieceCurve::{Arc, Ellipse, Straight};
+        if !self.admits(role) {
+            return None;
+        }
+        Some(match (self.verb(), role) {
+            (Verb::CloseTo, _) => return None,
+            (Verb::EllipseTo | Verb::Ellipse, _) => Ellipse,
+            (Verb::Line | Verb::LineTo | Verb::LineToCoordinate | Verb::FarEndTo, _)
+            | (Verb::Rectangle, _)
+            | (Verb::Fillet | Verb::FilletArc, PieceRole::RunIn) => Straight,
+            (
+                Verb::ArcTo
+                | Verb::ArcOnto
+                | Verb::Fillet
+                | Verb::FilletArc
+                | Verb::ArcFillet
+                | Verb::ArcFilletArc
+                | Verb::Circle
+                | Verb::CircleSplit,
+                _,
+            ) => Arc,
+            (
+                Verb::Start
+                | Verb::At
+                | Verb::Angle
+                | Verb::Toward
+                | Verb::Tangent
+                | Verb::Cusp
+                | Verb::Turn,
+                _,
+            ) => return None,
+        })
     }
 
     /// Its arc specs, in the step's field order.
@@ -401,9 +452,6 @@ pub struct ChainShape {
     pub schedule: Schedule,
     /// The tip's state before each step, in step order.
     pub entered: Vec<TipState>,
-    /// Per piece, whether it is straight: a line or a side a fillet
-    /// trims a line to, where every other is an arc.
-    pub straight: Vec<bool>,
 }
 
 impl ChainShape {
@@ -462,8 +510,6 @@ enum Pending {
 #[derive(Clone, Debug)]
 struct Walk {
     schedule: Schedule,
-    /// Per piece scheduled, whether it is straight.
-    straight: Vec<bool>,
     /// The step being walked.
     at: usize,
     /// The first step whose values bind the pen since the last fill.
@@ -494,7 +540,6 @@ impl Walk {
     fn new() -> Self {
         Self {
             schedule: Schedule::default(),
-            straight: Vec::new(),
             at: 0,
             since: 0,
             head: None,
@@ -534,11 +579,10 @@ impl Walk {
         );
     }
 
-    /// Fills `piece`, of kind `seg`, at the current step, and settles the joint where
+    /// Fills `piece` at the current step, and settles the joint where
     /// it starts; a chain's first piece's is the seam, settled at the
     /// close.
-    fn fill(&mut self, piece: Piece, seg: Seg, continues: bool) {
-        self.straight.push(seg == Seg::Straight);
+    fn fill(&mut self, piece: Piece, continues: bool) {
         let window = self.window();
         self.schedule.push(
             self.at,
@@ -569,7 +613,7 @@ impl Walk {
         self.first.get_or_insert(seg);
         let continues = along && seg == Seg::Straight && self.last == Some(Seg::Straight);
         self.last = Some(seg);
-        self.fill(piece, seg, continues);
+        self.fill(piece, continues);
     }
 
     fn leg(&mut self, step: usize, seg: Seg, along: bool) {
@@ -870,19 +914,14 @@ pub fn chain_so_far(steps: &[StepForm]) -> (ChainShape, Option<ShapeFault>) {
     let shape = ChainShape {
         schedule: walker.schedule().clone(),
         entered: walker.entered.clone(),
-        straight: walker.walk.straight.clone(),
     };
     (shape, walker.end(End::Closed).err())
 }
 
 fn shape_ending(steps: &[StepForm], end: End) -> Result<ChainShape, ShapeFault> {
     let mut entered = Vec::with_capacity(steps.len());
-    let (schedule, straight) = walk_chain(steps, end, &mut entered)?;
-    Ok(ChainShape {
-        schedule,
-        entered,
-        straight,
-    })
+    let schedule = walk_chain(steps, end, &mut entered)?;
+    Ok(ChainShape { schedule, entered })
 }
 
 /// **The tip's state before each step of `steps`, as far as
@@ -905,7 +944,7 @@ fn walk_chain(
     steps: &[StepForm],
     end: End,
     entered: &mut Vec<TipState>,
-) -> Result<(Schedule, Vec<bool>), ShapeFault> {
+) -> Result<Schedule, ShapeFault> {
     let mut walker = Walker::new();
     let walked = steps.iter().try_for_each(|&step| walker.step(step));
     entered.clone_from(&walker.entered);
@@ -962,9 +1001,8 @@ impl Walker {
         Ok(())
     }
 
-    /// The schedule, and whether each of its pieces is straight, where
-    /// the walk ends `end`.
-    fn end(self, end: End) -> Result<(Schedule, Vec<bool>), ShapeFault> {
+    /// The schedule, where the walk ends `end`.
+    fn end(self, end: End) -> Result<Schedule, ShapeFault> {
         let ends = match end {
             End::Closed => self.state == TipState::Closed,
             End::Open => self.state == TipState::DirectedPoint,
@@ -976,7 +1014,7 @@ impl Walker {
                 kind: ShapeFaultKind::Lattice { verb: None },
             });
         }
-        Ok((self.walk.schedule, self.walk.straight))
+        Ok(self.walk.schedule)
     }
 }
 
@@ -1151,7 +1189,6 @@ fn carrier(walk: &mut Walk, step: usize, pieces: u32, seg: Seg) -> TipState {
                 step,
                 role: PieceRole::Piece(k),
             },
-            seg,
             continues,
         );
     }
