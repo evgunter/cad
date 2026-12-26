@@ -3059,7 +3059,8 @@ impl<T: Decide> EdgeCurve<T> {
 
 /// **What a door holds of the curve an edge is a piece of**: a
 /// certificate check 6 reads the edge's locus from where it covers the
-/// edge ([`LocusCertificate::covers`]), in the shape the scalar holds a
+/// edge ([`LocusCertificate::covers`]), and an edge's its contact likewise
+/// ([`crate::contact_certificate`]), in the shape the scalar holds a
 /// record in ([`Real::Carries`]).
 #[derive(Clone, Debug)]
 pub enum Kept<T: Real> {
@@ -3479,7 +3480,10 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
     /// certificate ([`Certificate::locus`]) where it covers the edge as it
     /// stands at `band` ([`LocusCertificate::covers`]: one curve, pair and
     /// band, over a span that holds the edge's interval), and derives it
-    /// again otherwise; every other check runs.
+    /// again otherwise. How its two analytic surfaces meet along it is
+    /// taken the same way, off the contact that certificate holds, where
+    /// that was read over this edge's numbers at `band` and `reach`
+    /// ([`crate::contact_certificate`]). Every other check runs.
     ///
     /// # Errors
     ///
@@ -4915,7 +4919,8 @@ impl<T: Real> EdgeCurve<T> {
     /// own support, the curve and surfaces it was proved on and the span
     /// first proved: check 6 reads it only where that covers the image by
     /// value ([`LocusCertificate::covers`]), and derives the image's again
-    /// wherever the map moved it. Under a stretch the schedule's
+    /// wherever the map moved it. Its contact is kept and read alike
+    /// ([`crate::contact_certificate`]). Under a stretch the schedule's
     /// parameters are the same points, read on the stretched parameter, so
     /// both are the image's.
     /// That holds only where the arguments are this edge's data under one
