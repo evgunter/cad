@@ -113,6 +113,14 @@ geom_core::decisions! {
         TubeNestFloor,
         /// Which torus's ball is the smaller.
         SmallerBall,
+        /// A ball or a rod touches the torus along no circle of its tube.
+        NoTubeCircle,
+        /// Its radius is the tube's.
+        TubeRadius,
+        /// It is centred on the core circle.
+        OnTheCore,
+        /// A rod's axis lies in the core's plane.
+        CorePlane,
     }
 }
 
@@ -147,7 +155,9 @@ pub enum AxisPose<T: Real> {
     /// The tilt routes the axes parallel, and the offset reads neither
     /// coaxial nor parallel across the reach.
     Undecided(Indeterminate),
-    /// Tilted, or the tilt undecided.
+    /// Tilted, decided.
+    Tilted,
+    /// The tilt undecided.
     Other,
 }
 
@@ -191,15 +201,14 @@ pub fn axis_pose<T: Decide>(
 ) -> AxisPose<T> {
     let at = ball.foot_on(partner);
     let tilt = a.get().cross(d.get()).norm();
-    if !matches!(
-        geom_core::k_stats::decide(
-            TorusPairRead::AxesTilt,
-            Margin::levered(tilt, lever(at, ball)),
-            band
-        ),
-        Ok(Sign::Zero)
+    match geom_core::k_stats::decide(
+        TorusPairRead::AxesTilt,
+        Margin::levered(tilt, lever(at, ball)),
+        band,
     ) {
-        return AxisPose::Other;
+        Ok(Sign::Zero) => {}
+        Ok(Sign::Positive | Sign::Negative) => return AxisPose::Tilted,
+        Err(_) => return AxisPose::Other,
     }
     let (perp, e) = square_part(at - c, a.get());
     let swing = line_tilt(a.get(), d.get()) * ball.lever_from(at).length()
@@ -965,6 +974,7 @@ pub struct CylinderTorusPose<T: Real> {
     radius: T,
     radius_size: geom_core::Size<T>,
     stance: CtStance<T>,
+    off_axis: bool,
     gap: TorusGap<T>,
 }
 
@@ -996,35 +1006,36 @@ impl<T: Decide> CylinderTorusPose<T> {
             let ring_axis = ring.frame().axis_line();
             let line = Spine::Line(cylinder_axis);
             let sweep = || swept(ring, line, [ring.r(), radius.get()], &CT_GAP, band);
-            let (stance, gap) =
-                match axis_pose(ring_axis, cylinder_axis, |_| T::zero(), ring.ball(), band) {
-                    AxisPose::Coaxial { slack, margin } => {
-                        let wall = decide_across_reported(
-                            [TorusPairRead::CoaxialWall, TorusPairRead::CoaxialWallFloor],
-                            ring.r() - (radius.get() - ring.big_r()).abs(),
-                            slack,
-                            band,
-                        )
-                        .map_err(|e| undecided_gap(e.erased()))?;
-                        (
-                            CtStance::Coaxial {
-                                coaxial: margin,
-                                wall,
-                            },
-                            closed_gap(TorusPairRead::CoaxialWall, wall, None),
-                        )
+            let axes = axis_pose(ring_axis, cylinder_axis, |_| T::zero(), ring.ball(), band);
+            let tilted = matches!(axes, AxisPose::Tilted);
+            let (stance, gap) = match axes {
+                AxisPose::Coaxial { slack, margin } => {
+                    let wall = decide_across_reported(
+                        [TorusPairRead::CoaxialWall, TorusPairRead::CoaxialWallFloor],
+                        ring.r() - (radius.get() - ring.big_r()).abs(),
+                        slack,
+                        band,
+                    )
+                    .map_err(|e| undecided_gap(e.erased()))?;
+                    (
+                        CtStance::Coaxial {
+                            coaxial: margin,
+                            wall,
+                        },
+                        closed_gap(TorusPairRead::CoaxialWall, wall, None),
+                    )
+                }
+                AxisPose::Parallel { e, toward, slack } => {
+                    (CtStance::Parallel { e, toward, slack }, sweep()?)
+                }
+                AxisPose::Undecided(diag) => return Err(undecided_symmetry(diag)),
+                AxisPose::Tilted | AxisPose::Other => {
+                    match torus_arms::square_pose(ring_axis, cylinder_axis, ring.ball(), band) {
+                        Some(wall) => (CtStance::Square(wall), sweep()?),
+                        None => (CtStance::General, sweep()?),
                     }
-                    AxisPose::Parallel { e, toward, slack } => {
-                        (CtStance::Parallel { e, toward, slack }, sweep()?)
-                    }
-                    AxisPose::Undecided(diag) => return Err(undecided_symmetry(diag)),
-                    AxisPose::Other => {
-                        match torus_arms::square_pose(ring_axis, cylinder_axis, ring.ball(), band) {
-                            Some(wall) => (CtStance::Square(wall), sweep()?),
-                            None => (CtStance::General, sweep()?),
-                        }
-                    }
-                };
+                }
+            };
             Ok(Self {
                 cylinder: cylinder.clone(),
                 torus: torus.clone(),
@@ -1032,6 +1043,8 @@ impl<T: Decide> CylinderTorusPose<T> {
                 ring,
                 radius: radius.get(),
                 radius_size: radius.size(),
+                off_axis: tilted
+                    || matches!(stance, CtStance::Parallel { .. } | CtStance::Square(_)),
                 stance,
                 gap,
             })
@@ -1089,6 +1102,12 @@ impl<T: Decide> CylinderTorusPose<T> {
 }
 
 impl<T: Decide> CylinderTorusPose<T> {
+    /// Whether the two axes are decided not one line. A tilt left undecided
+    /// says neither.
+    pub(crate) fn off_axis(&self) -> bool {
+        self.off_axis
+    }
+
     /// **The parallel the coaxial tangency touches along**, where the pose
     /// is coaxial and its wall row decided `Zero`: the cylinder's own
     /// radius in the torus's equator plane, where the wall touches the
@@ -1112,6 +1131,74 @@ impl<T: Decide> CylinderTorusPose<T> {
             _ => None,
         }
     }
+}
+
+/// **Whether a ball or a rod and a torus, decided off a common axis, touch
+/// along no curve**: `Some(true)` where one of the conditions of such a touch
+/// is decided to fail, and `None` for any other pair of kinds.
+///
+/// Along a curve of tangency the two share their normals, so the feet of its
+/// points on the core circle and on the ball's centre, or the rod's axis, keep
+/// one distance, `|r_s − r|` or `r_s + r`, on a segment square to both. Were
+/// the foot on the core to move, an arc of the circle, and so all of it, would
+/// stand one distance from the centre or the axis, and the pair would be
+/// coaxial. So the foot is one point, the curve is the circle of the tube about
+/// it, and the ball is as wide as the tube and centred there, or the rod is and
+/// runs along the core's tangent there.
+///
+/// Read are the radius; the distance from the core of the ball's centre, or of
+/// the rod's point nearest the torus's centre, which is that tangent's touch;
+/// and a rod's lean out of the core's plane. Whichever fails answers, and the
+/// record holds that answer alone.
+///
+/// # Errors
+///
+/// No condition is decided to fail, and one is undecided.
+pub fn touches_no_tube_circle<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    band: Band,
+) -> Option<Result<bool, Indeterminate>> {
+    let (partner, ring) = match (Ring::of(a), Ring::of(b)) {
+        (None, Some(ring)) => (a, ring),
+        (Some(ring), None) => (b, ring),
+        _ => return None,
+    };
+    let (axis, ball) = (ring.axis.get(), ring.ball());
+    let (radius, at, lean) = match *partner {
+        Surface::Sphere { frame, radius } => (radius.get(), frame.origin(), None),
+        Surface::Cylinder { radius, .. } => {
+            let line = partner.axis_line()?;
+            let at = line.foot(ring.center);
+            let lean = Margin::levered(axis.dot(line.dir.get()), lever(at, ball));
+            (radius.get(), at, Some(lean))
+        }
+        _ => return None,
+    };
+    let (_, rho, h) = off_the_core(at, ring.center, axis);
+    let conditions = [
+        (
+            TorusPairRead::TubeRadius,
+            Some(Margin::of(radius - ring.r())),
+        ),
+        (
+            TorusPairRead::OnTheCore,
+            Some(Margin::of(Vec2::new(rho - ring.big_r(), h).norm())),
+        ),
+        (TorusPairRead::CorePlane, lean),
+    ];
+    let conditions = conditions.into_iter().filter_map(|(q, m)| Some((q, m?)));
+    // any-climb: pin — a_condition_that_fails_answers_past_one_in_band
+    Some(geom_core::ladder::climb_any(
+        TorusPairRead::NoTubeCircle,
+        conditions,
+        |(question, margin)| {
+            geom_core::k_stats::decide(question, margin, band)
+                .map(|sign| sign != Sign::Zero)
+                .map_err(geom_core::Escalation::erased)
+        },
+        |cause| Ok(geom_core::ladder::Refusal::Margin(*cause)),
+    ))
 }
 
 /// The cylinder × torus section over its decided pose.
@@ -1408,7 +1495,7 @@ pub(super) fn coaxial_tori_tangent<T: Decide>(
             Ok((Some((circle, margin.jointly(tube))), true))
         }
         AxisPose::Undecided(diag) => Err(SectionError::Escalated(crate::SectionMargin::pose(diag))),
-        AxisPose::Parallel { .. } | AxisPose::Other => Ok((None, false)),
+        AxisPose::Parallel { .. } | AxisPose::Tilted | AxisPose::Other => Ok((None, false)),
     }
 }
 
@@ -1445,7 +1532,7 @@ impl<T: Decide> TorusTorusPose<T> {
                     torus_gap(rings, band)?,
                 ),
                 AxisPose::Undecided(diag) => return Err(undecided_symmetry(diag)),
-                AxisPose::Other => (TtStance::General, torus_gap(rings, band)?),
+                AxisPose::Tilted | AxisPose::Other => (TtStance::General, torus_gap(rings, band)?),
             };
             Ok(Self {
                 first: a.clone(),

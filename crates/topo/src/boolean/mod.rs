@@ -11045,9 +11045,11 @@ fn coaxial_pair_at_rest<T: geom_brep::ScalarLanes>(
                 overlap: crate::rim_wedge::Locus::<T>::period(),
             })
         }
-        Ok(geom_brep::CoaxialRead::NoCurve | geom_brep::CoaxialRead::Unread) => {
-            Ok(RestTangent::NoLocus { skew: false })
-        }
+        Ok(
+            geom_brep::CoaxialRead::NoCurve
+            | geom_brep::CoaxialRead::OffAxis
+            | geom_brep::CoaxialRead::Unread,
+        ) => Ok(RestTangent::NoLocus { skew: false }),
         Err(geom_brep::SectionError::Escalated(margin)) => Err(ContactRefusal::Escalated {
             diag: margin.reading(),
         }),
@@ -11358,6 +11360,16 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                         geom_brep::CoaxialRead::Unread if crossed.is_some() => {
                             return Err(NotTangent);
                         }
+                        // Off the axis a ball or a rod touches a torus along a
+                        // circle of the tube or along no curve. Left undecided
+                        // it is on the record, and the pair is unread.
+                        geom_brep::CoaxialRead::OffAxis => {
+                            let none = geom_brep::touches_no_tube_circle(&sa, &sb, band);
+                            return Err(match none {
+                                Some(Ok(true)) => NotTangent,
+                                Some(Ok(false) | Err(_)) | None => Unsupported,
+                            });
+                        }
                         geom_brep::CoaxialRead::Unread => return Err(Unsupported),
                     };
                     let (t0, t1) = crate::rim_wedge::Locus::<T>::period();
@@ -11509,6 +11521,7 @@ pub(in crate::boolean) fn coaxial_circle<T: geom_brep::ScalarLanes>(
                 });
             }
             Ok(CoaxialRead::NoCurve) => Ok(CoaxialRead::NoCurve),
+            Ok(CoaxialRead::OffAxis) => Ok(CoaxialRead::OffAxis),
             Ok(CoaxialRead::Unread) => Ok(CoaxialRead::Unread),
             Err(e) => Err(e),
         },

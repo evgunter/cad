@@ -11,7 +11,7 @@ use crate::shared::tol::band;
 use geom::{ConeSlope, Frame, Radius, RingTorus, Surface};
 use geom_brep::{
     CoaxialRead, Crossed, ExtentBall, TangentLocus, TangentLocusError, coaxial_tangent,
-    tangent_locus,
+    tangent_locus, touches_no_tube_circle,
 };
 use geom_core::test_support::fixture_lever;
 use geom_core::{Interval, Point3, Real, Tol, Vec3};
@@ -32,18 +32,35 @@ fn upright<T: geom_core::Decide>(x: T, z: T) -> Frame<T> {
     frame([x, T::zero(), z], T::zero())
 }
 
-fn radius<T: geom_core::Decide>(r: f64) -> Radius<T> {
-    Radius::fixture(lit(r), Tol::witness())
+fn rod<T: geom_core::Decide>(frame: Frame<T>, r: f64) -> Surface<T> {
+    rod_of(frame, lit(r))
 }
 
-fn rod<T: geom_core::Decide>(frame: Frame<T>, r: f64) -> Surface<T> {
-    let radius = radius(r);
+fn rod_of<T: geom_core::Decide>(frame: Frame<T>, r: T) -> Surface<T> {
+    let radius = Radius::fixture(r, Tol::witness());
     Surface::Cylinder { frame, radius }
 }
 
 fn ball<T: geom_core::Decide>(x: T, r: f64) -> Surface<T> {
-    let (frame, radius) = (upright(x, T::zero()), radius(r));
+    ball_of([x, T::zero()], lit(r))
+}
+
+/// The ball of radius `r` about `(x, 0, z)`.
+fn ball_of<T: geom_core::Decide>([x, z]: [T; 2], r: T) -> Surface<T> {
+    let (frame, radius) = (upright(x, z), Radius::fixture(r, Tol::witness()));
     Surface::Sphere { frame, radius }
+}
+
+/// The rod of radius `r` down the core's tangent at `(1, 0, 0)`, raised by
+/// `up` and leaning out of the core's plane by `lean`.
+fn rod_along_tube<T: geom_core::Decide>([up, lean]: [T; 2], r: T) -> Surface<T> {
+    let (zero, one) = (T::zero(), T::one());
+    let down = Frame::new(
+        Point3::new(one, zero, up),
+        Vec3::new(zero, lean.cos(), lean.sin()),
+        Vec3::new(one, zero, zero),
+    );
+    rod_of(down, r)
 }
 
 /// The torus of tube 0.25 about the core of radius 1, upright at the origin.
@@ -86,6 +103,38 @@ enum Pair {
     BallInTube,
     /// A rod as wide as a bend's tube, down the core's tangent, leaning.
     RodAlongTube,
+    /// That rod upright in the core's plane, and raised.
+    RodRaised,
+    /// A ball centred on the core, wider than the tube.
+    WiderBall,
+    /// A rod down the core's tangent, wider than the tube.
+    WiderRod,
+    /// A bend through a larger one's hole, which it fills, moved.
+    BendInHole,
+}
+
+/// The ball or the rod of a pair whose other side is the bend.
+fn beside<T: geom_core::Decide>(pair: Pair, x: T) -> Surface<T> {
+    let (zero, one, tube) = (T::zero(), T::one(), lit::<T>(0.25));
+    match pair {
+        Pair::BallInTube => ball_of([x + one, zero], tube),
+        Pair::WiderBall => ball_of([one, zero], x + tube),
+        Pair::RodAlongTube => rod_along_tube([zero, x], tube),
+        Pair::RodRaised => rod_along_tube([x, zero], tube),
+        Pair::WiderRod => rod_along_tube([zero, zero], x + tube),
+        _ => panic!("{pair:?} is not a ball or a rod by the tube"),
+    }
+}
+
+/// Whether [`touches_no_tube_circle`] rules out a touch, as a word: what
+/// [`said`] comes to off a common axis, without the pose's own reading.
+fn ruled_out<T: geom_core::Decide>(a: &Surface<T>, b: &Surface<T>) -> Said {
+    match touches_no_tube_circle(a, b, band()) {
+        Some(Ok(true)) => Said::None,
+        Some(Ok(false)) => Said::Unread,
+        Some(Err(_)) => Said::Undecided,
+        None => panic!("a ball or a rod, and a torus"),
+    }
 }
 
 fn said<T: geom_core::Decide>(pair: Pair, x: T) -> Said {
@@ -108,6 +157,7 @@ fn said<T: geom_core::Decide>(pair: Pair, x: T) -> Said {
             match coaxial_tangent(a, b, fixture_lever(lit(10.0)), band()) {
                 Ok(CoaxialRead::Along(_)) => Said::Along,
                 Ok(CoaxialRead::NoCurve) => Said::None,
+                Ok(CoaxialRead::OffAxis) => ruled_out(a, b),
                 Ok(CoaxialRead::Unread) => Said::Unread,
                 Err(_) => Said::Undecided,
             }
@@ -143,15 +193,26 @@ fn said<T: geom_core::Decide>(pair: Pair, x: T) -> Said {
             circle(&plane, &bend())
         }
         Pair::BallInsideBend => circle(&ball(zero, 0.5), &bend()),
-        Pair::BallInTube => circle(&ball(x + one, 0.25), &bend()),
-        Pair::RodAlongTube => {
-            // Down y, which is the core's tangent at (1, 0, 0).
-            let down = Frame::new(
-                Point3::new(one, zero, zero),
-                Vec3::new(zero, x.cos(), x.sin()),
-                Vec3::new(one, zero, zero),
-            );
-            circle(&rod(down, 0.25), &bend())
+        Pair::BallInTube
+        | Pair::RodAlongTube
+        | Pair::RodRaised
+        | Pair::WiderBall
+        | Pair::WiderRod => circle(&beside(pair, x), &bend()),
+        Pair::BendInHole => {
+            // Its core runs along the larger's axis at the origin.
+            let small = Surface::Torus {
+                frame: Frame::new(
+                    Point3::new(one + x, zero, zero),
+                    Vec3::new(zero, one, zero),
+                    Vec3::new(one, zero, zero),
+                ),
+                ring: RingTorus::fixture(one, lit(0.25), Tol::witness()),
+            };
+            let large = Surface::Torus {
+                frame: upright(zero, zero),
+                ring: RingTorus::fixture(lit(0.5), lit(0.25), Tol::witness()),
+            };
+            circle(&small, &large)
         }
     }
 }
@@ -189,18 +250,94 @@ fn no_curve_is_answered_over_a_box_only_where_every_member_has_none() {
     }
 }
 
-/// **A torus and a carrier off its axis are unread, touch or not**: a ball
-/// or a rod as wide as the tube touches it along a circle of the tube, which
-/// no reading gives. On one axis the reading answers for every curve. Red
-/// where a pose off the axis is read as no touch.
+/// **A ball or a rod and a torus off one axis touch along a circle of the
+/// tube or along no curve**: with each condition of such a touch moved alone,
+/// the touch stays unread, past it none is answered at every member, and a box
+/// that reaches it, or a pose in band, answers nothing. Red where a condition is
+/// left out, or answers on a reading it did not decide.
 #[test]
-fn a_torus_off_a_common_axis_is_unread() {
-    for pair in [Pair::BallInTube, Pair::RodAlongTube] {
-        for x in [0.0, 0.1] {
-            assert_eq!(said(pair, x), Said::Unread, "{pair:?} at {x}");
+fn a_tube_circle_is_ruled_out_by_any_one_condition_that_fails() {
+    let over = |pair, lo, hi| {
+        let x = Interval::from_bounds(lo, hi);
+        ruled_out(&beside(pair, x), &bend())
+    };
+    for pair in [
+        Pair::BallInTube,
+        Pair::WiderBall,
+        Pair::RodAlongTube,
+        Pair::RodRaised,
+        Pair::WiderRod,
+    ] {
+        assert_eq!(said(pair, 0.0), Said::Unread, "{pair:?}: the touch");
+        for (lo, hi) in [(0.05, 0.1), (-0.1, -0.05)] {
+            let over = over(pair, lo, hi);
+            assert_eq!(over, Said::None, "{pair:?} over [{lo}, {hi}]");
+            for x in [lo, 0.5 * (lo + hi), hi] {
+                assert_eq!(said(pair, x), Said::None, "{pair:?} at {x}");
+            }
         }
-        let over = said(pair, Interval::from_bounds(0.05, 0.1));
-        assert_eq!(over, Said::Unread, "{pair:?} over a box");
+        for (lo, hi) in [(0.0, 0.1), (-0.1, 0.1)] {
+            let over = over(pair, lo, hi);
+            assert_eq!(over, Said::Undecided, "{pair:?} over [{lo}, {hi}]");
+        }
+        let in_band = said(pair, 2.0 * band().zero());
+        assert_eq!(in_band, Said::Undecided, "{pair:?} in band");
     }
     assert_eq!(said(Pair::BallInsideBend, 0.0), Said::None);
+}
+
+/// **One condition that fails answers past another in band**, whichever comes
+/// first: a radius in band of the tube's, and the ball off the core, the rod
+/// raised or leaning. Red where the first undecided condition is the answer.
+#[test]
+fn a_condition_that_fails_answers_past_one_in_band() {
+    let near = 0.25 + 2.0 * band().zero();
+    let far = [
+        ball_of([1.1, 0.0], near),
+        ball_of([1.0, 0.1], near),
+        rod_along_tube([0.1, 0.0], near),
+        rod_along_tube([0.0, 0.1], near),
+    ];
+    for partner in &far {
+        for (a, b) in [(partner, &bend()), (&bend(), partner)] {
+            let read = touches_no_tube_circle(a, b, band());
+            assert!(matches!(read, Some(Ok(true))), "{partner:?}: {read:?}");
+        }
+    }
+    for partner in [ball_of([1.0, 0.0], near), rod_along_tube([0.0, 0.0], near)] {
+        let read = touches_no_tube_circle(&partner, &bend(), band());
+        assert!(matches!(read, Some(Err(_))), "{partner:?}: {read:?}");
+    }
+}
+
+/// **A rod that may stand on the ring's axis is not off it**: one on the axis
+/// touches the ring along a parallel, whatever its radius, so its radius rules
+/// nothing out. A rod clear of the ring in its hole is read off the axis where
+/// it leans, and unread over a box that reaches the axis. Red where a tilt left
+/// undecided is taken for a lean.
+#[test]
+fn a_tilt_left_undecided_is_not_off_the_axis() {
+    fn read<T: geom_core::Decide>(lean: T) -> CoaxialRead<()> {
+        let rod = rod(frame([T::zero(); 3], lean), 0.3);
+        let read = coaxial_tangent(&rod, &bend(), fixture_lever(lit(10.0)), band());
+        read.expect("the rod stands clear of the ring").map(|_| ())
+    }
+    assert!(matches!(read(0.0), CoaxialRead::NoCurve));
+    assert!(matches!(read(0.01), CoaxialRead::OffAxis));
+    let leans = |lo, hi| read(Interval::from_bounds(lo, hi));
+    assert!(matches!(leans(0.01, 0.02), CoaxialRead::OffAxis));
+    assert!(matches!(leans(0.0, 0.01), CoaxialRead::Unread));
+}
+
+/// **Two tori off one axis are unread, touch or not**: a ring that fills
+/// another's hole touches it along a circle of its own tube, with a tube of
+/// another radius.
+#[test]
+fn two_tori_off_a_common_axis_are_unread() {
+    for x in [0.0, 0.01] {
+        assert!(
+            matches!(said(Pair::BendInHole, x), Said::Unread | Said::Undecided),
+            "at {x}"
+        );
+    }
 }
