@@ -290,3 +290,35 @@ fn sheath_verify_red_uncertified() {
     topo::SHEATH_MUT.store(2, std::sync::atomic::Ordering::SeqCst);
     a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim();
 }
+
+#[test]
+fn sheath_verify_red_marks() {
+    let tol = Tol::witness();
+    let base = [0.170, 0.028, 0.020];
+    let (d, v) = (Vec3::unit_x(), Vec3::unit_z());
+    let leaf = blade(
+        d,
+        v,
+        (1.2, -0.3),
+        |s| [0, 1, 2].map(|i| base[i] + ([0.300, 0.034, 0.016][i] - base[i]) * s),
+        tol,
+    );
+    let sheath = blade(-d, v, (0.34, 0.85), |_| base, tol);
+    let (report, guard) = geom_core::k_stats::detached(|| {
+        topo::test_support::no_event_section_report(&leaf, &sheath, &[], tol)
+    });
+    println!("MARKS report {report:?}");
+    let (_, union) = geom_core::k_stats::detached(|| topo::union(&leaf, &sheath, tol));
+    for (what, read) in [("guard", &guard), ("union", &union)] {
+        let r = read.recorded();
+        for m in &r.marks {
+            if m.site.name == "bool_walk_pairs" {
+                println!("MARKS {what} {:?} before {}", m.item, m.before);
+            }
+        }
+        for e in &r.escalations {
+            println!("MARKS {what} escalation {e:?}");
+        }
+    }
+    panic!("marks");
+}
