@@ -79,3 +79,16 @@ still asserts that the cylinder's reflex ruling corner is read by none,
 and it passes. So do the two pins EMBED named,
 `a_curve_tangent_to_a_rim_at_the_corner_is_not_read_by_the_line` and
 `a_curve_that_rises_back_across_the_rim_is_not_read_by_the_line`.
+
+## Read 2026-12-26 (nothing run)
+
+- "The cone needs a focal image read as a curve first" is out of date. That
+  row (`a-cones-section-arc-is-presented-as-a-curve-by-no-reading`) is closed
+  by PR 8806, and `Form::of` in `crates/topo/src/injective.rs` now reads a
+  focal image on a cone by its enclosures (`ChartCurve::enclosed_on`).
+- So cylinder and cone are now blocked at the same place only: the `reflex`
+  match at the end of `reading_in`, where a cylinder's harmonic or projected
+  curve and a cone's focal or projected one give `Reflex::Unread`.
+- In the same match a sphere, and a torus beside a projected row, are
+  `Unread` too. `Reflex::OneRun` is given only to a torus's parallel beside
+  a wall image, so the title's "a torus's are" holds for that case alone.

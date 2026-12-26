@@ -35,3 +35,20 @@ face's surface, loops and held points). So it shares the blocker
 `a-bodys-stored-numbers-map-to-the-base-scalar-by-one-total-map`
 (BOXFINISH) wherever a value view does not reach them. Not measured:
 whether any production dual build reaches either refusal.
+
+## Read 2026-12-26 (nothing run)
+
+The winding half stands. The lane read is now in `Region::of`
+(`crates/topo/src/loop_winding/turn.rs`):
+`T::quad_lane().ok_or(Unwound::Uncertified)?`, taken only where a side
+`is_enclosed`; a loop whose sides all have closed forms asks no lane.
+The material-sign half has moved. In `crates/topo/src/validate.rs` the lane's
+`QuadLaneOf::material_sign` is skipped at a dual as before, but a face that
+nothing has read by then goes on to `spline_trim::chart_side`, which is
+generic over `Decide`, takes no lane, and walks spheres and spline charts
+alike. What it cannot read goes to `sides_unread`, a list the pass reports
+from. So such a face is likely no longer left exempt at a dual. Not traced:
+whether `chart_side` answers a cylinder face with an oblique section.
+The base-scalar route is used elsewhere now: `ClaimAsked`
+(`crates/topo/src/props.rs`) is asked of a `Body<T::Value>` with
+`<T::Value as AtRestPolicy>::quad_lane()`.
