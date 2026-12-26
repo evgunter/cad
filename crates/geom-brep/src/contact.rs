@@ -671,8 +671,8 @@ pub(crate) struct Piece<T> {
     open: Option<Reading>,
     /// How the faces lie to each other, where the cover was asked for it.
     facing: Option<Facing<T>>,
-    /// Its first cut's `√(Π up / Π down)` at the greatest of each, on a
-    /// half ([`Self::at_the_whole`]).
+    /// Its first cut's `√(Π up / Π down)` at the greatest of each, where a
+    /// spline wall's row is one of the two ([`Self::over_rows`]).
     whole: Option<T>,
 }
 
@@ -854,16 +854,20 @@ impl<T: Real> Piece<T> {
         }
     }
 
-    /// **What a half's crossing is a quotient by**, where that is no more
-    /// than the half's own ([`Norms::crossing`]): its first cut's norms at
-    /// their greatest. A wall that narrows to a corner has a normal that
-    /// vanishes there, so by its own norms a half beside the corner reads a
-    /// sine out of the last digits of its coefficients. By the whole's those
-    /// digits are read as no length at all.
-    fn at_the_whole(&self) -> T {
+    /// A first cut read off a spline wall's row, **whose halves' crossings
+    /// are read by its norms at their greatest** where those are no less than
+    /// their own ([`Norms::crossing`]). A wall that narrows to a corner has a
+    /// normal that vanishes there, so by its own norms a half beside the
+    /// corner reads a sine out of the last digits of its coefficients. By the
+    /// whole's those digits are read as no length at all. An analytic face's
+    /// normal shrinks with its radius and not with its extent, so no other
+    /// cover takes this.
+    fn over_rows(self) -> Self {
         let most = |forms: &[Bern<T>]| forms.iter().fold(T::one(), |m, b| m * b.hull().1);
-        self.whole
-            .unwrap_or_else(|| (most(&self.up) / most(&self.down)).sqrt())
+        Self {
+            whole: Some((most(&self.up) / most(&self.down)).sqrt()),
+            ..self
+        }
     }
 
     /// Its two halves, which ask for their identity where `asks` says.
@@ -894,7 +898,6 @@ impl<T: Real> Piece<T> {
             Some(facing) => facing.halves().map(Some),
             None => [None, None],
         };
-        let whole = self.at_the_whole();
         let half = |num, sine, (up, down), rulings, parallels, facing| Self {
             origin: self.origin,
             num,
@@ -909,7 +912,7 @@ impl<T: Real> Piece<T> {
             asks,
             open: self.open,
             facing,
-            whole: Some(whole),
+            whole: self.whole,
         };
         [
             half(2 * self.num, s0, (u0, d0), r0, p0, f0),
@@ -1098,8 +1101,8 @@ struct Norms<T> {
     least: T,
     most: T,
     /// What a crossing is read by, a bound from below as well: `least`, and
-    /// on a half no more than its first cut's norms at their greatest
-    /// ([`Piece::at_the_whole`]).
+    /// on a half of a spline wall's row no more than its first cut's norms at
+    /// their greatest ([`Piece::over_rows`]).
     crossing: T,
 }
 
@@ -1142,7 +1145,10 @@ fn norm_bounds<T: Decide>(p: &Piece<T>) -> Result<Norms<T>, Indeterminate> {
     Ok(Norms {
         least,
         most: (uhi / dlo).sqrt(),
-        crossing: p.whole.map_or(least, |whole| least.min(whole)),
+        crossing: match p.whole {
+            Some(whole) if p.depth > 0 => least.min(whole),
+            _ => least,
+        },
     })
 }
 
@@ -4278,7 +4284,7 @@ fn net_pieces<T: Decide>(
         pieces.push(Piece {
             open: stretch.open,
             facing,
-            ..Piece::first(origin, map, sine, (forms.up, forms.down), regular)
+            ..Piece::first(origin, map, sine, (forms.up, forms.down), regular).over_rows()
         });
     }
     Ok(pieces)
@@ -5280,7 +5286,7 @@ mod tests {
     /// ones a loft of a hexagon to a triangle holds. The stretch by the
     /// corner is undecided, and the turn bound's to read. Red (a change of
     /// sign) where a half's crossing is read by its own norms alone
-    /// ([`Piece::at_the_whole`]).
+    /// ([`Piece::over_rows`]).
     #[test]
     fn a_wall_narrowed_to_a_corner_has_no_side_there() {
         let up = Bern(vec![14.0; 3]);
@@ -5319,7 +5325,8 @@ mod tests {
             sine,
             (vec![up], normals.to_vec()),
             Regular::Decided,
-        );
+        )
+        .over_rows();
         let got = decide_cover(vec![piece], unit_arms(), None, band());
         assert!(got.is_err(), "{got:?}");
     }
