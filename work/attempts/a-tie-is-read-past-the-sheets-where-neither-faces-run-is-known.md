@@ -35,8 +35,8 @@ edge's class, and with it a persistent name, can be wrong.
 
 ## What was tried (2026-12-26, ε 1e-9)
 
-`crates/sweep/tests/long_edges_drawn_over_two_tied_solids.rs`, an ignored test:
-two solids that touch, one leaning into or off the other by 0.3 to 0.9 ε as far
+`crates/sweep/tests/long_edges_drawn_over_two_tied_solids.rs`, by `DRAWS=60`: two
+solids that touch, one leaning into or off the other by 0.3 to 0.9 ε as far
 as they run, cut, united and met with a prism whose edge runs 30 either way
 through the touch, in either order, each classed against the same over flush
 solids. Seed 1, 60 tools a pose; the lofts on `main` and two of the loft poses

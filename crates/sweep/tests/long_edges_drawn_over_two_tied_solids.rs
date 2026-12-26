@@ -1,9 +1,11 @@
 //! **Long edges drawn over two solids that lie within ε of each other**, each
 //! classed as over the same two flush: the draw behind the table of
 //! `work/attempts/a-tie-is-read-past-the-sheets-where-neither-faces-run-is-known.md`,
-//! kept so that it can be taken again. It is ignored, since a run is minutes
-//! to an hour; `DRAW_POSE` picks the poses whose name it begins, `DRAW_SEED`
-//! the draw (1) and `DRAWS` how many tools a pose is met by (60).
+//! kept so that it can be taken again. By itself it meets each pose with four
+//! tools and leaves out the lofts and the spline barrel, whose tools take most
+//! of a minute each. `DRAWS` is how many tools a pose is met by (the table's
+//! 60), `DRAW_POSE` picks the poses whose name it begins, those too, and
+//! `DRAW_SEED` the draw (1).
 //!
 //! Each pose is two solids that touch at the origin. The second leans about an
 //! axis through it by 0.3, 0.6 or 0.9 ε as far as the two run, and a prism
@@ -507,20 +509,25 @@ fn classes(both: &Solid, tool: &Solid, verb: usize) -> Option<Vec<SideCode>> {
     Some(classes)
 }
 
+/// Red where a reference's side of the other solid's face is read at the long
+/// edge's distance, or past how far a face runs.
 #[test]
-#[ignore = "a draw of minutes to an hour: the table it is behind is in the tracker"]
 fn long_edges_drawn_over_two_tied_solids_are_classed_as_over_flush_ones() {
     let env = |name: &str, or: u64| {
         std::env::var(name).map_or(or, |v| v.parse().expect("a whole number"))
     };
     let picked = std::env::var("DRAW_POSE").unwrap_or_default();
-    let (seed, draws) = (env("DRAW_SEED", 1), env("DRAWS", 60));
+    let (seed, draws) = (env("DRAW_SEED", 1), env("DRAWS", 4));
     let eps = tol().eps();
-    let mut other = 0;
+    let (mut other, mut compared) = (0, 0);
     println!(
         "pose | classed otherwise | both build | the leaning alone refuses | the flush refuse"
     );
-    for (name, pose) in poses().into_iter().filter(|(n, _)| n.starts_with(&picked)) {
+    let picks = |name: &str| {
+        let slow = name.starts_with("lofts") || name.contains("spline barrel");
+        name.starts_with(&picked) && !(picked.is_empty() && slow)
+    };
+    for (name, pose) in poses().into_iter().filter(|(name, _)| picks(name)) {
         let Ok(pose) = std::panic::catch_unwind(pose) else {
             println!("{name} | not built");
             continue;
@@ -571,6 +578,8 @@ fn long_edges_drawn_over_two_tied_solids_are_classed_as_over_flush_ones() {
         }
         println!("{name} | {differ} | {built} | {lost} | {flushless}");
         other += differ;
+        compared += built;
     }
+    assert!(compared > 0, "a pose that builds over both");
     assert_eq!(other, 0, "classed otherwise than over flush solids");
 }

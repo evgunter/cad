@@ -27,6 +27,13 @@ The cone names each edge's class (`BooleanNaming::edge_classes`) and decides
 no part of the body here. `emit_topo`'s `senses_at` reads those classes at a
 vertex that no operand names, and writes them in its name.
 
+**How far it reaches.** A document meets the two solids in one reading, and can
+name the crossing wrongly, in a union that takes them whole, and in any verb over a
+split half that keeps both. A cut or a meet of the whole assembly takes each solid
+by itself (`wire.rs`, `distribute`), so nothing is wrong there. Of two round bars
+end to end, joined whole, 24 of 56 pairs were named otherwise than over flush bars;
+split, cut and met, 67 of 222; whole, cut and met, 0 of 484.
+
 ## Measured, at ε 1e-9
 
 **Through a document**: two extruded blocks side by side, the second's side
