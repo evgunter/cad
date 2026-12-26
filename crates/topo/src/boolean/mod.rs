@@ -6280,8 +6280,7 @@ pub enum BooleanError {
     /// alone, neither part has the chart's pole beyond one of its circles, and
     /// neither or both have a vertex at a pole, so which part keeps the face's
     /// outline is not decided (`slit::close_cuts`, `slit::part_cut`): a circle
-    /// through the chart's poles that no vertex marks leaves none to read
-    /// (`work/lathe/a-section-circle-through-both-chart-poles-leaves-a-cut-face-with-no-pole-to-read.md`).
+    /// through the chart's poles that no vertex marks leaves none to read.
     /// The no-crossings path's cut-ins hold the pole by construction. A
     /// construction gap, with no lever.
     ///

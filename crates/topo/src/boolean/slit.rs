@@ -1582,7 +1582,7 @@ fn half<T: geom_core::Real>(body: &Body<T>, h: HalfEdgeKey) -> &crate::entity::H
 /// [`BooleanError::CutOutlineUndecided`] where both parts of the outline are
 /// circles, not one has the pole beyond it, and neither or both have a vertex
 /// at a pole, so which keeps the outline is not decided (a circle through the
-/// chart's poles that no vertex marks, `work/lathe/a-section-circle-through-both-chart-poles-leaves-a-cut-face-with-no-pole-to-read.md`);
+/// chart's poles that no vertex marks);
 /// [`BooleanError::JoinDesync`] where the halves lie in two loops, or
 /// where of the outline neither part is circles: a cut runs through the
 /// circles that crossed it to the face's boundary, so a piece left with
