@@ -261,7 +261,7 @@ impl Level {
             (2.0 * v / b / (1.0 + t / b2)).copysign(gy),
         );
         Foot {
-            distance: t.abs() / 2.0 * normal.0.hypot(normal.1),
+            distance: t.abs() / 2.0 * (normal.0 * normal.0 + normal.1 * normal.1).sqrt(),
             normal,
         }
     }
