@@ -3988,3 +3988,19 @@ Notes (verified honest, kept for the design conversation):
   **Carried as `k_stats::unlogged("F97", ..)`**, one scope a face; its K
   samples reach the sink under their own names. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.
+
+- **F99** (added by BOXFINISH's reading of a tangent contact over a box)
+  `topo/src/boolean/contact_verify.rs` `at_both_ends`: the tangent table at the
+  near end of a run that is an enclosure, where the far end's answers alike and
+  records the same verdicts and marks. Logged, the box would hold two tables
+  where each member holds one, and no width of box would agree with it.
+
+  **Kind: answer.** The far end's table stands on the record whole, with what it
+  left in band, and says what the dropped one said, name for name and sign for
+  sign. A longer run moves every reading that the run levers one way, so a member
+  whose run lies between the two records that table too. Where the two answer
+  alike and record apart, nothing is dropped.
+
+  **Carried as `k_stats::Sealed::dropped_under("F99")`**; the dropped run's K
+  samples go with it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
+  not move.
