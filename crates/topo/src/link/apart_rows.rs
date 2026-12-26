@@ -5,8 +5,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::{
-    Against, ArcEnd, Cone, ConeReading, Dir, Fan, LinkRead, Material, Picture, Reading, Sector,
-    Sign, Unread,
+    Against, ArcEnd, ArcReach, Cone, ConeReading, Dir, Fan, LinkRead, Material, Picture, Reading,
+    Sector, Sign, Unread,
 };
 use geom_brep::LeverBounds;
 use geom_core::test_support::RawEnds as _;
@@ -325,10 +325,10 @@ fn partners_own_distance<T: Decide>() {
 /// reference's rise off the second sector is half the extent it is read
 /// over, charged nothing, the two leaving one apex. With the probe
 /// `2.8·zero + 0.45·zero` long that rise clears `K·zero` over the probe's
-/// extent as it stands and not over that less the distance: that reference is
-/// refused, by each of its wedge's two, and the one out at its own ray's
-/// reach reads, the refusals left beside its answer. A tie longer and the first reads. Red where the
-/// probe's extent is carried to the reference as it stands.
+/// extent as it stands and not over that less the distance: the second face
+/// refuses that reference, and the one out at its own ray's reach reads. A tie
+/// longer and the first reads. Red where the probe's extent is carried to the
+/// reference as it stands.
 #[test]
 fn a_reference_is_read_at_the_probes_extent_less_the_distance_between_them() {
     references_extent::<f64>();
@@ -381,12 +381,21 @@ fn past_two_faces<T: Decide>(
     cone.reads_with(q, &[], (&[], &[1]), rd.into(), Cone::end_on_sheets)
 }
 
-/// [`past_two_faces`] by apexes: its answer, and how many references in band
-/// it left beside it.
-fn refused_first<T: Decide>(cone: &Cone<T, Dir<T>>, l: f64) -> (Option<Material>, usize) {
-    let bracket = geom_core::k_stats::Bracket::open();
-    let read = past_two_faces(cone, l, ConeReading::ByApexes(band())).ok();
-    (read, bracket.finish().escalations.len())
+/// [`past_two_faces`] by apexes: its answer, and whether the second face
+/// refuses the first reference, read at the probe's extent.
+fn read_past_the_first<T: Decide>(cone: &Cone<T, Dir<T>>, l: f64) -> (Option<Material>, bool) {
+    let rd = ConeReading::ByApexes(band());
+    let q = Dir::row(lift(v(0.6, 0.0, 0.8) * l));
+    let [on, crossed] = &cone.sectors[..] else {
+        panic!("two faces");
+    };
+    let (a, b) = on.wedges[0];
+    let [first, _] = a.references(b, cone.p, q, ArcReach::Near);
+    let end = Cone::end_on_sheets(first.expect("a centroid"), on, crossed);
+    // The probe is in front of both.
+    let side = Some(Sign::Positive);
+    let refused = cone.crossing(crossed, side, q, end, None, rd).is_err();
+    (past_two_faces(cone, l, rd).ok(), refused)
 }
 
 /// Whether the second face's plane refused the reference.
@@ -405,13 +414,13 @@ fn references_extent<T: Decide>() {
     let at = v(0.0, g, 0.0);
     let cone = gathered::<T>(Point3::origin(), two_faces([at, at], [1.0, 1.0], false));
     assert_eq!(
-        refused_first(&cone, 2.8 * ZERO + 0.5 * g),
-        (Some(Material::Out), 2),
+        read_past_the_first(&cone, 2.8 * ZERO + 0.5 * g),
+        (Some(Material::Out), true),
         "the reference's rise at the widened extent is in band"
     );
     assert_eq!(
-        refused_first(&cone, 2.8 * ZERO + 2.5 * g),
-        (Some(Material::Out), 0),
+        read_past_the_first(&cone, 2.8 * ZERO + 2.5 * g),
+        (Some(Material::Out), false),
         "a longer probe's reference reads"
     );
 }
@@ -445,13 +454,13 @@ fn between_two_partners<T: Decide>() {
         "over twice the tie, the reference at the probe's own extent"
     );
     assert_eq!(
-        refused_first(&cone, l),
-        (Some(Material::Out), 2),
+        read_past_the_first(&cone, l),
+        (Some(Material::Out), true),
         "the reference's rise off the other partner's face"
     );
     assert_eq!(
-        refused_first(&cone, l + g),
-        (Some(Material::Out), 0),
+        read_past_the_first(&cone, l + g),
+        (Some(Material::Out), false),
         "an edge longer by the distance"
     );
 }

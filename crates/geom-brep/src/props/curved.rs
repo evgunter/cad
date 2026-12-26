@@ -58,6 +58,11 @@ geom_core::decisions! {
         SheetApexJunction,
         /// Which way a loop turns as it passes an apex.
         SheetApexTurn,
+        /// Which side of a whole count of tori a seam region's face's
+        /// area lies.
+        ClaimSide,
+        /// How many times a seam region's faces cover the torus.
+        RegionCover,
     }
 }
 
@@ -271,10 +276,12 @@ geom_core::decisions! {
 /// which the interior-left rule already ties to the outward normal —
 /// `revert` reverses loops and flips `sense` together, so signing
 /// those terms by the sense as well would double-count and negate the
-/// volume twice. `sense` is consumed by the sphere alone
+/// volume twice. `sense` is consumed by the two closed surfaces: the sphere
 /// ([`sphere_face`]), whose area, and whose radial term where it reads
 /// one, are read against the outward normal the bit gives, after
-/// [`sphere_loop_side`] has held the bit against the boundary.
+/// [`sphere_loop_side`] has held the bit against the boundary; and the ring
+/// torus ([`torus_face`]), whose loops encode no side, so that the bit says
+/// whether a face is what they bound or the rest of it.
 ///
 /// # Errors
 ///
@@ -358,9 +365,14 @@ pub fn boundary_material_sign<T: Decide>(
 /// [`boundary_material_sign`] over a face's outer loop AND its rings,
 /// read per kind off the quantity that kind's flux integrates:
 ///
-/// - **cylinder** and **torus**: the sign of the chart Green form's
-///   area ([`cylinder_chart`], [`torus_chart`]), every loop included,
-///   metered as a mean width (`FaceRead::AreaSide`);
+/// - **cylinder**: the sign of the chart Green form's area
+///   ([`cylinder_chart`]), every loop included, metered as a mean width
+///   (`FaceRead::AreaSide`), and a spindle sheet's as its chart's
+///   ([`sheet_material_sign`]);
+/// - **torus**: none. It is closed both ways and has no singular point, so
+///   its loops bound a face on either side of them, and what is read of its
+///   faces' bits is how often they claim it
+///   ([`super::quad::torus_region_cover`]);
 /// - **cone**: the sign of its area against the chart normal, from the
 ///   axial vector area its flux reads ([`cone_material_sign`],
 ///   `ConeFaceRead::AreaSide`);
@@ -439,22 +451,9 @@ pub fn boundary_material_sign_holding<T: Decide>(
                 band,
             )
         }
+        Surface::Torus { .. } => Ok(MaterialSign::Unencoded),
         // A spindle sheet is the torus's parametrisation with a signed
-        // major radius, so it reads the torus's closed forms.
-        Surface::Torus { frame, ring, .. } => {
-            let major_radius = ring.major_radius();
-            let minor_radius = ring.minor_radius();
-            let (center, axis) = (frame.origin(), frame.axis_unit());
-            torus_material_sign(
-                center,
-                axis,
-                major_radius,
-                minor_radius,
-                crate::uniform_curvature_arm(surface),
-                loops,
-                band,
-            )
-        }
+        // major radius, so it reads the torus's chart.
         Surface::Spindle { frame, sheet, .. } => {
             let (major_radius, minor_radius) = sheet.radii();
             let (center, axis) = (frame.origin(), frame.axis_unit());
@@ -1940,7 +1939,7 @@ fn unanimous_rim_side<T: Decide, L: RimLevel<T>>(
     // kept, and refuses only where no other rim decides; a degenerate
     // face stops the read.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let climbed = climb_agreeing(
+    let climbed = climb_agreeing::<T, _, _, _>(
         &b.rims,
         |rim| match rim_side(rim, lo, hi, b.arms, band) {
             Ok(s) => Rung::Answers(Ok(s)),
@@ -2018,7 +2017,7 @@ fn cylinder_anchor_foot<T: Real>(
 /// is not carried, since its axis origin may stand far from the face and
 /// would round at that distance
 /// (`[geom-brep.face-anchored.shape]`). The same reading a plane's record
-/// takes ([`super::planar_face_at_offset`]).
+/// takes ([`super::planar_face_about`]).
 fn cylinder_face_about<T: Decide>(
     origin: Point3<T>,
     axis: UnitVec3<T>,
@@ -2680,7 +2679,7 @@ fn curved_face_read<T: Decide>(
             ring.minor_radius(),
             crate::uniform_curvature_arm(surface),
             loops,
-            Tube::Ring,
+            Tube::Ring(sense),
             &[],
             band,
             about,
@@ -2750,6 +2749,17 @@ pub fn curved_face_about<T: Decide>(
     }
 }
 
+/// The whole ring torus as a face of this sense ([`whole_surface`]). The
+/// quadrature lane's is `torus_whole`: at `Interval` alone, where `π` is a
+/// bracket and the two slopes that it is the whole turn of are the lane's.
+fn whole_torus<T: Decide>(major: T, minor: T, sense: crate::FaceSense) -> FaceContribution<T> {
+    let ring = T::pi().powi(2) * major * minor;
+    FaceContribution {
+        flux: sense.signed(T::from_f64(6.0) * ring * minor),
+        area: T::from_f64(4.0) * ring,
+    }
+}
+
 /// **The empty rule**: a face whose chart image is empty (every loop of
 /// it all spurs, `topo::surface_boundary`) is the whole of its surface
 /// where that surface is closed, its flux signed by the face's sense:
@@ -2780,8 +2790,7 @@ pub fn whole_surface<T: Decide>(
             (area * radius, area)
         }
         Some(ClosedSurface::Torus { major, minor }) => {
-            let ring = pi.powi(2) * major * minor;
-            (T::from_f64(6.0) * ring * minor, T::from_f64(4.0) * ring)
+            return Ok(whole_torus(major, minor, sense));
         }
         Some(ClosedSurface::Sheet { major, minor }) => {
             // The region the sheet's meridian arc bounds with the axis:
@@ -6064,7 +6073,8 @@ pub struct SeamLoops<T: Real> {
 }
 
 /// [`SeamLoops`] of the region on `surface` whose boundary is `boundary`
-/// and whose members' loops are `members`.
+/// and whose members' loops are `members`, each its chart image
+/// ([`crate::chart_image`]).
 ///
 /// # Errors
 ///
@@ -6111,7 +6121,10 @@ pub fn seam_loops<T: Decide>(
 ///   A pole on no member's loop is not read: the region is the side
 ///   without it only where no face holds a chart singularity off its
 ///   loop, which tier 3 refuses ([`crate::chart_singularity`]) and this
-///   reader does not assume. `Unencoded` when no pole
+///   reader does not assume. Nor is a pole at a member's wrap tip, which
+///   its chart image drops: the face that holds the tip puts that pole off
+///   every other member's loop, so each member encodes its side alone and
+///   none asks the region's. `Unencoded` when no pole
 ///   is read, among them a boundary carrying both poles: that region
 ///   and its complement are both legal, and for a region of one face,
 ///   flipping its bit describes the other one, a valid body and not a
@@ -6201,6 +6214,18 @@ pub enum SeamCover {
     /// neighbour's across a shared edge is a lamina there, check 4's to
     /// refuse; the census does not read it.
     MixedSense,
+}
+
+impl SeamCover {
+    /// The cover of a region claimed `times` times, at least once.
+    #[must_use]
+    pub(super) fn claimed(times: usize) -> Self {
+        if times < 2 {
+            Self::Once
+        } else {
+            Self::Over { times }
+        }
+    }
 }
 
 /// **The cover census of a seam region**: how many times its members
@@ -6312,8 +6337,7 @@ pub fn sphere_region_cover<T: Decide>(
     // claim the region at most `members + 1` times.
     for (c, halves) in (0..=claims.len()).zip((1_i64..).step_by(2)) {
         match above(halves) {
-            Some(false) if c == 0 => return Ok(SeamCover::Once),
-            Some(false) => return Ok(SeamCover::Over { times: c + 1 }),
+            Some(false) => return Ok(SeamCover::claimed(c + 1)),
             Some(true) => {}
             None => return Ok(SeamCover::Unresolved),
         }
@@ -7234,6 +7258,54 @@ fn torus_ends<T: Real>(
     }
 }
 
+/// **Whether a face of a ring torus is what is left outside its loops**,
+/// by the bit `sense`: all of the torus less what they bound in the chart.
+/// Its measure ([`curved_face_holding`]) is the whole torus's less theirs,
+/// by the same decision, and refuses where that leaves next to nothing,
+/// which this does not ask. `Ok(false)` for any other surface, and for a face
+/// with no loop that bounds area, which is the whole torus.
+///
+/// What the loops bound is a disc of the torus, or a band that a seam cuts
+/// open. These loops hold the seam and do not say which: the windings of the
+/// face's boundary without it do.
+///
+/// Two others ask a face the same of what they hold, and no one of the three
+/// can hand its question to another. The cover census
+/// ([`super::quad::torus_region_cover`]) reads trims that no closed form
+/// does. `topo::cover`'s `is_bounded_side` reads one loop of any closed
+/// chart, and an unread sign there costs a tighter window and no more.
+///
+/// # Errors
+///
+/// Where the closed form does not read the loops: a band's with no seam,
+/// which wind the torus, or an edge that is not an arc along the chart.
+pub fn is_rest_of_torus<T: Decide>(
+    surface: &Surface<T>,
+    loops: &[&[LoopEdge<T>]],
+    sense: crate::FaceSense,
+    band: Band,
+) -> Result<bool, PropsError> {
+    let Surface::Torus { frame, .. } = *surface else {
+        return Ok(false);
+    };
+    let (major_radius, minor_radius) = surface.revolved_radii();
+    if !loops.iter().any(|l| crate::chart_image::bounds_area(l)) {
+        return Ok(false);
+    }
+    torus_chart(
+        frame.origin(),
+        frame.axis_unit(),
+        major_radius,
+        minor_radius,
+        crate::uniform_curvature_arm(surface),
+        loops,
+        Tube::Ring(sense),
+        &[],
+        band,
+    )?
+    .is_the_rest(sense, band)
+}
+
 /// A torus face's chart Green form ([`torus_chart`]).
 struct TorusChart<T: Real> {
     /// The chart area, in m², positive exactly when the stored traversal
@@ -7243,6 +7315,41 @@ struct TorusChart<T: Real> {
     length: T,
     /// Each loop read about a point of its own, in loop order.
     loops: Vec<TorusLoop<T>>,
+}
+
+impl<T: Real> TorusChart<T> {
+    /// **Whether a ring torus's face of this chart is what is left outside
+    /// its loops**, under the bit `sense`: all of the torus less what they
+    /// bound. [`torus_chart`] has refused a loop that ends off where it
+    /// starts, so each loop here bounds a region of the chart, and which way
+    /// it runs round that says which side the bit gives. The one decision of
+    /// [`torus_face`], which adds the whole torus there, and of
+    /// [`is_rest_of_torus`].
+    fn is_the_rest(&self, sense: crate::FaceSense, band: Band) -> Result<bool, PropsError>
+    where
+        T: Decide,
+    {
+        let along = (sense.signed(self.area), self.length);
+        match mean_width_side(FaceRead::AreaSide, along, band)? {
+            Sign::Positive => Ok(false),
+            Sign::Zero => Err(PropsError::DegenerateFace),
+            Sign::Negative => Ok(true),
+        }
+    }
+
+    /// Refuses where next to nothing of the torus, `whole` its area, is left
+    /// outside the loops: the rest read by its own mean width, as what they
+    /// bound is.
+    fn require_a_rest(&self, whole: T, band: Band) -> Result<(), PropsError>
+    where
+        T: Decide,
+    {
+        let left = (whole - self.area.abs(), self.length);
+        match mean_width_side(FaceRead::AreaSide, left, band)? {
+            Sign::Positive => Ok(()),
+            Sign::Zero | Sign::Negative => Err(PropsError::DegenerateFace),
+        }
+    }
 }
 
 /// One loop of a torus face read about a point `q` of the torus, beside
@@ -7721,9 +7828,15 @@ fn torus_chart<T: Decide>(
         total.loops.push(read);
     }
     if per_loop.len() > 1 {
+        // What a ring torus's face lies left of is its bit's to say. Where it
+        // is the rest round its loops, its outer loop runs as its holes do.
+        let face = match tube {
+            Tube::Ring(sense) => sense.signed(total.area.abs()),
+            Tube::Sheet(_) => total.area,
+        };
         require_holes_wound_against(
             FaceRead::AreaSide,
-            (total.area, total.length),
+            (face, total.length),
             &per_loop[1..],
             band,
         )?;
@@ -8143,8 +8256,14 @@ fn torus_chart_loop<T: Decide>(
 /// number. Loops that stand off it within the band enclose no one region:
 /// their stored vector area is not the torus region's, and about two
 /// points the readings differ by the points' distance against that
-/// difference, the standing times the face's size. No sense bit is read:
-/// the traversal carries the side.
+/// difference, the standing times the face's size.
+///
+/// **A ring torus's loops encode no side**, so the bit says which it is: a
+/// face whose loops run against it is the rest of the torus round them, and
+/// the whole torus is added to what they bound ([`whole_surface`]), under
+/// the face's sense. The sign is read as the mean width `2·A/P`, and a face
+/// or a rest too thin to have one refuses, since its area is nothing or the
+/// whole torus. On a sheet the traversal carries the side.
 #[allow(clippy::too_many_arguments)]
 fn torus_face<T: Decide>(
     center: Point3<T>,
@@ -8161,6 +8280,14 @@ fn torus_face<T: Decide>(
     let chart = torus_chart(
         center, axis, major, minor, tube_arm, loops, tube, held, band,
     )?;
+    let rest = match tube {
+        Tube::Ring(sense) if chart.is_the_rest(sense, band)? => {
+            let whole = whole_torus(major, minor, sense);
+            chart.require_a_rest(whole.area, band)?;
+            Some(whole)
+        }
+        Tube::Ring(_) | Tube::Sheet(_) => None,
+    };
     let lever = super::loops_anchor(loops)
         .ok_or(PropsError::DegenerateFace)?
         .lever;
@@ -8171,39 +8298,21 @@ fn torus_face<T: Decide>(
         va = va + own;
         shape = shape + ((read.from - lever).dot(own) + read.to_foot.dot(own) + read.bend);
     }
-    Ok(FaceContribution {
+    let bounded = FaceContribution {
         flux: (lever - about).dot(va) + shape,
         area: chart.area.abs(),
+    };
+    Ok(match rest {
+        None => bounded,
+        Some(whole) => FaceContribution {
+            flux: whole.flux + bounded.flux,
+            area: whole.area - bounded.area,
+        },
     })
 }
 
-/// The material side a torus face's loops encode: the sign of its
-/// chart area ([`torus_chart`]), metered as the mean width `2·A/P`.
-fn torus_material_sign<T: Decide>(
-    center: Point3<T>,
-    axis: UnitVec3<T>,
-    major: T,
-    minor: T,
-    tube_arm: Lever<T>,
-    loops: &[&[LoopEdge<T>]],
-    band: Band,
-) -> Result<MaterialSign, PropsError> {
-    let chart = torus_chart(
-        center,
-        axis,
-        major,
-        minor,
-        tube_arm,
-        loops,
-        Tube::Ring,
-        &[],
-        band,
-    )?;
-    chart_area_side(chart.area, chart.length, band)
-}
-
 /// The material side a spindle sheet face's loops encode. Off its
-/// apexes both readings below are the torus's ([`torus_material_sign`])
+/// apexes both readings below are the chart area's own sign
 /// and agree, and so do they at a dropped wrap tip, whose apex the
 /// stored lift names on either side ([`sheet_tip_closure`]): a needle's
 /// cap encodes its side. Where a loop passes an apex between two
@@ -8269,10 +8378,11 @@ fn meridian_middle<T: Decide>(e: &LoopEdge<T>) -> Point3<T> {
 /// Which revolved circle a face's chart Green form reads
 /// ([`torus_chart`]): the ring torus, whose loops pass no apex, or a
 /// spindle sheet, whose passes through an apex are read with the face
-/// on the side given.
+/// on the side given. A ring torus's loops encode no side, so it carries the
+/// face's bit, which says it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tube {
-    Ring,
+    Ring(crate::FaceSense),
     Sheet(ApexSide),
 }
 
@@ -9131,6 +9241,35 @@ mod sphere_region_cover_rows {
             assert_eq!(
                 census(1.0, 1e-9, &c, &[NORTH], &[(sense, &[NORTH][..])]),
                 Ok(SeamCover::Once)
+            );
+        }
+    }
+
+    /// A member every loop of which its chart image drops claims the whole
+    /// sphere, and hands in no loop: a one-face ball, whose loop is its
+    /// seam out and back. One reads once; two of them, or one beside a
+    /// hemisphere, claim it twice.
+    ///
+    /// No body's region holds two such members: a face that shares no edge
+    /// is a region alone, and two regions of one sphere are not counted
+    /// together (`work/scalar/two-regions-of-one-surface-that-share-no-edge-are-not-counted-together.md`).
+    #[test]
+    fn a_member_of_no_loop_claims_the_whole_sphere() {
+        let c = circles(1.0);
+        for sense in [true, false] {
+            let ball = (sense, &[][..]);
+            assert_eq!(census(1.0, 1e-9, &[], &[], &[ball]), Ok(SeamCover::Once));
+            assert_eq!(
+                census(1.0, 1e-9, &[], &[], &[ball, ball]),
+                Ok(SeamCover::Over { times: 2 })
+            );
+        }
+        // The hemisphere bounds the region, so the ball's claim is over it.
+        for hemisphere in [NORTH, SOUTH] {
+            let two = [(true, &[][..]), (true, &[hemisphere][..])];
+            assert_eq!(
+                census(1.0, 1e-9, &c, &[hemisphere], &two),
+                Ok(SeamCover::Over { times: 2 })
             );
         }
     }
@@ -10033,5 +10172,73 @@ mod pole_side_rows {
 
     fn pick_start(k: i32) -> f64 {
         [0.0, PI / 4.0, 1.0][usize::try_from(k / 2 % 3).unwrap()]
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod rim_member_rows {
+    use super::{LengthLevel, LinearBoundary, Rim, RimArms, unanimous_rim_side};
+    use geom_core::test_support::members::{Draw, Off, Tally, off, trial};
+    use geom_core::{Band, Decide, NonzeroSign, Tol};
+
+    /// Two rims at a face's two levels, the upper about the band from the
+    /// lower, each run either way.
+    fn read<T: Decide>(p: T, ups: [bool; 2], level: Off, near: f64) -> Option<String> {
+        let at = off(p, level);
+        let edges = [T::zero(), at + T::from_f64(near)];
+        let rims = [T::zero(), at]
+            .into_iter()
+            .zip(ups)
+            .map(|(level, up)| Rim {
+                d_u_sign: if up {
+                    NonzeroSign::Positive
+                } else {
+                    NonzeroSign::Negative
+                },
+                dt: super::Extent::between(T::zero(), T::one()),
+                level: LengthLevel(level),
+            })
+            .collect();
+        let b = LinearBoundary {
+            rims,
+            levels: edges.into_iter().chain([at]).map(LengthLevel).collect(),
+            arms: RimArms::lengths(T::one()),
+            sides: Vec::new(),
+        };
+        let band = Band::linear(Tol::witness()).unwrap();
+        let ends = super::RimLevel::extremes(&b.levels).ok()?;
+        unanimous_rim_side(&b, ends, band)
+            .ok()
+            .map(|side| format!("{side:?}"))
+    }
+
+    /// **A box whose rims answer holds no member that answers otherwise or
+    /// refuses**, as one did while a rim undecided at some members alone was
+    /// passed over ([`geom_core::ladder::climb_agreeing`]).
+    #[test]
+    fn rims_read_over_a_box_are_read_so_at_every_member() {
+        let eps = Tol::witness().eps();
+        let mut draw = Draw(0x1050_9001);
+        let mut tally = Tally::default();
+        for _ in 0..20_000 {
+            let ups = [(); 2].map(|()| draw.pick(&[true, false]));
+            let level = (
+                0.0,
+                draw.pick(&[0.5, 5.0, 9.0, 9.9, 10.1, 11.0, 30.0]) * eps,
+                draw.pick(&[0.0, 1.0]),
+            );
+            let near = draw.pick(&[0.0, 0.5, 0.9]) * eps;
+            let half = draw.pick(&[0.05, 0.3, 1.0, 4.0]) * eps;
+            trial(
+                &mut tally,
+                (half, Tol::witness()),
+                |p| read(p, ups, level, near),
+                |p| read(p, ups, level, near),
+                || format!("{ups:?} {level:?} {near:e} ±{half:e}"),
+            );
+        }
+        eprintln!("unanimous rims: {tally:?}");
+        tally.answers_alike("unanimous_rim_side", 1000);
     }
 }

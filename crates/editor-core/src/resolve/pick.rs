@@ -1340,6 +1340,26 @@ fn tolerance_bits(delta: f64, tol: Tol) -> [u64; 3] {
     [delta.to_bits(), ambient.eps.to_bits(), ambient.k.to_bits()]
 }
 
+/// `build` of each of `bodies`, in their order, passing over one whose place
+/// in `node`'s value is empty. An index the value has no place for is
+/// refused, as is any other failure of `build`.
+fn each_held(
+    eval: &Evaluation<f64>,
+    node: RecipeNodeId,
+    bodies: &[u32],
+    mut build: impl FnMut(u32) -> Result<NodePick, NodePickError>,
+) -> Result<Vec<NodePick>, NodePickError> {
+    let mut held = Vec::with_capacity(bodies.len());
+    for &body in bodies {
+        match build(body) {
+            Ok(pick) => held.push(pick),
+            Err(NodePickError::NoSuchBody { .. }) if eval.has_body_place(node, body) => {}
+            Err(refused) => return Err(refused),
+        }
+    }
+    Ok(held)
+}
+
 impl NodePick {
     /// **The bodies of `node` a picture of `eval` tessellates**, each with
     /// which it is, as [`Self::build_all_with`] hands them to the
@@ -1504,7 +1524,8 @@ impl NodePick {
     /// Every output body of `node`, each tessellated and indexed —
     /// the enumerating form of [`NodePick::build`].
     ///
-    /// A consumer that wants to offer a whole node to a pick cannot
+    /// A consumer that wants to offer a whole node to a pick, and holds
+    /// no indices of its own ([`NodePick::build_each`] takes those), cannot
     /// ask "how many bodies does it have": the payload's body indices
     /// are the ones the product gather's `sources_of` assigns and they
     /// are not a dense range (a split with one empty half occupies
@@ -1572,6 +1593,46 @@ impl NodePick {
             .into_iter()
             .map(|body| Self::build_with(eval, node, body, delta, tol, memo))
             .collect()
+    }
+
+    /// **The bodies of `node` at the indices `bodies`**, as
+    /// [`NodePick::build_all`] builds every one: an index at which the
+    /// value holds an empty body (a half of a split that the plane misses,
+    /// an annihilated boolean) contributes nothing, as it does there.
+    ///
+    /// # Errors
+    ///
+    /// As [`NodePick::build`], [`NodePickError::NoSuchBody`] only for an
+    /// index the value has no place for.
+    pub fn build_each(
+        eval: &Evaluation<f64>,
+        node: RecipeNodeId,
+        bodies: &[u32],
+        delta: f64,
+        tol: Tol,
+    ) -> Result<Vec<Self>, NodePickError> {
+        each_held(eval, node, bodies, |body| {
+            Self::build(eval, node, body, delta, tol)
+        })
+    }
+
+    /// [`NodePick::build_each`] over `memo`, each body through
+    /// [`NodePick::build_with`].
+    ///
+    /// # Errors
+    ///
+    /// As [`NodePick::build_each`].
+    pub fn build_each_with(
+        eval: &Evaluation<f64>,
+        node: RecipeNodeId,
+        bodies: &[u32],
+        delta: f64,
+        tol: Tol,
+        memo: &mut PickMemo,
+    ) -> Result<Vec<Self>, NodePickError> {
+        each_held(eval, node, bodies, |body| {
+            Self::build_with(eval, node, body, delta, tol, memo)
+        })
     }
 
     /// The tessellation this index was built from — the mesh to

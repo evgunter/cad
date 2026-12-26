@@ -114,4 +114,5 @@ The section that is marched and has no lane at this scalar is the first stopper 
   distance boxed: at both widths.
 
 In the same survey a plate and a square tube, turned 30° about its axis or tilted 30°, certify over
-±1e-3 for −, ∩ and ∪, and a box and a round rod through it, the radius boxed, over ±1e-6.
+±1e-3 for −, ∩ and ∪, and a box and a round rod through it, the radius boxed, over ±1e-6. On PR 11155's
+head `0e906bd3355` the rod certifies over ±1e-3 for all three, and over ±1e-2 for −.

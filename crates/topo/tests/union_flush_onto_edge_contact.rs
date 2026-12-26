@@ -97,8 +97,9 @@ fn assert_classes(out: &BooleanBody<f64>, [a, b]: [&AtRestBody<f64>; 2], what: &
     let band = geom_core::Band::linear(tol).expect("the band");
     let mut classes = std::collections::BTreeMap::new();
     for row in &out.naming.edge_classes {
+        let edge = row.edge(&out.naming).of().expect("an operand's edge");
         classes
-            .entry((row.operand, row.vertex, row.edge, row.starts))
+            .entry((row.operand, row.vertex, edge, row.starts))
             .or_insert_with(Vec::new)
             .push(row.class);
     }

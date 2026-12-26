@@ -174,8 +174,8 @@ fn outside(session: &DocSession) -> BTreeSet<RecipeNodeId> {
     let drawn = picture.drawn.iter();
     drawn
         .filter(|drawn| {
-            let several = viewer::world::members_of(doc, drawn.node).map(|all| all.len());
-            let several = several.unwrap_or(doc.outputs(drawn.node).len());
+            let members = viewer::world::members_of(doc, drawn.node).map_or(1, |all| all.len());
+            let several = members * doc.outputs(drawn.node).len();
             (0u32..)
                 .take(several)
                 .any(|body| drawn.covers.covers(body) && picture.is_outside(drawn.node, body))
@@ -336,10 +336,10 @@ fn an_operation_on_a_whole_family_takes_its_place_in_every_list() {
 }
 
 /// **Each member cut takes the family's place too**: the results are a
-/// family, spliced in. A mirror's image stands beside the member it is of,
-/// so the family stays; and so it does for a split, whose halves the
-/// viewport cannot draw. Red if the uncut family stays in the product under
-/// its cut members, or if a split takes what is drawn out of the picture.
+/// family, spliced in, and a split's are two, its upper halves and its
+/// lower. A mirror's image stands beside the member it is of, so the family
+/// stays. Red if the uncut family stays in the product under its cut
+/// members or their halves.
 #[test]
 fn each_member_cut_takes_the_familys_place() {
     let stage = stage();
@@ -369,9 +369,33 @@ fn each_member_cut_takes_the_familys_place() {
         let all_of_it = 3.0 * volume(A) + more;
         let before = listed(session.committed_doc());
         let split = each(plane.clone());
-        pressed(&mut session, split, form, all_of_it, Out::Made, |doc, _| {
-            assert_eq!(listed(doc), before, "{form}: split");
-        });
+        pressed(
+            &mut session,
+            split,
+            form,
+            all_of_it,
+            Out::Nothing,
+            |doc, made| {
+                let mut got = listed(doc);
+                got.retain(|entry| *entry != whole(beside));
+                let made = made.expect("a split");
+                let half = |at, port| viewer::world::half_body(at, port);
+                let of = |bodies: Vec<u32>| {
+                    let covers = viewer::world::Covers::Only(bodies.into_iter().collect());
+                    (made, covers, false)
+                };
+                let want = if form == "its members" {
+                    (0..3)
+                        .flat_map(|at| [0, 1].map(|port| of(vec![half(at, port)])))
+                        .collect()
+                } else {
+                    [0, 1]
+                        .map(|port| of((0..3).map(|at| half(at, port)).collect()))
+                        .to_vec()
+                };
+                assert_eq!(got, want, "{form}: split");
+            },
+        );
         let mirror = SessionOp::EachMember(EachMember::Mirror {
             body: family.into(),
             plane,
@@ -386,6 +410,128 @@ fn each_member_cut_takes_the_familys_place() {
                 assert_eq!(listed(doc), before, "{form}: mirrored");
             },
         );
+    }
+}
+
+/// **The halves of each member split stay what their list held**, whatever
+/// comes after: a row whole, less a member, and written out, and a grid of
+/// two keys. A larger count adds the new member's halves where the list
+/// would have added the member; the document saved and opened again shows
+/// the same; an undo takes the split back exactly; and with the split
+/// deleted its halves go from the list and nothing else does, since a half
+/// continues no body (`crates/editor-core/REFERENCES.md`, DM6), as with a
+/// split of one body. By volume, which a split does not change.
+///
+/// Red if a half is lost, doubled, or brought in for a member that the list
+/// left out, by the split or by anything after it.
+#[test]
+fn the_halves_of_each_member_follow_their_list() {
+    let tol = Tol::witness();
+    let stage = stage();
+    let (row, one_box) = (stage.family, volume(A));
+    let less = |node: RecipeNodeId, key: Vec<Formula>| {
+        Spell::less(BodyRead::plain(Operand::from(node)), vec![key])
+    };
+    let mut gridded = common::inline_without_door(stage.doc.clone(), tol);
+    gridded.pump();
+    let grid = session_insert(&mut gridded, self::row(row.into(), TargetAxis::Y, 2, 0.2));
+    let gridded = gridded.committed_doc().clone();
+    let first = vec![Formula::count(0)];
+    // The document, the family split, the list, and how many boxes it holds
+    // before and after the row has one more.
+    let cases = [
+        ("the row", &stage.doc, row, vec![all(row)], 3.0, 4.0),
+        (
+            "less one",
+            &stage.doc,
+            row,
+            vec![less(row, first)],
+            2.0,
+            3.0,
+        ),
+        (
+            "written out",
+            &stage.doc,
+            row,
+            vec![Spell::One(member(row, 1)), Spell::One(member(row, 2))],
+            2.0,
+            2.0,
+        ),
+        ("a grid", &gridded, grid, vec![all(grid)], 6.0, 8.0),
+        (
+            "a grid less one",
+            &gridded,
+            grid,
+            vec![less(grid, vec![Formula::count(1), Formula::count(1)])],
+            5.0,
+            7.0,
+        ),
+    ];
+    for (what, doc, family, entries, now, later) in cases {
+        let entries = entries.into_iter().chain([one(stage.beside)]).collect();
+        let (doc, list) = listing(doc, Bodies::Spelled(entries));
+        let mut session = making(&doc, list.into());
+        let holds = |session: &DocSession, boxes: f64, when: &str| {
+            let got = product_volume(session, what);
+            let want = boxes * one_box + volume(D);
+            assert!(near(got, want), "{what}, {when}: {got}, not {want}");
+        };
+        holds(&session, now, "the premise");
+        let before = session.committed_doc().clone();
+        let plane = common::cut_across(&session, stage.beside, A[2] / 2.0);
+        let split = SessionOp::EachMember(EachMember::Split {
+            target: family.into(),
+            plane,
+        });
+        let split = session_insert(&mut session, split);
+        session.pump();
+        holds(&session, now, "split");
+        let mut halves = listed(session.committed_doc());
+        assert_eq!(halves.pop(), Some(whole(stage.beside)), "{what}");
+        assert!(halves.iter().all(|(node, ..)| *node == split), "{what}");
+        let bodies = |rows: &Rows| -> usize {
+            let within = |covers: &viewer::world::Covers| covers.within(64).len();
+            rows.iter().map(|(_, covers, _)| within(covers)).sum()
+        };
+        assert!(near(bodies(&halves) as f64, 2.0 * now), "{what}: two each");
+
+        let dir = common::tempdir("halves");
+        let path = dir.join("halves.pncad");
+        let saved = session.perform(SessionOp::Save(path.clone()));
+        assert!(saved.refusal.is_none(), "{what}: {:?}", saved.refusal);
+        let mut opened = common::inline_without_door(Doc::empty_derived("elsewhere", tol), tol);
+        opened.perform(SessionOp::Open(path));
+        opened.pump();
+        assert!(opened.committed_doc().bit_eq(session.committed_doc()));
+        let mut shown = listed(opened.committed_doc());
+        shown.pop();
+        assert_eq!(shown, halves, "{what}: opened");
+        holds(&opened, now, "opened");
+        std::fs::remove_dir_all(&dir).expect("the folder goes");
+
+        let outcome = session.perform(SessionOp::DeleteNode { node: split });
+        assert!(outcome.refusal.is_none(), "{what}: {:?}", outcome.refusal);
+        session.pump();
+        holds(&session, 0.0, "the split deleted");
+        for _ in 0..2 {
+            assert!(session.perform(SessionOp::Undo).refusal.is_none());
+        }
+        session.pump();
+        assert!(session.committed_doc().bit_eq(&before), "{what}: undone");
+        assert!(session.perform(SessionOp::Redo).refusal.is_none());
+        session.pump();
+
+        let doc = session.committed_doc();
+        // A grid's row reads the variable that the grid does.
+        let count = match doc.var_named("copies") {
+            Some(copies) => copies,
+            None => common::family_index(doc, row),
+        };
+        let value = viewer::props::SlotValue::Count(4);
+        let typed = session.perform(SessionOp::SetVariable { var: count, value });
+        assert!(typed.refusal.is_none(), "{what}: {:?}", typed.refusal);
+        session.pump();
+        holds(&session, later, "one member more");
     }
 }
 
@@ -1634,6 +1780,75 @@ fn a_half_of_a_member_in_a_group_is_taken_alone() {
     assert_eq!(shown(&session), [0, 1, 2, 3, 4, 5]);
 }
 
+/// **What was taken out of a placed group one by one comes back one by one**,
+/// the last one taken included: the halves of a pattern's members, and its
+/// members each cut, as the pattern itself does. Each press brings that one
+/// and no other, and the other halves stay in the group. Red if the press is
+/// refused as several bodies once the group lists none of them.
+#[test]
+fn halves_and_cut_copies_taken_out_of_a_group_come_back() {
+    let tol = Tol::witness();
+    // A pattern, its members each split, and each cut by a box that takes a
+    // corner of member 0.
+    let made = |how: &str| {
+        let (mut doc, [across, list, beside, copy], tools) = grouped(1);
+        // No other group lists the pattern.
+        for id in [copy, list] {
+            let edit = DocEdit::DeleteNode { id };
+            doc = pncad::document::apply(&doc, &edit, tol).expect("gone").doc;
+        }
+        let mut session = common::inline_without_door(doc, tol);
+        session.pump();
+        let each = match how {
+            "the pattern" => return (session, across, beside),
+            "halves" => EachMember::Split {
+                target: across.into(),
+                plane: common::cut_across(&session, beside, A[2] / 2.0),
+            },
+            _ => EachMember::Subtract {
+                from: across.into(),
+                tool: vec![BodyRead::plain(Operand::from(tools[0]))],
+                relates: Vec::new(),
+            },
+        };
+        let made = session_insert(&mut session, SessionOp::EachMember(each));
+        session.pump();
+        (session, made, beside)
+    };
+    for how in ["the pattern", "halves", "cut copies"] {
+        let (session, node, beside) = made(how);
+        let half = how == "halves";
+        // The first of a member's two halves.
+        let body = |member: u32| if half { 2 * member } else { member };
+        let mut entries: Vec<Entry> = if half {
+            [0, 1].map(|port| all(Operand::output(node, port))).to_vec()
+        } else {
+            vec![all(node)]
+        };
+        entries.push(one(beside));
+        let (doc, list) = listing(session.committed_doc(), Bodies::Spelled(entries));
+        let (doc, copy) = placed(&doc, list, [0.0, 0.0, 0.3]);
+        let mut session = making(&doc, copy.into());
+        let mut volumes = vec![product_volume(&session, how)];
+        for member in 0..3 {
+            let body = Some(body(member));
+            lands(&mut session, SessionOp::TakeFromProduct { node, body }, how);
+            volumes.push(product_volume(&session, how));
+        }
+        let left = viewer::lists::entries(session.committed_doc(), list);
+        assert_eq!(left.len(), if half { 2 } else { 1 }, "{how}: none is left");
+        for (back, member) in [(1, 2), (2, 1), (3, 0)] {
+            let body = Some(body(member));
+            lands(&mut session, SessionOp::AddToProduct { node, body }, how);
+            let shown = product_volume(&session, how);
+            let want = volumes[3 - back];
+            assert!(near(shown, want), "{how}, {back} back: {shown}, not {want}");
+        }
+        let after = viewer::lists::entries(session.committed_doc(), list);
+        assert_eq!(after, left, "{how}: the others stay in the group");
+    }
+}
+
 /// **An entry that reads another member in each of its reader's own is no
 /// one member's to leave**: a list in the family's binder reads the family at
 /// its own index, so it names all three. Red if it goes with one of them.
@@ -2251,6 +2466,102 @@ fn a_member_that_two_entries_of_a_group_show_is_held_once() {
     assert!(near(got, 3.0 * volume(A)), "{got}");
 }
 
+/// The entry of a list that reads the upper half of one member of a split
+/// of each, or of all of them but one.
+enum Upper {
+    One(i64),
+    All,
+    AllBut(i64),
+}
+
+/// A group that lists the upper halves `entries` of three split boxes, the
+/// upper half of member `cut` then split again, and one of the halves left
+/// added to the product: what the group's list shows of the first split,
+/// and how many bodies of the second.
+fn a_half_cut_again(entries: &[Upper], cut: i64, press: u32) -> (Vec<BTreeSet<u32>>, usize) {
+    use viewer::world::{Covers, half_body};
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("group", tol), tol);
+    let a = common::xy_box_in(&mut session, A);
+    let across = session_insert(&mut session, row(a.into(), TargetAxis::X, 3, STEP));
+    session.pump();
+    let split = SessionOp::EachMember(EachMember::Split {
+        target: across.into(),
+        plane: common::cut_across(&session, a, A[2] / 2.0),
+    });
+    let split = session_insert(&mut session, split);
+    session.pump();
+    let upper = Operand::output(split, 0);
+    let one = |at| BodyRead::indexed(upper.clone(), vec![Formula::count(at)]);
+    let all = || BodyRead::plain(upper.clone());
+    let entries = entries.iter().map(|entry| match *entry {
+        Upper::One(at) => Spell::One(one(at)),
+        Upper::All => Spell::all(all()),
+        Upper::AllBut(at) => Spell::less(all(), vec![vec![Formula::count(at)]]),
+    });
+    let entries = Bodies::Spelled(entries.collect());
+    let (doc, list) = listing(session.committed_doc(), entries);
+    let (doc, copy) = common::inserted(&doc, common::world_place(list.into()), tol);
+    let doc = drawn::pinned(doc, copy, &drawn::translated([0.3, 0.1, 0.0]));
+    let tool = common::cut_across(&session, a, 0.75 * A[2]);
+    let viewer::session::ToolPlane::Read(tool) = tool else {
+        panic!("a plane read")
+    };
+    let target = one(cut);
+    let (doc, again) = common::inserted(&doc, Node::Split { target, tool }, tol);
+    let mut session = common::inline_without_door(doc, tol);
+    session.pump();
+    let add = SessionOp::AddToProduct {
+        node: split,
+        body: Some(half_body(press, 0)),
+    };
+    let added = session.perform(add);
+    assert!(added.refusal.is_none(), "{:?}", added.refusal);
+    session.pump();
+    let got = product_volume(&session, "each half once");
+    assert!(near(got, 1.5 * volume(A)), "{got}");
+    let doc = session.committed_doc();
+    let shown = viewer::lists::entries(doc, list);
+    let shown = shown
+        .iter()
+        .map(|entry| viewer::lists::shows(doc, list, &entry.reads).expect("a body"));
+    let (first, second): (Vec<_>, Vec<_>) = shown.partition(|read| read.node == split);
+    assert!(second.iter().all(|read| read.node == again), "{second:?}");
+    let first = first.into_iter().map(|read| match read.covers {
+        Covers::Only(bodies) => bodies,
+        covers => panic!("halves are named each: {covers:?}"),
+    });
+    (first.collect(), second.len())
+}
+
+/// **A half that a group lists on its own stays listed, and once**, when a
+/// later member's half is cut again: member 2's place is the index of
+/// member 1's upper half, so a reader that mixes the two takes one for the
+/// other.
+///
+/// Red if the half listed on its own is dropped, or if the half cut is not
+/// left out of what its family shows, which has the press refuse.
+#[test]
+fn a_half_listed_on_its_own_stays_when_a_later_one_is_cut() {
+    use viewer::world::half_body;
+    let got = a_half_cut_again(&[Upper::One(1), Upper::AllBut(1)], 2, 0);
+    let one = |member| BTreeSet::from([half_body(member, 0)]);
+    assert_eq!(got, (vec![one(1), one(0)], 2));
+}
+
+/// **A half cut again leaves its group's list for its pieces**, where the
+/// list has the halves of every member: member 1's place is the index of a
+/// lower half, which no entry shows.
+///
+/// Red if the cut half stays in the list and its pieces stay out.
+#[test]
+fn a_half_cut_again_goes_from_a_list_of_every_members() {
+    use viewer::world::half_body;
+    let got = a_half_cut_again(&[Upper::All], 1, 0);
+    let left = [0, 2].map(|member| half_body(member, 0));
+    assert_eq!(got, (vec![left.into()], 2));
+}
+
 /// **A feature that reads a family less a member reads the others**: the
 /// one it leaves out is drawn, outside the product, and the family added to
 /// the product joins as that one alone. Red if the picture or the door
@@ -2697,9 +3008,10 @@ fn combines(a: RecipeNodeId, b: RecipeNodeId) -> Vec<(&'static str, BooleanSpec,
 }
 
 /// **A combine of bodies in two lists is in the product once**: in the
-/// place of one of them, the body cut or the first that the product shows,
-/// and the other's entry goes. Red if both lists hold the result, or if it
-/// goes to a list that the product does not show.
+/// place of one of them, the body cut or, of a union or an intersection, the
+/// one made first, whichever was picked first; and the other's entry goes.
+/// Red if both lists hold the result, or if it goes to a list that the
+/// product does not show.
 #[test]
 fn a_combine_of_two_lists_bodies_is_in_the_product_once() {
     let (doc, [a, b, c, d]) = four();
@@ -2712,7 +3024,7 @@ fn a_combine_of_two_lists_bodies_is_in_the_product_once() {
         let mut session = making(&both, top.into());
         let op = combine(&session, spec.clone());
         let want = left + 2.0 * volume(D);
-        let in_first = what != "b ∪ a" && what != "b − a";
+        let in_first = what != "b − a";
         pressed(&mut session, op, what, want, Out::Nothing, |doc, made| {
             let reads = |list| -> Vec<_> {
                 let entries = viewer::lists::entries(doc, list).into_iter();
@@ -3388,15 +3700,14 @@ fn a_shaping_list_is_found_wherever_the_product_reads_it() {
     let (next, copy) = placed(&next, both, [0.0; 3]);
     let of = piece(&next, copy, x);
     let mut session = making(&next, of);
-    let shapes = |why: &Listed| matches!(why, Listed::Shapes(cut) if cut.id() == x);
-    held(&session, joined(&[c, b]), "the product a piece", shapes);
     // The product does not show `c`, so nothing is lost with the result in
     // `b`'s place, where it goes on cutting.
     let before = product_volume(&session, "a piece");
-    let op = combine(&session, joined(&[b, c]));
-    assert!(session.perform(op).refusal.is_none());
-    session.pump();
-    assert!(near(product_volume(&session, "a piece still"), before));
+    for of in [[b, c], [c, b]] {
+        let (read, made, shown) = tried(&mut session, joined(&of), [l]);
+        assert_eq!(read, [vec![made, d]], "{of:?}");
+        assert!(near(shown, before), "{of:?}: {before} to {shown}");
+    }
 
     let members = Bodies::Spelled(vec![one(l), one(a)]);
     let (next, x) = common::inserted(&doc, Node::Intersect { members }, tol);
@@ -3439,6 +3750,389 @@ fn the_result_stands_where_the_product_lists_an_operand_itself() {
         assert!(session.perform(SessionOp::Undo).refusal.is_none());
         session.pump();
     }
+}
+
+/// What each of `lists` reads in `doc`, in its order.
+fn read_by_each<const N: usize>(
+    doc: &Doc<ProfileProgram>,
+    lists: [RecipeNodeId; N],
+) -> [Vec<RecipeNodeId>; N] {
+    lists.map(|list| {
+        let entries = viewer::lists::entries(doc, list).into_iter();
+        let reads = entries.filter_map(|entry| doc.operation_of(entry.var()));
+        reads.collect()
+    })
+}
+
+/// `spec` pressed in `session` and undone: what each of `lists` reads after
+/// it, the result, and the product's volume.
+fn tried<const N: usize>(
+    session: &mut DocSession,
+    spec: BooleanSpec,
+    lists: [RecipeNodeId; N],
+) -> ([Vec<RecipeNodeId>; N], RecipeNodeId, f64) {
+    let op = combine(session, spec);
+    let out = session.perform(op);
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    session.pump();
+    let read = read_by_each(session.committed_doc(), lists);
+    let shown = product_volume(session, "combined");
+    assert!(session.perform(SessionOp::Undo).refusal.is_none());
+    session.pump();
+    (read, out.made.expect("a result"), shown)
+}
+
+/// **The operand that stands in every list of the others gives its place**,
+/// whichever is picked first: `a` in one placed list, `b` in that and in one
+/// far away, so the result is in both, and neither copy loses a body. The
+/// same of three, and of an intersection. Red if the first picked gives its
+/// place, and the far copy loses `b`.
+#[test]
+fn the_operand_in_every_list_of_the_others_gives_its_place() {
+    let (doc, [a, b, c, d]) = four();
+    let far = |x: f64| [x, 0.0, 0.3];
+    let (doc, first) = listing(&doc, Bodies::Spelled(vec![one(a), one(b)]));
+    let (doc, near_copy) = placed(&doc, first, [0.0; 3]);
+    let (doc, second) = listing(&doc, Bodies::Spelled(vec![one(b), one(d)]));
+    let (doc, far_copy) = placed(&doc, second, far(0.0));
+    let (two, top) = listing(&doc, Bodies::Spelled(vec![one(near_copy), one(far_copy)]));
+    let mut session = making(&two, top.into());
+    let shared = B[0] * B[1] * A[2];
+    let both = volume(A) + volume(B) - shared;
+    let met = |of: [RecipeNodeId; 2]| BooleanSpec::Intersect(of.map(Into::into).to_vec());
+    for (what, spec, one_of) in [
+        ("a ∪ b", joined(&[a, b]), both),
+        ("b ∪ a", joined(&[b, a]), both),
+        ("a ∩ b", met([a, b]), shared),
+        ("b ∩ a", met([b, a]), shared),
+    ] {
+        let (read, made, shown) = tried(&mut session, spec, [first, second]);
+        assert_eq!(read, [vec![made], vec![made, d]], "{what}");
+        let want = 2.0 * one_of + volume(D);
+        assert!(near(shown, want), "{what}: {shown}, not {want}");
+    }
+
+    // A list outside the product that has `a` as well does not say more.
+    let (beside, _) = listing(&two, Bodies::Spelled(vec![one(a), one(c)]));
+    let mut session = making(&beside, top.into());
+    for of in [[a, b], [b, a]] {
+        let (read, made, _) = tried(&mut session, joined(&of), [first, second]);
+        assert_eq!(
+            read,
+            [vec![made], vec![made, d]],
+            "{of:?}, and a list beside"
+        );
+    }
+
+    // `c` is in one list, `a` in two and `b` in those and a third.
+    let (doc, third) = listing(&doc, Bodies::Spelled(vec![one(c), one(b), one(a)]));
+    let (doc, third_copy) = placed(&doc, third, far(0.3));
+    let copies = vec![one(near_copy), one(far_copy), one(third_copy)];
+    let (doc, top) = listing(&doc, Bodies::Spelled(copies));
+    let mut session = making(&doc, top.into());
+    for of in [[a, b, c], [b, c, a], [c, a, b], [c, b, a]] {
+        let (read, made, shown) = tried(&mut session, joined(&of), [first, second, third]);
+        assert_eq!(read, [vec![made], vec![made, d], vec![made]], "{of:?}");
+        let want = 3.0 * (both + volume(D)) + volume(D);
+        assert!(near(shown, want), "{of:?}: {shown}, not {want}");
+    }
+}
+
+/// **What the product lists itself gives its place, though the other is in a
+/// shell of it**, in either order: `b` beside a shell of `[d, …]`. The union
+/// is solid where `b` stood, and `d` goes from under the shell. Where all of
+/// it is a placed copy, the product lists neither itself, and the one made
+/// first gives its place, in either order too. Red if the picks say which.
+#[test]
+fn an_operand_listed_itself_gives_its_place_before_one_in_a_shell() {
+    let tol = Tol::witness();
+    let stage = stage();
+    let (b, d) = (stage.b, stage.beside);
+    let far = Spell::One(member(stage.family, 2));
+    let (doc, group) = listing(&stage.doc, Bodies::Spelled(vec![one(d), far]));
+    let of_group = BodyRead::plain(Operand::Node(group));
+    let shell = Node::shell(of_group, common::len(0.001), Vec::new());
+    let (doc, shell) = common::inserted(&doc, shell, tol);
+    let (doc, top) = listing(&doc, Bodies::Spelled(vec![one(shell), one(b)]));
+    let mut session = making(&doc, top.into());
+    for of in [[d, b], [b, d]] {
+        let (read, made, _) = tried(&mut session, joined(&of), [group, top]);
+        assert_eq!(read, [vec![stage.family], vec![shell, made]], "{of:?}");
+    }
+    assert!(b < d, "the premise: b was made first");
+    let (doc, copy) = placed(&doc, top, [0.0; 3]);
+    let mut session = making(&doc, copy.into());
+    let [one_way, other] = [[d, b], [b, d]].map(|of| {
+        let (read, made, shown) = tried(&mut session, joined(&of), [group, top]);
+        assert_eq!(read, [vec![stage.family], vec![shell, made]], "{of:?}");
+        shown
+    });
+    assert!(near(one_way, other), "{one_way}, {other}");
+}
+
+/// **Of two places, the one that can be written**, in either order, though
+/// the other's body was made first: `b` stands in `l`, which cuts `a` and is
+/// shown beside, and `c` alone. The result goes on cutting in `b`'s place; in
+/// `c`'s, `b` would leave the cut. Red if one order is refused, or if only the
+/// place of the body made first is tried.
+#[test]
+fn a_place_that_can_be_written_comes_before_one_that_cannot() {
+    let tol = Tol::witness();
+    let (doc, [c, a, b, d]) = four();
+    let (doc, l) = listing(&doc, Bodies::Spelled(vec![one(b), one(d)]));
+    let minus = Node::Subtract {
+        from: BodyRead::plain(Operand::Node(a)),
+        tool: Bodies::Spelled(vec![one(l)]),
+    };
+    let (doc, x) = common::inserted(&doc, minus, tol);
+    let (doc, top) = listing(&doc, Bodies::Spelled(vec![one(x), one(l), one(c)]));
+    let (doc, copy) = placed(&doc, top, [0.0; 3]);
+    let mut session = making(&doc, copy.into());
+    let [one_way, other] = [[b, c], [c, b]].map(|of| {
+        let (read, made, shown) = tried(&mut session, joined(&of), [l, top]);
+        assert_eq!(read, [vec![made, d], vec![x, l]], "{of:?}");
+        shown
+    });
+    assert!(near(one_way, other), "{one_way}, {other}");
+}
+
+/// Boxes in spaces of their own, each a size, a place and which space, made
+/// in this order.
+fn in_spaces<const N: usize>(
+    boxes: [([f64; 3], [f64; 3], usize); N],
+) -> (Doc<ProfileProgram>, [RecipeNodeId; N], Vec<VarId>) {
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("spaces", tol), tol);
+    let count = boxes.iter().map(|(_, _, space)| space + 1).max();
+    let spaces: Vec<VarId> = (0..count.unwrap_or(0))
+        .map(|_| {
+            let home = common::xy_box_in(&mut session, D);
+            session.committed_doc().node_space(home).expect("a space")
+        })
+        .collect();
+    let made = boxes.map(|(size, at, space)| {
+        let made = common::xy_box_in(&mut session, size);
+        let place = Node::place(
+            BodyRead::plain(Operand::Node(made)),
+            Operand::Var(spaces[space]),
+            pncad::document::stand().bundle(),
+        );
+        let (doc, copy) = common::inserted(session.committed_doc(), place, tol);
+        let doc = drawn::pinned(doc, copy, &drawn::translated(at));
+        session = common::inline_without_door(doc, tol);
+        copy
+    });
+    (session.committed_doc().clone(), made, spaces)
+}
+
+/// The space of what `spec` makes, and what the product then holds.
+fn space_of(session: &mut DocSession, spec: BooleanSpec) -> (Option<VarId>, f64) {
+    let op = combine(session, spec);
+    let out = session.perform(op);
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    session.pump();
+    let made = out.made.expect("a result");
+    let space = session.committed_doc().node_space(made);
+    let shown = product_volume(session, "combined");
+    assert!(session.perform(SessionOp::Undo).refusal.is_none());
+    session.pump();
+    (space, shown)
+}
+
+/// **The space is part of the place**: `b`, made first, stands in a placed
+/// list of one space, and `a` in one of another that a cut there reads too.
+/// `a` cannot leave its space, so in either order the result takes `a`'s
+/// place, and `b` comes to it. A third operand in a third space changes
+/// nothing. Red if the place is chosen before the space, so that `b`'s is
+/// asked for in both.
+#[test]
+fn a_result_stands_in_the_space_of_a_place_that_its_operands_can_come_to() {
+    let tol = Tol::witness();
+    let (doc, [b, a, k, d, e], spaces) = in_spaces([
+        (B, [0.0; 3], 1),
+        (A, [0.0; 3], 0),
+        (D, [0.0, 0.2, 0.0], 0),
+        (D, [0.0, 0.1, 0.0], 1),
+        (D, [0.0, 0.4, 0.0], 2),
+    ]);
+    let minus = Node::Subtract {
+        from: BodyRead::plain(Operand::Node(k)),
+        tool: Bodies::Spelled(vec![one(a)]),
+    };
+    let (doc, x) = common::inserted(&doc, minus, tol);
+    let (doc, l1) = listing(&doc, Bodies::Spelled(vec![one(a), one(x)]));
+    let (doc, l2) = listing(&doc, Bodies::Spelled(vec![one(b), one(d)]));
+    let (doc, c1) = placed(&doc, l1, [0.0; 3]);
+    let (doc, c2) = placed(&doc, l2, [0.3, 0.0, 0.0]);
+    let (doc, top) = listing(&doc, Bodies::Spelled(vec![one(c1), one(c2)]));
+    for orders in [
+        vec![vec![a, b], vec![b, a]],
+        vec![vec![a, b, e], vec![e, b, a], vec![b, e, a]],
+    ] {
+        let mut held = Vec::new();
+        for of in orders {
+            // Each order asks a session of its own: an offer is kept.
+            let mut session = making(&doc, top.into());
+            let (read, made, shown) = tried(&mut session, joined(&of), [l1, l2]);
+            assert_eq!(read, [vec![made, x], vec![d]], "{of:?}");
+            let (space, _) = space_of(&mut session, joined(&of));
+            assert_eq!(space, Some(spaces[0]), "{of:?}");
+            held.push(shown);
+        }
+        assert!(held.iter().all(|&shown| near(shown, held[0])), "{held:?}");
+    }
+}
+
+/// **Two bodies that no list shows come together in the space of the one made
+/// first**, whichever is picked first. Red if the first pick says it.
+#[test]
+fn two_bodies_in_no_list_meet_in_the_space_of_the_one_made_first() {
+    let (doc, [b, a, d], spaces) =
+        in_spaces([(B, [0.0; 3], 1), (A, [0.0; 3], 0), (D, [0.0, 0.1, 0.0], 0)]);
+    let (doc, copy) = placed(&doc, d, [0.0; 3]);
+    for of in [[a, b], [b, a]] {
+        let mut session = making(&doc, copy.into());
+        let (space, _) = space_of(&mut session, joined(&of));
+        assert_eq!(space, Some(spaces[1]), "{of:?}");
+    }
+}
+
+/// **A place that a list holds back in one space gives way to one in
+/// another**: `b`, made first, stands in a plain placed list, and `a` in one of
+/// another space that cuts a third body. In `b`'s place `a` would leave the
+/// cut, so in either order the result takes `a`'s and goes on cutting. Red if
+/// a list's refusal in the first space is taken for the whole press's.
+#[test]
+fn a_place_held_back_in_one_space_gives_way_to_one_in_another() {
+    let tol = Tol::witness();
+    let (doc, [b, a, k, e, d], spaces) = in_spaces([
+        (B, [0.0; 3], 1),
+        (A, [0.0; 3], 0),
+        (D, [0.0, 0.2, 0.0], 0),
+        (D, [0.0, 0.3, 0.0], 0),
+        (D, [0.0, 0.1, 0.0], 1),
+    ]);
+    let (doc, cuts) = listing(&doc, Bodies::Spelled(vec![one(a), one(e)]));
+    let minus = Node::Subtract {
+        from: BodyRead::plain(Operand::Node(k)),
+        tool: Bodies::Spelled(vec![one(cuts)]),
+    };
+    let (doc, x) = common::inserted(&doc, minus, tol);
+    let (doc, near_list) = listing(&doc, Bodies::Spelled(vec![one(x), one(cuts)]));
+    let (doc, plain) = listing(&doc, Bodies::Spelled(vec![one(b), one(d)]));
+    let (doc, c1) = placed(&doc, near_list, [0.0; 3]);
+    let (doc, c2) = placed(&doc, plain, [0.3, 0.0, 0.0]);
+    let (doc, top) = listing(&doc, Bodies::Spelled(vec![one(c1), one(c2)]));
+    for of in [[a, b], [b, a]] {
+        let mut session = making(&doc, top.into());
+        let (read, made, _) = tried(&mut session, joined(&of), [cuts, plain]);
+        assert_eq!(read, [vec![made, e], vec![d]], "{of:?}");
+        let (space, _) = space_of(&mut session, joined(&of));
+        assert_eq!(space, Some(spaces[0]), "{of:?}");
+    }
+}
+
+/// **Where no space will do, the refusal is one**: each of three bodies is
+/// read by a cut in its own space, so none can leave it. Every order is
+/// refused for the same body, the one made first of those that would have to
+/// move. Red if the picks say which.
+#[test]
+fn bodies_that_cannot_meet_are_refused_alike_in_every_order() {
+    let tol = Tol::witness();
+    let (doc, [b, a, c, k, d, e], _) = in_spaces([
+        (B, [0.0; 3], 1),
+        (A, [0.0; 3], 0),
+        (A, [0.0; 3], 2),
+        (D, [0.0, 0.2, 0.0], 0),
+        (D, [0.0, 0.1, 0.0], 1),
+        (D, [0.0, 0.3, 0.0], 2),
+    ]);
+    let mut doc = doc;
+    let mut shown = Vec::new();
+    for (from, tool) in [(k, a), (d, b), (e, c)] {
+        let minus = Node::Subtract {
+            from: BodyRead::plain(Operand::Node(from)),
+            tool: Bodies::Spelled(vec![one(tool)]),
+        };
+        let (next, x) = common::inserted(&doc, minus, tol);
+        let (next, list) = listing(&next, Bodies::Spelled(vec![one(tool), one(x)]));
+        let (next, copy) = placed(&next, list, [0.0; 3]);
+        doc = next;
+        shown.push(one(copy));
+    }
+    let (doc, top) = listing(&doc, Bodies::Spelled(shown));
+    let said = [[a, b, c], [c, b, a], [b, c, a], [c, a, b]].map(|of| {
+        let session = making(&doc, top.into());
+        let offer = session.combine_offer(&joined(&of));
+        format!("{:?}", offer.op.expect_err("nowhere to meet"))
+    });
+    for other in &said {
+        assert_eq!(*other, said[0]);
+    }
+}
+
+/// **A result that would shape itself is refused for one body whatever the
+/// picks**: `l` cuts a list that holds `a` and `b`, and shows `c`, made first.
+/// The union of the three would stand in `c`'s place and cut both, so it is
+/// refused for `a`, made before `b`. Red if the first of them picked is named.
+#[test]
+fn a_result_that_would_shape_itself_is_refused_alike_in_every_order() {
+    let tol = Tol::witness();
+    let (doc, [c, a, b, d]) = four();
+    let (doc, both) = listing(&doc, Bodies::Spelled(vec![one(a), one(b), one(d)]));
+    let (doc, l) = listing(&doc, Bodies::Spelled(vec![one(c)]));
+    let minus = Node::Subtract {
+        from: BodyRead::plain(Operand::Node(both)),
+        tool: Bodies::Spelled(vec![one(l)]),
+    };
+    let (doc, x) = common::inserted(&doc, minus, tol);
+    let (doc, top) = listing(&doc, Bodies::Spelled(vec![one(x), one(l)]));
+    let (doc, copy) = placed(&doc, top, [0.0; 3]);
+    for of in [[a, b, c], [b, a, c], [c, b, a]] {
+        let session = making(&doc, copy.into());
+        let offer = session.combine_offer(&joined(&of));
+        let why = offer.op.expect_err("it would shape itself");
+        assert!(
+            matches!(&*why, Refusal::ListedInOperand { held, why: Listed::ShapesItself(_), .. } if held.id() == a),
+            "{of:?}: {why:?}"
+        );
+    }
+}
+
+/// **A pattern picked whole takes the place that a member of it can give**: a
+/// list of member 1 alone cuts a body that the product shows, beside the
+/// pattern. The result stands for member 1 there and goes on cutting, as it
+/// does where each member is picked. Red if the members are told apart by the
+/// lists of the product alone, so that member 0 answers for all.
+#[test]
+fn a_pattern_picked_whole_gives_the_place_of_a_member_that_can() {
+    let tol = Tol::witness();
+    let stage = stage();
+    let (family, b, d) = (stage.family, stage.b, stage.beside);
+    let (doc, l) = listing(
+        &stage.doc,
+        Bodies::Spelled(vec![Spell::One(member(family, 1))]),
+    );
+    let minus = Node::Subtract {
+        from: BodyRead::plain(Operand::Node(d)),
+        tool: Bodies::Spelled(vec![one(l)]),
+    };
+    let (doc, x) = common::inserted(&doc, minus, tol);
+    let (doc, top) = listing(&doc, Bodies::Spelled(vec![all(family), one(x)]));
+    let whole = |of: [RecipeNodeId; 2]| joined(&of);
+    let each = (0..3).map(|at| member(family, at)).chain([b.into()]);
+    let mut held = Vec::new();
+    for spec in [
+        whole([family, b]),
+        whole([b, family]),
+        BooleanSpec::Union(each.collect()),
+    ] {
+        let mut session = making(&doc, top.into());
+        let (read, made, shown) = tried(&mut session, spec, [l]);
+        assert_eq!(read, [vec![made]]);
+        held.push(shown);
+    }
+    assert!(held.iter().all(|&shown| near(shown, held[0])), "{held:?}");
 }
 
 /// **A cut stands where the body cut stood**, however the product shows it,
@@ -3555,12 +4249,20 @@ fn a_result_does_not_cut_what_it_is_made_of() {
         let (doc, outer) = common::inserted(&doc, outer, tol);
         let (doc, copy) = placed(&doc, outer, [0.0; 3]);
         let session = making(&doc, copy.into());
-        for spec in [joined(&[c, a]), cut(c, a)] {
+        held(
+            &session,
+            cut(c, a),
+            what,
+            |why| matches!(why, Listed::ShapesItself(cut) if cut.id() == x),
+        );
+        // Neither place can be written, and the refusal is that of the one
+        // made first: in `a`'s, `c` would leave the drills.
+        for of in [[a, c], [c, a]] {
             held(
                 &session,
-                spec,
+                joined(&of),
                 what,
-                |why| matches!(why, Listed::ShapesItself(cut) if cut.id() == x),
+                |why| matches!(why, Listed::Shapes(cut) if cut.id() == outer),
             );
         }
     }
@@ -3568,10 +4270,10 @@ fn a_result_does_not_cut_what_it_is_made_of() {
 
 /// **A family less some members is, to a combine, the members that stay**:
 /// `m − l` or `l ∩ m`, `m` or `l` written with the members left out or with those that
-/// stay, answers a union of two operands alike. A member that `m` leaves out
-/// is no material of the cut, so a union with it may stand among the drills;
-/// one that stays is, and so is a member that goes from an entry in which
-/// the result takes another's place; and a family less all its members holds
+/// stay, answers a union of two operands alike, in either order. A member that
+/// `m` leaves out is no material of the cut, so a union with it may stand
+/// among the drills; one that stays is, unless the result takes its place in
+/// `m` too; and a family less all its members holds
 /// nothing of the body it copies. Red if an entry is read as its whole
 /// family.
 #[test]
@@ -3614,7 +4316,7 @@ fn a_combine_reads_a_family_less_members_as_those_that_stay() {
             [vec![at(1), one(beside)], vec![at(1), one(beside)]],
             [vec![all(family)], vec![at(0), at(1), at(2)]],
             [of(0), of(1)],
-            "itself",
+            LANDS,
         ),
         (
             "none that stays",
@@ -3625,17 +4327,18 @@ fn a_combine_reads_a_family_less_members_as_those_that_stay() {
         ),
     ];
     let shared = [
-        ("one that goes from an intersection", [of(0), of(1)]),
+        ("one that goes from an intersection", [of(0), of(1)], LANDS),
         (
             "all that go from an intersection",
             [plain(family), plain(b)],
+            "itself",
         ),
     ];
     // It meets member 1 itself, and what is cut is read by nothing.
-    let shared = shared.map(|(what, picks)| {
+    let shared = shared.map(|(what, picks, want)| {
         let cut = || vec![one(beside)];
         let met = [vec![all(family)], vec![at(0), at(1), at(2)]];
-        ((what, [cut(), cut()], met, picks, "itself"), true)
+        ((what, [cut(), cut()], met, picks, want), true)
     });
     let cuts = cases.into_iter().map(|case| (case, false));
     for ((what, cut, drills, picks, want), shared) in cuts.chain(shared) {
@@ -3654,8 +4357,13 @@ fn a_combine_reads_a_family_less_members_as_those_that_stay() {
             };
             let (doc, x) = common::inserted(&doc, shaped, tol);
             let mut session = making(&doc, x.into());
-            let offer = session.combine_offer(&BooleanSpec::Union(picks.to_vec()));
-            match offer.op {
+            let before = product_volume(&session, what);
+            let mut other_way = picks.to_vec();
+            other_way.reverse();
+            let lands = |picks| session.combine_offer(&BooleanSpec::Union(picks)).op;
+            let offer = lands(picks.to_vec());
+            assert_eq!(offer.is_ok(), lands(other_way).is_ok(), "{what}");
+            match offer {
                 Err(why) => {
                     let said = match &*why {
                         Refusal::ListedInOperand { why, .. } => match why {
@@ -3671,7 +4379,12 @@ fn a_combine_reads_a_family_less_members_as_those_that_stay() {
                     let out = session.perform(op);
                     assert!(out.refusal.is_none(), "{what}: {:?}", out.refusal);
                     session.pump();
-                    (LANDS, product_volume(&session, what))
+                    let shown = product_volume(&session, what);
+                    // Each of these is where it was, in the cut or shared.
+                    if what.starts_with("one that goes") {
+                        assert!(near(shown, before), "{what}: {before} to {shown}");
+                    }
+                    (LANDS, shown)
                 }
             }
         });
