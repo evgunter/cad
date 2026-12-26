@@ -282,8 +282,11 @@ rests on the code that fills the variant:
 - Typed errors with a public constructor that takes a bare reading:
   `LeverEscalation::reading`, `WedgeEscalation::at` and
   `MustCarryEscalation::at`. topo calls the first in `bound_side.rs`.
-- geom-core's `UnitVec3Error::Escalated` (a cut-in's arc) and
-  `solved::Unreached` (its half reading).
+- geom-core's `UnitVec3Error::Escalated` (a cut-in's arc).
+- a bare `Indeterminate`, once: which half of a cut-in's meridian a point is
+  on, as `OnSurface::section_of` refuses it (`of_cut_in_half`).
+- geom's `CarrierRefusal` (a point read against a circle), and geom-brep's
+  `RootGap` and `CrossWhy::End` (an end of a span).
 - `SectionError`'s public `From` conversions, and so what it hands on: from
   `PoseRefusal`, `TorusPoseRefusal` and `ConeTorusRefusal`, whose own
   readings are erased.

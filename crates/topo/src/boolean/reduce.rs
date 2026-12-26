@@ -7292,7 +7292,7 @@ enum WhyReading {
     /// A method's sign or touch read in band.
     MethodSign(geom_brep::curve_pair::MeetKind),
     /// An end of the span read in the band's gap.
-    End(geom_brep::curve_pair::SpanEnd, geom_core::Indeterminate),
+    End(geom_brep::curve_face::CrossWhy),
     /// A tangency, or a span reading zero along it, the method could not
     /// settle.
     MethodTangency,
@@ -7330,7 +7330,7 @@ fn read_why(why: geom_brep::curve_face::CrossWhy, line: bool) -> WhyReading {
         ) => WhyReading::Limit,
         // `fault()` caught it above.
         CrossWhy::Pose(PoseRefusal::Fault(what)) => WhyReading::Fault(what),
-        CrossWhy::End { end, diag, .. } => WhyReading::End(end, diag),
+        CrossWhy::End { .. } => WhyReading::End(why),
         CrossWhy::Method { fault, .. } => match fault.kind() {
             kind @ (MeetKind::Escalated(_) | MeetKind::Touch(_)) => WhyReading::MethodSign(kind),
             MeetKind::Unread(unread) => match unread.fault() {
@@ -7377,10 +7377,8 @@ fn crossing_refused<T: Decide>(
         )),
         WhyReading::MethodSign(kind) => AskedReading::of_wall_method(kind, (line, surface.kind()))
             .map_or(Ok(SpanVerdict::Unsettled), escalate),
-        WhyReading::End(end, diag) => escalate(AskedReading::of_wall_end(
-            (named, end),
-            diag,
-            (line, surface.kind()),
+        WhyReading::End(why) => AskedReading::of_wall_end(&why, named, (line, surface.kind()))
+            .map_or(Ok(SpanVerdict::Unsettled), escalate),
         )),
         WhyReading::ZeroBand | WhyReading::MethodTangency | WhyReading::Limit => {
             Ok(SpanVerdict::Unsettled)
@@ -7514,9 +7512,7 @@ pub(super) fn plane_refusal(
         CrossWhy::Pose(PoseRefusal::Fault(what)) => {
             Some(BooleanError::ClassificationInvariant { what })
         }
-        CrossWhy::End { end, diag, .. } => {
-            Some(AskedReading::of_plane_end((named, end), diag).raise())
-        }
+        CrossWhy::End { .. } => AskedReading::of_plane_end(&why, named).map(AskedReading::raise),
         CrossWhy::Method { fault, .. } => match fault.kind() {
             MeetKind::Fault { what } => Some(BooleanError::ClassificationInvariant { what }),
             kind => AskedReading::of_plane_method(kind).map(AskedReading::raise),

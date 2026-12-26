@@ -114,7 +114,7 @@ use geom_core::decision::Escalation;
 use geom_core::k_stats::{
     CandidateRead, SearchSite, mark_search, read_candidate, screen_candidate,
 };
-use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Real, Sign, Tol, Vec3};
+use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Sign, Tol, Vec3};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -9611,7 +9611,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                                 poles.push((v, q));
                             } else if meridian
                                 .section_of(q, None, InteriorCutRead::Half, band)
-                                .map_err(|why| AskedReading::of_cut_in_half(&why).raise())?
+                                .map_err(|diag| AskedReading::of_cut_in_half(diag).raise())?
                                 != Sign::Negative
                             {
                                 return Err(uncertified());
@@ -9624,7 +9624,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                                 InteriorCutRead::Half,
                                 band,
                             )
-                            .map_err(|why| AskedReading::of_cut_in_half(&why).raise())?
+                            .map_err(|diag| AskedReading::of_cut_in_half(diag).raise())?
                             != Sign::Negative
                         {
                             return Err(uncertified());
@@ -9708,7 +9708,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     if !at_pole
                         && meridian
                             .section_of(p, None, InteriorCutRead::Half, band)
-                            .map_err(|why| AskedReading::of_cut_in_half(&why).raise())?
+                            .map_err(|diag| AskedReading::of_cut_in_half(diag).raise())?
                             != Sign::Positive
                     {
                         continue;

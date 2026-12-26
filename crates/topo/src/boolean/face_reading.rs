@@ -226,8 +226,10 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
             Err(RootUnplaced::Band(gap @ RootGap::End(..))) => {
                 return refused((apex.at, apex.at), Some(gap));
             }
-            Err(RootUnplaced::Band(RootGap::Root(diag))) => {
-                return Err(super::refusal_routes::AskedReading::of_apex_root(diag).raise());
+            Err(RootUnplaced::Band(gap @ RootGap::Root(_))) => {
+                return Err(super::refusal_routes::AskedReading::held(
+                    super::refusal_routes::AskedReading::of_apex_root(&gap),
+                ));
             }
         };
         // In span order among the others, as `cross` answers them.

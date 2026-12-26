@@ -88,7 +88,7 @@ use geom_core::ladder::{
     Answering, Climb, Refusal, Rung, climb, climb_agreeing, climb_any, climb_every,
 };
 use geom_core::scalar_map::MapScalar as _;
-use geom_core::{Band, Decide, Decided, Held, Indeterminate, Lever, Margin, Point3, Sign, Vec3};
+use geom_core::{Band, Decide, Decided, Held, Lever, Margin, Point3, Sign, Vec3};
 
 use super::refusal_routes::{AskedReading, BOUNDS_PARALLEL, Parallelism};
 use super::{BooleanDecision, BooleanError, Coincide, DeclarationRead, Operand, SideCode};

@@ -1498,11 +1498,7 @@ impl AskedReading {
         why: &geom_brep::curve_face::CrossWhy,
         named: super::reduce::EdgeEnds,
     ) -> Option<Self> {
-        use geom_brep::curve_face::CrossWhy;
-        match why {
-            CrossWhy::End { end, diag, .. } => Some(Self::of_plane_end((named, *end), *diag)),
-            CrossWhy::Pose(_) | CrossWhy::Method { .. } => why.diag().map(Self::on_edge),
-        }
+        Self::of_plane_end(why, named).or_else(|| why.diag().map(Self::on_edge))
     }
 
     /// An end of an edge read in the band's gap of a face: where that vertex
@@ -1532,13 +1528,14 @@ impl AskedReading {
     }
 
     /// A line's or a conic's end in the band's gap against a curved face:
-    /// with no vertex there, the pair's roots.
+    /// with no vertex there, the pair's roots. `None` for a window that is no
+    /// end's.
     pub(super) fn of_wall_end(
-        at: (super::reduce::EdgeEnds, geom_brep::curve_pair::SpanEnd),
-        diag: Indeterminate,
+        why: &geom_brep::curve_face::CrossWhy,
+        named: super::reduce::EdgeEnds,
         (line, on): (bool, geom::SurfaceKind),
-    ) -> Self {
-        Self::of_end(at, diag, roots(line, on, None))
+    ) -> Option<Self> {
+        Self::of_window_end(why, named, roots(line, on, None))
     }
 
     /// A line's or a conic's method read in band against a plane: a sign,
@@ -1654,7 +1651,11 @@ impl AskedReading {
         use super::face_reading::TrimWhy;
         match why {
             TrimWhy::InBand(diag) => Ok(Self::on_edge(diag)),
-            TrimWhy::End(end, diag) => Ok(Self::of_plane_end((named, end), diag)),
+            TrimWhy::End(end, diag) => Ok(Self::of_end(
+                (named, end),
+                diag,
+                BooleanDecision::Crossing(CrossingDecision::OnEdge),
+            )),
             TrimWhy::Unread(trim) => Err(trim),
         }
     }
@@ -2029,9 +2030,14 @@ impl AskedReading {
     }
 
     /// A line through a cone's apex, the apex's place on its span read in
-    /// band: where the crossing lands on its edge.
-    pub(super) const fn of_apex_root(diag: Indeterminate) -> Self {
-        Self::on_edge(diag)
+    /// band: where the crossing lands on its edge. `None` where the reading
+    /// is an end's own, which refuses as the span's window.
+    pub(super) const fn of_apex_root(gap: &geom_brep::curve_pair::RootGap) -> Option<Self> {
+        use geom_brep::curve_pair::RootGap;
+        match gap {
+            RootGap::Root(diag) => Some(Self::on_edge(*diag)),
+            RootGap::End(..) => None,
+        }
     }
 
     /// Another reader's margin a rim's departures could not decide: whether
@@ -2220,9 +2226,10 @@ impl AskedReading {
         }
     }
 
-    /// Which half of a cut-in's meridian a point is on, in band.
-    pub(super) fn of_cut_in_half(why: &geom_core::solved::Unreached) -> Self {
-        Self::cut_in(why.diag())
+    /// Which half of a cut-in's meridian a point is on, in band: the
+    /// reading `OnSurface`'s section leaves, which it holds erased.
+    pub(super) const fn of_cut_in_half(diag: Indeterminate) -> Self {
+        Self::cut_in(diag)
     }
 
     /// A boundary arc's crossing of a cut-in's meridian plane, a window of
@@ -2235,7 +2242,8 @@ impl AskedReading {
             CrossWhy::Method {
                 fault: MeetFault::Escalated(diag) | MeetFault::Touch(diag),
                 ..
-            } => Some(Self::cut_in(*diag)),
+            }
+            | CrossWhy::End { diag, .. } => Some(Self::cut_in(*diag)),
             CrossWhy::Pose(
                 PoseRefusal::Meter { .. }
                 | PoseRefusal::Unbuilt(_)
