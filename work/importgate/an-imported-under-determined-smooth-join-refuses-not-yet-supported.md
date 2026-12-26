@@ -43,6 +43,15 @@ above round-trips at every margin, under-determined and in band
 (`a_bore_join_round_trips_whatever_its_bend`). The carrier is the printed
 one, certified on both walls, and not one that the kernel constructs.
 
+A line in a plane is that plane's row whichever way the file runs the
+plane's axes. A file that turned them off the edge was one that refused: the
+extrusion of a line into an arc 3 to 10 ε off tangent, exported, with the
+reference direction of every `PLANE` turned by 0.3 rad. It imports as the
+same body
+(`crates/step-import/tests/a_joint_a_hair_off_tangent_round_trips.rs`,
+`an_extruded_joint_reads_back_whatever_way_its_planes_axes_run`).
+
 What is left is an under-determined smooth join along a curve that is a row
 of neither chart, or that touches a spindle torus, whose chart has no rows
-(`a-spindle-chart-has-no-pcurve-lane`). No file is known to hold one.
+(`a-spindle-chart-has-no-pcurve-lane`). No file is known to hold one of
+these: none was found by search, and no body was built to make one.
