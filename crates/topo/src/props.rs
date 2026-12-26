@@ -4024,7 +4024,7 @@ mod face_walk_composition_tests {
     fn taken(run: &FaceRun<f64>) -> usize {
         match run.state {
             FaceState::Quad { taken, .. } => taken,
-            FaceState::Closed | FaceState::Cells(_) => panic!("a face read whole"),
+            _ => panic!("a face read whole"),
         }
     }
 
@@ -4730,7 +4730,7 @@ mod continuation_refusal_order_tests {
             spent: 0,
         };
         let asked = std::sync::Mutex::new(None);
-        let refined = refine_batch(&mut runs, &mut spend, |_, run, read| {
+        let refined = refine_batch(&mut runs, &mut spend, Waits::FLUX, |_, run, read| {
             let FaceRead::Window(window) = read else {
                 panic!("a whole face reads over a window")
             };

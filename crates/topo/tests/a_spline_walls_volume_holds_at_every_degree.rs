@@ -246,6 +246,7 @@ fn a_wide_area_is_no_claims_end<T>(scalar: &str)
 where
     T: Decide + CertifiedPolicy<Finished = AtRestBody<T>> + CertifiedBounds,
 {
+    use geom_core::Bounds as _;
     use topo::{Budget, Settle, SettleVerdict, Stop};
     let body = segment::<T>(&wall((5, 1), [1.0, 200.0, 0.01])).finished(scalar, tol());
     let volume = (core::f64::consts::FRAC_PI_4 - 0.5) * H;

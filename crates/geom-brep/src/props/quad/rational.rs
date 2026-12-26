@@ -277,9 +277,9 @@ pub(super) fn round_cost(
 /// 1 m × 2 m half cylinder, TWO spans            1.118e-10  exact-v    certifies
 /// 5 m C0-kink extruded wall                     exact      exact-v    certifies
 /// 1 km quarter cylinder                         3.298e-8   exact-v    certifies (31×)
-/// warped bilinear, weights 1e-1/1e1             9.882e-6   composite  STOPS SHORT
+/// warped bilinear, weights 1e-1/1e1             4.549e-5   composite  STOPS SHORT
 /// Möbius quarter cylinder, weight ratio 100     1.452e-8   exact-v    certifies (71×)
-/// bilinear square, weights 1e-3/1e3             6.358e+5   composite  STOPS SHORT
+/// bilinear square, weights 1e-3/1e3             2.209e21   composite  STOPS SHORT
 /// ```
 ///
 /// \* Convergence is never the small end's problem — its width scales
@@ -296,12 +296,12 @@ pub(super) fn round_cost(
 /// The last row is the extreme of the weight spread: at 1e-3/1e3 the
 /// area element itself ranges over ten orders across the square, so
 /// its hull per block and the flux's `f_dd` hulls are genuinely that
-/// wide. What keeps the area from straddling zero — and so from
-/// leaving a plain unit square's extent undecided — is that
-/// the rule intersects the pad with the block's hull of `g`, whose
-/// lower end is a magnitude and cannot be negative. The face therefore
-/// certifies a positive extent and stops at the wall with a width. The
-/// width is useless; saying so is the point.
+/// wide. The width is over the least area that the face's first reading
+/// holds, which this door reads once; `topo`'s walk refines the area where
+/// that is what its question waits on ([`FaceArea`]). What keeps the area
+/// from straddling zero is that each cell's is held to the block's hull of
+/// `g`, whose lower end is a magnitude and cannot be negative. The width is
+/// useless; saying so is the point.
 ///
 /// A carrier that stops short says where ([`LaneEnd`](super::run::LaneEnd)) and hands back
 /// its narrowest enclosure. The next levers, in order, are a
