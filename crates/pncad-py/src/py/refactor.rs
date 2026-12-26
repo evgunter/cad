@@ -552,7 +552,7 @@ fn inline_err(py: Python<'_>, err: &d::InlineError) -> PyErr {
         E::VarNameConflict { name: p } => {
             (none(), none(), text(p.as_str()), none(), none(), none())
         }
-        E::UnreadPose { var } => (
+        E::UnreadPose { var } | E::UnreadOfCopy { var } => (
             none(),
             none(),
             text(&pncad::document::sentence!(pncad::document::Speaker::TAG.var(var)).to_string()),
@@ -764,6 +764,12 @@ fn flatten_err(py: Python<'_>, err: &d::FlattenError) -> PyErr {
         }
         // The copy's name, and the name the shape it copies holds.
         E::BothNamed { name, held } => (none(), none(), text(name.as_str()), text(held.as_str())),
+        E::UnreadOfCopy { var } => (
+            none(),
+            none(),
+            none(),
+            text(&pncad::document::sentence!(pncad::document::Speaker::TAG.var(var)).to_string()),
+        ),
         E::Edit { .. } => (none(), none(), none(), none()),
     };
     typed_err(

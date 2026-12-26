@@ -3086,6 +3086,7 @@ pub fn inline_error_tag(err: &InlineError) -> &'static str {
         InlineError::PartCarriesMetadata { .. } => "part_carries_metadata",
         InlineError::VarNameConflict { .. } => "var_name_conflict",
         InlineError::UnreadPose { .. } => "unread_pose",
+        InlineError::UnreadOfCopy { .. } => "unread_of_copy",
         InlineError::UnresolvedVarCrossesCut { .. } => "unresolved_var_crosses_cut",
         InlineError::SelectionSpansMembers { .. } => "selection_spans_members",
         InlineError::InstanceBodyNameReferenced { .. } => "instance_body_name_referenced",
@@ -3110,6 +3111,7 @@ pub fn flatten_error_tag(err: &FlattenError) -> &'static str {
         FlattenError::ReadUncarried { .. } => "read_uncarried",
         FlattenError::SelectionSpansMembers { .. } => "selection_spans_members",
         FlattenError::BothNamed { .. } => "both_named",
+        FlattenError::UnreadOfCopy { .. } => "unread_of_copy",
         FlattenError::Edit { .. } => "flatten_edit",
     }
 }
