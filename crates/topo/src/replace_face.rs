@@ -7700,6 +7700,7 @@ mod pose_reach_rows {
             refused: None,
             apex_pair: None,
             read_over: None,
+            asked: None,
             marched: true,
         }
     }

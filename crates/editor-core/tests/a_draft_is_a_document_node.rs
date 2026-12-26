@@ -285,10 +285,10 @@ fn a_drafted_wall_keeps_its_round_hole() {
         },
     );
     // The rod's own z along the block's x.
-    let at = editor_core::Frame {
-        columns: [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]],
-        translation: [-1.0, 1.5, 1.2],
-    };
+    let at = editor_core::test_support::pose(
+        [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]],
+        [-1.0, 1.5, 1.2],
+    );
     let (base, rod) = (Operand::output(base, 0), Operand::output(rod, 0));
     let (doc, rod) = fixture::against(doc, base.clone(), rod, &at);
     let (doc, part) = fixture::insert(
