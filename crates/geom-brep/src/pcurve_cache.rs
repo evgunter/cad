@@ -17418,6 +17418,9 @@ mod iso_arc_weight_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod iso_arc_weight_search;
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod kept_proof_rows;
 mod lifted;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]

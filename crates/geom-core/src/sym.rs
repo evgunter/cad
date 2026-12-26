@@ -6577,8 +6577,12 @@ mod tests {
         Sym::param(ParamSymbol::new(test_utils::symbol_id(name)), v)
     }
 
+    /// Whether `m` decides zero, asked as by a caller that keeps the proof:
+    /// at a point scalar the number of a zero is one already, and every
+    /// attempt is to be made ([`Asks::KeptProof`]).
     fn decides_zero(m: Sym<f64>) -> bool {
-        crate::k_stats::decide(SymAsked::SymTest, Margin::of(m), band()) == Ok(Sign::Zero)
+        crate::k_stats::decide_keeping_proof(SymAsked::SymTest, Margin::of(m), band())
+            .is_ok_and(|sought| sought.decided().sign == Sign::Zero)
     }
 
     /// **Sine, cosine and tangent of a rational multiple of π fold where
@@ -6794,6 +6798,47 @@ mod tests {
             }
         });
         assert_eq!(columns(&counts), [2, 0, 2]);
+    }
+
+    /// **The ring is asked where its answer can be used.** `c⁶·x − c³·(c³·x)`
+    /// is zero, and only the wider ring proves it. Over `x` in `±1e-12` its
+    /// number is a zero of the band: the decision is `Zero` either way, and
+    /// the ring is asked for a caller that keeps the proof and for no other.
+    /// Over `±1` the number is open, and the ring is asked for both. So what a
+    /// proof is kept for is the same over the narrow box and the wide one.
+    /// Red with the ring asked of every zero, and of none.
+    #[test]
+    fn the_ring_is_asked_of_a_zero_only_for_a_caller_that_keeps_the_proof() {
+        use crate::Interval;
+        let ladder = ring(1024);
+        for (half, open) in [(1e-12, false), (1.0, true)] {
+            for keeps in [false, true] {
+                let (proven, counts) =
+                    with_session_retry(budget(), SymRules::shipped(), ladder, || {
+                        let symbol = ParamSymbol::new(test_utils::symbol_id("ring_kept_x"));
+                        let over = Interval::from_bounds(-half, half);
+                        let x = Sym::param_over(symbol, over, -half, half);
+                        let c = || Sym::<Interval>::from_f64(1.0 / 3.0);
+                        let three = || c() * c() * c();
+                        let m = Margin::of(three() * three() * x - three() * (three() * x));
+                        let decided = if keeps {
+                            crate::k_stats::decide_keeping_proof(SymAsked::SymTest, m, band())
+                                .map(crate::k_stats::ProofSought::decided)
+                        } else {
+                            crate::k_stats::decide_reported(SymAsked::SymTest, m, band())
+                        };
+                        let decided = decided.expect("zero, by its number or by the ring");
+                        assert_eq!(decided.sign, Sign::Zero);
+                        decided.margin.proven()
+                    });
+                let asked = open || keeps;
+                assert_eq!(
+                    (proven, counts.retried),
+                    (asked, u64::from(asked)),
+                    "over ±{half}, kept: {keeps}"
+                );
+            }
+        }
     }
 
     /// The drive's ladder, over the drive's budget ([`budget`]).

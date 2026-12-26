@@ -1022,7 +1022,13 @@ mod tests {
                 } else {
                     let _ = crate::k_stats::decide(PointAsked::ProbeM1, Margin::of(m1), band());
                 }
-                crate::k_stats::decide(PointAsked::ProbeId, Margin::of(identity()), band())
+                // Its proof is kept, so the ring is asked of its zero.
+                crate::k_stats::decide_keeping_proof(
+                    PointAsked::ProbeId,
+                    Margin::of(identity()),
+                    band(),
+                )
+                .map(|sought| sought.decided().sign)
             })
         };
         let (head, hc) = run(false);
