@@ -1902,10 +1902,9 @@ mod tests {
     /// way, from the centre out to five times the greater radius and at
     /// depths under every latitude.
     ///
-    /// Mutants: the ball about the centre at the greater radius, the outer
-    /// bound with its factor `σ`, or the rolling ball at the equatorial
-    /// radius, each past the distance; the rolling ball left out, which reads
-    /// a tenth of it inside.
+    /// Mutants: the ball about the centre at the greater radius, or the
+    /// rolling ball at the equatorial radius, each past the distance; the
+    /// rolling ball left out, which reads a tenth of it inside.
     #[test]
     fn a_spheroids_distance_bound_is_under_its_distance() {
         for (a, c) in STRETCHED.into_iter().chain(SPHEROID_RADII) {

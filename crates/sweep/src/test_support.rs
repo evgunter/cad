@@ -623,20 +623,21 @@ pub fn spheroid_zone<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Body<T> {
     use core::f64::consts::FRAC_PI_2;
-    let p = |x: f64, y: f64| Point2::new(T::from_f64(x), T::from_f64(y));
-    let (centre, sweep) = (p(0.0, 0.0), T::from_f64(hi - lo));
+    let f = geom_core::test_support::fixture::<T>;
+    let p = |x: f64, y: f64| Point2::new(f(x), f(y));
+    let (centre, sweep) = (p(0.0, 0.0), f(hi - lo));
     let wall = if a == c {
         profile::Segment::Arc(geom_core::Arc2 {
             centre,
-            radius: T::from_f64(a),
+            radius: f(a),
             sweep,
         })
     } else {
         profile::Segment::Ellipse(geom_core::Ellipse2 {
             centre,
             principal: geom_core::UnitVec2::exact_x(),
-            semi_u: T::from_f64(a),
-            semi_v: T::from_f64(c),
+            semi_u: f(a),
+            semi_v: f(c),
             sweep,
         })
     };
@@ -663,7 +664,7 @@ pub fn spheroid_zone<T: Decide + topo::AtRestPolicy>(
     };
     let turn = match turn {
         crate::Revolution::Full => crate::Revolution::Full,
-        crate::Revolution::Partial(by) => crate::Revolution::Partial(T::from_f64(by)),
+        crate::Revolution::Partial(by) => crate::Revolution::Partial(f(by)),
     };
     use topo::LeafBody as _;
     crate::revolve(&profile, axis, turn, tol)

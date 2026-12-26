@@ -155,6 +155,14 @@ pub(crate) fn spheroid_face_region_as<A: ReadAs<T, At: Decide>, T: Decide>(
 }
 
 impl<T: Decide> SpheroidFaceRegion<T> {
+    /// A placed point's image, on the side that the point is on.
+    fn placed_image(&self, Placed { at, side }: Placed<T>) -> Placed<T> {
+        Placed {
+            at: self.shrink.point(at),
+            side,
+        }
+    }
+
     /// The region on the record `key`'s spheroid bounded by `edges`; `None`
     /// where one is no conic.
     fn on(
@@ -203,13 +211,7 @@ impl<T: Decide> SpheroidFaceRegion<T> {
         if self.on_boundary(SphereRegionRead::OnBoundary, p, band)? {
             return Ok(None);
         }
-        let placed: Vec<_> = placed
-            .iter()
-            .map(|&Placed { at, side }| Placed {
-                at: self.shrink.point(at),
-                side,
-            })
-            .collect();
+        let placed: Vec<_> = placed.iter().map(|&p| self.placed_image(p)).collect();
         self.image
             .contains_beside(self.shrink.point(p), &placed, band)
     }
@@ -390,8 +392,9 @@ mod tests {
     /// it reads its own side or, where the image draws it into the band,
     /// refuses.
     ///
-    /// Mutant: the boundary read on the images, which calls a point of a
-    /// ten to one spheroid on an edge it stands ten bands off.
+    /// Mutant: the boundary read on the images alone, which calls a point of
+    /// a ten to one spheroid on an edge that it stands clear of the zero band
+    /// from.
     #[test]
     fn beside_a_section_no_point_reads_the_wrong_side() {
         let band = Band::new(1e-9, 1e-8).unwrap();
@@ -411,24 +414,23 @@ mod tests {
                         on.at(n * sin + round * cos)
                     };
                     let edge = past(0.0);
+                    let along = on.stretched(up * cos - across * sin).normalize();
                     assert_eq!(region.contains_beside(edge, &[], band), Ok(None));
-                    for turned in [1e-10, 3e-9, 3e-8, 3e-7, 1e-5] {
+                    for turned in [1e-10, 7e-10, 3e-9, 3e-8, 3e-7, 1e-5] {
                         for turned in [turned, -turned] {
                             let p = past(turned);
                             let got = region.contains_beside(p, &[], band);
-                            let what = format!("{radii:?}, {n:?} at {k}, {i}, {turned:e}: {got:?}");
+                            // The section is straight to `turned²` this near.
+                            let off = (p - edge).cross(along).norm();
+                            let what = format!(
+                                "{radii:?}, {n:?} at {k}, {i}, {turned:e}, {off:e}: {got:?}"
+                            );
                             match got {
                                 Ok(Some(side)) => {
                                     assert_eq!(side, turned > 0.0, "{what}");
-                                    assert!((p - edge).norm() > band.zero(), "{what}");
+                                    assert!(off > band.zero(), "{what}");
                                 }
-                                Ok(None) => {
-                                    // The section leans on the way to the
-                                    // point, so it may be nearer than `edge`.
-                                    let lean = 20.0 * turned.abs();
-                                    assert!((p - edge).norm() <= lean.max(band.zero()), "{what}");
-                                    assert!(turned.abs() < 1e-7, "{what}");
-                                }
+                                Ok(None) => assert!(off <= 1.001 * band.zero(), "{what}"),
                                 Err(_) => assert!(turned.abs() < 1e-6, "{what}"),
                             }
                         }
@@ -439,37 +441,53 @@ mod tests {
     }
 
     /// **A point placed beside its query answers for it**, its image taken
-    /// with the query's: with the far side's points placed on their sides,
-    /// each other point reads as it does alone.
+    /// with the query's: each point reads as it does alone, and the path to
+    /// the placed point is itself read on most of the pairs on one side.
     ///
-    /// Mutant: the placed points handed on unmapped.
+    /// Mutant: the placed points handed on unmapped. The path to a point off
+    /// the image is not read, so only the count shows it.
     #[test]
     fn a_placed_point_is_mapped_with_its_query() {
         let band = Band::new(1e-9, 1e-8).unwrap();
         for radii in RADII {
             let on = Fixture::new(radii);
-            let (n, k) = cuts()[0];
-            let region = on.carved(n, k, true);
+            // The spheroid less a small cap: a path's circles are whole, so
+            // the cap has to be small for one to clear it.
+            let (n, k) = (Vec3::new(1.0, 0.3, 0.05).normalize(), 0.985);
+            let region = on.carved(n, k, false);
             let away: Vec<_> = directions()
                 .into_iter()
-                .filter(|s| (s.dot(n) - k).abs() > 0.05)
+                .filter(|s| (s.dot(n) - k).abs() > 1e-3)
+                .step_by(3)
                 .collect();
-            for (i, &s) in away.iter().enumerate().step_by(7) {
-                let beside = away[(i + 1) % away.len()];
-                let placed = Placed {
-                    at: on.at(beside),
-                    side: if beside.dot(n) > k {
-                        Strict::In
-                    } else {
-                        Strict::Out
-                    },
-                };
-                assert_eq!(
-                    region.contains_beside(on.at(s), &[placed], band).ok(),
-                    Some(Some(s.dot(n) > k)),
-                    "{radii:?}: {s:?} beside {beside:?}"
+            let (mut joined, mut pairs) = (0, 0);
+            for &s in &away {
+                let within = s.dot(n) < k;
+                let foot = region::QueryFoot::read(
+                    region::Legs::charted(&region.image).surface(),
+                    region.shrink.point(on.at(s)),
+                    band,
                 );
+                for &beside in &away {
+                    let there = beside.dot(n) < k;
+                    let placed = Placed {
+                        at: on.at(beside),
+                        side: if there { Strict::In } else { Strict::Out },
+                    };
+                    assert_eq!(
+                        region.contains_beside(on.at(s), &[placed], band).ok(),
+                        Some(Some(within)),
+                        "{radii:?}: {s:?} beside {beside:?}"
+                    );
+                    if within == there {
+                        let path = region::Path::Joined(region.placed_image(placed));
+                        let read = region::read_path(&region.image, foot, path, band);
+                        joined += usize::from(read.is_ok());
+                        pairs += 1;
+                    }
+                }
             }
+            assert!(2 * joined > pairs, "{radii:?}: {joined} of {pairs}");
         }
     }
 }

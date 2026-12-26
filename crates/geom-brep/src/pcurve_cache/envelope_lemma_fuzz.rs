@@ -127,9 +127,13 @@ enum Class {
     /// rim and parallel classes' zero-winding arm (the winding is an
     /// area, `ρ²`, metered at the chart's lever).
     AxisCircle,
+    SpheroidParallel,
+    /// A meridian ellipse, started where its greater
+    /// radius is: at a pole of a long spheroid, on the equator of a flat one.
+    SpheroidMeridian,
 }
 
-const CLASSES: [Class; 15] = [
+const CLASSES: [Class; 17] = [
     Class::CylinderRim,
     Class::CylinderSection,
     Class::CylinderRuling,
@@ -145,6 +149,8 @@ const CLASSES: [Class; 15] = [
     Class::TorusMeridian,
     Class::SmallCircle,
     Class::AxisCircle,
+    Class::SpheroidParallel,
+    Class::SpheroidMeridian,
 ];
 
 /// Whether a carrier of `class` is imaged to round-off by the arm its
@@ -214,6 +220,25 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
             },
             major,
             minor,
+        )
+    };
+    // The radii apart by 1.05 to ten to one, either way.
+    let spheroid = |s: &mut fuzz::Rng| {
+        let equatorial = s.range(0.2, 4.0);
+        let stretch = s.range(1.05f64.ln(), 10f64.ln()).exp();
+        let polar = if s.below(2) == 0 {
+            equatorial * stretch
+        } else {
+            equatorial / stretch
+        };
+        let radii = geom::SpheroidRadii::fixture(equatorial, polar, geom_core::Tol::witness());
+        (
+            Surface::Spheroid {
+                frame: geom::Frame::new(at, axis, u_ref),
+                radii,
+            },
+            equatorial,
+            polar,
         )
     };
     let meridian_start = |delta: f64| r * delta.cos() + axis * delta.sin();
@@ -318,6 +343,35 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
             (
                 chart,
                 circle(at, tang * sign(s), radius, meridian_start(delta)),
+            )
+        }
+        Class::SpheroidParallel => {
+            let (chart, equatorial, polar) = spheroid(s);
+            let v0 = s.range(-1.3, 1.3);
+            (
+                chart,
+                circle(
+                    at + axis * (polar * v0.sin()),
+                    axis * sign(s),
+                    equatorial * v0.cos(),
+                    r,
+                ),
+            )
+        }
+        Class::SpheroidMeridian => {
+            let (chart, equatorial, polar) = spheroid(s);
+            let (greater, lesser, toward) = if polar > equatorial {
+                (polar, equatorial, axis * sign(s))
+            } else {
+                (equatorial, polar, r)
+            };
+            (
+                chart,
+                Curve3::Ellipse(geom::Ellipse::new(
+                    geom::Frame::new(at, tang * sign(s), toward),
+                    geom_core::Size::fixture(greater),
+                    geom_core::Size::fixture(lesser),
+                )),
             )
         }
         Class::TorusParallel => {
@@ -515,6 +569,16 @@ fn chart_turned(s: &mut fuzz::Rng, surface: &Surface<f64>, delta: f64) -> Surfac
             Surface::Sphere {
                 frame: geom::Frame::new(center, axis, u_ref),
                 radius,
+            }
+        }
+        Surface::Spheroid {
+            frame: carrier_frame,
+            radii,
+        } => {
+            let (axis, u_ref) = off(s, carrier_frame.axis(), carrier_frame.u_ref());
+            Surface::Spheroid {
+                frame: geom::Frame::new(carrier_frame.origin(), axis, u_ref),
+                radii,
             }
         }
         Surface::Torus {
@@ -729,6 +793,9 @@ fn scale(surface: &Surface<f64>, carrier: &Curve3<f64>, reach: f64) -> f64 {
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             center.distance(Point3::origin()) + radius.get()
+        }
+        Surface::Spheroid { frame, radii } => {
+            frame.origin().distance(Point3::origin()) + radii.greatest()
         }
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, minor_radius) = surface.revolved_radii();
@@ -976,7 +1043,7 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
     stored = stored
         .shift_branch(k, Period::new(TAU))
         .expect("a closed form takes the map");
-    if matches!(surface, Surface::Sphere { .. }) && s.below(2) == 0 {
+    if matches!(surface, Surface::Sphere { .. } | Surface::Spheroid { .. }) && s.below(2) == 0 {
         stored = twin(&stored, 0.0);
     }
     let form = carrier_harmonic(&carrier).unwrap();
@@ -2085,6 +2152,59 @@ fn the_closed_form_tables_compose_back_to_the_carrier() {
             fuzz::replay()
         );
     }
+}
+
+/// **A section tilted off a long spheroid's meridian is no meridian**: a
+/// plane through the centre that leaves the axis by less than the band over
+/// the greater radius and past it over the lesser. The tilt is an area over
+/// the lesser radius (`PoledChart::least`), so the section is told from the
+/// meridian beside it, which is one.
+///
+/// Mutant: the area levered by the greater radius.
+#[test]
+fn a_section_tilted_off_a_spheroids_meridian_is_no_meridian() {
+    let (zero, escalate) = (band().zero(), band().escalate());
+    // The tilt reads `2·escalate` over the lesser radius, and half of `zero`
+    // over the greater.
+    let polar = 4.0 * escalate / zero;
+    let (at, axis, u_ref) = (
+        Point3::new(0.4, -0.7, 0.3),
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+    );
+    let surface = Surface::Spheroid {
+        frame: geom::Frame::new(at, axis, u_ref),
+        radii: geom::SpheroidRadii::fixture(1.0, polar, geom_core::Tol::witness()),
+    };
+    // The stretch of the unit sphere's great circle through `u_ref` and the
+    // axis turned by `tilt` about `u_ref`.
+    let section = |tilt: f64| {
+        let up = axis * (polar * tilt.cos()) + axis.cross(u_ref) * tilt.sin();
+        Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(at, u_ref.cross(up).normalize(), up.normalize()),
+            geom_core::Size::fixture(up.norm()),
+            geom_core::Size::fixture(1.0),
+        ))
+    };
+    let derived = |tilt: f64| {
+        let carrier = section(tilt);
+        derive_harmonic(
+            &carrier,
+            &surface,
+            super::Placement::own(&carrier, &surface),
+            band(),
+        )
+    };
+    assert!(
+        matches!(derived(0.0), Ok((_, Derivation::SphereMeridian { .. }))),
+        "the meridian: {:?}",
+        derived(0.0)
+    );
+    let tilted = derived(2.0 * escalate);
+    assert!(
+        matches!(tilted, Err(PcurveCertifyError::ImageMismatch { .. })),
+        "the tilted section: {tilted:?}"
+    );
 }
 
 /// A random tilted plane section of a random cone, and the cone.
