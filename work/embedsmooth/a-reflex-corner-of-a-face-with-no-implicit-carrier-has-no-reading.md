@@ -139,3 +139,27 @@ half of its rate row pins nothing; `second_order_edge` now splits a
 torus edge to the floor where it refused at once) are passed to EMBED
 for 8652. What this row keeps is the spline reflex corner, with no
 witness, so it drops to P3.
+
+## A body reaches the spline case (2026-12-26, `embedcorner/spline-corner`)
+
+The witness the row lacked. `sweep::all
+a_square_cornered_loft_is_read_at_its_corners`'s bite: the degree-2 loft of
+a square of half-width `½z` flared to `0.6875z` and drawn in again (`z` =
+20 mm), less the box `x > 0.2z, y > 0.1z, z > 0.4z`. On main `c10d6c7bd07`
+and with that lane's fold-back past a curved edge, at `f64`, ε 1e-9, it
+refuses `Uncertified { Departure }` across an edge of a loft wall in all
+five poses (as built: the box's side `y = 0.1z` against the loft wall, across
+their shared edge, at the wall's corner where that side leaves it).
+
+Traced (scratch only): the refusing cells hold that vertex, a reflex corner
+of the wall's chart where two spline edges meet square to its axes. Both
+faces are presented in the deep cells once the corner is read (the fold-back
+reads the wall's convex corners; the reflex one is the wall less a quadrant).
+The wall's part straddles the plane `y = 0.1z`, so the plane's carrier does
+not sign it, and no plane through the shared edge parts the two: this row's
+mechanism, on a spline face. What the row's "What a reading would take"
+names (cut the cell at `V`'s coordinate line) would part the two children.
+
+The priority stays with EMBEDSMOOTH. The row's own text set P2 once a body
+reaches it; this one reaches it through `subtract` alone, with no draft or
+door beyond the at-rest gate.

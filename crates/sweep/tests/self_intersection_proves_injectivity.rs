@@ -13671,9 +13671,10 @@ fn a_ruled_loft_cut_across_its_seams_is_embedded() {
 }
 
 /// **The same of a loft of degree 2 with straight sides**, a square flared
-/// and drawn in again, cut level. It is turned half a radian about its axis:
-/// in line with the cut's chart its cap's corners are read by no run
-/// (`work/embedcorner/a-corner-of-two-spline-edges-square-to-the-chart-is-read-by-no-run.md`).
+/// and drawn in again, cut level. It is turned half a radian about its axis,
+/// so its cap's corners are oblique to the cut's chart; in line with it they
+/// are square to it, and folded back past their curved next edge
+/// (`a_square_cornered_loft_is_read_at_its_corners.rs`).
 #[test]
 fn a_flared_loft_cut_across_its_seams_is_embedded() {
     let z = 0.02;
