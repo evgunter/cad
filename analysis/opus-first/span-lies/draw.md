@@ -9,3 +9,4 @@
 - New frozen head `01cd27f895227d9d335602f1f3628a2f21282cf9` (main 21697ef9ad merged in), sent to the reviewer 02:46Z. The first review's clock: dispatched 02:22Z, preparing until now.
 - First review: 02:24Z to 04:25Z (preparation until 02:46Z), `review-1.md`: NOT-MERGEABLE-AS-IS, 3 MAJOR / 3 MINOR / 4 NOTE. Output 109,099; cache read 39,731,195; cache write 511,998; input 737. Served: claude-opus-5-6. All three MAJORs taken. The drawn second review follows the fix pass.
 - Fix pass briefed 04:26Z (`fix-1.md`).
+- The orchestrator's slow set of sweep on `01cd27f8952` (05:48Z): five reds of the unit's that the first review did not have, since its brief left the slow sets to others. Three lune rows and one pinned red: `turns_back` in band speaks before tier 3. One drafted edge: `BoundSideRead::ChordSide`, finding 2's reading. No operation known to be lost by them. Sent to the fix pass.
