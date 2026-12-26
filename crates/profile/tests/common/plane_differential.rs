@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use geom::StoresFoot;
 use geom_brep::SketchLine;
 use geom_brep::curve_pair::{InOnePlane, MeetFault, MeetingKind, SketchSpan, SpanEnd};
-use geom_core::{Arc2, Band, Decide, Interval, Point2, Sym, UnitVec2};
+use geom_core::{Arc2, Band, Decide, Interval, Point2, Sym, Tol, UnitVec2};
 use profile::test_support::{
     CarrierAsRead, ContactAsRead, PairAsRead, RayAsRead, SegmentAsRead, pairs_and_rays_as_read,
 };
