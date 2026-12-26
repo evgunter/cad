@@ -3443,12 +3443,12 @@ fn round_the_tube<T: Decide>(
 /// A landing's escalation ([`landing`]).
 fn first_landing<T: geom_brep::ScalarLanes>(
     (y, face): (&Body<T>, FaceKey),
-    touches: Vec<(T, Point3<T>)>,
+    touches: Vec<(T, geom_brep::curve_pair::Meeting<T>)>,
     band: Band,
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
     let placed = touches
         .into_iter()
-        .map(|(t, p)| landing(y, face, p, band).map(|at| (t, p, at)))
+        .map(|(t, m)| landing(y, face, m.point, band).map(|at| (t, m.point, at)))
         .collect::<Result<Vec<_>, _>>()?;
     let mut event = CurvedEvent::None;
     for (t, p, at) in placed.into_iter().rev() {
@@ -4235,6 +4235,14 @@ fn past_the_window<T: geom_core::Real>(
 /// `Tangent`-covered arc, which only touches the carrier) it still
 /// refuses, since an overlap inside this face's window with both
 /// endpoints beyond it would be an incidence this arm cannot see.
+/// Over a box the same question is what holds a landing read off the glued
+/// locus ([`first_landing`]): a member's own meeting can stand elsewhere on the
+/// edge ([`geom_brep::curve_pair::Meeting::point`]), past the face's boundary
+/// too. **The answer alone is no proof that none does**: a boundary reading
+/// left open is [`Interior::Unseen`] here and the landing is read all the same.
+/// The box does not close because that reading's escalation stays on the log.
+/// *Not yet* where the reading leaves none
+/// (`work/boxfinish/a-landing-off-the-glued-locus-reads-past-a-boundary-that-logged-nothing.md`).
 ///
 /// UNDECLARED incidences unlock no RECORDING they did not already have
 /// — the recording door only widens what a verified declaration
