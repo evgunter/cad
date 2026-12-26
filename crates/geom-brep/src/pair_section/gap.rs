@@ -540,6 +540,7 @@ impl<N: Names, T: Decide> Sweep<'_, N, T> {
             Ok(Decided {
                 sign: Sign::Zero,
                 margin,
+                ..
             }) => Some(Gap::Tangent { margin }),
             _ => None,
         }
@@ -1034,7 +1035,11 @@ mod tests {
                             Cell::Clear => read[0] += 1,
                             Cell::Open(apart) => {
                                 let refused = sweep.refusal(&apart);
-                                assert!(refused.predicate.is_some(), "{refused:?}");
+                                let rows = [sweep.rows.gap(), sweep.rows.straddle()];
+                                assert!(
+                                    rows.iter().any(|r| r.predicate() == refused.predicate),
+                                    "{refused:?}"
+                                );
                                 read[1] += 1;
                             }
                             Cell::Tangent(gap) => panic!("{spine:?}: {gap:?}"),
@@ -1075,7 +1080,7 @@ mod tests {
             let Err(GapRefusal::Undecided(diag)) = got else {
                 panic!("{what}: {got:?}")
             };
-            assert_eq!(diag.predicate, Some(sweep.rows.gap().erased()), "{what}");
+            assert_eq!(diag.predicate, sweep.rows.gap().erased(), "{what}");
         };
         at_the_floor(sweep.run(Allowed::fixed(GAP_CELLS)), "the floor alone");
         match sweep.run(cells(32)) {

@@ -1842,12 +1842,12 @@ pub(crate) fn class_pass<'f, T: Decide>(
                 reach,
                 band,
             )
-            .map(|(dihedral, margin)| ClassRead {
+            .map(|(dihedral, decided)| ClassRead {
                 sample,
                 station,
                 faces: [f1, f2],
                 dihedral,
-                margin,
+                margin: decided.margin,
             })
             .map_err(|e| (sample, e))
         })
@@ -2499,7 +2499,7 @@ mod tests {
             ),
             (
                 WedgeRung::End,
-                Some(WedgeRead::CuspSide.erased()),
+                WedgeRead::CuspSide.erased(),
                 Some(Sign::Zero),
                 false
             )
@@ -3029,7 +3029,7 @@ mod tests {
         match edge_wedge_over(&walk, reach, band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Span);
-                assert_eq!(stop.diag().predicate, Some(WedgeChartRead::Span.erased()));
+                assert_eq!(stop.diag().predicate, WedgeChartRead::Span.erased());
                 assert!(stop.diag().margin.is_invalid(), "unread: {stop:?}");
             }
             other => panic!("a spline face's crease certified unbounded: {other:?}"),
@@ -3130,7 +3130,7 @@ mod tests {
         match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Image);
-                assert_eq!(stop.diag().predicate, Some(WedgeChartRead::Image.erased()));
+                assert_eq!(stop.diag().predicate, WedgeChartRead::Image.erased());
                 assert_eq!(stop.station(), Some(1));
             }
             other => panic!("no image: {other:?}"),
@@ -3168,10 +3168,7 @@ mod tests {
         match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Normal);
-                assert_eq!(
-                    stop.diag().predicate,
-                    Some(WedgeChartRead::Conditioning.erased())
-                );
+                assert_eq!(stop.diag().predicate, WedgeChartRead::Conditioning.erased());
             }
             other => panic!("sheared: {other:?}"),
         }
@@ -3203,10 +3200,7 @@ mod tests {
         match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Normal);
-                assert_eq!(
-                    stop.diag().predicate,
-                    Some(crate::SideRead::Regular.erased())
-                );
+                assert_eq!(stop.diag().predicate, crate::SideRead::Regular.erased());
             }
             other => panic!("irregular: {other:?}"),
         }
@@ -4622,7 +4616,7 @@ mod tests {
                 lazy,
                 WedgeVerdict::InBand(e)
                     if e.rung() == WedgeRung::Span
-                        && e.diag().predicate == Some(ContactRead::TouchStraddle.erased())
+                        && e.diag().predicate == ContactRead::TouchStraddle.erased()
             ),
             "{lazy:?}"
         );
@@ -4972,7 +4966,7 @@ mod a_crease_within_a_bracketed_reach {
         fn over<T: Decide>(
             reach: T,
             lane: impl crate::NurbsLaneOf<T>,
-        ) -> (String, Vec<String>, Vec<Option<geom_core::Predicate>>) {
+        ) -> (String, Vec<String>, Vec<geom_core::Predicate>) {
             let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
             let ku = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
             let prof = [(0.0, 0.0), (0.0, 0.5), (0.0, 1.0), (0.5, 1.5), (1.0, 2.0)];
@@ -5037,7 +5031,7 @@ mod a_crease_within_a_bracketed_reach {
             Interval::from_bounds(0.5, 1.5),
             crate::NurbsLane::certified(),
         );
-        let unread = vec![Some(crate::contact::ContactRead::Crossing.erased())];
+        let unread = vec![crate::contact::ContactRead::Crossing.erased()];
         assert_eq!(
             (witness.2, boxed.2),
             (unread.clone(), unread),

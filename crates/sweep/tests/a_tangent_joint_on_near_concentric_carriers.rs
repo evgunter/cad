@@ -140,7 +140,7 @@ fn sliver_margin(what: &str, got: Result<(), ExtrudeError>) -> Option<f64> {
     let diag = escalation.diag();
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::WedgeRead::SecondOrder.erased()),
+        geom_brep::WedgeRead::SecondOrder.erased(),
         "{what}: the walls' second-order arm"
     );
     diag.margin.diagnostic_f64_for_error_text().value()

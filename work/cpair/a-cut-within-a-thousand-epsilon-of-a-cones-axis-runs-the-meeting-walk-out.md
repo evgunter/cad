@@ -2,10 +2,11 @@
 id: a-cut-within-a-thousand-epsilon-of-a-cones-axis-runs-the-meeting-walk-out
 kind: issue
 title: A plane parallel to a cone's axis and within about a thousand times ε of it builds a body whose census the curve walk cannot read
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
+branch: cpair/cone-axis-cut
 ---
 
 Filed by `shell/open-conic` (2026-12-24). A Boolean of a cone and a box

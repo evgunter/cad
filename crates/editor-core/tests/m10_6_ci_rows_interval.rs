@@ -255,7 +255,8 @@ fn distributed_plate() -> ProfileDoc {
                 (4.0e-3, 2.0e-3),
                 (-4.0e-3, 2.0e-3),
             ])
-            .expect("finite plate corners"),
+            .expect("finite plate corners")
+            .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -267,13 +268,16 @@ fn distributed_plate() -> ProfileDoc {
     });
     let hs = Formula::named(name("half_spacing"), Dimension::Length);
     let hole_a_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [
-                Formula::neg(hs.clone()).expect("a shallow negation"),
-                len(0.0),
-            ],
-            radius: Formula::named(name("hole_a_r"), Dimension::Length),
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [
+                    Formula::neg(hs.clone()).expect("a shallow negation"),
+                    len(0.0),
+                ],
+                radius: Formula::named(name("hole_a_r"), Dimension::Length),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -283,10 +287,13 @@ fn distributed_plate() -> ProfileDoc {
         slide: editor_core::straight(),
     });
     let hole_b_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [hs, len(0.0)],
-            radius: Formula::named(name("hole_b_r"), Dimension::Length),
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [hs, len(0.0)],
+                radius: Formula::named(name("hole_b_r"), Dimension::Length),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -420,7 +427,8 @@ fn neck_with(distribution: Distribution) -> (ProfileDoc, RecipeNodeId) {
                 (2.0, 2.0),
                 (0.0, 2.0),
             ])
-            .expect("finite corners"),
+            .expect("finite corners")
+            .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -920,6 +928,12 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// stations' `geom_brep::WedgeRead::Arm` and `geom_brep::WedgeRead::Wedge`
 /// and its one `geom_brep::ContactRead::Crossing` left the vector, and no
 /// other row moved.
+///
+/// All four keys hold a profile's joint rows ahead of its pair rows, since
+/// the form of a nearly round ellipse arc is chosen between the two
+/// (`profile::validate`, step 2b). The key hashes the rows in order, and
+/// the joints asked after the pairs put back the keys before: no row or
+/// verdict differs, and not the filter (`dropped=1` held on both).
 #[test]
 fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
     let doc = min_clearance_neck();
@@ -980,7 +994,8 @@ fn plain_distance_doc() -> ProfileDoc {
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)])
-                .expect("finite corners"),
+                .expect("finite corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,

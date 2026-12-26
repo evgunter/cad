@@ -287,7 +287,7 @@ fn a_row_and_a_member_come_into_the_world() {
     let away = DocEdit::SetParam {
         node: grid,
         slot: pncad::document::SlotId::Operand(pncad::document::OperandSlot::Space),
-        value: pncad::document::SlotValue::Read(space.into()),
+        value: space.into(),
         fresh: Vec::new(),
     };
     let doc = pncad::document::apply(&doc, &away, tol);

@@ -29,3 +29,18 @@ In `plate.rs`, its own `insert` and `declare` are the two helpers that go; the m
 
 - **The helpers of `world.rs` take and return a `Doc`**, so the scene places its copy for the gallery after `finish`. As this row says, they would take a `&mut Recording`.
 - **A formula is parsed against a scope** (`rec.doc().var_scope()`). The scene declares every variable first, takes the scope once, and closes over it, so no formula borrows `rec`. A scene that declares as it goes takes the scope again each time.
+
+- 2026-12-26: `skinned.rs`'s `s_duct` and `adapter.rs` insert through `Recording`, and it reads well for a document of three or four nodes. The friction is on the PYDOOR row above. The scenes listed here are unchanged.
+
+## Done in the first part (2026-12-26)
+
+`impeller`, `heatsink` and `diefillet` are written through `Recording`, and so are the helpers they share in `demos/tour/src/world.rs`, each of which takes a `&mut Recording`: `prism` (an outline and its holes, swept), `seat` (a body placed on another), `on_axis` and `product_in_world` (the copy in the world, set as the product). `with_product` is `product_in_world` for a document already finished, which is what a gallery document has. `soapdish` uses the same helpers. The result reads better, and what is still awkward is on the pydoor row.
+
+A document scene has a `build_doc` that answers a `Result`, and one function beside it that panics with the refusal's own words.
+
+What the reading above had wrong or left out: a scene can hand its own part-way evaluation the one before it as a prior, so `served_from` is not missed. `against` does need a `Recording` form, which is `seat`: three scenes wrote its three statements out, and `plate`, `checks` and `teapot` would. It answers the space beside the copy, for a scene that repeats the copy in it.
+
+Left: `bracket`, `checks`, `ring`, `tubewall`, `chain`, `assembly`, `plate` (with its assertion read-back) and `teapot`; and `adapter` and `skinned`, which insert through `Recording` and still write the gallery's `place_in_world` and `set_product` pair, for which they have `with_product`. The helpers of `world.rs` that answer a new document (`place_in_world`, `in_world_by`, `against`, `set_product`, `replace_product`) go when their last caller has moved. `set_product` with several bodies (`chain`, `teapot`, `checks`, and `clevis` with its pin) has no `Recording` form yet: the next of them to move gives it one.
+
+- 2026-12-26: `clevis.rs` is written in one `Recording`, and reads better for it: its `insert` and `eval` helpers are gone, and a sketch on a face is `rec.draw_on_face(..)` in line, where the free `draw_on_face` handed back a document to take up. It evaluates part-way twice, through `Recording::doc`. Its foot, bore and pin are `world::prism`, and the last two are seated by `world::seat`. The ear and the hub are sketched on a frame or a face, which `prism` does not take, so a local `extrude` is left for them. Its product is two bodies, which `product_in_world` does not take either, so the gallery's copy goes through `place_in_world` and `set_product`.
+- 2026-12-26: a scene that edits one number of a finished document spells it out each time: `DocEdit::SetVarValue { var: VarName::from_static(name).into(), value }`, `apply`, and `.doc`. `clevis.rs` (`with_length`) and `soapdish.rs` (`with_count`) each have a helper for it. One that sets a named variable to a `FreeValue` belongs in `world.rs`.

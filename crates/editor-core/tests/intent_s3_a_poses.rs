@@ -30,7 +30,7 @@ use editor_core::{
 };
 use geom::SurfaceKind;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Decide, Decided, Interval, Sign, Sym, Tol, UnitVec3};
+use geom_core::{Decide, Interval, SettledSign, Sign, Sym, Tol, UnitVec3};
 
 fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
     evaluate::<f64>(
@@ -49,10 +49,13 @@ fn cylinder() -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
-                radius: len(1.0),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(0.0), len(0.0)],
+                    radius: len(1.0),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -429,7 +432,7 @@ fn a_revolves_axis_lies_in_its_profiles_plane_over_a_box() {
     assert!(
         matches!(
             decided,
-            Ok(Decided {
+            Ok(SettledSign {
                 sign: Sign::Zero,
                 ..
             })
@@ -696,7 +699,7 @@ fn a_pose_trees_leaves_are_keyed_by_the_port_they_read() {
         &DocEdit::SetParam {
             node: split,
             slot: editor_core::SlotId::Operand(OperandSlot::Tool),
-            value: editor_core::SlotValue::Read(meet_through_tool(&f1, &f2, &f2)),
+            value: editor_core::SlotValue::from(meet_through_tool(&f1, &f2, &f2)),
             fresh: Vec::new(),
         },
         Tol::witness(),
