@@ -153,3 +153,5 @@ PR 10651: j4's second reading reported 15:16Z, f1f0d36529, NOT-MERGEABLE-AS-IS 1
 PR 10651: M1's fix read by the orchestrator at c91d3edd81, accepted, 17:55Z; j4 rereads M1 alone (report-3).
 
 PR 10788: b5's second reading reported 17:48Z, caf7e31c47, APPROVE-WITH-FIXES 0/2/5. Fixes sent 17:50Z; the orchestrator reads them.
+
+PR 10651: j4's session could not start (container limit, 17:51Z), so M1's rereading went to a local Opus reviewer who had not seen the PR, 17:53Z, with j4's report-2 and probes. The two entries above carry times a few minutes late: both were written at 17:49Z.
