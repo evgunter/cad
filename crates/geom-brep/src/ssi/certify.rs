@@ -5018,6 +5018,60 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
     Ok(certificate((on_locus, hull_sup), three, extent))
 }
 
+/// **Whether limb 3 holds of `form`'s surface at the rung `tube`**: the chain
+/// a chart certificate records, laid again over `pcurve` on `wall` at the
+/// recorded pads, is a graph and one arc of that surface's section between
+/// the carrier's ends, read on the wall's own cells and, where that does not
+/// show it, on the certificate's grid, as [`certify_branch`] reads it. It
+/// takes the rung that is recorded and climbs to no other, and the pads hold
+/// what the chart's speeds are read for, so it asks for none.
+///
+/// `false` for a tube that is no chart's, and for one that ends at a node: a
+/// node is one plane's, and the plane beside it has none there.
+pub(crate) fn chart_tube_holds(
+    carrier: &NurbsCurve3<f64>,
+    (wall, pcurve): (&NurbsSurface<f64>, &NurbsCurve2<f64>),
+    form: &super::residual::ImplicitForm,
+    tube: &SsiTube,
+    band: Band,
+) -> bool {
+    let &SsiTube::Chart {
+        rung,
+        pad_u,
+        pad_v,
+        nodes: nodes @ [None, None],
+        layout,
+    } = tube
+    else {
+        return false;
+    };
+    let Ok(laid) = crate::chart_cover::laps::between_seams([(wall, pcurve)], band) else {
+        return false;
+    };
+    let pieces: Vec<&NurbsCurve2<f64>> = match &laid {
+        None => vec![pcurve],
+        Some(pieces) => pieces.iter().map(|[p]| p).collect(),
+    };
+    let (t0, t1) = carrier.domain();
+    let at = |t: f64| Box3::point_of(carrier.eval(t));
+    let holds = |boxes: &NurbsBoxes<'_, f64>| {
+        let probed = one_rung(pieces.iter().enumerate(), |(k, p)| {
+            probe_tube_chart(
+                p,
+                boxes,
+                form,
+                (rung, (pad_u, pad_v), nodes, layout),
+                (piece_ends(&pieces, k, [at(t0), at(t1)], at), band),
+                ChainRead::ToRefusal,
+            )
+        });
+        matches!(probed, Ok(Some(rung)) if rung.proved())
+    };
+    holds(&NurbsBoxes::new(wall))
+        || crate::edge_nurbs::wall_grid(wall)
+            .is_some_and(|grid| holds(&NurbsBoxes::on_grid(wall, &grid)))
+}
+
 /// **Limb 3 over an image cut at its chart's seams**, one rung of it: the
 /// probe over each piece ([`crate::chart_cover::laps::between_seams`]), the
 /// one piece there is where it crosses none.

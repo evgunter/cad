@@ -523,24 +523,26 @@ impl SplineImplicitPose<f64> {
         })
     }
 
-    /// The two surfaces as the certificate of a search on `posed`, this
-    /// pose read about its anchor, holds them in the world: the partner, a
-    /// plane at the pivot it is read at ([`Self::pivot`]), and the wall's
-    /// net.
-    fn searched_pair(&self, posed: &Self) -> [Surface<f64>; 2] {
-        let partner = match &self.partner {
+    /// The pairs a certificate of a search on `posed`, this pose read about
+    /// its anchor, may name, as they stand in the world: the partner as this
+    /// pose states it, or a plane at the pivot it is read at
+    /// ([`Self::pivot`]) where its proof could not name the stated one
+    /// ([`crate::locus_certificate::LocusCertificate::naming`]); and the wall's net.
+    fn searched_pairs(&self, posed: &Self) -> Vec<[Surface<f64>; 2]> {
+        let net = Surface::Nurbs(std::sync::Arc::new(self.net.clone()));
+        let at_the_pivot = match &self.partner {
             Surface::Plane { frame } => {
                 let foot = posed.pivot().foot();
-                Surface::Plane {
+                Some(Surface::Plane {
                     frame: frame.with_origin(foot + posed.grid.offset()),
-                }
+                })
             }
-            partner => partner.clone(),
+            _ => None,
         };
-        [
-            partner,
-            Surface::Nurbs(std::sync::Arc::new(self.net.clone())),
-        ]
+        core::iter::once(self.partner.clone())
+            .chain(at_the_pivot)
+            .map(|partner| [partner, net.clone()])
+            .collect()
     }
 
     /// The anchor the pose is read about.
@@ -572,7 +574,7 @@ impl SplineImplicitPose<f64> {
             plane: Surface::Plane {
                 frame: carrier_frame.with_origin(foot),
             },
-            lift: stored_height(&carrier_frame, foot),
+            lift: crate::ssi::residual::stored_height(&carrier_frame, foot),
         }
     }
 
@@ -587,16 +589,6 @@ impl SplineImplicitPose<f64> {
         let ball = self.ball();
         super::domain_about(ball.center(), ball.radius(), ball.radius() * 2.0)
     }
-}
-
-/// **`foot`'s certified height over a stored plane**, the plane read as
-/// every certified partner read takes a stored frame: its polar
-/// enclosure ([`crate::ssi::residual::certified_frame`]), whose normal is
-/// a unit, so the height is the dot along it.
-fn stored_height(plane: &geom::Frame<f64>, foot: Point3<f64>) -> Interval {
-    let (o, [_, _, m]) = crate::ssi::residual::certified_frame(plane);
-    let a = foot.map(Interval::from_certified);
-    (a.x - o.x) * m.x + (a.y - o.y) * m.y + (a.z - o.z) * m.z
 }
 
 /// **The plane read at its pivot** (`SplineImplicitPose::pivot`).
@@ -897,10 +889,10 @@ pub(super) fn section(
 ) -> Result<PairSection<f64>, SectionError> {
     match pose.posed() {
         Some(posed) => {
-            let (grid, pair) = (posed.grid, pose.searched_pair(&posed));
+            let (grid, pairs) = (posed.grid, pose.searched_pairs(&posed));
             section_read(posed, band)?.written_back(
                 PairPose::SplineImplicit(Box::new(pose)),
-                &pair,
+                &pairs,
                 grid,
             )
         }
@@ -1202,7 +1194,7 @@ pub(super) fn whole(
     match pose.posed() {
         Some(posed) => whole_read(&posed, band)?.written_back(
             PairPose::SplineImplicit(Box::new(pose.clone())),
-            &pose.searched_pair(&posed),
+            &pose.searched_pairs(&posed),
             posed.grid,
         ),
         None => whole_read(pose, band),
@@ -1306,6 +1298,8 @@ impl Whole {
 ///
 /// - each branch carried as the reading fitted it, on its cells
 ///   ([`cells`]), an arc to a node carried on to it;
+/// - each carried proof names the plane as `pose` states it, where it can
+///   ([`crate::locus_certificate::LocusCertificate::naming`]);
 /// - each `Side` region's certified row an open arc along its side,
 ///   carried as a branch is ([`Whole`]); a region whose row
 ///   refused carries that refusal ([`super::CarryRefusal::SideRow`]),
@@ -1527,7 +1521,10 @@ fn listed(
         })
         .collect();
     let node_sets = node_joined(&components, nodes.len(), [false, false]);
-    Ok(pose.section_listing(Components::Counted(components), verdicts, nodes, node_sets))
+    let stated = pose.partner.clone();
+    Ok(pose
+        .section_listing(Components::Counted(components), verdicts, nodes, node_sets)
+        .naming(&stated, band))
 }
 
 /// A listed branch's carrier to mint: the nodes its ends stand at, or
@@ -1794,7 +1791,7 @@ mod tests {
     fn a_pivots_lift_reads_its_stored_plane_on_the_polar_factor() {
         use crate::ssi::residual::polar_truth::{height, holds, poses};
         for (n, (frame, foot)) in poses(4096, 1e4).into_iter().enumerate() {
-            let lift = super::stored_height(&frame, foot);
+            let lift = crate::ssi::residual::stored_height(&frame, foot);
             assert!(
                 holds(lift, height(&frame, foot)),
                 "draw {n}: {lift:?} misses the polar truth"

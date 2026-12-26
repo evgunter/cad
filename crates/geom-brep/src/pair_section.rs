@@ -2418,7 +2418,7 @@ impl PairSection<f64> {
     /// pass is carried on `world`, its key the re-posed reading's, which
     /// the whole reading runs on again. A carried component's proof moves
     /// with its carrier ([`LocusCertificate::chart_proof_moved`]), between
-    /// `pair`, the pair that was proved as it stands in the world, in the
+    /// the one of `pairs` that it names, as it stands in the world, in the
     /// search's order.
     ///
     /// # Errors
@@ -2429,7 +2429,7 @@ impl PairSection<f64> {
     pub(super) fn written_back(
         self,
         world: PairPose<f64>,
-        pair: &[Surface<f64>; 2],
+        pairs: &[[Surface<f64>; 2]],
         grid: crate::ssi::pose::Anchor,
     ) -> Result<Self, SectionError> {
         let world = match (world, &self.pose) {
@@ -2446,7 +2446,11 @@ impl PairSection<f64> {
             let locus = c
                 .certificate
                 .as_ref()
-                .and_then(|held| held.chart_proof_moved(grid, pair.clone()))
+                .and_then(|held| {
+                    pairs
+                        .iter()
+                        .find_map(|pair| held.chart_proof_moved(grid, pair.clone()))
+                })
                 .ok_or(SsiError::UnsupportedCertificate {
                     what: crate::ssi::pose::PROOF_NOT_MOVED,
                 })
@@ -2525,6 +2529,25 @@ impl PairSection<f64> {
                 .collect(),
             ..self
         })
+    }
+
+    /// **The section with each carried proof naming `plane`**, the plane it
+    /// was asked of, where the search read it from another origin
+    /// ([`LocusCertificate::naming`]); a proof that cannot is kept as it is,
+    /// and covers what it read.
+    pub(super) fn naming(mut self, plane: &Surface<f64>, band: Band) -> Self {
+        if let Components::Counted(listed) = &mut self.components {
+            for component in listed {
+                if let ClassCarrier::Fitted(fitted) = &mut component.carrier
+                    && let Ok(carried) = &mut **fitted
+                    && let Some(named) =
+                        (carried.certificate.as_ref()).and_then(|c| c.naming(plane, band))
+                {
+                    carried.certificate = Some(named);
+                }
+            }
+        }
+        self
     }
 }
 
