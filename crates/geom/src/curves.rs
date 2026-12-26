@@ -1971,7 +1971,7 @@ pub fn spiric_period_rate_bounds<T: Real>(major: T, minor: T, offset: T) -> (T, 
 
 /// A closed-form `sup‖C″‖` for the spiric `(R, r, d)`, in metres per
 /// radian squared — [`spiric_period_rate_bounds`]' second, read by the
-/// mesh chord sizing and by STEP export's node-count schedule. Plain
+/// mesh chord sizing. Plain
 /// `f64`: a sizing quantity, conservative by the bound's own slack
 /// rather than by rounding. Off-regime data (`f_min` poison or zero)
 /// yields a non-finite answer, which every caller reads as a refusal

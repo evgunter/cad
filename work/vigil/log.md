@@ -106,3 +106,9 @@ document holds a datum, P3 M (a node kind no corpus row reads).
 - The other nightly reds have rows: GREEN's on the font readers' doc link and the wasm32 check, CIW's on the square gate's self-test. The code-quality scan of 12-25 filed 18 P3 rows here.
 - CIW is `active`, with nothing for this session.
 - **Main's reds in PR 11196's run:** a Python row and a slow `sweep` row, filed on GREEN (`main-red-a-python-row-reads-conformal-patch-and-a-donut-row-is-slow-on-12-25`); the impeller's digest and two `sweep` rows at 1e-6 have rows already.
+
+## 2026-12-26: `mesh`'s two test crates build at opt 0 (the daily speed-up session)
+
+- **`vigil/mesh-test-crates-at-opt-0`** closes `mesh-builds-its-two-test-crates-at-opt-2-in-every-test-job`: the build of `test (app)`'s packages goes from 763 s to 673 s on one box, and what ends it is `editor-core`'s `tests/all.rs`. Letter **E**, tier **single, FULL**: the wrapper decides what every test job builds. The day's numbers are on `analysis/speed/daily`.
+- **Merged:** PR 11374, the slow-set job's build without the tests it does not run.
+- **Filed on GREEN:** two import rows over the one-second bar (`main-red-two-bent-pipe-import-rows-are-over-the-one-second-bar`), on main since PR 10588; every run that tests `step-import` is red by them.

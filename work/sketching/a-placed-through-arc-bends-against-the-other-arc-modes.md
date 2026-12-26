@@ -2,7 +2,8 @@
 id: a-placed-through-arc-bends-against-the-other-arc-modes
 kind: issue
 title: a freshly placed through-point arc bends the opposite way from every other arc mode
-status: open
+status: closed
+closed: 2026-12-26
 opened: 2026-12-25
 priority: P4
 cost: E
@@ -33,3 +34,11 @@ tries side 1.0 and then -1.0 and keeps the first that adds no refusal.
 the choice may be meant; then `Placing::side`'s doc needs the exception. If
 it is not meant, negate `bend` in `Site::bulge`. Whether a test pins the
 present point was not checked.
+
+## Closed
+
+Reproduced. The other side was not meant: `Site::bulge` was written on
+2026-12-10, when it was the only arc number placed, and the next day's
+commit gave `side` to every mode with the point's place read as the turn.
+Every mode now turns left at `side` 1.0, the through point by the same
+`halfway` as an arc off a bound direction.

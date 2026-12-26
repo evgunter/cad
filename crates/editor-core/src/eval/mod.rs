@@ -828,7 +828,7 @@ pub enum NodeStanding {
 }
 
 /// **A block member's place in a loop refusal**: ` at member m` for the
-/// one member of a block a refusal names ([`crate::LoopProgram::Each`]),
+/// one member of a block a refusal names ([`crate::LoopEntry::Each`]),
 /// and nothing outside any block.
 struct AtMember<'a>(&'a crate::names::MemberAt);
 
@@ -2575,8 +2575,11 @@ pub enum PathSweepRefusal {
     Bend {
         /// The drawn arc leg, from zero.
         leg: usize,
-        /// The arc's radius.
+        /// The arc's radius, as drawn.
         radius: geom_core::Told,
+        /// The radius that the sweep turns the section at, where it is told
+        /// apart from the drawn one ([`profile::Course::Turn`]).
+        turned: Option<geom_core::Told>,
         /// How far the section reaches toward the arc's centre from where
         /// the path runs through it.
         reach: geom_core::Told,
@@ -2605,12 +2608,27 @@ impl PathSweepRefusal {
         let Self::Bend {
             leg,
             radius,
+            turned,
             reach,
             source,
         } = self
         else {
             return Ok(());
         };
+        if let Some(turned) = turned {
+            return write!(
+                f,
+                "the arc of {} is drawn with a radius of {}, but it starts off the path's \
+                 direction there, within the tolerance, and is so short that the section \
+                 turns at a radius of {} to follow the path, and it reaches {} toward the \
+                 inside of the bend. Recourse: start the arc along the path's direction, or \
+                 make the section smaller",
+                PathPlace::Leg { leg: *leg }.spelled(source.leg().unwrap_or(*leg)),
+                radius.told_in(notation),
+                turned.told_in(notation),
+                reach.told_in(notation),
+            );
+        }
         write!(
             f,
             "the arc of {} bends too tightly for the section: its radius is {}, and the section \
@@ -2800,7 +2818,7 @@ pub enum NodeErrorKind {
     /// Profile validation refused the replayed loops.
     Profile(ProfileError),
     /// Profile validation refused the replayed loops of a program with
-    /// a block ([`crate::LoopProgram::Each`]), whose kernel loops are
+    /// a block ([`crate::LoopEntry::Each`]), whose kernel loops are
     /// not its written ones: `error` counts loops as the kernel draws
     /// them, and `at` gives each kernel loop it names its written
     /// address.
@@ -2822,7 +2840,7 @@ pub enum NodeErrorKind {
         /// The refusing loop (program order).
         loop_: u32,
         /// The member of the block it is that refused
-        /// ([`crate::LoopProgram::Each`]); empty outside any block.
+        /// ([`crate::LoopEntry::Each`]); empty outside any block.
         /// Boxed, so a refusal stays small.
         member: Box<crate::names::MemberAt>,
         /// The driver's refusal, unaltered.
@@ -2842,7 +2860,7 @@ pub enum NodeErrorKind {
         /// The refusing loop (program order).
         loop_: u32,
         /// The member of the block it is that refused
-        /// ([`crate::LoopProgram::Each`]); empty outside any block.
+        /// ([`crate::LoopEntry::Each`]); empty outside any block.
         /// Boxed, so a refusal stays small.
         member: Box<crate::names::MemberAt>,
         /// The step it refused at.
@@ -9913,10 +9931,13 @@ mod tag {
         /// The word before one payload token inside a resolved step: a
         /// continuous argument's f64 bits under `FLOAT`, a structural
         /// count under `COUNT` — (tag, payload) throughout, so
-        /// structure can never alias float data.
+        /// structure can never alias float data. Which coordinate a leg's
+        /// end keeps is a word alone, before the coordinate's own `FLOAT`.
         step {
             FLOAT = 2,
             COUNT = 3,
+            COORDINATE_X = 4,
+            COORDINATE_Y = 5,
         }
         /// A step's target, where a verb carries one: the entry
         /// vertex, an authored point (followed by its coordinates), or
@@ -10302,7 +10323,7 @@ where
             // **What is fed is the PROGRAM's answer, and the attach's
             // is a subset of it.** This feed has no record of the
             // evaluation in hand — it runs before one exists — so it
-            // asks `LoopProgram::step_radii`, which reads the program
+            // asks `LoopEntry::step_radii`, which reads the program
             // alone and answers EVERY radius argument it authors. The
             // attach asks `ProfileProgram::segment_radii`, which
             // additionally reads the replay's record of which segment
@@ -10891,6 +10912,7 @@ fn verb_tag(verb: profile::Verb) -> u8 {
         V::Turn => 15,
         V::Line => 16,
         V::LineTo => 17,
+        V::LineToCoordinate => 47,
         V::ArcTo => 18,
         V::EllipseTo => 45,
         V::ArcOnto => 43,
@@ -11087,6 +11109,13 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
         Step::Turn(delta) => f(h, *delta),
         Step::Line(len) => f(h, *len),
         Step::LineTo(t) | Step::ArcOnto(t) => target(h, t),
+        Step::LineToCoordinate { axis, at } => {
+            h.write_tag(match axis {
+                profile::CoordinateAxis::X => tag::step::COORDINATE_X,
+                profile::CoordinateAxis::Y => tag::step::COORDINATE_Y,
+            });
+            f(h, *at);
+        }
         Step::ArcTo(data) => spec(h, data),
         Step::EllipseTo {
             c,
@@ -11229,7 +11258,9 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
     }
     match step {
         Step::At(p) | Step::FarEndTo(p) => pt(h, p),
-        Step::Angle(v) | Step::Turn(v) | Step::Line(v) => f(h, v),
+        Step::Angle(v) | Step::Turn(v) | Step::Line(v) | Step::LineToCoordinate { at: v, .. } => {
+            f(h, v)
+        }
         Step::Toward { dx, dy } => {
             f(h, dx);
             f(h, dy);
@@ -12024,6 +12055,36 @@ mod tag_vocabulary_tests {
             h.finish()
         };
         assert_eq!(lane(Target::Start), lane(Target::StartArriving));
+    }
+
+    /// **A leg's written coordinate keys by its number and by its axis.**
+    /// The lane's hasher feeds the number alone: the axis is structure,
+    /// which the `f64` stream holds.
+    #[test]
+    fn a_written_coordinate_keys_by_its_axis_and_its_number() {
+        use profile::{CoordinateAxis, Step};
+        let step = |axis, at| Step::LineToCoordinate { axis, at };
+        let key = |axis, at: f64| {
+            let mut h = KeyHasher::new();
+            feed_step(&mut h, &step(axis, at));
+            h.finish()
+        };
+        let lane = |axis, at: f64| {
+            let mut h = KeyHasher::new();
+            feed_lane_step(&mut h, &step(axis, at));
+            h.finish()
+        };
+        let (x, y) = (CoordinateAxis::X, CoordinateAxis::Y);
+        let (one, next) = (1.0_f64, 1.0_f64.next_up());
+        assert_ne!(key(x, one), key(y, one), "the axis");
+        assert_ne!(key(x, one), key(x, next), "x's number");
+        assert_ne!(key(y, one), key(y, next), "y's number");
+        assert_ne!(lane(x, one), lane(x, next), "the lane's number");
+        assert_eq!(
+            lane(x, one),
+            lane(y, one),
+            "the lane's axis is the stream's"
+        );
     }
 
     /// [`verb_tag`]'s two properties, computed over the transition
