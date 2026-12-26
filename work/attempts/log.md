@@ -716,3 +716,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 23:45Z (from BOXFINISH)
 
 - **The cross pin's panic is the assertion's own fault, and P1**: a build without debug assertions builds all four poses, with the right volumes. The reading is `MeetRead::Stretch`, a `k_stats::straddle` of two bounds on one number, which `over_a_box()` takes for a box of members. Poses as code, and a slow `sweep` row that shows it, are in `a-rod-less-a-cross-pin-panics-in-debug-where-a-ring-path-search-leaves-a-box-reading`.
+
+2026-12-26, 00:38Z
+
+- **PR 11280 is reviewed: approve with fixes**, no MAJOR, 5 MINOR. The cure held over 108,000 members of whole questions and leaves `f64` as it was. One part of its bound does nothing and goes; four statements are mended. The orchestrator reads the delta and merges.
+- PR 11288 makes `topo`'s tests compile on main again (PR 11100 and PR 11230 crossed).
+- The debug panic's cause: `k_stats::straddle` does not mark two bounds on one number as held at a point, so at `f64` they pass for a reading over a box.
