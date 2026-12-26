@@ -478,12 +478,11 @@ impl SectionError {
         let Self::Escalated(diag) = self else {
             return None;
         };
-        diag.predicate.filter(|_| {
-            matches!(
-                diag.decided::<A>(),
-                Some(A::SquareFoldHalf | A::SquareEdgeOver)
-            ) || matches!(diag.decided::<R>(), Some(R::CrossingTurn | R::CrossingSide))
-        })
+        let crossing = matches!(
+            diag.decided::<A>(),
+            Some(A::SquareFoldHalf | A::SquareEdgeOver)
+        ) || matches!(diag.decided::<R>(), Some(R::CrossingTurn | R::CrossingSide));
+        crossing.then_some(diag.predicate)
     }
 }
 
@@ -1617,7 +1616,7 @@ mod unordered_rows {
         let floor = undecided_gap(geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         });
         let spent = TorusPoseRefusal::Spent(crate::SpanCap::Halvings.ran_out());
@@ -1645,7 +1644,7 @@ mod unordered_rows {
             read(0.0)
         );
         assert!(
-            matches!(read(5e-9), Err(SectionError::Escalated(diag)) if diag.predicate == Some(TorusArmRead::SquareFoldHalf.erased())),
+            matches!(read(5e-9), Err(SectionError::Escalated(diag)) if diag.predicate == TorusArmRead::SquareFoldHalf.erased()),
             "a side in band escalates on its margin: {:?}",
             read(5e-9)
         );

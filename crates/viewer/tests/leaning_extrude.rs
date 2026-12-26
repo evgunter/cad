@@ -126,10 +126,10 @@ fn the_line_runs_through_the_drawn_ends_middles() {
         let (doc, shown) = if copied {
             // Turned a quarter about x, so its z runs down the world's y.
             let (doc, copy) = viewer::test_support::placed(&doc, block, tol);
-            let pose = pncad::document::Frame {
-                columns: [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
-                translation: [0.2, -0.1, 0.05],
-            };
+            let pose = editor_core::test_support::pose(
+                [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
+                [0.2, -0.1, 0.05],
+            );
             let opts = pncad::document::EvalOptions::default();
             (
                 viewer::test_support::pin(&doc, copy, &pose, &opts, tol),

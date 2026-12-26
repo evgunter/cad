@@ -2,11 +2,11 @@
 id: props-and-tier-3-each-derive-a-loops-chart-position-again
 kind: issue
 title: props' rotational lane and tier 3's side reading each derive a loop's chart position again, beside the lift
-status: open
+status: parked
 opened: 2026-11-12
 priority: P1
 cost: M
-design: true
+blocked_on: [the-walk-window-reads-a-cylinder-faces-side-apart-from-the-rotational-lanes-material-sign]
 ---
 
 
@@ -37,3 +37,15 @@ minted. The question for this slate is whether the rotational lane's
 place one loop on two branches.
 
 (2026-12-24) Banded P1: two readings of one quantity (`[one-way.places]`), the class that the band names.
+
+## Decided (Ev, PR 11504, 2026-12-26)
+
+The quadrature and the closed forms are handed the lined-up edges and the
+side of the face, and work out neither (DESIGN `[one-way.places]`, "code
+that holds no lift is handed both"). `loop_lifts`' own count goes, and so
+does the side reading in `rotational_material_sign`. A door that runs before
+any row is minted, as STEP import's does, reads the same rule from the
+chain that it has just placed.
+
+It comes after the one reading that it hands down,
+`the-walk-window-reads-a-cylinder-faces-side-apart-from-the-rotational-lanes-material-sign`.
