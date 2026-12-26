@@ -202,7 +202,9 @@ fn a_spheroids_face_overlaps_itself() {
 fn a_spheroids_body_measures_as_its_spheres() {
     let sphere = dome(1.0, tol());
     let measured = |body: &Body<f64>| {
-        let settle = topo::Settle::Resolution(geom_core::quantity::Length::from_meters(1e-9));
+        let settle = topo::Settle::Resolution(geom_core::quantity::Length::from_meters(
+            tol().eps().max(1e-9),
+        ));
         let (_, held) = topo::test_support::measure_to(body, settle, tol()).unwrap();
         let (lo, hi) = held.volume.unwrap().pair();
         [0.5 * (lo + hi), held.surface_area]

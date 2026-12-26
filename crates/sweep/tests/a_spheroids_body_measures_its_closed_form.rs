@@ -56,19 +56,26 @@ fn each_body<T: Decide + AtRestPolicy + Bounds>(
         Vec3::new(at(2.0), at(-3.0), at(6.0)) / at(7.0),
         at(1.3),
     );
-    let away = geom_core::test_support::rigid(&turn, tol());
+    // An enclosed turn is wider than a fine ε reads as rigid.
+    let away = (tol().eps() >= 1e-10).then(|| geom_core::test_support::rigid(&turn, tol()));
     let out = RigidMotion::translation(Vec3::new(at(600.0), at(-200.0), at(90.0))).unwrap();
     for (name, latitudes, turned, volume) in CASES {
-        for ratio in [1.0, 10.0, 0.1, 2.0, 0.5, 1.0 + 1e-7] {
+        for ratio in [1.0, 10.0, 0.1, 2.0, 0.5, 1.0 + 100.0 * tol().eps()] {
             let body = spheroid_zone::<T>((1.0, ratio), latitudes, turned, tol());
-            let moved = topo::transform_rigid(&body, &away)
-                .and_then(|turned| topo::transform_rigid(&turned, &out))
-                .unwrap();
-            for (place, body) in [("at home", body), ("moved", moved)] {
+            let mut places = vec![("at home", body)];
+            if let Some(away) = &away {
+                let moved = topo::transform_rigid(&places[0].1, away)
+                    .and_then(|turned| topo::transform_rigid(&turned, &out))
+                    .unwrap();
+                places.push(("moved", moved));
+            }
+            for (place, body) in places {
                 let name = format!("{name}, ratio {ratio}, {place}");
                 let (_, held) = ts::measure_to(
                     &body,
-                    topo::Settle::Resolution(geom_core::quantity::Length::from_meters(1e-9)),
+                    topo::Settle::Resolution(geom_core::quantity::Length::from_meters(
+                        tol().eps().max(1e-9),
+                    )),
                     tol(),
                 )
                 .unwrap_or_else(|e| panic!("{name}: {e}"));

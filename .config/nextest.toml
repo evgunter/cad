@@ -4923,8 +4923,8 @@ failure-output = "immediate-final"
 #    7.6 s  sweep::all an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_revolve_is_at_rest
 #    16 s  sweep::all an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_revolve_is_at_rest_at_an_interval
 #    8.7 s  sweep::all an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_revolve_is_at_rest_at_a_dual
-#    110 s  sweep::all an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_revolve_is_at_rest_at_a_symbol
-#    110 s  sweep::all an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_revolve_is_at_rest_at_a_symbol_of_a_box
+#    139 s  sweep::all an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_revolve_is_at_rest_at_a_symbol
+#    175 s  sweep::all an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_revolve_is_at_rest_at_a_symbol_of_a_box
 #    3.9 s  sweep::all an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_body_is_at_rest_in_any_pose
 #    60 s  sweep::all an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_revolve_is_embedded
 #    1.4 s  sweep::all a_spheroid_face_is_read_at_rest_as_its_spheres::tier_3_answers_a_spheroids_body_as_its_spheres

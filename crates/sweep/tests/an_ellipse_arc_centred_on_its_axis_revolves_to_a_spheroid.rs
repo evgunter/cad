@@ -150,8 +150,10 @@ fn at_rest<T: Lane>(what: &str, body: &Body<T>) {
 }
 
 fn at_rest_at<T: Lane>(scalar: &str) {
-    // The far one as far off as the session box holds the widest body.
-    for x in [0.0, 985.0] {
+    // The far one as far off as the session box holds the widest body, or
+    // as a coordinate's rounding stays under a fine ε.
+    let far = if tol().eps() < 1e-10 { 60.0 } else { 985.0 };
+    for x in [0.0, far] {
         for (name, lp) in profiles::<T>(x) {
             for turn in TURNS {
                 let what = format!("{name} at {x}, {turn:?}, {scalar}");
@@ -281,7 +283,9 @@ fn a_buds_volume_and_area_are_its_meridians_turned() {
         ] {
             let what = format!("({a}, {c}), {turn:?}");
             let body = revolved(&what, zone::<f64>(0.0, (a, c), cone), 0.0, turn);
-            let settle = topo::Settle::Resolution(geom_core::quantity::Length::from_meters(1e-9));
+            let settle = topo::Settle::Resolution(geom_core::quantity::Length::from_meters(
+                tol().eps().max(1e-9),
+            ));
             let (_, held) = topo::test_support::measure_to(&body, settle, tol()).unwrap();
             let (lo, hi) = held.volume.unwrap().pair();
             for (got, want) in [
