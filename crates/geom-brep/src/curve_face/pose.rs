@@ -171,7 +171,7 @@ impl<T: Decide> Pose<T> {
     pub(super) fn meets(&self, span: &Span<'_, T>) -> bool {
         match self {
             Self::Lies(_) | Self::Through(_) => true,
-            Self::Tangent(_) => span.carrier().conic().is_some(),
+            Self::Tangent(_) => false,
             Self::Apart | Self::Isolated(_) => false,
         }
     }
