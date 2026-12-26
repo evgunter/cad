@@ -140,7 +140,7 @@ fn settle_answers_one_way_or_refuses_on_the_boxes_that_hold_one_meeting() {
     assert!(
         got.len() == 1
             && got[0].t.to_bits() == T_STAR.to_bits()
-            && got[0].reach.along() >= 2.0 * ZERO,
+            && geom_core::test_support::metres_of(got[0].bound.along()) >= 2.0 * ZERO,
         "the narrow box about the true meeting is reported with its length: {got:?}"
     );
     for t in [early, at_end, in_gap] {
@@ -198,28 +198,35 @@ fn a_box_past_the_end_refuses_wherever_its_middle_is() {
 /// two boxes are handed in, their middles thirty zero bands apart. Each
 /// twenty zero bands long, a parameter of one lies within the band of a
 /// parameter of the other, and they refuse at the row that parts them;
-/// each a zero band long, both are reported.
+/// each a zero band long, both are reported. Forty-five zero bands apart
+/// and thirty long, neither's length reaches the other and the two together
+/// do. Red where one of the two is dropped.
 #[test]
 fn two_meetings_are_parted_with_their_boxes_lengths() {
     let level = Curve3::Line(geom::Line {
         origin: Point3::new(0.0, 0.5, 0.0),
         dir: geom_core::UnitVec3::exact_x(),
     });
-    let read = |half: f64| {
+    let read = |half: f64, apart: f64| {
         let cell = |t: f64| [(t - half, t + half), (t, t), (0.5, 0.5)];
         let isolated = Isolated {
             span: (0.0, 1.0),
             speed: 1.0,
-            roots: vec![cell(0.4), cell(0.4 + 30.0 * ZERO)],
+            roots: vec![cell(0.4), cell(0.4 + apart)],
         };
         settle(&level, &flat(), &isolated, band())
     };
-    let refused = read(10.0 * ZERO);
+    let refused = read(10.0 * ZERO, 30.0 * ZERO);
     assert!(
         matches!(refused, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootsApart.erased())),
         "the boxes' reaches overlap: {refused:?}"
     );
-    let found = read(0.5 * ZERO).unwrap();
+    let refused = read(15.0 * ZERO, 45.0 * ZERO);
+    assert!(
+        matches!(refused, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootsApart.erased())),
+        "the boxes' reaches overlap together: {refused:?}"
+    );
+    let found = read(0.5 * ZERO, 30.0 * ZERO).unwrap();
     assert_eq!(found.len(), 2, "apart past both reaches: {found:?}");
 }
 
@@ -273,7 +280,8 @@ fn at_f64_the_walks_box_is_far_narrower_than_the_band() {
         );
         let placed = settle(&line, &chart, &iso, band()).unwrap();
         assert!(
-            placed.len() == 1 && placed[0].reach.along() < 1e-2 * ZERO,
+            placed.len() == 1
+                && geom_core::test_support::metres_of(placed[0].bound.along()) < 1e-2 * ZERO,
             "size {size}: the meeting's reach is its box's length: {placed:?}"
         );
     }
@@ -330,7 +338,8 @@ fn at_interval_the_leaf_places_its_meeting_as_its_witness_does_or_refuses() {
         "both report against the far end: {of_witness:?} {of_leaf:?}"
     );
     assert!(
-        of_witness[0].reach.along() < 1e-2 * ZERO && of_leaf[0].reach.along() >= hi - lo,
+        geom_core::test_support::metres_of(of_witness[0].bound.along()) < 1e-2 * ZERO
+            && geom_core::test_support::metres_of(of_leaf[0].bound.along()) >= hi - lo,
         "the leaf's reach is its box's length: {of_witness:?} {of_leaf:?}"
     );
     let near = middle + 15.0 * ZERO;

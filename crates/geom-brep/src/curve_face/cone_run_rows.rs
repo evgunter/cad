@@ -8,7 +8,9 @@
 use geom::{Curve3, Frame, Surface};
 use geom_core::{Band, Interval, Point3, Real, Tol, UnitVec3, Vec3};
 
-use super::carrier_distance::{Between, EndRunRead, Run, RunReading, between, run_on, run_reading};
+use super::carrier_distance::{
+    Between, EndRunRead, Root, Run, RunReading, between, run_on, run_reading,
+};
 use super::pose::{PoseRefusal, PoseRung};
 use super::{CrossRefusal, CrossWhy, Crossings, OnSpan, Pose, cross, ends_agree};
 use crate::curve_pair::{MeetFault, Span, SpanEnd};
@@ -31,7 +33,7 @@ fn frame() -> Frame<f64> {
 fn cone(half_angle: f64) -> Surface<f64> {
     Surface::Cone {
         frame: frame(),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     }
 }
 
@@ -190,7 +192,7 @@ fn a_run_on_a_cone_reads_the_dip_between_its_ends_and_no_other() {
                     end: at(1.0, 0.9),
                 };
                 let read = run_reading(&surface, &c, across, band());
-                let stays = between(&surface, &c, (across.root, across.end), band());
+                let stays = between(&surface, &c, (across.root, across.end), Root::Held, band());
                 if depth < 1.0 {
                     assert_eq!(read, RunReading::On, "{label}");
                     assert!(matches!(stays, Between::Stays), "{label}: {stays:?}");
@@ -439,7 +441,7 @@ fn a_line_as_steep_as_the_cone_is_read_by_its_ends_over_a_hundred_metres() {
                             end: 100.0,
                         };
                         let read = run_reading(&surface, &c, run, band());
-                        let stays = between(&surface, &c, (0.0, 100.0), band());
+                        let stays = between(&surface, &c, (0.0, 100.0), Root::Held, band());
                         let all = run_on(&surface, &c, run, band());
                         let back = Run {
                             root: 100.0,
@@ -594,7 +596,7 @@ fn a_line_square_to_the_axis_or_along_it_is_read() {
             _ => {
                 assert_eq!(read, RunReading::Off, "{label}");
                 assert_eq!(
-                    between(surface, c, (root, end), band()),
+                    between(surface, c, (root, end), Root::Held, band()),
                     Between::Leaves,
                     "{label}"
                 );
@@ -750,7 +752,7 @@ fn a_line_level_with_the_apexs_plane_is_read() {
     let read = |half_angle: f64, from: Point3<f64>, dir: (f64, (f64, f64)), end: f64| {
         let surface = Surface::Cone {
             frame: along_z,
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            slope: geom::ConeSlope::fixture_half_angle(half_angle),
         };
         let boxed = surface.fixture_at(geom_core::lift::Stated(&point));
         let (across, (low, high)) = dir;
@@ -825,7 +827,7 @@ fn a_line_not_told_from_a_ruling_is_read_by_its_falls() {
     for half_angle in [0.1, 0.2] {
         let surface = Surface::Cone {
             frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            slope: geom::ConeSlope::fixture_half_angle(half_angle),
         }
         .fixture_at(geom_core::lift::Stated(&point));
         let (sin, cos) = half_angle.sin_cos();
@@ -840,7 +842,7 @@ fn a_line_not_told_from_a_ruling_is_read_by_its_falls() {
                 origin: Point3::origin() + (ruling * from).map(point),
                 dir: dir.fixture_at(boxed),
             });
-            let got = between(&surface, &c, (point(0.0), point(run)), band());
+            let got = between(&surface, &c, (point(0.0), point(run)), Root::Held, band());
             assert!(
                 matches!(got, Between::Undecided(Some(_))),
                 "{half_angle} rad, {run}: {got:?}"
@@ -871,7 +873,7 @@ fn a_run_on_a_cone_to_an_end_in_the_gap_joins_neither_way() {
     for half_angle in NEEDLES.into_iter().chain(HALF_ANGLES) {
         let surface = Surface::Cone {
             frame: Frame::new(apex, n, u),
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            slope: geom::ConeSlope::fixture_half_angle(half_angle),
         };
         let boxed = surface.fixture_at(geom_core::lift::Stated(&point));
         let (sin, cos) = half_angle.sin_cos();
@@ -923,7 +925,7 @@ fn a_run_on_a_cone_to_an_end_in_the_gap_joins_neither_way() {
                     let over = run_reading(&boxed, &lifted, run, band());
                     for read in [exact, over] {
                         assert!(
-                            matches!(read, RunReading::Uncertified(Some(diag))
+                            matches!(read, RunReading::EndInGap(diag)
                                 if diag.predicate == Some(EndRunRead::Off.erased())),
                             "{label}: {read:?}"
                         );
@@ -954,7 +956,7 @@ fn an_end_at_the_apex_is_held_by_the_poses_apex() {
                 got.windows.iter().all(|w| {
                     matches!(
                         w.why,
-                        CrossWhy::Method { fault: MeetFault::Escalated(diag), .. }
+                        CrossWhy::End { diag, .. }
                             if diag.predicate == Some(EndRunRead::At.erased())
                     )
                 })
@@ -1015,7 +1017,7 @@ fn a_level_run_whose_end_is_not_read_on_joins_neither_way() {
     );
     let surface = Surface::Cone {
         frame,
-        half_angle: geom::HalfAngle::fixture(p(0.2)),
+        slope: geom::ConeSlope::fixture_half_angle(p(0.2)),
     };
     let w = 0.3 * eps;
     let from = Point3::new(iv(0.0, w), iv(0.430_867_248_570_956_6 * eps, w), iv(0.0, w));
@@ -1025,7 +1027,7 @@ fn a_level_run_whose_end_is_not_read_on_joins_neither_way() {
         end: p(0.208_926_275_690_300_37 * eps),
     };
     let read = run_reading(&surface, &Curve3::line(from, dir), run, band());
-    assert!(matches!(read, RunReading::Uncertified(Some(_))), "{read:?}");
+    assert!(matches!(read, RunReading::EndInGap(_)), "{read:?}");
 }
 
 /// **An end given a meeting on a cone is checked against its vertex**
@@ -1045,7 +1047,13 @@ fn a_vertex_off_a_cone_contradicts_its_ends_meeting() {
     assert!(agree(false).is_ok());
     let fault = agree(true);
     assert!(
-        matches!(fault, Err(MeetFault::Contradiction { .. })),
+        matches!(
+            fault,
+            Err(CrossWhy::Method {
+                fault: MeetFault::Contradiction { .. },
+                ..
+            })
+        ),
         "{fault:?}"
     );
 }

@@ -11,10 +11,10 @@ cost: E
 
 ## What
 
-GERM `[sizes]` stage S4 (PR 8014) made `Surface::Cone`'s `half_angle` a
-`geom::HalfAngle`, strictly inside `(0, π/2)` by its one mint. Every
-point of a held half-angle has `sin α > 0` and `cos α > 0`, so a sign
-decision on either can read `Positive`, `Zero` at the band, or
+GERM `[sizes]` stage S4 (PR 8014) typed a cone's opening, which
+`Surface::Cone` now holds as a `geom::ConeSlope`, positive and finite by
+its one mint. Every point of a held slope has `sin α > 0` and
+`cos α > 0`, so a sign decision on either can read `Positive`, `Zero` at the band, or
 undecided, and never `Negative`.
 
 The section guards, which the row is named for, have no such arm: they
@@ -22,27 +22,24 @@ read the aperture through one home
 (`crates/geom-brep/src/aperture.rs`, `decided_open`), as a magnitude.
 What is left is the producers' refusals, below.
 
-## The producers' refusal arms no input reaches but `Right`
+## The producers' refusal arms no input reaches but `Flat`
 
-Two producers map the whole of `HalfAngle::new`'s refusal into one
-typed error, and only its `Right` half is reached; the `Zero` (and
-`Negative`, `NaN`, `Unbounded`) halves are unreached, and are not typed
-as invariants:
+A cone holds its slope (`geom::ConeSlope`), and two producers read its
+mint's refusals. Only its `Flat` half (a cone as wide as a plane) is
+reached, and by one of them; the `Zero`, `Negative`, `NaN` and
+`Unbounded` halves are unreached, and are not typed as invariants:
 
-- revolve's `RevolveError::WallHalfAngle`
+- revolve's `RevolveError::WallSlope`
   (`crates/sweep/src/revolve/axis.rs`, `classify_segment`'s oblique
-  line): the angle is `atan(|Δr|/|Δz|)` of two finite deltas, `Δr`
-  read clear of the band's zero, so the quotient is a positive `f64`
-  (a subnormal at worst) and its arctangent never rounds to zero, while
-  the deltas are finite. No gate bounds a profile's coordinates (the
-  deferred session box, D4 ¶4), so a delta that overflows to `∞` would
-  reach `Zero` (or `NaN`): the halves are unreached by any model-sized
-  profile, not by every one. The variant's doc says so. Its row pins
-  `Right`.
+  line): the slope is `|Δr|/|Δz|` of two deltas that the band read clear
+  of its zero, and a profile whose coordinates' squares overflow does
+  not validate, so the quotient is a positive number. Its row
+  (`a_cone_wall_as_wide_as_a_plane_has_no_slope`) pins `Flat`, at a run
+  `4e16` times its rise.
 - step-import's `estimate_cone` (`crates/step-import/src/recognize.rs`):
-  `cone_pose` has already refused a slope that is not finite and
-  positive, so the mint can refuse `Right` alone, and that one is
-  reached by no patch either
+  the slope is turned positive before it is minted, and any refusal
+  declines the cone (`None`), like the estimator's other failures. No
+  patch is known to reach one
   (`work/germ/the-recognizers-quarter-turn-cone-decline-has-no-reaching-patch.md`).
 
 ## Owed

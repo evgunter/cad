@@ -18,7 +18,7 @@ not (
     test(=eps_regression::tour_runs_green_at_eps_1e_6) |
     test(=gallery::tests::the_die_document_produces_one_die) |
     test(=gallery::tests::the_teapot_document_denotes_its_scene) |
-    test(=klein::verbs_gate_r1_probes::the_bottles_two_boolean_walls_name_the_pairs_the_scene_claims) |
+    test(=klein::verbs_gate_r1_probes::the_bottle_joins_and_cuts_to_its_volumes) |
     test(=projectbox::tests::the_bored_box_its_halves_and_the_spring_pass_their_tiers_and_the_above_half_is_three_solids) |
     test(=rim_tangent_loft::a_side_of_the_loft_leaves_the_rim_leaning_and_touches_the_cylinder_again_past_it) |
     test(=rim_tangent_loft::the_bulb_and_the_loft_join_at_the_tangent_rim) |

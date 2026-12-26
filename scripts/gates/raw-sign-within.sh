@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # raw-sign-within.sh — a production `.sign_within(` or
-# `.hull_bound_within(` (the same decision of a bound) outside the scalar
+# `.hull_bound_within(` (the same decision of a bound) or
+# `.zero_as_read_within(` (the same, its zero not proved) outside the scalar
 # impls and the `k_stats` doors is registered, per file.
 #
 # WHY. `k_stats::decide` and its siblings note the predicate's name for
@@ -12,8 +13,8 @@
 # registered here, beside why it is not a decision, or go through a door.
 #
 # A READ THAT DECIDES NOTHING HAS A DOOR TOO, and no comment excuses a raw
-# one: a choice between sound candidates is `k_stats::choose`'s (or
-# `choose_at`'s, on a band the caller names), one that reads several
+# one: a pick off the record is `k_stats::steer`'s (or
+# `steer_at`'s, on a band the caller names), one that reads several
 # margins runs inside `k_stats::unlogged`, each under its ledger row, and a
 # run whose record is to be dropped whole is a `k_stats::detached` one.
 #
@@ -32,7 +33,7 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 REGISTER=scripts/gates/raw-sign-within.counts
-CALL_RE='(\.|::)(sign|hull_bound)_within[[:space:]]*\('
+CALL_RE='(\.|::)(sign|hull_bound|zero_as_read)_within[[:space:]]*\('
 EXEMPT_RE='^crates/geom-core/src/(predicate|k_stats|interval|dual|sym|sym/read)\.rs:'
 
 gate() {

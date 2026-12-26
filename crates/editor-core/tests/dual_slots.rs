@@ -292,20 +292,18 @@ fn nodes_of_two_seedings_with_one_content_key_agree_in_every_slot() {
     assert!(shared > 0 && apart > 0, "shared {shared}, apart {apart}");
 }
 
-/// **A solve's zero test and its angle read every slot**: a dual zero
-/// in value is zero everywhere only with every slot zero, whichever
-/// slot moves, and the solve's angle carries in slot `i` what the
-/// one-slot solve seeded there carries. Red under a zero test that
-/// reads the first slot alone. It pins PRESENT behaviour, which
-/// `work/msolve/a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent.md` changes: a selection that
-/// reads the tangent, against DL5.3.
+/// **A solve's zero test reads the value alone, and its angle carries
+/// every slot**: a dual zero in value is zero whichever slot moves, as
+/// the plain build's number is (DL5.3), and the solve's angle carries in
+/// slot `i` what the one-slot solve seeded there carries. *Breaks if* the
+/// test reads a tangent.
 #[test]
-fn a_solves_zero_test_and_angle_read_every_slot() {
+fn a_solves_zero_test_reads_the_value_and_its_angle_every_slot() {
     use editor_core::mate::SolveScalar;
     assert!(Dual64x4::still(0.0).zero_everywhere());
     for slot in (0..4).map(TangentSlot) {
         let moved = Dual64x4::seeded(0.0, slot).unwrap();
-        assert!(!moved.zero_everywhere(), "slot {} moves", slot.0);
+        assert!(moved.zero_everywhere(), "slot {} moves", slot.0);
         // y = 3·s, x = 2 − s, with s the parameter seeded in `slot`.
         let s4 = Dual64x4::seeded(0.25, slot).unwrap();
         let s1 = Dual64::variable(0.25);

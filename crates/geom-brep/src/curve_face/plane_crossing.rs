@@ -187,7 +187,8 @@ pub(crate) mod tests {
                     MeetKind::Escalated(diag) | MeetKind::Touch(diag) => diag,
                     other => panic!("a plane window with no margin: {other:?}"),
                 },
-                why => panic!("a plane window with no margin: {why:?}"),
+                CrossWhy::End { diag, .. } => diag,
+                why @ CrossWhy::Pose(_) => panic!("a plane window with no margin: {why:?}"),
             })),
         }
     }

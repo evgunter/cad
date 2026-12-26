@@ -52,6 +52,7 @@ pub fn document() -> CorpusDoc {
     let cylinder = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
 
     // The tilted tool plane through mid-height: the cylinder's own

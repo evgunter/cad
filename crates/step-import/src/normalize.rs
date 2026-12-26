@@ -196,8 +196,10 @@ pub(crate) fn normalize_shell(
 ///   would be "inverted" is, face-locally, a legitimate statement of
 ///   the complementary region, so there is nothing left to refuse —
 ///   a file that misstates its region builds a body whose locus its
-///   own neighbours contradict, which the kernel's tier-3 gates and
-///   the oracle volume row catch. What DOES refuse here, typed, is
+///   own neighbours contradict. *Not yet* caught: the band this mints
+///   has its seam on the side the bit says, so tier 3 passes it, at
+///   the other region's volume
+///   (`work/embedgate/the-at-rest-gate-certifies-embedding.md`). What DOES refuse here, typed, is
 ///   every unreadable winding: nothing is guessed.
 ///
 /// The minted seam generator is a ruling of the cylinder or the cone (a
@@ -405,8 +407,8 @@ fn mint_band(
     let gen_id = mint();
     let turned = seam_frame(frame, u_seam);
     let carrier = match surface {
-        Surface::Cone { half_angle, .. } => crate::signed_zero::plus_zero_curve(
-            geom::pole_form::cone_generator(turned.motion(), half_angle.get()),
+        Surface::Cone { slope, .. } => crate::signed_zero::plus_zero_curve(
+            geom::pole_form::cone_generator(turned.motion(), slope),
         ),
         // The meridian's parameter starts at the pole its axis points to, so
         // about the axis run back it grows with `v`, as every other arm's
@@ -958,7 +960,7 @@ mod tests {
                         Vec3::new(0.0, 0.0, -1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_4),
+                    slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
                 },
             )]),
             band_seams: Default::default(),

@@ -472,6 +472,7 @@ fn prism_part(
         Node::Extrude {
             profile: profile.into(),
             distance: pe(length, &scope),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -675,7 +676,7 @@ fn layout_doc(post: DocRef, shelf: DocRef, tol: Tol) -> (ProfileDoc, RecipeNodeI
         .expect("the pitch is a length"),
         tol,
     );
-    // GAP (work/formwords/the-tours-pattern-scenes-write-their-yields-by-hand.md):
+    // GAP (work/demos/the-tours-pattern-scenes-write-their-yields-by-hand.md):
     // the yield and the splice are written by hand until the pattern
     // writers write the binder whole.
     // The posts are the binder's yield: the world reads each member.

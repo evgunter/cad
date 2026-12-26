@@ -112,6 +112,10 @@ fn tessellate_err(py: Python<'_>, err: &mesh::TessellateError) -> PyErr {
             fields[4] = ("note", PyString::new(py, note).unbind().into_any());
             Ok(())
         }
+        T::UnsupportedSurface { kind, .. } => {
+            fields[4] = ("note", PyString::new(py, kind.name()).unbind().into_any());
+            Ok(())
+        }
         T::MissingEntity { what } => {
             fields[4] = ("note", PyString::new(py, what).unbind().into_any());
             Ok(())
@@ -228,6 +232,7 @@ fn stl_err(py: Python<'_>, mesh: &mesh::Mesh, refusal: StlRefusal<'_>) -> PyErr 
 
     let mut f = StlFields::default();
     let message = match refusal {
+        R::Write(err @ W::NoTriangles) => err.to_string(),
         R::Write(err @ W::DegenerateTriangle { triangle: t }) => {
             f.triangle = obj((t[0], t[1], t[2]).into_py_any(py));
             err.to_string()

@@ -107,16 +107,25 @@
 //!
 //! ## The transcription sweep, and its hit list
 //!
-//! The pattern swept for was that paragraph's own quantities — the
-//! literals `8 pairs` / `16 of` / `22,545` / `1327` / `five of the
-//! eight` and their spellings with and without the thousands comma —
-//! over every `*.md` and `*.rs` in the tree. **What it could not
-//! match**: a copy that paraphrases the figures without repeating a
-//! literal, and a copy in a non-text artefact. It also matches text
-//! about other subjects entirely — a `topo` review probe's "8 pairs",
-//! `SMELL-E-LOG`'s "five of the eight edited files", a GitHub issue
-//! numbered 1327 — which are read out rather than counted. Four hits
-//! on this paragraph:
+//! The sweep looks for prose copies of the figures the two censuses
+//! assert. **Its pattern is re-derived from the assertions below each
+//! time and is not written here**, because it goes stale at the next
+//! re-cut. No rule says when to run it. The latest run was on
+//! 2026-12-26, over the tree's
+//! `md`, `rs`, `py`, `sh`, `toml` and `yml` files, and found no
+//! current-tense copy outside this file;
+//! `work/instr/baseline-census-transcription-sweep-literals-stale.md`
+//! records its pattern.
+//!
+//! **What it cannot match**: a copy that paraphrases the figures without
+//! repeating a literal, a copy in a non-text artefact, and a figure too
+//! short to search for alone (the sized-row and scene counts). A short
+//! phrase also matches text about other subjects, which is read out
+//! rather than counted.
+//!
+//! The first run used the literals of its day, `8 pairs` / `16 of` /
+//! `22,545` / `1327` / `five of the eight`, none of which the census
+//! asserts any more. Four hits on the face-identity figures:
 //!
 //! * `lib.rs`'s module docs — FIXED, they now point here.
 //! * `work/instr/C15.md` — FIXED, points here.
@@ -182,8 +191,8 @@
 //! report folds sees the same multiset: EXACT for the integer sums,
 //! and no more than suggestive for the floating ones, where
 //! `extrapolated_triangles` is the standing counterexample. That the
-//! PRINTED report comes back byte-identical for all seven pairs is a
-//! separate thing — a measurement over one corpus, which survives in
+//! PRINTED report comes back byte-identical for every pair it was
+//! tried on is a separate thing — a measurement over one corpus, which survives in
 //! part because that last-bit move dies at the `{:.1}x` the column
 //! prints at. `work/instr/C15.md` carries the method.
 //!
@@ -523,7 +532,7 @@ fn the_committed_baseline_carries_this_many_indistinguishable_pairs() {
     let sized: Vec<&Row> = rows.iter().filter(|r| r.is_sized()).collect();
 
     // The corpus the census is over.
-    assert_eq!(all.len(), 1711, "rows in the committed baseline");
+    assert_eq!(all.len(), 1713, "rows in the committed baseline");
     assert_eq!(sized.len(), 72, "of them sized");
     assert_eq!(
         sized_scenes(&rows).len(),
@@ -565,8 +574,8 @@ fn the_committed_baseline_carries_this_many_indistinguishable_pairs() {
     // what it measures is the size of the hole the sized-row census
     // above sits inside.
     let (all_pairs, _, all_scenes) = census(&all);
-    assert_eq!(all_pairs, 26_826, "pairs across every row");
-    assert_eq!(all_scenes.len(), 84, "scenes carrying one, corpus-wide");
+    assert_eq!(all_pairs, 26_915, "pairs across every row");
+    assert_eq!(all_scenes.len(), 83, "scenes carrying one, corpus-wide");
 }
 
 /// The other half of the paragraph: WHICH identity entries actually
@@ -703,12 +712,12 @@ fn the_committed_baseline_gates_a_re_key_in_exactly_these_scenes() {
     let scenes: BTreeSet<&str> = rows.iter().map(|r| r.scene.as_str()).collect();
     let gating: Vec<&str> = sized_scenes(&rows).into_iter().collect();
 
-    // 84 twice in this file, and NOT one figure asserted twice: this
-    // is every scene of the corpus, where the pair census's 84 is the
+    // 83 twice in this file, and NOT one figure asserted twice: this
+    // is every scene of the corpus, where the pair census's 83 is the
     // scenes carrying an indistinguishable pair among ALL rows. They
     // agree only because every scene currently carries one, and a
     // re-cut can end that without either assertion being wrong.
-    assert_eq!(scenes.len(), 84, "scenes in the committed baseline");
+    assert_eq!(scenes.len(), 83, "scenes in the committed baseline");
     assert_eq!(
         gating,
         [
@@ -731,7 +740,7 @@ fn the_committed_baseline_gates_a_re_key_in_exactly_these_scenes() {
             "twisted_tube/twisted_tube",
         ],
         "the scenes carrying a sized face, where a re-key is a FINDING; \
-         in every other scene of the 84 it is a NOTE"
+         in every other scene of the 83 it is a NOTE"
     );
 
     // The SCENE-level spelling of "carries a sized face", which cannot
@@ -1005,7 +1014,7 @@ fn the_committed_baseline_sizes_this_much() {
     // `the_committed_baseline_carries_this_many_indistinguishable_pairs`
     // above and is deliberately not restated here; the report prints
     // its two percentages from that pair against this one.
-    assert_eq!(t.triangles, 394_154, "triangles over the whole sweep");
+    assert_eq!(t.triangles, 387_278, "triangles over the whole sweep");
     assert_eq!(
         t.nurbs_triangles, 267_262,
         "triangles the Hessian-sized faces carry"

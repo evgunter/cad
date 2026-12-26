@@ -804,6 +804,9 @@ pub enum WallBendError {
     /// The surface's principal curvatures can disagree in sign (a
     /// torus's inner half is a saddle), so their sum certifies no side.
     Indefinite(geom::SurfaceKind),
+    /// The surface's curvature has no reading yet, so no bend is read of
+    /// it: a spheroid's.
+    Unread(geom::SurfaceKind),
     /// The arm or the metered reading escalated.
     Lever(LeverEscalation),
 }
@@ -832,7 +835,9 @@ pub enum WallBendError {
 /// - `Cylinder`, `Cone`: developable — the curvature along the ruling
 ///   is structurally zero, so the sum IS the one bend.
 /// - `Sphere`: umbilic, both curvatures equal.
-/// - `Torus`, `Nurbs`, `Approx`: [`WallBendError::Indefinite`].
+/// - `Torus`, `Spindle`, `Nurbs`, `Approx`: [`WallBendError::Indefinite`].
+/// - `Spheroid`: both curvatures turn inward, and neither is read yet,
+///   [`WallBendError::Unread`].
 ///
 /// The margin is the displacement half the sum induces at `arm`
 /// (`Margin::sagitta` of the mean curvature, D4 ¶1): the mean is never
@@ -844,7 +849,8 @@ pub enum WallBendError {
 /// # Errors
 ///
 /// [`WallBendError::Indefinite`] for a kind whose curvature sum
-/// certifies nothing; [`WallBendError::Lever`] with predicate
+/// certifies nothing; [`WallBendError::Unread`] for one whose curvature
+/// is not read yet; [`WallBendError::Lever`] with predicate
 /// `geom_brep::EntersRead::WallBendArm` (the collapsed-arm gate) or
 /// `geom_brep::EntersRead::WallBend` (in-band or poisoned margin, e.g. on a cone's
 /// axis).
@@ -863,6 +869,9 @@ pub fn bends_into_material<T: Decide>(
         | geom::SurfaceKind::Nurbs
         | geom::SurfaceKind::Approx) => {
             return Err(WallBendError::Indefinite(kind));
+        }
+        kind @ geom::SurfaceKind::Spheroid => {
+            return Err(WallBendError::Unread(kind));
         }
     }
     crate::dihedral::decide_positive(EntersRead::WallBendArm, Margin::of(arm.length()), band)
@@ -895,6 +904,36 @@ mod tests {
     }
 
     use geom_core::test_support::fixture_lever;
+
+    /// **A spheroid's wall is refused as unread**, on either side of it,
+    /// and not as flat, as bending or as a kind that bends both ways.
+    #[test]
+    fn a_spheroids_wall_bend_is_unread() {
+        let tol = Tol::witness();
+        let s: geom::Surface<f64> = geom::Surface::Spheroid {
+            frame: geom::Frame::new(
+                geom_core::Point3::origin(),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            ),
+            radii: geom::SpheroidRadii::fixture(2.0, 1.0, tol),
+        };
+        let p = s.eval(0.3, 0.4);
+        for sense in [crate::FaceSense::ALONG, crate::FaceSense::AGAINST] {
+            let outward = crate::implicit::implicit_outward_normal(&s, sense, p);
+            let got = bends_into_material(
+                &s,
+                p,
+                outward,
+                geom_core::Lever::session_box(),
+                Band::linear(tol).unwrap(),
+            );
+            assert!(
+                matches!(got, Err(WallBendError::Unread(geom::SurfaceKind::Spheroid))),
+                "{got:?}"
+            );
+        }
+    }
 
     /// Mirror check (F3): on a face whose outward normal is −z (a
     /// solid's bottom face — material above the face), the upward
@@ -1082,7 +1121,7 @@ mod tests {
                 "cone, the apex below",
                 Surface::Cone {
                     frame: geom::Frame::new(o, z, x),
-                    half_angle: geom::HalfAngle::fixture(half),
+                    slope: geom::ConeSlope::fixture(0.5f64),
                 },
                 Point3::new(0.0, 0.5, 1.0),
             ),
@@ -1090,7 +1129,7 @@ mod tests {
                 "cone, the mirror nappe",
                 Surface::Cone {
                     frame: geom::Frame::new(o, z, x),
-                    half_angle: geom::HalfAngle::fixture(half),
+                    slope: geom::ConeSlope::fixture_half_angle(half),
                 },
                 Point3::new(0.5, 0.0, -1.0),
             ),
@@ -1191,7 +1230,7 @@ mod tests {
                 "cone, the mirror nappe",
                 Surface::Cone {
                     frame: geom::Frame::new(o, z, x),
-                    half_angle: geom::HalfAngle::fixture(i(0.5).atan()),
+                    slope: geom::ConeSlope::fixture(i(0.5)),
                 },
                 Point3::new(i(0.5), i(0.0), i(-1.0)),
             ),

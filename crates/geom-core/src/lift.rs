@@ -63,10 +63,7 @@ impl sealed::Sealed for Embed {}
 #[cfg(any(test, feature = "test-support"))]
 impl<U: Real> Lift<f64, U> for Embed {
     fn of(&self, x: f64) -> U {
-        // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at f64:
-        //   lift::Embed, the sealed lift a test fixture's walk takes: the bare door
-        //   as a value, its f64 whatever datum its caller's f64-built geometry stores
-        U::from_f64(x)
+        crate::test_support::fixture(x)
     }
 }
 

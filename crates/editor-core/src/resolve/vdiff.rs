@@ -69,7 +69,7 @@
 //! `sweep::blend::reach` (`sure`, `sure_below`, `fine`). The residue is
 //! the box-overlap tests and thresholds still written unmarked at their call sites
 //! (`work/doctail/hand-written-box-filters-steer-the-first-turn-unmarked.md`
-//! lists them), a heuristic's [`geom_core::k_stats::choose`], and an
+//! lists them), a pick ([`geom_core::k_stats::steer`]), and an
 //! [`geom_core::k_stats::unlogged`] reading. Where one of those steers
 //! what follows while every logged decision and mark agrees, a first
 //! difference past it can still sit on a different candidate than the
@@ -131,6 +131,9 @@ pub enum RunStatus {
     /// No result in the run: the node does not exist in that run's
     /// document.
     Absent,
+    /// No result in the run, which was not asked for this node of its
+    /// document ([`NodeStanding::NotAsked`]).
+    NotAsked,
 }
 
 /// **One decision two runs answered with the other sign**: the
@@ -719,6 +722,7 @@ fn status<T: topo::AtRestPolicy + Decide>(run: &Evaluation<T>, id: RecipeNodeId)
         Err(NodeStanding::Failed { .. }) => RunStatus::Failed,
         Err(NodeStanding::Poisoned { .. }) => RunStatus::Poisoned,
         Err(NodeStanding::NotInDocument { .. }) => RunStatus::Absent,
+        Err(NodeStanding::NotAsked { .. }) => RunStatus::NotAsked,
     }
 }
 
@@ -1172,7 +1176,7 @@ impl VerdictVector {
             // declaration order decides nothing: reordering
             // [`RunStatus`] moves no key. `Ok`/`Failed`/`Poisoned` carry
             // the bytes every key already minted was built from, and
-            // `Absent` is appended rather than inserted. The match is
+            // the rest are appended rather than inserted. The match is
             // exhaustive, which is what forces a new variant to be given
             // a byte here before it can reach a key.
             h.write_tag(match row.outcome {
@@ -1180,6 +1184,7 @@ impl VerdictVector {
                 RunStatus::Failed => 2,
                 RunStatus::Poisoned => 3,
                 RunStatus::Absent => 4,
+                RunStatus::NotAsked => 5,
             });
             h.write_u64(row.verdicts.len() as u64);
             for v in &row.verdicts {

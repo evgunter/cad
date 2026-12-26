@@ -9,7 +9,7 @@ use geom_core::{
     Band, Interval, MarginDiag, ParamSymbol, Point3, Real, Sign, Sym, SymBudget, UnitVec3, Vec3,
 };
 
-use super::{BandReading, BandRefusal, Reader, ScalarLanes, WithinBandRead};
+use super::{BandReading, BandRefusal, Reader, ScalarLanes, ValueLanes, WithinBandRead};
 
 fn band() -> Band {
     Band::new(1e-9, 1e-8).unwrap()

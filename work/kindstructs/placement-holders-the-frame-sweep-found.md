@@ -83,3 +83,5 @@ Blind spots: a header split over lines or carrying `(` or `=`; a field whose typ
 **The seamless-circle disposition** (PR 6754's review). This decides every seamless circle on this row, and it is the row's text, not a rule in `geom::Circle`'s rustdoc. A holder of a circle holds `geom::Circle` wherever its circle meets `Circle`'s invariants (a unit axis, a positive radius), whether or not it reads the seam. A seam carried and never read costs nothing, and a second circle type differing only by not reading it would be the same circle spelled twice: winds' torus `Core` holds one. A holder whose circle cannot meet them holds its own type and says, at the type, which invariant it cannot meet: `cover::Core` (an axis read at any nonzero length, a radius read by its magnitude).
 
 **2026-12-24:** `rim_wedge::Rim` holds a `geom::Circle` now, so it is off this list, and `circle-frame-structs-re-spell-geom-circle` is merged into `frame-azimuth-waits-on-the-frame-module`, which holds the angle `rim_wedge.rs` still reads by hand.
+
+- 2026-12-24: `chord_join.rs` `WallChart` is now `topo/src/loop_winding/wall.rs` `Unrolled`, which still spells its frame field by field.

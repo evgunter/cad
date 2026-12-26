@@ -32,10 +32,7 @@ fn prism(pts: &[(f64, f64)], h: f64) -> Body<f64> {
     let profile = try_polygon(pts).expect("a polygon is a valid profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("a polygon extrudes")
@@ -549,10 +546,7 @@ fn r1f_one_curved_face_among_planars() {
         .expect("the bulged hexagon validates");
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("extrudes")

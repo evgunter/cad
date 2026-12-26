@@ -223,7 +223,7 @@ fn eps_in_rows_for(rel: &str) -> &'static [(&'static str, Option<f64>)] {
 ///   precondition read the two walls' angle at the 1.6e-6 m edge's own
 ///   length, where they read as one ("tangent planes coincide"); at the
 ///   walls' extent they cross clearly.
-const EPS_ROWS: [(&str, &str, &str, Disposition); 45] = [
+const EPS_ROWS: [(&str, &str, &str, Disposition); 42] = [
     // -- tests/fixtures/cert1-r1/nearpolar_*.step ---------------------
     // The AMBIENT sweep only, at the files' own ε_in (they state
     // themselves to full double precision). At ambient 1e-6 both
@@ -252,19 +252,6 @@ const EPS_ROWS: [(&str, &str, &str, Disposition); 45] = [
         Refused(NEARPOLAR_RIM_IN_BAND),
     ),
     (NEARPOLAR_NOSPLIT, "least", "file", Pass(1, 1, 3, 4, 3)),
-    // -- tests/fixtures/declined/cyl_declined_loose.step --------------
-    // The declined rim nudged 8e-11 m: at the fine band the circle
-    // composite reads its stand-off about 2.7 times over and refuses
-    // in band, where three samples read it Zero
-    // (`work/exch/the-printed-on-built-certificate-reads-curved-pairs-loosely.md`).
-    (CYL_DECLINED_LOOSE, "1e-9", "file", Pass(1, 1, 3, 3, 2)),
-    (CYL_DECLINED_LOOSE, "1e-6", "file", Pass(1, 1, 3, 3, 2)),
-    (
-        CYL_DECLINED_LOOSE,
-        "least",
-        "file",
-        Refused(CYL_DECLINED_LOOSE_IN_BAND),
-    ),
     // -- tests/fixtures/band/ftc11_uref_off.stp -----------------------
     (FTC11, "1e-9", "file", Pass(1, 1, 6, 12, 8)),
     // Read at an ε_in of 1e-6, a rim vertex 1.6e-6 m from the seam
@@ -385,9 +372,18 @@ const EPS_ROWS: [(&str, &str, &str, Disposition); 45] = [
     // runs within the band along the boundary of the ball its section is
     // swept in
     // (`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`).
-    (CUSTOM_SHAFT, "1e-9", "file", Pass(1, 1, 15, 33, 22)),
+    // At the finer ones its holes' edges are printed past ten times the
+    // 1e-8 m it declares off their cylinders; it imports at the ε_in that
+    // refusal names (`wild.rs`'s
+    // `a_file_less_exact_than_it_declares_names_the_uncertainty_that_reads_it`).
+    (CUSTOM_SHAFT, "1e-9", "file", Refused(PRINTED_PAST_ITS_BAND)),
     (CUSTOM_SHAFT, "1e-6", "file", Refused(SECTION_IN_BAND)),
-    (CUSTOM_SHAFT, "least", "file", Pass(1, 1, 15, 33, 22)),
+    (
+        CUSTOM_SHAFT,
+        "least",
+        "file",
+        Refused(PRINTED_PAST_ITS_BAND),
+    ),
     (HOLE_GRAZING_THE_POLE, "1e-9", "file", Pass(1, 1, 2, 4, 4)),
     (
         HOLE_GRAZING_THE_POLE,
@@ -399,6 +395,8 @@ const EPS_ROWS: [(&str, &str, &str, Disposition); 45] = [
 ];
 
 const CUSTOM_SHAFT: &str = "tests/fixtures/wild/odri/motor_antigravity_4004_custom_shaft.step";
+/// A printed curve proved past the file's band off the edge built for it.
+const PRINTED_PAST_ITS_BAND: &str = "(step_import::Reading::EdgeOnDescription), past the band";
 /// An edge whose surfaces' section escalates at the band it is read at.
 const SECTION_IN_BAND: &str = "(step_import::Reading::EdgeSection) lies in the band";
 const GRIPPER_TRIGGER: &str = "tests/fixtures/wild/low_cost_robot/gripper_trigger.step";
@@ -408,9 +406,6 @@ const ENDS_AT_ONE_POINT: &str =
     "entity #422: a LINE edge whose end projects at or before its start";
 const MARCH_EXIT_IN_BAND: &str = "has gone past the edge's own end is undecided";
 const FTC11: &str = "tests/fixtures/band/ftc11_uref_off.stp";
-const CYL_DECLINED_LOOSE: &str = "tests/fixtures/declined/cyl_declined_loose.step";
-const CYL_DECLINED_LOOSE_IN_BAND: &str =
-    "(step_import::Reading::EdgeOnDescription), in the band it is read at";
 /// FTC11's rim vertex beside the seam azimuth, read in the file's band.
 const FTC11_SEAM_VERTEX_IN_BAND: &str = "(step_import::Reading::BandSeamVertex) lies in the";
 pub(crate) const NEARPOLAR_SPLIT: &str = "tests/fixtures/cert1-r1/nearpolar_split.step";
@@ -543,7 +538,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/declined/cyl_declined_loose.step",
-        EpsSensitive,
+        Pass(1, 1, 3, 3, 2),
     ),
     (
         "tests/fixtures/declined/side_column_declined.step",
@@ -711,6 +706,63 @@ const CORPUS: &[(&str, Disposition)] = &[
     // (`a_retimed_straight_rim_imports_on_its_wall`).
     (
         "tests/fixtures/retimed-rim/side_column.step",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    // -- tests/fixtures/doubling/ ------------------------------------
+    // Prisms on a spline wall that comes near itself, or whose printed rim
+    // runs back along it (`a_printed_rim_is_read_on_its_own_stretch`).
+    ("tests/fixtures/doubling/wave.step", Pass(1, 1, 6, 12, 8)),
+    (
+        "tests/fixtures/doubling/neck_whole.step",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/doubling/neck_cut.step",
+        Refused("(step_import::Reading::EdgeOnDescription)"),
+    ),
+    (
+        "tests/fixtures/doubling/bulb_shallow_cut.step",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/doubling/far_rim.step",
+        Refused("(step_import::Reading::EdgeOnDescription)"),
+    ),
+    (
+        "tests/fixtures/doubling/short_edge_beside_long.step",
+        Refused("(step_import::Reading::EdgeOnDescription)"),
+    ),
+    (
+        "tests/fixtures/doubling/short_edge_alone.step",
+        Refused("(step_import::Reading::EdgeOnDescription)"),
+    ),
+    (
+        "tests/fixtures/doubling/shared_rim.step",
+        Refused("(step_import::Reading::EdgeOnDescription)"),
+    ),
+    (
+        "tests/fixtures/doubling/two_solids.step",
+        Refused("(step_import::Reading::EdgeOnDescription)"),
+    ),
+    (
+        "tests/fixtures/doubling/doubled_along.step",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/doubling/doubled_back.step",
+        Refused("whose printed curve runs back along it at its middle"),
+    ),
+    // -- tests/fixtures/uneven-weights/ ------------------------------
+    // A prism whose rim dips (`a_rim_on_uneven_weights_that_dips_is_never_sound`).
+    (
+        "tests/fixtures/uneven-weights/rim_below_its_corner.step",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    // -- tests/fixtures/flat-foot/ -----------------------------------
+    // A prism whose rim touches a plate twice
+    // (`a_rim_that_comes_back_to_the_plate_is_never_sound`).
+    (
+        "tests/fixtures/flat-foot/rim_back_on_the_plate.step",
         Pass(1, 1, 6, 12, 8),
     ),
     // -- tests/fixtures/retimed-seam/ --------------------------------
@@ -991,7 +1043,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/openbot/glue_connector_bottom.step",
-        Refused("a tangency of its plane and its cone with no closed-form locus"),
+        Pass(1, 1, 10, 22, 14),
     ),
     (
         "tests/fixtures/wild/openbot/glue_connector_top_A.step",
@@ -1009,7 +1061,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/foxtrot/abstract_pca.step",
-        Refused("is an unrecorded contact"),
+        Pass(2, 2, 9, 15, 10),
     ),
     (
         "tests/fixtures/wild/framework/13_5_hinge_l_assy.stp",

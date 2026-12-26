@@ -191,9 +191,11 @@ pub(super) fn general_speeds(
 }
 
 /// The pieces of a period [`spiric_breaks`] cuts a span into.
+// work-bound: unspendable — every piece is read, and how tight the speed is turns on how many
 const SPIRIC_PIECES: u32 = 64;
 
 /// The steps of `√2` [`spiric_breaks`] grades toward each `t = π + 2kπ`.
+// work-bound: unspendable — every step is cut, and how tight the speed is near the pinch turns on how many
 const SPIRIC_GRADE: i32 = 60;
 
 /// The breaks of the pieces [`spiric_speeds`] reads over `[t0, t1]`: a
@@ -528,9 +530,9 @@ const HALVE_PAST: f64 = 2.0;
 /// restrictions a level; one that stays wide however it is halved doubles
 /// a level, which [`PART_RESTRICTIONS`] ends.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a part read as it stands has a looser speed, and the mesh counts an
+/// A part read as it stands has a looser speed, and the mesh counts an
 /// edge's chords by it.
+// work-bound: construction — the part is read as it stands, and the mesh counts an edge's chords by that looser speed
 const HALVING_DEPTH: u32 = 20;
 
 /// How many restrictions one part may cost before the rest of it is read
@@ -543,8 +545,8 @@ const HALVING_DEPTH: u32 = 20;
 /// budget guards a part that stays wide however it is halved, whose
 /// count doubles per level.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// what is left is read looser, as at [`HALVING_DEPTH`].
+/// What is left is read looser, as at [`HALVING_DEPTH`].
+// work-bound: construction — what is left is read as it stands, as at `HALVING_DEPTH`; where its box meets the singular set it refuses
 const PART_RESTRICTIONS: usize = 512;
 
 /// The stretches of one part of a net (inside one knot span, inside one

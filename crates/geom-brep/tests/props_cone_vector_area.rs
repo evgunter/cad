@@ -38,7 +38,7 @@ fn cone() -> Surface<f64> {
             v3(0.0, 0.0, 1.0),
             v3(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(ALPHA),
+        slope: geom::ConeSlope::fixture_half_angle(ALPHA),
     }
 }
 
@@ -882,7 +882,7 @@ fn wall_on<T: geom_core::Real>(
             v3(k[0], k[1], k[2]),
             v3(e1[0], e1[1], e1[2]),
         ),
-        half_angle: geom::HalfAngle::fixture(T::from_f64(alpha)),
+        slope: geom::ConeSlope::fixture_half_angle(T::from_f64(alpha)),
     };
     let edges = vec![
         rim(v0, 0.0, 1.0, 0, 1),
@@ -975,10 +975,10 @@ fn a_wall_on_a_near_flat_or_needle_cone_measures() {
 /// loses nothing, and its slant is read by height on a cone no flatter than
 /// 45° and by radius on a flatter one, as a face's is.
 fn stored_wall_area(cone: &Surface<f64>, edges: &[LoopEdge<f64>]) -> f64 {
-    let Surface::Cone { frame, half_angle } = cone else {
+    let Surface::Cone { frame, slope } = cone else {
         unreachable!("a wall's surface is a cone")
     };
-    let (s, c) = half_angle.get().sin_cos();
+    let (s, c) = slope.sin_cos();
     let mut slants = edges.iter().filter_map(|e| match &e.carrier {
         Curve3::Circle(rim) if s <= c => {
             Some((rim.frame().origin() - frame.origin()).dot(frame.axis()) / c)

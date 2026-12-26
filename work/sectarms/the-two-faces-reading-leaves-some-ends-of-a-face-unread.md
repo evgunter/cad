@@ -24,6 +24,12 @@ The ends it does not read:
 - **a cylinder's, cone's or sphere's sides about the axis**
   (`FaceEnds::Axial` holds the heights alone). A quarter of a cylinder and
   a wall that grazes the other three quarters;
+- **the sides of a wall of two implicit faces, where they are not known**
+  (`crates/topo/src/cover.rs`, `implicit_face`): a cone's face is held a
+  whole turn, having no chart window, and so is a sphere's that reaches a
+  pole. A loop could then cross the seam, and the reading declines where
+  the section comes to it. Two implicit faces with a plane among them are
+  not asked at all, their section being closed form;
 - **a plane face's outline**, beyond its extent along the plane's two axes
   (`FaceEnds::Plane`): a graze in the notch of an L, or beside a slanted
   side;
@@ -34,6 +40,13 @@ The ends it does not read:
   (`crates/topo/src/cover.rs`, `face_ends`), taken as the whole torus;
 - **the wall face's own outline** inside its chart: the whole rectangle is
   read, so a loop or a graze in a trimmed-off part of it declines.
+
+A graze that is past an end which it does read can refuse too:
+
+- **where a critical point cannot be joined to the wall's boundary**
+  (`FacesDeclined::Enclosed`), as in two donuts
+  (`work/secttorus/`, their placement 1);
+- **where the work budget ends** (`FacesDeclined::Budget`).
 
 A scalar other than `f64` runs no such stage (`SsiLaneOf::faces`).
 

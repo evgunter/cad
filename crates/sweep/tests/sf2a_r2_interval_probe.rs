@@ -26,10 +26,7 @@ fn prism(pts: &[(f64, f64)], h: f64) -> Body<Interval> {
         .expect("a polygon is a valid profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: Interval::from_f64(h),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(Interval::from_f64(h), ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("a polygon extrudes")
@@ -70,7 +67,10 @@ fn interval_offset_planes_together_box() {
         topo::test_support::pinned_resolution(tol),
     )
     .expect("interval props");
-    let (lo, hi) = (props.enclosure.volume.lo(), props.enclosure.volume.hi());
+    let (lo, hi) = (
+        props.enclosure.volume_bracket().lo(),
+        props.enclosure.volume_bracket().hi(),
+    );
     println!("[r2a-interval] box inset volume enclosure [{lo}, {hi}]");
     assert!(
         lo <= 13.125 && 13.125 <= hi,
@@ -120,7 +120,10 @@ fn interval_offset_planes_together_hexagon() {
                 topo::test_support::pinned_resolution(tol),
             )
             .expect("interval props");
-            let (lo, hi) = (props.enclosure.volume.lo(), props.enclosure.volume.hi());
+            let (lo, hi) = (
+                props.enclosure.volume_bracket().lo(),
+                props.enclosure.volume_bracket().hi(),
+            );
             println!("[r2a-interval] hexagon inset volume enclosure [{lo}, {hi}]");
             // The inset solid: hexagon of circumradius r − 2t/√3 over
             // height 0.25 − 2t (the acceptance's own closed form, seen

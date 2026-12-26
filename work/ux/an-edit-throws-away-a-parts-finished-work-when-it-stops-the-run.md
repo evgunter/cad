@@ -27,6 +27,15 @@ still being built.
 - A part below the one being built, already finished, goes the same way: only the top's rows are
   carried.
 
+## What can hold it
+
+The store of a document's results (`KeptResults`, `crates/editor-core/src/eval/resident.rs`) outlives
+the run, and a slot in it is held by a node's place and its keys. A part's nodes fit it once their
+place is under the part's reference and tolerance as well. So this row needs that place and the
+answers below, and no second memo. A part's build is one entry of that store today: a run that is
+given up while it builds one stops the build and keeps nothing of it, and the next run starts it
+again.
+
 ## What it has to settle
 
 - **What a stopped part leaves**: its evaluation, under its reference and tolerance, for the next

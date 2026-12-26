@@ -58,10 +58,7 @@ mod tests {
             validated(SketchPlane::<f64>::xy(), vec![rect.into()], tol).expect("it validates");
         let plate = extrude(
             &profile,
-            Extrusion::Distance {
-                depth: real(0.5),
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(real(0.5), ExtrudeSide::Along),
             tol,
         )
         .expect("the plate extrudes")

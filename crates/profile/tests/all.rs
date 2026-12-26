@@ -79,12 +79,16 @@ mod a_third_corner_is_read_from_any_start;
 mod arc_fillet;
 #[path = "arc_leg_full_turn.rs"]
 mod arc_leg_full_turn;
+#[path = "arc_modes_at_directed.rs"]
+mod arc_modes_at_directed;
 #[path = "arc_onto.rs"]
 mod arc_onto;
 #[path = "arc_read_back_sweep.rs"]
 mod arc_read_back_sweep;
 #[path = "arc_spec_census.rs"]
 mod arc_spec_census;
+#[path = "arc_to_end.rs"]
+mod arc_to_end;
 #[path = "blend7_review_probes.rs"]
 mod blend7_review_probes;
 #[path = "bool11_probes.rs"]
@@ -101,6 +105,8 @@ mod fillet_constructions;
 mod fillet_decided_tangency;
 #[path = "fillet_refusal_envelope.rs"]
 mod fillet_refusal_envelope;
+#[path = "fused_end_and_radius.rs"]
+mod fused_end_and_radius;
 #[path = "review_fillet_attr_r1_probes.rs"]
 mod review_fillet_attr_r1_probes;
 #[path = "review_fillet_attr_r2_probes.rs"]
@@ -166,6 +172,8 @@ mod interval_lane;
 mod junction_turn_lever;
 #[path = "lift_census.rs"]
 mod lift_census;
+#[path = "line_to_along_a_heading.rs"]
+mod line_to_along_a_heading;
 #[path = "onarc_probe.rs"]
 mod onarc_probe;
 #[path = "one_segment_loop.rs"]

@@ -2,10 +2,11 @@
 id: at-rest-in-chart-has-no-description-only-form
 kind: issue
 title: EdgeCurveSpec::at_rest_in_chart has no description-only form, so describe_face_rim_at_rest clones a carrier to keep a description
-status: open
+status: dispatched
 opened: 2026-10-20
 priority: P4
 cost: E
+branch: embedsmooth/quick-deadarms
 ---
 
 

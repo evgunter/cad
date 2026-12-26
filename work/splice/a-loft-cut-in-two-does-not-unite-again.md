@@ -12,8 +12,9 @@ refs: [the-carrier-ladder-cannot-read-a-spline-carrier-so-coincident-spline-face
 ## What
 
 A lofted solid is cut by a plane into A ∖ H and A ∩ H, which both build.
-Their union refuses, on every loft and each cut tried:
-`SplineCrossingUnsettled { why: Floor }`.
+Their union refuses, on every loft and each cut tried. As first found it
+was `SplineCrossingUnsettled { why: Floor }` throughout; where it stops now
+is under Why.
 
 | cut | ε | refuses |
 |---|---|---|
@@ -129,13 +130,17 @@ meet 14. Halves that don't match were not run:
 15. **A loft cut twice**, in the interior-loop guard again
     (`CurvedPairUnsupported`, two splines), with PR 10458 in: the barrel and
     the twist, cut at two heights into three pieces
-    (`work/splice/a-loft-cut-twice-does-not-unite-again.md`).
+    (`work/splice/a-loft-cut-twice-does-not-unite-again.md`). Answered for
+    unions in steps: the guard is handed a side that two walls share whole
+    (`spline_known::whole_side`). One n-ary union still refuses.
 16. **Two lofts built apart that share a wall**, in the join
     (`EulerOpError::DescriptionUncertified` on a minted edge,
     `CertifyError::Row` with `RowRefusal::Image`): the row that states the
-    edge on its two walls is not the edge on one of them. The two lofts of
-    `sweep`'s `lofts_sharing_a_wall_subtract_and_do_not_overlap` meet it,
-    without 1. No cut loft has met it. Not looked into.
+    edge on its two walls is not the edge on them. The two lofts of
+    `sweep`'s `lofts_sharing_a_wall_unite_subtract_and_do_not_overlap` met
+    it, without 1. No cut loft has met it. The join copies each side edge of
+    the wall, the second copy run back, and kept the row on the parameter
+    the edge had.
 17. **A divider inside a glued wall, read against the partner's half of the
     wall** (`CurvedSectorSideUnsupported`, from `sectors::charge_clears` in
     `recl::resolve_edge_edge`): the twist cut by the notch at 1.37e-12, both
@@ -149,24 +154,23 @@ meet 14. Halves that don't match were not run:
 `join::ends_facing`, and `spline_region::none_within`, by which a spline
 face with no point near a point says nothing about it. 11 is answered by
 `edge_join::class_beside_a_spline`. 4 and 5 are answered from the glue's
-record where a vertex of each half meets, by unit rows; the pierce's corner
-still measures
-(`work/topo/two-corner-readers-of-an-edge-on-a-glued-face-ask-no-record.md`),
-and no union of a cut loft's halves has reached them outside the prototype.
-1 and 8 rest on one reading of two spline faces as one surface, by the
+record where a vertex of each half meets and where a vertex pierces a
+face. 1 and 8 rest on one reading of two spline faces as one surface, by the
 distance between their nets (`crates/topo/README.md`;
-`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`). PR
-10428 makes that reading and answers 8 by it at the glue; at the merge the
+`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`). The
+crossing stage's use of it, 1, reads the glue's record
+(`crates/sweep/tests/a_cut_loft_unites_again.rs`). It answers 8 at the
+glue too, and that test's union now stops at 10; at the merge the
 cut edge is read by the certificate that names the kept record
-(`one_record::spline_cells_hold`). The crossing stage's use of
-it, 1, comes after PR 10440. 10 looks answerable by showing that the merge
-dissolves the edge. 12 is answered by reading the wall's period off its
+(`one_record::spline_cells_hold`). 10 is what
+PR 10732 answers: the merge dissolves the edge. 12 is answered by reading the wall's period off its
 net's two sides (`topo::merge_faces`, `simply_connected`), and had not been
 met on a cut loft outside the prototype before the measurement below, which
 has it in. 13 is answered by PR 10458. 14 is answered by
-`recl::laid_in_faces`. 15, 16 and 17 have no answer yet. The
-answers to 6, 7, 9 and 12 are on main. All of 4 and on are met only once 1 is
-answered.
+`recl::laid_in_faces`. 16 is answered by `geom_brep::Pcurve::run_back`,
+which restates the row with the edge (`chord_join::run_back`). 15's n-ary
+union and 17 have no answer yet. The answers to 1, 6, 7, 9, 12, 13 and 16
+are on main.
 
 Measured 2026-12-24 on PRs 10392, 10706, 10489, 10732, 10458 and 10531
 together with the readings of 8 at the merge and of 14, no stop stepped past: three

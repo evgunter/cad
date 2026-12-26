@@ -1,7 +1,7 @@
 ---
 id: a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant
 kind: issue
-title: At a vertex the pair shares alone, a torus's corner of a parallel and a wall image, a sphere's corner, and any corner of two curves off a plane or a cylinder still read Structural
+title: At a vertex the pair shares alone, a torus's corner of a parallel and a wall image, a sphere's corner, and any corner of two curves off a plane or a cylinder (a spline wall's of two rows among them) still read Structural
 status: open
 opened: 2026-11-17
 priority: P2
@@ -112,7 +112,19 @@ landing gate was the cone's corner, and `two_cones_through_one_apex_…` and
 
 **Still `Structural`:**
 - a torus's parallel against a spiric's wall image, its row on the torus;
-- a corner of two curves on a cone, a sphere or a torus (`curves_corner`);
+- a corner of two curves on a cone, a sphere, a torus or a spline
+  (`curves_corner`);
 - a sphere's corner on main; the landing gate's branch reads it with a line;
-- a reflex corner on a cone or a torus, and one straight to the band,
-  neither of which a quadrant holds.
+- a reflex corner on a cone, a torus or a spline, and one straight to the
+  band, neither of which a quadrant holds.
+
+## 2026-12-25: a spline wall's line corner is read, and its corner of two curves is not (`embedsmooth/loft-vertex`, PR 11171)
+
+`line_quadrant_chart` admits a spline chart, so a coordinate line against a row
+is a quadrant there. That is where a cut meets a loft's section. A spline
+wall's corner of **two** rows, as where two cuts meet on one wall, is
+`curves_corner`'s, which reads a plane and a cylinder alone, so at a vertex the
+pair shares alone it is `Structural` in every cell. No body was found that
+reaches it. `curves_corner` takes two harmonic chart curves, and a cut's row on
+a spline is not one, so reading it wants the enclosures that `beside_a_line`'s
+rows are read by, on both legs.

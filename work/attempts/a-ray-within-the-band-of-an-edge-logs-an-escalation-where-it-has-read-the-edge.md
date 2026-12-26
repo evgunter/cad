@@ -2,10 +2,12 @@
 id: a-ray-within-the-band-of-an-edge-logs-an-escalation-where-it-has-read-the-edge
 kind: issue
 title: a ray within the band of an edge logs an escalation where it has read the edge
-status: dispatched
+status: closed
 opened: 2026-12-13
+closed: 2026-12-24
 priority: P1
 cost: H
+pr: 10504
 branch: attempts/band-reading
 ---
 
@@ -70,3 +72,16 @@ on it before changing anything.
   gate now compares with its base), so the acceptance reads: the
   `// reader_door:` markers at the edge's gap and at `fold` are gone, and
   the gate is green with `GATE_BASE` set. The passages row rides along.
+
+## Closed (2026-12-24, PR 10504)
+
+The band reading is `k_stats::decide_past`, and the needle prediction
+held: on main the fixture is refused `SliverTerminal` naming
+`SideAtInfinityRead::Edge`, and it now certifies in one leaf. It is
+`editor-core`'s `a_side_read_past_an_edge_in_band_certifies_interval`.
+
+Two parts of the unit are not in it, with the measurements in their rows:
+the gap asked after the two filters, and `shown` settled as a one-sided
+test (`a-ray-asks-the-gap-of-an-edge-its-start-or-its-span-then-drops`);
+and the gap of a curved edge
+(`a-curved-edge-met-in-band-keeps-its-carriers-escalation-beside-the-answer`).

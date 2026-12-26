@@ -41,7 +41,7 @@ fn shared_row_lines(
             let c = body
                 .get_curve_geom(e.curve)
                 .and_then(topo::CurveGeom::certified)?;
-            let Curve3::Line(line) = c.stored_carrier() else {
+            let Curve3::Line(line) = **c.stored_carrier() else {
                 return None;
             };
             let EdgeDescription::Intersection {
@@ -235,7 +235,7 @@ fn a_stretched_lines_closed_form_rows_are_restated_not_dropped() {
             else {
                 continue;
             };
-            let Curve3::Line(line) = c.stored_carrier() else {
+            let Curve3::Line(line) = **c.stored_carrier() else {
                 continue;
             };
             let k = line.dir.through_isometry(linear).1;

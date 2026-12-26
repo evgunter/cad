@@ -117,7 +117,7 @@ fn a_block_an_epsilon_over_an_oblique_cut_refuses_the_union() {
     }
     let answer = topo::union(&cut, &block, tol);
     assert!(
-        matches!(answer, Err(BooleanError::Escalated { .. })),
+        matches!(answer, Err(BooleanError::Escalated(..))),
         "the union escalates: {answer:?}"
     );
 }
@@ -133,7 +133,13 @@ fn swaying_loft(tol: Tol) -> AtRestBody<f64> {
         )]
     };
     let sections = [section(0.0), section(0.3), section(0.0)];
-    let lofted = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), 2, tol);
+    let lofted = sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol,
+    );
     finished("the loft", lofted.expect("skins").body.into_body(), tol)
 }
 
@@ -177,7 +183,7 @@ fn a_spline_seams_end_in_band_of_the_face_it_lies_in_refuses_typed() {
     }
     let answer = topo::union(&loft, &block, tol);
     assert!(
-        matches!(answer, Err(BooleanError::Escalated { .. })),
+        matches!(answer, Err(BooleanError::Escalated(..))),
         "the union escalates: {answer:?}"
     );
 }

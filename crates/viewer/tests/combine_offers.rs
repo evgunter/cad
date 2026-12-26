@@ -367,7 +367,7 @@ fn every_other_creation_of_the_menu_is_withheld_where_the_door_refuses_it() {
         ("mirror free by the held copy's face", false),
         ("mirror held by the held copy's face", true),
         ("pattern Instances free", true),
-        ("pattern Fused family", false),
+        ("pattern Fused family", true),
         ("part family", true),
         ("part free", false),
     ] {
@@ -375,15 +375,15 @@ fn every_other_creation_of_the_menu_is_withheld_where_the_door_refuses_it() {
     }
 }
 
-/// **A combine lands in the first of its operands' spaces that a press can
-/// make**, whichever operands are held where they stand: over documents
-/// with a copy its mate holds, one that the product reads and bodies
-/// nothing holds, the space offered is the first that lands when it is
-/// asked for on its own, by the operand that stands in it put first.
+/// **A union lands in one space whatever order its bodies are picked in**,
+/// whichever operands are held where they stand: over documents with a copy
+/// its mate holds, one that the product reads and bodies nothing holds, every
+/// turn of the picks is offered the same space, one of the operands' own, or
+/// none. (That a space offered lands, and that none is passed over, is
+/// `review_combine_offers`' to ask, of the press.)
 ///
-/// *Breaks if* a space is passed over untried that a combine would have
-/// landed in.
-fn the_space_offered_is_the_first_that_lands(name: &str) {
+/// *Breaks if* the space turns on which body was picked first.
+fn the_space_offered_is_one_for_every_order(name: &str) {
     let tol = Tol::witness();
     let corpus = crate::corpus::documents();
     let (mut later, mut nowhere) = (0, 0);
@@ -420,12 +420,16 @@ fn the_space_offered_is_the_first_that_lands(name: &str) {
         [moves, one, two],
     ] {
         let homes = operands.map(|node| s.committed_doc().node_space(node));
-        let first = (0..operands.len()).find_map(|k| {
-            let mut asked = operands;
-            asked[..=k].rotate_right(1);
-            lands(s, &asked).filter(|&space| Some(space) == homes[k])
-        });
-        assert_eq!(lands(s, &operands), first, "{name}: {operands:?}");
+        let first = lands(s, &operands);
+        for k in 1..operands.len() {
+            let mut turned = operands;
+            turned.rotate_left(k);
+            assert_eq!(lands(s, &turned), first, "{name}: {turned:?}");
+        }
+        assert!(
+            first.is_none() || homes.contains(&first),
+            "{name}: {first:?}"
+        );
         later += usize::from(first.is_some() && first != homes[0]);
         nowhere += usize::from(first.is_none());
     }
@@ -433,16 +437,16 @@ fn the_space_offered_is_the_first_that_lands(name: &str) {
 }
 
 #[test]
-fn the_space_offered_on_the_die_is_the_first_that_lands() {
-    the_space_offered_is_the_first_that_lands("die");
+fn the_space_offered_on_the_die_is_one_for_every_order() {
+    the_space_offered_is_one_for_every_order("die");
 }
 
 #[test]
-fn the_space_offered_on_the_composed_die_is_the_first_that_lands() {
-    the_space_offered_is_the_first_that_lands("die_composed_tour");
+fn the_space_offered_on_the_composed_die_is_one_for_every_order() {
+    the_space_offered_is_one_for_every_order("die_composed_tour");
 }
 
 #[test]
-fn the_space_offered_on_the_kitchen_sink_is_the_first_that_lands() {
-    the_space_offered_is_the_first_that_lands("kitchen_sink");
+fn the_space_offered_on_the_kitchen_sink_is_one_for_every_order() {
+    the_space_offered_is_one_for_every_order("kitchen_sink");
 }

@@ -2,10 +2,11 @@
 id: viewer-tests-assert-ratifications-that-are-not
 kind: issue
 title: Viewer test docs call something ratified that no ratified clause decides, and the README's ratif lines are unverdicted
-status: open
+status: dispatched
 opened: 2026-09-24
 priority: P3
 cost: E
+branch: embedsmooth/quick-chromedocs
 ---
 
 Found by VNEWS's census,

@@ -170,7 +170,7 @@ where
         d.u64(u64::from(id.0.ordinal()));
         d.u64(id.0.digest());
         match ev.stand(id) {
-            Err(NodeStanding::NotInDocument { .. }) => d.u64(0),
+            Err(NodeStanding::NotInDocument { .. } | NodeStanding::NotAsked { .. }) => d.u64(0),
             Err(NodeStanding::Members { .. }) => unreachable!("`stand` answers a family as one"),
             Err(NodeStanding::Failed { .. }) => {
                 let e = crate::fixture::own_failure(ev, id).expect("its own error");
@@ -515,6 +515,7 @@ fn r1_study_document() -> (ProfileDoc, editor_core::RecipeNodeId) {
     let slab = r.insert(Node::Extrude {
         profile: plate.into(),
         distance: len(0.25),
+        slide: editor_core::straight(),
     });
     let boss_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).unwrap()],
@@ -524,6 +525,7 @@ fn r1_study_document() -> (ProfileDoc, editor_core::RecipeNodeId) {
     let boss = r.insert(Node::Extrude {
         profile: boss_profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let placed = r.against(slab, boss, &editor_core::Frame::IDENTITY);
     let fused = r.insert(Node::Union {

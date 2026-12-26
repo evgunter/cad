@@ -476,7 +476,11 @@ fn named(
 /// its entry's shape — unique in which output body, or a tie and its
 /// width — and no cell. What moves it is the role vocabulary, the entry
 /// shapes and the recipe's structure.
-fn name_shapes(ev: &Evaluation<f64>, ids: &IdFree, id: editor_core::RecipeNodeId) -> Vec<String> {
+pub fn name_shapes(
+    ev: &Evaluation<f64>,
+    ids: &IdFree,
+    id: editor_core::RecipeNodeId,
+) -> Vec<String> {
     named(ev, ids, id)
         .into_iter()
         .map(|(name, e)| match e {

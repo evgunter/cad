@@ -24,7 +24,8 @@
 //! address is completed by two integers and an argument role that the
 //! word does not carry; `station_slide` and `station_spin` name one move
 //! of a loft section's station, completed by the section and the
-//! move's place in the station; and `value_slide` and `value_spin` a
+//! move's place in the station; `strut_fraction` names one end of a strut
+//! of a loft's match, completed by the strut and the section; and `value_slide` and `value_spin` a
 //! value's number, completed by the constraint; `side` names one side of a constraint,
 //! completed by the constraint and the side; a loft's `section`, a
 //! union's or a `⊔`'s `member`, a subtract's `cut`, a measure's `measured` and a clearance
@@ -37,7 +38,7 @@
 //! says which kind of slot it is and the rest of the address is in the
 //! refusal's prose.
 
-use pncad::document::{BoundEnd, LineMove, OperandSlot, SlotId};
+use pncad::document::{BoundEnd, LineMove, OperandSlot, SketchAxis, SlotId};
 
 /// The [`SlotId`] a stable slot word names, or `None` for a word
 /// outside the alphabet.
@@ -52,6 +53,8 @@ pub fn slot_from_word(word: &str) -> Option<SlotId> {
         "axis_slide_y" => SlotId::AxisLine(LineMove::SlideY),
         "axis_spin" => SlotId::AxisLine(LineMove::Spin),
         "distance" => SlotId::Distance,
+        "slide_x" => SlotId::Slide(SketchAxis::X),
+        "slide_y" => SlotId::Slide(SketchAxis::Y),
         "radius" => SlotId::Radius,
         "chamfer_distance" => SlotId::ChamferDistance,
         "shell_thickness" => SlotId::ShellThickness,

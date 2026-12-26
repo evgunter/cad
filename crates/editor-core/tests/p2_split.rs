@@ -772,7 +772,7 @@ fn i5_a_mate_placed_instance_over_any_part_inlines() {
     let shifted = crate::fixture::assemble_world_copies(shifted);
     // The shifted part's product is a `⊔` minted after its own edits,
     // so the host names its faces anew in the new version
-    // (`work/intent/a-name-through-a-parts-assemble-moves-with-every-earlier-part-edit.md`).
+    // (`work/refs/a-name-through-a-parts-assemble-moves-with-every-earlier-part-edit.md`).
     let shifted_bottom = in_world_of(&shifted, base_bottom(&p, shifted_base));
     let mut shifted_store = store.clone();
     let shifted_ref = shifted_store.insert(shifted, Tol::witness());
@@ -1831,6 +1831,20 @@ fn the_products_pick_lives_as_long_as_the_slot_reads_it() {
     assert!(doc.var(read).is_some(), "the pick is held");
     let (doc, _) = step(doc, DocEdit::SetProduct { product: None });
     assert!(doc.var(read).is_none(), "an unread pick is swept");
+}
+
+/// **A diff reads the product slot**: two documents that differ in their
+/// product alone are not the same document.
+#[test]
+fn a_diff_reads_the_product_slot() {
+    let p = parts("product-diff");
+    let (doc, _) = three_pinned(&p, "product-diff");
+    assert!(doc.product().is_some(), "the premise: a product");
+    let (cleared, _) = step(doc.clone(), DocEdit::SetProduct { product: None });
+    let diff = doc.diff(&cleared);
+    assert!(diff.product_changed && !diff.is_empty(), "{diff:?}");
+    assert!(diff.nodes.is_empty() && diff.vars.is_empty(), "{diff:?}");
+    assert!(!doc.diff(&doc.clone()).product_changed);
 }
 
 /// `three_pinned` with a copy of the fixture's `⊔` placed in the world:

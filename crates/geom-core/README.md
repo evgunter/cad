@@ -61,7 +61,7 @@ by what it is:
 
 | The `f64` is | What the code does with it |
 |---|---|
-| **a bound** to decide against: a floor, a lever arm, a hull bound | decides at `f64`, or carries it as an allowance of the margin. It never becomes a `T` |
+| **a bound** to decide against: a floor, a lever arm, a hull bound | stays a bound, and so does what is computed from it: it is decided, or kept as an `f64`, and never becomes a `T`. It answers only on the side that it bounds: an upper bound past the band shows nothing. *Today's means:* a decision on a bound by itself holds the two ends of the quantity (`Margin::at_most`, `at_least`, `between`, `between_with_identity`, `less_between`, and `levered_between` for an arm over a box), answers the sign on which both agree, and is otherwise undecided over the ends, for good where both lie in one sliver of the band; a floor asked only for a miss is `Margin::floor` (`k_stats::decide_miss`) where it is an `f64`, and where it is computed in `T` it is decided with its zero as read (`Margin::zero_as_read`: no proof is asked of a zero its number reads, and the record is what it would be without the mark), and a bound beside a distance that can be measured at one place is one decision of the two (`k_stats::decide_measured`); a bound that was computed in `Held<T>` is decided from its one side (`Margin::upper_bound`, `lower_bound`); a margin carries one as its allowance, or in `Held<T>` where it meets several readings; a kept one is that value's end, read through the read door. *Not yet:* [a reading less one bound](../../work/scalar/a-margin-less-a-bound-answers-the-side-the-bound-does-not-show.md) (`Margin::less`), [a volume's ends](../../work/scalar/volume-bracket-ends-are-t-fields-built-from-f64-bounds.md), [a clearance's chart window](../../work/scalar/a-measured-chart-window-is-widened-at-t-by-an-f64-bound.md) |
 | **a place** the code chose to evaluate at: a sample, a station, a point to subdivide at | hands it to the evaluator as an `f64`, and gets the point back on the value channel |
 | **data** the model determines, built whole: a wall skinned through its sections, a profile's arcs | builds it at `T`. The construction defines the data, so a copy lifted from `f64` would have nothing to be checked against |
 | **a proposal**: a number searched for because nothing else will do | enters by the door that checks it, below |
@@ -104,6 +104,9 @@ count of the selected structure is a constant, and an integer that
 encodes a value is that value. A door names the source and cannot check
 it, so the name is what review reads.
 
+The run's rounding reach is a constant, a setting read off its tolerance,
+and no bound: it is a `RoundingReach`, and enters by `RoundingReach::at`.
+
 #### A proposed value
 
 **A value is proposed only where it has no closed form to hold in `T`,
@@ -136,7 +139,11 @@ At a dual a crossing's door runs the base scalar's on the value channel,
 and the dual side keeps its bits and adds the tangent of the equation
 solved, `dt/dp = −(∂F/∂p)/F′(t)`. It makes no finding of its own. Where
 the tangent has no bound it refuses (DL3), and where the lift is not
-built it refuses as not implemented.
+built it refuses as not implemented. A proposed value moves with the
+inputs, so a zero tangent in that place would be false of it, where a
+place's and a constant's are true. *Today's means:* `Real::from_computed`
+answers at the value channel (`T::Value`), so what it hands back at a
+dual is no dual.
 
 *Which values:* those the body stores, as a parameter an edge is split
 at. A solved value that is only evaluated at is a place.
@@ -148,9 +155,15 @@ family, the site refuses. A parameter solved in closed form is itself an
 enclosure of each member's root, held in `T`.
 
 `Real::from_computed` has three callers: these doors, a scalar's own
-impl, and the private step of an evaluator handed a solved place. *Not
-yet everywhere:* `scripts/gates/from-computed-sites.sh` lists the calls
-still owed.
+impl, and the private step of an evaluator handed a solved place, which
+is read on the value channel, so nothing asks for its tangent. *Not yet
+everywhere:* `scripts/gates/from-computed-sites.sh` lists the calls
+still owed, and `scripts/gates/from-f64-allowlist.sh` the computed
+numbers that still enter as constants, which at a dual would have a zero
+tangent: [an edge's parameter
+ends](../../work/inlane/an-edges-parameter-ends-enter-a-carrier-piece-as-constants.md)
+and [the
+rest](../../work/scalar/from-f64-sites-the-split-left-on-the-bare-door.md).
 
 #### What is decided from an admitted value
 
@@ -165,6 +178,17 @@ and the distance across the face. At `f64` the first of a crossing's two
 bounds which number was drawn, and not where the root is (above). A
 check that bounds less than its readers need is widened, or the reader
 re-posed.
+
+How far along another candidate lies has one type, `solved::Reach`, which
+every such reading takes. It is a bound, so only a margin's term reads its
+number. A place with no other candidate has none, which is not a reach of
+zero: over a bound no margin is proved zero. It may shrink with the box, so
+a refusal under it is final only where the reading alone is undecided. A
+reading over a reach is one decision over both its ends: `Margin::within` and
+`either_way` for a sign, which is undecided alone on either side of the band;
+`k_stats::decide_whether_negative` and `decide_whether_positive` for one sign
+against the rest, which is so on that sign's side only. Those two leave the
+answer on the record and not the sign.
 
 **Where a crossing stands against a feature** (an end, a trim edge,
 another root), its root searched or in closed form, is asked in a form
@@ -465,6 +489,8 @@ over all points is not owed. A lever read from another point is known
 only to within the distance between them, and the datum's offset is then
 a term of its reading, in metres. So a record whose verdicts share a
 point and an extent may hold the lever, and any other holds the region.
+This is about verdicts. A number that is reported is not read at a point
+chosen for its lever (ERROR-DESIGN E3).
 
 - *Two directions out of one point*, compared over the part where both
   run, are levered at the lesser of their far distances. A verdict used
@@ -592,10 +618,17 @@ read back from an earlier verdict, the door is handed the erased token as
 
 **The key is held by the escalation, not by what is built from it.**
 `Indeterminate` has public fields, so one can be written by hand under a
-decision no door took. `topo::BooleanError::Escalated` also has public
-fields: a Boolean site can state an escalation under a question other than
-the one its reading was decided under, and nothing refuses it
-(`work/ciw/census-a-witness-yields-its-own-decision.md`).
+decision no door took.
+
+**A Boolean site does not write the question of an escalation it raises.**
+`topo::BooleanError` holds the question and the reading as one
+`topo::AskedReading`, which only the maps of `boolean/refusal_routes.rs` build:
+the question follows from the family that decided, or from the variant a
+lower error refused with. Two things that does not say. A lower error's
+variant holds the reading its own code put there, erased, so whether it is
+the right one rests on that code. And a type that two consumers ask
+different questions of has a map for each, which the site names. Both are
+listed in `work/ciw/census-a-witness-yields-its-own-decision.md`.
 
 `Indeterminate` carries data and no recourse. The site that knows the
 decision adds the one ending.

@@ -621,7 +621,7 @@ mod tests {
     /// box** (the geom-core README, "Stored lengths"): each kind whose
     /// stored point, out to its radii along an axis, reaches 1% past the
     /// bound is refused, naming that point, and at 1% inside it is not;
-    /// the radii are each kind's own (a cylinder's, a torus's major and
+    /// the radii are each kind's own (a cylinder's, a spheroid's greater, a torus's major and
     /// minor summed, a spindle's, an ellipse's larger semi-axis, a
     /// spiric's torus's), and a spiric's plane is asked at its stand-off.
     /// A line's origin is stood farthest out along each axis in turn, either
@@ -699,6 +699,28 @@ mod tests {
                     geom::Surface::Sphere {
                         frame: at(0.75 * d),
                         radius: r(0.25 * d),
+                    }
+                    .stored_extent()
+                }),
+            ),
+            (
+                "spheroid centre with its equatorial radius",
+                Centre,
+                Box::new(move |d| {
+                    geom::Surface::Spheroid {
+                        frame: at(0.5 * d),
+                        radii: geom::SpheroidRadii::fixture(0.5 * d, 1.0, tol),
+                    }
+                    .stored_extent()
+                }),
+            ),
+            (
+                "spheroid centre with its polar radius",
+                Centre,
+                Box::new(move |d| {
+                    geom::Surface::Spheroid {
+                        frame: at(0.5 * d),
+                        radii: geom::SpheroidRadii::fixture(1.0, 0.5 * d, tol),
                     }
                     .stored_extent()
                 }),
@@ -832,7 +854,7 @@ mod tests {
     fn a_cones_apex_is_not_asked() {
         let cone = geom::Surface::Cone {
             frame: frame(out(10.0 * bound())),
-            half_angle: geom::HalfAngle::fixture(0.3),
+            slope: geom::ConeSlope::fixture_half_angle(0.3),
         };
         assert_eq!(past(cone.stored_extent()), None);
     }
@@ -1109,7 +1131,10 @@ mod tests {
         )
         .unwrap();
         let far = home.carried(
-            Curve3::line(Point3::new(2e3, 0.0, 0.0), geom_core::UnitVec3::exact_x()),
+            crate::StatedCurve::new(Curve3::line(
+                Point3::new(2e3, 0.0, 0.0),
+                geom_core::UnitVec3::exact_x(),
+            )),
             1.0,
             home.description().clone(),
             home.authority(),
@@ -1284,7 +1309,7 @@ mod tests {
         let (t0, t1) = (0.0, 0.9);
         let (a, b) = (carrier.eval(t0), carrier.eval(t1));
         let spec = EdgeCurveSpec {
-            carrier: carrier.clone(),
+            carrier: crate::StatedCurve::new(carrier.clone()),
             param_start: t0,
             param_end: t1,
             ..EdgeCurveSpec::line_between(a, b)
@@ -1485,13 +1510,13 @@ mod tests {
         )
         .unwrap();
         let held = home.carried(
-            circle.clone(),
+            crate::StatedCurve::new(circle.clone()),
             turn,
             home.description().clone(),
             home.authority(),
         );
         let spec = |end: Point3<f64>| EdgeCurveSpec {
-            carrier: circle.clone(),
+            carrier: crate::StatedCurve::new(circle.clone()),
             param_start: t0,
             param_end: t1,
             ..EdgeCurveSpec::line_between(a, end)

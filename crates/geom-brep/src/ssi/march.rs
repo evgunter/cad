@@ -144,7 +144,7 @@
 //!   outside its rectangles, and never escalates: a seed there lies on a
 //!   branch the boundary pass already traced from its crossings.
 //!   The slab is the caller's box, not geometry
-//!   (`work/ssiedge/ssi-r3-slab-is-not-geometry.md`).
+//!   (`work/ssi/ssi-r3-slab-is-not-geometry.md`).
 
 use geom_core::linalg::svd::Svd;
 use geom_core::{Band, Margin, Point3, Real, Sign, Vec3};
@@ -447,10 +447,12 @@ impl MarchTol {
 
 /// The most Newton corrections one settle takes (D9: never data-dependent).
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// It is part of the construction, and no factor may reach it
+/// (`docs/DESIGN.md` `[failure]`):
 /// a settle that spends it hands back the lowest-residual state it had, and
 /// that state is kept where it is within ε. One that is not kept ends the
 /// branch, takes the step shorter or leaves the seed, by who asked.
+// work-bound: construction — the state of least residual is the one handed back
 pub const SSI_NEWTON_ITERS: usize = 8;
 
 /// Newton's target residual, as a fraction of ε: a settle stops once
@@ -1934,7 +1936,7 @@ where
 /// a margin the band cannot sign: it is the march's own sampling, not the
 /// geometry's, and the seed lies within a step and the band of the
 /// sample, where the closure tangent then tells a closure from a
-/// crossing. [`geom_core::k_stats::choose`] reads a choice on that
+/// crossing. [`geom_core::k_stats::steer`] reads a choice on that
 /// argument too, but cannot report a poisoned margin, which this must.
 ///
 /// # Errors
@@ -2153,6 +2155,7 @@ where
 }
 
 /// Fixed bisection count for the ℝ³ lane's slab-crossing search (D9).
+// work-bound: unspendable — every halving is made, and where the crossing stands turns on how many
 pub const SSI_SLAB_BISECTIONS: usize = 32;
 
 /// Fixed bisection count for the last predicted state inside the domain
@@ -2160,6 +2163,7 @@ pub const SSI_SLAB_BISECTIONS: usize = 32;
 /// the whole. The state found is a selection, not a decision: it is the
 /// one whose residual the step's residual test reads, so the count sets
 /// only how near the boundary that reading is, within `h/2³³` of it.
+// work-bound: unspendable — every halving is made, and which state's residual is read turns on how many
 pub(crate) const SSI_LEAVING_BISECTIONS: usize = 32;
 
 /// Whether a state is inside the named domain box (a structure test on

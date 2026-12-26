@@ -2,11 +2,12 @@
 id: the-flat-cone-pr-leaves-three-small-notes
 kind: issue
 title: The flat-cone PR leaves three small notes: a row doc wider than the code, an unpinned cache-key flag, a guard row that fails by overflow
-status: open
+status: dispatched
 opened: 2026-12-21
 priority: P3
 cost: E
 refs: [9652]
+branch: embedsmooth/quick-embeddocs
 ---
 
 

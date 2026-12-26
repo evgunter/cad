@@ -1,14 +1,16 @@
-//! **A held face's one-carrier verdict is consumed over both faces.**
-//! `held_reads` passes over a face of the piercing body that lies on the
-//! carrier of a face at the piercing vertex (`one_carrier`), so the
-//! verdict decides whether a face holding the pierce point is read at
-//! all; it is read over the ball enclosing both faces
-//! ([`geom_brep::ConsumedExtent`]).
+//! **When a face holding a pierce point is passed over.** `held_reads`
+//! passes over a curved face of the piercing body that lies on the
+//! carrier of a face at the piercing vertex (`one_carrier`), where that
+//! carrier has one sheet at a point (`one_sheeted`). The one-carrier
+//! verdict is the face-pair door's, over the ball enclosing both faces.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::{PlannedRun, RingPlan, held_reads};
+use super::{HeldRead, PlannedRun, RingPlan, held_reads};
+use crate::boolean::carrier_pair::carrier_pair_decided;
 use crate::boolean::sectors::Leaned;
-use crate::boolean::{Locus, Operand, VfContact};
+use crate::boolean::{BooleanError, Locus, Operand, VfContact};
+use crate::entity::FaceKey;
+use crate::euler::FaceSurface;
 use crate::null::NewVertexSide;
 use crate::test_support_fixtures::{CylFrame, brick, cyl_wall_sheet};
 use geom_core::{Band, Point3, Tol, Vec3};
@@ -52,23 +54,42 @@ fn a_long_wall_tilted_off_a_short_ones_carrier_is_read() {
         tol,
     );
     let p = Point3::new(0.0, R, 0.0);
+    let reads = held_at(&piercing, short, p, (-1.0, 0.0));
+    assert!(
+        !reads.is_empty(),
+        "the long wall {long:?}, tilted {theta} off the short one's carrier, is passed over \
+         as its sibling"
+    );
+}
+
+/// [`held_reads`] of `piercing`'s vertex at `p`, a corner of its face
+/// `own`, piercing the top of a brick whose heights are `z`.
+fn held_at(
+    piercing: &crate::Body<f64>,
+    own: FaceKey,
+    p: Point3<f64>,
+    z: (f64, f64),
+) -> Vec<Result<HeldRead<f64>, BooleanError>> {
+    let tol = Tol::witness();
     let vertex = piercing
         .vertices()
         .map(|(k, _)| k)
         .find(|&k| (piercing.resolve_vertex_point(k, crate::live::Proven) - p).norm() < 1e-15)
-        .expect("the short sheet's corner is at v");
-    let pierced = brick::<f64>((-1.0, 1.0), (-1.0, 1.0), (-1.0, 0.0), tol);
+        .expect("a corner stands at the point");
+    let pierced = brick::<f64>((-5.0, 5.0), (-5.0, 5.0), z, tol);
     let pierced_face = pierced
         .faces()
         .map(|(k, _)| k)
-        .find(|&k| crate::face_normal::face_plane(&pierced, k).is_some())
-        .unwrap();
+        .find(|&k| {
+            crate::face_normal::face_plane(&pierced, k).is_some_and(|plane| plane.normal.z > 0.5)
+        })
+        .expect("the brick has a top");
     let line = Leaned::of_line(Vec3::unit_x());
     let cells = (
-        (short, pierced_face),
-        (Locus::InFace(short), Locus::InFace(pierced_face)),
+        (own, pierced_face),
+        (Locus::InFace(own), Locus::InFace(pierced_face)),
     );
-    let arm = geom_core::test_support::fixture_lever(SHORT);
+    let arm = geom_core::test_support::fixture_lever(0.011);
     let plan = RingPlan {
         contact: VfContact {
             vertex,
@@ -88,18 +109,171 @@ fn a_long_wall_tilted_off_a_short_ones_carrier_is_read() {
             bends: [None, None],
         }],
     };
-    let reads = held_reads(
+    held_reads(
         &super::super::section_table::SectionTable::default(),
-        &piercing,
+        piercing,
         &pierced,
         &|_, _| true,
-        &plan,
-        band,
+        (0, &plan),
+        Band::linear(tol).unwrap(),
     )
-    .expect("the plan has a run");
+    .expect("the plan has a run")
+}
+
+/// **The pierce and the face-pair door read one carrier alike where the
+/// ladder of each datum alone and the door part** ([`super::one_carrier`]
+/// against [`carrier_pair_decided`]): two cylinder sheets of one body
+/// whose axes and radii are each `0.9` of the zero band apart, so that
+/// each datum reads zero, and the two together put their far sides `1.8`
+/// of it apart. That the two agree is pinned, and not the answer. On two
+/// sheets of one cylinder both read one.
+#[test]
+fn the_pierce_and_the_face_pair_door_read_one_carrier_alike() {
+    const R: f64 = 0.01;
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let off = 0.9 * band.zero();
+    let slid = CylFrame {
+        origin: Point3::new(0.0, -off, 0.0),
+        ..CylFrame::canonical(R + off)
+    };
+    for (what, frame, one) in [
+        ("one cylinder", CylFrame::canonical(R), Some(true)),
+        ("both data off", slid, None),
+    ] {
+        let mut body = crate::Body::<f64>::new();
+        let mut sheet =
+            |frame, us: (f64, f64)| cyl_wall_sheet(&mut body, frame, us, (0.0, 0.011), tol);
+        let first = sheet(CylFrame::canonical(R), (1.0, 2.0));
+        let second = sheet(frame, (0.5, 2.5));
+        let door = carrier_pair_decided(&body, first, &body, second, band);
+        let door_one = matches!(&door, Ok(Ok(verdict)) if verdict.clone().one().is_some());
+        let pierce = super::one_carrier(&body, first, second, band);
+        assert_eq!(pierce, door_one, "{what}: the door reads {door:?}");
+        if let Some(one) = one {
+            assert_eq!(pierce, one, "{what}");
+        }
+    }
+}
+
+/// A sheet on `chart` over the chart polygon `uv`, whose sides are
+/// straight in space: the face on it, and not its back.
+fn spline_sheet(
+    body: &mut crate::Body<f64>,
+    chart: &geom::NurbsSurface<f64>,
+    uv: &[(f64, f64)],
+) -> FaceKey {
+    use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve};
+    let at = |(u, v): (f64, f64)| chart.eval(u, v);
+    let seed = body.mvfs(at(uv[0]), FaceSense::ALONG).unwrap();
+    let key = body
+        .set_face_surface(
+            seed.face,
+            FaceSurface::New {
+                surface: geom::Surface::Nurbs(std::sync::Arc::new(chart.clone())),
+                sense: FaceSense::ALONG,
+            },
+        )
+        .unwrap();
+    let side = |_: &crate::Body<f64>, _, a: (f64, f64), b: (f64, f64)| {
+        let line = EdgeCurveSpec::line_between(at(a), at(b));
+        let len = line.param_end;
+        let image = if a.0 == b.0 {
+            Pcurve::iso_line_for_tests([a.0, a.1], [0.0, (b.1 - a.1) / len]).unwrap()
+        } else {
+            let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, len, len], 1);
+            let ends = [a, b].map(|(u, v)| geom_core::Point2::new(u, v));
+            let net = geom::NurbsCurve2::new(knots.unwrap(), ends.to_vec(), vec![1.0; 2]);
+            Pcurve::General(std::sync::Arc::new(net.unwrap()))
+        };
+        let description = EdgeDescriptionSpec::chart_image(key, image);
+        (
+            at(b),
+            EdgeCurveSpec {
+                description,
+                ..line
+            },
+        )
+    };
+    let outer = [uv, &uv[..1]].concat();
+    let site = crate::euler::MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    crate::spline_region::rows::round(body, seed.face, &outer, site, side).0
+}
+
+/// A looped profile drawn along `z` from 0 to 1, five smooth quadratic
+/// pieces of a unit of `u` each, which crosses itself on the line `x = 1`,
+/// `y = 0`, at `u = 0.5` and at `u = 4.5`.
+fn looped_chart() -> geom::NurbsSurface<f64> {
+    let profile = [
+        (0., 0.),
+        (1., 0.),
+        (2., 0.),
+        (3., 0.),
+        (3., 1.),
+        (3., 2.),
+        (2., 2.),
+        (1., 2.),
+        (1., 1.),
+        (1., 0.),
+        (1., -1.),
+    ];
+    let mut knots = vec![0.0; 3];
+    knots.extend((1..5).flat_map(|i| [f64::from(i); 2]));
+    knots.extend([5.0; 3]);
+    let net: Vec<_> = profile
+        .iter()
+        .flat_map(|&(x, y)| [0.0, 1.0].map(|z| Point3::new(x, y, z)))
+        .collect();
+    let weights = vec![1.0; net.len()];
+    let clamped = |knots, p| geom_core::spline::KnotVector::clamped(knots, p).unwrap();
+    geom::NurbsSurface::new(
+        clamped(knots, 2),
+        clamped(vec![0.0, 0.0, 1.0, 1.0], 1),
+        net,
+        weights,
+    )
+    .unwrap()
+}
+
+/// **A wall on a spline surface that crosses itself is read where it
+/// holds the point on another sheet.** Two walls lie on
+/// the surface of [`looped_chart`]: the first has a corner on its crossing line, at the pierce
+/// point, and the second holds the point inside, on the other sheet. The
+/// two are one carrier, and the second wall still holds the point, so it
+/// refuses by name, and is not passed over as the first's sibling.
+#[test]
+fn a_wall_holding_the_point_on_a_splines_other_sheet_is_read() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let chart = looped_chart();
+    let mut piercing = crate::Body::<f64>::new();
+    let rect = crate::spline_region::rows::rect;
+    let cornered = spline_sheet(&mut piercing, &chart, &rect((4.1, 4.5), (0.5, 0.8)));
+    let holding = spline_sheet(&mut piercing, &chart, &rect((0.1, 0.9), (0.1, 0.9)));
+    crate::pcurves::mint_pcurves(&mut piercing, tol).unwrap();
     assert!(
-        !reads.is_empty(),
-        "the long wall {long:?}, tilted {theta} off the short one's carrier, is passed over \
-         as its sibling"
+        super::one_carrier(&piercing, cornered, holding, band),
+        "the two walls are one carrier"
+    );
+    let p = chart.eval(4.5, 0.5);
+    let reads = held_at(&piercing, cornered, p, (-1.0, 0.5));
+    // The sheet's back holds the point too, so the wall is looked for.
+    let refused = reads.iter().any(|read| {
+        matches!(
+            read,
+            Err(BooleanError::HeldPierceUnbuilt {
+                face,
+                kind: geom::SurfaceKind::Nurbs,
+                placed: true,
+                ..
+            }) if *face == holding
+        )
+    });
+    let seen: Vec<_> = reads.iter().map(|r| r.as_ref().map(|h| h.face)).collect();
+    assert!(
+        refused,
+        "the wall {holding:?} holding the point is not refused by name: {seen:?}"
     );
 }

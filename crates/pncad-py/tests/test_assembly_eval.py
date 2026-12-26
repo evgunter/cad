@@ -363,7 +363,7 @@ class TestTheResolutionRefusals(CorpusCase):
         before = evaluate(docs["layout"], resolver=store)
         shelf_node = docs["layout"].order()[3]
         thicker = bench_scene.shelf(thickness=SHELF_THICKNESS * 1.5)
-        store.resave(thicker, replaces=store.current_pin(thicker.id))
+        store.resave(thicker, replaces=store.current_pin(thicker.id), missing="refuse")
 
         after = evaluate(docs["layout"], resolver=store)
         self.assertEqual(failures(after), {})
@@ -453,7 +453,7 @@ class TestAPartWhosePieceFails(unittest.TestCase):
         # builds.
         boss = bench_scene.prism("pncad-partroot-boss", 0.02, 0.02, 0.01)
         assemble_world_copies(boss)
-        self.store.create(boss)
+        self.store.create(boss, missing="refuse")
         # The bracket: its one placement is an instance of the boss,
         # standing in the bracket's world by the identity bundle.
         building = DocRef(boss.id, pncad.content_pin(boss))
@@ -464,12 +464,12 @@ class TestAPartWhosePieceFails(unittest.TestCase):
         # takes that version.
         (extrude,) = [n for n in boss.order() if boss.node_kind(n) == "extrude"]
         boss.apply(DocEdit.set_param(extrude, "distance", Formula.length_in(0.0, m)))
-        self.store.resave(boss, replaces=building.pin)
+        self.store.resave(boss, replaces=building.pin, missing="refuse")
         self.boss_ref = DocRef(boss.id, pncad.content_pin(boss))
         for edit in pncad.update_references(bracket, boss.id, self.boss_ref.pin):
             bracket.apply(edit)
         assemble_world_copies(bracket)
-        self.store.create(bracket)
+        self.store.create(bracket, missing="refuse")
         self.bracket_ref = DocRef(bracket.id, pncad.content_pin(bracket))
         # The assembly's twin is inserted as the bracket's piece was, and
         # takes the flat version the same way.
@@ -561,7 +561,7 @@ class TestAPartWithAnEmptyWorld(unittest.TestCase):
         part.insert(Node.extrude(profile, Formula.length_in(0.01, m)))
         self.assertEqual(failures(evaluate(part)), {}, "the part itself evaluates")
         assemble_world_copies(part)
-        store.create(part)
+        store.create(part, missing="refuse")
         assembly = pncad.Doc("pncad-emptyworld-assembly")
         instance = assembly.insert(
             Node.instantiate_part(DocRef(part.id, pncad.content_pin(part)), assembly.world)
@@ -605,7 +605,7 @@ class TestAPartWhosePieceIsPoisoned(unittest.TestCase):
         self.placed = placed(part, self.extrude, Frame.translation((0.01 * m, 0 * m, 0 * m)))
         part.apply(DocEdit.set_param(self.extrude, "distance", Formula.length_in(0.0, m)))
         assemble_world_copies(part)
-        self.store.create(part)
+        self.store.create(part, missing="refuse")
         self.part = part
         self.part_ref = DocRef(part.id, pncad.content_pin(part))
         self.assembly = pncad.Doc("pncad-partpoison-assembly")
@@ -654,7 +654,7 @@ class TestAPartWhosePieceIsPoisoned(unittest.TestCase):
             self.part.apply(
                 DocEdit.set_param(self.extrude, "distance", Formula.length_in(length, m))
             )
-            self.store.resave(self.part, replaces=self.store.current_pin(self.part.id))
+            self.store.resave(self.part, replaces=self.store.current_pin(self.part.id), missing="refuse")
             return pncad.content_pin(self.part)
 
         building = DocRef(self.part.id, at_length(0.01))
@@ -665,7 +665,7 @@ class TestAPartWhosePieceIsPoisoned(unittest.TestCase):
         for edit in pncad.update_references(bracket, self.part.id, flat):
             bracket.apply(edit)
         assemble_world_copies(bracket)
-        self.store.create(bracket)
+        self.store.create(bracket, missing="refuse")
         bracket_ref = DocRef(bracket.id, pncad.content_pin(bracket))
         assembly = pncad.Doc("pncad-partpoison-deep-assembly")
         instance = assembly.insert(Node.instantiate_part(bracket_ref, assembly.world))
@@ -711,7 +711,7 @@ directory = Path(tempfile.mkdtemp())
 try:
     store = Workspace(str(directory))
     below = bench_scene.post()
-    store.create(below)
+    store.create(below, missing="refuse")
     first = None
     for level in range(1, levels + 1):
         doc = Doc(f"pncad-depth-level-{level}")
@@ -720,7 +720,7 @@ try:
         # bundle.
         bench_scene.on_floor(doc, instance)
         doc.set_product(instance)
-        store.create(doc)
+        store.create(doc, missing="refuse")
         first = first or doc
         below = doc
     top = Doc("pncad-depth-top")
@@ -1097,7 +1097,7 @@ class TestTheResolverSnapshot(CorpusCase):
         directory = self.scratch()
         store, docs = opened(directory)
         thicker = bench_scene.shelf(thickness=SHELF_THICKNESS * 1.5)
-        store.resave(thicker, replaces=store.current_pin(thicker.id))
+        store.resave(thicker, replaces=store.current_pin(thicker.id), missing="refuse")
         layout = docs["layout"]
         for edit in store.update_to_store(layout, thicker.id):
             layout.apply(edit)
@@ -1121,7 +1121,7 @@ class TestTheResolverSnapshot(CorpusCase):
             ),
             ["part_unresolved"] * (3 + PATTERN_COUNT),
         )
-        gone.create(whole["post"])
+        gone.create(whole["post"], missing="refuse")
         self.assertEqual(
             failures(evaluate(whole["layout"], resolver=gone)),
             {},

@@ -2,7 +2,7 @@
 //! arithmetic: the pieces the SSI lane's boxes in ℝ⁴ (a face held, three
 //! free coordinates) and the curve × face table's spline-face arm (the
 //! state `(t, u, v)`) share, and the dimension-free ones (the midpoint,
-//! the inverse) the cone pair's tangency system in ℝ⁴ reads too
+//! the inverse) an analytic pair's tangency system in ℝ⁴ reads too
 //! (`ssi::crossing`).
 //!
 //! For `F: ℝ³ → ℝ³` over a box `X` with midpoint `m`, `J(X)` an enclosure

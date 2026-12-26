@@ -56,7 +56,7 @@
 
 pub mod along;
 pub mod approx;
-pub mod half_angle;
+pub mod cone_slope;
 pub mod inversion;
 mod nearest;
 pub mod nurbs;
@@ -64,6 +64,7 @@ pub mod projection;
 pub mod radius;
 pub mod ring;
 pub mod sheet;
+pub mod spheroid;
 
 use std::sync::Arc;
 
@@ -82,7 +83,7 @@ pub use approx::{
     ApproxSurface, ApproxWindow, OffsetCertificate, OffsetClassification, SurfaceDescription,
     SurfaceSpec,
 };
-pub use half_angle::{HalfAngle, HalfAngleRefusal};
+pub use cone_slope::{ConeSlope, ConeSlopeRefusal, HalfAngleRefusal};
 pub use inversion::{
     INVERT_DEPTH, INVERT_FLOOR, INVERT_MAX_CELLS, INVERT_SAME_FOOT, SurfaceInversion,
     SurfaceInversionRefusal,
@@ -92,6 +93,7 @@ pub use projection::{SurfaceProjection, SurfaceProjectionRun};
 pub use radius::{NotARadius, Radius, RadiusNotPositive, RadiusRefusal};
 pub use ring::{NotARing, NotARingTorus, RingTorus};
 pub use sheet::{NotASheet, SheetSide, SpindleEnd, SpindleMiss, SpindleSheet};
+pub use spheroid::{NotASpheroid, SpheroidEnd, SpheroidMiss, SpheroidRadii};
 
 /// An analytic surface — a **complete locus**. Units, the
 /// no-range-reduction rule and its bit-identity policy, and the
@@ -104,9 +106,11 @@ pub use sheet::{NotASheet, SheetSide, SpindleEnd, SpindleMiss, SpindleSheet};
 /// sphere's `radius` is a [`Radius`], so stating one takes a radius
 /// decided positive on the run's band ([`Radius::of`]); a torus's
 /// `ring` is a [`RingTorus`], decided a ring on it ([`RingTorus::of`]);
-/// a cone's `half_angle` is a [`HalfAngle`], minted by
-/// [`HalfAngle::of`]; and a spindle's `sheet` is a [`SpindleSheet`],
-/// decided a sheet's on the run's band ([`SpindleSheet::of`]).
+/// a cone's `slope` is a [`ConeSlope`], minted by
+/// [`ConeSlope::of`]; a spindle's `sheet` is a [`SpindleSheet`],
+/// decided a sheet's on the run's band ([`SpindleSheet::of`]); and a
+/// spheroid's `radii` are [`SpheroidRadii`], each decided positive on it
+/// ([`SpheroidRadii::of`]).
 ///
 /// **`Clone`, not `Copy` (M5 PR 3, accepted and binding):** the
 /// [`Surface::Nurbs`] payload is an [`Arc`]-shared [`NurbsSurface`], so
@@ -149,8 +153,8 @@ pub enum Surface<T: Real> {
         radius: Radius<T>,
     },
 
-    /// The (double) cone with apex `apex`, axis `axis`, and
-    /// **half-angle** `half_angle` ∈ (0, π/2) between axis and
+    /// The (double) cone with apex `apex`, axis `axis`, and **slope**
+    /// `slope` = tan α, `α` ∈ (0, π/2) the half-angle between axis and
     /// generators:
     /// `S(u, v) = apex + axis·(v·cos α) + radial(u)·(v·sin α)`.
     ///
@@ -175,15 +179,18 @@ pub enum Surface<T: Real> {
     ///   Away from the apex the chart normal is
     ///   `radial(u)·cos α − axis·sin α` for `v > 0` (tilted outward,
     ///   perpendicular to the generator) and its negation for `v < 0`.
-    /// - `half_angle` strictly inside (0, π/2) by its type
-    ///   ([`HalfAngle`]): 0 degenerates to a line, π/2 to a plane.
+    /// - `slope` is positive and short of a plane's by its type
+    ///   ([`ConeSlope`]): 0 degenerates to a line, and past
+    ///   [`cone_slope::FLAT`] no half-angle states it. `sin α`
+    ///   and `cos α` are read from it with no transcendental
+    ///   ([`ConeSlope::sin_cos`]).
     Cone {
         /// The placement: the apex, the axis the `v > 0` nappe opens
         /// along, and the seam, held as the rigid frame it is.
         frame: Frame<T>,
-        /// The half-angle α ∈ (0, π/2), radians, between `axis` and the
-        /// generator lines.
-        half_angle: HalfAngle<T>,
+        /// The slope `tan α`: a generator's run off `axis` per unit of
+        /// rise along it.
+        slope: ConeSlope<T>,
     },
 
     /// The sphere
@@ -215,6 +222,38 @@ pub enum Surface<T: Real> {
         /// The radius in meters, decided positive where the surface was
         /// minted.
         radius: Radius<T>,
+    },
+
+    /// The spheroid, a sphere stretched along its axis:
+    /// `S(u, v) = center + radial(u)·(a·cos v) + axis·(c·sin v)` with
+    /// `a` its equatorial radius and `c` its polar one.
+    ///
+    /// - The chart is the sphere's of radius `a`, stretched by `c/a`
+    ///   along `axis`: `u` in radians, 2π-periodic, the azimuth (seam at
+    ///   `u_ref`); `v` in radians, canonical domain `[−π/2, π/2]`, the
+    ///   **parametric** latitude, whose meridian speed
+    ///   `√(a²·sin²v + c²·cos²v)` runs between `a` and `c`. It is not the
+    ///   angle of the point seen from the centre, nor of the normal.
+    /// - The poles are `center ± axis·c`, at `v = ±π/2`: chart
+    ///   singularities of a regular surface, as a sphere's.
+    /// - Convention `a > 0`, `c > 0`, held as [`SpheroidRadii`], decided
+    ///   on the run's band where the spheroid comes to exist
+    ///   ([`SpheroidRadii::of`]). `a = c` is allowed, and the surface is
+    ///   then a sphere's in this form, with that sphere's chart and
+    ///   normal.
+    /// - Chart normal: along `radial(u)·(c·cos v) + axis·(a·sin v)`,
+    ///   outward, since `∂u × ∂v = (that)·(a·cos v)`.
+    /// - A stretch keeps incidence, sides and the poles, and no distance,
+    ///   curvature or area: a sphere's formula for one of those is not a
+    ///   spheroid's.
+    Spheroid {
+        /// The placement: the centre, the polar axis and the seam,
+        /// held as the rigid frame it is.
+        frame: Frame<T>,
+        /// The radii, decided positive where the surface was minted
+        /// ([`SpheroidRadii`]): `a` off the axis and `c` along it, in
+        /// meters.
+        radii: SpheroidRadii<T>,
     },
 
     /// The torus
@@ -324,6 +363,8 @@ pub enum SurfaceKind {
     Cone,
     /// A [`Surface::Sphere`].
     Sphere,
+    /// A [`Surface::Spheroid`].
+    Spheroid,
     /// A [`Surface::Torus`].
     Torus,
     /// A [`Surface::Spindle`].
@@ -361,16 +402,9 @@ impl<T: Real> Surface<T> {
                     radius: r,
                 },
             ) => frame(f, g) && same(radius.get(), r.get()),
-            (
-                Self::Cone {
-                    frame: f,
-                    half_angle,
-                },
-                Self::Cone {
-                    frame: g,
-                    half_angle: h,
-                },
-            ) => frame(f, g) && same(half_angle.get(), h.get()),
+            (Self::Cone { frame: f, slope }, Self::Cone { frame: g, slope: h }) => {
+                frame(f, g) && same(slope.get(), h.get())
+            }
             (
                 Self::Sphere { frame: f, radius },
                 Self::Sphere {
@@ -378,6 +412,11 @@ impl<T: Real> Surface<T> {
                     radius: r,
                 },
             ) => frame(f, g) && same(radius.get(), r.get()),
+            (Self::Spheroid { frame: f, radii: a }, Self::Spheroid { frame: g, radii: b }) => {
+                frame(f, g)
+                    && same(a.equatorial_radius(), b.equatorial_radius())
+                    && same(a.polar_radius(), b.polar_radius())
+            }
             (Self::Torus { frame: f, ring: a }, Self::Torus { frame: g, ring: b }) => {
                 frame(f, g)
                     && same(a.major_radius(), b.major_radius())
@@ -395,6 +434,7 @@ impl<T: Real> Surface<T> {
                 | Self::Cylinder { .. }
                 | Self::Cone { .. }
                 | Self::Sphere { .. }
+                | Self::Spheroid { .. }
                 | Self::Torus { .. }
                 | Self::Spindle { .. }
                 | Self::Nurbs(_)
@@ -413,6 +453,7 @@ impl<T: Real> Surface<T> {
             | Self::Cylinder { .. }
             | Self::Cone { .. }
             | Self::Sphere { .. }
+            | Self::Spheroid { .. }
             | Self::Torus { .. }
             | Self::Spindle { .. }
             | Self::Nurbs(_) => None,
@@ -430,6 +471,7 @@ impl<T: Real> Surface<T> {
             Self::Cylinder { .. } => SurfaceKind::Cylinder,
             Self::Cone { .. } => SurfaceKind::Cone,
             Self::Sphere { .. } => SurfaceKind::Sphere,
+            Self::Spheroid { .. } => SurfaceKind::Spheroid,
             Self::Torus { .. } => SurfaceKind::Torus,
             Self::Spindle { .. } => SurfaceKind::Spindle,
             Self::Nurbs(_) => SurfaceKind::Nurbs,
@@ -438,8 +480,8 @@ impl<T: Real> Surface<T> {
     }
 
     /// **A surface of revolution's axis, as a line**: from a cylinder's
-    /// axis point, a cone's apex, or a sphere's, a torus's or a spindle's
-    /// centre, along its stored axis as stored ([`Frame::axis_line`] of
+    /// axis point, a cone's apex, or a sphere's, a spheroid's, a torus's
+    /// or a spindle's centre, along its stored axis as stored ([`Frame::axis_line`] of
     /// [`Self::frame`]), its direction the frame's unit axis. `None` for a
     /// plane, whose frame axis is a normal and not an axis line, and for
     /// a net. The one door to a surface of revolution's axis.
@@ -449,6 +491,7 @@ impl<T: Real> Surface<T> {
             Self::Cylinder { frame, .. }
             | Self::Cone { frame, .. }
             | Self::Sphere { frame, .. }
+            | Self::Spheroid { frame, .. }
             | Self::Torus { frame, .. }
             | Self::Spindle { frame, .. } => Some(frame.axis_line()),
             Self::Plane { .. } | Self::Nurbs(_) | Self::Approx(_) => None,
@@ -457,7 +500,7 @@ impl<T: Real> Surface<T> {
 
     /// **The placement of an analytic surface**: a plane's origin,
     /// normal and `u` axis, a cylinder's axis point, a cone's apex, a
-    /// sphere's or a torus's centre, each with its axis and seam `u_ref`
+    /// sphere's, a spheroid's or a torus's centre, each with its axis and seam `u_ref`
     /// (each variant's docs say what they place). `None` for a net.
     #[must_use]
     pub fn frame(&self) -> Option<Frame<T>> {
@@ -466,6 +509,7 @@ impl<T: Real> Surface<T> {
             | Self::Cylinder { frame, .. }
             | Self::Cone { frame, .. }
             | Self::Sphere { frame, .. }
+            | Self::Spheroid { frame, .. }
             | Self::Torus { frame, .. }
             | Self::Spindle { frame, .. } => Some(*frame),
             Self::Nurbs(_) | Self::Approx(_) => None,
@@ -480,6 +524,7 @@ impl<T: Real> Surface<T> {
             | Self::Cylinder { frame, .. }
             | Self::Cone { frame, .. }
             | Self::Sphere { frame, .. }
+            | Self::Spheroid { frame, .. }
             | Self::Torus { frame, .. }
             | Self::Spindle { frame, .. } => Some(frame),
             Self::Nurbs(_) | Self::Approx(_) => None,
@@ -509,6 +554,7 @@ impl SurfaceKind {
             Self::Cylinder => "cylinder",
             Self::Cone => "cone",
             Self::Sphere => "sphere",
+            Self::Spheroid => "spheroid",
             Self::Torus => "torus",
             Self::Spindle => "spindle",
             Self::Nurbs => "nurbs",
@@ -529,6 +575,7 @@ impl SurfaceKind {
             | Self::Cylinder
             | Self::Cone
             | Self::Sphere
+            | Self::Spheroid
             | Self::Torus
             | Self::Spindle => self.name(),
         }
@@ -543,6 +590,7 @@ impl SurfaceKind {
             Self::Cylinder => "cylindrical",
             Self::Cone => "conical",
             Self::Sphere => "spherical",
+            Self::Spheroid => "spheroidal",
             Self::Torus => "toroidal",
             Self::Spindle => "spindle",
             Self::Nurbs => "spline",
@@ -704,6 +752,7 @@ impl<T: Real> Surface<T> {
             | Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => {
                 let poison = T::from_f64(f64::NAN);
@@ -844,6 +893,7 @@ impl<T: Real> Surface<T> {
             | Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. } => None,
             Surface::Nurbs(n) => Some(n),
@@ -856,9 +906,9 @@ impl<T: Real> Surface<T> {
     /// angle, none where it is a length (a plane's two, a cylinder's or a
     /// cone's `v`). The question is whether `S` is periodic in the channel,
     /// `S(u, v + τ) = S(u, v)`, which a lifted copy and a seam's two images
-    /// read; a sphere's latitude is such an angle, though its chart's
-    /// domain does not wrap in it (`topo`'s `Chart::v_domain_wraps` asks
-    /// that other question). `None` on a spline chart, whose periods are
+    /// read; a sphere's or a spheroid's latitude is such an angle, though its
+    /// chart's domain does not wrap in it (`topo`'s `Chart::v_domain_wraps`
+    /// asks that other question). `None` on a spline chart, whose periods are
     /// its knot domains' and are decided closed at a band (`topo`'s
     /// `chart_u_period`, `chart_v_period`).
     ///
@@ -872,10 +922,30 @@ impl<T: Real> Surface<T> {
         match *self {
             Surface::Plane { .. } => Some((None, None)),
             Surface::Cylinder { .. } | Surface::Cone { .. } => Some((angle(), None)),
-            Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
-                Some((angle(), angle()))
-            }
+            Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Torus { .. }
+            | Surface::Spindle { .. } => Some((angle(), angle())),
             Surface::Nurbs(_) | Surface::Approx(_) => None,
+        }
+    }
+
+    /// **Whether the chart closes over two poles**, as a sphere's and a
+    /// spheroid's does: every meridian runs from one pole to the other,
+    /// so the surface is closed and simply connected, and
+    /// `S(u + π, π − v) = S(u, v)`, which gives every image on it a second
+    /// name. Matched exhaustively so a new kind decides here.
+    #[must_use]
+    pub fn closes_over_poles(&self) -> bool {
+        match self {
+            Surface::Sphere { .. } | Surface::Spheroid { .. } => true,
+            Surface::Plane { .. }
+            | Surface::Cylinder { .. }
+            | Surface::Cone { .. }
+            | Surface::Torus { .. }
+            | Surface::Spindle { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => false,
         }
     }
 }
@@ -895,20 +965,24 @@ pub enum SurfaceDatum {
     Normal,
     /// The seam direction `u_ref` of any analytic kind.
     URef,
-    /// The `axis` of a cylinder, cone, sphere, torus or spindle.
+    /// The `axis` of a cylinder, cone, sphere, spheroid, torus or spindle.
     Axis,
     /// A cylinder's or sphere's `radius`.
     Radius,
     /// A cone's `apex`.
     Apex,
-    /// A cone's `half_angle`.
-    HalfAngle,
-    /// A sphere's, torus's or spindle's `center`.
+    /// A cone's `slope`.
+    Slope,
+    /// A sphere's, spheroid's, torus's or spindle's `center`.
     Center,
     /// A torus's or spindle's `major_radius` (signed on a spindle).
     MajorRadius,
     /// A torus's or spindle's `minor_radius`.
     MinorRadius,
+    /// A spheroid's `equatorial` radius.
+    EquatorialRadius,
+    /// A spheroid's `polar` radius.
+    PolarRadius,
 }
 
 impl SurfaceDatum {
@@ -926,10 +1000,12 @@ impl SurfaceDatum {
             Self::Axis => "axis",
             Self::Radius => "radius",
             Self::Apex => "apex",
-            Self::HalfAngle => "half_angle",
+            Self::Slope => "slope",
             Self::Center => "center",
             Self::MajorRadius => "major_radius",
             Self::MinorRadius => "minor_radius",
+            Self::EquatorialRadius => "equatorial_radius",
+            Self::PolarRadius => "polar_radius",
         }
     }
 }
@@ -1010,12 +1086,12 @@ impl<T: Real> Surface<T> {
                     (D::URef, Direction(u_ref)),
                 ])
             }
-            Surface::Cone { frame, half_angle } => {
+            Surface::Cone { frame, slope } => {
                 let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 AnalyticData::new([
                     (D::Apex, Point(apex)),
                     (D::Axis, Direction(axis)),
-                    (D::HalfAngle, Held(half_angle.get())),
+                    (D::Slope, Held(slope.get())),
                     (D::URef, Direction(u_ref)),
                 ])
             }
@@ -1025,6 +1101,16 @@ impl<T: Real> Surface<T> {
                     (D::Center, Point(center)),
                     (D::Radius, Held(radius.get())),
                     (D::Axis, Direction(axis)),
+                    (D::URef, Direction(u_ref)),
+                ])
+            }
+            Surface::Spheroid { frame, radii } => {
+                let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+                AnalyticData::new([
+                    (D::Center, Point(center)),
+                    (D::Axis, Direction(axis)),
+                    (D::EquatorialRadius, Held(radii.equatorial_radius())),
+                    (D::PolarRadius, Held(radii.polar_radius())),
                     (D::URef, Direction(u_ref)),
                 ])
             }
@@ -1113,10 +1199,10 @@ impl<T: SpanLocate> Surface<T> {
             }
             &Surface::Cone {
                 frame: carrier_frame,
-                half_angle,
+                slope,
             } => {
                 let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
-                let (s_a, c_a) = half_angle.sin_cos();
+                let (s_a, c_a) = slope.sin_cos();
                 let radial = azimuth::frame(&carrier_frame, u).radial.0;
                 apex + axis * (v * c_a) + radial * (v * s_a)
             }
@@ -1128,6 +1214,17 @@ impl<T: SpanLocate> Surface<T> {
                 let (s_v, c_v) = v.sin_cos();
                 let radial = azimuth::frame(&carrier_frame, u).radial.0;
                 center + (radial * c_v + axis * s_v) * radius.get()
+            }
+            &Surface::Spheroid {
+                frame: carrier_frame,
+                radii,
+            } => {
+                let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
+                let (s_v, c_v) = v.sin_cos();
+                let radial = azimuth::frame(&carrier_frame, u).radial.0;
+                center
+                    + radial * (radii.equatorial_radius() * c_v)
+                    + axis * (radii.polar_radius() * s_v)
             }
             &Surface::Torus { frame, ring } => {
                 revolved_point(frame, ring.major_radius(), ring.minor_radius(), u, v)
@@ -1264,10 +1361,10 @@ impl<T: SpanLocate> Surface<T> {
             }
             &Surface::Cone {
                 frame: carrier_frame,
-                half_angle,
+                slope,
             } => {
                 let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
-                let (s_a, c_a) = half_angle.sin_cos();
+                let (s_a, c_a) = slope.sin_cos();
                 let f = azimuth::frame(&carrier_frame, u);
                 let radial = f.radial.0;
                 let tangential = f.tangential.0;
@@ -1296,6 +1393,25 @@ impl<T: SpanLocate> Surface<T> {
                     duu: radial * (-(radius.get() * c_v)),
                     duv: tangential * (-(radius.get() * s_v)),
                     dvv: (radial * c_v + axis * s_v) * (-radius.get()),
+                }
+            }
+            &Surface::Spheroid {
+                frame: carrier_frame,
+                radii,
+            } => {
+                let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
+                let (s_v, c_v) = v.sin_cos();
+                let f = azimuth::frame(&carrier_frame, u);
+                let radial = f.radial.0;
+                let tangential = f.tangential.0;
+                let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+                SurfaceJet {
+                    point: center + radial * (a * c_v) + axis * (c * s_v),
+                    du: tangential * (a * c_v),
+                    dv: radial * (-(a * s_v)) + axis * (c * c_v),
+                    duu: radial * (-(a * c_v)),
+                    duv: tangential * (-(a * s_v)),
+                    dvv: radial * (-(a * c_v)) + axis * (-(c * s_v)),
                 }
             }
             &Surface::Torus { frame, ring } => {
@@ -1498,7 +1614,7 @@ mod tests {
                 "cone",
                 Surface::Cone {
                     frame: crate::Frame::new(t_center(), t_axis(), t_uref()),
-                    half_angle: crate::HalfAngle::fixture(FRAC_PI_6),
+                    slope: crate::ConeSlope::fixture_half_angle(FRAC_PI_6),
                 },
             ),
             (
@@ -1506,6 +1622,20 @@ mod tests {
                 Surface::Sphere {
                     frame: crate::Frame::new(t_center(), t_axis(), t_uref()),
                     radius: crate::Radius::fixture(2.5, geom_core::Tol::witness()),
+                },
+            ),
+            (
+                "oblate",
+                Surface::Spheroid {
+                    frame: crate::Frame::new(t_center(), t_axis(), t_uref()),
+                    radii: SpheroidRadii::fixture(2.5, 1.25, geom_core::Tol::witness()),
+                },
+            ),
+            (
+                "prolate",
+                Surface::Spheroid {
+                    frame: crate::Frame::new(t_center(), t_axis(), t_uref()),
+                    radii: SpheroidRadii::fixture(1.25, 3.0, geom_core::Tol::witness()),
                 },
             ),
             (
@@ -1640,7 +1770,7 @@ mod tests {
         // Half-angle π/6: cos = √3/2, sin = 1/2.
         let c = Surface::Cone {
             frame: crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: crate::HalfAngle::fixture(FRAC_PI_6),
+            slope: crate::ConeSlope::fixture_half_angle(FRAC_PI_6),
         };
         // v is slant length: |S(u, v) − apex| = |v| (unit generator).
         for v in [0.5, 2.0, -1.5] {
@@ -1686,10 +1816,13 @@ mod tests {
                 let residual = match s {
                     Surface::Plane { .. } => along, // in-plane ⇔ no axis component
                     Surface::Cylinder { radius, .. } => rho - radius.get(),
-                    Surface::Cone { half_angle, .. } =>
+                    Surface::Cone { slope, .. } =>
                         // slant |v|: axis component v·cosα, radial |v|·sinα
-                        rho - d.norm() * half_angle.sin(),
+                        rho - d.norm() * slope.sin(),
                     Surface::Sphere { radius, .. } => d.norm() - radius.get(),
+                    Surface::Spheroid { radii, .. } => {
+                        (rho / radii.equatorial_radius()).hypot(along / radii.polar_radius()) - 1.0
+                    }
                     Surface::Torus { ring, .. } => {
                         let dr = rho - ring.major_radius();
                         (dr.powi(2) + along.powi(2)).sqrt() - ring.minor_radius()
@@ -2321,13 +2454,13 @@ mod tests {
     }
 
     /// **A witness's radii are walked as held**: a cylinder's and a
-    /// sphere's radius, a torus's ring and a spindle's sheet were
-    /// decided where the surface was minted, so the datum walk hands
-    /// them out as numbers no reader checks again
+    /// sphere's radius, a torus's ring, a spindle's sheet and a
+    /// spheroid's radii were decided where the surface was minted, so the
+    /// datum walk hands them out as numbers no reader checks again
     /// ([`DatumValue::Held`]); tier 3's check 1 reads only a `Scalar`.
     /// The frame's entries are walked as before.
     ///
-    /// Mutant: any one of the six radii walked as a `Scalar` again.
+    /// Mutant: any one of the eight radii walked as a `Scalar` again.
     #[test]
     fn a_witnesss_radii_are_walked_as_held() {
         let tol = geom_core::Tol::witness();
@@ -2349,6 +2482,10 @@ mod tests {
                 frame: frame(),
                 sheet: SpindleSheet::fixture(-0.5, 1.0, tol),
             },
+            Surface::Spheroid {
+                frame: frame(),
+                radii: SpheroidRadii::fixture(0.5, 1.0, tol),
+            },
         ];
         for surface in &surfaces {
             let SurfaceData::Analytic(data) = surface.data() else {
@@ -2358,7 +2495,11 @@ mod tests {
             for (datum, value) in data {
                 let radius = matches!(
                     datum,
-                    SurfaceDatum::Radius | SurfaceDatum::MajorRadius | SurfaceDatum::MinorRadius
+                    SurfaceDatum::Radius
+                        | SurfaceDatum::MajorRadius
+                        | SurfaceDatum::MinorRadius
+                        | SurfaceDatum::EquatorialRadius
+                        | SurfaceDatum::PolarRadius
                 );
                 let held = matches!(value, DatumValue::Held(_));
                 assert_eq!(held, radius, "{:?}'s {datum:?}", surface.kind());

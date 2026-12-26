@@ -47,6 +47,7 @@ from pncad import (
     Lean,
     ContentPin,
     CurveKind,
+    End,
     CheckFinding,
     Maintenance,
     FreeVar,
@@ -58,6 +59,7 @@ from pncad import (
     Doc,
     DocEdit,
     EditError,
+    PathDirectedPoint,
     PersistError,
     StlError,
     DocRef,
@@ -88,6 +90,7 @@ from pncad import (
     ConstraintId,
     NamePat,
     MeridianEnd,
+    LoftMatch,
     Node,
     Pose2Def,
     PoseDef,
@@ -114,6 +117,9 @@ from pncad import (
     Severity,
     Chain,
     Orientation,
+    ArcSide,
+    PathOpen,
+    Radius,
     Start,
     Stretched,
     AuthoredStep,
@@ -198,13 +204,25 @@ walked = (
     .turn(90 * deg)
     .line(10 * mm)
     .tangent()
-    .tangent_arc_to((0 * mm, 20 * mm))
+    .arc_to(End((0 * mm, 20 * mm)))
     .arc_to(Via((-5 * mm, 10 * mm), (0 * mm, 5 * mm)))
     .arc_to(Center((0 * mm, 0 * mm), ArcSweep.Ccw, (5 * mm, 0 * mm)))
     .arc_to(Bulge((-5 * mm, 0 * mm), 0.5))
     .ellipse_to(Stretched((0 * mm, 0 * mm), (1.0, 0.0), 2.0, ArcSweep.Cw, (0 * mm, 2.5 * mm)))
     .tangent()
     .ellipse_to(Stretched((0 * mm, 0 * mm), (1.0, 0.0), 2.0, ArcSweep.Cw, (5 * mm, 0 * mm)))
+    .line_to(Start)
+)
+
+# A bound direction takes a straight leg to a point, and to the start.
+(
+    Open.at((0 * mm, 0 * mm))
+    .angle(0 * deg)
+    .line_to((20 * mm, 0 * mm))
+    .turn(90 * deg)
+    .line(10 * mm)
+    .line_to((0 * mm, 10 * mm))
+    .toward(0.0, -1.0)
     .line_to(Start)
 )
 
@@ -239,6 +257,14 @@ upright: NodeId = doc.insert(
             )
         ),
         Formula.length_in(2, m),
+    )
+)
+# An extrude leans by its far end's two slides, each a length or a formula.
+leaning: NodeId = doc.insert(
+    Node.extrude(
+        doc.insert(Node.polygon([(0 * m, 0 * m), (1 * m, 0 * m), (1 * m, 1 * m)])),
+        2 * m,
+        slide=(0.5 * m, Formula.length_in(1, m)),
     )
 )
 stood: NodeId = doc.place(
@@ -287,7 +313,7 @@ stations: list[tuple[NodeId, list[StationMove]]] = [
 stations.append(
     (square(), [StationMove.slide("z", 3 * m), StationMove.spin("z", 15 * deg)])
 )
-skinned = doc.insert(Node.loft(first_section, stations, Formula.count(2)))
+skinned = doc.insert(Node.loft(first_section, stations, LoftMatch.in_order(), Formula.count(2)))
 station: StationMove = stations[0][1][0]
 station_kind: str = station.kind
 station_axis: str = station.axis
@@ -373,7 +399,7 @@ authored_frame: PoseDef = PoseDef.through(
 )
 framed: PoseDef = PoseDef.slide(authored_frame, RoleRead(authored_frame, "z"), 0.5 * m)
 projected: RoleRead = RoleRead(framed, "xy")
-crossing: PoseDef = PoseDef.meet(face_plane, projected)
+crossing: RoleRead = RoleRead(PoseDef.cut(face_plane, projected), "line")
 turned: PoseDef = PoseDef.spin(face_plane, RoleRead(framed, "x"), 15 * deg)
 corner: PoseDef = PoseDef.point_in(authored_frame, 0 * m, 0.5 * m, 0 * m)
 quarter: Formula = Formula.turn_over(4)
@@ -503,7 +529,36 @@ declared_stadium: ClosedLoop = (
     .angle(0 * deg)
     .line(2 * m)
     .tangent()
-    .tangent_arc_to(Start.arrives_tangent())
+    .arc_to(End(Start.arrives_tangent()))
+)
+ended: PathDirectedPoint = (
+    Open.at((0 * m, 0 * m)).angle(0 * deg).arc_to(End((1 * m, 1 * m)))
+)
+aimed: PathDirectedPoint = (
+    Open.at((0 * m, 0 * m))
+    .angle(0 * deg)
+    .arc_to(Center((0 * m, 1 * m), ArcSweep.Ccw, (1 * m, 1 * m)))
+    .tangent()
+    .arc_to(Via((0 * m, 2 * m), (-1 * m, 1 * m)))
+)
+aimed_shut: ClosedLoop = aimed.tangent().arc_to(Bulge(Start, 0.41421356237309503))
+aimed_declared: ClosedLoop = aimed.tangent().arc_to(
+    Center((0 * m, 1 * m), ArcSweep.Ccw, Start.arrives_tangent())
+)
+ended_shut: ClosedLoop = ended.tangent().arc_to(End(Start))
+ended_declared: ClosedLoop = ended.tangent().arc_to(End(Start.arrives_tangent()))
+_directed = Open.at((0 * m, 0 * m)).angle(0 * deg)
+rounded_end: PathOpen = _directed.arc_fillet(End((1 * m, 1 * m)), 0.1 * m)
+rounded_radius: PathOpen = _directed.arc_fillet(Radius(1 * m, ArcSide.Left), 0.1 * m)
+_leg_end = Open.at((0 * m, 0 * m)).line_to((1 * m, 0 * m))
+continued: PathDirectedPoint = _leg_end.tangent().line(1 * m)
+continued_to: PathDirectedPoint = _leg_end.tangent().line_to((2 * m, 0 * m))
+rounded_ray: PathOpen = _leg_end.tangent().fillet(0.1 * m)
+rounded_carrier: PathOpen = _leg_end.tangent().arc_fillet(Radius(1 * m, ArcSide.Left), 0.1 * m)
+rounded_arrival: PathDirectedPoint = _directed.arc_fillet_arc(
+    End((1 * m, 1 * m)),
+    0.1 * m,
+    Center((-1 * m, 0.5 * m), ArcSweep.Ccw, (-1 * m, 2.5 * m)),
 )
 
 # LIB-PYPU: the group boolean and its placement vocabulary. Lengths
@@ -562,21 +617,21 @@ scanned: str = header_document_id(doc.save())
 store: Workspace = Workspace("parts")
 store_root: str = store.root
 listing: dict[str, str] = store.documents()
-written: str = store.create(doc)
-rewritten: str = store.resave(doc, replaces=content_pin(doc))
-overwritten: str = store.resave(doc, replaces="overwrite")
-saved_at: str = store.save_at(doc, "part.pncad", replaces="overwrite")
-forked: tuple[str, str] = store.save_as_new_document(doc, "fork.pncad")
+written: str = store.create(doc, missing="refuse")
+rewritten: str = store.resave(doc, replaces=content_pin(doc), missing="refuse")
+overwritten: str = store.resave(doc, replaces="overwrite", missing="refuse")
+saved_at: str = store.save_at(doc, "part.pncad", replaces="overwrite", missing="refuse")
+forked: tuple[str, str] = store.save_as_new_document(doc, "fork.pncad", missing="refuse")
 resolved: Doc = store.resolve(reference)
 current: ContentPin = store.current_pin(doc.id)
 head_doc, head_pin = store.head(doc.id)
 head_read: tuple[Doc, ContentPin] = (head_doc, head_pin)
 held: int = len(store)
 scratch: Workspace = Workspace.in_memory()
-sourced: str = scratch.create(doc, from_=store)
-sourced_many: str = scratch.resave(doc, replaces="overwrite", from_=[store, scratch])
+sourced: str = scratch.create(doc, from_=store, missing="refuse")
+sourced_many: str = scratch.resave(doc, replaces="overwrite", from_=[store, scratch], missing="refuse")
 sourced_at: str = scratch.save_at(doc, "a.pncad", replaces="overwrite", from_=None, missing="keep")
-sourced_fork: tuple[str, str] = scratch.save_as_new_document(doc, "b.pncad", from_=(store,))
+sourced_fork: tuple[str, str] = scratch.save_as_new_document(doc, "b.pncad", from_=(store,), missing="refuse")
 history: History = store.history(doc.id)
 history_nodes: dict[HistoryNodeId, HistoryNode] = history.nodes()
 history_at: HistoryNodeId | None = history.at
@@ -601,6 +656,7 @@ both: Evaluation = evaluate(doc, resolver=store, prior=memoized)
 reused_nodes: int = both.reused
 recomputed_nodes: int = both.recomputed
 crossings: int = both.part_evaluations
+needed_factor: int = both.needed_work_factor()
 
 # LIB-G18b: the assembly authoring vocabulary. A reference becomes an
 # instance, a bundle of constraints places each copy, a mate says how
@@ -1011,7 +1067,7 @@ except EditError as edit_refusal:
 
 # The one refusal on this surface whose discriminant is a SEQUENCE.
 # `findings` is a list, its length is `failure_count`, and each entry's
-# `variant` is a plain `str` while its five payload words are optional
+# `variant` is a plain `str` while its payload words are optional
 # — the shape a caller reads without narrowing on `variant` first.
 try:
     gathered.validate_pseudomanifold()
@@ -1023,6 +1079,7 @@ except ValidationError as validation_refusal:
     which_arm_failed: str = first_finding.variant
     about: str | None = first_finding.subject_kind
     carrier: str | None = first_finding.entity_kind
+    undecided_pair: tuple[str, str] | None = first_finding.pair_kinds
     coincidence: str | None = first_finding.contact_kind
     unwitnessed: str | None = first_finding.stale_kind
     where_the_ring_meets: str | None = first_finding.ring_contact_kind
@@ -1181,7 +1238,7 @@ q9_solid: NodeId = plate
 Node.extrude(q9_solid, 1 * m)
 Node.revolve(q9_solid, Pose2Def.moved("y"), 90 * deg)
 Node.fillet(q9_solid, 1 * mm, [])
-Node.loft(q9_solid, [(q9_solid, [StationMove.slide("z", 1 * m)])], 2)
+Node.loft(q9_solid, [(q9_solid, [StationMove.slide("z", 1 * m)])], LoftMatch.in_order(), 2)
 DocEdit.set_param(q9_solid, "distance", 1 * m)
 held: Var | None = doc.slot(q9_solid, "distance")
 if held is not None:

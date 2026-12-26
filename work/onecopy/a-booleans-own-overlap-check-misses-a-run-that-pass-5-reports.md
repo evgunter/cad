@@ -2,12 +2,13 @@
 id: a-booleans-own-overlap-check-misses-a-run-that-pass-5-reports
 kind: issue
 title: a boolean's own overlap check reads two line edges on two records by the chain, and misses runs that pass 5 reports
-status: dispatched
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
 refs: [the-line-pair-chain-goes-once-one-record-pairs-read-the-plane-instance]
 branch: onecopy/census-line-pairs
+closed: 2026-12-24
 ---
 
 **Two readings of one question.** Whether two line edges overlap along a
@@ -54,11 +55,57 @@ orders: 16,800 runs.
 So no wrong body is known. What is known is that
 `coincident_wedges_disjoint` never read the wedges of those 348 lines.
 
-**To do.** Read a pair on two records through `lines_meeting`, as pass 5
-does; nothing about that waits for PLANAR. A pair on one record, the 348
-among them, follows with the parked row in `refs`. `collinear_overlaps`
-needs the run's ends, which the table does not give: `ee_overlap_span` is
-how pass 5 has them.
+## What it reads now
 
-**Done when** `collinear_overlaps` and pass 5 answer one way for every pair
-on two records, with a row on the class above.
+`census.rs` `edges_overlap` is the one answer to "do these two line edges
+overlap along a length". `collinear_overlaps`, `line_holds_another_edge`
+(the sliver's reading) and `line_overlap` (the tied corner's, check 9's and
+the wedge backing's) all ask it. A pair on two plane records is read by the
+curve-pair table, through the pose of the two lines and not through the
+whole meeting: an end of one edge near the other leaves a meeting undecided,
+and says nothing about an overlap. A pair on one record, the 348 among them,
+keeps the chain and follows with the parked row in `refs`.
+
+`line_holds_another_edge` also answers past a pair it cannot read, where
+another edge overlaps for certain. It refused at the first such pair.
+
+Over a box the answer is every member's (`pose::run_left_open`). The whole
+meeting does not have that yet:
+`a-meeting-over-a-box-decides-no-run-where-a-member-shares-one`.
+
+**What it changed, measured** (`f64`, ε = 1e-9, before and after on one
+build):
+
+- The 16,800 runs above: nothing. Their pairs are on one record.
+- The same solids turned about the shared edge, so that no face of one is in
+  a plane of the other: every union, intersection and difference is the
+  same, the unions that build two solids with the run among them. Their
+  wedges are now read, and pass.
+- A box less such a union: 386 runs refused already, at the finish
+  (`ResultInvalid`, overlapping wedges). They now refuse
+  `Revert` on operand B, before the reversal is made, as the same solids with
+  no tilt always have. That is right: the reversal pairs the run's four sheets wrongly.
+- A thin rod less such a union: refused at the finish (`ResultInvalid`), and
+  now refuses the overlap of the wedges (`LineWedges`), 308 scenes of the
+  review's.
+- A few operations that the chain left undecided (`LineEdges`: the turn is in
+  the band over the shorter edge) now build two solids: 4 unions and 3
+  intersections of such a union with a rod, in the review's scenes. Eight such
+  intersections built again: each passes both validators, and its volume is
+  its two parts', cut separately, to 2e-12.
+- The `topo` and `sweep` suites: no test turns. In one test
+  (`bricks_a_hair_apart_on_one_line_escalate_with_the_move_that_builds`) an
+  undecided pair names another predicate, under the same decision and lever.
+
+**Rows.** `census::shallow_runs::every_reader_of_an_overlap_reads_the_shallow_run_on_two_records`,
+`census::segment_fuzz::two_segments_overlap_exactly_where_their_meeting_is_a_run`,
+`…::an_end_in_the_gap_leaves_no_overlap_undecided`,
+`…::a_pair_the_table_refuses_can_still_not_overlap`,
+`…::a_box_and_its_members_read_one_overlap`,
+`…::a_box_that_holds_a_run_and_a_crossing_reads_undecided`,
+`…::an_overlaps_reading_logs_its_escalation_and_no_verdict`,
+`census::shallow_runs::an_undecided_edge_leaves_the_line_held_by_another`, and
+`a_doubled_line_does_not_revert::a_brick_balanced_on_an_edge_at_a_shallow_angle_is_refused_its_revert`.
+
+The pair that builds in one order alone has a row of its own:
+`a-union-of-two-stacked-prisms-builds-in-one-order-and-refuses-the-pierce-in-the-other`.

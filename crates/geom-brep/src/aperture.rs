@@ -4,14 +4,14 @@
 //!
 //! A section divides by `sin α` or by `cos α`, so each is decided
 //! before any pose is read, as the length it is across that extent. A
-//! cone holds its convention exactly from its mint ([`HalfAngle`]), so
-//! the sine and cosine of the angle it states are positive, and an
-//! enclosure of either has a positive upper end, though it may reach
-//! below zero. What is decided is whether either is zero *at the
-//! tolerance*: the cone is then a line or a plane to that reader, and a
-//! tighter band may part it.
+//! cone holds its convention exactly from its mint ([`ConeSlope`]): every
+//! slope it holds has a positive sine `k/√(1 + k²)` and a positive cosine
+//! `1/√(1 + k²)`, so an enclosure of either has a positive upper end,
+//! though the sine's may reach below zero. What is decided is whether either
+//! is zero *at the tolerance*: the cone is then a line or a plane to that
+//! reader, and a tighter band may part it.
 
-use geom::HalfAngle;
+use geom::ConeSlope;
 use geom_core::decision::{Decision, Escalation};
 use geom_core::k_stats::{Magnitude, decide_magnitude};
 use geom_core::{Band, Decide, Lever, Margin};
@@ -36,11 +36,11 @@ pub(crate) enum ApertureRefusal<D> {
 /// positive.
 pub(crate) fn decided_open<D: Decision, T: Decide>(
     [sine, cosine]: [D; 2],
-    half_angle: HalfAngle<T>,
+    slope: ConeSlope<T>,
     lever: Lever<T>,
     band: Band,
 ) -> Result<(T, T), ApertureRefusal<D>> {
-    let (sin, cos) = half_angle.sin_cos();
+    let (sin, cos) = slope.sin_cos();
     for (decision, value, what) in [
         (
             sine,
@@ -67,18 +67,19 @@ pub(crate) fn decided_open<D: Decision, T: Decide>(
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod half_angle_rows {
-    use geom::HalfAngle;
+mod slope_sign_rows {
+    use geom::ConeSlope;
+    use geom::surfaces::cone_slope::FLAT;
     use geom_core::k_stats::decide;
     use geom_core::test_support::fixture_lever;
     use geom_core::{Band, Decide, Dual64, Interval, Lever, Margin, Real as _, Sign};
 
     use crate::intersect::SectionPoseRead::{PlaneConeCos, PlaneConeSin};
 
-    /// Neither clause of a held half-angle decides negative at `lever`.
-    fn never_negative<T: Decide>(angle: T, lever: Lever<T>, band: Band, at: &str) {
-        let Ok(held) = HalfAngle::new(angle) else {
-            panic!("{at} is a half-angle");
+    /// Neither clause of a held slope decides negative at `lever`.
+    fn never_negative<T: Decide>(slope: T, lever: Lever<T>, band: Band, at: &str) {
+        let Ok(held) = ConeSlope::new(slope) else {
+            panic!("{at} is a slope");
         };
         let (sin, cos) = held.sin_cos();
         for (name, value) in [(PlaneConeSin, sin), (PlaneConeCos, cos)] {
@@ -87,24 +88,23 @@ mod half_angle_rows {
         }
     }
 
-    /// **Neither the sine nor the cosine of a half-angle the mint holds
-    /// decides negative**, at any scalar, over an arm of any length: the
+    /// **Neither the sine nor the cosine of a slope the mint holds decides
+    /// negative**, at any scalar, over an arm of any length: the
     /// premise [`super::decided_open`] has no refusal for. An enclosure
-    /// is held where some point of it is a half-angle, however far past
-    /// an end it reaches, and that point's sine and cosine keep its upper
+    /// is held where some point of it is a slope, however far past an
+    /// end it reaches, and that point's sine and cosine keep its upper
     /// ends positive.
     ///
     /// Mutant: a mint that holds an enclosure wholly outside the range
-    /// (`[−1, −0.5]`, or `[2, 3]`).
+    /// (`[−1, −0.5]`, which reads a negative sine).
     #[test]
-    fn no_clause_of_a_held_half_angle_decides_negative() {
-        let right = core::f64::consts::FRAC_PI_2;
-        let below = right.next_down();
+    fn no_clause_of_a_held_slope_decides_negative() {
+        let below = FLAT.next_down();
         let least = f64::from_bits(1);
         for eps in [1.37e-12, 1e-9, 1e-6] {
             let band = Band::new(eps, 10.0 * eps).unwrap();
             for arm in [0.0, least, 1e-9, 1.0, 1e9] {
-                for x in [least, f64::MIN_POSITIVE, 1e-9, 0.5, right - 1e-9, below] {
+                for x in [least, f64::MIN_POSITIVE, 1e-9, 0.5, 1e9, below] {
                     let at = format!("{x:e} over {arm:e}");
                     never_negative(x, fixture_lever(arm), band, &at);
                     never_negative(
@@ -122,18 +122,8 @@ mod half_angle_rows {
                         );
                     }
                 }
-                for lo in [-1e9, -3.0, -right, -1.0, -least, 0.0, 0.5, below] {
-                    for hi in [
-                        least,
-                        1e-9,
-                        0.75,
-                        below,
-                        right,
-                        right.next_up(),
-                        2.0,
-                        3.5,
-                        1e9,
-                    ] {
+                for lo in [-1e300, -1e9, -1.0, -least, 0.0, 0.5, below] {
+                    for hi in [least, 1e-9, 0.75, 2.0, 1e9, below, FLAT, f64::MAX] {
                         if lo <= hi {
                             never_negative(
                                 Interval::from_bounds(lo, hi),

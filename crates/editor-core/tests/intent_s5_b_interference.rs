@@ -42,6 +42,7 @@ fn block(doc: ProfileDoc, (cx, cy): (f64, f64), h: f64, height: f64) -> (Profile
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -185,6 +186,7 @@ fn a_bar_through_a_plate_with_no_vertex_inside_is_one_finding() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.2),
+            slide: editor_core::straight(),
         },
     );
     let (doc, p) = place(doc, plate);
@@ -381,6 +383,7 @@ fn an_assertion_on_one_lug_leaves_the_second_lug_loud() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, pin) = block(doc, (0.75, 0.0), 0.3, 0.5);
@@ -447,6 +450,7 @@ fn an_overlap_with_a_sunk_flange_stays_loud() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     );
     let (doc, p) = place(doc, a);
@@ -544,6 +548,7 @@ fn bore_pin_and_holes(
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(h),
+                slide: editor_core::straight(),
             },
         )
     };
@@ -641,6 +646,7 @@ fn a_blind_bore_pin_is_not_quieted_by_the_bores_gap() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(h),
+                slide: editor_core::straight(),
             },
         )
     };
@@ -817,20 +823,19 @@ fn an_undecided_pair_beside_the_press_fit_keeps_it_loud() {
     );
 }
 
-/// **(B) A touch between an interfering pair keeps its finding loud**
+/// **(B) A touch between an interfering pair is a finding of its own**
 /// (D1 (iii), D10). `b` is a C wrapped around the unit block `a` clear
 /// of it but at two places: a tab whose −x wall sits 0.05 inside `a`'s
 /// +x wall (the slab overlap), and a foot resting flush on `a`'s −x
-/// wall, its face strictly inside that wall. The census records nothing
-/// for a pair it decided interfere (`topo::record_at_rest`), so the
-/// foot's touches ride the finding as evidence, and the holding
-/// `Gap ≤ −0.01` over the tab, which bounds the overlap, does not speak
-/// for them.
+/// wall, its face strictly inside that wall. The census records the foot's
+/// rest beside the overlap (`topo::record_at_rest`), so it is one
+/// `unproven-coincidence` finding, loud, and the holding `Gap ≤ −0.01`
+/// over the tab quiets the overlap and does not speak for the foot.
 ///
-/// Red if a touch between the pair counts as covered by the overlap's
-/// assertion.
+/// Red if the overlap silences the foot's rest, if the overlap's
+/// assertion quiets it, or if it keeps the overlap loud.
 #[test]
-fn a_touch_beside_a_quieted_overlap_keeps_it_loud() {
+fn a_touch_beside_a_quieted_overlap_is_its_own_loud_finding() {
     let doc = ProfileDoc::empty_derived("intent-s5-b-slab-touch", Tol::witness());
     let (doc, a) = block(doc, (0.0, 0.0), 0.5, 1.0);
     let (doc, profile) = on_frame(
@@ -859,6 +864,7 @@ fn a_touch_beside_a_quieted_overlap_keeps_it_loud() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     );
     let (doc, p) = place(doc, a);
@@ -875,17 +881,32 @@ fn a_touch_beside_a_quieted_overlap_keeps_it_loud() {
         panic!("one overlap: {:?}", assembly.interference)
     };
     assert!(
-        finding
+        !finding
             .evidence
             .iter()
-            .any(|e| matches!(e, ValidationError::UnrecordedContact { .. })),
-        "the lump's touches ride the pair's finding: {:?}",
+            .any(|e| topo::census_contact_row(e).is_some()),
+        "the foot's touches are no evidence of the overlap: {:?}",
         finding.evidence
     );
     assert_eq!(
-        finding.quiet, None,
-        "the assertion {assertion:?} bounds the overlap and not the touch"
+        finding.quiet,
+        Some(assertion),
+        "the assertion bounds the overlap, and nothing undecided is beside it"
     );
+    let run = corpus::eval::<f64>(&doc);
+    let report = editor_core::run_checks(
+        &doc,
+        &run,
+        &editor_core::ChecksConfig::default(),
+        &editor_core::Stop::default(),
+        Tol::witness(),
+    )
+    .unwrap_or_else(|e| panic!("the checks run: {e}"));
+    let rests = crate::fixture::rests_said(&report);
+    let [(rest, _)] = rests[..] else {
+        panic!("the foot rests once: {report}")
+    };
+    assert_eq!(rest.quiet, None, "nothing speaks for the foot: {report}");
 }
 
 /// An extrude of the polygon `corners` on its own xy, `height` up.
@@ -902,6 +923,7 @@ fn prism(doc: ProfileDoc, corners: Vec<(f64, f64)>, height: f64) -> (ProfileDoc,
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     )
 }

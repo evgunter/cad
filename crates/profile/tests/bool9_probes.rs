@@ -9,8 +9,8 @@
 
 use geom_core::{Point2, Real, Tol};
 use profile::{
-    ConstructedLoop, Fidelity, LiftOutcome, Open, ProfileLoop, RawLoop, Start, Step, Target,
-    lift_checked, test_support::bulge_loop,
+    ArcData, ConstructedLoop, End, Fidelity, LiftOutcome, Open, ProfileLoop, RawLoop, Start, Step,
+    Target, lift_checked, test_support::bulge_loop,
 };
 
 /// The stadium: two straight sides and two semicircular ends, every
@@ -23,13 +23,23 @@ fn stadium_constructed() -> ConstructedLoop<f64> {
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .tangent_arc_to(Point2::new(2.0, 2.0), t)
+        .arc_to(
+            End {
+                p: Point2::new(2.0, 2.0),
+            },
+            t,
+        )
         .unwrap()
         .tangent()
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .tangent_arc_to(Start.arrives_tangent(), t)
+        .arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            t,
+        )
         .expect("the stadium closes")
         .loop_
 }
@@ -134,7 +144,9 @@ fn the_all_tangent_stadium_lifts_at_the_constructed_seam() {
             assert!(
                 matches!(
                     program.last(),
-                    Some(Step::TangentArcTo(Target::StartArriving))
+                    Some(Step::ArcTo(ArcData::End {
+                        target: Target::StartArriving
+                    }))
                 ),
                 "{program:?}"
             );
@@ -144,10 +156,8 @@ fn the_all_tangent_stadium_lifts_at_the_constructed_seam() {
 }
 
 /// **A tangent joint whose leaving segment closes the loop straight.**
-/// After `.tangent()` the only straight verb is `.line(len)`, which
-/// never closes — so this was a wall. It is not a wall: the straight
-/// leg off a tangent joint IS `continue_to`, which constructs its own
-/// joint and does close.
+/// The lift writes it as `.tangent().line_to(target)`: the first step
+/// constructs the joint and the second closes.
 #[test]
 fn a_tangent_joint_closing_straight_lifts_as_the_continuation() {
     let source = stadium();
@@ -175,8 +185,8 @@ fn a_tangent_joint_closing_straight_lifts_as_the_continuation() {
             assert!(worst_abs < 1e-15, "{worst_abs:e}");
             assert!(
                 matches!(
-                    program.last(),
-                    Some(Step::ContinueTo(Target::StartArriving))
+                    program.as_slice(),
+                    [.., Step::Tangent, Step::LineTo(Target::StartArriving)]
                 ),
                 "{program:?}"
             );
@@ -190,9 +200,8 @@ fn a_tangent_joint_closing_straight_lifts_as_the_continuation() {
 /// its leaving segment is the straight one that closes.
 ///
 /// A triangle with one side subdivided at a genuinely collinear vertex,
-/// a tangent joint by its carriers. `.tangent()` then had nowhere to go
-/// (`.line(len)` never closes); `continue_to(Start)` closes it, and the
-/// seam itself is sharp, so the target is the plain `Start`.
+/// a tangent joint by its carriers. `.tangent().line_to(Start)` closes
+/// it, and the seam itself is sharp, so the target is the plain `Start`.
 #[test]
 fn a_tangent_joint_closing_straight_lifts_beside_a_sharp_seam() {
     let loop_: ProfileLoop<f64> = <ProfileLoop<f64> as RawLoop<f64>>::polygon([
@@ -212,7 +221,10 @@ fn a_tangent_joint_closing_straight_lifts_beside_a_sharp_seam() {
             assert_eq!(rotation, 0, "joint 0 is sharp and is the seam");
             assert_eq!(fidelity, Fidelity::BitIdentical);
             assert!(
-                matches!(program.last(), Some(Step::ContinueTo(Target::Start))),
+                matches!(
+                    program.as_slice(),
+                    [.., Step::Tangent, Step::LineTo(Target::Start)]
+                ),
                 "{program:?}"
             );
         }

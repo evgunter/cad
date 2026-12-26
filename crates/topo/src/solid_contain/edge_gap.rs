@@ -7,66 +7,61 @@
 //! approach, the offset of a carrier crossing from a passage, a root's
 //! reach margin) is one of three ([`Reach`]):
 //!
-//! - **past** the band;
-//! - **within** it ([`Gap`]), Zero or in the band's gap;
-//! - **unplaced**: neither. No reading stands for a crossing, so the ray is
-//!   set aside where the edge could be met ([`set_aside`]).
+//! - **past** the band, at every member;
+//! - **within** it ([`Gap`]), at every member, wherever in it each lies;
+//! - **unplaced**: anything else. An enclosure across the band's edge
+//!   holds members that pass the edge and members that meet it, and a
+//!   poisoned margin says nothing. No reading stands for a crossing, so
+//!   the ray is set aside where the edge could be met ([`set_aside`]).
 //!
-//! A distance known by a lower and an upper bound is read by one function
-//! over both ([`Reach::between`], which states the rule).
-//!
-//! **Which escalation is in the band** is the classifier's word, read
-//! here and nowhere else in the ray's edge arms
-//! ([`crate::validate::in_band`]): a point margin is (at `f64` the
-//! classifier escalates only inside the sliver), an enclosure is where
-//! the classifier flagged it a terminal sliver (it set the flag on an
-//! enclosure wholly inside the sliver; the bounds are not read again
-//! here), and a poisoned margin is not.
+//! **Which it is** is one decision, asked as that question
+//! ([`geom_core::k_stats::decide_past`]). A distance known by a lower and
+//! an upper bound asks it of the two together
+//! ([`geom_core::k_stats::decide_past_between`], which states the rule), and
+//! one known by an upper bound alone is met or unplaced
+//! ([`Reach::under`]).
 //!
 //! **What the types hold.** A [`Gap`] has no constructor outside this
-//! file: an arm gets one only from [`Reach`], or for a point its carrier
-//! read as on it ([`Gap::ON_CARRIER`]). So an arm cannot write an edge met of
-//! its own. It can still hand [`Reach::of`] one bound as if it were the
-//! distance; no type here forbids that, and the rows that go red under it
-//! are what hold it (`curved_edges::straddle_rows`, `near_parallel_rows`,
-//! `review_rows`, `topo`'s `an_aimed_ray_beside_a_boxed_cylinders_moving_rim`).
+//! file: an arm gets one only as this file's sorting of that decision
+//! ([`Reach`]), whose answer the deciding door alone makes, or for a point
+//! its carrier read as on it ([`Gap::ON_CARRIER`]). So an arm cannot write
+//! an edge met of its own. It can still hand [`Reach::of`] one bound as if
+//! it were the distance; no type here forbids that, and the rows that go
+//! red under it are what hold it (`curved_edges::straddle_rows`,
+//! `near_parallel_rows`, `review_rows`, `topo`'s
+//! `an_aimed_ray_beside_a_boxed_cylinders_moving_rim`).
 
-use geom_core::k_stats::Magnitude;
-use geom_core::{Band, Decide, Decided, Indeterminate, Sign};
+use geom_core::SizedPass;
+use geom_core::k_stats::{BandSide, InBandSign, OneSided, one_sided};
+use geom_core::{Band, Decide, Held, Indeterminate, Margin, Sign};
 
 use super::{Mark, PointInSolidError, RayRows};
 use crate::entity::FaceKey;
 use crate::ray_walk::RayFault;
 
-/// How far the ray passes an edge it meets, as a wedge's mark reads it:
-/// decided Zero, or in the band's gap.
-#[derive(Clone, Copy)]
-pub(super) struct Gap(Within);
-
-#[derive(Clone, Copy)]
-enum Within {
-    Zero,
-    InBand(Indeterminate),
-}
+/// How far the ray passes an edge it meets: within the band. Its sign is
+/// what a wedge's mark reads; `None` where the carrier read the point as
+/// on it.
+#[derive(Clone)]
+pub(super) struct Gap(Option<InBandSign>);
 
 impl Gap {
     /// The mark two met edges of one face read: a wedge where either gap
     /// is in band, else a graze.
-    pub(super) const fn mark(self, other: Self) -> Mark {
-        match (self.0, other.0) {
-            (Within::InBand(gap), _) | (Within::Zero, Within::InBand(gap)) => {
-                Mark::SetAside(crate::side_reader::MarkKind::Wedge, gap)
-            }
-            (Within::Zero, Within::Zero) => Mark::Graze,
-        }
+    pub(super) fn mark(&self, other: &Self) -> Mark {
+        [self, other]
+            .into_iter()
+            .filter_map(|gap| gap.0.clone())
+            .find(|sign| !sign.is_zero())
+            .map_or(Mark::Graze, Mark::Wedge)
     }
 
     /// The gap of a point its carrier's reading decided on it.
-    pub(super) const ON_CARRIER: Self = Self(Within::Zero);
+    pub(super) const ON_CARRIER: Self = Self(None);
 
     /// Whether the gap is decided Zero.
-    pub(super) const fn is_zero(self) -> bool {
-        matches!(self.0, Within::Zero)
+    pub(super) fn is_zero(&self) -> bool {
+        self.0.as_ref().is_none_or(InBandSign::is_zero)
     }
 }
 
@@ -81,61 +76,43 @@ pub(super) enum Reach {
 }
 
 impl Reach {
-    /// The reach a magnitude's decision states.
-    pub(super) fn of(read: Result<Magnitude, Indeterminate>) -> Self {
+    /// The reach a length's decision states.
+    pub(super) fn of(read: Result<BandSide, Indeterminate>) -> Self {
         match read {
-            Ok(Magnitude::Positive) => Self::Past,
-            Ok(Magnitude::Zero) => Self::Within(Gap(Within::Zero)),
-            Err(diag) => Self::escalated(diag),
+            Ok(BandSide::Past) => Self::Past,
+            Ok(BandSide::Within(sign)) => Self::Within(Gap(Some(sign))),
+            Err(diag) => Self::Unplaced(diag),
         }
     }
 
-    /// **A distance known only by its bounds, `lower` read and `upper` to
-    /// read, against the band**: the one statement of the rule, for a line
-    /// edge's enclosed gap and a curved edge's two bounds alike.
-    ///
-    /// - A lower bound past the band shows the edge passed, and shows
-    ///   nothing else: not past it, it does not say how near the edge is.
-    /// - An upper bound within the band shows the edge met, and shows
-    ///   nothing else: past it, it does not say how far.
-    /// - Otherwise the distance is unplaced, on the upper bound's escalation
-    ///   where it has one that is not in the band, else on the lower's, or
-    ///   where both are decided on their `straddle` of the band.
-    ///
-    /// So over a box the edge is passed where the lower bound is past the
-    /// band at every member, and met where the upper is within it at every
-    /// one.
-    ///
-    /// The census reads the same enclosure by `census::enclosure_reading`,
-    /// which this cannot be built on: an upper bound in the band's gap is
-    /// undecided there, since it asks whether two edges are at most ε apart,
-    /// and met here, and its refusal does not say which bound refused.
-    pub(super) fn between(
-        lower: Result<Decided, Indeterminate>,
-        upper: impl FnOnce() -> Result<Decided, Indeterminate>,
-        straddle: impl FnOnce(Decided, Decided) -> Indeterminate,
+    /// **A line edge's distance from its enclosure `[near, far]`**: passed
+    /// on the near end, met on the far one
+    /// ([`geom_core::k_stats::decide_past_between`]), one decision under the
+    /// edge's row.
+    pub(super) fn of_line<N: geom_core::decision::Names, T: Decide>(
+        [near, far]: [T; 2],
+        rows: RayRows<N>,
+        band: Band,
     ) -> Self {
-        if lower.is_ok_and(|lower| lower.sign == Sign::Positive) {
-            return Self::Past;
-        }
-        match upper() {
-            Ok(upper) if upper.sign == Sign::Positive => Self::Unplaced(match lower {
-                Ok(lower) => straddle(lower, upper),
-                Err(refused) => refused,
-            }),
-            Ok(_) => Self::Within(Gap(Within::Zero)),
-            Err(diag) => Self::escalated(diag),
-        }
+        let far = Margin::held(Held::bound_read(far)).upper_bound();
+        let near = near.without_tangent();
+        let read = geom_core::k_stats::decide_past_between(rows.edge(), near, far, band);
+        Self::of(read.map_err(N::erase))
     }
 
-    /// The one sorting of an escalation: within the band where the
-    /// classifier says it lies in it, unplaced otherwise.
-    fn escalated(diag: Indeterminate) -> Self {
-        if crate::validate::in_band(&diag) {
-            Self::Within(Gap(Within::InBand(diag)))
-        } else {
-            Self::Unplaced(diag)
-        }
+    /// **A distance known by an upper bound alone**: met, or unplaced, and
+    /// never passed.
+    pub(super) fn under<N: geom_core::decision::Names, T: Decide>(
+        name: N,
+        upper: T,
+        band: Band,
+    ) -> Self {
+        let read = geom_core::k_stats::decide_past(
+            name,
+            Margin::held(Held::bound_read(upper)).upper_bound(),
+            band,
+        );
+        Self::of(read.map_err(N::erase))
     }
 
     /// Whether the distance is read within the band.
@@ -155,10 +132,8 @@ impl Reach {
 pub(super) fn shown(read: Result<Sign, Indeterminate>) -> Result<bool, Indeterminate> {
     match read {
         Ok(sign) => Ok(sign != Sign::Positive),
-        Err(diag) => match Reach::escalated(diag) {
-            Reach::Unplaced(diag) => Err(diag),
-            Reach::Past | Reach::Within(_) => Ok(false),
-        },
+        Err(diag) if crate::validate::in_band(&diag) => Ok(false),
+        Err(diag) => Err(diag),
     }
 }
 
@@ -174,7 +149,7 @@ pub(super) fn set_aside(face: FaceKey, diag: Indeterminate) -> RayFault<PointInS
 }
 
 /// Where a passage of the ray lies against its start ([`start`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub(super) enum Start {
     /// Wholly behind it, decided: the ray is nearest the edge at its
     /// start, which lies clear of both the edge's faces (point
@@ -188,37 +163,64 @@ pub(super) enum Start {
     /// mark along the passage could lie behind the start and be dropped, or
     /// past where the count turns.
     Straddles,
-    /// Not decided behind at either end.
-    Ahead,
+    /// Not decided behind at either end, and how far its near end lies past
+    /// the start.
+    Ahead(OneSided),
 }
 
 /// **Where the passage spanning `(lo, hi)` along `ray` lies against the
-/// ray's start**: the one statement of the rule for every edge arm.
+/// ray's start** ([`behind`]).
 pub(super) fn start<N: geom_core::decision::Names, T: Decide>(
     ray: &geom::Ray<T>,
     (lo, hi): (T, T),
     rows: RayRows<N>,
     band: Band,
 ) -> Start {
-    let behind = |s: T| {
-        ray.ahead(s, rows.advance(), band)
-            .is_ok_and(|s| s == Sign::Negative)
-    };
-    if behind(hi) {
-        Start::Behind
-    } else if behind(lo) {
+    let far = behind(ray, hi, rows, band);
+    if far.prunes(SizedPass::Negative).is_some() {
+        return Start::Behind;
+    }
+    let near = behind(ray, lo, rows, band);
+    // No proof is given that a box whose near end is not shown behind reads as
+    // the members that end their ray here. No ray was seen to answer over a box
+    // where a member's ended here, and no member to refuse:
+    // `a_start_about_an_edges_passage_reads_over_a_box_as_its_members_do`,
+    // `a_ray_that_a_straddling_start_ends_is_no_answer_over_the_box`.
+    if near.prunes(SizedPass::Negative).is_some() {
         Start::Straddles
     } else {
-        Start::Ahead
+        Start::Ahead(near)
     }
+}
+
+/// **How far advance `at` lies past `ray`'s start**, shown negative where
+/// it is behind it: the one reading of "behind the start", for an edge's
+/// passage and for a place that waits ([`super::Waiting`]). What is not
+/// shown behind is read as ahead, and a crossing or a mark there is decided
+/// ahead before it counts.
+pub(super) fn behind<N: geom_core::decision::Names, T: Decide>(
+    ray: &geom::Ray<T>,
+    at: T,
+    rows: RayRows<N>,
+    band: Band,
+) -> OneSided {
+    one_sided(
+        rows.advance(),
+        Margin::of(ray.past_start(at)),
+        band,
+        "a proof, but at a passage's near end (`start`): what is not shown behind the start is read \
+         as ahead of it, where a crossing is decided ahead before it counts and a place that waits \
+         rests on this",
+    )
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod rows {
     use super::{Reach, shown};
-    use geom_core::k_stats::Magnitude;
-    use geom_core::{Band, Indeterminate, MarginDiag, Sign};
+    use geom_core::k_stats::decide_past;
+    use geom_core::test_support::StandIn;
+    use geom_core::{Band, Indeterminate, Interval, Margin, MarginDiag, Sign};
 
     const ZERO: f64 = 1e-9;
 
@@ -231,43 +233,125 @@ mod rows {
         }
     }
 
-    /// **Only an escalation the classifier placed in the band is a gap
-    /// in band.** A point margin in the sliver is within the band, and
-    /// so is an enclosure the classifier flagged a terminal sliver. The
-    /// same enclosure without the flag is unplaced: the door reads the
-    /// classifier's flag, never the bounds. An enclosure from on the
-    /// edge to far past it (a box some of whose members meet the edge
-    /// and others pass it), one from inside the zero band to past the
-    /// escalation (a carrier's straddle) and a poisoned margin are
-    /// unplaced. Red under `Reach::escalated` sorting every escalation
-    /// within the band, where all four are within.
+    /// **A length is a gap wherever in the band it lies, and unplaced
+    /// where its members lie on both sides of the band's edge.** An
+    /// enclosure from inside the zero band to short of the escalation is
+    /// within, though its sign is open; one wholly in the sliver band is,
+    /// and no Zero. An enclosure that reaches the escalation, and a
+    /// poisoned length, are unplaced. Red where the gap is asked for its
+    /// sign (0.5 ε to 9 ε is unplaced).
     #[test]
-    fn an_escalation_reaching_past_the_band_is_unplaced() {
-        let sort = |margin, flag| Reach::of(Err(escalation(margin, flag)));
-        assert!(matches!(Reach::of(Ok(Magnitude::Zero)), Reach::Within(gap) if gap.is_zero()));
-        assert!(matches!(Reach::of(Ok(Magnitude::Positive)), Reach::Past));
-        let sliver = sort(MarginDiag::value(5.0 * ZERO), false);
-        assert!(
-            matches!(sliver, Reach::Within(gap) if !gap.is_zero()),
-            "a point margin in the sliver"
-        );
-        let inside = MarginDiag::enclosure(2.0 * ZERO, 5.0 * ZERO);
-        assert!(sort(inside, true).within(), "flagged a terminal sliver");
-        for (what, margin) in [
-            ("the same bounds, not flagged", inside),
-            (
-                "a box from on the edge to far past it",
-                MarginDiag::enclosure(0.0, 0.4),
-            ),
-            (
-                "a straddle's bracket",
-                MarginDiag::enclosure(0.6 * ZERO, 20.0 * ZERO),
-            ),
-            ("a poisoned margin", MarginDiag::INVALID),
+    fn a_length_across_the_bands_edge_is_unplaced() {
+        let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+        let sort = |lo: f64, hi: f64| {
+            Reach::of(
+                decide_past(
+                    StandIn::Reading,
+                    Margin::of(Interval::from_bounds(lo * ZERO, hi * ZERO)),
+                    band,
+                )
+                .map_err(geom_core::Escalation::erased),
+            )
+        };
+        for (lo, hi, zero) in [(0.0, 1.0, true), (0.5, 9.0, false), (2.0, 5.0, false)] {
+            let met = sort(lo, hi);
+            assert!(
+                matches!(met, Reach::Within(gap) if gap.is_zero() == zero),
+                "{lo} to {hi}"
+            );
+        }
+        assert!(matches!(sort(10.0, 20.0), Reach::Past));
+        for (lo, hi) in [(0.6, 20.0), (5.0, 10.0), (0.0, f64::INFINITY)] {
+            assert!(matches!(sort(lo, hi), Reach::Unplaced(_)), "{lo} to {hi}");
+        }
+        let poisoned = decide_past(StandIn::Reading, Margin::of(f64::NAN), band);
+        assert!(matches!(
+            Reach::of(poisoned.map_err(geom_core::Escalation::erased)),
+            Reach::Unplaced(_)
+        ));
+    }
+
+    /// **A wedge leaves its gap's sign on the record only where the ray
+    /// stops on it**: marking one leaves nothing, and the count that
+    /// reaches the mark reads the wedge with the escalation the gap's sign
+    /// ends in, logged once. Two edges on the ray are a graze. Red where
+    /// the mark is made with an escalation already logged.
+    #[test]
+    fn a_wedge_is_on_the_record_only_where_the_ray_stops_on_it() {
+        use crate::side_reader::MarkKind;
+        use geom_core::k_stats::Bracket;
+        let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+        let gap = |k: f64| {
+            let read = decide_past(StandIn::Reading, Margin::of(k * ZERO), band);
+            let Reach::Within(gap) = Reach::of(read.map_err(geom_core::Escalation::erased)) else {
+                panic!("{k} ε is within the band")
+            };
+            gap
+        };
+        let frame = Bracket::open();
+        let wedge = gap(0.5).mark(&gap(5.0));
+        assert!(matches!(gap(0.0).mark(&gap(0.5)), super::Mark::Graze));
+        assert!(frame.finish().escalations.is_empty(), "marked, not reached");
+
+        let faces = [crate::entity::FaceKey::default(); 2];
+        let hit = crate::solid_contain::RayHit::marked(faces, 1.0_f64, wedge);
+        let frame = Bracket::open();
+        let read = crate::solid_contain::RayHit::unread(&[&hit], |kind, _, diag| (kind, diag));
+        let logged = frame.finish().escalations;
+        let crate::ray_walk::RayFault::InBand((MarkKind::Wedge, diag)) = read else {
+            panic!("a wedge reads in band");
+        };
+        assert_eq!(logged.iter().map(|e| e.source).collect::<Vec<_>>(), [diag]);
+        assert_eq!(diag.margin, MarginDiag::value(5.0 * ZERO));
+    }
+
+    /// **A crossing is near a passage where it lies within the band of it
+    /// at every member**, wherever in the band, and the reading leaves
+    /// nothing undecided. A box across the band's edge is not near it: at
+    /// some member the edge does not stand for the crossing. Red where the
+    /// offset is asked for its sign (0.5 ε to 9 ε is not near), and where a
+    /// straddle of the band's edge is read as near.
+    #[test]
+    fn a_crossing_is_near_a_passage_only_within_the_band_at_every_member() {
+        use geom_core::k_stats::Bracket;
+        let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+        for (lo, hi, near, open) in [
+            (0.0, 0.0, true, 0),
+            (0.5, 9.0, true, 0),
+            (2.0, 5.0, true, 0),
+            (5.0, 15.0, false, 1),
+            (12.0, 15.0, false, 0),
         ] {
-            let reach = sort(margin, false);
-            assert!(matches!(reach, Reach::Unplaced(_)), "{what}");
-            assert!(!reach.within(), "{what}");
+            let off = Interval::from_bounds(lo * ZERO, hi * ZERO);
+            let frame = Bracket::open();
+            let got = crate::solid_contain::near_passage(off, band, crate::rows::AIMED_RAY);
+            assert_eq!(
+                (got, frame.finish().escalations.len()),
+                (near, open),
+                "{lo} ε to {hi} ε"
+            );
+        }
+    }
+
+    /// **A distance known by an upper bound alone is met under one within
+    /// the band, and by nothing else**: under one past the band, or across
+    /// its edge, it is unplaced, over all that the bound allows.
+    #[test]
+    fn a_distance_under_a_bound_is_met_only_within_the_band() {
+        let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+        let under = |lo: f64, hi: f64| {
+            let upper = Interval::from_bounds(lo * ZERO, hi * ZERO);
+            match Reach::under(StandIn::Reading, upper, band) {
+                Reach::Past => panic!("an upper bound shows nothing passed"),
+                Reach::Within(gap) => Ok(gap.is_zero()),
+                Reach::Unplaced(diag) => Err((diag.margin, diag.terminal_sliver)),
+            }
+        };
+        assert_eq!(under(0.0, 1.0), Ok(true));
+        assert_eq!(under(0.5, 9.0), Ok(false));
+        for lo in [5.0, 80.0] {
+            let open = MarginDiag::enclosure(0.0, 80.0 * ZERO);
+            assert_eq!(under(lo, 80.0), Err((open, false)), "{lo} ε to 80 ε");
         }
     }
 
@@ -293,9 +377,9 @@ mod rows {
 
     /// **A signed margin shows its claim on Negative or Zero alone**:
     /// Positive and an escalation in the band show nothing, and an
-    /// escalation past the band's edge is unplaced. Red under
-    /// `Reach::escalated` sorting every escalation within the band (the
-    /// last reads "not shown" where it refuses).
+    /// escalation past the band's edge is unplaced. Red where every
+    /// escalation is sorted within the band (the last reads "not shown"
+    /// where it refuses).
     #[test]
     fn a_signed_margin_is_shown_not_shown_or_unplaced() {
         assert_eq!(shown(Ok(Sign::Negative)), Ok(true));

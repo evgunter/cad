@@ -2,8 +2,9 @@
 id: a-heads-station-on-a-spline-of-many-cells-meters-every-placement-over-a-share-of-the-chart
 kind: issue
 title: A head's station on a spline of many cells costs 30 ms, since each placement in the trim meters its window over a share of the chart
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P1
 cost: M
 ---
@@ -75,3 +76,33 @@ takes 4.8 s and the pinned square 0.5 s with the rest ask on.
 
 The first table's cost is what is left: a placement in the chart still meters
 a window over a share of it.
+
+## Closed: a station reads the cells beside it (2026-12-24)
+
+`Trim::window_side` (`crates/topo/src/spline_trim.rs`) tries a query's windows
+from the narrowest up and takes the first whose way out is past the band, which
+is all that a window has to be. The widest one was tried first before, and
+nearly always taken. The gap of two loops still takes the widest of the same
+windows (`Trim::meter_about`, `crates/topo/src/spline_trim/loops.rs`), since the
+window's way out caps the gap that it can show.
+
+A narrow window often ends at a knot but for rounding. The part of the next cell
+that it then cuts an ulp wide is read over a thousandth of the window
+(`Rect::held_wide`): its own control points' differences are rounding.
+
+On the flat net of 200 rows (opt level 1, one 4-core box):
+
+| | before | now |
+|---|---|---|
+| one station in the chart | 2.2 ms | 0.3 ms |
+| cells read by a head's stations, from inside | 52 | 4 |
+
+A head there places two stations now, so all of it takes 0.1 s with either. What
+is left of a station is the chart's cells and the trim, built for each. On the
+tour (2,320 stations, 2,318 of them on the teapot's vessel) every station is
+placed alike by both orders, in 0.39 s and 0.70 s.
+
+**No body of the tour paid this row's price**: the lily, whose nets have 22
+cells, places two stations, 0.8 ms each before. The stations that two faces' distance
+places in space are another matter:
+`a-bracket-against-the-band-places-stations-far-past-it-by-their-points-in-space`.

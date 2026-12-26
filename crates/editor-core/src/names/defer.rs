@@ -47,7 +47,7 @@ use std::collections::BTreeMap;
 use super::emit::NamingError;
 use super::role::NameRef;
 use super::table::{
-    Candidate, DuplicateName, EntityKey, EntityRef, Entry, NameTable, SeatingRefusal,
+    Candidate, DuplicateName, EntityKey, EntityRef, Entry, Fate, NameTable, SeatingRefusal,
 };
 use crate::node::RecipeNodeId;
 
@@ -112,6 +112,49 @@ pub(super) fn upstream_name(
         tied,
         candidate,
     })
+}
+
+/// **How a row's name stands to a tie upstream**, which decides the route
+/// it is written by ([`put`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Lineage {
+    /// From no tie: written strict, so a second row under the name is a
+    /// typed `Duplicate`.
+    Strict,
+    /// A name the op mints over a tied one (B1): its candidates are
+    /// numbered afresh.
+    Tied,
+    /// The operand's own name, passed on (N1): the entity keeps the
+    /// candidate its operand row gave it (N4).
+    Carried(Candidate),
+}
+
+impl Lineage {
+    /// Of a name MINTED over a parent that is tied where `tied`.
+    pub(super) fn minted(tied: bool) -> Self {
+        if tied { Self::Tied } else { Self::Strict }
+    }
+
+    /// Whether the name comes down from a tie.
+    pub(super) fn tied(self) -> bool {
+        self == Self::Tied || matches!(self, Self::Carried(Candidate::Of(_)))
+    }
+}
+
+impl From<bool> for Lineage {
+    fn from(tied: bool) -> Self {
+        Self::minted(tied)
+    }
+}
+
+impl Upstream {
+    /// Its name passed on as it is.
+    pub(super) fn passed(&self) -> Lineage {
+        match self.candidate {
+            Candidate::Only => Lineage::Strict,
+            of @ Candidate::Of(_) => Lineage::Carried(of),
+        }
+    }
 }
 
 /// A deferred row: the entity, and the candidate it CARRIES, or `None`
@@ -298,13 +341,13 @@ pub(super) fn mint_into(
 pub(super) fn mint_candidates(
     t: &mut NameTable,
     tie: &mut TieRows,
-    from_tie: bool,
+    lineage: impl Into<Lineage>,
     name: impl Into<NameRef>,
     ents: Vec<EntityRef>,
 ) -> Result<(), SeatingRefusal> {
     let name = name.into();
     match ents.as_slice() {
-        [one] => put(t, tie, from_tie, name, *one),
+        [one] => put(t, tie, lineage, name, *one),
         _ => {
             for e in ents {
                 tie.push(name.clone(), e);
@@ -319,17 +362,47 @@ pub(super) fn mint_candidates(
 pub(super) fn put(
     t: &mut NameTable,
     tie: &mut TieRows,
-    from_tie: bool,
+    lineage: impl Into<Lineage>,
     name: impl Into<NameRef>,
     e: EntityRef,
 ) -> Result<(), SeatingRefusal> {
     let name = name.into();
-    if from_tie {
-        tie.push(name, e);
-        Ok(())
-    } else {
-        t.insert_ref(name, e)
+    match lineage.into() {
+        Lineage::Tied => {
+            tie.push(name, e);
+            Ok(())
+        }
+        Lineage::Carried(candidate) => tie.carry_as(name, candidate, e),
+        Lineage::Strict => t.insert_ref(name, e),
     }
+}
+
+/// **The rows an op writes under one name, each by its own lineage**:
+/// where every one is the operand's own name passed on, each is carried
+/// as the candidate it was (N4); otherwise they are candidates of one
+/// name the op mints ([`mint_candidates`]).
+///
+/// # Errors
+///
+/// [`SeatingRefusal`], as [`put`]'s.
+pub(super) fn mint_rows(
+    t: &mut NameTable,
+    tie: &mut TieRows,
+    name: NameRef,
+    rows: Vec<(Lineage, EntityRef)>,
+) -> Result<(), SeatingRefusal> {
+    if rows.iter().all(|(l, _)| matches!(l, Lineage::Carried(_))) {
+        for (lineage, e) in rows {
+            put(t, tie, lineage, name.clone(), e)?;
+        }
+        return Ok(());
+    }
+    let lineage = match rows.as_slice() {
+        [(one, _)] => *one,
+        _ => Lineage::minted(rows.iter().any(|(l, _)| l.tied())),
+    };
+    let ents = rows.into_iter().map(|(_, e)| e).collect();
+    mint_candidates(t, tie, lineage, name, ents)
 }
 
 /// **The gather's carry**: several source tables re-keyed onto ONE
@@ -370,7 +443,12 @@ pub(super) fn put(
 /// `self` because the gather narrows once, after the last source, and
 /// a second flush would have nothing correct to mean.
 #[derive(Default)]
-pub(crate) struct CarriedRows(TieRows);
+pub(crate) struct CarriedRows {
+    rows: TieRows,
+    /// What is left of each source's shortened edges, over the aggregate:
+    /// the records of a table with no row.
+    left: NameTable,
+}
 
 impl CarriedRows {
     /// Carries one source body's rows: `from`'s candidates whose
@@ -392,9 +470,17 @@ impl CarriedRows {
             for (candidate, e) in row.pairs().filter(|(_, e)| e.body == ix) {
                 let Some(key) = map(e.key) else { continue };
                 let moved = EntityRef { body: 0, key };
-                self.0.carry_as(name.clone(), candidate, moved)?;
+                self.rows.carry_as(name.clone(), candidate, moved)?;
             }
         }
+        self.left.carry_left(from, NameRef::clone, |e| {
+            if e.body != ix {
+                return Fate::Elsewhere;
+            }
+            map(e.key).map_or(Fate::Unfollowed, |key| {
+                Fate::Here(EntityRef { body: 0, key })
+            })
+        });
         Ok(())
     }
 
@@ -410,7 +496,9 @@ impl CarriedRows {
     /// refused every repeated pair, and the graft mints a distinct
     /// entity per source entity.
     pub(crate) fn finish(mut self, into: &mut NameTable) -> Result<(), SeatingRefusal> {
-        self.0.flush(into)
+        self.rows.flush(into)?;
+        into.take_left(self.left);
+        Ok(())
     }
 }
 

@@ -94,17 +94,18 @@ pub const SSI_SEED_FLOOR: f64 = 1.0 / 64.0;
 
 /// The cell budget. Exceeding it is a typed refusal, never a silent
 /// truncation of the search.
+// work-bound: cap — the section refuses as `SsiError::CellBudget`
 pub const SSI_MAX_CELLS: usize = 200_000;
 
 /// The cells that the regularity sweep of a spline wall against an implicit
 /// surface reads of one piece ([`sweep_chart_regular`]), and the pieces it
 /// reads of one crease line.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a sweep that spends it hands the pair to the whole reading, which counts
+/// A sweep that spends it hands the pair to the whole reading, which counts
 /// and marches every component where the sweep would have shown that each
 /// reaches a side. So it is a number of its own, and [`SSI_MAX_CELLS`],
 /// which refuses, can move without it.
+// work-bound: construction — the whole reading marches every component in the sweep's place
 pub(crate) const REGULARITY_CELLS: usize = 200_000;
 
 /// **Which lane a receipt came from**, and the rate that lane's
@@ -141,7 +142,7 @@ pub(crate) const REGULARITY_CELLS: usize = 200_000;
 /// Stable rustdoc checks only that a `compile_fail` block fails to
 /// build and not which error it is, which is what the twin is for: a
 /// typo shared by both would redden it. The code was read off `rustc`
-/// at the pinned toolchain (1.97.0).
+/// at `rustc` 1.97.0.
 ///
 /// No `PartialEq`: [`SupSpeed`] has none, by the `Real` surface's rule
 /// that a tagged rate is never compared without `get()`.

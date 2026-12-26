@@ -2,10 +2,11 @@
 id: python-closure-cross-checks-pass-on-a-mesh-with-no-triangles
 kind: issue
 title: The guide's and test_mesh.py's caller-written closure checks pass on a mesh with no triangles
-status: open
+status: dispatched
 priority: P3
 cost: E
 opened: 2026-09-22
+branch: embedsmooth/quick-bindpy
 ---
 
 

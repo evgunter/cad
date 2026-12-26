@@ -20,9 +20,9 @@
 //! Everything else in `topo` comes through whole, so the façade stays
 //! closed over error payloads (`EulerOpError` and its `BadArgument` and
 //! `RechartDoor` included). The tier's modules are shadowed below by
-//! private empty modules: `construction`, every module it re-exports the
-//! tier's vocabulary from, and `movefac`, which holds tier doors and
-//! no public item. An item declared in a module takes precedence over a
+//! private empty modules: `construction`, every public module it
+//! re-exports the tier's vocabulary from, and `movefac`, which holds tier
+//! doors and no public item. An item declared in a module takes precedence over a
 //! glob import of the same name, and a private one does not resolve
 //! from outside. Those modules also hold names the façade does carry:
 //! topo's root re-exports them, so they arrive through the glob all the

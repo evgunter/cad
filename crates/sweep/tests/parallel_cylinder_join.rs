@@ -247,10 +247,11 @@ fn the_walls_join_along_their_carried_rulings() {
         for (op, got, _) in pose.runs() {
             let what = format!("{} | {op}", pose.label);
             let out = got.unwrap_or_else(|e| panic!("{what}: {e:?}"));
-            let Some(body) = out.body() else {
-                continue;
-            };
-            let body = &body.body;
+            // Neither rod holds the other, so no op here is empty.
+            let body = &out
+                .body()
+                .unwrap_or_else(|| panic!("{what}: a body, not empty"))
+                .body;
             let mut rulings = 0;
             for (_, e) in body.edges() {
                 let Some(c) = body.get_curve_geom(e.curve).and_then(|g| g.certified()) else {
@@ -802,10 +803,7 @@ fn a_long_rod_past_the_session_box_is_refused_by_it() {
         far,
         sweep::extrude(
             &profile,
-            sweep::Extrusion::Distance {
-                depth: 2.0 * far,
-                side: sweep::ExtrudeSide::Along,
-            },
+            sweep::Extrusion::straight(2.0 * far, sweep::ExtrudeSide::Along),
             tol,
         ),
     );
@@ -896,7 +894,7 @@ fn seams_lying_on_the_walls_read_the_axes_across_the_region() {
                         && e.render(geom_brep::recourse::Reading::Build).ends_with(AXES_LEVER)
             );
             assert!(
-                axes_angle || !witness && matches!(&r, Err(BooleanError::Escalated { .. })),
+                axes_angle || !witness && matches!(&r, Err(BooleanError::Escalated(..))),
                 "{} | {op}: {:?}",
                 tipped.label,
                 r.map(|_| "a body")
@@ -913,7 +911,7 @@ fn seams_lying_on_the_walls_read_the_axes_across_the_region() {
             )),
         );
         for (op, r, _) in turned.runs() {
-            let escalated = !witness && matches!(&r, Err(BooleanError::Escalated { .. }));
+            let escalated = !witness && matches!(&r, Err(BooleanError::Escalated(..)));
             match frontier {
                 Some(frontier) => assert!(
                     matches!(&r, Err(e) if e.kind() == frontier) || escalated,
@@ -979,10 +977,7 @@ fn one_face_rod(c: (f64, f64), r: f64, az: f64, (z0, z1): (f64, f64)) -> AtRestB
     let profile = Profile::new(SketchPlane::<f64>::xy(), vec![circle])
         .validate(tol)
         .unwrap();
-    let depth = sweep::Extrusion::Distance {
-        depth: z1 - z0,
-        side: sweep::ExtrudeSide::Along,
-    };
+    let depth = sweep::Extrusion::straight(z1 - z0, sweep::ExtrudeSide::Along);
     let body = sweep::extrude(&profile, depth, tol).unwrap().body;
     let up = Affine3::translation(Vec3::new(0.0, 0.0, z0));
     finished(

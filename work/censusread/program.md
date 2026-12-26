@@ -2,7 +2,7 @@
 id: censusread
 kind: program
 title: CENSUSREAD — the census's own reads at rest: the confirm passes and screens, the edge-in-face and curve-touch lanes, the self-touch links, and the material sides a record cites
-status: ready
+status: active
 opened: 2026-11-25
 group: kernel/boolean/contact
 prefix: censusread/
@@ -28,6 +28,5 @@ reads are wrong, too wide or silent:
   records whose confirms read no side.
 
 Opened 2026-11-25 from CONTACTHOLD's census rows
-(`docs/doc-ledger/contacthold-leaves-the-tracker.md`). No P0 or P1 is on
-the slate. Slate and order: `work/censusread/plan.md`; narrative in
+(`docs/doc-ledger/contacthold-leaves-the-tracker.md`). Slate and order: `work/censusread/plan.md`; narrative in
 `work/censusread/log.md`.

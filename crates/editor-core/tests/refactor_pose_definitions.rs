@@ -43,6 +43,7 @@ fn split_block(seed: &str) -> (ProfileDoc, RecipeNodeId, Vec<RecipeNodeId>) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let tool = fixture::plane_on(&doc, block, [0.0, 0.0, 0.5], [0.0, 0.0, 1.0]);
@@ -399,6 +400,7 @@ fn a_named_number_a_cut_pose_and_a_kept_node_read_refuses() {
                 VarName::from_static("drop"),
                 editor_core::Dimension::Length,
             ),
+            slide: editor_core::straight(),
         },
     );
     match try_split(&doc, &cut, seed) {

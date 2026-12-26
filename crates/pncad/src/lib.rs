@@ -135,7 +135,7 @@
 //!     .line_to(p2(0.0, 1.0), tol)?
 //!     .line_to(Start, tol)?;
 //! let profile = validated(SketchPlane::<f64>::xy(), vec![square.into()], tol)?;
-//! let body = extrude(&profile, Extrusion::Distance { depth: real(1.0), side: ExtrudeSide::Along }, tol)?.body;
+//! let body = extrude(&profile, Extrusion::straight(real(1.0), ExtrudeSide::Along), tol)?.body;
 //! // The door finishes its result: `body` is tier-3 valid, at rest.
 //! decisions! { enum Asked { UnitCube } }
 //! let unit = Settle::Contains { lo: 1.0 - 1e-6, hi: 1.0 + 1e-6, name: Asked::UnitCube.erased() };

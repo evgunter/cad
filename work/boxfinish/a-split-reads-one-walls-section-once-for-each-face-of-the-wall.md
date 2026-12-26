@@ -1,0 +1,56 @@
+---
+id: a-split-reads-one-walls-section-once-for-each-face-of-the-wall
+kind: issue
+title: A plane split reads one wall's section once for each face of the wall, so two arcs that meet on a seam are two curves
+status: open
+opened: 2026-12-25
+priority: P1
+---
+
+
+Found measuring
+`an-edge-join-over-a-box-walks-where-its-witness-carries-so-a-cut-that-touches-a-rim-is-left-open`,
+at eps 1e-9.
+
+**What is wrong.** The split reads a curved face's section inside the loop over
+faces (`splitting::join`'s `pairs_along_section`, through
+`chord_join::wall_section`) and hands it to that face's pairs alone
+(`Pair::section`, one `Rc` for each face). A face crossed once hands none, and
+its chord reads the section again (`chord_join::chord_spec`). But a cylinder's
+wall is often two faces on one surface, met along a seam. The plane cuts one
+ellipse in them, and the split states it once for each face.
+
+An edge knows that it is a piece of another's curve by holding the same
+statement (`geom_brep::StatedCurve`). Two arcs of one ellipse that meet at a
+seam hold two. So where a finish comes to join them, it walks one onto the
+other and reads their stations, at `f64` as well as over a box.
+
+**Pose.** The unit cylinder, height 1, cut by a plane that touches its bottom
+rim at azimuth phi and leans psi off the wall's tangent plane there. At
+(psi, phi) = (0.1, 0.4) and (0.7, 0.4) the section crosses the wall's seam. Both
+scalars walk the join there. With the height over +-1e-6 or less, (0.7, 0.4)
+leaves the join undecided; at +-1e-5 it stops earlier, at the chord's end
+(1.1e-9 off, `EndpointEnd`). (0.1, 0.4) stops earlier at every width from 1e-7
+up, on its section's limb
+(`a-chord-minted-over-a-box-stalls-on-its-ellipses-limb-at-any-useful-width`).
+
+**How often.** The review of PR 11065 cut and combined random bodies: 1,280 joins
+at `f64`. In 898 of them the two edges held two statements with unequal numbers,
+which no comparison finds and every scalar walks. Beside those, the 17 ellipses
+of sweep's fast suite that equal numbers still carry are all this split's, each
+from a face crossed twice.
+
+**What to build.** One section for one wall and one plane: a table for the split
+keyed by the wall's surface key, as the Boolean's is keyed by the pair of
+surfaces (`boolean::section_table`'s `SectionTable`), which every face on that
+surface reads, a face crossed once among them. What stands in the way: the
+section is read at the face's own reach
+(`chord_join::section_reach`), which levers the table's verdicts and says where
+an ellipse is anchored. So the one reading needs a reach that serves every face
+that the plane cuts on that surface.
+
+**Done** when the split of (0.7, 0.4) joins its two arcs by their statement at
+`f64` and with the height over +-1e-6, and leaves equal records at the two.
+
+It also clears the way to delete the join by equal numbers
+(`a-door-that-states-one-curve-twice-leaves-a-box-walking-a-join-its-witness-carries`).

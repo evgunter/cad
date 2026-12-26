@@ -12,25 +12,23 @@ keep_out: [cut from CLEAR on 2026-11-14 at Ev's request in chat (CLEAR at 41/30 
 ---
 **The body-level injectivity certificate's readings and their margins.**
 `crates/topo/src/injective.rs` decides, for one cell pair, whether two
-faces are apart, by presenting each face in the cell. EMBED keeps:
+faces are apart, by presenting each face in the cell. EMBED keeps what
+decides once both faces are presented:
 
-1. **The levers and margins of the readings.** The departure's lever
-   beside a shared cell
-   (`the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs`,
-   in flight on `embed/near-run`),
-   `five-more-injectivity-margins-are-levered-at-a-cell-of-the-sweep`
-   and
-   `the-verifier-reads-a-separation-inside-the-band-as-a-coincidence-where-the-tiers-clause-says-ambiguous`.
-2. **The facts the question reads from tier 3's verdict**
-   (`the-embedding-question-reads-tier-3s-class-and-the-pairs-extent-from-the-verdict`,
-   PR 7666, `embed/verdict-read`, in review).
-3. **A pair both of whose parts are stuck**
-   (`an-unread-corner-is-typed-structural-in-a-cell-that-a-split-would-decide`,
-   in flight on `embed/stuck-typing`).
+1. **The certificate's levers and margins.** No length gates a cell's
+   certificate: beside a tangent contact it reads a sign and a depth, and
+   elsewhere a sine at the cell's own reach.
+2. **The rest ask**: how an edge leaves a face away from what the two share.
+   It is asked at `f64` alone.
+3. **The facts the question reads from tier 3's verdict**: classes, ties,
+   and the chart's poles and apexes.
+4. **Where an ask stops**: what is stuck, and the pair budget's worst cases.
 
-The third landing (`embed/wave3-land`) put clip-vertex, corner-pieces
-and the cone unit on main; verdict-read, near-run and stuck-typing land
-together after it.
+**Where it stands** (24 December 2026): no P0 or P1 row is dispatchable. Two
+P1 rows are parked: one on check 4's meter (PR 10099), and one on another
+program's census row. The P2 rows are of three kinds: valid bodies refused in
+a narrow window, most of them at `Interval` or at the least ε; asks that end
+on their budget; and readings that are spelled twice.
 
 Six tracks are cut from this one along its seams (`log.md`, 22 and 30
 Nov and 1 Dec). **EMBEDWALK** (`work/embedwalk/`) owns the walk under the

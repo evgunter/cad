@@ -178,6 +178,7 @@ impl<T: Real> Reversal<T> {
             Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
@@ -846,9 +847,13 @@ mod tests {
         .unwrap();
         let chart = body.get_face(seed.face).unwrap().surface;
         let end = circle.eval(core::f64::consts::PI);
-        let spec = EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::PI)
-            .unwrap()
-            .at_rest_in_chart(chart, false);
+        let spec = EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(circle),
+            0.0,
+            core::f64::consts::PI,
+        )
+        .unwrap()
+        .at_rest_in_chart(chart, false);
         body.mev(
             MevSite::Lone {
                 r#loop: seed.r#loop,
@@ -917,7 +922,7 @@ mod tests {
         )
         .unwrap();
         let chart = body.get_face(seed.face).unwrap().surface;
-        let spec = EdgeCurveSpec::arc_of_circle(circle, t0, t1)
+        let spec = EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), t0, t1)
             .unwrap()
             .at_rest_in_chart(chart, false);
         body.mev(

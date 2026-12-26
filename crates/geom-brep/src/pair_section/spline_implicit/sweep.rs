@@ -103,7 +103,7 @@
 use std::cell::{Cell, RefCell};
 
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
-use geom_core::k_stats::{decide, decide_reported, gate_rejection};
+use geom_core::k_stats::{Wanting, decide_reported, gate_rejection};
 use geom_core::{Band, Interval, Margin, Sign, SizedPass, Vec3};
 
 use crate::ssi::SsiError;
@@ -163,8 +163,10 @@ pub(super) enum Declined {
     /// not certified; or a piece of a crease line, or a crossing of two,
     /// neither regular along the line nor excluded. With the band's
     /// escalation where the cell's `φ` in metres reads within the band
-    /// there, decided Zero or in band.
-    Floor((f64, f64), Option<geom_core::Indeterminate>),
+    /// there, decided Zero or in band, off the record: the pose is then
+    /// read whole, and only a refusal of the empty rests on it
+    /// ([`Wanting::rests`]).
+    Floor((f64, f64), Option<(geom_core::Indeterminate, Wanting)>),
     /// A critical point proved alone, its value in band but not decided
     /// zero, or a node whose distance from a cone's apex is, at the point:
     /// the band's escalation, which the pose answers
@@ -198,6 +200,16 @@ pub(super) enum Declined {
     /// point: a march entering the overlap would enter both, so neither
     /// is a node end the reading can name.
     Overlap((f64, f64)),
+}
+
+impl Declined {
+    /// Puts back on the record what the sweep declined on in band at a floor
+    /// cell, for a pose that refuses beside it.
+    pub(super) fn rests(self) {
+        if let Self::Floor(_, Some((_, read))) = self {
+            let _ = read.rests();
+        }
+    }
 }
 
 /// A cell no point of a loop lies in: excluded, on the side of the plane
@@ -279,35 +291,18 @@ pub(super) fn sweep_for(
     if root.window().is_none() {
         return Sweep::Declined(Declined::Unread);
     }
-    let off_as = |name, margin| {
-        matches!(
-            decide(name, margin, band),
-            Ok(Sign::Positive | Sign::Negative)
-        )
-    };
-    // Whether the wall's slope off the partner along `u` or `v` over a
-    // cell is decided off zero: `φ`'s partial over the closed cell
-    // ([`crate::ssi::enclose::ClosedWindow::partial`]), over the upper bounds of `‖∇f‖` and
-    // `‖S_d‖` there.
-    let chart = ChartPhi(phi);
-    let regular = |cell: UvRect| {
-        cell.window().is_some_and(|w| {
-            let at = chart.closed(boxes, w);
-            let length = Interval::from_certified(at.length);
-            [true, false].into_iter().any(|along_u| {
-                let speed = boxes.speed_sup(w, along_u);
-                if !(speed.is_finite() && speed > 0.0) {
-                    return false;
-                }
-                let slope = at.partial(along_u) / (length * Interval::from_certified(speed));
-                off_as(CellRead::Regular, Margin::levered(slope, extent))
-            })
-        })
-    };
+    let off_as = |name, margin| off(name, margin, band);
+    let regular = |cell: UvRect| regular(boxes, phi, cell, extent, band);
     // `φ` over a cell, in metres: a floor on its distance, signed.
     let value = |cell: UvRect| value(boxes, phi, cell);
     let side = |cell: UvRect, metres: Interval| side(cell, metres, band);
-    let in_band = |metres: Interval| in_band(metres, band);
+    let in_band = |metres: Interval| {
+        let (why, read) = Wanting::reading(
+            "a pose the sweep declines at a floor cell is read whole",
+            || in_band(metres, band),
+        );
+        why.map(|why| (why, read))
+    };
     let cell_in_band = |cell: UvRect| value(cell).ok().and_then(in_band);
     let excluded = RefCell::new(Vec::new());
     // The cells taken at an end of the partner's face, and whether each is
@@ -590,13 +585,83 @@ fn value(boxes: &NurbsBoxes<'_, f64>, phi: Phi<'_>, cell: UvRect) -> Result<Inte
     certified_metres(ChartPhi(phi).metres(boxes, cell.window()))
 }
 
+/// The sign `margin` is shown to have ([`geom_core::k_stats::shown`]). An
+/// undecided cell is halved, or read for a critical point, and what the
+/// sweep answers rests on the cells it settles.
+fn shown(name: CellRead, margin: Margin<Interval>, band: Band) -> Option<Sign> {
+    geom_core::k_stats::shown(
+        name,
+        margin,
+        band,
+        "a cell not settled is halved, or read for a critical point",
+    )
+}
+
+/// Whether `margin` is decided off zero.
+fn off(name: CellRead, margin: Margin<Interval>, band: Band) -> bool {
+    matches!(
+        shown(name, margin, band),
+        Some(Sign::Positive | Sign::Negative)
+    )
+}
+
+/// Whether the wall's slope off the partner along `u` or `v` over a
+/// cell is decided off zero: `φ`'s partial over the closed cell
+/// ([`crate::ssi::enclose::ClosedWindow::partial`]), over the upper bounds
+/// of `‖∇f‖` and `‖S_d‖` there.
+fn regular(
+    boxes: &NurbsBoxes<'_, f64>,
+    phi: Phi<'_>,
+    cell: UvRect,
+    extent: geom_core::Lever<Interval>,
+    band: Band,
+) -> bool {
+    cell.window().is_some_and(|w| {
+        let chart = ChartPhi(phi);
+        let at = chart.closed(boxes, w);
+        let length = Interval::from_certified(at.length);
+        [true, false].into_iter().any(|along_u| {
+            let speed = boxes.speed_sup(w, along_u);
+            if !(speed.is_finite() && speed > 0.0) {
+                return false;
+            }
+            let slope = at.partial(along_u) / (length * Interval::from_certified(speed));
+            off(CellRead::Regular, Margin::levered(slope, extent), band)
+        })
+    })
+}
+
+/// **Whether no cell that holds the chart point `at` settles** in a sweep
+/// for two faces: the point is not decided off the partner, its slope is
+/// not decided off zero, and it is not past an end. Each is read over the
+/// point as it is over a cell, and a cell that holds it reads no more, so
+/// the sweep can only decline there, and need not be run. That holds of a
+/// sweep that sets no cell aside *at* an end ([`Stands::AtEnd`]): a wider
+/// cell about the point may be at one where the point is not.
+pub(super) fn holds_open(
+    boxes: &NurbsBoxes<'_, f64>,
+    phi: Phi<'_>,
+    (u, v): (f64, f64),
+    stands: &dyn Fn(UvRect) -> Stands,
+    band: Band,
+    extent: geom_core::Lever<Interval>,
+) -> bool {
+    let cell = UvRect {
+        u: (u, u),
+        v: (v, v),
+    };
+    stands(cell) == Stands::On
+        && value(boxes, phi, cell).is_ok_and(|metres| side(cell, metres, band).is_none())
+        && !regular(boxes, phi, cell, extent, band)
+}
+
 /// The side of the partner a cell that reads `metres` ([`value`]) is
 /// decided on (`true` above), or `None` where it is not excluded.
 fn side(cell: UvRect, metres: Interval, band: Band) -> Option<bool> {
-    match decide(CellRead::Excluded, Margin::of(metres), band) {
-        Ok(Sign::Positive) => Some(true),
-        Ok(Sign::Negative) => Some(false),
-        _ => None,
+    match shown(CellRead::Excluded, Margin::of(metres), band)? {
+        Sign::Positive => Some(true),
+        Sign::Negative => Some(false),
+        Sign::Zero => None,
     }
     .filter(|_| cell.window().is_some())
 }
