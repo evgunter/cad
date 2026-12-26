@@ -6,9 +6,9 @@
 //! - [`place_in_world`]: the copy in the world where it stands
 //!   ([`stand`]: the identity bundle, no mate and the constant `0` on
 //!   every freedom), so it follows every variable its body reads;
-//! - [`in_world_by`]: the copy in the world moved by values on the
-//!   world's axes, as written;
-//! - [`against`]: the copy placed into another body's space by values
+//! - [`set_in_world`] and [`in_world_by`]: the copy in the world moved
+//!   by values on the world's axes, as written;
+//! - [`seat`] and [`against`]: the copy placed into another body's space by values
 //!   on that space's axes — how a construction combined with another
 //!   joins its space;
 //! - [`on_axis`]: a revolve's copy mated by its own axis to a frame's
@@ -29,8 +29,8 @@
 //!
 //! **Two kinds of helper write to a document.** One that takes a
 //! [`Recording`] adds to it, and answers the refusal of an edit for the
-//! scene to pass up: [`prism`], [`seat`], [`on_axis`] and
-//! [`product_in_world`]. One that takes a [`Doc`] answers a new one, and
+//! scene to pass up: [`prism`], [`seat`], [`set_in_world`], [`on_axis`]
+//! and [`product_in_world`]. One that takes a [`Doc`] answers a new one, and
 //! panics on a refusal, in the refusal's own words.
 //!
 //! A body placed against another joins the space that one is in. A
@@ -177,6 +177,27 @@ pub fn seat(
         Answer::unmated(values).bundle(),
     ))?;
     Ok(Seated { copy, space })
+}
+
+/// **`body` set in the world**: a copy of it moved by `values` on the
+/// world's axes as written, each freedom no value names written `0`.
+/// The spins are a chain of turns about the world's `x`, `y` and `z`
+/// through the copy's origin, and the slides carry it from there.
+/// Answers the placement, whose output is the copy.
+///
+/// # Errors
+///
+/// The insert door's refusal.
+pub fn set_in_world(
+    rec: &mut Recording<'_, ProfileProgram>,
+    body: impl Into<Operand>,
+    values: Vec<(Coord<Operand>, Formula)>,
+) -> Result<RecipeNodeId, EditError> {
+    rec.insert(Node::place(
+        BodyRead::plain(body.into()),
+        world(),
+        Answer::unmated(values).bundle(),
+    ))
 }
 
 /// **One copy of `body` in the world, where the body stands

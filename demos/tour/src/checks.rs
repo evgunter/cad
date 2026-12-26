@@ -36,44 +36,55 @@ use pncad::topo::BooleanOp;
 
 use crate::world::{evaluated, prism, product_in_world, seat, slides};
 
-/// An extruded square: half-width `h` centered at `(cx, 0)` on its
-/// own `xy`, extruded `dz` up.
-fn slab(
-    rec: &mut Recording<'_, ProfileProgram>,
-    (cx, h, dz): (f64, f64, f64),
-) -> Result<RecipeNodeId, Box<dyn Error>> {
-    let square = LoopProgram::rectangle(cx, 0.0, 2.0 * h, 2.0 * h)?;
-    let height = Formula::literal(dz, Dimension::Length)?;
-    Ok(prism(rec, [square], height)?)
+/// A cube standing square to the axes.
+struct Cube {
+    side: f64,
+    /// Where the middle of its foot stands.
+    foot: [f64; 3],
 }
 
-/// A one-boolean document with the boolean placed in the world. `a` and
-/// `b` are [`slab`]'s numbers, and `rise` is how far `b` stands above
-/// `a`.
+/// The cube drawn at its foot's `x` and `y` on its own `xy`, and swept
+/// up. Its foot's height is the caller's to place.
+fn cube(
+    rec: &mut Recording<'_, ProfileProgram>,
+    &Cube { side, foot }: &Cube,
+) -> Result<RecipeNodeId, Box<dyn Error>> {
+    let [x, y, _] = foot;
+    let square = LoopProgram::rectangle(x, y, side, side)?;
+    Ok(prism(
+        rec,
+        [square],
+        Formula::literal(side, Dimension::Length)?,
+    )?)
+}
+
+/// A one-boolean document, `first` with `second`, and the boolean placed
+/// in the world. `first` stands on the ground.
 fn build_doc(
     label: &str,
     op: BooleanOp,
-    a: (f64, f64, f64),
-    (rise, b): (f64, (f64, f64, f64)),
+    first: &Cube,
+    second: &Cube,
     tol: Tol,
 ) -> Result<ProfileDoc, Box<dyn Error>> {
     let empty = ProfileDoc::empty(DocumentId::derive(label), tol);
     let mut rec = Recording::start(&empty, tol);
-    // Each slab is drawn on its own `xy`; the second is placed `rise` up
-    // in the first's space, so the boolean reads one space.
-    let a = slab(&mut rec, a)?;
-    let b = slab(&mut rec, b)?;
-    let b = seat(&mut rec, b, a, slides([0.0, 0.0, rise]))?.copy;
+    // Each cube is drawn on its own `xy`; the second is raised to its
+    // foot in the first's space, so the boolean reads one space.
+    let base = cube(&mut rec, first)?;
+    let drawn = cube(&mut rec, second)?;
+    let raise = slides([0.0, 0.0, second.foot[2]]);
+    let other = seat(&mut rec, drawn, base, raise)?.copy;
     let boolean = rec.insert(match op {
         BooleanOp::Union => Node::Union {
-            members: Bodies::spelled(vec![a.into(), b.into()]),
+            members: Bodies::spelled(vec![base.into(), other.into()]),
         },
         BooleanOp::Intersect => Node::Intersect {
-            members: Bodies::spelled(vec![a.into(), b.into()]),
+            members: Bodies::spelled(vec![base.into(), other.into()]),
         },
         BooleanOp::Subtract => Node::Subtract {
-            from: a.into(),
-            tool: b.into(),
+            from: base.into(),
+            tool: other.into(),
         },
     })?;
     product_in_world(&mut rec, boolean)?;
@@ -86,8 +97,14 @@ fn two_cubes(tol: Tol) -> ProfileDoc {
     build_doc(
         "pncad-demo-checks-disjoint",
         BooleanOp::Union,
-        (0.0, 0.5, 1.0),
-        (0.0, (3.0, 0.5, 1.0)),
+        &Cube {
+            side: 1.0,
+            foot: [0.0, 0.0, 0.0],
+        },
+        &Cube {
+            side: 1.0,
+            foot: [3.0, 0.0, 0.0],
+        },
         tol,
     )
     .unwrap_or_else(|err| panic!("the two cubes' document is refused: {err}"))
@@ -99,8 +116,14 @@ fn voided_block(tol: Tol) -> ProfileDoc {
     build_doc(
         "pncad-demo-checks-voided",
         BooleanOp::Subtract,
-        (0.0, 1.5, 3.0),
-        (1.0, (0.0, 0.5, 1.0)),
+        &Cube {
+            side: 3.0,
+            foot: [0.0, 0.0, 0.0],
+        },
+        &Cube {
+            side: 1.0,
+            foot: [0.0, 0.0, 1.0],
+        },
         tol,
     )
     .unwrap_or_else(|err| panic!("the voided block's document is refused: {err}"))

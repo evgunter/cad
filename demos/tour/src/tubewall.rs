@@ -87,14 +87,16 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
+use std::error::Error;
 
+use pncad::document::{Coord, Dimension, Doc, Formula, Node, Recording, TargetAxis};
 use pncad::geom::Surface;
 use pncad::geom_core::{Point3, Tol, Vec3};
 use pncad::sweep::{CavityOrigin, TubeWindow, tube_along_arc, tube_along_arc_hollow};
 use pncad::topo::Body;
 
 use crate::booleans::measured;
-use crate::world::{body_of, evaluated, turn};
+use crate::world::{body_of, evaluated, set_in_world, turn};
 use crate::{SceneBody, TourStop, View};
 
 // The spine, the window, the outer radius and the chord budget are
@@ -106,11 +108,6 @@ use crate::{SceneBody, TourStop, View};
 // `verbs_tubewall.rs`'s constants too, R for R and window for window.)
 use crate::scalar::axis_frame;
 use crate::tube::{DELTA as DELTA_ELBOW, MINOR as OUTER, R, T0, T1};
-use std::error::Error;
-
-use pncad::document::{
-    Coord, Dimension, Doc, Formula, Node, Operand, Placed, Recording, TargetAxis, VarId,
-};
 
 /// The wall thickness — the one number the solid door has no seat for
 /// (`verbs_tubewall.rs::WALL`).
@@ -165,8 +162,8 @@ fn recipe_elbow(tol: Tol) -> Result<pncad::topo::AtRestBody<f64>, Box<dyn Error>
         minor_radius: len(OUTER),
         wall: len(WALL),
     })?;
-    let back = Placed::unmated(vec![(Coord::spin(TargetAxis::X), turn(4, true))]);
-    let placed = rec.insert(Node::place(tube, Operand::Var(VarId::WORLD), back.bundle()))?;
+    let back = vec![(Coord::spin(TargetAxis::X), turn(4, true))];
+    let placed = set_in_world(&mut rec, tube, back)?;
     let ev = evaluated(rec.doc(), tol);
     Ok(body_of(&ev, placed, tol))
 }

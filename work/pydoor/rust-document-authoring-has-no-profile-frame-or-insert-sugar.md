@@ -88,7 +88,7 @@ own name, the binder's first index), in the spelling the scenes have:
   `demos/tour/src/world.rs` is the tour's one spelling of it.
 - **A profile and its extrude** have one spelling in the tour too, `prism`
   in the same file, which every scene written through
-  `Recording` calls.
+  `Recording` that extrudes calls.
 - **Two error types meet in every builder.** An edit answers `EditError`,
   and a formula, a loop or a frame an error of its own, so a builder
   answers `Box<dyn Error>`, and its last line has to be

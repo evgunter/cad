@@ -59,7 +59,7 @@ pub const WEB: f64 = SPACING - 2.0 * RADIUS;
 
 /// The study the machinist writes down: ±0.05 mm on each hole's centre, so
 /// ±0.1 mm on the spacing…
-pub const SPACING_HALF_WIDTH: f64 = 5.0e-5;
+pub const CENTRE_HALF_WIDTH: f64 = 5.0e-5;
 /// …σ = 0.01 mm on each radius…
 pub const RADIUS_SIGMA: f64 = 1.0e-5;
 /// …and the web asserted at least 0.1 mm under its nominal.
@@ -69,9 +69,9 @@ pub const WEB_BOUND: f64 = WEB - 1.0e-4;
 /// [`pncad::analysis::AnalysisPolicy`]'s quantile of a normal.
 pub const RADIUS_REACH: f64 = 3.0 * RADIUS_SIGMA;
 /// How far the web can fall below its nominal over the whole study: the
-/// two centres close in by [`SPACING_HALF_WIDTH`] each, and each radius
+/// two centres close in by [`CENTRE_HALF_WIDTH`] each, and each radius
 /// takes its own reach.
-pub const WEB_SWING: f64 = 2.0 * SPACING_HALF_WIDTH + 2.0 * RADIUS_REACH;
+pub const WEB_SWING: f64 = 2.0 * CENTRE_HALF_WIDTH + 2.0 * RADIUS_REACH;
 
 /// **The widest box of this plate that certifies whole, as a fraction
 /// of the real study**: 0.625, where the box's worst corner stands
@@ -123,7 +123,7 @@ pub struct Plate {
 /// the one that [`crate::tolerance`] analyzes, [`crate::mcplate`] draws,
 /// and the gallery writes.
 pub fn real_study(tol: Tol) -> Plate {
-    plate(SPACING_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol)
+    plate(CENTRE_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol)
 }
 
 /// The real study's document, as the GUI opens it.
@@ -133,8 +133,8 @@ pub fn gallery_document(tol: Tol) -> ProfileDoc {
 
 /// The study's document: the blank and the two hole extrudes, the web
 /// read off the holes' own walls.
-pub fn plate(spacing_half_width: f64, radius_sigma: f64, bound: f64, tol: Tol) -> Plate {
-    scene_doc(spacing_half_width, radius_sigma, bound, false, tol)
+pub fn plate(centre_half_width: f64, radius_sigma: f64, bound: f64, tol: Tol) -> Plate {
+    scene_doc(centre_half_width, radius_sigma, bound, false, tol)
 }
 
 /// **The plate with its holes cut**, one of its two natural spellings
@@ -147,18 +147,18 @@ pub fn plate(spacing_half_width: f64, radius_sigma: f64, bound: f64, tol: Tol) -
 /// (`work/tally/a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound.md`). It places the cut part, and the
 /// web measure reading that part does not keep it out of the product
 /// (pinned in [`crate::gallery`]).
-pub fn cut_plate(spacing_half_width: f64, radius_sigma: f64, bound: f64, tol: Tol) -> Plate {
-    scene_doc(spacing_half_width, radius_sigma, bound, true, tol)
+pub fn cut_plate(centre_half_width: f64, radius_sigma: f64, bound: f64, tol: Tol) -> Plate {
+    scene_doc(centre_half_width, radius_sigma, bound, true, tol)
 }
 
 /// The document [`build_doc`] writes.
-fn scene_doc(spacing_half_width: f64, radius_sigma: f64, bound: f64, cut: bool, tol: Tol) -> Plate {
-    build_doc(spacing_half_width, radius_sigma, bound, cut, tol)
+fn scene_doc(centre_half_width: f64, radius_sigma: f64, bound: f64, cut: bool, tol: Tol) -> Plate {
+    build_doc(centre_half_width, radius_sigma, bound, cut, tol)
         .unwrap_or_else(|err| panic!("the plate's document is refused: {err}"))
 }
 
 fn build_doc(
-    spacing_half_width: f64,
+    centre_half_width: f64,
     radius_sigma: f64,
     bound: f64,
     cut: bool,
@@ -177,8 +177,8 @@ fn build_doc(
     // the half carries a UNIFORM tolerance, the machinist's ±: the
     // spacing varies by twice it.
     let centre = Distribution::Uniform {
-        lo: -spacing_half_width,
-        hi: spacing_half_width,
+        lo: -centre_half_width,
+        hi: centre_half_width,
     };
     let half_spacing = size("half_spacing", SPACING / 2.0, centre)?;
     // The two radii: INDEPENDENT normals. Independent because they are
@@ -259,7 +259,9 @@ fn build_doc(
         .expect("the surface-kind atom is exact");
         // A circle extrudes to two half walls of one cylinder, and the
         // measure reads its axis: either serves.
-        let half = faces.first().expect("a hole has a cylindrical wall");
+        let [half, _] = faces.as_slice() else {
+            panic!("a hole's wall is two half cylinders: {faces:?}")
+        };
         SitedRef::new(at, half.clone())
     };
 
