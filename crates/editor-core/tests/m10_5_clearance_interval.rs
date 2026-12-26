@@ -231,7 +231,7 @@ pub(crate) fn slid_by(
         &r.doc,
         &target_read,
         &read,
-        &editor_core::Frame::translation(probe),
+        &editor_core::test_support::shift(probe),
         Tol::witness(),
     );
     let signed = |written: &Formula, n: f64, to: &Formula| {
