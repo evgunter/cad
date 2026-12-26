@@ -221,14 +221,14 @@ class TestTheContinuousSlotEdit(unittest.TestCase):
         back: the rest of that address is a loop index, a step index
         and which argument, none of which the word carries. It refuses
         in its own sentence rather than as a misspelling; so do a
-        loft's `section` and a union's `member`, whose position the
-        word does not carry."""
+        loft's `section`, a union's `member` and a subtract's `cut`,
+        whose position the word does not carry."""
         doc = Doc()
         box = blank(doc)
         with self.assertRaises(ValueError) as caught:
             DocEdit.set_param(box, "program", doc.parse_formula("1 m"))
         self.assertIn("profile program", str(caught.exception))
-        for word in ["section", "member"]:
+        for word in ["section", "member", "cut"]:
             with self.assertRaises(ValueError) as caught:
                 DocEdit.set_param(box, word, box)
             self.assertIn("set_members", str(caught.exception))

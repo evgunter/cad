@@ -50,3 +50,7 @@ Main filed these as `constant`. The plain bands and counts among main's new site
 ## A round corner's conic (2026-12-25, `band/round-rim-corner-carve`)
 
 - None of the four: `sweep/src/blend/seam.rs` `Seam::conic`: over a box, a rational carrier's weight picked at the box's middle, since a carrier's weight is a point at every scalar. Where the weight's bracket is a point the scalar's own weight is kept, so a dual keeps its tangent.
+
+## A remainder's bound (2026-12-26, PR 11645)
+
+- None of the four: `geom-core/src/sym.rs` `Sym::left_out`: the greatest size of the bound's ends over the box, read off the door and entered at the lane's scalar as the size of an opaque remainder. `Real::from_bound` is a margin's alone, and no other door takes a bound.
