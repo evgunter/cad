@@ -1940,3 +1940,6 @@ mod review_pair_walk_names;
 
 #[path = "a_bodys_own_wall_is_read_at_both_ends_of_a_touch.rs"]
 mod a_bodys_own_wall_is_read_at_both_ends_of_a_touch;
+
+#[path = "ops_beside_a_blocks_own_seat.rs"]
+mod ops_beside_a_blocks_own_seat;
