@@ -117,9 +117,9 @@ use crate::{SceneBody, TourStop, View};
 // then REMEMBER `mm`, so the panel opens on `300`, `70`, `50` rather
 // than on `0.3`, `0.07`, `0.05`.
 //
-// `heatsink` and `checks` are the other half of this exhibit: they
-// author canonically, so the gallery carries a document written in a
-// chosen unit and a document written in the kernel's own.
+// `checks` is the other half of this exhibit: it authors canonically,
+// so the gallery carries a document written in a chosen unit and a
+// document written in the kernel's own.
 
 /// The ring's mean radius: axis to tube centre.
 const R_MM: f64 = 300.0;
