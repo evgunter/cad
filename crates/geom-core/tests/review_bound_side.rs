@@ -78,9 +78,10 @@ fn a_two_ended_decision_leaves_one_sample() {
 fn a_claim_in_the_band_that_holds_leaves_no_undecided_sample() {
     for reach in [None, Some(Reach::metres(1e-10))] {
         let read = |within: f64| {
-            let m = Margin::of(Probe::from_f64(within)).either_way(reach);
-            let (got, run) =
-                k_stats::detached(|| k_stats::decide_bound(StandIn::Reading, m, band()).ok());
+            let m = Margin::of(Probe::from_f64(within));
+            let (got, run) = k_stats::detached(|| {
+                k_stats::decide_bound_reaching(StandIn::Reading, m, reach, band()).ok()
+            });
             let left: Vec<_> = run.samples().iter().map(|s| s.outcome).collect();
             (got, left)
         };

@@ -4,10 +4,10 @@
 #![allow(clippy::expect_used)]
 
 use super::{
-    Checked, Reach, Unadmitted, decide_admit, decide_lengthened, decide_reaching,
+    Checked, Reach, Room, Unadmitted, decide_admit, decide_lengthened, decide_reaching,
     decide_reaching_signed,
 };
-use crate::k_stats::{Kept, decide_bound};
+use crate::k_stats::{Kept, decide_bound_reaching};
 use crate::real::Real as _;
 use crate::test_support::RawEnds as _;
 use crate::test_support::{Stated, enclosure};
@@ -421,32 +421,32 @@ fn finality(length: f64, reach: Option<f64>, band: Band) -> [Option<bool>; 3] {
     ]
 }
 
-/// **A refusal under a reach is final only where the length alone is in
+/// **A refusal under a reach is final only where every length within it is in
 /// the band** (ERROR-DESIGN E6): a smaller box has a smaller reach, down to
-/// none, and with none the reading is the length's own. At ε = 1 nm and
-/// `K·ε` = 10 nm:
+/// none, and draws its length anew, up to the reach from this one. At
+/// ε = 1 nm and `K·ε` = 10 nm:
 ///
 /// - 13.1 nm under a reach of 10 nm reads 3.1 nm at its nearest, and is
 ///   past the band alone: not final;
 /// - 0.5 nm under a reach of 4 nm reads 4.5 nm at its farthest, and is zero
 ///   alone: not final;
-/// - 5 nm under a reach of 1 nm, or under none, is in the band at every
-///   smaller reach: final.
+/// - 9.8 nm under a reach of 1.9 nm is in the band alone, and a smaller box
+///   may draw it past: not final;
+/// - 5 nm under a reach of 1 nm, or under none, is in the band wherever it
+///   is drawn: final.
 ///
 /// Red where a reach is entered as a value and the margin closes on their
 /// difference (the first two read final), where a reach's refusal is never
-/// final (the third), and where the signed reading speaks by its lower
-/// bound's refusal alone (2 nm under a reach of 5 nm).
+/// final (the fourth), and where the place is taken to stay (the third).
 #[test]
-fn a_refusal_under_a_reach_is_final_only_where_the_length_alone_is_in_the_band() {
+fn a_refusal_under_a_reach_is_final_only_where_every_length_in_it_is_in_the_band() {
     let band = Band::new(1e-9, 1e-8).expect("a band");
     assert_eq!(finality(1.31e-8, Some(1e-8), band), [Some(false); 3]);
     assert_eq!(finality(5e-10, Some(4e-9), band), [Some(false); 3]);
     assert_eq!(finality(5e-9, Some(1e-9), band), [Some(true); 3]);
     assert_eq!(finality(5e-9, None, band), [Some(true); 3]);
-    // Both of the signed reading's bounds in band, on either side of zero:
-    // the one on the length's own side says it is final.
-    assert_eq!(finality(2e-9, Some(5e-9), band), [Some(true); 3]);
+    assert_eq!(finality(9.8e-9, Some(1.9e-9), band), [Some(false); 3]);
+    assert_eq!(finality(2e-9, Some(5e-9), band), [Some(false); 3]);
     // Below zero, the signed reading's mirror.
     assert_eq!(finality(-1.31e-8, Some(1e-8), band)[2], Some(false));
     assert_eq!(finality(-5e-9, Some(1e-9), band)[2], Some(true));
@@ -482,7 +482,7 @@ fn a_reach_combines_from_above_and_no_bound_stays_none() {
     // `1 + 2⁻⁵⁴` rounds to 1, under the real sum.
     let tiny = 2.0_f64.powi(-54);
     assert_eq!(reach(1.0).plus(reach(tiny)), reach(1.0_f64.next_up()));
-    let left = Margin::of(0.0).less_reach_in(1.0, Some(reach(tiny)));
+    let left = Margin::of(0.0).less_reach_in(Room::at_every_box(1.0), Some(reach(tiny)));
     assert_eq!(left.at_f64(), 1.0_f64.next_down());
     assert_eq!(Reach::both(None, Some(reach(1.0))), Some(reach(1.0)));
     assert_eq!(Reach::both(None, None), None);
@@ -534,10 +534,10 @@ fn a_reach_read_off_a_value_is_its_upper_end_over_the_box() {
 /// **A room is not put back with the reach that is spent out of it**: 5 nm
 /// moved in a room of 5.5 nm. Less a reach of 5 nm it reads −4.5 nm, in the
 /// band, and less one of 0.1 nm it reads zero, so the first is not final,
-/// though the 5 nm alone are in the band. In a room of 0.5 nm it is in the
-/// band at every smaller reach, which is final, and so it is past the room
-/// the other way. Red where the room goes to zero with the reach. (PR
-/// 11007's review.)
+/// though the 5 nm alone are in the band. In a room of 0.5 nm and a reach of
+/// 1 nm it is in the band at every candidate, which is final, and so it is
+/// past the room the other way. Red where the room goes to zero with the
+/// reach. (PR 11007's review.)
 #[test]
 fn a_room_is_not_put_back_with_the_reach() {
     let band = Band::new(1e-9, 1e-8).expect("a band");
@@ -545,8 +545,8 @@ fn a_room_is_not_put_back_with_the_reach() {
         let reach = Some(Reach::metres(reach));
         let at = |x: f64| Margin::of(Interval::from_f64(x));
         [
-            at(-5e-9).less_reach_in(room, reach),
-            at(5e-9).plus_reach_in(-room, reach.map(|_| Reach::metres(0.0))),
+            at(-5e-9).less_reach_in(Room::at_every_box(room), reach),
+            at(5e-9).plus_reach_in(Room::at_every_box(-room), reach.map(|_| Reach::metres(0.0))),
         ]
         .map(|m| {
             crate::k_stats::decide_reported(SolvedAsked::SolvedRow, m, band)
@@ -565,7 +565,7 @@ fn a_room_is_not_put_back_with_the_reach() {
 fn refusals<T: Decide>(value: T, reach: Option<Reach>, band: Band) -> [Option<Indeterminate>; 3] {
     let row = SolvedAsked::SolvedRow;
     let claim = |within: T| {
-        decide_bound(row, Margin::of(within).either_way(reach), band)
+        decide_bound_reaching(row, Margin::of(within), reach, band)
             .err()
             .map(|e| e.erased())
     };
@@ -576,25 +576,36 @@ fn refusals<T: Decide>(value: T, reach: Option<Reach>, band: Band) -> [Option<In
     ]
 }
 
-/// **No final refusal is decided by a smaller box and a smaller reach**, at
-/// each of the three readings, the signed one for each question, over a grid
-/// of boxes about the band and of reaches. Red where a refusal under a reach
-/// is final for the band the moved margin lies in (PR 11007's review), and
-/// where the side of the band that a question does not ask for ends it:
-/// whether 5 nm is negative is open under 30 nm, and it is not negative under
-/// 5 nm.
+/// **No final refusal is decided by a smaller box, wherever it draws its
+/// place within the reach and however short its own reach**, at each reading
+/// over both ends, the signed one for each question, and at the nearest
+/// candidate and the farthest by itself, over a grid of boxes about the band
+/// and of reaches. Red where a refusal under a reach is final for the band
+/// the moved margin lies in (PR 11007's review), where the place is taken to
+/// stay (PR 11677's), where the reach is not taken off the far candidate
+/// again, and where the side of the band that a question does not ask for
+/// ends it: whether 5 nm is negative is open under 30 nm, and it is not
+/// negative under 5 nm.
 #[test]
 fn a_final_refusal_is_never_decided_by_a_smaller_box() {
-    const Z: f64 = 1e-9;
+    // A power of two, so that each sum of the grid is one number.
+    const Z: f64 = 1.0 / 1_073_741_824.0;
     let band = Band::new(Z, 10.0 * Z).expect("a band");
     let row = SolvedAsked::SolvedRow;
-    let read = |(lo, hi): (f64, f64), reach: f64| {
+    let read = |(lo, hi): (f64, f64), reach_m: f64| {
         let value = Interval::from_bounds(lo, hi);
-        let reach = Some(Reach::metres(reach));
+        let reach = Some(Reach::metres(reach_m));
         let [sign, negative, positive] =
             refusals(value, reach, band).map(|refused| refused.map(|d| d.terminal_sliver));
+        let one_end = |margin| {
+            let refused = crate::k_stats::decide(row, margin, band).err();
+            refused.map(|e| e.erased().terminal_sliver)
+        };
+        let of = Reach::metres(reach_m);
+        let near = one_end(Margin::of(value).less_reach(of));
+        let far = one_end(Margin::of(value).plus_reach(of));
         if lo < 0.0 {
-            return [None, None, sign, negative, positive];
+            return [None, None, sign, negative, positive, near, far];
         }
         let nearest = decide_reaching(row, Margin::of(value), reach, band).err();
         let farthest = decide_lengthened(row, Margin::of(value), reach, band).err();
@@ -604,18 +615,24 @@ fn a_final_refusal_is_never_decided_by_a_smaller_box() {
             sign,
             negative,
             positive,
+            near,
+            far,
         ]
     };
     let at = |k: i32| f64::from(k) * 0.5 * Z;
-    let mut finals = [0; 5];
+    let mut finals = [0; 7];
     for lo in -30..=30 {
-        for width in [0, 1, 7] {
+        for width in [0, 1, 3] {
             for reach in (0..=30).chain((32..=60).step_by(4)) {
                 let refused = read((at(lo), at(lo + width)), at(reach));
                 for (door, _) in (0..).zip(refused).filter(|(_, d)| *d == Some(true)) {
                     finals[door] += 1;
-                    for x in lo..=lo + width {
-                        for smaller in (0..=reach).step_by(4) {
+                    for x in lo - reach..=lo + width + reach {
+                        // No distance is drawn below zero.
+                        if door < 2 && x < 0 {
+                            continue;
+                        }
+                        for smaller in 0..=reach {
                             let member = read((at(x), at(x)), at(smaller))[door];
                             assert!(
                                 member.is_some(),
@@ -629,47 +646,51 @@ fn a_final_refusal_is_never_decided_by_a_smaller_box() {
             }
         }
     }
-    assert!(finals.iter().all(|&n| n > 100), "{finals:?}");
+    assert!(finals.iter().all(|&n| n > 50), "{finals:?}");
 }
 
-/// **Whether a refusal at both ends of a reach is final is whether the value
-/// alone lies in a side of the band that parts two answers**
-/// ([`Margin::either_way`]), over a grid of value boxes and reaches,
-/// for each question, whether an end lies in the band or the two are decided
-/// apart. Red where one over ends that hold a zero is never final, and where
-/// it always is, and where a side between two signs that answer alike ends
-/// it.
+/// **Whether a refusal at both ends of a reach is final is whether both lie
+/// in one side of the band that parts two answers** ([`Margin::either_way`]),
+/// over a grid of value boxes and reaches, for each question. Red where the
+/// value alone is asked, where one is never final, and where a side between
+/// two signs that answer alike ends it.
 #[test]
-fn a_refusal_at_both_ends_is_final_exactly_where_the_value_alone_is_in_the_band() {
-    const Z: f64 = 1e-9;
+fn a_refusal_at_both_ends_is_final_exactly_where_both_are_in_one_side_of_the_band() {
+    // A power of two, so that each sum of the grid is one number.
+    const Z: f64 = 1.0 / 1_073_741_824.0;
     let band = Band::new(Z, 10.0 * Z).expect("a band");
     let row = SolvedAsked::SolvedRow;
     let at = |k: i32| f64::from(k) * 0.5 * Z;
-    let (mut finals, mut opens, mut straddles) = (0, 0, 0);
+    let (mut finals, mut opens, mut alone_in) = (0, 0, 0);
     for lo in -30..=30 {
         for width in [0, 1, 7, 30] {
-            let (lo, hi) = (at(lo), at(lo + width));
-            let above = Z < lo && hi < 10.0 * Z;
-            let below = -10.0 * Z < lo && hi < -Z;
-            let value = Interval::from_bounds(lo, hi);
+            let value = Interval::from_bounds(at(lo), at(lo + width));
             for reach in 0..=60 {
+                // In half zeros, so that a sum at an edge is at it.
+                let above = |r: i32| 2 < lo - r && lo + width + r < 20;
+                let below = |r: i32| -20 < lo - r && lo + width + r < -2;
+                let either = above(reach) || below(reach);
+                let parted = !either && (above(0) || below(0));
+                let (above, below) = (above(reach), below(reach));
                 let reach = Some(Reach::metres(at(reach)));
-                let mut held = |diag: Indeterminate, alone: bool| {
+                let mut held = |diag: Indeterminate, last: bool| {
                     assert_eq!(
-                        diag.terminal_sliver, alone,
-                        "[{lo:e}, {hi:e}] under {reach:?}: {diag:?}"
+                        diag.terminal_sliver,
+                        last,
+                        "[{lo}, {}] half zeros under {reach:?}: {diag:?}",
+                        lo + width
                     );
-                    finals += usize::from(alone);
-                    opens += usize::from(!alone);
+                    finals += usize::from(last);
+                    opens += usize::from(!last);
+                    alone_in += usize::from(parted);
                 };
                 let refused = refusals(value, reach, band);
-                for (why, alone) in refused.into_iter().zip([above || below, below, above]) {
+                for (why, last) in refused.into_iter().zip([either, below, above]) {
                     if let Some(why) = why {
-                        straddles += usize::from(alone && why.encloses_a_zero());
-                        held(why, alone);
+                        held(why, last);
                     }
                 }
-                if lo >= 0.0
+                if lo >= 0
                     && let Err(diag) = decide_reaching(row, Margin::of(value), reach, band)
                 {
                     held(diag, above);
@@ -678,18 +699,19 @@ fn a_refusal_at_both_ends_is_final_exactly_where_the_value_alone_is_in_the_band(
         }
     }
     assert!(
-        finals > 1000 && opens > 1000 && straddles > 500,
-        "{finals} {opens} {straddles}"
+        finals > 500 && opens > 1000 && alone_in > 500,
+        "{finals} {opens} {alone_in}"
     );
 }
 
-/// **A value past the band that its reach brings back is decided by half the
-/// leaf; one in the band is decided by none.** Over `y ∈ [0, 1]`, 25 nm with a
-/// reach of `40·y·(1 − y)` nm, read box by box: its ends part over the whole,
-/// which is not final, and over `[0, 1/16]` it is past the band. 5 nm with the
-/// same reach is final over the whole, and no sixteenth decides it.
+/// **A value past the band that its reach brings back is decided by part of
+/// the leaf; one in the band ends the leaf once its reach is short of the
+/// band's edges.** Over `y ∈ [0, 1]`, 25 nm with a reach of `40·y·(1 − y)` nm,
+/// read box by box: its ends part over the whole, which is not final, and over
+/// `[0, 1/16]` it is past the band. 5 nm with the same reach is split over the
+/// whole, and is final over `[0, 1/16]`, within 2.5 nm.
 #[test]
-fn a_leaf_is_split_where_its_value_is_past_the_band_and_not_where_it_is_in_it() {
+fn a_leaf_is_split_until_its_reach_is_short_of_the_bands_edges() {
     let band = Band::new(1e-9, 1e-8).expect("a band");
     let read = |value: f64, lo: f64, hi: f64| {
         let y = Interval::from_bounds(lo, hi);
@@ -704,12 +726,8 @@ fn a_leaf_is_split_where_its_value_is_past_the_band_and_not_where_it_is_in_it() 
     };
     assert_eq!(read(2.5e-8, 0.0, 1.0), Err((true, false)));
     assert_eq!(read(2.5e-8, 0.0, 0.0625), Ok(Sign::Positive));
-    assert_eq!(read(5e-9, 0.0, 1.0), Err((true, true)));
-    for k in 0..16 {
-        let lo = f64::from(k) / 16.0;
-        let part = read(5e-9, lo, lo + 0.0625);
-        assert!(matches!(part, Err((_, true))), "from {lo}: {part:?}");
-    }
+    assert_eq!(read(5e-9, 0.0, 1.0), Err((true, false)));
+    assert_eq!(read(5e-9, 0.0, 0.0625), Err((false, true)));
 }
 
 /// **A claim leaves its answer, at every candidate, and no other sign**: over
@@ -724,12 +742,8 @@ fn a_claim_over_a_reach_leaves_its_answer_and_no_other_sign() {
     let row = SolvedAsked::SolvedRow;
     let left = |within: Interval, reach: Option<f64>| {
         let (got, log) = crate::k_stats::detached(|| {
-            decide_bound(
-                row,
-                Margin::of(within).either_way(reach.map(Reach::metres)),
-                band,
-            )
-            .map_err(|e| e.erased().terminal_sliver)
+            decide_bound_reaching(row, Margin::of(within), reach.map(Reach::metres), band)
+                .map_err(|e| e.erased().terminal_sliver)
         });
         let log = log.recorded();
         assert_eq!(log.verdicts.len() + log.escalations.len(), 1, "one record");
@@ -749,7 +763,8 @@ fn a_claim_over_a_reach_leaves_its_answer_and_no_other_sign() {
     assert_eq!(left(at(1e-8), Some(9.5e-9)), holds);
     let fails = (Ok(Kept::Fails), Some(Sign::Negative));
     assert_eq!(left(at(-3e-8), Some(1e-8)), fails);
-    assert_eq!(left(at(-5e-9), Some(3e-8)), (Err(true), None));
+    assert_eq!(left(at(-5e-9), Some(3e-9)), (Err(true), None));
+    assert_eq!(left(at(-5e-9), Some(3e-8)), (Err(false), None));
 }
 
 /// **The larger of two reaches holds either's place, and the shorter of two

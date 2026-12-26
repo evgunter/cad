@@ -580,6 +580,12 @@ impl Against {
             Asked::Past => -self.band.escalate < lo && hi < self.band.escalate,
         }
     }
+
+    /// **Whether no margin between `lo` and `hi` answers what this asks**:
+    /// they lie in one side of the band, and not in one that answers.
+    pub(crate) fn open_throughout(self, lo: f64, hi: f64) -> bool {
+        MarginDiag::enclosure(lo, hi).in_one_sliver(self.band) && !self.answered_over(lo, hi)
+    }
 }
 
 /// **A width the run's tolerance fixes**: a band's zero or its
@@ -1269,9 +1275,10 @@ pub struct Margin<T, A = ()> {
 /// **Whether a refusal under a bound can be final is said by the bound's
 /// type.** A bare `f64` says nothing of what a smaller box does to it (an
 /// enclosure's lower end or a position can grow there), so none is under one
-/// ([`Margin::less`]). A [`Reach`](crate::solved::Reach) only shrinks, and its
-/// doors read [`Allowance::no_smaller_bound_decides`]. A bound that shrinks
-/// or stands still and has to end a leaf needs a type that says so.
+/// ([`Margin::less`]). A [`Reach`](crate::solved::Reach) only shrinks, and the
+/// reading that a smaller box draws lies within it, so its doors read
+/// [`Allowance::no_smaller_bound_decides`]. Another bound that has to end a
+/// leaf needs a type that says what a smaller box does to it.
 #[derive(Debug, Clone, Copy)]
 pub struct Allowance(Term);
 
@@ -1281,7 +1288,7 @@ enum Term {
     /// `reading − bound`, the bound one a smaller box may move either way.
     Less(f64),
     /// `reading − bound`, the bound a reach, which a smaller box may shrink,
-    /// down to none, and never grows.
+    /// down to none, and never grows, and within which it draws its reading.
     LessReach(f64),
     /// `reading − bound`, where only the part `reach` of the bound may
     /// shrink with the box, and the rest is a room that it leaves.
@@ -1343,29 +1350,27 @@ impl Allowance {
         }
     }
 
-    /// **Whether a margin in band at this bound is in band at every bound
-    /// from zero to it**, on the same side: `at` its enclosure. A sliver is
-    /// final only where no smaller box could decide it. A bound read off an
-    /// enclosure shrinks with the box, so a margin in band at it can still
-    /// decide on a smaller one; staying in band at every smaller bound is
-    /// how the final ones are told today.
+    /// **Whether no smaller box could answer a question left open under this
+    /// bound**: `at` the margin's enclosure. A sliver is final only there.
     ///
-    /// For example, at ε = 1 nm and `K·ε` = 10 nm, 13.1 nm less
-    /// `10·y·(1 − y)` nm. Over `y ∈ [0, 1]` the bound's interval ends at
-    /// 10 nm and the margin reads 3.1 nm, in the band; over any sixteenth
-    /// it ends under 2.9 nm, and the margin is decided positive.
+    /// A smaller box moves such a margin twice. Its reach is a smaller one,
+    /// down to none, and the place is drawn anew, up to the reach from the
+    /// one read here, so its reading may be any within the reach of this one
+    /// ([`Reach`](crate::solved::Reach)'s promise). So the refusal is final
+    /// where every such reading, less every such reach, lies in one side of
+    /// the band whose two edges the question answers differently.
+    ///
+    /// For example, at ε = 1 nm and `K·ε` = 10 nm, 9.5 nm under a reach of
+    /// 1 nm reads 8.5 nm, in the band. Half the box may draw its place where
+    /// the length is 10.4 nm, under a reach of 0.2 nm, and is decided.
     ///
     /// A refusal that is not final costs splits: a true near-coincidence
-    /// under a scaled margin, a floor alone, or a bound larger than the
-    /// band is split to the drive's budget and reported as a spent one.
+    /// nearer an edge of the band than its reach is split until the reach is
+    /// short of that, and one under a bound that is no reach to the drive's
+    /// budget, and is reported as a spent one.
     ///
-    /// The margin runs one way in the bound, so its two ends hold what
-    /// lies between. At a bound of zero a difference is its reading, which
-    /// is the margin with the bound put back; a scaled margin and a floor
-    /// alone are zero there, in no band. The sums round to nearest: the
-    /// band's edges are `f64`s, so a sum that reaches one rounds to it or
-    /// past it.
-    fn no_smaller_bound_decides(self, at: MarginDiag, band: Band) -> bool {
+    /// The sums are rounded outward.
+    fn no_smaller_bound_decides(self, at: MarginDiag, against: Against) -> bool {
         let Reading::Enclosure { lo, hi, .. } = at.0 else {
             return false;
         };
@@ -1374,12 +1379,16 @@ impl Allowance {
             Term::LessReach(b) | Term::LessFloored(b) | Term::LessInRoom { reach: b, .. } => b,
             Term::Less(_) | Term::Scale(_) | Term::Floor(_) => return false,
         };
-        let (lo0, hi0) = (lo + b, hi + b);
-        if lo > 0.0 {
-            band.zero() < lo0 && hi0 < band.escalate()
+        // The reading is the margin and `b`. It moves by the reach each way,
+        // and what is taken from it runs from nothing to `b`.
+        let up = crate::interval::add_up;
+        let (once, twice) = (b.abs(), 2.0 * b.abs());
+        let (below, above) = if b < 0.0 {
+            (twice, once)
         } else {
-            -band.escalate() < lo0 && hi0 < -band.zero()
-        }
+            (once, twice)
+        };
+        against.open_throughout(-up(-lo, below), up(hi, above))
     }
 }
 
@@ -1507,36 +1516,30 @@ impl TwoEnds {
 
     /// [`EndTerm::Reach`]'s decision: [`Self::less`] of the reach each way.
     ///
-    /// **Its refusal is final exactly where the reading alone lies in a side of
-    /// the band whose two edges the question answers differently**, however
-    /// far the reach carries its ends: no smaller reach then puts both in one
-    /// answer. For a sign that is either side, and for a claim the side that it
-    /// fails on: on the other the reading answers by itself, and so may a
-    /// smaller reach. Anywhere else a reach of zero decides some member.
-    ///
-    /// The reading is the ends with the reach put back, and the sums round to
-    /// nearest as [`Allowance::no_smaller_bound_decides`]'s do.
+    /// **Its refusal is final exactly where both ends lie in one side of the
+    /// band whose two edges the question answers differently.** Every other
+    /// candidate reads between the ends, so whichever a smaller box draws is
+    /// in that side too, and answers nothing by itself. For a sign that is
+    /// either side, and for a claim the side that it fails on: on the other
+    /// the reading answers. Where an end lies outside, a smaller box may draw
+    /// its candidate there ([`Allowance::no_smaller_bound_decides`]).
     fn reaching<T: Decide>(
         reading: T,
         reach: f64,
         distance: bool,
         against: Against,
     ) -> Result<SettledSign, OpenSign> {
-        Self::less(reading, (-reach, reach), against).map_err(|e| {
-            let alone = e.margin.ends().is_some_and(|(lo, hi)| {
-                let (lo, hi) = (lo + reach, hi - reach);
-                MarginDiag::enclosure(lo, hi).in_one_sliver(against.band())
-                    && !against.answered_over(lo, hi)
-            });
-            OpenSign {
-                margin: if distance {
-                    e.margin.floored()
-                } else {
-                    e.margin
-                },
-                terminal_sliver: alone,
-                ..e
-            }
+        Self::less(reading, (-reach, reach), against).map_err(|e| OpenSign {
+            margin: if distance {
+                e.margin.floored()
+            } else {
+                e.margin
+            },
+            terminal_sliver: e
+                .margin
+                .ends()
+                .is_some_and(|(lo, hi)| against.open_throughout(lo, hi)),
+            ..e
         })
     }
 }
@@ -1670,7 +1673,7 @@ mod sealed {
     impl Sealed for Allowance {
         fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<SettledSign, OpenSign> {
             self.apply(reading).sign_within(against).map_err(|e| {
-                if self.no_smaller_bound_decides(e.margin, against.band()) {
+                if self.no_smaller_bound_decides(e.margin, against) {
                     e
                 } else {
                     e.a_split_may_decide()
@@ -2015,7 +2018,8 @@ impl<T: crate::real::Real> Margin<T> {
     /// position; negative where one is added). **Never final** where it is
     /// refused: a bare number does not say that a smaller box leaves it no
     /// larger, and the bound over a piece of the box may be the one that
-    /// decides.
+    /// decides. So a question that is a near-coincidence of the model under
+    /// such a bound is split to the budget.
     pub fn less(self, less: f64) -> Margin<T, Allowance> {
         Self::with(self.reading, Term::Less(less))
     }
@@ -2039,17 +2043,17 @@ impl<T: crate::real::Real> Margin<T> {
     }
 
     /// **The room a window leaves at the farthest candidate**:
-    /// `self + room − reach`, `room` an `f64` length that the reach is spent
-    /// out of and that a smaller box leaves as it is, so that whether a
-    /// refusal is final is read as the reach alone goes to none. The two are
-    /// summed as bounds, rounded against the room.
+    /// `self + room − reach`, the reach spent out of the room, which a smaller
+    /// box leaves as it is ([`Room`](crate::solved::Room)): whether a refusal
+    /// is final is read as the reach alone moves. The two are summed as
+    /// bounds, rounded against the room.
     pub fn less_reach_in(
         self,
-        room: f64,
+        room: crate::solved::Room,
         reach: Option<crate::solved::Reach>,
     ) -> Margin<T, Allowance> {
         let reach = reach.map_or(0.0, crate::solved::Reach::get);
-        let bound = crate::interval::add_up(reach, -room);
+        let bound = crate::interval::add_up(reach, -room.get());
         Self::with(self.reading, Term::LessInRoom { bound, reach })
     }
 
@@ -2057,11 +2061,11 @@ impl<T: crate::real::Real> Margin<T> {
     /// `self + room + reach`, as [`Margin::less_reach_in`] takes the two.
     pub fn plus_reach_in(
         self,
-        room: f64,
+        room: crate::solved::Room,
         reach: Option<crate::solved::Reach>,
     ) -> Margin<T, Allowance> {
         let reach = reach.map_or(0.0, crate::solved::Reach::get);
-        let bound = -crate::interval::add_up(room, reach);
+        let bound = -crate::interval::add_up(room.get(), reach);
         Self::with(
             self.reading,
             Term::LessInRoom {
@@ -2132,9 +2136,9 @@ impl<T: crate::real::Real> Margin<T> {
     /// **This signed length, read at one candidate, for every candidate
     /// within `reach` of it**: decided where `self − reach` and
     /// `self + reach` give one answer to what is asked. Its refusal is final
-    /// only where this length alone leaves that open, since the reach may
-    /// shrink with the box, down to none. `None` is a length with no other
-    /// candidate, read as itself.
+    /// only where every length between the two leaves that open, since a
+    /// smaller box may draw any of them, under any smaller reach. `None` is a
+    /// length with no other candidate, read as itself.
     pub fn either_way(self, reach: Option<crate::solved::Reach>) -> Margin<T, TwoEnds> {
         self.at_every_candidate(reach, false)
     }

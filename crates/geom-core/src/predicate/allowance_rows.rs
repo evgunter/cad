@@ -680,26 +680,52 @@ fn a_bound_at_its_number_decides_as_its_unknown_did_or_where_it_did_not() {
     );
 }
 
-/// **A refusal under a bound is terminal only where every smaller bound
-/// leaves the margin in the same band** (E6): one of zero takes a scaled
-/// margin and a bound alone to zero, so neither is ever terminal, and a
-/// difference is where its reading is in the band by itself, on the same
-/// side.
+/// **A refusal under a bound is terminal only where no smaller box can
+/// answer** (E6): a bound of zero takes a scaled margin and a floor alone to
+/// zero, so neither is ever terminal, and a length under a reach is where
+/// every length within the reach of it, less any part of the reach, is in one
+/// side of the band. Red where the reach is moved one way alone, and where it
+/// is not taken off again at the far candidate.
 #[test]
-fn a_bounds_refusal_is_terminal_only_where_every_smaller_bound_is_in_band() {
+fn a_bounds_refusal_is_terminal_only_where_no_smaller_box_answers() {
     let at = Interval::from_f64;
     let refused = |terminal: bool| format!("undecided(terminal {terminal})");
     for (got, terminal, what) in [
         (verdict_of(Margin::of(at(5e-9))), true, "no bound"),
         (
-            verdict_of(Margin::of(at(5e-9)).less_reach(Reach::metres(2e-9))),
+            verdict_of(Margin::of(at(5e-9)).less_reach(Reach::metres(1e-9))),
             true,
-            "a reach: in band at zero too",
+            "a reach: in band at every candidate",
         ),
         (
-            verdict_of(Margin::of(at(-3e-9)).less_reach(Reach::metres(2e-9))),
+            verdict_of(Margin::of(at(-3e-9)).less_reach(Reach::metres(1e-9))),
             true,
             "a reach: the same, below",
+        ),
+        (
+            verdict_of(Margin::of(at(9.5e-9)).less_reach(Reach::metres(1e-9))),
+            false,
+            "a reach: past the band at the far candidate",
+        ),
+        (
+            verdict_of(Margin::of(at(2.5e-9)).less_reach(Reach::metres(1e-9))),
+            false,
+            "a reach: in the zero at the near candidate, less its own",
+        ),
+        (
+            verdict_of(Margin::of(at(5e-9)).plus_reach(Reach::metres(1e-9))),
+            true,
+            "a reach added: in band at every candidate",
+        ),
+        (
+            verdict_of(Margin::of(at(8.5e-9)).plus_reach(Reach::metres(1e-9))),
+            false,
+            "a reach added: past the band at the far candidate, and its own",
+        ),
+        (
+            verdict_of(Margin::of(at(1.5e-9)).plus_reach(Reach::metres(1e-9))),
+            false,
+            "a reach added: in the zero at the near candidate",
         ),
         (
             verdict_of(Margin::of(at(5e-8)).less_reach(Reach::metres(4.5e-8))),
@@ -722,19 +748,24 @@ fn a_bounds_refusal_is_terminal_only_where_every_smaller_bound_is_in_band() {
             "a bare bound: in band at zero too, and past it at a larger one",
         ),
         (
-            verdict_of(Margin::of(at(5e-9)).less_reach_floored(Reach::metres(2e-9))),
+            verdict_of(Margin::of(at(5e-9)).less_reach_floored(Reach::metres(1e-9))),
             true,
-            "floored: in band at zero too",
+            "floored: in band at every candidate",
+        ),
+        (
+            verdict_of(Margin::of(at(5e-9)).either_way(Some(Reach::metres(2e-9)))),
+            true,
+            "either way: in band at both ends",
+        ),
+        (
+            verdict_of(Margin::of(at(-5e-9)).either_way(Some(Reach::metres(2e-9)))),
+            true,
+            "either way: the same, below",
         ),
         (
             verdict_of(Margin::of(at(5e-9)).either_way(Some(Reach::metres(2e-8)))),
-            true,
-            "either way: in band alone, however far the reach",
-        ),
-        (
-            verdict_of(Margin::of(at(-5e-9)).either_way(Some(Reach::metres(2e-8)))),
-            true,
-            "either way: the same, below",
+            false,
+            "either way: in band alone, and past it at a candidate",
         ),
         (
             verdict_of(Margin::of(at(1.2e-8)).either_way(Some(Reach::metres(5e-9)))),
@@ -781,7 +812,7 @@ fn a_bounds_refusal_is_terminal_only_where_every_smaller_bound_is_in_band() {
     }
 }
 
-/// **Putting the bound back never calls final what its reading alone would
+/// **A reach never calls final what its reading alone would
 /// not be**: a reading at each edge of the band and an ulp either side,
 /// under bounds whose difference rounds. Red where a sum that reaches an
 /// edge reads inside it.
@@ -798,7 +829,7 @@ fn a_reading_at_the_bands_edge_is_final_under_no_bound() {
             }
         }
     }
-    assert!(finals > 100, "vacuous: {finals}");
+    assert!(finals > 20, "vacuous: {finals}");
 }
 
 /// **A reading in the band is in the band whatever a split does**
@@ -874,7 +905,7 @@ fn a_question_is_in_band_where_each_of_its_attempts_is() {
 
 /// **The rule reads the door's enclosure at `Sym`**: a reading that is one
 /// length at every member and wide as an interval is final where it is in
-/// the band with and without its reach, on each side and for one added.
+/// the band at every candidate, on each side and for one added.
 #[test]
 fn the_rule_reads_the_doors_enclosure_at_sym() {
     let read = |c: f64, b: f64| {
@@ -890,9 +921,10 @@ fn the_rule_reads_the_doors_enclosure_at_sym() {
         with_session(budget(), under).0
     };
     for (c, b, last, what) in [
-        (5e-9, 2e-9, true, "a reach less"),
-        (3e-9, -2e-9, true, "a reach added"),
-        (-3e-9, 2e-9, true, "below"),
+        (5e-9, 1e-9, true, "a reach less"),
+        (3e-9, -1e-9, true, "a reach added"),
+        (-3e-9, 1e-9, true, "below"),
+        (9.5e-9, 1e-9, false, "past at a candidate"),
         (5e-8, 4.5e-8, false, "past at zero"),
         (5e-10, -4e-9, false, "zero at zero"),
     ] {

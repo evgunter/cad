@@ -162,9 +162,12 @@ impl CandidateBound {
 /// One that bounds nothing (not certified, not finite, or negative) is no
 /// number, and a margin under it reads no sign.
 ///
-/// **It may shrink with the box**, so a refusal that rests on it is not
-/// final where a smaller one could decide it. One that has a floor, as a shallow crossing's
-/// bracket has, costs the splits down to the budget and no wrong answer.
+/// **It may shrink with the box, and the place is drawn anew there**, up to
+/// this far from the one drawn here. So a refusal that rests on it is final
+/// only where every reading that far off, either way, leaves the question
+/// open. One that has a floor, as a shallow crossing's bracket has, costs the
+/// splits down to the budget where the reading lies nearer an edge of the
+/// band than that floor, and no wrong answer.
 ///
 /// A meeting's reach in `geom_brep` (`curve_pair::on_surface::MeetingReach`)
 /// is still a length at the scalar while a construction works on it, and
@@ -256,6 +259,28 @@ impl Reach {
     }
 
     /// The number, for a margin's term and for rows.
+    pub(crate) const fn get(self) -> f64 {
+        self.0
+    }
+}
+
+/// **A length that a reach is spent out of**, in metres, which is one number
+/// at every member of a box and at every smaller box: a width of the band, a
+/// window that the caller stated. A length read off a box is none, since a
+/// smaller one reads another ([`Margin::less_reach_in`]). A steer, which
+/// refuses nothing, may state another, since no finality is read there.
+#[derive(Debug, Clone, Copy)]
+pub struct Room(f64);
+
+impl Room {
+    /// The room `metres` wide, which its caller holds to be the same at every
+    /// box.
+    #[must_use]
+    pub const fn at_every_box(metres: f64) -> Self {
+        Self(metres)
+    }
+
+    /// The number, for a margin's term.
     pub(crate) const fn get(self) -> f64 {
         self.0
     }
