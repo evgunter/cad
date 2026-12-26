@@ -31,7 +31,7 @@ fn knots(rng: &mut Rng, p: usize, cells: usize) -> (Knots<f64>, usize) {
     (Knots::new(runs, p).unwrap(), n)
 }
 
-fn chart(rng: &mut Rng, kind: usize) -> Option<(&'static str, NurbsSurface<f64>)> {
+pub fn chart(rng: &mut Rng, kind: usize) -> Option<(&'static str, NurbsSurface<f64>)> {
     let (pu, pv) = (1 + rng.below(4), 1 + rng.below(4));
     let (cu, cv) = (1 + rng.below(3), 1 + rng.below(3));
     let (ku, nu) = knots(rng, pu, cu);
@@ -103,7 +103,7 @@ fn chart(rng: &mut Rng, kind: usize) -> Option<(&'static str, NurbsSurface<f64>)
     })
 }
 
-fn way(rng: &mut Rng) -> Vec3<f64> {
+pub fn way(rng: &mut Rng) -> Vec3<f64> {
     let z = rng.range(-1.0, 1.0);
     let a = rng.range(0.0, core::f64::consts::TAU);
     let r = (1.0_f64 - z * z).sqrt();
@@ -112,7 +112,7 @@ fn way(rng: &mut Rng) -> Vec3<f64> {
 
 /// Every meeting Newton finds from a grid on each knot cell: `(t, side)`,
 /// one for each place of the chart.
-fn oracle(c: &NurbsSurface<f64>, o: Point3<f64>, d: Vec3<f64>) -> Vec<(f64, f64, f64, f64)> {
+pub fn oracle(c: &NurbsSurface<f64>, o: Point3<f64>, d: Vec3<f64>) -> Vec<(f64, f64, f64, f64)> {
     let (bu, bv) = (c.knot_values_u().breakpoint_values().unwrap(), c.knot_values_v().breakpoint_values().unwrap());
     let mut met: Vec<(f64, f64, f64, f64)> = Vec::new();
     const N: usize = 7;
@@ -186,6 +186,15 @@ fn compare() {
             };
             let mut at: Vec<(f64, bool)> = found.iter().map(|x| { let (p, q) = x.advance.ends(); (0.5 * (p + q), x.incidence == Sign::Positive) }).collect();
             at.sort_by(|a, b| a.0.total_cmp(&b.0));
+            // One crossing counted twice: two found on one side of the chart at
+            // one place of it.
+            for (i, x) in found.iter().enumerate() { for y in &found[..i] {
+                let ((p, q), (r, s)) = (x.advance.ends(), y.advance.ends());
+                let near = |k: usize| x.rect[k] <= y.rect[k + 1] && y.rect[k] <= x.rect[k + 1];
+                if x.incidence == y.incidence && p <= s + band.escalate() && r <= q + band.escalate() && near(0) && near(2) {
+                    println!("TWICE {case}.{l} {name} eps {eps:e} {x:?} {y:?}");
+                }
+            } }
             writeln!(out, "{case}.{l}\t{name}\t{eps:e}\t{tag}\t{at:?}\t{}\t{}\t{:.6}", unread.len(), m.visits, took).unwrap();
             if checks && tag != "whole" {
                 let gap = 3.0 * band.escalate();

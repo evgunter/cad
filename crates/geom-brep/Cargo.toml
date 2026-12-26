@@ -80,6 +80,10 @@ name = "all"
 path = "tests/all.rs"
 
 [[test]]
+name = "rv_boxes"
+path = "tests/rv/boxes.rs"
+
+[[test]]
 name = "rv_compare"
 path = "tests/rv/compare.rs"
 

@@ -1,8 +1,8 @@
 diff --git a/crates/geom-brep/src/curve_face/line_patch.rs b/crates/geom-brep/src/curve_face/line_patch.rs
-index ec2a66adcac..b3e9a043a20 100644
+index 5cde46f0b00..bac1ce21bcd 100644
 --- a/crates/geom-brep/src/curve_face/line_patch.rs
 +++ b/crates/geom-brep/src/curve_face/line_patch.rs
-@@ -153,6 +153,7 @@ use geom_core::spline::pieces::binomial;
+@@ -157,6 +157,7 @@ use geom_core::work::{Allowed, Cap, Counted};
  use geom_core::{Band, Decide, Indeterminate, Interval, Margin, Point3, Real, Sign, Vec3};
  
  use crate::curve_pair::MeetFault;
@@ -10,68 +10,84 @@ index ec2a66adcac..b3e9a043a20 100644
  use crate::pcurve_cache::spline_incidence::{Cell, Control, Cut, Fraction};
  use crate::roots::Unsettled;
  
-@@ -693,7 +694,9 @@ impl<T: Decide> Walk<T> {
-             let (c, s) = (chosen_step::<T>(c), chosen_step::<T>(s));
+@@ -688,7 +689,7 @@ impl<T: Decide> Walk<T> {
+         let Frame { d, n1, n2 } = self.frame;
+         // A crossing is closed on by the frame's planes alone, which are the
+         // same at every halving ([`Self::own_across`]).
+-        let own = matches!(read, Read::Past(_)).then(|| self.own_across(region));
++        let own = (rv("W17") || matches!(read, Read::Past(_))).then(|| self.own_across(region));
+         for n in [n1, n2].into_iter().chain(own.into_iter().flatten()) {
+             if one_side_as(
+                 SplineFaceRead::PastTheBand,
+@@ -776,7 +777,9 @@ impl<T: Decide> Walk<T> {
+             let (c, s) = (T::from_place(c), T::from_place(s));
              let size = (c.powi(2) + s.powi(2)).sqrt();
              let (c, s) = (c / size, s / size);
 -            [n2 * c - n1 * s, n1 * c + n2 * s]
-+            let (c, s) = if rv("W14") { let k = chosen_step::<T>(1.0 + 1e-4); (c * k, s * k) } else if rv("W15") { (s, c) } else { (c, s) };
++            let (c, s) = if rv("W14") { let k = T::from_f64(1.0 + 1e-4); (c * k, s * k) } else if rv("W15") { (s, c) } else { (c, s) };
 +            let out = [n2 * c - n1 * s, n1 * c + n2 * s];
 +            if rv("W11") { [out[0], out[0]] } else if rv("W12") { [out[1], out[1]] } else if rv("W13") { [n1, n2] } else { out }
          });
          own.into_iter().flatten()
      }
-@@ -703,7 +706,7 @@ impl<T: Decide> Walk<T> {
-     fn within(&self, region: &Region<T>) -> bool {
+@@ -786,7 +789,8 @@ impl<T: Decide> Walk<T> {
+     /// refused, and rests on the undecided ones of that residual.
+     fn within(&self, region: &Region<T>, pending: &mut Pending) -> bool {
          let Frame { n1, n2, .. } = self.frame;
-         let own = self.own_across(region);
--        [n1, n2].into_iter().chain(own).any(|n| {
-+        [n1, n2].into_iter().chain(own.filter(|_| !rv("W16"))).any(|n| {
-             self.points(region).all(|x| {
-                 !matches!(
-                     // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-@@ -791,6 +794,9 @@ impl<T: Decide> Walk<T> {
+-        for n in [n1, n2] {
++        let own = rv("W19").then(|| self.own_across(region));
++        for n in [n1, n2].into_iter().chain(own.into_iter().flatten()) {
+             let mut wanting = Wanting::default();
+             let past = self.points(region).any(|x| {
+                 let at = one_sided(
+@@ -877,6 +881,8 @@ impl<T: Decide> Walk<T> {
      /// where its entries `a`, `b` on the diagonal are of one sign and the
      /// other's square is less than `a·b`.
-     fn turn_together(parts: &[Gradients<T>]) -> Result<Sign, AttemptEnd> {
-+        if rv("W7") { return Err(AttemptEnd::Unread); }
-+        let whole = parts;
+     fn turn_together(parts: &[Gradients<T>], wanting: &mut Wanting) -> Option<Sign> {
++        if rv("W7") { return None; }
 +        let parts = if rv("W1") { &parts[..1] } else { parts };
          let middle = |k: usize| {
              let all = parts.iter().flat_map(|f| &f[k].c);
              let (n, sum) = all.fold((0.0, 0.0), |(n, sum), x| {
-@@ -802,6 +808,7 @@ impl<T: Decide> Walk<T> {
-         // determinant, so that `J·B` is near the identity or its negative.
-         // Any numbers are as sound.
-         let [a, b, c, d] = [0, 1, 2, 3].map(middle);
-+        let _ = whole;
-         let size = (a * d - b * c).abs();
-         let back = [d / size, -b / size, -c / size, a / size];
-         if !back.iter().all(|x| x.is_finite()) {
-@@ -831,16 +838,16 @@ impl<T: Decide> Walk<T> {
+@@ -918,15 +924,15 @@ impl<T: Decide> Walk<T> {
          // square of the last is less than the product of what they are at
          // least.
-         let (one, least) = match proved(xx.0)? {
+         let (one, least) = match shown(xx.0)? {
 -            Sign::Positive => (Sign::Positive, (xx.0, yy.0)),
 -            Sign::Negative | Sign::Zero => (Sign::Negative, (xx.1, yy.1)),
 +            Sign::Positive => (Sign::Positive, if rv("W4") { (xx.1, yy.1) } else { (xx.0, yy.0) }),
 +            Sign::Negative | Sign::Zero => (Sign::Negative, if rv("W4b") { (xx.0, yy.0) } else { (xx.1, yy.1) }),
          };
-         let within = |x: T| -> Result<bool, AttemptEnd> {
--            let room = T::integer(4) * (least.0 * least.1) - x.powi(2);
-+            let room = T::integer(if rv("W2") { 16 } else { 4 }) * (least.0 * least.1) - x.powi(2);
-             Ok(proved(room)? == Sign::Positive)
-         };
-         let definite =
--            proved(least.0)? == one && proved(least.1)? == one && within(xy.0)? && within(xy.1)?;
--        definite.then_some(sign).ok_or(AttemptEnd::Unread)
-+            proved(least.0)? == one && (rv("W5") || proved(least.1)? == one) && (rv("W3") || rv("W3c") || within(xy.0)?) && (rv("W3b") || rv("W3c") || within(xy.1)?);
-+        definite.then_some(if rv("W6") { match sign { Sign::Positive => Sign::Negative, _ => Sign::Positive } } else { sign }).ok_or(AttemptEnd::Unread)
+-        let room = |x: T| T::integer(4) * (least.0 * least.1) - x.powi(2);
++        let room = |x: T| T::integer(if rv("W2") { 16 } else { 4 }) * (least.0 * least.1) - x.powi(2);
+         let definite = shown(least.0)? == one
+             && shown(least.1)? == one
+-            && shown(room(xy.0))? == Sign::Positive
+-            && shown(room(xy.1))? == Sign::Positive;
+-        definite.then_some(sign)
++            && (rv("W3") || rv("W3c") || shown(room(xy.0))? == Sign::Positive)
++            && (rv("W3b") || rv("W3c") || shown(room(xy.1))? == Sign::Positive);
++        definite.then_some(if rv("W6") { match sign { Sign::Positive => Sign::Negative, _ => Sign::Positive } } else { sign })
      }
  
      /// One cell's quotient-rule numerators, `w²·∂rᵢ` along `u` and `v`,
-@@ -1346,7 +1353,7 @@ pub fn read_on_measured<T: Decide>(
-         let cells = Cells::about_parts(chart, about(line), &near).ok_or_else(uncut)?;
+@@ -957,7 +963,7 @@ impl<T: Decide> Walk<T> {
+                 .times(&r.derivative(along_u))
+                 .less(&r.times(&w.derivative(along_u)));
+             for c in &mut g.c {
+-                *c = *c / width[usize::from(!along_u)];
++                if !rv("W18") { *c = *c / width[usize::from(!along_u)]; }
+             }
+             g
+         };
+@@ -1441,11 +1447,12 @@ pub fn read_on_measured<T: Decide>(
+         return Err(PatchRefusal::Whole(MeetFault::Desync));
+     };
+     let near = near_parts(line, span, surface, band)
+-        .and_then(|near| Cells::about_parts(chart, about(line), &near));
++        .and_then(|near| if rv("A2") { None } else { Cells::about_parts(chart, about(line), &near) });
++    if rv("A1") && near.is_none() { return Err(uncut()); }
+     if let Some(cells) = near {
          return walk(line, span, cells, chart, band, measure);
      }
 -    geom::surfaces::screw::screw_took_general_route(surface, "a line across a face");
@@ -79,7 +95,7 @@ index ec2a66adcac..b3e9a043a20 100644
      read_measured(line, span, chart, band, measure)
  }
  
-@@ -1368,10 +1375,11 @@ fn near_parts<T: Decide>(
+@@ -1467,10 +1474,11 @@ fn near_parts<T: Decide>(
      // A point whose foot lies past an end by more than the band is clear
      // of the span. Twice it leaves room for a direction that is unit to
      // rounding.
@@ -94,7 +110,7 @@ index ec2a66adcac..b3e9a043a20 100644
      );
      net.near_line((origin, dir), over, within)
  }
-@@ -1408,7 +1416,7 @@ impl<T: Decide> Cells<T> {
+@@ -1507,7 +1515,7 @@ impl<T: Decide> Cells<T> {
      ) -> Option<Self> {
          let (ku, kv) = (chart.knot_values_u(), chart.knot_values_v());
          let (nu, nv) = (ku.runs().count() - 1, kv.runs().count() - 1);
@@ -103,11 +119,24 @@ index ec2a66adcac..b3e9a043a20 100644
          let with: std::collections::BTreeSet<(usize, usize)> = parts
              .iter()
              .flat_map(|&(i, j)| beside(i, nu).flat_map(move |a| beside(j, nv).map(move |b| (a, b))))
+diff --git a/crates/geom-brep/src/pcurve_cache/spline_incidence.rs b/crates/geom-brep/src/pcurve_cache/spline_incidence.rs
+index e0a3de809f4..a1d15624abd 100644
+--- a/crates/geom-brep/src/pcurve_cache/spline_incidence.rs
++++ b/crates/geom-brep/src/pcurve_cache/spline_incidence.rs
+@@ -1044,7 +1044,7 @@ pub(crate) fn refined<T: Decide>(
+ fn piece<T: Decide>(knots: &Knots<T>, i: usize) -> Option<(usize, (T, T))> {
+     // The last knot of the breakpoint's run starts the piece.
+     let next: usize = knots.runs().take(i + 1).map(|(_, m)| m).sum();
+-    let first = next.checked_sub(knots.degree() + 1)?;
++    let first = next.checked_sub(knots.degree() + 1)?.saturating_sub(usize::from(geom::surfaces::screw_fit::rv("P1")));
+     let ends = (*knots.values().get(next - 1)?, *knots.values().get(next)?);
+     Some((first, ends))
+ }
 diff --git a/crates/geom/src/surfaces/screw_fit.rs b/crates/geom/src/surfaces/screw_fit.rs
-index 9e357698f59..ca6360ff1b2 100644
+index 7c4b429bb86..885e614f8fc 100644
 --- a/crates/geom/src/surfaces/screw_fit.rs
 +++ b/crates/geom/src/surfaces/screw_fit.rs
-@@ -63,6 +63,7 @@ use core::num::NonZeroUsize;
+@@ -66,6 +66,7 @@ use core::num::NonZeroUsize;
  use std::sync::OnceLock;
  
  pub use contact::StrutCrossing;
@@ -116,10 +145,10 @@ index 9e357698f59..ca6360ff1b2 100644
  
  use crate::NurbsSurface;
 diff --git a/crates/geom/src/surfaces/screw_fit/line.rs b/crates/geom/src/surfaces/screw_fit/line.rs
-index 1398848e4dd..f90934f015e 100644
+index 6129a0b76b4..a538d2a7eab 100644
 --- a/crates/geom/src/surfaces/screw_fit/line.rs
 +++ b/crates/geom/src/surfaces/screw_fit/line.rs
-@@ -107,6 +107,7 @@ impl Line {
+@@ -108,6 +108,7 @@ impl Line {
          let reach = half.max(point(mid) - point(a)) * point(size(rate));
          let at = (w.0 + rate.0 * point(mid), w.1 + rate.1 * point(mid));
          let far = (at.0.powi(2) + at.1.powi(2)).sqrt();
@@ -127,7 +156,7 @@ index 1398848e4dd..f90934f015e 100644
          (down(far - reach), certified_hi(far + reach))
      }
  }
-@@ -141,25 +142,25 @@ impl ScrewNet {
+@@ -147,25 +148,25 @@ impl ScrewNet {
                  let middle = (one(|z| z.0), one(|z| z.1));
                  let across = poles
                      .iter()
@@ -148,29 +177,29 @@ index 1398848e4dd..f90934f015e 100644
                      0.0
                  };
                  let far = poles.iter().map(|q| size(*q)).fold(0.0, max_bound);
-                 Part {
+                 let part = Part {
                      at,
 -                    out: (near, up_mul(far, grown)),
 +                    out: (near, if rv("N9") { far } else { up_mul(far, grown) }),
                      middle,
 -                    radius: certified_hi((point(across).powi(2) + half.powi(2)).sqrt()),
 +                    radius: certified_hi((point(across).powi(2) + if rv("N8") { point(0.0) } else { half.powi(2) }).sqrt()),
-                 }
+                 };
+                 (part.radius.is_finite() && part.out.1.is_finite()).then_some(part)
              })
-             .collect()
-@@ -186,8 +187,9 @@ impl ScrewNet {
+@@ -193,8 +194,9 @@ impl ScrewNet {
              height: (z, rate[2]),
              over,
          };
--        let skewed = (point(1.0) + point(self.skew())).sqrt();
+-        let skewed = (point(1.0) + point(self.skew)).sqrt();
 -        let off = up(certified_hi(point(within) * skewed), self.net_sup);
-+        let skewed = if rv("N2") { point(1.0) } else { (point(1.0) + point(self.skew())).sqrt() };
++        let skewed = if rv("N2") { point(1.0) } else { (point(1.0) + point(self.skew)).sqrt() };
 +        let within = if rv("N3") { 0.0 } else { within };
 +        let off = up(certified_hi(point(within) * skewed), if rv("N1") { 0.0 } else { self.net_sup });
-         let parts = self.parts();
+         let parts = self.parts()?;
          let known = [x, y, z, rate[0], rate[1], rate[2]]
              .into_iter()
-@@ -208,9 +210,10 @@ impl ScrewNet {
+@@ -212,9 +214,10 @@ impl ScrewNet {
              vec![(0, self.spans, parts.iter().collect())];
          while let Some((from, to, beside)) = runs.pop() {
              let ends = [from, to].map(|j| climb * point(int(j)));
@@ -183,7 +212,7 @@ index 1398848e4dd..f90934f015e 100644
              );
              let Some(stretch) = line.while_at(heights) else {
                  continue;
-@@ -219,7 +222,7 @@ impl ScrewNet {
+@@ -223,7 +226,7 @@ impl ScrewNet {
              let beside: Vec<&Part> = beside
                  .into_iter()
                  .filter(|p| {
@@ -192,7 +221,7 @@ index 1398848e4dd..f90934f015e 100644
                      !clear
                  })
                  .collect();
-@@ -232,13 +235,13 @@ impl ScrewNet {
+@@ -236,13 +239,13 @@ impl ScrewNet {
                  runs.push((from, mid, beside));
                  continue;
              }
@@ -208,7 +237,7 @@ index 1398848e4dd..f90934f015e 100644
                      })
                      .map(|p| (p.at, from)),
              );
-@@ -263,7 +266,7 @@ impl Line {
+@@ -267,7 +270,7 @@ impl Line {
          }
          // Along it, in the line's own parameter.
          let along = v.dot(d);
@@ -217,8 +246,8 @@ index 1398848e4dd..f90934f015e 100644
          down(point(self.over.0) * long - along - pad) <= 0.0
              && down(along - point(self.over.1) * long - pad) <= 0.0
      }
-@@ -343,3 +346,9 @@ mod rows {
-         }
+@@ -404,3 +407,9 @@ mod rows {
+         assert!(deep > 0, "no turn dips");
      }
  }
 +

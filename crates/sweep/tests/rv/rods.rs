@@ -2,7 +2,7 @@
 #![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout, dead_code, unused_imports)]
 use core::f64::consts::{PI, TAU};
 use geom_core::{Decide, Point2, Tol, Vec2, Vec3, Point3, Band};
-use profile::{ConstructedProfile, Open, PlanarChain, SketchPlane, Start, ValidatedProfile};
+use profile::{ConstructedProfile, PlanarChain, SketchPlane, Start, ValidatedProfile, start};
 use sweep::{RevolveAxis, ScrewSection, ScrewSweepError, ScrewSwept, screw_sweep};
 const R: f64 = 3.0e-3;
 const P: f64 = 1.0e-3;
@@ -24,8 +24,7 @@ fn axis<T: Decide>(x: f64) -> RevolveAxis<T> {
 }
 
 fn outline<T: Decide>(at: &[(f64, f64)]) -> PlanarChain<T> {
-    let mut path = Open
-        .at(p2(at[0].0, at[0].1))
+    let mut path = start(p2(at[0].0, at[0].1))
         .line_to(p2(at[1].0, at[1].1), tol())
         .unwrap();
     for &(x, y) in &at[2..] {
@@ -57,8 +56,7 @@ fn polygon<T: Decide + geom::StoresFoot>(
     at: &[(f64, f64)],
     plane: SketchPlane<T>,
 ) -> ValidatedProfile<T> {
-    let mut path = Open
-        .at(p2(at[0].0, at[0].1))
+    let mut path = start(p2(at[0].0, at[0].1))
         .line_to(p2(at[1].0, at[1].1), tol())
         .unwrap();
     for &(x, y) in &at[2..] {
@@ -114,7 +112,7 @@ fn cost() {
             let built = from.elapsed().as_secs_f64();
             let from = std::time::Instant::now();
             let sides = made.as_ref().ok().map(|m| {
-                let faces = topo::SolidFaces::of_body(&m.body).unwrap();
+                let faces = topo::SolidFaces::of(&m.body, m.body.solids().next().unwrap().0).unwrap();
                 let band = Band::linear(tol()).unwrap();
                 let c = if what == "rod" { P } else { 2.0 * P };
                 (0..12).map(|k| {
