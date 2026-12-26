@@ -62,10 +62,9 @@ in a scratch build that is not on any branch.
    box through the edge of two of its faces, and the at-rest certificate
    refuses `TubeNotOneArc`. Seen on the shifted barrel pair at 1.37e-12
    only, among the poses that do not meet at 4. The same refusal stands at
-   1e-9 on a plainer pair, whose cause is not traced yet: the carry rows'
-   bulged wall (`y = 1.15 − 0.15·(z − 1)²`) against a flat sheet leaning
-   by 5e-4 along `x`. At height 1.145 it refuses in both orders, and at
-   1.148785 with the sheet first. Both read at 1e-6 and at 1.37e-12.
+   1e-9 on the carry rows' bulged wall against a flat sheet that leans by
+   5e-4, for another cause, which is
+   [a row of its own](an-arcs-end-at-a-shallow-crossing-stops-short-of-where-the-end-check-looks.md).
 
 ### Behind stop 4
 

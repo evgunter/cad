@@ -5311,8 +5311,8 @@ impl<T: Decide> CarriedComponent<T> {
                 return Err(SiteRefusal::undecided(
                     straddle(
                         SectionSiteRead::SiteInSpanPastStraddle,
-                        decided_of(past_start),
-                        decided_of(own),
+                        settled_of(past_start),
+                        settled_of(own),
                         band,
                     )
                     .erased(),
@@ -5575,11 +5575,11 @@ pub enum ArcPlace<T: Real> {
     At(T),
 }
 
-/// `sign` as a [`Decided`]'s sign, with its margin.
-fn decided_of(
+/// `sign` as a [`geom_core::SettledSign`]'s sign, with its margin.
+fn settled_of(
     (sign, margin): (geom_core::NonzeroSign, geom_core::MarginDiag),
-) -> geom_core::Decided {
-    geom_core::Decided {
+) -> geom_core::SettledSign {
+    geom_core::SettledSign {
         sign: match sign {
             geom_core::NonzeroSign::Positive => Sign::Positive,
             geom_core::NonzeroSign::Negative => Sign::Negative,
@@ -5644,8 +5644,8 @@ fn clear_of<T: Decide>(
         NonzeroSign::Negative => Err(SiteRefusal::undecided(
             straddle(
                 SectionSiteRead::SiteInSpanPastStraddle,
-                decided_of(near),
-                decided_of(far),
+                settled_of(near),
+                settled_of(far),
                 band,
             )
             .erased(),

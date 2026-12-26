@@ -46,7 +46,9 @@
 //! first read, against an implicit partner ([`SectionReader::hold`]) or
 //! another spline wall ([`SectionReader::hold_splines`]). Two spline walls
 //! are read with the rows and corners their faces share handed in: facts
-//! of the two walls, gathered over every face pair on them, so the pair's
+//! of the two walls, gathered over every face pair on them (the corners that
+//! stand on a side once the sweep has decided where the vertices land,
+//! [`SectionTable::hold_landings`]), so the pair's
 //! key is still its surfaces and the guard and the join read one section. A
 //! pair is read whole and carried on its first read that needs a carrier
 //! or a list no closed form counts, through the scalar's march door
@@ -67,7 +69,7 @@ use geom_brep::{
     CarriedComponent, CarriedSection, CarryError, ExtentBall, PairSection, SectionError, SiteFoot,
     SiteRefusal,
 };
-use geom_core::k_stats::CandidateRead;
+use geom_core::k_stats::{CandidateRead, SearchSite, read_candidate};
 use geom_core::{Band, Real};
 
 use super::spline_known::{self, Known};
@@ -77,6 +79,12 @@ use crate::entity::{EntityId, FaceKey, HalfEdgeKey};
 use crate::geometry::SurfaceKey;
 use crate::kept_reading::Kept;
 use crate::live::proven;
+
+/// [`SectionTable::hold_landings`]' face pairs.
+const LANDED_PAIRS: SearchSite = SearchSite::new(
+    "bool_landed_pairs",
+    "the face pairs of two spline walls, read for a corner of one on a side of the other",
+);
 
 /// One component's seating ([`PairSection::seat`]).
 type Seated<T> = Result<CarriedComponent<T>, CarryError>;
@@ -114,6 +122,9 @@ struct Held<T: Real> {
 #[derive(Debug)]
 struct Shared<T: Real> {
     known: Known<T>,
+    /// The face pairs on the two walls, A's then B's, in the order the door
+    /// asked them.
+    faces: Vec<(FaceKey, FaceKey)>,
     /// The refusal of each face pair, A's then B's, that shares a row
     /// which did not certify.
     uncertified: BTreeMap<(FaceKey, FaceKey), BooleanError>,
@@ -123,6 +134,7 @@ impl<T: Real> Default for Shared<T> {
     fn default() -> Self {
         Self {
             known: Known::default(),
+            faces: Vec::new(),
             uncertified: BTreeMap::new(),
         }
     }
@@ -343,7 +355,12 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
             .pairs
             .entry(PairKey { a: ka, b: kb })
             .or_insert_with(|| Held::new((sa, sb), None, band));
-        let Shared { known, uncertified } = held.shared.get_or_insert_default();
+        let Shared {
+            known,
+            faces,
+            uncertified,
+        } = held.shared.get_or_insert_default();
+        faces.push((fa, fb));
         if let Err(e) = spline_known::add_shared(known, (a, fa, sa), (b, fb, sb), settled, band) {
             uncertified.insert((fa, fb), e);
             return CandidateRead::Unread;
@@ -374,6 +391,63 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
             },
             band,
         }
+    }
+
+    /// **Hands every pair of spline walls the corners of one that stand on a
+    /// side of the other** ([`spline_known::add_stands`]), `landed` where
+    /// the sweep decided each vertex inside an edge ([`super::Mints::landed`]),
+    /// `a` and `b` the operands the door read. Each face pair the door held
+    /// the walls for is asked, as [`SectionReader::hold_splines`] asks it for
+    /// its rows. It is the sweep's to decide, after the door, and the walls
+    /// are held unread until it has: the readers of a spline pair's section
+    /// (the reduction's germs, the guard and the join) all come after.
+    ///
+    /// # Errors
+    ///
+    /// [`BooleanError::JoinDesync`] where a pair of spline walls was read
+    /// already: its section was read with less than the walls share.
+    pub(super) fn hold_landings(
+        &mut self,
+        a: &Body<T>,
+        b: &Body<T>,
+        landed: &[super::Landed],
+    ) -> Result<(), BooleanError> {
+        if landed.is_empty() {
+            return Ok(());
+        }
+        for (at, held) in self.pairs.values_mut().enumerate() {
+            let Some(Shared { known, faces, .. }) = &mut held.shared else {
+                continue;
+            };
+            if held.read.is_taken() {
+                return Err(BooleanError::JoinDesync {
+                    what: "two spline walls' section was read before the corners that stand on \
+                           a side of one were handed in",
+                });
+            }
+            let ((sa, sb), band) = (&held.surfaces, held.band);
+            for (k, &(fa, fb)) in faces.iter().enumerate() {
+                read_candidate(LANDED_PAIRS, [at, k], || {
+                    spline_known::add_stands(known, (a, fa, sa), (b, fb, sb), landed, band);
+                    // Standing, never clear, as the door's reading of the
+                    // pair is: the section is read later on what is decided
+                    // here.
+                    (CandidateRead::Stands, ())
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// The corners that stand on a side, held for these two faces' walls.
+    #[cfg(test)]
+    pub(super) fn stands(
+        &self,
+        a: (&Body<T>, FaceKey),
+        b: (&Body<T>, FaceKey),
+    ) -> &[geom_brep::ssi::PairStand<T>] {
+        let shared = self.pairs[&Self::key(a, b)].shared.as_ref();
+        shared.map_or(&[], |s| &s.known.pair().stands)
     }
 
     /// **The region a pair of `sa` and `sb` is read over** (C3, C5): the

@@ -97,6 +97,8 @@ geom_core::decisions! {
         OnPartner,
         /// A box beside what two walls share holds the section only there.
         ApartReach,
+        /// A shared row ends where its side does.
+        RowEnd,
     }
 }
 
@@ -150,7 +152,7 @@ impl core::fmt::Display for ChartCorner {
 
 /// Which operand's knot rectangle a [`BoundaryPoint`] lies on: the
 /// plane × NURBS lane's wall is the second operand.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum BoundaryChart {
     /// The first operand's.
     First,
