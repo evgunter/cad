@@ -66,18 +66,42 @@ line for line. `joined_rest` still answers `Rests` of the triangle standing on
 the slab: `rest_witness` finds the area before the wrong `false` is asked for.
 
 So nothing downstream relied on the wrong answer in what was tried. That is
-**one shape at one tolerance**. Which reading finds each `SameSideInterference`
-was not traced. The touch of two keys at one place is itself reported
+**one shape at one tolerance**, with and without holes. Which reading finds each
+`SameSideInterference` was not traced. The touch of two keys at one place is itself reported
 (`UnrecordedContact`, `VertexVertex`) unless it is on the record.
 
 ## First, before the mend
 
-- **Trace what raises `SameSideInterference` in the two flush positions.** The
-  flush question is asked with no witness search in front of it, so the wrong
-  `false` should have cleared the pair, and something else found it. If that is a
-  second reading that happens to see this shape, build the position that takes it
-  away. A wrong `false` that only its neighbours cover is P0 the day one position
-  uncovers it.
+- **Trace what names the flush pairs, and look for a position that nothing
+  names.** By reading, `shared_interior` asks the region door first, in both
+  orders, and the faces' own reading (the one with the wrong `false`) only where
+  that door refuses: at a touching boundary, or where holes leave its area no
+  sign that its gate can use. A wrong `false` that only its neighbours cover is
+  P0 the day one position uncovers it. What decides that is a position where the
+  region door refuses, no vertex of either solid is strictly inside the other,
+  and the overlap is flush.
+
+  Read through public doors at `188a3a73f57`, ε 1e-9, with the slab and the
+  triangle of above. A hole is a square prism cut right through, given by its
+  centre and half its side. In the slab: none; (0, 4.5), 0.3, clear of the
+  triangle; (0, 1), 0.1; (0, 1), 0.2; (0, 1), 0.05. In the block: none or
+  (0, 1), 0.1. Eight pairings of the two. What `finish_assembled` names beside
+  the unrecorded contacts (each position has at least 24):
+
+  | block, `z` (the slab is 0 to 1) | named |
+  |---|---|
+  | 0 to 1, flush at both ends | `SameSideInterference` in all eight |
+  | 0.4 to 1, flush on top | the same in five; `InstanceInterference` in three: the block with the hole, the slab's none, clear of it, or the smaller |
+  | -0.5 to 1 and 0 to 1.5, flush at one end and out at the other | `SameSideInterference` in six; `InstanceInterference` in two: the slab's 0.1 with a whole block, and its 0.2 |
+  | -0.5 to 1.5, through both | nothing in three (the block with the hole, the slab's none, clear of it, or the smaller), 32 unrecorded contacts; no two flats are flush there |
+
+  `InstanceInterference` is the vertex probe: a vertex of one strictly inside the
+  other. So in seven of the 32 flush positions the flush pair is not named and
+  the probe names the overlap; whether the pair was read as sharing nothing, or
+  the one finding stands in for the other, was not traced. Every union of the last two rows builds one solid
+  that `validate_pseudomanifold` passes, in both orders. Two solids that cross like
+  a plus sign have no vertex inside each other: ask what names that one with a
+  hole in both.
 - The triangle standing on the slab leaves nine contacts off the record beside
   its seat. Say whether the body passes once those nine are on it too.
 

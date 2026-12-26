@@ -2624,11 +2624,11 @@ impl<T: Decide> Runs<T> {
     }
 }
 
-/// One corner of a face at a point of its boundary, in the plane tangent
-/// to the face there: the face's material, swept counterclockwise about
-/// the face's outward normal from `from` to `to`, each the departure
-/// along a boundary edge levered at its own reach
-/// ([`crate::validate::WedgeSide`]).
+/// The sweep from one ray round to another, counterclockwise about an axis, in
+/// the plane tangent to a face at a point. Each ray is the departure along a
+/// boundary edge, levered at its own reach ([`crate::validate::WedgeSide`]).
+/// [`Cone::some_sector`] asks of the sweep from every start to every end, so
+/// one need not be a corner that the face has.
 #[derive(Clone, Copy)]
 struct Corner<T: Real> {
     from: Ray<T>,
@@ -2839,6 +2839,10 @@ enum Cone<T: Real> {
     /// the rays that start one, and as many that end one. Which start goes
     /// with which end is not said, since a face that meets the point more than
     /// once need not bound one sector by one pass of its boundary.
+    ///
+    /// Two different edges that leave as one are two bounds here, so a line
+    /// along them reads as inside no sector. An edge that the face lies on both
+    /// sides of is no bound ([`face_cone`]), and a line along it is inside.
     Sectors { from: Vec<Ray<T>>, to: Vec<Ray<T>> },
 }
 
@@ -21649,14 +21653,16 @@ mod tests {
         }
     }
 
-    /// **Two edges that leave a pinch as one never answer for what lies
-    /// between them.** The boundary leaves along `+x`, and arrives along it by
-    /// another edge, on it or half the zero band to a side. What the face
-    /// holds from the one to the other is nothing or the whole turn, and they
-    /// do not say which. One outline holds the quarter past that ray and the
-    /// other does not. A wedge in the quarter is unread at both, but where
-    /// the other bounds say which, and one elsewhere is read where they do. Red where two bounds
-    /// that run together are read as a sector of nothing.
+    /// **Two edges that leave a pinch as one do not say what lies between
+    /// them.** The boundary leaves the pinch along `+x` by one edge and arrives
+    /// along it by another, on the first or half the zero band beside it.
+    /// Between them the face holds nothing or the whole turn. In `slit` it holds
+    /// the quarter past `+x`, and in `sliver` it does not.
+    ///
+    /// Each of a wedge's four answers is pinned ([`ask_a_wedge`]). One in that
+    /// quarter, and one in a stretch that both outlines hold, are unread or
+    /// right, and never wrong. One that the face does not reach is read. Red
+    /// where two bounds that run together are read as a sector of nothing.
     #[test]
     fn two_edges_leaving_a_pinch_as_one_do_not_say_what_is_between() {
         let o = (0.0, 0.0);
@@ -21682,30 +21688,26 @@ mod tests {
                 (-3.0, 3.0),
                 (-3.0, 0.0),
             ];
-            for (outline, held, elsewhere) in
-                [(&slit[..], true, 200.0), (&sliver[..], false, 120.0)]
-            {
+            let ask = |outline: &[_], from| {
                 let (slab, top, corner) = pinched_prism(outline);
-                let ask = |from| ask_a_wedge(&slab, (top, corner), (from, 7.0));
-                let said = ask(40.0);
-                assert!(said.contains(&None), "{off} off, held {held}: {said:?}");
-                assert!(
-                    !said.contains(&Some(!held)),
-                    "{off} off, held {held}: {said:?}"
-                );
-                let said = ask(elsewhere);
-                assert!(
-                    said.contains(&Some(true)),
-                    "{off} off, {elsewhere}: {said:?}"
-                );
-                assert!(
-                    !said.contains(&Some(false)),
-                    "{off} off, {elsewhere}: {said:?}"
-                );
-            }
-            let (slab, top, corner) = pinched_prism(&slit);
-            let clear = ask_a_wedge(&slab, (top, corner), (120.0, 7.0));
-            assert_eq!(clear, [Some(false); 4], "{off} off");
+                ask_a_wedge(&slab, (top, corner), (from, 7.0))
+            };
+            let said = [
+                ("slit, in the quarter", ask(&slit, 40.0)),
+                ("slit, below", ask(&slit, 200.0)),
+                ("slit, clear", ask(&slit, 120.0)),
+                ("sliver, in the quarter", ask(&sliver, 40.0)),
+                ("sliver, on the far side", ask(&sliver, 120.0)),
+            ];
+            let (yes, no) = (Some(true), Some(false));
+            let owed = [
+                ("slit, in the quarter", vec![None, yes, None, None]),
+                ("slit, below", vec![yes, None, yes, yes]),
+                ("slit, clear", vec![no; 4]),
+                ("sliver, in the quarter", vec![None, no, None, None]),
+                ("sliver, on the far side", vec![yes; 4]),
+            ];
+            assert_eq!(said, owed, "{off} off");
         }
     }
 
