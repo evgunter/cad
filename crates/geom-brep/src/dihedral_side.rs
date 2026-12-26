@@ -3063,7 +3063,10 @@ mod tests {
         let got = beside_known(&creased(), (0.65, 0.5), [above; 2], None);
         assert!(matches!(got, Err(Ok(_))), "on the fold: {got:?}");
         let off = beside_known(&creased(), (0.65, 0.6), [above; 2], None).unwrap();
-        assert!((off - unit(0.0, -1.0, 1.0)).norm() < 1e-12, "off it: {off:?}");
+        assert!(
+            (off - unit(0.0, -1.0, 1.0)).norm() < 1e-12,
+            "off it: {off:?}"
+        );
         let flat = ruled(
             KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap(),
             &[(-1.0, 0.0), (0.0, 0.0), (1.0, 0.0)],

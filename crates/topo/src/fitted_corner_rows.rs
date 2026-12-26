@@ -144,12 +144,18 @@ fn a_corner_of_hooked_splines_is_cut_as_the_straight_one() {
     let mut wrong = Vec::new();
     for hooks in hooked() {
         let body = prism(&hooks);
-        for (m, outside) in [(V::new(1.0, 1.0, 1.0), 0.0), (V::new(-0.5, -0.3, 1.0), below)] {
+        for (m, outside) in [
+            (V::new(1.0, 1.0, 1.0), 0.0),
+            (V::new(-0.5, -0.3, 1.0), below),
+        ] {
             let plane = split_plane(Point3::origin(), m, tol());
             let part = |part: &crate::SplitPart<f64>| part.body().map_or(0.0, volume);
             let got = crate::split(&body, &plane, tol()).map(|s| [part(&s.below), part(&s.above)]);
             let is = |got: f64, want: f64| (got - want).abs() < 1e-7;
-            if !got.as_ref().is_ok_and(|&[b, a]| is(b, outside) && is(a, whole - outside)) {
+            if !got
+                .as_ref()
+                .is_ok_and(|&[b, a]| is(b, outside) && is(a, whole - outside))
+            {
                 wrong.push(format!("{hooks:?}, {m:?}, split: {got:?}"));
             }
             let brick = under(m);
@@ -158,8 +164,16 @@ fn a_corner_of_hooked_splines_is_cut_as_the_straight_one() {
             };
             for (op, got, want) in [
                 ("∩", of(crate::intersect(&body, &brick, tol())), outside),
-                ("∖", of(crate::subtract(&body, &brick, tol())), whole - outside),
-                ("∪", of(crate::union(&body, &brick, tol())), 108.0 + whole - outside),
+                (
+                    "∖",
+                    of(crate::subtract(&body, &brick, tol())),
+                    whole - outside,
+                ),
+                (
+                    "∪",
+                    of(crate::union(&body, &brick, tol())),
+                    108.0 + whole - outside,
+                ),
             ] {
                 if !got.as_ref().is_ok_and(|&v| is(v, want)) {
                     wrong.push(format!("{hooks:?}, {m:?}, {op}: {got:?}, not {want}"));

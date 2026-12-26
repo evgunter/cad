@@ -1696,7 +1696,10 @@ mod tests {
             read(dir, bound(turn), face, Reading::plain(b))
         };
         let flat = f64::INFINITY;
-        for (s, charge) in [(0.75 * b.escalate(), b.escalate()), (0.25 * b.zero(), b.zero())] {
+        for (s, charge) in [
+            (0.75 * b.escalate(), b.escalate()),
+            (0.25 * b.zero(), b.zero()),
+        ] {
             for turn in [0.0, 0.2 * charge] {
                 let got = side(s, turn, flat);
                 let tied = matches!(got, Ok(FirstOrder::Tied(_)));
@@ -1713,7 +1716,10 @@ mod tests {
         let s = 1e-3;
         let lever = 4.0 * 2.0 * b.escalate() / (s * s);
         assert!(lever < 4.0 / s, "it peaks inside the reach");
-        assert!(matches!(side(s, 0.0, lever), Ok(FirstOrder::Off(Side::Above))));
+        assert!(matches!(
+            side(s, 0.0, lever),
+            Ok(FirstOrder::Off(Side::Above))
+        ));
         let got = side(s, 0.95 * s, lever);
         assert!(!matches!(got, Ok(FirstOrder::Off(_))), "{got:?}");
     }
