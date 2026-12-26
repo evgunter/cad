@@ -91,10 +91,15 @@ const NEAR_V: ((f64, f64), (f64, f64)) = ((-1e-3, 5e-3), (-1e-3, 1e-3));
 /// thousandth apart.
 const AT_TIP: ((f64, f64), (f64, f64)) = ((-1e-6, 5e-6), (-1e-6, 1e-6));
 
+/// A cell in the ray's frame: its range along the ray, and across it.
+type Cell = ((f64, f64), (f64, f64));
+
+/// An arc with its span, and its far end in the ray's frame.
+type Arc = ((Curve3<Interval>, (Interval, Interval)), (f64, f64));
+
 /// The radii rows walk, each with the cell holding `V` it is read in:
 /// radii in ratio two, and a thousandth over one.
-const RADII: [((f64, f64), ((f64, f64), (f64, f64))); 2] =
-    [((0.5, 0.25), NEAR_V), ((0.5005, 0.5), AT_TIP)];
+const RADII: [((f64, f64), Cell); 2] = [((0.5, 0.25), NEAR_V), ((0.5005, 0.5), AT_TIP)];
 
 /// **A plane's horn of two arcs**: on `z = 0` in `pose`, the outer
 /// circle of radius `big` and the inner of radius `small` (`small <
@@ -256,7 +261,7 @@ fn ellipse_at(
     (a, b): (f64, f64),
     t0: f64,
     span: f64,
-) -> ((Curve3<Interval>, (Interval, Interval)), (f64, f64)) {
+) -> Arc {
     // In its own frame the ellipse is `(a sin τ, b(1 − cos τ))` from its
     // point nearest `V`'s side, `τ = t0` at `V`: rotate it so that its
     // tangent there is along `+s`, and shift it so the point is `V`.
@@ -300,11 +305,7 @@ fn ellipse_at(
 /// [`Other::Recrossing`]'s ellipse against `E` of radius `r_e`: its
 /// semi-axes and starting angle chosen so that its curvature at `V` is
 /// `E`'s and three hundredths, falling off along the ray.
-fn recrossing(
-    frame: &impl Fn((f64, f64)) -> (f64, f64),
-    bend: f64,
-    r_e: f64,
-) -> ((Curve3<Interval>, (Interval, Interval)), (f64, f64)) {
+fn recrossing(frame: &impl Fn((f64, f64)) -> (f64, f64), bend: f64, r_e: f64) -> Arc {
     let t0 = 0.3_f64;
     let kappa = 1.03 / r_e;
     // Curvature `ab/(a² cos² t0 + b² sin² t0)^{3/2}` at `t0` with
