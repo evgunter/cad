@@ -35,3 +35,9 @@ and could escalate where the two records are one carrier.
 products, so an offset between two axes near the extent need not name a
 rounded point. Measure a pair first: two rods on a 30° axis and along
 (1, 2, 3), origins 0 and 10 km up, at ε 1e-12.
+
+## Read 2026-12-26 (nothing run)
+
+- Still so: `at_consumed_extent` calls `anchored_at`, whose axis arm is `geom::Line::foot` (`origin + dir·t`, plain arithmetic), and `cylinder_offset` then takes `perpendicular(p2 − p1, a1)`, also plain. `Real::axis_foot` is not used on this path.
+- Who reads it: the coincidence ladder (`ladder_reading`) and `cylinder_data_at`, which `topo::boolean::carrier_pair::cylinder_pair_data` hands on. A cure in `cylinder_offset` alone would not reach the foot, which is rounded before it.
+- About the pair to measure: at 10 km a coordinate's last place is 1.8e-12, so a tilted axis's stored origin can itself stand about 1e-12 off the line. At ε 1e-12 that is the input's own offset, which an error-free foot keeps. A pair at 1 km (last place 1.1e-13) tells the reading's noise from the record's.

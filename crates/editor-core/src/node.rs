@@ -309,7 +309,7 @@ pub enum Axis3 {
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
 pub enum StepArg {
-    /// An authored on-path point's x (`at`, an arc spec's anchor, the
+    /// An authored on-path point's x (`start`, `at`, an arc spec's anchor, the
     /// far-end `to`).
     PointX,
     /// That point's y.
@@ -329,13 +329,14 @@ pub enum StepArg {
     CenterX,
     /// That centre's y.
     CenterY,
-    /// A `toward` director's x component (Scalar — ratio only), or an
-    /// ellipse's direction's, the same: `ellipse_to`'s `along`, or
-    /// `ellipse`'s.
+    /// A `toward` director's x component (Scalar — ratio only), or
+    /// another written direction's, the same: `ellipse_to`'s `along`,
+    /// `ellipse`'s, or the one `arc_onto`'s target arrives along.
     DirX,
     /// That director's y component.
     DirY,
-    /// The `angle(θ)` director.
+    /// The `angle(θ)` director, or the angle `arc_onto`'s target arrives
+    /// along.
     AngleVal,
     /// The `turn(δ)` rotation.
     TurnVal,
@@ -397,7 +398,7 @@ pub enum StepArg {
     Width,
     /// A `rectangle`'s extent along y.
     Height,
-    /// A block's index ([`crate::LoopProgram::Each`]): the count of
+    /// A block's index ([`crate::LoopEntry::Each`]): the count of
     /// copies it draws, read as the index it repeats over.
     Index,
 }
@@ -2879,13 +2880,17 @@ impl<P> Node<P> {
     ///
     /// Every arm names its variant's fields, with `_` for the ones that
     /// are not operands, so a reference added to a node does not
-    /// compile until it is stated an operand or not.
+    /// compile until it is stated an operand or not. The body seats
+    /// come first at every kind, read off [`Self::body_reads`], so a body
+    /// read is an operand by construction.
     pub fn operand_rows(&self) -> Vec<(crate::OperandSlot, VarId)>
     where
         P: crate::program::ProfilePayload,
     {
         use crate::OperandSlot as O;
-        match self {
+        let bodies = self.body_reads().into_iter();
+        let mut rows: Vec<_> = bodies.map(|(seat, body)| (seat, body.read)).collect();
+        rows.extend(match self {
             // Each constraint's pose reads, in bundle order, `on` before
             // a pose `to`; a world read reads no variable.
             Node::InstantiatePart {
@@ -2903,12 +2908,11 @@ impl<P> Node<P> {
                 v
             }
             Node::Place {
-                source,
+                source: _,
                 target,
                 constraints,
             } => {
-                let mut v: Vec<(O, VarId)> = vec![(O::Source, source.read)];
-                v.push((O::Space, *target));
+                let mut v = vec![(O::Space, *target)];
                 v.extend(side_rows(constraints));
                 v
             }
@@ -2976,26 +2980,15 @@ impl<P> Node<P> {
                     .map(|(i, r)| (O::Measured(verb, i), *r))
                     .collect()
             }
-            Node::Split { target, tool } => vec![(O::Target, target.read), (O::Tool, tool.read)],
-            Node::Mirror { body, plane } => vec![(O::Body, body.read), (O::Plane, plane.read)],
-            Node::Subtract { from, tool } => core::iter::once((O::From, from.read))
-                .chain(
-                    tool.seated_in(crate::operand::Seats::CUTS)
-                        .into_iter()
-                        .map(|(o, r)| (o, r.read)),
-                )
-                .collect(),
-            // In LIST ORDER: the order is the fold's (D9).
-            Node::Union {
-                members,
-            }
-            | Node::Intersect {
-                members,
-            }
-            | Node::Assemble {
-                members,
-            } => members.seated().into_iter().map(|(o, r)| (o, r.read)).collect(),
-        }
+            Node::Split { target: _, tool } => vec![(O::Tool, tool.read)],
+            Node::Mirror { body: _, plane } => vec![(O::Plane, plane.read)],
+            // Body seats alone, in LIST ORDER: the order is the fold's (D9).
+            Node::Subtract { from: _, tool: _ }
+            | Node::Union { members: _ }
+            | Node::Intersect { members: _ }
+            | Node::Assemble { members: _ } => Vec::new(),
+        });
+        rows
     }
 
     /// [`Self::operand_rows`], writable, in the same order: the reads a
@@ -3981,8 +3974,8 @@ impl<P, S: Slot> Node<P, S> {
         }
     }
 
-    /// The role of the read at `seat`, writable: what a re-point of
-    /// that read clears, since the read it writes is replaced whole.
+    /// The role of the read at `seat`, writable; `None` where the seat
+    /// takes none.
     pub(crate) fn seat_role_mut(
         &mut self,
         seat: crate::OperandSlot,
@@ -4025,6 +4018,24 @@ pub type AuthoredNode<P = crate::ProfileProgram> =
     Node<<P as crate::program::ProfilePayload>::Authored, crate::Formula>;
 
 impl<P: crate::program::ProfilePayload> Node<P> {
+    /// **The read at `seat` as the document holds it**, written back
+    /// unchanged: its variable and each of its indices by itself, as
+    /// [`Self::authored`] writes them, and its role. `None` where the
+    /// node has no such seat. An edit that sends the read elsewhere
+    /// writes [`crate::SeatRead::over`] of it, which keeps the part the
+    /// seat takes.
+    #[must_use]
+    pub fn seat_read(&self, seat: crate::OperandSlot) -> Option<crate::SeatRead> {
+        let (_, var) = (self.operand_rows().into_iter()).find(|&(at, _)| at == seat)?;
+        let read = crate::Operand::Var(var);
+        if let Some(role) = self.seat_role(seat) {
+            return Some(crate::pose::RoleRead::through(read, role).into());
+        }
+        let at = self.body_read(seat).map_or(&[][..], |body| &body.at);
+        let count = |&index: &VarId| crate::Formula::var(index, Dimension::Count);
+        Some(crate::BodyRead::indexed(read, at.iter().map(count).collect()).into())
+    }
+
     /// **This node re-authored**: every slot a formula reading its
     /// variable by id ([`crate::Formula::var`]), at the dimension the
     /// slot's address reads it at, its profile's payload re-authored
@@ -4387,16 +4398,8 @@ impl<P> Node<P, crate::Formula> {
         target: impl Into<crate::Operand>,
         constraints: Vec<crate::mate::Constraint<crate::Formula>>,
     ) -> Self {
-        let crate::BodyRead { read, at } = source.into();
-        let source = crate::BodyRead {
-            read: match read {
-                read @ crate::Operand::Source(_) => read,
-                read => crate::Operand::source(crate::BodyRead::plain(read)),
-            },
-            at,
-        };
         Node::Place {
-            source,
+            source: source.into().sourced(),
             target: target.into(),
             constraints,
         }
@@ -4859,16 +4862,18 @@ mod bits {
         let program = || ProfileProgram {
             loops: vec![
                 LoopProgram::Chain(vec![
-                    ProgramStep::At([zero(), zero()]),
+                    ProgramStep::Start([zero(), zero()]),
                     ProgramStep::Line(zero()),
                     ProgramStep::LineTo(ProgramTarget::Point([zero(), zero()])),
                     ProgramStep::Turn(zero()),
                     ProgramStep::LineTo(ProgramTarget::Start),
-                ]),
+                ])
+                .into(),
                 LoopProgram::Circle {
                     centre: [zero(), zero()],
                     radius: zero(),
-                },
+                }
+                .into(),
             ],
             ids: Vec::new(),
             on: None,

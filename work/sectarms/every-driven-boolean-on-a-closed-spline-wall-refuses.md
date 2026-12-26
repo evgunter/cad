@@ -95,3 +95,12 @@ C¹ across its seam, refuses every level cut: the split as
 second reads as a defect and not a limit. The weights are not the cause: an
 unweighted meridian refuses the split alike. In two walls or four the same
 cuts build.
+
+Traced: the section lists the ring as open, its two ends at one point. SPLINEWALL
+has taken that as
+`work/splinewall/a-section-ring-that-crosses-a-closed-walls-seam-is-read-as-open.md`,
+and the level cut above of the smooth barrel is likely the same.
+
+**One pose more, not in the table:** a brick taken out across the seam of such a
+wall (one closed wall, unweighted, `splinewall/ovoid-probe` at `613f38050d`)
+refuses `RingIslandUnread`. Clear of the seam the same brick builds.

@@ -35,3 +35,19 @@ that was read before.
 Either the same refusal at once for the cylinder's line corner, or a run for
 it: at a straight angle a line and a conic can be one run past the vertex,
 as two conics are. The plane's line corner is to be asked the same question.
+
+## Read 2026-12-26 (nothing run)
+
+- The plane has the same gap in `vertex_corner_in`
+  (`crates/topo/src/injective.rs`): it skips `line_leans` wherever
+  `quadrant_chart` holds, which is a plane and a cylinder. Whether a plane's
+  corner gets that far was not read through: `reading_in` offers it
+  `plane_line` first.
+- The fact is already read elsewhere: `visit_reads` calls `vertex_corner_in`
+  and then `line_leans(..).is_some()` itself, on every chart, so a straight
+  visit on a cylinder counts there as read at no depth.
+- Dropping the `quadrant_chart` exemption makes `vertex_corner_in` answer
+  `None`. In `curved_walls` that is not yet a refusal at once: with no other
+  reading the corner goes on to `beside_curve`, and where that is `Local`
+  to `beside_wall`. What those answer for this corner is the next thing to
+  read.
