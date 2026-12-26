@@ -177,7 +177,8 @@ fn to_edit(cut: &ProfileDoc, named: &[VarId]) -> ProfileDoc {
         | Minted::Step(_)
         | Minted::Constraint(_)
         | Minted::Section(_)
-        | Minted::Strut(_) => {}
+        | Minted::Strut(_)
+        | Minted::File(_) => {}
     });
     doc.mint = crate::mint::Mint::holding(held);
     let names = doc.var_names_mut();

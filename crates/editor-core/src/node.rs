@@ -39,6 +39,7 @@ macro_rules! name_free_node {
             | $crate::node::Node::Revolve { .. }
             | $crate::node::Node::Tube { .. }
             | $crate::node::Node::HollowTube { .. }
+            | $crate::node::Node::Import { .. }
             | $crate::node::Node::Loft { .. }
             | $crate::node::Node::Sweep { .. }
             | $crate::node::Node::Fillet { .. }
@@ -612,6 +613,9 @@ pub enum SlotId {
     /// [`crate::Node::Tube`] does not carry, because a solid tube has
     /// no wall to drive.
     TubeWall,
+    /// The coincidence distance an import reads its file at (Length),
+    /// where one is written ([`crate::ImportUncertainty::Written`]).
+    ImportUncertainty,
     /// A slide of a loft section's station ([`StationMove::Slide`]):
     /// the `step`th move of section `section`'s station, sections
     /// counted in skin order from the first, which has none.
@@ -786,7 +790,8 @@ impl SlotId {
             | Self::ShellThickness
             | Self::TubeMajorRadius
             | Self::TubeMinorRadius
-            | Self::TubeWall => Dimension::Length,
+            | Self::TubeWall
+            | Self::ImportUncertainty => Dimension::Length,
             Self::RevolveAngle
             | Self::DraftAngle
             | Self::Heading
@@ -882,6 +887,7 @@ impl SlotId {
             Self::TubeWindowStart => "tube window start".to_owned(),
             Self::TubeWindowEnd => "tube window end".to_owned(),
             Self::TubeWall => "tube wall".to_owned(),
+            Self::ImportUncertainty => "uncertainty".to_owned(),
             Self::VDegree => "degree between sections".to_owned(),
             Self::Heading => "heading".to_owned(),
             Self::Operand(operand) => operand.label(),
@@ -1470,6 +1476,7 @@ macro_rules! expr_table {
             | Node::Revolve { .. }
             | Node::Tube { .. }
             | Node::HollowTube { .. }
+            | Node::Import { .. }
             | Node::Loft { .. }
             | Node::Sweep { .. }
             | Node::Fillet { .. }
@@ -2133,6 +2140,28 @@ pub enum Node<P, S: Slot = crate::VarId> {
         /// subtraction of the caller's own two numbers.
         wall: S,
     },
+    /// **The body of a file** (DESIGN `[import.document]`): the one solid
+    /// that a STEP file states, read by [`step_import::import_step`], in a
+    /// space of its own whose coordinates are the file's.
+    ///
+    /// The node states the file's content and how to read it, and the body
+    /// is built from them at every evaluation, as a profile is from its
+    /// program: nothing looks for a file outside the document. What the
+    /// import refuses, the node refuses
+    /// ([`crate::eval::NodeErrorKind::Import`]).
+    ///
+    /// Its cells are named by the entities that state them, under `id`
+    /// ([`crate::RoleSeg::Imported`]).
+    Import {
+        /// The file, byte for byte.
+        file: crate::ImportFile,
+        /// The coincidence distance the file is read at.
+        uncertainty: crate::ImportUncertainty<S>,
+        /// Which file it is: `None` on an authored node, and minted by the
+        /// edit that puts the file in the document.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<crate::FileId>,
+    },
     /// **Loft** — a skinned solid through two or more section
     /// profiles (The NURBS Book §10.3; C11, M5 PR 10). An ORDINARY op
     /// in this vocabulary: named slots per D5, the
@@ -2689,6 +2718,16 @@ macro_rules! node_rows {
                 tube_rows!(major_radius, minor_radius, window, $out);
                 $out.push((S::TubeWall, wall));
             }
+            Node::Import {
+                file: _,
+                uncertainty,
+                id: _,
+            } => match uncertainty {
+                crate::ImportUncertainty::Declared => {}
+                crate::ImportUncertainty::Written(length) => {
+                    $out.push((S::ImportUncertainty, length));
+                }
+            },
             Node::Loft {
                 first: _,
                 first_id: _,
@@ -2933,7 +2972,7 @@ impl<P> Node<P> {
                 axis,
                 angle: _,
             } => vec![(O::Profile, *profile), (O::AxisLine, *axis)],
-            Node::Tube { .. } | Node::HollowTube { .. } => Vec::new(),
+            Node::Tube { .. } | Node::HollowTube { .. } | Node::Import { .. } => Vec::new(),
             Node::Loft {
                 first,
                 first_id: _,
@@ -3050,7 +3089,7 @@ impl<P> Node<P> {
                 axis,
                 angle: _,
             } => vec![(O::Profile, profile), (O::AxisLine, axis)],
-            Node::Tube { .. } | Node::HollowTube { .. } => Vec::new(),
+            Node::Tube { .. } | Node::HollowTube { .. } | Node::Import { .. } => Vec::new(),
             Node::Loft {
                 first,
                 first_id: _,
@@ -3522,6 +3561,16 @@ impl<P, S: Slot> Node<P, S> {
         }
     }
 
+    /// **Which file an import holds**, the inner `None` where it carries no
+    /// id yet; `None` for a node that is no import.
+    #[must_use]
+    pub fn import_file_id(&self) -> Option<Option<crate::FileId>> {
+        match self {
+            Self::Import { id, .. } => Some(*id),
+            _ => None,
+        }
+    }
+
     /// **What a loft's sections join by**; `None` for a node that is not
     /// a loft.
     #[must_use]
@@ -3585,6 +3634,7 @@ impl<P, S: Slot> Node<P, S> {
             Self::Extrude { .. }
             | Self::Tube { .. }
             | Self::HollowTube { .. }
+            | Self::Import { .. }
             | Self::Loft { .. }
             | Self::Sweep { .. } => vec![BODY, SPACE],
             Self::World | Self::Space => vec![SPACE],
@@ -3692,6 +3742,15 @@ impl<P, S: Slot> Node<P, S> {
                 window: window.try_map_slots(f)?,
                 minor_radius: f(minor_radius)?,
                 wall: f(wall)?,
+            },
+            Node::Import {
+                file,
+                uncertainty,
+                id,
+            } => Node::Import {
+                file: file.clone(),
+                uncertainty: uncertainty.try_map_slots(f)?,
+                id: *id,
             },
             Node::Loft {
                 first,
@@ -3833,6 +3892,7 @@ impl<P, S: Slot> Node<P, S> {
             | Node::Revolve { .. }
             | Node::Tube { .. }
             | Node::HollowTube { .. }
+            | Node::Import { .. }
             | Node::Loft { .. }
             | Node::Sweep { .. }
             | Node::Fillet { .. }
@@ -4464,6 +4524,7 @@ impl<P> Node<P, crate::Formula> {
             | Node::Revolve { .. }
             | Node::Tube { .. }
             | Node::HollowTube { .. }
+            | Node::Import { .. }
             | Node::Loft { .. }
             | Node::Sweep { .. }
             | Node::Split { .. }
@@ -4592,6 +4653,9 @@ struct Beside<'a, P, S: Slot> {
     /// The struts of a loft's match, by their ids. Where each ends is read
     /// off the node's own equality, a fraction being an expression.
     struts: Vec<StrutId>,
+    /// An import's file, by its id: an id is given to one file and to no
+    /// other.
+    file: Option<crate::FileId>,
 }
 
 impl<P, S: Slot> Node<P, S> {
@@ -4604,6 +4668,7 @@ impl<P, S: Slot> Node<P, S> {
             constraints: &[],
             sections: Vec::new(),
             struts: Vec::new(),
+            file: None,
         };
         match self {
             Node::Profile(program) | Node::Path(program) => Beside {
@@ -4637,6 +4702,14 @@ impl<P, S: Slot> Node<P, S> {
             } => Beside {
                 sections: (self.loft_section_ids().into_iter().flatten().flatten()).collect(),
                 struts: (self.loft_strut_ids().into_iter().flatten().flatten()).collect(),
+                ..nothing
+            },
+            Node::Import {
+                file: _,
+                uncertainty: _,
+                id,
+            } => Beside {
+                file: *id,
                 ..nothing
             },
             Node::Extrude {
@@ -4699,7 +4772,7 @@ impl<P, S: Slot> Node<P, S> {
 
 impl<P: crate::program::ProfilePayload> Node<P> {
     /// **Every id minted for something the node holds**: its constraints',
-    /// its sections', its struts' and its program's steps'.
+    /// its sections', its struts', its file's and its program's steps'.
     pub(crate) fn mints(&self) -> Vec<crate::mint::Minted> {
         use crate::mint::Minted;
         let Beside {
@@ -4707,10 +4780,12 @@ impl<P: crate::program::ProfilePayload> Node<P> {
             constraints,
             sections,
             struts,
+            file,
         } = self.beside();
         (constraints.iter().map(|c| Minted::Constraint(c.id)))
             .chain(sections.into_iter().map(Minted::Section))
             .chain(struts.into_iter().map(Minted::Strut))
+            .chain(file.map(Minted::File))
             .chain(
                 (program
                     .and_then(P::step_ids)
@@ -4748,6 +4823,7 @@ where
             // Ids.
             sections: _,
             struts: _,
+            file: _,
         } = self.beside();
         let theirs = other.beside().constraints;
         // Equal nodes hold as many expressions, in one order.

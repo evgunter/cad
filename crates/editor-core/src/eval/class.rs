@@ -57,6 +57,12 @@ pub enum NodeErrorClass {
     Revolve,
     /// [`NodeErrorKind::Tube`].
     Tube,
+    /// [`NodeErrorKind::Import`].
+    Import,
+    /// [`NodeErrorKind::ImportNotOneSolid`].
+    ImportNotOneSolid,
+    /// [`NodeErrorKind::ImportLaneUnsupported`].
+    ImportLaneUnsupported,
     /// [`NodeErrorKind::Split`].
     Split,
     /// [`NodeErrorKind::ContactCarry`].
@@ -260,6 +266,9 @@ impl NodeErrorKind {
             Self::Extrude(_) => C::Extrude,
             Self::Revolve(_) => C::Revolve,
             Self::Tube(_) => C::Tube,
+            Self::Import(_) => C::Import,
+            Self::ImportNotOneSolid { .. } => C::ImportNotOneSolid,
+            Self::ImportLaneUnsupported { .. } => C::ImportLaneUnsupported,
             Self::Split(_) => C::Split,
             Self::ContactCarry { .. } => C::ContactCarry,
             Self::Blend { verb, .. } => by_verb(*verb, C::Fillet, C::Chamfer),

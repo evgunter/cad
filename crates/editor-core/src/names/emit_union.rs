@@ -114,6 +114,7 @@ use std::sync::Arc;
 use geom_core::k_stats::decide;
 use geom_core::{Margin, Sign};
 
+use crate::import::FileId;
 use crate::names::borders::Obstacles;
 use crate::names::defer::{Lineage, TieRows, mint_candidates};
 use crate::names::discriminate::{NameRead, band};
@@ -220,6 +221,10 @@ impl SegRewrite for KeyMinted {
 
     fn strut(&mut self, s: StrutId) -> Result<StrutId, Self::Error> {
         Ok(s)
+    }
+
+    fn file(&mut self, file: FileId) -> Result<FileId, Self::Error> {
+        Ok(file)
     }
 
     fn carried(&mut self, level: super::Level<'_>) -> Result<Carry, Self::Error> {
@@ -396,6 +401,10 @@ impl SegRewrite for PassOn<'_> {
 
     fn strut(&mut self, s: StrutId) -> Result<StrutId, Self::Error> {
         Ok(s)
+    }
+
+    fn file(&mut self, file: FileId) -> Result<FileId, Self::Error> {
+        Ok(file)
     }
 
     fn carried(&mut self, level: super::Level<'_>) -> Result<Carry, Self::Error> {
@@ -2279,6 +2288,10 @@ impl<T: geom_core::Decide> SegRewrite for WholeMemberEdges<'_, '_, T> {
         Ok(s)
     }
 
+    fn file(&mut self, file: FileId) -> Result<FileId, NamingError> {
+        Ok(file)
+    }
+
     fn carried(&mut self, level: super::Level<'_>) -> Result<Carry, NamingError> {
         let n = level.name;
         if n.node != self.union {
@@ -2952,6 +2965,10 @@ impl SegRewrite for CiteParents<'_> {
 
     fn strut(&mut self, s: StrutId) -> Result<StrutId, NamingError> {
         Ok(s)
+    }
+
+    fn file(&mut self, file: FileId) -> Result<FileId, NamingError> {
+        Ok(file)
     }
 
     fn carried(&mut self, level: super::Level<'_>) -> Result<Carry, NamingError> {

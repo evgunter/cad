@@ -359,6 +359,7 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
                 | Node::Revolve { .. }
                 | Node::Tube { .. }
                 | Node::HollowTube { .. }
+                | Node::Import { .. }
                 | Node::Loft { .. }
                 | Node::Sweep { .. }
                 | Node::InstantiatePart { .. }

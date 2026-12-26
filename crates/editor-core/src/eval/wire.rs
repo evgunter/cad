@@ -74,6 +74,8 @@ pub(crate) struct OpOut<T: topo::AtRestPolicy + Decide> {
     /// What material the op added does to another solid
     /// (`NodeValue::added`).
     pub added: Arc<[crate::checks::at_rest::AddedReading]>,
+    /// What an import read (`NodeValue::import`).
+    pub import: Option<Arc<super::ImportReport>>,
 }
 
 impl<T: topo::AtRestPolicy + Decide> OpOut<T> {
@@ -88,6 +90,7 @@ impl<T: topo::AtRestPolicy + Decide> OpOut<T> {
             need: geom_core::WorkNeed::ONE,
             unread: Arc::new([]),
             added: Arc::new([]),
+            import: None,
         }
     }
 
@@ -732,6 +735,19 @@ where
         }
         Node::Tube { window, .. } => constructed(wire_tube(id, window, vals, tol)),
         Node::HollowTube { window, .. } => constructed(wire_hollow_tube(id, window, vals, tol)),
+        Node::Import {
+            file,
+            uncertainty,
+            id: file_id,
+        } => {
+            let Some(file_id) = *file_id else {
+                unreachable!(
+                    "import {id} reached evaluation with a file that carries no id: the insert \
+                     door mints one and the load door refuses a file without"
+                )
+            };
+            constructed(wire_import(id, (file, file_id), uncertainty, vals, tol))
+        }
         Node::Fillet { selection, .. } => {
             let results = &seat_view(O::Selection)?;
             wire_blend(
@@ -3108,6 +3124,62 @@ fn wire_hollow_tube<T: Decide + topo::AtRestPolicy>(
         ValuePayload::Body(super::Framed::own_leaf(Arc::new(built.body))),
         table,
     ))
+}
+
+/// **An import's op**: the one solid of `file`, as
+/// [`step_import::import_step`] reads it at the uncertainty the node
+/// states, its cells named by the entities that state them
+/// ([`names::name_import`]).
+///
+/// The import has no scalar but `f64`, so it is asked for only where the
+/// evaluation's is ([`super::ProfileLane::import_lane`]).
+fn wire_import<T: Decide + topo::AtRestPolicy + super::ProfileLane>(
+    id: RecipeNodeId,
+    (file, file_id): (&crate::ImportFile, crate::FileId),
+    uncertainty: &crate::ImportUncertainty,
+    vals: &SlotValues<T>,
+    tol: Tol,
+) -> OpResult<T> {
+    let lane = T::import_lane().ok_or(NodeErrorKind::ImportLaneUnsupported { scalar: T::NAME })?;
+    let options = step_import::ImportOptions {
+        eps_in: match uncertainty {
+            crate::ImportUncertainty::Declared => None,
+            crate::ImportUncertainty::Written(_) => {
+                Some((lane.number)(slot_scalar(vals, SlotId::ImportUncertainty)))
+            }
+        },
+    };
+    let read = step_import::import_step(file.bytes(), &options, tol)
+        .map_err(|e| NodeErrorKind::Import(Arc::new(e)))?;
+    let step_import::StepImport::Solid {
+        body,
+        eps_in,
+        normalizations,
+        instances,
+        origins,
+        // A coincidence is of two solids of the file, and this op takes a
+        // file of one.
+        coincidences: _,
+    } = read
+    else {
+        return Err(NodeErrorKind::ImportNotOneSolid { solids: 0 });
+    };
+    let instance =
+        <[_; 1]>::try_from(instances).map_err(|instances| NodeErrorKind::ImportNotOneSolid {
+            solids: instances.len(),
+        })?;
+    let table = names::name_import(id, file_id, &instance[0], &origins, &body)
+        .map_err(NodeErrorKind::Naming)?;
+    let [instance] = instance;
+    let body = (lane.leaf)(body);
+    Ok(OpOut {
+        import: Some(Arc::new(super::ImportReport {
+            uncertainty: eps_in,
+            normalizations,
+            instance,
+        })),
+        ..OpOut::plain(ValuePayload::Body(super::Framed::own_leaf(body)), table)
+    })
 }
 
 /// **The verb dispatch's one refusal translation**: this layer READS

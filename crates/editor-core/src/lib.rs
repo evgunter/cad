@@ -38,6 +38,7 @@ pub mod expr;
 mod finding;
 pub mod formula;
 pub mod ident;
+pub mod import;
 mod kept;
 pub mod label;
 pub mod mate;
@@ -150,12 +151,13 @@ pub use eval::{
     At, BooleanValue, CancelToken, CanonicalSegment, CarriedChain, CarriedIn, CarriedLevel, Carry,
     Citing, ContentBits, DECLARE_A_CUSP, DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters,
     EvalOptions, Evaluation, Failure, FailureLever, FamilyBodies, FamilyPlace, FamilyResult,
-    Framed, Halted, Held, KeptResults, LeftOutFault, NaryAt, NodeError, NodeErrorClass,
-    NodeErrorKind, NodeRefusal, NodeStanding, NodeValue, NotNamed, NotStanding, Owed, PartFault,
-    PathPlace, PathSweepRefusal, Piece, Pieces, PoseValue, PriorRun, ProfilePieces, RunOf,
-    RunWatch, Site, SiteEntry, SiteName, SiteOn, SiteOperand, SkinSection, SplitSide, Stand,
-    StoodBy, Stop, Stopped, StrutFault, Underway, ValuePayload, WrittenLoop, WrittenLoops,
-    WrittenPlace, WrittenUnits, evaluate, evaluate_kept, evaluate_seen, failure_notation,
+    Framed, Halted, Held, ImportLane, ImportReport, KeptResults, LeftOutFault, NaryAt, NodeError,
+    NodeErrorClass, NodeErrorKind, NodeRefusal, NodeStanding, NodeValue, NotNamed, NotStanding,
+    Owed, PartFault, PathPlace, PathSweepRefusal, Piece, Pieces, PoseValue, PriorRun,
+    ProfilePieces, RunOf, RunWatch, Site, SiteEntry, SiteName, SiteOn, SiteOperand, SkinSection,
+    SplitSide, Stand, StoodBy, Stop, Stopped, StrutFault, Underway, ValuePayload, WrittenLoop,
+    WrittenLoops, WrittenPlace, WrittenUnits, evaluate, evaluate_kept, evaluate_seen,
+    failure_notation,
 };
 pub use eval::{
     BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded,
@@ -180,6 +182,7 @@ pub use expr::{
 };
 pub use formula::{Formula, FreshFault, LowerFault, NameFault};
 pub use ident::{ContentPin, DocRef, DocumentId, Mispaired};
+pub use import::{FileId, ImportFile, ImportUncertainty};
 pub use label::{Label, LabelFault};
 pub use mate::{
     Composing, Constraint, ConstraintKind, Coord, FrameMove, LeverRefusal, Mate, MateFault,
@@ -204,18 +207,18 @@ pub use mint::MintId;
 pub use names::{
     BoundaryEdge, CONTACT_RECOURSE, CapEnd, Cmp, ContactPair, ContactReach, ContactRefusal,
     CrossingSensesShape, CurveKind, CurveKindSet, Denotation, DisagreeShape, DuplicateName,
-    EdgeTurnTo, EntityKind, EntityNamed, FaceName, GeomPred, InterrogateError, JoinShape,
-    KindMismatch, LeafRole, Lean, LeanSet, LeanUnread, Level, LoftFacing, LoftRim, MemberAt,
-    MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, NameTextError, NamingError, NotAFaceName,
-    OpGroup, PartEnd, PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef, RimShare, RimSupport,
-    RolePath, RoleSeg, RunLine, SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle,
-    SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense, ShortTie, Side, Spelled,
-    SplitHalf, StableName, SurfaceKindSet, TagPat, UnionNameShape, WayShape, Whose, all_bodies,
-    all_edges, all_faces, all_vertices, attribute, band, band_rim, boundary_corners, carried,
-    denotation, edge_carrier_kind, edge_facing, edge_frame, entity_measure, entity_pose,
-    entity_pose_beside, face_carrier_kind, face_frame, family_entity, leaf_role, member_entity,
-    member_table, meridian_vertex, one_body, role_leaf, select, select_member, select_where,
-    select_where_member, vertex_position,
+    EdgeTurnTo, EntityKind, EntityNamed, FaceName, GeomPred, ImportedCell, InterrogateError,
+    JoinShape, KindMismatch, LeafRole, Lean, LeanSet, LeanUnread, Level, LoftFacing, LoftRim,
+    MemberAt, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, NameTextError, NamingError,
+    NotAFaceName, OpGroup, PartEnd, PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef,
+    RimShare, RimSupport, RolePath, RoleSeg, RunLine, SeamSidesShape, SeamVertexShape,
+    SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense,
+    ShortTie, Side, Spelled, SplitHalf, StableName, SurfaceKindSet, TagPat, UnionNameShape,
+    WayShape, Whose, all_bodies, all_edges, all_faces, all_vertices, attribute, band, band_rim,
+    boundary_corners, carried, denotation, edge_carrier_kind, edge_facing, edge_frame,
+    entity_measure, entity_pose, entity_pose_beside, face_carrier_kind, face_frame, family_entity,
+    leaf_role, member_entity, member_table, meridian_vertex, one_body, role_leaf, select,
+    select_member, select_where, select_where_member, vertex_position,
 };
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,
@@ -227,7 +230,8 @@ pub use operand::{Bodies, BodyRead, Operand, OperandSlot, SlotKind, Spell, key_c
 pub use parse::{ParseError, VarNameFault, VarNameReason, parse_formula};
 pub use part::{PartResolver, ResolveFailure, ResolveFault};
 pub use persist::{
-    NonFiniteSite, OutputFault, SectionIdBreak, SelectionBodyFault, SnapshotError, StrutIdBreak,
+    FileIdBreak, NonFiniteSite, OutputFault, SectionIdBreak, SelectionBodyFault, SnapshotError,
+    StrutIdBreak,
 };
 pub use persist::{
     PersistError, REGENERATE_RECOURSE, canonical_bytes, content_pin, header_document_id, load,
@@ -254,8 +258,8 @@ pub use range::{
     certified_range,
 };
 pub use refactor::{
-    FlattenError, FlattenOutcome, InlineError, InlineOutcome, NamedUncarried, NodeMap, SectionMap,
-    SplitError, SplitOutcome, StepMap, StrutMap, Uncarried, flatten, inline, split,
+    FileMap, FlattenError, FlattenOutcome, InlineError, InlineOutcome, NamedUncarried, NodeMap,
+    SectionMap, SplitError, SplitOutcome, StepMap, StrutMap, Uncarried, flatten, inline, split,
 };
 pub use report::{
     HistogramRow, LeafHistogram, MassBasis, MassBudget, ReportCache, leaf_histogram, report_key,

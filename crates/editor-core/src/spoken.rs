@@ -69,6 +69,7 @@ use std::sync::Arc;
 
 use crate::DocumentId;
 use crate::doc::Doc;
+use crate::import::FileId;
 use crate::label::Label;
 use crate::names::words::Detail;
 use crate::names::{NameTable, StableName, Whose};
@@ -120,6 +121,12 @@ impl fmt::Display for SectionId {
 }
 
 /// The bare tag, spelled as a node's is.
+impl fmt::Display for FileId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write_tag(f, self.0)
+    }
+}
+
 impl fmt::Display for StrutId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write_tag(f, self.0)
@@ -169,6 +176,14 @@ impl StepId {
 }
 
 impl SectionId {
+    /// The id shown whole ([`FullId`]).
+    #[must_use]
+    pub fn full(self) -> FullId {
+        FullId(self.0)
+    }
+}
+
+impl FileId {
     /// The id shown whole ([`FullId`]).
     #[must_use]
     pub fn full(self) -> FullId {
@@ -2526,6 +2541,7 @@ pub fn node_kind_noun<P, S: crate::Slot>(node: &Node<P, S>) -> &'static str {
         Node::Draft { .. } => "Draft",
         Node::Tube { .. } => "Tube",
         Node::HollowTube { .. } => "Hollow tube",
+        Node::Import { .. } => "Import",
         Node::Loft { .. } => "Loft",
         Node::Sweep { .. } => "Sweep",
         Node::InstantiatePart { .. } => "Instance",

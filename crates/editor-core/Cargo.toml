@@ -98,6 +98,9 @@ profile = { path = "../profile" }
 # quantity crate's closed unit table (a leaf crate — no dependency
 # cycle: quantity sits below the whole workspace).
 quantity = { path = "../quantity" }
+# What `Node::Import` builds its body by. It sits beside the kernel's
+# verbs, below this crate, and gains no edge to it.
+step-import = { path = "../step-import" }
 sweep = { path = "../sweep" }
 topo = { path = "../topo" }
 # The kernel's verb vocabulary. This crate is its only consumer — the

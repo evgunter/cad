@@ -42,7 +42,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use super::canonical;
+use super::imported::ImportedCell;
 use super::nest::{Descent, Kept, Stopped, descend};
+use crate::import::FileId;
 use crate::node::{RecipeNodeId, SectionId, StepId, StrutId};
 use crate::var::VarId;
 
@@ -1459,6 +1461,12 @@ pub enum RoleSeg {
     /// after `LateralEdge` the ring vertex between their struts.
     LegJoint(u32),
 
+    // ---- Import ----
+    /// **A cell of an imported body** ([`crate::Node::Import`]), by the
+    /// entities of its file that state it. Boxed, since it holds more than
+    /// any other segment.
+    Imported(Box<ImportedCell>),
+
     // ---- Revolve (M2 band/pole/seam taxonomy) ----
     /// A wall (band) face swept from a run of profile pieces on one
     /// carrier (N1, "Swept walls over a run").
@@ -2100,6 +2108,7 @@ pub fn verbatim_edge<'n, P>(
         | Node::Revolve { .. }
         | Node::Tube { .. }
         | Node::HollowTube { .. }
+        | Node::Import { .. }
         | Node::Loft { .. }
         | Node::Sweep { .. }
         | Node::Union { .. }
@@ -2155,7 +2164,10 @@ fn continued<P>(doc: &crate::doc::Doc<P>, selection: crate::VarId) -> VerbatimEd
 /// compiler holds.
 macro_rules! name_free_seg {
     () => {
-        $crate::names::inert_seg!() | $crate::names::locator_seg!() | $crate::names::strut_seg!()
+        $crate::names::inert_seg!()
+            | $crate::names::locator_seg!()
+            | $crate::names::strut_seg!()
+            | $crate::names::RoleSeg::Imported(_)
     };
 }
 
@@ -2206,7 +2218,7 @@ macro_rules! locator_seg {
 }
 
 /// The [`RoleSeg`] variants that carry the id of a loft's strut and
-/// nothing else, the last part of [`name_free_seg`]: a rewrite between
+/// nothing else, a part of [`name_free_seg`]: a rewrite between
 /// documents maps it ([`SegRewrite::strut`]).
 macro_rules! strut_seg {
     () => {
@@ -2296,6 +2308,14 @@ pub(crate) trait SegRewrite {
     ///
     /// The rewriter's own.
     fn strut(&mut self, s: StrutId) -> Result<StrutId, Self::Error>;
+
+    /// The id of an import's file the segment carries directly. Required,
+    /// as [`SegRewrite::section`] is.
+    ///
+    /// # Errors
+    ///
+    /// The rewriter's own.
+    fn file(&mut self, file: FileId) -> Result<FileId, Self::Error>;
 
     /// What becomes of a name the segment carries ([`Carry`]), asked with
     /// where it is carried ([`Level`]): the node that spelled the name
@@ -2611,6 +2631,10 @@ impl RoleSeg {
         }
         Ok(match self {
             R::AtStrut(s) => R::AtStrut(w.w.strut(*s).map_err(Stopped::Refused)?),
+            R::Imported(cell) => R::Imported(Box::new(ImportedCell {
+                file: w.w.file(cell.file).map_err(Stopped::Refused)?,
+                ..(**cell).clone()
+            })),
             // Neither a locator nor a name: verbatim.
             inert_seg!() => self.clone(),
             // The locators.
@@ -2867,6 +2891,8 @@ pub(crate) struct SpelledIds {
     /// DM7), whether the new program's partition still holds what the
     /// old one's did.
     pub(crate) referents: std::collections::BTreeSet<Referent>,
+    /// The file of every imported cell a walked level names.
+    pub(crate) files: std::collections::BTreeSet<FileId>,
 }
 
 impl SpelledIds {
@@ -2899,6 +2925,11 @@ impl SegRewrite for Locators<'_> {
 
     fn strut(&mut self, s: StrutId) -> Result<StrutId, Self::Error> {
         Ok(s)
+    }
+
+    fn file(&mut self, file: FileId) -> Result<FileId, Self::Error> {
+        self.spelled.files.insert(file);
+        Ok(file)
     }
 
     fn located(&mut self, seg: &RoleSeg) {
@@ -2980,6 +3011,7 @@ impl RoleSeg {
                 .collect(),
             inert_seg!()
             | strut_seg!()
+            | R::Imported(_)
             | R::From { .. }
             | R::Seam { .. }
             | R::Crossing { .. }
@@ -3063,6 +3095,7 @@ macro_rules! never_in_a_boolean_table {
             | $crate::names::RoleSeg::AtFacing(..)
             | $crate::names::RoleSeg::Leg(_)
             | $crate::names::RoleSeg::LegJoint(_)
+            | $crate::names::RoleSeg::Imported(_)
             | $crate::names::RoleSeg::Band(_)
             | $crate::names::RoleSeg::BandRim(_)
             | $crate::names::RoleSeg::Meridian(..)
@@ -3278,6 +3311,9 @@ mod tests {
             }
             fn strut(&mut self, s: crate::StrutId) -> Result<crate::StrutId, Self::Error> {
                 Ok(s)
+            }
+            fn file(&mut self, file: crate::FileId) -> Result<crate::FileId, Self::Error> {
+                Ok(file)
             }
             fn index(&mut self, index: crate::VarId) -> Result<crate::VarId, Self::Error> {
                 Ok(crate::VarId::new(index.0.ordinal() + 1, index.0.digest()))

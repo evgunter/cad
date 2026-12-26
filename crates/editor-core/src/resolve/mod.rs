@@ -3006,6 +3006,9 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
         // A program and its step ids carry no name, and the door
         // rewrites none of the document's.
         | DocEdit::SetProgram { .. }
+        // Nor does a file, or how it is read.
+        | DocEdit::ReplaceImportFile { .. }
+        | DocEdit::SetImportUncertainty { .. }
         | DocEdit::SetParam { .. }
         | DocEdit::SetStructuralParam { .. }
         | DocEdit::SetExpression { .. }

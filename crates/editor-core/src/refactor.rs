@@ -181,6 +181,7 @@ use crate::edit::{DocEdit, EditError, Recorded, Recording};
 use crate::expr::Dimension;
 use crate::formula::Formula;
 use crate::ident::{DocRef, DocumentId};
+use crate::import::FileId;
 use crate::names::{
     Carry, FaceName, NameRef, ProfileEdgeRef, ProfileVertexRef, RoleSeg, SegRewrite, StableName,
     Whose,
@@ -218,6 +219,11 @@ pub type SectionMap = BTreeMap<SectionId, SectionId>;
 /// as [`SectionMap`] is for its sections.
 pub type StrutMap = BTreeMap<StrutId, StrutId>;
 
+/// The old-id → new-id correspondence a refactoring establishes
+/// between the two documents' id spaces for the FILES of imports, as
+/// [`SectionMap`] is for a loft's sections.
+pub type FileMap = BTreeMap<FileId, FileId>;
+
 /// **The id a name's rewrite could not map** — a node the other
 /// document has no copy of, or a profile step no carried profile holds
 /// (a step a `SetProgram` dropped, which a stranded name still spells).
@@ -231,6 +237,8 @@ pub enum Unmapped {
     Section(SectionId),
     /// The id of a strut of a loft's match.
     Strut(StrutId),
+    /// The id of an import's file.
+    File(FileId),
     /// A read ([`crate::RoleSeg::From`]) whose operation the maps do not
     /// carry.
     Read(VarId),
@@ -283,6 +291,11 @@ impl core::fmt::Display for RemapError {
                 "{LACKS} loft strut {strut}. Recourse: carry the loft that holds it, or \
                  drop the name"
             ),
+            Self::Unmapped(Unmapped::File(file)) => write!(
+                f,
+                "{LACKS} imported file {file}. Recourse: carry the import that holds it, or \
+                 drop the name"
+            ),
             Self::Unmapped(Unmapped::Read(read)) => write!(
                 f,
                 "{LACKS} {}. Recourse: carry the operation that defines it, or drop the name",
@@ -318,6 +331,7 @@ impl SplitError {
             Unmapped::Step(step) => Self::NameOnDroppedStep { name, step },
             Unmapped::Section(section) => Self::NameOnDroppedSection { name, section },
             Unmapped::Strut(strut) => Self::NameOnDroppedStrut { name, strut },
+            Unmapped::File(file) => Self::NameOnReplacedFile { name, file },
             Unmapped::Read(_) => Self::NameStraddlesCut {
                 name,
                 missing: None,
@@ -338,6 +352,7 @@ impl SplitError {
             Unmapped::Step(step) => Self::NameOnDroppedStep { name, step },
             Unmapped::Section(section) => Self::NameOnDroppedSection { name, section },
             Unmapped::Strut(strut) => Self::NameOnDroppedStrut { name, strut },
+            Unmapped::File(file) => Self::NameOnReplacedFile { name, file },
             Unmapped::Read(_) => Self::NameStraddlesCut {
                 name,
                 missing: None,
@@ -360,6 +375,7 @@ impl InlineError {
             Unmapped::Step(step) => Self::NameOnDroppedStep { name, step },
             Unmapped::Section(section) => Self::NameOnDroppedSection { name, section },
             Unmapped::Strut(strut) => Self::NameOnDroppedStrut { name, strut },
+            Unmapped::File(file) => Self::NameOnReplacedFile { name, file },
             Unmapped::Read(read) => Self::StrandedPartRead {
                 name,
                 read: part.spoken_var(read),
@@ -457,7 +473,7 @@ fn carry<E>(
     world: VarId,
     edit: impl Fn(EditError) -> E,
     miss: impl Fn(RecipeNodeId, RemapMiss) -> E,
-) -> Result<(NodeMap, StepMap, SectionMap, StrutMap, ReadMap), E> {
+) -> Result<(NodeMap, StepMap, SectionMap, StrutMap, FileMap, ReadMap), E> {
     let mut node_map = NodeMap::new();
     // Each carried operation's outputs, onto the ones its insert
     // minted at the same ports: what a carried read reads.
@@ -467,6 +483,7 @@ fn carry<E>(
     let mut step_map = StepMap::new();
     let mut section_map = SectionMap::new();
     let mut strut_map = StrutMap::new();
+    let mut file_map = FileMap::new();
     let mut bundles: Vec<(RecipeNodeId, RecipeNodeId, Vec<crate::mate::Constraint>)> = Vec::new();
     // Carried yields, each written once its node reads its binder.
     let mut yields: Vec<(VarId, VarId)> = Vec::new();
@@ -504,6 +521,9 @@ fn carry<E>(
                     .and_then(Node::loft_strut_ids)
                     .is_some_and(|ids| ids.contains(&Some(strut)))
             }),
+            RemapError::Unmapped(Unmapped::File(file)) => later
+                .iter()
+                .any(|n| source.node(*n).and_then(Node::import_file_id) == Some(Some(file))),
         };
         let refuse = |error: RemapMiss| match error {
             RemapMiss::Name { name, missing } if forward(&missing) => {
@@ -531,6 +551,7 @@ fn carry<E>(
                 steps: &step_map,
                 sections: &section_map,
                 struts: &strut_map,
+                files: &file_map,
                 reads: &out_map,
             },
         )
@@ -648,6 +669,13 @@ fn carry<E>(
         ) {
             strut_map.extend(from.into_iter().flatten().zip(to.into_iter().flatten()));
         }
+        // And an import's file to the id its insert minted.
+        if let (Some(Some(from)), Some(Some(to))) = (
+            node.import_file_id(),
+            target.doc().node(new).and_then(Node::import_file_id),
+        ) {
+            file_map.insert(from, to);
+        }
         // A family's placement takes its bundle at once where every read
         // in it is carried, since its values are what make its copy a
         // family for the member reads carried after it.
@@ -662,6 +690,7 @@ fn carry<E>(
                     steps: &step_map,
                     sections: &section_map,
                     struts: &strut_map,
+                    files: &file_map,
                     reads: &out_map,
                 },
                 new,
@@ -692,6 +721,7 @@ fn carry<E>(
                 steps: &step_map,
                 sections: &section_map,
                 struts: &strut_map,
+                files: &file_map,
                 reads: &out_map,
             },
             new,
@@ -713,7 +743,14 @@ fn carry<E>(
             target.report(row);
         }
     }
-    Ok((node_map, step_map, section_map, strut_map, out_map))
+    Ok((
+        node_map,
+        step_map,
+        section_map,
+        strut_map,
+        file_map,
+        out_map,
+    ))
 }
 
 /// **The carried output `minted` yielded by the carried binder
@@ -812,6 +849,7 @@ fn remap_with_selects(
         steps: step_map,
         sections: section_map,
         struts: strut_map,
+        files: file_map,
         reads: out_map,
     }: NameMaps<'_>,
 ) -> Result<(Node<ProfileProgram>, BTreeMap<VarId, crate::Operand>), RemapMiss> {
@@ -886,6 +924,7 @@ fn remap_with_selects(
             step_map,
             section_map,
             strut_map,
+            file_map,
             &reads_and_indices,
             source.read_in(body),
         )
@@ -1344,6 +1383,15 @@ pub enum SplitError {
         /// The dropped strut it spells.
         strut: StrutId,
     },
+    /// The name spells the file of an import that another has replaced
+    /// ([`crate::DocEdit::ReplaceImportFile`]), as
+    /// [`Self::NameOnDroppedSection`].
+    NameOnReplacedFile {
+        /// The name.
+        name: SpokenName,
+        /// The file it spells.
+        file: FileId,
+    },
     /// **A loft the split carries ends a strut on a piece of a dropped
     /// step** ([`crate::Maintenance::StrandedStrut`]): the end names
     /// nothing the part document could be given. Write the match again
@@ -1734,6 +1782,18 @@ impl crate::Say for SplitError {
                     Recourse("rebind that name to a live entity (Rebind), then split")
                 )
             ),
+            Self::NameOnReplacedFile { name, file } => say!(
+                f,
+                "split: ",
+                Said(&name, by),
+                " spells ",
+                crate::ByTag::File(*file),
+                format_args!(
+                    ", which no import of this \
+                 document holds any more. {}",
+                    Recourse("rebind that name to a live entity (Rebind), then split")
+                )
+            ),
             Self::LoftOnDroppedStep { node, strut, step } => say!(
                 f,
                 format_args!("split: strut {} of ", geom_core::ordinal(*strut)),
@@ -2049,6 +2109,15 @@ pub enum InlineError {
         /// The dropped strut it spells.
         strut: StrutId,
     },
+    /// The name spells the file of an import that another has replaced
+    /// ([`crate::DocEdit::ReplaceImportFile`]), as
+    /// [`Self::NameOnDroppedSection`].
+    NameOnReplacedFile {
+        /// The name.
+        name: SpokenName,
+        /// The file it spells.
+        file: FileId,
+    },
     /// A loft of the referenced document ends a strut on a piece of a step
     /// dropped there, as [`SplitError::LoftOnDroppedStep`].
     LoftOnDroppedStep {
@@ -2271,6 +2340,18 @@ impl crate::Say for InlineError {
                     Recourse(STRANDED_IN_THE_PART)
                 )
             ),
+            Self::NameOnReplacedFile { name, file } => say!(
+                f,
+                "inline: ",
+                Said(&name, by),
+                " spells ",
+                crate::ByTag::File(*file),
+                format_args!(
+                    ", which no import of the \
+                 referenced document holds any more. {}",
+                    Recourse(STRANDED_IN_THE_PART)
+                )
+            ),
             Self::LoftOnDroppedStep { node, strut, step } => say!(
                 f,
                 format_args!("inline: strut {} of ", geom_core::ordinal(*strut)),
@@ -2431,6 +2512,8 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::IndexedRead { .. }
             | EditError::SetMembersOnNonList { .. }
             | EditError::SetLoftSectionsOnNonLoft { .. }
+            | EditError::ImportEditOnNonImport { .. }
+            | EditError::ImportFileIdSupplied { .. }
             | EditError::LoftShape { .. }
             | EditError::SetProgramOnNonProfile { .. }
             | EditError::SetDrawnOnNonProfile { .. }
@@ -2569,6 +2652,9 @@ pub struct SplitOutcome {
     /// The ids of its matches' struts, as [`Self::section_map`] is of its
     /// sections.
     pub strut_map: StrutMap,
+    /// The ids of its imports' files, as [`Self::section_map`] is of its
+    /// lofts' sections.
+    pub file_map: FileMap,
 }
 
 /// What [`inline`] produced: the host with the referenced document's
@@ -2599,6 +2685,9 @@ pub struct InlineOutcome {
     /// The ids of its matches' struts, as [`Self::section_map`] is of its
     /// sections.
     pub strut_map: StrutMap,
+    /// The ids of its imports' files, as [`Self::section_map`] is of its
+    /// lofts' sections.
+    pub file_map: FileMap,
     /// The placement the instance became: the spliced copies of the
     /// part's world placements, placed into the instance's target under
     /// its bundle.
@@ -2634,6 +2723,7 @@ pub fn remap_name(
     steps: &StepMap,
     sections: &SectionMap,
     struts: &StrutMap,
+    files: &FileMap,
     reads: &ReadMap,
 ) -> Result<StableName, RemapError> {
     remap_outside(
@@ -2643,6 +2733,7 @@ pub fn remap_name(
             steps,
             sections,
             struts,
+            files,
             reads,
         },
         &|_| Ok(None),
@@ -2651,8 +2742,8 @@ pub fn remap_name(
 
 /// **[`remap_name`], keeping a part's names as they are**: a copy
 /// carries its source's names, so a name read in a copy of an instance
-/// holds its part's node, step, section and strut ids. Each level that is a
-/// part's where it is read (`read`, in the source) crosses verbatim, the
+/// holds its part's node, step, section, strut and file ids. Each level that
+/// is a part's where it is read (`read`, in the source) crosses verbatim, the
 /// maps not asked; every other level's ids map.
 ///
 /// # Errors
@@ -2664,6 +2755,7 @@ pub(crate) fn remap_name_keeping<P: crate::program::ProfilePayload>(
     steps: &StepMap,
     sections: &SectionMap,
     struts: &StrutMap,
+    files: &FileMap,
     reads: &ReadMap,
     read: crate::doc::ReadIn<'_, P>,
 ) -> Result<StableName, RemapError> {
@@ -2677,6 +2769,7 @@ pub(crate) fn remap_name_keeping<P: crate::program::ProfilePayload>(
             steps,
             sections,
             struts,
+            files,
             reads,
         },
         &|level| Ok(read.parts_level(level).then(|| level.name.clone())),
@@ -2690,6 +2783,7 @@ struct NameMaps<'a> {
     steps: &'a StepMap,
     sections: &'a SectionMap,
     struts: &'a StrutMap,
+    files: &'a FileMap,
     reads: &'a ReadMap,
 }
 
@@ -2807,6 +2901,15 @@ impl SegRewrite for Remapping<'_> {
             .ok_or(Unmapped::Strut(s))?)
     }
 
+    fn file(&mut self, file: FileId) -> Result<FileId, Self::Error> {
+        Ok(self
+            .maps
+            .files
+            .get(&file)
+            .copied()
+            .ok_or(Unmapped::File(file))?)
+    }
+
     fn read(&mut self, r: VarId) -> Result<VarId, Self::Error> {
         Ok(self.maps.reads.get(&r).copied().ok_or(Unmapped::Read(r))?)
     }
@@ -2864,7 +2967,11 @@ impl SegRewrite for Landing<'_> {
         Ok(s)
     }
 
-    /// And so do its indices.
+    fn file(&mut self, file: FileId) -> Result<FileId, Self::Error> {
+        Ok(file)
+    }
+
+    /// And so do its files' ids, and its indices.
     fn index(&mut self, index: VarId) -> Result<VarId, Self::Error> {
         Ok(index)
     }
@@ -3002,6 +3109,16 @@ fn remap_node(
         },
         // A tube reads nothing: every field is carried.
         Node::Tube { .. } | Node::HollowTube { .. } => node.clone(),
+        // The file's id is the insert door's to mint afresh.
+        Node::Import {
+            file,
+            uncertainty,
+            id: _,
+        } => Node::Import {
+            file: file.clone(),
+            uncertainty: uncertainty.clone(),
+            id: None,
+        },
         // The section ids are the insert door's to mint afresh.
         Node::Loft {
             first,
@@ -4353,7 +4470,7 @@ pub fn split(
     }
     // The cut nodes in document order, each under the id the part's
     // insert door mints for it (D9 — two runs agree byte for byte).
-    let (node_map, step_map, section_map, strut_map, read_map) = carry(
+    let (node_map, step_map, section_map, strut_map, file_map, read_map) = carry(
         doc,
         &in_order,
         &mut part,
@@ -4518,6 +4635,7 @@ pub fn split(
                         &step_map,
                         &section_map,
                         &strut_map,
+                        &file_map,
                         &names_map,
                         body.map_or_else(|| doc.read_nowhere(), |body| doc.read_at(body)),
                     )
@@ -4909,6 +5027,7 @@ pub fn split(
         step_map,
         section_map,
         strut_map,
+        file_map,
     })
 }
 
@@ -5337,7 +5456,7 @@ pub fn inline(
         .into_iter()
         .filter(|&id| id != RecipeNodeId::WORLD)
         .collect();
-    let (node_map, step_map, section_map, strut_map, read_map) = carry(
+    let (node_map, step_map, section_map, strut_map, file_map, read_map) = carry(
         &part,
         &carried,
         &mut current,
@@ -5389,6 +5508,7 @@ pub fn inline(
             &step_map,
             &section_map,
             &strut_map,
+            &file_map,
             &names_map,
             in_part,
         )
@@ -5508,6 +5628,7 @@ pub fn inline(
             &step_map,
             &section_map,
             &strut_map,
+            &file_map,
             &names_map,
             part.read_of(NameCarrier::of_key(at)),
         )
@@ -5804,6 +5925,7 @@ pub fn inline(
         step_map,
         section_map,
         strut_map,
+        file_map,
         placement,
         space,
     })

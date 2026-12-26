@@ -199,6 +199,45 @@ pub enum DocEdit<P: crate::program::ProfilePayload> {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         fresh: Vec<FreshEntry>,
     },
+    /// **Put another file in an import** (DESIGN `[import.revision]`). How
+    /// the file is read is kept, and everything that reads the import's
+    /// body still reads it.
+    ///
+    /// The file is given a new id, whatever its bytes, so no name of a cell
+    /// of the old one resolves in it: an entity number says nothing across
+    /// two files. Every name the document carries of such a cell is
+    /// reported, with [`Took::File`], as [`Maintenance::Strand`],
+    /// [`Maintenance::StrandedSelection`] or
+    /// [`Maintenance::StrandedAppearance`], and [`DocEdit::Rebind`] or a
+    /// new selection repairs it. *Not yet*: a proposal of what the new file
+    /// kept (`work/export/what-a-replaced-file-kept-is-not-proposed.md`).
+    ///
+    /// Any bytes are taken, as [`Node::Import`] takes them. A node that is
+    /// no import refuses [`EditError::ImportEditOnNonImport`].
+    ReplaceImportFile {
+        /// The import.
+        node: RecipeNodeId,
+        /// The new file.
+        file: crate::ImportFile,
+    },
+    /// **Change the coincidence distance an import reads its file at**
+    /// ([`crate::ImportUncertainty`]). The file and its id are kept, so a
+    /// name still says the entity it said: one resolves wherever the new
+    /// reading still makes its cell. A length already written is one slot
+    /// ([`SlotId::ImportUncertainty`]), which [`DocEdit::SetParam`] writes
+    /// too.
+    ///
+    /// A node that is no import refuses
+    /// [`EditError::ImportEditOnNonImport`].
+    SetImportUncertainty {
+        /// The import.
+        node: RecipeNodeId,
+        /// How it is to be read.
+        uncertainty: crate::ImportUncertainty<Formula>,
+        /// The edit's fresh table (VR6), as [`DocEdit::InsertNode`]'s.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        fresh: Vec<FreshEntry>,
+    },
     /// **Replace a live profile node's PROGRAM whole** — its loops,
     /// their verbs, order and count, arc modes, sides, windings,
     /// target forms, a split circle's `n` — validated once, as one
@@ -872,6 +911,8 @@ impl<P: crate::program::ProfilePayload> DocEdit<P> {
             Self::DeleteNode { .. }
             | Self::SetMembers { .. }
             | Self::SetLoftSections { .. }
+            | Self::ReplaceImportFile { .. }
+            | Self::SetImportUncertainty { .. }
             | Self::SetDrawnOn { .. }
             | Self::Rebind { .. }
             | Self::RemoveConstraint { .. }
@@ -3197,6 +3238,18 @@ pub enum EditError {
         /// The sections handed.
         given: usize,
     },
+    /// A `ReplaceImportFile` or a `SetImportUncertainty` aimed at a node
+    /// that is not an import.
+    ImportEditOnNonImport {
+        /// The node.
+        node: SpokenNode,
+    },
+    /// An `InsertNode` import whose file already carries an id: the door
+    /// mints it, and no caller supplies it.
+    ImportFileIdSupplied {
+        /// The import.
+        node: SpokenNode,
+    },
     /// `SetLoftSections` aimed at a node that is not a loft.
     SetLoftSectionsOnNonLoft {
         /// The node.
@@ -4401,6 +4454,8 @@ impl EditError {
             | Self::IndexedRead { node, fault: _ }
             | Self::SetMembersOnNonList { node }
             | Self::SetLoftSectionsOnNonLoft { node }
+            | Self::ImportEditOnNonImport { node }
+            | Self::ImportFileIdSupplied { node }
             | Self::LoftShape { node, fault: _ }
             | Self::LoftSectionsSpelled { node }
             | Self::LoftSectionCount {
@@ -4725,6 +4780,23 @@ impl EditError {
                          are written by SetMembers, and any other read by SetParam"
                     ),
                 )
+            }
+            Self::ImportEditOnNonImport { node } => {
+                say!(
+                    f,
+                    by.mention(node),
+                    " is not an import, so it holds no file"
+                )?;
+                tail.recourse(f, format_args!("aim the edit at an import"))
+            }
+            Self::ImportFileIdSupplied { node } => {
+                say!(
+                    f,
+                    by.mention(node),
+                    "'s file already carries an id; a file entering the document carries none, \
+                     and the insert mints it"
+                )?;
+                tail.recourse(f, format_args!("clear the import's file id first"))
             }
             Self::LoftShape { node, fault } => {
                 fault.problem(f, by.mention(node))?;
@@ -6679,6 +6751,8 @@ pub enum Took {
     /// The operation defining the body read an appearance key reads
     /// its name in was deleted (NAMES N1: the key is the read's).
     Body,
+    /// The file of an import whose cell the name is was replaced.
+    File,
 }
 
 impl Took {
@@ -6721,6 +6795,7 @@ impl Took {
                     Took::Body => {
                         f.write_str("deleted the operation defining the body it is read in")
                     }
+                    Took::File => f.write_str("replaced the imported file it names a cell of"),
                 }
             }
         }
@@ -6740,7 +6815,8 @@ impl Took {
             | Self::Run
             | Self::Corner
             | Self::Reach
-            | Self::Body => "",
+            | Self::Body
+            | Self::File => "",
         }
     }
 }
@@ -7105,6 +7181,29 @@ fn check_section_ids(
     })
 }
 
+/// **How the import `node` reads its file, and the file's id**: what an
+/// edit of an import asks first.
+///
+/// # Errors
+///
+/// [`EditError::UnknownNode`], or [`EditError::ImportEditOnNonImport`].
+fn held_import<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    node: RecipeNodeId,
+) -> Result<(crate::ImportUncertainty, Option<crate::FileId>), EditError> {
+    match doc.nodes.get(&node) {
+        None => Err(EditError::UnknownNode {
+            id: SpokenNode::absent(node),
+        }),
+        Some(Node::Import {
+            uncertainty, id, ..
+        }) => Ok((uncertainty.clone(), *id)),
+        Some(_) => Err(EditError::ImportEditOnNonImport {
+            node: doc.spoken(node),
+        }),
+    }
+}
+
 /// **The strut ids a `SetLoftSections`' match keeps, checked** as
 /// [`check_section_ids`] checks its sections'.
 fn check_strut_ids(
@@ -7290,6 +7389,25 @@ fn stranded_steps<P: crate::program::ProfilePayload>(
     if dropped.is_empty() && reshaped.is_none() {
         return Vec::new();
     }
+    stranded_names(before, doc, |spelled| {
+        if spelled.steps().is_disjoint(dropped) {
+            reshaped.and_then(|r| r.took(spelled))
+        } else {
+            Some(Took::Step)
+        }
+    })
+}
+
+/// **Every name `doc` carries that an edit of `before` took**, as `took`
+/// answers of the ids it spells in its own document
+/// ([`crate::doc::ReadIn::spells`]): [`Maintenance::Strand`] on its carrying
+/// node, [`Maintenance::StrandedSelection`] on its selection, then
+/// [`Maintenance::StrandedAppearance`] on a store key.
+fn stranded_names<P: crate::program::ProfilePayload>(
+    before: &Doc<P>,
+    doc: &Doc<P>,
+    took: impl Fn(&crate::names::SpelledIds) -> Option<Took>,
+) -> Vec<Maintenance> {
     let mut strands = Vec::new();
     let mut keys = Vec::new();
     let goes = selections_going(doc);
@@ -7298,11 +7416,7 @@ fn stranded_steps<P: crate::program::ProfilePayload>(
             continue;
         }
         let spelled = before.read_of(carrier).spells(carrier.name());
-        let took = if !spelled.steps().is_disjoint(dropped) {
-            Took::Step
-        } else if let Some(took) = reshaped.and_then(|r| r.took(&spelled)) {
-            took
-        } else {
+        let Some(took) = took(&spelled) else {
             continue;
         };
         match carrier {
@@ -9096,13 +9210,16 @@ pub fn reading_refusal<P: crate::program::ProfilePayload>(
 
 /// **The node an edit writes in place**, whose refusals it names
 /// first: the node of a [`DocEdit::SetParam`] (a re-target too), a
-/// [`DocEdit::SetMembers`], a [`DocEdit::SetLoftSections`] or a
-/// [`DocEdit::SetDrawnOn`]. Every other edit names none.
+/// [`DocEdit::SetMembers`], a [`DocEdit::SetLoftSections`], a
+/// [`DocEdit::ReplaceImportFile`], a [`DocEdit::SetImportUncertainty`] or
+/// a [`DocEdit::SetDrawnOn`]. Every other edit names none.
 fn edited_node<P: crate::program::ProfilePayload>(edit: &DocEdit<P>) -> Option<RecipeNodeId> {
     match edit {
         DocEdit::SetParam { node, .. }
         | DocEdit::SetMembers { node, .. }
         | DocEdit::SetLoftSections { node, .. }
+        | DocEdit::ReplaceImportFile { node, .. }
+        | DocEdit::SetImportUncertainty { node, .. }
         | DocEdit::SetDrawnOn { node, .. } => Some(*node),
         _ => None,
     }
@@ -10220,6 +10337,12 @@ fn insert_into<P: Clone + crate::program::ProfilePayload>(
         }
         node.set_loft_strut_ids(mint.struts_of_insert(struts.len()));
     }
+    if let Node::Import { id, .. } = &mut node {
+        if id.is_some() {
+            return Err(EditError::ImportFileIdSupplied { node: entering });
+        }
+        *id = Some(mint.file_of_insert());
+    }
     // D10: the node defines one variable per port of its signature,
     // minted after its steps. Its inputs are live, but a source's body
     // may be gone. Only a node that takes its kind from that body is
@@ -10953,6 +11076,52 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             let (sections, struts) = new.mint.set_loft_sections(*node, &rewritten);
             rewritten.set_loft_section_ids(sections);
             rewritten.set_loft_strut_ids(struts);
+            let record = write_reads(doc, new, reported, *node, rewritten)?;
+            EditRecord {
+                fresh: lowering.finish(new)?,
+                ..record
+            }
+        }
+        DocEdit::ReplaceImportFile { node, file } => {
+            let (uncertainty, old) = held_import(doc, *node)?;
+            let id = new.mint.replace_import_file(*node, file);
+            new.nodes_mut().insert(
+                *node,
+                Node::Import {
+                    file: file.clone(),
+                    uncertainty,
+                    id: Some(id),
+                },
+            );
+            *reported = stranded_names(doc, new, |spelled| {
+                old.is_some_and(|old| spelled.files.contains(&old))
+                    .then_some(Took::File)
+            });
+            EditRecord {
+                minted: None,
+                minted_constraints: Vec::new(),
+                minted_var: None,
+                structural: true,
+                fresh: Vec::new(),
+                outputs: Vec::new(),
+            }
+        }
+        DocEdit::SetImportUncertainty {
+            node,
+            uncertainty,
+            fresh,
+        } => {
+            held_import(doc, *node)?;
+            let Some(Node::Import { file, id, .. }) = doc.nodes.get(node) else {
+                unreachable!("`held_import` answers for an import alone")
+            };
+            let authored: Node<P::Authored, Formula> = Node::Import {
+                file: file.clone(),
+                uncertainty: uncertainty.clone(),
+                id: *id,
+            };
+            let (rewritten, lowering) =
+                lower_authored(new, &authored, fresh, || doc.spoken(*node))?;
             let record = write_reads(doc, new, reported, *node, rewritten)?;
             EditRecord {
                 fresh: lowering.finish(new)?,

@@ -1602,6 +1602,20 @@ impl<'v, T: topo::AtRestPolicy + Decide> Stand<'v, T> {
     }
 }
 
+/// **What an import read of its file, beside the body**: the facts of
+/// [`step_import::StepImport::Solid`] about the one solid a
+/// [`crate::Node::Import`] holds.
+#[derive(Debug, Clone)]
+pub struct ImportReport {
+    /// The coincidence distance the file was read at, in metres.
+    pub uncertainty: f64,
+    /// Every change the import made to what the file states, to read it.
+    pub normalizations: Vec<step_import::StructureNormalization>,
+    /// The solid, and the placements of the file that put it where it
+    /// stands.
+    pub instance: step_import::PlacedInstance,
+}
+
 /// A successful node value (spec D2): the op-appropriate payload plus
 /// the reserved witness slot and the node's content key.
 #[derive(Debug, Clone)]
@@ -1662,6 +1676,10 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// solids** (`docs/DESIGN.md` `[topology.tiers]`), reported and kept
     /// as [`Self::unread`] is. **Not persisted.**
     pub(crate) added: Arc<[crate::checks::at_rest::AddedReading]>,
+    /// **What an import read of its file** ([`ImportReport`]): `Some` at a
+    /// [`crate::Node::Import`]'s value and at no other. It is that node's,
+    /// so no copy of its body carries it. **Not persisted.**
+    pub import: Option<Arc<ImportReport>>,
     /// **The family a member stands for**, in one member's view of its
     /// family ([`members`]): what a read of the family whole sees. Its
     /// family opens in `wire::reads` alone, where the node's list of
@@ -1762,6 +1780,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeValue<T> {
             coincidences: out.coincidences,
             unread: out.unread,
             added: out.added,
+            import: out.import,
             family: None,
             verdicts: Arc::new(Vec::new()),
             escalations: Arc::new(Vec::new()),
@@ -1797,6 +1816,7 @@ impl NodeValue<f64> {
             coincidences: Arc::new([]),
             unread: Arc::new([]),
             added: Arc::new([]),
+            import: None,
             verdicts: Arc::new(verdicts),
             escalations: Arc::new(vec![]),
             marks: Arc::default(),
@@ -2873,6 +2893,23 @@ pub enum NodeErrorKind {
     /// Carried UNALTERED like every other kernel refusal; the node
     /// never substitutes a body for one that did not build.
     Tube(Box<TubeError>),
+    /// The import refused the file ([`step_import::import_step`]), its own
+    /// refusal unaltered. Shared, since the refusal holds what it refused
+    /// and is no `Clone`.
+    Import(Arc<step_import::StepImportError>),
+    /// The file holds another number of solids than the one an import node
+    /// builds: several, or none where it states curves alone.
+    ImportNotOneSolid {
+        /// How many it holds.
+        solids: usize,
+    },
+    /// **This evaluation scalar has no import**: a file is decimal text,
+    /// read at `f64`, and nothing reads one at another scalar yet
+    /// (`work/export/an-import-is-built-at-f64-alone.md`).
+    ImportLaneUnsupported {
+        /// The scalar ([`geom_core::Real::NAME`]).
+        scalar: &'static str,
+    },
     /// The split op refused.
     Split(SplitError),
     /// **Its operand's contact records do not carry onto what it
@@ -3765,6 +3802,26 @@ impl crate::spoken::Say for NodeErrorKind {
                 // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
+            Self::Import(e) => write!(
+                f,
+                "the file does not import: {}",
+                // reads-at: file — the import's own reading, in its payload
+                e.render()
+            ),
+            Self::ImportNotOneSolid { solids: 0 } => f.write_str(
+                "the file holds curves and no solid, and an import builds a solid. Recourse: \
+                 export the part as a solid, and import that file",
+            ),
+            Self::ImportNotOneSolid { solids } => write!(
+                f,
+                "the file holds {solids} solids, and an import builds a file of one. Recourse: \
+                 export each solid to a file of its own, and import each"
+            ),
+            Self::ImportLaneUnsupported { scalar } => write!(
+                f,
+                "a file is read at the plain scalar alone, and not at the {scalar} scalar. \
+                 Recourse: read the import in the plain evaluation of this document"
+            ),
             Self::Split(e) => write!(
                 f,
                 "the split op refused: {}",
@@ -4394,6 +4451,9 @@ impl NodeErrorKind {
             | Self::Extrude(_)
             | Self::Revolve(_)
             | Self::Tube(_)
+            | Self::Import(_)
+            | Self::ImportNotOneSolid { .. }
+            | Self::ImportLaneUnsupported { .. }
             | Self::Split(_)
             | Self::ContactCarry { .. }
             | Self::Blend { .. }
@@ -5508,6 +5568,15 @@ pub trait ProfileLane: profile_lane::Sealed {
         None
     }
 
+    /// **How an import's body is this lane's** ([`ImportLane`]): `Some` at
+    /// `f64`, the scalar a file is read at, and `None` on every other.
+    fn import_lane() -> Option<ImportLane<Self>>
+    where
+        Self: topo::AtRestPolicy,
+    {
+        None
+    }
+
     /// [`Self::pass_one`] for a path's chain.
     fn path_pass_one<'p>(
         _chain: &'p profile::PlanarChain<f64>,
@@ -5548,6 +5617,16 @@ pub trait ProfileLane: profile_lane::Sealed {
     }
 }
 
+/// **An import at the scalar a file is read at**
+/// ([`ProfileLane::import_lane`]).
+#[derive(Clone, Copy, Debug)]
+pub struct ImportLane<T: topo::AtRestPolicy> {
+    /// A slot's value as the number the import takes.
+    pub(crate) number: fn(T) -> f64,
+    /// The body the import gives, as this lane's leaf.
+    pub(crate) leaf: fn(topo::AtRestBody<f64>) -> Arc<T::Leaf>,
+}
+
 mod profile_lane {
     /// The seal on [`super::ProfileLane`], over the scalars this crate
     /// evaluates at.
@@ -5574,6 +5653,13 @@ impl ProfileLane for f64 {
         nominal: &crate::expr::VarEnv<f64>,
     ) -> bool {
         binds_nominal(params, nominal)
+    }
+
+    fn import_lane() -> Option<ImportLane<f64>> {
+        Some(ImportLane {
+            number: |length| length,
+            leaf: Arc::new,
+        })
     }
 
     fn motion_f64(motion: &geom_core::RigidMotion<f64>) -> Option<geom_core::RigidMotion<f64>> {
@@ -9443,6 +9529,7 @@ where
                     coincidences: out.coincidences,
                     unread: out.unread,
                     added: out.added,
+                    import: out.import,
                     motion: out.motion,
                     need: out.need,
                     family: None,
@@ -10144,6 +10231,8 @@ where
         // one's memo serve the other.
         Node::Tube { .. } => 28,
         Node::HollowTube { .. } => 29,
+        // The file's content and how it is read are payload, fed below.
+        Node::Import { .. } => 48,
         // 30 was the in-plane axis datum's, which a revolve's own
         // axis line replaced: a retired tag is never reused.
         // The union's tag, and the intersect's fresh word. The member
@@ -10590,6 +10679,26 @@ where
                 crate::node::TubeWindow::Full => 0,
                 crate::node::TubeWindow::Arc { t0: _, t1: _ } => 1,
             });
+        }
+        // The file by its hash, the id its cells' names spell (N1), and
+        // whether an uncertainty is written: its number is a slot.
+        Node::Import {
+            file,
+            uncertainty,
+            id,
+        } => {
+            h.write_bytes(&file.hash());
+            h.write_tag(match uncertainty {
+                crate::ImportUncertainty::Declared => 0,
+                crate::ImportUncertainty::Written(_) => 1,
+            });
+            match id {
+                Some(id) => {
+                    h.write_tag(1);
+                    h.write_id(id.0);
+                }
+                None => h.write_tag(0),
+            }
         }
         // A station's moves are slots, fed below; what each one moves
         // along or about is not, so it is written here.
@@ -11637,6 +11746,7 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::ConventionalVertex => 60,
         S::Copy => 69,
         S::Turn => 70,
+        S::Imported => 71,
         S::BandFace => 34,
         S::BandTrim => 35,
         S::BandFoot => 36,
@@ -11867,6 +11977,13 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         }),
         RoleSeg::SubArc(q) | RoleSeg::SubArcJoint(q) | RoleSeg::Leg(q) | RoleSeg::LegJoint(q) => {
             h.write_u64(u64::from(*q));
+        }
+        // Its wire form, which spells every part of it and no float.
+        RoleSeg::Imported(cell) => {
+            let text = serde_json::to_vec(cell)
+                .unwrap_or_else(|e| unreachable!("an imported cell always encodes: {e}"));
+            h.write_u64(text.len() as u64);
+            text.into_iter().for_each(|byte| h.write_tag(byte));
         }
         RoleSeg::Band(r) => {
             run(h, r);

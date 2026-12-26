@@ -166,6 +166,10 @@ impl<C: Carries + ?Sized> super::SegRewrite for Recarry<'_, C> {
         Ok(s)
     }
 
+    fn file(&mut self, file: crate::FileId) -> Result<crate::FileId, Self::Error> {
+        Ok(file)
+    }
+
     fn carried(&mut self, level: super::Level<'_>) -> Result<super::Carry, Self::Error> {
         let to = level
             .read

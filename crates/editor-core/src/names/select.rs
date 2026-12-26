@@ -95,6 +95,8 @@ pub enum OpGroup {
     /// [`OpGroup::Shared`]: the tag names the SHAPE (an entity carried
     /// in through a read), and the minting node says which op.
     Shell,
+    /// Import: a cell of an imported body ([`RoleSeg::Imported`]).
+    Import,
 }
 
 macro_rules! seg_tags {
@@ -199,6 +201,8 @@ seg_tags! {
     ConventionalVertex,
     // A copy, appended
     Copy,
+    // Import, appended
+    Imported,
 }
 
 /// The end/side discriminator a role segment can carry — the closed,
@@ -295,6 +299,7 @@ impl SegTag {
             RoleSeg::Member { .. } => Self::Member,
             RoleSeg::ConventionalVertex(..) => Self::ConventionalVertex,
             RoleSeg::Copy(..) => Self::Copy,
+            RoleSeg::Imported(..) => Self::Imported,
         }
     }
 
@@ -354,6 +359,7 @@ impl SegTag {
             | Self::BandSlit => OpGroup::Fillet,
             Self::Inner | Self::Rim | Self::HoleRim => OpGroup::Shell,
             Self::Member => OpGroup::Repetition,
+            Self::Imported => OpGroup::Import,
         }
     }
 }
@@ -421,6 +427,7 @@ fn side_of(seg: &RoleSeg) -> Option<Side> {
         | RoleSeg::HoleRim { .. }
         | RoleSeg::Member { .. }
         | RoleSeg::ConventionalVertex(_)
+        | RoleSeg::Imported(_)
         | RoleSeg::Copy(_) => None,
     }
 }

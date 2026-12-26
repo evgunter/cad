@@ -1889,6 +1889,13 @@ pub(super) mod tests {
                 R::AtFacing(SectionId::new(3, 3), LoftFacing::Vertex(v())),
                 R::Leg(3),
                 R::LegJoint(4),
+                R::Imported(Box::new(ImportedCell {
+                    file: crate::FileId::new(7, 7),
+                    solid: 12,
+                    relationship: Some(3),
+                    within: vec![4],
+                    of: CellOrigin::Edge(EdgeOrigin::Of(EdgeSource::Whole(WholeEdge::Stated(5)))),
+                })),
                 R::Band(e().into()),
                 R::BandRim(v()),
                 R::Meridian(MeridianEnd::Seam, e().into()),

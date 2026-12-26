@@ -1274,6 +1274,7 @@ fn role<'n, 's>(
             k,
             u64::from(*k) + 1
         ))),
+        RoleSeg::Imported(cell) => one(Sentence::from(cell.to_string())),
         RoleSeg::Band(r) => one(sentence!("the band face over ", run(r, f, by))),
         RoleSeg::BandRim(v) => one(sentence!("the band rim over ", vertex(v, f, by))),
         RoleSeg::Meridian(m, r) => one(sentence!(
