@@ -12,7 +12,7 @@ cost: E
 `RefusedArm::SignCertain(None)`. Its cause is a decided `Zero`
 (`TorusPoseRefusal::Coincident`, from `TorusCoincidence::One` in
 `pair_section/torus.rs`), where a smaller tolerance may part the tori.
-Neither type carries the margin. The cone's sibling was closed by PR
+`TorusCoincidence::One` holds the margin, and the refusal drops it. The cone's sibling was closed by PR
 11490, which carries a `Classified` through.
 
 It is not only the same plumbing. A refused coincidence is a pair that the
