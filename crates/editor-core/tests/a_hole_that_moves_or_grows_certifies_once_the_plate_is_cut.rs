@@ -187,3 +187,30 @@ fn a_plate_whose_hole_moves_or_grows_certifies_whole_once_cut() {
         certifies_whole(what, &cut_plate(hole));
     }
 }
+
+/// Two bores whose radii are one at the nominal and two across the box, one
+/// centre over 1 from the other. The second cut's glue asks whether the first
+/// bore's rim is the second's, and their centres answer at every member.
+///
+/// Red where the record keeps the radii's reading
+/// (`geom_core::ladder::ask_identity`): the witness reads them equal, a leaf
+/// leaves them undecided, and it is refused as parted.
+#[test]
+fn a_plate_whose_two_bores_share_a_nominal_radius_certifies_whole() {
+    let mut r = over_s();
+    let mut part = extruded(&mut r, vec![square(0.0, 3.0)], 1.0);
+    for (x, radius) in [(0.75, len(0.4)), (2.0, slid(0.4))] {
+        let circle = LoopProgram::Circle {
+            centre: [len(x), len(1.5)],
+            radius,
+        };
+        let bore = extruded(&mut r, vec![circle], 1.0);
+        let flush = editor_core::Frame::translation([0.0, 0.0, 0.0]);
+        let bore = r.against(part, bore, &flush);
+        part = r.insert(Node::Subtract {
+            from: part.into(),
+            tool: bore.into(),
+        });
+    }
+    certifies_whole("two bores of one nominal radius", &r.doc);
+}

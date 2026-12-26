@@ -316,3 +316,24 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   answers for no other. Rows: `boolean/shell_witness/complex_side_rows.rs`. Left as they are:
   `stands::witness_insides`, which asks no one question and keeps its route
   (`Route::Kept`), and `ladder_agreeing`, which checks the premise. (BOXFINISH)
+- 2026-12-26 — **a parting that refused a whole study, in `rim_wedge::same_circle`,
+  and the door for an identity ladder** (TALLY, PR 11416). The tour's cut plate has two
+  holes of one nominal radius. Whether their rims are one circle reads the radii
+  first: Zero at the nominal, open or signed over a box, whatever the centres 3.1 mm
+  apart then answer. 0 of the study's 512 leaves certified for it.
+  - `ladder::ask_identity` is `read_identity` inside a question, which records only
+    whether the two are one. A site that needs the ladder's own answer as well moves
+    to it by naming its question.
+  - `read_identity`'s callers that are still raw: `carrier_eq`'s `data_rungs`
+    (sphere, cylinder, cone), `torus_coincidence::tori_coincide`,
+    `variety::read_piece` (from `census::line_on_quadric_carrier` and `slit`),
+    `curve_pair::pose`'s `one_line`, and `pcurve_cache`'s three. Read, and none
+    measured to part.
+  - **Another site, measured open and not moved: `curve_face::pose`'s
+    `harmonic_constant_as`.** A counterbore of radius 0.6 mm over a bore of 0.4 mm
+    slides off its axis by up to 1.5 µm. `EdgeFacePose::Coaxial` is read ahead of the
+    extremes and stays undecided over the box ([0, 1.5e-6] m), and `Ok(_) | Err(_)`
+    goes on to the extremes, which can decide the same carrier. A drive of four
+    leaves certifies 2 and refuses 2 on the budget there. It is an attempt ladder
+    written by hand, so `any-climb-pins` does not hold it. That the extremes answer
+    alike at every member of that box was not checked.
