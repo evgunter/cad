@@ -1464,8 +1464,9 @@ mod cover_rows {
                 }
             }
             assert!(wrong.is_empty(), "{wrong:#?}");
-            let hook = (0.0, 1.6 * Tol::witness().eps());
-            let got = on((&axis, (-1.0, 1.0)), (&bristle(1.0, true), hook));
+            let (run, on_axis) = (bristle(1.0, true), |p: Point3<T>| Ok(Some(p.x)));
+            let hook = Span::new(&run, (f(0.0), f(1.6 * Tol::witness().eps())));
+            let got = super::runs_ahead((on_axis, f(0.0)), (&hook, SpanEnd::Start), band());
             assert!(got.is_err(), "the hook alone: {got:?}");
         }
         rows::<f64>();
