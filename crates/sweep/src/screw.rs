@@ -688,6 +688,7 @@ impl<T: Decide> Flat<T> {
                 },
                 radius: arc.radius,
             }),
+            SweptKind::Ellipse(none) => match none {},
         }?;
         Some(cover.farthest_from(&Site::Point(lift(at))))
     }
