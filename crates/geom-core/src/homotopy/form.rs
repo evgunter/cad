@@ -315,6 +315,41 @@ impl Forms {
             .then_some(sum)
     }
 
+    /// **The largest coefficient that each unknown is used with in what is
+    /// not linear**: 1 where an operation reads it bare, and its
+    /// coefficient in a sum that one reads. An equation's own outermost sum
+    /// is taken beside its largest coefficient, since the equation says the
+    /// same at any scale.
+    fn uses(&self, equations: &[Id]) -> BTreeMap<Id, f64> {
+        let mut out: BTreeMap<Id, f64> = BTreeMap::new();
+        let mut used = |id: Id, c: f64| {
+            if matches!(self.forms[id], Form::Unknown(_)) {
+                let most = out.entry(id).or_insert(c);
+                *most = most.max(c);
+            }
+        };
+        let left: Vec<Id> = equations
+            .iter()
+            .copied()
+            .filter(|id| self.linear(*id).is_none())
+            .collect();
+        for id in self.under(&left) {
+            match &self.forms[id] {
+                Form::Sum(sum) => {
+                    let moving = || sum.terms.iter().filter(|t| self.moves[t.0]);
+                    let whole = if left.contains(&id) {
+                        moving().fold(0.0f64, |m, t| m.max(size(&t.1)))
+                    } else {
+                        1.0
+                    };
+                    moving().for_each(|(a, c)| used(*a, size(c) / whole));
+                }
+                form => form.operands().into_iter().for_each(|a| used(a, 1.0)),
+            }
+        }
+        out
+    }
+
     /// The equations whose misses are read under `id`: those that were
     /// combined to make it.
     fn combined(&self, id: Id) -> Vec<usize> {
@@ -329,6 +364,13 @@ impl Forms {
         out.sort_unstable();
         out
     }
+}
+
+/// `|c|`, rounded; nothing where no `f64` is near it, so that such a
+/// coefficient is chosen last.
+fn size(c: &Rat) -> f64 {
+    c.f64_bracket()
+        .map_or(0.0, |(lo, hi)| lo.abs().max(hi.abs()))
 }
 
 /// What is left once everything linear is eliminated.
@@ -347,6 +389,11 @@ pub(super) struct Left {
 ///
 /// An equation that comes down to no unknown at all repeats the others,
 /// whatever its constant: it is refused with the set that it depends on.
+///
+/// Which unknown an equation is solved for changes no solution, as all of
+/// this is exact. It decides how much a proof in what is left is magnified
+/// on its way back to the unknown put in terms of it, so [`Forms::uses`]
+/// says how large each unknown's part is, and the largest is solved for.
 pub(super) fn eliminate(
     forms: &mut Forms,
     equations: &[Id],
@@ -358,6 +405,7 @@ pub(super) fn eliminate(
     loop {
         let mut solved: BTreeMap<Id, Sum> = BTreeMap::new();
         let mut rest = Vec::new();
+        let uses = forms.uses(&left);
         for id in left {
             let Some(row) = forms.linear(id).and_then(|row| row.replaced(&solved)) else {
                 rest.push(id);
@@ -368,7 +416,7 @@ pub(super) fn eliminate(
                 repeats.push(forms.combined(sum));
                 continue;
             }
-            match pivot(forms, &row, &solved) {
+            match pivot(forms, &row, &uses, &solved) {
                 Some(with) => solved = with,
                 None => rest.push(id),
             }
@@ -393,20 +441,32 @@ pub(super) fn eliminate(
     }
 }
 
-/// `solved` with `row = 0` solved for one more unknown: the first whose
-/// coefficient is ±1, since that keeps the others' coefficients short, and
-/// otherwise the first. `None` where a coefficient outgrows the ring, and
-/// the equation is then left to the way.
-fn pivot(forms: &Forms, row: &Sum, solved: &BTreeMap<Id, Sum>) -> Option<BTreeMap<Id, Sum>> {
-    let one = Rat::one();
-    let less = one.neg()?;
-    let unknown = |t: &&(Id, Rat)| forms.moves(t.0);
-    let (atom, c) = row
-        .terms
-        .iter()
-        .filter(unknown)
-        .find(|t| t.1 == one || t.1 == less)
-        .or_else(|| row.terms.iter().find(unknown))?;
+/// `solved` with `row = 0` solved for one more unknown: the one whose part
+/// in the row is the largest beside its use in what is not linear
+/// (`uses`), and the first of equals. One with no such use comes before
+/// all that have one, since nothing left to follow reads it. `None` where a
+/// coefficient outgrows the ring, and the equation is then left to the way.
+///
+/// The measure has no unit. An unknown told in a unit a thousand times
+/// smaller has a coefficient here a thousand times smaller, and its uses
+/// have it too.
+fn pivot(
+    forms: &Forms,
+    row: &Sum,
+    uses: &BTreeMap<Id, f64>,
+    solved: &BTreeMap<Id, Sum>,
+) -> Option<BTreeMap<Id, Sum>> {
+    let (mut best, mut most) = (None, (false, f64::NEG_INFINITY));
+    for term in row.terms.iter().filter(|t| forms.moves(t.0)) {
+        let part = match uses.get(&term.0) {
+            None => (true, size(&term.1)),
+            Some(used) => (false, size(&term.1) / used),
+        };
+        if part > most {
+            (best, most) = (Some(term), part);
+        }
+    }
+    let (atom, c) = best?;
     let mut others = row.clone();
     others.terms.retain(|t| t.0 != *atom);
     let form = others.times(&c.recip()?.neg()?)?;

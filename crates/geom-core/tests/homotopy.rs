@@ -7,7 +7,9 @@
 
 use core::f64::consts::PI;
 
-use geom_core::homotopy::{Refusal, Solution, Structure, System, Witness};
+use geom_core::homotopy::{
+    Cause, Expr, Found, NotHeld, Refusal, Solution, Start, Structure, System,
+};
 use geom_core::{Bounds, Interval, WorkAllowance};
 use test_utils::fuzz;
 
@@ -33,20 +35,32 @@ fn edited(from: &Sketch, to: &Sketch) -> Result<Solution, Refusal> {
 /// rounding of the closed form.
 fn is(what: &str, solution: &Solution, x: &[f64], within: f64) {
     assert_eq!(solution.unknowns().len(), x.len());
-    for (k, (got, want)) in solution.unknowns().iter().zip(x).enumerate() {
+    for (k, (found, want)) in solution.unknowns().iter().zip(x).enumerate() {
+        let got = found.value;
         assert!(
             (got - want).abs() <= within,
             "{what}: unknown {k} is {got}, and {want} is meant"
         );
-        let e = solution.enclosure()[k].ends().unwrap();
+        let e = found.enclosure().ends().unwrap();
+        let give = 0.1 * within;
         assert!(
-            e.lo() - within <= *want
-                && *want <= e.hi() + within
-                && e.lo() <= *got
-                && *got <= e.hi(),
+            e.lo() - give <= *want && *want <= e.hi() + give && e.lo() <= got && got <= e.hi(),
             "{what}: unknown {k}, {got} for {want}, is held in {e:?}"
         );
         assert!(e.width() <= within, "{what}: unknown {k} is held in {e:?}");
+    }
+}
+
+fn depends(sets: &[&[usize]]) -> Cause {
+    Cause::Found {
+        lost: Vec::new(),
+        dependent: sets.iter().map(|s| s.to_vec()).collect(),
+    }
+}
+fn loses(lost: &[usize]) -> Cause {
+    Cause::Found {
+        lost: lost.to_vec(),
+        dependent: Vec::new(),
     }
 }
 
@@ -169,7 +183,7 @@ fn a_triangle_stops_at_the_base_that_flattens_it() {
     let system = drawn.system().unwrap();
     let to = |w: f64| system.solve(&witness(&drawn, &drawn.values()), &at(w).values(), ONE);
     for w in [95.0, 90.0] {
-        let Err(Refusal::Stopped { reached, equations }) = to(w) else {
+        let Err(Refusal::Stopped { reached, cause }) = to(w) else {
             panic!("a base of {w} should stop: {:?}", to(w));
         };
         // The base's length is the third value: two are fixed coordinates.
@@ -180,11 +194,11 @@ fn a_triangle_stops_at_the_base_that_flattens_it() {
         );
         // Nearly flat, still above.
         assert!(
-            reached.unknowns[5] > 0.0 && reached.unknowns[5] < 0.1,
+            reached.unknowns[5].value > 0.0 && reached.unknowns[5].value < 0.1,
             "{reached:?}"
         );
         // The three lengths, and not what lays the base at the origin.
-        assert_eq!(equations, [3, 4, 5]);
+        assert_eq!(cause, depends(&[&[3, 4, 5]]));
     }
     // Short of it, it is above the base, as it was drawn.
     is("a base of 85", &to(85.0).unwrap(), &at(85.0).x, 1e-9);
@@ -198,13 +212,13 @@ fn a_four_bar_figure_stops_where_it_can_go_on_two_ways() {
     let at = |degrees: f64| four_bars([50.0, 30.0, 50.0, 30.0, degrees * PI / 180.0]);
     let drawn = at(20.0);
     let refused = edited(&drawn, &at(-20.0));
-    let Err(Refusal::Stopped { reached, equations }) = refused else {
+    let Err(Refusal::Stopped { reached, cause }) = refused else {
         panic!("it should stop at 0°: {refused:?}");
     };
     let angle = *reached.values.last().unwrap();
     assert!(angle > 0.0 && angle < 1e-6, "it stopped at {angle} rad");
     // The four bars, all along one line.
-    assert_eq!(equations, [3, 4, 5, 6]);
+    assert_eq!(cause, depends(&[&[3, 4, 5, 6]]));
     is("5°", &edited(&drawn, &at(5.0)).unwrap(), &at(5.0).x, 1e-9);
 }
 
@@ -230,7 +244,7 @@ fn which_solution_is_built_is_the_way_s() {
         ]
     })
     .unwrap();
-    let from = |values| Witness {
+    let from = |values| Start {
         unknowns: &[1.0, 0.0],
         values,
     };
@@ -245,9 +259,11 @@ fn which_solution_is_built_is_the_way_s() {
     is("no way at all", &still, &[1.0, 0.0], 1e-14);
     // Straight through the middle, where the two meet.
     let through = by_coordinates.solve(&from(&[1.0, 0.0]), &[-1.0, 0.0], ONE);
-    let Err(Refusal::Stopped { reached, .. }) = through else {
+    let Err(Refusal::Stopped { reached, cause }) = through else {
         panic!("the two solutions meet halfway: {through:?}");
     };
+    // Each loses its gradient, and by itself.
+    assert_eq!(cause, depends(&[&[0], &[1]]));
     assert!((0.5 - 1e-6..0.5).contains(&reached.share), "{reached:?}");
 }
 
@@ -295,7 +311,7 @@ fn a_triangle_is_built_on_the_side_that_it_was_drawn_on() {
         ];
         // What the drawing was accepted at says nothing true of it but `w`.
         let then = [w, rng.range(1.0, 50.0), rng.range(1.0, 50.0)];
-        let witness = Witness {
+        let witness = Start {
             unknowns: &drawn,
             values: &then,
         };
@@ -311,7 +327,7 @@ fn a_triangle_is_built_on_the_side_that_it_was_drawn_on() {
 /// halve, while a wide box about where they are left can be proved.
 #[test]
 fn an_answer_is_as_good_as_the_arithmetic() {
-    let witness = Witness {
+    let witness = Start {
         unknowns: &[10.187526495796984, 0.6075808257135423],
         values: &[10.352735122646706, 33.905969244428746, 13.991057691551326],
     };
@@ -339,7 +355,7 @@ fn a_box_of_values_holds_every_member() {
     for _ in 0..fuzz::scaled(12) {
         let (from, to) = (drawn_triangle(&mut rng), drawn_triangle(&mut rng));
         let drawn = apex_at(from, 1.0);
-        let witness = Witness {
+        let witness = Start {
             unknowns: &drawn,
             values: &from,
         };
@@ -348,7 +364,6 @@ fn a_box_of_values_holds_every_member() {
         let over = solution
             .over(&hold(&to, by))
             .unwrap_or_else(|why| panic!("{from:?} to {to:?}: {why:?}"));
-        assert_eq!(over.unknowns(), solution.unknowns());
         let along = [
             rng.range(-1.0, 1.0),
             rng.range(-1.0, 1.0),
@@ -363,8 +378,8 @@ fn a_box_of_values_holds_every_member() {
             let dx = ((w - x) * dw + a * da - b * db) / w;
             let dy = (a * da - x * dx) / y;
             for (what, held, exact, scale) in [
-                ("x", over.enclosure()[0], x, a),
-                ("y", over.enclosure()[1], y, a),
+                ("x", over.unknowns()[0], x, a),
+                ("y", over.unknowns()[1], y, a),
                 ("x′", rates[0], dx, a / w + 1.0),
                 ("y′", rates[1], dy, a / y * (a / w + 1.0)),
             ] {
@@ -386,14 +401,14 @@ fn a_box_of_values_holds_every_member() {
         }
     }
     let (from, to) = ([6.0, 5.0, 5.0], [9.0, 5.0, 5.0]);
-    let witness = Witness {
+    let witness = Start {
         unknowns: &[3.0, 4.0],
         values: &from,
     };
     let solution = system.solve(&witness, &to, ONE).unwrap();
     // A member of this one is flat.
     let wide = solution.over(&hold(&to, 1.0));
-    assert!(matches!(wide, Err(Refusal::TooWide { .. })), "{wide:?}");
+    assert!(matches!(wide, Err(NotHeld::TooWide { .. })), "{wide:?}");
 }
 
 /// What a combination of equations eliminates every unknown from is said
@@ -447,7 +462,7 @@ fn a_system_has_as_many_equations_as_unknowns() {
 fn a_witness_that_names_no_branch_refuses() {
     let system = apex();
     let from = |unknowns, values| {
-        let witness = Witness { unknowns, values };
+        let witness = Start { unknowns, values };
         system.solve(&witness, &[8.0, 5.0, 5.0], ONE).unwrap_err()
     };
     let flat = from(&[5.0, 0.0], &[10.0, 5.0, 5.0]);
@@ -472,7 +487,7 @@ fn a_way_out_of_what_has_a_value_stops() {
     })
     .unwrap();
     assert_eq!(inverse.followed(), 0);
-    let from = Witness {
+    let from = Start {
         unknowns: &[1.0],
         values: &[1.0],
     };
@@ -483,10 +498,10 @@ fn a_way_out_of_what_has_a_value_stops() {
         0.0,
     );
     let through = inverse.solve(&from, &[-1.0], ONE);
-    let Err(Refusal::Stopped { reached, equations }) = through else {
+    let Err(Refusal::Stopped { reached, cause }) = through else {
         panic!("1/v has no value at 0, on the way to −1: {through:?}");
     };
-    assert_eq!(equations, [0]);
+    assert_eq!(cause, loses(&[0]));
     assert!(
         reached.values[0] > 0.0 && reached.values[0] < 1e-9,
         "{reached:?}"
@@ -497,13 +512,13 @@ fn a_way_out_of_what_has_a_value_stops() {
         vec![x - y, x - s.constant(1.0) + (x - y) / v]
     })
     .unwrap();
-    let from = Witness {
+    let from = Start {
         unknowns: &[1.0, 1.0],
         values: &[1.0],
     };
     let at_nothing = cancels.solve(&from, &[0.0], ONE);
     assert!(
-        matches!(&at_nothing, Err(Refusal::Stopped { equations, .. }) if equations == &[1]),
+        matches!(&at_nothing, Err(Refusal::Stopped { cause, .. }) if *cause == loses(&[1])),
         "{at_nothing:?}"
     );
 }
@@ -513,13 +528,9 @@ fn a_way_out_of_what_has_a_value_stops() {
 /// two larger takes the same pieces, since no constant is a length.
 #[test]
 fn what_is_promised_of_the_bits() {
-    let bits = |s: &Solution| -> Vec<(u64, u64, u64)> {
-        let ends = s.enclosure().iter().map(|e| e.ends().unwrap().pair());
-        s.unknowns()
-            .iter()
-            .zip(ends)
-            .map(|(x, (lo, hi))| (x.to_bits(), lo.to_bits(), hi.to_bits()))
-            .collect()
+    let bits = |s: &Solution| -> Vec<(u64, u64)> {
+        let one = |f: &Found| (f.value.to_bits(), f.within.to_bits());
+        s.unknowns().iter().map(one).collect()
     };
     let (from, to) = (
         chain([40.0, 12.0, 1.0, 30.0]),
@@ -533,8 +544,8 @@ fn what_is_promised_of_the_bits() {
         relations: s.relations.iter().rev().copied().collect(),
     };
     let other = edited(&turned(&from), &turned(&to)).unwrap();
-    for (a, b) in once.enclosure().iter().zip(other.enclosure()) {
-        let (a, b) = (a.ends().unwrap(), b.ends().unwrap());
+    for (a, b) in once.unknowns().iter().zip(other.unknowns()) {
+        let [a, b] = [a, b].map(|f| f.enclosure().ends().unwrap());
         assert!(
             a.lo() <= b.hi() && b.lo() <= a.hi(),
             "{a:?} and {b:?} hold no one solution"
@@ -547,6 +558,419 @@ fn what_is_promised_of_the_bits() {
     };
     let (one, small) = (sized(1.0), sized(2f64.powi(-20)));
     assert_eq!(one.pieces(), small.pieces());
-    let larger: Vec<f64> = small.unknowns().iter().map(|x| x * 2f64.powi(20)).collect();
-    assert_eq!(one.unknowns(), larger);
+    for (one, small) in one.unknowns().iter().zip(small.unknowns()) {
+        assert_eq!(one.value, small.value * 2f64.powi(20));
+        assert_eq!(one.within, small.within * 2f64.powi(20));
+    }
+}
+
+fn within(lo: f64, hi: f64) -> Interval {
+    Interval::from_bounds(lo, hi)
+}
+
+fn length<'g>(x: Expr<'g>, y: Expr<'g>) -> Expr<'g> {
+    (x.square() + y.square()).sqrt()
+}
+
+/// The two lengths that place an apex over a base `w`, 50 and 40 long.
+fn flattening<'g>(
+    s: &geom_core::homotopy::Scope<'g>,
+    x: Expr<'g>,
+    y: Expr<'g>,
+    w: Expr<'g>,
+) -> [Expr<'g>; 2] {
+    [
+        length(x, y) - s.constant(50.0),
+        length(x - w, y) - s.constant(40.0),
+    ]
+}
+/// The apex at a base of 50.
+const OVER_50: [f64; 2] = [34.0, 36.660_605_559_646_72];
+
+/// **Equations that all but repeat each other** leave their unknowns loose.
+/// Each number says so, whatever the coefficients, and the exact answer is
+/// within what it says. `y = (v₁ − v₀)/e` here, and `x = v₀ − y`.
+#[test]
+fn a_loose_answer_says_how_loose_it_is() {
+    let mut last = 0.0;
+    for k in [10, 20, 30, 40] {
+        // What `1 + e` rounds to is the coefficient, and `e` what is over 1.
+        let e = (1.0 + 0.7 * 2f64.powi(-k)) - 1.0;
+        // Each as constants, which are eliminated, and as a value, which is
+        // followed.
+        let eliminated = System::new(2, 2, |s| {
+            let ([x, y], v) = (s.unknowns(), s.values()) else {
+                panic!()
+            };
+            vec![*x + *y - v[0], *x + *y * s.constant(1.0 + e) - v[1]]
+        });
+        let followed = System::new(2, 3, |s| {
+            let ([x, y], v) = (s.unknowns(), s.values()) else {
+                panic!()
+            };
+            vec![*x + *y - v[0], *x + *y * v[2] - v[1]]
+        });
+        let ends = [
+            vec![2.0, 2.0 + e, 1.0 + e],
+            vec![3.3, 3.3 + 2.2 * e, 1.0 + e],
+        ];
+        // The difference is exact.
+        let y = (ends[1][1] - ends[1][0]) / e;
+        for (system, n) in [(eliminated.unwrap(), 2), (followed.unwrap(), 3)] {
+            let start = Start {
+                unknowns: &[1.0, 1.0],
+                values: &ends[0][..n],
+            };
+            let solution = system.solve(&start, &ends[1][..n], ONE).unwrap();
+            for (found, exact) in solution.unknowns().iter().zip([3.3 - y, y]) {
+                assert!(
+                    (found.value - exact).abs() <= found.within + 1e-15,
+                    "{e}: {found:?} for {exact}"
+                );
+                assert!(found.within <= 64.0 * f64::EPSILON / e, "{e}: {found:?}");
+            }
+            assert_eq!(solution.loosened_by(1), [0, 1]);
+            if n == 3 {
+                let looser = solution.unknowns()[1].within;
+                assert!(looser > last, "{e}: {looser} after {last}");
+                last = looser;
+            }
+        }
+    }
+    // Tenths that say it twice as they are written, and not as an `f64`
+    // holds them.
+    let tenths = System::new(2, 2, |s| {
+        let ([x, y], v) = (s.unknowns(), s.values()) else {
+            panic!()
+        };
+        let c = |c| s.constant(c);
+        vec![*x + *y * c(3.0) - v[0], *x * c(0.1) + *y * c(0.3) - v[1]]
+    })
+    .unwrap();
+    let start = Start {
+        unknowns: &[1.0, 1.0],
+        values: &[4.0, 0.4],
+    };
+    let solution = tenths.solve(&start, &[8.0, 0.8], ONE).unwrap();
+    let [x, y] = solution.unknowns() else {
+        panic!()
+    };
+    assert!(
+        (x.value + 3.0 * y.value - 8.0).abs() < 1e-12,
+        "{x:?} and {y:?} miss the first"
+    );
+    assert!(
+        (0.1 * x.value + 0.3 * y.value - 0.8).abs() < 1e-12,
+        "{x:?} and {y:?} miss the second"
+    );
+    assert!(x.within > 1.0, "{x:?} is anywhere on a line");
+    assert_eq!(solution.loosened_by(0), [0, 1]);
+}
+
+/// `k·x + 2y = v`, `x² + y² = 4`, in every order of the unknowns and with
+/// `x` told in other units: the elimination solves for what counts.
+#[test]
+fn a_small_coefficient_costs_no_digit_and_no_piece() {
+    for k in [1.0f64, 1e-3, 1e-6, 1e-9, 1e-12] {
+        for unit in [1.0, 1024.0, 1.0 / 1024.0] {
+            for flip in [false, true] {
+                let system = System::new(2, 1, |s| {
+                    let (mut x, mut y) = (s.unknowns()[0], s.unknowns()[1]);
+                    if flip {
+                        (x, y) = (y, x);
+                    }
+                    let c = |c| s.constant(c);
+                    vec![
+                        x * c(k * unit) + y * c(2.0) - s.values()[0],
+                        (x * c(unit)).square() + y.square() - c(4.0),
+                    ]
+                })
+                .unwrap();
+                let x = 3.75f64.sqrt();
+                let order = |x: f64, y: f64| if flip { [y, x / unit] } else { [x / unit, y] };
+                let v: f64 = k * x + 1.0;
+                let start = Start {
+                    unknowns: &order(x, 0.5),
+                    values: &[v],
+                };
+                let solution = system.solve(&start, &[v + 0.3], ONE).unwrap();
+                // y = (v − k·x)/2, so (4 + k²)·x² − 2k·v·x + v² − 16 = 0.
+                let v = v + 0.3;
+                let x: f64 = (k * v + (k * k * v * v - (4.0 + k * k) * (v * v - 16.0)).sqrt())
+                    / (4.0 + k * k);
+                let want = order(x, (v - k * x) / 2.0);
+                let what = format!("k = {k}, unit {unit}, flipped {flip}");
+                assert_eq!(solution.pieces(), 1, "{what}");
+                for (found, want) in solution.unknowns().iter().zip(want) {
+                    assert!(
+                        (found.value - want).abs() <= 1e-14 * want.abs(),
+                        "{what}: {found:?} for {want}"
+                    );
+                    assert!(found.within <= 1e-14 * want.abs(), "{what}: {found:?}");
+                }
+            }
+        }
+    }
+}
+
+/// A direction told by its cosine hardly moves it near the line, and each
+/// piece there is short. The allowed work covers a point 0.2° off.
+#[test]
+fn a_cosine_is_followed_close_to_its_line() {
+    let system = System::new(2, 2, |s| {
+        let ([x, y], [height, cosine]) = (s.unknowns(), s.values()) else {
+            panic!()
+        };
+        vec![*y - *height, *x / length(*x, *y) - *cosine]
+    })
+    .unwrap();
+    let (x, y) = (-312.877, -2.461);
+    let start = Start {
+        unknowns: &[x, y],
+        values: &[y, x / (x * x + y * y).sqrt()],
+    };
+    let to = [-1.154, start.values[1]];
+    let solution = system.solve(&start, &to, ONE).unwrap();
+    let x = &solution.unknowns()[0];
+    assert!((x.value - -1.154 * 312.877 / 2.461).abs() < 1e-8, "{x:?}");
+}
+
+/// What a refusal names is what goes wrong, whatever stands beside it and
+/// in whatever units.
+#[test]
+fn a_refusal_names_what_goes_wrong_and_no_bystander() {
+    let cause =
+        |system: Result<System, Structure>, unknowns: &[f64], values: &[f64], to: &[f64]| {
+            let ended = system.unwrap().solve(&Start { unknowns, values }, to, ONE);
+            match ended {
+                Err(Refusal::Stopped { cause, .. }) => cause,
+                other => panic!("{other:?}"),
+            }
+        };
+    // A length goes to nothing as its unknowns do, beside `z² = w`.
+    let beside = System::new(3, 2, |s| {
+        let (x, v) = (s.unknowns(), s.values());
+        vec![x[0] - x[1], length(x[0], x[1]) - v[0], x[2].square() - v[1]]
+    });
+    let root = 2f64.sqrt();
+    assert_eq!(
+        cause(beside, &[1.0, 1.0, 2.0], &[root, 4.0], &[-1.0, 5.0]),
+        loses(&[1])
+    );
+    // One gradient goes to nothing: `x² + y² = v`, beside `z² = 4` and
+    // `3x = yz`.
+    let gradient = System::new(3, 1, |s| {
+        let (x, c) = (s.unknowns(), |c| s.constant(c));
+        vec![
+            x[2].square() - c(4.0),
+            x[0].square() + x[1].square() - s.values()[0],
+            x[0] * c(3.0) - x[1] * x[2],
+        ]
+    });
+    let y = (9.0f64 / 13.0).sqrt();
+    assert_eq!(
+        cause(gradient, &[y * 2.0 / 3.0, y, 2.0], &[1.0], &[-1.0]),
+        depends(&[&[1]])
+    );
+    // A triangle flattens beside a regular pair joined by a short lever, in
+    // units far apart.
+    for lever in [1.0, 1e-3, 1e-6, 1e-9, 1e-13] {
+        for unit in [1.0, 1e-6, 1e9] {
+            let system = System::new(4, 3, |s| {
+                let (x, v, c) = (s.unknowns(), s.values(), |c| s.constant(c));
+                let [a, b] = flattening(s, x[0], x[1], v[0]);
+                let short = x[2] - v[1] - c(lever) * x[3].sin();
+                vec![a, b, short * c(unit), x[2].square() - v[2]]
+            });
+            let p = 1.0 + lever * 0.5f64.sin();
+            let from = [34.0, OVER_50[1], p, 0.5];
+            let named = cause(system, &from, &[50.0, 1.0, p * p], &[95.0, 1.0, p * p]);
+            assert_eq!(named, depends(&[&[0, 1]]), "lever {lever}, unit {unit}");
+        }
+    }
+    // Two triangles flatten at once, and each is a set of its own.
+    let twice = System::new(4, 1, |s| {
+        let (x, w) = (s.unknowns(), s.values()[0]);
+        let [a, b] = flattening(s, x[0], x[1], w);
+        let [c, d] = flattening(s, x[2], x[3], w);
+        vec![a, c, b, d]
+    });
+    let [x, y] = OVER_50;
+    assert_eq!(
+        cause(twice, &[x, y, x, -y], &[50.0], &[95.0]),
+        depends(&[&[0, 2], &[1, 3]])
+    );
+}
+
+/// Where nothing can be told nobody is named. The value here goes further
+/// than an `f64` holds, from a witness with nothing wrong with it.
+#[test]
+fn a_refusal_that_cannot_tell_says_so() {
+    let square = System::new(1, 1, |s| vec![s.unknowns()[0].square() - s.values()[0]]).unwrap();
+    let start = Start {
+        unknowns: &[1.0],
+        values: &[-1.7e308],
+    };
+    let ended = square.solve(&start, &[1.7e308], ONE);
+    assert!(
+        matches!(
+            &ended,
+            Err(Refusal::Stopped {
+                cause: Cause::Unclear,
+                ..
+            })
+        ),
+        "{ended:?}"
+    );
+}
+
+/// The proof holds what the elimination cancelled, where the equations as
+/// they were stated would have no value over the box: `x₂ = √(x₁ − x₀)`
+/// with `x₁ = x₀ + 1`.
+#[test]
+fn what_cancels_exactly_is_held_far_away_and_over_a_wide_box() {
+    let system = System::new(3, 2, |s| {
+        let (x, v) = (s.unknowns(), s.values());
+        vec![x[0] - v[0], x[1] - x[0] - v[1], x[2] - (x[1] - x[0]).sqrt()]
+    })
+    .unwrap();
+    let start = Start {
+        unknowns: &[0.0, 1.0, 1.0],
+        values: &[0.0, 1.0],
+    };
+    let far = system.solve(&start, &[1e17, 1.0], ONE).unwrap();
+    is("far away", &far, &[1e17, 1e17, 1.0], 64.0);
+    assert!((far.unknowns()[2].value - 1.0).abs() < 1e-15, "{far:?}");
+    let near = system.solve(&start, &[1.0, 1.0], ONE).unwrap();
+    let over = near.over(&[within(0.0, 2.0), within(1.0, 1.0)]).unwrap();
+    let held: Vec<(f64, f64)> = over
+        .unknowns()
+        .iter()
+        .map(|e| e.ends().unwrap().pair())
+        .collect();
+    assert_eq!(held[..2], [(0.0, 2.0), (1.0, 3.0)]);
+    assert!(held[2].0 <= 1.0 && 1.0 <= held[2].1 && held[2].1 - held[2].0 < 1e-15);
+}
+
+/// `x₀ = v₀`, `x₁ = x₀ + v₁²`, `x₂² = x₁`: an eliminated unknown moves with
+/// a value of its own as well as with what it is put in terms of. And over
+/// a box, everything is of the box's members, though the answer is at
+/// other values.
+#[test]
+fn a_derivative_is_of_the_values_that_were_asked() {
+    let system = System::new(3, 2, |s| {
+        let (x, v) = (s.unknowns(), s.values());
+        vec![
+            x[0] - v[0],
+            x[1] - x[0] - v[1].square(),
+            x[2].square() - x[1],
+        ]
+    })
+    .unwrap();
+    let start = Start {
+        unknowns: &[1.0, 5.0, 5f64.sqrt()],
+        values: &[1.0, 2.0],
+    };
+    let solution = system.solve(&start, &[3.0, 2.5], ONE).unwrap();
+    let along = [1.0, 0.5];
+    let at = |[a, b]: [f64; 2]| {
+        let square = 1.0 + 2.0 * b * 0.5;
+        [1.0, square, square / (2.0 * (a + b * b).sqrt())]
+    };
+    let near = solution.derivative(&along).unwrap();
+    let held = solution
+        .derivative_enclosure(&along.map(|a| within(a, a)))
+        .unwrap();
+    for ((near, held), want) in near.iter().zip(&held).zip(at([3.0, 2.5])) {
+        let e = held.ends().unwrap();
+        assert!((near - want).abs() < 1e-14 && e.lo() <= *near && *near <= e.hi());
+        assert!(e.width() < 1e-13, "{e:?}");
+    }
+    let over = solution
+        .over(&[within(3.1, 3.1001), within(2.6, 2.6001)])
+        .unwrap();
+    let held = over
+        .derivative_enclosure(&along.map(|a| within(a, a)))
+        .unwrap();
+    for member in [[3.1f64, 2.6], [3.1001, 2.6001]] {
+        let x1 = member[0] + member[1] * member[1];
+        for (e, x) in over.unknowns().iter().zip([member[0], x1, x1.sqrt()]) {
+            let e = e.ends().unwrap();
+            assert!(e.lo() <= x + 1e-15 && x - 1e-15 <= e.hi(), "{x} in {e:?}");
+        }
+        for (e, d) in held.iter().zip(at(member)) {
+            let e = e.ends().unwrap();
+            assert!(e.lo() <= d + 1e-15 && d - 1e-15 <= e.hi(), "{d} in {e:?}");
+        }
+    }
+    for bad in [within(f64::NAN, 1.0), within(0.0, f64::INFINITY)] {
+        assert_eq!(
+            solution.over(&[within(3.0, 3.0), bad]).unwrap_err(),
+            NotHeld::Input
+        );
+    }
+    assert_eq!(
+        solution.over(&[within(3.0, 3.0)]).unwrap_err(),
+        NotHeld::Input
+    );
+}
+
+/// No input panics: any numbers, however large, small or not numbers, in
+/// systems of every operation.
+#[test]
+fn no_numbers_make_it_panic() {
+    let mut rng = fuzz::start("homotopy_any_numbers");
+    let odd = [
+        0.0,
+        -0.0,
+        1.0,
+        -1.0,
+        0.1,
+        5e-324,
+        1e-300,
+        1e17,
+        1.7e308,
+        -1.7e308,
+        f64::INFINITY,
+        f64::NAN,
+    ];
+    for _ in 0..fuzz::scaled(40) {
+        let mut some = || {
+            if rng.below(3) == 0 {
+                odd[rng.below(12)]
+            } else {
+                rng.range(-3.0, 3.0)
+            }
+        };
+        let c: Vec<f64> = (0..6).map(|_| some()).collect();
+        let numbers: Vec<Vec<f64>> = (0..3).map(|_| (0..3).map(|_| some()).collect()).collect();
+        let stated = System::new(3, 3, |s| {
+            let (x, v, k) = (s.unknowns(), s.values(), |k: usize| s.constant(c[k]));
+            vec![
+                x[0] * k(0) + x[1] * k(1) - v[0],
+                (x[0] - x[2]).sqrt() * k(2) + x[1] / v[1] - k(3).cos(),
+                x[2].square() + (x[1] * k(4)).sin() - v[2] / k(5),
+            ]
+        });
+        let Ok(system) = stated else { continue };
+        let start = Start {
+            unknowns: &numbers[0],
+            values: &numbers[1],
+        };
+        let few = WorkAllowance::ONE;
+        if let Ok(solution) = system.solve(&start, &numbers[2], few) {
+            let about = |by: f64| -> Vec<Interval> {
+                numbers[2].iter().map(|v| within(v - by, v + by)).collect()
+            };
+            for by in [0.0, 1e-9, 1.0, 1e300] {
+                if let Ok(over) = solution.over(&about(by)) {
+                    let _ = over.derivative_enclosure(&about(by));
+                }
+            }
+            for k in 0..4 {
+                let _ = solution.loosened_by(k);
+            }
+            let _ = (solution.derivative(&numbers[0]), solution.derivative(&[]));
+        }
+    }
 }

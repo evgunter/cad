@@ -2,7 +2,7 @@
 //! with the solution that is meant worked out in closed form beside it.
 //! Every dimension is a value of its own.
 
-use geom_core::homotopy::{Expr, Scope, Structure, System, Witness};
+use geom_core::homotopy::{Expr, Scope, Start, Structure, System};
 
 /// A point is the index of its `x`, its `y` being the next.
 type P = usize;
@@ -124,8 +124,8 @@ impl Sketch {
 }
 
 /// `sketch` as the witness, at its own values.
-pub(crate) fn witness<'a>(sketch: &'a Sketch, values: &'a [f64]) -> Witness<'a> {
-    Witness {
+pub(crate) fn witness<'a>(sketch: &'a Sketch, values: &'a [f64]) -> Start<'a> {
+    Start {
         unknowns: &sketch.x,
         values,
     }

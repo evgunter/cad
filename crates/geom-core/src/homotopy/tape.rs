@@ -434,6 +434,28 @@ impl Tape {
             .collect()
     }
 
+    /// How many operations there are.
+    pub(super) fn len(&self) -> usize {
+        self.steps.len()
+    }
+
+    /// How steep each root and each quotient under each of the roots is:
+    /// the derivatives that grow without bound where its value is lost.
+    pub(super) fn steep(&self, v: &[f64]) -> Vec<Vec<f64>> {
+        let partials = self.partials(&Near, v);
+        let steep = |s: &&Slot| matches!(self.steps[**s], Step::Sqrt(_) | Step::Quotient(..));
+        self.roots
+            .iter()
+            .map(|r| {
+                r.under
+                    .iter()
+                    .filter(steep)
+                    .map(|s| partials[*s].0)
+                    .collect()
+            })
+            .collect()
+    }
+
     /// How fast every step moves where the inputs move at `rates`.
     pub(super) fn rates<A: Arithmetic>(
         &self,
@@ -520,10 +542,57 @@ pub(super) fn defined(along: &Along, v: &[Moving]) -> bool {
 mod tests {
     #![allow(clippy::panic)]
 
-    use super::{Along, Arithmetic, Moving, point};
+    use super::{Along, Arithmetic, Coefficient, Moving, point};
+    use crate::sym::rational::Rat;
     use crate::{Bounds, Interval, Real};
 
     test_utils::gated_to!["crates/geom-core/src/homotopy/"];
+
+    /// A constant is held where no `f64` is it.
+    #[test]
+    fn a_constant_is_held_exactly() {
+        let whole = |n: f64| Rat::of_f64(n).unwrap_or_else(Rat::zero);
+        let past = whole(2f64.powi(53))
+            .add(&Rat::one())
+            .unwrap_or_else(Rat::zero);
+        let third = whole(3.0).recip().unwrap_or_else(Rat::zero);
+        for (c, below, above) in [
+            (past.clone(), 2f64.powi(53), 2f64.powi(53) + 2.0),
+            (
+                past.neg().unwrap_or_else(Rat::zero),
+                -2f64.powi(53) - 2.0,
+                -2f64.powi(53),
+            ),
+            (third, 1.0 / 3.0, (1.0f64 / 3.0).next_up()),
+        ] {
+            let e = Coefficient::of(&c).held.ends();
+            assert!(
+                e.is_some_and(|e| e.lo() <= below && above <= e.hi()),
+                "{c:?} between {below} and {above} is held in {e:?}"
+            );
+        }
+    }
+
+    /// The integral from the middle, at every instant and of every member.
+    #[test]
+    fn an_integral_is_held_at_every_instant() {
+        let reach = 0.5;
+        let along = Along::new(reach);
+        for (at, rate) in [(0.0, 3.0), (0.25, -2.0), (1.0, 0.0), (-1.0, 8.0)] {
+            let x = Moving {
+                at: point(at),
+                rate: point(rate),
+            };
+            let held = along.integral(x).ends();
+            for tau in [-0.5, -0.25, 0.0, 0.25, 0.5] {
+                let exact = at * tau + 0.5 * rate * tau * tau;
+                assert!(
+                    held.is_some_and(|e| e.lo() <= exact && exact <= e.hi()),
+                    "{at} + {rate}·τ to {tau} is {exact}, outside {held:?}"
+                );
+            }
+        }
+    }
 
     /// Each operation, over a piece, holds what it comes to at every
     /// instant and every member of what it is given.

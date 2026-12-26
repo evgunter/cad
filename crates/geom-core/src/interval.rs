@@ -475,6 +475,14 @@ pub fn add_up(a: f64, b: f64) -> f64 {
     s.ends().map_or(a + b, crate::Ends::hi)
 }
 
+/// `a · b` rounded UP, as [`add_up`] rounds a sum: what a product of
+/// bounds, neither of them negative, has to stay.
+#[must_use]
+pub fn mul_up(a: f64, b: f64) -> f64 {
+    let p = Interval::from_bounds(a, a) * Interval::from_bounds(b, b);
+    p.ends().map_or(a * b, crate::Ends::hi)
+}
+
 impl Interval {
     /// `self · w` for a multiplier with a non-negative lower end, read
     /// on the two corners its signs select ([`DInterval::mul_nonneg`]).

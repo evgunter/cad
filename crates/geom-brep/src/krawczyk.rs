@@ -62,8 +62,7 @@ pub(crate) fn midpoints<const R: usize, const C: usize>(m: &[[Interval; C]; R]) 
 /// be some matrix, its soundness coming from the enclosures it multiplies.
 /// [`inverse3`]'s closed form is the ℝ³ lanes'.
 pub(crate) fn inverse<const N: usize>(mut m: [[f64; N]; N]) -> Option<[[f64; N]; N]> {
-    let mut inv: [[f64; N]; N] =
-        core::array::from_fn(|i| core::array::from_fn(|j| if i == j { 1.0 } else { 0.0 }));
+    let mut inv = [[0.0; N]; N];
     geom_core::linalg::gauss_jordan::invert(&mut m, &mut inv).then_some(inv)
 }
 
