@@ -42,6 +42,13 @@ is in. How it was weighed, and the experiments, are on the branch
 instance:
 
 1. A placement and a mirror mark their copies, by their node.
+   - An instance marks its copy since PR 11250, with `RoleSeg::Copy`, and
+     every walk that reads a name's ids stops at a mark, since a part's ids
+     stand under it (`Doc::spells`, `SegRewrite::marked`,
+     `StableName::copied`, the words, split and inline). Under a placement's
+     or a mirror's mark stand **this document's** ids, which those walks have
+     to go on into. So it takes a second segment, or a walk that asks which
+     kind of node the mark is.
 2. An assemble marks a piece by an id that the member gets when it is listed.
    `SetMembers` states a whole new list today, and has to carry the ids.
    `VarDef::Pick` names pieces by the read, and takes the same id.

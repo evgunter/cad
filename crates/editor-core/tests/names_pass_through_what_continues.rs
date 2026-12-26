@@ -278,9 +278,9 @@ fn span(pts: &[P3]) -> (f64, f64) {
 ///
 /// It is asked where the names came up through operations that keep a
 /// body in place, so that the two stand in one space, and reads the names
-/// and the two bodies alone. A placed part's name is asked of the copy it
-/// is marked with, under the name inside the mark. `None` for a name that a
-/// gather, a copy or a split stands between.
+/// and the two bodies alone. A placed part's name is asked of the instance,
+/// which marked it. `None` for a name that a gather, a copy or a split
+/// stands between.
 fn wrong_maker(
     doc: &ProfileDoc,
     ev: &Evaluation<f64>,
@@ -299,10 +299,6 @@ fn wrong_maker(
     if at == node {
         return None;
     }
-    let unmarked = matches!(doc.node(at), Some(Node::InstantiatePart { .. }))
-        .then(|| in_the_part(at, name))
-        .flatten();
-    let (whole, name) = (name, unmarked.as_ref().unwrap_or(name));
     let head = name
         .path
         .iter()
@@ -330,7 +326,7 @@ fn wrong_maker(
     made.retain(|(_, entry)| matches!(entry, Entry::Unique(_)));
     let answers = made
         .iter()
-        .map(|(n, _)| same_carrier(ev, (at, n), (node, whole)));
+        .map(|(n, _)| same_carrier(ev, (at, n), (node, name)));
     answers.reduce(|a, b| a.or(b))
 }
 

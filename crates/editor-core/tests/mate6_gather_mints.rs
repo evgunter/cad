@@ -19,7 +19,7 @@ use editor_core::Formula;
 use editor_core::coincide::{NamedCell, NamedCoincidence, Proof, Rung};
 use editor_core::{
     CapEnd, Coord, DocRef, DocumentId, EntityKind, Frame, MateRef, Node, ProfileDoc, RecipeNodeId,
-    RoleSeg, StableName, TargetAxis, product_recorded,
+    RoleSeg, TargetAxis, product_recorded,
 };
 use editor_core::{Evaluation, Unreplayed};
 use fixture::resolver::{PartName, PartStore, in_part, with_resolver};
