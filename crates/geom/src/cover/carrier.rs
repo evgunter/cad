@@ -108,7 +108,8 @@ impl<T: Real> Meridian<T> {
     /// `surface`'s; `None` for a carrier that is not a surface of
     /// revolution, and for a sphere, whose distance is a function of the
     /// distance from its centre and is read there, about no axis
-    /// ([`Surface::level_over`]).
+    /// ([`Surface::level_over`]). `None` for a spheroid: a point's distance
+    /// to an ellipse is a quartic's root, and no lane reads it.
     #[must_use]
     pub fn of(surface: &Surface<T>) -> Option<Self> {
         match surface {
@@ -128,6 +129,7 @@ impl<T: Real> Meridian<T> {
                 Some(Self::Lines { sin, cos })
             }
             Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
             | Surface::Plane { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => None,

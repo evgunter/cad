@@ -83,8 +83,8 @@
 //!   that one zero, up to a share of its piece. Every cell the region
 //!   holds is accounted by the point, whatever its width, and is halved no
 //!   further;
-//! - its value decided past the band, it is no section point, and the
-//!   cell is halved on, as where nothing is proved;
+//! - its value not shown within the band, at its greatest magnitude past
+//!   it, the cell is halved on, as where nothing is proved;
 //! - its value in band but not decided zero, the sweep declines at
 //!   [`Declined::InBand`], and the pose escalates;
 //! - otherwise (its Hessian's determinant straddling zero) the sweep

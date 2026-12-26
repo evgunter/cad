@@ -235,6 +235,7 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
         let Sweep {
             joiner, section, ..
         } = &mut st;
+        joiner.place_pending(&mut red.body, (end, half), tol)?;
         let plan = joiner.plan(&red.body, (end, half), SegmentEdge::InPlane(section, leave))?;
         let curve = match red.wall_runs.between(end, half) {
             // An arc of a spline wall's section, stated on the wall and
@@ -276,6 +277,7 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
         }
     }
 
+    st.joiner.finish(&red.body)?;
     let rows = JoinRows {
         fragments: st.joiner.take_fragments(),
         absorbed: st.joiner.take_absorbed(),
@@ -1837,8 +1839,11 @@ mod curved_section_rows {
             .clone();
         let (t0, t1) = curve.params();
         let (p0, p1) = (curve.carrier().eval(t0), curve.carrier().eval(t1));
-        red.body
-            .replace_edge_curve(edge, straight_spline(p0, p1, tol));
+        red.body.replace_edge_curve(
+            edge,
+            straight_spline(p0, p1, tol),
+            crate::attach::StoredOver::Replaced,
+        );
         let got = section_bounds(&red.body, section);
         assert!(got.is_ok(), "the square on a spline side: {got:?}");
         let turn = crate::splitting::section_loops::loop_sense(

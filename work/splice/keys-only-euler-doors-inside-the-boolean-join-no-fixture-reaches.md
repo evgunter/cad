@@ -26,6 +26,8 @@ reaches any of them with rows owed on the face it writes:
 
 - `chord_join::ChordJoiner::rehome_rings`, where a ring goes with those it is
   still to be joined to: `Together` → `ring_move_minting`.
+- `chord_join::ChordJoiner::rehome_rings`, where the point-in-face door places a
+  ring: `ring_in_run` → `Some(true)` → `ring_move_minting`.
 - `chord_join::ChordJoiner::promote_ring`: `mfkrh_piece_minting`, which
   promotes a null strut's ring to a face. Callers: `place_strut`,
   `join_lone_ring`.
