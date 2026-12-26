@@ -11,3 +11,10 @@
   `gen7.py 80 6` (g6, holes that the wedge's sides touch or cross).
 - `j5.py <outputs>` holds each volume to the clear seam's and to
   inclusion-exclusion; `c5.py` compares two builds.
+
+## The last look, at `1fa32bf4b8` against `6761066bee`
+
+- `gen8.py lemon 40 8` (g7), `gen8.py hair 60 9` (g8: a side 0.5 to 20 ε off
+  the seam), and `gen8.py hair 40 10 1e-6` (g9, with `CAD_TOLERANCE_EPS=1e-6`).
+  Every lemon refuses before the joins, on the PR and on main.
+- `b3.sh` builds the harness for both commits, and `all.sh` runs the nine sets.
