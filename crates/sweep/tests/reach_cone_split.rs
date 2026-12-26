@@ -529,8 +529,8 @@ fn a_pocket_across_the_arc_leaves_two_chords() {
 /// **An open conic through a pocket's corner is cut there**: the arc
 /// touches the pocket at that one point and lies in the face on either
 /// side, so the chord that ends there and the one that starts there meet.
-/// Red where the two crossings at the corner are taken in the order they
-/// were met.
+/// The two crossings come in the walk's order here from either side of the
+/// plane; `splitting::join`'s `open_conic_rows` gives them in every order.
 #[test]
 fn a_pockets_corner_on_the_arc_parts_two_chords() {
     let (x, top) = (0.62, 0.42);

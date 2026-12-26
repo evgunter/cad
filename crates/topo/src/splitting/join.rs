@@ -1040,15 +1040,26 @@ fn open_conic_pairs<T: Decide>(
         .collect())
 }
 
-/// [`conic_pairs`] over bare sites, each its point, whether it starts at
-/// an above end, and the section's direction into the face there; the
-/// pairs come back as site indices.
+/// [`conic_pairs`] over [`paired_sites`].
 #[cfg(test)]
 pub(crate) fn conic_pairs_of_sites<T: Decide>(
     wall: &geom::Surface<T>,
     conic: &SectionConic<T>,
     sites: &[(Point3<T>, bool, geom_core::Vec3<T>)],
     band: Band,
+) -> Result<Vec<(usize, usize)>, JoinError> {
+    paired_sites(sites, |crossings| {
+        conic_pairs(FaceKey::default(), wall, conic, crossings, band)
+    })
+}
+
+/// A pairing over bare sites, each its point, whether it starts at an
+/// above end, and the section's direction into the face there; the pairs
+/// come back as site indices.
+#[cfg(test)]
+fn paired_sites<T: Decide>(
+    sites: &[(Point3<T>, bool, geom_core::Vec3<T>)],
+    pairing: impl FnOnce(&[Crossing<T>]) -> Result<Vec<(HalfEdgeKey, HalfEdgeKey)>, JoinError>,
 ) -> Result<Vec<(usize, usize)>, JoinError> {
     let mut halves = slotmap::SlotMap::<HalfEdgeKey, usize>::with_key();
     let crossings: Vec<_> = sites
@@ -1062,8 +1073,7 @@ pub(crate) fn conic_pairs_of_sites<T: Decide>(
             germ: None,
         })
         .collect();
-    let pairs = conic_pairs(FaceKey::default(), wall, conic, &crossings, band)?;
-    Ok(pairs
+    Ok(pairing(&crossings)?
         .into_iter()
         .map(|(a, b)| (halves[a], halves[b]))
         .collect())
@@ -1595,6 +1605,89 @@ mod tests {
         // A run of two entries cannot alternate: it keeps its insertion
         // order, for the caller to refuse.
         assert_eq!(touch_order(&[vec![1], vec![2, 0]], d), [1, 2, 0]);
+    }
+}
+
+/// [`open_conic_pairs`] over sites on a hyperbola and a parabola.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod open_conic_rows {
+    use super::*;
+    use geom_core::Vec3;
+
+    /// A cone of half-angle 45° about `+z` from the origin, and the
+    /// section of it by the plane through `at` of normal `n`.
+    fn section(
+        at: Point3<f64>,
+        n: Vec3<f64>,
+    ) -> (geom::Surface<f64>, geom_brep::OpenConicSection<f64>) {
+        let cone = geom::Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        };
+        let n = n.normalize();
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(at, n, n.orthonormal_basis().0),
+        };
+        let reach = geom_brep::Reach::fixture(Point3::origin(), 4.0);
+        let band = Band::linear(Tol::witness()).unwrap();
+        match geom_brep::plane_cone_section(&plane, &cone, &reach, band).unwrap() {
+            geom_brep::PlaneConeSection::OpenConic(section) => (cone, section),
+            other => panic!("an open conic: {other:?}"),
+        }
+    }
+
+    /// **Crossings are paired along the curve, whatever order they come
+    /// in and whichever way it is walked**: four at four points, and four
+    /// of which two are at one point, where the arc arriving ends before
+    /// the one leaving begins. Red where a run at one point keeps the
+    /// order its crossings came in.
+    #[test]
+    fn crossings_pair_along_the_branch_in_every_order() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        for (at, n) in [
+            (Point3::new(0.5, 0.0, 0.0), Vec3::unit_x()),
+            (Point3::new(0.5, 0.0, 0.0), Vec3::new(1.0, 0.0, 1.0)),
+        ] {
+            let (cone, section) = section(at, n);
+            let branch = section.branch_at(Point3::new(0.5, 0.0, 0.5), band).unwrap();
+            for heights in [[-0.9, -0.2, 0.3, 0.8], [-0.9, 0.3, 0.3, 0.8]] {
+                for back in [false, true] {
+                    let site = |i: usize| {
+                        let eta: f64 = heights[if back { 3 - i } else { i }];
+                        let ahead = branch.tangent(eta) * if back { -1.0 } else { 1.0 };
+                        let down = i.is_multiple_of(2);
+                        (
+                            at_height(&branch, eta),
+                            down,
+                            if down { ahead } else { -ahead },
+                        )
+                    };
+                    for order in permutations() {
+                        let sites = order.map(site);
+                        let got = paired_sites(&sites, |crossings| {
+                            open_conic_pairs(FaceKey::default(), &cone, &section, crossings, band)
+                        })
+                        .unwrap();
+                        let got: Vec<_> = got.iter().map(|&(a, b)| (order[a], order[b])).collect();
+                        assert_eq!(got, [(0, 1), (2, 3)], "{heights:?}, back {back}: {order:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// The branch's point at the height `eta`, by its slope there.
+    fn at_height(branch: &geom_brep::ConicBranch<f64>, eta: f64) -> Point3<f64> {
+        let t = branch.tangent(0.0);
+        branch.point(branch.slope_of(branch.vertex() + t * eta))
+    }
+
+    fn permutations() -> Vec<[usize; 4]> {
+        (0..256usize)
+            .map(|k| [k % 4, k / 4 % 4, k / 16 % 4, k / 64])
+            .filter(|o| (0..4).all(|i| o.contains(&i)))
+            .collect()
     }
 }
 
