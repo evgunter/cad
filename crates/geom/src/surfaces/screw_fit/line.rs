@@ -381,8 +381,8 @@ mod rows {
                 .min_by(|a, b| a.0.total_cmp(&b.0))
                 .expect("points");
             let within = far - out;
-            // Below that `f64` does not hold a point about this frame.
-            if within < 1.0e-12 {
+            // Nearer than that is the net's own rounding.
+            if within < 1.0e2 * net.net_sup {
                 continue;
             }
             deep += 1;
