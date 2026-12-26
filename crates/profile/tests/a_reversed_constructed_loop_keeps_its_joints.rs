@@ -6,14 +6,14 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::float_cmp)]
 
 use geom_core::{Point2, Tol};
-use profile::{ConstructedLoop, ConstructedProfile, Open, SketchPlane, Start};
+use profile::{ConstructedLoop, ConstructedProfile, SketchPlane, Start, start};
 
 /// A counter-clockwise loop with one fillet, so two constructed joints
 /// at vertices that a wrong reindexing does not map onto each other.
 fn filleted() -> ConstructedLoop<f64> {
     let t = Tol::witness();
     let sqrt3 = 3.0f64.sqrt();
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, t)
         .expect("the incoming ray")
         .fillet(0.25, t)

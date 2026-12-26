@@ -32,7 +32,7 @@ from pncad import (
     NamePat,
     Node,
     OpGroup,
-    Open,
+    start,
     SegPat,
     SegTag,
     Selector,
@@ -219,7 +219,7 @@ class TestRefusals(unittest.TestCase):
         )
         self.assertEqual(len(walls), 4)
         (s,) = doc.step_ids(profile)
-        start = Open.at((0 * m, 0 * m))
+        start = start((0 * m, 0 * m))
         base = start.line_to((L * m, 0 * m))
         side = base.line_to((L * m, L * m))
         triangle = side.line_to(Start)

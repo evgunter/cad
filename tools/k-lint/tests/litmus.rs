@@ -35,7 +35,7 @@ use geom_core::Tol;
 use geom_core::k_stats::{self, Probe};
 use k_lint::{BASELINE_FLOOR_MARGIN, Reason, is_eps_coupled, lint_sample, zero_arm_usage};
 use profile::{
-    Gate, Open, Profile, ProfileLoop, SketchPlane, Start, bulge_from_via, test_support::bulge_loop,
+    Gate, start, Profile, ProfileLoop, SketchPlane, Start, bulge_from_via, test_support::bulge_loop,
 };
 
 fn p2(x: f64, y: f64) -> Point2<Probe> {
@@ -92,7 +92,7 @@ fn fixed_bracket_loop(tol: Tol) -> ProfileLoop<Probe> {
     // reached by an exact axis director and the filleted side ends at
     // its authored far vertex, which is the spelling `profile`'s
     // differential suite pins bit-for-bit against the raw chain.
-    Open.at(p2(0.0, 0.0))
+    start(p2(0.0, 0.0))
         .line_to(p2(3.0, 0.0), tol)
         .unwrap()
         .line_to(p2(3.0, 1.0), tol)

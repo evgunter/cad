@@ -17,7 +17,7 @@ use common::tol;
 use geom_core::{Point2, Tol};
 use profile::{
     ArcSweep, Center, ConstructedLoop, ConstructedProfile, Open, PathError, ProfileError,
-    SketchPlane, Start,
+    SketchPlane, Start, start,
 };
 
 const R: f64 = 0.2;
@@ -52,7 +52,7 @@ fn door_output_is_honest(what: &str, built: Result<ConstructedLoop<f64>, PathErr
 
 fn line_line(theta: f64, radius: f64) -> Result<ConstructedLoop<f64>, PathError<f64>> {
     let anchor = Point2::new(4.0 + 3.0 * theta.cos(), 3.0 * theta.sin());
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(0.0, tol())?
         .fillet(radius, tol())?
         .at(anchor, tol())?
@@ -79,7 +79,7 @@ fn seam_bend(theta: f64, radius: f64) -> Result<ConstructedLoop<f64>, PathError<
     let uy = theta.sin();
     let a = Point2::new(-2.0 - ux, -uy);
     let b = Point2::new(-2.0 - 5.0 * ux, -5.0 * uy);
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(0.0, tol())?
         .line(6.0, tol())?
         .line_to(Point2::new(6.0, 4.0), tol())?
@@ -125,7 +125,7 @@ fn report_the_seam_fillet_window() {
 /// leg, both of its joints constructed.
 fn fused_bend(theta: f64, radius: f64) -> Result<ConstructedLoop<f64>, PathError<f64>> {
     let anchor = Point2::new(4.0 + 3.0 * theta.cos(), 3.0 * theta.sin());
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(0.0, tol())?
         .line(2.0, tol())?
         .tangent()
@@ -167,7 +167,7 @@ fn two_fillets(theta: f64, radius: f64) -> Result<ConstructedLoop<f64>, PathErro
     // and its arrival anchor another 3 m beyond it.
     let k = Point2::new(a1.x + 3.0 * theta.cos(), a1.y + 3.0 * theta.sin());
     let a2 = Point2::new(k.x + 3.0 * d2.cos(), k.y + 3.0 * d2.sin());
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(0.0, tol())?
         .fillet(radius, tol())?
         .at(a1, tol())?
@@ -269,7 +269,7 @@ fn far_bend(
     radius: f64,
 ) -> Result<ConstructedLoop<f64>, PathError<f64>> {
     let anchor = Point2::new(shift + 4.0 + leg * theta.cos(), shift + leg * theta.sin());
-    Open.at(Point2::new(shift, shift))
+    start(Point2::new(shift, shift))
         .angle(0.0, tol())?
         .fillet(radius, tol())?
         .at(anchor, tol())?
@@ -359,7 +359,7 @@ fn the_stored_form_read_costs_a_fixed_k_count_per_fillet() {
             let theta: f64 = 0.4;
             let c = Point2::new(4.0 - 2.0 * theta.sin(), 2.0 * theta.cos());
             let start = Point2::new(c.x + 2.0 * theta.cos(), c.y + 2.0 * theta.sin());
-            Open.at(start)
+            start(start)
                 .line_to(Point2::new(0.0, 0.0), tol())?
                 .toward(1.0, 0.0, tol())?
                 .fillet_arc(

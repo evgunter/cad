@@ -93,7 +93,7 @@ use profile::{
     FILLET_FIT_RECOURSE, FILLET_FLATTENED_RECOURSE, FILLET_LEG_EXTENT_RECOURSE,
     FILLET_NO_CORNER_RECOURSE, FILLET_SCENE_RESOLUTION_RECOURSE,
     FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE, Gate, Open, PathError,
-    Profile, ProfileLoop, SketchPlane, Start,
+    Profile, ProfileLoop, SketchPlane, Start, start,
 };
 
 fn tol() -> Tol {
@@ -172,7 +172,7 @@ fn builds_and_validates(lp: Result<ProfileLoop<f64>, PathError<f64>>, what: &str
 /// `y = r` and the offset circle of radius `2 − r` meet only while
 /// `r ≤ 1`, so a larger radius has no tangent circle at all.
 pub(crate) fn line_arc_internal(radius: f64) -> Result<ProfileLoop<f64>, PathError<f64>> {
-    Open.at(Point2::new(0.0, 2.0))
+    start(Point2::new(0.0, 2.0))
         .line_to(Point2::new(0.0, 0.0), tol())?
         .toward(2.0, 0.0, tol())?
         .fillet_arc(
@@ -191,7 +191,7 @@ pub(crate) fn line_arc_internal(radius: f64) -> Result<ProfileLoop<f64>, PathErr
 /// at `(start_x, 0)`, so the leg behind the derived corner `(2, 0)` is
 /// `2 − start_x` long and the tangent setback can outrun it.
 fn straight_leg(start_x: f64, radius: f64) -> Result<ProfileLoop<f64>, PathError<f64>> {
-    Open.at(Point2::new(start_x, 0.0))
+    start(Point2::new(start_x, 0.0))
         .toward(1.0, 0.0, tol())?
         .fillet_arc(
             radius,
@@ -264,7 +264,7 @@ pub(crate) fn short_leg_at_angle(
 ) -> Result<ProfileLoop<f64>, PathError<f64>> {
     let y = 2.0 - delta;
     let cx = -(4.0 - y * y).sqrt();
-    Open.at(Point2::new(cx - a, y))
+    start(Point2::new(cx - a, y))
         .toward(1.0, 0.0, tol())?
         .fillet_arc(
             radius,
@@ -290,7 +290,7 @@ pub(crate) fn bend(
     radius: f64,
 ) -> Result<ProfileLoop<f64>, PathError<f64>> {
     let anchor = Point2::new(4.0 + 3.0 * theta.cos(), 3.0 * theta.sin());
-    Open.at(Point2::new(start_x, 0.0))
+    start(Point2::new(start_x, 0.0))
         .angle(0.0, tol())?
         .fillet(radius, tol())?
         .at(anchor, tol())?
@@ -634,7 +634,7 @@ fn the_leg_extent_recourse_is_followed_by_giving_the_leg_an_extent() {
 /// to match — the reconstruction loss needs magnitude, not shallowness.
 fn far_bend(shift: f64, theta: f64, radius: f64) -> Result<ProfileLoop<f64>, PathError<f64>> {
     let anchor = Point2::new(shift + 4.0 + 3.0 * theta.cos(), shift + 3.0 * theta.sin());
-    Open.at(Point2::new(shift, shift))
+    start(Point2::new(shift, shift))
         .angle(0.0, tol())?
         .fillet(radius, tol())?
         .at(anchor, tol())?
@@ -717,7 +717,7 @@ fn the_flattened_recourse_is_followed_by_a_larger_turn_and_a_larger_radius() {
     // Lever 3, unconditional at every ε: the sharp corner.
     let anchor = Point2::new(4.0 + 3.0 * theta.cos(), 3.0 * theta.sin());
     builds_and_validates(
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .line_to(Point2::new(4.0, 0.0), tol())
             .and_then(|p| p.line_to(anchor, tol()))
             .and_then(|p| p.line_to(Start, tol()))
@@ -823,7 +823,7 @@ fn the_stored_form_inband_recourse_is_followed_by_dropping_the_fillet() {
     );
     let anchor = Point2::new(4.0 + 3.0 * theta.cos(), 3.0 * theta.sin());
     builds_and_validates(
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .line_to(Point2::new(4.0, 0.0), tol())
             .and_then(|p| p.line_to(anchor, tol()))
             .and_then(|p| p.line_to(Start, tol()))

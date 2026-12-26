@@ -13,8 +13,8 @@ use core::f64::consts::TAU;
 
 use geom_core::{Arc2, ArcSweep, Point2, Tol, Vec2};
 use profile::{
-    ConstructedProfile, Open, Profile, ProfileLoop, RawLoop, Segment, SegmentKind, SketchPlane,
-    Start, ValidatedProfile, test_support::bulge_loop,
+    ConstructedProfile, Profile, ProfileLoop, RawLoop, Segment, SegmentKind, SketchPlane, Start,
+    ValidatedProfile, start, test_support::bulge_loop,
 };
 
 /// One arc's stored reading: centre, radius, signed sweep, turn and
@@ -116,8 +116,7 @@ fn square(x0: f64) -> ProfileLoop<f64> {
 /// blend), validated by construction.
 fn bracket(plane: SketchPlane<f64>) -> ValidatedProfile<f64> {
     let t = Tol::witness();
-    let closed = Open
-        .at(p(3.0, 0.0))
+    let closed = start(p(3.0, 0.0))
         .line_to(p(6.0, 0.0), t)
         .unwrap()
         .line_to(p(6.0, 1.0), t)

@@ -1654,8 +1654,7 @@ fn a_far_poses_table_bulge_is_refused_typed_at_the_door() {
     }
     let w = tol();
     let p = |x: f64, y: f64| Point2::new(5.0e6 + 1.0e6 * x, 5.0e6 + 1.0e6 * y);
-    let lp: ProfileLoop<f64> = profile::Open
-        .at(p(0.0, 0.0))
+    let lp: ProfileLoop<f64> = profile::start(p(0.0, 0.0))
         .line_to(p(4.0, 0.0), w)
         .unwrap()
         .arc_to(

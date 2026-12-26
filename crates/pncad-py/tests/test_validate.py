@@ -61,7 +61,7 @@ from pncad import (
     Frame,
     LoftMatch,
     Node,
-    Open,
+    start,
     Settle,
     Start,
     StationMove,
@@ -614,7 +614,7 @@ def polygonal_loft():
     def square(t):
         half = (0.024 * (1 - t) + 0.012 * t) * m
         return (
-            Open.at((-half, -half))
+            start((-half, -half))
             .line_to((half, -half))
             .line_to((half, half))
             .line_to((-half, half))

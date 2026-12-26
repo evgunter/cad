@@ -157,14 +157,14 @@
 //!
 //! ```
 //! use geom_core::{Point2, Tol};
-//! use profile::{ConstructedProfile, Open, SketchPlane, Start};
+//! use profile::{ConstructedProfile, SketchPlane, Start, start};
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let tol = Tol::witness();
 //! let (east, north) = (0.0_f64, std::f64::consts::FRAC_PI_2);
 //! let (west, south) = (std::f64::consts::PI, -north);
 //! let r = 0.25;
-//! let square = Open.at(Point2::new(0.0, -1.0)).angle(east, tol)?
+//! let square = start(Point2::new(0.0, -1.0)).angle(east, tol)?
 //!     .fillet(r, tol)?.at(Point2::new(1.0, 0.0), tol)?.angle(north, tol)?
 //!     .fillet(r, tol)?.at(Point2::new(0.0, 1.0), tol)?.angle(west, tol)?
 //!     .fillet(r, tol)?.at(Point2::new(-1.0, 0.0), tol)?.angle(south, tol)?
@@ -185,16 +185,16 @@
 //!
 //! ```compile_fail,E0599
 //! use geom_core::Point2;
-//! use profile::Open;
-//! let p = Open.at(Point2::new(0.0, 0.0)).angle(0.0).unwrap().angle(1.0);
+//! use profile::start;
+//! let p = start(Point2::new(0.0, 0.0)).angle(0.0).unwrap().angle(1.0);
 //! ```
 //!
 //! `.tangent()` on a plain point (no incoming direction to inherit):
 //!
 //! ```compile_fail,E0599
 //! use geom_core::Point2;
-//! use profile::Open;
-//! let p = Open.at(Point2::new(0.0, 0.0)).tangent();
+//! use profile::start;
+//! let p = start(Point2::new(0.0, 0.0)).tangent();
 //! ```
 //!
 //! A leading `.fillet` / `.tangent()` (the seam's content cannot be
@@ -217,14 +217,14 @@
 //!
 //! ```compile_fail,E0599
 //! use geom_core::Point2;
-//! use profile::Open;
-//! let p = Open.at(Point2::new(0.0, 0.0)).angle(0.0).unwrap().toward(1.0, 0.0);
+//! use profile::start;
+//! let p = start(Point2::new(0.0, 0.0)).angle(0.0).unwrap().toward(1.0, 0.0);
 //! ```
 //!
 //! ```compile_fail,E0599
 //! use geom_core::Point2;
-//! use profile::Open;
-//! let p = Open.at(Point2::new(0.0_f64, 0.0)).toward(1.0, 0.0).unwrap().toward(0.0, 1.0);
+//! use profile::start;
+//! let p = start(Point2::new(0.0_f64, 0.0)).toward(1.0, 0.0).unwrap().toward(0.0, 1.0);
 //! ```
 //!
 //! `Radius` says neither where an arc ends nor how far it runs, so it
@@ -232,9 +232,9 @@
 //!
 //! ```compile_fail,E0277
 //! use geom_core::{Point2, Tol};
-//! use profile::{ArcSide, Open, Radius};
+//! use profile::{ArcSide, Radius, start};
 //! let tol = Tol::witness();
-//! let p = Open.at(Point2::new(0.0, 0.0)).angle(0.0, tol).unwrap()
+//! let p = start(Point2::new(0.0, 0.0)).angle(0.0, tol).unwrap()
 //!     .arc_to(Radius { r: 1.0, side: ArcSide::Left }, tol);
 //! ```
 //!
@@ -243,15 +243,15 @@
 //!
 //! ```compile_fail,E0277
 //! use geom_core::{Point2, Tol};
-//! use profile::{ArcSide, Open, Sweep};
-//! let p = Open.at(Point2::new(0.0_f64, 0.0))
+//! use profile::{ArcSide, Sweep, start};
+//! let p = start(Point2::new(0.0_f64, 0.0))
 //!     .arc_to(Sweep { r: 1.0, side: ArcSide::Left, angle: 1.0 }, Tol::witness());
 //! ```
 //!
 //! ```compile_fail,E0277
 //! use geom_core::{Point2, Tol};
-//! use profile::{End, Open};
-//! let p = Open.at(Point2::new(0.0_f64, 0.0))
+//! use profile::{End, start};
+//! let p = start(Point2::new(0.0_f64, 0.0))
 //!     .arc_to(End { p: Point2::new(1.0, 1.0) }, Tol::witness());
 //! ```
 //!
@@ -261,36 +261,36 @@
 //!
 //! ```
 //! use geom_core::{Point2, Tol};
-//! use profile::Open;
+//! use profile::start;
 //! let tol = Tol::witness();
-//! let end = Open.at(Point2::new(0.0, 0.0)).line_to(Point2::new(1.0, 0.0), tol)?;
+//! let end = start(Point2::new(0.0, 0.0)).line_to(Point2::new(1.0, 0.0), tol)?;
 //! let p = end.tangent().line(1.0, tol)?;
 //! # Ok::<(), profile::PathError<f64>>(())
 //! ```
 //!
 //! ```compile_fail,E0599
 //! use geom_core::{Point2, Tol};
-//! use profile::Open;
+//! use profile::start;
 //! let tol = Tol::witness();
-//! let end = Open.at(Point2::new(0.0, 0.0)).line_to(Point2::new(1.0, 0.0), tol)?;
+//! let end = start(Point2::new(0.0, 0.0)).line_to(Point2::new(1.0, 0.0), tol)?;
 //! let p = end.line(1.0, tol)?;
 //! # Ok::<(), profile::PathError<f64>>(())
 //! ```
 //!
 //! ```compile_fail,E0599
 //! use geom_core::{Point2, Tol};
-//! use profile::Open;
+//! use profile::start;
 //! let tol = Tol::witness();
-//! let end = Open.at(Point2::new(0.0, 0.0)).line_to(Point2::new(1.0, 0.0), tol)?;
+//! let end = start(Point2::new(0.0, 0.0)).line_to(Point2::new(1.0, 0.0), tol)?;
 //! let p = end.fillet(0.5, tol)?;
 //! # Ok::<(), profile::PathError<f64>>(())
 //! ```
 //!
 //! ```compile_fail,E0277
 //! use geom_core::{Point2, Tol};
-//! use profile::{ArcSide, Open, Radius};
+//! use profile::{ArcSide, Radius, start};
 //! let tol = Tol::witness();
-//! let end = Open.at(Point2::new(0.0, 0.0)).line_to(Point2::new(1.0, 0.0), tol)?;
+//! let end = start(Point2::new(0.0, 0.0)).line_to(Point2::new(1.0, 0.0), tol)?;
 //! let p = end.arc_fillet(Radius { r: 1.0, side: ArcSide::Left }, 0.5, tol)?;
 //! # Ok::<(), profile::PathError<f64>>(())
 //! ```
@@ -323,8 +323,8 @@
 //!
 //! ```compile_fail,E0308
 //! use geom_core::Point2;
-//! use profile::Open;
-//! let p = Open.at(Point2::new(0.0, 0.0)).angle(0.0).unwrap()
+//! use profile::start;
+//! let p = start(Point2::new(0.0, 0.0)).angle(0.0).unwrap()
 //!     .to(Point2::new(1.0, 0.0));
 //! ```
 //!
@@ -333,8 +333,8 @@
 //!
 //! ```compile_fail,E0277
 //! use geom_core::Point2;
-//! use profile::{Open, Start};
-//! let p = Open.at(Point2::new(0.0, 0.0)).angle(0.0).unwrap()
+//! use profile::{Start, start};
+//! let p = start(Point2::new(0.0, 0.0)).angle(0.0).unwrap()
 //!     .fillet(0.5).unwrap().angle(1.0).unwrap().to(Start);
 //! ```
 //!
@@ -344,8 +344,8 @@
 //!
 //! ```compile_fail,E0277
 //! use geom_core::Point2;
-//! use profile::{Bulge, Open};
-//! let p = Open.at(Point2::new(0.0, 0.0_f64)).angle(0.0).unwrap()
+//! use profile::{Bulge, start};
+//! let p = start(Point2::new(0.0, 0.0_f64)).angle(0.0).unwrap()
 //!     .fillet_arc(0.25, Bulge { p: Point2::new(2.0, 2.0), b: 0.5 });
 //! ```
 //!
@@ -357,9 +357,9 @@
 //! ```
 //! use geom_core::Tol;
 //! use geom_core::Point2;
-//! use profile::{ArcSweep, Center, Open};
+//! use profile::{ArcSweep, Center, start};
 //! let tol = Tol::witness();
-//! let sharp = Open.at(Point2::new(5.05, -1.6_f64)).toward(2.1, 0.8, tol).unwrap()
+//! let sharp = start(Point2::new(5.05, -1.6_f64)).toward(2.1, 0.8, tol).unwrap()
 //!     .fillet_arc(0.5, Center {
 //!         c: Point2::new(7.0, 0.0),
 //!         winding: ArcSweep::Ccw,
@@ -377,8 +377,8 @@
 //!
 //! ```compile_fail,E0599
 //! use geom_core::Point2;
-//! use profile::{ArcSweep, Center, Open, Start};
-//! let done = Open.at(Point2::new(0.0, 0.0_f64)).toward(1.0, 0.0).unwrap()
+//! use profile::{ArcSweep, Center, Start, start};
+//! let done = start(Point2::new(0.0, 0.0_f64)).toward(1.0, 0.0).unwrap()
 //!     .fillet_arc(0.3, Center {
 //!         c: Point2::new(2.0, -2.0),
 //!         winding: ArcSweep::Ccw,
@@ -393,8 +393,7 @@
 //! ```compile_fail,E0382
 //! use geom_core::Point2;
 //! use profile::{Open, Start};
-//! let path = Open
-//!     .at(Point2::new(0.0, 0.0))
+//! let path = start(Point2::new(0.0, 0.0))
 //!     .line_to(Point2::new(1.0, 0.0))
 //!     .unwrap()
 //!     .line_to(Point2::new(0.5, 1.0))
@@ -7822,8 +7821,7 @@ mod tests {
             let tol = Tol::witness();
             let lit = |x: f64| <S as Real>::from_f64(x);
             let len = sym_param("len", 2.0);
-            let path = Open
-                .at(Point2::new(sym_param("x0", 0.5), lit(0.0)))
+            let path = start(Point2::new(sym_param("x0", 0.5), lit(0.0)))
                 .toward(lit(1.0), lit(0.0), tol)
                 .unwrap()
                 .line(len, tol)
@@ -7857,8 +7855,7 @@ mod tests {
     fn the_door_refuses_a_stored_line_whose_stride_misses_its_end() {
         let tol = Tol::witness();
         let draw = |forge: bool| {
-            let mut path = Open
-                .at(Point2::new(0.0, 0.0))
+            let mut path = start(Point2::new(0.0, 0.0))
                 .toward(1.0, 0.0, tol)
                 .unwrap()
                 .line(2.0, tol)
@@ -7906,8 +7903,7 @@ mod tests {
             3.0 * a0.sin() + 1.5 * a1.sin(),
         );
         let home = (-p2.y).atan2(-p2.x);
-        let seamed = Open
-            .at(entry)
+        let seamed = start(entry)
             .angle(a0, tol)
             .unwrap()
             .line(2.0, tol)
@@ -7949,8 +7945,7 @@ mod tests {
             let tol = Tol::witness();
             let lit = |x: f64| <S as Real>::from_f64(x);
             let (x0, x1) = (sym_param("x0", 0.5), sym_param("x1", 2.5));
-            let path = Open
-                .at(Point2::new(x0, lit(0.0)))
+            let path = start(Point2::new(x0, lit(0.0)))
                 .toward(lit(1.0), lit(0.0), tol)
                 .unwrap()
                 .arc_to(
@@ -8943,7 +8938,7 @@ mod fillet_stored_form {
     /// `theta`, anchored three units along.
     fn line_line(theta: f64) -> Result<ConstructedLoop<f64>, PathError<f64>> {
         let anchor = Point2::new(4.0 + 3.0 * theta.cos(), 3.0 * theta.sin());
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .angle(0.0, Tol::witness())?
             .fillet(R, Tol::witness())?
             .at(anchor, Tol::witness())?
@@ -8964,7 +8959,7 @@ mod fillet_stored_form {
     fn line_arc(theta: f64) -> Result<ConstructedLoop<f64>, PathError<f64>> {
         let c = line_arc_centre(theta);
         let start = c + Vec2::new(2.0 * theta.cos(), 2.0 * theta.sin());
-        Open.at(start)
+        start(start)
             .line_to(Point2::new(0.0, 0.0), Tol::witness())?
             .toward(1.0, 0.0, Tol::witness())?
             .fillet_arc(

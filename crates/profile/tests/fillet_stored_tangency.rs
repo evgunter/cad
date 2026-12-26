@@ -28,7 +28,7 @@ use common::tol;
 use geom_core::{Point2, Tol};
 use profile::{
     ArcSweep, Center, ConstructedLoop, ConstructedProfile, EscalationSite, Gate, Open, PathError,
-    ProfileError, SketchPlane, Start,
+    ProfileError, SketchPlane, Start, start,
 };
 
 /// The fillet radius every corner here is rounded with.
@@ -58,7 +58,7 @@ const CLEAR: f64 = 32.0;
 /// `theta`, anchored three units along.
 fn line_line(theta: f64, radius: f64) -> Result<ConstructedLoop<f64>, PathError<f64>> {
     let anchor = Point2::new(4.0 + 3.0 * theta.cos(), 3.0 * theta.sin());
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(0.0, tol())?
         .fillet(radius, tol())?
         .at(anchor, tol())?
@@ -79,7 +79,7 @@ fn line_arc_centre(theta: f64) -> Point2<f64> {
 fn line_arc(theta: f64, radius: f64) -> Result<ConstructedLoop<f64>, PathError<f64>> {
     let c = line_arc_centre(theta);
     let start = c + (Point2::new(2.0 * theta.cos(), 2.0 * theta.sin()) - Point2::new(0.0, 0.0));
-    Open.at(start)
+    start(start)
         .line_to(Point2::new(0.0, 0.0), tol())?
         .toward(1.0, 0.0, tol())?
         .fillet_arc(
@@ -397,8 +397,7 @@ fn the_recourse_the_refusal_names_builds_and_validates() {
 
     // Lever 3: drop the fillet. The corner stays sharp and validates.
     let anchor = Point2::new(4.0 + 3.0 * theta.cos(), 3.0 * theta.sin());
-    let sharp = Open
-        .at(Point2::new(0.0, 0.0))
+    let sharp = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(4.0, 0.0), tol())
         .and_then(|p| p.line_to(anchor, tol()))
         .and_then(|p| p.line_to(Start, tol()))
@@ -518,7 +517,7 @@ fn corpus() -> Vec<(String, ConstructedLoop<f64>)> {
             ];
             let north = std::f64::consts::FRAC_PI_2;
             let th = [0.0, north, std::f64::consts::PI, -north];
-            Open.at(m[0])
+            start(m[0])
                 .angle(th[0], tol())
                 .and_then(|p| p.fillet(radius, tol()))
                 .and_then(|p| p.at(m[1], tol()))
@@ -534,7 +533,7 @@ fn corpus() -> Vec<(String, ConstructedLoop<f64>)> {
                 .map(|c| c.loop_)
         });
         must(format!("line x arc internal r={radius}"), {
-            Open.at(Point2::new(0.0, 2.0))
+            start(Point2::new(0.0, 2.0))
                 .line_to(Point2::new(0.0, 0.0), tol())
                 .and_then(|p| p.toward(2.0, 0.0, tol()))
                 .and_then(|p| {
@@ -753,8 +752,7 @@ fn the_transition_is_bracketed_on_both_sides_at_this_eps() {
 #[test]
 fn an_exact_outgoing_fit_leaves_its_joint_unconstructed_and_still_validates() {
     // r = 1 consumes the line × arc corner's outgoing side exactly.
-    let lp = Open
-        .at(Point2::new(0.0, 2.0))
+    let lp = start(Point2::new(0.0, 2.0))
         .line_to(Point2::new(0.0, 0.0), tol())
         .and_then(|p| p.toward(2.0, 0.0, tol()))
         .and_then(|p| {

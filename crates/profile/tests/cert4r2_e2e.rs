@@ -8,7 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
-use profile::{ArcSweep, Center, Open, SketchPlane, Start};
+use profile::{ArcSweep, Center, Open, SketchPlane, Start, start};
 
 /// My own fused pocket: carriers about (-0.7, 0.2) and (0.8, -0.3)
 /// through the entry (0.0, -1.5), fillet r = 0.4 — asymmetric, entry
@@ -116,8 +116,7 @@ fn the_asymmetric_fused_pocket_replays_hairline_at_interval() {
 /// straight piece suppressed — rather than a near-miss.
 #[test]
 fn a_true_tangency_classifies_as_an_exact_fit_through_the_public_door() {
-    let built = Open
-        .at(geom_core::Point2::new(0.0, 2.0))
+    let built = start(geom_core::Point2::new(0.0, 2.0))
         .line_to(geom_core::Point2::new(0.0, 0.0), Tol::witness())
         .expect("the straight run")
         .toward(1.0, 0.0, Tol::witness())

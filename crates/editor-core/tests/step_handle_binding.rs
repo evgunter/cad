@@ -24,7 +24,7 @@ use editor_core::{
     ProfileProgram, RecipeNodeId, StepHandleRefusal, StepIdFault, keep_grid,
 };
 use geom_core::{Point2, Tol};
-use profile::{Open, Start, Step, Verb};
+use profile::{Start, Step, Verb, start};
 
 /// The handles an author holds after writing the chain, beside the
 /// recording it closes to.
@@ -40,8 +40,7 @@ struct Authored {
 /// where the author writes each verb.
 fn authored(s: f64) -> Authored {
     let t = Tol::witness();
-    let filleted = Open
-        .at(Point2::new(0.0, 0.0))
+    let filleted = start(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, t)
         .unwrap()
         .fillet(0.5, t)
@@ -149,8 +148,7 @@ fn a_value_edit_leaves_a_handle_valid_and_a_reshape_refuses_it() {
     // The same chain with its first direction bound by `angle`: a
     // different prefix, so every handle past step 0 is off it.
     let t = Tol::witness();
-    let reshaped = Open
-        .at(Point2::new(0.0, 0.0))
+    let reshaped = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .fillet(0.5, t)
@@ -231,8 +229,7 @@ fn a_keep_map_lowers_to_the_grid_the_door_stores() {
 
     // The reshaped chain: one more leg before the close.
     let t = Tol::witness();
-    let base = Open
-        .at(Point2::new(0.0, 0.0))
+    let base = start(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, t)
         .unwrap()
         .fillet(0.5, t)

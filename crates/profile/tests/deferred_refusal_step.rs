@@ -17,8 +17,8 @@ use common::tol;
 use geom_core::{Point2, Tol};
 use profile::path::program::replay_drawn;
 use profile::{
-    ArcData, CornerReason, CornerWindow, Deferral, Gate, Open, PathError, PathErrorKind,
-    ReplayError, ReplayErrorKind, Start, Step, Target, replay,
+    ArcData, CornerReason, CornerWindow, Deferral, Gate, PathError, PathErrorKind, ReplayError,
+    ReplayErrorKind, Start, Step, Target, replay, start,
 };
 
 const QUARTER: f64 = core::f64::consts::FRAC_PI_2;
@@ -124,8 +124,7 @@ fn a_fillet_refused_at_its_arrival_is_filed_against_its_own_step() {
 
     // The typed surface the replay drives raises the same refusal.
     let t = Tol::witness();
-    let typed = Open
-        .at(p(0.0, 0.0))
+    let typed = start(p(0.0, 0.0))
         .angle(0.0, t)
         .and_then(|x| x.line(1.0, t))
         .and_then(|x| x.tangent().fillet(5.0, t))
@@ -186,8 +185,7 @@ fn a_fillet_its_stored_form_cannot_hold_is_filed_against_its_own_step_at_the_clo
 
     let t = tol();
     let theta = 1e-3;
-    let typed = Open
-        .at(p(0.0, 0.0))
+    let typed = start(p(0.0, 0.0))
         .angle(0.0, t)
         .and_then(|x| x.fillet(0.5 * t.eps() / theta, t))
         .and_then(|x| x.at(p(4.0 + 3.0 * theta.cos(), 3.0 * theta.sin()), t))

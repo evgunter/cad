@@ -26,7 +26,7 @@ use geom_core::Tol;
 use profile::lift::{Fidelity, LiftOutcome, LiftRefusal, lift, lift_checked};
 use profile::{ArcData, End, RawLoop};
 use profile::{
-    Bulge, Open, ProfileLoop, Segment, Start, Step, Target, Verb, circle, circle_split, replay,
+    Bulge, ProfileLoop, Segment, Start, Step, Target, Verb, circle, circle_split, replay, start,
     test_support::bulge_loop,
 };
 
@@ -461,7 +461,7 @@ fn a_cocircular_run_lifts_with_its_joint_constructed() {
 /// segment the bulge form says it is.
 fn zero_bulge_square(b: f64) -> ProfileLoop<f64> {
     let t = Tol::witness();
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .arc_to(
             Bulge {
                 p: Point2::new(2.0, 0.0),
@@ -485,7 +485,7 @@ fn zero_bulge_square(b: f64) -> ProfileLoop<f64> {
 /// collinear point is the straight continuation, bulge zero.
 fn collinear_tangent_arc_square() -> ProfileLoop<f64> {
     let t = Tol::witness();
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)

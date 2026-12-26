@@ -48,7 +48,7 @@ from pncad import (
     MateSide,
     MateValue,
     Node,
-    Open,
+    start,
     Orientation,
     Placed,
     Pose,
@@ -231,7 +231,7 @@ class TestTheOrientationSense(unittest.TestCase):
 
 def loop(points):
     """The closed polygon through `points`, in metres."""
-    path = Open.at((points[0][0] * m, points[0][1] * m))
+    path = start((points[0][0] * m, points[0][1] * m))
     for x, y in points[1:]:
         path = path.line_to((x * m, y * m))
     return path.line_to(Start)

@@ -29,7 +29,7 @@ use common::{annulus, coverage_corpus, profile, rect, rounded_rect, tol};
 use geom_core::{Point2, Sign, Tol};
 use profile::{
     ArcSweep, Center, ConstructedLoop, Decision, DecisionValue, Open, PathError, ReplayErrorKind,
-    ReplayStructure, StructureRefusalKind, replay, replay_guided, replay_recording,
+    ReplayStructure, StructureRefusalKind, replay, replay_guided, replay_recording, start,
 };
 
 /// √3 — the vesica tip's height.
@@ -710,8 +710,7 @@ fn a_center_arc_whose_centre_leaves_its_bisector_refuses_at_the_guided_replay() 
     use geom_core::{Interval, Real};
     use profile::{ArcData, Step};
     let t = tol();
-    let program = Open
-        .at(Point2::new(0.0, 0.0))
+    let program = start(Point2::new(0.0, 0.0))
         .arc_to(
             Center {
                 c: Point2::new(1.0, 0.0),
@@ -953,8 +952,7 @@ fn a_record_with_an_extra_radius_emission_refuses_at_its_shape() {
 #[test]
 fn a_guided_pass_reproduces_and_checks_an_arrival_carrier_emission() {
     use profile::{ArcSide, Radius, RadiusRole, Start, Sweep};
-    let three = Open
-        .at(Point2::new(0.0, 0.0))
+    let three = start(Point2::new(0.0, 0.0))
         .angle(0.0, tol())
         .unwrap()
         .line(4.0, tol())

@@ -49,7 +49,7 @@ from pncad import (
     NodeId,
     NodePick,
     Ray,
-    Open,
+    Open, start,
     VarName,
     VarDecl,
     SegPat,
@@ -90,33 +90,33 @@ from pncad import (
 )
 
 # A second director on a tip whose angle slot is already full.
-Open.at((0 * mm, 0 * mm)).angle(0 * deg).angle(90 * deg)  # ty: error
+start((0 * mm, 0 * mm)).angle(0 * deg).angle(90 * deg)  # ty: error
 
 # `.tangent()` needs an incoming end tangent; a plain point has none.
-Open.at((0 * mm, 0 * mm)).tangent()  # ty: error
+start((0 * mm, 0 * mm)).tangent()  # ty: error
 
 # A leading fillet would author the seam from the front.
 Open.fillet(1 * mm)  # ty: error
 
 # No leg departs a half-bound tip.
-Open.at((0 * mm, 0 * mm)).line(1 * mm)  # ty: error
+start((0 * mm, 0 * mm)).line(1 * mm)  # ty: error
 Open.angle(0 * deg).line_to((1 * mm, 0 * mm))  # ty: error
 
 # There is deliberately no `close()`; targeting Start is the mechanism.
-Open.at((0 * mm, 0 * mm)).line_to(Start).close()  # ty: error
+start((0 * mm, 0 * mm)).line_to(Start).close()  # ty: error
 
 # A closed loop continues into nothing.
-Open.at((0 * mm, 0 * mm)).line_to(Start).line_to(Start)  # ty: error
+start((0 * mm, 0 * mm)).line_to(Start).line_to(Start)  # ty: error
 
 # `arc_onto` leaves a point tip, and its pending state takes one
 # director and nothing else.
-Open.at((0 * mm, 0 * mm)).angle(0 * deg).arc_onto((1 * mm, 1 * mm))  # ty: error
-Open.at((0 * mm, 0 * mm)).arc_onto((1 * mm, 1 * mm)).tangent()  # ty: error
-Open.at((0 * mm, 0 * mm)).arc_onto((1 * mm, 1 * mm)).line_to((2 * mm, 0 * mm))  # ty: error
+start((0 * mm, 0 * mm)).angle(0 * deg).arc_onto((1 * mm, 1 * mm))  # ty: error
+start((0 * mm, 0 * mm)).arc_onto((1 * mm, 1 * mm)).tangent()  # ty: error
+start((0 * mm, 0 * mm)).arc_onto((1 * mm, 1 * mm)).line_to((2 * mm, 0 * mm))  # ty: error
 
 # A bare number is not a Length, and radians are not a Length either.
-Open.at((0.0, 0.0))  # ty: error
-Open.at((0 * mm, 0 * mm)).angle(1 * mm)  # ty: error
+start((0.0, 0.0))  # ty: error
+start((0 * mm, 0 * mm)).angle(1 * mm)  # ty: error
 
 # LIB-PYBUNDLE. A real id to hang the node doors off — the refusals
 # below are about the ARGUMENT types, not about a missing name.
@@ -233,27 +233,27 @@ NamePat.any().kind = EntityKind.Edge  # ty: error
 # The endpoint-FREE modes need a departure tangent to sweep about, so
 # they are not among the modes a bare point admits: the pair is a
 # missing row of the matrix, not a refusal.
-Open.at((0 * mm, 0 * mm)).arc_to(Sweep(1 * mm, ArcSide.Left, 90 * deg))  # ty: error
+start((0 * mm, 0 * mm)).arc_to(Sweep(1 * mm, ArcSide.Left, 90 * deg))  # ty: error
 
 # `End` takes the bound direction, so a bare point does not admit it,
 # and it is no arrival mode; a leg end carries on with `.tangent()`.
-Open.at((0 * mm, 0 * mm)).arc_to(End((5 * mm, 5 * mm)))  # ty: error
-Open.at((0 * mm, 0 * mm)).line_to((5 * mm, 0 * mm)).arc_to(End((5 * mm, 5 * mm)))  # ty: error
-Open.at((0 * mm, 0 * mm)).toward(1.0, 0.0).fillet_arc(1 * mm, End((5 * mm, 5 * mm)))  # ty: error
+start((0 * mm, 0 * mm)).arc_to(End((5 * mm, 5 * mm)))  # ty: error
+start((0 * mm, 0 * mm)).line_to((5 * mm, 0 * mm)).arc_to(End((5 * mm, 5 * mm)))  # ty: error
+start((0 * mm, 0 * mm)).toward(1.0, 0.0).fillet_arc(1 * mm, End((5 * mm, 5 * mm)))  # ty: error
 
 # A fused verb's incoming side ends at a point of its own, so its `End`
 # has no closing target; and `Radius` names no end for a sharp leg.
-Open.at((0 * mm, 0 * mm)).toward(1.0, 0.0).arc_fillet(End(Start), 1 * mm)  # ty: error
-Open.at((0 * mm, 0 * mm)).toward(1.0, 0.0).arc_to(Radius(5 * mm, ArcSide.Left))  # ty: error
+start((0 * mm, 0 * mm)).toward(1.0, 0.0).arc_fillet(End(Start), 1 * mm)  # ty: error
+start((0 * mm, 0 * mm)).toward(1.0, 0.0).arc_to(Radius(5 * mm, ArcSide.Left))  # ty: error
 
 # An ellipse's arc is a leg of its own and no arc spec, so no `arc_to`
 # and no fillet takes one.
 _ellipse = Stretched((0 * mm, 0 * mm), (1.0, 0.0), 2.0, ArcSweep.Ccw, (0 * mm, 5 * mm))
-Open.at((10 * mm, 0 * mm)).arc_to(_ellipse)  # ty: error
+start((10 * mm, 0 * mm)).arc_to(_ellipse)  # ty: error
 
 # A verb that takes a bearing follows the step that writes one: off a
 # leg's end that is `.tangent()`.
-_leg_end = Open.at((0 * mm, 0 * mm)).line_to((5 * mm, 0 * mm))
+_leg_end = start((0 * mm, 0 * mm)).line_to((5 * mm, 0 * mm))
 _leg_end.line(1 * mm)  # ty: error
 _leg_end.fillet(1 * mm)  # ty: error
 _leg_end.fillet_arc(1 * mm, Center((5 * mm, 5 * mm), ArcSweep.Ccw, (9 * mm, 5 * mm)))  # ty: error
@@ -261,7 +261,7 @@ _leg_end.arc_fillet(Radius(5 * mm, ArcSide.Left), 1 * mm)  # ty: error
 
 # `Bulge` is chord-relative, so it is not an ARRIVAL mode: an arrival
 # has no chord yet.
-_open_fillet = Open.at((0 * mm, 0 * mm)).toward(1.0, 0.0)
+_open_fillet = start((0 * mm, 0 * mm)).toward(1.0, 0.0)
 _open_fillet.fillet_arc(1 * mm, Bulge((5 * mm, 5 * mm), 0.5))  # ty: error
 
 # D10 `[repetition]`. A row's pitch is a length argument, not a bare

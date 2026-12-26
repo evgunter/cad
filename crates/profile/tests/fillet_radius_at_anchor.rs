@@ -45,7 +45,7 @@ use crate::common::{arc_arc, corners, grid_a, line_arc, on_circle, tol};
 use geom_core::{Point2, Tol};
 use profile::{
     ArcSweep, Center, CornerReason, CornerRefusal, FilletLeg, Gate, Open, PathError, ProfileLoop,
-    Start,
+    Start, start,
 };
 use std::collections::BTreeMap;
 
@@ -716,7 +716,7 @@ fn arc_arc_at(case: [f64; 8], head: V, next: V, r: f64) -> Built {
 /// The line×arc loop with its legs anchored at `start` and `anchor`.
 fn line_arc_at(winding: ArcSweep, start: V, anchor: V, r: f64) -> Built {
     let t = Tol::witness();
-    Open.at(Point2::new(start.0, start.1))
+    start(Point2::new(start.0, start.1))
         .toward(1.0, 0.0, t)?
         .fillet_arc(
             r,
@@ -735,7 +735,7 @@ fn line_arc_at(winding: ArcSweep, start: V, anchor: V, r: f64) -> Built {
 /// arriving along heading `phi` at `b`, closed.
 fn line_line_at(phi: f64, start: V, b: V, r: f64) -> Built {
     let t = Tol::witness();
-    Open.at(Point2::new(start.0, start.1))
+    start(Point2::new(start.0, start.1))
         .toward(1.0, 0.0, t)?
         .fillet(r, t)?
         .toward(phi.cos(), phi.sin(), t)?

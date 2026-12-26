@@ -326,8 +326,8 @@ pub fn at_rest<T: topo::AtRestPolicy>(body: &Body<T>, tol: Tol) -> T::Finished {
 /// If the profile door refuses the construction, a fixture bug.
 #[must_use]
 pub fn lune(tol: Tol) -> ProfileLoop<f64> {
-    use profile::{Open, Start};
-    Open.at(Point2::new(0.0, 4.0))
+    use profile::{Start, start};
+    start(Point2::new(0.0, 4.0))
         .angle(-core::f64::consts::FRAC_PI_2, tol)
         .unwrap()
         .line(2.0, tol)

@@ -1485,7 +1485,7 @@ point_state!(
 
 /// The entry point of the algebra: nothing bound yet.
 ///
-/// `Open` is a token, not a value you construct — write `Open.at(p)`
+/// `Open` is a token, not a value you construct — write `start(p)`
 /// exactly as Rust does. It is distinct from `PathOpen` (a fillet's
 /// freshly opened arrival side) because the entry cannot close: there
 /// is no `Start` to target until the entry has authored one.
@@ -1499,7 +1499,7 @@ impl Open {
     /// the seam).
     #[staticmethod]
     fn at(p: (Length, Length)) -> PathPoint {
-        PathPoint(pf::Open.at(pt(p)))
+        PathPoint(pf::start(pt(p)))
     }
 
     /// Bind the entry direction first (`Open -> Angle`).

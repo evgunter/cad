@@ -3,14 +3,14 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Tol};
-use profile::{Open, PathError, Profile, SketchPlane, Start};
+use profile::{PathError, Profile, SketchPlane, Start, start};
 
 /// Author `line(1)` from the origin along +x, then
 /// `.tangent().line_to((2, dy))`. `at = (1,0)`, `û = (1,0)`, so `across == dy` EXACTLY (perp_dot of
 /// a unit +x ray with `(1, dy)`), which is what makes ulp probing sound.
 fn attempt(dy: f64) -> Result<(), PathError<f64>> {
     let t = Tol::witness();
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
@@ -111,8 +111,7 @@ fn r1_no_lever_is_scale_free_in_the_director() {
         if mag <= t.k() * t.eps() {
             continue;
         }
-        let err = Open
-            .at(Point2::new(0.0, 0.0))
+        let err = start(Point2::new(0.0, 0.0))
             .toward(mag, 0.0, t)
             .unwrap()
             .line(1.0, t)
@@ -149,7 +148,7 @@ fn r1_no_lever_angular_sensitivity_versus_target_distance() {
         // A target L along the ray, tilted so the miss is exactly eps.
         let theta = (eps / l).atan();
         assert!(
-            Open.at(Point2::new(0.0, 0.0))
+            start(Point2::new(0.0, 0.0))
                 .angle(0.0, t)
                 .unwrap()
                 .line(1.0, t)
@@ -168,8 +167,7 @@ fn r1_no_lever_angular_sensitivity_versus_target_distance() {
     let far = {
         let l = 1e4;
         let t2 = Tol::witness();
-        match Open
-            .at(Point2::new(0.0, 0.0))
+        match start(Point2::new(0.0, 0.0))
             .angle(0.0, t2)
             .unwrap()
             .line(1.0, t2)
@@ -196,8 +194,7 @@ fn r1_the_closer_mints_nothing_and_leaves_no_degenerate_segment() {
     use std::f64::consts::FRAC_PI_2;
     let t = Tol::witness();
     let entry = Point2::new(0.0, 0.0);
-    let loop_ = Open
-        .at(entry)
+    let loop_ = start(entry)
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
@@ -250,8 +247,7 @@ fn r1_the_closer_mints_nothing_and_leaves_no_degenerate_segment() {
 #[test]
 fn r1_open_fillet_before_a_declared_continuation() {
     let t = Tol::witness();
-    let after_fillet = Open
-        .at(Point2::new(0.0, 0.0))
+    let after_fillet = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
@@ -273,8 +269,7 @@ fn r1_open_fillet_before_a_declared_continuation() {
 fn r1_site_seam_is_reachable_from_the_declared_verb() {
     let t = Tol::witness();
     // Ring: (2,0) entry, (3,0) corner, (3,3), (0,3), (0,0), (1,0) sub.
-    let chain = Open
-        .at(Point2::new(2.0, 0.0))
+    let chain = start(Point2::new(2.0, 0.0))
         .toward(1.0, 0.0, t)
         .unwrap()
         .line(1.0, t)
@@ -381,8 +376,7 @@ fn r1_try_close(ring: &[Point2<f64>], t: Tol) -> bool {
     };
     let dist = |a: Point2<f64>, b: Point2<f64>| (b - a).norm_squared().sqrt();
     let d0 = ring[1] - ring[0];
-    let mut chain = match Open
-        .at(ring[0])
+    let mut chain = match start(ring[0])
         .toward(d0.x, d0.y, t)
         .and_then(|c| c.line(dist(ring[0], ring[1]), t))
     {
@@ -523,8 +517,7 @@ fn r1_in_band_misses_accumulate_along_a_declared_run() {
     let eps = t.eps();
     let bias = 0.5 * eps; // the same side, every leg
     let n = 40usize;
-    let mut chain = Open
-        .at(Point2::new(0.0, 0.0))
+    let mut chain = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)

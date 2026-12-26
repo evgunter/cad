@@ -295,8 +295,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .loop_
         }
         "bulge" | "bulge cw" => {
-            crate::Open
-                .at(p(0.0, 0.0))
+            crate::start(p(0.0, 0.0))
                 .line_to(p(4.0, 0.0), t)
                 .unwrap()
                 .arc_to(
@@ -314,8 +313,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .loop_
         }
         "via" | "via cw" => {
-            crate::Open
-                .at(p(0.0, 0.0))
+            crate::start(p(0.0, 0.0))
                 .line_to(p(4.0, 0.0), t)
                 .unwrap()
                 .arc_to(
@@ -334,8 +332,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
         }
         "tangent" | "tangent cw" => {
             let far = if verb == "tangent" { 2.0 } else { -2.0 };
-            crate::Open
-                .at(p(0.0, 0.0))
+            crate::start(p(0.0, 0.0))
                 .line_to(p(2.0, 0.0), t)
                 .unwrap()
                 .tangent()
@@ -353,8 +350,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .loop_
         }
         "onto" => {
-            crate::Open
-                .at(p(0.0, 0.0))
+            crate::start(p(0.0, 0.0))
                 .toward(l(0.0), l(1.0), t)
                 .unwrap()
                 .line(q, t)
@@ -375,8 +371,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
             } else {
                 crate::ArcSide::Right
             };
-            crate::Open
-                .at(p(0.0, 0.0))
+            crate::start(p(0.0, 0.0))
                 .angle(l(0.0), t)
                 .unwrap()
                 .arc_to(
@@ -397,8 +392,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
         "fillet" => {
             let (east, north) = (0.0_f64, core::f64::consts::FRAC_PI_2);
             let (west, south) = (core::f64::consts::PI, -north);
-            crate::Open
-                .at(p(0.0, -1.0))
+            crate::start(p(0.0, -1.0))
                 .angle(l(east), t)
                 .unwrap()
                 .fillet(q, t)
@@ -431,8 +425,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
             } else {
                 crate::ArcSide::Right
             };
-            crate::Open
-                .at(p(0.0, 0.0))
+            crate::start(p(0.0, 0.0))
                 .angle(l(0.0), t)
                 .unwrap()
                 .arc_to(
@@ -454,8 +447,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
         // fillet between it and a straight arrival: the extension's arc
         // and a fillet in its carrier form.
         "radius" => {
-            crate::Open
-                .at(p(2.0, -1.0))
+            crate::start(p(2.0, -1.0))
                 .toward(l(0.0), l(1.0), t)
                 .unwrap()
                 .line(l(1.0), t)

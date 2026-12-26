@@ -18,7 +18,7 @@
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Point2, Real, Tol};
 use profile::path::ArcCarrierScalar;
-use profile::{ConstructedLoop, ConstructedSegment, Open, Start};
+use profile::{ConstructedLoop, ConstructedSegment, Start, start};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -49,8 +49,7 @@ fn chain<T: ArcCarrierScalar>(
     let q = core::f64::consts::FRAC_PI_2;
     let start = if seam { p(0.5, 0.0) } else { p(0.0, 0.0) };
     let leg = if seam { 0.5 } else { 1.0 };
-    let two = Open
-        .at(start)
+    let two = start(start)
         .angle(a(0.0), t)
         .unwrap()
         .line(T::from_f64(leg), t)

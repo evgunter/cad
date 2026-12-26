@@ -28,7 +28,7 @@ from pncad import (
     LoftStrutEnd,
     NamePat,
     Node,
-    Open,
+    start,
     Piece,
     Role,
     SegPat,
@@ -48,7 +48,7 @@ from measuring import pinned
 def square(half):
     h = half * m
     return (
-        Open.at((-h, -h))
+        start((-h, -h))
         .line_to((h, -h))
         .line_to((h, h))
         .line_to((-h, h))

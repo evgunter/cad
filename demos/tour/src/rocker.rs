@@ -35,6 +35,7 @@ use pncad::prelude::{
 };
 use pncad::profile::{
     ArcSide, ArcSweep, Center, ConstructedLoop, Open, Radius, SketchPlane, Start, ValidatedProfile,
+    start,
 };
 use pncad::sweep::ExtrudeSide;
 use pncad::sweep::{Extruded, Extrusion, extrude};
@@ -122,7 +123,7 @@ fn outline<S: Scalar>(tol: Tol) -> ConstructedLoop<S> {
     // the upper flank (heading back west into the hub), the lower flank
     // (heading east into the knee). Only the RATIO of a direction is
     // read, so these are the sides' slopes, written exactly.
-    Open.at(p2::<S>(5.05, -1.6))
+    start(p2::<S>(5.05, -1.6))
         .toward(S::from_f64(2.1), S::from_f64(0.8), tol)
         .expect("the keel runs east")
         // keel → boss: a straight incoming side, an ARC arrival that
@@ -249,7 +250,7 @@ fn keyhole<S: Scalar>(tol: Tol) -> ConstructedLoop<S> {
     let (kx, ky, kr) = KEY;
     let x0 = kx + (kr * kr - KEY_W * KEY_W).sqrt();
     let x1 = kx + KEY_SLOT;
-    Open.at(p2(x0, ky + KEY_W))
+    start(p2(x0, ky + KEY_W))
         .arc_to(
             Center {
                 c: p2(kx, ky),

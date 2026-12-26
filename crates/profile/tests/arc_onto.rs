@@ -14,7 +14,7 @@ use common::{tol, try_replay_at};
 use geom_core::{Interval, Point2, Real};
 use profile::{
     ArcData, ArcSweep, ConstructedLoop, ConstructedProfile, End, Open, PathErrorKind, ReplayError,
-    ReplayErrorKind, Segment, SketchPlane, Start, Step, Target, TipState, Verb,
+    ReplayErrorKind, Segment, SketchPlane, Start, Step, Target, TipState, Verb, start,
 };
 
 fn pt(x: f64, y: f64) -> Point2<f64> {
@@ -214,8 +214,7 @@ fn from_a_leg_end_the_derived_departure_is_junction_checked() {
         "the recourse names the tangent-departing spelling: {msg}"
     );
     // The recourse builds that very arc: it arrives along (0, 1).
-    let recourse = Open
-        .at(pt(0.0, 0.0))
+    let recourse = start(pt(0.0, 0.0))
         .line_to(pt(2.0, 0.0), tol())
         .unwrap()
         .tangent()
@@ -414,8 +413,7 @@ fn start_with_a_director_is_the_classified_sharp_seam() {
 /// and the loop validates (neither bump touches the spine).
 #[test]
 fn the_b_closes_at_the_sharp_seam_and_validates() {
-    let b = Open
-        .at(pt(0.0, 0.0))
+    let b = start(pt(0.0, 0.0))
         .toward(0.0, 1.0, tol())
         .unwrap()
         .line(2.0, tol())
@@ -461,8 +459,7 @@ fn the_b_closes_at_the_sharp_seam_and_validates() {
 /// tip is a checked corner.
 #[test]
 fn the_d_closes_with_the_token_supplied_and_validates() {
-    let d = Open
-        .at(pt(0.0, 0.0))
+    let d = start(pt(0.0, 0.0))
         .toward(0.0, 1.0, tol())
         .unwrap()
         .line(2.0, tol())

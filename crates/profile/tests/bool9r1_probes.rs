@@ -46,8 +46,8 @@
 
 use geom_core::{Point2, Real, Tol};
 use profile::{
-    ArcData, End, Fidelity, LiftOutcome, Open, ProfileLoop, RawLoop, Segment, Start, Step, Target,
-    lift_checked, test_support::bulge_loop,
+    ArcData, End, Fidelity, LiftOutcome, ProfileLoop, RawLoop, Segment, Start, Step, Target,
+    lift_checked, start, test_support::bulge_loop,
 };
 
 /// A table only the fixture helpers can spell: arcs of both signs, a
@@ -160,7 +160,7 @@ fn r1_embed_carries_each_field_at_interval() {
 /// every joint constructed tangent, authored through the lattice.
 fn stadium() -> ProfileLoop<f64> {
     let t = Tol::witness();
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(2.0, t)

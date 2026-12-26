@@ -760,10 +760,10 @@ fn a_corner_creased_below_the_band_builds() {
 /// closing on the start's tangent, about `(x0, y0)`. The lattice puts
 /// some vertices a few ulps off the bulge table's.
 fn lattice_rect(x0: f64, y0: f64) -> profile::ConstructedLoop<f64> {
-    use profile::{Open, Start};
+    use profile::{Start, start};
     let (hx, hy, r) = (1.0, 0.6, 0.3);
     let p = |x: f64, y: f64| Point2::new(x0 + x, y0 + y);
-    Open.at(p(-(hx - r), -hy))
+    start(p(-(hx - r), -hy))
         .line_to(p(hx - r, -hy), tol())
         .unwrap()
         .tangent()

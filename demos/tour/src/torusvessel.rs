@@ -94,7 +94,7 @@ use core::f64::consts::PI;
 use pncad::authoring::{p2, validated};
 use pncad::geom::Surface;
 use pncad::geom_core::{Point3, Tol, Vec2};
-use pncad::prelude::{Open, Start};
+use pncad::prelude::{Start, start};
 use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane};
 use pncad::sweep::{Revolution, RevolveAxis, revolve};
 use pncad::topo::EulerCounts;
@@ -174,7 +174,7 @@ const _: () = assert!(R_TUBE > (Y_SHOULDER - Y_FOOT) / 2.0);
 /// claim, expressed where it cannot drift: two bodies, one profile
 /// builder, one pair of stations.
 fn meridian(centre_rho: f64, winding: ArcSweep, tol: Tol) -> ConstructedLoop<f64> {
-    Open.at(p2(0.0, 0.0))
+    start(p2(0.0, 0.0))
         .line_to(p2(R_FOOT, 0.0), tol)
         .expect("the base disc")
         .line_to(p2(R_FOOT, Y_FOOT), tol)

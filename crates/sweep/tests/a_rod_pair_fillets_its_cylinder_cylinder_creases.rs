@@ -13,7 +13,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Band, Point2, Tol};
-use profile::{ArcSweep, Center, Open, Profile, ProfileLoop, SketchPlane, Start};
+use profile::{ArcSweep, Center, Open, Profile, ProfileLoop, SketchPlane, Start, start};
 use sweep::blend::{BlendArm, BlendRequest, ChainClosure, Convexity, fillet_edges, run_battery};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::query::{self, CurveKind, CurveKindSet, SurfaceKindSet};
@@ -57,7 +57,7 @@ fn crease_h() -> f64 {
 fn waist() -> ProfileLoop<f64> {
     let t = tol();
     let h = crease_h();
-    Open.at(Point2::new(0.5 * D, h))
+    start(Point2::new(0.5 * D, h))
         .arc_to(
             Center {
                 c: Point2::new(0.0, 0.0),
@@ -85,7 +85,7 @@ fn waist() -> ProfileLoop<f64> {
 fn lens() -> ProfileLoop<f64> {
     let t = tol();
     let h = crease_h();
-    Open.at(Point2::new(0.5 * D, h))
+    start(Point2::new(0.5 * D, h))
         .arc_to(
             Center {
                 c: Point2::new(D, 0.0),

@@ -52,10 +52,10 @@ An outline with rounds or arcs is written as a path. Each state of the
 path is a class that has only the steps allowed next:
 
 ```python
-from pncad import Doc, Formula, Node, Open, Start, evaluate, mm
+from pncad import Doc, Formula, Node, start, Start, evaluate, mm
 
 rounded = (
-    Open.at((0 * mm, 0 * mm))
+    start((0 * mm, 0 * mm))
     .line_to((40 * mm, 0 * mm))   # sharp corner here, arriving east
     .toward(0.0, 1.0)             # departure ray: north
     .fillet(6 * mm)               # round where that ray meets the next

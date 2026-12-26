@@ -3382,13 +3382,12 @@ fn import_report_row_tags_are_stable() {
 
 #[test]
 fn path_error_tags_are_stable() {
-    use pncad::prelude::{End, Open, Start, circle, p2, polygon};
+    use pncad::prelude::{End, Open, Start, circle, p2, polygon, start};
 
     let zero = circle(p2(0.0, 0.0), 0.0, Tol::witness()).expect_err("a zero radius refuses");
     assert_eq!(path_error_tag(&zero), "nonpositive_circle_radius");
 
-    let tangent = Open
-        .at(p2(0.0, 0.0))
+    let tangent = start(p2(0.0, 0.0))
         .line_to(p2(1.0, 0.0), Tol::witness())
         .expect("a leg east")
         .angle(0.0, Tol::witness())
@@ -3401,8 +3400,7 @@ fn path_error_tags_are_stable() {
     // collinear with the declared departure and BEHIND it, so the
     // tangent-chord angle is pi, the bulge unbounded, and no arc spans
     // the chord.
-    let degenerate = Open
-        .at(p2(0.0, 0.0))
+    let degenerate = start(p2(0.0, 0.0))
         .line_to(p2(1.0, 0.0), Tol::witness())
         .expect("a leg east")
         .tangent()
@@ -3414,8 +3412,7 @@ fn path_error_tags_are_stable() {
     // corner's own reason, so a caller branches on the reason without
     // parsing the sentence. A straight pair derives one corner and the
     // radius outruns the arrival leg, so the entry is the anchor fit.
-    let overrun = Open
-        .at(p2(0.0, 0.0))
+    let overrun = start(p2(0.0, 0.0))
         .toward(1.0, 0.0, Tol::witness())
         .expect("the incoming ray runs +x")
         .fillet(2.5, Tol::witness())

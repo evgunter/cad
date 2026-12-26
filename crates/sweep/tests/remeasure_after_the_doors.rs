@@ -9,7 +9,7 @@ use geom_core::sym::with_session_rules;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol, Vec3};
 use profile::test_support::bulge_loop;
-use profile::{ConstructedProfile, Open, Profile, SketchPlane, Start};
+use profile::{ConstructedProfile, Profile, SketchPlane, Start, start};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::Body;
 
@@ -129,8 +129,7 @@ fn remeasure_filleted_rectangle_wall_u_ref() {
         t: Tol,
     ) -> Result<profile::ConstructedLoop<T>, profile::PathError<T>> {
         let k = T::from_f64;
-        let p = Open
-            .at(Point2::new(k(1.0), k(0.0)))
+        let p = start(Point2::new(k(1.0), k(0.0)))
             .angle(k(0.0), t)?
             .fillet(r, t)?
             .at(Point2::new(w, k(0.5)), t)?

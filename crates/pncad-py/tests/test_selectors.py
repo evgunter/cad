@@ -31,7 +31,7 @@ from pncad import (
     Lean,
     NamePat,
     Node,
-    Open,
+    start,
     SegPat,
     SegTag,
     SelectRefusal,
@@ -248,7 +248,7 @@ class TestFaceLean(unittest.TestCase):
         doc = Doc()
         outline = doc.insert(
             Node.profile(
-                Open.at((-0.6 * m, -0.8 * m))
+                start((-0.6 * m, -0.8 * m))
                 .line_to((0.6 * m, -0.8 * m))
                 .arc_to(Center((0 * m, 0 * m), ArcSweep.Ccw, Start))
             )

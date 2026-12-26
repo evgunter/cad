@@ -13,7 +13,7 @@ use geom_core::{Point2, Tol};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use profile::{
-    ArcSweep, Center, End, EscalatedAt, Gate, LeveredTurn, Open, PathError, Start, TurnLever,
+    ArcSweep, Center, End, EscalatedAt, Gate, LeveredTurn, PathError, Start, TurnLever, start,
 };
 
 /// Runs every row's check, so one red names every row that fails rather
@@ -112,12 +112,10 @@ fn rows(k: f64, tol: Tol) -> Vec<Row> {
     let phi = 64.0_f64.to_radians();
     let (c, s) = (phi.cos(), phi.sin());
     let lever = k * eps;
-    let short = Open
-        .at(Point2::new(0.0, 0.0))
+    let short = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(lever, 0.0), tol)
         .expect("a leg of k·ε authors");
-    let long = Open
-        .at(Point2::new(0.0, 0.0))
+    let long = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(1.0, 0.0), tol)
         .expect("a metre east");
     let bend = [s, c, lever];
@@ -158,8 +156,7 @@ fn rows(k: f64, tol: Tol) -> Vec<Row> {
     rows.push(Row {
         spelling: "the seam after a short first leg",
         seam: true,
-        outcome: Open
-            .at(Point2::new(0.0, 0.0))
+        outcome: start(Point2::new(0.0, 0.0))
             .line_to(Point2::new(lever, 0.0), tol)
             .expect("a first leg of k·ε authors")
             .tangent()
@@ -284,7 +281,7 @@ fn an_arcs_arm_is_its_radius_when_the_radius_is_the_shorter() {
     let phi = 2.5_f64.to_radians();
     let (c, s) = (phi.cos(), phi.sin());
     let half_turn = |r: f64| {
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .line_to(Point2::new(1.0, 0.0), tol)
             .expect("a metre east")
             .arc_to(
@@ -319,7 +316,7 @@ fn a_near_zero_turn_on_a_long_leg_is_refused_with_a_recourse_that_fits() {
         let phi: f64 = k * tol.eps();
         let (c, s) = (phi.cos(), phi.sin());
         let after = |first: f64| {
-            Open.at(Point2::new(0.0, 0.0))
+            start(Point2::new(0.0, 0.0))
                 .line_to(Point2::new(first, 0.0), tol)
                 .expect("a leg east")
         };
@@ -390,8 +387,7 @@ fn a_near_zero_turn_on_a_long_leg_is_refused_with_a_recourse_that_fits() {
             .expect("the longer legs turn");
     }
     let sin_turn = 0.1 * tol.eps();
-    let leg = Open
-        .at(Point2::new(0.0, 0.0))
+    let leg = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(1.0, 0.0), tol)
         .expect("a metre east");
     let err = leg
@@ -405,8 +401,7 @@ fn a_near_zero_turn_on_a_long_leg_is_refused_with_a_recourse_that_fits() {
     assert_names_its_factors("junction", turn, &shown, [sin_turn, 1.0, 1.0], 1e-9);
 
     // The seam: a closing metre arriving along the entry's first side.
-    let tip = Open
-        .at(Point2::new(0.0, 0.0))
+    let tip = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(1.0, 0.0), tol)
         .unwrap()
         .line_to(Point2::new(1.0, 1.0), tol)
@@ -446,8 +441,7 @@ fn the_seam_reads_a_short_closing_arc_at_its_arm() {
     // (along −39°) and so arrives 20° above, at 1°.
     let [chord, depart, arrive] = [-19.0_f64, -39.0, 1.0].map(f64::to_radians);
     let before = Point2::new(-lever * chord.cos(), -lever * chord.sin());
-    let err = Open
-        .at(Point2::new(0.0, 0.0))
+    let err = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(1.0, 0.0), tol)
         .expect("a metre east")
         .line_to(Point2::new(1.0, -2.0), tol)

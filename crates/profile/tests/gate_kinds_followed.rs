@@ -31,9 +31,9 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 use geom_core::{COINCIDENCE_RECOURSE, Ellipse2, Point2, Tol, UnitVec2, Vec2};
 use profile::{
     ArcSweep, Center, EscalatedAt, FILLET_ENCLOSING_RECOURSE, FILLET_NO_CORNER_RECOURSE,
-    FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE, Gate, Open, PathError,
-    ProfileError, ProfileLoop, RawLoop, Segment, Start, Step, Stretched, StructureRefusal,
-    StructureRefusalKind, replay_guided, replay_recording,
+    FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE, Gate, PathError, ProfileError,
+    ProfileLoop, RawLoop, Segment, Start, Step, Stretched, StructureRefusal, StructureRefusalKind,
+    replay_guided, replay_recording, start,
 };
 
 use crate::fillet_recourse_followability::{
@@ -109,7 +109,7 @@ fn door(lp: ProfileLoop<f64>) -> Door {
 fn tilted_close(off: f64, arm: f64) -> Door {
     let t = tol();
     path(
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .angle(FRAC_PI_2, t)
             .and_then(|p| p.line(2.0 + arm, t))
             .and_then(|p| p.turn(FRAC_PI_2, t))
@@ -125,8 +125,7 @@ fn tilted_close(off: f64, arm: f64) -> Door {
 /// The line × arc corner of [`line_arc_internal`] at radius `0.75`,
 /// recorded, then replayed under guidance at `1.5 − 2.5ε₀`.
 fn guided_line_circle(eps0: f64) -> Door {
-    let closed = Open
-        .at(Point2::new(0.0, 3.0))
+    let closed = start(Point2::new(0.0, 3.0))
         .line_to(Point2::new(0.0, 0.0), tol())
         .and_then(|p| p.toward(1.0, 0.0, tol()))
         .and_then(|p| {
@@ -192,8 +191,7 @@ fn stored_bend(eps0: f64) -> Door {
 /// last head `0.9ε₀` off the first leg's line, at validation.
 fn straight_joint_at_start(eps0: f64) -> Door {
     let t = tol();
-    let closed = Open
-        .at(Point2::new(0.0, 0.0))
+    let closed = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .and_then(|p| p.line(1.0, t))
         .and_then(|p| p.line_to(Point2::new(0.0, 2.0), t))
@@ -222,7 +220,7 @@ fn straight_joint_at_start(eps0: f64) -> Door {
 fn straight_run(d: f64) -> Door {
     let t = tol();
     path(
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .angle(0.0, t)
             .and_then(|p| p.line(2.0, t))
             .and_then(|p| p.tangent().fillet(0.5, t))
@@ -253,7 +251,7 @@ fn nearly_whole_ellipse(gap: f64) -> Door {
 /// The arc from (`a`, 0) to `end` of the ellipse with semi-axes `a`
 /// along `along` and `b` across it.
 fn stretched_arc(along: Vec2<f64>, (a, b): (f64, f64), end: Point2<f64>) -> Door {
-    path(Open.at(Point2::new(a, 0.0)).ellipse_to(
+    path(start(Point2::new(a, 0.0)).ellipse_to(
         Stretched {
             c: Point2::new(0.0, 0.0),
             along,
@@ -359,7 +357,7 @@ const DRIVEN: &[Driven] = &[
         offers: true,
         run: |e| {
             path(
-                Open.at(Point2::new(0.0, 0.0))
+                start(Point2::new(0.0, 0.0))
                     .angle(0.0, tol())
                     .and_then(|p| p.line(1.0, tol()))
                     .and_then(|p| p.tangent().line_to(Point2::new(2.0, 1.5 * e), tol())),
@@ -373,7 +371,7 @@ const DRIVEN: &[Driven] = &[
         offers: true,
         run: |e| {
             path(
-                Open.at(Point2::new(0.0, 0.0))
+                start(Point2::new(0.0, 0.0))
                     .angle(0.0, tol())
                     .and_then(|p| p.line(1.0, tol()))
                     .and_then(|p| p.tangent().line(3.0 * e, tol())),
@@ -394,7 +392,7 @@ const DRIVEN: &[Driven] = &[
         offers: false,
         run: |e| {
             path(
-                Open.at(Point2::new(0.0, 0.0))
+                start(Point2::new(0.0, 0.0))
                     .angle(0.0, tol())
                     .and_then(|p| p.line(1.0, tol()))
                     .and_then(|p| p.angle(3.0 * e, tol()))
@@ -409,7 +407,7 @@ const DRIVEN: &[Driven] = &[
         offers: false,
         run: |e| {
             path(
-                Open.at(Point2::new(2.0, 0.0))
+                start(Point2::new(2.0, 0.0))
                     .angle(core::f64::consts::FRAC_PI_2 + 3.0 * e, tol())
                     .and_then(|p| {
                         let quarter = profile::Stretched {

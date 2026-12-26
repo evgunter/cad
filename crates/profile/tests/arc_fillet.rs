@@ -31,7 +31,7 @@ use geom_core::{Arc2, Point2};
 use profile::path::{CornerReason, CornerWindow, PathNoCornerReason};
 use profile::{
     ArcSweep, Center, ConstructedLoop, ConstructedProfile, FILLET_NO_CORNER_RECOURSE,
-    FilletLegCarrier, NoCornerReason, Open, PathError, Profile, SketchPlane, Start,
+    FilletLegCarrier, NoCornerReason, Open, PathError, Profile, SketchPlane, Start, start,
 };
 use profile::{FilletLeg, OverrunLegs};
 
@@ -81,7 +81,7 @@ fn validates_with_constructed_joints(lp: ConstructedLoop<f64>, expected: &[usize
 /// derived corner is (2, 0), where that ray meets that circle.
 /// Vertex chain: (0,2) → (0,0) → T1 → T2 ⤾.
 fn line_arc_internal(radius: f64) -> Result<ConstructedLoop<f64>, PathError<f64>> {
-    Open.at(Point2::new(0.0, 2.0))
+    start(Point2::new(0.0, 2.0))
         .line_to(Point2::new(0.0, 0.0), Tol::witness())?
         .toward(2.0, 0.0, Tol::witness())?
         .fillet_arc(
@@ -102,7 +102,7 @@ fn line_arc_internal(radius: f64) -> Result<ConstructedLoop<f64>, PathError<f64>
 /// radius R + r circle. Rotated the same way as its internal twin.
 /// Vertex chain: (3,-1) → (3,-2) → (0,-2) → (0,0) → T1 → T2 ⤾.
 fn line_arc_external(radius: f64) -> Result<ConstructedLoop<f64>, PathError<f64>> {
-    Open.at(Point2::new(3.0, -1.0))
+    start(Point2::new(3.0, -1.0))
         .line_to(Point2::new(3.0, -2.0), Tol::witness())?
         .line_to(Point2::new(0.0, -2.0), Tol::witness())?
         .line_to(Point2::new(0.0, 0.0), Tol::witness())?
@@ -243,8 +243,7 @@ fn a_short_closing_run_out_on_the_arrival_circle_is_named_the_run_out() {
     turns.dedup();
     for turn in turns {
         let entry = Point2::new(2.0 * (past_t2 + turn).cos(), 2.0 * (past_t2 + turn).sin());
-        let closed = Open
-            .at(entry)
+        let closed = start(entry)
             .line_to(Point2::new(0.0, 0.0), Tol::witness())
             .and_then(|o| o.toward(2.0, 0.0, Tol::witness()))
             .and_then(|o| {
@@ -369,8 +368,7 @@ fn oversized_radius_on_an_arc_side_names_the_carrier_and_angular_margin() {
     // The arrival arc side is only 10° long; r = 1/2 sets the tangent
     // point back further than that, so the trim would eat the anchor.
     let short = 10.0f64.to_radians();
-    let err = Open
-        .at(Point2::new(0.0, 0.0))
+    let err = start(Point2::new(0.0, 0.0))
         .toward(2.0, 0.0, Tol::witness())
         .unwrap()
         .fillet_arc(
@@ -422,8 +420,7 @@ fn oversized_radius_on_an_arc_side_names_the_carrier_and_angular_margin() {
 fn oversized_radius_on_a_straight_side_still_names_the_straight_carrier() {
     // Same corner class, but the STRAIGHT side is the short one: its
     // ray origin sits 1/10 short of the derived corner.
-    let err = Open
-        .at(Point2::new(1.9, 0.0))
+    let err = start(Point2::new(1.9, 0.0))
         .toward(1.0, 0.0, Tol::witness())
         .unwrap()
         .fillet_arc(
@@ -807,8 +804,7 @@ fn an_already_tangent_corner_asks_for_the_tangent_construction_instead() {
     // the carriers touch, so there is no corner to cut. One refusal for
     // the whole tangent/anti-tangent class — a doubled-back contact is
     // the same "no corner exists" story, not a second arm.
-    let err = Open
-        .at(Point2::new(0.0, 0.0))
+    let err = start(Point2::new(0.0, 0.0))
         .toward(2.0, 0.0, Tol::witness())
         .unwrap()
         .fillet_arc(
@@ -838,7 +834,7 @@ fn an_already_tangent_corner_asks_for_the_tangent_construction_instead() {
             .contains("leave the fillet out and continue smoothly (`tangent`)"),
         "recourse: {err}"
     );
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(2.0, 0.0), Tol::witness())
         .unwrap()
         .tangent()
@@ -858,7 +854,7 @@ fn an_already_tangent_corner_asks_for_the_tangent_construction_instead() {
 #[test]
 fn a_seam_fillet_between_touching_carriers_arrives_tangent_instead() {
     let tip = || {
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .line_to(Point2::new(2.0, 0.0), Tol::witness())
             .and_then(|tip| tip.line_to(Point2::new(2.0, 3.0), Tol::witness()))
             .and_then(|tip| tip.line_to(Point2::new(0.0, 2.0), Tol::witness()))
@@ -900,8 +896,7 @@ fn a_side_with_no_extent_is_refused_before_any_angle_is_classified() {
     // The incoming ray STARTS at the derived corner, so the corner is
     // not ahead of the side being authored and there is no lever arm to
     // meter the turn at (D4 ¶1).
-    let err = Open
-        .at(Point2::new(2.0, 0.0))
+    let err = start(Point2::new(2.0, 0.0))
         .toward(1.0, 0.0, Tol::witness())
         .unwrap()
         .fillet_arc(
@@ -946,8 +941,7 @@ fn an_arc_side_with_no_extent_is_refused_the_same_way() {
     // CENTRE (a carrier with no radius, whose tangent direction is
     // poison). Both must come out as typed refusals, never a panic and
     // never a classification taken on a collapsed lever arm.
-    let empty_sweep = Open
-        .at(Point2::new(0.0, 0.0))
+    let empty_sweep = start(Point2::new(0.0, 0.0))
         .toward(2.0, 0.0, Tol::witness())
         .unwrap()
         .fillet_arc(
@@ -1007,7 +1001,7 @@ fn an_arc_side_with_no_extent_is_refused_the_same_way() {
     // of a turn past (2, 0) rounds it. Three quarters of a turn past
     // reads as a quarter turn behind, which the qualifier says.
     let arrival_at = |p: Point2<f64>| {
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .toward(2.0, 0.0, Tol::witness())
             .unwrap()
             .fillet_arc(
@@ -1038,8 +1032,7 @@ fn an_arc_side_with_no_extent_is_refused_the_same_way() {
         }),
         "got {three_quarters:?}"
     );
-    let zero_radius = Open
-        .at(Point2::new(0.0, 0.0))
+    let zero_radius = start(Point2::new(0.0, 0.0))
         .toward(2.0, 0.0, Tol::witness())
         .unwrap()
         .fillet_arc(
@@ -1080,8 +1073,7 @@ fn an_arc_side_with_no_extent_is_refused_the_same_way() {
 /// offers the only recourse that reaches it.
 #[test]
 fn an_underflowed_arrival_carrier_is_refused_by_its_own_name() {
-    let underflowed = Open
-        .at(Point2::new(0.0, 0.0))
+    let underflowed = start(Point2::new(0.0, 0.0))
         .toward(2.0, 0.0, Tol::witness())
         .unwrap()
         .fillet_arc(
@@ -1120,8 +1112,7 @@ fn an_underflowed_arrival_carrier_is_refused_by_its_own_name() {
 
     // The row above still refuses the other way: a carrier whose centre
     // IS its anchor really has no radius, and it keeps its own arm.
-    let zero = Open
-        .at(Point2::new(0.0, 0.0))
+    let zero = start(Point2::new(0.0, 0.0))
         .toward(2.0, 0.0, Tol::witness())
         .unwrap()
         .fillet_arc(
@@ -1169,8 +1160,7 @@ fn corner_advance_trio() {
     // exactly zero: the zero-extent row above (`BehindIncomingRay`).
     // in-band: a ray origin 5ε short of the derived corner.
     let tiny = in_band();
-    let err = Open
-        .at(Point2::new(2.0 - tiny, 0.0))
+    let err = start(Point2::new(2.0 - tiny, 0.0))
         .toward(1.0, 0.0, Tol::witness())
         .unwrap()
         .fillet_arc(
@@ -1203,8 +1193,7 @@ fn carrier_meet_trio() {
     // in-band: push the circle δ toward the ray so the two meet by a
     // margin R − |offset| = δ inside (ε, K·ε).
     let delta = in_band();
-    let err = Open
-        .at(Point2::new(0.0, 0.0))
+    let err = start(Point2::new(0.0, 0.0))
         .toward(2.0, 0.0, Tol::witness())
         .unwrap()
         .fillet_arc(
@@ -1489,7 +1478,7 @@ fn a_fused_incomings_start_tangent_is_the_arcs() {
     let t = Tol::witness();
     let at = Point2::new(1.0, 2.0);
     let arriving = |dir: (f64, f64)| {
-        Open.at(Point2::new(at.x - 3.0 * dir.0, at.y - 3.0 * dir.1))
+        start(Point2::new(at.x - 3.0 * dir.0, at.y - 3.0 * dir.1))
             .toward(dir.0, dir.1, t)
             .expect("the arriving director")
             .line(3.0, t)
