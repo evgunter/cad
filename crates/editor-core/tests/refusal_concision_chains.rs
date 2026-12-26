@@ -562,6 +562,7 @@ const DRIVER_CARRIED: &[&str] = &[
     "Extrude/Op",
     "Loft/Euler",
     "Revolve/Op",
+    "ScrewSweep/Op",
     "Shell/Face/Op",
     "Shell/Face/Op(rechart)",
     "Shell/Partition",
@@ -730,7 +731,7 @@ test_utils::f6_variants! {
     /// an arm added to the enum stops this compiling until it is here.
     const NODE_ERROR_KIND: NodeErrorKind = [
         Expr, Profile, RepeatedProfile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
-        Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, MissingInput, UnresolvedRead, AxisPiece, LoftStrut, SelectResolve,
+        Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, ScrewSweep, MissingInput, UnresolvedRead, AxisPiece, LoftStrut, SelectResolve,
         ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
         NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberLeftOut, MemberRefused, TwoBinders,
         YieldsNothing,
@@ -756,6 +757,7 @@ mod kernel {
     use sweep::MatchError;
     use sweep::ProfileRefusal;
     use sweep::RevolveError;
+    use sweep::ScrewSweepError;
     use sweep::SegmentError;
     use sweep::SkinError;
     use sweep::TubeError;
@@ -792,6 +794,15 @@ mod kernel {
             NonManifoldAxisContact, AxisGapEscalated, HoleTouchesAxis, VoidInsertion,
             CosurfaceEscalated, SliverJoin, SliverRim, SmoothJoinRefuted,
             PinnedRunStation, MergeUndecided, Op, NotFinished,
+        ];
+    }
+
+    test_utils::f6_variants! {
+        /// `ScrewSweepError`'s arms, for the `ScrewSweep/` rows.
+        pub(super) const SCREW_SWEEP_ERROR: ScrewSweepError = [
+            Band, EmptyProfile, EllipseUnbuilt, NotCertifying, Axis, NoClimb, NoRise, MeetsAxis,
+            OutlineOpen, DegenerateArc, Undecided, TurnsMeet, TurnsUndecided, TurnsFault, Wall,
+            Turn, SeamStructure, NotFinished, Op,
         ];
     }
 
@@ -869,7 +880,7 @@ mod kernel {
         pub(super) const PROFILE_ERROR: ProfileError = [
             Band, PlaneNotFinite, EmptyLoop, DegenerateSegment,
             NearFullArc, InconsistentArc, ArcBelowSceneResolution, InconsistentEllipse,
-            EllipseBelowSceneResolution, EllipseNearCircle, EllipsePairUnbuilt,
+            EllipseBelowSceneResolution, EllipsePairUnbuilt,
             EllipseContainmentUnbuilt, NonSimple,
             TangentialContact, TangentJointOutOfRange, TangentJointOnFullTurn,
             TangencyContradicted, SliverLoop, MultipleOuterLoops, NestingTooDeep,
@@ -898,9 +909,9 @@ mod kernel {
             CircleSplitCount, PolygonTooFewVertices, ZeroDirection, NonFiniteDirection,
             UnderflowedDirection, ArcViaCollinear, DegenerateArcChord,
             ArcCenterNotEquidistant, DegenerateArcCenter,
-            NonpositiveStretchFactor, DegenerateStretch, StretchEndOffEllipse, StretchNearCircle,
+            NonpositiveStretchFactor, DegenerateStretch, StretchEndOffEllipse,
             DegenerateEllipseChord, ClosesWithNothingDrawn, ArcMissesAuthoredPoint,
-            ArcMissBelowSceneResolution, FarEndAnchorWithoutFillet,
+            ArcMissBelowSceneResolution,
             Escalated, Band, Structure, UnderdeterminedLeg, OverdeterminedJunction, ScheduleDisagrees, Deferred,
         ];
     }
@@ -1069,6 +1080,7 @@ const ROSTERS: &[(&str, &[&str])] = {
         ),
         ("ExtrudeError", EXTRUDE_ERROR.identifiers()),
         ("RevolveError", REVOLVE_ERROR.identifiers()),
+        ("ScrewSweepError", SCREW_SWEEP_ERROR.identifiers()),
         ("TubeError", TUBE_ERROR.identifiers()),
         ("SkinError", SKIN_ERROR.identifiers()),
         ("MatchError", MATCH_ERROR.identifiers()),
@@ -1244,6 +1256,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         }
         NodeErrorKind::Loft(e) => one("LoftError", e),
         NodeErrorKind::PathSweep(e) => one("PathSweepRefusal", e),
+        NodeErrorKind::ScrewSweep(e) => one("ScrewSweepError", &e.source),
         NodeErrorKind::Band(e) => one("BandError", e),
         NodeErrorKind::Shell(e) => {
             use topo::ShellError as S;
@@ -1737,6 +1750,7 @@ fn node_refusals() -> Vec<(String, NodeErrorKind)> {
     let mut rows = own_arms();
     rows.extend(extrude());
     rows.extend(revolve());
+    rows.extend(screw_sweep());
     rows.extend(tube());
     rows.extend(split());
     rows.extend(transform());
@@ -2561,6 +2575,157 @@ fn revolve() -> Vec<(String, NodeErrorKind)> {
         .into_iter()
         .map(|(n, e)| row(&format!("Revolve/{n}"), NodeErrorKind::Revolve(e)))
         .collect()
+}
+
+/// Every arm of a screw's refusal, its segments said as the steps that
+/// draw them.
+fn screw_sweep() -> Vec<(String, NodeErrorKind)> {
+    use payloads::*;
+    use sweep::ScrewSweepError as E;
+    let at = |segment| sweep::LoopSegment {
+        loop_index: 0,
+        segment,
+    };
+    let leg = |k: usize| editor_core::ProfileEdgeRef::Piece {
+        step: editor_core::StepId::new(0, k as u64),
+        role: editor_core::PieceRole::Leg,
+        member: Vec::new(),
+    };
+    let segments = [at(0), at(2)];
+    [
+        ("Band", E::Band(band_error())),
+        ("EmptyProfile", E::EmptyProfile),
+        ("EllipseUnbuilt", E::EllipseUnbuilt { segment: at(3) }),
+        ("NotCertifying", E::NotCertifying),
+        (
+            "Axis",
+            E::Axis {
+                source: Box::new(sweep::RevolveError::NonFiniteAxis),
+            },
+        ),
+        ("NoClimb", E::NoClimb),
+        ("NoRise", E::NoRise),
+        ("MeetsAxis", E::MeetsAxis),
+        ("OutlineOpen", E::OutlineOpen),
+        ("DegenerateArc", E::DegenerateArc { segment: 1 }),
+        (
+            "Undecided",
+            E::Undecided {
+                read: sweep::ScrewRead::AxisClearance,
+                source: named(sweep::ScrewRead::AxisClearance.erased()),
+            },
+        ),
+        (
+            "TurnsMeet",
+            E::TurnsMeet {
+                outline: false,
+                turns: 1,
+                segments,
+            },
+        ),
+        (
+            "TurnsMeet(an outline)",
+            E::TurnsMeet {
+                outline: true,
+                turns: 1,
+                segments,
+            },
+        ),
+        (
+            "TurnsMeet(an outline and itself)",
+            E::TurnsMeet {
+                outline: true,
+                turns: 0,
+                segments,
+            },
+        ),
+        (
+            "TurnsMeet(one leg)",
+            E::TurnsMeet {
+                outline: true,
+                turns: 0,
+                segments: [at(1); 2],
+            },
+        ),
+        (
+            "TurnsUndecided",
+            E::TurnsUndecided {
+                outline: true,
+                turns: 1,
+                segments,
+                source: Some(diag()),
+            },
+        ),
+        (
+            "TurnsUndecided(no margin)",
+            E::TurnsUndecided {
+                outline: true,
+                turns: 1,
+                segments,
+                source: None,
+            },
+        ),
+        (
+            "TurnsFault",
+            E::TurnsFault {
+                segments,
+                readings: "one reading has them cross and the other clear",
+            },
+        ),
+        (
+            "Wall",
+            E::Wall {
+                segment: at(1),
+                source: geom_brep::ScrewFitError::Strays {
+                    bound: 2.0e-6,
+                    tolerance: 1.0e-9,
+                    cause: geom_brep::StrayCause::Fit,
+                },
+            },
+        ),
+        (
+            "Turn",
+            E::Turn(geom_brep::ScrewFitError::TooManySpans {
+                way: geom_brep::ScrewWay::Turn,
+                target: 1.0e-12,
+            }),
+        ),
+        (
+            "SeamStructure",
+            E::SeamStructure {
+                source: geom_core::spline::Built::new(
+                    geom_core::spline::SplineError::NonPositiveWeight {
+                        index: 0,
+                        weight: -1.0,
+                    },
+                ),
+            },
+        ),
+        (
+            "NotFinished",
+            E::NotFinished {
+                findings: topo::NotFinished::for_tests(vec![
+                    topo::ValidationError::NegativeVolume {
+                        solid: topo::SolidKey::default(),
+                    },
+                ]),
+            },
+        ),
+        ("Op", E::Op { source: euler() }),
+    ]
+    .into_iter()
+    .map(|(n, source)| {
+        let refusal = editor_core::ScrewSweepRefusal {
+            source,
+            section: RecipeNodeId::new(0, tagged(3)),
+            segments: (0..4).map(|k| (at(k), leg(k))).collect(),
+        };
+        row(
+            &format!("ScrewSweep/{n}"),
+            NodeErrorKind::ScrewSweep(Box::new(refusal)),
+        )
+    })
+    .collect()
 }
 
 fn tube() -> Vec<(String, NodeErrorKind)> {
@@ -5234,13 +5399,6 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "EllipseNearCircle",
-            E::EllipseNearCircle {
-                at: a,
-                margin: geom_core::MarginDiag::value(3.0e-10),
-            },
-        ),
-        (
             "EllipsePairUnbuilt",
             E::EllipsePairUnbuilt {
                 first: a,
@@ -5691,12 +5849,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "StretchNearCircle",
-            P::StretchNearCircle {
-                difference: l(1e-12),
-            },
-        ),
-        (
             "DegenerateEllipseChord",
             P::DegenerateEllipseChord { chord: l(1e-12) },
         ),
@@ -5735,7 +5887,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                 authored: None,
             },
         ),
-        ("FarEndAnchorWithoutFillet", P::FarEndAnchorWithoutFillet),
         (
             "Escalated",
             P::Escalated {
@@ -6471,7 +6622,7 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
             "UnsupportedJoin",
             NamingError::UnsupportedJoin {
                 edge: topo::EdgeKey::default(),
-                shape: editor_core::JoinShape::ChordBesideMergedFace,
+                shape: editor_core::JoinShape::Outright,
             },
         ),
         (
@@ -7642,6 +7793,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
         ),
         offset("NotClosedUnderOffset", O::NotClosedUnderOffset),
         offset("ApproxNesting", O::ApproxNesting),
+        offset("ScrewWall", O::ScrewWall),
         offset("Spheroid", O::Spheroid),
         offset("Escalated", O::Escalated { source: diag() }),
     ];
