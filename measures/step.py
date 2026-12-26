@@ -1,0 +1,20 @@
+import sys, matplotlib; matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+A,B,K='#5b6b7d','#c0722f','#b03030'
+fig,ax=plt.subplots(1,2,figsize=(12,4))
+def arr(a,x,h): a.annotate('',(x,h),(x,0),arrowprops=dict(arrowstyle='<->',color=K,lw=1.6,shrinkA=0,shrinkB=0))
+a=ax[0]; a.set_title("A step: no point of b lies over a,\nsince a's top ends where the boss stands",fontsize=12)
+a.fill_between([0,9],[0,0],[-1,-1],color='#dfe6ee'); a.fill_between([3,6],[0,0],[2,2],color='#dfe6ee')
+for x in ([0,3],[6,9]): a.plot(x,[0,0],color=A,lw=4)
+a.plot([3,6],[0,0],color=A,lw=1.5,ls='--'); a.plot([3,6],[2,2],color=B,lw=4)
+for x in (3.6,4.5,5.4): arr(a,x,2)
+a.text(1.2,.25,'a',fontsize=14,color=A,weight='bold'); a.text(4.4,2.2,'b',fontsize=14,color=B,weight='bold'); a.text(7.2,.25,'a',fontsize=14,color=A,weight='bold')
+a=ax[1]; a.set_title("Far off to the side: which way is up?\nEach v keeps both pads flat, and reads another height",fontsize=12)
+a.plot([0,1],[0,0],color=A,lw=4); a.plot([8,9],[1.2,1.2],color=B,lw=4)
+import numpy as np
+a.plot([0,9],[0,0],color=K,lw=1.2,ls='--'); t=.075; a.plot([0,9],[0,9*t],color=K,lw=1.2,ls=':')
+arr(a,8.5,1.2); a.annotate('',(8.15,1.2),(8.15,8.15*t),arrowprops=dict(arrowstyle='<->',color=K,lw=1.6,shrinkA=0,shrinkB=0))
+a.annotate('',(.4,1.0),(.4,0),arrowprops=dict(arrowstyle='->',color=K,lw=1.4,ls='--')); a.annotate('',(.4-t*1.0*2,1.0),(.4,0),arrowprops=dict(arrowstyle='->',color=K,lw=1.4,ls=':'))
+a.text(.55,.85,'v',fontsize=13,color=K); a.text(.3,-.45,'a',fontsize=14,color=A,weight='bold'); a.text(8.4,1.4,'b',fontsize=14,color=B,weight='bold')
+for a in ax: a.set_xlim(-.3,9.4); a.set_ylim(-1.2,2.8); a.axis('off')
+plt.tight_layout(); plt.savefig(sys.argv[1],dpi=130)
