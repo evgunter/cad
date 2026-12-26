@@ -712,7 +712,7 @@ pub(super) fn arm<T: ScalarLanes>(
                 Ok(Pose::Isolated(Form(Formed::LinePatch)))
             }
             Door::SplineFace => Err(PoseRefusal::Unbuilt(CONIC_OR_SPLINE_ON_A_SPLINE_FACE).into()),
-            Door::Spiric | Door::Sheet => Err(PoseRefusal::Unbuilt(way).into()),
+            Door::Spiric | Door::Sheet | Door::Spheroid => Err(PoseRefusal::Unbuilt(way).into()),
         }
     } else {
         Err(PoseRefusal::Unbuilt(way).into())
@@ -985,12 +985,13 @@ pub(super) fn within<T: ScalarLanes>(
 /// the frame's own rounding (its rotation's at the lever) can move the
 /// surface by more than the band, so a reading on or off it reads that
 /// rounding. The session box's diagonal: the farthest two points of the box
-/// stand apart, so geometry stored in the box is read at any size, and the
-/// least rounding reach of an admitted run
+/// stand apart, and the least rounding reach of an admitted run
 /// (`geom_core::tolerance::rounding_reach`), so it holds at every one. A
+/// lever is read from above, off the span's cover, so a conic or a spiric
+/// whose cover stands past its points can be refused short of the reach. A
 /// surface stored farther off than that is admitted at a larger ε and is
 /// refused here all the same, until the run's own reach is handed down
-/// (`work/conic/the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down.md`).
+/// (`work/curve/the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down.md`).
 /// The one place it is compared.
 pub(crate) const STORED_FRAME_REACH: f64 = geom_core::tolerance::SESSION_BOX_DIAGONAL;
 

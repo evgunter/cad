@@ -6,10 +6,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Tol};
-use sweep::test_support::{brick, disc_of_arcs, finished, prism_at};
+use sweep::test_support::{brick, disc_of_arcs, finished, prism_at, turn_about};
 use topo::{AtRestBody, BooleanError, BooleanResult};
 
-/// Asserts that `got` built one valid solid of volume `want`.
+/// Asserts that `got` built one valid solid of volume `want`, to `1e-12` of
+/// it.
 fn assert_built(tag: &str, got: Result<BooleanResult<f64>, BooleanError>, want: f64) {
     let tol = Tol::witness();
     let Ok(BooleanResult::Body(built)) = got else {
@@ -68,6 +69,36 @@ fn a_block_flush_with_a_long_wall_unites() {
             &finished("the block", block, tol),
             0.5 * twice_area + 20.0 * 700.0 * (z.1 - z.0),
         );
+    }
+}
+
+/// **Two blocks flush along 680 m unite off the axes too**: the rounding of a
+/// turn is what the reach holds within the band, and on the axes there is
+/// none. The blocks are flush at both caps, then at one, and turned about two
+/// lines that are parallel to no axis.
+#[test]
+fn two_turned_blocks_unite() {
+    let tol = Tol::witness();
+    let unit = |v: [f64; 3]| v.map(|x| x / v.iter().map(|x| x * x).sum::<f64>().sqrt());
+    let turns = [
+        turn_about([0.0; 3], unit([1.0, 2.0, 3.0]), 0.7),
+        turn_about([1.0, -2.0, 0.5], unit([2.0, -1.0, 5.0]), 2.1),
+    ];
+    for (k, turn) in turns.iter().enumerate() {
+        let turn = geom_core::test_support::rigid(turn, tol);
+        let block = |x, y, z| {
+            let turned = topo::transform_rigid(&brick::<f64>(x, y, z, tol), &turn);
+            finished("a block", turned.expect("turns"), tol)
+        };
+        let wall = block((-800.0, 0.0), (-400.0, 400.0), (-350.0, 350.0));
+        for foot in [-350.0, -100.0] {
+            assert_unites(
+                &format!("turn {k}, foot {foot}"),
+                &wall,
+                &block((0.0, 800.0), (-300.0, 380.0), (foot, 350.0)),
+                800.0 * (800.0 * 700.0 + 680.0 * (350.0 - foot)),
+            );
+        }
     }
 }
 

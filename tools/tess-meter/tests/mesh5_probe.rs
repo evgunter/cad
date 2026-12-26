@@ -20,15 +20,11 @@
 //!   out of kernel builds) or add a shared dev-dep crate; for review
 //!   instruments the copies are accepted and this sentence is the
 //!   register of them.
-//! - `schedule()` restates two kernel constants with nothing keeping
-//!   them in step: its `FRAC_PI_4` cap is the reviewed tree's, which
-//!   `mesh::sizing::MAX_ANGULAR_TURNS` no longer is, and its sagitta on
-//!   `ρ_max·cos α` is
-//!   `mesh::sizing::cone_grid_step`, both `pub(crate)` and not
-//!   importable from outside the workspace. If the kernel's spelling
-//!   moves, this restatement goes stale and the (nu, nv) column —
-//!   only that column — reads the OLD schedule; the tessellated
-//!   counts beside it are always the live kernel's.
+//! - `schedule()` is the reviewed tree's schedule, and is not kept in
+//!   step with the kernel: it caps the step at `FRAC_PI_4`, where
+//!   `mesh::sizing::turn_step` caps it at `MAX_ANGULAR_TURNS` of a
+//!   turn. The (nu, nv) column, and only that column, reads it; the
+//!   tessellated counts beside it are the live kernel's.
 //! - The sibling-case table is a printed report with inline
 //!   assertions as its only guard; no register re-takes its numbers.
 //!   Its verdicts (watertight, dev within δ) are asserted, its
@@ -92,7 +88,7 @@ fn dist_to_cone(
 /// The cone arm's schedule, re-derived for the REPORT ONLY (the
 /// retired curved lane's `grid_counts`; no production spelling remains):
 /// hu = sagitta_step(delta, rho_max·cos(half_angle)) capped at pi/4
-/// (the reviewed tree's cap);
+/// (the reviewed tree's cap, not the kernel's);
 /// nu_raw = ceil(uspan/hu); nv = ceil(vspan/(rho_max*hu)).
 fn schedule(delta: f64, rho_max: f64, half_angle: f64, uspan: f64, vspan: f64) -> (usize, usize) {
     let rho = rho_max * half_angle.cos();
@@ -138,7 +134,10 @@ fn dist_to_surface(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             let rho = (w - axis * h).norm();
             (((rho - major_radius).powi(2) + h * h).sqrt() - minor_radius).abs()
         }
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => f64::NAN,
+        Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => f64::NAN,
     }
 }
 

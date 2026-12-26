@@ -204,6 +204,7 @@ use geom_core::ladder::{Aborts, Refusal, climb_any};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Tol};
 
 use super::ops::{DoorInBand, PieceRead, ReadBack, piece_reading};
+use super::refusal_routes::AskedReading;
 use super::{BooleanDecision, BooleanError, Coincide, DeclarationRead};
 use crate::Cell;
 use crate::body::Body;
@@ -268,10 +269,11 @@ pub enum EdgeInFaceGap {
     /// the chart holds a piece of the carrier is not read
     /// ([`carrier_on_surface`]).
     SplineFace,
-    /// The edge's carrier, a spline or a spiric, is not certified off the
-    /// face's surface
-    /// over its whole length, and nothing reads it on: whether it lies in
-    /// the face along some piece is not read ([`carrier_on_surface`]).
+    /// The edge's carrier is not certified off the face's surface over its
+    /// whole length, and nothing reads it on: the carrier is a spline or a
+    /// spiric, or the surface a spindle sheet or a spheroid, against which
+    /// no carrier is read. Whether it lies in the face along some piece is
+    /// not read ([`carrier_on_surface`]).
     CarrierUnread,
     /// An end the parting would divide into one vertex per wedge touches
     /// an edge's interior, and the census does not read that touch at
@@ -1984,7 +1986,7 @@ fn holding<T: crate::props::AtRestPolicy>(
     // in it.
     let crossed_only = !names.ends && !names.record;
     let unplaced = |read: BooleanError| match read {
-        BooleanError::Escalated { .. }
+        BooleanError::Escalated(..)
         | BooleanError::EdgeInFace {
             gap: EdgeInFaceGap::Unread(_),
             ..
@@ -2290,7 +2292,7 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
         (
             geom::Curve3::Line(_) | geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..),
             geom::Surface::Plane { .. },
-        ) => carrier_pose(carrier, (t0, t1), surface, Coincide::EdgeOnPlane, band),
+        ) => carrier_pose(carrier, (t0, t1), surface, band),
         // A conic on a torus is read as on any curved quadric: the pose's
         // `Lies` is the within-band reader's, which reads a Villarceau
         // circle on its torus, so no second reading of `Lies` stands here.
@@ -2301,7 +2303,7 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
             | geom::Surface::Cone { .. },
         )
         | (geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..), geom::Surface::Torus { .. }) => {
-            carrier_pose(carrier, (t0, t1), surface, Coincide::EdgeOnCurvedFace, band)
+            carrier_pose(carrier, (t0, t1), surface, band)
         }
         (
             &geom::Curve3::Spiric { offset, .. },
@@ -2316,7 +2318,7 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
         _ if geom_brep::curve_face::route(carrier.kind(), surface.kind()).door
             == geom_brep::curve_face::Door::SpiricPlane =>
         {
-            carrier_pose(carrier, (t0, t1), surface, Coincide::EdgeOnPlane, band)
+            carrier_pose(carrier, (t0, t1), surface, band)
         }
         (geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_), _)
             if surface.spline_chart().is_none() =>
@@ -2329,7 +2331,9 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
         }
         _ => Ok(match surface.spline_chart() {
             Some(chart) if chart_crosses(carrier, (t0, t1), chart, band) => Placed::Off,
-            _ => Placed::Unread(EdgeInFaceGap::SplineFace),
+            Some(_) => Placed::Unread(EdgeInFaceGap::SplineFace),
+            // A spindle sheet or a spheroid, which no arm above reads.
+            None => Placed::Unread(EdgeInFaceGap::CarrierUnread),
         }),
     }
 }
@@ -2353,7 +2357,7 @@ fn chart_crosses<T: crate::props::AtRestPolicy>(
     route.implemented
         && route.door == geom_brep::curve_face::Door::SplineFace
         && matches!(
-            T::spline_chart_meetings(carrier, (t0.min(t1), t0.max(t1)), chart, band),
+            T::spline_chart_meetings(carrier, (t0.min(t1), t0.max(t1)), chart, band, None),
             Some(Ok(_))
         )
 }
@@ -2361,7 +2365,7 @@ fn chart_crosses<T: crate::props::AtRestPolicy>(
 /// **Whether `carrier` over `(t0, t1)` lies on `surface`, by the curve ×
 /// face pose** ([`carrier_on_surface`]'s reading of a built analytic
 /// pair): `Lies` is on, every other class off; a rung in band is the
-/// `coincide` question, escalated; a refusal by the noise meter is off where one point
+/// edge's coincidence with the face, escalated; a refusal by the noise meter is off where one point
 /// reads off past the noise ([`off_by_a_point`]) and unread otherwise; a
 /// pose with no closed form is unread.
 ///
@@ -2373,20 +2377,18 @@ fn carrier_pose<T: geom_brep::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
     surface: &geom::Surface<T>,
-    coincide: Coincide,
     band: Band,
 ) -> Result<Placed, BooleanError> {
     use geom_brep::curve_face::{Pose, PoseRefusal};
     let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
-    let escalated = |margin: geom_brep::curve_face::PoseMargin| {
-        BooleanError::coincidence(coincide, DeclarationRead::Moot, margin.reading())
-    };
     match geom_brep::curve_face::pose(&span, surface, band).map_err(|u| u.why) {
         Ok(Pose::Lies(margin)) => Ok(Placed::On(margin)),
         Ok(Pose::Apart | Pose::Tangent(_) | Pose::Isolated(_) | Pose::Through(_)) => {
             Ok(Placed::Off)
         }
-        Err(PoseRefusal::InBand { diag, .. }) => Err(escalated(diag)),
+        Err(PoseRefusal::InBand { diag, .. }) => {
+            Err(AskedReading::of_lying_pose(diag, surface.kind()).raise())
+        }
         Err(PoseRefusal::Meter { rung, .. }) => {
             Ok(off_by_a_point(carrier, (t0, t1), surface, rung, band))
         }
@@ -2809,7 +2811,7 @@ mod torus_rows {
         assert!(
             matches!(
                 &read,
-                Err(crate::boolean::BooleanError::Escalated { diag, .. })
+                Err(crate::boolean::BooleanError::Escalated(diag))
                     if geom_core::test_support::escalated(
                         diag,
                         geom_brep::SectionLimbRead::HullValue,
@@ -3036,18 +3038,8 @@ fn spline_floor<T: Decide>(
     ) {
         Ok((_, Some(foot))) => foot.uv,
         Ok((_, None)) => return Ok(None),
-        Err(ContainError::Escalated {
-            decision,
-            escalation,
-            diag,
-        }) => {
-            return Err(BooleanError::Escalated {
-                decision: BooleanDecision::Containment {
-                    decision,
-                    escalation,
-                },
-                diag,
-            });
+        Err(why @ ContainError::Escalated { .. }) => {
+            return Err(AskedReading::held(AskedReading::of_contain(&why)));
         }
         Err(ContainError::StaleFace(face)) => crate::contain::driver_face_stale(face),
         Err(why) => {
@@ -3061,11 +3053,8 @@ fn spline_floor<T: Decide>(
     };
     match crate::face_normal::spline_outward_normal_at(body, f, uv, p, band) {
         Ok(n) => Ok(Some(n.vec())),
-        Err(SplineNormalError::At(NormalAtError::Escalated { decision, diag })) => {
-            Err(BooleanError::Escalated {
-                decision: BooleanDecision::of_normal(decision),
-                diag,
-            })
+        Err(SplineNormalError::At(why @ NormalAtError::Escalated { .. })) => {
+            Err(AskedReading::held(AskedReading::of_normal(&why)))
         }
         Err(SplineNormalError::StaleFace) => crate::contain::driver_face_stale(f),
         // The chart was read as a spline above, so the point door's arm
@@ -4060,7 +4049,9 @@ fn on_span<T: geom::StoresFoot>(
         Ok(Some(Hit::End(_)) | None) => Err(outside),
         // A spline's walk that could not run leaves the point unplaced,
         // the refusal `outside` names.
-        Err(refusal) => Err(refusal.escalation().map_or(outside, crossing_escalated)),
+        Err(refusal) => {
+            Err(AskedReading::of_division_point(&refusal).map_or(outside, AskedReading::raise))
+        }
     }
 }
 
@@ -4116,25 +4107,15 @@ fn parting_order<T: Decide>(
     }
 }
 
-/// An in-band reading of where a crossing lies on an edge, or where two
-/// edges meet.
-fn crossing_escalated(diag: geom_core::Indeterminate) -> BooleanError {
-    BooleanError::Escalated {
-        decision: BooleanDecision::Crossing(geom_brep::edge_crossing::CrossingDecision::OnEdge),
-        diag,
-    }
-}
-
 /// [`divide`]'s refusal of a meeting of an edge with an edge of a
 /// face's loops: `unread` where the reader's walk or root finder does
 /// not settle it.
 fn meet_refused(fault: MeetFault, unread: BooleanError) -> BooleanError {
     match fault.kind() {
-        MeetKind::Escalated(diag) | MeetKind::Touch(diag) => crossing_escalated(diag),
-        MeetKind::Unread(_) => unread,
         MeetKind::Fault { .. } => BooleanError::ClassificationInvariant {
             what: "the meeting reader contradicted itself on two edges' carriers",
         },
+        kind => AskedReading::of_division(kind).map_or(unread, AskedReading::raise),
     }
 }
 
@@ -4392,11 +4373,8 @@ fn normal_read<T: Real>(
     match read {
         Ok(Some(n)) => Ok(n.vec()),
         Ok(None) => Err(none()),
-        Err(crate::face_normal::NormalAtError::Escalated { decision, diag }) => {
-            Err(BooleanError::Escalated {
-                decision: BooleanDecision::of_normal(decision),
-                diag,
-            })
+        Err(why @ crate::face_normal::NormalAtError::Escalated { .. }) => {
+            Err(AskedReading::held(AskedReading::of_normal(&why)))
         }
         Err(why) => Err(match why.standing() {
             Ok(_) => unread(),
@@ -5622,7 +5600,7 @@ mod curved_carrier_rows {
     /// crossings within the band of the closed form, and `slit` reads the
     /// rim off. A far-stored wall whose meter does refuse is the witness
     /// [`super::off_by_a_point`] is owed
-    /// (`work/conic/off-by-a-points-meter-arm-has-no-witness-since-the-polynomials-bounds.md`).
+    /// (`work/curve/off-by-a-points-meter-arm-has-no-witness-since-the-polynomials-bounds.md`).
     #[test]
     fn a_rim_crossing_a_far_stored_wall_is_answered_and_reads_off() {
         let tip = 0.2 * band().zero();
@@ -5657,25 +5635,17 @@ mod curved_carrier_rows {
         assert!(matches!(read, Placed::Off), "{read:?}");
     }
 
-    /// The lever of the wall's own circle (radius `0.5` at `z = 0.3`) on a
-    /// wall stored `far` down its axis: how far each of its points stands
-    /// from the wall's stored point (`curve_face::pose::within_reach`), up
-    /// to the circle's tip, which is under the band.
-    fn own_rim_lever(far: f64) -> f64 {
-        (far + 0.3).hypot(0.5)
-    }
-
     /// The wall's own circle on a wall stored `far` down its axis, read by
     /// the pose, by `slit`, and by [`super::off_by_a_point`]: `Lies` and on
-    /// where its lever is inside the session box's diagonal, the reach
-    /// door's `PastReach` and unread past it; never on by a point.
-    fn assert_own_rim_reads(far: f64) {
+    /// where it is `inside` the reach, the reach door's `PastReach` and unread
+    /// where it is not; never on by a point.
+    fn assert_own_rim_reads(far: f64, inside: bool) {
         let tip = 0.2 * band().zero();
         let (wall, rim) = far_wall_and_rim(far, Point3::new(0.0, 0.0, 0.3), 0.5, tip);
         let span = geom_brep::curve_pair::Span::new(&rim, (0.0, core::f64::consts::TAU));
         let pose = geom_brep::curve_face::pose(&span, &wall, band()).map_err(|u| u.why);
         let read = conic_or_line_on(&rim, (0.0, core::f64::consts::TAU), &wall, band()).unwrap();
-        if own_rim_lever(far) < geom_core::tolerance::SESSION_BOX_DIAGONAL {
+        if inside {
             assert!(
                 matches!(pose, Ok(geom_brep::curve_face::Pose::Lies(_))),
                 "the reader reads the wall's own circle on it at {far:e} m: {pose:?}"
@@ -5711,20 +5681,20 @@ mod curved_carrier_rows {
     /// reach door (`curve_face::pose::within_reach`) refuses at its kernel
     /// limit, `PastReach`, and `slit` leaves the rim unread, though a larger
     /// ε admits a wall stored there
-    /// (`work/conic/the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down.md`).
+    /// (`work/curve/the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down.md`).
     /// [`super::off_by_a_point`], asked directly, answers off only, never
     /// on, so it leaves the rim unread either way.
     ///
     /// The wall is stored at [`far`] (inside the reach at the default ε,
-    /// past it at 1e-6), and `0.1 m` to each side of the reach.
+    /// past it at 1e-6), and `0.1 m` to each side of the reach. The circle is
+    /// `0.3 m` farther from the wall's stored point than the wall is stored
+    /// down its axis; its radius of `0.5 m` adds under `40 µm` out there.
     #[test]
     fn a_far_walls_own_rim_reads_on_inside_the_reach_and_is_refused_past_it() {
         let reach = geom_core::tolerance::SESSION_BOX_DIAGONAL;
-        let edge = reach - 0.3;
-        assert!(own_rim_lever(edge - 0.1) < reach && own_rim_lever(edge + 0.1) > reach);
-        for far in [far(), edge - 0.1, edge + 0.1] {
-            assert_own_rim_reads(far);
-        }
+        assert_own_rim_reads(reach - 0.4, true);
+        assert_own_rim_reads(reach - 0.2, false);
+        assert_own_rim_reads(far(), far() < reach - 1.0);
     }
 
     /// **The wall's own circle on a tilted wall stored `1e9 m` down its
@@ -6232,6 +6202,34 @@ mod curved_carrier_rows {
         );
     }
 
+    /// **A carrier against a spheroid is unread**, a circle clear of it
+    /// and a line through it both. Red where a kind outside the pose's
+    /// table reads off.
+    #[test]
+    fn a_carrier_against_a_spheroid_is_unread() {
+        let spheroid = geom::Surface::Spheroid {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radii: geom::SpheroidRadii::fixture(1.0, 0.5, geom_core::Tol::witness()),
+        };
+        let circle = geom::Curve3::circle(
+            Point3::new(0.0, 0.0, 5.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let line = geom::Curve3::Line(geom::Line {
+            origin: Point3::new(0.0, 0.0, -2.0),
+            dir: geom_core::UnitVec3::exact_z(),
+        });
+        for (carrier, span) in [(circle, core::f64::consts::TAU), (line, 4.0)] {
+            let read = conic_or_line_on(&carrier, (0.0, span), &spheroid, band());
+            assert!(
+                matches!(read, Ok(Placed::Unread(EdgeInFaceGap::CarrierUnread))),
+                "{carrier:?} against a spheroid: {read:?}"
+            );
+        }
+    }
+
     /// **A conic far from a ring torus reads off** through the pose
     /// ([`geom_brep::curve_face::pose()`]), which reads the ring the torus
     /// holds and decides it nothing further. Red where the conic site
@@ -6270,7 +6268,7 @@ mod curved_carrier_rows {
     #[test]
     fn an_undecided_spiric_reading_escalates() {
         let escalated = |r: &Result<Placed, crate::boolean::BooleanError>| {
-            matches!(r, Err(crate::boolean::BooleanError::Escalated { .. }))
+            matches!(r, Err(crate::boolean::BooleanError::Escalated(..)))
         };
         let b = band();
         let wall = |offset: f64, big: f64, small: f64| geom::Surface::Cylinder {
@@ -6358,14 +6356,16 @@ mod piece_rung_rows {
 
     #[test]
     fn an_unread_piece_refuses_ahead_of_an_earlier_in_band_one() {
-        let in_band = || BooleanError::Escalated {
-            decision: super::BooleanDecision::VertexOnVertex,
-            diag: geom_core::Indeterminate {
-                margin: geom_core::MarginDiag::value(5e-9),
-                band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
-                terminal_sliver: false,
-            },
+        let in_band = || {
+            BooleanError::escalated_on(
+                super::BooleanDecision::VertexOnVertex,
+                geom_core::Indeterminate {
+                    margin: geom_core::MarginDiag::value(5e-9),
+                    band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
+                    predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                    terminal_sliver: false,
+                },
+            )
         };
         let got = pieces_hold(
             [
@@ -6456,10 +6456,7 @@ mod parting_order_rows {
     fn is_escalated(r: &Result<bool, BooleanError>) -> bool {
         matches!(
             r,
-            Err(BooleanError::Escalated {
-                decision: BooleanDecision::PartingOrder,
-                ..
-            })
+            Err(BooleanError::Escalated(asked)) if matches!(asked.decision(), BooleanDecision::PartingOrder)
         )
     }
 

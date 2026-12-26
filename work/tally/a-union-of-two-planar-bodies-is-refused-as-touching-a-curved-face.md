@@ -57,4 +57,4 @@ sentence says "a face". Pinned by
 `crates/sweep/tests/bodies_flush_at_the_size_of_the_box.rs`.
 
 A surface stored farther off than the diagonal is still refused:
-`work/conic/the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down.md`.
+`work/curve/the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down.md`.
