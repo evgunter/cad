@@ -1012,7 +1012,7 @@ fn curvature<T: Decide>(
 /// **A spline span against an analytic face**
 /// ([`Door::SplineComposite`]): in a plane where its cover is
 /// ([`lies_in_plane`]), and otherwise its method's to read, piece by piece.
-fn spline_composite<T: ScalarLanes>(
+fn spline_composite<T: Decide>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     band: Band,
@@ -1021,7 +1021,7 @@ fn spline_composite<T: ScalarLanes>(
         geom::Surface::Plane { frame, .. } => {
             lies_in_plane(span, (frame.origin(), frame.axis()), band)
         }
-        _ => within(span, surface, band).ok().flatten(),
+        _ => None,
     };
     in_plane.map_or(Pose::Isolated(Form(Formed::SplineComposite)), Pose::Lies)
 }

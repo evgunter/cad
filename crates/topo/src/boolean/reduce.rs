@@ -5057,16 +5057,6 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
     let swept = Span::new(curve.carrier(), curve.params());
     let elsewhere = |edge| match &screw {
         Some(AgainstScrew::Columns(known)) => column_is_known((y, face), edge, known, band),
-        // A boundary edge on the swept circle meets it at its own ends alone,
-        // or runs along it between them: its vertices say all of it.
-        Some(AgainstScrew::Boundary) => match (curve.carrier(), y.proven_edge(edge).certified()) {
-            (geom::Curve3::Circle(circle), Some(of)) => {
-                let of = Span::new(of.carrier(), of.params());
-                super::arcs::cylinder_of_rim(x, edge_key)
-                    .is_some_and(|wall| super::arcs::spline_on_circle(&of, circle, wall, band))
-            }
-            _ => false,
-        },
         _ => false,
     };
     match read_boundary(y, face, &swept, &elsewhere, band)? {
@@ -5876,7 +5866,7 @@ fn lying_on<T: Decide + crate::props::AtRestPolicy>(
     // interior question alone decides it.
     let circle = match curve.carrier() {
         c @ geom::Curve3::Circle(k) => Some((c, k)),
-        geom::Curve3::Line(_) | geom::Curve3::Ellipse(_) | geom::Curve3::Nurbs(_) => None,
+        geom::Curve3::Line(_) | geom::Curve3::Ellipse(_) => None,
         _ => return Ok(None),
     };
     let mut placed = [(Placement::Undecided, None); 2];
@@ -5932,22 +5922,6 @@ fn lying_on<T: Decide + crate::props::AtRestPolicy>(
             }
         }
     }
-    if matches!(curve.carrier(), geom::Curve3::Nurbs(_))
-        && let [(_, Some(wu)), (_, Some(wv))] = placed
-    {
-        let (dir, _) = curve.walk_tangents(
-            x.get_half_edge(e.record().he_plus)
-                .ok_or_else(|| lost("an arc on a carrier: its half is lost"))?
-                .start
-                == ends[0].0,
-        );
-        let swept = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
-        if let Some(circle) = circle_along((y, face), (wu, dir), &swept, band)?
-            && arc_chain_reaches(y, wu, wv, dir, &circle, band)?
-        {
-            return Ok(Some(lies(LyingEnds::Paired, true)));
-        }
-    }
     use super::carrier_cross::{BoundaryCrossing, boundary_crossing};
     Ok(
         match boundary_crossing(
@@ -5987,36 +5961,6 @@ fn lying_on<T: Decide + crate::props::AtRestPolicy>(
             }
         },
     )
-}
-
-/// The circle that a spline `span` runs along from the vertex `from` of `y`,
-/// where one arc of `y` that bounds `face` leaves so along `dir`
-/// ([`super::arcs::spline_on_circle`]).
-fn circle_along<T: geom_brep::ScalarLanes>(
-    (y, face): (&Body<T>, FaceKey),
-    (from, dir): (VertexKey, geom_core::Vec3<T>),
-    span: &geom_brep::curve_pair::Span<'_, T>,
-    band: Band,
-) -> Result<Option<geom::Curve3<T>>, BooleanError> {
-    let escalated =
-        |diag| BooleanError::coincidence(Coincide::EdgeOnCurvedFace, DeclarationRead::Moot, diag);
-    let steps = super::arcs::arcs_along(y, from, dir, band).map_err(escalated)?;
-    let [step] = steps[..] else {
-        return Ok(None);
-    };
-    let arc = y.proven_edge(step.edge);
-    let bounds = [arc.record().he_plus, arc.record().he_minus]
-        .into_iter()
-        .any(|h| y.face_of_half_edge(h) == Some(face));
-    let wall = y.proven_face(face).expect_described();
-    Ok(match arc.certified().map(|arc| arc.carrier()) {
-        Some(at @ geom::Curve3::Circle(circle))
-            if bounds && super::arcs::spline_on_circle(span, circle, wall, band) =>
-        {
-            Some(at.clone())
-        }
-        _ => None,
-    })
 }
 
 /// Whether `y` has a chain of circle arcs from `from` to `to`, the
@@ -6933,26 +6877,6 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
         }
         // A crossing the trim does not place keeps the door.
         SpanVerdict::Unsettled if refusal.is_none() => return Err(frontier()),
-        SpanVerdict::LiesOn => {
-            let arc = ArcOnCarrier {
-                x,
-                x_is,
-                edge_key,
-                ends: [(u, pu), (v, pv)].map(|(w, p)| (w, crate::held::Held::in_band(p))),
-                face,
-                side: VertexFaceRead::Curved,
-                band,
-                tol,
-            };
-            return match lying_on(&arc, y, contacts)? {
-                Some(event) if !covered => Ok(event),
-                _ => Err(spline_unsettled(
-                    (x, x_is, edge_key),
-                    face,
-                    geom_brep::roots::Unsettled::Tangency,
-                )?),
-            };
-        }
         _ => {}
     }
     let side = if covered {

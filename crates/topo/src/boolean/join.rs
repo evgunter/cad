@@ -2601,8 +2601,7 @@ fn locus_at_site<T: Decide>(
 }
 
 /// The edge a germ runs along, A's first where it runs along an edge
-/// of both solids, save that a circle speaks for the spline that runs on it
-/// ([`along_edge_conic`]).
+/// of both solids ([`along_edge_conic`]).
 struct AlongEdge<T: geom_core::Real> {
     /// The solid the edge is an edge of.
     on: Operand,
@@ -2626,18 +2625,7 @@ fn along_edge_conic<T: Decide>(
     germ: &HalfGerm<T>,
 ) -> Result<Option<AlongEdge<T>>, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
-    let is = |body: &Body<T>, edge, kind: fn(&geom::Curve3<T>) -> bool| {
-        body.edge(edge)
-            .and_then(crate::live::EdgeView::certified)
-            .is_some_and(|c| kind(c.carrier()))
-    };
     let (on, body, edge) = match (germ.a_locus, germ.b_locus) {
-        (super::Locus::OnEdge(ea), super::Locus::OnEdge(eb))
-            if is(a, ea, |c| matches!(c, geom::Curve3::Nurbs(_)))
-                && is(b, eb, |c| matches!(c, geom::Curve3::Circle(_))) =>
-        {
-            (Operand::B, b, eb)
-        }
         (super::Locus::OnEdge(e), _) => (Operand::A, a, e),
         (_, super::Locus::OnEdge(e)) => (Operand::B, b, e),
         _ => return Ok(None),

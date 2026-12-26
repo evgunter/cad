@@ -2188,13 +2188,12 @@ pub(super) enum Placed {
 /// says it lies there along no piece: it reads off only where the
 /// curve × face table's composite door reads every piece of its span
 /// clear of an analytic surface or crossing it at isolated points
-/// ([`spline_crosses`]), as a spline ending on a plane is, and on where the
-/// pose reads the whole of it on the surface. A spiric lies
+/// ([`spline_crosses`]), as a spline ending on a plane is. A spiric lies
 /// along no piece of a sphere, a cylinder or a cone by degree, and on a ring torus lies along a piece
 /// only where along all of it; either way it reads off where a point of
 /// its span reads off ([`spiric_on_curved`]). A spline neither certified
-/// off, nor crossed at isolated points, nor on it whole (touching
-/// it, or on it along a part) is unread ([`EdgeInFaceGap::CarrierUnread`]); nothing reads a
+/// off nor crossed at isolated points (on its own surface, or touching
+/// it) is unread ([`EdgeInFaceGap::CarrierUnread`]); nothing reads a
 /// spiric on a curved surface. Any carrier against a spline face reads
 /// off where the curve × face table's spline-face arm meets it with the
 /// chart at isolated transverse points only ([`chart_crosses`]), and is
@@ -2265,14 +2264,8 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
         (geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_), _)
             if surface.spline_chart().is_none() =>
         {
-            let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
             Ok(if spline_crosses(carrier, (t0, t1), surface, band) {
                 Placed::Off
-            } else if let (geom::Curve3::Nurbs(_), Ok(geom_brep::curve_face::Pose::Lies(margin))) = (
-                carrier,
-                geom_brep::curve_face::pose(&span, surface, band),
-            ) {
-                Placed::On(margin)
             } else {
                 Placed::Unread(EdgeInFaceGap::CarrierUnread)
             })
