@@ -76,3 +76,15 @@ tree in the table was built. The walk asks 1,988 faces for two walks and
 A blocker of `work/sect/a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build.md` (P1), which is parked on it: 17 % of the main thread's instructions
 of ball ∪ rod once PRs 9957 and 9707 are in (that row's 2026-12-23
 section). (SECT orchestrator)
+
+## 2026-12-24: this row's levers are the narrow rung's only ones (SSIARITH lane)
+
+`a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube`
+found nothing of the tube's walk that the narrow rung's walk could
+reuse. The two walks share no box. What would cut the narrow proof
+without changing its claim is this row's. In ball ∪ rod at the default ε
+(main `3c43114fe1`, callgrind), the narrow proof is 3.98 × 10⁹. Of that,
+the narrowing of each isolated root (`one_arc::narrowed`) is 0.44 and the
+folds' narrowings 0.15, which together are 15 %. The cylinder's form
+(`Radial::over`) is 1.00, or 25 %. The whole op is 35.39 × 10⁹, and
+`one_arc_r3` over all four walks is 6.21 of it.
