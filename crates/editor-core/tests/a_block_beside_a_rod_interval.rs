@@ -35,7 +35,7 @@ fn joined() -> ProfileDoc {
     let rod = revolved(
         &mut r,
         vec![
-            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::Start(len2([0.0, 0.0])),
             line([1.0, 0.5]),
             line([1.0, 2.5]),
             line([0.0, 3.0]),

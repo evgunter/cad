@@ -11415,6 +11415,8 @@ mod spline_face_rows {
             let round = CylFrame::canonical(1.0);
             let near = cyl_wall_sheet(&mut y, round, (0.0, 1.0), (0.0, 1.0), tol);
             cyl_wall_sheet(&mut y, round, (from, 2.0), (0.5, 1.5), tol);
+            let outward = geom_brep::FaceSense::ALONG;
+            crate::test_support_fixtures::set_sheet_sense(&mut y, near, outward, tol);
             let (p, q) = (at(from), at(1.0 + past));
             let along = (q - p).normalize();
             let end = p + along;
