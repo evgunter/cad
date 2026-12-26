@@ -141,6 +141,8 @@ mod cusp_round_trip;
 mod each_length_is_read_in_its_own_contexts_unit;
 #[path = "each_part_is_read_at_its_own_uncertainty.rs"]
 mod each_part_is_read_at_its_own_uncertainty;
+#[path = "every_cell_says_what_it_is_of_the_file.rs"]
+mod every_cell_says_what_it_is_of_the_file;
 #[path = "freecad.rs"]
 mod freecad;
 #[path = "halfcap_pole.rs"]

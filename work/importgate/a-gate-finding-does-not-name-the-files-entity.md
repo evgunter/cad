@@ -17,16 +17,15 @@ finding of the import's gate at the file's door, and names the
 names `FaceKey`s, `EdgeKey`s and the like, in its `Debug`; the file's reader is
 told that a face is inside-out, and not which `ADVANCED_FACE`.
 
-No map from a key of the gated body to a record exists. `assemble_solid`
-(`crates/step-import/src/assemble.rs`) returns the faces it built by record,
-and that map is dropped in `build_one_shell`, before the import joins edges
-and merges faces. A void's shell is grafted into its solid, and each instance
-into the assembled body, under fresh keys, and `topo::graft_disjoint` returns
-the solid's key alone. No map is kept for edges or vertices.
+The map exists, and the refusal does not read it. `SolidOrigins`
+(`crates/step-import/src/origin.rs`) says what each face, edge and vertex
+of one solid's body is of the file, by key, from the solid's assembly on:
+through the merge and the join, a void's graft, and each instance's graft
+into the assembled body. A finding on a placed copy is read under that
+copy's instance (`PlacedInstance`).
 
 ## Repair shape
 
-Carry `FaceKey -> record` (and `EdgeKey -> record`) from the assembly through
-the join, the merge (a merged face has several records) and the graft, which
-would have to return its key correspondence. `TierInvalid` then carries the
-records of each finding, and its text names them.
+Give the gate's two callers in `crates/step-import/src/lib.rs` the table
+of the body that they gate. `TierInvalid` then carries the records of each
+finding, and its text names them.

@@ -2,12 +2,11 @@
 id: a-document-cannot-hold-an-imported-body
 kind: issue
 title: A document cannot hold an imported body, so no verb reaches one from a document or from Python
-status: parked
+status: open
 opened: 2026-12-24
 priority: P1
 cost: H
 refs: [step-import-discards-the-entity-ids-that-are-its-identity-channel]
-blocked_on: [an-imported-cell-does-not-say-which-entity-of-the-file-states-it]
 ---
 
 Found by the review of PR 10322 (a draft as a document node).
@@ -55,8 +54,8 @@ selections.
 
 1. `step-import` answers, for every cell of the finished body, the entity
    that states it, the entities that it merged, or the face it was made
-   for (names README, NS4: no cell goes unnamed). `assemble_solid` holds a
-   map from faces already.
+   for (names README, NS4: no cell goes unnamed). Done:
+   `step_import::CellOrigins`, and `SolidCopy` for the copy it is under.
 2. The node: insert, evaluate, save, load, replay, and names. Its value
    carries the import's report, and its touches as coincidences, which
    closes `step-import-anchor-rows-are-recorded-and-not-linted` (COINCIDE).
@@ -78,8 +77,7 @@ faces can be selected, one verb is run on it, and it saves, loads and
 replays.
 
 **Tier of the node: dual**, letter H. It adds a node, a saved form and a
-kind of name, which are hard to change once documents hold them. Step 1 of
-the first unit is its own row (`blocked_on`), reviewed singly.
+kind of name, which are hard to change once documents hold them.
 
 - 2026-12-26 — **What a scene does without it**, from the tour's
   `bearingplate` stop (`demos/tour/src/bearingplate.rs`), which fits a plate

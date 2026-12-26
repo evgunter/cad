@@ -695,7 +695,10 @@ pub use step_export::{StepExportError, StepOptions, step_string, write_step};
 // `NormalizationKind` and the `FaceCensus` pair it maps between),
 // `CurvePromotion` the analytic carrier a NURBS one certified as (its
 // `PromotedCurveKind`), read off that ledger, and `PlacedInstance` the
-// A7 assembly record.
+// A7 assembly record, with the `HeldBy` rows that say which assemblies
+// hold it. `CellOrigins`, what each cell of the body is of the file, is
+// read by arena key, so no Python door reads it, and its vocabulary is
+// reached at `pncad::step_import` as the `Wireframe` arm's is.
 // `SnapRelation` is `NormalizationKind::Snapped`'s discriminant: which
 // catalogue construction moved a surface.
 // `PromotedKind` was already here as the refusal's discriminant and
@@ -722,7 +725,7 @@ pub use step_export::{StepExportError, StepOptions, step_string, write_step};
 // this ε, reading it raises the measurement refusal with the
 // bracket the measurement held (`ImportReport.enclosure`).
 pub use step_import::{
-    CurvePromotion, FaceCensus, ImportOptions, NormalizationKind, PlacedInstance,
+    CurvePromotion, FaceCensus, HeldBy, ImportOptions, NormalizationKind, PlacedInstance,
     PromotedCurveKind, PromotedKind, SingularityFound, SnapRelation, StepImport, StepImportError,
     StructureNormalization, import_step,
 };

@@ -2,11 +2,12 @@
 id: an-imported-cell-does-not-say-which-entity-of-the-file-states-it
 kind: unit
 title: An imported body's cells do not say which entity of the file states them
-status: dispatched
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: M
 branch: export/import-cell-origins
+closed: 2026-12-26
 ---
 
 
@@ -26,3 +27,16 @@ the same table.
 
 **Tier: single, full.** Whether the table is right for a cell that healing
 moved, joined or split takes more than reading.
+
+## Closed
+
+2026-12-26, branch `export/import-cell-origins`. `StepImport::Solid` holds
+`origins`, a `CellOrigins` (`crates/step-import/src/origin.rs`) that
+answers for each live cell of the body and for no other key; an import
+whose cells are not all answered refuses. An answer names entities, knots
+by their place in the file's list, and other answers, and never a float, an
+arena key or a mint's number.
+
+One occurrence id does not name a copy of a part: a sub-assembly that is
+placed twice holds one occurrence of its part. `PlacedInstance::within`
+states the placements above it, so an answer is scoped by its instance.
