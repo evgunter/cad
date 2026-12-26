@@ -2,11 +2,13 @@
 id: three-hooks-open-the-placement-editor-after-an-op
 kind: issue
 title: Three hooks open the placement editor after an op: Tools::answered, held_target and datum_made
-status: dispatched
+status: closed
 opened: 2026-11-23
 priority: P4
 cost: C
 branch: embedsmooth/quick-smallrefusals
+closed: 2026-12-26
+pr: 11475
 ---
 
 Three `Tools` hooks open or settle the placement editor after the
