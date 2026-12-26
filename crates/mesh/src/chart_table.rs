@@ -33,9 +33,9 @@
 //!
 //! A row carries the face's own window where a chart's steps read one: a
 //! cone's largest radius, a sphere's latitude nearest the equator, and a
-//! spheroid's latitudes nearest and farthest from it ([`ChartRow::of`]). The torus's steps read no window
-//! (`sizing::torus_grid_steps` says why), and the cylinder's and the
-//! spline's need none.
+//! spheroid's latitudes nearest and farthest from it ([`ChartRow::of`]).
+//! The torus's steps read no window (`sizing::torus_grid_steps` says
+//! why), and the cylinder's and the spline's need none.
 //!
 //! # Singular points and the rows they are
 //!
@@ -101,9 +101,9 @@ pub(crate) struct AnalyticRow<'a> {
     /// largest radius, a sphere or spheroid face's latitude cosine nearest
     /// the equator; unread on every other chart ([`Self::kind`]).
     window: f64,
-    /// A spheroid face's latitude cosine farthest from the equator, unread
+    /// A spheroid face's least latitude cosine, unread
     /// on every other chart.
-    far: f64,
+    narrowest: f64,
     singular: Vec<SingularPoint>,
 }
 
@@ -122,7 +122,7 @@ pub(crate) enum Analytic {
     /// nearest the equator.
     Sphere { radius: f64, widest: f64 },
     /// A spheroid: `v` the parametric latitude, with the cosines of the
-    /// face's latitudes nearest the equator and farthest from it.
+    /// face's widest and narrowest latitudes.
     Spheroid {
         radii: geom::SpheroidRadii<f64>,
         latitudes: (f64, f64),
@@ -282,10 +282,11 @@ impl<'a> AnalyticRow<'a> {
                 });
             }
             Surface::Spheroid { frame, radii } => {
-                let (near, far) = crate::sizing::spheroid_face_latitudes(body, fk, frame, radii)?;
+                let (widest, narrowest) =
+                    crate::sizing::spheroid_face_latitudes(body, fk, frame, radii)?;
                 return Ok(Self {
-                    far,
-                    ..Self::new(surface, near)?
+                    narrowest,
+                    ..Self::new(surface, widest)?
                 });
             }
             Surface::Cone { slope, .. } => crate::sizing::cone_face_rho_max(body, fk, slope)?,
@@ -305,8 +306,9 @@ impl<'a> AnalyticRow<'a> {
     ///
     /// # Errors
     ///
-    /// [`TessellateError::MissingEntity`] for a plane or a spline surface, which have no analytic row, so [`Self::kind`] and
-    /// [`Self::cert`] meet only the kinds with one.
+    /// [`TessellateError::MissingEntity`] for a plane or a spline surface,
+    /// which have no analytic row, so [`Self::kind`] and [`Self::cert`]
+    /// meet only the kinds with one.
     pub(crate) fn new(surface: &'a Surface<f64>, window: f64) -> Result<Self, TessellateError> {
         if matches!(
             surface,
@@ -337,7 +339,7 @@ impl<'a> AnalyticRow<'a> {
         Ok(Self {
             surface,
             window,
-            far: 0.0,
+            narrowest: 0.0,
             singular,
         })
     }
@@ -359,7 +361,7 @@ impl<'a> AnalyticRow<'a> {
             },
             Surface::Spheroid { radii, .. } => Analytic::Spheroid {
                 radii,
-                latitudes: (self.window, self.far),
+                latitudes: (self.window, self.narrowest),
             },
             Surface::Torus { ring, .. } => {
                 let major_radius = ring.major_radius();
@@ -722,8 +724,9 @@ impl<'a> AnalyticRow<'a> {
 
     /// **Whether the surface has an outward normal at its chart's singular
     /// points**, one fact for every singular point of a chart: a sphere's
-    /// and a spheroid's poles have one; a cone's apex and a spindle sheet's apexes, where
-    /// the implicit form's gradient vanishes, do not.
+    /// and a spheroid's poles have one; a cone's apex and a spindle
+    /// sheet's apexes, where the implicit form's gradient vanishes, do
+    /// not.
     pub(crate) fn normal_at_singular_points(&self) -> bool {
         matches!(
             self.surface,
@@ -764,8 +767,8 @@ impl<'a> AnalyticRow<'a> {
     /// of the chart can join them into a triangle of zero area. In the
     /// development the apex is one point and the ruling a ray from it,
     /// so the triangulation never can (`crate::trimmed`, "The
-    /// development"). The sphere's and the spheroid's meridians are arcs, the cylinder has
-    /// no singular point, and the torus and spindle are not developable:
+    /// development"). The sphere's and the spheroid's meridians are arcs, the
+    /// cylinder has no singular point, and the torus and spindle are not developable:
     /// none of them, nor the spline row, answers.
     pub(crate) fn development(&self) -> Option<f64> {
         match self.kind() {

@@ -13,8 +13,9 @@
 //! - a **target** — the metres of deviation a schedule aims at. It is
 //!   δ itself ([`SizingTols::delta`]), spent through the lane's own
 //!   worst-triangle theorem (`crates/mesh/README.md` `[mesh.sizing]`).
-//!   The edge chords, the cylinder, cone, sphere, spheroid and torus lanes take
-//!   the coarsest step whose worst admissible triangle lands at δ. The
+//!   The edge chords, the cylinder, cone, sphere, spheroid and torus
+//!   lanes take the coarsest step whose worst admissible triangle lands
+//!   at δ. The
 //!   NURBS lane spends its `nurbs_cert::LATTICE_SHARE` of δ on its
 //!   lattice (its sliver lands at δ, its lattice cells at an eighth of
 //!   it). The chart lane's analytic arms size at δ from their charts'

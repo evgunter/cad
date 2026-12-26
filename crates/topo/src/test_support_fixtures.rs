@@ -2481,9 +2481,6 @@ pub fn restate_geometry<T: Real>(body: &mut Body<T>, map: impl Fn(Stored, T) -> 
 /// On a curve or a surface that is none of these.
 #[cfg(feature = "test-support")]
 #[allow(clippy::panic)] // a fixture's own misuse
-// pcurve-posture: Neither — a test-support door that restates the stored points, carriers and
-// surfaces; a sphere's rows are its spheroid's, and a plane's may be stale
-// tier1: survives — a datum write that moves no cell, as `restate_geometry`'s
 pub fn stretched_along(
     body: &Body<f64>,
     (o, k): (Point3<f64>, Vec3<f64>),
