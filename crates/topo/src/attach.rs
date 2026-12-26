@@ -1238,7 +1238,7 @@ impl<T: Decide> Body<T> {
     // first be derived. On a face the halves are on whose only gaps a null edge holds open, every
     // loop no other null edge holds open is re-minted before the door mutates, and on one no null
     // edge is left on, every loop is. A HALF-MINTED face keeps the rows it stores, for the pass
-    // to re-certify, and on a spline chart, which no description mints, the halves lose theirs
+    // to re-certify, and on a spline chart, which no description mints, a certified edge's halves lose theirs
     // tier1: survives — a setter declaring the tier-1 postcondition: declares the tier-1
     // postcondition directly (a curve swap can orphan a key), on `set_face_surface`'s terms
     pub(crate) fn set_edge_curve(
@@ -1614,8 +1614,8 @@ impl<T: Decide> Body<T> {
     /// The mutation half of every door that is handed an existing edge's
     /// curve ([`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve),
     /// [`Body::kev_describing`](crate::construction::Construct::kev_describing)'s re-described members):
-    /// [`Body::replace_edge_curve`], and the edge's halves on a spline
-    /// face lose their rows, which state the curve the edge leaves and
+    /// [`Body::replace_edge_curve`], and a certified edge's halves on a
+    /// spline face lose their rows, which state the curve the edge leaves and
     /// which no description derives there ([`Body::description_remints`]).
     /// The finish completes them, or refuses by type.
     ///
@@ -1628,10 +1628,13 @@ impl<T: Decide> Body<T> {
         edge: EdgeKey,
         certified: EdgeCurve<T>,
     ) -> CurveKey {
-        let data = proven(&self.edges, edge, EntityId::Edge);
-        let stale: Vec<HalfEdgeKey> = [data.he_plus, data.he_minus]
+        let view = self.proven_edge(edge);
+        let null = view.curve().has_no_carrier();
+        let stale: Vec<HalfEdgeKey> = [view.record().he_plus, view.record().he_minus]
             .into_iter()
-            .filter(|&he| self.face_on_spline_chart(crate::pcurves::half_edge_face(self, he).key()))
+            .filter(|&he| {
+                !null && self.face_on_spline_chart(crate::pcurves::half_edge_face(self, he).key())
+            })
             .collect();
         self.drop_rows(stale);
         self.replace_edge_curve(edge, certified)
