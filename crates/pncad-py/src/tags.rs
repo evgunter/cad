@@ -2164,7 +2164,6 @@ pub fn naming_error_tag(err: &NamingError) -> &'static str {
         // The PRECISION-LIMIT arms: a lever the model holds, neither a
         // kernel bug nor a missing rule.
         NamingError::WayInZeroBand { shape, .. } => way_shape_tag(shape),
-        NamingError::JoinedPieceOffRoot { .. } => "joined_piece_off_root",
         NamingError::BandVerdictsDisagree { shape, .. } => disagree_shape_tag(shape),
         NamingError::Band(e) => band_error_tag(e),
         NamingError::Escalated { .. } => "escalated",
