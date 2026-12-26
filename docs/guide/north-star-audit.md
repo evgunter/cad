@@ -8,7 +8,7 @@ The demo tour is the measure of the Python bindings (Ev, 2026-08-09, in
 > named gap, not a private exception.
 
 **Result: 52 of the 57 tour stops are authorable through Python today**
-— 41 outright, and 11 more only with a caveat the row states. 5 are
+— 42 outright, and 10 more only with a caveat the row states. 5 are
 blocked, each by a missing door.
 
 What Python offers is listed in `crates/pncad-py/pncad.pyi`.
@@ -42,7 +42,7 @@ There is one row for each stop of the tour, in the tour's order.
 | 15 | `klein` | **YES** | — | — |
 | 16 | `tiltedcut` | **YES** | — | — |
 | 17 | `bossplate` | **YES** | — | — |
-| 18 | `snowman` | YES\* | — | the waist is picked by where it lies. No selector says "between two different surfaces" (`work/refs/adjacent-kinds-cannot-tell-a-crease-from-a-co-surface-seam.md`) |
+| 18 | `snowman` | **YES** | — | — |
 | 19 | `lofts` | YES\* | — | no Python test builds the third loft, `twisted_loft`. The scene also reads back its lofts' parameters (`loft_parameters`), which Python cannot |
 | 20 | `s_duct` | **YES** | — | — |
 | 21 | `twisted_duct` | NO | G2 | the spine is a twisted cubic |
