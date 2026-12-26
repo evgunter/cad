@@ -1945,7 +1945,7 @@ fn unanimous_rim_side<T: Decide, L: RimLevel<T>>(
     // kept, and refuses only where no other rim decides; a degenerate
     // face stops the read.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let climbed = climb_agreeing(
+    let climbed = climb_agreeing::<T, _, _, _>(
         &b.rims,
         |rim| match rim_side(rim, lo, hi, b.arms, band) {
             Ok(s) => Rung::Answers(Ok(s)),
@@ -10049,5 +10049,73 @@ mod pole_side_rows {
 
     fn pick_start(k: i32) -> f64 {
         [0.0, PI / 4.0, 1.0][usize::try_from(k / 2 % 3).unwrap()]
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod rim_member_rows {
+    use super::{LengthLevel, LinearBoundary, Rim, RimArms, unanimous_rim_side};
+    use geom_core::test_support::members::{Draw, Off, Tally, off, trial};
+    use geom_core::{Band, Decide, NonzeroSign, Tol};
+
+    /// Two rims at a face's two levels, the upper about the band from the
+    /// lower, each run either way.
+    fn read<T: Decide>(p: T, ups: [bool; 2], level: Off, near: f64) -> Option<String> {
+        let at = off(p, level);
+        let edges = [T::zero(), at + T::from_f64(near)];
+        let rims = [T::zero(), at]
+            .into_iter()
+            .zip(ups)
+            .map(|(level, up)| Rim {
+                d_u_sign: if up {
+                    NonzeroSign::Positive
+                } else {
+                    NonzeroSign::Negative
+                },
+                dt: super::Extent::between(T::zero(), T::one()),
+                level: LengthLevel(level),
+            })
+            .collect();
+        let b = LinearBoundary {
+            rims,
+            levels: edges.into_iter().chain([at]).map(LengthLevel).collect(),
+            arms: RimArms::lengths(T::one()),
+            sides: Vec::new(),
+        };
+        let band = Band::linear(Tol::witness()).unwrap();
+        let ends = super::RimLevel::extremes(&b.levels).ok()?;
+        unanimous_rim_side(&b, ends, band)
+            .ok()
+            .map(|side| format!("{side:?}"))
+    }
+
+    /// **A box whose rims answer holds no member that answers otherwise or
+    /// refuses**, as one did while a rim undecided at some members alone was
+    /// passed over ([`geom_core::ladder::climb_agreeing`]).
+    #[test]
+    fn rims_read_over_a_box_are_read_so_at_every_member() {
+        let eps = Tol::witness().eps();
+        let mut draw = Draw(0x1050_9001);
+        let mut tally = Tally::default();
+        for _ in 0..20_000 {
+            let ups = [(); 2].map(|()| draw.pick(&[true, false]));
+            let level = (
+                0.0,
+                draw.pick(&[0.5, 5.0, 9.0, 9.9, 10.1, 11.0, 30.0]) * eps,
+                draw.pick(&[0.0, 1.0]),
+            );
+            let near = draw.pick(&[0.0, 0.5, 0.9]) * eps;
+            let half = draw.pick(&[0.05, 0.3, 1.0, 4.0]) * eps;
+            trial(
+                &mut tally,
+                (half, Tol::witness()),
+                |p| read(p, ups, level, near),
+                |p| read(p, ups, level, near),
+                || format!("{ups:?} {level:?} {near:e} ±{half:e}"),
+            );
+        }
+        eprintln!("unanimous rims: {tally:?}");
+        tally.answers_alike("unanimous_rim_side", 1000);
     }
 }

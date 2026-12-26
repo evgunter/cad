@@ -62,7 +62,7 @@ crates/geom/src/cover.rs 1
 crates/geom/src/curves.rs 2
 crates/geom/src/curves/conic.rs 3
 crates/geom/src/curves/nurbs.rs 1
-crates/geom/src/curves/on_carrier.rs 4
+crates/geom/src/curves/on_carrier.rs 5
 crates/geom/src/curves/one_foot.rs 4
 crates/geom/src/frame.rs 1
 crates/geom/src/lib.rs 1
@@ -126,7 +126,7 @@ crates/topo/src/separating.rs 3
 crates/topo/src/solid_contain.rs 3
 crates/topo/src/spline_stops.rs 2
 crates/topo/src/splitting/section.rs 1
-crates/topo/src/stands.rs 1
+crates/topo/src/stands.rs 2
 crates/topo/src/test_support_fixtures.rs 1
 crates/topo/src/touch_arc.rs 1
 crates/topo/src/validate.rs 2

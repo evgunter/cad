@@ -2,10 +2,13 @@
 id: a-curved-face-pair-proved-apart-leaves-its-world-gap-undecided-on-the-record
 kind: issue
 title: A curved face pair that the backstop proves apart leaves its gap along the world's axes undecided on the record
-status: open
+status: closed
 opened: 2026-12-25
 priority: P2
 cost: E
+closed: 2026-12-25
+branch: boxfinish/a-curved-pair-proved-apart-leaves-nothing
+pr: 11233
 ---
 
 
