@@ -195,7 +195,8 @@ fn edge<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
         .expect("the edge")
 }
 
-/// Edge `e` on `carrier`, as its two faces' intersection.
+/// Edge `e` on `carrier`, as its two faces' intersection, or, between two
+/// nets, as a line of the first's.
 // bounds: at-rest — the validator the rows read, at its own bound
 fn carry<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     body: &mut Body<T>,
@@ -205,11 +206,20 @@ fn carry<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
 ) {
     let (f, g) = crate::readback::edge_sides(body, e).unwrap().faces();
     let surface = |f| body.get_face(f).unwrap().surface;
-    let spec = EdgeCurveSpec {
-        description: EdgeDescriptionSpec::Intersection {
+    let on_net = |f| {
+        let on = body.face(f).unwrap().surface().unwrap();
+        on.spline_chart().is_some()
+    };
+    let description = if on_net(f) && on_net(g) {
+        EdgeDescriptionSpec::chart(surface(f))
+    } else {
+        EdgeDescriptionSpec::Intersection {
             pair: SurfacePair::new(surface(f), surface(g)),
             selector: CurveSelector::Witness(carrier.eval((t0 + t1) * n(0.5))),
-        },
+        }
+    };
+    let spec = EdgeCurveSpec {
+        description,
         carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
@@ -678,9 +688,16 @@ fn two_solids_on(nets: usize) {
             let pair = (crate::Cell::Edge(first), crate::Cell::Edge(second));
             let record = crate::test_support::records(&body, [pair]);
             let said = confirm_only(&body, &record, band, f64::region_lane()).refused;
-            let right = match said[..] {
+            let unread =
+                |why: &TouchUnread| matches!(why, TouchUnread::Curved(CurvedUnread::Unreadable));
+            let right = match &said[..] {
                 [] => rests,
                 [ValidationError::CoincidentWedgesOverlap { .. }] => !rests,
+                // The sheets touch at the points read, and the proof that
+                // they do all along reads no fitted image.
+                [ValidationError::CoincidentWedgesOverlapUndecided { why, .. }] => {
+                    rests && nets > 0 && unread(why)
+                }
                 _ => false,
             };
             if !right {
