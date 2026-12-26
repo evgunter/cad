@@ -500,7 +500,7 @@ fn an_edges_stand_bounds_its_farthest_point() {
         };
         let moved = [0.0, 1e-12, 1e-9, 1e-6, 1e-3, 0.1][rng.below(6)] * small;
         let (u, v) = (rng.range(-PI, PI), rng.range(-1.0, 1.0));
-        let radial = frame.radial(u);
+        let radial = frame.radial(u).get();
         let kind = rng.below(if ring { 4 } else { 2 });
         let edge = if kind == 3 {
             // The oval's own torus, moved off the surface.
