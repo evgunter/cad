@@ -6870,15 +6870,33 @@ mod tests {
     fn an_ask_past_the_rings_work_is_open_in_either_order() {
         for first_past in [false, true] {
             at_the_drives_dials(|| {
-                for past in [first_past, !first_past, true] {
+                for (at, past) in [first_past, !first_past, true].into_iter().enumerate() {
                     let n = if past { 18 } else { 17 };
                     let (proved, work) = asked(dear_two_ways(n, n / 2));
                     assert_eq!(work > RING_WORK, past, "the power {n}: {work}");
                     assert_eq!(proved, !past, "the power {n}");
-                    // It stops at the coefficient that passes the bound, and
-                    // not at the end of the product that holds it.
-                    assert!(work < RING_WORK + 1_000, "the power {n}: {work}");
+                    // Where all of it is to be built, it stops at the
+                    // coefficient that passes the bound, and not at the end
+                    // of the product that holds it.
+                    if at == 0 {
+                        assert!(work < RING_WORK + 1_000, "the power {n}: {work}");
+                    }
                 }
+            });
+        }
+    }
+
+    /// **What an ask past [`RING_WORK`] left half done answers no other**:
+    /// each half of a margin past it is proved after it, whichever half it
+    /// stopped in. Red with the node that it stopped in kept.
+    #[test]
+    fn a_node_that_an_ask_gave_up_in_is_built_again() {
+        for flip in [false, true] {
+            at_the_drives_dials(|| {
+                let (a, b) = (dear_two_ways(15, 7), dear_two_ways(17, 8));
+                let both = if flip { a + b } else { b + a };
+                assert!(!asked(both).0, "past the bound together");
+                assert_eq!([a, b].map(|m| asked(m).0), [true; 2]);
             });
         }
     }
