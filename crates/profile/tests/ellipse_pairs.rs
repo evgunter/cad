@@ -915,6 +915,51 @@ fn a_crossing_past_a_corner_off_its_arc_does_not_validate() {
     }
 }
 
+/// **A corner known to a box hides no crossing that every point of the box
+/// has.** The leg of [`from_a_corner_off`], back over the ellipse's arc from
+/// a corner outside it that is a box a last digit wide. Each point of the box
+/// crosses the arc far past the corner's band, so the loop never validates,
+/// though it may be left undecided.
+#[test]
+fn a_boxed_corner_hides_no_crossing_past_it() {
+    let eps = Tol::witness().eps();
+    let exact = <Interval as geom_core::Real>::from_f64;
+    let host = bow(false);
+    let on = at(host, 0.7);
+    let (sin, cos) = 0.7_f64.sin_cos();
+    let out = Vec2::new(host.semi_v * cos, host.semi_u * sin).normalize();
+    let mut hidden = Vec::new();
+    for off in [0.5, 0.9] {
+        // The crossing stands `off / turn` zeros from the corner.
+        for turn in [30.0, 100.0, 300.0].map(|k| k * eps.sqrt()) {
+            if off / turn < 15.0 {
+                continue;
+            }
+            let on_the_arc = from_a_corner_off(false, Leg::Line, 0.0, -turn, turn);
+            let lp = stated::<Interval>(&on_the_arc);
+            let mut table: Vec<_> = lp
+                .vertices()
+                .iter()
+                .copied()
+                .zip(lp.segments().iter().copied())
+                .collect();
+            let along = exact(off * eps);
+            table[1].0 = Point2::new(
+                exact(on.x) + along * exact(out.x),
+                exact(on.y) + along * exact(out.y),
+            );
+            let plane = SketchPlane::<Interval>::xy();
+            if Profile::new(plane, vec![RawLoop::new(table)])
+                .validate(Tol::witness())
+                .is_ok()
+            {
+                hidden.push((off, turn));
+            }
+        }
+    }
+    assert!(hidden.is_empty(), "off by, turned by: {hidden:?}");
+}
+
 /// **A leg that leaves its corner tangent to the arc touches it there,
 /// though the corner stands off the arc**: from up to ε inside, it is never
 /// farther in than the corner, so where it comes out is no crossing, however
