@@ -149,3 +149,7 @@ PR 11541, correction: the entry above said the fixes were read at a26d32f538, bu
 PR 10651: fixes frozen at 4f54eab5d0, 14:46Z. Second reading sent to j4 (R1, whose MAJORs were two), 14:46Z; it may read s9's report.
 
 PR 10651: j4's second reading reported 15:16Z, f1f0d36529, NOT-MERGEABLE-AS-IS 1/4/5 (a corner over a box hides a crossing). Fixes sent 15:17Z.
+
+PR 10651: M1's fix read by the orchestrator at c91d3edd81, accepted, 17:55Z; j4 rereads M1 alone (report-3).
+
+PR 10788: b5's second reading reported 17:48Z, caf7e31c47, APPROVE-WITH-FIXES 0/2/5. Fixes sent 17:50Z; the orchestrator reads them.
