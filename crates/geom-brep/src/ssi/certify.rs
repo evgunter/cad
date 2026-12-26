@@ -9746,7 +9746,10 @@ mod limb_one_rows {
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Band, Decide, Interval, Point3, Real, Tol, Vec3};
 
-    use super::{Refused, RefusedResidual, SsiError, SsiLimb, analytic_limbs};
+    use super::{
+        CHART_HULL, Hull, Refused, RefusedResidual, SectionLimbRead, SsiError, SsiLimb, Subdivided,
+        analytic_limbs, hull_limb,
+    };
     use crate::pcurve_cache::Limb2Locus;
     use crate::within_band::BandReading;
 
@@ -9849,6 +9852,139 @@ mod limb_one_rows {
         );
         near_passes_far_refuses!(f64, "f64");
         near_passes_far_refuses!(Interval, "Interval");
+    }
+
+    /// What a floor in the band's gap must refuse as, `at` metres off: the
+    /// escalation of `limb`'s own reading, recorded once and kept for the
+    /// refinement as one in band.
+    fn assert_refuses_in_gap<R: core::fmt::Debug>(
+        what: &str,
+        (limb, predicate): (SsiLimb, SectionLimbRead),
+        (got, at, off): (Result<R, SsiError>, &Refused, f64),
+        recorded: &geom_core::k_stats::Recorded,
+    ) {
+        let Err(SsiError::CertificateEscalated { limb: said, cause }) = got else {
+            panic!("{what}: not the floor's escalation: {got:?}");
+        };
+        assert_eq!(
+            (said, cause.predicate),
+            (limb, predicate.erased()),
+            "{what}"
+        );
+        assert!(cause.in_band() && !cause.may_be_zero(), "{what}: {cause:?}");
+        let (lo, hi) = match cause.margin.diagnostic_f64_for_error_text() {
+            geom_core::ErrorTextReading::Value(at) => (at, at),
+            geom_core::ErrorTextReading::Enclosure { lo, hi } => (lo, hi),
+            geom_core::ErrorTextReading::Invalid => (f64::NAN, f64::NAN),
+        };
+        assert!(
+            lo > 0.99 * off && hi <= 1.000_001 * off,
+            "{what}: [{lo:e}, {hi:e}] reads {off:e}"
+        );
+        assert!(
+            at.refusal
+                .is_some_and(|r| r.limb == limb && matches!(r.residual, RefusedResidual::InBand)),
+            "{what}: {:?}",
+            at.refusal
+        );
+        assert!(!at.spans.is_empty(), "{what}: located");
+        let open: Vec<_> = (recorded.escalations.iter().map(|e| e.predicate())).collect();
+        assert_eq!(open, [predicate.erased()], "{what}: recorded once");
+    }
+
+    /// **A floor past ε that shows no miss refuses on itself, at each of the
+    /// search's three floors**: a station of limb 1, a break of limb 2 against
+    /// an analytic operand, and a break of a chart's hull. The distance is past
+    /// ε there, so no nearer bound could clear it, and the refusal is the
+    /// measured value's. Red where such a floor is read as no miss alone, which
+    /// refuses on the bound over it.
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, assertion: the row reads the log a reading leaves, held as a value"
+    )]
+    fn a_floor_in_the_gap_refuses_on_itself_at_each_floor() {
+        // A macro, so the row is spelled once at two scalars and names no bound.
+        macro_rules! rows {
+            ($T:ty) => {{
+                type T = $T;
+                let eps = 1e-6;
+                let band = Band::new(eps, 10.0 * eps).unwrap();
+                let off = 5.0 * eps;
+
+                let (sphere, circle) = pushed_equator::<T>(1.0, off);
+                let mut at = Refused::default();
+                let whole = (T::zero(), T::from_f64(TAU));
+                let (got, log) = geom_core::k_stats::detached(|| {
+                    analytic_limbs(&circle, whole, &sphere, band, &mut at)
+                });
+                assert_refuses_in_gap(
+                    "limb 1",
+                    (SsiLimb::OnLocus, SectionLimbRead::OnLocus),
+                    (got, &at, off),
+                    log.recorded(),
+                );
+
+                // On the plane at each of limb 1's stations, off it at one break
+                // between two of them.
+                let knots = vec![0.0, 0.0, 0.25, 0.3125, 0.375, 1.0, 1.0];
+                let bent = geom::NurbsCurve3::new(
+                    geom_core::spline::KnotVector::clamped(knots, 1).unwrap(),
+                    [
+                        (0.0, 0.0),
+                        (0.25, 0.0),
+                        (0.3125, off),
+                        (0.375, 0.0),
+                        (1.0, 0.0),
+                    ]
+                    .map(|(x, z)| Point3::new(x, 0.0, z))
+                    .to_vec(),
+                    vec![1.0; 5],
+                )
+                .unwrap();
+                let bent = Curve3::Nurbs(std::sync::Arc::new(bent))
+                    .fixture_at(geom_core::lift::Stated(T::from_f64));
+                let plane = Surface::Plane {
+                    frame: frame::<T>(),
+                };
+                let mut at = Refused::default();
+                let (got, log) = geom_core::k_stats::detached(|| {
+                    analytic_limbs(&bent, (T::zero(), T::one()), &plane, band, &mut at)
+                });
+                assert_refuses_in_gap(
+                    "limb 2",
+                    (SsiLimb::HullValue, SectionLimbRead::HullValue),
+                    (got, &at, off),
+                    log.recorded(),
+                );
+
+                let hull = Hull {
+                    sup: 2.0 * off,
+                    breaks: vec![0.0, 0.5, 1.0],
+                    spans: vec![2.0 * off; 2],
+                    floors: vec![0.0, off, 0.0],
+                    work: 2,
+                    data: (),
+                };
+                let stopped = Subdivided::Value {
+                    hull,
+                    at: 0.5,
+                    floor: off,
+                };
+                let mut at = Refused::default();
+                let (got, log) = geom_core::k_stats::detached(|| {
+                    hull_limb::<T>(&CHART_HULL, stopped, 0.0, band, &mut at)
+                });
+                assert_refuses_in_gap(
+                    "a chart's break",
+                    (SsiLimb::HullValueChart, SectionLimbRead::HullValueChart),
+                    (got, &at, off),
+                    log.recorded(),
+                );
+            }};
+        }
+        rows!(f64);
+        rows!(Interval);
     }
 
     /// **Limb 1 refuses by name an operand its meter does not read**: a
