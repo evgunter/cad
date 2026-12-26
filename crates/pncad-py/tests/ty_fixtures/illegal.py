@@ -86,6 +86,7 @@ from pncad import (
     product,
     solve_document,
     split,
+    toward,
     update_references,
 )
 
@@ -108,11 +109,11 @@ Open.at((0 * mm, 0 * mm)).line_to(Start).close()  # ty: error
 # A closed loop continues into nothing.
 Open.at((0 * mm, 0 * mm)).line_to(Start).line_to(Start)  # ty: error
 
-# `arc_onto` leaves a point tip, and its pending state takes one
-# director and nothing else.
-Open.at((0 * mm, 0 * mm)).angle(0 * deg).arc_onto((1 * mm, 1 * mm))  # ty: error
-Open.at((0 * mm, 0 * mm)).arc_onto((1 * mm, 1 * mm)).tangent()  # ty: error
-Open.at((0 * mm, 0 * mm)).arc_onto((1 * mm, 1 * mm)).line_to((2 * mm, 0 * mm))  # ty: error
+# `arc_onto`'s target names the direction it arrives along, and no other
+# leg takes one.
+Open.at((0 * mm, 0 * mm)).arc_onto((1 * mm, 1 * mm))  # ty: error
+Open.at((0 * mm, 0 * mm)).line_to((1 * mm, 1 * mm)).arc_onto(Start)  # ty: error
+Open.at((0 * mm, 0 * mm)).line_to((1 * mm, 1 * mm)).line_to(Start(toward(1.0, 0.0)))  # ty: error
 
 # A bare number is not a Length, and radians are not a Length either.
 Open.at((0.0, 0.0))  # ty: error

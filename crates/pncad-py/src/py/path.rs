@@ -116,6 +116,11 @@ impl StartToken {
         "Start"
     }
 
+    /// `Start` arrived at along `direction`: `arc_onto`'s closing target.
+    fn __call__(&self, direction: Direction) -> StartArrives {
+        StartArrives(direction)
+    }
+
     /// `Start` with the seam's tangent joint DECLARED — the seam's
     /// arrival declaration. The kernel checks the arriving direction
     /// against `Start`'s own and refuses a seam that contradicts it;
@@ -142,6 +147,50 @@ impl ArrivesTangentToken {
     fn __repr__(&self) -> &'static str {
         "Start.arrives_tangent()"
     }
+}
+
+/// A written direction, built by `toward(dx, dy)` or `angle(theta)`:
+/// which one is kept, since a ray's components are exact and an angle's
+/// are its sine and cosine.
+#[pyclass(frozen, module = "pncad", from_py_object)]
+#[derive(Clone, Copy)]
+pub(crate) struct Direction(pf::Direction<f64>);
+
+#[pymethods]
+impl Direction {
+    fn __repr__(&self) -> String {
+        match self.0 {
+            pf::Direction::Angle(theta) => format!("angle({theta:?} * rad)"),
+            pf::Direction::Toward { dx, dy } => format!("toward({dx:?}, {dy:?})"),
+        }
+    }
+}
+
+/// The type of `Start(direction)`: the entry, with the direction the
+/// closing arc arrives along. A target of `arc_onto`, which classifies
+/// the seam as every closer does.
+#[pyclass(frozen, module = "pncad", from_py_object)]
+#[derive(Clone, Copy)]
+pub(crate) struct StartArrives(Direction);
+
+#[pymethods]
+impl StartArrives {
+    fn __repr__(&self) -> String {
+        format!("Start({})", self.0.__repr__())
+    }
+}
+
+/// The direction at `theta` from the profile's +x.
+#[pyfunction]
+fn angle(theta: Angle) -> Direction {
+    Direction(pf::angle(theta.0.radians()))
+}
+
+/// The direction of the ray `(dx, dy)`, kept exactly; only its ratio is
+/// read.
+#[pyfunction]
+fn toward(dx: f64, dy: f64) -> Direction {
+    Direction(pf::toward(dx, dy))
 }
 
 /// Travel sense about a centre — structural, never a value.
@@ -468,6 +517,15 @@ pub(crate) fn place_of(kind: &d::NodeErrorKind) -> Option<PathPlace> {
 enum PyTarget {
     Point((Length, Length)),
     Start(StartToken),
+    StartArriving(ArrivesTangentToken),
+}
+
+/// `arc_onto`'s target: where the arc ends and the direction it arrives
+/// along.
+#[derive(FromPyObject)]
+enum OntoTarget {
+    Point((Length, Length), Direction),
+    Start(StartArrives),
     StartArriving(ArrivesTangentToken),
 }
 
@@ -977,75 +1035,6 @@ impl PathViaArrivalStart {
     }
 }
 
-/// `arc_onto(p)`: the target bound, the director naming the arc's end
-/// tangent pending.
-#[pyclass(frozen, module = "pncad")]
-pub(crate) struct PathArcOnto(pf::path::ArcOnto<f64>);
-
-/// `arc_onto(Start)`: the sharp seam, its arrival director pending.
-#[pyclass(frozen, module = "pncad")]
-pub(crate) struct PathArcOntoStart(pf::path::ArcOntoStart<f64>);
-
-#[pymethods]
-impl PathArcOnto {
-    /// The handle of the step the verb that produced this state
-    /// recorded: what `Doc.step` and `Doc.piece` bind in a profile.
-    #[getter]
-    fn step(&self) -> AuthoredStep {
-        last_step(self.0.recorded())
-    }
-
-    /// Name the arc's end tangent; the arc lands at its target.
-    fn angle(&self, py: Python<'_>, theta: Angle) -> PyResult<PathDirectedPoint> {
-        let tol = Tol::witness();
-        self.0
-            .clone()
-            .angle(theta.0.radians(), tol)
-            .map(PathDirectedPoint)
-            .map_err(|err| path_err(py, &err))
-    }
-
-    /// Name the arc's end tangent as exact components.
-    fn toward(&self, py: Python<'_>, dx: f64, dy: f64) -> PyResult<PathDirectedPoint> {
-        let tol = Tol::witness();
-        self.0
-            .clone()
-            .toward(dx, dy, tol)
-            .map(PathDirectedPoint)
-            .map_err(|err| path_err(py, &err))
-    }
-}
-
-#[pymethods]
-impl PathArcOntoStart {
-    /// The handle of the step the verb that produced this state
-    /// recorded: what `Doc.step` and `Doc.piece` bind in a profile.
-    #[getter]
-    fn step(&self) -> AuthoredStep {
-        last_step(self.0.recorded())
-    }
-
-    /// Name the closing arc's end tangent, closing the loop.
-    fn angle(&self, py: Python<'_>, theta: Angle) -> PyResult<ClosedLoop> {
-        let tol = Tol::witness();
-        self.0
-            .clone()
-            .angle(theta.0.radians(), tol)
-            .map(ClosedLoop::drawn)
-            .map_err(|err| path_err(py, &err))
-    }
-
-    /// Name the closing arc's end tangent as exact components.
-    fn toward(&self, py: Python<'_>, dx: f64, dy: f64) -> PyResult<ClosedLoop> {
-        let tol = Tol::witness();
-        self.0
-            .clone()
-            .toward(dx, dy, tol)
-            .map(ClosedLoop::drawn)
-            .map_err(|err| path_err(py, &err))
-    }
-}
-
 /// The ARRIVAL half of a fused verb: one arm per admissible arrival
 /// mode, each re-typing the boundary value as the kernel spec its row
 /// takes and boxing the state that mode completes into.
@@ -1273,6 +1262,22 @@ macro_rules! ellipse_leg {
     }};
 }
 
+/// `arc_onto` `$target`, from the tip `$path` in any of its rows.
+macro_rules! onto_leg {
+    ($py:expr, $path:expr, $target:expr) => {{
+        let (path, tol) = ($path, Tol::witness());
+        match $target {
+            OntoTarget::Point(p, dir) => out_point($py, path.arc_onto((pt(p), dir.0), tol)),
+            OntoTarget::Start(StartArrives(dir)) => {
+                out_closed($py, path.arc_onto(pf::Start.arrives(dir.0), tol))
+            }
+            OntoTarget::StartArriving(_) => {
+                out_closed($py, path.arc_onto(pf::Start.arrives_tangent(), tol))
+            }
+        }
+    }};
+}
+
 /// The straight leg to `$target`, off one position-holding state.
 macro_rules! line_leg {
     ($py:expr, $path:expr, $target:expr) => {{
@@ -1352,26 +1357,13 @@ macro_rules! point_state {
         }
 
         /// The arc to `target` known by how it ARRIVES — the
-        /// mirror of `arc_to(End(p))`. A point or `Start` awaits ONE director (`.angle` /
-        /// `.toward`) naming the arc's end tangent; the departure is
-        /// derived and junction-checked. `Start.arrives_tangent()` takes
-        /// `Start`'s own direction and closes at the verb.
-        fn arc_onto(&self, py: Python<'_>, target: PyTarget) -> PyResult<Py<PyAny>> {
-            let tol = Tol::witness();
-            let path = self.0.clone();
-            match target {
-                PyTarget::Point(p) => match path.arc_onto(pt(p), tol) {
-                    Ok(a) => Ok(Py::new(py, PathArcOnto(a))?.into_any()),
-                    Err(err) => Err(path_err(py, &err)),
-                },
-                PyTarget::Start(_) => match path.arc_onto(pf::Start, tol) {
-                    Ok(a) => Ok(Py::new(py, PathArcOntoStart(a))?.into_any()),
-                    Err(err) => Err(path_err(py, &err)),
-                },
-                PyTarget::StartArriving(_) => {
-                    out_closed(py, path.arc_onto(pf::Start.arrives_tangent(), tol))
-                }
-            }
+        /// mirror of `arc_to(End(p))`: `(p, direction)`, or
+        /// `Start(direction)` to close, the direction `toward(dx, dy)` or
+        /// `angle(theta)`. The departure is derived and
+        /// junction-checked. `Start.arrives_tangent()` closes along
+        /// `Start`'s own direction.
+        fn arc_onto(&self, py: Python<'_>, target: OntoTarget) -> PyResult<Py<PyAny>> {
+            onto_leg!(py, self.0.clone(), target)
         }
 
         /// The FUSED verb: author the incoming arc (mode per `spec`,
@@ -1818,6 +1810,15 @@ impl PathDirected {
         }
     }
 
+    /// The arc to `target` known by how it ARRIVES, its derived
+    /// departure CHECKED against the bound direction.
+    fn arc_onto(&self, py: Python<'_>, target: OntoTarget) -> PyResult<Py<PyAny>> {
+        match &self.0 {
+            Directed::Plain(p) => onto_leg!(py, p.clone(), target),
+            Directed::WithIncoming(p) => onto_leg!(py, p.clone(), target),
+        }
+    }
+
     /// The ellipse arc `spec` draws, its own departure checked against
     /// the bound direction: `.tangent().ellipse_to(...)` is a smooth
     /// joint into one.
@@ -2041,8 +2042,8 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PathRadiusArrivalDir>()?;
     m.add_class::<PathViaArrival>()?;
     m.add_class::<PathViaArrivalStart>()?;
-    m.add_class::<PathArcOnto>()?;
-    m.add_class::<PathArcOntoStart>()?;
+    m.add_class::<Direction>()?;
+    m.add_class::<StartArrives>()?;
     m.add_class::<Bulge>()?;
     m.add_class::<Via>()?;
     m.add_class::<Center>()?;
@@ -2051,6 +2052,8 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Sweep>()?;
     m.add_class::<ArcLen>()?;
     m.add_class::<End>()?;
+    m.add_function(wrap_pyfunction!(angle, m)?)?;
+    m.add_function(wrap_pyfunction!(toward, m)?)?;
     m.add_function(wrap_pyfunction!(circle, m)?)?;
     m.add_function(wrap_pyfunction!(circle_split, m)?)?;
     m.add_function(wrap_pyfunction!(ellipse, m)?)?;

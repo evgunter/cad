@@ -1523,6 +1523,9 @@ pi_rad: Final[AngleUnit]  # the half-turn, symbol `pi rad`: a NOTATION carried a
 class StartToken:
     """The type of `Start`, the bound entry as a value."""
 
+    def __call__(self, direction: Direction) -> StartArrives:
+        """`Start` with the direction `arc_onto` arrives along; the seam
+        is classified as every seam is."""
     def arrives_tangent(self) -> ArrivesTangentToken:
         """`Start` with the seam's tangent joint DECLARED: the kernel
         checks the arriving direction against `Start`'s own."""
@@ -1532,6 +1535,22 @@ class ArrivesTangentToken:
     tangent arrival. Every closer takes it: where the leg's data fix its
     end direction it is checked; `arc_onto` and the `Via` arrival take
     `Start`'s direction from it and close at the verb."""
+
+class Direction:
+    """A written direction: `toward(dx, dy)` or `angle(theta)`."""
+
+def angle(theta: Angle) -> Direction:
+    """The direction at `theta` from the profile's +x."""
+
+def toward(dx: float, dy: float) -> Direction:
+    """The direction of the ray `(dx, dy)`, kept exactly; only its ratio
+    is read."""
+
+class StartArrives:
+    """The type of `Start(direction)`, a closing target of `arc_onto`."""
+
+# A target of `arc_onto` that closes the loop.
+_OntoClose: TypeAlias = StartArrives | ArrivesTangentToken
 
 # A closing target: `Start`, with or without the seam's declaration.
 _Close: TypeAlias = StartToken | ArrivesTangentToken
@@ -1788,27 +1807,6 @@ class PathViaArrivalStart:
     def angle(self, theta: Angle) -> ClosedLoop: ...
     def toward(self, dx: float, dy: float) -> ClosedLoop: ...
 
-class PathArcOnto:
-    """`arc_onto(p)`: the target bound, ONE director pending — it names
-    the arc's END tangent, and the departure is derived."""
-
-    @property
-    def step(self) -> AuthoredStep:
-        """The handle of the step the verb that produced this state
-        recorded: what `Doc.step` and `Doc.piece` bind."""
-    def angle(self, theta: Angle) -> PathDirectedPoint: ...
-    def toward(self, dx: float, dy: float) -> PathDirectedPoint: ...
-
-class PathArcOntoStart:
-    """`arc_onto(Start)`: the sharp seam, ONE director pending."""
-
-    @property
-    def step(self) -> AuthoredStep:
-        """The handle of the step the verb that produced this state
-        recorded: what `Doc.step` and `Doc.piece` bind."""
-    def angle(self, theta: Angle) -> ClosedLoop: ...
-    def toward(self, dx: float, dy: float) -> ClosedLoop: ...
-
 class PathPoint:
     """A plain point: position bound, no incoming carrier. There is
     nothing to inherit here, so `tangent` and `turn` are absent."""
@@ -1834,11 +1832,9 @@ class PathPoint:
         self, spec: Stretched[StartToken] | Stretched[ArrivesTangentToken]
     ) -> ClosedLoop: ...
     @overload
-    def arc_onto(self, target: tuple[Length, Length]) -> PathArcOnto: ...
+    def arc_onto(self, target: tuple[_Pt, Direction]) -> PathDirectedPoint: ...
     @overload
-    def arc_onto(self, target: StartToken) -> PathArcOntoStart: ...
-    @overload
-    def arc_onto(self, target: ArrivesTangentToken) -> ClosedLoop: ...
+    def arc_onto(self, target: _OntoClose) -> ClosedLoop: ...
     def arc_fillet(self, spec: _PointLeg, radius: Length) -> PathOpen: ...
     @overload
     def arc_fillet_arc(
@@ -1889,11 +1885,9 @@ class PathDirectedPoint:
         self, spec: Stretched[StartToken] | Stretched[ArrivesTangentToken]
     ) -> ClosedLoop: ...
     @overload
-    def arc_onto(self, target: tuple[Length, Length]) -> PathArcOnto: ...
+    def arc_onto(self, target: tuple[_Pt, Direction]) -> PathDirectedPoint: ...
     @overload
-    def arc_onto(self, target: StartToken) -> PathArcOntoStart: ...
-    @overload
-    def arc_onto(self, target: ArrivesTangentToken) -> ClosedLoop: ...
+    def arc_onto(self, target: _OntoClose) -> ClosedLoop: ...
     def arc_fillet(self, spec: _PointLeg, radius: Length) -> PathOpen: ...
     @overload
     def arc_fillet_arc(
@@ -1955,6 +1949,12 @@ class PathDirected:
     def arc_to(
         self, spec: End[StartToken] | End[ArrivesTangentToken] | _PointClose
     ) -> ClosedLoop: ...
+    @overload
+    def arc_onto(self, target: tuple[_Pt, Direction]) -> PathDirectedPoint:
+        """The arc to a point and the direction it arrives along, its
+        derived departure CHECKED against the bound direction."""
+    @overload
+    def arc_onto(self, target: _OntoClose) -> ClosedLoop: ...
     def arc_fillet(self, spec: _DirectedIncoming, radius: Length) -> PathOpen: ...
     @overload
     def arc_fillet_arc(
