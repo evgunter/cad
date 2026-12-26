@@ -11748,8 +11748,8 @@ fn junction_of<T: crate::props::AtRestPolicy>(
 /// each the other's mirror image, and the sphere in a circle that is its own.
 /// One line touches the circle at the rim, so the other touches it there too,
 /// and neither meets it again: the rim is the only place either nappe meets the
-/// sphere. A **cone and a torus** claim nothing, since the other line may cross
-/// the tube.
+/// sphere. A **cone and a torus** are asked it: the other line may cross the
+/// tube, and the pose claims the rim only where it decides that line clear.
 ///
 /// All this is of a pair that touches exactly, and the readings hold it within
 /// the band. The pose's are metered over `meet`, and the routing's angle over
