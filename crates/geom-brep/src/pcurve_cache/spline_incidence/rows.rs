@@ -1045,7 +1045,10 @@ fn turned_wall<T: geom_core::Decide<Value = T>>(
     let at = |u: f64, v: f64| line(line(a, b, k(u)), line(p, q, k(u)), k(v));
     let n = {
         let mid = |x: Point3<T>| x.map(super::middle);
-        let (du, dv) = (mid(at(1.0, v)) - mid(at(0.0, v)), mid(at(u, 1.0)) - mid(at(u, 0.0)));
+        let (du, dv) = (
+            mid(at(1.0, v)) - mid(at(0.0, v)),
+            mid(at(u, 1.0)) - mid(at(u, 0.0)),
+        );
         du.cross(dv).normalize() * off
     };
     let sample = at(u, v) + Vec3::new(k(n.x), k(n.y), k(n.z));
@@ -1055,7 +1058,10 @@ fn turned_wall<T: geom_core::Decide<Value = T>>(
     };
     // Row-major in `u`: each side's foot and top.
     let net = vec![a, p, b, q];
-    (NurbsSurface::new(knots(), knots(), net, vec![one; 4]).unwrap(), sample)
+    (
+        NurbsSurface::new(knots(), knots(), net, vec![one; 4]).unwrap(),
+        sample,
+    )
 }
 
 /// **A foot that the middles stand on ends the read of its sample**: over a
