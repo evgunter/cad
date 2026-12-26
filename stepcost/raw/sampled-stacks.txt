@@ -1,0 +1,141 @@
+== ellipse
+264 samples 
+ 76.1%  <topo::validate::AtRestBody<f64>>::validate
+ 76.1%  topo::validate::validate_composed::
+ 67.0%  topo::splitting::split::
+ 50.4%  <topo::validate::AtRestBody<f64>>::validate_made
+ 40.5%  topo::validate::validate_geometric_certified::
+ 40.5%  topo::validate::plus_v_by_sign::
+ 39.0%  geom_core::k_stats::step::
+ 37.9%  geom_brep::contact::identity_over::
+ 37.9%  geom_brep::contact::contact_held::
+ 37.9%  <geom_brep::edge_wedge::WedgeWalk<f64>>::contact_class
+ 34.8%  topo::validate::tier3_local_checks_marked::
+ 32.6%  geom_brep::contact::decide_cover::
+ 31.1%  geom_brep::contact::factors::
+ 30.7%  geom_brep::contact::sine_factor::
+ 30.3%  geom_brep::contact::parallel_radii_along::
+ 25.4%  geom_brep::certify::run_checks::
+ 24.6%  geom_brep::dihedral::pair_contact_class::
+ 24.6%  geom_brep::certify::edge_contact::
+ 24.6%  geom_core::k_stats::detached::
+ 20.8%  sweep::test_support::keyed::try_revolved_about_y_at::
+ 20.8%  sweep::test_support::try_revolved_about_y_at::
+ 20.8%  sweep::revolve::revolve::
+ 20.5%  geom_core::k_stats::unlogged_recording::
+ 19.3%  topo::props::role_walk_set::
+ 18.9%  geom_brep::contact::conic_piece::
+ 18.9%  topo::props::quad_lane::closed_form::
+ 18.9%  topo::props::closed_form_or_carried::
+ 18.9%  topo::props::rederive::
+ 18.6%  geom_brep::contact::conic_about::
+ 17.4%  geom_brep::props::curved::curved_face_read::
+ 16.3%  topo::splitting::split_direct::
+ 15.9%  topo::props::carried_closed_form::
+ 15.5%  geom_brep::contact::classify::
+ 15.5%  topo::props::closed_form_of::
+ 14.4%  <sweep::revolve::Revolved<f64, topo::body::Body<f64>>>::leaf
+ 14.0%  geom_brep::edge_wedge::fold::
+ 14.0%  topo::edge_wedge::verdict_of::
+ 14.0%  topo::finish::held_leaf::completed::
+ 12.9%  <geom_brep::certify::EdgeCurve<f64>>::attach::<<topo::body::Body<f64>>::certify_edge_spec::{closure#2}>
+ 12.9%  <topo::body::Body<f64>>::certify_edge_spec
+ 12.9%  geom_brep::props::curved::cone_face_read::
+ 12.5%  <geom_brep::certify::EdgeCurve<f64>>::reattach::<<topo::body::Body<f64>>::certify_rebased_run::{closure#0}>
+ 11.7%  <topo::props::SignCertificate<f64>>::at_round_zero_over
+ 11.0%  geom_core::k_stats::map_detached::
+ 10.6%  <geom_brep::contact::Parallel<f64>>::along
+== node
+580 samples 
+ 83.8%  geom_core::k_stats::unlogged_recording::
+ 66.0%  topo::clearance::walk::
+ 51.2%  topo::injective::departure_of
+ 51.0%  topo::injective::certify_cells
+ 43.4%  <topo::clearance::Sweep>::run::<geom_core::interval::Interval, all::self_intersection_proves_injectivity::Witn
+ 41.4%  topo::injective::present_curved_as
+ 41.2%  topo::injective::graph_read
+ 41.2%  topo::injective::present_curved_as::{closure#3}
+ 40.9%  topo::injective::present
+ 40.5%  topo::injective::curved_walls
+ 39.0%  <topo::clearance::Sweep>::run::<f64, all::self_intersection_proves_injectivity::Witness, all::self_intersectio
+ 35.9%  topo::injective::present_corner
+ 34.3%  <topo::injective::ChartCurve>::point_over
+ 34.1%  <topo::injective::ChartCurve>::boxes
+ 32.6%  <topo::injective::kept::KeptCells>::present
+ 31.4%  <geom_brep::pcurve_cache::held_row::HeldRow>::box_over
+ 29.5%  topo::injective::present_chart_in
+ 29.1%  <geom_brep::pcurve_cache::Pcurve<geom_core::interval::Interval>>::chart_box
+ 28.8%  geom_brep::pcurve_cache::channel_span::
+ 24.5%  geom_brep::pcurve_cache::coefficient_span::
+ 21.2%  <geom_core::interval::Interval as geom_core::real::Real>::sin_cos
+ 16.2%  topo::clearance::part_distance::ask
+ 15.2%  topo::clearance::part_distance::distance_to_face
+ 12.1%  <geom::cover::Node<geom_core::interval::Interval>>::farthest_from
+ 11.9%  <geom::cover::Piece<geom_core::interval::Interval>>::farthest_from
+ 11.7%  topo::validate::tier3_local_checks_marked::
+ 11.4%  topo::injective::present_plane
+ 10.9%  topo::injective::runs
+  9.5%  topo::validate::structural_via::
+  9.5%  topo::validate::geometric::
+  8.6%  <geom::curves::boxes::ArcWindow<geom_core::interval::Interval>>::extent
+  8.3%  <geom::cover::Node<geom_core::interval::Interval>>::support
+  8.3%  <geom_brep::extent::near_run::NearRun<geom_core::interval::Interval>>::step
+  8.3%  topo::injective::first_order::{closure#11}
+  8.1%  <geom_core::linalg::vec::Vec3<geom_core::interval::Interval>>::cross
+  7.9%  <geom::cover::Arc<geom_core::interval::Interval>>::support
+  7.9%  topo::clearance::part_distance::read_piece
+  7.6%  topo::clearance::separated_by_support::
+  7.4%  topo::clearance::apart_by_support
+  7.2%  <geom_brep::pcurve_cache::held_row::HeldRow>::rate_over
+  6.9%  <geom::curves::conic::Ellipse<geom_core::interval::Interval> as geom::curves::conic::Conic<geom_core::interval
+  6.9%  topo::injective::run_reach
+  6.7%  <geom::curves::boxes::ArcWindow<geom_core::interval::Interval>>::of
+  6.7%  <geom::cover::Arc<geom_core::interval::Interval>>::far
+  6.7%  <geom_brep::pcurve_cache::Pcurve<geom_core::interval::Interval>>::rate_box
+== loft
+131 samples 
+100.0%  topo::shell::shell_open_at::
+ 96.2%  topo::replace_face::offset_charts_staged::
+ 96.2%  topo::offset_general::offset_surfaces_together_staged::
+ 47.3%  topo::offset_derive::section_of::
+ 47.3%  geom_core::k_stats::detached::
+ 47.3%  topo::replace_face::derive_edge::
+ 47.3%  topo::replace_face::plan_edge::
+ 46.6%  <geom_brep::ssi::enclose::NurbsBoxes<f64>>::deriv_hull
+ 45.0%  geom_core::bisect::walk::
+ 43.5%  geom_brep::ssi::four::walk_faces::
+ 41.2%  geom_brep::ssi::certify::certify_branch::
+ 38.9%  geom_brep::certify::run_checks::
+ 38.9%  geom_brep::edge_nurbs::spline_door::
+ 38.2%  <geom_brep::certify::EdgeCurve<f64>>::attach::<<topo::body::Body<f64>>::set_face_surfaces_certifying::{closure
+ 38.2%  <topo::body::Body<f64>>::set_face_surfaces_certifying
+ 38.2%  topo::replace_face::move_points_then_rechart::
+ 36.6%  <geom_brep::ssi::enclose::CellNet>::derivative_box
+ 35.1%  <geom_brep::ssi::pair::Section>::branch_at
+ 35.1%  topo::offset_derive::pair_section
+ 32.1%  geom_brep::ssi::four::face_walk::
+ 25.2%  <geom_brep::ssi::enclose::NurbsBoxes<f64>>::speed_sup
+ 25.2%  geom_brep::ssi::certify::limb_three::
+ 24.4%  <geom_brep::ssi::four::PairBoxes<f64>>::jacobian_read
+ 23.7%  geom_brep::ssi::four::one_arc_pair::
+ 22.9%  <geom_brep::ssi::ChartedNurbs<f64>>::mint
+ 22.9%  <geom_brep::ssi::enclose::NurbsBoxes<f64>>::chart_speeds
+ 22.9%  geom_brep::ssi::branch_limbs
+ 22.9%  <geom_brep::locus_certificate::LocusCertificate<f64>>::searched
+ 22.9%  geom_brep::ssi::certify::certify_located
+ 22.9%  geom_brep::ssi::four::krawczyk::
+ 22.9%  geom_core::k_stats::run_replayable::
+ 21.4%  <geom_brep::ssi::enclose::NurbsBoxes<f64>>::rect_read
+ 20.6%  <geom_brep::ssi::four::PairBoxes<f64>>::residual_unless::<geom_brep::ssi::four::face_walk<f64>::{closure#0}::{
+ 20.6%  geom_brep::edge_nurbs::limbs_on::
+ 19.8%  <geom_brep::ssi::pair::PairLane>::boundary_pass
+ 18.3%  <geom_brep::ssi::enclose::CellNet>::of_block
+ 18.3%  <geom_brep::ssi::enclose::NurbsBoxes<f64>>::cell
+ 18.3%  <geom_brep::edge_nurbs::Sides<f64>>::of
+ 15.3%  <geom_brep::ssi::handle::Banked<geom_brep::ssi::four::Box4>>::traced::<3, 4, geom_brep::ssi::system::Parametri
+ 15.3%  <geom_brep::ssi::handle::Banked<geom_brep::ssi::four::Box4>>::through::<3, 4, geom_brep::ssi::system::Parametr
+ 15.3%  <geom_brep::ssi::ends::Ends<geom_brep::ssi::system::ParametricPairR4, 3, 4>>::finish::{closure#0}
+ 15.3%  <geom_brep::ssi::ends::Ends<geom_brep::ssi::system::ParametricPairR4, 3, 4>>::finish
+ 13.7%  geom_core::spline::derivative::cell_first_quotients::
+ 12.2%  topo::offset_derive::plane_wall_section
+ 11.5%  geom_core::spline::compose::piece_rows::
