@@ -2341,6 +2341,9 @@ fn node_error_tags_are_the_published_words() {
         ShellLaneUnsupported => "shell_lane_unsupported",
         Draft => "draft",
         DraftLaneUnsupported => "draft_lane_unsupported",
+        Import => "import",
+        ImportNotOneSolid => "import_not_one_solid",
+        ImportLaneUnsupported => "import_lane_unsupported",
         WitnessBifurcation => "witness_bifurcation",
         PartNoResolver => "part_no_resolver",
         PartNotHeld => "part_not_held",
@@ -2614,6 +2617,8 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     carries(&E::ReadSiteMissingNode { at: sp(1) }, &["node"]);
     carries(&E::SetMembersOnNonList { node: sp(1) }, &["node"]);
     carries(&E::SetLoftSectionsOnNonLoft { node: sp(1) }, &["node"]);
+    carries(&E::ImportEditOnNonImport { node: sp(1) }, &["node"]);
+    carries(&E::ImportFileIdSupplied { node: sp(1) }, &["node"]);
     carries(
         &E::LoftShape {
             node: sp(1),

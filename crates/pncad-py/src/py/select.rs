@@ -106,6 +106,8 @@ pub(crate) enum SegTag {
     // Shared
     OutputBody,
     From,
+    // Import
+    Imported,
     // Extrude
     Cap,
     Lateral,
@@ -182,6 +184,7 @@ impl SegTag {
             Self::From => s::SegTag::From,
             Self::Cap => s::SegTag::Cap,
             Self::Lateral => s::SegTag::Lateral,
+            Self::Imported => s::SegTag::Imported,
             Self::RimEdge => s::SegTag::RimEdge,
             Self::LateralEdge => s::SegTag::LateralEdge,
             Self::CapVertex => s::SegTag::CapVertex,
@@ -268,6 +271,7 @@ impl OpGroup {
             Self::Split => s::OpGroup::Split,
             Self::Fillet => s::OpGroup::Fillet,
             Self::Shell => s::OpGroup::Shell,
+            Self::Import => s::OpGroup::Import,
             Self::Repetition => s::OpGroup::Repetition,
         }
     }
@@ -1018,6 +1022,7 @@ mod growth_tripwire {
             s::SegTag::From => SegTag::From,
             s::SegTag::Cap => SegTag::Cap,
             s::SegTag::Lateral => SegTag::Lateral,
+            s::SegTag::Imported => SegTag::Imported,
             s::SegTag::RimEdge => SegTag::RimEdge,
             s::SegTag::LateralEdge => SegTag::LateralEdge,
             s::SegTag::CapVertex => SegTag::CapVertex,
@@ -1084,6 +1089,7 @@ mod growth_tripwire {
             s::OpGroup::Split => OpGroup::Split,
             s::OpGroup::Fillet => OpGroup::Fillet,
             s::OpGroup::Shell => OpGroup::Shell,
+            s::OpGroup::Import => OpGroup::Import,
             s::OpGroup::Repetition => OpGroup::Repetition,
         }
     }

@@ -1529,9 +1529,9 @@ fn said_by(
 /// document` — deleted, or another document's — a space with no name
 /// and no defining node `an unnamed space`, a variable read with no
 /// document to say it [`UNNAMED_VARIABLE`], the read a name's carry came
-/// through `a read`, a profile step, loft section or loft strut no document
-/// places `a step`, `a loft section` or `a loft strut not in this
-/// document`, a variable
+/// through `a read`, a profile step, loft section, loft strut or import's
+/// file no document places `a step`, `a loft section`, `a loft strut` or
+/// `an imported file not in this document`, a variable
 /// called by a noun `an unnamed <noun>`, and an id given as an aside
 /// nothing at all. Its
 /// tag is [`by_tag_hover`]'s.
@@ -1549,6 +1549,7 @@ pub fn by_tag_text(tagged: &pncad::document::ByTag) -> String {
         pncad::document::ByTag::Step(_) => "a step not in this document".to_owned(),
         pncad::document::ByTag::Section(_) => "a loft section not in this document".to_owned(),
         pncad::document::ByTag::Strut(_) => "a loft strut not in this document".to_owned(),
+        pncad::document::ByTag::File(_) => "an imported file not in this document".to_owned(),
         pncad::document::ByTag::Var(noun, _) => format!("an unnamed {noun}"),
     }
 }
@@ -3053,7 +3054,10 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::MeasureNotParallel { .. }
         | NodeErrorKind::MeasureUnsupported(_)
         | NodeErrorKind::PayloadExpr { .. }
-        | NodeErrorKind::AssertionDimension { .. } => None,
+        | NodeErrorKind::AssertionDimension { .. }
+        | NodeErrorKind::Import(_)
+        | NodeErrorKind::ImportNotOneSolid { .. }
+        | NodeErrorKind::ImportLaneUnsupported { .. } => None,
     }
 }
 

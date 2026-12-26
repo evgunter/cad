@@ -1889,12 +1889,18 @@ pub(super) mod tests {
                 R::AtFacing(SectionId::new(3, 3), LoftFacing::Vertex(v())),
                 R::Leg(3),
                 R::LegJoint(4),
-                R::Imported(Box::new(ImportedCell {
+                R::Imported(Box::new(crate::names::imported::ImportedCell {
                     file: crate::FileId::new(7, 7),
                     solid: 12,
                     relationship: Some(3),
                     within: vec![4],
-                    of: CellOrigin::Edge(EdgeOrigin::Of(EdgeSource::Whole(WholeEdge::Stated(5)))),
+                    of: crate::names::imported::CellOrigin::Edge(
+                        crate::names::imported::EdgeOrigin::Of(
+                            crate::names::imported::EdgeSource::Whole(
+                                crate::names::imported::WholeEdge::Stated(5),
+                            ),
+                        ),
+                    ),
                 })),
                 R::Band(e().into()),
                 R::BandRim(v()),

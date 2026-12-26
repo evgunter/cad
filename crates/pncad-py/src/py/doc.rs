@@ -288,6 +288,20 @@ pub(crate) fn persist_err(py: Python<'_>, err: &d::PersistError) -> PyErr {
     )
 }
 
+/// How an import reads its file: at a written length, or `None` for the
+/// file's own declaration.
+fn import_uncertainty(
+    py: Python<'_>,
+    written: Option<&super::expr::SlotArg>,
+) -> PyResult<d::ImportUncertainty<d::Formula>> {
+    Ok(match written {
+        None => d::ImportUncertainty::Declared,
+        Some(length) => {
+            d::ImportUncertainty::Written(slot_expr(py, d::SlotId::ImportUncertainty, length)?)
+        }
+    })
+}
+
 /// The expression a node SLOT takes, refused at the door when its
 /// dimension is not the slot's.
 ///
@@ -1225,6 +1239,19 @@ impl Doc {
                     pncad::document::Speaker::TAG.mention(&self.inner.spoken(loft.0))
                 )
             ))),
+        }
+    }
+
+    /// **The file the import at `node` holds**, byte for byte, or `None`
+    /// for any other node.
+    fn import_file<'py>(
+        &self,
+        py: Python<'py>,
+        node: &NodeId,
+    ) -> Option<Bound<'py, pyo3::types::PyBytes>> {
+        match self.inner.node(node.0) {
+            Some(d::Node::Import { file, .. }) => Some(pyo3::types::PyBytes::new(py, file.bytes())),
+            _ => None,
         }
     }
 
@@ -3523,6 +3550,37 @@ impl Node {
         })
     }
 
+    /// **A body read out of a STEP file** (DESIGN `[import.document]`),
+    /// a body like any other: its faces can be selected, and any
+    /// operation reads it.
+    ///
+    /// `file` is the file itself, as bytes or as text, and the document
+    /// holds it: the file on disk is not read again. `uncertainty` is
+    /// the coincidence distance it is read at; `None` reads it at the one
+    /// the file declares, and a file that declares none then refuses
+    /// `missing_uncertainty`.
+    ///
+    /// Nothing is pre-checked. A file that does not read, or that does
+    /// not hold exactly one solid, is a node of the document like any
+    /// other, and its evaluation refuses: `import`, with the importer's
+    /// own arm as `inner_kind`, or `import_not_one_solid`.
+    #[staticmethod]
+    #[pyo3(signature = (file, uncertainty = None))]
+    #[allow(clippy::needless_pass_by_value)] // pyo3 hands an extracted argument over by value
+    fn import_step(
+        py: Python<'_>,
+        file: super::value::StepFileArg,
+        uncertainty: Option<super::expr::SlotArg>,
+    ) -> PyResult<Self> {
+        Ok(Self {
+            inner: d::Node::Import {
+                file: d::ImportFile::new(AsRef::<[u8]>::as_ref(&file)),
+                uncertainty: import_uncertainty(py, uncertainty.as_ref())?,
+                id: None,
+            },
+        })
+    }
+
     /// A skinned solid through two or more section profiles.
     ///
     /// `first` is the first section's profile, and `then` each later
@@ -5230,6 +5288,51 @@ impl DocEdit {
                 fresh: Vec::new(),
             },
         }
+    }
+
+    /// **Put another file in a `Node.import_step`** (DESIGN
+    /// `[import.revision]`). How the file is read is kept, and every
+    /// operation that reads the body still reads it.
+    ///
+    /// No name of an entity of the old file resolves in the new one,
+    /// even where the two are the same bytes: entity numbers say nothing
+    /// across files. Each one the document carries is reported in
+    /// `Doc.last_maintenance`, and a new selection or `DocEdit.rebind`
+    /// repairs it.
+    ///
+    /// Refuses `import_edit_on_non_import`.
+    #[staticmethod]
+    #[allow(clippy::needless_pass_by_value)] // pyo3 hands an extracted argument over by value
+    fn replace_import_file(node: &NodeId, file: super::value::StepFileArg) -> Self {
+        Self {
+            inner: d::DocEdit::ReplaceImportFile {
+                node: node.0,
+                file: d::ImportFile::new(AsRef::<[u8]>::as_ref(&file)),
+            },
+        }
+    }
+
+    /// **Change the coincidence distance a `Node.import_step` reads its
+    /// file at**, `None` for the one the file declares. The file is the
+    /// same, so its names are too. A distance already written is the
+    /// node's `uncertainty` slot, which `DocEdit.set_param` writes too.
+    ///
+    /// Refuses `import_edit_on_non_import`.
+    #[staticmethod]
+    #[pyo3(signature = (node, uncertainty))]
+    #[allow(clippy::needless_pass_by_value)] // pyo3 hands an extracted argument over by value
+    fn set_import_uncertainty(
+        py: Python<'_>,
+        node: &NodeId,
+        uncertainty: Option<super::expr::SlotArg>,
+    ) -> PyResult<Self> {
+        Ok(Self {
+            inner: d::DocEdit::SetImportUncertainty {
+                node: node.0,
+                uncertainty: import_uncertainty(py, uncertainty.as_ref())?,
+                fresh: Vec::new(),
+            },
+        })
     }
 
     /// **Replace a CONTINUOUS slot's expression on a live node** — an

@@ -8236,6 +8236,10 @@ impl DocSession {
             // panel field's value — and the identity program keeping
             // every step is the door's own no-op.
             | DocEdit::SetProgram { .. }
+            // Nor does an import's file, or how it is read, have a panel
+            // field: only the written length is one, a slot like another.
+            | DocEdit::ReplaceImportFile { .. }
+            | DocEdit::SetImportUncertainty { .. }
             | DocEdit::Rebind { .. }
             | DocEdit::UpdateReference { .. }
             // A placement's bundle gaining or losing a constraint is
@@ -11450,6 +11454,8 @@ fn puts_an_instance(node: &Node<ProfileProgram>) -> bool {
         | Node::Union { .. }
         | Node::Intersect { .. }
         | Node::Assemble { .. }
+        // Its solid is in the document, bytes and all.
+        | Node::Import { .. }
         | Node::Measure { .. }
         | Node::Assertion(_) => false,
     }

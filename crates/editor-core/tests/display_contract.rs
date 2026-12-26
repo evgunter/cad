@@ -1016,6 +1016,7 @@ test_utils::f6_variants! {
     /// invariant that earns an arm earns a rendered case with it.
     const SNAPSHOT_ERROR: SnapshotError = [
         NodeNotMinted,
+        ImportFileId,
         OperandUnminted,
         PlacementReadsNoSource,
         SourceReadKind,
@@ -1652,6 +1653,42 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 "carries the read",
                 "mint log does not hold",
                 "never minted it",
+            ],
+        ),
+        (
+            SnapshotError::ImportFileId {
+                node: node(),
+                fault: editor_core::FileIdBreak::Unminted,
+            },
+            vec![
+                "carries no id",
+                "every door that writes one mints it",
+                geom_core::KERNEL_OR_FILE_DEFECT_ENDING,
+            ],
+        ),
+        (
+            SnapshotError::ImportFileId {
+                node: node(),
+                fault: editor_core::FileIdBreak::NotMinted {
+                    file: editor_core::FileId::new(0, tagged(8)),
+                },
+            },
+            vec![
+                "the imported file",
+                "mint log does not hold as a file's",
+                geom_core::KERNEL_OR_FILE_DEFECT_ENDING,
+            ],
+        ),
+        (
+            SnapshotError::ImportFileId {
+                node: node(),
+                fault: editor_core::FileIdBreak::Repeated {
+                    file: editor_core::FileId::new(0, tagged(8)),
+                },
+            },
+            vec![
+                "a second import's file",
+                geom_core::KERNEL_OR_FILE_DEFECT_ENDING,
             ],
         ),
         (

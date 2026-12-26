@@ -444,6 +444,9 @@ pub(crate) fn place_of(kind: &d::NodeErrorKind) -> Option<PathPlace> {
         | K::ShellLaneUnsupported { .. }
         | K::Draft { .. }
         | K::DraftLaneUnsupported { .. }
+        | K::Import(_)
+        | K::ImportNotOneSolid { .. }
+        | K::ImportLaneUnsupported { .. }
         | K::WitnessBifurcation(_)
         | K::Part { .. }
         | K::Mate(_)

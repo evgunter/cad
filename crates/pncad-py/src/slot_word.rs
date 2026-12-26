@@ -59,6 +59,7 @@ pub fn slot_from_word(word: &str) -> Option<SlotId> {
         "chamfer_distance" => SlotId::ChamferDistance,
         "shell_thickness" => SlotId::ShellThickness,
         "draft_angle" => SlotId::DraftAngle,
+        "uncertainty" => SlotId::ImportUncertainty,
         "revolve_angle" => SlotId::RevolveAngle,
         "tube_major_radius" => SlotId::TubeMajorRadius,
         "tube_minor_radius" => SlotId::TubeMinorRadius,

@@ -886,7 +886,12 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::MeasureNotParallel { .. }
         | K::MeasureUnsupported { .. }
         | K::PayloadExpr { .. }
-        | K::AssertionDimension { .. } => NodeAct::None,
+        | K::AssertionDimension { .. }
+        // *Not yet*: an act that puts another file in
+        // (`work/export/the-viewer-cannot-place-a-step-file.md`).
+        | K::Import { .. }
+        | K::ImportNotOneSolid { .. }
+        | K::ImportLaneUnsupported { .. } => NodeAct::None,
     }
 }
 

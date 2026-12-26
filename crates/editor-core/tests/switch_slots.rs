@@ -535,6 +535,7 @@ test_utils::f6_variants! {
         Chamfer,
         Shell,
         Draft,
+        Import,
         Split,
         Mirror,
         Subtract,
@@ -723,6 +724,17 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
             neutral: nid(2).into(),
             pull: nid(3).into(),
             angle: ang(0.1),
+        },
+        Node::Import {
+            file: editor_core::ImportFile::new(*b"ISO-10303-21;"),
+            uncertainty: editor_core::ImportUncertainty::Declared,
+            id: None,
+        },
+        // Read at a written length, which is its one slot.
+        Node::Import {
+            file: editor_core::ImportFile::new(*b"ISO-10303-21;"),
+            uncertainty: editor_core::ImportUncertainty::Written(len(1e-6)),
+            id: None,
         },
         Node::Split {
             target: nid(1).into(),

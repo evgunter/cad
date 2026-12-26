@@ -103,6 +103,10 @@ pub use editor_core::{
     StepId, StepIdFault, StraySeat, StrutId, StrutIdFault, Took, apply, apply_replayed,
     slot_admits,
 };
+// An import's node payload: the file it holds, how it is read, and the id
+// its cells' names are scoped by, with what its value reports
+// (`NodeValue::import`). `ImportedCell` is what such a name says.
+pub use editor_core::{FileId, ImportFile, ImportReport, ImportUncertainty, ImportedCell};
 // `OperandRead` is the element of `Doc::operand_reads`, and `ReadIndex`
 // what `Doc::read_index` answers: what a node reads, and what reads it.
 pub use editor_core::{
@@ -441,7 +445,7 @@ pub use editor_core::{Carry, Citing, Piece, Pieces};
 // schema version (the persist module docs say why), so there is no
 // version constant to carry either.
 pub use editor_core::{
-    NonFiniteSite, OutputFault, PersistError, REGENERATE_RECOURSE, SectionIdBreak,
+    FileIdBreak, NonFiniteSite, OutputFault, PersistError, REGENERATE_RECOURSE, SectionIdBreak,
     SelectionBodyFault, SnapshotError, StrutIdBreak, load, load_refusal_said, save,
 };
 
@@ -616,9 +620,9 @@ pub use editor_core::{
 // seam's crossing-declaration record, inhabited by
 // `InterfaceCrossing::Mate`.
 pub use editor_core::{
-    FlattenError, FlattenOutcome, InlineError, InlineOutcome, InterfaceCrossing, InterfaceRecord,
-    NamedUncarried, NodeMap, SectionMap, SplitError, SplitOutcome, StepMap, StrutMap, Uncarried,
-    flatten, inline, split,
+    FileMap, FlattenError, FlattenOutcome, InlineError, InlineOutcome, InterfaceCrossing,
+    InterfaceRecord, NamedUncarried, NodeMap, SectionMap, SplitError, SplitOutcome, StepMap,
+    StrutMap, Uncarried, flatten, inline, split,
 };
 
 // The pin-update door. `DocEdit`'s

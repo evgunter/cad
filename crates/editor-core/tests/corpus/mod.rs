@@ -66,6 +66,7 @@ pub mod heatsink;
 pub mod heatsink_union;
 pub mod hollow_tube_elbow;
 pub mod hollow_tube_ring;
+pub mod imported_cube;
 pub mod islands;
 pub mod kiss_carry;
 pub mod loft_prism;
@@ -560,13 +561,16 @@ pub const NEVER_EVALUATES: [&str; 2] = ["World", "Space"];
 /// - `Draft`: the same, for the same reason: a dual has no draft door
 ///   (`a_draft_is_a_document_node.rs` pins the refusal). Its document is
 ///   [`drafted_box`].
-pub const BESIDE_THE_REGISTRY: [&str; 2] = ["Shell", "Draft"];
+/// - `Import`: the same: a dual has no import door
+///   (`an_import_is_a_document_node.rs` pins the refusal). Its document
+///   is [`imported_cube`].
+pub const BESIDE_THE_REGISTRY: [&str; 3] = ["Shell", "Draft", "Import"];
 
 /// The node kinds a document exercises (the coverage tally's domain).
 ///
 /// Hand-written, not welded to `Node`, and without `InstantiatePart`,
 /// `Datum` or `Mate`: `work/vigil/corpus-node-kinds-roster-is-hand-written.md`.
-pub const NODE_KINDS: [&str; 23] = [
+pub const NODE_KINDS: [&str; 24] = [
     "Profile",
     "Path",
     "Extrude",
@@ -610,6 +614,7 @@ pub const NODE_KINDS: [&str; 23] = [
     "Shell",
     // Beside the registry, as `Shell` is ([`BESIDE_THE_REGISTRY`]).
     "Draft",
+    "Import",
     // M10-2's measurement sinks. Listed because `measured_web` now
     // registers them: the hold-out that kept them off this roster was
     // correct only while no corpus document carried one, and a
@@ -633,9 +638,10 @@ pub const NODE_KINDS: [&str; 23] = [
 ///
 /// It is a SUBSET, deliberately and visibly: `SetMembers`,
 /// `SetLoftSections`, `RemoveConstraint`, `RemoveConstraints`,
-/// `RenameVar`, `DeleteVar`, `UpdateReference` and `SetBoundShape` are
+/// `RenameVar`, `DeleteVar`, `UpdateReference`, `SetBoundShape`,
+/// `ReplaceImportFile` and `SetImportUncertainty` are
 /// arms of `DocEdit` that no corpus document authors, and listing them
-/// here would report eight permanent misses
+/// here would report ten permanent misses
 /// rather than covering anything. `AddConstraint` is not listed
 /// either: no corpus document authors one, its placements being
 /// written whole.
@@ -738,6 +744,7 @@ pub fn sub_kinds<P, S: editor_core::Slot>(node: &Node<P, S>) -> Vec<&'static str
         | Node::Space
         | Node::Loft { .. }
         | Node::Sweep { .. }
+        | Node::Import { .. }
         | Node::Measure { .. }
         | Node::Assertion(_)
         | Node::InstantiatePart { .. } => Vec::new(),
@@ -772,6 +779,7 @@ pub fn node_kind<P, S: editor_core::Slot>(node: &Node<P, S>) -> &'static str {
         Node::Space => "Space",
         Node::Loft { .. } => "Loft",
         Node::Sweep { .. } => "Sweep",
+        Node::Import { .. } => "Import",
         Node::Measure { .. } => "Measure",
         Node::Assertion(_) => "Assertion",
         Node::InstantiatePart { .. } => "InstantiatePart",
@@ -787,6 +795,8 @@ pub fn edit_kind(edit: &DocEdit<ProfileProgram>) -> &'static str {
         DocEdit::SetProduct { .. } => "SetProduct",
         DocEdit::SetYields { .. } => "SetYields",
         DocEdit::SetLoftSections { .. } => "SetLoftSections",
+        DocEdit::ReplaceImportFile { .. } => "ReplaceImportFile",
+        DocEdit::SetImportUncertainty { .. } => "SetImportUncertainty",
         DocEdit::SetProgram { .. } => "SetProgram",
         DocEdit::SetDrawnOn { .. } => "SetDrawnOn",
         DocEdit::SetParam { .. } => "SetParam",

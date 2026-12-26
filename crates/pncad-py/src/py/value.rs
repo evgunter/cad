@@ -1493,6 +1493,8 @@ pub(crate) struct Value {
     /// member's index values, outermost first, and its value. Empty for
     /// a node evaluated once.
     members: Vec<(Vec<u32>, Value)>,
+    /// What an import reports beside its body.
+    import: Option<Arc<d::ImportReport>>,
 }
 
 /// **What a [`Value`] holds**: one value, or a family of bodies — the
@@ -1534,6 +1536,7 @@ impl Value {
             held: Held::One(node_value.payload.clone()),
             node,
             members: Vec::new(),
+            import: node_value.import.clone(),
         }
     }
 
@@ -1559,6 +1562,7 @@ impl Value {
                 .iter()
                 .map(|(at, member)| (at.clone(), Self::of(member, node)))
                 .collect(),
+            import: None,
         })
     }
 
@@ -1591,6 +1595,14 @@ impl Value {
     /// `Evaluation.value` raises `node_members` for it.
     fn members(&self) -> Vec<(Vec<u32>, Value)> {
         self.members.clone()
+    }
+
+    /// **What an import's own reading of its file was**: the distance it
+    /// was read at, what it changed to read it, and what the file says of
+    /// the solid. `None` for a value no import made.
+    #[getter]
+    fn import_record(&self) -> Option<ImportRecord> {
+        self.import.clone().map(ImportRecord)
     }
 
     /// The single body this value denotes.
@@ -3278,6 +3290,48 @@ impl ImportReport {
     }
 }
 
+/// **What the evaluation of a `Node.import_step` reports beside its body**
+/// (`Value.import_record`).
+#[pyclass(frozen, module = "pncad", skip_from_py_object)]
+#[derive(Clone)]
+pub(crate) struct ImportRecord(Arc<d::ImportReport>);
+
+#[pymethods]
+impl ImportRecord {
+    /// The coincidence distance the file was read at, in metres: the
+    /// node's own, or the one the file declares.
+    #[getter]
+    fn eps_in(&self) -> f64 {
+        self.0.uncertainty
+    }
+
+    /// Every boundary graph the adoption re-minted: empty for a file the
+    /// kernel represents as stated.
+    #[getter]
+    fn normalizations(&self) -> Vec<StructureNormalization> {
+        self.0
+            .normalizations
+            .iter()
+            .cloned()
+            .map(StructureNormalization)
+            .collect()
+    }
+
+    /// What the file says of the solid, and of where it stands.
+    #[getter]
+    fn instance(&self) -> PlacedInstance {
+        PlacedInstance(self.0.instance.clone())
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "ImportRecord(eps_in={}, {} normalization(s))",
+            self.0.uncertainty,
+            self.0.normalizations.len()
+        )
+    }
+}
+
 /// A STEP file as Python holds it: the bytes read from disk, or the `str`
 /// that `step_string` answers.
 pub(crate) enum StepFileArg {
@@ -3296,7 +3350,7 @@ impl<'a, 'py> FromPyObject<'a, 'py> for StepFileArg {
         }
         obj.extract().map(Self::Bytes).map_err(|_| {
             pyo3::exceptions::PyTypeError::new_err(
-                "import_step takes a STEP file as bytes, or its text as a str",
+                "a STEP file is given as bytes, or its text as a str",
             )
         })
     }
@@ -3855,6 +3909,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Question>()?;
     m.add_class::<MassMeasurement>()?;
     m.add_class::<ImportReport>()?;
+    m.add_class::<ImportRecord>()?;
     m.add_class::<StructureNormalization>()?;
     m.add_class::<CurvePromotion>()?;
     m.add_class::<PlacedInstance>()?;

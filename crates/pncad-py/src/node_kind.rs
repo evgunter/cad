@@ -62,6 +62,7 @@ pub fn node_kind<P>(node: &Node<P>) -> &'static str {
         Node::Chamfer { .. } => "chamfer",
         Node::Shell { .. } => "shell",
         Node::Draft { .. } => "draft",
+        Node::Import { .. } => "import",
         Node::Split { .. } => "split",
         Node::Mirror { .. } => "mirror",
         Node::Union { .. } => "union",

@@ -738,6 +738,7 @@ test_utils::f6_variants! {
         Escalated, MeasureEscalated, PlacementAxisEscalated, PoseDirectionEscalated,
         PoseRead, PoseDegenerate, PoseScalar, CountOutOfRange, UnschedulableCycle,
         Naming, FoldStep, Shell, ShellLaneUnsupported, Draft, DraftLaneUnsupported,
+        Import, ImportNotOneSolid, ImportLaneUnsupported,
         WitnessBifurcation, Part, Mate,
         SpaceMismatch, CrossingUnverified, MeasureRefUnreadable, MeasureNonFinite,
         MeasureNotParallel, MeasureUnsupported, PayloadExpr,
@@ -1127,6 +1128,9 @@ const UNWELDED_PLACEMENT: &str =
     "work/doctail/mate-and-pose-forwarders-the-census-does-not-weld.md";
 const UNWELDED_BOOLEAN: &str = "work/ciw/boolean-refusal-concision-list-is-kept-by-hand.md";
 
+const UNWELDED_IMPORT: &str =
+    "work/doctail/the-importers-refusals-are-held-to-no-sentence-budget.md";
+
 /// The one classification of every `NodeErrorKind` arm, and of each
 /// level below it: `match`es with no wildcard, so a new arm at any
 /// welded level is a decision here before it compiles.
@@ -1308,6 +1312,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
             welded(levels)
         }
         NodeErrorKind::Boolean { .. } => Forward::Unwelded(UNWELDED_BOOLEAN),
+        NodeErrorKind::Import(_) => Forward::Unwelded(UNWELDED_IMPORT),
         NodeErrorKind::NotFinished { .. } | NodeErrorKind::UnfinishedLeaf { .. } => {
             Forward::RenderedIn("crates/editor-core/tests/refusal_concision_at_rest.rs")
         }
@@ -1350,6 +1355,8 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         | NodeErrorKind::FoldStep { .. }
         | NodeErrorKind::ShellLaneUnsupported { .. }
         | NodeErrorKind::DraftLaneUnsupported { .. }
+        | NodeErrorKind::ImportNotOneSolid { .. }
+        | NodeErrorKind::ImportLaneUnsupported { .. }
         | NodeErrorKind::CrossingUnverified { .. }
         | NodeErrorKind::MeasureNotParallel { .. }
         | NodeErrorKind::MeasureUnsupported(_)
@@ -2199,6 +2206,24 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
         row(
             "DraftLaneUnsupported",
             NodeErrorKind::DraftLaneUnsupported { scalar: "dual" },
+        ),
+        row(
+            "Import",
+            NodeErrorKind::Import(std::sync::Arc::new(
+                step_import::StepImportError::MissingUncertainty,
+            )),
+        ),
+        row(
+            "ImportNotOneSolid(none)",
+            NodeErrorKind::ImportNotOneSolid { solids: 0 },
+        ),
+        row(
+            "ImportNotOneSolid(several)",
+            NodeErrorKind::ImportNotOneSolid { solids: 14 },
+        ),
+        row(
+            "ImportLaneUnsupported",
+            NodeErrorKind::ImportLaneUnsupported { scalar: "dual" },
         ),
         row(
             "MeasureNotParallel",

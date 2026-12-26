@@ -90,6 +90,27 @@ impl StrutId {
     }
 }
 
+/// The minted id of an import's file: what the name of a cell of the
+/// imported body spells. Another file put in its place has another id.
+#[pyclass(frozen, module = "pncad", from_py_object)]
+#[derive(Clone, Copy)]
+pub(crate) struct FileId(pub(crate) d::FileId);
+
+#[pymethods]
+impl FileId {
+    fn __repr__(&self) -> String {
+        format!("FileId({})", self.0.full())
+    }
+
+    fn __eq__(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+
+    fn __hash__(&self) -> u64 {
+        self.0.0.digest()
+    }
+}
+
 /// **Which of its step's pieces a piece is**: `Role.Leg`,
 /// `Role.RunIn`, `Role.Arc`, `Role.RunOut`, or `Role.piece(k)` on a
 /// carrier form.
@@ -522,6 +543,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<StepId>()?;
     m.add_class::<SectionId>()?;
     m.add_class::<StrutId>()?;
+    m.add_class::<FileId>()?;
     m.add_class::<Role>()?;
     m.add_class::<Piece>()?;
     m.add_class::<AuthoredStep>()?;

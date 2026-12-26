@@ -1582,6 +1582,7 @@ fn typed_over(node: &Node<ProfileProgram>) -> Option<SlotId> {
         | Node::Union { .. }
         | Node::Intersect { .. }
         | Node::Assemble { .. }
+        | Node::Import { .. }
         | Node::Measure { .. } => None,
     }
 }

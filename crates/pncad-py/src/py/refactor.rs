@@ -55,7 +55,7 @@ use pncad::document as d;
 use pncad::tolerance::Tol;
 
 use super::doc::{Doc, DocEdit, NodeId, name_text};
-use super::step::{SectionId, StepId, StrutId};
+use super::step::{FileId, SectionId, StepId, StrutId};
 use super::store::{ContentPin, document_id};
 
 // ---- The split seam's record ----
@@ -253,7 +253,8 @@ fn split_err(py: Python<'_>, err: &d::SplitError) -> PyErr {
         | E::NameOutsidePartWorld { name }
         | E::NameOnDroppedStep { name, .. }
         | E::NameOnDroppedSection { name, .. }
-        | E::NameOnDroppedStrut { name, .. } => {
+        | E::NameOnDroppedStrut { name, .. }
+        | E::NameOnReplacedFile { name, .. } => {
             (none(), none(), none(), none(), named(name), none())
         }
         E::Pin { .. } | E::PartEdit { .. } | E::RemainderEdit { .. } => {
@@ -331,6 +332,17 @@ fn strut_dict<'py>(
     Ok(dict)
 }
 
+fn file_dict<'py>(
+    py: Python<'py>,
+    map: &std::collections::BTreeMap<d::FileId, d::FileId>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let dict = PyDict::new(py);
+    for (from, to) in map {
+        dict.set_item(FileId(*from), FileId(*to))?;
+    }
+    Ok(dict)
+}
+
 /// What a split produced: the two document VALUES and the recorded
 /// edits that make each.
 ///
@@ -350,6 +362,7 @@ pub(crate) struct SplitOutcome {
     step_map: std::collections::BTreeMap<d::StepId, d::StepId>,
     section_map: std::collections::BTreeMap<d::SectionId, d::SectionId>,
     strut_map: std::collections::BTreeMap<d::StrutId, d::StrutId>,
+    file_map: std::collections::BTreeMap<d::FileId, d::FileId>,
 }
 
 #[pymethods]
@@ -440,6 +453,12 @@ impl SplitOutcome {
         strut_dict(py, &self.strut_map)
     }
 
+    /// The same for the file of each carried import.
+    #[getter]
+    fn file_map<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        file_dict(py, &self.file_map)
+    }
+
     fn __repr__(&self) -> String {
         format!("SplitOutcome(instance={})", self.instance.0.full())
     }
@@ -502,6 +521,7 @@ pub(crate) fn split(
         step_map: out.step_map,
         section_map: out.section_map,
         strut_map: out.strut_map,
+        file_map: out.file_map,
     })
 }
 
@@ -574,7 +594,8 @@ fn inline_err(py: Python<'_>, err: &d::InlineError) -> PyErr {
         | E::StrandedPartRead { name, .. }
         | E::NameOnDroppedStep { name, .. }
         | E::NameOnDroppedSection { name, .. }
-        | E::NameOnDroppedStrut { name, .. } => {
+        | E::NameOnDroppedStrut { name, .. }
+        | E::NameOnReplacedFile { name, .. } => {
             (none(), named(name), none(), none(), none(), none())
         }
         E::Edit { .. } => (none(), none(), none(), none(), none(), none()),
@@ -609,6 +630,7 @@ pub(crate) struct InlineOutcome {
     step_map: std::collections::BTreeMap<d::StepId, d::StepId>,
     section_map: std::collections::BTreeMap<d::SectionId, d::SectionId>,
     strut_map: std::collections::BTreeMap<d::StrutId, d::StrutId>,
+    file_map: std::collections::BTreeMap<d::FileId, d::FileId>,
     placement: d::RecipeNodeId,
     space: d::VarId,
 }
@@ -683,6 +705,12 @@ impl InlineOutcome {
         strut_dict(py, &self.strut_map)
     }
 
+    /// The same for the file of each carried import.
+    #[getter]
+    fn file_map<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        file_dict(py, &self.file_map)
+    }
+
     fn __repr__(&self) -> String {
         format!("InlineOutcome({} edit(s))", self.edits.len())
     }
@@ -735,6 +763,7 @@ pub(crate) fn inline(
         step_map: out.step_map,
         section_map: out.section_map,
         strut_map: out.strut_map,
+        file_map: out.file_map,
         placement: out.placement,
         space: out.space,
     })

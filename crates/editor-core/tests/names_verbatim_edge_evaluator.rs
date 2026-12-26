@@ -88,6 +88,7 @@ test_utils::f6_variants! {
         Chamfer,
         Shell,
         Draft,
+        Import,
         Split,
         Mirror,
         Intersect,
@@ -168,7 +169,7 @@ fn stacked_blocks() -> (ProfileDoc, EvalOptions) {
     (doc, opts)
 }
 
-/// The documents the guard evaluates: the Band 4 registry, the three
+/// The documents the guard evaluates: the Band 4 registry, the four
 /// documents that sit beside it ([`corpus::BESIDE_THE_REGISTRY`]),
 /// [`stacked_blocks`], [`datum_mirror`] and a lone path.
 fn samples() -> Vec<(&'static str, ProfileDoc, EvalOptions)> {
@@ -178,6 +179,7 @@ fn samples() -> Vec<(&'static str, ProfileDoc, EvalOptions)> {
             corpus::cup::document(),
             corpus::vessel::document(),
             corpus::drafted_box::document(),
+            corpus::imported_cube::document(),
         ])
         .map(|d| (d.name, d.doc, EvalOptions::default()))
         .collect();

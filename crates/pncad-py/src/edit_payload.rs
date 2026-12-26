@@ -283,6 +283,8 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         },
         EditError::SetMembersOnNonList { node }
         | EditError::SetLoftSectionsOnNonLoft { node }
+        | EditError::ImportEditOnNonImport { node }
+        | EditError::ImportFileIdSupplied { node }
         | EditError::LoftSectionsSpelled { node }
         | EditError::SetProgramOnNonProfile { node }
         | EditError::SetDrawnOnNonProfile { node }
