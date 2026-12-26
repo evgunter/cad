@@ -2,8 +2,9 @@
 id: the-tour-lofts-between-unlike-sections
 kind: unit
 title: Every loft in the tour matches its sections in order: no scene uses LoftMatch::Wrap or Struts
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -12,3 +13,20 @@ cost: M
 Found by the DEMOS audits of 2026-12-26 (read-only: from the code and the tests' names, nothing was run). Going from a square to a round section is what a person most often lofts for (a hood, a hopper, a duct adapter), and the tour only lofts between sections of one kind. `LoftMatch::Wrap` and `LoftMatch::Struts` (`crates/sweep/src/strut.rs`) are used by no scene.
 
 A square-to-round transition is a stop of its own, or a body of `lofts`.
+
+## Closed
+
+2026-12-26. `duct_adapter` (`demos/tour/src/adapter.rs`) is a stop of its
+own: a 100 mm square duct joined to an 80 mm round pipe, 3 mm thick and open
+at both ends, one `Node::Loft` through four holed sections by
+`LoftMatch::Wrap`, held to the volume of the hulls and prisms that it is.
+Not a body of `lofts`, which is one section stack three ways, at one camera
+and one scale.
+
+`LoftMatch::Struts` stays in no scene. It lists by hand the seams that `wrap`
+reads off the outlines, so a scene for it wants a part whose seams have to
+stand somewhere else.
+
+The wall was tried first as `Node::Shell` of the solid loft, which refuses
+(`work/shell/offset-derive-meets-an-undefined-normal-at-a-collapsed-side.md`,
+wall 1 of the scene).

@@ -50,3 +50,16 @@ Shell or offset a wedge built by
 the door does not refuse typed or build correctly, read the
 collapsed side from `geom_brep::chart_singularity::singular_points`
 and refuse it, naming the side, until an offset of a pole is designed.
+
+## Met by the tour (2026-12-26, DEMOS)
+
+The tour's `duct_adapter` (`demos/tour/src/adapter.rs`), a square duct joined
+to a round pipe, is this part. A person writes its wall as the shell of the
+solid loft, and it refuses as above at every ε the tour runs at. The scene
+pins that (`wall_probe`, run by `demos/tour/tests/adapter.rs`), and goes red
+when the shell builds.
+
+A wrapped funnel **can** be made hollow, by giving every section its bore as a
+hole, and the scene is written so. That wall is not a shell's: it is measured
+in each section's plane, so it is thinner than its number square to a sloping
+flat wall, and up to √2 thicker at the square's corners.

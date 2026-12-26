@@ -7,8 +7,8 @@ The demo tour is the measure of the Python bindings (Ev, 2026-08-09, in
 > what a demo cannot do through the curated document surface is a
 > named gap, not a private exception.
 
-**Result: 50 of the 54 tour stops are authorable through Python today**
-— 34 outright, and 16 more only with a caveat the row states. 4 are
+**Result: 51 of the 55 tour stops are authorable through Python today**
+— 35 outright, and 16 more only with a caveat the row states. 4 are
 blocked, each by a missing door.
 
 What Python offers is listed in `crates/pncad-py/pncad.pyi`.
@@ -44,7 +44,7 @@ There is one row for each stop of the tour, in the tour's order.
 | 17 | `bossplate` | **YES** | — | — |
 | 18 | `snowman` | YES\* | — | the waist is picked by where it lies. No selector says "between two different surfaces" (`work/refs/adjacent-kinds-cannot-tell-a-crease-from-a-co-surface-seam.md`) |
 | 19 | `lofts` | YES\* | — | no Python test builds the third loft, `twisted_loft`. The scene also reads back its lofts' parameters (`loft_parameters`), which Python cannot |
-| 20 | `s_duct` | **YES** | — | the test sweeps along the two arcs themselves, where the scene sweeps along a spline through them |
+| 20 | `s_duct` | **YES** | — | — |
 | 21 | `twisted_duct` | NO | G2 | the spine is a twisted cubic |
 | 22 | `twisted_duct_shadow_z` | NO | G2 | the same body |
 | 23 | `twisted_duct_shadow_y` | NO | G2 | the same body |
@@ -79,6 +79,7 @@ There is one row for each stop of the tour, in the tour's order.
 | 52 | `clevis` | YES\* | — | no Python test yet. `tests/test_mirror.py` does the same on a simpler plate |
 | 53 | `bench60` | YES\* | — | the bench of row 44 at 60° |
 | 54 | `bench90` | YES\* | — | the bench of row 44 at 90° |
+| 55 | `duct_adapter` | **YES** | — | — |
 
 The rest is how the page is held true. A YES row is built by
 `crates/pncad-py/tests/test_north_star.py` and checked against the

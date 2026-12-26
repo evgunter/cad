@@ -72,8 +72,7 @@ use core::f64::consts::PI;
 
 use pncad::authoring::{p2, polygon};
 use pncad::document::{
-    CancelToken, Doc, EvalOptions, Evaluation, Formula, LoopProgram, Node, Operand, ProfileDoc,
-    ProfileProgram, RecipeNodeId, Recording, evaluate,
+    Doc, Formula, LoopProgram, Node, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, Recording,
 };
 use pncad::geom_core::{Point2, Point3, RigidMotion, UnitVec3, Vec3};
 use pncad::prelude::{Bulge, End, Open, Start, Via};
@@ -555,6 +554,9 @@ fn corner_points(body: &pncad::topo::Body<f64>) -> Vec<[f64; 3]> {
 
 /// The S-duct as a document, and its sweep: a square carried along a
 /// quarter arc to the left and one to the right.
+// GAP (work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md):
+// a drawn loop or path is lifted from its recording and wrapped by hand,
+// where Python hands it to `Node.profile` or `Node.path`.
 fn s_duct_document(tol: Tol) -> (ProfileDoc, RecipeNodeId) {
     let drawn = |loop_: LoopProgram<Formula>| ProfileProgram {
         loops: vec![loop_],
@@ -611,19 +613,8 @@ pub fn s_duct_gallery_document(tol: Tol) -> ProfileDoc {
 /// `A = 8h·L + 2·(2h)²`, with `L = πR` for two quarter turns.
 fn s_duct_stop(tol: Tol) -> TourStop {
     let (doc, duct) = s_duct_document(tol);
-    let ev: Evaluation<f64> = evaluate(
-        &doc,
-        None,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        tol,
-    )
-    .expect("nothing stops the run");
-    let value = ev.value(duct).expect("the duct evaluated");
-    let Some(Some(body)) = value.payload.one_body() else {
-        panic!("a sweep is one body, got {:?}", value.payload)
-    };
-    let body = pncad::topo::Body::clone(&crate::world::in_its_space(body, tol));
+    let ev = crate::world::evaluated(&doc, tol);
+    let body = crate::world::body_of(&ev, duct, tol);
 
     let side = 2.0 * ELBOW_H;
     let length = PI * S_R;

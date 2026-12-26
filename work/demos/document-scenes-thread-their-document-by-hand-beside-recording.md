@@ -14,3 +14,5 @@ Found by the DEMOS audits of 2026-12-26 (read-only: from the code and the tests'
 One scene first: `Recording` is described as one action of several edits, and a whole document in one may not read well. If it does not, say what is wrong on `work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md`.
 
 With it goes `plate.rs`, which inserts an assertion and matches it back out of the document to learn a variable's id that `Recording::declare` returns, and takes `faces.remove(0)` where it means the only face.
+
+- 2026-12-26: `skinned.rs`'s `s_duct` and `adapter.rs` insert through `Recording`, and it reads well for a document of three or four nodes. The friction is on the PYDOOR row above. The scenes listed here are unchanged.

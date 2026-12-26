@@ -27,12 +27,13 @@
 
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::document::{
-    BodyRead, Coord, Doc, DocEdit, EvalOptions, Formula, FrameMove, Mate, Operand,
-    Placed as Answer, ProfileProgram, RecipeNodeId, TargetAxis, apply, corner_frame, moved_frame,
-    stand,
+    BodyRead, CancelToken, Coord, Doc, DocEdit, EvalOptions, Evaluation, Formula, FrameMove, Mate,
+    Operand, Placed as Answer, ProfileProgram, RecipeNodeId, TargetAxis, apply, corner_frame,
+    evaluate, moved_frame, stand,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::Dimension;
+use pncad::topo::Body;
 
 /// What a placement left: the document and the placement it minted.
 pub struct Placed {
@@ -289,4 +290,30 @@ pub fn in_its_space<S: crate::scalar::Scalar>(
 ) -> pncad::document::Held<S> {
     pncad::export::body_in_space(body, tol)
         .unwrap_or_else(|e| panic!("a body composes into its space: {e}"))
+}
+
+/// **`doc` evaluated at `f64`**, every node of it.
+///
+/// # Panics
+///
+/// If the run is stopped, which nothing here does.
+pub fn evaluated(doc: &Doc<ProfileProgram>, tol: Tol) -> Evaluation<f64> {
+    evaluate(doc, None, &CancelToken::new(), &EvalOptions::default(), tol)
+        .expect("nothing stops the run")
+}
+
+/// **The one body that `node` made**, where it stands in its space
+/// ([`in_its_space`]).
+///
+/// # Panics
+///
+/// If the node refused, naming its refusal, or made anything but one body.
+pub fn body_of(ev: &Evaluation<f64>, node: RecipeNodeId, tol: Tol) -> Body<f64> {
+    let value = ev
+        .value(node)
+        .unwrap_or_else(|| panic!("the node refused: {:?}", ev.node_error(node)));
+    match value.payload.one_body() {
+        Some(Some(body)) => Body::clone(&in_its_space(body, tol)),
+        _ => panic!("expected one body, got {:?}", value.payload),
+    }
 }

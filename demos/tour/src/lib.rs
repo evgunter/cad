@@ -43,6 +43,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+pub mod adapter;
 mod assembly;
 mod az;
 mod bodies;
@@ -1054,6 +1055,9 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
     for stop in assembly::stops(work, tol) {
         visit(&stop);
     }
+
+    println!("\n-- the duct adapter (a loft between unlike sections, wrapped) --");
+    visit(&adapter::stop(tol));
 }
 
 /// The two certified cells: the plate's tolerance study (M10-6 §6) and
