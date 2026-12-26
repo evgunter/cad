@@ -1,0 +1,174 @@
+diff --git a/crates/topo/src/boolean/records.rs b/crates/topo/src/boolean/records.rs
+index 40c9e6424..6d795ba6f 100644
+--- a/crates/topo/src/boolean/records.rs
++++ b/crates/topo/src/boolean/records.rs
+@@ -704,7 +704,7 @@ impl ContactRecords {
+         band: geom_core::Band,
+         region: Option<T::RegionLane>,
+     ) -> Result<Self, CarryRefusal> {
+-        let place = |k: u32| super::reduce::index(kept[k as usize]);
++        let place = |k: u32| if crate::review_mutant(12) { k } else { super::reduce::index(kept[k as usize]) };
+         let some: Self = kept.iter().map(|&k| self.rows[k].clone()).collect();
+         let carried = some
+             .carried_through(input, lineage, result, band, region)
+diff --git a/crates/topo/src/draft.rs b/crates/topo/src/draft.rs
+index 745a4438d..c41665dde 100644
+--- a/crates/topo/src/draft.rs
++++ b/crates/topo/src/draft.rs
+@@ -1615,6 +1615,7 @@ fn untouched_records<T: Real>(
+     let Some(wall) = plan.walls.first().map(|w| w.faces[0]) else {
+         return Ok(());
+     };
++    if crate::review_mutant(1) { return Ok(()); }
+     let changes = |cell: &Cell| {
+         faces_at(body, *cell)
+             .iter()
+@@ -1622,7 +1623,7 @@ fn untouched_records<T: Real>(
+     };
+     let solid = |cell| crate::census_cell_solid(body, cell);
+     if let Some(cell) = touches
+-        .find_map(|(a, b)| (solid(a) == solid(b)).then(|| [a, b].into_iter().find(changes))?)
++        .find_map(|(a, b)| (!crate::review_mutant(2) && solid(a) == solid(b)).then(|| [a, b].into_iter().find(changes))?)
+     {
+         return Err(DraftError::RecordedTouch { wall, cell });
+     }
+@@ -1631,7 +1632,7 @@ fn untouched_records<T: Real>(
+     let of_one_solid = groups
+         .iter()
+         .flat_map(|group| crate::replace_face::split_by_solid(body, group));
+-    for group in of_one_solid.filter(|g| g.len() > 1) {
++    for group in of_one_solid.filter(|g| g.len() > 1 && !crate::review_mutant(4)) {
+         if let Some(&vertex) = group.iter().find(|&&v| changes(&Cell::Vertex(v))) {
+             let other = if group[0] == vertex {
+                 group[1]
+diff --git a/crates/topo/src/draft/added.rs b/crates/topo/src/draft/added.rs
+index bd352db00..74b2bf65b 100644
+--- a/crates/topo/src/draft/added.rs
++++ b/crates/topo/src/draft/added.rs
+@@ -40,6 +40,7 @@ const ENTERS: TestSite = TestSite::new(
+ /// the pair is said undecided.
+ // work-bound: cap — says the pair undecided
+ const MAX_CELLS: usize = 8192;
++use crate::review_mutant as mt;
+ 
+ /// A number the reading chose to look at.
+ fn place<T: Real>(at: [f64; 3]) -> Point3<T> {
+@@ -125,7 +126,7 @@ pub(super) fn added_material<T: crate::props::CertifiedPolicy + geom_core::Certi
+         let Some(own) = of(before).zip(of(after)).map(|(a, b)| a.hull(&b)) else {
+             continue;
+         };
+-        for &other in solids.iter().filter(|&&other| other != solid) {
++        for &other in solids.iter().filter(|&&other| other != solid && !(mt(16) && other < solid)) {
+             let faces = after.faces_of_solid(other).unwrap_or_default();
+             let Some(theirs) = boxed(after, &mut faces.iter().copied()) else {
+                 continue;
+@@ -147,7 +148,7 @@ pub(super) fn added_material<T: crate::props::CertifiedPolicy + geom_core::Certi
+             };
+             let said = AddedPair {
+                 added: pair.wall_at(found.at),
+-                reached: found.reached.unwrap_or(faces[0]),
++                reached: if mt(8) { faces[0] } else { found.reached.unwrap_or(faces[0]) },
+             };
+             if found.overlaps {
+                 overlaps.push(said);
+@@ -205,11 +206,12 @@ impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'_, T>
+             })
+         })();
+         let Ok(solids) = selected else {
+-            return Some(unread(lo.mid(hi), None));
++            return if mt(15) { None } else { Some(unread(lo.mid(hi), None)) };
+         };
+ 
+         let mut held = Vec::new();
+         for (of, body) in [(Of::Was, before), (Of::Is, after)] {
++            if mt(6) && of == Of::Is { continue; }
+             held.extend(self.changed.iter().map(|&face| Held {
+                 face,
+                 of,
+@@ -229,6 +231,7 @@ impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'_, T>
+                         });
+                     }
+                     Adds::No | Adds::OnTheSkin => continue,
++                    Adds::Unread if mt(17) => continue,
+                     Adds::Unread => {}
+                 }
+             }
+@@ -256,6 +259,7 @@ impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'_, T>
+         let mut read = 0;
+         while let Some(cell) = open.pop() {
+             read += 1;
++            if mt(5) && read > MAX_CELLS.min(40) { return None; }
+             if read > MAX_CELLS {
+                 return undecided.or_else(|| Some(unread(lo.mid(hi), cell.reached)));
+             }
+@@ -268,6 +272,7 @@ impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'_, T>
+                 }
+             }
+         }
++        if mt(99) { println!("   cells read {read}, faces held {}", held.len()); }
+         undecided
+     }
+ 
+@@ -318,7 +323,7 @@ impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'_, T>
+                 others.section(&cell.sides[i], zero)
+             })
+             .collect();
+-        if corners.is_empty() {
++        if corners.is_empty() || (mt(19) && corners.len() < 24) {
+             return Part::Clear;
+         }
+         let enters = |&k: &usize| {
+@@ -375,10 +380,10 @@ impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'_, T>
+         let added = solids.adds(at, self.band, self.tol);
+         // A place off every side of the cell that is on a face of the solid is
+         // on one that the draft left, which bounds nothing it added.
+-        let off = |side: &HalfSpace<T>| certified_hi(side.past(place(at))) < -self.band.escalate();
++        let off = |side: &HalfSpace<T>| certified_hi(side.past(place(at))) < if mt(18) { 1.0 } else { -self.band.escalate() };
+         match added {
+             Adds::No => return Part::Clear,
+-            Adds::OnTheSkin if region.sides.iter().all(off) => return Part::Clear,
++            Adds::OnTheSkin if mt(3) || region.sides.iter().all(off) => return Part::Clear,
+             Adds::Yes | Adds::OnTheSkin | Adds::Unread => {}
+         }
+         let inside = |at| stands(&solids.other, at, self.band, self.tol);
+@@ -411,7 +416,7 @@ impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'_, T>
+                 found(at, true)
+             } else if cell.halved < HALVINGS {
+                 two(halving(&corners, at), curved, reached, cell.halved + 1)
+-            } else {
++            } else if mt(9) { Part::Clear } else {
+                 found(at, false)
+             };
+         }
+@@ -464,6 +469,7 @@ impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'_, T>
+     /// it, or one whose two planes it is between, or the first of the solid.
+     fn wall_at(&self, at: [f64; 3]) -> FaceKey {
+         let (before, after) = self.bodies;
++        if mt(7) { return self.changed[0]; }
+         let x = place(at);
+         let of = |face: &FaceKey| after.solid_of_face(*face) == Some(self.solid);
+         let own = |wall: &super::Wall<T>| wall.faces.iter().copied().find(of);
+@@ -583,7 +589,7 @@ impl<T: crate::props::CertifiedPolicy> Solids<'_, T> {
+         match stands(&self.was, at, band, tol) {
+             Some(Out) => Adds::Yes,
+             Some(In) => Adds::No,
+-            Some(OnBoundary) | None => Adds::Unread,
++            Some(OnBoundary) | None => if mt(14) { Adds::No } else { Adds::Unread },
+         }
+     }
+ }
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index 748f2cf75..f86839475 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -231,6 +231,10 @@ mod fit_mutants;
+ #[cfg(test)]
+ pub(crate) mod fixtures;
+ mod flat_region;
++pub(crate) fn review_mutant(n: u32) -> bool {
++    static M: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
++    *M.get_or_init(|| std::env::var("REVIEW_MUTANT").ok().and_then(|s| s.parse().ok())) == Some(n)
++}
+ pub(crate) mod fuse;
+ pub mod geometry;
+ pub(crate) mod glue;

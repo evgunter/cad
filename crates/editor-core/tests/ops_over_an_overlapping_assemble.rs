@@ -1880,3 +1880,32 @@ fn a_block_cut_by_a_bolt_on_its_plate_refuses_by_name() {
     let (doc, less) = boolean(doc, '−', cut.into(), asm);
     assert_refused("a bolt on its plate", &doc, less, "SharedRim");
 }
+
+/// Review probe: two pieces that lean into each other share one lump, and how often it is said.
+#[test]
+fn review_two_pieces_leaning_into_each_other() {
+    // The L's wall at x = 2 and a piece's at x = 2.6, 1 high: at the top each is 0.45 out, so
+    // only material that both drafts added is shared.
+    let ring = vec![(2.6, 0.25), (4.0, 0.25), (4.0, 0.75), (2.6, 0.75)];
+    let (doc, _, asm) = ell_and("mutual", ring, (0.0, 1.0));
+    let walls = [([1.0, 0.0, 0.0], 2.0), ([-1.0, 0.0, 0.0], 2.6)]
+        .map(|(n, x)| faces_on(&doc, asm, n, [x, 0.0, 0.0]).remove(0));
+    for wall in &walls {
+        let (doc, d) = drafted(doc.clone(), asm, vec![wall.clone()], 0.0, -0.45);
+        println!("one wall: {:?}", told_at_both(&doc, d));
+    }
+    let (one, d) = drafted(doc.clone(), asm, walls.to_vec(), 0.0, -0.45);
+    println!("both walls in one request: told {:?}, interference {}", told_at_both(&one, d), interference(&one, d, 0));
+    let shown = one.apply(&editor_core::DocEdit::SetProduct { product: Some(Operand::Output { node: d, port: 0 }) }, Tol::witness()).unwrap().doc;
+    let findings = fixture::at_rest(&shown, &crate::blocks::run(&shown)).unwrap();
+    for f in fixture::interference(&findings) { println!("  {f:?}"); }
+    // One after the other: the second says the lump, the first says nothing.
+    let (two, a) = drafted(doc, asm, vec![walls[0].clone()], 0.0, -0.45);
+    let far = faces_on(&two, a, [-1.0, 0.0, 0.0], [2.6, 0.0, 0.0]).remove(0);
+    let (two, b) = drafted(two, a, vec![far], 0.0, -0.45);
+    println!("one after the other: first {:?}, second {:?}, interference {}", told_at_both(&two, a), told_at_both(&two, b), interference(&two, b, 0));
+    // A third draft, of a wall that reaches nothing, says nothing again.
+    let end = faces_on(&two, b, [1.0, 0.0, 0.0], [4.0, 0.0, 0.0]).remove(0);
+    let (three, c) = drafted(two, b, vec![end], 0.0, -0.2);
+    println!("a third draft elsewhere: {:?}, interference {}", told_at_both(&three, c), interference(&three, c, 0));
+}
