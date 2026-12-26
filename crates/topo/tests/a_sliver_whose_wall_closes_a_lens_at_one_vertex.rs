@@ -37,7 +37,7 @@ fn above<T: AtRestPolicy>(
 /// The CONIC row whose `Interval` width [`the_sections_interval_width`]
 /// pins.
 const CONIC: &str =
-    "work/conic/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md";
+    "work/curve/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md";
 
 /// The half-width the minted section edge's residual on the drum's wall
 /// reaches at `Interval`, in the poses that turn the drum's axis off `z`

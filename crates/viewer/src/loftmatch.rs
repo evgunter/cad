@@ -483,14 +483,11 @@ impl Blames {
             | LoftError::MergeUndecided { .. } => Self::Values,
             // Read before the match is.
             LoftError::SectionNotFinite { .. }
-            | LoftError::PlacementNotFinite { .. }
             // Raised over the match, as the skin's own is before it: a
             // tolerance with no band, which no value of the loft answers.
             | LoftError::Band(_)
             // Faults of the assembly, whose accounts name no value.
             | LoftError::Euler(_)
-            | LoftError::SeamStructure { .. }
-            | LoftError::SectionStructure
             | LoftError::ClearanceFault { .. } => Self::Another,
         }
     }

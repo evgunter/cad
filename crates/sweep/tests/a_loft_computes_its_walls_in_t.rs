@@ -558,7 +558,10 @@ fn an_enclosure_reaching_an_infinity_refuses_as_not_finite() {
         1,
         Tol::witness(),
     ) {
-        Err(LoftError::PlacementNotFinite { section: 1 }) => {}
+        Err(LoftError::Skin(sweep::SkinError::Section {
+            section: 1,
+            source: sweep::ProfileRefusal::Invalid(profile::ProfileError::PlaneNotFinite),
+        })) => {}
         other => panic!(
             "expected section 1's placement refusal, got {:?}",
             other.map(|_| ())

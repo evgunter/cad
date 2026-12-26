@@ -88,7 +88,7 @@ fn carried_kiss(what: &str, out: &Blended<f64>) -> ContactRecords {
 /// reads. The fillet's is not read
 /// at rest: its curved band lies within reach of the other cube, which
 /// the census cannot yet decide
-/// (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+/// (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
 #[test]
 fn a_blend_away_from_the_kiss_carries_it() {
     let base = kiss();

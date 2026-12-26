@@ -940,6 +940,7 @@ impl SplitReduceError {
                     geom::SurfaceKind::Approx => "an approximated spline face",
                     geom::SurfaceKind::Cone => "a cone face",
                     geom::SurfaceKind::Sphere => "a sphere face",
+                    geom::SurfaceKind::Spheroid => "a spheroid face",
                     geom::SurfaceKind::Torus => "a torus face",
                     geom::SurfaceKind::Spindle => "a spindle face",
                     geom::SurfaceKind::Plane => "a plane face",
@@ -1601,7 +1602,7 @@ where
         let Some(body) = part else {
             return Ok((finish::SplitPart::Empty, crate::MadeRead::default()));
         };
-        let made = crate::Made::of(pieces, &lineage, &body, rows);
+        let made = crate::Made::of(pieces, &lineage, &body, rows, crate::AddedMaterial::Nothing);
         let built = crate::Built::of(body).recording(records).recording(minted);
         <F::Scalar as crate::props::AtRestPolicy>::finish_made(built, &made, tol)
             .map(|crate::FinishedMade { body, read }| (finish::SplitPart::Body(body), read))
