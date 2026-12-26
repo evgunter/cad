@@ -12962,6 +12962,7 @@ fn met_contact<T: geom::StoresFoot>(
                 points: refusal.found,
                 beside: refusal.beside,
                 undecided: Some(refusal.fault),
+                took_in: Box::default(),
             };
             (met, Some(refusal.fault), refusal.unplaced)
         }
@@ -21175,6 +21176,7 @@ mod tests {
                     points: Vec::new(),
                     beside: beside(),
                     undecided: None,
+                    took_in: Box::default(),
                 }),
             ),
         ] {
