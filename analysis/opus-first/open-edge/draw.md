@@ -15,7 +15,7 @@
 - R2: dispatched 2026-12-25T03:01Z, 5,177,236 ms, 138,747 tokens, 105 tool
   calls, Fable 5.2 (from its transcript), waits for the build slot included.
 - R1: dispatched 2026-12-25T03:01Z, cut off by the account's usage limit
-  on 12-25 (its last file is from Z), resumed 2026-12-26T07:12Z. 12,865,947 ms, 131,971
+  on 12-25 (its last file is from 06:25Z), resumed 2026-12-26T07:12Z. 12,865,947 ms, 131,971
   tokens, 35 tool calls for the resume alone (the first stretch's figures are
   missing), Opus 5.6. The pair is therefore **not a fair one** (rule 8, and
   the dual-review instrument's 6(e)): recorded in full, not counted.
