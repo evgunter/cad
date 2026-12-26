@@ -288,10 +288,11 @@ class TestDraft(unittest.TestCase):
         node = draft(doc, part, [inside], 0.5, (meets + 0.1) * deg)
         refusal = self.refusal(doc, node)
         self.assertEqual((refusal.kind, refusal.inner_kind), ("draft", "interfere"))
-        self.assertIn(" runs into ", str(refusal))
-        # Both walls are said as the document says them, and no kernel
+        # The wall carries the pocket's side into the block's wall.
+        self.assertRegex(str(refusal), " carries .* into ")
+        # All three are said as the document says them, and no kernel
         # key is.
-        self.assertEqual(str(refusal).count("side wall"), 2)
+        self.assertEqual(str(refusal).count("side wall"), 3)
         self.assertNotRegex(str(refusal), r"Key|\d+v\d+")
         self.assertIn("Recourse: use an angle nearer to zero", str(refusal))
         doc.apply(
