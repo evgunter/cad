@@ -2475,6 +2475,9 @@ pub(crate) struct Glue<T: geom_brep::ScalarLanes> {
     /// Whether the operation decides its own coincidences or is given
     /// them ([`Verdicts`]).
     pub(crate) verdicts: Verdicts,
+    /// The pairs a fold step is to read for one carrier ([`Given::unmet`]);
+    /// none where the operation decides its own.
+    pub(in crate::boolean) unmet: Vec<(FaceKey, FaceKey)>,
 }
 
 /// **Where a boolean's coincidence verdicts come from.** An operation
@@ -2489,8 +2492,24 @@ pub(crate) enum Verdicts {
     #[default]
     Decided,
     /// The given pairs are the operation's verdicts, and it decides
-    /// none of its own.
+    /// no coincidence of its own. What it still reads is whether two faces
+    /// that the judgement found on one carrier and never meeting
+    /// ([`Given::unmet`]) are on one carrier as the step holds them.
     Given,
+}
+
+/// **What a fold step is given** ([`nary`]), in its operand keys.
+#[derive(Clone, Debug)]
+pub(in crate::boolean) struct Given<T: geom_brep::ScalarLanes> {
+    /// The coincidences the judgements decided: the step's only ones.
+    pub(in crate::boolean) glued: Vec<GluedPair<T>>,
+    /// The pairs that a judgement decided on one carrier and found meeting
+    /// nowhere ([`BooleanBody::unmet`]). No verdict comes with one: the
+    /// step's face can be more than the face judged, or on another record,
+    /// so the glue door reads the pair over the step's own two faces
+    /// ([`glue::decided_glue`]) and holds it as [`Glued::Parted`], a fact
+    /// on which nothing is glued or moved.
+    pub(in crate::boolean) unmet: Vec<(FaceKey, FaceKey)>,
 }
 
 impl<T: geom_brep::ScalarLanes> Glue<T> {
@@ -2514,23 +2533,24 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
             records_b: OperandRecords::default(),
             solids: Default::default(),
             verdicts: Verdicts::Decided,
+            unmet: Vec::new(),
         }
     }
 
-    /// The glue `inputs` carries between `operands`, with `given`'s pairs
-    /// under their classes, or none, to be decided ([`glue::decided_glue`]).
+    /// The glue `inputs` carries between `operands`, with what a fold step
+    /// is `given`, or none, to be decided ([`glue::decided_glue`]).
     pub(in crate::boolean) fn of(
         inputs: &BooleanInputs,
         operands: [&Body<T>; 2],
-        given: Option<&[GluedPair<T>]>,
+        given: Option<Given<T>>,
     ) -> Self {
         let BooleanInputs {
             records_a,
             records_b,
         } = inputs;
-        let (pairs, verdicts) = match given {
-            None => (Vec::new(), Verdicts::Decided),
-            Some(given) => (given.to_vec(), Verdicts::Given),
+        let (pairs, unmet, verdicts) = match given {
+            None => (Vec::new(), Vec::new(), Verdicts::Decided),
+            Some(Given { glued, unmet }) => (glued, unmet, Verdicts::Given),
         };
         Self {
             pairs,
@@ -2545,6 +2565,7 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
                     .collect()
             }),
             verdicts,
+            unmet,
         }
     }
 }
@@ -2569,8 +2590,8 @@ enum Glued<T: geom_brep::ScalarLanes> {
     /// record moves for the pair and it leaves no row. It is held for its
     /// fact, that an edge of either face lies on the other's carrier, which
     /// the crossing layer reads of an edge that also bounds a face that does
-    /// meet the other's. Only the operation that decides its pairs holds
-    /// one: a fold step is given the pairs that left a row.
+    /// meet the other's. A fold step holds one where a judgement did and the
+    /// step's own two faces read on one carrier too ([`Given::unmet`]).
     Parted(SameCarrier<T>),
     /// Distinct carriers tangent along a locus the witness lane
     /// certified ([`verify_distinct`]).
@@ -3936,6 +3957,9 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// deduplicated. The whole-shell `On` verdict reads these
     /// (`shell_witness::on_verdict`).
     pub(crate) coincident: Vec<SettledPair>,
+    /// The pairs of [`Self::coincident`] whose faces meet nowhere, so that
+    /// no row of [`Self::coincidences`] holds them ([`BooleanBody::unmet`]).
+    pub(in crate::boolean) unmet: Vec<(FaceKey, FaceKey)>,
     /// Every vertex the reduction minted off its operands' cells, both
     /// clones ([`Mints`]).
     pub(crate) mints: Mints,
@@ -9571,9 +9595,18 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         &mints,
         [a_operand, b_operand],
     );
-    let coincidences = kept
+    let coincidences: Vec<crate::Coincidence> = kept
         .iter()
         .map(|&i| declared.verified.coincidences[i])
+        .collect();
+    let rowed: std::collections::BTreeSet<_> = coincidences
+        .iter()
+        .filter_map(crate::Coincidence::face_pair)
+        .collect();
+    let unmet = coincident
+        .iter()
+        .map(|p| (p.a, p.b))
+        .filter(|pair| !rowed.contains(pair))
         .collect();
     // A face–face row's tangency meets on the faces it names, so its
     // row is kept.
@@ -9614,6 +9647,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         junction_contacts,
         point_touches,
         coincident,
+        unmet,
         mints,
         edge_classes,
         shared_rims,

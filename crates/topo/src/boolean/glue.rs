@@ -219,6 +219,12 @@ impl GlueCensus {
 /// hold an earlier member's edge that the judgement giving the circle
 /// never read.
 ///
+/// The step decides no other coincidence. It does read each pair that a
+/// judgement found on one carrier and never meeting ([`super::Given::unmet`]),
+/// where the boxes of the step's own two faces meet, over those two faces:
+/// decided on one carrier, the pair is held as the fact that it is
+/// (`Glued::Parted`), and otherwise it is left to the stage that meets it.
+///
 /// # Errors
 ///
 /// The tangent witness lane's own refusal of a pair ([`distinct`]).
@@ -367,11 +373,38 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             }
             _ => false,
         };
-        if !decls.pairs.iter().any(&guarded) {
+        let mut held = Vec::new();
+        let asked: BTreeSet<_> = decls.unmet.iter().copied().collect();
+        if !asked.is_empty() {
+            for (place, (fa, fb)) in overlapping_pairs(GLUE_PAIRS, a_held, b_held, |_| true) {
+                if !asked.contains(&(fa, fb)) || declared(fa, fb) {
+                    continue;
+                }
+                read_candidate(GLUE_PAIRS, place, || {
+                    match carrier_pair_decided(a, fa, b, fb, band) {
+                        // Clear, as a pair shown apart is below.
+                        Ok(Ok(PairVerdict::One(verdict))) => {
+                            held.push(GluedPair::parted(fa, fb, verdict));
+                            (CandidateRead::Clear, ())
+                        }
+                        Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds)) => {
+                            (CandidateRead::Clear, ())
+                        }
+                        Ok(
+                            Ok(PairVerdict::NoOneRecord(_) | PairVerdict::NetsUndecided(_))
+                            | Err(_),
+                        )
+                        | Err(_) => (CandidateRead::Unread, ()),
+                    }
+                });
+            }
+        }
+        if held.is_empty() && !decls.pairs.iter().any(&guarded) {
             return Ok(Cow::Borrowed(decls));
         }
         let mut kept = decls.clone();
         kept.pairs.retain(|d| !guarded(d));
+        kept.pairs.extend(held);
         return Ok(Cow::Owned(kept));
     }
     for (place, (fa, fb)) in overlapping_pairs(GLUE_PAIRS, a_held, b_held, |_| true) {

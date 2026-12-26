@@ -1533,6 +1533,12 @@ impl<T: geom_core::Real> Through<T> {
                 _ => return Err(unread()),
             };
         }
+        for (_, b) in &mut out.unmet {
+            *b = match self.read(Cell::Face(*b)) {
+                Some((Cell::Face(f), None, _)) => f,
+                _ => return Err(unread()),
+            };
+        }
         for row in &mut out.coincidences {
             self.respell(row, tool)?;
         }

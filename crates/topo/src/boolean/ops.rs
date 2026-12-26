@@ -256,6 +256,12 @@ pub struct BooleanBody<T: AtRestPolicy> {
     /// The face pairs those coincidences glue, in their order
     /// ([`GlueVerdict`]).
     pub verdicts: Vec<GlueVerdict<T>>,
+    /// **The face pairs the op decided on one carrier and found meeting
+    /// nowhere**, A's face then B's: no coincidence, so none of
+    /// [`Self::verdicts`] and no row. An edge of either face lies on the
+    /// other's carrier all the same, which a step of an n-ary fold needs
+    /// where that edge also bounds a face that does meet the other's.
+    pub unmet: Vec<(FaceKey, FaceKey)>,
     /// Per face of [`Self::body`], and per discard row of
     /// [`Self::naming`], exactly the operand faces whose area it holds,
     /// operand A at place 0 and B at place 1, read from the naming's
@@ -1217,7 +1223,7 @@ fn one_run_reads<T: Decide + Bounds + crate::props::AtRestPolicy>(
 }
 
 /// [`boolean_op_with`], its coincidences `given` where they are a fold
-/// step's of the n-ary door ([`super::nary`]): `Some` makes those pairs
+/// step's of the n-ary door ([`super::nary`]): `Some` makes its glued pairs
 /// the operation's only coincidences, and it decides none of its own.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
 // certified face boxes the sweep built; forwards and reads no bracket of its own
@@ -1226,7 +1232,7 @@ pub(crate) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &T::Finished,
     b: &T::Finished,
     inputs: &BooleanInputs,
-    given: Option<&[super::GluedPair<T>]>,
+    given: Option<super::Given<T>>,
     strategy: SweepStrategy,
     tol: Tol,
 ) -> Result<BooleanResult<T>, BooleanError> {
@@ -1684,6 +1690,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let substituted = connected.fates.substituted.clone();
     let tangent_loci = red.tangent_loci.clone();
     let point_touches = red.point_touches.clone();
+    let unmet = red.unmet.clone();
     let tangent_partings = red.tangent_partings.clone();
     let fin = setopfinish(op, red, &connected, a, b, band, tol)?;
     let cut_roots = match &pass {
@@ -1886,6 +1893,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
             &point_touches,
             &tangent_partings,
         ),
+        unmet,
         coincidences,
     }))
 }
@@ -2461,6 +2469,16 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // cut operands ([`crate::coincidence`]), through the one
         // door ([`spell`]).
         respell_through_cuts(&mut out.coincidences, cuts)?;
+        for (fa, fb) in &mut out.unmet {
+            *fa = cuts[0].input_face(*fa);
+            *fb = cuts[1].input_face(*fb);
+        }
+        // One piece of a cut face can meet where another does not.
+        let rows = &out.coincidences;
+        out.unmet
+            .retain(|&pair| rows.iter().all(|row| row.face_pair() != Some(pair)));
+        out.unmet.sort_unstable();
+        out.unmet.dedup();
         // The output stage closed every cut, so no row reads a cut
         // as an edge. A row's edge is the cut operand's edge the
         // classified piece lies on, never a piece the join split off
@@ -10052,6 +10070,14 @@ pub(super) struct ChartCuts {
 }
 
 impl ChartCuts {
+    /// The input face `face` of the cut operand is, or was cut from.
+    fn input_face(&self, face: FaceKey) -> FaceKey {
+        match self.input_cell(Cell::Face(face)) {
+            Cell::Face(f) => f,
+            other => unreachable!("a cut face was cut from a face, and reads back as {other:?}"),
+        }
+    }
+
     /// The input cell `cell` of the cut operand lies in: a division's
     /// face is the face it was cut from, a meridian the face it runs
     /// in, and an arc split's vertex or second piece the arc it split.
@@ -10420,6 +10446,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     &red.point_touches,
                     &red.tangent_partings,
                 ),
+                unmet: red.unmet.clone(),
                 coincidences,
             }))
         }
@@ -10791,6 +10818,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
             &red.point_touches,
             &red.tangent_partings,
         ),
+        unmet: red.unmet.clone(),
         coincidences,
     }))
 }

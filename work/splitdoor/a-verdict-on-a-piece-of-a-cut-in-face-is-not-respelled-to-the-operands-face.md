@@ -1,0 +1,34 @@
+---
+id: a-verdict-on-a-piece-of-a-cut-in-face-is-not-respelled-to-the-operands-face
+kind: issue
+title: A judgement whose operand was cut in hands on its glue verdicts under the cut body's keys, while its rows are respelled to the operand's
+status: open
+opened: 2026-12-26
+priority: P2
+cost: M
+---
+
+Found **by reading only**, while the pairs that never meet were handed on
+beside the verdicts. No run has shown it.
+
+A sphere operand that holds a crossing in its open interior is cut along
+meridians, and the pair Boolean runs again on the cut body
+(`crates/topo/src/boolean/ops.rs`, `reenter_cut_in`). The result is then
+respelled to the caller's operands: `respell_through_cuts` rewrites the
+coincidence rows, and `BooleanBody::unmet` is rewritten beside it. The glue
+verdicts (`BooleanBody::verdicts`) are not. A verdict on a face that a cut
+minted would keep a key that the operand does not have.
+
+**What would follow.** An n-ary fold takes the judgement's verdicts and finds
+the row of each by its two faces (`crates/topo/src/boolean/nary.rs`,
+`verdict_row`). The row is respelled and the verdict is not, so the search
+finds none and panics, or a later step looks up a face that is not there.
+
+**What was tried.** A ball resting in a spherical pocket under a roof that it
+pokes into, in four poses, as a pair and in a fold with a far cube: one pose
+builds, with its verdict on the operand's own face, and three refuse at the
+pair before the question arises. So whether a verdict can land on a cut's
+piece is open.
+
+**Done** when either a pose reaches it and the verdicts are respelled where the
+rows are, or an argument beside `reenter_cut_in` says why none does.
