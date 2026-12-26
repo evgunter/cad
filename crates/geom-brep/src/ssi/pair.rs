@@ -1212,6 +1212,94 @@ mod tests {
         NurbsSurface::new(ku, kv, control, vec![1.0; 10]).unwrap()
     }
 
+    /// The unit tube about the `z` axis over `z ∈ [−1, 1]`: a rational
+    /// quadratic circle from angle zero, its `u` row closed onto its start.
+    fn unit_tube() -> NurbsSurface<f64> {
+        let ku = KnotVector::clamped(
+            vec![
+                0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
+            ],
+            2,
+        )
+        .unwrap();
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let (mut control, mut weights) = (Vec::new(), Vec::new());
+        for i in 0..9 {
+            let (sin, cos) = (f64::from(i % 8) * core::f64::consts::FRAC_PI_4).sin_cos();
+            let (r, w) = if i % 2 == 0 {
+                (1.0, 1.0)
+            } else {
+                (2.0_f64.sqrt(), 0.5_f64.sqrt())
+            };
+            for z in [-1.0, 1.0] {
+                control.push(Point3::new(r * cos, r * sin, z));
+                weights.push(w);
+            }
+        }
+        NurbsSurface::new(ku, kv, control, weights).unwrap()
+    }
+
+    /// **`branches` is one lap of [`unit_tube`] from its seam back to it**:
+    /// one open branch, whose carrier passes the tube's far side.
+    fn assert_one_lap(branches: &[SsiBranch]) {
+        let [lap] = branches else {
+            panic!("one branch: {}", branches.len());
+        };
+        assert_eq!(lap.end, crate::ssi::BranchEnd::Open);
+        let (t0, t1) = lap.params();
+        let far = (0..=16)
+            .map(|i| lap.carrier().eval(t0 + (t1 - t0) * f64::from(i) / 16.0).x)
+            .fold(f64::INFINITY, f64::min);
+        assert!(far < -0.9, "the lap passes x = -1: {far}");
+    }
+
+    /// **A plane across a closed wall is one branch from its seam back to
+    /// it** (the wall's own two-coordinate lane). The branch ends at the
+    /// point of space where it began, one lap on in the chart. Red where
+    /// the march takes that point for a closure: it stops short of the
+    /// seam, and the crossing there is unmatched.
+    #[test]
+    fn a_plane_across_a_closed_walls_seam_is_one_lap() {
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.1),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            ),
+        };
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let section = crate::ImplicitSection::of(&plane, &unit_tube(), across_the_tube(), band)
+            .and_then(|mut s| s.all())
+            .expect("the lap");
+        assert_one_lap(&section.branches);
+    }
+
+    /// **A spline sheet across a closed wall is one branch from its seam
+    /// back to it**, as `a_plane_across_a_closed_walls_seam_is_one_lap`,
+    /// on the two charts' lane and with either operand first.
+    #[test]
+    fn a_sheet_across_a_closed_walls_seam_is_one_lap() {
+        let sheet = sheet((-2.0, 2.0), (-2.1, 1.9), &|x, _| 0.1 + 0.2 * x);
+        let tube = unit_tube();
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        for (a, b) in [(&sheet, &tube), (&tube, &sheet)] {
+            let section = Section::of(a, b, across_the_tube(), band)
+                .and_then(|mut s| s.all())
+                .expect("the lap");
+            assert_one_lap(&section.branches);
+        }
+    }
+
+    /// The search [`unit_tube`]'s rows share.
+    fn across_the_tube() -> SsiDomain {
+        SsiDomain {
+            center: Point3::new(0.0, 0.0, 0.0),
+            half_extent: 3.0,
+            extent: 1.0,
+            floor_scale: 1.0,
+        }
+    }
+
     /// Wall `i` of a barrel, a square ring ruled along `u` and bulging
     /// quadratically along `v`, its points placed by `place`.
     fn barrel_wall(i: usize, place: &dyn Fn([f64; 3]) -> Point3<f64>) -> NurbsSurface<f64> {
