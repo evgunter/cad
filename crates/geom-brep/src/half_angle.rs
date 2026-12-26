@@ -749,6 +749,14 @@ pub(crate) struct Placed<T> {
     pub(crate) bracket: Bisected<T>,
 }
 
+/// A root whose residual does not read on the surface ([`placed_between`]).
+pub(crate) struct Unplaced<T> {
+    pub(crate) why: RootRefusal,
+    /// Where the root lies: its bracket, ascending, where the residual at
+    /// the root is in the band's gap. `None` says no more than the stretch.
+    pub(crate) within: Option<(T, T)>,
+}
+
 /// **The one root on a stretch, placed**: `residual`'s sign change
 /// between `l`, where its sign is `start`, and `r`, on a stretch the
 /// caller showed holds one root, bisected to its bracket ([`Bisected`]) on
@@ -762,16 +770,17 @@ pub(crate) struct Placed<T> {
 ///
 /// # Errors
 ///
-/// The residual at the root in the band's gap ([`RootRefusal::Touch`]), or
-/// definitely off beside a sign change ([`Unsettled::Meter`]), its step
-/// between adjacent scalars past the band; both under `row`.
+/// The residual at the root in the band's gap ([`RootRefusal::Touch`]),
+/// the root still within its bracket, whose ends are each proved on their
+/// side; or definitely off beside a sign change ([`Unsettled::Meter`]), its
+/// step between adjacent scalars past the band. Both under `row`.
 pub(crate) fn placed_between<N: geom_core::decision::Names, T: Decide>(
     residual: &impl Fn(T) -> T,
     ((l, start), r): ((T, Sign), T),
     (mid, speed_hi): (T, T),
     row: N,
     band: Band,
-) -> Result<Placed<T>, RootRefusal> {
+) -> Result<Placed<T>, Unplaced<T>> {
     let turn = geom_core::period::Period::angle();
     let close = |l: T, r: T| {
         let side = |t: T| {
@@ -810,14 +819,26 @@ pub(crate) fn placed_between<N: geom_core::decision::Names, T: Decide>(
         },
     };
     let (lo, hi) = bracket.ends();
-    let root = (residual(lo).abs() - residual(hi).abs()).select_le_zero(lo, hi);
-    match decide(row, Margin::of(residual(root)), band) {
+    let (at_lo, at_hi) = (residual(lo), residual(hi));
+    let nearer = at_lo.abs() - at_hi.abs();
+    let root = nearer.select_le_zero(lo, hi);
+    // Read at the end chosen, and not over the root: an enclosure that tells
+    // neither end the nearer holds both as its root, and the residual over
+    // that stretch is as wide as the carrier's way along it.
+    let at_root = nearer.select_le_zero(at_lo, at_hi);
+    match decide(row, Margin::of(at_root), band) {
         Ok(Sign::Zero) => Ok(Placed { root, bracket }),
-        Err(diag) => Err(RootRefusal::Touch(N::erase(diag))),
-        Ok(Sign::Positive | Sign::Negative) => Err(Unsettled::Meter {
-            row: row.predicate(),
-        }
-        .into()),
+        Err(diag) => Err(Unplaced {
+            why: RootRefusal::Touch(N::erase(diag)),
+            within: (lo.is_bounded() && hi.is_bounded()).then(|| (lo.min(hi), lo.max(hi))),
+        }),
+        Ok(Sign::Positive | Sign::Negative) => Err(Unplaced {
+            why: Unsettled::Meter {
+                row: row.predicate(),
+            }
+            .into(),
+            within: None,
+        }),
     }
 }
 
@@ -1450,7 +1471,7 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
             let Placed { root, bracket } =
                 match placed_between(residual, ((l, sl), r), (mid, speed_hi), rows.side(), band) {
                     Ok(placed) => placed,
-                    Err(why) => return Step::Stop((None, why)),
+                    Err(unplaced) => return Step::Stop((None, unplaced.why)),
                 };
             if let Some(meter) = slack {
                 // `|F|` at the root, true to within `reach`: the true root

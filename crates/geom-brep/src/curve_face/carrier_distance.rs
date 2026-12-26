@@ -364,12 +364,10 @@ pub(super) enum Root {
     Read,
 }
 
-/// Whether an end rule reads a run of `carrier` on `surface`: on every
-/// surface of one reach, and a line's on a cone.
-fn reads<T: Real>(surface: &geom::Surface<T>, carrier: &geom::Curve3<T>) -> bool {
-    let line_on_a_cone =
-        || surface.kind() == geom::SurfaceKind::Cone && carrier.as_line().is_some();
-    reach(surface).is_some() || line_on_a_cone()
+/// Whether a point's distance from `surface` is read here ([`foot`]): on
+/// every surface of one reach, and on a cone.
+fn reads<T: Real>(surface: &geom::Surface<T>) -> bool {
+    reach(surface).is_some() || surface.kind() == geom::SurfaceKind::Cone
 }
 
 /// A run read at its ends ([`ends_then`]) and then between them
@@ -383,15 +381,17 @@ fn reading<T: Decide>(
     most: usize,
     band: Band,
 ) -> RunReading {
-    if !reads(surface, carrier) {
+    if !reads(surface) {
         return RunReading::Unread;
     }
     let line = ConvexLine::of(surface, carrier);
-    let rho = reach(surface);
     let dist = |q| height(surface, q);
     let read_root = !(root == Root::Held && line.is_some());
     let ends = (run.end, read_root.then_some(run.root));
-    let pieces = || walk_within(dist, rho, carrier, run, most, band);
+    let pieces = || {
+        let rho = reach_over(surface, carrier, (run.root, run.end), band);
+        walk_within(dist, rho, carrier, run, most, band)
+    };
     let inner = |open| between_ends(line, (run, root), pieces, open, band);
     ends_then(dist, carrier, ends, inner, band)
 }
@@ -850,7 +850,7 @@ pub(super) fn end_reading<T: Decide>(
     t: T,
     band: Band,
 ) -> RunReading {
-    if !reads(surface, carrier) {
+    if !reads(surface) {
         return RunReading::Unread;
     }
     let dist = match (surface, carrier) {

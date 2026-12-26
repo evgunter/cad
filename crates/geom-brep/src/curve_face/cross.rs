@@ -1508,8 +1508,8 @@ impl<T: Decide> Walked<T> {
     /// each a start with the residual's sign there and an end past which
     /// it is the other, which the pose showed hold one root between them.
     /// Reported about `middle` on a carrier at most `speed_hi` fast. A
-    /// stretch whose root does not read on the surface under `row` is a
-    /// window.
+    /// root that does not read on the surface under `row` is a window over
+    /// its bracket, or over its stretch where it has none.
     ///
     /// # Errors
     ///
@@ -1529,8 +1529,13 @@ impl<T: Decide> Walked<T> {
                     found.roots.push(placed.root);
                     found.held.push(Held::Bisected(placed.bracket));
                 }
-                Err(RootRefusal::Fault(fault)) => return Err(fault.readings()),
-                Err(why) => found.push_window(((from, to), WindowOf::Stretch(why.into()))),
+                Err(unplaced) => match unplaced.why {
+                    RootRefusal::Fault(fault) => return Err(fault.readings()),
+                    why => {
+                        let window = unplaced.within.unwrap_or((from, to));
+                        found.push_window((window, WindowOf::Stretch(why.into())));
+                    }
+                },
             }
         }
         Ok(found)
@@ -2019,7 +2024,10 @@ fn owed_ends<T: Decide>(
             RunReading::On => true,
             RunReading::EndInGap(_) | RunReading::Uncertified(_) => false,
         };
-        let from_apex = |root: T| on(Run { root, end: t }) == RunReading::On;
+        let from_apex = |at: T| {
+            let root = period.map_or(at, |p| p.near(at, t));
+            on(Run { root, end: t }) == RunReading::On
+        };
         if apex.is_some_and(|apex| from_apex(apex.at)) {
             continue;
         }
