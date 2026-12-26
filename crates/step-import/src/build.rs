@@ -1248,8 +1248,7 @@ fn analytic_pair(
 /// section, so a printed edge clear of them is another's, and the section
 /// readings answer it, as they do an edge on a circle that the walls clearly
 /// do not share. They answer an edge too whose distance from the circle is
-/// not settled, which is no evidence either way. One that the file leaves undecided
-/// on it is the caller's to refuse, on a circle that the walls share.
+/// not settled, which is no evidence either way.
 fn section_circle(
     spec: &EdgeSpec,
     (sa, sb): (&Surface<f64>, &Surface<f64>),
@@ -1265,7 +1264,7 @@ fn section_circle(
     let Some((off, placed)) = nearest else {
         return Ok(None);
     };
-    match standing_on(id, off, file) {
+    let on_it = match standing_on(id, off, file) {
         // Settled neither way: the readings after this one answer, and
         // where they do not, this is why.
         Err(
@@ -1278,11 +1277,19 @@ fn section_circle(
             refusal: crate::interpret::Refusal::EvidenceMiss { .. },
             ..
         }) => return Ok(None),
-        _ => {}
-    }
-    placed
+        read => read,
+    };
+    let shared = placed
         .shared(eps_band)
-        .map_err(|source| unshared(file, id, source))
+        .map_err(|source| unshared(file, id, source))?;
+    // An edge the file leaves undecided on it is refused only on a circle
+    // that the walls share.
+    shared
+        .map(|(circle, meeting)| match on_it {
+            Ok(_) => Ok((circle, meeting)),
+            Err(_) => on_description(id, spec, &circle, file).map(|_| (circle, meeting)),
+        })
+        .transpose()
 }
 
 /// **What a joint is read by: the whole printed circle that `spec` is an
@@ -4047,11 +4054,8 @@ mod tests {
             matches!(near, Ok(None)),
             "near a circle of neither: {near:?}"
         );
-        // On one that they do share, the caller refuses the edge.
-        let near = arc(0.0, 0.25 + 3e-9);
-        let (circle, _) = read(&near, 0.0).unwrap().expect("the walls share it");
         assert!(matches!(
-            on_description(7, &near, &circle, file),
+            read(&arc(0.0, 0.25 + 3e-9), 0.0),
             Err(StepImportError::Interpretation { .. })
         ));
         let on = arc(0.0, 0.25);
