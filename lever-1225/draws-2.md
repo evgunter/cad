@@ -64,3 +64,6 @@ B, round 6: harness 327,989 in all.
 A, round 6: signs Ev's form over its own, with `whole`; the struts as a `min offset` of whole axes where B and C write a `min distance`. Harness 262,980 in all. By message, cumulative: {'claude-fable-5-2'} {'input_tokens': 88, 'cache_creation_input_tokens': 695331, 'cache_read_input_tokens': 5304853, 'output_tokens': 91706} 2026-12-25T23:33:35.521Z 2026-12-26T02:06:46.853Z
 
 **Concluded after round 6.** All three sign Ev's form over their own.
+
+Round 7, on Ev's "project object onto axis" (comments 05:30Z and 05:51Z); prompt `measured-distance/round-7-prompt.md`. Harness totals after it: A 267,557, B 333,788, C 344,979.
+All three sign the projection over `whole axis`. They part on a bare offset of an endless axis: A and B reject it as written, C reads it over the session box (1 km). The orchestrator takes A's and B's, since a rate by a lean does not exist over an endless line.
