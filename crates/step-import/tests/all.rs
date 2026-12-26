@@ -236,6 +236,8 @@ mod two_records_of_one_round_surface_become_one;
 mod verbs_chamfer_roundtrip;
 #[path = "wall_column_structure.rs"]
 mod wall_column_structure;
+#[path = "what_is_not_read_is_refused_or_said.rs"]
+mod what_is_not_read_is_refused_or_said;
 #[path = "whole_torus_one_face.rs"]
 mod whole_torus_one_face;
 #[path = "wild.rs"]

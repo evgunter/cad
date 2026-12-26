@@ -695,7 +695,9 @@ pub use step_export::{StepExportError, StepOptions, step_string, write_step};
 // `NormalizationKind` and the `FaceCensus` pair it maps between),
 // `CurvePromotion` the analytic carrier a NURBS one certified as (its
 // `PromotedCurveKind`), read off that ledger, and `PlacedInstance` the
-// A7 assembly record.
+// A7 assembly record. `PassedOver` is what the file states beside its
+// shape that was not read, and `PassedOverWhy` why nothing is wrong
+// without it.
 // `SnapRelation` is `NormalizationKind::Snapped`'s discriminant: which
 // catalogue construction moved a surface.
 // `PromotedKind` was already here as the refusal's discriminant and
@@ -711,7 +713,7 @@ pub use step_export::{StepExportError, StepOptions, step_string, write_step};
 // The Python half follows the carrier rule again, and lands on the
 // opposite side from `ImportOptions`. `StepImport::Solid` crosses as
 // a value — `ImportReport`, with `body`, `enclosure`, `eps_in` and
-// the three record lists as frozen rows — so the vocabulary it names
+// the four record lists as frozen rows — so the vocabulary it names
 // crosses as attributes on those rows: `NormalizationKind` and
 // `PromotedCurveKind` as `kind` words beside their payload fields,
 // `PlacedInstance::placement` as the `Frame` the surface already has.
@@ -722,9 +724,9 @@ pub use step_export::{StepExportError, StepOptions, step_string, write_step};
 // this ε, reading it raises the measurement refusal with the
 // bracket the measurement held (`ImportReport.enclosure`).
 pub use step_import::{
-    CurvePromotion, FaceCensus, ImportOptions, NormalizationKind, PlacedInstance,
-    PromotedCurveKind, PromotedKind, SingularityFound, SnapRelation, StepImport, StepImportError,
-    StructureNormalization, import_step,
+    CurvePromotion, FaceCensus, ImportOptions, NormalizationKind, PassedOver, PassedOverWhy,
+    PlacedInstance, PromotedCurveKind, PromotedKind, SingularityFound, SnapRelation, StepImport,
+    StepImportError, StructureNormalization, import_step,
 };
 // `StlError` is the writers' own refusal type — what `write_ascii` and
 // `write_binary` return. The option errors beside it

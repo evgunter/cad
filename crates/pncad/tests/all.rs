@@ -1611,6 +1611,7 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
         normalizations,
         instances,
         coincidences,
+        passed_over,
     } = imported
     else {
         panic!("the box re-imports as a solid, not a wireframe");
@@ -1626,6 +1627,11 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
     named::<Vec<StructureNormalization>>(normalizations.clone());
     named::<Vec<CurvePromotion>>(curve_promotions.clone());
     named::<Vec<PlacedInstance>>(instances.clone());
+    // What the file states and was not read: nothing, of the kernel's own
+    // export.
+    named::<Vec<PassedOver>>(passed_over.clone());
+    let whys: Vec<PassedOverWhy> = passed_over.iter().map(|p| p.why).collect();
+    assert_eq!(whys, []);
     // The touches between instances the gate recorded, and the rows
     // they cite: none, since one box touches nothing.
     let contacts = body.records();

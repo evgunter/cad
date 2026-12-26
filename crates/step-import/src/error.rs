@@ -666,6 +666,21 @@ pub enum StepImportError {
         /// The representation it is placed into.
         holder: u64,
     },
+    /// **The file uses a part more often than it places it.** Each
+    /// `NEXT_ASSEMBLY_USAGE_OCCURRENCE` is one use, or as many as the
+    /// quantity that it states, and one that no
+    /// placement is stated for has nowhere to stand, so the assembly would
+    /// come back with a part missing.
+    UsesUnplaced {
+        /// The first occurrence that no placement answers for.
+        id: u64,
+        /// The product definition that it uses.
+        part: u64,
+        /// The uses that the file's occurrences make of the part.
+        uses: usize,
+        /// Those of them that no placement answers for.
+        unplaced: usize,
+    },
     /// **A cap of the kernel's was reached before the file's assembly was
     /// laid out**: it asks for more copies than one import makes, or for
     /// more placements composed on the way to them. Placements multiply, so
@@ -919,6 +934,17 @@ impl StepImportError {
                  which holds it, but #{holder} lists #{first} and #{placed} lists #{second} — \
                  read each way the pair places the part at inverse motions, and nothing in \
                  the file says which it means"
+            ),
+            Self::UsesUnplaced {
+                id,
+                part,
+                uses,
+                unplaced,
+            } => write!(
+                f,
+                "step import: the assembly uses part #{part} {uses} times and states no \
+                 placement for {unplaced} of them, the first being occurrence #{id} — the \
+                 assembly would come back with a part missing"
             ),
             Self::AssemblySpent { id, out } => {
                 write!(
