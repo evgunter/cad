@@ -393,7 +393,7 @@ fn a_headed_press_fit_is_not_quietable() {
 /// A closed meridian through `points`, straight between them, revolved a
 /// full turn about its profile's y axis.
 fn spun(doc: ProfileDoc, points: &[(f64, f64)]) -> (ProfileDoc, RecipeNodeId) {
-    let mut steps = vec![ProgramStep::At(len2([points[0].0, points[0].1]))];
+    let mut steps = vec![ProgramStep::Start(len2([points[0].0, points[0].1]))];
     steps.extend(
         points[1..]
             .iter()
@@ -409,7 +409,7 @@ fn ball(doc: ProfileDoc, r: f64) -> (ProfileDoc, RecipeNodeId) {
     revolved(
         doc,
         vec![
-            ProgramStep::At(len2([0.0, -r])),
+            ProgramStep::Start(len2([0.0, -r])),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
                 target: ProgramTarget::Point(len2([0.0, r])),
                 b: scl(1.0),
@@ -866,7 +866,7 @@ fn a_seam_crossed_on_any_wall_leaves_the_fit_quietable() {
         revolved(
             doc,
             vec![
-                ProgramStep::At(len2([0.0, -0.5])),
+                ProgramStep::Start(len2([0.0, -0.5])),
                 to(0.505, -0.5),
                 to(0.505, 0.6),
                 ProgramStep::ArcTo(ProgramArcData::Bulge {
@@ -885,7 +885,7 @@ fn a_seam_crossed_on_any_wall_leaves_the_fit_quietable() {
         revolved(
             doc,
             vec![
-                ProgramStep::At(len2([0.0, -0.5])),
+                ProgramStep::Start(len2([0.0, -0.5])),
                 to(0.505, -0.5),
                 to(0.505, 0.6),
                 ProgramStep::ArcTo(ProgramArcData::Bulge {

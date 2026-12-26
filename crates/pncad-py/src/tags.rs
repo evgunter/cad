@@ -215,7 +215,6 @@ pub fn path_error_tag(err: &PathError<f64>) -> &'static str {
         PathErrorKind::ClosesWithNothingDrawn => "closes_with_nothing_drawn",
         PathErrorKind::ArcMissesAuthoredPoint => "arc_misses_authored_point",
         PathErrorKind::ArcMissBelowSceneResolution => "arc_miss_below_scene_resolution",
-        PathErrorKind::FarEndAnchorWithoutFillet => "far_end_anchor_without_fillet",
         PathErrorKind::Escalated => "escalated",
         PathErrorKind::Band => "band",
         PathErrorKind::UnderdeterminedLeg => "underdetermined_leg",
@@ -2644,6 +2643,7 @@ pub fn step_import_error_tag(err: &StepImportError) -> &'static str {
         StepImportError::NotYetSupported { .. } => "not_yet_supported",
         StepImportError::BuildEscalated { .. } => "build_escalated",
         StepImportError::BuildSpent { .. } => "build_spent",
+        StepImportError::PlacementsCrossed { .. } => "placements_crossed",
         StepImportError::AssemblySpent { .. } => "assembly_spent",
         StepImportError::TierInvalid { .. } => "tier_invalid",
     }
