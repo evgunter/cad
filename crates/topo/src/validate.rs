@@ -1787,12 +1787,11 @@ pub enum ValidationError {
     ///   REGION encodes none either. The region is the face and the
     ///   faces of its surface it reaches across shared edges, and its
     ///   boundary encodes a side by its Gauss–Bonnet area when it has
-    ///   two loops or more, and by a pole on an edge interior to it or
-    ///   at a wrap tip one of its faces holds
+    ///   two loops or more, and by a pole on an edge interior to it
     ///   (`geom_brep::props::sphere_region_material_sign`). Unread: a
     ///   region with no boundary, whose members close the sphere (a
     ///   shell whose orientation checks 7 and 10 read); a one-loop
-    ///   boundary with no pole inside it so held, among them one
+    ///   boundary with no pole on an interior edge, among them one
     ///   carrying both poles; a boundary that touches itself at a
     ///   vertex. A region of one face unread so is no defect: its
     ///   flipped bit describes the complement, another valid body. Where
@@ -10043,8 +10042,7 @@ pub(crate) fn tier3_local_checks_marked<
     // (`Unencoded`), and is read through its SEAM REGION: the faces on
     // its surface entity it reaches across shared edges
     // ([`seam_region`]), whose boundary encodes a side by its area or
-    // by a pole on an interior edge or at a face's wrap tip
-    // (`sphere_region_material_sign`).
+    // by a pole on an interior edge (`sphere_region_material_sign`).
     // Exempt: the regions that reader leaves unread, listed on
     // `CurvedSenseInverted`. A tip the face's chart image drops is
     // handed to the reader as a point the face holds, so a wrap-tip cap

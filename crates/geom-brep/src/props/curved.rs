@@ -5982,22 +5982,6 @@ fn claimed_area<T: Real>(radius: T, areas: &[LoopAreas<T>], left: bool) -> T {
         .total(radius)
 }
 
-/// **Whether one of the tips `held` is at the pole `p`**, the datum a
-/// face's side ([`pole_free_side`]) and a seam region's
-/// ([`sphere_region_material_sign`]) both read, by the one reading of that
-/// incidence ([`crate::chart_singularity::vertex_at_singular_point`]).
-///
-/// # Errors
-///
-/// The escalation of the first tip whose distance from the pole is in band.
-fn tip_at<T: Decide>(held: &[Point3<T>], p: Point3<T>, band: Band) -> Result<bool, Indeterminate> {
-    let mut at = false;
-    for &tip in held {
-        at |= crate::chart_singularity::vertex_at_singular_point(tip, p, band)?;
-    }
-    Ok(at)
-}
-
 /// **The side of a one-loop sphere face's loop that holds its own
 /// singular vertices and no other chart pole.** A chart singularity
 /// inside a face is a vertex of it, so a face lies on the side of its
@@ -6006,7 +5990,8 @@ fn tip_at<T: Decide>(held: &[Point3<T>], p: Point3<T>, band: Band) -> Result<boo
 /// side; a vertex the image dropped, a wrap edge's tip, is one of
 /// `held`, the face's own and off the loop. Each pole off the loop says
 /// which side the face is on ([`pole_side`]): the side that holds it
-/// where it is at one of `held` ([`tip_at`], a distance
+/// where it is at one of `held`, by the one reading of that incidence
+/// ([`crate::chart_singularity::vertex_at_singular_point`], a distance
 /// in band leaving the pole unread), and the other side where not.
 ///
 /// The answer is `Encoded` when the poles that read agree on a side,
@@ -6027,9 +6012,13 @@ fn pole_free_side<T: Decide>(
 ) -> Result<MaterialSign, PropsError> {
     agreed_side(axis, |pole| {
         let p = center + pole * radius;
-        let Ok(own) = tip_at(held, p, band) else {
-            return Ok(None);
-        };
+        let mut own = false;
+        for &tip in held {
+            match crate::chart_singularity::vertex_at_singular_point(tip, p, band) {
+                Ok(at) => own |= at,
+                Err(_) => return Ok(None),
+            }
+        }
         let side = pole_side(center, radius, arm, pole, lp, band)?;
         Ok(if own { side.map(Sign::flip) } else { side })
     })
@@ -6077,14 +6066,11 @@ pub struct SeamLoops<T: Real> {
     axis: Vec3<T>,
     boundary: Vec<SphereLoop<T>>,
     members: Vec<SphereLoop<T>>,
-    /// The tips the members' chart images drop.
-    held: Vec<Point3<T>>,
 }
 
-/// [`SeamLoops`] of the region on `surface` whose boundary is `boundary`,
-/// whose members' loops are `members`, each its chart image
-/// ([`crate::chart_image`]), and whose members hold the points `held`, the
-/// tips those images drop ([`boundary_material_sign_holding`]).
+/// [`SeamLoops`] of the region on `surface` whose boundary is `boundary`
+/// and whose members' loops are `members`, each its chart image
+/// ([`crate::chart_image`]).
 ///
 /// # Errors
 ///
@@ -6094,7 +6080,6 @@ pub fn seam_loops<T: Decide>(
     surface: &Surface<T>,
     boundary: &[&[LoopEdge<T>]],
     members: &[&[LoopEdge<T>]],
-    held: &[Point3<T>],
     band: Band,
 ) -> Result<SeamLoops<T>, PropsError> {
     let Surface::Sphere { frame, radius, .. } = *surface else {
@@ -6110,7 +6095,6 @@ pub fn seam_loops<T: Decide>(
         axis,
         boundary: sphere_loops(center, radius.get(), boundary, band)?,
         members: sphere_loops(center, radius.get(), members, band)?,
-        held: held.to_vec(),
     })
 }
 
@@ -6127,15 +6111,16 @@ pub fn seam_loops<T: Decide>(
 ///   not the side's.
 /// * **Two or more boundary loops**: the sign of the region's
 ///   Gauss–Bonnet area, as for a face with holes.
-/// * **One boundary loop**: read at each pole inside the region: at a tip
-///   a member holds (a wrap edge's, which the member's chart image drops),
-///   or on an edge interior to the region, on some member's loop and off
-///   the boundary. The region holds that pole, so it is the side of the
-///   boundary that holds it.
-///   A pole at no tip and on no member's loop is not read: the region is the side
+/// * **One boundary loop**: read at each pole on an edge interior to
+///   the region, on some member's loop and off the boundary. The region
+///   holds that pole, so it is the side of the boundary that holds it.
+///   A pole on no member's loop is not read: the region is the side
 ///   without it only where no face holds a chart singularity off its
 ///   loop, which tier 3 refuses ([`crate::chart_singularity`]) and this
-///   reader does not assume. `Unencoded` when no pole
+///   reader does not assume. Nor is a pole at a member's wrap tip, which
+///   its chart image drops: the face that holds the tip puts that pole off
+///   every other member's loop, so each member encodes its side alone and
+///   none asks the region's. `Unencoded` when no pole
 ///   is read, among them a boundary carrying both poles: that region
 ///   and its complement are both legal, and for a region of one face,
 ///   flipping its bit describes the other one, a valid body and not a
@@ -6165,24 +6150,20 @@ pub fn sphere_region_material_sign<T: Decide>(
     };
     agreed_side(axis, |pole| {
         let p = center + pole * radius;
-        // A pole at a tip the members hold or on any member's arc
-        // ([`climb`], [`Answering::Any`]: a theorem, the region holds that
-        // pole whichever of them it is at), so a tip or an arc read in band
-        // is kept and refuses only where no other holds the pole.
+        // A pole on any member's arc ([`climb`], [`Answering::Any`]: a
+        // theorem, the boundary holds that pole whichever arc it lies on),
+        // so an arc read in band is kept and refuses only where no other
+        // arc holds the pole.
         // any-climb: pin — a_member_arc_holding_the_pole_answers_past_one_in_band
         let held = climb(
             Answering::Any,
-            core::iter::once(None).chain(region.members.iter().flat_map(|m| &m.arcs).map(Some)),
+            region.members.iter().flat_map(|m| &m.arcs),
             |arc| {
-                let holds = match arc {
-                    None => tip_at(&region.held, p, band).map_err(|cause| PropsError::Escalated {
-                        cause,
-                        check: PropsCheck::Inventory,
-                    }),
-                    Some(arc) => pole_against_arc(center, radius, arc, p, band)
-                        .map(|at| at == AgainstArc::On),
-                };
-                Rung::holds(holds, (), PropsError::refusal)
+                Rung::holds(
+                    pole_against_arc(center, radius, arc, p, band).map(|at| at == AgainstArc::On),
+                    (),
+                    PropsError::refusal,
+                )
             },
         );
         match held {
@@ -9087,7 +9068,7 @@ mod sphere_region_cover_rows {
             held.extend(of.iter().map(one));
             claims.push((*sense, first..held.len()));
         }
-        let region = seam_loops(&surface, &boundary, &held, &[], band)?;
+        let region = seam_loops(&surface, &boundary, &held, band)?;
         sphere_region_cover(&region, &claims, band)
     }
 
@@ -9683,61 +9664,9 @@ mod pole_climb_rows {
             axis: z,
             boundary: vec![equator],
             members: vec![in_band_then_through_the_pole()],
-            held: Vec::new(),
         };
         let got = sphere_region_material_sign(&region, band);
         assert!(matches!(got, Ok(MaterialSign::Encoded(_))), "{got:?}");
-    }
-
-    /// **A tip a member holds says which side of the boundary the region
-    /// lies on** ([`sphere_region_material_sign`], [`SeamLoops`]'s held
-    /// points). The region is one hemisphere, bounded by the equator read
-    /// forward, so no member's arc holds a pole and only a tip can: at the
-    /// north pole the region is the side left of the equator, at the south
-    /// pole the other, and two members' tips at one pole say what one says.
-    /// No tip, one at no pole, and one whose distance from the pole is in
-    /// band leave the side unread; an arc through that pole reads it past
-    /// the tip in band.
-    ///
-    /// Red with the tips dropped, and with a tip in band ending the read
-    /// before the arcs (both run by hand).
-    #[test]
-    fn a_tip_at_a_pole_says_the_regions_side() {
-        let band = Band::new(1e-9, 1e-8).unwrap();
-        let (o, z) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
-        let equator = || {
-            sphere_loop(vec![arc(
-                o,
-                z,
-                Point3::new(1.0, 0.0, 0.0),
-                core::f64::consts::TAU,
-            )])
-        };
-        let (north, south) = (Point3::new(0.0, 0.0, 1.0), Point3::new(0.0, 0.0, -1.0));
-        let near = Point3::new(5e-9, 0.0, 1.0);
-        let through = in_band_then_through_the_pole;
-        let side_of = |members: Vec<SphereLoop<f64>>, held: &[Point3<f64>]| {
-            let region = SeamLoops {
-                center: o,
-                radius: 1.0,
-                arm: unit_sphere_arm(),
-                axis: z,
-                boundary: vec![equator()],
-                members,
-                held: held.to_vec(),
-            };
-            sphere_region_material_sign(&region, band)
-        };
-        let side = |held: &[Point3<f64>]| side_of(vec![equator()], held);
-        let left = Ok(MaterialSign::Encoded(Sign::Positive));
-        let right = Ok(MaterialSign::Encoded(Sign::Negative));
-        assert_eq!(side(&[north]), left);
-        assert_eq!(side(&[south]), right);
-        assert_eq!(side(&[north, north]), left);
-        assert_eq!(side_of(vec![through()], &[near]), left);
-        for unread in [&[][..], &[Point3::new(1.0, 0.0, 0.0)], &[near]] {
-            assert_eq!(side(unread), Ok(MaterialSign::Unencoded), "{unread:?}");
-        }
     }
 }
 
