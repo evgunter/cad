@@ -4873,8 +4873,7 @@ impl<T: Decide> CarriedComponent<T> {
         let Some(witness) = self.witness(p, band)? else {
             return Ok(None);
         };
-        let t = self.foot_along(p, witness, band)?;
-        Ok(Some(self.at_its_start(t, band)))
+        self.foot_along(p, witness, band).map(Some)
     }
 
     /// **A site's foot `t` read at a fitted loop's own start** where it
@@ -4987,7 +4986,8 @@ impl<T: Decide> CarriedComponent<T> {
     /// decided positive (`SectionSiteRead::SiteFootBend`); the bound is then
     /// decided zero, with `L` the band's escalation, which a zero verdict
     /// lies inside. Otherwise the place is an end
-    /// ([`Self::past_its_end`]), or the reading escalates.
+    /// ([`Self::past_its_end`]), or the reading escalates. A place at a
+    /// fitted loop's own start reads the start ([`Self::at_its_start`]).
     ///
     /// # Errors
     ///
@@ -5000,6 +5000,7 @@ impl<T: Decide> CarriedComponent<T> {
     {
         self.polished(p, witness, band)?
             .read_by(|t, reach| self.foot_read_at(p, (t, reach), band))
+            .map(|t| self.at_its_start(t, band))
     }
 
     /// [`Self::foot_along`]'s reading at the place `t`, for every candidate
