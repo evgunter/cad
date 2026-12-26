@@ -108,6 +108,9 @@ pub(super) type PartStep<'a> = &'a dyn Fn(RecipeNodeId, &[VarId], VarId) -> Opti
 pub(super) type Reselect<'a, E> =
     &'a dyn Fn(&MovedReads<'_>, VarId, RecipeNodeId) -> Result<Operand, E>;
 
+/// A node, and its seats that read what moves.
+type Reader = (RecipeNodeId, Vec<(OperandSlot, VarId)>);
+
 /// **The reads a refactor moves**, and what each is now.
 pub(super) struct MovedReads<'a> {
     doc: &'a ProfileDoc,
@@ -464,8 +467,7 @@ impl<'a> MovedReads<'a> {
         refused: &dyn Fn(EditError) -> E,
     ) -> Result<(), E> {
         let doc = self.doc;
-        let mut readers: BTreeMap<(usize, usize), (RecipeNodeId, Vec<(OperandSlot, VarId)>)> =
-            BTreeMap::new();
+        let mut readers: BTreeMap<(usize, usize), Reader> = BTreeMap::new();
         for (at, id) in doc.ids().into_iter().enumerate() {
             let seats: Vec<_> = doc
                 .node(id)
