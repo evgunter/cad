@@ -449,6 +449,9 @@ geom_core::decisions! {
         SpanGap,
         /// Some run of an edge a record places in a face is in it.
         HeldRun,
+        /// Such an edge is on the face's plane where the face's boundary
+        /// cuts it, or where it ends.
+        RunEnd,
         /// Such an edge is beneath the face's plane.
         RunBeneath,
         /// A face holds a run of an edge a record places in it.
@@ -7588,7 +7591,7 @@ fn ef_overlap_cells<T: geom_brep::ScalarLanes>(
             }
         }
         let mid = e.p0 + e.dir.get() * geom::mid_param(lo.s, hi.s);
-        match cell_held(body, e, f, [lo, hi], (lo.s, hi.s), band, errors) {
+        match cell_held(body, e, f, [lo, hi], band, errors) {
             Ok(true) => out.cells.push(Cell { lo, hi, mid }),
             // Out: no overlap here. On the boundary: a collinear boundary
             // rest — the edge-edge overlap pass's finding, or a degenerate
@@ -16351,13 +16354,12 @@ fn conventional_vertices<T: Real>(geo: &Geo<T>, edge: EdgeKey) -> Vec<VertexKey>
 ///   reconstruction, over what of the edge lies on the face's plane
 ///   ([`on_plane`]). An edge on it whole has a cell of its span inside the
 ///   face's region ([`ef_overlap_cells`], the overlap pass 4 reports,
-///   whose bounds that pass reads). One that lies on it over a run alone,
-///   and leaves it at a slight angle, has a stretch of that run inside the
-///   face ([`run_in_plane_face`]): the boundary parts such an edge in two
-///   where it leaves the face, the piece in the face is what a record
-///   states, and the merge stage makes the two one edge again. An edge that
-///   goes from the plane into the face's material over the face crosses it,
-///   and its record is stale.
+///   whose bounds that pass reads). Any other has such a cell that is on the
+///   plane from cut to cut ([`rests_in_planar_face`]): the boundary parts an
+///   edge in two where it leaves the face, the piece in the face is what a
+///   record states, and the merge stage makes the two one edge again. An edge
+///   that leaves the plane over the face, at whatever angle, touches the face
+///   at a point or crosses it, and its record is stale.
 /// - **A straight edge on a cylinder or a cone** is confirmed along its
 ///   own line ([`confirm_line_in_curved_face`]).
 /// - **An edge whose wall a face–face record beside this one holds
@@ -16394,11 +16396,7 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
     let plane = planar_face(geo, face);
     if let (Some(e), Some(f)) = (line, plane) {
         let runs = match on_plane(e, f, band) {
-            Err(in_band) => {
-                errors.undecided(in_band);
-                return;
-            }
-            Ok(OnPlane::Whole) => {
+            OnPlane::Whole => {
                 let before = errors.len();
                 let cells = ef_overlap_cells(body, e, f, geo, band, errors).cells;
                 if errors.len() > before && cells.is_empty() {
@@ -16406,16 +16404,14 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
                 }
                 cells.iter().map(|c| (c.lo.s, c.hi.s)).collect()
             }
-            Ok(OnPlane::Run { on, near }) => {
-                match run_in_plane_face(body, (e, on, near), f, geo, band, errors) {
-                    Ok(run) => run.into_iter().collect(),
-                    Err(refused) => {
-                        errors.extend(refused);
-                        return;
-                    }
+            OnPlane::Parted => match rests_in_planar_face(body, e, f, geo, band, errors) {
+                Ok(run) => run.into_iter().collect(),
+                Err(refused) => {
+                    errors.extend(refused);
+                    return;
                 }
-            }
-            Ok(OnPlane::Nowhere) => Vec::new(),
+            },
+            OnPlane::Nowhere => Vec::new(),
         };
         if runs.is_empty() {
             errors.push(stale);
@@ -16471,147 +16467,136 @@ fn in_band(errors: &PairFindings, cause: Indeterminate) -> PairFindings {
 }
 
 /// Where a line edge lies on a plane ([`on_plane`]).
-enum OnPlane<T> {
-    /// From end to end.
-    Whole,
-    /// Between two lengths from its start.
-    Run {
-        /// The lengths it lies on the plane between.
-        on: (T, T),
-        /// The lengths it goes on to, either way: to where it is decided off
-        /// the plane, or to its end.
-        near: (T, T),
-    },
-    /// At no length of it.
-    Nowhere,
-}
-
-/// **Where line edge `e` lies on `f`'s plane**, within the band's zero: its
-/// offset is affine, so both ends on the plane put it there whole, both
-/// decided off on one side nowhere, and any other pair of ends on the one
-/// run whose offsets the zero holds. An end in band refuses, so past such a
-/// run the edge goes on until it is decided off the plane.
-///
-/// # Errors
-///
-/// The reading of an end in band.
-fn on_plane<T: Decide>(
-    e: &EdgeGeo<T>,
-    f: &FaceGeo<T>,
-    band: Band,
-) -> Result<OnPlane<T>, Indeterminate> {
-    let off = [e.p0, e.p1].map(|p| geom::plane_offset(f.origin, f.normal, p));
-    let mut sides = [Sign::Zero; 2];
-    for (side, &off) in sides.iter_mut().zip(&off) {
-        // question-mark: not-a-search — where the edge lies on the plane needs both its ends.
-        *side = decide(CensusRead::ConfirmEdgeFace, Margin::of(off), band)
-            .map_err(|cause| cause.erased())?;
-    }
-    let zero: T = band.zero_width().at();
-    // A zero past the band, so that the offset there is decided.
-    let clear = band.escalate_width().at::<T>() + zero;
-    // Where the offset reaches `width` on `side`.
-    let at = |side, width: T| {
-        let level = if side == Sign::Negative {
-            -width
-        } else {
-            width
-        };
-        e.len * ((level - off[0]) / (off[1] - off[0]))
-    };
-    let [a, b] = sides;
-    if a == b {
-        return Ok(if a == Sign::Zero {
-            OnPlane::Whole
-        } else {
-            OnPlane::Nowhere
-        });
-    }
-    let start = |width| match a {
-        Sign::Zero => T::zero(),
-        side => at(side, width).max(T::zero()),
-    };
-    let stop = |width| match b {
-        Sign::Zero => e.len,
-        side => at(side, width).min(e.len),
-    };
-    Ok(OnPlane::Run {
-        on: (start(zero), stop(zero)),
-        near: (start(clear), stop(clear)),
-    })
-}
-
-/// That a face holds a run of an edge ([`run_in_plane_face`]), which carries
-/// the run.
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct HeldRun;
-
-impl Answer for HeldRun {
-    fn says(self) -> Says {
-        Sign::Positive.says()
-    }
-
-    fn carries(self) -> bool {
-        true
-    }
+enum OnPlane {
+    /// From end to end: both ends are decided on it.
+    Whole,
+    /// Nowhere: both ends are decided off it, on one side.
+    Nowhere,
+    /// Neither is decided: its ends lie differently, or one is in band.
+    Parted,
 }
 
-/// **A run of line edge `e` inside planar face `f`, of `on`, the one run of it
-/// on `f`'s plane** ([`on_plane`]), one question of the reader door
-/// (`CensusRead::HeldRun`): what of `on` lies in each cell the face's boundary
-/// cuts the edge into ([`ef_cuts`]), where it has a length and the face holds
-/// it ([`cell_held`]). `None` where every cell is decided to have none.
+/// How far off `f`'s plane line edge `e` stands at the length `s` along it,
+/// signed: its offset is affine between its ends'.
+fn off_plane_at<T: Decide>(e: &EdgeGeo<T>, f: &FaceGeo<T>, s: T) -> T {
+    geom::plane_offset(f.origin, f.normal, e.p0 + e.dir.get() * s)
+}
+
+/// **Where line edge `e` lies on `f`'s plane, by its two ends**: its offset is
+/// affine, so both ends on the plane put it there whole, and both off it on one
+/// side nowhere. Any other is read where the face's boundary cuts it
+/// ([`rests_in_planar_face`]), which reads an end in band again, and refuses on
+/// it where it has to.
 ///
-/// One run shows that the two interiors meet, whatever a cell beside it leaves
-/// in band: where `on` ends is the band's, so it can stop anywhere past the
-/// boundary. But the edge has to rest there: one that goes on from the plane
-/// into the face's material over the face ([`dives_in`]) crosses the face, and
-/// has none.
+/// An edge on the plane whole is read otherwise there: all its cells count, and
+/// one of them unread refuses, where the first held cell answers for any other.
+/// So over a box, an end that some member has on the plane, and the box does not
+/// show there, goes on the record, unless the other end is shown off it.
+fn on_plane<T: Decide>(e: &EdgeGeo<T>, f: &FaceGeo<T>, band: Band) -> OnPlane {
+    let ends = [e.p0, e.p1].map(|p| {
+        k_stats::one_sided(
+            CensusRead::ConfirmEdgeFace,
+            Margin::of(geom::plane_offset(f.origin, f.normal, p)),
+            band,
+            "a proof that an edge off the plane at both ends, on one side, has no cell on it \
+             between its cuts; one on it whole asks `answers`",
+        )
+    });
+    let on = match ends.each_ref().map(|end| end.prunes(SizedPass::AnySign)) {
+        [Some(Sign::Zero), Some(Sign::Zero)] => OnPlane::Whole,
+        [Some(a), Some(b)] if a == b => OnPlane::Nowhere,
+        shown => {
+            // An end shown off the plane leaves no member on it whole.
+            if !shown.into_iter().flatten().any(|side| side != Sign::Zero) {
+                for end in ends {
+                    let _ = end.answers(SizedPass::Zero);
+                }
+            }
+            return OnPlane::Parted;
+        }
+    };
+    for end in ends {
+        // On the record: the answer rests on both.
+        let _ = end.rests();
+    }
+    on
+}
+
+/// **What of line edge `e` rests in planar face `f`, for an edge that is not on
+/// the plane whole** ([`on_plane`]), one question of the reader door
+/// (`CensusRead::HeldRun`): the first cell of it between two consecutive cuts
+/// ([`ef_cuts`]: the face's boundary, or the edge's end) that is on the plane at
+/// both ends, has a length, and that the face holds ([`cell_held`]), as its two
+/// lengths from the edge's start. `None` where every cell is decided to be no
+/// such.
 ///
-/// **The edge is read over `near` alone**, to where it is decided off the
-/// plane. The boundary is on the plane, so it cuts the edge where the edge is
-/// on the plane, is in band of it where the edge is, and nowhere past that: a
-/// cell reaching on would pass under a side with no cut to show it.
+/// **An edge rests on a face only from cut to cut.** Its offset is affine, so on
+/// the plane at both ends of a cell it is on it all the way between, and what it
+/// does past a side is nothing to the face. One that leaves the plane while it
+/// is still over the cell touches the face at a point, or crosses it, however
+/// long the band's zero takes to let it go: it rests nowhere there. So the ends
+/// are read first, and the place only of a cell that is on the plane at both. An
+/// end shown off the plane decides the cell whatever the other is.
+///
+/// So no cell of an edge is longer than its slope lets it be on the plane
+/// ([`longest_on_plane`]). Where that is not shown to be a length, no cell is
+/// shown to have one, and the edge rests nowhere, wherever the sides cut it:
+/// they are not read, and one that passes its foot in band leaves nothing open.
+///
+/// One cell answers, whatever another leaves in band: it shows that the two
+/// interiors meet along it. But an edge that rests on one part of the face and
+/// goes down into the material through another ([`dives_in`]) crosses the face,
+/// and rests on none of it. That is asked only of an edge that has such a cell,
+/// and over what of it is near the plane ([`near_plane`]): the boundary is on
+/// the plane, so farther off nothing cuts the edge where a side passes over it.
+/// An end may read in band only where the edge leaves
+/// the face, or ends, between the band's zero and its escalation off the plane.
 ///
 /// # Errors
 ///
-/// What the readings refused with, where they found no run, or left open
+/// What the readings refused with, where they found no such cell, or left open
 /// whether the edge goes in.
-fn run_in_plane_face<T: geom_brep::ScalarLanes>(
+fn rests_in_planar_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
-    (e, on, near): (&EdgeGeo<T>, (T, T), (T, T)),
+    e: &EdgeGeo<T>,
     f: &FaceGeo<T>,
     geo: &Geo<T>,
     band: Band,
     errors: &PairFindings,
 ) -> Result<Option<(T, T)>, PairFindings> {
-    let point = |s| e.p0 + e.dir.get() * s;
-    // On the lengths of `e`, less `near.0`.
-    let part = EdgeGeo {
-        p0: point(near.0),
-        p1: point(near.1),
-        points: [None; 2],
-        len: near.1 - near.0,
-        ..*e
-    };
-    let mut refused = errors.again();
-    let Some(cuts) = ef_cuts(body, &part, f, geo, band, &mut refused).0 else {
-        return Err(refused);
-    };
-    if dives_in(body, &part, f, &cuts, band, errors)? {
+    let longest = k_stats::one_sided(
+        CensusRead::SpanGap,
+        Margin::of(longest_on_plane(e, f, band)),
+        band,
+        "a proof: a cell on the plane at both ends is no longer than this, so no cut of the edge \
+         shows one with a length where this is not positive",
+    );
+    let short = longest.prunes(SizedPass::NonPositive).is_some()
+        || longest.undecided().is_some_and(|cause| cause.in_band());
+    if short {
+        // On the record: it alone decides the edge.
+        let _ = longest.rests();
         return Ok(None);
     }
-    let on = (on.0 - near.0, on.1 - near.0);
+    let mut refused = errors.again();
+    let Some(cuts) = ef_cuts(body, e, f, geo, band, &mut refused).0 else {
+        return Err(refused);
+    };
     let read = k_stats::read_in_turn_with(CensusRead::HeldRun, cuts.windows(2), |pair, _| {
-        let run = (pair[0].s.max(on.0), pair[1].s.min(on.1));
+        let (lo, hi) = (pair[0], pair[1]);
         let held = || {
-            let length = decide(CensusRead::SpanGap, Margin::of(run.1 - run.0), band)
-                .map_err(|cause| in_band(errors, cause.erased()))?;
-            if length == Sign::Positive {
-                cell_held(body, &part, f, [pair[0], pair[1]], run, band, errors)
-            } else {
-                Ok(false)
+            let on = on_plane_at_both(e, f, [lo.s, hi.s], band)
+                .map_err(|cause| in_band(errors, cause))?;
+            if !on {
+                return Ok(false);
             }
+            let length = decide(CensusRead::SpanGap, Margin::of(hi.s - lo.s), band)
+                .map_err(|cause| in_band(errors, cause.erased()))?;
+            if length != Sign::Positive {
+                return Ok(false);
+            }
+            cell_held(body, e, f, [lo, hi], band, errors)
         };
         let none = |report| {
             Err(Ended {
@@ -16620,16 +16605,20 @@ fn run_in_plane_face<T: geom_brep::ScalarLanes>(
             })
         };
         Ok::<_, core::convert::Infallible>(match held() {
-            Ok(true) => {
-                let run = (run.0 + near.0, run.1 + near.0);
-                Ok(k_stats::Answered::with(HeldRun, run))
-            }
+            Ok(true) => Ok(k_stats::Answered::with(HeldRun, (lo.s, hi.s))),
             Ok(false) => none(errors.again()),
             Err(unread) => none(unread),
         })
     });
     match read {
-        Ok(Ok(held)) => Ok(held.value),
+        Ok(Ok(held)) => {
+            let part = near_plane(e, f, band);
+            let Some(cuts) = ef_cuts(body, &part, f, geo, band, &mut refused).0 else {
+                return Err(refused);
+            };
+            let dives = dives_in(body, &part, f, &cuts, band, errors)?;
+            Ok(held.value.filter(|_| !dives))
+        }
         Ok(Err(unanswered)) => {
             // reader_door: refusal — no cell answered: each one's own refusal is handed on
             let unread = unanswered.into_attempts().into_iter();
@@ -16641,6 +16630,37 @@ fn run_in_plane_face<T: geom_brep::ScalarLanes>(
             }
         }
         Err(never) => match never {},
+    }
+}
+
+/// **The longest that a stretch of line edge `e` on `f`'s plane at both ends can
+/// be**: two points within the band's zero of the plane are at most two of them
+/// apart in height, and the edge climbs evenly. An edge that climbs no more than
+/// that from end to end, or is at one height throughout, can be on it whole.
+/// Where the edge stands is not asked: one in band of the plane throughout is
+/// left to its ends, which refuse.
+fn longest_on_plane<T: Decide>(e: &EdgeGeo<T>, f: &FaceGeo<T>, band: Band) -> T {
+    let zeros = band.zero_width().times(geom_core::lit!(2.0)).at::<T>();
+    let climb = (off_plane_at(e, f, e.len) - off_plane_at(e, f, T::zero())).abs();
+    e.len / (climb / zeros).max(T::one())
+}
+
+/// **Line edge `e` as far as it is near `f`'s plane**: to where it is decided
+/// off it, a zero past the band's escalation, or to its end. `e` is not at one
+/// height over the plane throughout.
+fn near_plane<T: Decide>(e: &EdgeGeo<T>, f: &FaceGeo<T>, band: Band) -> EdgeGeo<T> {
+    let clear = band.escalate_width().at::<T>() + band.zero_width().at::<T>();
+    let [first, last] = [T::zero(), e.len].map(|s| off_plane_at(e, f, s));
+    let at = |off: T| e.len * ((off - first) / (last - first));
+    let (over, beneath) = (at(clear), at(-clear));
+    let from = over.min(beneath).max(T::zero());
+    let to = over.max(beneath).min(e.len);
+    EdgeGeo {
+        p0: e.p0 + e.dir.get() * from,
+        p1: e.p0 + e.dir.get() * to,
+        points: [None; 2],
+        len: to - from,
+        ..*e
     }
 }
 
@@ -16681,7 +16701,7 @@ fn dives_in<T: geom_brep::ScalarLanes>(
             continue;
         }
         // question-mark: not-a-search — a cell the face may hold decides whatever another says.
-        if cell_held(body, e, f, [lo, hi], (lo.s, hi.s), band, errors)? {
+        if cell_held(body, e, f, [lo, hi], band, errors)? {
             let [lo, hi] = sides;
             return Ok(lo? != hi?);
         }
@@ -16689,8 +16709,65 @@ fn dives_in<T: geom_brep::ScalarLanes>(
     Ok(false)
 }
 
-/// **Whether planar face `f` holds `run`, a stretch of line edge `e` between
-/// two consecutive cuts of it** ([`ef_cuts`]), one question of the reader
+/// That a face holds a cell of an edge ([`rests_in_planar_face`]), which carries
+/// the cell.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct HeldRun;
+
+impl Answer for HeldRun {
+    fn says(self) -> Says {
+        Sign::Positive.says()
+    }
+
+    fn carries(self) -> bool {
+        true
+    }
+}
+
+/// Whether line edge `e` is on `f`'s plane at both of the lengths `at` along it.
+/// Not where it is shown off it at one, whatever the other is.
+///
+/// # Errors
+///
+/// The reading in band of one, with neither shown off the plane.
+fn on_plane_at_both<T: Decide>(
+    e: &EdgeGeo<T>,
+    f: &FaceGeo<T>,
+    at: [T; 2],
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    let ends = at.map(|s| {
+        k_stats::one_sided(
+            CensusRead::RunEnd,
+            Margin::of(off_plane_at(e, f, s)),
+            band,
+            "a proof: an end not shown off the plane, nor on it, leaves the cell unread on that \
+             reading, unless the other end shows it off",
+        )
+    });
+    let (mut off, mut on) = (None, Vec::new());
+    for end in ends {
+        if end.prunes(SizedPass::NonZero).is_some() {
+            off = off.or(Some(end));
+        } else {
+            on.push(end);
+        }
+    }
+    if let Some(off) = off {
+        // On the record: it alone decides the cell.
+        let _ = off.rests();
+        return Ok(false);
+    }
+    for end in on {
+        // An edge is on the plane between two points only by both.
+        end.rests()?;
+    }
+    Ok(true)
+}
+
+/// **Whether planar face `f` holds the cell of line edge `e` between two
+/// consecutive cuts of it** ([`ef_cuts`]), the edge being on the plane along it,
+/// one question of the reader
 /// door (`CensusRead::CellHeld`). No boundary of the face crosses it, so
 /// whatever places one point of it answers: its middle, else an end of it
 /// strictly inside the face, else the way it leaves a boundary edge crossing
@@ -16705,7 +16782,6 @@ fn cell_held<T: geom_brep::ScalarLanes>(
     e: &EdgeGeo<T>,
     f: &FaceGeo<T>,
     [lo, hi]: [Cut<T>; 2],
-    run: (T, T),
     band: Band,
     errors: &PairFindings,
 ) -> Result<bool, PairFindings> {
@@ -16716,10 +16792,10 @@ fn cell_held<T: geom_brep::ScalarLanes>(
     }
     let readings = [
         Reading::Middle,
-        Reading::End(run.0),
-        Reading::End(run.1),
-        Reading::Leaves(lo, run.1),
-        Reading::Leaves(hi, run.0),
+        Reading::End(lo.s),
+        Reading::End(hi.s),
+        Reading::Leaves(lo, hi.s),
+        Reading::Leaves(hi, lo.s),
     ];
     let read = geom_core::k_stats::read_in_turn(CensusRead::CellHeld, readings, |reading| {
         let mut unread = errors.again();
@@ -16728,7 +16804,7 @@ fn cell_held<T: geom_brep::ScalarLanes>(
             contain(body, f.plane(), p, band, &mut unread).map(|at| at == FaceContainment::In)
         };
         let held = match reading {
-            Reading::Middle => inside(geom::mid_param(run.0, run.1)),
+            Reading::Middle => inside(geom::mid_param(lo.s, hi.s)),
             // On the boundary, or in its band, an end says nothing.
             Reading::End(s) => inside(s).filter(|&held| held),
             Reading::Leaves(cut, to) => match leaves_inward(body, e, f, cut, to, band) {
@@ -16748,7 +16824,7 @@ fn cell_held<T: geom_brep::ScalarLanes>(
     match read {
         Ok(Ok(sign)) => Ok(sign == Sign::Positive),
         Ok(Err(unanswered)) => {
-            // reader_door: refusal — nothing placed the run: its middle's refusal is handed on
+            // reader_door: refusal — nothing placed the cell: its middle's refusal is handed on
             let first = unanswered.into_attempts().into_iter().next();
             Err(first.map_or_else(|| errors.again(), |(_, middle)| middle))
         }
@@ -33998,6 +34074,74 @@ mod edges_meet_rows {
             assert_eq!(read(b, a).unwrap(), one);
         }
         assert!(read(half, EdgeKey::default()).is_err());
+    }
+
+    /// **An edge that some member has on a plane whole, and its box does not
+    /// show there, leaves that on the record** ([`super::on_plane`]): each end
+    /// stands over the plane by a box whose limits are to either side of the
+    /// band's edges, and the edge is read over the box and at its members. An end
+    /// shown off the plane says that no member is on it whole, and leaves
+    /// nothing. Red where the whole of an edge only prunes.
+    #[test]
+    fn an_edge_that_a_member_has_on_a_plane_whole_leaves_what_its_box_is_unsure_of() {
+        use super::{EdgeGeo, FaceGeo, OnPlane, on_plane};
+        use crate::{FaceKey, VertexKey};
+        use geom_core::{Interval, k_stats};
+        use std::collections::BTreeSet;
+        fn read<T: geom_brep::ScalarLanes>(ends: [T; 2]) -> (OnPlane, usize) {
+            let [p0, p1] = ends.map(|z| Point3::new(T::zero(), T::zero(), z));
+            let p1 = p1 + Vec3::unit_x();
+            let e = EdgeGeo {
+                key: EdgeKey::default(),
+                v0: VertexKey::default(),
+                v1: VertexKey::default(),
+                p0,
+                p1,
+                points: [None; 2],
+                dir: geom_core::UnitVec3::squared(Vec3::unit_x()),
+                len: T::one(),
+                f_plus: FaceKey::default(),
+                f_minus: FaceKey::default(),
+            };
+            let f = FaceGeo {
+                key: FaceKey::default(),
+                origin: Point3::origin(),
+                normal: Vec3::unit_z(),
+                boundary: BTreeSet::new(),
+                loops: Vec::new(),
+                polygon: true,
+                walked: Ok(()),
+            };
+            let frame = k_stats::Bracket::open();
+            let on = on_plane(&e, &f, band());
+            (on, frame.finish().escalations.len())
+        }
+        let limits = [-20.0, -9.0, -0.5, 0.0, 0.5, 2.0, 9.0, 20.0].map(|k| k * band().zero());
+        let boxes: Vec<(f64, f64)> = (0..limits.len())
+            .flat_map(|i| (i..limits.len()).map(move |j| (limits[i], limits[j])))
+            .collect();
+        let whole = |a: f64, b: f64| read([a, b]).0 == OnPlane::Whole;
+        let (mut left, mut off) = (0, 0);
+        for &a in &boxes {
+            for &b in &boxes {
+                let (on, open) = read([a, b].map(|(lo, hi)| Interval::from_bounds(lo, hi)));
+                let within = |(lo, hi)| limits.into_iter().filter(move |&z| lo <= z && z <= hi);
+                let some = within(a).any(|x| within(b).any(|y| whole(x, y)));
+                if on != OnPlane::Whole && some {
+                    assert!(open > 0, "{a:?} {b:?}: a member is on it whole");
+                    left += 1;
+                }
+                let shown_off = |(lo, hi): (f64, f64)| lo >= limits[7] || hi <= limits[0];
+                if shown_off(a) || shown_off(b) {
+                    assert_eq!(open, 0, "{a:?} {b:?}: an end is off it at every member");
+                    off += 1;
+                }
+            }
+        }
+        assert!(left > 100 && off > 100, "{left} {off}");
+        for z in limits {
+            assert_eq!(read([z, 0.0]).1, 0, "a member leaves nothing: {z}");
+        }
     }
 
     /// **A crossing is where the reading placed it.** Two lone edges
