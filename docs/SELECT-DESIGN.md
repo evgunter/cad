@@ -79,10 +79,26 @@ every face
 (`work/newverbs/some-faces-leans-are-bounded-loosely-and-refuse.md`), so
 some of them refuse that lean one way beyond doubt.
 
-**Convexity is reserved, not built (GS-Q2).** An edge's wedge
-(`topo::edge_wedge`) is read at stations along it. A finished body has no
-edge that changes sign (DESIGN [topology.conventions]), so each has one
-class, and an atom owes a reading of the whole edge to say which
+**Which way an edge turns** is read from the angle of material at it:
+*convex* below a half turn, as at the outside of a box; *concave* above
+one, as at the foot of a boss; and *smooth* at a half turn, where the two
+faces share a tangent plane and carry on past each other, as a fillet does
+into the wall beside it. An edge of a finished body has one answer along
+its whole length (DESIGN `[topology.conventions]`). The word is about the
+angle and not about contact, so an edge where the material thins to
+nothing is convex, though its faces are tangent there, and one where the
+gap thins to nothing is concave. The atom takes a set of these: the sharp
+edges are *convex* or *concave*.
+
+**An atom that asks what the kernel has already decided of the body reads
+that decision**, and only a comparison that the selection itself makes is
+a decision of its own. So an edge's turn has no margin here. It is the
+class that the body was accepted with (DESIGN `[topology.tiers]`), and an
+edge that was accepted with none refuses (§2), naming it. Today that is an
+edge beside a spline face whose reading does not carry along its whole
+length
+(`work/embedsmooth/an-unread-edge-is-left-unmarked-not-refused-at-rest.md`).
+*Not yet:* the atom
 (`work/refs/selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-seams.md`).
 
 ## §2 — Geometry filters what structure selected
