@@ -890,15 +890,13 @@ mod known_row_rows {
             let ((a, f, sf), (b, g, sg)) = (sheet(0.0), sheet(push));
             // The door reads finished bodies: each sheet's other face is
             // given a plane, and the two planes cross.
-            let backed = |mut body: Body<f64>, wall: FaceKey, normal: Vec3<f64>| {
+            let backed = |body: Body<f64>, wall: FaceKey, normal: Vec3<f64>| {
                 let back = body.faces().map(|(key, _)| key).find(|&key| key != wall);
-                let surface = Surface::Plane {
+                let slot = body.get_face(back.unwrap()).unwrap().surface;
+                let plane = Surface::Plane {
                     frame: geom::Frame::new(Point3::origin(), normal, Vec3::unit_z()),
                 };
-                let sense = geom_brep::FaceSense::ALONG;
-                let described = crate::euler::FaceSurface::New { surface, sense };
-                body.set_face_surface(back.unwrap(), described).unwrap();
-                body
+                body.with_surface_moved_for_tests(slot, plane).unwrap()
             };
             let a = backed(a, f, Vec3::unit_x());
             let b = backed(b, g, Vec3::unit_y());
