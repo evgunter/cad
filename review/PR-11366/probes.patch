@@ -1,0 +1,124 @@
+diff --git a/crates/step-import/tests/each_length_is_read_in_its_own_contexts_unit.rs b/crates/step-import/tests/each_length_is_read_in_its_own_contexts_unit.rs
+index a1692358ef3..a6baa9ede65 100644
+--- a/crates/step-import/tests/each_length_is_read_in_its_own_contexts_unit.rs
++++ b/crates/step-import/tests/each_length_is_read_in_its_own_contexts_unit.rs
+@@ -606,3 +606,119 @@ fn an_assembly_that_doubles_at_every_level_is_laid_out_or_refused_by_its_count()
+         }
+     }
+ }
++
++// ---- review probes, PR 11366 ----
++#[allow(clippy::all, clippy::pedantic, clippy::print_stdout, dead_code)]
++mod r113 {
++    use super::*;
++    type M = [[f64; 3]; 3];
++    fn cut(s: String, n: usize) -> String { s.chars().take(n).collect::<String>().replace('\n', " ") }
++    fn say(name: &str, text: &str) {
++        let t = std::time::Instant::now();
++        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| import(text)));
++        let s = match r { Ok(Ok(StepImport::Solid { body, .. })) => { let n = body.solids().count(); let v = topo::test_support::pinned_volume("x", &body, Tol::witness()).volume; format!("ok {n} solids {:.9e}", v * 1e9) }
++            Ok(Ok(StepImport::Wireframe { .. })) => "ok wireframe".into(), Ok(Ok(_)) => "ok other".into(), Ok(Err(e)) => format!("REF {}", cut(e.render(), 330)), Err(_) => "PANIC".into() };
++        println!("P {name} | {s}"); println!("T {name} {:?}", t.elapsed());
++    }
++    struct Rng(u64);
++    impl Rng { fn u(&mut self) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; (self.0 >> 11) as f64 / (1u64 << 53) as f64 } fn n(&mut self, k: usize) -> usize { (self.u() * k as f64) as usize } }
++    fn rot(r: &mut Rng) -> M { // from a random quaternion
++        let q: Vec<f64> = (0..4).map(|_| r.u() * 2.0 - 1.0).collect(); let n = q.iter().map(|x| x * x).sum::<f64>().sqrt(); let [w, x, y, z] = [q[0] / n, q[1] / n, q[2] / n, q[3] / n];
++        [[1. - 2. * (y * y + z * z), 2. * (x * y - w * z), 2. * (x * z + w * y)], [2. * (x * y + w * z), 1. - 2. * (x * x + z * z), 2. * (y * z - w * x)], [2. * (x * z - w * y), 2. * (y * z + w * x), 1. - 2. * (x * x + y * y)]]
++    }
++    fn mv(m: &M, v: [f64; 3]) -> [f64; 3] { [0, 1, 2].map(|i| (0..3).map(|j| m[i][j] * v[j]).sum()) }
++    fn tv(m: &M, v: [f64; 3]) -> [f64; 3] { [0, 1, 2].map(|i| (0..3).map(|j| m[j][i] * v[j]).sum()) }
++    /// A frame of rotation `m` (columns x, y, z) at `o`, `hi` giving it an id above or below what follows.
++    fn full(a: &mut Assembly, o: [f64; 3], m: &M) -> u64 {
++        let (at, p, z, x) = (a.id(), a.id(), a.id(), a.id()); let c = |j: usize| format!("({:?},{:?},{:?})", m[0][j], m[1][j], m[2][j]);
++        writeln!(a.records, "#{at} = AXIS2_PLACEMENT_3D('',#{p},#{z},#{x});\n#{p} = CARTESIAN_POINT('',({:?},{:?},{:?}));\n#{z} = DIRECTION('',{});\n#{x} = DIRECTION('',{});", o[0], o[1], o[2], c(2), c(0)).unwrap(); at
++    }
++    const MORE: &str = "#9101 = ( CONVERSION_BASED_UNIT('FOOT',#9111) LENGTH_UNIT() NAMED_UNIT(#9013) );\n#9111 = LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(12.),#9002);\n#9102 = ( CONVERSION_BASED_UNIT('INCH',#9112) LENGTH_UNIT() NAMED_UNIT(#9013) );\n#9112 = LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(0.0254),#9004);\n#9103 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MICRO.,.METRE.) );\n#9104 = ( MASS_UNIT() NAMED_UNIT(*) SI_UNIT(.KILO.,.GRAM.) );\n#9105 = ( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT(.MILLI.,.RADIAN.) );\n#9106 = ( NAMED_UNIT(*) SI_UNIT($,.SECOND.) TIME_UNIT() );\n#9107 = ( NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT() );\n#9108 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT($,.METRE.) );\n#9109 = ( CONVERSION_BASED_UNIT('INCH',#9119) LENGTH_UNIT() NAMED_UNIT(#9013) );\n#9119 = LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4000000000001),#9001);\n#9120 = ( NAMED_UNIT(*) RATIO_UNIT() );\n#9121 = ( CONVERSION_BASED_UNIT('DEGREE',#9122) NAMED_UNIT(#9017) PLANE_ANGLE_UNIT() );\n#9122 = PLANE_ANGLE_MEASURE_WITH_UNIT(PLANE_ANGLE_MEASURE(0.0174532925),#9005);\n";
++    /// Random trees of holders, a random unit and random rotations and origins at every level, both placements off the origin.
++    #[test]
++    fn r113_random() {
++        let mut r = Rng(0x9e37_79b9_7f4a_7c15); let (mut worst, mut bad, mut refused) = (0.0f64, 0, 0);
++        let units = [(MM, 1.0), (INCH, 25.4), (CM, 10.0), (METRE, 1000.0), (9101, 304.8), (9103, 1e-3), (9102, 25.4)];
++        for case in 0..400 {
++            let mut a = Assembly::new(); a.records.push_str(MORE); a.next = 20_000;
++            let cu = units[r.n(3)]; let depth = 1 + r.n(4); let mut below = CUBE; let mut bu = cu; let mut extra = Vec::new();
++            // every path's map as a list of (R, t) in mm
++            let mut paths: Vec<Vec<(M, [f64; 3])>> = vec![vec![]];
++            for _ in 0..depth {
++                let up = if r.u() < 0.5 { a.next -= 1000; a.next } else { a.next }; let _ = up;
++                let hu = units[r.n(7)]; let holder = a.holder(&[hu.0]); let times = 1 + r.n(2); let mut news = Vec::new();
++                for k in 0..times {
++                    let (ra, rb) = (rot(&mut r), rot(&mut r)); let far = 300.0 * (k as f64 + 1.0);
++                    let oa = [0; 3].map(|_| (r.u() * 8.0 - 4.0)); let ob = [0; 3].map(|_| far + r.u() * 40.0);
++                    let sa = oa.map(|c| c / bu.1); let sb = ob.map(|c| c / hu.1);
++                    let (one, two) = if r.u() < 0.5 { let o = full(&mut a, sa, &ra); (o, full(&mut a, sb, &rb)) } else { let t = full(&mut a, sb, &rb); (full(&mut a, sa, &ra), t) };
++                    if below == CUBE { extra.push(one) } else { a.reps.get_mut(&below).unwrap().0.push(one) }
++                    a.reps.get_mut(&holder).unwrap().0.push(two); a.relate((below, one), (holder, two));
++                    // B∘A⁻¹
++                    let rm: M = [0, 1, 2].map(|i| [0, 1, 2].map(|j| (0..3).map(|k| rb[i][k] * ra[j][k]).sum())); let q = mv(&rm, sa.map(|c| c * bu.1)); let t = [0, 1, 2].map(|i| sb[i] * hu.1 - q[i]);
++                    for p in &paths { let mut p = p.clone(); p.push((rm, t)); news.push(p) }
++                }
++                paths = news; below = holder; bu = hu;
++            }
++            let base = cube_in(&cube_alone(), cu.0); let list: String = extra.iter().map(|i| format!(",#{i}")).collect();
++            let base = swap(&base, "REPRESENTATION('',(#11,#37),#187)", &format!("REPRESENTATION('',(#11,#37{list}),#187)"));
++            let mut want: Vec<Extent> = paths.iter().map(|p| { let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
++                for c in 0..8 { let mut v = [0, 1, 2].map(|k| if c >> k & 1 == 1 { cu.1 } else { 0.0 }); for (m, t) in p { let q = mv(m, v); v = [0, 1, 2].map(|i| q[i] + t[i]) } for k in 0..3 { lo[k] = lo[k].min(v[k]); hi[k] = hi[k].max(v[k]) } } (lo, hi) }).collect();
++            match import(&a.text(&base)) {
++                Err(e) => { refused += 1; println!("random {case} depth {depth} refuses {}", cut(e.render(), 200)) }
++                Ok(b) => { let (mut got, _) = boxes(b); let key = |e: &Extent| (e.0[0] * 1e6) as i64; got.sort_by_key(key); want.sort_by_key(key);
++                    let miss = if got.len() != want.len() { f64::INFINITY } else { got.iter().zip(&want).flat_map(|(g, w)| (0..3).flat_map(move |k| [(g.0[k] - w.0[k]).abs(), (g.1[k] - w.1[k]).abs()])).fold(0.0, f64::max) };
++                    worst = worst.max(miss); if miss > 1e-6 { bad += 1; if bad < 5 { println!("random {case} depth {depth} MISS {miss} mm") } } }
++            }
++        }
++        println!("random: worst {worst:e} mm, bad {bad}, refused {refused} of 400");
++    }
++    /// What a holder or a part may state, and whether it imports.
++    #[test]
++    fn r113_gallery() {
++        let holder = |units: &[u64]| { let mut a = Assembly::new(); a.records.push_str(MORE); let root = a.holder(units); a.place(CUBE, root, At([5.0, 0.0, 0.0], X)); (a, root) };
++        for (n, u) in [("mm", &[MM][..]), ("mm rad sr", &[MM, RADIAN, 9107]), ("mm and kg", &[MM, 9104]), ("mm and second", &[MM, 9106]), ("mm and milliradian", &[MM, 9105]), ("mm and ratio", &[MM, 9120]), ("mm twice", &[MM, MM]), ("metre in two records", &[METRE, 9108]), ("none", &[]), ("radian only", &[RADIAN]), ("degree and radian", &[MM, RADIAN, DEGREE]), ("two degrees", &[MM, DEGREE, 9121]), ("mm and inch", &[MM, INCH])] { say(&format!("holder states {n}"), &holder(u).0.text(&cube_alone())); }
++        // a holder with no unit whose placement is the origin
++        let mut a = Assembly::new(); let root = a.holder(&[]); a.relate((CUBE, ORIGIN), (root, ORIGIN)); say("holder no unit, identity", &a.text(&cube_alone()));
++        // how the holder is spelled
++        for kw in ["SHAPE_REPRESENTATION", "REPRESENTATION", "SHAPE_REPRESENTATION_WITH_PARAMETERS", "SHAPE_DIMENSION_REPRESENTATION", "MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION", "GEOMETRICALLY_BOUNDED_SURFACE_SHAPE_REPRESENTATION"] { let (a, root) = holder(&[MM]); let t = a.text(&cube_alone()); say(&format!("holder a {kw}"), &swap(&t, &format!("#{root} = SHAPE_REPRESENTATION("), &format!("#{root} = {kw}("))); }
++        { let (a, root) = holder(&[MM]); let t = a.text(&cube_alone()); let l = t.lines().find(|l| l.starts_with(&format!("#{root} = SHAPE"))).unwrap().to_owned(); let args = l.split_once('(').unwrap().1.trim_end_matches(';');
++          say("holder a complex", &t.replace(&l, &format!("#{root} = ( REPRESENTATION({args} SHAPE_REPRESENTATION() );"))); say("holder items unset", &t.replace(&l, &format!("#{root} = SHAPE_REPRESENTATION('',$,{};", args.rsplit_once(',').unwrap().1))); say("holder items empty", &t.replace(&l, &format!("#{root} = SHAPE_REPRESENTATION('',(),{};", args.rsplit_once(',').unwrap().1))); }
++        // a holder whose items are not listed: one unit, one unit spelled two ways, two units
++        for (n, cube, unit) in [("one unit", MM, MM), ("inch as 25.4 mm and as 0.0254 m", INCH, 9102), ("inch as 25.4 and 25.4000000000001 mm", INCH, 9109), ("mm in inch", MM, INCH), ("mm in m", MM, METRE)] {
++            let mut a = Assembly::new(); a.records.push_str(MORE); let root = a.holder(&[unit]); let two = a.frame(At([5.0, 0.0, 0.0], X)); a.relate((CUBE, ORIGIN), (root, two)); say(&format!("holder does not list, {n}"), &a.text(&cube_in(&cube_alone(), cube)));
++            let mut a = Assembly::new(); a.records.push_str(MORE); let root = a.holder(&[unit]); let one = a.frame(At([5.0, 0.0, 0.0], X)); a.relate((CUBE, one), (root, ORIGIN)); say(&format!("part does not list, {n}"), &a.text(&cube_in(&cube_alone(), cube)));
++        }
++        // a solid held twice
++        for (n, u) in [("mm", &[MM][..]), ("no unit", &[]), ("inch", &[INCH]), ("mm kg", &[MM, 9104])] { let mut a = Assembly::new(); a.records.push_str(MORE); let o = a.holder(u); a.reps.get_mut(&o).unwrap().0.push(CUBE_SOLID); say(&format!("solid held also in {n}"), &a.text(&cube_alone())); }
++        // the cone, its context's angle
++        for (n, list) in [("rad", "(#69,#70,#71)"), ("none", "(#69,#71)"), ("no units but length", "(#69)")] { say(&format!("cone, {n}"), &swap(CONE, "(#69,#70,#71)", list)); }
++        // the part's own context
++        for (n, u) in [("mm and kg", &[MM, 9104][..]), ("mm and inch", &[MM, INCH]), ("none", &[]), ("rad only", &[RADIAN])] { let t = append(&cube_alone(), &format!("{UNITS}{MORE}")); let l: Vec<_> = u.iter().map(|u| format!("#{u}")).collect(); say(&format!("part states {n}"), &swap(&t, "((#188,#189,#190))", &format!("(({}))", l.join(",")))); }
++        // a cycle in one part's chain beside another part over the bound: which is told
++    }
++    fn deep(n: usize) -> String {
++        let mut a = Assembly::new(); let mut below = CUBE; let ctx = a.context(&[MM]); let mut s = String::new();
++        for _ in 0..n { let h = a.id(); writeln!(s, "#{h} = SHAPE_REPRESENTATION('',(#{ORIGIN}),#{ctx});").unwrap(); let (rr, t) = (a.id(), a.id()); writeln!(s, "#{rr} = ( REPRESENTATION_RELATIONSHIP('','',#{below},#{h}) REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(#{t}) SHAPE_REPRESENTATION_RELATIONSHIP() );\n#{t} = ITEM_DEFINED_TRANSFORMATION('','',#{ORIGIN},#{ORIGIN});").unwrap(); below = h; }
++        a.records.push_str(&s); a.text(&cube_alone())
++    }
++    #[test]
++    fn r113_bound() {
++        for n in [1000, 10_000, 65_535, 65_536, 65_537, 200_000] { say(&format!("one cube {n} levels deep"), &deep(n)); }
++        // 2^k copies under a chain of further holders
++        for (k, d) in [(9u32, 0), (9, 100), (9, 130)] { let mut a = Assembly::new(); let mut below = CUBE; for l in 0..k { let h = a.holder(&[MM]); a.place(below, h, At([0.0; 3], X)); a.place(below, h, At([2.0 * f64::from(l).exp2(), 0.0, 0.0], X)); below = h; } for _ in 0..d { let h = a.holder(&[MM]); a.place(below, h, At([0.0; 3], X)); below = h; } say(&format!("2^{k} copies, {d} holders above"), &a.text(&cube_alone())); }
++        // two parts: the first over the bound, the second in a cycle
++        for order in [0, 1] { let mut a = Assembly::new(); let mut below = CUBE; for l in 0..20 { let h = a.holder(&[MM]); a.place(below, h, At([0.0; 3], X)); a.place(below, h, At([f64::from(l), 0.0, 0.0], X)); below = h; }
++            let s = a.id(); writeln!(a.records, "#{s} = MANIFOLD_SOLID_BREP('',#{CUBE_SHELL});").unwrap(); let p = a.holder(&[MM]); a.reps.get_mut(&p).unwrap().0.push(s); let q = a.holder(&[MM]); a.place(p, q, At([0.0; 3], X)); a.place(q, p, At([1.0, 0.0, 0.0], X)); if order == 1 { a.place(CUBE, p, At([0.0; 3], X)); } say(&format!("a cycle and too many, {order}"), &a.text(&cube_alone())); }
++    }
++    fn walk(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>) { for e in std::fs::read_dir(d).unwrap() { let p = e.unwrap().path(); if p.is_dir() { walk(&p, out) } else if p.extension().is_some_and(|e| e == "step" || e == "stp") { out.push(p) } } }
++    #[test]
++    fn r113_corpus() {
++        let mut fs = Vec::new(); let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")); walk(&root.join("tests/fixtures"), &mut fs); walk(&root.join("../step-export/tests/fixtures"), &mut fs); fs.sort();
++        for f in fs { let Ok(text) = std::fs::read_to_string(&f) else { println!("P {} | not utf8", f.display()); continue }; let n = f.strip_prefix(root.parent().unwrap()).unwrap_or(&f).display().to_string();
++            for eps_in in [None, Some(1e-6)] { let t = std::time::Instant::now();
++            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| import_step(&text, &ImportOptions { eps_in, ..ImportOptions::default() }, Tol::witness())));
++            let s = match r { Ok(Ok(i)) => { let d = format!("{i:?}"); let mut h = 0xcbf29ce484222325u64; for b in d.bytes() { h ^= u64::from(b); h = h.wrapping_mul(0x100000001b3) } format!("ok {} {h:x}", d.len()) } Ok(Err(e)) => format!("REF {}", cut(e.render(), 200)), Err(_) => "PANIC".into() };
++            println!("P {n} {eps_in:?} | {s}"); println!("T {n} {:?}", t.elapsed()); } }
++    }
++}

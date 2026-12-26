@@ -1,0 +1,119 @@
+diff --git a/crates/step-import/src/entities.rs b/crates/step-import/src/entities.rs
+index 9b62126411f..cf98f837605 100644
+--- a/crates/step-import/src/entities.rs
++++ b/crates/step-import/src/entities.rs
+@@ -394,6 +394,8 @@ struct Interpreted {
+     ill_conditioned: Option<(recognize::PromotedKind, f64)>,
+ }
+ 
++pub(crate) fn mm(n: &str) -> bool { std::env::var("R113_M").is_ok_and(|m| m == n) }
++
+ impl<'a> Resolver<'a> {
+     /// The band of the part being read.
+     fn budget(&self) -> interpret::FileBand {
+@@ -416,13 +418,13 @@ impl<'a> Resolver<'a> {
+             .borrow()
+             .as_ref()
+             .is_some_and(|read| read.reads_as(&units))
+-            || self.budget().eps_in().to_bits() != band.eps_in().to_bits();
++            && !mm("keepread") || self.budget().eps_in().to_bits() != band.eps_in().to_bits();
+         if moved {
+             self.interpreted.borrow_mut().clear();
+             self.partial_promotions.borrow_mut().clear();
+-            self.promotions_reported.borrow_mut().clear();
++            if !mm("keepreport") { self.promotions_reported.borrow_mut().clear(); }
+         }
+-        *self.units.borrow_mut() = Some(units);
++        if !(mm("leak") && self.units.borrow().is_some()) { *self.units.borrow_mut() = Some(units); }
+         self.budget.set(band);
+         Ok(())
+     }
+@@ -636,6 +638,7 @@ impl<'a> Resolver<'a> {
+         };
+         match unit(units) {
+             Some(scale) => Ok(scale.apply(raw)),
++            None if mm("nounit") => Ok(raw),
+             None => Err(StepImportError::MalformedRecord {
+                 id: units.context,
+                 expected: missing,
+@@ -815,7 +818,7 @@ impl<'a> Resolver<'a> {
+             } = &mut n.kind
+                 && *transform == id
+             {
+-                *said = said.max(moved_by);
++                if !mm("firstmove") { *said = said.max(moved_by); }
+                 return;
+             }
+         }
+@@ -1497,7 +1500,7 @@ impl<'a> Resolver<'a> {
+                         // One record for a curve that two parts read, its
+                         // residual the larger of theirs.
+                         let mut promotions = self.curve_promotions.borrow_mut();
+-                        if promotions.get(&id).is_none_or(|p| p.residual < residual) {
++                        if promotions.get(&id).is_none_or(|p| !mm("firstres") && p.residual < residual) {
+                             promotions.insert(
+                                 id,
+                                 CurvePromotion {
+@@ -2915,7 +2918,7 @@ impl Resolver<'_> {
+             as_ref(id, to_ref, expected)?,
+         );
+         if placed.units.length != holder.units.length
+-            && !(placed.items.contains(&one) && holder.items.contains(&two))
++            && !((mm("nofirst") || placed.items.contains(&one)) && (mm("nosecond") || holder.items.contains(&two)))
+         {
+             return Err(refuse(
+                 "an assembly transform between representations that state no one length unit, whose \
+@@ -2924,9 +2927,9 @@ impl Resolver<'_> {
+                  placement is stated in",
+             ));
+         }
+-        self.read_in(from, rep, band)?;
++        if mm("bothinto") { self.read_in(from, into, band)?; } else { self.read_in(from, rep, band)?; }
+         let (_, ma, da) = self.placement_built(id, one)?;
+-        self.read_in(from, into, band)?;
++        if mm("bothrep") { self.read_in(from, rep, band)?; } else { self.read_in(from, into, band)?; }
+         let (_, mb, db) = self.placement_built(id, two)?;
+         // B ∘ A⁻¹, composed as motions: `A⁻¹` is `A`'s transpose, and
+         // the product is `Affine3`'s own, bit for bit.
+@@ -3073,12 +3076,14 @@ const NO_ANGLE_UNIT: &str = "a representation context that states a plane-angle
+ impl ContextUnits {
+     /// Whether what is stated in one context reads the same in the other.
+     fn reads_as(&self, other: &Self) -> bool {
+-        self.length == other.length && self.angle == other.angle
++        self.length == other.length && (mm("anglekept") || self.angle == other.angle)
+     }
+ 
+     /// Whether a solid stated in both contexts would be two solids: their
+     /// lengths scale apart, or their angles where both state a unit.
+     fn contradicts(&self, other: &Self) -> bool {
++        if mm("nocontra") { return false; }
++        if mm("contralen") { return self.length != other.length; }
+         self.length != other.length
+             || matches!((&self.angle, &other.angle), (Some(a), Some(b)) if a != b)
+     }
+@@ -3462,14 +3467,14 @@ fn resolve_instances(
+     let mut work = Counter::new(Allowed::fixed(ASSEMBLY_PLACEMENTS));
+     for (&rep, mine) in owners {
+         let cost =
+-            placements_above(&relationships, &from, rep, &mut counted)?.saturating_mul(mine.len());
++            placements_above(&relationships, &from, rep, &mut counted)?.saturating_mul(if mm("onesolid") { 1 } else { mine.len() });
+         if !work.admits(cost) {
+             return Err(StepImportError::AssemblySpent {
+                 id: rep,
+                 out: work.ran_out(),
+             });
+         }
+-        work.spend(cost);
++        if !mm("nospend") { work.spend(cost); }
+     }
+     let mut out = Vec::new();
+     let mut used = vec![false; relationships.len()];
+@@ -3517,7 +3522,7 @@ fn resolve_instances(
+                     })?),
+                 };
+             if let Some(next) = from.get(&into) {
+-                stack.extend(next.iter().rev().map(|&edge| (edge, map)));
++                stack.extend(next.iter().rev().filter(|_| true).map(|&edge| (edge, map)));
+                 continue;
+             }
+             for &solid in mine {
