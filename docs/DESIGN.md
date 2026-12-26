@@ -1658,18 +1658,25 @@ and never the last one written. A person who wants a number left where
 they drew it says that: it is **held**, a statement of its own that the
 editor can write and show, and not a dimension.
 
-**The figure that was accepted says which solution is meant.**
-`[sketches.drawing]` Relations often have several solutions (a triangle
-given by its three sides stands above its base or below it), and nothing
-in them says which. So the document keeps the **drawing**: the sketched
-numbers as the person last left them, and the values that the profile
-read then. It picks among solutions and never says what a number is.
+**The figure that was accepted is the witness to which solution is
+meant.** `[sketches.drawing]` Relations often have several solutions (a
+triangle given by its three sides stands above its base or below it), and
+nothing in them says which. So the document keeps the **drawing**: the
+sketched numbers as the person last left them, and the values that the
+profile read then. It is a *witness*, as an edge's is ([edges]): one point
+of the branch that is meant. It picks among solutions and never says what
+a number is.
 
-- **The solution built is the one that follows from the drawing**: as
-  every value the profile reads moves in a straight line from what the
-  drawing recorded to what it is now, the solution moves with it, and it
-  is proved to be the only one near by all the way. So it is a function
-  of the document alone, and never of the edits that led to it.
+- **The solution built is joined to the witness by a homotopy**: as the
+  values move from the witness's to today's, one solution moves with them
+  from the witness to what is built, and it is proved to be the only one
+  near by all the way. Two ways of moving the values can lead to different
+  solutions, so the way is part of the rule: today a straight line, for
+  every value at once. So what is built is a function of the document
+  alone, and never of the edits that led to it.
+- **A rough drawing is a witness too**, to the same relations each missed
+  by some amount. Those misses are values like the others, and go to
+  nothing along the way.
 - **Values move and choices hold.** The way an arc turns, or which of two
   fillets was drawn, is written in the step where the step has a word for
   it, and is taken from the drawing otherwise. Evaluation lists each

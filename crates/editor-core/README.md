@@ -68,10 +68,10 @@ and the profile-parameter lift (PP1–PP6). Beside it:
 
 How DESIGN's `[sketches]` is kept. A profile's step may read a *sketched*
 number, *relations* over the profile's measures fix it, and the *drawing*
-says which solution is meant. What is solved is a pure function of the
-steps, the relations, the values and the drawing. Following a solution
-along the path of edits is banned, because the result would then depend
-on how the document was reached.
+is the *witness*: the stored datum saying which solution is meant. What is
+solved is a pure function of the steps, the relations, the values and the
+witness. Following a solution along the path of edits is banned, because
+the result would then depend on how the document was reached.
 
 *Not yet built:* this section
 (`work/doctail/a-sketch-has-no-constraint-solver.md`). What the code
@@ -80,13 +80,14 @@ with the build: opaque bytes per node (`WitnessDatum`), the edits
 `ReWitness` and `ReWitnessBulk`, and a refusal that nothing constructs
 (`WitnessBifurcation`).
 
-**W1 — The drawing is typed and keyed by variable.** It holds each
-sketched number, and each other value that the profile read, as they
-stood at the last act that wrote it. The values are there because an
-upstream edit can move what the profile reads: without them, sliding a
-sketch's anchor past a drawn point would mirror the result in silence.
+**W1 — The witness is the drawing**, typed and keyed by variable. It
+holds each sketched number, and each other value that the profile read,
+as they stood at the last act that wrote it. The values are there
+because an upstream edit can move what the profile reads: without them,
+sliding a sketch's anchor past a drawn point would mirror the result in
+silence.
 
-**W2 — The solution kept is the one reached from the drawing.** Every
+**W2 — The solution kept is joined to the witness by a homotopy.** Every
 value goes in a straight line from the drawing's to today's, and so does
 whatever the drawn numbers miss the relations by, down to nothing. Newton
 iteration proposes a solution at each piece of the way, and a containment
@@ -95,6 +96,9 @@ the solution, proves that it is the only one there and that the Jacobian
 is regular throughout. The number of pieces is bounded, and past it the
 call refuses. The margin is a named trilean, and a small one refuses.
 
+- *The way is part of the rule.* Where the values can circle a place at
+  which solutions meet, two ways round it end at different solutions, so
+  "joined by some homotopy" would not name one.
 - *A choice that a measure rests on*, an arc's turn or a fillet's
   candidate, is held from the step or the drawing, and refuses by name
   where it stops existing. A sign that a value states is a value, and may
@@ -111,7 +115,7 @@ relations and pieces involved. It offers another solution only where one
 is found and proved, and taking it redraws. It is never worded as over-
 or under-constrained, which is W9's, and never as "did not converge".
 
-**W4 — Only an act of the person writes the drawing**: a committed
+**W4 — Only an act of the person writes the witness**: a committed
 sketch edit, a drag, a change of the relations, or asking for it. A
 rebuild under new values never writes it back, which would be following a
 solution through the document.
