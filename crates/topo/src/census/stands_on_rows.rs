@@ -1,4 +1,5 @@
 //! [`rises`] on splines written down by their control heights.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::*;
 use geom::NurbsCurve3;

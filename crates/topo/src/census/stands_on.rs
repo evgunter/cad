@@ -60,7 +60,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::body::Body;
 use crate::contain::FaceContainment;
-use crate::cover::{Trough, edge_cover, edge_end_point, trough_along};
+use crate::cover::{Trough, conic_trough, edge_cover, edge_end_point, trough_of};
 use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
 use crate::live::{BoundaryMember, proven};
 use crate::pcurves::chart_side_bounds;
@@ -364,7 +364,7 @@ fn level_least<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Shown<Option<T::Value>> {
     // cover-reader: namesake — the critical points of an edge's height, and no cover
-    if let Some(Trough::Spline(curve, (t0, t1))) = trough_along(body, e, over.up) {
+    if let Some(Trough::Spline(curve, (t0, t1))) = trough_of(body, e) {
         let span = (t0.value_channel(), t1.value_channel());
         let cells = curve_cells(&curve.value_view(), span).ok_or(Unshown::No)?;
         let over = over.values();
@@ -394,7 +394,7 @@ fn edge_held<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Shown {
     // cover-reader: namesake — the critical points of an edge's height, and no cover
-    let trough = trough_along(body, e, over.up);
+    let trough = trough_of(body, e);
     let both = ends(body, e);
     if let Some(Trough::Spline(curve, (t0, t1))) = trough {
         // The curve's own cells say more than its cover, which goes below a
@@ -425,7 +425,9 @@ fn edge_held<T: geom_brep::ScalarLanes>(
     for end in both {
         vertex_held(end, over, held, on, band)?;
     }
-    if let Trough::At(trough) = trough.ok_or(Unshown::No)? {
+    if let Trough::Conic(conic) = trough.ok_or(Unshown::No)? {
+        // cover-reader: namesake — a conic's least point, and no cover
+        let trough = conic_trough(conic, over.up);
         trough_held(body, e, trough, over, held, on, band)?;
     }
     Ok(())
