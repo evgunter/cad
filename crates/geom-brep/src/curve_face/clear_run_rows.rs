@@ -37,7 +37,7 @@ fn at(lo: f64, hi: f64) -> Interval {
 struct Said<T: Real> {
     got: Result<Crossings<T>, CrossRefusal<T>>,
     record: Vec<(geom_core::Predicate, Sign)>,
-    open: Vec<Option<geom_core::Predicate>>,
+    open: Vec<geom_core::Predicate>,
 }
 
 impl<T: Real> Said<T> {
@@ -199,9 +199,9 @@ fn an_arc_that_comes_to_a_plane_keeps_its_questions() {
         ("about the top", about.got.is_err(), about.open),
     ] {
         assert!(refused, "{what}");
-        assert!(open.contains(&Some(clearance)), "{what}: {open:?}");
+        assert!(open.contains(&clearance), "{what}: {open:?}");
         assert!(
-            open.contains(&Some(EdgeFacePose::BellyGraze.erased())),
+            open.contains(&EdgeFacePose::BellyGraze.erased()),
             "{what}: {open:?}"
         );
     }
@@ -214,7 +214,7 @@ fn an_arc_that_comes_to_a_plane_keeps_its_questions() {
 /// it is recorded first.
 #[test]
 fn a_clearance_left_open_stands_ahead_of_the_reading_behind_it() {
-    let clearance = Some(EdgeFacePose::Clearance.erased());
+    let clearance = EdgeFacePose::Clearance.erased();
     let edge = band().escalate();
     let about = |middle: f64| at(middle - 0.5 * edge, middle + 0.5 * edge);
     let line = beside_the_wall((about(1.0 + edge), about(1.0 + edge)));
@@ -497,7 +497,7 @@ fn a_run_not_clear_of_a_wall_keeps_its_question_open() {
     }
     let about = beside_the_wall((at(1.0, 1.0), at(1.0 - 3e-6, 1.0 + 3e-6)));
     assert!(about.got.is_err(), "{:?}", about.got);
-    assert!(about.open.contains(&Some(clearance)), "{:?}", about.open);
+    assert!(about.open.contains(&clearance), "{:?}", about.open);
 }
 
 /// **A line's touch past its run does not speak for the run**: a line that

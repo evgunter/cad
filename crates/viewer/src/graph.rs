@@ -594,10 +594,12 @@ fn arrows_into(
         .into_iter()
         .map(|(slot, _)| slot)
         .collect();
-    // A revolve about a piece of the profile it turns reads that profile
-    // once.
+    // A revolve or a screw about a piece of the section it turns reads that
+    // section once.
     let turned = match node {
-        Node::Revolve { profile, .. } => doc.read_operation(*profile),
+        Node::Revolve { profile: read, .. } | Node::Sweep { section: read, .. } => {
+            doc.read_operation(*read)
+        }
         _ => None,
     };
     let mut arrows: Vec<Arrow> = doc
