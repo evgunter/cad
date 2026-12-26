@@ -696,8 +696,8 @@ pub use step_export::{StepExportError, StepOptions, step_string, write_step};
 // `CurvePromotion` the analytic carrier a NURBS one certified as (its
 // `PromotedCurveKind`), read off that ledger, and `PlacedInstance` the
 // A7 assembly record. `PassedOver` is what the file states beside its
-// shape that was not read, and `PassedOverWhy` why nothing is wrong
-// without it.
+// shape that was not read, and `PassedOverWhy` why the shape was
+// returned without it.
 // `SnapRelation` is `NormalizationKind::Snapped`'s discriminant: which
 // catalogue construction moved a surface.
 // `PromotedKind` was already here as the refusal's discriminant and
@@ -782,13 +782,14 @@ pub use editor_core::{NameTextError, StableName};
 // module docs carry the worked examples).
 pub use crate::select::{
     CONTACT_RECOURSE, CapEnd, Cmp, ContactFinding, ContactPair, ContactReach, ContactRefusal,
-    CurveKind, CurveKindSet, Denotation, EntityKind, GeomPred, GlueClass, InterrogateError, Lean,
-    LeanSet, LeanUnread, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, OpGroup, PieceRole,
-    PieceRun, Pose, ProfileEdgeRef, ProfileVertexRef, ReadbackError, RimSupport, RolePath, RoleSeg,
-    RunLine, SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense, Side,
-    SplitHalf, StepId, SurfaceKindSet, TagPat, all_bodies, all_edges, all_faces, all_vertices,
-    attribute, denotation, edge_carrier_kind, edge_frame, edge_name, face_carrier_kind, face_frame,
-    face_name, select, select_where, vertex_position,
+    CurveKind, CurveKindSet, Denotation, EdgeTurn, EdgeTurnSet, EntityKind, GeomPred, GlueClass,
+    InterrogateError, Lean, LeanSet, LeanUnread, MeridianEnd, NameOrigin, NamePat, NameRef,
+    NameTable, OpGroup, PieceRole, PieceRun, Pose, ProfileEdgeRef, ProfileVertexRef, ReadbackError,
+    RimSupport, RolePath, RoleSeg, RunLine, SectionCircle, SegPat, SegTag, SelectRefusal,
+    SelectionRead, Selector, Sense, Side, SplitHalf, StepId, SurfaceKindSet, TagPat, TurnUnread,
+    all_bodies, all_edges, all_faces, all_vertices, attribute, denotation, edge_carrier_kind,
+    edge_frame, edge_name, face_carrier_kind, face_frame, face_name, select, select_where,
+    vertex_position,
 };
 // The KERNEL query seat (`topo::query`): the same selection
 // vocabulary as a pure function of a `Body`, for the caller who holds
@@ -799,6 +800,5 @@ pub use crate::select::{
 // not make one shadow the other. The vocabulary types the doors speak
 // are already above, each one definition re-exported upward: the kinds
 // `CurveKind` and `SurfaceKind` from `geom`, beside the enums they
-// mirror, and the sets `CurveKindSet` and `SurfaceKindSet` from
-// `topo::query`.
+// mirror, and `EdgeTurn` and the sets from `topo::query`.
 pub use topo::query;

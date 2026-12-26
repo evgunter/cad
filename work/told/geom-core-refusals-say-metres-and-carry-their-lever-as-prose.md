@@ -64,3 +64,11 @@ decision's closed lever set), and have `editor-core` resolve the levers
 (`NodeError::failure`). `scripts/gates/told-quantity-fields.uncovered`
 lists the crate until its number arms are done (TOLD's
 `patherror-display-renders-float-noise`, step 3, is the number half).
+
+## Read 2026-12-26 (nothing run)
+
+What the eight lines are now. The `tolerance.rs` ones are the floor on ε (`EpsFloor`), the refusals of an inadmissible ε (including one from the environment variable), and the startup report (`ToleranceReport`), which is no refusal. Every length in them is the tolerance's or its floor, apart from the session box's diagonal. `an-indeterminates-sentence-is-composed-as-a-string-in-metres` says the tolerance's numbers are metres by rule and are built with `Told::of_the_tolerance`, so those should not change unit, only how they are spelled.
+
+That leaves the one in `linalg/rigid_motion.rs` (a motion's rounding by its lever arm, past the run's rounding reach) as the only Pattern A line that would read differently in another notation. It states an order between two lengths, so it is a compared pair.
+
+The rest of the crate's number half is the `{:e}` text in `predicate.rs`, which that other row holds.

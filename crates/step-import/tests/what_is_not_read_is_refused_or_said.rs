@@ -8,7 +8,9 @@
 
 use crate::common;
 use geom_core::Tol;
-use step_import::PassedOverWhy::{NoMaterial, NotThePartsShape, Restated, StatesNoPlace};
+use step_import::PassedOverWhy::{
+    Linked, NoMaterial, NoShapeRead, NotThePartsShape, Restated, StatesNoPlace, Unheld, Unknown,
+};
 use step_import::{
     ImportOptions, PassedOver, PassedOverWhy, StepImport, StepImportError, import_step,
 };
@@ -93,6 +95,11 @@ const SHEET: &str = "\
 #920 = ADVANCED_FACE('',(#910),#903,.T.);
 ";
 
+/// The sheet's surface and curves, with no face made of them.
+fn loose() -> &'static str {
+    SHEET.split_once("#920 = ").unwrap().0
+}
+
 #[test]
 fn a_sheet_that_no_solid_holds_refuses() {
     let sheet = |rep: &str| {
@@ -162,7 +169,7 @@ fn a_tessellation_is_said_where_it_is_linked_and_refuses_where_it_is_not() {
         )
     };
     let (solid, face) = (format!("#{SOLID}"), format!("#{FACE}"));
-    let said = [(953, Some(954), Restated)];
+    let said = [(953, Some(954), Linked)];
     says(&tessellated(&solid, ["$", "$"]), &said);
     says(&tessellated("$", [&face, &face]), &said);
     for faces in [["$", "$"], [&face, "$"], ["$", &face]] {
@@ -227,12 +234,17 @@ fn a_mapped_copy_refuses_unless_it_is_the_part_where_it_stands() {
 #[test]
 fn what_bounds_no_material_and_what_is_not_the_parts_shape_is_said() {
     let curves = format!(
-        "{SHEET}#931 = GEOMETRIC_SET('',(#904,#901));\n\
-         #940 = GEOMETRICALLY_BOUNDED_SURFACE_SHAPE_REPRESENTATION('',(#931),#{CONTEXT});"
+        "{}#931 = GEOMETRIC_SET('',(#904,#901));\n\
+         #940 = GEOMETRICALLY_BOUNDED_SURFACE_SHAPE_REPRESENTATION('',(#931),#{CONTEXT});",
+        loose()
     );
-    says(&curves, &[(931, Some(940), NoMaterial)]);
+    says(
+        &curves,
+        &[(931, Some(940), NoMaterial), (903, None, Unheld)],
+    );
     let plane = format!(
-        "{SHEET}#940 = CONSTRUCTIVE_GEOMETRY_REPRESENTATION('',(#903,#{ORIGIN}),#{CONTEXT});"
+        "{}#940 = CONSTRUCTIVE_GEOMETRY_REPRESENTATION('',(#903,#{ORIGIN}),#{CONTEXT});",
+        loose()
     );
     says(&plane, &[(903, Some(940), NotThePartsShape)]);
     // A property's value and a colour say nothing of where the shape is.
@@ -340,9 +352,9 @@ fn a_part_used_more_often_than_it_is_placed_refuses() {
         } => {}
         other => panic!("{}", other.render()),
     }
-    // One that has no shape at any level is missing from nothing.
+    // Parts that no shape in the file is of are missing, and said.
     let empty = nested.replace("#750,#31,$", "#750,#750,$");
-    says(&empty, &[]);
+    says(&empty, &[751, 752, 753].map(|id| (id, None, NoShapeRead)));
 }
 
 /// An occurrence that states a quantity is that many uses, in either form
@@ -443,7 +455,7 @@ fn the_wild_files_say_what_they_were_not_read_for() {
     };
     assert_eq!(
         said("zoo/helix_defaults_negative_extrude_output.step"),
-        owned(&[(86, "MAPPED_ITEM", Restated)])
+        owned(&[(86, "MAPPED_ITEM", NotThePartsShape)])
     );
     assert_eq!(
         said("stepcode/sg1-c5-214.stp"),
@@ -456,9 +468,389 @@ fn the_wild_files_say_what_they_were_not_read_for() {
     assert_eq!(
         said("partcad/Arm.step"),
         owned(&[
+            (244, "KINEMATIC_JOINT", NotThePartsShape),
             (247, "PAIR_REPRESENTATION_RELATIONSHIP", NotThePartsShape),
+            (296, "KINEMATIC_JOINT", NotThePartsShape),
             (299, "PAIR_REPRESENTATION_RELATIONSHIP", NotThePartsShape),
             (312, "INTERPOLATED_CONFIGURATION_SEQUENCE", NotThePartsShape),
         ])
+    );
+}
+
+/// `record`, a simple one, in the other form that Part 21 has: its own
+/// attributes with its keyword, and its supertypes' with theirs.
+fn complex(record: &str) -> String {
+    let (keyword, rest) = record.split_once('(').unwrap();
+    let args = rest.strip_suffix(')').unwrap();
+    let (name, own) = args.split_once(',').unwrap_or((args, ""));
+    format!("( GEOMETRIC_REPRESENTATION_ITEM() {keyword}({own}) REPRESENTATION_ITEM({name}) )")
+}
+
+/// What `records` do in either form of record `#900`.
+fn both_forms(record: &str, check: impl Fn(&str)) {
+    check(&format!("#900 = {record};\n"));
+    check(&format!("#900 = {};\n", complex(record)));
+}
+
+/// `id` held by the representation `#940`, of the type `rep`.
+fn held(rep: &str, id: u64) -> String {
+    format!("#940 = {rep}('',(#{id}),#{CONTEXT});\n")
+}
+
+const OF_A_SHAPE: &str = "MANIFOLD_SURFACE_SHAPE_REPRESENTATION";
+const OF_ELSE: &str = "DRAUGHTING_MODEL";
+
+/// The name that the importer has for `#900` in either form.
+fn refuses_900(records: &str, keyword: &str) {
+    match refuses(records) {
+        StepImportError::UnsupportedEntity {
+            id: 900,
+            keyword: k,
+        } => {
+            assert!(k.contains(keyword), "{k}");
+        }
+        other => panic!("{records}\n{}", other.render()),
+    }
+}
+
+/// A shape is one in either form of its record: `REPRESENTATION_ITEM('')`
+/// beside it says nothing.
+#[test]
+fn an_unread_shape_refuses_in_either_form_of_its_record() {
+    let points = "#901 = CARTESIAN_POINT('',(0.,0.,5.));\n\
+                  #902 = AXIS2_PLACEMENT_3D('',#901,$,$);\n\
+                  #905 = CARTESIAN_POINT('',(1.,0.,5.));\n\
+                  #950 = COORDINATES_LIST('',3,((0.,0.,0.),(1.,0.,0.),(0.,1.,0.)));\n\
+                  #960 = REPRESENTATION_MAP(#11,#36);\n";
+    for record in [
+        "PLANE('',#902)",
+        "B_SPLINE_SURFACE_WITH_KNOTS('',1,1,((#901,#905),(#905,#901)),.UNSPECIFIED.,.F.,.F.,.F.,\
+         (2,2),(2,2),(0.,1.),(0.,1.),.UNSPECIFIED.)",
+        "ADVANCED_FACE('',(),#902,.T.)",
+        "OPEN_SHELL('',())",
+        "SHELL_BASED_SURFACE_MODEL('',())",
+        "MANIFOLD_SOLID_BREP('',#902)",
+        "EXTRUDED_AREA_SOLID('',#902,#902,1.)",
+        "BLOCK('',#902,1.,1.,1.)",
+        "TRIANGULATED_FACE('',#950,3,((0.,0.,1.)),$,(),((1,2,3)))",
+        "MAPPED_ITEM('',#960,#902)",
+    ] {
+        let keyword = record.split_once('(').unwrap().0;
+        both_forms(record, |item| {
+            let item = format!("{points}{item}");
+            refuses_900(&(item.clone() + &held(OF_A_SHAPE, 900)), keyword);
+            // In a set, which is what it holds.
+            both_forms("GEOMETRIC_SET('',(#905,#910))", |set| {
+                let set = item.replace("#900", "#910") + set;
+                refuses_900(&(set + &held(OF_A_SHAPE, 900)), "GEOMETRIC_SET");
+            });
+            says(
+                &(item + &held(OF_ELSE, 900)),
+                &[(900, Some(940), NotThePartsShape)],
+            );
+        });
+    }
+}
+
+#[test]
+fn what_bounds_no_material_is_said_in_either_form_of_its_record() {
+    let points = "#901 = CARTESIAN_POINT('',(0.,0.,5.));\n";
+    for record in [
+        "CARTESIAN_POINT('',(1.,0.,5.))",
+        "DIRECTION('',(1.,0.,0.))",
+        "VECTOR('',#901,1.)",
+        "PLANAR_BOX('',1.,1.,#901)",
+        "EDGE_LOOP('',())",
+        "ORIENTED_EDGE('',*,*,#901,.T.)",
+        "PATH('',())",
+        "VERTEX_SHELL('',#901)",
+        "WIRE_SHELL('',())",
+        "CURVE_REPLICA('',#901,#901)",
+        "POINT_REPLICA('',#901,#901)",
+        "BOUNDARY_CURVE('',(),.F.)",
+        "DEGENERATE_PCURVE('',#901,#901)",
+        "DEFINED_SYMBOL('',#901,#901)",
+        "GEOMETRICAL_TOLERANCE_CALLOUT('',())",
+        "DATUM_FEATURE_CALLOUT('',())",
+        "TESSELLATED_EDGE('',#901,$,(1,2))",
+        "TESSELLATED_WIRE('',(),$)",
+        "TESSELLATED_VERTEX('',#901,$,1)",
+        "GEOMETRIC_CURVE_SET('',(#901))",
+    ] {
+        both_forms(record, |item| {
+            for rep in [OF_A_SHAPE, OF_ELSE] {
+                let records = format!("{points}{item}{}", held(rep, 900));
+                says(&records, &[(900, Some(940), NoMaterial)]);
+            }
+        });
+    }
+    // A colour or a value has no place to be wrong about.
+    for record in [
+        "CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM('',(),#36,#36,())",
+        "MEASURE_REPRESENTATION_ITEM('',VOLUME_MEASURE(1.),#188)",
+    ] {
+        both_forms(record, |item| {
+            for rep in [OF_A_SHAPE, OF_ELSE] {
+                says(&(item.to_owned() + &held(rep, 900)), &[]);
+            }
+        });
+    }
+}
+
+/// A kind that the importer has never heard of neither refuses nor passes
+/// unsaid, whichever sort of record it is.
+#[test]
+fn an_unknown_kind_is_said_to_be_unknown() {
+    let unknown = [(900, Some(940), Unknown)];
+    let both = [(940, None, Unknown), (900, Some(940), Unknown)];
+    both_forms("INVENTED_ITEM('',#37)", |item| {
+        says(&(item.to_owned() + &held(OF_A_SHAPE, 900)), &unknown);
+        // Of a drawing, whatever it is, it is not the part's shape.
+        says(
+            &(item.to_owned() + &held(OF_ELSE, 900)),
+            &[(900, Some(940), NotThePartsShape)],
+        );
+        says(
+            &(item.to_owned() + &held("INVENTED_REPRESENTATION", 900)),
+            &both,
+        );
+        // Beside a face of the part in a set, and beside a surface that was
+        // not read.
+        let set = |other: u64| {
+            format!(
+                "{}{}#900 = GEOMETRIC_SET('',(#912,#{other}));\n{}",
+                loose(),
+                item.replace("#900", "#912"),
+                held(OF_A_SHAPE, 900)
+            )
+        };
+        says(
+            &set(FACE),
+            &[(900, Some(940), Unknown), (903, None, Unheld)],
+        );
+        refuses_900(&set(903), "GEOMETRIC_SET");
+    });
+    // A representation, in each form, with a surface and with a face of the
+    // part.
+    let shape = |rep: &str, item: u64| {
+        format!("{}#940 = {rep};\n", loose()).replace("ITEM", &item.to_string())
+    };
+    for rep in [
+        "INVENTED_REPRESENTATION('',(#ITEM),#187,$,1.)",
+        "INVENTED_BY_ANOTHER_NAME('',(#ITEM),#187)",
+        "( INVENTED_REPRESENTATION() REPRESENTATION('',(#ITEM),#187) SHAPE_REPRESENTATION() )",
+    ] {
+        says(
+            &shape(rep, 903),
+            &[(940, None, Unknown), (903, Some(940), Unknown)],
+        );
+        says(
+            &shape(rep, FACE),
+            &[(940, None, Unknown), (FACE, Some(940), Restated)],
+        );
+    }
+    // A relationship of two products, and of two representations.
+    let relationships = "#700 = INVENTED_USAGE('','','',#5,#31,$);\n\
+         #701 = ( INVENTED_USAGE() PRODUCT_DEFINITION_RELATIONSHIP('','','',#5,#31) );\n\
+         #702 = PROMISSORY_USAGE_OCCURRENCE('','','',#5,#31,$);\n\
+         #703 = INVENTED_RELATIONSHIP('','',#36,#10);";
+    says(
+        relationships,
+        &[700, 701, 702, 703].map(|id| (id, None, Unknown)),
+    );
+}
+
+/// A representation is one by its form, whatever its name ends in.
+#[test]
+fn a_representation_is_known_by_its_form() {
+    let name = "TESSELLATED_SHAPE_REPRESENTATION_WITH_ACCURACY_PARAMETERS";
+    let tessellated = |link: &str| {
+        format!(
+            "#950 = COORDINATES_LIST('',3,((0.,0.,0.),(1.,0.,0.),(0.,1.,0.)));\n\
+             #951 = TRIANGULATED_FACE('',#950,3,((0.,0.,1.)),$,(),((1,2,3)));\n\
+             #952 = TESSELLATED_EDGE('',#950,$,(1,2));\n\
+             #953 = TESSELLATED_SOLID('',(#951,#952),{link});\n\
+             #954 = {name}('',(#953),#{CONTEXT},$,$,$,$);"
+        )
+    };
+    says(
+        &tessellated(&format!("#{SOLID}")),
+        &[(953, Some(954), Linked)],
+    );
+    refuses_item(&tessellated("$"), 953, "TESSELLATED_SOLID");
+    // An edge that is linked to nothing beside faces that all are.
+    let faces = tessellated("$").replace("((0.,0.,1.)),$", &format!("((0.,0.,1.)),#{FACE}"));
+    says(&faces, &[(953, Some(954), Linked)]);
+    for rep in ["DRAUGHTING_MODEL", "PRESENTATION_VIEW", "PRESENTATION_AREA"] {
+        let plane = format!("{}{}", loose(), held(rep, 903));
+        says(&plane, &[(903, Some(940), NotThePartsShape)]);
+    }
+    for (rep, item) in [
+        ("DIRECTION_SHAPE_REPRESENTATION", "DIRECTION('',(0.,0.,1.))"),
+        ("PLANAR_SHAPE_REPRESENTATION", "PLANE('',#11)"),
+    ] {
+        let why = if item.starts_with("PLANE") {
+            NotThePartsShape
+        } else {
+            NoMaterial
+        };
+        both_forms(item, |item| {
+            says(
+                &(item.to_owned() + &held(rep, 900)),
+                &[(900, Some(940), why)],
+            );
+        });
+    }
+}
+
+/// Nothing that a drawing holds refuses the file: not a map that cannot be
+/// measured, nor one of another type, nor a body that only it shows.
+#[test]
+fn a_drawings_representation_never_refuses() {
+    let map = format!("#960 = REPRESENTATION_MAP(#{ORIGIN},#{CUBE});\n");
+    let camera = format!("#960 = CAMERA_USAGE(#{ORIGIN},#{CUBE});\n");
+    let mapped = "#900 = MAPPED_ITEM('',#960,#11);\n";
+    let unitless = "#941 = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) REPRESENTATION_CONTEXT('','') );\n\
+                    #940 = DRAUGHTING_MODEL('',(#900),#941);\n";
+    let said = [(900, Some(940), NotThePartsShape)];
+    for map in [&map, &camera] {
+        for rep in [unitless.to_owned(), held(OF_ELSE, 900)] {
+            says(&format!("{map}{mapped}{rep}"), &said);
+        }
+    }
+    let solid = format!(
+        "#900 = MANIFOLD_SOLID_BREP('',#{SHELL});\n{}",
+        held(OF_ELSE, 900)
+    );
+    says(&solid, &said);
+    // A record that the file does not have.
+    says(&held(OF_ELSE, 999), &[(940, None, Unknown)]);
+}
+
+/// A body that no representation holds refuses, whatever its kind.
+#[test]
+fn a_body_in_no_representation_refuses() {
+    for record in [
+        "SOLID_REPLICA('',#37,#11)",
+        "BOOLEAN_RESULT('',.UNION.,#37,#37)",
+        "BLOCK('',#11,1.,1.,1.)",
+        "HALF_SPACE_SOLID('',#11,.T.)",
+        "OPEN_SHELL('',())",
+        "FACE_SURFACE('',(),#11,.T.)",
+        "TRIANGULATED_FACE('',#11,3,(),$,(),())",
+    ] {
+        both_forms(record, |item| match refuses(item) {
+            StepImportError::Structure { id: 900, what } => {
+                assert!(what.contains("no representation holds"), "{what}");
+            }
+            other => panic!("{}", other.render()),
+        });
+    }
+    both_forms("PLANE('',#11)", |item| says(item, &[(900, None, Unheld)]));
+}
+
+/// A copy that a map puts where the part itself stands is in the result only
+/// where the assembly leaves the part there.
+#[test]
+fn a_mapped_copy_of_a_part_that_is_placed_elsewhere_refuses() {
+    let copy = format!(
+        "#960 = REPRESENTATION_MAP(#{ORIGIN},#{CUBE});\n\
+         #900 = MAPPED_ITEM('',#960,#{ORIGIN});\n{}",
+        held(OF_A_SHAPE, 900)
+    );
+    let moved = uses(1) + &place(800, Some(700)) + &copy;
+    refuses_900(&moved, "MAPPED_ITEM");
+    // One statement of the one part, which goes where the part goes.
+    let tie = format!("#970 = SHAPE_REPRESENTATION_RELATIONSHIP('','',#940,#{CUBE});\n");
+    let (cubes, said) = import(&beside(&(moved + &tie))).unwrap();
+    assert_eq!(cubes, [5.0]);
+    assert_eq!(
+        said.iter().map(|p| (p.id, p.why)).collect::<Vec<_>>(),
+        [(900, Restated)]
+    );
+}
+
+/// Two products that one representation is shown as: one placement is one's.
+const SHARED: &str = "\
+#750 = PRODUCT_DEFINITION('design','',#6,#9);
+#751 = PRODUCT_DEFINITION_SHAPE('','',#750);
+#752 = SHAPE_DEFINITION_REPRESENTATION(#751,#36);
+#753 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('s','','',#5,#750,$);
+";
+
+fn unplaced(records: &str, want: (u64, usize, usize)) {
+    match refuses(records) {
+        StepImportError::UsesUnplaced {
+            id, uses, unplaced, ..
+        } => {
+            assert_eq!((id, uses, unplaced), want, "{records}");
+        }
+        other => panic!("{records}\n{}", other.render()),
+    }
+}
+
+#[test]
+fn a_placement_answers_for_one_use_of_one_product() {
+    let shared = uses(1) + SHARED;
+    unplaced(&(shared.clone() + &place(800, Some(700))), (753, 1, 1));
+    unplaced(&(shared.clone() + &place(800, Some(753))), (700, 1, 1));
+    unplaced(&(shared.clone() + &place(800, None)), (753, 1, 1));
+    unplaced(&shared, (700, 1, 1));
+    for links in [[Some(700), Some(753)], [Some(753), None], [None, None]] {
+        let both = shared.clone() + &place(800, links[0]) + &place(810, links[1]);
+        let (cubes, said) = import(&beside(&both)).unwrap();
+        assert_eq!((cubes, said), (vec![5.0, 10.0], vec![]), "{links:?}");
+    }
+    // A second link to one use is not the other's.
+    let twice = uses(2) + &place(800, Some(700)) + &place(810, Some(700));
+    unplaced(&twice, (701, 2, 1));
+}
+
+/// A placement into one product's representation is no other's.
+#[test]
+fn a_placement_answers_at_its_own_level() {
+    // The cube once in the root and once in a sub-assembly, whose
+    // representation is `#756`, and which the root holds in place.
+    let nested = "\
+#750 = PRODUCT_DEFINITION('design','',#6,#9);
+#751 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('a','','',#5,#750,$);
+#752 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('b','','',#5,#31,$);
+#753 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('c','','',#750,#31,$);
+#754 = PRODUCT_DEFINITION_SHAPE('','',#750);
+#755 = SHAPE_DEFINITION_REPRESENTATION(#754,#756);
+#756 = SHAPE_REPRESENTATION('',(#11),#187);
+";
+    let sub = |id, link| place(id, link).replace("#36,#10)", "#36,#756)");
+    let up = place(820, Some(751)).replace("#36,#10)", "#756,#10)");
+    for links in [[Some(753), Some(752)], [None, None], [Some(753), None]] {
+        let wrong = format!("{nested}{up}{}{}", sub(800, links[0]), sub(810, links[1]));
+        unplaced(&wrong, (752, 2, 1));
+        let right = format!("{nested}{up}{}{}", sub(800, links[0]), place(810, links[1]));
+        let (cubes, said) = import(&beside(&right)).unwrap();
+        assert_eq!((cubes.len(), said), (2, vec![]), "{links:?}");
+    }
+}
+
+/// Being held by one assembly makes two parts' shapes no one shape.
+#[test]
+fn a_part_with_no_shape_is_not_its_neighbours() {
+    let records = uses(1)
+        + "\
+#750 = PRODUCT_DEFINITION('design','',#6,#9);
+#751 = PRODUCT_DEFINITION_SHAPE('','',#750);
+#752 = SHAPE_DEFINITION_REPRESENTATION(#751,#753);
+#753 = SHAPE_REPRESENTATION('',(#11),#187);
+#754 = SHAPE_REPRESENTATION_RELATIONSHIP('','',#753,#10);
+#755 = SHAPE_REPRESENTATION_RELATIONSHIP('','',#36,#10);
+#756 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('a','','',#5,#750,$);
+#757 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('b','','',#5,#750,$);
+";
+    says(
+        &records,
+        &[
+            (756, None, NoShapeRead),
+            (757, None, NoShapeRead),
+            (700, None, StatesNoPlace),
+        ],
     );
 }

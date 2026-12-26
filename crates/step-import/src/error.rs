@@ -649,11 +649,12 @@ pub enum StepImportError {
         file: FileCoincidence,
     },
     /// **An assembly transform whose two placements the representations
-    /// list the other way round.** Its first placement belongs to the
+    /// list the other way round, where the two ways to read it place a part
+    /// apart.** Its first placement belongs to the
     /// representation placed and its second to the one it is placed into
-    /// (ISO 10303-43), and the lists have them crosswise. Read each way
-    /// the pair places the part at inverse motions, and nothing in the
-    /// file says which it means.
+    /// (ISO 10303-43), and the lists have them crosswise. The two readings
+    /// are inverse motions, told apart at the file's band or not settled
+    /// there, and nothing in the file says which it means.
     PlacementsCrossed {
         /// The `ITEM_DEFINED_TRANSFORMATION`.
         id: u64,
@@ -932,8 +933,8 @@ impl StepImportError {
                 "step import: the assembly transform #{id} names #{first} as the placement in \
                  #{placed}, the representation placed, and #{second} as the one in #{holder}, \
                  which holds it, but #{holder} lists #{first} and #{placed} lists #{second} — \
-                 read each way the pair places the part at inverse motions, and nothing in \
-                 the file says which it means"
+                 read each way the pair places the part at another place, and nothing in the file \
+                 says which it means"
             ),
             Self::UsesUnplaced {
                 id,
@@ -1285,7 +1286,7 @@ mod nested_at_the_door {
                 cause: geom_core::Indeterminate {
                     margin: geom_core::MarginDiag::value(5e-9),
                     band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: None,
+                    predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                     terminal_sliver: false,
                 },
             },

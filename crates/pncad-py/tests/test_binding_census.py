@@ -2028,9 +2028,10 @@ FAMILIES: dict[str, str] = {
 #: - *Selector plumbing the audit already ruled on.* `TagPat` and
 #:   `Side` are Rust constructor plumbing covered by `SegPat.tag` /
 #:   `SegPat.group` / `SegPat.side`, and `CurveKindSet`,
-#:   `SurfaceKindSet` and `LeanSet` cross as
+#:   `SurfaceKindSet`, `LeanSet` and `EdgeTurnSet` cross as
 #:   `kind | list[kind]` arguments to `GeomPred.curve_kind`,
-#:   `GeomPred.surface_kind` and `GeomPred.face_lean`. That is the "deliberately NOT bound,
+#:   `GeomPred.surface_kind`, `GeomPred.face_lean` and
+#:   `GeomPred.edge_turn`. That is the "deliberately NOT bound,
 #:   stated" clause of the audit's G13 row, restated here so the
 #:   census does not re-open it.
 #: - *Refusal payloads flattened to a tag.* Python's exceptions carry
@@ -2866,6 +2867,7 @@ NOT_BOUND = {
     # What `evaluate`'s `prior=` takes: here, an `Evaluation` of either
     # kind.
     "PriorRun": SHAPE,
+    "EdgeTurnSet": SHAPE,
     "FaceKey": SHAPE,
     "ImportOptions": SHAPE,
     "InterrogateError": SHAPE,
@@ -3014,6 +3016,7 @@ NOT_BOUND = {
     "StepExportError": SHAPE,
     "StepOptions": SHAPE,
     "SurfaceKindSet": SHAPE,
+    "TurnUnread": SHAPE,
     "TagPat": SHAPE,
     # `arc_onto`'s target trait, absorbed into the verb as
     # `LineTarget` is.
@@ -4191,6 +4194,8 @@ MEMBERS_BOUND_AS = {
     "SelectRefusal::TiedDisagrees": "SelectRefusal.reason",
     "SelectRefusal::Unreadable": "SelectRefusal.reason",
     "SelectRefusal::LeanUnread": "SelectRefusal.reason",
+    "SelectRefusal::TurnUnread": "SelectRefusal.reason",
+    "SelectRefusal::NoTurnAsked": "SelectRefusal.reason",
     "SelectRefusal::NotAPlane": "SelectRefusal.reason",
     "SelectRefusal::FaceUnresolved": "SelectRefusal.reason",
     "SelectRefusal::NotALength": "SelectRefusal.reason",

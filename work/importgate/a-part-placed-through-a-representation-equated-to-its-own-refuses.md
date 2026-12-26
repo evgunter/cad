@@ -27,6 +27,9 @@ of them files of one part. No committed assembly does. NIST's
 (`work/exch/three-assemblies-refuse-past-their-uncertainties.md`); whether
 this is why was not checked, as the file is not committed.
 
+A wireframe tied so refuses too, since a file's wireframe is placed by the same
+walk. Before PR 11408 it came back unmoved, with nothing said.
+
 ## What would close it
 
 Read such a relationship as the identity between its two representations, in

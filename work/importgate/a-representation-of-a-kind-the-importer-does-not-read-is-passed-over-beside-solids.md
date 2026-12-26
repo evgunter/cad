@@ -52,12 +52,16 @@ be read first.
 
 ## Resolution
 
-Decided by the item (`crates/step-import/src/entities/said.rs`). In a
-representation of a shape, what states a shape that was not read refuses. A
-second statement of one that was, and what bounds no material, are reported
-on `StepImport`'s `passed_over`, as is every item of a representation of
-something else. A tessellation that is linked to no solid refuses: nothing
-says what it is of.
+Decided by the item (`crates/step-import/src/entities/said.rs`). A
+representation is known by its form: a record of any name, simple or
+complex, that begins with a name, a list of items and a context. What an
+item is, all its records say together (`said/kinds.rs`). In a representation
+of a shape, what states a shape that was not read refuses. A second
+statement of one that was, and what bounds no material, are reported on
+`StepImport`'s `passed_over`, as is every item of a representation of
+something else, which never refuses. A tessellation that is linked to no
+solid refuses: nothing says what it is of. A kind that no list has is
+reported as unknown, by its name.
 
 Both files above keep their outcome. The `GEOMETRIC_SET` of `nist_ftc_09`
 holds three curves, and the `MAPPED_ITEM` of `helix_defaults` maps the part

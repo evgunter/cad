@@ -43,8 +43,10 @@ each occurrence of a part needs a placement of that part.
 
 ## Resolution
 
-By counting (`said::occurrences`, `crates/step-import/src/entities/said.rs`).
-A placement answers for the occurrence that it is linked to, or, linked to
-none, for one use of the part that it places. A use that none answers for
-refuses (`StepImportError::UsesUnplaced`) where the part is used more than
-once, and is reported where it is the part's one use.
+By matching (`crates/step-import/src/entities/said/uses.rs`). A placement
+answers for one use, of the part that it places by the product that it
+places it into: the use that it is linked to, or, linked to none, any that
+lacks one. A use that none answers for refuses
+(`StepImportError::UsesUnplaced`), except where it is the part's one use and
+nothing moves the part, which is reported. A use of a part that has no shape
+in the file is reported too.

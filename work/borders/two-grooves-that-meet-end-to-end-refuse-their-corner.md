@@ -42,3 +42,23 @@ cell the lost regions beside it do not share, is not traced. The corner's obstac
 linked by the edges and vertices that the steps left in common
 (`off-a-plane-lost-regions-are-linked-by-the-cells-they-share`), which is where to look
 first.
+
+## Read 2026-12-26 (nothing run)
+
+What the refusal says exactly. `Obstacles::split_corner` hands the copies to
+`Obstacles::walls` (`crates/editor-core/src/names/borders.rs`), which refuses when
+any one copy gets no wall. The set of a copy is filled only from half-edges
+of its star on faces that hold a part of the corner's parent faces, whose edge
+reaches a recorded discard through `made_of`. `dividing` then decides which of
+those walls count.
+
+There are two callers: `corner_walls` in `emit_topo.rs`, for an operand's corner,
+and `member_corner_walls` in `emit_union.rs`, for a member's. The message is the
+same from both and names neither. The scenes here are a `Subtract` with several
+tools, so which caller refuses is the first thing to print, with the copies'
+points.
+
+`two-pockets-that-touch-a-blocks-walls-refuse-as-the-tools-of-one-subtract` is
+traced to the second caller, with the same words and two tools that meet end to
+end. Whether shape 1 has its cause (vertices that `joinable` left) was not settled
+by reading.

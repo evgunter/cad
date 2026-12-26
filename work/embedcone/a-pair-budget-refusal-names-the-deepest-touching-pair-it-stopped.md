@@ -39,3 +39,16 @@ pins its 0.3-band reads as `Pairs("P")`, one face, where its old
 `Depth(["P", "T"])` named two: a `Budget(Pairs)` refusal carries only
 the pair it was admitting. A refusal that names the deepest touching
 pair would let this pin name both faces again.
+
+## Read 2026-12-26 (nothing run)
+
+What the walk holds when the budget stops it (`crates/topo/src/clearance.rs`):
+`EngineRefusal::Budget` is still `{ stop, a, b }`. It is made with
+`CellBudget::Pairs` in two places: from `Walk::split` (its `Unsplit::Budget`), on
+the pair being split, and in the bound question's `overflow`, on the first
+frontier task still open for the bound.
+A frontier `Task` keeps its `CellPair::depth`, so the deepest pair is a max over
+the frontier. It keeps no arm and no shared cell: the parent's failed reading is
+not carried to its children. So the depth half of the ask is a local change, and
+the arm half needs the reading kept, in the task or once in the question beside
+the deepest depth seen.
