@@ -741,16 +741,6 @@ impl LocusCertificate<f64> {
             },
             ..limbs
         };
-        #[cfg(any(test, feature = "read-pins-testing"))]
-        assert_eq!(
-            chain.as_ref().map(|c| format!("{c:?}")),
-            (narrow.rung < radius).then(|| format!(
-                "{:?}",
-                crate::ssi::certify::counted_narrow(&net, (a, b), narrow, nodes)
-                    .unwrap_or_default()
-            )),
-            "the narrow chain handed on is the one its certificate's rung derives"
-        );
         let locus = Self::of(
             carrier.clone(),
             *span,
@@ -785,9 +775,10 @@ impl LocusCertificate<f64> {
 /// **A march's certificate with its narrow rung asked, and the chain that
 /// rung was proved over**, for the carry to read without deriving it again.
 /// Made only by [`LocusCertificate::narrowed`], which proves the rung on the
-/// certificate's own net and pair, so the chain is that branch's and no
-/// other's; its fields are private, so none can be put together with
-/// another's.
+/// certificate's own net and pair and keeps the chain that proof read, so
+/// the chain is that branch's and no other's; its fields are private, so none
+/// can be put together with another's. Its reader checks the count that the
+/// certificate recorded.
 #[derive(Debug)]
 pub(crate) struct Narrowed {
     locus: LocusCertificate<f64>,

@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-23
 priority: P1
 cost: M
-design: true
 refs: [7776, 7056, the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did, a-limb-3-covers-halving-rows-are-built-for-every-span-before-any-is-halved]
 ---
 
