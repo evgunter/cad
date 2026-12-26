@@ -90,6 +90,8 @@ sphere on a line. With it
   1e-9 and at the least ε
   (`shell_rounded_box::rounds_that_meet_in_a_mitre_shell_closed_at_interval`).
 
-At ε = 1e-6 the rounded block still refuses here, its enclosure
-`[0, 1.04e-5]`. Which corner, and why the coarse ε alone, was not traced. The
+At ε = 1e-6 both blocks still refuse. With two edges rounded it is here, its
+enclosure `[0, 1.04e-5]`. With all four it is later, where a re-anchored edge
+is certified (`geom_brep::CertifyRead::TangentNormalParallel`), its enclosure
+`[0, 1.03e-6]`. Why the coarse ε alone was not traced. The
 other two rounded blocks of the table were not run again.
