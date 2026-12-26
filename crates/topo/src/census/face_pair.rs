@@ -200,9 +200,9 @@ pub(crate) fn faces_stand_apart<T: geom_brep::ScalarLanes>(
 ///   its side as it was. So the region's greatest is at a crest that the supports hold or at a
 ///   foot, past them by at most 2ε. `b` is within the supports on a curved edge.
 ///   The foot brought back to them along the aim is then no farther from `b`
-///   than `f` is. On a straight edge, which a sphere admits where it is a chord
-///   shorter than about `√(8rε)`, `b` is within `|b − q|` of the supports, and
-///   that foot is within `√2·ε` of it.
+///   than `f` is. On a straight edge, which certifies on a curved surface only as
+///   a short chord (on a sphere under about `√(16rε)`), `b` is within
+///   `|b − q|` of the supports, and that foot is within `√2·ε` of it.
 ///
 /// **What this does not say.** ε is a geometric tolerance. `f64`'s rounding is
 /// no part of it (`[simple.conditioned]`), and what is left of a gap is still

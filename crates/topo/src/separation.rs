@@ -631,10 +631,11 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
     /// names. The certificate takes off each face the error that such a body's
     /// certificates admit (`census/face_pair.rs`, `face_own_error`). This door
     /// takes a bare [`Body`] and does not check it. An edge's own certificate
-    /// alone bounds a circle or an ellipse that is the meet of two analytic
-    /// surfaces at nine points of its span, and between them such a carrier can
-    /// stand up to about 1.41ε off its face, not ε
-    /// (`work/pcert/a-closed-conics-and-a-spline-nets-incidence-on-an-analytic-chart-is-sampled.md`).
+    /// alone reads a circle or an ellipse that is described only as lying on two
+    /// analytic surfaces at nine points of its span. Between them such a carrier
+    /// can stand up to about 1.41ε off its face, not ε (computed for a plane, a
+    /// cylinder and a sphere;
+    /// `work/pcert/a-closed-conics-and-a-spline-nets-incidence-on-an-analytic-chart-is-sampled.md`).
     /// Two solids certified on such a body are then still more than 9ε apart.
     /// Of a body whose geometry carries no certificate this door says nothing.
     ///
