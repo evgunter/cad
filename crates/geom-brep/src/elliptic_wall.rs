@@ -250,14 +250,27 @@ pub(crate) fn distance_range<T: Real>(
     if let Curve3::Line(line) = carrier {
         return Some(wall.line_range((line.origin, line.dir.get()), span));
     }
-    let position = carrier.conic()?.position();
-    let [x, y] = [0, 1].map(|i| {
+    Some(wall.distances(conic_form(carrier.conic()?, frame, section)))
+}
+
+/// The range of `Q` (module docs) along a conic over its whole turn.
+pub(crate) fn conic_form<T: Real>(
+    conic: &dyn geom::Conic<T>,
+    frame: &Frame<T>,
+    section: SectionAxes<T>,
+) -> (T, T) {
+    let position = conic.position();
+    let square = |axis, semi_axis| {
         position
-            .height(wall.origin, wall.axes[i])
-            .divided(wall.semi_axes[i])
+            .height(frame.origin(), axis)
+            .divided(semi_axis)
             .square()
-    });
-    Some(wall.distances(x.sum(&y).shifted(-T::one()).range_over_turn()))
+    };
+    let (x, y) = (
+        square(frame.u_ref(), section.semi_u()),
+        square(frame.v_ref(), section.semi_v()),
+    );
+    x.sum(&y).shifted(-T::one()).range_over_turn()
 }
 
 /// **What a plane that leaves the axis cuts from a cylinder's wall** of the
@@ -690,32 +703,8 @@ impl<T: Real> RoundWall<T> {
     /// the greatest radius is the least that each component of a direction
     /// is, and only the shrunk one enters.
     pub fn own_share(&self, points: impl IntoIterator<Item = Vec3<T>>) -> T {
-        let Some(Stretch { along, .. }) = self.stretch else {
-            return T::one();
-        };
-        let mut hull: Option<[T; 5]> = None;
-        for w in points {
-            let far = w.x.powi(2) + w.y.powi(2);
-            hull = Some(
-                hull.map_or([w.x, w.x, w.y, w.y, far], |[x0, x1, y0, y1, r]| {
-                    [
-                        x0.min(w.x),
-                        x1.max(w.x),
-                        y0.min(w.y),
-                        y1.max(w.y),
-                        r.max(far),
-                    ]
-                }),
-            );
-        }
-        let Some([x0, x1, y0, y1, far]) = hull else {
-            return T::one();
-        };
-        let least = |lo: T, hi: T| lo.max(-hi).max(T::zero()).powi(2) / far;
-        let lost = |k: T| T::one() - T::one() / k.powi(2);
-        (T::one() - lost(along.0) * least(x0, x1) - lost(along.1) * least(y0, y1))
-            .max(T::zero())
-            .sqrt()
+        self.stretch
+            .map_or_else(T::one, |s| share_of(s.along, points))
     }
 
     /// **The image of a point's foot on the wall**, `w` the point's image
@@ -744,6 +733,16 @@ impl<T: Real> RoundWall<T> {
         self.own_radial(w - foot).norm()
     }
 
+    /// The origin and the three vectors whose dot products with a point's
+    /// offset from it are the coordinates of the point's image in the
+    /// image's own frame: `None` on a round wall, whose frame they are.
+    pub(crate) fn axes(&self) -> Option<(Point3<T>, [Vec3<T>; 3])> {
+        self.stretch.map(|Stretch { own, along }| {
+            let axes = [own.u_ref() * along.0, own.v_ref() * along.1, own.axis()];
+            (own.origin(), axes)
+        })
+    }
+
     /// The point whose image is `p`.
     pub fn preimage(&self, p: Point3<T>) -> Point3<T> {
         let Some(Stretch { own, along }) = self.stretch else {
@@ -754,6 +753,33 @@ impl<T: Real> RoundWall<T> {
             + own.v_ref() * (p.y / along.1)
             + own.axis() * p.z
     }
+}
+
+/// [`RoundWall::own_share`] on a section grown by `along`.
+pub(crate) fn share_of<T: Real>(along: (T, T), points: impl IntoIterator<Item = Vec3<T>>) -> T {
+    let mut hull: Option<[T; 5]> = None;
+    for w in points {
+        let far = w.x.powi(2) + w.y.powi(2);
+        hull = Some(
+            hull.map_or([w.x, w.x, w.y, w.y, far], |[x0, x1, y0, y1, r]| {
+                [
+                    x0.min(w.x),
+                    x1.max(w.x),
+                    y0.min(w.y),
+                    y1.max(w.y),
+                    r.max(far),
+                ]
+            }),
+        );
+    }
+    let Some([x0, x1, y0, y1, far]) = hull else {
+        return T::one();
+    };
+    let least = |lo: T, hi: T| lo.max(-hi).max(T::zero()).powi(2) / far;
+    let lost = |k: T| T::one() - T::one() / k.powi(2);
+    (T::one() - lost(along.0) * least(x0, x1) - lost(along.1) * least(y0, y1))
+        .max(T::zero())
+        .sqrt()
 }
 
 impl<T: Decide> RoundWall<T> {

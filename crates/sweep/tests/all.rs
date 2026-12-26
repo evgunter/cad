@@ -1876,6 +1876,8 @@ mod a_rod_through_a_lofted_wall;
 mod a_rods_wall_at_a_node_is_read_as_a_notch;
 #[path = "a_slid_extrude_is_its_prism.rs"]
 mod a_slid_extrude_is_its_prism;
+#[path = "a_spline_on_a_leaned_wall_bounds_its_faces.rs"]
+mod a_spline_on_a_leaned_wall_bounds_its_faces;
 #[path = "a_station_frame_is_minted_to_its_floor.rs"]
 mod a_station_frame_is_minted_to_its_floor;
 #[path = "a_wrap_is_held_to_a_minkowski_oracle.rs"]

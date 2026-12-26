@@ -948,6 +948,10 @@ fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item = [T; 3]>) -
     match meters {
         Meters::Plane => T::one(),
         Meters::Cylinder { radius } => rho + radius,
+        Meters::Elliptic {
+            round,
+            semi: [a, b],
+        } => (rho + round) * (round / a.min(b)),
         Meters::Sphere { radius } => norm + radius,
         Meters::Cone { sin, cos, .. } => rho * cos + most(2) * sin,
         Meters::Torus { major, minor } | Meters::Spindle { major, minor } => {
@@ -1426,7 +1430,9 @@ pub(super) fn lever_length<T: Decide>(
         .max(coordinate(least.z, most.z, origin.z));
     let constants = match meters {
         Meters::Plane | Meters::Cone { .. } => T::zero(),
-        Meters::Cylinder { radius } | Meters::Sphere { radius } => radius.abs(),
+        Meters::Cylinder { radius }
+        | Meters::Sphere { radius }
+        | Meters::Elliptic { round: radius, .. } => radius.abs(),
         Meters::Torus { major, minor } | Meters::Spindle { major, minor } => {
             major.abs().max(minor.abs())
         }

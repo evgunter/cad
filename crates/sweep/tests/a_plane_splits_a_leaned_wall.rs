@@ -228,6 +228,28 @@ fn a_plane_beside_a_leaned_wall_is_read_by_the_wall() {
     }
 }
 
+/// **A sliver cut along the wall builds where its rims are too short to show
+/// their class there**: `30 ε` in, at the least tolerance a rim is `2e-5` of
+/// the wall's size, and its image is the general lane's.
+#[test]
+fn a_sliver_along_a_leaned_wall_builds() {
+    let eps = tol().eps();
+    let [post, _] = both::<f64>(&[DISC], LEAN);
+    // Off the post's two seams, which the plane would pass in the band of.
+    for a in [0.3, FRAC_PI_2] {
+        let what = format!("a sliver at {a}");
+        let plane = beside(0.0, 1.0, a, -30.0 * eps).split_plane(tol());
+        let got = split(&*post, &plane, tol()).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let [above, below] = halves(&what, &got);
+        assert!(above.0 > 0.0, "{what}: nothing cut off");
+        same(
+            &what,
+            (above.0 + below.0, above.1 + below.1),
+            (PI * LEAN[2], 0.0),
+        );
+    }
+}
+
 /// **A plane that touches a leaned bore from inside the material is a knife
 /// edge**, as at a round one.
 #[test]

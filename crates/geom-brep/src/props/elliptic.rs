@@ -159,14 +159,20 @@ fn boundary<T: Decide>(
         for e in edges.iter() {
             let image = chart_pcurve_over(&e.carrier, e.t0, e.t1, surface, band)
                 .map_err(|refusal| refused(&refusal))?;
-            let Pcurve::Harmonic {
-                u: Channel::Angle { winding, .. },
-                ..
-            } = image
-            else {
-                return Err(PropsError::NotIsoRectangle {
-                    what: "an elliptic cylinder's edge with no closed image",
-                });
+            // How far the eccentric anomaly turns along the carrier. An edge
+            // too short for its class to be shown has a projected image, which
+            // is a plane section's or a ruling's like any other here.
+            let turned = match &image {
+                Pcurve::Harmonic {
+                    u: Channel::Angle { winding, .. },
+                    ..
+                } => crate::pcurve_cache::angle_rate::<T>(*winding) * (e.t1 - e.t0),
+                Pcurve::Projected(_) => image.eval(e.t1).x - image.eval(e.t0).x,
+                _ => {
+                    return Err(PropsError::NotIsoRectangle {
+                        what: "an elliptic cylinder's edge with no closed image",
+                    });
+                }
             };
             let (start, end) = e.traversal_ends();
             let arms = (wall.arm(start), wall.arm(end));
@@ -181,7 +187,7 @@ fn boundary<T: Decide>(
                 _ => require_ellipse_span(e, band, |what| PropsError::SpanUncertified { what })?,
             };
             let sense = if e.forward { T::one() } else { -T::one() };
-            let turn = crate::pcurve_cache::angle_rate::<T>(winding) * sense * (e.t1 - e.t0);
+            let turn = turned * sense;
             // The stored turn carried to the ends' own directions about
             // the axis, which the certificate above holds within ε of it.
             let read = EdgeTurn::new(turn, turn_arms(axis, arms.0, arms.1), lever);
