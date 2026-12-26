@@ -36,7 +36,7 @@ pub fn records(body: &Body<f64>) -> Vec<String> {
         };
         let (fa, fb) = topo::readback::edge_sides(body, e).unwrap().faces();
         let ks = [fa, fb].map(|f| body.face_surface(f).map(|s| s.kind()).ok());
-        let same = body.get_face(fa).map(|f| f.surface).ok() == body.get_face(fb).map(|f| f.surface).ok();
+        let same = body.get_face(fa).map(|f| f.surface) == body.get_face(fb).map(|f| f.surface);
         let mut extra = String::new();
         if let MappedSource::RevolvedPoint { point, place, axis, angle } = m.source {
             let span = m.range.span().unwrap_or(1.0) * angle;
@@ -91,9 +91,8 @@ pub fn united(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> Result<AtRestBody<f64
 pub fn stepped(b: &AtRestBody<f64>) -> Result<AtRestBody<f64>, String> {
     let text = step_export::step_string(b, &step_export::StepOptions::default(), tol()).map_err(|e| format!("export: {e}"))?;
     let got = step_import::import_step(&text, &step_import::ImportOptions::default(), tol()).map_err(|e| format!("import: {e}"))?;
-    let mut bodies: Vec<_> = got.bodies.into_iter().collect();
-    if bodies.len() != 1 { return Err(format!("{} bodies", bodies.len())) }
-    Ok(bodies.remove(0))
+    let step_import::StepImport::Solid { body, .. } = got else { return Err("wires".into()) };
+    Ok(body)
 }
 /// The zoo.
 pub fn zoo() -> Vec<(String, Body<f64>)> {
