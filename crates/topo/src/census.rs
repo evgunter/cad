@@ -8071,10 +8071,6 @@ fn on_one_plane_record<T: Real>(body: &Body<T>, ea: &EdgeGeo<T>, eb: &EdgeGeo<T>
 /// collinear overlap ([`collinear_overlap`]). `Some(Some(_))` where
 /// they meet, `Some(None)` where they do not, `None` where a decision
 /// escalated (pushed). An in-band screen is [`settle_in_band`]'s.
-///
-/// Two not parallel that cross nowhere can still share a run
-/// ([`tilted_overlap`]). A run ends within the zero of the other's line, and
-/// a crossing holds every end past `Kε` from it, so no pair is both.
 fn ee_meeting<T: Decide>(
     ea: &EdgeGeo<T>,
     eb: &EdgeGeo<T>,
@@ -8083,14 +8079,15 @@ fn ee_meeting<T: Decide>(
 ) -> Option<Option<Meeting<T>>> {
     let mut screen = Vec::new();
     match parallel_reading(ea, eb, band, &mut screen) {
-        Some(false) => match crossing_reading(ea, eb, band, errors)? {
-            Some((q, margin)) => return Some(Some(Meeting::Cross(q, margin))),
-            None => tilted_overlap(ea, eb, band, errors),
-        },
-        Some(true) => collinear_overlap(ea, eb, band, errors),
-        None => settle_in_band(ea, eb, band, screen, errors),
+        Some(false) => Some(
+            crossing_reading(ea, eb, band, errors)?.map(|(q, margin)| Meeting::Cross(q, margin)),
+        ),
+        Some(true) => Some(
+            collinear_overlap(ea, eb, band, errors)?
+                .map(|(span, margin)| Meeting::Overlap(span, margin)),
+        ),
+        None => settle_in_band(ea, eb, band, screen, errors).map(|()| None),
     }
-    .map(|run| run.map(|(span, margin)| Meeting::Overlap(span, margin)))
 }
 
 /// Census pass 5′: a **curved** edge's interior meeting another edge's,
@@ -8334,8 +8331,9 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
 
 /// Two straight spans' collinear overlap behind the parallel screen:
 /// [`collinear_overlap`] where [`parallel_reading`] reads them
-/// parallel, [`tilted_overlap`] where it reads them not; `None` where a
-/// decision escalated (pushed). An in-band screen is [`settle_in_band`]'s.
+/// parallel; `Some(None)` where it reads them not (a crossing's
+/// question, never an overlap); `None` where a decision escalated
+/// (pushed). An in-band screen is [`settle_in_band`]'s.
 fn parallel_overlap<T: Decide>(
     a: &impl Spans<T>,
     b: &impl Spans<T>,
@@ -8345,43 +8343,17 @@ fn parallel_overlap<T: Decide>(
     let mut screen = Vec::new();
     match parallel_reading(a, b, band, &mut screen) {
         Some(true) => collinear_overlap(a, b, band, errors),
-        Some(false) => tilted_overlap(a, b, band, errors),
-        None => settle_in_band(a, b, band, screen, errors),
+        Some(false) => Some(None),
+        None => settle_in_band(a, b, band, screen, errors).map(|()| None),
     }
 }
 
-/// **The overlap of two straight spans not read parallel**: their
-/// [`collinear_overlap`], but that the two stand within the zero of each
-/// other over all of it ([`RunGap::Greatest`]). The screen levers their tilt
-/// at the shorter span, and the overlap can be any part of that: two edges
-/// that pass each other's ends at a shallow angle share a run, as the
-/// curve-pair table reads them ([`geom_brep::curve_pair::Pose::Run`]).
+/// An in-band parallel screen (`screen`, its escalation):
+/// `Some(())`, settled with nothing pushed, where the overlap reading
+/// definitely refuses an overlap; `None`, the screen's escalation
+/// pushed, otherwise.
 ///
-/// Two spans that end on one point key share none: what they have beside
-/// each other is the whole of the shorter, whose far end the screen puts off
-/// the other's line.
-fn tilted_overlap<T: Decide>(
-    a: &impl Spans<T>,
-    b: &impl Spans<T>,
-    band: Band,
-    errors: &mut impl TakesUndecided,
-) -> Option<Option<RunAt<T>>> {
-    let (of_a, of_b) = (a.span().points, b.span().points);
-    let one_end = |&p: &Option<PointKey>| of_b.iter().any(|&q| on_one_point_key(p, q));
-    if of_a.iter().any(one_end) {
-        return Some(None);
-    }
-    overlap_reading(a, b, RunGap::Greatest, band, errors)
-}
-
-/// An in-band parallel screen (`screen`, its escalation), settled with
-/// nothing pushed where the overlap reading answers at both of the screen's
-/// verdicts alike: a run where the two stand within the zero of each other
-/// over the whole overlap ([`tilted_overlap`]), none where the overlap
-/// reading definitely refuses one. `None`, the screen's escalation pushed,
-/// otherwise.
-///
-/// Neither of the screen's verdicts then finds another meeting. Its parallel
+/// Neither of the screen's verdicts then finds a meeting. Its parallel
 /// verdict reads this overlap. Its other verdict asks for a crossing, which
 /// holds each edge's two ends past `Kε` from the other's line, on opposite
 /// sides of it ([`crossing_run`]). The shorter edge's ends then stand past
@@ -8392,13 +8364,9 @@ fn settle_in_band<T: Decide>(
     band: Band,
     screen: Vec<Indeterminate>,
     errors: &mut impl TakesUndecided,
-) -> Option<Option<RunAt<T>>> {
+) -> Option<()> {
     if let Some(None) = collinear_overlap(a, b, band, &mut Vec::<Indeterminate>::new()) {
-        return Some(None);
-    }
-    let run = tilted_overlap(a, b, band, &mut Vec::<Indeterminate>::new());
-    if let Some(Some(_)) = run {
-        return run;
+        return Some(());
     }
     screen.into_iter().for_each(|cause| errors.undecided(cause));
     None
@@ -9060,37 +9028,13 @@ fn collinear_overlap<T: Decide>(
     eb: &impl Spans<T>,
     band: Band,
     errors: &mut impl TakesUndecided,
-) -> Option<Option<RunAt<T>>> {
-    overlap_reading(ea, eb, RunGap::Least, band, errors)
-}
-
-/// Which distance between the two lines over the overlap has to be Zero for
-/// the overlap to be a run.
-#[derive(Clone, Copy, Debug)]
-enum RunGap {
-    /// The least: of two read parallel over the shorter's whole length, which
-    /// part over the overlap by no more than the zero.
-    Least,
-    /// The greatest: of two whose tilt was read over the shorter's whole
-    /// length to be more, or not read.
-    Greatest,
-}
-
-/// [`collinear_overlap`]'s question and [`tilted_overlap`]'s, by the `gap`
-/// that each reads.
-fn overlap_reading<T: Decide>(
-    ea: &impl Spans<T>,
-    eb: &impl Spans<T>,
-    gap: RunGap,
-    band: Band,
-    errors: &mut impl TakesUndecided,
-) -> Option<Option<RunAt<T>>> {
+) -> Option<Option<((T, T), MarginDiag)>> {
     let read = k_stats::ask(
         CensusRead::EdgesShareRun,
         || {
             k_stats::step(
                 "the span's or the gap's definite no settles the pair whatever the other reads",
-                || collinear_run(&ea.span(), &eb.span(), gap, band),
+                || collinear_run(&ea.span(), &eb.span(), band),
                 |run| {
                     matches!(
                         run,
@@ -9120,12 +9064,11 @@ fn overlap_reading<T: Decide>(
 /// between the two lines.
 type RunAt<T> = ((T, T), MarginDiag);
 
-/// The readings of [`overlap_reading`]'s question, or what escalated in
+/// The readings of [`collinear_overlap`]'s question, or what escalated in
 /// them.
 fn collinear_run<T: Decide>(
     ea: &Span<T>,
     eb: &Span<T>,
-    gap: RunGap,
     band: Band,
 ) -> Result<Answered<SharedRun, RunAt<T>>, Vec<Indeterminate>> {
     // `b`'s projections are the one reading's ([`geom_core::one_line`]),
@@ -9144,21 +9087,11 @@ fn collinear_run<T: Decide>(
     if matches!(span, Some(None)) {
         return apart;
     }
-    let mut zero = |gap| gap_zero_reading(CensusRead::EdgesLineGap, gap, band, &mut held);
-    let gap = match gap {
-        RunGap::Least => zero(overlap_gap(ea, eb, (t0, t1))),
-        // The distance is convex along the overlap, so the greatest is at one
-        // of its ends.
-        RunGap::Greatest => {
-            let [at_lo, at_hi] = overlap_end_gaps(ea, eb, (t0, t1)).map(zero);
-            match (at_lo, at_hi) {
-                (Some(None), _) | (_, Some(None)) => Some(None),
-                (Some(Some(_)), at_hi) => at_hi,
-                (None, _) => None,
-            }
-        }
-    };
-    match (span, gap) {
+    let gap = overlap_gap(ea, eb, (t0, t1));
+    match (
+        span,
+        gap_zero_reading(CensusRead::EdgesLineGap, gap, band, &mut held),
+    ) {
         (Some(Some((run, bounds))), Some(Some(margin))) => {
             Ok(Answered::with(run, (bounds, margin)))
         }
@@ -9179,14 +9112,6 @@ fn overlap_gap<T: Real>(ea: &Span<T>, eb: &Span<T>, (t0, t1): (T, T)) -> Margin<
     let lo = t0.min(t1).max(T::zero());
     let run = (t0.max(t1).min(ea.far) - lo).max(T::zero());
     Margin::norm3(nearest_to_line(ea, eb, (lo, run)).1)
-}
-
-/// [`overlap_gap`]'s two ends: the distance from `eb`'s line of `ea`'s point
-/// at each end of the overlap.
-fn overlap_end_gaps<T: Real>(ea: &Span<T>, eb: &Span<T>, (t0, t1): (T, T)) -> [Margin<T>; 2] {
-    let lo = t0.min(t1).max(T::zero());
-    let hi = t0.max(t1).min(ea.far);
-    [lo, hi].map(|t| Margin::norm3(off_axis(ea.p0 + ea.dir.get() * t - eb.p0, eb)))
 }
 
 /// `b`'s ends on `a`'s axis clipped to `a`'s span, `length` long:
