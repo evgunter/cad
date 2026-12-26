@@ -572,8 +572,9 @@ fn a_record_is_consumed_only_where_it_lands_on_a_removed_member() {
 /// [`ContactRecords::on_removed`] says it touches the member. The top front
 /// edge, which the other cube does not meet: it says nothing. A body that holds
 /// the member's key and is not named for it reads nothing of it: a carry that
-/// needs it refuses `Unread`. Red where only a consumed record is said, and
-/// where any body holding the key is read.
+/// needs it refuses `Unread`, unless another member holds the touch. Red where
+/// only a consumed record is said, where any body holding the key is read, and
+/// where the first member that does not read refuses for them all.
 #[test]
 fn a_removed_member_is_read_where_the_op_names_it() {
     let (base, ee) = edge_kiss();
@@ -611,6 +612,13 @@ fn a_removed_member_is_read_where_the_op_names_it() {
         matches!(carried, Err(topo::CarryRefusal::Unread { record: 0, .. })),
         "a body not named for the member does not read it: {carried:?}"
     );
+
+    // Beside a member that no body reads, one that holds the touch settles it.
+    let fate = divided(vec![bottom], vec![top, x]);
+    let two = topo::Lineage::new().with(x, fate).unwrap();
+    let there = [(&*base.body, vec![x])];
+    let carried = one.carried_through_removing(0, &two, &base.body, &there, band(), certified);
+    assert_eq!(carried.map(|r| r.len()), Ok(0), "the touch lies on one");
 }
 
 /// **Only a cell moved whole takes a touch with it** (D1, "moved"):

@@ -1095,8 +1095,8 @@ impl<'r, 'b, T: crate::props::AtRestPolicy> RemovedMembers<'r, 'b, T> {
     ///
     /// # Errors
     ///
-    /// [`CarryRefusal::Unread`] for a member that no body holds, and for a
-    /// pair that the confirm cannot read.
+    /// Where none holds the touch, [`CarryRefusal::Unread`] for a member that
+    /// no body holds, and for a pair that the confirm cannot read.
     fn touched(
         &self,
         record: usize,
@@ -1122,6 +1122,7 @@ impl<'r, 'b, T: crate::props::AtRestPolicy> RemovedMembers<'r, 'b, T> {
             .get_or_insert_with(|| crate::census::RecordConfirm::of(removed.body, band, region));
         let member = conventional_edge(removed.body, member);
         let mut out = Touched::Unasked;
+        let mut unsettled = None;
         for o in removed.of(other) {
             let o = conventional_edge(removed.body, o);
             let Ok(pair) = Contact::new(removed.body, member, o) else {
@@ -1135,11 +1136,13 @@ impl<'r, 'b, T: crate::props::AtRestPolicy> RemovedMembers<'r, 'b, T> {
                 [Cell::Face(a), Cell::Face(b)] => confirm.faces_touch(a, b),
                 _ => confirm.meets(pair, beside),
             };
-            if touch.map_err(|_| unread(pair.cells()))? {
-                return Ok(Touched::On);
+            match touch {
+                Ok(true) => return Ok(Touched::On),
+                Ok(false) => {}
+                Err(_) => unsettled = unsettled.or(Some(unread(pair.cells()))),
             }
         }
-        Ok(out)
+        unsettled.map_or(Ok(out), Err)
     }
 }
 
@@ -1510,21 +1513,27 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
         // division names, against every cell of the other record cell,
         // where both record cells have images (a cell with none is
         // unmapped or removed whole, below).
+        // One that holds the touch settles it, whatever another leaves unread.
         let mut removed_read = false;
         let mut on_removed = false;
+        let mut unread = None;
         let named = RemovedMembers::<T>::named(lineage, cells);
         for at in named.into_iter().filter(|_| held_by == [true, true]) {
-            match removed.touched(k, at, &mut confirms.removed, (band, region))? {
-                Touched::On => {
+            match removed.touched(k, at, &mut confirms.removed, (band, region)) {
+                Ok(Touched::On) => {
                     on_removed = true;
                     break;
                 }
-                Touched::Off => removed_read = true,
-                Touched::Unasked => {}
+                Ok(Touched::Off) => removed_read = true,
+                Ok(Touched::Unasked) => {}
+                Err(refusal) => unread = unread.or(Some(refusal)),
             }
         }
         if on_removed {
             continue;
+        }
+        if let Some(refusal) = unread {
+            return Err(refusal);
         }
         let whole = fates.iter().any(crate::Fate::removes);
         if read {
