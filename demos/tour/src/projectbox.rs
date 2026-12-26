@@ -440,7 +440,7 @@ pub fn stop(tol: Tol) -> TourStop {
             azim: 55.0,
             up: 'z',
         },
-        bodies: core::iter::once(SceneBody::finished(
+        bodies: core::iter::once(SceneBody::boolean(
             "projectbox",
             [0.40, 0.60, 0.72],
             acc.body,

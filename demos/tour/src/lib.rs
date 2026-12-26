@@ -83,6 +83,7 @@ pub mod scalar;
 pub mod skinned;
 pub mod snowman;
 pub mod soapdish;
+mod svg;
 pub mod teapot;
 #[cfg(feature = "budget")]
 mod tessbudget;
@@ -135,7 +136,12 @@ enum Shape {
     /// The body as the verb or the evaluation that made it finished it.
     /// It has passed tier 3, or 3′ with the contact records it holds,
     /// and it is measured and exported on that finish.
-    Finished(AtRestBody<f64>),
+    Finished {
+        body: AtRestBody<f64>,
+        /// Whether it is a boolean's result, held to 3′ whether or not
+        /// its records declare a contact ([`SceneBody::boolean`]).
+        boolean: bool,
+    },
     /// A body with no finish of its own, which the tour finishes.
     /// `contacts` are the records of the boolean that made it, for tier
     /// 3′.
@@ -165,18 +171,19 @@ impl SceneBody {
     /// The body itself.
     pub fn body(&self) -> &Body<f64> {
         match &self.shape {
-            Shape::Finished(body) => body,
+            Shape::Finished { body, .. } => body,
             Shape::Bare { body, .. } => body,
         }
     }
 
     /// The contact records the body is held to tier 3′ against. `None`
-    /// is plain tier 3: a finished body whose records declare no contact
+    /// is plain tier 3: a finished body that is no
+    /// [`SceneBody::boolean`] and whose records declare no contact
     /// ([`declares_no_contacts`]), or a bare one handed over with none.
     pub fn contacts(&self) -> Option<&ContactRecords> {
         match &self.shape {
-            Shape::Finished(body) => {
-                Some(body.records()).filter(|contacts| !declares_no_contacts(contacts))
+            Shape::Finished { body, boolean } => {
+                Some(body.records()).filter(|contacts| *boolean || !declares_no_contacts(contacts))
             }
             Shape::Bare { contacts, .. } => contacts.as_ref(),
         }
@@ -241,12 +248,29 @@ impl SceneBody {
         }
     }
 
-    /// **A body as the door that made it finished it**: a verb's, a
-    /// boolean's or an evaluation's. The tour takes its finish as it is
-    /// and does not run the gate again. Where its records declare
-    /// contacts, they are held to tier 3′.
+    /// **A body as the door that made it finished it**: a verb's or an
+    /// evaluation's. The tour takes its finish as it is and does not run
+    /// the gate again. Where its records declare contacts, it is held to
+    /// tier 3′ against them.
     fn finished(name: impl Into<String>, color: [f64; 3], body: AtRestBody<f64>) -> Self {
-        Self::new(name, color, Shape::Finished(body))
+        let shape = Shape::Finished {
+            body,
+            boolean: false,
+        };
+        Self::new(name, color, shape)
+    }
+
+    /// **A boolean's result as the boolean finished it**, held to tier 3′
+    /// against the records it holds. Records that declare no contact are
+    /// a claim too: the census then holds the body to touching itself
+    /// nowhere. A curved result that declares none is a
+    /// [`Self::finished`] one ([`declares_no_contacts`]).
+    fn boolean(name: impl Into<String>, color: [f64; 3], body: AtRestBody<f64>) -> Self {
+        let shape = Shape::Finished {
+            body,
+            boolean: true,
+        };
+        Self::new(name, color, shape)
     }
 
     /// A boolean RESULT that no longer has its finish: validated at tier
@@ -583,7 +607,7 @@ pub fn printed<T: pncad::geom_core::Real>() -> Question<T> {
 pub(crate) fn finished(sb: &SceneBody, tol: Tol) -> (Cow<'_, AtRestBody<f64>>, bool) {
     let label = &sb.name;
     let (body, contacts, at_rest) = match &sb.shape {
-        Shape::Finished(body) => return (Cow::Borrowed(body), false),
+        Shape::Finished { body, .. } => return (Cow::Borrowed(body), false),
         Shape::Bare {
             body,
             contacts,
@@ -628,8 +652,8 @@ fn run_body(
     // where it handed one over) is what the tour measures, meshes and
     // exports. A boolean result's records are then held to 3′
     // (`validate_pseudomanifold`, the census from the finish's kept
-    // verdict); everything else stands on the plain geometric gate (on contact-free bodies the two
-    // agree). The measurement continues the finish's own certificate
+    // verdict); everything else stands on the plain geometric gate.
+    // The measurement continues the finish's own certificate
     // (`AtRestBody::measure`), so a body is measured by the gate it
     // passed and not a second time after it.
     //
@@ -1080,7 +1104,7 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
 
     println!(
         "\n-- the clevis (half a part authored, its ear drawn down to the foot's top, and \
-         Node::Mirror across its own mid-plane face for the rest) --"
+         Node::Mirror across its own mid-plane face for the rest; and its pin) --"
     );
     visit(&clevis::stop(tol));
 
@@ -1115,6 +1139,9 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
 
     println!("\n-- the duct adapter (a loft between unlike sections, wrapped) --");
     visit(&adapter::stop(tol));
+
+    println!("\n-- a quarter of the torus-walled vessel, hollowed (a spiric in its wall) --");
+    visit(&torusvessel::quarter_stop(tol));
 }
 
 /// The certified cells: the plate's tolerance study (M10-6 §6), the

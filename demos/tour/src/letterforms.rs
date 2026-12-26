@@ -216,7 +216,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             azim,
             up: 'z',
         },
-        bodies: vec![SceneBody::finished(
+        bodies: vec![SceneBody::boolean(
             name,
             [0.80, 0.44, 0.30],
             three.body.clone(),
@@ -248,7 +248,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 azim: -50.0,
                 up: 'z',
             },
-            bodies: vec![SceneBody::finished(
+            bodies: vec![SceneBody::boolean(
                 "silhouette",
                 [0.85, 0.62, 0.28],
                 two.body,
@@ -271,7 +271,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 azim: -50.0,
                 up: 'z',
             },
-            bodies: vec![SceneBody::finished(
+            bodies: vec![SceneBody::boolean(
                 "silhouette3",
                 [0.80, 0.44, 0.30],
                 three.body,

@@ -493,8 +493,8 @@ pub fn stop(tol: Tol) -> TourStop {
             up: 'z',
         },
         bodies: vec![
-            SceneBody::finished("bearingplate_bracket", [0.78, 0.58, 0.34], fit.bracket),
-            SceneBody::finished("bearingplate_plate", [0.42, 0.58, 0.74], plate_off),
+            SceneBody::boolean("bearingplate_bracket", [0.78, 0.58, 0.34], fit.bracket),
+            SceneBody::boolean("bearingplate_plate", [0.42, 0.58, 0.74], plate_off),
         ],
     }
 }

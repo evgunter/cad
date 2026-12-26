@@ -123,7 +123,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 azim: -60.0,
                 up: 'z',
             },
-            bodies: vec![SceneBody::finished(
+            bodies: vec![SceneBody::boolean(
                 "crosslap_glued",
                 [0.72, 0.53, 0.30],
                 glued.body,
@@ -147,7 +147,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 up: 'z',
             },
             bodies: vec![
-                SceneBody::finished("crosslap_exp_a", [0.72, 0.53, 0.30], a.body),
+                SceneBody::boolean("crosslap_exp_a", [0.72, 0.53, 0.30], a.body),
                 SceneBody::finished("crosslap_exp_b", [0.55, 0.42, 0.65], b_lifted),
             ],
         },
