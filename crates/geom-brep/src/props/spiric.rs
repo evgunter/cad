@@ -11,8 +11,9 @@
 //!
 //! # The cap: the vector area
 //!
-//! A plane's flux is `anchor·A⃗` and its area `‖A⃗‖`, so the cap needs
-//! only the spiric arc's vector-area term `(1/2)∫(P − ref) × P′ dt`.
+//! A plane's flux and area are read off its boundary's vector area `A⃗`
+//! and its strip's sum (`super::planar`, [`spiric_strip`]), so the cap
+//! needs the spiric arc's vector-area term `(1/2)∫(P − ref) × P′ dt`.
 //! Splitting `P − ref = (c + n·d − ref) + q`, `q = m·f + a·r·sin t`,
 //! and using `m × a = n`:
 //!
@@ -318,8 +319,7 @@ pub struct WallImageQ {
 ///
 /// The cap's vector area about a reference point is `closed_va` (the
 /// closed-form edges, already summed) plus each spiric's term; its flux
-/// is `lever·A⃗`, `lever` the reference less the centre. Its area is
-/// `‖A⃗‖` on a plane.
+/// is `lever·A⃗`, less its strip's on a plane ([`PlaneCapQ`]).
 #[derive(Clone, Debug)]
 pub struct RimFaceQ {
     /// The closed-form edges' vector-area terms, about the reference.
@@ -334,6 +334,20 @@ pub struct RimFaceQ {
     /// An upper bound on the boundary's length (metres) — the extent
     /// gate's lever.
     pub perimeter: f64,
+}
+
+/// **A plane cap's record** as its edges' strip reads it
+/// (`[geom-brep.face-anchored.strip]`, `super::planar`): the boundary's
+/// height over the plane at `x` is `offset + (x − l)·N`, `l` the
+/// reference, and the strip's sum is `∮ h dω`, `dω = N·((x − l) × dx)`.
+#[derive(Clone, Copy, Debug)]
+pub struct PlaneCapQ {
+    /// The record's stored normal `N`.
+    pub normal: RVec3,
+    /// The reference's height, `(l − o)·N`.
+    pub offset: Interval,
+    /// `∮ h dω` over the closed-form edges and every edge's closure.
+    pub strip: Interval,
 }
 
 /// `J = ∫ f(t)·cos t dt` over the edge's carrier interval.
@@ -378,6 +392,67 @@ pub(super) fn vector_area_split(e: &SpiricEdgeQ, pieces: usize) -> (RVec3, f64) 
     let half = pt(0.5);
     let va = [0, 1, 2].map(|k| (cross[k] + e.normal[k] * sector) * half);
     (if e.forward { va } else { va.map(|x| -x) }, removable)
+}
+
+/// **One spiric edge's strip sum `∫ h dω`** over a plane cap's record, at
+/// `pieces`, traversal folded in, and the part of its width a later round
+/// removes.
+///
+/// With `S = sin t`, `C = cos t` and `b = c + n·d` (the centre about the
+/// reference), `x − l = b + m·f + a·r·S`, so
+///
+/// ```text
+/// h = h₀ + α·f + β·S,          h₀ = offset + N·b,  α = N·m,  β = r·(N·a)
+/// dω = (γ − κ·S)·f′ dt + (δ + κ·f)·C dt,
+///      γ = N·(b × m),  δ = r·N·(b × a),  κ = r·(N·n)
+/// ```
+///
+/// and every `f′` integrates by parts, which leaves `J = ∫f·C`,
+/// `K = ∫f·S·C` and `Q = ∫f²·C`, the last elementary. `α` and `β` vanish
+/// with the arc's tilt off the plane.
+fn spiric_strip(e: &SpiricEdgeQ, plane: &PlaneCapQ, pieces: usize) -> (Interval, f64) {
+    let (big, r, d) = (e.major, e.minor, e.offset);
+    let ([j, k], [rem_j, rem_k]) = composite(e.t0, e.t1, pieces, |_, c, s| {
+        let (_, f) = rho_f(big, r, d, c);
+        let fc = f.mul(c);
+        [fc, fc.mul(s)]
+    });
+    let end = |t: Interval| {
+        let (c, s) = trig_of(t);
+        let f2 = (big + r * c).sqr() - d.sqr();
+        (f2.sqrt(), f2, s, c)
+    };
+    let ((f0, g0, s0, c0), (f1, g1, s1, c1)) = (end(e.t0), end(e.t1));
+    let half = pt(0.5);
+    let n = plane.normal;
+    let m = cross(&e.axis, &e.normal);
+    let base = [0, 1, 2].map(|i| e.centre[i] + e.normal[i] * d);
+    let h0 = plane.offset + dot(&n, &base);
+    let (alpha, beta) = (dot(&n, &m), r * dot(&n, &e.axis));
+    let gamma = dot(&n, &cross(&base, &m));
+    let delta = r * dot(&n, &cross(&base, &e.axis));
+    let kappa = r * dot(&n, &e.normal);
+    // The ends' differences of `S`, `f`, `f²`, `f·S`, `f²·S` and `f·S²`.
+    let ds = s1 - s0;
+    let df = f1 - f0;
+    let dg = g1 - g0;
+    let dfs = f1 * s1 - f0 * s0;
+    let dgs = g1 * s1 - g0 * s0;
+    let dfss = f1 * s1.sqr() - f0 * s0.sqr();
+    // `Q = ∫((R² − d²)·C + 2Rr·C² + r²·C³) dt`.
+    let q = (big.sqr() - d.sqr()) * ds
+        + big * r * ((e.t1 - e.t0) + (s1 * c1 - s0 * c0))
+        + r.sqr() * (ds - (s1 * s1.sqr() - s0 * s0.sqr()) / pt(3.0));
+    let two = pt(2.0);
+    let level = gamma * df - kappa * dfs + delta * ds + two * kappa * j;
+    let by_f = half * gamma * dg - half * kappa * dgs + delta * j + pt(1.5) * kappa * q;
+    let by_s = gamma * (dfs - j) - kappa * dfss
+        + half * delta * (s1.sqr() - s0.sqr())
+        + pt(3.0) * kappa * k;
+    let sum = h0 * level + alpha * by_f + beta * by_s;
+    let removable = (two * h0 * kappa + alpha * delta - beta * gamma).mag() * rem_j
+        + (pt(3.0) * beta * kappa).mag() * rem_k;
+    (if e.forward { sum } else { -sum }, removable)
 }
 
 /// **One spiric wall edge's Green-form terms** `[−∫F du, −∫G du, Δu]`
@@ -437,12 +512,13 @@ pub(super) fn wall_turn(
     .0[0]
 }
 
-/// How a cap's area reads its vector area `A⃗`: `‖A⃗‖` on a plane, and
-/// `|â·A⃗|/sin α` on a cone, whose every normal makes the angle `π/2 − α`
-/// with its axis `â`.
+/// How a cap reads its boundary: a plane through its record, its area
+/// `|A⃗·N|/|N|` and its flux less its strip's; a cone's area is
+/// `|â·A⃗|/sin α`, since its every normal makes the angle `π/2 − α` with
+/// its axis `â`.
 #[derive(Clone, Copy, Debug)]
 enum CapArea {
-    Plane,
+    Plane(PlaneCapQ),
     Cone { axis: RVec3, sin_a: Interval },
 }
 
@@ -473,16 +549,28 @@ fn face_bounds(
         removable += (0..3).map(|k| face.lever[k].mag() * rem[k]).sum::<f64>();
         va = [0, 1, 2].map(|k| va[k] + t[k]);
     }
-    Ok((
-        FaceCutBounds {
-            flux: dot(&face.lever, &va),
-            area: match cap {
-                CapArea::Plane => (va[0].sqr() + va[1].sqr() + va[2].sqr()).sqrt(),
-                CapArea::Cone { axis, sin_a } => dot(&axis, &va).abs_enclosure() / sin_a,
-            },
-        },
-        removable,
-    ))
+    let mut flux = dot(&face.lever, &va);
+    let area = match cap {
+        CapArea::Plane(plane) => {
+            let nn = dot(&plane.normal, &plane.normal);
+            let mut strip = plane.strip;
+            let edges = face
+                .spirics
+                .iter()
+                .map(|e| spiric_strip(e, &plane, pieces))
+                .chain(face.rationals.iter().map(|e| {
+                    super::rational_rim::rational_strip(e, (&plane.normal, plane.offset), pieces)
+                }));
+            for (sum, rem) in edges {
+                strip = strip + sum;
+                removable += rem / certified_lo(nn);
+            }
+            flux = flux - strip / nn;
+            dot(&plane.normal, &va).abs_enclosure() / nn.sqrt()
+        }
+        CapArea::Cone { axis, sin_a } => dot(&axis, &va).abs_enclosure() / sin_a,
+    };
+    Ok((FaceCutBounds { flux, area }, removable))
 }
 
 /// The work of round `round` on a face of `spirics` spiric edges and
@@ -504,11 +592,12 @@ pub(super) fn round_cost(spirics: usize, rational: usize, round: usize) -> usize
 /// decision, or a degenerate face.
 pub fn rim_face_rounds<T: Decide>(
     face: &RimFaceQ,
+    plane: PlaneCapQ,
     band: Band,
     window: RoundWindow,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
-    rounds::<T>(face, CapArea::Plane, band, window, accept)
+    rounds::<T>(face, CapArea::Plane(plane), band, window, accept)
 }
 
 /// **A cone cap bounded by a spiric or a spline rim**: [`rim_face_rounds`]
@@ -782,6 +871,59 @@ mod tests {
         assert!(f[3].contains(-(2.1 - 0.3)), "dv = σ·span, got {:?}", f[3]);
     }
 
+    /// **A spiric's strip sum encloses its definition**, `∫ h·N·(x × x′) dt`
+    /// over a plane leaning well off the spiric's own, at every resolution:
+    /// against composite Simpson at `f64` on the carrier's point and
+    /// derivative, which reads none of the closed terms. The reversed edge
+    /// reads its negative.
+    #[test]
+    fn a_spirics_strip_encloses_its_definition_at_every_resolution() {
+        let plane = PlaneCapQ {
+            normal: [pt(1.0), pt(0.125), pt(-0.25)],
+            offset: pt(0.375),
+            strip: Interval::zero(),
+        };
+        let n = geom_core::Vec3::new(1.0, 0.125, -0.25);
+        for (name, (c, _)) in cases() {
+            let (big, r, d, t0, t1, ..) = c;
+            let (e, ..) = edge(c);
+            let g = |t: f64| {
+                let (s, k) = t.sin_cos();
+                let rho = big + r * k;
+                let f = (rho * rho - d * d).sqrt();
+                // `n = x̂`, `a = ẑ`, `m = a × n = ŷ`.
+                let x = geom_core::Vec3::new(0.25 + d, -0.5 + f, 1.0 + r * s);
+                let dx = geom_core::Vec3::new(0.0, -r * rho * s / f, r * k);
+                (0.375 + n.dot(x)) * n.dot(x.cross(dx))
+            };
+            let panels = 1 << 18;
+            let h = (t1 - t0) / f64::from(panels);
+            let sum: f64 = (1..panels)
+                .map(|i| if i % 2 == 1 { 4.0 } else { 2.0 } * g(t0 + f64::from(i) * h))
+                .sum();
+            let want = (g(t0) + g(t1) + sum) * h / 3.0;
+            for pieces in [8, 64, 1024] {
+                let (got, _) = spiric_strip(&e, &plane, pieces);
+                assert!(
+                    got.contains(want),
+                    "{name} at {pieces} pieces: {got:?} must hold {want:e}"
+                );
+            }
+            let (got, _) = spiric_strip(&e, &plane, 1024);
+            assert!(
+                got.width() <= tightness(name),
+                "{name}: {:e} wide at 1024 pieces",
+                got.width()
+            );
+            let back = SpiricEdgeQ {
+                forward: false,
+                ..e
+            };
+            let (b, _) = spiric_strip(&back, &plane, 1024);
+            assert_eq!((b.lo(), b.hi()), (-got.hi(), -got.lo()), "{name}");
+        }
+    }
+
     /// **A lever in the cap's own plane still carries the moment's
     /// width.** The flux reads `J` through `Σₖ leverₖ·nₖ·r·J`, component
     /// by component, so with the oval's normal along `(1, −1, 0)` and a
@@ -804,8 +946,14 @@ mod tests {
             perimeter: 1.0,
         };
         let mut first = None;
+        let plane = PlaneCapQ {
+            normal: e.normal,
+            offset: Interval::zero(),
+            strip: Interval::zero(),
+        };
         let _ = rim_face_rounds::<f64>(
             &face,
+            plane,
             Band::linear(geom_core::Tol::witness()).unwrap(),
             RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut |_, stop| {

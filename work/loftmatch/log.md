@@ -176,3 +176,13 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
   keeping as a class: a cut that hung on another door's refusal, and so did not
   happen at a scalar where that door does not run; and a refusal that offers a
   way through without trying it.
+- 2026-12-26 — **The turning seam is mended and lands** (PR 10888; its row is
+  `docs/opus-first-log/rows/PR-10888.md`). Two rulings were the orchestrator's:
+  the self-intersection certificate that a tilted elbow loses is filed on
+  EMBEDWALK and not mended here, since the remedy is in what every pair of
+  faces reads; and an edge stays whole with its class open only where what is
+  there is decided to lie within the band. A fold that lasts less than ε along
+  the edge still refuses, which C7 gives to the vertex. That is a follow-up on
+  `loftmatch/turn-ends`.
+
+- 2026-12-26 — (CURVE orchestrator) PR 11604, in review, touches ground of this program: an oblique end face and the section of two equal cylinders hold a point of their arc and not a far centre, `geom_brep::TiltedSection` is the one mint of a plane's tilted section of a cylinder, and clippy disallows `Curve3::ellipse` and `Ellipse::new` in production. The parameter's zero of those ellipses moves to the anchor.

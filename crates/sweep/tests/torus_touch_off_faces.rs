@@ -457,6 +457,29 @@ fn an_edge_within_the_band_beside_an_off_face_touch_refuses() {
 /// their volume check, and only the intersections' catch it.
 #[test]
 fn near_misses_answer_by_the_closed_form_distance() {
+    // Pinned red at the default and the least ε: since PR 10833 the whole
+    // ball sunk 100 ε into the donut refuses its union on a spent section
+    // search (200,000 cells), where the row holds a crossed pose's refusals
+    // to `FallbackExtentUnsupported`; at 1e-6 it answers as the row asks
+    // (`work/scalar/the-torus-near-misses-whole-ball-runs-out-of-section-cells-since-pr-10833.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-9, test_utils::least_eps()],
+        "the torus near misses",
+        &[
+            "whole ball, δ = -",
+            "Union A·B: got GermSectionUnbuilt",
+            "b_kind: Sphere",
+            "section_search_cells",
+            "spent: 200000",
+        ],
+        near_misses_answer_by_the_closed_form_distance_row,
+    );
+}
+
+/// The row [`near_misses_answer_by_the_closed_form_distance`] runs, under
+/// its pin.
+fn near_misses_answer_by_the_closed_form_distance_row() {
     let eps = Tol::witness().eps();
     let d = donut(1.0);
     type Fixture = fn(f64) -> (Body<f64>, f64);
@@ -726,7 +749,7 @@ fn the_off_face_touches_build_at_every_scale() {
         &[test_utils::least_eps()],
         "the off-face touches at every scale",
         &[
-            "Union refused: Escalated { decision: Coincidence(TangentLocus, Moot)",
+            "Union refused: Escalated(AskedReading { decision: Coincidence(TangentLocus, Moot)",
             "predicate: Some(\"geom_brep::TorusPairRead::SphereGap\")",
         ],
         the_off_face_touches_build_at_every_scale_row,

@@ -94,10 +94,13 @@ face.
   and `Union([xs[0], …])` name alike: they read the same things.
 - **A selection reads one body**, so it reads a member the same way:
   `Select { body: xs[i], names }`.
-- **At a mate's side an index is absent, a literal, or a free `Count`
-  variable**, because the mate's walk reads the member off the document
-  and never off an evaluated value. One defined by an expression refuses
-  (`SideIndex`).
+- **A mate's side is a seat like any other**, so its index may be any
+  `Count` expression. What has to know the member without evaluating
+  refuses, naming the mate, where an expression picks it: today that is
+  `split`, which records a mate that crosses the cut. *Not yet*: such an
+  index is refused at a mate's side (`SideIndex`), and `split` passes
+  over the mate in silence
+  (`work/refs/a-split-passes-over-a-mate-whose-member-an-expression-picks.md`).
 - **A slot admits its kind.** A body slot refuses a profile, and refuses
   a family with the recourse `{k in xs: op(xs[k])}`. A list slot takes a
   family whole (DM4).
@@ -173,7 +176,7 @@ parents. This is why:
 - **A row names member cells.** One the fold minted is spelled as the
   member cells it is made of, so one fact has one spelling. Its relation
   is `Meet`, the carriers sharing a point; `OnCarrier` stays only for
-  one member vertex on one member cell.
+  one member's own vertex or edge on one member cell.
 - **A step builds the same body and rows from a verdict it is handed as
   from one it decides.**
 
@@ -226,8 +229,9 @@ returns to what it carried; a name it minted is stranded.
 
 The edit stays legal, because a name is not an edge. But a consequence
 nobody sees until the next evaluation is what an edit's maintenance
-report exists to prevent, so the door reports every name whose referent
-the edit removed, typed, on `Applied.maintenance`. That covers names in
+report exists to prevent. A read that an edit leaves unresolved is
+reported by that edit too (DESIGN `[recipe.unresolved]`). For names, the
+door reports every one whose referent the edit removed, typed, on `Applied.maintenance`. That covers names in
 payloads, in selections and in the appearance store
 (`StrandedAppearance`). The N5 ladder still diagnoses them, and `Rebind`
 repairs them.

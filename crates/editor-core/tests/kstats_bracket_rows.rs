@@ -616,8 +616,10 @@ fn a_pre_pass_that_escalates_before_failing_carries_the_escalation() {
     ]);
     let program = ProfileProgram {
         loops: vec![
-            LoopProgram::polygon(square(0.0, 0.0, 0.5)).expect("finite corners"),
-            island,
+            LoopProgram::polygon(square(0.0, 0.0, 0.5))
+                .expect("finite corners")
+                .into(),
+            island.into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -685,12 +687,15 @@ fn a_pre_key_expr_refusal_carries_no_escalations() {
             .expect("a length over a scalar")
     };
     let program = ProfileProgram {
-        loops: vec![LoopProgram::polygon_expr([
-            [len(0.0), len(0.0)],
-            [over(), len(0.0)],
-            [over(), len(1.0)],
-            [len(0.0), len(1.0)],
-        ])],
+        loops: vec![
+            LoopProgram::polygon_expr([
+                [len(0.0), len(0.0)],
+                [over(), len(0.0)],
+                [over(), len(1.0)],
+                [len(0.0), len(1.0)],
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     };

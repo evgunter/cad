@@ -33,3 +33,10 @@ have to ask the root's nappe, which `ruled_region`'s
 has no such image known here.
 
 Moved from SIDETIES to HONEJOIN on 2026-11-20, by `git mv`, when SIDETIES merged into HONEJOIN: SIDETIES held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEJOIN carries.
+
+## Read 2026-12-26 (nothing run)
+
+Still so for all three: `root_held` (`crates/topo/src/solid_contain.rs`)
+answers a cone, a `SpherePatch` and a `TorusPatch` by `region.contains`.
+A tie is not a wrong side there: `RayExhausted` leaves the root unanswered
+(`None`), and an escalation blames the ray (`RayFault::InBand`).

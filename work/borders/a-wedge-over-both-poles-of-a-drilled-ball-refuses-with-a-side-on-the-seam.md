@@ -2,8 +2,9 @@
 id: a-wedge-over-both-poles-of-a-drilled-ball-refuses-with-a-side-on-the-seam
 kind: issue
 title: A wedge cut from a drilled ball over both its poles refuses when a side of it stands on the ball's seam
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -39,9 +40,19 @@ itself no hole (`Thin`), and here both pieces do. The one that is the whole
 rest of the ball is told from the empty one only by the way its loop runs,
 which two coincident arcs do not show.
 
-What would tell them apart is the join's own reading of which side of the
-seam the chord's sectors open to; it is not handed to the re-homing.
+What tells them apart is the next chord. The wedge's second side divides one of
+the two pieces into two that have width, which no chord can do to an empty
+piece. Traced on 19 such joins (holes in three places, wedges on either side of
+the seam): the second chord divided the piece with area each time.
 
 ## Done when
 
 The first row builds with the volume of the next two, in each member order.
+
+## Done
+
+The hole waits on the joiner's pending record until that chord
+(`ChordJoiner::settle_ties`). Rows:
+`crates/sweep/tests/a_wall_drilled_through_its_seam.rs`,
+`a_wedge_over_both_poles_of_a_ball_cuts_alike` and
+`two_wedges_in_one_tool_cut_a_ball_alike`.

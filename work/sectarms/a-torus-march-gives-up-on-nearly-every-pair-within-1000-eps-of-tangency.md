@@ -28,5 +28,5 @@ past 1,000 ε on a grid check, and the completed march has its two loops.
 thin pair of arcs or a small loop, and the budget may be spent between
 them.
 
-`work/ssiedge/ssi-the-chart-lane-has-no-near-tangent-pose-decision.md` is
+`work/ssi/ssi-the-chart-lane-has-no-near-tangent-pose-decision.md` is
 the same neighbourhood for the chart lane.
