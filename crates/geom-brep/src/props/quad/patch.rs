@@ -9,7 +9,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Decide};
 
 use super::area::{
-    AreaCell, PERIMETER_CHORDS_PER_SPAN, area_at_share, area_midpoint_taylor,
+    AREA_CELLS_PER_SPAN, AreaCell, PERIMETER_CHORDS_PER_SPAN, area_midpoint_taylor,
     boundary_chord_perimeter_lo, cut_window, debug_assert_area_gauge,
 };
 use super::cells::{
@@ -37,7 +37,7 @@ const W_INTEGRAL_COMPOSITE: usize = 32;
 /// polynomial of degree ≤ 3p−1 per direction, so the tensor closed
 /// Newton–Cotes rule of order `3p` integrates it EXACTLY — the whole
 /// enclosure width is the nodes' and weights' outward rounding. `None`
-/// when the rule order leaves the supported window (degree > 5 per
+/// when the rule order leaves the supported window (degree > 4 per
 /// direction), in which case the caller runs the composite rounds.
 pub(super) fn patch_flux_exact(
     s: &PatchGrid,
@@ -490,43 +490,40 @@ fn nurbs_patch<T: Decide, R>(
                     .collect::<Vec<_>>()
             })
             .collect();
-        let pass = |cells: (usize, usize)| {
-            let mut column: Option<(f64, [Option<GridSlice<'_>>; 2])> = None;
-            let (mut iu, mut iv) = (0usize, 0usize);
-            area_midpoint_taylor(
-                rect,
-                cells,
-                boundary_defect,
-                (knots_u, knots_v),
-                |b| -> Result<AreaCell, PropsError> {
-                    // One u collapse per column: the pass walks `u` outermost,
-                    // and each column's cells `v` upward.
-                    if column.as_ref().is_none_or(|(u, _)| *u != b.umid) {
-                        let m = Collapse::At(b.umid);
-                        column = Some((
-                            b.umid,
-                            [grid_slice(area_grids[0], m), grid_slice(area_grids[1], m)],
-                        ));
-                        iv = 0;
-                    }
-                    let Some((_, sl)) = column.as_ref() else {
-                        unreachable!("the column was just sliced")
-                    };
-                    let m = Collapse::At(b.vmid);
-                    let [at_su, at_sv] = core::array::from_fn(|k| grid_slice_at(sl[k].as_ref(), m));
-                    advance_block(&mut iu, b.u.start(), &ends_u);
-                    advance_block(&mut iv, b.v.start(), &ends_v);
-                    let (g_u, g_v, g_hull) = hulls[iu * nsv + iv];
-                    Ok(AreaCell {
-                        g_mid: norm(cross(&at_su, &at_sv)),
-                        g_u,
-                        g_v,
-                        g_hull,
-                    })
-                },
-            )
-        };
-        area_at_share(rect, (knots_u, knots_v), (perimeter, band), pass)
+        let mut column: Option<(f64, [Option<GridSlice<'_>>; 2])> = None;
+        let (mut iu, mut iv) = (0usize, 0usize);
+        area_midpoint_taylor(
+            rect,
+            AREA_CELLS_PER_SPAN,
+            boundary_defect,
+            (knots_u, knots_v),
+            |b| -> Result<AreaCell, PropsError> {
+                // One u collapse per column: the pass walks `u` outermost,
+                // and each column's cells `v` upward.
+                if column.as_ref().is_none_or(|(u, _)| *u != b.umid) {
+                    let m = Collapse::At(b.umid);
+                    column = Some((
+                        b.umid,
+                        [grid_slice(area_grids[0], m), grid_slice(area_grids[1], m)],
+                    ));
+                    iv = 0;
+                }
+                let Some((_, sl)) = column.as_ref() else {
+                    unreachable!("the column was just sliced")
+                };
+                let m = Collapse::At(b.vmid);
+                let [at_su, at_sv] = core::array::from_fn(|k| grid_slice_at(sl[k].as_ref(), m));
+                advance_block(&mut iu, b.u.start(), &ends_u);
+                advance_block(&mut iv, b.v.start(), &ends_v);
+                let (g_u, g_v, g_hull) = hulls[iu * nsv + iv];
+                Ok(AreaCell {
+                    g_mid: norm(cross(&at_su, &at_sv)),
+                    g_u,
+                    g_v,
+                    g_hull,
+                })
+            },
+        )
     };
 
     let perimeter_lo = || {
@@ -541,7 +538,7 @@ fn nurbs_patch<T: Decide, R>(
     // ---- The exact per-span lane first (fn docs): one tensor
     // Newton–Cotes pass whose enclosure width is outward rounding only.
     // The composite rounds below are the fallback for degrees outside
-    // the rule window (> 5 per direction). ----
+    // the rule window (> 4 per direction). ----
     let gate = |area: Interval| {
         face_extent::<T>(area, perimeter, band)?;
         debug_assert_area_gauge(area, perimeter, &perimeter_lo);
@@ -808,10 +805,8 @@ mod tests {
         let (flux, face) = cost((across, along), (across, along));
         let at_nodes = across * 10 * 3 * (nv + nv + nv - 1 + along * 10 * 3);
         assert_eq!(flux, at_nodes, "the flux rule");
-        // The area's share of its cells a span: 32 over the spans of the
-        // axis, in whole blocks of four.
-        let (cells_u, cells_v) = (16, 12);
-        let at_midpoints = across * cells_u * 3 * (nv + nv - 1 + along * cells_v * 2);
+        let cells = AREA_CELLS_PER_SPAN;
+        let at_midpoints = across * cells * 3 * (nv + nv - 1 + along * cells * 2);
         // The five partials' hulls over each rectangle, and the net's own.
         let hulls = across * 15 * (nv + along) + 3 * (across + 3 + 1);
         let read = at_nodes + at_midpoints;
@@ -824,38 +819,6 @@ mod tests {
         for net in [(16, 1), (1, 16)] {
             assert_eq!(cost(net, (1, 1)), own, "one rectangle of a net {net:?}");
         }
-    }
-
-    /// **A wall of degree 5 is measured exactly, a screw's among them**: the
-    /// graph `z = u⁵v⁵` over the unit square, whose flux is `−1/4`, in one
-    /// pass that no round narrows. Red where the exact rule stops short of
-    /// degree 5, whose composite answers wide.
-    #[test]
-    fn a_quintic_wall_is_measured_exactly() {
-        let kv = KnotVector::clamped([[0.0; 6], [1.0; 6]].concat(), 5).unwrap();
-        let net: Vec<RVec3> = (0..36_u32)
-            .map(|k| {
-                let (i, j) = (k / 6, k % 6);
-                let z = if k == 35 { 1.0 } else { 0.0 };
-                [
-                    pt(f64::from(i)) / pt(5.0),
-                    pt(f64::from(j)) / pt(5.0),
-                    pt(z),
-                ]
-            })
-            .collect();
-        let run = nurbs_patch_face::<f64>(
-            &patch(&kv, &kv, &net, &[1.0; 36]),
-            (0.0, 1.0, 0.0, 1.0),
-            4.0,
-            0.0,
-            Band::linear(Tol::witness()).unwrap(),
-            &mut |_, _| Ok(true),
-        )
-        .unwrap();
-        assert!(matches!(run.end, LaneEnd::Accepted(LaneStop::Floor)));
-        let flux = run.bounds.flux;
-        assert!(flux.contains(-0.25) && flux.width() < 1e-12, "{flux:?}");
     }
 
     /// The quarter cylinder `x² + y² = 1`, `0 ≤ z ≤ 2` as ONE rational

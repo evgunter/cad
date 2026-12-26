@@ -119,7 +119,7 @@
 
 use crate::curve_pair::span::SpanRead;
 use geom::{Curve3, CurveKind, OnCarrier, ParamSide, PieceStep};
-use geom_core::bisect::{Budget, Step, bisect, bisect_within};
+use geom_core::bisect::{Budget, Step, bisect_within};
 use geom_core::k_stats::{
     Answer, Answered, Pick, Says, decide, decide_reported, proved, steer, straddle,
 };

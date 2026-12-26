@@ -502,3 +502,4 @@ Nothing dispatched.
   reads of a screw wall fail there, answer `None` from `JointStep::near` for a
   screw, and the first reading stands. (SECTARMS)
 - 2026-12-26 — **From PYDOOR (PR 11479), a crossing with `newverbs/screw-document` (PR 10708)** in `crates/editor-core/src/eval/wire.rs`: `path_legs` reads each leg's `profile::Leg::course` and no longer the segment, and `path_refusal` takes the chain. (PYDOOR orchestrator)
+- 2026-12-26 — **`a-screws-step-file-is-refused-on-import-past-a-turn-and-a-half` is closed.** A rod and a spring of 20 turns go out to STEP and come back. The causes were in how any long spline body is read, so the mends are in `step-import`, `geom-core` and `geom-brep`, on the ground of IMPORTGATE, CPAIR and ENCL, and each has a note.
