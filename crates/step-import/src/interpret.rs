@@ -41,8 +41,9 @@ geom_core::decisions! {
     /// ([`Refusal`]'s `reading`). Its key, `step_import::Reading::<Variant>`,
     /// is what a refusal prints.
     pub enum Reading {
-        /// Whether a built spline carrier's end stands at one of its domain's
-        /// ends, read at the run's band.
+        /// Whether an edge's end stands at an end of its spline carrier's
+        /// domain, read at the run's band on a built carrier and at the
+        /// file's on the printed one.
         AtDomainEnd,
         /// Whether a seamless band's rim circle is coaxial with its surface (its
         /// tilt at its radius, and its centre's distance off the axis): Zero

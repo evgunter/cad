@@ -62,6 +62,37 @@ pub(crate) fn trim_within(
     Ok((t0, t1))
 }
 
+/// **The part of its spline carrier `n` an edge from `p_start` to `p_end`
+/// runs along**, in `n`'s own parameter. STEP states no trim, and an edge
+/// may cover any part of its curve (our own writer states a marched
+/// section whole, past the edge's vertices), so each end is read off its
+/// vertex: the domain's end where the vertex stands there at the file's
+/// band, and otherwise the vertex's foot on the curve.
+///
+/// The whole domain where a vertex has no foot on the curve or the feet
+/// do not run from start to end: the vertices then place no part of it,
+/// and the build, which holds each vertex to the edge's curve, answers.
+pub(crate) fn spline_trim(
+    n: &geom::NurbsCurve3<f64>,
+    (p_start, p_end): (Point3<f64>, Point3<f64>),
+    file: crate::interpret::FileBand,
+) -> (f64, f64) {
+    let (lo, hi) = n.domain();
+    let place = |p: Point3<f64>, end: f64| {
+        if file.read(Reading::AtDomainEnd, n.eval(end).distance(p)) == crate::interpret::Read::Zero
+        {
+            return Some(end);
+        }
+        geom_brep::stopped_foot::foot_on(n.project(p), file.band(), Reading::SplineFoot)
+            .ok()
+            .map(|foot| foot.iterate().t)
+    };
+    match (place(p_start, lo), place(p_end, hi)) {
+        (Some(t0), Some(t1)) if t0 < t1 => (t0, t1),
+        _ => (lo, hi),
+    }
+}
+
 /// The carrier parameters of `p_start` / `p_end` (module docs).
 ///
 /// # Errors
@@ -169,11 +200,9 @@ pub(crate) fn endpoint_params(
             unreachable!("endpoint_params: the STEP import builds no periodic carrier")
         }
         Curve3::Nurbs(payload) => {
-            // Clamped B-splines interpolate their end control points,
-            // so the subset's B-spline edges span the whole knot
-            // domain; the adoption gate pins the vertex positions to
-            // the domain ends within ε (a trimmed B-spline edge would
-            // need parameter inversion — M7-2 vocabulary).
+            // The whole knot domain. An edge whose vertices stand inside
+            // it is trimmed by [`spline_trim`], which takes the file's
+            // band to place them.
             //
             // No finiteness refusal here, unlike the arms above: the
             // domain is knot values, and a knot vector refuses a
