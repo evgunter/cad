@@ -1012,7 +1012,7 @@ impl<'a, T: Real> Partner<'a, T> {
             }
             Surface::Sphere { .. }
             | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Torus { .. } => Some(Self::Curved(s)),
             Surface::Spheroid { .. }
             | Surface::Spindle { .. }

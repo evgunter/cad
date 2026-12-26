@@ -166,21 +166,38 @@ pub(crate) fn axial_radial<T: Real>(
 /// LOWER bound on the distance `√(ρ² + s²)` (Cauchy–Schwarz), which is
 /// all a carrier verdict needs: definitely off stays definitely off.
 pub fn cone_elevation<T: Real>(
+    cone: &geom::Cone<T>,
+    nappe: Option<crate::Nappe>,
+    p: Point3<T>,
+) -> T {
+    let geom::ConeHold::Circle(_) = cone.hold() else {
+        return elevation_from_apex(cone.axis_line(), cone.slope(), nappe, p);
+    };
+    // The same difference from the radius at the point's height, which no
+    // apex is formed for.
+    let (h, w) = axial_radial(p, cone.held_point(), cone.axis());
+    (w.norm() - toward(nappe, cone.radius_at(h))) * cone.slope().cos()
+}
+
+/// `x`, a height above a cone's apex or the signed radius there, taken
+/// toward the nappe asked about: its size where none is.
+fn toward<T: Real>(nappe: Option<crate::Nappe>, x: T) -> T {
+    match nappe {
+        None => x.abs(),
+        Some(nappe) => nappe.turn(x),
+    }
+}
+
+/// [`cone_elevation`] for a reader that holds a cone as the line of its
+/// axis **from its apex** and its slope.
+pub fn elevation_from_apex<T: Real>(
     axis: geom::Line<T>,
     slope: geom::ConeSlope<T>,
     nappe: Option<crate::Nappe>,
     p: Point3<T>,
 ) -> T {
-    let geom::Line {
-        origin: apex,
-        dir: axis,
-    } = axis;
-    let (h, w) = axial_radial(p, apex, axis.get());
-    let s = match nappe {
-        None => h.abs(),
-        Some(nappe) => nappe.turn(h),
-    };
-    cone_offset(w.norm(), s, slope)
+    let (h, w) = axial_radial(p, axis.origin, axis.dir.get());
+    cone_offset(w.norm(), toward(nappe, h), slope)
 }
 
 /// **The gradient of [`cone_elevation`] at a point, unit off the axis**:
@@ -197,23 +214,18 @@ pub fn cone_elevation<T: Real>(
 /// Poison on the axis (`0/0`), including the apex, where no tangent plane
 /// exists.
 pub fn cone_gradient<T: Real>(
-    axis: geom::Line<T>,
-    slope: geom::ConeSlope<T>,
+    cone: &geom::Cone<T>,
     nappe: Option<crate::Nappe>,
     p: Point3<T>,
 ) -> Vec3<T> {
-    let geom::Line {
-        origin: apex,
-        dir: axis,
-    } = axis;
-    let (s_a, c_a) = slope.sin_cos();
-    let (h, w) = axial_radial(p, apex, axis.get());
+    let (s_a, c_a) = cone.slope().sin_cos();
+    let (h, w) = axial_radial(p, cone.held_point(), cone.axis());
     let rise = match nappe {
-        // copysign-mint: asked — the nearer nappe's gradient, the sign of the axial offset h
-        None => s_a.copysign(h),
+        // copysign-mint: asked — the nearer nappe's gradient, the sign Cone::nappe reads off the axial offset h
+        None => s_a.copysign(cone.nappe(h)),
         Some(nappe) => nappe.turn(s_a),
     };
-    w.normalize() * c_a - axis.get() * rise
+    w.normalize() * c_a - cone.axis() * rise
 }
 
 /// The cone residual itself, from a point's distance `rho` from the axis
@@ -297,18 +309,7 @@ pub fn implicit_residual<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
             let (_, w) = axial_radial(p, origin, axis);
             (w.norm_squared() - radius.get().powi(2)) / (two * radius.get())
         }
-        Surface::Cone { frame, slope, .. } => {
-            let apex = frame.origin();
-            cone_elevation(
-                geom::Line {
-                    origin: apex,
-                    dir: frame.axis_unit(),
-                },
-                slope,
-                None,
-                p,
-            )
-        }
+        Surface::Cone(cone) => cone_elevation(&cone, None, p),
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, minor_radius) = s.revolved_radii();
             let (center, axis) = (frame.origin(), frame.axis());
@@ -360,7 +361,7 @@ pub fn implicit_gradient<T: Real>(s: &Surface<T>, p: Point3<T>) -> Vec3<T> {
             let (_, w) = axial_radial(p, origin, axis);
             w / radius.get()
         }
-        Surface::Cone { frame, slope, .. } => cone_gradient(frame.axis_line(), slope, None, p),
+        Surface::Cone(cone) => cone_gradient(&cone, None, p),
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, minor_radius) = s.revolved_radii();
             let (center, axis) = (frame.origin(), frame.axis());
@@ -450,9 +451,9 @@ pub fn min_radius_of_curvature<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
 pub fn one_sheet_radius<T: Real>(surface: &Surface<T>, p: Point3<T>, spread: T) -> T {
     let radius = min_radius_of_curvature(surface, p);
     match *surface {
-        Surface::Cone { frame, slope, .. } => {
-            let (sin, cos) = slope.sin_cos();
-            let nappe = (p - frame.origin()).norm() * (T::from_f64(2.0) * sin * cos);
+        Surface::Cone(cone) => {
+            let (sin, cos) = cone.slope().sin_cos();
+            let nappe = (p - cone.apex()).norm() * (T::from_f64(2.0) * sin * cos);
             (radius - spread).min(nappe)
         }
         _ => radius,
@@ -499,7 +500,7 @@ pub fn min_radius_of_curvature_toward<T: Real>(
     match (s, side) {
         (Surface::Plane { .. }, _)
         | (
-            Surface::Sphere { .. } | Surface::Cylinder { .. } | Surface::Cone { .. },
+            Surface::Sphere { .. } | Surface::Cylinder { .. } | Surface::Cone(_),
             SurfaceSide::Outer,
         ) => T::from_f64(f64::MAX),
         (Surface::Torus { ring, .. }, SurfaceSide::Outer) => {
@@ -521,7 +522,7 @@ pub fn min_radius_of_curvature_toward<T: Real>(
         (
             Surface::Sphere { .. }
             | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Torus { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_),
@@ -559,10 +560,10 @@ pub fn implicit_hessian_form<T: Real>(s: &Surface<T>, p: Point3<T>, d: Vec3<T>) 
         // F = |w|·cos α − |h|·sin α: away from h = 0 the |h| term is
         // linear; ∇²(|w|) = (I − aaᵀ − ŵŵᵀ)/ρ. Poison on the axis
         // (ρ = 0), as the gradient already is.
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
-            let (_, c_a) = slope.sin_cos();
-            let (_, w) = axial_radial(p, apex, axis);
+        Surface::Cone(cone) => {
+            let axis = cone.axis();
+            let (_, c_a) = cone.slope().sin_cos();
+            let (_, w) = axial_radial(p, cone.held_point(), axis);
             let (w_hat, rho) = w.direction_and_length();
             let d_ax = d.dot(axis);
             let d_w = d.dot(w_hat);
@@ -877,13 +878,14 @@ pub(crate) fn conic_form_sup<T: Real>(surface: &Surface<T>, conic: &dyn Conic<T>
                 radius.get(),
             ))
         }
-        Surface::Cone { frame, slope, .. } => {
-            let apex = frame.origin();
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let apex = cone.apex();
             quadric(conic_cone_form(
                 conic,
                 geom::Line {
                     origin: apex,
-                    dir: frame.axis_unit(),
+                    dir: cone.axis_unit(),
                 },
                 slope,
             ))
@@ -1437,10 +1439,10 @@ mod tests {
                 frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
                 radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
-            Surface::Cone {
-                frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-                slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(t_center(), t_axis(), t_uref()),
+                geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
+            )),
             Surface::Sphere {
                 frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
                 radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
@@ -1875,10 +1877,10 @@ mod tests {
 
     #[test]
     fn cone_residual_covers_both_nappes_and_apex() {
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(t_center(), t_axis(), t_uref()),
+            geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
+        ));
         // Mirror nappe (v < 0) is on the locus too.
         let p = cone.eval(1.0, -0.75);
         assert!(implicit_residual(&cone, p).abs() <= 1e-13);
@@ -1949,10 +1951,10 @@ mod conic_tests {
         use geom_core::test_support::RawEnds as _;
         for (slope, height) in [(1e-9, 1e3), (1e9, 1e-6)] {
             let rho = slope * height * (1.0 + 1e-3);
-            let cone = Surface::Cone {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                slope: geom::ConeSlope::fixture(slope),
-            }
+            let cone = Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture(slope),
+            ))
             .fixture_at(geom_core::lift::Embed);
             let at = Point3::new(rho, 0.0, height).map(Interval::from_f64);
             let got = implicit_residual(&cone, at);
@@ -2034,10 +2036,7 @@ mod conic_tests {
         let apex = Point3::new(-0.2, 0.5, -1.0);
         let slope = geom::ConeSlope::fixture_half_angle(0.6);
         let surfaces = [
-            Surface::Cone {
-                frame: frame.with_origin(apex),
-                slope,
-            },
+            Surface::Cone(geom::Cone::at_apex(frame.with_origin(apex), slope)),
             Surface::Sphere {
                 frame,
                 radius: geom::Radius::fixture(0.9, geom_core::Tol::witness()),
@@ -2052,7 +2051,7 @@ mod conic_tests {
                 for j in 0..97 {
                     let t = TAU * f64::from(j) / 97.0 - 1.3;
                     let r = match *s {
-                        Surface::Cone { .. } => conic_cone_residual(
+                        Surface::Cone(_) => conic_cone_residual(
                             conic,
                             geom::Line {
                                 origin: apex,

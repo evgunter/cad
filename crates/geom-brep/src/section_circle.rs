@@ -94,8 +94,9 @@ impl<T: Real> Section<T> {
         };
         match wall {
             Surface::Cylinder { frame, radius } => Some(about(frame, &|_| radius.get())),
-            Surface::Cone { frame, slope } => {
-                Some(about(frame, &|station| station.abs() * slope.get()))
+            Surface::Cone(cone) => {
+                let radius = |station| cone.radius_at(station).abs();
+                Some(about(&cone.held_frame(), &radius))
             }
             Surface::Sphere { frame, radius } => Some(Self {
                 center: frame.origin(),
@@ -307,7 +308,7 @@ impl<T: Real> Bend<T> {
             circle: self.circle(origin + center, UnitVec3::along(along)),
             miss,
             meets: match wall {
-                Surface::Cone { .. } => Meets::Taper,
+                Surface::Cone(_) => Meets::Taper,
                 _ => Meets::Leg,
             },
         })
@@ -457,8 +458,8 @@ pub fn joint_section_circles<T: Real>(a: &Surface<T>, b: &Surface<T>) -> Vec<Pla
         return Vec::new();
     };
     match *other {
-        Surface::Cone { frame, .. } => bend
-            .placed(other, bend.ends(frame.axis()))
+        Surface::Cone(cone) => bend
+            .placed(other, bend.ends(cone.axis()))
             .into_iter()
             .collect(),
         Surface::Sphere { frame, radius } => balls(&bend, frame.origin(), radius.get()).to_vec(),
@@ -654,10 +655,10 @@ mod tests {
     /// apex behind `at` where `half_angle` is positive.
     fn taper(at: Vec3<f64>, axis: Vec3<f64>, half_angle: f64, width: f64) -> Surface<f64> {
         let to_apex = axis.normalize() * (width / half_angle.tan());
-        Surface::Cone {
-            frame: frame(at - to_apex, axis),
-            slope: geom::ConeSlope::fixture_half_angle(half_angle.abs()),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            frame(at - to_apex, axis),
+            geom::ConeSlope::fixture_half_angle(half_angle.abs()),
+        ))
     }
 
     /// **A taper crosses a bend along the section they meet at**, narrowing

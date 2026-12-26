@@ -1120,18 +1120,18 @@ mod tests {
             ),
             (
                 "cone, the apex below",
-                Surface::Cone {
-                    frame: geom::Frame::new(o, z, x),
-                    slope: geom::ConeSlope::fixture(0.5f64),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(o, z, x),
+                    geom::ConeSlope::fixture(0.5f64),
+                )),
                 Point3::new(0.0, 0.5, 1.0),
             ),
             (
                 "cone, the mirror nappe",
-                Surface::Cone {
-                    frame: geom::Frame::new(o, z, x),
-                    slope: geom::ConeSlope::fixture_half_angle(half),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(o, z, x),
+                    geom::ConeSlope::fixture_half_angle(half),
+                )),
                 Point3::new(0.5, 0.0, -1.0),
             ),
             (
@@ -1229,10 +1229,10 @@ mod tests {
             ),
             (
                 "cone, the mirror nappe",
-                Surface::Cone {
-                    frame: geom::Frame::new(o, z, x),
-                    slope: geom::ConeSlope::fixture(i(0.5)),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(o, z, x),
+                    geom::ConeSlope::fixture(i(0.5)),
+                )),
                 Point3::new(i(0.5), i(0.0), i(-1.0)),
             ),
         ];

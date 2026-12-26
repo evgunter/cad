@@ -1300,10 +1300,10 @@ mod tests {
         let (sin, cos) = half.sin_cos();
         let axis = Vec3::new(0.0, 0.6, 0.8);
         let apex = Point3::new(1.0, 2.0, 3.0);
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(apex, axis, Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(half),
-        };
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(apex, axis, Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(half),
+        ));
         // Slants from the apex, signed by nappe: the rims, and the circle.
         for (rims, s) in [((1.0, 4.0), 1.5), ((-4.0, -1.0), -1.5), ((0.0, 4.0), 1.5)] {
             let at = apex + axis * (s * cos) + Vec3::unit_x() * (s.abs() * sin);

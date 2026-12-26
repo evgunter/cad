@@ -308,9 +308,7 @@ fn closed_form_lies<T: Decide>(
         // circular edges there at the kernel limit that this constant
         // reads Lies (`topo`'s `boxes` rows, `sweep`'s
         // `SessionBoxRead::Reach`, red without this arm).
-        geom::Surface::Sphere { .. }
-        | geom::Surface::Cylinder { .. }
-        | geom::Surface::Cone { .. } => {
+        geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone(_) => {
             let (first, cone) = match pose::quadric_harmonics(span, &conic, surface)? {
                 pose::QuadricHarmonics::First(first) => (first, None),
                 pose::QuadricHarmonics::Lane { h, cone } => {

@@ -22,19 +22,19 @@ fn band() -> Band {
 
 fn cone(apex: [f64; 3], axis: [f64; 3], half_angle: f64) -> geom::Surface<f64> {
     let axis = Vec3::from_array(axis).normalize();
-    geom::Surface::Cone {
-        frame: geom::Frame::new(Point3::from_array(apex), axis, axis.orthonormal_basis().0),
-        slope: geom::ConeSlope::fixture_half_angle(half_angle),
-    }
+    geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::from_array(apex), axis, axis.orthonormal_basis().0),
+        geom::ConeSlope::fixture_half_angle(half_angle),
+    ))
 }
 
 /// `(apex, axis, slope)` of a cone surface.
 fn parts(s: &geom::Surface<f64>) -> (Point3<f64>, Vec3<f64>, geom::ConeSlope<f64>) {
-    let geom::Surface::Cone { frame, slope, .. } = *s else {
+    let geom::Surface::Cone(cone) = *s else {
         unreachable!("the rows build cones")
     };
-    let (apex, axis) = (frame.origin(), frame.axis());
-    (apex, axis, slope)
+    let (apex, axis) = (cone.apex(), cone.axis());
+    (apex, axis, cone.slope())
 }
 
 /// The cone's quadric form at `p`, from `p`: positive outside both
@@ -710,15 +710,16 @@ fn a_crossing_beside_the_apex_is_never_the_apex_double_root() {
             Vec3::from_array(u),
         )
     };
-    let cone_at =
-        |apex: [f64; 3], axis: [f64; 3], half_angle: f64, u_ref: [f64; 3]| geom::Surface::Cone {
-            frame: geom::Frame::new(
+    let cone_at = |apex: [f64; 3], axis: [f64; 3], half_angle: f64, u_ref: [f64; 3]| {
+        geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::from_array(apex),
                 Vec3::from_array(axis),
                 Vec3::from_array(u_ref),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(half_angle),
-        };
+            geom::ConeSlope::fixture_half_angle(half_angle),
+        ))
+    };
     let cases = [
         (
             1e-6,
@@ -936,8 +937,8 @@ fn the_nightly_1115_ellipse_in_contract_is_refused_on_its_root_slack() {
             "θ = {t}: the twin is {miss:e} from the printed record"
         );
     }
-    let s = geom::Surface::Cone {
-        frame: geom::Frame::new(
+    let s = geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::from_array([-0.5248723522085268, -0.2602737120283434, 0.5026482288829277]),
             Vec3::from_array([
                 0.16386811977525384,
@@ -946,8 +947,8 @@ fn the_nightly_1115_ellipse_in_contract_is_refused_on_its_root_slack() {
             ]),
             Vec3::from_array([0.9854212451578827, 0.17013221209250257, 0.0]),
         ),
-        slope: geom::ConeSlope::fixture_half_angle(1.1109037283720684),
-    };
+        geom::ConeSlope::fixture_half_angle(1.1109037283720684),
+    ));
     let (t0, t1) = (5.709087228385727, 10.08162235503239);
     let band = Band::new(1e-6, 1e-5).unwrap();
     let found = conic_quadric_roots(&e, t0, t1, &s, band);

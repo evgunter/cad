@@ -4092,8 +4092,8 @@ pub fn cone_torus_ssi(
         expected: "a cone and a torus in ℝ³ on their implicit pair",
     };
     let (cone, torus) = match (a, b) {
-        (Surface::Cone { .. }, Surface::Torus { .. }) => (a, b),
-        (Surface::Torus { .. }, Surface::Cone { .. }) => (b, a),
+        (Surface::Cone(_), Surface::Torus { .. }) => (a, b),
+        (Surface::Torus { .. }, Surface::Cone(_)) => (b, a),
         _ => return Err(wrong()),
     };
     checked([("cone", cone), ("torus", torus)], domain)?;
@@ -7057,10 +7057,10 @@ mod crossing_cube_tests {
     #[test]
     fn a_crossings_cube_is_about_its_zero() {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+        ));
         let rod = |origin: Point3<f64>, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(origin, Vec3::unit_x(), Vec3::unit_y()),
             radius: geom::Radius::fixture(r, geom_core::Tol::witness()),

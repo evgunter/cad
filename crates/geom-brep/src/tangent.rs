@@ -405,7 +405,7 @@ pub fn tangent_certificate_lane<T: Real>(
     // A spindle sheet is left out: no door mints a tangent edge on one,
     // its pair sections being `intersect::route`'s no-lane row.
     let round =
-        |s: &Surface<T>| straight(s) || matches!(s, Surface::Torus { .. } | Surface::Cone { .. });
+        |s: &Surface<T>| straight(s) || matches!(s, Surface::Torus { .. } | Surface::Cone(_));
     match carrier {
         Curve3::Line(_) => straight(s1) && straight(s2),
         Curve3::Circle(..) => round(s1) && round(s2),
@@ -483,7 +483,7 @@ pub(crate) fn tangent_step_bounds<T: Real>(
             // No closed second-fundamental-form bound for a spline
             // stand-in, so no tangent span bound — `Approx` declines
             // with the rest, and the caller keeps its own door.
-            Surface::Cone { .. }
+            Surface::Cone(_)
             | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. }
@@ -606,9 +606,9 @@ fn circle_span_bounds<T: Real>(
             // carrier's least distance from the axis,
             // `√(g₀ − A₁ − A₂)` for `g = |w|²`'s harmonic amplitudes,
             // `R_c` on a coaxial carrier.
-            Surface::Cone { frame, .. } => {
-                let (apex, a) = (frame.origin(), frame.axis_unit());
-                let e = perp(center - apex, a);
+            Surface::Cone(cone) => {
+                let (on_axis, a) = (cone.held_point(), cone.axis_unit());
+                let e = perp(center - on_axis, a);
                 let up = perp(u, a);
                 let vp = perp(v, a);
                 let g1 = two * rc * amp(e.dot(up), e.dot(vp));
@@ -617,7 +617,7 @@ fn circle_span_bounds<T: Real>(
                 let g0 =
                     e.norm_squared() + rc.powi(2) * (up.norm_squared() + vp.norm_squared()) / two;
                 let g_lo = (g0 - g1 - g2).max(T::zero()).sqrt();
-                let dev = dev_rot(a, apex, false);
+                let dev = dev_rot(a, on_axis, false);
                 Some((eight * dev / g_lo.powi(2), Some(dev)))
             }
             // No closed form for the spline stand-in or the description

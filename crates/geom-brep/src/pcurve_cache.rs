@@ -5364,7 +5364,7 @@ mod limb2_memo {
         match surface {
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Sphere { .. }
             | Surface::Spheroid { .. }
             | Surface::Torus { .. } => {}
@@ -5887,7 +5887,7 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
                 Surface::Approx(a) => a.fit(),
                 Surface::Plane { .. }
                 | Surface::Cylinder { .. }
-                | Surface::Cone { .. }
+                | Surface::Cone(_)
                 | Surface::Sphere { .. }
                 | Surface::Spheroid { .. }
                 | Surface::Torus { .. }
@@ -7953,9 +7953,9 @@ fn chart_image_harmonic<T: Real>(pcurve: &Pcurve<T>, surface: &Surface<T>) -> Op
         // The M6-3 completion (walk row 4): the cone/sphere/torus
         // closed-form tables. Every arm below is the SNAPPED image —
         // affine angular channels with winding-valued slopes.
-        Surface::Cone { frame, slope } => {
-            let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-            let (s_ha, c_ha) = slope.sin_cos();
+        Surface::Cone(cone) => {
+            let (axis, u_ref) = (cone.axis(), cone.u_ref());
+            let (s_ha, c_ha) = cone.slope().sin_cos();
             let cv = axis.cross(u_ref);
             let (sa, ca) = p0.x.sin_cos();
             let rad = u_ref * ca + cv * sa;
@@ -7967,20 +7967,20 @@ fn chart_image_harmonic<T: Real>(pcurve: &Pcurve<T>, surface: &Surface<T>) -> Op
                 0 => {
                     let d = axis * c_ha + rad * s_ha;
                     Some(Harmonic3 {
-                        c: apex + d * p0.y,
+                        c: cone.ruling_base(rad) + d * p0.y,
                         a: d * pa.y,
                         b: d * pb.y,
                         l: d * pl.y,
                     })
                 }
                 // Moving azimuth: the rim-circle class at constant
-                // slant v₀ — radius v₀·sin α about the axis point at
-                // height v₀·cos α.
+                // slant v₀ — the cone's radius there, about the axis point
+                // at height v₀·cos α.
                 winding => {
                     let tang = u_ref * (T::zero() - sa) + cv * ca;
-                    let rho = p0.y * s_ha;
+                    let rho = cone.radius_along(p0.y);
                     Some(Harmonic3 {
-                        c: apex + axis * (p0.y * c_ha),
+                        c: cone.held_point() + axis * (p0.y * c_ha),
                         a: rad * rho,
                         b: tang * (rho * angle_rate::<T>(winding)),
                         l: Vec3::zero(),
@@ -8090,7 +8090,7 @@ fn azimuth_lever<T: Real>(surface: &Surface<T>, v_sup: T) -> T {
             let (major_radius, minor_radius) = surface.revolved_radii();
             major_radius + minor_radius
         }
-        Surface::Cone { slope, .. } => v_sup * slope.sin(),
+        Surface::Cone(cone) => cone.radius_along(v_sup),
         // Non-periodic charts have no azimuth, so there is no lever to
         // answer — not even 1. Every caller asks on a periodic chart
         // only: `chart_sup_arms_at` on the cone arm, and the harmonic lane's
@@ -8135,7 +8135,12 @@ pub fn azimuth_lever_inf<T: Real>(surface: &Surface<T>, v_lo: T, v_hi: T) -> Inf
             let (major_radius, minor_radius) = sheet.radii();
             major_radius + minor_radius * v_lo.abs().max(v_hi.abs()).min(T::pi()).cos()
         }
-        Surface::Cone { slope, .. } => v_lo.max(T::zero() - v_hi).max(T::zero()) * slope.sin(),
+        Surface::Cone(cone) => match cone.hold() {
+            geom::ConeHold::Apex => v_lo.max(T::zero() - v_hi).max(T::zero()) * cone.slope().sin(),
+            geom::ConeHold::Circle(_) => cone
+                .radius_along(v_lo)
+                .max(T::zero() - cone.radius_along(v_hi)),
+        },
         Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => unreachable!(
             "azimuth_lever_inf: a {} chart has no azimuth, and every caller asks on a \
              periodic chart only",
@@ -8818,7 +8823,7 @@ fn chart_in_frame<T: Real>(surface: &Surface<T>, frame: geom::Frame<T>) -> Surfa
     match *surface {
         Surface::Plane { .. } => Surface::Plane { frame },
         Surface::Cylinder { radius, .. } => Surface::Cylinder { frame, radius },
-        Surface::Cone { slope, .. } => Surface::Cone { frame, slope },
+        Surface::Cone(cone) => Surface::Cone(cone.placed(frame)),
         Surface::Sphere { radius, .. } => Surface::Sphere { frame, radius },
         Surface::Spheroid { radii, .. } => Surface::Spheroid { frame, radii },
         Surface::Torus { ring, .. } => Surface::Torus { frame, ring },
@@ -9171,15 +9176,8 @@ fn incidence<T: Decide>(
                 }
             }
         }
-        (
-            &Surface::Cone {
-                frame: cone_frame,
-                slope,
-                ..
-            },
-            Derivation::ConeRuling { .. } | Derivation::ConeRim { .. },
-        ) => {
-            let (apex, axis) = (cone_frame.origin(), cone_frame.axis());
+        (&Surface::Cone(cone), Derivation::ConeRuling { .. } | Derivation::ConeRim { .. }) => {
+            let (apex, axis, slope) = (cone.apex(), cone.axis(), cone.slope());
             let (s_ha, c_ha) = slope.sin_cos();
             let radial = |v: Vec3<T>| v - axis * v.dot(axis);
             let w = c - apex;
@@ -9936,12 +9934,12 @@ fn run_focal_section_checks<T: Decide>(
         )
     };
     let tube = match (surface, carrier) {
-        (Surface::Cone { .. }, Curve3::Ellipse(..)) => None,
+        (Surface::Cone(_), Curve3::Ellipse(..)) => None,
         (Surface::Torus { ring, .. }, Curve3::Circle(..)) => {
             let minor_radius = ring.minor_radius();
             Some(minor_radius)
         }
-        (Surface::Cone { .. } | Surface::Torus { .. }, _) => {
+        (Surface::Cone(_) | Surface::Torus { .. }, _) => {
             return Err(mismatch(
                 "a focal-section image is a cone's ellipse or a torus's circle, and the \
                  carrier is neither on this chart",
@@ -10088,10 +10086,8 @@ fn focal_section_envelope<T: Real>(
     let reach = span.0.abs().max(span.1.abs());
     let one = T::one();
     let (axis, u_ref) = match *surface {
-        Surface::Cone { frame, .. } | Surface::Torus { frame, .. } => {
-            let (axis, u_ref) = (frame.axis(), frame.u_ref());
-            (axis, u_ref)
-        }
+        Surface::Cone(cone) => (cone.axis(), cone.u_ref()),
+        Surface::Torus { frame, .. } => (frame.axis(), frame.u_ref()),
         _ => unreachable!("focal_section_envelope: check 1 admits cone and torus charts only"),
     };
     let FocalImage {
@@ -10109,18 +10105,18 @@ fn focal_section_envelope<T: Real>(
     let sense_drift = |lever: T| lever * (sense.abs() - one).abs() * (e_max + T::pi() + one);
     match *surface {
         // A cone section reads about its vertex.
-        Surface::Cone { frame, slope, .. } => {
+        Surface::Cone(cone) => {
             let Channel::Along(slant) = second else {
                 unreachable!(
                     "focal_section_envelope: focal_section_identity refuses a cone's slant \
                      that is not its height"
                 )
             };
-            let (sin_a, cos_a) = slope.sin_cos();
+            let (sin_a, cos_a) = cone.slope().sin_cos();
             let lever = |a_len: T| (sin_a * v_sup).max(a_len.abs());
             focal_cone_vertex_envelope(
                 (curve, slant),
-                (frame.origin(), axis, (sin_a, cos_a)),
+                (cone.apex(), axis, (sin_a, cos_a)),
                 (d0, d1, t0),
                 beta,
                 span,
@@ -10778,7 +10774,7 @@ pub fn chart_stretch_sup<T: SpanLocate>(
     match *surface {
         // The cone's azimuth arm is the caller's to supply; its `v`
         // channel is answered by [`chart_stretch_sup_v`].
-        Surface::Cone { .. } => Err(NoChartSup::ConeAzimuthGrowsWithV),
+        Surface::Cone(_) => Err(NoChartSup::ConeAzimuthGrowsWithV),
         Surface::Cylinder { .. } => Ok((azimuth(), SupSpeed::new(T::one()))),
         // The sphere/torus second parameter IS an angle (M6-3): its
         // arm is the polar / meridional radius.
@@ -11168,7 +11164,7 @@ pub fn chart_stretch_inf<T: SpanLocate>(surface: &Surface<T>) -> ChartStretchInf
         // an all-zero reading is the refusing answer, never a claim.
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::Spheroid { .. }
         | Surface::Torus { .. }
@@ -13387,7 +13383,8 @@ fn farthest_at<T: Real>(
     at: impl Fn(T) -> Point3<T>,
 ) -> (T, T) {
     let (anchor, size) = match *surface {
-        Surface::Plane { frame, .. } | Surface::Cone { frame, .. } => (frame.origin(), T::zero()),
+        Surface::Plane { frame, .. } => (frame.origin(), T::zero()),
+        Surface::Cone(cone) => (cone.held_point(), cone.hold().grown(T::zero())),
         Surface::Cylinder { frame, radius, .. } | Surface::Sphere { frame, radius, .. } => {
             (frame.origin(), radius.get())
         }
@@ -14071,7 +14068,7 @@ impl RevolvedTube {
             Surface::Spindle { .. } => Some(Self::Sheet),
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Sphere { .. }
             | Surface::Spheroid { .. }
             | Surface::Nurbs(_)
@@ -14305,15 +14302,9 @@ fn derive_class_zero<T: Decide>(
         // Derivations are structure selection; the full residual
         // certification follows every derivation and is what makes a
         // wrong pick fail loudly.
-        Surface::Cone {
-            frame: carrier_frame,
-            slope,
-        } => {
-            let (apex, axis, u_ref) = (
-                carrier_frame.origin(),
-                carrier_frame.axis(),
-                carrier_frame.u_ref(),
-            );
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
             let shown = incidence::incident_as(carrier, surface, place, band)?;
             let (s_ha, c_ha) = slope.sin_cos();
             let cv = axis.cross(u_ref);
@@ -15989,19 +15980,7 @@ const INCIDENCE_SAMPLES: u32 = 64;
 fn chart_distance<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
     match *surface {
         Surface::Sphere { frame, radius, .. } => wall_gap(radius.get(), p - frame.origin()),
-        Surface::Cone { frame, slope, .. } => {
-            let apex = frame.origin();
-            crate::implicit::cone_elevation(
-                geom::Line {
-                    origin: apex,
-                    dir: frame.axis_unit(),
-                },
-                slope,
-                None,
-                p,
-            )
-            .abs()
-        }
+        Surface::Cone(cone) => crate::implicit::cone_elevation(&cone, None, p).abs(),
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, minor_radius) = surface.revolved_radii();
             let (center, axis) = (frame.origin(), frame.axis());
@@ -16640,7 +16619,7 @@ mod incidence {
         // The chart's incidence row per surface, spelled where the census
         // reads it.
         let (name, off_why) = match (carrier, surface) {
-            (Curve3::Circle(..) | Curve3::Ellipse(..), Surface::Cone { .. }) => {
+            (Curve3::Circle(..) | Curve3::Ellipse(..), Surface::Cone(_)) => {
                 let turn = if place.edge_only {
                     place.span
                 } else {
@@ -16997,7 +16976,7 @@ fn spiric_chart_pcurve<T: Decide>(
             )?;
             Ok(spiric(wall(u0)))
         }
-        Surface::Cylinder { .. } | Surface::Cone { .. } | Surface::Sphere { .. } => {
+        Surface::Cylinder { .. } | Surface::Cone(_) | Surface::Sphere { .. } => {
             let verdict = spiric_off_own_chart(
                 "a spiric oval is an irreducible quartic, and every planar curve on a \
                  cylinder, cone or sphere is a conic",
@@ -17040,7 +17019,7 @@ fn cone_conic_incidence<T: Decide>(
     slack: T,
     band: Band,
 ) -> Result<(), PcurveCertifyError> {
-    let (Some(conic), &Surface::Cone { frame, .. }) = (carrier.conic(), surface) else {
+    let (Some(conic), &Surface::Cone(cone)) = (carrier.conic(), surface) else {
         unreachable!("cone_conic_incidence: the cone arm reads a conic carrier")
     };
     // The conic's height above the apex, read from the point it stores:
@@ -17051,10 +17030,7 @@ fn cone_conic_incidence<T: Decide>(
     // `lo = c − amp ≥ −c − amp = −hi`; `c < 0`: the mirror), so the
     // sliver reads the same magnitude as the centre's form, posed about
     // the stored point.
-    let (lo, hi) = conic
-        .position()
-        .height(frame.origin(), frame.axis())
-        .extremes();
+    let (lo, hi) = conic.position().height(cone.apex(), cone.axis()).extremes();
     let z_min = lo.max(T::zero() - hi);
     // A pose reading: in the sliver the conic is not shown away from the
     // apex's height, the pose the in-band Zero below names, so it ends in
@@ -18512,10 +18488,10 @@ mod tests {
         // derives its closed form (azimuth `α + β·t`, slant constant
         // v₀ = h / cos α).
         let ha = 0.5_f64;
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(ha),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(ha),
+        ));
         let h = 2.0_f64;
         let rim = Curve3::circle(
             Point3::new(0.0, 0.0, h),
@@ -18566,10 +18542,10 @@ mod tests {
     #[test]
     fn an_apex_plane_line_on_a_sub_band_span_is_not_called_off_its_face() {
         fn read<T: Decide>(at: impl Fn(f64) -> T) -> PcurveCertifyError {
-            let cone = Surface::Cone {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                slope: geom::ConeSlope::fixture_half_angle(0.5),
-            }
+            let cone = Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(0.5),
+            ))
             .fixture_at(geom_core::lift::Stated(&at));
             let line = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x())
                 .fixture_at(geom_core::lift::Stated(&at));
@@ -18608,10 +18584,10 @@ mod tests {
     /// are argued at their sites in `chart_pcurve`.
     #[test]
     fn uncovered_and_off_chart_carriers_refuse_apart() {
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
@@ -18997,10 +18973,10 @@ mod tests {
     /// nappes) are swept.
     #[test]
     fn the_cone_azimuth_lever_dominates_the_local_lever_over_the_box() {
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture(0.5_f64),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture(0.5_f64),
+        ));
         let boxed = ChartWindow {
             u_min: 0.0,
             u_max: FRAC_PI_2,
@@ -19473,14 +19449,14 @@ mod cone_azimuth_sup {
     fn cone() -> (Surface<f64>, f64) {
         let half_angle = core::f64::consts::FRAC_PI_6;
         (
-            Surface::Cone {
-                frame: geom::Frame::new(
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
                     Point3::new(0.0, 0.0, 0.0),
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                slope: geom::ConeSlope::fixture_half_angle(half_angle),
-            },
+                geom::ConeSlope::fixture_half_angle(half_angle),
+            )),
             half_angle,
         )
     }
@@ -19947,10 +19923,10 @@ mod off_chart_class_rows {
     /// The right circular cone of half-angle `alpha` about `+z`, apex at
     /// the origin.
     fn cone(alpha: f64) -> Surface<f64> {
-        Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ))
     }
 
     /// **A carrier off the chart never reaches a class reading's "not yet"**
@@ -20641,10 +20617,10 @@ mod limb2_memo_rows {
     fn a_faces_and_a_carriers_reading_of_a_cone_are_two_rounds() {
         use super::Limb2Locus;
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(0.5_f64),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.5_f64),
+        ));
         let on = |z: f64| Point3::new(z * 0.5_f64.tan() + 1e-3, 0.0, z);
         let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
         let ruling = Curve3::Nurbs(std::sync::Arc::new(
@@ -20932,10 +20908,10 @@ mod limb2_memo_rows {
             ("cylinder", Surface::Cylinder { frame, radius }),
             (
                 "cone of the cylinder's numbers",
-                Surface::Cone {
+                Surface::Cone(geom::Cone::at_apex(
                     frame,
-                    slope: geom::ConeSlope::fixture_half_angle(0.5),
-                },
+                    geom::ConeSlope::fixture_half_angle(0.5),
+                )),
             ),
             ("sphere", Surface::Sphere { frame, radius }),
             (

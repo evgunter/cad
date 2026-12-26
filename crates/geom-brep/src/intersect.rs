@@ -2691,10 +2691,10 @@ pub fn plane_cone_apex_extrema<T: Real>(
     cone: &Surface<T>,
     normal: Vec3<T>,
 ) -> Option<[Vec3<T>; 2]> {
-    let &Surface::Cone { slope, .. } = cone else {
+    let &Surface::Cone(cone) = cone else {
         return None;
     };
-    let fan = ApexFan::of(&cone.frame()?, slope);
+    let fan = ApexFan::of(&cone.held_frame(), cone.slope());
     let phi = fan.azimuth(normal);
     Some([fan.ruling(phi).get(), fan.ruling(phi + T::pi()).get()])
 }
@@ -2717,14 +2717,10 @@ pub fn cone_plane_apex_extrema<T: Real>(
     cone: &Surface<T>,
     normal: Vec3<T>,
 ) -> Option<[Vec3<T>; 2]> {
-    let &Surface::Cone {
-        frame: carrier_frame,
-        ..
-    } = cone
-    else {
+    let &Surface::Cone(cone) = cone else {
         return None;
     };
-    let axis = carrier_frame.axis();
+    let axis = cone.axis();
     let n = normal.normalize();
     let p = (axis - n * axis.dot(n)).normalize();
     Some([p, -p])
@@ -3047,20 +3043,12 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
         });
     };
     let n = site.normal();
-    let (
-        &Surface::Cone {
-            frame: carrier_frame,
-            slope,
-            ..
-        },
-        Some(frame),
-    ) = (cone, cone.frame())
-    else {
+    let &Surface::Cone(cone) = cone else {
         return Err(SectionError::WrongLane {
             expected: "plane×cone",
         });
     };
-    let apex = carrier_frame.origin();
+    let (frame, slope, apex) = (cone.held_frame(), cone.slope(), cone.apex());
     let (a, cone_u) = (frame.axis(), frame.u_ref());
 
     let extent = reach.lever_from(apex);
@@ -3240,7 +3228,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
         Some(square) => Ok((
             PlaneConeSection::AxisNormalCircle(resting_on(
                 &Curve3::Circle(geom::Circle::new(
-                    carrier_frame.with_origin(apex + a * t),
+                    frame.with_origin(apex + a * t),
                     section_size(rim_r, "axis-normal circle's radius")?,
                 )),
                 square,
@@ -3975,14 +3963,13 @@ pub fn cone_sphere_section<T: Decide>(
     band: Band,
 ) -> Result<ConeSphereSection<T>, SectionError> {
     let (
-        &Surface::Cone { slope, .. },
-        Some(frame),
+        &Surface::Cone(cone),
         &Surface::Sphere {
             frame: sphere_frame,
             radius,
             ..
         },
-    ) = (cone, cone.frame(), sphere)
+    ) = (cone, sphere)
     else {
         return Err(SectionError::WrongLane {
             expected: "cone×sphere (cone first)",
@@ -3990,7 +3977,7 @@ pub fn cone_sphere_section<T: Decide>(
     };
     let center = sphere_frame.origin();
     coaxial_cone_sphere(
-        (frame, slope),
+        (cone.apex_frame(), cone.slope()),
         (center, radius.get()),
         lever.into().below(),
         band,
@@ -4033,21 +4020,20 @@ pub(crate) fn cone_sphere_section_read<T: Decide>(
     band: Band,
 ) -> Result<(ConeSphereSection<T>, CoaxialConeRows), SectionError> {
     let (
-        &Surface::Cone { slope, .. },
-        Some(frame),
+        &Surface::Cone(cone),
         &Surface::Sphere {
             frame: sphere_frame,
             radius,
             ..
         },
-    ) = (cone, cone.frame(), sphere)
+    ) = (cone, sphere)
     else {
         return Err(SectionError::WrongLane {
             expected: "cone×sphere (cone first)",
         });
     };
     coaxial_cone_sphere(
-        (frame, slope),
+        (cone.apex_frame(), cone.slope()),
         (sphere_frame.origin(), radius.get()),
         lever.into().below(),
         band,
@@ -4190,14 +4176,13 @@ pub fn cone_torus_section<T: Decide>(
     band: Band,
 ) -> Result<ConeTorusSection<T>, SectionError> {
     let (
-        &Surface::Cone { slope, .. },
-        Some(frame),
+        &Surface::Cone(cone),
         &Surface::Torus {
             frame: torus_frame,
             ring,
             ..
         },
-    ) = (cone, cone.frame(), torus)
+    ) = (cone, torus)
     else {
         return Err(SectionError::WrongLane {
             expected: "cone×torus (cone first)",
@@ -4205,7 +4190,7 @@ pub fn cone_torus_section<T: Decide>(
     };
     let (center, axis) = (torus_frame.origin(), torus_frame.axis());
     coaxial_cone_torus(
-        (frame, slope),
+        (cone.apex_frame(), cone.slope()),
         (center, axis, ring),
         lever.into().below(),
         &BOTH_NAPPES,
@@ -4234,21 +4219,20 @@ pub(crate) fn cone_torus_section_read<T: Decide>(
     band: Band,
 ) -> Result<(ConeTorusSection<T>, CoaxialConeRows), SectionError> {
     let (
-        &Surface::Cone { slope, .. },
-        Some(frame),
+        &Surface::Cone(cone),
         &Surface::Torus {
             frame: torus_frame,
             ring,
             ..
         },
-    ) = (cone, cone.frame(), torus)
+    ) = (cone, torus)
     else {
         return Err(SectionError::WrongLane {
             expected: "cone×torus (cone first)",
         });
     };
     coaxial_cone_torus(
-        (frame, slope),
+        (cone.apex_frame(), cone.slope()),
         (torus_frame.origin(), torus_frame.axis(), ring),
         lever.into().below(),
         nappes,
@@ -4461,19 +4445,11 @@ pub fn cone_cylinder_section<T: Decide>(
     let wrong = || SectionError::WrongLane {
         expected: "cone×cylinder (cone first)",
     };
-    let (
-        &Surface::Cone {
-            frame: carrier_frame,
-            slope,
-            ..
-        },
-        Some(frame),
-    ) = (cone, cone.frame())
-    else {
+    let &Surface::Cone(cone) = cone else {
         return Err(wrong());
     };
-    let apex = carrier_frame.origin();
-    let a = frame.axis();
+    let (slope, apex) = (cone.slope(), cone.apex());
+    let a = cone.axis();
     let &Surface::Cylinder {
         frame,
         radius: big_r,
@@ -4576,7 +4552,7 @@ pub fn cone_cylinder_section<T: Decide>(
                 .into_iter()
                 .map(|s| {
                     let circle = Curve3::Circle(geom::Circle::new(
-                        carrier_frame.with_origin(apex + a * s),
+                        cone.held_frame().with_origin(apex + a * s),
                         big_r.size(),
                     ));
                     resting_on(&circle, parallel.margin.jointly(coaxial))
@@ -4604,14 +4580,14 @@ mod apex_fan_rows {
         } else {
             Vec3::new(0.0, 1.0, 0.0)
         };
-        Surface::Cone {
-            frame: geom::Frame::new(
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 axis,
                 (u - axis * u.dot(axis)).normalize(),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(half),
-        }
+            geom::ConeSlope::fixture_half_angle(half),
+        ))
     }
 
     /// **A plane's directions read the cone's axis greatest along its part

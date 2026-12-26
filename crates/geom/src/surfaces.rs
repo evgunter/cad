@@ -519,6 +519,15 @@ impl<T: Real> Surface<T> {
         }
     }
 
+    /// The cone, on a cone.
+    #[must_use]
+    pub fn cone(&self) -> Option<&Cone<T>> {
+        match self {
+            Self::Cone(cone) => Some(cone),
+            _ => None,
+        }
+    }
+
     /// **A surface of revolution's axis, as a line**: from a cylinder's
     /// axis point, a cone's held point, or a sphere's, a spheroid's, a torus's
     /// or a spindle's centre, along its stored axis as stored ([`Frame::axis_line`] of

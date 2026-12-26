@@ -334,14 +334,14 @@ mod closed_form_and_walk {
     }
 
     fn cone() -> Surface<f64> {
-        Surface::Cone {
-            frame: geom::Frame::new(
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-        }
+            geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+        ))
     }
 
     fn parallel(z: f64) -> Curve3<f64> {

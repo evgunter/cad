@@ -497,7 +497,7 @@ pub(crate) fn wall_row<T: Real>(
             (
                 Surface::Plane { .. }
                 | Surface::Cylinder { .. }
-                | Surface::Cone { .. }
+                | Surface::Cone(_)
                 | Surface::Sphere { .. }
                 | Surface::Torus { .. },
                 Pcurve::Harmonic { .. },

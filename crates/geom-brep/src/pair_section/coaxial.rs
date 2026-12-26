@@ -304,16 +304,16 @@ fn cone_sphere_touches<T: Decide>(
         Surface::Sphere { frame, radius } => Some((frame.origin(), radius.get())),
         _ => None,
     };
-    let (Some(axis), Some((center, radius))) = (cone.axis_line(), round) else {
+    let (Some(apex), Some((center, radius))) = (cone.cone().map(geom::Cone::apex), round) else {
         return Ok(CoaxialTouches::none());
     };
-    let below = side_ball(sphere).twice_lever_from(axis.origin);
+    let below = side_ball(sphere).twice_lever_from(apex);
     let (section, rows) = cone_sphere_section_read(cone, sphere, below, band)?;
     let ConeSphereSection::TangentCircle(circle) = section else {
         return Ok(CoaxialTouches::none());
     };
     let meet_elsewhere = nappes == Nappes::Both && {
-        let to_apex = center.distance(axis.origin);
+        let to_apex = center.distance(apex);
         let reached = decide_reported(
             SectionPoseRead::ConeSphereReach,
             Margin::of(radius - to_apex),
@@ -383,13 +383,13 @@ impl<T: Decide> Meridian<T> {
         let straight = |s: &Surface<T>| match s {
             Surface::Cylinder { radius, .. } => Some(Straight::Wall(radius.get())),
             Surface::Plane { .. } => Some(Straight::Level),
-            Surface::Cone { frame, slope } => {
-                let (sin, cos) = slope.sin_cos();
+            Surface::Cone(cone) => {
+                let (sin, cos) = cone.slope().sin_cos();
                 // The ray that opens along the cone's own axis, which may
                 // run against the pair's.
-                let cos = axis.dir.get().dot(frame.axis()).select_le_zero(-cos, cos);
+                let cos = axis.dir.get().dot(cone.axis()).select_le_zero(-cos, cos);
                 Some(Straight::Rays {
-                    apex: height(frame.origin()),
+                    apex: height(cone.apex()),
                     sin,
                     cos,
                 })

@@ -3596,12 +3596,15 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
                 .try_lifted(&geom_core::lift::CertifiedPoint)
                 .ok_or_else(inexact)?,
         },
-        Surface::Cone { slope, .. } => Surface::Cone {
-            frame: mid,
-            slope: slope
-                .try_lifted(&geom_core::lift::CertifiedPoint)
-                .ok_or_else(inexact)?,
-        },
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            Surface::Cone(geom::Cone::at_apex(
+                mid,
+                slope
+                    .try_lifted(&geom_core::lift::CertifiedPoint)
+                    .ok_or_else(inexact)?,
+            ))
+        }
         Surface::Sphere { radius, .. } => Surface::Sphere {
             frame: mid,
             radius: radius
@@ -5322,7 +5325,7 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
     let crossings = [s1, s2].iter().all(|s| super::crossing::has_form(*s))
         && [s1, s2]
             .iter()
-            .any(|s| matches!(s, Surface::Cone { .. } | Surface::Torus { .. }));
+            .any(|s| matches!(s, Surface::Cone(_) | Surface::Torus { .. }));
     let crossing = |cube: Box3| super::crossing::tangency_in(s1, s2, cube, band);
     core::array::from_fn(|k| {
         let Some((link, end)) = base.end(k) else {
@@ -8201,14 +8204,14 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         };
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         let carrier = NurbsCurve3::new(
             KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
             vec![Point3::new(0.1, 0.0, 0.1), Point3::new(0.0, 0.0, 0.0)],
@@ -9596,10 +9599,10 @@ mod one_reader_rows {
     fn a_search_reads_a_cone_as_the_double_cone() {
         let band = Band::new(1e-6, 1e-5).unwrap();
         let half_angle: f64 = 0.5;
-        let cone = Surface::Cone {
-            frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(half_angle),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(half_angle),
+        ));
         let on = |z: f64| Point3::new(z * half_angle.tan(), 0.0, z);
         let ruling = segment(on(-1.0), on(1.0));
         let carrier =
@@ -9626,10 +9629,10 @@ mod one_reader_rows {
     fn the_double_cones_lever_reads_the_mirror_nappe() {
         let band = Band::new(1e-6, 1e-5).unwrap();
         let half_angle: f64 = 0.5;
-        let cone = Surface::Cone {
-            frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(half_angle),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(half_angle),
+        ));
         let delta = 1e-7;
         let off = |z: f64| Point3::new(z * half_angle.tan() - delta, 0.0, z);
         let segment = segment(off(-1.5), off(-0.5));
@@ -9961,10 +9964,10 @@ mod node_cube_rows {
         use geom_core::spline::KnotVector;
         use geom_core::{Band, Point3};
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         let plane = |x: f64| Surface::Plane {
             frame: geom::Frame::new(Point3::new(x, 0.0, 0.0), Vec3::unit_x(), Vec3::unit_y()),
         };
@@ -10037,10 +10040,10 @@ mod node_cube_rows {
         use geom_core::spline::KnotVector;
         use geom_core::{Band, Point3};
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+        ));
         let rod = |origin: Point3<f64>, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(origin, Vec3::unit_x(), Vec3::unit_y()),
             radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
@@ -10134,10 +10137,10 @@ mod node_cube_rows {
         use geom_core::spline::KnotVector;
         use geom_core::{Band, Point3};
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+        ));
         let round = |origin: Point3<f64>, axis: Vec3<f64>, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, Vec3::unit_y()),
             radius: geom::Radius::fixture(r, geom_core::Tol::witness()),

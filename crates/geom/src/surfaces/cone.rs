@@ -183,6 +183,17 @@ impl<T: Real> Cone<T> {
         }
     }
 
+    /// The cone's frame moved to its apex, for a reader that writes the
+    /// cone about it: asked where [`Self::apex`] is, and no nearer the
+    /// wall.
+    #[must_use]
+    pub fn apex_frame(&self) -> Frame<T> {
+        match self.hold {
+            ConeHold::Apex => self.frame,
+            ConeHold::Circle(_) => self.frame.with_origin(self.apex()),
+        }
+    }
+
     /// The apex's `v`: `−r/sin α`, as well conditioned as
     /// [`Self::apex`].
     #[must_use]
@@ -190,6 +201,17 @@ impl<T: Real> Cone<T> {
         match self.hold {
             ConeHold::Apex => T::zero(),
             ConeHold::Circle(radius) => -(radius.get() / self.slope.sin()),
+        }
+    }
+
+    /// Where the ruling of the chart's azimuth `radial`, a unit square to
+    /// the axis, passes the held circle: `v` runs from there along
+    /// `axis·cos α + radial·sin α`.
+    #[must_use]
+    pub fn ruling_base(&self, radial: Vec3<T>) -> Point3<T> {
+        match self.hold {
+            ConeHold::Apex => self.held_point(),
+            ConeHold::Circle(radius) => self.held_point() + radial * radius.get(),
         }
     }
 
@@ -217,6 +239,17 @@ impl<T: Real> Cone<T> {
         match self.hold {
             ConeHold::Apex => h,
             ConeHold::Circle(_) => self.radius_at(h),
+        }
+    }
+
+    /// [`Self::nappe`] of the slant `v`: `v` itself where the cone is held
+    /// at its apex, and the radius there ([`Self::radius_along`]) where it
+    /// is held at a circle.
+    #[must_use]
+    pub fn nappe_along(&self, v: T) -> T {
+        match self.hold {
+            ConeHold::Apex => v,
+            ConeHold::Circle(_) => self.radius_along(v),
         }
     }
 

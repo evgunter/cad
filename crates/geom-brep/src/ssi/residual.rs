@@ -972,10 +972,10 @@ mod tests {
                     round(tube, h),
                 ),
                 (
-                    Surface::Cone {
+                    Surface::Cone(geom::Cone::at_apex(
                         frame,
-                        slope: geom::ConeSlope::fixture_half_angle(half),
-                    },
+                        geom::ConeSlope::fixture_half_angle(half),
+                    )),
                     round(tube, small / half.tan()),
                 ),
                 (
@@ -1098,10 +1098,10 @@ mod tests {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
-        let cone = ImplicitForm::of(&Surface::Cone {
+        let cone = ImplicitForm::of(&Surface::Cone(geom::Cone::at_apex(
             frame,
-            slope: geom::ConeSlope::fixture_half_angle(0.15),
-        })
+            geom::ConeSlope::fixture_half_angle(0.15),
+        )))
         .expect("a cone");
         let rod = ImplicitForm::of(&Surface::Cylinder {
             frame,
@@ -1159,14 +1159,14 @@ mod tests {
         };
         let mut at_apex = 0;
         for half in [0.1f64, 0.7, 1.4] {
-            let cone = Surface::Cone {
-                frame: geom::Frame::new(
+            let cone = Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
                     Point3::new(0.0, 0.0, 0.0),
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                slope: geom::ConeSlope::fixture_half_angle(half),
-            };
+                geom::ConeSlope::fixture_half_angle(half),
+            ));
             let form = ImplicitForm::of(&cone).expect("a cone is a partner");
             let (sin, cos) = half.sin_cos();
             for case in 0..600 {

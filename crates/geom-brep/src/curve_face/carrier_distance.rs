@@ -117,7 +117,7 @@ pub fn reach<T: Real>(surface: &geom::Surface<T>) -> Option<MedialDistance<T>> {
         // it is written yet.
         // A point's distance from a spheroid is a quartic's root, and
         // neither it nor the reach is written yet.
-        geom::Surface::Cone { .. }
+        geom::Surface::Cone(_)
         | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
@@ -163,7 +163,7 @@ pub fn distance<T: Real>(
             let n = frame.axis_unit().get();
             read(n, (q - frame.origin()).dot(n))
         }
-        geom::Surface::Cone { .. }
+        geom::Surface::Cone(_)
         | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
@@ -464,12 +464,12 @@ impl<T: Decide> ConvexLine<T> {
                 center: frame.origin(),
                 radius: radius.get(),
             }),
-            geom::Surface::Cone { frame, slope, .. } => {
+            geom::Surface::Cone(cone) => {
                 let axis = geom::Line {
-                    origin: frame.origin(),
-                    dir: frame.axis_unit(),
+                    origin: cone.apex(),
+                    dir: cone.axis_unit(),
                 };
-                Some(Self::Cone(ConeLine::new(line, axis, slope)))
+                Some(Self::Cone(ConeLine::new(line, axis, cone.slope())))
             }
             _ => None,
         }
@@ -682,7 +682,7 @@ impl<T: Decide> ConeLine<T> {
     /// The point's elevation from the nearer nappe, the double cone's
     /// distance, as a run's ends are read ([`foot`]).
     fn dist(&self, t: T) -> T {
-        crate::cone_elevation(self.axis, self.slope, None, point(self.line, t))
+        crate::implicit::elevation_from_apex(self.axis, self.slope, None, point(self.line, t))
     }
 
     /// **The run on the cone.** From one nappe the elevation is convex

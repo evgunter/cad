@@ -436,7 +436,7 @@ fn focal_residual<T: Decide>(
 ) -> Result<Residual<T>, PcurveCertifyError> {
     let kind = PcurveKind::FocalSection;
     let tube = match (surface, carrier) {
-        (Surface::Cone { .. }, Curve3::Ellipse(..)) => None,
+        (Surface::Cone(_), Curve3::Ellipse(..)) => None,
         (&Surface::Torus { ring, .. }, Curve3::Circle(..)) => {
             let minor_radius = ring.minor_radius();
             Some(minor_radius)
@@ -481,14 +481,14 @@ fn focal_residual<T: Decide>(
     let e_reach = (t_m - image.t0).abs() + h;
     let mut slack = (image.sense - s).abs() * (e_reach + T::pi()) * arm;
     let mapped = match *surface {
-        Surface::Cone { frame, slope } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
-            let (sin_a, cos_a) = slope.sin_cos();
+        Surface::Cone(cone) => {
+            let frame = cone.held_frame();
+            let (sin_a, cos_a) = cone.slope().sin_cos();
             let slant = Trig::free(image.second.coefficients(), t_m);
-            Trig3::constant(apex - origin)
+            Trig3::constant(cone.held_point() - origin)
                 .times(&q2)
-                .plus(&Trig3::along(&slant.times(&q2).scaled(cos_a), axis))
-                .plus(&along(frame).times(&slant.scaled(sin_a)))
+                .plus(&Trig3::along(&slant.times(&q2).scaled(cos_a), cone.axis()))
+                .plus(&along(frame).times(&out_from_held(&cone, slant.scaled(sin_a))))
         }
         Surface::Torus { frame, ring } => {
             let major_radius = ring.major_radius();
@@ -575,6 +575,15 @@ fn read<T: Real>(channel: Channel<T>, t_m: T) -> Result<Read<T>, PcurveCertifyEr
 /// **`S(P(t))` for a harmonic image**, exactly, in the family. The channel
 /// kinds are the chart's (checked by the caller), so each arm reads the
 /// kinds its chart has.
+/// A cone's signed radius along an image, where it has grown by `grown`
+/// since the held circle.
+fn out_from_held<T: Real>(cone: &geom::Cone<T>, grown: Trig<T>) -> Trig<T> {
+    match cone.hold() {
+        geom::ConeHold::Apex => grown,
+        geom::ConeHold::Circle(radius) => grown.plus(&Trig::constant(radius.get())),
+    }
+}
+
 fn chart_image<T: Real>(
     surface: &Surface<T>,
     (u, v): (Channel<T>, Channel<T>),
@@ -614,13 +623,12 @@ fn chart_image<T: Real>(
                 .plus(&radial(frame)?.times(&Trig::constant(radius.get())))
                 .plus(&Trig3::along(&free(&v)?, axis))
         }
-        Surface::Cone { frame, slope } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
-            let (sin_a, cos_a) = slope.sin_cos();
+        Surface::Cone(cone) => {
+            let (sin_a, cos_a) = cone.slope().sin_cos();
             let slant = free(&v)?;
-            Trig3::constant(apex - geom_core::Point3::origin())
-                .plus(&Trig3::along(&slant.scaled(cos_a), axis))
-                .plus(&radial(frame)?.times(&slant.scaled(sin_a)))
+            Trig3::constant(cone.held_point() - geom_core::Point3::origin())
+                .plus(&Trig3::along(&slant.scaled(cos_a), cone.axis()))
+                .plus(&radial(cone.held_frame())?.times(&out_from_held(&cone, slant.scaled(sin_a))))
         }
         Surface::Sphere { frame, radius } => {
             let (center, axis) = (frame.origin(), frame.axis());

@@ -300,7 +300,7 @@ fn over_core(frame: &geom::Frame<f64>, b: Vec3<Interval>) -> (Interval, Interval
 /// The essential channels of `surface`.
 fn channels(surface: &Surface<f64>) -> Vec<Channel> {
     match (surface, surface.frame()) {
-        (Surface::Cylinder { .. } | Surface::Cone { .. }, Some(frame)) => {
+        (Surface::Cylinder { .. } | Surface::Cone(_), Some(frame)) => {
             vec![Channel::Axis(frame)]
         }
         // The core's radius is the ring's major, a size.

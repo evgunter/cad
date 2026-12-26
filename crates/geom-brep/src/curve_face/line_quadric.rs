@@ -115,7 +115,7 @@ pub fn line_quadric_roots<T: crate::ScalarLanes>(
         surface,
         geom::Surface::Cylinder { .. }
             | geom::Surface::Sphere { .. }
-            | geom::Surface::Cone { .. }
+            | geom::Surface::Cone(_)
             | geom::Surface::Torus { .. }
     ) {
         return Ok(None);
@@ -198,18 +198,11 @@ pub(super) fn line_method<T: Decide>(
             (t0, t1),
             MeetFault::Unsettled(Unsettled::Degenerate),
         )),
-        (
-            Formed::LineCone { parallel: false },
-            geom::Surface::Cone {
-                frame: cone_frame,
-                slope,
-                ..
-            },
-        ) => {
-            let (apex, axis) = (cone_frame.origin(), cone_frame.axis_unit());
+        (Formed::LineCone { parallel: false }, geom::Surface::Cone(cone)) => {
+            let slope = cone.slope();
             let cone = geom::Line {
-                origin: apex,
-                dir: axis,
+                origin: cone.apex(),
+                dir: cone.axis_unit(),
             };
             let mut walked = Walked::closed(Vec::new());
             for (t, slack, held) in cone_roots_read(line, (cone, slope), (t0, t1), band) {
@@ -1024,14 +1017,14 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
     // The cone as a surface for the within-band reader, which reads it by
     // its apex and axis alone: the frame stands about the cone's decided
     // axis, its reference any direction squared to it, no decision.
-    let surface = geom::Surface::Cone {
-        frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+    let surface = geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
             cone.origin,
             cone.dir,
             cone.dir.get().orthonormal_basis().0,
         )),
         slope,
-    };
+    ));
     let carrier = geom::Curve3::Line(line);
     let span = crate::curve_pair::Span::new(&carrier, (t0, t1));
     let lies = || super::pose::within(&span, &surface, band);

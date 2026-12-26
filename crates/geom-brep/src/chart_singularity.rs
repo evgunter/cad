@@ -316,7 +316,7 @@ pub fn singular_points<T: Real>(surface: &Surface<T>) -> Vec<(Singularity, Point
         Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Torus { .. } => Vec::new(),
         Surface::Sphere { .. }
         | Surface::Spheroid { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Spindle { .. } => ChartInverse::of(surface)
             .map(|chart| analytic_points(&chart))
             .unwrap_or_default(),
@@ -338,7 +338,7 @@ fn analytic_points<T: Real>(chart: &ChartInverse<T>) -> Vec<(Singularity, Point3
     match chart.arm() {
         ChartArm::Sphere { radius } => sphere_poles(axis, radius).to_vec(),
         ChartArm::Spheroid { polar, .. } => sphere_poles(axis, polar).to_vec(),
-        ChartArm::Cone { .. } => vec![(Singularity::Apex, axis.origin)],
+        ChartArm::Cone(cone) => vec![(Singularity::Apex, cone.apex())],
         ChartArm::Spindle { major, minor } => sheet_apexes(axis, major, minor).to_vec(),
         ChartArm::Plane | ChartArm::Cylinder { .. } | ChartArm::Torus { .. } => Vec::new(),
     }
@@ -1556,7 +1556,7 @@ impl<T: Decide> Shape<T> {
     fn of(chart: &ChartInverse<T>, on_loop: Vec<Point3<T>>, escalate: T) -> Option<Self> {
         let kind = match chart.arm() {
             ChartArm::Sphere { radius } => ShapeKind::Sphere(radius),
-            ChartArm::Cone { slope } => ShapeKind::Cone(slope.sin(), slope.cos()),
+            ChartArm::Cone(cone) => ShapeKind::Cone(cone.slope().sin(), cone.slope().cos()),
             ChartArm::Spindle { major, minor } => ShapeKind::Sheet(major, minor),
             ChartArm::Spheroid { .. } => return None,
             ChartArm::Plane | ChartArm::Cylinder { .. } | ChartArm::Torus { .. } => {
