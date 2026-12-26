@@ -1516,10 +1516,11 @@ impl ShellNaming {
     }
 
     /// The edges and vertices a row MINTS: the result half of every row
-    /// whose two columns differ. Survivors keep their operand keys, so a
-    /// row naming a key other than its source names a cell the
-    /// construction made (a cavity twin, a divided seam's later piece);
-    /// a row with equal columns names one the operand carried.
+    /// whose origin is not a plain one under the same key. Survivors keep
+    /// their operand keys, so a row naming a key other than its source names
+    /// a cell the construction made (a cavity twin, a divided seam's later
+    /// piece); one of a plain origin with its own key names one the operand
+    /// carried.
     #[must_use]
     pub(crate) fn row_mints(
         &self,
@@ -1600,8 +1601,8 @@ pub enum RimShell {
     /// The designated chart is on an operand VOID: the counterpart's
     /// twin survives as the rim (it faces the gap), the designated
     /// face dies, the operand's void shell fuses away, and the ring's
-    /// entities are the designated chart's own (each row's two columns
-    /// equal; no row is an `inner_*` row).
+    /// entities are the designated chart's own (each row is a plain
+    /// origin with the same key; no row is an `inner_*` row).
     Void,
 }
 
@@ -1641,13 +1642,13 @@ pub struct RimNaming {
     /// ring is the cavity counterpart's boundary, so each ring edge is
     /// an inward twin and every row appears verbatim in
     /// [`ShellNaming::inner_edges`]; with `side` `Void` the ring is the
-    /// designated chart's OWN boundary, so each row's two columns are
-    /// equal and no row is an inner-twin row.
+    /// designated chart's OWN boundary, so each row is a plain origin
+    /// with the same key and no row is an inner-twin row.
     pub ring_edges: Vec<(EdgeKey, EdgeOrigin)>,
     /// Ring vertex (result) ← the source boundary vertex it stands for;
     /// ring cycle order, with the same two readings as `ring_edges`
     /// (twin rows verbatim from [`ShellNaming::inner_vertices`] with
-    /// `side` `Outer`, equal columns with `side` `Void`).
+    /// `side` `Outer`, plain origins with the same key with `side` `Void`).
     pub ring_vertices: Vec<(VertexKey, VertexOrigin)>,
     /// One extra rim region per further boundary of the designated
     /// chart: per hole of a designated face, in pairing order; and on a
@@ -1707,7 +1708,7 @@ pub struct HoleRim {
     /// promoted face's outer loop, the second band's cavity twin) in
     /// cycle order, with [`RimNaming::ring_edges`]' two readings: each
     /// row verbatim from [`ShellNaming::inner_edges`] with `side`
-    /// `Outer`, equal columns with `side` `Void`. This is the region's
+    /// `Outer`, plain origins with the same key with `side` `Void`. This is the region's
     /// anchor in a key space the document layer can name.
     pub ring_edges: Vec<(EdgeKey, EdgeOrigin)>,
     /// Ring vertex (result) ← the source boundary vertex it stands for;
@@ -3121,7 +3122,7 @@ fn read_sides_turn<T: Decide>(
 
 /// How a closed cycle turns about its chart's axis ([`turn_of`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Turn {
+pub(crate) enum Turn {
     /// Once round, either way.
     Once,
     /// It comes back to where it started.
@@ -3145,7 +3146,7 @@ impl geom_core::k_stats::Answer for Turn {
 
 /// Why a cycle's turn about its chart's axis was not read
 /// ([`turn_of`]).
-enum TurnUnread {
+pub(crate) enum TurnUnread {
     /// The lever, the turn or an edge's image, in band.
     Undecided(Indeterminate),
     /// An edge of the cycle has no image in the chart: the refusal the
@@ -3245,7 +3246,7 @@ fn meets_axis<T: Decide>(levers: &[T], band: Band) -> Result<bool, Indeterminate
 ///
 /// The lever's or the turn's reading, in band, or an edge's want of an
 /// image.
-fn turn_of<T: Decide>(
+pub(crate) fn turn_of<T: Decide>(
     body: &Body<T>,
     (surface, chart): (&geom::Surface<T>, &crate::chart::Chart<T>),
     cycle: &[HeKey],
@@ -3315,7 +3316,7 @@ fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
         return Ok(false);
     };
     let interior = interior_edges(body, faces);
-    let mut boundary: Vec<HeKey> = faces
+    let boundary: Vec<HeKey> = faces
         .iter()
         .map(|&f| body.proven_face(f))
         .flat_map(|face| {
@@ -3329,26 +3330,31 @@ fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
         })
         .filter(|&he| !interior.contains(&proven(&body.half_edges, he, EntityId::HalfEdge).edge))
         .collect();
-    // The boundary's cycles, each as its half-edges in order (topology
-    // only: nothing is decided here).
+    let cycles = chained(body, boundary);
+    cycles_wrap(body, (surface, &chart), &interior, &cycles, band)
+}
+
+/// The cycles that the half-edges `open` make, each in order, chained end to
+/// start (topology only: nothing is decided here).
+pub(crate) fn chained<T: Real>(body: &Body<T>, mut open: Vec<HeKey>) -> Vec<Vec<HeKey>> {
     let mut cycles = Vec::new();
-    while let Some(start) = boundary.pop() {
+    while let Some(start) = open.pop() {
         let mut cycle = Vec::new();
         let mut he = start;
         loop {
             cycle.push(he);
             let end = body.proven_half_edge_end(he);
-            let Some(at) = boundary
+            let Some(at) = open
                 .iter()
                 .position(|&h| proven(&body.half_edges, h, EntityId::HalfEdge).start == end)
             else {
                 break;
             };
-            he = boundary.swap_remove(at);
+            he = open.swap_remove(at);
         }
         cycles.push(cycle);
     }
-    cycles_wrap(body, (surface, &chart), &interior, &cycles, band)
+    cycles
 }
 
 /// Whether a group of faces on one chart wraps its period, off the

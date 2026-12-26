@@ -11,6 +11,7 @@ use core::f64::consts::FRAC_PI_2;
 
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3, WorkAllowance};
 use step_import::{StepImport, import_step};
+use sweep::test_support::crossed_run::{Cross, Run, crossing};
 use sweep::test_support::{finished, prism_at};
 use topo::{AtRestBody, BooleanResult};
 
@@ -93,16 +94,33 @@ fn read_back(label: &str, body: &AtRestBody<f64>) -> AtRestBody<f64> {
 }
 
 fn a_read_back_body_shells(pair: &Pair) {
-    let (label, tol) = (pair.label, Tol::witness());
     let made = drawn(pair, 0.0);
-    let back = read_back(label, &made);
     let want = measured(&made).0 - measured(&drawn(pair, pair.wall)).0;
+    shells_read_back(pair.label, &made, (pair.wall, want));
+}
+
+/// `run`, read back, shells by `t` to the drawing's own volume.
+fn a_read_back_run_shells(label: &str, run: &Run, t: f64) {
+    let made = run
+        .inset(0.0)
+        .unwrap_or_else(|e| panic!("{label}: it builds, got {e:?}"));
+    shells_read_back(label, &made, (t, run.volume(0.0) - run.volume(t)));
+}
+
+/// `made`, read back, shells by `t` to a wall of volume `want`, each cell of
+/// its cavity what it is said to be and as many as `made`'s own cavity has.
+fn shells_read_back(label: &str, made: &AtRestBody<f64>, (t, want): (f64, f64)) {
+    let tol = Tol::witness();
+    let back = read_back(label, made);
     let shell = |body| {
-        topo::shell(body, pair.wall, tol, WorkAllowance::ONE)
+        topo::shell(body, t, tol, WorkAllowance::ONE)
             .unwrap_or_else(|e| panic!("{label}: it shells, got {e:?}"))
-            .body
     };
-    let got = shell(&back);
+    let shelled = shell(&back);
+    let got = shelled.body;
+    let said = topo::test_support::SaidOrigins::of_shell(&shelled.naming);
+    let stand = topo::test_support::origins_stand(&back, &got, &said, 5.0 * t);
+    assert_eq!(stand, Ok(()), "{label}");
     assert_eq!(topo::validate_geometric(&got, tol), Ok(()), "{label}");
     let (volume, area) = measured(&got);
     let rel = 1e-9 + 6e-3 * tol.eps() / want;
@@ -117,7 +135,77 @@ fn a_read_back_body_shells(pair: &Pair) {
     mesh::validate::check_volume(&mesh, want, area, delta)
         .unwrap_or_else(|e| panic!("{label}: the mesh's volume, {e:?}"));
     let cells = |body: &AtRestBody<f64>| (body.faces().count(), body.edges().count());
-    assert_eq!(cells(&got), cells(&shell(&made)), "{label}");
+    assert_eq!(cells(&got), cells(&shell(made).body), "{label}");
+}
+
+/// **Two branches on a run of three arcs, read back.** The surface of each
+/// branch's wall comes off the line of a ruling on the run's far side, where
+/// neither branch is.
+#[test]
+fn a_read_back_run_of_three_arcs_with_two_branches_shells() {
+    let branches = [
+        crossing(false, -0.017, 144.8),
+        crossing(false, 0.017, 335.2),
+    ];
+    let run = Run {
+        half: 0.035,
+        arcs: 3,
+        seam: 0.0,
+        crosses: &branches,
+    };
+    a_read_back_run_shells("two branches on three arcs", &run, 0.001);
+}
+
+/// **A hole that takes two cuts off a run of three arcs, read back.**
+#[test]
+fn a_read_back_run_of_three_arcs_with_a_hole_shells() {
+    let hole = Cross {
+        r: 0.0045,
+        through: true,
+        ..crossing(true, 0.0, 0.0)
+    };
+    let run = Run {
+        half: HALF,
+        arcs: 3,
+        seam: -30.0,
+        crosses: &[hole],
+    };
+    a_read_back_run_shells("a hole in three arcs", &run, 0.001);
+}
+
+/// **A read-back seam that a far wall's surface leaves stays on.** The seam
+/// runs through one branch; the surface of the other, which leaves on the
+/// run's other side, comes off the seam's line where that branch is not. The
+/// file's arcs would not join again were the seam taken off.
+#[test]
+fn a_read_back_seam_that_a_far_wall_leaves_stays() {
+    let far = 180.0 + 0.5 * ((5.0_f64 / 9.0).asin() + 0.6_f64.asin()).to_degrees();
+    let run = Run {
+        half: HALF,
+        arcs: 2,
+        seam: 0.0,
+        crosses: &[crossing(false, -0.013, 0.0), crossing(false, 0.013, far)],
+    };
+    a_read_back_run_shells("a far wall", &run, 0.001);
+}
+
+/// **A cross whose seams pass on one side alone, read back.**
+#[test]
+fn a_read_back_cross_keeps_its_corners_on_their_sides() {
+    let branch = Cross {
+        r: 0.005978,
+        off: -0.0007746,
+        spin: 167.078,
+        through: true,
+        ..crossing(false, 0.0, 0.0)
+    };
+    let run = Run {
+        half: HALF,
+        arcs: 2,
+        seam: 2.347,
+        crosses: &[branch],
+    };
+    a_read_back_run_shells("a cross", &run, 0.0009746);
 }
 
 /// **A seam runs into the hole on the inset wall**, which it stood clear
@@ -223,7 +311,7 @@ fn read_back_seams_that_pass_on_a_slanted_loop_refuse_by_the_cut() {
         matches!(
             error,
             topo::ReplaceFaceError::CutNotLaid {
-                why: topo::CutTrouble::Unread(_),
+                why: topo::CutTrouble::ArcsUnjoined,
                 ..
             }
         )

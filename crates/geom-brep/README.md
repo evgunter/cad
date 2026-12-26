@@ -1432,26 +1432,28 @@ the old arc's middle and none of the loop's other arcs. A corner on that pair
 alone lands on their moved section, and at its node where the walls are
 tangent there. The march runs at `f64` alone, and another scalar refuses by
 name (`NurbsLaneUnsupported`). *Not yet*: a corner of three curved walls
-(`work/shell/a-corner-of-three-curved-walls-does-not-shell.md`). Every edge
-that a chart-by-chart move wrote is read on the moved body against every
-other edge of its two faces, and two that meet anywhere but at a corner they
-share refuse (`MovedEdgesMeet`).
+(`work/shell/a-corner-of-three-curved-walls-does-not-shell.md`).
 
 *Cuts of a round wall.* A seam, or a ruling that parts two faces of one
 wall, keeps its own angle on the moved wall: the author's cut is neither
 turned nor moved aside. The loops it runs between do not keep theirs, so an
 inset can carry a cut past another's corner on a loop, off a loop, or into a
-hole. Which cuts that happens to is decided before anything is written. They
-are taken off, the rest of the wall moves, and they are laid again from the
-loops the moved wall has. The face has the parts it had. An edge of the
-result can be a part of an edge of the operand, or several of them in one,
-and the door returns which (`MovedCells`); a move that changed no edge
-returns the identity, and every reader reads the map (`topo/src/cuts.rs`,
-`topo/src/moved_cells.rs`). A cut that would part the wall into other faces
-refuses (`CutNotLaid`), and one that the band cannot tell from a touch refuses
-as undecided. *Not yet*: a cut that touches a moved loop and does not cross
-it, away from a corner, which refuses
+hole. The body is moved as it stands, and a cut comes off only where that
+move refuses on it: where a corner of it has no place on the moved walls, or
+passes another, or it runs into another edge of its face. The cuts on its
+line then come off, those of every line found before them too, the rest of
+the wall moves, and all of them are laid again between the loops the moved
+wall has. The face has the parts it had. An edge of the result can be a part
+of an edge of the operand, or several of them in one, and the door returns
+which (`MovedCells`); a move that took no cut off returns the identity, and
+every reader reads the map (`topo/src/cuts.rs`, `topo/src/moved_cells.rs`).
+Where a part of the wall has nothing left on the moved wall, the door returns
+what the move first refused on, and a cut that the band cannot tell from a
+touch refuses as undecided. *Not yet*: a cut that touches a moved loop and
+does not cross it, away from a corner, which refuses
 (`work/shell/a-cut-that-touches-a-moved-hole-away-from-a-corner-refuses.md`);
+a face that is used up beside a cut
+(`work/shell/a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses.md`);
 and a cut between two arcs that a file states on splines of their own, which
 do not join where it comes off
 (`work/honejoin/two-arcs-that-a-file-states-on-splines-of-their-own-do-not-join.md`).

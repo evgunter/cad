@@ -31,7 +31,7 @@ passes the vertex over and refuses nothing. The offset then places it on the mov
 section by the old edge's direction there, which says nothing of the walls, and
 on a long thin loop it slides past a real corner. A run of 10 mm, its seam
 turned 0.1 rad, less a hole of 1.5 mm at 25°, its seam turned 0.6 rad, shelled by
-0.5 mm refuses so when it is read back: `CutNotLaid`, `CutTrouble::Unread` (row
+0.5 mm refuses so when it is read back: `CutNotLaid`, `CutTrouble::ArcsUnjoined` (row
 `read_back_seams_that_pass_on_a_slanted_loop_refuse_by_the_cut`). The body as it
 was made shells. A drilled run and a tee whose seams slide shell read back too,
 the vertex left in place until the moved walls' one section joins it.

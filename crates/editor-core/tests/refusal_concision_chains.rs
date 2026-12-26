@@ -7754,14 +7754,14 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                 "CutNotLaid",
                 R::CutNotLaid {
                     face,
-                    why: topo::CutTrouble::OtherFaces,
+                    why: topo::CutTrouble::ArcsUnjoined,
                 },
             ),
             (
                 "CutNotLaid",
                 R::CutNotLaid {
                     face,
-                    why: topo::CutTrouble::Unread("which side of the cut a hole is on"),
+                    why: topo::CutTrouble::HoleSide,
                 },
             ),
             (

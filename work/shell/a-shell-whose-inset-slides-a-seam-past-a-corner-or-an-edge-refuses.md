@@ -40,11 +40,12 @@ the topology that the kernel chose. Runs below have radius 10 mm.
 
 ## Built (`shell/seam-slides`)
 
-Each cut stays at its own angle. Where the inset changes which loops it meets, it
-is taken off, the rest of the wall moves, and it is laid again from the loops the
-moved wall has (`crates/topo/src/cuts.rs`). The door returns which edge of the
-result came from which of the operand (`crates/topo/src/moved_cells.rs`), and the
-shell's record and its names read that. All three cases shell, closed and opened.
+Each cut stays at its own angle. Where the move refuses on a cut, that line of
+cuts is taken off, the rest of the wall moves, and it is laid again between the
+loops the moved wall has (`crates/topo/src/cuts.rs`). The door returns which edge
+of the result came from which of the operand (`crates/topo/src/moved_cells.rs`),
+and the shell's record and its names read that. All three cases shell, closed and
+opened.
 The rows named above are now
 `a_shell_that_slides_one_seam_past_another_builds`,
 `a_seam_that_leaves_the_loop_runs_whole` and

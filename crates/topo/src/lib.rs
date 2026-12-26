@@ -456,6 +456,11 @@ mod test_support_notched_dome;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 mod test_support_samples;
+// Whether a move's record tells the truth, a test oracle.
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+#[allow(missing_docs)]
+mod test_support_origins;
 // The boolean's volume relations, a test oracle the suites run on their
 // own results.
 #[cfg(any(test, feature = "test-support"))]
@@ -482,6 +487,9 @@ pub mod test_support {
     use geom_core::Real;
 
     use crate::body::Body;
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub use crate::test_support_origins::{SaidOrigins, origins_stand};
 
     /// **The side a face's loops encode in its chart**
     /// ([`crate::spline_trim::chart_side`], check 6's reading at a point):

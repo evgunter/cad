@@ -22,13 +22,14 @@ const ROD: f64 = 0.010;
 const HOLE: f64 = 0.006;
 const LONG: f64 = 0.060;
 
-/// The rod less the hole, shelled by `t`, and the distance between the
+/// The rod, its outline in `arcs` arcs from `phase` degrees round, less a
+/// hole of radius `hole`, shelled by `t`, and the distance between the
 /// cavity's two flat ends: the rod, the cut, the shell and the measure.
-fn document(t: f64) -> (ProfileDoc, [RecipeNodeId; 4]) {
+fn document(t: f64, (arcs, phase): (u32, f64), hole: f64) -> (ProfileDoc, [RecipeNodeId; 4]) {
     let mut r = corpus::Recorder::new();
     let extruded = |r: &mut corpus::Recorder, outline, on| {
         let profile = r.insert(Node::Profile(ProfileProgram {
-            loops: vec![outline],
+            loops: vec![outline.into()],
             ids: Vec::new(),
             on,
         }));
@@ -41,8 +42,8 @@ fn document(t: f64) -> (ProfileDoc, [RecipeNodeId; 4]) {
     let round = LoopProgram::CircleSplit {
         centre: len2([0.0, 0.0]),
         radius: len(ROD),
-        n: 2,
-        phase: ang(40.1_f64.to_radians()),
+        n: arcs,
+        phase: ang(phase.to_radians()),
     };
     let rod = extruded(&mut r, round, None);
     let across = axes_at(
@@ -53,7 +54,7 @@ fn document(t: f64) -> (ProfileDoc, [RecipeNodeId; 4]) {
     let frame = frame_on(&r.doc, &Operand::output(rod, 0), &across, Tol::witness());
     let bit = extruded(
         &mut r,
-        LoopProgram::circle(0.0, 0.0, HOLE).unwrap(),
+        LoopProgram::circle(0.0, 0.0, hole).unwrap(),
         Some(DrawnOn {
             frame,
             faces: Vec::new(),
@@ -98,7 +99,7 @@ fn volume(by: f64) -> f64 {
 #[test]
 fn a_recut_seams_pieces_are_named_measured_and_meshed() {
     let t = 0.001;
-    let (doc, [_, cut, shell, measure]) = document(t);
+    let (doc, [_, cut, shell, measure]) = document(t, (2, 40.1), HOLE);
     let ev = eval::<f64>(&doc);
     let bad = failures(&ev);
     assert!(bad.is_empty(), "the shelled rod:\n{}", bad.join("\n"));
@@ -185,4 +186,25 @@ fn a_recut_seams_pieces_are_named_measured_and_meshed() {
     for seam in [&seams[0], &seams[2]] {
         assert!(table.lookup(seam).is_some(), "the whole seam's twin");
     }
+}
+
+/// **A rod drawn in three arcs shells with a hole through it**, where the
+/// inset brings the hole to more than one of the arcs' corners: the wall's
+/// three faces are three on the cavity, each named for its own.
+#[test]
+fn a_drilled_rod_of_three_arcs_shells_with_its_names() {
+    let (doc, [_, cut, shell, _]) = document(0.001, (3, -30.0), 0.0045);
+    let ev = eval::<f64>(&doc);
+    let bad = failures(&ev);
+    assert!(bad.is_empty(), "the shelled rod:\n{}", bad.join("\n"));
+    let faces = |node| {
+        let entries = ev.table_at(node).expect("evaluated").iter();
+        entries
+            .filter(|(name, entry)| {
+                assert!(matches!(entry, Entry::Unique(_)), "{name:?} is one thing");
+                name.kind == EntityKind::Face
+            })
+            .count()
+    };
+    assert_eq!(faces(shell), 2 * faces(cut));
 }
