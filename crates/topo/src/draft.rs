@@ -92,9 +92,11 @@
 //! each other and nothing further, so the draft asks the rest. Every face
 //! it changes is flat, and four readings together answer:
 //!
-//! 1. **each changed face's boundary is simple**, and its loops stand
-//!    apart: no loop meets itself away from the vertices its edges share,
-//!    and no two loops meet;
+//! 1. **no two edges of a changed face meet** away from the vertices they
+//!    share, in one loop or in two. An edge that crosses itself, as a
+//!    spline can, is not read
+//!    (`work/shell/an-edge-that-crosses-itself-is-served-by-the-shell-and-the-offset.md`),
+//!    and what 2 to 4 say rests on there being none;
 //! 2. **the loops nest as they have to**: every hole is inside the outer
 //!    loop and outside every other hole. With 1, the face is one region
 //!    of its plane, and the parity by which a line cuts it is right;
@@ -1574,8 +1576,8 @@ fn untouched_records<T: Real>(
 /// together as two walls of one may.
 ///
 /// Two planar faces are read by the shell's own reading
-/// ([`crate::shell::walls_cross`]), which is right for faces whose
-/// boundaries are simple ([`loops_stand_apart`]). A planar face and a
+/// ([`crate::shell::walls_cross`]), which is right for faces whose edges
+/// cross neither each other ([`loops_stand_apart`]) nor themselves. A planar face and a
 /// curved one are clear where their loci are proved apart
 /// ([`crate::census::faces_apart`]), and are otherwise asked of the
 /// clearance engine.
@@ -1660,8 +1662,8 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
     Ok(())
 }
 
-/// **The boundary of every changed face is simple, and its loops stand
-/// apart**: each edge that moved read against every other edge of the face,
+/// **No two edges of a changed face meet away from a corner they share**:
+/// each edge that moved read against every other edge of the face,
 /// of its own loop or another ([`crate::edges_apart`]).
 fn loops_stand_apart<T: geom_brep::ScalarLanes>(
     staged: &Body<T>,

@@ -822,21 +822,20 @@ pub(crate) fn meet_unlogged<T: geom::StoresFoot>(
     meet_unlogged_past(a, b, None, asked, band).0
 }
 
-/// The ends two spans in one plane share, each on the one and on the
-/// other, and the plane's normal.
-type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], geom_core::Vec3<T>);
+/// The ends two spans share, each on the one and on the other, and the
+/// normal of a plane that holds both, where one is known.
+type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], Option<geom_core::Vec3<T>>);
 
 /// [`meet_unlogged`], with the fault that leaves the question `asked` open,
 /// where one does: the meeting refuses it, or leaves it open beside a run,
-/// and the two spans, in the plane of the normal beside `ends`, are not
-/// shown to stand apart past the ends `ends` they share, everywhere where
-/// they share none ([`geom_brep::curve_pair::apart_past_ends`], not asked
-/// where `ends` is `None`). Standing apart answers a question of the pose's:
+/// and the two spans are not shown to stand apart past the ends `ends` they
+/// share, everywhere where they share none
+/// ([`geom_brep::curve_pair::apart_past_ends`], not asked where `ends` is
+/// `None`). Standing apart answers a question of the pose's:
 /// a fault of the kernel's own ([`MeetKind::Fault`]) stands open whatever
 /// the spans do.
 ///
-/// Two that share no end need lie in no one plane: the normal is then a
-/// direction to measure across alone. The escalations are on the log only
+/// The escalations are on the log only
 /// where a fault stands open: a reader whose corner arm reads a shared end
 /// (tier 3's loop arm, `crate::loop_crossing`) rests no answer on a refusal
 /// about that end alone, so it is no cue to refine.
@@ -862,7 +861,7 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
                 (Ok(_), MeetingAsked::Whether) => None,
             };
             let apart =
-                || ends.is_some_and(|(ends, normal)| apart_past_ends(a, b, ends, normal, band));
+                || ends.is_some_and(|(ends, plane)| apart_past_ends(a, b, ends, plane, band));
             let open = fault.filter(|&fault| stands_open(fault, apart));
             (met, open)
         },
@@ -890,15 +889,14 @@ pub(crate) enum OffJoints {
 /// with the other's a crossing, a touch or a shared run. A meeting placed
 /// before a refusal stands. A refusal that placed none is settled where the
 /// two are shown apart but beside the ends they share
-/// ([`meet_unlogged_past`]): `flat` is the normal of a plane both edges lie
-/// in, where they have one, and two that share an end and lie in none are
-/// not asked. An edge with no certified curve or no length has nothing to
+/// ([`meet_unlogged_past`]), `plane` the normal of a plane that holds both
+/// edges, where one is known. An edge with no certified curve or no length has nothing to
 /// cross, and is the validator's to refuse.
 pub(crate) fn meet_off_joints<T: geom::StoresFoot>(
     body: &Body<T>,
     a: EdgeKey,
     b: EdgeKey,
-    flat: Option<geom_core::Vec3<T>>,
+    plane: Option<geom_core::Vec3<T>>,
     band: Band,
 ) -> OffJoints {
     let mut errors = Vec::new();
@@ -934,12 +932,7 @@ pub(crate) fn meet_off_joints<T: geom::StoresFoot>(
         .flat_map(|x| ENDS.map(|y| (x, y)))
         .filter(|&(x, y)| super::on_one_point_key(end(&ra, x), end(&rb, y)))
         .collect();
-    let normal = flat.or_else(|| {
-        // Any direction serves two that share no end.
-        let any = || geom_core::Vec3::new(T::zero(), T::zero(), T::one());
-        shared.is_empty().then(any)
-    });
-    let ends = normal.map(|normal| (shared.as_slice(), normal));
+    let ends = Some((shared.as_slice(), plane));
     let (met, open) = meet_unlogged_past(&sa, &sb, ends, MeetingAsked::Whether, band);
     let (points, beside) = match &met {
         Ok(met) => (&met.points, &met.beside),

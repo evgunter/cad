@@ -212,9 +212,11 @@
 //! the clone is validated once at
 //! tier 2 — closed, every edge certified on its charts — and only a
 //! clone that passes is adopted. The body is untouched on every `Err`.
-//! Tier 2 does not read orientation: a move that carries a face through
-//! its neighbours, inverting the body, is adopted, and the at-rest
-//! validator refuses it on the rings the move left outside the face
+//! Tier 2 does not read orientation, nor where a face's loops stand to each
+//! other: a move that carries a face through its neighbours, inverting the
+//! body, is adopted, and so is one that carries a wall whole past a hole of
+//! the faces beside it. The at-rest validator refuses either on the rings
+//! the move left outside the face
 //! ([`crate::ValidationError::RingOutsideOuter`];
 //! `crates/sweep/tests/a_move_through_a_neighbour_inverts_the_body.rs`).
 
@@ -472,6 +474,8 @@ pub enum ReplaceFaceError<T: Real> {
     ///
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     MovedEdgesMeet {
+        /// The face both edges bound.
+        face: FaceKey,
         /// The moved edge.
         edge: EdgeKey,
         /// The edge it runs into.
@@ -483,6 +487,8 @@ pub enum ReplaceFaceError<T: Real> {
     /// Standing ([`Self::refusal`]): its cause's
     /// ([`geom_brep::curve_pair::MeetUnread::refusal`]).
     MovedEdgesUnread {
+        /// The face both edges bound.
+        face: FaceKey,
         /// The moved edge.
         edge: EdgeKey,
         /// The edge it was read against.
@@ -6229,12 +6235,17 @@ pub(crate) fn moved_edges_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
         .flat_map(|&edge| crate::edge_faces(staged, edge))
         .collect();
     edges_stand_apart(staged, faces, &written, band).map_err(|found| {
-        let EdgesMeet { edges, how, .. } = found;
+        let EdgesMeet { face, edges, how } = found;
         let [edge, other] = edges;
         match how {
-            HowEdgesMeet::Meet => ReplaceFaceError::MovedEdgesMeet { edge, other },
+            HowEdgesMeet::Meet => ReplaceFaceError::MovedEdgesMeet { face, edge, other },
             HowEdgesMeet::Undecided(source) => ReplaceFaceError::Escalated { source },
-            HowEdgesMeet::Unread(why) => ReplaceFaceError::MovedEdgesUnread { edge, other, why },
+            HowEdgesMeet::Unread(why) => ReplaceFaceError::MovedEdgesUnread {
+                face,
+                edge,
+                other,
+                why,
+            },
         }
     })
 }

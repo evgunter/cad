@@ -4731,7 +4731,9 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::GroupChartsDiffer { face, .. }
         | ReplaceFaceError::PendingSurface { face }
         | ReplaceFaceError::ApexWindow { face, .. }
-        | ReplaceFaceError::ApexWindowUnknown { face } => Some(*face),
+        | ReplaceFaceError::ApexWindowUnknown { face }
+        | ReplaceFaceError::MovedEdgesMeet { face, .. }
+        | ReplaceFaceError::MovedEdgesUnread { face, .. } => Some(*face),
         ReplaceFaceError::TogetherCorner { vertex, .. }
         | ReplaceFaceError::TogetherAxialCorner { vertex, .. }
         | ReplaceFaceError::CornerSection { vertex, .. }
@@ -4753,8 +4755,6 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::NurbsLaneUnsupported { edge, .. }
         | ReplaceFaceError::NeighborPoseUnroutable { edge, .. }
         | ReplaceFaceError::MovedEdgeOffRegion { edge, .. }
-        | ReplaceFaceError::MovedEdgesMeet { edge, .. }
-        | ReplaceFaceError::MovedEdgesUnread { edge, .. }
         | ReplaceFaceError::MovedCornersPass { edge }
         | ReplaceFaceError::EdgeUncovered { edge, .. }
         | ReplaceFaceError::NeighborPairUnroutable { edge, .. }
@@ -5281,9 +5281,11 @@ fn footprints_may_overlap<T: Decide>(
 /// transversal (they diverge across the pair by more than the band),
 /// both faces are cut by `L`, the line the two planes share, and the
 /// two sets of `L` they cover are compared. Two planar regions in
-/// transversal planes meet only on `L`, and a face with a simple boundary
-/// covers just its cut of `L`. Every offset door has read the boundaries of
-/// the faces it moved as simple ([`crate::edges_apart`]), so the pair is
+/// transversal planes meet only on `L`, and a face whose boundary does not
+/// cross itself covers just its cut of `L`. Every offset door has read that
+/// no two edges of a face it moved cross ([`crate::edges_apart`]), and no
+/// door reads an edge that crosses itself, as a spline edge can: a face
+/// with one may cover more than its cut. With none, the pair is
 /// clear exactly when those sets meet only where the two faces are joined:
 /// along a moved common edge, which lies on `L` and which both faces hold,
 /// or at a shared vertex. So the overlap of the two sets, less every moved

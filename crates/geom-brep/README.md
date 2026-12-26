@@ -1259,7 +1259,8 @@ body, will refuse at first
 (`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
-inside out, a moved face whose boundary meets itself (`MovedEdgesMeet`),
+inside out, a moved face two of whose edges meet away from a corner
+(`MovedEdgesMeet`),
 two parallel planar walls closer than `2t`, or a wall no
 further than `t` from the opened face it stands opposite
 (`WallClearance`), two at an angle that would cross (`OffsetsCross`),
@@ -1277,7 +1278,10 @@ and a cavity that crosses itself (`CavityCrosses`).
   that offsets a solid's faces asks it of the body it made
   (`topo/src/edges_apart.rs`), and so does a draft. Two flat walls are
   then read against each other along the line their planes share, which
-  is exact only for a face with a simple boundary.
+  is exact only for a face whose boundary does not cross itself.
+  *Not yet*: one edge that crosses itself, as a spline edge can, is not
+  read, and the shell and the offset serve it
+  (`work/shell/an-edge-that-crosses-itself-is-served-by-the-shell-and-the-offset.md`).
 
 *Crossing curved walls.* The edge between two analytic walls whose section
 has no closed form follows the marched section of the moved pair, off the

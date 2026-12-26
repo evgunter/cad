@@ -3798,10 +3798,21 @@ fn past_ends(
     b: &Span<'_, f64>,
     ends: &[(super::SpanEnd, super::SpanEnd)],
 ) -> bool {
-    let normal = Vec3::new(0.0, 0.0, 1.0);
+    past_ends_in(Some(Vec3::unit_z()), a, b, ends)
+}
+
+/// [`past_ends`] of two spans in the plane of normal `plane`, or in none
+/// that is known.
+#[track_caller]
+fn past_ends_in(
+    plane: Option<Vec3<f64>>,
+    a: &Span<'_, f64>,
+    b: &Span<'_, f64>,
+    ends: &[(super::SpanEnd, super::SpanEnd)],
+) -> bool {
     let swapped: Vec<_> = ends.iter().map(|&(x, y)| (y, x)).collect();
-    let past = super::apart_past_ends(a, b, ends, normal, band());
-    let back = super::apart_past_ends(b, a, &swapped, normal, band());
+    let past = super::apart_past_ends(a, b, ends, plane, band());
+    let back = super::apart_past_ends(b, a, &swapped, plane, band());
     assert_eq!(past, back, "alike in either order");
     past
 }
@@ -3915,6 +3926,73 @@ fn two_spans_stand_apart_past_a_shared_end() {
     assert!(crosses_back(3e-3, 0.62), "less than the band deep");
     assert!(!crosses_back(3.6e-3, 1.07), "past the band, seen by no cut");
     assert!(!crosses_back(4.2e-3, 1.70), "past the band, seen by a cut");
+}
+
+/// **Two spans that part at the end they share stand apart past it in no
+/// plane** ([`super::apart_past_ends`]), on circles from ten escalations up:
+/// a rim and the upright line from its seam, which touches both ends of it,
+/// and two great circles of one sphere that leave one meeting for the
+/// other. They do not where the end is not named, nor where they come
+/// together again: the great circles past their other meeting, or stopping
+/// in band of it, and a chord of the rim run on past its other end. An arc
+/// and its chord, sharing both ends, stand apart past them.
+#[test]
+fn two_spans_that_part_at_a_shared_end_need_no_plane() {
+    use super::SpanEnd::{Start, Stop};
+    let e = band().escalate();
+    for r in [10.0 * e, 100.0 * e, 1e-3, 1.0] {
+        let apart = |a: &Carried, b: &Carried, ends: &[_]| {
+            let (a, b) = (Span::new(&a.0, a.1), Span::new(&b.0, b.1));
+            past_ends_in(None, &a, &b, ends)
+        };
+        let round = |axis: [f64; 3]| circle([0.0; 3], axis, r);
+        let rim = round([0.0, 0.0, 1.0]);
+        let at = |t: f64| {
+            let p = rim.eval(t);
+            [p.x, p.y, p.z]
+        };
+        let whole = (rim.clone(), (0.0, 2.0 * PI));
+        let seam = (line(at(0.0), [0.0, 0.0, 1.0]), (0.0, 3.0 * r));
+        let both = [(Start, Start), (Start, Stop)];
+        assert!(apart(&seam, &whole, &both), "r {r:e}: a seam and its rim");
+        assert!(!apart(&seam, &whole, &both[..1]), "r {r:e}: one end named");
+        assert!(!apart(&seam, &whole, &[]), "r {r:e}: no end named");
+
+        // The great circle that crosses the rim at `±p`, from `p`.
+        let p = rim.eval(0.0) - Point3::origin();
+        let up = Vec3::unit_z().cross(p).normalize();
+        let over = |t: f64| {
+            let c = round([up.x, up.y, up.z]);
+            let q = c.eval(0.0) - Point3::origin();
+            let turn = c.eval(FRAC_PI_2) - Point3::origin();
+            let from = p.dot(turn).atan2(p.dot(q));
+            (c, (from, from + t))
+        };
+        for (turn, want) in [
+            (1.0, true),
+            (2.9, true),
+            (PI - 0.5 * e / r, false),
+            (3.4, false),
+        ] {
+            let (a, b) = (over(turn), (rim.clone(), (0.0, 3.4)));
+            assert_eq!(
+                apart(&a, &b, &[(Start, Start)]),
+                want,
+                "r {r:e}: great circles over {turn}"
+            );
+        }
+
+        let (p, q) = (rim.eval(0.0), rim.eval(2.0));
+        let along = (q - p).normalize();
+        let long = (q - p).norm();
+        let chord = |to: f64| (line(at(0.0), [along.x, along.y, along.z]), (0.0, to));
+        let arc = (rim.clone(), (0.0, 2.0));
+        let corners = [(Start, Start), (Stop, Stop)];
+        assert!(apart(&chord(long), &arc, &corners), "r {r:e}: a chord");
+        for run in [long, long + 3.0 * e] {
+            assert!(!apart(&chord(run), &arc, &corners[..1]), "r {r:e}: {run}");
+        }
+    }
 }
 
 /// **A span that stops in band of the other is not apart from it**, though

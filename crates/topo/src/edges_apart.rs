@@ -1,4 +1,4 @@
-//! **A moved face's boundary meets itself only at its corners**: the one
+//! **Two edges of a moved face meet only at a corner they share**: the one
 //! reading that every door which moves a face's edges asks of the body it
 //! made, before the body is read any further.
 //!
@@ -12,11 +12,17 @@
 //! corner or edge alone, so neither sees two edges carried across each
 //! other. The shell's reading of two walls against each other
 //! (`shell::walls_cross`) cuts each by the line their planes share, which
-//! is what the face covers only where its boundary is simple.
+//! is what the face covers only where no two of its edges cross.
 //!
-//! **What it does not read** is which side of a loop another stands on: a
-//! hole carried whole past its face's outline meets no edge of it. Tier 3
-//! refuses that (its check 9), and a draft reads it (`draft::rings_nest`).
+//! **What it does not read.** An edge that crosses itself, which a spline
+//! can, meets no other
+//! (`work/shell/an-edge-that-crosses-itself-is-served-by-the-shell-and-the-offset.md`).
+//! Nor is which side of a loop another stands on read here: a hole carried
+//! whole past its face's outline meets no edge of it. A draft reads that
+//! (`draft::rings_nest`), and a shell refuses it where it finishes its body
+//! (tier 3's check 9). [`crate::replace_face_offset`] finishes none: it
+//! returns such a body, and whoever finishes it is refused
+//! (`replace_face`'s module docs, "Discipline").
 
 use std::collections::BTreeSet;
 
@@ -95,8 +101,8 @@ impl<T: geom_brep::ScalarLanes> Reach<T> {
 
 /// **Whether an edge of `moved` meets another edge of one of `faces` it
 /// bounds** anywhere but at a corner the two share (module docs). A pair
-/// decided to meet refuses ahead of one left undecided, and the faces are
-/// read in the order given.
+/// decided to meet refuses ahead of one left undecided, and the flat faces
+/// are read ahead of the others.
 ///
 /// # Errors
 ///
@@ -108,9 +114,15 @@ pub(crate) fn edges_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
     band: Band,
 ) -> Result<(), EdgesMeet> {
     let mut undecided = None;
-    // Two faces may share both edges of a pair.
+    // Two faces may share both edges of a pair, which is read once, on a
+    // flat one where one is.
     let mut read = BTreeSet::new();
-    for face in faces {
+    let faces = faces
+        .into_iter()
+        .map(|face| (face, crate::face_normal::face_plane(body, face)));
+    let (flat, curved): (Vec<_>, Vec<_>) = faces.partition(|(_, plane)| plane.is_some());
+    for (face, plane) in flat.into_iter().chain(curved) {
+        let normal = plane.map(|plane| plane.normal);
         let from = anchor(body, Item::Face(face)).unwrap_or_else(Point3::origin);
         // Each edge once, a wrap edge's two sides being one.
         let mut seen = BTreeSet::new();
@@ -135,13 +147,7 @@ pub(crate) fn edges_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
                 {
                     continue;
                 }
-                // A plane both lie in, of whichever face.
-                let flat = crate::edge_faces(body, edge)
-                    .into_iter()
-                    .filter(|&f| crate::edge_faces(body, other).into_iter().any(|g| g == f))
-                    .find_map(|f| crate::face_normal::face_plane(body, f))
-                    .map(|plane| plane.normal);
-                let how = match meet_off_joints(body, edge, other, flat, band) {
+                let how = match meet_off_joints(body, edge, other, normal, band) {
                     OffJoints::OnlyJoined => continue,
                     OffJoints::Meet => HowEdgesMeet::Meet,
                     OffJoints::Undecided(source) => HowEdgesMeet::Undecided(source),

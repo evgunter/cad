@@ -357,7 +357,7 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
         let (met, fault) = crate::census::meet_unlogged_past(
             &a.span,
             &b.span,
-            Some((&ends, self.normal)),
+            Some((&ends, Some(self.normal))),
             crate::census::MeetingAsked::Whole,
             self.band,
         );

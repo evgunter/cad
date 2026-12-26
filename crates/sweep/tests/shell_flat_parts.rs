@@ -173,6 +173,11 @@ fn beside_a_corner(rng: &mut Rng) -> Option<Done> {
 /// **No shell that is served is wrong, and one that is refused has no
 /// sound cavity.** Draws until the sweep's count of shells has been served.
 ///
+/// A cavity two of whose sides cross is refused before its body is
+/// finished: that the finished body is not valid
+/// ([`ShellError::NotValid`]) says nothing about the wall, and is no answer
+/// there.
+///
 /// Three refusals are not judged, since they say another thing: that two
 /// walls face each other too near ([`ShellError::WallClearance`], which is
 /// read on boxes and may refuse a pair that clears), that a reading fell in
@@ -233,6 +238,10 @@ fn a_shell_of_flat_faces_is_the_oracles() {
                         _ => ("another", true),
                     };
                     *refused.entry(kind.into()).or_default() += 1;
+                    assert!(
+                        !matches!(e, ShellError::NotValid { .. }) || !want.sides_cross(),
+                        "{what}: two sides of a moved wall cross, and no door says so: {e:?}"
+                    );
                     assert!(
                         !judged || fault.is_some(),
                         "{what}: a sound cavity refused: {e:?}"
