@@ -655,3 +655,10 @@ class: a distance promised about *other* lines was read on one line.
 **2026-12-26, a wall beside a curved face (PR 11527).** One full review,
 frozen at 0e1eb527d. The account refused a new cloud session again, so the
 reviewer runs on this machine beside the release lane.
+
+**2026-12-26, the screw sweep lands (PR 10374).** Its fix pass took all of
+the adjudicated findings but a few that its author argued down, and I
+agree with those (in the review row). Its author goes on with two units:
+the STEP import that refuses the kernel's own file of a screw past a turn
+and a half (P1, found by a reviewer), and the mesh of a thread along its
+straight flank. One full review each.

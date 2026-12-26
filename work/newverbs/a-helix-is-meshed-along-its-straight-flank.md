@@ -2,12 +2,12 @@
 id: a-helix-is-meshed-along-its-straight-flank
 kind: unit
 title: A thread is meshed along its straight flank, and not at 25,000 triangles a turn
-status: parked
+status: dispatched
 opened: 2026-12-24
 parent: a-thread-cannot-be-authored
 priority: P1
 cost: M
-blocked_on: [a-section-sweeps-along-a-screw]
+branch: newverbs/screw-mesh
 ---
 
 Both directions of the mesh's lattice run round the thread, so both pay for
