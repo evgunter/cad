@@ -1162,7 +1162,7 @@ fn derived_leg_side<T: ArcCarrierScalar, S: TangentIncoming<T>>(
 ) -> Result<BoundSide<T>, PathError<T>> {
     let leg = spec.leg(dp, tol)?;
     Ok(BoundSide::Arc(heading_circle(
-        SideStart::passing(dp.at, leg.end),
+        SideStart::passing(dp.at, dp.at + leg.span),
         leg.arc.centre,
         leg.winding,
         leg.arc.radius,
@@ -1578,12 +1578,13 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
             },
             tol,
         )?;
+        let end = at.moved_by(leg.span);
         // The centre is the start moved `σ·r` along the departure's left
         // normal and the end is the start turned through the sweep, so
         // each end's radial is its tangent turned
         // ([`crate::radial_from_tangent`]).
         self.core.push(
-            leg.end,
+            end.point(),
             Emitted::ArcLeg(Drawn::Curve(Curve::Arc(
                 crate::BuiltArc::new(
                     leg.arc,
@@ -1599,7 +1600,7 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         let arm = leg.arc.radius.min(leg.chord);
         Ok(in_state(
             self.core,
-            leg_end_tip(leg.end, heading.turned_by(leg.turn), arm),
+            leg_end_tip(end, heading.turned_by(leg.turn), arm),
         ))
     }
 }

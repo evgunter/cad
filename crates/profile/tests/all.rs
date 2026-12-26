@@ -277,5 +277,7 @@ mod fillet_run_fit;
 mod a_one_circle_loop_is_read_as_its_disc_only_when_simple;
 #[path = "a_recorded_radial_points_at_its_own_vertex.rs"]
 mod a_recorded_radial_points_at_its_own_vertex;
+#[path = "an_outlines_rounding_does_not_grow_with_its_length.rs"]
+mod an_outlines_rounding_does_not_grow_with_its_length;
 #[path = "circle_disc_containment_review.rs"]
 mod circle_disc_containment_review;

@@ -69,6 +69,25 @@ a more precise way to write the direction. A `line_to` may miss its ray
 by up to ε and be accepted (below), and `n` of them in a row all miss
 the one line, so a run cannot drift.
 
+**Rounding in an outline does not grow with its length from what its
+author wrote.** A corner stands off the one its written numbers fix by
+the rounding of what the steps since the last written number have added,
+and of storing the corner once. It takes no rounding at the sketch's
+distance from its origin, or at an arc's radius, from each step on the
+way. The means today:
+
+- the tip's position is, per coordinate, the last number written there
+  and the displacement since. A point, or a line until a coordinate,
+  writes it. A length or a swept arc adds to the displacement;
+- its bearing is the last direction written and one sum of the angles
+  turned through since, a `.turn` or an arc's sweep. A leg between two
+  points gives its own direction;
+- a swept arc's displacement is its chord, `2r·sin(θ/2)` along the
+  bearing turned `θ/2`. It does not pass through the centre.
+
+What is drawn between two stored vertices is read from them as stored: a
+line's direction, and an arc's centre and radius from its ends.
+
 ### Directors
 
 | Step | From | Binds |

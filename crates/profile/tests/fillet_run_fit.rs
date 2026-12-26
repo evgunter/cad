@@ -279,11 +279,9 @@ fn k() -> f64 {
 /// at d = 1.05·Kε the fit decides the run Positive and builds it, and
 /// validation's `profile::Gate::ArcSpan` on the leg and the fillet arc,
 /// which meet across that short run, escalates, at every ε row. The arc-tip
-/// extension's window moves with the row: at `rf = 1 − 14ε` it stops on
-/// `profile::Gate::LineSpan` at 1e-6 and on
-/// `profile::Gate::CarrierLineCircle` at 1e-12 (on main), and validates at
-/// 1e-9 and at the least ε (1.37e-12), where the fillet's straight leg runs
-/// along its authored direction.
+/// extension at `rf = 1 − 14ε` stops on `profile::Gate::LineSpan` or
+/// `profile::Gate::CarrierLineCircle` **for some tips and not for others,
+/// by the tip's last places**, so the row reads it over many tips.
 #[test]
 fn a_run_just_past_the_band_builds_and_then_escalates_a_span() {
     let what = "d = 1.05Kε";
@@ -303,15 +301,18 @@ fn a_run_just_past_the_band_builds_and_then_escalates_a_span() {
     let what = "the arc-tip extension at rf = 1 − 14ε";
     test_utils::pinned_red::row(
         eps(),
-        &[1e-6],
+        &test_utils::pinned_red::every_row(),
         what,
         &[
             &format!("{what}: the loop validates, got Escalated"),
             "SegmentPair",
         ],
         || {
-            let c = arc_extension_at_the_tip(0.3, 1.0 - 14.0 * eps()).expect("builds");
-            validated(&c, what);
+            for k in 0..64 {
+                let a = 0.1 + 0.0125 * f64::from(k);
+                let c = arc_extension_at_the_tip(a, 1.0 - 14.0 * eps()).expect("builds");
+                validated(&c, what);
+            }
         },
     );
 }

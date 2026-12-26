@@ -171,6 +171,11 @@ fn all_loops<T: ArcCarrierScalar>(
         "swept leg right".into(),
         swept_leg(r_of(1.5, "sr"), T::from_f64(1.0), profile::ArcSide::Right),
     ));
+    // The sweep over the box too (`all_loops`'s `lift` boxes its first two).
+    out.push((
+        "swept leg with its sweep over the box".into(),
+        swept_leg(r_of(1.5, "sb"), lift(1.0, 0), profile::ArcSide::Left),
+    ));
     out.push(("arc fillet side".into(), arc_side(r_of(0.5, "af"))));
     out
 }
@@ -307,10 +312,13 @@ fn sym_identity(rules: SymRules) -> Vec<(String, usize, usize, bool, String)> {
 
 /// **A recorded radial's identity decides `Zero` at `Sym<Interval>`**
 /// over a box on the first side's anchor and the radius, with the shipped
-/// rules (its registration included). The radial at the end a centre is
-/// spelled from is the zero form with no registration read: a fillet's
+/// rules (its registration included). A radial at a vertex the centre
+/// is spelled from is the zero form with no registration read: a fillet's
 /// centre is its end `t2` moved along the arrival's normal, and a swept
-/// leg's two ends are its centre moved along the turned departure. A
+/// leg's is its start moved along the departure's. A swept leg's END
+/// radial is not the zero form: its end is the start moved along the
+/// chord, a half-angle from the radial, and the difference closes through
+/// the registered end, with the sweep over the box too. A
 /// fillet's START radial is not the zero form, and takes no root: its
 /// tangent point is the corner moved back along the incoming leg's held
 /// director by the setback, on the incoming ray by its algebra, and the
@@ -344,7 +352,7 @@ fn a_recorded_radial_points_at_its_own_vertex_at_the_symbolic_scalar() {
             "{name}: segment {k} radial {which} is not Zero: {}",
             form.chars().take(60).collect::<String>()
         );
-        if which == 1 || name.starts_with("swept leg") {
+        if (which == 1) != name.starts_with("swept leg") {
             assert_eq!(
                 form, "0",
                 "{name}: segment {k} radial {which} is not the zero form"
@@ -352,7 +360,7 @@ fn a_recorded_radial_points_at_its_own_vertex_at_the_symbolic_scalar() {
         } else {
             assert!(
                 !form.contains("sqrt"),
-                "{name}: segment {k}'s start radial takes a root: {}",
+                "{name}: segment {k}'s radial {which} takes a root: {}",
                 form.chars().take(60).collect::<String>()
             );
         }

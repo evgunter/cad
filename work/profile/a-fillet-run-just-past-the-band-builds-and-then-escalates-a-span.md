@@ -37,8 +37,12 @@ Windows measured:
   k ≈ 10–14 at the default row. The predicate varies by row and by k
   (`line_span` at 1e-9 and 1e-6, `carrier_line_circle` at 1e-12).
   Since the fillet's straight leg runs along its authored direction
-  (`oneround/fillet-centre`), k = 14 validates at 1e-9; the pin holds
-  it at 1e-6 and 1e-12.
+  (`oneround/fillet-centre`), k = 14 validates at 1e-9 at `a = 0.3`.
+  **Which tips validate is the tip's last places**: of 400 tips
+  (`a` from 0.1 to 0.9) at 1e-9, 85 to 123 are refused at each k of
+  10.5, 12, 14 and 16 and none at 20; at 1e-6 all 400 to k = 16; at
+  1.37e-12 about half to k = 20. So the pin reads 64 tips and is red
+  at every ε row.
 - **Already on main** for authored runs: a line × arc corner, an arc ×
   line corner (`la2`), the lens's arc × arc (`lens2`), and the
   straight-tip extension at k 15–20.

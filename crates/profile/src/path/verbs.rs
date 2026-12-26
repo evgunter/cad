@@ -474,13 +474,15 @@ pub(crate) fn via_carrier<T: Decide>(
 ///
 /// **The arc's endpoint facts are theorems** (the leg registers them):
 /// the centre is the authored radius off the start along the unit
-/// normal and the end is the start rotated about it through θ, so each
-/// end is the centre plus the radius along its radial and the sweep
-/// turns each end onto the other, over the reals at every value of the directed start and the
+/// normal and the end is the start rotated about it through θ (spelled as
+/// the chord it spans, [`TangentArcLeg::span`]), so each end is the centre
+/// plus the radius along its radial and the sweep turns each end onto the
+/// other, over the reals at every value of the directed start and the
 /// authored data.
 pub struct TangentArcLeg<T: Real> {
-    /// The derived endpoint.
-    pub end: Point2<T>,
+    /// The derived end, from the start: `2r·sin(θ/2)` along the
+    /// departure turned half the sweep.
+    pub span: Vec2<T>,
     /// The travel sense (from the side bit).
     pub winding: ArcSweep,
     /// The leg's arc: the derived centre, the authored radius and the
@@ -588,14 +590,16 @@ pub(crate) fn tangent_arc_leg<T: Decide>(
     let sgn = side.sign::<T>();
     let n = dp.dir.quarter_turn().get();
     let centre = dp.at + n * (sgn * r);
-    // Rotate (at − centre) about the centre by the SIGNED sweep.
     let signed = sgn * angle;
-    let end = centre + super::rotated(dp.at - centre, signed);
-    let four = T::from_f64(4.0);
+    // The chord spans `2r·sin(θ/2)` along the departure turned half the
+    // sweep, so it is rounded at its own length. A difference of two
+    // radials would round it at the radius, however short the arc.
+    let (two, four) = (T::from_f64(2.0), T::from_f64(4.0));
+    let chord = two * r * (angle / two).sin_cos().0;
+    let span = super::turned(dp.dir, signed / two).get() * chord;
     let end_dir = super::turned(dp.dir, signed);
-    let chord = (end - dp.at).norm_squared().sqrt();
     Ok(TangentArcLeg {
-        end,
+        span,
         winding: side.winding(),
         arc: geom_core::Arc2 {
             centre,

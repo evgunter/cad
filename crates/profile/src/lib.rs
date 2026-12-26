@@ -605,7 +605,8 @@ pub(crate) enum Facts<T: Real> {
     /// reals, the vertex it points at ([`Arc2::on_radial`]). Where the
     /// centre is spelled from that vertex the difference is the zero
     /// form; at a line×line fillet's start it closes through the
-    /// registered tangency. The chain registers the endpoint and radial
+    /// registered tangency, and at a swept leg's end through the
+    /// registered end. The chain registers the endpoint and radial
     /// facts at its close, on the vertices it closed with.
     Registered {
         /// The unit radials at the arc's start and end.

@@ -6704,13 +6704,6 @@ fn line_stride<T: Decide>(d: Vec2<T>, target: StraightTarget) -> Result<Stride<T
     hop_stride(d)
 }
 
-/// The vector `v` rotated by `by` radians — the one spelling of a
-/// rotation in the plane.
-fn rotated<T: Real>(v: Vec2<T>, by: T) -> Vec2<T> {
-    let (s, c) = by.sin_cos();
-    Vec2::new(v.x * c - v.y * s, v.x * s + v.y * c)
-}
-
 /// The unit ray `u` turned by `by` radians.
 fn turned<T: Real>(u: UnitVec2<T>, by: T) -> UnitVec2<T> {
     u.turned_by(UnitVec2::of_angle(by))
