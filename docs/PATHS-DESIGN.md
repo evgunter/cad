@@ -195,6 +195,12 @@ The token is a declared tangent seam (Closure, below).
 Each ends at an ordinary leg end. After `along`, `.tangent()` carries on
 along the arrival line, and a director makes a corner there.
 
+**`along` is for a side whose far end the next step decides.** Where both
+ends of a side are rounded, it runs from one tangent point to the other,
+and neither is a point that its author wrote. `along` states the side's
+line alone, so any point of the line will do, the unrounded corner
+among them, and the side is one straight piece.
+
 - **The corner is never written.** It is where the two carriers meet,
   and once both are fixed the arc has only `r` left to choose. So the
   verb takes no corner, and a side whose carrier no written datum fixes
