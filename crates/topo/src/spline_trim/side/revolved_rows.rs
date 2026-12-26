@@ -346,7 +346,10 @@ fn a_drums_wall_is_read_at_both_scalars() {
         let body = crate::test_support_fixtures::seamed_drum::<T>(1.5, 1.0, tol);
         let mut walls = 0;
         for (face, record) in body.faces() {
-            if !matches!(body.face_surface(face), Ok(Surface::Cylinder { .. })) {
+            if !matches!(
+                body.face(face).unwrap().surface(),
+                Ok(Surface::Cylinder { .. })
+            ) {
                 continue;
             }
             walls += 1;

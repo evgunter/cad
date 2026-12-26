@@ -425,11 +425,13 @@ apart.
   than a point. Every read of it, a sign, a validity, a choice of arm or
   a reported range, goes through one door, which intersects the value's
   own interval with an enclosure of the expression. (The one exception is
-  the last item below.) A zero found this
-  way is measured, not proven. An expression that contains a value found
-  by iteration (below) gives no enclosure, so the value is read on its
-  interval alone, and a read concludes only what that value's admission
-  states.
+  the last item below.) *Not yet:* an arm chosen by a value whose number is
+  the meet of two readings, which is taken from the expression alone
+  (`work/readreach/an-arm-chosen-by-a-met-value-is-taken-from-its-expression-alone.md`).
+  A zero found this way is measured, not proven. An expression that
+  contains a value found by iteration (below) gives no enclosure, so the
+  value is read on its interval alone, and a read concludes only what that
+  value's admission states.
 - **A value that does not move is read on its interval.** It is one real
   number.
 - **A value found by iteration has no expression**: a marched point, a
