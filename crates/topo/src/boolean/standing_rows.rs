@@ -290,6 +290,16 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         "an area self-touch inside one shell, not read yet"
     );
     assert_eq!(
+        BooleanError::SolidsOverlap {
+            operand: op,
+            solids: [crate::SolidKey::default(); 2],
+            unread: None,
+        }
+        .refusal(),
+        Ok(Refusal::Limit),
+        "a meet that holds one shell with two pieces, not built yet"
+    );
+    assert_eq!(
         BooleanError::ToolSeatUnread {
             record: 0,
             cells: faces.map(super::Cell::Face),
