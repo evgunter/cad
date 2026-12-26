@@ -430,11 +430,14 @@ fn digest(ev: &Evaluation<f64>) -> u64 {
 /// msolve14 posture), and every row's volume bits are the same.
 // Re-measured when a placement came to read its body through a source
 // it mints (VARIABLES VR4): one more minted variable per placement moves
-// every id the digest feeds; the volume did not move.
+// every id the digest feeds; the volume did not move. Again when a
+// document came to write no witness section: a part's content pin hashes
+// its text, and an instance's id the pin. With an empty section written
+// the pins of before hold.
 const SINGLE_SOLID_NAMES_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 17_883_205_110_766_293_039),
-    ("1e-6", 9_077_399_503_172_850_497),
-    ("least", 17_228_918_796_442_647_451),
+    ("1e-9", 7_282_103_169_340_594_807),
+    ("1e-6", 17_694_423_913_770_272_149),
+    ("least", 3_665_560_671_659_874_721),
 ];
 const SINGLE_SOLID_VOLUME_BITS: u64 = 4_611_686_018_427_387_904; // 2.0
 

@@ -815,10 +815,14 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// `Instances` value fed `instances`; fed `instances` instead, the 1e-9
 /// row's old pin holds, and every solved pose, placement and fault is
 /// unchanged.
+///
+/// RE-PINNED when a document came to write no witness section, which a
+/// part's content pin hashed: with an empty one written the old pins hold,
+/// so no pose, placement or fault moved.
 const PINNED_CORPUS_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 0xe785_4e83_9028_8efc),
-    ("1e-6", 0x525b_6f96_b13f_30f0),
-    ("least", 0xfd69_3e39_96ed_43a5),
+    ("1e-9", 0xa5aa_6271_456a_ec13),
+    ("1e-6", 0x984a_5abb_1928_a90c),
+    ("least", 0xf760_ab7f_b23b_121b),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the

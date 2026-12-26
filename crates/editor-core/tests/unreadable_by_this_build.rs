@@ -328,7 +328,7 @@ const OLDER_SHAPED: &str = concat!(
     "0:2e7c9215bee53fb4\":{\"kind\":\"Body\",\"def\":{\"Output\":{\"node\":\"19:d",
     "301f272079c5ac3\",\"port\":0}}},\"21:acadf5efac0ad883\":{\"kind\":\"Space\",",
     "\"def\":{\"Output\":{\"node\":\"19:d301f272079c5ac3\",\"port\":1}}}},\"epsil",
-    "on\":1e-09,\"witnesses\":{},\"metadata\":{},\"appearance\":[]}}",
+    "on\":1e-09,\"metadata\":{},\"appearance\":[]}}",
     "\n"
 );
 
