@@ -2321,61 +2321,6 @@ impl<T: SpanLocate> Pcurve<T> {
         })
     }
 
-    /// **This image read on a parameter `k` times its carrier's**:
-    /// `q(s) = p(s/k)`, for a line carrier whose image direction a map
-    /// squared and whose parameter it stretched by `k`
-    /// (`topo::transform`'s stretch). The image is restated, its locus
-    /// kept:
-    ///
-    /// - a [`Pcurve::Harmonic`] channel with no period (a constant
-    ///   angle, or a free channel with no `cos`/`sin` term) has its rate
-    ///   divided by `k`;
-    /// - a [`Pcurve::IsoLine`] has its rate divided by `k`; the line it
-    ///   holds and its origin along it are chart values, kept;
-    /// - a [`Pcurve::General`] net has its knots multiplied by `k`
-    ///   ([`NurbsCurve2::knots_scaled`]), its control net and weights
-    ///   kept.
-    ///
-    /// Each restatement rounds once, by the product or quotient it
-    /// forms. It restates a stated image; it does not decide what a
-    /// stored row may carry ([`PcurveCache::stretched`] does).
-    ///
-    /// # Errors
-    ///
-    /// [`Unstretched`]: the image is no affine image of its parameter
-    /// (one with a period, an arc's, a spiric's, a focal section's, a
-    /// projected one), it is a [`Pcurve::Fitted`] fit, which nothing
-    /// maps, or its scaled knots collapse.
-    pub fn stretched(&self, k: T) -> Result<Self, Unstretched> {
-        let zero = |x: T| x.point_value() == Some(0.0);
-        let channel = |c: &Channel<T>| match *c {
-            Channel::Angle { phase, winding: 0 } => Ok(Channel::Angle { phase, winding: 0 }),
-            Channel::Free { c, a, b, l } if zero(a) && zero(b) => {
-                Ok(Channel::Free { c, a, b, l: l / k })
-            }
-            Channel::Angle { .. } | Channel::Free { .. } | Channel::Along(_) => {
-                Err(Unstretched::NotAffine)
-            }
-        };
-        match self {
-            Pcurve::Harmonic { u, v } => Ok(Pcurve::Harmonic {
-                u: channel(u)?,
-                v: channel(v)?,
-            }),
-            Pcurve::IsoLine { line, at0, rate } => Ok(Pcurve::IsoLine {
-                line: *line,
-                at0: *at0,
-                rate: *rate / k,
-            }),
-            Pcurve::General(image) => image
-                .knots_scaled(k)
-                .map(|image| Pcurve::General(Arc::new(image)))
-                .map_err(|_| Unstretched::KnotsCollapse),
-            Pcurve::Fitted(_) => Err(Unstretched::Fit),
-            _ => Err(Unstretched::NotAffine),
-        }
-    }
-
     /// The chart point at the **carrier parameter** `t` (module docs:
     /// the parameter is not re-mapped). Fixed evaluation order (D9);
     /// total.
@@ -6657,7 +6602,7 @@ enum RowDoor<'a, T: Real, L> {
     /// [`PcurveCache::restated`]'s.
     Restated(&'a PcurveCache<T>, Option<L>, Read<'a, T>),
     /// A held record kept by a door that moves what its support read
-    /// ([`PcurveCache::stretched`], [`PcurveCache::mirrored_v`]): the
+    /// ([`PcurveCache::mirrored_v`]): the
     /// certificate restated, the support left behind, nothing checked.
     Kept(&'a T::Carries<RowCertificate<T>>),
 }
@@ -7065,66 +7010,6 @@ impl<T: Real> ChartImage<T> {
             Self::Certified(cache) => cache.pcurve,
         }
     }
-}
-
-impl<T: SpanLocate> PcurveCache<T> {
-    /// **This row on a carrier whose parameter a map stretched by `k`**,
-    /// and the one statement of what such a row may carry.
-    ///
-    /// - A row whose image is stated, a closed form or a stated net
-    ///   ([`Pcurve::General`]), is restated ([`Pcurve::stretched`]): its
-    ///   image read on the new parameter, its span scaled by `k` so the row
-    ///   and its edge share one span. Its certificate states distances,
-    ///   which the map keeps, and is carried; its support, read at the old
-    ///   parameter, is dropped, so a door asking its checks derives them.
-    /// - **A fit ([`Pcurve::Fitted`]) is not carried**: it is a proposal
-    ///   its lane admitted on its carrier, and nothing maps one (DL5.3).
-    ///   The holder drops it, and the door that takes the moved body fits
-    ///   it again on the moved carrier.
-    ///
-    /// # Errors
-    ///
-    /// [`Unstretched`] for a stated image that cannot be restated: one no
-    /// line carries, or a stated net whose scaled knots collapse.
-    pub fn stretched(&self, k: T) -> Result<RowStretch<T>, Unstretched> {
-        if matches!(self.pcurve, Pcurve::Fitted(_)) {
-            return Ok(RowStretch::NotCarried);
-        }
-        Ok(RowStretch::Carried(Self {
-            pcurve: self.pcurve.stretched(k)?,
-            param_start: self.param_start * k,
-            param_end: self.param_end * k,
-            certified: Self::kept(&self.certified),
-        }))
-    }
-}
-
-/// What a stored row is on a carrier whose parameter a map stretched
-/// ([`PcurveCache::stretched`]).
-#[derive(Clone, Debug)]
-pub enum RowStretch<T: Real> {
-    /// The row restated on the new parameter, its certificate carried.
-    Carried(PcurveCache<T>),
-    /// A fit ([`Pcurve::Fitted`]), which nothing maps (DL5.3): the row
-    /// is dropped, and the stretched carrier's door fits its own. A stated
-    /// net is restated ([`RowStretch::Carried`]).
-    NotCarried,
-}
-
-/// **Why a chart image is not restated on a stretched parameter**
-/// ([`Pcurve::stretched`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Unstretched {
-    /// The image is not affine in its parameter (one with a period, an
-    /// arc's, a spiric's, a focal section's, a projected one): no line
-    /// carries one.
-    NotAffine,
-    /// The image is a [`Pcurve::Fitted`] fit, which nothing maps.
-    Fit,
-    /// The image is a net whose knots, multiplied by `k`, no longer form
-    /// a knot vector: two adjacent breakpoints rounded onto one value
-    /// ([`NurbsCurve2::knots_scaled`]). A limit of the representation.
-    KnotsCollapse,
 }
 
 impl<T: Real> PcurveCache<T> {
@@ -10994,16 +10879,16 @@ pub fn chart_stretch_sup<T: SpanLocate>(
     }
 }
 
-/// **Whether a spline net closes in `channel`**: every control point of
-/// its first boundary row (column) is decided at zero distance from the
-/// matching one of its last, at `band` (`ChartClosure::UClosed`,
-/// `ChartClosure::VClosed`). One rule for both channels and every
-/// reader, so a chart's periods and the channels its images may leave
-/// the knot rectangle in cannot drift apart.
+/// **Whether a spline net closes in `channel`**: its first boundary row
+/// (column) and its last are one curve at equal parameters, decided at zero
+/// distance at `band` (`ChartClosure::UClosed`, `ChartClosure::VClosed`).
+/// Asked at each control point of the [`sides_apart`] bound, so a zero is a
+/// zero of the curves' distance; two sides whose points agree and whose
+/// weights do not are two curves, and leave the net open. One rule for both
+/// channels and every reader, so a chart's periods and the channels its
+/// images may leave the knot rectangle in cannot drift apart.
 ///
-/// Any other answer is "open", an in-band one included; that fold, and
-/// a test that compares neither weights nor reads an unclamped knot
-/// vector's boundary, are
+/// Any other answer is "open", an in-band one included; that fold is
 /// `work/pcert/chart-u-period-folds-an-in-band-net-closure-into-no-period.md`'s,
 /// for both channels.
 pub fn spline_net_closes<T: Decide>(
@@ -11011,14 +10896,15 @@ pub fn spline_net_closes<T: Decide>(
     channel: crate::ChartAxis,
     band: Band,
 ) -> bool {
-    let Some(mut gaps) = side_gaps(payload, channel) else {
+    let Some(gaps) = sides_apart(payload, channel) else {
         return false;
     };
     let name = match channel {
         crate::ChartAxis::U => ChartClosure::UClosed,
         crate::ChartAxis::V => ChartClosure::VClosed,
     };
-    gaps.all(|gap| matches!(decide(name, gap, band), Ok(Sign::Zero)))
+    gaps.into_iter()
+        .all(|gap| matches!(decide(name, Margin::of(gap), band), Ok(Sign::Zero)))
 }
 
 /// **Whether a spline net is decided open in `channel`**: some control
@@ -11033,7 +10919,8 @@ pub fn spline_net_closes<T: Decide>(
 /// (`work/parting/a-tube-whose-ends-are-one-curve-on-two-nets-reads-as-open.md`).
 ///
 /// It is not [`spline_net_closes`] denied: a net whose two sides stand in
-/// the band of each other is decided neither way. A reader for whom taking
+/// the band of each other is decided neither way, and nor is one whose sides
+/// agree in their points and part by their weights. A reader for whom taking
 /// a closed channel as open would be wrong asks this one.
 pub fn spline_net_opens<T: Decide>(
     payload: &geom::NurbsSurface<T>,
@@ -11050,7 +10937,7 @@ pub fn spline_net_opens<T: Decide>(
     let ended = |ending| Ended { ending, report: () };
     let Ok(read) = read_in_turn(name, gaps, |gap| {
         Ok::<_, core::convert::Infallible>(
-            decide(pair, gap, band)
+            decide(pair, Margin::of(gap), band)
                 .map_err(|diag| ended(diag.into()))
                 .and_then(|sign| match sign {
                     Sign::Positive => Ok(sign),
@@ -11061,25 +10948,90 @@ pub fn spline_net_opens<T: Decide>(
     read == Ok(Sign::Positive)
 }
 
+/// Where a net's two boundary rows (columns) in `channel` are: how many
+/// control points each has, the step from one to the next, and from a point of
+/// the first to its match in the last. `None` where the net has one row there.
+fn sides<T: Decide>(
+    payload: &geom::NurbsSurface<T>,
+    channel: crate::ChartAxis,
+) -> Option<(usize, usize, usize)> {
+    let (nu, nv) = payload.control_counts();
+    // Rows are stored `u` first: `(iu, iv)` at `iu · nv + iv`.
+    match channel {
+        crate::ChartAxis::U if nu >= 2 => Some((nv, 1, (nu - 1) * nv)),
+        crate::ChartAxis::V if nv >= 2 => Some((nu, nv, nv - 1)),
+        crate::ChartAxis::U | crate::ChartAxis::V => None,
+    }
+}
+
 /// The distance between each control point of a net's first boundary row
 /// (column) and the matching one of its last, in `channel`; `None` where
 /// the net has one row there.
 fn side_gaps<T: Decide>(
     payload: &geom::NurbsSurface<T>,
     channel: crate::ChartAxis,
-) -> Option<impl Iterator<Item = Margin<T>> + '_> {
-    let (nu, nv) = payload.control_counts();
-    // Rows are stored `u` first: `(iu, iv)` at `iu · nv + iv`.
-    let (count, step, across) = match channel {
-        crate::ChartAxis::U if nu >= 2 => (nv, 1, (nu - 1) * nv),
-        crate::ChartAxis::V if nv >= 2 => (nu, nv, nv - 1),
-        crate::ChartAxis::U | crate::ChartAxis::V => return None,
-    };
+) -> Option<impl Iterator<Item = T> + '_> {
+    let (count, step, across) = sides(payload, channel)?;
     let control = payload.control();
-    Some((0..count).map(move |i| {
-        let first = i * step;
-        Margin::of(control[first].distance(control[first + across]))
-    }))
+    Some((0..count).map(move |i| control[i * step].distance(control[i * step + across])))
+}
+
+/// **How far apart a net's two boundary rows (columns) in `channel` stand,
+/// as curves at equal parameters**: at each control point a length, the
+/// greatest of them a bound on the distance; `None` where the net has one row
+/// there.
+///
+/// The rows share one basis `N`. With points `P`, `Q` and weights `a`, `b`,
+/// and `C` the curve of the points `P` under the weights `b`,
+///
+/// - the last row is off `C` by a mean of the `Q_j − P_j`, so by the greatest
+///   of their lengths at most;
+/// - `C` is off the first row by
+///   `½ Σ N_j N_k (b_j a_k − a_j b_k)(P_j − P_k)` over
+///   `½ Σ N_j N_k (b_j a_k + a_j b_k)`, so by the greatest
+///   `|b_j a_k − a_j b_k| / (b_j a_k + a_j b_k) · |P_j − P_k|` at most, over
+///   the pairs that share a knot span, whose places are the degree apart at
+///   most. With `q = (b_k / b_j)(a_j / a_k)` the share is `|1 − q| / (1 + q)`.
+///
+/// Each length is its point's own gap and that greatest share of the weights.
+/// The share is nought, to a rounding, where the weights are in one
+/// proportion, and where the side is one point.
+///
+/// `q` divides within a side, so a side's own scale cancels and only weights
+/// of *one* side can leave the scalar's range. A `q` that overflows gives a
+/// share that is no number, which decides nothing, so the net is not closed;
+/// one that underflows gives the whole of `|P_j − P_k|`. A quotient that lost
+/// digits below the least normal number needs a factor past the greatest to
+/// bring `q` near one, so no torn side reads as a small share.
+///
+/// Of a weight that is an interval the share encloses every member's, so a
+/// net closes only where each member's seam does.
+pub(crate) fn sides_apart<T: Decide>(
+    payload: &geom::NurbsSurface<T>,
+    channel: crate::ChartAxis,
+) -> Option<Vec<T>> {
+    let (count, step, across) = sides(payload, channel)?;
+    let gaps = side_gaps(payload, channel)?;
+    let (control, weights) = (payload.control(), payload.held_weights());
+    let pair = |j: usize| (weights[j * step], weights[j * step + across]);
+    // Weights that are one number each side leave no share, and the points'
+    // gaps are read as they are.
+    if (0..count).all(|j| geom_core::is_exact_zero(pair(j).0 - pair(j).1)) {
+        return Some(gaps.collect());
+    }
+    let degree = match channel {
+        crate::ChartAxis::U => payload.knot_values_v().degree(),
+        crate::ChartAxis::V => payload.knot_values_u().degree(),
+    };
+    let share = (0..count)
+        .flat_map(|j| (j + 1..count.min(j + degree + 1)).map(move |k| (j, k)))
+        .map(|(j, k)| {
+            let ((aj, bj), (ak, bk)) = (pair(j), pair(k));
+            let q = (bk / bj) * (aj / ak);
+            (T::one() - q).abs() / (T::one() + q) * control[j * step].distance(control[k * step])
+        })
+        .fold(T::zero(), |most, share| most.max(share));
+    Some(gaps.map(|gap| gap + share).collect())
 }
 
 /// The SECOND component of [`chart_stretch_sup`] alone — `sup |S_v|`,
@@ -20015,7 +19967,7 @@ mod iso_family {
         let line = |tilt: f64| {
             Curve3::line(
                 Point3::new(1.0, 0.0, 0.0),
-                geom_core::UnitVec3::squared(Vec3::new(0.0, tilt, 1.0)),
+                geom_core::UnitVec3::along(Vec3::new(0.0, tilt, 1.0)),
             )
         };
         let rim = Curve3::circle(
@@ -22201,171 +22153,6 @@ mod row_support_rows {
         assert!(
             (clamped.lo(), clamped.hi()) == (plain.lo(), plain.hi()) && !plain.same_value(clamped),
             "one enclosure, two decorations: {clamped:?} against {plain:?}"
-        );
-    }
-}
-
-/// A chart image read on a stretched parameter ([`Pcurve::stretched`]).
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
-mod stretched_rows {
-    use super::{Channel, Pcurve};
-
-    /// **An affine image reads the same point at the stretched
-    /// parameter, and a periodic one refuses**: an iso line and a
-    /// harmonic image with a constant angle and a linear free channel,
-    /// stretched by `k = 1 + 20ε`, read at `k·t` the point they read at
-    /// `t`, to rounding; a free channel with a `cos` term and a winding
-    /// angle answer `None`. Red under the stretch multiplying the rate
-    /// by `k` (the points move by `2·k·t·ε`-scale), and under it keeping
-    /// a periodic image.
-    #[test]
-    fn an_affine_image_reads_its_point_at_the_stretched_parameter() {
-        let k = 1.0 + 20.0 * f64::EPSILON;
-        let iso = Pcurve::IsoLine {
-            line: super::ChartLine::column(0.3),
-            at0: -1.2,
-            rate: -0.6,
-        };
-        let harmonic = Pcurve::Harmonic {
-            u: Channel::fixed_angle(0.7),
-            v: Channel::Free {
-                c: 2.0,
-                a: 0.0,
-                b: 0.0,
-                l: 1.5,
-            },
-        };
-        for image in [iso, harmonic] {
-            let moved = image.stretched(k).unwrap();
-            for t in [0.0, 1.0, 37.5, 400.0] {
-                let (p, q) = (image.eval(t), moved.eval(k * t));
-                let off = (p.x - q.x).abs().max((p.y - q.y).abs());
-                assert!(off <= 4.0 * f64::EPSILON * (1.0 + t), "at {t}: {off:e}");
-            }
-            let wrong = image.eval(400.0 * k);
-            let read = moved.eval(400.0 * k);
-            assert!(
-                (wrong.y - read.y).abs() > 1e3 * f64::EPSILON,
-                "the stretch moves what the old image reads at the new parameter"
-            );
-        }
-        let periodic = Pcurve::Harmonic {
-            u: Channel::Angle {
-                phase: 0.0,
-                winding: 1,
-            },
-            v: Channel::constant(0.5),
-        };
-        assert_eq!(
-            periodic.stretched(k).err(),
-            Some(super::Unstretched::NotAffine),
-            "a winding angle"
-        );
-        let conic = Pcurve::Harmonic {
-            u: Channel::fixed_angle(0.0),
-            v: Channel::Free {
-                c: 0.0,
-                a: 1.0,
-                b: 0.0,
-                l: 0.0,
-            },
-        };
-        assert_eq!(
-            conic.stretched(k).err(),
-            Some(super::Unstretched::NotAffine),
-            "a cos term"
-        );
-    }
-
-    /// **A stated net is restated on the stretched parameter, a fit is
-    /// not**: a `General` image, a quadratic with an interior knot on
-    /// `[0.25, 3]`, stretched by `k` has its knots multiplied by `k`
-    /// bit for bit, its control net and weights kept bit for bit, and its
-    /// domain's ends `(lo·k, hi·k)`, so a row whose span was the old
-    /// domain still spans the new one exactly once both are scaled. It
-    /// reads at `k·t` the point it read at `t`, to rounding (a fit answers
-    /// `Unstretched::Fit`: `fitted_arm_rows`). A net whose knots collapse under `k` answers
-    /// `Unstretched::KnotsCollapse`. Red under
-    /// the stretch skipping the knot scale (the image then reads
-    /// `p(k·t)`, off by about `(k − 1)·t·|p'|`, far past rounding at this
-    /// `k`).
-    #[test]
-    fn a_stated_net_is_restated_and_a_fit_is_not() {
-        use geom::NurbsCurve2;
-        use geom_core::Point2;
-        use geom_core::spline::KnotVector;
-        use std::sync::Arc;
-        let net = NurbsCurve2::new(
-            KnotVector::clamped(vec![0.25, 0.25, 0.25, 1.3, 3.0, 3.0, 3.0], 2).unwrap(),
-            vec![
-                Point2::new(0.0, 0.0),
-                Point2::new(40.0, 90.0),
-                Point2::new(70.0, -20.0),
-                Point2::new(100.0, 50.0),
-            ],
-            vec![1.0, 0.8, 1.2, 1.0],
-        )
-        .unwrap();
-        for k in [
-            1.0 + 20.0 * f64::EPSILON,
-            1.0 - 14.0 * f64::EPSILON,
-            1.0 + 1.0 / 1024.0,
-        ] {
-            let Ok(Pcurve::General(moved)) = Pcurve::General(Arc::new(net.clone())).stretched(k)
-            else {
-                panic!("k = {k}: a General image is restated");
-            };
-            let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
-            let scaled: Vec<f64> = net.knot_values().values().iter().map(|x| x * k).collect();
-            assert_eq!(
-                bits(moved.knot_values().values()),
-                bits(&scaled),
-                "k = {k}: each knot is the old one times k"
-            );
-            let (lo, hi) = net.knot_values().domain();
-            let (nlo, nhi) = moved.knot_values().domain();
-            assert_eq!(
-                (nlo.to_bits(), nhi.to_bits()),
-                ((lo * k).to_bits(), (hi * k).to_bits()),
-                "k = {k}: the domain's ends are the old ends times k, as a row's span is"
-            );
-            let net_bits = |c: &NurbsCurve2<f64>| -> Vec<[u64; 2]> {
-                c.control()
-                    .iter()
-                    .map(|p| [p.x.to_bits(), p.y.to_bits()])
-                    .collect()
-            };
-            assert_eq!(
-                net_bits(&moved),
-                net_bits(&net),
-                "k = {k}: the control net is kept"
-            );
-            for i in 0..=16 {
-                let t = lo + (hi - lo) * f64::from(i) / 16.0;
-                let (p, q) = (net.eval(t), moved.eval((t * k).clamp(nlo, nhi)));
-                let off = (p.x - q.x).abs().max((p.y - q.y).abs());
-                assert!(off <= 1e3 * f64::EPSILON, "k = {k}, t = {t}: {off:e}");
-            }
-        }
-        // `2 − 2ε` and `2 − ε` are neighbours, and both times `1 + ε`
-        // round to `2`: the stated net cannot be restated.
-        let e = f64::EPSILON;
-        let close = NurbsCurve2::new(
-            KnotVector::clamped(vec![0.0, 0.0, 2.0 - 2.0 * e, 2.0 - e, 3.0, 3.0], 1).unwrap(),
-            vec![
-                Point2::new(0.0, 0.0),
-                Point2::new(1.0, 0.0),
-                Point2::new(1.0, 1.0),
-                Point2::new(2.0, 1.0),
-            ],
-            vec![1.0; 4],
-        )
-        .unwrap();
-        assert_eq!(
-            Pcurve::General(Arc::new(close)).stretched(1.0 + e).err(),
-            Some(super::Unstretched::KnotsCollapse),
-            "a net whose knots collapse when stretched is not restated"
         );
     }
 }

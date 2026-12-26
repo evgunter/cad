@@ -491,7 +491,7 @@ fn drawn(g: &mut fuzz::Rng, kind: Kind) -> (Surface<f64>, Curve3<f64>, (f64, f64
                     let (t0, t1) = length(g);
                     (
                         surface,
-                        Curve3::line(at, geom_core::UnitVec3::squared(dir)),
+                        Curve3::line(at, geom_core::UnitVec3::along(dir)),
                         (t0 * speed, t1 * speed),
                     )
                 }
@@ -527,7 +527,7 @@ fn drawn(g: &mut fuzz::Rng, kind: Kind) -> (Surface<f64>, Curve3<f64>, (f64, f64
                     let (t0, t1) = length(g);
                     (
                         surface,
-                        Curve3::line(at, geom_core::UnitVec3::squared(dir)),
+                        Curve3::line(at, geom_core::UnitVec3::along(dir)),
                         (t0 * speed, t1 * speed),
                     )
                 }
@@ -568,7 +568,7 @@ fn drawn(g: &mut fuzz::Rng, kind: Kind) -> (Surface<f64>, Curve3<f64>, (f64, f64
                 let reach = if away { 10.0 } else { slant.abs() - 0.2 } / speed;
                 let line = Curve3::line(
                     o + generator * slant,
-                    geom_core::UnitVec3::squared(generator * sigma),
+                    geom_core::UnitVec3::along(generator * sigma),
                 );
                 (surface, line, (0.0, g.range(0.1, 1.0) * reach * speed))
             } else {
