@@ -20909,12 +20909,10 @@ mod tests {
 
     /// **A `(vertex, edge)` record on a circle edge is witnessed by the
     /// curved lane**: a vertex off the rim's carrier reads stale, as it
-    /// would against a line. The record ties the vertex to the rim for the
-    /// self-touch sweep too, where the sheet's corner face there is still
-    /// pending, so it has no surface to read: the point refuses undecided,
-    /// naming that. Red when the
-    /// arm skips the record or still refuses the circle as unsupported, or
-    /// when the self-touch point passes unread.
+    /// would against a line. That is its one finding: a stale record ties the
+    /// vertex to nothing, so the self-touch sweep reads no point at it. Red
+    /// when the arm skips the record or still refuses the circle as
+    /// unsupported, or when the record ties the vertex to the rim.
     #[test]
     fn a_vertex_on_edge_record_off_a_circle_edge_reads_stale() {
         let mut body = Body::<f64>::new();
@@ -20951,30 +20949,14 @@ mod tests {
         .into_iter()
         .collect();
         let errors = census_and_certify(&body, &records, band(), Tol::witness(), None);
-        assert!(
-            errors.iter().any(|e| matches!(
-                e,
-                ValidationError::StaleContactDeclaration {
-                    declaration: StaleDeclaration::VertexOnEdge { vertex, edge },
-                } if (*vertex, *edge) == (far, rim)
-            )),
-            "{errors:?}"
-        );
-        assert!(
-            !errors
-                .iter()
-                .any(|e| matches!(e, ValidationError::CensusUnsupported { .. })),
-            "{errors:?}"
-        );
-        assert!(
-            errors.iter().any(|e| matches!(
-                e,
-                ValidationError::BoundaryCrossesItselfUndecided {
-                    why: TouchUnread::PendingFace,
-                    ..
-                }
-            )),
-            "the self-touch point refuses, naming the pending face: {errors:?}"
+        assert_eq!(
+            errors,
+            [ValidationError::StaleContactDeclaration {
+                declaration: StaleDeclaration::VertexOnEdge {
+                    vertex: far,
+                    edge: rim,
+                },
+            }]
         );
     }
 

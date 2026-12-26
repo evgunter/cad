@@ -20,6 +20,7 @@ test_utils::gated_to![
 
 use super::*;
 use crate::test_support_fixtures::{FaceGeometry, describe_as_intersections, prism_ops};
+use test_utils::fuzz;
 
 type Section<'a> = &'a [(f64, f64)];
 
@@ -28,7 +29,7 @@ const DIAMOND: Section<'static> = &[(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -
 const SQUARE: Section<'static> = &[(1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0)];
 
 /// Which way a bar runs, its section in the two axes after it.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum Along {
     X,
     Y,
@@ -41,28 +42,32 @@ struct Bar<'a>(Along, Section<'a>, (f64, f64), [f64; 3]);
 
 /// The two bars in one body, turned out of the axes where asked.
 fn pair(bars: [Bar<'_>; 2], turned: bool) -> Body<f64> {
-    let tol = Tol::witness();
-    let mut body = Body::<f64>::new();
-    let turn = move |[x, y, z]: [f64; 3]| {
+    built(bars, move |[x, y, z]| {
         if !turned {
             return Point3::new(x, y, z);
         }
         let ((s, c), (t, d)) = (0.7_f64.sin_cos(), 2.1_f64.sin_cos());
         let (x, z) = (c * x - s * z, s * x + c * z);
         Point3::new(x, d * y - t * z, t * y + d * z)
-    };
+    })
+}
+
+/// The two bars in one body, its points moved by `at`.
+fn built(bars: [Bar<'_>; 2], at: impl Fn([f64; 3]) -> Point3<f64>) -> Body<f64> {
+    let tol = Tol::witness();
+    let mut body = Body::<f64>::new();
     for Bar(along, section, ends, by) in bars {
         prism_ops(
             &mut body,
             section,
             ends,
-            move |u, v, w| {
+            |u, v, w| {
                 let p = match along {
                     Along::X => [w, u, v],
                     Along::Y => [v, w, u],
                     Along::Z => [u, v, w],
                 };
-                turn([p[0] + by[0], p[1] + by[1], p[2] + by[2]])
+                at([p[0] + by[0], p[1] + by[1], p[2] + by[2]])
             },
             FaceGeometry::Certified,
             tol,
@@ -119,7 +124,8 @@ fn kinds(sites: &[TouchSite]) -> [usize; 5] {
     n
 }
 
-/// Each sunk pair, with its touches by kind ([`kinds`]).
+/// Each sunk pair, with its touches by kind ([`kinds`]). The last has an
+/// overlap, whose sides pass 5 reads too.
 fn sunk() -> Vec<(&'static str, [Bar<'static>; 2], [usize; 5])> {
     use Along::{X, Z};
     let still = [0.0; 3];
@@ -189,7 +195,8 @@ fn resting() -> Vec<(&'static str, [Bar<'static>; 2], [usize; 5])> {
 
 /// **A sunk pair refuses on its records' sides alone**, and every one of
 /// its touches reads a crossing. Red where the gate leaves the kinds that
-/// name an edge out of what it reads: each pair then clears unread.
+/// name an edge out of what it reads: each pair with no overlap then
+/// clears unread. (An overlap's sides pass 5 reads, recorded or not.)
 #[test]
 fn a_pair_sunk_at_its_recorded_edges_refuses() {
     let band = Band::linear(Tol::witness()).unwrap();
@@ -207,11 +214,12 @@ fn a_pair_sunk_at_its_recorded_edges_refuses() {
                 assert_eq!(read, TouchSides::Crossing, "{what}: {site:?}");
             }
             let found = checked(&body, &records);
-            eprintln!("{what}: {found:?}");
-            assert!(
-                matches!(found[..], [ValidationError::TouchInterference { .. }]),
-                "{what}, turned {turned}: {found:?}"
-            );
+            let refused = if want[2] == 0 {
+                matches!(found[..], [ValidationError::TouchInterference { .. }])
+            } else {
+                matches!(found[..], [ValidationError::CoincidentWedgesOverlap { .. }])
+            };
+            assert!(refused, "{what}, turned {turned}: {found:?}");
         }
     }
 }
@@ -248,7 +256,11 @@ fn a_stale_edge_record_is_one_finding() {
     let solid = |id| census_entity_solid(&body, id);
     let lower = solid(EntityId::Edge(ridge));
     let edges = geo.edges.iter().map(|e| e.key);
-    let faces = geo.faces.iter().map(|f| f.key);
+    // The corner's own faces meet the ridge at it, so how far they run
+    // along it is a length of no size, in band of nothing or not.
+    let faces = (geo.faces.iter())
+        .filter(|f| !f.boundary.contains(&corner))
+        .map(|f| f.key);
     let far: Vec<EdgeKey> = edges
         .clone()
         .filter(|&e| e != ridge && solid(EntityId::Edge(e)) == lower)
@@ -272,5 +284,99 @@ fn a_stale_edge_record_is_one_finding() {
             [ValidationError::StaleContactDeclaration { declaration }],
             "{site:?}"
         );
+    }
+}
+
+/// One drawn sunk pair: a slab and a blade inscribed in its section, or two
+/// crossed bars, under a drawn affine map; sizes from `small` up.
+fn drawn(rng: &mut fuzz::Rng, small: f64) -> (Body<f64>, String) {
+    use Along::{X, Z};
+    let len = |rng: &mut fuzz::Rng| rng.log_uniform(small, 1.0);
+    let map: Vec<Vec3<f64>> = loop {
+        let m: Vec<_> = (0..3)
+            .map(|_| {
+                Vec3::new(
+                    rng.range(-1.0, 1.0),
+                    rng.range(-1.0, 1.0),
+                    rng.range(-1.0, 1.0),
+                )
+                .normalize()
+            })
+            .collect();
+        if m[0].cross(m[1]).dot(m[2]) > 0.2 {
+            break m;
+        }
+    };
+    let (a, b, c) = (len(rng), len(rng), len(rng));
+    let ends =
+        |rng: &mut fuzz::Rng, past: f64| (-past - rng.range(0.1, 5.0), past + rng.range(0.1, 5.0));
+    let (what, section, over, bars_of): (_, Vec<(f64, f64)>, Vec<(f64, f64)>, _);
+    if rng.below(2) == 0 {
+        // Crossed: `y` reaches `a` in both, `z` reaches `b`, `x` reaches `c`.
+        what = "crossed";
+        section = vec![(a, 0.0), (0.0, b), (-a, 0.0), (0.0, -b)];
+        over = vec![(c, 0.0), (0.0, a), (-c, 0.0), (0.0, -a)];
+        bars_of = (X, ends(rng, c), Z, ends(rng, b));
+    } else {
+        what = "blade";
+        let on = |rng: &mut fuzz::Rng| rng.range(-0.9, 0.9);
+        section = vec![(a, -b), (a, b), (-a, b), (-a, -b)];
+        let mut p = vec![
+            (a, b * on(rng)),
+            (a * on(rng), b),
+            (-a, b * on(rng)),
+            (a * on(rng), -b),
+        ];
+        if rng.below(2) == 0 {
+            p.remove(rng.below(4));
+        }
+        over = p;
+        bars_of = (X, (-c, c), X, ends(rng, c));
+    }
+    let said = format!("{what} a={a:e} b={b:e} c={c:e} {bars_of:?} {over:?} {map:?}");
+    let body = built(
+        [
+            Bar(bars_of.0, &section, bars_of.1, [0.0; 3]),
+            Bar(bars_of.2, &over, bars_of.3, [0.0; 3]),
+        ],
+        |[x, y, z]| Point3::origin() + map[0] * x + map[1] * y + map[2] * z,
+    );
+    (body, said)
+}
+
+#[test]
+#[ignore = "probe"]
+fn probe_drawn() {
+    let small: f64 = std::env::var("SMALL").map_or(0.01, |n| n.parse().unwrap());
+    let n: usize = std::env::var("N").map_or(1000, |n| n.parse().unwrap());
+    let mut rng = fuzz::start("edge_records_drawn");
+    let mut count = std::collections::BTreeMap::<String, usize>::new();
+    let mut shown = 0;
+    for _ in 0..n {
+        let (body, said) = drawn(&mut rng, small);
+        let (sites, records) = all_on_record(&body);
+        let found = checked(&body, &records);
+        let mut k: Vec<String> = found
+            .iter()
+            .map(|e| {
+                format!("{e:?}")
+                    .split([' ', '{'])
+                    .next()
+                    .unwrap()
+                    .to_string()
+            })
+            .collect();
+        k.dedup();
+        let what = said.split(' ').next().unwrap();
+        *count
+            .entry(format!("{what} {:?} {}", kinds(&sites), k.join("+")))
+            .or_default() += 1;
+        if found.is_empty() && shown < 5 {
+            shown += 1;
+            eprintln!("PASSES {said}\n  {sites:?}");
+        }
+    }
+    for (k, n) in count {
+        eprintln!("{n:6} {k}");
     }
 }
