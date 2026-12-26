@@ -1,0 +1,21 @@
+from common import *
+def refuse(sec, stance, climb, turns=2, path=False):
+    d = Doc(); s = d.insert(sec) if not isinstance(sec, list) else poly(d, sec)
+    n = d.insert(Node.sweep(s, SweepMotion.screw(stance, climb*mm, turns))); return vol(d, n)
+B = ScrewStance.beside(Y); A = ScrewStance.around(Y)
+show("turns meet", lambda: refuse(SQ, B, 1.0))
+show("  way: longer climb", lambda: refuse(SQ, B, 1.05))
+show("  way: shorter section", lambda: refuse([(4.5,-.4),(5.5,-.4),(5.5,.4),(4.5,.4)], B, 1.0))
+show("barely apart", lambda: refuse(SQ, B, 1.0 + 1e-6))
+show("inside band", lambda: refuse(SQ, B, 1.0 + 1e-9))
+show("no climb", lambda: refuse(SQ, B, 0.0))
+show("no rise", lambda: refuse(SQ, B, 2.0, -1))
+show("tiny rise", lambda: refuse(SQ, B, 2.0, 1e-9))
+show("on axis", lambda: refuse([(0,0),(1,0),(1,.4),(0,.4)], B, 1.0))
+show("outline open", lambda: refuse(Node.path(m6()), A, 1.1))
+show("  way", lambda: refuse(Node.path(m6()), A, 1.0))
+show("outline up, left hand", lambda: refuse(Node.path(m6()), A, -1.0, 1))
+show("huge climb", lambda: refuse(SQ, B, 1e6, 1))
+show("many climbs in the section", lambda: refuse([(4.5,-500),(5.5,-500),(5.5,500),(4.5,500)], B, 1.0))
+show("huge turns", lambda: refuse(SQ, B, 2.0, 1e9))
+arc = Open.at((3*mm, 0*mm)).arc_to((3*mm, 1*mm), 0.2) if hasattr(Open, "x") else None
