@@ -964,8 +964,8 @@ mod kernel {
             CavityCrosses, CavityUncertified,
             ChartSenseMixed, Face, OpenFaceStale, OpenFaceRepeated,
             OpenFacesExhaustShell, OpenFacesDisconnect, OpenFaceChartPartial,
-            Insert, OpenFaceRimNotExpressible, RimCrosses, Rim, Escalated, RimSeamMixed,
-            Join, Carry, NotValid,
+            Insert, OpenFaceRimNotExpressible, RimCrosses, RimHolds, RimUncertified, Rim,
+            Escalated, RimSeamMixed, Join, Carry, NotValid,
         ];
     }
 
@@ -1242,6 +1242,8 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 | S::Insert { .. }
                 | S::OpenFaceRimNotExpressible { .. }
                 | S::RimCrosses { .. }
+                | S::RimHolds { .. }
+                | S::RimUncertified { .. }
                 | S::Rim { .. }
                 | S::Escalated { .. }
                 | S::RimSeamMixed { .. }
@@ -6961,6 +6963,19 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                         faces: (face, other),
                         stations: [(0.5, 0.25), (0.75, 0.5)],
                         distance: 1e-16,
+                    },
+                },
+            ),
+            ("RimHolds", S::RimHolds { face, shell }),
+            (
+                "RimUncertified",
+                S::RimUncertified {
+                    face,
+                    refusal: topo::clearance::EngineRefusal::Uncertified {
+                        a: face,
+                        b: other,
+                        shared: topo::clearance::SharedCell::Vertex(topo::VertexKey::default()),
+                        arm: topo::clearance::CertificateArm::Departure,
                     },
                 },
             ),

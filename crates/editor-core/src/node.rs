@@ -2048,19 +2048,19 @@ pub enum Node<P, S: Slot = crate::VarId> {
         selection: S::Read,
     },
     /// **Hollow a body into a thin solid** of wall `thickness`, with the
-    /// faces `open` selects re-authored as annular rims.
+    /// faces `open` selects removed: the walls beside them end square there.
     ///
     /// The op is the verb seat's `verbs::Shell` over `topo::shell_open`:
     /// every boundary face is replaced by its inward offset and the
-    /// offset boundary inserted as a cavity, then each designated chart
-    /// is lifted into a rim. Every check is the kernel's, carried
+    /// offset boundary inserted as a cavity, then the walls beside each
+    /// opening are ended, which joins the cavity to the outside. Every check is the kernel's, carried
     /// unaltered as [`crate::eval::NodeErrorKind::Shell`]; the node
     /// never passes its input body through.
     ///
     /// `open` reads one `Faces` variable ([`crate::VarDef::Select`]),
     /// whose body is the one hollowed. Its faces are in designation
     /// order, because the kernel's `RimNaming::sources` preserves it and
-    /// a chart's rim is its first designated face. An empty selection is
+    /// a rim is named for the first designated face of its opening. An empty selection is
     /// the sealed hollow (`topo::shell`), not a refusal: a shell of
     /// nothing opened is a closed thin solid.
     Shell {

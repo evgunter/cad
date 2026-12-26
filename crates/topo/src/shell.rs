@@ -3,7 +3,7 @@
 //! **Shelling** turns a solid into a thin-walled one: the boundary is
 //! offset inward by the wall thickness, and the hollow is either kept
 //! closed (a cavity) or opened by designating faces whose material is
-//! removed, leaving annular rims where the wall's thickness shows
+//! removed, where the walls beside them end square to themselves
 //! (`crates/geom-brep/README.md`'s vocabulary, unchanged).
 //!
 //! # The operand is at rest
@@ -589,6 +589,23 @@ pub enum ShellError<T: Real> {
         /// The witness, its faces the thin solid's.
         crossing: crate::clearance::Crossing,
     },
+    /// **Another solid of the body stands where a wall would end**: wholly
+    /// inside what the walls put outside the operand ([`rims_clear`]).
+    RimHolds {
+        /// The first designated face of the opening whose rim it is.
+        face: FaceKey,
+        /// The outer or inner boundary that stands there, of the thin body.
+        shell: ShellKey,
+    },
+    /// **Whether a wall's end stays clear of the body could not be
+    /// certified**: the question [`ShellError::RimCrosses`] answers was
+    /// refused for a pair of faces.
+    RimUncertified {
+        /// The first designated face of the opening whose rim it is.
+        face: FaceKey,
+        /// The clearance engine's typed refusal, its faces the thin solid's.
+        refusal: crate::clearance::EngineRefusal,
+    },
     /// The rim surgery's Euler step refused.
     Rim {
         /// The designated face whose rim could not be minted.
@@ -665,6 +682,8 @@ impl<T: Real> ShellError<T> {
             | Self::Insert { .. }
             | Self::OpenFaceRimNotExpressible { .. }
             | Self::RimCrosses { .. }
+            | Self::RimHolds { .. }
+            | Self::RimUncertified { .. }
             | Self::Rim { .. }
             | Self::Escalated { .. }
             | Self::RimSeamMixed { .. }
@@ -766,6 +785,18 @@ impl<T: Real> ShellError<T> {
                 f,
                 "a wall beside an open face ends square to itself, and its end runs into another \
                  part of the body. Recourse: {THINNER_WALL}"
+            ),
+            Self::RimHolds { .. } => write!(
+                f,
+                "a wall beside an open face ends square to itself, and another solid of the body \
+                 stands inside its end. Recourse: {THINNER_WALL}, or move that solid"
+            ),
+            Self::RimUncertified { refusal, .. } => write!(
+                f,
+                "whether the end of a wall beside an open face stays clear of the body could not \
+                 be certified: {}. {}",
+                embedding_refusal_said(refusal),
+                embedding_refusal_ending(refusal, WALL_OR_GEOMETRY)
             ),
             Self::Face { error, .. } => {
                 write!(
@@ -1292,8 +1323,8 @@ pub struct ShellNaming {
     pub inner_edges: Vec<(EdgeKey, EdgeKey)>,
     /// Inner twin vertex (result) ← source vertex, vertex-arena order.
     pub inner_vertices: Vec<(VertexKey, VertexKey)>,
-    /// One row per designated CHART, in designation order (the order
-    /// `open_faces` first names each chart).
+    /// One row for each opening, the designated faces that share edges, in
+    /// the order `open_faces` first names a face of each.
     pub rims: Vec<RimNaming>,
     /// Result SOLID ← the operand shell whose thin wall it is, one row
     /// per operand shell in shell-arena order: the operand's own solid
@@ -1521,11 +1552,11 @@ where
 }
 
 /// The opened hollow: [`shell`], then the designated faces re-authored
-/// as annular rims (module docs). An empty `open_faces` is exactly
-/// [`shell`].
+/// as the ends of the walls beside them (module docs). An empty
+/// `open_faces` is exactly [`shell`].
 ///
-/// The result is a CLOSED thin solid in every case — the designated
-/// faces do not become holes, they become rims.
+/// The result is a CLOSED thin solid in every case: the wall beside an
+/// opening has a face there, its end.
 ///
 /// # Panics
 ///
@@ -1944,10 +1975,6 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         naming.thickened.push((owner, shell));
     }
 
-    // The ring walks below ask "which source is this twin of?" once per
-    // ring entity. The rows are the data; this is the index over them,
-    // built once rather than re-scanned per lookup.
-
     // ---- The rims: the walls beside each opened region end square. ----
     //
     // The rims run row-free, every row dropped for the finish to derive,
@@ -2033,39 +2060,50 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     if let Some(kept) = crate::FinishedBody::kept_verdict(&body, crate::finish::KernelOnly(())) {
         rims_clear(
             &crate::Geometric::new(&body, kept.kept.facts),
+            crate::FinishedBody::records(&body),
             &naming,
             band,
+            tol,
         )?;
     }
     Ok(Shelled { body, naming })
 }
 
-/// How often one side of a pair of faces is halved in [`rims_clear`], and
-/// how many pairs of cells it reads: a pair that crosses is shown to within
-/// the first, and two faces tangent at a corner they share answer at no
-/// depth.
-const RIM_MAX_CELL_DEPTH: u32 = 16;
-/// See [`RIM_MAX_CELL_DEPTH`].
+/// How many pairs of cells [`rims_clear`] reads of two faces. A recorded run
+/// dial: exhausting it refuses typed and never answers.
 const RIM_MAX_CELL_PAIRS: usize = 1_024;
 
-/// **No end of a wall passes through another face**: each face the rims
-/// made is asked the embedding question ([`crate::clearance::embedded`])
-/// with each face whose box its own meets.
+/// **Nothing the rims put outside the operand runs into anything**: what is
+/// new there is bounded by the walls' ends and by the inner sides of the walls
+/// they end, which run on past the opening to meet them. Each of those faces
+/// is asked the embedding question ([`crate::clearance::embedded`]) with each
+/// face whose box its own meets, of its own solid and of the others.
 ///
-/// An end stands on its wall's own normals, between the wall and its inner
-/// side, so it meets neither, and is not asked with them where it ends one
-/// wall alone. But nothing about the walls or the cavity keeps it out of a
-/// part of the body that rises beside the opening. A crossing the question
-/// shows is refused. A pair it cannot answer is let through: the body is
-/// finished, which is all that is asked of any other face.
+/// Two pairs are apart by what they are and are not asked: a wall and its own
+/// inner side, and an end with either of them where it ends that wall alone.
+/// Two faces that a contact record names touch, and the record's own confirm
+/// has read how.
+///
+/// A crossing is refused, and so is a pair the question cannot answer, but for
+/// one kind: two faces that share a vertex alone, refused there. *Not yet*:
+/// a crossing that sets out from such a vertex passes
+/// (`work/shell/a-crossing-from-a-vertex-an-end-shares-is-not-certified-away.md`).
+///
+/// With every pair apart, another solid is wholly inside the new material or
+/// wholly out of it, and [`solids_clear`] tells which.
 // bounds: at-rest — 2026-09-02, the certified at-rest validator: asks the clearance verdict door of
 // the finished body; the bound is the door's own and reads no bracket
 fn rims_clear<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     of: &crate::Geometric<'_, T>,
+    records: &crate::ContactRecords,
     naming: &ShellNaming,
     band: Band,
+    tol: Tol,
 ) -> Result<(), ShellError<T>> {
-    use crate::clearance::{Budgets, Embedding, embedded};
+    use crate::clearance::{
+        Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell,
+        embedded_beside,
+    };
     let body = of.body();
     let pad = crate::boxes::sweep_pad(band);
     let boxes: Vec<(FaceKey, _)> = body
@@ -2075,58 +2113,131 @@ fn rims_clear<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
         .map(|(face, _)| (face, crate::boxes::face_box(body, face, pad, band)))
         .collect();
     let budgets = Budgets {
-        max_cell_depth: RIM_MAX_CELL_DEPTH,
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: RIM_MAX_CELL_PAIRS,
     };
-    let solid_of = |face: FaceKey| {
-        let shell = proven(&body.faces, face, EntityId::Face).shell;
-        proven(&body.shells, shell, EntityId::Shell).solid
+    let sides = |edge: EdgeKey| {
+        let record = body.get_edge(edge);
+        record
+            .into_iter()
+            .flat_map(|record| [record.he_plus, record.he_minus])
+            .map(|he| body.face_of_linked(he))
     };
     let mut asked: BTreeSet<FaceKey> = BTreeSet::new();
     for rim in &naming.rims {
-        for RimEnd {
-            face: end, edges, ..
-        } in &rim.ends
-        {
-            let end = *end;
-            asked.insert(end);
-            // Whether `other` is the one wall this ends, or its inner side.
+        let ends: BTreeSet<FaceKey> = rim.ends.iter().map(|end| end.face).collect();
+        let twins = rim.ring_edges.iter().map(|&(twin, _)| twin);
+        let cavity = twins.chain(rim.risers.iter().map(|&(riser, _)| riser));
+        let inner: BTreeSet<FaceKey> = cavity
+            .flat_map(sides)
+            .filter(|face| !ends.contains(face))
+            .collect();
+        for face in ends.iter().chain(&inner).copied() {
+            asked.insert(face);
             let own = |other: FaceKey| {
-                let along = |edge: EdgeKey| {
-                    body.get_edge(edge).is_some_and(|record| {
-                        [record.he_plus, record.he_minus]
-                            .iter()
-                            .any(|&he| body.face_of_linked(he) == other)
-                    })
+                let pair = |a, b| naming.inner.contains(&(a, b));
+                let Some(end) = rim.ends.iter().find(|end| end.face == face) else {
+                    return pair(face, other) || pair(other, face);
                 };
                 let twin = |edge: EdgeKey| {
                     let row = rim.ring_edges.iter().find(|(_, source)| *source == edge);
-                    row.is_some_and(|&(twin, _)| along(twin))
+                    row.is_some_and(|&(twin, _)| sides(twin).any(|f| f == other))
                 };
-                !edges.is_empty()
-                    && (edges.iter().all(|&e| along(e)) || edges.iter().all(|&e| twin(e)))
+                let beside = |edge: EdgeKey| sides(edge).any(|f| f == other);
+                // A patch stands along one wall's normals, whatever faces
+                // that wall is parted into.
+                let patch = body.proven_face(end.face).expect_described();
+                if patch.spline_chart().is_some() {
+                    return end.edges.iter().any(|&e| beside(e) || twin(e));
+                }
+                !end.edges.is_empty()
+                    && (end.edges.iter().all(|&e| beside(e)) || end.edges.iter().all(|&e| twin(e)))
             };
-            let Some((_, room)) = boxes.iter().find(|(face, _)| *face == end) else {
-                unreachable!("{end:?} is a face of the thin solid its rim was recorded on")
+            let touches = |other: FaceKey| {
+                let pair = [face, other].map(crate::Cell::Face);
+                records.position((pair[0], pair[1])).is_some()
+            };
+            let Some((_, room)) = boxes.iter().find(|(f, _)| *f == face) else {
+                unreachable!("{face:?} is a face of the thin solid its rim was recorded on")
             };
             for (other, theirs) in &boxes {
-                if asked.contains(other) || own(*other) || !room.overlaps(theirs) {
+                if asked.contains(other) || own(*other) || !room.overlaps(theirs) || touches(*other)
+                {
                     continue;
                 }
-                if let Embedding::Crosses(crossing) =
-                    embedded(of, vec![end, *other], band, budgets).verdict
-                {
-                    // Another solid may rest on the opening, as it did on
-                    // the opened face, with a record that says so.
-                    let rests = matches!(crossing, crate::clearance::Crossing::Coincidence { .. });
-                    if rests && solid_of(*other) != solid_of(end) {
-                        continue;
+                let verdict = embedded_beside(of, face, vec![*other], band, budgets).verdict;
+                match verdict {
+                    Embedding::Embedded => {}
+                    Embedding::Crosses(crossing) => {
+                        return Err(ShellError::RimCrosses {
+                            face: rim.sources[0],
+                            crossing,
+                        });
                     }
-                    return Err(ShellError::RimCrosses {
-                        face: rim.sources[0],
-                        crossing,
-                    });
+                    // The certificate at a vertex two faces share alone wants
+                    // them parted there by a plane, and does not find it
+                    // where one has a straight angle or the two are tangent,
+                    // as beside a step: many bodies that are clear have such
+                    // a pair, and nothing here tells one that is not.
+                    Embedding::Refused(EngineRefusal::Uncertified {
+                        shared: SharedCell::Vertex(_),
+                        arm: CertificateArm::Departure,
+                        ..
+                    }) => {}
+                    Embedding::Refused(refusal) => {
+                        let face = rim.sources[0];
+                        return Err(ShellError::RimUncertified { face, refusal });
+                    }
                 }
+            }
+        }
+    }
+    solids_clear(body, naming, band, tol)
+}
+
+/// **No other solid of the body is wholly inside a thin one with a rim**: each
+/// of their boundaries is clear of the rims' faces, so any one of its vertices
+/// that is not on the thin solid tells which side of it the whole is on.
+fn solids_clear<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    naming: &ShellNaming,
+    band: Band,
+    tol: Tol,
+) -> Result<(), ShellError<T>> {
+    use crate::solid_contain::{SolidContainment, SolidFaces, point_in_solid_faces};
+    let mut asked = BTreeSet::new();
+    for rim in &naming.rims {
+        let face = rim.sources[0];
+        let end = proven(&body.faces, rim.ends[0].face, EntityId::Face);
+        let thin = proven(&body.shells, end.shell, EntityId::Shell).solid;
+        if !asked.insert(thin) || body.solids().count() == 1 {
+            continue;
+        }
+        let untold = || ShellError::OpenFaceRimNotExpressible {
+            face,
+            what: "whether another solid of the body stands inside the end of a wall beside it \
+                   could not be told",
+            recourse: Some(WALL_OR_GEOMETRY),
+        };
+        let material = SolidFaces::of(body, thin).map_err(|_| untold())?;
+        for (shell, data) in body.shells().filter(|(_, data)| data.solid != thin) {
+            let mut at = BTreeSet::new();
+            for &face in &data.faces {
+                for he in body.proven_face(face).half_edges() {
+                    at.insert(proven(&body.half_edges, he, EntityId::HalfEdge).start);
+                }
+            }
+            let side = at.into_iter().find_map(|v| {
+                let q = body.resolve_vertex_point(v, crate::live::Proven);
+                match point_in_solid_faces(&material, q, band, tol) {
+                    Ok(SolidContainment::OnBoundary) | Err(_) => None,
+                    Ok(side) => Some(side),
+                }
+            });
+            match side {
+                Some(SolidContainment::Out) => {}
+                Some(_) => return Err(ShellError::RimHolds { face, shell }),
+                None => return Err(untold()),
             }
         }
     }
@@ -2184,15 +2295,13 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
     let mut edges: Vec<(EdgeKey, EdgeKey)> = inner_edges.clone();
     let mut vertices: Vec<(VertexKey, VertexKey)> = inner_vertices.clone();
     let mut designated: Vec<FaceKey> = Vec::new();
-    // A rim face stands for a whole chart, so it has no source half.
+    // A wall's end is no source face's twin, so it has no source half.
     let mut rim_faces: Vec<FaceKey> = Vec::new();
     let mut corners: Vec<VertexKey> = Vec::new();
     let mut standing: Vec<EdgeKey> = Vec::new();
-    // Loops, surfaces and shells are rooted neither way: a rim's `ring`
-    // (`RimNaming::ring`) is a result loop with no
-    // source half, and a cavity twin's loops, surface and shell are
-    // minted with no row at all. Their retirements are checked against
-    // the result alone.
+    // Loops, surfaces and shells are rooted neither way: a cavity twin's are
+    // minted with no row at all. Their retirements are checked against the
+    // result alone.
     for RimNaming {
         sources,
         ends,
@@ -2539,56 +2648,42 @@ mod pcurve_finding_endings {
     }
 }
 
-/// The half-edges of `r#loop` in cycle order. Every loop the seamed
-/// band reads bounds a face of a finished wall or is a ring the glue
-/// just made of one, so it is a cycle.
+/// The half-edges of `r#loop` in cycle order: a loop that has edges, as every
+/// loop of a finished face has, and every loop of an opened region once
+/// [`rim::end_walls`] has joined it.
 #[track_caller]
 fn cycle_of<T: Real>(body: &Body<T>, r#loop: LoopKey) -> Vec<HeKey> {
     let LoopBoundary::Cycle { first } = proven(&body.loops, r#loop, EntityId::Loop).boundary else {
         unreachable!(
-            "{:?} bounds a face of a finished wall, so it is a cycle",
+            "{:?} bounds a finished face or a joined region, so it is a cycle",
             r#loop
         )
     };
     body.loop_walk(first).closed("loop", first)
 }
 
-/// A loop of `face` that walks one edge in BOTH directions, with the
-/// two halves in cycle order — the seam remnant a chart merge leaves,
-/// and a slit joining a hole to its outer cycle. Edges in `skip` (a
-/// band's seams, already read as such) are passed over.
-/// `face` is one this call resolved; its loops, their walks, each
-/// member's edge and a lone vertex's point are links, so a miss panics
-/// naming the record.
+/// The edges that one loop of `face` walks both ways, each as its two halves
+/// in that loop's order: a spur, a seam, or a slit from a hole to the outer
+/// loop. `face` is one this call resolved; its loops, their walks and each
+/// member's edge are links, so a miss panics naming the record.
 #[track_caller]
-fn duplicate_in_loop<T: Real>(
-    body: &Body<T>,
-    face: FaceKey,
-    skip: &[EdgeKey],
-) -> Option<(crate::entity::LoopKey, HeKey, HeKey)> {
-    let view = body.proven_face(face);
-    for (r#loop, members, _) in view.boundary_by_loop() {
-        let mut cycle = Vec::new();
+fn twice_walked<T: Real>(body: &Body<T>, face: FaceKey) -> Vec<[HeKey; 2]> {
+    let mut found = Vec::new();
+    for (_, members, _) in body.proven_face(face).boundary_by_loop() {
+        let mut first: std::collections::BTreeMap<EdgeKey, HeKey> =
+            std::collections::BTreeMap::new();
         for member in members {
             // loop-discard: unaudited — no arm that asks the same question of the same pair is
             // named
             let BoundaryMember::Edge { edge, he, .. } = member else {
                 continue;
             };
-            let ek = edge.key();
-            if !skip.contains(&ek) {
-                cycle.push((he, ek));
-            }
-        }
-        for (i, &(he1, e1)) in cycle.iter().enumerate() {
-            for &(he2, e2) in &cycle[i + 1..] {
-                if e2 == e1 {
-                    return Some((r#loop, he1, he2));
-                }
+            if let Some(before) = first.insert(edge.key(), he) {
+                found.push([before, he]);
             }
         }
     }
-    None
+    found
 }
 
 /// Which offset door moves a body's charts — ONE decision, read on a
@@ -5038,15 +5133,15 @@ mod tests {
         let mut body = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let face = body.faces().next().map(|(k, _)| k).unwrap();
         assert!(
-            duplicate_in_loop(&body, face, &[]).is_none(),
+            twice_walked(&body, face).is_empty(),
             "a cube face has no slit"
         );
         let named = tear_ring(&mut body, face);
         assert_torn_op_panics(
-            "duplicate_in_loop",
+            "twice_walked",
             &mut body,
             &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
-            |b| duplicate_in_loop(b, face, &[]),
+            |b| twice_walked(b, face),
         );
     }
 

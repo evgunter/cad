@@ -3,12 +3,12 @@
 //! `Node::Shell` has one input and one slot: a `target` whose evaluated
 //! body AND name table the lowering reads, and a `thickness`. Its
 //! payload is a frozen, ORDERED list of face names — the faces opened
-//! into rims — resolved through the target's table exactly as a blend's
+//! — resolved through the target's table exactly as a blend's
 //! selection is, with the kind check demanding a FACE. The lowering
 //! (`crate::eval`'s `wire_shell`) builds the [`verbs::Shell`] and calls
 //! its door and the shell's emitter directly. The order of the
 //! designation crosses to the kernel untouched: the record says the
-//! first designated face of a chart carries the rim, so the order is
+//! first designated face of an opening names its rim, so the order is
 //! authored data the kernel reads and nothing here sorts it.
 //!
 //! What lives here is what another reader needs: which slot is the
@@ -166,6 +166,8 @@ pub(crate) fn fold_shell_error<T: Real>(
             recourse,
         },
         E::RimCrosses { face, crossing } => E::RimCrosses { face, crossing },
+        E::RimHolds { face, shell } => E::RimHolds { face, shell },
+        E::RimUncertified { face, refusal } => E::RimUncertified { face, refusal },
         E::Rim { face, error } => E::Rim { face, error },
         E::Escalated { source } => E::Escalated { source },
         E::RimSeamMixed { edge, stations } => E::RimSeamMixed { edge, stations },

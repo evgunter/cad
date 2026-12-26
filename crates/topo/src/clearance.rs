@@ -10216,21 +10216,69 @@ pub fn embedded<
         body: of.body(),
         faces,
     };
-    let windows = match lane.windows(&side, Which::First) {
-        Ok(windows) => lane.reading(windows, of),
-        Err(refusal) => {
-            return EmbeddingReport {
-                verdict: Embedding::Refused(refusal),
-                receipt: CellReceipt::default(),
-            };
+    match lane.windows(&side, Which::First) {
+        Ok(windows) => {
+            let windows = lane.reading(windows, of);
+            swept_apart(&lane, (&windows, &windows), band, budgets)
         }
+        Err(refusal) => unread(refusal),
+    }
+}
+
+/// **[`embedded`] asked of `face` with each of `others`**, and of neither
+/// with itself nor of two of the others.
+pub(crate) fn embedded_beside<
+    T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+>(
+    of: &crate::Geometric<'_, T>,
+    face: FaceKey,
+    others: Vec<FaceKey>,
+    band: Band,
+    budgets: Budgets,
+) -> EmbeddingReport {
+    let lane = ClearanceLane::<T>::certified();
+    let read = |faces: Vec<FaceKey>, which| {
+        let side = Side {
+            body: of.body(),
+            faces,
+        };
+        lane.windows(&side, which)
+            .map(|windows| lane.reading(windows, of))
     };
+    let both = read(vec![face], Which::First)
+        .and_then(|one| read(others, Which::Second).map(|rest| (one, rest)));
+    match both {
+        Ok((one, rest)) => swept_apart(&lane, (&one, &rest), band, budgets),
+        Err(refusal) => unread(refusal),
+    }
+}
+
+/// The answer where a face had no window.
+fn unread(refusal: EngineRefusal) -> EmbeddingReport {
+    EmbeddingReport {
+        verdict: Embedding::Refused(refusal),
+        receipt: CellReceipt::default(),
+    }
+}
+
+/// [`embedded`]'s question over two lists of one body's faces, or one list
+/// with itself.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance verdict door's
+// sweep, through ClearanceLane::certified; reads no bracket of T
+fn swept_apart<
+    T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+>(
+    lane: &ClearanceLane<T>,
+    (one, other): (&Windows<'_, T>, &Windows<'_, T>),
+    band: Band,
+    budgets: Budgets,
+) -> EmbeddingReport {
     let sweep = Sweep {
         bound: ClearanceBound::StrictlyPositive,
         band,
         budgets,
     };
-    let report = lane.sweep(&sweep, &windows, &windows, true, |candidate| {
+    let report = lane.sweep(&sweep, one, other, true, |candidate| {
         let (faces, ask, over) = (candidate.faces(), candidate.ask(), candidate.enclosure());
         let (la, lb) = lane.on_face_stations(candidate);
         let mut pairs: Vec<([(f64, f64); 2], Interval)> = la

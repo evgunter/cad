@@ -2163,6 +2163,8 @@ pub fn shell_error_tag(err: &ShellError<f64>) -> &'static str {
         ShellError::Insert { .. } => "insert",
         ShellError::OpenFaceRimNotExpressible { .. } => "open_face_rim_not_expressible",
         ShellError::RimCrosses { .. } => "rim_crosses",
+        ShellError::RimHolds { .. } => "rim_holds",
+        ShellError::RimUncertified { .. } => "rim_uncertified",
         ShellError::Rim { .. } => "rim",
         ShellError::Escalated { .. } => "escalated",
         ShellError::RimSeamMixed { .. } => "rim_seam_mixed",

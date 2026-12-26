@@ -43,6 +43,11 @@ struct Rim<T: Real> {
     /// The surface the wall's inner side is on.
     inner: SurfaceKey,
     end: SquareEnd<T>,
+    /// The wall's face, and `edge`'s curve on it.
+    wall: (Surface<T>, FaceSense),
+    carrier: Curve3<T>,
+    /// Whether the opened region's loop runs the way `edge` does.
+    ahead: bool,
     /// `edge`'s curve carried in along the wall's normal, at its
     /// parameters.
     carried: Curve3<T>,
@@ -78,6 +83,11 @@ enum Corner<T: Real> {
 /// What an edge with no square end refuses with.
 const NO_KIND: &str = "a wall beside it ends along an edge that is neither straight nor a circle \
                        its surface turns with";
+
+/// What a rim refuses with where its own surgery left it in a state this
+/// cannot read on from.
+const LOST: &str = "the rim could not be read back while its walls' ends were being cut, which is \
+                    a fault of the kernel's";
 
 /// The refusal of a rim this cannot build.
 fn cannot<T: Real>(face: FaceKey, what: &'static str) -> ShellError<T> {
@@ -207,10 +217,7 @@ fn on_chart<T: Decide + crate::props::AtRestPolicy>(
         return body.set_edge_curve(edge, chord, tol).map(drop);
     }
     let surface = proven(&body.faces, face, EntityId::Face).surface;
-    let stored = body
-        .proven_edge(edge)
-        .certified()
-        .unwrap_or_else(|| unreachable!("{edge:?} bounds a face of a finished wall"));
+    let stored = body.stored_curve(edge)?;
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart(surface),
         ..stored.restated_spec()
@@ -304,16 +311,17 @@ pub(super) fn bare<T: Decide + crate::props::AtRestPolicy>(
         dead.loops.push(killed.killed_loop);
         alive.retain(|&f| f != dying);
     }
-    // An edge the one face has on both its sides is no part of the rim: a
-    // spur dies with its tip, and a seam or a slit parts the loop in two.
-    while let Some((_, he1, he2)) = duplicate_in_loop(body, kept, &[]) {
-        let is_tip = |body: &Body<T>, he: HeKey| {
-            !crate::surface_boundary::tips(body, &[he])
-                .unwrap_or_else(|| unreachable!("{he:?} was walked as a member of a live loop"))
-                .is_empty()
+    // An edge the one face has on both its sides is no part of the rim. The
+    // spurs die first, each with its tip, until none has one. What is left
+    // parts a loop in two: a seam, or a slit to a hole.
+    loop {
+        let inside = twice_walked(body, kept);
+        let Some(&[he1, he2]) = inside.first() else {
+            break;
         };
-        if let Some(he) = [he1, he2].into_iter().find(|&he| is_tip(body, he)) {
-            let killed = body.kev(he).map_err(rim)?;
+        let ended = |&he: &HeKey| next_of(body, he) == mate_of(body, he);
+        if let Some(back) = inside.iter().flatten().copied().find(|he| ended(he)) {
+            let killed = body.kev(back).map_err(rim)?;
             dead.edges.push(killed.killed_edge);
             dead.vertices.push(killed.killed_vertex);
         } else {
@@ -321,6 +329,7 @@ pub(super) fn bare<T: Decide + crate::props::AtRestPolicy>(
             dead.edges.push(made.killed_edge);
         }
     }
+    absorb_points(body, kept, named, tol, dead)?;
     debug_assert!(
         body.proven_face(kept).half_edges().iter().all(|&he| {
             let (a, b) = sides(body, edge_of(body, he));
@@ -329,6 +338,55 @@ pub(super) fn bare<T: Decide + crate::props::AtRestPolicy>(
         "the region's own edges are gone"
     );
     Ok(kept)
+}
+
+/// **The loops of `face` that came down to a lone vertex are gone**: each is
+/// where the opened faces close round a part of the body that is opened with
+/// them. Its vertex is tied to a loop that has edges, and dies with the tie.
+fn absorb_points<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    face: FaceKey,
+    named: FaceKey,
+    tol: Tol,
+    dead: &mut ShellRetired,
+) -> Result<(), ShellError<T>> {
+    let rim = |error: EulerOpError| ShellError::Rim {
+        face: named,
+        error: error.from_driver(),
+    };
+    loop {
+        let mut point_loop = None;
+        let mut cycle = None;
+        for r#loop in loops_of(body, face) {
+            match proven(&body.loops, r#loop, EntityId::Loop).boundary {
+                LoopBoundary::Empty { vertex } => {
+                    point_loop = point_loop.or(Some((r#loop, vertex)));
+                }
+                LoopBoundary::Cycle { first } => cycle = cycle.or(Some(first)),
+            }
+        }
+        let Some((lone, vertex)) = point_loop else {
+            return Ok(());
+        };
+        let Some(at) = cycle else {
+            return Err(cannot(named, "the opened faces leave no wall beside them"));
+        };
+        let on = start(body, at);
+        let outer = proven(&body.faces, face, EntityId::Face).outer == lone;
+        let (site, from, to) = if outer {
+            let ring = at;
+            (MekrSite::EmptyTarget { target: lone, ring }, vertex, on)
+        } else {
+            let target = at;
+            (MekrSite::EmptyRing { target, ring: lone }, on, vertex)
+        };
+        let tie = EdgeCurveSpec::line_between(point(body, from), point(body, to));
+        let made = body.mekr(site, tie, tol).map_err(rim)?;
+        dead.loops.push(made.killed_ring);
+        let toward = if outer { made.he_minus } else { made.he_plus };
+        let killed = body.kev(toward).map_err(rim)?;
+        dead.vertices.push(killed.killed_vertex);
+    }
 }
 
 /// `edge`'s curve carried by `thickness` against the normal `normal` at its
@@ -370,9 +428,7 @@ fn rims<T: Decide + crate::props::AtRestPolicy>(
         let view = body.proven_face(wall);
         let (surface, sense) = (view.expect_described(), view.record().sense);
         let data = body.proven_edge(edge);
-        let curve = data
-            .certified()
-            .unwrap_or_else(|| unreachable!("{edge:?} bounds a wall of a finished body"));
+        let curve = body.stored_curve(edge).map_err(site.rim_error())?;
         let span = curve.params();
         let at = geom_core::mid_param(span.0, span.1);
         let end = square_end(
@@ -386,10 +442,7 @@ fn rims<T: Decide + crate::props::AtRestPolicy>(
             site.thickness,
             site.band,
         )
-        .map_err(|why| match why {
-            NoSquareEnd::NoKind => cannot(site.named, NO_KIND),
-            NoSquareEnd::Undecided(source) => ShellError::Escalated { source },
-        })?;
+        .map_err(|why| refused(why, site))?;
         let normal = implicit_outward_normal(surface, sense, curve.carrier().eval(at)).vec();
         let carried = end
             .swept
@@ -415,12 +468,15 @@ fn rims<T: Decide + crate::props::AtRestPolicy>(
             .map(|he| body.face_of_linked(he))
             .map(|f| proven(&body.faces, f, EntityId::Face).surface)
             .find(|&k| body.surfaces.get(k).is_some_and(|s| s.described().is_ok()))
-            .unwrap_or_else(|| unreachable!("{twin:?} bounds the inner side of a wall"));
+            .ok_or_else(|| cannot(site.named, LOST))?;
         Ok(Rim {
             edge,
             twin,
             inner: inner_wall,
             end,
+            wall: (surface.clone(), sense),
+            carrier: curve.carrier().clone(),
+            ahead: data.record().he_plus == he,
             carried,
             out,
             span,
@@ -471,14 +527,11 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
     // The cavity's edge under one of them, and its parameter at the corner.
     let under = |he: HeKey| {
         let along = site.edges[edge_of(body, he)];
-        let curve = body
-            .proven_edge(along)
-            .certified()
-            .unwrap_or_else(|| unreachable!("{along:?} bounds two inner walls"));
+        let curve = body.stored_curve(along).map_err(site.rim_error())?;
         let first = proven(&body.edges, along, EntityId::Edge).he_plus;
         let (t0, t1) = curve.params();
         let starts = start(body, first) == twin;
-        (along, curve, if starts { t0 } else { t1 }, starts)
+        Ok::<_, ShellError<T>>((along, curve, if starts { t0 } else { t1 }, starts))
     };
     let (Some(&by_after), Some(&by_before)) = (kept.first(), kept.last()) else {
         return Ok(Corner::One {
@@ -490,7 +543,7 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
     // Each end faces out of its own wall, and that wall's edge with the next
     // leaves the opening into it, unless the wall turns round the corner.
     for (out, edge) in [(out_before, by_before), (out_after, by_after)] {
-        let (_, curve, here, starts) = under(edge);
+        let (_, curve, here, starts) = under(edge)?;
         let runs = curve.carrier().deriv(here).normalize();
         let leaves = if starts { runs } else { -runs };
         if sign(ShellRead::WallRises, out.dot(leaves) * site.thickness, site)? == Sign::Positive {
@@ -517,7 +570,10 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
         return if held {
             Ok(Corner::One {
                 at: reached,
-                along: kept.iter().map(|&he| under(he).0).collect(),
+                along: kept
+                    .iter()
+                    .map(|&he| site.edges[edge_of(body, he)])
+                    .collect(),
                 parts,
             })
         } else {
@@ -528,7 +584,7 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
             ))
         };
     };
-    let (along, curve, here, _) = under(edge);
+    let (along, curve, here, _) = under(edge)?;
     let (carrier, span) = (curve.carrier(), curve.params());
     let near = carrier.param_near(reached, here).unwrap_or(here);
     let root = |end: &SquareEnd<T>| {
@@ -619,7 +675,9 @@ fn ball_of<'a, T: Decide>(rims: impl IntoIterator<Item = &'a Rim<T>>) -> geom_br
     geom_brep::ExtentBall::enclosing(&held).unwrap_or_else(|| unreachable!("a rim has an edge"))
 }
 
-/// Whether two walls' ends at one corner lie on one surface.
+/// Whether two walls' ends at one corner lie on one surface. Two patches do
+/// where they run along one plane's cut of one wall: the point where the
+/// edge is parted is no corner of either.
 fn one_surface<T: Decide>(
     a: &Rim<T>,
     b: &Rim<T>,
@@ -628,28 +686,92 @@ fn one_surface<T: Decide>(
     if core::ptr::eq(a, b) {
         return Ok(true);
     }
-    if a.end.swept.is_some() || b.end.swept.is_some() {
-        return Ok(false);
-    }
-    let desc = |end: &SquareEnd<T>| {
-        crate::face_normal::carrier_desc_facing(end.sense, &end.surface)
-            .unwrap_or_else(|| unreachable!("a square end is a plane, a cylinder or a cone"))
-    };
-    let ball = ball_of([a, b]);
-    geom_brep::carrier_eq(
-        &desc(&a.end),
-        &desc(&b.end),
-        &geom_brep::ConsumedExtent::new(ball),
-        site.band,
-    )
-    .map(|relation| relation == geom_brep::CarrierRelation::SameOriented)
-    .map_err(|error| match error {
-        geom_brep::CarrierEqError::Escalated { diag, .. } => ShellError::Escalated { source: diag },
-        _ => cannot(
+    let untold = || {
+        cannot(
             site.named,
             "whether two neighbouring walls beside it end on one surface could not be told",
-        ),
-    })
+        )
+    };
+    let ball = ball_of([a, b]);
+    let related = |a: (&Surface<T>, FaceSense), b: (&Surface<T>, FaceSense)| {
+        let desc = |(surface, sense)| {
+            crate::face_normal::carrier_desc_facing(sense, surface).ok_or_else(untold)
+        };
+        geom_brep::carrier_eq(
+            &desc(a)?,
+            &desc(b)?,
+            &geom_brep::ConsumedExtent::new(ball),
+            site.band,
+        )
+        .map_err(|error| match error {
+            geom_brep::CarrierEqError::Escalated { diag, .. } => {
+                ShellError::Escalated { source: diag }
+            }
+            _ => untold(),
+        })
+    };
+    let same = geom_brep::CarrierRelation::SameOriented;
+    if a.end.swept.is_none() && b.end.swept.is_none() {
+        let (a, b) = (&a.end, &b.end);
+        return Ok(related((&a.surface, a.sense), (&b.surface, b.sense))? == same);
+    }
+    let (Curve3::Ellipse(cut_a), Curve3::Ellipse(cut_b)) = (&a.carrier, &b.carrier) else {
+        return Ok(false);
+    };
+    if a.end.swept.is_none() || b.end.swept.is_none() {
+        return Ok(false);
+    }
+    if related((&a.wall.0, a.wall.1), (&b.wall.0, b.wall.1))? != same {
+        return Ok(false);
+    }
+    let plane = |cut: &geom::Ellipse<T>, carrier: &Curve3<T>| {
+        crate::square_end::flat(carrier.eval(T::zero()), cut.axis(), cut.plane_basis().0).surface
+    };
+    let (on_a, on_b) = (plane(cut_a, &a.carrier), plane(cut_b, &b.carrier));
+    let faces = related((&on_a, FaceSense::ALONG), (&on_b, FaceSense::ALONG))?;
+    Ok(matches!(
+        faces,
+        geom_brep::CarrierRelation::SameOriented | geom_brep::CarrierRelation::SameOpposite
+    ))
+}
+
+/// **The end that `run`, neighbouring rims whose ends lie on one surface, has
+/// for its one face.** An end of a kind with no bounds is the first's. A patch
+/// has the whole run's length: it is the first edge's, carried on by the turns
+/// of the others, which are arcs of the same ellipse.
+fn end_of<T: Decide>(run: &[&Rim<T>], site: &Site<'_, T>) -> Result<SquareEnd<T>, ShellError<T>> {
+    let first = run[0];
+    if first.end.swept.is_none() || run.len() == 1 {
+        return Ok(first.end.clone());
+    }
+    let more = run[1..]
+        .iter()
+        .fold(T::zero(), |sum, rim| sum + (rim.span.1 - rim.span.0));
+    let span = if first.ahead {
+        (first.span.0, first.span.1 + more)
+    } else {
+        (first.span.0 - more, first.span.1)
+    };
+    square_end(
+        (&first.wall.0, first.wall.1),
+        &EndEdge {
+            carrier: &first.carrier,
+            at: geom_core::mid_param(span.0, span.1),
+            span,
+            along: !first.ahead,
+        },
+        site.thickness,
+        site.band,
+    )
+    .map_err(|why| refused(why, site))
+}
+
+/// The refusal of an edge that has no square end.
+fn refused<T: Decide>(why: NoSquareEnd, site: &Site<'_, T>) -> ShellError<T> {
+    match why {
+        NoSquareEnd::NoKind => cannot(site.named, NO_KIND),
+        NoSquareEnd::Undecided(source) => ShellError::Escalated { source },
+    }
 }
 
 fn next_of<T: Real>(body: &Body<T>, he: HeKey) -> HeKey {
@@ -734,11 +856,7 @@ fn place<T: Decide + crate::props::AtRestPolicy>(
                     let twin = component.rims[high].twin;
                     let from_here =
                         start(body, proven(&body.edges, twin, EntityId::Edge).he_plus) == w;
-                    let (t0, t1) = body
-                        .proven_edge(twin)
-                        .certified()
-                        .unwrap_or_else(|| unreachable!("{twin:?} bounds an inner wall"))
-                        .params();
+                    let (t0, t1) = body.stored_curve(twin).map_err(&rim)?.params();
                     let made = body
                         .split_edge(twin, geom_core::mid_param(t0, t1), site.tol)
                         .map_err(&rim)?;
@@ -771,7 +889,7 @@ fn place<T: Decide + crate::props::AtRestPolicy>(
     }
     for (v, at) in moves {
         body.move_vertices(&[v], at)
-            .unwrap_or_else(|| unreachable!("{v:?} is a vertex of the cavity's rim"));
+            .ok_or_else(|| cannot(site.named, LOST))?;
     }
     let ends = |body: &Body<T>, edge: EdgeKey| {
         let data = proven(&body.edges, edge, EntityId::Edge);
@@ -826,21 +944,14 @@ fn place<T: Decide + crate::props::AtRestPolicy>(
         body.set_edge_curve(edge, spec, site.tol).map_err(&rim)?;
     }
     for edge in walls {
-        let mut spec = body
-            .proven_edge(edge)
-            .certified()
-            .unwrap_or_else(|| unreachable!("{edge:?} bounds two inner walls"))
-            .restated_spec();
+        let mut spec = body.stored_curve(edge).map_err(&rim)?.restated_spec();
         let [a, b] = ends(body, edge);
         let near = (spec.param_start, spec.param_end);
         // A spline has no parameter to read a point at, and its end is kept
         // where the root was read: at the vertex.
-        spec.param_start = spec.carrier.param_near(a, near.0).unwrap_or(near.0);
-        spec.param_end = spec.carrier.param_near(b, near.1).unwrap_or(near.1);
-        crate::offset_restate::repin(
-            &mut spec.description,
-            (&spec.carrier, spec.param_start, spec.param_end),
-        );
+        let start = spec.carrier.param_near(a, near.0).unwrap_or(near.0);
+        let end = spec.carrier.param_near(b, near.1).unwrap_or(near.1);
+        crate::offset_restate::respan(&mut spec, (start, end));
         body.set_edge_curve(edge, spec, site.tol).map_err(&rim)?;
     }
     Ok(placed)
@@ -882,9 +993,9 @@ fn band<T: Decide + crate::props::AtRestPolicy>(
                     let surface = proven(&body.faces, face, EntityId::Face).surface;
                     surface != component.rims[i].inner
                 })
-                .unwrap_or_else(|| unreachable!("a rim edge has the opened side"))
+                .ok_or_else(|| cannot(site.named, LOST))
         };
-        let under = body.face_of_linked(twin(body, 0));
+        let under = body.face_of_linked(twin(body, 0)?);
         let splits: Vec<usize> = (0..n)
             .filter(|&i| !matches!(component.corners[i], Corner::One { parts: false, .. }))
             .collect();
@@ -893,6 +1004,13 @@ fn band<T: Decide + crate::props::AtRestPolicy>(
             (0..count)
                 .map(|k| component.rims[(from + k) % n].edge)
                 .collect()
+        };
+        let end = |from: usize, to: usize| {
+            let count = if to > from { to - from } else { to + n - from };
+            let run: Vec<_> = (0..count)
+                .map(|k| &component.rims[(from + k) % n])
+                .collect();
+            end_of(&run, site)
         };
         let whole = splits.is_empty().then(|| component.rims[0].end.clone());
         let facing = whole.as_ref().and_then(|end| match &end.surface {
@@ -937,7 +1055,7 @@ fn band<T: Decide + crate::props::AtRestPolicy>(
         let anchor = splits.first().copied().unwrap_or(0);
         let (target, ring) = (
             component.hes[anchor],
-            from(body, twin(body, 0), places[anchor].1),
+            from(body, twin(body, 0)?, places[anchor].1),
         );
         let spec = strut(body, target, ring);
         let first = body
@@ -973,7 +1091,7 @@ fn band<T: Decide + crate::props::AtRestPolicy>(
                 edges: edges(0, 0),
                 outside: false,
             });
-            faces.push((host, component.rims[0].end.clone()));
+            faces.push((host, end(0, 0)?));
             continue;
         }
         let chord = |body: &mut Body<T>, he1: HeKey, he2: HeKey| {
@@ -994,7 +1112,7 @@ fn band<T: Decide + crate::props::AtRestPolicy>(
                 edges: edges(i, j),
                 outside: false,
             });
-            faces.push((face, component.rims[i].end.clone()));
+            faces.push((face, end(i, j)?));
             if before != after {
                 let he = from(body, component.hes[j], after);
                 let (face, edge) = chord(body, he, component.hes[j])?;
@@ -1026,7 +1144,7 @@ fn band<T: Decide + crate::props::AtRestPolicy>(
             edges: edges(last, anchor),
             outside: false,
         });
-        faces.push((host, component.rims[last].end.clone()));
+        faces.push((host, end(last, anchor)?));
     }
     finish(body, components, faces, site)
 }
@@ -1197,11 +1315,8 @@ fn finish<T: Decide + crate::props::AtRestPolicy>(
             }
             let sides = [face, body.face_of_linked(mate_of(body, he))];
             let keys = sides.map(|f| proven(&body.faces, f, EntityId::Face).surface);
-            let mut spec = body
-                .proven_edge(edge)
-                .certified()
-                .unwrap_or_else(|| unreachable!("{edge:?} was made with its curve"))
-                .restated_spec();
+            let stored = body.stored_curve(edge).map_err(site.rim_error())?;
+            let mut spec = stored.restated_spec();
             // The edges the rim made are chords so far; the rest keep their
             // curves.
             let made =

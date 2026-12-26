@@ -134,6 +134,28 @@ pub(crate) fn repin<T: geom_core::SpanLocate>(
     }
 }
 
+/// **An edge's range moved along its carrier, its description with it**: a
+/// witness follows the range ([`repin`]), and a declaration's own range moves
+/// by the same share of itself, past its old ends too. An image is a map of
+/// the carrier's parameter, so it holds over any range of it.
+pub(crate) fn respan<T: geom_core::SpanLocate>(
+    spec: &mut geom_brep::EdgeCurveSpec<T>,
+    (start, end): (T, T),
+) {
+    let (t0, whole) = (spec.param_start, spec.param_end - spec.param_start);
+    let moved =
+        |declared: MappedCurve<T>| declared.restrict((start - t0) / whole, (end - t0) / whole);
+    match &mut spec.description {
+        EdgeDescriptionSpec::OnPair { declared, .. }
+        | EdgeDescriptionSpec::Chart { declared, .. } => *declared = declared.map(moved),
+        EdgeDescriptionSpec::Scaffold(declared) => *declared = moved(*declared),
+        EdgeDescriptionSpec::Intersection { .. }
+        | EdgeDescriptionSpec::TangentIntersection { .. } => {}
+    }
+    (spec.param_start, spec.param_end) = (start, end);
+    repin(&mut spec.description, (&spec.carrier, start, end));
+}
+
 /// **An `OnPair` edge whose pair or extent a door changed**, re-asked
 /// the must-carry rule as it now stands ([`geom_brep::reask_pair`]):
 /// `surfaces` are the pair's two surfaces after the door, each with the

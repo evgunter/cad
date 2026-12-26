@@ -3497,20 +3497,17 @@ impl Node {
     }
 
     /// Hollow `target` into a thin solid of wall `thickness`, with the
-    /// faces in `open` re-authored as annular RIMS.
+    /// faces in `open` removed. The walls beside an opening end square to
+    /// themselves, and the faces they end in are its RIM.
     ///
     /// `open` is face names as TEXT — the strings
     /// `Evaluation.all_faces` or a selector answers with, or the ones
     /// [`super::select::band`] and its siblings mint — CARRIED and
     /// never read, and,
     /// unlike a blend's selection, IN THE ORDER GIVEN. The order is
-    /// meaning: the kernel's record keeps a chart's designated faces
-    /// in designation order, and the chart's rim is its FIRST
-    /// designated face (a plane chart's members merge onto it, and the
-    /// rim's name is that face's), so name first the face you want to
-    /// carry the rim's identity. A curved chart that wraps round its
-    /// axis — a dome's cap — keeps every face as a branch of a seamed
-    /// band, each named for its own designation. A repeated name keeps its first
+    /// meaning: faces that share edges are one opening, and its rim is
+    /// named for the FIRST of them, so name first the face you want to
+    /// carry the rim's identity. A repeated name keeps its first
     /// occurrence. An EMPTY
     /// list is the SEALED hollow — every face offset inward, a cavity
     /// and no rim — which is legal and not a refusal.

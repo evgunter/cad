@@ -1,7 +1,7 @@
 //! **The surface that ends a wall square along one edge.**
 //!
 //! A wall is a face thickened inward, and at an edge that only that face
-//! has it ends on the face's own normals (`docs/DESIGN.md`, O4). Its end
+//! has it ends on the face's own normals (`crates/geom-brep/README.md`, O4). Its end
 //! there is the surface those normals sweep along the edge: the point of
 //! the edge at `s`, carried any distance along the normal at `s`.
 //!
