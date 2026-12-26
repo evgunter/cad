@@ -56,6 +56,15 @@ replaced by it.
 - The missing constructors are not only the profile's: `Node::Extrude { .., slide: straight() }`, `Node::Revolve` and `Node::Union { members: Bodies::spelled(..) }` are written out in seven scenes, where fillet, chamfer, shell, draft, mirror, place and datum each have one.
 - The value read (`evaluate(doc, None, &CancelToken::new(), &EvalOptions::default(), tol)`, then the node's body in its space) is re-written in about nine scenes.
 
+- 2026-12-26, from the `soapdish` stop (`demos/tour/src/soapdish.rs`), written in one `Recording`, so its insert is one call:
+  - **Text to a formula** is `parse_formula(text, &rec.doc().var_scope())`, where Python has `doc.parse_formula(text)`. The scene takes the scope by hand, and again once it has declared more variables.
+  - **A binder's first index** is `index_def(count, None::<&VarId>)`: with no index before it, the caller has to name a type that nothing uses.
+  - **A profile and its extrude** are two struct literals with `ids: Vec::new()`, `on: None` and `slide: straight()`, so the scene has a `prism` helper.
+
+- 2026-12-26 (DEMOS, `s_duct` and `duct_adapter`): both scenes insert through `Recording`, and it does away with the insert helper. What still shows: it borrows its start, so an empty document has to be bound to a name of its own first, and `finish()` is one more unwrap for an error each `insert` has already given. `Node::Loft` and `Node::Sweep` are struct literals too, with `LoftSection { id: None }` and `first_id: None` for ids that the door mints, beside a `ProfileProgram { ids: Vec::new(), on: None }` for each profile and path.
+
+- 2026-12-26 (DEMOS): the value read has one home in the tour, `demos/tour/src/world.rs`: `evaluated`, `held_of` and `body_of`. It is still the tour's, and the façade has none. `skinned`, `adapter`, `checks`, `bracket`, `tubewall` and `ring` use it. Copies left: `clevis`, `diefillet`, `teapot`, `heatsink` and `impeller`, whose files other open PRs held (`impeller` also has a `body_of` of its own, which reads a boolean's body); `plate`, `chain`, `mcplate`, `mcchain`, `chaintol` and `assembly`. Some of those pass options or another scalar, so only their body read is a copy.
+
 ## 2026-12-26 (DEMOS, the `Recording` pilot)
 
 `impeller`, `heatsink` and `diefillet` write their documents through
@@ -63,24 +72,18 @@ replaced by it.
 and `rec.declare(name, def)?` answer the id, and one `?` replaces the
 `expect` on each edit. A scene that evaluates part-way
 (`eval(rec.doc(), ..)`, then `rec.insert(Node::fillet(..))`) reads well
-too. What is still awkward, in the spelling the scenes have:
+too. What is still awkward beside the entries above (the empty document's
+own name, the binder's first index), in the spelling the scenes have:
 
-- **The empty document needs a name of its own**, because the recording
-  borrows what it starts from:
-  `let empty = Doc::empty_derived("impeller", tol); let mut rec = Recording::start(&empty, tol);`,
-  and the end is `rec.finish()?.doc`, a record of edits that a new
-  document has no use for.
 - **A helper that adds to a document spells the whole type**,
   `rec: &mut Recording<'_, ProfileProgram>`, where a document has the
   short `ProfileDoc`.
 - **A declared variable has to be told its dimension to be read**:
   `Formula::var(rec.declare(name, VarDecl::Free(FreeVar::Count { value: 6 }))?, Dimension::Count)`.
   `rec.measure` is alike: `Formula::var(measured.outputs[0], Dimension::Count)`.
-- **A binder's first index names a type for the index it does not
-  follow**: `index_def(count, None::<&VarId>)`.
 - **Setting a body in another's space takes three steps**: the space
   (`Operand::Var(rec.doc().node_space(hub).ok_or("..")?)`), the bundle
   (`Placed::unmated(values).bundle()`), and
   `rec.insert(Node::place(body, space, bundle))`.
-- The profile and the extrude have no constructor yet: the scenes share
-  `prism` (`demos/tour/src/world.rs`) for the two.
+- The scenes share one `prism` (`demos/tour/src/world.rs`) for the profile
+  and its extrude.
