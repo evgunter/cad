@@ -53,18 +53,15 @@
 //! from the cylinder chart derivation is `atan2` of the zero form over
 //! a form non-negative BY SYNTAX, so it is the zero form, and on the
 //! negative frame `cos π = −1` — which takes the last one
-//! (`geom_brep::EnvelopeRead::MapResidual`, 36). MEASURED: the widest box of this plate
-//! that certifies whole is 0.2368, 0.2631 and 0.2631 of THIS study at
-//! ε = 1e-6, 1e-9 and 1e-12 — a fraction of the study, not a multiple
-//! of ε any more (it was `1.25e3 · ε` before A1, and `7.81e2 · ε` under
-//! M10-7's, M10-8's and M10-9's tiers alike). What bounds that CEILING
-//! is `AssertionRead::Bound`'s ENCLOSURE straddling zero — dependency widening
-//! of a real margin, not a flip (`work/tier/real-margin-dependency-widening`):
-//! the margin `web − floor = 1e-4 + 2·Δhs − Δr_a − Δr_b` is affine, its
-//! true range at the ceiling is `[5.8e-5, 1.4e-4]` m, positive
-//! everywhere, and the real flip first enters the box at 0.625 of the
-//! study. Beyond the ceiling the driver splits and the LEAVES certify
-//! up to that flip: every refusal at the budget sits along the surface
+//! (`geom_brep::EnvelopeRead::MapResidual`, 36). What is left to bound
+//! the plate is the study's own margin: `web − floor = 1e-4 + 2·Δhs −
+//! Δr_a − Δr_b` is affine in the three sizes, each enters it once, and
+//! the assertion reads it exactly. So **the widest box of this plate
+//! that certifies whole is 0.625 of THIS study at every ε**, where the
+//! box's worst corner stands on the floor
+//! ([`crate::plate::CERTIFIABLE_FRACTION`]), and `ceiling` drives both
+//! sides of it. Past it the driver splits and the LEAVES certify
+//! on both sides of the floor: every refusal at the budget sits along the surface
 //! where the web crosses the floor, and refining a refused leaf leaves
 //! `AssertionRead::Bound` alone over the band. The cell prints the VIOLATED
 //! mass beside `Mixed` (the sentence E12 quotes as the one to become
@@ -188,14 +185,18 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use pncad::analysis::{
-    AnalysisPolicy, AnalyzedBox, BoxAxis, DriveConfig, MassBudget, McConfig, ParamBoxVerdict,
-    RefusalReason, Stackup, StackupRefusal, analyzed_box, assertion_at, box_mass, drive,
-    leaf_histogram, monte_carlo, render_sensitivity, stackup,
+    AnalysisPolicy, AnalyzedBox, BoxAxis, Deciding, DriveConfig, MassBudget, McConfig,
+    ParamBoxVerdict, RangeBudget, RangeField, RangeSeed, RefusalReason, Stackup, StackupRefusal,
+    analyzed_box, assertion_at, box_mass, certified_range, drive, leaf_histogram, monte_carlo,
+    render_sensitivity, stackup,
 };
 use pncad::document::{ProfileDoc, RecipeNodeId};
 use pncad::geom_core::Tol;
 
-use crate::plate::{Plate, RADIUS_SIGMA, SPACING_HALF_WIDTH, WEB, WEB_BOUND, plate};
+use crate::plate::{
+    CERTIFIABLE_FRACTION, PLATE_LENGTH, Plate, RADIUS, RADIUS_SIGMA, SPACING, SPACING_HALF_WIDTH,
+    WEB, WEB_BOUND, WEB_SWING, cut_plate, plate,
+};
 
 /// The hull's padding below and above the true range over the
 /// certified leaves at stop 1's budget (512 leaves, 215 certified),
@@ -258,8 +259,140 @@ pub fn parallel() -> DriveConfig {
 /// The tour's tolerance cell.
 pub fn narration(tol: Tol) {
     real_study(tol);
+    ceiling(tol);
     certified_study(tol);
     cut_wall(tol);
+    spacing_range(tol);
+}
+
+/// **The widest box that certifies whole is
+/// [`CERTIFIABLE_FRACTION`] of the study**: one leaf over the study
+/// scaled to it certifies, and one past it by `3ε` of web does not, for
+/// the web's floor and nothing else. The step past is `3ε` because a
+/// bound holds up to `ε` short of it (DESIGN `[verdicts.bound]`).
+fn ceiling(tol: Tol) {
+    let whole = |s: f64| {
+        let built = plate(SPACING_HALF_WIDTH * s, RADIUS_SIGMA * s, WEB_BOUND, tol);
+        let one_leaf = DriveConfig {
+            max_leaves: 1,
+            ..DriveConfig::default()
+        };
+        let verdict = drive(
+            &built.doc,
+            &analyzed_box(&built.doc, &AnalysisPolicy::default()),
+            &one_leaf,
+            &pncad::document::Stop::default(),
+            tol,
+        )
+        .expect("the nominal builds");
+        (verdict, built.assertion)
+    };
+    let (at, _) = whole(CERTIFIABLE_FRACTION);
+    assert_eq!(
+        at.receipt().certified,
+        1,
+        "the plate certifies whole at {CERTIFIABLE_FRACTION} of its study: {:?}",
+        at.refused()
+    );
+    let beyond = CERTIFIABLE_FRACTION + 3.0 * tol.eps() / WEB_SWING;
+    let (past, assertion) = whole(beyond);
+    assert!(
+        matches!(
+            past.refused(),
+            [leaf] if matches!(
+                &leaf.reason,
+                RefusalReason::Budget { stopped_on: Some(Deciding { node, .. }), .. }
+                    if *node == assertion
+            )
+        ),
+        "past it, at {beyond}, the web's floor alone refuses the box: {:?}",
+        past.refused()
+    );
+    println!(
+        "   the widest box that certifies whole, driven: {CERTIFIABLE_FRACTION:.6} of the study \
+         certifies in one leaf, and {beyond:.6} does not, stopped by the web's floor"
+    );
+}
+
+/// How many intervals [`spacing_range`] replays: 40 s of them (`ci-tour`
+/// profile, one core), which prove each side to within a twentieth of
+/// its limit. Each further halving of what is left costs a few more.
+const RANGE_REPLAYS: usize = 21;
+
+/// **How far may each hole's centre move before the part stops being the
+/// part?** Asked of the plate with its holes cut, over the seed the
+/// library chooses (from zero to twice the value).
+///
+/// Both limits are read off the drawing. Inward, the web stands on its
+/// floor once the two centres have each moved half of `WEB −
+/// WEB_BOUND`, long before it closes at half of [`WEB`]. Outward,
+/// nothing is in the way until the wall reaches the plate's end.
+///
+/// GAP (work/doctail/a-certified-range-does-not-say-what-stops-it.md):
+/// the answer says where the proof ends and not why, so the two limits
+/// are named here and not read back.
+fn spacing_range(tol: Tol) {
+    let part = cut_plate(SPACING_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol);
+    let half_spacing = part.doc.var_named("half_spacing").expect("it is declared");
+    let field = RangeField::Param(half_spacing);
+    let seed = RangeSeed::of(&part.doc, &field).expect("a length has a seed");
+    let started = std::time::Instant::now();
+    let range = certified_range(
+        &part.doc,
+        &field,
+        seed,
+        &RangeBudget::for_seed(seed, tol, RANGE_REPLAYS),
+        None,
+        &pncad::document::Stop::default(),
+        tol,
+    )
+    .expect("the part builds as drawn");
+    let (inward, outward) = range.proven_offsets();
+    let to_the_floor = (WEB - WEB_BOUND) / 2.0;
+    let to_the_end = PLATE_LENGTH / 2.0 - RADIUS - SPACING / 2.0;
+    println!(
+        "   how far may each hole's centre move? PROVEN from {:.4} to {:+.4} mm, the radii held \
+         at {:.2} mm ({} replays, {:.0} s). The drawing's own limits: the web is on its floor at \
+         {:.4} mm, and the wall reaches the plate's end at {:+.4} mm",
+        inward * 1e3,
+        outward * 1e3,
+        RADIUS * 1e3,
+        range.steps(),
+        started.elapsed().as_secs_f64(),
+        -to_the_floor * 1e3,
+        to_the_end * 1e3
+    );
+    for (proven, limit, what) in [
+        (-inward, to_the_floor, "inward, to the web's floor"),
+        (outward, to_the_end, "outward, to the plate's end"),
+    ] {
+        assert!(
+            0.95 * limit <= proven && proven <= limit + tol.eps(),
+            "{what}: proven {proven:e} m against the limit {limit:e} m"
+        );
+    }
+    // It is the floor that stops the inward side: with the floor out of
+    // the way, one replay proves four times as far.
+    let lowered = cut_plate(SPACING_HALF_WIDTH, RADIUS_SIGMA, 0.0, tol);
+    let past_the_floor = RangeSeed {
+        lo: -4.0 * to_the_floor,
+        hi: 0.0,
+    };
+    let free = certified_range(
+        &lowered.doc,
+        &field,
+        past_the_floor,
+        &RangeBudget::for_seed(past_the_floor, tol, 1),
+        None,
+        &pncad::document::Stop::default(),
+        tol,
+    )
+    .expect("the part builds as drawn");
+    assert!(
+        free.lo().reached_seed_end(),
+        "with no floor the centres move in past where it stood: {:?}",
+        free.lo()
+    );
 }
 
 /// **The plate with its holes cut certifies the box its study does.**
@@ -319,7 +452,7 @@ fn cut_wall(tol: Tol) {
         "the study's own document certifies this box whole: {uncut_receipt:?}"
     );
     let uncut = uncut.expect("the uncut stackup answers over a certified box");
-    let (cut_receipt, cut) = read(&crate::plate::cut_plate(
+    let (cut_receipt, cut) = read(&cut_plate(
         SPACING_HALF_WIDTH * s,
         RADIUS_SIGMA * s,
         WEB_BOUND,
@@ -382,12 +515,7 @@ fn cut_wall(tol: Tol) {
             .expect("the web an assertion reads has a row");
         (m.measured, m.mean, m.min, m.max)
     };
-    let cut = row(&crate::plate::cut_plate(
-        SPACING_HALF_WIDTH,
-        RADIUS_SIGMA,
-        WEB_BOUND,
-        tol,
-    ));
+    let cut = row(&cut_plate(SPACING_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol));
     let study = row(&crate::plate::real_study(tol));
     assert!(
         cut.0 == study.0
@@ -551,17 +679,11 @@ fn real_study(tol: Tol) {
                 "     WHY it certifies now: the symbolic identity tier (E12) discharges \
                  every one of this plate's certification identities, so a leaf's width \
                  is bounded by the numeric channel's enclosure of the study's own margins \
-                 and nothing else. MEASURED: the widest whole-certifying box is 0.2368 / \
-                 0.2631 / 0.2631 of THIS study at ε = 1e-6 / 1e-9 / 1e-12 — a fraction of \
-                 the study, not a multiple of ε (1.25e3·ε before M10-10's amendment A1; \
-                 7.81e2·ε under M10-7's, M10-8's and M10-9's tiers alike). What refuses \
-                 just past it is AssertionRead::Bound, the web assertion's enclosure straddling \
-                 zero — and that straddle is DEPENDENCY WIDENING, not a flip: the margin \
-                 web − floor = 1e-4 + 2·Δhs − Δr_a − Δr_b is affine, its true range at the \
-                 ceiling is [5.8e-5, 1.4e-4] m > 0 everywhere while the enclosure is \
-                 [−2.1e-9, 2.0e-4], and the real flip first enters the box at 0.625 of \
-                 the study (work/tier/real-margin-dependency-widening). The LEAVES certify \
-                 up to that flip: every refusal above is the leaf budget, sitting along \
+                 and nothing else. The widest box that certifies whole is {:.3} of THIS \
+                 study, where its worst corner has the web on the floor: the margin web − \
+                 floor = 1e-4 + 2·Δhs − Δr_a − Δr_b is affine, each size enters it once, and \
+                 the assertion reads it exactly. Past that the LEAVES certify \
+                 on both sides of the floor: every refusal above is the leaf budget, sitting along \
                  the surface where the web crosses the floor, and refining a refused leaf \
                  leaves AssertionRead::Bound alone over the band. What moved it: M10-9's door \
                  registers the rim ‖q − c‖ = r and the span carrier.eval(|Δθ|) = \
@@ -576,7 +698,8 @@ fn real_study(tol: Tol) {
                  like fl(0.4)), the term budget and the sign of the apothem \
                  (work/decide/rule-d-reaches-the-unit-bulge-only); what still bounds R2's \
                  bracket and link is the term budget freezing their carrier frames' \
-                 squared components (work/tier/symbolic-tier-census)."
+                 squared components (work/tier/symbolic-tier-census).",
+                CERTIFIABLE_FRACTION
             );
         }
         Err(StackupRefusal::NothingCertified {

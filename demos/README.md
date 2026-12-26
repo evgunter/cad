@@ -15,14 +15,18 @@ draw a demo can become a dependency of the kernel.
 cd demos/tour
 cargo run --release -- ../out                  # build, narrate, export STL + STEP
 cargo run --release -- gallery ../out/gallery  # the same scenes as .pncad documents
-cargo run --release -- certified               # the certified cells: plate tolerance, chain
+cargo run --release -- certified               # the certified cells: plate, chain, one joint
 cargo run --release --example embed_walk       # is every finished body embedded? one WALK line each
 cargo run --release --example edge_cover_soundness  # does every stored edge lie inside its cover's box?
 ```
 
 The first writes the bodies and `scenes.json` into `demos/out/`. The
 certified cells take minutes, where a scene takes seconds, so they have
-their own command. The header of each example says what it asks and how.
+their own command. They ask what a designer asks of a part: whether a
+requirement holds over every size the shop may cut (`plate` and
+`chain`), how far a dimension may move before the part stops being the
+part (`plate`), and whether a pin clears its bore by at least so much
+(`chain`). The header of each example says what it asks and how.
 None of these renders a 3-D picture.
 
 Each body is checked at tiers 1 to 3, and a boolean's result at tier 3′
@@ -354,12 +358,13 @@ it needs installed.
 Each sheet draws 512 parts, built with sizes drawn from their
 tolerances, over one another. It shows the trade between the two kinds
 of tolerance analysis (ERROR-DESIGN E11). The certified one is exact
-over a box of sizes, which can be far smaller than the tolerance. The
+over a box of sizes, which can be smaller than the tolerance. The
 sampled one covers the whole distribution, and proves nothing.
 
-- **`plate-density.svg`**: a plate with two holes. *Not yet*: its
-  certified box. The sheet prints an old figure for it, far too small
-  (`work/demos/the-plate-sheet-draws-a-certifiable-box-the-tier-outgrew.md`).
+- **`plate-density.svg`**: a plate with two holes. The sheet shows
+  where the walls may stand over the widest box that certifies whole,
+  0.625 of the study, beside a cloud that runs past it. A wider box
+  has a corner where the web is under its asserted floor.
 - **`chain-density.svg`**: four bars joined end to end, with an error in
   the angle at each joint. The error grows along the chain. The sheet
   shows the certified box beside the cloud, for the default ε only,

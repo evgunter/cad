@@ -34,7 +34,12 @@ bracket is now a theorem (`decide_3_split_rows_interval.rs`).
    at the three ε rows, and name what is over the band at each.
 2. Store the new brackets (below), and correct `m10_10_pins_interval`'s
    header, which still gives the plate's old ceiling (0.2631) and three
-   ε-relative documents.
+   ε-relative documents. The same old plate figure stands in
+   `crates/geom-core/src/sym.rs`'s module header (its M10-10 table and the
+   paragraphs under it), in `crates/geom-core/src/k_stats.rs`'s account of
+   that walk, and as `plate_s` in `decide_6_read_cost_interval.rs`. The drive
+   puts it at 0.625, between 0.625008 and 0.625009 at the default ε (DEMOS,
+   2026-12-26).
 3. If an identity still bounds one, file that identity by name. If none
    does, close this and the clause in ERROR-DESIGN E12.
 
