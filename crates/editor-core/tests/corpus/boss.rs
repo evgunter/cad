@@ -35,6 +35,7 @@ pub fn document() -> CorpusDoc {
     let plate = r.insert(Node::Extrude {
         profile: plate_p.into(),
         distance: len(0.8),
+        slide: editor_core::straight(),
     });
 
     // v4 (LIB-SWITCH corpus ruling (a)): the three-arc boss authors as
@@ -53,6 +54,7 @@ pub fn document() -> CorpusDoc {
     let boss = r.insert(Node::Extrude {
         profile: boss_p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
 
     // The boss stands against the plate with its foot 0.3 up, inside

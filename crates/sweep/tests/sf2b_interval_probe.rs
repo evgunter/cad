@@ -102,7 +102,7 @@ fn interval_offset_charts_together_sphere_zone() {
         .expect("props")
         .met()
         .expect("props")
-        .volume;
+        .volume_bracket();
     contains("sphere-zone wall", got, want);
 }
 
@@ -169,7 +169,7 @@ fn interval_offset_charts_together_partial_wedge() {
         .expect("props")
         .met()
         .expect("props")
-        .volume;
+        .volume_bracket();
     contains("wedge wall", got, want);
 }
 
@@ -217,7 +217,7 @@ fn interval_offset_charts_together_cone_frustum() {
             .expect("props")
             .met()
             .expect("props")
-            .volume,
+            .volume_bracket(),
         want,
     );
 }
@@ -256,7 +256,7 @@ fn interval_offset_charts_together_drum() {
             .expect("props")
             .met()
             .expect("props")
-            .volume,
+            .volume_bracket(),
         want,
     );
 }

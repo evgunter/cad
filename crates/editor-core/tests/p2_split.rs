@@ -1838,6 +1838,20 @@ fn the_products_pick_lives_as_long_as_the_slot_reads_it() {
     assert!(doc.var(read).is_none(), "an unread pick is swept");
 }
 
+/// **A diff reads the product slot**: two documents that differ in their
+/// product alone are not the same document.
+#[test]
+fn a_diff_reads_the_product_slot() {
+    let p = parts("product-diff");
+    let (doc, _) = three_pinned(&p, "product-diff");
+    assert!(doc.product().is_some(), "the premise: a product");
+    let (cleared, _) = step(doc.clone(), DocEdit::SetProduct { product: None });
+    let diff = doc.diff(&cleared);
+    assert!(diff.product_changed && !diff.is_empty(), "{diff:?}");
+    assert!(diff.nodes.is_empty() && diff.vars.is_empty(), "{diff:?}");
+    assert!(!doc.diff(&doc.clone()).product_changed);
+}
+
 /// `three_pinned` with a copy of the fixture's `⊔` placed in the world:
 /// `(doc, [c, a, b, the `⊔`, its placement], that copy, a's copy)`.
 fn copy_of_the_union(p: &Parts, label: &str) -> (ProfileDoc, [RecipeNodeId; 5], VarId, VarId) {

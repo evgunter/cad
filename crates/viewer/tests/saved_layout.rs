@@ -669,7 +669,7 @@ fn a_free_profiles_frame_reopens_where_it_was_moved() {
     session.pump();
     let moved = editor_core::test_support::shift([0.0, 0.05, 0.0]);
     free_move(&mut session, profile, moved);
-    let key = FrameKey::Profile(profile);
+    let key = FrameKey::Outline(profile);
     assert_eq!(saved(&mut session, &path).layout, LayoutReport::default());
     let text = layout_text(&path);
     let (parsed, skipped) = Layout::parse(&text).expect("parses");
@@ -680,7 +680,7 @@ fn a_free_profiles_frame_reopens_where_it_was_moved() {
             .iter()
             .map(|saved| &saved.key)
             .collect::<Vec<_>>(),
-        vec![&SavedKey::Profile(profile)],
+        vec![&SavedKey::Outline(profile)],
         "one frame, keyed by the profile, with no witness: {text}"
     );
 
@@ -706,7 +706,7 @@ fn a_free_profiles_frame_reopens_where_it_was_moved() {
     assert!(
         said(&opened)
             .iter()
-            .any(|text| text.contains(&profile_said) && text.contains("no such profile")),
+            .any(|text| text.contains(&profile_said) && text.contains("no such outline")),
         "said by the profile's saved name, {profile_said:?}: {:?}",
         said(&opened)
     );

@@ -264,7 +264,7 @@ fn a_direction_row_on_a_datum_is_refused_typed() {
     let (doc, ev) = session.landed_pair().expect("landed");
     let e = tool.proposal(doc, ev, tol).err();
     assert!(
-        matches!(e, Some(PlacementError::DatumKind { row: 0 })),
+        matches!(e, Some(PlacementError::DatumKind { row: 0, .. })),
         "typed: {e:?}"
     );
 }

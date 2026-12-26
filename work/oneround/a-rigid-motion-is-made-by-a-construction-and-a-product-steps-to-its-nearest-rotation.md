@@ -2,7 +2,7 @@
 id: a-rigid-motion-is-made-by-a-construction-and-a-product-steps-to-its-nearest-rotation
 kind: unit
 title: a rigid motion is made by a construction, never from twelve numbers, and a product of frames steps to the rotation nearest it
-status: dispatched
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: M
@@ -10,6 +10,8 @@ parent: site-rounding-charges-owed-a-re-posing
 blocked_on: [a-stored-frame-is-read-as-its-rotation-and-nothing-measures-its-defect]
 refs: [8299]
 branch: oneround/motion-step
+closed: 2026-12-24
+pr: 10790
 ---
 
 

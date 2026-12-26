@@ -7,11 +7,11 @@
 //! identity) and the viewer's placement editor.
 //!
 //! The chart's mate ([`super::pin::chart_mate`]: the first fixing a
-//! direction `d`, a plane, an axis or a direction) is the one the seat
+//! direction `d`, a plane, an axis, a pivot or a direction) is the one the seat
 //! reads. Its seat is the least motion that makes it hold: the copy's
 //! mated direction, where the copy stands, turned by the least turn onto
 //! `d` ([`turn_onto`]), and its mated point carried onto the target's
-//! plane or line by the shortest move. A point mate beside it then
+//! plane, line or point by the shortest move. A point mate beside it then
 //! carries the copy's mated point onto the target's. The orientation
 //! written is [`seated`]'s: the one nearest where that least turn stands
 //! the copy, or where the least turn is undetermined (the copy's
@@ -20,8 +20,9 @@
 //! orientation written carries the copy's direction least along
 //! ([`Seat::along`]). With no mate fixing a direction, a point mate
 //! moves the copy onto its point and nothing turns it, and with no mate
-//! the copy stands where it stands. A frame fixes every freedom and
-//! leaves no value.
+//! the copy stands where it stands. A flag turns the copy whole and
+//! moves it across the target's line alone, and leaves the slide along
+//! it. A frame fixes every freedom and leaves no value.
 //!
 //! The numbers are read back where the seat stands the copy through the
 //! chart that places it ([`super::read_back`]), never a second spelling
@@ -32,7 +33,7 @@ use geom_core::linalg::{Point3, Vec3};
 use geom_core::{Band, RigidMotion, Tol, UnitVec3};
 
 use crate::node::{ConstraintId, RecipeNodeId};
-use crate::pose::PoseValue;
+use crate::pose::{FlagLine, PoseValue};
 use crate::{DocEdit, EditError, Evaluation, Formula, Node, OperandSlot, ProfileDoc, Recording};
 
 use super::{
@@ -68,17 +69,20 @@ pub fn seated(
 }
 
 /// **The copy's mated point**, in its own coordinates: on its plane
-/// nearest its origin, its line's foot, or its origin for a direction.
+/// nearest its origin, its line's foot, its pivot's point, or its origin
+/// for a direction.
 fn copy_point(mated: &MatedDirection<f64>) -> Vec3<f64> {
     match mated.hold {
         MatedHold::Plane { copy_offset, .. } => mated.copy_dir.get() * copy_offset,
-        MatedHold::Line { copy_foot, .. } => copy_foot - Point3::origin(),
+        MatedHold::Line { copy_foot: p, .. } | MatedHold::Point { copy_point: p, .. } => {
+            p - Point3::origin()
+        }
         MatedHold::Free => Vec3::zero(),
     }
 }
 
 /// **The point of what the target holds nearest `p`**: the shortest
-/// move onto its plane or its line, none for a direction.
+/// move onto its plane, its line or its point, none for a direction.
 fn held_nearest(mated: &MatedDirection<f64>, p: Vec3<f64>) -> Vec3<f64> {
     let dir = mated.dir.get();
     match mated.hold {
@@ -87,6 +91,7 @@ fn held_nearest(mated: &MatedDirection<f64>, p: Vec3<f64>) -> Vec3<f64> {
             let foot = foot - Point3::origin();
             foot + dir * dir.dot(p - foot)
         }
+        MatedHold::Point { point, .. } => point - Point3::origin(),
         MatedHold::Free => p,
     }
 }
@@ -97,6 +102,7 @@ fn unplaced(pose: PoseValue<f64>, at: RigidMotion<f64>, tol: Tol) -> Option<Pose
     let (back, t) = (at.linear().transpose(), at.origin() - Point3::origin());
     let band = Band::linear(tol).ok()?;
     let unit = |v: Vec3<f64>| UnitVec3::new(back * v, MateRead::SeatUnplaced, band).ok();
+    let framed = |frame| at.inverse().and_then(|back| back.compose(frame)).ok();
     Some(match pose {
         PoseValue::Plane { normal, offset } => PoseValue::Plane {
             normal: unit(normal.get())?,
@@ -112,9 +118,12 @@ fn unplaced(pose: PoseValue<f64>, at: RigidMotion<f64>, tol: Tol) -> Option<Pose
         PoseValue::Point { position } => PoseValue::Point {
             position: Point3::origin() + back * (position - Point3::origin() - t),
         },
-        PoseValue::Frame(frame) => {
-            PoseValue::Frame(at.inverse().and_then(|back| back.compose(frame)).ok()?)
-        }
+        PoseValue::Pivot { point, dir } => PoseValue::Pivot {
+            point: Point3::origin() + back * (point - Point3::origin() - t),
+            dir: unit(dir.get())?,
+        },
+        PoseValue::Flag(flag) => PoseValue::Flag(FlagLine::through(framed(flag.frame())?).ok()?),
+        PoseValue::Frame(frame) => PoseValue::Frame(framed(frame)?),
     })
 }
 
@@ -373,6 +382,21 @@ pub fn seat_after(
         }
         _ => None,
     });
+    // A flag mate turns the copy whole, and moves it across the target's
+    // line alone.
+    if let [(on @ PoseValue::Flag(o), to @ PoseValue::Flag(p), against)] = read.as_slice() {
+        let seat = p.frame().compose(o.frame().inverse().ok()?).ok()?;
+        let slide = super::value::FlagSlide::new(seat, p, *against);
+        let stood = at.transform_point(o.line().foot());
+        return Some(Seat {
+            at: slide.seated_by(stood).ok()?,
+            orient: None,
+            chart: Some((on.clone(), to.clone(), *against)),
+            leaves: None,
+            mates: poses,
+            reads_at,
+        });
+    }
     // The chart's mate ([`super::pin::chart_mate`]), the bundle holding
     // the mates in the order written.
     let Some((on, to, against, mated)) = super::pin::chart_mate(doc, mates)

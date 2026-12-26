@@ -29,6 +29,7 @@ fn a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided() {
     let rod = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(5.0),
+        slide: editor_core::straight(),
     });
     let own = editor_core::test_support::frame_on(
         &r.doc,

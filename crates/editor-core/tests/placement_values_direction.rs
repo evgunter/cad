@@ -37,6 +37,7 @@ fn wedge() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -151,10 +152,11 @@ fn a_read_direction_beside_slides_it_lies_among_refuses_typed() {
 /// `y = 0` (outward `−y`) and its slanted wall meet, along
 /// `(−y) × (1, 1, 0)/√2 = +z`.
 fn edge(doc: &ProfileDoc, wedge: RecipeNodeId) -> RoleRead<Operand> {
-    RoleRead::plain(Operand::Pose(Box::new(PoseDef::Meet {
-        a: RoleRead::plain(plane(doc, wedge, [0.0, 1.0, 0.0])),
-        b: RoleRead::plain(plane(doc, wedge, [1.0, 1.0, 0.0])),
-    })))
+    let cut = PoseDef::Cut {
+        pose: RoleRead::plain(plane(doc, wedge, [0.0, 1.0, 0.0])),
+        by: RoleRead::plain(plane(doc, wedge, [1.0, 1.0, 0.0])),
+    };
+    RoleRead::through(Operand::Pose(Box::new(cut)), PoseRole::Line)
 }
 
 /// **A spin about a read axis turns the copy about that line, in its
@@ -235,6 +237,7 @@ fn rested(
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.2),
+            slide: editor_core::straight(),
         },
     );
     let placed = Placed {
@@ -270,13 +273,13 @@ fn bottom(body: RecipeNodeId) -> Operand {
 /// The slanted wall's normal turned by `tilt` about the wedge's bottom
 /// edge along `x`, out of the floor's plane for any tilt but zero.
 fn slant_tilted(doc: &ProfileDoc, wedge: RecipeNodeId, tilt: f64) -> RoleRead<Operand> {
-    let edge = Operand::Pose(Box::new(PoseDef::Meet {
-        a: RoleRead::plain(bottom(wedge)),
-        b: RoleRead::plain(plane(doc, wedge, [0.0, 1.0, 0.0])),
+    let edge = Operand::Pose(Box::new(PoseDef::Cut {
+        pose: RoleRead::plain(bottom(wedge)),
+        by: RoleRead::plain(plane(doc, wedge, [0.0, 1.0, 0.0])),
     }));
     RoleRead::plain(Operand::Pose(Box::new(PoseDef::Spin {
         pose: slant(doc, wedge),
-        about: RoleRead::plain(edge),
+        about: RoleRead::through(edge, PoseRole::Line),
         by: editor_core::test_support::ang(tilt),
     })))
 }

@@ -39,12 +39,12 @@ pub fn slab<S: Scalar>(x: (f64, f64), y: (f64, f64), z: (f64, f64), tol: Tol) ->
     let profile = validated(plane, vec![lp], tol).expect("slab profile validation");
     let body = extrude(
         &profile,
-        Extrusion::Distance {
+        Extrusion::straight(
             // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
             //   demo's program wrote or computed at f64, entered at the scene's scalar
-            depth: S::from_f64(z.1 - z.0),
-            side: ExtrudeSide::Along,
-        },
+            S::from_f64(z.1 - z.0),
+            ExtrudeSide::Along,
+        ),
         tol,
     )
     .expect("extrude slab")

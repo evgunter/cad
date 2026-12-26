@@ -316,6 +316,30 @@ pub fn not_yet(arm: RefusedArm<'_>, at: impl Into<ReadAt>) -> String {
     noted(NOT_YET_ENDING, arm.unreadable_note(at))
 }
 
+/// **The ending of an edge's class not carried between its stations**
+/// ([`crate::WedgeRung::Span`]): the last resort where a cap ran out
+/// (`spent`), and [`not_yet`] on `diag` otherwise.
+#[must_use]
+pub fn span_ending(
+    diag: &Indeterminate,
+    spent: Option<geom_core::work::RanOut>,
+    at: impl Into<ReadAt>,
+) -> String {
+    match spent {
+        Some(_) => KERNEL_LIMIT_RECOURSE.to_owned(),
+        None => not_yet(RefusedArm::Undecided(diag), at),
+    }
+}
+
+/// **The standing [`span_ending`] renders as.**
+#[must_use]
+pub const fn span_standing(spent: Option<geom_core::work::RanOut>) -> Refusal {
+    match spent {
+        Some(_) => Refusal::Unsettled,
+        None => Refusal::Limit,
+    }
+}
+
 /// **A standing, as the class of the ending it renders as** (D4 ¶1
 /// (i), [`geom_core::ladder::Refusal::recourse`] read backwards): every
 /// `standing` beside an ending in this module returns the class of that
@@ -463,18 +487,21 @@ impl Unsized {
     /// reads as rest does, an arm whose margin was read but not decided
     /// never ends in the defect ending, which is for a stored
     /// contradiction or a breached invariant. A build's endings are its
-    /// own. Read over a box (an enclosure,
-    /// [`geom_core::MarginKind::Enclosure`]) it ends in the box scalars'
-    /// recourse ([`BOX_SCALAR_RECOURSE`]); read at a point, in the band,
-    /// in the last resort.
+    /// own. Read over a box ([`MarginDiag::over_a_box`]) it ends in the box scalars'
+    /// recourse ([`BOX_SCALAR_RECOURSE`]); read at a point, in the band or
+    /// between two bounds, in the last resort.
     #[must_use]
     pub fn recourse(self, arm: RefusedArm<'_>, at: impl Into<ReadAt>) -> String {
         let at = at.into();
         let defect = defect_ending(at);
         if let (Self::Defect, RefusedArm::Undecided(cause), false) = (self, arm, at.is_build()) {
             match cause.margin.kind() {
-                geom_core::MarginKind::Enclosure => return BOX_SCALAR_RECOURSE.to_owned(),
-                geom_core::MarginKind::Value => return KERNEL_LIMIT_RECOURSE.to_owned(),
+                geom_core::MarginKind::Enclosure if cause.margin.over_a_box() => {
+                    return BOX_SCALAR_RECOURSE.to_owned();
+                }
+                geom_core::MarginKind::Enclosure | geom_core::MarginKind::Value => {
+                    return KERNEL_LIMIT_RECOURSE.to_owned();
+                }
                 geom_core::MarginKind::Invalid => {}
             }
         }
@@ -1362,7 +1389,7 @@ mod tests {
             let on = |v: f64| match passes {
                 SizedPass::Positive | SizedPass::NonNegative => v > 0.0,
                 SizedPass::NonZero | SizedPass::AnySign => v != 0.0,
-                SizedPass::Negative => v < 0.0,
+                SizedPass::Negative | SizedPass::NonPositive => v < 0.0,
                 SizedPass::Zero => false,
             };
             match margin.diagnostic_f64_for_error_text() {

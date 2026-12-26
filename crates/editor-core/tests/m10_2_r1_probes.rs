@@ -145,6 +145,7 @@ fn slab() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: Formula::named(VarName::from_static("depth"), Dimension::Length),
+            slide: editor_core::straight(),
         },
     );
     (doc, slab)
@@ -482,6 +483,7 @@ fn rods(wide_r: f64, thin_r: f64, off: f64) -> (ProfileDoc, RecipeNodeId, Recipe
         Node::Extrude {
             profile: p1.into(),
             distance: len(0.1),
+            slide: editor_core::straight(),
         },
     );
     let (doc, p2) = insert(&doc, circle(off, thin_r));
@@ -490,6 +492,7 @@ fn rods(wide_r: f64, thin_r: f64, off: f64) -> (ProfileDoc, RecipeNodeId, Recipe
         Node::Extrude {
             profile: p2.into(),
             distance: len(0.1),
+            slide: editor_core::straight(),
         },
     );
     // The thin rod joins the wide one's space where it stands.
@@ -615,6 +618,7 @@ fn r1_a_pin_in_a_real_bore_reads_its_fit() {
             Node::Extrude {
                 profile: outline.into(),
                 distance: len(0.1),
+                slide: editor_core::straight(),
             },
         );
         let (doc, p2) = insert(
@@ -633,6 +637,7 @@ fn r1_a_pin_in_a_real_bore_reads_its_fit() {
             Node::Extrude {
                 profile: p2.into(),
                 distance: len(0.1),
+                slide: editor_core::straight(),
             },
         );
         let (doc, pin) = fixture::against(doc, plate, pin, &geom_core::RigidMotion::identity());
@@ -751,6 +756,7 @@ fn r1_skew_cylinder_axes_refuse_typed() {
         Node::Extrude {
             profile: p1.into(),
             distance: len(0.1),
+            slide: editor_core::straight(),
         },
     );
     let (doc, p2) = insert(
@@ -769,6 +775,7 @@ fn r1_skew_cylinder_axes_refuse_typed() {
         Node::Extrude {
             profile: p2.into(),
             distance: len(0.1),
+            slide: editor_core::straight(),
         },
     );
     // The pin stands on the bore's YZ plane, so its axis is x̂ against
@@ -1212,6 +1219,7 @@ fn r1_own_document_web_and_flip() {
         Node::Extrude {
             profile: p1.into(),
             distance: len(0.05),
+            slide: editor_core::straight(),
         },
     );
     let (d4, p2) = insert(&d3, circle(0.25));
@@ -1220,6 +1228,7 @@ fn r1_own_document_web_and_flip() {
         Node::Extrude {
             profile: p2.into(),
             distance: len(0.05),
+            slide: editor_core::straight(),
         },
     );
     // The second hole joins the first's space where it stands.

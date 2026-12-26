@@ -110,6 +110,7 @@ pub(crate) fn plate_with_holes(spacing_half_width: f64, radius_sigma: f64, tol: 
     let plate = r.insert(Node::Extrude {
         profile: plate_profile.into(),
         distance: len(1.0e-3),
+        slide: editor_core::straight(),
     });
 
     let hole = |r: &mut Recorder, centre: Formula, radius: &'static str| {
@@ -124,6 +125,7 @@ pub(crate) fn plate_with_holes(spacing_half_width: f64, radius_sigma: f64, tol: 
         r.insert(Node::Extrude {
             profile: profile.into(),
             distance: len(1.0e-3),
+            slide: editor_core::straight(),
         })
     };
     let hole_a = hole(

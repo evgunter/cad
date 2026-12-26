@@ -225,7 +225,10 @@ fn m2r1_structural_at_dual64_is_the_f64_closed_form_and_refuses_where_the_lane_w
         match structural {
             Ok(s) => {
                 assert_eq!(
-                    (s.volume.value.to_bits(), s.surface_area.value.to_bits()),
+                    (
+                        s.closed.volume.value.to_bits(),
+                        s.closed.surface_area.value.to_bits()
+                    ),
                     (
                         certified.enclosure.volume.to_bits(),
                         certified.enclosure.surface_area.to_bits()

@@ -108,7 +108,7 @@ use core::ops::Neg;
 use crate::decision::Names;
 use crate::k_stats::decide;
 use crate::linalg::{LengthOutOfFormat, Mat3, Vec3};
-use crate::predicate::{Band, Decide, Indeterminate, Lever, Margin, Sign};
+use crate::predicate::{ArmEnds, Band, Decide, Indeterminate, Lever, Margin, Sign};
 use crate::real::{Real, is_finite_length};
 use crate::spline::SpanLocate;
 
@@ -562,7 +562,7 @@ impl<T: Decide> UnitVec3<T> {
 
     /// **`v` normalized, its length decided levered at an `f64` arm**:
     /// [`UnitVec3::new`]'s gates on `v`, and its margin `|v| · |arm|`
-    /// ([`Margin::levered_at`], one sample under `site`), the levered
+    /// ([`Margin::levered_between`], one sample under `site`), the levered
     /// vector's length; then the direction of `v` itself. A caller
     /// levering a pure number into a length over an arm it read as a
     /// bound keeps the arm out of the direction it mints, which is a
@@ -578,15 +578,15 @@ impl<T: Decide> UnitVec3<T> {
     /// refusals of the levered length.
     pub fn new_scaled(
         v: Vec3<T>,
-        arm: Lever<f64>,
+        arm: impl Into<ArmEnds>,
         site: impl Names,
         band: Band,
     ) -> Result<Self, UnitVec3Error> {
-        let arm = arm.magnitude();
-        if !arm.length().powi(2).is_finite() {
+        let arm = arm.into().magnitude();
+        if !arm.longest().length().powi(2).is_finite() {
             return Err(UnitVec3Error::NonFiniteLength);
         }
-        decide_direction_by(v, site, band, |v| Margin::levered_at(v.norm(), arm))
+        decide_direction_by(v, site, band, |v| Margin::levered_between(v.norm(), arm))
             .map(|_| Self(v.normalize()))
     }
 

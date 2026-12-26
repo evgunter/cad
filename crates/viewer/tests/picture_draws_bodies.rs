@@ -37,6 +37,7 @@ fn extrude(doc: &Doc<ProfileProgram>, x: f64, tol: Tol) -> (Doc<ProfileProgram>,
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(DEPTH),
+            slide: pncad::document::straight(),
         },
         tol,
     )
@@ -407,13 +408,15 @@ fn row_of(
 /// one member of `family` by `at(index)`, standing where it stands.
 fn reads_by_index(
     doc: Doc<ProfileProgram>,
-    family: RecipeNodeId,
+    family: impl Into<pncad::document::Operand>,
     name: &str,
     count: i64,
     at: impl Fn(VarId) -> pncad::document::Formula,
 ) -> (Doc<ProfileProgram>, RecipeNodeId) {
     let (doc, k) = crate::fixture::index(doc, name, count);
-    let space = crate::fixture::space(&doc, family);
+    let family = family.into();
+    let (node, _) = world::read_output(&doc, &family).expect("an operation's output");
+    let space = crate::fixture::space(&doc, node);
     let (doc, reads) = crate::fixture::insert(
         doc,
         Node::place(
@@ -512,6 +515,172 @@ fn a_split_half_read_alone_leaves_the_other_half_drawn() {
         vec![SplitHalf::Above.output_body()],
         "the half nothing reads stays drawn"
     );
+}
+
+/// **A split of each member draws every half, each picked as itself**: a
+/// ray from above meets each member's upper half and one from below its
+/// lower, by the split and that half's own index; the pick is said by its
+/// side, is read in its own half's names, and seats its own member. A copy
+/// of one half copies that half: of one member's lower half, and of every
+/// member's.
+///
+/// *Breaks if* the viewport says the split is not drawn, if a pick on one
+/// half answers another's body, or if a copy of a half is read as another.
+#[test]
+fn a_split_of_each_member_is_drawn_and_picked_half_by_half() {
+    use pncad::document::{BodyRead, Dimension, Formula, Operand};
+    use pncad::select::At;
+    let tol = Tol::witness();
+    let (doc, body) = extrude(&Doc::empty_derived("picture-split-each", tol), 0.0, tol);
+    let (doc, xs) = row_of(doc, body, "k", 3);
+    let mut session = landed(doc, tol);
+    let plane = common::cut_across(&session, body, DEPTH / 4.0);
+    let split = common::session_insert(
+        &mut session,
+        SessionOp::EachMember(viewer::session::EachMember::Split {
+            target: xs.into(),
+            plane,
+        }),
+    );
+    session.pump();
+    let index = common::plate_index(&session);
+    assert!(index.undrawn().is_empty(), "{:?}", index.undrawn());
+    assert_eq!(members_drawn(&index, split, 8), vec![0, 1, 2, 3, 4, 5]);
+    assert!(
+        members_drawn(&index, xs, 3).is_empty(),
+        "the split reads it"
+    );
+    let doc = session.committed_doc();
+    let (_, eval) = session.landed_pair().expect("landed");
+    for member in 0..3_u32 {
+        let x = 2.0 * SIDE * f64::from(member) + SIDE / 4.0;
+        let from = [common::down_at(x, SIDE / 2.0), common::up_at(x, SIDE / 2.0)];
+        for (port, ray) in (0_u8..).zip(from) {
+            let what = format!("member {member}, port {port}");
+            let met = common::displayed_face_at(&session, &index, &ray);
+            assert_eq!(met.node, split, "{what}");
+            assert_eq!(met.body, world::half_body(member, port), "{what}");
+            let said = viewer::nodes::spelled_body(doc, met.node, met.body);
+            let side = ["above", "below"][usize::from(port)];
+            assert!(said.contains(side), "{what}: {said}");
+            assert_eq!(
+                world::seat_read(doc, split, Some(met.body)),
+                (split, Some(port))
+            );
+            let seat = world::seat_member(doc, split, met.body);
+            assert_eq!(seat, Some((split, vec![i64::from(member)])), "{what}");
+            let on = viewer::nodes::DrawnBody::new(split, met.body);
+            let at = viewer::marks::named_at(eval, on).expect("a half is read by its port");
+            assert_eq!(
+                at,
+                At::Read(doc.output(split, port).expect("a port")),
+                "{what}"
+            );
+            let table = eval.table_at(at).expect("its names");
+            assert!(table.lookup(&met.name).is_some(), "{what}: its own names");
+            let stands = viewer::nodes::pick_resolution(doc, eval, met.node, met.body, &met.name);
+            assert!(
+                matches!(stands, pncad::select::Resolution::Resolved(_)),
+                "{what}: the panel resolves the pick: {stands:?}"
+            );
+        }
+    }
+
+    let below = Operand::output(split, 1);
+    let copied = |doc: &Doc<ProfileProgram>, copy, body| {
+        world::copy_source(doc, copy, body).map(|source| (source.operation, source.body))
+    };
+    let (every, copies) = reads_by_index(doc.clone(), below.clone(), "j", 3, |k| {
+        Formula::var(k, Dimension::Count)
+    });
+    let (one, copy) = common::inserted(
+        doc,
+        Node::place(
+            BodyRead::indexed(below, vec![Formula::count(1)]),
+            Operand::Var(VarId::WORLD),
+            pncad::document::stand().bundle(),
+        ),
+        tol,
+    );
+    for member in 0..3 {
+        let half = world::half_body(member, 1);
+        assert_eq!(copied(&every, copies, member), Some((split, half)), "every");
+    }
+    let half = world::half_body(1, 1);
+    assert_eq!(copied(&one, copy, 0), Some((split, half)), "member 1's");
+    let index = common::plate_index(&landed(one, tol));
+    assert_eq!(
+        members_drawn(&index, split, 6),
+        vec![0, 1, 2, 4, 5],
+        "and is drawn by its copy alone"
+    );
+}
+
+/// **A half that the plane misses is drawn nowhere, and takes nothing with
+/// it**: every half that a split holds is drawn, where the product lists
+/// each by name. A row stacked along z, its plane through the second
+/// member, below the others or above; the same with more members typed
+/// later, and a row of one that grows past the plane; and a split of one
+/// body that the plane misses.
+///
+/// *Breaks if* one empty half leaves the whole split undrawn.
+#[test]
+fn a_half_the_plane_misses_blanks_no_other() {
+    use viewer::session::{EachMember, PatternDirection, PatternRuleSpec};
+    let tol = Tol::witness();
+    let (doc, raw) = extrude(&Doc::empty_derived("picture-missed", tol), 0.0, tol);
+    let (doc, body) = common::placed(&doc, raw, tol);
+    let shows = |session: &DocSession, split, want: &[u32], what: &str| {
+        let index = common::plate_index(session);
+        assert!(index.undrawn().is_empty(), "{what}: {:?}", index.undrawn());
+        assert_eq!(members_drawn(&index, split, 12), want, "{what}");
+    };
+    // How many members, where the plane is, the halves held, the count typed
+    // later, and the halves held then.
+    let cases = [
+        (3, 2.5 * DEPTH, vec![1, 2, 3, 4], 5, vec![1, 2, 3, 4, 6, 8]),
+        (1, 0.5 * DEPTH, vec![0, 1], 3, vec![0, 1, 2, 4]),
+        (2, 9.0 * DEPTH, vec![1, 3], 1, vec![1]),
+    ];
+    for (count, by, held, later, then) in cases {
+        let what = format!("{count} members, the plane at {by}");
+        let mut session = landed(doc.clone(), tol);
+        let row = SessionOp::AddPattern {
+            input: body.into(),
+            count,
+            rule: PatternRuleSpec::Linear {
+                direction: PatternDirection::Axis(pncad::document::TargetAxis::Z),
+                spacing: common::len(2.0 * DEPTH),
+            },
+        };
+        let row = common::session_insert(&mut session, row);
+        session.pump();
+        let plane = common::cut_across(&session, body, by);
+        let split = SessionOp::EachMember(EachMember::Split {
+            target: row.into(),
+            plane,
+        });
+        let split = common::session_insert(&mut session, split);
+        session.pump();
+        shows(&session, split, &held, &what);
+        let var = common::family_index(session.committed_doc(), row);
+        let value = viewer::props::SlotValue::Count(later);
+        let typed = session.perform(SessionOp::SetVariable { var, value });
+        assert!(typed.refusal.is_none(), "{what}: {:?}", typed.refusal);
+        session.pump();
+        shows(&session, split, &then, &format!("{what}, then {later}"));
+    }
+    for (by, held) in [(9.0 * DEPTH, 1), (-DEPTH, 0)] {
+        let mut session = landed(doc.clone(), tol);
+        let plane = common::cut_across(&session, body, by);
+        let split = SessionOp::AddSplit {
+            target: body.into(),
+            plane,
+        };
+        let split = common::session_insert(&mut session, split);
+        session.pump();
+        shows(&session, split, &[held], &format!("one body, at {by}"));
+    }
 }
 
 /// **A piece two `⊔`s draw stays drawn until both are hidden**: the

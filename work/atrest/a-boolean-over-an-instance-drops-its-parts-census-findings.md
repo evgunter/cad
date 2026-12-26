@@ -2,8 +2,9 @@
 id: a-boolean-over-an-instance-drops-its-parts-census-findings
 kind: issue
 title: A boolean over an instance drops the part's carried census findings, so the host reports none of the part's interference or could-not-look rows
-status: open
+status: closed
 opened: 2026-10-27
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -64,3 +65,21 @@ do) or carries the rows through the boolean's value is the lane's call.
 Untouched. The finished body holds records, not findings: an
 assembly's reported overlap riding the body is PR 7068's third decision
 (`work/embed/an-op-over-an-assembly-answers-only-for-what-it-made.md`).
+
+## Closed (2026-12-24)
+
+The host reads every evaluated value's carried findings
+(`checks::at_rest::carried_findings`), so what a boolean makes of an
+instance's copy does not matter. The row above is the `union` host of
+`a_host_reports_what_its_parts_space_holds_once_wherever_the_part_stands`
+(`crates/editor-core/tests/a_space_other_than_the_world_is_checked.rs`).
+A cut's own census still finds the part's pair again between the pieces it
+cut: `a-cut-of-an-instances-copy-reports-its-census-row-in-the-parts-reads`.
+
+The row that "Done when" asks for cannot be built as written: a union
+refuses an operand whose own pieces overlap
+(`a-union-of-a-part-that-overlaps-itself-calls-it-a-kernel-defect`). The
+rows that stand for it are a union of a part that holds the overlap in
+another space, a union of a part whose product holds an in-band pair, and
+a cut of a part whose product holds the overlap
+(`a_parts_finding_is_reported_once_whichever_nodes_read_its_instance`).

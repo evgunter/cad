@@ -156,6 +156,7 @@ fn prism(r: &mut Recorder, corners: &[(f64, f64)], height: f64) -> RecipeNodeId 
     r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(height),
+        slide: editor_core::straight(),
     })
 }
 
@@ -628,6 +629,7 @@ fn report_key_tells_two_budgets_apart() {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: Formula::named(name("depth"), Dimension::Length),
+        slide: editor_core::straight(),
     });
     let analyzed = analyzed_box(&r.doc, &AnalysisPolicy::default());
     let starved = drive(
@@ -1373,6 +1375,7 @@ fn the_tours_stop_two_assertion_reads_holds_where_the_caption_says_fails() {
     let plate = r.insert(Node::Extrude {
         profile: plate_p.into(),
         distance: len(1.0e-3),
+        slide: editor_core::straight(),
     });
     let hole = |r: &mut Recorder, centre: Formula, radius: &'static str| {
         let p = r.insert(Node::Profile(ProfileProgram {
@@ -1386,6 +1389,7 @@ fn the_tours_stop_two_assertion_reads_holds_where_the_caption_says_fails() {
         r.insert(Node::Extrude {
             profile: p.into(),
             distance: len(1.0e-3),
+            slide: editor_core::straight(),
         })
     };
     let hole_a = hole(

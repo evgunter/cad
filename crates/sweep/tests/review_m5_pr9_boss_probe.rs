@@ -36,10 +36,7 @@ fn plate() -> AtRestBody<f64> {
         .unwrap();
     let plate = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 0.8,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(0.8, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -211,10 +208,7 @@ fn a_second_curved_boolean_chains_on_the_first_result() {
         .unwrap();
     let slab = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 0.15,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(0.15, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -265,10 +259,7 @@ fn du_of_rims_sums_equal_span_arcs_the_shape_the_old_rule_silently_halved() {
         .unwrap();
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -316,10 +307,7 @@ fn a_genuinely_non_maximal_curved_operand_slips_the_f7_gate_what_then() {
         .unwrap();
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -351,10 +339,7 @@ fn a_genuinely_non_maximal_curved_operand_slips_the_f7_gate_what_then() {
         .unwrap();
     let slab = extrude(
         &profile2,
-        Extrusion::Distance {
-            depth: 0.2,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(0.2, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()

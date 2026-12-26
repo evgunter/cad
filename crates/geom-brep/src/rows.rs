@@ -222,8 +222,6 @@ pub(crate) struct GapRows<N> {
     floor: N,
     /// The floor's two bounds on the gap straddling the band.
     straddle: N,
-    /// The cells spent before any came to the floor.
-    budget: N,
 }
 
 impl<N: Copy> GapRows<N> {
@@ -255,12 +253,6 @@ impl<N: Copy> GapRows<N> {
     #[must_use]
     pub(crate) const fn straddle(&self) -> N {
         self.straddle
-    }
-
-    /// The `budget` row.
-    #[must_use]
-    pub(crate) const fn budget(&self) -> N {
-        self.budget
     }
 }
 
@@ -304,7 +296,6 @@ pub(crate) const CT_GAP: GapRows<TorusPairRead> = GapRows {
     smooth: TorusPairRead::CylinderGapSmooth,
     floor: TorusPairRead::CylinderGapFloor,
     straddle: TorusPairRead::CylinderGapStraddle,
-    budget: TorusPairRead::CylinderGapBudget,
 };
 
 /// The torus × torus gap's rows (`pair_section::torus`).
@@ -314,7 +305,6 @@ pub(crate) const TT_GAP: GapRows<TorusPairRead> = GapRows {
     smooth: TorusPairRead::ToriGapSmooth,
     floor: TorusPairRead::ToriGapFloor,
     straddle: TorusPairRead::ToriGapStraddle,
-    budget: TorusPairRead::ToriGapBudget,
 };
 
 /// The cone × torus gap's rows (`pair_section::cone_torus`).
@@ -324,7 +314,6 @@ pub(crate) const KT_GAP: GapRows<ConeTorusRead> = GapRows {
     smooth: ConeTorusRead::GapSmooth,
     floor: ConeTorusRead::GapFloor,
     straddle: ConeTorusRead::GapStraddle,
-    budget: ConeTorusRead::GapBudget,
 };
 
 /// A span's whole turn, as the end rule reads it (`curve_pair::Span`'s

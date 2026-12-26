@@ -36,3 +36,7 @@ Give `probe.yml`'s test step the cgroup and the swap of the nightly's
 `full suite` legs, once a scheduled night has shown them to hold. With
 three users (the build, the legs, the probe) the setup belongs in one
 script under `scripts/`.
+
+- 2026-12-24 (UX, PR 10762): **at the default ε too.** 837 slow rows of
+  `editor-core`, named in one probe (run 51640365857, on `536dccda6c`), lost
+  the runner after 95 minutes of tests. No log was left.

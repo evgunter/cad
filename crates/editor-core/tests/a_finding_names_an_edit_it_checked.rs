@@ -22,7 +22,7 @@ use topo::Relation;
 
 /// The `unproven-coincidence` findings of `doc`, whose every node
 /// evaluates.
-fn unproven(doc: &ProfileDoc) -> Vec<CheckFinding> {
+pub(crate) fn unproven(doc: &ProfileDoc) -> Vec<CheckFinding> {
     let cfg = ChecksConfig {
         connectedness: Advisory::Off,
         at_rest: Severity::Off,
@@ -160,7 +160,7 @@ fn lost<'f>(before: &[CheckFinding], after: &'f [CheckFinding]) -> Vec<&'f Check
 /// **Whether the edit `finding` names, made, establishes what it says is
 /// missing** ([`settles`]) and unproves nothing ([`lost`]); `None` where
 /// it names no particular edit.
-fn settled(doc: &ProfileDoc, finding: &CheckFinding) -> Option<bool> {
+pub(crate) fn settled(doc: &ProfileDoc, finding: &CheckFinding) -> Option<bool> {
     let edited = made(doc, found(finding).1)?;
     let after = unproven(&edited);
     Some(settles(finding, &after) && lost(&unproven(doc), &after).is_empty())
@@ -185,6 +185,7 @@ fn slab(r: &mut Recorder, (x0, x1): (f64, f64), h: f64) -> RecipeNodeId {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(h),
+        slide: editor_core::straight(),
     })
 }
 
@@ -594,6 +595,7 @@ fn a_variable_two_slots_read_is_not_the_one_to_leave() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: Formula::var(var, Dimension::Length),
+                slide: editor_core::straight(),
             },
         )
         .0
@@ -770,6 +772,7 @@ fn on_a_slope(at: [f64; 2]) -> ProfileDoc {
     let wedge = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let block = slab(&mut r, (0.0, 1.0), 0.5);
     let mut placed = by_values([0.0, 0.0, 0.25], Formula::zero(Dimension::Angle));

@@ -134,7 +134,7 @@ fn across<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Result<(LoopKey, FaceKe
 /// take; [`BlendError::BodyNotIntact`] for a body the walk cannot read.
 pub(super) fn plan<T: Decide>(
     body: &Body<T>,
-    consumed: &Consumed<T>,
+    consumed: &Consumed,
 ) -> Result<Vec<Feature>, BlendError> {
     let refuse = || consumed.refusal.clone();
     let mut faces: Vec<FaceKey> = consumed.read.iter().map(|(f, _)| *f).collect();

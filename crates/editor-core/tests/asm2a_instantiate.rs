@@ -103,6 +103,7 @@ fn part(label: &str, cx: f64, side: f64) -> ProfileDoc {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     crate::fixture::place(doc, body).0
@@ -127,6 +128,7 @@ fn boolean_part(label: &str) -> ProfileDoc {
         Node::Extrude {
             profile: plate_p.into(),
             distance: len(0.8),
+            slide: editor_core::straight(),
         },
     );
     let (doc, boss_p) = on_frame(
@@ -141,6 +143,7 @@ fn boolean_part(label: &str) -> ProfileDoc {
         Node::Extrude {
             profile: boss_p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, boss) = crate::fixture::slid(doc, plate, boss, [0.0, 0.0, 0.3]);
@@ -169,6 +172,7 @@ fn two_solid_part(label: &str) -> ProfileDoc {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     crate::fixture::place(doc, body).0
@@ -892,7 +896,10 @@ fn the_instantiate_node_records_its_own_decisions_whichever_instance_ran_the_par
     // edge's two faces' contact over the whole edge (`geom_brep::ContactRead::Crossing`,
     // one decision on a straight edge): 1012 → 1036. After its box, each
     // of them asks the one point a line carrier stores (its origin) against the
-    // scaled box (`geom_brep::SessionBoxRead::StoredReach`): 1036 → 1060. The copy
+    // scaled box (`geom_brep::SessionBoxRead::StoredReach`): 1036 → 1060. Each of the
+    // two validations holds one answer a pair of sides
+    // (`profile::Gate::SegmentsMeet`) in place of the readings that settled
+    // it: 1060 → 1032. The copy
     // is validated by no one, so main's matching increments on the
     // placing op do not arise; the placing door asks the stored extent of
     // the six plane carriers and of the twelve edges' line carriers after
@@ -902,7 +909,7 @@ fn the_instantiate_node_records_its_own_decisions_whichever_instance_ran_the_par
         19,
         "the instantiate op decides its placement's box ask and its eighteen carriers' extents; the part's {direct_total} decisions are its own"
     );
-    assert_eq!(direct_total, 1060, "the part's decisions on its own nodes");
+    assert_eq!(direct_total, 1032, "the part's decisions on its own nodes");
 }
 
 // ---- Row 3: instance-qualified naming ----
@@ -1596,6 +1603,7 @@ fn a_depth_three_chain_keeps_every_level_and_its_document() {
         Node::Extrude {
             profile: profile.into(),
             distance: editor_core::Formula::div(len(1.0), scl(0.0)).unwrap(),
+            slide: editor_core::straight(),
         },
     );
     let p3 = placed_nominally(p3, p3_root).0;
@@ -1733,6 +1741,7 @@ fn poisoned_part(label: &str) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: editor_core::Formula::div(len(1.0), scl(0.0)).unwrap(),
+            slide: editor_core::straight(),
         },
     );
     let (part, placed) = placed_nominally(part, extrude);

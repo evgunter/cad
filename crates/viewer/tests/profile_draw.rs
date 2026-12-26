@@ -180,7 +180,7 @@ fn a_profile_refused_before_any_leg_stands_in_as_its_centre() {
 }
 
 /// The stand-in mark of a drawing that is one.
-fn mark(drawn: &sketch::CommittedProfile) -> &sketch::StandIn {
+fn mark(drawn: &sketch::CommittedOutline) -> &sketch::StandIn {
     match &drawn.kind {
         sketch::OutlineDrawing::StandIn(mark) => mark,
         other => panic!("not a stand-in: {other:?}"),
@@ -464,6 +464,7 @@ fn a_failed_profile_on_a_face_does_not_refuse_its_spaces_free_move() {
         Node::Extrude {
             profile: square.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -674,6 +675,7 @@ fn failed_on_a_face(tol: Tol) -> (viewer::session::DocSession, RecipeNodeId, Rec
         Node::Extrude {
             profile: square.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );

@@ -59,6 +59,7 @@ fn slab(doc: ProfileDoc, loops: Vec<Vec<(f64, f64)>>, h: f64) -> (ProfileDoc, Re
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -365,10 +366,9 @@ fn a_name_carried_through_a_draft_returns_when_its_minter_is_deleted() {
     let (doc, first) = fixture::insert(doc, Node::chamfer(read(block), len(0.5), vec![near]));
     let (doc, copy) = fixture::insert(doc, fixture::stood(read(first)));
     // The block's own four walls, and not the one the chamfer made.
-    let own = |wall| fixture::member_name(&doc, first, block, wall);
-    let walls = sides(&doc, block).into_iter().map(own).collect();
-    let carried = own(far);
-    let base = own(caps(block)[0].clone());
+    let walls = sides(&doc, block);
+    let carried = far;
+    let base = caps(block)[0].clone();
     let at = |name| Operand::select(read(copy), vec![name]);
     let node = Node::draft(
         read(copy),
@@ -479,7 +479,10 @@ fn the_draft_door_drops_repeats_and_says_its_slots() {
         .collect();
     assert_eq!(names, vec![&b, &a]);
     assert_eq!(node.own_slots(), vec![SlotId::DraftAngle]);
-    assert_eq!(SlotId::DraftAngle.label(), "draft angle");
+    assert_eq!(
+        SlotId::DraftAngle.label(profile::ReadAs::Loops),
+        "draft angle"
+    );
     assert_eq!(
         SlotId::DraftAngle.dimension(),
         Some(editor_core::Dimension::Angle)
@@ -773,6 +776,7 @@ fn blocks_over(doc: ProfileDoc, k: editor_core::VarId) -> (ProfileDoc, RecipeNod
         Node::Extrude {
             profile: profile.into(),
             distance: editor_core::Formula::add(len(2.0), taller).expect("a length"),
+            slide: editor_core::straight(),
         },
     )
 }

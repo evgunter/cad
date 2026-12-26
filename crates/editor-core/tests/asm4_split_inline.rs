@@ -56,6 +56,7 @@ fn part(label: &str, cx: f64, side: f64) -> ProfileDoc {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     fixture::place(doc, body).0
@@ -306,6 +307,7 @@ fn row1_split_plain_subtree_preserves_structure() {
         Node::Extrude {
             profile: p2.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let doc = fixture::place(doc, e2).0;
@@ -595,6 +597,7 @@ fn row3_uncut_param_reference_refuses() {
         Node::Extrude {
             profile: p1.into(),
             distance: h(),
+            slide: editor_core::straight(),
         },
     );
     let (doc, p2) = insert(doc, Node::Profile(desc(vec![square(10.0, 0.0, 0.5)])));
@@ -603,6 +606,7 @@ fn row3_uncut_param_reference_refuses() {
         Node::Extrude {
             profile: p2.into(),
             distance: h(),
+            slide: editor_core::straight(),
         },
     );
     let doc = fixture::place_all(doc, &[e1, e2]);
@@ -713,6 +717,7 @@ fn row3_further_typed_refusals() {
         Node::Extrude {
             profile: block_profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // The block joins the instance's copy in the world.
@@ -969,6 +974,7 @@ fn a_separated_cut_comes_back_after_the_kept_placements_and_the_round_trip_keeps
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let doc = fixture::place(doc, e).0;
@@ -1124,6 +1130,7 @@ fn split_name_refusals_fire_typed_and_name_their_subjects() {
         Node::Extrude {
             profile: cut_p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let straddler = StableName {
@@ -1540,6 +1547,7 @@ fn inline_name_refusals_fire_typed_and_name_their_subjects() {
             Node::Extrude {
                 profile: extra_profile.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         );
         let body = part_doc.ids()[BODY_POSITION];
@@ -1653,6 +1661,7 @@ fn reshaped_component(
         Node::Extrude {
             profile: p2.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let program = match doc.node(p2) {
@@ -2056,6 +2065,7 @@ fn a_split_and_an_inline_keep_a_reordered_profiles_step_order() {
         &out.node_map,
         &out.step_map,
         &out.section_map,
+        &out.strut_map,
         &reds,
     )
     .expect("the split's maps cover the run");
@@ -2077,6 +2087,7 @@ fn a_split_and_an_inline_keep_a_reordered_profiles_step_order() {
             &out.node_map,
             &out.step_map,
             &out.section_map,
+            &out.strut_map,
             &reds,
         )
         .expect("covered"),
@@ -2107,6 +2118,7 @@ fn a_split_and_an_inline_keep_a_reordered_profiles_step_order() {
             &inlined.node_map,
             &inlined.step_map,
             &inlined.section_map,
+            &inlined.strut_map,
             &reds,
         )
         .expect("the inline's maps cover the run"),
@@ -2264,6 +2276,7 @@ fn inline_at_a_pose_carries_a_copy_seated_on_a_construction() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         )
     };
@@ -2367,6 +2380,7 @@ fn lofted_component(
             then: (1..profiles.len())
                 .map(|k| up(profiles[k], k as f64, None))
                 .collect(),
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
         },
     );
@@ -2391,6 +2405,7 @@ fn lofted_component(
                 first: profiles[0].into(),
                 first_id: Some(ids[0]),
                 then: vec![up(profiles[1], 1.0, Some(ids[1]))],
+                matching: editor_core::LoftMatch::InOrder,
                 fresh: Vec::new(),
             },
         )
@@ -2450,6 +2465,7 @@ fn a_split_and_an_inline_carry_a_loft_walls_name_onto_the_minted_sections() {
         &out.node_map,
         &out.step_map,
         &out.section_map,
+        &out.strut_map,
         &reds,
     )
     .expect("the split's maps cover the wall");
@@ -2479,6 +2495,7 @@ fn a_split_and_an_inline_carry_a_loft_walls_name_onto_the_minted_sections() {
         &inlined.node_map,
         &inlined.step_map,
         &inlined.section_map,
+        &inlined.strut_map,
         &reds,
     )
     .expect("the inline's maps cover the wall");

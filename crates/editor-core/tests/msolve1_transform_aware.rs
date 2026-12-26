@@ -51,6 +51,7 @@ fn slab(label: &str, w: f64, h: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -706,7 +707,7 @@ fn a5_a_second_seat_through_another_operand_is_refused() {
         assert!(
             matches!(
                 &refused,
-                MateFault::Overconstrained { placement, constraints, free: 0 }
+                MateFault::Overconstrained { placement, constraints, free: 0, .. }
                     if *placement == top
                         && constraints.len() == 2
                         && constraints.contains(&held.id)
@@ -1124,6 +1125,7 @@ fn a8f_an_accepted_cut_carries_the_operand_through_the_remap() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, base) = insert_pinned(doc, crate::fixture::mated_instance(base_part.doc_ref), &o);

@@ -223,6 +223,7 @@ fn a_box(id: &str, size: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(size),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -521,7 +522,7 @@ fn a_slide_set_twice_refuses_though_a_turn_is_free() {
         Err(EditError::MateRefused { fault, .. }) => assert!(
             matches!(
                 &*fault,
-                MateFault::Overconstrained { placement: p, constraints, free: 2 }
+                MateFault::Overconstrained { placement: p, constraints, free: 2, .. }
                     if *p == placement && constraints.len() == 2
             ),
             "{fault}"
@@ -1392,6 +1393,7 @@ fn a_box_of_height_standing(nominal: f64) -> (ProfileDoc, RecipeNodeId) {
                 editor_core::VarName::new("h").expect("a name"),
                 editor_core::Dimension::Length,
             ),
+            slide: editor_core::straight(),
         },
     );
     let (doc, placement) = placed(doc, body);
@@ -1797,6 +1799,7 @@ fn a_round_pins_spin_is_named(cx: f64, tilt: f64) -> bool {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let bottom = face_toward(&doc, body, [0.0, 0.0, -1.0]);

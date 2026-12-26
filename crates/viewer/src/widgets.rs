@@ -54,8 +54,9 @@
 //! where that text is kept; [`entered`], which reads the Enter that left
 //! a one-line field; `under`, which answers the widget at a point of the
 //! last frame; `begins_at`, which reads a frame's time before it
-//! begins; and `drops_driven`, which says why a choice that would drop an
-//! expression is greyed.
+//! begins; `drops_driven`, which says why a choice that would drop an
+//! expression is greyed; and `closes_a_path`, which says why a choice
+//! that would close a path is.
 //! Every read of Escape is [`escape`]'s, the one record of the field with
 //! the keyboard is [`typing`]'s, and where the keyboard goes on from a
 //! field it left is [`tabbing`]'s.
@@ -83,7 +84,7 @@ use pncad::quantity::{AngleUnit, LengthUnit, UnitDef};
 
 use crate::drafts::{CountOf, Refused};
 use crate::forms::{
-    FieldWriting, MAX_CIRCLE_SPLIT, MIN_CIRCLE_SPLIT, arc_mode_meaning, side_label,
+    FieldWriting, MAX_CIRCLE_SPLIT, MIN_CIRCLE_SPLIT, arc_mode_hover, side_label,
     target_kind_meaning, winding_label,
 };
 use crate::props;
@@ -2413,7 +2414,7 @@ fn typed_count(
     let formula =
         crate::session::parse_in(&scope(), text).map_err(|refused| words(refused.into()))?;
     // Any slot that is a count answers alike, and its words name none.
-    slot_admits(SlotId::VDegree, &formula)
+    slot_admits(SlotId::VDegree, sketch::ReadAs::default(), &formula)
         .map_err(|error| words(Refusal::Edit(Box::new(error))))?;
     let count = if formula.is_zero() {
         0
@@ -2626,6 +2627,11 @@ pub(crate) trait ArgDoors {
     fn doors(&mut self, _ui: &mut egui::Ui, _row: usize) -> bool {
         false
     }
+    /// What the steps are read as: a path takes no step that closes it
+    /// ([`closes_a_path`]).
+    fn read_as(&self) -> sketch::ReadAs {
+        sketch::ReadAs::Loops
+    }
     /// **The arguments of row `row` that an expression drives.** A
     /// choice whose step would not have one is greyed
     /// ([`drops_driven`]). None where no row is held to a document.
@@ -2640,6 +2646,15 @@ pub(crate) trait ArgDoors {
     /// What row `row`'s arguments say under the row once it is drawn:
     /// a door opened from its menu, and its notes.
     fn under(&mut self, ui: &mut egui::Ui, row: usize);
+}
+
+/// **Why a path does not take what closes a loop**, where `read` is one:
+/// what a verb or an end that closes is greyed with.
+pub(crate) fn closes_a_path(read: sketch::ReadAs) -> Option<String> {
+    match read {
+        sketch::ReadAs::Loops => None,
+        sketch::ReadAs::Path => Some("a path ends open, and this closes it".to_owned()),
+    }
 }
 
 /// **Why a step's change from the arguments `was` to `now` is refused**,
@@ -2862,12 +2877,11 @@ pub(crate) fn target_fields(
         twin(second, StepArg::TargetX, StepArg::Target2X),
         twin(second, StepArg::TargetY, StepArg::Target2Y),
     ];
-    let driven = args.driven(row);
+    let (driven, read) = (args.driven(row), args.read_as());
     let drops = |option: TargetKind| match option {
         TargetKind::Point => None,
-        TargetKind::Start | TargetKind::StartArriving => {
-            drops_driven(&driven, &coordinates, &[], option.phrase())
-        }
+        TargetKind::Start | TargetKind::StartArriving => closes_a_path(read)
+            .or_else(|| drops_driven(&driven, &coordinates, &[], option.phrase())),
     };
     let least = widest(ui, TargetKind::ALL.iter().map(|kind| kind.phrase()));
     combo(ui, ("path_target", salt), kind.phrase(), least).show_ui(ui, |ui| {
@@ -3008,10 +3022,12 @@ pub(crate) fn arc_fields(
             })
             .flatten()
     };
+    let read = args.read_as();
     let least = widest(ui, ArcMode::ALL.iter().map(|mode| mode.phrase()));
     combo(ui, ("arc_mode", salt), mode.phrase(), least).show_ui(ui, |ui| {
         for &option in ArcMode::ALL {
-            let says = (option.phrase(), arc_mode_meaning(option));
+            let hover = arc_mode_hover(option, read);
+            let says = (option.phrase(), hover.as_str());
             offer(ui, (modes.as_ref(), &drops), &mut mode, option, says);
         }
     });
@@ -3061,6 +3077,9 @@ pub(crate) fn arc_fields(
             let len_arg = twin(second, StepArg::ArcLenVal, StepArg::ArcLenVal2);
             number_arg(ui, args, row, len_arg, "arc length", len);
         }
+        ArcData::End { target } => {
+            target_fields(ui, salt, (args, row, second), targets, target);
+        }
     }
 }
 
@@ -3106,6 +3125,10 @@ impl ArgDoors for FirstField<'_> {
 
     fn doors(&mut self, ui: &mut egui::Ui, row: usize) -> bool {
         self.doors.doors(ui, row)
+    }
+
+    fn read_as(&self) -> sketch::ReadAs {
+        self.doors.read_as()
     }
 
     fn driven(&self, row: usize) -> Vec<StepArg> {
@@ -3179,10 +3202,7 @@ pub(crate) fn path_step_fields(
         }
         Step::Line(length) => number_arg(ui, args, row, StepArg::Length, "length", length),
         Step::Fillet { radius } => number_arg(ui, args, row, StepArg::Radius, "fillet r", radius),
-        Step::LineTo(target)
-        | Step::ContinueTo(target)
-        | Step::TangentArcTo(target)
-        | Step::ArcOnto(target) => {
+        Step::LineTo(target) | Step::ArcOnto(target) => {
             target_fields(ui, salt, (args, row, false), None, target);
         }
         Step::ArcTo(spec) => arc_fields(ui, salt, "", (args, row, false), at(0), spec),
@@ -3677,19 +3697,14 @@ pub(crate) fn doors_list(ui: &mut egui::Ui, doors: &ValueDoors) -> Option<DoorPi
 /// **The words a trial leaves where no one press does an act**: greyed,
 /// as [`gated_button`] is, while they are the last run's and this one's
 /// answer `waits`, which their hover says.
-pub(crate) fn trial_words(
-    ui: &mut egui::Ui,
-    words: &str,
-    waits: Option<crate::generation::Waits>,
-    theme: &Theme,
-) {
+pub(crate) fn trial_words(ui: &mut egui::Ui, words: &str, waits: Option<String>, theme: &Theme) {
     let said = ui
         .add_enabled_ui(waits.is_none(), |ui| {
             message_toned(ui, words, theme, crate::frame::Tone::Advisory)
         })
         .inner;
     if let Some(waits) = waits {
-        said.on_disabled_hover_text(waits.words());
+        said.on_disabled_hover_text(waits);
     }
 }
 
@@ -3956,6 +3971,7 @@ mod roster_tests {
             "under",
             "begins_at",
             "drops_driven",
+            "closes_a_path",
         ];
         found.sort_unstable();
         let mut named_sorted = named;
@@ -4047,6 +4063,7 @@ mod roster_tests {
                 "app.rs",
                 "app/leave.rs",
                 "pane/create.rs",
+                "pane/loft.rs",
                 "pane/profile.rs",
                 "pane/properties.rs",
                 "pane/status.rs",
@@ -6150,6 +6167,7 @@ mod value_field_tests {
                     profile: profile.into(),
                     distance: Formula::written_length(WrittenLength::canonical_in(canonical, MM))
                         .expect("a finite written length"),
+                    slide: pncad::document::straight(),
                 },
                 tol,
             );
@@ -7690,7 +7708,11 @@ pub(crate) fn offer_controls_on_a_line(
             continue;
         };
         let room = (room - (ui.cursor().left() - begun)).max(OFFER_FLOOR);
-        if cut_button(ui, label, took.is_none(), room) && taken.is_none() {
+        let says = match offer {
+            Offer::Commit(commit) => commit.hover,
+            _ => None,
+        };
+        if cut_button(ui, (label, says), took.is_none(), room) && taken.is_none() {
             taken = took;
         }
     }
@@ -7698,9 +7720,14 @@ pub(crate) fn offer_controls_on_a_line(
 }
 
 /// A button no wider than `room`, its label whole on hover where it is
-/// cut; greyed with why while its act is being `checked`. Whether it was
-/// clicked.
-fn cut_button(ui: &mut egui::Ui, label: &str, checked: bool, room: f32) -> bool {
+/// cut, and what it `says` beside that; greyed with why while its act is
+/// being `checked`. Whether it was clicked.
+fn cut_button(
+    ui: &mut egui::Ui,
+    (label, says): (&str, Option<&str>),
+    checked: bool,
+    room: f32,
+) -> bool {
     let font = egui::TextStyle::Button.resolve(ui.style());
     let wide = ui
         .painter()
@@ -7709,13 +7736,15 @@ fn cut_button(ui: &mut egui::Ui, label: &str, checked: bool, room: f32) -> bool 
         .x
         + 2.0 * ui.spacing().button_padding.x;
     let cut = wide > room;
-    let why = crate::generation::Waits::Trial.words();
+    let why = crate::nodes::Waits::TRIAL;
     let blocked = match (checked, cut) {
         (false, _) => None,
         (true, false) => Some(why.to_owned()),
         (true, true) => Some(format!("{label}\n{why}")),
     };
-    let live = cut.then_some(label);
+    let hover: Vec<&str> = cut.then_some(label).into_iter().chain(says).collect();
+    let hover = (!hover.is_empty()).then(|| hover.join("\n"));
+    let live = hover.as_deref();
     if !cut {
         return gated_button(ui, egui::Button::new(label), blocked.as_deref(), live);
     }
@@ -7820,7 +7849,15 @@ fn offer_labelled(
         })
     };
     match offer {
-        Offer::Commit(commit) => button(ui)?.clicked().then(|| Taken::Op(commit.op.clone())),
+        Offer::Commit(commit) => {
+            let button = button(ui)?;
+            match commit.hover {
+                Some(says) => button.on_hover_text(says),
+                None => button,
+            }
+            .clicked()
+            .then(|| Taken::Op(commit.op.clone()))
+        }
         Offer::Lead(lead) => {
             let button = button(ui)?;
             match loses(lead) {
@@ -7832,12 +7869,7 @@ fn offer_labelled(
         }
         Offer::Checking(label) => {
             let button = egui::Button::new(label.as_str()).wrap();
-            gated_button(
-                ui,
-                button,
-                Some(crate::generation::Waits::Trial.words()),
-                None,
-            );
+            gated_button(ui, button, Some(crate::nodes::Waits::TRIAL), None);
             None
         }
         Offer::Unoffered(act) => {
@@ -7848,7 +7880,7 @@ fn offer_labelled(
             trial_words(
                 ui,
                 act.words(),
-                Some(crate::generation::Waits::Trial),
+                Some(crate::nodes::Waits::TRIAL.to_owned()),
                 theme,
             );
             None

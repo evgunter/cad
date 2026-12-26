@@ -11,7 +11,7 @@ use crate::common;
 use pncad::document::{Doc, Operand, ProfileProgram, RecipeNodeId, VarId};
 use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
-use viewer::generation::{Settled, Waits};
+use viewer::nodes::{Settled, Waits};
 use viewer::recourse::ProductAct;
 use viewer::session::{DocSession, SessionOp};
 
@@ -118,9 +118,10 @@ fn leave_of(
 /// labels, and the findings after each press.
 fn pressed(session: &mut DocSession) -> Vec<(String, Vec<String>, usize)> {
     session
-        .tried_out(|session| viewer::test_support::product_commits(session.current()))
+        .tried_out(|session| viewer::test_support::product_commits(session.whole_run()))
         .into_iter()
-        .map(|viewer::recourse::Commit { label, op }| {
+        .enumerate()
+        .map(|(at, viewer::recourse::Commit { label, op, .. })| {
             let before = session.committed_doc().clone();
             let out = session.perform(op);
             assert!(
@@ -129,6 +130,10 @@ fn pressed(session: &mut DocSession) -> Vec<(String, Vec<String>, usize)> {
                 out.refusal
             );
             session.pump();
+            // What was tried goes as the first press lands.
+            if at == 0 {
+                common::assert_tried_before(session, &label);
+            }
             assert!(
                 session.product_fault().is_none(),
                 "{label} leaves the fault: {:?}",
@@ -362,15 +367,9 @@ fn group_of(session: &DocSession) -> (RecipeNodeId, RecipeNodeId, Vec<RecipeNode
         .through_sources(doc.copied_read(place).expect("a copy"))
         .read;
     let list = doc.operation_of(read).expect("a node");
-    let Some(pncad::document::Node::Assemble { members }) = doc.node(list) else {
-        panic!("the product copies a `⊔`")
-    };
-    let listed = members
-        .rows()
-        .into_iter()
-        .map(|(_, read)| doc.operation_of(read.read).expect("a body"))
-        .collect();
-    (place, list, listed)
+    let is_list = matches!(doc.node(list), Some(pncad::document::Node::Assemble { .. }));
+    assert!(is_list, "the product copies a `⊔`");
+    (place, list, common::nodes_listed(doc, list))
 }
 
 fn said(session: &DocSession, node: RecipeNodeId) -> String {
@@ -500,7 +499,7 @@ fn on_a_placed_plate(tag: &str) -> (DocSession, RecipeNodeId, RecipeNodeId, Reci
     (session, plate, place, copy)
 }
 
-fn plate_and_bolt(tag: &str) -> (DocSession, RecipeNodeId, RecipeNodeId) {
+pub(crate) fn plate_and_bolt(tag: &str) -> (DocSession, RecipeNodeId, RecipeNodeId) {
     let tol = Tol::witness();
     let mut session = common::inline_without_door(Doc::empty_derived(tag, tol), tol);
     let plate = common::xy_box_in(&mut session, [0.04, 0.04, 0.005]);
@@ -510,7 +509,11 @@ fn plate_and_bolt(tag: &str) -> (DocSession, RecipeNodeId, RecipeNodeId) {
 }
 
 /// A copy of `bolt` rested on `plate`'s top in the plate's space.
-fn rested(session: &mut DocSession, plate: RecipeNodeId, bolt: RecipeNodeId) -> RecipeNodeId {
+pub(crate) fn rested(
+    session: &mut DocSession,
+    plate: RecipeNodeId,
+    bolt: RecipeNodeId,
+) -> RecipeNodeId {
     let copy = placed(session, bolt);
     rest_in(session, plate, bolt, copy);
     copy
@@ -742,7 +745,7 @@ fn a_patterned_member_joins_whole() {
 /// it, a click at a time**: the member split, the mate no longer says
 /// which body it is on, so the door asked on the plate names them all
 /// and offers no press; asked on the family, then on each half, it
-/// brings that one, the two members left by their index.
+/// brings that one, the family less the member cut.
 ///
 /// Red if the member is listed twice, whole and as its halves, or the
 /// members left are dropped.
@@ -786,6 +789,13 @@ fn a_family_with_a_member_cut_joins_as_what_is_drawn() {
     for now in [family, split] {
         assert!(held.contains(&said(&session, now)), "{held}");
     }
+    let act = act_on(&mut session, family, None).answer.expect("a press");
+    let but = format!("{0} but {0}[1]", said(&session, family));
+    assert!(
+        act.label.contains(&but),
+        "the member cut stays: {}",
+        act.label
+    );
     for (node, body) in [(family, None), (split, Some(0)), (split, Some(1))] {
         did(&mut session, SessionOp::AddToProduct { node, body });
     }
@@ -811,6 +821,71 @@ fn a_family_with_a_member_cut_joins_as_what_is_drawn() {
         "{:?}",
         session.product_fault()
     );
+}
+
+/// **Halves of a family a feature took one of join as what is drawn of
+/// them**: each bolt split, and the upper half of one split again, a press
+/// on each upper half left brings that one, and neither brings the third,
+/// whose pieces stand for it.
+///
+/// Red if the half taken is listed whole with its own pieces drawn over it.
+#[test]
+fn halves_of_a_family_with_one_taken_join_as_what_is_drawn() {
+    use viewer::world::{Covers, half_body};
+    let (mut session, plate, bolt) = plate_and_bolt("group-halves-cut");
+    let copy = rested(&mut session, plate, bolt);
+    let family = common::session_insert(
+        &mut session,
+        SessionOp::AddPattern {
+            input: copy.into(),
+            count: 3,
+            rule: viewer::session::PatternRuleSpec::Linear {
+                direction: viewer::session::PatternDirection::Axis(pncad::document::TargetAxis::X),
+                spacing: common::len(0.01),
+            },
+        },
+    );
+    session.pump();
+    let plane = common::cut_across(&session, plate, 0.01);
+    let viewer::session::ToolPlane::Read(tool) = plane.clone() else {
+        panic!("a plane read")
+    };
+    let split = common::session_insert(
+        &mut session,
+        SessionOp::EachMember(viewer::session::EachMember::Split {
+            target: family.into(),
+            plane,
+        }),
+    );
+    session.pump();
+    let (doc, again) = common::inserted(
+        session.committed_doc(),
+        pncad::document::Node::Split {
+            target: pncad::document::BodyRead::indexed(
+                Operand::output(split, 0),
+                vec![pncad::document::Formula::count(1)],
+            ),
+            tool,
+        },
+        Tol::witness(),
+    );
+    let mut session = common::inline_without_door(doc, Tol::witness());
+    session.pump();
+    assert!(!session.run_standing().lacks(again), "the half is cut");
+    let left = [half_body(0, 0), half_body(2, 0)];
+    for body in left {
+        let body = Some(body);
+        did(&mut session, SessionOp::AddToProduct { node: split, body });
+    }
+    let doc = session.committed_doc();
+    let (_, list, _) = group_of(&session);
+    let halves: Vec<Covers> = viewer::lists::entries(doc, list)
+        .iter()
+        .filter_map(|entry| viewer::lists::shows(doc, list, &entry.reads))
+        .filter(|shown| shown.node == split)
+        .map(|shown| shown.covers)
+        .collect();
+    assert_eq!(halves, left.map(|body| Covers::Only([body].into())));
 }
 
 /// **One bolt of a pattern united with the plate leaves the others mated
@@ -1177,7 +1252,7 @@ fn pressed_again(session: &mut DocSession, node: RecipeNodeId) -> (String, Vec<R
 
 /// Another copy of `body`, its source the one its other placements read,
 /// added to the product.
-fn another_in_product(session: &mut DocSession, body: RecipeNodeId) -> RecipeNodeId {
+pub(crate) fn another_in_product(session: &mut DocSession, body: RecipeNodeId) -> RecipeNodeId {
     let place = placed(session, body);
     add(session, place);
     place
@@ -1596,10 +1671,10 @@ fn joining_a_group_placed_twice_names_both_placements() {
     let Some(pncad::document::Node::Assemble { members }) = doc.node(list) else {
         panic!("the list stays")
     };
-    assert_eq!(members.rows().len(), 3);
+    assert_eq!(members.seated().len(), 3);
     let washer_read = doc.output(washer, 0).expect("a body");
     assert_eq!(
-        viewer::group::take_out_label(doc, washer_read),
+        viewer::group::take_out_label(doc, washer_read, None),
         format!("Take {} out of the product{both}", said(&session, washer))
     );
     assert!(session.product_fault().is_none());
@@ -1832,6 +1907,9 @@ fn a_space_of_its_own_is_offered_only_where_it_lands() {
     }
     assert_eq!(leave_of(&mut session, c1).answer, None);
     assert_eq!(leave_of(&mut session, c2).answer, None);
+    did(&mut session, SessionOp::IntoOwnSpace { placement: c2 });
+    common::assert_tried_before(&session, "a space of its own");
+    did(&mut session, SessionOp::Undo);
     rest_on(&mut session, bolt, c2, c1);
     let mated = leave_of(&mut session, c2)
         .answer
@@ -1874,7 +1952,7 @@ fn a_fault_no_press_answers_says_the_steps() {
     assert!(session.product_fault().is_some(), "the premise");
     let ask = |session: &DocSession| {
         let ran = session
-            .current()
+            .whole_run()
             .and_then(viewer::session::Current::gather_refusal)
             .expect("a fault");
         viewer::recourse::offers(viewer::recourse::Failure::Run(ran)).drawn

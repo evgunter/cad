@@ -52,6 +52,7 @@ fn part(label: &str, cx: f64, side: f64) -> ProfileDoc {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     fixture::place(doc, body).0
@@ -88,9 +89,9 @@ fn per_node(ev: &Evaluation<f64>) -> BTreeMap<RecipeNodeId, usize> {
 
 /// The decisions the part's profile pre-pass makes on the one-solid
 /// part: the program's four junctions and the f64 validation of the
-/// assembled profile, drawn on its own xy, which reads no corner's shared
-/// vertex (`profile::seg`'s `line_line`).
-const PRE_PASS: usize = 56;
+/// assembled profile, drawn on its own xy, which holds one answer for each
+/// of its six pairs of sides (`profile::Gate::SegmentsMeet`).
+const PRE_PASS: usize = 42;
 /// The one-solid part's log sizes by node at `f64`: profile, extrude,
 /// placement. At `f64` the Profile node's op takes the pre-pass's
 /// validated form (`editor_core::eval::ProfileLane`) and logs what the second
@@ -114,7 +115,7 @@ const PRE_PASS: usize = 56;
 const EXTRUDE_LOG: usize = 953;
 /// The one-solid part's second pass: the op's own guided replay and
 /// validation, after the pre-pass in the Profile node's log.
-const LANE_OP: usize = 51;
+const LANE_OP: usize = 37;
 const PROFILE_LOG: usize = PRE_PASS + LANE_OP;
 /// A placement standing where its body stands ([`fixture::place`]): the
 /// identity bundle, which the fold places by no map, deciding nothing.
@@ -384,14 +385,18 @@ fn the_profile_nodes_log_at_f64_opens_with_the_pre_pass() {
         "{histogram:?}"
     );
     assert_eq!(
-        histogram[&profile::Gate::ChordSide.erased()],
-        20,
-        "{histogram:?}"
+        histogram[&profile::Gate::SegmentsMeet.erased()],
+        6,
+        "one answer for each pair of sides: {histogram:?}"
     );
-    // The box's corners are adjacent pairs, whose shared vertex no pair
-    // reading asks about (`profile::seg`'s `line_line`); no other pair
-    // has an end on a carrier.
+    assert_eq!(
+        histogram[&profile::Gate::ChordSide.erased()],
+        4,
+        "one for each joint: {histogram:?}"
+    );
+    // What settles a pair is its question's own, and on no record.
     for unread in [
+        profile::Gate::SegmentGap.erased(),
         profile::Gate::LineSpan.erased(),
         profile::Gate::ContactAtSharedVertex.erased(),
     ] {
@@ -591,16 +596,13 @@ fn a_pre_op_failure_has_empty_escalations() {
 /// f64 and would refuse an in-band one), then the parameter's VALUE is
 /// moved to an in-band distance inside the outer edge — a door that
 /// validates nothing, by design, because the evaluation's pre-pass is
-/// where a parameter's profile is decided. That pre-pass reads two
-/// line pairs' gaps in band (`profile::Gate::SegmentGap`, a screen each pair then
-/// reads past): the island's right edge projects to a point that
-/// distance inside an outer edge's span, and the outer right edge to one
-/// that distance past an island edge's. It then escalates on
-/// `profile::Gate::ChordSide` between the outer edge and the island's, and the node
-/// refuses before its op runs. All three in-band readings are on
-/// the node's error, in the order made — the frame is the node's
-/// whether the refusal came from the op or from the pass before the key
-/// — and in no outer frame.
+/// where a parameter's profile is decided. That pre-pass reads two line
+/// pairs' gaps in band, and each pair answers past its own. The outer
+/// right edge and the island's then cannot be told apart, and the node
+/// refuses before its op runs. That one escalation is on the node's
+/// error, under the pair's question (`profile::Gate::SegmentsMeet`): the
+/// frame is the node's whether the refusal came from the op or from the
+/// pass before the key, and it is in no outer frame.
 #[test]
 fn a_pre_pass_that_escalates_before_failing_carries_the_escalation() {
     let tol = Tol::witness();
@@ -636,6 +638,7 @@ fn a_pre_pass_that_escalates_before_failing_carries_the_escalation() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, _) = step(
@@ -652,11 +655,7 @@ fn a_pre_pass_that_escalates_before_failing_carries_the_escalation() {
     let named: Vec<geom_core::Predicate> = err.escalations.iter().map(|e| e.predicate()).collect();
     assert_eq!(
         named,
-        [
-            profile::Gate::SegmentGap.erased(),
-            profile::Gate::SegmentGap.erased(),
-            profile::Gate::ChordSide.erased()
-        ],
+        [profile::Gate::SegmentsMeet.erased()],
         "the pre-pass's escalation rides the refusal: {}",
         err.kind
     );

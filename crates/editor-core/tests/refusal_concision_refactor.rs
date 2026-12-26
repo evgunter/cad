@@ -53,7 +53,7 @@ test_utils::f6_variants! {
         EmptyCut, UnknownCutNode, CutsTheWorld, PartIdCollides, RemainderReadUncarried,
         ProductReadSevered, NamedReadUncarried, SeveredEdge, NoMaterial, UncutVarReference, SpaceStraddlesCut, DefinitionStraddlesCut,
         UnresolvedVarCrossesCut, PartNameReachesRemainder, NameStraddlesCut, NameOnDroppedStep,
-        NameOnDroppedSection, BodyNameCrossesCut, NameOutsidePartWorld, Pin, PartEdit,
+        NameOnDroppedSection, NameOnDroppedStrut, LoftOnDroppedStep, BodyNameCrossesCut, NameOutsidePartWorld, Pin, PartEdit,
         RemainderEdit, Stopped,
     ];
 }
@@ -64,7 +64,7 @@ test_utils::f6_variants! {
         EpsilonSeam, PartCarriesMetadata, VarNameConflict, UnreadPose,
         UnresolvedVarCrossesCut, SelectionSpansMembers, InstanceBodyNameReferenced,
         NameOnDroppedStep,
-        NameOnDroppedSection, StrandedPartName,
+        NameOnDroppedSection, NameOnDroppedStrut, LoftOnDroppedStep, StrandedPartName,
         StrandedPartRead, Edit,
     ];
 }
@@ -190,6 +190,15 @@ fn split_refusals() -> Vec<SplitError> {
             name: name(),
             section: editor_core::SectionId::new(0, 4),
         },
+        SplitError::NameOnDroppedStrut {
+            name: name(),
+            strut: editor_core::StrutId::new(0, 4),
+        },
+        SplitError::LoftOnDroppedStep {
+            node: s(6, "Loft"),
+            strut: 1,
+            step: StepId::new(0, 4),
+        },
         SplitError::BodyNameCrossesCut { name: name() },
         SplitError::NameOutsidePartWorld { name: name() },
         SplitError::Pin {
@@ -267,6 +276,15 @@ fn inline_refusals() -> Vec<InlineError> {
         InlineError::NameOnDroppedSection {
             name: name(),
             section: editor_core::SectionId::new(0, 4),
+        },
+        InlineError::NameOnDroppedStrut {
+            name: name(),
+            strut: editor_core::StrutId::new(0, 4),
+        },
+        InlineError::LoftOnDroppedStep {
+            node: s(6, "Loft"),
+            strut: 1,
+            step: StepId::new(0, 4),
         },
         InlineError::StrandedPartName {
             name: name(),
