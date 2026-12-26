@@ -2,14 +2,12 @@
 id: a-document-cannot-hold-an-imported-body
 kind: issue
 title: A document cannot hold an imported body, so no verb reaches one from a document or from Python
-status: open
+status: parked
 opened: 2026-12-24
 priority: P1
 cost: H
-design: true
 refs: [step-import-discards-the-entity-ids-that-are-its-identity-channel]
-pr: 11360
-branch: export/ev-imported-body
+blocked_on: [an-imported-cell-does-not-say-which-entity-of-the-file-states-it]
 ---
 
 Found by the review of PR 10322 (a draft as a document node).
@@ -78,3 +76,7 @@ refuses as unbuilt).
 **Done when** a STEP part stands in a document as a body variable, its
 faces can be selected, one verb is run on it, and it saves, loads and
 replays.
+
+**Tier of the node: dual**, letter H. It adds a node, a saved form and a
+kind of name, which are hard to change once documents hold them. Step 1 of
+the first unit is its own row (`blocked_on`), reviewed singly.
