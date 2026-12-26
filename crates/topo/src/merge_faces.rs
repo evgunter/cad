@@ -206,15 +206,6 @@ fn one_input_face(holds: &HeldInputs, f: FaceKey, g: FaceKey) -> bool {
         .is_some_and(|(f, g)| !f.is_disjoint(g))
 }
 
-/// Why a run keeps edges that the merge could take ([`Body::held_cuts`]).
-#[derive(Clone, Debug, PartialEq)]
-enum HeldRun {
-    /// It keeps the cuts that authors wrote; its opened seams go.
-    AuthorsCuts(MergeCoplanarError),
-    /// It keeps every edge.
-    Whole(MergeCoplanarError),
-}
-
 /// What absorbing a run does with the edges between its faces
 /// ([`Body::absorption`]).
 struct Absorption {
@@ -2778,7 +2769,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         let parted: BTreeSet<EdgeKey> = self
             .adjacent_pairs()
             .filter(|(edge, plus, minus)| {
-                crate::validate::wraps(self, *edge) || one_input_face(holds, plus.face, minus.face)
+                (crate::validate::wraps(self, *edge)
+                    || one_input_face(holds, plus.face, minus.face))
+                    && !self.along_the_ring(*edge)
             })
             .map(|(edge, ..)| edge)
             .collect();
@@ -2816,22 +2809,10 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 GroupRegime::RecordsASkip => {
                     let mut faces: Vec<FaceKey> =
                         core::iter::once(rep).chain(rest.iter().copied()).collect();
-                    let held = surgery.held_cuts(
-                        (rep, &rest),
-                        &parted,
-                        wall_cuts,
-                        kind,
-                        &edge_order,
-                        ctx.band,
-                    );
+                    let held = surgery.held_cuts((rep, &rest), &parted, wall_cuts, kind, ctx.band);
                     let mut parts = Vec::new();
                     let mut whole = match &held {
-                        Some(HeldRun::Whole(reason)) => {
-                            let reason = reason.clone();
-                            outcome.skipped.push(SkippedMerge { faces, reason });
-                            continue;
-                        }
-                        Some(HeldRun::AuthorsCuts(reason)) => Err(reason.clone()),
+                        Some(reason) => Err(reason.clone()),
                         None => surgery.adopt_run(&faces, &neighbors, kind, &edge_order, tol)?,
                     };
                     if whole.is_err() {
@@ -3817,6 +3798,29 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         false
     }
 
+    /// **Whether `edge` is a torus's wrap edge along the ring**, a parallel,
+    /// across which a tube of one face closes round itself: its image winds in
+    /// `u`, and the one across the tube, a meridian, does not. On a wall that
+    /// is cut open it stands for the edge between the two bands of a tube
+    /// drawn as two arcs, and is kept as that one is ([`Body::held_cuts`]).
+    fn along_the_ring(&self, edge: EdgeKey) -> bool {
+        let Some(curve) = self.proven_edge(edge).certified() else {
+            return false;
+        };
+        let geom_brep::EdgeDescription::Chart(chart) = curve.description() else {
+            return false;
+        };
+        chart.wrap
+            && matches!(self.get_surface(chart.surface), Ok(Surface::Torus { .. }))
+            && matches!(
+                *chart.pcurve,
+                geom_brep::Pcurve::Harmonic {
+                    u: geom_brep::Channel::Angle { winding, .. },
+                    ..
+                } if winding != 0
+            )
+    }
+
     /// **Why the run `rep` and `rest` keeps the cuts that authors wrote on
     /// it, though it may not wind**, or `None` where the merge asks the
     /// surgery. `parted` are the edges that no author wrote, which go
@@ -3828,9 +3832,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// - The run is on a torus. A plane near the tangent plane at a point of
     ///   its outer half cuts a small oval, so nearly any face there can hold a
     ///   section that crosses no edge, and the Boolean cannot yet start one.
-    ///   It starts from the cuts that stay. A run with no such cut that would
-    ///   lose a vertex of its inside keeps its opened seams for the same
-    ///   reason. This goes when the Boolean has the section
+    ///   It starts from the cuts that stay, a one-face tube's own seam along
+    ///   the ring among them ([`Body::along_the_ring`]). This goes when the
+    ///   Boolean has the section
     ///   (`work/secttorus/a-cut-round-a-torus-cap-crosses-no-edge-and-refuses.md`).
     ///
     /// Read without a write, so check 12, which asks the merge of the
@@ -3845,9 +3849,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         parted: &BTreeSet<EdgeKey>,
         wall_cuts: WallCuts,
         kind: MergeKind,
-        edge_order: &SecondaryMap<EdgeKey, usize>,
         band: Band,
-    ) -> Option<HeldRun> {
+    ) -> Option<MergeCoplanarError> {
         if self.doubled(rep, kind, band) == Doubled::Windless {
             return None;
         }
@@ -3857,21 +3860,11 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             .find(|(e, plus, minus)| within(plus.face) && within(minus.face) && !parted.contains(e))
             .map(|(e, ..)| e);
         if let (Some(edge), WallCuts::Wait) = (authored, wall_cuts) {
-            return Some(HeldRun::AuthorsCuts(MergeCoplanarError::CutsWait { edge }));
+            return Some(MergeCoplanarError::CutsWait { edge });
         }
-        if !matches!(self.proven_face(rep).surface(), Ok(Surface::Torus { .. })) {
-            return None;
-        }
-        if let Some(edge) = authored {
-            return Some(HeldRun::AuthorsCuts(MergeCoplanarError::CutOnATorus {
-                edge,
-            }));
-        }
-        let Absorption { kills, left } =
-            self.absorption(rep, rest, &Doubled::PeriodCut, edge_order);
-        let edge = *left.first()?;
-        (kills.len() == rest.len() && self.undangled(&kills, left).is_empty())
-            .then_some(HeldRun::Whole(MergeCoplanarError::CutOnATorus { edge }))
+        let edge = authored?;
+        matches!(self.proven_face(rep).surface(), Ok(Surface::Torus { .. }))
+            .then_some(MergeCoplanarError::CutOnATorus { edge })
     }
 
     /// Whether `rep`, the survivor of a run on a carrier that is not simply
@@ -5981,10 +5974,9 @@ mod tests {
 
     /// **A wall on a torus keeps its authors' cuts, whatever its outline**:
     /// the five faces of the cube beside a sixth, and the three round one
-    /// corner, which on a cylinder glue. An edge that no author wrote is no
-    /// cut to keep, but where the faces that it parts meet round a vertex.
-    /// *Breaks if* the hold turns on the shape of the wall, or reaches a
-    /// cylinder.
+    /// corner, which on a cylinder glue. Edges that no author wrote are no
+    /// cuts to keep. *Breaks if* the hold turns on the shape of the wall, or
+    /// reaches a cylinder.
     #[test]
     fn a_wall_on_a_torus_keeps_its_authors_cuts_and_one_on_a_cylinder_does_not() {
         let tol = Tol::witness();
@@ -5994,7 +5986,6 @@ mod tests {
                 parted,
                 WallCuts::Settled,
                 MergeKind::Curved,
-                &body.edge_order(),
                 Band::linear(tol).unwrap(),
             )
         };
@@ -6009,29 +6000,16 @@ mod tests {
         });
         let corners = cube_corners(&torus).into_iter().map(|(_, run)| run);
         for run in five.chain(corners) {
-            for (parted, what) in [(&none, "authored"), (&all, "opened, round a vertex")] {
-                assert!(
-                    matches!(
-                        held(&torus, &run, parted),
-                        Some(
-                            HeldRun::AuthorsCuts(MergeCoplanarError::CutOnATorus { .. })
-                                | HeldRun::Whole(MergeCoplanarError::CutOnATorus { .. })
-                        )
-                    ),
-                    "{what}: {run:?}"
-                );
-                assert_eq!(
-                    matches!(held(&torus, &run, parted), Some(HeldRun::Whole(_))),
-                    parted == &all,
-                    "{what}: the opened seams stay where nothing else does"
-                );
-                assert_eq!(held(&cylinder, &run, parted), None, "a cylinder, {what}");
-            }
+            assert!(
+                matches!(
+                    held(&torus, &run, &none),
+                    Some(MergeCoplanarError::CutOnATorus { .. })
+                ),
+                "{run:?}"
+            );
+            assert_eq!(held(&torus, &run, &all), None, "no author's: {run:?}");
+            assert_eq!(held(&cylinder, &run, &none), None, "a cylinder: {run:?}");
         }
-        let (edge, plus, minus) = torus.adjacent_pairs().next().unwrap();
-        let pair = [plus.face, minus.face];
-        assert_eq!(held(&torus, &pair, &BTreeSet::from([edge])), None, "opened");
-        assert!(held(&torus, &pair, &none).is_some(), "authored");
 
         let (side, outcome) = merged_beside_a_pending_face(torus, tol);
         assert!(outcome.groups.is_empty(), "{:?}", outcome.groups);
