@@ -1,0 +1,825 @@
+//! PR 11313 review: the README's sentence as an oracle, written before the
+//! PR's code was read. "An obstacle is a connected part of the parent that
+//! no piece holds, connected through its closure, and it divides when it
+//! borders two or more pieces."
+//!
+//! Members are unions of boxes on an integer grid, mapped to coordinates by
+//! a table per axis. The finished body is the grid's own set algebra. A
+//! finished face is an edge-connected set of its cells on one plane and
+//! sense; it holds each member face it shares a cell with. The parent of a
+//! class of finished faces, linked by the member faces they hold, is the
+//! union of those faces. Two readings of "class" (direct, transitive) and
+//! two of "borders" (along an edge, at a point too) are taken; a case is
+//! scored only where all agree.
+use super::*;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
+pub(super) type Bx = [[usize; 2]; 3];
+#[derive(Clone)]
+pub(super) struct Part {
+    pub boxes: Vec<Bx>,
+    /// Outline over (x, y) where it is no single box.
+    pub poly: Option<Vec<Vec<(usize, usize)>>>,
+}
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Op {
+    Union,
+    Subtract,
+    Intersect,
+}
+pub(super) struct Case {
+    pub parts: Vec<Part>,
+    pub at: [Vec<f64>; 3],
+    pub op: Op,
+}
+pub(super) const LABELS: [&str; 8] = ["m0", "m1", "m2", "m3", "m4", "m5", "m6", "m7"];
+
+pub(super) struct Rng(pub u64);
+impl Rng {
+    fn u(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+    pub fn n(&mut self, k: usize) -> usize {
+        (self.u() % k as u64) as usize
+    }
+    pub fn r(&mut self, lo: usize, hi: usize) -> usize {
+        lo + self.n(hi - lo + 1)
+    }
+}
+
+type Cell = (usize, usize);
+type Walls = BTreeSet<String>;
+/// parent label -> sorted wall sets of its qualified pieces.
+pub(super) type Said = BTreeMap<String, Vec<Vec<String>>>;
+
+struct Grid {
+    n: [usize; 3],
+    inside: Vec<Vec<bool>>,
+    body: Vec<bool>,
+}
+impl Grid {
+    fn of(case: &Case) -> Self {
+        // One empty cell round all.
+        let n: [usize; 3] = core::array::from_fn(|a| case.at[a].len() + 1);
+        let id = |c: [usize; 3]| (c[0] * n[1] + c[1]) * n[2] + c[2];
+        let inside: Vec<Vec<bool>> = case
+            .parts
+            .iter()
+            .map(|p| {
+                let mut v = vec![false; n[0] * n[1] * n[2]];
+                for b in &p.boxes {
+                    for x in b[0][0]..b[0][1] {
+                        for y in b[1][0]..b[1][1] {
+                            for z in b[2][0]..b[2][1] {
+                                v[id([x + 1, y + 1, z + 1])] = true;
+                            }
+                        }
+                    }
+                }
+                v
+            })
+            .collect();
+        let body = (0..n[0] * n[1] * n[2])
+            .map(|c| match case.op {
+                Op::Union => inside.iter().any(|m| m[c]),
+                Op::Intersect => inside.iter().all(|m| m[c]),
+                Op::Subtract => inside[0][c] && !inside[1..].iter().any(|m| m[c]),
+            })
+            .collect();
+        Self { n, inside, body }
+    }
+    fn get(&self, v: &[bool], c: [usize; 3]) -> bool {
+        v[(c[0] * self.n[1] + c[1]) * self.n[2] + c[2]]
+    }
+    /// The cells on plane `k` (between cells k-1 and k) of `axis` where `v`
+    /// is solid on the low side alone (`up`) or the high side alone.
+    fn face(&self, v: &[bool], axis: usize, k: usize, up: bool) -> BTreeSet<Cell> {
+        let (p, q) = ((axis + 1) % 3, (axis + 2) % 3);
+        let mut out = BTreeSet::new();
+        for i in 0..self.n[p] {
+            for j in 0..self.n[q] {
+                let mut c = [0; 3];
+                (c[p], c[q]) = (i, j);
+                c[axis] = k - 1;
+                let low = self.get(v, c);
+                c[axis] = k;
+                let high = self.get(v, c);
+                if low != high && low == up {
+                    out.insert((i, j));
+                }
+            }
+        }
+        out
+    }
+}
+
+fn components(cells: &BTreeSet<Cell>, corners: bool) -> Vec<BTreeSet<Cell>> {
+    let mut left = cells.clone();
+    let mut out = Vec::new();
+    while let Some(s) = left.pop_first() {
+        let mut comp = BTreeSet::from([s]);
+        let mut todo = vec![s];
+        while let Some((i, j)) = todo.pop() {
+            for di in -1i64..=1 {
+                for dj in -1i64..=1 {
+                    if (di, dj) == (0, 0) || (!corners && di != 0 && dj != 0) {
+                        continue;
+                    }
+                    let c = (i as i64 + di, j as i64 + dj);
+                    if c.0 < 0 || c.1 < 0 {
+                        continue;
+                    }
+                    let c = (c.0 as usize, c.1 as usize);
+                    if left.remove(&c) {
+                        comp.insert(c);
+                        todo.push(c);
+                    }
+                }
+            }
+        }
+        out.push(comp);
+    }
+    out
+}
+
+/// What the sentence says of each plane, by its label, but for those where
+/// its readings part, two finished senses share a plane, or the body touches
+/// itself along an edge: a wall there is ambiguous, and `None`.
+pub(super) fn oracle(case: &Case) -> BTreeMap<String, Option<Said>> {
+    let mut said = [(false, false), (false, true), (true, false), (true, true)]
+        .map(|(transitive, points)| reading(case, transitive, points))
+        .into_iter();
+    let mut first = said.next().unwrap();
+    for other in said {
+        for (plane, of) in &mut first {
+            if other[plane] != *of {
+                *of = None;
+            }
+        }
+    }
+    first
+}
+
+/// `said` of the planes that `want` decides, which it is right on where they
+/// agree.
+fn agrees(said: &Said, want: &BTreeMap<String, Option<Said>>) -> bool {
+    let mut on: BTreeMap<&str, Said> = BTreeMap::new();
+    for (parent, sets) in said {
+        let plane = parent.rsplit(':').next().unwrap();
+        on.entry(plane).or_default().insert(parent.clone(), sets.clone());
+    }
+    want.iter().all(|(plane, want)| {
+        want.as_ref().is_none_or(|want| on.get(plane.as_str()).cloned().unwrap_or_default() == *want)
+    })
+}
+
+fn reading(case: &Case, transitive: bool, points: bool) -> BTreeMap<String, Option<Said>> {
+    read_as(case, transitive, points, false)
+}
+
+/// [`reading`]; with `merged`, the mistaken one, which joins what a parent lost
+/// through what other parents' faces lost beside it.
+fn read_as(case: &Case, transitive: bool, points: bool, merged: bool) -> BTreeMap<String, Option<Said>> {
+    let g = Grid::of(case);
+    let mut planes = BTreeMap::new();
+    for axis in 0..3 {
+        let (p, q) = ((axis + 1) % 3, (axis + 2) % 3);
+        for k in 1..g.n[axis] {
+            let mut senses = 0;
+            let (mut out, mut clear) = (Said::new(), true);
+            for up in [true, false] {
+                let done = components(&g.face(&g.body, axis, k, up), false);
+                if done.is_empty() {
+                    continue;
+                }
+                senses += 1;
+                // Every member face on the plane that can lie in this sense.
+                let faces: Vec<(usize, BTreeSet<Cell>)> = g
+                    .inside
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(m, v)| {
+                        let own = if case.op == Op::Subtract && m > 0 { !up } else { up };
+                        components(&g.face(v, axis, k, own), false)
+                            .into_iter()
+                            .map(move |c| (m, c))
+                    })
+                    .collect();
+                let holds: Vec<BTreeSet<usize>> = done
+                    .iter()
+                    .map(|f| {
+                        (0..faces.len())
+                            .filter(|&m| !faces[m].1.is_disjoint(f))
+                            .collect()
+                    })
+                    .collect();
+                for (i, face) in done.iter().enumerate() {
+                    let mut class = BTreeSet::from([i]);
+                    loop {
+                        let more: BTreeSet<usize> = (0..done.len())
+                            .filter(|&j| class.iter().any(|&c| !holds[c].is_disjoint(&holds[j])))
+                            .collect();
+                        let grown = more != class;
+                        class = more;
+                        if !transitive || !grown {
+                            break;
+                        }
+                    }
+                    if class.len() < 2 {
+                        continue;
+                    }
+                    let parent: BTreeSet<Cell> = class
+                        .iter()
+                        .flat_map(|&c| &holds[c])
+                        .flat_map(|&m| faces[m].1.iter().copied())
+                        .collect();
+                    let lost: BTreeSet<Cell> = parent
+                        .into_iter()
+                        .filter(|c| !done.iter().any(|f| f.contains(c)))
+                        .collect();
+                    let mut walls = Walls::new();
+                    let obstacles = if merged {
+                        let all: BTreeSet<Cell> = faces.iter().flat_map(|f| f.1.iter().copied()).filter(|c| !done.iter().any(|f| f.contains(c))).collect();
+                        components(&all, true).into_iter().map(|c| c.intersection(&lost).copied().collect()).collect()
+                    } else {
+                        components(&lost, true)
+                    };
+                    for ob in obstacles {
+                        let ob: BTreeSet<Cell> = ob;
+                        let near = |f: &BTreeSet<Cell>| {
+                            ob.iter().any(|&(a, b)| {
+                                f.iter().any(|&(c, d)| {
+                                    let (x, y) = (a.abs_diff(c), b.abs_diff(d));
+                                    x + y == 1 || (points && x == 1 && y == 1)
+                                })
+                            })
+                        };
+                        if class.iter().filter(|&&c| near(&done[c])).count() < 2 {
+                            continue;
+                        }
+                        for &(a, b) in &ob {
+                            for &(c, d) in face {
+                                if a.abs_diff(c) + b.abs_diff(d) != 1 {
+                                    continue;
+                                }
+                                let (wall, line) = if a != c { (p, a.max(c)) } else { (q, b.max(d)) };
+                                // The lost cell is solid or empty right through.
+                                let mut cell = [0; 3];
+                                (cell[p], cell[q], cell[axis]) = (a, b, k - 1);
+                                let low = g.get(&g.body, cell);
+                                cell[axis] = k;
+                                if low != g.get(&g.body, cell) {
+                                    clear = false;
+                                }
+                                walls.insert(format!("{}={:.2}", ["x", "y", "z"][wall], case.at[wall][line - 1]));
+                            }
+                        }
+                    }
+                    if walls.is_empty() {
+                        continue;
+                    }
+                    let parent: BTreeSet<String> = holds[i]
+                        .iter()
+                        .map(|&m| format!("{}:{}={:.2}", LABELS[faces[m].0], ["x", "y", "z"][axis], case.at[axis][k - 1]))
+                        .collect();
+                    let parent = parent.into_iter().collect::<Vec<_>>().join("+");
+                    out.entry(parent).or_default().push(walls.into_iter().collect());
+                }
+            }
+            out.values_mut().for_each(|s| s.sort());
+            let label = format!("{}={:.2}", ["x", "y", "z"][axis], case.at[axis][k - 1]);
+            planes.insert(label, (senses < 2 && clear).then_some(out));
+        }
+    }
+    planes
+}
+
+/// The names' own say, its walls by their planes alone.
+fn normal(said: &Splits) -> Said {
+    let mut out = Said::new();
+    for (parent, sets) in said {
+        let mut p: Vec<&str> = parent.split('+').collect();
+        p.sort_unstable();
+        p.dedup();
+        for set in sets {
+            let walls: Walls = set
+                .iter()
+                .flat_map(|w| w.split('+'))
+                .map(|w| w.split_once(':').map_or(w, |(_, plane)| plane).to_owned())
+                .collect();
+            out.entry(p.join("+")).or_default().push(walls.into_iter().collect());
+        }
+    }
+    out.values_mut().for_each(|s| s.sort());
+    out
+}
+
+pub(super) fn member(case: &Case, p: &Part) -> Mem {
+    let at = |a: usize, i: usize| case.at[a][i];
+    let z = [at(2, p.boxes[0][2][0]), at(2, p.boxes[0][2][1])];
+    match &p.poly {
+        None => {
+            let b = p.boxes[0];
+            Mem::Block((at(0, b[0][0]), at(0, b[0][1])), (at(1, b[1][0]), at(1, b[1][1])), (z[0], z[1] - z[0]))
+        }
+        Some(loops) => Mem::Prism(
+            loops.iter().map(|l| l.iter().map(|&(x, y)| (at(0, x), at(1, y))).collect()).collect(),
+            z[0],
+            z[1] - z[0],
+        ),
+    }
+}
+
+pub(super) fn describe(case: &Case) -> String {
+    case.parts
+        .iter()
+        .zip(LABELS)
+        .map(|(p, l)| match &p.poly {
+            None => format!("{l}={:?}", p.boxes[0]),
+            Some(o) => format!("{l}=prism{o:?}z{:?}", p.boxes[0][2]),
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Runs `case` in at most `most` orders and prints a line for each: its
+/// verdict against the oracle and what it said where that is not right.
+pub(super) fn score(tag: &str, case: &Case, most: usize, rng: &mut Rng) {
+    let want = oracle(case);
+    let members: Vec<(&'static str, Mem)> = case.parts.iter().zip(LABELS).map(|(p, l)| (l, member(case, p))).collect();
+    let Ok(all) = catch_unwind(AssertUnwindSafe(|| labelled("probe", members))) else {
+        println!("CASE {tag} nodoc");
+        return;
+    };
+    let (doc, ids, labels) = &all;
+    let first = usize::from(case.op == Op::Subtract);
+    let mut orders = permutations(&(first..ids.len()).collect::<Vec<_>>());
+    while orders.len() > most {
+        let k = rng.n(orders.len());
+        orders.swap_remove(k);
+    }
+    orders.sort();
+    let shown: BTreeMap<_, _> = want.iter().filter(|(_, s)| s.as_ref().is_none_or(|s| !s.is_empty())).collect();
+    println!("CASE {tag} {:?} {} want {shown:?}", case.op, describe(case));
+    for order in orders {
+        let got = catch_unwind(AssertUnwindSafe(|| {
+            let ordered: Vec<RecipeNodeId> = order.iter().map(|&i| ids[i]).collect();
+            let (d, n) = match case.op {
+                Op::Union => crate::fixture::union_over(doc.clone(), &ordered),
+                Op::Intersect => intersect_over(doc.clone(), &ordered),
+                Op::Subtract => insert(
+                    doc.clone(),
+                    Node::Subtract {
+                        from: ids[0].into(),
+                        tool: editor_core::Bodies::spelled(ordered.iter().map(|&i| i.into()).collect()),
+                    },
+                ),
+            };
+            read_splits(&d, n, labels)
+        }));
+        let line = match (&got, &want) {
+            (Err(_), _) => "PANIC".to_owned(),
+            (Ok(Err(e)), _) => format!("REFUSED {}", format!("{e:?}").chars().take(160).collect::<String>().replace('\n', " ")),
+            (Ok(Ok(s)), w) if agrees(&normal(s), w) => format!("right {:?}", normal(s)),
+            (Ok(Ok(s)), _) => format!("WRONG {:?}", normal(s)),
+        };
+        println!("ORDER {tag} {order:?} {line}");
+    }
+}
+
+fn bx(x: (usize, usize), y: (usize, usize), z: (usize, usize)) -> Part {
+    Part { boxes: vec![[[x.0, x.1], [y.0, y.1], [z.0, z.1]]], poly: None }
+}
+/// An L, a U or a ring over `[x0,x1] x [y0,y1]`, by the box it leaves out.
+fn shaped(x: (usize, usize), y: (usize, usize), out: ((usize, usize), (usize, usize)), z: (usize, usize)) -> Option<Part> {
+    let (ox, oy) = out;
+    let inner = x.0 < ox.0 && ox.1 < x.1;
+    if !(ox.0 < ox.1 && oy.0 < oy.1 && x.0 <= ox.0 && ox.1 <= x.1 && y.0 <= oy.0 && oy.1 <= y.1) {
+        return None;
+    }
+    let z2 = [z.0, z.1];
+    let mut boxes = Vec::new();
+    for (bx, by) in [((x.0, ox.0), y), ((ox.1, x.1), y), (ox, (y.0, oy.0)), (ox, (oy.1, y.1))] {
+        if bx.0 < bx.1 && by.0 < by.1 {
+            boxes.push([[bx.0, bx.1], [by.0, by.1], z2]);
+        }
+    }
+    let outer = vec![(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)];
+    let poly = if inner && y.0 < oy.0 && oy.1 < y.1 {
+        vec![outer, vec![(ox.0, oy.0), (ox.0, oy.1), (ox.1, oy.1), (ox.1, oy.0)]]
+    } else if inner && oy.0 == y.0 && oy.1 < y.1 {
+        vec![vec![(x.0, y.0), (ox.0, y.0), (ox.0, oy.1), (ox.1, oy.1), (ox.1, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)]]
+    } else if ox.1 == x.1 && x.0 < ox.0 && oy.0 == y.0 && oy.1 < y.1 {
+        vec![vec![(x.0, y.0), (ox.0, y.0), (ox.0, oy.1), (x.1, oy.1), (x.1, y.1), (x.0, y.1)]]
+    } else {
+        return None;
+    };
+    Some(Part { boxes, poly: Some(poly) })
+}
+
+fn whole(n: usize) -> [Vec<f64>; 3] {
+    core::array::from_fn(|_| (0..=n).map(|i| i as f64).collect())
+}
+
+fn some(rng: &mut Rng, lo: usize, hi: usize) -> (usize, usize) {
+    let a = rng.r(lo, hi - 1);
+    (a, rng.r(a + 1, hi))
+}
+
+/// The family, by its name.
+fn family(name: &str, rng: &mut Rng) -> Option<Case> {
+    let n = 9;
+    let mut at = whole(n + 2);
+    let top = (0, 2);
+    let mut op = Op::Union;
+    let parts = match name {
+        // Three or four tops in a row that touch or overlap, a bar along
+        // them, what covers the middle one, and a divider.
+        "row" => {
+            let (p, q, r) = (rng.r(2, 4), rng.r(5, 6), rng.r(8, 9));
+            let y = 3;
+            let mut v = vec![
+                bx((0, p), (0, y), top),
+                bx((p - rng.n(2), q + rng.n(2)), (0, y), top),
+                bx((q, r), (0, y), top),
+                bx((0, r), (y, 5), top),
+                bx((rng.r(1, p), rng.r(q, r)), (0, rng.r(2, 4)), (1, 3)),
+                bx({ let a = rng.r(1, r - 2); (a, a + 1) }, (0, 6), (1, 4)),
+            ];
+            if rng.n(2) == 0 {
+                v.remove(3);
+                v[0] = shaped((0, r), (0, 5), ((p, r), (0, y)), top)?;
+            }
+            v
+        }
+        // Tops that overlap anyhow, and two or three covers.
+        "mess" => {
+            let mut v: Vec<Part> = (0..rng.r(2, 4)).map(|_| bx(some(rng, 0, n), some(rng, 0, n), top)).collect();
+            for _ in 0..rng.r(2, 3) {
+                v.push(bx(some(rng, 0, n), some(rng, 0, n), (1, rng.r(3, 5))));
+            }
+            v
+        }
+        // Shapes with arms and holes, as tops and as covers.
+        "arms" => {
+            let one = |rng: &mut Rng, z| {
+                let (x, y) = (some(rng, 0, n), some(rng, 0, n));
+                if rng.n(3) == 0 {
+                    return Some(bx(x, y, z));
+                }
+                let (ox, oy) = (some(rng, x.0, x.1), some(rng, y.0, y.1));
+                shaped(x, y, (ox, oy), z).or(Some(bx(x, y, z)))
+            };
+            let mut v = Vec::new();
+            for _ in 0..rng.r(2, 3) {
+                v.push(one(rng, top)?);
+            }
+            for _ in 0..2 {
+                let z = (1, rng.r(3, 5));
+                v.push(one(rng, z)?);
+            }
+            v
+        }
+        // Covers that touch at a corner, along an edge, or stand a little
+        // past the band apart.
+        "near" => {
+            let gap: f64 = std::env::var("PROBE_GAP").ok().and_then(|s| s.parse().ok()).unwrap_or(1e-7);
+            for a in &mut at[..2] {
+                // Index 5 stands `gap` past index 4.
+                a[5] = a[4] + gap;
+            }
+            let ends = |rng: &mut Rng| match rng.n(3) {
+                0 => (rng.r(0, 3), rng.r(4, 5)),
+                1 => (rng.r(4, 5), rng.r(6, 9)),
+                _ => (rng.r(0, 3), rng.r(6, 9)),
+            };
+            let mut v = vec![bx((0, 9), (0, 9), top)];
+            if rng.n(2) == 0 {
+                v = vec![bx((0, rng.r(6, 8)), (0, 9), top), bx((3, 9), (0, 9), top)];
+            }
+            for _ in 0..3 {
+                v.push(bx(ends(rng), ends(rng), (1, rng.r(3, 5))));
+            }
+            v
+        }
+        // A frame or a bar that makes one face of tops which stand in it, one
+        // cover, one divider: kept where the merged reading would be wrong.
+        "aimed" => {
+            let gap = std::env::var("PROBE_GAP").ok().and_then(|s| s.parse::<f64>().ok());
+            if let Some(gap) = gap {
+                for a in &mut at[..2] {
+                    a[5] = a[4] + gap;
+                }
+            }
+            let mut v = vec![match rng.n(3) {
+                0 => shaped((0, 10), (0, 9), ((2, 8), (2, 7)), top)?,
+                1 => shaped((0, 10), (0, 9), ((2, 8), (0, 6)), top)?,
+                _ => shaped((0, 10), (0, 9), ((3, 10), (0, 6)), top)?,
+            }];
+            let (rx, ry) = ((2, 8), (0, 7));
+            for _ in 0..rng.r(2, 3) {
+                v.push(if rng.n(4) == 0 {
+                    let (x, y) = (some(rng, rx.0, rx.1), some(rng, ry.0, ry.1));
+                    let out = (some(rng, x.0, x.1), some(rng, y.0, y.1));
+                    shaped(x, y, out, top).unwrap_or(bx(x, y, top))
+                } else {
+                    bx(some(rng, rx.0, rx.1), some(rng, ry.0, ry.1), top)
+                });
+            }
+            v.push(bx(some(rng, 1, 9), some(rng, 0, 9), (1, 3)));
+            let e = rng.r(0, 8);
+            v.push(if rng.n(2) == 0 { bx((e, e + 1), (rng.n(6), 10), (1, 4)) } else { bx((rng.n(6), 11), (e, e + 1), (1, 4)) });
+            let made = Case { parts: v, at: at.clone(), op };
+            let right = oracle(&made).remove("z=2.00")??;
+            if read_as(&made, true, false, true)["z=2.00"].as_ref()? == &right {
+                return None;
+            }
+            made.parts
+        }
+        // A plate and tools, or members that all share a middle.
+        "cut" => {
+            op = Op::Subtract;
+            let mut v = vec![bx((0, n), (0, n), (0, 3))];
+            for _ in 0..rng.r(2, 4) {
+                let z = rng.r(1, 2);
+                v.push(bx(some(rng, 0, n), some(rng, 0, n), (z, 4)));
+            }
+            v
+        }
+        "meet" => {
+            op = Op::Intersect;
+            let mut v = Vec::new();
+            for _ in 0..3 {
+                let (x, y) = (some(rng, 0, n), some(rng, 0, n));
+                v.push(shaped((0, n), (0, n), (x, y), (0, 2)).unwrap_or_else(|| bx((0, rng.n(3) + 7), (0, n), (0, 3))));
+            }
+            v
+        }
+        _ => return None,
+    };
+    Some(Case { parts, at, op })
+}
+
+fn env(name: &str, or: usize) -> usize {
+    std::env::var(name).ok().and_then(|s| s.parse().ok()).unwrap_or(or)
+}
+
+#[test]
+#[ignore = "a review probe"]
+fn probe_families() {
+    std::panic::set_hook(Box::new(|_| {}));
+    let name = std::env::var("PROBE_FAMILY").unwrap_or_else(|_| "row".to_owned());
+    let (from, count, most) = (env("PROBE_FROM", 0), env("PROBE_N", 20), env("PROBE_ORDERS", 24));
+    let mut run = 0;
+    let mut seed = from as u64;
+    while run < count {
+        let mut rng = Rng(seed * 7919 + 17);
+        let tag = format!("{name}/{seed}");
+        seed += 1;
+        let Some(case) = family(&name, &mut rng) else { continue };
+        // Only what divides something is of interest.
+        if oracle(&case).values().flatten().all(|s| s.is_empty()) {
+            continue;
+        }
+        run += 1;
+        score(&tag, &case, most, &mut rng);
+    }
+}
+
+/// The oracle on the shapes the row and the README state by hand.
+#[test]
+fn the_probe_oracle_reads_the_filed_shapes() {
+    let case = |parts| Case { parts, at: whole(11), op: Op::Union };
+    let set = |s: &[&str]| s.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>();
+    let e = || bx((7, 8), (0, 6), (1, 4));
+    let filed = case(vec![bx((0, 4), (0, 3), (0, 2)), bx((4, 6), (0, 3), (0, 2)), bx((6, 9), (0, 3), (0, 2)), bx((0, 9), (3, 5), (0, 2)), bx((2, 7), (0, 3), (1, 3)), e()]);
+    let said = oracle(&filed)["z=2.00"].clone().unwrap();
+    assert_eq!(said["m0:z=2.00+m3:z=2.00"], vec![set(&["x=7.00", "y=3.00"])], "{said:?}");
+    assert_eq!(said["m2:z=2.00+m3:z=2.00"], vec![set(&["x=8.00"])], "{said:?}");
+    let u = case(vec![shaped((0, 9), (0, 5), ((4, 6), (0, 3)), (0, 2)).unwrap(), bx((4, 6), (0, 3), (0, 2)), bx((2, 7), (0, 3), (1, 3)), e()]);
+    assert_eq!(oracle(&u)["z=2.00"].clone().unwrap()["m0:z=2.00"], vec![set(&["x=7.00", "y=3.00"]), set(&["x=8.00"])]);
+    let borders = case(vec![bx((2, 7), (0, 5), (0, 2)), bx((4, 7), (3, 8), (0, 2)), bx((0, 6), (5, 8), (0, 2)), bx((2, 9), (5, 8), (1, 3)), bx((3, 4), (0, 5), (1, 3))]);
+    let said = oracle(&borders)["z=2.00"].clone().unwrap();
+    assert_eq!(said["m0:z=2.00"], vec![set(&["x=3.00"])], "{said:?}");
+    assert_eq!(said["m0:z=2.00+m1:z=2.00"], vec![set(&["x=4.00", "y=5.00"])], "{said:?}");
+}
+
+/// A flat scene: tops that end at `z = 2`, and covers from 1 up past it, each
+/// a block over (x, y) or a disc about the origin, as a radius.
+#[derive(Clone, Copy, Debug)]
+enum Flat {
+    Rect([f64; 2], [f64; 2]),
+    Disc(f64),
+}
+impl Flat {
+    fn has(&self, x: f64, y: f64) -> bool {
+        match *self {
+            Self::Rect(a, b) => a[0] < x && x < a[1] && b[0] < y && y < b[1],
+            Self::Disc(r) => {
+                let y = if std::env::var_os("PROBE_OVAL").is_some() { y / 0.8 } else { y };
+                x * x + y * y < r * r
+            }
+        }
+    }
+    fn mem(&self, z: f64, dz: f64) -> Mem {
+        match *self {
+            Self::Rect(a, b) => Mem::Block((a[0], a[1]), (b[0], b[1]), (z, dz)),
+            Self::Disc(r) => Mem::Rod(r, z, dz),
+        }
+    }
+}
+
+/// The top's pieces with the walls each cites, read off a raster of `m`
+/// cells to a unit, half a cell off the integers' lines.
+fn flat_oracle(tops: &[Flat], covers: &[Flat], m: usize, merged: bool) -> Said {
+    let n = 12 * m;
+    let mid = |i: usize| (i as f64 + 0.5) / m as f64 - 6.0;
+    let all: Vec<(usize, usize)> = (0..n).flat_map(|i| (0..n).map(move |j| (i, j))).collect();
+    let on = |s: &Flat, c: Cell| s.has(mid(c.0), mid(c.1));
+    let left: BTreeSet<Cell> = all
+        .iter()
+        .copied()
+        .filter(|&c| tops.iter().any(|t| on(t, c)) && !covers.iter().any(|t| on(t, c)))
+        .collect();
+    let done: Vec<_> = components(&left, false).into_iter().filter(|f| f.len() > 3).collect();
+    let holds: Vec<BTreeSet<usize>> = done
+        .iter()
+        .map(|f| (0..tops.len()).filter(|&t| f.iter().any(|&c| on(&tops[t], c))).collect())
+        .collect();
+    let mut out = Said::new();
+    for (i, face) in done.iter().enumerate() {
+        let mut class = BTreeSet::from([i]);
+        loop {
+            let more: BTreeSet<usize> = (0..done.len())
+                .filter(|&j| class.iter().any(|&c| !holds[c].is_disjoint(&holds[j])))
+                .collect();
+            if more == class {
+                break;
+            }
+            class = more;
+        }
+        let parents: BTreeSet<usize> = class.iter().flat_map(|&c| holds[c].iter().copied()).collect();
+        let lost: BTreeSet<Cell> = all
+            .iter()
+            .copied()
+            .filter(|c| !left.contains(c) && parents.iter().any(|&t| on(&tops[t], *c)))
+            .collect();
+        let mut walls = Walls::new();
+        let obstacles: Vec<BTreeSet<Cell>> = if merged {
+            let gone = all.iter().copied().filter(|c| !left.contains(c) && tops.iter().any(|t| on(t, *c))).collect();
+            components(&gone, true).iter().map(|c| c.intersection(&lost).copied().collect()).collect()
+        } else {
+            components(&lost, true)
+        };
+        for ob in obstacles {
+            let beside = |f: &BTreeSet<Cell>| {
+                ob.iter()
+                    .flat_map(|&(a, b)| [(a + 1, b), (a.wrapping_sub(1), b), (a, b + 1), (a, b.wrapping_sub(1))].map(|c| ((a, b), c)))
+                    .filter(|(_, c)| f.contains(c))
+                    .collect::<Vec<_>>()
+            };
+            if class.iter().filter(|&&c| !beside(&done[c]).is_empty()).count() < 2 {
+                continue;
+            }
+            for (gone, kept) in beside(face) {
+                for cover in covers.iter().filter(|c| on(c, gone)) {
+                    walls.insert(match cover {
+                        Flat::Disc(_) => "curved".to_owned(),
+                        Flat::Rect(..) => {
+                            let (axis, line) = if gone.0 != kept.0 { ("x", gone.0.max(kept.0)) } else { ("y", gone.1.max(kept.1)) };
+                            format!("{axis}={:.2}", line as f64 / m as f64 - 6.0)
+                        }
+                    });
+                }
+            }
+        }
+        if !walls.is_empty() {
+            let parent: Vec<String> = holds[i].iter().map(|&t| format!("{}:z=2.00", LABELS[t])).collect();
+            out.entry(parent.join("+")).or_default().push(walls.into_iter().collect());
+        }
+    }
+    out.values_mut().for_each(|s| s.sort());
+    out
+}
+
+#[test]
+#[ignore = "a review probe"]
+fn probe_discs() {
+    std::panic::set_hook(Box::new(|_| {}));
+    let (from, count, most) = (env("PROBE_FROM", 0), env("PROBE_N", 20), env("PROBE_ORDERS", 24));
+    let (mut run, mut seed) = (0, from as u64);
+    while run < count {
+        let mut rng = Rng(seed * 6151 + 29);
+        let tag = format!("disc/{seed}");
+        seed += 1;
+        let span = |rng: &mut Rng, lo: i64, hi: i64| {
+            let a = lo + rng.n((hi - lo) as usize) as i64;
+            let b = a + 1 + rng.n((hi - a) as usize) as i64;
+            [a as f64, b as f64]
+        };
+        let radius = |rng: &mut Rng| [1.25, 1.75, 2.25, 2.75, 3.25][rng.n(5)];
+        let mut tops = vec![Flat::Rect(span(&mut rng, -5, 5), span(&mut rng, -5, 5)), Flat::Disc(radius(&mut rng))];
+        if rng.n(2) == 0 {
+            tops.push(Flat::Rect(span(&mut rng, -5, 5), span(&mut rng, -5, 5)));
+        }
+        let mut covers = vec![Flat::Rect(span(&mut rng, -5, 5), span(&mut rng, -5, 5))];
+        covers.push(if rng.n(2) == 0 { Flat::Disc(radius(&mut rng)) } else { Flat::Rect(span(&mut rng, -5, 5), span(&mut rng, -5, 5)) });
+        if env("PROBE_AIMED", 0) == 1 {
+            tops.push(Flat::Rect(span(&mut rng, -5, 5), span(&mut rng, -5, 5)));
+            tops.push(Flat::Rect(span(&mut rng, -5, 5), span(&mut rng, -5, 5)));
+            if flat_oracle(&tops, &covers, 4, true) == flat_oracle(&tops, &covers, 4, false) {
+                continue;
+            }
+        }
+        let (coarse, fine) = (flat_oracle(&tops, &covers, 8, false), flat_oracle(&tops, &covers, 12, false));
+        if coarse != fine || fine.is_empty() || (env("PROBE_AIMED", 0) == 1 && flat_oracle(&tops, &covers, 12, true) == fine) {
+            continue;
+        }
+        run += 1;
+        let heights = [3.0, 2.0];
+        let shapes: Vec<(&'static str, Mem)> = tops
+            .iter()
+            .map(|t| t.mem(0.0, 2.0))
+            .chain(covers.iter().zip(heights).map(|(c, dz)| c.mem(1.0, dz)))
+            .zip(LABELS)
+            .map(|(m, l)| (l, m))
+            .collect();
+        println!("CASE {tag} tops {tops:?} covers {covers:?} want {fine:?}");
+        let Ok(all) = catch_unwind(AssertUnwindSafe(|| labelled("probe", shapes))) else {
+            println!("ORDER {tag} nodoc");
+            if let Ok(()) = std::env::var("PROBE_LOUD").map(|_| ()) { let _ = std::panic::take_hook(); }
+            continue;
+        };
+        let (doc, ids, labels) = &all;
+        let mut orders = permutations(&(0..ids.len()).collect::<Vec<_>>());
+        while orders.len() > most {
+            let k = rng.n(orders.len());
+            orders.swap_remove(k);
+        }
+        orders.sort();
+        for order in orders {
+            let got = catch_unwind(AssertUnwindSafe(|| {
+                let ordered: Vec<RecipeNodeId> = order.iter().map(|&i| ids[i]).collect();
+                let (d, n) = crate::fixture::union_over(doc.clone(), &ordered);
+                read_splits(&d, n, labels)
+            }));
+            let line = match got {
+                Err(_) => "PANIC".to_owned(),
+                Ok(Err(e)) => format!("REFUSED {}", format!("{e:?}").chars().take(160).collect::<String>().replace('\n', " ")),
+                Ok(Ok(s)) => {
+                    let mut said = normal(&s);
+                    said.retain(|p, _| p.contains("z=2.00"));
+                    if said == fine { "right".to_owned() } else { format!("WRONG {said:?}") }
+                }
+            };
+            println!("ORDER {tag} {order:?} {line}");
+        }
+    }
+}
+
+/// One scene of discs, less each member in turn, in a few orders.
+#[test]
+#[ignore]
+fn probe_one() {
+    use Flat::{Disc, Rect};
+    std::panic::set_hook(Box::new(|_| {}));
+    let base: Vec<(Flat, f64, f64)> = vec![
+        (Rect([-4.0, 5.0], [-2.0, -1.0]), 0.0, 2.0),
+        (Disc(1.75), 0.0, 2.0),
+        (Rect([-3.0, 4.0], [1.0, 5.0]), 0.0, 2.0),
+        (Rect([3.0, 4.0], [-4.0, 2.0]), 0.0, 2.0),
+        (Rect([2.0, 5.0], [0.0, 2.0]), 0.0, 2.0),
+        (Rect([-1.0, 3.0], [1.0, 4.0]), 1.0, 3.0),
+        (Disc(2.25), 1.0, 2.0),
+    ];
+    let order = [5usize, 0, 1, 6, 3, 2, 4];
+    for (name, less) in [("all", vec![]), ("less4", vec![4usize]), ("less5", vec![5]), ("less45", vec![4, 5])] {
+        let order: Vec<usize> = order.iter().copied().filter(|i| !less.contains(i)).collect();
+        let shapes: Vec<(&'static str, Mem)> = base.iter().zip(LABELS).map(|((f, z, dz), l)| (l, f.mem(*z, *dz))).collect();
+        let (doc, ids, labels) = &labelled("probe", shapes);
+        let (mut tops, mut covers) = (Vec::new(), Vec::new());
+        for (i, (f, z, _)) in base.iter().enumerate() {
+            if !less.contains(&i) {
+                if *z == 0.0 { tops.push(f.clone()) } else { covers.push(f.clone()) }
+            }
+        }
+        println!("== {name} want (labels by place among tops) {:?}", flat_oracle(&tops, &covers, 12, false));
+        for order in [order.clone(), order.iter().rev().copied().collect()] {
+            let ordered: Vec<RecipeNodeId> = order.iter().map(|&i| ids[i]).collect();
+            println!("-- {order:?}");
+            let got = catch_unwind(AssertUnwindSafe(|| {
+                let (d, n) = crate::fixture::union_over(doc.clone(), &ordered);
+                read_splits(&d, n, labels)
+            }));
+            match got {
+                Ok(Ok(s)) => { let mut s = normal(&s); s.retain(|p, _| p.contains("z=2.00")); println!("   {s:?}") }
+                Ok(Err(e)) => println!("   REFUSED {}", format!("{e:?}").chars().take(200).collect::<String>()),
+                Err(_) => println!("   PANIC"),
+            }
+        }
+    }
+}

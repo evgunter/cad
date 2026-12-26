@@ -1,0 +1,32 @@
+diff --git a/crates/editor-core/tests/emit_union_borders.rs b/crates/editor-core/tests/emit_union_borders.rs
+index 7b471ae8a7..6b54139198 100644
+--- a/crates/editor-core/tests/emit_union_borders.rs
++++ b/crates/editor-core/tests/emit_union_borders.rs
+@@ -130,6 +130,20 @@ fn add(doc: ProfileDoc, root: Option<RecipeNodeId>, m: &Mem) -> (ProfileDoc, Rec
+                 centre: [len(0.0), len(0.0)],
+                 radius: len(*r),
+             }];
++            // PROBE_OVAL: a flat slab of a rod that leans, whose top is an ellipse.
++            if *z0 == 0.0 && std::env::var_os("PROBE_OVAL").is_some() {
++                let (doc, slab) = block(doc, (-14.0, 14.0), (-6.0, 6.0), *dz);
++                let (doc, p) = insert(doc, Node::Profile(profile));
++                let (doc, rod) = extrude(doc, p, 16.0);
++                let lean = axes_at([-4.8, 0.0, *dz - 6.4], [0.8, 0.0, -0.6], [0.0, 1.0, 0.0]);
++                let (doc, rod) = crate::fixture::against(doc, slab, rod, &lean);
++                let (doc, body) = intersect_over(doc, &[slab, rod]);
++                let at = axes_at([0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
++                return match root {
++                    Some(root) => crate::fixture::against(doc, root, body, &at),
++                    None => (doc, body),
++                };
++            }
+             let (doc, p) = insert(doc, Node::Profile(profile));
+             (
+                 extrude(doc, p, *dz),
+@@ -4516,3 +4530,6 @@ fn a_plates_top_parted_by_posts_beside_an_arced_hole_is_named_by_their_walls() {
+         "the plate's top, by the walls each piece meets the dropped rest along"
+     );
+ }
++
++#[path = "probe_parts.rs"]
++mod probe_parts;
