@@ -280,7 +280,8 @@ pub enum EdgeInFaceGap {
     /// An end of the edge lies on the face's loops more than once and
     /// which pass it leaves into is not read ([`pass_into`]), or the
     /// edge's faces go into the material of two faces it lies in, wholly
-    /// in one of them.
+    /// in one of them, or two partings at one edge left it on neither's
+    /// floor ([`floors`]).
     Shared,
     /// The edge lies in the face along part of its length and runs on
     /// past the face's boundary, and no record names a crossing of the
@@ -385,7 +386,8 @@ impl EdgeInFaceGap {
             Self::Shared => {
                 "an end of the edge lies on the face's boundary more than once and the pass it \
                  leaves into is not read, or the edge's \
-                 faces go into the material of two faces it lies in, wholly in one of them"
+                 faces go into the material of two faces it lies in, wholly in one of them, \
+                 or two faces are parted at the one edge"
             }
             Self::Tangent => {
                 "one of the edge's faces is tangent to the face along it, so each of the two \
@@ -745,7 +747,7 @@ where
     // the partings there build only where, all made, the two edges of
     // each bound two faces of its surface, which the face is divided into.
     for &(kept, minted, surface) in &curved {
-        let [a, b] = floors(body, [kept, minted], surface);
+        let [a, b] = floors(body, [kept, minted], surface)?;
         if a == b {
             return Err(BooleanError::EdgeInFace {
                 edge: kept,
@@ -784,7 +786,7 @@ where
     // only along the parting: the census does not read whether curved
     // faces of two pieces touch.
     for &(kept, minted, surface) in &curved {
-        let pieces = floors(body, [kept, minted], surface);
+        let pieces = floors(body, [kept, minted], surface)?;
         let [a, b] = pieces.map(|f| proven(&body.faces, f, EntityId::Face).shell);
         if a != b {
             return Err(BooleanError::EdgeInFace {
@@ -900,19 +902,30 @@ where
 
 /// The face of `surface` each of `edges`, an edge a parting left, bounds
 /// beside its wall: the floor, or the piece of it a division left.
-fn floors<T: Decide, const N: usize>(
+///
+/// # Errors
+///
+/// [`EdgeInFaceGap::Shared`] where an edge bounds no face of `surface`:
+/// the pass made another parting at it, and its floor is on another's
+/// side.
+fn floors<T: Decide>(
     body: &Body<T>,
-    edges: [EdgeKey; N],
+    [kept, minted]: [EdgeKey; 2],
     surface: crate::geometry::SurfaceKey,
-) -> [FaceKey; N] {
-    edges.map(|e| {
-        let d = proven(&body.edges, e, EntityId::Edge);
-        [d.he_plus, d.he_minus]
+) -> Result<[FaceKey; 2], BooleanError> {
+    let floor = |edge| {
+        let d = proven(&body.edges, edge, EntityId::Edge);
+        let [plus, minus] = [d.he_plus, d.he_minus].map(|he| body.face_of_linked(he));
+        [plus, minus]
             .into_iter()
-            .filter_map(|he| body.face_of_half_edge(he))
-            .find(|&f| body.get_face(f).is_some_and(|d| d.surface == surface))
-            .unwrap_or_else(|| unreachable!("edge {e:?} of a parting bounds no face of its floor"))
-    })
+            .find(|&f| proven(&body.faces, f, EntityId::Face).surface == surface)
+            .ok_or(BooleanError::EdgeInFace {
+                edge,
+                face: plus,
+                gap: EdgeInFaceGap::Shared,
+            })
+    };
+    Ok([floor(kept)?, floor(minted)?])
 }
 
 /// **What decides line `edge` in `face`** ([`line_backing`]).

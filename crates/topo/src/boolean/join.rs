@@ -533,10 +533,10 @@ enum RingClosure<T: geom_core::Real> {
     Chord,
     /// A segment along an edge of this solid (the named operand), of
     /// both solids or of this one alone, reads no section on this side:
-    /// a planar face's island closes on its own plane, a cylinder's, a
-    /// sphere's, a cone's or a torus's by the edge's own curve where the
-    /// edge bounds that surface, and a spline's is a join arm not yet
-    /// built.
+    /// a planar face's island closes on its own plane, and a curved
+    /// face's has nothing to close along. A match across the segment's own
+    /// edge needs no closing, on a face of any kind; a curved face's any
+    /// other is a join arm not yet built.
     AlongEdge(Operand),
 }
 
@@ -550,9 +550,8 @@ enum IslandClosing<'a, T: geom_core::Real> {
     /// A wall face: closed along the section plane its chords lie in,
     /// on the face's chart.
     Wall((Point3<T>, UnitVec3<T>)),
-    /// A sphere, a cone or a torus face, or a cylinder face at a segment
-    /// along its edge: closed by the segment's curve, an arc of a plane
-    /// section, a ruling or a copy of the edge
+    /// A sphere, a cone or a torus face: closed by the segment's curve,
+    /// an arc of a plane section or a cone's ruling
     /// ([`crate::chord_join::path_island_winding`]).
     Quadric(&'a SegmentCurve<T>),
     /// A cylinder, sphere, cone, torus or spline face closed by a carried chord,
@@ -4341,14 +4340,16 @@ fn choose_roles<T: crate::props::AtRestPolicy>(
     // closes along that section on the wall unrolled, between the feet
     // that the chord will be trimmed to, decided here, before the curve is
     // computed in the order it decides. An along-edge segment reads no
-    // section, but its curve is the edge's own: a quadric face the edge
-    // bounds is closed by it, as by a section's on a sphere, and a spline
-    // face refuses typed, before any chord is computed.
+    // section, and on a curved face no winding orders its run: a match
+    // across its own edge is decided below by the joiner's plans alone,
+    // on a face of any kind, and any other there refuses typed, before any
+    // chord is computed.
     enum RingFace<T: geom_core::Real> {
         Plane(Vec3<T>),
         Wall((Point3<T>, UnitVec3<T>)),
         Quadric,
         Carried,
+        Unwound(Operand),
     }
     let surface = || keyed_surface(body, face).1;
     let ring = match closure {
@@ -4377,25 +4378,9 @@ fn choose_roles<T: crate::props::AtRestPolicy>(
                 ))?
                 .vec(),
         ),
-        RingClosure::AlongEdge(on) => match (
-            face_outward_normal(body, face),
-            crate::ring_path::Quadric::of(surface()),
-        ) {
-            (Some(normal), _) => RingFace::Plane(normal.vec()),
-            (
-                None,
-                // A cylinder too: it unrolls to a flat annulus, so a closed
-                // curve on it separates it, round the axis or beside it, and
-                // every path to the ring reads one parity.
-                Some(_),
-            ) if on == operand && segment_bounds(body, segment, face) => RingFace::Quadric,
-            (None, _) => {
-                return Err(BooleanError::CurvedBooleanUnsupported {
-                    operand: on,
-                    face,
-                    kind: surface().kind(),
-                });
-            }
+        RingClosure::AlongEdge(on) => match face_outward_normal(body, face) {
+            Some(normal) => RingFace::Plane(normal.vec()),
+            None => RingFace::Unwound(on),
         },
     };
     // Halves either side of the segment's own edge, `x → edge → y`: the
@@ -4435,6 +4420,11 @@ fn choose_roles<T: crate::props::AtRestPolicy>(
         RingFace::Plane(normal) => Ok(RoleLane::Ring { face, normal }),
         RingFace::Quadric => Ok(RoleLane::QuadricRing { face }),
         RingFace::Carried => Ok(RoleLane::CarriedRing { face }),
+        RingFace::Unwound(on) => Err(BooleanError::CurvedBooleanUnsupported {
+            operand: on,
+            face,
+            kind: surface().kind(),
+        }),
         RingFace::Wall(section) => {
             let turn = ring_run_turn(
                 (red, operand),
@@ -4464,15 +4454,6 @@ fn choose_roles<T: crate::props::AtRestPolicy>(
     }
 }
 
-/// Whether the edge a segment runs along bounds a face on `face`'s own
-/// surface record, so its curve lies on `face`'s surface by the edge's
-/// record and by no margin read here.
-fn segment_bounds<T: Decide>(body: &Body<T>, segment: Option<EdgeKey>, face: FaceKey) -> bool {
-    let sides = segment.and_then(|edge| crate::readback::edge_sides(body, edge).ok());
-    let own = body.get_face(face).map(|f| f.surface);
-    sides.is_some_and(|s| [s.plus.surface, s.minus.surface].map(Some).contains(&own))
-}
-
 /// What [`choose_roles`] makes of a match on one solid before the
 /// segment's curve is computed: the role order, or the ring lane, whose
 /// order the run's winding decides.
@@ -4484,9 +4465,7 @@ enum RoleLane<T: geom_core::Real> {
     Decided((HalfEdgeKey, HalfEdgeKey)),
     /// A ring of the planar `face`, with its outward `normal`.
     Ring { face: FaceKey, normal: Vec3<T> },
-    /// A ring of the sphere, cone or torus `face`, closed by the
-    /// segment's curve, a section's or the edge's it runs along; or of the
-    /// cylinder `face`, closed by the edge's.
+    /// A ring of the sphere, cone or torus `face`.
     QuadricRing { face: FaceKey },
     /// A ring of the cylinder, sphere, cone, torus or spline `face` a
     /// carried chord closes.
