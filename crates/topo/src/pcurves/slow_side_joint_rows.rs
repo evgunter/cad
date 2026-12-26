@@ -12,6 +12,10 @@
 //! `joint-exit-held` (the exit held to the domain where the net closes) reds
 //! [`a_joint_past_a_seam_is_measured_on_its_own_lap`] and the rows of
 //! `joint_past_a_seam_rows`;
+//! `joint-box-unread` (the whole net's stretch the only one) reds
+//! [`a_step_on_a_slow_part_is_closed_by_the_stretch_there`];
+//! `joint-box-at-its-foot` (the step's box read at its low corner) reds
+//! [`a_step_is_not_closed_by_the_stretch_at_one_end`];
 //! `open-gap-skips-the-fits` (the fits asked of a definite gap alone) reds
 //! [`an_open_gap_at_a_fit_is_asked_of_the_fit`].
 
@@ -110,6 +114,62 @@ fn a_gap_the_chart_shows_is_definite() {
                 "from {exit:e} to {entry:e}: {got:?}"
             );
         }
+    }
+}
+
+/// **A step is closed by the chart's stretch where it lies.** The sheet's
+/// speed runs from a half to 1.5: at the slow end a step of 0.7 zeros in the
+/// model is past the band at the whole net's stretch, and at the fast end
+/// the same step in the chart is past it in truth. At both scalars, and
+/// from either end of the step.
+#[test]
+fn a_step_on_a_slow_part_is_closed_by_the_stretch_there() {
+    fn read<T: geom_core::Decide>(lift: fn(f64) -> T) {
+        let surface = Surface::Nurbs(Arc::new(slow_at_its_side(0.25).fixture_at(lift)));
+        let d = 1.4 * band().zero();
+        for (at, closes) in [(0.0, true), (0.01, true), (1.0 - d, false)] {
+            for (exit, entry) in [(at, at + d), (at + d, at)] {
+                let step = JointStep {
+                    chart: DescribedChart::of(&surface),
+                    net: surface.spline_chart().unwrap(),
+                    exit: Point2::new(lift(exit), lift(0.5)),
+                    entry: Point2::new(lift(entry), lift(0.5)),
+                    closed: [false; 2],
+                    free: [false; 2],
+                };
+                let got = step.decide(PcurveJointRead::Continuity, T::zero(), band());
+                assert_eq!(
+                    matches!(got, Ok(Sign::Zero)),
+                    closes,
+                    "from {exit:e} to {entry:e}: {got:?}"
+                );
+                assert!(!matches!(got, Ok(Sign::Positive)), "{got:?}");
+            }
+        }
+    }
+    read::<f64>(|x| x);
+    read::<Interval>(Interval::from_f64);
+}
+
+/// **A step is not closed by the stretch at one of its ends.** The sheet's
+/// speed is a half before the middle of its domain and 1.5 past it, and the
+/// step runs 0.8 zeros in the chart either side: 1.6 zeros in the model, and
+/// 0.8 at the speed of its first end.
+#[test]
+fn a_step_is_not_closed_by_the_stretch_at_one_end() {
+    let at = |x: f64, z: f64| Point3::new(x, 0.0, z);
+    let control = [0.0, 0.25, 1.0]
+        .iter()
+        .flat_map(|&x| [at(x, 0.0), at(x, 1.0)]);
+    let broken = KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
+    let sheet = Surface::Nurbs(Arc::new(
+        NurbsSurface::new(broken, unit(1), control.collect(), vec![1.0; 6]).unwrap(),
+    ));
+    let d = 0.8 * band().zero();
+    let (a, b) = (Point2::new(0.5 - d, 0.5), Point2::new(0.5 + d, 0.5));
+    for (exit, entry) in [(a, b), (b, a)] {
+        let got = step(&sheet, exit, entry).decide(PcurveJointRead::Continuity, 0.0, band());
+        assert!(got.is_err(), "{got:?}");
     }
 }
 
