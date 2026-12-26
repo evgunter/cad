@@ -286,7 +286,7 @@ impl<T: Decide> ConeTorusPose<T> {
                                 }
                                 TorusPoseRefusal::Spent(cap) => ConeTorusRefusal::Spent(cap),
                                 other @ (TorusPoseRefusal::Coincident
-                                | TorusPoseRefusal::CoreDistance { .. }) => {
+                                | TorusPoseRefusal::PastRange { .. }) => {
                                     unreachable!(
                                         "the gap's sweep decides no coincidence and reads no \
                                          sphere: {other:?}"

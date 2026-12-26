@@ -262,7 +262,7 @@ pub enum TorusPoseRefusal {
     /// circle, the longest length the pose reads, is no size: past what
     /// the representation carries, by the torus's own size as well as by
     /// the two standing far apart. Nothing read off it is an answer.
-    CoreDistance {
+    PastRange {
         /// The mint's refusal.
         refusal: geom_core::SizeRefusal,
     },
@@ -276,7 +276,7 @@ impl From<TorusPoseRefusal> for SectionError {
         match refusal {
             TorusPoseRefusal::Coincident => Self::CoincidentSurfaces,
             TorusPoseRefusal::Undecided { diag, .. } => Self::undecided_on(diag),
-            TorusPoseRefusal::CoreDistance { refusal } => Self::Size {
+            TorusPoseRefusal::PastRange { refusal } => Self::Size {
                 what: "farthest distance from the sphere's centre to the torus's core circle",
                 refusal,
             },
@@ -663,7 +663,7 @@ impl<T: Decide> SphereTorusPose<T> {
             // tube and gap rows read: past the range, their margins are
             // definite of no length.
             geom_core::Size::new(Vec2::new(s + ring.big_r(), h).norm())
-                .map_err(|refusal| TorusPoseRefusal::CoreDistance { refusal })?;
+                .map_err(|refusal| TorusPoseRefusal::PastRange { refusal })?;
             let (stance, gap) = if coaxial.sign == Sign::Zero {
                 // The centre's distance from every core point as the
                 // coaxial reading has it, and the sphere against the tube

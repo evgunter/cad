@@ -1536,7 +1536,7 @@ impl SsiError {
                 question: TorusQuestion::Gap,
                 diag,
             } => pair.tangent().decision().escalated(diag),
-            TorusPoseRefusal::CoreDistance { .. } => Self::UnsupportedCertificate {
+            TorusPoseRefusal::PastRange { .. } => Self::UnsupportedCertificate {
                 what: "the farthest distance from the sphere's centre to the torus's core circle \
                        is past what the representation carries",
             },

@@ -19,7 +19,7 @@ definite.
 It is far past the stored-extent bound, which a run's bodies are asked at
 the door, so only a caller of `pair_section` itself reaches it. The sphere
 × torus pose refuses the same shape through a size read
-(`TorusPoseRefusal::CoreDistance`), which is the fix's pattern.
+(`TorusPoseRefusal::PastRange`), which is the fix's pattern.
 
 The review of `oneround/world-differences` compared poses scaled between
 1e140 and 1e155 m with their own answers at 1e100 m, and found more. Which
