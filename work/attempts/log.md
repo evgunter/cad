@@ -727,3 +727,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **PR 11268, the ladders' group 3, is reviewed: approve with fixes**, no MAJOR, 2 MINOR. One refusal of a body without a point had moved and comes back. The two attempts of `face_interiors_meet` never contradicted on planes; nobody has tried them on cylinders and spheres, and the lane does so before the merge.
 - SPLICE: at least ten more slow rows of `sweep` meet the panic of PR 11053.
+
+2026-12-26, 01:08Z
+
+- **PR 11234, the one-sided door, is mended and frozen** at 6fa5e2ca3f: the three MAJORs are cured in it, each with a row, and no document of 28 loses a leaf by them. Its second review, of what changed, runs on the orchestrator's machine, a cloud session having been refused a start. What is left of the end root's windows stays BOXFINISH's row, which has the finding now.
+- The tour's cut plate finds no wall for a hole on main (GREEN's row): the merge is being bisected here.
