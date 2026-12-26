@@ -1154,3 +1154,73 @@ fn a_site_reads_as_a_node_or_as_one_arc() {
         tight_carried.site(near, tight)
     );
 }
+
+/// **An edge along two walls almost parallel certifies where the rods
+/// are**, however far off their axes cross. Unit walls whose axes stand a
+/// radius apart at the origin and close at `φ` cross `1/φ` away, the
+/// centre of the long bisector ellipse, whose semi-axis is `2/φ`. The arc
+/// of it over ten metres about the origin is a body's edge between the
+/// two walls. Held on its arc it certifies at every `φ` the axes part at;
+/// held at its centre it is refused once the semi-axis passes the run's
+/// rounding reach, its stored centre out of the scaled box.
+#[test]
+fn an_edge_of_two_walls_whose_axes_cross_far_off_certifies_in_place() {
+    use geom_brep::{EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec, SurfaceKey, SurfacePair};
+    let region = ExtentBall::fixture(Point3::origin(), 12.0);
+    let a = wall(Point3::origin(), Vec3::unit_z(), 1.0);
+    let mut arena: slotmap::SlotMap<SurfaceKey, Surface<f64>> = slotmap::SlotMap::with_key();
+    let ka = arena.insert(a.clone());
+    let mut certified = 0;
+    for phi in [1e-3_f64, 1e-5, 1e-6, 1e-7] {
+        // Definitely off parallel across the region.
+        if phi * region.radius() <= 20.0 * band().zero() {
+            continue;
+        }
+        let b = wall(
+            Point3::new(1.0, 0.0, 0.0),
+            Vec3::new(phi.sin(), 0.0, phi.cos()),
+            1.0,
+        );
+        let kb = arena.insert(b.clone());
+        let Ok(geom_brep::EqualCylinderSection::TwoEllipses { e1, .. }) =
+            geom_brep::cylinder_cylinder_section(&a, &b, &region, band())
+        else {
+            panic!("φ {phi:e}: the bisector ellipses");
+        };
+        // Midway between the axes, on the first wall.
+        let at = |z: f64| {
+            let x = 0.5 * (1.0 + z * phi);
+            let near = Point3::new(x, (1.0 - x * x).sqrt(), z);
+            e1.conic().expect("an ellipse").azimuth(near).near(0.0)
+        };
+        let (lo, hi) = (at(-5.0).min(at(5.0)), at(-5.0).max(at(5.0)));
+        let what = format!("φ {phi:e}");
+        let run = (e1.eval(hi) - e1.eval(lo)).norm();
+        assert!((run - 10.0).abs() < 0.1, "{what}: ten metres, got {run}");
+        for k in 0..=32 {
+            let p = e1.eval(lo + (hi - lo) * f64::from(k) / 32.0);
+            near_both(p, 1e-13, &a, &b, &what);
+        }
+        let spec = EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Intersection {
+                pair: SurfacePair::new(ka, kb),
+                selector: geom_brep::CurveSelector::Witness(e1.mid_point(lo, hi)),
+            },
+            carrier: geom_brep::StatedCurve::new(e1.clone()),
+            param_start: lo,
+            param_end: hi,
+        };
+        let edge = EdgeCurve::certify(
+            spec,
+            e1.eval(lo),
+            e1.eval(hi),
+            |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(12.0)),
+            band(),
+            geom_brep::NurbsLane::certified(),
+        );
+        assert!(edge.is_ok(), "{what}: the edge certifies, got {edge:?}");
+        certified += 1;
+    }
+    assert!(certified >= 1, "the coarsest crossing certifies at every ε");
+}

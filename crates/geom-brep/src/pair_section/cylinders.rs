@@ -592,7 +592,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
         else {
             return None;
         };
-        let normals = bisector_normals(((self.lines[0].dir).get(), (self.lines[1].dir).get()));
+        let (normals, _) = bisector_normals(((self.lines[0].dir).get(), (self.lines[1].dir).get()));
         Some((foot, normals))
     }
 
@@ -681,10 +681,12 @@ pub(super) fn region_span<T: Decide>(
 }
 
 /// **The bisector planes' unit normals** `[n₁, n₂]`, along `a₁ − a₂` and
-/// `a₁ + a₂`: the one reading of the two planes, which
-/// [`CylinderCylinderPose::bisector_ellipses`] and
+/// `a₁ + a₂`, with the half-angle's sine and cosine, `a₁·n₁` and `a₁·n₂`
+/// ([`CylinderCylinderPose::bisector_ellipses`]): the one reading of the
+/// two planes, which the ellipses and
 /// [`CylinderCylinderPose::bisector_planes`] both take.
-fn bisector_normals<T: Real>((a1, a2): (Vec3<T>, Vec3<T>)) -> [Vec3<T>; 2] {
+fn bisector_normals<T: Real>((a1, a2): (Vec3<T>, Vec3<T>)) -> ([Vec3<T>; 2], [T; 2]) {
+    let two = T::from_f64(2.0);
     let (d, s) = (a1 - a2, a1 + a2);
     let off_unit = |v: Vec3<T>, w: Vec3<T>| v - w * v.dot(w);
     let (dn, sn) = (d.normalize(), s.normalize());
@@ -697,7 +699,10 @@ fn bisector_normals<T: Real>((a1, a2): (Vec3<T>, Vec3<T>)) -> [Vec3<T>; 2] {
         )
     };
     let (d, s) = (pick(off_unit(d, sn), d), pick(s, off_unit(s, dn)));
-    [d.normalize(), s.normalize()]
+    (
+        [d.normalize(), s.normalize()],
+        [d.norm() / two, s.norm() / two],
+    )
 }
 
 /// One of the two ellipses of the bisector pose, held on its arc.
@@ -708,6 +713,9 @@ pub(crate) struct BisectorEllipse<T: Real> {
     /// through one of the pose's nodes; the other stands a half turn from
     /// it.
     pub(crate) node: T,
+    /// Its major semi-axis: no point of it stands farther from the axes'
+    /// meeting point.
+    reach: T,
 }
 
 impl<T: Decide> CylinderCylinderPose<T> {
@@ -744,22 +752,22 @@ impl<T: Decide> CylinderCylinderPose<T> {
             return None;
         };
         let [a1, a2] = self.axes().map(geom_core::UnitVec3::get);
-        let mk = |n: Vec3<T>| -> Result<BisectorEllipse<T>, SectionError> {
-            // The minor semi-axis is the first wall's radius witness. The
-            // axis's sine to the plane is the half-angle's sine or cosine,
-            // which the node pose decided apart from zero (the axes meet
-            // off parallel).
-            let section = TiltedSection::new(n, a1, self.sizes[0])?;
-            let height = T::zero() - along * a1.dot(n);
+        // `c` is the first axis's sine to the plane: the half-angle's sine
+        // or cosine, which the node pose decided apart from zero (the axes
+        // meet off parallel).
+        let mk = |n: Vec3<T>, c: T| -> Result<BisectorEllipse<T>, SectionError> {
+            let section = TiltedSection::at_tilt(n, a1, c, self.sizes[0])?;
+            let height = T::zero() - along * c;
             let (curve, (cos, sin)) = section.level_with(pivot, height)?;
             Ok(BisectorEllipse {
                 curve,
                 // `π/2 − θ₀`.
                 node: cos.atan2(sin),
+                reach: section.semi_sizes().0.get(),
             })
         };
-        let [n1, n2] = bisector_normals((a1, a2));
-        Some(mk(n1).and_then(|e1| Ok([e1, mk(n2)?])))
+        let ([n1, n2], [sin_half, cos_half]) = bisector_normals((a1, a2));
+        Some(mk(n1, sin_half).and_then(|e1| Ok([e1, mk(n2, cos_half)?])))
     }
 }
 
@@ -1013,15 +1021,16 @@ pub(super) fn cylinder_cylinder<T: Decide>(
                     nodes = bisector;
                     // Each ellipse from one node to the other and on: the
                     // anomalies `(−π/2, π/2)` and `(π/2, 3π/2)`.
-                    let arcs = ellipses.iter().flat_map(|BisectorEllipse { curve, node }| {
-                        [
-                            (curve, (*node - T::pi(), *node)),
-                            (curve, (*node, *node + T::pi())),
-                        ]
+                    let arcs = ellipses.iter().flat_map(|e| {
+                        [(e.node - T::pi(), e.node), (e.node, e.node + T::pi())]
+                            .map(|span| (e, span))
                     });
                     let mut listed = Vec::new();
-                    for ((curve, span), at) in arcs.zip(ends) {
-                        let placed = against(Occupant::ball(closed_form_ball(curve)));
+                    for ((BisectorEllipse { curve, reach, .. }, span), at) in arcs.zip(ends) {
+                        let placed = against(Occupant {
+                            center: foot,
+                            radius: *reach,
+                        });
                         if placed == RegionPlacement::Outside {
                             continue;
                         }

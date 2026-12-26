@@ -910,16 +910,17 @@ fn a_long_bisector_ellipse_stands_on_its_walls_where_it_is_read() {
                 };
                 // Along the axes' sum the long one's normal is their difference.
                 let long = if sense > 0.0 { e1 } else { e2 };
-                let y = (3.0_f64.sqrt() / 2.0) * r;
                 for (z, side) in [-2.0, -0.5, 0.0, 1.0, 2.5]
                     .into_iter()
                     .flat_map(|z| [(z, 1.0), (z, -1.0)])
                 {
-                    let near = Point3::new(0.5 * r, side * y, off + z);
+                    // Midway between the axes, on the first wall.
+                    let x = 0.5 * (r + (off + z) * phi);
+                    let near = Point3::new(x, side * (r * r - x * x).sqrt(), off + z);
                     let t = long.conic().expect("an ellipse").azimuth(near).near(0.0);
                     let p = long.eval(t);
                     assert!(
-                        (p - near).norm() < 0.1,
+                        (p - near).norm() < 0.01,
                         "{what}: {p:?} is the ellipse's point by {near:?}"
                     );
                     for s in [&a, &b] {

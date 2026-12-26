@@ -53,7 +53,18 @@ impl<T: Real> TiltedSection<T> {
     ///
     /// [`SectionError::Size`] where the major semi-axis is no size.
     pub fn new(n: Vec3<T>, a: Vec3<T>, r: Size<T>) -> Result<Self, SectionError> {
-        let c = a.dot(n);
+        Self::at_tilt(n, a, a.dot(n), r)
+    }
+
+    /// [`Self::new`] at a tilt whose cosine `c = a·n` the caller holds
+    /// better than that product reads it: a cosine of `φ` read off two
+    /// unit vectors rounds by `u/φ` of itself, and the major semi-axis
+    /// with it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::new`].
+    pub(crate) fn at_tilt(n: Vec3<T>, a: Vec3<T>, c: T, r: Size<T>) -> Result<Self, SectionError> {
         let u = tilted_section_major(n, a.cross(n));
         let v = n.cross(u);
         Ok(Self {
