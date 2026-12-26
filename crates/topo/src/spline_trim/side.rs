@@ -116,12 +116,14 @@ geom_core::decisions! {
     }
 }
 
-/// How many pieces one face's reading may measure off the points it is
-/// asked about.
-const PIECES: Cap = Cap::new(
+/// How many pieces one face's reading may cut its edges into, over all the
+/// points it is asked about. What each edge starts as is not counted: a face
+/// of many edges is no more work to show clear than its size, and the points
+/// tried are bounded.
+pub(crate) const PIECES: Cap = Cap::new(
     &Counted {
         name: "spline_side_pieces",
-        unit: "pieces of a face's edges",
+        unit: "cuts of a face's edges",
     },
     1 << 16,
 );
@@ -195,7 +197,7 @@ pub(crate) enum SideUnread {
     /// crosses itself or another, or two run alike, or a ring lies outside
     /// the outline.
     NoOneRegion,
-    /// The pieces that would show a point clear ran past their cap. Which
+    /// The cuts that would show a point clear ran past their cap. Which
     /// side the loops bound is left open, though one point may have been
     /// shown: whether another winds otherwise was not told.
     RanOut(RanOut),
@@ -776,10 +778,6 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
             let at = |i: u64, n: u64| S::station(t0, t1, i, n);
             let mut pieces = vec![((0_u64, 1_u64), first, last)];
             while let Some(((i, n), a, b)) = pieces.pop() {
-                if !spent.admits(1) {
-                    return Err(SideUnread::RanOut(spent.ran_out()));
-                }
-                spent.spend(1);
                 let (length, d) = if straight {
                     ((b - a).norm(), off_line(a, b))
                 } else {
@@ -795,6 +793,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
                     && positive(off(m, m, S::zero()) - eps)
                     && positive(length - finest)
                 {
+                    cut(spent)?;
                     pieces.push(((2 * i, 2 * n), a, m));
                     pieces.push(((2 * i + 1, 2 * n), m, b));
                 } else {
@@ -845,10 +844,6 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
         let mut least: Option<S> = None;
         let mut pieces = vec![(1_u64, piece.clone())];
         while let Some((n, piece)) = pieces.pop() {
-            if !spent.admits(1) {
-                return Err(SideUnread::RanOut(spent.ran_out()));
-            }
-            spent.spend(1);
             let points = self.hull_over(piece.bbox().ok_or(SideUnread::NoBox)?)?;
             let Some(&first) = points.first() else {
                 return Ok(None);
@@ -887,6 +882,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
                 return Ok(None);
             }
             let (a, b) = piece.halves();
+            cut(spent)?;
             pieces.push((2 * n, a));
             pieces.push((2 * n, b));
         }
@@ -953,7 +949,12 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
     /// asked for. A point that winds otherwise and could not be tried would
     /// leave the answer to the cap.
     fn side_at(&self, band: Band) -> Result<(Sign, Place), SideUnread> {
-        let mut spent = Counter::new(Allowed::fixed(PIECES));
+        self.side_within(band, PIECES)
+    }
+
+    /// [`Self::side_at`], within `cuts`.
+    fn side_within(&self, band: Band, cuts: Cap) -> Result<(Sign, Place), SideUnread> {
+        let mut spent = Counter::new(Allowed::fixed(cuts));
         let mut deepest = 0.0_f64;
         let looked = core::iter::once_with(|| beside(self, self.eps)).chain(levels(self, self.eps));
         for mut found in looked {
@@ -993,6 +994,15 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
         }
         Err(SideUnread::NotFound(gap::<S>(deepest, band)))
     }
+}
+
+/// Charges one cut of a piece in two.
+fn cut(spent: &mut Counter) -> Result<(), SideUnread> {
+    if !spent.admits(1) {
+        return Err(SideUnread::RanOut(spent.ran_out()));
+    }
+    spent.spend(1);
+    Ok(())
 }
 
 /// The distance `d`, measured at the one point found, as a refusal quotes

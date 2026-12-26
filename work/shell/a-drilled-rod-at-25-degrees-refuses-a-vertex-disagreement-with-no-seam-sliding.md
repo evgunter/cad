@@ -2,10 +2,11 @@
 id: a-drilled-rod-at-25-degrees-refuses-a-vertex-disagreement-with-no-seam-sliding
 kind: issue
 title: A cross-drilled rod shelled at one seam pose refuses a vertex disagreement, with no seam sliding
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
+branch: shell/drilled-rod-vertex
 ---
 
 A review of PR 10381 found it. Rod R 10 mm less a through hole of radius

@@ -967,24 +967,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 cause,
             )))
         };
-        let cell = core::cell::OnceCell::new();
-        let read_arm = || self.crossing_arm(reach);
-        let arms = crate::contact::ContactArms {
-            crossing: crate::contact::LazyArm::new(&cell, &read_arm),
-            touching: reach,
-        };
-        let image = |k: usize| self.images[k].as_ref().and_then(SideImage::on_edge);
-        let read = crate::contact::contact_along(
-            [
-                (self.plus.surface, image(0)),
-                (self.minus.surface, image(1)),
-            ],
-            self.carrier,
-            self.span,
-            arms,
-            band,
-        );
-        match read {
+        match self.contact_read(reach, band) {
             None if tangency => Err(span(crate::dihedral_side::unread(
                 WedgeChartRead::Span,
                 band,
@@ -1011,32 +994,99 @@ impl<T: Decide> WedgeWalk<'_, T> {
         }
     }
 
+    /// **What the identity means read of the walk**
+    /// ([`crate::contact::contact_along`]), a spline face's arm read off as
+    /// few of its cells as decide a crossing: any certified bound of the arm
+    /// from below that decides the sine off zero does, so the cheapest cut of
+    /// the cells is read first, and the next only where the reading is no
+    /// crossing and asked an arm that a finer cut bounds more tightly
+    /// ([`crate::ChartArmCells::beside_edge`]).
+    ///
+    /// **Which cut decided is not on the record.** A crossing's record is its
+    /// closing ends' answers, or one answer where no end closes, and whether an
+    /// end closes is one thing at every cut: a piece closes there only where
+    /// its lower orders are conceded at the reach, which reads no arm, and a
+    /// piece whose sine at the end is conceded so is no crossing whole at any
+    /// arm no longer than the reach. Over a box the arm is no longer than the
+    /// reach's bound from below ([`Self::crossing_arm`] folds it so), and that
+    /// than any member's reach, so a box and its members close at the same
+    /// ends whichever cuts they stop at. Held by
+    /// `a_closing_end_of_a_flat_wall_records_alike_at_a_short_reach`.
+    fn contact_read(
+        &self,
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+    ) -> Option<Result<crate::contact::Contact<T>, geom_core::Indeterminate>> {
+        use crate::contact::{Contact, ContactArms, LazyArm};
+        let image = |k: usize| self.images[k].as_ref().and_then(SideImage::on_edge);
+        let faces = [
+            (self.plus.surface, image(0)),
+            (self.minus.surface, image(1)),
+        ];
+        // What is read at `cut`, and the cut to read next where it does not
+        // stand.
+        let read_at = |cut: crate::CellResolution| {
+            let (cell, finer) = (core::cell::OnceCell::new(), core::cell::Cell::new(None));
+            let read_arm = || {
+                let read = self.crossing_arm(reach, cut);
+                finer.set(read.finer);
+                read.arm
+            };
+            let arms = ContactArms {
+                crossing: LazyArm::new(&cell, &read_arm),
+                touching: reach,
+            };
+            let read = crate::contact::contact_along(faces, self.carrier, self.span, arms, band);
+            let crosses = matches!(read, Some(Ok(Contact::Crossing(_))));
+            (read, finer.get().filter(|_| !crosses))
+        };
+        let mut cut = crate::CellResolution::Span;
+        loop {
+            // A step and no attempt of `read_in_turn`, which records one sign
+            // under one name: a class has its own decisions for its record.
+            let read = geom_core::k_stats::step(
+                "the contact is read again, at a longer arm",
+                || read_at(cut),
+                |(_, next)| next.is_some(),
+            );
+            match read {
+                (_, Some(finer)) => cut = finer,
+                (read, None) => return read,
+            }
+        }
+    }
+
     /// **The caller's arm a crossing is decided over**
     /// ([`crate::contact::ContactArms`]): the reach's bound from below,
-    /// folded with each spline face's curvature arm bounded from below
-    /// over the walk's span through the walk's arm reader
+    /// folded with each spline face's curvature arm at `cut` bounded from
+    /// below over the walk's span through the walk's arm reader
     /// ([`crate::curvature_arm::chart_arm_over`]). An analytic face's arm
-    /// the reader folds over each piece of its cover itself. `None` where
-    /// a spline face's is not read.
-    fn crossing_arm(&self, reach: crate::ReachBounds<'_, T>) -> Option<geom_core::Lever<T>> {
+    /// the reader folds over each piece of its cover itself. No arm where a
+    /// spline face's is not read.
+    fn crossing_arm(
+        &self,
+        reach: crate::ReachBounds<'_, T>,
+        cut: crate::CellResolution,
+    ) -> crate::curvature_arm::EdgeArm<T> {
         let points = reach.below();
-        [self.plus.surface, self.minus.surface]
+        let mut finer = None;
+        let arm = [self.plus.surface, self.minus.surface]
             .into_iter()
-            .try_fold(points, |arm, surface| match surface.spline_chart() {
-                None => Some(arm),
-                Some(chart) => self
-                    .arm_reader
-                    .and_then(|read| {
-                        crate::curvature_arm::chart_arm_over(
-                            read,
-                            chart,
-                            self.carrier,
-                            self.span,
-                            points,
-                        )
-                    })
-                    .map(|below| arm.min(below)),
-            })
+            .try_fold(points, |arm, surface| {
+                let Some(chart) = surface.spline_chart() else {
+                    return Some(arm);
+                };
+                let read = crate::curvature_arm::chart_arm_over(
+                    (self.arm_reader?, cut),
+                    chart,
+                    self.carrier,
+                    self.span,
+                    points,
+                );
+                finer = finer.or(read.finer);
+                read.arm.map(|below| arm.min(below))
+            });
+        crate::curvature_arm::EdgeArm { arm, finer }
     }
 
     /// **Whether the faces' normals carry a crease's sign across every
@@ -4495,3 +4545,6 @@ mod a_crease_within_a_bracketed_reach {
         assert_eq!(witness.1, boxed.1, "one record in both lanes");
     }
 }
+
+#[cfg(test)]
+mod rational_arm_rows;

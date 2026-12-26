@@ -1052,6 +1052,11 @@ pub enum CurvedUnread {
     /// A spline half-edge at a corner has no chart image to read the
     /// vertex off ([`crate::sector_face::SectorFaceError::Unplaced`]).
     Unplaced,
+    /// Two edges run together beside a spline face, and their faces were not
+    /// shown to keep apart all along the run: they meet between the points
+    /// read, or lie too near each other for the proof
+    /// (`census::run_sheets`).
+    SheetsNotShownApart,
 }
 
 impl TouchUnread {

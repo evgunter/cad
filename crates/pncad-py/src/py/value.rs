@@ -70,7 +70,8 @@ fn capped_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
     }
 }
 
-/// **A cap a refused node reached** (`EvaluationError.capped`): the
+/// **A cap a refused node reached** (`EvaluationError.capped`, and
+/// `AtRestEvidence.capped` for a node of a part): the
 /// search was still narrowing its answer when the work it was allowed ran
 /// out, so allowing more may answer it.
 ///
@@ -80,7 +81,7 @@ fn capped_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
 /// `work_factor=` was, and a retry passes a larger one.
 #[pyclass(frozen, eq, hash, module = "pncad", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct ReachedCap(pncad::geom_core::descent::Capped);
+pub(crate) struct ReachedCap(pub(crate) pncad::geom_core::descent::Capped);
 
 #[pymethods]
 impl ReachedCap {

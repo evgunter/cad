@@ -3500,8 +3500,8 @@ mod tests {
 
     /// **A chain with an unclosable tip draws the legs before it, and
     /// the editor says that tip's own sentence, quietly** — at every
-    /// state no `line_to` leaves, as the lattice table lists them. What
-    /// is painted under the step list is the end-of-program refusal at
+    /// state no straight close is aimed from
+    /// ([`test_support::tips_no_close_is_aimed_from`]). What is painted under the step list is the end-of-program refusal at
     /// the tip, in the weak voice; never a close the tip cannot take.
     ///
     /// A tip whose side is written draws that side too, to its anchor.
@@ -3511,11 +3511,17 @@ mod tests {
     /// or if that refusal is said loud.
     #[test]
     fn an_unclosable_tip_draws_its_legs_and_says_its_own_sentence_quietly() {
-        let census = test_support::unclosable_tips();
-        assert!(
-            census.contains(&TipState::RadiusArrival),
-            "the census reads the table: {census:?}"
-        );
+        let census = test_support::tips_no_close_is_aimed_from();
+        for state in [
+            TipState::RadiusArrival,
+            TipState::DirectedPlain,
+            TipState::DirectedIncoming,
+        ] {
+            assert!(
+                census.contains(&state),
+                "the census has {state:?}: {census:?}"
+            );
+        }
         let legs = two_legs(0.0, 0.0);
         let Ok(open) = path(legs.clone()) else {
             panic!("the legs alone draw")

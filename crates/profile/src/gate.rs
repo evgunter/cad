@@ -23,7 +23,7 @@ use crate::validate::{
 /// corner the caller asked to round.
 const FILLET_CORNER_SUBJECT: &str = "the fillet at this corner";
 
-/// The lever of an undecided declared straight continuation.
+/// The lever of a directed straight leg whose target is undecided.
 const CONTINUATION_TARGET_LEVER: &str = "move the target onto the run's line";
 
 /// The lever of an undecided authored leg extent.
@@ -213,8 +213,8 @@ gates! {
     PathCircleRadius => Sized(COINCIDENCE_RECOURSE), "whether a circle's radius is zero";
     /// A declared target's lateral miss from the tip's direction.
     PathCollinearTarget => Sized(COINCIDENCE_RECOURSE), "whether a declared target lies on the tip's line";
-    /// A declared continuation target's lateral miss from its run's line.
-    PathContinuationTargetOffset => Sized(CONTINUATION_TARGET_LEVER), "whether a declared straight continuation's target lies on its run's line";
+    /// A directed straight leg's target's lateral miss from its run's line.
+    PathContinuationTargetOffset => Sized(CONTINUATION_TARGET_LEVER), "whether a straight leg's target lies on its run's line";
     /// Where the corner sits along a STRAIGHT side's carrier — forward of the incoming anchor, or back from the arrival's.
     PathCornerAdvance => Sized(COINCIDENCE_RECOURSE), "whether the corner lies ahead of its anchor on a straight side";
     /// The same window on a CIRCULAR carrier: the swept extent from the anchor forward to the corner, levered to metres.

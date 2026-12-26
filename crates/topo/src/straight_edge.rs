@@ -76,6 +76,18 @@ pub(crate) fn carrier_read<T: Real>(
     )
 }
 
+/// **The parameter `curve` stores for the point at `t`** of what
+/// [`carrier_read`] hands of its edge over `read`: a straight edge's place
+/// between its ends, and a curved one's `t` itself. What an edge keeps on its
+/// own parameter, as a half-edge's image on a chart is kept, is read there.
+pub(crate) fn stored_parameter<T: Real>(curve: &geom_brep::EdgeCurve<T>, read: (T, T), t: T) -> T {
+    if curve.carrier().as_line().is_none() {
+        return t;
+    }
+    let (t0, t1) = curve.params();
+    t0 + (t - read.0) * ((t1 - t0) / (read.1 - read.0))
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {

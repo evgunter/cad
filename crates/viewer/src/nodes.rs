@@ -2618,6 +2618,16 @@ pub fn cause_row(id: RecipeNodeId, evaluation: &Evaluation<f64>) -> Option<Recip
     }
 }
 
+/// **A count in a sentence**: a word up to ten, digits past it.
+pub(crate) fn number_word(count: usize) -> String {
+    const WORDS: [&str; 11] = [
+        "no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    ];
+    WORDS
+        .get(count)
+        .map_or_else(|| count.to_string(), |word| (*word).to_owned())
+}
+
 /// **`id`'s own failure, as its row reads it**: `Some` exactly when
 /// its row is drawn from its own error, off the same [`standing`] as
 /// [`status_of`]. A poisoned node answers `None` — its cause is an

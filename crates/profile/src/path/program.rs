@@ -1302,12 +1302,43 @@ transition_table! {
             /// junction checks run; a within-band-tangent straight closer is
             /// the overdetermined tangent line close and refuses always).
             on [T: Decide, F: Flavor] PartialPath<T, HasPos<F>, NoAng>;
-            fn line_to [<Tgt: super::LineTarget<T, F>>(self, target: Tgt, tol: Tol) -> Tgt::Out] {
-                <Tgt as super::LineTarget<T, F>>::line_from(self, target, tol)
+            fn line_to [
+                <Tgt: super::LineTarget<T, F, NoAng>>(self, target: Tgt, tol: Tol) -> Tgt::Out
+            ] {
+                <Tgt as super::LineTarget<T, F, NoAng>>::line_from(self, target, tol)
             }
             arms {
                 PlainPoint(p0) => do_line_to(p0, target, tol),
                 DirectedPoint(p0) => do_line_to(p0, target, tol),
+            }
+        }
+        row {
+            /// **The same leg from a bound direction, checked**
+            /// (PATHS-DESIGN §2 "Legs"): the target must lie on the ray
+            /// that `.tangent()`, `.cusp()`, `.turn(δ)`, `.angle(θ)` or
+            /// `.toward(dx, dy)` bound, by its distance from it. It is
+            /// `line(len)` with the leg's end written in place of its
+            /// length, so the joint is read as that leg's is:
+            /// `.tangent().line_to(p)` is a straight continuation, and
+            /// `.angle(θ).line_to(p)` a corner whose turn is classified
+            /// over the leg drawn.
+            ///
+            /// The vertex is the written target, never its projection.
+            ///
+            /// Refusals: a target off the ray
+            /// ([`PathError::ContinuationTargetOffRay`]), or behind the
+            /// departure ([`PathError::NonpositiveLeg`]); and, closing, a
+            /// seam that turns by nothing and is not declared
+            /// ([`PathError::SeamTurnWithinTolerance`]).
+            on [T: Decide, F: Flavor] PartialPath<T, HasPos<F>, HasAng>;
+            fn line_to [
+                <Tgt: super::LineTarget<T, F, HasAng>>(self, target: Tgt, tol: Tol) -> Tgt::Out
+            ] {
+                <Tgt as super::LineTarget<T, F, HasAng>>::line_from(self, target, tol)
+            }
+            arms {
+                DirectedPlain(p0) => do_line_to(p0, target, tol),
+                DirectedIncoming(p0) => do_line_to(p0, target, tol),
             }
         }
     }
@@ -1317,53 +1348,22 @@ transition_table! {
         means "Carries the arriving leg straight on to a point on its line" closing ", or to the start to close the loop."
         bind (target) rows {
         row {
-            /// **The declared point-target continuation** (`directed point →
-            /// directed point`, and `→ closed loop` for [`Start`]): the same
-            /// leg the straight-continuation row emits, with its extent said
-            /// as an authored POINT instead of a length. The departure is the
-            /// directed point's own tangent — the RAY inherited bitwise, no
-            /// authored direction, no junction to classify — and the target
-            /// says where the leg stops.
+            /// **The declared point-target continuation**:
+            /// `.tangent().line_to(target)` in one call. The direction is
+            /// the point's own, declared and not read off the target,
+            /// which is checked to lie on the run's line
+            /// ([`PathError::ContinuationTargetOffRay`]). `line_to(p)` from
+            /// the point itself computes its direction and classifies it,
+            /// so a collinear target refuses there.
             ///
-            /// **The declaration is the verb.** `line_to(p)` computes a
-            /// direction toward `p` and classifies it, which is why a
-            /// collinear target refuses there: reading "this was meant to be
-            /// straight" off a direction that happened to land in band is the
-            /// value inference the ladder refuses. Here nothing is read off
-            /// the target's position: the leg is straight because the verb
-            /// says so, and the target is CHECKED against the ray it declared
-            /// — authored data verified against authored intent, the arc
-            /// verbs' consistency class. A target that misses refuses
-            /// [`PathError::ContinuationTargetOffRay`]; one behind the
-            /// departure is a non-positive leg, exactly as for `line(len)`.
+            /// `Start` ends a run that the tangent-arc close and the
+            /// rotation cannot: those two need a carrier to turn onto, and
+            /// an all-sides-subdivided outline has none. Closing still
+            /// wants a corner at the seam
+            /// ([`PathError::SeamTurnWithinTolerance`]).
             ///
-            /// The check is BANDED, as every check here is (ruled 2026-09-01):
-            /// coincident with the ray below ε_precision, definitely off it
-            /// above ε_input, escalating in between. It is the declaration
-            /// that makes the band legal — with the intent authored there is
-            /// no coincidence to read intent from.
-            ///
-            /// The minted vertex is the AUTHORED TARGET, not its projection
-            /// onto the ray (§4 item 3: every authored point lies on the final
-            /// path). For [`Start`] that is what closing MEANS — the loop
-            /// reaches its entry vertex exactly — and it is why the closer can
-            /// end a run the tangent-arc close and the rotation cannot: those
-            /// two need a carrier to turn onto, and an all-sides-subdivided
-            /// outline has none.
-            ///
-            /// Closing runs the SEAM check unchanged: the junction between
-            /// this leg and the entry's own departure is the loop's, and PQ4
-            /// still wants a corner there
-            /// ([`PathError::SeamTurnWithinTolerance`] when it is not one — a refusal
-            /// only a seam can produce). What the closer removes is the
-            /// DEPARTURE half of the old wall, which is the half a rotation
-            /// could never fix; that half is now an ordinary
-            /// [`PathError::JunctionTurnWithinTolerance`], the same refusal any other
-            /// departure gets.
-            ///
-            /// Carrier-blind, as the §2c axiom requires — off an ARC-carrier
-            /// point this authors a line tangent to that arc and constructs
-            /// the joint, exactly as the length form does.
+            /// Carrier-blind: off an arc this authors a line tangent to
+            /// that arc and constructs the joint, as `line(len)` does.
             on [T: Decide] PartialPath<T, HasPos<WithIncoming>, NoAng>;
             fn continue_to [<Tgt: super::ContinueTarget<T>>(
                 self,
@@ -1381,7 +1381,7 @@ transition_table! {
     #[doc = " record; the mode the author wrote is what is kept, because the VQ"]
     #[doc = " contracts rely on it."]
     verb ArcTo(ArcData<T>) = "arc_to"
-        means "Draws an arc leg whose shape its arc spec gives: by bulge, through-point or centre from a point, or by end point, sweep or arc length along a bound heading."
+        means "Draws an arc leg whose shape its arc spec gives: by bulge, through-point or centre, or along a bound heading by end point, sweep or arc length."
         bind (spec) rows {
         row {
             /// **§2c**: the SHARP arc leg from a point tip — one verb over the
@@ -1404,8 +1404,8 @@ transition_table! {
             /// item 3 forbids) or sits within ε_input of an endpoint
             /// ([`PathError::DegenerateArcCenter`]).
             on [T: Decide, F: Flavor] PartialPath<T, HasPos<F>, NoAng>;
-            fn arc_to [<S: super::family::PointLeg<T, F>>(self, spec: S, tol: Tol) -> S::Out] {
-                <S as super::family::PointLeg<T, F>>::leg_from(self, spec, tol)
+            fn arc_to [<S: super::family::ArcLeg<T, F, NoAng>>(self, spec: S, tol: Tol) -> S::Out] {
+                <S as super::family::ArcLeg<T, F, NoAng>>::leg_from(self, spec, tol)
             }
             arms {
                 PlainPoint(p0) specs [ARC_TO_POINT] => do_arc_to_point(p0, spec, TipState::PlainPoint, tol),
@@ -1413,21 +1413,23 @@ transition_table! {
             }
         }
         row {
-            /// **The arc leg along the bound heading** (PATHS-DESIGN §2
-            /// "Legs"), whose joint the director already read. `Sweep` and
-            /// `ArcLen`, the arc analogs of `line(len)`, author the shape
-            /// and derive the endpoint. `End { p }` authors the endpoint
-            /// and derives the shape: `p` is a point, [`Start`] to close,
-            /// or `Start.arrives_tangent()` to close with the seam's
-            /// tangency declared and checked.
+            /// **The arc leg from a bound heading** (PATHS-DESIGN §2
+            /// "Legs"). `Sweep`, `ArcLen` and `End` leave along it.
+            /// `Bulge`, `Via` and `Center` fix their own departure, which
+            /// must be the heading, as an angle over the arc's own arm (its
+            /// radius or its chord, the lesser), and after `.tangent()` or
+            /// `.cusp()` over no more than the arm of the leg before.
             ///
-            /// `End`'s target on the heading's line is no arc: ahead of
-            /// the tip the leg is the straight segment, and behind it or
-            /// at the tip it refuses [`PathError::DegenerateArcChord`].
+            /// Refusals, beside the point row's: a departure off the
+            /// heading ([`PathError::DepartureOffDirection`]) or in its
+            /// reverse ([`PathError::JunctionCusp`]), a tip on a fillet's
+            /// bound arrival ([`PathError::ArcLegOnBoundArrival`]), and an
+            /// `End` whose target is on the heading's line behind the tip
+            /// or at it ([`PathError::DegenerateArcChord`]; ahead, the leg
+            /// is the straight segment).
             on [T: ArcCarrierScalar, F: Flavor] PartialPath<T, HasPos<F>, HasAng>;
-            fn arc_to [<S: super::family::DirectedLeg<T, F>>(mut self, spec: S, tol: Tol) -> S::Out] {
-                self.core.record(Step::ArcTo(super::family::DirectedLeg::to_wire(&spec)));
-                <S as super::family::DirectedLeg<T, F>>::leg_from(self, spec, tol)
+            fn arc_to [<S: super::family::ArcLeg<T, F, HasAng>>(self, spec: S, tol: Tol) -> S::Out] {
+                <S as super::family::ArcLeg<T, F, HasAng>>::leg_from(self, spec, tol)
             }
             arms {
                 DirectedPlain(p0) specs [ARC_TO_DIRECTED] => do_arc_to_directed(p0, spec, TipState::DirectedPlain, tol),
@@ -3054,19 +3056,29 @@ type Applying<T> = Result<Applied<T>, ReplayErrorKind<T>>;
 // The flavor-generic target dispatchers. Each branch names exactly ONE
 // binder — the one well-typed at that (state, verb, target/mode).
 
-fn do_line_to<T: Decide, F: Flavor>(
-    p: PartialPath<T, HasPos<F>, NoAng>,
+fn do_line_to<T: Decide, F: Flavor, A>(
+    p: PartialPath<T, HasPos<F>, A>,
     t: Target<T>,
     tol: Tol,
-) -> Applying<T> {
+) -> Applying<T>
+where
+    PartialPath<T, HasPos<F>, A>: super::sealed::StraightLeg<T>,
+{
+    use super::LineTarget;
     match t {
-        Target::Point(q) => Ok(Applied::Tip(DynTip::DirectedPoint(p.line_to(q, tol)?))),
-        Target::Start => Ok(Applied::Closed(p.line_to(Start, tol)?)),
+        Target::Point(q) => Ok(Applied::Tip(DynTip::DirectedPoint(LineTarget::line_from(
+            p, q, tol,
+        )?))),
+        Target::Start => Ok(Applied::Closed(LineTarget::line_from(p, Start, tol)?)),
         // Every closer takes it: the token declares the seam's JOINT,
         // not the shape of the leg reaching it (Ev, in-chat,
         // 2026-09-02), so a straight leg declares a tangent seam joint
         // exactly as a closing arc does.
-        Target::StartArriving => Ok(Applied::Closed(p.line_to(Start.arrives_tangent(), tol)?)),
+        Target::StartArriving => Ok(Applied::Closed(LineTarget::line_from(
+            p,
+            Start.arrives_tangent(),
+            tol,
+        )?)),
     }
 }
 
@@ -3234,7 +3246,78 @@ macro_rules! spec_dispatch {
 // `Via` leaves it to the director, which the token SUPPLIES, so that
 // close completes at the verb.
 
-spec_dispatch! {
+/// **An `arc_to` dispatcher**: a [`spec_dispatch!`] whose arms are its
+/// tip's `own`, then the self-aiming modes at every target form, which each
+/// tip admits. `$p` and `$tol` are the names its signature gives the path
+/// and the tolerance.
+macro_rules! arc_leg_dispatch {
+    (
+        $(#[doc = $doc:literal])*
+        forms $forms:ident;
+        fn $name:ident [ $($sig:tt)* ]
+        ($p:ident, $spec:ident, $state:ident, $tol:ident)
+        own { $($own:tt)* }
+        refuse { $($refuse:tt)* }
+    ) => {
+        spec_dispatch! {
+            $(#[doc = $doc])*
+            forms $forms;
+            fn $name [ $($sig)* ]
+            match $spec refuse ReplayErrorKind::Transition {
+                state: $state,
+                verb: Some(Verb::ArcTo),
+            };
+            admit {
+                $($own)*
+                Bulge { b } @ Point(q) => Ok(Applied::Tip(DynTip::DirectedPoint(
+                    $p.arc_to(Bulge { p: q, b }, $tol)?,
+                ))),
+                Bulge { b } @ Start => Ok(Applied::Closed($p.arc_to(Bulge { p: Start, b }, $tol)?)),
+                // The sharp arc seam with its tangent joint declared.
+                Bulge { b } @ StartArriving => Ok(Applied::Closed($p.arc_to(
+                    Bulge {
+                        p: Start.arrives_tangent(),
+                        b,
+                    },
+                    $tol,
+                )?)),
+                Via { q } @ Point(t) => Ok(Applied::Tip(DynTip::DirectedPoint(
+                    $p.arc_to(Via { q, p: t }, $tol)?,
+                ))),
+                Via { q } @ Start => Ok(Applied::Closed($p.arc_to(Via { q, p: Start }, $tol)?)),
+                Via { q } @ StartArriving => Ok(Applied::Closed($p.arc_to(
+                    Via {
+                        q,
+                        p: Start.arrives_tangent(),
+                    },
+                    $tol,
+                )?)),
+                Center { c, winding } @ Point(t) => Ok(Applied::Tip(DynTip::DirectedPoint(
+                    $p.arc_to(Center { c, winding, p: t }, $tol)?,
+                ))),
+                Center { c, winding } @ Start => Ok(Applied::Closed($p.arc_to(
+                    Center {
+                        c,
+                        winding,
+                        p: Start,
+                    },
+                    $tol,
+                )?)),
+                Center { c, winding } @ StartArriving => Ok(Applied::Closed($p.arc_to(
+                    Center {
+                        c,
+                        winding,
+                        p: Start.arrives_tangent(),
+                    },
+                    $tol,
+                )?)),
+            }
+            refuse { $($refuse)* }
+        }
+    };
+}
+
+arc_leg_dispatch! {
     /// The sharp arc leg from a Point tip: the self-aiming modes.
     forms ARC_TO_POINT;
     fn do_arc_to_point [<T: ArcCarrierScalar, F: Flavor>(
@@ -3243,57 +3326,15 @@ spec_dispatch! {
         state: TipState,
         tol: Tol,
     ) -> Applying<T>]
-    match spec refuse ReplayErrorKind::Transition { state, verb: Some(Verb::ArcTo) };
-    admit {
-        Bulge { b } @ Point(q) => Ok(Applied::Tip(DynTip::DirectedPoint(
-            p.arc_to(Bulge { p: q, b }, tol)?,
-        ))),
-        Bulge { b } @ Start => Ok(Applied::Closed(p.arc_to(Bulge { p: Start, b }, tol)?)),
-        // The sharp arc seam with its tangent joint declared.
-        Bulge { b } @ StartArriving => Ok(Applied::Closed(p.arc_to(
-            Bulge {
-                p: Start.arrives_tangent(),
-                b,
-            },
-            tol,
-        )?)),
-        Via { q } @ Point(t) => Ok(Applied::Tip(DynTip::DirectedPoint(
-            p.arc_to(Via { q, p: t }, tol)?,
-        ))),
-        Via { q } @ Start => Ok(Applied::Closed(p.arc_to(Via { q, p: Start }, tol)?)),
-        Via { q } @ StartArriving => Ok(Applied::Closed(p.arc_to(
-            Via {
-                q,
-                p: Start.arrives_tangent(),
-            },
-            tol,
-        )?)),
-        Center { c, winding } @ Point(t) => Ok(Applied::Tip(DynTip::DirectedPoint(
-            p.arc_to(Center { c, winding, p: t }, tol)?,
-        ))),
-        Center { c, winding } @ Start => Ok(Applied::Closed(p.arc_to(
-            Center {
-                c,
-                winding,
-                p: Start,
-            },
-            tol,
-        )?)),
-        Center { c, winding } @ StartArriving => Ok(Applied::Closed(p.arc_to(
-            Center {
-                c,
-                winding,
-                p: Start.arrives_tangent(),
-            },
-            tol,
-        )?)),
-    }
+    (p, spec, state, tol)
+    own {}
     refuse { Radius, Sweep, ArcLen, End }
 }
 
-spec_dispatch! {
+arc_leg_dispatch! {
     /// The arc leg from a Directed tip: the modes that leave along the
-    /// bound heading.
+    /// bound heading, and the self-aiming modes, whose departure is
+    /// checked against it.
     forms ARC_TO_DIRECTED;
     fn do_arc_to_directed [<T: ArcCarrierScalar, F: Flavor>(
         p: PartialPath<T, HasPos<F>, HasAng>,
@@ -3301,8 +3342,8 @@ spec_dispatch! {
         state: TipState,
         tol: Tol,
     ) -> Applying<T>]
-    match spec refuse ReplayErrorKind::Transition { state, verb: Some(Verb::ArcTo) };
-    admit {
+    (p, spec, state, tol)
+    own {
         Sweep { r, side, angle } => Ok(Applied::Tip(DynTip::DirectedPoint(
             p.arc_to(super::Sweep { r, side, angle }, tol)?,
         ))),
@@ -3317,7 +3358,7 @@ spec_dispatch! {
             p.arc_to(super::End { p: Start.arrives_tangent() }, tol)?,
         )),
     }
-    refuse { Radius, Bulge, Via, Center }
+    refuse { Radius }
 }
 
 /// **A row that lowers through another verb's kernel records its own

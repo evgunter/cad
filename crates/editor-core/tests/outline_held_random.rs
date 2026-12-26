@@ -859,6 +859,36 @@ fn each_state_is_said_of_a_written_outline() {
         to(0.0, 2.0),
         home(),
     ];
+    // A quarter of a unit circle in a mode that fixes its own departure,
+    // from a direction bound along it, or off it.
+    let quarter = |heading, spec| {
+        vec![
+            at(0.0, 0.0),
+            written(Step::Angle(heading)),
+            written(Step::ArcTo(spec)),
+            to(0.0, 1.0),
+            home(),
+        ]
+    };
+    let target = Target::Point(Point2::new(1.0, 1.0));
+    let half = core::f64::consts::FRAC_1_SQRT_2;
+    let modes = [
+        ArcData::Bulge {
+            target,
+            b: core::f64::consts::FRAC_PI_8.tan(),
+        },
+        ArcData::Via {
+            q: Point2::new(half, 1.0 - half),
+            target,
+        },
+        ArcData::Center {
+            c: Point2::new(0.0, 1.0),
+            winding: ArcSweep::Ccw,
+            target,
+        },
+    ];
+    let along = modes.map(|spec| (State::Drawn, shape, quarter(0.0, spec)));
+    let off = modes.map(|spec| (State::Geometry, shape, quarter(0.5, spec)));
     let base = base();
     for (state, shape, steps) in [
         (State::Drawn, shape, square()),
@@ -872,7 +902,11 @@ fn each_state_is_said_of_a_written_outline() {
         (State::Geometry, shape, vec![at(0.0, 0.0), to(0.0, 0.0)]),
         (State::Beside, crossing, open()),
         (State::FromThePen, shape, vec![at(0.0, 0.0), from_the_pen]),
-    ] {
+    ]
+    .into_iter()
+    .chain(along)
+    .chain(off)
+    {
         let chains = vec![steps];
         let (doc, outline) = insert(base.doc.clone(), base.node(shape, &chains));
         let said = holds(&doc, (outline, None), (shape, &chains), true);
