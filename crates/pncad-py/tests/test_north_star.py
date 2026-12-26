@@ -44,6 +44,7 @@ from pncad import (
     LoftMatch,
     Node,
     Open,
+    VarDecl,
     VarName,
     Pose2Def,
     PoseDef,
@@ -444,6 +445,96 @@ class TestHeatsinkFins(unittest.TestCase):
         self.assertEqual(len(ev.value(row).bodies()), 5)
         self.assertEqual(ev.value(fins).kind, "boolean")
         self.assertEqual(len(ev.value(fins).bodies()), 1)
+
+
+class TestSoapdish(unittest.TestCase):
+    """Tour scene `soapdish` (demos/tour/src/soapdish.rs), a slotted
+    plate with a grid of pegs.
+
+    The pegs are the scene's own grid, over the same two counts. The
+    slots are written out one by one, at numbers worked out here, where
+    the scene repeats one loop inside the profile: Python has no door
+    for that
+    (`work/pydoor/python-writes-each-k-around-a-loop-or-a-run.md`). So
+    the slots do not follow an edit to `slots`, as the scene's do, and
+    each pair of counts is a document of its own."""
+
+    LENGTH, WIDTH, THICKNESS = 110.0, 75.0, 4.0
+    SLOT, RIM = 5.0, 8.0
+    PEG, PEG_HEIGHT = 5.0, 6.0
+
+    def slot(self, x):
+        """One slot about the line at `x`, a tangent half-circle at each
+        end."""
+        left, right = (x - self.SLOT / 2) * mm, (x + self.SLOT / 2) * mm
+        low = (self.RIM + self.SLOT / 2) * mm
+        high = (self.WIDTH - self.RIM - self.SLOT / 2) * mm
+        return (
+            Open.at((right, low))
+            .line_to((right, high))
+            .tangent()
+            .arc_to(End((left, high)))
+            .tangent()
+            .line_to((left, low))
+            .tangent()
+            .arc_to(End(Start.arrives_tangent()))
+        )
+
+    def build(self, slots, rows):
+        doc = Doc()
+        doc.apply(DocEdit.declare_var(VarName("slots"), FreeVar.count(slots)))
+        doc.apply(DocEdit.declare_var(VarName("rows"), FreeVar.count(rows)))
+        doc.apply(
+            DocEdit.declare_var(
+                VarName("pitch"),
+                VarDecl.defined(
+                    doc.parse_formula(f"{self.LENGTH + self.SLOT} mm / scalar(slots + 1)")
+                ),
+            )
+        )
+        pitch = (self.LENGTH + self.SLOT) / (slots + 1)
+        outline = rectangle(
+            (self.LENGTH / 2 * mm, self.WIDTH / 2 * mm), self.LENGTH * mm, self.WIDTH * mm
+        )
+        sketch = doc.insert(
+            Node.profile([outline, *(self.slot(pitch * (k + 1) - self.SLOT / 2) for k in range(slots))])
+        )
+        plate = doc.insert(Node.extrude(sketch, -self.THICKNESS * mm))
+
+        row_pitch = doc.parse_formula(f"{self.WIDTH} mm / scalar(rows)")
+        centre = (
+            doc.parse_formula(f"(pitch - {self.SLOT} mm) / 2"),
+            doc.parse_formula(f"{self.WIDTH} mm / scalar(rows) / 2"),
+        )
+        foot = doc.insert(Node.profile(circle(centre, self.PEG / 2 * mm)))
+        peg = doc.insert(Node.extrude(foot, self.PEG_HEIGHT * mm))
+        pegs = doc.grid(
+            (doc.parse_formula("slots + 1"), "x", doc.parse_formula("pitch")),
+            (doc.parse_formula("rows"), "y", row_pitch),
+            peg,
+            doc.space(plate),
+        )
+        return doc, doc.insert(Node.union([plate, pegs.less()]))
+
+    def test_the_dish_is_the_scenes_closed_form_in_its_two_counts(self):
+        def disc(d):
+            return math.pi * d**2 / 4
+
+        cut = self.SLOT * (self.WIDTH - 2 * self.RIM - self.SLOT) + disc(self.SLOT)
+        # The scene's own counts, and a cheaper pair that moves both.
+        for slots, rows in ((4, 2), (2, 3)):
+            with self.subTest(slots=slots, rows=rows):
+                doc, dish = self.build(slots, rows)
+                pegs = (slots + 1) * rows
+                want = (
+                    self.THICKNESS * (self.LENGTH * self.WIDTH - slots * cut)
+                    + pegs * self.PEG_HEIGHT * disc(self.PEG)
+                ) * 1e-9
+                ev = evaluate(doc)
+                body = ev.value(dish).body()
+                body.validate()
+                self.assertAlmostEqual(pinned(body).volume / want, 1.0, delta=1e-9)
+                self.assertEqual(len(ev.all_faces(dish)), 6 + 4 * slots + 3 * pegs)
 
 
 class TestPlateParam(unittest.TestCase):

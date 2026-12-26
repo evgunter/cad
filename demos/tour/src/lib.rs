@@ -81,6 +81,7 @@ mod rocker;
 pub mod scalar;
 pub mod skinned;
 pub mod snowman;
+pub mod soapdish;
 pub mod teapot;
 #[cfg(feature = "budget")]
 mod tessbudget;
@@ -1057,6 +1058,14 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
 
     println!("\n-- the bearing plate (a STEP part imported, measured, drilled and fitted) --");
     visit(&bearingplate::stop(tol));
+
+    println!(
+        "\n-- the soap dish (a loop repeated inside a profile, and a grid of bodies, on two \
+         counts) --"
+    );
+    for stop in soapdish::stops(tol) {
+        visit(&stop);
+    }
 }
 
 /// The two certified cells: the plate's tolerance study (M10-6 §6) and

@@ -152,6 +152,20 @@ mod tests {
                       is unioned into the half before the bore",
             },
             Shape {
+                name: "soapdish",
+                doc: demo_tour::soapdish::gallery_document(tol),
+                placements: 1,
+                at_rest: 0,
+                // The plate's six, four walls to each of four slots, and
+                // to each of ten pegs its top and its wall's two halves.
+                product: Some(Product {
+                    solids: 1,
+                    faces: 6 + 4 * 4 + 10 * 3,
+                }),
+                why: "one placement, the plate and its grid of pegs in one union, at the \
+                      scene's first counts",
+            },
+            Shape {
                 name: "plate",
                 doc: demo_tour::plate::gallery_document(tol),
                 placements: 1,
