@@ -32,6 +32,14 @@ fn mul(a: &Turn, b: &Turn) -> Turn {
 }
 const ID: Turn = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
+/// `p`, the same solid, drawn turned by `a` in its own profile's plane.
+fn redrawn(p: &Prism, a: f64) -> Prism {
+    let (c, s) = (a.cos(), a.sin());
+    let u: V3 = core::array::from_fn(|i| c * p.u[i] + s * p.v[i]);
+    let v: V3 = core::array::from_fn(|i| c * p.v[i] - s * p.u[i]);
+    Prism { at: p.at, u, v, poly: p.poly.iter().map(|&(x, y)| (c * x + s * y, c * y - s * x)).collect(), h: p.h }
+}
+
 fn bx(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Prism {
     Prism { at: [0.0, 0.0, z.0], u: [1.0, 0.0, 0.0], v: [0.0, 1.0, 0.0],
         poly: vec![(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)], h: z.1 - z.0 }
@@ -133,12 +141,13 @@ fn scene(out: &mut impl Write, label: &str, op: Op, parts: &[Prism], pose: &Turn
             other => { let s: String = format!("{other:?}").chars().take(60).collect();
                 writeln!(out, "{label}\t{op:?}\t{o}\tOTHER\t{s}").unwrap(); continue }
         };
-        // Back in the scene's own pose, so that a turned scene reads as the straight one.
-        let back: Turn = core::array::from_fn(|i| core::array::from_fn(|j| pose[j][i]));
+        // A result stands in its first member's own frame; read it in the scene's.
+        let f = &parts[order[0]];
+        let w = [f.u[1] * f.v[2] - f.u[2] * f.v[1], f.u[2] * f.v[0] - f.u[0] * f.v[2], f.u[0] * f.v[1] - f.u[1] * f.v[0]];
         let at = |v| {
             let p = topo::readback::vertex_point(&body, v).expect("live");
-            let c = turn(&back, [p.x, p.y, p.z]).map(|c| (c * 1e5).round() / 1e5 + 0.0);
-            format!("{c:?}")
+            let c: V3 = core::array::from_fn(|i| f.at[i] + f.u[i] * p.x + f.v[i] * p.y + w[i] * p.z);
+            format!("{:?}", c.map(|c| (c * 1e5).round() / 1e5 + 0.0))
         };
         let tag = n.to_string();
         let mut lines = Vec::new();
@@ -268,6 +277,9 @@ fn dump() {
     for (i, (label, op, parts)) in all.iter().enumerate() {
         if i as u64 % of != part { continue; }
         scene(&mut out, label, *op, parts, &ID);
-        if !label.starts_with("four") { scene(&mut out, &format!("turned {label}"), *op, parts, &tilt); }
+        if !label.starts_with("four") { {
+            let parts: Vec<Prism> = parts.iter().map(|p| redrawn(p, 0.7)).collect();
+            scene(&mut out, &format!("turned {label}"), *op, &parts, &tilt);
+        } }
     }
 }
