@@ -389,7 +389,7 @@ fn two_edges_a_little_past_each_other_are_no_corner() {
 /// and within the zero of it, over a box of its end. Along itself it is past
 /// the escalation at some members, and along the other at none, so the length
 /// says no run. The overlap's two ends, further apart than one meeting may hold,
-/// do not let it. Red where they are not asked.
+/// do not let it. Red where an end left undecided is passed over.
 #[test]
 fn a_tilted_spans_two_lengths_part_no_box_from_its_members() {
     for band in bands() {

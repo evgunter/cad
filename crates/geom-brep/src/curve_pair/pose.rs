@@ -2502,9 +2502,9 @@ impl<T: Decide> Laid<T> {
     /// **Of two lines that tilt, one length is the longer**, by up to 0.07 of
     /// the zero over an overlap of the escalation, and a member can run by the
     /// longer where the shorter is short of it. No box says "no run" there: that
-    /// stands only where one meeting holds both ends of the overlap at every
-    /// member ([`super::one_meeting_holds_one_end`], and `stretches` where two
-    /// do), and neither length is more than those ends' distance.
+    /// stands only where no end is left undecided and one meeting holds the
+    /// overlap's two ends at every member (`Found::finish`), and neither length
+    /// is more than their distance.
     fn length(&self) -> Length<T> {
         let turned = self.turned();
         let [(x, m), (y, n)] = [(self.at, self.noise), (turned.at, turned.noise)]
