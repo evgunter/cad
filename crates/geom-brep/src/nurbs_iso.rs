@@ -874,4 +874,23 @@ mod tests {
             assert!(v1.eval(t).distance(s.eval(t, 1.0)) < 1e-15);
         }
     }
+
+    /// **Each end of a closed chart is read as itself.** The two boundary
+    /// rows of a net closed along the axis are one curve, so neither shows
+    /// the other apart; a parameter at the last end is at that end.
+    #[test]
+    fn each_end_of_a_closed_chart_is_its_own_row() {
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+        let kv = KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+        let control = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (0.0, 0.0)]
+            .into_iter()
+            .flat_map(|(x, y)| [0.0, 1.0].map(|z| Point3::new(x, y, z)))
+            .collect();
+        let net = NurbsSurface::new(ku, kv, control, vec![1.0; 8]).unwrap();
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        for u in [0.0, 1.0] {
+            let got = iso_boundary_row(&net, ChartAxis::U, u, band).map(|(_, end)| end);
+            assert!(matches!(got, Ok(end) if end == u), "u = {u}: {got:?}");
+        }
+    }
 }

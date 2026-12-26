@@ -493,6 +493,9 @@ mod net_period_rows;
 #[cfg(test)]
 mod collapsed_side_rows;
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod joint_past_a_seam_rows;
+#[cfg(test)]
 mod singular_set_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
