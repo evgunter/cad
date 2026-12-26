@@ -38,7 +38,7 @@ reader that skips the question does not compile.
 | the cover across a vertex two edges share (`joints`) | every value: the one edge runs up to the vertex, the other on from it |
 | a side run on past a corner (`run_on`) | every value: what is past the vertex is past the other line |
 | a side left open (`sides_are_the_faces`) | every value beside the line; a `ThinLine` inside its enclosure |
-| an empty cell's touch (`vacuous`) | every value past the cell, or a `ThinLine` |
+| an empty cell's touch (`vacuous`) | every value past the cell, or a `ThinLine`; the cell's side is taken a few ulps out (*Not yet*, below) |
 | a cell off the extent (`sheets`) | every value of the extent's ends |
 
 `joints` and `run_on` also take two readings of one vertex for one place, by
@@ -229,45 +229,40 @@ its crown, which main refuses with the same words.
 
 ### What ran, and on which head
 
-Main is merged once, at `8199263fc2`, as `c966ed57cd`.
+Main is merged at `e75c82f958` (and before that at `8199263fc2`, main below).
 
-On `c966ed57cd`:
+On `bcc8ae5d8b`, the last head that changes code:
 
 - Fast sets of `geom-core`, `topo`, `sweep` and `editor-core`, default ε:
-  15,821 of 15,821.
+  15,987 of 15,987.
 - The unit's rows (`presentation_rows`, the reflex-corner bodies, the cone
   top, the node bodies) at the default ε, 1e-6 and the least ε
-  (`1.37e-12`): 708 of 708 at each.
-
-On `170f904094`, which rewords one doc and one closure:
-
-- Clippy with `-D warnings`: the four crates with all targets and features,
-  and each `--lib` with default features. Format, `work.py lint`,
-  `check-gate-features.py --members`, and the 85 gates with `GATE_BASE` at
-  that main.
-
-On `e3fd64ad0a`, which changes one doc link and three findings' text; the
-head after it changes this file and one comment:
-
-- `rustdoc` on `topo`, `geom-core` and `sweep` with the doc gate's lints.
+  (`1.37e-12`): 711 of 711 at each.
 - The slow rows of `clearance`, `injective` and
   `self_intersection_proves_injectivity`, default ε: 245 of 245. At the
-  least ε: 233 of 245. The 12 that fail there fail on that main too, which
-  fails 13. The thirteenth is the cone top's row, whose pin of a refusal is
-  gone here.
+  least ε: 232 of 245. The 13 that fail there fail on that main too, with the
+  same messages. Main fails 14: the fourteenth is the cone top's row, whose
+  pin of a refusal is gone here.
 - The two soundness rows, random rods through a tube and every poked
-  crown: both pass at the default ε and at the least. The rods take an
-  hour and forty minutes at the least; main's nightly stops them at its
-  thirty at 1e-12.
+  crown, default ε: both pass.
+- Clippy with `-D warnings`: the four crates with all targets and features,
+  and each `--lib` with default features. `rustdoc` on `topo`, `geom-core` and
+  `sweep` with the doc gate's lints. Format, `work.py lint`,
+  `check-gate-features.py --members`, and the 85 gates.
+
+On `e3fd64ad0a`, before the claims took their types, and not again since:
+
+- The two soundness rows at the least ε: both pass. The rods take an hour and
+  forty minutes there; main's nightly stops them at its thirty at 1e-12.
 - The rods tangent to a cone's side, default ε: 10 of 11.
   `a_rod_crossing_near_the_cones_base_rim_refuses_in_every_order` fails, and
-  fails on that main with the same words and the same margin
+  fails on main with the same words and the same margin
   (`work/green/main-red-the-rod-by-a-cones-base-rim-refuses-at-a-minted-edges-start.md`).
-  At the least ε 10 pass, and the last,
-  `a_rod_turned_in_the_tangent_plane_builds_in_every_order`, was stopped
-  after an hour with no answer.
+  At the least ε all 11 pass, with
+  `a_rod_turned_in_the_tangent_plane_builds_in_every_order` run apart: 4,346 s
+  here and 4,340 s on main.
 
-The changes behind the table above were each made alone before this merge,
-on the code of `da6407780e`: 31 changes, every one red, with 5,061 of 5,061
-fast `topo` rows green without them. The merge left the text of those
-readers as it was. The depth budget's functions took main's names.
+The changes behind the table above were each made alone on `bcc8ae5d8b`: 49
+changes against the fast `topo` lib rows, which are 5,923 of 5,923 green
+without them. 48 are red. The other is the edge covering only to its near
+bound, which loses the bodies named under the table.
