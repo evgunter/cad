@@ -6098,22 +6098,22 @@ pub(crate) struct WalledOff {
 /// lies on the loop's left, so it holds `outer` exactly when the island
 /// winds clockwise, `outer` on its left.
 ///
-/// Every path arrives at the middle of the chord, off every vertex of the
+/// The paths arrive at the middle of the chord first, off every vertex of the
 /// loop, and one that meets the loop's rest in band says nothing: another
-/// reference's is read, and where none decides the join refuses.
+/// reference's is read. Where none decides, the points of the loop's other
+/// edges are arrived at in turn ([`IslandReading::of_each_edge`]), and where
+/// none of those decides the join refuses.
 ///
-/// No path here takes a detour. A loop of one vertex on a sphere needs
-/// none while its faces keep their reference sets (the split, which is
-/// where loops of several come from, refuses a sphere in its reduction).
-/// A path from a reference reads in band where
-/// it runs through the loop's vertex: on a sphere, where the reference
-/// lies on the great circle through the vertex and the loop's midpoint,
-/// that is, on the plane through the centre, the vertex and the midpoint.
-/// A ball face's references are its two poles and its two seam midpoints,
-/// and a one-face zone's lie in its seam meridian's plane: all in one
-/// plane through the centre, which the loop's plane meets in one line, so
-/// at most two references are on it and another decides. A face whose
-/// references all lie on one line through the centre would break this.
+/// No path here takes a detour. A path from a reference reads in band where
+/// it runs through a vertex of the loop, or along its edge: on a sphere,
+/// where the reference lies on the great circle through the vertex and the
+/// point arrived at. A ball face's references are its two poles and its two
+/// seam midpoints, and a one-face zone's lie in its seam meridian's plane: all
+/// in one plane through the centre. A loop of one vertex has its plane meet
+/// that one in one line, so at most two references are on it and another
+/// decides. A chord that lies in that plane itself, a cut along the meridian
+/// opposite the seam, is reached by no reference but along itself, and an edge
+/// off the plane decides.
 ///
 /// # Errors
 ///
@@ -6131,7 +6131,6 @@ pub(crate) fn loop_holds_outer<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<bool, JoinError> {
     let face = walled.face;
     let invariant = |what| JoinError::SectionInvariant { face: oldf, what };
-    let escalated = |diag| JoinError::Escalated { face: oldf, diag };
     let surface = body
         .face(oldf)
         .ok_or_else(|| corrupt_face(oldf))?
@@ -6154,11 +6153,25 @@ pub(crate) fn loop_holds_outer<T: Decide + crate::props::AtRestPolicy>(
         LoopSide::Paths(_) => {}
     }
     let references = loop_references(body, outer, &[])?;
-    let island = IslandReading::of_closed_loop(body, walled, band)?.map_err(escalated)?;
-    match island
-        .read_paths_from(references, face, band, |path| island.read(path, band))?
-        .map_err(escalated)?
-    {
+    let chord = IslandReading::of_closed_loop(body, walled, band)?;
+    let edges = IslandReading::of_each_edge(body, face, band)?;
+    let side = climb_paths([chord].into_iter().chain(edges), |island| {
+        let read = island.map_or_else(
+            |diag| Ok(Err(diag)),
+            |island| {
+                let read = |path| island.read(path, band);
+                island.read_paths_from(references.clone(), face, band, read)
+            },
+        );
+        match read {
+            Ok(read) => Rung::of_option(
+                read.map(|side| side.map(Ok)).map_err(PathRefusal::Band),
+                PathRefusal::rung,
+            ),
+            Err(fault) => Rung::Aborts(Err(fault)),
+        }
+    });
+    match side.map_err(|refusal| refusal.at(oldf))?.transpose()? {
         Some(sign) => Ok(sign == Sign::Negative),
         None => Err(invariant(
             "no point of a face's outer loop reads which side of a closed loop in it the loop \
@@ -6736,6 +6749,45 @@ impl ChordJoiner {
             }
         }
         Ok(())
+    }
+
+    /// **The face a cut that is no section's chord made of `oldf`, with the
+    /// rings it holds**: the cut's `mef` minted `edge` and `newf`. Where it
+    /// parted the outer loop, `newf` is that face, and each ring of the two is
+    /// homed ([`Self::rehome_rings`]). Where it parted a ring, `newf` may be
+    /// the region about the outer loop, and the face is the other piece
+    /// ([`Self::place_piece`]). No join follows to place a ring that the
+    /// division leaves waiting, so one refuses.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::rehome_rings`]', [`Self::place_piece`]'s and [`Self::finish`]'s.
+    pub(crate) fn home_after_cut<T: Decide + crate::props::AtRestPolicy>(
+        body: &mut Body<T>,
+        oldf: FaceKey,
+        (newf, edge): (FaceKey, EdgeKey),
+        band: Band,
+        tol: Tol,
+    ) -> Result<FaceKey, JoinError> {
+        let kept = body
+            .get_edge(edge)
+            .ok_or_else(|| corrupt_edge(edge))?
+            .he_plus;
+        let (remainder, _) = he_loop(body, kept)?;
+        let outer = body.get_face(oldf).ok_or_else(|| corrupt_face(oldf))?.outer;
+        let mut joiner = Self::new(band);
+        if remainder == outer {
+            joiner.rehome_rings(body, oldf, newf, remainder, tol)?;
+        } else {
+            let piece = WalledOff {
+                face: newf,
+                chord: edge,
+            };
+            joiner.place_piece(body, oldf, piece, edge, tol)?;
+        }
+        joiner.finish(body)?;
+        let promoted = joiner.fragments.rows().last().map(|&(face, _)| face);
+        Ok(promoted.unwrap_or(newf))
     }
 
     /// `cut` (module docs): retire a fully-joined null edge. The

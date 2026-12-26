@@ -2,8 +2,9 @@
 id: a-sphere-cut-ins-meridian-mef-leaves-the-faces-rings-in-the-old-lune
 kind: issue
 title: A one-band sphere's cut-in mef re-homes none of the face's rings, so a ring lying in the new lune stays on the old one
-status: open
+status: closed
 opened: 2026-12-15
+closed: 2026-12-26
 priority: P1
 cost: M
 design: true
@@ -64,3 +65,22 @@ It reads the new face's own boundary now and asks for no point outside it, so
 the shared seam no longer leaves it without a reading: asked of the new lune
 after the mef, it can place each ring. Not tried on the die; the move itself is
 still owed here.
+
+## Done
+
+Each ring goes to its piece right after the cut's `mef`, through
+`ChordJoiner::home_after_cut`. The design question was which reading places the
+ring, and `path_ring_side` answers it, so no clause is added. Where both ends of
+the cut are on one ring, a hole that runs round the circle, the new face is the
+piece that the ring's half closes off, by the rule a section's join follows
+(`ChordJoiner::place_piece`). `loop_holds_outer` then reads the side at the loop's
+other edges where the cut lies in the seam's own plane.
+
+- The die row builds, and its pin is off.
+- Rows: `sweep`'s `a_flat_on_a_ball_leaves_its_holes_alone` and
+  `a_wedge_with_a_far_face_leaves_a_balls_hole_alone`, both red with the homing
+  a no-op; `a_hole_touching_the_cut_of_a_ball_refuses`; and `topo`'s
+  `a_ring_on_the_line_of_a_cut_refuses`, for a ring that no reading places.
+- No other cut wants it: of the `mef`s that divide a face with rings, the
+  joiner's and `boolean::fate`'s home their rings already, and the cut-ins are
+  made on spheres alone.

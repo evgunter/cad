@@ -9232,6 +9232,11 @@ fn meridian_plane<T: Real>(
 /// earlier cut's meridian takes no cut of its own, the crossing layer
 /// meeting it there as it meets a seam.
 ///
+/// Each cut's two pieces keep the face's holes, each in the piece it lies in,
+/// and a cut from a hole to itself, about the circle, makes the piece it walls
+/// off the new face ([`crate::chord_join::ChordJoiner::home_after_cut`]). A
+/// hole read on neither side refuses typed, and one read in band escalates.
+///
 /// Returns what the cuts made in each operand, A's then B's.
 fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
     a: &mut Body<T>,
@@ -9920,9 +9925,23 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             crate::euler::FaceSurface::Inherit,
             tol,
         )?;
-        pieces.push((cut.operand, cut.face, created.face));
+        // Each ring goes to the piece that holds it, read off the new piece's
+        // boundary: the meridian met none of them between its ends.
+        let made_face = (created.face, created.edge);
+        let piece =
+            crate::chord_join::ChordJoiner::home_after_cut(body, face, made_face, band, tol)
+                .map_err(|unplaced| match unplaced {
+                    crate::chord_join::JoinError::Escalated { diag, .. } => esc(diag),
+                    crate::chord_join::JoinError::SectionInvariant { what, .. } => corrupt(what),
+                    crate::chord_join::JoinError::RingHomingAmbiguous { .. }
+                    | crate::chord_join::JoinError::DegeneratePath { .. } => {
+                        refuse("a hole of the sphere face is read on neither side of the cut")
+                    }
+                    _ => corrupt("cut-in: a sphere face's holes do not go to the cut's pieces"),
+                })?;
+        pieces.push((cut.operand, cut.face, piece));
         let side = &mut made[cut.operand.index()];
-        side.divisions.push((created.face, face));
+        side.divisions.push((piece, face));
         side.edges.push(created.edge);
         side.arc_splits.extend(arc_splits);
         side.surfaces.push(sphere);
