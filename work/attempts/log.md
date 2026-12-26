@@ -782,3 +782,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 11234 is mended and read** (1c8053b5c9), and merges on a green run. Each fault its body names is planted again at the three ε, and red.
 - **PR 11018 is frozen at c10eb8b77f** with PR 11280 in it, and out for its second full review. Of 240,000 whole points about 15 bodies none goes from an answer to a refusal, and it cures `curved_edges::passes`' wrong certificate.
 - `sweep`'s boxed disc row is red on main: at ±1e-2 two aims read the true side, where the row pins that none reads. The curved-edge lane has it.
+
+2026-12-26, 05:09Z
+
+- **PR 10991's lasting names: the second reviewer's MAJOR is cured by their own draws.** 0 of 4,006 pairs named wrongly at the three ε, where main has 193 of 954 on the seeds run on both. Approved with fixes: one paragraph of the body, and an arc's ends read before its square. I read that delta and merge, which closes the program's P0 row.
