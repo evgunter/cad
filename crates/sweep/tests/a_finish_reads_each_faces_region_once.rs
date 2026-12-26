@@ -236,8 +236,11 @@ fn a_finishs_session_box_falls_back_where_the_covers_decide_nothing() {
     use topo::construction::{Construct, FaceSurface};
     let (cone, wall) = topo::test_support::cone_cap_in::<Interval>(0.5, 1.0, tol());
     let cone = cone.face_surface(wall).unwrap().clone();
-    let mut undecided = 0;
-    for (what, body) in cert_corpus::corpus::<Interval>() {
+    // The two bodies with a face that takes the cone and leaves its reach open.
+    let bodies = ["cut_cylinder_above", "quarter_washer"];
+    let corpus = cert_corpus::corpus::<Interval>().into_iter();
+    for (what, body) in corpus.filter(|(what, _)| bodies.contains(&what.as_str())) {
+        let mut undecided = 0;
         for (face, _) in body.faces() {
             let mut image = body.clone();
             let surface = FaceSurface::New {
@@ -263,8 +266,11 @@ fn a_finishs_session_box_falls_back_where_the_covers_decide_nothing() {
             verdicts.extend(alone.log.verdicts);
             assert_eq!(finishing.log.verdicts, verdicts, "{what}");
         }
+        assert!(
+            undecided > 0,
+            "the premise: some cover of {what} proves nothing"
+        );
     }
-    assert!(undecided > 0, "the premise: some cover proves nothing");
 }
 
 /// **What a cover leaves undecided is on the log of whoever decides by it**,
