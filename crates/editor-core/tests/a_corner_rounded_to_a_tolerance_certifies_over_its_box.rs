@@ -25,7 +25,7 @@ fn a_round_a_millimetre_either_way_certifies_whole() {
     let mut r = Recorder::new();
     let s = VarName::from_static("s");
     r.push(DocEdit::DeclareVar {
-        name: s,
+        name: s.clone(),
         def: VarDecl::Free(FreeVar::Continuous {
             dim: Dimension::Length,
             value: 0.0,
