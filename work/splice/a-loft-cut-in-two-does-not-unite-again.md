@@ -147,13 +147,15 @@ distance between their nets (`crates/topo/README.md`;
 `work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`). The
 crossing stage's use of it, 1, reads the glue's record
 (`crates/sweep/tests/a_cut_loft_unites_again.rs`). It answers 8 at the
-glue too, and that test's union now stops at 10; at the merge the
+glue too; at the merge the
 cut edge is read by the certificate that names the kept record
 (`one_record::spline_cells_hold`). 10 is answered by taking such an
 edge's curve off the body until the merge's surgery is over, then asking
 whether the edge is gone (`crates/topo/README.md`,
 `[topo.one-record.withheld]`). It is shown on a notch in a domed cube, on a
-record of its own (`crates/topo/src/merge_faces_spline_rows.rs`). 12 is
+record of its own (`crates/topo/src/merge_faces_spline_rows.rs`), and on
+the square loft cut at z = 0.6, whose halves unite to it in either order at
+1e-6, 1e-9 and 1.37e-12 (the same test). 12 is
 answered by reading the wall's period off its
 net's two sides (`topo::merge_faces`, `simply_connected`), and had not been
 met on a cut loft outside the prototype before the measurement below, which
