@@ -25,7 +25,7 @@ fn eps() -> f64 {
 /// The wide rod's radius.
 const WIDE: f64 = 0.5;
 
-/// A rod about `y`, 3 m long, of radius `r`.
+/// A rod about `y`, 3 m long, of radius `r`, its seam at `z` = 0.
 fn rod(r: f64) -> AtRestBody<f64> {
     let outline = [(0.0, -1.5), (r, -1.5), (r, 1.5), (0.0, 1.5)];
     let corners = outline.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
@@ -33,15 +33,17 @@ fn rod(r: f64) -> AtRestBody<f64> {
 }
 
 /// A rod of radius [`WIDE`] about `y` united with one of radius `r` about
-/// `x`, their axes crossing.
-fn crossed(r: f64) -> Body<f64> {
-    let turn = Affine3::rotation_about_axis(
-        Point3::origin(),
-        Vec3::new(0.0, 0.0, 1.0),
-        core::f64::consts::FRAC_PI_2,
-    );
-    let turn = geom_core::test_support::rigid(&turn, tol());
-    let across = at_rest(&topo::transform_rigid(&rod(r), &turn).unwrap());
+/// `x`, their axes crossing, the narrow one's seam turned `seam` degrees
+/// about its axis.
+fn crossed((r, seam): (f64, f64)) -> Body<f64> {
+    let turned = |rod: &AtRestBody<f64>, axis, angle: f64| {
+        let turn = Affine3::rotation_about_axis(Point3::origin(), axis, angle);
+        let turn = geom_core::test_support::rigid(&turn, tol());
+        at_rest(&topo::transform_rigid(rod, &turn).unwrap())
+    };
+    let narrow = turned(&rod(r), Vec3::new(0.0, 1.0, 0.0), seam.to_radians());
+    let quarter = core::f64::consts::FRAC_PI_2;
+    let across = turned(&narrow, Vec3::new(0.0, 0.0, 1.0), quarter);
     match topo::union(&rod(WIDE), &across, tol()).unwrap() {
         BooleanResult::Body(r) => (*r.body).clone(),
         other => panic!("two rods unite to a body: {other:?}"),
@@ -97,61 +99,78 @@ fn marched(b: &Body<f64>) -> Vec<(Curve3<f64>, (f64, f64))> {
 /// The farthest a sampled point of `from`'s curves stands from the nearest
 /// of `to`'s.
 fn apart(from: &Body<f64>, to: &Body<f64>) -> f64 {
-    let to = marched(to);
+    let at = |(lo, hi): (f64, f64), k: usize| lo + (hi - lo) * k as f64 / 600.0;
+    let to = marched(to).into_iter().map(|(c, span)| {
+        let row: Vec<_> = (0..=600).map(|k| c.eval(at(span, k))).collect();
+        (c, span, row)
+    });
+    let to: Vec<_> = to.collect();
     let nearest = |p: Point3<f64>| {
         to.iter()
-            .map(|(c, (lo, hi))| {
-                let at = |k: usize| lo + (hi - lo) * k as f64 / 600.0;
+            .map(|(c, span, row)| {
+                let at = |k: usize| at(*span, k);
                 let gap = |t: f64| c.eval(t).distance(p);
-                let k = (0..=600)
-                    .min_by(|&i, &j| gap(at(i)).total_cmp(&gap(at(j))))
-                    .unwrap();
-                let (mut a, mut b) = (at(k.saturating_sub(1)), at((k + 1).min(600)));
-                for _ in 0..80 {
-                    let third = (b - a) / 3.0;
-                    if gap(a + third) < gap(b - third) {
-                        b -= third;
-                    } else {
-                        a += third;
+                let row: Vec<f64> = row.iter().map(|q| q.distance(p)).collect();
+                let foot = |k: usize| {
+                    let (mut a, mut b) = (at(k.saturating_sub(1)), at((k + 1).min(600)));
+                    for _ in 0..80 {
+                        let third = (b - a) / 3.0;
+                        if gap(a + third) < gap(b - third) {
+                            b -= third;
+                        } else {
+                            a += third;
+                        }
                     }
-                }
-                gap(0.5 * (a + b))
+                    gap(0.5 * (a + b))
+                };
+                // Two stretches may pass near one point.
+                let least = |&k: &usize| {
+                    row[k] <= row[k.saturating_sub(1)] && row[k] <= row[(k + 1).min(600)]
+                };
+                (0..=600)
+                    .filter(least)
+                    .filter(|&k| row[k] < 0.1)
+                    .map(foot)
+                    .fold(f64::INFINITY, f64::min)
             })
             .fold(f64::INFINITY, f64::min)
     };
-    // The two pieces pass nearest at the middle of a half of a loop, where
-    // the walls cross at the least angle over a stretch far shorter than the
-    // edge: a sample there stands at a fixed ratio of the last one's distance.
+    // The two pieces pass nearest by the axes' crossing, where the walls cross
+    // at the least angle over a stretch far shorter than the edge: a sample
+    // there stands at a fixed ratio of the last one's distance.
     let samples = marched(from).into_iter().flat_map(|(c, (lo, hi))| {
-        let at = [0.25, 0.5, 0.75].map(|middle| {
-            (0..=120).flat_map(move |k| {
-                let off = 0.25 * 0.9_f64.powi(k);
-                [middle - off, middle + off]
+        let at = |x: f64| c.eval(lo + (hi - lo) * x);
+        let clear = |k: i32| {
+            let p = at(f64::from(k.clamp(0, 600)) / 600.0);
+            p.x.hypot(p.y)
+        };
+        let least = (0..=600).filter(|&k| clear(k) <= clear(k - 1) && clear(k) <= clear(k + 1));
+        let near = least.flat_map(|k| {
+            (0..=400).flat_map(move |j| {
+                let off = 0.25 * 0.97_f64.powi(j);
+                [-off, off].map(|off| (f64::from(k) / 600.0 + off).clamp(0.0, 1.0))
             })
         });
-        at.into_iter()
-            .flatten()
-            .map(move |x| c.eval(lo + (hi - lo) * x))
-            .collect::<Vec<_>>()
+        near.map(at).collect::<Vec<_>>()
     });
     samples.map(nearest).fold(0.0, f64::max)
 }
 
-/// The rods whose printed curves stand past the band from the built ones
-/// at the run's ε.
-fn radii() -> &'static [f64] {
+/// The narrow rods whose printed curves stand past the band from the built
+/// ones at the run's ε: each one's radius, and its seam's turn in degrees.
+fn rods() -> &'static [(f64, f64)] {
     if eps() > 1e-7 {
-        &[0.499]
+        &[(0.499, 0.0), (0.4999, 45.0)]
     } else if eps() > 1e-10 {
-        &[0.4999, 0.4999999]
+        &[(0.4999, 45.0)]
     } else {
         &[]
     }
 }
 
-/// Whether the run's ε is one [`radii`] was measured at.
+/// Whether the run's ε is one [`rods`] was measured at.
 fn stands_down() -> bool {
-    let down = radii().is_empty();
+    let down = rods().is_empty();
     if down {
         test_utils::vacuity::stood_down("rods of nearly one radius", "their union at a fine ε");
     }
@@ -161,14 +180,15 @@ fn stands_down() -> bool {
 /// **The printed curves of rods of nearly one radius are read as their
 /// edges**, and the import reports how far each was moved. Red if a curve is
 /// asked only to stand within the band of the one the kernel marches: these
-/// stand from 5 to 300 of it off.
+/// stand from 2 to 10 of it off.
 #[test]
 fn rods_of_nearly_one_radius_read_back() {
     if stands_down() {
         return;
     }
-    for &r in radii() {
-        let native = crossed(r);
+    for &rod in rods() {
+        let (r, _) = rod;
+        let native = crossed(rod);
         let (back, moved) =
             read(&exported(&native)).unwrap_or_else(|e| panic!("a rod of radius {r}: {e}"));
         assert_eq!(native.edges().count(), back.edges().count(), "{r}");
@@ -236,7 +256,7 @@ fn a_printed_curve_off_its_walls_refuses() {
     if stands_down() {
         return;
     }
-    let text = exported(&crossed(radii()[0]));
+    let text = exported(&crossed(rods()[0]));
     assert!(read(&text).is_ok(), "the file as printed reads back");
     let pushed = moved_controls(&text, |p| {
         let near = p.x.hypot(p.y) < 0.1;

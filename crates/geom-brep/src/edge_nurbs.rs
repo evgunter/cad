@@ -2803,16 +2803,12 @@ pub fn analytic_tube_radius<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     band: Band,
 ) -> Result<f64, AnalyticRung3Refusal> {
     let piece = rung3_incidence(carrier, params, s1, s2, band)?;
-    match rung3_tube(piece, s1, s2, band)?.tube {
-        crate::ssi::certify::SsiTube::Spatial {
-            radius,
-            nodes: [None, None],
-            ..
-        } => Ok(radius),
-        _ => Err(AnalyticRung3Refusal::Unsupported {
+    rung3_tube(piece, s1, s2, band)?
+        .tube
+        .radius()
+        .ok_or(AnalyticRung3Refusal::Unsupported {
             what: "a tube narrowed at a node of the section has no one radius",
-        }),
-    }
+        })
 }
 
 /// **Whether a point of two analytic surfaces' section is proved within

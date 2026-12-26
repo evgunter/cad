@@ -6,7 +6,11 @@
 //! one number, a CERTIFIED upper bound in metres on the distance of every
 //! point of the printed carrier over its trim from the built carrier's
 //! locus, read at the file's band by the one decision
-//! `step_edge_on_description`.
+//! `step_edge_on_description`. That distance stands for the one from the
+//! description, which it bounds, and may be far the larger: two curves each
+//! within ε_in of two walls that cross at a small angle stand apart by ε_in
+//! over its sine. An edge that this number refuses there is read off its
+//! walls (`crate::build`'s `own_piece`).
 //!
 //! The certificate reads the locus alone: what the printed carrier is
 //! evidence of, never its parameter. **One general certificate serves
