@@ -75,3 +75,201 @@ fn measured_relative_volume_agreement() {
     assert!(compared > 0, "no fixture reached a volume at ε {eps:e}");
     assert!(worst <= 1e-11, "claimed budget 1e-11 relative");
 }
+
+mod zz_cases {
+    use geom_core::{Arc2, Band, Point2, Tol, Vec2};
+    use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane};
+    use sweep::{ExtrudeSide, Extrusion, Revolution, RevolveAxis, extrude, revolve};
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, embedded};
+
+    fn say(
+        out: &mut String,
+        tag: &str,
+        body: Result<topo::AtRestBody<f64>, String>,
+        bricks: &[[(f64, f64); 3]],
+    ) {
+        let tol = Tol::witness();
+        let cut = |s: String| s.chars().take(260).collect::<String>();
+        let body = match body {
+            Ok(b) => b,
+            Err(e) => {
+                *out += &format!("CASE {tag}: build {}\n", cut(e));
+                return;
+            }
+        };
+        let t3 = topo::validate_geometric(&body, tol).map_err(|e| format!("{e:?}"));
+        let v = embedded(
+            &body.geometric(),
+            body.faces().map(|(f, _)| f).collect(),
+            Band::linear(tol).unwrap(),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        )
+        .verdict;
+        let trip = step_export::step_string(&body, &step_export::StepOptions::default(), tol)
+            .map_err(|e| format!("export {e:?}"))
+            .and_then(|t| {
+                step_import::import_step(&t, &step_import::ImportOptions::default(), tol)
+                    .map(|_| ())
+                    .map_err(|e| format!("{e}"))
+            });
+        *out += &format!(
+            "CASE {tag}: built t3={} emb={} trip={}\n",
+            cut(format!("{t3:?}")),
+            cut(format!("{v:?}")),
+            cut(format!("{trip:?}"))
+        );
+        let band = Band::linear(tol).unwrap();
+        for (e, _) in body.edges() {
+            let w = topo::edge_wedge(&body, e, band);
+            if let Some(
+                w @ (geom_brep::WedgeVerdict::InBand(_) | geom_brep::WedgeVerdict::Mixed(_)),
+            ) = w
+            {
+                *out += &format!("CASE {tag}:   edge {e:?} {}\n", cut(format!("{w:?}")));
+            }
+        }
+        for &[x, y, z] in bricks {
+            let tool = topo::finish(
+                topo::Built::of(topo::test_support::brick::<f64>(x, y, z, tol)),
+                tol,
+            )
+            .unwrap();
+            let r = topo::subtract(&body, &tool, tol)
+                .map(|_| ())
+                .map_err(|e| format!("{e:?}"));
+            *out += &format!(
+                "CASE {tag}:   minus brick {x:?} {y:?} {z:?}: {}\n",
+                cut(format!("{r:?}"))
+            );
+        }
+    }
+
+    fn valid(
+        pts: Vec<(Point2<f64>, Segment<f64>)>,
+    ) -> Result<profile::ValidatedProfile<f64>, String> {
+        Profile::new(SketchPlane::xy(), vec![ProfileLoop::new(pts)])
+            .validate(Tol::witness())
+            .map_err(|e| format!("profile {e:?}"))
+    }
+
+    #[allow(unused)]
+    fn line_arc(
+        l: f64,
+        r: f64,
+        s: f64,
+        lean: f64,
+        turn: f64,
+        x: f64,
+    ) -> Result<profile::ValidatedProfile<f64>, String> {
+        let t = |px: f64, py: f64| {
+            Point2::new(
+                px * turn.cos() - py * turn.sin() + x,
+                px * turn.sin() + py * turn.cos(),
+            )
+        };
+        let far = (r * s.cos() - r, l + r * s.sin());
+        valid(vec![
+            (t(l * lean, 0.0), Segment::Line),
+            (
+                t(0.0, l),
+                Segment::Arc(Arc2 {
+                    centre: t(-r, l),
+                    radius: r,
+                    sweep: s,
+                }),
+            ),
+            (t(far.0, far.1), Segment::Line),
+            (t(far.0 - 0.3, 0.0), Segment::Line),
+        ])
+    }
+
+    #[test]
+    fn zz_cases() {
+        let tol = Tol::witness();
+        let eps = tol.eps();
+        let mut out = String::new();
+        let axis = RevolveAxis {
+            origin: Point2::new(0.0, 0.0),
+            dir: Vec2::new(0.0, 1.0),
+        };
+        #[allow(unused)]
+        let turn = |p: &profile::ValidatedProfile<f64>, r: Revolution<f64>| {
+            revolve(p, axis, r, tol)
+                .map(|r| r.body)
+                .map_err(|e| format!("{e:?}"))
+        };
+        let up = |p: &profile::ValidatedProfile<f64>| {
+            extrude(p, Extrusion::straight(0.4, ExtrudeSide::Along), tol)
+                .map(|r| r.body)
+                .map_err(|e| format!("{e:?}"))
+        };
+        for d in [3e-9, 1e-8, -1e-8, 2e-8, -2e-8, 4e-8, -4e-8] {
+            for (how, rev) in [
+                ("full", Revolution::Full),
+                ("part", Revolution::Partial(1.0)),
+            ] {
+                for (r0, r1) in [(0.05_f64, 1.0_f64), (1.0, 0.05), (1.0, 5.0)] {
+                    let s = 0.05_f64 / r1;
+                    let c0 = Point2::new(4.0 - r0, 0.5);
+                    let dir = |a: f64| Vec2::new(a.cos(), a.sin());
+                    let c1 = Point2::new(4.0 - r1 * d.cos(), 0.5 - r1 * d.sin());
+                    let start = c0 + dir(-0.3) * r0;
+                    let end = c1 + dir(d + s) * r1;
+                    let arcs = valid(vec![
+                        (
+                            start,
+                            Segment::Arc(Arc2 {
+                                centre: c0,
+                                radius: r0,
+                                sweep: 0.3,
+                            }),
+                        ),
+                        (
+                            Point2::new(4.0, 0.5),
+                            Segment::Arc(Arc2 {
+                                centre: c1,
+                                radius: r1,
+                                sweep: s,
+                            }),
+                        ),
+                        (end, Segment::Line),
+                        (Point2::new(2.5, end.y), Segment::Line),
+                        (Point2::new(2.5, start.y), Segment::Line),
+                    ]);
+                    say(
+                        &mut out,
+                        &format!("c {d:e} {r0} {r1} {how}"),
+                        arcs.and_then(|p| turn(&p, rev)),
+                        &[],
+                    );
+                }
+            }
+        }
+        for k in [-1.0, -0.9, -0.5, -0.2, 0.2, 0.5, 0.9, 1.0] {
+            for (l, r) in [(1.0_f64, 1.0_f64), (1.0, 5.0), (0.2, 5.0)] {
+                // the first leg turned by k eps about the joint, and the second
+                for second in [false, true] {
+                    let x = k * eps;
+                    let (a, z) = if second { (0.0, -x * r) } else { (x * l, 0.0) };
+                    let p = valid(vec![
+                        (Point2::new(a, 0.0), Segment::Line),
+                        (Point2::new(0.0, l), Segment::Line),
+                        (Point2::new(z, l + r), Segment::Line),
+                        (Point2::new(-3.0, l + r), Segment::Line),
+                        (Point2::new(-3.0, 0.0), Segment::Line),
+                    ]);
+                    say(
+                        &mut out,
+                        &format!("b {k}eps l={l} r={r} second={second}"),
+                        p.and_then(|p| up(&p)),
+                        &[],
+                    );
+                }
+            }
+        }
+        panic!("\n{out}");
+    }
+}
