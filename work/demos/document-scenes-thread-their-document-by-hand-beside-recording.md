@@ -14,3 +14,5 @@ Found by the DEMOS audits of 2026-12-26 (read-only: from the code and the tests'
 One scene first: `Recording` is described as one action of several edits, and a whole document in one may not read well. If it does not, say what is wrong on `work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md`.
 
 With it goes `plate.rs`, which inserts an assertion and matches it back out of the document to learn a variable's id that `Recording::declare` returns, and takes `faces.remove(0)` where it means the only face.
+
+The review of PR 11446 adds `chain.rs`, which reads `doc.output(measure, 0)` after inserting a measure where `Recording::measure` answers its outputs.
