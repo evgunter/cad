@@ -29,7 +29,7 @@ the arm the second order is levered at, bisected to its last digits:
 - too short, the table refuses in band on `SecondOrder`, with 6,141 verdicts, all seven passes;
 - past about 13.9 ε it touches, with 57, the first pass alone.
 
-No arm between touched on a second pass or a later one.
+The shortest arm found to touch does so on its first pass.
 
 **What it costs.** Contacts refused that a finer schedule would certify, and six passes for nothing.
 No wrong answer: the drift read is too large, never too small.
