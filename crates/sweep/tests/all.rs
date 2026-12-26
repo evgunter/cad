@@ -142,12 +142,18 @@ mod a_curve_off_its_face_at_a_build_is_the_kernels;
 mod a_curved_keel_in_the_plane;
 #[path = "a_curved_keel_on_the_floor_builds_its_slit_form.rs"]
 mod a_curved_keel_on_the_floor_builds_its_slit_form;
+#[path = "a_cut_beside_a_lofts_seam_splits.rs"]
+mod a_cut_beside_a_lofts_seam_splits;
 #[path = "a_cut_by_a_curved_seat_refuses_its_material.rs"]
 mod a_cut_by_a_curved_seat_refuses_its_material;
 #[path = "a_cut_by_a_seated_tool_cuts_its_ball_in.rs"]
 mod a_cut_by_a_seated_tool_cuts_its_ball_in;
 #[path = "a_cylinder_split_just_off_its_rim_vertex.rs"]
 mod a_cylinder_split_just_off_its_rim_vertex;
+#[path = "a_described_edge_leaves_no_stale_row.rs"]
+mod a_described_edge_leaves_no_stale_row;
+#[path = "a_donut_and_a_prism_unite_in_either_order.rs"]
+mod a_donut_and_a_prism_unite_in_either_order;
 #[path = "a_drafted_edge_trimmed_past_its_touch.rs"]
 mod a_drafted_edge_trimmed_past_its_touch;
 #[path = "a_dual_body_copies_out_to_its_plain_build.rs"]
@@ -280,6 +286,8 @@ mod a_plane_through_a_cones_apex;
 mod a_plane_through_a_lofts_edges_halves_it;
 #[path = "a_plane_through_a_pole_cuts_a_cap.rs"]
 mod a_plane_through_a_pole_cuts_a_cap;
+#[path = "a_point_on_a_lofts_axis_is_inside_it.rs"]
+mod a_point_on_a_lofts_axis_is_inside_it;
 #[path = "a_point_past_a_spline_solids_reach.rs"]
 mod a_point_past_a_spline_solids_reach;
 #[path = "a_points_side_reads_what_is_near.rs"]
@@ -772,6 +780,8 @@ mod two_loft_walls_on_one_net_read_as_one;
 mod two_rims_review_probes;
 #[path = "two_rods_one_tilted_union.rs"]
 mod two_rods_one_tilted_union;
+#[path = "two_round_rods_that_cross.rs"]
+mod two_round_rods_that_cross;
 #[path = "two_torus_walls_apart_whose_tori_nearly_touch.rs"]
 mod two_torus_walls_apart_whose_tori_nearly_touch;
 #[path = "two_tubes_in_the_zero_band.rs"]

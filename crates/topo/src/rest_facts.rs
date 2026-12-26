@@ -62,6 +62,42 @@ impl EdgeClass {
             V::Lamina | V::Mixed(_) | V::InBand(_) => None,
         }
     }
+
+    /// **Which way an edge of this class turns.**
+    #[must_use]
+    pub const fn turn(self) -> EdgeTurn {
+        let side = match self {
+            Self::Crease(side) => side,
+            Self::Seam => return EdgeTurn::Smooth,
+            Self::End(end) => end.side(),
+        };
+        match side {
+            geom_brep::Convexity::Convex => EdgeTurn::Convex,
+            geom_brep::Convexity::Concave => EdgeTurn::Concave,
+        }
+    }
+}
+
+/// **Which way an edge turns**, by the angle its material fills there
+/// (`docs/SELECT-DESIGN.md` §1): an [`EdgeClass`] with the contact
+/// erased ([`EdgeClass::turn`]).
+///
+/// The word is about the angle alone, so [`Self::Convex`] holds a cusp
+/// and [`Self::Concave`] a slit, though the two faces are tangent there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum EdgeTurn {
+    /// Less than a half turn: the outside of a box, a drilled hole's rim.
+    Convex,
+    /// A half turn: the two faces share a tangent plane and carry on past
+    /// each other, as a fillet does into the wall beside it.
+    Smooth,
+    /// More than a half turn: the foot of a boss, a pocket's floor.
+    Concave,
+}
+
+impl EdgeTurn {
+    /// Every one of them, in declaration order.
+    pub const ALL: [Self; 3] = [Self::Convex, Self::Smooth, Self::Concave];
 }
 
 /// **Two sides that leave a vertex along one ray, decided apart one
@@ -662,6 +698,23 @@ mod rows {
         }
         for (face, _) in brick.faces() {
             assert!(facts.singular(face).is_empty(), "{face:?}");
+        }
+    }
+
+    /// **Every class turns one of the three ways, by its angle alone**: a
+    /// cusp with the convex creases, a slit with the concave ones.
+    #[test]
+    fn a_class_turns_by_its_angle_and_not_by_its_contact() {
+        use crate::{EdgeClass, EdgeTurn};
+        use geom_brep::{Convexity, WedgeEnd};
+        for (class, turn) in [
+            (EdgeClass::Crease(Convexity::Convex), EdgeTurn::Convex),
+            (EdgeClass::Crease(Convexity::Concave), EdgeTurn::Concave),
+            (EdgeClass::Seam, EdgeTurn::Smooth),
+            (EdgeClass::End(WedgeEnd::Cusp), EdgeTurn::Convex),
+            (EdgeClass::End(WedgeEnd::Slit), EdgeTurn::Concave),
+        ] {
+            assert_eq!(class.turn(), turn, "{class:?}");
         }
     }
 

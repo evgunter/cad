@@ -1408,7 +1408,10 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
         }),
         OffsetFitError::Meter(MeterError::Escalated {
             meter: Meter::NormalFloor,
-            source: diag().with_predicate(Meter::NormalFloor.erased()),
+            source: geom_core::Indeterminate {
+                predicate: Some(Meter::NormalFloor.erased()),
+                ..diag()
+            },
         }),
         OffsetFitError::Fit(geom::curves::fit::FitError::TooFewPoints { have: 2, need: 4 }),
         OffsetFitError::Structure(geom_core::spline::Built::new(
@@ -2466,6 +2469,22 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             why: crate::SelfMeetingUnread::Unsided,
         },
     ));
+    for why in [
+        geom_brep::curve_pair::PartsUnread::NoNet,
+        geom_brep::curve_pair::PartsUnread::Loose,
+        geom_brep::curve_pair::PartsUnread::TurnsBack,
+        geom_brep::curve_pair::PartsUnread::ShortPart,
+    ] {
+        s.push((
+            format!("LoopSelfMeetingUndecided/NoParts/{why:?}"),
+            ValidationError::LoopSelfMeetingUndecided {
+                face,
+                r#loop: crate::LoopKey::default(),
+                parts: [crate::Cell::Edge(edge); 2],
+                why: crate::SelfMeetingUnread::NoParts(why),
+            },
+        ));
+    }
     let reading = crate::OrientationUnread::Pair(aimed_pair());
     s.push((
         label("OrientationUndecided", &reading),
@@ -2518,6 +2537,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         crate::merge_faces::MergeCoplanarError::UnsupportedConfiguration { edge },
         crate::merge_faces::MergeCoplanarError::PeriodClosure { edge },
         crate::merge_faces::MergeCoplanarError::CapWithNoVertex { edge },
+        crate::merge_faces::MergeCoplanarError::WithheldRunNotWhole { face },
         crate::merge_faces::MergeCoplanarError::NeighbourNetsUndecided {
             faces: [face, face],
             why: geom_brep::one_net::NetsUndecided::NoBasis,
@@ -3244,6 +3264,7 @@ pub(crate) mod doors {
             M::UnsupportedConfiguration { edge },
             M::PeriodClosure { edge },
             M::CapWithNoVertex { edge },
+            M::WithheldRunNotWhole { face },
             M::KeptBoundaryMixed {
                 face,
                 edge,

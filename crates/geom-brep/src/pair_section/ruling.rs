@@ -226,8 +226,9 @@ enum Reads {
 /// The ends are combined as an interval's are, so at `Interval` each end
 /// is itself an enclosure and the bound is certified; at `f64` a reading
 /// whose chain is charged its rounding ([`rounding_charge`]) is widened
-/// by it, and the ruled cone's discriminant and slope (a subtraction and a
-/// negation of values already charged) are read as computed.
+/// by it, and the ruled cylinders' discriminant and slope are read as
+/// computed, as are the ruled cone's (a subtraction and a negation of
+/// values already charged).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Iv<T> {
     pub(crate) lo: T,
@@ -698,15 +699,6 @@ impl<T: Real> RuledCylinders<T> {
             .sqrt()
     }
 
-    /// **The discriminant and its slope as read, before their rounding is
-    /// charged**: `r − |x|` and `x · sin φ` over the cell, `x` the
-    /// ruling's offset ([`Self::x`]). The admission floor's family rows
-    /// read them at `f64` and at `Interval`.
-    pub(crate) fn discriminant_reading(&self, cell: &Cell<T>) -> (Iv<T>, Iv<T>) {
-        let x = self.x(cell);
-        (x.abs().from(self.r), x.times(cell.sin))
-    }
-
     /// The `1/β` the roots are divided by.
     fn tilt(&self) -> T {
         T::one() / self.beta
@@ -732,17 +724,11 @@ impl<T: Real> Ruled<T> for RuledCylinders<T> {
     }
 
     fn discriminant(&self, cell: &Cell<T>) -> Iv<T> {
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        self.discriminant_reading(cell)
-            .0
-            .widen(rounding_charge(self.rho + self.gap.abs() + self.r))
+        self.x(cell).abs().from(self.r)
     }
 
     fn discriminant_slope(&self, cell: &Cell<T>) -> Iv<T> {
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        self.discriminant_reading(cell)
-            .1
-            .widen(rounding_charge(self.rho + self.gap.abs()))
+        self.x(cell).times(cell.sin)
     }
 
     fn meeting(&self, cell: &Cell<T>, sheet: Sheet) -> V3<T> {

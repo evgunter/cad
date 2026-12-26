@@ -1080,24 +1080,25 @@ fn a_coaxial_spheres_tube_row_reads_across_the_dropped_offset() {
     assert_eq!(got, None, "the tube row escalates across the offset");
 }
 
-/// **The sphere × torus gap reads no wrong side at a band below the least
-/// ε.** A small torus near one corner of the session box and a sphere
-/// centred at the opposite corner, both centres and the touch point inside
-/// the box, at the band `2e-13`, K 10: a band no run admits (the admission
-/// floor holds the least ε at about 1.37e-12), read here directly so the
-/// chain's rounding exceeds its headroom. Exact arithmetic on the stored
-/// numbers puts the critical gap at 1.2964e-13 m for the first radius
-/// (inside the zero band: tangent) and at 2.1441e-12 m for the second,
-/// five ulps larger (past the escalation: not tangent). The chain from
-/// the two centres rounds at their distance, about 3,300 m, by more than
-/// the band's headroom, so the gap is read across its rounding charge and
-/// both escalate: a refusal is allowed either side, a definite answer on
-/// the wrong side is not. Red against the charge dropped, which reads the
-/// first apart and the second tangent.
+/// **The sphere × torus gap reads no wrong side at the least ε.** A small
+/// torus near one corner of the session box and a sphere centred at the
+/// opposite corner, both centres and the touch point inside the box, at
+/// the least admitted band ([`test_utils::least_eps`], K 10). The chain
+/// from the two centres rounds at their distance, about 3,300 m, and is
+/// read uncharged: the band's headroom is the admission floor, which holds
+/// it. Exact arithmetic on the stored numbers puts the critical gap at
+/// `0.901ε` for the first radius (inside the zero band: tangent) and at
+/// `10.195ε` for the second, 28 ulps larger (past the escalation: not
+/// tangent). The first answers tangent, so a charge for the chain's
+/// rounding, which would widen it out of the zero band, reddens the row.
+/// The second may refuse, but not read tangent. The first gap's `f64`
+/// reading is `0.665ε`, so the row is red too against a gap read a fifth
+/// of a floor or more off, either way.
 #[test]
-fn sphere_gap_reads_no_wrong_side_at_a_band_below_the_least_eps() {
+fn sphere_gap_reads_no_wrong_side_at_the_least_eps() {
     let b = f64::from_bits;
-    let band = geom_core::Band::new(2e-13, 2e-12).unwrap();
+    let eps = test_utils::least_eps();
+    let band = geom_core::Band::new(eps, 10.0 * eps).unwrap();
     // The axis as stated, not re-normalized: the exact gaps are the
     // stored numbers'.
     let axis = Vec3::new(
@@ -1132,17 +1133,9 @@ fn sphere_gap_reads_no_wrong_side_at_a_band_below_the_least_eps() {
             .map(|pose| matches!(pose.gap(), TorusGap::Tangent { .. }))
             .ok()
     };
-    let (inside, past) = (read(0x40a9_b199_383a_14df), read(0x40a9_b199_383a_14e4));
-    assert_ne!(
-        inside,
-        Some(false),
-        "a gap of 1.3e-13 m (inside ε) read definitely apart"
-    );
-    assert_ne!(
-        past,
-        Some(true),
-        "a gap of 2.14e-12 m (past Kε) read tangent"
-    );
+    let (inside, past) = (read(0x40a9_b199_383a_14e2), read(0x40a9_b199_383a_14fe));
+    assert_eq!(inside, Some(true), "a gap of 0.901ε answers, uncharged");
+    assert_ne!(past, Some(true), "a gap of 10.195ε read tangent");
 }
 
 // ---------------------------------------------------------------------
