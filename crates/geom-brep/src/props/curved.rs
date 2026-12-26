@@ -2017,7 +2017,7 @@ fn cylinder_anchor_foot<T: Real>(
 /// is not carried, since its axis origin may stand far from the face and
 /// would round at that distance
 /// (`[geom-brep.face-anchored.shape]`). The same reading a plane's record
-/// takes ([`super::planar_face_at_offset`]).
+/// takes ([`super::planar_face_about`]).
 fn cylinder_face_about<T: Decide>(
     origin: Point3<T>,
     axis: UnitVec3<T>,
@@ -4371,7 +4371,7 @@ struct ConeWinding<T: Real> {
 /// from every start: every joint off the apex is still read, cyclically.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a rim's turn is carried to the axis about the centre a circle stores: owed a reading as a datum (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "a rim's turn is carried to the axis about the centre a circle stores: owed a reading as a datum (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn cone_loop_winding<T: Decide>(
     cone: &Surface<T>,
@@ -6073,7 +6073,8 @@ pub struct SeamLoops<T: Real> {
 }
 
 /// [`SeamLoops`] of the region on `surface` whose boundary is `boundary`
-/// and whose members' loops are `members`.
+/// and whose members' loops are `members`, each its chart image
+/// ([`crate::chart_image`]).
 ///
 /// # Errors
 ///
@@ -6120,7 +6121,10 @@ pub fn seam_loops<T: Decide>(
 ///   A pole on no member's loop is not read: the region is the side
 ///   without it only where no face holds a chart singularity off its
 ///   loop, which tier 3 refuses ([`crate::chart_singularity`]) and this
-///   reader does not assume. `Unencoded` when no pole
+///   reader does not assume. Nor is a pole at a member's wrap tip, which
+///   its chart image drops: the face that holds the tip puts that pole off
+///   every other member's loop, so each member encodes its side alone and
+///   none asks the region's. `Unencoded` when no pole
 ///   is read, among them a boundary carrying both poles: that region
 ///   and its complement are both legal, and for a region of one face,
 ///   flipping its bit describes the other one, a valid body and not a
@@ -9237,6 +9241,35 @@ mod sphere_region_cover_rows {
             assert_eq!(
                 census(1.0, 1e-9, &c, &[NORTH], &[(sense, &[NORTH][..])]),
                 Ok(SeamCover::Once)
+            );
+        }
+    }
+
+    /// A member every loop of which its chart image drops claims the whole
+    /// sphere, and hands in no loop: a one-face ball, whose loop is its
+    /// seam out and back. One reads once; two of them, or one beside a
+    /// hemisphere, claim it twice.
+    ///
+    /// No body's region holds two such members: a face that shares no edge
+    /// is a region alone, and two regions of one sphere are not counted
+    /// together (`work/scalar/two-regions-of-one-surface-that-share-no-edge-are-not-counted-together.md`).
+    #[test]
+    fn a_member_of_no_loop_claims_the_whole_sphere() {
+        let c = circles(1.0);
+        for sense in [true, false] {
+            let ball = (sense, &[][..]);
+            assert_eq!(census(1.0, 1e-9, &[], &[], &[ball]), Ok(SeamCover::Once));
+            assert_eq!(
+                census(1.0, 1e-9, &[], &[], &[ball, ball]),
+                Ok(SeamCover::Over { times: 2 })
+            );
+        }
+        // The hemisphere bounds the region, so the ball's claim is over it.
+        for hemisphere in [NORTH, SOUTH] {
+            let two = [(true, &[][..]), (true, &[hemisphere][..])];
+            assert_eq!(
+                census(1.0, 1e-9, &c, &[hemisphere], &two),
+                Ok(SeamCover::Over { times: 2 })
             );
         }
     }

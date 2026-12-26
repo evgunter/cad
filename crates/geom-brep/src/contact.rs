@@ -89,7 +89,12 @@
 //! what is wide there is the parameters' box, and no cut of the edge
 //! narrows it.
 
+mod change;
+
+pub(crate) use change::{ChangeThere, changes_over, place_at, reach_past};
+
 use std::borrow::Cow;
+use std::rc::Rc;
 
 use geom_core::decision::Escalation;
 use geom_core::k_stats::Magnitude;
@@ -134,6 +139,12 @@ geom_core::decisions! {
         /// A row, and each chart that leaves it, has a direction over a
         /// knot span: how far each runs.
         RowRegular,
+        /// Where two faces change how they meet, how far a chart leaves
+        /// the edge: nowhere, where the face has no normal there.
+        ChangeNormal,
+        /// Between such a place and the edge's end beside it, how far a face
+        /// goes from the edge.
+        ChangePast,
         /// The edge's class does not turn on the order its curves'
         /// breakpoints fall in, where that order is not decided.
         RowOrder,
@@ -163,6 +174,13 @@ const DEPTH: u8 = 31;
 // work-bound: cap — the turn is named between the two pieces read
 const TURN_DEPTH: u8 = 10;
 
+/// How many times the piece at an end of the edge is halved where a change
+/// of the crease is looked for ([`change`]): the crease has a sign beside a
+/// vertex that its faces may turn from a hair away, and the end is where
+/// one of them may come to a point.
+// work-bound: construction — the edge is left whole there, with no turn read beside its end
+const END_DEPTH: u8 = 40;
+
 /// How many pieces the cover reads in all: a round of halving that would
 /// take it past this is not begun ([`decide_cover`]). A length it leaves open
 /// is undecided, so the contact is not read or the turn bound stands in for
@@ -189,7 +207,7 @@ pub struct CoverPoint {
     /// The first cut's index, in the cover's order.
     pub piece: u32,
     /// The fraction's numerator.
-    pub num: u32,
+    pub num: u64,
     /// The fraction's power of two.
     pub depth: u8,
 }
@@ -648,7 +666,7 @@ pub(crate) struct Piece<T> {
     /// The first cut it lies in.
     origin: u32,
     /// Its place in that cut: `[num, num + 1] / 2^depth`.
-    num: u32,
+    num: u64,
     depth: u8,
     map: ParamMap<T>,
     sine: Bern<T>,
@@ -674,6 +692,9 @@ pub(crate) struct Piece<T> {
     /// Its first cut's `√(Π up / Π down)` at the greatest of each, where a
     /// spline wall's row is one of the two ([`Self::over_rows`]).
     whole: Option<T>,
+    /// The first cut's own directions, whole however far the piece is
+    /// halved; `None` between two analytic faces.
+    directions: Option<Rc<Directions<T>>>,
 }
 
 /// **The cosine between the faces' normals over a piece**, in the same
@@ -690,6 +711,54 @@ impl<T: Real> Facing<T> {
         let (a, b) = self.form.halves();
         let (left, right) = self.squares.iter().map(Bern::halves).unzip();
         [(a, left), (b, right)].map(|(form, squares)| Self { form, squares })
+    }
+}
+
+/// **The directions a spline row's first cut reads its sine between**,
+/// where the way the faces meet changes is told from ([`change`]).
+#[derive(Clone, Debug)]
+struct Directions<T> {
+    /// The first cut's sine, signed as the piece's.
+    sine: Bern<T>,
+    /// The derivative along the edge the normals are formed with.
+    tangent: BVec<T>,
+    /// Each face's normal along the row, the plus face's first, turned to
+    /// the face's own chart normal.
+    normals: [Along<T>; 2],
+}
+
+/// A face's normal along a row ([`Directions`]).
+#[derive(Clone, Debug)]
+enum Along<T> {
+    /// A spline chart's, the tangent `× D` over the square of the chart's
+    /// weight on its row: it vanishes where the chart does not leave the
+    /// row.
+    Chart(BVec<T>, Bern<T>),
+    /// A plane's unit normal, component by component.
+    Plane([T; 3]),
+}
+
+impl<T: Real> Along<T> {
+    /// A posed chart's `normal`, turned back to its face's own chart normal
+    /// where the pose `flips` it.
+    fn chart(normal: &BVec<T>, weight: Bern<T>, flips: bool) -> Self {
+        let normal = if flips {
+            normal.each_ref().map(|c| c.scaled(-T::one()))
+        } else {
+            normal.clone()
+        };
+        Self::Chart(normal, weight)
+    }
+
+    /// The two faces' normals where `wall` meets a plane of unit normal `n`,
+    /// the plus face where `plane_plus`.
+    fn beside_a_plane(wall: Self, n: Vec3<T>, plane_plus: bool) -> [Self; 2] {
+        let plane = Self::Plane([n.x, n.y, n.z]);
+        if plane_plus {
+            [plane, wall]
+        } else {
+            [wall, plane]
+        }
     }
 }
 
@@ -851,6 +920,7 @@ impl<T: Real> Piece<T> {
             open: None,
             facing: None,
             whole: None,
+            directions: None,
         }
     }
 
@@ -913,6 +983,7 @@ impl<T: Real> Piece<T> {
             open: self.open,
             facing,
             whole: self.whole,
+            directions: self.directions.clone(),
         };
         [
             half(2 * self.num, s0, (u0, d0), r0, p0, f0),
@@ -986,9 +1057,10 @@ impl<T: Real> Piece<T> {
             ContactRead::LiesFlat,
             Margin::levered(least / over.sqrt(), arm).hull_bound(),
             band,
-            "a stretch not shown to lie flat is asked whether its faces open from an end",
+            "a proof: where the faces come short of the band the cosine is near one or minus one, so a box that does not show it holds no member that does",
         )
-        .shows_positive()
+        .prunes(geom_core::SizedPass::Positive)
+        .is_some()
     }
 
     fn start(&self) -> CoverPoint {
@@ -1008,7 +1080,7 @@ impl<T: Real> Piece<T> {
     }
 
     /// The carrier's parameter at a fraction `num/2^depth` of its cut.
-    fn param(&self, num: u32) -> T {
+    fn param(&self, num: u64) -> T {
         let x = T::integer(num) / T::integer(1_u64 << self.depth);
         self.map.at(x)
     }
@@ -1016,8 +1088,8 @@ impl<T: Real> Piece<T> {
     /// Where it ends in the edge's order: the next piece's [`Self::key`]
     /// where the two abut.
     fn end_key(&self) -> (u32, u64) {
-        let end = u64::from(self.num + 1) << (u32::from(DEPTH) - u32::from(self.depth));
-        if end == 1_u64 << DEPTH {
+        let end = (self.num + 1) << (u32::from(END_DEPTH) - u32::from(self.depth));
+        if end == 1_u64 << END_DEPTH {
             (self.origin + 1, 0)
         } else {
             (self.origin, end)
@@ -1028,7 +1100,7 @@ impl<T: Real> Piece<T> {
     fn key(&self) -> (u32, u64) {
         (
             self.origin,
-            u64::from(self.num) << (u32::from(DEPTH) - u32::from(self.depth)),
+            self.num << (u32::from(END_DEPTH) - u32::from(self.depth)),
         )
     }
 }
@@ -1316,6 +1388,11 @@ fn form_identity<T: Real>(form: &Bern<T>, free: &dyn Fn(T) -> T) -> T {
 /// from that ([`Decide::free_identity`]). Where its number is invalid
 /// nothing is proved, and that is the case of a norm not bounded off zero:
 /// a form that is zero beside a normal that may be is no touch.
+///
+/// **A definite answer off zero says only that the bound is past the
+/// band**, and no caller takes more from it: each asks for a Zero, and
+/// goes on past any other answer as past one not decided. A caller that
+/// acts on the magnitude itself being off zero wants a bound from below.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, superseded: the bound's escalation decides nothing once its form's identity answers, and stands alone where that does not"
@@ -3146,6 +3223,10 @@ struct Forms<T> {
     down: Vec<Bern<T>>,
     tangent: Bern<T>,
     normals: Vec<Bern<T>>,
+    /// What the way the faces meet is told from where it changes: the
+    /// derivative along the edge, and each face's normal, the plus face's
+    /// first.
+    along: (BVec<T>, [Along<T>; 2]),
 }
 
 /// **An edge at one of its points, as the row of a spline chart its image
@@ -4058,7 +4139,7 @@ pub(crate) fn net_cover<T: Decide>(
     asked: Asked,
     band: Band,
 ) -> Option<Result<Vec<Piece<T>>, Indeterminate>> {
-    let (image_plus, image_minus) = (image_plus.pcurve(), image_minus.pcurve());
+    let (HeldImage(image_plus), HeldImage(image_minus)) = (image_plus, image_minus);
     // One chart on one side of its domain for both faces is a face against
     // itself across its own seam: each side's material lies past a
     // different end of the chart, which no one row's net holds.
@@ -4116,7 +4197,7 @@ enum Partner<'a, T: Real> {
 /// As [`net_cover`], and where a stretch of the edge is not decided on the
 /// plane.
 pub(crate) fn plane_cover<T: Decide>(
-    (chart, image): Wall<'_, T>,
+    (chart, HeldImage(image)): Wall<'_, T>,
     (normal, origin): (Vec3<T>, geom_core::Point3<T>),
     plane_plus: bool,
     carrier: &Curve3<T>,
@@ -4125,7 +4206,7 @@ pub(crate) fn plane_cover<T: Decide>(
     band: Band,
 ) -> Option<Result<Vec<Piece<T>>, Indeterminate>> {
     let edge = EdgeSpans::of(carrier, span)?;
-    let row = match PosedRow::of(chart, image.pcurve(), span, band)? {
+    let row = match PosedRow::of(chart, image, span, band)? {
         Ok(row) => row,
         Err(cause) => return Some(Err(cause)),
     };
@@ -4203,6 +4284,14 @@ fn net_pieces<T: Decide>(
             on_plane([off.hull(), w.hull()], &off, band)?;
         }
         let along = &on_edge.tangent;
+        let weights: Vec<Bern<T>> = rows
+            .iter()
+            .enumerate()
+            .map(|(k, row)| stretch.restrict(k + 1, &row.weights[stretch.parts[k + 1].span]))
+            .collect();
+        let normal_of = |k: usize, normal: &BVec<T>| {
+            Along::chart(normal, weights[k].clone(), rows[k].row.flips)
+        };
         let leaves = |k: usize| {
             let row = rows[k];
             stretch.restrict_vec(k + 1, &row.leaves[stretch.parts[k + 1].span])
@@ -4228,15 +4317,27 @@ fn net_pieces<T: Decide>(
                         down: vec![normal.clone(), other.clone()],
                         tangent,
                         normals: vec![normal, other],
+                        along: (
+                            along.clone(),
+                            [normal_of(0, &n_plus), normal_of(1, &n_minus)],
+                        ),
                     }
                 }
-                Partner::Plane { normal: n, .. } => Forms {
+                Partner::Plane {
+                    normal: n,
+                    plus: plane_plus,
+                    ..
+                } => Forms {
                     facing: (asked == Asked::Facing).then(|| bvec_dot_const(&n_plus, *n)),
                     sine: bvec_dot(&bvec_cross(&n_plus, &bvec_const(*n))?, along)?,
                     up: Vec::new(),
                     down: vec![normal.clone(), tangent.clone()],
                     tangent,
                     normals: vec![normal],
+                    along: (
+                        along.clone(),
+                        Along::beside_a_plane(normal_of(0, &n_plus), *n, *plane_plus),
+                    ),
                 },
             })
         };
@@ -4249,11 +4350,6 @@ fn net_pieces<T: Decide>(
         };
         // The edge's curve has a direction on the stretch, and each wall
         // leaves it, each over its own weight there.
-        let weights: Vec<Bern<T>> = rows
-            .iter()
-            .enumerate()
-            .map(|(k, row)| stretch.restrict(k + 1, &row.weights[stretch.parts[k + 1].span]))
-            .collect();
         let bends: Vec<T> = stretch
             .parts
             .iter()
@@ -4281,9 +4377,16 @@ fn net_pieces<T: Decide>(
             squares: forms.normals.clone(),
         });
         let origin = u32::try_from(index).unwrap_or(u32::MAX);
+        let (tangent, normals) = forms.along;
+        let directions = Directions {
+            sine: sine.clone(),
+            tangent,
+            normals,
+        };
         pieces.push(Piece {
             open: stretch.open,
             facing,
+            directions: Some(Rc::new(directions)),
             ..Piece::first(origin, map, sine, (forms.up, forms.down), regular).over_rows()
         });
     }
@@ -4297,17 +4400,53 @@ fn net_pieces<T: Decide>(
 /// A spline face's chart with its certified image of the edge: that the
 /// face holds the edge's curve within the band, at the edge's own
 /// parameter, is what the reading of its row stands on.
-type Wall<'a, T> = (
-    &'a geom::NurbsSurface<T>,
-    &'a crate::pcurve_cache::PcurveCache<T>,
-);
+type Wall<'a, T> = (&'a geom::NurbsSurface<T>, HeldImage<'a, T>);
+
+/// **The image that a certificate holds of an edge on a face's chart**, on
+/// the carrier's own parameter.
+#[derive(Clone, Copy)]
+pub(crate) struct HeldImage<'a, T: Real>(&'a crate::Pcurve<T>);
+
+impl<'a, T: Real> HeldImage<'a, T> {
+    /// The image that `row` certifies.
+    pub(crate) fn of(row: &'a crate::pcurve_cache::PcurveCache<T>) -> Self {
+        Self(row.pcurve())
+    }
+
+    /// `row`'s image read off its value channel, where its certificate is
+    /// decided; `None` where the image has none.
+    pub(crate) fn values(
+        row: &crate::pcurve_cache::PcurveCache<T>,
+    ) -> Option<crate::Pcurve<T::Value>> {
+        geom_core::scalar_map::MapScalar::projected(row.pcurve())
+    }
+
+    /// The image `values` of a row's own value channel ([`Self::values`]).
+    pub(crate) const fn on_values(values: &'a crate::Pcurve<T>) -> Self {
+        Self(values)
+    }
+
+    /// Whether a face holds the edge as an arc rim of its chart.
+    fn is_arc_rim(self) -> bool {
+        matches!(self.0, crate::Pcurve::IsoArc { .. })
+    }
+}
 
 /// A spline face as a [`Wall`], where it has an image.
-fn wall<'a, T: Real>(
-    face: &'a Surface<T>,
-    image: Option<&'a crate::pcurve_cache::PcurveCache<T>>,
-) -> Option<Wall<'a, T>> {
+fn wall<'a, T: Real>(face: &'a Surface<T>, image: Option<HeldImage<'a, T>>) -> Option<Wall<'a, T>> {
     Some((face.spline_chart()?, image?))
+}
+
+/// [`contact_held`] of two faces on their certified rows.
+pub(crate) fn contact_over<T: Decide>(
+    faces: [(&Surface<T>, Option<&crate::pcurve_cache::PcurveCache<T>>); 2],
+    carrier: &Curve3<T>,
+    span: (T, T),
+    arms: ContactArms<T>,
+    band: Band,
+) -> Option<Result<Contact<T>, Indeterminate>> {
+    let faces = faces.map(|(face, row)| (face, row.map(HeldImage::of)));
+    contact_held(faces, carrier, span, arms, band)
 }
 
 /// **The contact of two faces along `carrier` over `span`, by whichever
@@ -4331,8 +4470,8 @@ fn wall<'a, T: Real>(
     clippy::disallowed_methods,
     reason = "reader door, dropped: a spline carrier's or an arc row's reading that is not taken leaves nothing on the record (ledger row F84), neither an escalation nor a touch decided and not used, and the turn bound is read in its place; one that is taken is spliced whole"
 )]
-pub(crate) fn contact_over<T: Decide>(
-    faces: Along<'_, T>,
+pub(crate) fn contact_held<T: Decide>(
+    faces: EdgeFaces<'_, T>,
     carrier: &Curve3<T>,
     span: (T, T),
     arms: ContactArms<T>,
@@ -4342,7 +4481,7 @@ pub(crate) fn contact_over<T: Decide>(
         matches!(carrier, Curve3::Nurbs(_)) && conic_reaches([faces[0].0, faces[1].0], carrier);
     let arc = faces
         .iter()
-        .any(|&(_, image)| image.is_some_and(is_arc_rim));
+        .any(|&(_, image)| image.is_some_and(HeldImage::is_arc_rim));
     let read = || {
         let (cover, analytic) = identity_pieces(faces, carrier, span, Asked::Contact, band)?;
         Some(cover.and_then(|cover| decide_cover(cover, arms, analytic, band)))
@@ -4366,7 +4505,7 @@ pub(crate) fn contact_over<T: Decide>(
 
 /// **Whether the folded faces of a crease of `sign` open from the ends of
 /// the edge** ([`opens_from_ends`]), read over the same cover that
-/// [`contact_over`] read the crease on, `outward` where the faces' senses
+/// [`contact_held`] read the crease on, `outward` where the faces' senses
 /// are one. `None` where no identity means reaches the edge: the turn bound
 /// that carried its crease holds the sine off zero all along it.
 ///
@@ -4374,7 +4513,7 @@ pub(crate) fn contact_over<T: Decide>(
 ///
 /// As [`opens_from_ends`].
 pub(crate) fn folds_open_over<T: Decide>(
-    faces: Along<'_, T>,
+    faces: EdgeFaces<'_, T>,
     carrier: &Curve3<T>,
     span: (T, T),
     crease: (NonzeroSign, bool),
@@ -4385,16 +4524,8 @@ pub(crate) fn folds_open_over<T: Decide>(
     Some(cover.and_then(|cover| opens_from_ends(cover, crease, arms, analytic, ends, band)))
 }
 
-/// Whether a face holds the edge as an arc rim of its chart.
-fn is_arc_rim<T: Real>(held: &crate::pcurve_cache::PcurveCache<T>) -> bool {
-    matches!(held.pcurve(), crate::Pcurve::IsoArc { .. })
-}
-
 /// The two faces, each with its certified image of the edge where it has one.
-pub(crate) type Along<'a, T> = [(
-    &'a Surface<T>,
-    Option<&'a crate::pcurve_cache::PcurveCache<T>>,
-); 2];
+pub(crate) type EdgeFaces<'a, T> = [(&'a Surface<T>, Option<HeldImage<'a, T>>); 2];
 
 /// What a cover is formed to read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4412,15 +4543,15 @@ type Cover<'a, T> = (
     Option<AlongFaces<'a, T>>,
 );
 
-/// [`contact_over`]'s identity means, each its cover of the edge.
+/// [`contact_held`]'s identity means, each its cover of the edge.
 fn identity_pieces<'a, T: Decide>(
-    faces: Along<'a, T>,
+    faces: EdgeFaces<'a, T>,
     carrier: &'a Curve3<T>,
     span: (T, T),
     asked: Asked,
     band: Band,
 ) -> Option<Cover<'a, T>> {
-    let [(plus, image_plus), (minus, image_minus)] = faces;
+    let [(plus, _), (minus, _)] = faces;
     if conic_reaches([plus, minus], carrier) {
         let cover = conic_first_cut([plus, minus], carrier, span, asked, band)?;
         let faces = AlongFaces {
@@ -4430,35 +4561,37 @@ fn identity_pieces<'a, T: Decide>(
         };
         return Some((cover, Some(faces)));
     }
+    Some((row_pieces(faces, carrier, span, asked, band)?, None))
+}
+
+/// A spline face's row against the other face's or against a plane, in the
+/// pieces it is first cut into ([`net_cover`], [`plane_cover`]); `None` where
+/// neither reaches the edge.
+fn row_pieces<T: Decide>(
+    [(plus, image_plus), (minus, image_minus)]: EdgeFaces<'_, T>,
+    carrier: &Curve3<T>,
+    span: (T, T),
+    asked: Asked,
+    band: Band,
+) -> Option<Result<Vec<Piece<T>>, Indeterminate>> {
     let plane = |face: &Surface<T>| match face {
         Surface::Plane { frame, .. } => Some((frame.axis(), frame.origin())),
         _ => None,
     };
-    let cover = match (plane(plus), plane(minus)) {
-        (None, Some(plane)) => plane_cover(
-            wall(plus, image_plus)?,
-            plane,
-            false,
-            carrier,
-            span,
-            asked,
-            band,
-        )?,
-        (Some(plane), None) => plane_cover(
-            wall(minus, image_minus)?,
-            plane,
-            true,
-            carrier,
-            span,
-            asked,
-            band,
-        )?,
+    match (plane(plus), plane(minus)) {
+        (None, Some(plane)) => {
+            let wall = wall(plus, image_plus)?;
+            plane_cover(wall, plane, false, carrier, span, asked, band)
+        }
+        (Some(plane), None) => {
+            let wall = wall(minus, image_minus)?;
+            plane_cover(wall, plane, true, carrier, span, asked, band)
+        }
         _ => {
             let walls = [wall(plus, image_plus)?, wall(minus, image_minus)?];
-            net_cover(walls, carrier, span, asked, band)?
+            net_cover(walls, carrier, span, asked, band)
         }
-    };
-    Some((cover, None))
+    }
 }
 
 #[cfg(test)]

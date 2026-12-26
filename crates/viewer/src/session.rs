@@ -112,8 +112,8 @@ pub use author::{
 pub use delete::DeleteAffordance;
 pub use op::{
     AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FileStands, FreeMoveName,
-    GestureName, Kept, NamingEntry, OpOutcome, PlaceTarget, PlacementBase, Repicked, SaveAct,
-    Saved, SessionOp, TakenPlane, ToolPlane, Unnamed, ValueGestureName,
+    GestureName, Kept, NamingEntry, OpOutcome, PlaceTarget, PlacementBase, PullSense, Repicked,
+    SaveAct, Saved, SessionOp, TakenPlane, ToolPlane, Unnamed, ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
@@ -4658,6 +4658,7 @@ impl DocSession {
             | SessionOp::AddFusedPattern { .. }
             | SessionOp::AddFillet { .. }
             | SessionOp::AddShell { .. }
+            | SessionOp::AddDraft { .. }
             | SessionOp::AddChamfer { .. }
             | SessionOp::AddPart { .. }
             | SessionOp::AddInstance { .. }
@@ -4804,6 +4805,13 @@ impl DocSession {
                 thickness,
                 open,
             } => self.add_shell(target, thickness, open),
+            SessionOp::AddDraft {
+                target,
+                walls,
+                neutral,
+                pull,
+                angle,
+            } => self.add_draft(target, walls, &neutral, pull, angle),
             SessionOp::AddPart { of, select } => self.add_part(of, select),
             SessionOp::AddInstance { id } => self.add_instance(id),
             SessionOp::RepointPlacements { source, onto } => self.repoint_placements(source, &onto),
@@ -6630,13 +6638,10 @@ impl DocSession {
     /// other.
     fn combining(&self, spec: BooleanSpec, relates: &[Relation]) -> Result<Creating, Refusal> {
         let operands = spec.operands();
-        let relates = self.related(&operands, relates)?;
-        let makes = match &spec {
-            BooleanSpec::Union(_) => Makes::Joined,
-            BooleanSpec::Intersect(_) => Makes::Shared,
-            BooleanSpec::Subtract { .. } => Makes::Cut,
-        };
-        let takeover = self.takeover_of(&operands, makes)?;
+        let makes = makes_of(&spec);
+        let relates = self.related(&operands, makes, relates)?;
+        let home = relates.first().map(Relation::into_space);
+        let takeover = self.takeover_of(&operands, makes, home)?;
         Ok(taking_over(takeover, move |run| {
             Ok(Wrote::one(insert_boolean(run, &spec, &relates)?))
         }))
@@ -6754,7 +6759,7 @@ impl DocSession {
         Ok(stands.then_some(bundle))
     }
 
-    /// **The plane a split or a mirror committed now reads**
+    /// **The plane a split, a mirror or a draft committed now reads**
     /// ([`tool_plane`]).
     fn committed_plane(&self, plane: &ToolPlane) -> Result<RoleRead<Operand>, Refusal> {
         let eval = match plane {
@@ -6764,8 +6769,8 @@ impl DocSession {
         tool_plane(self.committed_doc(), eval, plane)
     }
 
-    /// **The plane a split or a mirror takes of `plane`, as the picture
-    /// has it**: read as the commit reads it ([`tool_plane`]), of the
+    /// **The plane a split, a mirror or a draft takes of `plane`, as the
+    /// picture has it**: read as the commit reads it ([`tool_plane`]), of the
     /// landed document and off its evaluation together
     /// ([`Self::landed_pair`]), so the plane and the bodies drawn are of
     /// one moment while a later document is evaluated. `None` where the
@@ -6872,11 +6877,13 @@ impl DocSession {
     /// as a path; a plane
     /// as a split's ([`tool_plane`]), a plane read through a role
     /// written as the variable it reads, which the slot door refuses by
-    /// kind; the face a profile is drawn on as its chart
+    /// kind; a draft's pull off that plane as its insert reads it
+    /// ([`pull_of`]), and refused in the same way where it runs along the
+    /// normal; the face a profile is drawn on as its chart
     /// ([`pncad::document::chart_on_face`]), a face it traces as its
     /// pick ([`pick_read`]), any other reference as an assertion seat
-    /// ([`Self::asserted`]); a set of entities as the blend's and the
-    /// shell's insert reads it ([`picked_selection`]).
+    /// ([`Self::asserted`]); a set of entities as its insert reads it
+    /// ([`Self::names_on`]).
     fn repicked(
         &self,
         slot: OperandSlot,
@@ -6910,6 +6917,9 @@ impl DocSession {
                 }
             },
             Repicked::Plane(plane) => plain(Ok(self.committed_plane(&plane)?.read)),
+            Repicked::Pull { plane, sense } => {
+                plain(Ok(pull_of(self.committed_plane(&plane)?, sense).read))
+            }
             Repicked::Seat(AssertedSeat::Face(face)) if slot == OperandSlot::Frame => {
                 let (body, name) = picked_body(doc, self.picked_in(face.node), &face)
                     .ok_or_else(|| picked(face.node))?;
@@ -6932,12 +6942,8 @@ impl DocSession {
             }
             Repicked::Seat(seat) => plain(self.asserted(seat)),
             Repicked::Entities { target, names } => {
-                let read = as_body(doc, target.into());
-                if !admits_read(doc, &read, NodeKindWanted::Instances) {
-                    self.require_read(&read, NodeKindWanted::Body)?;
-                }
-                let (body, names) = picked_selection(doc, self.picked_in(target), read, names)
-                    .ok_or_else(|| picked(target))?;
+                let read = self.body_picked_on(target)?;
+                let (body, names) = self.names_on(target, read, names)?;
                 plain(Ok(Operand::select(body, names)))
             }
         }
@@ -7015,7 +7021,7 @@ impl DocSession {
                     target: member,
                     tool: self.committed_plane(&plane)?,
                 },
-                self.takeover_of(&[family_read.into()], Makes::EachMember)?,
+                self.takeover_of(&[family_read.into()], Makes::EachMember, None)?,
             ),
             EachMember::Mirror { plane, .. } => (
                 Node::Mirror {
@@ -7032,8 +7038,8 @@ impl DocSession {
                     }
                 }
                 let operands = family_operands(&family_read, &spec);
-                let relates = self.related(&operands, &relates)?;
-                let takeover = self.takeover_of(&operands, Makes::EachMember)?;
+                let relates = self.related(&operands, Makes::EachMember, &relates)?;
+                let takeover = self.takeover_of(&operands, Makes::EachMember, None)?;
                 return Ok(taking_over(takeover, move |run| {
                     let made = insert_boolean(run, &spec, &relates)?;
                     yield_outputs(run, binder, made)
@@ -7221,7 +7227,7 @@ impl DocSession {
         } else {
             Makes::Joined
         };
-        let takeover = self.takeover_of(&[input.into()], makes)?;
+        let takeover = self.takeover_of(&[input.into()], makes, None)?;
         Ok(taking_over(takeover, move |run| {
             for edit in keys {
                 run.apply(edit)?;
@@ -7273,7 +7279,7 @@ impl DocSession {
         family_binder(doc, &read)?;
         let var = crate::world::read_var(doc, &read)?;
         let (family, _) = crate::world::read_output(doc, &read)?;
-        let plan = Takeover::of(doc, [&read.into()], Makes::Copies).plan;
+        let plan = Takeover::of(doc, [&read.into()], Makes::Copies, None).plan;
         let own = crate::world::products_own_list(doc);
         let the_product = |list| list == RecipeNodeId::WORLD || own == Some(list);
         let source = |var| doc.through_sources(var).read;
@@ -7495,25 +7501,7 @@ impl DocSession {
         // canonical form is what makes two recipes over the same edges
         // bit-identical, and `persist`'s strict door treats a
         // non-canonical set on the wire as a corrupt file.
-        // A pick on a copy is read on that copy (Ev, PR 6353), under the
-        // names it carries verbatim from its body; any target is read as
-        // the body it defines: a revolve's body, not its axis.
-        let doc = self.committed_doc();
-        let read = as_body(doc, target.into());
-        // A family is read at the one member the picks name
-        // (`picked_selection`), so the gate takes a family here too.
-        if !admits_read(doc, &read, NodeKindWanted::Instances) {
-            match read {
-                // A node with no body output: the kind gate's own refusal.
-                Operand::Node(node) => self.require_kind(node, NodeKindWanted::Body)?,
-                _ => self.require_read(&read, NodeKindWanted::Body)?,
-            }
-        }
-        let (body, selection) = picked_selection(doc, self.picked_in(target), read, selection)
-            .ok_or_else(|| Refusal::PickedMember {
-                node: doc.spoken(target),
-            })?;
-        let takeover = self.takeover(&body)?;
+        let (body, selection, takeover) = self.picked_on(target, selection)?;
         let node = match kind {
             BlendKindChoice::Fillet => Node::fillet(body, size, selection),
             BlendKindChoice::Chamfer => Node::chamfer(body, size, selection),
@@ -7531,10 +7519,9 @@ impl DocSession {
     /// Insert one shell of an existing body, opened at `open`
     /// ([`SessionOp::AddShell`]).
     ///
-    /// The blend door's shape ([`Self::add_blend`]): the target read as
-    /// the body it defines, gated by kind, read at the one member the
-    /// names pick on a family, and the shell taking over what read the
-    /// target (A10). Through the canonicalizing constructor
+    /// The blend door's shape ([`Self::add_blend`]): the target and the
+    /// names read by [`Self::picked_on`], and the shell taking over what
+    /// read the target (A10). Through the canonicalizing constructor
     /// (`Node::shell`), which keeps the faces' order and drops a repeat.
     fn add_shell(
         &self,
@@ -7542,26 +7529,88 @@ impl DocSession {
         thickness: Formula,
         open: Vec<StableName>,
     ) -> Result<Creating, Refusal> {
-        let doc = self.committed_doc();
-        let read = as_body(doc, target.into());
-        if !admits_read(doc, &read, NodeKindWanted::Instances) {
-            match read {
-                Operand::Node(node) => self.require_kind(node, NodeKindWanted::Body)?,
-                _ => self.require_read(&read, NodeKindWanted::Body)?,
-            }
-        }
-        let (body, open) =
-            picked_selection(doc, self.picked_in(target), read, open).ok_or_else(|| {
-                Refusal::PickedMember {
-                    node: doc.spoken(target),
-                }
-            })?;
-        let takeover = self.takeover(&body)?;
+        let (body, open, takeover) = self.picked_on(target, open)?;
         let node = Node::shell(body, thickness, open);
         Ok(taking_over(takeover, move |run| {
             let result = run.insert(node)?;
             Ok(Wrote::one(result))
         }))
+    }
+
+    /// Insert one draft of an existing body's walls
+    /// ([`SessionOp::AddDraft`]): the shell door's shape
+    /// ([`Self::add_shell`]), its neutral plane read as a split's
+    /// ([`tool_plane`]) and its pull off that same read ([`pull_of`]).
+    fn add_draft(
+        &self,
+        target: RecipeNodeId,
+        walls: Vec<StableName>,
+        neutral: &ToolPlane,
+        pull: PullSense,
+        angle: Formula,
+    ) -> Result<Creating, Refusal> {
+        let neutral = self.committed_plane(neutral)?;
+        let (body, walls, takeover) = self.picked_on(target, walls)?;
+        let pull = pull_of(neutral.clone(), pull);
+        let node = Node::draft(body, walls, neutral, pull, angle);
+        Ok(taking_over(takeover, move |run| {
+            let result = run.insert(node)?;
+            Ok(Wrote::one(result))
+        }))
+    }
+
+    /// **What an insert over picked entities reads and takes over**: the
+    /// body of `target` and `names` there ([`Self::body_picked_on`],
+    /// [`Self::names_on`]).
+    fn picked_on(
+        &self,
+        target: RecipeNodeId,
+        names: Vec<StableName>,
+    ) -> Result<
+        (
+            pncad::document::BodyRead<Formula>,
+            Vec<StableName>,
+            Takeover,
+        ),
+        Refusal,
+    > {
+        let read = self.body_picked_on(target)?;
+        let (body, names) = self.names_on(target, read, names)?;
+        let takeover = self.takeover(&body)?;
+        Ok((body, names, takeover))
+    }
+
+    /// **The body that entities picked on `target` are read on**: the one
+    /// it defines (a revolve's body, not its axis), gated by kind, a family
+    /// among them, since the names may pick one member.
+    fn body_picked_on(&self, target: RecipeNodeId) -> Result<Operand, Refusal> {
+        let doc = self.committed_doc();
+        let read = as_body(doc, target.into());
+        if !admits_read(doc, &read, NodeKindWanted::Instances) {
+            match read {
+                // A node with no body output: the kind gate's own refusal.
+                Operand::Node(node) => self.require_kind(node, NodeKindWanted::Body)?,
+                _ => self.require_read(&read, NodeKindWanted::Body)?,
+            }
+        }
+        Ok(read)
+    }
+
+    /// **`names`, picked on `target`, in the body `read` of it**
+    /// ([`picked_selection`]). A pick on a copy is read on that copy (Ev,
+    /// PR 6353), under the names it carries verbatim from its body.
+    fn names_on(
+        &self,
+        target: RecipeNodeId,
+        read: Operand,
+        names: Vec<StableName>,
+    ) -> Result<(pncad::document::BodyRead<Formula>, Vec<StableName>), Refusal> {
+        let doc = self.committed_doc();
+        picked_selection(doc, self.picked_in(target), read, names).ok_or_else(|| {
+            Refusal::PickedMember {
+                node: doc.spoken(target),
+            }
+        })
     }
 
     /// **Redefine the source `source` as a read of `onto`**
@@ -7618,18 +7667,20 @@ impl DocSession {
     /// ([`Takeover::stranded_pick`]): the takeover a gesture whose result
     /// holds no pieces makes (a feature, a mirror's union, a pattern).
     fn takeover(&self, read: &pncad::document::BodyRead<Formula>) -> Result<Takeover, Refusal> {
-        self.takeover_of(core::slice::from_ref(read), Makes::Joined)
+        self.takeover_of(core::slice::from_ref(read), Makes::Joined, None)
     }
 
     /// [`Self::takeover`] of all that `reads` read, by an operation that
     /// `makes` its result of them, refused too where a list it would write
     /// is one that an operand is built from
     /// ([`Refusal::ListedInOperand`]). Read off the committed document
-    /// before the operands are placed.
+    /// before the operands are placed, into `home` where they stand in
+    /// several spaces.
     fn takeover_of(
         &self,
         reads: &[pncad::document::BodyRead<Formula>],
         makes: Makes,
+        home: Option<VarId>,
     ) -> Result<Takeover, Refusal> {
         let doc = self.committed_doc();
         let takeover = Takeover {
@@ -7637,7 +7688,7 @@ impl DocSession {
                 kept: Some(self.trying.clone()),
                 resolver: self.run_resolver(),
             },
-            ..Takeover::of(doc, reads, makes)
+            ..Takeover::of(doc, reads, makes, home)
         };
         if let Some(crate::lists::Held { read, list, why }) = takeover.plan.held
             && let Some(held) = doc.operation_of(read)
@@ -7786,26 +7837,66 @@ impl DocSession {
         let operands: Vec<_> = core::iter::once(pncad::document::BodyRead::plain(family.clone()))
             .chain(tool.iter().cloned())
             .collect();
-        let (relates, lands) =
-            self.bringing_together(&operands, |relates| self.landing(each(relates)).map(|_| ()));
+        let (relates, lands) = self.bringing_together(&operands, Makes::EachMember, |relates| {
+            self.landing(each(relates)).map(|_| ())
+        });
         lands.map(|()| each(&relates))
     }
 
+    /// **The spaces `operands` can come together in**, the one to choose
+    /// first.
+    ///
+    /// Of a cut they are the operands' own, in their order. A union or an
+    /// intersection has no first operand: it stands in the space of the body
+    /// whose place it takes, by the one rule that says which body gives its
+    /// place ([`Plan`]), so its spaces are those of the bodies that may, in
+    /// that rule's order. Where no list shows an operand, they are the
+    /// operands' own, that of the one made first in the document first.
+    fn homes(&self, operands: &[pncad::document::BodyRead<Formula>], makes: Makes) -> Vec<VarId> {
+        let doc = self.committed_doc();
+        let spaces = spaces_of(doc, operands);
+        if spaces.len() < 2 || !matches!(makes, Makes::Joined | Makes::Shared) {
+            return spaces;
+        }
+        let gives = |home: VarId| {
+            let plan = Takeover::of(doc, operands, makes, Some(home)).plan;
+            (plan.stands).filter(|(node, _)| doc.node_space(*node) == Some(home))
+        };
+        let mut given: Vec<_> = (spaces.iter())
+            .filter_map(|&home| gives(home).map(|body| (body, home)))
+            .collect();
+        if given.is_empty() {
+            let first_of = |home: VarId| {
+                let there = operands
+                    .iter()
+                    .filter(|operand| doc.operand_space(&operand.read) == Some(home));
+                there
+                    .filter_map(|operand| crate::world::read_output(doc, &operand.read))
+                    .map(|(node, _)| node)
+                    .min()
+            };
+            given = (spaces.iter())
+                .filter_map(|&home| first_of(home).map(|node| ((node, None), home)))
+                .collect();
+        }
+        given.sort_by_key(|(body, _)| *body);
+        given.into_iter().map(|(_, home)| home).collect()
+    }
+
     /// **What brings `operands` into one space, and whether it lands**
-    /// (`lands`): into the first operand's space where that leaves
-    /// nothing owed, else into the first of the others', in the
-    /// operands' order, that does, one that an operand is held out of
-    /// ([`held_out_of`]) passed over untried. Where none lands, the
-    /// relations into the first operand's space and what is in the way
-    /// there.
+    /// (`lands`): the first of [`Self::homes`] where that leaves nothing
+    /// owed, one that an operand is held out of ([`held_out_of`]) passed over
+    /// untried. Where none lands, the relations into the first and what is in
+    /// the way there.
     fn bringing_together(
         &self,
         operands: &[pncad::document::BodyRead<Formula>],
+        makes: Makes,
         lands: impl Fn(&[Relation]) -> Result<(), Refusal>,
     ) -> (Vec<Relation>, Result<(), Refusal>) {
         let doc = self.committed_doc();
         let into = |home| relations(doc, operands, home, self.tol);
-        let homes = spaces_of(doc, operands);
+        let homes = self.homes(operands, makes);
         let Some((&first, others)) = homes.split_first() else {
             return (Vec::new(), lands(&[]));
         };
@@ -7814,10 +7905,13 @@ impl DocSession {
             Ok(()) => return (relates, Ok(())),
             Err(refusal) => refusal,
         };
-        // Any other refusal is of the combine, whatever its space.
+        // Any other refusal is of the combine, whatever its space. What a
+        // list holds back is of the place too, and a space has its own.
         if matches!(
             refusal,
             Refusal::TargetHeld { .. }
+                | Refusal::ListedInOperand { .. }
+                | Refusal::StrandedPick { .. }
                 | Refusal::SpaceStillRead { .. }
                 | Refusal::DrawnElsewhere { .. }
                 | Refusal::Edit(_)
@@ -7837,7 +7931,8 @@ impl DocSession {
     /// refused it: something the picture is seen through, the product or
     /// a `⊔`, reads an operand `relates` brings elsewhere, and the
     /// combine's result, which takes that operand's place there, would
-    /// stand in another space. Any other refusal as it is.
+    /// stand in another space. Of several, the first that `relates` brings,
+    /// the one made first in the document. Any other refusal as it is.
     fn in_the_way(
         &self,
         operands: &[pncad::document::BodyRead<Formula>],
@@ -7848,18 +7943,25 @@ impl DocSession {
             return refusal;
         }
         let doc = self.committed_doc();
-        operands
+        let node = |operand: &pncad::document::BodyRead<Formula>| {
+            crate::world::read_output(doc, &operand.read).map(|(node, _)| node)
+        };
+        relates
             .iter()
-            .filter(|operand| !operand.is_indexed())
-            .find_map(|operand| {
-                let (node, _) = crate::world::read_output(doc, &operand.read)?;
-                let (placement, into) = relates.iter().find_map(|relation| match relation {
-                    Relation::Move { placement, into } => {
-                        (*placement == node).then_some((Some(*placement), *into))
+            .find_map(|relation| {
+                let mut whole = operands.iter().filter(|operand| !operand.is_indexed());
+                let (operand, placement, into) = match relation {
+                    Relation::Move { placement, into } => (
+                        whole.find(|operand| node(operand) == Some(*placement))?,
+                        Some(*placement),
+                        *into,
+                    ),
+                    Relation::Place { body, into } => {
+                        (whole.find(|operand| *operand == body)?, None, *into)
                     }
-                    Relation::Place { body, into } => (body == operand).then_some((None, *into)),
-                })?;
-                let read = Takeover::of(doc, [operand], Makes::Joined).plan;
+                };
+                let node = node(operand)?;
+                let read = Takeover::of(doc, [operand], Makes::Joined, None).plan;
                 let reader = if read.slot.is_some() {
                     in_the_product(doc, node)
                 } else {
@@ -7878,20 +7980,21 @@ impl DocSession {
     /// **A combine's operands brought into one space by `named`**, the
     /// relations its control says: the ones the operands need
     /// ([`relations`]) to share the space `named` brings them into, or
-    /// the first operand's where it names none, refused where one is not
+    /// the first of [`Self::homes`] where it names none, refused where one is not
     /// named, or where writing it would leave something owed that the
     /// document already shows. What only the finished run shows is
     /// [`Self::stage_creation`]'s.
     fn related(
         &self,
         operands: &[pncad::document::BodyRead<Formula>],
+        makes: Makes,
         named: &[Relation],
     ) -> Result<Vec<Relation>, Refusal> {
         let doc = self.committed_doc();
         let Some(home) = named
             .first()
             .map(Relation::into_space)
-            .or_else(|| spaces_of(doc, operands).first().copied())
+            .or_else(|| self.homes(operands, makes).first().copied())
         else {
             return Ok(Vec::new());
         };
@@ -7951,21 +8054,23 @@ impl DocSession {
         let operands = reads.operands();
         let key = (spec.clone(), self.drawn_apart(&operands));
         self.combines.get_or(self.standing, &key, || {
-            let homes = spaces_of(doc, &operands);
+            let makes = makes_of(&reads);
+            let homes = self.homes(&operands, makes);
             let (relates, lands) = match (self.combine_seats(&reads), homes.first()) {
                 (Err(refusal), Some(&home)) => {
                     (relations(doc, &operands, home, self.tol), Err(refusal))
                 }
                 (Err(refusal), None) => (Vec::new(), Err(refusal)),
-                (Ok(()), _) => self.bringing_together(&operands, |relates| {
+                (Ok(()), _) => self.bringing_together(&operands, makes, |relates| {
                     self.rehearsed(self.combining(reads.clone(), relates))
                         .map(|_| ())
                 }),
             };
             CombineOffer {
                 commit: crate::combine::relating_words(doc, spec.op(), &relates),
-                spaces: (homes.len() > 1)
-                    .then(|| crate::combine::in_spaces(doc, &operands, homes.len())),
+                spaces: Some(spaces_of(doc, &operands).len())
+                    .filter(|&spaces| spaces > 1)
+                    .map(|spaces| crate::combine::in_spaces(doc, &operands, spaces)),
                 op: lands.map_err(Arc::new).map(|()| SessionOp::AddBoolean {
                     spec: spec.clone(),
                     relates,
@@ -8620,7 +8725,7 @@ impl DocSession {
                 source: doc.spoken_var(source),
             });
         }
-        let takeover = Takeover::of(doc, [&placed], Makes::Joined);
+        let takeover = Takeover::of(doc, [&placed], Makes::Joined, None);
         takeover.stranded_pick(doc)?;
         Ok(taking_over(takeover, move |run| {
             let read = match source {
@@ -9802,9 +9907,10 @@ impl Takeover {
         doc: &Doc<ProfileProgram>,
         reads: impl IntoIterator<Item = &'r pncad::document::BodyRead<Formula>>,
         makes: Makes,
+        home: Option<VarId>,
     ) -> Self {
         Self {
-            plan: Plan::of(doc, reads, makes),
+            plan: Plan::of(doc, reads, makes, home),
             ..Self::nothing()
         }
     }
@@ -10247,6 +10353,15 @@ pub(crate) fn as_body(doc: &Doc<ProfileProgram>, read: Operand) -> Operand {
     }
 }
 
+/// How a combine of `spec` makes its result of what it reads.
+fn makes_of(spec: &BooleanSpec) -> Makes {
+    match spec {
+        BooleanSpec::Union(_) => Makes::Joined,
+        BooleanSpec::Intersect(_) => Makes::Shared,
+        BooleanSpec::Subtract { .. } => Makes::Cut,
+    }
+}
+
 /// **The spaces `operands` stand in**, each once, in the operands'
 /// order. An operand in no space adds none.
 fn spaces_of(
@@ -10308,8 +10423,10 @@ fn family_operands(
 /// `home`** (D10 `[placement.spaces]`): each copy or family standing in
 /// another space moved there, then each other operand still standing
 /// elsewhere placed there — after the moves, since a body built on a
-/// moved copy goes with it. An operand spelled twice is related once. An
-/// operand in no space is left as it is, for the edit door to refuse.
+/// moved copy goes with it. They are written in the order the operands were
+/// made in, not picked, so that a refusal names the same one whatever the
+/// picks. An operand spelled twice is related once. An operand in no space
+/// is left as it is, for the edit door to refuse.
 ///
 /// The one reading of what a press writes: the control names these and
 /// the door writes these.
@@ -10323,9 +10440,12 @@ fn relations(
         doc.operand_space(&operand.read)
             .is_some_and(|space| space != home)
     };
+    let mut operands: Vec<_> = operands.iter().collect();
+    operands
+        .sort_by_key(|operand| crate::world::read_output(doc, &operand.read).map(|(node, _)| node));
     let mut relates: Vec<Relation> = Vec::new();
     let mut moved = Recording::start(doc, tol);
-    for operand in operands.iter().filter(|operand| elsewhere(doc, operand)) {
+    for &operand in operands.iter().filter(|operand| elsewhere(doc, operand)) {
         if let Combined::Moves(placement) = combined(doc, operand) {
             let relation = Relation::Move {
                 placement,
@@ -10338,7 +10458,7 @@ fn relations(
             }
         }
     }
-    for operand in operands
+    for &operand in operands
         .iter()
         .filter(|operand| elsewhere(moved.doc(), operand))
     {
@@ -10460,7 +10580,7 @@ fn each_label(doc: &Doc<ProfileProgram>, each: &EachMember) -> String {
 pub struct CombineOffer {
     /// The control's words where the press writes placements, every one
     /// named; `None` where its operands share a space. Where nothing
-    /// lands, the words of the press into the first operand's space.
+    /// lands, the words of the press into the space it would choose first.
     pub commit: Option<String>,
     /// That the operands are in several spaces, where they are, each
     /// named.
@@ -10907,8 +11027,8 @@ impl core::fmt::Display for SketchTraceFault {
 
 impl core::error::Error for SketchTraceFault {}
 
-/// **The plane a split or a mirror reads** ([`ToolPlane`]) in `doc`: a
-/// picked face read as its plane on the body it was picked on, or the read
+/// **The plane a split, a mirror or a draft reads** ([`ToolPlane`]) in
+/// `doc`: a picked face read as its plane on the body it was picked on, or the read
 /// as written. A face on a member of a pattern no node holds refuses
 /// [`Refusal::PickedMember`].
 fn tool_plane(
@@ -10926,6 +11046,25 @@ fn tool_plane(
             )))
         }
         ToolPlane::Read(read) => Ok(read.clone()),
+    }
+}
+
+/// **The pull square to `plane`**, running `sense`: the plane's normal, or
+/// a frame's axis where the plane is one of its coordinate planes. Turned
+/// round it is a flip of that, read plainly.
+fn pull_of(plane: RoleRead<Operand>, sense: PullSense) -> RoleRead<Operand> {
+    let normal = match plane.role {
+        Some(PoseRole::Xy) => PoseRole::Z,
+        Some(PoseRole::Yz) => PoseRole::X,
+        Some(PoseRole::Zx) => PoseRole::Y,
+        _ => PoseRole::Normal,
+    };
+    let along = RoleRead::through(plane.read, normal);
+    match sense {
+        PullSense::AlongTheNormal => along,
+        PullSense::AgainstTheNormal => RoleRead::plain(Operand::Pose(Box::new(
+            pncad::document::pose::PoseDef::Flip { pose: along },
+        ))),
     }
 }
 

@@ -1406,9 +1406,10 @@ What follows:
   missing.
 
 What each tool asks for, takes and writes is in its own module:
-`onface.rs`, `blend.rs`, `shelltool.rs`, `combine.rs` (split, mirror,
-pattern, loft, sweep, assertion), `placement.rs`, and for tubes and datums
-`pane::create`. These choices are not to be read off the rule above:
+`onface.rs`, `blend.rs`, `shelltool.rs` and `drafttool.rs` (both over
+`facelist.rs`), `combine.rs` (split, mirror, pattern, loft, sweep,
+assertion), `placement.rs`, and for tubes and datums `pane::create`. These
+choices are not to be read off the rule above:
 
 - **An assertion** is inserted as *at least*, unless the finding that
   opened the tool asks for *at most*. The bound's shape is a row on the
@@ -1422,6 +1423,11 @@ pattern, loft, sweep, assertion), `placement.rs`, and for tubes and datums
   behind on a pick. A gap that is negative because the two faces look
   away from each other says so, and that a distance says how far apart
   they are, in the tool and beside the number.
+- **A draft** asks for no pull: it follows from the neutral plane, and is
+  then a read of the node. **Flip** beside its angle leans the walls the
+  other way, by negating the angle. The pull is re-picked by the same rule.
+  *Not yet* onto a datum or another body's face:
+  [the slot door writes no role](../../work/doctail/the-operand-slot-door-cannot-write-a-read-through-a-role.md).
 - **A loft says how its sections match before it is committed**
   (`loftmatch.rs`), since which points join is the author's to say and no
   property of the profiles
@@ -1621,9 +1627,9 @@ takes is drawn too**, since no part of a body is an axis, and a lit wall
 does not say what it gives. That drawing is solid for what a seat holds,
 and dashed for what a click would give.
 
-**The plane that a split or a mirror takes is drawn the same way, across
-the body that it is taken for** and a little past it, wherever the plane
-is, since the body is what it cuts or reflects. It is read as the commit
+**The plane that a split, a mirror or a draft takes is drawn the same way,
+across the body that it is taken for** and a little past it, wherever the
+plane is, since the body is what it cuts or reflects. It is read as the commit
 reads it, off the document that the picture is of, so it goes with the
 body through a drag. A body that is drawn as its copies has it on each
 of them. It is not drawn where a face has no plane, or where the plane
@@ -1631,7 +1637,11 @@ is in another space than the body. It is drawn about a pattern, though
 the commit refuses one, since it shows where the plane lies.
 
 **An arrowhead stands at the tip of a normal, as at the end of an axis**:
-the two sides of a plane are named by the way that it points.
+the two sides of a plane are named by the way that it points. A draft's
+points along its pull, which from a face of the drafted body runs into the
+body, so a person sees which way the walls will close in before the
+commit. It is drawn again while the draft's pull or neutral plane is
+re-picked.
 
 **A profile is drawn on the frame that it is drawn on**, its edit
 preview too. A revolve's axis is drawn while the revolve or its profile
@@ -1847,14 +1857,24 @@ when it goes, nothing is said, unless a person has moved the part since.
   member too, so the order of the two does not matter.
   - **Where the result goes.** It takes the place of one operand, in every
     list that shows that body, and the other operands' entries go, since
-    their material is in the result or is only the tool.
+    their material is in the result or is only the tool. **Where a result
+    stands does not turn on the order in which its operands were picked.**
     - A cut stands where the body cut stood, however the product shows it.
     - A union or an intersection stands in the place of an operand that the
       product lists itself, before one that it shows only through a copy, a
-      cut or a piece; of several shown alike, of the first picked.
-    - Where the product shows none of them, the first that any list shows
-      gives its place. Where it is empty, each body that nothing reads
-      counts as shown.
+      cut or a piece, and before one that only a list outside the product
+      shows. Where the product is empty, each body that nothing reads counts
+      as shown.
+    - Of several shown alike, one whose place can be written, by the rules
+      below and in its space; then one that stands in every list that
+      another does and in more; and otherwise the one made first in the
+      document. Where none can be written, the press is refused for the one
+      made first.
+    - A list holds only bodies of its own space, so a result stands in the
+      space of the body whose place it takes, and the others come there. Of
+      two bodies that no list shows, that is the space of the one made
+      first, if the other can go to it, and else the other's. A cut stands
+      in the space of the body cut, if its tools can come there.
     - The product shows what its value holds, through a feature of a list as
       well; what an intersection shares, or a cut takes away again, it does
       not hold.
@@ -1862,11 +1882,10 @@ when it goes, nothing is said, unless a person has moved the part since.
       with all that it is made of. The press is refused where the cut is one
       of a body that the result is made of.
 
-    So a press that takes a body out of the product shows the result in it.
-    *Not yet* in each place that the body goes from: of two bodies that the
-    product shows in copies only, one can go from a copy that the result
-    does not stand in
-    (`work/doors/a-union-of-bodies-in-two-lists-turns-on-the-pick-order.md`).
+    So a press that takes a body out of the product shows the result in it,
+    though not in each place that the body goes from: of two bodies in two
+    placed lists, neither of which has both, one goes from its copy, and the
+    result stands in the other.
   - **A list that shapes the product keeps its bodies**: one that a cut's
     tool or an operand of an intersection reads, at any depth, a piece of a
     copy included. The cut or the intersection would change where the body

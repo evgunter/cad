@@ -2186,19 +2186,21 @@ fn the_frame_doors_band_arm_is_construction_only() {
     );
 }
 
-/// The STL writers' three arms, by construction: none is reachable
-/// from Python.
+/// The STL writers' arms, by construction: all but
+/// `degenerate_triangle` are unreachable from Python.
 ///
 /// `Mesh.to_stl_ascii` and `Mesh.to_stl_binary` write into a `Vec<u8>`
 /// and tessellate their own mesh, so `io` has no failing sink,
-/// `degenerate_triangle` needs a mesh that broke its own contract, and
-/// `too_many_triangles` needs more than `u32::MAX` facets. The two OPTION refusals are the reachable half
-/// and are driven through the real doors in `tests/test_mesh.py`.
+/// `no_triangles` needs a body with no faces (the typed empty body hands
+/// out no `Body` to tessellate), and `too_many_triangles` needs more than
+/// `u32::MAX` facets. `degenerate_triangle` and the two OPTION refusals
+/// are driven through the real doors in `tests/test_mesh.py`.
 #[test]
-fn the_stl_writers_arms_are_construction_only() {
+fn the_stl_writers_arms_have_their_tags() {
     use crate::tags::stl_error_tag;
     use pncad::stl::StlError;
 
+    assert_eq!(stl_error_tag(&StlError::NoTriangles), "no_triangles");
     assert_eq!(
         stl_error_tag(&StlError::DegenerateTriangle {
             triangle: [0, 1, 2]
@@ -4294,13 +4296,6 @@ fn every_ring_contact_arm_projects_the_payload_it_carries() {
         }),
         Some("edge_edge_point")
     );
-    assert_eq!(
-        word(RingContact::Circles {
-            ring_loop: Default::default(),
-            outer_loop: Default::default(),
-        }),
-        Some("circle_circle")
-    );
 
     // Two rings meeting carry the pair's contact, read by the same words.
     assert_eq!(
@@ -4743,7 +4738,7 @@ fn an_empty_profile_is_one_word_at_every_sweep() {
 fn ring_pair_words_are_the_outer_contact_words() {
     use crate::tags::{ring_contact_tag, ring_pair_contact_tag};
     use pncad::topo::{RingContact as O, RingPairContact as P};
-    let (v, e, l) = (VertexKey::default(), Default::default(), Default::default());
+    let (v, e) = (VertexKey::default(), Default::default());
     let pairs = [
         (
             O::Vertex {
@@ -4783,16 +4778,6 @@ fn ring_pair_words_are_the_outer_contact_words() {
             P::OtherVertexOnEdge {
                 other_vertex: v,
                 ring_edge: e,
-            },
-        ),
-        (
-            O::Circles {
-                ring_loop: l,
-                outer_loop: l,
-            },
-            P::Circles {
-                ring_loop: l,
-                other_loop: l,
             },
         ),
         (

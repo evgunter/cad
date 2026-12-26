@@ -6439,7 +6439,7 @@ mod tests {
             .position(|e| {
                 matches!(
                     e,
-                    crate::ValidationError::SplineSideUnread { .. }
+                    crate::ValidationError::CurvedSideUnread { .. }
                         | crate::ValidationError::Pcurve { .. }
                 )
             })

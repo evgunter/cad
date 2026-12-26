@@ -133,4 +133,4 @@ the pass's cost beside a near-coincident side row
 (`work/ssiedge/the-nurbs-pair-all-exhausts-its-cell-budget-on-a-small-loop.md`),
 the ℝ⁴ walk's duplication of r3's
 (`work/ssiedge/the-r4-one-arc-walk-duplicates-r3s.md`), and the M8-4
-mint with a non-plane pair (`work/isotail/the-m8-4-mint-with-a-non-plane-pair-is-untested.md`).
+mint with a non-plane pair (`work/curve/the-m8-4-mint-with-a-non-plane-pair-is-untested.md`).

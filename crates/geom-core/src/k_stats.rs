@@ -252,7 +252,7 @@ use core::mem::ManuallyDrop;
 use crate::decision::{Mint, Names, Predicate};
 use crate::predicate::{
     Against, Band, Decide, Decided, Indeterminate, Margin, MarginDiag, MarginTerms, MissTerms,
-    Sign, SizedPass, UpperBound,
+    OneSign, Sign, SizedPass, UpperBound,
 };
 use crate::real::Real;
 // Only `Probe`'s impls name this.
@@ -2278,24 +2278,87 @@ pub fn ask<A: Answer, V: Value, E>(
     readings: impl FnOnce() -> Result<Answered<A, V>, E>,
     ending: impl Fn(&E) -> AttemptEnd,
 ) -> Result<Answered<A, V>, E> {
-    let read = read_in_turn_with(name, [readings], |readings, _| {
-        Ok::<_, core::convert::Infallible>(readings().map_err(|report| Ended {
-            ending: ending(&report),
-            report,
-        }))
-    });
+    let ending = |refusal: &E| Ok(ending(refusal));
+    ask_in_turn(name, [readings], |readings| readings(), ending)
+}
+
+/// **[`ask`] for a question of several attempts in turn**
+/// ([`read_in_turn_with`]): the first that answers does, past each that
+/// refused ahead of it, and none of their readings stays on the record. The
+/// attempts have to read one fact, which is the caller's to argue. Where none
+/// answers, the last one's refusal is the question's.
+///
+/// `ending` says how a refusal ended its attempt, or that it is of the whole
+/// question ([`crate::ladder::Aborts`]): no later attempt is asked, and that
+/// refusal comes back.
+///
+/// # Errors
+///
+/// The last attempt's refusal, or the one that aborts.
+///
+/// # Panics
+///
+/// With no attempts.
+pub fn ask_in_turn<I, A: Answer, V: Value, E>(
+    name: impl Names,
+    attempts: impl IntoIterator<Item = I>,
+    mut read: impl FnMut(I) -> Result<Answered<A, V>, E>,
+    ending: impl Fn(&E) -> Result<AttemptEnd, crate::ladder::Aborts>,
+) -> Result<Answered<A, V>, E> {
+    let read = read_in_turn_with(name, attempts, |attempt, _| match read(attempt) {
+        Ok(answered) => Ok(Ok(answered)),
+        Err(report) => match ending(&report) {
+            Ok(ending) => Ok(Err(Ended { ending, report })),
+            Err(crate::ladder::Aborts) => Err(report),
+        },
+    })?;
     let ended = match read {
-        Ok(Ok(answered)) => return Ok(answered),
-        Ok(Err(ended)) => ended,
-        Err(never) => match never {},
+        Ok(answered) => return Ok(answered),
+        Err(ended) => ended,
     };
     if matches!(ended, Unanswered::Unrecorded { .. }) {
         unanswered();
     }
     let Some((_, refusal)) = ended.into_attempts().pop() else {
-        unreachable!("the question's one attempt ended")
+        unreachable!("a question has an attempt")
     };
     Err(refusal)
+}
+
+/// **[`ask`] for a question that takes several readings and refuses on one
+/// of them**: a pair of edges, two loops. What `readings` leaves undecided is
+/// one escalation ([`Wanting`]), and it stands beside an answer as beside a
+/// refusal: a reading that the answer goes past is dropped where it is gone
+/// past, by the code that can say why ([`one_sided`], [`Wanting::reading`]).
+///
+/// A refusal is final only where all that was left undecided is, in what the
+/// caller is told as on the record: where a narrower box may decide another
+/// of the readings, `soften` says so on the refusal's own.
+///
+/// # Errors
+///
+/// `readings`' refusal.
+pub fn ask_of_several<A: Answer, V: Value, E>(
+    name: impl Names,
+    readings: impl FnOnce() -> Result<Answered<A, V>, E>,
+    ending: impl Fn(&E) -> AttemptEnd,
+    soften: impl FnOnce(E) -> E,
+) -> Result<Answered<A, V>, E> {
+    ask(
+        name,
+        || {
+            let (read, left) = Wanting::reading(
+                "the readings are the question's, and what they leave open is kept below",
+                readings,
+            );
+            let open = left.rests().is_some_and(|left| !left.terminal_sliver);
+            read.map_err(|refusal| match ending(&refusal) {
+                AttemptEnd::Undecided(source) if source.terminal_sliver && open => soften(refusal),
+                _ => refusal,
+            })
+        },
+        &ending,
+    )
 }
 
 /// **[`ask`] for a question whose refusals are its own readings'**: a
@@ -2649,6 +2712,58 @@ pub fn decide_miss<T: Decide, A: MissTerms, N: Names>(
     })
 }
 
+/// **Whether a signed length is negative, for every candidate within `reach`
+/// of the one it was read at**, against zero and positive together: decided
+/// and logged under `name` as [`decide`] logs, `Zero` for the rest. `None` is
+/// a length with no other candidate, read once.
+///
+/// It answers where the sign would not be told: a length on the other side of
+/// zero is not negative, in the band or past it.
+///
+/// # Errors
+///
+/// The band's escalation, over the two ends where the candidates do not
+/// answer alike. It is final exactly where the length alone lies in the
+/// negative side of the band.
+pub fn decide_whether_negative<T: Decide, N: Names>(
+    name: N,
+    length: Margin<T>,
+    reach: Option<crate::solved::Reach>,
+    band: Band,
+) -> Result<bool, N::Escalation> {
+    decide_one_sign(name, length, reach, OneSign::Negative, band)
+}
+
+/// **Whether a signed length is positive, for every candidate within `reach`
+/// of the one it was read at**, against zero and negative together:
+/// [`decide_whether_negative`]'s mirror. [`decide_positive`] is a gate, which
+/// refuses what is not positive; here that is an answer.
+///
+/// # Errors
+///
+/// As [`decide_whether_negative`]'s, on the positive side.
+pub fn decide_whether_positive<T: Decide, N: Names>(
+    name: N,
+    length: Margin<T>,
+    reach: Option<crate::solved::Reach>,
+    band: Band,
+) -> Result<bool, N::Escalation> {
+    decide_one_sign(name, length, reach, OneSign::Positive, band)
+}
+
+fn decide_one_sign<T: Decide, N: Names>(
+    name: N,
+    length: Margin<T>,
+    reach: Option<crate::solved::Reach>,
+    asked: OneSign,
+    band: Band,
+) -> Result<bool, N::Escalation> {
+    let read = || length.of_one_sign(asked, reach, band.into());
+    classify_as(name.predicate(), read, |source| source)
+        .map(|decided| decided.sign == asked.sign())
+        .map_err(|e| name.escalation(e, Mint(())))
+}
+
 /// **Whether a distance is zero, held from above and measured below**: the
 /// upper bound `within` shows it zero, or the distance `measured` at one
 /// place shows a miss, or it is undecided between the two. `measured` is
@@ -2854,6 +2969,36 @@ fn pick_off_the_record<T: Decide, A: MarginTerms>(
         Ok(Sign::Positive) => Pick::Positive,
         Ok(Sign::Negative) => Pick::Negative,
         Ok(Sign::Zero) | Err(_) => Pick::Tie,
+    }
+}
+
+/// **A margin quoted and not decided**: `margin` as `name`'s decision on
+/// `band` would have read it, to stand in a report beside a fact.
+///
+/// **Use it only where something else has already decided that fact**, and
+/// name what did at the site. A question that is still open is
+/// [`decide_reported`]'s.
+///
+/// Outside the log under its ledger row, as a pick is ([`Pick`]), though
+/// it picks nothing. The reading's sign, or that it did not decide, is not
+/// handed out, so nothing can turn on it; an undecided one is quoted like
+/// any other. What the margin does carry is whether the symbolic tier
+/// proved it zero ([`MarginDiag::proven`]), which only a classification
+/// says. Its K samples still reach the sink under `name`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: a reading whose margin alone is handed out, to be quoted (its ledger row), outside the log"
+)]
+pub fn quote<T: Decide, A: MarginTerms>(
+    name: impl Names,
+    margin: Margin<T, A>,
+    band: Band,
+    ledger_row: &'static str,
+) -> MarginDiag {
+    let key = name.predicate();
+    match unlogged(ledger_row, || classify(key, margin, band)) {
+        Ok(read) => read.margin,
+        Err(undecided) => undecided.margin,
     }
 }
 
@@ -3943,13 +4088,22 @@ pub fn step<R>(why: &'static str, work: impl FnOnce() -> R, settled: impl FnOnce
 /// whichever way the test would have gone. So the test is a lane choice
 /// (DESIGN `[verdicts.consumers]`) and leaves no verdict and no escalation:
 /// a box halves a piece that the nominal value shows clear whole, and
-/// neither record may say so. `why` says what holds where the test shows
-/// nothing. Its K samples reach the sink under `name`.
+/// neither record may say so. Its K samples reach the sink under `name`.
 ///
-/// **Two things the door cannot check, and the caller owes:**
+/// **`why` is said once, here**: what holds where the test shows nothing. Of
+/// a test that [prunes](OneSided::prunes) it answers one question, **may a
+/// member that shows the test end otherwise than the box that does not, or
+/// refuse?** That the box's own answer is right is no answer to it. A reason
+/// that is a proof says so; one that is not names the draw beside it.
 ///
-/// - **"Not shown" is not "false".** [`OneSided::shows`] answers `None` for an
-///   undecided reading, and a site that builds on `None` as if the opposite
+/// **Three things the door cannot check, and the caller owes:**
+///
+/// - **Which of two it is.** Where the longer road finds what the test would
+///   have shown, it asks [`OneSided::prunes`]. Where the test shown is an
+///   answer, or a stop, of its own, it asks [`OneSided::answers`], which puts a
+///   reading that parts the box's members on the record.
+/// - **"Not shown" is not "false".** Every question of it answers `None` for
+///   an undecided reading, and a site that builds on `None` as if the opposite
 ///   had been shown is silent here. It is a site for [`decide`].
 /// - **A search that stops on a test, and refuses or hands the reading on,
 ///   rests on it**, and says so with [`OneSided::rests`], which puts the reading
@@ -3966,11 +4120,24 @@ pub fn one_sided<T: Decide, A: MarginTerms, N: Names>(
 ) -> OneSided {
     let _ = why;
     let frame = Bracket::open();
+    let under_a_bound = !margin.holds_its_members();
     let read = decide_reported(name, margin, band).map_err(N::erase);
     OneSided {
         read,
+        over_a_box: T::WITNESS == crate::Witness::Exact,
+        under_a_bound,
         recorded: frame.finish(),
     }
+}
+
+/// Whether some value that an undecided reading holds would be decided a
+/// sign that `by` admits, at the band's edges as [`Decide`] reads them. A
+/// poisoned reading holds nothing, and may be any.
+fn reaches(open: &Indeterminate, by: SizedPass) -> bool {
+    let reach = open.edge_reach();
+    (reach.above && by.admits(Sign::Positive))
+        || (reach.below && by.admits(Sign::Negative))
+        || (open.may_be_zero() && by.admits(Sign::Zero))
 }
 
 /// **A one-sided test's reading, off the record** ([`one_sided`]), until
@@ -3979,21 +4146,104 @@ pub fn one_sided<T: Decide, A: MarginTerms, N: Names>(
 #[must_use = "a test read and not asked prunes nothing"]
 pub struct OneSided {
     read: Result<Decided, Indeterminate>,
+    /// Whether the scalar holds every member of a box, or one number.
+    over_a_box: bool,
+    /// Whether an `f64` bound went into the margin, whose reading over a box
+    /// then does not hold what its members read.
+    under_a_bound: bool,
     recorded: Recorded,
 }
 
 impl OneSided {
-    /// The sign the test shows, `None` where it is undecided.
+    /// **The sign that shows the test, where the longer road finds the same**:
+    /// `None` is "not shown", which may be shown otherwise, and leaves nothing.
+    ///
+    /// The caller goes one way where the test is shown and another where it is
+    /// not. Over a box that straddles the test, some members go the first way
+    /// and the box goes the second, and the record does not say so. That is
+    /// sound only where
+    ///
+    /// - the shown way has no answer that the longer road may contradict, and
+    /// - the shown way does not stop the search, or refuse, where the longer
+    ///   road goes on.
+    ///
+    /// A piece dropped that its halves would be dropped for too is the case in
+    /// point. [`one_sided`]'s `why` says why the two agree. **A reason that is
+    /// not a proof has a draw beside it**, boxes whose ends sit where the test
+    /// turns against their members (`test_support::members`), and names it. So
+    /// does a margin made of what an earlier reading chose (a piece, a window, a
+    /// speed): a member may have chosen another, and its margin is not in the
+    /// box's. Any other test asks through [`Self::answers`].
+    ///
+    /// A search that refuses for want of the test still rests on it
+    /// ([`Self::rests`], [`Wanting`]).
     #[must_use]
-    pub fn shows(&self) -> Option<Sign> {
-        self.read.ok().map(|decided| decided.sign)
+    pub fn prunes(&self, by: SizedPass) -> Option<Sign> {
+        self.shows().filter(|&sign| by.admits(sign))
     }
 
-    /// Whether the test shows its margin past the band, the question most
-    /// searches ask. `false` is "not shown", and not "shown otherwise".
+    /// **The sign that shows the test, where that is an answer or a stop of
+    /// its own**: a reading that some members of the box show, and the box does
+    /// not, goes on the record here, so that the box is split and no leaf
+    /// certifies over members that went the other way.
+    ///
+    /// - What goes there is an undecided reading that holds a value decided a
+    ///   sign `by` holds. One that holds none, wholly in the band among them,
+    ///   takes every member the longer road, and leaves nothing.
+    /// - A reading under an `f64` bound does not hold what its members read,
+    ///   whose own bounds are less, so any undecided one goes there.
+    /// - A scalar that holds one number leaves nothing: it is its own one
+    ///   member.
+    ///
+    /// **What the caller owes: a margin that holds every member's.** A box
+    /// decided a sign that shows nothing may otherwise still hold a member that
+    /// shows the test, and leaves nothing, there being no undecided reading to
+    /// leave. Two margins do not hold them, and the door sees the first alone:
+    ///
+    /// - one with an `f64` bound in it. A floor on a distance is read as
+    ///   [`Margin::lower_bound`], which is undecided wherever it is not shown
+    ///   past, and holds every distance above it;
+    /// - one made of what an earlier reading chose, a piece's speed among them
+    ///   (`geom::SpeedsBySpan::over`), where a member may choose another. What
+    ///   the members may choose goes into the margin, or that earlier reading is
+    ///   what is asked here.
+    ///
+    /// `by` names the signs that answer, and not every sign the site acts on. A
+    /// test shown one way that prunes and another that answers is asked twice of
+    /// one reading: [`Self::prunes`] by the first, then this by the second. This
+    /// one takes the reading, since it is left once.
     #[must_use]
-    pub fn shows_positive(&self) -> bool {
-        self.shows() == Some(Sign::Positive)
+    pub fn answers(self, by: SizedPass) -> Option<Sign> {
+        if self.parts(by) {
+            relog(&self.recorded);
+        }
+        self.shows().filter(|&sign| by.admits(sign))
+    }
+
+    /// **[`Self::answers`] of a test that a search asks of each piece**: a
+    /// reading that it would leave goes into `parted`, and the search leaves one
+    /// for them all where it ends ([`Wanting::rests`]). A box may straddle the
+    /// test at thousands of pieces, and one says that its members part.
+    #[must_use]
+    pub fn answers_among(&self, by: SizedPass, parted: &mut Wanting) -> Option<Sign> {
+        if self.parts(by) {
+            parted.note(self);
+        }
+        self.shows().filter(|&sign| by.admits(sign))
+    }
+
+    /// Whether the reading is undecided over a box that may hold a member which
+    /// shows the test.
+    fn parts(&self, by: SizedPass) -> bool {
+        self.over_a_box
+            && self
+                .undecided()
+                .is_some_and(|open| self.under_a_bound || reaches(&open, by))
+    }
+
+    /// The sign the test shows, `None` where it is undecided.
+    fn shows(&self) -> Option<Sign> {
+        self.read.ok().map(|decided| decided.sign)
     }
 
     /// The undecided reading, where it is one: still off the record.
@@ -4569,7 +4819,9 @@ pub enum SampleOutcome {
     /// **Short of the band's escalation**, asked for nothing else
     /// ([`decide_past`]): a zero, or in the sliver band, where the length
     /// answers and its sign would not. The threshold it was read against is
-    /// the escalation, so it is evidence about K.
+    /// the escalation, so it is evidence about K. So is a length in the band
+    /// on the side that a question of one sign does not ask for
+    /// ([`decide_whether_negative`]).
     Within,
     /// The margin landed in the ambiguity band.
     Indeterminate,
@@ -4770,9 +5022,12 @@ pub(crate) fn one_sample(
             && let Some(sink) = s.borrow_mut().as_mut()
             && let Some(mut kept) = sink.get(mark + rests_on).copied()
         {
-            if let Err(e) = &outcome {
-                kept.outcome = SampleOutcome::of_undecided(e);
-            }
+            kept.outcome = match &outcome {
+                Err(e) => SampleOutcome::of_undecided(e),
+                // An answer that rests on a margin in the band.
+                Ok(_) if kept.outcome == SampleOutcome::Indeterminate => SampleOutcome::Within,
+                Ok(_) => kept.outcome,
+            };
             sink.truncate(mark);
             sink.push(kept);
         }

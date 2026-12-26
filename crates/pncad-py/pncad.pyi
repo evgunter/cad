@@ -377,7 +377,7 @@ class ValidationFinding:
     - `ring_contact_kind` — how a ring meets its face's own outer loop,
       or another ring of that face (`"vertex_vertex"`,
       `"vertex_on_edge"`, `"vertex_on_ring_edge"`, `"edge_along_edge"`,
-      `"edge_edge_point"`, `"circle_circle"`).
+      `"edge_edge_point"`).
       The word says where the ring has to move: a shared position one
       vertex clears, a shared arc no single vertex move separates, or
       a crossing or touching point no vertex carries.
@@ -627,7 +627,8 @@ class StlError(PncadError):
     `variant` is, from the writers' door (the read of whether each
     solid's mesh bounds a region, on the coordinates the file holds):
     `unbalanced_edge`, `winding`, `triangle_side`, `index_out_of_range` or
-    `not_finite`; from the writers: `degenerate_triangle`,
+    `not_finite`; from the writers: `no_triangles`
+    (the mesh is empty, so there is no solid to write), `degenerate_triangle`,
     `too_many_triangles`, `io` or `not_utf8`; or
     `solid_name_unrepresentable`, `binary_header_too_long` or
     `binary_header_sniffs_ascii` from the two validated option values
@@ -5869,6 +5870,7 @@ class SegTag:
     AtFacing: Final[SegTag]
     SubArc: Final[SegTag]
     SubArcJoint: Final[SegTag]
+    Turn: Final[SegTag]
     Leg: Final[SegTag]
     LegJoint: Final[SegTag]
     Band: Final[SegTag]

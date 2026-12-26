@@ -359,7 +359,7 @@ sampled one covers the whole distribution, and proves nothing.
 
 - **`plate-density.svg`**: a plate with two holes. *Not yet*: its
   certified box. The sheet prints an old figure for it, far too small
-  (`work/tier/the-plate-sheet-draws-a-certifiable-box-the-tier-outgrew.md`).
+  (`work/demos/the-plate-sheet-draws-a-certifiable-box-the-tier-outgrew.md`).
 - **`chain-density.svg`**: four bars joined end to end, with an error in
   the angle at each joint. The error grows along the chain. The sheet
   shows the certified box beside the cloud, for the default ε only,
