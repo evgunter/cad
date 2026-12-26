@@ -667,7 +667,8 @@ pub enum StepImportError {
         holder: u64,
     },
     /// **The file uses a part more often than it places it.** Each
-    /// `NEXT_ASSEMBLY_USAGE_OCCURRENCE` is one use, and one that no
+    /// `NEXT_ASSEMBLY_USAGE_OCCURRENCE` is one use, or as many as the
+    /// quantity that it states, and one that no
     /// placement is stated for has nowhere to stand, so the assembly would
     /// come back with a part missing.
     UsesUnplaced {
@@ -675,7 +676,7 @@ pub enum StepImportError {
         id: u64,
         /// The product definition that it uses.
         part: u64,
-        /// The occurrences that use the part.
+        /// The uses that the file's occurrences make of the part.
         uses: usize,
         /// Those of them that no placement answers for.
         unplaced: usize,

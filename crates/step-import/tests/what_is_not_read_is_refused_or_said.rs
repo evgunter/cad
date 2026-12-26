@@ -345,6 +345,70 @@ fn a_part_used_more_often_than_it_is_placed_refuses() {
     says(&empty, &[]);
 }
 
+/// An occurrence that states a quantity is that many uses, in either form
+/// of its record.
+#[test]
+fn a_stated_quantity_is_that_many_uses() {
+    let complex = "( ASSEMBLY_COMPONENT_USAGE($) NEXT_ASSEMBLY_USAGE_OCCURRENCE() \
+                   PRODUCT_DEFINITION_RELATIONSHIP('q','','',#5,#31) PRODUCT_DEFINITION_USAGE() \
+                   QUANTIFIED_ASSEMBLY_COMPONENT_USAGE(#701) )";
+    let simple = "QUANTIFIED_ASSEMBLY_COMPONENT_USAGE('q','','',#5,#31,$,#701)";
+    let many =
+        |record: &str, n: &str| format!("#700 = {record};\n#701 = MEASURE_WITH_UNIT({n},#702);\n");
+    for record in [complex, simple] {
+        let four = many(record, "COUNT_MEASURE(4.)");
+        for (placed, unplaced) in [
+            (String::new(), 4),
+            (place(800, Some(700)), 3),
+            (place(800, Some(700)) + &place(810, None), 2),
+        ] {
+            match refuses(&(four.clone() + &placed)) {
+                StepImportError::UsesUnplaced {
+                    id: 700,
+                    part: 31,
+                    uses: 4,
+                    unplaced: left,
+                } => assert_eq!(left, unplaced, "{record}"),
+                other => panic!("{record}\n{}", other.render()),
+            }
+        }
+        // Each of two placed, by links to the one occurrence.
+        let two =
+            many(record, "COUNT_MEASURE(2.)") + &place(800, Some(700)) + &place(810, Some(700));
+        let (cubes, said) = import(&beside(&two)).unwrap();
+        assert_eq!((cubes, said), (vec![5.0, 10.0], vec![]), "{record}");
+        let one = many(record, "COUNT_MEASURE(1)");
+        says(&one, &[(700, None, StatesNoPlace)]);
+        for n in [
+            "MASS_MEASURE(2.)",
+            "COUNT_MEASURE(1.5)",
+            "COUNT_MEASURE(0.)",
+        ] {
+            match refuses(&many(record, n)) {
+                StepImportError::MalformedRecord { id: 701, .. } => {}
+                other => panic!("{n}\n{}", other.render()),
+            }
+        }
+    }
+}
+
+/// A use picked out of a sub-assembly is none of its own, and refuses where
+/// it has a placement of its own.
+#[test]
+fn a_higher_usage_adds_no_use() {
+    let picked = uses(1)
+        + "#705 = SPECIFIED_HIGHER_USAGE_OCCURRENCE('h','','',#5,#31,$,#700,#700);\n"
+        + &place(800, Some(700));
+    let (cubes, said) = import(&beside(&picked)).unwrap();
+    assert_eq!((cubes, said), (vec![5.0], vec![]));
+    match refuses(&(picked + &place(810, Some(705)))) {
+        StepImportError::Structure { id: 810, what } => {
+            assert!(what.contains("adds none"), "{what}");
+        }
+        other => panic!("{}", other.render()),
+    }
+}
+
 #[test]
 fn a_parts_one_use_that_is_not_placed_is_said() {
     says(&uses(1), &[(700, None, StatesNoPlace)]);

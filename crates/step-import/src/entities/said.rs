@@ -16,7 +16,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
-    ContentRoots, Edge, PartBands, Representation, Resolver, SolidKeyword, as_ref, instance_name,
+    ContentRoots, Edge, PartBands, Representation, Resolver, SolidKeyword, as_real, as_ref,
+    instance_name,
 };
 use crate::error::StepImportError;
 use crate::parse::{Instance, StepFile, Value};
@@ -409,11 +410,20 @@ fn reach(file: &StepFile, from: impl IntoIterator<Item = u64>, reached: &mut BTr
 ///
 /// `named` is the occurrence of each relationship that a file links to one.
 /// The link is description, so a placement that is only not linked still
-/// counts: it answers for one unnamed use of the part that it places.
+/// counts: it answers for one use of the part that it places.
+///
+/// An occurrence is as many uses as the quantity that it states
+/// ([`quantity`]), and one where it states none. A
+/// `SPECIFIED_HIGHER_USAGE_OCCURRENCE` is none: it picks one use out of a
+/// sub-assembly, by the occurrence of the sub-assembly and the one in it,
+/// and both are counted already. A placement of its own would move that
+/// one use from where the other two put it, which is no more copies, so it
+/// refuses.
 ///
 /// # Errors
 ///
-/// [`StepImportError::UsesUnplaced`].
+/// [`StepImportError::UsesUnplaced`], and what [`quantity`] and a placed
+/// higher usage refuse as.
 pub(super) fn occurrences(
     r: &Resolver<'_>,
     file: &StepFile,
@@ -423,23 +433,37 @@ pub(super) fn occurrences(
 ) -> Result<(), StepImportError> {
     // What the file's records say, as they stand: a record of another form
     // links nothing.
-    let mut uses: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
+    let mut uses: BTreeMap<u64, Vec<(u64, Option<u64>)>> = BTreeMap::new();
     let mut parts_of: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
     let mut shape_of: BTreeMap<u64, u64> = BTreeMap::new();
     let mut shown: Vec<(u64, u64)> = Vec::new();
     let mut equated: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
+    let mut linked: Vec<(u64, u64)> = Vec::new();
     for (&id, instance) in &file.data {
-        let occurrence = any(instance, |kw| kw == "NEXT_ASSEMBLY_USAGE_OCCURRENCE");
+        let occurrence = any(instance, |kw| {
+            matches!(kw, "NEXT_ASSEMBLY_USAGE_OCCURRENCE" | QUANTIFIED)
+        });
+        // Its last attribute, whether the record is simple or complex.
+        let stated =
+            instance
+                .records
+                .iter()
+                .find_map(|(kw, args)| match (kw.as_str(), args.last()) {
+                    (QUANTIFIED, Some(Value::Ref(quantity))) => Some(*quantity),
+                    _ => None,
+                });
         let moved = any(instance, |kw| {
             kw == "REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION"
         });
         for (kw, args) in &instance.records {
             match (kw.as_str(), args.as_slice()) {
                 (
-                    "NEXT_ASSEMBLY_USAGE_OCCURRENCE" | "PRODUCT_DEFINITION_RELATIONSHIP",
+                    "NEXT_ASSEMBLY_USAGE_OCCURRENCE"
+                    | "PRODUCT_DEFINITION_RELATIONSHIP"
+                    | QUANTIFIED,
                     [_, _, _, Value::Ref(whole), Value::Ref(part), ..],
                 ) if occurrence => {
-                    uses.entry(*part).or_default().push(id);
+                    uses.entry(*part).or_default().push((id, stated));
                     parts_of.entry(*whole).or_default().push(*part);
                 }
                 ("PRODUCT_DEFINITION_SHAPE", [_, _, Value::Ref(of)]) => {
@@ -447,6 +471,12 @@ pub(super) fn occurrences(
                 }
                 ("SHAPE_DEFINITION_REPRESENTATION", [Value::Ref(shape), Value::Ref(rep)]) => {
                     shown.push((*shape, *rep));
+                }
+                (
+                    "CONTEXT_DEPENDENT_SHAPE_REPRESENTATION",
+                    [Value::Ref(relationship), Value::Ref(shape)],
+                ) => {
+                    linked.push((*relationship, *shape));
                 }
                 (
                     "SHAPE_REPRESENTATION_RELATIONSHIP" | "REPRESENTATION_RELATIONSHIP",
@@ -457,6 +487,20 @@ pub(super) fn occurrences(
                 }
                 _ => {}
             }
+        }
+    }
+    let moves: BTreeSet<u64> = edges.iter().map(|e| e.id).collect();
+    for (relationship, shape) in linked {
+        let of = shape_of.get(&shape).and_then(|of| file.data.get(of));
+        if moves.contains(&relationship)
+            && of.is_some_and(|i| any(i, |kw| kw == "SPECIFIED_HIGHER_USAGE_OCCURRENCE"))
+        {
+            return Err(StepImportError::Structure {
+                id: relationship,
+                what: "a placement of one use of a part within a sub-assembly, which the \
+                       sub-assembly's own placements put somewhere already — it moves that \
+                       use and adds none, which this importer does not read",
+            });
         }
     }
     if uses.is_empty() {
@@ -475,45 +519,56 @@ pub(super) fn occurrences(
             }
         }
     }
-    let moves: BTreeSet<u64> = edges.iter().map(|e| e.id).collect();
-    let (placed, unmoved): (BTreeMap<u64, u64>, BTreeMap<u64, u64>) = named
-        .iter()
-        .map(|(relationship, occurrence)| (*occurrence, *relationship))
-        .partition(|(_, relationship)| moves.contains(relationship));
+    let mut placed: BTreeMap<u64, usize> = BTreeMap::new();
+    let mut unmoved = BTreeSet::new();
+    for (relationship, occurrence) in named {
+        if moves.contains(relationship) {
+            *placed.entry(*occurrence).or_default() += 1;
+        } else {
+            unmoved.insert(*occurrence);
+        }
+    }
     let mut unlinked: BTreeMap<u64, usize> = BTreeMap::new();
     for edge in edges.iter().filter(|e| !named.contains_key(&e.id)) {
         *unlinked.entry(edge.rep).or_default() += 1;
     }
     for (&part, uses) in &uses {
-        let missing: Vec<u64> = uses
-            .iter()
-            .copied()
-            .filter(|id| !placed.contains_key(id))
-            .collect();
-        let spare: usize = reps_of
+        if !has_content(part, &parts_of, &reps_of, roots) {
+            continue;
+        }
+        // The spare placements answer for the first uses in the file.
+        let mut spare: usize = reps_of
             .get(&part)
             .into_iter()
             .flatten()
             .filter_map(|rep| unlinked.get(rep))
             .sum();
-        // The spare placements answer for the first uses in the file.
-        let Some(&occurrence) = missing.get(spare) else {
+        let (mut total, mut unplaced, mut first) = (0_usize, 0_usize, None);
+        for &(occurrence, stated) in uses {
+            let many = stated.map_or(Ok(1), |q| quantity(r, occurrence, q))?;
+            total = total.saturating_add(many);
+            let left = many.saturating_sub(placed.get(&occurrence).copied().unwrap_or(0));
+            let missing = left.saturating_sub(spare);
+            spare = spare.saturating_sub(left);
+            if missing > 0 {
+                unplaced = unplaced.saturating_add(missing);
+                first.get_or_insert(occurrence);
+            }
+        }
+        let Some(occurrence) = first else {
             continue;
         };
-        if !has_content(part, &parts_of, &reps_of, roots) {
-            continue;
-        }
-        if uses.len() > 1 {
+        if total > 1 {
             return Err(StepImportError::UsesUnplaced {
                 id: occurrence,
                 part,
-                uses: uses.len(),
-                unplaced: missing.len() - spare,
+                uses: total,
+                unplaced,
             });
         }
         // A relationship with no transform says that the part stands in its
         // holder where it stands in its own representation.
-        if unmoved.contains_key(&occurrence) {
+        if unmoved.contains(&occurrence) {
             continue;
         }
         r.pass_over(PassedOver {
@@ -524,6 +579,44 @@ pub(super) fn occurrences(
         });
     }
     Ok(())
+}
+
+/// The occurrence that states how many of its part it is.
+const QUANTIFIED: &str = "QUANTIFIED_ASSEMBLY_COMPONENT_USAGE";
+
+/// **How many uses the measure `id` of `occurrence` states**: a whole
+/// number, one at least.
+///
+/// # Errors
+///
+/// [`StepImportError::MalformedRecord`] for a quantity that counts nothing,
+/// such as a mass or half a part: how many copies it asks for is a guess.
+fn quantity(r: &Resolver<'_>, occurrence: u64, id: u64) -> Result<usize, StepImportError> {
+    let expected = "a count of the part's copies: MEASURE_WITH_UNIT(COUNT_MEASURE(n), #unit), \
+                    n a whole number, one at least";
+    let refuse = StepImportError::MalformedRecord { id, expected };
+    let stated = r
+        .instance(occurrence, id)?
+        .records
+        .iter()
+        .find_map(|(kw, args)| match (kw.as_str(), args.first()) {
+            ("MEASURE_WITH_UNIT", Some(Value::Typed(measure, value)))
+                if matches!(measure.as_str(), "COUNT_MEASURE" | "NUMERIC_MEASURE") =>
+            {
+                value.first()
+            }
+            _ => None,
+        });
+    let Some(value) = stated else {
+        return Err(refuse);
+    };
+    let n = as_real(id, value, expected)?;
+    // Past any number of placements that a file could state, all are alike.
+    if n >= 1.0 && n.fract() == 0.0 {
+        Ok(n as usize)
+    } else {
+        Err(refuse)
+    }
 }
 
 /// Whether product definition `part`, or one that it is assembled from, has
