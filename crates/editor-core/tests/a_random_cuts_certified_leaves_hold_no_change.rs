@@ -24,8 +24,8 @@ use crate::m10_3_driver_interval::uniform;
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, drive};
 use editor_core::{
-    Bodies, BodyRead, BooleanValue, Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node,
-    Operand, ProfileDoc, ProfileProgram, RecipeNodeId, UnitSym, ValuePayload, VarName,
+    Bodies, BodyRead, BooleanValue, Dimension, DocEdit, Formula, FreeVar, LoopEntry, LoopProgram,
+    Node, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, UnitSym, ValuePayload, VarName,
 };
 use geom_core::Tol;
 use test_utils::fuzz;
@@ -213,7 +213,7 @@ impl Cut {
             3 => LoopProgram::polygon_expr([q(0), q(1), q(2)]),
             _ => LoopProgram::polygon_expr([q(0), q(1), q(2), q(3)]),
         };
-        let (doc, tool) = prism(doc, vec![section], self.depth.formula());
+        let (doc, tool) = prism(doc, vec![LoopEntry::Drawn(section)], self.depth.formula());
         let (doc, cut) = less(doc, stock, tool);
         let Some(roof) = self.roof else { return doc };
         let [a, b] = POCKET;
@@ -223,7 +223,7 @@ impl Cut {
             [len(b), roof.formula()],
             [len(a), roof.formula()],
         ]);
-        let (doc, pocket) = prism(doc, vec![section], len(3.0));
+        let (doc, pocket) = prism(doc, vec![LoopEntry::Drawn(section)], len(3.0));
         less(doc, cut, pocket).0
     }
 

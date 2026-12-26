@@ -13,8 +13,8 @@ use crate::m10_3_driver_interval::uniform;
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, drive};
 use editor_core::{
-    Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, ProfileDoc, ProfileProgram, UnitSym,
-    VarName,
+    Dimension, DocEdit, Formula, FreeVar, LoopEntry, LoopProgram, Node, ProfileDoc, ProfileProgram,
+    UnitSym, VarName,
 };
 use geom_core::Tol;
 
@@ -154,7 +154,7 @@ fn many_parameter_plate(holes: usize, half: f64, chained: bool) -> ProfileDoc {
     let (doc, prof) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops,
+            loops: loops.into_iter().map(LoopEntry::Drawn).collect(),
             ids: Vec::new(),
             on: None,
         }),
