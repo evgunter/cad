@@ -9321,6 +9321,67 @@ mod edge_on_carrier_rows {
         }
     }
 
+    /// **A divider cut clear of the partner's walls still lies on the
+    /// partner's face by the record**: an L-prism's reflex corner, under a
+    /// prism one of whose walls there leaves `5 ε` off the corner's bisector,
+    /// where the walk would divide it. The corner is divided
+    /// elsewhere ([`crate::star::place()`]), and the glue is on the
+    /// horizontal faces. Each divider then stands clear of what is beside it
+    /// and is on the partner's horizontal face. Either says nothing of the
+    /// other: that face is read from the record, and each wall is measured,
+    /// off it to a side.
+    #[test]
+    fn a_divider_clear_of_a_wall_is_on_the_face_its_own_is_glued_to() {
+        use crate::test_support_fixtures::prism_z;
+        let tol = Tol::witness();
+        let ell = [
+            (0.0, 0.0),
+            (2.0, 0.0),
+            (2.0, 1.0),
+            (1.0, 1.0),
+            (1.0, 2.0),
+            (0.0, 2.0),
+        ];
+        // The wall's edge is √2 long, and its far end this far over the
+        // bisector's: half as far at a unit out.
+        let over = band().escalate();
+        let wedge = [(1.0, 1.0), (0.0, over), (0.0, -1.0), (1.0, -1.0)];
+        let lower = prism_z::<f64>(&ell, 0.0, 1.0, tol);
+        let upper = prism_z::<f64>(&wedge, 1.0, 2.0, tol);
+        let (top, bottom) = (lower.top_face, upper.bottom_face);
+        let pair = (lower.top[3], upper.bottom[0]);
+        let bodies = [&lower.body, &upper.body];
+        let tips = SlitTips::of_pairs([]);
+        let [own, partners] = PairStars::of(bodies.map(|body| (body, &tips)), &[pair], band())
+            .sectors(
+                bodies,
+                pair,
+                |a, b| (a, b) == (top, bottom),
+                |_, _, _| None,
+                band(),
+            )
+            .unwrap();
+        let mut dividers = 0;
+        for s in own.iter().filter(|s| s.face == top) {
+            for (k, which) in [Which::Start, Which::End].into_iter().enumerate() {
+                if [s.start_edge(), s.end_edge()][k] {
+                    continue;
+                }
+                dividers += 1;
+                assert!(s.carried.as_deref().unwrap().clear[k], "cut again");
+                assert_eq!(record(s)[k], [(Operand::B, bottom)]);
+                for partner in &partners {
+                    let read = side_read(s, which, partner, None, band()).unwrap();
+                    let recorded = matches!(read.tie, Some(BoundTie::Recorded));
+                    let on = read.code == SideCode::On;
+                    let glued = partner.face == bottom;
+                    assert_eq!((recorded, on), (glued, glued), "{read:?}");
+                }
+            }
+        }
+        assert!(dividers > 0, "the reflex sector is cut");
+    }
+
     /// **An edge holds the rims of both its faces**, whichever the glue names: a
     /// brick's corner, one of its three faces at a time glued a junction with a
     /// face of the partner's. The two edges that bound it hold the rim and the

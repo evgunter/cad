@@ -1470,7 +1470,9 @@ pub(crate) struct BoundCarriers<T: geom_core::Real, W> {
     /// The base vertex's point.
     pub at: Point3<T>,
     /// Whether the start bound, then the end bound, is a divider that
-    /// stands clear of every edge and plane read at the point.
+    /// stands clear of every edge and plane read at the point but the planes
+    /// that lie along its own face. Those it is on, by the record where the
+    /// glue decided them ([`BoundCarriers::start_on`]).
     pub clear: [bool; 2],
 }
 
