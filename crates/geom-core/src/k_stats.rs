@@ -252,7 +252,7 @@ use core::mem::ManuallyDrop;
 use crate::decision::{Mint, Names, Predicate};
 use crate::predicate::{
     Against, Band, Decide, Decided, Indeterminate, Margin, MarginDiag, MarginTerms, MissTerms,
-    Sign, SizedPass, UpperBound,
+    OneSign, Sign, SizedPass, UpperBound,
 };
 use crate::real::Real;
 // Only `Probe`'s impls name this.
@@ -783,6 +783,43 @@ impl Watches {
             margin_watch::carried(self.margin.clone()),
             door_watch::carried(self.door.clone()),
         )
+    }
+}
+
+/// **Whether this thread is inside the check of a held value**
+/// ([`replay_or_derive`]), which a release build does not have. A counter
+/// of the kernel's work asks it, and counts nothing there: the check
+/// derives again what a release build only reads. For a counter of one
+/// thread: a job run on another does not hear of it.
+#[cfg(any(test, feature = "test-support", feature = "read-pins-testing"))]
+pub mod held_check {
+    use std::cell::Cell;
+
+    thread_local! {
+        static RUNNING: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// Whether what runs now is run for the check alone.
+    #[must_use]
+    pub fn running() -> bool {
+        RUNNING.with(Cell::get)
+    }
+
+    /// Restores on drop, an unwind's too, what stood before [`enter`].
+    #[cfg(any(test, feature = "read-pins-testing"))]
+    pub(super) struct Restore(bool);
+
+    /// The check begins.
+    #[cfg(any(test, feature = "read-pins-testing"))]
+    pub(super) fn enter() -> Restore {
+        Restore(RUNNING.with(|r| r.replace(true)))
+    }
+
+    #[cfg(any(test, feature = "read-pins-testing"))]
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            RUNNING.with(|r| r.set(self.0));
+        }
     }
 }
 
@@ -2555,7 +2592,7 @@ pub fn decide_past_between<T: Decide, N: Names>(
 /// within, its sign, off the record.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, home: the sign of a length that was read for its side of the band"
+    reason = "reader door, home: the sign of a length that was read for its side of the band (ledger row F92)"
 )]
 fn past_by<N: Names>(
     name: N,
@@ -2569,7 +2606,7 @@ fn past_by<N: Names>(
     Ok(match sign {
         Sign::Positive => BandSide::Past,
         Sign::Zero => {
-            let (sign, _) = detached(|| read(band.into()));
+            let sign = sealed(|| read(band.into())).dropped_under("F92");
             BandSide::Within(InBandSign(
                 sign.err().map(|open| open.with_predicate(predicate)),
             ))
@@ -2610,6 +2647,58 @@ pub fn decide_miss<T: Decide, A: MissTerms, N: Names>(
         Sign::Positive => Miss::Shown(decided.margin),
         Sign::Zero | Sign::Negative => Miss::NotShown,
     })
+}
+
+/// **Whether a signed length is negative, for every candidate within `reach`
+/// of the one it was read at**, against zero and positive together: decided
+/// and logged under `name` as [`decide`] logs, `Zero` for the rest. `None` is
+/// a length with no other candidate, read once.
+///
+/// It answers where the sign would not be told: a length on the other side of
+/// zero is not negative, in the band or past it.
+///
+/// # Errors
+///
+/// The band's escalation, over the two ends where the candidates do not
+/// answer alike. It is final exactly where the length alone lies in the
+/// negative side of the band.
+pub fn decide_whether_negative<T: Decide, N: Names>(
+    name: N,
+    length: Margin<T>,
+    reach: Option<crate::solved::Reach>,
+    band: Band,
+) -> Result<bool, N::Escalation> {
+    decide_one_sign(name, length, reach, OneSign::Negative, band)
+}
+
+/// **Whether a signed length is positive, for every candidate within `reach`
+/// of the one it was read at**, against zero and negative together:
+/// [`decide_whether_negative`]'s mirror. [`decide_positive`] is a gate, which
+/// refuses what is not positive; here that is an answer.
+///
+/// # Errors
+///
+/// As [`decide_whether_negative`]'s, on the positive side.
+pub fn decide_whether_positive<T: Decide, N: Names>(
+    name: N,
+    length: Margin<T>,
+    reach: Option<crate::solved::Reach>,
+    band: Band,
+) -> Result<bool, N::Escalation> {
+    decide_one_sign(name, length, reach, OneSign::Positive, band)
+}
+
+fn decide_one_sign<T: Decide, N: Names>(
+    name: N,
+    length: Margin<T>,
+    reach: Option<crate::solved::Reach>,
+    asked: OneSign,
+    band: Band,
+) -> Result<bool, N::Escalation> {
+    let read = || length.of_one_sign(asked, reach, band.into());
+    classify_as(name.predicate(), read, |source| source)
+        .map(|decided| decided.sign == asked.sign())
+        .map_err(|e| name.escalation(e, Mint(())))
 }
 
 /// **Whether a distance is zero, held from above and measured below**: the
@@ -4419,6 +4508,7 @@ pub fn replay_or_derive<R>(
     };
     #[cfg(any(test, feature = "read-pins-testing"))]
     {
+        let _check = held_check::enter();
         let here = record
             .here()
             .unwrap_or_else(|| unreachable!("a record just replayed here is exact here"));
@@ -4531,7 +4621,9 @@ pub enum SampleOutcome {
     /// **Short of the band's escalation**, asked for nothing else
     /// ([`decide_past`]): a zero, or in the sliver band, where the length
     /// answers and its sign would not. The threshold it was read against is
-    /// the escalation, so it is evidence about K.
+    /// the escalation, so it is evidence about K. So is a length in the band
+    /// on the side that a question of one sign does not ask for
+    /// ([`decide_whether_negative`]).
     Within,
     /// The margin landed in the ambiguity band.
     Indeterminate,
@@ -4732,9 +4824,12 @@ pub(crate) fn one_sample(
             && let Some(sink) = s.borrow_mut().as_mut()
             && let Some(mut kept) = sink.get(mark + rests_on).copied()
         {
-            if let Err(e) = &outcome {
-                kept.outcome = SampleOutcome::of_undecided(e);
-            }
+            kept.outcome = match &outcome {
+                Err(e) => SampleOutcome::of_undecided(e),
+                // An answer that rests on a margin in the band.
+                Ok(_) if kept.outcome == SampleOutcome::Indeterminate => SampleOutcome::Within,
+                Ok(_) => kept.outcome,
+            };
             sink.truncate(mark);
             sink.push(kept);
         }
@@ -5883,6 +5978,27 @@ mod tests {
         assert_eq!(take_samples().len(), 2);
         let (_, silent) = run_replayable(derivation);
         assert!(matches!(replayed(&silent, derivation).0, Got::Held(7)));
+    }
+
+    /// **The derivation run for the check says so, and no other does.** Red
+    /// where the check does not set the mark, and where one that panics
+    /// leaves it set.
+    #[test]
+    fn the_check_of_a_held_value_is_told_apart() {
+        let seen = RefCell::new(Vec::new());
+        let derive = || {
+            seen.borrow_mut().push(held_check::running());
+            7
+        };
+        let (_, record) = run_replayable(derive);
+        assert!(matches!(replayed(&record, derive).0, Got::Held(7)));
+        derive();
+        assert_eq!(*seen.borrow(), [false, true, false]);
+
+        let refused =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| replayed(&record, || 8)));
+        assert!(refused.is_err(), "the premise");
+        assert!(!held_check::running());
     }
 
     /// **The door's check refuses a held value deriving does not give.**

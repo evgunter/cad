@@ -2,10 +2,12 @@
 id: a-cylinder-with-a-slot-through-it-refuses-when-its-seam-is-in-an-opening
 kind: issue
 title: A cylinder or a pipe with a slot cut straight through it refuses when its seam falls in one of the openings
-status: open
+status: closed
 priority: P0
 cost: M
 opened: 2026-12-25
+closed: 2026-12-25
+pr: 11206
 ---
 
 ## What a user meets
@@ -66,14 +68,17 @@ So it takes a wall that has a hole away from its seam, and a cut across the
 seam through that wall. Found under `n2 rnd_120`, a random scene of PR
 10527's poses, where it looked like a dependence on member order.
 
-## Not known
+## The cause
 
-Which reading gives up. It is not
-`work/tang/a-chorded-ring-on-the-run-at-every-vertex-has-no-homing-reading.md`,
-whose loops lie on the piece's boundary at every vertex: here the hole
-stands clear of it.
+`path_ring_side` (`crates/topo/src/chord_join.rs`) ran a path from the
+hole's loop to a point known to be off the new piece, and took those points
+from the boundary of the piece that was left. With the seam in the opening
+the new piece is the whole rest of the wall and the piece left is half the
+opening, so its whole boundary lies on the new piece's and no such point
+exists. PR 11206 reads the new piece's own boundary instead.
+
 `work/orbit/a-sphere-cut-ins-meridian-mef-leaves-the-faces-rings-in-the-old-lune.md`
-ends in the same refusal on a ball, and may be the same fault.
+is another fault: there the face is divided at a place that asks no reading.
 
 ## Done when
 
@@ -87,3 +92,7 @@ At `f64`, main `dd5bc9d18e`, from Rust: a ball of radius 1 (a half disc revolved
 ∩ and ∪ refuse with `RingHomingAmbiguous`. With the tube through the ball's centre they build, and with it
 0.3 off the plane of the seam. The tube lies in the seam's plane where it refuses, so the seam falls in
 an opening. That this is one fault with the cylinder's is inferred from the refusal and the seam.
+
+## Done
+
+PR 11206. Rows: `crates/sweep/tests/a_wall_drilled_through_its_seam.rs`.
