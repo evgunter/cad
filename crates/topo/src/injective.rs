@@ -4464,6 +4464,113 @@ mod into_corner_rows {
         }
     }
 
+    /// REVIEW PROBE (MEASUREMENT ONLY): the plane's quadrant at the
+    /// vertex, sides `XLo` then `YLo` as `Zero::Point` lists them, with the
+    /// edge into the corner along the first side (`e_on_y`) or the second;
+    /// the cylinder tangent to it at the origin, its centre `centre`
+    /// across it. Each side's reading, and `into_corner_apart`'s
+    /// `Zero::Point` arm over them, verbatim.
+    fn quad(
+        e_on_y: bool,
+        centre: f64,
+        size: f64,
+        delta: f64,
+        toward: Sign,
+    ) -> (Option<Depth>, Option<Depth>, Option<Depth>) {
+        let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(
+                at_point(Vec3::new(0.0, 0.0, 0.0)),
+                z.map(iv0),
+                x.map(iv0),
+            ),
+        };
+        let (o, v) = if e_on_y {
+            (Vec3::new(centre, 0.0, 0.0), Vec3::new(0.0, delta, 0.0))
+        } else {
+            (Vec3::new(0.0, centre, 0.0), Vec3::new(delta, 0.0, 0.0))
+        };
+        let psi = Psi::Carrier(Implicit::Cylinder {
+            o: at_point(o),
+            axis: UnitVec3::held(z.map(iv0)),
+            r: iv0(R),
+        });
+        let q = Presented {
+            surface: &plane,
+            map: Map::Chart,
+            x: (0.0, size),
+            y: (0.0, size),
+            zero: Zero::None,
+            corner: false,
+            cache: Cache::default(),
+            origin: None,
+        };
+        let at_v = at_point(v);
+        let s = beside_into_corner(&psi, &q, Side::XLo, at_v, toward, band());
+        let t = beside_into_corner(&psi, &q, Side::YLo, at_v, toward, band());
+        let arm = match s {
+            Some(Depth::Within) => Some(Depth::Within),
+            _ => t,
+        };
+        (s, t, arm)
+    }
+
+    const LADDER: [f64; 7] = [0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6];
+
+    /// REVIEW PROBE: the same geometry with the edge on the first side or
+    /// on the second reads differently in the arm: Split where it is the
+    /// second, None (handed on) where it is the first.
+    #[test]
+    fn review_probe_the_point_arm_depends_on_which_side_the_edge_is() {
+        let rows: Vec<_> = LADDER
+            .iter()
+            .map(|&h| {
+                (
+                    h,
+                    quad(false, -R, h, 0.0, Sign::Positive),
+                    quad(true, -R, h, 0.0, Sign::Positive),
+                )
+            })
+            .collect();
+        eprintln!("REVIEWPROBE asym {rows:?}");
+        assert!(
+            rows.iter().any(|(_, a, b)| a.2 == Some(Depth::Split) && b.2.is_none()),
+            "{rows:?}"
+        );
+    }
+
+    /// REVIEW PROBE: against the parting at the vertex, the edge on the
+    /// second side refuses at once; on the first, the refusal is dropped
+    /// and the pair is handed on.
+    #[test]
+    fn review_probe_the_point_arms_refusal_depends_on_which_side_the_edge_is() {
+        let a = quad(false, R, 0.02, 0.0, Sign::Negative);
+        let b = quad(true, R, 0.02, 0.0, Sign::Negative);
+        eprintln!("REVIEWPROBE refuse a={a:?} b={b:?}");
+        assert!(matches!(a.2, Some(Depth::Refuse(_))), "{a:?}");
+        assert!(matches!(b.0, Some(Depth::Refuse(_))), "{b:?}");
+        assert!(b.2.is_none(), "{b:?}");
+    }
+
+    /// REVIEW PROBE: the stored vertex a nanometre along the edge, so the
+    /// wrong side's cross rate reads strictly toward: a cell the right
+    /// side only splits refuses through the wrong side, where a smaller
+    /// cell holding the same point reads Within.
+    #[test]
+    fn review_probe_a_refusal_at_the_point_that_a_smaller_cell_does_not_make() {
+        let rows: Vec<_> = LADDER
+            .iter()
+            .map(|&h| (h, quad(true, -R, h, 1e-9, Sign::Positive)))
+            .collect();
+        eprintln!("REVIEWPROBE final {rows:?}");
+        assert_eq!(rows[0].1.2, Some(Depth::Within), "{rows:?}");
+        assert!(
+            rows.iter()
+                .any(|(_, r)| r.0 == Some(Depth::Split) && matches!(r.2, Some(Depth::Refuse(_)))),
+            "{rows:?}"
+        );
+    }
+
     #[test]
     fn a_cell_whose_cross_rate_is_not_proven_one_sign_splits() {
         for pose in poses() {

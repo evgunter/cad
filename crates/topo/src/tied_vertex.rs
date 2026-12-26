@@ -1941,6 +1941,40 @@ mod into_corner_rows {
         at::<Interval>("interval");
     }
 
+    /// REVIEW PROBE (MEASUREMENT ONLY): a short side within the band of a
+    /// long bound's ray at its own extent is tied to it, and the first-order
+    /// corner reading, levered at the bound's length, reads it strictly
+    /// inside: `side_of`'s `tied` guard is not implied by the inside check.
+    #[test]
+    fn review_probe_a_side_tied_to_a_bound_can_read_strictly_inside() {
+        let band = band();
+        let theta = 4.0 * band.escalate();
+        let short = 0.1 * band.zero() / theta;
+        let n = Vec3::new(0.0, 0.0, 1.0);
+        let (adir, bdir) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
+        let ddir = Vec3::new(theta.sin(), theta.cos(), 0.0);
+        let d = side::<f64>(1, ddir, Vec3::zero(), short);
+        let b = side::<f64>(3, bdir, Vec3::zero(), 1.0);
+        let tied = super::tied(&d, &b, band);
+        let ws = |v: Vec3<f64>, l: f64| {
+            crate::validate::WedgeSide::along(
+                geom_core::UnitVec3::squared(v),
+                geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(l)),
+            )
+        };
+        let inside = crate::validate::wedge_holds_named(
+            &crate::rows::INTO_CORNER,
+            n,
+            ws(adir, 1.0),
+            ws(bdir, 1.0),
+            ws(ddir, short),
+            band,
+        );
+        eprintln!("REVIEWPROBE tied={tied} inside={inside:?} theta={theta} short={short}");
+        assert!(tied);
+        assert_eq!(inside, Ok(true));
+    }
+
     /// **A spline face's corner is not read**: its normal section does
     /// not read, so the edge keeps no fact and refuses nothing.
     #[test]
