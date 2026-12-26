@@ -601,7 +601,7 @@ class TessellateError(PncadError):
 
     `variant` is the refusing arm's tag —
     `invalid_chordal_tolerance`, `unsupported_nurbs_face`,
-    `unsupported_surface`, `unsupported_curve`, `domain_unread`, `missing_entity`,
+    `unsupported_curve`, `domain_unread`, `missing_entity`,
     `resolution_overflow`, `step_not_positive`, `certificate_exceeded`,
     `triangulation`, `self_touching_trim_loop` or `unresolved_winding`.
 

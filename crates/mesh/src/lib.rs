@@ -316,6 +316,11 @@ mod schedule;
 // `--document-private-items` keeps the module's prose in the rendered
 // docs.
 mod sizing;
+// The oracle that the suites' `tests/common` reads too, where it is `pub`.
+#[cfg(test)]
+#[allow(unreachable_pub)]
+#[path = "../tests/common/spheroid_distance.rs"]
+mod spheroid_distance;
 #[cfg(test)]
 mod spheroid_rows;
 mod tessellate;

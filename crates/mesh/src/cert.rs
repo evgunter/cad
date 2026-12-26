@@ -151,11 +151,12 @@ pub fn cert_sphere(center: Point3<f64>, r: f64, tri: [Point3<f64>; 3]) -> f64 {
 }
 
 /// **How far a flat triangle with `corners` on the sphere of radius `r`
-/// about the origin stands inside it** ([`cert_sphere`]), and a vector
-/// along the line from the origin to the triangle's nearest point, of
-/// either sense and any length: zero where that point is the origin and
-/// on the triangle's longest side.
-fn sphere_sag(r: f64, corners: [Vec3<f64>; 3]) -> (f64, Vec3<f64>) {
+/// about the origin stands inside it** ([`cert_sphere`]), and how the
+/// triangle's nearest point to the origin lies from it, as a vector whose
+/// length and sense say nothing. `None` where that point is the origin and
+/// on the triangle's longest side, so that no direction is singled out.
+fn sphere_sag(r: f64, corners: [Vec3<f64>; 3]) -> (f64, Option<Vec3<f64>>) {
+    let line = |v: Vec3<f64>| (v.norm() > 0.0).then_some(v);
     let i = longest_side(corners);
     let (from, end, apex) = (corners[i], corners[(i + 1) % 3], corners[(i + 2) % 3]);
     let side = end - from;
@@ -166,14 +167,14 @@ fn sphere_sag(r: f64, corners: [Vec3<f64>; 3]) -> (f64, Vec3<f64>) {
         (corners[(i + 1) % 3] - p).dot(corners[(i + 2) % 3] - p) > 0.0
     });
     if !acute {
-        return (finite_or_nan(widest_chord(r, corners)), from + end);
+        return (finite_or_nan(widest_chord(r, corners)), line(from + end));
     }
     let normal = to_from.cross(to_end);
     let circumradius = side.norm() * to_from.norm() * to_end.norm() / (2.0 * normal.norm());
     let plane = (apex.dot(normal) / normal.norm()).abs();
     (
         finite_or_nan(crate::sizing::sagitta(r, circumradius, plane)),
-        normal,
+        line(normal),
     )
 }
 
@@ -191,6 +192,12 @@ fn sphere_sag(r: f64, corners: [Vec3<f64>; 3]) -> (f64, Vec3<f64>) {
 /// so at equal radii this is the sphere's own, exact; at others it is
 /// attained as the triangle shrinks. Where `q` is the centre no direction
 /// is singled out, and `s` is read at the greater radius.
+///
+/// On a triangle that is not small beside the spheroid it is loose, and can
+/// be past the lesser radius, which nothing inside is further than from
+/// the surface: 68 times that on one across a spheroid of 90:1. It is over
+/// the distance there and never under it, so a δ near the body's own
+/// thickness can ask a correction, or refuse, where the mesh was within δ.
 ///
 /// It assumes the corners are on the spheroid, as [`cert_cylinder`] does.
 /// NaN as [`cert_cylinder`]'s.
@@ -213,16 +220,10 @@ pub fn cert_spheroid(
         )
     };
     let (sag, toward) = sphere_sag(1.0, in_one_order(tri).map(on_the_sphere));
-    let length = toward.norm();
-    let scale = if length > 0.0 {
-        crate::sizing::tangent_distance(
-            radii,
-            (toward.x.powi(2) + toward.y.powi(2)).sqrt() / length,
-            toward.z / length,
-        )
-    } else {
-        radii.greatest()
-    };
+    let scale = toward.map_or(radii.greatest(), |w| {
+        let across = (w.x.powi(2) + w.y.powi(2)).sqrt();
+        crate::sizing::tangent_distance(radii, across / w.norm(), w.z / w.norm())
+    });
     finite_or_nan(scale * sag)
 }
 
@@ -627,6 +628,7 @@ impl FaceVerdict {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod tests {
     use super::*;
+    use crate::spheroid_distance::distance_to_a_spheroid;
 
     /// The slope of the half-angle `alpha`.
     fn slope(alpha: f64) -> geom::ConeSlope<f64> {
@@ -1836,51 +1838,15 @@ pub(crate) mod tests {
     /// radii `a` and `c` about the origin and `z`, which holds it: concave
     /// over the triangle, so searched for ([`deepest`]).
     pub(crate) fn farthest_inside_a_spheroid(a: f64, c: f64, tri: [Point3<f64>; 3]) -> f64 {
-        deepest(tri, &|p| inside_a_spheroid(a, c, p))
+        deepest(tri, &|p| distance_to_a_spheroid(a, c, p))
     }
 
-    /// The distance from that spheroid to a point inside it.
-    pub(crate) fn inside_a_spheroid(a: f64, c: f64, p: Point3<f64>) -> f64 {
-        let (rho, z) = (p.x.hypot(p.y), p.z.abs());
-        if a >= c {
-            inside_an_ellipse((a, c), (rho, z))
-        } else {
-            inside_an_ellipse((c, a), (z, rho))
-        }
-    }
-
-    /// The distance from the ellipse of semi-axes `l ≥ m` to a point
-    /// `(x, y)` of its first quadrant inside it. Its foot is
-    /// `(l²x/(m²s + l² − m²), y/s)` at the greatest root `s` of the
-    /// ellipse's equation at that point, a convex function falling to the
-    /// root from the start here, so Newton's steps rise to it.
-    fn inside_an_ellipse((l, m): (f64, f64), (x, y): (f64, f64)) -> f64 {
-        let k = (l / m).powi(2);
-        let (p, q) = (k * x / l, y / m);
-        let mut s = q.max(p - (k - 1.0));
-        if s <= 0.0 {
-            // On the long axis between the evolute's cusps: the feet are
-            // the pair either side of it.
-            let foot = if k > 1.0 { k * x / (k - 1.0) } else { 0.0 };
-            return (foot - x).hypot(m * (1.0 - (foot / l).powi(2)).max(0.0).sqrt());
-        }
-        for _ in 0..100 {
-            let (f, g) = (p / (s + (k - 1.0)), q / s);
-            let slope = 2.0 * (f.powi(2) / (s + (k - 1.0)) + g.powi(2) / s);
-            let next = s + (f.powi(2) + g.powi(2) - 1.0) / slope;
-            if next.partial_cmp(&s) != Some(core::cmp::Ordering::Greater) {
-                break;
-            }
-            s = next;
-        }
-        (k * x / (s + (k - 1.0)) - x).hypot(y / s - y)
-    }
-
-    /// The ellipse's distance against a scan of its points.
+    /// The oracle against a scan of the meridian, inside the spheroid, on
+    /// it and outside.
     #[test]
-    fn the_distance_inside_an_ellipse_is_its_nearest_points() {
-        for (l, m) in [(1.0, 1.0), (2.0, 1.0), (10.0, 1.0), (1.0, 0.1)] {
-            for i in 0..=8 {
+    fn a_spheroids_distance_is_its_nearest_points() {
+        for (l, m) in [(1.0, 1.0), (2.0, 1.0), (10.0, 1.0), (0.1, 1.0)] {
+            for i in 0..=10 {
                 for j in 0..=8 {
                     let (r, t) = (f64::from(i) / 8.0, 0.5 * PI * f64::from(j) / 8.0);
                     let (x, y) = (r * l * t.cos(), r * m * t.sin());
@@ -1889,9 +1855,9 @@ pub(crate) mod tests {
                         .map(|k| 0.5 * PI * f64::from(k) / f64::from(n))
                         .map(|t| (l * t.cos() - x).hypot(m * t.sin() - y))
                         .fold(f64::INFINITY, f64::min);
-                    let found = inside_an_ellipse((l, m), (x, y));
+                    let found = distance_to_a_spheroid(l, m, Point3::new(x, 0.0, y));
                     assert!(
-                        found <= nearest + 1e-14 * l && nearest - found < 1e-4 * l,
+                        found <= nearest + 1e-14 && nearest - found < 1e-3,
                         "({l}, {m}) at ({x}, {y}): {found} against {nearest}"
                     );
                 }

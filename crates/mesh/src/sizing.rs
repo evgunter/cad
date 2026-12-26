@@ -588,7 +588,8 @@ pub(crate) const SPHERE_CELL_ASPECT: f64 = core::f64::consts::SQRT_2;
 ///
 /// 3. **The ends of the window bound it.** With `x = cos²m`, `1/s²` is
 ///    linear in `x`, so `P + x·Q ≤ δ/s` holds a linear function under a
-///    concave one: true at two values of `x`, it is true between them.
+///    concave one (the root of a positive linear function, whichever
+///    way it slopes): true at two values of `x`, it is true between them.
 ///    A triangle of the face has its box's centre latitude in the face's
 ///    window, so (✦) is within δ on the face when it is at the window's
 ///    two ends.
@@ -609,15 +610,17 @@ pub(crate) const SPHERE_CELL_ASPECT: f64 = core::f64::consts::SQRT_2;
 /// line's own (`Q₀ = δ/(2x₀s₀)`) where that is before it, and otherwise
 /// the crossing: the median of the three. The steps invert `P` and `Q`
 /// exactly, so an end spends exactly δ of (✦), and (✦) is attained as the
-/// steps shrink: a cell-half at that end truly deviates by δ
+/// steps shrink: a cell-half centred on that end would deviate by δ
 /// (`spheroid_grid_steps_land_the_worst_triangle_at_delta`).
+///
+/// No lattice has that cell, unless the end is an equator the face goes
+/// on past: the outermost cell is centred half a row inside the window.
+/// What this and the uniform rows cost is
+/// `work/tesslane/a-spheroids-lattice-is-finer-than-its-own-bound-asks.md`.
 ///
 /// At equal radii the near end binds, and the steps are the sphere's equal
 /// split ([`sphere_grid_steps`]): `h_v` to its rounding and `h_u` to second
-/// order. The sphere's caps the aspect past 45° of latitude, for a lemma
-/// read in the raw chart. No cap is here: the lane triangulates a spheroid
-/// face in the lattice's own metric, where the lemma's aspect holds
-/// whatever the steps are (`chart_table::AnalyticRow::trimmed_metric`).
+/// order, wherever the sphere's are not its aspect cap's.
 pub(crate) fn spheroid_grid_steps(
     target: f64,
     radii: geom::SpheroidRadii<f64>,
@@ -681,25 +684,52 @@ pub(crate) fn sphere_face_widest_cos(
             what: "a sphere face's widest latitude on a non-sphere surface",
         });
     };
-    let (lo, hi) = latitude_heights(body, fk, frame, radius.get(), false)?;
+    let radius = radius.get();
+    let (lo, hi) = latitude_heights(body, fk, |hek, ek, curve| match curve.carrier() {
+        geom::Curve3::Circle(_) => Ok(conic_heights(curve.carrier(), curve.params(), frame)),
+        geom::Curve3::Line(_) => Err(TessellateError::UnsupportedCurve {
+            edge: ek,
+            note: "a sphere face bounded by a line — no line lies on a sphere",
+        }),
+        // A plane meets a sphere in a circle, so neither a plane
+        // section's ellipse nor a torus section's spiric lies on one.
+        geom::Curve3::Ellipse(..) | geom::Curve3::Spiric { .. } => {
+            Err(TessellateError::UnsupportedCurve {
+                edge: ek,
+                note: "a sphere face bounded by an ellipse or a spiric — neither lies on a \
+                       sphere",
+            })
+        }
+        // A section with another curved surface (a cylinder's, as in
+        // `sweep`'s `cylinder_sphere_frame`) is a spline.
+        geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => image_box(
+            body,
+            hek,
+            ek,
+            curve,
+            "a sphere face's spline edge carries no stored chart image, so the \
+                 face's latitude range is unread",
+        )
+        .map(|image| image_heights(&image, radius)),
+    })?;
     Ok(if lo <= 0.0 && hi >= 0.0 {
         1.0
     } else {
-        let s = (lo.abs().min(hi.abs()) / radius.get()).min(1.0);
+        let s = (lo.abs().min(hi.abs()) / radius).min(1.0);
         (1.0 - s.powi(2)).sqrt()
     })
 }
 
-/// **The cosines of a spheroid face's latitudes** `(near, far)`, the one
-/// nearest the equator and the one farthest from it: a spheroid's steps
-/// read both, since either can be where it is the more curved
+/// **The cosines of a spheroid face's latitudes**, the one nearest the
+/// equator and then the one farthest from it: a spheroid's steps read
+/// both, since either can be where it is the more curved
 /// ([`spheroid_grid_steps`]). Heights over the polar radius are the
 /// latitudes' sines, read as [`sphere_face_widest_cos`] reads a sphere's.
 ///
 /// # Errors
 ///
 /// As [`sphere_face_widest_cos`], but that an ellipse lies on a spheroid
-/// and is read in the same closed form a circle is.
+/// and is read as a circle is.
 pub(crate) fn spheroid_face_latitudes(
     body: &topo::Body<f64>,
     fk: topo::FaceKey,
@@ -707,8 +737,28 @@ pub(crate) fn spheroid_face_latitudes(
     radii: geom::SpheroidRadii<f64>,
 ) -> Result<(f64, f64), TessellateError> {
     let polar = radii.polar_radius();
-    let (lo, hi) = latitude_heights(body, fk, frame, polar, true)?;
-    let cos = |height: f64| (1.0 - (height / polar).abs().min(1.0).powi(2)).sqrt();
+    let (lo, hi) = latitude_heights(body, fk, |hek, ek, curve| match curve.carrier() {
+        geom::Curve3::Circle(_) | geom::Curve3::Ellipse(..) => {
+            Ok(conic_heights(curve.carrier(), curve.params(), frame))
+        }
+        geom::Curve3::Line(_) | geom::Curve3::Spiric { .. } => {
+            Err(TessellateError::UnsupportedCurve {
+                edge: ek,
+                note: "a spheroid face bounded by a line or a spiric — neither lies on a \
+                       spheroid",
+            })
+        }
+        geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => image_box(
+            body,
+            hek,
+            ek,
+            curve,
+            "a spheroid face's spline edge carries no stored chart image, so the \
+                 face's latitude range is unread",
+        )
+        .map(|image| image_heights(&image, polar)),
+    })?;
+    let cos = |height: f64| (1.0 - (height / polar).min(1.0).powi(2)).sqrt();
     let near = if lo <= 0.0 && hi >= 0.0 {
         1.0
     } else {
@@ -717,86 +767,55 @@ pub(crate) fn spheroid_face_latitudes(
     Ok((near, cos(lo.abs().max(hi.abs()))))
 }
 
-/// **The range of heights along a sphere's or a spheroid's axis that face
-/// `fk`'s outer loop covers**, from its centre: a sphere's
-/// (`stretched` false) or a spheroid's (true) of polar radius `polar`.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
+/// **The range of heights that face `fk`'s outer loop covers**, the least
+/// and the greatest of what `edge` reads of each of its edges.
 fn latitude_heights(
     body: &topo::Body<f64>,
     fk: topo::FaceKey,
-    carrier_frame: geom::Frame<f64>,
-    polar: f64,
-    stretched: bool,
+    edge: impl Fn(
+        topo::HalfEdgeKey,
+        topo::EdgeKey,
+        &geom_brep::EdgeCurve<f64>,
+    ) -> Result<(f64, f64), TessellateError>,
 ) -> Result<(f64, f64), TessellateError> {
-    let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
     let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
     for (hek, ek, curve) in outer_loop_curves(body, fk)? {
-        let (z0, z1) = match *curve.carrier() {
-            geom::Curve3::Circle(the_circle @ geom::Circle { .. }) => {
-                let frame = the_circle.frame();
-                let cc = frame.origin();
-                let height = |p: geom_core::Point3<f64>| (p - center).dot(axis);
-                let c = height(cc);
-                let a = height(curve.carrier().eval(0.0)) - c;
-                let b = height(curve.carrier().eval(core::f64::consts::FRAC_PI_2)) - c;
-                geom_brep::harmonic_range(c, a, b, curve.params())
-            }
-            geom::Curve3::Line(_) => {
-                return Err(TessellateError::UnsupportedCurve {
-                    edge: ek,
-                    note: "a sphere or spheroid face bounded by a line — no line lies on either",
-                });
-            }
-            // `c + a·cos t + b·sin t` as a circle's, its centre read from
-            // two opposite points.
-            geom::Curve3::Ellipse(..) if stretched => {
-                let height = |t: f64| (curve.carrier().eval(t) - center).dot(axis);
-                let (from, to) = (height(0.0), height(core::f64::consts::PI));
-                let c = 0.5 * (from + to);
-                let b = height(core::f64::consts::FRAC_PI_2) - c;
-                geom_brep::harmonic_range(c, from - c, b, curve.params())
-            }
-            // A plane meets a sphere in a circle, so neither a plane
-            // section's ellipse nor a torus section's spiric lies on one.
-            geom::Curve3::Ellipse(..) | geom::Curve3::Spiric { .. } => {
-                return Err(TessellateError::UnsupportedCurve {
-                    edge: ek,
-                    note: "a sphere face bounded by an ellipse or a spiric, or a spheroid face by a \
-                           spiric — none lies on it",
-                });
-            }
-            // A section with another curved surface (a cylinder's, as in
-            // `sweep`'s `cylinder_sphere_frame`) is a spline.
-            geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
-                let w = image_box(
-                    body,
-                    hek,
-                    ek,
-                    curve,
-                    "a sphere or spheroid face's spline edge carries no stored chart image, so \
-                     the face's latitude range is unread",
-                )?;
-                let lat = |v: f64| {
-                    polar
-                        * geom_core::Real::sin(
-                            v.clamp(-core::f64::consts::FRAC_PI_2, core::f64::consts::FRAC_PI_2),
-                        )
-                };
-                (lat(w.v_min), lat(w.v_max))
-            }
-        };
+        let (z0, z1) = edge(hek, ek, curve)?;
         lo = lo.min(z0);
         hi = hi.max(z1);
     }
     if lo.is_nan() || hi.is_nan() || lo > hi {
         return Err(TessellateError::MissingEntity {
-            what: "sphere or spheroid face latitude window",
+            what: "a sphere or spheroid face's latitude window",
         });
     }
     Ok((lo, hi))
+}
+
+/// The heights a circle or an ellipse covers `over` an interval, along `frame`'s axis
+/// from its origin: `c + a·cos t + b·sin t` in its parameter, `c` halfway
+/// between two opposite points'.
+fn conic_heights(
+    conic: &geom::Curve3<f64>,
+    over: (f64, f64),
+    frame: geom::Frame<f64>,
+) -> (f64, f64) {
+    let height = |t: f64| (conic.eval(t) - frame.origin()).dot(frame.axis());
+    let (from, to) = (height(0.0), height(core::f64::consts::PI));
+    let c = 0.5 * (from + to);
+    let b = height(core::f64::consts::FRAC_PI_2) - c;
+    geom_brep::harmonic_range(c, from - c, b, over)
+}
+
+/// The heights of a chart image's latitudes, `polar` the pole's.
+fn image_heights(image: &geom_brep::ChartWindow<f64>, polar: f64) -> (f64, f64) {
+    let height = |v: f64| {
+        polar
+            * geom_core::Real::sin(
+                v.clamp(-core::f64::consts::FRAC_PI_2, core::f64::consts::FRAC_PI_2),
+            )
+    };
+    (height(image.v_min), height(image.v_max))
 }
 
 /// A loop's half-edge, its edge and the edge's certified curve.
@@ -1525,10 +1544,11 @@ mod tests {
     /// - **it holds**: every cell-half and pole-fan triangle across the
     ///   window is within δ of the spheroid, by a distance found by search,
     ///   and certifies ([`crate::cert::cert_spheroid`]) between the two;
-    /// - **it is attained**: a cell-half centred on the end that binds truly
-    ///   stands δ off, short by second order in the steps. A bound loosened
-    ///   by a constant spends less than δ, and one tightened past its proof
-    ///   puts that cell-half past it.
+    /// - **it is attained**: a cell-half centred on the end that binds would
+    ///   stand δ off, short by second order in the steps. It is made here
+    ///   to hold the bound, and is no face's (at a pole it runs past). A
+    ///   bound loosened by a constant spends less than δ, and one tightened
+    ///   past its proof puts that cell-half past it.
     #[test]
     fn spheroid_grid_steps_land_the_worst_triangle_at_delta() {
         use crate::cert::tests::farthest_inside_a_spheroid as farthest;
@@ -1628,6 +1648,49 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    /// **A conic's heights are its own over the interval**, and not its
+    /// ends': a tilted circle and tilted ellipses, over arcs of 2.5 rad
+    /// that turn in height inside, against a scan.
+    #[test]
+    fn a_tilted_conics_heights_turn_inside_its_interval() {
+        use geom_core::{Point3, Size, Vec3};
+        let tilted = geom::Frame::new(
+            Point3::new(0.3, -0.2, 0.7),
+            Vec3::new(1.0, 2.0, 2.0) * (1.0 / 3.0),
+            Vec3::new(2.0, 1.0, -2.0) * (1.0 / 3.0),
+        );
+        let about = geom::Frame::new(Point3::new(0.1, 0.0, -0.4), Vec3::unit_z(), Vec3::unit_x());
+        for (a, b) in [(0.8, 0.8), (2.0, 0.5), (0.5, 2.0)] {
+            let conic = if a == b {
+                geom::Curve3::Circle(geom::Circle::new(tilted, Size::fixture(a)))
+            } else {
+                geom::Curve3::Ellipse(geom::Ellipse::new(
+                    tilted,
+                    Size::fixture(a),
+                    Size::fixture(b),
+                ))
+            };
+            let height = |t: f64| (conic.eval(t) - about.origin()).dot(about.axis());
+            let mut turned = 0;
+            for k in 0..12 {
+                let from = 0.5 * f64::from(k);
+                let ends = height(from).max(height(from + 2.5));
+                let (mut least, mut most) = (f64::INFINITY, f64::NEG_INFINITY);
+                for i in 0..=2000 {
+                    let z = height(from + 2.5 * f64::from(i) / 2000.0);
+                    (least, most) = (least.min(z), most.max(z));
+                }
+                let (lo, hi) = conic_heights(&conic, (from, from + 2.5), about);
+                assert!(
+                    (lo - least).abs() < 1e-5 && (hi - most).abs() < 1e-5,
+                    "{a} by {b} from {from}: [{lo}, {hi}] against [{least}, {most}]"
+                );
+                turned += usize::from(hi > ends + 0.05);
+            }
+            assert!(turned > 2, "{a} by {b}: {turned} arcs turn inside");
         }
     }
 
