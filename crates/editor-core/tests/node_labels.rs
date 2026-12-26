@@ -1027,9 +1027,9 @@ fn a_checks_report_spoken_from_another_document_fails_loud() {
 #[test]
 fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
     use editor_core::{
-        ChecksError, Cmp, EntityKind, HitTestError, InterrogateError, NamePat, NodePick,
-        NodePickError, NodeStanding, Resolution, ResolveError, RoleSeg, RunCtx, SelectRefusal,
-        Selector, SlotId, resolve::Diagnosis, select, select_where,
+        ChecksError, EntityKind, HitTestError, InterrogateError, NamePat, NodePick, NodePickError,
+        NodeStanding, Resolution, ResolveError, RoleSeg, RunCtx, SelectRefusal, Selector, SlotId,
+        resolve::Diagnosis, select, select_where,
     };
 
     let tol = Tol::witness();
@@ -1066,16 +1066,15 @@ fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
         pick.spoken(&renamed)
     );
 
-    // An edge's name where the distance wants a face: no face to measure
+    // An edge's name where an offset wants a face: no face to measure
     // from, and the name speaks its labelled minting node.
     let edge = fixture::ename(
         extrude,
         RoleSeg::LateralEdge(fixture::vpiece(&doc, extrude, 0, 0)),
     );
-    let from_edge = [editor_core::GeomPred::PlaneDistance {
-        face: edge.clone(),
-        cmp: Cmp::Approx,
-        value: fixture::len(0.0),
+    let from_edge = [editor_core::GeomPred::Offset {
+        from: edge.clone(),
+        is: editor_core::OffsetIs::At(fixture::len(0.0)),
     }];
     let faces = Selector::of(NamePat::of_kind(EntityKind::Face));
     let refusal = select_where(&ev, extrude, &faces, &from_edge, &doc.var_env(), tol)

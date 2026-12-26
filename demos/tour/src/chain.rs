@@ -61,7 +61,7 @@
 //!    face arrives as a plane carrier, whose point-plane distance is
 //!    the chain's REACH — second order in the joint errors, so it
 //!    barely disperses — and the face's own corner vertices have no
-//!    exact selector, only the DECIDED `GeomPred::PlaneDistance`,
+//!    exact selector, only the DECIDED `GeomPred::Offset`,
 //!    which would be re-decided on every one of 512 replays. Hence
 //!    the pins: they make the quantity the study is about reachable
 //!    through an exact door, and they are what a chain has anyway.

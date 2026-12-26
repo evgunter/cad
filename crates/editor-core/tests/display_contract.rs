@@ -473,6 +473,7 @@ fn select_refusal_is_exhaustive(e: &SelectRefusal) {
         SelectRefusal::InBand { .. }
         | SelectRefusal::TiedDisagrees { .. }
         | SelectRefusal::Unreadable { .. }
+        | SelectRefusal::OffsetUnread { .. }
         | SelectRefusal::LeanUnread { .. }
         | SelectRefusal::NotAPlane { .. }
         | SelectRefusal::FaceUnresolved { .. }
@@ -498,6 +499,7 @@ const SELECT_REFUSAL: test_utils::f6::VariantCensus<SelectRefusal> =
             "InBand",
             "TiedDisagrees",
             "Unreadable",
+            "OffsetUnread",
             "LeanUnread",
             "NotAPlane",
             "FaceUnresolved",
@@ -529,8 +531,8 @@ fn select_refusal_display_names_its_content_not_its_struct() {
         (
             SelectRefusal::InBand {
                 name: Box::new(face_name()),
-                read: editor_core::SelectionRead::PlaneDistance,
-                source: in_band(editor_core::SelectionRead::PlaneDistance.erased()),
+                read: editor_core::SelectionRead::Offset,
+                source: in_band(editor_core::SelectionRead::Offset.erased()),
             },
             vec![
                 "the end cap",
@@ -559,6 +561,13 @@ fn select_refusal_display_names_its_content_not_its_struct() {
                 error: InterrogateError::WholeBody,
             },
             vec!["the end cap", "node 000000000007", "whole body"],
+        ),
+        (
+            SelectRefusal::OffsetUnread {
+                name: Box::new(face_name()),
+                error: editor_core::OffsetUnread::Unresolved,
+            },
+            vec!["the end cap", "node 000000000007", "could not be measured"],
         ),
         (
             SelectRefusal::LeanUnread {

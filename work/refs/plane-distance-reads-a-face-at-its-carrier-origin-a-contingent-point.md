@@ -2,12 +2,14 @@
 id: plane-distance-reads-a-face-at-its-carrier-origin-a-contingent-point
 kind: issue
 title: The PlaneDistance selector reads a face at its carrier origin, a point the construction is free to choose, so its answers follow a convention and not the face
-status: open
+status: closed
+closed: 2026-12-26
 opened: 2026-11-15
 priority: P1
 cost: M
-design: true
 refs: [6972]
+pr: 11359
+branch: reads/offset-selector
 ---
 
 Filed by the BOXFINISH orchestrator from PR 6972's two reviews
@@ -45,3 +47,33 @@ read `eval/wire/pose.rs:666-674` as using the normal and the plane's
 offset only)?
 
 **Not checked:** which other selectors or measures read `entity_point`.
+
+**Decided** (Ev, PR 11359, 2026-12-26). A selection by position reads
+the offsets of every point of the entity, in PR 11282's words: `offset`,
+`min offset` and `max offset`. An entity whose offsets are not one value
+does not match a bare `offset`. `docs/SELECT-DESIGN.md` has the rule.
+**Review tier: single, full**, since a selection that matches wrongly
+says nothing.
+
+## Closed
+
+**The atom.** `GeomPred::Offset { from, is }` replaces
+`GeomPred::PlaneDistance`. `is` is `OffsetIs::At` (every point), `Min` or
+`Max` (an end, compared). A comparison of the bare offset has no spelling.
+In Python they are `GeomPred.offset`, `min_offset` and `max_offset`. The
+old name is gone, with no alias.
+
+**The read** is `topo::query::offsets`: the least and the greatest offset
+of a face, an edge, a vertex or a whole body from a plane, each bounded
+from both sides. It decides nothing, so a measure can take it as it stands.
+
+**The question left open above**: the mate and the pose side read a plane
+for its normal and its offset, which any of the plane's points gives alike.
+`entity_point` had no reader but this atom, and is gone, as is
+`pose_distance_sign`.
+
+**Left**: two bounds that part on a spline and on a torus's plane section
+(`an-offset-of-a-spline-or-a-torus-section-is-bounded-loosely.md`), and a
+conjunction that answers by the order its atoms are written
+(`a-conjunction-with-one-undecided-atom-answers-by-the-order-its-atoms-are-written.md`),
+which the lean has too.

@@ -27,8 +27,9 @@ use test_utils::refusal::tagged;
 use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Cmp, CurveKind, CurveKindSet, EntityKind, EvalOptions, Evaluation, GeomPred,
-    NamePat, NameTable, NamingError, Node, NodeErrorKind, ProfileDoc, RecipeNodeId, RoleSeg,
-    SegPat, SegTag, Selector, SplitHalf, StableName, VarEnv, names::Entry, select, select_where,
+    NamePat, NameTable, NamingError, Node, NodeErrorKind, OffsetIs, ProfileDoc, RecipeNodeId,
+    RoleSeg, SegPat, SegTag, Selector, SplitHalf, StableName, VarEnv, names::Entry, select,
+    select_where,
 };
 
 // `table` panics on a node with no value rather than answering `None`,
@@ -390,7 +391,7 @@ fn the_chords_are_reachable_one_by_one_through_the_selector_layer() {
     // A DECIDED atom that separates the two cap chords keeps some and
     // drops the others: measured from the half's piece of the L's
     // `x = 0` wall (outward normal −x), the horizontal leg's chords lie
-    // past 1.25 and the vertical leg's short of it.
+    // wholly past 1.25 and the vertical leg's short of it.
     let x0_wall = |h: editor_core::VarId| {
         editor_core::all_faces(&ev, h)
             .into_iter()
@@ -410,10 +411,9 @@ fn the_chords_are_reachable_one_by_one_through_the_selector_layer() {
                 &ev,
                 h,
                 &sel,
-                &[GeomPred::PlaneDistance {
-                    face: x0_wall(h),
-                    cmp: Cmp::Less,
-                    value: len(-1.25),
+                &[GeomPred::Offset {
+                    from: x0_wall(h),
+                    is: OffsetIs::Max(Cmp::Less, len(-1.25)),
                 }],
                 &params,
                 Tol::witness(),

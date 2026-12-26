@@ -2052,9 +2052,9 @@ class TestRocker(unittest.TestCase):
         end = wall(kx + self.KEY_SLOT, 0)
         lower = wall(ky - self.KEY_W, 1)
         near = [
-            GeomPred.plane_distance(end, Cmp.Greater, Formula.length_in(0, m)),
-            GeomPred.plane_distance(end, Cmp.Less, Formula.length_in(self.KEY_SLOT, m)),
-            GeomPred.plane_distance(lower, Cmp.Greater, Formula.length_in(-self.KEY_W, m)),
+            GeomPred.min_offset(end, Cmp.Greater, Formula.length_in(0, m)),
+            GeomPred.max_offset(end, Cmp.Less, Formula.length_in(self.KEY_SLOT, m)),
+            GeomPred.min_offset(lower, Cmp.Greater, Formula.length_in(-self.KEY_W, m)),
         ]
         creases = ev.select_where(plate, edges, [*kinds, *near])
         self.assertEqual(len(creases), 2)
@@ -2490,7 +2490,7 @@ class TestBudfillet(unittest.TestCase):
     them — BY DESCRIPTION. The Rust scene scans its own arena through
     two back-pointers because a directly revolved body has no
     selector; from Python the description IS the selector,
-    `select_where(adjacent_kinds(...))`, plus a `plane_distance`
+    `select_where(adjacent_kinds(...))`, plus an `offset`
     station where the description is ambiguous: `(Cylinder, Plane)`
     names the bore's base rim and its top rim both.
 
@@ -2579,7 +2579,7 @@ class TestBudfillet(unittest.TestCase):
             edges,
             [
                 GeomPred.adjacent_kinds(SurfaceKind.Cylinder, SurfaceKind.Plane),
-                GeomPred.plane_distance(floor, Cmp.Approx, Formula.length_in(0, m)),
+                GeomPred.offset(floor, Formula.length_in(0, m)),
             ],
         )
         self.assertEqual(len(base), 1)

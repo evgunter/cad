@@ -1094,17 +1094,17 @@ class TestAPoseReadOffGeometry(unittest.TestCase):
     body where a frame puts it."""
 
     def test_a_selection_measures_its_signed_distance_from_a_face(self):
-        """The downstream door: `GeomPred.plane_distance` is SIGNED
-        along the face's outward normal, so the face measured from is
-        on its own plane and the opposite cap a metre behind it."""
+        """The downstream door: an offset is SIGNED along the face's
+        outward normal, so the face measured from is on its own plane
+        and the opposite cap, all of it, a metre behind it."""
         doc = Doc()
         cube = unit_box(doc, 1 * m, 1 * m, 1 * m)
         ev = evaluate(doc)
         (top,) = [f for f in ev.all_faces(cube) if ev.face_frame(cube, f).origin[2].meters == 1.0]
         faces = Selector.of(NamePat.of_kind(EntityKind.Face))
-        on_it = ev.select_where(cube, faces, [GeomPred.plane_distance(top, Cmp.Approx, Formula.length_in(0, m))])
-        behind = ev.select_where(cube, faces, [GeomPred.plane_distance(top, Cmp.Less, Formula.length_in(-0.9, m))])
-        ahead = ev.select_where(cube, faces, [GeomPred.plane_distance(top, Cmp.Greater, Formula.length_in(0.1, m))])
+        on_it = ev.select_where(cube, faces, [GeomPred.offset(top, Formula.length_in(0, m))])
+        behind = ev.select_where(cube, faces, [GeomPred.max_offset(top, Cmp.Less, Formula.length_in(-0.9, m))])
+        ahead = ev.select_where(cube, faces, [GeomPred.max_offset(top, Cmp.Greater, Formula.length_in(0.1, m))])
         self.assertEqual(on_it, [top])
         self.assertEqual(len(behind), 1)
         self.assertNotEqual(on_it, behind)

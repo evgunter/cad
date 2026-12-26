@@ -1320,7 +1320,7 @@ fn select_refusal_tags_are_stable() {
     use crate::tags::select_refusal_tag;
     use pncad::document::{Dimension, RecipeNodeId};
     use pncad::geom_core::{BandError, BandField};
-    use pncad::select::{EntityKind, InterrogateError, LeanUnread, SelectRefusal};
+    use pncad::select::{EntityKind, InterrogateError, LeanUnread, OffsetUnread, SelectRefusal};
 
     let name = Box::new(pncad::prelude::StableName {
         kind: EntityKind::Edge,
@@ -1341,6 +1341,13 @@ fn select_refusal_tags_are_stable() {
             error: InterrogateError::NoSuchName,
         }),
         "unreadable"
+    );
+    assert_eq!(
+        select_refusal_tag(&SelectRefusal::OffsetUnread {
+            name: name.clone(),
+            error: OffsetUnread::Unresolved,
+        }),
+        "offset_unread"
     );
     assert_eq!(
         select_refusal_tag(&SelectRefusal::LeanUnread {

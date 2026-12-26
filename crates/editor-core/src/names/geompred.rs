@@ -34,20 +34,21 @@
 //!   but declared/structured as a spline does not tag-match; that is
 //!   #256's intended semantics, not a defect (the recipe said spline,
 //!   the selector believes the recipe).
-//! - **DECIDED** — [`GeomPred::PlaneDistance`] is a real numeric
+//! - **DECIDED** — [`GeomPred::Offset`] is a real numeric
 //!   comparison and therefore a `k_stats::decide` site with a named
 //!   `sel_*` predicate, an honest [`geom_core::Margin`] door,
 //!   and a typed refusal on an in-band candidate. It participates in
 //!   the K census exactly like a kernel site (GS-Q1 ruled (a): the
 //!   naming convention does the separating, not a second funnel).
-//!   [`GeomPred::FaceLean`] is the other: it decides a length the kernel
-//!   measures ([`topo::query::face_lean`]).
+//!   [`GeomPred::FaceLean`] is the other. Each decides a length that the
+//!   kernel measures over the whole entity and bounds from both sides
+//!   ([`topo::query::offsets`], [`topo::query::face_lean`]).
 //!
 //! # Position is relative to the body's own geometry, never world-frame (GS-Q6)
 //!
 //! A raw "z ≈ 1" filter bakes an absolute frame into a selection rule,
 //! which the margins discipline's intrinsic-quantities preference
-//! forbids. [`GeomPred::PlaneDistance`] instead measures from a planar
+//! forbids. [`GeomPred::Offset`] instead measures from a planar
 //! face of the body selected from (D10: a pose is read off geometry),
 //! so the rule commutes with rigid motions: the body and its face move
 //! together and the selection is unchanged. A pull direction is read the
@@ -70,7 +71,7 @@ use crate::say;
 use geom_core::{Band, BandError, Decide, Sign};
 use topo::query;
 
-use crate::eval::{Evaluation, PoseValue};
+use crate::eval::Evaluation;
 use crate::expr::{Dimension, VarEnv};
 use crate::names::InterrogateError;
 use crate::names::role::StableName;
@@ -80,10 +81,11 @@ use crate::names::table::EntityKey;
 // home so this crate's public surface is unchanged (see the module
 // docs' layering note).
 pub use crate::pose::SelectionRead;
-pub use topo::query::{CurveKind, CurveKindSet, LeanUnread, SurfaceKindSet};
+pub use topo::query::{CurveKind, CurveKindSet, LeanUnread, OffsetUnread, SurfaceKindSet};
 
-/// The comparison a [`GeomPred::PlaneDistance`] makes against its
-/// stated value: the SIGN trilean, never a bare float equality.
+/// The comparison that [`OffsetIs`] makes of one end of an entity's
+/// offsets against its stated value: the SIGN trilean, never a bare float
+/// equality.
 ///
 /// `Approx` is the funnel's `Zero` arm — "within the document's
 /// ε-band of the stated value" — which is the only honest reading of
@@ -108,6 +110,50 @@ impl Cmp {
             Self::Approx => "~=",
             Self::Greater => ">",
             Self::Less => "<",
+        }
+    }
+
+    /// The sign of what is compared less the value, where this holds.
+    fn sign(self) -> Sign {
+        match self {
+            Self::Approx => Sign::Zero,
+            Self::Greater => Sign::Positive,
+            Self::Less => Sign::Negative,
+        }
+    }
+}
+
+/// **What a [`GeomPred::Offset`] asks of an entity's offsets**: of the one
+/// that every point has, or of the least or the greatest of them, against a
+/// stated `V`.
+///
+/// "Offset above 5" has no spelling, since it does not say whether all of
+/// the entity is meant or some of it: all of it above is the least above,
+/// and "it reaches past" is the greatest above.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OffsetIs<V = crate::Formula> {
+    /// `offset = v`: every point is offset by the value.
+    At(V),
+    /// `min offset`: the least compares so against the value.
+    Min(Cmp, V),
+    /// `max offset`: the greatest compares so against the value.
+    Max(Cmp, V),
+}
+
+impl<V> OffsetIs<V> {
+    /// The value stated.
+    fn value(&self) -> &V {
+        match self {
+            Self::At(v) | Self::Min(_, v) | Self::Max(_, v) => v,
+        }
+    }
+
+    /// The same question of `value`.
+    fn of<U>(&self, value: U) -> OffsetIs<U> {
+        match self {
+            Self::At(_) => OffsetIs::At(value),
+            Self::Min(cmp, _) => OffsetIs::Min(*cmp, value),
+            Self::Max(cmp, _) => OffsetIs::Max(*cmp, value),
         }
     }
 }
@@ -258,43 +304,39 @@ pub enum GeomPred {
     /// what makes the atom equivariant under a reflection that swaps
     /// the sides. Non-edge names never match.
     AdjacentKinds(SurfaceKindSet, SurfaceKindSet),
-    /// DECIDED: the entity's signed distance from the plane of one of
-    /// the body's own planar faces, along its outward normal, compared
-    /// against a stated length.
+    /// DECIDED: how far the entity's points are offset from the plane of
+    /// one of the body's own planar faces, along its outward normal,
+    /// compared against a stated length.
     ///
-    /// `face` names a face of the body selected from, read as a plane
+    /// `from` names a face of the body selected from, read as a plane
     /// (D10: a face reads as a plane), which is what keeps the rule
     /// equivariant: the face moves with the body and the selection
-    /// commutes.
+    /// commutes. It is the whole plane, past the face's edges.
     ///
-    /// **Where an entity IS** (the design under-specifies this; the
-    /// reading here is the smallest one that invents no convention):
-    /// the point measured is the one LIB-U5's shipped read-back doors
-    /// already answer "where is it?" with — a vertex's stored
-    /// position, an edge's certified carrier frame origin, a face's
-    /// carrier frame origin. Nothing new is nominated, and the U5
-    /// refusal travels with it: a NURBS face has no canonical frame,
-    /// so it REFUSES rather than being silently dropped from the
-    /// result. (The corpus demand agrees — the boss-plate's
-    /// hand-written find tests a CIRCLE edge carrier's centre `z`,
-    /// which is exactly this point.)
-    PlaneDistance {
+    /// **An entity is where all its points are**: a face as its edges end
+    /// it, an edge between its vertices, a vertex, a whole body
+    /// ([`topo::query::offsets`]). A wall that runs from the floor to the
+    /// top does not lie half way between them: a bare offset
+    /// ([`OffsetIs::At`]) that the points do not share is a no and never a
+    /// refusal. The atom refuses only where an end that decides the answer
+    /// is in the band, or is bounded too loosely to tell
+    /// ([`SelectRefusal::InBand`]), or is not bounded at all
+    /// ([`SelectRefusal::OffsetUnread`]).
+    Offset {
         /// The planar face measured from, as the selected body names it.
-        face: StableName,
-        /// Which side of the value a candidate must land on.
-        cmp: Cmp,
-        /// The stated length, as written: a quantity, or a formula
+        from: StableName,
+        /// What is asked, and of which length: a quantity, or a formula
         /// over the document's variables by id. `Dimension::Length` —
         /// any other dimension refuses, and so does a name, which only
         /// a document's edit door resolves.
-        value: crate::Formula,
+        is: OffsetIs,
     },
     /// DECIDED: how the face leans against a pull direction is one of
     /// these leans.
     ///
     /// The pull is the way one of the body's own planar faces faces, its
     /// outward normal, so the rule moves with the body as
-    /// [`Self::PlaneDistance`]'s does. The pull opposite to it is asked
+    /// [`Self::Offset`]'s does. The pull opposite to it is asked
     /// for by the opposite [`Lean`]s.
     ///
     /// A face leans one way where one of its steepest lines moves more than
@@ -370,14 +412,22 @@ pub enum SelectRefusal {
         /// How many candidates the tie has.
         candidates: usize,
     },
-    /// A DECIDED atom could not read the candidate's position — the
-    /// U5 read-back refusal, surfaced rather than swallowed (a NURBS
-    /// face has no canonical frame; a whole-body name has no point).
+    /// The candidate's body could not be read: its table entry points past
+    /// its node's payload.
     Unreadable {
         /// The candidate that could not be read.
         name: Box<StableName>,
         /// Why.
         error: InterrogateError,
+    },
+    /// How far a candidate's points are offset could not be bounded: a
+    /// face whose region nothing bounds, or an edge with no certified
+    /// curve.
+    OffsetUnread {
+        /// The candidate that could not be read.
+        name: Box<StableName>,
+        /// Why.
+        error: OffsetUnread,
     },
     /// Which way a candidate face leans could not be bounded: a kind of
     /// surface whose normal nothing bounds, or a face whose region
@@ -502,6 +552,18 @@ impl crate::spoken::Say for SelectRefusal {
                     crate::spoken::Said(error, by)
                 )
             }
+            Self::OffsetUnread { name, error } => {
+                f.write_str("select: ")?;
+                named(f, name)?;
+                write!(
+                    f,
+                    " could not be measured to decide the query: {error}. {}",
+                    crate::sentence::Recourse(
+                        "narrow the selection by kind ahead of the offset, which leaves this out \
+                         of the answer, so look at it by itself"
+                    )
+                )
+            }
             Self::LeanUnread { name, error } => {
                 f.write_str("select: ")?;
                 named(f, name)?;
@@ -614,7 +676,7 @@ impl From<BandError> for SelectRefusal {
 // Split out from `select_where` so the materializer reads as the
 // doctrine it implements (evaluate → resolve → store) and the
 // EXACT/DECIDED asymmetry lives in one place: every arm below except
-// `Distance` and `Lean` is a total tag read that cannot fail. Those two
+// `Offset` and `Lean` is a total tag read that cannot fail. Those two
 // are the only ones that touch the funnel.
 // ---------------------------------------------------------------
 
@@ -628,19 +690,16 @@ pub(crate) enum Prepared<T: topo::AtRestPolicy + Decide> {
     Surface(SurfaceKindSet),
     /// [`GeomPred::AdjacentKinds`].
     Adjacent(SurfaceKindSet, SurfaceKindSet),
-    /// [`GeomPred::PlaneDistance`], resolved.
-    Distance {
-        /// The face's plane, in its body's own coordinates: a selection
-        /// is a model reader, so it is decided in the frame of what it
-        /// reads and composes nothing into a space.
-        plane: PoseValue<T>,
-        /// The body the plane is read off, whose frame every candidate
-        /// is read into ([`crate::eval::Framed::relative`]).
+    /// [`GeomPred::Offset`], resolved.
+    Offset {
+        /// The plane measured from, in its body's own coordinates: a
+        /// selection is a model reader, so it is decided in the frame of
+        /// what it reads and composes nothing into a space.
+        from: (geom_core::Point3<T>, geom_core::UnitVec3<T>),
+        /// The body the plane is read off.
         on: crate::eval::Framed<T>,
-        /// Which side of `value` a candidate must land on.
-        cmp: Cmp,
-        /// The stated length, evaluated.
-        value: T,
+        /// What is asked, its length evaluated.
+        is: OffsetIs<T>,
     },
     /// [`GeomPred::FaceLean`], resolved.
     Lean {
@@ -758,6 +817,84 @@ fn leans_as<T: topo::AtRestPolicy + Decide>(
     })
 }
 
+/// An end of an entity's offsets as its two bounds read against the value,
+/// from below and from above, each a sign or undecided.
+type EndRead = [Result<geom_core::Decided, geom_core::decision::Escalation<SelectionRead>>; 2];
+
+/// **Whether an end's sign is `want`**, from the signs its two bounds leave
+/// it: `None` where they leave `want` and another. A bound that is undecided
+/// takes no sign away.
+fn end_is(end: &EndRead, want: Sign) -> Option<bool> {
+    let [below, above] = end
+        .each_ref()
+        .map(|bound| bound.as_ref().ok().map(|d| d.sign));
+    let mut left = [Sign::Negative, Sign::Zero, Sign::Positive]
+        .into_iter()
+        .filter(|sign| below.is_none_or(|b| b <= *sign) && above.is_none_or(|a| *sign <= a))
+        .map(|sign| sign == want);
+    let first = left.next()?;
+    left.all(|same| same == first).then_some(first)
+}
+
+/// **Whether the offsets of `name`'s points are as `is` asks**, from the
+/// plane `from`, in the body's own coordinates. It is a no as soon as one
+/// end that is asked of is not where it should be, and refuses only where
+/// neither that nor the yes is decided.
+fn offset_is<T: topo::AtRestPolicy + Decide>(
+    body: &topo::Body<T>,
+    key: EntityKey,
+    from: (geom_core::Point3<T>, geom_core::UnitVec3<T>),
+    is: &OffsetIs<T>,
+    band: Band,
+    name: &StableName,
+) -> Result<bool, SelectRefusal> {
+    let of = match key {
+        EntityKey::Body => query::OffsetOf::Body,
+        EntityKey::Face(f) => query::OffsetOf::Face(f),
+        EntityKey::Edge(e) => query::OffsetOf::Edge(e),
+        EntityKey::Vertex(v) => query::OffsetOf::Vertex(v),
+    };
+    let query::Offsets { min, max } =
+        query::offsets(body, of, from, band).map_err(|error| SelectRefusal::OffsetUnread {
+            name: Box::new(name.clone()),
+            error,
+        })?;
+    let asked = match is {
+        OffsetIs::At(_) => vec![(min, Sign::Zero), (max, Sign::Zero)],
+        OffsetIs::Min(cmp, _) => vec![(min, cmp.sign())],
+        OffsetIs::Max(cmp, _) => vec![(max, cmp.sign())],
+    };
+    let mut undecided = None;
+    for (end, want) in asked {
+        let read: EndRead = [end.below, end.above].map(|bound| {
+            geom_core::k_stats::decide_reported(
+                SelectionRead::Offset,
+                geom_core::Margin::of(bound - *is.value()),
+                band,
+            )
+        });
+        match end_is(&read, want) {
+            Some(true) => {}
+            Some(false) => return Ok(false),
+            None => undecided = undecided.or(Some(read)),
+        }
+    }
+    let Some([below, above]) = undecided else {
+        return Ok(true);
+    };
+    let cause = match (below, above) {
+        (Err(cause), _) | (_, Err(cause)) => cause,
+        (Ok(below), Ok(above)) => {
+            geom_core::k_stats::straddle(SelectionRead::OffsetStraddle, below, above, band)
+        }
+    };
+    Err(SelectRefusal::InBand {
+        name: Box::new(name.clone()),
+        read: cause.decision(),
+        source: cause.erased(),
+    })
+}
+
 /// Resolves every atom's recipe references once, before any candidate
 /// is looked at.
 ///
@@ -779,16 +916,17 @@ pub(crate) fn prepare<T: topo::AtRestPolicy + Decide>(
             GeomPred::CurveKind(s) => Ok(Prepared::Curve(*s)),
             GeomPred::SurfaceKind(s) => Ok(Prepared::Surface(*s)),
             GeomPred::AdjacentKinds(a, b) => Ok(Prepared::Adjacent(*a, *b)),
-            GeomPred::PlaneDistance { face, cmp, value } => {
+            GeomPred::Offset { from, is } => {
+                let value = is.value();
                 if value.dim() != Dimension::Length {
                     return Err(SelectRefusal::NotALength { dim: value.dim() });
                 }
-                let PlanarFace { on, point, normal } = planar_face(ev, (var, table), face, tol)?;
-                Ok(Prepared::Distance {
-                    plane: PoseValue::plane_through(point, normal),
+                let PlanarFace { on, point, normal } = planar_face(ev, (var, table), from, tol)?;
+                let value = crate::expr::eval(value, params).map_err(SelectRefusal::BadValue)?;
+                Ok(Prepared::Offset {
+                    from: (point, normal),
                     on,
-                    cmp: *cmp,
-                    value: crate::expr::eval(value, params).map_err(SelectRefusal::BadValue)?,
+                    is: is.of(value),
                 })
             }
             GeomPred::FaceLean { pull, leans } => {
@@ -811,9 +949,8 @@ pub(crate) fn prepare<T: topo::AtRestPolicy + Decide>(
 /// # Errors
 ///
 /// [`SelectRefusal::InBand`] when a decided margin is indeterminate,
-/// [`SelectRefusal::Unreadable`] when a decided atom cannot read the
-/// candidate's position, [`SelectRefusal::LeanUnread`] when it cannot
-/// bound a face's lean. The EXACT atoms never error: a missing
+/// [`SelectRefusal::OffsetUnread`] and [`SelectRefusal::LeanUnread`] when a
+/// decided atom cannot bound what it measures. The EXACT atoms never error: a missing
 /// carrier, a wrong entity kind or an unreadable adjacency is an
 /// honest NO, which is what makes a purely-exact filter total.
 pub(crate) fn candidate_matches<T: topo::AtRestPolicy + Decide>(
@@ -824,6 +961,14 @@ pub(crate) fn candidate_matches<T: topo::AtRestPolicy + Decide>(
     name: &StableName,
 ) -> Result<bool, SelectRefusal> {
     let body = framed.body();
+    // What an atom reads off another body is read into the candidate's own
+    // frame: `None` where the two are one frame.
+    let from = |on: &crate::eval::Framed<T>| {
+        framed.relative(on).map_err(|error| SelectRefusal::Frame {
+            name: Box::new(name.clone()),
+            error,
+        })
+    };
     for atom in atoms {
         let ok = match atom {
             // The kinds an atom does not apply to answer an honest NO,
@@ -844,17 +989,7 @@ pub(crate) fn candidate_matches<T: topo::AtRestPolicy + Decide>(
             },
             Prepared::Lean { pull, on, leans } => match key {
                 EntityKey::Face(f) => {
-                    // The pull is read into the candidate's own frame.
-                    let pull = match framed.relative(on) {
-                        Ok(None) => *pull,
-                        Ok(Some(map)) => map.turn(*pull),
-                        Err(error) => {
-                            return Err(SelectRefusal::Frame {
-                                name: Box::new(name.clone()),
-                                error,
-                            });
-                        }
-                    };
+                    let pull = from(on)?.map_or(*pull, |map| map.turn(*pull));
                     // question-mark: not-a-search — the atoms are asked in
                     // the order written, and one left undecided is the
                     // candidate's own refusal, as a distance's is.
@@ -862,48 +997,16 @@ pub(crate) fn candidate_matches<T: topo::AtRestPolicy + Decide>(
                 }
                 EntityKey::Body | EntityKey::Edge(_) | EntityKey::Vertex(_) => false,
             },
-            Prepared::Distance {
-                plane,
+            Prepared::Offset {
+                from: plane,
                 on,
-                cmp,
-                value,
+                is,
             } => {
-                // In the plane's body's coordinates: the candidate's own
-                // where the two are one frame (one body, or bodies
-                // computed in one frame), else read in through the one
-                // door between two operands of a space.
-                let point = super::interrogate::entity_point(body, key).map_err(|error| {
-                    SelectRefusal::Unreadable {
-                        name: Box::new(name.clone()),
-                        error,
-                    }
-                })?;
-                let point = match on.relative(framed) {
-                    Ok(None) => point,
-                    Ok(Some(map)) => map.transform_point(point),
-                    Err(error) => {
-                        return Err(SelectRefusal::Frame {
-                            name: Box::new(name.clone()),
-                            error,
-                        });
-                    }
-                };
-                let sign = crate::pose::pose_distance_sign(plane, point, *value, band)
-                    .unwrap_or_else(|| unreachable!("`prepare` admits no direction"));
-                match sign {
-                    Ok(sign) => match cmp {
-                        Cmp::Approx => sign == Sign::Zero,
-                        Cmp::Greater => sign == Sign::Positive,
-                        Cmp::Less => sign == Sign::Negative,
-                    },
-                    Err(source) => {
-                        return Err(SelectRefusal::InBand {
-                            name: Box::new(name.clone()),
-                            read: SelectionRead::PlaneDistance,
-                            source,
-                        });
-                    }
-                }
+                let plane = from(on)?.map_or(*plane, |map| {
+                    (map.transform_point(plane.0), map.turn(plane.1))
+                });
+                // question-mark: not-a-search — as a lean's.
+                offset_is(body, key, plane, is, band, name)?
             }
         };
         if !ok {
@@ -940,6 +1043,7 @@ mod census {
             InBand,
             TiedDisagrees,
             Unreadable,
+            OffsetUnread,
             LeanUnread,
             Frame,
             NotAPlane,
@@ -964,7 +1068,7 @@ mod census {
         geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(3e-11),
             band: Band::new(1e-12, 1e-9).expect("zero < escalate"),
-            predicate: Some(SelectionRead::PlaneDistance.erased()),
+            predicate: Some(SelectionRead::Offset.erased()),
             terminal_sliver: false,
         }
     }
@@ -1006,7 +1110,7 @@ mod census {
         let samples = [
             SelectRefusal::InBand {
                 name: name(),
-                read: SelectionRead::PlaneDistance,
+                read: SelectionRead::Offset,
                 source: in_band(),
             },
             SelectRefusal::TiedDisagrees {
@@ -1017,6 +1121,10 @@ mod census {
             SelectRefusal::Unreadable {
                 name: name(),
                 error: InterrogateError::WholeBody,
+            },
+            SelectRefusal::OffsetUnread {
+                name: name(),
+                error: OffsetUnread::Unresolved,
             },
             SelectRefusal::LeanUnread {
                 name: name(),

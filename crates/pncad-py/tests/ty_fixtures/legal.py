@@ -282,9 +282,9 @@ turned: NodeId = doc.insert(
     )
 )
 
-# A plane-distance rule: a face of the selected body, named by its
+# An offset rule: a face of the selected body, named by its
 # text, and a stated length off it.
-near_here: GeomPred = GeomPred.plane_distance(evaluate(doc).all_faces(upright)[0], Cmp.Less, Formula.length_in(1, m))
+near_here: GeomPred = GeomPred.max_offset(evaluate(doc).all_faces(upright)[0], Cmp.Less, Formula.length_in(1, m))
 
 # A lean rule: a planar face of the selected body for the pull, and which
 # way to lean.
@@ -447,8 +447,9 @@ structural: list[str] = ev.select(lightened, both)
 hit: bool = both.matches(blend_edges[0])
 
 # The decided atom: a plane-relative position rule, its comparand a
-# Length, its comparison the sign trilean.
-near_cutter: GeomPred = GeomPred.plane_distance(structural[0], Cmp.Approx, Formula.length_in(0, m))
+# Length. A bare offset takes no comparison: an end of it does.
+near_cutter: GeomPred = GeomPred.offset(structural[0], Formula.length_in(0, m))
+past_cutter: GeomPred = GeomPred.min_offset(structural[0], Cmp.Greater, Formula.length_in(0, m))
 low_faces: list[str] = ev.select_where(
     lightened,
     Selector.of(NamePat.of_kind(EntityKind.Face)),
