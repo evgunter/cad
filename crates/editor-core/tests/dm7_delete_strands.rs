@@ -426,7 +426,7 @@ fn a_mates_side_strands_as_a_read() {
             [
                 Maintenance::StrandedRead { slot: editor_core::OperandSlot::Member(0), .. },
                 Maintenance::StrandedSelection { readers, name, .. },
-            ] if readers == &vec![doc.spoken(mate.placement)] && *name.name() == *head_a
+            ] if readers == &vec![doc.spoken(mate.placement)] && *name.name() == head_a.marked()
         ),
         "and its selection, once, naming the side's face: {rows:?}"
     );
@@ -654,7 +654,7 @@ fn a_delete_reports_its_strands_alone_and_a_constraint_add_reports_nothing() {
                 Maintenance::StrandedRead { slot: editor_core::OperandSlot::Member(0), .. },
                 Maintenance::StrandedSelection { .. },
                 Maintenance::StrandedAppearance { name, .. },
-            ] if *node == doc.spoken(mate) && *name == doc.spoken_name(&painted.name)
+            ] if *node == doc.spoken(mate) && *name == doc.spoken_name(&painted.marked())
         ),
         "both strand kinds are read at the door, and the delete reports no placement row: \
          {rows:?}"

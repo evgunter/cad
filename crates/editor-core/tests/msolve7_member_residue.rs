@@ -410,7 +410,7 @@ fn saved_with_a_bundle(label: &str) -> (ProfileDoc, String) {
     }
     // A part's cap, read at the instance whose copy carries it.
     let name = |node, end| {
-        fixture::head_at(
+        fixture::worn_at(
             node,
             StableName {
                 kind: EntityKind::Face,

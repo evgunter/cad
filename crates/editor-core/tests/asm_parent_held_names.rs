@@ -174,7 +174,7 @@ fn a_parents_held_name_follows_its_step_across_a_pin_update() {
 
     let parent = ProfileDoc::empty(DocumentId::derive("held-names-parent"), Tol::witness());
     let (parent, instance) = insert(parent, crate::fixture::mated_instance(r1));
-    let name = wall.clone();
+    let name = crate::fixture::marked(instance, wall.clone());
     let parent = apply(
         &parent,
         &DocEdit::SetAppearance {
@@ -312,7 +312,7 @@ fn sibling_versions_mint_different_step_ids_and_a_held_name_vanishes_across_them
     };
     let parent = ProfileDoc::empty(DocumentId::derive("held-names-parent"), Tol::witness());
     let (parent, instance) = insert(parent, crate::fixture::mated_instance(ra));
-    let name = wall(a_new).clone();
+    let name = crate::fixture::marked(instance, wall(a_new).clone());
     let parent = apply(
         &parent,
         &DocEdit::SetAppearance {
@@ -355,7 +355,11 @@ fn sibling_versions_mint_different_step_ids_and_a_held_name_vanishes_across_them
         table(&after_ev, instance).lookup(&name).is_none(),
         "at B the held spelling denotes nothing"
     );
-    let b_leg = corners(&after_ev, instance, &wall(b_new).clone());
+    let b_leg = corners(
+        &after_ev,
+        instance,
+        &crate::fixture::marked(instance, wall(b_new).clone()),
+    );
     assert!(
         b_leg.contains(&(2.0, 2.0, 0.0)) && b_leg.contains(&(1.0, 3.0, 0.0)),
         "B's leg (2,2)→(1,3) is drawn, under B's own id: {b_leg:?}"

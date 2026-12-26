@@ -412,6 +412,7 @@ fn facing_wall(session: &DocSession, block: RecipeNodeId) -> viewer::session::Fa
             .seg(pncad::select::SegPat::tag(pncad::select::SegTag::Lateral)),
     );
     pncad::select::select(eval, copy, &sel)
+        .expect("a pattern that can match here")
         .into_iter()
         .find(|name| {
             pncad::select::face_frame(eval, copy, name)

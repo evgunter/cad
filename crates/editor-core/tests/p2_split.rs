@@ -217,14 +217,21 @@ fn in_world_of(part: &ProfileDoc, name: impl crate::fixture::Sited) -> StableNam
 }
 
 /// **`name`, as `part`'s product names it, landed by an inline**: the
-/// name [`in_world_of`] gives, its `⊔` and the read it takes the copy
-/// through mapped onto the nodes and outputs the inline spliced.
+/// name [`in_world_of`] gives, its `⊔`, the read it takes the copy
+/// through and the instance whose mark it holds mapped onto the nodes and
+/// outputs the inline spliced.
 fn landed(
     out: &editor_core::InlineOutcome,
     part: &ProfileDoc,
     name: impl crate::fixture::Sited,
 ) -> StableName {
     let name = in_world_of(part, name);
+    let marked = |of: &StableName| match of.copied() {
+        Some((at, inner)) if out.node_map.contains_key(&at) => {
+            fixture::marked(out.node_map[&at], inner.name().clone())
+        }
+        _ => of.clone(),
+    };
     let node = out.node_map.get(&name.node).copied().unwrap_or(name.node);
     let path = match name.path.as_slice() {
         [editor_core::RoleSeg::From { read, of }] => {
@@ -234,10 +241,10 @@ fn landed(
                     .doc
                     .output(out.node_map[&at], port)
                     .expect("the spliced copy"),
-                of: of.clone(),
+                of: marked(of).into(),
             }]
         }
-        _ => name.path.clone(),
+        _ => marked(&name).path.clone(),
     };
     StableName {
         kind: name.kind,
@@ -247,7 +254,7 @@ fn landed(
 }
 
 /// `name` as a host spells a face of its part through `instance`: the
-/// part's own name, which the instance's copy carries verbatim.
+/// part's own name, which the instance marks.
 fn wrap(instance: RecipeNodeId, name: impl Into<StableName>) -> crate::fixture::resolver::PartName {
     crate::fixture::resolver::PartName {
         at: instance,
@@ -376,7 +383,7 @@ fn s2_a_cut_of_pinned_instances_moves_verbatim_and_round_trips() {
                     eval: &eval
                 },
                 read,
-                &name.name
+                &name.marked()
             )
             .expect("the copy holds a body"),
             editor_core::Resolution::Resolved(_)

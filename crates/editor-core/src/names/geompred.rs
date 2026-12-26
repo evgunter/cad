@@ -439,6 +439,16 @@ pub enum SelectRefusal {
         /// The family's operation.
         node: crate::RecipeNodeId,
     },
+    /// The pattern matches no name here for want of an instance's mark:
+    /// every name of the read is that instance's copy's, and the pattern
+    /// matches `name` once the marks are off it. An empty answer would say
+    /// that the copy has no such entity.
+    Unmarked {
+        /// The instance whose mark every name here has.
+        instance: crate::RecipeNodeId,
+        /// A name that the pattern means.
+        name: Box<StableName>,
+    },
     /// The read holds no member at the index values asked: no family,
     /// or values past its members.
     NoMember {
@@ -559,6 +569,21 @@ impl crate::spoken::Say for SelectRefusal {
                     " holds no member at {member}. {}",
                     crate::sentence::Recourse("read a member the family has, one value per index"),
                     member = geom_core::prose::List(member)
+                )
+            ),
+            Self::Unmarked { instance, name } => say!(
+                f,
+                "select: every name here is under the mark of ",
+                by.node(*instance),
+                crate::sentence!(
+                    "'s copy, and the pattern has none, though without it it matches ",
+                    by.here().name(name)
+                ),
+                format_args!(
+                    ". {}",
+                    crate::sentence::Recourse(
+                        "put the pattern under the copy's mark, an `OfPart` segment of it"
+                    )
                 )
             ),
             Self::Family { node } => say!(
@@ -948,6 +973,7 @@ mod census {
             BadValue,
             Band,
             Family,
+            Unmarked,
             NoMember,
         ];
     }
@@ -1042,6 +1068,10 @@ mod census {
             }),
             SelectRefusal::Family {
                 node: RecipeNodeId::new(0, 7),
+            },
+            SelectRefusal::Unmarked {
+                instance: RecipeNodeId::new(0, 7),
+                name: name(),
             },
             SelectRefusal::NoMember {
                 node: RecipeNodeId::new(0, 7),

@@ -187,49 +187,47 @@ fn placed(body: RecipeNodeId) -> (RecipeNodeId, editor_core::VarId) {
         .unwrap_or_else(|| panic!("{body:?} is no body a part stored with `insert_part` placed"))
 }
 
-/// **A part's entity as an instance's copy carries it**: the part's
-/// own name, verbatim, and the instance it is read at. A host reads a
-/// part's name at the instance whose copy carries it — never at its
-/// mint, which is a node of the part's document, not the host's.
+/// **A part's entity as an instance's copy holds it**: the part's own name,
+/// and the instance that marks it. The name a host reads is
+/// [`Self::marked`], at the instance; the part's own is what a crossing's
+/// inner side states.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PartName {
-    /// The instance whose copy carries the name.
+    /// The instance whose copy holds the entity.
     pub at: RecipeNodeId,
     /// The part's own name.
     pub name: StableName,
 }
 
-impl From<PartName> for StableName {
-    fn from(part: PartName) -> Self {
-        part.name
+impl PartName {
+    /// The name as the instance's copy holds it.
+    pub fn marked(&self) -> StableName {
+        super::marked(self.at, self.name.clone())
     }
 }
 
-/// The name itself, wherever a reader wants only the name (a table
-/// lookup, a comparison with what a product says).
-impl std::ops::Deref for PartName {
-    type Target = StableName;
-    fn deref(&self) -> &StableName {
-        &self.name
+impl From<PartName> for StableName {
+    fn from(part: PartName) -> Self {
+        part.marked()
     }
 }
 
 impl PartialEq<StableName> for PartName {
     fn eq(&self, other: &StableName) -> bool {
-        self.name == *other
+        self.marked() == *other
     }
 }
 
 impl PartialEq<PartName> for StableName {
     fn eq(&self, other: &PartName) -> bool {
-        *self == other.name
+        *self == other.marked()
     }
 }
 
 /// **A cap face of `instance`'s part product**, as the instance's copy
-/// carries it: the part's own name for the face — a cap of `body`,
-/// which its placement's copy names as `body` does, and the part's
-/// product, that one copy, names verbatim ([`PartStore::insert_part`]).
+/// holds it: the part's own name for the face — a cap of `body`, which its
+/// placement's copy names as `body` does, and the part's product, that one
+/// copy, names verbatim ([`PartStore::insert_part`]).
 pub fn in_part(instance: RecipeNodeId, body: RecipeNodeId, cap: CapEnd) -> PartName {
     PartName {
         at: instance,

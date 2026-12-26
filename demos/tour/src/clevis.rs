@@ -208,7 +208,7 @@ fn document(tol: Tol) -> Recipe {
     let start = Selector::of(
         NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(CapEnd::Start)),
     );
-    let cap = select(&eval(&doc, tol), foot, &start);
+    let cap = select(&eval(&doc, tol), foot, &start).expect("a pattern that can match here");
     assert_eq!(
         cap.len(),
         1,

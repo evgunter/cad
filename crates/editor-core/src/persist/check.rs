@@ -2601,13 +2601,13 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
     // and neither reading as half of one list. A carrier added to
     // `Carrier` is checked here without being remembered into this door.
     for carrier in doc.name_carriers() {
-        // A level spelled in a part's ids is let through, and only it
-        // ([`crate::doc::ReadIn`], the edit doors' one question), whether
-        // or not the part's copy is still here: a node the mint log lacks
-        // is a part's, and what reads its name says so. Every level around
-        // it is this document's and is held to every rule below, level by
-        // level as the edit doors hold it (`edit::check_name_steps`).
-        let spelled = doc.read_of(carrier).spells(carrier.name());
+        // What stands under an instance's mark is its part's to answer
+        // for, and a level of a node that the mint log lacks is let through
+        // too ([`crate::Doc::spells`]): what reads the name says so. Every
+        // level around them is this document's and is held to every rule
+        // below, level by level as the edit doors hold it
+        // (`edit::check_name_steps`).
+        let spelled = doc.spells(carrier.name());
         let steps = spelled.steps();
         let reads = spelled.reads;
         // Every read it carries, against the mint log: the entity

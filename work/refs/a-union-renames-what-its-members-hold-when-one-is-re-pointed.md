@@ -42,6 +42,12 @@ is in. How it was weighed, and the experiments, are on the branch
 instance:
 
 1. A placement and a mirror mark their copies, by their node.
+   - An instance marks its copy since PR 11250, with `RoleSeg::OfPart`,
+     which says that what stands under it is a part's, and every walk that
+     reads a name's ids stops there (`Doc::spells`, `SegRewrite::marked`,
+     `StableName::copied`, the words, split and inline). Under a placement's
+     or a mirror's mark stand **this document's** ids, which those walks go
+     on into. So it is a segment of its own, for which `Copy` is free.
 2. An assemble marks a piece by an id that the member gets when it is listed.
    `SetMembers` states a whole new list today, and has to carry the ids.
    `VarDef::Pick` names pieces by the read, and takes the same id.

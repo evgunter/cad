@@ -4588,7 +4588,8 @@ mod look_away_tests {
             &eval,
             body,
             &Selector::of(NamePat::of_kind(EntityKind::Face)),
-        );
+        )
+        .expect("a pattern that can match here");
         let mut away = Vec::new();
         for (i, a) in faces.iter().enumerate() {
             for b in &faces[i + 1..] {

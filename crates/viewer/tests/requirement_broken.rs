@@ -52,7 +52,7 @@ fn caps(doc: &Doc<ProfileProgram>, block: RecipeNodeId, tol: Tol) -> [SitedRef; 
         let cap = Selector::of(
             NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(end)),
         );
-        let [name] = &select(run, block, &cap)[..] else {
+        let [name] = &select(run, block, &cap).expect("a pattern that can match here")[..] else {
             panic!("one {end:?} cap");
         };
         SitedRef::new(block, name.clone())
@@ -288,6 +288,7 @@ fn patches(
     let (_, run) = session.landed_pair().expect("landed");
     let faces = Selector::of(NamePat::of_kind(EntityKind::Face));
     let ids: BTreeSet<u32> = select(run, copy, &faces)
+        .expect("a pattern that can match here")
         .into_iter()
         .filter(|name| pick(copy, name))
         .flat_map(|name| {
@@ -309,6 +310,7 @@ fn wall(session: &DocSession, block: RecipeNodeId, at: f64) -> FaceSelection {
     };
     let (_, run) = session.landed_pair().expect("landed");
     select(run, copy, &Selector::of(NamePat::of_kind(EntityKind::Face)))
+        .expect("a pattern that can match here")
         .into_iter()
         .find(|name| {
             pncad::select::face_frame(run, copy, name)

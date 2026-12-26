@@ -227,7 +227,8 @@ fn trimmed_and_broken(doc: &Doc<ProfileProgram>, body: RecipeNodeId, tol: Tol) -
         &eval(&doc, tol),
         half_read(&doc, split, SplitHalf::Below),
         &chord_selector(),
-    );
+    )
+    .expect("a pattern that can match here");
     let chamfer = insert(
         &mut doc,
         Node::chamfer(half(split, SplitHalf::Below), len(SETBACK), chords.clone()),
@@ -328,7 +329,8 @@ fn split_and_break(trimmed: &Trimmed, body: RecipeNodeId, tol: Tol) -> Broken {
             &ev,
             half_read(doc, split, SplitHalf::Below),
             &edges(vec![SegPat::tag(SegTag::SectionEdge)]),
-        ),
+        )
+        .expect("a pattern that can match here"),
     ]
     .concat();
     rim.sort();
@@ -337,7 +339,8 @@ fn split_and_break(trimmed: &Trimmed, body: RecipeNodeId, tol: Tol) -> Broken {
         &ev,
         half_read(doc, split, SplitHalf::Above),
         &chord_selector(),
-    );
+    )
+    .expect("a pattern that can match here");
 
     // Each chord's chamfer, ending on the leg's two parallel side walls
     // a unit apart, is a right-angle prism of section d²/2 that a 45°

@@ -239,5 +239,5 @@ pub(super) enum RoleSeg {
         edge: NameRef,
     },
     ConventionalVertex(NameRef),
-    Copy(NameRef),
+    OfPart(NameRef),
 }

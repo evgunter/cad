@@ -136,8 +136,8 @@
 //!
 //! Split rewrites every remainder-side reference to a cut entity —
 //! fillet selections, frame faces, appearance keys — from its local
-//! name to the name the part's product spells it by, which the new
-//! instance's copy carries verbatim: the name the cut world placement's
+//! name to the name the part's product spells it by, under the new
+//! instance's mark: the name the cut world placement's
 //! copy carries, keyed by that copy's read (`From { read, of }` at the
 //! product's `⊔`) where the part has several world copies (a recorded
 //! [`DocEdit::Rebind`] per name), which is exactly how "every stable
@@ -183,7 +183,6 @@ use crate::formula::Formula;
 use crate::ident::{DocRef, DocumentId};
 use crate::names::{
     Carry, FaceName, NameRef, ProfileEdgeRef, ProfileVertexRef, RoleSeg, SegRewrite, StableName,
-    Whose,
 };
 use crate::node::{
     AuthoredNode, InterfaceCrossing, InterfaceRecord, Node, RecipeNodeId, SectionId, StepId,
@@ -873,21 +872,17 @@ fn remap_with_selects(
             }
         }
     }
-    // A selection's name, remapped — or, where it is a part's name,
-    // carried verbatim: the carried instance's copy carries it as the
-    // source's did.
-    // A name's `Member` indices are declared variables the carry has
+    // A selection's name, remapped. A name's `Member` indices are declared variables the carry has
     // mapped, read beside the outputs.
     let reads_and_indices = vars.with_indices(out_map);
-    let carried_name = |n: &StableName, body: VarId| -> Result<StableName, RemapMiss> {
-        remap_name_keeping(
+    let carried_name = |n: &StableName| -> Result<StableName, RemapMiss> {
+        remap_name(
             n,
             node_map,
             step_map,
             section_map,
             strut_map,
             &reads_and_indices,
-            source.read_in(body),
         )
         .map_err(|missing| RemapMiss::Name {
             name: Box::new(n.clone()),
@@ -934,7 +929,7 @@ fn remap_with_selects(
         let names = select
             .names
             .iter()
-            .map(|n| carried_name(n, select.body.read))
+            .map(&carried_name)
             .collect::<Result<Vec<_>, _>>()?;
         Ok(crate::Operand::select(
             crate::BodyRead::indexed(crate::Operand::Var(body), at),
@@ -2611,9 +2606,9 @@ pub struct InlineOutcome {
 
 /// Rewrites every LOCAL node id in `name` through `map` — the minting
 /// node, embedded operand names, and discriminator partners: the ids
-/// that belong to THIS document's id space. A name an instance's copy
-/// carries is spelled in its part's ids, which this walk cannot tell
-/// from the host's ([`remap_name_keeping`] keeps those). The path is walked by `StableName::rewrite_path`, which
+/// that belong to THIS document's id space. What stands under an
+/// instance's mark is spelled in its part's ids, and crosses as it is.
+/// The path is walked by `StableName::rewrite_path`, which
 /// puts it back in canonical form, since a caller's maps need not keep
 /// id order and every name-ordered position may come out reordered.
 ///
@@ -2636,51 +2631,17 @@ pub fn remap_name(
     struts: &StrutMap,
     reads: &ReadMap,
 ) -> Result<StableName, RemapError> {
-    remap_outside(
-        name,
-        NameMaps {
-            nodes: map,
-            steps,
-            sections,
-            struts,
-            reads,
-        },
-        &|_| Ok(None),
-    )
-}
-
-/// **[`remap_name`], keeping a part's names as they are**: a copy
-/// carries its source's names, so a name read in a copy of an instance
-/// holds its part's node, step, section and strut ids. Each level that is a
-/// part's where it is read (`read`, in the source) crosses verbatim, the
-/// maps not asked; every other level's ids map.
-///
-/// # Errors
-///
-/// The first id the maps lack of a level the source spells.
-pub(crate) fn remap_name_keeping<P: crate::program::ProfilePayload>(
-    name: &StableName,
-    map: &NodeMap,
-    steps: &StepMap,
-    sections: &SectionMap,
-    struts: &StrutMap,
-    reads: &ReadMap,
-    read: crate::doc::ReadIn<'_, P>,
-) -> Result<StableName, RemapError> {
-    if read.parts(name) {
-        return Ok(name.clone());
-    }
-    remap_outside(
-        name,
-        NameMaps {
-            nodes: map,
-            steps,
-            sections,
-            struts,
-            reads,
-        },
-        &|level| Ok(read.parts_level(level).then(|| level.name.clone())),
-    )
+    let mut remapping = Remapping(NameMaps {
+        nodes: map,
+        steps,
+        sections,
+        struts,
+        reads,
+    });
+    let node = remapping.node(name.node)?;
+    let mut now = name.clone().rewrite_path(&mut remapping)?;
+    now.node = node;
+    Ok(now)
 }
 
 /// The maps a carry rewrites a name's ids through.
@@ -2693,28 +2654,6 @@ struct NameMaps<'a> {
     reads: &'a ReadMap,
 }
 
-/// What a carried level crosses as where the maps are not asked: `None`
-/// where they are.
-type CrossesAs<'a> = &'a dyn Fn(crate::names::Level<'_>) -> Result<Option<StableName>, RemapError>;
-
-/// `name` through `maps`, every level `crosses` answers for as it
-/// answers.
-///
-/// # Errors
-///
-/// The first id the maps lack of a level they are asked for.
-fn remap_outside(
-    name: &StableName,
-    maps: NameMaps<'_>,
-    crosses: CrossesAs<'_>,
-) -> Result<StableName, RemapError> {
-    let mut remapping = Remapping { maps, crosses };
-    let node = remapping.node(name.node)?;
-    let mut now = name.clone().rewrite_path(&mut remapping)?;
-    now.node = node;
-    Ok(now)
-}
-
 /// **The split re-map as a [`SegRewrite`]**: every carried name is
 /// rewritten through [`remap_name`] — its minting node through the
 /// map, then its own path through this same rewriter, so the descent
@@ -2722,17 +2661,14 @@ fn remap_outside(
 /// like the minting node, is mapped too, and so is every profile
 /// locator's step and every loft section's id, which the other
 /// document re-minted. A kernel-built section's locator has no step
-/// and crosses as it is. A level `crosses` answers for is not walked.
+/// and crosses as it is.
 /// The walk over [`RoleSeg`]'s shape is [`RoleSeg::rewrite`]'s.
-struct Remapping<'a> {
-    maps: NameMaps<'a>,
-    crosses: CrossesAs<'a>,
-}
+struct Remapping<'a>(NameMaps<'a>);
 
 impl Remapping<'_> {
     fn step(&self, step: StepId) -> Result<StepId, RemapError> {
         Ok(self
-            .maps
+            .0
             .steps
             .get(&step)
             .copied()
@@ -2740,7 +2676,7 @@ impl Remapping<'_> {
     }
 
     fn node(&self, m: RecipeNodeId) -> Result<RecipeNodeId, RemapError> {
-        Ok(self.maps.nodes.get(&m).copied().ok_or(Unmapped::Node(m))?)
+        Ok(self.0.nodes.get(&m).copied().ok_or(Unmapped::Node(m))?)
     }
 }
 
@@ -2773,9 +2709,6 @@ impl SegRewrite for Remapping<'_> {
     // (and an unmapped one refused) before the path is walked, and the
     // walked path is then put under it.
     fn carried(&mut self, level: crate::names::Level<'_>) -> Result<Carry, Self::Error> {
-        if let Some(crossed) = (self.crosses)(level)? {
-            return Ok(Carry::Replace(crossed));
-        }
         self.node(level.name.node)?;
         Ok(Carry::Descend)
     }
@@ -2791,7 +2724,7 @@ impl SegRewrite for Remapping<'_> {
 
     fn section(&mut self, s: SectionId) -> Result<SectionId, Self::Error> {
         Ok(self
-            .maps
+            .0
             .sections
             .get(&s)
             .copied()
@@ -2799,23 +2732,18 @@ impl SegRewrite for Remapping<'_> {
     }
 
     fn strut(&mut self, s: StrutId) -> Result<StrutId, Self::Error> {
-        Ok(self
-            .maps
-            .struts
-            .get(&s)
-            .copied()
-            .ok_or(Unmapped::Strut(s))?)
+        Ok(self.0.struts.get(&s).copied().ok_or(Unmapped::Strut(s))?)
     }
 
     fn read(&mut self, r: VarId) -> Result<VarId, Self::Error> {
-        Ok(self.maps.reads.get(&r).copied().ok_or(Unmapped::Read(r))?)
+        Ok(self.0.reads.get(&r).copied().ok_or(Unmapped::Read(r))?)
     }
 
     // An index is declared, not an output; the carry maps it beside
     // the reads ([`remap_with_selects`]).
     fn index(&mut self, index: VarId) -> Result<VarId, Self::Error> {
         Ok(self
-            .maps
+            .0
             .reads
             .get(&index)
             .copied()
@@ -2823,22 +2751,37 @@ impl SegRewrite for Remapping<'_> {
     }
 }
 
-/// A name's carried levels, each landed as `lands` says, and every other
-/// level descended, a read of the copy that goes as the one that takes its
-/// place (`reads`).
+/// **What an inline makes of a host's name**: every name that the instance
+/// `gone` marked, at any depth, as the splice spells it (`lands`), and a
+/// read of its copy as the one that takes its place (`reads`). Every other
+/// id is the host's, and stays.
 struct Landing<'a> {
-    lands: CrossesAs<'a>,
+    lands: &'a dyn Fn(&StableName) -> Result<StableName, RemapError>,
     reads: &'a ReadMap,
-    /// The instance that goes: a name that holds its mark lands as its
-    /// part's node spells it.
     gone: crate::names::PlacedPart,
+}
+
+impl Landing<'_> {
+    /// `name`, landed.
+    fn landed(&mut self, name: &StableName) -> Result<StableName, RemapError> {
+        let walked = name.clone().rewrite_path(self)?;
+        Ok(self.gone.unmarked(&walked).unwrap_or(walked))
+    }
 }
 
 impl SegRewrite for Landing<'_> {
     type Error = RemapError;
 
-    fn carried(&mut self, level: crate::names::Level<'_>) -> Result<Carry, Self::Error> {
-        Ok((self.lands)(level)?.map_or(Carry::Descend, Carry::Replace))
+    fn carried(&mut self, _: crate::names::Level<'_>) -> Result<Carry, Self::Error> {
+        Ok(Carry::Descend)
+    }
+
+    fn marked(&mut self, instance: RecipeNodeId, of: &StableName) -> Result<Carry, Self::Error> {
+        Ok(if instance == self.gone.instance {
+            Carry::Replace((self.lands)(of)?)
+        } else {
+            Carry::Keep
+        })
     }
 
     fn descended(
@@ -2865,6 +2808,60 @@ impl SegRewrite for Landing<'_> {
     }
 
     /// And so do its indices.
+    fn index(&mut self, index: VarId) -> Result<VarId, Self::Error> {
+        Ok(index)
+    }
+}
+
+/// **What a split makes of a name that the remainder keeps**: every name of
+/// the cut in it, at any depth, as the new instance's copy holds it.
+struct Crossing<'a> {
+    cut: &'a BTreeSet<RecipeNodeId>,
+    /// How much of a cut name's path is the cut's: the qualifiers past it
+    /// are of kept operations.
+    base: &'a dyn Fn(&StableName) -> usize,
+    /// A cut name in the part's ids.
+    part: &'a dyn Fn(&StableName) -> Result<StableName, SplitError>,
+    mark: crate::names::PlacedPart,
+}
+
+impl Crossing<'_> {
+    /// `name`, crossed.
+    fn crossed(&mut self, name: &StableName) -> Result<StableName, SplitError> {
+        if !self.cut.contains(&name.node) {
+            return name.clone().rewrite_path(self);
+        }
+        let (base, tail) = name.path.split_at((self.base)(name));
+        let of = (self.part)(&StableName {
+            path: base.to_vec(),
+            ..name.clone()
+        })?;
+        let mut to = self.mark.marked(NameRef::new(of));
+        to.path.extend(tail.iter().cloned());
+        // The mark is kept, so what is left to walk is the tail.
+        to.rewrite_path(self)
+    }
+}
+
+impl SegRewrite for Crossing<'_> {
+    type Error = SplitError;
+
+    fn carried(&mut self, level: crate::names::Level<'_>) -> Result<Carry, Self::Error> {
+        Ok(if self.cut.contains(&level.name.node) {
+            Carry::Replace(self.crossed(level.name)?)
+        } else {
+            Carry::Descend
+        })
+    }
+
+    fn section(&mut self, s: SectionId) -> Result<SectionId, Self::Error> {
+        Ok(s)
+    }
+
+    fn strut(&mut self, s: StrutId) -> Result<StrutId, Self::Error> {
+        Ok(s)
+    }
+
     fn index(&mut self, index: VarId) -> Result<VarId, Self::Error> {
         Ok(index)
     }
@@ -3743,41 +3740,8 @@ pub fn split(
             _ => None,
         }
     };
-    // The instance whose part's names `body` carries verbatim: its own
-    // copy, or a placement's copy of it (a copy's names are its
-    // source's). A name read there is spelled in the part's ids, never
-    // this document's, so the cut is decided by that instance.
-    let part_names_at = |mut at: RecipeNodeId| -> Option<RecipeNodeId> {
-        loop {
-            match doc.node(at)? {
-                Node::InstantiatePart { .. } => return Some(at),
-                Node::Place { source, .. } => at = doc.operation_of(source.read)?,
-                _ => return None,
-            }
-        }
-    };
-    let part_names = |body: VarId| part_names_at(doc.operation_of(body)?);
-    // A copy's own body row is minted at the copying node, so a name
-    // of that node is this document's.
-    let carrier_part = |carrier: NameCarrier<'_>| -> Option<RecipeNodeId> {
-        let body = match carrier {
-            NameCarrier::Store { body, .. } => body,
-            NameCarrier::Select { var, .. } => doc.selection(var)?.body.read,
-            NameCarrier::Payload { .. } => return None,
-        };
-        (doc.operation_of(body) != Some(carrier.name().node))
-            .then(|| part_names(body))
-            .flatten()
-    };
-    // A name `at`'s copy holds: one a cut world placement's copy
-    // carries ([`home`]), or a part's name a world instance's copy
-    // carries verbatim.
-    let holds = |name: &StableName, at: RecipeNodeId| {
-        home(name, Some(at)).is_some()
-            || (name.node != at
-                && world(at)
-                && matches!(doc.node(at), Some(Node::InstantiatePart { .. })))
-    };
+    // A name `at`'s copy holds: one a cut world placement's copy carries.
+    let holds = |name: &StableName, at: RecipeNodeId| home(name, Some(at)).is_some();
     // A selection's names as its body's variable's table spells them: a
     // member read's under the family's `Member` qualifier, which every
     // body built from the family — a copy's among them — names it by.
@@ -4205,7 +4169,6 @@ pub fn split(
                     continue;
                 }
                 let outside = doc
-                    .read_of(carrier)
                     .spells(name)
                     .nodes
                     .into_iter()
@@ -4228,16 +4191,12 @@ pub fn split(
                 else {
                     continue;
                 };
-                let outside = match carrier_part(carrier) {
-                    Some(instance) => (!cut.contains(&instance)).then_some(instance),
-                    None => doc
-                        .read_of(carrier)
-                        .spells(name)
-                        .nodes
-                        .into_iter()
-                        .filter(|id| !cut.contains(id))
-                        .min_by_key(|id| (doc.node(*id).is_none(), *id)),
-                };
+                let outside = doc
+                    .spells(name)
+                    .nodes
+                    .into_iter()
+                    .filter(|id| !cut.contains(id))
+                    .min_by_key(|id| (doc.node(*id).is_none(), *id));
                 if let Some(missing) = outside {
                     return Err(SplitError::PartNameReachesRemainder {
                         node: doc.spoken(reader),
@@ -4260,13 +4219,16 @@ pub fn split(
     // Whether the instance's copy carries what `carrier` names.
     let crosses = |carrier: NameCarrier<'_>| -> Result<bool, SplitError> {
         let name = carrier.name();
-        // A part's ids in the name are no node of either side: a copy
-        // carries its source's names, so they cross as they are.
-        let ids = doc.read_of(carrier).spells(name).nodes;
-        if ids.iter().all(|id| !cut.contains(id)) {
+        let spelled = doc.spells(name);
+        if spelled.nodes.iter().all(|id| !cut.contains(id)) {
             return Ok(false);
         }
-        if !ids.is_subset(cut) {
+        // A kept operation's name that is keyed by its read of the cut: the
+        // read is written afresh, and no map says as what.
+        let kept_key = !cut.contains(&name.node)
+            && (spelled.reads.iter())
+                .any(|&read| doc.operation_of(read).is_some_and(|at| cut.contains(&at)));
+        if kept_key {
             return Err(SplitError::NameStraddlesCut {
                 name: doc.spoken_name(name),
                 // The classification weighs the whole derivation set:
@@ -4287,11 +4249,6 @@ pub fn split(
     // keys, which no node carries and which are therefore always
     // asked.
     for carrier in doc.name_carriers() {
-        // A part's name moves with the instance whose copy carries it,
-        // re-attached below where that instance is cut.
-        if carrier_part(carrier).is_some() {
-            continue;
-        }
         let kept = match carrier {
             NameCarrier::Payload { node, .. } => !cut.contains(&node),
             // A remainder selection that crosses is authored afresh on
@@ -4496,6 +4453,18 @@ pub fn split(
             .unwrap_or_else(|| unreachable!("a placement defines its copy"))
     };
     let names_map = vars.with_indices(&read_map);
+    // A cut name in the part's ids.
+    let across = |name: &StableName| {
+        remap_name(
+            name,
+            &node_map,
+            &step_map,
+            &section_map,
+            &strut_map,
+            &names_map,
+        )
+        .map_err(|missing| SplitError::straddles(doc, name, missing))
+    };
     // A cut name as the part's product spells it ([`home`] above): the
     // name its copy carries, keyed by that copy's read where the
     // product is a `⊔`.
@@ -4504,27 +4473,8 @@ pub fn split(
             let outside = || SplitError::NameOutsidePartWorld {
                 name: doc.spoken_name(name),
             };
-            // A cut instance's copy carries its part's names verbatim,
-            // and so does this part's copy of it.
-            let foreign = body.filter(|&at| name.node != at && part_names_at(at).is_some());
-            let (of, placement) = match foreign {
-                Some(at) => (name.clone(), world(at).then_some(at).ok_or_else(outside)?),
-                // A part's ids inside the name (a pattern copy of an
-                // instance's face) cross as they are.
-                None => (
-                    remap_name_keeping(
-                        name,
-                        &node_map,
-                        &step_map,
-                        &section_map,
-                        &strut_map,
-                        &names_map,
-                        body.map_or_else(|| doc.read_nowhere(), |body| doc.read_at(body)),
-                    )
-                    .map_err(|missing| SplitError::straddles(doc, name, missing))?,
-                    home(name, body).ok_or_else(outside)?.0,
-                ),
-            };
+            let of = across(name)?;
+            let (placement, _) = home(name, body).ok_or_else(outside)?;
             let Some(assembled) = assembled else {
                 return Ok(of);
             };
@@ -4620,27 +4570,12 @@ pub fn split(
             let (Some(a), Some(b)) = (spelled(&a), spelled(&b)) else {
                 continue;
             };
-            // A part's name is inside where the copy carrying it is.
-            let inside = |head: &Spelled| {
-                if head.name.node != head.at && part_names_at(head.at).is_some() {
-                    cut.contains(&head.at)
-                } else {
-                    doc.read_at(head.at).spells(&head.name).nodes.is_subset(cut)
-                }
-            };
+            let inside = |head: &Spelled| doc.spells(&head.name).nodes.is_subset(cut);
             let (outer, inner) = match (inside(&a), inside(&b)) {
                 (false, true) => (&a, &b),
                 (true, false) => (&b, &a),
                 _ => continue,
             };
-            // An `outer` is a name of this document's: a part's name, read
-            // in a kept copy of an instance, is spelled in the part's ids
-            // and has no spelling a record can hold (issue
-            // `a-part-name-in-the-host-is-spelled-in-the-parts-ids`), so
-            // that crossing goes unrecorded.
-            if outer.name.node != outer.at && part_names_at(outer.at).is_some() {
-                continue;
-            }
             // The part-side reference is stored in the PART's own names:
             // that is what the part's product answers to, and what
             // re-verification resolves against. `classify` above already
@@ -4695,8 +4630,11 @@ pub fn split(
             crate::Operand::pick(crate::Operand::Var(copies), path)
         }
     };
-    // The instance's copy carries its part's product names verbatim.
-    let in_part = |from: &StableName, body: Option<RecipeNodeId>| in_world(from, body);
+    // The instance marks its part's product names.
+    let mark = crate::names::PlacedPart { instance };
+    let in_part = |from: &StableName, body: Option<RecipeNodeId>| {
+        Ok::<_, SplitError>(mark.marked(NameRef::new(in_world(from, body)?)))
+    };
     // A selection of cut material is authored afresh in the instance's
     // copies, each name read through it, once per selection: its first
     // reader authors it, and a named one keeps its name on the new
@@ -4824,35 +4762,56 @@ pub fn split(
         )?;
     }
     let mut moved = MovedNames::default();
-    let mut as_it_was: BTreeSet<StableName> = BTreeSet::new();
-    for &carrier in &rebinds {
-        // The cut body that the name came up through, where the read says
-        // one: the instance's copy holds it as that body did, and an
-        // operation kept above the copy marks it ([`crate::names::PlacedPart`]).
-        let site = match carrier {
-            NameCarrier::Store { body, .. } => Some(body),
-            NameCarrier::Select { .. } | NameCarrier::Payload { .. } => rebind_site(doc, carrier),
+    // A kept body holds the names of the cut that came up to it through the
+    // whole reads that cross, each re-pointed at the piece of the instance's
+    // copy that stands there.
+    let crossed: BTreeSet<VarId> = (crossing_reads.iter().map(|&(_, _, var)| var))
+        .chain(
+            heirs
+                .contains_key(&ReadAt::Product)
+                .then(|| doc.product())
+                .flatten(),
+        )
+        .chain(crossing_sources.keys().copied())
+        .map(|var| doc.through_sources(var).read)
+        .collect();
+    let base = |name: &StableName| -> usize {
+        // What a kept operation cut of the entity is told by a qualifier at
+        // the end of its name, which is the remainder's. The rest is a name
+        // that the cut's own table holds.
+        let held = |end: &usize| {
+            let whole = StableName {
+                path: name.path[..*end].to_vec(),
+                ..name.clone()
+            };
+            (crossed.iter())
+                .filter_map(|&read| evaluation.table(read))
+                .any(|table| table.denotes(&whole).is_some())
         };
-        let crossing = site.and_then(|site| {
-            let way = doc.passing_reads(site).into_iter();
-            way.into_iter().find(|(_, op)| cut.contains(op))
-        });
-        let to = match crossing {
-            Some((read, op)) => in_part(&doc.spelled_below(read, carrier.name()), Some(op))?,
-            None => in_part(carrier.name(), None)?,
-        };
-        let placed = site.and_then(|site| remainder.doc().placed_part(site, &|_| false));
-        let to = match placed {
-            Some((part, true)) if crossing.is_some() => part.marked(NameRef::new(to)),
-            _ => to,
-        };
-        // A copy carries its source's names, so a name the instance's
-        // copy carries as the cut did needs no repair.
-        if &to != carrier.name() {
-            moved.insert(doc, carrier, to);
-        } else {
-            as_it_was.insert(to);
+        let from = crate::names::role::fragment_tail_start(&name.path).max(1);
+        (from..=name.path.len())
+            .rev()
+            .find(held)
+            .unwrap_or(name.path.len())
+    };
+    let part_spelling = |name: &StableName| -> Result<StableName, SplitError> {
+        let whole = held_product == Some(name.node) || home(name, None).is_some();
+        if !whole {
+            return Err(SplitError::NameOutsidePartWorld {
+                name: doc.spoken_name(name),
+            });
         }
+        across(name)
+    };
+    let mut crossing_names = Crossing {
+        cut,
+        base: &base,
+        part: &part_spelling,
+        mark,
+    };
+    for &carrier in &rebinds {
+        let to = crossing_names.crossed(carrier.name())?;
+        moved.insert(doc, carrier, to);
     }
     moved.apply(remainder.doc().clone(), &mut |edit| {
         rem_apply(&mut remainder, edit)
@@ -4877,20 +4836,9 @@ pub fn split(
     let Recorded {
         doc: remainder,
         edits: remainder_edits,
-        maintenance: mut remainder_maintenance,
+        maintenance: remainder_maintenance,
         ..
     } = remainder.finish().map_err(rem_refused)?;
-    // The copy carries these as the cut did, the one thing the notice
-    // leaves open.
-    remainder_maintenance.retain(|row| {
-        !matches!(
-            row,
-            Maintenance::Strand { took: crate::edit::Took::IntoPart, name, .. }
-                | Maintenance::StrandedSelection { took: crate::edit::Took::IntoPart, name, .. }
-                | Maintenance::StrandedAppearance { took: crate::edit::Took::IntoPart, name, .. }
-                if as_it_was.contains(name.name())
-        )
-    });
     let Recorded {
         doc: part,
         edits: part_edits,
@@ -5377,20 +5325,16 @@ pub fn inline(
     // A name's `Member` indices are the part's declared variables, mapped
     // by the carry beside its outputs.
     let names_map = vars.with_indices(&read_map);
-    // A name the instance's copy carries is its part's, verbatim: it
-    // lands on the spliced name, every id of the part read through the
-    // maps. A level the part's own copy of an instance carries is that
-    // instance's part's: it crosses verbatim, as it entered the part.
-    let in_part = part.read_in(product);
+    // A name of the part lands on the spliced name, every id of the part
+    // read through the maps.
     let spliced_name = |of: &StableName| {
-        remap_name_keeping(
+        remap_name(
             of,
             &node_map,
             &step_map,
             &section_map,
             &strut_map,
             &names_map,
-            in_part,
         )
     };
     let to_host = |of: &StableName| -> Result<StableName, InlineError> {
@@ -5401,6 +5345,20 @@ pub fn inline(
         of.iter()
             .map(|var| read_map.get(var).copied().unwrap_or(*var))
             .collect()
+    };
+    // A name of the host's, each name of this instance's copy in it as the
+    // splice spells it.
+    let landed = |name: &StableName, reads: &ReadMap| -> Result<StableName, InlineError> {
+        let gone = crate::names::PlacedPart { instance };
+        let mut landing = Landing {
+            lands: &spliced_name,
+            reads,
+            gone,
+        };
+        (landing.landed(name)).map_err(|missing| {
+            let of = name.copied().map_or(name, |(_, of)| of.name());
+            InlineError::stranded(&part, of, missing)
+        })
     };
     // The instance's bundle, its own side read off the spliced product
     // it copies: each selection of the instance's copy authored afresh
@@ -5436,7 +5394,7 @@ pub fn inline(
             let names = select
                 .names
                 .iter()
-                .map(&to_host)
+                .map(|name| landed(name, &ReadMap::new()))
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(Some(crate::Operand::select(
                 doc.written_body(&select.body, crate::Operand::Var(spliced)),
@@ -5502,16 +5460,7 @@ pub fn inline(
     // refusal below — never an auto-pick.
     for (at, record) in part.appearance().iter() {
         let name = &at.name;
-        let key = remap_name_keeping(
-            name,
-            &node_map,
-            &step_map,
-            &section_map,
-            &strut_map,
-            &names_map,
-            part.read_of(NameCarrier::of_key(at)),
-        )
-        .map_err(|missing| InlineError::stranded(&part, name, missing))?;
+        let key = to_host(name)?;
         let body = read_map.get(&at.at).copied().ok_or_else(|| {
             InlineError::stranded(&part, name, RemapError::Unmapped(Unmapped::Read(at.at)))
         })?;
@@ -5566,7 +5515,7 @@ pub fn inline(
             select
                 .names
                 .iter()
-                .map(&to_host)
+                .map(|name| landed(name, &ReadMap::new()))
                 .collect::<Result<Vec<_>, _>>()?,
         );
         // A member read keeps its indices; a whole read of the copy whose
@@ -5646,6 +5595,27 @@ pub fn inline(
         let Some(body) = doc.source(var) else {
             unreachable!("a source reader is a source")
         };
+        // A pick is written in place at a seat alone, and an unnamed source
+        // is its placement's own, so the placement writes it.
+        let seat = doc.ids().into_iter().find(
+            |&id| matches!(doc.node(id), Some(Node::Place { source, .. }) if source.read == var),
+        );
+        if let Some(node) =
+            seat.filter(|_| doc.pick(body.read).is_some() && doc.var_name(var).is_none())
+        {
+            step(
+                &mut current,
+                DocEdit::SetParam {
+                    node,
+                    slot: crate::SlotId::Operand(crate::OperandSlot::Source),
+                    value: crate::SlotValue::Read(crate::Operand::source(
+                        doc.written_body(body, host_body(body.read)),
+                    )),
+                    fresh: Vec::new(),
+                },
+            )?;
+            continue;
+        }
         step(
             &mut current,
             DocEdit::DefineVar {
@@ -5679,71 +5649,9 @@ pub fn inline(
                 .map(|new| (old, new))
         }))
         .collect();
-    // The instance in the part whose names its product holds bare, as it is
-    // spliced.
-    let inner_part = part
-        .placed_part(product, &|_| false)
-        .filter(|&(_, marked)| !marked)
-        .and_then(|(inner, _)| {
-            Some(crate::names::PlacedPart {
-                instance: *node_map.get(&inner.instance)?,
-            })
-        });
-    // A name the host holds, read at `read`: each level that is this
-    // instance's part's lands as above, another instance's is kept, and
-    // the levels around them are the host's own, which read the new
-    // placement's copy where they read the instance's.
-    // Where the read does not say which instance, it is this one where
-    // the body (`reaches`) reaches it and its part minted the name.
-    let landed = |name: &StableName, read: crate::doc::ReadIn<'_, ProfileProgram>, reaches| {
-        let of_this = |read: crate::doc::ReadIn<'_, ProfileProgram>, name: &StableName| match read
-            .whose(name)
-        {
-            Whose::Part(Some(at)) => at == instance,
-            Whose::Part(None) | Whose::Here | Whose::Unknown => {
-                reaches && part.has_minted(name.node)
-            }
-        };
-        let land = |read: crate::doc::ReadIn<'_, ProfileProgram>, name: &StableName| {
-            if of_this(read, name) {
-                spliced_name(name)
-            } else {
-                Ok(name.clone())
-            }
-        };
-        if read.parts(name) {
-            return land(read, name);
-        }
-        let gone = crate::names::PlacedPart { instance };
-        let walked = name.clone().rewrite_path(&mut Landing {
-            lands: &|level| {
-                read.parts_level(level)
-                    .then(|| {
-                        let landed = land(read.within(level), level.name)?;
-                        // A name of a part that this part's product is a
-                        // copy of is marked there by that part's instance.
-                        Ok(match inner_part {
-                            Some(part) if level.at == instance && in_part.parts(level.name) => {
-                                part.marked(NameRef::new(landed))
-                            }
-                            _ => landed,
-                        })
-                    })
-                    .transpose()
-            },
-            reads: &reread_as,
-            gone,
-        })?;
-        Ok(gone.unmarked(&walked).unwrap_or(walked))
-    };
     // Every host name the instance's copy carried lands on its spliced
     // name: the selections of the copy are authored afresh above; every
     // other carrier is repaired here, a selection by its body.
-    let reaches_this = |body: VarId| {
-        doc.read_operation(body).is_some_and(|at| {
-            at == instance || crate::doc::strict_ancestors(doc, at).contains(&instance)
-        })
-    };
     let mut moved = MovedNames::default();
     for carrier in doc.name_carriers() {
         let site = rebind_site(doc, carrier);
@@ -5755,9 +5663,7 @@ pub fn inline(
             continue;
         }
         let from = carrier.name();
-        let read = doc.read_of(carrier);
-        let to = landed(from, read, body.is_none_or(reaches_this))
-            .map_err(|missing| InlineError::stranded(&part, from, missing))?;
+        let to = landed(from, &reread_as)?;
         if &to == from {
             continue;
         }
@@ -5771,7 +5677,7 @@ pub fn inline(
         if key.at != copies {
             continue;
         }
-        let name = to_host(&key.name)?;
+        let name = landed(&key.name, &reread_as)?;
         reattach_appearance(
             &mut |edit| step(&mut current, edit),
             &key,
@@ -6020,53 +5926,26 @@ pub(crate) fn rebinds_at_sites<P: crate::program::ProfilePayload>(
         .collect()
 }
 
-/// **What a refactor moves each name of a document to**, by where the
-/// document holds it.
+/// **What a refactor moves each name of a document to**, by what
+/// [`rebind_site`] addresses.
 #[derive(Default)]
-struct MovedNames {
-    /// By what [`rebind_site`] addresses.
-    sited: BTreeMap<(Option<VarId>, StableName), StableName>,
-    /// The appearance keys', and whether each held a part's name.
-    keys: BTreeMap<crate::appearance::AppearanceKey, (StableName, bool)>,
-}
+struct MovedNames(BTreeMap<(Option<VarId>, StableName), StableName>);
 
 impl MovedNames {
     /// The name `carrier` holds in `doc` moves to `to`.
     fn insert(&mut self, doc: &ProfileDoc, carrier: NameCarrier<'_>, to: StableName) {
-        match carrier {
-            NameCarrier::Store { body, name } => {
-                let key = crate::appearance::AppearanceKey::new(body, name.clone());
-                self.keys
-                    .insert(key, (to, doc.read_of(carrier).parts(name)));
-            }
-            NameCarrier::Select { name, .. } | NameCarrier::Payload { name, .. } => {
-                self.sited
-                    .insert((rebind_site(doc, carrier), name.clone()), to);
-            }
-        }
+        let site = rebind_site(doc, carrier);
+        self.0.insert((site, carrier.name().clone()), to);
     }
 
-    /// **The names moved in `held`**, the refactored document. A key whose
-    /// name is a part's, before or after, is attached afresh in its body:
-    /// an unsited `Rebind` moves no part's name.
+    /// **The names moved in `held`**, the refactored document.
     fn apply<E>(
-        mut self,
+        self,
         held: ProfileDoc,
         apply: &mut dyn FnMut(DocEdit<ProfileProgram>) -> Result<(), E>,
     ) -> Result<(), E> {
-        for (key, (to, parts)) in self.keys {
-            let Some(record) = held.appearance().get(&key) else {
-                continue;
-            };
-            if parts || held.read_in(key.at).parts(&to) {
-                let onto = crate::appearance::AppearanceKey::new(key.at, to);
-                reattach_appearance(apply, &key, record, &onto)?;
-            } else {
-                self.sited.insert((None, key.name), to);
-            }
-        }
         for edit in rebinds_at_sites(&held, |site, name| {
-            self.sited.get(&(site, name.clone())).cloned()
+            self.0.get(&(site, name.clone())).cloned()
         }) {
             apply(edit)?;
         }
@@ -7106,19 +6985,19 @@ mod remap_error_reads {
     }
 }
 
-/// **A part's name crosses a carry whole, and the source's own is
-/// mapped** ([`remap_name_keeping`]), its loft sections too: a part's own
-/// copy of an instance carries that instance's part's names, spelled in
-/// ids that are none of the part's.
-/// Broken by a carry that drops the section arm (a part's loft wall,
-/// read through an instance, would refuse a split as a dropped section)
-/// or by one that asks the maps of a part's name.
+/// **What an instance marked crosses a carry whole, and the source's own
+/// is mapped** ([`remap_name`]), its loft sections too: the part's ids can
+/// be the source's as well.
+/// Broken by a carry that drops the section arm, or by one that asks the
+/// maps of a name under a mark.
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod remap_keeps_a_parts_section {
-    use super::{RemapError, StepMap, StrutMap, Unmapped, remap_name_keeping};
+    use super::{RemapError, StepMap, StrutMap, Unmapped, remap_name};
     use crate::EntityKind;
-    use crate::names::{LoftRim, PieceRole, ProfileEdgeRef, RoleSeg, SectionCircle, StableName};
+    use crate::names::{
+        LoftRim, NameRef, PieceRole, PlacedPart, ProfileEdgeRef, RoleSeg, SectionCircle, StableName,
+    };
     use crate::node::{RecipeNodeId, SectionId};
 
     fn wall(node: RecipeNodeId, sections: [SectionId; 2]) -> StableName {
@@ -7138,85 +7017,43 @@ mod remap_keeps_a_parts_section {
         }
     }
 
-    /// A document of one space, then an instance of a part: the space's
-    /// id, which a part of the same first edit mints too, and the
-    /// instance's.
-    fn holding_an_instance() -> (crate::ProfileDoc, RecipeNodeId, RecipeNodeId) {
-        let tol = geom_core::Tol::witness();
-        let insert = |doc: &crate::ProfileDoc, node| {
-            let edit = crate::DocEdit::InsertNode {
-                node: Box::new(node),
-                fresh: Vec::new(),
-            };
-            let done = crate::edit::apply(doc, &edit, tol).expect("inserted");
-            let id = done.record.minted.expect("an insert mints its node");
-            (done.doc, id)
-        };
-        let id = crate::DocumentId::derive("remap-keeps-a-parts-names");
-        let (doc, space) = insert(&crate::ProfileDoc::empty(id, tol), crate::Node::Space);
-        let part = crate::DocRef {
-            id: crate::DocumentId::derive("remap-the-part"),
-            pin: crate::persist::content_pin(&doc, tol).expect("a pin"),
-        };
-        let (doc, instance) = insert(
-            &doc,
-            crate::Node::instantiate_part(
-                part,
-                crate::Operand::Var(crate::VarId::WORLD),
-                crate::stand().bundle(),
-            ),
-        );
-        (doc, space, instance)
-    }
-
-    /// A part's name crosses whole, its node an id both documents minted
-    /// and in the maps with a section of its own; read as the source's
-    /// own, the same name is mapped, and misses on what the maps lack.
-    /// And so does a level that a name of the source's own carries, its
-    /// node and the read it is carried in from mapped about it.
+    /// The part's wall is spelled at an id that the source minted too and
+    /// that the maps hold, on a section that they lack. Bare, it misses.
     #[test]
-    fn a_parts_name_crosses_whole_and_the_sources_is_mapped() {
-        let (source, own, instance) = holding_an_instance();
-        let to = RecipeNodeId::new(1, 3);
-        let (a, b, c) = (
-            SectionId::new(4, 40),
-            SectionId::new(5, 50),
-            SectionId::new(6, 60),
-        );
-        let read = |node| source.output(node, 0).expect("it defines one");
-        let now = crate::VarId::new(8, 80);
-        let keep = |name: &StableName, at| {
-            remap_name_keeping(
+    fn a_marked_name_crosses_whole_and_the_sources_is_mapped() {
+        let [own, instance, to, copy] = [1, 2, 3, 4].map(|n| RecipeNodeId::new(1, n));
+        let [a, b, c] = [4, 5, 6].map(|n| SectionId::new(n, 40));
+        let (read, now) = (crate::VarId::new(7, 70), crate::VarId::new(8, 80));
+        let keep = |name: &StableName| {
+            remap_name(
                 name,
-                &[(own, to)].into_iter().collect(),
+                &[(own, to), (instance, copy)].into_iter().collect(),
                 &StepMap::new(),
                 &[(a, c)].into_iter().collect(),
                 &StrutMap::new(),
-                &[(read(instance), now), (read(own), now)]
-                    .into_iter()
-                    .collect(),
-                source.read_at(at),
+                &[(read, now)].into_iter().collect(),
             )
         };
         let missed = Err(RemapError::Unmapped(Unmapped::Section(b)));
-        let name = wall(own, [a, b]);
-        assert_eq!(keep(&name, instance), Ok(name.clone()), "a part's");
-        assert_eq!(keep(&name, own), missed, "the source's own");
-        let about = |node, read| StableName {
+        let bare = wall(own, [a, b]);
+        let marked = |instance| PlacedPart { instance }.marked(NameRef::new(bare.clone()));
+        assert_eq!(keep(&marked(instance)), Ok(marked(copy)), "a part's");
+        assert_eq!(keep(&bare), missed, "the source's own");
+        let carried = |node, read, of: StableName| StableName {
             kind: EntityKind::Face,
             node,
             path: vec![RoleSeg::From {
                 read,
-                of: crate::names::NameRef::new(name.clone()),
+                of: NameRef::new(of),
             }],
         };
         assert_eq!(
-            keep(&about(own, read(instance)), own),
-            Ok(about(to, now)),
+            keep(&carried(own, read, marked(instance))),
+            Ok(carried(to, now, marked(copy))),
             "a part's, carried"
         );
         assert_eq!(
-            keep(&about(own, read(own)), own),
+            keep(&carried(own, read, bare.clone())),
             missed,
             "its own, carried"
         );

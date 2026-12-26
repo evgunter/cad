@@ -373,7 +373,7 @@ fn ghost_side(doc: ProfileDoc, mate: MateRef, instance: RecipeNodeId) -> Profile
                 constraint: mate.id,
                 side: editor_core::MateSide::On,
             }),
-            value: editor_core::SlotValue::Read(fixture::plane(fixture::head_at(instance, ghost))),
+            value: editor_core::SlotValue::Read(fixture::plane(fixture::worn_at(instance, ghost))),
             fresh: Vec::new(),
         },
     )

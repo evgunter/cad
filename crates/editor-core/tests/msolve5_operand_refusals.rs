@@ -229,7 +229,7 @@ fn a_name_the_copy_does_not_carry_refuses_at_its_placement() {
         path: vec![RoleSeg::Cap(CapEnd::Start)],
     };
     let base_top = fixture::head_at(s.base, in_part(s.base, s.base_body, CapEnd::End));
-    let (doc, mate) = seat(s.doc, s.top, base_top, fixture::head_at(s.top, nowhere));
+    let (doc, mate) = seat(s.doc, s.top, base_top, fixture::worn_at(s.top, nowhere));
     let ev = run(&doc, &s.opts);
     assert_on_selection_refuses(&ev, mate, "a vanished name");
     assert_refused_at_the_block(&doc, &ev, s.top);
@@ -248,9 +248,9 @@ fn a_tied_face_refuses_at_its_placement() {
     let s = scene("msolve5-tied-face", slotted_part("msolve5-tied-face-top"));
     let ev0 = run(&s.doc, &s.opts);
     let (tied, width) = tied_row(&ev0, s.top, EntityKind::Face);
-    assert_ne!(
-        tied.node, s.top,
-        "the tie is the part's name, which the instance's copy carries verbatim"
+    assert!(
+        fixture::in_the_part(s.top, &tied).is_some(),
+        "the tie is the part's name under the instance's mark: {tied:?}"
     );
     assert_eq!(width, 2);
     let base_top = fixture::head_at(s.base, in_part(s.base, s.base_body, CapEnd::End));

@@ -91,7 +91,7 @@ fn empty_geometry_is_plain_select() {
         EntityKind::Vertex,
         EntityKind::Body,
     ] {
-        let structural = select(&ev, cube, &all(kind));
+        let structural = select(&ev, cube, &all(kind)).expect("a pattern that can match here");
         let filtered =
             select_where(&ev, cube, &all(kind), &[], &no_params(), Tol::witness()).unwrap();
         assert_eq!(structural, filtered, "{kind:?}");
@@ -115,7 +115,10 @@ fn carrier_kind_selects_the_box_edges() {
         Tol::witness(),
     )
     .unwrap();
-    assert_eq!(edges, select(&ev, cube, &all(EntityKind::Edge)));
+    assert_eq!(
+        edges,
+        select(&ev, cube, &all(EntityKind::Edge)).expect("a pattern that can match here")
+    );
     assert_eq!(edges.len(), 12);
 
     // A curve atom against FACE names: total, and totally false.
@@ -171,7 +174,7 @@ fn surface_kind_selects_the_box_faces() {
     );
     assert_eq!(
         select_where(&ev, cube, &top_cap, &planes, &no_params(), Tol::witness()).unwrap(),
-        select(&ev, cube, &top_cap),
+        select(&ev, cube, &top_cap).expect("a pattern that can match here"),
     );
     // No sphere anywhere on a box.
     assert!(
@@ -312,7 +315,12 @@ fn plane_distance_partitions_by_sign() {
     assert_eq!(n(Cmp::Greater, 0.0), 0, "the box is entirely inside");
     assert_eq!(n(Cmp::Greater, -1.0), 4);
     assert_eq!(n(Cmp::Less, -1.0), 0);
-    assert_eq!(select(&ev, cube, &v).len(), 8);
+    assert_eq!(
+        select(&ev, cube, &v)
+            .expect("a pattern that can match here")
+            .len(),
+        8
+    );
 }
 
 /// The face-side reading of "where is it": a face answers with its
@@ -337,7 +345,8 @@ fn plane_distance_reads_face_frames() {
         &Selector::of(
             NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(CapEnd::End)),
         ),
-    );
+    )
+    .expect("a pattern that can match here");
     assert_eq!(top, named, "the decided atom finds what the role path does");
 }
 
@@ -637,7 +646,8 @@ fn the_geometric_selector_materializes_the_authored_die_composed_selection() {
     // ...and the structural route agrees, so all three descriptions do.
     assert_eq!(
         materialized,
-        select(&ev, pipped, &corpus::die_composed::selector()),
+        select(&ev, pipped, &corpus::die_composed::selector())
+            .expect("a pattern that can match here"),
         "the geometric and structural selectors must not disagree",
     );
 
@@ -656,7 +666,9 @@ fn the_geometric_selector_materializes_the_authored_die_composed_selection() {
     assert_eq!(meridians.len(), 1, "the cavity's one seam meridian");
     assert!(meridians.iter().all(|m| !materialized.contains(m)));
     assert_eq!(
-        select(&ev, pipped, &edges).len(),
+        select(&ev, pipped, &edges)
+            .expect("a pattern that can match here")
+            .len(),
         14,
         "twelve straight + the rim + one meridian is the whole table",
     );

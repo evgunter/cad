@@ -19,7 +19,7 @@ use editor_core::Formula;
 use editor_core::coincide::{NamedCell, NamedCoincidence, Proof, Rung};
 use editor_core::{
     CapEnd, Coord, DocRef, DocumentId, EntityKind, Frame, MateRef, Node, ProfileDoc, RecipeNodeId,
-    RoleSeg, StableName, TargetAxis, product_recorded,
+    RoleSeg, TargetAxis, product_recorded,
 };
 use editor_core::{Evaluation, Unreplayed};
 use fixture::resolver::{PartName, PartStore, in_part, with_resolver};
@@ -484,7 +484,7 @@ fn copy_cap(
         .expect("an instance defines its copies");
     NamedCell::Entity {
         input,
-        name: in_part(instance, body, cap).name,
+        name: in_part(instance, body, cap).marked(),
     }
 }
 
@@ -496,9 +496,6 @@ fn cap_vertex(
     instance: RecipeNodeId,
     end: CapEnd,
 ) -> NamedCell {
-    fn minted(name: &StableName) -> &StableName {
-        name
-    }
     let input = doc
         .output(instance, 0)
         .expect("an instance defines its copies");
@@ -509,7 +506,7 @@ fn cap_vertex(
         .map(|(name, _)| name)
         .find(|name| {
             name.kind == EntityKind::Vertex
-                && matches!(minted(name).path.as_slice(), [RoleSeg::CapVertex(e, _)] if *e == end)
+                && matches!(fixture::unmarked(name).path.as_slice(), [RoleSeg::CapVertex(e, _)] if *e == end)
         })
         .expect("the copy names its cap's vertices")
         .clone();
@@ -995,7 +992,7 @@ fn a_mates_wall_states_the_rim_on_it_and_a_standoff_states_nothing() {
             let input = doc
                 .output(instance, 0)
                 .expect("an instance defines its copies");
-            let name = in_part_entity(instance, body, kind, seg).name;
+            let name = in_part_entity(instance, body, kind, seg).marked();
             assert!(
                 ev.table(input).is_some_and(|t| t.lookup(&name).is_some()),
                 "{label}: the premise, the copy names {name:?}"

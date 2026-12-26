@@ -186,7 +186,6 @@ pub struct NameTable {
     forward: BTreeMap<NameRef, Row>,
     reverse: BTreeMap<EntityRef, NameRef>,
     left: BTreeMap<NameRef, Left>,
-    bare: Option<super::placed::Bare>,
     sealed: Sealed,
     said: Said,
     lines: Lines,
@@ -209,7 +208,6 @@ impl core::fmt::Debug for NameTable {
             forward,
             reverse,
             left,
-            bare,
             sealed: _,
             said: _,
             lines: _,
@@ -218,7 +216,6 @@ impl core::fmt::Debug for NameTable {
             .field("forward", forward)
             .field("reverse", reverse)
             .field("left", left)
-            .field("bare", bare)
             .finish_non_exhaustive()
     }
 }
@@ -934,29 +931,17 @@ impl NameTable {
             .flat_map(|left| left.stretches.keys())
     }
 
-    /// Whose names it holds bare, where they are a placed part's.
-    pub(crate) fn bare(&self) -> Option<&super::placed::Bare> {
-        self.bare.as_ref()
-    }
-
-    /// This table, its names those that `bare` says.
-    pub(crate) fn holding(mut self, bare: Option<super::placed::Bare>) -> Self {
-        self.bare = bare;
-        self
-    }
-
     /// **A table to be made from `source`, row by row**: no row yet, and
     /// what `source` holds beside its rows. That is what is left of each
     /// shortened edge, under `name` of its name there and by `fate` of each
-    /// of its stretches; and whose names it holds bare, `bare`, which has to
-    /// be said. A builder that starts from here can drop neither unsaid.
+    /// of its stretches. A builder that starts from here cannot drop it
+    /// unsaid.
     pub(super) fn made_from(
         source: &NameTable,
-        bare: Option<super::placed::Bare>,
         name: impl Fn(&NameRef) -> NameRef,
         fate: impl Fn(&EntityRef) -> Fate,
     ) -> Self {
-        let mut out = Self::new().holding(bare);
+        let mut out = Self::new();
         out.carry_left(source, name, fate);
         out
     }
@@ -1195,7 +1180,7 @@ impl NameTable {
     /// [`Self::project`]'s.
     pub fn reindex(&self, onto: impl Fn(u32) -> Option<u32>) -> Result<NameTable, SeatingRefusal> {
         let moved = |e: &EntityRef| onto(e.body).map(|body| EntityRef { body, key: e.key });
-        let mut out = NameTable::made_from(self, self.bare.clone(), NameRef::clone, |e| {
+        let mut out = NameTable::made_from(self, NameRef::clone, |e| {
             moved(e).map_or(Fate::Elsewhere, Fate::Here)
         });
         for (name, row) in &self.forward {

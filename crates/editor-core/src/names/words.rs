@@ -90,7 +90,7 @@ use crate::names::role::{
 };
 use crate::node::{RecipeNodeId, SectionId};
 use crate::spoken::Carry;
-use crate::spoken::{Placed, Say, SiteSpeaker, Speaker};
+use crate::spoken::{Entered, Say, SiteSpeaker, Speaker};
 use profile::PieceRole;
 
 /// **A name in words** ([module docs](self)): `the end cap of Extrude
@@ -102,15 +102,11 @@ use profile::PieceRole;
 /// said by a [`Speaker`] ([`crate::Said`]), as that speaker's document holds
 /// them, at that speaker's detail. The name's own `Display` is this.
 ///
-/// **Whose ids a name is in is said by where it is read**
-/// ([`Speaker::at`]): an instance's copy carries its part's names
-/// verbatim, and a part and this document can mint the same ids, so the
-/// ids alone never say whose entity it is. Read at a node, a name that
-/// came in through an instance is said as that instance's copy, in the
-/// words of the part's own document where the speaker has it at hand
-/// ([`crate::NameTables::part`]): `pin 1's copy of the end cap of
-/// Extrude 1`; and by its kind where it does not: `pin 1's copy of a
-/// face`.
+/// **What an instance marked is the part's** ([`RoleSeg::OfPart`]), and is
+/// said as that instance's copy, in the words of the part's own document
+/// where the speaker has it at hand ([`crate::NameTables::part`]): `pin 1's
+/// copy of the end cap of Extrude 1`; and by its kind where it does not:
+/// `pin 1's copy of a face`.
 #[derive(Clone, Copy)]
 pub struct LeafRole<'a>(pub &'a StableName);
 
@@ -182,30 +178,6 @@ impl LeafRole<'_> {
 #[must_use]
 pub fn role_leaf(name: &StableName) -> &StableName {
     walk(name, Speaker::TAG.unread()).leaf
-}
-
-/// **Whose ids a name is in**, where it is read
-/// ([`crate::Doc::spelled_at`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Spelled {
-    /// The document's own.
-    Here,
-    /// A part's: this instance's copy carries its part's names verbatim.
-    Part(RecipeNodeId),
-}
-
-/// **Whose a name is**, where it is read ([`crate::doc::ReadIn::whose`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Whose {
-    /// The document's own.
-    Here,
-    /// A part's: through this instance's copy, or `None` where the read
-    /// does not say through which.
-    Part(Option<RecipeNodeId>),
-    /// Not known: nothing where it is read says, and the document has
-    /// minted the id it is spelled with. A door holds it to the document's
-    /// own rules.
-    Unknown,
 }
 
 /// Where a cited name sits in a sentence: the index of each citation on
@@ -630,11 +602,10 @@ impl<'n, 's> Walk<'n, 's> {
 }
 
 /// `name`'s walk as `by` says it: a join `by` says nothing of is no
-/// step, so it neither brackets nor runs a cited name on. Each level is
-/// read at its own site, so where it comes in through an instance
-/// ([`SiteSpeaker::placed`]) the walk goes on in the part's document, past
-/// the gather of its product ([`SiteSpeaker::part`]), which the part's own
-/// drawing never says.
+/// step, so it neither brackets nor runs a cited name on. Under an
+/// instance's mark the walk goes on in the part's document, past the gather
+/// of its product ([`SiteSpeaker::entered`]), which the part's own drawing
+/// never says.
 fn walk<'n, 's>(name: &'n StableName, mut by: SiteSpeaker<'s>) -> Walk<'n, 's> {
     let mut steps = Vec::new();
     let mut at = name;
@@ -645,18 +616,8 @@ fn walk<'n, 's>(name: &'n StableName, mut by: SiteSpeaker<'s>) -> Walk<'n, 's> {
             leaf: at,
             by: None,
         };
-        match by.placed(at.node) {
-            Placed::Here => {}
-            Placed::Unknown => return unsaid(steps),
-            Placed::Part(entry) => {
-                steps.push(Step::Wrap(Wrap::Instance(entry.instance, by)));
-                let Some((part, gathers)) = by.part(entry) else {
-                    return unsaid(steps);
-                };
-                by = part;
-                gather = gathers;
-                continue;
-            }
+        if !by.minted(at.node) {
+            return unsaid(steps);
         }
         let tail = fragment_tail_start(&at.path);
         // `[parent, Fragment(q1), Fragment(q2)]` is the q2 part of the
@@ -691,9 +652,24 @@ fn walk<'n, 's>(name: &'n StableName, mut by: SiteSpeaker<'s>) -> Walk<'n, 's> {
             CarriedAs::ToolCopy => Some(Step::Wrap(Wrap::ToolCopy)),
             CarriedAs::Member(at) => Some(Step::Wrap(Wrap::Member(at))),
             CarriedAs::Cut => Some(Step::Wrap(Wrap::Cut)),
-            // A part's name read at its instance says the copy itself.
-            CarriedAs::Copy => (!matches!(by.placed(of.node), Placed::Part(_)))
-                .then_some(Step::Wrap(Wrap::Instance(at.node, level))),
+            CarriedAs::OfPart => {
+                match level.entered(at.node) {
+                    Entered::Part(part, gathers) => {
+                        by = part;
+                        gather = gathers;
+                    }
+                    Entered::ByTag => {}
+                    Entered::NotAtHand => {
+                        steps.push(Step::Wrap(Wrap::Instance(at.node, level)));
+                        return Walk {
+                            steps,
+                            leaf: of,
+                            by: None,
+                        };
+                    }
+                }
+                Some(Step::Wrap(Wrap::Instance(at.node, level)))
+            }
         });
         at = of;
     }
@@ -1428,7 +1404,7 @@ fn role<'n, 's>(
             ]
         }
         RoleSeg::BandCut(of) => vec![text("the surviving part of "), cites.one(of)],
-        RoleSeg::Copy(of) => vec![text("the copy of "), cites.one(of)],
+        RoleSeg::OfPart(of) => vec![text("the copy of "), cites.one(of)],
         RoleSeg::Fragment(q) => {
             let (word, names) = match q {
                 Qualifier::Borders(walls) => ("the part bordering ", walls),

@@ -58,6 +58,7 @@ fn faces(session: &DocSession, node: RecipeNodeId, body: u32) -> Vec<FaceSelecti
         read,
         &Selector::of(NamePat::of_kind(EntityKind::Face)),
     )
+    .expect("a pattern that can match here")
     .into_iter()
     .map(|name| FaceSelection { name, node, body })
     .collect()
@@ -964,7 +965,8 @@ fn the_edges_where_fused_copies_meet_can_be_rounded() {
         eval,
         fused,
         &Selector::of(NamePat::of_kind(EntityKind::Edge)),
-    );
+    )
+    .expect("a pattern that can match here");
     let valley: Vec<_> = edges
         .into_iter()
         .filter(|name| {

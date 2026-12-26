@@ -2949,7 +2949,8 @@ fn two_cells(row: &NamedCoincidence) -> [(VarId, &StableName); 2] {
 
 /// Whether `name` is a face a revolve sweeps.
 fn a_band(name: &StableName) -> bool {
-    name.kind == EntityKind::Face && matches!(name.path.as_slice(), [RoleSeg::Band(_)])
+    let own = crate::fixture::unmarked(name);
+    name.kind == EntityKind::Face && matches!(own.path.as_slice(), [RoleSeg::Band(_)])
 }
 
 /// **A pin seated in a bore records no row, and the census says it
@@ -4012,7 +4013,10 @@ fn an_instanced_shaft_mated_onto_a_revolves_axis_is_coaxial_by_construction() {
     r.constrain(
         instance,
         crate::fixture::same(
-            crate::fixture::axis(Operand::select(Operand::output(instance, 0), vec![wall])),
+            crate::fixture::axis(Operand::select(
+                Operand::output(instance, 0),
+                vec![crate::fixture::marked(instance, wall)],
+            )),
             housing.axis(),
         ),
         vec![

@@ -827,11 +827,15 @@ fn two_parts_seated_flush_by_a_flag_carry_no_finding() {
     let (doc, copy) = fixture::insert(doc, fixture::mated_instance(foot));
     let on = flag(
         copy,
-        &over.face([0.0; 3], DOWN),
-        &over.edge([0.0; 3], ALONG),
+        &fixture::marked(copy, over.face([0.0; 3], DOWN)),
+        &fixture::marked(copy, over.edge([0.0; 3], ALONG)),
     );
     let at = [0.0, 0.0, 1.0];
-    let to = flag(stood, &under.face(at, UP), &under.edge(at, ALONG));
+    let to = flag(
+        stood,
+        &fixture::marked(stood, under.face(at, UP)),
+        &fixture::marked(stood, under.edge(at, ALONG)),
+    );
     let doc = seated(&doc, copy, on, to, 0.5);
     let ev = fixture::run(&doc, &opts);
     let rows: Vec<_> = crate::coincidence_door::at_rest_rows(&doc, &ev)

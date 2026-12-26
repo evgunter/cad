@@ -321,7 +321,7 @@ pub fn document() -> CorpusDoc {
     let composed = r.insert(Node::fillet(
         pipped,
         len(R),
-        editor_core::select(&ev, pipped, &selector()),
+        editor_core::select(&ev, pipped, &selector()).expect("a pattern that can match here"),
     ));
 
     r.place_part(composed);

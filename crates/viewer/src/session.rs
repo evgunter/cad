@@ -11678,7 +11678,8 @@ mod tests {
                 eval,
                 read,
                 &Selector::of(NamePat::of_kind(EntityKind::Face)),
-            );
+            )
+            .expect("a pattern that can match here");
             let holding = |a: usize, b: usize| {
                 let mut tool = AssertionTool::new();
                 for i in [a, b] {

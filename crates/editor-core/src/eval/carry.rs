@@ -177,19 +177,31 @@ impl<T: topo::AtRestPolicy + Decide> Carry<T> {
     /// `through` ([`super::Piece::through`]). The part's census is its
     /// own door's, keyed by a node of the part's document, so none rides
     /// in: what it decided is carried as the part's findings
-    /// ([`Self::findings`]).
+    /// ([`Self::findings`]). The instance marks the names of its copy, so
+    /// it marks those pieces that the copy holds itself
+    /// ([`super::Pieces::marks`]).
     pub(crate) fn through_part(&self, through: crate::RecipeNodeId) -> Self {
+        self.entered(through, true)
+    }
+
+    /// [`Self::through_part`], of the copy's own carry where `by_holder`,
+    /// and otherwise of a piece's.
+    fn entered(&self, through: crate::RecipeNodeId, by_holder: bool) -> Self {
         Self {
             census: None,
             pieces: self.pieces.as_ref().map(|pieces| {
                 Arc::new(super::Pieces {
                     by: pieces.by,
+                    marks: match by_holder {
+                        true => (pieces.marks.iter().copied()).chain([through]).collect(),
+                        false => pieces.marks.clone(),
+                    },
                     pieces: pieces
                         .pieces
                         .iter()
                         .map(|piece| super::Piece {
                             through: Some(through),
-                            carry: piece.carry.through_part(through),
+                            carry: piece.carry.entered(through, false),
                             ..piece.clone()
                         })
                         .collect(),
@@ -198,7 +210,7 @@ impl<T: topo::AtRestPolicy + Decide> Carry<T> {
             members: self.members.as_ref().map(|members| {
                 members
                     .iter()
-                    .map(|member| member.through_part(through))
+                    .map(|member| member.entered(through, by_holder))
                     .collect()
             }),
             ..self.clone()
@@ -404,6 +416,7 @@ fn moved_pieces<T: topo::AtRestPolicy + Decide>(
         .collect::<Result<Vec<_>, NodeErrorKind>>()?;
     Ok(Some(Arc::new(super::Pieces {
         by: pieces.by,
+        marks: pieces.marks.clone(),
         pieces: moved,
     })))
 }

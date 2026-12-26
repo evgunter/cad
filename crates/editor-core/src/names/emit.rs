@@ -1368,18 +1368,16 @@ fn member_rows(
 /// body rows included, pass through whole.
 ///
 /// Keys hold verbatim, because a copy is its source's body under its
-/// frame. `bare` is whose names they are, where they are a placed part's.
+/// frame. An instance's `source` is its part's table with the instance's
+/// mark on it ([`super::marked_through`]).
 pub(crate) fn name_copy<T: geom_core::Real>(
     node: RecipeNodeId,
     source: &NameTable,
-    bare: Option<super::Bare>,
     placed: &[&Body<T>],
 ) -> Result<Arc<NameTable>, NamingError> {
     source.seal_order();
     let one = placed.len() == 1;
-    let mut t = NameTable::made_from(source, bare, super::role::NameRef::clone, |e| {
-        Fate::Here(*e)
-    });
+    let mut t = NameTable::made_from(source, super::role::NameRef::clone, |e| Fate::Here(*e));
     if one {
         t.insert(
             name1(EntityKind::Body, node, super::role::RoleSeg::OutputBody),
@@ -1942,12 +1940,7 @@ fn renamed_table(
     table: &NameTable,
     renamed: &BTreeMap<EntityRef, StableName>,
 ) -> Result<NameTable, NamingError> {
-    let mut out = NameTable::made_from(
-        table,
-        table.bare().cloned(),
-        super::role::NameRef::clone,
-        |e| Fate::Here(*e),
-    );
+    let mut out = NameTable::made_from(table, super::role::NameRef::clone, |e| Fate::Here(*e));
     let mut by_name: BTreeMap<StableName, Vec<EntityRef>> = BTreeMap::new();
     for (e, name) in renamed {
         by_name.entry(name.clone()).or_default().push(*e);

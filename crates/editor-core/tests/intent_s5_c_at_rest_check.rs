@@ -852,8 +852,10 @@ fn a_hosts_gap_over_picks_quiets_no_carried_finding() {
         part.output(q, 0).expect("a copy"),
     );
     let (host, ids, opts) = crate::intent_part_census_seam::instantiating("s5c-picked", &slab, 1);
-    let piece =
-        |var, face| Operand::select(Operand::pick(Operand::Node(ids[0]), vec![var]), vec![face]);
+    let piece = |var, face| {
+        let face = crate::fixture::marked(ids[0], face);
+        Operand::select(Operand::pick(Operand::Node(ids[0]), vec![var]), vec![face])
+    };
     let (host, measure) = crate::fixture::measure_node(
         &host,
         MeasurePrimitive::Gap { outer: 0, inner: 1 },

@@ -172,7 +172,7 @@ pub(crate) enum SegTag {
     HostFoot,
     // Any op, appended
     ConventionalVertex,
-    Copy,
+    OfPart,
 }
 
 impl SegTag {
@@ -235,7 +235,7 @@ impl SegTag {
             Self::HoleRim => s::SegTag::HoleRim,
             Self::Member => s::SegTag::Member,
             Self::ConventionalVertex => s::SegTag::ConventionalVertex,
-            Self::Copy => s::SegTag::Copy,
+            Self::OfPart => s::SegTag::OfPart,
         }
     }
 }
@@ -913,7 +913,7 @@ pub(crate) fn select_refusal(
                 error.spoken(doc)
             )
         }
-        R::Frame { name, .. } | R::LeanUnread { name, .. } => {
+        R::Frame { name, .. } | R::LeanUnread { name, .. } | R::Unmarked { name, .. } => {
             let name = match crate::py::doc::name_text(py, name) {
                 Ok(t) => t,
                 Err(failed) => return failed,
@@ -1071,7 +1071,7 @@ mod growth_tripwire {
             s::SegTag::HoleRim => SegTag::HoleRim,
             s::SegTag::Member => SegTag::Member,
             s::SegTag::ConventionalVertex => SegTag::ConventionalVertex,
-            s::SegTag::Copy => SegTag::Copy,
+            s::SegTag::OfPart => SegTag::OfPart,
         }
     }
 

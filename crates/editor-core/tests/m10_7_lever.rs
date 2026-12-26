@@ -88,7 +88,7 @@ fn mint(doc: &editor_core::ProfileDoc, node: AuthoredNode) -> (ProfileDoc, Recip
 fn cap(ev: &Evaluation<f64>, site: RecipeNodeId, body: RecipeNodeId, end: CapEnd) -> SitedRef {
     let sel =
         Selector::of(NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(end)));
-    let mut found = select(ev, body, &sel);
+    let mut found = select(ev, body, &sel).expect("a pattern that can match here");
     assert_eq!(found.len(), 1, "one {end:?} cap on node {body:?}");
     SitedRef::new(site, found.remove(0))
 }

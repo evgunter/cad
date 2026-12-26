@@ -283,7 +283,8 @@ fn build_doc(tol: Tol, seat: Seat) -> Recipe {
             NamePat::of_kind(EntityKind::Edge)
                 .seg(SegPat::tag(SegTag::From).of([NamePat::any().node(base)])),
         ),
-    );
+    )
+    .expect("a pattern that can match here");
     assert_eq!(edges.len(), 12, "the plate's edges: {edges:#?}");
     let solid = insert(&mut doc, Node::fillet(union, pe(RADIUS), edges), tol);
     Recipe {

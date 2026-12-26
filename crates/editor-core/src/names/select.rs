@@ -66,7 +66,7 @@ pub enum OpGroup {
     /// Shared across body-producing ops ([`RoleSeg::OutputBody`],
     /// [`RoleSeg::From`], an entity carried in through a read,
     /// [`RoleSeg::ConventionalVertex`], a closed edge's vertex, and
-    /// [`RoleSeg::Copy`], a copy's entity).
+    /// [`RoleSeg::OfPart`], a copy's entity).
     Shared,
     /// Extrude — and the loft, a swept solid of the same shape, whose
     /// caps, rims and cap vertices are the extrude's roles and whose
@@ -198,7 +198,7 @@ seg_tags! {
     // Any op, appended
     ConventionalVertex,
     // A copy, appended
-    Copy,
+    OfPart,
 }
 
 /// The end/side discriminator a role segment can carry — the closed,
@@ -294,14 +294,14 @@ impl SegTag {
             RoleSeg::HoleRim { .. } => Self::HoleRim,
             RoleSeg::Member { .. } => Self::Member,
             RoleSeg::ConventionalVertex(..) => Self::ConventionalVertex,
-            RoleSeg::Copy(..) => Self::Copy,
+            RoleSeg::OfPart(..) => Self::OfPart,
         }
     }
 
     /// Which op minted segments with this tag.
     pub fn group(self) -> OpGroup {
         match self {
-            Self::OutputBody | Self::From | Self::ConventionalVertex | Self::Copy => {
+            Self::OutputBody | Self::From | Self::ConventionalVertex | Self::OfPart => {
                 OpGroup::Shared
             }
             Self::Cap
@@ -421,7 +421,7 @@ fn side_of(seg: &RoleSeg) -> Option<Side> {
         | RoleSeg::HoleRim { .. }
         | RoleSeg::Member { .. }
         | RoleSeg::ConventionalVertex(_)
-        | RoleSeg::Copy(_) => None,
+        | RoleSeg::OfPart(_) => None,
     }
 }
 
@@ -481,7 +481,7 @@ fn name_args(seg: &RoleSeg) -> Args<'_> {
         | RoleSeg::BandFoot(n)
         | RoleSeg::BandCut(n)
         | RoleSeg::ConventionalVertex(n)
-        | RoleSeg::Copy(n)
+        | RoleSeg::OfPart(n)
         | RoleSeg::Inner(n)
         | RoleSeg::Rim(n)
         | RoleSeg::HoleRim { of: n, hole: _ }
@@ -1036,6 +1036,14 @@ impl Selector {
 /// no value, no table, or nothing matching — the fillet's insert is
 /// where an empty selection refuses.
 ///
+/// # Errors
+///
+/// [`SelectRefusal::Unmarked`] where nothing matches for want of an
+/// instance's mark: every name of a placed part's copy has it, so a
+/// pattern without it matches none of them, whatever the copy holds. Past
+/// an operation that names what it makes, an empty answer is honest: it
+/// says that nothing of that shape was made there.
+///
 /// **"No value" answers "no names" here, deliberately**: the question
 /// is which names the table `at` names holds, and a node with no value
 /// holds no table, nor does a node named alone whose outputs carry
@@ -1047,10 +1055,10 @@ pub fn select<T: topo::AtRestPolicy + Decide>(
     ev: &Evaluation<T>,
     at: impl Into<crate::At>,
     sel: &Selector,
-) -> Vec<StableName> {
+) -> Result<Vec<StableName>, SelectRefusal> {
     // No value, no names: this function's doc.
     ev.table_at(at)
-        .map_or_else(Vec::new, |table| matching(table, sel))
+        .map_or_else(|| Ok(Vec::new()), |table| matching(table, sel))
 }
 
 /// **The names one member of the family `at` names answers matching
@@ -1062,14 +1070,15 @@ pub fn select<T: topo::AtRestPolicy + Decide>(
 /// # Errors
 ///
 /// [`SelectRefusal::NoMember`] where `at`'s value holds no member at
-/// `member`: a read that is no family, or values past its members.
+/// `member`: a read that is no family, or values past its members; and
+/// [`select`]'s.
 pub fn select_member<T: topo::AtRestPolicy + Decide>(
     ev: &Evaluation<T>,
     at: impl Into<crate::At>,
     member: &[u32],
     sel: &Selector,
 ) -> Result<Vec<StableName>, SelectRefusal> {
-    Ok(member_of(ev, at, member)?.map_or_else(Vec::new, |(_, _, table)| matching(table, sel)))
+    member_of(ev, at, member)?.map_or_else(|| Ok(Vec::new()), |(_, _, table)| matching(table, sel))
 }
 
 /// [`super::interrogate::member_table`], refusing where `at` has a
@@ -1099,7 +1108,11 @@ fn member_of<'e, T: topo::AtRestPolicy + Decide>(
 }
 
 /// The names of `table` matching `sel`, in canonical order.
-fn matching(table: &super::NameTable, sel: &Selector) -> Vec<StableName> {
+///
+/// # Errors
+///
+/// [`unmarked`]'s, where none does.
+fn matching(table: &super::NameTable, sel: &Selector) -> Result<Vec<StableName>, SelectRefusal> {
     let mut out: Vec<StableName> = table
         .iter()
         .map(|(name, _)| name)
@@ -1108,7 +1121,45 @@ fn matching(table: &super::NameTable, sel: &Selector) -> Vec<StableName> {
         .collect();
     out.sort();
     out.dedup();
-    out
+    if out.is_empty() {
+        unmarked(table, sel)?;
+    }
+    Ok(out)
+}
+
+/// **Whether `sel`, which matches no name of `table`, wants an instance's
+/// mark**: every name but the body's own is one instance's, and some name
+/// matches with one or more of its marks off.
+///
+/// # Errors
+///
+/// [`SelectRefusal::Unmarked`].
+fn unmarked(table: &super::NameTable, sel: &Selector) -> Result<(), SelectRefusal> {
+    let mut meant: Option<(crate::RecipeNodeId, &StableName)> = None;
+    for (name, _) in table.iter() {
+        if name.kind == EntityKind::Body {
+            continue;
+        }
+        let Some((instance, _)) = name.copied() else {
+            return Ok(());
+        };
+        if meant.is_none() {
+            let off = |name: &StableName| {
+                let (instance, _) = name.copied()?;
+                super::PlacedPart { instance }.unmarked(name)
+            };
+            if core::iter::successors(off(name), off).any(|bare| sel.matches(&bare)) {
+                meant = Some((instance, name));
+            }
+        }
+    }
+    match meant {
+        None => Ok(()),
+        Some((instance, name)) => Err(SelectRefusal::Unmarked {
+            instance,
+            name: Box::new(name.clone()),
+        }),
+    }
 }
 
 /// **Whether `at` reads a family whole** — what a selection never reads
@@ -1152,7 +1203,7 @@ pub fn one_body<T: topo::AtRestPolicy + Decide>(
 /// `geom` is a CONJUNCTION. Union-of-conjunctions stays the whole
 /// algebra — call this twice and concatenate for a geometric union,
 /// the same additive-growth posture the structural union has. An EMPTY
-/// `geom` makes this exactly [`select`], infallibly.
+/// `geom` makes this exactly [`select`].
 ///
 /// # Still a MATERIALIZER
 ///
@@ -1182,7 +1233,7 @@ pub fn one_body<T: topo::AtRestPolicy + Decide>(
 /// table — the exception being [`SelectRefusal::Unreadable`], which a
 /// table entry pointing outside its node's payload would raise for any
 /// `geom` at all (an emitter invariant violation, reported not
-/// swallowed).
+/// swallowed) — and [`select`]'s own.
 pub fn select_where<T: topo::AtRestPolicy + Decide>(
     ev: &Evaluation<T>,
     at: impl Into<crate::At>,
@@ -1239,10 +1290,12 @@ fn filtered<T: topo::AtRestPolicy + Decide>(
     let atoms = geompred::prepare(ev, (var, table), geom, params, tol)?;
     let band = Band::linear(tol)?;
     let mut out: Vec<StableName> = Vec::new();
+    let mut met = false;
     for (name, entry) in table.iter() {
         if !sel.matches(name) {
             continue;
         }
+        met = true;
         if atoms.is_empty() {
             out.push(name.clone());
             continue;
@@ -1277,6 +1330,9 @@ fn filtered<T: topo::AtRestPolicy + Decide>(
                 candidates: candidates.len(),
             });
         }
+    }
+    if !met {
+        unmarked(table, sel)?;
     }
     out.sort();
     out.dedup();

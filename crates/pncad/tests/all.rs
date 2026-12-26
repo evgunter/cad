@@ -3327,6 +3327,18 @@ fn ws_doc_and_body(label: &str) -> (pncad::document::ProfileDoc, String, PartBod
     (doc, text, PartBody { body })
 }
 
+/// `name`, a part's, as `instance`'s copy names it: under its mark.
+fn marked(
+    instance: pncad::document::RecipeNodeId,
+    name: pncad::prelude::StableName,
+) -> pncad::prelude::StableName {
+    pncad::prelude::StableName {
+        kind: name.kind,
+        node: instance,
+        path: vec![pncad::select::RoleSeg::OfPart(name.into())],
+    }
+}
+
 /// A part's one body, whose one world copy is its product.
 #[derive(Clone, Copy)]
 struct PartBody {
@@ -6302,9 +6314,8 @@ fn asm2a_spawn_probe(tag: &str) -> String {
 /// along the chart's x (the part spans 2, so the pair stays disjoint
 /// and the product is a clean two-solid gather).
 ///
-/// An instance's copy carries its part's product's names as they are,
-/// so the instance names the face by the part's own name; `body` is the
-/// part's body. The second's bundle is the mate and its
+/// An instance names the face by the part's own name under its mark;
+/// `body` is the part's body. The second's bundle is the mate and its
 /// values: its pose is solved from the first's, not stored.
 fn asm_r2a_mated_assembly(
     label: &str,
@@ -6330,13 +6341,13 @@ fn asm_r2a_mated_assembly(
         asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
     );
     let ids = vec![first, second];
-    // The part's face, read at the instance whose copy carries it. The
+    // The part's face, read at the instance that marks it. The
     // fixture's claim that the name it just built is a face is made
     // where the name is built.
     let plane = |at: pncad::document::RecipeNodeId| {
         let face = pncad::document::SitedFace::new(
             at,
-            pncad::document::FaceName::new(body.cap(CapEnd::Start))
+            pncad::document::FaceName::new(marked(at, body.cap(CapEnd::Start)))
                 .expect("the fixture names a face"),
         );
         Operand::Pose(Box::new(PoseDef::Plane { face: face.into() }))
@@ -6493,8 +6504,8 @@ fn asm_r2b_child_crossing_probe() {
     // carrying an authored crossing record (the wire subject).
     let (doc, ids) = asm_r2a_mated_assembly("asm-r2b-probe-asm", doc_ref, body);
     // The `outer` is this document's name for a face: the first
-    // instance's end cap, the part's own name, carried by that instance's copy.
-    let outer = FaceName::new((*face(CapEnd::End)).clone())
+    // instance's end cap, the part's own name under that instance's mark.
+    let outer = FaceName::new(marked(ids[0], body.cap(CapEnd::End)))
         .expect("a crossing's references are face names");
     let record = pncad::document::InterfaceRecord {
         crossings: vec![pncad::document::InterfaceCrossing::Mate {

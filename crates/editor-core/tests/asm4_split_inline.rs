@@ -137,11 +137,18 @@ fn member_read(name: &StableName) -> Option<editor_core::VarId> {
     }
 }
 
-/// `name`, a `⊔`'s name, keyed by the member read `to` instead.
-fn rekeyed(name: &StableName, to: editor_core::VarId) -> StableName {
+/// `name`, a `⊔`'s name of an instance's entity, keyed by the member read
+/// `to` instead, and marked by `copies` in place of that instance, outermost
+/// first.
+fn rekeyed(name: &StableName, to: editor_core::VarId, copies: &[RecipeNodeId]) -> StableName {
     let mut name = name.clone();
-    if let [RoleSeg::From { read, .. }] = name.path.as_mut_slice() {
+    if let [RoleSeg::From { read, of }] = name.path.as_mut_slice() {
         *read = to;
+        let (_, own) = of.copied().expect("an instance marks its copy's names");
+        let marked = (copies.iter().rev()).fold(StableName::clone(own), |name, &copy| {
+            fixture::marked(copy, name)
+        });
+        *of = marked.into();
     }
     name
 }
@@ -245,10 +252,10 @@ fn row1_split_one_instance_preserves_structure_and_names() {
 
     // NAME-RESOLUTION identity: every product name of the unsplit
     // evaluation resolves after the split — kept names verbatim, cut
-    // names re-keyed to the remainder instance's copy (probing the
-    // WHOLE table is the strongest form of "probe several"). The
-    // product is the `⊔` of the two copies, which keys each name by
-    // the copy it came from; a copy carries its part's names verbatim.
+    // names re-keyed to the remainder instance's copy, which marks the
+    // cut instance's mark (probing the WHOLE table is the strongest form
+    // of "probe several"). The product is the `⊔` of the two copies, which
+    // keys each name by the copy it came from.
     let cut_copy = doc.output(ids[1], 0).expect("the cut instance's copy");
     let new_copy = out
         .remainder
@@ -257,7 +264,7 @@ fn row1_split_one_instance_preserves_structure_and_names() {
     let mut probed_cut = 0usize;
     for (name, _) in names1.iter() {
         if member_read(name) == Some(cut_copy) {
-            let expected = rekeyed(name, new_copy);
+            let expected = rekeyed(name, new_copy, &[out.instance, out.node_map[&ids[1]]]);
             assert!(
                 names2.iter().any(|(n, _)| *n == expected),
                 "cut name {name:?} re-resolves as {expected:?}"
@@ -283,7 +290,7 @@ fn row1_split_one_instance_preserves_structure_and_names() {
         .map(|(n, _)| n.clone())
         .expect("a cut vertex name");
     let before = editor_core::vertex_position(&ev1, sample.node, &sample).expect("resolves");
-    let after_name = rekeyed(&sample, new_copy);
+    let after_name = rekeyed(&sample, new_copy, &[out.instance, out.node_map[&ids[1]]]);
     let after =
         editor_core::vertex_position(&ev2, after_name.node, &after_name).expect("resolves after");
     assert_eq!(before.x.to_bits(), after.x.to_bits());
@@ -418,7 +425,7 @@ fn row2_inline_inverts_split_and_undo_restores() {
         .expect("the returned instance's copy");
     for (name, _) in names1.iter() {
         let expected = if member_read(name) == Some(cut_copy) {
-            rekeyed(name, back_copy)
+            rekeyed(name, back_copy, &[back])
         } else {
             name.clone()
         };
@@ -477,21 +484,23 @@ fn row2_appearance_rides_the_bridge_both_ways() {
         opts.resolver.as_ref(),
     )
     .expect("legal");
-    // The instance's name is its part's, and the remainder instance's
-    // copy carries it verbatim: the key keeps its name and moves onto
-    // that copy.
-    let keyed = |doc: &ProfileDoc, at: editor_core::VarId| {
+    // The key moves onto the remainder instance's copy, and its name says
+    // both instances.
+    let own = StableName::clone(face.copied().expect("a marked name").1);
+    let keyed = |doc: &ProfileDoc, at: editor_core::VarId, copies: &[RecipeNodeId]| {
+        let name =
+            (copies.iter().rev()).fold(own.clone(), |name, &copy| fixture::marked(copy, name));
         doc.appearance()
             .keys()
-            .any(|key| key.at == at && key.name == face)
+            .any(|key| key.at == at && key.name == name)
     };
     let held = out
         .remainder
         .output(out.instance, 0)
         .expect("the remainder instance's copy");
     assert!(
-        keyed(&out.remainder, held),
-        "the record re-anchored on the instance's copy, its name verbatim"
+        keyed(&out.remainder, held, &[out.instance, out.node_map[&ids[1]]]),
+        "the record re-anchored on the instance's copy"
     );
     assert_eq!(
         out.remainder.appearance().len(),
@@ -514,7 +523,7 @@ fn row2_appearance_rides_the_bridge_both_ways() {
     let back = node_map[&out.node_map[&ids[1]]];
     let restored = flat.output(back, 0).expect("the returned instance's copy");
     assert!(
-        keyed(&flat, restored),
+        keyed(&flat, restored, &[back]),
         "inline and flatten restore the key on the returned instance's copy"
     );
     assert_eq!(flat.appearance().len(), 1, "and nowhere else");
@@ -1034,22 +1043,14 @@ fn a_separated_cut_comes_back_after_the_kept_placements_and_the_round_trip_keeps
     // The product's `⊔` keys each copy's names by the copy's read, so a
     // cut copy's names come back read through its round-tripped copy.
     let moved = |read: editor_core::VarId| {
-        [i0, i2]
-            .into_iter()
-            .find(|&i| doc.output(i, 0) == Some(read))
-            .and_then(|i| flat.output(back(i), 0))
+        let of = |i: &RecipeNodeId| doc.output(*i, 0) == Some(read);
+        let now = back([i0, i2].into_iter().find(of)?);
+        Some((flat.output(now, 0)?, now))
     };
     for (name, _) in names1.iter() {
         let expected = match name.path.as_slice() {
-            [editor_core::RoleSeg::From { read, of }] => match moved(*read) {
-                Some(read) => StableName {
-                    kind: name.kind,
-                    node: name.node,
-                    path: vec![editor_core::RoleSeg::From {
-                        read,
-                        of: of.clone(),
-                    }],
-                },
+            [editor_core::RoleSeg::From { read, .. }] => match moved(*read) {
+                Some((read, now)) => rekeyed(name, read, &[now]),
                 None => name.clone(),
             },
             _ => name.clone(),

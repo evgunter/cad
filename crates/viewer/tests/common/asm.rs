@@ -105,7 +105,7 @@ fn cap_of(doc: &ProfileDoc, end: CapEnd, tol: Tol) -> StableName {
     let body = viewer::world::original_of(doc, placement);
     let sel =
         Selector::of(NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(end)));
-    let found = pncad::select::select(&ev, body, &sel);
+    let found = pncad::select::select(&ev, body, &sel).expect("a pattern that can match here");
     assert_eq!(found.len(), 1, "one {end:?} cap: {found:?}");
     found.into_iter().next().expect("checked non-empty")
 }
@@ -353,10 +353,8 @@ pub fn open_bench(bench: &Bench, tol: Tol) -> DocSession {
     session
 }
 
-/// **A part-local face, read at `instance`**: a copy carries its
-/// part's names as they are, so the name is the part's and the site
-/// is the instance whose copy carries it — for rows that author a mate
-/// directly.
+/// **A part-local face, read at `instance`**: the part's name and the
+/// instance that marks it — for rows that author a mate directly.
 pub fn in_part(instance: RecipeNodeId, local: &StableName) -> crate::fixture::resolver::PartName {
     crate::fixture::resolver::PartName {
         at: instance,
@@ -365,7 +363,7 @@ pub fn in_part(instance: RecipeNodeId, local: &StableName) -> crate::fixture::re
 }
 
 /// **The part-local face a mate side reads**: the side walked to its
-/// instance and the instance's wrapper taken off (`head_face`, the
+/// instance and the instance's mark taken off (`head_face`, the
 /// kernel's one strip) — what a tool row compares a proposal's side
 /// against. `None` for a side outside the member vocabulary.
 pub fn side_face(

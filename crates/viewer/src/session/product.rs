@@ -21,7 +21,6 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{RoleSeg, StableName};
-use pncad::select::{Level, ReadIn};
 
 use super::{
     Current, DocSession, OpOutcome, PlaceTarget, Refusal, Relation, SessionOp, Takeover, retarget,
@@ -2020,35 +2019,24 @@ fn piece_picked(
         VarDef::Select(select) => select
             .names
             .iter()
-            .any(|name| of_a_piece(doc.read_in(select.body.read), name, lists, is_it))
+            .any(|name| of_a_piece(name, lists, is_it))
             .then_some(var),
         _ => None,
     })
 }
 
 /// Whether `name` is an entity of a piece one of the `⊔`s `lists` holds by
-/// a read `is_it` answers to, under whatever `⊔` lists that one. `read` is
-/// where the name is read: a part's own `⊔`, brought in by an instance's
-/// copy, is none of this document's.
+/// a read `is_it` answers to, under whatever `⊔` lists that one. A part's own
+/// `⊔` stands under its instance's mark, and is none of this document's.
 fn of_a_piece(
-    read: ReadIn<'_, ProfileProgram>,
     name: &StableName,
     lists: &[RecipeNodeId],
     is_it: &dyn Fn(VarId, Option<&StableName>) -> bool,
 ) -> bool {
-    if read.parts(name) {
-        return false;
-    }
     let list = lists.contains(&name.node);
     name.path.iter().any(|seg| match seg {
         RoleSeg::From { read: member, of } => {
-            let within = read.within(Level {
-                at: name.node,
-                read: Some(*member),
-                piece: false,
-                name: of,
-            });
-            (list && is_it(*member, Some(of))) || of_a_piece(within, of, lists, is_it)
+            (list && is_it(*member, Some(of))) || of_a_piece(of, lists, is_it)
         }
         _ => false,
     })

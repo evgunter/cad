@@ -742,8 +742,10 @@ class SelectRefusal(PncadError):
     `face_unresolved`, `not_a_length`, `bad_value`,
     `band`, `family` (`select` or `select_where` asked of a family
     read whole: a selection reads one body, so ask one member,
-    `xs[i]`), `no_member` (`xs[i]` at values the read holds no member
-    at), `read_not_an_output` (`Evaluation.resolve` asked in a read
+    `xs[i]`), `unmarked` (every name of the read is an instance's copy's,
+    and the pattern matches `name` only with the mark left off: put it
+    under an `OfPart` segment), `no_member` (`xs[i]` at values the read
+    holds no member at), `read_not_an_output` (`Evaluation.resolve` asked in a read
     that is no body output, so no table to ask), or `node_not_held`
     (`Evaluation.resolve` at a node handle the document no longer
     holds, for a name it did not mint). The other attributes are the
@@ -5922,14 +5924,14 @@ class SegTag:
     Member: Final[SegTag]
     HostFoot: Final[SegTag]
     ConventionalVertex: Final[SegTag]
-    Copy: Final[SegTag]
+    OfPart: Final[SegTag]
 
 class OpGroup:
     """The op group a role segment belongs to (`SegPat.group`).
 
     `Shared` groups `OutputBody`; `From`, an entity carried in through
     a read (a union's or intersect's operand entities, a subtract's
-    tools'); `ConventionalVertex`; and `Copy`, a placed part's entity.
+    tools'); `ConventionalVertex`; and `OfPart`, a placed part's entity.
     What a subtract, a blend or a shell keeps of its body has the name
     that it had there. The tag names the shape, and which op carried it
     is the minting node's business. `Shell` groups the hollowing verb's cavity twins and rims
@@ -7156,6 +7158,10 @@ class Evaluation:
         `all_edges`' exact contract (canonical order, the caller
         stores it, frozen thereafter), answering in the same opaque
         alphabet `Node.fillet` reads. Empty when nothing matches.
+
+        An instance marks each name of its copy, so a pattern asked there
+        is put under an `OfPart` segment. One that matches nothing for
+        want of it raises `SelectRefusal` (`reason="unmarked"`).
 
         A selection reads one body. One member of a family is read as
         `xs[i]`, each index a count the document holds (a count, or a

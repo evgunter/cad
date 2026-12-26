@@ -979,7 +979,8 @@ where
         } => {
             // The copy before placement is what its mates' `on` poses
             // read: the part's product where the part put it.
-            let unplaced = wire_instantiate_part(id, doc_ref, interface, None, env, tol)?;
+            let part = entered_part(id, doc_ref, interface, env, tol)?;
+            let unplaced = wire_instantiate_part(id, doc_ref, &part, None, tol)?;
             let reach = payload_reach(
                 &unplaced.payload,
                 id,
@@ -1000,7 +1001,7 @@ where
                 tol,
             )?
             .motion;
-            let out = wire_instantiate_part(id, doc_ref, interface, placed, env, tol)?;
+            let out = wire_instantiate_part(id, doc_ref, &part, placed, tol)?;
             Ok(out.moved(placed))
         }
     }
@@ -1451,24 +1452,33 @@ struct FoldOut<T: geom_core::Real> {
     passed: Vec<crate::mate::value::Pending<T>>,
 }
 
-/// ASM-2A D-3: materialize an instance through the shipped doors.
-///
-/// Read the part the evaluation entered, take the referenced document's A10
-/// PRODUCT, and hand back a body-denoting value: the product's body,
-/// shared, under its frame moved by the instance's map. The copy is an
-/// ordinary `Body` value — one solid or N, under ONE rigid map — so the
-/// product gather and the export door consume it with no new arms.
+/// **What an instance takes in of its part** ([`entered_part`]), as its copy
+/// holds it wherever the copy stands.
+struct EnteredPart<T: topo::AtRestPolicy + Decide> {
+    /// The product's body.
+    body: super::Framed<T>,
+    /// The product's names, each with the instance's mark (names README,
+    /// N1).
+    names: Arc<NameTable>,
+    /// What the copy carries
+    /// ([`super::parts::PartValue::carry_through`]).
+    carry: super::Carry<T>,
+    need: geom_core::WorkNeed,
+}
+
+/// **The part `doc_ref`, as the instance `id` takes it in**: the referenced
+/// document's A10 product, which the evaluation entered, its names marked
+/// and each crossing of `interface` found in it.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
 // header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
 // bound of its own
-fn wire_instantiate_part<T>(
+fn entered_part<T>(
     id: RecipeNodeId,
     doc_ref: &crate::ident::DocRef,
     interface: &crate::node::InterfaceRecord,
-    map: Option<RigidMotion<T>>,
     env: &OpEnv<'_, T>,
     tol: Tol,
-) -> OpResult<T>
+) -> Result<EnteredPart<T>, NodeErrorKind>
 where
     T: Decide
         + super::ContentBits
@@ -1514,15 +1524,31 @@ where
     // findings, each routed through this instance
     // ([`crate::checks::at_rest::PartRow::through`]). The part's census
     // decided the meetings inside its product: no door here holds them.
-    let bare = names::Bare {
-        part: names::PlacedPart { instance: id },
-        since: Vec::new(),
-    };
+    Ok(EnteredPart {
+        names: names::marked_through(&part.names, &[id]).map_err(NodeErrorKind::Naming)?,
+        carry: part.carry_through(id),
+        body: part.body.clone(),
+        need: part.need,
+    })
+}
+
+/// ASM-2A D-3: materialize an instance through the shipped doors.
+///
+/// Hand back a body-denoting value: the product's body, shared, under its
+/// frame moved by the instance's map. The copy is an ordinary `Body` value —
+/// one solid or N, under ONE rigid map — so the product gather and the
+/// export door consume it with no new arms.
+fn wire_instantiate_part<T: topo::AtRestPolicy + Decide>(
+    id: RecipeNodeId,
+    doc_ref: &crate::ident::DocRef,
+    part: &EnteredPart<T>,
+    map: Option<RigidMotion<T>>,
+    tol: Tol,
+) -> OpResult<T> {
     copy_of(
         id,
         (&part.body, &part.names),
-        Some(bare),
-        &part.carry_through(id),
+        &part.carry,
         map.as_ref(),
         &crate::coincide::CitedInput::Part(*doc_ref),
         tol,
@@ -1532,21 +1558,19 @@ where
 
 /// **A placement's copy of one body** (D10 `[placement.placement]`):
 /// `source` shared under `map`, named as the source names it
-/// ([`names::name_copy`]), `bare` whose names those are where they are a
-/// placed part's, carrying `carry` as a copy carries it
+/// ([`names::name_copy`]), carrying `carry` as a copy carries it
 /// ([`super::Carry::copied`]), its source `cites`. A copy is never
 /// rebuilt.
 fn copy_of<T: topo::AtRestPolicy + Decide>(
     id: RecipeNodeId,
     (source, table): (&super::Framed<T>, &NameTable),
-    bare: Option<names::Bare>,
     carry: &super::Carry<T>,
     map: Option<&RigidMotion<T>>,
     cites: &crate::coincide::CitedInput,
     tol: Tol,
 ) -> OpResult<T> {
     let copy = place(source, map, id, tol)?;
-    let table = names::name_copy(id, table, bare, &[copy.body()]).map_err(NodeErrorKind::Naming)?;
+    let table = names::name_copy(id, table, &[copy.body()]).map_err(NodeErrorKind::Naming)?;
     Ok(OpOut::plain(ValuePayload::Body(copy), table)
         .carrying(carry.copied(super::carry::Stands::placed(map), cites)?))
 }
@@ -3271,8 +3295,7 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             }
             other => verb_refused(other),
         })?;
-    let table = names::continued_table(&target_table)
-        .and_then(|kept| names::name_blend(id, target, &kept, &out.body, &out.record))
+    let table = names::name_blend(id, target, &target_table, &out.body, &out.record)
         .map_err(NodeErrorKind::Naming)?;
     let inputs = crate::coincide::RowInputs {
         a: (target_read, &target_table),
@@ -3366,8 +3389,7 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         .map_err(verb_refused)?;
     let (body, need, made) = (out.body, out.need, out.made);
     let groups = grouped_past(target_value, &operand, &made);
-    let table = names::continued_table(&target_table)
-        .and_then(|kept| names::name_shell(id, target, &kept, &body, &out.record))
+    let table = names::name_shell(id, target, &target_table, &body, &out.record)
         .map_err(NodeErrorKind::Naming)?;
     OpOut::plain(
         ValuePayload::Body(
@@ -3469,8 +3491,7 @@ fn wire_draft<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             },
             other => verb_refused(other),
         })?;
-    let table = names::name_copy(id, &table, table.bare().cloned(), &[&out.body])
-        .map_err(NodeErrorKind::Naming)?;
+    let table = names::name_copy(id, &table, &[&out.body]).map_err(NodeErrorKind::Naming)?;
     Ok(OpOut::plain(
         ValuePayload::Body(super::Framed::in_frame(
             Arc::new(out.body),
@@ -3494,7 +3515,8 @@ fn wire_draft<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
 /// walk every door takes:
 ///
 /// 1. [`ladder::live`] — the minting node must still be in the
-///    document. Ids are never reused, so an id the mint log holds was
+///    document, asked of a name that is not a part's without its copy's
+///    mark ([`crate::resolve::ResolveError::unmarked`]). Ids are never reused, so an id the mint log holds was
 ///    DELETED and one it does not hold was never this document's
 ///    (`ForeignNode`). The [`ladder::Live`] token makes this rung
 ///    outrank every later refusal, a door's own included.
@@ -3522,8 +3544,9 @@ mod ladder {
     /// table is read for the same name.
     pub(super) struct Live<'n, P> {
         name: &'n StableName,
-        /// Where the name is read.
-        read: crate::doc::ReadIn<'n, P>,
+        doc: &'n crate::doc::Doc<P>,
+        /// The body the name is read in.
+        read: crate::VarId,
     }
 
     /// Rung 1: `NodeGone` with the deleted-vs-foreign split, taken
@@ -3533,9 +3556,8 @@ mod ladder {
         doc: &'n crate::doc::Doc<P>,
         read: crate::VarId,
     ) -> Result<Live<'n, P>, Box<ResolveError>> {
-        let read = doc.read_in(read);
-        match ResolveError::node_gone(name, doc, read) {
-            None => Ok(Live { name, read }),
+        match ResolveError::node_gone(name, doc) {
+            None => Ok(Live { name, doc, read }),
             Some(gone) => Err(Box::new(gone)),
         }
     }
@@ -3557,6 +3579,9 @@ mod ladder {
         table: &NameTable,
         refuse: impl Fn(Box<ResolveError>) -> super::NodeErrorKind,
     ) -> Result<(u32, K), super::NodeErrorKind> {
+        if let Some((unmarked, _)) = ResolveError::unmarked(name, doc, read, table) {
+            return Err(refuse(Box::new(unmarked)));
+        }
         let live = live(name, doc, read).map_err(&refuse)?;
         key_in::<K>(table, live.name).map_err(|refusal| match refusal {
             TableRefusal::NoSuchName => refuse(vanished(&live)),
@@ -3578,15 +3603,16 @@ mod ladder {
         live: &Live<'_, P>,
         width: usize,
     ) -> Box<ResolveError> {
-        let node = live.read.came_in(live.name);
-        Box::new(ResolveError::ambiguous(live.name, node, width))
+        Box::new(ResolveError::ambiguous(live.name, live.name.node, width))
     }
 
     /// Rung 3's payload, from the one home that mints it.
     pub(super) fn vanished<P: crate::program::ProfilePayload>(
         live: &Live<'_, P>,
     ) -> Box<ResolveError> {
-        Box::new(ResolveError::vanished_fallback(live.name, live.read))
+        Box::new(ResolveError::vanished_fallback(
+            live.name, live.doc, live.read,
+        ))
     }
 }
 
@@ -4972,22 +4998,9 @@ fn pick_of<T: topo::AtRestPolicy + Decide>(
     results: &View<'_, T>,
 ) -> Result<(RecipeNodeId, u32, super::NodeValue<T>), NodeErrorKind> {
     let value = value_as(results, placement, super::family::BODY)?;
-    let mut pieces = value.carry.pieces.as_ref();
-    let mut reached: Option<&super::Piece<T>> = None;
-    // The instances that the path goes through, each holding the names of
-    // what is in it bare, outermost first.
-    let mut entered: Vec<names::Bare> = Vec::new();
-    for (at, &step) in path.iter().enumerate() {
-        let piece = pieces
-            .and_then(|held| held.piece(step))
-            .ok_or(NodeErrorKind::NoSuchPiece { pick: var, at })?;
-        pieces = piece.carry.pieces.as_ref();
-        entered.extend(piece.table.bare().cloned());
-        reached = Some(piece);
-    }
-    let Some(piece) = reached else {
-        return Err(NodeErrorKind::NoSuchPiece { pick: var, at: 0 });
-    };
+    let reached = super::Reached::along(value.carry.pieces.as_deref(), path)
+        .map_err(|at| NodeErrorKind::NoSuchPiece { pick: var, at })?;
+    let piece = reached.piece;
     if piece.family || indexed {
         return Err(NodeErrorKind::PieceShape {
             pick: var,
@@ -5008,14 +5021,8 @@ fn pick_of<T: topo::AtRestPolicy + Decide>(
     let Some(body) = body else {
         return Ok((placement, ordinal, OpOut::empty_in(value, carry)));
     };
-    // Which of the pieces it is of, its names say: each has the mark of
-    // every instance that holds the piece in what was picked from. Where
-    // that is a placed part's copy itself, they are the part's names, bare,
-    // as the copy's are.
-    let table = names::marked_through(&piece.table, &entered).map_err(NodeErrorKind::Naming)?;
-    let bare = value.output(0).and_then(|names| names.table().bare());
-    let table = names::finish(table.holding(bare.cloned()), body.body(), 0)
-        .map_err(NodeErrorKind::Naming)?;
+    let table = reached.names().map_err(NodeErrorKind::Naming)?;
+    let table = names::finish((*table).clone(), body.body(), 0).map_err(NodeErrorKind::Naming)?;
     Ok((
         placement,
         ordinal,
@@ -5289,7 +5296,6 @@ fn wire_subtract<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 carry: tool.carry,
                 seat: tool.read,
                 wraps: Vec::new(),
-                bare: None,
                 through: None,
             };
             // The tool taken in its own frame, once: read as it stands
@@ -5358,9 +5364,8 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             .collect::<Result<Vec<_>, NodeErrorKind>>()?;
         return distribute::assembled(id, distribute::Assembling::Cut, outs, tol);
     }
-    // Its names as the seat spells them, and as the cut passes them on.
+    // Its names as the seat spells them, which the cut passes on.
     let table = from.spelled()?;
-    let kept = names::continued_table(&table).map_err(NodeErrorKind::Naming)?;
     let body_a = match body_a {
         Some(body) => body,
         None => from.taken(tol)?,
@@ -5429,7 +5434,7 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                     &names::OperandCtx {
                         node: from.node,
                         seat: names::Seat::Continued,
-                        table: &kept,
+                        table: &table,
                         body: body_a,
                     },
                     &names::OperandCtx {
@@ -6644,12 +6649,8 @@ fn lone_member<T: topo::AtRestPolicy + Decide>(
     continued: bool,
     one: &Member<T>,
 ) -> OpResult<T> {
-    let table = if continued {
-        names::continued_table(&one.table).and_then(|kept| names::name_lone_member(id, None, &kept))
-    } else {
-        names::name_lone_member(id, Some(one.read), &one.table)
-    }
-    .map_err(NodeErrorKind::Naming)?;
+    let read = (!continued).then_some(one.read);
+    let table = names::name_lone_member(id, read, &one.table).map_err(NodeErrorKind::Naming)?;
     let table = names::finish(table, one.framed.body(), 0).map_err(NodeErrorKind::Naming)?;
     Ok(
         OpOut::plain(ValuePayload::Body(one.framed.clone()), Arc::new(table)).carrying(
@@ -6859,8 +6860,7 @@ fn wire_place<T: Decide + topo::AtRestPolicy>(
         .map_err(|dup| NodeErrorKind::Naming(names::NamingError::from(dup)))?;
     // A placement moves its source and re-mints no key, so the census
     // its source's door kept keys this copy too.
-    let bare = table.bare().cloned();
-    copy_of(id, (body, &table), bare, &value.carry, map, &cites, tol)
+    copy_of(id, (body, &table), &value.carry, map, &cites, tol)
 }
 
 /// **One operand of an assemble, read**: its operation, its read, its
@@ -7028,6 +7028,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
     };
     let pieces = Arc::new(super::Pieces {
         by: Some(id),
+        marks: Vec::new(),
         pieces,
     });
     Ok(OpOut::plain(

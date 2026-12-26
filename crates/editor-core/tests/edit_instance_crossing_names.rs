@@ -341,8 +341,8 @@ fn a_rebind_of_an_unrelated_name_leaves_the_record_untouched() {
         doc,
         DocEdit::Rebind {
             body: Some(b_body),
-            from: elsewhere.name,
-            to: in_part(b, body, CapEnd::Start).name,
+            from: elsewhere.marked(),
+            to: in_part(b, body, CapEnd::Start).marked(),
         },
     );
     assert_eq!(

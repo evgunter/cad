@@ -118,7 +118,8 @@ fn a_measure_across_one_splits_two_halves_reads_each_by_its_port() {
             &Selector::of(
                 NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(end)),
             ),
-        );
+        )
+        .expect("a pattern that can match here");
         let [name] = found.as_slice() else {
             panic!("one {end:?} cap on the split's {half:?} half: {found:?}")
         };

@@ -2220,6 +2220,11 @@ pub struct Pieces<T: topo::AtRestPolicy + Decide> {
     /// pieces of a cut `⊔`, whose own tables spell them as the holder's
     /// does.
     pub by: Option<RecipeNodeId>,
+    /// **The instances the holder came in through since it took these**,
+    /// innermost first: each marks the holder's names, and so what the
+    /// holder calls a piece's ([`Self::spelled`]). A piece's own pieces say
+    /// theirs, against the piece.
+    pub marks: Vec<RecipeNodeId>,
     /// The pieces, in member order.
     pub pieces: Vec<Piece<T>>,
 }
@@ -2241,7 +2246,8 @@ pub struct Piece<T: topo::AtRestPolicy + Decide> {
     /// Whether it is a family, whatever its count, and less the members
     /// the `⊔` leaves out: its names say which member each body is.
     pub family: bool,
-    /// Its names, indexing `bodies` by position: the member's own.
+    /// Its names, indexing `bodies` by position: the member's own, as the
+    /// document that listed it spells them.
     pub table: Arc<crate::names::NameTable>,
     /// What it carries from its member ([`Carry`]): its records,
     /// keyed in `bodies[0]`'s arena, what the census at the `⊔`'s door
@@ -2250,6 +2256,44 @@ pub struct Piece<T: topo::AtRestPolicy + Decide> {
 }
 
 impl<T: topo::AtRestPolicy + Decide> Pieces<T> {
+    /// `table`, a piece's, with the holder's marks on it: whose names they
+    /// are where the piece is read out of the holder.
+    pub(crate) fn marked(
+        &self,
+        table: &Arc<crate::names::NameTable>,
+    ) -> Result<Arc<crate::names::NameTable>, crate::names::NamingError> {
+        crate::names::marked_through(table, &self.marks)
+    }
+
+    /// `table`, the names of the piece read through `read`, as the holder's
+    /// own table spells them: keyed by the piece, under the holder's marks.
+    pub(crate) fn spelled(
+        &self,
+        read: crate::VarId,
+        table: &Arc<crate::names::NameTable>,
+    ) -> Result<Arc<crate::names::NameTable>, crate::names::NamingError> {
+        match self.by {
+            Some(by) => self.marked(&Arc::new(crate::names::member_view(by, read, table)?)),
+            None => self.marked(table),
+        }
+    }
+
+    /// Whether a piece of the holder's, or a piece within one, has `name`,
+    /// as a read of that piece spells it.
+    pub(crate) fn names(&self, name: &crate::names::StableName) -> bool {
+        let mut own = std::borrow::Cow::Borrowed(name);
+        for &instance in self.marks.iter().rev() {
+            match (crate::names::PlacedPart { instance }).unmarked(&own) {
+                Some(of) => own = std::borrow::Cow::Owned(of),
+                None => return false,
+            }
+        }
+        self.pieces.iter().any(|piece| {
+            piece.table.denotes(&own).is_some()
+                || (piece.carry.pieces.as_ref()).is_some_and(|within| within.names(&own))
+        })
+    }
+
     /// The one piece read through `read`; `None` where no piece is, and
     /// where two are (a `⊔` reading one body twice), which a read
     /// cannot tell apart.
@@ -2258,6 +2302,47 @@ impl<T: topo::AtRestPolicy + Decide> Pieces<T> {
         let mut held = self.pieces.iter().filter(|p| p.read == read);
         let one = held.next()?;
         held.next().is_none().then_some(one)
+    }
+}
+
+/// **A piece that a path reaches** ([`crate::VarDef::Pick`]), and the
+/// holders gone down through, outermost first.
+pub(crate) struct Reached<'v, T: topo::AtRestPolicy + Decide> {
+    /// The piece.
+    pub(crate) piece: &'v Piece<T>,
+    holders: Vec<&'v Pieces<T>>,
+}
+
+impl<'v, T: topo::AtRestPolicy + Decide> Reached<'v, T> {
+    /// The piece `path` reaches in `pieces`; the place of the first step
+    /// that names none, where one does. An empty path names none.
+    pub(crate) fn along(
+        pieces: Option<&'v Pieces<T>>,
+        path: &[crate::VarId],
+    ) -> Result<Self, usize> {
+        let mut pieces = pieces;
+        let mut holders = Vec::with_capacity(path.len());
+        let mut reached = None;
+        for (at, &step) in path.iter().enumerate() {
+            let held = pieces.ok_or(at)?;
+            let piece = held.piece(step).ok_or(at)?;
+            holders.push(held);
+            pieces = piece.carry.pieces.as_deref();
+            reached = Some(piece);
+        }
+        let piece = reached.ok_or(0usize)?;
+        Ok(Self { piece, holders })
+    }
+
+    /// **The piece's names as this document spells them**: with the mark of
+    /// every instance on the way to it, so that they say which copy it is
+    /// of, and in that copy which piece.
+    pub(crate) fn names(&self) -> Result<Arc<crate::names::NameTable>, crate::names::NamingError> {
+        let mut table = Arc::clone(&self.piece.table);
+        for held in self.holders.iter().rev() {
+            table = held.marked(&table)?;
+        }
+        Ok(table)
     }
 }
 
@@ -8346,15 +8431,6 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
     let reads = appearance::Reads {
         ports: doc.output_ports(),
         feeds: doc.feeds(),
-        parted: doc
-            .appearance()
-            .keys()
-            .filter(|key| {
-                doc.read_of(crate::doc::NameCarrier::of_key(key))
-                    .parts(&key.name)
-            })
-            .cloned()
-            .collect(),
     };
     let index_of = |node: RecipeNodeId, port: u8, body: u32| {
         nodes
@@ -11635,7 +11711,7 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::BandSection => 58,
         S::HostFoot => 59,
         S::ConventionalVertex => 60,
-        S::Copy => 69,
+        S::OfPart => 69,
         S::Turn => 70,
         S::BandFace => 34,
         S::BandTrim => 35,
@@ -11977,7 +12053,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.name(edge);
             h.write_tag(rim(*support));
         }
-        RoleSeg::BandFoot(n) | RoleSeg::ConventionalVertex(n) | RoleSeg::Copy(n) => {
+        RoleSeg::BandFoot(n) | RoleSeg::ConventionalVertex(n) | RoleSeg::OfPart(n) => {
             h.name(n);
         }
         RoleSeg::BandCut(n) => {

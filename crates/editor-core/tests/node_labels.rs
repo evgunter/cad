@@ -1110,6 +1110,7 @@ fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
     );
 
     let wall = select(&ev, extrude, &faces)
+        .expect("a pattern that can match here")
         .into_iter()
         .next()
         .expect("the extrude names its faces");

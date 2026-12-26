@@ -249,14 +249,7 @@ pub(crate) fn name_split<T: Decide>(
     let [mut above, mut below] = halves;
     above.t.keep_left_of_half(target_table, &below.t);
     below.t.keep_left_of_half(target_table, &above.t);
-    Ok([above, below].map(|mut h| {
-        let bare = target_table.bare().cloned().map(|mut bare| {
-            bare.since.push(node);
-            bare
-        });
-        h.t = h.t.holding(bare);
-        Emitted::new(h.t, h.rec, EdgeDescent::default())
-    }))
+    Ok([above, below].map(|h| Emitted::new(h.t, h.rec, EdgeDescent::default())))
 }
 
 /// The half a split's record names by its side; `row` is the record's

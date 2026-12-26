@@ -914,28 +914,37 @@ fn row3_instance_qualified_names_are_distinct_and_resolve_to_their_own_copy() {
     let b = instance_names(&ev, ids[1]);
     assert!(!a.is_empty(), "an instance has names at all");
     assert_eq!(a.len(), b.len(), "the two instances name the same entities");
-    // A copy names its entities as its part's product does: the two
-    // instances carry one set of names, each its own body row.
-    for (names, others, node) in [(&a, &b, ids[0]), (&b, &a, ids[1])] {
+    // Each instance marks the names of its copy: the two share none, and
+    // under the marks they hold the one part's.
+    for (names, others, node, other) in [(&a, &b, ids[0], ids[1]), (&b, &a, ids[1], ids[0])] {
         for name in names {
-            if name.kind == editor_core::EntityKind::Body {
-                assert_eq!(name.node, node, "the body row is the instance's own");
-                assert!(!others.contains(name), "each instance names its own body");
-            } else {
-                assert!(others.contains(name), "one part, one table: {name:?}");
+            assert_eq!(name.node, node, "the instance's own: {name:?}");
+            assert!(!others.contains(name), "no name is both copies': {name:?}");
+            if name.kind != editor_core::EntityKind::Body {
+                let of = fixture::in_the_part(node, name).expect("a mark over the part's name");
+                assert!(
+                    others.contains(&fixture::marked(other, of.clone())),
+                    "one part, one table: {name:?}"
+                );
             }
         }
     }
 
-    // Cross-wiring probe: the SAME part-local vertex name, read in each
-    // instance's copy, must land in that instance's OWN copy. If the
+    // Cross-wiring probe: the SAME part-local vertex name, under each
+    // instance's mark, must land in that instance's OWN copy. If the
     // tables were cross-wired the two positions would agree.
     let a_vertex = a
         .iter()
         .find(|n| n.kind == editor_core::EntityKind::Vertex)
         .expect("a vertex name");
     let pa = editor_core::vertex_position(&ev, ids[0], a_vertex).expect("resolves");
-    let pb = editor_core::vertex_position(&ev, ids[1], a_vertex).expect("resolves");
+    let of = fixture::in_the_part(ids[0], a_vertex).expect("marked");
+    let b_vertex = fixture::marked(ids[1], of.clone());
+    let pb = editor_core::vertex_position(&ev, ids[1], &b_vertex).expect("resolves");
+    assert!(
+        editor_core::vertex_position(&ev, ids[1], a_vertex).is_err(),
+        "one copy's name is no name of the other"
+    );
     assert!(
         (pb.x - pa.x - 5.0).abs() < 1e-12,
         "one part-local name lands 5 apart under the two instances"
@@ -1885,12 +1894,12 @@ fn r1_part_evaluations_aggregates_through_nesting() {
         "one crossing per document entered, nested crossings included"
     );
     // And the nesting really produced geometry: the leaf's own names,
-    // carried verbatim through each level's copy.
+    // under the mark of each level's instance.
     let names = instance_names(&ev, ids[0]);
     assert!(
         names
             .iter()
-            .any(|n| n.kind != editor_core::EntityKind::Body && n.node != ids[0]),
+            .any(|n| fixture::in_the_part(ids[0], n).is_some_and(|inner| inner.copied().is_some())),
         "a nested instance carries its leaf's names: {:?}",
         names.iter().take(3).collect::<Vec<_>>()
     );

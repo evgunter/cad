@@ -86,7 +86,8 @@ fn vertices(ev: &Evaluation<f64>, body: RecipeNodeId) -> Vec<(RecipeNodeId, Stab
         ev,
         body,
         &Selector::of(NamePat::of_kind(EntityKind::Vertex)),
-    );
+    )
+    .expect("a pattern that can match here");
     v.sort();
     v.into_iter().map(|name| (body, name)).collect()
 }

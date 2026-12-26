@@ -38,7 +38,7 @@ pub(crate) const NESTED_MERGED: &str =
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Wrap {
     From(crate::VarId),
-    Copy,
+    OfPart,
     Inner,
 }
 
@@ -56,7 +56,7 @@ impl Wrap {
             node,
             path: vec![match self {
                 Self::From(read) => RoleSeg::From { read, of: inner },
-                Self::Copy => RoleSeg::Copy(inner),
+                Self::OfPart => RoleSeg::OfPart(inner),
                 Self::Inner => RoleSeg::Inner(inner),
             }],
         }
@@ -68,7 +68,7 @@ impl Wrap {
 fn peel(name: &StableName) -> Option<(Wrap, &StableName)> {
     match name.path.as_slice() {
         [RoleSeg::From { read, of }] => Some((Wrap::From(*read), of)),
-        [RoleSeg::Copy(of)] => Some((Wrap::Copy, of)),
+        [RoleSeg::OfPart(of)] => Some((Wrap::OfPart, of)),
         [RoleSeg::Inner(inner)] => Some((Wrap::Inner, inner)),
         _ => None,
     }
