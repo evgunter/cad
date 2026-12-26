@@ -3210,6 +3210,20 @@ failure-output = "immediate-final"
 #    1.6 s  editor-core::all a_faces_loop_reads_each_joint_off_the_body::a_stadiums_drawn_tangent_joints_read_stored_over_its_box
 #    0.45 s editor-core::all a_faces_loop_reads_each_joint_off_the_body::a_stadiums_drawn_tangent_joints_read_stored_at_f64_interval_and_in_the_replay
 #    0.41 s editor-core::all a_faces_loop_reads_each_joint_off_the_body::a_lunes_drawn_cusp_refuses_as_a_cusp_at_f64_interval_and_in_the_replay
+# A face's loops as a reader meets them, each past a cut or at every lane
+# (this box, debug, alone):
+#    0.8 s  editor-core::all a_faces_loop_as_a_reader_meets_it::a_closed_rim_keeps_its_name_past_one_keyway
+#    7.1 s  editor-core::all a_faces_loop_as_a_reader_meets_it::a_filleted_boxs_top_walks_alike_at_every_scalar
+#    18  s  editor-core::all a_faces_loop_as_a_reader_meets_it::a_keyed_pipes_cap_walks_alike_at_every_scalar
+#    5.4 s  editor-core::all a_faces_loop_as_a_reader_meets_it::a_loops_points_and_radii_are_terms_in_the_documents_variables
+#    2.9 s  editor-core::all a_faces_loop_as_a_reader_meets_it::a_pipes_cap_walks_alike_at_every_scalar
+#   0.41 s  editor-core::all a_faces_loop_as_a_reader_meets_it::a_rib_across_a_hole_leaves_the_sides_it_misses_their_names
+#    2.2 s  editor-core::all a_faces_loop_as_a_reader_meets_it::a_ring_moves_in_its_faces_order_where_a_hole_is_put_in_before_it
+#    36  s  editor-core::all a_faces_loop_as_a_reader_meets_it::a_smooth_loop_written_as_steps_passes_at_every_scalar
+#    1.9 s  editor-core::all a_faces_loop_as_a_reader_meets_it::a_stadiums_cap_walks_alike_at_every_scalar
+#    1.6 s  editor-core::all a_faces_loop_as_a_reader_meets_it::an_arc_keeps_its_name_shortened_and_loses_it_divided
+#    1.3 s  editor-core::all a_faces_loop_as_a_reader_meets_it::one_keyway_leaves_neither_arc_of_a_bores_rim_its_name
+#    18  s  editor-core::all a_faces_loop_as_a_reader_meets_it::over_a_wide_box_an_arc_about_its_centre_passes_where_its_end_alone_refuses
 # The ring's solid through its closed section's join (local, gate env,
 # opt 1, alone):
 #  540 s    sweep::all germ_sphere_torus_placements::the_rings_solid_is_embedded_through_its_sections_join
@@ -4921,6 +4935,7 @@ not (
   (binary_id(sweep::all) & test(=pinned_corners_build::a_hinge_in_its_first_middle_or_last_slab_builds)) |
   (binary_id(sweep::all) & test(=a_quarter_turned_loft_builds::a_loft_whose_corners_turn_a_quarter_is_creased_along_every_edge)) |
   (binary_id(editor-core::all) & (test(=a_faces_loop_reads_each_joint_off_the_body::a_pipes_end_cap_reads_each_joint_a_seam_by_identity_over_its_box_and_in_the_replay) | test(=a_faces_loop_reads_each_joint_off_the_body::a_filleted_boxs_top_reads_eight_stored_tangents_in_the_replay) | test(=a_faces_loop_reads_each_joint_off_the_body::a_filleted_boxs_top_reads_eight_stored_tangents_at_f64_and_interval) | test(=a_faces_loop_reads_each_joint_off_the_body::a_filleted_boxs_top_reads_eight_stored_tangents_over_its_box) | test(=a_faces_loop_reads_each_joint_off_the_body::a_stadiums_drawn_tangent_joints_read_stored_over_its_box) | test(=a_faces_loop_reads_each_joint_off_the_body::a_stadiums_drawn_tangent_joints_read_stored_at_f64_interval_and_in_the_replay) | test(=a_faces_loop_reads_each_joint_off_the_body::a_lunes_drawn_cusp_refuses_as_a_cusp_at_f64_interval_and_in_the_replay))) |
+  (binary_id(editor-core::all) & (test(=a_faces_loop_as_a_reader_meets_it::a_closed_rim_keeps_its_name_past_one_keyway) | test(=a_faces_loop_as_a_reader_meets_it::a_filleted_boxs_top_walks_alike_at_every_scalar) | test(=a_faces_loop_as_a_reader_meets_it::a_keyed_pipes_cap_walks_alike_at_every_scalar) | test(=a_faces_loop_as_a_reader_meets_it::a_loops_points_and_radii_are_terms_in_the_documents_variables) | test(=a_faces_loop_as_a_reader_meets_it::a_pipes_cap_walks_alike_at_every_scalar) | test(=a_faces_loop_as_a_reader_meets_it::a_rib_across_a_hole_leaves_the_sides_it_misses_their_names) | test(=a_faces_loop_as_a_reader_meets_it::a_ring_moves_in_its_faces_order_where_a_hole_is_put_in_before_it) | test(=a_faces_loop_as_a_reader_meets_it::a_smooth_loop_written_as_steps_passes_at_every_scalar) | test(=a_faces_loop_as_a_reader_meets_it::a_stadiums_cap_walks_alike_at_every_scalar) | test(=a_faces_loop_as_a_reader_meets_it::an_arc_keeps_its_name_shortened_and_loses_it_divided) | test(=a_faces_loop_as_a_reader_meets_it::one_keyway_leaves_neither_arc_of_a_bores_rim_its_name) | test(=a_faces_loop_as_a_reader_meets_it::over_a_wide_box_an_arc_about_its_centre_passes_where_its_end_alone_refuses))) |
   (binary_id(sweep::all) & test(=germ_sphere_torus_placements::the_rings_solid_is_embedded_through_its_sections_join)) |
   (binary_id(sweep::all) & test(=germ_sphere_torus_placements::a_sphere_and_a_torus_sharing_two_halves_of_their_section_are_embedded)) |
   (binary_id(sweep::all) & test(=germ_sphere_torus_placements::a_sphere_and_a_revolved_rod_sharing_two_halves_of_their_section_are_embedded)) |

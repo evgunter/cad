@@ -199,12 +199,49 @@ width among them.
 
 Where this section and the body above differ, this section holds.
 
-- **The elbow builds on both headings and unites with its pipe**: the
-  LATHE and HELDRECORDS rows cited above are closed. The elbow row
-  asserts both headings of the axis, and the union.
+- **The elbow revolves on both headings.** Its union with the pipe builds
+  where the bend leaves the pipe (heading −π/2 with −π/2, +π/2 with +π/2) and
+  refuses where it runs back into it, which is
+  `work/tang/a-nested-rim-whose-bend-changes-sign-has-no-overlap-arm.md`'s.
+  The rows assert the revolve on both headings, and the union on a pose
+  that builds.
 - **An ellipse edge lowers.** The profile has `ellipse` and
   `ellipse_to`, so an ellipse is no refusal; a spline or a spiric is.
-- **First checks 1 and 2** are measured on `faceloop/probe-rim-and-lanes`,
-  on today's naming rule (`names/README.md` N1, N4, N5: a shortened edge
-  keeps its name, a divided one refuses).
+- **The extrude of an ellipse edge** refuses its wall today, so a lowered
+  ellipse is asserted on the profile and not on a sweep of it.
 - **The plan's questions 1 to 3** are with two designers.
+
+## 2026-12-26: first checks 1 and 2, measured
+
+`crates/editor-core/tests/a_faces_loop_as_a_reader_meets_it.rs` holds what is
+said here to be kept.
+
+- **One keyway anywhere in a bore leaves neither arc of its rim its name**
+  (kept). The rim is two arcs with two vertices in common. The cut leaves two
+  edges at a vertex that it does not reach, and joins the arcs across it, so
+  both are part of one `Merged` edge. A slot that takes both vertices in one
+  cut leaves both arcs their names.
+- **Where the rim is one closed edge** (kept, on a pipe revolved a full
+  turn), one keyway leaves its name, and two divide it, and it refuses. PR
+  7454 makes a drawn circle such an edge.
+- **The table says where every stretch went** past a cut, a fillet and a
+  shell, a stretch that is part of a longer edge included (`Left`,
+  `crates/editor-core/src/names/table.rs`). Past a union it does not, and
+  where the union itself made the cut there is no record at all
+  (`work/refs/a-shortened-edge-loses-its-selection-past-a-union-or-an-intersect.md`).
+  `NameTable::stretches_of` does not say which of these it is.
+- **A rib across a hole** (kept) leaves two holes. A side that it misses
+  keeps its edge, in one of them. A side that it cuts has a stretch in each.
+- **Every lane walks the same loop** (kept): the same names, order and first
+  edge at `f64`, `Interval`, `Sym<Interval>` over a box, and the replay. The
+  order and the direction are guaranteed (`CycleLoop::cycle`; tier 3's check
+  6). The first edge is not, and a ring's index moves when a hole is put in
+  before it, so nothing may read either.
+- **The lowering's reads hold no constant**: a vertex's point and a
+  carrier's centre and radius are terms in the document's variables (kept).
+  The radius is on the certified carrier (`Curve3::Circle`), and not in
+  `edge_pose`, as the body above has it. `body_to_sketch` was not run.
+- **An arc after a smooth joint is written about its centre** (kept):
+  `.tangent()` then `arc_to(Center { .. })` passes at every lane, and over a
+  box of ±1e-3 on the filleted box. `arc_to(End { .. })` is undecided there,
+  since each arc then derives its centre from the one before.
