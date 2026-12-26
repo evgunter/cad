@@ -880,7 +880,7 @@ impl FaceLattice {
         // The spline row borrows the face's cell table, which this pass is
         // the one to assemble (`face_bound`).
         if let Some(payload) = surface.spline_chart() {
-            face_bound(bounds, payload, fk)?;
+            face_bound(bounds, (surface, payload), fk)?;
         }
         Ok(match ChartRow::of(body, fk, surface, bounds)? {
             row @ ChartRow::Spline { .. } => {
@@ -1572,7 +1572,7 @@ pub(crate) mod tests {
                     }
                     (Reads::SplineRows, _) => {
                         let payload = surface.spline_chart().unwrap();
-                        face_bound(&mut bounds, payload, s.face)
+                        face_bound(&mut bounds, (surface, payload), s.face)
                             .unwrap()
                             .grid_steps(crate::nurbs_cert::lattice_budget(delta))
                     }
@@ -1701,7 +1701,7 @@ pub(crate) mod tests {
     /// between the centres before it is placed: the same circle, its
     /// carrier's parameter starting elsewhere on it.
     ///
-    /// The union is the kernel's at the run's ε, and three poses do not
+    /// The union is the kernel's at the run's ε, and two poses do not
     /// answer at an ε row, each pinned to refuse there with its own
     /// escalation and said loudly, `None` for the row to pass over: at
     /// ε `10⁻⁶` a circle `d = 10⁻⁶` from the pole puts the second ball's
@@ -1709,10 +1709,7 @@ pub(crate) mod tests {
     /// (`topo::VertexFaceRead::Curved`); at ε `10⁻¹²`, `d = 10⁻⁴` unspun reads an
     /// edge's azimuth period `1.25·10⁻¹²` from a full turn, inside the
     /// band (`geom_brep::ProjectedRead::AzimuthPeriod`,
-    /// `work/pcert/projected-period-gate-stands-in-for-a-winding-bound-a-spline-carrier-has-none.md`);
-    /// at ε `10⁻⁹`, `d = 10⁻⁴` unspun reads a section edge inside the band
-    /// of its partner over its whole span (`topo::SectorPairRead::FaceDeparture`,
-    /// `work/splice/a-sphere-section-edge-within-the-band-of-its-partner-refuses-its-departure.md`).
+    /// `work/pcert/projected-period-gate-stands-in-for-a-winding-bound-a-spline-carrier-has-none.md`).
     fn spun_pair(d: f64, spin: f64) -> Option<Body<f64>> {
         use test_utils::kernel_limit::at_row;
         let tol = geom_core::Tol::witness();
@@ -1738,8 +1735,6 @@ pub(crate) mod tests {
             Some(topo::VertexFaceRead::Curved.erased())
         } else if d == 1e-5 && spin == 0.0 && at_row(eps, &[test_utils::least_eps()]) {
             Some(geom_brep::ProjectedRead::AzimuthPeriod.erased())
-        } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-9]) {
-            Some(topo::SectorPairRead::FaceDeparture.erased())
         } else {
             None
         };
@@ -2053,7 +2048,7 @@ pub(crate) mod tests {
                 matches!(
                     &refused,
                     Err(topo::boolean::BooleanError::CurvedPierceEscalated { asked: diag, .. })
-                        if diag.predicate == Some(geom_brep::EndRunRead::Off.erased())
+                        if diag.predicate == geom_brep::EndRunRead::Off.erased()
                 ),
                 "d 1e-5 pinned to refuse at ε 1e-6: {:?}",
                 refused.map(|_| "a body")

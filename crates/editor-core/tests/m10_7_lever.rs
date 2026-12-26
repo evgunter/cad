@@ -131,7 +131,7 @@ fn measured_between(half: f64, theta: f64) -> (Evaluation<f64>, RecipeNodeId, [S
         let (next, profile) = mint(
             &doc,
             Node::Profile(ProfileProgram {
-                loops: vec![square.clone()],
+                loops: vec![square.clone().into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -393,7 +393,7 @@ fn an_undecided_parallelism_keeps_the_measure_doors_sentence() {
     };
     assert_eq!(
         source.predicate,
-        Some(geom_brep::PoseRead::PlanesParallel.erased())
+        geom_brep::PoseRead::PlanesParallel.erased()
     );
     let shown = kind.to_string();
     assert_eq!(
