@@ -62,7 +62,7 @@
 //! Off escalates. There the pair is first asked whether it can stand for its
 //! pieces at all ([`strayed`], `PairWalkRead::OneStretch`): a polish can leave
 //! them for another meeting, and the pair says nothing of theirs then. As it was
-//! polished, or snapped to a span's end, one has to be shown to, or the pieces are
+//! polished, or snapped to a span's end or to a crease, one has to be shown to, or the pieces are
 //! cut finer, down to the band's own size, where the pair of spans refuses. Every piece the walk does not clear ends at such a pair, so
 //! no meeting is left unread; an escalated clearing keeps its piece. Every
 //! point read is read under the reader's stretch rule (the parent module's
@@ -182,6 +182,8 @@ geom_core::decisions! {
         OneStretch,
         /// A crease lies inside a piece.
         CreaseInside,
+        /// A parameter is at a crease.
+        AtCrease,
     }
 }
 
@@ -885,6 +887,27 @@ fn at_end<T: Decide>(span: &Span<'_, T>, u: T, band: Band) -> (T, super::PlaceRe
     )
 }
 
+/// **A polished parameter at a crease is that crease** (`PairWalkRead::AtCrease`):
+/// the crease of `r` within the zero of `u` along the carrier, and `u` where there
+/// is none, or none is shown. A polish that ends on a corner ends a rounding to one
+/// side of it, and the arc from there to a piece on the other side holds the
+/// corner, which leaves nothing to bound its turn.
+fn at_crease<T: Decide>(r: &Read<'_, '_, T>, u: T, band: Band) -> T {
+    let zero = band.zero_width().at::<T>();
+    let at = |c: T| {
+        let run = Piece {
+            a: c,
+            b: u,
+            depth: 0,
+        };
+        let away = Margin::metered_sup(u - c, r.hi_over(run)).value().abs();
+        let why = "the pair is read where it was polished to";
+        prove_one_sided(PairWalkRead::AtCrease, Margin::of(zero - away), why).shows_positive()
+    };
+    let mut creases = r.creases.iter().copied();
+    creases.find(|&c| at(c)).unwrap_or(u)
+}
+
 /// **The stop's reading of its polished pair `(s, t)`** of the pieces
 /// `pa` and `pb` (module docs): each parameter at its span's end snapped
 /// to that end with its place ([`at_end`]), the window about the pair
@@ -893,7 +916,8 @@ fn at_end<T: Decide>(span: &Span<'_, T>, u: T, band: Band) -> (T, super::PlaceRe
 /// **The end that is snapped to can be another point than the one polished
 /// to**: on a span that comes back through its own end, the nearer end by
 /// parameter may be the other. Where the snapped pair strays from its pieces
-/// the polished one is read instead.
+/// the one at the crease that it was polished to is read ([`at_crease`]), and
+/// then the one as it was polished.
 ///
 /// **Where neither is shown to stand for its pieces** ([`strayed`]), whatever ring
 /// the pair is in, nothing is read of it, and whether anything was is the answer:
@@ -909,6 +933,7 @@ fn read_polished<T: geom::StoresFoot>(
     (last, band): (bool, Band),
 ) -> bool {
     let snapped = |s, t| (at_end(ra.span, s, band), at_end(rb.span, t, band));
+    let cornered = |s, t| snapped(at_crease(ra, s, band), at_crease(rb, t, band));
     let found_at = |s, t| {
         let of = super::PlaceRead::of;
         ((s, of(ra.span, s, band)), (t, of(rb.span, t, band)))
@@ -916,7 +941,7 @@ fn read_polished<T: geom::StoresFoot>(
     let mut wanting = Wanting::default();
     let mut read: Vec<(T, T)> = Vec::new();
     let mut first = None;
-    for at in [&snapped as &dyn Fn(T, T) -> _, &found_at] {
+    for at in [&snapped as &dyn Fn(T, T) -> _, &cornered, &found_at] {
         let ((s, on_a), (t, on_b)) = at(s, t);
         if read.iter().any(|&(u, v)| same(s, u) && same(t, v)) {
             continue;
