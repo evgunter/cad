@@ -762,7 +762,7 @@ fn check_at_both_scalars(
         (Ok(lp), Ok(lp_interval)) => (lp, lp_interval),
         (Err(_), Err(_)) => return false,
         (Ok(lp), Err(PathError::Escalated { source, .. })) => {
-            let predicate = source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE);
+            let predicate = source.predicate;
             let ErrorTextReading::Enclosure { lo, hi } =
                 source.margin.diagnostic_f64_for_error_text()
             else {

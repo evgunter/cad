@@ -517,7 +517,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
             LoopTurnUnread {
                 // As the record names the escalation.
                 gap: Indeterminate {
-                    predicate: Some(LoopTurnRead::Turn.erased()),
+                    predicate: LoopTurnRead::Turn.erased(),
                     ..unread.gap
                 },
                 ..unread
