@@ -1,6 +1,6 @@
 # Fork: what an opening of a shell means, PR 10226 revisited
 
-- Protocol: docs/DESIGN-FORK-PROTOCOL.md at a4f33525016.
+- Protocol: docs/DESIGN-FORK-PROTOCOL.md at e4f7f90fbd (first written as a4f33525016, the graft of a shallow clone).
 - Bytes: 80 (arm), 97 (labels), 2026-12-26T07:14:13Z. Arm: three designers. Labels: mod 3 = 1 is Fable's label (0 A, 1 B, 2 C).
 - All are dispatched concurrently as agents on the orchestrator's machine, with one statement (PROBLEM.md here).
 
@@ -17,3 +17,8 @@
 - Agreed: opened faces do not move, flat rims at creases, a strip t high along the shared normal at a smooth edge. What would move them: a count showing that ordinary parts meet the opened face at shallow creases more often than their mouths narrow. Fallback if Ev dislikes the strip: A says refuse at a smooth edge, B says C's first answer, C says refuse.
 - B and C both corrected A's wording ("the two do not meet again" is false beside a concave round, or a flat wall under an opened round): the reason is local to the edge.
 - Tokens after round 2 (cumulative, as reported): A 186,949; C 165,627; B in its notification.
+
+## Round 3 (after Ev's comment of 2026-12-26 18:18Z, with R3.md; none shown another's round 3; 18:20-18:27Z)
+- All three find that the halfway rule is exact for sets of faces and needs no corner rule, that it slopes a plain box's rim at 45 degrees, and that Ev's comment rules out the agreed answer of round 2.
+- All three move to C's first answer, square cut off at the opened face: A likely, C likely, B leaning ("unsure"; halfway if Ev accepts the box).
+- Tokens (cumulative): A 215,774; B 174,163; C 190,216.
