@@ -5,7 +5,7 @@ title: A one-band sphere's cut-in mef re-homes none of the face's rings, so a ri
 status: closed
 opened: 2026-12-15
 closed: 2026-12-26
-priority: P1
+priority: P0
 cost: M
 design: true
 ---
@@ -13,6 +13,16 @@ design: true
 
 Found by LATHE's lane on `the-tours-die-with-a-pip-run-into-its-neighbour-refuses-its-fold-at-member-five-since-7414`
 (LATHE's P1, pinned red at every ε since PR 7414), 2026-12-15, on main `f019fbdf14`.
+
+## Main gave wrong bodies
+
+Found by the review of the cure (PR 11398), 2026-12-26, and the reason this is a
+P0. A ball with two square holes, one inside a flat's circle and one elsewhere,
+less the flat, with the seam at 60 or 180 degrees: main fills the second hole in,
+answers a volume of 4.177787 for 4.171434, and both validators pass it
+(`drop_in+out` of `review-probes/ball-wedge-11306/gen12.py`, on the branch
+`doors/lists-keep-their-entries-review`). 12 results of that review's random
+scenes were wrong so on main, and none is with the cure.
 
 ## What
 
@@ -84,10 +94,8 @@ other edges where the cut lies in the seam's own plane.
 - No other cut wants it: of the `mef`s that divide a face with rings, the
   joiner's and `boolean::fate`'s home their rings already, and the cut-ins are
   made on spheres alone.
-- **It gave wrong bodies, too, with no refusal** (found by the review of
-  PR 11398). A ball with two holes, one inside a flat's circle and one elsewhere:
-  the other hole was lost from the result, whose volume came out as 4.177787 for
-  4.171434. `a_flat_on_a_ball_leaves_its_holes_alone` holds that pose.
+- The lost hole's pose is held by `a_flat_on_a_ball_leaves_its_holes_alone`, with the
+  second hole on either side of the cut.
 - Closing a cut that runs from a hole to itself takes the piece that lies in the
   hole, and not always the new one (`slit::close_cuts`,
   `a_bracket_round_a_wedges_far_face_closes_to_one_face`).

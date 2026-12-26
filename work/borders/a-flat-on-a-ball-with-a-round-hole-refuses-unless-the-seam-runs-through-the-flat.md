@@ -4,7 +4,7 @@ kind: issue
 title: A flat milled on a ball that has a round hole anywhere refuses, unless the ball's seam runs through the flat
 status: open
 opened: 2026-12-26
-priority: P1
+priority: P0
 cost: M
 ---
 
@@ -19,6 +19,9 @@ It refuses unless the ball's seam happens to run through the flat:
 > of the sphere face is not a circle)
 
 A square hole in the same place builds.
+
+P0 for being an everyday cut on an everyday part, and with no way round it that a
+user would know of.
 
 ## Measured
 
