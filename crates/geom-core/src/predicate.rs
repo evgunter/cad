@@ -5517,7 +5517,7 @@ mod tests {
             margin,
             terminal_sliver: false,
             band,
-            predicate: None,
+            predicate: Some(crate::test_support::StandIn::Reading.erased()),
         };
         let m = 3.456_789_012_345e-9;
         let offered = refused(MarginDiag::value(m)).offered_band().unwrap();
@@ -6121,7 +6121,7 @@ mod tests {
         let escalated = |m: f64| Indeterminate {
             margin: MarginDiag::value(m).rejected_by(Sign::Zero, SizedPass::Positive),
             band: near,
-            predicate: None,
+            predicate: Some(crate::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         assert!(
@@ -6165,7 +6165,7 @@ mod tests {
         let cause = |margin| Indeterminate {
             margin,
             band,
-            predicate: None,
+            predicate: Some(crate::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let zero = MarginDiag::value(0.0);
@@ -6230,7 +6230,7 @@ mod tests {
         let rejected = |margin: MarginDiag| Indeterminate {
             margin: margin.rejected_by(Sign::Zero, SizedPass::Positive),
             band,
-            predicate: None,
+            predicate: Some(crate::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let proved =

@@ -1267,7 +1267,7 @@ mod tests {
         let cause = |margin| Indeterminate {
             margin,
             band,
-            predicate: None,
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let limb = || SsiError::CertificateLimb {

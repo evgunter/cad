@@ -4091,7 +4091,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
             cause: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band,
-                predicate: None,
+                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                 terminal_sliver: false,
             },
         },
