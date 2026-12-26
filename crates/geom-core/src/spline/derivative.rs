@@ -472,10 +472,10 @@ pub struct CellQuotients<T> {
     pub area: Option<QuotientPiece<T, 3>>,
 }
 
-/// A `D`-vector with the ring operations a blossom and a restriction
+/// A `D`-vector with the ring operations a span's row and a restriction
 /// combine with; a scalar row is `D = 1`.
 #[derive(Clone, Copy, Debug)]
-struct Vector<T, const D: usize>([T; D]);
+pub(super) struct Vector<T, const D: usize>(pub(super) [T; D]);
 
 impl<T: Real, const D: usize> Add for Vector<T, D> {
     type Output = Self;

@@ -3153,13 +3153,14 @@ fn edge_piece<T: SpanLocate>(
     let kv = carrier.knots_f64_interim();
     let p = kv.degree();
     let malformed = || refuse("the carrier's piece over the edge's interval is malformed");
-    let stretches = geom_core::spline::ParamRange::new(a, b)
-        .and_then(|range| crate::pcurve_cache::projected::span_stretches(kv, range))
+    let pieces = geom_core::spline::ParamRange::new(a, b)
+        .and_then(|range| crate::pcurve_cache::projected::net_pieces(carrier.knot_values(), range))
         .ok_or_else(malformed)?;
     let mut knots = vec![a; p + 1];
     let mut control: Vec<Point3<T>> = Vec::new();
-    for (i, stretch) in stretches.iter().enumerate() {
-        let segment = crate::pcurve_cache::projected::piece_controls(carrier, *stretch);
+    for (i, piece) in pieces.iter().enumerate() {
+        let segment =
+            crate::pcurve_cache::projected::points_of(carrier, piece).ok_or_else(malformed)?;
         // Neighbouring segments share their joining control; each
         // segment's own encloses it, and the earlier one is kept.
         let skip = usize::from(i > 0);
@@ -3169,9 +3170,9 @@ fn edge_piece<T: SpanLocate>(
                 .skip(skip)
                 .map(|(v, _)| Point3::origin() + *v),
         );
-        let last = i + 1 == stretches.len();
+        let last = i + 1 == pieces.len();
         knots.extend(std::iter::repeat_n(
-            stretch.end(),
+            piece.ends().1,
             if last { p + 1 } else { p },
         ));
     }

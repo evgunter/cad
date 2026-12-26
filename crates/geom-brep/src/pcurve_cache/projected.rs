@@ -252,7 +252,7 @@ use geom::{ChartAngle, ChartChannels, Curve3, NurbsCurve2, NurbsCurve3, Quarter,
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::period::{Bounded, Exact, Extent, Period, TurnRows, TurnUndecided};
 use geom_core::predicate::Band;
-use geom_core::spline::{KnotVector, ParamRange, SpanLocate, poison_from};
+use geom_core::spline::{KnotPiece, KnotVector, ParamRange, SpanLocate, poison_from};
 use geom_core::{
     Decide, Held, Indeterminate, Interval, Margin, Point2, Point3, Real, Sign, Vec2, Vec3,
 };
@@ -807,7 +807,7 @@ impl<T: SpanLocate> ApexSpan<T> {
     /// The end span `(a, b)` of `net` with the apex terms `dropped`
     /// ([`ApexEnds::of`]).
     fn of(net: &NurbsCurve3<T>, (a, b): (f64, f64), dropped: Dropped) -> Option<Self> {
-        let q = piece_controls(net, ParamRange::new(a, b)?);
+        let q = piece_controls(net, ParamRange::new(a, b)?)?;
         let n = q.len().checked_sub(1)?;
         let int = |k: usize| u32::try_from(k).map(T::integer);
         let radial = |i: usize| radial_of(q[i].0) * q[i].1;
@@ -1148,28 +1148,6 @@ fn rotate_box<T: Real>(q: Quarter, x: (T, T), y: (T, T)) -> ((T, T), (T, T)) {
     }
 }
 
-/// `range` cut at every knot of `kv` strictly inside it: the stretches
-/// each of which lies in one knot span's closure, in order — the pieces
-/// [`piece_controls`] takes. `None` when a cut is not ordered (a NaN end,
-/// or `range` running backwards), which a range a knot vector's breaks
-/// built cannot be, so the caller refuses rather than drops a stretch.
-pub(crate) fn span_stretches(kv: &KnotVector, range: ParamRange) -> Option<Vec<ParamRange>> {
-    let (a, b) = (range.start(), range.end());
-    // The knots strictly inside `range` are one run of the sorted list,
-    // found by bisection: a part of a many-span net reads the knots it
-    // crosses, not every knot (`sweep_box` boxes sixteen parts a span).
-    let knots = kv.knots();
-    let first = knots.partition_point(|&k| k <= a);
-    let inside = &knots[first..knots.partition_point(|&k| k < b).max(first)];
-    let mut breaks = vec![a];
-    breaks.extend(inside.chunk_by(|x, y| x == y).map(|run| run[0]));
-    breaks.push(b);
-    breaks
-        .windows(2)
-        .map(|w| ParamRange::new(w[0], w[1]))
-        .collect()
-}
-
 /// The net parameter `v` in the scalar: one of the net's breakpoints is
 /// that breakpoint's held value; any other is a point the caller
 /// chose (a partition or halving break, or the `f64` end of an edge's
@@ -1192,108 +1170,74 @@ pub(super) fn held_param<T: SpanLocate>(knots: &geom_core::spline::Knots<T>, v: 
     }
 }
 
-/// The control points and weights of a net's restriction to `piece`
-/// `= [a, b]`, a sub-interval of one of its knot spans: the blossom
-/// `B(a^{p−m}, b^m)`, `m = 0…p`, of each homogeneous channel
-/// `(w·P, w)`, by the scalar's own restriction
-/// ([`SpanLocate::restrict_window`]) over the net's held knots — at the
-/// certification scalar the window's certified restriction, so the
-/// controls enclose the true restriction's; every control is a
-/// combination of the span's with ratios in `[0, 1]`, so the weights
-/// stay positive. A piece end that is one of the net's breakpoints is
-/// that breakpoint's held value, and any other end is entered as the
-/// caller's `f64` parameter.
+/// **The pieces of a net over `range`** ([`Knots::pieces_over`]), one for
+/// each knot span it meets. `None` where `range` leaves the domain.
 ///
-/// The span is the one `a` locates in. Inside one knot span's closure
-/// with `a < b` that is the span holding the piece; at `a == b` on a
-/// knot it is the span starting there, whose closure holds the point.
-pub fn piece_controls<T: SpanLocate>(net: &NurbsCurve3<T>, piece: ParamRange) -> Vec<(Vec3<T>, T)> {
-    let homogeneous = |i: usize| {
-        let (c, w) = (net.control()[i], net.weights()[i]);
-        [c.x * w, c.y * w, c.z * w, w]
-    };
-    net_controls_over(net.knot_values(), piece, homogeneous)
-        .unwrap_or_default()
+/// [`Knots::pieces_over`]: geom_core::spline::Knots::pieces_over
+pub(crate) fn net_pieces<T: SpanLocate>(
+    knots: &geom_core::spline::Knots<T>,
+    range: ParamRange,
+) -> Option<Vec<KnotPiece<'_, T>>> {
+    let at = |v: f64| (v, held_param(knots, v));
+    knots.pieces_over(at(range.start()), at(range.end()))
+}
+
+/// Control `i` of `net` as `(w·P, w)`.
+pub(super) fn homogeneous<T: Real>(net: &NurbsCurve3<T>, i: usize) -> [T; 4] {
+    let (c, w) = (net.control()[i], net.weights()[i]);
+    [c.x * w, c.y * w, c.z * w, w]
+}
+
+/// The control points and weights of `piece`, one of `net`'s
+/// ([`net_pieces`]), off its homogeneous restriction
+/// ([`KnotPiece::restrict`], which says when there is none).
+pub(crate) fn points_of<T: SpanLocate>(
+    net: &NurbsCurve3<T>,
+    piece: &KnotPiece<'_, T>,
+) -> Option<Vec<(Vec3<T>, T)>> {
+    let row = piece.restrict(|i| homogeneous(net, i))?;
+    let points = row
         .into_iter()
-        .map(|[x, y, z, w]| (Vec3::new(x, y, z) / w, w))
-        .collect()
+        .map(|[x, y, z, w]| (Vec3::new(x, y, z) / w, w));
+    Some(points.collect())
+}
+
+/// The control points and weights of a net's restriction to `piece`
+/// `= [a, b]`, those of each knot span it meets in order: at the
+/// certification scalar the certified restriction's, so the controls
+/// enclose the true restriction's. A piece end that is one of the net's
+/// breakpoints is that breakpoint's held value, and any other end is
+/// entered as the caller's `f64` parameter.
+///
+/// `None`, and never an empty net, where `piece` leaves the net's domain
+/// and where a restricted weight is not above zero for every value it
+/// stands for: there the controls' hull does not hold the piece.
+pub fn piece_controls<T: SpanLocate>(
+    net: &NurbsCurve3<T>,
+    piece: ParamRange,
+) -> Option<Vec<(Vec3<T>, T)>> {
+    let mut out = Vec::new();
+    for part in net_pieces(net.knot_values(), piece)? {
+        out.extend(points_of(net, &part)?);
+    }
+    Some(out)
 }
 
 /// A chart image's restriction to `range`: the control points of each
 /// Bézier stretch of `image` over the knot spans `range` crosses, in
-/// order, by the same restriction as [`piece_controls`]. `None` where
-/// the range has no stretches ([`span_stretches`]).
+/// order, by the same restriction as [`piece_controls`], and `None` where
+/// that refuses.
 pub(crate) fn image_controls_over<T: SpanLocate>(
     image: &NurbsCurve2<T>,
     range: ParamRange,
 ) -> Option<Vec<Point2<T>>> {
-    let homogeneous = |i: usize| {
-        let (c, w) = (image.control()[i], image.weights()[i]);
-        [c.x * w, c.y * w, w]
-    };
-    Some(
-        net_controls_over(image.knot_values(), range, homogeneous)?
-            .into_iter()
-            .map(|[x, y, w]| Point2::new(x / w, y / w))
-            .collect(),
-    )
-}
-
-/// The one body of [`piece_controls`] and [`image_controls_over`]: a
-/// net's `N` homogeneous channels (`homogeneous(i)` at control `i`)
-/// restricted to each stretch of `range` over one knot span
-/// ([`span_stretches`]), by the scalar's own restriction over the net's
-/// held knots ([`SpanLocate::restrict_window`]), the restrictions'
-/// controls in order. A stretch end that is one of the net's breakpoints
-/// is that breakpoint's held value, any other end the caller's `f64`
-/// parameter. The net's `f64` knots are read here once, for the spans.
-fn net_controls_over<T: SpanLocate, const N: usize>(
-    knots: &geom_core::spline::Knots<T>,
-    range: ParamRange,
-    homogeneous: impl Fn(usize) -> [T; N],
-) -> Option<Vec<[T; N]>> {
-    Some(
-        net_stretches_over(knots, range, homogeneous)?
-            .into_iter()
-            .flat_map(|(controls, _)| controls)
-            .collect(),
-    )
-}
-
-/// One Bézier stretch's homogeneous controls and its two ends
-/// ([`net_stretches_over`]).
-pub(super) type Stretch<T, const N: usize> = (Vec<[T; N]>, (T, T));
-
-/// [`net_controls_over`] stretch by stretch: each Bézier stretch's
-/// homogeneous controls with its two ends in the scalar (a breakpoint's
-/// held value, any other end the caller's `f64` parameter), which a
-/// reader of the stretch's derivative divides by
-/// ([`super::rate`]'s net arm).
-pub(super) fn net_stretches_over<T: SpanLocate, const N: usize>(
-    knots: &geom_core::spline::Knots<T>,
-    range: ParamRange,
-    homogeneous: impl Fn(usize) -> [T; N],
-) -> Option<Vec<Stretch<T, N>>> {
-    let kv = knots.structure_f64_interim();
-    let held = knots.values();
     let mut out = Vec::new();
-    for stretch in span_stretches(kv, range)? {
-        let ends = (stretch.start(), stretch.end());
-        let (span, _) = kv.span_range(stretch);
-        let held_ends = (held_param(knots, ends.0), held_param(knots, ends.1));
-        let window: Vec<[T; N]> = span.window().map(&homogeneous).collect();
-        let lines: [Vec<T>; N] = core::array::from_fn(|k| window.iter().map(|c| c[k]).collect());
-        let channels: [Vec<T>; N] = T::restrict_windows(
-            lines.each_ref().map(Vec::as_slice),
-            span,
-            held,
-            ends,
-            held_ends,
-        );
-        let controls = (0..channels[0].len())
-            .map(|j| core::array::from_fn(|k| channels[k][j]))
-            .collect();
-        out.push((controls, held_ends));
+    for part in net_pieces(image.knot_values(), range)? {
+        let row = part.restrict(|i| {
+            let (c, w) = (image.control()[i], image.weights()[i]);
+            [c.x * w, c.y * w, w]
+        })?;
+        out.extend(row.into_iter().map(|[x, y, w]| Point2::new(x / w, y / w)));
     }
     Some(out)
 }
@@ -1392,7 +1336,13 @@ impl<T: SpanLocate> ProjectedImage<T> {
                 // A part may cross the net's knots (a plane chart's one
                 // piece is the whole net): each span it crosses is
                 // restricted on its own, never extended past its knots.
-                let Some(stretches) = span_stretches(net.knots_f64_interim(), part) else {
+                // One with no net to box (a weight not certified
+                // positive) leaves no box of the part.
+                let stretches = net_pieces(net.knot_values(), part).and_then(|pieces| {
+                    let read = pieces.iter().map(|p| Some((*p, points_of(net, p)?)));
+                    read.collect::<Option<Vec<_>>>()
+                });
+                let Some(stretches) = stretches else {
                     let poison = poison_from(t0 + t1);
                     return FrameBox {
                         x: (poison, poison),
@@ -1413,14 +1363,10 @@ impl<T: SpanLocate> ProjectedImage<T> {
                 let apex = self.has_apex_end();
                 let mut radial: Vec<Vec2<T>> = Vec::new();
                 let mut controls: Vec<(Vec3<T>, T)> = Vec::new();
-                for stretch in stretches {
-                    let own = piece_controls(net, stretch);
+                for (stretch, own) in stretches {
                     if apex {
-                        match self.apex.holding((stretch.start(), stretch.end())) {
-                            Some(end) => radial.extend(end.controls_over((
-                                net_param(net, stretch.start()),
-                                net_param(net, stretch.end()),
-                            ))),
+                        match self.apex.holding(stretch.ends()) {
+                            Some(end) => radial.extend(end.controls_over(stretch.held_ends())),
                             None => radial.extend(own.iter().map(|(c, _)| radial_of(*c))),
                         }
                     }
@@ -2033,15 +1979,14 @@ impl<T: SpanLocate> ProjectedImage<T> {
                         [d.x, d.y, d.z]
                     })
                 } else {
-                    let homogeneous = |i: usize| {
-                        let (c, w) = (net.control()[i], net.weights()[i]);
-                        [c.x * w, c.y * w, c.z * w, w]
-                    };
-                    let stretches = net_stretches_over(net.knot_values(), part, homogeneous)
-                        .ok_or(NoSpeedBound::NotASpan)?;
+                    let pieces =
+                        net_pieces(net.knot_values(), part).ok_or(NoSpeedBound::OutsideDomain)?;
                     let mut acc: Option<[(T, T); 3]> = None;
-                    for (controls, ends) in stretches {
-                        let r = super::rate::net_rate(&controls, ends)?;
+                    for piece in pieces {
+                        let controls = piece
+                            .restrict(|i| homogeneous(net, i))
+                            .ok_or(NoSpeedBound::NetUnbounded)?;
+                        let r = super::rate::net_rate(&controls, piece.held_ends())?;
                         let r = [r[0], r[1], r[2]];
                         acc = Some(acc.map_or(r, |o| {
                             core::array::from_fn(|i| (o[i].0.min(r[i].0), o[i].1.max(r[i].1)))
@@ -3924,7 +3869,7 @@ fn apex_cuts<T: Decide>(
         // apex control (the convex hull's, the weights positive), read at
         // its bracket's upper end; `None` where it reads none.
         let reach = |part: (f64, f64)| {
-            let q = piece_controls(twin_net, ParamRange::new(part.0, part.1)?);
+            let q = piece_controls(twin_net, ParamRange::new(part.0, part.1)?)?;
             let e = if leaves { q.first()? } else { q.last()? }.0;
             q.iter().try_fold(0.0_f64, |far, (c, _)| {
                 (*c - e)

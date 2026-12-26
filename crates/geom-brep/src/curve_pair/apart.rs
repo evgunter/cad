@@ -245,78 +245,54 @@ fn arcs<T: Decide>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> Option<Vec<Vec<Weig
 }
 
 /// **A spline's Bézier pieces over `(t0, t1)`**, one for each knot span
-/// that the run meets, cut from that span's own window
-/// ([`SpanLocate::restrict_windows`]), so a spline of many spans takes as
-/// long as its spans are many. A run whose ends are wider than points is
-/// cut outside them, so its pieces hold it.
+/// that the run meets ([`geom_core::spline::Knots::pieces_over`]), so a
+/// spline of many spans takes as long as its spans are many. A run whose
+/// ends are wider than points is cut outside them, so its pieces hold it,
+/// and at the domain's ends where it passes them. `None` where a piece has
+/// no net that holds it ([`geom_core::spline::KnotPiece::restrict`]).
 fn spline<T: Decide>(curve: &geom::NurbsCurve3<T>, span: (T, T)) -> Option<Vec<Bezier<T>>> {
     let (degree, knots) = (curve.degree(), curve.knot_values());
-    if degree == 0 || !knots.is_point() {
-        return None;
-    }
     let held = knots.values();
     let (a, b) = outer(span)?;
     let (a, b) = (
         a.max(held.first()?.point_value()?),
         b.min(held.last()?.point_value()?),
     );
-    let mut pieces = Vec::new();
-    for index in degree..held.len().checked_sub(degree + 1)? {
-        let Some(window) = curve.span(index) else {
-            continue;
-        };
-        let (lo, hi) = (held[index].point_value()?, held[index + 1].point_value()?);
-        let (from, to) = (a.max(lo), b.min(hi));
-        if from >= to {
-            continue;
-        }
-        let nodes: Vec<[T; 4]> = (window.span().window())
-            .map(|k| {
-                let (p, w) = (curve.control()[k], curve.weights()[k]);
-                [p.x * w, p.y * w, p.z * w, w]
-            })
-            .collect();
-        let lines: [Vec<T>; 4] = core::array::from_fn(|c| nodes.iter().map(|n| n[c]).collect());
-        let start = if from == lo {
-            held[index]
-        } else {
-            own(a, span.0)
-        };
-        let stop = if to == hi {
-            held[index + 1]
-        } else {
-            own(b, span.1)
-        };
-        let [x, y, z, w] = T::restrict_windows(
-            lines.each_ref().map(Vec::as_slice),
-            window.span(),
-            held,
-            (from, to),
-            (start, stop),
-        );
+    if a >= b {
+        return None;
+    }
+    let pieces = knots.pieces_over((a, own(a, span.0)), (b, own(b, span.1)))?;
+    let last = pieces.len() - 1;
+    let read = pieces.iter().enumerate().map(|(i, piece)| {
+        let row = piece.restrict(|k| {
+            let (p, w) = (curve.control()[k], curve.weights()[k]);
+            [p.x * w, p.y * w, p.z * w, w]
+        })?;
         let creased = || {
-            let copies = held[..=index].iter().rev();
+            let copies = held[..=piece.span().index()].iter().rev();
             copies
-                .take_while(|knot| knot.point_value() == Some(lo))
+                .take_while(|knot| knot.point_value() == Some(piece.ends().0))
                 .count()
                 >= degree
         };
-        pieces.push(Bezier {
-            net: (0..=degree)
-                .map(|k| Weighted {
-                    at: [x[k], y[k], z[k]],
-                    weight: w[k],
+        let (start, stop) = piece.held_ends();
+        Some(Bezier {
+            net: row
+                .into_iter()
+                .map(|[x, y, z, weight]| Weighted {
+                    at: [x, y, z],
+                    weight,
                     held: None,
                 })
                 .collect(),
             run: (
-                if from == a { span.0 } else { held[index] },
-                if to == b { span.1 } else { held[index + 1] },
+                if i == 0 { span.0 } else { start },
+                if i == last { span.1 } else { stop },
             ),
-            creased: from > a && creased(),
-        });
-    }
-    (!pieces.is_empty()).then_some(pieces)
+            creased: i > 0 && creased(),
+        })
+    });
+    read.collect()
 }
 
 #[cfg(test)]

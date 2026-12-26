@@ -48,7 +48,6 @@
 
 use super::hull::CoeffWindow;
 use super::knots::Span;
-use super::locate::LevelRatios;
 use crate::interval::certification::Certification;
 use crate::interval::{Interval, certified_lo};
 use crate::readable::Readable;
@@ -134,6 +133,12 @@ impl SpanRow<'_> {
     }
 
     /// The piece's Bernstein row on `[a, b]` ([`CoeffWindow::restrict`]).
+    ///
+    /// **Its own body beside the plain one** ([`super::pieces::span_row`]),
+    /// which `Interval` could run too: every step here is a certified
+    /// interpolation ([`crate::Certification::between`]), which meets the
+    /// hull of its two operands, so a row stands about half as wide as the
+    /// plain steps leave it and never outside its coefficients' hull.
     ///
     /// # Errors
     ///
@@ -553,6 +558,31 @@ fn span_restrict(
     Ok(row)
 }
 
+/// **The ratios of a recurrence's levels at one end**, entry `j` of level
+/// `r` for `1 ≤ r ≤ j ≤ p`: they read the knots and the end and nothing of
+/// the row, so they are formed once for every row restricted there.
+struct LevelRatios<T> {
+    degree: usize,
+    table: Vec<T>,
+}
+
+impl<T: Copy> LevelRatios<T> {
+    /// The table of `ratio(j, r)`.
+    fn of(degree: usize, ratio: impl Fn(usize, usize) -> T) -> Self {
+        let mut table = Vec::with_capacity(degree * (degree + 1) / 2);
+        for r in 1..=degree {
+            table.extend((r..=degree).map(|j| ratio(j, r)));
+        }
+        Self { degree, table }
+    }
+
+    /// Entry `j`'s ratio at level `r`.
+    fn at(&self, j: usize, r: usize) -> T {
+        // Level `s` has `p + 1 − s` entries.
+        self.table[(r - 1) * (2 * self.degree + 2 - r) / 2 + j - r]
+    }
+}
+
 /// [`span_restrict`] of `N` rows of one span at one pair of ends, on one
 /// table of ratios an end ([`LevelRatios`]): each row is the one
 /// [`span_restrict`] of it alone gives, bit for bit.
@@ -878,31 +908,13 @@ mod tests {
     }
 
     /// **Channels restricted together are each restricted alone**, bit for
-    /// bit and to the decoration, at `f64` and at `Interval`: the shared
-    /// ratios and the shared levels at `a` are the recurrence's own. Each
-    /// coefficient is compared with the recurrence written out for it, its
-    /// ratios formed at every step, over degrees 1 to 5, interior and
-    /// whole pieces, with a refused coefficient in one channel. Red under a
-    /// ratio read at another level or entry, or at the other end.
+    /// bit and to the decoration, at `f64` and at `Interval`, over degrees 1
+    /// to 5, interior and whole pieces, with a refused coefficient in one
+    /// channel. At `Interval` alone is the recurrence written out for each
+    /// coefficient, its ratios formed at every step: red under a ratio read
+    /// at another level or entry, or at the other end.
     #[test]
     fn channels_restricted_together_are_each_restricted_alone() {
-        let alone = |row: &[f64], held: &[f64], first: usize, (a, b): (f64, f64)| -> Vec<f64> {
-            let p = row.len() - 1;
-            (0..=p)
-                .map(|k| {
-                    let mut d = row.to_vec();
-                    for r in 1..=p {
-                        let u = if r <= p - k { a } else { b };
-                        for i in (r..=p).rev() {
-                            let (lo, hi) = (held[first + i], held[first + i + p + 1 - r]);
-                            let alpha = (u - lo) / (hi - lo);
-                            d[i] = d[i - 1] * (1.0 - alpha) + d[i] * alpha;
-                        }
-                    }
-                    d[p]
-                })
-                .collect()
-        };
         let mut n = 0.0f64;
         let mut draw = || {
             n += 1.7;
@@ -925,7 +937,7 @@ mod tests {
                     ends,
                 );
                 for (row, got) in rows.iter().zip(&together) {
-                    let want = alone(row, held, span.first_control(), ends);
+                    let want = <f64 as SpanLocate>::restrict_window(row, span, held, ends, ends);
                     let bits = |x: &[f64]| x.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
                     assert_eq!(bits(got), bits(&want), "p={p} on {ends:?} at f64");
                 }

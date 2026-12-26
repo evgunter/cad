@@ -505,11 +505,12 @@ fn net2_rate_box<T: SpanLocate>(
         let (c, w) = (image.control()[i], image.weights()[i]);
         [c.x * w, c.y * w, w]
     };
-    let stretches = super::projected::net_stretches_over(image.knot_values(), range, homogeneous)
-        .ok_or(NoSpeedBound::NotASpan)?;
+    let pieces = super::projected::net_pieces(image.knot_values(), range)
+        .ok_or(NoSpeedBound::OutsideDomain)?;
     let mut acc: Option<ChartWindow<T>> = None;
-    for (controls, ends) in stretches {
-        let rate = net_rate(&controls, ends)?;
+    for piece in pieces {
+        let controls = (piece.restrict(homogeneous)).ok_or(NoSpeedBound::NetUnbounded)?;
+        let rate = net_rate(&controls, piece.held_ends())?;
         let w = window(rate[0], rate[1]);
         acc = Some(acc.map_or(w, |o| o.hull(w)));
     }

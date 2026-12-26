@@ -70,6 +70,7 @@ pub mod range;
 pub mod restrictions;
 pub mod weight_scale;
 pub mod weights;
+pub mod window;
 
 pub use algebra::{CurvePlan, KnotAlgebraError, RemovalStep, RingRefinement};
 pub use blossom::{BlossomError, SpanRow, diagonal_in_span, restrict_segment};
@@ -101,3 +102,4 @@ pub use net::{TensorChannels, TensorCoeffs, TensorNet};
 pub use projective::{ProjectivePoint, ProjectiveScalar, ProjectiveSplit};
 pub use range::{Param, ParamRange};
 pub use weights::{Weights, constant_weight};
+pub use window::KnotPiece;

@@ -1,10 +1,10 @@
-//! **The bisected reads answer as the scans they replace.** A part of a
-//! many-span net finds the knots it crosses ([`projected::span_stretches`])
-//! and the span holding it ([`holding_span`]) by bisection, so the
-//! pcurve door's reads cost the parts times a logarithm rather than the
-//! parts times the spans. Each read is held, over a table of ranges at
-//! and between the knots of a vector with repeated knots, to the linear
-//! scan it replaced.
+//! **The bisected read answers as the scan it replaces.** A part of a
+//! many-span net finds the span holding it ([`holding_span`]) by bisection,
+//! so the pcurve door's reads cost the parts times a logarithm rather than
+//! the parts times the spans. The read is held, over a table of ranges at
+//! and between the knots of a vector with repeated knots, to a linear scan.
+//! The knots a part crosses are `geom_core::spline`'s to find, and held
+//! there the same way.
 
 use super::*;
 use geom_core::spline::ParamRange;
@@ -32,37 +32,6 @@ fn ranges() -> Vec<(f64, f64)> {
         }
     }
     out
-}
-
-/// The scan [`projected::span_stretches`] replaced.
-fn stretches_by_scan(kv: &KnotVector, range: ParamRange) -> Option<Vec<ParamRange>> {
-    let (a, b) = (range.start(), range.end());
-    let mut breaks = vec![a];
-    breaks.extend(kv.breakpoints().filter(|&k| k > a && k < b));
-    breaks.push(b);
-    breaks
-        .windows(2)
-        .map(|w| ParamRange::new(w[0], w[1]))
-        .collect()
-}
-
-#[test]
-fn a_ranges_stretches_are_the_scans() {
-    let kv = knots();
-    let mut read = 0;
-    for (a, b) in ranges() {
-        let Some(range) = ParamRange::new(a, b) else {
-            continue;
-        };
-        let got = projected::span_stretches(&kv, range);
-        assert_eq!(
-            got,
-            stretches_by_scan(&kv, range),
-            "stretches of [{a}, {b}]"
-        );
-        read += 1;
-    }
-    assert!(read > 80, "the table read {read} ranges");
 }
 
 /// The scan [`holding_span`] replaced.

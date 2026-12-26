@@ -502,64 +502,36 @@ fn nets_over<T: SpanLocate>(
 
 /// **A spline's pieces over the window between `a` and `b`** (either
 /// order), each end its `f64` point and its value in the scalar, as
-/// control nets: for each knot span the window meets, the
-/// dehomogenized Bernstein net of the piece over the meet, each
-/// homogeneous channel `(w·P, w)` restricted by the scalar's own door
-/// ([`SpanLocate::restrict_window`]: de Boor's recurrence at `f64`, the
-/// certified restriction at `Interval`). A meet end that is a knot is
-/// that knot's held value, and a window end is the window's own. With
-/// positive weights each piece lies in its net's hull.
+/// control nets: for each knot span the window meets
+/// ([`Knots::pieces_over`](geom_core::spline::Knots::pieces_over)), the
+/// dehomogenized net of the piece
+/// ([`KnotPiece::restrict`](geom_core::spline::KnotPiece::restrict)), so
+/// each piece lies in its net's hull.
 ///
-/// `None`, which leaves the whole net, for a held knot that is not a
-/// single point, a meet the door refuses, and a restricted weight not
-/// positive for every value it stands for.
+/// `None`, which leaves the whole net, where either of those answers none:
+/// a window that leaves the domain, a knot that is not a single point, a
+/// restricted weight not positive for every value it stands for.
 fn piece_nets<T: SpanLocate>(
     spline: &crate::NurbsCurve3<T>,
     (a, b): ((f64, T), (f64, T)),
 ) -> Option<Vec<Vec<Point3<T>>>> {
-    let ((lo, lo_t), (hi, hi_t)) = if a.0 <= b.0 { (a, b) } else { (b, a) };
-    let knots = spline.knot_values();
-    let (first, _) = knots.locate(lo_t)?;
-    let (_, last) = knots.locate(hi_t)?;
-    let held = knots.values();
-    let held_at = |x: f64, own: T| match knots.value_at(x) {
-        Ok(Some(k)) => k,
-        _ => own,
+    let (lo, hi) = if a.0 <= b.0 { (a, b) } else { (b, a) };
+    let homogeneous = |i: usize| {
+        let (w, c) = (spline.weights()[i], spline.control()[i]);
+        [c.x * w, c.y * w, c.z * w, w]
     };
-    let mut nets = Vec::new();
-    for index in first.span().index()..=last.span().index() {
-        let Some(span) = knots.span(index).map(|s| s.span()) else {
-            continue;
-        };
-        let (k0, k1) = (held[index].point_value()?, held[index + 1].point_value()?);
-        let ends = (lo.max(k0), hi.min(k1));
-        let held_ends = (held_at(ends.0, lo_t), held_at(ends.1, hi_t));
-        let homogeneous: Vec<[T; 4]> = span
-            .window()
-            .map(|i| {
-                let (w, c) = (spline.weights()[i], spline.control()[i]);
-                [c.x * w, c.y * w, c.z * w, w]
-            })
-            .collect();
-        let lines: [Vec<T>; 4] =
-            core::array::from_fn(|c| homogeneous.iter().map(|h| h[c]).collect());
-        let [x, y, z, w] = T::restrict_windows(
-            lines.each_ref().map(Vec::as_slice),
-            span,
-            held,
-            ends,
-            held_ends,
-        );
-        if !w.iter().all(|&w| w.structure_positive()) {
-            return None;
-        }
-        nets.push(
-            (0..w.len())
-                .map(|k| Point3::new(x[k] / w[k], y[k] / w[k], z[k] / w[k]))
-                .collect(),
-        );
-    }
-    (!nets.is_empty()).then_some(nets)
+    spline
+        .knot_values()
+        .pieces_over(lo, hi)?
+        .iter()
+        .map(|piece| {
+            let row = piece.restrict(homogeneous)?;
+            let points = row
+                .into_iter()
+                .map(|[x, y, z, w]| Point3::new(x / w, y / w, z / w));
+            Some(points.collect())
+        })
+        .collect()
 }
 
 /// **How many equal pieces a spline's window is cut into**, each read

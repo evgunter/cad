@@ -64,22 +64,9 @@ impl<T: Decide> SplineArc<T> {
         if lo >= hi {
             return None;
         }
-        let mut cuts = vec![lo];
-        for knot in curve.knot_values().breakpoints() {
-            let k = knot.point_value()?;
-            if lo < k && k < hi {
-                cuts.push(k);
-            }
-        }
-        cuts.push(hi);
-        let roots = cuts
-            .windows(2)
-            .map(|w| Piece {
-                a: w[0],
-                b: w[1],
-                depth: 0,
-            })
-            .collect();
+        let pieces = curve.knot_values().pieces_over((lo, t0), (hi, t1))?;
+        let root = |(a, b): (f64, f64)| Piece { a, b, depth: 0 };
+        let roots = pieces.iter().map(|p| root(p.ends())).collect();
         Some(Self {
             curve: Arc::clone(curve),
             roots,
@@ -87,22 +74,24 @@ impl<T: Decide> SplineArc<T> {
         })
     }
 
-    /// A piece's Bézier control points.
-    fn net(&self, p: &Piece) -> Vec<Point3<T>> {
+    /// A piece's Bézier control points, one at least. `None` where the
+    /// piece has no net that holds it
+    /// ([`geom_brep::pcurve_cache::projected::piece_controls`]), which
+    /// decides nothing of the piece.
+    fn net(&self, p: &Piece) -> Option<Vec<Point3<T>>> {
         let Some(window) = ParamRange::new(p.a, p.b) else {
             unreachable!("a piece's window is ordered");
         };
-        piece_controls(&self.curve, window)
-            .into_iter()
-            .map(|(c, _)| Point3::origin() + c)
-            .collect()
+        let controls = piece_controls(&self.curve, window)?;
+        let points = controls.into_iter().map(|(c, _)| Point3::origin() + c);
+        Some(points.collect())
     }
 
     /// **Whether the whole arc lies definitely short of `q` along the unit
     /// `up`**, on `row`: every piece's net, which holds the piece, decided
     /// so. A net's two ends are points of the arc, so one of them not
     /// decided short answers `false`, as does a piece still unread at the
-    /// depth or the budget, or a net with no point to read. `false` is no
+    /// depth or the budget, or one with no net. `false` is no
     /// refusal and claims nothing: the arc may run there. So which of them
     /// it was is not said.
     pub(crate) fn short_of_as<N: geom_core::decision::Names>(
@@ -117,7 +106,9 @@ impl<T: Decide> SplineArc<T> {
             all_as(row, past, Sign::Negative, band)
         };
         let walk = bisect(self.roots.iter().copied(), |p| {
-            let net = self.net(&p);
+            let Some(net) = self.net(&p) else {
+                return Step::Stop(());
+            };
             let ends_short = matches!(net[..], [first, .., last] if short(&[first, last]));
             if ends_short && short(&net) {
                 return Step::Settled;
@@ -154,10 +145,20 @@ impl<T: Decide> PiecedArc<T> for SplineArc<T> {
 
     /// The ball about the net's bounding box's centre, reaching the
     /// farthest control point, and the arc's point at the window's
-    /// middle.
+    /// middle. A piece with no net has a ball of poison, which decides
+    /// nothing.
     fn ball(&self, p: &Piece) -> PieceBall<T> {
-        let net = self.net(p);
         let m = geom::mid_param(p.a, p.b);
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+        //   place: a spline piece's middle parameter, a point the halving chose
+        let on = self.curve.eval(T::from_f64(m));
+        let Some(net) = self.net(p) else {
+            return PieceBall {
+                center: on,
+                reach: geom_core::spline::poison_from(on.x),
+                on,
+            };
+        };
         let (lo, hi) = net
             .iter()
             .fold((net[0], net[0]), |(lo, hi), &c| (lo.min(c), hi.max(c)));
@@ -165,13 +166,7 @@ impl<T: Decide> PiecedArc<T> for SplineArc<T> {
         let reach = net
             .iter()
             .fold(T::zero(), |r, c| r.max((*c - center).norm()));
-        PieceBall {
-            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
-            //   place: a spline piece's middle parameter, a point the halving chose
-            center,
-            reach,
-            on: self.curve.eval(T::from_f64(m)),
-        }
+        PieceBall { center, reach, on }
     }
 }
 
@@ -182,9 +177,9 @@ impl<T: Decide> PiecedCrossing<T> for SplineArc<T> {
     /// definitely strictly monotone with both ends' definitely signed
     /// (the module docs): same signs, no crossing; opposite, exactly
     /// one, counted when every control point lies definitely ahead of
-    /// `q` along `d`.
+    /// `q` along `d`. A piece with no net does not settle.
     fn cross(&self, p: &Piece, Ray { q, d, side }: Ray<T>, band: Band) -> Option<usize> {
-        let net = self.net(p);
+        let net = self.net(p)?;
         let offsets: Vec<T> = net.iter().map(|c| (*c - q).dot(side)).collect();
         let along = || net.iter().map(|c| (*c - q).dot(d));
         let offset = || offsets.iter().copied();
@@ -273,6 +268,31 @@ mod tests {
     fn at(t: f64) -> (f64, f64) {
         let p = wave().eval(t);
         (p.x, p.y)
+    }
+
+    /// **An arc whose net refuses is read as nothing**: no point placed off
+    /// it, no crossing counted, no height it is shown short of. A weight of
+    /// the least positive `f64` is one a curve may hold, and half of it is
+    /// zero, so no piece inside the span has a net. Red where a refused net
+    /// reads as an empty one, which misses every ray and is short of every
+    /// height.
+    #[test]
+    fn an_arc_whose_pieces_have_no_net_is_not_read() {
+        let least = f64::from_bits(1);
+        let curve = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            vec![Point3::new(0.0, 0.0, Z), Point3::new(1.0, 0.0, Z)],
+            vec![least; 2],
+        )
+        .unwrap();
+        let arc = SplineArc::new(&Arc::new(curve), (0.25, 0.75)).unwrap();
+        assert!(arc.net(&arc.roots[0]).is_none(), "the premise");
+        let band = Band::linear(Tol::witness()).unwrap();
+        let q = Point3::new(0.5, 5.0, Z);
+        assert!(arc.contact(q, ROWS, band).is_err());
+        let (d, side) = (Vec3::new(0.0, 1.0, 0.0), Vec3::new(-1.0, 0.0, 0.0));
+        assert_eq!(arc.crossings(q, d, side, band), None);
+        assert!(!arc.short_of_as(ROWS.clear(), q, d, band));
     }
 
     /// The arc of a polyline through `points`, a knot span an edge.

@@ -50,33 +50,9 @@
 //! same style rule as [`crate::Bounds`] — it is a `Real` subtrait, so
 //! the ring operations come with it).
 
+use super::derivative::Vector;
 use super::knots::{KnotVector, Span};
 use crate::real::Real;
-
-/// **The ratios of a recurrence's levels at one end**, entry `j` of level
-/// `r` for `1 ≤ r ≤ j ≤ p`: they read the knots and the end and nothing of
-/// the row, so they are formed once for every row restricted there.
-pub(super) struct LevelRatios<T> {
-    degree: usize,
-    table: Vec<T>,
-}
-
-impl<T: Copy> LevelRatios<T> {
-    /// The table of `ratio(j, r)`.
-    pub(super) fn of(degree: usize, ratio: impl Fn(usize, usize) -> T) -> Self {
-        let mut table = Vec::with_capacity(degree * (degree + 1) / 2);
-        for r in 1..=degree {
-            table.extend((r..=degree).map(|j| ratio(j, r)));
-        }
-        Self { degree, table }
-    }
-
-    /// Entry `j`'s ratio at level `r`.
-    pub(super) fn at(&self, j: usize, r: usize) -> T {
-        // Level `s` has `p + 1 − s` entries.
-        self.table[(r - 1) * (2 * self.degree + 2 - r) / 2 + j - r]
-    }
-}
 
 /// The answer an evaluator gives for the poison parameter `seed`: `seed`
 /// times NaN, which is poison in every channel `seed` carries. A bare
@@ -170,10 +146,10 @@ pub trait SpanLocate: sealed::Sealed + Real {
     /// coefficient encloses the true one. It reads the knots' `f64`
     /// vector (C6's interim), so it runs on point knots, which every
     /// carrier's are.
-    /// At every other scalar it is de Boor's recurrence over the held
-    /// knots and ends, the ratio `α` formed in the scalar and the fixed
-    /// association `x·(1 − α) + y·α` (D9), past degree 28 in the order that
-    /// costs the degree's square (`pieces::convex_row`).
+    /// At every other scalar it is the one plain body, `pieces::span_row`'s
+    /// convex steps over the held knots and ends in a fixed association
+    /// (D9), mirrored for a window nearer the span's upper knot
+    /// (`pieces::window_row`).
     ///
     /// **Every scalar refuses the same inputs**, read on the `f64`
     /// structure: a window that is not `p + 1` long, an end outside the
@@ -196,10 +172,8 @@ pub trait SpanLocate: sealed::Sealed + Real {
 
     /// [`SpanLocate::restrict_window`] of `N` channels of one curve on
     /// one span at one pair of ends, each channel its own window's
-    /// answer. The levels' ratios read the knots and the ends alone, so
-    /// they are formed once for all of the channels, and each channel's
-    /// levels at `a` once for all of its coefficients: neither moves a
-    /// bit of any answer.
+    /// answer. The steps' ratios read the knots and the ends alone, so
+    /// they are formed once for all of the channels.
     fn restrict_windows<const N: usize>(
         windows: [&[Self]; N],
         span: Span<'_>,
@@ -214,63 +188,25 @@ pub trait SpanLocate: sealed::Sealed + Real {
         // Indexing justified: `p ≤ index ≤ last_span() = len − p − 2`.
         let (lo, hi) = (knots[span.index()], knots[span.index() + 1]);
         let inside = |x: f64| lo <= x && x <= hi;
-        let poison = |window: &[Self]| {
-            let poison = window
-                .first()
-                .map_or_else(|| Self::from_f64(f64::NAN), |&c| poison_from(c));
-            vec![poison; p + 1]
+        let poison = windows.map(|window| {
+            (window.first()).map_or_else(|| Self::from_f64(f64::NAN), |&c| poison_from(c))
+        });
+        // A window of the wrong length is its own poison, `p + 1` long.
+        let entry = |c: usize, i: usize| match windows[c].get(i) {
+            Some(&x) if windows[c].len() == p + 1 => x,
+            _ => poison[c],
         };
-        if held.len() != knots.len() || !inside(ends.0) || !inside(ends.1) {
-            return windows.map(poison);
-        }
-        let first = span.first_control();
-        // The levels below cost the degree's cube. The row in its square
-        // is another order of the same convex steps, and reads the ends in
-        // order with room to their right.
-        if p > super::pieces::LEVELS_DEGREE_MAX && ends.0 <= ends.1 && ends.0 < hi {
-            return windows.map(|window| {
-                (window.len() == p + 1)
-                    .then(|| super::pieces::convex_row(window, held, first, held_ends))
-                    .flatten()
-                    .unwrap_or_else(|| poison(window))
-            });
-        }
-        let ratios = |u: Self| {
-            LevelRatios::of(p, |i, r| {
-                // `first + i + p + 1 − r ≤ index + p`, inside the vector.
-                let (lo, hi) = (held[first + i], held[first + i + p + 1 - r]);
-                (u - lo) / (hi - lo)
+        let active: Vec<Vector<Self, N>> = (0..=p)
+            .map(|i| Vector(core::array::from_fn(|c| entry(c, i))))
+            .collect();
+        let row = (held.len() == knots.len() && inside(ends.0) && inside(ends.1))
+            .then(|| {
+                let first = span.first_control();
+                super::pieces::window_row(&active, held, first, (lo, hi), ends, held_ends)
             })
-        };
-        let (at_a, at_b) = (ratios(held_ends.0), ratios(held_ends.1));
-        let level = |d: &mut [Self], r: usize, ratios: &LevelRatios<Self>| {
-            for i in (r..=p).rev() {
-                let alpha = ratios.at(i, r);
-                d[i] = d[i - 1] * (Self::one() - alpha) + d[i] * alpha;
-            }
-        };
-        windows.map(|window| {
-            if window.len() != p + 1 {
-                return poison(window);
-            }
-            // Coefficient `k` is the `a` levels up to `p − k`, then `b`'s.
-            let mut from_a = window.to_vec();
-            let mut d = Vec::with_capacity(p + 1);
-            let mut row = vec![from_a[p]; p + 1];
-            for k in (0..=p).rev() {
-                let done = p - k;
-                if done > 0 {
-                    level(&mut from_a, done, &at_a);
-                }
-                d.clear();
-                d.extend_from_slice(&from_a);
-                for r in done + 1..=p {
-                    level(&mut d, r, &at_b);
-                }
-                row[k] = d[p];
-            }
-            row
-        })
+            .flatten()
+            .unwrap_or_else(|| vec![Vector(poison); p + 1]);
+        core::array::from_fn(|c| row.iter().map(|x| x.0[c]).collect())
     }
 
     /// The one `f64` this value locates by, or `None` when it is no

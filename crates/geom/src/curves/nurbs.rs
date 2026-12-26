@@ -2699,6 +2699,11 @@ impl NurbsCurve3<Interval> {
     /// `None` for a range with no extent or past the domain, a
     /// restriction the blossom door refuses, an uncertified weight, and a
     /// piece `origin` names no point for.
+    ///
+    /// It takes the window's pieces from their one loop
+    /// ([`geom_core::spline::Knots::pieces_over`]) and restricts them
+    /// itself: each is read about its own origin, and beside its
+    /// derivative's row, which only `Interval` has.
     #[allow(clippy::type_complexity)]
     fn restricted(
         &self,
@@ -2706,44 +2711,30 @@ impl NurbsCurve3<Interval> {
         hi: f64,
         origin: &dyn Fn(f64, f64) -> Option<Point3<f64>>,
     ) -> Option<Vec<(Vec<[Interval; 4]>, Vec<[Interval; 4]>)>> {
-        use geom_core::Bounds as _;
-        let (start, end) = self.domain();
-        if !(lo < hi && start <= lo && hi <= end) {
+        if lo >= hi {
             return None;
         }
-        let (s0, s1) = self.knot_values().locate(Interval::from_bounds(lo, hi))?;
-        let (first, last) = (s0.span().index(), s1.span().index());
-        let at = |x: f64| Interval::from_bounds(x, x);
+        let at = |x: f64| (x, Interval::from_bounds(x, x));
         let mut out = Vec::new();
-        for index in first..=last {
-            let Some(win) = self.span(index) else {
-                continue;
-            };
-            let values = self.knot_values().values();
-            // The knot ends only clip: the restriction re-admits `a` and
-            // `b` to the span's own knots (`blossom`'s `admit`) and
-            // refuses one outside it.
-            let a = lo.max(values.get(index)?.ends()?.lo());
-            let b = hi.min(values.get(index + 1)?.ends()?.hi());
-            if a.total_cmp(&b).is_ge() {
-                continue;
-            }
-            let p = win.degree();
+        for piece in self.knot_values().pieces_over(at(lo), at(hi))? {
+            let span = piece.span();
+            let p = span.degree();
+            let (a, b) = piece.ends();
             let origin = origin(a, b)?;
             let homogeneous = |k: usize| {
-                let i = win.first_control() + k;
+                let i = span.first_control() + k;
                 net::homogeneous_about(self.weights()[i], self.control()[i], origin)
             };
             let mut net = vec![[Interval::zero(); 4]; p + 1];
             let mut slope = vec![[Interval::zero(); 4]; p.max(1)];
             for c in 0..4 {
                 let row: Vec<Interval> = (0..=p).map(|k| homogeneous(k)[c]).collect();
-                let row = win.span().with_window(&row)?;
-                let restricted = row.restrict((at(a), at(b))).ok()?;
+                let row = span.with_window(&row)?;
+                let restricted = row.restrict(piece.held_ends()).ok()?;
                 for (slot, x) in net.iter_mut().zip(restricted) {
                     slot[c] = x;
                 }
-                let derived = row.restrict_derivative((at(a), at(b))).ok()?;
+                let derived = row.restrict_derivative(piece.held_ends()).ok()?;
                 for (slot, x) in slope.iter_mut().zip(derived) {
                     slot[c] = x;
                 }

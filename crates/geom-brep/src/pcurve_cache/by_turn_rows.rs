@@ -199,6 +199,7 @@ fn by_turn(carrier: &Curve3<f64>, surface: &Surface<f64>) -> Vec<usize> {
                     &net,
                     geom_core::spline::ParamRange::new(w[0], w[1]).unwrap(),
                 )
+                .unwrap()
             })
         })
         .collect()
@@ -490,7 +491,8 @@ fn a_parts_controls_are_the_nets_restricted_to_it() {
         breaks.sort_by(f64::total_cmp);
         assert_eq!(breaks.len(), 11, "six spans, four cuts");
         for (j, w) in breaks.windows(2).enumerate() {
-            let want = projected::piece_controls(&net, ParamRange::new(w[0], w[1]).unwrap());
+            let want =
+                projected::piece_controls(&net, ParamRange::new(w[0], w[1]).unwrap()).unwrap();
             let got = rows.controls(j);
             assert_eq!(got.len(), want.len(), "part {j}");
             for ((g, gw), (c, cw)) in got.iter().zip(&want) {
