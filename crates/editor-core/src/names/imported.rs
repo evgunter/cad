@@ -40,7 +40,8 @@ name_part! {
     /// the solid by its record and by what places it, and the cell by the
     /// entities of the file that state it. An entity number alone would be
     /// one name for two cells, where two files share a number or one file
-    /// places a solid twice.
+    /// places a solid twice. The solid and what places it are
+    /// [`step_import::SolidCopy`]'s fields.
     pub struct ImportedCell {
         /// Which file.
         pub file: FileId,
@@ -51,16 +52,15 @@ name_part! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub relationship: Option<u64>,
         /// The relationships that place each assembly the component stands
-        /// in, in `step_import`'s order
-        /// ([`step_import::PlacedInstance::within`]).
+        /// in, the nearest first.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pub within: Vec<u64>,
         /// What the cell is of that solid's record.
-        pub of: CellOrigin,
+        pub of: ImportedOrigin,
     }
 
     /// A cell by its kind.
-    pub enum CellOrigin {
+    pub enum ImportedOrigin {
         /// A face.
         Face(FaceOrigin),
         /// An edge.
@@ -88,7 +88,7 @@ name_part! {
             /// The knot lines on the piece's boundary, and the side of each
             /// it lies on.
             borders: BTreeSet<(KnotLine, KnotSide)>,
-            /// The face's own edges, or pieces of them, on its boundary.
+            /// The face's own edges, or runs of them, on its boundary.
             keeps: BTreeSet<EdgeSource>,
         },
     }
@@ -236,7 +236,7 @@ impl ImportedCell {
         under: &step::PlacedInstance,
         origin: &step::FaceOrigin,
     ) -> Self {
-        Self::of(file, under, CellOrigin::Face(origin.into()))
+        Self::of(file, under, ImportedOrigin::Face(origin.into()))
     }
 
     /// The edge `origin`, as [`Self::face`].
@@ -245,7 +245,7 @@ impl ImportedCell {
         under: &step::PlacedInstance,
         origin: &step::EdgeOrigin,
     ) -> Self {
-        Self::of(file, under, CellOrigin::Edge(origin.into()))
+        Self::of(file, under, ImportedOrigin::Edge(origin.into()))
     }
 
     /// The vertex `origin`, as [`Self::face`].
@@ -254,15 +254,20 @@ impl ImportedCell {
         under: &step::PlacedInstance,
         origin: &step::VertexOrigin,
     ) -> Self {
-        Self::of(file, under, CellOrigin::Vertex(origin.into()))
+        Self::of(file, under, ImportedOrigin::Vertex(origin.into()))
     }
 
-    fn of(file: FileId, under: &step::PlacedInstance, of: CellOrigin) -> Self {
+    fn of(file: FileId, under: &step::PlacedInstance, of: ImportedOrigin) -> Self {
+        let step::SolidCopy {
+            solid,
+            relationship,
+            within,
+        } = under.copy();
         Self {
             file,
-            solid: under.solid,
-            relationship: under.relationship,
-            within: under.within.iter().map(|held| held.relationship).collect(),
+            solid,
+            relationship,
+            within,
             of,
         }
     }
@@ -410,15 +415,15 @@ impl From<&step::SingularPoint> for SingularPoint {
 impl fmt::Display for ImportedCell {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.of {
-            CellOrigin::Face(FaceOrigin::Of(face)) => write!(f, "{face}"),
-            CellOrigin::Face(FaceOrigin::Merged(faces)) => {
+            ImportedOrigin::Face(FaceOrigin::Of(face)) => write!(f, "{face}"),
+            ImportedOrigin::Face(FaceOrigin::Merged(faces)) => {
                 write!(f, "the merged face of {}", List(faces))
             }
-            CellOrigin::Edge(EdgeOrigin::Of(edge)) => write!(f, "{edge}"),
-            CellOrigin::Edge(EdgeOrigin::Joined(edges)) => {
+            ImportedOrigin::Edge(EdgeOrigin::Of(edge)) => write!(f, "{edge}"),
+            ImportedOrigin::Edge(EdgeOrigin::Joined(edges)) => {
                 write!(f, "the joined edge of {}", List(edges))
             }
-            CellOrigin::Vertex(vertex) => write!(f, "{vertex}"),
+            ImportedOrigin::Vertex(vertex) => write!(f, "{vertex}"),
         }
     }
 }

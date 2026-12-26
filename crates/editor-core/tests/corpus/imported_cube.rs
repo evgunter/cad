@@ -10,7 +10,9 @@
 
 use super::{CorpusDoc, PlacePart, Recorder};
 use crate::fixture::len;
-use editor_core::names::imported::{CellOrigin, EdgeOrigin, EdgeSource, ImportedCell, WholeEdge};
+use editor_core::names::imported::{
+    EdgeOrigin, EdgeSource, ImportedCell, ImportedOrigin, WholeEdge,
+};
 use editor_core::{
     DocEdit, EntityKind, ImportFile, ImportUncertainty, Node, Operand, RoleSeg, SlotId, StableName,
 };
@@ -43,7 +45,7 @@ pub fn document() -> CorpusDoc {
             solid: SOLID,
             relationship: None,
             within: Vec::new(),
-            of: CellOrigin::Edge(EdgeOrigin::Of(EdgeSource::Whole(WholeEdge::Stated(EDGE)))),
+            of: ImportedOrigin::Edge(EdgeOrigin::Of(EdgeSource::Whole(WholeEdge::Stated(EDGE)))),
         }))],
     };
     let chamfer = r.insert(Node::Chamfer {

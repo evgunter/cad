@@ -2241,6 +2241,8 @@ impl RoleSeg {
     /// - [`RoleSeg::Fragment`] is relied on to tell a divided thing from a
     ///   whole one
     ///   (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
+    /// - [`RoleSeg::Imported`] is the whole of an imported cell's name, a
+    ///   piece of a divided face or edge with it.
     ///
     /// Exhaustive, so that a new variant answers here.
     pub(crate) fn is_piece(&self) -> bool {
@@ -2301,7 +2303,8 @@ impl RoleSeg {
             | Self::Member { .. }
             | Self::HostFoot { .. }
             | Self::ConventionalVertex(..)
-            | Self::Copy(..) => false,
+            | Self::Copy(..)
+            | Self::Imported(..) => false,
         }
     }
 }

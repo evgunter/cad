@@ -259,6 +259,7 @@ pub(crate) enum OpGroup {
     Fillet,
     Repetition,
     Shell,
+    Import,
 }
 
 impl OpGroup {

@@ -1894,7 +1894,7 @@ pub(super) mod tests {
                     solid: 12,
                     relationship: Some(3),
                     within: vec![4],
-                    of: crate::names::imported::CellOrigin::Edge(
+                    of: crate::names::imported::ImportedOrigin::Edge(
                         crate::names::imported::EdgeOrigin::Of(
                             crate::names::imported::EdgeSource::Whole(
                                 crate::names::imported::WholeEdge::Stated(5),

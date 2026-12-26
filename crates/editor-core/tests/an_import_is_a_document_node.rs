@@ -10,7 +10,7 @@
 
 use crate::fixture::{self, len};
 use editor_core::appearance::{Attr, Rgba8};
-use editor_core::names::imported::{CellOrigin, FaceOrigin, FaceSource, ImportedCell};
+use editor_core::names::imported::{FaceOrigin, FaceSource, ImportedCell, ImportedOrigin};
 use editor_core::names::{EntityKey, EntityRef};
 use editor_core::{
     AuthoredNode, DocEdit, EditError, EntityKind, EvalOptions, Evaluation, FileId, FileIdBreak,
@@ -83,7 +83,9 @@ fn said_cell(name: &StableName) -> &ImportedCell {
 fn face(ev: &Evaluation<f64>, node: RecipeNodeId, entity: u64) -> StableName {
     names(ev, node, EntityKind::Face)
         .into_iter()
-        .find(|n| said_cell(n).of == CellOrigin::Face(FaceOrigin::Of(FaceSource::Stated(entity))))
+        .find(|n| {
+            said_cell(n).of == ImportedOrigin::Face(FaceOrigin::Of(FaceSource::Stated(entity)))
+        })
         .unwrap_or_else(|| panic!("#{entity} is a face of the file"))
 }
 
@@ -149,7 +151,7 @@ fn an_imported_body_is_named_by_its_file_and_read_like_any_other() {
     let mut stated: Vec<u64> = faces
         .iter()
         .map(|n| match &said_cell(n).of {
-            CellOrigin::Face(FaceOrigin::Of(FaceSource::Stated(entity))) => *entity,
+            ImportedOrigin::Face(FaceOrigin::Of(FaceSource::Stated(entity))) => *entity,
             other => panic!("a cube's face is one the file states, got {other:?}"),
         })
         .collect();
