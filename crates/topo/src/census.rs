@@ -29299,7 +29299,7 @@ mod curved_edge_edge {
             };
             let one_way = runs_up(a) == runs_up(b);
             let apart = super::run_sheets::apart_at(&body, piece(a), piece(b), one_way);
-            assert!(!apart, "the sheets that meet at {low} are read apart");
+            assert_eq!(apart, Ok(false), "the sheets that meet at {low}");
         }
     }
 

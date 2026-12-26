@@ -98,9 +98,9 @@ pub(super) fn apart_at(
     (a, ta): (EdgeKey, (f64, f64)),
     (b, tb): (EdgeKey, (f64, f64)),
     one_way: bool,
-) -> bool {
-    let [ea, eb] = [a, b].map(|e| Edge::of(body, e).unwrap());
-    ea.over(ta).sheets_apart(&eb.over(tb), one_way)
+) -> Result<bool, TouchUnread> {
+    let (ea, eb) = (Edge::of(body, a)?, Edge::of(body, b)?);
+    Ok(ea.over(ta).sheets_apart(&eb.over(tb), one_way))
 }
 
 /// [`keep_apart`]'s half.
