@@ -2750,6 +2750,7 @@ pub fn remap_name(
 /// # Errors
 ///
 /// The first id the maps lack of a level the source spells.
+#[allow(clippy::too_many_arguments)] // a map for each kind of id, and where it is read
 pub(crate) fn remap_name_keeping<P: crate::program::ProfilePayload>(
     name: &StableName,
     map: &NodeMap,

@@ -4436,7 +4436,7 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
                 "drawn_profile",
                 "extrude",
                 "fillet", "grid",
-                "hollow_tube", "instantiate_part", "intersect",
+                "hollow_tube", "import_step", "instantiate_part", "intersect",
                 "linear_pattern", "loft", "measure", "mirror", "path", "place",
                 "polygon", "profile", "revolve", "shell", "space",
                 "split", "subtract", "sweep", "tube", "union",

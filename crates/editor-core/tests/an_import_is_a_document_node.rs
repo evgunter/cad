@@ -184,7 +184,7 @@ fn faces_of(ev: &Evaluation<f64>, node: RecipeNodeId) -> usize {
 fn an_imported_body_is_named_by_its_file_and_read_like_any_other() {
     let (doc, node, shell, top) = opened_cube();
     let ev = eval(&doc);
-    let value = ev.usable(node).ok().expect("the import evaluates");
+    let value = ev.usable(node).expect("the import evaluates");
 
     let faces = names(&ev, node, EntityKind::Face);
     let mut stated: Vec<u64> = faces
@@ -378,10 +378,10 @@ fn a_replaced_file_keeps_no_name_and_reports_what_it_strands() {
         for m in &applied.maintenance {
             match m {
                 Maintenance::StrandedSelection { name, took: t, .. } => {
-                    took.push(("selection", name.name().clone(), t.clone()));
+                    took.push(("selection", name.name().clone(), *t));
                 }
                 Maintenance::StrandedAppearance { name, took: t, .. } => {
-                    took.push(("paint", name.name().clone(), t.clone()));
+                    took.push(("paint", name.name().clone(), *t));
                 }
                 other => panic!("nothing else is reported, got {other:?}"),
             }
