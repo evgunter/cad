@@ -83,6 +83,7 @@ pub mod scalar;
 pub mod skinned;
 pub mod snowman;
 pub mod soapdish;
+mod svg;
 pub mod teapot;
 #[cfg(feature = "budget")]
 mod tessbudget;
