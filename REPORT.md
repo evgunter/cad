@@ -1,0 +1,110 @@
+# Review of PR 11527 at 0e1eb527dd4 (merge base b5f270cd568)
+
+**Verdict: NOT-MERGEABLE-AS-IS.** I found no wrong body. But the plainest case the PR is for, a round hole bored straight into a wall, is refused at small angles, up to 2 degrees with the pivot at the hole's own height. 2 degrees is the viewer's default. A lone pocket whose rim slides past its own width is refused too. Both refusals say something false, and both fail at both scalars.
+
+Probes: `crates/sweep/tests/review_draft_curved_probes.rs`, binary `review_dc`, on `newverbs/review-draft-curved-probes`. All ran at opt-level 1.
+
+## Findings
+
+**MAJOR 1. A small draft of a holed wall is refused, where a larger one is served. DEMONSTRATED** (`review_plain_f64`, `review_plain_interval`, `review_small_f64`).
+`topo/src/replace_face.rs`: `moved_region` (6125), `inside_its_reading` (6444).
+Block 4 x 3 x 2, level bore square to the wall at height 1. Refused / first served angle (steps 0.25, 0.5, 1, 1.5, 2, 2.5, 3 degrees):
+
+| bore radius | pivot at the axis | 0.3 above | 1.0 above |
+|---|---|---|---|
+| 0.25 | to 2 / 2.5 | to 0.5 / 1 | to 0.25 / 0.5 |
+| 0.5 | to 2 / 2.5 | to 1 / 1.5 | to 0.5 / 1 |
+
+- The same at f64 at 1e-9 and 1e-6, and at Interval at 1e-9. Bosses do the same.
+- Cause, by trace: the old circle's cover is tight and the new ellipse's is about 7% loose (radius 0.15 reads 0.1606). The ball grows by twice the slide only, so a small slide leaves the new edge's cover outside it. `region_widths` widens only for an in-band section, not for this refusal.
+- The refusal says the edge "moves farther than its curve was looked for". It moved less. It then advises drafting before the hole is made.
+- It also breaks the other lever: a refusal that says "use an angle nearer to zero" can lead into this one (fuzz seed 2, case 120).
+- Rate in my fuzz at f64: 84 refusals beside 1345 served.
+- The author's rows miss it: their pivots and angles all give a large enough slide.
+
+**MAJOR 2. A rim that slides past its own width is built with one half reversed, and the sound draft is refused. DEMONSTRATED** (`review_lone_f64`, `review_lone_interval`, `review_crossing_f64`).
+`topo/src/offset_derive.rs:940` `running_with` (unchanged code, newly reached this way).
+- One blind pocket alone in the wall: 48 of 162 drafts refused at f64 (1e-9 and 1.37e-12), 47 at Interval. Example: lean 0.6, radius 0.06, 8 degrees, pivot 1 below.
+- Cause: the new half-ellipse takes its sense where it passes nearest the old half's middle. Once the rim has slid past its own half-width, that point is on the other half, so both halves cover one half. The trace shows 41 pairs of a rim's two halves meeting on the wall.
+- The refusals say "face 4v1 runs into face 10v1" (its own pocket) or `SweptPast`. Neither is true.
+- A hole bored straight in does it as well: radius 0.06, height 1, -14 degrees is refused at f64 and served at Interval. By arithmetic it starts near `h tan(a) sin(a) > r`, so a small hole far from the pivot meets it at ordinary angles.
+- No wrong body came of it: `curved_edges_stand_apart` or the finishing gate always caught it.
+
+**MINOR 3. `not_finished` names a wall that is not at fault. DEMONSTRATED** (fuzz seed 2 case 401 at 1e-6; Interval seed 5 case 79). `draft.rs:1080`: with two drafted walls on one ball, the pole refusal names the first drafted wall found round the ball. That wall alone is served; the other alone refuses.
+
+**MINOR 4. A wall's rim that crosses a ball's seam is reported as two walls running into each other. DEMONSTRATED** (seed 2 cases 37, 177). The edges that meet are the rim and the sphere's own meridian, on the sphere. The text says "face 5v1 runs into face 4v1", two walls that only share their corner edge. The limit is real; the sentence is false.
+
+**MINOR 5. Tangent neighbours are recognised only at tangency. DEMONSTRATED** (`review_near_a_fillet`, 1e-9). A round off tangent by 1e-9 or less says `NeighbourTangent`. From 1e-7 to 1e-5 it says the wall "no longer crosses" the round, at 2, -2 and 0.01 degrees alike, from a graze of sine 7e-8 to 7e-6. "Nearer to zero" does not help.
+
+**MINOR 6. Two documents still say what was true before. By inspection.** `docs/GUIDE.md:1645` ("The walls are planes among planes. A curved wall, or a curved neighbour, refuses") and `crates/pncad-py/pncad.pyi:2724` ("a curved wall or neighbour").
+
+**MINOR 7. Three new decisions have no row that can fail. DEMONSTRATED.** See claim 9.
+
+**MINOR 8. `faces_stand_apart` refuses some sound drafts, and names no drafted wall. DEMONSTRATED** (seed 2 case 187 at 1e-6; four such refusals in the f64 fuzz at 1e-6 and 1.37e-12: conical holes, a channel, an edge hole). In case 187 it cannot certify the undrafted face 2v1 against the cone it already met, and offers "no way through yet". Without the pair reading the same draft is served, and agrees with the formula.
+
+**NOTES**
+- A hole in an upright edge is refused as `SweptPast` or `Corner` when the corner edge passes the cylinder's seam line. True of the edges, though the solid is sound. The page does not say so. DEMONSTRATED.
+- At Interval some moved poses refuse as `Undecided` or `Restate` (6 `Restate` in 140 cases), mostly at scale 30. Not triaged.
+- The *Not yet* table leaves out torus and spline neighbours at Interval, which the PR body states. By inspection.
+- `work/demos/the-heatsink-tapers-its-fins-with-a-draft.md:19` cites `NeighbourNotPlanar`, which is gone. By inspection.
+
+## Claims
+
+1. **No wrong body: held** in what I ran. 1345 served drafts at f64 (1e-9 twice, 1e-6, 1.37e-12) and 82 at Interval (1e-9) agree with a CSG formula at sampled points. The checks for surviving keys, panics and an untouched input raised nothing. I checked volumes only through the author's rows.
+2. **Bad rims never accepted: held.** Within 1e-8 degrees of three thresholds at both scalars, over an apex, with two walls on a bore, and with pockets that cross ahead of the wall. All past the threshold were refused.
+3. **No false refusal: broken.** MAJOR 1, MAJOR 2, MINOR 8. `not_finished` names the wrong wall (MINOR 3); I did not see it hide a defect. In `faces_stand_apart`, plane against curved gives the false refusals; curved against curved gave none.
+4. **Closed-form roots: held.** 6000 poses, 23,990 roots asked at Interval, 0 wrong, at each ε. 10,504 were read as the whole line, which is safe.
+5. **`moved_region`: the reason given is wrong, the outcome held.** A larger ball makes `inside_its_reading` accept more, not less. But in the shell, offset, mitre and join rows all 606 plane readings gave the same slide as before, and undoing the change failed none of the 661 that pass. The dumbbell and mitre rows I judged by reading: not loosened, though the mitre row at 1e-6 takes any `ShellError::Face`.
+6. **Planes alone: held**, by reading and by `draft_plane_walls` and `draft_fuzz`. Not compared bit for bit with main.
+7. **Refusals true and useful: broken.** MAJOR 1 and 2, MINOR 3, 4 and 5.
+8. **Documents: broken** (MINOR 6). The viewer read right; I did not run it.
+9. **Tests can fail: partly.** Rows that caught each mutant:
+
+| mutant | caught by |
+|---|---|
+| wrong root, circle / conic; no closed form | 2 / 3; 3 Interval rows |
+| old slide reading; pole arm; passes arm | 1; 1; 1 |
+| `sections` / `held` skip the forward reading | 2 / 1 |
+| no curved face pairs at all | 1 |
+| tangent neighbours not read | 1 |
+| **no `curved_edges_stand_apart`** | **none** |
+| **no curved-against-curved pairs** | **none** |
+| **no "rest of the turn" reading in `keeps_forward`** | **none** |
+
+The last two changed no verdict in 420 fuzz cases either. Without the first, the gate still refuses, in worse words.
+
+**The sliver test** fails at Interval and passes at f64 on **both main and the head**, at 1e-9, 1e-12, 1.37e-12 and 1e-6, with the same margins, while its fixture is built. It is not this PR's.
+
+## Scores
+
+- **Structure 3/5.** The offset steps are reused well; the refusal naming and one edge reading are second copies.
+- **Test quality 3/5.** Good closed forms, but no small angle, no small rim, and three decisions untested.
+- **Honesty of docs 3/5.** The limits are stated with care; two live documents and several refusals are false.
+
+## Style (questions exercised: Q1 to Q7)
+
+*Matter most:*
+- **Q1, sure.** `draft.rs:2347` `curved_edges_stand_apart` is nearly `replace_face.rs:6482` `moved_edges_apart`: the same loop, dedup set, `apart` and `meet_off_joints` calls, and the same "undecided waits" rule. Two homes for one rule will drift.
+- **Q1/Q7, sure.** The pair in a refusal is chosen by `named` (1447), `named_at_a_contact` (1467), `pair_at` (1970), `named_at` (1983), `passed_at` (2128), `wall_beside` (1086) and `passed_by` (2498), each with its own fallback. MINOR 3 and 4 both come from here.
+- **Q5, sure.** `draft.rs:2023` turns `OffItsReading` into "it moves farther than its curve was looked for". The check compares a loose cover with a guessed ball, and does not measure how far anything moved.
+
+*Others:*
+- **Q1, likely.** `keeps_forward` (1940) and `runs_forward` (2108) repeat `corners_in_order` (`replace_face.rs:6198`).
+- **Q7, likely.** `NeighbourLimit::Method(&'static str)` flattens several typed causes into prose, so no caller can match on them.
+- **Q2, likely.** The comment on `moved_region` calls the radius a hit-rate heuristic. The PR now relies on it for a rotation, where it misses often.
+- **Q3, sure.** The `keeps_forward` "rest of the turn" loop looks like a case that cannot arise; nothing shows otherwise.
+- **Q4, sure.** The stale sentences of MINOR 6 cite the premise that this PR removed.
+- **Q6, unsure.** The curved-pair reading is disclosed as the least sure part, with no row to hold it.
+- **Q7, unsure.** `draft.rs` is about 2650 lines, and its header carries the proof as a list.
+
+**Class:** one reading is taken from a nearby guess (a ball, a nearest point) that suited small parallel moves, and a turned wall breaks the guess. Other steps shared with the offset may hold the same assumption.
+
+## What I ran, and did not
+
+- **Ran:** the above; the draft rows under 13 mutants at 1e-9 (`ring_shaped` and `draft_fuzz` under the three uncaught ones only).
+- **Two spiric-cut rows failed** in my opt-1 build of `sweep`'s `all`. By reading they use no draft or offset. I did not compare them with main.
+- **Interval at 1.37e-12:** the fuzz stopped in my own fixture's placement, so only the closed roots ran there.
+- **Not run:** `a_spline_walled_hole_...` (read only), the viewer, Python, the document rows, clippy and the full gate. The PR is a draft, so CI has not run its jobs.
+- `replace_face.rs` and `offset_derive.rs` were read in the changed and shared parts, not in full.
+- My branch fails `every_suite_file_is_aggregated`, because its probe file is not in `all.rs`. That is my doing.
+- I did not learn which model wrote the code.
