@@ -632,7 +632,11 @@ fn strut_and_chord<T: Scalar>() -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
         he2: out.he_minus,
     };
     let chord = body.mef_chord(site, tol()).unwrap();
-    (body, vec![seed.vertex, out.vertex], vec![out.edge, chord.edge])
+    (
+        body,
+        vec![seed.vertex, out.vertex],
+        vec![out.edge, chord.edge],
+    )
 }
 
 /// The half-edges of `l`, in order.
