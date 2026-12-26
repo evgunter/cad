@@ -11,7 +11,7 @@
 
 use geom_core::k_stats::{
     Answered, AttemptEnd, Bracket, CandidateRead, Ended, MarkItem, Recorded, Unanswered, ask,
-    read_in_turn_with,
+    decide as decide_k, read_in_turn_with,
 };
 use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 use geom_core::test_support::members::Draw;
@@ -66,6 +66,9 @@ enum Node {
     Turn(Vec<Node>),
     /// A place read and set aside where it is undecided, for what comes next.
     Else(Place, Box<Node>),
+    /// A search that meets a reading that is no number where the place is within
+    /// `thr`, and goes past it to what comes next.
+    Poisoned(Place, f64, Box<Node>),
 }
 
 /// What a scalar needs beside `Decide`: a place, and whether a limit stands.
@@ -213,6 +216,14 @@ fn read<T: Lane>(p: T, node: &Node) -> Read {
             Rung::InBand(_) | Rung::Blocked(_) | Rung::Passes => read(p, next),
             answered => answered,
         },
+        Node::Poisoned(near, thr, next) => {
+            if p.near(*near, *thr) {
+                let none = Margin::of(T::from_f64(f64::NAN));
+                let read = decide_k(StandIn::Reading, none, band());
+                assert!(read.is_err(), "{read:?}");
+            }
+            read(p, next)
+        }
     }
 }
 
@@ -331,7 +342,7 @@ fn place(d: &mut Draw) -> Place {
 }
 
 fn node(d: &mut Draw, depth: usize) -> Node {
-    node_of(d, depth, &[0, 0, 0, 0, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    node_of(d, depth, &KINDS)
 }
 
 fn node_of(d: &mut Draw, depth: usize, kinds: &[usize]) -> Node {
@@ -352,6 +363,11 @@ fn node_of(d: &mut Draw, depth: usize, kinds: &[usize]) -> Node {
         8 if depth > 0 => Node::Else(place(d), Box::new(node(d, depth - 1))),
         10 => Node::Silent(kind, place(d), d.pick(&[1.0, 10.0])),
         9 if depth > 0 => Node::Turn(inside(d)),
+        11 => {
+            let next = d.pick(&[0, 0, 1, 3]);
+            let next = Box::new(node_of(d, 0, &[next]));
+            Node::Poisoned(place(d), d.pick(&[1.0, 10.0]), next)
+        }
         _ => Node::At(place(d)),
     }
 }
@@ -381,10 +397,20 @@ struct Count {
     /// Answered with nothing left open, whatever the witness's record, and a
     /// member answers otherwise or refuses.
     wrong: usize,
+    /// The box is left open and its witness answers, by what the driver makes
+    /// of it ([`Verdict`], in its order).
+    parted: [usize; 3],
     shown: Vec<String>,
 }
 
+/// Every kind of rung but the poisoned one, a plain reading the likeliest.
+const KINDS: [usize; 15] = [0, 0, 0, 0, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
 fn fuzz(seed: u64, n: usize, depth: usize, rows: &[usize]) -> Count {
+    fuzz_of(seed, n, depth, rows, &KINDS)
+}
+
+fn fuzz_of(seed: u64, n: usize, depth: usize, rows: &[usize], kinds: &[usize]) -> Count {
     let mut d = Draw(seed);
     let mut count = Count::default();
     for _ in 0..n {
@@ -392,7 +418,7 @@ fn fuzz(seed: u64, n: usize, depth: usize, rows: &[usize]) -> Count {
         let ladders: Vec<Vec<Node>> = (0..how_many)
             .map(|_| {
                 let rungs = d.pick(&[2, 3, 4]);
-                (0..rungs).map(|_| node(&mut d, depth)).collect()
+                (0..rungs).map(|_| node_of(&mut d, depth, kinds)).collect()
             })
             .collect();
         let half = d.pick(&[0.1, 0.6, 3.0, 10.0]);
@@ -403,6 +429,9 @@ fn fuzz(seed: u64, n: usize, depth: usize, rows: &[usize]) -> Count {
             Verdict::Certified => count.certified += 1,
             Verdict::Split => count.split += 1,
             Verdict::Refused => count.refused += 1,
+        }
+        if leaf.0 == Said::Refused && witness.0 != Said::Refused {
+            count.parted[verdict as usize] += 1;
         }
         let open = !leaf.1.escalations.is_empty()
             || leaf.0 == Said::Refused
@@ -434,8 +463,9 @@ fn fuzz(seed: u64, n: usize, depth: usize, rows: &[usize]) -> Count {
 
 fn show(what: &str, c: &Count) {
     eprintln!(
-        "{what}: certified {} split {} refused {} | falsely {} ({} with other ladders open) wrong {}",
-        c.certified, c.split, c.refused, c.falsely, c.crossed, c.wrong
+        "{what}: certified {} split {} refused {} | falsely {} ({} with other ladders open) wrong {} | \
+         open beside a witness that answers {:?}",
+        c.certified, c.split, c.refused, c.falsely, c.crossed, c.wrong, c.parted
     );
     for s in &c.shown {
         eprintln!("  {s}");
@@ -449,6 +479,20 @@ fn flat() {
     show("flat", &c);
     assert_eq!(c.falsely, 0);
     assert!(c.certified > 1_000, "{c:?}");
+}
+
+/// **A rung whose search met a reading that is no number**, and went past it,
+/// certifies no box falsely. At a point the rungs that decide answer past it and
+/// over a box they do not, so a box is left open beside a witness that answers,
+/// and is split.
+#[test]
+fn poisoned() {
+    let c = fuzz_of(5, 8_000, 0, &[1], &[0, 0, 0, 1, 2, 4, 11, 11, 11]);
+    show("poisoned", &c);
+    assert_eq!((c.falsely, c.wrong), (0, 0));
+    let [certified, refused, split] = c.parted;
+    assert_eq!((certified, refused), (0, 0), "{c:?}");
+    assert!(split > 1_000, "{c:?}");
 }
 
 /// The same of ladders whose rungs read ladders and questions. The first two
