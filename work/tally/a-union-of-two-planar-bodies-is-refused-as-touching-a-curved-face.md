@@ -43,6 +43,14 @@ At z 0.25 to 0.75 they build. The same scenes scaled to 1, 10, 30, 100 and
 
 ## Closed
 
+**Two changes close this.** Main took the row's scene before this PR landed: at
+0d9b6117f it builds with main's own reach, and a plain block, two halves of the box
+and a disc of 400 m do too, though they refused at 23036757e. Not bisected; the work
+that reads an edge of a glued face on its partner's plane by the record landed in
+between. The reach below was the cause as measured, and it still refused what no
+record answers for: two frusta of one cone 880 m tall, and a ring 700 m in radius
+cut flush with its equator. Those build now.
+
 An edge that lies in the other body's cap is read against that cap's plane,
 from the point the plane stores, by `within_reach`
 (`crates/geom-brep/src/curve_face/pose.rs`). It refused a lever past 1 km, as

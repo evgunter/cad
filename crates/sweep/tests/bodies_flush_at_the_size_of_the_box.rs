@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Tol};
-use sweep::test_support::{brick, disc_of_arcs, finished, prism_at, turn_about};
+use sweep::test_support::{brick, disc_of_arcs, finished, prism_at, revolved_about_y, turn_about};
 use topo::{AtRestBody, BooleanError, BooleanResult};
 
 /// Asserts that `got` built one valid solid of volume `want`, to `1e-12` of
@@ -142,4 +142,66 @@ fn a_large_disc_flush_in_a_plate_is_cut_from_it() {
         topo::subtract(&plate, &disc, tol),
         4.0 * e * e - core::f64::consts::PI * r * r,
     );
+}
+
+/// The body `profile` (a corner and its side's bulge) sweeps in a full turn
+/// about the y axis.
+fn turned(profile: &[(f64, f64, f64)]) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let corners = profile.iter().map(|&(x, y, b)| (Point2::new(x, y), b));
+    let body = revolved_about_y(corners.collect(), sweep::Revolution::Full, tol);
+    finished("a turned body", body, tol)
+}
+
+/// **Two frusta of one cone, 880 m tall, unite at the circle they share**: the
+/// circle is read on the other's cone from the apex, 1.2 km off.
+///
+/// Red, `GermEdgeCarrierUnsupported`, at a reach of the box's half width.
+#[test]
+fn two_large_frusta_of_one_cone_unite() {
+    let radius = |y: f64| 0.2 * (y + 1200.0);
+    let frustum = |foot: f64, top: f64| {
+        turned(&[
+            (10.0, foot, 0.0),
+            (radius(foot), foot, 0.0),
+            (radius(top), top, 0.0),
+            (10.0, top, 0.0),
+        ])
+    };
+    let (foot, top) = (radius(-880.0), radius(880.0));
+    let cone = 1760.0 / 3.0 * (foot * foot + foot * top + top * top);
+    assert_unites(
+        "the frusta",
+        &frustum(-880.0, 0.0),
+        &frustum(0.0, 880.0),
+        core::f64::consts::PI * (cone - 100.0 * 1760.0),
+    );
+}
+
+/// **A ring 700 m in radius is halved by a slab flush with its equator**, its
+/// widest and narrowest circles in the slab's cap.
+///
+/// Red, `CurvedPierceUnsupported`, at a reach of the box's half width.
+#[test]
+fn a_large_ring_flush_with_a_slab_at_its_equator_is_halved() {
+    let tol = Tol::witness();
+    let ring = turned(&[(600.0, 0.0, 1.0), (800.0, 0.0, 1.0)]);
+    let side = (-900.0, 900.0);
+    let slab = finished(
+        "the slab",
+        brick::<f64>(side, (-150.0, 0.0), side, tol),
+        tol,
+    );
+    let half = core::f64::consts::PI.powi(2) * 700.0 * 100.0 * 100.0;
+    for (tag, got, want) in [
+        ("ring ∩ slab", topo::intersect(&ring, &slab, tol), half),
+        ("ring ∖ slab", topo::subtract(&ring, &slab, tol), half),
+        (
+            "ring ∪ slab",
+            topo::union(&ring, &slab, tol),
+            half + 1800.0 * 150.0 * 1800.0,
+        ),
+    ] {
+        assert_built(tag, got, want);
+    }
 }
