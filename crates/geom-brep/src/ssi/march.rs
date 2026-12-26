@@ -3193,7 +3193,8 @@ pub(crate) mod tests {
     /// **A touch has no place to reach.** Two surfaces that come within a
     /// thousandth of ε of each other and do not meet: the residual falls
     /// inside the target, no correction is short, and the settle ends where
-    /// the residual stops falling, kept.
+    /// the residual stops falling, kept. Red under
+    /// `settle-targets-its-residual` (it stops at its target).
     #[test]
     fn a_settle_at_a_touch_ends_where_its_residual_stops_falling() {
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();
