@@ -1101,14 +1101,28 @@ fn r1_moving_one_coordinate_of_a_named_point_lands() {
     assert_eq!(bore(&steps), (at, 0.004));
     // Both coordinates moved: the step leaves the point.
     let mut both = steps.clone();
-    set(&mut both, (1, 0), circle([0.003, -0.001], 0.004), Notation::CANONICAL);
+    set(
+        &mut both,
+        (1, 0),
+        circle([0.003, -0.001], 0.004),
+        Notation::CANONICAL,
+    );
     let out = session.perform(edit_of(&session, profile, lowered(&both)));
     eprintln!("both moved: {:?} reads {:?}", out.refusal, reads(&session));
     session.perform(SessionOp::Undo);
     assert_eq!(reads(&session), [Some(c); 2]);
     // x alone.
-    set(&mut steps, (1, 0), circle([0.003, -0.002], 0.004), Notation::CANONICAL);
+    set(
+        &mut steps,
+        (1, 0),
+        circle([0.003, -0.002], 0.004),
+        Notation::CANONICAL,
+    );
     let out = session.perform(edit_of(&session, profile, lowered(&steps)));
     eprintln!("x moved: {:?}", out.refusal);
-    assert!(out.refusal.is_none(), "x alone moved is refused: {:?}", out.refusal);
+    assert!(
+        out.refusal.is_none(),
+        "x alone moved is refused: {:?}",
+        out.refusal
+    );
 }
