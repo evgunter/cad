@@ -71,6 +71,7 @@ fn pulled(doc: ProfileDoc, lp: LoopProgram<Formula>) -> (ProfileDoc, RecipeNodeI
         Node::Extrude {
             profile: profile.into(),
             distance: var("h"),
+            slide: straight(),
         },
     )
 }

@@ -74,10 +74,7 @@ pub fn disc_drum(r: f64, h: f64) -> Body<f64> {
         .expect("the two-arc disc is a valid profile");
     sweep::extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the disc extrudes")
@@ -240,17 +237,10 @@ pub fn d_section(r: f64, h: f64) -> Body<f64> {
     let profile = Profile::new(SketchPlane::xy(), vec![d])
         .validate(tol)
         .expect("the half disc validates");
-    sweep::extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .expect("the half disc extrudes")
-    .body
-    .into_body()
+    sweep::extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol)
+        .expect("the half disc extrudes")
+        .body
+        .into_body()
 }
 
 /// **The dome sector**: [`sweep::test_support::dome`]'s bored zone

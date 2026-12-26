@@ -44,6 +44,7 @@ fn sound(body: &topo::Body<f64>, what: &str) {
 fn extruded(lp: ProfileLoop<f64>, what: &str) {
     let pull = Extrusion::Distance {
         depth: 1.0,
+        slide: Vec2::new(0.0, 0.0),
         side: ExtrudeSide::Along,
     };
     let built = sweep::extrude(&validated(lp), pull, Tol::witness())
@@ -75,6 +76,7 @@ fn past_the_circle_only_the_unbuilt_wall_refuses() {
     for step in [-20.0, -3.0, -0.51, 0.51, 3.0, 20.0] {
         let pull = Extrusion::Distance {
             depth: 1.0,
+            slide: Vec2::new(0.0, 0.0),
             side: ExtrudeSide::Along,
         };
         let got = sweep::extrude(&validated(whole(0.0, step)), pull, Tol::witness());
@@ -91,8 +93,14 @@ fn past_the_circle_only_the_unbuilt_wall_refuses() {
 fn a_round_whole_ellipse_lofts() {
     let places = [0.0, 1.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
     let sections = [vec![whole(0.0, 0.4)], vec![whole(0.0, 0.0)]];
-    let lofted = sweep::loft_body(&sections, &places, 1, Tol::witness())
-        .unwrap_or_else(|e| panic!("the loft: {e}"));
+    let lofted = sweep::loft_body(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .unwrap_or_else(|e| panic!("the loft: {e}"));
     sound(&lofted.body, "the loft");
 }
 

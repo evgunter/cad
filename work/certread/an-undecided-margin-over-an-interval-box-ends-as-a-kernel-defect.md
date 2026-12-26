@@ -65,3 +65,18 @@ defect; report it". The cause is SHELF's
 `transform-rigid-recertifies-images-enclosed-apart`, not a defect.
 
 Moved from `work/issues/` to `work/scalar/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+## Evidence (2026-12-25, from LEVER's shallow-legs fork)
+
+An ordinary drawing meets it with no parameter box at all. A traverse of
+twenty 5 m legs, each by bearing and length, closed by a run at 1:5000 to a
+written height, builds at `f64`. At `Interval` its extrude refuses: "the
+end-endpoint residual at sample 8 escalated: enclosure [0, 1.137e-9] … There
+is no way through: this is a kernel defect; report it". Twenty 25 m legs at
+1:5000 (4.8e-9), and forty turns of 45° followed by a leg at 1:2, do the same.
+The width is the outline's own, from the steps before the wall, and no
+contradiction in storage. Run on a scratch build of PR 11210's first head;
+the generator is `lever-1225/shallow-legs/round-2-B-gen.py` on
+`analysis/design-fork/lever-1225`.
+
+Signed: (LEVER orchestrator)

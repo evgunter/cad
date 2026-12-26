@@ -1,0 +1,70 @@
+window 1400 930
+settle
+click "Add"
+settle
+click "New profile"
+settle
+click "Add rectangle loop"
+settle
+click "Extrude*"
+settle
+click "Combine"
+settle
+click "Pattern tool*"
+settle
+click "Commit pattern"
+settle
+click "Zoom to fit"
+settle
+click "Fit"
+click "Move Place 1*"
+settle
+click "Zoom to fit"
+settle
+click "Combine"
+settle
+click "Boolean tool*"
+settle
+click "subtract*"
+settle
+clickat 380 465
+settle
+clickat 545 505
+settle
+clickat 1174 424
+settle
+click "Commit boolean"
+settle
+click "Place 1"
+settle
+click "Combine"
+settle
+click "Pattern tool*"
+settle
+click "Commit pattern"
+settle
+click "Zoom to fit"
+settle
+picture 01-the-press.png
+click "count of k2 = *"
+settle
+key A ctrl
+type "6"
+key Enter
+settle
+clickat 400 800
+settle
+click "Zoom to fit"
+settle
+picture 02-six-copies.png
+click "count of k2 = *"
+settle
+key A ctrl
+type "1"
+key Enter
+settle
+clickat 400 800
+settle
+click "Zoom to fit"
+settle
+picture 03-one-copy.png

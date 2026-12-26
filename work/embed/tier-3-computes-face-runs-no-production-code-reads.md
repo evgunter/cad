@@ -2,10 +2,12 @@
 id: tier-3-computes-face-runs-no-production-code-reads
 kind: issue
 title: Tier 3 computes and keeps every face's edge runs and fan vertex runs, which no production code reads
-status: open
+status: closed
 opened: 2026-12-15
 priority: P4
 cost: E
+closed: 2026-12-24
+branch: embed/tier3-store-goes
 ---
 
 

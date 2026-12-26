@@ -278,8 +278,9 @@ impl Short {
     )]
     #[must_use]
     pub fn of(refused: ReplayError<f64>, steps: &[Step<f64>], tol: Tol) -> Self {
-        let (drawable, _aside) =
-            geom_core::k_stats::detached(|| drawable_prefix(steps, refused.raised_at(), tol));
+        let drawable =
+            geom_core::k_stats::sealed(|| drawable_prefix(steps, refused.raised_at(), tol))
+                .dropped_under("F83");
         // Each prefix is drawn as whichever it is, and what stops it is
         // said of what the chain was read as.
         let read = refused.vocabulary();
@@ -343,10 +344,7 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
     let (last, before) = prefix.split_last()?;
     let mut last = *last;
     let target = match &mut last {
-        Step::LineTo(target)
-        | Step::ContinueTo(target)
-        | Step::EllipseTo { target, .. }
-        | Step::TangentArcTo(target) => target,
+        Step::LineTo(target) | Step::EllipseTo { target, .. } => target,
         Step::ArcTo(spec)
         | Step::FilletArc { spec, .. }
         | Step::ArcFilletArc { spec2: spec, .. } => spec.target_mut()?,

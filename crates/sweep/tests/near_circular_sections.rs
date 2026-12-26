@@ -140,12 +140,10 @@ fn off_surface(p: Point3<f64>, s: &Surface<f64>) -> f64 {
             let (origin, axis) = (frame.origin(), frame.axis());
             (about(p, origin, axis).1 - Dd::of(radius.get())).hi().abs()
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             let (h, rho) = about(p, apex, axis);
-            let (sin, cos) = half_angle.sin_cos();
+            let (sin, cos) = slope.sin_cos();
             (rho * Dd::of(cos) - h * Dd::of(sin)).hi().abs()
         }
         _ => unreachable!("a cylinder or a cone"),
@@ -341,7 +339,7 @@ fn moved(map: &Affine3<f64>, s: &Surface<f64>) -> Surface<f64> {
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
         } => {
             let (apex, axis, u_ref) = (
                 carrier_frame.origin(),
@@ -350,7 +348,7 @@ fn moved(map: &Affine3<f64>, s: &Surface<f64>) -> Surface<f64> {
             );
             Surface::Cone {
                 frame: geom::Frame::new(p(apex), v(axis), v(u_ref)),
-                half_angle,
+                slope,
             }
         }
         _ => unreachable!("a plane, a cylinder or a cone"),
@@ -628,7 +626,7 @@ fn frustum(scale: f64) -> Frustum {
                 Vec3::new(0.0, -1.0, 0.0),
                 Vec3::unit_x(),
             ),
-            half_angle: geom::HalfAngle::fixture(alpha),
+            slope: geom::ConeSlope::fixture(0.5_f64),
         },
         r0,
         r1,

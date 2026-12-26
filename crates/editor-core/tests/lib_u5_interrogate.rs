@@ -58,7 +58,8 @@ use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EntityKind, EvalOptions, InterrogateError, Node, Operand, OperandSlot, ProfileDoc,
     RecipeNodeId, RoleSeg, StableName, VarKind, all_edges, all_faces, all_vertices, denotation,
-    edge_carrier_kind, edge_frame, entity_pose, face_carrier_kind, face_frame, vertex_position,
+    edge_carrier_kind, edge_facing, edge_frame, entity_pose, entity_pose_beside, face_carrier_kind,
+    face_frame, vertex_position,
 };
 use geom_core::Tol;
 
@@ -102,8 +103,37 @@ fn box_doc() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
+}
+
+/// How far a copy that stands turned is, about `x`, and then `y`.
+const TURNED: [f64; 2] = [0.3, -0.7];
+
+/// `doc` with a copy of `drawn`'s body, turned `by` about `x` and then `y`,
+/// and moved.
+fn turned_copy(doc: ProfileDoc, drawn: RecipeNodeId, by: [f64; 2]) -> (ProfileDoc, RecipeNodeId) {
+    let turn = |axis, by| {
+        (
+            editor_core::Coord::Spin(Some(axis)),
+            editor_core::test_support::ang(by),
+        )
+    };
+    let turned = editor_core::Placed::unmated(vec![
+        turn(editor_core::TargetAxis::X, by[0]),
+        turn(editor_core::TargetAxis::Y, by[1]),
+        (
+            editor_core::Coord::slide(editor_core::TargetAxis::Z),
+            len(2.0),
+        ),
+    ]);
+    let place = Node::place(
+        editor_core::BodyRead::plain(Operand::output(drawn, 0)),
+        Operand::Var(editor_core::VarId::WORLD),
+        turned.bundle(),
+    );
+    fixture::insert(doc, place)
 }
 
 /// **`edge_frame` answers, and a straight edge answers honestly.**
@@ -364,6 +394,230 @@ fn entity_pose_is_the_pose_a_definition_reads() {
     assert!(answer(block, &corner, VarKind::Direction).is_none());
 }
 
+/// **`entity_pose_beside` answers with the pose the definition reading the
+/// two evaluates to**, for each face of a box beside each of its edges, its
+/// corners and its other faces, and refuses where that definition does.
+///
+/// Read on the box as drawn and on a copy that stands turned.
+///
+/// Red if the door reads the pair by a rule of its own: a flag's line run
+/// the other way or its side taken off the wrong half-edge, a cut's other
+/// side kept, a pivot's normal facing into the solid, a pose left in the
+/// body's coordinates, a refusal in other words.
+#[test]
+fn entity_pose_beside_is_the_pose_a_definition_of_two_reads() {
+    let (doc, drawn) = box_doc();
+    let tol = Tol::witness();
+    let (doc, copy) = turned_copy(doc, drawn, TURNED);
+    let mut other = None;
+    for block in [drawn, copy] {
+        let named = eval(&doc);
+        let face = all_faces(&named, block)[0].clone();
+        let beside = [
+            (all_edges(&named, block), VarKind::Flag),
+            (all_faces(&named, block), VarKind::Flag),
+            (all_vertices(&named, block), VarKind::Pivot),
+        ];
+        let of = |name: &StableName| Operand::select(Operand::output(block, 0), vec![name.clone()]);
+        let plane = |name: &StableName| {
+            RoleRead::plain(Operand::Pose(Box::new(PoseDef::Plane { face: of(name) })))
+        };
+        let (mut read, mut refused) = (0, 0);
+        for (names, kind) in beside {
+            for name in names {
+                let gives = entity_pose_beside(
+                    &named,
+                    [(block.into(), &face), (block.into(), &name)],
+                    kind,
+                    tol,
+                )
+                .expect("both names read");
+                let (def, role) = match name.kind {
+                    EntityKind::Edge => (
+                        PoseDef::Flag {
+                            face: of(&face),
+                            edge: of(&name),
+                        },
+                        PoseRole::Plane,
+                    ),
+                    EntityKind::Face => (
+                        PoseDef::Cut {
+                            pose: plane(&face),
+                            by: plane(&name),
+                        },
+                        PoseRole::Plane,
+                    ),
+                    _ => (
+                        PoseDef::PivotAt {
+                            face: of(&face),
+                            vertex: of(&name),
+                        },
+                        PoseRole::Axis,
+                    ),
+                };
+                // Bound where an operation reads it: a split's plane, or the
+                // axis of the frame one is read off.
+                let pose = RoleRead::through(Operand::Pose(Box::new(def)), role);
+                let tool = if role == PoseRole::Plane {
+                    pose
+                } else {
+                    let other = all_vertices(&named, block)
+                        .into_iter()
+                        .map(|at| (vertex_position(&named, block, &at).expect("a corner"), at))
+                        .max_by(|(a, _), (b, _)| {
+                            let here = vertex_position(&named, block, &name).expect("a corner");
+                            (*a - here).norm().total_cmp(&(*b - here).norm())
+                        })
+                        .expect("eight corners")
+                        .1;
+                    let through = PoseDef::Through {
+                        axis: pose,
+                        point: RoleRead::plain(fixture::point_of(of(&other))),
+                    };
+                    RoleRead::through(Operand::Pose(Box::new(through)), PoseRole::Xy)
+                };
+                let target = Operand::output(block, 0).into();
+                let (with, _) = fixture::insert(doc.clone(), Node::Split { target, tool });
+                let ev = eval(&with);
+                let var = with
+                    .vars()
+                    .iter()
+                    .find(|(_, held)| held.kind() == kind)
+                    .map(|(&id, _)| id)
+                    .expect("the pose is bound");
+                let slot = OperandSlot::Tool;
+                let want =
+                    editor_core::eval::bound_pose(&with, &ev, slot, RoleRead::plain(var), tol);
+                match (gives, want) {
+                    (Ok(got), Ok(want)) => {
+                        assert_eq!(format!("{got:?}"), format!("{:?}", Some(want)), "{name:?}");
+                        read += 1;
+                    }
+                    (Err(got), Err(want)) => {
+                        assert_eq!(got.to_string(), want.to_string(), "{name:?}");
+                        refused += 1;
+                    }
+                    (got, want) => panic!("{name:?}: {got:?}, and the definition {want:?}"),
+                }
+            }
+        }
+        // A face has four edges, four faces across them and four corners; the
+        // rest are not of it, or do not cross it.
+        assert_eq!((read, refused), (12, 14));
+        let none = entity_pose_beside(
+            &named,
+            [(block.into(), &face), (block.into(), &face)],
+            VarKind::Pivot,
+            tol,
+        );
+        assert!(
+            matches!(none, Ok(Ok(None))),
+            "two faces are no pivot: {none:?}"
+        );
+        // An edge of one copy bounds no face of the body's other: the two share
+        // their cells, and stand apart.
+        if let Some((node, face)) = other.replace((block, face)) {
+            let edge = all_edges(&named, block)[0].clone();
+            let apart = entity_pose_beside(
+                &named,
+                [(node.into(), &face), (block.into(), &edge)],
+                VarKind::Flag,
+                tol,
+            )
+            .expect("both names read");
+            let said = apart.expect_err("two bodies").to_string();
+            assert!(said.contains("does not bound the face"), "{said}");
+        }
+        let edge = all_edges(&named, block)[0].clone();
+        assert!(
+            matches!(edge_facing(&named, block, &edge), Ok(None)),
+            "a box's edge bounds two flat faces, and says neither's way"
+        );
+    }
+}
+
+/// **`entity_pose_beside` reads the second face into the first's space**: a
+/// face of one copy of a box cut by each face of another, each turned its
+/// own way, is what the definition reading the two evaluates to.
+///
+/// Red if the second face is read where its own body is drawn.
+#[test]
+fn entity_pose_beside_reads_a_face_of_another_copy_where_it_stands() {
+    let (doc, drawn) = box_doc();
+    let tol = Tol::witness();
+    let (doc, first) = turned_copy(doc, drawn, [0.2, 0.4]);
+    let (doc, copy) = turned_copy(doc, drawn, TURNED);
+    let named = eval(&doc);
+    let face = all_faces(&named, first)[0].clone();
+    let plane = |node, name: &StableName| {
+        let face = Operand::select(Operand::output(node, 0), vec![name.clone()]);
+        RoleRead::plain(Operand::Pose(Box::new(PoseDef::Plane { face })))
+    };
+    let names = all_faces(&named, copy);
+    assert_eq!(names.len(), 6);
+    for name in names {
+        let got = entity_pose_beside(
+            &named,
+            [(first.into(), &face), (copy.into(), &name)],
+            VarKind::Flag,
+            tol,
+        )
+        .expect("both names read")
+        .expect("the turned faces cross it");
+        let cut = PoseDef::Cut {
+            pose: plane(first, &face),
+            by: plane(copy, &name),
+        };
+        let tool = RoleRead::through(Operand::Pose(Box::new(cut)), PoseRole::Plane);
+        let target = Operand::output(first, 0).into();
+        let (with, _) = fixture::insert(doc.clone(), Node::Split { target, tool });
+        let var = with
+            .vars()
+            .iter()
+            .find(|(_, held)| held.kind() == VarKind::Flag)
+            .map(|(&id, _)| id)
+            .expect("the pose is bound");
+        let read = RoleRead::plain(var);
+        let want = editor_core::eval::bound_pose(&with, &eval(&with), OperandSlot::Tool, read, tol)
+            .expect("the definition evaluates");
+        assert_eq!(format!("{got:?}"), format!("{:?}", Some(want)), "{name:?}");
+    }
+}
+
+/// **`edge_facing` answers where the edge's part stands**: each rim of a
+/// cylinder on a copy that stands turned, its flat face's normal carried by
+/// the turn as the rim's own axis is.
+///
+/// Red if the normal is left as the body is drawn.
+#[test]
+fn edge_facing_turns_with_the_part_the_edge_is_on() {
+    let tol = Tol::witness();
+    let (doc, [drawn, _]) = editor_core::test_support::clipped_cylinder(tol);
+    let (doc, copy) = turned_copy(doc, drawn, TURNED);
+    let named = eval(&doc);
+    let mut rims = 0;
+    for name in all_edges(&named, drawn) {
+        let read = |node: RecipeNodeId| {
+            let normal = edge_facing(&named, node, &name).expect("the edge reads")?;
+            let axis = edge_frame(&named, node, &name).expect("a rim").axis;
+            Some((normal, axis))
+        };
+        let Some((normal, axis)) = read(drawn) else {
+            continue;
+        };
+        rims += 1;
+        // A cylinder drawn along `z`, turned about `x` and then `y`.
+        let ((sx, cx), (sy, cy)) = (TURNED[0].sin_cos(), TURNED[1].sin_cos());
+        let up = geom_core::Vec3::new(sy * cx, -sx, cy * cx);
+        let (stands, stands_axis) = read(copy).expect("the copy's rim bounds the same face");
+        for (drawn, stands) in [(normal, stands), (axis, stands_axis)] {
+            assert!(drawn.z.abs() > 0.999, "{drawn:?}");
+            assert!((stands - up * drawn.z).norm() < 1e-9, "{stands:?}, {up:?}");
+        }
+    }
+    assert!(rims >= 2, "a rim at each end: {rims}");
+}
+
 /// The symmetric U cutter's N2 tie, evaluated once: the subtract node,
 /// the tied FACE name with its candidate count, and a unique FACE name
 /// of the same node to compare it against.
@@ -397,6 +651,7 @@ fn u_cutter_tie(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: u_profile.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, cutter) = fixture::slid(doc, target, cutter, [0.0, 0.0, 1.0]);
@@ -518,6 +773,7 @@ fn box_with_a_failed_and_a_poisoned_node() -> (ProfileDoc, RecipeNodeId, RecipeN
         Node::Extrude {
             profile: square.into(),
             distance: len(0.0),
+            slide: editor_core::straight(),
         },
     );
     // The good box joins the failed extrude's space, as an operator's

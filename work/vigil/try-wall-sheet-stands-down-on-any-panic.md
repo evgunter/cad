@@ -53,4 +53,20 @@ at the default ε, so the silent branch is not the only evidence).
 Deciding that the stand-down is right as it stands is also an answer —
 but then say what makes these two rows' greens mean anything.
 
+## 2026-12-25: a second stand-down on the same premise reads the arm's own answer
+
+`crates/topo/tests/mate5_cyl_eps_rung.rs` stands down through
+`fixture_minted_outside_inventory`, which is `true` on any
+`ChartRegionError::NonPlanarTrim` from `glued_pair_overlap`, the call
+under test. So `a_far_peg_levers_its_tilt_from_its_own_origins` and the
+peg arm of `one_axis_tilt_two_levers_two_answers` pass, printing one
+line, if `glued_pair_overlap` answers `NonPlanarTrim` for these pairs
+for any reason, a defect in the trim's extraction included. Their tilt
+is `40·K·ε`, 4e-7 rad at the default ε and K, and the helper's doc calls
+the mint reliable below about 1e-7 rad and "a lottery above", so whether
+the peg claims are exercised even at the default ε is a question to
+measure. It was not run here. The choice above covers these two: ask the
+fixture whether its trims are inventory images before the call, or
+assert that the fixture mints at the default ε.
+
 Moved from TINT to CIW on 2026-11-20, by `git mv`, when TINT merged into CIW: TINT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.

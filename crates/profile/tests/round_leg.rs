@@ -121,7 +121,7 @@ fn half_and_slot(step: f64) -> [ClosedLoop<f64>; 2] {
         .ellipse_to(end(p(0.0, 0.0), 1.0), tol())
         .and_then(|t| t.tangent().line(5.0, tol()))
         .and_then(|t| t.tangent().ellipse_to(end(p(0.0, 5.0), -1.0), tol()))
-        .and_then(|t| t.continue_to(Start.arrives_tangent(), tol()))
+        .and_then(|t| t.tangent().line_to(Start.arrives_tangent(), tol()))
         .unwrap_or_else(|e| panic!("slot at {step}: {e}"));
     [half, slot]
 }
@@ -283,7 +283,7 @@ fn a_turn_beside_an_arc_is_read_where_their_carriers_touch() {
             assert_eq!(round(gap, rho), want, "gap {gap}, radius {rho}");
         }
         // The leg's own circle, carried on: one carrier, and no touch.
-        assert!(round(gap.min(0.1).max(-0.1), 1.0));
+        assert!(round(gap.clamp(-0.1, 0.1), 1.0));
     }
 }
 
@@ -934,7 +934,14 @@ fn a_paths_joints_keep_the_ellipse_as_a_loops_do() {
             .toward(1.0, 0.0, tol())
             .and_then(|t| t.line(1.0, tol()))
             .and_then(|t| t.tangent().ellipse_to(leg, tol()))
-            .and_then(|t| t.tangent().tangent_arc_to(next.landing(leg.p), tol()))
+            .and_then(|t| {
+                t.tangent().arc_to(
+                    profile::End {
+                        p: next.landing(leg.p),
+                    },
+                    tol(),
+                )
+            })
             .and_then(|t| t.end(tol()))
             .unwrap_or_else(|e| panic!("onto {gap}, {rho}: {e}"));
         is_round(&path)

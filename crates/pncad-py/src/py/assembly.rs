@@ -26,7 +26,7 @@ use pncad::document as d;
 use pncad::tolerance::Tol;
 
 use super::doc::{Doc, NodeId, Var, name_text};
-use super::value::{Body, Evaluation};
+use super::value::{Body, Evaluation, ReachedCap};
 
 /// **What a row's `__str__` speaks its nodes from**: the evaluated
 /// document for this document's own rows and for the first instance of
@@ -270,7 +270,9 @@ impl AtRestEvidence {
     /// check of its own structure or geometry), `inside_arrival` (a
     /// touch or overlap inside one arrival nothing backs),
     /// `not_gathered` (a `⊔` the product does not read whose operands
-    /// did not gather) or `carried` (a part's own, with its route).
+    /// did not gather), `cap_reached` (a node of a part refused at a cap,
+    /// so what the part would report off it is not known) or `carried` (a
+    /// part's own, with its route).
     #[getter]
     fn variant(&self) -> &'static str {
         self.payload().variant
@@ -279,10 +281,20 @@ impl AtRestEvidence {
     /// The inner refusal's word: the validator's finding on `no_lane`,
     /// `malformed` and `inside_arrival` (`ValidationError`'s
     /// vocabulary), the gather's refusal on `not_gathered`
-    /// (`ProductError`'s); `None` on `carried`.
+    /// (`ProductError`'s); `None` on `cap_reached` and `carried`.
     #[getter]
     fn inner_variant(&self) -> Option<&'static str> {
         self.payload().inner_variant
+    }
+
+    /// The cap that was reached, on `cap_reached` alone: what
+    /// `EvaluationError.capped` is for the node in the part's own run.
+    #[getter]
+    fn capped(&self) -> Option<ReachedCap> {
+        match &self.0 {
+            d::AtRestEvidence::CapReached { capped, .. } => Some(ReachedCap(*capped)),
+            _ => None,
+        }
     }
 
     /// The part's own finding and its route, on `carried` alone.
@@ -325,6 +337,7 @@ pub(crate) struct CarriedInterference {
     finding: InterferenceFinding,
     route: d::Route,
     pin: d::ContentPin,
+    read: d::VarId,
 }
 
 impl CarriedInterference {
@@ -333,12 +346,21 @@ impl CarriedInterference {
             finding: InterferenceFinding::carried(py, &row.finding)?,
             route: row.route.clone(),
             pin: row.pin,
+            read: row.read,
         })
     }
 }
 
 #[pymethods]
 impl CarriedInterference {
+    /// The body of `of` whose census found it, by its read there: a
+    /// `⊔`'s output, in whatever space it is, or what the product slot
+    /// reads. A variable of `of`, not of this document.
+    #[getter]
+    fn census(&self) -> Var {
+        Var(self.read, None)
+    }
+
     /// The part's own finding, its copies variables of `of`.
     #[getter]
     fn finding(&self) -> InterferenceFinding {
@@ -378,7 +400,7 @@ impl CarriedInterference {
     }
 }
 
-/// What a document BELOW this one's census could not look at, with the
+/// What a document BELOW this one could not look at, with the
 /// route this document reached it by: `AtRestEvidence.carried`, loud
 /// and never refusing.
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
@@ -387,6 +409,15 @@ pub(crate) struct CarriedAtRestFinding(d::CarriedAtRestFinding, SpokenFrom);
 
 #[pymethods]
 impl CarriedAtRestFinding {
+    /// The body of `of` whose census found it, by its read there: a
+    /// `⊔`'s output, in whatever space it is, or what the product slot
+    /// reads; on `cap_reached`, the refused node's output. A variable of
+    /// `of`, not of this document.
+    #[getter]
+    fn census(&self) -> Var {
+        Var(self.0.read, None)
+    }
+
     /// The part's own evidence, said as the part holds its nodes.
     #[getter]
     fn finding(&self) -> AtRestEvidence {
@@ -420,8 +451,8 @@ impl CarriedAtRestFinding {
         route_fields(py, &self.0.route).1
     }
 
-    /// The row in the library's own words: which document, and what its
-    /// census could not look at.
+    /// The row in the library's own words: which document, and what it
+    /// could not look at.
     fn __str__(&self) -> String {
         self.1.say(&self.0)
     }

@@ -302,13 +302,13 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
             "rounded prism",
             0x63b0_d24f_0aa0_cc65,
             0xcbf2_9ce4_8422_2325,
-            0x5622_b1f2_7998_884f,
+            0xc1ea_cca1_5b31_d748,
         ),
         (
             "washer",
             0xb6e4_755f_6214_36e5,
             0xcbf2_9ce4_8422_2325,
-            0x9b3a_beca_ae05_c58c,
+            0x8833_d747_1ab5_36ec,
         ),
         (
             "ball",
@@ -332,12 +332,16 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
             "ball less a slab turned 0.3",
             0x0a7b_6810_980f_bf27,
             0xcbf2_9ce4_8422_2325,
-            0x3dfa_edbe_9086_00fc,
+            0x0c3b_cec1_9c20_b7be,
         ),
         (
             "pipe cut on a tilt",
             0xb6e4_755f_6214_36e5,
             0xcbf2_9ce4_8422_2325,
+            // PR 10790's value (every frame a rotation). PR 10738 re-pinned it
+            // on its branch before PR 10790 joined it; on main its root's ulp
+            // no longer moves the bytes: PR 10738's parent and its merge both
+            // read this.
             0x4a31_2b95_2160_7ee9,
         ),
         (
@@ -433,7 +437,7 @@ fn an_obliquely_placed_washer_meshes_to_its_pinned_bytes() {
     );
     assert_eq!(
         mesh_digest(&body, 5e-2),
-        0x6873_b7ab_ee2e_1c12,
+        0x30d0_a4a4_94c8_b022,
         "the pinned bytes"
     );
 }
