@@ -450,6 +450,7 @@ pub fn boundary_material_sign_holding<T: Decide>(
             sphere_loop_side(
                 center,
                 radius.get(),
+                SphereMetre::OWN,
                 crate::uniform_curvature_arm(surface),
                 axis,
                 loops,
@@ -473,11 +474,11 @@ pub fn boundary_material_sign_holding<T: Decide>(
                 band,
             )
         }
-        // As `curved_face_loops`: no closed form for a spline or for an
-        // offset description over one.
         Surface::Spheroid { frame, radii } => spheroid::Stretch::of(frame, radii)
             .face(loops, held, band)?
             .side(band),
+        // As `curved_face_loops`: no closed form for a spline or for an
+        // offset description over one.
         Surface::Nurbs(_) | Surface::Approx(_) => Err(PropsError::Unimplemented),
     }
 }
@@ -660,6 +661,7 @@ pub fn iso_rectangle_sides<T: Decide>(
             let b = sphere_boundary(
                 center,
                 radius.get(),
+                SphereMetre::OWN,
                 crate::uniform_curvature_arm(surface),
                 axis,
                 outer,
@@ -684,11 +686,11 @@ pub fn iso_rectangle_sides<T: Decide>(
             torus_rims_at_extremes(&p, center, axis, major_radius, minor_radius, tube_arm, band)?;
             Ok(p.sides)
         }
-        // As `curved_face`: no rim inventory for a spline or for an
-        // offset description over one.
         Surface::Spheroid { frame, radii } => spheroid::Stretch::of(frame, radii)
             .carried(&[outer], &[], band)?
             .iso_sides(band),
+        // As `curved_face`: no rim inventory for a spline or for an
+        // offset description over one.
         Surface::Nurbs(_) | Surface::Approx(_) => Err(PropsError::Unimplemented),
     }
 }
@@ -1307,7 +1309,7 @@ fn sphere_one_chart_branch<T: Decide>(
                 Ok(Sign::Positive) => {
                     return Err(PropsError::NotOneChartBranch {
                         edge: i,
-                        what: "a sphere meridian arc whose stored span contains a \
+                        what: "a meridian arc of a sphere or a spheroid whose stored span contains a \
                                pole, the chart singularity: the azimuth this edge \
                                holds constant jumps by π there",
                     });
@@ -2739,13 +2741,13 @@ fn curved_face_read<T: Decide>(
                 about,
             )
         }
+        Surface::Spheroid { frame, radii } => spheroid::Stretch::of(frame, radii)
+            .face(loops, held, band)?
+            .measure(loops, sense, band),
         // The volume/area inventory is closed-form per analytic kind;
         // a spline has no entry and neither does an offset description
         // over one. `Approx` refuses here rather than answer as its
         // fitted kind would.
-        Surface::Spheroid { frame, radii } => spheroid::Stretch::of(frame, radii)
-            .face(loops, held, band)?
-            .measure(loops, sense, band),
         Surface::Nurbs(_) | Surface::Approx(_) => Err(PropsError::Unimplemented),
     }
 }
@@ -4918,7 +4920,10 @@ fn sphere_face<T: Decide>(
     sense: crate::FaceSense,
     band: Band,
 ) -> Result<FaceContribution<T>, PropsError> {
-    let region = sphere_region(center, radius, arm, axis, loops, held, offset, sense, band)?;
+    let own = SphereMetre::OWN;
+    let region = sphere_region(
+        center, radius, own, arm, axis, loops, held, offset, sense, band,
+    )?;
     let position = region.anchor.from(Point3::origin()).dot(region.vector_area);
     Ok(FaceContribution {
         flux: position + region.shape_term,
@@ -4950,6 +4955,7 @@ struct SphereRegion<T: Real> {
 fn sphere_region<T: Decide>(
     center: Point3<T>,
     radius: T,
+    metre: SphereMetre<T>,
     arm: Lever<T>,
     axis: Vec3<T>,
     loops: &[&[LoopEdge<T>]],
@@ -4961,7 +4967,7 @@ fn sphere_region<T: Decide>(
     let empty = PropsError::SphereLoop {
         what: "sphere face with an empty boundary",
     };
-    let gauss = sphere_loops(center, radius, loops, band)?;
+    let gauss = sphere_loops(center, radius, metre, loops, band)?;
     let Some((outer, rings)) = gauss.split_first() else {
         return Err(empty);
     };
@@ -5661,16 +5667,36 @@ impl<T: Real> SphereArc<T> {
     }
 }
 
+/// **What a length on a sphere is where the face stands**: itself, on a
+/// face of the sphere's own; or, on one carried there by a stretch
+/// ([`spheroid`]), at least this many times itself. A premise that asks a
+/// length to be nothing reads it here, so it asks no more of a carried face
+/// than the face's own metres do.
+#[derive(Clone, Copy)]
+struct SphereMetre<T>(Option<T>);
+
+impl<T: Real> SphereMetre<T> {
+    const OWN: Self = Self(None);
+
+    fn read(self, length: T) -> Margin<T> {
+        Margin::of(match self.0 {
+            None => length,
+            Some(least) => length * least,
+        })
+    }
+}
+
 /// [`sphere_loop`] over every loop of a face.
 fn sphere_loops<T: Decide>(
     center: Point3<T>,
     radius: T,
+    metre: SphereMetre<T>,
     loops: &[&[LoopEdge<T>]],
     band: Band,
 ) -> Result<Vec<SphereLoop<T>>, PropsError> {
     loops
         .iter()
-        .map(|edges| sphere_loop(center, radius, edges, band))
+        .map(|edges| sphere_loop(center, radius, metre, edges, band))
         .collect()
 }
 
@@ -5708,10 +5734,11 @@ fn sphere_loops<T: Decide>(
 fn sphere_loop<T: Decide>(
     center: Point3<T>,
     radius: T,
+    metre: SphereMetre<T>,
     edges: &[LoopEdge<T>],
     band: Band,
 ) -> Result<SphereLoop<T>, PropsError> {
-    let lp = sphere_loop_uncusped(center, radius, edges, band)?;
+    let lp = sphere_loop_uncusped(center, radius, metre, edges, band)?;
     require_cusps_free(&lp, band).map_err(|refused| match refused {
         CuspRefused::Banded { cause, .. } => PropsError::Escalated {
             cause,
@@ -5732,6 +5759,7 @@ fn sphere_loop<T: Decide>(
 fn sphere_loop_uncusped<T: Decide>(
     center: Point3<T>,
     radius: T,
+    metre: SphereMetre<T>,
     edges: &[LoopEdge<T>],
     band: Band,
 ) -> Result<SphereLoop<T>, PropsError> {
@@ -5760,12 +5788,12 @@ fn sphere_loop_uncusped<T: Decide>(
         let w = c_c - center;
         require_on_loop(
             SphereFaceRead::CircleOn,
-            Margin::of(w.cross(n_c).norm()),
+            metre.read(w.cross(n_c).norm()),
             band,
         )?;
         require_on_loop(
             SphereFaceRead::CircleFit,
-            Margin::of((w.norm_squared() + r_c.powi(2)).sqrt() - radius),
+            metre.read((w.norm_squared() + r_c.powi(2)).sqrt() - radius),
             band,
         )?;
         let extent = require_circle_span(
@@ -5818,7 +5846,7 @@ fn sphere_loop_uncusped<T: Decide>(
         let next = &arcs[(i + 1) % arcs.len()];
         require_on_loop(
             SphereFaceRead::LoopClosed,
-            Margin::of((next.from - arc.at).norm()),
+            metre.read((next.from - arc.at).norm()),
             band,
         )?;
         // atan2: turn — the angle between two directions, atan2(cross, dot)
@@ -6010,13 +6038,14 @@ fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), C
 fn sphere_loop_side<T: Decide>(
     center: Point3<T>,
     radius: T,
+    metre: SphereMetre<T>,
     arm: Lever<T>,
     axis: Vec3<T>,
     loops: &[&[LoopEdge<T>]],
     held: &[Point3<T>],
     band: Band,
 ) -> Result<MaterialSign, PropsError> {
-    let gauss = sphere_loops(center, radius, loops, band)?;
+    let gauss = sphere_loops(center, radius, metre, loops, band)?;
     side_of_sphere_loops(center, radius, arm, axis, &gauss, held, band)
 }
 
@@ -6181,9 +6210,10 @@ pub fn seam_loops<T: Decide>(
 ) -> Result<SeamLoops<T>, PropsError> {
     let (frame, radius, arm, [boundary, members]) = match *surface {
         Surface::Sphere { frame, radius, .. } => {
-            let read = |loops| sphere_loops(frame.origin(), radius.get(), loops, band);
+            let (center, radius) = (frame.origin(), radius.get());
+            let read = |loops| sphere_loops(center, radius, SphereMetre::OWN, loops, band);
             let arm = crate::uniform_curvature_arm(surface);
-            (frame, radius.get(), arm, [read(boundary)?, read(members)?])
+            (frame, radius, arm, [read(boundary)?, read(members)?])
         }
         Surface::Spheroid { frame, radii } => {
             let by = spheroid::Stretch::of(frame, radii);
@@ -6812,7 +6842,7 @@ pub(crate) fn sphere_pole_left<T: Decide>(
     edges: &[LoopEdge<T>],
     band: Band,
 ) -> PoleLeft {
-    let lp = match sphere_loop_uncusped(center, radius, edges, band) {
+    let lp = match sphere_loop_uncusped(center, radius, SphereMetre::OWN, edges, band) {
         Ok(lp) => lp,
         // A premise in band holds a reading this one cannot take, and the
         // walk would read past it.
@@ -7181,8 +7211,9 @@ fn sphere_meridian_span_levels<T: Decide>(
 }
 
 /// Classify a sphere face's boundary into rims and latitude-sine levels
-/// — [`require_iso_rectangle`]'s sphere parse. The flux lane and the side reader read circles by
-/// Gauss–Bonnet instead ([`sphere_face`]) and do not parse.
+/// — [`require_iso_rectangle`]'s sphere parse. A sphere's flux and side
+/// read circles by Gauss–Bonnet instead ([`sphere_face`]) and do not parse;
+/// a spheroid's flux reads its image's latitudes here ([`spheroid`]).
 #[expect(
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
@@ -7190,6 +7221,7 @@ fn sphere_meridian_span_levels<T: Decide>(
 fn sphere_boundary<T: Decide>(
     center: Point3<T>,
     radius: T,
+    metre: SphereMetre<T>,
     arm: Lever<T>,
     axis: UnitVec3<T>,
     edges: &[LoopEdge<T>],
@@ -7225,7 +7257,7 @@ fn sphere_boundary<T: Decide>(
                 let w = c_c - center;
                 require_zero(
                     RimRead::Fit,
-                    Margin::of((w.norm_squared() + r_c.powi(2)).sqrt() - radius),
+                    metre.read((w.norm_squared() + r_c.powi(2)).sqrt() - radius),
                     band,
                     Premise::OnSurface,
                 )?;
@@ -7258,7 +7290,7 @@ fn sphere_boundary<T: Decide>(
                 // reader_door: refusal — any miss ends in a refusal; a decided one is read on only to name the better one
                 if let Err(miss) = require_zero(
                     MeridianRead::Great,
-                    Margin::of((c_c - center).norm().max((r_c - radius).abs())),
+                    metre.read((c_c - center).norm().max((r_c - radius).abs())),
                     band,
                     Premise::Inventory,
                 ) {
@@ -7271,7 +7303,7 @@ fn sphere_boundary<T: Decide>(
                         let w = c_c - center;
                         require_zero(
                             RimRead::Fit,
-                            Margin::of(
+                            metre.read(
                                 ((w.norm_squared() + r_c.powi(2)).sqrt() - radius)
                                     .abs()
                                     .max(w.cross(n_c).norm()),

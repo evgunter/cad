@@ -1538,9 +1538,9 @@ pub mod test_support {
     /// # Errors
     ///
     /// The door's refusal, as text, or a tolerance that forms no band.
-    pub fn measure_to(
-        body: &Body<f64>,
-        settle: crate::Settle<f64>,
+    pub fn measure_to<T: crate::AtRestPolicy + geom_core::Bounds>(
+        body: &Body<T>,
+        settle: crate::Settle<T>,
         tol: geom_core::Tol,
     ) -> Result<(crate::Stop, crate::VolumeEnclosure), String> {
         let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;

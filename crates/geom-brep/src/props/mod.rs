@@ -1035,7 +1035,8 @@ impl PropsError {
             Self::KindUnbuilt { kind } => write!(
                 f,
                 "the area and volume of a {} face of this shape are not measured yet; the \
-                 face is valid. {}",
+                 face is valid. A face between two parallels or poles, and between two \
+                 meridians or all the way round, is. {}",
                 kind.word(),
                 geom_core::NOT_YET_ENDING
             ),
