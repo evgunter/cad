@@ -436,11 +436,22 @@ impl<T: Decide> Piece<T> {
 }
 
 /// Whether a walk decision definitely came out positive; an escalation
-/// keeps the piece open, and so does a zero, so at `Sym` no proof of one is
-/// asked ([`Margin::zero_as_read`]).
+/// keeps the piece open, and so does a zero.
 fn surely<N: geom_core::decision::Names, T: Decide>(name: N, margin: T, band: Band) -> bool {
+    came_out(name, margin, Sign::Positive, band)
+}
+
+/// Whether a walk decision definitely came out `sign`: an escalation is no
+/// sign. No reader of it tells a proven zero from one read, so at `Sym` no
+/// proof of one is asked ([`Margin::zero_as_read`]).
+fn came_out<N: geom_core::decision::Names, T: Decide>(
+    name: N,
+    margin: T,
+    sign: Sign,
+    band: Band,
+) -> bool {
     let margin = Margin::of(margin).zero_as_read();
-    matches!(decide(name, margin, band), Ok(Sign::Positive))
+    matches!(decide(name, margin, band), Ok(read) if read == sign)
 }
 
 /// Whether a polish step that moves its point `moved` metres is taken:
@@ -1644,12 +1655,7 @@ fn runs_on<T: Decide>(
     ends: &[(T, T)],
     band: Band,
 ) -> bool {
-    let zero = |gap: T| {
-        matches!(
-            decide(PairWalkRead::Run, Margin::of(gap), band),
-            Ok(Sign::Zero)
-        )
-    };
+    let zero = |gap: T| came_out(PairWalkRead::Run, gap, Sign::Zero, band);
     let runs = |(s0, t0): (T, T), (s1, t1): (T, T)| {
         let (ds, dt) = (s1 - s0, t1 - t0);
         let on_a = |u: T| a.curve().eval(s0 + ds * u);
