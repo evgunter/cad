@@ -508,6 +508,15 @@ impl Group {
                 .any(|member| drawn_as(doc, member) == body)
     }
 
+    /// Whether a list of it has the body `var`, as itself or as what has
+    /// replaced it.
+    pub(crate) fn has_listed(&self, doc: &Doc<ProfileProgram>, var: VarId) -> bool {
+        let was = self.replaced.iter().map(|replaced| replaced.was);
+        let mut listed = self.listed.iter().copied().chain(was);
+        let body = drawn_as(doc, var);
+        body.is_some() && listed.any(|listed| drawn_as(doc, listed) == body)
+    }
+
     /// Whether its `⊔` holds every body of it, as it is now.
     pub fn is_written(&self) -> bool {
         self.list.is_some()
@@ -2416,15 +2425,18 @@ fn last_made_of(
     at: u32,
 ) -> Vec<(VarId, Option<u32>, BTreeSet<u32>)> {
     let family = crate::lists::is_a_family(doc, var);
-    let took = takers(doc, standing, var)
-        .into_iter()
-        .find(|(taker, only)| {
-            let has = (only.as_ref()).map_or(!family, |only| only.contains(&MemberAt(at)));
-            has && !doc.node(*taker).is_some_and(Node::makes_a_copy)
-        });
-    let Some((taker, only)) = took else {
+    let all = takers(doc, standing, var);
+    let took = all.clone().into_iter().find(|(taker, only)| {
+        let has = (only.as_ref()).map_or(!family, |only| only.contains(&MemberAt(at)));
+        has && !doc.node(*taker).is_some_and(Node::makes_a_copy)
+    });
+    let Some((taker, _)) = took else {
         return Vec::new();
     };
+    // Each member that it takes, by any of its seats.
+    let seats = all.into_iter().filter(|(other, _)| *other == taker);
+    let only: BTreeSet<MemberAt> = seats.filter_map(|(_, only)| only).flatten().collect();
+    let only = family.then_some(only);
     let mut found = Vec::new();
     for out in bodies_out(doc, taker) {
         let members = match crate::lists::member_count(doc, out) {

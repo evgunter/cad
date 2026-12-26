@@ -174,20 +174,6 @@ impl Door {
         product: &[Entry],
         (read, asked): (VarId, Asked),
     ) -> Result<Self, Refusal> {
-        Self::find(doc, standing, product, (read, asked)).map_err(|refusal| match asked {
-            Asked::Whole | Asked::AsListed => used_or_there(refusal, doc, standing, product, read),
-            Asked::Member(_) | Asked::Shown(_) | Asked::AsItIs => refusal,
-        })
-    }
-
-    /// [`Self::of`], which says of a family that the product has it where there
-    /// is nothing to add as it is.
-    fn find(
-        doc: &Doc<ProfileProgram>,
-        standing: &RunStanding,
-        product: &[Entry],
-        (read, asked): (VarId, Asked),
-    ) -> Result<Self, Refusal> {
         let not_a_body = || Refusal::NotABodyRead {
             read: Box::new(Operand::Var(read)),
         };
@@ -277,9 +263,9 @@ impl Door {
         }
         let group = Group::of(doc, standing, (read, asked), &reads, None)
             .map_err(|held| no_press(doc, held))?;
-        // With no list to have what features made of it, a family used up
+        // With no list that has it, and so what features made of it, a family used up
         // brings nothing, and what is mated to it does not come without it.
-        let group = group.filter(|group| !used_up || group.list.is_some());
+        let group = group.filter(|group| !used_up || group.has_listed(doc, body));
         if let Some(group) = group {
             has_values(doc, standing, &group)?;
             return match &group.in_world {
@@ -441,25 +427,21 @@ impl Door {
     }
 }
 
-/// `refusal`, and in place of [`Refusal::InTheProduct`] of the family `read` by
-/// which bodies have the members that the product shows nothing of, where some
-/// do.
+/// `refusal` of an add of the body `body` of what `read` reads: in place of
+/// [`Refusal::InTheProduct`] of a whole family, which bodies have the members
+/// that the product shows nothing of, where some do.
 fn used_or_there(
     refusal: Refusal,
     doc: &Doc<ProfileProgram>,
     standing: &RunStanding,
-    product: &[Entry],
-    read: VarId,
+    (read, body): (VarId, Option<u32>),
 ) -> Refusal {
-    match refusal {
-        Refusal::InTheProduct { copy } => {
-            group::used_outside_the_product(doc, standing, product, read)
-                .map_or(Refusal::InTheProduct { copy }, |used| {
-                    Refusal::UsedUp(Box::new(used))
-                })
-        }
-        other => other,
-    }
+    let of_one = body.is_some_and(|body| lists::member_at(doc, read, body).is_some());
+    let there = matches!(refusal, Refusal::InTheProduct { .. }) && !of_one;
+    let product = lists::of_the_product(doc);
+    (there.then(|| group::used_outside_the_product(doc, standing, &product, read)))
+        .flatten()
+        .map_or(refusal, |used| Refusal::UsedUp(Box::new(used)))
 }
 
 /// The variables `product` reads, one for each entry.
@@ -590,24 +572,15 @@ impl Bench {
                     Way::Back(listed, asked, members) => {
                         self.staged_edits(|run| put_back(run, read, &listed, asked, &members))
                     }
-                    Way::There(at) => {
-                        let there = Refusal::InTheProduct {
-                            copy: doc.spoken(at),
-                        };
-                        let product = lists::of_the_product(doc);
-                        let of_one =
-                            body.is_some_and(|body| lists::member_at(doc, read, body).is_some());
-                        Err(if of_one {
-                            there
-                        } else {
-                            used_or_there(there, doc, &self.standing, &product, read)
-                        })
-                    }
+                    Way::There(at) => Err(Refusal::InTheProduct {
+                        copy: doc.spoken(at),
+                    }),
                     Way::Door(asked) => {
                         let mut next = Some(read);
                         self.staged_doors(press, asked, |_, _| next.take())
                     }
                 }
+                .map_err(|refusal| used_or_there(refusal, doc, &self.standing, (read, *body)))
             }
             SessionOp::ProductIntoWorld => {
                 self.staged_doors(press, Asked::AsListed, |doc, product| {
@@ -1012,7 +985,8 @@ impl Bench {
             &lists::of_the_product(doc),
             (read, asked),
         )
-        .map(|door| door.of_one_body(doc, &self.standing, asked));
+        .map(|door| door.of_one_body(doc, &self.standing, asked))
+        .map_err(|refusal| used_or_there(refusal, doc, &self.standing, (read, body)));
         let mut named = match &door {
             Ok(door) => {
                 let rest = asked == Asked::Whole
