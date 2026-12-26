@@ -888,9 +888,10 @@ pub(crate) fn half_edge_curve<T: Real>(
 /// it**, over `[t0, t1]`, as the pick shows it: a circle's arc rim over
 /// the whole side or part of it ([`geom_brep::pick_arc_rim`]), any other
 /// carrier's boundary row or column traversing the chart's whole domain
-/// along its moving axis, in either direction, and then a line's over the
-/// part of it that the line's ends name ([`line_side_measured`]), the first
-/// that the probe holds ([`probe_pick`]), kept
+/// along its moving axis, in either direction, or a line's over the part of
+/// it that the line's ends name ([`line_side_measured`]), one that the probe
+/// holds ([`probe_pick`]; whole or part, it is one row, so their order
+/// decides nothing), kept
 /// where it is a row on a domain side ([`geom_brep::is_side_row`]).
 /// `None` where the pick shows none, an undecided pick included: an
 /// undecided probe is no row shown (`pick_arc_rim`'s lane choice), and

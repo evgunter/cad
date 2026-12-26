@@ -165,7 +165,7 @@ pub use march::{
     StepperMode, Unsettled,
 };
 pub use pair::{
-    PairCorner, PairKnown, PairReading, PairRegion, PairRow, PairRowRefusal, PairStand, Section,
+    AdmittedPair, PairCorner, PairReading, PairRegion, PairRow, PairRowRefusal, PairStand, Section,
 };
 pub use refine::{RefineStop, RefusedRound, ResidualTrend, RoundMargin};
 pub use section::{BandVerdict, BoundarySection, SectionRoot, boundary_section};

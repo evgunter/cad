@@ -8,7 +8,7 @@ use geom_core::spline::pieces::binomial_rounded as binomial;
 use geom_core::{Band, Interval, Point3, Tol};
 
 use crate::Pcurve;
-use crate::ssi::pair::{PairKnown, PairReading, PairRegion, PairRow, Section, line_row};
+use crate::ssi::pair::{AdmittedPair, PairReading, PairRegion, PairRow, Section, line_row};
 use crate::ssi::{
     BoundaryChart, ChartAxis, ChartCorner, ChartEnd, ChartSide, PairCorner, PairStand, SsiDomain,
     SsiError,
@@ -79,20 +79,18 @@ fn row_at(
     line_row(images, span, y, band())
 }
 
-/// Rows and corners alone.
-impl From<(Vec<PairRow>, Vec<PairCorner>)> for PairKnown {
-    fn from((rows, corners): (Vec<PairRow>, Vec<PairCorner>)) -> Self {
-        Self {
-            rows,
-            corners,
-            stands: Vec::new(),
-        }
+/// These rows and corners, and no corner on a side.
+fn known(rows: Vec<PairRow>, corners: Vec<PairCorner>) -> AdmittedPair {
+    AdmittedPair {
+        rows,
+        corners,
+        stands: Vec::new(),
     }
 }
 
 fn section<'a>(
     (a, b): (&'a NurbsSurface<f64>, &'a NurbsSurface<f64>),
-    known: impl Into<PairKnown>,
+    known: AdmittedPair,
 ) -> Result<Section<'a>, SsiError> {
     let domain = SsiDomain {
         center: Point3::new(0.5, 0.0, 0.0),
@@ -100,12 +98,12 @@ fn section<'a>(
         extent: 16.0,
         floor_scale: 1.0,
     };
-    Section::of_known(a, b, domain, band(), known.into())
+    Section::of_known(a, b, domain, band(), known)
 }
 
 fn read(
     pair: (&NurbsSurface<f64>, &NurbsSurface<f64>),
-    known: impl Into<PairKnown>,
+    known: AdmittedPair,
 ) -> Result<PairReading, SsiError> {
     section(pair, known)?.read_all()
 }
@@ -145,7 +143,7 @@ fn a_side_two_walls_share_is_all_they_share() {
         let (a, b) = (wall(bent, FULL, (0.0, -1.0)), wall(b, FULL, (0.0, 1.0)));
         for (order, x, y) in [("ab", &a, &b), ("ba", &b, &a)] {
             let shared = row([(x, FULL), (y, FULL)], FULL, 0.0).unwrap();
-            let got = read((x, y), (vec![shared], Vec::new()));
+            let got = read((x, y), known(vec![shared], Vec::new()));
             assert!(alone(&got, 1), "{seam} {order}: {got:?}");
         }
     }
@@ -177,7 +175,7 @@ fn a_smooth_side_reads_however_it_is_stated() {
                 .iter()
                 .map(|&s| row([p, q], s, 0.0).unwrap())
                 .collect::<Vec<_>>();
-            let got = read((p.0, q.0), (rows, Vec::new()));
+            let got = read((p.0, q.0), known(rows, Vec::new()));
             assert!(alone(&got, spans.len()), "{what} {order}: {got:?}");
         }
     }
@@ -208,7 +206,7 @@ fn a_side_at_the_high_end_reads_as_one_at_the_low_end() {
             let a = half(-1.0, held[0], 0.0, 0.1);
             let b = half(1.0, held[1], slope, -0.3);
             let shared = row_at([(&a, FULL), (&b, FULL)], held, FULL, 0.0).unwrap();
-            let got = read((&a, &b), (vec![shared], Vec::new()));
+            let got = read((&a, &b), known(vec![shared], Vec::new()));
             assert!(alone(&got, 1), "{seam} {held:?}: {got:?}");
         }
     }
@@ -298,7 +296,7 @@ fn a_sides_cover_reaches_the_rows_end() {
     assert_eq!(starts.len(), 3, "spans that round short");
     for t0 in starts {
         let shared = row([(&a, FULL), (&b, FULL)], (t0, end), 0.0).unwrap();
-        let section = section((&a, &b), (vec![shared], Vec::new())).unwrap();
+        let section = section((&a, &b), known(vec![shared], Vec::new())).unwrap();
         let cells = section.row_cells().unwrap();
         let reach = cells.iter().flatten().map(|c| c.0[0].1);
         assert!(reach.fold(0.0, f64::max) >= end, "from {t0}");
@@ -331,7 +329,7 @@ fn a_row_that_ends_short_is_charged_what_it_is_short() {
                     .iter()
                     .map(|&s| row([(x, FULL), (y, FULL)], s, -0.5 * e).unwrap())
                     .collect();
-                let got = read((x, y), (rows, Vec::new()));
+                let got = read((x, y), known(rows, Vec::new()));
                 let all = alone(&got, spans.len());
                 assert_eq!(all, clears, "{gap} {short} {spans:?} {order}: {got:?}");
             }
@@ -346,7 +344,7 @@ fn a_side_handed_in_short_refuses() {
     let a = wall(height(&[((0, 2), 0.1)]), FULL, (0.0, -1.0));
     let b = wall(height(&[((0, 2), -0.3)]), FULL, (0.0, 1.0));
     let shared = row([(&a, FULL), (&b, FULL)], (0.0, 0.6), 0.0).unwrap();
-    let got = read((&a, &b), (vec![shared], Vec::new()));
+    let got = read((&a, &b), known(vec![shared], Vec::new()));
     assert!(got.is_err(), "{got:?}");
 }
 
@@ -386,7 +384,7 @@ fn a_loop_in_the_gap_of_the_two_sides_clears_to_eps_alone() {
             continue;
         };
         assert!(bands < 2.0, "{bands}: the row certifies");
-        let got = read((&a, &b), (vec![shared], Vec::new()));
+        let got = read((&a, &b), known(vec![shared], Vec::new()));
         assert_eq!(alone(&got, 1), clears, "{bands}: {got:?}");
     }
 }
@@ -422,7 +420,7 @@ fn a_loop_beside_the_side_is_never_cleared() {
     for bands in [0.5, 0.99, 1.01, 9.9, 10.1, 1e2] {
         let [a, b] = with_a_loop(bands * eps());
         let shared = row([(&a, FULL), (&b, FULL)], FULL, 0.0).unwrap();
-        let got = read((&a, &b), (vec![shared], Vec::new()));
+        let got = read((&a, &b), known(vec![shared], Vec::new()));
         assert!(!alone(&got, 1), "{bands}: {got:?}");
     }
 }
@@ -434,7 +432,7 @@ fn a_shared_side_answers_for_no_loop_beside_it() {
     for depth in [1e3 * eps(), 1e-3, 0.03, 0.12] {
         let [a, b] = with_a_loop(depth);
         let shared = row([(&a, FULL), (&b, FULL)], FULL, 0.0).unwrap();
-        let read = section((&a, &b), (vec![shared], Vec::new())).unwrap();
+        let read = section((&a, &b), known(vec![shared], Vec::new())).unwrap();
         let cells = read.row_cells().expect("each depth is covered");
         for k in 0..64 {
             let (sin, cos) = (f64::from(k) * std::f64::consts::TAU / 64.0).sin_cos();
@@ -469,7 +467,7 @@ fn a_loop_partly_beside_the_side_is_never_cleared() {
     let (a, b) = (wall([[0.0; 4]; 3], FULL, FULL), wall(c, FULL, FULL));
     let part = (0.35, 0.65);
     let shared = |span| row([(&a, FULL), (&b, FULL)], span, 0.0).unwrap();
-    let cells = section((&a, &b), (vec![shared(part)], Vec::new()))
+    let cells = section((&a, &b), known(vec![shared(part)], Vec::new()))
         .unwrap()
         .row_cells()
         .expect("the walls cross along this part");
@@ -487,7 +485,7 @@ fn a_loop_partly_beside_the_side_is_never_cleared() {
     );
     assert!(!held(0.5 * (far + root)), "the far side is not");
     for span in [part, FULL] {
-        let got = read((&a, &b), (vec![shared(span)], Vec::new()));
+        let got = read((&a, &b), known(vec![shared(span)], Vec::new()));
         assert!(!alone(&got, 1), "{span:?}: {got:?}");
     }
 }
@@ -500,7 +498,7 @@ fn walls_that_swing_through_one_another_are_tangent_at_the_side() {
     let a = wall([[0.0; 4]; 3], FULL, FULL);
     let b = wall(height(&[((0, 1), -0.35), ((1, 1), 0.7)]), FULL, FULL);
     let shared = row([(&a, FULL), (&b, FULL)], FULL, 0.0).unwrap();
-    let got = read((&a, &b), (vec![shared], Vec::new()));
+    let got = read((&a, &b), known(vec![shared], Vec::new()));
     assert!(matches!(got, Err(SsiError::PairRowTangent)), "{got:?}");
 }
 
@@ -511,7 +509,7 @@ fn walls_folded_back_along_the_side_refuse() {
     let a = wall(height(&[((0, 2), 0.1)]), FULL, (0.0, 1.0));
     let b = wall(height(&[((0, 2), 0.4)]), FULL, (0.0, 1.0));
     let shared = row([(&a, FULL), (&b, FULL)], FULL, 0.0).unwrap();
-    let got = read((&a, &b), (vec![shared], Vec::new()));
+    let got = read((&a, &b), known(vec![shared], Vec::new()));
     assert!(got.is_err(), "{got:?}");
 }
 
@@ -536,7 +534,7 @@ fn a_corner_two_walls_share_is_all_they_share() {
             (0.0, -1.0),
         );
         let b = wall(height(&[((2, 0), 0.2), ((0, 1), slope)]), FULL, (0.0, 1.0));
-        let got = read((&a, &b), (Vec::new(), vec![ORIGIN]));
+        let got = read((&a, &b), known(Vec::new(), vec![ORIGIN]));
         assert!(alone(&got, 1), "{seam}: {got:?}");
         assert!(
             matches!(&got, Ok(r) if matches!(r.regions[0], PairRegion::Corner { .. })),
@@ -557,20 +555,20 @@ fn walls_that_overlap_at_a_corner_clear_to_eps_alone() {
         // z = 0.1·(x² − e²/4), x = e − u: a line across the square.
         let c = height(&[((0, 0), 0.075 * e * e), ((1, 0), -0.2 * e), ((2, 0), 0.1)]);
         let b = wall(c, (e, -1.0), (e, -1.0));
-        let got = read((&a, &b), (Vec::new(), vec![ORIGIN]));
+        let got = read((&a, &b), known(Vec::new(), vec![ORIGIN]));
         assert_eq!(alone(&got, 1), clears, "{bands}: {got:?}");
     }
 }
 
 /// `b`'s corner at `u = 0`, `v = 0` standing on `a`'s `v = 0` side at `at`,
 /// in the order `(a, b)` and, `turned`, `(b, a)`.
-fn stand(at: f64, turned: bool) -> PairKnown {
+fn stand(at: f64, turned: bool) -> AdmittedPair {
     let of = if turned {
         BoundaryChart::First
     } else {
         BoundaryChart::Second
     };
-    PairKnown {
+    AdmittedPair {
         stands: vec![PairStand {
             of,
             corner: ORIGIN.0[0],
@@ -580,7 +578,7 @@ fn stand(at: f64, turned: bool) -> PairKnown {
             },
             at,
         }],
-        ..PairKnown::default()
+        ..AdmittedPair::default()
     }
 }
 
@@ -605,6 +603,64 @@ fn a_corner_that_stands_on_a_side_is_all_they_share() {
             matches!(&got, Ok(r) if matches!(r.regions[0], PairRegion::Stand(_))),
             "{turned}: {got:?}"
         );
+    }
+}
+
+/// **A corner at the side's own end is no corner inside it**: one of its two
+/// cells has no width, so neither is set aside.
+#[test]
+fn a_corner_at_the_sides_end_is_no_stand() {
+    let a = wall(height(&[((0, 2), 0.1)]), FULL, (0.0, -1.0));
+    let b = wall(
+        height(&[((1, 0), 0.5), ((0, 1), 0.3)]),
+        (0.0, 0.3),
+        (0.0, 1.0),
+    );
+    for (turned, x, y) in [(false, &a, &b), (true, &b, &a)] {
+        let got = read((x, y), stand(0.0, turned));
+        assert!(!alone(&got, 1), "{turned}: {got:?}");
+        let shared = read((x, y), known(Vec::new(), vec![ORIGIN]));
+        assert!(alone(&shared, 1), "{turned}: {shared:?}");
+    }
+}
+
+/// **A corner on a side ends the section on the corner's two sides of its own
+/// wall and on the one side of the other**, in the order the pair is asked of.
+#[test]
+fn a_corner_on_a_side_reaches_each_walls_own_sides() {
+    use crate::pair_section::{ChartReach, ComponentShape, Components};
+    let walls = standing(&[((1, 0), 0.5), ((0, 1), 0.3)], 0.0)
+        .map(|w| geom::Surface::Nurbs(std::sync::Arc::new(w)));
+    let [a, b] = &walls;
+    for (turned, x, y) in [(false, a, b), (true, b, a)] {
+        let stands = stand(0.4, turned).stands;
+        let (corner, side) = (
+            ChartReach::corner(stands[0].corner),
+            ChartReach::side(stands[0].side),
+        );
+        let given = crate::KnownPair {
+            stands,
+            ..crate::KnownPair::default()
+        };
+        let section =
+            crate::spline_pair_section(x, y, given, Some(crate::SsiLane::marched()), band())
+                .expect("the pair reads");
+        let Components::Counted(parts) = section.components() else {
+            panic!("{turned}: {section:?}");
+        };
+        let rims: Vec<_> = parts
+            .iter()
+            .map(|c| match c.shape {
+                ComponentShape::Open { ends } => ends.rims,
+                ComponentShape::Loop | ComponentShape::Point => panic!("{turned}: {c:?}"),
+            })
+            .collect();
+        let want = if turned {
+            [corner, side]
+        } else {
+            [side, corner]
+        };
+        assert_eq!(rims, [want], "{turned}");
     }
 }
 

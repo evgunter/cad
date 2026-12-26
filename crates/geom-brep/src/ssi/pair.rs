@@ -134,7 +134,7 @@ pub struct Section<'a> {
     pass: OnceCell<Pass>,
     banked: Banked<Box4>,
     /// What was handed in as known.
-    known: PairKnown,
+    known: AdmittedPair,
 }
 
 /// What the boundary pass decided: the crossings, the regions of the
@@ -283,9 +283,11 @@ pub struct PairStand<T> {
     pub at: T,
 }
 
-/// **What two charts share, handed in as known** ([`Section::of_known`]).
+/// **What two charts share, admitted to the reading** ([`Section::of_known`]):
+/// a caller's [`crate::KnownPair`], each of its rows, two certified images,
+/// taken as a [`PairRow`].
 #[derive(Clone, Debug, Default)]
-pub struct PairKnown {
+pub struct AdmittedPair {
     /// The shared rows.
     pub rows: Vec<PairRow>,
     /// The shared corners.
@@ -368,7 +370,7 @@ impl<'a> Section<'a> {
         domain: SsiDomain,
         band: Band,
     ) -> Result<Self, SsiError> {
-        Self::of_known(s1, s2, domain, band, PairKnown::default())
+        Self::of_known(s1, s2, domain, band, AdmittedPair::default())
     }
 
     /// **[`Section::of`] with what the charts share handed in as `known`**
@@ -383,7 +385,7 @@ impl<'a> Section<'a> {
         s2: &'a NurbsSurface<f64>,
         domain: SsiDomain,
         band: Band,
-        known: PairKnown,
+        known: AdmittedPair,
     ) -> Result<Self, SsiError> {
         let mut section = Self::of_charted(
             (s1, ChartedNurbs::mint),
@@ -458,7 +460,7 @@ impl<'a> Section<'a> {
             },
             pass: OnceCell::new(),
             banked: Banked::new(Self::tube_of),
-            known: PairKnown::default(),
+            known: AdmittedPair::default(),
         })
     }
 }
@@ -541,7 +543,7 @@ impl<'a> PairLane<'a> {
 
     /// The boundary pass (module docs): every crossing, in face order
     /// and as each face's walk found them.
-    fn boundary_pass(&self, known: &PairKnown) -> Result<Pass, SsiError> {
+    fn boundary_pass(&self, known: &AdmittedPair) -> Result<Pass, SsiError> {
         let pair = self.boxes();
         let r = Box4::of_charts(self.a.surface(), self.b.surface());
         let unresolved = |cause| SsiError::PairBoundaryUnresolved {
@@ -746,15 +748,10 @@ impl<'a> PairLane<'a> {
     /// **Chart `a`'s coordinate along the row that its cover runs to**, at
     /// the start and the end of its span, and the most that carries it past
     /// the row, in metres: the side's own end where the row's is proved to
-    /// be it, and the row's end otherwise.
-    ///
-    /// An image's end is its map's value, which can stand a rounding short
-    /// of the side's end, and the cells past the row start at the side's: a
-    /// cover that stopped at the image's would leave a strip in no box. The
-    /// row's state is taken as its end's over the strip, so what the walls
-    /// stand apart there grows by the strip's own length, which the caller
-    /// adds to the row's gap. Chart `b`'s coordinate needs none of this: the
-    /// cover is widened along it.
+    /// be it, and the row's end otherwise. The caller adds the strip to the
+    /// row's gap (`crates/geom-brep/README.md`, the interior-loop guard).
+    /// Chart `b`'s coordinate needs none of this: the cover is widened along
+    /// it.
     fn side_ends(&self, row: &PairRow) -> ([f64; 2], f64) {
         let [(along, _), _] = row.axes();
         let (lo, hi) = Box4::of_charts(self.a.surface(), self.b.surface()).0[along];
@@ -767,7 +764,7 @@ impl<'a> PairLane<'a> {
                 if proved(
                     BoundaryRead::RowEnd,
                     Margin::of(self.band.zero() - short),
-                    "the cover ends where the row does, and the strip past it is the walk's",
+                    "not proved: the cover stops where the image does, and what is past it is the walk's",
                 ) {
                     over = over.max(short);
                     return end;
@@ -1387,7 +1384,7 @@ mod tests {
             let section = Section::of(&a, &b, domain, band).unwrap();
             let pass = section
                 .lane
-                .boundary_pass(&section.rows, &section.corners)
+                .boundary_pass(&section.known)
                 .unwrap_or_else(|e| panic!("at {eps:e}: {e:?}"));
             let mut states: Vec<_> = pass.crossings.iter().map(|c| c.state).collect();
             states.sort_by(|x, y| x[0].total_cmp(&y[0]));
@@ -1511,7 +1508,10 @@ mod tests {
             &enters,
             domain,
             band,
-            (Vec::new(), vec![super::PairCorner([low, low])]).into(),
+            super::AdmittedPair {
+                corners: vec![super::PairCorner([low, low])],
+                ..super::AdmittedPair::default()
+            },
         )
         .unwrap();
         let pass = section.pass().expect("the pass reads the corner");
@@ -1523,6 +1523,45 @@ mod tests {
             "the corner is a crossing: {:?}",
             pass.crossings
         );
+    }
+
+    /// **A row's end within the band's zero of its side's is the side's, and
+    /// the strip is charged in metres on the first wall**, whose coordinate
+    /// the cover runs along: two walls of unlike speeds, a row short of both
+    /// at its start, in either order. Past the zero the end is the row's own
+    /// and nothing is charged.
+    #[test]
+    fn a_rows_end_is_the_sides_to_the_zero_and_the_strip_is_charged_in_metres() {
+        use crate::Pcurve;
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let domain = SsiDomain {
+            center: Point3::new(2.0, 0.0, 0.0),
+            half_extent: 8.0,
+            extent: 16.0,
+            floor_scale: 1.0,
+        };
+        let near = (sheet((0.0, 1.0), (0.0, -1.0), &|_, _| 0.0), 1.0);
+        let far = (sheet((0.0, 4.0), (0.0, 1.0), &|_, y| 0.5 * y), 4.0);
+        for (zeros, taken) in [(0.5, true), (1.5, false)] {
+            let short = zeros * band.zero();
+            let span = (short, 0.5);
+            for [(a, la), (b, lb)] in [[&near, &far], [&far, &near]] {
+                let image = |l: &f64| Pcurve::iso_row(0.0, (span.0 / l, span.1 / l), span);
+                let row = super::line_row([(a, image(la)), (b, image(lb))], span, 0.0, band)
+                    .expect("a side of each");
+                let section = Section::of(a, b, domain, band).unwrap();
+                let (reaches, over) = section.lane.side_ends(&row);
+                let (start, charge) = if taken {
+                    (0.0, short)
+                } else {
+                    (short / la, 0.0)
+                };
+                let what = format!("{zeros} zeros, length {la}: {reaches:?}, {over:e}");
+                assert!((reaches[0] - start).abs() < 1e-3 * short, "{what}");
+                assert!((reaches[1] - 0.5 / la).abs() < 1e-12, "{what}");
+                assert!((over - charge).abs() < 1e-3 * short, "{what}");
+            }
+        }
     }
 
     /// **A witness's pad reaches every point of its enclosure.** Each
@@ -1686,7 +1725,7 @@ mod r2_line_rows {
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Point3};
 
-    use super::{PairKnown, Section, line_row};
+    use super::{AdmittedPair, Section, line_row};
     use crate::ssi::{BranchEnd, SsiDomain};
 
     /// `z = k·y·(y − δ)` over the unit square, a biquadratic (exact).
@@ -1738,9 +1777,9 @@ mod r2_line_rows {
             &b,
             domain,
             band,
-            PairKnown {
+            AdmittedPair {
                 rows: vec![row],
-                ..PairKnown::default()
+                ..AdmittedPair::default()
             },
         )
         .unwrap()
@@ -1801,9 +1840,9 @@ mod r2_line_rows {
             &b,
             domain,
             band,
-            PairKnown {
+            AdmittedPair {
                 rows: vec![row],
-                ..PairKnown::default()
+                ..AdmittedPair::default()
             },
         )
         .unwrap()
@@ -1837,7 +1876,7 @@ mod r2_ellipse_rows {
     use geom_core::{Band, Point3};
 
     use super::{Section, line_row};
-    use crate::ssi::PairKnown;
+    use crate::ssi::AdmittedPair;
     use crate::ssi::{BranchEnd, SsiDomain, SsiError};
     use geom_core::spline::pieces::binomial_rounded as binomial;
 
@@ -1909,9 +1948,9 @@ mod r2_ellipse_rows {
             &b,
             domain,
             band,
-            PairKnown {
+            AdmittedPair {
                 rows: vec![row],
-                ..PairKnown::default()
+                ..AdmittedPair::default()
             },
         )
         .unwrap()

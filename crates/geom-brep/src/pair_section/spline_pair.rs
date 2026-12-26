@@ -54,7 +54,9 @@ use crate::ExtentBall;
 use crate::PcurveCache;
 use crate::intersect::SectionError;
 use crate::ssi::pose::Anchor;
-use crate::ssi::{BoundaryChart, BranchEnd, PairCorner, PairKnown, PairRegion, PairRow, PairStand};
+use crate::ssi::{
+    AdmittedPair, BoundaryChart, BranchEnd, PairCorner, PairRegion, PairRow, PairStand,
+};
 
 /// **A row the caller hands in as known**: each wall's image of one
 /// curve over one parameter span, certified on that wall against that
@@ -237,7 +239,7 @@ fn section_read(
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let known = PairKnown {
+    let known = AdmittedPair {
         rows,
         corners: pose.known.corners.clone(),
         stands: pose.known.stands.clone(),

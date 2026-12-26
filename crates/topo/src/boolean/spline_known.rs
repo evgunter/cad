@@ -86,14 +86,6 @@ pub(super) struct SplineSettled<'r> {
     pub(super) landed: &'r [super::Landed],
 }
 
-/// A corner of a wall's rectangle at which a face has a vertex.
-struct Cornered<T: geom_core::Real> {
-    corner: geom_brep::ssi::ChartCorner,
-    /// The wall's point there.
-    point: Point3<T>,
-    vertex: crate::entity::VertexKey,
-}
-
 /// **The rows and corners `F` of `a` and `G` of `b` share** (module
 /// docs), in the order `[F, G]`. `settled` is what the operation
 /// already decided of the two bodies. Empty unless both faces lie on spline
@@ -186,22 +178,18 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
     from(Operand::A, (a, f, sf), sg)?;
     from(Operand::B, (b, g, sg), sf)?;
     let (corners_f, corners_g) = (corners(a, f, na), corners(b, g, nb));
-    for f in &corners_f {
-        for g in &corners_g {
+    for &(cf, pf) in &corners_f {
+        for &(cg, pg) in &corners_g {
             // One point, as two vertices of one body meet (`vertices_meet`,
             // whose decision this is): their gap decided Zero. A gap in
             // the band is read too, since a corner's reading holds
             // whether or not the corner lies on the section.
             let apart = matches!(
-                decide_magnitude(
-                    SplineKnownRead::SharedCorner,
-                    Margin::norm3(f.point - g.point),
-                    band
-                ),
+                decide_magnitude(SplineKnownRead::SharedCorner, Margin::norm3(pf - pg), band),
                 Ok(Magnitude::Positive)
             );
             if !apart {
-                let pair = geom_brep::ssi::PairCorner([f.corner, g.corner]);
+                let pair = geom_brep::ssi::PairCorner([cf, cg]);
                 if !known.corners.contains(&pair) {
                     known.corners.push(pair);
                 }
@@ -214,7 +202,11 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
             Operand::B => (BoundaryChart::First, (a, &corners_f), (b, &rows_g, sg, nb)),
             Operand::A => (BoundaryChart::Second, (b, &corners_g), (a, &rows_f, sf, na)),
         };
-        for corner in corners.iter().filter(|c| c.vertex == landed.vertex) {
+        let Ok(vertex) = crate::readback::vertex_point(body_of, landed.vertex) else {
+            continue;
+        };
+        let one = |p, q| within(SplineKnownRead::StandsOn, p, q, band);
+        for &(corner, point) in corners.iter().filter(|c| one(vertex, c.1)) {
             for (he, image) in images {
                 if crate::live::proven(&body.half_edges, *he, crate::entity::EntityId::HalfEdge)
                     .edge
@@ -228,23 +220,18 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
                 ) else {
                     continue;
                 };
-                let Some(t) = carrier.param_near(corner.point, geom::mid_param(t0, t1)) else {
+                let Some(t) = carrier.param_near(point, geom::mid_param(t0, t1)) else {
                     continue;
                 };
                 let q = image.pcurve().eval(t);
-                // The vertex, its wall's corner and the side's own point
-                // are one point to within the band's zero, or the corner is
-                // not handed in and the walk meets it.
-                let on_side = theirs.eval(q.x, q.y);
-                let on = |p| within(SplineKnownRead::StandsOn, p, corner.point, band);
-                if !(on(on_side)
-                    && crate::readback::vertex_point(body_of, landed.vertex).is_ok_and(on))
-                {
+                // The side's own point is the corner too, or the corner is not
+                // handed in and the walk meets it.
+                if !one(theirs.eval(q.x, q.y), point) {
                     continue;
                 }
                 known.stands.push(PairStand {
                     of,
-                    corner: corner.corner,
+                    corner,
                     side,
                     at: match side.fixed {
                         ChartAxis::U => q.y,
@@ -415,11 +402,11 @@ fn corners<T: Decide + AtRestPolicy>(
     body: &Body<T>,
     face: FaceKey,
     net: &geom::NurbsSurface<T>,
-) -> Vec<Cornered<T>> {
+) -> Vec<(geom_brep::ssi::ChartCorner, Point3<T>)> {
     use geom_brep::ssi::ChartCorner;
     use geom_core::period::domain_end as end;
     let (du, dv) = (net.knot_values_u().domain(), net.knot_values_v().domain());
-    let mut out: Vec<Cornered<T>> = Vec::new();
+    let mut out: Vec<(ChartCorner, Point3<T>)> = Vec::new();
     for (r#loop, _) in body.proven_face(face).cycles() {
         // No lift to read: no corner from this loop (the doc above).
         let Ok(lift) = crate::pcurves::Lift::read(body, r#loop) else {
@@ -429,24 +416,13 @@ fn corners<T: Decide + AtRestPolicy>(
             if row.coordinate_line().is_none() {
                 continue;
             }
-            let next = &lift.rows()[(i + 1) % lift.rows().len()];
-            for (p, he) in [
-                (lift.joint_point(i), row.half_edge),
-                (lift.exit_point(i), next.half_edge),
-            ] {
+            for p in [lift.joint_point(i), lift.exit_point(i)] {
                 let (Some(u), Some(v)) = (end(p.x, du), end(p.y, dv)) else {
                     continue;
                 };
                 let corner = ChartCorner { u, v };
-                let vertex =
-                    crate::live::proven(&body.half_edges, he, crate::entity::EntityId::HalfEdge)
-                        .start;
-                if out.iter().all(|c| (c.corner, c.vertex) != (corner, vertex)) {
-                    out.push(Cornered {
-                        corner,
-                        point: net.eval(p.x, p.y),
-                        vertex,
-                    });
+                if out.iter().all(|(c, _)| *c != corner) {
+                    out.push((corner, net.eval(p.x, p.y)));
                 }
             }
         }
@@ -745,8 +721,8 @@ mod known_row_rows {
     }
 
     /// How many corners are handed in on `F`'s sides, for `G`'s vertex at
-    /// the azimuth 0.25 of its bottom rim, said to have landed on each of
-    /// `F`'s edges in turn, and in which order the pair is read.
+    /// the azimuth 0.25 and the height `foot`, said to have landed on each
+    /// of `F`'s edges in turn, in either order of the pair.
     fn stands(
         (a, f, sf): &(Body<f64>, FaceKey, Surface<f64>),
         (b, g, sg): &(Body<f64>, FaceKey, Surface<f64>),
@@ -755,13 +731,13 @@ mod known_row_rows {
         let at = Point3::new(0.25_f64.cos(), 0.25_f64.sin(), foot);
         let (vertex, _) = b
             .vertex_points()
-            .find(|(_, p)| p.distance(at) < 1e-6)
+            .find(|(_, p)| p.distance(at) < 1e-4)
             .expect("the sheet's corner");
         assert!(
             super::corners(b, *g, sg.spline_chart().expect("a spline wall"))
                 .iter()
-                .any(|c| c.vertex == vertex),
-            "the vertex is a corner of its wall"
+                .any(|(_, p)| p.distance(at) < 1e-4),
+            "the vertex is at a corner of its wall"
         );
         let mut edges: Vec<_> = a.half_edges().map(|(_, he)| he.edge).collect();
         edges.sort_unstable();
@@ -818,6 +794,28 @@ mod known_row_rows {
         let high = sheet_from(0.25, (0.5, 1.5), (0.5, 1.5));
         let got = stands(&short, &high, 0.5);
         assert_eq!(got.iter().sum::<usize>(), 0, "no side: {got:?}");
+    }
+
+    /// **It is the vertex that landed, on both walls**: a wall's corner on
+    /// the side is not handed in for a vertex off it, whether the vertex
+    /// stands past the band's zero from its own wall's corner or is another
+    /// of the face's.
+    #[test]
+    fn a_corner_is_handed_in_for_the_vertex_that_stands_at_it_alone() {
+        let low = sheet_over((0.0, 1.0), (0.0, 1.0));
+        let zero = band().zero();
+        for (off, handed) in [(0.5 * zero, 1), (2.0 * zero, 0), (-2.0 * zero, 0)] {
+            let foot = 1.0 + off;
+            let (body, face, _) = sheet_from(0.25, (foot, 2.0), (foot, 2.0));
+            let on = Surface::Nurbs(Arc::new(ring_over(0.25, 0.0, (1.0, 2.0))));
+            let key = body.get_face(face).unwrap().surface;
+            let body = body.with_surface_moved_for_tests(key, on.clone()).unwrap();
+            let got = stands(&low, &(body, face, on), foot);
+            assert_eq!(got.iter().sum::<usize>(), handed, "{off:e} off: {got:?}");
+        }
+        let high = sheet_from(0.25, (1.0, 2.0), (1.0, 2.0));
+        let got = stands(&low, &high, 2.0);
+        assert_eq!(got.iter().sum::<usize>(), 0, "the vertex above: {got:?}");
     }
 
     /// **A line's image on part of a side is certified or it is no row**,
