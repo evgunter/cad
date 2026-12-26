@@ -717,7 +717,8 @@ pub fn interior_crease_at<T: Decide>(
 /// surface has a tangent plane that turns continuously.
 ///
 /// - *One line*: both are iso lines ([`Pcurve::IsoLine`]) stated by the same
-///   numbers, read as structure. A curve of space that a chart carries at two
+///   numbers, read as structure; the seam alone has two numbers, the chart's
+///   two ends, and either image may state either. A curve of space that a chart carries at two
 ///   places has two images, and an image of another form is not compared.
 /// - *In the chart*: its stretch stays in the domain of the channel it runs
 ///   along, so what is read of the line speaks for all of it.
@@ -812,14 +813,14 @@ pub fn one_smooth_line<T: Decide>(
             at0: *at0,
             rate: *rate,
         };
-        return ends.into_iter().all(turns)
-            && smooth_across_seam(
-                (surface, chart),
-                ends.map(row),
-                (carrier, (t0, t1)),
-                reach,
-                band,
-            );
+        return smooth_across_seam(
+            (surface, chart),
+            ends.map(row),
+            (carrier, (t0, t1)),
+            reach,
+            || ends.into_iter().all(turns),
+            band,
+        );
     }
     let off = |end: T| {
         let gap = held_arm.to_meters((line.value - end).abs());
@@ -835,15 +836,25 @@ pub fn one_smooth_line<T: Decide>(
 /// closed channel, all along an edge there**: `rows` are the edge's images on
 /// the channel's two ends.
 ///
-/// - Each end holds the edge, by its image's certificate, so the chart closes
-///   along it. How the rest of the channel closes is not asked.
 /// - Its outward normals at the two ends agree in the middle of the edge
-///   ([`chart_normal_at`]), so the chart does not fold back on itself there: a
-///   fold's two sides touch as a smooth wall's do.
+///   ([`chart_normal_at`], which reads the other end of a point on the seam
+///   too), so the chart does not fold back on itself there: a fold's two sides
+///   touch as a smooth wall's do.
+/// - `bounded`: the normal turns continuously at each end.
+/// - Each end holds the edge within the band, by its image's certificate, so
+///   the chart closes along it. The certificate is over the end's whole row: a
+///   chart that parts beyond the edge is refused too. The two rows have to
+///   share their weights bit for bit, up to one factor.
 /// - The two ends touch along the whole edge, read as two faces that share it
-///   as a row of their charts ([`crate::contact`]), over `reach`. Where they
-///   touch the sine between their normals is within the band, so normals that
-///   agree at one point, and turn continuously at each end, agree at all.
+///   as a row of their charts ([`crate::contact`]), over `reach`: about the
+///   edge's own tangent, the sine between the two tangent planes is within the
+///   band. So no turn about the edge can take the two sides from one way to
+///   opposite ways without passing one that is read, and sides that agree in
+///   the middle agree all along.
+///
+/// What is read is the turn about the edge. Each row may lie off the edge by
+/// the band, and over a short span that much tips its tangent, and the normal
+/// with it, by more than the band: a place read as one, and not a corner.
 ///
 /// **The band is enough here, and inside the chart it is not asked.** Off the
 /// ends one net has one tangent plane at each point, and there is nothing to
@@ -862,6 +873,7 @@ fn smooth_across_seam<T: Decide>(
     rows: [crate::Pcurve<T>; 2],
     (carrier, (t0, t1)): (&geom::Curve3<T>, (T, T)),
     reach: crate::ReachBounds<'_, T>,
+    bounded: impl FnOnce() -> bool,
     band: Band,
 ) -> bool {
     let lever = reach.below();
@@ -873,6 +885,7 @@ fn smooth_across_seam<T: Decide>(
     let held = |row| crate::PcurveCache::certify(row, t0, t1, carrier, surface, band).ok();
     let [first, last] = rows;
     one_way
+        && bounded()
         && held(first).zip(held(last)).is_some_and(|(first, last)| {
             let arms = crate::contact::ContactArms {
                 crossing: crate::contact::LazyArm::known(lever),

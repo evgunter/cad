@@ -4800,9 +4800,9 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
 /// plane that turns continuously across the whole line, shown by a bound on
 /// the normal's turn there ([`geom_brep::one_smooth_line`]), and the two faces
 /// have one sense. On a closed chart's seam the two sides are the chart's two
-/// ends, whose tangent planes are read as one to the band over `reach`. No station is read for it. An edge it does not hold of is
-/// read as any other smooth seam ([`must_carry_reading`]), which refuses a
-/// spline.
+/// ends, which touch along the edge to the band over `reach`. No station is
+/// read for it. An edge it does not hold of is read as any other smooth seam
+/// ([`must_carry_reading`]), which refuses a spline.
 fn inside_one_record<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     sides: crate::readback::EdgeSides,

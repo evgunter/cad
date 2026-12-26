@@ -272,19 +272,44 @@ fn a_corner_at_the_seam_is_held_to_the_band() {
         let got = shown(&wall, [&line, &line], &first_line(&wall));
         assert_eq!(got, want, "a corner of {zeros} zeros");
     }
-}
-
-/// **A wall whose two ends are one line to the band closes**, and one whose
-/// ends stand past the band of each other has no seam.
-#[test]
-fn a_wall_that_closes_to_the_band_has_a_seam() {
-    // The last column stands `gap` inside the first, which turns the wall
-    // there by five times it.
-    for (zeros, want) in [(0.0, true), (0.1, true), (20.0, false)] {
-        let wall = barrel(1.0, zeros * band().zero());
+    for rows in [0..=1, 8..=9] {
+        let wall = closing_at_a_corner(rows.clone(), 0.15);
         let line = line_at(0.0);
         let got = shown(&wall, [&line, &line], &first_line(&wall));
-        assert_eq!(got, want, "ends {zeros} zeros apart");
+        assert!(!got, "a corner over the rows {rows:?}");
+    }
+}
+
+/// **A wall whose two ends stand past the band of each other has no seam**,
+/// where its last cell comes to the first end short, which turns it there, and
+/// where the cell is only shifted, so that the two ends' tangent planes are
+/// parallel and nothing but the ends' places tells.
+#[test]
+fn a_wall_whose_two_ends_stand_apart_has_no_seam() {
+    let shifted = |gap: f64| {
+        let wall = straight_barrel();
+        let mut control = wall.control().to_vec();
+        for p in control.iter_mut().rev().take(3 * wall.control_counts().1) {
+            p.x -= gap;
+        }
+        NurbsSurface::new(
+            wall.knot_values_u().clone(),
+            wall.knot_values_v().clone(),
+            control,
+            wall.weights().to_vec(),
+        )
+        .unwrap()
+    };
+    let short = |gap: f64| barrel(1.0, gap);
+    let walls: [(&str, &dyn Fn(f64) -> NurbsSurface<f64>); 2] =
+        [("short", &short), ("shifted", &shifted)];
+    for (name, wall) in walls {
+        for (zeros, want) in [(0.0, true), (0.1, true), (20.0, false), (1000.0, false)] {
+            let wall = wall(zeros * band().zero());
+            let line = line_at(0.0);
+            let got = shown(&wall, [&line, &line], &first_line(&wall));
+            assert_eq!(got, want, "{name}, ends {zeros} zeros apart");
+        }
     }
 }
 
