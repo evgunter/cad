@@ -119,6 +119,35 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim() {
     );
 }
 
+#[test]
+fn sheath_trace() {
+    let tol = Tol::witness();
+    let base = [0.170, 0.028, 0.020];
+    let (d, v) = (Vec3::unit_x(), Vec3::unit_z());
+    let leaf = blade(
+        d,
+        v,
+        (1.2, -0.3),
+        |s| [0, 1, 2].map(|i| base[i] + ([0.300, 0.034, 0.016][i] - base[i]) * s),
+        tol,
+    );
+    let sheath = blade(-d, v, (0.34, 0.85), |_| base, tol);
+    for (what, a, b) in [
+        ("blade ∪ sheath", &leaf, &sheath),
+        ("sheath ∪ blade", &sheath, &leaf),
+    ] {
+        println!("ORDER {what}");
+        let (err, read) = geom_core::k_stats::detached(|| topo::union(a, b, tol));
+        let ids: Vec<_> = read.recorded().verdicts.iter()
+            .filter(|v| v.predicate == geom_brep::IsoImageRead::Boundary.erased())
+            .filter(|v| v.sign == geom_core::Sign::Zero)
+            .map(|v| v.trace.0).collect();
+        println!("COUNT {what} {} ids {ids:?}", ids.len());
+        println!("ERR {:?}", err.expect_err(what));
+    }
+    panic!("traced");
+}
+
 /// The row [`a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim`] runs, under its pin.
 fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim_row() {
     let tol = Tol::witness();
