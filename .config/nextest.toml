@@ -325,6 +325,7 @@ failure-output = "immediate-final"
 #    4.2 s  sweep::all a_block_edge_ending_at_a_cones_wall_beside_its_rim::a_block_cut_from_a_wall_along_an_edge_that_lies_in_it_slits_the_wall
 #    2.0 s  sweep::all a_block_edge_ending_at_a_cones_wall_beside_its_rim::a_block_edge_that_lies_in_a_wall_as_far_as_its_seam_builds
 #    0.65 s  sweep::all a_block_edge_ending_at_a_cones_wall_beside_its_rim::a_wall_holds_an_edge_over_a_stretch_unless_the_edge_goes_in
+#    0.59 s  sweep::all a_closed_rider_lying_in_a_face::an_open_arc_from_a_wrap_edge_slits_its_face
 #    0.34 s  sweep::all a_block_edge_ending_at_a_cones_wall_beside_its_rim::a_wall_slit_along_a_block_edge_meshes
 # A block over a cube, asked of the census at f64 and over two boxes (hosted):
 #    0.35 s  topo census::undecided_pair_rows::a_block_clear_of_a_cube_leaves_nothing_undecided
@@ -4930,7 +4931,7 @@ not (
   (binary_id(sweep::all) & test(=the_lift_reads_one_held_line::a_harmonic_row_meets_a_harmonic_column_at_the_meet_of_their_lines)) |
   (binary_id(topo) & test(=ring_path::spline_wall_rows::the_walls_step_to_a_place_is_this_files_own)) |
   (binary_id(sweep::all) & test(=a_tube_ending_on_a_ball::a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tube)) |
-  (binary_id(sweep::all) & (test(=a_closed_rider_lying_in_a_face::a_rim_on_a_sphere_divides_its_face) | test(=a_closed_rider_lying_in_a_face::a_rim_whose_vertex_lies_on_a_wrap_edge_divides_its_face) | test(=a_closed_rider_lying_in_a_face::a_small_closed_rim_in_a_plane_face_divides_it) | test(=a_closed_rider_lying_in_a_face::a_small_closed_rim_on_a_sphere_divides_its_face) | test(=a_closed_rider_lying_in_a_face::a_closed_rim_in_a_holed_plane_face_keeps_its_ring_recorded))) |
+  (binary_id(sweep::all) & (test(=a_closed_rider_lying_in_a_face::an_open_arc_from_a_wrap_edge_slits_its_face) | test(=a_closed_rider_lying_in_a_face::a_rim_on_a_sphere_divides_its_face) | test(=a_closed_rider_lying_in_a_face::a_rim_whose_vertex_lies_on_a_wrap_edge_divides_its_face) | test(=a_closed_rider_lying_in_a_face::a_small_closed_rim_in_a_plane_face_divides_it) | test(=a_closed_rider_lying_in_a_face::a_small_closed_rim_on_a_sphere_divides_its_face) | test(=a_closed_rider_lying_in_a_face::a_closed_rim_in_a_holed_plane_face_keeps_its_ring_recorded))) |
   (binary_id(sweep::all) & (test(=a_curved_keel_on_the_floor_builds_its_slit_form::a_curved_keel_on_the_floor_builds_its_slit_form) | test(=a_curved_keel_on_the_floor_builds_its_slit_form::a_keel_across_the_floor_names_the_vs_keel_on_the_slabs_floor))) |
   (binary_id(topo::all) & test(=a_keel_wrapped_at_both_ends_splits_as_a_ring::review_an_oblique_cut_through_a_wrapped_tip_holds_its_closed_form)) |
   (binary_id(topo::all) & test(=a_decided_overlap_decides_its_pair::a_crossing_touch_outranks_its_own_pairs_escalation)) |
