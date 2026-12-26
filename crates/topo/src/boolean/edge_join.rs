@@ -116,9 +116,11 @@
 //! a pinch (Ev, PR 4057: a pinch is one vertex per cone), or a corner of
 //! one lump touching another where a boolean decided them one point
 //! (`ops::record_classes`). Joined alone, its edge would run through the
-//! other vertex, a vertex-on-edge contact no record names. So the cones of
-//! one shell's pinch go together or not at all ([`joins_at`]), and a corner
-//! beside another lump's stays. The boolean's own join frees a vertex its operands' carried
+//! other vertex, a vertex-on-edge contact no record names. So it is not
+//! joinable, except by a boolean's records, in two cases. The cones of one
+//! shell's pinch go together or not at all ([`joins_at`]), where the records
+//! tie them ([`tied`]): their edges are lines that then lie along each other,
+//! or cross at the point. And a vertex goes alone that its operands' carried
 //! records name, where no other vertex of its shell sits on its key
 //! ([`free_vertices`]): the carry places those records after the join, so
 //! the contact stays named.
@@ -570,11 +572,114 @@ pub fn is_conventional_vertex<T: Real>(body: &Body<T>, v: VertexKey) -> bool {
 struct Pass<'f> {
     starts: BTreeMap<VertexKey, Vec<HalfEdgeKey>>,
     shared: BTreeMap<PointKey, Vec<VertexKey>>,
-    free: &'f BTreeSet<VertexKey>,
+    freed: &'f Freed,
+}
+
+/// **The vertices that a boolean's records free from the rule on a shared
+/// point** (module docs). Empty where no record is read: at rest, and at every
+/// door but the boolean's.
+#[derive(Default)]
+pub(super) struct Freed {
+    /// Those that go alone ([`free_vertices`]).
+    alone: BTreeSet<VertexKey>,
+    /// Two of one shell on one point that go together, the lesser key first
+    /// ([`tied`]).
+    pairs: BTreeSet<[VertexKey; 2]>,
+}
+
+impl Freed {
+    /// Whether the records tie every two of `on`.
+    fn ties(&self, on: &[VertexKey]) -> bool {
+        on.iter().enumerate().all(|(i, &w)| {
+            on[i + 1..]
+                .iter()
+                .all(|&u| self.pairs.contains(&[w.min(u), w.max(u)]))
+        })
+    }
+}
+
+/// **The pairs of one shell's vertices on one point whose touch stays said
+/// once both are joined away** ([`Freed`]). Each has two edges, all four are
+/// lines, and either
+///
+/// - the edges run along each other on both sides of the point, which `contacts`
+///   says of each two or their ends do, on two points both times: joined, the
+///   longer edges lie along each other, as the shorter ones did; or
+/// - `contacts` holds the two vertices, and no face bounds both: joined, the
+///   record is of two lines that cross at the point.
+///
+/// Curves are left out. Two that touch at a point do so inside both once they
+/// are joined, which the gate refuses where no record names it, and a mesh of
+/// a face that both bound has no vertex to turn on.
+pub(super) fn tied<T: Real>(
+    body: &Body<T>,
+    contacts: &super::ContactRecords,
+) -> BTreeSet<[VertexKey; 2]> {
+    let mut on: BTreeMap<PointKey, Vec<VertexKey>> = BTreeMap::new();
+    for (w, v) in body.vertices() {
+        on.entry(v.point).or_default().push(w);
+    }
+    on.retain(|_, on| on.len() > 1);
+    if on.is_empty() {
+        return BTreeSet::new();
+    }
+    let shared: BTreeSet<VertexKey> = on.values().flatten().copied().collect();
+    let mut starts: BTreeMap<VertexKey, Vec<HalfEdgeKey>> = BTreeMap::new();
+    for (k, h) in body.half_edges() {
+        if shared.contains(&h.start) {
+            starts.entry(h.start).or_default().push(k);
+        }
+    }
+    // A vertex's two edges, each a line, with the point key at its other end,
+    // and the faces they bound.
+    type Two = ([(EdgeKey, PointKey); 2], BTreeSet<FaceKey>);
+    let two = |w: VertexKey| -> Option<Two> {
+        let &[h1, h2] = starts.get(&w)?.as_slice() else {
+            return None;
+        };
+        let line = |h| {
+            let edge = body.get_half_edge(h)?.edge;
+            certified_line(body.linked_edge(edge, EntityId::HalfEdge(h), "edge"))?;
+            let far = body.get_half_edge(body.mate(h)?)?.start;
+            Some((edge, body.get_vertex(far)?.point))
+        };
+        let faces = [h1, h2].into_iter().flat_map(|h| [Some(h), body.mate(h)]);
+        let faces = faces.filter_map(|h| body.face_of_half_edge(h?)).collect();
+        Some(([line(h1)?, line(h2)?], faces))
+    };
+    let ordered = |a: VertexKey, b: VertexKey| [a.min(b), a.max(b)];
+    let met: BTreeSet<_> = (contacts.vertex_vertex())
+        .map(|(a, b)| ordered(a, b))
+        .collect();
+    let along: BTreeSet<_> = (contacts.edge_edge())
+        .map(|(a, b)| [a.min(b), a.max(b)])
+        .collect();
+    let runs_along = |(e, far): (EdgeKey, PointKey), (f, other): (EdgeKey, PointKey)| {
+        e != f && (far == other || along.contains(&[e.min(f), e.max(f)]))
+    };
+    let mut pairs = BTreeSet::new();
+    for on in on.values() {
+        for (i, &w) in on.iter().enumerate() {
+            for &u in &on[i + 1..] {
+                if shell_of(body, w) != shell_of(body, u) {
+                    continue;
+                }
+                let (Some((a, a_faces)), Some((b, b_faces))) = (two(w), two(u)) else {
+                    continue;
+                };
+                let both = |b: [_; 2]| runs_along(a[0], b[0]) && runs_along(a[1], b[1]);
+                let crosses = || met.contains(&ordered(w, u)) && a_faces.is_disjoint(&b_faces);
+                if both(b) || both([b[1], b[0]]) || crosses() {
+                    pairs.insert(ordered(w, u));
+                }
+            }
+        }
+    }
+    pairs
 }
 
 impl<'f> Pass<'f> {
-    fn of<T: Real>(body: &Body<T>, free: &'f BTreeSet<VertexKey>) -> Self {
+    fn of<T: Real>(body: &Body<T>, freed: &'f Freed) -> Self {
         let mut starts: BTreeMap<VertexKey, Vec<HalfEdgeKey>> = BTreeMap::new();
         for (k, h) in body.half_edges() {
             starts.entry(h.start).or_default().push(k);
@@ -587,7 +692,7 @@ impl<'f> Pass<'f> {
         Self {
             starts,
             shared,
-            free,
+            freed,
         }
     }
 }
@@ -810,7 +915,8 @@ fn joinable<T: crate::props::AtRestPolicy>(
 }
 
 /// **The joins that take `w` out**, none where it is not joinable: its own,
-/// and where it shares its point, that of every vertex there. All are read
+/// and where it shares its point, that of every vertex there, which the
+/// boolean's records have to tie ([`Freed`]). All are read
 /// off `body` as it is, before any is made, so the point is left whole or
 /// not touched. No two of them share an edge, so making one changes nothing
 /// that another was read from.
@@ -827,18 +933,17 @@ fn joins_at<T: crate::props::AtRestPolicy>(
 ) -> Result<Vec<(VertexKey, Join<T>)>, JoinUndecided> {
     let point = proven(&body.vertices, w, EntityId::Vertex).point;
     let on = match pass.shared.get(&point) {
-        Some(on) if !pass.free.contains(&w) => on.as_slice(),
+        Some(on) if !pass.freed.alone.contains(&w) => on.as_slice(),
         _ => core::slice::from_ref(&w),
     };
     if on.len() > 1 {
-        let shells: BTreeSet<_> = on.iter().map(|&v| shell_of(body, v)).collect();
         let mut edges = BTreeSet::new();
         let apart = on
             .iter()
             .flat_map(|v| pass.starts.get(v))
             .flatten()
             .all(|&h| edges.insert(proven(&body.half_edges, h, EntityId::HalfEdge).edge));
-        if shells.len() > 1 || !apart {
+        if !apart || !pass.freed.ties(on) {
             return Ok(Vec::new());
         }
     }
@@ -1522,7 +1627,7 @@ pub fn joinable_vertices<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     band: Band,
 ) -> Result<Vec<VertexKey>, JoinUndecided> {
-    let none = BTreeSet::new();
+    let none = Freed::default();
     let pass = Pass::of(body, &none);
     let mut out = Vec::new();
     for (w, _) in body.vertices() {
@@ -1543,7 +1648,7 @@ pub(crate) fn joinable_at_rest<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     band: Band,
 ) -> Vec<Result<VertexKey, JoinUndecided>> {
-    let none = BTreeSet::new();
+    let none = Freed::default();
     let pass = Pass::of(body, &none);
     body.vertices()
         .filter_map(|(w, _)| match joinable(body, w, &pass, band) {
@@ -1576,7 +1681,7 @@ pub(crate) fn joinable_at_rest<T: crate::props::AtRestPolicy>(
 pub(super) fn join_stage<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     desc: &mut Descendants,
-    recorded: &BTreeSet<VertexKey>,
+    (recorded, pairs): (&BTreeSet<VertexKey>, BTreeSet<[VertexKey; 2]>),
     split_from: &BTreeMap<EdgeKey, EdgeKey>,
     lineage: &mut BTreeMap<EdgeKey, EdgeKey>,
     band: Band,
@@ -1584,8 +1689,11 @@ pub(super) fn join_stage<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<(Vec<EdgeJoin>, Vec<ClassZero>), BooleanError> {
     // The boolean's own surgery body, its rows completed at the gate
     // after the carry: no staging and no mint here.
-    let free = free_vertices(body, recorded);
-    let (joined, _, zeros) = join_all(body, band, tol, &|_| true, &free)?;
+    let freed = Freed {
+        alone: free_vertices(body, recorded),
+        pairs,
+    };
+    let (joined, _, zeros) = join_all(body, band, tol, &|_| true, &freed)?;
     for j in &joined {
         desc.substitute((Cell::Vertex(j.vertex), Cell::Edge(j.kept)))?;
         desc.substitute((Cell::Edge(j.gone), Cell::Edge(j.kept)))?;
@@ -1770,7 +1878,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
         // Staged: a refusal past the first kill leaves `self` as found.
         let mut work = self.clone();
         let mut staged = work.begin_surgery();
-        let (joined, dead, _) = join_all(&mut staged, band, tol, &|_| true, &BTreeSet::new())?;
+        let (joined, dead, _) = join_all(&mut staged, band, tol, &|_| true, &Freed::default())?;
         staged.drop_rows(dead);
         staged.sweep_and_close();
         self.adopt(work);
@@ -1787,7 +1895,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
         within: &dyn Fn(VertexKey) -> bool,
     ) -> Result<Vec<EdgeJoin>, BooleanError> {
         let mut body = self.begin_surgery();
-        let (joined, dead, _) = join_all(&mut body, band, tol, within, &BTreeSet::new())?;
+        let (joined, dead, _) = join_all(&mut body, band, tol, within, &Freed::default())?;
         if joined.is_empty() {
             // No kill ran: the body is as the caller handed it, so this
             // call has no postcondition to sweep.
@@ -1809,13 +1917,13 @@ fn join_all<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
     within: &dyn Fn(VertexKey) -> bool,
-    free: &BTreeSet<VertexKey>,
+    freed: &Freed,
 ) -> Result<Joined, BooleanError> {
     let mut joined = Vec::new();
     let mut dead = Vec::new();
     let mut zeros = Vec::new();
     loop {
-        let pass = Pass::of(body, free);
+        let pass = Pass::of(body, freed);
         let mut next = Vec::new();
         for (w, _) in body.vertices().filter(|&(w, _)| within(w)) {
             // question-mark: not-a-search — join_all is a fixpoint: each point's joins are read on
@@ -2429,7 +2537,7 @@ mod crease {
         capped: bool,
     ) -> Result<bool, JoinUndecided> {
         let (body, w) = split_equator(t, capped);
-        let none = std::collections::BTreeSet::new();
+        let none = super::Freed::default();
         let pass = Pass::of(&body, &none);
         let band = Band::linear(Tol::witness()).unwrap();
         joinable(&body, w, &pass, band).map(|join| join.is_some())
@@ -3660,7 +3768,7 @@ mod class_zero_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = cap::<T>(tilt, grow, tol);
-        let (joins, _, zeros) = join_all(&mut body, band, tol, &|_| true, &BTreeSet::new())?;
+        let (joins, _, zeros) = join_all(&mut body, band, tol, &|_| true, &crate::boolean::edge_join::Freed::default())?;
         Ok((joins.len(), zeros, band))
     }
 
@@ -3897,7 +4005,7 @@ mod class_zero_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = ruled::<T>(off, tol);
-        let (joins, _, zeros) = join_all(&mut body, band, tol, &|_| true, &BTreeSet::new())?;
+        let (joins, _, zeros) = join_all(&mut body, band, tol, &|_| true, &crate::boolean::edge_join::Freed::default())?;
         Ok((joins.len(), zeros))
     }
 
@@ -4036,7 +4144,7 @@ mod class_zero_rows {
         }
         assert_eq!(pieces, 2, "{scalar}: both rim pieces are chart-described");
         let (joins, _, zeros) =
-            join_all(&mut body, band, tol, &|_| true, &BTreeSet::new()).unwrap();
+            join_all(&mut body, band, tol, &|_| true, &crate::boolean::edge_join::Freed::default()).unwrap();
         assert_eq!(joins.len(), 1, "{scalar}: the two rim arcs are one edge");
         let [zero] = zeros.as_slice() else {
             panic!("{scalar}: one class Zero for the one join, got {zeros:?}");
@@ -4067,7 +4175,7 @@ mod class_zero_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = bent::<T>(6.0 * eps, tol);
-        let Err(refusal) = join_all(&mut body, band, tol, &|_| true, &BTreeSet::new()) else {
+        let Err(refusal) = join_all(&mut body, band, tol, &|_| true, &crate::boolean::edge_join::Freed::default()) else {
             panic!("{scalar}: a ruling turned in band refuses the join");
         };
         let BooleanError::JoinUndecided(undecided) = &refusal else {
@@ -4340,7 +4448,7 @@ mod pair_carrier {
         mut body: Body<T>,
     ) -> (Body<T>, usize, usize) {
         let (joins, _, zeros) =
-            join_all(&mut body, band(), tol(), &|_| true, &BTreeSet::new()).unwrap();
+            join_all(&mut body, band(), tol(), &|_| true, &crate::boolean::edge_join::Freed::default()).unwrap();
         (body, joins.len(), zeros.len())
     }
 
@@ -4947,7 +5055,7 @@ mod spline_face {
     /// with.
     fn says<T: AtRestPolicy>((body, w): &(Body<T>, VertexKey)) -> Says {
         let band = Band::linear(Tol::witness()).unwrap();
-        let none = BTreeSet::new();
+        let none = crate::boolean::edge_join::Freed::default();
         let says = match joinable(body, *w, &Pass::of(body, &none), band) {
             Ok(Some(_)) => Says::Joins,
             Ok(None) => Says::Stays,

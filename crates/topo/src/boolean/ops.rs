@@ -1976,14 +1976,15 @@ fn fallback_lost<T: Decide + AtRestPolicy>(
 /// opened along the parted edge among them. And each of the two edges that a
 /// parting makes of one can run on past an end into an edge that was there
 /// before, where a cut goes on along a line that an earlier one parted.
-/// Where anything was parted, the faces are merged and the edges joined once
-/// more
-/// ([`finish_output`]'s merge, re-description and join, the join
-/// leaving every vertex a record names,
-/// where the first stage leaves those its carry lands records on), and
-/// the records are carried onto the merged faces with their own
-/// citations. The op's rows name its inputs' cells, which no merge
-/// moves.
+/// Where anything was parted, the faces are merged again.
+///
+/// The edges are joined again there, and wherever the result's records tie
+/// two vertices on one point ([`super::edge_join::tied`]): they are in the
+/// result's keys only now, so the first join passes such vertices over. The
+/// join leaves every vertex a record names, where the first stage leaves
+/// those its carry lands records on, and the records are carried onto what
+/// was merged and joined with their own citations. The op's rows name its
+/// inputs' cells, which no merge moves.
 ///
 /// Returns the records, and the second stage where it merged a group or
 /// joined an edge.
@@ -2005,11 +2006,16 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<(ContactRecords, Option<Remerge>), BooleanError> {
-    if parted.is_empty() {
+    let remerged = !parted.is_empty();
+    if !remerged && super::edge_join::tied(body, &contacts).is_empty() {
         return Ok((contacts, None));
     }
     let split_from = crate::lineage::split_records(body);
-    let mut merged = body.merge_coplanar_faces_unjoined(tol)?;
+    let mut merged = if remerged {
+        body.merge_coplanar_faces_unjoined(tol)?
+    } else {
+        crate::merge_faces::MergeCoplanarOutcome::default()
+    };
     crate::lineage::record_killed_lineage(
         killed_lineage,
         &split_from,
@@ -2032,7 +2038,7 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
     let (joins, class_zeros) = join_stage(
         body,
         &mut Descendants::default(),
-        &recorded,
+        (&recorded, super::edge_join::tied(body, &contacts)),
         &split_from,
         killed_lineage,
         band,
@@ -2073,6 +2079,7 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
         carried,
         Some(Remerge {
             merged,
+            remerged,
             class_zeros,
         }),
     ))
@@ -2083,6 +2090,8 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
 /// and the class Zeros those joins acted on ([`join_rows`]).
 struct Remerge {
     merged: crate::merge_faces::MergeCoplanarOutcome,
+    /// Whether the faces were read again, or the joins alone made.
+    remerged: bool,
     class_zeros: Vec<super::edge_join::ClassZero>,
 }
 
@@ -2134,7 +2143,9 @@ impl Remerge {
         output: &mut crate::lineage::Substitutions,
         joins: &mut Vec<super::EdgeJoin>,
     ) -> Result<crate::merge_faces::MergeCoplanarOutcome, BooleanError> {
-        let Self { merged, .. } = self;
+        let Self {
+            merged, remerged, ..
+        } = self;
         output.extend(&output_substitutions(&[], &merged, &[], &merged.joins)?)?;
         joins.extend(merged.joins.iter().copied());
         let mut earlier = first.groups;
@@ -2156,8 +2167,16 @@ impl Remerge {
         Ok(crate::merge_faces::MergeCoplanarOutcome {
             groups: earlier,
             joins: Vec::new(),
-            skipped: merged.skipped,
-            pending: merged.pending,
+            skipped: if remerged {
+                merged.skipped
+            } else {
+                first.skipped
+            },
+            pending: if remerged {
+                merged.pending
+            } else {
+                first.pending
+            },
         })
     }
 }
@@ -4295,7 +4314,7 @@ pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
     let (edge_joins, class_zeros) = join_stage(
         body,
         desc,
-        recorded,
+        (recorded, BTreeSet::new()),
         &split_from,
         &mut killed_lineage,
         band,
