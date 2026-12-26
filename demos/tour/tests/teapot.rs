@@ -269,8 +269,13 @@ fn the_spout_holds_its_walls_volume_and_the_straight_spouts() {
             SPOUT_R1
         })
     };
-    let walls =
-        |order| demo_tour::patch_quadrature::measure(&spout, order, &[[0.0; 3]], cap).volume[0];
+    // Two reference points agree where the shell the rule walks is closed.
+    let walls = |order| {
+        let about = [[0.0; 3], [0.3, 0.5, -0.4]];
+        let v = demo_tour::patch_quadrature::measure(&spout, order, &about, cap).volume;
+        close("the volume about another point", v[1], v[0], 1e-9 * v[0]);
+        v[0]
+    };
     let (coarse, own) = (walls(12), walls(24));
 
     let bracket = pncad::topo::validate_geometric_certificate(&spout, tol)

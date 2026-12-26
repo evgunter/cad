@@ -30,7 +30,7 @@ use pncad::topo::{AtRestBody, Body, BooleanBody};
 use crate::booleans::{check, expect_seamed, finished, try_intersect};
 use crate::scalar::Scalar;
 use crate::{SceneBody, TourStop, View};
-use pncad::authoring::{polygon, validated};
+use pncad::authoring::{p3, polygon, validated};
 use pncad::geom_core::Tol;
 
 /// One letterform prism: `outline` on `plane`, extruded `depth` along

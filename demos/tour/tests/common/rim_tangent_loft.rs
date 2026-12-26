@@ -10,11 +10,12 @@
 //!   the cylinder's surface again about 5 cm up, past the neck's face.
 
 use demo_tour::booleans::finished;
-use demo_tour::klein::{RLOOP, ZTOP, annulus, meridian};
+use demo_tour::klein::{RI, RLOOP, RO, ZTOP, ZTUBE};
 use demo_tour::scalar::{Scalar, frame_across};
+use pncad::authoring::p2;
 use pncad::geom::NurbsCurve3;
 use pncad::geom_core::{KnotVector, Point3, Tol};
-use pncad::prelude::ConstructedLoop;
+use pncad::prelude::{ConstructedLoop, circle};
 use pncad::profile::SketchPlane;
 use pncad::sweep::{LoftError, sweep_body};
 use pncad::topo::{AtRestBody, Body, LeafBody as _};
@@ -28,8 +29,7 @@ const V_DEGREE: usize = 2;
 /// quarter arcs (degree 2, weights 1, √½, 1), so its end tangents are
 /// exactly +z and −z.
 pub fn exact_spine() -> NurbsCurve3<f64> {
-    let z_tube = ZTOP - 2.0 * RLOOP;
-    let (top_c, tube_c) = ((RLOOP, ZTOP), (RLOOP, z_tube));
+    let (top_c, tube_c) = ((RLOOP, ZTOP), (RLOOP, ZTUBE));
     // The quarter points, written as the numbers they are, so the end
     // tangents carry no trig residue.
     let on = [
@@ -37,7 +37,7 @@ pub fn exact_spine() -> NurbsCurve3<f64> {
         (RLOOP, ZTOP + RLOOP),
         (2.0 * RLOOP, ZTOP),
         (RLOOP, ZTOP - RLOOP),
-        (0.0, z_tube),
+        (0.0, ZTUBE),
     ];
     // A quarter arc's middle control point is the corner of the square
     // its two ends and its centre span.
@@ -90,14 +90,14 @@ pub fn swept_loop<S: Scalar>(
 
 /// The loft, finished.
 pub fn rim_tangent_loft<S: Scalar>(tol: Tol) -> AtRestBody<S> {
-    let m = meridian();
-    let body = swept_loop::<S>(
-        &exact_spine(),
-        &annulus::<S>(&m, 0.0, tol),
-        STATIONS,
-        V_DEGREE,
-        tol,
-    )
-    .expect("the annulus sweeps along the spine");
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — the bottle's radii,
+    //   entered at the row's scalar
+    let ring = [RO, RI].map(|r| {
+        circle(p2(0.0, 0.0), S::from_f64(r), tol)
+            .expect("a wall")
+            .into()
+    });
+    let body = swept_loop::<S>(&exact_spine(), &ring, STATIONS, V_DEGREE, tol)
+        .expect("the annulus sweeps along the spine");
     finished("the loft", body, tol)
 }

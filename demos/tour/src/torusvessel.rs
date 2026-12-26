@@ -1,22 +1,12 @@
 //! **The torus-walled vessel** — a wall whose meridian arc is centred
 //! OFF the axis, hollowed.
 //!
-//! The teapot next door is `shell`'s designated demo and its belly is a
-//! SPHERE zone: one arc about a centre ON the axis. Push that centre
-//! off the axis and the revolve mints a TORUS, and until #1494 that one
-//! step made the body structurally unhollowable — the meridian
-//! reduction had no torus arm, the body fell to the per-chart loop, and
-//! the C5 table refused its plane × torus pair. `teapot`'s wall 1 was
-//! exactly that shape, pinned by exactly that refusal.
-//!
-//! Both doors are open now. TORAX (#1494) taught the offset-axial
-//! reduction that a coaxial torus's meridian is a circle centred
-//! `(R, h_c)` — the sphere's circle with one more number — and C5ARMS
-//! PR-1 (#1577) routed the plane × torus SECTION the same bodies' rims
-//! ask for. So this scene is the shape the teapot's wall 1 was standing
-//! in front of, built as a part: a vessel with a genuine donut band in
-//! its wall, hollowed, opened, and metered against closed forms it
-//! derives here.
+//! The teapot's belly is a SPHERE zone: one arc about a centre ON the
+//! axis. Push that centre off the axis and the revolve mints a TORUS,
+//! whose meridian is a circle centred `(R, h_c)`: the sphere's circle
+//! with one more number. This scene is that shape built as a part: a
+//! vessel with a genuine donut band in its wall, hollowed, opened, and
+//! metered against closed forms it derives here.
 //!
 //! Two panels, one meridian:
 //!
@@ -705,8 +695,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             // render is where the shape is looked at.
             montage: false,
             story: "the teapot's belly is a sphere zone — one arc about a centre ON the \
-                    axis. Push that centre OFF the axis and the wall is a TORUS, which \
-                    is the shape `teapot`'s wall 1 used to pin as unhollowable. It \
+                    axis. Push that centre OFF the axis and the wall is a TORUS. It \
                     hollows: a wall 7.8 mm thick around a cavity the size of the \
                     contents, in ONE solid. Drawn see-through, because a cavity cannot \
                     be read from an opaque render at any camera",

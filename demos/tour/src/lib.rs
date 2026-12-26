@@ -922,7 +922,6 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
     for stop in klein::stops(tol) {
         visit(&stop);
     }
-    klein::wall_probes::<f64>(tol);
 
     println!("\n-- the tilted cut (an engraved cap, an exact ellipse section) --");
     for stop in curvedcut::stops(tol) {
@@ -966,8 +965,8 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
     }
 
     println!(
-        "\n-- the teapot (VERBS-TEAPOT: shell's designated demo — a shelled pot, a \
-         lifted lid, and the two unions that refuse) --"
+        "\n-- the teapot (a shelled pot joined to its spout and its handle, and a \
+         lifted lid) --"
     );
     for stop in teapot::stops(tol) {
         visit(&stop);
