@@ -194,8 +194,8 @@ mod tests {
     /// combination's own tangent.
     #[test]
     fn a_duals_one_stored_point_is_one_of_the_values() {
-        fn row<T: crate::KinkJacobian>(x: impl Fn(f64) -> T) {
-            use crate::{Dual, Point3, Real};
+        fn row<T: crate::dual::KinkJacobian>(x: impl Fn(f64) -> T) {
+            use crate::{Dual, Point3};
             let at = |p: [f64; 3], d: f64| {
                 let [a, b, c] = p.map(|v| Dual::new(x(v), x(d)));
                 Point3::new(a, b, c)
