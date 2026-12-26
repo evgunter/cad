@@ -184,3 +184,15 @@
   stands only in the list that orders the longest tests still runs in the fast
   set; and an added module named `tests` makes every `…::tests::…` row of its
   package count as new.
+
+## 2026-12-26, 07:35Z: PR 11074 left a naming fault on main; PR 11316 cures it
+
+- **Found by BORDERS on main**: with debug assertions, 205 outputs in 23 of
+  their 1,130 scenes panic with `recorded with two parents` (`note_split`,
+  `names/borders.rs`), and none did before PR 11074. A release build keeps the
+  first parent, so a name can be wrong there. The likely cause is the `united`
+  record, which their PR 11316 takes out. That PR goes first; if it slips, the
+  Boolean lane cures it on main.
+- **PR 11308 is on main** (bf4bf862a8). PR 11151 takes its arm and rows.
+- **PR 11130** waits for PR 11316 before its reviews: it is built on the code
+  that 11316 replaces.
