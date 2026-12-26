@@ -91,11 +91,14 @@
 //! narrows it.
 
 mod change;
+mod coefficients;
 
 pub(crate) use change::{ChangeThere, changes_over, place_at, reach_past};
 
 use std::borrow::Cow;
 use std::rc::Rc;
+
+use coefficients::Coefficients;
 
 use geom_core::decision::Escalation;
 use geom_core::k_stats::Magnitude;
@@ -442,17 +445,17 @@ impl<T: Real> core::fmt::Debug for LazyArm<'_, T> {
 
 /// A polynomial in Bernstein form over a piece, `x ∈ [0, 1]`.
 #[derive(Clone, Debug)]
-pub(crate) struct Bern<T>(Vec<T>);
+pub(crate) struct Bern<T>(Coefficients<T>);
 
 impl<T: Real> Bern<T> {
     /// The constant `c`.
     pub(crate) fn constant(c: T) -> Self {
-        Self(vec![c])
+        Self([c].into_iter().collect())
     }
 
     /// The line from `a` at `x = 0` to `b` at `x = 1`.
     pub(crate) fn line(a: T, b: T) -> Self {
-        Self(vec![a, b])
+        Self([a, b].into_iter().collect())
     }
 
     fn degree(&self) -> usize {
@@ -460,8 +463,8 @@ impl<T: Real> Bern<T> {
     }
 
     /// The same polynomial at degree `n`, at least its own.
-    fn elevated(&self, n: usize) -> Cow<'_, [T]> {
-        let mut c = Cow::Borrowed(self.0.as_slice());
+    fn elevated(&self, n: usize) -> Cow<'_, Coefficients<T>> {
+        let mut c = Cow::Borrowed(&self.0);
         while c.len() - 1 < n {
             let m = c.len();
             let up = T::integer(m);
@@ -514,7 +517,8 @@ impl<T: Real> Bern<T> {
         if self.degree() + o.degree() > geom_core::spline::pieces::BINOMIAL_EXACT_MAX {
             return None;
         }
-        geom_core::spline::derivative::row_product(&self.0, &o.0).map(Self)
+        geom_core::spline::derivative::row_product_terms(&self.0, &o.0)
+            .map(|terms| Self(terms.collect()))
     }
 
     /// The derivative in `x`, a degree lower.
@@ -542,18 +546,16 @@ impl<T: Real> Bern<T> {
     fn split_by(&self, between: impl Fn(T, T) -> T) -> (Self, Self) {
         let n = self.0.len();
         let mut row = self.0.clone();
-        let mut left = Vec::with_capacity(n);
-        let mut right = Vec::with_capacity(n);
-        left.push(row[0]);
-        right.push(row[n - 1]);
+        // The first point of the left piece and the last of the right are
+        // the form's own; each level gives each piece one more.
+        let (mut left, mut right) = (row.clone(), row.clone());
         for level in 1..n {
             for i in 0..n - level {
                 row[i] = between(row[i], row[i + 1]);
             }
-            left.push(row[0]);
-            right.push(row[n - 1 - level]);
+            left[level] = row[0];
+            right[n - 1 - level] = row[n - 1 - level];
         }
-        right.reverse();
         (Self(left), Self(right))
     }
 
@@ -1644,7 +1646,7 @@ fn end_read_factor<T: Decide>(
 ) -> Option<NonzeroSign> {
     use geom_core::k_stats::{AttemptEnd, Ended, read_in_turn};
     let arm = f.crossing.get()?;
-    let coefficients: Vec<T> = match end {
+    let coefficients: Coefficients<T> = match end {
         End::Start => f.form.0.clone(),
         End::Finish => f.form.0.iter().rev().copied().collect(),
     };
@@ -1658,7 +1660,7 @@ fn end_read_factor<T: Decide>(
         let lower = coefficients[..order]
             .iter()
             .fold(T::zero(), |m, b| m.max(b.abs()));
-        let own = Bern(coefficients[..order].to_vec());
+        let own = Bern(coefficients[..order].iter().copied().collect());
         let conceded = touch(
             norms.magnitude(lower),
             Some(&|free| form_identity(&own, free)),
@@ -2794,7 +2796,7 @@ fn along<T: Decide>(
     }) else {
         return Ok(None);
     };
-    let (Surface::Cone { frame, .. }, [_]) = (surface, h.q.0.as_slice()) else {
+    let (Surface::Cone { frame, .. }, [_]) = (surface, &*h.q.0) else {
         return Ok(Some(plain(g)));
     };
     let last = h.x[0].0.len() - 1;
@@ -3195,8 +3197,8 @@ impl<T: Real> Bend<T> {
         let mut power = T::one();
         Bern(
             form.0
-                .into_iter()
-                .map(|c| {
+                .iter()
+                .map(|&c| {
                     let c = c * power;
                     power = power * r;
                     c

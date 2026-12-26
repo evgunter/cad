@@ -181,7 +181,7 @@ fn root<T: Decide>(sine: &Bern<T>, sign: NonzeroSign, (lo, hi): (u64, u64)) -> O
         sine.0
             .iter()
             .map(|c| c.middle())
-            .collect::<Option<Vec<f64>>>()?,
+            .collect::<Option<_>>()?,
     );
     let holds = |n: u64| {
         let value = values.at(share(n));

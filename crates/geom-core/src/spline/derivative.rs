@@ -789,8 +789,33 @@ fn halvings<X>(whole: X, count: usize, halve: impl Fn(&X) -> Option<(X, X)>) -> 
 /// (`super::canonical_rows`, `geom_brep::curve_face::composite`).
 #[must_use]
 pub fn row_product<T: Real>(x: &[T], y: &[T]) -> Option<Vec<T>> {
-    let c = product_coefficients((x, 1), (y, 1), |a, b| Vector([a * b]))?;
-    Some(c.into_iter().map(|v| v.0[0]).collect())
+    Some(row_product_terms(x, y)?.collect())
+}
+
+/// **[`row_product`]'s coefficients in order, each formed as it is asked
+/// for**, so a caller that keeps a short row outside the heap allocates
+/// nothing. Each is the grids' fold of one coefficient
+/// (`product_coefficients`), term by term in ascending index of `x`: the
+/// same operations on the same operands
+/// (`tests::a_rows_product_is_the_grids_at_every_degree`). `None` for an
+/// empty row.
+pub fn row_product_terms<'a, T: Real>(
+    x: &'a [T],
+    y: &'a [T],
+) -> Option<impl Iterator<Item = T> + 'a> {
+    let (p, q) = (x.len().checked_sub(1)?, y.len().checked_sub(1)?);
+    #[cfg(test)]
+    tests::PRODUCTS.with(|n| n.set(n.get() + 1));
+    let weights = AxisWeights::of(p, q);
+    Some((0..=p + q).map(move |k| {
+        let term = |i: usize| {
+            let product = x[i] * y[k - i];
+            weights.pair(i, k - i).map_or(product, |w| product * w)
+        };
+        let first = k.saturating_sub(q);
+        let sum = (first + 1..=k.min(p)).fold(term(first), |sum, i| sum + term(i));
+        weights.divisor(k).map_or(sum, |d| sum / d)
+    }))
 }
 
 /// The Bernstein product of the grids `a` and `b` under the bilinear
@@ -4292,6 +4317,27 @@ mod tests {
                     "({p}, {q})"
                 );
             }
+        }
+        // The row's own fold against the grids', to the bit, on rows that
+        // round: the two state one association.
+        for (p, q) in [(0, 0), (0, 4), (3, 0), (2, 5), (7, 7), (28, 28), (28, 29)] {
+            let row = |n: usize, k: f64| -> Vec<f64> {
+                (0..=n).map(|i| (k * (i as f64 + 1.3)).sin()).collect()
+            };
+            let (x, y) = (row(p, 0.7), row(q, 1.9));
+            let grids = |x: &[f64], y: &[f64]| -> Vec<u64> {
+                super::product_coefficients((x, 1), (y, 1), |a, b| super::Vector([a * b]))
+                    .expect("nonempty rows")
+                    .into_iter()
+                    .map(|v| v.0[0].to_bits())
+                    .collect()
+            };
+            let rows: Vec<u64> = super::row_product(&x, &y)
+                .expect("nonempty rows")
+                .into_iter()
+                .map(f64::to_bits)
+                .collect();
+            assert_eq!(rows, grids(&x, &y), "({p}, {q})");
         }
         let past = super::row_product(&vec![1.0; 516], &vec![1.0; 516]).expect("nonempty rows");
         assert!(past.iter().all(|x| x.is_nan()), "row 1030 is poison");
