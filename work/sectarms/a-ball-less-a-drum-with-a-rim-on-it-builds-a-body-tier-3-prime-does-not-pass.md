@@ -54,3 +54,12 @@ reason.
 
 That the refusal has another name at each pole is
 `a-rim-touching-a-ball-from-inside-refuses-by-a-different-name-at-each-pole`.
+
+## The family
+
+The review's wider set (the whole ball and its pieces cut at 0.3, 0.6, 0
+and −0.4, against 19 drums, cones and lenses whose rim lies on the sphere
+from inside) has 22 such bodies on main at 986323f1e8ae, all poled on `x`:
+the drums above, a short drum, cones with the apex in or out, and an aslant
+cone. All 22 refuse `EdgeInFace` now, at ε 1e-6, 1e-9 and 1.37e-12, and at
+no pole is another body of the set lost.
