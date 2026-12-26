@@ -145,6 +145,9 @@ The lanes this row still lists, read again on main; all are as it says.
   `&Body` added to its arguments.
 - `confirm_edge_edge` has the `Reading`, and drops it at
   `EdgesMeeting::Point`.
+- `point::skew_cylinders`, a third point touch, is not in the list above. It
+  is reached from `confirm_face_pair` too, takes no `Reading`, and is built
+  from the two carriers' frames and radii, with no face sense among them.
 
 Next step: the point lane is the smallest, since `sphere_sphere` already
 tells the external touch from the internal one and only the two faces'

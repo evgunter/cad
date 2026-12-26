@@ -52,6 +52,7 @@ bound's side after (`bound_reading`), and the boolean's `Star::walk` calls in
 - `work/splice/a-corners-divider-along-the-partners-edge-in-band-refuses-the-corner.md`
   is the same choice of ray, in band of a partner's edge instead of a plane.
   A redraw that knows only a plane would not serve it.
-- A place after the walk that does know the partner exists on the boolean's
-  side: `build_sectors` and `pair_sectors` (`sectors.rs`) call
-  `Star::refine(datums, band)` on the walked star.
+- A step after the walk does take the datum on both sides:
+  `Star::refine(datums, band)`, called with the plane in
+  `splitting/neighborhood.rs` and with the partner's faces in `build_sectors`
+  and `pair_sectors` (`sectors.rs`). It only adds cuts today.

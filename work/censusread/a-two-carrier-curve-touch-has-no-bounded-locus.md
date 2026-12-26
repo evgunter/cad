@@ -73,7 +73,10 @@ for an end's record as it stands.
 - `RestLineInBothFaces` keeps the overlap of the two faces' extents, and not
   the runs the line has inside both, so the ends to back are not in hand
   either.
+  They are found and dropped: `line_runs_through_faces`
+  (`line_runs.rs`) returns them, and `line_through_both_faces` keeps only
+  whether one is interior.
 
-Next step: hand out those runs from `line_through_both_faces`, and pass the
-records in, before an end can be asked for its backing as `ef_bound_backed`
+Next step: keep those runs (its `all` flag is passed `false` there today),
+and pass the records in, before an end can be asked for its backing as `ef_bound_backed`
 asks for an edge's.
