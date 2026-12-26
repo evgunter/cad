@@ -285,7 +285,7 @@ impl Items<'_, '_> {
         }
         let band = self.read.bands.of_placed(copy.source)?;
         let (from, onto) = ((copy.source, copy.origin), (into, copy.target));
-        let (motion, _) = r.placed_pair(copy.id, from, onto, band)?;
+        let motion = r.placed_pair(copy.id, from, onto, band)?;
         Ok(as_identity(&motion, band).0
             && (self.ties.tied(copy.source, into)
                 || (self.standing.in_place(copy.source) && self.standing.all_in_place(into))))

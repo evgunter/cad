@@ -697,12 +697,13 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         geom_core::Vec3::new(0.3, 0.5, 0.8),
         0.37,
     );
+    // Held by these very bits: the distances from the axis that a crossing
+    // reads equal the half over the reals, and the watch matches by value,
+    // so the pose is one whose rounding keeps them a unit off it.
+    let pose = geom_core::test_support::stated(&turn).expect("a frame a mint could store");
     let turned = |what: &str, body: Body<f64>| {
-        let moved = topo::transform::transform_rigid(
-            &body,
-            &geom_core::test_support::rigid(&turn, Tol::witness()),
-        )
-        .expect("a rigid motion carries the body");
+        let moved = topo::transform::transform_rigid(&body, &pose)
+            .expect("a rigid motion carries the body");
         finished(what, moved, Tol::witness())
     };
     let a = turned("the turned donut", donut());

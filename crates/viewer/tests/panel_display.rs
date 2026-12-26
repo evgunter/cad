@@ -115,7 +115,7 @@ fn an_extrudes_rows_are_its_depth_and_its_two_slides() {
 /// it. Never a deleted node: the profile is there in all three.
 #[test]
 fn a_revolves_axis_is_never_said_to_read_a_deleted_node() {
-    use pncad::document::{DrawnPiece, OperandSlot, Pose2Def, SlotValue};
+    use pncad::document::{DrawnPiece, OperandSlot, Pose2Def};
     use pncad::select::PieceRole;
     use viewer::relations::{Seat, UNDRAWN, relations};
     let tol = Tol::witness();
@@ -165,7 +165,7 @@ fn a_revolves_axis_is_never_said_to_read_a_deleted_node() {
         DocEdit::SetParam {
             node: revolve,
             slot: SlotId::Operand(OperandSlot::AxisLine),
-            value: SlotValue::Read(along.into()),
+            value: along.into(),
             fresh: Vec::new(),
         },
         tol,
