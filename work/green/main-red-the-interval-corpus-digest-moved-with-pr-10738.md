@@ -39,3 +39,8 @@ The nodes that moved between `1f366e5a71e` and `0845273507e` are named and
 judged, and the pin is re-taken with that reason or the move is mended.
 
 Filed by the ONECOPY orchestrator.
+
+- 2026-12-26: moved again. Main at `6ca31ed8e1a` pins
+  `(15015763318182818018, 14817047209350698550)` and reads
+  `(13447677068434107180, 11704204330579896184)`. The merge that moved it is
+  not looked for.
