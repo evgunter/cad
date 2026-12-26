@@ -4668,16 +4668,11 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // uncovered circle reaches the endpoint arms (the circle rung above).
     let on_line = !curve.carrier().is_curved();
     let on_face = |undecided| BooleanError::reading(undecided, read);
-    let side_at = |end: End<T>| match apex_on_partner(
-        (x, x_is),
-        end,
-        (y, face),
-        &declared.sections,
-        band,
-    ) {
-        Some(posed) => Ok(posed),
-        None => side(end.1).map(|side| (side.sign, OnFace::Read(side.margin))),
-    };
+    let side_at =
+        |end: End<T>| match apex_on_partner((x, x_is), end, (y, face), &declared.sections, band) {
+            Some(posed) => Ok(posed),
+            None => side(end.1).map(|side| (side.sign, OnFace::Read(side.margin))),
+        };
     let ((s1, m1), (s2, m2)) = (
         side_at((u, pu)).map_err(on_face)?,
         side_at((v, pv)).map_err(on_face)?,
@@ -5041,8 +5036,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         x,
                         x_is,
                         edge_key,
-                        ends: [(u, pu, m1), (v, pv, m2)]
-                            .map(|(w, p, m)| (w, held_by(p, m))),
+                        ends: [(u, pu, m1), (v, pv, m2)].map(|(w, p, m)| (w, held_by(p, m))),
                         face,
                         side: VertexFaceRead::Curved,
                         band,
@@ -7153,13 +7147,7 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let mut ends = [None, None];
     let mut sides = [Sign::Zero; 2];
     for (i, (w, pw)) in [(u, pu), (v, pv)].into_iter().enumerate() {
-        let posed = apex_on_partner(
-            (x, x_is),
-            (w, pw),
-            (y, face),
-            &declared.sections,
-            band,
-        );
+        let posed = apex_on_partner((x, x_is), (w, pw), (y, face), &declared.sections, band);
         let (sign, on) = match posed {
             Some(posed) => posed,
             None => {
@@ -7186,15 +7174,7 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
             continue;
         }
         ends[i] = Some(vertex_on_curved_face(
-            x_is,
-            y,
-            w,
-            pw,
-            face,
-            on,
-            contacts,
-            band,
-            tol,
+            x_is, y, w, pw, face, on, contacts, band, tol,
         )?);
     }
     let on_carrier = sides.contains(&Sign::Zero);
@@ -8379,9 +8359,7 @@ fn quoted<T: Decide>(name: VertexFaceRead, off: T, band: Band) -> MarginDiag {
 fn held_by<T: Decide>(p: Point3<T>, on: OnFace) -> crate::held::Held<T> {
     match on {
         OnFace::Read(margin) => crate::held::Held::decided(p, margin),
-        OnFace::Pose(margin) | OnFace::Glue(margin) => {
-            crate::held::Held::settled_by(p, margin)
-        }
+        OnFace::Pose(margin) | OnFace::Glue(margin) => crate::held::Held::settled_by(p, margin),
     }
 }
 
@@ -8418,7 +8396,9 @@ fn apex_on_partner<T: Decide + crate::props::AtRestPolicy>(
             return None;
         };
         let pose = match section.pose() {
-            PairPose::ConeCylinder(pose) | PairPose::ConeCone(pose) | PairPose::ConeSphere(pose)
+            PairPose::ConeCylinder(pose)
+            | PairPose::ConeCone(pose)
+            | PairPose::ConeSphere(pose)
                 if pose.ruled_side() == side =>
             {
                 pose

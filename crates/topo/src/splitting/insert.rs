@@ -361,9 +361,7 @@ fn apex_germ<T: geom_brep::ScalarLanes>(
         (plane.origin, plane.normal),
         (face, vertex),
     )
-    .and_then(|rulings| {
-        crate::chord_join::apex_section_ruling(&rulings, apex, (w, u), arm, band)
-    })
+    .and_then(|rulings| crate::chord_join::apex_section_ruling(&rulings, apex, (w, u), arm, band))
     .map_err(|fault| match fault {
         ApexRulingFault::Escalated(diag) => escalated(diag),
         ApexRulingFault::Disagrees(reading) => disagrees(reading),
