@@ -4171,3 +4171,10 @@ build and takes ten seconds.
 - **What was red.** `certification-interiors`, `from-f64-allowlist`, `line-distance-reads-distance` and the payload sweep, all on code of PR 11129. PR 11106 had mended the first for three of its functions, and PR 11129's merge took that back, as PR 11161's took back three rows. GREEN had filed them. PR 11269 mends them and closes the row.
 - **Nobody had run `scripts/run-gates.sh`** on those heads, which the implementers' brief asks for. Run on the merged tree of each open branch, it was red on PRs 11219, 11204 and the last bounds unit too, and each lane has its list.
 - **From now on** my merge script runs it on the head and stops at a red one. It takes about a minute and needs no build. One gate run by hand counts nothing without `GATE_BASE`, which the runner sets.
+
+### 2026-12-26 00:04Z: PRs 11269 and 11230 are merged; PR 11219 waits for its sweep rows (SCALAR orchestrator)
+
+- **PR 11269 merged** (`a07212042c2`): the four gates pass on main.
+- **PR 11230 merged** (`a9f59e13983`): a torus face is measured by its bit, and a loop of arcs on it says no side. A notched donut is refused by a name of its own (`TorusFaceOutsideItsLoops`) until the at-rest gate can tell it from a turned fillet; that row is parked on EMBEDGATE's.
+- **PR 11219**: the lane's head was red in clippy, which nobody had run on it: `trough_along` read a circle's centre, a datum that no decision may read. A conic's least point is read off its height now, and only where it is asked for, since the reading puts a choice of name on the log.
+- **For briefs:** "it compiles with its tests" is not clippy. `disallowed_methods` and `unwrap_used` are seen by clippy alone, so a lane's head is ready when `cargo clippy --workspace --exclude viewer --all-targets --features topo/test-support` and `scripts/run-gates.sh` have both passed on it.
