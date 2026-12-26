@@ -10227,6 +10227,8 @@ pub fn embedded<
 
 /// **[`embedded`] asked of `face` with each of `others`**, and of neither
 /// with itself nor of two of the others.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: as `embedded`, asking
+// Side::windows and Sweep::run through ClearanceLane::certified; reads no bracket of T
 pub(crate) fn embedded_beside<
     T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
 >(

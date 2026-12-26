@@ -2210,6 +2210,7 @@ fn rims_clear<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
         let mut within: BTreeSet<EdgeKey> = BTreeSet::new();
         for end in &rim.ends {
             for &edge in &end.edges {
+                // question-mark: not-a-search — every edge is read and each answer is kept
                 if ends_within(operand, edge, rim, (body, end.face), thickness, band)? {
                     within.insert(edge);
                 }
