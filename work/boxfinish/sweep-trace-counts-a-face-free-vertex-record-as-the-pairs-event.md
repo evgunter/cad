@@ -2,10 +2,12 @@
 id: sweep-trace-counts-a-face-free-vertex-record-as-the-pairs-event
 kind: issue
 title: The sweep trace counts a face-free vertex record as the (edge, face) pair's event, so the pruning superset check flags pairs whose boxes never meet
-status: open
+status: closed
 opened: 2026-10-01
 priority: P4
 cost: E
+closed: 2026-12-26
+pr: 11247
 ---
 
 Found by TANG's circle × cylinder crossing cell (branch
@@ -77,3 +79,15 @@ prunes reds it again, so a new witness is a non-empty exemption to
 restore here, not a silent pass.
 
 Moved from HONESPLIT to CLEAVETAIL on 2026-11-20, by `git mv`, when HONESPLIT merged into CLEAVETAIL: HONESPLIT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+Moved from CLEAVETAIL to BOXFINISH on 2026-12-26, by `git mv`: a leaf came to rest on the event.
+
+**Closed as it says above, by the first way.** An end at a vertex that another face of `y` holds is a
+placement and an event of its own (`Placement::FaceFree`, `CurvedEvent::FaceFree`), and the trace does not
+accept it. `Placement::declared` and `undeclared_no_interior` refuse, record and defer where they did. The
+event says too whether the pair is clear: the trim certifies the end off this face, and the rest of the edge
+was read clear of it. That is what makes the same pair with no record no event.
+
+Measured at `f64`, over 550 random Booleans, on the pairs that the separating test parts, each read whole all
+the same: 167 end at a vertex of another face, all of them read clear, and none reads as sharing a point.
+Before, each of those was `Recorded`.
