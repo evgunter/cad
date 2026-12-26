@@ -33,3 +33,17 @@ the two ends come to one point because the faces at them read as one at the
 file's band, with a smaller ε_in as the way on. The present text
 (`crates/step-import/src/geometry.rs`, `endpoint_params`) sends a reader to
 the direction of a line that is right.
+
+## A step between two bores (2026-12-26)
+
+A body of ours reaches it too: two rings stacked, their bores 3.7285 mm and
+3.7202 mm in radius. Exported with a stated uncertainty of 1e-5 m, the file's
+band reads the two bores as one cylinder, and the seam of the flat step between
+them is built 3.5e-18 m long:
+
+> assembling entity #99: the minted edge's description does not certify: the
+> stored parameter interval is not shown to run forward
+
+At 1e-6 and at the run's 1e-9 the same body comes back. Import refused it
+before at the circle the two walls then share
+(`two-bands-of-one-round-wall-refuse-at-the-circle-between-them`).

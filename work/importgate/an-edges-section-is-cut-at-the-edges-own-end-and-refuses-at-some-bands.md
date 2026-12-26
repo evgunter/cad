@@ -57,3 +57,9 @@ refuses at the march's exit.
 
 Both files get past these edges at each ε above, with the pose levers still
 read off the edge's own region.
+
+`shell/drilled-rod-vertex` met the march's exit on an ordinary part, at the
+default band: a run of radius 10 mm less a through hole of radius 1.5 mm
+crossing it at 25 degrees, both seams at 0, written to STEP and read back,
+refuses on one edge with a margin of -9.5e-9 inside (1e-9, 1e-8). The same
+part at 28 and at 30 degrees, and with a hole of 3 mm at 25, reads back.
