@@ -48,7 +48,7 @@ fn block(
 }
 
 // ---- R1 (was BLOCKER): a B edge pierced through TWO A walls has
-// its middle fragment die pre-graft; `chase_b` must fall through to
+// its middle fragment die pre-graft; naming must fall through to
 // the chord_kind rescue (A-lane parity), never hard-refuse a union
 // the kernel completed. Both orientations pinned. ----
 
