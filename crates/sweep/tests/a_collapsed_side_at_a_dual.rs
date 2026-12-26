@@ -123,19 +123,19 @@ fn egg<T: Decide + AtRestPolicy>(wall: NurbsSurface<T>, tol: Tol) -> Body<T> {
 /// chart by Gauss's rule, a wall of one span each way: at a dual with its
 /// derivative.
 fn flux<T: SpanLocate>(wall: &NurbsSurface<T>) -> T {
-    // Eight points to a panel, eight panels each way.
+    // Eight points to a panel, two panels each way.
     const NODES: [(f64, f64); 4] = [
         (0.183_434_642_495_649_8, 0.362_683_783_378_362),
         (0.525_532_409_916_329, 0.313_706_645_877_887_3),
         (0.796_666_477_413_626_7, 0.222_381_034_453_374_48),
         (0.960_289_856_497_536_3, 0.101_228_536_290_376_26),
     ];
-    let nodes: Vec<(f64, f64)> = (0..8)
+    let nodes: Vec<(f64, f64)> = (0..2)
         .flat_map(|i| {
-            let mid = (f64::from(i) + 0.5) / 8.0;
+            let mid = (f64::from(i) + 0.5) / 2.0;
             NODES
                 .into_iter()
-                .flat_map(move |(x, w)| [(mid - x / 16.0, w / 16.0), (mid + x / 16.0, w / 16.0)])
+                .flat_map(move |(x, w)| [(mid - x / 4.0, w / 4.0), (mid + x / 4.0, w / 4.0)])
         })
         .collect();
     let mut sum = T::zero();
