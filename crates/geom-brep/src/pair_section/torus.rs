@@ -36,7 +36,10 @@
 //! its components, so its classification is marched
 //! ([`Components::Marched`]): its components are the march's, listed
 //! when it is carried. Over a tangent gap the components are one tangent
-//! component, a point where the pose is a touch.
+//! component, a point where the pose is a touch. The one tangent gap whose
+//! whole section is listed is a cylinder's and a torus's that share a
+//! meridian ([`super::shared_meridian`]): the meridian and the branch that
+//! crosses it.
 
 use geom::cover::Cover;
 use geom::{Curve3, Surface};

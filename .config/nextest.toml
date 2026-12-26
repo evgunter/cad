@@ -2602,11 +2602,11 @@ failure-output = "immediate-final"
 # 1.37e-12, probes 51615025302 and 51615033017):
 #   14.2 s  geom-brep::all a_tangency_the_region_does_not_reach_is_no_verdict::arcs_inside_the_region_beside_crossings_past_it_carry
 # A cylinder and a torus tangent along a meridian, the branch marched and
-# carried (tang/nested-rim-overlap, this box, debug, default ε, READING):
-#   TBD_A s  geom-brep::all a_shared_meridian_is_listed_with_its_branch::the_branch_is_carried_between_the_nodes (four poses)
-#   TBD_B s  geom-brep::all a_shared_meridian_is_listed_with_its_branch::a_pair_a_hair_off_the_class_is_typed (two of its poses carried)
-#   TBD_C s  sweep::all an_elbow_slid_off_a_rods_mouth_cuts_along_its_branch::the_slid_elbow_builds_in_every_operation_and_order (six booleans)
-#   TBD_D s  sweep::all an_elbow_slid_off_a_rods_mouth_cuts_along_its_branch::the_slid_elbow_builds_turned_and_small (the same)
+# carried (tang/nested-rim-overlap, this box, debug, default ε, two at a time):
+#   75 s  geom-brep::all a_shared_meridian_is_listed_with_its_branch::the_branch_is_carried_between_the_nodes (four poses)
+#   35 s  geom-brep::all a_shared_meridian_is_listed_with_its_branch::a_pair_a_hair_off_the_class_is_typed (two of its poses carried)
+#  364 s  sweep::all an_elbow_slid_off_a_rods_mouth_cuts_along_its_branch::the_slid_elbow_builds_in_every_operation_and_order (six booleans)
+#  130 s  sweep::all an_elbow_slid_off_a_rods_mouth_cuts_along_its_branch::the_slid_elbow_builds_turned_and_small (three, half of a reading of six)
 # The walls' step to a place, checked against this file's own reading
 # (PR 7481's gate, hosted, alone; the diff respells the file's pose
 # patterns):
