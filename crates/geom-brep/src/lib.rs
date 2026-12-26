@@ -231,7 +231,7 @@ pub use dihedral::{
 pub use dihedral_side::{
     ChartPointRefusal, CreaseReading, EdgeHalf, EdgeWalk, FaceSide, SideEscalation, SideFace,
     SideRole, chart_normal_at, chart_normal_beside, chart_point_normal, chart_point_normal_at,
-    dihedral_side, interior_crease_at, regular_jet,
+    dihedral_side, interior_crease_at, one_smooth_line, regular_jet,
 };
 pub use dihedral_side::{SideRead, WedgeChartRead};
 pub use edge_nurbs::NurbsTransversality;

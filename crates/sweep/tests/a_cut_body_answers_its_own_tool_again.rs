@@ -262,12 +262,10 @@ fn a_torus_cut_by_a_rod() {
 /// half, and the far half less it is nothing, with the brick where it was
 /// and moved up to just under the zero band either way across the cut.
 ///
-/// The two halves refuse their union. At 1e-6 and 1e-9 it is at the result's
-/// own seam, the cut edge left between two faces of the one torus, which no
-/// reading carries as smooth over its whole span
-/// (`work/splice/a-cut-torus-united-with-its-other-half-finds-no-ray-to-read-its-face.md`).
-/// At the least ε it is at a corner before that, where two copies of the cut
-/// edge are read against each other
+/// The two halves unite to the torus in either order: the cut edge lies
+/// between two faces of the one torus, and rests in its chart. At the least
+/// ε the union refuses at a corner, where two copies of the cut edge are
+/// read against each other
 /// (`work/splice/two-copies-of-one-cut-edge-are-measured-as-sector-bounds.md`).
 #[test]
 fn a_torus_cut_by_a_plane_answers_the_brick_again() {
@@ -300,18 +298,24 @@ fn a_torus_cut_by_a_plane_answers_the_brick_again() {
     }
     for (first, second) in [(&near, &far), (&far, &near)] {
         let united = topo::union(first, second, tol);
-        let stops = if tol.eps() < 1e-10 {
-            matches!(
-                &united,
-                Err(BooleanError::Escalated(asked))
-                    if matches!(
-                        asked.decision(),
-                        topo::BooleanDecision::Coincidence(topo::Coincide::SectorSide, _)
-                    )
-            )
-        } else {
-            matches!(united, Err(BooleanError::SeamUnspanned { .. }))
-        };
-        assert!(stops, "{united:?}");
+        if tol.eps() < 1e-10 {
+            assert!(
+                matches!(
+                    &united,
+                    Err(BooleanError::Escalated(asked))
+                        if matches!(
+                            asked.decision(),
+                            topo::BooleanDecision::Coincidence(topo::Coincide::SectorSide, _)
+                        )
+                ),
+                "{united:?}"
+            );
+            continue;
+        }
+        let (u, pad_whole) = volume(&built(united), tol);
+        assert!(
+            (u - 4.0 * PI * PI).abs() <= pad_whole,
+            "united: {u} ± {pad_whole:e}"
+        );
     }
 }
