@@ -249,3 +249,139 @@ fn a_cap_whose_arc_dips_into_the_gap_is_left_undecided() {
     let low = prism_ops(&mut body, &SQUARE, (0.0, 1.0), identity_map, faces, tol);
     assert_left_to_door_one([(low.seed.face, cap), (cap, low.seed.face)].map(|p| read(&body, p)));
 }
+
+/// The unit sphere's face below its rim at height `rim`, and a block whose
+/// underside faces the sphere from `at` along the direction `lean` off `+z`,
+/// the block's own key of it.
+fn cap_and_block<T: crate::props::AtRestPolicy>(
+    rim: f64,
+    (lean, at): (T, f64),
+) -> (Body<T>, [FaceKey; 2]) {
+    use core::f64::consts::{FRAC_PI_2, PI};
+    use geom_brep::FaceSense;
+    let tol = Tol::witness();
+    let c = T::from_f64;
+    let up = Vec3::new(T::zero(), T::zero(), T::one());
+    let across = Vec3::new(T::one(), T::zero(), T::zero());
+    let mut body = Body::<T>::new();
+    let (r, rim) = (c((1.0 - rim * rim).sqrt()), c(rim));
+    let on = |u: f64| Point3::new(r * c(u.cos()), r * c(u.sin()), rim);
+    let centre = Point3::new(T::zero(), T::zero(), rim);
+    let seed = body.mvfs(on(0.0), FaceSense::ALONG).unwrap();
+    let plane = body.add_surface(geom::Surface::Plane {
+        frame: geom::Frame::new(centre, up, across),
+    });
+    let sense = FaceSense::ALONG;
+    let flat = crate::euler::FaceSurface::Shared { key: plane, sense };
+    body.set_face_surface(seed.face, flat).unwrap();
+    let sphere = body.add_surface(geom::Surface::Sphere {
+        frame: geom::Frame::new(Point3::origin(), up, across),
+        radius: geom::Radius::fixture(T::one(), tol),
+    });
+    let half = |u0: f64| crate::EdgeCurveSpec {
+        description: crate::EdgeDescriptionSpec::Intersection {
+            pair: geom_brep::SurfacePair::new(sphere, plane),
+            selector: geom_brep::CurveSelector::Witness(on(u0 + FRAC_PI_2)),
+        },
+        carrier: geom_brep::StatedCurve::new(geom::Curve3::circle(
+            centre,
+            up,
+            geom_core::Size::fixture(r),
+            across,
+        )),
+        param_start: c(u0),
+        param_end: c(u0 + PI),
+    };
+    let lone = crate::euler::MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let e = body.mev(lone, on(PI), half(0.0), tol).unwrap();
+    let chords = crate::euler::MefSite::Chords {
+        he1: e.he_minus,
+        he2: e.he_plus,
+    };
+    let round = crate::euler::FaceSurface::Shared { key: sphere, sense };
+    let cap = body
+        .lifting_rechart_refusals_for_tests(|body| body.mef(chords, half(PI), round, tol))
+        .unwrap()
+        .face;
+    let (s, k) = (lean.sin(), lean.cos());
+    let block = prism_ops(
+        &mut body,
+        &[(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)],
+        (0.0, 1.0),
+        |x, y, z| {
+            let out = at + z;
+            Point3::new(k * c(x) + s * c(out), c(y), k * c(out) - s * c(x))
+        },
+        FaceGeometry::Certified,
+        tol,
+    );
+    (body, [cap, block.bottom.face])
+}
+
+/// **Two faces shown apart over a box are apart at every member**, whatever the
+/// proof read past ([`faces_apart`]): the crest of a sphere's face toward a flat
+/// one is on the face at some members and off it at others, about where the rim
+/// passes it. Red where a crest that no reading places is taken as off the face.
+#[test]
+fn a_cap_shown_apart_from_a_block_over_a_box_is_apart_at_every_member() {
+    use geom_core::test_support::members::{Tally, trial};
+    let tol = Tol::witness();
+    let mut rng = test_utils::fuzz::start("a cap apart from a block");
+    let dropped = core::cell::Cell::new(0);
+    fn apart<T: crate::props::AtRestPolicy>(
+        (body, [a, b]): (Body<T>, [FaceKey; 2]),
+    ) -> (Option<()>, Wanting) {
+        let (read, left) = Wanting::reading("the row counts what is left", || {
+            faces_apart((&body, a), (&body, b), &[], sweep_pad(band()), band())
+        });
+        (read.then_some(()), left)
+    }
+    let mut tally = Tally::default();
+    for n in 0..test_utils::fuzz::scaled(60) {
+        let rim = rng.range(0.2, 0.95);
+        // The rim's own lean, past which the crest is on the face, and the box
+        // of the block's about it.
+        let edge = rim.acos();
+        let half = [EPS, 1e-7, 1e-4, 1e-2, 0.1][rng.below(5)];
+        let lean = edge + half * rng.range(-3.0, 3.0);
+        // How far the face reaches toward the block.
+        let reach = |lean: f64| {
+            if lean >= edge {
+                1.0
+            } else {
+                (edge - lean).cos()
+            }
+        };
+        let gap = [-3.0, 0.5, 5.0, 30.0, 1e3, 1e6][rng.below(6)] * EPS;
+        let at = reach(lean + half * [-1.0, 0.0, 1.0][n % 3]) + gap;
+        trial(
+            &mut tally,
+            (half, tol),
+            |x| {
+                let budget = SymBudget {
+                    max_terms: 4096,
+                    max_degree: 128,
+                };
+                geom_core::sym::with_session(budget, || {
+                    let x = Interval::from_bounds(lean, lean) + x;
+                    let lean = Sym::param_over(ParamSymbol::new(1), x, lean - half, lean + half);
+                    let (read, left) = apart(cap_and_block(rim, (lean, at)));
+                    if read.is_some() && left.undecided().is_some() {
+                        dropped.set(dropped.get() + 1);
+                    }
+                    read
+                })
+                .0
+            },
+            |x| {
+                let read = apart(cap_and_block(rim, (lean + x, at))).0;
+                read.filter(|()| at > reach(lean + x))
+            },
+            || format!("rim {rim}, leaning {lean} ± {half:e}, {gap:e} off"),
+        );
+    }
+    println!("{tally:?}, {} with something dropped", dropped.get());
+    tally.answers_alike(&test_utils::fuzz::replay(), 10);
+}
