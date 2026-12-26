@@ -2,12 +2,11 @@
 id: a-left-out-key-re-points-when-its-family-changes-shape-while-unresolved
 kind: issue
 title: A left-out member's key silently names a row after its family is deleted and redefined with another nesting
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P0
-cost: M
-design: true
-pr: 11430
+cost: H
+branch: reads/keys-by-index
 ---
 
 Found by a designer of the stale-reads fork (2026-12-26), by a run on
@@ -46,3 +45,7 @@ reads the copy at x = 4.
    x = 2: the key now says `j = 2, k = 1`.
 
 Where the family reads both indices, step 1 is refused (`TwoBinders`).
+
+**Decided** (Ev, PR 11430, 2026-12-26). A key stores each count with the
+index that it counts; DESIGN `[repetition.keys]`. **Review tier: single,
+full**, since a key that resolves to the wrong member says nothing.

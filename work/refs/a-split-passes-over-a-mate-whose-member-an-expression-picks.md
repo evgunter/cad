@@ -7,7 +7,6 @@ opened: 2026-12-26
 priority: P1
 cost: M
 refs: [a-rank-change-leaves-readers-unsaveable]
-pr: 11430
 ---
 
 From the designers of the stale-reads fork (2026-12-26). The solve half
@@ -30,3 +29,9 @@ an expression. The document does not save then
 seat that a computed index gives. Still to look at: with `k mod 2` the
 placement is a family, and `SolvedPoses::placement` answers the identity
 for it. Nobody has checked its members' poses.
+
+**Decided** (Ev, PR 11430, 2026-12-26). A mate's side is a seat like any
+other (REFERENCES DM3), so `SideIndex` goes, and `split` refuses naming
+the mate. If a mate inside a pattern does not seat its members rightly,
+it goes back to Ev. **Review tier: single, full**, since a part seated
+wrongly says nothing.
