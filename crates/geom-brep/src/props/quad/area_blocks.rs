@@ -446,7 +446,15 @@ impl<'r> RegionPart<'r> {
     /// by, and how much of it a finer polygon narrows.
     fn off(&self) -> (f64, f64) {
         let (off, lune) = (self.pieces.iter()).fold((Interval::zero(), 0.0), |(off, lune), p| {
-            (off + pt(p.lune) + pt(p.fixed), lune + p.lune)
+            (
+                off + pt(p.lune)
+                    + pt(if super::run::plover_fault(4) {
+                        0.0
+                    } else {
+                        p.fixed
+                    }),
+                lune + p.lune,
+            )
         });
         (certified_hi(off), lune)
     }
@@ -689,7 +697,7 @@ impl AreaSource<'_> {
     /// ([`Block::finer`]), or the first reading where the face has moved
     /// under it.
     pub(super) fn refine(&self, held: &FaceArea, picks: &[usize]) -> Result<FaceArea, PropsError> {
-        if held.moved {
+        if held.moved && !super::run::plover_fault(13) {
             return self.read();
         }
         let mut picked = vec![false; held.blocks.len()];
@@ -706,6 +714,9 @@ impl AreaSource<'_> {
                 None => blocks.push(block),
                 Some(Finer::Polygon) => {
                     let pieces = block.pieces.saturating_mul(2);
+                    if super::run::plover_fault(14) {
+                        self.region_at(pieces, &mut built)?;
+                    }
                     if self.region_at(pieces, &mut built).is_ok() {
                         asked.push(Block { pieces, ..block });
                     } else {
@@ -729,7 +740,11 @@ impl AreaSource<'_> {
         blocks.extend(self.read_blocks(&asked, false, &built, &mut spent)?);
         Ok(FaceArea {
             blocks,
-            rest: held.rest,
+            rest: if super::run::plover_fault(12) {
+                0.0
+            } else {
+                held.rest
+            },
             moved: false,
             spent,
         })
@@ -824,7 +839,11 @@ impl AreaSource<'_> {
                 } else {
                     work
                 };
-                *spent = spent.saturating_add(bounds_read);
+                *spent = spent.saturating_add(if super::run::plover_fault(11) {
+                    0
+                } else {
+                    bounds_read
+                });
                 let off = part.as_ref().map(RegionPart::off);
                 let (area, by) = sum.read(off, bounds);
                 out.push(Block {
@@ -908,7 +927,11 @@ impl Sum {
                 off,
                 lune,
             } => {
-                let (range, along_u) = over(cell_reach);
+                let (range, along_u) = over(if super::run::plover_fault(5) {
+                    cell_mean_reach
+                } else {
+                    cell_reach
+                });
                 let most = certified_hi(whole);
                 let left = clamp(whole - area, 0.0, most);
                 let inside = area * range;
@@ -921,7 +944,12 @@ impl Sum {
                 let by_lune = (2.0 * lune).min(area.width()) * certified_hi(range);
                 let middle = pt(mid(range));
                 let half = (range - middle).abs_enclosure();
-                let points = wound.abs_enclosure() + pt(2.0) * pt(off);
+                let points = wound.abs_enclosure()
+                    + pt(if super::run::plover_fault(2) {
+                        0.0
+                    } else {
+                        2.0
+                    }) * pt(off);
                 let wound = wound * middle;
                 let spread = certified_hi(half * points);
                 (
@@ -956,7 +984,13 @@ impl Sum {
         let most = certified_hi(bounds.hull);
         let wound = widen(
             self.wound.unwrap_or_else(Interval::zero),
-            certified_hi(pt(off) * pt(most)),
+            certified_hi(
+                pt(if super::run::plover_fault(3) {
+                    0.0
+                } else {
+                    off
+                }) * pt(most),
+            ),
         )
         .abs_enclosure();
         if cells.width() <= wound.width() {
@@ -1256,3 +1290,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(any(test, feature = "test-support"))]
+#[allow(missing_docs)]
+pub mod plover;

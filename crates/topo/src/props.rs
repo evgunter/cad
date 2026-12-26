@@ -918,7 +918,11 @@ fn resolution_waits<T: AtRestPolicy>(runs: &[FaceRun<T>], len: f64) -> Option<Wa
     Some(if least > 0.0 {
         Waits {
             flux: 1.0,
-            area: across(flux) / (2.0 * least),
+            area: if geom_brep::props::quad::plover_fault(10) {
+                0.0
+            } else {
+                across(flux) / (2.0 * least)
+            },
             of: None,
         }
     } else {
@@ -951,7 +955,7 @@ fn resolution_walk<T: AtRestPolicy + geom_core::Bounds>(
     let Some(stop) = resolution_stop(certificate, len, true) else {
         unreachable!("an exhausted resolution reads a stop")
     };
-    if matches!(stop, Ok(Stop::Met)) {
+    if matches!(stop, Ok(Stop::Met)) && !geom_brep::props::quad::plover_fault(9) {
         let mut undecided = Ok(());
         let _ = walk_set(&mut [&mut *certificate], |rounds| {
             for run in rounds[0].runs {
@@ -1254,7 +1258,14 @@ impl ClaimRound {
     /// and ε times the area's.
     fn waits(&self, claim: Claim<Interval>, undetermined: bool, eps: f64) -> Waits {
         let least = self.at_least_area(claim);
-        let enough = if undetermined {
+        let fault = geom_brep::props::quad::plover_fault;
+        let enough = if fault(7) {
+            true
+        } else if undetermined && fault(20) {
+            // the volume's own width beside the change at the greatest area
+            let (lo, hi) = self.read.volume();
+            hi - lo <= TOLD_WITHIN * self.read.change
+        } else if undetermined {
             least.tells()
         } else {
             matches!(least.step, settle::Step::Settled(_))
@@ -1700,6 +1711,30 @@ fn refine_batch<T: Real>(
     if units.is_empty() {
         return false;
     }
+    if std::env::var_os("PLOVER_LOG").is_some() {
+        let n = |f: fn(&Part) -> bool| {
+            (
+                units.iter().filter(|u| f(&u.part)).count(),
+                units
+                    .iter()
+                    .filter(|u| f(&u.part))
+                    .map(|u| u.cost)
+                    .sum::<usize>(),
+            )
+        };
+        let (w, c, b) = (
+            n(|p| *p == Part::Whole),
+            n(|p| matches!(p, Part::Cell(_))),
+            n(|p| matches!(p, Part::Block(_))),
+        );
+        eprintln!(
+            "batch spent={} left={} waits=({:.3e},{:.3e}) whole={w:?} cell={c:?} block={b:?}",
+            spend.spent,
+            spend.left(),
+            waits.flux,
+            waits.area
+        );
+    }
     let reads = batch_reads(runs, &units, slack);
     let held = &*runs;
     let decided = decide_each(&reads, |(slot, batch)| {
@@ -1851,6 +1886,7 @@ struct Unit {
     /// What it buys the question ([`Waits`]), and its work.
     gain: f64,
     cost: usize,
+    of_area: bool,
 }
 
 /// What of its face a [`Unit`] is.
@@ -1893,6 +1929,11 @@ fn widest_first<T: Real>(runs: &[FaceRun<T>], spend: Spend, waits: Waits) -> (Ve
         .collect();
     open.sort_by(|a, b| b.yield_per_work().total_cmp(&a.yield_per_work()));
     let best = open.first().map_or(0.0, Unit::yield_per_work);
+    let area_first =
+        geom_brep::props::quad::plover_fault(20) && open.first().is_some_and(|unit| unit.of_area);
+    if area_first {
+        open.retain(|unit| geom_brep::props::quad::worth_beside(unit.yield_per_work(), best));
+    }
     open.retain(|unit| {
         !matches!(unit.part, Part::Block(_))
             || geom_brep::props::quad::worth_beside(unit.yield_per_work(), best)
@@ -4552,6 +4593,7 @@ mod batch_share_tests {
             round: 1,
             gain: 1.0,
             cost,
+            of_area: false,
         }
     }
 
@@ -6576,7 +6618,9 @@ impl<T: Real> FaceRun<T> {
         }
         if held.is_none() && geom_brep::props::quad::narrower(was_area, *area) {
             *area = was_area;
-            *area_taken = *was_area_taken;
+            if !geom_brep::props::quad::plover_fault(8) {
+                *area_taken = *was_area_taken;
+            }
         }
     }
 
@@ -6672,6 +6716,7 @@ impl<T: Real> FaceRun<T> {
             return Vec::new();
         }
         let mut units = Vec::new();
+        let only = self.next_round().is_none();
         let mut open = |part, round, gain: f64, cost| {
             if gain.is_nan() || gain > 0.0 {
                 units.push(Unit {
@@ -6680,6 +6725,7 @@ impl<T: Real> FaceRun<T> {
                     round,
                     gain,
                     cost,
+                    of_area: matches!(part, Part::Block(_)) || (only && part == Part::Whole),
                 });
             }
         };

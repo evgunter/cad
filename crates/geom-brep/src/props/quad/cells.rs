@@ -312,7 +312,13 @@ pub(super) fn cell_reach(lo: f64, hi: f64) -> f64 {
 pub(super) fn cell_mean_reach(lo: f64, hi: f64) -> f64 {
     let at = pt(cell_locator(lo, hi));
     let (a, b) = (at - pt(lo), pt(hi) - at);
-    ((a.sqr() + b.sqr()) / (pt(2.0) * (pt(hi) - pt(lo)))).mag()
+    ((a.sqr() + b.sqr())
+        / (pt(if super::run::plover_fault(1) {
+            4.0
+        } else {
+            2.0
+        }) * (pt(hi) - pt(lo))))
+    .mag()
 }
 
 /// The midpoint of the cell `[lo, hi]` as the composite flux rules read

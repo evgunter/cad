@@ -880,6 +880,19 @@ pub(in crate::props) fn narrowed(
     Ok(Some((area.enclosure(), area.spent())))
 }
 
+/// Reviewer's planted fault `n`, on by `PLOVER_FAULT`.
+#[must_use]
+#[allow(missing_docs)]
+pub fn plover_fault(n: u32) -> bool {
+    static ON: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("PLOVER_FAULT")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0)
+    }) == n
+}
+
 /// The mantissa bits a walk ranks a yield to ([`yield_rank`]).
 // work-bound: unspendable — no loop: the mantissa bits of a rank
 const YIELD_BITS: u32 = 3;
@@ -917,7 +930,7 @@ pub fn yield_rank(removable: f64, next_cost: usize) -> f64 {
 /// cut that corner, and follows the width down.
 #[must_use]
 pub fn worth_beside(block: f64, best: f64) -> bool {
-    2.0 * block >= best
+    plover_fault(6) || 2.0 * block >= best
 }
 
 /// **How far a batch runs down units ranked widest first**: over

@@ -127,3 +127,11 @@ topo = { path = ".", features = ["sweep-testing", "test-support"] }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+[[test]]
+name = "plover"
+path = "tests/plover_probes.rs"
+
+[[test]]
+name = "plover_rows"
+path = "tests/a_spline_walls_volume_holds_at_every_degree.rs"
