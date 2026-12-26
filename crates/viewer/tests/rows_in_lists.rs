@@ -1828,6 +1828,27 @@ fn a_button_names_what_its_press_brings() {
         }
     }
     assert!(read > 100, "{read} presses that land");
+
+    // The member that the list takes back is placed, and the pattern is added.
+    let less = vec![cells(f, &[], &[&[1]])];
+    let (session, f, _) = a_group_of(Some(less), (false, Made::Nothing, false));
+    let label = an_add(session.committed_doc(), (f, None), Some(3.0), "all three");
+    let says = "Place the pattern of Extrude[1] into the world and add the pattern of Extrude to the product";
+    assert_eq!(label, says);
+    // Of a pattern that does not come itself, nothing is said to stand beside.
+    let made = [Made::EachPattern, Made::ShellOfLast];
+    let whole = vec![cells(f, &[], &[])];
+    let (session, f, _) = a_group_with(Some(whole), (false, &made, false));
+    let doc = session.committed_doc();
+    let label = an_add(doc, (f, None), Some(6.0 * SHELL), "a shell of each copy");
+    assert!(!label.contains(" beside "), "{label}");
+    let label = an_add(
+        doc,
+        (f, Some(0)),
+        Some(1.0 + 4.0 * SHELL),
+        "box 0 and shells",
+    );
+    assert!(label.contains(" beside "), "{label}");
 }
 
 /// **A box in a union that the product has is not brought again by another

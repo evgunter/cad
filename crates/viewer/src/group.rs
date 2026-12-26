@@ -620,10 +620,9 @@ impl Group {
         if shown.any(|&(var, at)| others.stands(var, at)) {
             return true;
         }
-        let of = |shown| Shows::by_members(doc, standing, shown).of(read);
-        let (had, has, others) = (of(&self.before), of(&self.shown), others.of(read));
-        has.keys()
-            .any(|at| others.contains_key(at) && !had.contains_key(at))
+        let has = Shows::by_members(doc, standing, &self.shown).of(read);
+        let others = others.of(read);
+        has.keys().any(|at| others.contains_key(at))
     }
 
     /// Whether its `⊔` holds every body of it, as it is now.
