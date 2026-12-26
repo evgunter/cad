@@ -4479,11 +4479,7 @@ mod into_corner_rows {
     ) -> (Option<Depth>, Option<Depth>, Option<Depth>) {
         let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
         let plane = Surface::Plane {
-            frame: geom::Frame::new(
-                at_point(Vec3::new(0.0, 0.0, 0.0)),
-                z.map(iv0),
-                x.map(iv0),
-            ),
+            frame: geom::Frame::new(at_point(Vec3::new(0.0, 0.0, 0.0)), z.map(iv0), x.map(iv0)),
         };
         let (o, v) = if e_on_y {
             (Vec3::new(centre, 0.0, 0.0), Vec3::new(0.0, delta, 0.0))
@@ -4534,7 +4530,8 @@ mod into_corner_rows {
             .collect();
         eprintln!("REVIEWPROBE asym {rows:?}");
         assert!(
-            rows.iter().any(|(_, a, b)| a.2 == Some(Depth::Split) && b.2.is_none()),
+            rows.iter()
+                .any(|(_, a, b)| a.2 == Some(Depth::Split) && b.2.is_none()),
             "{rows:?}"
         );
     }
