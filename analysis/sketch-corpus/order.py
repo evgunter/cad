@@ -130,19 +130,19 @@ class Order:
         o.half = []                                   # (scalar, relation whose value is twice it)
         val = {}
         for k, a, e in R:
-            if k == 'pl' and len(e) == 1: val.setdefault((k, a[0], o.S.f(e[0][1])), {}).setdefault(a[1], e[0][1])
-            if k == 'mid': o.half += [((e2[0][1],), 'P', a[1], a[2]) for k2, a2, e2 in R
+            if k == 'pl' and len(e) == 1: val.setdefault((k, a[0], o.S.f(e[0][1])), set()).add(a[1])
+            if k == 'mid': o.half += [(e2[0][1], 'P', a[1], a[2], ()) for k2, a2, e2 in R
                                       if k2 == 'pp' and a2 == (a[0], a[1]) and len(e2) == 1]
             if k == 'gap' and len(e) == 1:
-                for x, y in (a, a[::-1]): val.setdefault((k, y, o.S.f(e[0][1])), {}).setdefault(x, e[0][1])
-        for (k, p, _), xs in val.items():
-            raw = xs; xs = sorted(xs)
+                for x, y in (a, a[::-1]): val.setdefault((k, y, o.S.f(e[0][1])), set()).add(x)
+        for (k, p, o_s), xs in val.items():
+            xs = sorted(xs)
             if k == 'gap':                                 # x and y equally far from the line p, either side
                 for i in range(len(xs)):
                     for j in range(i):
                         w = 1 if math.cos(o.lv[xs[i]][0] - o.lv[xs[j]][0]) > 0 else -1
                         if gapof(o.lv[xs[i]], o.lv[p]) * gapof(o.lv[xs[j]], o.lv[p]) * w < 0:
-                            o.half.append(((raw[xs[i]], raw[xs[j]]), 'L', xs[i], xs[j]))
+                            o.half.append((o_s, 'L', xs[i], xs[j], (p,)))
             if k == 'pl':
                 for i in range(len(xs)):
                     for j in range(i):
@@ -150,7 +150,7 @@ class Order:
                         w = 1 if math.cos(o.lv[x][0] - o.lv[y][0]) > 0 else -1
                         if par(o.lv[x][0], o.lv[y][0]) and \
                                 w * (m._n(o.lv[x][0], *o.pv[p]) - o.lv[x][1]) * (m._n(o.lv[y][0], *o.pv[p]) - o.lv[y][1]) < 0:
-                            o.half.append(((raw[x], raw[y]), 'L', x, y))
+                            o.half.append((o_s, 'L', x, y, ()))
         o.gapk = {('L' if k == 'gap' else 'P',) + tuple(sorted(a)): e for k, a, e in R if k in ('gap', 'pp')}
         o.shared = {o.S.f(s) for s in shared}
         o.lins = [e for k, a, e in R if k in ('kn', 'lin') and len(e) != 2 or (k == 'lin' and len(e) == 2)]
@@ -197,10 +197,9 @@ class Order:
             any_ |= ch
         return any_
 
-    def level(o, ss, k, x, y):
-        """Whether what a halving needs parallel is known to be so by now."""
-        return (k == 'P' or o.D.f(x) == o.D.f(y)) and all(
-            len({o.D.f(z) for z in o.guard.get(s, ())}) < 2 for s in ss)
+    def level(o, k, *ls):
+        """Whether the lines that a halving needs parallel are known to be so by now."""
+        return k == 'P' or len({o.D.f(x) for x in ls}) == 1
 
     def know(o, s):
         if s in o.known: return False
@@ -214,10 +213,10 @@ class Order:
                 u = o.unk([(c, o.S.f(s)) for c, s in e])
                 if len(u) == 1: o.known.add(next(iter(u))); ch = True
             if o.halve:
-                for s, k, x, y in o.half:
+                for s, k, x, y, z in o.half:
                     e = o.gapk.get((k,) + tuple(sorted((x, y))))
-                    if o.S.f(s[0]) not in o.known and e is not None and not o.unk(e) and o.level(s, k, x, y):
-                        o.known.add(o.S.f(s[0])); ch = True
+                    if o.S.f(s) not in o.known and e is not None and not o.unk(e) and o.level(k, x, y, *z):
+                        o.known.add(o.S.f(s)); ch = True
 
     def dirknown(o, l, K): return o.D.f(l) in {o.D.f(x) for x in K.D | K.L}
 
@@ -335,8 +334,8 @@ class Order:
                 u = o.unk(e)
                 if len(u) == 1 and 'not parallel yet' not in u: ch |= o.know(next(iter(u)))
         if o.halve:
-            for s, k, x, y in o.half:
-                if x in (K.L if k == 'L' else K.P) and y in (K.L if k == 'L' else K.P) and o.level(s, k, x, y): ch |= o.know(o.S.f(s[0]))
+            for s, k, x, y, z in o.half:
+                if x in (K.L if k == 'L' else K.P) and y in (K.L if k == 'L' else K.P) and o.level(k, x, y, *z): ch |= o.know(o.S.f(s))
         x = list(K.L) + list(K.D); d = False
         for y in x[1:]: d |= o.D.u(x[0], y)
         if d: ch = True; o.symdirs()
@@ -399,6 +398,17 @@ class Order:
             if k in ('on', 'pl') and not o.unk(e): yield Cl({a[0]}, {a[1]})
             elif k == 'pp' and not o.unk(e) and math.dist(o.pv[a[0]], o.pv[a[1]]) > EPS: yield Cl(set(a))
             elif k == 'gap' and not o.unk(e): yield Cl((), set(a))
+        # placed parallel lines and one point tied to them: rigid but for a slide along the lines
+        fam = []
+        for l in sorted(o.G.L):
+            for f in fam:
+                if par(o.lv[l][0], o.lv[f[0]][0]): f.append(l); break
+            else: fam.append([l])
+        for f in fam:
+            if len(f) < 2: continue
+            fs = set(f)
+            for p in sorted(o.allP - o.G.P):
+                if any(k in ('on', 'pl') and a[1] in fs and not o.unk(e) for k, a, e in o.adjP.get(p, ())): yield Cl({p}, fs)
 
     def mergeable(o, A, B):
         ps = A.P & B.P; ls = A.L & B.L
