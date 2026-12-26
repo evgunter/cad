@@ -1794,6 +1794,57 @@ pub mod test_support {
             .rings_at(body, face, p)
     }
 
+    /// The face pairs a boolean's search of `a` and `b` reads, of the kinds
+    /// `keep` takes, and the operation's region ([`Searched`]), twice: off
+    /// every face of each, and off the boxes an operand holds.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+    // reads no bracket of its own
+    pub fn searched_both_ways<T: crate::props::AtRestPolicy + geom_core::Bounds>(
+        a: &Body<T>,
+        b: &Body<T>,
+        keep: impl Fn(geom::SurfaceKind, geom::SurfaceKind) -> bool,
+        band: geom_core::Band,
+    ) -> (Searched, Searched) {
+        crate::face_boxes::searched_both_ways(a, b, keep, band)
+    }
+    pub use crate::face_boxes::Searched;
+
+    /// How far each solid of `body` reaches about `q`, as check 7 sizes
+    /// its rays, as text and twice: off every face's cover read for it, and
+    /// off the boxes a finish makes, in that order.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+    // reads no bracket of its own
+    pub fn reach_both_ways<T>(
+        body: &Body<T>,
+        q: geom_core::Point3<T>,
+        band: geom_core::Band,
+    ) -> Vec<(String, String)>
+    where
+        T: crate::props::AtRestPolicy + geom_core::Bounds,
+    {
+        let held = crate::face_boxes::HeldBoxes::default();
+        let finishing = crate::face_boxes::Finishing::into_held(&held);
+        body.solids()
+            .map(|(solid, _)| {
+                let every = crate::SolidFaces::of(body, solid)
+                    .unwrap_or_else(|e| unreachable!("the body's own solid: {e:?}"));
+                let boxed = every.clone().finishing(&finishing);
+                let ball = |sel: &crate::SolidFaces<'_, T>| {
+                    let query = crate::solid_contain::QueryFaces::of(sel, band);
+                    format!("{:?}", query.ball(q))
+                };
+                (ball(&every), ball(&boxed))
+            })
+            .collect()
+    }
+
+    /// How many faces' covers `work` read on this thread, apart from those
+    /// a body's boxes are made of, and its value.
+    pub fn face_covers_during<R>(work: impl FnOnce() -> R) -> (usize, R) {
+        // cover-reader: namesake — counts the covers `work` reads, for a pin
+        crate::cover::face_covers_during(work)
+    }
+
     /// How many faces the point-in-solid queries that read what is near
     /// resolved, and loops they walked, while `work` ran on this thread
     /// ([`PointReads`]).

@@ -252,7 +252,7 @@ use core::mem::ManuallyDrop;
 use crate::decision::{Mint, Names, Predicate};
 use crate::predicate::{
     Against, Band, Decide, Decided, Indeterminate, Margin, MarginDiag, MarginTerms, MissTerms,
-    Sign, SizedPass, UpperBound,
+    OneSign, Sign, SizedPass, UpperBound,
 };
 use crate::real::Real;
 // Only `Probe`'s impls name this.
@@ -2649,6 +2649,58 @@ pub fn decide_miss<T: Decide, A: MissTerms, N: Names>(
     })
 }
 
+/// **Whether a signed length is negative, for every candidate within `reach`
+/// of the one it was read at**, against zero and positive together: decided
+/// and logged under `name` as [`decide`] logs, `Zero` for the rest. `None` is
+/// a length with no other candidate, read once.
+///
+/// It answers where the sign would not be told: a length on the other side of
+/// zero is not negative, in the band or past it.
+///
+/// # Errors
+///
+/// The band's escalation, over the two ends where the candidates do not
+/// answer alike. It is final exactly where the length alone lies in the
+/// negative side of the band.
+pub fn decide_whether_negative<T: Decide, N: Names>(
+    name: N,
+    length: Margin<T>,
+    reach: Option<crate::solved::Reach>,
+    band: Band,
+) -> Result<bool, N::Escalation> {
+    decide_one_sign(name, length, reach, OneSign::Negative, band)
+}
+
+/// **Whether a signed length is positive, for every candidate within `reach`
+/// of the one it was read at**, against zero and negative together:
+/// [`decide_whether_negative`]'s mirror. [`decide_positive`] is a gate, which
+/// refuses what is not positive; here that is an answer.
+///
+/// # Errors
+///
+/// As [`decide_whether_negative`]'s, on the positive side.
+pub fn decide_whether_positive<T: Decide, N: Names>(
+    name: N,
+    length: Margin<T>,
+    reach: Option<crate::solved::Reach>,
+    band: Band,
+) -> Result<bool, N::Escalation> {
+    decide_one_sign(name, length, reach, OneSign::Positive, band)
+}
+
+fn decide_one_sign<T: Decide, N: Names>(
+    name: N,
+    length: Margin<T>,
+    reach: Option<crate::solved::Reach>,
+    asked: OneSign,
+    band: Band,
+) -> Result<bool, N::Escalation> {
+    let read = || length.of_one_sign(asked, reach, band.into());
+    classify_as(name.predicate(), read, |source| source)
+        .map(|decided| decided.sign == asked.sign())
+        .map_err(|e| name.escalation(e, Mint(())))
+}
+
 /// **Whether a distance is zero, held from above and measured below**: the
 /// upper bound `within` shows it zero, or the distance `measured` at one
 /// place shows a miss, or it is undecided between the two. `measured` is
@@ -4569,7 +4621,9 @@ pub enum SampleOutcome {
     /// **Short of the band's escalation**, asked for nothing else
     /// ([`decide_past`]): a zero, or in the sliver band, where the length
     /// answers and its sign would not. The threshold it was read against is
-    /// the escalation, so it is evidence about K.
+    /// the escalation, so it is evidence about K. So is a length in the band
+    /// on the side that a question of one sign does not ask for
+    /// ([`decide_whether_negative`]).
     Within,
     /// The margin landed in the ambiguity band.
     Indeterminate,
@@ -4770,9 +4824,12 @@ pub(crate) fn one_sample(
             && let Some(sink) = s.borrow_mut().as_mut()
             && let Some(mut kept) = sink.get(mark + rests_on).copied()
         {
-            if let Err(e) = &outcome {
-                kept.outcome = SampleOutcome::of_undecided(e);
-            }
+            kept.outcome = match &outcome {
+                Err(e) => SampleOutcome::of_undecided(e),
+                // An answer that rests on a margin in the band.
+                Ok(_) if kept.outcome == SampleOutcome::Indeterminate => SampleOutcome::Within,
+                Ok(_) => kept.outcome,
+            };
             sink.truncate(mark);
             sink.push(kept);
         }

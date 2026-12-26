@@ -1707,6 +1707,7 @@ pub fn unbuilt_end_tag(end: UnbuiltEnd) -> &'static str {
         UnbuiltEnd::NearlyTangent { .. } => "unbuilt_end_nearly_tangent",
         UnbuiltEnd::SeamUnread { .. } => "unbuilt_end_seam_unread",
         UnbuiltEnd::WallsLeanApart { .. } => "unbuilt_end_walls_lean_apart",
+        UnbuiltEnd::FaceCloses { .. } => "unbuilt_end_face_closes",
         UnbuiltEnd::RunOut { .. } => "unbuilt_end_run_out",
     }
 }

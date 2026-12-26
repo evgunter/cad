@@ -721,11 +721,11 @@ decides it, over the whole edge, and every user of the class asks that
 reader.
 
 - **Stations can refute a class and never establish one.** Two stations
-  that disagree have a point in the band between them that nobody
-  sampled. So the edge refuses (`MixedDihedral`) and names the two,
-  unless one is smooth because it lies beside an end toward which the
-  faces close (below). Two
-  that agree say nothing of the stretch between them.
+  decided to opposite sides refute both classes, so the edge refuses
+  (`MixedDihedral`) and names the two. A smooth station beside a creased one
+  refutes the tangency and not the crease, which may be smooth along a
+  part of the edge (below). Two that agree say nothing of the
+  stretch between them.
 - **A crease is an open condition**, so a bound can carry it. The sine
   of the dihedral is clear of zero at a point, and a bound on how far
   the normals and the tangent can turn carries that across a stretch.
@@ -759,31 +759,40 @@ reader.
   (`work/embedsmooth/a-tangency-along-a-found-curve-has-no-method-and-goes-unread.md`).
 - **A crease's sign is a claim about distance, not about every point.**
   Along the edge the faces part past the band on the crease's side, and
-  nowhere do they lean the other way by more than ε. Within the band the
-  two sides are not told apart ([tolerance.epsilon]), so a lean of less
-  than ε against the crease contradicts nothing, however far along the
-  edge it lasts. A lean decided past the band does.
+  nowhere do they lean the other way by more than ε. So the class is read
+  from two lengths of the whole edge: the most that the faces part on the
+  convex side, and the most on the concave side. One past the band and
+  the other within ε is a crease; both within ε is a tangency; both past
+  the band is a change of sign; anything else is undecided. A stretch
+  where the faces close, or lean against the crease by less than ε,
+  contradicts nothing, since the band does not tell the two sides apart
+  there ([tolerance.epsilon]). Where on the edge it lies, at an end or
+  between them, how long it lasts, and at what order the faces leave it
+  are read by nothing. Each length is a fact of the edge and not of the
+  pieces it is read in, so a knot, a finer cut, or a member of a box
+  bounds it more or less tightly and moves neither.
+  *Not yet*: a stretch short of the band between the ends still leaves the
+  class unread, and one beside an end is read by its order
+  (`work/embedsmooth/a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease.md`).
   *Not yet*: the angle is levered over the faces' whole reach, so a wall
   that bends back within the band can read as a crease
   (`work/restfront/a-curved-wall-whose-first-row-strays-by-less-than-eps-reads-a-crease.md`).
-- **An edge's ends are its vertices, and not part of it.** Where the
-  faces close toward an end, so that the end is not decided past the
-  band, it is read at the next order. What the lower orders carry
-  against the crease's sign there is conceded within ε, as a distance
-  between the faces. If the first order that is not zero has the
-  crease's sign, the edge is still a crease; if none is decided, the end
-  is unread. The faces need not be exactly tangent at the vertex, and no
-  decision reads how long they stay within the band
-  ([topology.census]), so a station there refutes nothing. Today's
-  means: the lean is the dihedral's sine at its arm, and orders one and
-  two are read. A stretch within the band that lies between the ends
-  leaves the class undecided, which refuses the reader of the class and
-  not the body (DESIGN `[edges]`; *not yet*,
-  `work/restfront/a-joint-a-hair-off-tangent-refuses-the-body.md`).
-  What of the edge is decided to lie within ε of an end, measured along
-  the edge from that end, is the vertex's: a wall's breakpoint there cuts
-  off nothing that is read, and a lean that lasts no farther than that
-  counts neither for the crease nor against it.
+- **An edge's ends are its vertices, and not part of it.** What of the
+  edge is decided to lie within ε of an end, measured along the edge from
+  that end, is the vertex's: a wall's breakpoint there cuts off nothing
+  that is read, and a lean that lasts no farther than that counts neither
+  for the crease nor against it.
+- **The class does not say that the faces part.** Where they lie flat (the
+  outward normals agree) nothing is in doubt: they run on to opposite
+  sides. Where they are folded (the normals oppose, one face over the
+  other) and close, whether they part is the wedge's question
+  (`crates/topo/README.md`, "How the wedge at an edge is read"), and at a
+  vertex the tied vertex's ([topology.tiers]), and no crease's sign answers
+  either. *Not yet*: check 4 does not read the thickness between folded
+  faces, so it takes a folded edge that comes short of the band only where
+  that stretch runs from an end and the faces are decided to open steadily
+  from it, and refuses any other
+  (`work/restfront/check-4-refuses-a-fold-that-thins-into-the-band-between-an-edges-ends.md`).
 - **A crease changes sign at a vertex, and only where the faces lie
   flat.** The sine of the dihedral is also zero where they fold back on
   each other, and it changes sign without a tangency where one face has
@@ -797,10 +806,6 @@ reader.
   its own side has not changed, and has no vertex there. *Not yet:* it is
   not built
   (`work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md`).
-- **Where the sine itself closes at an end, the faces close at the
-  vertex**, flat or folded. A fold is the vertex's tie, read at the
-  vertex ([topology.tiers]). Where only the sine's arm closes, as on a
-  cone's ruling at its apex, they close neither way.
 - **The method is chosen by the geometry**, and never by the class that
   the stations suggest. The methods are today's means: a trigonometric
   polynomial along a line or conic, a polynomial per knot span along a
