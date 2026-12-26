@@ -2,12 +2,13 @@
 id: a-profile-program-refers-to-its-entry-and-its-own-copy
 kind: issue
 title: A profile's program refers to its entry, the next copy's entry and its own copy's pieces in one way
-status: open
+status: review
 opened: 2026-12-26
 priority: P1
 cost: H
 design: true
 parent: a-profile-cannot-refer-to-its-own-earlier-parts
+pr: 11422
 ---
 
 PATHS §1b lets a step read a piece by its step, its role and its member. Three references have no settled stored form:
