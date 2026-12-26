@@ -2236,6 +2236,16 @@ struct MergeCtx {
     band: Band,
 }
 
+/// What the merge's scan of a body found.
+struct Continuing<T: geom_brep::ScalarLanes> {
+    ctx: MergeCtx,
+    /// Each face's kind.
+    kinds: SecondaryMap<FaceKey, MergeKind>,
+    /// Each mergeable edge's two faces, each listed at the other, with the
+    /// continuation the edge stands on.
+    neighbors: BTreeMap<FaceKey, Vec<(FaceKey, Continuation<T>)>>,
+}
+
 /// The root of `i`'s set in the union-find `parent`, each link it walks
 /// halved.
 fn root(parent: &mut [usize], mut i: usize) -> usize {
@@ -2546,9 +2556,12 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// **What the merge makes of `subject`**, which it leaves as it is,
     /// reading `glued` with its runs
     /// ([`Body::merge_coplanar_faces_glued_unjoined`]): the merged copy,
-    /// unjoined, or `None` where nothing merges. Every act and surgery is on a copy, which is no
-    /// [`Subject`] of a finish, so what the finish read of a face is read
-    /// of it as it stood and never once it is glued.
+    /// unjoined, or `None` where nothing merges.
+    ///
+    /// **What a finish read of a face is never read of it glued.** The scan
+    /// here takes `subject`, whose body it borrows and cannot change;
+    /// [`Body::glued_copy`], which changes a copy, is handed the body alone,
+    /// and an edited copy is no [`Subject`] of the finish.
     fn merged_copy(
         subject: Subject<'_, T>,
         tol: Tol,
@@ -2577,7 +2590,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             records,
             pending,
         } = this.kind_census()?;
-        let mut outcome = MergeCoplanarOutcome {
+        let outcome = MergeCoplanarOutcome {
             pending,
             ..MergeCoplanarOutcome::default()
         };
@@ -2595,7 +2608,6 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     .flat_map(move |w| w.moves.iter().map(move |&f| (f, (i, w.facing))))
             })
             .collect();
-        // Each mergeable edge, with the continuation it stands on.
         let mut neighbors: BTreeMap<FaceKey, Vec<(FaceKey, Continuation<T>)>> = BTreeMap::new();
         let mut any = false;
         let mut balls = FaceBalls::of(subject, ctx.band);
@@ -2624,6 +2636,33 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         if !any && glued.is_empty() {
             return Ok((outcome, None));
         }
+        let found = Continuing {
+            ctx,
+            kinds,
+            neighbors,
+        };
+        let (outcome, merged) = this.glued_copy(found, outcome, tol, glued)?;
+        Ok((outcome, Some(merged)))
+    }
+
+    /// [`Body::merged_copy`] past its scan: a copy of the body with what the
+    /// scan `found` glued, and the class of every one of `glued` on one
+    /// record; `outcome` filled in.
+    fn glued_copy(
+        &self,
+        found: Continuing<T>,
+        mut outcome: MergeCoplanarOutcome,
+        tol: Tol,
+        glued: &[Vec<crate::one_record::Wearer>],
+    ) -> Result<(MergeCoplanarOutcome, Self), MergeCoplanarError>
+    where
+        T: crate::props::AtRestPolicy,
+    {
+        let Continuing {
+            ctx,
+            kinds,
+            neighbors,
+        } = found;
         // ---- Group labeling (face-arena order seeds, DFS worklist). ----
         //
         // A group is (seed, rest) rather than one list: the seed is
@@ -2632,7 +2671,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // spellable at all.
         let mut label: SecondaryMap<FaceKey, usize> = SecondaryMap::new();
         let mut groups: Vec<(FaceKey, Vec<FaceKey>)> = Vec::new();
-        for (face_key, _) in this.faces() {
+        for (face_key, _) in self.faces() {
             if !neighbors.contains_key(&face_key) || label.contains_key(face_key) {
                 continue;
             }
@@ -2677,7 +2716,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         let roots: Vec<usize> = (0..parent.len()).map(|i| root(&mut parent, i)).collect();
         // Each class's faces in face-arena order, taken in one pass.
         let mut runs: BTreeMap<usize, Vec<FaceKey>> = BTreeMap::new();
-        for (face, _) in this.faces() {
+        for (face, _) in self.faces() {
             if let Some(&g) = label.get(face) {
                 runs.entry(roots[g]).or_default().push(face);
             }
@@ -2695,7 +2734,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 .filter(|&(_, &c)| c == r)
                 .map(|(class, _)| class.as_slice())
                 .collect();
-            tokens.insert(r, this.class_token(&run, &classes, ctx.band));
+            tokens.insert(r, self.class_token(&run, &classes, ctx.band));
         }
         let act =
             |body: &mut Self, token: Option<Result<Option<crate::one_record::OneRecord>, _>>| {
@@ -2719,7 +2758,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // surgery: it is set aside here, its faces already named.
         //
         // One surgery scope over `work` for the whole run: the ring
-        // surgery inside every `merge_group` is this door's, and the
+        // surgery inside every `merge_group` is self door's, and the
         // closing gate is what certifies the run's result.
         //
         // The accepted mid-sequence cost of one scope: tier 1 is not
@@ -2732,15 +2771,15 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // run is staged on `work`); a run that reaches the closing
         // gate still panics on the tear there.
         // The edges' arena order, which the surgery below only thins.
-        let edge_order = this.edge_order();
+        let edge_order = self.edge_order();
         // Read before any act: one that moves a run onto its class's record
         // describes a parted wrap edge where it rests, without the flag.
-        let parted: BTreeSet<EdgeKey> = this
+        let parted: BTreeSet<EdgeKey> = self
             .adjacent_pairs()
             .map(|(edge, ..)| edge)
-            .filter(|&edge| crate::validate::wraps(this, edge))
+            .filter(|&edge| crate::validate::wraps(self, edge))
             .collect();
-        let mut work = this.clone();
+        let mut work = self.clone();
         let mut surgery = work.begin_surgery();
         let runless: Vec<usize> = tokens
             .keys()
@@ -2829,7 +2868,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // surface: each is described again from the two faces it lies
         // between. After the gate, so a torn result reports its tier-2
         // errors, never a walk the describer could not make. That
-        // ordering is why this is a second scope, and a second tier-1
+        // ordering is why self is a second scope, and a second tier-1
         // derivation, rather than more work inside the gated one: the
         // describer needs the gate's verdict before it runs, and the
         // descriptions it writes need the sweep after
@@ -2880,7 +2919,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             .flat_map(|g| work.proven_face(g.kept).half_edges())
             .collect();
         work.drop_rows(merged);
-        Ok((outcome, Some(work)))
+        Ok((outcome, work))
     }
 
     /// **Merges the curved run `faces` into `self`, or says why it is left
