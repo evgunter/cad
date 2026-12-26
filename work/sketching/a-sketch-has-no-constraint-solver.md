@@ -26,6 +26,12 @@ DESIGN `[sketches]`; W1 to W9. This joins the four rows it waits on.
   is found and proved, and taking it redraws.
 - It lists each choice that only the drawing made.
 - A repeat runs at today's count all the way.
+- It says what a value means that the profile reads and its drawing does
+  not hold. An edit of the steps can bring one: only `Sketch` and `Redraw`
+  write a drawing (`Doc::drawing`), so a value newly read is absent until
+  the next of those.
+- What the way depends on enters the content key: the drawing's values,
+  which are outside it while nothing is solved.
 
 ## Done when
 
