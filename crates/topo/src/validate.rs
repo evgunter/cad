@@ -7574,6 +7574,10 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    kind, and escalated edges report only their `SliverDihedral`. An
 ///    edge transverse at one station and smooth at its neighbour is
 ///    refused ([`ValidationError::MixedDihedral`]).
+///    A vertex where two creases of opposite turn meet alone, between the
+///    same two faces, is asked how the faces stand there, and one where
+///    they do not lie flat is refused ([`ValidationError::TurnFolds`],
+///    [`ValidationError::TurnUndecidedAtRest`]; vertices, arena order).
 ///    **The material arm** (D1's ratified wedge table, the #131
 ///    second-order ruling) signs that classification with the faces'
 ///    material sides on the same samples: outward normals aligned is
@@ -10974,24 +10978,32 @@ const TURN_FLAT: &str =
 
 /// **Check 4 at a vertex** (`docs/DESIGN.md` `[topology.conventions]`): every
 /// vertex where two creases of opposite turn meet and nothing else does,
-/// both between the same two faces, and an edge that closes there without
-/// its faces lying flat ([`crate::edge_wedge::edge_end_stands`]), in
-/// vertex-arena order. A pair whose normals no reader forms is not read.
+/// both between the same two faces, whose faces do not lie flat there
+/// ([`crate::edge_wedge::edge_end_stands`]), in vertex-arena order. Each
+/// face has one normal at the vertex, since its chart holds no crease
+/// (check 1), so a corner that turns there closes there. A pair whose
+/// normals no reader forms is not read.
 fn turned_vertex_errors<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     facts: &Tier3Facts<T>,
     reaches: &SecondaryMap<EdgeKey, crate::wedge_reach::EdgeReach<'_, '_, '_, T>>,
     band: Band,
 ) -> Vec<ValidationError> {
-    use geom_brep::{ChangeKind, EdgeEnd, EndStands};
-    let mut at: SecondaryMap<VertexKey, Vec<(EdgeKey, EdgeEnd)>> = SecondaryMap::new();
+    use geom_brep::{ChangeKind, EdgeEnd};
+    // How many edge ends stand at each vertex, and the first two.
+    let mut at: SecondaryMap<VertexKey, (usize, [Option<(EdgeKey, EdgeEnd)>; 2])> =
+        SecondaryMap::new();
     for (edge, _) in body.edges.iter() {
         let Some((start, finish)) = body.edge_vertices(edge) else {
             continue;
         };
         for (vertex, end) in [(start, EdgeEnd::Start), (finish, EdgeEnd::Finish)] {
-            if let Some(ends) = at.entry(vertex) {
-                ends.or_default().push((edge, end));
+            if let Some(entry) = at.entry(vertex) {
+                let (count, ends) = entry.or_default();
+                if let Some(slot) = ends.get_mut(*count) {
+                    *slot = Some((edge, end));
+                }
+                *count += 1;
             }
         }
     }
@@ -11000,43 +11012,39 @@ fn turned_vertex_errors<T: crate::props::AtRestPolicy>(
         let (plus, minus) = (sides.plus.face, sides.minus.face);
         Some((plus.min(minus), plus.max(minus)))
     };
+    let turn = |edge| match facts.class(edge) {
+        Some(crate::EdgeClass::Crease(turn)) => Some(turn),
+        _ => None,
+    };
     let mut errors = Vec::new();
-    for (vertex, _) in body.vertices.iter() {
-        let Some(&[one, other]) = at.get(vertex).map(Vec::as_slice) else {
+    for vertex in body.vertices.keys() {
+        let Some(&(2, [Some(one), Some(other)])) = at.get(vertex) else {
             continue;
         };
-        let class = |(edge, _): (EdgeKey, EdgeEnd)| match facts.class(edge) {
-            Some(crate::EdgeClass::Crease(turn)) => Some(turn),
-            _ => None,
-        };
-        let (Some(turn), Some(next)) = (class(one), class(other)) else {
-            continue;
-        };
-        if turn == next || faces(one.0) != faces(other.0) {
+        let edges = [one.0, other.0];
+        let turns = edges.map(turn);
+        if turns.contains(&None) || turns[0] == turns[1] || faces(edges[0]) != faces(edges[1]) {
             continue;
         }
-        let edges = [one.0, other.0];
-        let finding = [(one, turn), (other, next)]
-            .into_iter()
-            .find_map(|(end, turn)| {
-                let reach = reaches.get(end.0)?.bounds();
-                match crate::edge_wedge::edge_end_stands(body, end, turn, reach, band)? {
-                    Ok(EndStands::Open | EndStands::Closed(ChangeKind::Flat)) => None,
-                    Ok(EndStands::Closed(kind @ (ChangeKind::Fold | ChangeKind::Pinch))) => {
-                        Some(ValidationError::TurnFolds {
-                            vertex,
-                            edges,
-                            kind,
-                        })
-                    }
-                    Err(escalation) => Some(ValidationError::TurnUndecidedAtRest {
+        let finding = [one, other].into_iter().find_map(|end| {
+            let reach = reaches.get(end.0)?.bounds();
+            match crate::edge_wedge::edge_end_stands(body, end, reach, band)? {
+                Ok(ChangeKind::Flat) => None,
+                Ok(kind @ (ChangeKind::Fold | ChangeKind::Pinch)) => {
+                    Some(ValidationError::TurnFolds {
                         vertex,
                         edges,
-                        check: WedgeCheck::of_rung(escalation.rung()),
-                        cause: escalation.diag(),
-                    }),
+                        kind,
+                    })
                 }
-            });
+                Err(escalation) => Some(ValidationError::TurnUndecidedAtRest {
+                    vertex,
+                    edges,
+                    check: WedgeCheck::of_rung(escalation.rung()),
+                    cause: escalation.diag(),
+                }),
+            }
+        });
         errors.extend(finding);
     }
     errors

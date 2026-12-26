@@ -273,20 +273,19 @@ pub(crate) fn edge_wedge_at<T: crate::props::AtRestPolicy>(
     ))
 }
 
-/// How the faces of the crease `edge`, of turn `convexity`, stand at its
-/// `end` ([`geom_brep::WedgeWalk::end_stands`]), read over the walk check 4
+/// How the faces of `edge` stand at its `end`
+/// ([`geom_brep::WedgeWalk::stands_at`]), read over the walk check 4
 /// reads and at the `reach` it read; `None` where no reader forms both
 /// normals there, or a record on the way does not resolve.
 pub(crate) fn edge_end_stands<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     (edge, end): (EdgeKey, geom_brep::EdgeEnd),
-    convexity: geom_brep::Convexity,
     reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
-) -> Option<Result<geom_brep::EndStands, geom_brep::WedgeEscalation>> {
+) -> Option<Result<geom_brep::ChangeKind, geom_brep::WedgeEscalation>> {
     walk_of(body, edge, band, is_arc_rim)?
         .walk
-        .end_stands(end, convexity, reach, band)
+        .stands_at(end, reach, band)
 }
 
 /// The fold of [`edge_wedge`]'s composition alone, its class

@@ -185,10 +185,8 @@ fn a_seam_that_turns_flat_is_two_edges_and_one_that_does_not_is_one() {
 
 /// **What is read as flat is a body that does not cross itself**, on both
 /// sides of where a turn leaves its strut's end (-36.75 degrees) and close
-/// beside a pinch: the census passes each. Tier 3 would pass a fold as well
-/// once it is cut
-/// (`work/loftmatch/tier-3-passes-a-fold-once-its-edge-is-cut-there.md`),
-/// so it is not asked.
+/// beside a pinch: the census passes each, and it reads the faces and not
+/// the vertices, so it is a second opinion.
 #[test]
 fn a_seam_parted_as_flat_is_on_no_crossed_body() {
     let tol = Tol::witness();

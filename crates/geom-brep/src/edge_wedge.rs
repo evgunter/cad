@@ -27,7 +27,7 @@
 
 mod change;
 
-pub use change::{Change, ChangeKind, EdgeEnd, EndStands};
+pub use change::{Change, ChangeKind, EdgeEnd};
 
 use crate::contact::ContactRead;
 use crate::dihedral::WedgeRead;
@@ -2296,20 +2296,16 @@ mod tests {
     }
 
     /// **How a crease's faces stand where its edge ends**
-    /// ([`WedgeWalk::end_stands`]). A wall over the floor's x axis leans up
+    /// ([`WedgeWalk::stands_at`]). A wall over the floor's x axis leans up
     /// from it at `x = 0` and leaves the edge by `step` at its far end: level
     /// on its own side it lies flat there, level on the other side it is
     /// folded, and at no step it pinches. At a step in the band none of the
-    /// three is told. Still leaning at the end, as a wall that bends sharply
-    /// there does, it closes at none, and only for the turn that the crease
-    /// has: read for the other turn, as past the place where a crease
-    /// changes sign, the corner has closed. Two analytic faces are read by
-    /// their own normals, here a sphere and a cylinder that touch inside it.
+    /// three is told. Two analytic faces are read by their own normals, here a
+    /// sphere and a cylinder that touch inside it.
     #[test]
-    fn a_creases_faces_lie_flat_fold_pinch_or_stand_open_at_its_end() {
-        use EndStands::{Closed, Open};
+    fn a_creases_faces_lie_flat_fold_or_pinch_at_its_end() {
         let reach = crate::ReachBounds::exact(fixture_lever(1.0));
-        let read = |step: [f64; 3], turn: Convexity| {
+        let read = |step: [f64; 3]| {
             let ends = [(0.0, [0.0, 1.0, 1.0]), (1.0, step)];
             let control = ends.iter().flat_map(|&(x, [dx, dy, dz])| {
                 [Point3::new(x, 0.0, 0.0), Point3::new(x + dx, dy, dz)]
@@ -2332,24 +2328,18 @@ mod tests {
                 1.0,
             )
             .on_rows(Some(row), None);
-            walk.end_stands(EdgeEnd::Finish, turn, reach, band())
+            walk.stands_at(EdgeEnd::Finish, reach, band())
                 .expect("a row of the wall")
         };
-        let turns = [Convexity::Convex, Convexity::Concave];
-        for turn in turns {
-            for (step, kind) in [
-                ([0.0, 1.0, 0.0], ChangeKind::Flat),
-                ([0.0, -1.0, 0.0], ChangeKind::Fold),
-                ([0.0; 3], ChangeKind::Pinch),
-            ] {
-                assert_eq!(read(step, turn), Ok(Closed(kind)), "{step:?} {turn:?}");
-            }
-            let near = read([0.0, 3.0 * band().zero(), 0.0], turn);
-            assert!(near.is_err(), "a step in the band: {near:?}");
+        for (step, kind) in [
+            ([0.0, 1.0, 0.0], ChangeKind::Flat),
+            ([0.0, -1.0, 0.0], ChangeKind::Fold),
+            ([0.0; 3], ChangeKind::Pinch),
+        ] {
+            assert_eq!(read(step), Ok(kind), "{step:?}");
         }
-        let open = turns.map(|turn| read([0.0, 1.0, 1.0], turn));
-        assert!(open.contains(&Ok(Open)), "{open:?}");
-        assert!(open.contains(&Ok(Closed(ChangeKind::Flat))), "{open:?}");
+        let near = read([0.0, 3.0 * band().zero(), 0.0]);
+        assert!(near.is_err(), "a step in the band: {near:?}");
 
         let frame =
             |x: f64| geom::Frame::new(Point3::new(x, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x());
@@ -2377,8 +2367,8 @@ mod tests {
                 0.0,
                 1.0,
             );
-            let got = walk.end_stands(EdgeEnd::Start, Convexity::Convex, reach, band());
-            assert_eq!(got, Some(Ok(Closed(kind))), "{sense:?}");
+            let got = walk.stands_at(EdgeEnd::Start, reach, band());
+            assert_eq!(got, Some(Ok(kind)), "{sense:?}");
         }
     }
 

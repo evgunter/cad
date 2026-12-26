@@ -11,7 +11,7 @@ use crate::contact::{
     ChangeThere, Contact, ContactArms, ContactRead, HeldImage, LazyArm, NormalThere, at_vertex,
     changes_over, faces_at_end, place_at, reach_past,
 };
-use crate::dihedral::{decide_magnitude, decide_nonzero, smooth_pairing};
+use crate::dihedral::{decide_magnitude, smooth_pairing};
 use crate::enters::OutwardNormal;
 use crate::{Convexity, MaterialPairing, ScalarLanes};
 
@@ -56,42 +56,25 @@ pub enum EdgeEnd {
     Finish,
 }
 
-/// **How a crease's two faces stand at an end of its edge**
-/// ([`WedgeWalk::end_stands`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EndStands {
-    /// They cross there with the crease's own sign, past the band: the
-    /// corner is a corner up to the vertex.
-    Open,
-    /// They close there, as at a place where a crease changes sign.
-    Closed(ChangeKind),
-}
-
 impl<T: ScalarLanes> WedgeWalk<'_, T> {
-    /// **How the two faces of a crease that reads `convexity` stand at an
-    /// end of its edge**, read as [`Self::changes`] reads them at a change:
-    /// for a vertex where the faces' next edge turns the other way. `None`
-    /// where no reader forms both faces' normals there: a spline face whose
-    /// chart does not run along the edge as a certified row, or one beside
-    /// an analytic face that is no plane.
-    ///
-    /// A face whose own surface bends sharply at the vertex may turn a
-    /// corner there with nothing tangent, so the faces are first asked
-    /// whether they cross at the vertex with the crease's own sign
-    /// ([`ContactRead::ChangeEnd`]). A crease cut within a band of the place
-    /// it turns at crosses there with the other sign, or none, and is read
-    /// as one that closes.
+    /// **How the two faces stand at an end of the edge**, read as
+    /// [`Self::changes`] reads them at a change: for a vertex past which the
+    /// same two faces meet along another edge, their corner turned the other
+    /// way. A face has one normal on both sides of such a vertex, so the
+    /// corner that turns there closes there. `None` where no reader forms
+    /// both faces' normals: a spline face whose chart does not run along the
+    /// edge as a certified row, or one beside an analytic face that is no
+    /// plane.
     ///
     /// # Errors
     ///
     /// As [`Self::changes`].
-    pub fn end_stands(
+    pub fn stands_at(
         &self,
         end: EdgeEnd,
-        convexity: Convexity,
         reach: crate::ReachBounds<'_, T>,
         band: Band,
-    ) -> Option<Result<EndStands, WedgeEscalation>> {
+    ) -> Option<Result<ChangeKind, WedgeEscalation>> {
         let image = |k: usize| self.images[k].as_ref().and_then(super::SideImage::held);
         let faces = [
             (self.plus.surface, image(0)),
@@ -105,7 +88,7 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
             EdgeEnd::Start => span.0,
             EdgeEnd::Finish => span.1,
         };
-        let (point, along) = carrier.ders1(t);
+        let point = carrier.eval(t);
         let analytic = values
             .iter()
             .all(|(surface, _)| surface.spline_chart().is_none());
@@ -123,19 +106,7 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
                 Err(cause) => return Some(Err(WedgeEscalation::at(WedgeRung::Span, cause))),
             }
         };
-        let extent = reach.below().projected();
-        let closed = self.stand(&there, extent, band).map(EndStands::Closed);
-        // Where a face has no normal, whether they cross is no question.
-        if closed == Ok(EndStands::Closed(ChangeKind::Pinch)) {
-            return Some(closed);
-        }
-        let [plus, minus] = there.map(|face| face.normal);
-        let sine = plus.cross(minus).dot(along.normalize());
-        let crosses = decide_nonzero(ContactRead::ChangeEnd, Margin::levered(sine, extent), band);
-        Some(match crosses {
-            Ok(sign) if self.convexity_of(sign) == convexity => Ok(EndStands::Open),
-            _ => closed,
-        })
+        Some(self.stand(&there, reach.below().projected(), band))
     }
 
     /// **Every place where the walk's crease changes from convex to

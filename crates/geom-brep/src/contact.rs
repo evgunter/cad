@@ -146,9 +146,6 @@ geom_core::decisions! {
         /// Between such a place and the edge's end beside it, how far a face
         /// goes from the edge.
         ChangePast,
-        /// Whether the faces of a crease cross at an end of its edge with
-        /// the crease's own sign, or close there.
-        ChangeEnd,
         /// The edge's class does not turn on the order its curves'
         /// breakpoints fall in, where that order is not decided.
         RowOrder,

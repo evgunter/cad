@@ -103,3 +103,28 @@ fn a_crease_and_a_flat_turn_cut_by_hand_are_no_fold() {
     let (findings, _) = cut(-30.0, at.expect("its own").1.z / 10.0, 0.0);
     assert_eq!(turns(&findings), [], "a flat turn: {findings:?}");
 }
+
+#[test]
+fn scratch_gap() {
+    let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
+    for by in [
+        0.0, 0.5, 2.0, 10.0, 50.0, 200.0, 1e3, 1e4, 1e5, 1e6, 4e6, 1e7, 3e7, 1e8,
+    ] {
+        for sign in [1.0, -1.0] {
+            let off = sign * by * zero;
+            if off.abs() > 1.0 {
+                continue;
+            }
+            let (findings, _) = cut(45.0, 15.0 / 22.0, off);
+            let kinds: Vec<String> = findings
+                .iter()
+                .map(|f| format!("{f:?}").chars().take(60).collect())
+                .collect();
+            println!(
+                "PG by {by:e} off {off:e}: {} {:?}",
+                findings.len(),
+                kinds.first()
+            );
+        }
+    }
+}
