@@ -1880,6 +1880,8 @@ mod parallel_margin_rows;
 #[cfg(test)]
 mod parted_fuzz;
 #[cfg(test)]
+mod review_b5;
+#[cfg(test)]
 mod placed_rows;
 #[cfg(test)]
 mod plane_rows;
