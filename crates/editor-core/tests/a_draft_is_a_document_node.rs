@@ -632,7 +632,7 @@ fn a_refusal_names_its_walls_as_the_document_does() {
     let (doc, part) = pocketed_by(block(), rect((1.0, 3.9), (1.0, 2.0)), (0.5, 3.0));
     let outside = facing(&doc, part, [1.0, 0.0, 0.0], [4.0, 1.5, 1.0]);
     let inside = facing(&doc, part, [-1.0, 0.0, 0.0], [3.9, 1.5, 1.0]);
-    let side = facing(&doc, part, [0.0, 1.0, 0.0], [2.0, 1.0, 1.0]);
+    let side = facing(&doc, part, [0.0, -1.0, 0.0], [2.0, 2.0, 1.0]);
     // From the floor, 1.5 below the top, it reaches the block's wall
     // where 1.5·tan α = 0.1.
     let meets = (0.1_f64 / 1.5).atan();
