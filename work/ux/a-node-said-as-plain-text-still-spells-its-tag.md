@@ -38,7 +38,7 @@ The sites the reviews counted are all through it now:
 - `drafts.rs:2570`;
 - `recourse.rs` (×2);
 - `scene.rs`;
-- `shelltool.rs`;
+- `facelist.rs`;
 - `idpass.rs`;
 - `relations.rs`;
 - `session/refuse.rs` (`Refusal`'s `Display`, `render`, `undeclared_wording`).

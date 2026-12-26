@@ -79,7 +79,7 @@ integrates to: `crates/sweep/tests/a_block_whose_side_holds_part_of_a_lofts_rim.
   every control point off that end on one side of it. A loft's section plane is
   one for its end rims. The end is the edge of the chart's domain, so the carrier
   lies inside no face on the chart, whatever its trim.
-- **The stale rows** are dropped by the description, and the finish completes
-  them (the row linked above).
+- **The stale rows** are TOPO's row, linked above: the doors that describe an
+  edge drop them, and the finish completes them.
 
 A line along the wall inside its chart still refuses.

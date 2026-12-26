@@ -903,8 +903,8 @@ pub trait Construct<T: geom_core::Real> {
     ///   `set_edge_curve` runs for a null edge's first description, over
     ///   the face as the kill leaves it — the killed halves gone, and
     ///   every listed member's halves under the curve this door
-    ///   installs. On a face on a spline chart those halves lose their
-    ///   rows, which the finish completes.
+    ///   installs. A face on a spline chart is left as found, its rows
+    ///   tier 3's to report.
     /// - **An unlisted member** keeps its carrier and passes the
     ///   re-basing gate [`Body::mev`](crate::construction::Construct::mev)'s fan site passes, under this
     ///   band: its stored description re-certified against the merged
@@ -1965,11 +1965,10 @@ pub trait Construct<T: geom_core::Real> {
     /// a face no null edge is left on every row it missed — or the face
     /// rowless where the closed-form lane cannot mint it. A loop another
     /// null edge still runs through is left as found, for that edge to
-    /// release. A face it finds half-minted is left as found; a row kept
-    /// there is the tier-3 pcurve pass's, which re-derives each stored
-    /// row's agreement from the edge's current carrier. On a certified
-    /// edge's face on a spline chart the edge's halves lose their rows,
-    /// whatever numbers `curve` has, and the finish completes them.
+    /// release. A face it finds half-minted is left as found, and so is a
+    /// certified edge's face on a spline chart; a row kept there is the
+    /// tier-3 pcurve pass's, which re-derives each stored row's agreement
+    /// from the edge's current carrier.
     ///
     /// # Errors
     ///

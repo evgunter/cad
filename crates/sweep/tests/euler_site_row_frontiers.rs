@@ -427,14 +427,14 @@ fn a_strut_on_a_spline_wall_a_null_edge_holds_open_leaves_its_rows_as_found() {
 /// listing the second, certified, with the line between its merged
 /// ends. The kill re-mints a listed member's faces, but the site mint
 /// derives a spline chart's rows only through the fitted lane it does
-/// not carry: the kill returns `Ok` rather than refusing `SplineChart`,
-/// the member's halves lose their rows on a spline wall, no other image a
-/// surviving half there stores moves, and every finding tier 3 reads is on
-/// a spline wall, a rim's planar cap included in none.
+/// not carry, so the wall is left for tier 3: the kill returns `Ok`
+/// rather than refusing `SplineChart`, every finding tier 3 reads is on
+/// a spline wall, a rim's planar cap included in none, and no image a
+/// surviving half on a spline wall stores moves.
 /// The listed member, a straight edge on the wall, derives the exact
 /// iso line it lies on: a seam its boundary column, a rim its row.
 #[test]
-fn a_kill_re_describing_a_certified_member_drops_its_rows_on_a_spline_wall() {
+fn a_kill_re_describing_a_certified_member_leaves_its_spline_wall_as_found() {
     let base = lofted_prism();
     let face_of = |b: &Body<f64>, h: HalfEdgeKey| {
         let lk = b.get_half_edge(h).unwrap().parent_loop;
@@ -489,15 +489,14 @@ fn a_kill_re_describing_a_certified_member_drops_its_rows_on_a_spline_wall() {
                 .is_some(),
             "{edge:?}: the listed member is certified"
         );
-        let half = body.get_edge(*member).unwrap();
-        let gone = [kill, body.mate(kill).unwrap(), half.he_plus, half.he_minus];
-        let before = wall_images(&body, &gone);
+        let killed = [kill, body.mate(kill).unwrap()];
+        let before = wall_images(&body, &killed);
         body.kev_describing(kill, &listed, tol())
             .unwrap_or_else(|e| panic!("{edge:?}: the kill refused {e:?}"));
         assert_eq!(
-            wall_images(&body, &[]),
+            wall_images(&body, &killed),
             before,
-            "{edge:?}: the member's images on a spline wall go, and no other moves"
+            "{edge:?}: no image a spline wall stores moves"
         );
         // The member the kill re-described with `line_between` is a
         // straight edge on the wall: a seam derives its exact boundary
@@ -507,7 +506,11 @@ fn a_kill_re_describing_a_certified_member_drops_its_rows_on_a_spline_wall() {
             if !on_spline(&body, h) {
                 continue;
             }
-            let derived = topo::pcurve_of(&body, h, band());
+            // The derivation, not the row the kill left stored:
+            // `pcurve_of` answers a cached image first.
+            let mut fresh = body.clone();
+            fresh.detach_pcurve(h);
+            let derived = topo::pcurve_of(&fresh, h, band());
             let Ok(Pcurve::IsoLine { line, rate, .. }) = derived else {
                 panic!("{edge:?}: the member's wall image is an iso line: {derived:?}")
             };
@@ -523,26 +526,30 @@ fn a_kill_re_describing_a_certified_member_drops_its_rows_on_a_spline_wall() {
         let findings = validate_pcurves(&body, band());
         assert!(
             findings.iter().all(|f| match *f {
-                PcurveMintError::MissingCache { half_edge } => on_spline(&body, half_edge),
+                PcurveMintError::MissingCache { half_edge }
+                | PcurveMintError::RowInterval { half_edge, .. }
+                | PcurveMintError::LoopDiscontinuity { half_edge, .. } => {
+                    on_spline(&body, half_edge)
+                }
                 _ => false,
             }),
-            "{edge:?}: tier 3 reads only rows the spline walls miss: {findings:?}"
+            "{edge:?}: tier 3 reads only the spline walls: {findings:?}"
         );
     }
     assert_eq!((rims, seams), (8, 4), "every rim and every seam is a case");
 }
 
-/// **A re-parameterization of a certified edge drops its rows on a spline
-/// wall.** On the lofted prism, every edge with a half on a minted
+/// **A re-parameterization of a certified edge leaves its spline wall
+/// as found.** On the lofted prism, every edge with a half on a minted
 /// wall — each rim and each vertical seam — is re-described by the line
 /// between its ends, its parameter shifted by one: the same points,
 /// another interval. `set_edge_curve` re-mints the faces of a certified
 /// edge it describes, but the site mint derives a spline chart's
-/// rows only through the fitted lane it does not carry: the door
-/// returns `Ok` rather than refusing `SplineChart`, the edge's halves lose
-/// their rows on a spline wall, and no other image there moves.
+/// rows only through the fitted lane it does not carry, so the wall is
+/// left for tier 3: the door returns `Ok` rather than refusing
+/// `SplineChart`, and no image a spline wall stores moves.
 #[test]
-fn a_re_parameterized_certified_edge_drops_its_rows_on_a_spline_wall() {
+fn a_re_parameterized_certified_edge_leaves_its_spline_wall_as_found() {
     let base = lofted_prism();
     let on_spline = |b: &Body<f64>, h: HalfEdgeKey| {
         let lk = b.get_half_edge(h).unwrap().parent_loop;
@@ -551,11 +558,11 @@ fn a_re_parameterized_certified_edge_drops_its_rows_on_a_spline_wall() {
             .spline_chart()
             .is_some()
     };
-    let wall_images = |b: &Body<f64>, gone: &[HalfEdgeKey]| {
+    let wall_images = |b: &Body<f64>| {
         format!(
             "{:?}",
             b.pcurves()
-                .filter(|(h, _)| !gone.contains(h) && on_spline(b, *h))
+                .filter(|(h, _)| on_spline(b, *h))
                 .collect::<Vec<_>>()
         )
     };
@@ -577,13 +584,13 @@ fn a_re_parameterized_certified_edge_drops_its_rows_on_a_spline_wall() {
         spec.carrier = geom_brep::StatedCurve::new(Curve3::line(origin - dir.get(), dir));
         spec.param_start += 1.0;
         spec.param_end += 1.0;
-        let before = wall_images(&body, &[e.he_plus, e.he_minus]);
+        let before = wall_images(&body);
         body.set_edge_curve(edge, spec, tol())
             .unwrap_or_else(|e| panic!("{edge:?}: the description refused {e:?}"));
         assert_eq!(
-            wall_images(&body, &[]),
+            wall_images(&body),
             before,
-            "{edge:?}: the edge's images on a spline wall go, and no other moves"
+            "{edge:?}: no image a spline wall stores moves"
         );
     }
     assert_eq!(cases, 12, "every rim and every seam is a case");

@@ -306,9 +306,7 @@
 //! it, and that the site mint selects ([`StoredRows::remints`]), the
 //! door re-mints every loop no other null edge holds open
 //! ([`site_rows`]) — the whole face, once no null edge is left on it. A
-//! certified edge's halves on a face on a spline chart lose their rows,
-//! which no closed form derives, unless the door is one that restates
-//! the stored carrier and interval; the finish completes them.
+//! certified edge's face on a spline chart is left as found.
 //!
 //! **A kill that takes the last null edge off a loop releases it**, and
 //! the rows the loop missed while it was held open are owed there

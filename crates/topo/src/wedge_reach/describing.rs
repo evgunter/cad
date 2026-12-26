@@ -154,10 +154,7 @@ impl<T: crate::props::AtRestPolicy> Describing<'_, T> {
 
         // ---- Mutation (infallible from here on): the edge's curve and
         // its faces' pcurve rows, neither of which a walk reads. ----
-        let new = match origin {
-            crate::policy_lane::Origin::Callers => self.body.describe_edge_curve(edge, certified),
-            crate::policy_lane::Origin::Kernels(_) => self.body.replace_edge_curve(edge, certified),
-        };
+        let new = self.body.replace_edge_curve(edge, certified);
         crate::pcurves::apply_site_rows(self.body, rows, None);
 
         #[cfg(debug_assertions)]
