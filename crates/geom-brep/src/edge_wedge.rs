@@ -47,7 +47,8 @@ use geom_core::k_stats::{Role, recorded_as};
 use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{Band, Decide, Held, Margin, Real};
 
-use crate::contact::{Contact, ContactArms, Ends, LazyArm};
+use crate::contact::fold::{Ends, Folded, folds_open_over};
+use crate::contact::{Contact, ContactArms, LazyArm};
 use crate::dihedral::{
     Convexity, Dihedral, FaceJet, JetStation, MaterialPairing, MixedStations, SecondOrderWalk,
     SpanCap, Station, StationHook, Tangency, WalkSpan, WedgeEnd, WedgeEscalation, WedgeRung,
@@ -99,9 +100,12 @@ pub enum WedgeVerdict {
     Crease {
         /// Its sign.
         convexity: Convexity,
-        /// The margin its sign was decided on (`WedgeRead::Sign`): the most
-        /// its faces part over the edge, or, where the turn bound carries it
-        /// between its stations, what they part at the first.
+        /// The margin its sign was decided on (`WedgeRead::Sign`): a bound
+        /// from below of the most its faces part over the edge, or, where the
+        /// turn bound carries it between its stations, what they part at the
+        /// first. **It says that they part past the band, and not how far**:
+        /// it is read off the coarsest cut of the edge and of the faces'
+        /// arms that decides, so it can be a hundredth of the most.
         margin: geom_core::MarginDiag,
         /// Whether its faces come short of the band along some of it: then
         /// the crease does not say that they part there, and a reader that
@@ -1143,7 +1147,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// ([`WedgeVerdict::Crease`]'s `short`). Its class does not say so there.
     /// Where the faces lie flat they run on to opposite sides; where they do
     /// not, the stretch has to run from an end of the edge, with the faces
-    /// opening steadily from it (`crate::contact`'s `opens_from_ends`).
+    /// opening steadily from it (`crate::contact::fold`).
     ///
     /// A crease of an edge that no identity means reaches is carried by the
     /// turn bound, which holds its sine off zero all along it.
@@ -1163,16 +1167,15 @@ impl<T: Decide> WedgeWalk<'_, T> {
             .into_iter()
             .find(|&sign| self.convexity_of(sign) == convexity);
         let sign = sign.unwrap_or_else(|| unreachable!("a crossing has one of two convexities"));
-        let outward = self.plus.sense == self.minus.sense;
+        let crease = Folded {
+            sign,
+            senses_agree: self.plus.sense == self.minus.sense,
+            ends,
+        };
         let edge = self.contact();
         edge.on_ladder(
             reach,
-            |arms| {
-                let crease = (sign, outward);
-                let (carrier, span) = (self.carrier, self.span);
-                let ends = (arms, ends);
-                crate::contact::folds_open_over(edge.faces, carrier, span, crease, ends, band)
-            },
+            |arms| folds_open_over(edge.faces, edge.carrier, edge.span, crease, arms, band),
             |read| !matches!(read, Some(Err(_))),
         )
         .unwrap_or(Ok(()))
@@ -5240,5 +5243,8 @@ mod a_crease_within_a_bracketed_reach {
     }
 }
 
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::cast_precision_loss)]
+mod narrow_wall_rows;
 #[cfg(test)]
 mod rational_arm_rows;

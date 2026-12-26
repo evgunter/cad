@@ -71,7 +71,7 @@ its faces part to each side (`contact::decide_cover`). One past the band and
 the other within ε is a crease. Check 4's fold, must-carry and the
 `Intersection` certificate's samples ask that reader first. Where the faces
 fold, check 4 asks besides whether each stretch short of the band opens from
-an end (`contact::opens_from_ends`). The audit of the sign's readers is in the
+an end (`contact::fold`). The audit of the sign's readers is in the
 PR's body. The rows are in `edge_wedge::a_crease_beside_its_ends`,
 `contact::tests::an_edge_is_classed_by_two_lengths_of_the_whole_of_it` and
 `certify::tests::a_sample_beside_a_closing_end_refuses_no_crease`.

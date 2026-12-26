@@ -69,13 +69,16 @@
 //! crease's sign is a claim about distance, so a stretch where the faces come
 //! short of the band, or lean the other way by no more than ε, refutes no
 //! crease, wherever along the edge it lies. How folded faces may come close
-//! there is another question, asked of a body at rest
-//! ([`opens_from_ends`]). Each piece decides D1's margin `sin θ · r` over
-//! its own stretch: a crossing at the arm's bound from below over the piece,
+//! there is another question, asked of a body at rest ([`fold`]).
+//!
+//! Each piece decides D1's margin `sin θ · r` over its own stretch: a crossing at the arm's bound from below over the piece,
 //! a touch at the reach's bounds as a station's is, each folded with the
 //! analytic faces' arms over the piece ([`ContactArms`], [`AlongFaces`]).
 //! A cone's arm along a ruling is a factor of the margin, exact, so toward
-//! an apex the margin closes as it does where its sine does.
+//! an apex the margin closes as it does where its sine does. Beside a
+//! spline wall's row a crossing's arm is no longer than the wall runs
+//! there ([`WallRun`]), so toward a corner that the wall narrows to it
+//! closes too, at any angle.
 //!
 //! **The crossing, the touch and a row's distance from its plane are
 //! bounds over their piece** (a hull of coefficients over a
@@ -90,6 +93,7 @@
 //! narrows it.
 
 mod change;
+pub(crate) mod fold;
 
 pub(crate) use change::{ChangeThere, at_vertex, changes_over, place_at, reach_past};
 
@@ -130,8 +134,8 @@ geom_core::decisions! {
         /// Which way an edge runs along a spline wall's row.
         RowWay,
         /// Where a breakpoint, or a change of the crease, lies on the edge,
-        /// against an end of it or another curve's breakpoint; and that the edge runs past the band
-        /// along a spline carrier.
+        /// against an end of it or another curve's breakpoint; and that the
+        /// edge runs past the band along a spline carrier.
         RowSpan,
         /// Whether a stretch of a knot span at an end of the edge is read,
         /// a choice ([`kept`]).
@@ -230,10 +234,11 @@ impl core::fmt::Display for CoverPoint {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Crossed<T: Real> {
     pub(crate) sign: NonzeroSign,
-    /// The most the faces part to that side, decided past the band.
+    /// A bound from below of the most the faces part to that side, decided
+    /// past the band.
     pub(crate) parted: Held<T>,
     /// Whether some stretch of the edge is not decided past the band: how the
-    /// faces lie there the crease does not say ([`opens_from_ends`]). Which
+    /// faces lie there the crease does not say ([`fold`]). Which
     /// stretch, or whether a finer reading would leave none, is not told, so
     /// this may differ between a box and its member and is on no record.
     pub(crate) short: bool,
@@ -257,8 +262,9 @@ pub(crate) enum Contact<T: Real> {
         to: CoverPoint,
     },
     /// The faces cross along all of it, the crossing's sign changing only
-    /// where two pieces of the cover abut: a knot where a spline chart's partials jump, across which the sine jumps with
-    /// them rather than passing through zero. A sine continuous there
+    /// where two pieces of the cover abut: a knot where a spline chart's
+    /// partials jump, across which the sine jumps with them rather than
+    /// passing through zero. A sine continuous there
     /// could not read definitely of both signs on two closed pieces that
     /// share a point, so no touch lies between them.
     Crossings,
@@ -696,9 +702,8 @@ pub(crate) struct Piece<T> {
     open: Option<Reading>,
     /// How the faces lie to each other, where the cover was asked for it.
     facing: Option<Facing<T>>,
-    /// Its first cut's `√(Π up / Π down)` at the greatest of each, where a
-    /// spline wall's row is one of the two ([`Self::over_rows`]).
-    whole: Option<T>,
+    /// How far each spline wall runs from the edge.
+    runs: Vec<WallRun<T>>,
     /// The first cut's own directions, whole however far the piece is
     /// halved; `None` between two analytic faces.
     directions: Option<Rc<Directions<T>>>,
@@ -718,6 +723,52 @@ impl<T: Real> Facing<T> {
         let (a, b) = self.form.halves();
         let (left, right) = self.squares.iter().map(Bern::halves).unzip();
         [(a, left), (b, right)].map(|(form, squares)| Self { form, squares })
+    }
+}
+
+/// **How far a spline wall runs from the edge over a piece**, read with the
+/// sine it stands over. At a point of the edge the wall leaves it square to
+/// it at some rate `r`, and at that rate it would go `r·V` over the whole
+/// width `V` of its chart: a wall ruled across goes just so far. That is a
+/// fact of the wall there, which no knot, degree or cut of its chart moves.
+///
+/// The faces part there by no more than the sine times it, whatever longer
+/// arm the sine holds for: where a wall narrows to nothing it parts from
+/// the other face by nothing, at any angle. So a crossing's length is no
+/// longer than this one ([`factor_length`]).
+///
+/// The rate is the length of the wall's own `C′ × D` over `|C′|` and its
+/// weight squared, and the sine is divided by the same `C′ × D`. So their
+/// product has it nowhere: it is the sine's numerator times `across`, over
+/// the square root of `squares` and `weight` squared. Where the wall
+/// narrows to a point the sine is the quotient of two numbers that both
+/// come to nothing, each out of its last digits, and the length is not.
+#[derive(Clone, Debug)]
+struct WallRun<T> {
+    /// `V`, over what the chart's step from its first net row to its second
+    /// is a rate over.
+    across: T,
+    squares: Vec<Bern<T>>,
+    weight: Bern<T>,
+}
+
+impl<T: Real> WallRun<T> {
+    fn halves(&self) -> (Self, Self) {
+        let (left, right) = self.squares.iter().map(Bern::halves).unzip();
+        let (a, b) = self.weight.halves();
+        let half = |squares, weight| Self {
+            across: self.across,
+            squares,
+            weight,
+        };
+        (half(left, a), half(right, b))
+    }
+
+    /// What the sine's numerator is multiplied by, from below over the piece.
+    fn least(&self) -> T {
+        let most = |form: &Bern<T>| form.hull().1;
+        let squares = self.squares.iter().map(most);
+        self.across / (squares.fold(T::one(), |a, b| a * b).sqrt() * most(&self.weight).powi(2))
     }
 }
 
@@ -926,24 +977,8 @@ impl<T: Real> Piece<T> {
             asks: true,
             open: None,
             facing: None,
-            whole: None,
+            runs: Vec::new(),
             directions: None,
-        }
-    }
-
-    /// A first cut read off a spline wall's row, **whose halves' crossings
-    /// are read by its norms at their greatest** where those are no less than
-    /// their own ([`Norms::crossing`]). A wall that narrows to a corner has a
-    /// normal that vanishes there, so by its own norms a half beside the
-    /// corner reads a sine out of the last digits of its coefficients. By the
-    /// whole's those digits are read as no length at all. An analytic face's
-    /// normal shrinks with its radius and not with its extent, so no other
-    /// cover takes this.
-    fn over_rows(self) -> Self {
-        let most = |forms: &[Bern<T>]| forms.iter().fold(T::one(), |m, b| m * b.hull().1);
-        Self {
-            whole: Some((most(&self.up) / most(&self.down)).sqrt()),
-            ..self
         }
     }
 
@@ -971,11 +1006,12 @@ impl<T: Real> Piece<T> {
                 (Parallel { num: a, den: c }, Parallel { num: b, den: d })
             })
             .unzip();
+        let (w0, w1) = self.runs.iter().map(WallRun::halves).unzip();
         let [f0, f1] = match &self.facing {
             Some(facing) => facing.halves().map(Some),
             None => [None, None],
         };
-        let half = |num, sine, (up, down), rulings, parallels, facing| Self {
+        let half = |num, sine, (up, down), rulings, parallels, (facing, runs)| Self {
             origin: self.origin,
             num,
             depth: self.depth + 1,
@@ -989,12 +1025,12 @@ impl<T: Real> Piece<T> {
             asks,
             open: self.open,
             facing,
-            whole: self.whole,
+            runs,
             directions: self.directions.clone(),
         };
         [
-            half(2 * self.num, s0, (u0, d0), r0, p0, f0),
-            half(2 * self.num + 1, s1, (u1, d1), r1, p1, f1),
+            half(2 * self.num, s0, (u0, d0), r0, p0, (f0, w0)),
+            half(2 * self.num + 1, s1, (u1, d1), r1, p1, (f1, w1)),
         ]
     }
 
@@ -1041,6 +1077,15 @@ impl<T: Real> Piece<T> {
                     den: value(&r.den),
                 })
                 .collect(),
+            runs: self
+                .runs
+                .iter()
+                .map(|r| WallRun {
+                    across: r.across,
+                    squares: values(&r.squares),
+                    weight: value(&r.weight),
+                })
+                .collect(),
             asks: false,
             ..self.clone()
         }
@@ -1048,9 +1093,9 @@ impl<T: Real> Piece<T> {
 
     /// **Whether the faces are decided to lie flat over it**: their outward
     /// normals agree, the cosine between them decided positive at `arm`.
-    /// `outward` where the faces' senses are one, so that their normals
-    /// outward stand as their normals do.
-    fn lies_flat(&self, outward: bool, arm: Lever<T>, band: Band) -> bool
+    /// Where the faces' senses agree their outward normals stand as their
+    /// chart normals do.
+    fn lies_flat(&self, senses_agree: bool, arm: Lever<T>, band: Band) -> bool
     where
         T: Decide,
     {
@@ -1058,7 +1103,7 @@ impl<T: Real> Piece<T> {
             return false;
         };
         let (lo, hi) = form.hull();
-        let least = if outward { lo } else { -hi };
+        let least = if senses_agree { lo } else { -hi };
         let over = squares.iter().fold(T::one(), |over, b| over * b.hull().1);
         geom_core::k_stats::one_sided(
             ContactRead::LiesFlat,
@@ -1179,10 +1224,9 @@ impl PieceRead {
 struct Norms<T> {
     least: T,
     most: T,
-    /// What a crossing is read by, a bound from below as well: `least`, and
-    /// on a half of a spline wall's row no more than its first cut's norms at
-    /// their greatest ([`Piece::over_rows`]).
-    crossing: T,
+    /// The least of [`WallRun::least`] over its walls; `None` where none is
+    /// a spline's.
+    run: Option<T>,
 }
 
 impl<T: Decide> Norms<T> {
@@ -1220,27 +1264,18 @@ fn norm_bounds<T: Decide>(p: &Piece<T>) -> Result<Norms<T>, Indeterminate> {
     };
     let (ulo, uhi) = product(&p.up);
     let (dlo, dhi) = product(&p.down);
-    let least = (ulo / dhi).sqrt();
     Ok(Norms {
-        least,
+        least: (ulo / dhi).sqrt(),
         most: (uhi / dlo).sqrt(),
-        crossing: match p.whole {
-            Some(whole) if p.depth > 0 => least.min(whole),
-            _ => least,
-        },
+        run: p.runs.iter().map(WallRun::least).reduce(T::min),
     })
 }
 
-/// A form's bounds over a piece whose norms are `norms`: from below where
-/// it is positive, from below where it is negative (negated), and in
-/// magnitude from above ([`Norms::magnitude`]).
-fn form_bounds<T: Decide>(form: &Bern<T>, norms: Norms<T>) -> (T, T, T) {
+/// The most a form is in magnitude over a piece whose norms are `norms`
+/// ([`Norms::magnitude`]).
+fn most_of<T: Decide>(form: &Bern<T>, norms: Norms<T>) -> T {
     let (lo, hi) = form.hull();
-    (
-        lo * norms.crossing,
-        -(hi * norms.crossing),
-        norms.magnitude(lo.abs().max(hi.abs())),
-    )
+    norms.magnitude(lo.abs().max(hi.abs()))
 }
 
 /// **The arm a factor's crossing is decided over**: the caller's arm
@@ -1464,15 +1499,16 @@ fn factor_touch<T: Decide>(
         .as_ref()
         .map(|v| |free: &dyn Fn(T) -> T| v.at(free));
     touch(
-        form_bounds(&f.form, norms).2,
+        most_of(&f.form, norms),
         identity.as_ref().map(|i| i as Identity<'_, T>),
         f.touching,
         band,
     )
 }
 
-/// A factor's bound off zero with `sign`, levered at its crossing arm: a
-/// bound over the piece, which every door that decides it marks as one
+/// How far a factor parts the faces with `sign`: its bound off zero levered
+/// at its crossing arm, and at how far a spline wall runs where that is less
+/// ([`WallRun`]). A bound over the piece, which every door that decides it marks as one
 /// ([`Margin::hull_bound`]).
 ///
 /// # Errors
@@ -1484,16 +1520,15 @@ fn factor_length<T: Decide>(
     norms: Norms<T>,
     band: Band,
 ) -> Result<Held<T>, Indeterminate> {
-    let (positive, negative, _) = form_bounds(&f.form, norms);
-    let x = match sign {
-        NonzeroSign::Positive => positive,
-        NonzeroSign::Negative => negative,
-    };
+    let numerator = toward(&f.form, sign).hull().0;
     let arm = f
         .crossing
         .get()
         .ok_or_else(|| crate::dihedral_side::unread(ContactRead::Crossing, band))?;
-    Ok(Held::read(x) * arm.length())
+    let levered = Held::read(numerator * norms.least) * arm.length();
+    Ok(norms.run.map_or(levered, |run| {
+        geom_core::Arithmetic::min(levered, Held::read(numerator * run))
+    }))
 }
 
 /// Whether a factor is decided off zero with `sign` at its crossing arm:
@@ -1867,7 +1902,7 @@ fn all_touch<T: Decide>(
     let sine = |(p, _): &(Piece<T>, PieceRead)| {
         let norms = norm_bounds(p).ok()?;
         let sine = sine_factor(p, arms, faces);
-        Some((form_bounds(&sine.form, norms).2, sine.touching))
+        Some((most_of(&sine.form, norms), sine.touching))
     };
     let greatest = pieces.iter().map(sine).reduce(|a, b| {
         let ((x, a), (y, b)) = (a?, b?);
@@ -2093,11 +2128,9 @@ pub(crate) fn decide_cover<T: Decide>(
                 }
             };
             let crosses = |got: PieceRead| got.crossing().is_some();
-            let decided = |got: PieceRead| !matches!(got, PieceRead::Undecided(_));
             let contact = match (turn, jump) {
                 (Some(w), _) => mixed(w),
                 (None, Some(_)) if all(&crosses) => Contact::Crossings,
-                (None, Some(_)) if !all(&decided) => return Err(undecided(&decided)),
                 (None, Some(w)) => mixed(w),
                 (None, None) => unreachable!("pieces past the band to both sides"),
             };
@@ -2147,238 +2180,6 @@ pub(crate) fn decide_cover<T: Decide>(
         parted,
         short,
     }))
-}
-
-// ---------------------------------------------------------------------
-// Where a crease's faces are folded
-// ---------------------------------------------------------------------
-
-/// **Whether what a cover covers has ends** (C7): an edge's are its
-/// vertices, and a closed rim has none, so no stretch of it runs from one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Ends {
-    /// An edge's two.
-    Vertices,
-    /// A closed rim's.
-    None,
-}
-
-/// A piece of a crease's cover, with how fast its sine parts toward the
-/// crease's side along its first cut. That is read once, on the first cut:
-/// the difference of two halves' coefficients would hold a box's width
-/// twice.
-struct Paced<T> {
-    piece: Piece<T>,
-    rate: Bern<T>,
-}
-
-impl<T: Decide> Paced<T> {
-    fn halves(self, asks: bool) -> [Self; 2] {
-        let (a, b) = self.rate.halves();
-        let [p, q] = self.piece.halves(asks);
-        [Self { piece: p, rate: a }, Self { piece: q, rate: b }]
-    }
-
-    /// The most the sine falls by over the piece, `way` along it, from any
-    /// point of it to a later one: no more than the mean of its rate's
-    /// coefficients against `way`, each a value the rate is a mean of.
-    fn fall(&self, way: End) -> Option<T> {
-        let norms = norm_bounds(&self.piece).ok()?;
-        let against = |&rate: &T| match way {
-            End::Start => (-rate).max(T::zero()),
-            End::Finish => rate.max(T::zero()),
-        };
-        let sum = self
-            .rate
-            .0
-            .iter()
-            .map(against)
-            .fold(T::zero(), |a, b| a + b);
-        let run = T::integer(self.rate.0.len()) * T::integer(1_u64 << self.piece.depth);
-        Some(norms.magnitude(sum / run))
-    }
-
-    /// How far the sine parts at `end` of the piece toward `sign`, from
-    /// below and from above.
-    fn at(&self, end: End, sign: NonzeroSign) -> Option<(T, T)> {
-        let point = self.piece.point(Node::End(end));
-        let norms = norm_bounds(&point).ok()?;
-        let (value, _) = toward(&point.sine, sign).hull();
-        let (a, b) = (value * norms.least, value * norms.most);
-        Some((a.min(b), a.max(b)))
-    }
-}
-
-/// **Whether a crease's folded faces open from the edge's ends** (C7,
-/// `crates/topo/README.md`, "How the wedge at an edge is read"), over the
-/// crease's own cover, read with how its faces lie ([`Piece::facing`]).
-///
-/// The crease of `sign` says nothing of a stretch where its faces come short
-/// of the band. Where they lie flat there, their outward normals (`outward`
-/// where the faces' senses agree) decided to agree, they run on to opposite
-/// sides, and nothing is asked. Otherwise one may lie over the other, and
-/// two that close between the ends may pass through each other at a point
-/// that no vertex reads. So each piece that is neither past the band nor
-/// flat has to lie in a run from an end of the edge along which the faces
-/// open steadily: the most they close by over it, from any point to a later
-/// one, is decided within ε.
-///
-/// **A run ends where the faces close, and never at a piece decided past the
-/// band**, which a member of a box may reach before its box does. So a box
-/// and its members answer alike, as [`decide_cover`]'s do.
-///
-/// Nothing is recorded where it answers `Ok`, which holds of every member of
-/// a box.
-///
-/// # Errors
-///
-/// The reading of the first piece that lies in no such run, recorded.
-fn opens_from_ends<T: Decide>(
-    cover: Vec<Piece<T>>,
-    (sign, outward): (NonzeroSign, bool),
-    arms: ContactArms<'_, T>,
-    faces: Option<AlongFaces<'_, T>>,
-    ends: Ends,
-    band: Band,
-) -> Result<(), Indeterminate> {
-    let mut read: Vec<Paced<T>> = cover
-        .into_iter()
-        .map(|p| {
-            let piece = aside(|| with_zeros(&p, arms, faces, band)).unwrap_or(p);
-            let rate = toward(&piece.sine, sign).derivative();
-            Paced { piece, rate }
-        })
-        .collect();
-    read.sort_by_key(|p| p.piece.key());
-    let within = |fall: T| is_zero(aside(|| touch(fall, None, arms.touching, band)));
-    let clear = |p: &Piece<T>| {
-        aside(|| classify(p, arms, faces, band)).crossing() == Some(sign)
-            || p.lies_flat(outward, arms.touching.below(), band)
-    };
-    let mut spent = read.len();
-    loop {
-        let n = read.len();
-        // The pieces from `way`, in its order, that a run may hold.
-        let from = |way: End| -> Vec<usize> {
-            let order: Vec<usize> = match way {
-                End::Start => (0..n).collect(),
-                End::Finish => (0..n).rev().collect(),
-            };
-            match ends {
-                Ends::Vertices => order,
-                Ends::None => Vec::new(),
-            }
-            .into_iter()
-            .take_while(|&k| read[k].piece.open.is_none())
-            .collect()
-        };
-        let falls = |way: End| -> Vec<Option<T>> { read.iter().map(|p| p.fall(way)).collect() };
-        // The fall across the joint of two first cuts, where a chart's
-        // partials may jump.
-        let joint = |way: End, a: usize, b: usize| -> Option<T> {
-            let (a, b) = (&read[a], &read[b]);
-            if a.piece.origin == b.piece.origin {
-                return Some(T::zero());
-            }
-            let (leaving, entering) = match way {
-                End::Start => (End::Finish, End::Start),
-                End::Finish => (End::Start, End::Finish),
-            };
-            Some((a.at(leaving, sign)?.1 - b.at(entering, sign)?.0).max(T::zero()))
-        };
-        let run = |way: End| -> usize {
-            let (order, falls) = (from(way), falls(way));
-            let mut sum = T::zero();
-            let mut held = 0;
-            for (i, &k) in order.iter().enumerate() {
-                let across = match i {
-                    0 => Some(T::zero()),
-                    _ => joint(way, order[i - 1], k),
-                };
-                let (Some(fall), Some(across)) = (falls[k], across) else {
-                    break;
-                };
-                sum = sum + fall + across;
-                if !within(sum) {
-                    break;
-                }
-                held += 1;
-            }
-            held
-        };
-        let (start, finish) = (run(End::Start), run(End::Finish));
-        let bad: Vec<usize> = (start..n - finish)
-            .filter(|&k| !stands(&read, k, |p| p.piece.open, |p| clear(&p.piece)))
-            .collect();
-        let Some(&first) = bad.first() else {
-            return Ok(());
-        };
-        // A piece at whose far end the faces have closed past the band since
-        // its near one is in no run, however it is cut.
-        let closes = |way: End, k: usize| {
-            let ends = match way {
-                End::Start => [End::Start, End::Finish],
-                End::Finish => [End::Finish, End::Start],
-            };
-            let [near, far] = ends.map(|end| read[k].at(end, sign));
-            near.zip(far).is_some_and(|(near, far)| {
-                let fall = (near.0 - far.1).max(T::zero());
-                let read = aside(|| touch(fall, None, arms.touching, band));
-                matches!(read, Ok(Magnitude::Positive))
-            })
-        };
-        // How many pieces from `way` no such one is among.
-        let reach = |way: End| {
-            let order = from(way);
-            let closed = order.iter().position(|&k| closes(way, k));
-            closed.unwrap_or(order.len())
-        };
-        let (reach_start, reach_finish) = (reach(End::Start), n - reach(End::Finish));
-        // Whether some piece is short at an end of its own, which no halving
-        // mends, and past one that closes from both ends of the edge.
-        let short_at_an_end = |k: usize| {
-            [End::Start, End::Finish]
-                .into_iter()
-                .any(|end| !clear(&read[k].piece.point(Node::End(end))))
-        };
-        let lost = bad
-            .iter()
-            .any(|&k| k > reach_start && k + 1 < reach_finish && short_at_an_end(k));
-        // A piece is halved where it is short, or where it may only seem to
-        // close in the way of one that is.
-        let (falls_start, falls_finish) = (falls(End::Start), falls(End::Finish));
-        let last = bad.last().copied().unwrap_or(first);
-        let seems = |fall: &Option<T>| fall.is_none_or(|fall| !within(fall));
-        let halved: Vec<bool> = (0..n)
-            .map(|k| {
-                let before = k < last && k < reach_start && seems(&falls_start[k]);
-                let after = k > first && k >= reach_finish && seems(&falls_finish[k]);
-                read[k].piece.depth < DEPTH
-                    && norm_bounds(&read[k].piece).is_ok()
-                    && (bad.contains(&k) || before || after)
-            })
-            .collect();
-        let round = halved.iter().filter(|&&h| h).count();
-        if lost || round == 0 || spent + 2 * round > READS {
-            let piece = &read[first].piece;
-            return Err(match aside(|| classify(piece, arms, faces, band)) {
-                PieceRead::Undecided(_) => record_undecided(piece, arms, faces, band),
-                PieceRead::Crossing(_) | PieceRead::Touching => {
-                    crate::dihedral_side::unread(ContactRead::Opens, band)
-                }
-            });
-        }
-        spent += 2 * round;
-        let mut finer = Vec::with_capacity(n + round);
-        for (p, halve) in read.into_iter().zip(halved) {
-            if halve {
-                finer.extend(p.halves(false));
-            } else {
-                finer.push(p);
-            }
-        }
-        read = finer;
-    }
 }
 
 // ---------------------------------------------------------------------
@@ -3380,6 +3181,10 @@ struct PosedRow<T: Real> {
     leaves: Vec<BVec<T>>,
     /// The row's weight over each of its knot spans.
     weights: Vec<Bern<T>>,
+    /// The chart's width over what `leaves` is a rate over: `leaves` over the
+    /// weight squared is the chart's derivative across the row, times its
+    /// first knot span across, over its degree across.
+    across: T,
 }
 
 impl<T: Decide> PosedRow<T> {
@@ -3474,11 +3279,19 @@ impl<T: Decide> PosedRow<T> {
                 Some(bvec_minus(&bvec_times(a1, w0)?, &bvec_times(a0, w1)?))
             })
             .collect::<Option<_>>()?;
+        let across = {
+            let over = row.chart.knot_values_v();
+            let mut breakpoints = over.breakpoints();
+            let first = breakpoints.next()?;
+            let (from, to) = over.domain();
+            (to - from) * T::integer(over.degree()) / (breakpoints.next()? - first)
+        };
         Some(Ok(Self {
             row,
             run,
             breaks,
             leaves,
+            across,
             weights: on.into_iter().map(|(_, w)| w).collect(),
         }))
     }
@@ -4385,6 +4198,22 @@ fn net_pieces<T: Decide>(
             form: if turned { form.scaled(-T::one()) } else { form },
             squares: forms.normals.clone(),
         });
+        // The sine of two walls is over both their normals, and of a wall and
+        // a plane over the wall's and the edge's own `|C′|`; less a wall's
+        // normal over `|C′|`, each leaves what [`WallRun`] says.
+        let runs = rows
+            .iter()
+            .zip(&weights)
+            .enumerate()
+            .map(|(k, (row, weight))| WallRun {
+                across: row.across,
+                squares: match &partner {
+                    Partner::Row(_) => vec![forms.normals[1 - k].clone()],
+                    Partner::Plane { .. } => vec![forms.tangent.clone(); 2],
+                },
+                weight: weight.clone(),
+            })
+            .collect();
         let origin = u32::try_from(index).unwrap_or(u32::MAX);
         let (tangent, normals) = forms.along;
         let directions = Directions {
@@ -4396,7 +4225,8 @@ fn net_pieces<T: Decide>(
             open: stretch.open,
             facing,
             directions: Some(Rc::new(directions)),
-            ..Piece::first(origin, map, sine, (forms.up, forms.down), regular).over_rows()
+            runs,
+            ..Piece::first(origin, map, sine, (forms.up, forms.down), regular)
         });
     }
     Ok(pieces)
@@ -4520,27 +4350,6 @@ pub(crate) fn contact_held<T: Decide>(
     }
 }
 
-/// **Whether the folded faces of a crease of `sign` open from the ends of
-/// the edge** ([`opens_from_ends`]), read over the same cover that
-/// [`contact_held`] read the crease on, `outward` where the faces' senses
-/// are one. `None` where no identity means reaches the edge: the turn bound
-/// that carried its crease holds the sine off zero all along it.
-///
-/// # Errors
-///
-/// As [`opens_from_ends`].
-pub(crate) fn folds_open_over<T: Decide>(
-    faces: EdgeFaces<'_, T>,
-    carrier: &Curve3<T>,
-    span: (T, T),
-    crease: (NonzeroSign, bool),
-    (arms, ends): (ContactArms<T>, Ends),
-    band: Band,
-) -> Option<Result<(), Indeterminate>> {
-    let (cover, analytic) = identity_pieces(faces, carrier, span, Asked::Facing, band)?;
-    Some(cover.and_then(|cover| opens_from_ends(cover, crease, arms, analytic, ends, band)))
-}
-
 /// The two faces, each with its certified image of the edge where it has one.
 pub(crate) type EdgeFaces<'a, T> = [(&'a Surface<T>, Option<HeldImage<'a, T>>); 2];
 
@@ -4618,6 +4427,7 @@ mod two_walls_rows;
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+    use super::fold::{Ends, Folded, opens_from_ends};
     use super::*;
     use crate::pcurve_cache::projected::{Locus, Meters};
     use core::fmt::Debug;
@@ -4627,6 +4437,8 @@ mod tests {
     // Marked here too: the gates read a file as test code by its own `mod`.
     #[cfg(test)]
     mod arc_rim_rows;
+    #[cfg(test)]
+    mod review_probes;
     #[cfg(test)]
     mod two_copies_rows;
 
@@ -5083,6 +4895,36 @@ mod tests {
         case::<Interval>(|b| Interval::from_bounds(b - w, b + w));
     }
 
+    /// **Two crossings of opposite sign that abut are a change of sign, with a
+    /// stretch elsewhere left open or without** (C7): what is open there adds
+    /// to neither length, and takes from neither. Where every piece crosses
+    /// there is none but the jump, which is named apart. Red where the open
+    /// stretch leaves the edge undecided.
+    #[test]
+    fn a_jump_beside_an_open_stretch_is_a_change_of_sign() {
+        fn case<T: Decide + Debug>() {
+            let jump = [vec![50.0], vec![-50.0]];
+            for (beside, reads) in [
+                (vec![], "crossings"),
+                (vec![vec![-40.0]], "crossings"),
+                (vec![vec![5.0]], "mixed"),
+                (vec![vec![-5.0], vec![5.0]], "mixed"),
+                (vec![vec![-50.0, 5.0]], "mixed"),
+                (vec![vec![0.5]], "mixed"),
+            ] {
+                let mut forms: Vec<Vec<f64>> = jump.iter().cloned().chain(beside).collect();
+                for _ in 0..2 {
+                    let each: Vec<&[f64]> = forms.iter().map(Vec::as_slice).collect();
+                    let got = said_of::<T>(&scaled(&each)).0;
+                    assert_eq!(got, reads, "{}: {forms:?}", T::NAME);
+                    forms.reverse();
+                }
+            }
+        }
+        case::<f64>();
+        case::<Interval>();
+    }
+
     /// **A lean is measured across the reach's upper bound**
     /// ([`Factor::lean_arm`]): with a reach known only to lie between 1 and 4,
     /// a lean of 0.5ε at 1 is 2ε at 4, and is not conceded; at a reach of 1
@@ -5153,29 +4995,41 @@ mod tests {
         assert_eq!(said_of(&[Bern(form.to_vec())]).0, "positive");
     }
 
-    /// Whether the folded faces of the crease of `forms` open from the ends
-    /// of the edge, their normals' cosine `cosine`, their senses one.
+    /// Whether the folded faces of the crease of `forms`, each a piece's sine
+    /// over the root of the form beside it, open from the ends of the edge,
+    /// their normals' cosine `cosine`, their senses one.
     fn opens<T: Decide>(
-        forms: &[Bern<T>],
+        forms: &[(Bern<T>, Bern<T>)],
         cosine: f64,
         ends: Ends,
         arms: ContactArms<'_, T>,
     ) -> Result<(), Indeterminate> {
-        let mut cover = cover_of(forms);
-        for piece in &mut cover {
+        let sines: Vec<_> = forms.iter().map(|(sine, _)| sine.clone()).collect();
+        let mut cover = cover_of(&sines);
+        for (piece, (_, square)) in cover.iter_mut().zip(forms) {
+            piece.down = vec![square.clone()];
             piece.facing = Some(Facing {
                 form: Bern::constant(c(cosine)),
                 squares: vec![Bern::constant(T::one()); 2],
             });
         }
-        let crease = (NonzeroSign::Positive, true);
-        opens_from_ends(cover, crease, arms, None, ends, band())
+        let crease = Folded {
+            sign: NonzeroSign::Positive,
+            senses_agree: true,
+            ends,
+        };
+        opens_from_ends(cover, crease, arms, None, band())
     }
 
-    /// Creases in units of ε, and whether faces folded so open from the ends
-    /// of the edge.
-    fn fold_rows() -> Vec<(&'static str, Vec<Vec<f64>>, bool)> {
-        vec![
+    /// What it is, each piece's sine in units of ε and the form it is over the
+    /// root of, and whether faces folded so open from the ends of the edge.
+    type FoldRow = (&'static str, Vec<(Vec<f64>, Vec<f64>)>, bool);
+
+    /// Creases whose norms are one throughout, then ones whose walls widen or
+    /// narrow along the edge: there the sine rises and falls as they do,
+    /// however its numerator runs.
+    fn fold_rows() -> Vec<FoldRow> {
+        let even = [
             ("past the band throughout", vec![vec![40.0, 50.0]], true),
             ("opening at first order", vec![vec![0.0, 400.0]], true),
             ("at third order", vec![vec![0.0, 0.0, 0.0, 400.0]], true),
@@ -5224,18 +5078,54 @@ mod tests {
                 vec![vec![0.0, 8.0], vec![3.0, 40.0]],
                 false,
             ),
-        ]
+            (
+                "together over half of it, then opening",
+                vec![vec![0.0, 0.0], vec![0.0, 400.0]],
+                true,
+            ),
+        ];
+        let even = even.into_iter().map(|(what, forms, passes)| {
+            let forms = forms.into_iter().map(|form| (form, vec![1.0]));
+            (what, forms.collect(), passes)
+        });
+        let widening = vec![1e-4, 2.0, 1e-4];
+        let varying = [
+            (
+                "level, over walls that widen and narrow again",
+                vec![(vec![0.5], widening.clone())],
+                false,
+            ),
+            (
+                "touching halfway there",
+                vec![(vec![0.5, -0.5, 0.5], widening)],
+                false,
+            ),
+            (
+                "falling from 8 to 1 as the walls widen, then opening",
+                vec![
+                    (vec![0.8, 0.8], vec![1e-2, 0.64]),
+                    (vec![0.8, 400.0], vec![0.64]),
+                ],
+                false,
+            ),
+            (
+                "opening, over walls that narrow faster than it falls",
+                vec![(vec![5.0, 3.0], vec![1.0, 1e-4])],
+                true,
+            ),
+        ];
+        even.chain(varying).collect()
     }
 
     /// **A stretch where folded faces come close has to run from an end of
-    /// the edge, and open from it** ([`opens_from_ends`]): each row of
+    /// the edge, and open from it** ([`fold`]): each row of
     /// [`fold_rows`], from either end, cut again, and over boxes. The same
     /// faces lying flat are asked nothing, and round a closed rim, which has
     /// no end, no short stretch passes. Nothing is recorded where it passes,
     /// and one escalation or more where it does not. Red where the run is
     /// read up to the first piece past the band alone, where a fall is summed
-    /// over one piece alone or not across a joint, and where a rim is read as
-    /// having ends.
+    /// over one piece alone or not across a joint, where it is the numerator's
+    /// and not the sine's, and where a rim is read as having ends.
     #[test]
     fn folded_faces_have_to_open_from_an_end() {
         fn case<T: Decide + Debug>(about: impl Fn(f64) -> T) {
@@ -5243,14 +5133,21 @@ mod tests {
             for (what, forms, passes) in fold_rows() {
                 let mut mirrored = forms.clone();
                 mirrored.reverse();
-                mirrored.iter_mut().for_each(|form| form.reverse());
+                for (sine, square) in &mut mirrored {
+                    sine.reverse();
+                    square.reverse();
+                }
                 for forms in [forms, mirrored] {
-                    let of = |form: &Vec<f64>| Bern(form.iter().map(|b| about(b * e)).collect());
-                    let whole: Vec<Bern<T>> = forms.iter().map(of).collect();
+                    let of = |(sine, square): &(Vec<f64>, Vec<f64>)| {
+                        let sine = sine.iter().map(|b| about(b * e)).collect();
+                        (Bern(sine), Bern(square.iter().map(|&b| c(b)).collect()))
+                    };
+                    let whole: Vec<(Bern<T>, Bern<T>)> = forms.iter().map(of).collect();
                     let mut cut = whole.clone();
-                    let split = cut.remove(0);
-                    cut.insert(0, split.over(c(0.3), T::one()));
-                    cut.insert(0, split.over(T::zero(), c(0.3)));
+                    let (sine, square) = cut.remove(0);
+                    for (from, to) in [(c(0.3), T::one()), (T::zero(), c(0.3))] {
+                        cut.insert(0, (sine.over(from, to), square.over(from, to)));
+                    }
                     for forms in [whole, cut] {
                         let read = |cosine, ends| {
                             let bracket = geom_core::k_stats::Bracket::open();
@@ -5281,8 +5178,8 @@ mod tests {
     /// **Which end of the edge is read first decides nothing, where the
     /// reads run out too**: a piece whose sign changes near one end, beside
     /// one to thirty that lean in the band to the side it turns to and that no
-    /// halving decides, reads one class from either end. Red where the reads left over in a round go to the pieces that
-    /// come first in it.
+    /// halving decides, reads one class from either end. Red where the reads
+    /// left over in a round go to the pieces that come first in it.
     #[test]
     fn a_cover_reads_alike_from_either_end_when_its_reads_run_out() {
         let arm = geom_core::Lever::curvature_radius(1.0);
@@ -5435,8 +5332,8 @@ mod tests {
     /// normal are zero there but for their rounding. The numbers are the
     /// ones a loft of a hexagon to a triangle holds. The stretch by the
     /// corner is undecided, and the turn bound's to read. Red (a change of
-    /// sign) where a half's crossing is read by its own norms alone
-    /// ([`Piece::over_rows`]).
+    /// sign) where a half's crossing is read by its angle alone
+    /// ([`WallRun`]).
     #[test]
     fn a_wall_narrowed_to_a_corner_has_no_side_there() {
         let up = Bern(vec![14.0; 3]);
@@ -5469,14 +5366,21 @@ mod tests {
             6.246997274187551e-16,
             -4.292150417067252e-16,
         ]);
-        let piece = Piece::first(
-            0,
-            ParamMap::Affine(0.0, 1.0),
-            sine,
-            (vec![up], normals.to_vec()),
-            Regular::Decided,
-        )
-        .over_rows();
+        let runs = [1, 0].map(|other| WallRun {
+            across: 1.0,
+            squares: vec![normals[other].clone()],
+            weight: Bern::constant(1.0),
+        });
+        let piece = Piece {
+            runs: runs.to_vec(),
+            ..Piece::first(
+                0,
+                ParamMap::Affine(0.0, 1.0),
+                sine,
+                (vec![up], normals.to_vec()),
+                Regular::Decided,
+            )
+        };
         let got = decide_cover(vec![piece], unit_arms(), None, band());
         assert!(got.is_err(), "{got:?}");
     }
@@ -5684,7 +5588,7 @@ mod tests {
         let norms = Norms {
             least: T::one(),
             most: T::one(),
-            crossing: T::one(),
+            run: None,
         };
         let got = crossing_sign(&[factor], norms, band());
         let log = bracket.finish();
@@ -5730,7 +5634,7 @@ mod tests {
         let norms = Norms {
             least: 1.0,
             most: 1.0,
-            crossing: 1.0,
+            run: None,
         };
         for bound in [false, true] {
             let held = if bound {
