@@ -62,7 +62,7 @@ The 17 beyond the seven above (`measured_ends` and `loop_circle` are gone), each
 - `topo` `boolean::fate::rehome`: a ring whose first vertex reads in band of the run's loop, a later one decided.
 - `topo` `rim_wedge::rim_exists` and `departures` (the abut climb): rim ends, one pair in band ahead of one that abuts.
 - `topo` `boolean::sectors::crescent`: a sector pair whose first bound pair is in band, a later one opening a crescent.
-- `topo` `census::arc_interiors_meet`: two interiors whose first piece reads in band and a later one meets (its own `climb_evidence` over ordered steps). `a_lens_across_the_band_is_never_read_apart` reaches it but is not decided there (a site-restricted mutant leaves it green).
+- `topo` `census::arc_interiors_meet`: pinned since 2026-12-25 by `a_piece_inside_answers_past_one_in_band` (`crates/topo/src/census/ladder_question_rows.rs`), a block five zeros off half a disc's chord.
 - `topo` `link::place`: a link whose first piece reads in band ahead of a placing one. `a_degenerate_note_outranks_a_piece_in_band` reads `unread_or_rest`, not `place`.
 - `topo` `offset_nappe::face_nappe_reading`: **no input reaches past a kept rung**, since `station_min ≤ station_max`: once the max is decided below the apex, the min is too. The register names it `proof min-le-max`, the reason stated at the site. The order holds by construction (`corner_stations` folds one set into its min and max); no assertion reads it, since `T` has no order of its own. Off this row.
 - `topo` `replace_face::carried_alike`: one side's transport escalating ahead of a side with no image.

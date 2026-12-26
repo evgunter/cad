@@ -337,9 +337,10 @@ pub enum JoinError {
     /// rings), as is a ring between two pieces nothing tells apart. It
     /// refuses this way only if it is never placed: it meets a pending
     /// ring in another face, a polygon completes inside it, or it is still
-    /// pending when either sweep is done. A pierce ring on a curved face no path decides is read by
-    /// its point against the new face, and refuses this way where that
-    /// reading lands on the face's boundary, in band, or reads nothing.
+    /// pending when either sweep is done. A pierce ring on a curved face no
+    /// path decides is read by its point against the new face, and refuses
+    /// this way where that reading lands on the face's boundary, in band, or
+    /// reads nothing.
     RingHomingAmbiguous {
         /// The undecidable ring.
         ring: LoopKey,
@@ -1523,7 +1524,10 @@ impl ChordJoiner {
         body: &Body<T>,
         (oldf, newf): (FaceKey, FaceKey),
     ) -> Result<(), JoinError> {
-        let tied = |waits: &Pending| matches!(waits, Pending::Tied { between, .. } if between.contains(&oldf));
+        let tied = |waits: &Pending| match waits {
+            Pending::Tied { between, .. } => between.contains(&oldf),
+            Pending::Pinch => false,
+        };
         let rings = self.pending.iter().filter(|(_, waits)| tied(waits));
         let rings: Vec<LoopKey> = rings
             .map(|(ring, _)| ring)
@@ -4246,7 +4250,7 @@ fn run_lift_refusal<T: Decide>(
     use crate::pcurves::{LiftRefusal, PinMiss};
     match refusal {
         LiftRefusal::Image(error) => run_image_refusal(face, surface.kind(), error),
-        LiftRefusal::Joint(PinMiss::Escalated(diag) | PinMiss::NetStretchUndecided(diag)) => {
+        LiftRefusal::Joint(PinMiss::Escalated(diag, _) | PinMiss::NetStretchUndecided(diag)) => {
             JoinError::Escalated { face, diag }
         }
         LiftRefusal::Joint(PinMiss::Discontinuity) => JoinError::SectionInvariant {
@@ -6941,9 +6945,9 @@ enum Pending {
     /// A ring clear of pieces that nothing tells apart
     /// ([`RingSide::Tied`]). The joiner's other records of pieces
     /// (`slivers`, `fragments`) say how a face came to be, and no one of
-    /// `between` is known to be empty. It lies in the one of `between` that has area,
-    /// and is left where it was; no reader takes it as placed there. A later
-    /// division of one of them into pieces of some width says which
+    /// `between` is known to be empty. It lies in the one of `between` that
+    /// has area, and is left where it was; no reader takes it as placed there.
+    /// A later division of one of them into pieces of some width says which
     /// ([`ChordJoiner::settle_ties`]).
     Tied {
         /// The pieces the ring may lie in.

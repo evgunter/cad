@@ -153,7 +153,7 @@ fn a_pipe_is_cross_drilled_alike_wherever_its_seam_stands() {
 #[test]
 fn a_cup_a_cone_and_a_rod_are_cross_drilled_alike() {
     for (what, wall) in [("a cup", cup()), ("a cone", cone_pipe()), ("a rod", rod())] {
-        alike(what, &wall, |at| pin(at, 0.2), &[0.0]);
+        alike(what, &wall, |at| pin(at, 0.2), &[4.0]);
     }
 }
 

@@ -5271,10 +5271,10 @@ enum Capture {
     Clean,
     /// Some loose half's partner lies off the arc, on another ring of the
     /// face, or on one that waits and may lie in the face
-    /// ([`ChordJoiner::may_lie_in`]). The mef re-homes that ring by geometry ([`ChordJoiner`]'s
-    /// `rehome_rings`) to the side its segment's other end lies on, which
-    /// is the arc's side as long as section segments in one face do not
-    /// cross.
+    /// ([`ChordJoiner::may_lie_in`]). The mef re-homes that ring by geometry
+    /// ([`ChordJoiner`]'s `rehome_rings`) to the side its segment's other end
+    /// lies on, which is the arc's side as long as section segments in one
+    /// face do not cross.
     RingHeld,
     /// Some loose half has no partner, or its partner lies on the split
     /// loop off the arc or outside the face's rings: the run walls it off
