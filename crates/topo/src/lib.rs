@@ -1809,6 +1809,55 @@ pub mod test_support {
     }
     pub use crate::face_boxes::Searched;
 
+    pub use crate::validate::{Logged, check_12_both_ways, tier_3_both_ways};
+
+    /// `body` moved by `motion`, which nothing asks whether it is in the
+    /// session box.
+    ///
+    /// # Panics
+    ///
+    /// Where the motion does not map the body.
+    pub fn moved_unfinished<T: crate::props::AtRestPolicy>(
+        body: &Body<T>,
+        motion: &geom_core::RigidMotion<T>,
+    ) -> Body<T> {
+        crate::transform::map_isometry(body, &crate::Isometry::Proper(*motion))
+            .unwrap_or_else(|e| panic!("the motion maps the body: {e:?}"))
+            .body
+    }
+
+    /// What the session box finds of `body` moved by `motion`, asked of the
+    /// image alone and with the boxes that a finish makes of it.
+    ///
+    /// # Panics
+    ///
+    /// Where the motion does not map the body.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+    // reads no bracket of its own
+    pub fn session_box_both_ways<T: crate::props::AtRestPolicy + geom_core::Bounds>(
+        body: &Body<T>,
+        motion: &geom_core::RigidMotion<T>,
+        band: geom_core::Band,
+    ) -> [Logged; 2] {
+        crate::validate::both_ways(&moved_unfinished(body, motion), |s| crate::session_box::in_session_box(s, band))
+    }
+
+    /// What reading each face's cover once decides, in arena order, in a
+    /// check scope.
+    pub fn covers_log<T: crate::props::AtRestPolicy>(
+        body: &Body<T>,
+        band: geom_core::Band,
+    ) -> geom_core::k_stats::Recorded {
+        let scope = geom_core::k_stats::Bracket::open();
+        geom_core::k_stats::checking(|| {
+            for (face, _) in body.faces() {
+                // cover-reader: examines — the log of the covers alone, for a row that finds it in a finish's
+                let _ = crate::cover::face_cover(body, face, band);
+            }
+        });
+        scope.finish()
+    }
+
     /// How far each solid of `body` reaches about `q`, as check 7 sizes
     /// its rays, as text and twice: off every face's cover read for it, and
     /// off the boxes a finish makes, in that order.

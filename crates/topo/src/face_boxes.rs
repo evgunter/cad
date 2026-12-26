@@ -16,8 +16,8 @@
 //! a region can reach are not confined to the shell its own faces lie in.
 //!
 //! **A finished body carries its own** (DESIGN `[operations.local]`):
-//! [`HeldBoxes`] holds the one reading, made by the finish where its check
-//! 7 asks ([`Finishing`]) or when a search first does, and an operation
+//! [`HeldBoxes`] holds the one reading, made by the finish where a check of
+//! its asks ([`Finishing`]) or when a search first does, and an operation
 //! takes a body and its boxes as one value
 //! ([`Indexed`]), so no search reads one body's boxes against another.
 
@@ -548,10 +548,12 @@ impl<T: Real> HeldBoxes<T> {
 /// not stand for a reading an operation takes as a choice
 /// ([`geom_core::k_stats::Replayable::here`]), so the boxes are read as
 /// the finish's caller reads. The verdicts and marks of that reading are off
-/// the finish's record (ledger row F94): the finish decides nothing by them,
-/// and the operation that asks the finished body for its boxes logs them
-/// there. What it left undecided stands on every reading of the boxes
-/// ([`Finishing::boxes`]), as it does where a query reads the covers itself.
+/// the finish's record (ledger row F94), and whoever decides by a cover logs
+/// them for itself, replayed: the session box ([`Finishing::world`]), check
+/// 12 ([`Finishing::ball`]), and the operation that asks the finished body
+/// for its boxes. Check 7 decides nothing by them, and what they left
+/// undecided stands where it reads them ([`Finishing::boxes`]), as it does
+/// where a query reads the covers itself.
 ///
 /// [`Indexed`] is the other holder of a body's boxes: an operand's, whose
 /// making is on the operation's record like any reading of it. A selection
@@ -966,9 +968,9 @@ mod tests {
         assert_eq!(all.len(), 6, "a poison query prunes nothing");
     }
 
-    /// **A finish makes the boxes** its check 7 reads, a solid's or two
+    /// **A finish makes the boxes** its checks read, a solid's or two
     /// solids' together, and the first operation on the body finds them
-    /// made. The finish's record says nothing of it.
+    /// made.
     #[test]
     fn a_finish_hands_its_boxes_to_the_next_operation() {
         let tol = Tol::witness();
@@ -989,7 +991,7 @@ mod tests {
                     .all(|v| v.role == geom_core::k_stats::Role::Check)
             );
             let held = body.held_boxes();
-            let (made, _) = held.0.get().expect("check 7 asked for them");
+            let (made, _) = held.0.get().expect("the session box asked for them");
             assert!(Arc::ptr_eq(
                 made,
                 Indexed::<f64>::finished(&body, band).boxes()

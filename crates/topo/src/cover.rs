@@ -424,8 +424,9 @@ std::thread_local! {
 
 /// How many face covers `work` read on this thread, apart from a body's
 /// boxes' ([`off_the_cover_count`]), which are read once a body
-/// (`face_boxes`' `a_finished_bodys_boxes_are_made_once`) and in a test
-/// build derived again at each read, and its value.
+/// (`face_boxes`' `a_finished_bodys_boxes_are_made_once`), and from the
+/// check of a held value, which a release build does not make; and its
+/// value.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn face_covers_during<R>(work: impl FnOnce() -> R) -> (usize, R) {
     let before = READ.get();
@@ -579,7 +580,9 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
     allowance: RowAllowance<T>,
 ) -> FaceCovered<T> {
     #[cfg(any(test, feature = "test-support"))]
-    READ.with(|read| read.set(read.get() + 1));
+    if !geom_core::k_stats::held_check::running() {
+        READ.with(|read| read.set(read.get() + 1));
+    }
     let f = body.proven_face(face);
     let Ok(surface) = f.surface() else {
         return Err(FaceUncovered::pending());

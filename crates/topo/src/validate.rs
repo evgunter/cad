@@ -7983,6 +7983,69 @@ fn validate_composed<'b, T: geom_core::CertifiedBounds + crate::props::Certified
     }
 }
 
+/// **What a check found and what it took** ([`tier_3_both_ways`]).
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Logged {
+    /// Its findings, as text.
+    pub found: Result<(), String>,
+    /// What it left on the log.
+    pub log: geom_core::k_stats::Recorded,
+    /// The faces' covers it read, apart from those a finish's boxes are
+    /// made of.
+    pub covers: usize,
+}
+
+/// `ask` of `body` twice, each in a check scope: of the body alone, and with
+/// the boxes that a finish makes of it, in that order.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+// reads no bracket of its own
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn both_ways<T: crate::props::AtRestPolicy + geom_core::Bounds>(
+    body: &Body<T>,
+    ask: impl Fn(Subject<'_, T>) -> Result<(), Vec<ValidationError>>,
+) -> [Logged; 2] {
+    let held = crate::face_boxes::HeldBoxes::default();
+    let finishing = crate::face_boxes::Finishing::into_held(body, &held);
+    [body.into(), (&finishing).into()].map(|subject| {
+        let scope = geom_core::k_stats::Bracket::open();
+        let (covers, found) = crate::cover::face_covers_during(|| {
+            geom_core::k_stats::checking(|| ask(subject))
+        });
+        Logged {
+            found: found.map_err(|e| format!("{e:?}")),
+            log: scope.finish(),
+            covers,
+        }
+    })
+}
+
+/// [`both_ways`] of check 12 ([`mergeable_at_rest_errors`]).
+#[cfg(any(test, feature = "test-support"))]
+pub fn check_12_both_ways<T: crate::props::AtRestPolicy + geom_core::Bounds>(
+    body: &Body<T>,
+    band: Band,
+    tol: Tol,
+) -> [Logged; 2] {
+    both_ways(body, |subject| {
+        let found = mergeable_at_rest_errors(subject, band, tol);
+        if found.is_empty() { Ok(()) } else { Err(found) }
+    })
+}
+
+/// [`both_ways`] of all that [`validate_geometric`] decides.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
+// or a pass those doors share
+#[cfg(any(test, feature = "test-support"))]
+pub fn tier_3_both_ways<T: geom_core::CertifiedBounds + crate::props::CertifiedPolicy>(
+    body: &Body<T>,
+    tol: Tol,
+) -> [Logged; 2] {
+    both_ways(body, |subject| {
+        validate_composed(subject, tol).map(|(_, _, handed)| handed.left_to_the_gate())
+    })
+}
+
 /// [`validate_composed`]'s clean verdict: check 7's certificate, and the
 /// structural battery's facts.
 type Composed<'b, T> = (
