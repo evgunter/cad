@@ -67,8 +67,7 @@ use geom_core::lift::{HeldBrackets, HoldsBrackets};
 use geom_core::period::Period;
 use geom_core::spline::{Built, KnotVector, SpanLocate, SplineError};
 use geom_core::{Interval, Point3, Real, Vec3};
-use crate::memo::Kept;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use super::fit::FitError;
 use super::nurbs::NurbsCurve3;
@@ -196,19 +195,19 @@ pub struct PeriodicNurbs3<T: Real> {
 /// acceleration bounds are its base opening's.
 struct Memo<T: Real> {
     /// [`PeriodicNurbs3::held_scale`].
-    scale: Kept<f64>,
+    scale: OnceLock<f64>,
     /// [`PeriodicNurbs3::held_projection`].
-    projection: Kept<Arc<PeriodicNurbs3<T::Value>>>,
+    projection: OnceLock<Arc<PeriodicNurbs3<T::Value>>>,
     /// [`HoldsBrackets::held_brackets`].
-    brackets: Kept<HeldBrackets<PeriodicNurbs3<Interval>>>,
+    brackets: OnceLock<HeldBrackets<PeriodicNurbs3<Interval>>>,
 }
 
 impl<T: Real> Default for Memo<T> {
     fn default() -> Self {
         Self {
-            scale: Kept::default(),
-            projection: Kept::default(),
-            brackets: Kept::default(),
+            scale: OnceLock::new(),
+            projection: OnceLock::new(),
+            brackets: OnceLock::new(),
         }
     }
 }

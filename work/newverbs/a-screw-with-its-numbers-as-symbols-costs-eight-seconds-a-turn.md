@@ -1,10 +1,10 @@
 ---
 id: a-screw-with-its-numbers-as-symbols-costs-eight-seconds-a-turn
 kind: issue
-title: A screw built with its numbers as symbols costs about 8 s for each turn, so the coincidence walk takes minutes over a long thread
+title: A screw replayed with its numbers as symbols costs about 1.6 s a turn in release, in its struts' speed bounds, and no row reaches it yet
 status: open
 opened: 2026-12-24
-priority: P1
+priority: P2
 cost: M
 ---
 
@@ -20,19 +20,24 @@ profile, one run each):
 | 1 | 0.56 s | 0.43 s | 11.8 s |
 | 5 | 1.24 s | 1.21 s | 41.4 s |
 
-So about 8 s a turn over a fixed 4 s, where `f64` pays under 0.2 s a turn.
-The answers are right. A rod of twenty turns that rests on a block would
-hold the `unproven-coincidence` check for minutes, by extension of the
-table: that length was not run.
+So about 8 s a turn over a fixed 4 s in the test profile, where `f64` pays
+under 0.2 s a turn. The answers are right. In release it is about 1.6 s a
+turn (below).
+
+**P2, since nothing reaches it today**: the census records no row for a
+contact on a threaded body, a union of one with a plate is refused, and no
+document of the corpus, the tour or the demos holds a screw. It becomes P1
+when the census records a contact on a threaded face.
 
 ## Profile
 
 Release build, 4 cores, one run each. An M6 rod in the replay's lane,
 which is `Sym<f64>`, asked about one at-rest row
-(`crates/editor-core/tests/zz_profile.rs`, `door <turns>`). The row is made
+(the harness is `crates/editor-core/tests/zz_profile.rs` at commit
+6a7416957, `door <turns>`). The row is made
 by hand and is not a true rest, so its answer is `unproven`: what is timed
 is the replay. The second column keeps a spline's speed bounds for the
-length of one session, an experiment behind `ZZMEMO`.
+length of one session, an experiment behind `ZZMEMO` at commit fbb592795.
 
 | turns | as it stands | bounds kept in the session |
 |---|---|---|
@@ -61,5 +66,23 @@ and six `CensusUndecidable`, the latter since "the kernel cannot yet tell
 whether curved faces of two parts touch". A union of the two is refused at
 `f64` (`CurvedPairUnsupported`).
 
-**Done when** a twenty-turn screw is replayed in about the time that a
-one-turn one is, or the walk answers a row on a screw without building it.
+## The way to take
+
+A strut takes its speed bounds from one span of its screw, which the screw's
+construction hands over: the motion carries each span onto the next, so one
+bounds them all. `ScrewNet::stretch`
+(`crates/geom/src/surfaces/screw_fit/span.rs`) does the same for the wall.
+Not to be built before a row reaches a screw (the orchestrator, 2026-12-26):
+it moves the strut certificate's margins, at `f64` too.
+
+**The risk to rule out**: a bound entered as a number makes smaller symbolic
+forms, so a row over the symbolic budget today could go from unproven to
+proven. No such row is known. Compare every answer of the door before and
+after, over the corpus and rows on a screw.
+
+What would still grow with the turns is mostly the struts' boxes. Keeping
+the bounds for a session is not enough alone, as the table shows.
+
+**Done when** a forty-turn screw is replayed in about 3 s in release, by the
+one-span bound, with no answer of the door changed. The 3 s is the estimate
+above.

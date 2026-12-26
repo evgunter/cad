@@ -181,10 +181,10 @@ use geom_core::spline::{
     derivative_net,
 };
 use geom_core::{Interval, Point2, Point3, Real, Vec2, Vec3};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use crate::cover::{ParamWindow, Pieced};
-use crate::memo::{Kept, Table, kept, session_memo};
+use crate::memo::{Table, kept, session_memo};
 use crate::net;
 
 /// **A spline's second-order bounds by span**
@@ -213,31 +213,31 @@ const SPEED_PIECE_SPLITS: usize = 32;
 /// read outside a symbolic session ([`session_memo`]).
 struct Memo<T: Real> {
     /// `speed_lower_bound`.
-    speed: Kept<geom_core::InfSpeed<T>>,
+    speed: OnceLock<geom_core::InfSpeed<T>>,
     /// `speed_upper_bound`.
-    speed_sup: Kept<geom_core::SupSpeed<T>>,
+    speed_sup: OnceLock<geom_core::SupSpeed<T>>,
     /// `accel_upper_bound`.
-    accel: Kept<T>,
+    accel: OnceLock<T>,
     /// `accel_upper_bound_over`'s table.
-    accel_spans: Kept<Arc<AccelSpans<T>>>,
+    accel_spans: OnceLock<Arc<AccelSpans<T>>>,
     /// [`NurbsCurve3::held_scale`]; a 2-D curve's is never read.
-    scale: Kept<f64>,
+    scale: OnceLock<f64>,
     /// [`NurbsCurve3::held_projection`]; a 2-D curve's is never read.
-    projection: Kept<Arc<NurbsCurve3<T::Value>>>,
+    projection: OnceLock<Arc<NurbsCurve3<T::Value>>>,
     /// [`HoldsBrackets::held_brackets`]; a 2-D curve's is never read.
-    brackets: Kept<HeldBrackets<NurbsCurve3<Interval>>>,
+    brackets: OnceLock<HeldBrackets<NurbsCurve3<Interval>>>,
 }
 
 impl<T: Real> Default for Memo<T> {
     fn default() -> Self {
         Self {
-            speed: Kept::default(),
-            speed_sup: Kept::default(),
-            accel: Kept::default(),
-            accel_spans: Kept::default(),
-            scale: Kept::default(),
-            projection: Kept::default(),
-            brackets: Kept::default(),
+            speed: OnceLock::new(),
+            speed_sup: OnceLock::new(),
+            accel: OnceLock::new(),
+            accel_spans: OnceLock::new(),
+            scale: OnceLock::new(),
+            projection: OnceLock::new(),
+            brackets: OnceLock::new(),
         }
     }
 }
