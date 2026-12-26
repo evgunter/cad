@@ -7669,3 +7669,33 @@ answers at `f64` at the least tolerance, against main.
 - **A search left open** is to be a rung of its own in the agreeing ladder
   over an edge's faces, ahead of its point's. Whether two readers of a rim
   should share one rule was driven: they should not, and share one walk.
+
+## 2026-12-26 (23:59Z)
+
+- **Merged**: PR 11730 (whether two solids touch is one question, and its
+  record is the answer alone) and PR 11756 (a tangent contact read at both
+  ends of its run leaves one table over a box). PR 11754, a mend of main's
+  build, was closed unmerged: IMPORTGATE's PR 11755 had put the same two
+  lines on main first.
+- **Main's red edge-face row is traced.** PR 9980 uncovered it and did not
+  cause it. A straight corner is divided at a direction that the walk
+  chooses, and `Around::doubts` asks by the middles of enclosures whether a
+  reader is in doubt of it. An offset that is zero at every member read as in
+  the band, so the box moved a divider that its nominal keeps. The cure: ask
+  at the scalar. A decided offset keeps the cut, one in the band at every
+  member moves it, and one left open by its width alone keeps it, since the
+  reader then finds that side open itself and the box is split.
+- **The press fit of an extruded pin** has its cause and its cure: two
+  readings of the census's last arm lose what every member decides (a ray
+  that crosses exactly on a seam's line, and a cylinder's foot that loses a
+  cancellation). With both, one leaf certifies at ± 1e-3. It is one PR on
+  main, ahead of the deletion.
+- **A pair that is tangent along no curve** is to be read by its pose's
+  critical gap, for a ball, a rod, a cone or a ring against a ring. No leaf
+  certifying over an open question waits for it.
+- **PR 11247** (a separating test in front of a pair) is frozen with its
+  review's fixes: the test's reading stands ahead of the pair's own, and an
+  end that another face holds is no point of this one. Its reviewer re-reads.
+- **PR 11757** is open: a plane split chooses a wall's section once, for all
+  the wall's faces. It loses poses that lean some 2.5e-11 to 5e-7 off a long
+  wall's rulings, and says so in a row.
