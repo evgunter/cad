@@ -36,6 +36,5 @@ six documents are in `probe/face-names` on `boxfinish/ring-probe-face-names`
 PR 10814 was driven through a document. What is known of it is the kernel's
 holdings: both holders named before that merge, unread after it.
 
-**Done when** the six documents name again, by both holders of that face, or why a straight-sided
-face's holding is unread is said beside the refusal.
-
+**Done when** the six documents name again, by both holders of that face, or
+why a straight-sided face's holding is unread is said beside the refusal.
