@@ -118,3 +118,72 @@ Not done:
 ## Deviations
 
 The disclosed `OnEdge` limit has no row and owes one (finding 2). I found no silent deviation from the brief.
+
+
+SECOND LOOK AT PR 11305
+Fixed head f9aa75a0f2 (the change: 4d4868f258). Rows: `scalar/review-a-joined-pair-that-only-touches` at a66abfade9, a probe branch, not to be merged whole.
+
+**Verdict: APPROVE.** No wrong `Ok(false)` found, and no wrong `Ok(true)`. The seam finding is mended. What is left is three nits.
+
+## 1. The oracle: clean
+
+Rewritten in two parts. In both, half of the pairs are drawn from the other shape's gaps, their ends often tied to the gap's own or 30 zeros inside it. 1 to 5 stretches; every pair asked in both orders. The class with its own row is left out: every pass of the point is on one `PointKey`, and no corner lies on another edge.
+
+**Bounds alone** (6,000 pairs a run, 12,000 answers; no struts, since they cancel before this level):
+
+| ε | none | some | unread | wrong |
+|---|---|---|---|---|
+| 1e-9 | 6,298 | 5,702 | 0 | 0 |
+| 1.37e-12 | 6,256 | 5,744 | 0 | 0 |
+
+**Whole bodies, through `face_cone` and `cones_meet`** (1,500 pairs a run). Each face is a prism's, as petals or as one outline with notches, facing the same way or opposed. Struts are grown from the point by `mev`: none, one or two in each stretch of either face, a little over two struts on average on the first face.
+
+| ε | none | some | unread | wrong |
+|---|---|---|---|---|
+| 1e-9 | 1,548 | 1,452 | 0 | 0 |
+| 1.37e-12 | 1,602 | 1,398 | 0 | 0 |
+
+- Of the same faces, 15,679 lines through the point (along each strut, along two bounds, one anywhere): each in or out as the angles have it, none unread. On the old head every line along a strut that my oracle asked, 626 of them, was read out.
+- 6,679 strut tips: every one `Full`.
+- No fixture was refused.
+- **Bias:** all edges here are straight. Curved ones are only in the scenes. I ran no mutants against the new oracle; yours are 12 of 12 red.
+
+## 2. The seam row and its twin: mended
+
+Both read `Some(true)`, in both orders, with nothing pushed, at both ε. The PR's own copy of the row is green too.
+
+## 3. Scenes, seeds 7 and 8, ε 1e-9
+
+| | union orders | right | refused | wrong |
+|---|---|---|---|---|
+| straight | 480 | 480 | 0 | 0 |
+| round | 352 | 339 | 13 | 0 |
+
+- 32 round scenes were skipped (outline not simple, or a fixture cut refused).
+- The 13 refusals: `SlitFaceGlued` 5, `Escalated` 4, `CrossingsAlongAContactLine` 3, `SharedVertexCrossings` 1. None is `JoinedRestUnread`. I saw the same kinds at the first head; I did not run these two seeds on the old behaviour to compare them one by one.
+- A slab that truly rests, then joined by the bar: 57 assemblies, all 57 refused (`TouchesItself` 50, `CarryRefused` 7).
+- Assemblies that share no area: 69 right, 30 `ResultInvalid`, 1 mismatch. **Not a crack:** in round 7/45 my hanger dips 1.3 mm into the block, so the operand is invalid. The first head gives the same number, with and without the "unread" mutant.
+- The two kissing discs answer as before, 2 false `VertexOnEdge` on one side by build order, as your new row says.
+
+## 4. `some_sector`'s argument, by reading: holds
+
+- **The rule.** For a start `s`, the true sector lies in the one from `s` to every end. So one certified `false` on any of them settles that start, and `true` needs all of them, the true one included. It rests on each single answer being right and on both lists being whole. Neither the order of the ends nor their pairing enters.
+- **`corners_meet`, asked of `x` with `y` fixed:** sharing an open stretch with part of a sector is sharing it with the whole. Monotone.
+- **The nested question in `cones_meet`:** "some sector of `y` shares with this sector of `x`" is an "or" of such questions, so monotone in `x`. The inner call is exact for each `x` it is handed, a sector wider than any the face has included. An inner refusal stays a refusal and never becomes `false`. `Full` on either side answers before either level.
+- **`holds` (a line):** strictly inside part of a sector is strictly inside the whole. Monotone. What it missed at the first head was a ray *between* two sectors. That needs one ray to end one sector and start the next, and for one edge end this is now cancelled.
+- **Cancelling is sound:** a half-edge starts once in a face's loops, so it stands at most once in each list, and the two lists keep one length. A closed rim leaves by one half-edge and arrives by the other, so it does not cancel.
+- **Two DIFFERENT edges along one ray (a slit of two edges).** Nothing cancels, rightly.
+  - *Areas.* The sector from the one side to the other has two bounds that run together, so it is `None` in `corners_share`: never `false`, never `true`. The start on the slit is settled only by another end that reads `false`, which is sound by the rule. Otherwise it is unread. So no wrong `Ok(false)`; the cost is a refusal for what lies past that side of the slit, unless another start answers `true`. The PR's row pins this at 0 and half the zero band.
+  - *A line along the slit* reads "not inside", since it is on the boundary of both sectors. I take that to be right: unlike a seam, these are two boundary edges with nothing between them. It differs from the seam's answer, and no comment says so.
+
+## 5. Style, of what changed since my report
+
+Better: the two lists say what is meant, the filter and its guard are gone, and the docs of `Cone`, `some_sector` and `cones_meet` are plain. `some_sector`'s now reads in one pass. The *Not yet* marks stand beside the certificates they weaken and link their row.
+
+- **NIT (sure, Q5).** `Corner`'s doc (`census.rs:2627`) still says "One corner of a face ... the face's material". `some_sector` now builds a `Corner` from every start to every end, and most of those are not the face's material. Say "a sweep between two rays", or that it need not be a corner the face has.
+- **NIT (sure, Q2).** The doc of `two_edges_leaving_a_pinch_as_one_do_not_say_what_is_between` (`:21652`) is hard to follow from "A wedge in the quarter is unread at both, but where the other bounds say which", and that line is not wrapped.
+- **NIT (likely, Q3).** The same row asserts `said.contains(&None)` and not which of the four answers is unread. One that started to refuse all four would stay green.
+
+## Not done
+
+The suites, clippy and gates (as told); a build of main; two pieces with curved sides at the `cones_meet` level; ε 1e-6 at this head; the scenes at any ε but 1e-9.
