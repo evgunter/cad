@@ -1740,7 +1740,7 @@ fn a_slit_pairs_after_a_general_turn() {
     for k in 0..64 {
         let turn = geom_core::RigidMotion::rotation_about_axis(
             Point3::new(0.3, -1.2, 0.7),
-            geom_core::UnitVec3::squared(Vec3::new(0.3, -0.7, 0.2 + 0.05 * f64::from(k))),
+            geom_core::UnitVec3::along(Vec3::new(0.3, -0.7, 0.2 + 0.05 * f64::from(k))),
             0.37 + f64::from(k),
         )
         .unwrap();

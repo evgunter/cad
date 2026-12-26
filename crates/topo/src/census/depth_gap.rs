@@ -460,7 +460,7 @@ pub(super) fn toward<T: Decide>(
                     }
                 })?;
                 let off = off_all(offsets.iter().map(|&(far, _)| far), band);
-                off.then(|| geom_core::UnitVec3::squared(kept))
+                off.then(|| geom_core::UnitVec3::along(kept))
             })
         })
         .collect()
@@ -622,7 +622,7 @@ mod tests {
     fn z_axis() -> Around<f64> {
         Around::Line(geom::Line {
             origin: p(0.0, 0.0, 0.0),
-            dir: geom_core::UnitVec3::squared(v(0.0, 0.0, 2.0)),
+            dir: geom_core::UnitVec3::along(v(0.0, 0.0, 2.0)),
         })
     }
 
@@ -630,7 +630,7 @@ mod tests {
         Around::Circle(geom::cover::Core {
             axis: geom::Line {
                 origin: p(0.0, 0.0, 0.0),
-                dir: geom_core::UnitVec3::squared(v(0.0, 0.0, 1.0)),
+                dir: geom_core::UnitVec3::along(v(0.0, 0.0, 1.0)),
             },
             radius,
         })
@@ -837,7 +837,7 @@ mod tests {
             let c = T::from_f64;
             let axis = Vec3::new(T::zero(), T::zero() - turn.sin(), turn.cos());
             let origin = Point3::new(c(0.1), c(0.2), c(0.3));
-            let dir = geom_core::UnitVec3::squared(axis);
+            let dir = geom_core::UnitVec3::along(axis);
             let site = Around::Line(geom::Line { origin, dir });
             [T::zero(), slide].map(|by| {
                 let at = |h: f64| origin + axis * c(h) + Vec3::new(by, T::zero(), T::zero());
@@ -893,7 +893,7 @@ mod tests {
         let d = 1e-3;
         let axis = Around::Line(geom::Line {
             origin: Point3::new(iv(0.0, 0.0), iv(0.0, 0.0), iv(0.0, 0.0)),
-            dir: geom_core::UnitVec3::squared(Vec3::new(iv(0.0, 0.0), iv(0.0, 0.0), iv(1.0, 1.0))),
+            dir: geom_core::UnitVec3::along(Vec3::new(iv(0.0, 0.0), iv(0.0, 0.0), iv(1.0, 1.0))),
         });
         let at = |z| Point3::new(iv(0.25 - d, 0.25 + d), iv(-d, d), iv(z, z));
         let offset = nearest_offset(axis, at(5.0), at(7.0)).expect("an axis depth");
@@ -946,7 +946,7 @@ mod tests {
         let d = 1e-3;
         let axis = Around::Line(geom::Line {
             origin: Point3::new(iv(0.0, 0.0), iv(0.0, 0.0), iv(0.0, 0.0)),
-            dir: geom_core::UnitVec3::squared(Vec3::new(iv(0.0, 0.0), iv(0.0, 0.0), iv(1.0, 1.0))),
+            dir: geom_core::UnitVec3::along(Vec3::new(iv(0.0, 0.0), iv(0.0, 0.0), iv(1.0, 1.0))),
         });
         let near = Point3::new(iv(0.25 - d, 0.25 + d), iv(-d, d), iv(5.0, 5.0));
         let far = Point3::new(iv(0.25 - 10.0 * d, 0.25 + d), iv(-d, d), iv(7.0, 7.0));
@@ -1383,7 +1383,7 @@ mod tests {
         Proposed {
             depth: Around::Line(geom::Line {
                 origin: c,
-                dir: geom_core::UnitVec3::squared(n),
+                dir: geom_core::UnitVec3::along(n),
             }),
             source: Source::Arc(from, to),
         }
@@ -1463,8 +1463,8 @@ mod tests {
         };
         let y = v(0.0, 1.0, 0.0);
         let parallel = dirs(
-            &wall(p(0.0, 0.0, 0.0), geom_core::UnitVec3::squared(y)),
-            &wall(p(1.0, 0.7, 1.0), geom_core::UnitVec3::squared(y * 2.0)),
+            &wall(p(0.0, 0.0, 0.0), geom_core::UnitVec3::along(y)),
+            &wall(p(1.0, 0.7, 1.0), geom_core::UnitVec3::along(y * 2.0)),
         );
         assert_eq!(parallel.len(), 2, "two offsets");
         assert!(

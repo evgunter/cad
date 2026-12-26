@@ -84,7 +84,7 @@ fn core_about(center: Point3<f64>, axis: Vec3<f64>, radius: f64) -> Around<f64> 
         axis: crate::Line {
             origin: center,
             // The circle names its axis by direction alone.
-            dir: geom_core::UnitVec3::squared(axis),
+            dir: geom_core::UnitVec3::along(axis),
         },
         radius,
     })
@@ -316,7 +316,7 @@ fn sites(rng: &mut Rng, center: Point3<f64>, scale: f64) -> Vec<Site<f64>> {
             // A site line's distance reads its direction alone; the
             // length's draw is kept, so every later draw is the stream it
             // was.
-            dir: geom_core::UnitVec3::squared(unit(rng) * rng.range(0.5, 2.0)),
+            dir: geom_core::UnitVec3::along(unit(rng) * rng.range(0.5, 2.0)),
         }));
     }
     out
@@ -574,7 +574,7 @@ fn a_curves_cover_over_a_span_holds_it() {
         };
         let line = Curve3::Line(Line {
             origin: center,
-            dir: geom_core::UnitVec3::squared(unit(&mut rng) * scale),
+            dir: geom_core::UnitVec3::along(unit(&mut rng) * scale),
         });
         run("line", line, vec![]);
         let conic_extremes = |a: f64, b: f64| {
@@ -2932,7 +2932,7 @@ fn a_curves_pieces_read_as_each_pieces_cover_does() {
     ];
     let weights = vec![1.0, 2.0, 0.5, 1.0, 3.0, 1.0];
     let curves = [
-        Curve3::line(center, UnitVec3::squared(Vec3::new(1.0, 2.0, -0.5))),
+        Curve3::line(center, UnitVec3::along(Vec3::new(1.0, 2.0, -0.5))),
         Curve3::circle(center, axis, geom_core::Size::fixture(2.0), u_ref),
         Curve3::ellipse(
             center,
@@ -2973,7 +2973,7 @@ fn a_curves_pieces_read_as_each_pieces_cover_does() {
         Site::Point(center),
         Site::Line(Line {
             origin: Point3::new(0.2, 0.1, 0.0),
-            dir: UnitVec3::squared(Vec3::new(0.1, -0.3, 1.0)),
+            dir: UnitVec3::along(Vec3::new(0.1, -0.3, 1.0)),
         }),
     ];
     for (index, curve) in curves.iter().enumerate() {

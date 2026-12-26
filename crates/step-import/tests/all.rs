@@ -65,6 +65,8 @@ mod a_cone_split_along_an_open_conic_reads_back;
 mod a_conic_quarter_torus_measures_a_bracket_at_the_wall;
 #[path = "a_drilled_rod_read_back_shells.rs"]
 mod a_drilled_rod_read_back_shells;
+#[path = "a_far_plane_or_axis_is_held_in_the_box.rs"]
+mod a_far_plane_or_axis_is_held_in_the_box;
 #[path = "a_foreign_carrier_splits_at_each_c0_knot.rs"]
 mod a_foreign_carrier_splits_at_each_c0_knot;
 #[path = "a_line_beside_a_straight_spline_joins.rs"]
@@ -141,6 +143,8 @@ mod cert1_r1_import_probes;
 mod cert_n2r2_consumer_probes;
 #[path = "chart_singularity_vertex.rs"]
 mod chart_singularity_vertex;
+#[path = "conic_cut_cones_read_back.rs"]
+mod conic_cut_cones_read_back;
 #[path = "corpus_fold.rs"]
 mod corpus_fold;
 #[path = "curve_promotion_report.rs"]
