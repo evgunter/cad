@@ -2251,11 +2251,8 @@ mod turn_rows {
             } else {
                 (read, read * 20.0)
             };
-            assert_eq!(
-                diag.margin,
-                MarginDiag::enclosure(lo, hi),
-                "{h:e}: the two readings' hull"
-            );
+            assert_eq!(diag.margin.ends(), Some((lo, hi)), "{h:e}: the hull");
+            assert!(!diag.margin.over_a_box(), "{h:e}: two bounds of one number");
             let escalations: Vec<_> = recorded.escalations.iter().map(|e| e.predicate()).collect();
             assert_eq!(
                 escalations,

@@ -1188,7 +1188,8 @@ fn mint_rejection(
 /// the frame like every other escalation, under `name`, the site's own
 /// straddle row, so it is charged to neither bound's predicate.
 /// Subdivision may cure it, as it may any straddling enclosure, so it is
-/// never a terminal sliver.
+/// never a terminal sliver. Two bounds read at a point scalar are bounds of
+/// one number, with no box to split ([`MarginDiag::over_a_box`]).
 ///
 /// # Panics
 ///
@@ -6560,10 +6561,10 @@ mod tests {
             ) else {
                 unreachable!("point readings")
             };
-            assert_eq!(
-                got.margin,
-                MarginDiag::enclosure(lo, hi),
-                "{label}: the enclosure"
+            assert_eq!(got.margin.ends(), Some((lo, hi)), "{label}: the enclosure");
+            assert!(
+                !got.margin.over_a_box(),
+                "{label}: two bounds of one number"
             );
             assert_eq!(got.predicate, Some(StatsAsked::LaneStraddle.erased()));
             assert!(!got.terminal_sliver, "{label}: curable");
@@ -6596,6 +6597,7 @@ mod tests {
         )
         .erased();
         assert_eq!(got.margin, MarginDiag::enclosure(-0.5 * z, 3.0 * p));
+        assert!(got.margin.over_a_box());
     }
 
     /// **What the straddle door refuses, loudly**: two bounds that agree

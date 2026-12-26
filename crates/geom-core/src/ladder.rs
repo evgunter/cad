@@ -1033,9 +1033,12 @@ pub struct Disagree<A> {
 ///
 /// `T` is the scalar that the rungs read at. A debug assertion refuses a point
 /// `T` whose rung left a reading over a box; the other way round is not
-/// checked. A reader that decides over boxes of its own in a point run would
-/// meet it: `geom_brep`'s spline-face search and `within_band`'s floor do, and
-/// no agreeing ladder reads them today.
+/// checked. Two bounds of one number that disagree at a point are no box
+/// ([`crate::k_stats::straddle`]): a ring's paths across a round wall leave
+/// them. A reader that decides over boxes of its own in a point run would meet
+/// the assertion, though to answer past it is right there:
+/// `geom_brep`'s spline-face search and `within_band`'s floor do, and no
+/// agreeing ladder is known to read them.
 ///
 /// **Otherwise the ladder is undecided, and a split may decide it**: every run
 /// is live, and none of its readings is final, since the driver refuses a
@@ -3237,6 +3240,37 @@ mod agreeing_rows {
             Some(false),
             "a split decides it: not a terminal sliver"
         );
+    }
+
+    /// **A rung left open by two bounds of one number is passed at a point**:
+    /// they stand on two sides of the band and bracket no box, so the debug
+    /// assertion that catches a point `T` over enclosures lets them be. Red, as
+    /// a panic, where the two read as an enclosure over a box.
+    #[test]
+    fn a_rung_open_between_two_bounds_of_a_number_is_passed_at_a_point() {
+        fn over<T: Decide>() -> Result<Climb<Sign, &'static str>, ()> {
+            climb_agreeing::<T, _, _, _>(
+                [Asked::A, Asked::B],
+                |name| match name {
+                    Asked::A => {
+                        let bound = |m: f64| Margin::of(T::from_f64(m)).sign_within(band());
+                        let (lower, upper) = (bound(1e-11), bound(4e-7));
+                        let (Ok(lower), Ok(upper)) = (lower, upper) else {
+                            panic!("each bound is decided")
+                        };
+                        crate::k_stats::straddle(name, lower, upper, band());
+                        Rung::InBand("between the two")
+                    }
+                    Asked::B => Rung::Answers(Sign::Positive),
+                },
+                |a, b| a == b,
+            )
+            .map_err(|_| ())
+        }
+        let (point, clear) = said(over::<f64>);
+        assert_eq!((point, clear), (Ok(Some(Sign::Positive)), true));
+        let (boxed, clear) = said(over::<Interval>);
+        assert_eq!((boxed, clear), (Ok(None), false), "over a box it is open");
     }
 
     /// The same of a rung kept on no margin: a record with a word more than
