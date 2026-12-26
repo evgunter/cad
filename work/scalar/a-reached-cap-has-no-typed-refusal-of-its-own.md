@@ -143,6 +143,55 @@ reached, since a larger cap would not help it.
    - *When:* after unit 2, whose runs show how far the questions stay
      from their caps. Until then unit 1 hands the allowance down as one
      opaque value, so that a pool changes what is in it and no signature.
+   - *Weighed 2026-12-25* by three designers, who agree: a cap for each
+     question, shared by its parts and by no other question. Asked on `[ev]`
+     PR 11000. What the weighing gives the units under either answer is below
+     ("What the weighing of a shared cap gives the units").
+
+## What the weighing of a shared cap gives the units (2026-12-25)
+
+From the second reports of the three designers (`briefs/fork-pool/` on
+`scalar/briefs`). None of it waits on PR 11000's answer. The reasoning about
+kept answers was read off the code and shown by no run, since no factor
+reaches a memoized reading today.
+
+- **What is stored, compared or keyed holds the factor.** `WorkAllowance` is
+  only handed down by value, and loses `PartialEq`, `Eq` and `Hash`, so that
+  the compiler keeps the way open for it to borrow a stop, or a shared count.
+  `RanOut` then cannot hold an `Allowed`. The sites: `Replay::gate`
+  (`finish.rs`), `injective.rs`, `bound_side.rs`, `solid_contain.rs`.
+- **A kept answer keeps its need**, and is served only where the allowance
+  covers it. Otherwise a run at 4 leaves an answer in a thread's memo
+  (`geom_brep::memo`) that a run at 1 gets on that thread and is refused on
+  another, against `[determinism]`.
+- **A kept refusal keeps its factor**, and is served at that factor alone.
+- **A hit costs the question what a miss would**, as a decision replayed from
+  a memo is counted already. Otherwise what a question spends, and so whether
+  it is refused, follows what was kept.
+- **A depth is a floor only where a finer reading could not narrow the
+  question.** Any other depth is a cap in disguise, and becomes the count that
+  it implies: halvings that keep one piece add up, and halvings that keep both
+  do not (`PAIR_BOUNDARY_DEPTH`, `patch_halvings`, `ROW_DEPTH`). To call one a
+  floor would tell the caller that more work cannot help, which is false.
+- **Where a step asks searches of its own, the outer cap counts what they
+  spend.** Otherwise a factor of 2 doubles both counts, and the worst case
+  grows fourfold. The case met is on `embedgate/gate`
+  (`the-at-rest-gate-grows-without-bound-on-a-near-tangent-sliver`), whose
+  answer is `Budgets::max_decisions`.
+- **A refusal within one question names what is undecided**, and says what
+  spent the cap where that is another part. It does not name the first part on
+  the list (`a-budget-spent-before-the-walk-names-the-first-pair-not-the-one-that-spent-it`).
+- **The docs of `work_factor` say that a run at 2 may take far more than twice
+  as long.** The twisted loft was refused in 2 s at 1, and built in 400 s at 2.
+- **Order:** the ruling sweep goes first. The roughly 750 signatures under the
+  wall's image wait until a caller is shown to meet those caps, or until a stop
+  inside an operation has been weighed: doubling every cap gained very few
+  answers in the runs above, so the stop may be the better reason to thread
+  them at all.
+- **A stop inside an operation** is
+  `work/doctail/a-long-operation-reports-no-progress-and-cannot-be-cancelled.md`.
+  Its P2 rests on nobody being known to need it. If PR 11000 says that the wait
+  is the caller's to end, the rule rests on it, and its band is looked at again.
 
 ## Unit 1 (built 2026-12-23)
 
@@ -507,7 +556,10 @@ Not settled:
 - `spline_trim`'s `CHART_RUNGS`, `AREA_PIECES`, `TILE_READS` and the
   `take(COPIES + 3)` of `Tiling::of`: a larger cap can turn an answer into a
   refusal (`validate.rs` check 6 reads `if let Ok(side)`, so a spent ladder
-  exempts the face), and a tile is dropped with no word.
+  exempts the face), and a tile is dropped with no word. (Gone, 2026-12-25:
+  the side is read at a point, by none of the four, and the one cap of that
+  reading, `spline_trim::side`'s `PIECES`, refuses as
+  `SplineSideWhy::RanOut`.)
 - **`ALIAS_DEPTH` and `ENCLOSE_DEPTH` of the symbolic tier**, marked
   `unsettled`: whether more can lose a proof of the drive's is not known. The
   symbolic question (`sym/question.rs`) reads neither, since the rules that they
@@ -815,15 +867,44 @@ header what it cannot see.
 - **The subject is the constant and not the loop.** Most bounds reach their loop
   as an argument: of the 282 rows of the list in the five crates that name an
   integer constant or a `Cap`, a search for loops sees 177.
-- **Covered:** `geom-core`, `geom` and `sweep`, 98 constants, and `geom-brep`,
-  210 ("`geom-brep`", below). `topo` is next. There, the phrase "**Part of the construction, and no
-  cap**" still stands in the docs, and nothing checks it. It stands in two docs
-  of the covered crates as well, on numbers that the gate does not see:
-  `question.rs` `BUDGET` (a struct) and `inversion.rs` `INVERT_FLOOR` (an `f64`).
+- **Covered:** `geom-core`, `geom` and `sweep`, 98 constants, `geom-brep`, 210
+  ("`geom-brep`", below), and `topo`, 97. The phrase "**Part of the construction,
+  and no cap**" still stands in two of their docs, on numbers that the gate does
+  not see: `question.rs` `BUDGET` (a struct) and `inversion.rs` `INVERT_FLOOR` (an `f64`).
 - **A `Cap` takes a marker as well**, since some of them pick a construction
   (`UNBROKEN_ROUNDS`, `UNBROKEN_KNOTS`).
 - **A site that is `unsettled` names this row**, and the gate reds when the row
   closes: whoever closes it settles them, or gives them a row of their own.
+- **`topo` (2026-12-25)**, 98 constants, four of which name a loop's bare number:
+  36 `cap` (all still a bare integer but `spline_trim/side.rs` `PIECES`, a
+  `Cap`), 29 `unspendable`, 24 `construction`, 7 `unsettled` and 2 `floor`
+  (`MOST_PIECES`, `HALVED`).
+  - *The search for a point off a spline face's loops* (`clear_point.rs`
+    `LOOKED`, `LEVELS`, `MOVED`; `side.rs` `FOOT_STEPS`) is construction, as the
+    module says: another number is another search. No refusal names one of them.
+  - *One route of two:* `PIECE_DEPTH`, `SHIFTS`, `PIECE_VISITS` and `HALVINGS`
+    refuse for a ring. For a point on a spline face another cell answers, and the
+    chart point handed back is that cell's, so they are construction.
+  - *Taken for caps at first, and not:* `lean.rs` `BALLS`, `loop_winding/turn.rs`
+    `LOOKED`, `GROWN_ON` and `CLIMBS`, and `clearance.rs` `DEFAULT_MAX_CELL_DEPTH`.
+    The three of the turn's search say where it looks, as `clear_point.rs`'s do: a
+    lobe not looked from is not seen. The depth picks the violation that is
+    reported. More `BALLS` can lower the bound: a 3° cone, radius 0.05 to 1, with
+    the pull 3.4e-9 rad past the half-angle, at ε 1e-9, is told to lean at 8 and
+    left in the band at 16. If the best bound seen were kept, and not the one at
+    the farthest advance, it would be a cap, for a reading of the bound at each
+    ball.
+  - `FOOT_PIECES` hands back the nearest foot found by then, as its doc says. The
+    list says that it drops it.
+  - *`unsettled`, refused where it is spent and taken for something else further
+    on:* `CELL_DEPTH`, `CELL_VISITS` and `MAX_DEPTH` (two faces not shown apart
+    are glued), on `work/scalar/a-reached-cap-picks-whether-two-faces-are-glued-and-how-a-rest-is-recorded.md`;
+    `WITNESS_SEGMENT_CAP` and `WITNESS_CELL_CAP` (how a rest is recorded, and a
+    wrong body built from it), on
+    `work/scalar/a-rest-whose-area-is-not-read-finishes-with-no-finding.md`.
+  - *`unsettled`, a cover left looser:* `STRETCHES` and `TURN_HALVINGS`, on
+    `work/lever/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`,
+    since the one-carrier reading levers a tilt at the cover.
 - **What is left to move onto `Cap`** is each `cap` that is still a bare integer.
   The gate's green line counts them by crate.
 - **Classed by reading here, and not on the list:** `NEAREST_MAX_PIECES`
@@ -895,3 +976,7 @@ and `needed_work_factor()` in Python.
 
 For unit 8: if a cap is shared, a question's spend no longer says the least
 factor that answers it by itself. The need is then the pool's to state.
+
+- 2026-12-25 — `projected::MAX_REFINE` can be reached by a carrier that
+  clears the pole by 100 ε, and its words say that it meets the pole
+  ([row](a-carrier-near-a-pole-spends-the-sector-refinement-and-reads-as-meeting-it.md)).

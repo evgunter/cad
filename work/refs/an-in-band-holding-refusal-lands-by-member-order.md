@@ -15,7 +15,7 @@ cost: M
 The kernel's n-ary holdings (`topo::NaryStep::holdings`, read by
 `lift` in `crates/topo/src/boolean/nary.rs`) are the geometric truth
 in every member order. But which pieces a fold makes depends on the
-order, and so does where an in-band `topo::overlap` reading lands. One
+order, and so does where an in-band `topo::region_meeting` reading lands. One
 member order can therefore publish `Held::Refused` for a finished face
 whose holdings another order reads.
 

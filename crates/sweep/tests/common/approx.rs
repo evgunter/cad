@@ -371,7 +371,7 @@ pub fn with_spline_cap(
                     geom_brep::Pcurve::iso_line_for_tests([p0.x, p0.y], [pl.x, pl.y])
                         .expect("a box edge's image on its face is a row or a column"),
                 ),
-                carrier: curve.carrier().clone(),
+                carrier: geom_brep::StatedCurve::new(curve.carrier().clone()),
                 param_start,
                 param_end,
             },
@@ -596,7 +596,7 @@ pub fn try_approx_walls(
         let (param_start, param_end) = re.params();
         let spec = EdgeCurveSpec {
             description: re.restated_description(),
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start,
             param_end,
         };
@@ -668,7 +668,7 @@ pub fn reattach_certifies_at(body: &Body<f64>, edge: EdgeKey, eps: f64) -> bool 
     let (param_start, param_end) = curve.params();
     let spec = EdgeCurveSpec {
         description: curve.restated_description(),
-        carrier: curve.carrier().clone(),
+        carrier: geom_brep::StatedCurve::new(curve.carrier().clone()),
         param_start,
         param_end,
     };

@@ -490,7 +490,7 @@ fn out_of_lane_triple() -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(half),
+        slope: geom::ConeSlope::fixture_half_angle(half),
     };
     // The ruling in the x = z half-plane, and the plane containing it
     // and the cone's tangent plane's other direction (ŷ).
@@ -1038,7 +1038,7 @@ fn probe_surface(s: &Surface<f64>) -> Surface<geom_core::k_stats::Probe> {
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
         } => {
             let (apex, axis, u_ref) = (
                 carrier_frame.origin(),
@@ -1047,7 +1047,7 @@ fn probe_surface(s: &Surface<f64>) -> Surface<geom_core::k_stats::Probe> {
             );
             Surface::Cone {
                 frame: geom::Frame::new(apex.map(Probe), axis.map(Probe), u_ref.map(Probe)),
-                half_angle: geom::HalfAngle::fixture(Probe(half_angle.get())),
+                slope: geom::ConeSlope::fixture(Probe(slope.get())),
             }
         }
         _ => panic!("only the out-of-lane triple's kinds are lifted here"),

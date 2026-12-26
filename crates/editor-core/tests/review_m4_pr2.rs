@@ -857,21 +857,19 @@ fn interval_memo_reuses_and_invalidates_like_f64() {
     .expect("the pinned resolution is met")
     .volume;
     let vi = match &e2.value(s).unwrap().payload {
-        ValuePayload::Boolean(BooleanValue::Body { body, .. }) => {
-            topo::mass_properties(
-                &topo::test_support::finished(
-                    "the measured body",
-                    topo::Body::clone(body.body()),
-                    Tol::witness(),
-                ),
+        ValuePayload::Boolean(BooleanValue::Body { body, .. }) => topo::mass_properties(
+            &topo::test_support::finished(
+                "the measured body",
+                topo::Body::clone(body.body()),
                 Tol::witness(),
-                topo::test_support::pinned_resolution(Tol::witness()),
-            )
-            .expect("the measured body")
-            .met()
-            .expect("the measured body")
-            .volume
-        }
+            ),
+            Tol::witness(),
+            topo::test_support::pinned_resolution(Tol::witness()),
+        )
+        .expect("the measured body")
+        .met()
+        .expect("the measured body")
+        .volume_bracket(),
         other => panic!("expected boolean body, got {}", other.kind_name()),
     };
     assert!(

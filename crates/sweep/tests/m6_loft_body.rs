@@ -121,10 +121,9 @@ fn face_outer_cycle(body: &topo::Body<f64>, face: &topo::Face) -> Option<Vec<top
 /// equal end sections has corner paths `P(v) = S + λ(v)·D` with
 /// `λ = 4v(1−v)` and `z = 2v` exactly; each slice is a trapezoid of
 /// area `4 + 2dλ` with `d = 0.375`, so
-/// `V = 2·∫₀¹ (4 + 0.75·λ) dv = 8 + 0.75·(4/3)·? = 9 m³` exactly
-/// (`∫₀¹ λ = 2/3`; `2·(4 + 0.75·2/3·…)` — spelled out: 2·4 = 8 plus
-/// 2·(2d)·(2/3) = 8d/3·… with d = 0.375 gives exactly 1). The
-/// certified enclosure must BRACKET it, and tightly.
+/// `V = 2·∫₀¹ (4 + 0.75·λ) dv = 2·(4 + 0.75·2/3) = 9 m³` exactly, by
+/// `∫₀¹ λ dv = 2/3`. The certified enclosure must BRACKET it, and
+/// tightly.
 #[test]
 fn shape_iii_volume_matches_the_derived_closed_form() {
     let (sections, places) = shape_iii_sections();
@@ -299,11 +298,10 @@ mod certified {
             topo::test_support::pinned_resolution(Tol::witness()),
         )
         .expect("mass properties");
+        let held = m.enclosure.volume_bracket();
         let (lo, hi) = (
-            geom_core::test_support::RawEnds::lo(m.enclosure.volume)
-                - geom_core::test_support::RawEnds::hi(m.enclosure.volume_pad),
-            geom_core::test_support::RawEnds::hi(m.enclosure.volume)
-                + geom_core::test_support::RawEnds::hi(m.enclosure.volume_pad),
+            geom_core::interval::certified_lo(held),
+            geom_core::interval::certified_hi(held),
         );
         assert!(lo <= 9.0 && 9.0 <= hi, "9 ∈ [{lo}, {hi}]");
         // The same two ceilings the f64 row carries, against the same

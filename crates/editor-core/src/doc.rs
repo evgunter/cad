@@ -1212,6 +1212,27 @@ impl<P: crate::program::ProfilePayload> ReadIn<'_, P> {
         }
     }
 
+    /// **`name` without the mark of the placed part it is of**, where the
+    /// body it is read in holds that part's names bare once the operations
+    /// `gone` are ([`Doc::placed_part`]). `None` where it stays as it is.
+    pub(crate) fn unmarked_without(
+        &self,
+        gone: &dyn Fn(RecipeNodeId) -> bool,
+        name: &StableName,
+    ) -> Option<StableName> {
+        let (part, marked) = self.placed(gone)?;
+        (!marked).then(|| part.unmarked(name)).flatten()
+    }
+
+    /// The placed part whose names are read here, and whether marked
+    /// ([`Doc::placed_part`]).
+    pub(crate) fn placed(
+        &self,
+        gone: &dyn Fn(RecipeNodeId) -> bool,
+    ) -> Option<(crate::names::PlacedPart, bool)> {
+        self.doc.placed_part(self.doc.output(self.site?, 0)?, gone)
+    }
+
     /// The document's mint log.
     pub(crate) fn mint(&self) -> &crate::mint::Mint {
         &self.doc.mint
@@ -1253,16 +1274,32 @@ impl<P: crate::program::ProfilePayload> ReadIn<'_, P> {
 
     /// **`level`, read where the name carrying it says**: at the
     /// operation a `From` reads, else at the node that spelled the name,
-    /// which cites what it reads.
+    /// which cites what it reads. A piece's qualifier on an instance's
+    /// marked name was put there by an operation of this document, above
+    /// the instance, and cites names that are this document's: it is read
+    /// at no node.
     #[must_use]
     pub fn within(&self, level: crate::names::Level<'_>) -> Self {
+        let instance = || matches!(self.doc.node(level.at), Some(Node::InstantiatePart { .. }));
+        let site = match level.read.and_then(|read| self.doc.read_operation(read)) {
+            Some(read) => Some(read),
+            None if level.piece && instance() => None,
+            None => Some(level.at),
+        };
         Self {
             doc: self.doc,
-            site: level
-                .read
-                .and_then(|read| self.doc.read_operation(read))
-                .or(Some(level.at)),
+            site,
         }
+    }
+
+    /// **The nearest operation, from here down, that continues a body and
+    /// so decided whether `name` goes on**; `None` where none stands above
+    /// the name's maker.
+    pub(crate) fn last_passed_by(&self, name: &StableName) -> Option<RecipeNodeId> {
+        let way = self.doc.passed_on(self.site?).own;
+        way.into_iter()
+            .take_while(|&op| op != name.node)
+            .find(|&op| self.doc.continues(op))
     }
 
     /// Whether the carried `level` is a part's.
@@ -1585,31 +1622,134 @@ impl<P> Doc<P> {
         read.all(|other| other == first).then_some(first)?
     }
 
-    /// **The names `site` passes on unchanged**: down from it through each
-    /// placement's copy, split's intact entities, mirror's image and
-    /// drafted body ([`verbatim_edge`](crate::names::verbatim_edge)), to
-    /// the first node
-    /// that mints its own names or instances a part.
+    /// **The operations whose names `site` can hold as they spell them**:
+    /// `site`, then down through the body it reads
+    /// ([`Self::passing_reads`]) wherever that body's names pass on
+    /// ([`verbatim_edge`](crate::names::verbatim_edge)): through a copy, a
+    /// split, a mirror and a draft, which mint no name of what they keep,
+    /// and through a cut, a blend and a shell, which mint those of what
+    /// they make. The way ends at the first node that takes no name over,
+    /// or that instances a part.
     #[must_use]
     pub fn passed_on(&self, site: RecipeNodeId) -> PassedOn {
-        use crate::names::{VerbatimEdge, verbatim_edge};
-        let mut passed = PassedOn {
-            own: Vec::new(),
-            instance: None,
-        };
-        let mut at = Some(site);
-        while let Some(id) = at.filter(|id| !passed.own.contains(id)) {
-            let Some(node) = self.node(id) else { break };
-            passed.own.push(id);
-            let edge = verbatim_edge(self, node);
-            if matches!(edge, Some(VerbatimEdge::Copied { source: None })) {
-                passed.instance = Some(id);
-            }
-            at = edge
-                .and_then(|edge| edge.carried_read())
-                .and_then(|read| self.read_operation(read));
+        let own: Vec<RecipeNodeId> = self
+            .node(site)
+            .map(|node| {
+                let below = crate::names::verbatim_edge(self, node)
+                    .and_then(|edge| edge.carried_read())
+                    .map(|read| self.passing_reads(read));
+                core::iter::once(site)
+                    .chain(below.into_iter().flatten().map(|(_, op)| op))
+                    .collect()
+            })
+            .unwrap_or_default();
+        PassedOn {
+            // Past an operation that continues the body, a part's names hold
+            // its instance's mark, and are this document's.
+            instance: self
+                .part_at_the_end(own.iter().copied(), &|_| false)
+                .filter(|&(_, marked)| !marked)
+                .map(|(part, _)| part.instance),
+            own,
         }
-        passed
+    }
+
+    /// **The body that `op` continues** ([`crate::names::VerbatimEdge::Continued`]):
+    /// `None` where it continues none, and `Some(None)` where the selection
+    /// that says which is no more.
+    pub(crate) fn continued_body(&self, op: RecipeNodeId) -> Option<Option<VarId>> {
+        match crate::names::verbatim_edge(self, self.node(op)?)? {
+            crate::names::VerbatimEdge::Continued { body } => Some(body),
+            _ => None,
+        }
+    }
+
+    /// Whether `op` continues a body, and so decides which of its names go
+    /// on.
+    pub(crate) fn continues(&self, op: RecipeNodeId) -> bool {
+        self.continued_body(op).is_some()
+    }
+
+    /// The placed part at the end of the way `ops`, and whether one of them
+    /// continued the body. `gone` are read as if they were not there.
+    fn part_at_the_end(
+        &self,
+        ops: impl DoubleEndedIterator<Item = RecipeNodeId>,
+        gone: &dyn Fn(RecipeNodeId) -> bool,
+    ) -> Option<(crate::names::PlacedPart, bool)> {
+        let mut up = ops.rev();
+        let instance = up.next()?;
+        matches!(self.node(instance), Some(Node::InstantiatePart { .. })).then(|| {
+            let marked = up.any(|op| !gone(op) && self.continues(op));
+            (crate::names::PlacedPart { instance }, marked)
+        })
+    }
+
+    /// **The reads whose tables a name read at `site` can have come up
+    /// through**, `site` first, each with the operation that defines it:
+    /// the one walk down the bodies whose names pass on.
+    pub(crate) fn passing_reads(&self, site: VarId) -> Vec<(VarId, RecipeNodeId)> {
+        let mut out: Vec<(VarId, RecipeNodeId)> = Vec::new();
+        let mut at = Some(site);
+        while let Some(read) = at.map(|read| self.through_sources(read).read)
+            && let Some(op) = self.operation_of(read)
+            && !out.iter().any(|&(_, seen)| seen == op)
+        {
+            out.push((read, op));
+            at = self
+                .node(op)
+                .and_then(|node| crate::names::verbatim_edge(self, node))
+                .and_then(|edge| edge.carried_read());
+        }
+        out
+    }
+
+    /// **The placed part whose names a body holds**, at the end of
+    /// [`Self::passing_reads`]' way down from `site`, and whether an
+    /// operation on the way continued the body, so that they hold the
+    /// instance's mark ([`crate::names::PlacedPart`]). `gone` are
+    /// operations read as if they were not there.
+    pub(crate) fn placed_part(
+        &self,
+        site: VarId,
+        gone: &dyn Fn(RecipeNodeId) -> bool,
+    ) -> Option<(crate::names::PlacedPart, bool)> {
+        let way = self.passing_reads(site);
+        self.part_at_the_end(way.iter().map(|&(_, op)| op), gone)
+    }
+
+    /// **Whether `minter`'s names can come up to `site`** on the way
+    /// [`Self::passing_reads`] takes, as a recipe can say it: not past a
+    /// split that is read straight, since which half holds an entity is the
+    /// geometry's answer. Under an operation that continues the half, the
+    /// way is that operation's own.
+    pub(crate) fn brings_up(&self, site: VarId, minter: RecipeNodeId) -> bool {
+        let mut continued = false;
+        for (_, op) in self.passing_reads(site) {
+            if op == minter {
+                return true;
+            }
+            continued |= self.continues(op);
+            if !continued && matches!(self.node(op), Some(Node::Split { .. })) {
+                return false;
+            }
+        }
+        false
+    }
+
+    /// **`name`, read above the body `below`, as that body's own table
+    /// spells it**: without the mark of a placed part whose names `below`
+    /// holds bare.
+    pub(crate) fn spelled_below<'n>(
+        &self,
+        below: VarId,
+        name: &'n crate::names::StableName,
+    ) -> std::borrow::Cow<'n, crate::names::StableName> {
+        use std::borrow::Cow;
+        self.placed_part(below, &|_| false)
+            .filter(|&(_, marked)| !marked)
+            .and_then(|(part, _)| part.unmarked(name))
+            .map_or(Cow::Borrowed(name), Cow::Owned)
     }
 
     /// **Whether this document holds an instance**: where a payload name
@@ -2422,6 +2562,7 @@ impl<P> Doc<P> {
     /// [`Self::definition_order`], and how many of its variables
     /// Kahn's algorithm placed: the rest are on a cycle or read one.
     fn ordered(&self) -> (Vec<VarId>, usize) {
+        crate::kept::derived();
         let edges = self.definition_edges();
         if !edges.any {
             let placed = edges.ids.len();
@@ -3589,14 +3730,20 @@ impl<P> Doc<P> {
 
     /// **The output reads each read feeds**: for every live operation,
     /// each read it takes as an operand — a selection's body read for a
-    /// selection of it — feeds that operation's outputs. What appearance
-    /// resolution walks downstream from an entry's body read.
+    /// selection of it — feeds that operation's outputs, but for the body
+    /// that an operation continues. What appearance resolution walks
+    /// downstream from an entry's body read: paint stays on that body and
+    /// its copies, and an operation that continues it makes a new one
+    /// (names README, N1), though the names go on.
     pub(crate) fn feeds(&self) -> BTreeMap<VarId, Vec<VarId>>
     where
         P: crate::program::ProfilePayload,
     {
         let mut out: BTreeMap<VarId, Vec<VarId>> = BTreeMap::new();
         for (&id, node) in self.nodes.iter() {
+            if self.continues(id) {
+                continue;
+            }
             let outputs = self.outputs(id);
             for (_, var) in node.operand_rows() {
                 let read = self
@@ -3688,13 +3835,21 @@ impl<P> Doc<P> {
     /// **The read holding output body `body` of `node`'s value**: its one
     /// output, which holds every body of it (a family's members at their
     /// places), or, for an operation with several outputs, the port
-    /// `body` (a split's half). `None` for a node that is not live or
-    /// defines no such port. What a pick — a node and the body the ray
-    /// met — resolves its name in ([`crate::resolve::resolve`]).
+    /// `body`, a split's the port of the half `body` is, whichever
+    /// member's ([`crate::SplitHalf::of_member_body`]). `None` for a node
+    /// that is not live or defines no such port. What a pick — a node and
+    /// the body the ray met — resolves its name in
+    /// ([`crate::resolve::resolve`]).
     pub fn read_of_body(&self, node: RecipeNodeId, body: u32) -> Option<VarId> {
         match self.outputs(node).as_slice() {
             [one] => Some(*one),
-            several => several.get(usize::try_from(body).ok()?).copied(),
+            several => {
+                let port = match self.node(node)? {
+                    Node::Split { .. } => crate::SplitHalf::of_member_body(body).1.output_body(),
+                    _ => body,
+                };
+                several.get(usize::try_from(port).ok()?).copied()
+            }
         }
     }
 
@@ -4293,9 +4448,7 @@ impl<P> Doc<P> {
             .collect();
         let mut env = VarEnv {
             bindings,
-            refused: BTreeMap::new(),
-            written: std::collections::BTreeSet::new(),
-            turns: BTreeMap::new(),
+            ..VarEnv::default()
         };
         self.bind_definitions(&mut env);
         env
@@ -4324,7 +4477,7 @@ impl<P> Doc<P> {
                 env.bindings.remove(&id);
                 env.refused
                     .insert(id, crate::EvalError::OutputRead { var: id });
-                env.written.insert(id);
+                env.written.insert(id, ());
             }
             // An index has a value in one member's evaluation alone
             // ([`Self::bind_member`]).
@@ -4346,20 +4499,19 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
-        crate::kept::derived();
         for &(index, value) in at {
             env.refused.remove(&index);
             env.bindings.insert(index, ParamValue::Count(value));
         }
-        let mut reach = crate::repetition::Reach::new(self);
-        for id in self.definition_order() {
-            if self.vars.get(&id).and_then(|v| v.def().defined()).is_none() {
-                continue;
-            }
-            let reached = reach.of_var(id);
-            if at.iter().any(|(index, _)| reached.contains(index)) {
-                self.bind_definition(id, env);
-            }
+        // A definition reaching two of the indices is bound once, and
+        // the places put those of every index in one definition order.
+        let reaching: BTreeMap<usize, VarId> = at
+            .iter()
+            .flat_map(|&(index, _)| self.definitions_reaching(index))
+            .copied()
+            .collect();
+        for id in reaching.into_values() {
+            self.bind_definition(id, env);
         }
     }
 
@@ -4377,7 +4529,7 @@ impl<P> Doc<P> {
         if self.var_names.contains_key(&id) {
             env.written.remove(&id);
         } else {
-            env.written.insert(id);
+            env.written.insert(id, ());
         }
         let bound = if expr.dim() == Dimension::Count {
             crate::expr::eval_count(expr, env).map(ParamValue::Count)
@@ -4869,7 +5021,7 @@ mod tests {
         assert_eq!(doc.definition_order(), vec![a, b]);
         assert_eq!(doc.definition_cycle(a), Some(vec![a, b]));
         let env = doc.var_env::<f64>();
-        assert!(env.bindings.is_empty(), "{:?}", env.bindings);
+        assert_eq!(env.values().next(), None, "{:?}", env.bindings);
         assert_eq!(
             env.refused.get(&a),
             Some(&EvalError::UnresolvedVar { var: b })

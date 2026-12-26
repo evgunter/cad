@@ -22,7 +22,7 @@ use geom_core::{Arc2, Point2, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, Segment};
 use sweep::test_support::{brick, finished, stacked_at};
-use sweep::{Lofted, Section, SketchLine, SketchSegment, loft_body};
+use sweep::{LoftError, Lofted, Section, SketchLine, SketchSegment, loft_body};
 use topo::{Body, ContactRecords};
 
 fn tol() -> Tol {
@@ -422,8 +422,8 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
         let joints = lofted.joint_edges[0].iter().flatten();
         for (j, struts) in lofted.seam_edges[0].iter().chain(joints).enumerate() {
             assert_eq!(struts.len(), slabs, "{what}: vertex {j}'s struts");
-            for &e in struts {
-                let e = e.unwrap();
+            for e in struts {
+                let e = e.own().unwrap().first();
                 let c = body.stored_curve(e).unwrap();
                 let Curve3::Nurbs(net) = c.carrier() else {
                     panic!("{what}: strut {e:?} is a wall's boundary column")
@@ -747,22 +747,28 @@ fn an_interior_arc_refined_by_its_neighbours_lofts() {
     }
 }
 
-/// **An arc refined at non-uniform breaks lofts at v-degree 2, and tier
-/// 3 refuses its mixed seams.** Bulges `tan(π/8)`, `tan 50°` and
-/// `tan 30°` put the +x side's arc at one, three and two sub-arcs, so
-/// its wall carries joints at `⅓`, `½` and `⅔`, and the loft cuts it
-/// into four walls. Each wall's rows are one rational-quadratic span,
-/// the narrow arcs' refined at end weights that are not one value, which
-/// the arc rim's image states. Every joint lies inside one smooth arc in
-/// every section, and the walls meet G1 at the section rows, but not
-/// between them: the v-interpolation does not keep the across-seam
-/// derivative ratio, so the seams crease up to about 4.7° between rows,
-/// and tier 3 refuses them `MixedDihedral`. That is a defect of the
-/// loft's construction, filed as
-/// `work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`;
-/// this row pins the refusal until the loft builds the walls G1.
+/// **An arc refined at non-uniform breaks lofts at v-degree 2, its seams
+/// creased.** Bulges `tan(π/8)`, `tan 50°` and `tan 30°` put the +x side's
+/// arc at one, three and two sub-arcs, so its wall carries joints at `⅓`,
+/// `½` and `⅔`, and the loft cuts it into four walls. Each wall's rows are
+/// one rational-quadratic span, the narrow arcs' refined at end weights
+/// that are not one value, which the arc rim's image states. Every joint
+/// lies inside one smooth arc in every section, and the walls meet G1 at
+/// the section rows, but not between them: the v-interpolation does not
+/// keep the across-seam derivative ratio, so the seams crease up to about
+/// 4.7° between rows. Where a seam's crease turns there it is parted, so
+/// the body is a legal one, and not the smooth wall its sections ask for,
+/// a defect of the loft's construction
+/// (`work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`).
+/// Red the day the seams are smooth: pin that then.
+///
+/// The outer two seams come within some 3e-6 m of flat beside the middle
+/// section and return to their own side, which is no turn. At ε `1e-6` that
+/// is in the band, and tier 3 refuses each whole as a crossing beside a
+/// touch
+/// (`work/embedsmooth/a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease.md`).
 #[test]
-fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams() {
+fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_creased_seams() {
     let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
     let section = |b: f64| -> Section {
         let chain = (0..4)
@@ -792,20 +798,46 @@ fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams() {
         4,
         "the arc wall is cut at ⅓, ½ and ⅔"
     );
-    let refused = loft_body::<f64>(
+    let built = loft_body::<f64>(
         &sections,
         &stacked_at(&[0.0, 1.0, 2.0]),
         &sweep::LoftMatch::InOrder,
         2,
         tol(),
     );
+    if tol().eps() > 1e-7 {
+        let Err(LoftError::NotFinished { findings }) = built else {
+            panic!("the dip is in the band: {:?}", built.map(|b| b.joint_edges))
+        };
+        assert!(
+            findings.as_slice().iter().all(|f| matches!(
+                f,
+                topo::ValidationError::MixedDihedral {
+                    stations: geom_brep::MixedStations::Turn { sign: false, .. },
+                    ..
+                }
+            )),
+            "{findings:?}"
+        );
+        return;
+    }
+    let built = built.expect("each seam ends where its crease turns");
+    let joints: Vec<_> = built.joint_edges[0][1]
+        .iter()
+        .flatten()
+        .filter_map(sweep::Seam::own)
+        .collect();
+    assert_eq!(joints.len(), 3, "the arc's three seams");
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let creased = |edge| {
+        matches!(
+            topo::edge_wedge(&built.body, edge, band),
+            Some(geom_brep::WedgeVerdict::Crease { .. })
+        )
+    };
     assert!(
-        matches!(&refused, Err(sweep::LoftError::NotFinished { findings })
-        if findings.as_slice().iter().all(|f| {
-            matches!(f, topo::ValidationError::MixedDihedral { .. })
-        })),
-        "the arc's seams refuse as mixed: {:?}",
-        refused.err()
+        joints.iter().flat_map(|run| run.pieces()).any(creased),
+        "creased, though the arc is smooth there: {joints:?}"
     );
 }
 
@@ -850,4 +882,54 @@ fn an_interior_line_rim_is_one_row_of_both_slab_walls() {
         }
     }
     assert_eq!(rims, 8, "two interior rings of four rims");
+}
+
+/// **An arc rim between two slabs reads one class with its stored images
+/// and without them**: a disc lofted straight up through three sections and
+/// one lofted out and in again, its interior section's arcs a smooth join
+/// and a crease. With every image taken away an edge's is derived, and its
+/// derivation certifies an arc's. Red (undecided) where that certificate is
+/// dropped before the contact reader, which alone reads a smooth join.
+#[test]
+fn an_arc_rim_between_slabs_reads_alike_without_its_stored_images() {
+    use topo::construction::Construct as _;
+    let band = geom_core::Band::linear(tol()).unwrap();
+    for (shape, middle, smooth) in [
+        (Shape::Circle, 1.0, true),
+        (Shape::Circle, 1.4, false),
+        (Shape::FullTurn, 1.0, true),
+        (Shape::FullTurn, 1.4, false),
+    ] {
+        let lofted = loft(
+            shape,
+            &[0.0, 1.0, 2.0],
+            |i| if i == 1 { middle } else { 1.0 },
+        );
+        let stored = lofted.body.into_body();
+        let mut bare = stored.clone();
+        let rows: Vec<_> = bare.pcurves().map(|(he, _)| he).collect();
+        for he in rows {
+            bare.detach_pcurve(he);
+        }
+        let rims: Vec<_> = stored
+            .edges()
+            .filter(|&(e, _)| {
+                let curve = stored.edge(e).unwrap().certified().unwrap();
+                matches!(curve.carrier(), Curve3::Circle(..)) && curve.carrier().eval(0.0).z == 1.0
+            })
+            .map(|(e, _)| e)
+            .collect();
+        assert!(!rims.is_empty(), "the middle section's arcs");
+        for e in rims {
+            for (what, body) in [("stored", &stored), ("derived", &bare)] {
+                let got = topo::edge_wedge(body, e, band).expect("a certified edge");
+                let reads = match got {
+                    geom_brep::WedgeVerdict::Seam { .. } => smooth,
+                    geom_brep::WedgeVerdict::Crease { .. } => !smooth,
+                    _ => false,
+                };
+                assert!(reads, "{shape:?} {what}, middle {middle}: {got:?}");
+            }
+        }
+    }
 }

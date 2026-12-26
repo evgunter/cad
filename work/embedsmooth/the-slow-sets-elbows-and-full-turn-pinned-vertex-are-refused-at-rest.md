@@ -17,7 +17,7 @@ go red at the default ε. Each loft refuses `NotFinished` with
 `Invalid`):
 
 - `a_full_turns_pinned_vertex_builds`
-- `a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns`,
+- `a_tilted_circle_elbow_just_clear_of_its_tangent_builds`,
   first at tilt 0, turn 0.1, d 3e-7
 - `a_circle_elbows_pinched_wall_is_embedded`, because none of
   its 21 elbows builds
@@ -59,4 +59,6 @@ own doc measured, to -0.048 near the axis. The other spellings after the
 first were not run. It passed on PR 10577's branch over main at
 `0dacb05a92`, so what moved it is between the two.
 
-If every spelling refuses alike, the row's `fine` condition goes.
+Every spelling refuses alike at 1e-9 and at the least eps. At 1e-6 the turn
+is still undecided and every spelling builds, so the row's `fine` condition
+stays, and now reads eps ≤ 1e-9.

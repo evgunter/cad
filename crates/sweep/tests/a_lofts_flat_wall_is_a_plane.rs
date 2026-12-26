@@ -371,13 +371,19 @@ fn a_merged_lofts_keys_are_its_bodys() {
                 .iter()
                 .all(|&f| f == faces[0] && body.get_face(f).is_some())
         );
-        let seams: Vec<_> = lofted.seam_edges[0][j].iter().map(|e| e.unwrap()).collect();
+        let seams: Vec<_> = lofted.seam_edges[0][j]
+            .iter()
+            .map(|e| e.own().unwrap().first())
+            .collect();
         assert!(
             seams
                 .iter()
                 .all(|&e| e == seams[0] && body.get_edge(e).is_some())
         );
-        let rims = &lofted.section_rims[0][j][0];
+        let rims: Vec<_> = lofted.rim_edges[0][j][0]
+            .iter()
+            .map(|rim| rim.as_ref().map(topo::EdgeRun::first))
+            .collect();
         let ends = &lofted.section_vertices[0][j][0];
         assert_eq!((rims.len(), ends.len()), (4, 4));
         assert_eq!(

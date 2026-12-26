@@ -14,7 +14,6 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, Decide, Interval, Point2, Point3, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, SketchPlane};
@@ -122,7 +121,10 @@ fn measured<T: Decide + Bounds + geom_core::CertifiedBounds + topo::CertifiedPol
     )
     .unwrap_or_else(|e| panic!("{what} measures: {e:?}"))
     .enclosure;
-    (m.volume.lo() - m.volume_pad, m.volume.hi() + m.volume_pad)
+    (
+        m.enclosure().volume.expect("a certified volume").lo(),
+        m.enclosure().volume.expect("a certified volume").hi(),
+    )
 }
 
 /// **At `f64`, five lofts with eight rims cut at a seventh and their rows

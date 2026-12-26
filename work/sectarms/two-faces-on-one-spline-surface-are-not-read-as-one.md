@@ -46,7 +46,7 @@ glued.
   crossings with the partner's surface (`SplineCrossingUnsettled`,
   `work/splice/a-loft-cut-in-two-does-not-unite-again.md`, under 1). It stops
   two lofts built apart that share a wall too, where an edge of one runs
-  inside the other's wall. Where none does, their union refuses in the join
+  inside the other's wall. Where none does, their union builds
   (`work/sectarms/two-lofts-side-by-side-refuse-an-edge-their-join-makes.md`).
 - The interior-loop guard, on one half's wall against the other half's
   neighbouring wall, a pair on two surfaces. It stops the halves' difference

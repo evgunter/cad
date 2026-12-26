@@ -308,7 +308,7 @@ fn arc_loft_natively_computes_its_rational_volume() {
                 );
                 let bracket = measured.enclosure.enclosure();
                 assert!(
-                    bracket.volume_lo > 0.0,
+                    bracket.volume.expect("a certified volume").lo() > 0.0,
                     "the bracket is definitely positive: {bracket:?}"
                 );
                 return;

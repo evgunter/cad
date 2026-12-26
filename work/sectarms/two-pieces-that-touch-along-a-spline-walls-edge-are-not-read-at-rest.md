@@ -2,10 +2,11 @@
 id: two-pieces-that-touch-along-a-spline-walls-edge-are-not-read-at-rest
 kind: issue
 title: Two pieces of a body that touch along an edge of a spline wall refuse at rest, their sides unread
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
+closed: 2026-12-24
 ---
 
 A square loft of degree 1 with half-widths 1.4, 1, 1.4 at z = 0, 1, 2, cut
@@ -30,14 +31,13 @@ solid of 10.6133. The planar twin, a prism over the bow (-1, 0), (1.4, 0),
 solids above. So the target is that answer.
 
 It refuses at eps 1e-6, 1e-9 and 1e-12, for the square loft of three stations
-and for that of five (1, 1.4, 1, 1.4, 1). The likely reason for the change,
-not traced, is PR 10300, which reads a spline and its copy run backward as one
-curve; before it nothing would have read the pair.
+and for that of five (1, 1.4, 1, 1.4, 1). Why the answer changed with that
+merge: not traced.
 
 A level cut at a station is another pose and splits: z = 1 and 2, square and
 round, degrees 1 and 2, three to five stations, at the three eps.
 
-2026-12-24: a loft's flat wall is a plane now, so the loft above cuts into the
-two solids that this row asks for (`a_plane_splits_a_loft`,
-`a_plane_holding_a_ring_edge_cuts_the_narrowing_and_only_touches_the_belly`).
-The same row holds the refusal on nets. It is what a loft of bent walls meets.
+Closed: the gate reads each spline face where the edge's stored image on it
+puts the point (`census.rs`, `curved_edge_at`), and the cut gives the two
+solids again. The boolean's side of the pose refuses at another reader:
+`sectarms/a-boolean-with-a-spline-edge-in-the-others-face-reads-no-normal`.

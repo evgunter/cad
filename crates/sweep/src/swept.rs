@@ -1048,7 +1048,10 @@ pub(crate) fn placed_segment_spec_about<T: geom_core::SpanLocate, S: SweptChord<
         // (`the_placed_lines_far_end_folds_to_the_far_vertex_in_the_plain_tier`).
         SweptKind::Line { stride } => EdgeCurveSpec {
             description,
-            carrier: Curve3::line(q_from, place.direction(stride.director()).unit()),
+            carrier: geom_brep::StatedCurve::new(Curve3::line(
+                q_from,
+                place.direction(stride.director()).unit(),
+            )),
             param_start: T::zero(),
             param_end: stride.length(),
         },
@@ -1095,7 +1098,7 @@ pub(crate) fn placed_segment_spec_about<T: geom_core::SpanLocate, S: SweptChord<
             );
             EdgeCurveSpec {
                 description,
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: T::zero(),
                 param_end,
             }
@@ -1366,6 +1369,7 @@ pub(crate) fn merge_reads(refusal: &topo::MergeCoplanarError) -> bool {
         | E::PoisonedSurfaceDescription { .. }
         | E::UnsupportedConfiguration { .. }
         | E::PeriodClosure { .. }
+        | E::CapWithNoVertex { .. }
         | E::Op { .. }
         | E::PairExtentUnread { .. }
         | E::MergedFaceRoleAmbiguous { .. }
@@ -2567,7 +2571,7 @@ mod tests {
             let placing = Placing::from(place);
             let (q_from, q_to) = (placing.point(seg.a), placing.point(seg.b));
             let spec = placed_segment_spec(&seg, place, q_from, tol);
-            let Curve3::Circle(circle) = spec.carrier else {
+            let Curve3::Circle(circle) = *spec.carrier else {
                 panic!("an arc places onto a circle carrier");
             };
             let center = circle.frame().origin();
@@ -2719,7 +2723,7 @@ mod tests {
                 let to3 = |q: Point2<S>| place.transform_point(Point3::new(q.x, q.y, lit(0.0)));
                 let (q_from, q_to) = (to3(seg.a), to3(seg.b));
                 let spec = placed_segment_spec(&seg, place, q_from, tol);
-                let Curve3::Line(line) = spec.carrier else {
+                let Curve3::Line(line) = *spec.carrier else {
                     panic!("a line places onto a line carrier");
                 };
                 let end = line.at(spec.param_end);
@@ -2793,7 +2797,7 @@ mod tests {
             let to3 = |p: Point2<f64>| place.transform_point(Point3::new(p.x, p.y, 0.0));
             let (q_from, q_to) = (to3(seg.a), to3(seg.b));
             let spec = placed_segment_spec(seg, place, q_from, tol);
-            let Curve3::Line(line) = spec.carrier else {
+            let Curve3::Line(line) = *spec.carrier else {
                 panic!("a line places onto a line carrier");
             };
             let scale = q_to.x.abs().max(q_to.y.abs()).max(q_to.z.abs());
@@ -2812,7 +2816,7 @@ mod tests {
             let to3 = |p: Point2<Interval>| place.transform_point(Point3::new(p.x, p.y, lit(0.0)));
             let (q_from, q_to) = (to3(seg.a), to3(seg.b));
             let spec = placed_segment_spec(seg, place, q_from, tol);
-            let Curve3::Line(line) = spec.carrier else {
+            let Curve3::Line(line) = *spec.carrier else {
                 panic!("a line places onto a line carrier");
             };
             let end = line.at(spec.param_end);
@@ -2847,7 +2851,7 @@ mod tests {
                             |q: Point2<S>| place.transform_point(Point3::new(q.x, q.y, lit(0.0)));
                         let (q_from, q_to) = (to3(seg.a), to3(seg.b));
                         let spec = placed_segment_spec(seg, place, q_from, tol);
-                        let Curve3::Line(line) = spec.carrier else {
+                        let Curve3::Line(line) = *spec.carrier else {
                             panic!("a line places onto a line carrier");
                         };
                         let end = line.at(spec.param_end);
@@ -2910,7 +2914,7 @@ mod tests {
                         let a = seg.a;
                         let q_from = place.transform_point(Point3::new(a.x, a.y, z));
                         let spec = placed_segment_spec(&seg, place, q_from, tol);
-                        let Curve3::Line(line) = spec.carrier else {
+                        let Curve3::Line(line) = *spec.carrier else {
                             panic!("a line places onto a line carrier");
                         };
                         let EdgeDescriptionSpec::Scaffold(mapped) = spec.description else {
@@ -2977,7 +2981,7 @@ mod tests {
             let q_from = Point3::new(seg.a.x, seg.a.y, 0.0);
             let spec = placed_segment_spec(seg, place, q_from, tol);
             let (Curve3::Line(line), EdgeDescriptionSpec::Scaffold(mapped)) =
-                (spec.carrier, spec.description)
+                (spec.carrier.curve().clone(), spec.description)
             else {
                 panic!("a placed line is a line carrier under a sketch segment");
             };
@@ -3011,7 +3015,7 @@ mod tests {
             let q_from = turned.transform_point(Point3::new(seg.a.x, seg.a.y, 0.0));
             let spec = placed_segment_spec(seg, turned, q_from, tol);
             let (Curve3::Line(line), EdgeDescriptionSpec::Scaffold(mapped)) =
-                (spec.carrier, spec.description)
+                (spec.carrier.curve().clone(), spec.description)
             else {
                 panic!("a placed line is a line carrier under a sketch segment");
             };
@@ -3030,7 +3034,7 @@ mod tests {
             let q_from = Point3::new(seg.a.x, seg.a.y, Interval::zero());
             let spec = placed_segment_spec(seg, place, q_from, tol);
             let (Curve3::Line(line), EdgeDescriptionSpec::Scaffold(mapped)) =
-                (spec.carrier, spec.description)
+                (spec.carrier.curve().clone(), spec.description)
             else {
                 panic!("a placed line is a line carrier under a sketch segment");
             };
@@ -3226,7 +3230,7 @@ mod tests {
         let to3 = |p: Point2<f64>| place.transform_point(Point3::new(p.x, p.y, 0.0));
         let (q_from, q_to) = (to3(a), to3(b));
         let spec = placed_segment_spec(&seg, place, q_from, tol);
-        let Curve3::Line(line) = spec.carrier else {
+        let Curve3::Line(line) = *spec.carrier else {
             panic!("a line places onto a line carrier");
         };
         assert_eq!(
