@@ -600,7 +600,7 @@ impl<T: Real> DraftError<T> {
                 f.cell(Face(*neighbour))?;
                 write!(
                     f,
-                    ", which is {}, in an edge that the draft cannot build: ",
+                    ", which is {}, in an edge it cannot build: ",
                     kind.adjective()
                 )?;
                 match why {
