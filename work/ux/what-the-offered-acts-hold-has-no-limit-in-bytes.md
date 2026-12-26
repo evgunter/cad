@@ -34,3 +34,13 @@ each.
 A limit that lets go of some offers' results makes those presses work them out
 again, which is what they did before PR 11044, and must take nothing from a
 state of the document or from a draft.
+
+## Read 2026-12-26 (nothing run)
+
+Still so, and stated as the store's contract: the module doc of
+`crates/editor-core/src/eval/kept.rs` says "Whoever runs trials bounds them:
+this store does not". A `Stay` holds a set of what its trials used (`tried`),
+and goes as a whole. `DocSession` keeps one such handle for all offers
+(`trying`), replaced in `let_go_of_trials` when another document's run first
+lands. So letting go of one offer's results, and not of all, needs a handle
+(`KeptResults::trying`) for each offer: the store already takes many.

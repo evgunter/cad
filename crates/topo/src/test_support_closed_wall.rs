@@ -441,7 +441,7 @@ fn iso_rim(
 }
 
 /// `wall` with its channels exchanged: closed in `v`, its normal inward.
-fn exchanged(wall: &NurbsSurface<f64>) -> NurbsSurface<f64> {
+pub(crate) fn exchanged(wall: &NurbsSurface<f64>) -> NurbsSurface<f64> {
     wall.transposed()
 }
 

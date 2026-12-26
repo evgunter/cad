@@ -37,8 +37,11 @@
 //! Whether a channel closes is asked only of a coordinate that is not in
 //! its domain.
 //!
-//! **Two more places take a coordinate back a whole number of lengths,
-//! and neither is this reading.** The composite
+//! **Three more places take a coordinate back a whole number of lengths.**
+//! The spline arm's walk reads a box of the state across a seam by its own
+//! cover (`curve_face::spline_face`), which is to be this one
+//! (`work/sectarms/the-spline-arms-cover-is-a-second-chart-cover.md`). The
+//! other two are not this reading. The composite
 //! (`geom_core::spline::compose::tensor`) counts the copies a span may
 //! meet so as to miss none, and moves the net's cells, not the coordinate.
 //! [`search_start`] is a number to start a search from, which decides

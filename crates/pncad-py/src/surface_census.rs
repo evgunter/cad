@@ -34,10 +34,11 @@
 //!
 //! `pncad.pyi`, as TEXT. The stub is a faithful stand-in for the
 //! compiled module because `tests/test_stubs.py` pins the two to each
-//! other name for name; reading it instead of importing `pncad` is
-//! what lets this census run on the default build path, with no
-//! `python` feature, no interpreter and nothing built — the same
-//! argument `tests/test_binding_census.py` makes for its own scan.
+//! other name for name and parameter for parameter; reading it
+//! instead of importing `pncad` is what lets this census run on the
+//! default build path, with no `python` feature, no interpreter and
+//! nothing built — the same argument `tests/test_binding_census.py`
+//! makes for its own scan.
 //!
 //! What it therefore does NOT check: that a spelling means what its
 //! kernel name means. `PathOpen.to` is claimed here to be the Python
@@ -387,16 +388,15 @@ enum Spelling {
 fn verb_spelling(verb: Verb) -> Spelling {
     use Spelling::Bound;
     match verb {
-        Verb::At => Bound(&["Open.at", "PathOpen.at", "PathAngle.at"]),
+        Verb::Start => Bound(&["start"]),
+        Verb::At => Bound(&["PathOpen.at", "PathAngle.at"]),
         Verb::Angle => Bound(&[
-            "Open.angle",
             "PathOpen.angle",
             "PathPoint.angle",
             "PathArcOnto.angle",
             "PathArcOntoStart.angle",
         ]),
         Verb::Toward => Bound(&[
-            "Open.toward",
             "PathOpen.toward",
             "PathPoint.toward",
             "PathArcOnto.toward",
@@ -411,6 +411,9 @@ fn verb_spelling(verb: Verb) -> Spelling {
             "PathDirectedPoint.line_to",
             "PathDirected.line_to",
         ]),
+        // A chain in the document's vocabulary writes it; the typed path's
+        // `line_to` takes a point or the start alone.
+        Verb::LineToCoordinate => Bound(&["Chain.line_to", "TraceTarget.at_x", "TraceTarget.at_y"]),
         Verb::ArcTo => Bound(&[
             "PathPoint.arc_to",
             "PathDirectedPoint.arc_to",
@@ -443,7 +446,7 @@ fn verb_spelling(verb: Verb) -> Spelling {
         Verb::FarEndTo => Bound(&["PathAngle.to"]),
         Verb::CloseTo => Bound(&["PathOpen.to"]),
         // The complete-loop forms are free functions, not lattice
-        // methods, on both surfaces.
+        // methods, on both surfaces, as `start` is.
         Verb::Circle => Bound(&["circle"]),
         Verb::CircleSplit => Bound(&["circle_split"]),
         Verb::Ellipse => Bound(&["ellipse"]),
