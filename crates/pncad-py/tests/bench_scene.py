@@ -70,6 +70,7 @@ from pncad import (
     SegTag,
     Selector,
     MateSense,
+    VarName,
     content_pin,
     evaluate,
     m,

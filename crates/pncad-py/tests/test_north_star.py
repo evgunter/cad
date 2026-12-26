@@ -3790,7 +3790,7 @@ class TestBench(unittest.TestCase):
         store = Workspace(scratch.name)
         refs = []
         for part in (bench_scene.post(), bench_scene.shelf(), bench_scene.crate()):
-            store.create(part)
+            store.create(part, missing="refuse")
             refs.append(DocRef(part.id, content_pin(part)))
         doc, _, turned = bench_scene.bench(store, *refs)
 
