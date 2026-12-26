@@ -81,7 +81,7 @@ fn encloses(tag: &str, got: &NurbsCurve3<Interval>, want: &NurbsCurve3<f64>, wid
         within("pole y", k, p.y, q.y);
         within("pole z", k, p.z, q.z);
     }
-    for (k, (w, f)) in got.weights().iter().zip(want.weights()).enumerate() {
+    for (k, (w, f)) in got.held_weights().iter().zip(want.weights()).enumerate() {
         within("weight", k, *w, *f);
     }
 }
@@ -299,7 +299,7 @@ fn a_split_at_a_full_knot_copies_a_rational_nets_poles() {
     let bits = |c: &NurbsCurve3<Interval>, on: core::ops::Range<usize>| -> Vec<u64> {
         let poles = c.control()[on.clone()].iter().flat_map(|p| [p.x, p.y, p.z]);
         poles
-            .chain(c.weights()[on].iter().copied())
+            .chain(c.held_weights()[on].iter().copied())
             .flat_map(|v| [v.lo().to_bits(), v.hi().to_bits()])
             .collect()
     };

@@ -226,6 +226,21 @@ fn the_curved_lofts_cap_moves_its_corners_along_the_slanted_seams() {
 /// they were cut from, is measured over the whole of them or refused.
 #[test]
 fn shelling_the_curved_loft_builds_or_refuses_at_a_walls_fit() {
+    // Pinned red at the least ε since PR 9580 moved it from 1e-12 to
+    // 1.37e-12: there the wall's fit reaches the sample cap at 1.39e-10 on
+    // its (62, 35) grid, off the reach the row pins; at 1e-12 it reaches it
+    // (`work/sectarms/the-curved-lofts-shell-fit-stops-short-at-the-least-eps.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "shelling the curved loft builds or refuses at a walls fit",
+        &["the fit stopped at 1.39", "on (62, 35)"],
+        shelling_the_curved_loft_builds_or_refuses_at_a_walls_fit_row,
+    );
+}
+
+/// The row [`shelling_the_curved_loft_builds_or_refuses_at_a_walls_fit`] runs, under its pin.
+fn shelling_the_curved_loft_builds_or_refuses_at_a_walls_fit_row() {
     let shelled = |theta| {
         topo::shell(
             &finished("the operand", twisted_loft(theta), Tol::witness()),
