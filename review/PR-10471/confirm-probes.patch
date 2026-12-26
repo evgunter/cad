@@ -1,0 +1,422 @@
+diff --git a/crates/geom-brep/Cargo.toml b/crates/geom-brep/Cargo.toml
+index 403b03636bd..f0bc33917e6 100644
+--- a/crates/geom-brep/Cargo.toml
++++ b/crates/geom-brep/Cargo.toml
+@@ -78,3 +78,7 @@ geom-brep = { path = ".", features = ["test-support", "read-pins-testing"] }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "r71g"
++path = "tests/r71g.rs"
+diff --git a/crates/geom-brep/tests/r71g.rs b/crates/geom-brep/tests/r71g.rs
+new file mode 100644
+index 00000000000..ba8ba9180c7
+--- /dev/null
++++ b/crates/geom-brep/tests/r71g.rs
+@@ -0,0 +1,92 @@
++//! Review probe, PR 10471: `coaxial_tangent`'s promise against exact distances in the meridian half-plane.
++#![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
++use geom::{Curve3, Frame, ConeSlope, Radius, RingTorus, Surface};
++use geom_brep::{ExtentBall, coaxial_tangent, coaxial_tangent_circle_by, coaxial_touch_sites};
++use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
++use std::collections::BTreeMap;
++struct Rng(u64);
++impl Rng {
++    fn u(&mut self) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; (self.0 >> 11) as f64 / (1u64 << 53) as f64 }
++    fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.u() }
++    fn log(&mut self, a: f64, b: f64) -> f64 { (a.ln() + self.u() * (b / a).ln()).exp() }
++    fn dir(&mut self) -> Vec3<f64> { loop { let v = Vec3::new(self.r(-1.0, 1.0), self.r(-1.0, 1.0), self.r(-1.0, 1.0)); if v.norm() > 0.1 && v.norm() < 1.0 { return v.normalize(); } } }
++}
++fn frame(at: Point3<f64>, axis: Vec3<f64>) -> Frame<f64> { let t = if axis.x.abs() < 0.9 { Vec3::unit_x() } else { Vec3::unit_y() }; Frame::of_motion(&RigidMotion::squared_about_stated(at, UnitVec3::squared(axis), t)) }
++/// Signed distance of a meridian point (x >= 0, z) off a cone nappe s about z with its apex at 0: distance to the ray.
++fn ray(x: f64, z: f64, s: f64, al: f64) -> f64 { let (sn, cs) = al.sin_cos(); let along = x * sn + s * z * cs; if along <= 0.0 { x.hypot(z) } else { (x * cs - s * z * sn).abs() } }
++fn al_of(s: &Surface<f64>) -> f64 { match s { Surface::Cone { slope, .. } => { let (sn, cs) = slope.sin_cos(); sn.atan2(cs) } _ => 0.0 } }
++#[test]
++fn r71_promise() {
++    let band = Band::linear(Tol::witness()).unwrap(); let e = band.zero(); let mut g = Rng(0xabcdef12345); let mut st: BTreeMap<String, usize> = BTreeMap::new(); let mut shown = 0;
++    let tl = |r: f64| Radius::fixture(r, Tol::witness());
++    for i in 0..60000usize {
++        let far = [0.0, 1.0, 1e3][i % 3]; let o = Point3::origin() + g.dir() * far; let ax = g.dir();
++        let miss = [0.0, 0.0, 0.5, 3.0, 30.0, 1e4][g.r(0.0, 6.0) as usize] * e * if g.u() < 0.5 { -1.0 } else { 1.0 };
++        let off = [0.0, 0.0, 0.0, 0.5, 3.0, 30.0][g.r(0.0, 6.0) as usize] * e;
++        let side = { let d = g.dir(); (d - ax * d.dot(ax)).normalize() * off };
++        let cone = |al: f64| Surface::Cone { frame: frame(o, ax), slope: ConeSlope::fixture_half_angle(al) };
++        let flip = if g.u() < 0.5 { -1.0 } else { 1.0 };
++        let torus = |big: f64, r: f64, z: f64| Surface::Torus { frame: frame(o + ax * z + side, ax * flip), ring: RingTorus::fixture(big, r, Tol::witness()) };
++        let ball = |r: f64, z: f64| Surface::Sphere { frame: frame(o + ax * z + side, ax), radius: tl(r) };
++        // (name, a, b, true gaps: every place the profiles meet, as |distance - contact|, sorted)
++        let (name, a, b, truth): (String, _, _, Vec<f64>) = match i % 4 {
++            0 => { let al = if g.u() < 0.2 { g.r(1.5, 1.5707) } else { g.r(0.002, 1.5) }; let c = g.log(1e-3, 10.0) * if g.u() < 0.5 { -1.0 } else { 1.0 }; let r = c.abs() * al.sin() + miss; if r < 1e-5 { continue; }
++                ("cone sphere".into(), cone(al), ball(r, c), [1.0, -1.0].iter().map(|&s| ray(0.0, c, s, al) - r).collect()) }
++            1 => { // torus tangent to nappe +; half the time aimed at the other as well
++                let al = g.r(0.02, 1.5); let (sn, cs) = al.sin_cos(); let r = g.log(0.01, 1.0); let both = g.u() < 0.4;
++                let (x, z) = if both { let d2 = if g.u() < 0.5 { 0.0 } else { g.r(-20.0, 20.0) * e }; let x = (r + miss) / cs; (x, d2 / sn) } else { let s = g.log(0.01, 5.0); let k = if g.u() < 0.5 { 1.0 } else { -1.0 }; (s * sn + k * (r + miss) * cs, s * cs - k * (r + miss) * sn) };
++                if x <= r * 1.001 { continue; }
++                ("cone torus".into(), cone(al), torus(x, r, z), [1.0, -1.0].iter().map(|&s| ray(x, z, s, al) - r).collect()) }
++            2 => { let (r1, r2) = (g.log(0.05, 1.0), g.log(0.05, 1.0)); let r2 = if g.u() < 0.2 { r1 } else { r2 }; let out = g.u() < 0.5; let d = if out { r1 + r2 } else { (r1 - r2).abs() } + miss; let th = g.r(0.0, 6.3); let big = g.r(1.1, 4.0) * 1.05; let (x, z) = (big + d.abs() * th.cos(), d.abs() * th.sin()); if x <= r2 * 1.001 || (!out && r1 == r2) { continue; }
++                (format!("torus torus {}", if out { "out" } else { "in" }), Surface::Torus { frame: frame(o, ax), ring: RingTorus::fixture(big, r1, Tol::witness()) }, torus(x, r2, z), vec![if out { d.abs() - r1 - r2 } else { (r1 - r2).abs() - d.abs() }]) }
++            _ => { let (big, r) = (g.r(0.6, 3.0), g.log(0.05, 0.5)); let out = g.u() < 0.5; let z = g.r(-2.0, 2.0); let d = big.hypot(z); let rb = if out { d - r } else { d + r } + miss; if rb < 0.01 { continue; }
++                (format!("sphere torus {}", if out { "out" } else { "in" }), ball(rb, 0.0), torus(big, r, z), vec![miss]) }
++        };
++        let extent = ExtentBall::unsourced(o, 10.0).lever();
++        let (p, q) = (coaxial_tangent(&a, &b, extent, band), coaxial_tangent(&b, &a, extent, band));
++        let cls = |r: &Result<Option<geom_brep::CoaxialTangent<f64>>, geom_brep::SectionError>| match r { Ok(Some(_)) => "circle".to_string(), Ok(None) => "none".into(), Err(x) => { let s = format!("{x:?}"); s.split(|c: char| !c.is_alphanumeric()).next().unwrap().to_string() } };
++        if cls(&p) != cls(&q) { *st.entry(format!("ORDER {name} {} / {}", cls(&p), cls(&q))).or_default() += 1; }
++        *st.entry(format!("{name:18} miss {:>7.1} off {:>4.1} -> {}", (miss / e).abs(), off / e, cls(&p))).or_default() += 1;
++        // Import's circle by a point: on both walls, and the promise's one wherever that is given; no function of the pipe joints answers too.
++        { let mid = match &p { Ok(Some(t)) => t.circle.eval(1.0), _ => match (&a, &b) { (Surface::Cone { .. }, Surface::Torus { frame, ring }) => { let q = frame.origin(); let rad = { let d = g.dir(); (d - ax * d.dot(ax)).normalize() }; q + rad * ring.major_radius() + ax * ring.minor_radius() * g.r(-1.0, 1.0) } _ => o + g.dir() } };
++          for (x, y) in [(&a, &b), (&b, &a)] { match coaxial_tangent_circle_by(x, y, mid, extent, band) { Ok(Some(c)) => { let mut w = 0.0f64; for k in 0..6 { let pt = c.eval(k as f64); for s in [&a, &b] { w = w.max((geom_brep::implicit_residual(s, pt) / geom_brep::implicit_gradient(s, pt).norm()).abs()); } } *st.entry(format!("BY {name} circle{}", if w > 1.6 * e + 3e-13 * (1.0 + far) { " OFFWALL" } else { "" })).or_default() += 1;
++                if let Ok(Some(t)) = &p { if t.circle.eval(0.3).distance(c.eval(0.3)) > 4.0 * e + 1e-12 * (1.0 + far) && t.circle.eval(0.3).distance(c.eval(-0.3)) > 4.0 * e + 1e-12 * (1.0 + far) { *st.entry(format!("BY {name} differs from the promise's")).or_default() += 1; } }
++                let joint = geom_brep::joint_section_circles(x, y).into_iter().filter(|c| !matches!(c.clone().shared(band), Ok(None))).count(); let shared = matches!(geom_brep::shared_section_circle(x, y, band), Ok(Some(_))); let line = geom_brep::shared_ruling(x, y, mid, ExtentBall::unsourced(mid, 3.0)).is_some_and(|r| matches!(r.shared(band), Ok(Some(_))));
++                *st.entry(format!("TWICE {name} joint circles held {joint} shared {shared} ruling {line}")).or_default() += 1; }
++                Ok(None) => { *st.entry(format!("BY {name} none{}", if matches!(p, Ok(Some(_))) { " though promised" } else { "" })).or_default() += 1; } Err(_) => { *st.entry(format!("BY {name} refuses{}", if matches!(p, Ok(Some(_))) { " though promised" } else { "" })).or_default() += 1; } } } }
++        // The glue door's guard: past the strip about every site the walls of an undecided pair stand clear.
++        if p.is_err() || q.is_err() { let sites = coaxial_touch_sites(&a, &b); if off < 11.0 * e && far < 2.0 {
++            let m2 = 20.0 * e; let strips: Vec<(Point3<f64>, f64, f64, f64)> = sites.iter().map(|s| { let rho = s.parting; (s.parallel.axis.origin, s.parallel.radius, 2.0 * (2.0 * rho * m2).sqrt() + m2, rho) }).collect();
++            let gap = |s: &Surface<f64>, pt: Point3<f64>| geom_brep::implicit_residual(s, pt) / geom_brep::implicit_gradient(s, pt).norm();
++            for _ in 0..200 { // points of the round wall in its meridian through a random azimuth
++                let rad = { let d = g.dir(); (d - ax * d.dot(ax)).normalize() }; let th = g.r(0.0, 6.283185307); let pt = match &b { Surface::Torus { frame, ring } => frame.origin() + rad * (ring.major_radius() + ring.minor_radius() * th.cos()) + ax * ring.minor_radius() * th.sin(), Surface::Sphere { frame, radius } => frame.origin() + (rad * th.cos() + ax * th.sin()) * radius.get(), _ => continue };
++                let past = strips.iter().all(|(c, r, s, _)| { let v = pt - *c; let h = v.dot(ax); let x = (v - ax * h).norm(); (x - r).hypot(h) > *s + 12.0 * e });
++                let d = match &a { Surface::Cone { .. } => { let v = pt - o; let h = v.dot(ax); let x = (v - ax * h).norm(); ray(x, h, 1.0, al_of(&a)).min(ray(x, h, -1.0, al_of(&a))) } _ => gap(&a, pt).abs() };
++                *st.entry(format!("GUARD {name} past {past} {}", if past && d < 10.0 * e { "NEAR THE OTHER WALL" } else { "" })).or_default() += 1; if past && d < 10.0 * e && shown < 60 { shown += 1; println!("GUARDFAIL {name} d {:.1}e gaps/eps {:?} strips {:?} al {}", d / e, truth.iter().map(|x| x / e).collect::<Vec<_>>(), strips.iter().map(|s| (s.1, s.2 / e, s.3)).collect::<Vec<_>>(), al_of(&a)); } } } }
++        if let Ok(Some(t)) = &p {
++            // The promise: one touch, and any other place the profiles come near is clear.
++            let near = truth.iter().filter(|g| g.abs() <= 1.05 * e).count(); let cross = truth.iter().filter(|g| **g < -1.05 * e).count(); let band_other = truth.iter().filter(|g| g.abs() > 1.05 * e && g.abs() < 9.0 * e).count();
++            if near != 1 || cross > 0 || band_other > 0 { *st.entry(format!("BROKEN {name} near {near} cross {cross} in-band {band_other}")).or_default() += 1; if shown < 12 { shown += 1; println!("BROKEN {name} gaps/eps {:?} {a:?} {b:?}", truth.iter().map(|x| x / e).collect::<Vec<_>>()); } }
++            let Curve3::Circle(c) = &t.circle else { panic!() };
++            for k in 0..6 { let pt = Curve3::Circle(*c).eval(k as f64); for s in [&a, &b] { let d = geom_brep::implicit_residual(s, pt) / geom_brep::implicit_gradient(s, pt).norm(); if d.abs() > 1.6 * e + 3e-13 * (1.0 + far) { *st.entry(format!("OFF {name}")).or_default() += 1; if shown < 40 && k == 0 { shown += 1; println!("OFFWALL {name} by {:.2} eps, miss {:.1} off {:.1} {:?} {:?}", d / e, miss / e, off / e, a.kind(), (match &a { Surface::Torus { ring, .. } => (ring.major_radius(), ring.minor_radius()), _ => (0.0, 0.0) }, match &b { Surface::Torus { ring, .. } => (ring.major_radius(), ring.minor_radius()), _ => (0.0, 0.0) }, truth.clone())); } } } }
++            // Parting: the gap at arc s along one profile is s^2/(2 rho).
++            if off == 0.0 && miss == 0.0 { let rho = t.parting; let want = match (&a, &b) { (Surface::Torus { ring: r1, .. }, Surface::Torus { ring: r2, .. }) => { let (x, y) = (r1.minor_radius(), r2.minor_radius()); if name.ends_with("out") { x * y / (x + y) } else { x * y / (x - y).abs() } } (Surface::Sphere { radius, .. }, Surface::Torus { ring, .. }) => { let (x, y) = (radius.get(), ring.minor_radius()); if name.ends_with("out") { x * y / (x + y) } else { x * y / (x - y).abs() } } (_, Surface::Sphere { radius, .. }) => radius.get(), (_, Surface::Torus { ring, .. }) => ring.minor_radius(), _ => panic!() }; if (rho / want - 1.0).abs() > 1e-6 { *st.entry(format!("PARTING {name}")).or_default() += 1; if shown < 12 { shown += 1; println!("PARTING {name} {rho} want {want}"); } } }
++        }
++    }
++    for (k, n) in &st { println!("{k} : {n}"); }
++}
++
++/// Why a cone and a torus touching exactly on a shared axis escalate, and how far off its walls a nested tori circle stands.
++#[test]
++fn r71_why() {
++    let band = Band::linear(Tol::witness()).unwrap(); let e = band.zero();
++    // Nested tubes 2^-k apart, each missing the touch by half eps.
++    for r1 in [0.5_f64, 0.01, 1e-4] { for gap in [0.1_f64, 0.01, 1e-3, 1e-4, 1e-5, 1e-6] { for miss in [0.0, 0.5, -0.5, 0.95] { let gap = gap * r1 * 2.0; let r2 = r1 - gap; let d = gap + miss * e;
++        let t = |x: f64, z: f64, r: f64| Surface::Torus { frame: Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()), ring: RingTorus::fixture(x, r, Tol::witness()) };
++        let (a, b) = (t(2.0, 0.0, r1), t(2.0 + d * 0.6, d * 0.8, r2));
++        for (o, a, b) in [("small first", &b, &a), ("large first", &a, &b)] { match coaxial_tangent(a, b, ExtentBall::unsourced(Point3::origin(), 10.0).lever(), band) {
++            Ok(Some(c)) => { let p = c.circle.eval(0.0); let off = |s: &Surface<f64>| match s { Surface::Torus { frame, ring } => { let q = p - frame.origin(); ((q.x.hypot(q.y) - ring.major_radius()).hypot(q.z) - ring.minor_radius()) / e } _ => 0.0 }; println!("NEST {o} of {r1}: tubes {gap:.0e} apart, miss {miss}e: circle off its walls by {:.1}e, {:.1}e; parting {:?}", off(a), off(b), c.parting) }
++            z => println!("NEST {o} of {r1}: tubes {gap:.0e} apart, miss {miss}e: {}", format!("{z:?}").chars().take(80).collect::<String>()),
++        } } } } }
++}
++
+diff --git a/crates/step-import/tests/a_turned_blend_beside_a_cone_or_another_blend_imports_as_built.rs b/crates/step-import/tests/a_turned_blend_beside_a_cone_or_another_blend_imports_as_built.rs
+index cd983dcf7fc..37412215df5 100644
+--- a/crates/step-import/tests/a_turned_blend_beside_a_cone_or_another_blend_imports_as_built.rs
++++ b/crates/step-import/tests/a_turned_blend_beside_a_cone_or_another_blend_imports_as_built.rs
+@@ -412,3 +412,28 @@ fn a_fillet_that_misses_its_taper_by_a_hair_refuses_typed() {
+         );
+     }
+ }
++
++
++/// Review probe, PR 10471: a part whose file misses its tangency by well under one band width.
++#[test]
++fn r71_hair_imports() {
++    let tol = Tol::witness(); let e = tol.eps();
++    use Run::{Arc, Line};
++    let try_all = |name: &str, runs: Vec<Run>, which: usize| {
++        let text = export("p", &turned("p", &runs, tol), tol);
++        let mut at = 0; for _ in 0..=which { at += text[at..].find("TOROIDAL_SURFACE(").unwrap() + 5; }
++        let end = at + text[at..].find(')').unwrap(); let radius = text[..end].rfind(',').unwrap() + 1;
++        let stated: f64 = text[radius..end].trim().parse().unwrap();
++        for w in [0.0, 0.05, 0.2, 0.5, -0.5, 0.9] {
++            let moved = format!("{}{:?}{}", &text[..radius], stated + w * e, &text[end..]);
++            let r = std::panic::catch_unwind(|| match import_step(&moved, &common::own_import_options(), tol) { Ok(StepImport::Solid { body, .. }) => format!("SOLID, tier 3 {}", topo::validate_geometric(&body, tol).is_ok()), Ok(_) => "not a solid".into(), Err(e) => format!("REFUSED {}", e.render().chars().take(330).collect::<String>()) });
++            println!("HAIR {name}, torus {which} r {stated:.4} moved {w}e: {}", r.unwrap_or("PANIC".into()));
++        }
++    };
++    for g in [0.2, 0.05, 0.02, 0.01, 0.002] { for which in [0, 1] {
++        let inner = (0.6 + g * FRAC_PI_4.cos(), 0.5 + g * FRAC_PI_4.sin()); let r2 = 0.4 - g;
++        try_all(&format!("arcs of 0.4 and {r2:.3}, one way"), vec![Line((0.0, 0.0)), Line((1.0, 0.0)), Arc((0.6, 0.5), 0.4, 0.0, FRAC_PI_4), Arc(inner, r2, FRAC_PI_4, FRAC_PI_2), Line((inner.0, inner.1 + r2)), Line((0.0, inner.1 + r2))], which);
++    } }
++    let (_, _, runs) = parts().into_iter().next().unwrap(); try_all("control: taper fillet", runs, 0);
++    let (_, _, runs) = parts().into_iter().nth(1).unwrap(); try_all("control: arcs against", runs, 0);
++}
+diff --git a/crates/sweep/Cargo.toml b/crates/sweep/Cargo.toml
+index 17cbfa93af4..efefcd69ea7 100644
+--- a/crates/sweep/Cargo.toml
++++ b/crates/sweep/Cargo.toml
+@@ -128,3 +128,7 @@ rayon = { workspace = true }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "r71"
++path = "tests/review_10471_kisses.rs"
+diff --git a/crates/sweep/tests/review_10471_kisses.rs b/crates/sweep/tests/review_10471_kisses.rs
+new file mode 100644
+index 00000000000..3d68c761043
+--- /dev/null
++++ b/crates/sweep/tests/review_10471_kisses.rs
+@@ -0,0 +1,261 @@
++//! Review probe, PR 10471: random coaxial kisses and near misses, every op and order,
++//! against volumes integrated from the meridian profiles. One line per op, to diff base with head.
++#![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
++use geom_core::{Affine3, Point2, Point3, Tol, Vec2, Vec3};
++use profile::test_support::bulge_loop;
++use profile::{Profile, SketchPlane};
++use std::f64::consts::{FRAC_PI_2, PI, TAU};
++use sweep::{Revolution, RevolveAxis, revolve};
++use topo::{Body, BooleanResult};
++
++fn tol() -> Tol { Tol::witness() }
++/// A meridian outline, counter-clockwise: (radius, height, bulge to the next point).
++type Out = Vec<(f64, f64, f64)>;
++struct Rng(u64);
++impl Rng {
++    fn u(&mut self) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; (self.0 >> 11) as f64 / (1u64 << 53) as f64 }
++    fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.u() }
++    fn i(&mut self, n: usize) -> usize { (self.u() * n as f64) as usize }
++}
++fn build(o: &Out, m: &Affine3<f64>) -> Result<topo::AtRestBody<f64>, String> {
++    let lp = bulge_loop(o.iter().map(|&(x, y, b)| (Point2::new(x, y), b)).collect());
++    let vp = Profile::new(SketchPlane::xy(), vec![lp]).validate(tol()).map_err(|e| format!("profile {e:?}"))?;
++    let body = revolve(&vp, RevolveAxis { origin: Point2::new(0.0, 0.0), dir: Vec2::new(0.0, 1.0) }, Revolution::Full, tol()).map_err(|e| format!("revolve {e:?}"))?.body.into_body();
++    let up = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), FRAC_PI_2);
++    let mv = |b: Body<f64>, m: &Affine3<f64>| topo::transform_rigid(&b, &geom_core::test_support::rigid(m, tol())).expect("rigid");
++    let b = mv(mv(body, &up), m);
++    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| sweep::test_support::finished("operand", b, tol()))).map_err(|_| "operand does not finish".into())
++}
++/// Radii at which the outline crosses height z, sorted.
++fn cuts(o: &Out, z: f64) -> Vec<f64> {
++    let mut v = vec![];
++    for i in 0..o.len() {
++        let ((x0, y0, b), (x1, y1, _)) = (o[i], o[(i + 1) % o.len()]);
++        if b == 0.0 { if (y0 <= z) != (y1 <= z) { v.push(x0 + (x1 - x0) * (z - y0) / (y1 - y0)); } continue; }
++        let (dx, dy) = (x1 - x0, y1 - y0); let k = (1.0 - b * b) / (4.0 * b);
++        let (cx, cy) = (0.5 * (x0 + x1) - k * dy, 0.5 * (y0 + y1) + k * dx);
++        let r = (x0 - cx).hypot(y0 - cy); let h = z - cy; if h.abs() >= r { continue; }
++        let w = (r * r - h * h).sqrt(); let sweep = 4.0 * b.atan(); let t0 = (y0 - cy).atan2(x0 - cx);
++        for x in [cx - w, cx + w] {
++            let mut d = (h.atan2(x - cx) - t0) * sweep.signum(); d = d.rem_euclid(TAU);
++            if d < sweep.abs() { v.push(x); }
++        }
++    }
++    v.sort_by(f64::total_cmp); v
++}
++fn breaks(o: &Out) -> Vec<f64> {
++    let mut v: Vec<f64> = o.iter().map(|p| p.1).collect();
++    for i in 0..o.len() { let ((x0, y0, b), (x1, y1, _)) = (o[i], o[(i + 1) % o.len()]); if b != 0.0 {
++        let (dx, dy) = (x1 - x0, y1 - y0); let k = (1.0 - b * b) / (4.0 * b);
++        let (cx, cy) = (0.5 * (x0 + x1) - k * dy, 0.5 * (y0 + y1) + k * dx); let r = (x0 - cx).hypot(y0 - cy); v.extend([cy - r, cy + r]); } }
++    v
++}
++fn integrate(bs: Vec<f64>, f: &dyn Fn(f64) -> f64) -> f64 {
++    let mut bs = bs; bs.sort_by(f64::total_cmp); let mut s = 0.0;
++    for w in bs.windows(2) { let (a, b) = (w[0], w[1]); if b - a < 1e-13 { continue; }
++        // tanh-sinh
++        let h = 0.03; for i in -130i32..=130 { let t = h * i as f64; let q = FRAC_PI_2 * t.sinh(); let x = q.tanh(); let wt = FRAC_PI_2 * t.cosh() / q.cosh().powi(2);
++            let z = 0.5 * (a + b) + 0.5 * (b - a) * x; if z <= a || z >= b { continue; } s += h * wt * 0.5 * (b - a) * f(z); } }
++    s
++}
++fn volumes(a: &Out, b: &Out, more: &[f64]) -> (f64, f64, f64) {
++    let area = |v: &[f64]| v.chunks(2).filter(|c| c.len() == 2).map(|c| PI * (c[1] * c[1] - c[0] * c[0])).sum::<f64>();
++    let common = |p: &[f64], q: &[f64]| { let mut s = 0.0; for c in p.chunks(2) { for d in q.chunks(2) { if c.len() == 2 && d.len() == 2 { let (lo, hi) = (c[0].max(d[0]), c[1].min(d[1])); if hi > lo { s += PI * (hi * hi - lo * lo); } } } } s };
++    let mut all = breaks(a); all.extend(breaks(b)); all.extend(more);
++    (integrate(breaks(a), &|z| area(&cuts(a, z))), integrate(breaks(b), &|z| area(&cuts(b, z))), integrate(all, &|z| common(&cuts(a, z), &cuts(b, z))))
++}
++fn ball(r: f64, z: f64) -> Out { vec![(0.0, z - r, 1.0), (0.0, z + r, 0.0)] }
++/// The ball kept above (or below) the plane z = at.
++fn ball_part(r: f64, z: f64, at: f64, above: bool) -> Out {
++    let h = at - z; let w = (r * r - h * h).sqrt(); let t = h.atan2(w);
++    if above { vec![(0.0, at, 0.0), (w, at, ((FRAC_PI_2 - t) / 4.0).tan()), (0.0, z + r, 0.0)] }
++    else { vec![(0.0, z - r, ((t + FRAC_PI_2) / 4.0).tan()), (w, at, 0.0), (0.0, at, 0.0)] }
++}
++fn ring(big: f64, r: f64, z: f64) -> Out { vec![(big - r, z, 1.0), (big + r, z, 1.0)] }
++/// Inside a cone, apex 0, between heights lo and hi.
++fn plug(t: f64, lo: f64, hi: f64) -> Out { let mut v = vec![(0.0, lo, 0.0)]; if lo > 0.0 { v.push((lo * t, lo, 0.0)); } v.push((hi * t, hi, 0.0)); v.push((0.0, hi, 0.0)); v }
++/// A block about a conical hole between lo and hi.
++fn sink(t: f64, lo: f64, hi: f64) -> Out {
++    let w = hi * t + 1.0; let mut v = vec![];
++    if lo > 0.0 { v.push((lo * t, lo, 0.0)); } else { v.push((0.0, 0.0, 0.0)); v.push((0.0, -0.7, 0.0)); v.push((w, -0.7, 0.0)); v.push((w, hi, 0.0)); v.push((hi * t, hi, 0.0)); return v; }
++    v.push((w, lo, 0.0)); v.push((w, hi, 0.0)); v.push((hi * t, hi, 0.0)); v
++}
++fn pose(g: &mut Rng, turned: usize) -> Affine3<f64> {
++    if turned == 0 { return Affine3::translation(Vec3::new(0.0, 0.0, 0.0)); }
++    let ax = Vec3::new(g.r(-1.0, 1.0), g.r(-1.0, 1.0), g.r(0.1, 1.0)).normalize();
++    let far = if turned == 2 { 1000.0 } else { 1.0 };
++    Affine3::rotation_about_axis(Point3::new(far * g.r(-1.0, 1.0), far, 0.3), ax, g.r(0.1, 3.0))
++}
++fn case(kind: usize, g: &mut Rng) -> (String, Out, Out, Vec<f64>) {
++    let e = tol().eps();
++    let miss = [0.0, 0.0, 0.0, 0.0, 0.3, 3.0, 1e3][g.i(7)] * e * if g.u() < 0.5 { 1.0 } else { -1.0 };
++    let tag = |n: &str| format!("{n} miss {:.1}e", miss / e);
++    match kind {
++        // A ball against a cone; its circle at height zc.
++        0 | 1 => {
++            let al = g.r(0.08, 1.4); let t = al.tan(); let c = g.r(0.5, 2.0); let r = c * al.sin() + miss; let zc = c * al.cos().powi(2);
++            let span = g.i(6);
++            let (lo, hi) = match span { 0 => (0.0, zc + g.r(0.1, 1.5)), 1 => (zc * g.r(0.1, 0.9), zc + g.r(0.1, 1.5)), 2 => (0.0, zc), 3 => (zc, zc + g.r(0.1, 1.0)), 4 => (zc * 0.2, zc), _ => (zc * g.r(1.05, 1.5), zc * 2.0) };
++            let whole = g.i(4);
++            let b = match whole { 0 | 1 => ball(r, c), 2 => ball_part(r, c, zc, true), _ => ball_part(r, c, zc, false) };
++            (tag(&format!("{} span{span} ball{whole} half-angle {al:.2}", if kind == 0 { "ball/plug" } else { "ball/sink" })), b, if kind == 0 { plug(t, lo, hi) } else { sink(t, lo, hi) }, vec![zc])
++        }
++        // Two rings, outside or nested.
++        2 | 3 => {
++            let r1 = g.r(0.1, 0.5); let equal = g.i(3) == 0; let th = g.r(0.0, TAU); let big = g.r(1.4, 3.0);
++            if kind == 2 { let r2 = if equal { r1 } else { g.r(0.1, 0.5) }; let d = r1 + r2 + miss;
++                (tag(&format!("ring/ring out{}", if equal { " equal" } else { "" })), ring(big, r1, 0.0), ring(big + d * th.cos(), r2, d * th.sin()), vec![r1 * th.sin()]) }
++            else { let r2 = r1 * g.r(0.1, 0.95); let d = r1 - r2 + miss; (tag("ring in ring"), ring(big + d * th.cos(), r2, d * th.sin()), ring(big, r1, 0.0), vec![r1 * th.sin()]) }
++        }
++        // A ball resting on a ring, or a ring in a ball.
++        4 => { let (big, r) = (g.r(0.6, 2.0), g.r(0.1, 0.5)); let rb = if g.i(3) == 0 { r } else { g.r(0.2, 2.5) }; let d = r + rb + miss; if d <= big { let z = 0.0; let rb = big - r + miss; return (tag("ball in a ring"), ball(rb, z), ring(big, r, 0.0), vec![0.0]); }
++            let z = (d * d - big * big).sqrt(); (tag("ball on ring"), ball(rb, z), ring(big, r, 0.0), vec![z * r / d]) }
++        5 => { let (big, r, z) = (g.r(0.6, 2.0), g.r(0.1, 0.5), g.r(-1.0, 1.0)); let rb = big.hypot(z) + r + miss; (tag("ring in ball"), ring(big, r, z), ball(rb, 0.0), vec![z * rb / (rb - r)]) }
++        // A ring against a cone, outside the plug or inside the sink's hole or in the plug.
++        6 => { let al = g.r(0.1, 1.2); let (s, r) = (g.r(1.0, 2.5), g.r(0.05, 0.3)); let side = if g.u() < 0.5 { 1.0 } else { -1.0 }; let (sn, cs) = al.sin_cos();
++            let (x, z) = (s * sn + side * (r + miss) * cs, s * cs - side * (r + miss) * sn); let hi = s * cs + g.r(0.4, 1.0);
++            if x <= r * 1.05 { return case(0, g); }
++            let o = if g.u() < 0.5 { plug(al.tan(), 0.0, hi) } else { sink(al.tan(), 0.0, hi) }; (tag(&format!("ring/cone side {side}")), ring(x, r, z), o, vec![s * cs]) }
++        // Faces that stop well short of the circle their carriers all but touch on.
++        8 => { let k = [0.0, 0.5, 3.0, 9.0, 11.0, 1e3][g.i(6)] * e * if g.u() < 0.5 { 1.0 } else { -1.0 }; let tag = |n: &str| format!("{n} carriers miss {:.1}e", k / e);
++            match g.i(4) {
++                0 => { let al = g.r(0.3, 1.2); let c = g.r(0.8, 2.0); let r = c * al.sin() + k; let zc = c * al.cos().powi(2); (tag("clear: lower ball by upper plug"), ball_part(r, c, zc * 0.9, false), plug(al.tan(), zc * 1.2, zc * 1.2 + 0.5), vec![]) }
++                1 => { let al = g.r(0.3, 1.2); let c = g.r(0.8, 2.0); let r = c * al.sin() + k; let zc = c * al.cos().powi(2); (tag("clear: ball by upper sink"), ball(r, c), sink(al.tan(), zc * 1.3, zc * 1.3 + 0.5), vec![]) }
++                2 => { let (r1, r2) = (0.4, g.r(0.2, 0.5)); let d = r1 + r2 + k; let th = g.r(0.3, 1.2); let (x, z) = (2.0 + d * th.cos(), d * th.sin()); let zc = r1 * th.sin(); let (lo, hi) = (zc - 0.1, zc + 0.1); let w = |r: f64, h: f64| (r * r - h * h).sqrt(); let _ = w;
++                    // lower half of the lower ring; upper half of the upper one
++                    let _ = (lo, hi); (tag("clear: lower half ring by upper half ring"), vec![(1.6, 0.0, 1.0), (2.4, 0.0, 0.0)], vec![(x + r2, z, 1.0), (x - r2, z, 0.0)], vec![]) }
++                _ => { let (big, r) = (1.5, g.r(0.2, 0.4)); let rb = g.r(0.5, 1.5); let d = r + rb + k; if d <= big { return case(8, g); } let z = (d * d - big * big).sqrt(); (tag("clear: half ring by ball"), vec![(big - r, 0.0, 1.0), (big + r, 0.0, 0.0)], ball(rb, z), vec![]) }
++            } }
++        // A nested ring's part that ends on the circle, or runs past it, tubes near one size.
++        9 => { let r1 = 0.5; let r2 = r1 - [0.2, 0.05, 0.02, 0.005][g.i(4)]; let k = [0.0, 0.3, 0.5, 0.9][g.i(4)] * e * if g.u() < 0.5 { 1.0 } else { -1.0 }; let d = r1 - r2 + k; let th = g.r(0.2, 1.3); let (x, z) = (2.0 + d * th.cos(), d * th.sin()); let zc = r1 * th.sin(); let ends = g.u() < 0.6;
++            let part = |cx: f64, cz: f64, r: f64, at: f64| { let h = at - cz; let w = (r * r - h * h).sqrt(); let t = h.atan2(w); vec![(cx - w, at, ((PI + 2.0 * t) / 4.0).tan()), (cx + w, at, 0.0)] };
++            let at = if ends { zc } else { zc - 0.15 };
++            (format!("ring part in ring, tubes {:.3} apart, miss {:.1}e {}", r1 - r2, k / e, if ends { "ends on circle" } else { "short of it" }), if g.u() < 0.5 { part(x, z, r2, at) } else { ring(x, r2, z) }, part(2.0, 0.0, r1, at), vec![zc]) }
++        // A nearly flat countersink.
++        10 => { let al = FRAC_PI_2 - [1e-1, 1e-2, 3e-3, 1e-3, 3e-4][g.i(5)]; let c = [1.0, 0.1, 0.01][g.i(3)]; let r = c * al.sin(); let hi = c * al.cos() * 3.0; (format!("ball r {c} in a sink {:.0e} from flat", FRAC_PI_2 - al), ball(r, c), sink(al.tan(), 0.0, hi), vec![c * al.cos().powi(2)]) }
++        // Clear of each other and nearly coaxial: handled by the caller's shift.
++        _ => { let al = g.r(0.3, 1.0); let c = g.r(1.0, 2.0); let r = c * al.sin() * g.r(0.2, 0.8);
++            match g.i(4) { 0 => ("clear ball in sink".into(), ball(r, c), sink(al.tan(), 0.0, c + 1.0), vec![]), 1 => ("clear ball in plug".into(), ball(r, c), plug(al.tan(), 0.0, c + 1.0), vec![]),
++                2 => ("clear ring in ring".into(), ring(2.0, 0.1, 0.05), ring(2.0, 0.5, 0.0), vec![]), _ => ("clear ring by ring".into(), ring(2.0, 0.3, 0.0), ring(1.6, 0.3, 0.5), vec![]) } }
++    }
++}
++#[test]
++fn r71_kisses() {
++    std::panic::set_hook(Box::new(|_| {}));
++    let n: usize = std::env::var("R71_N").ok().and_then(|s| s.parse().ok()).unwrap_or(40);
++    for kind in 0..11 { for i in 0..n {
++        let mut g = Rng(0x1234_5678_9abc_def1 ^ ((kind as u64 + 1) * 1_000_003 * (i as u64 + 7)).wrapping_mul(0x9e37_79b9_7f4a_7c15)); for _ in 0..5 { g.u(); }
++        let turned = g.i(3); let m = pose(&mut g, turned); let (name, a, b, more) = case(kind, &mut g);
++        let off = if kind == 7 || (kind == 8 && std::env::var("R71_OFF").is_ok()) { [0.0, 0.3, 3.0, 1e3][g.i(4)] * tol().eps() } else { 0.0 };
++        let ma = m * Affine3::translation(Vec3::new(off, 0.0, 0.0));
++        let label = format!("{kind}.{i} t{turned} {name} off {:.1}e", off / tol().eps());
++        let (x, y) = match (build(&a, &ma), build(&b, &m)) { (Ok(x), Ok(y)) => (x, y), (x, y) => { println!("SKIP {label}: {:?} {:?}", x.err(), y.err()); continue; } };
++        let (va, vb, vab) = volumes(&a, &b, &more);
++        let size = va.max(vb);
++        for (op, f, p, q, want) in [("AuB", topo::union as fn(&topo::AtRestBody<f64>, &topo::AtRestBody<f64>, Tol) -> _, &x, &y, va + vb - vab), ("BuA", topo::union, &y, &x, va + vb - vab), ("AnB", topo::intersect, &x, &y, vab), ("BnA", topo::intersect, &y, &x, vab), ("A-B", topo::subtract, &x, &y, va - vab), ("B-A", topo::subtract, &y, &x, vb - vab)] {
++            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match f(p, q, tol()) {
++                Ok(BooleanResult::Empty) => (Some(0.0), "empty".to_string()),
++                Ok(BooleanResult::Body(r)) => { let c = r.contacts().len(); let v = topo::test_support::pinned_volume("r", &r.body, tol()).volume; let t3 = topo::validate_geometric(&r.body, tol()); (Some(v), format!("{:?} contacts {c} faces {} {}", r.kind, r.body.faces().count(), if t3.is_ok() { "t3" } else { "T3FAIL" })) }
++                Err(e) => { let s = format!("{e:?}"); (None, s.split(|c: char| c == ' ' || c == '{' || c == '(').next().unwrap().to_string()) }
++            }));
++            // Each op may move its boundary by a few eps over its area.
++            let slop = 1e-9 * size + 60.0 * tol().eps() * 40.0;
++            match r { Err(p) => println!("PANIC {label} | {op} | {}", p.downcast_ref::<String>().cloned().unwrap_or_default().chars().take(160).collect::<String>().replace('\n', " ")),
++                Ok((None, e)) => println!("REFUSE {label} | {op} | {e}"),
++                Ok((Some(v), s)) => println!("{} {label} | {op} | {s} | {:.1e}", if (v - want).abs() > slop { "WRONG" } else if s.contains("T3FAIL") { "T3FAIL" } else { "BUILT" }, v - want) }
++        }
++    } }
++}
++
++/// A countersink cut by a slanted plane that comes within a run `d` of the contact circle on one
++/// side, or crosses it: the ball still only touches, so every op has its closed form.
++#[test]
++fn r71_slanted() {
++    std::panic::set_hook(Box::new(|_| {}));
++    let e = tol().eps(); let m = Affine3::translation(Vec3::new(0.0, 0.0, 0.0));
++    for al in [0.5_f64, 1.0] { for tilt in [0.1_f64, 0.4] { for d in [0.3, 0.05, 1e-2, 1e-3, (20.0 * e).sqrt(), (2.0 * e).sqrt() * 0.5, 3.0 * e, 0.0, -1e-2, -0.1] {
++        let label = format!("sink {al} cut at slant {tilt}, {d:.1e} from the circle");
++        let c = 1.0; let r = c * al.sin(); let s = c * al.cos();
++        let block = build(&sink(al.tan(), 0.0, 2.0), &m).unwrap(); let b = build(&ball(r, c), &m).unwrap();
++        // The plane passes the ruling at azimuth 0, slant s + d, and climbs away from it.
++        let p = Point3::new((s + d) * al.sin(), 0.0, (s + d) * al.cos());
++        let half = topo::test_support::brick::<f64>((-12.0, 12.0), (-12.0, 12.0), (0.0, 12.0), tol());
++        let to = Affine3::translation(p - Point3::origin()) * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), tilt);
++        let half = sweep::test_support::finished("half", topo::transform_rigid(&half, &geom_core::test_support::rigid(&to, tol())).unwrap(), tol());
++        let cutb = match topo::subtract(&block, &half, tol()) { Ok(BooleanResult::Body(r)) => sweep::test_support::finished("cut", r.body.into_body(), tol()), other => { println!("SKIP {label}: {}", format!("{other:?}").chars().take(90).collect::<String>()); continue; } };
++        let vol = |x: &topo::AtRestBody<f64>| topo::test_support::pinned_volume("v", x, tol()).volume; let (va, vb) = (vol(&b), vol(&cutb));
++        for (op, f, p, q, want) in [("AuB", topo::union as fn(&topo::AtRestBody<f64>, &topo::AtRestBody<f64>, Tol) -> _, &b, &cutb, va + vb), ("BuA", topo::union, &cutb, &b, va + vb), ("AnB", topo::intersect, &b, &cutb, 0.0), ("A-B", topo::subtract, &b, &cutb, va), ("B-A", topo::subtract, &cutb, &b, vb)] {
++            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match f(p, q, tol()) { Ok(BooleanResult::Empty) => format!("empty {:.1e}", want), Ok(BooleanResult::Body(r)) => format!("body contacts {} {:.1e} {}", r.contacts().len(), topo::test_support::pinned_volume("r", &r.body, tol()).volume - want, topo::validate_geometric(&r.body, tol()).is_ok()), Err(e) => format!("REFUSE {}", format!("{e:?}").split(|c: char| c == ' ' || c == '{' || c == '(').next().unwrap()) }));
++            println!("SLANT {label} | {op} | {}", r.unwrap_or("PANIC".into()));
++        }
++    } } }
++}
++/// One line per op: what it answers, against the closed form.
++fn report(label: &str, x: &topo::AtRestBody<f64>, y: &topo::AtRestBody<f64>, (va, vb, vab): (f64, f64, f64), slop: f64) {
++    for (op, f, p, q, want) in [("AuB", topo::union as fn(&topo::AtRestBody<f64>, &topo::AtRestBody<f64>, Tol) -> _, x, y, va + vb - vab), ("BuA", topo::union, y, x, va + vb - vab), ("AnB", topo::intersect, x, y, vab), ("BnA", topo::intersect, y, x, vab), ("A-B", topo::subtract, x, y, va - vab), ("B-A", topo::subtract, y, x, vb - vab)] {
++        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match f(p, q, tol()) {
++            Ok(BooleanResult::Empty) => (Some(0.0), "empty".to_string()),
++            Ok(BooleanResult::Body(r)) => { let c = r.contacts().len(); let v = topo::test_support::pinned_volume("r", &r.body, tol()).volume; let t3 = topo::validate_geometric(&r.body, tol()); (Some(v), format!("{:?} contacts {c} faces {} {}", r.kind, r.body.faces().count(), if t3.is_ok() { "t3" } else { "T3FAIL" })) }
++            Err(e) => { let s = format!("{e:?}"); (None, s.split(|c: char| c == ' ' || c == '{' || c == '(').next().unwrap().to_string()) } }));
++        match r { Err(_) => println!("PANIC {label} | {op}"), Ok((None, e)) => println!("REFUSE {label} | {op} | {e}"),
++            Ok((Some(v), s)) => println!("{} {label} | {op} | {s} | {:.1e}", if (v - want).abs() > slop { "WRONG" } else if s.contains("T3FAIL") { "T3FAIL" } else { "BUILT" }, v - want) }
++    }
++}
++/// A flat-ended slab (disc or washer) against a ring or a cone, its flat end square to the axis or turned off it by
++/// less and more than the band, at, near, inside and clear of the torus's top.
++#[test]
++fn r71_planes() {
++    std::panic::set_hook(Box::new(|_| {}));
++    let e = tol().eps(); let n: usize = std::env::var("R71_N").ok().and_then(|s| s.parse().ok()).unwrap_or(150);
++    for kind in 0..5usize { if std::env::var("KIND").is_ok_and(|k| k != kind.to_string()) { continue; } for i in 0..n {
++        let mut g = Rng(0x7777_5678_9abc_def1 ^ ((kind as u64 + 1) * 1_000_033 * (i as u64 + 7)).wrapping_mul(0x9e37_79b9_7f4a_7c15)); for _ in 0..5 { g.u(); }
++        let turned = g.i(2); let m = pose(&mut g, turned);
++        let miss = [0.0, 0.0, 0.5, 3.0, 9.0, 11.0, 1e3][g.i(7)] * e * if g.u() < 0.5 { 1.0 } else { -1.0 };
++        let tilt = [0.0, 0.0, 0.3, 1.0, 3.0, 9.0, 30.0, 300.0][g.i(8)] * e; let off = [0.0, 0.0, 0.5, 3.0, 100.0][g.i(5)] * e;
++        let (big, r) = (g.r(1.2, 2.5), g.r(0.2, 0.6));
++        let washer = |x0: f64, x1: f64, z0: f64, z1: f64| -> Out { if x0 <= 0.0 { vec![(0.0, z0, 0.0), (x1, z0, 0.0), (x1, z1, 0.0), (0.0, z1, 0.0)] } else { vec![(x0, z0, 0.0), (x1, z0, 0.0), (x1, z1, 0.0), (x0, z1, 0.0)] } };
++        let span = g.i(6); let hole = big - r; let far = big + r;
++        let (x0, x1) = match span { 0 => (0.0, hole * g.r(0.2, 0.9)), 1 => (0.0, big + r * g.r(-0.8, -0.2)), 2 => (0.0, big), 3 => (0.0, far * 1.3), 4 => (big + r * g.r(0.1, 0.8), far * 1.4), _ => (big - r * 0.5, big + r * 0.7) };
++        let (name, a, b, more): (String, Out, Out, Vec<f64>) = match kind {
++            // resting on the top, or let into it
++            0 => (format!("slab on a ring, span{span}"), washer(x0, x1, r + miss, r + miss + 0.7), ring(big, r, 0.0), vec![]),
++            1 => (format!("slab reaching up to the top from below, span{span}"), washer(x0, x1, -r - 0.4, r + miss), ring(big, r, 0.0), vec![]),
++            // well inside the tube's heights
++            2 => { let h = r * g.r(-0.9, 0.9); (format!("slab through the ring, span{span}"), washer(x0, x1, h, h + 2.0 * r), ring(big, r, 0.0), vec![h, h + 2.0 * r]) }
++            // on half a ring, cut flat at its waist
++            3 => (format!("slab on half a ring, span{span}"), washer(x0, x1, r + miss, r + miss + 0.7), vec![(big - r, 0.0, 0.0), (big + r, 0.0, 1.0)], vec![]),
++            // a cone: its rim, its apex, or across it
++            _ => { let t = g.r(0.3, 1.5); let hi = g.r(0.8, 1.6); let at = [0.0, hi, hi * 0.4][g.i(3)]; let w = hi * t * [0.5, 1.0, 1.4][g.i(3)]; let up = g.u() < 0.5; (format!("slab by a cone at {at:.1} of {hi:.1} up {up}"), if up { washer(0.0, w, at + miss, at + miss + 2.0) } else { washer(0.0, w, at + miss - 2.0, at + miss) }, plug(t, 0.0, hi), vec![at]) }
++        };
++        let label = format!("{kind}.{i} t{turned} {name} miss {:.1}e tilt {:.1}e off {:.1}e", miss / e, tilt / e, off / e);
++        // turned about a line across the axis at the flat's height
++        let ma = m * Affine3::translation(Vec3::new(off, 0.0, r)) * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), tilt) * Affine3::translation(Vec3::new(0.0, 0.0, -r));
++        let (x, y) = match (build(&a, &ma), build(&b, &m)) { (Ok(x), Ok(y)) => (x, y), (x, y) => { println!("SKIP {label}: {:?} {:?}", x.err(), y.err()); continue; } };
++        let mut more = more; for w in [x0, x1] { let k = r * r - (w - big).powi(2); if k > 0.0 { more.extend([k.sqrt(), -k.sqrt()]); } } let v = volumes(&a, &b, &more); report(&label, &x, &y, v, 1e-9 * v.0.max(v.1) + (60.0 * e + tilt.abs() * 2.0 + off) * 60.0);
++    } }
++}
++/// Nested rings near one size, thin tubes, cut and whole: whole pairs and parts that end on the circle or beside it.
++#[test]
++fn r71_nested() {
++    std::panic::set_hook(Box::new(|_| {})); let e = tol().eps(); let n: usize = std::env::var("R71_N").ok().and_then(|s| s.parse().ok()).unwrap_or(100);
++    for i in 0..n { let mut g = Rng(0x99aa_5678_9abc_def1 ^ (1_000_033 * (i as u64 + 7)).wrapping_mul(0x9e37_79b9_7f4a_7c15)); for _ in 0..5 { g.u(); }
++        let turned = g.i(2); let m = pose(&mut g, turned); let r1 = [0.5, 0.05, 0.005][g.i(3)]; let gap = r1 * [0.5, 0.1, 1e-2, 1e-3, 1e-4][g.i(5)]; let r2 = r1 - gap;
++        let k = [0.0, 0.0, 0.5, 0.9, 3.0, 9.0, 30.0][g.i(7)] * e * if g.u() < 0.5 { 1.0 } else { -1.0 }; let d = gap + k; let th = g.r(0.0, TAU); let big = 2.0; let (x, z) = (big + d * th.cos(), d * th.sin());
++        let part = |cx: f64, cz: f64, r: f64, at: f64| -> Out { let h = at - cz; let w = (r * r - h * h).max(0.0).sqrt(); let t = h.atan2(w); vec![(cx - w, at, ((PI + 2.0 * t) / 4.0).tan()), (cx + w, at, 0.0)] };
++        let zc = r1 * th.sin(); let cut = g.i(4); let at = match cut { 1 => zc, 2 => zc - 0.3 * r1, _ => zc + 0.2 * r1 }; let ok = cut > 0 && at.abs() < 0.9 * r1 && (at - z).abs() < 0.9 * r2;
++        let outer = if ok { part(big, 0.0, r1, at) } else { ring(big, r1, 0.0) }; let inner = if ok && g.u() < 0.5 { part(x, z, r2, at) } else { ring(x, r2, z) };
++        let label = format!("nest.{i} t{turned} tubes {r1} and {gap:.0e} less, miss {:.1}e, cut {}", k / e, if ok { cut } else { 0 });
++        let (p, q) = match (build(&inner, &m), build(&outer, &m)) { (Ok(x), Ok(y)) => (x, y), (x, y) => { println!("SKIP {label}: {:?} {:?}", x.err(), y.err()); continue; } };
++        let v = volumes(&inner, &outer, &[zc, at]); report(&label, &p, &q, v, 1e-9 * v.0.max(v.1) + 2400.0 * e * r1); }
++}
++/// The cone on a sphere of INTENT's stage 6, and others, against sphere + cone - cap.
++#[test]
++fn r71_cap() {
++    for (rad, c) in [(1.25_f64, 1.5625_f64), (1.0, 2.0), (1.0, 1.3), (0.5, 3.0), (1.2, 2.0)] {
++        // apex at height c over the sphere's centre; circle at height h = r²/c, radius w
++        let h = rad * rad / c; let w = (rad * rad - h * h).sqrt(); let cap = PI * (rad - h).powi(2) * (2.0 * rad + h) / 3.0; let cone = PI * w * w * (c - h) / 3.0; let want = 4.0 / 3.0 * PI * rad.powi(3) + cone - cap;
++        let m = Affine3::translation(Vec3::new(0.0, 0.0, 0.0));
++        let (a, b) = (build(&ball(rad, 0.0), &m).unwrap(), build(&vec![(0.0, h, 0.0), (w, h, 0.0), (0.0, c, 0.0)], &m).unwrap());
++        for (n, r) in [("AuB", topo::union(&a, &b, tol())), ("BuA", topo::union(&b, &a, tol()))] { match r { Ok(BooleanResult::Body(r)) => println!("CAP r {rad} apex {c} {n} want {want:.15} got {:.15} faces {} edges {} vertices {} contacts {}", topo::test_support::pinned_volume("r", &r.body, tol()).volume, r.body.faces().count(), r.body.edges().count(), r.body.vertices().count(), r.contacts().len()), o => println!("CAP r {rad} apex {c} {n} {}", format!("{o:?}").chars().take(90).collect::<String>()) } }
++    }
++}

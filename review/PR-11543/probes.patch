@@ -1,0 +1,149 @@
+diff --git a/crates/step-import/src/build.rs b/crates/step-import/src/build.rs
+index 0af1cc38032..a4e5182f9b6 100644
+--- a/crates/step-import/src/build.rs
++++ b/crates/step-import/src/build.rs
+@@ -4859,6 +4859,50 @@ mod tests {
+         }
+     }
+ 
++
++    // ---- review probes, PR 11543 ----
++    /// What the iso rung answers for a printed edge between two walls given by the rows of their nets.
++    #[allow(clippy::all, clippy::pedantic, clippy::print_stdout)]
++    fn r1543(name: &str, sides: [(&[Point3<f64>], &[f64]); 2], ups: [Vec3<f64>; 2], printed: (Curve3<f64>, f64, f64), row: [usize; 2]) {
++        let tol = Tol::witness(); let file = FileBand::new(1e-9, tol).unwrap();
++        let kn = |d: usize| KnotVector::clamped([0.0, 1.0].map(|t| vec![t; d + 1]).concat(), d).unwrap();
++        // `row` 0: ruled from the side; 1: the side is the far row; 2: the side is a column
++        let wall = |(s, w): (&[Point3<f64>], &[f64]), up: Vec3<f64>, row: usize| { let n = s.len();
++            if row == 2 { let c: Vec<_> = s.iter().copied().chain(s.iter().map(|&p| p + up)).collect(); let w: Vec<_> = w.iter().chain(w).copied().collect(); geom::NurbsSurface::new(kn(1), kn(n - 1), c, w).unwrap() }
++            else { let c: Vec<_> = s.iter().flat_map(|&p| if row == 0 { [p, p + up] } else { [p + up, p] }).collect(); let w: Vec<_> = w.iter().flat_map(|&x| [x, x]).collect(); geom::NurbsSurface::new(kn(n - 1), kn(1), c, w).unwrap() } };
++        let nets = [wall(sides[0], ups[0], row[0]), wall(sides[1], ups[1], row[1])]; let [f, g] = nets.clone().map(|n| Surface::Nurbs(std::sync::Arc::new(n)));
++        let (carrier, t0, t1) = printed; let ends = (carrier.eval(t0), carrier.eval(t1)); let spec = EdgeSpec { start: 1, end: 2, carrier: carrier.clone(), t0, t1, reversed: false, curve: None };
++        let mut unread = Unread::of(7, file);
++        let s = match iso_of_wall(&spec, (&f, &g), ends, false, &mut unread) { Err(e) => format!("ERR {}", e.render()), Ok(None) => "none".to_owned(), Ok(Some(c)) => { let map = c.iso.unwrap(); let b = c.carrier.unwrap(); let kind = match &b { Curve3::Line(_) => "line", _ => "spline" }; let off = c.off; let which = matches!(c.description, Description::Iso { wall: Side::Plus, .. });
++            match params(7, b.clone(), ends, false, true, (tol, file)) { Err(e) => format!("iso of wall {} on its {kind}, params refuse {}", if which { 1 } else { 2 }, e.render()), Ok((_, lo, hi)) => { let image = map.image(lo, hi); let mine = if which { &f } else { &g }; let mut gap = 0.0f64; let mut far = 0.0f64; for k in 0..=16 { let x = f64::from(k) / 16.0; let p = carrier.eval(t0 + x * (t1 - t0)); let q = b.eval(lo + x * (hi - lo)); let uv = image.eval(lo + x * (hi - lo)); gap = gap.max(mine.eval(uv.x, uv.y).distance(q)); far = far.max(p.distance(q)); } format!("iso of wall {} on its {kind}, image off carrier {gap:.1e}, printed off carrier {far:.1e}, stated {off:?}", if which { 1 } else { 2 }) } } } };
++        println!("P {name} | {s}");
++    }
++    #[test]
++    #[allow(clippy::all, clippy::pedantic, clippy::print_stdout)]
++    fn r1543_pieces() {
++        let p = Point3::new; let e = 1e-9; let x = geom_core::UnitVec3::exact_x(); let one = [1.0; 5]; let line = |a: f64, b: f64| (Curve3::line(p(0., 0., 0.), x), a, b);
++        let (up, dn) = (Vec3::new(0.0, 0.1, 1.0), Vec3::new(0.0, 0.2, -1.0)); let s = |a: Point3<f64>, b: Point3<f64>| [a, b]; let a = s(p(0., 0., 0.), p(2., 0., 0.));
++        for (n, b) in [("the same", s(p(0., 0., 0.), p(2., 0., 0.))), ("run the other way", s(p(2., 0., 0.), p(0., 0., 0.))), ("longer both ways", s(p(-1., 0., 0.), p(3., 0., 0.))), ("ends inside the edge", s(p(-1., 0., 0.), p(1., 0., 0.))), ("ends 0.5 eps short of the edge", s(p(-1., 0., 0.), p(1.2 - 0.5 * e, 0., 0.))), ("ends 3 eps short", s(p(-1., 0., 0.), p(1.2 - 3. * e, 0., 0.))), ("ends 20 eps short", s(p(-1., 0., 0.), p(1.2 - 20. * e, 0., 0.))), ("crosses at the middle", s(p(0., -1., 0.), p(1.7, 1., 0.))), ("meets at the edge's end", s(p(1.2, 0., 0.), p(3., 1., 0.))), ("starts at the edge's end, on", s(p(1.2, 0., 0.), p(3., 0., 0.))), ("tilts 0.9 eps over the edge", s(p(0., 0., -0.9 * e), p(2., 0., 0.9 * e))), ("tilts 1.5 eps over the edge", s(p(0., -1.5 * e, 0.), p(1.7, 1.5 * e, 0.))), ("0.99 eps off", s(p(0., 0.99 * e, 0.), p(2., 0.99 * e, 0.))), ("1.01 eps off", s(p(0., 1.01 * e, 0.), p(2., 1.01 * e, 0.)))] {
++            for row in [[0, 0], [1, 2], [2, 1]] { r1543(&format!("second side {n}, rows {row:?}"), [(&a, &one[..2]), (&b, &one[..2])], [up, dn], line(0.5, 1.2), row); } }
++        // the first wall's side short of the edge
++        for d in [0.5, 3.0] { let b = s(p(0., 0., 0.), p(1.2 - d * e, 0., 0.)); r1543(&format!("first side ends {d} eps short"), [(&b, &one[..2]), (&a, &one[..2])], [up, dn], line(0.5, 1.2), [0, 0]); }
++        // a curved side the edge runs together with for part only, and touches
++        let c = [p(0., 0., 0.), p(1., 0., 0.), p(2., 1., 0.)]; r1543("second side bends away", [(&a, &one[..2]), (&c, &one[..3])], [up, dn], line(0.5, 1.2), [0, 0]);
++        let t = [p(0., 1., 0.), p(1., -1., 0.), p(2., 1., 0.)]; r1543("second side touches the first", [(&a, &one[..2]), (&t, &one[..3])], [up, dn], line(0.5, 1.2), [0, 0]);
++        // rational sides: a quarter circle, on its own parameter and re-timed
++        let h = core::f64::consts::FRAC_1_SQRT_2; let q = [p(1., 0., 0.), p(1., 1., 0.), p(0., 1., 0.)]; let circle = Curve3::circle(p(0., 0., 0.), Vec3::unit_z(), geom_core::Size::fixture(1.0), Vec3::unit_x());
++        for (n, w) in [("a quarter circle", [1.0, h, 1.0]), ("a quarter circle re-timed", [1.0, h * 2.0, 4.0])] { for back in [false, true] { let mut r = q; if back { r.reverse(); } r1543(&format!("rational: {n}, second as stated, first back {back}"), [(&r, &w), (&q, &[1.0, h, 1.0])], [Vec3::new(0.1, 0., 1.), Vec3::new(0.2, 0.1, -1.)], (circle.clone(), 0.4, 1.1), [0, 0]); } }
++        // nearly closed: the gap between the ends
++        for g in [0.5, 3.0, 20.0, 1e6] { let k = [p(0., 0., 0.), p(2., 2., 0.), p(-2., 2., 0.), p(g * e, 0., 0.)]; let net = geom::NurbsCurve3::new(KnotVector::clamped(vec![0., 0., 0., 0., 1., 1., 1., 1.], 3).unwrap(), k.to_vec(), vec![1.0; 4]).unwrap(); let piece = net.split_at(0.25).unwrap().1.split_at(0.6).unwrap().0;
++            r1543(&format!("ends {g} eps apart"), [(&k, &one[..4]), (&k, &one[..4])], [up, dn], (Curve3::Nurbs(std::sync::Arc::new(piece)), 0.25, 0.6), [0, 0]); }
++        // a wall so thin that both its rows hold the edge
++        for th in [0.3, 0.9, 3.0] { let thin = Vec3::new(0., th * e, 0.); r1543(&format!("first wall {th} eps wide"), [(&a, &one[..2]), (&a, &one[..2])], [thin, dn], line(0.5, 1.2), [1, 0]); }
++        // a straight side whose points bunch: straight as a locus, not as a map
++        let m = [p(0., 0., 0.), p(0.2, 0., 0.), p(2., 0., 0.)]; r1543("both sides straight and re-timed", [(&m, &one[..3]), (&a, &one[..2])], [up, dn], line(0.5, 1.2), [0, 0]);
++        // a hairpin: out and back over itself
++        let hp = [p(0., 0., 0.), p(4., 0., 0.), p(0.4, 0., 0.)]; r1543("the first side doubles back over the edge", [(&hp, &one[..3]), (&a, &one[..2])], [up, dn], line(0.5, 1.2), [0, 0]);
++    }
++
+     /// **A vertex only unsupported roots fix refuses, never footed**
+     /// (A4, m1): a vertex where a spline wall meets two cylinders, whose
+     /// three fixing roots are the wall along the cylinders' carrier (a
+diff --git a/crates/step-import/tests/a_ruled_vase_comes_back.rs b/crates/step-import/tests/a_ruled_vase_comes_back.rs
+index 12251f50a1a..687f350aa6f 100644
+--- a/crates/step-import/tests/a_ruled_vase_comes_back.rs
++++ b/crates/step-import/tests/a_ruled_vase_comes_back.rs
+@@ -133,3 +133,89 @@ fn a_vase_whose_rings_turn_the_other_way_or_twice_comes_back() {
+     );
+     assert_eq!(twice, 2 * down, "each ring turns as the one does");
+ }
++
++// ---- review probes, PR 11543 ----
++#[allow(clippy::all, clippy::pedantic, clippy::print_stdout, dead_code)]
++mod r1543 {
++    use super::*;
++    fn cut(s: String, n: usize) -> String { s.chars().take(n).collect::<String>().replace('\n', " ") }
++    const A0: f64 = -0.75 * core::f64::consts::PI;
++    fn sq() -> ProfileLoop<f64> { polygon(&[(-1.0, -1.0), (0.0, -1.0), (1.0, -1.0), (1.0, 1.0), (0.0, 1.0), (-1.0, 1.0)]) }
++    fn hex(r: f64) -> ProfileLoop<f64> { let p: Vec<_> = (0..6).map(|k| { let a = A0 + core::f64::consts::FRAC_PI_3 * f64::from(k); (r * a.cos(), r * a.sin()) }).collect(); polygon(&p) }
++    fn bul(r: f64, b: f64) -> ProfileLoop<f64> { bulge_loop((0..6).map(|k| { let a = A0 + core::f64::consts::FRAC_PI_3 * f64::from(k); (Point2::new(r * a.cos(), r * a.sin()), b) }).collect()) }
++    fn build(rings: Vec<ProfileLoop<f64>>) -> Result<(usize, topo::AtRestBody<f64>, String), String> {
++        let tol = Tol::witness(); let s: Vec<Section> = rings.into_iter().map(|s| vec![s]).collect(); let h: Vec<f64> = (0..s.len()).map(|k| k as f64).collect();
++        let b = loft_body::<f64>(&s, &stacked_at(&h), &LoftMatch::InOrder, 1, tol).map_err(|e| cut(format!("{e}"), 150))?; let n = turned(&b).len();
++        let body = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| topo::test_support::finished("x", b.body.into_body(), tol))).map_err(|_| "no finish".to_owned())?;
++        let text = step_export::step_string(&body, &step_export::StepOptions::default(), tol).map_err(|e| cut(format!("export {e:?}"), 150))?; Ok((n, body, text))
++    }
++    fn back(text: &str) -> String { match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| import_step(text, &ImportOptions::default(), Tol::witness()))) {
++        Ok(Ok(StepImport::Solid { body, normalizations, coincidences, .. })) => { let v = volume(&body); let mut worst = 0.0f64; let d = format!("{normalizations:?}"); for w in d.split("moved_by: ").skip(1).chain(d.split("residual: ").skip(1)) { if let Ok(x) = w.split([',', ' ', '}']).next().unwrap().parse::<f64>() { worst = worst.max(x) } } format!("ok v {:.9} e {} vx {} ledger {} worst {worst:.2e} coin {} {}", v.0, body.edges().count(), body.vertices().count(), normalizations.len(), coincidences.len(), cut(d, 160)) }
++        Ok(Ok(_)) => "?".into(), Ok(Err(e)) => format!("REF {}", cut(e.render(), 330)), Err(_) => "PANIC".into() } }
++    #[test]
++    fn r1543_dump() { let (n, _, t) = build(vec![circle(6, 1.0, A0), hex(1.0), sq()]).unwrap(); println!("turned {n}"); std::fs::write(format!("{}/vase.step", std::env::var("OUT").unwrap()), t).unwrap(); }
++    /// Middle rings whose sides are arcs, looking for one that turns.
++    #[test]
++    fn r1543_curved() {
++        let mut k = 0; for (n, top, bottom) in [("square over circle", 0, 1), ("square over square", 0, 0), ("hexagon over circle", 2, 1), ("circle over square", 1, 0)] { for r in [0.9, 1.0, 1.1, 1.2] { for b in [0.02, 0.06, 0.13, -0.05] {
++            let end = |i| match i { 0 => sq(), 1 => circle(6, 1.0, A0), _ => hex(1.0) };
++            match build(vec![end(bottom), bul(r, b), end(top)]) { Ok((t, body, text)) => { let v = volume(&body); if t > 0 { k += 1 } if t > 0 || r == 1.0 { println!("P {n} r {r} bulge {b}: turned {t}, out v {:.9} e {} vx {} | {}", v.0, body.edges().count(), body.vertices().count(), back(&text)) } } Err(e) => println!("P {n} r {r} bulge {b}: no build {e}") }
++        } } } println!("P turned bodies {k}");
++    }
++    /// A file read from FILE.
++    #[test]
++    fn r1543_file() { let Ok(f) = std::env::var("FILES") else { return }; for f in f.split(',') { println!("P {} | {}", f.rsplit('/').next().unwrap(), back(&std::fs::read_to_string(f).unwrap())) } }
++}
++#[allow(clippy::all, clippy::pedantic, clippy::print_stdout, dead_code)]
++mod r1543b {
++    use super::*;
++    fn cut(s: String, n: usize) -> String { s.chars().take(n).collect::<String>().replace('\n', " ") }
++    const A0: f64 = -0.75 * core::f64::consts::PI;
++    fn sq() -> ProfileLoop<f64> { polygon(&[(-1.0, -1.0), (0.0, -1.0), (1.0, -1.0), (1.0, 1.0), (0.0, 1.0), (-1.0, 1.0)]) }
++    fn bul(r: f64, b: f64) -> ProfileLoop<f64> { bulge_loop((0..6).map(|k| { let a = A0 + core::f64::consts::FRAC_PI_3 * f64::from(k); (Point2::new(r * a.cos(), r * a.sin()), b) }).collect()) }
++    fn text(mid: ProfileLoop<f64>) -> String { let tol = Tol::witness(); let s: Vec<Section> = vec![vec![sq()], vec![mid], vec![sq()]]; let b = loft_body::<f64>(&s, &stacked_at(&[0.0, 1.0, 2.0]), &LoftMatch::InOrder, 1, tol).unwrap(); println!("P turned {}", turned(&b).len());
++        let body = topo::test_support::finished("x", b.body.into_body(), tol); step_export::step_string(&body, &step_export::StepOptions::default(), tol).unwrap() }
++    /// Each spline surface: its line, and the point ids of its 3 by 2 net.
++    fn nets(t: &str) -> Vec<(usize, Vec<usize>)> { t.lines().enumerate().filter(|(_, l)| l.contains("B_SPLINE_SURFACE_WITH_KNOTS")).map(|(k, l)| { let a = l.find("((#").unwrap(); let b = a + l[a..].find("))").unwrap(); (k, l[a..b].split('#').skip(1).map(|w| w.chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap()).collect()) }).collect() }
++    fn moved(t: &str, ids: &[usize], d: [f64; 3]) -> String { t.lines().map(|l| match ids.iter().find(|i| l.starts_with(&format!("#{i} = CARTESIAN_POINT"))) { Some(_) => { let a = l.rfind('(').unwrap(); let b = l.find(')').unwrap(); let v: Vec<f64> = l[a + 1..b].split(',').map(|x| x.trim().parse().unwrap()).collect(); format!("{}({:?}, {:?}, {:?}));", &l[..a], v[0] + d[0], v[1] + d[1], v[2] + d[2]) } None => l.to_owned() }).collect::<Vec<_>>().join("\n") }
++    fn back(t: &str, eps_in: Option<f64>) -> (char, String) { match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| import_step(t, &ImportOptions { eps_in, ..ImportOptions::default() }, Tol::witness()))) {
++        Ok(Ok(StepImport::Solid { body, normalizations, .. })) => { let env = body.pcurves().map(|(_, c)| c.certificate().envelope.max(c.certificate().max_residual)).fold(0.0, f64::max); let d = format!("{normalizations:?}"); let mut worst = 0.0f64; for w in d.split("moved_by: ").skip(1).chain(d.split("residual: ").skip(1)) { if let Ok(x) = w.split([',', ' ', '}']).next().unwrap().parse::<f64>() { worst = worst.max(x) } } ('I', format!("{env:.2e} {worst:.2e}")) }
++        Ok(Ok(_)) => ('?', String::new()), Ok(Err(e)) => ('R', cut(e.render(), 260)), Err(_) => ('P', String::new()) } }
++    #[test]
++    fn r1543_moved() {
++        let run = Tol::witness().eps(); for (name, mid) in [("curved", bul(1.1, 0.06)), ("straight", bul(1.1, 0.0))] { let t = text(mid); let n = nets(&t); println!("P {name}: {} walls, as written {:?}", n.len(), back(&t, None));
++            for (file, how) in [(None, "own"), (Some(run * 1e3), "1e3 eps")] { let e = file.unwrap_or(run); for f in [0.1, 0.5, 0.9, 1.5, 3.0, 9.0, 11.0, 100.0] { let mut st: std::collections::BTreeMap<char, usize> = Default::default(); let (mut env, mut led, mut why): (f64, f64, _) = (0.0, 0.0, String::new());
++                for (_, ids) in &n { for side in [[0, 2, 4], [1, 3, 5]] { let v: Vec<usize> = side.iter().map(|&i| ids[i]).collect(); for d in [[0.0, 0.0, 1.0], [0.6, 0.0, 0.8]] { let (c, s) = back(&moved(&t, &v, d.map(|x| x * f * e)), file); *st.entry(c).or_default() += 1; if c == 'I' { let mut w = s.split(' ').map(|x| x.parse::<f64>().unwrap()); env = env.max(w.next().unwrap()); led = led.max(w.next().unwrap()); } else { why = s; } } } }
++                println!("P {name}, read at {how}, side {f} of it off: {st:?}, envelope up to {:.2} of the run's eps, ledger up to {:.2} | {}", env / run, led / run, why); } }
++            // The same wall, re-timed along the shared side.
++            for c in [0.8, 2.0, 5.0] { let mut st: std::collections::BTreeMap<char, usize> = Default::default(); let mut why = String::new(); for (k, _) in &n { let u = t.lines().enumerate().map(|(i, l)| { if i != *k { return l.to_owned(); } let Some(a) = l.find("RATIONAL_B_SPLINE_SURFACE(((") else { return l.to_owned(); }; let a = a + 28; let b = a + l[a..].find(")))").unwrap(); let w: Vec<f64> = l[a..b].split(['(', ')', ',']).filter_map(|x| x.trim().parse().ok()).collect(); assert_eq!(w.len(), 6, "{}", &l[a..b]); let w: Vec<f64> = w.iter().enumerate().map(|(i, x)| x * f64::powi(c, i as i32 / 2)).collect(); format!("{}{:?}, {:?}), ({:?}, {:?}), ({:?}, {:?}{}", &l[..a], w[0], w[1], w[2], w[3], w[4], w[5], &l[b..]) }).collect::<Vec<_>>().join("\n"); let (q, s) = back(&u, None); *st.entry(q).or_default() += 1; if q == 'R' { why = s; } } println!("P {name}, one wall re-timed by {c}: {st:?} | {why}"); }
++        } }
++}
++#[allow(clippy::all, clippy::pedantic, clippy::print_stdout, dead_code)]
++mod r1543c {
++    use super::*;
++    fn cut(s: String, n: usize) -> String { s.chars().take(n).collect::<String>().replace('\n', " ") }
++    /// Each spline surface's net: 2 by 2 point ids.
++    fn nets(t: &str) -> Vec<Vec<usize>> { t.lines().filter(|l| l.contains("B_SPLINE_SURFACE")).filter_map(|l| { let a = l.find("((#")?; let b = a + l[a..].find("))")?; Some(l[a..b].split('#').skip(1).map(|w| w.chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap()).collect()) }).collect() }
++    fn moved(t: &str, ids: &[usize], d: [f64; 3]) -> String { t.lines().map(|l| match ids.iter().find(|i| l.starts_with(&format!("#{i} = CARTESIAN_POINT"))) { Some(_) => { let a = l.rfind('(').unwrap(); let b = l.find(')').unwrap(); let v: Vec<f64> = l[a + 1..b].split(',').map(|x| x.trim().parse().unwrap()).collect(); format!("{}({:?}, {:?}, {:?}));", &l[..a], v[0] + d[0], v[1] + d[1], v[2] + d[2]) } None => l.to_owned() }).collect::<Vec<_>>().join("\n") }
++    fn back(t: &str, eps_in: Option<f64>) -> (char, String) { match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| import_step(t, &ImportOptions { eps_in, ..ImportOptions::default() }, Tol::witness()))) {
++        Ok(Ok(StepImport::Solid { body, .. })) => { let env = body.pcurves().map(|(_, c)| c.certificate().envelope.max(c.certificate().max_residual)).fold(0.0, f64::max); ('I', format!("envelope {:.2} eps, volume {:.9} edges {}", env / Tol::witness().eps(), volume(&body).0, body.edges().count())) }
++        Ok(Ok(_)) => ('?', String::new()), Ok(Err(e)) => ('R', cut(e.render(), 330)), Err(_) => ('P', String::new()) } }
++    /// A twisted ruled prism, whose walls crease along their shared sides, cut across: each crease that is left is a piece of a side of both walls.
++    #[test]
++    fn r1543_crease() {
++        let tol = Tol::witness(); let run = tol.eps();
++        let ring = |r: f64, a0: f64| polygon(&(0..4).map(|k| { let a = a0 + core::f64::consts::FRAC_PI_2 * f64::from(k); (r * a.cos(), r * a.sin()) }).collect::<Vec<_>>());
++        for (name, twist, top) in [("twisted", 0.4, 0.8), ("twisted more", 0.9, 1.3)] {
++            let b = loft_body::<f64>(&[vec![ring(1.0, 0.3)], vec![ring(top, 0.3 + twist)]], &stacked_at(&[0.0, 1.0]), &LoftMatch::InOrder, 1, tol).unwrap();
++            let body = topo::test_support::finished("x", b.body.into_body(), tol);
++            let slab = topo::test_support::finished("slab", topo::test_support::brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (0.6, 2.0), tol), tol);
++            let r = match topo::subtract(&body, &slab, tol) { Ok(topo::BooleanResult::Body(r)) => topo::test_support::finished("cut", r.body.into_body(), tol), o => { println!("P {name}: no cut {}", cut(format!("{o:?}"), 200)); continue; } };
++            let t = match step_export::step_string(&r, &step_export::StepOptions::default(), tol) { Ok(t) => t, Err(e) => { println!("P {name} no export {}", cut(format!("{e:?}"), 200)); continue; } };
++            let n = nets(&t); println!("P {name}: {} walls, out volume {:.9} edges {}; as written {:?}", n.len(), volume(&r).0, r.edges().count(), back(&t, None));
++            for (how, file) in [("own", None), ("1e3 eps", Some(run * 1e3))] { let e = file.unwrap_or(run); for f in [0.0, 1e-4, 1e-2, 0.1, 0.3, 0.5, 0.9, 1.5, 3.0] { let mut st: std::collections::BTreeMap<char, usize> = Default::default(); let (mut ok, mut why) = (String::new(), String::new());
++                for ids in &n { for d in [[0.6, 0.0, 0.8], [0.0, 1.0, 0.0], [-0.6, -0.8, 0.0]] { let (c, s) = back(&moved(&t, ids, d.map(|x| x * f * e)), file); *st.entry(c).or_default() += 1; if c == 'I' { ok = s } else { why = s } } }
++                println!("P {name}, read at {how}, one wall {f} of it off: {st:?} {ok} | {why}"); } }
++        }
++    }
++}
