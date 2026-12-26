@@ -2,8 +2,9 @@
 id: main-red-the-tours-cut-plate-finds-no-wall-for-a-hole
 kind: issue
 title: Main red: the tour's cut plate finds no cylindrical wall for its first hole, so the tour's lanes are not compared
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P2
 cost: M
 ---
@@ -23,3 +24,13 @@ anything: `demos/tour/src/plate.rs`'s `author` asks for each hole's cylindrical 
 
 **Done** when the cut plate is written and its lanes compared, with the merge that emptied the selection
 named.
+
+## Cured, 2026-12-26
+
+**The merge is `5cced93e659`, PR 10961** (a cut passes on the names of the body that it cuts), found by a
+bisection of main's merges between `977a256b551` and `419a6238219` with `the_cut_plate_is_its_product`.
+The kernel does what that PR set out to do. The demo still spelled the first hole's wall through both cuts,
+and the second cut adds nothing to its name now. `author` asks for it through the first cut alone.
+
+With it, `the_cut_plate_is_its_product`, `the_plate_verdicts_hold_their_bits` and
+`the_tours_driven_witnesses_record_alike_at_the_nominal` pass, and the cut plate's lanes are compared again.
