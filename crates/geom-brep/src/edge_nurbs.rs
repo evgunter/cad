@@ -96,7 +96,7 @@ use crate::{ChartAxis, ChartLine};
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{Miss, decide_miss};
+use geom_core::k_stats::{Apart, decide_apart};
 use geom_core::solved::NetLift;
 use geom_core::spline::{KnotVector, SpanLocate, SplineError};
 use geom_core::{
@@ -2697,7 +2697,8 @@ pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
 
 /// **The analytic kind whose closed forms are not built, where `surface`
 /// is of one**: it has an implicit form and a chart ([`is_analytic`]), and
-/// no edge certificate, chart image, wedge or measure is written on it.
+/// no edge certificate, chart image or wedge is written on it. A measure
+/// may be, and answers for itself ([`crate::props`]).
 /// A door that reads any of those asks this before it reads a margin, so
 /// its refusal names the kind and not a reading that nothing took. `None`
 /// for a spline, which the spline lanes read.
@@ -3175,25 +3176,27 @@ pub(crate) fn end_undecided<T: Decide>(
 }
 
 /// Limb 2's measured miss at a break: a certified floor on the
-/// carrier's distance from the operand, asked whether it shows a miss.
+/// carrier's distance from the operand, asked whether it shows a miss. One
+/// that shows none and lies past ε leaves nothing for the upper bound to
+/// show, and refuses on the measured value.
 fn measured_miss<T: Decide>(
     operand: geom::SurfaceKind,
     floor: f64,
     band: Band,
 ) -> Result<(), AnalyticRung3Refusal> {
-    match decide_miss(
-        SectionLimbRead::HullValue,
-        geom_core::Margin::<T>::floor(floor),
-        band,
-    ) {
-        Ok(Miss::NotShown) => Ok(()),
-        Ok(Miss::Shown(margin)) => Err(AnalyticRung3Refusal::Limb { operand, margin }),
-        Err(cause) => Err(AnalyticRung3Refusal::Escalated {
+    let floor = geom_core::DistanceFloor::<T, _>::bound(floor);
+    let cause = match decide_apart(SectionLimbRead::HullValue, floor, band) {
+        Ok(Apart::Shown(margin)) => return Err(AnalyticRung3Refusal::Limb { operand, margin }),
+        Ok(Apart::NotShown(short)) => short.escalate_past_zero(),
+        Err(cause) => Some(cause.erased()),
+    };
+    cause.map_or(Ok(()), |cause| {
+        Err(AnalyticRung3Refusal::Escalated {
             operand: Some(operand),
             limb: Rung3Limb::HullValue,
-            cause: cause.erased(),
-        }),
-    }
+            cause,
+        })
+    })
 }
 
 /// Limb 2's upper bound over the edge's interval: it clears the band, or
@@ -3294,7 +3297,7 @@ fn edge_piece<T: SpanLocate>(
             //   edge's parameter enclosure, a computed value entered as a constant (breakpoints
             //   keep their held values)
             let held = carrier.knot_values().restructure(kv, T::from_f64);
-            NurbsCurve3::new(held, control, vec![carrier.weights()[0]; n]).ok()
+            NurbsCurve3::new(held, control, vec![carrier.held_weights()[0]; n]).ok()
         })
         .ok_or_else(malformed)
 }
@@ -4513,7 +4516,7 @@ mod tests {
             cause: OneArcRefusal::Undecided(Indeterminate {
                 margin: geom_core::MarginDiag::value(m),
                 band,
-                predicate: Some(SectionLimbRead::TubeOneArc.erased()),
+                predicate: SectionLimbRead::TubeOneArc.erased(),
                 terminal_sliver: false,
             }),
         };
@@ -4952,7 +4955,8 @@ mod tests {
         assert_eq!(piece.domain(), (a, b));
         assert!(
             piece
-                .weights_f64_interim()
+                .point_weights()
+                .unwrap()
                 .iter()
                 .all(|&x| x.to_bits() == w.to_bits())
         );

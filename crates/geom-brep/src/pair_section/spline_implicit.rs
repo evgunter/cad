@@ -143,13 +143,13 @@ use super::{
 };
 use crate::ExtentBall;
 use crate::intersect::SectionError;
-use crate::ssi::boundary::BoundaryPass;
+use crate::ssi::boundary::{BoundaryPass, ChartEnd, ChartSide};
 use crate::ssi::enclose::{Box3, NurbsBoxes, Seat, UvWindow};
 use crate::ssi::exhaust::UvRect;
 use crate::ssi::pose::Anchor;
 use crate::ssi::residual::ImplicitForm;
 use crate::ssi::{
-    BranchEnd, BranchTip, RegionRow, SsiBoundaryContact, SsiBranch, SsiDomain, SsiTube,
+    BranchEnd, BranchTip, ChartAxis, RegionRow, SsiBoundaryContact, SsiBranch, SsiDomain, SsiTube,
 };
 
 geom_core::decisions! {
@@ -199,6 +199,8 @@ mod rest_rows;
 mod rim_off_rows;
 #[cfg(test)]
 mod rim_rows;
+#[cfg(test)]
+mod seam_rows;
 #[cfg(test)]
 mod side_rows;
 mod sides;
@@ -1410,9 +1412,9 @@ fn listed(
         read.push((b, shape, minted));
     }
     let mut unread = Vec::new();
-    for RegionRow { region, row } in regions {
+    for (RegionRow { region, row }, reach) in on_the_wall(regions, pose.net(), band) {
         match row {
-            Some(Ok(b)) => read.push((b, open(contact_reach(&region)), Ok([None, None]))),
+            Some(Ok(b)) => read.push((b, open(reach), Ok([None, None]))),
             Some(Err(e)) => unread.push((
                 region,
                 ClassCarrier::Fitted(Box::new(Err(super::CarryError::Refused(
@@ -1520,6 +1522,58 @@ fn listed(
         .collect();
     let node_sets = node_joined(&components, nodes.len(), [false, false]);
     Ok(pose.section_listing(Components::Counted(components), verdicts, nodes, node_sets))
+}
+
+/// **The boundary regions as lines of the wall**, each with the sides it
+/// lies along. A closed wall has one seam and its chart two sides there,
+/// so a section along the seam is a region along each: one line, listed
+/// once, off the channel's low side, and reaching both. An open wall's two
+/// sides are two lines.
+fn on_the_wall(
+    regions: Vec<RegionRow>,
+    net: &NurbsSurface<f64>,
+    band: Band,
+) -> Vec<(RegionRow, ChartReach)> {
+    let along = |axis, end| ChartSide { fixed: axis, end };
+    let has = |side| {
+        regions
+            .iter()
+            .any(|r| matches!(r.region, SsiBoundaryContact::Side { side: s, .. } if s == side))
+    };
+    let seams: Vec<ChartAxis> = [ChartAxis::U, ChartAxis::V]
+        .into_iter()
+        .filter(|&axis| has(along(axis, ChartEnd::Low)) && has(along(axis, ChartEnd::High)))
+        .collect();
+    // Whether the wall closes is asked only where a region lies on both.
+    let closed =
+        (!seams.is_empty()).then(|| crate::curve_face::spline_face::ClosedIn::of(net, band));
+    let one = |axis| closed.is_some_and(|c| c.holds(axis)) && seams.contains(&axis);
+    regions
+        .into_iter()
+        .filter_map(|r| {
+            let reach = contact_reach(&r.region);
+            let SsiBoundaryContact::Side { side, .. } = r.region else {
+                return Some((r, reach));
+            };
+            if !one(side.fixed) {
+                return Some((r, reach));
+            }
+            // The seam runs the whole of the other channel, so its line ends
+            // on that channel's two sides.
+            let across = match side.fixed {
+                ChartAxis::U => ChartAxis::V,
+                ChartAxis::V => ChartAxis::U,
+            };
+            let reach = [
+                along(side.fixed, ChartEnd::High),
+                along(across, ChartEnd::Low),
+                along(across, ChartEnd::High),
+            ]
+            .into_iter()
+            .fold(reach, |reach, s| reach.or(ChartReach::side(s)));
+            (side.end == ChartEnd::Low).then_some((r, reach))
+        })
+        .collect()
 }
 
 /// A listed branch's carrier to mint: the nodes its ends stand at, or
@@ -1733,7 +1787,7 @@ mod tests {
         let cause = |predicate| Indeterminate {
             margin: MarginDiag::value(5e-9),
             band,
-            predicate: Some(predicate),
+            predicate,
             terminal_sliver: false,
         };
         let escalated = |predicate| SsiError::CertificateEscalated {

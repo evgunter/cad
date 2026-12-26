@@ -415,7 +415,7 @@ pub fn two_stub_complement() -> Body<f64> {
 /// on simple extrusions and diverges on boolean results — a helper that
 /// used them would silently compare the wrong pairs on precisely the
 /// most interesting bodies.
-pub fn walk_order(body: &Body<f64>) -> (Vec<topo::FaceKey>, Vec<topo::EdgeKey>) {
+pub fn walk_order(body: &AtRestBody<f64>) -> (Vec<topo::FaceKey>, Vec<topo::EdgeKey>) {
     let mut faces = Vec::new();
     let mut edges = Vec::new();
     for (_, solid) in body.solids() {
@@ -443,11 +443,11 @@ pub fn walk_order(body: &Body<f64>) -> (Vec<topo::FaceKey>, Vec<topo::EdgeKey>) 
 
 /// A solid's `shells`, its `Outer` first and its voids after in stored
 /// order: the order the writer emits them in.
-pub fn outer_first(body: &Body<f64>, shells: &[topo::ShellKey]) -> Vec<topo::ShellKey> {
+pub fn outer_first(body: &AtRestBody<f64>, shells: &[topo::ShellKey]) -> Vec<topo::ShellKey> {
     if shells.len() < 2 {
         return shells.to_vec();
     }
-    let rows = topo::classify_shells_of(&at_rest(body), shells, Tol::witness())
+    let rows = topo::classify_shells_of(body, shells, Tol::witness())
         .expect("a multi-shell solid at rest classifies");
     let is_outer = |shell: &topo::ShellKey| {
         rows.iter()
