@@ -683,11 +683,16 @@ fn runs_cover<T: geom::StoresFoot>(
     // is `t`; else it stops there.
     let leaves = |run: &Span<'_, T>, end: SpanEnd, t: T| -> Result<bool, AttemptEnd> {
         let straight = |s: &Span<'_, T>| s.carrier().kind() == geom::CurveKind::Line;
-        if !(straight(&own.0) && straight(run)) {
+        if !(straight(&own.0) && straight(run)) && !cover_rows::OLD.with(core::cell::Cell::get) {
             return runs_ahead((&own.0, t), (run, end), band);
         }
         // A line goes the way it is held to go, all along it.
         let (at, _) = run.params();
+        let at = if cover_rows::OLD.with(core::cell::Cell::get) && end == SpanEnd::Stop {
+            run.params().1
+        } else {
+            at
+        };
         let along = own.0.carrier().deriv(t).dot(run.carrier().deriv(at));
         let alike = match prove(LoopTurnRead::Along, Margin::sign_of(along))? {
             Sign::Positive => true,
@@ -1416,6 +1421,217 @@ mod cover_rows {
         }
         assert!(on(2.0, &[(0.0, 2.0, 0.0)]), "on the edge");
         assert!(on(2.0, &[(-1.0, 3.0, 0.0)]), "past both its ends");
+    }
+
+    thread_local! { pub(super) static OLD: core::cell::Cell<bool> = const { core::cell::Cell::new(false) }; }
+
+    #[test]
+    fn zz_fuzz_against_the_slopes() {
+        let eps = Tol::witness().eps();
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut u = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let mut table = std::collections::BTreeMap::<String, usize>::new();
+        let mut shown = 0;
+        for n in 0..60000 {
+            let kind = n % 6;
+            // a size, log-uniform from 3 eps to 1 m
+            let size = |x: f64| (3.0 * eps) * (1.0 / (3.0 * eps)).powf(x);
+            let r = size(u());
+            let shift = |x: f64, y: f64| Point3::new(x, y, 0.0);
+            // carrier shifted by (dx,dy), its span and its speed
+            let b_axis = (3.0 * eps).max(r * u());
+            let bulge = u() * 1.0;
+            let make = |dx: f64, dy: f64| -> Option<(Curve3<f64>, (f64, f64), bool)> {
+                Some(match kind {
+                    0 | 1 => (
+                        Curve3::circle(
+                            shift(dx, dy),
+                            Vec3::unit_z(),
+                            Size::fixture(r),
+                            Vec3::unit_x(),
+                        ),
+                        (0.0, core::f64::consts::TAU),
+                        true,
+                    ),
+                    2 => (
+                        Curve3::ellipse(
+                            shift(dx, dy),
+                            Vec3::unit_z(),
+                            Size::fixture(r.max(b_axis * 1.01)),
+                            Size::fixture(b_axis),
+                            Vec3::unit_x(),
+                        )
+                        .ok()?,
+                        (0.0, core::f64::consts::TAU),
+                        true,
+                    ),
+                    3 | 4 => {
+                        let pts = vec![
+                            shift(dx, dy),
+                            shift(dx + 0.3 * r, dy + bulge * r),
+                            shift(dx + 0.7 * r, dy - bulge * r),
+                            shift(dx + r, dy),
+                        ];
+                        let knots = geom_core::spline::KnotVector::clamped(
+                            vec![0., 0., 0., 0., 1., 1., 1., 1.],
+                            3,
+                        )
+                        .unwrap();
+                        (
+                            Curve3::Nurbs(std::sync::Arc::new(
+                                geom::NurbsCurve3::new(knots, pts, vec![1.0; 4]).unwrap(),
+                            )),
+                            (0.0, 1.0),
+                            false,
+                        )
+                    }
+                    _ => {
+                        let w = core::f64::consts::FRAC_1_SQRT_2;
+                        let c = [
+                            (1., 0.),
+                            (1., 1.),
+                            (0., 1.),
+                            (-1., 1.),
+                            (-1., 0.),
+                            (-1., -1.),
+                            (0., -1.),
+                            (1., -1.),
+                            (1., 0.),
+                        ];
+                        let pts = c
+                            .iter()
+                            .map(|&(x, y)| shift(dx + r * x, dy + r * y))
+                            .collect();
+                        let ws = (0..9).map(|i| if i % 2 == 0 { 1.0 } else { w }).collect();
+                        let knots = geom_core::spline::KnotVector::clamped(
+                            vec![0., 0., 0., 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1., 1., 1.],
+                            2,
+                        )
+                        .unwrap();
+                        (
+                            Curve3::Nurbs(std::sync::Arc::new(
+                                geom::NurbsCurve3::new(knots, pts, ws).unwrap(),
+                            )),
+                            (0.0, 1.0),
+                            false,
+                        )
+                    }
+                })
+            };
+            let Some((own_c, (lo, hi), periodic)) = make(0.0, 0.0) else {
+                continue;
+            };
+            let total = hi - lo;
+            let length = geom::carrier_speed::length_hi(&own_c, lo, hi);
+            if length < 3.0 * eps {
+                continue;
+            }
+            let metre = total / length; // params per metre, about
+            // own: a part or the whole
+            let whole = u() < 0.4;
+            let own_len = if whole {
+                length
+            } else {
+                (3.0 * eps) * (length / (3.0 * eps)).powf(u())
+            };
+            let start = if whole {
+                lo
+            } else if periodic {
+                lo + u() * total
+            } else {
+                lo + u() * (total - own_len * metre).max(0.0)
+            };
+            let own = (
+                start,
+                (start + own_len * metre).min(if periodic { f64::MAX } else { hi }),
+            );
+            // cut into pieces, with overlaps or gaps
+            let pieces = 1 + (u() * 3.0) as usize;
+            let mut cuts: Vec<f64> = (0..pieces - 1)
+                .map(|_| own.0 + u() * (own.1 - own.0))
+                .collect();
+            cuts.sort_by(f64::total_cmp);
+            cuts.insert(0, own.0);
+            cuts.push(own.1);
+            let mut covered = true;
+            let mut runs = Vec::new();
+            for w in cuts.windows(2) {
+                let mut ext = |sure: bool| {
+                    let x = u();
+                    if x < 0.4 {
+                        0.0
+                    } else if x < 0.75 || sure {
+                        (2.5 + 20.0 * u()) * eps * metre
+                    } else if x < 0.9 {
+                        u() * total * 0.3
+                    } else {
+                        -(6.0 + 20.0 * u()) * eps * metre
+                    }
+                };
+                let (mut a, mut b) = (w[0] - ext(false), w[1] + ext(false));
+                if a > w[0] || b < w[1] {
+                    covered = false;
+                }
+                if !periodic {
+                    a = a.max(lo);
+                    b = b.min(hi);
+                }
+                if b - a > total {
+                    b = a + total;
+                }
+                if b <= a {
+                    covered = false;
+                    continue;
+                }
+                let (th, off) = (u() * 7.0, u() * 0.9 * eps);
+                let (c, ..) = make(off * th.cos(), off * th.sin()).unwrap();
+                if u() < 0.5 {
+                    runs.push((c, (a, b)));
+                } else {
+                    runs.push((c.reversed(), (-b, -a)));
+                }
+            }
+            let spans: Vec<_> = runs.iter().map(|(c, s)| (Span::new(c, *s), None)).collect();
+            let ask = |old: bool| {
+                OLD.with(|o| o.set(old));
+                let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    super::runs_cover((Span::new(&own_c, own), None), &spans, band())
+                }));
+                OLD.with(|o| o.set(false));
+                match got {
+                    Ok(Ok(true)) => "covered",
+                    Ok(Ok(false)) => "not",
+                    Ok(Err(_)) => "open",
+                    Err(_) => "PANIC",
+                }
+            };
+            let (old, new) = (ask(true), ask(false));
+            *table
+                .entry(format!("kind {kind} truth {covered} old {old} new {new}"))
+                .or_default() += 1;
+            if (old == "covered") != (new == "covered") && shown < 60 {
+                shown += 1;
+                println!(
+                    "n {n} kind {kind} r {:.3}eps b {:.3}eps own {:?} len {:.2}eps truth {covered} old {old} new {new} runs {:?}",
+                    r / eps,
+                    b_axis / eps,
+                    own,
+                    own_len / eps,
+                    runs.iter()
+                        .map(|(_, (a, b))| ((*a, *b), (b - a) / metre / eps))
+                        .collect::<Vec<_>>()
+                );
+            }
+        }
+        for (k, v) in table {
+            println!("{v:8} {k}");
+        }
+        panic!("the table is above");
     }
 
     /// A spline over `0..1` from the origin a metre along `x`, or against
