@@ -978,3 +978,268 @@ mod owner_index {
         }
     }
 }
+
+#[cfg(test)]
+mod probe_apart {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::print_stdout
+    )]
+    use super::*;
+    use crate::separating::{Item, apart, planar_axis};
+    use crate::test_support::finished;
+    use crate::test_support_fixtures::brick;
+    use geom_core::{UnitVec3, Vec3};
+
+    fn turn(axis: [f64; 3], deg: f64, tol: Tol) -> RigidMotion<f64> {
+        let axis = UnitVec3::new(
+            Vec3::new(axis[0], axis[1], axis[2]),
+            geom_core::test_support::StandIn::Reading,
+            Band::linear(tol).unwrap(),
+        )
+        .unwrap();
+        RigidMotion::rotation_about_axis(Point3::new(0.0, 0.0, 0.0), axis, deg.to_radians())
+            .unwrap()
+    }
+
+    fn block(tol: Tol) -> Body<f64> {
+        brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol)
+    }
+
+    fn step(g: f64) -> RigidMotion<f64> {
+        RigidMotion::translation(Vec3::new(1.0 + g, 0.0, 0.0)).unwrap()
+    }
+
+    fn turned(b: &Body<f64>, r: Option<&RigidMotion<f64>>) -> Body<f64> {
+        r.map_or_else(
+            || b.clone(),
+            |r| crate::transform::transform_rigid(b, r).unwrap(),
+        )
+    }
+
+    /// The two blocks, `g` apart along x, then each turned.
+    fn pair(g: f64, r: Option<&RigidMotion<f64>>, tol: Tol) -> (Body<f64>, Body<f64>) {
+        let a = block(tol);
+        let b = brick::<f64>((1.0 + g, 2.0 + g), (0.0, 1.0), (0.0, 1.0), tol);
+        (turned(&a, r), turned(&b, r))
+    }
+
+    fn joined(a: &Body<f64>, b: &Body<f64>) -> Body<f64> {
+        let mut out = a.clone();
+        crate::graft_disjoint(&mut out, b).unwrap();
+        out
+    }
+
+    /// The gap the turned bodies hold, off their vertices alone: least and
+    /// greatest distance of either near face's corners from the plane
+    /// through three corners of the other's.
+    fn measured(g: f64, r: Option<&RigidMotion<f64>>, tol: Tol) -> (f64, f64) {
+        let (a0, b0) = pair(g, None, tol);
+        let (a, b) = pair(g, r, tol);
+        let near = |plain: &Body<f64>, x: f64, body: &Body<f64>| -> Vec<Point3<f64>> {
+            let at: Vec<_> = body.vertex_points().map(|(_, p)| p).collect();
+            let out: Vec<_> = plain
+                .vertex_points()
+                .enumerate()
+                .filter(|(_, (_, p))| p.x == x)
+                .map(|(i, _)| at[i])
+                .collect();
+            assert_eq!(out.len(), 4);
+            out
+        };
+        let (na, nb) = (near(&a0, 1.0, &a), near(&b0, 1.0 + g, &b));
+        let mut ds = Vec::new();
+        for (face, other) in [(&na, &nb), (&nb, &na)] {
+            let (u, v) = (face[1] - face[0], face[2] - face[0]);
+            let n = u.cross(v);
+            let n = n * (1.0 / n.norm());
+            ds.extend(other.iter().map(|&p| (p - face[0]).dot(n).abs()));
+        }
+        (
+            ds.iter().copied().fold(f64::INFINITY, f64::min),
+            ds.iter().copied().fold(0.0, f64::max),
+        )
+    }
+
+    /// `SolidSeparation` on the pair: certified, and by which road.
+    fn solid_road(body: &Body<f64>, tol: Tol) -> (bool, String) {
+        let sep = SolidSeparation::of(body, tol).unwrap();
+        let k: Vec<_> = sep.keys().collect();
+        let ok = sep.certify(k[0], k[1]).is_ok();
+        let (x, y) = (&sep.solids[0].1, &sep.solids[1].1);
+        let band = sep.band;
+        let pad = sweep_pad(band);
+        let hulls = x.hull.overlaps(&y.hull);
+        let (mut met, mut along, mut parted, mut depths) = (0, 0, 0, 0);
+        for (bx, &fx) in x.boxes.iter().zip(&x.faces) {
+            for (by, &fy) in y.boxes.iter().zip(&y.faces) {
+                if !bx.overlaps(by) {
+                    continue;
+                }
+                met += 1;
+                let dirs: Vec<_> = [fx, fy]
+                    .into_iter()
+                    .filter_map(|f| planar_axis(body, f, band))
+                    .collect();
+                along += usize::from(apart(
+                    (body, Item::Face(fx)),
+                    (body, Item::Face(fy)),
+                    &dirs,
+                    pad,
+                    band,
+                ));
+                parted +=
+                    usize::from(faces_parted((body, fx), (body, fy), &[], pad, band) == Some(true));
+                let read = |f| crate::census::depth_gap::face_read(body, f, band).unwrap();
+                let (rx, ry) = (read(fx), read(fy));
+                let seat = || crate::seat::Seat::own(body);
+                depths += crate::census::depth_gap::gaps_in_depth(
+                    (seat(), fx, &rx),
+                    (seat(), fy, &ry),
+                    band,
+                )
+                .count();
+            }
+        }
+        let road = if !hulls {
+            "hull boxes".to_owned()
+        } else if met == 0 {
+            "face boxes".to_owned()
+        } else {
+            format!(
+                "faces: {met} pairs' boxes meet, {along} parted along a normal, {parted} parted in all, {depths} depth gaps"
+            )
+        };
+        (
+            ok,
+            format!("{road}; no-deeper {}", sep.part_no_deeper(k[0], k[1])),
+        )
+    }
+
+    /// `Separation` on two placements of one prototype.
+    fn placed_road(proto: &Body<f64>, maps: [RigidMotion<f64>; 2], tol: Tol) -> (bool, String) {
+        let sep = Separation::of(proto, tol).unwrap();
+        let ok = !sep.apart(&maps).is_empty();
+        let hulls = maps.map(|m| image(&sep.hull, &m));
+        let rel = relative(&maps[0], &maps[1]).unwrap();
+        let met: usize = sep
+            .boxes
+            .iter()
+            .map(|b| {
+                let b = image(b, &rel);
+                sep.boxes.iter().filter(|x| x.overlaps(&b)).count()
+            })
+            .sum();
+        let road = if !hulls[0].overlaps(&hulls[1]) {
+            "hull boxes".to_owned()
+        } else if met == 0 {
+            "face boxes".to_owned()
+        } else {
+            format!("faces: {met} pairs' boxes meet")
+        };
+        (ok, road)
+    }
+
+    type Made = Box<dyn Fn(f64) -> (bool, String)>;
+
+    #[test]
+    fn table() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let eps = band.zero();
+        println!(
+            "ROW eps {eps:e} escalate {:e} pad {:e}",
+            band.escalate(),
+            sweep_pad(band)
+        );
+        let poses = [
+            ("as built", None),
+            ("turn A (1,2,3) 40", Some(turn([1.0, 2.0, 3.0], 40.0, tol))),
+            (
+                "turn B (2,-1,1) 65",
+                Some(turn([2.0, -1.0, 1.0], 65.0, tol)),
+            ),
+        ];
+        let gaps = [11.0, 13.0, 20.0, 23.0, 25.0, 30.0, 33.0, 35.0, 40.0];
+        for (name, r) in poses {
+            let r2 = r;
+            let solids: Made = Box::new(move |g| {
+                let (a, b) = pair(g, r2.as_ref(), tol);
+                solid_road(&joined(&a, &b), tol)
+            });
+            let placed: Made = Box::new(move |g| {
+                let base = r2.unwrap_or_else(RigidMotion::identity);
+                placed_road(&block(tol), [base, base.compose(step(g)).unwrap()], tol)
+            });
+            let baked: Made = Box::new(move |g| {
+                let origin = Point3::new(0.0, 0.0, 0.0);
+                let at = Point3::new(1.0 + g, 0.0, 0.0);
+                let by = r2.map_or(at - origin, |r| {
+                    r.transform_point(at) - r.transform_point(origin)
+                });
+                placed_road(
+                    &turned(&block(tol), r2.as_ref()),
+                    [
+                        RigidMotion::identity(),
+                        RigidMotion::translation(by).unwrap(),
+                    ],
+                    tol,
+                )
+            });
+            let doors = [
+                ("SolidSeparation", solids),
+                ("Separation, placements turned", placed),
+                ("Separation, prototype turned", baked),
+            ];
+            for m in gaps {
+                let g = m * eps;
+                let (lo, hi) = measured(g, r.as_ref(), tol);
+                println!(
+                    "ROW {name} | g {m} | measured g off by {:+.2e} .. {:+.2e} eps",
+                    (lo - g) / eps,
+                    (hi - g) / eps
+                );
+                for (door, read) in &doors {
+                    let (ok, road) = read(g);
+                    println!("ROW {name} | g {m} | {door} | {ok} | {road}");
+                }
+                let (a, b) = pair(g, r.as_ref(), tol);
+                let (a, b) = (finished("a", a, tol), finished("b", b, tol));
+                for (op, got) in [
+                    ("union", crate::union(&a, &b, tol)),
+                    ("intersect", crate::intersect(&a, &b, tol)),
+                ] {
+                    let said = match got {
+                        Ok(r) => format!(
+                            "ok, {} solids",
+                            r.body().map_or(0, |b| b.body.solids().count())
+                        ),
+                        Err(e) => {
+                            let t = format!("refused: {e:?}").replace('\n', " ");
+                            t.chars().take(220).collect()
+                        }
+                    };
+                    println!("ROW {name} | g {m} | {op} | {said}");
+                }
+            }
+            for (door, read) in &doors {
+                let (mut lo, mut hi) = (1.0, 100.0);
+                if read(lo * eps).0 || !read(hi * eps).0 {
+                    println!("ROW {name} | threshold | {door} | not in 1..100 eps");
+                    continue;
+                }
+                while hi - lo > 1e-3 {
+                    let mid = 0.5 * (lo + hi);
+                    if read(mid * eps).0 {
+                        hi = mid
+                    } else {
+                        lo = mid
+                    }
+                }
+                println!("ROW {name} | threshold | {door} | {hi:.3} eps");
+            }
+        }
+    }
+}
