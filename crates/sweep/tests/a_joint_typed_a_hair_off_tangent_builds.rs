@@ -552,6 +552,11 @@ fn an_undecided_joint_refuses_the_reader_of_its_class_alone() {
             topo::ContactMark::Unmarked,
             "no class is told"
         );
+        assert_eq!(
+            topo::query::edge_turn(&body, joint),
+            Err(topo::query::TurnUnread::Undecided),
+            "nor which way it turns"
+        );
         let refused = sweep::blend::fillet_edges(&body, &[joint], 1e-3, tol)
             .map(|_| ())
             .expect_err("a fillet needs the class")

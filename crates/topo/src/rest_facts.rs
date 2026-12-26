@@ -73,18 +73,20 @@ impl EdgeClass {
         }
     }
 
-    /// **Which way an edge of this class turns.**
+    /// **Which way an edge of this class turns**; `None` where the class
+    /// does not tell ([`Self::Open`]).
     #[must_use]
-    pub const fn turn(self) -> EdgeTurn {
+    pub const fn turn(self) -> Option<EdgeTurn> {
         let side = match self {
             Self::Crease(side) => side,
-            Self::Seam => return EdgeTurn::Smooth,
+            Self::Seam => return Some(EdgeTurn::Smooth),
             Self::End(end) => end.side(),
+            Self::Open => return None,
         };
-        match side {
+        Some(match side {
             geom_brep::Convexity::Convex => EdgeTurn::Convex,
             geom_brep::Convexity::Concave => EdgeTurn::Concave,
-        }
+        })
     }
 }
 
@@ -744,18 +746,23 @@ mod rows {
         }
     }
 
-    /// **Every class turns one of the three ways, by its angle alone**: a
-    /// cusp with the convex creases, a slit with the concave ones.
+    /// **Every class that tells its angle turns one of the three ways, by
+    /// that alone**: a cusp with the convex creases, a slit with the concave
+    /// ones. An undecided class turns none of them.
     #[test]
     fn a_class_turns_by_its_angle_and_not_by_its_contact() {
         use crate::{EdgeClass, EdgeTurn};
         use geom_brep::{Convexity, WedgeEnd};
         for (class, turn) in [
-            (EdgeClass::Crease(Convexity::Convex), EdgeTurn::Convex),
-            (EdgeClass::Crease(Convexity::Concave), EdgeTurn::Concave),
-            (EdgeClass::Seam, EdgeTurn::Smooth),
-            (EdgeClass::End(WedgeEnd::Cusp), EdgeTurn::Convex),
-            (EdgeClass::End(WedgeEnd::Slit), EdgeTurn::Concave),
+            (EdgeClass::Crease(Convexity::Convex), Some(EdgeTurn::Convex)),
+            (
+                EdgeClass::Crease(Convexity::Concave),
+                Some(EdgeTurn::Concave),
+            ),
+            (EdgeClass::Seam, Some(EdgeTurn::Smooth)),
+            (EdgeClass::End(WedgeEnd::Cusp), Some(EdgeTurn::Convex)),
+            (EdgeClass::End(WedgeEnd::Slit), Some(EdgeTurn::Concave)),
+            (EdgeClass::Open, None),
         ] {
             assert_eq!(class.turn(), turn, "{class:?}");
         }
