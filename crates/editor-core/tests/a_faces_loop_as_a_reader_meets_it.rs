@@ -23,8 +23,8 @@ use editor_core::names::{EntityKey, EntityRef, Entry};
 use editor_core::test_support::{evaluate, var_text};
 use editor_core::{
     Bodies, BodyRead, CancelToken, CapEnd, Dimension, Distribution, DocEdit, EntityKind,
-    EvalOptions, Evaluation, Formula, FreeValue, FreeVar, LoopProgram, NameTable, Node, Operand,
-    ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId,
+    EvalOptions, Evaluation, Formula, FreeValue, FreeVar, LoopEntry, LoopProgram, NameTable, Node,
+    Operand, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId,
     Resolution, RoleSeg, RunCtx, StableName, VarDecl, VarName,
 };
 use geom_core::sym::report::{name_param, render_of};
@@ -74,7 +74,7 @@ fn set(doc: &ProfileDoc, name: &'static str, value: f64) -> ProfileDoc {
 
 fn extruded(
     doc: ProfileDoc,
-    loops: Vec<LoopProgram<Formula>>,
+    loops: Vec<LoopEntry<Formula>>,
     distance: Formula,
 ) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = insert(
@@ -129,7 +129,11 @@ fn a_pipe() -> (ProfileDoc, RecipeNodeId) {
     let (doc, big) = var(doc, "R", 1.0, NARROW);
     let (doc, small) = var(doc, "r", 0.6, NARROW);
     let (doc, d) = var(doc, "d", 2.0, NARROW);
-    extruded(doc, vec![circle([0.0; 2], big), circle([0.0; 2], small)], d)
+    extruded(
+        doc,
+        vec![circle([0.0; 2], big).into(), circle([0.0; 2], small).into()],
+        d,
+    )
 }
 
 /// `body` cut through its whole height by `tool`, a loop extruded about
@@ -140,7 +144,7 @@ fn cut(
     body: RecipeNodeId,
     tool: LoopProgram<Formula>,
 ) -> (ProfileDoc, RecipeNodeId) {
-    let (doc, tool) = extruded(doc, vec![tool], len(3.0));
+    let (doc, tool) = extruded(doc, vec![tool.into()], len(3.0));
     let (doc, tool) = slid(doc, at, tool, [0.0, 0.0, -0.5]);
     insert(
         doc,
@@ -324,7 +328,7 @@ fn an_arc_keeps_its_name_shortened_and_loses_it_divided() {
     let rim = loops(&run(&doc), pipe, &cap)[1].1.clone();
     let (doc, across) = cut(doc, pipe, pipe, slot((0.0, 0.0), (1.6, 0.3)));
     let (doc, both) = cut(doc, pipe, across, slot((0.0, 0.55), (0.3, 0.5)));
-    let (doc, lug) = extruded(doc, vec![slot((1.1, 0.0), (0.6, 0.4))], len(1.0));
+    let (doc, lug) = extruded(doc, vec![slot((1.1, 0.0), (0.6, 0.4)).into()], len(1.0));
     let (doc, lug) = slid(doc, pipe, lug, [0.0, 0.0, 0.5]);
     let members = Bodies::spelled(vec![across.into(), lug.into()]);
     let (doc, joined) = insert(doc, Node::Union { members });
@@ -361,7 +365,7 @@ fn a_closed_rim_keeps_its_name_past_one_keyway() {
     let (doc, half) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![slot((0.8, 1.0), (0.4, 2.0))],
+            loops: vec![slot((0.8, 1.0), (0.4, 2.0)).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -404,7 +408,7 @@ fn a_closed_rim_keeps_its_name_past_one_keyway() {
         ("two, by one slot", slot((0.0, 1.0), (1.6, 3.0)), false),
     ] {
         let pipe = || Operand::output(pipe, 0);
-        let (doc, tool) = extruded(doc.clone(), vec![key], len(0.3));
+        let (doc, tool) = extruded(doc.clone(), vec![key.into()], len(0.3));
         let (doc, tool) = slid(doc, pipe(), tool, [0.0, 0.0, -0.15]);
         let from = BodyRead::plain(pipe());
         let tool = tool.into();
@@ -424,11 +428,15 @@ fn a_rib_across_a_hole_leaves_the_sides_it_misses_their_names() {
     let doc = ProfileDoc::empty_derived("loop-plate", Tol::witness());
     let outline = slot((0.0, 0.0), (4.0, 3.0));
     let hole = slot((0.0, 0.0), (2.0, 1.0));
-    let (doc, plate) = extruded(doc, vec![outline, hole], len(1.0));
+    let (doc, plate) = extruded(doc, vec![outline.into(), hole.into()], len(1.0));
     let sides = loops(&run(&doc), plate, &end_cap(plate))[1].1.clone();
     assert_eq!(sides.len(), 4);
     for (top, rings) in [(1.0, 2), (0.9, 1)] {
-        let (doc, rib) = extruded(doc.clone(), vec![slot((0.0, 0.0), (0.4, 1.6))], len(0.7));
+        let (doc, rib) = extruded(
+            doc.clone(),
+            vec![slot((0.0, 0.0), (0.4, 1.6)).into()],
+            len(0.7),
+        );
         let (doc, rib) = slid(doc, plate, rib, [0.0, 0.0, top - 0.7]);
         let members = Bodies::spelled(vec![plate.into(), rib.into()]);
         let (doc, both) = insert(doc, Node::Union { members });
@@ -508,7 +516,7 @@ fn filleted_box(within: f64) -> Fixture {
     let (doc, w) = var(doc, "w", 2.0, within);
     let (doc, h) = var(doc, "h", 1.5, within);
     let (doc, d) = var(doc, "d", 1.0, within);
-    let (doc, b) = extruded(doc, vec![rectangle([len(0.0), len(0.0)], w, h)], d);
+    let (doc, b) = extruded(doc, vec![rectangle([len(0.0), len(0.0)], w, h).into()], d);
     let (doc, f) = var(doc, "f", 0.2, within);
     let uprights = table(&run(&doc), b)
         .iter()
@@ -537,7 +545,7 @@ fn stadium(within: f64) -> Fixture {
         ProgramStep::Tangent,
         end(ProgramTarget::StartArriving),
     ];
-    let (doc, node) = extruded(doc, vec![LoopProgram::Chain(chain)], len(1.0));
+    let (doc, node) = extruded(doc, vec![LoopProgram::Chain(chain).into()], len(1.0));
     let face = end_cap(node);
     Fixture { doc, node, face }
 }
