@@ -239,13 +239,16 @@ fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
 /// **The nearest a face stands from `site`**: a lower bound on the
 /// distance of any of its points, topo's reading of it.
 ///
-/// Where that bounds the face, it is its boundary's nearest
+/// Where its boundary bounds the face, it is the boundary's nearest
 /// ([`boundary_nearest`]), and else its cover's ([`Cover::nearest_from`]),
-/// which holds on every face. The two are not both read: where the first
-/// holds it is the face's least, and the second bounds that same least from
-/// a larger region. The greater of the two would be the first, with the
-/// second left in its expression: over a box, the distance of a bore's rim
-/// from its axis would not be seen to be the bore's radius.
+/// which holds on every face. Each is a lower bound on the face's least, the
+/// first off its boundary and the second off a larger region. The two are not
+/// both read, since their greater leaves the second in the expression of the
+/// first: over a box, the distance of a bore's rim from its axis would not be
+/// seen to be the bore's radius. On edges that are lines and conics the first
+/// was the greater wherever it was counted. On a spline edge it is a bound off
+/// the edge's control net and may be the lesser, and the reading is then less
+/// sharp, and still a bound.
 ///
 /// # Panics
 ///

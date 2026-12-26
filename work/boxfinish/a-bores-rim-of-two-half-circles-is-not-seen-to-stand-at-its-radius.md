@@ -4,7 +4,7 @@ kind: issue
 title: A bore's rim of two half circles is not seen to stand from its axis at its radius over a box: each half's crest is asked where the axis has no azimuth
 status: open
 opened: 2026-12-26
-priority: P2
+priority: P1
 cost: E
 ---
 
@@ -26,7 +26,9 @@ revolved from its rectangle stands at `|r|` by identity
 certify over the radius both read, where `boxfinish/a-press-fits-zero-gap-is-read-as-wide-as-the-square-of-the-box` cures
 the revolved bore.
 
-**Ways**, neither tried: read an arc's distance from a line that the build holds as the circle's own axis as the whole
-circle's; or hand a `select` its arm where the two arms' forms are one, once the decision is shown to have a value.
+**Ways**, neither tried. First: a circle's own axis stands at the radius from every arc of it, and how the rim was built
+says that the line is its axis, so an arc's distance from it is the whole circle's, with nothing measured. Second, and more
+general: a `select` whose two arms have one form is that form. That drops a decision that may have no value at some member,
+so it needs the argument for why no member's own answer is lost.
 
 **Done when** the extruded ring of that test stands at its bore's radius by identity as the revolved one does.
