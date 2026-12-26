@@ -563,6 +563,21 @@ pub(crate) fn fragment_tail_start(path: &[RoleSeg]) -> usize {
 /// as deep as its derivation, with no bound.
 #[must_use]
 pub(crate) fn edge_line(name: &NameRef) -> NameRef {
+    line_through(name, false)
+}
+
+/// **The line a side of a face's own loop is cited by** (N1): [`edge_line`],
+/// read through a blend's cut too ([`RoleSeg::BandCut`]). What a band
+/// leaves of an edge is that edge, shortened, and a shortened edge is cited
+/// as itself.
+#[must_use]
+pub(crate) fn side_line(name: &NameRef) -> NameRef {
+    line_through(name, true)
+}
+
+/// [`edge_line`], and with `cuts` [`side_line`].
+fn line_through(name: &NameRef, cuts: bool) -> NameRef {
+    let cut = |seg: &RoleSeg| cuts && matches!(seg, RoleSeg::BandCut(_));
     // Down the wrapper chain: each level's path with its piece
     // qualifiers popped, and whether popping changed it.
     let mut levels: Vec<(&NameRef, RolePath, bool)> = Vec::new();
@@ -574,6 +589,7 @@ pub(crate) fn edge_line(name: &NameRef) -> NameRef {
         }
         let popped = path.len() != cur.path.len();
         let inner = match (path.len(), cur.path.first()) {
+            (1, Some(RoleSeg::BandCut(n))) if cuts => Some(n),
             (1, Some(seg)) => wrapped_edge(seg),
             _ => None,
         };
@@ -587,6 +603,9 @@ pub(crate) fn edge_line(name: &NameRef) -> NameRef {
     // edge it wraps lies on a line other than itself.
     let mut line: Option<NameRef> = None;
     while let Some((orig, mut path, popped)) = levels.pop() {
+        if line.is_some() && matches!(path.as_slice(), [seg] if cut(seg)) {
+            continue;
+        }
         let inner_moved = match (&line, path.as_mut_slice()) {
             (Some(l), [seg]) => match wrapped_edge_mut(seg) {
                 Some(slot) if !Arc::ptr_eq(&slot.0, &l.0) => {
@@ -615,7 +634,8 @@ pub(crate) fn edge_line(name: &NameRef) -> NameRef {
 /// those, under every wrapper that `line` has over the set
 /// ([`wrapped_edge`]). `None` for a line of one edge.
 ///
-/// Iterative, as [`edge_line`] is.
+/// `line` is a [`side_line`], and so is each. Iterative, as [`edge_line`]
+/// is.
 pub(crate) fn joined_lines(line: &NameRef) -> Option<Vec<NameRef>> {
     let mut wrappers: Vec<&NameRef> = Vec::new();
     let mut at = line;
@@ -630,7 +650,7 @@ pub(crate) fn joined_lines(line: &NameRef) -> Option<Vec<NameRef>> {
         }
     };
     let each = set.iter().map(|one| {
-        let mut one = edge_line(&NameRef::new(one.clone()));
+        let mut one = side_line(&NameRef::new(one.clone()));
         for wrapper in wrappers.iter().rev() {
             let mut over = wrapper.name().clone();
             let [seg] = over.path.as_mut_slice() else {

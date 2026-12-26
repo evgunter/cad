@@ -277,7 +277,7 @@ fn same_role<'a>(
 fn shares_a_side(row: &StableName, name: &StableName) -> bool {
     fn lines(run: &PieceRun) -> Vec<(crate::StepId, NameRef)> {
         let sides = run.pieces().iter().filter_map(|piece| match piece {
-            ProfileEdgeRef::Edge { step, edge } => Some((*step, super::role::edge_line(edge))),
+            ProfileEdgeRef::Edge { step, edge } => Some((*step, super::role::side_line(edge))),
             ProfileEdgeRef::Piece { .. } | ProfileEdgeRef::Section { .. } => None,
         });
         sides

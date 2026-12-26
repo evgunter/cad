@@ -254,7 +254,8 @@ author wrote one thing, the loop, and the body says what is in it.
   shortens it renames nothing. A wall says which stretch it has only where
   the face holds more of that edge, a longer edge that took some of it in
   included. Today a stretch is said by its two ends (N2). A corner never
-  says one.
+  says one. What a blend leaves of an edge that it cuts (`BandCut`) is that
+  edge, shortened, and is cited so.
 - **The locators.** `ProfileEdgeRef::Edge { step, edge }` is a side, and
   `ProfileVertexRef::Between { step, from, to }` a corner. A wall over
   several sides on one carrier is said by all of them, as a set in name

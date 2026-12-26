@@ -509,7 +509,7 @@ impl Cited {
                 let Some(name) = table.name_ref_of(&ent) else {
                     unreachable!("a finished table names every edge of its body (N4)")
                 };
-                let line = names::edge_line(name);
+                let line = names::side_line(name);
                 let of = names::joined_lines(&line).unwrap_or_else(|| vec![line.clone()]);
                 (edge, name.clone(), line, of)
             })
