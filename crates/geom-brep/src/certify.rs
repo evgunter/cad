@@ -860,16 +860,6 @@ pub enum CertifyError {
     /// (C12.1: per-class retirement with its proof), never a runtime
     /// fallback.
     TangentCertificateUnsupported,
-    /// `TangentIntersection` only: the carrier is a circle off the axis
-    /// of a torus or cone operand, where the tube's curvature-drift bound
-    /// has no soundness argument
-    /// (`work/tang/the-off-coaxial-torus-and-cone-drift-bound-has-no-soundness-argument.md`;
-    /// [`crate::TangentSpanBounds::argued_drift`]). A boundary of what the
-    /// certificate reaches, never a reading of the input.
-    TangentDriftUnargued {
-        /// The operand the carrier is off the axis of.
-        surface: geom::SurfaceKind,
-    },
     /// `TangentIntersection` only: the two surfaces' implicit gradients
     /// agree at one sample and oppose at a later one, each decided, so
     /// their normals change from agreeing to opposing along the edge
@@ -1426,12 +1416,6 @@ impl core::fmt::Display for CertifyError {
                 f,
                 "the faces touch along the whole edge, where its samples read them crossing"
             ),
-            Self::TangentDriftUnargued { surface } => write!(
-                f,
-                "the tangent edge's circle is off the axis of its {} operand, where the \
-                 jet certificate's curvature-drift bound has no soundness argument",
-                surface.word()
-            ),
             Self::Escalated {
                 check: CertCheck::TangentPlanes,
                 sample,
@@ -1631,7 +1615,6 @@ impl CertifyError {
             | Self::WrapOnNonPeriodic
             | Self::FitStated
             | Self::TangentCertificateUnsupported
-            | Self::TangentDriftUnargued { .. }
             | Self::TangentOrientationFlips { .. }
             | Self::ContactTurns { .. }
             | Self::ContactContrary { .. }
@@ -7328,16 +7311,20 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     // drift stays definitely positive over every span, so second-order
     // separation (local uniqueness of the tangency locus, the jet
     // system's IFT margin) holds along the whole edge. Outside the
-    // certified span-bound lane, or off the axis of a torus or cone
-    // where the drift has no argument: typed refusal, never a
-    // fallback. ----
+    // certified span-bound lane: typed refusal, never a fallback. ----
     if let Resolved::Tangent {
         surfs: [(_, surf1), (_, surf2)],
         ..
     } = &resolved
     {
-        let Some(bounds) = crate::tangent::tangent_span_bounds(surf1, surf2, &spec.carrier, t0, t1)
-        else {
+        let Some(bounds) = crate::tangent::tangent_span_bounds(
+            surf1,
+            surf2,
+            &spec.carrier,
+            (t0, t1),
+            CERT_SAMPLES,
+            band,
+        ) else {
             return Err(CertifyError::TangentCertificateUnsupported);
         };
         // The samples above refute; the touch over the whole edge is the
@@ -7383,10 +7370,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 CERT_SAMPLES - 2
             );
         };
-        let drift = bounds
-            .argued_drift(band)
-            .map_err(|surface| CertifyError::TangentDriftUnargued { surface })?;
-        tube_separated(tangent_kappa_min, drift, arm, band)?;
+        // The drift supposes the witness's limb 2 over the whole span,
+        // cleared above.
+        tube_separated(tangent_kappa_min, bounds.kappa_drift, arm, band)?;
     }
 
     // The spline lanes lever their transversality at the edge's own

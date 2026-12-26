@@ -418,10 +418,6 @@ pub enum Uncertified {
     /// The scalar has no certification lane (a dual), so limb 2 is not
     /// read between samples.
     NoLane,
-    /// The locus is a circle off the axis of this torus or cone, where the
-    /// relative curvature's drift bound has no soundness argument
-    /// (`work/tang/the-off-coaxial-torus-and-cone-drift-bound-has-no-soundness-argument.md`).
-    DriftUnargued(geom::SurfaceKind),
     /// How far the two faces both run off the locus cannot be read across
     /// it, and no wider extent stands in for it (`crates/topo/README.md`,
     /// tier 3′). A face's run is its own sheet's (`boolean::face_run`): a
@@ -446,23 +442,17 @@ impl Uncertified {
     /// What stands behind it: the lane's own boundary reads nothing,
     /// and neither does a scalar with no certification lane. A bound
     /// the schedule ran to and did not reach (the drift's, or the
-    /// witness's between samples) is a reading that ran. So is the
-    /// drift gate: it is raised after the sample loop ran and after
-    /// both witnesses and the touch were read
-    /// (`boolean::contact_verify`), for the same drift bound
-    /// [`Self::SagUnreached`] is; and the Boolean refuses to decide such
-    /// a pair (`TangencyUnsupported`), so no door writes a record on
+    /// witness's between samples) is a reading that ran; and the Boolean
+    /// refuses to decide such a pair (`TangencyUnsupported`), so no door writes a record on
     /// one and a gate holding one would hold what its deciding door
     /// refuses to decide.
     #[must_use]
     pub const fn reach(self) -> ContactReach {
         match self {
             Self::OutsideLane | Self::NoSpanBounds | Self::NoLane => ContactReach::NoLane,
-            Self::SagUnreached
-            | Self::WitnessUnbounded
-            | Self::DriftUnargued(_)
-            | Self::RunUnread
-            | Self::RunStraddles => ContactReach::Unread,
+            Self::SagUnreached | Self::WitnessUnbounded | Self::RunUnread | Self::RunStraddles => {
+                ContactReach::Unread
+            }
         }
     }
 
@@ -489,10 +479,6 @@ impl Uncertified {
             Self::NoLane => {
                 "the scalar has no certification lane, so the witness between samples is not \
                  bounded"
-            }
-            Self::DriftUnargued(_) => {
-                "the locus is a circle off the axis of a torus or cone, where the relative \
-                 curvature's drift bound has no soundness argument"
             }
             Self::RunUnread => {
                 "how far the two faces both run off the locus cannot be read across it, and no \

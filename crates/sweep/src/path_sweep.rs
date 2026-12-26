@@ -58,10 +58,10 @@
 //! segment at the station, a line or a circular arc about the station's
 //! normal; the walls are a plane or a cylinder on a line leg and a
 //! plane, cylinder, cone, sphere or torus on a turn. On a turn the
-//! joint is a meridian of the wall, off the axis of a torus or a cone,
-//! where the tangent jet certificate's drift bound has no argument
-//! (`geom_brep::TangentSpanBounds::argued_drift`). The joint is not
-//! described by measuring its contact: it is a row of both charts by
+//! joint is a meridian of the wall, along which the two walls' bend may
+//! pass through zero (a cylinder against a torus does), where no tangent
+//! jet certificate passes. So the joint is not described by measuring its
+//! contact: it is a row of both charts by
 //! construction, and the shared row's certificate reads its contact
 //! class over the whole row. A joint whose images do not certify as one
 //! row refuses ([`PathSweepError::JointUnstated`]).

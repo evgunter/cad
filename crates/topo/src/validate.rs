@@ -4361,7 +4361,6 @@ pub(crate) fn classify_certify(
             ..
         }
         | CertifyError::TangentCertificateUnsupported
-        | CertifyError::TangentDriftUnargued { .. }
         | CertifyError::PlaneNurbs(P::Unsupported { .. })
         | CertifyError::AnalyticRung3(A::Unsupported { .. }) => KIND,
         // A stored edge reaches no lane by a caller's dispatch, so a
@@ -4426,8 +4425,7 @@ pub(crate) fn classify_certify(
                 refusal: geom_brep::RowRefusal::OffSide | geom_brep::RowRefusal::Singular,
                 ..
             }
-            | CertifyError::TangentCertificateUnsupported
-            | CertifyError::TangentDriftUnargued { .. } => (NOT_YET_ENDING.into(), Ok(Refusal::Limit)),
+            | CertifyError::TangentCertificateUnsupported => (NOT_YET_ENDING.into(), Ok(Refusal::Limit)),
             // A band the run's tolerance cannot form: invalid input, row 1(a).
             CertifyError::Band(_) => (TOLERANCE.into(), Err(Aborts)),
             CertifyError::OutsideSessionBox { .. }

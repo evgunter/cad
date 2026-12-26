@@ -2,18 +2,17 @@
 //! that the kernel can rest on its locus: a sphere centred on a torus's
 //! spine is tangent to it along a whole MERIDIAN circle
 //! (`geom_brep::tangent_certificate_lane`'s docs). Limb 2 bounds the
-//! witness within ε of both surfaces there, so every reading is definite
-//! and the table stops at the drift gate: the circle is off the torus's
-//! axis, where the relative curvature's drift bound has no argument. A
-//! witness lifted definitely off the locus is a measured miss at a
-//! sample, and is ruled out.
+//! witness within ε of both surfaces there and the relative curvature
+//! stays clear of its drift, so the table reads a touch. A witness lifted
+//! definitely off the locus is a measured miss at a sample, and is ruled
+//! out.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::{Curve3, Surface};
 use geom_core::{Band, Point3, Tol, Vec3};
 use topo::boolean::contact_verify::tangent_locus_relation;
-use topo::contact::{TangentRow, TangentRuling, TangentVerdict, Uncertified};
+use topo::contact::{TangentRow, TangentRuling, TangentVerdict};
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -57,25 +56,17 @@ fn read(lift: f64) -> TangentVerdict {
     tangent_locus_relation(&torus, false, &sphere, true, &circle, 0.0, whole, band())
 }
 
-/// The drift gate, the torus named.
-const GATED: TangentVerdict =
-    TangentVerdict::NotCertifiable(Uncertified::DriftUnargued(geom::SurfaceKind::Torus));
-
 #[test]
-fn the_exact_meridian_stops_at_the_drift_gate() {
-    let out = read(0.0);
-    assert_eq!(
-        out, GATED,
-        "on the locus the witness clears and every reading is definite"
-    );
-}
-
-#[test]
-fn a_meridian_lifted_inside_the_zero_band_stops_at_the_drift_gate() {
+fn a_meridian_touches_on_its_locus_and_lifted_inside_the_zero_band() {
     // Lifted off both surfaces alike, so the touch, their limb-2 bounds
     // summed, reads twice the lift.
-    let out = read(0.3 * band().zero());
-    assert_eq!(out, GATED, "a sample within ε is not a miss");
+    for lift in [0.0, 0.3 * band().zero()] {
+        let out = read(lift);
+        assert!(
+            matches!(out, TangentVerdict::Touch(_)),
+            "lifted {lift:e}: {out:?}"
+        );
+    }
 }
 
 #[test]
@@ -91,17 +82,15 @@ fn a_meridian_lifted_beyond_the_band_is_ruled_out_at_its_sample() {
     );
 }
 
-/// The drift gate's refusal rests on DEFINITE readings (each sample on
-/// the surface, limb 2 within the band, the coaxiality defect decided past
-/// it), so it is no escalation and stays off the frame's escalation log:
-/// a node that builds past an unglued pair must not read to the driver as
-/// undecided. The readings stay on the verdict log.
+/// The touch rests on definite readings, the schedule's refinement
+/// included, so nothing of it is on the frame's escalation log: a node
+/// that builds past the pair must not read to the driver as undecided.
 #[test]
-fn the_drift_gate_refusal_is_not_on_the_escalation_log() {
+fn a_meridians_touch_leaves_no_escalation() {
     let bracket = geom_core::k_stats::Bracket::open();
     let out = read(0.0);
     let log = bracket.finish();
-    assert_eq!(out, GATED);
+    assert!(matches!(out, TangentVerdict::Touch(_)), "{out:?}");
     assert!(
         log.escalations.is_empty(),
         "no escalation on the log: {:?}",
@@ -110,7 +99,7 @@ fn the_drift_gate_refusal_is_not_on_the_escalation_log() {
     for name in [
         topo::ContactVerifyRead::OffFirst.erased(),
         topo::ContactVerifyRead::Touch.erased(),
-        geom_brep::TangentRead::DriftCoaxial.erased(),
+        topo::ContactVerifyRead::SecondOrder.erased(),
     ] {
         assert!(
             log.verdicts.iter().any(|v| v.predicate == name),

@@ -575,14 +575,14 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
     /// phases' own step, all the way round.
     /// A walk with a spline face is outside the certificate's lane, so
     /// no drift bound covers its span.
-    fn walk_span(&self) -> WalkSpan<'a, T> {
+    fn walk_span(&self, band: Band) -> WalkSpan<'a, T> {
         let (s1, s2) = (self.plus.surface, self.minus.surface);
         if s1.spline_chart().is_some() || s2.spline_chart().is_some() {
             return WalkSpan::undrifted();
         }
         match self.around {
-            None => WalkSpan::along(s1, s2, self.carrier, self.span.0, self.span.1),
-            Some(step) => WalkSpan::around(s1, s2, self.carrier, step),
+            None => WalkSpan::along(s1, s2, self.carrier, self.span, band),
+            Some(step) => WalkSpan::around(s1, s2, self.carrier, step, band),
         }
     }
 
@@ -1617,13 +1617,14 @@ fn station_fold<T: Decide>(
         })
         .collect();
     let mut reads = MaterialReads::new(plus.sense, senses, band, side);
-    let separation = match second_order_walk(tangents, &walk.walk_span(), reach, band, &mut reads) {
-        SecondOrderWalk::Determinate => Separation::Certified,
-        SecondOrderWalk::Separated => Separation::AtStations,
-        SecondOrderWalk::UnderDetermined => Separation::None,
-        SecondOrderWalk::InBand(cause) => Separation::Undecided(cause),
-        SecondOrderWalk::Stopped(escalation) => return WedgeVerdict::InBand(escalation),
-    };
+    let separation =
+        match second_order_walk(tangents, &walk.walk_span(band), reach, band, &mut reads) {
+            SecondOrderWalk::Determinate => Separation::Certified,
+            SecondOrderWalk::Separated => Separation::AtStations,
+            SecondOrderWalk::UnderDetermined => Separation::None,
+            SecondOrderWalk::InBand(cause) => Separation::Undecided(cause),
+            SecondOrderWalk::Stopped(escalation) => return WedgeVerdict::InBand(escalation),
+        };
     material_outcome(&reads.pairings, separation, &reads.ends, margin, in_band)
 }
 
