@@ -304,7 +304,7 @@ pub struct BlendNaming {
     /// support: a face of a body the carve cut it in, not of the result
     /// ([`super::strips`]). Named only where the operand has a record to
     /// carry.
-    pub(crate) strips: Vec<(FaceKey, FaceKey)>,
+    pub strips: Vec<(FaceKey, FaceKey)>,
     /// What the blend retired from the source.
     pub dead: Retired,
 
