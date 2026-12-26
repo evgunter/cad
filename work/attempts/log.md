@@ -756,3 +756,10 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 11309 is merged** (f712fcddd85): the tour's cut plate finds its holes' walls. Red by the impeller's known digest alone.
 - **PR 11310, a wall that may come back, is not mergeable as it is**, 2 MAJOR, both on main too. A box from zero to the gap of the band is called harmless where a zero lets the search go on, and one such box certifies beside members that refuse; and an undecided run is dropped where another run of the same face answers. Better than main, and mended before it lands, with `k_stats::Wanting` in place of its own bookkeeping.
 - **The halved crease span** (`carrier-walk-record`): its cure left a box's record apart from its member's, which the driver refuses as parted without a split. One verdict for each span, before its PR opens.
+
+2026-12-26, 03:31Z
+
+- **PR 11050, the strayed pair, is frozen at 40714eb69b** after its fix pass, and out for the last review of what changed. Over the ten families of PR 11002's review it answers 249 readings that main refuses and refuses 33 that main answers, with no wrong answer against a truth. The box that joins two ends is cured in PR 10980.
+- **PR 11125, the ladders' second group, is mended and read** (7c59be1ec11), and merges on a green run. `blocked`'s row goes to P3: no choice of starts rests on a yes.
+- **PR 10991's M1 is mended**: 0 of 4,098 pairs wrong against 839 of 3,676 on main, and 0 of 56 joined round bars against 24. A union of two whole round bars is named wrongly on main, so the P0 is one for documents. Its reviewer reads the frozen head next.
+- `sweep`'s `all` test binary takes 7 GB to compile at opt 0 and 14 GB at opt 2: builds beside it are killed for memory.
