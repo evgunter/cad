@@ -1053,6 +1053,89 @@ fn a_rod_cut_on_a_slant_unions_with_a_body_on_its_cap() {
     }
 }
 
+/// How far off the rim a cut of [`a_cut_near_the_rim_is_off_the_other_wall`]
+/// ends: `3ε` off the other body's wall, and far past the band from the rim.
+fn beside() -> f64 {
+    (6.0 * Tol::witness().eps()).sqrt()
+}
+
+/// **A cut that ends near the rim is off the other body's wall, however near**:
+/// a half ball less a wedge whose floor falls towards the rim, less all past a
+/// leaning plane that clears the rim, a rod less a wedge under the rim, cut on a
+/// slant below it, and drilled across below it. Each cut's corner stands
+/// [`beside`] the rim, in band of the other body's wall, and turned against the
+/// seams. All six operations build at the closed form, since the two walls meet
+/// at the rim alone, and a union leaves no end's distance from the other wall
+/// open. Red where an end off the rim is read by that distance, or where a cut's
+/// curve is.
+#[test]
+fn a_cut_near_the_rim_is_off_the_other_wall() {
+    let tol = Tol::witness();
+    let volume = |b: &AtRestBody<f64>| topo::test_support::pinned_volume("a part", b, tol).volume;
+    let d = beside();
+    let cut_ball = |cut: &AtRestBody<f64>| match topo::subtract(&half_ball(), cut, tol) {
+        Ok(BooleanResult::Body(b)) => b.body,
+        other => panic!("the cut ball builds: {other:?}"),
+    };
+    let floor = [
+        p(0.6, d + 0.2, 0.0),
+        p(1.5, d - 0.25, 0.0),
+        p(1.5, 2.0, 0.0),
+        p(0.6, 2.0, 0.0),
+    ];
+    let lean = [
+        p(2.0 + d, -1.0, 0.0),
+        p(4.0, -1.0, 0.0),
+        p(4.0, 2.0, 0.0),
+        p(d - 1.0, 2.0, 0.0),
+    ];
+    let under = [
+        p(0.6, -d - 0.2, 0.0),
+        p(0.6, -0.9, 0.0),
+        p(1.5, -0.9, 0.0),
+        p(1.5, 0.25 - d, 0.0),
+    ];
+    let drill = [p(-0.3, -0.3 - d, 1.0), p(0.3, -0.3 - d, 1.0)];
+    let rows = [
+        (
+            "a wedge off the ball",
+            rod(),
+            cut_ball(&across("a wedge", &floor)),
+        ),
+        (
+            "a dimple in the ball",
+            rod(),
+            cut_ball(&across("a dimple", &lean)),
+        ),
+        (
+            "a wedge off the rod",
+            cut_rod(&across("a wedge", &under)),
+            half_ball(),
+        ),
+        ("a slant under the rod", slanted_rod(d, 0.3), half_ball()),
+        (
+            "a hole through the rod",
+            cut_rod(&across("a drill", &drill)),
+            half_ball(),
+        ),
+    ];
+    for (what, below, above) in rows {
+        let above = turned(&above, 0.7);
+        let (va, vb) = (volume(&below), volume(&above));
+        for r in outcome(&below, &above) {
+            let v = r.unwrap_or_else(|e| panic!("{what}: the union builds: {e}"));
+            assert!((v - va - vb).abs() <= 1e-8 * v, "{what}: {v}");
+        }
+        parts_whole(what, (&below, va), (&above, vb));
+        let bracket = geom_core::k_stats::Bracket::open();
+        assert!(topo::union(&below, &above, tol).is_ok(), "{what}");
+        for open in bracket.finish().escalations {
+            let read = open.predicate().to_string();
+            assert!(!read.starts_with("topo::VertexFaceRead"), "{what}: {read}");
+        }
+    }
+}
+
 /// **A rod whose far end is cut by a cylinder across it glues a junction on its
 /// cap**: the wall has a spline for an edge, which does not meet the rim. Red
 /// as [`a_rod_cut_on_a_slant_unions_with_a_body_on_its_cap`].
