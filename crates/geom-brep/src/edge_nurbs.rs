@@ -96,7 +96,7 @@ use crate::{ChartAxis, ChartLine};
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{Miss, decide_miss};
+use geom_core::k_stats::{Apart, decide_apart};
 use geom_core::solved::NetLift;
 use geom_core::spline::{KnotVector, SpanLocate, SplineError};
 use geom_core::{
@@ -3182,13 +3182,13 @@ fn measured_miss<T: Decide>(
     floor: f64,
     band: Band,
 ) -> Result<(), AnalyticRung3Refusal> {
-    match decide_miss(
+    match decide_apart(
         SectionLimbRead::HullValue,
-        geom_core::Margin::<T>::floor(floor),
+        geom_core::DistanceFloor::<T, _>::bound(floor),
         band,
     ) {
-        Ok(Miss::NotShown) => Ok(()),
-        Ok(Miss::Shown(margin)) => Err(AnalyticRung3Refusal::Limb { operand, margin }),
+        Ok(Apart::NotShown) => Ok(()),
+        Ok(Apart::Shown(margin)) => Err(AnalyticRung3Refusal::Limb { operand, margin }),
         Err(cause) => Err(AnalyticRung3Refusal::Escalated {
             operand: Some(operand),
             limb: Rung3Limb::HullValue,

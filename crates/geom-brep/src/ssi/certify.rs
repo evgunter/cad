@@ -143,15 +143,15 @@ use geom_core::spline::compose::{CurveCertData, tensor};
 use geom_core::spline::{KnotVector, RingRefinement, restrict_segment};
 use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{
-    Band, Bounds, CertifiedBounds, CertifiedEnclosure, Decide, Decided, Ends, Indeterminate,
-    Interval, Margin, Real, SettledSign, Sign, SpanLocate as _, Vec3,
+    Band, Bounds, CertifiedBounds, CertifiedEnclosure, Decide, Decided, DistanceFloor, Ends,
+    Indeterminate, Interval, Margin, Real, SettledSign, Sign, SpanLocate as _, Vec3,
 };
 
 use crate::carrier_net::SpanParam;
 use crate::certify::CertCheck;
 use crate::certify::{CERT_SAMPLES, sample_param};
 use crate::dihedral::{decide_positive, decide_reported};
-use geom_core::k_stats::{Miss, decide_miss, straddle};
+use geom_core::k_stats::{Apart, decide_apart, straddle};
 
 use super::enclose::{
     Box3, ChartMargin, ChartPhi, Clearance, NurbsBoxes, UvWindow, chart_transverse_margin,
@@ -690,7 +690,7 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     let sup = match read.offset {
         Offset::Bound(sup, _) => sup,
         Offset::Miss { floor, bound } => {
-            let decided = decide_miss(arm.value, Margin::<T>::floor(floor), band);
+            let decided = decide_apart(arm.value, DistanceFloor::<T, _>::bound(floor), band);
             at.spans.extend(read.uncleared.iter().copied());
             miss_verdict(
                 arm.value_limb,
@@ -1059,13 +1059,13 @@ fn limb_verdict(
 /// miss is ([`RefusedResidual::Floor`]), and none where the floor shows none.
 fn miss_verdict(
     limb: SsiLimb,
-    decided: Result<Miss, Indeterminate>,
+    decided: Result<Apart, Indeterminate>,
     floor: f64,
     at: &mut Refused,
 ) -> Result<(), SsiError> {
     let decided = match decided {
-        Ok(Miss::NotShown) => return Ok(()),
-        Ok(Miss::Shown(margin)) => Ok(SettledSign {
+        Ok(Apart::NotShown) => return Ok(()),
+        Ok(Apart::Shown(margin)) => Ok(SettledSign {
             sign: Sign::Positive,
             margin,
         }),
@@ -1094,9 +1094,9 @@ fn bound_verdict(
 
 /// Whether a floor's answer is a refusal refinement can locate, as
 /// [`locatable`] says of a limb's residual.
-fn miss_locatable<D: Decision>(decided: &Result<Miss, Escalation<D>>) -> bool {
+fn miss_locatable<D: Decision>(decided: &Result<Apart, Escalation<D>>) -> bool {
     match decided {
-        Ok(miss) => matches!(miss, Miss::Shown(_)),
+        Ok(miss) => matches!(miss, Apart::Shown(_)),
         Err(cause) => !cause.source().margin.is_invalid(),
     }
 }
@@ -1502,7 +1502,7 @@ pub(crate) fn off_wall(distance: f64, band: Band) -> Option<SsiError> {
 /// Limb 2's verdict on where [`subdivide`] stopped, and its bound: the
 /// bound or the break's value, each decided at `arm`'s predicate.
 /// The bounds are `f64`s, decided at the caller's scalar as bounds
-/// ([`Margin::at_most`], [`Margin::floor`]).
+/// ([`Margin::at_most`], [`DistanceFloor::bound`]).
 pub(crate) fn hull_limb<T: Decide>(
     arm: &HullArm,
     stopped: Subdivided,
@@ -1513,7 +1513,7 @@ pub(crate) fn hull_limb<T: Decide>(
     let hull = match stopped {
         Subdivided::Bound(hull, _) => hull,
         Subdivided::Value { hull, at: t, floor } => {
-            let decided = decide_miss(arm.value, Margin::<T>::floor(floor), band);
+            let decided = decide_apart(arm.value, DistanceFloor::<T, _>::bound(floor), band);
             at.spans.push(RefusedSpan { lo: t, hi: t });
             hull.uncleared(band, &mut at.spans);
             miss_verdict(

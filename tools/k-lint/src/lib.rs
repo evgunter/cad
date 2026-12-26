@@ -543,11 +543,12 @@ pub const EXPECTED_HEADER: &str = "shape,predicate,margin,band_zero,band_escalat
 /// `tests::the_accepted_outcomes_are_exactly_the_recorders` pins this
 /// list against `SampleOutcome::ALL` variant by variant, so the next
 /// variant reds a test here instead of silently disarming a gate.
-pub const ACCEPTED_OUTCOMES: [&str; 7] = [
+pub const ACCEPTED_OUTCOMES: [&str; 8] = [
     "zero",
     "positive",
     "negative",
     "within",
+    "not_shown",
     "indeterminate",
     "invalid",
     "symbolic",
@@ -700,6 +701,9 @@ pub fn lint_sample_under(
                 reasons.push(Reason::LengthInBand);
             }
         }
+        // A lower bound on a distance that shows nothing: an answer that
+        // no threshold was cleared for, whatever its margin.
+        "not_shown" => {}
         // **Never a rule sample, and not because it is uninteresting.**
         // A `symbolic` row is a decision the symbolic identity tier
         // answered (ERROR-DESIGN E12): the margin's expression is zero
