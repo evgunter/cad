@@ -396,26 +396,30 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
         [0x1db3_e932_f2c5_847b, 0xe7b0_9df8_c210_8a33],
     ),
     // Re-taken after PR 10790: positions identical, triangles re-chosen or re-ordered.
-    ("loft_prism", [0x734b_4113_6deb_4d66, 0x2083_bf81_d429_20e9]),
+    // Re-taken after PR 11638 (rows and chords sized from what each row of cells is charged): fewer triangles.
+    ("loft_prism", [0x483a_8e9f_fc77_91be, 0x6107_41fb_3f90_bcd8]),
     // δ 0.01 re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
     // Re-taken after PR 10790: positions identical, triangles re-chosen.
+    // Re-taken after PR 11638 (rows and chords sized from what each row of cells is charged): fewer triangles, at δ 0.03.
     (
         "pinned_wedge",
-        [0x3b8a_ff1d_7e16_2c9a, 0x9968_6085_4381_e98e],
+        [0x3b8a_ff1d_7e16_2c9a, 0xc8b7_aab5_94ab_b48e],
     ),
     // δ 0.01 re-taken after PR 9073 decided the planar chart frame, δ 0.03 after PR 9006's
     // cross form: positions identical, triangles re-chosen or re-ordered.
     // Re-taken after PR 10790: positions identical, triangles re-chosen or re-ordered.
+    // Re-taken after PR 11638 (rows and chords sized from what each row of cells is charged): fewer triangles.
     (
         "corner_pinned_through_three",
-        [0xe0c1_3c3a_13e4_2749, 0x45d0_8688_8b9c_c155],
+        [0xf4ac_cba3_a260_5c7b, 0x7bbe_b311_ced8_2a02],
     ),
     // Re-taken after PR 9031 tightened the mint invariant: positions within
     // one rounding (1.1e-16 m), counts and triangles the same, check_mesh passes.
     // Re-taken after PR 10790: 666 and 259 positions within one rounding (1.1e-16 m), two triangles re-chosen.
+    // Re-taken after PR 11638 (rows and chords sized from what each row of cells is charged): fewer triangles.
     (
         "swept_elbow",
-        [0x98c1_fbab_7a26_8043, 0x3acb_ebec_c79a_65a5],
+        [0xd2dd_ef7e_d361_e9b8, 0x3f00_e583_3724_47bf],
     ),
     // Re-taken after PR 10790: positions identical, triangles re-chosen.
     (
