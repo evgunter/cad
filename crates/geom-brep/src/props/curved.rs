@@ -37,6 +37,7 @@ use geom_core::{
 use super::closure::{
     self, ChartLoop, EdgeTurn, Joint, pick, turn_about, turn_arms, turn_less_sine, turn_over,
 };
+use super::feet::{RimFeet, second_order, short_turn};
 use super::{
     FaceAnchor, FaceContribution, LoopEdge, PropsCheck, PropsError, cone_shape, loop_vector_area,
 };
@@ -1967,7 +1968,10 @@ fn unanimous_rim_side<T: Decide, L: RimLevel<T>>(
 /// over its vertices' stored points), `A⃗` its boundary's vector area summed about
 /// the anchor's lever ([`loops_vector_area`]), and `S(a) = ∫(x − a)·n dA`
 /// the face's own shape term ([`cylinder_shape`]); its area is `R·|A|`,
-/// `A` the chart area ([`cylinder_chart`]). Each loop is summed with its own
+/// `A` the chart area ([`cylinder_chart`]). The face is its cylinder out to
+/// its boundary's feet and the strip that joins the two
+/// (`[geom-brep.face-anchored.strip]`): `A⃗` and `S` are both parts', and
+/// `A` the feet's region's. Each loop is summed with its own
 /// winding and no sense bit is read: the traversal carries the side. The
 /// axis origin is no lever of any term: it enters only through the
 /// offsets of the face's own points from the axis, read error-free
@@ -1983,10 +1987,10 @@ fn cylinder_face<T: Decide>(
 ) -> Result<FaceContribution<T>, PropsError> {
     let chart = cylinder_chart(record, loops, anchor, band)?;
     let va = loops_vector_area(loops, anchor.lever)?;
-    let shape = cylinder_shape(record.axis.get(), record.radius, foot, &chart.rims, va);
+    let shape = cylinder_shape(record.axis.get(), record.radius, foot, &chart, va);
     Ok(FaceContribution {
         flux: anchor.from(Point3::origin()).dot(va) + shape,
-        area: record.radius * chart.area.abs(),
+        area: record.radius * (chart.area.abs() + chart.missed.left_out()),
     })
 }
 
@@ -2111,22 +2115,28 @@ fn cylinder_anchor<T: Decide>(loops: &[&[LoopEdge<T>]]) -> Result<FaceAnchor<T>,
 }
 
 /// **A cylinder face's shape term about its anchor `a`**, `S(a) = ∫(x −
-/// a)·n dA` over the face: with `f` the anchor's foot on the axis, `ρ`
-/// its distance from it, `e` the direction from `f` to it and `u` the
-/// azimuth from `e`, a point of the wall stands `(x − a)·n = R·(1 − cos u)
-/// − d·cos u` off the anchor's tangent plane, `d = ρ − R` the anchor's
-/// offset from the cylinder. So
+/// a)·n dA` over the face, its strip with it: with `f` the anchor's foot on
+/// the axis, `ρ` its distance from it, `e` the direction from `f` to it and
+/// `u` the azimuth from `e`, a point of the wall stands `(x − a)·n =
+/// R·(1 − cos u) − d·cos u` off the anchor's tangent plane, `d = ρ − R` the
+/// anchor's offset from the cylinder. So
 ///
-/// `S = R²·∬(1 − cos u) du dv − d·(A⃗·e)`,
+/// `S = R²·∬(1 − cos u) du dv − d·(A⃗·e) + ½∮v(ρ² − R²) du − R·∮h·sin u dv`,
 ///
-/// neither a difference of terms at the radius' scale: the first is of
-/// one sign over the face, the second the anchor's own stand-off. The
-/// first is a curvature term read by Green on the chart, `−R²·Σ_rims (v −
-/// v_a)·(Δu − Δsin u)`, `Δu` the rim's signed turn, `Δsin u` the change
-/// of `sin u` between its ends and `v − v_a` its level less the anchor's
-/// ([`ChartRim::rise`]); a ruling has no `du` and adds nothing, and the
-/// loops' zero total winding makes the sum free of the anchor's level.
-/// [`turn_less_sine`] reads `Δu − Δsin u` to its own digits. The second
+/// with `v` a boundary point's level from the anchor's, `ρ` its distance
+/// from the axis and `h = ρ − R` its stand. The last two are the strip's:
+/// its flux about `f` is `½∮v(ρ² − R²) du` exactly, and `−R·∮h·sin u dv` is
+/// what `A⃗`, which holds the strip's own, leaves of it at the radius. None
+/// is a difference of terms at the radius' scale: the first is of one sign
+/// over the face, the second the anchor's own stand-off, and the strip's of
+/// the boundary's.
+///
+/// The first is read by Green on the chart, `−R²·∮v·(1 − cos u) du`, over
+/// every piece of the boundary ([`WallPiece`]): `v_c·(Δu − Δsin u)` for a
+/// rim ([`turn_less_sine`] reads it to its own digits) and what its tip
+/// lifts it, and a segment's level over its short turn. Every loop's turns
+/// sum to whole ones, so the face's to none and the sum is free of the
+/// anchor's level. The second
 /// term reads `d` error-free at `f64` ([`Real::axis_foot`]): the anchor stands
 /// within the vertices' rounding of the wall, and `d` is read to its own
 /// digits wherever the axis origin lies. An enclosure reads `d` as wide
@@ -2136,14 +2146,18 @@ fn cylinder_anchor<T: Decide>(loops: &[&[LoopEdge<T>]]) -> Result<FaceAnchor<T>,
 /// This form serves an anchor more than half the radius from the axis,
 /// a wall spanning little of its circle, where `R²·A` and `ρ·(A⃗·e)`
 /// agree in their leading digits. Nearer the axis the plain `S = R²·A −
-/// w⊥·A⃗` (`w⊥` the anchor's offset across the axis) is read instead: its
+/// w⊥·A⃗ + ½∮v(ρ² − R²) du` (`w⊥` the anchor's offset across the axis) is
+/// read instead: its
 /// integrand `R − w⊥·n` stays above `R/2`, and it needs no `e`, which an
 /// anchor on the axis does not have.
+///
+/// Each piece is read to first order in its stand; the chart's `missed`
+/// bounds what either form leaves out, at `R²`.
 fn cylinder_shape<T: Decide>(
     axis: Vec3<T>,
     radius: T,
     foot: &AxisFoot<T>,
-    rims: &[ChartRim<T>],
+    chart: &CylinderChart<T>,
     va: Vec3<T>,
 ) -> T {
     let radial = across(foot);
@@ -2152,29 +2166,43 @@ fn cylinder_shape<T: Decide>(
     // evaluated: the first rim's direction from its centre stands for
     // the anchor's there, so it reads no zero direction
     // ([`cylinder_chart`] refuses a face with no rim).
-    let fallback = rims.first().map_or(radial, |rim| rim.start - rim.centre);
+    let fallback = chart
+        .pieces
+        .iter()
+        .find_map(|p| match &p.read {
+            WallRead::Rim { feet, .. } => Some(feet.arms()[0]),
+            WallRead::Segment { .. } => None,
+        })
+        .unwrap_or(radial);
     let from = pick(rho, fallback, radial);
     let along = rho.select_le_zero(va.dot(fallback) / fallback.norm(), va.dot(radial) / rho);
-    let curvature = rims.iter().fold(T::zero(), |sum, rim| {
-        let ends = (rim.start - rim.centre, rim.end - rim.centre);
-        sum - rim.rise * turn_less_sine(axis, from, ends, rim.du)
+    let e = from / from.norm();
+    // The strip's flux about the anchor's foot, and what the far form
+    // reads of it beside.
+    let (mut strip, mut leant) = (T::zero(), T::zero());
+    let curved = Pieces::sum(&chart.pieces, |piece| match &piece.read {
+        WallRead::Rim { level, feet } => {
+            let [start, end] = feet.arms();
+            strip = strip + *level * feet.gain(radius);
+            *level * turn_less_sine(axis, from, (start, end), feet.turn())
+                + (feet.lifted() - feet.lifted_cos(axis, e))
+        }
+        WallRead::Segment { arm, lean } => {
+            let (cos, sin) = turn_arms(axis, e, *arm);
+            let length = (cos.powi(2) + sin.powi(2)).sqrt();
+            leant = leant - *lean * (sin / length);
+            piece.swept * (T::one() - cos / length)
+        }
     });
-    let far = radius.powi(2) * curvature - foot.offset * along;
+    let far = -radius.powi(2) * curved.total() - foot.offset * along + strip + radius * leant;
     // An anchor within half the radius of the axis (a wall spanning
     // much of its circle) reads the plain form: `(x − a)·n = R − w⊥·n`
     // with `|w⊥| = ρ ≤ R/2` keeps the integrand above `R/2`, so
     // `R²·A − w⊥·A⃗` loses nothing to cancellation, and its direction
     // `e` is read nowhere.
-    let swept = rims
-        .iter()
-        .fold(T::zero(), |sum, rim| sum - rim.rise * rim.du);
-    let near = radius.powi(2) * swept - radial.dot(va);
-    (rho + rho - radius).select_le_zero(near, far)
+    let near = radius.powi(2) * chart.area - radial.dot(va) + strip;
+    (rho + rho - radius).select_le_zero(near, far) + (radius.powi(2) * chart.missed).left_out()
 }
-
-/// A rim's carrier centre and its traversal ends, as a loop's edges
-/// give them.
-type RimCircle<T> = (Point3<T>, (Point3<T>, Point3<T>));
 
 /// A cylinder face's edge read against the axis ([`CylinderRecord::edges`]):
 /// its traversal ends, and where it stands.
@@ -2203,22 +2231,79 @@ impl<T: Real> AxisEdge<T> {
     }
 }
 
-/// One rim of a cylinder face as its chart reads it ([`cylinder_chart`]).
-#[derive(Clone, Copy)]
-struct ChartRim<T: Real> {
-    /// The rim's level less the face anchor's, `(c − a)·k`: its level from
-    /// the anchor's lever ([`CylinderRecord::rise`]) less the anchor's
-    /// short offset along `k`. So a short face's height carries its own
-    /// digits wherever the face lies.
-    rise: T,
-    /// Its signed turn `Δu` about the axis, in its traversal.
-    du: T,
-    /// Its traversal start.
-    start: Point3<T>,
-    /// Its traversal end.
-    end: Point3<T>,
-    /// Its centre on the axis.
-    centre: Point3<T>,
+/// **One piece of a cylinder face's boundary as its chart reads it**
+/// ([`cylinder_chart`]): an edge, or the short path that joins an edge's end
+/// to the next one's start through their vertex.
+struct WallPiece<T: Real> {
+    /// `∮v du` along it, `v` the level less the face anchor's.
+    swept: T,
+    /// What else [`cylinder_shape`] reads of it.
+    read: WallRead<T>,
+}
+
+/// What [`cylinder_shape`] reads of a [`WallPiece`] beside its `∮v du`.
+enum WallRead<T: Real> {
+    /// A rim.
+    Rim {
+        /// Its centre's level less the face anchor's: its level from
+        /// the anchor's lever ([`CylinderRecord::rise`]) less the anchor's
+        /// short offset along `k`. So a short face's height carries its own
+        /// digits wherever the face lies.
+        level: T,
+        /// Its circle against the axis.
+        feet: RimFeet<T>,
+    },
+    /// A ruling, or a junction's path: a segment that turns by no more than
+    /// its stand over the radius.
+    Segment {
+        /// Its middle's offset from a point of the axis.
+        arm: Vec3<T>,
+        /// `∮h dv`, `h` its stand off the cylinder: its mean stand over its
+        /// rise.
+        lean: T,
+    },
+}
+
+/// **A sum over a boundary's pieces**, its rims' terms and its segments'
+/// apart: a segment's are of its stand's size, so they are added to the
+/// rims' once, and a loop walked the other way, whose terms come in another
+/// order, sums to the negative of this one.
+struct Pieces<T> {
+    rims: T,
+    segments: T,
+}
+
+impl<T: Real> Pieces<T> {
+    fn sum(pieces: &[WallPiece<T>], mut term: impl FnMut(&WallPiece<T>) -> T) -> Self {
+        let zero = Self {
+            rims: T::zero(),
+            segments: T::zero(),
+        };
+        pieces.iter().fold(zero, |mut sum, piece| {
+            let term = term(piece);
+            let part = match piece.read {
+                WallRead::Rim { .. } => &mut sum.rims,
+                WallRead::Segment { .. } => &mut sum.segments,
+            };
+            *part = *part + term;
+            sum
+        })
+    }
+
+    fn total(self) -> T {
+        self.rims + self.segments
+    }
+}
+
+/// One end of an edge, as the junction beside it reads it
+/// ([`wall_pieces`]).
+struct WallEnd<T: Real> {
+    /// Its offset from a point of the axis.
+    arm: Vec3<T>,
+    /// Its level less the face anchor's.
+    level: T,
+    /// A bound on how far it stands off the cylinder.
+    stand: T,
 }
 
 /// A cylinder face's signed chart area and boundary length
@@ -2230,8 +2315,12 @@ struct CylinderChart<T: Real> {
     /// The boundary's length in metres: `R·|Δu|` per rim, the length of
     /// each ruling.
     length: T,
-    /// Every rim of every loop, in loop order.
-    rims: Vec<ChartRim<T>>,
+    /// Every piece of every loop, in loop order.
+    pieces: Vec<WallPiece<T>>,
+    /// **What the pieces' first-order readings leave out**, in rad·m: a
+    /// bound on the area's miss, and at `R²` on the flux's
+    /// ([`second_order`]).
+    missed: T,
 }
 
 /// **The one home of a cylinder face's chart Green form.**
@@ -2239,9 +2328,11 @@ struct CylinderChart<T: Real> {
 /// `v du` is a global 1-form on the cylinder (the azimuth is periodic,
 /// its differential is not), so the face's signed chart area is
 /// `A = −Σ_loops ∮ v du` whatever the region's shape: a notched wall, a
-/// wall with holes, a full-period band bounded by two whole rims. A
-/// rim at level `v` traversed through `Δu` contributes `−v·Δu`; a
-/// ruling has no `du` and contributes nothing. The stored traversal is
+/// wall with holes, a full-period band bounded by two whole rims. It is
+/// read at the boundary's feet, each boundary point's own level and
+/// azimuth, over every edge and every junction ([`wall_pieces`]). A rim at
+/// level `v` traversed through `Δu` contributes `−v·Δu`; an axial ruling
+/// has no `du`, and one that leans turns by its lean. The stored traversal is
 /// interior-left about the outward normal and the chart is right-handed
 /// about the outward radial (`∂u × ∂v = R·r̂`), so `A` is positive
 /// exactly when the outward normal is `+r̂`.
@@ -2256,7 +2347,7 @@ struct CylinderChart<T: Real> {
 /// (`FaceRead::RingWinding`, [`require_holes_wound_against`]). The zero
 /// total winding is what makes the sum free of where levels are counted
 /// from, and the sum is formed against the face's `anchor`, each rim's
-/// level less the anchor's ([`ChartRim::rise`]) — `−Σ (v − v_a)·Δu` —
+/// level less the anchor's ([`WallRead::Rim`]) — `−Σ (v − v_a)·Δu` —
 /// so a short face keeps the conditioning of `Δu·(v₁ − v₀)`, read from
 /// the face's own points, however far along the axis it lies and
 /// however far its record's origin lies from it.
@@ -2264,10 +2355,6 @@ struct CylinderChart<T: Real> {
 /// Every edge is admitted by [`cylinder_boundary`]'s decisions (an
 /// axial line on the surface, a rim on it); the level extent must be
 /// definite, and a face with no rim bounds no area.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn cylinder_chart<T: Decide>(
     record: CylinderRecord<T>,
     loops: &[&[LoopEdge<T>]],
@@ -2276,100 +2363,195 @@ fn cylinder_chart<T: Decide>(
 ) -> Result<CylinderChart<T>, PropsError> {
     let radius = record.radius;
     let below = anchor.offset.dot(record.axis.get());
-    let mut rims: Vec<ChartRim<T>> = Vec::new();
+    // The parsed rims of every loop, each its level less the anchor's and
+    // its signed turn, and each loop's first rim among them.
+    let mut rims: Vec<(T, T)> = Vec::new();
+    let mut firsts: Vec<usize> = Vec::with_capacity(loops.len());
     let mut levels = Vec::new();
-    let mut length = T::zero();
-    // Per loop: its first rim's index in `rims`, and its line length.
-    let mut spans: Vec<(usize, T)> = Vec::with_capacity(loops.len());
     let reads: Vec<Vec<AxisEdge<T>>> = loops.iter().map(|l| record.edges(l)).collect();
     for (edges, reads) in loops.iter().zip(&reads) {
-        let first_rim = rims.len();
-        let length_before = length;
         // The carriers first: an edge off the surface, or one this
         // closed form has no arm for, refuses as itself.
         let b = cylinder_boundary(record, anchor.lever, edges, reads, band)?;
-        for e in edges.iter() {
-            if !e.carrier.is_curved() {
-                length = length + (e.p1() - e.p0()).norm();
-            }
-        }
-        // The parse mints one rim per circle in loop order, so the loop's
-        // circles and its parsed rims pair one to one; a count that
-        // disagrees refuses ([`cylinder_windings`] names it the same way).
-        let circles: Vec<RimCircle<T>> = edges
-            .iter()
-            .filter_map(|e| match e.carrier {
-                Curve3::Circle(circle) => Some((circle.frame().origin(), e.traversal_ends())),
-                _ => None,
-            })
-            .collect();
-        if circles.len() != b.rims.len() {
-            return Err(PropsError::NotIsoRectangle {
-                what: "a cylinder loop whose circles and parsed rims differ in number",
-            });
-        }
-        for (rim, (centre, (start, end))) in b.rims.iter().zip(circles) {
-            rims.push(ChartRim {
-                rise: rim.level.0 - below,
-                du: rim.d_u_sign.unit::<T>() * rim.dt.get(),
-                start,
-                end,
-                centre,
-            });
-        }
-        levels.extend(b.levels.iter().map(|l| l.0));
-        spans.push((first_rim, length - length_before));
+        firsts.push(rims.len());
+        rims.extend(
+            b.rims
+                .iter()
+                .map(|rim| (rim.level.0 - below, rim.d_u_sign.unit::<T>() * rim.dt.get())),
+        );
+        levels.push(b.levels);
     }
-    let turns: Vec<(T, T)> = rims.iter().map(|r| (r.rise, r.du)).collect();
-    let windings = cylinder_windings(record, loops, &reads, &turns, &spans, band)?;
-    let (lo, hi) = min_max(levels.iter().copied())?;
+    let (chart_loops, windings) = cylinder_windings(record, loops, &reads, &rims, &firsts, band)?;
+    let (lo, hi) = min_max(levels.iter().flatten().map(|l| l.0))?;
     require_extent(Margin::of(hi - lo), band)?;
     if rims.is_empty() {
         return Err(PropsError::NotIsoRectangle {
             what: "curved face without a rim (non-sphere)",
         });
     }
-    // One loop's chart area about the anchor's level, and boundary length.
-    let loop_chart = |rims: &[(T, T)], lines: T| {
-        (
-            strip_area(rims.iter().copied(), T::zero()),
-            rims.iter().fold(lines, |l, &(_, du)| l + radius * du.abs()),
-        )
+    let mut chart = CylinderChart {
+        area: T::zero(),
+        length: T::zero(),
+        pieces: Vec::new(),
+        missed: T::zero(),
     };
-    let (area, length) = loop_chart(&turns, length);
-    if spans.len() > 1 {
-        let holes = cylinder_holes(&turns, &spans, &windings, loop_chart, radius);
-        require_holes_wound_against(FaceRead::AreaSide, (radius * area, length), &holes, band)?;
+    // Each loop's own chart area and boundary length.
+    let mut own = Vec::with_capacity(loops.len());
+    for (i, (edges, reads)) in loops.iter().zip(&reads).enumerate() {
+        let levels = levels[i].iter().map(|l| l.0 - below);
+        let first = chart.pieces.len();
+        let (length, missed) = wall_pieces(
+            record,
+            (edges, reads),
+            (&rims[firsts[i]..], levels),
+            &chart_loops[i],
+            &mut chart.pieces,
+        )?;
+        let area = -Pieces::sum(&chart.pieces[first..], |piece| piece.swept).total();
+        chart.area = chart.area + area;
+        chart.length = chart.length + length;
+        chart.missed = chart.missed + missed;
+        own.push((radius * area, length));
     }
-    Ok(CylinderChart { area, length, rims })
+    if own.len() > 1 {
+        let holes = cylinder_holes(&own, &windings);
+        let whole = (radius * chart.area, chart.length);
+        require_holes_wound_against(FaceRead::AreaSide, whole, &holes, band)?;
+    }
+    Ok(chart)
 }
 
-/// **The strip form of a chart's Green area**, `−Σ (v − v_m)·Δu`: each
-/// of `runs` a level `v` and the advance `Δu` taken at it, about the
-/// `anchor` `v_m`. Over runs whose advances sum to zero (a face's
-/// boundary, each loop closed or winding the closed channel `u`) the sum
-/// is the area the boundary bounds, the same about any anchor in the
-/// reals; the anchor is the conditioning, a level among the runs' own,
-/// and where the advances' sum rounds off zero by `δ` the area leans on
-/// it by `δ` times the anchor's distance from the levels.
-pub fn strip_area<T: Real>(runs: impl IntoIterator<Item = (T, T)>, anchor: T) -> T {
-    runs.into_iter()
-        .fold(T::zero(), |a, (v, du)| a - (v - anchor) * du)
+/// **One loop of a cylinder face as its feet read it** ([`WallPiece`]),
+/// pushed onto `pieces`: each edge at its own levels and turn about the
+/// axis, and each junction's path, from the edge's end through their vertex
+/// to the next one's start. `rims` begins with the
+/// loop's own parsed rims and `levels` are its parsed levels, one for a rim
+/// and two for a ruling, both in loop order; `turns` are its edges'
+/// ([`cylinder_windings`]). Returns the loop's boundary length
+/// and what its readings leave out ([`CylinderChart::missed`]). A loop
+/// walked the other way reads each piece's exact negative.
+///
+/// **The bounds.** With `s` a piece's stand and `σ` its square over the
+/// radius' ([`second_order`]), the integrands of the area and of either form
+/// of the flux at `1/R²` are read off by at most
+///
+/// - on a rim turning `Δ` at the level `v`, `24σ·Δ·(|v| + R)`: its azimuth's
+///   rate is off its own by `3s/R`, and its level and its stand vary by `s`;
+/// - on a ruling, `7σ·(|v₀| + |v₁|)`: it turns by at most `s/R`, over which
+///   its rate and its azimuth change by as much;
+/// - at a junction, `5σ·(|v₀| + |v₁| + R)`, `s` its path's length and the
+///   stands it runs between.
+fn wall_pieces<T: Decide>(
+    record: CylinderRecord<T>,
+    (edges, reads): (&[LoopEdge<T>], &[AxisEdge<T>]),
+    (rims, mut levels): (&[(T, T)], impl Iterator<Item = T>),
+    turns: &ChartLoop<T, 1>,
+    pieces: &mut Vec<WallPiece<T>>,
+) -> Result<(T, T), PropsError> {
+    let (axis, radius) = (record.axis.get(), record.radius);
+    let half = T::from_f64(0.5);
+    let mismatch = || PropsError::Defect {
+        what: "a cylinder loop whose edges and parsed levels differ in number",
+    };
+    let mut rims = rims.iter();
+    let (mut length, mut missed) = (T::zero(), T::zero());
+    let mut ends: Vec<[WallEnd<T>; 2]> = Vec::with_capacity(edges.len());
+    for ((e, AxisEdge { at, read }), turn) in edges.iter().zip(reads).zip(&turns.edges) {
+        ends.push(match (read, &e.carrier) {
+            (&AxisRead::Rim(centre, off), Curve3::Circle(circle)) => {
+                let &(level, own) = rims.next().ok_or_else(mismatch)?;
+                levels.next().ok_or_else(mismatch)?;
+                let own_axis = circle.axis();
+                let normal = pick(-own_axis.dot(axis), own_axis, -own_axis);
+                let from = [at.0 - centre, at.1 - centre];
+                let feet = RimFeet::of(axis, normal, (circle.radius(), own), off, from);
+                let stand = feet.stand(radius);
+                let sigma = second_order(stand, radius.min(circle.radius()));
+                missed = missed + sigma * own.abs() * (level.abs() + radius) * T::from_f64(24.0);
+                length = length + radius * own.abs();
+                pieces.push(WallPiece {
+                    swept: level * feet.turn() + feet.lifted(),
+                    read: WallRead::Rim { level, feet },
+                });
+                let arms = feet.arms();
+                core::array::from_fn(|i| WallEnd {
+                    arm: arms[i],
+                    level: level + from[i].dot(axis),
+                    stand,
+                })
+            }
+            (AxisRead::Ends(start, end), _) => {
+                let (Some(v0), Some(v1)) = (levels.next(), levels.next()) else {
+                    return Err(mismatch());
+                };
+                let (from, to) = if e.forward { (v0, v1) } else { (v1, v0) };
+                let (left, reached) = (across(start), across(end));
+                let stand = start.offset.abs() + end.offset.abs() + (reached - left).norm();
+                missed = missed
+                    + second_order(stand, radius) * (from.abs() + to.abs()) * T::from_f64(7.0);
+                length = length + (at.1 - at.0).norm();
+                pieces.push(WallPiece {
+                    swept: (from + to) * half * turn[0].sweep,
+                    read: WallRead::Segment {
+                        arm: (left + reached) * half,
+                        lean: (start.offset + end.offset) * half * (to - from),
+                    },
+                });
+                [(left, from, start), (reached, to, end)].map(|(arm, level, foot)| WallEnd {
+                    arm,
+                    level,
+                    stand: foot.offset.abs(),
+                })
+            }
+            (AxisRead::Rim(..), _) => {
+                return Err(PropsError::Defect {
+                    what: "a cylinder edge read against the axis as another carrier's kind",
+                });
+            }
+        });
+    }
+    for (i, e) in edges.iter().enumerate() {
+        let after = (i + 1) % edges.len();
+        let (end, next) = (&ends[i][1], &ends[after][0]);
+        let (from, to) = (reads[i].at.1, reads[after].at.0);
+        let step = to - from;
+        // The path runs through the vertex where the loop states one.
+        let path = match e.vertex_points() {
+            Some((_, vertex)) => (vertex - from).norm() + (to - vertex).norm(),
+            None => step.norm(),
+        };
+        let levels = end.level.abs() + next.level.abs();
+        missed = missed
+            + second_order(end.stand + next.stand + path, radius)
+                * (levels + radius)
+                * T::from_f64(5.0);
+        let arm = (end.arm + next.arm) * half;
+        pieces.push(WallPiece {
+            swept: (end.level + next.level) * half * short_turn(axis, arm, step),
+            read: WallRead::Segment {
+                arm,
+                lean: T::zero(),
+            },
+        });
+    }
+    Ok((length, missed))
 }
 
 /// **A cylinder face's loops close on its chart and wind it as a face's
 /// boundary does** ([`closure::closed_form_windings`]): per loop, the
 /// azimuth each edge turns between its own ends, and at each junction the turn about the axis
 /// from the edge before's end to the edge after's start, metered at the
-/// radius, beside the gap in level. Returns each loop's turns.
+/// radius, beside the gap in level. `rims` are the parsed rims' levels and
+/// signed turns, `firsts` each loop's first among them. Returns each loop as
+/// it turns, and its whole turns.
 fn cylinder_windings<T: Decide>(
     record: CylinderRecord<T>,
     loops: &[&[LoopEdge<T>]],
     reads: &[Vec<AxisEdge<T>>],
     rims: &[(T, T)],
-    spans: &[(usize, T)],
+    firsts: &[usize],
     band: Band,
-) -> Result<Vec<[i64; 1]>, PropsError> {
+) -> Result<CylinderTurns<T>, PropsError> {
     let (axis, radius) = (record.axis.get(), record.radius);
     // The axis inside each rim carried to it, read at the rim's own
     // radius (the least of them decides for all): the surface's may be
@@ -2393,8 +2575,8 @@ fn cylinder_windings<T: Decide>(
         .iter()
         .enumerate()
         .map(|(i, reads)| -> Result<ChartLoop<T, 1>, PropsError> {
-            let start = spans[i].0;
-            let end = spans.get(i + 1).map_or(rims.len(), |&(next, _)| next);
+            let start = firsts[i];
+            let end = firsts.get(i + 1).copied().unwrap_or(rims.len());
             // Every edge's turn about the axis between its own ends: a
             // ruling's short turn, which a ruling certified axial may still
             // make by `ε/R`; a rim's stored turn carried to the axis. The
@@ -2438,37 +2620,30 @@ fn cylinder_windings<T: Decide>(
             })
         })
         .collect::<Result<_, _>>()?;
-    closure::closed_form_windings(&chart_loops, band)
+    let windings = closure::closed_form_windings(&chart_loops, band)?;
+    Ok((chart_loops, windings))
 }
+
+/// A cylinder face's loops as they turn about its axis, and each one's whole
+/// turns ([`cylinder_windings`]).
+type CylinderTurns<T> = (Vec<ChartLoop<T, 1>>, Vec<[i64; 1]>);
 
 /// A cylinder face's holes: each ring that does not wind the cylinder
 /// ([`cylinder_windings`]), as its chart area in m² (`R·A`) and
-/// boundary length. A ring that winds it is a band's rim, whose chart
+/// boundary length, off every loop's `own`. A ring that winds it is a band's rim, whose chart
 /// area alone depends on the anchor, so it is no hole and is passed
 /// over: the face's loops winding zero times together makes the face's
 /// whole anchor-free. On such a band the first loop stored is a hole
 /// too when it does not wind, so it is read as one.
-fn cylinder_holes<T: Decide>(
-    rims: &[(T, T)],
-    spans: &[(usize, T)],
-    windings: &[[i64; 1]],
-    loop_chart: impl Fn(&[(T, T)], T) -> (T, T),
-    radius: T,
-) -> Vec<(T, T)> {
-    let hole = |i: usize| {
-        let (start, lines) = spans[i];
-        let end = spans.get(i + 1).map_or(rims.len(), |&(next, _)| next);
-        let (a, l) = loop_chart(&rims[start..end], lines);
-        (radius * a, l)
-    };
+fn cylinder_holes<T: Decide>(own: &[(T, T)], windings: &[[i64; 1]]) -> Vec<(T, T)> {
     let contractible = |i: &usize| windings[*i] == [0];
-    let band_face = (1..spans.len()).any(|i| !contractible(&i));
+    let band_face = (1..own.len()).any(|i| !contractible(&i));
     // On a band every loop that does not wind is a hole, the first one
     // stored included.
-    (1..spans.len())
+    (1..own.len())
         .chain(band_face.then_some(0))
         .filter(contractible)
-        .map(hole)
+        .map(|i| own[i])
         .collect()
 }
 

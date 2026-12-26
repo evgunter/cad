@@ -1,0 +1,129 @@
+//! **A boundary's feet on a surface of revolution, read to first order in
+//! how far the boundary stands off it** (`[geom-brep.face-anchored.strip]`).
+//!
+//! A face is its surface out to the feet of its stored boundary, and the
+//! strip from each foot to its boundary point. Both are line integrals of
+//! the boundary: with `k` the axis, `z` a point's level along it, `ρ` its
+//! distance from it and `u` its azimuth, the feet's region is read by the
+//! forms in `du` at the boundary's own `z` and `u`, and the strip by the
+//! same forms weighted by the stand-off.
+//!
+//! A rim is a circle that the axis passes through the middle of only to
+//! within the band: its centre stands `p` off the axis, its plane tips by a
+//! small angle, and its radius is its own ([`RimFeet`]). A ruling, and the
+//! short path that joins two edges at a vertex, is a segment, whose level is
+//! read at its mean over its turn. What each reading leaves out is of the
+//! second order in the edge's stand ([`second_order`]), and is stated by the
+//! reader as a bound ([`Real::left_out`]).
+//!
+//! What a rim turns, how far its tip lifts it and the moment of its offset
+//! read the axis and the circle alone, so a cone's or a torus's rim has them
+//! too.
+
+use geom_core::{Real, Vec3};
+
+/// **The square of an edge's stand over its radius**, the unit in which a
+/// first-order reading's remainder is bounded: `(s/(b − 8s))²`, `s` a bound
+/// on how far the edge stands from where its reading takes it (m) and `b`
+/// the least radius it stands at (m). The divisor holds the powers of
+/// `1 + 2s/b` that the radii along the edge bring to a bound; where it
+/// reaches zero there is none.
+pub(super) fn second_order<T: Real>(stand: T, radius: T) -> T {
+    let clear = (radius - stand * T::from_f64(8.0)).max(T::zero());
+    (stand / clear).powi(2)
+}
+
+/// **The turn about the unit `axis` of a segment `step` whose middle stands
+/// `arm` off it**, `(axis × arm)·step/|arm|²`: to the second order in the
+/// step over the arm, relative to itself. The step's own difference is read,
+/// so the turn is as wide as it, and the segment walked the other way turns
+/// by the exact negative.
+pub(super) fn short_turn<T: Real>(axis: Vec3<T>, arm: Vec3<T>, step: Vec3<T>) -> T {
+    let across = arm - axis * arm.dot(axis);
+    axis.cross(across).dot(step) / across.norm_squared()
+}
+
+/// **A coaxial circle's arc as its feet read it**, in its traversal: a
+/// circle whose axis is the surface's to within the band.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RimFeet<T: Real> {
+    /// Its signed turn about its own centre.
+    own: T,
+    /// Its radius.
+    radius: T,
+    /// Its unit axis `m`, on the side of the surface's `k`.
+    normal: Vec3<T>,
+    /// `m × k`: what its plane tips by.
+    tip: Vec3<T>,
+    /// Its centre's offset from the surface's axis.
+    off: Vec3<T>,
+    /// Its ends' offsets from its centre.
+    from: [Vec3<T>; 2],
+    /// `k·(off × chord)`: the offset's moment.
+    moment: T,
+}
+
+impl<T: Real> RimFeet<T> {
+    /// The arc turning `own` about a centre `off` the axis along the unit
+    /// `axis`, between the offsets `from` of its ends from that centre;
+    /// `normal` is its unit axis on `axis`'s side.
+    pub(super) fn of(
+        axis: Vec3<T>,
+        normal: Vec3<T>,
+        (radius, own): (T, T),
+        off: Vec3<T>,
+        from: [Vec3<T>; 2],
+    ) -> Self {
+        Self {
+            own,
+            radius,
+            normal,
+            tip: normal.cross(axis),
+            off,
+            from,
+            moment: axis.dot(off.cross(from[1] - from[0])),
+        }
+    }
+
+    /// Its ends' offsets from a point of the axis.
+    pub(super) fn arms(&self) -> [Vec3<T>; 2] {
+        self.from.map(|a| a + self.off)
+    }
+
+    /// **`∫du`**, its turn about the axis: its own less the offset's moment
+    /// over the radius' square.
+    pub(super) fn turn(&self) -> T {
+        self.own - self.moment / self.radius.powi(2)
+    }
+
+    /// **`∫(z − z_c) du`**, `z_c` its centre's level: what its tip lifts it
+    /// over its turn, `chord·(m × k)`.
+    pub(super) fn lifted(&self) -> T {
+        (self.from[1] - self.from[0]).dot(self.tip)
+    }
+
+    /// **`∫(z − z_c)·cos u du`**, `u` the azimuth from the unit `e` across
+    /// the axis. With `ê⊗ê` the direction from its centre squared,
+    /// `∫ê⊗ê dφ` is half its plane's projector times its turn, less half
+    /// the change of `ê⊗ê′`.
+    pub(super) fn lifted_cos(&self, axis: Vec3<T>, e: Vec3<T>) -> T {
+        let across = e.cross(self.normal);
+        let swung = |a: Vec3<T>| a.dot(axis) * a.dot(across);
+        let turned = self.normal.dot(e) * self.radius * self.own;
+        (turned + (swung(self.from[1]) - swung(self.from[0])) / self.radius) * T::from_f64(-0.5)
+    }
+
+    /// **`½∫(ρ² − R²) du`**, `R` the surface's radius at its level: the
+    /// strip between it and the surface, per unit of level.
+    pub(super) fn gain(&self, surface: T) -> T {
+        let grown = (self.radius - surface) * (self.radius + surface);
+        grown * self.own * T::from_f64(0.5) + self.moment
+    }
+
+    /// How far it stands from the circle about the axis at the radius `R`:
+    /// its centre's offset, its tip and its radius' excess, each at its
+    /// longest.
+    pub(super) fn stand(&self, surface: T) -> T {
+        self.off.norm() + self.radius * self.tip.norm() + (self.radius - surface).abs()
+    }
+}

@@ -75,9 +75,10 @@ fn cylinder_band<T: Decide>(off: f64, band: Band) -> Result<Vec<[i64; 1]>, Props
         &[&lower, &upper],
         &[record.edges(&lower), record.edges(&upper)],
         &rims,
-        &[(0, T::zero()), (1, T::zero())],
+        &[0, 1],
         band,
     )
+    .map(|(_, windings)| windings)
 }
 
 /// The torus of radii `1` and `¼`, its band between whole parallels at
@@ -227,14 +228,7 @@ fn far_patch<T: Decide>(
     };
     let record = CylinderRecord::stored(o, geom_core::UnitVec3::checked(n), r);
     let reads = [record.edges(&edges)];
-    cylinder_windings(
-        record,
-        &[&edges],
-        &reads,
-        &rims,
-        &[(0, T::from_f64(2.0))],
-        band,
-    )
+    cylinder_windings(record, &[&edges], &reads, &rims, &[0], band).map(|(_, windings)| windings)
 }
 
 /// **A far partial rim's carried turn off its ends refuses**, walked
@@ -316,9 +310,10 @@ fn a_junctions_turn_counts_the_way_it_goes() {
                 &[&lower, &upper],
                 &[record.edges(&lower), record.edges(&upper)],
                 &rims,
-                &[(0, T::zero()), (lower.len(), T::zero())],
+                &[0, lower.len()],
                 band,
-            ),
+            )
+            .map(|(_, windings)| windings),
             Ok(vec![[1], [-1]]),
             "at {scalar}"
         );

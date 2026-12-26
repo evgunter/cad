@@ -3431,7 +3431,7 @@ enum FaceRead<'r, T: Real> {
     Zero,
     /// A walk's first reading of a face check 6 entered to read its side:
     /// round 0 whole, over those entries.
-    Entered(&'r EnteredFace<T>),
+    Entered(&'r EnteredFace),
     /// The rectangle lane's cells at the rounds asked, one slot per cell.
     Cells(&'r [Option<usize>]),
 }
@@ -3441,31 +3441,33 @@ enum FaceRead<'r, T: Real> {
 /// what its chart term is read from. Its flux and area are read from it
 /// on either side and about any point (`quad_lane::entered_face_rounds`).
 #[derive(Clone, Debug)]
-pub(crate) struct EnteredFace<T: Real> {
+pub(crate) struct EnteredFace {
     entered: geom_brep::props::quad::EnteredFaceQ,
-    area: ChartArea<T>,
+    area: ChartArea,
 }
 
-/// **What the chart term `o·A⃗` is read from** (`geom_brep::props::quad::ChartTermQ`):
-/// the chart's origin, and the closed-form edges' vector area about the
-/// face's corner, enclosed.
+/// **What the chart term `o·A⃗` is read from** (`geom_brep::props::quad::ChartTermQ`),
+/// enclosed: the chart's origin `o`, a cylinder's at its terms' level; the
+/// closed-form edges' vector area about the face's corner; and what a
+/// cylinder's strip adds about `o` (`quad_lane::cylinder_strip`), zero on
+/// the other charts.
 #[derive(Clone, Copy, Debug)]
-struct ChartArea<T: Real> {
-    origin: Point3<T>,
+struct ChartArea {
+    origin: Point3<Interval>,
     va: geom_core::Vec3<Interval>,
+    strip: Interval,
 }
 
 /// A face's side as the lane reads it, and the face as it was entered to
 /// read it, where every edge of it was (`quad_lane::material_sign`).
-type SideRead<T> = (
+type SideRead = (
     Result<geom_brep::props::MaterialSign, PropsError>,
-    Option<EnteredFace<T>>,
+    Option<EnteredFace>,
 );
 
 /// A torus's cover census, and its members as they were entered to read it
 /// (`quad_lane::torus_cover`).
-type TorusCover<T> =
-    Result<(geom_brep::props::SeamCover, Vec<(FaceKey, EnteredFace<T>)>), PropsError>;
+type TorusCover = Result<(geom_brep::props::SeamCover, Vec<(FaceKey, EnteredFace)>), PropsError>;
 
 /// **The faces of `body` check 6 entered**, handed to check 7, whose
 /// first reading of each is over those entries
@@ -3474,7 +3476,7 @@ type TorusCover<T> =
 /// holds none.
 pub(crate) struct EnteredFaces<'b, T: Decide> {
     body: &'b Body<T>,
-    faces: slotmap::SecondaryMap<FaceKey, EnteredFace<T>>,
+    faces: slotmap::SecondaryMap<FaceKey, EnteredFace>,
     /// Each seam region whose cover census refused, by its first member.
     unread: Vec<(FaceKey, PropsError)>,
 }
@@ -3501,7 +3503,7 @@ impl<'b, T: Decide> EnteredFaces<'b, T> {
     }
 
     /// The faces a torus region's census entered, kept.
-    pub(crate) fn keep(&mut self, faces: Vec<(FaceKey, EnteredFace<T>)>) {
+    pub(crate) fn keep(&mut self, faces: Vec<(FaceKey, EnteredFace)>) {
         for (face, entered) in faces {
             self.faces.insert(face, entered);
         }
@@ -3521,7 +3523,7 @@ impl<'b, T: Decide> EnteredFaces<'b, T> {
     pub(crate) fn side(
         &mut self,
         face: FaceKey,
-        read: impl FnOnce(&'b Body<T>) -> SideRead<T>,
+        read: impl FnOnce(&'b Body<T>) -> SideRead,
     ) -> Result<geom_brep::props::MaterialSign, PropsError> {
         let (side, entered) = read(self.body);
         if let Some(entered) = entered {
@@ -7132,7 +7134,7 @@ pub(crate) enum RegionRead<T: Real> {
         /// ([`EnteredFaces`]).
         cover: Option<Result<geom_brep::props::SeamCover, PropsError>>,
         /// The members as the census entered them.
-        entered: Vec<(FaceKey, EnteredFace<T>)>,
+        entered: Vec<(FaceKey, EnteredFace)>,
     },
 }
 
@@ -7159,7 +7161,7 @@ impl<T: Decide> ReadRegion<T> {
     }
 
     /// The members as a torus's census entered them, taken out.
-    pub(crate) fn take_entered(&mut self) -> Vec<(FaceKey, EnteredFace<T>)> {
+    pub(crate) fn take_entered(&mut self) -> Vec<(FaceKey, EnteredFace)> {
         match &mut self.read {
             RegionRead::Torus { entered, .. } => core::mem::take(entered),
             _ => Vec::new(),
@@ -7250,7 +7252,7 @@ fn torus_region_cover<T: AtRestPolicy>(
     band: Band,
     lane: Option<T::QuadLane>,
     before: Option<&EnteredFaces<'_, T>>,
-) -> Option<TorusCover<T>> {
+) -> Option<TorusCover> {
     let senses: Vec<bool> = region.claims.iter().map(|&(sense, _)| sense).collect();
     let bounded = !region.boundary.is_empty();
     if let Some(cover) = geom_brep::props::quad::torus_cover_by_count(&senses, bounded) {
@@ -9324,16 +9326,16 @@ pub struct QuadLane<T: geom_core::Certifies> {
     /// The side a cylinder or sphere face's loops encode where no
     /// closed form reads them, and the face as it was entered to read it
     /// — `quad_lane::material_sign` (`wiring_rows` pins the pointer).
-    material_sign: fn(&Body<T>, &Surface<T>, &[FlatLoop<T>], &[Point3<T>], Band) -> SideRead<T>,
+    material_sign: fn(&Body<T>, &Surface<T>, &[FlatLoop<T>], &[Point3<T>], Band) -> SideRead,
     /// The cover census of a torus's seam region, and its members as they
     /// were entered to read it — `quad_lane::torus_cover` (`wiring_rows`
     /// pins the pointer).
-    torus_cover: fn(&Body<T>, &Surface<T>, &[(FaceKey, bool)], Band) -> TorusCover<T>,
+    torus_cover: fn(&Body<T>, &Surface<T>, &[(FaceKey, bool)], Band) -> TorusCover,
     /// The certified flux/area enclosures of a face `material_sign`
     /// entered, about a centre — `quad_lane::entered_face_rounds`
     /// (`wiring_rows` pins the pointer).
     entered_face_rounds: fn(
-        &EnteredFace<T>,
+        &EnteredFace,
         geom_brep::FaceSense,
         Band,
         RoundWindow,
@@ -9480,7 +9482,7 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         loops: &[FlatLoop<T>],
         held: &[Point3<T>],
         band: Band,
-    ) -> SideRead<T>;
+    ) -> SideRead;
     /// The cover census of a torus's seam region: `members` by face and
     /// sense bit (`quad_lane::torus_cover`).
     fn torus_cover(
@@ -9489,12 +9491,12 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         surface: &Surface<T>,
         members: &[(FaceKey, bool)],
         band: Band,
-    ) -> TorusCover<T>;
+    ) -> TorusCover;
     /// [`Self::cut_face_rounds`] of a face [`Self::material_sign`]
     /// entered (`quad_lane::entered_face_rounds`).
     fn entered_face_rounds(
         self,
-        face: &EnteredFace<T>,
+        face: &EnteredFace,
         same_sense: geom_brep::FaceSense,
         band: Band,
         window: RoundWindow,
@@ -9584,7 +9586,7 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         loops: &[FlatLoop<T>],
         held: &[Point3<T>],
         band: Band,
-    ) -> SideRead<T> {
+    ) -> SideRead {
         (self.material_sign)(body, surface, loops, held, band)
     }
     fn torus_cover(
@@ -9593,12 +9595,12 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         surface: &Surface<T>,
         members: &[(FaceKey, bool)],
         band: Band,
-    ) -> TorusCover<T> {
+    ) -> TorusCover {
         (self.torus_cover)(body, surface, members, band)
     }
     fn entered_face_rounds(
         self,
-        face: &EnteredFace<T>,
+        face: &EnteredFace,
         same_sense: geom_brep::FaceSense,
         band: Band,
         window: RoundWindow,
@@ -9689,7 +9691,7 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         _loops: &[FlatLoop<T>],
         _held: &[Point3<T>],
         _band: Band,
-    ) -> SideRead<T> {
+    ) -> SideRead {
         match self {}
     }
     fn torus_cover(
@@ -9698,12 +9700,12 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         _surface: &Surface<T>,
         _members: &[(FaceKey, bool)],
         _band: Band,
-    ) -> TorusCover<T> {
+    ) -> TorusCover {
         match self {}
     }
     fn entered_face_rounds(
         self,
-        _face: &EnteredFace<T>,
+        _face: &EnteredFace,
         _same_sense: geom_brep::FaceSense,
         _band: Band,
         _window: RoundWindow,

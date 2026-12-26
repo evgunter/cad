@@ -40,7 +40,8 @@
 //!   anchor's offset from its record times the projected area, and its
 //!   strip's flux ([`planar_face_about`]). A cylinder's, a cone's and a
 //!   sphere's are read at their anchor: the curvature term and the
-//!   anchor's offset term (`curved::cylinder_shape`, `cone_shape`,
+//!   anchor's offset term, and on a cylinder its strip's
+//!   (`curved::cylinder_shape`, `cone_shape`,
 //!   `curved::sphere_face`). A torus's is read loop by loop, each about a
 //!   point of the torus beside one of its own: the curvature term there
 //!   and that point's offset from the anchor (`curved::torus_loop`). A
@@ -67,9 +68,9 @@
 //! 6), not this module's.
 //!
 //! Areas of curved faces: a cylinder's, a cone's and a torus's from the
-//! chart Jacobian over the region their loops bound (`−∮ v du` on the
-//! cylinder, `−∮ ½v²·sin α du` on the cone, every loop included); a
-//! sphere's its outer region's less its holes', each from the curvature
+//! chart Jacobian over the region their loops bound (`−∮ v du` at the
+//! boundary's feet on the cylinder, `−∮ ½v²·sin α du` on the cone, every
+//! loop included); a sphere's its outer region's less its holes', each from the curvature
 //! term and `A⃗` at its own loop's anchor, or by Gauss–Bonnet over its
 //! circle arcs where the loop is as wide as the radius; a planar face's
 //! `|A⃗_f·N|/|N|`, its plane's inside the feet of its boundary (rings
@@ -144,6 +145,7 @@ mod bracket;
 mod closure;
 mod cone_shape;
 mod curved;
+mod feet;
 mod loop_area;
 mod planar;
 pub mod quad;
@@ -174,7 +176,7 @@ pub use curved::{
     cone_face_contribution, curved_face, curved_face_about, curved_face_holding, curved_face_loops,
     is_rest_of_torus, iso_rectangle_sides, require_cone_cap, require_iso_rectangle,
     require_one_chart_branch, seam_loops, sphere_face_at_offset, sphere_offset,
-    sphere_region_cover, sphere_region_material_sign, strip_area, whole_surface,
+    sphere_region_cover, sphere_region_material_sign, whole_surface,
 };
 pub(crate) use curved::{PoleLeft, sphere_pole_left};
 pub use loop_area::{

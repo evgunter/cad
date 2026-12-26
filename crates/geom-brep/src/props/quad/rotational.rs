@@ -22,14 +22,38 @@
 //!
 //! with the chart term `o·A⃗` (`o` the chart origin less the point the
 //! flux is about, `A⃗` the exact vector area of the face's carriers,
-//! summed over the loops). On the cylinder
-//! `S(u, v) = o + û·r·cos u + v̂·r·sin u + â·v` the normal is radial and
-//! `dA = r du dv`, so `F(v) = r²·(v − v_a)` and `G(v) = r·(v − v_a)`.
+//! summed over the loops).
 //!
 //! The form is read along the closed **image chain**: each loop's
 //! images, and at each junction the connector between the edge before's
 //! end and the edge after's start, which the closure accepts up to its
 //! slack apart ([`connector_terms`]).
+//!
+//! # The cylinder
+//!
+//! On the cylinder `S(u, v) = o + û·r·cos u + v̂·r·sin u + â·v` the normal is
+//! radial and `dA = r du dv`, so `G(v) = r·(v − v_a)`, and the flux about the
+//! axis' point at the level `v_a` is `−∮r²·(v − v_a) du` over the region
+//! inside the boundary's feet. The face is that region and the strip out to
+//! its stored boundary (`[geom-brep.face-anchored.strip]`). With `ρ` a
+//! boundary point's distance from the axis the strip adds
+//! `½∮(v − v_a)·(ρ² − r²) du`, exactly, so
+//!
+//! ```text
+//! F = ½·(3r² − ρ²)·(v − v_a),
+//! ```
+//!
+//! `o` is that point of the axis less the point the flux is about, and `A⃗`
+//! is the stored boundary's, with nothing between it and the face's.
+//!
+//! A projected edge reads `ρ` off its carrier's own frame point. A harmonic
+//! image and a junction's connector hold no `ρ`: each reads the part
+//! `3/2·r²·(v − v_a)` here, and the rest, `½∮(v − v_a)·ρ² du`, is a
+//! closed form of its carrier (a line, a conic, or the segments that join
+//! them at a vertex): `½∮h dω`, `h` and `dω` a plane's boundary sums about
+//! the axis' point across the axis ([`crate::props::PlaneRecord`]). The
+//! caller, who holds the carriers, adds it to the chart term
+//! ([`ChartTermQ::closed`]).
 //!
 //! # The sphere
 //!
@@ -199,16 +223,16 @@
 //!
 //! - **Map residual**: the chart-area defect between the images' region
 //!   and the true one is at most `Σ (metric edge length)·e`, and the flux
-//!   density about the chart origin is at most `r` per unit area on the
-//!   cylinder and the sphere and `R + r` on the torus, so that times it
+//!   an image carries is at most `3/2·r` per unit area on the cylinder, `r`
+//!   on the sphere and `R + r` on the torus, so that times it
 //!   in flux. Beside each junction's connector lies the
 //!   region between it and the true vertex, `2·g·(e_i + e_j + g)`
 //!   ([`connector_terms`]).
 //! - **Endpoint parameter brackets**: a non-thin `t₀/t₁` bracket of a
 //!   harmonic edge contributes `mag(f)·width` at each end. A projected
 //!   edge's carrier interval is exact.
-//! - **The chart term**: `A⃗` is the carriers' vector area, and the face
-//!   is the region its pcurves bound, so `o·A⃗` is padded by `|o|` times
+//! - **The chart term**, off the cylinder: `A⃗` is the carriers' vector
+//!   area, and the face is the region its pcurves bound, so `o·A⃗` is padded by `|o|` times
 //!   the ribbons between them — each carrier to its image,
 //!   `½·e·(L_carrier + L_image)`, and each image to the true boundary,
 //!   `e·L_image`, plus the junctions' connectors ([`chart_term_pad`]).
@@ -537,7 +561,9 @@ pub struct SpiricWallQ {
 /// `F`/`G` table (module docs).
 #[derive(Clone, Copy, Debug)]
 pub enum RotationalChartQ {
-    /// A cylinder of radius `r`: `F = r²·(v − v_a)`, `G = r·(v − v_a)`.
+    /// A cylinder of radius `r`: `F = ½·(3r² − ρ²)·(v − v_a)` at the
+    /// boundary point `ρ` from the axis, `G = r·(v − v_a)` (module docs, the
+    /// cylinder).
     Cylinder {
         /// `r`.
         radius: Interval,
@@ -593,12 +619,14 @@ impl RotationalChartQ {
         matches!(self, Self::Torus { .. })
     }
 
-    /// The flux density about the chart origin per unit of metric area,
-    /// from above: the radius on the cylinder and the sphere, whose
+    /// The flux the lane reads per unit of metric area its images may move,
+    /// from above: `3/2` the radius on the cylinder, whose images carry
+    /// `3/2·r²·(v − v_a) du`; the radius on the sphere, whose
     /// normal is radial, and on the torus `|R·cos v + r| ≤ R + r`.
     fn flux_density(self) -> Interval {
         match self {
-            Self::Cylinder { radius } | Self::Sphere { radius, .. } => radius,
+            Self::Cylinder { radius } => pt(1.5) * radius,
+            Self::Sphere { radius, .. } => radius,
             Self::Torus { major, minor, .. } => major + minor,
         }
     }
@@ -647,26 +675,33 @@ fn residual(area: Interval, density: Interval) -> [f64; 2] {
     [(pt(area) * density).mag(), area]
 }
 
-/// The cylinder's `[F, G] = [r²·(v − v_a), r·(v − v_a)]` at a level.
+/// The cylinder's `[F, G] = [3/2·r²·(v − v_a), r·(v − v_a)]` at a level: an
+/// edge's read by its image, whose carrier's part `½·(v − v_a)·ρ² du` is
+/// the chart term's (module docs, the cylinder).
 fn cylinder_forms(radius: Interval, level: Interval, anchor: f64) -> [Interval; 2] {
     let g = radius * (level - pt(anchor));
-    [radius * g, g]
+    [pt(1.5) * radius * g, g]
 }
 
-/// The cylinder's `[F, G]` as jets at a projected image's frame height
-/// `z = p_z/w` under its deck map's level `v_off + v_sign·z`.
+/// The cylinder's `[F, G] = [½·(3r² − ρ²)·(v − v_a), r·(v − v_a)]` as jets
+/// at a projected image's frame point: its height `z = p_z/w` under its
+/// deck map's level `v_off + v_sign·z`, and its distance `ρ` from the axis,
+/// `ρ² = (p_x² + p_y²)/w²`.
 fn cylinder_projected_forms(
     radius: Interval,
     p: &ProjectedEdgeQ,
     at: &FrameJets,
     anchor: f64,
 ) -> [Jet; 2] {
-    let g = at
+    let level = at
         .height()
         .scale(pt(p.v_sign))
-        .add(Jet::cst(p.v_off - pt(anchor)))
-        .scale(radius);
-    [g.scale(radius), g]
+        .add(Jet::cst(p.v_off - pt(anchor)));
+    let [x, y, _] = at.p;
+    let rho2 = x.sqr().add(y.sqr()).mul(at.w.recip().sqr());
+    let half = pt(0.5);
+    let density = Jet::cst(pt(3.0) * half * radius.sqr()).sub(rho2.scale(half));
+    [level.mul(density), level.scale(radius)]
 }
 
 /// The sphere's `G = r²·sin v` at a level.
@@ -784,9 +819,12 @@ impl<const K: usize> FrameJets<K> {
 /// the caller, who holds the carriers, reads.
 #[derive(Clone, Debug)]
 pub struct ChartTermQ {
-    /// The closed-form edges' `o·A⃗`.
+    /// The closed-form edges' `o·A⃗`, and on a cylinder the strip's part
+    /// `½∮(v − v_a)·ρ² du` of the edges read by their images and of every
+    /// junction (module docs, the cylinder).
     pub closed: Interval,
-    /// The chart origin less the point the flux is about.
+    /// The chart origin (a cylinder's at its anchor level, [`UnplacedFaceQ::level_anchor`])
+    /// less the point the flux is about.
     pub lever: RVec3,
     /// The rational carriers, about the chart origin.
     pub rationals: Vec<RationalEdgeQ>,
@@ -853,6 +891,17 @@ impl UnplacedFaceQ {
             },
             loops,
         })
+    }
+
+    /// **The level a cylinder's terms are read from**, `v_a`: what the
+    /// caller reads the chart term about, the axis' point at it.
+    ///
+    /// # Errors
+    ///
+    /// [`PropsError::DegenerateFace`] for a face with no edge, or none whose
+    /// level reads a number.
+    pub fn level_anchor(&self) -> Result<f64, PropsError> {
+        level_anchor(&self.0.loops)
     }
 
     /// The face on the side `outward` names, its flux about the point
@@ -1670,8 +1719,8 @@ fn cylinder_edge_terms(
         EdgeTermQ::Harmonic(h) => {
             let (level, rem) = harmonic_edge_integral(h, anchor, round_pieces(round));
             (
-                [radius.sqr() * level, radius * level],
-                rem * radius.sqr().mag(),
+                [pt(1.5) * radius.sqr() * level, radius * level],
+                rem * (pt(1.5) * radius.sqr()).mag(),
             )
         }
         EdgeTermQ::Projected(p) => {
@@ -1951,7 +2000,13 @@ fn traversal(e: &EdgeTermQ) -> bool {
 ///
 /// `|lever|` is read as the sum of its components' magnitudes, which
 /// exceeds the norm.
+///
+/// A cylinder's is zero: its face holds the strip out to its stored
+/// boundary, so its vector area is the carriers' own.
 fn chart_term_pad(face: &RotationalFaceQ, entries: &[Vec<EdgeEntry>], band: Band) -> f64 {
+    if matches!(face.chart, RotationalChartQ::Cylinder { .. }) {
+        return 0.0;
+    }
     let lever = face
         .chart_term
         .lever
@@ -2030,7 +2085,7 @@ fn cylinder_connectors(
         chain,
         band,
         |_, _, v| cylinder_forms(radius, v, anchor),
-        [radius, Interval::one()],
+        [face.chart.flux_density(), Interval::one()],
     )
 }
 
