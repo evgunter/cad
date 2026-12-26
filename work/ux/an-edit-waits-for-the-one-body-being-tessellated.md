@@ -44,3 +44,20 @@ two bodies and not within one, and `crates/viewer/src/evalseam.rs`, `ThreadIndex
 
 Asking within a body, between its faces: what was tessellated of it is lost, unless the kept meshes
 are by face. Or a second worker for what is short, beside the long one.
+
+## Read 2026-12-26 (nothing run)
+
+Would asking within a body cure it? Not alone. The question that
+`PickIndex::build_in_steps` asks between bodies is `Steps::given_up`
+(`crates/viewer/src/evalseam.rs`), and it answers yes only where the picture
+wanted is another state of the *same* run (`PictureKey::same_run`: one
+generation, tessellation and shows). A second edit makes a new generation, so
+the build of the first is not given up between its bodies either, and
+`ThreadIndexer::submit` says so: the build the worker holds "runs to
+completion".
+
+That is on purpose: the comment on `given_up` says that a drag has a new run
+at every step, and would never be drawn. So a cure by asking also has to
+change that rule, with something that keeps a drag drawn. The second worker
+does not touch it, but the memo of kept meshes lives on the one worker's
+thread (`ThreadIndexer::spawn`), and would have to be shared.

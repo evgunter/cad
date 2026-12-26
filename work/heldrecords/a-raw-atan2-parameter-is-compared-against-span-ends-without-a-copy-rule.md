@@ -16,8 +16,8 @@ filed.
 ## What
 
 PR 9336 swept for readers that form an extent off a parameter's copy named
-about a reference, by the renames: `Period::near`, `branch_near`,
-`Span::branch`, `Azimuth::near`, `above` / `at_or_above`. A parameter read
+about a reference, by the renames: `Period::near`, `turn_near`,
+`Span::turn_about_middle`, `Azimuth::near`, `above` / `at_or_above`. A parameter read
 straight off `atan2` (or an `Azimuth`'s principal value) and compared with
 a span's ends, with no rename, matches none of those patterns. Its copy is
 then the principal window's, and it can lie a turn from the span's naming.
