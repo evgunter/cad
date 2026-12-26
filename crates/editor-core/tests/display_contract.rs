@@ -2470,7 +2470,6 @@ test_utils::f6_variants! {
         HoldingsUnread,
         LostRegionsUnread,
         WayInZeroBand,
-        JoinedPieceOffRoot,
         BandVerdictsDisagree,
         Band,
         Escalated,
@@ -2694,14 +2693,6 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 shape: editor_core::WayShape::Line,
             },
             vec!["on another segment's line", "ambiguity factor K"],
-        ),
-        (
-            NamingError::JoinedPieceOffRoot { edge },
-            vec![
-                "joined piece",
-                "lies off an operand edge",
-                "move the geometry",
-            ],
         ),
         (
             NamingError::BandVerdictsDisagree {

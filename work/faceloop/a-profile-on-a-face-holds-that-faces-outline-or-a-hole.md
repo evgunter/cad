@@ -6,7 +6,6 @@ status: open
 opened: 2026-11-22
 priority: P1
 cost: H
-design: true
 parent: a-faces-loop-or-closed-trace-cannot-become-a-profile-loop
 ---
 
@@ -194,3 +193,114 @@ every lane including `Sym<Interval>` over a box of width. The plan's
 questions 1–3 are still open on it, hence `design: true`. The joint
 read reaches a filleted body at every lane, `Sym<Interval>` over a box of
 width among them.
+
+## 2026-12-26: what moved under this spec
+
+Where this section and the body above differ, this section holds.
+
+- **The elbow revolves on both headings.** Its union with the pipe builds
+  where the bend leaves the pipe (heading −π/2 with −π/2, +π/2 with +π/2) and
+  refuses where it runs back into it, which is
+  `work/tang/a-nested-rim-whose-bend-changes-sign-has-no-overlap-arm.md`'s.
+  The rows assert the revolve on both headings, and the union on a pose
+  that builds.
+- **An ellipse edge lowers.** The profile has `ellipse` and
+  `ellipse_to`, so an ellipse is no refusal; a spline or a spiric is.
+- **The extrude of an ellipse edge** refuses its wall today, so a lowered
+  ellipse is asserted on the profile and not on a sweep of it.
+
+## 2026-12-26: first checks 1 and 2, measured
+
+`crates/editor-core/tests/a_faces_loop_as_a_reader_meets_it.rs` holds what is
+said here to be kept.
+
+- **One keyway anywhere in a bore leaves neither arc of its rim its name**
+  (kept). The rim is two arcs with two vertices in common. The cut leaves two
+  edges at a vertex that it does not reach, and joins the arcs across it, so
+  both are part of one `Merged` edge. A slot that takes both vertices in one
+  cut leaves both arcs their names.
+- **Where the rim is one closed edge** (kept, on a pipe revolved a full
+  turn), one keyway leaves its name, and two divide it, and it refuses. PR
+  7454 makes a drawn circle such an edge.
+- **The table says where every stretch went** past a cut, a fillet and a
+  shell, a stretch that is part of a longer edge included (`Left`,
+  `crates/editor-core/src/names/table.rs`). Past a union it does not, and
+  where the union itself made the cut there is no record at all
+  (`work/refs/a-shortened-edge-loses-its-selection-past-a-union-or-an-intersect.md`).
+  `NameTable::stretches_of` does not say which of these it is.
+- **A rib across a hole** (kept) leaves two holes. A side that it misses
+  keeps its edge, in one of them. A side that it cuts has a stretch in each.
+- **Every lane walks the same loop** (kept): the same names, order and first
+  edge at `f64`, `Interval`, `Sym<Interval>` over a box, and the replay. The
+  order and the direction are guaranteed (`CycleLoop::cycle`; tier 3's check
+  6). The first edge is not, and a ring's index moves when a hole is put in
+  before it, so nothing may read either.
+- **The lowering's reads hold no constant**: a vertex's point and a
+  carrier's centre and radius are terms in the document's variables (kept).
+  The radius is on the certified carrier (`Curve3::Circle`), and not in
+  `edge_pose`, as the body above has it. `body_to_sketch` was not run.
+- **An arc after a smooth joint is written about its centre** (kept):
+  `.tangent()` then `arc_to(Center { .. })` passes at every lane, and over a
+  box of ±1e-3 on the filleted box. `arc_to(End { .. })` is undecided there,
+  since each arc then derives its centre from the one before.
+
+## The design
+
+Ev approved how a hole is found and what is swept from a loop is named by
+(PR 11399, 2026-12-26: "cool, this sounds good!"). The rest is the build's.
+Two designers weighed it (reports on
+`analysis/design-fork/a-face-loops-pieces-and-the-static-doors`). Where this
+section and the body above differ, this section holds. What a name cites, and
+how a hole is found, is `crates/editor-core/src/names/README.md` (N1, "a
+face's own loop"; N5).
+
+- **The stored form.** An entry of `ProfileProgram::loops` is one of three: a
+  loop drawn in steps, a block of one, or a face's loop, `Outline` or
+  `Hole { edge }`. The block moves out of `LoopProgram`, and `NestedBlock`
+  goes, since a block in a block can no longer be written. The hole's edge is
+  an `Edge` selection read held in the entry, at a seat of its own. A face's
+  loop has one step id. The persist channel is told.
+- **Without the body.** `partition` holds the step as the body's to list: it
+  `denotes` any piece, wall or corner of that step that is said by edges, and
+  no drawn role of it, as it holds a block's member. So `reshaped` and `took`
+  take nothing from a kept step, and a dropped one is `Took::Step`. `pieces`
+  refuses typed outside an evaluation; the evaluated profile answers.
+  `structure` has no caller outside tests, and goes.
+- **The doors refuse** a face's loop on a profile that is not drawn on a
+  face's chart, in a path, and a hole's edge selected on another body than the
+  chart's face. **Evaluation refuses** a hole by N5's rule; an edge of the
+  outline, naming `Outline`; a spline or a spiric; and what the joint read
+  refuses.
+- **The locators.** `ProfileEdgeRef::Edge { step, edge }`, `edge` cited by
+  `edge_line`, with its ends where another edge of the face lies on that line
+  or a merged edge there lists it (`NameTable::sets_listing`); a closed edge
+  is cited bare. `ProfileVertexRef::Between { step, from, to }`, both by their
+  lines and in the walk's order; two corners that spell alike tie. A run of
+  pieces on one carrier is a set, in name order (NS1).
+- **A merged edge in a run.** A wall off two arcs of one bore holds both. Once
+  a keyway joins the arcs, its one edge is `Merged` of the two. Spell the wall
+  by the constituents, so that it keeps its name; N3 already reads a run and
+  a `Merged` alike. Not weighed by the designers: the lane checks it.
+- **The hole's read** needs the record in full: which edges hold a stretch,
+  each with whether it holds more, and whether one was not followed.
+  `stretches_of` answers only the first.
+- **The lowering.** `circle` or `ellipse` for a closed edge. Otherwise
+  `line_to`, `arc_to(Center { .. })` and `ellipse_to`, each on the edge's own
+  carrier, after `.tangent()` where the joint is smooth and `.cusp()` where
+  it is a cusp, so `face_loop_joints` answers a cusp as a third kind. The
+  seam cannot declare a cusp, so the walk starts at another joint, and a loop
+  whose joints are all cusps refuses. No answer reads where the walk starts.
+
+- **Offers.** Where a side is divided, a selection of its old wall refuses and
+  is offered the walls off the side's parts. N5 offers a face only a merge or
+  an undivided parent today, so this is the unit's to add.
+
+**Checks for the lane.** A mirrored body upstream reverses the walk, which
+swaps the two corners of a two-sided loop unless the mirror marks its names
+(N1, *Not yet*). The profile's memo key has to feel its pieces' edge names.
+The first pass has to read the nominal bodies for a face's loop, as it does
+where `reads_a_trace()`. `BandCut(e)` is not read through by `edge_line`:
+find whether a planar face's side can be one.
+
+**Left out**: a side as a revolve's line
+(`a-side-of-a-faces-loop-is-no-line-for-a-revolve`).

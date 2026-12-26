@@ -301,7 +301,7 @@ pub(crate) struct EdgeUse {
 
 /// One `EDGE_CURVE`: vertices, exact carrier, and the derived
 /// carrier-parameter interval.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct EdgeSpec {
     /// Start `VERTEX_POINT` id (the plus half's start).
     pub(crate) start: u64,

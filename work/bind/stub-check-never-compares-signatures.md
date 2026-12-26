@@ -2,11 +2,12 @@
 id: stub-check-never-compares-signatures
 kind: issue
 title: test_stubs.py pins names but not signatures, so the options census's stub-to-door link is unchecked
-status: open
+status: dispatched
 opened: 2026-09-15
 refs: [1309]
 priority: P4
 cost: E
+branch: embedsmooth/quick-bindstubs
 ---
 
 ## From PORT's `python-cannot-set-options-structs` review (PR #2678)

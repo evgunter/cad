@@ -1775,7 +1775,7 @@ impl<T: Decide> Curve3<T> {
     /// [`select_le_zero`]: geom_core::Real::select_le_zero
     #[expect(
         clippy::disallowed_methods,
-        reason = "a decision on the circle's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+        reason = "a decision on the circle's stored centre, owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
     )]
     pub fn distance_within(&self, q: Point3<T>, (t0, t1): (T, T)) -> Option<T> {
         let (lo, hi) = (t0.min(t1), t0.max(t1));
@@ -2088,7 +2088,7 @@ pub fn held_in<T: Decide>(x: T, (lo, hi): (T, T)) -> T {
 /// height `h` over its plane and distance `ρ` from its axis.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a decision on the circle's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "a decision on the circle's stored centre, owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn circle_clearance<T: Decide>(c: &crate::Circle<T>, q: Point3<T>) -> T {
     let (h, rho) = c.frame().axis_line().height_and_distance(q);

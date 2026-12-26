@@ -2,10 +2,11 @@
 id: an-op-where-a-body-touches-its-own-wall-along-an-edge-ends-in-a-classification-invariant
 kind: issue
 title: An op at an edge where a body touches its own wall refuses ClassificationInvariant, two edges touching along a line read at other than their two ends
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: cleavetail/touch-own-wall
 ---
 
 

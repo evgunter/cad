@@ -2,10 +2,11 @@
 id: an-offer-button-names-a-variable-unlike-every-other-viewer-surface
 kind: issue
 title: An offer button names an anonymous variable by the slot reading it, where every other viewer surface speaks its SpokenVar tag
-status: open
+status: dispatched
 opened: 2026-11-02
 priority: P4
 cost: E
+branch: embedsmooth/quick-smallwords
 ---
 
 Filed by the REFS orchestrator (2026-11-02) from PR 4247's stated

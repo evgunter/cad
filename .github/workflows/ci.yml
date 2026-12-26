@@ -303,6 +303,7 @@ jobs:
         run: |
           python3 scripts/slow_set.py --selftest
           python3 scripts/check-slow-set-names.py --selftest
+          python3 scripts/leave-tests-out.py --selftest
       - name: fast-set time check self-test
         run: |
           python3 scripts/check-fast-set-times.py --selftest
@@ -661,7 +662,9 @@ jobs:
   # (SLOW_SCOPE) and the test targets holding them
   # (SLOW_TARGETS): this job builds those targets alone, no example, no
   # other test binary and no doc-test (scripts/ci-filter.py, `slow_shard`).
-  # The test job checks that every slow-set name exists.
+  # What those targets hold beside the selection, thousands of tests to run a
+  # few dozen, is left out of the build (scripts/leave-tests-out.py): the test
+  # job builds it. The test job checks that every slow-set name exists.
   slow:
     name: slow set (the tests this diff adds or edits)
     runs-on: ubuntu-latest
@@ -700,6 +703,10 @@ jobs:
       # After rust-cache too, which hashes the manifests this edits.
       - name: a crate's unit-test harness does not wait for its own library
         run: python3 scripts/cut-self-edges.py
+      - name: the tests this job does not run are left out of what it builds
+        env:
+          SLOW_EXPR: ${{ needs.filter.outputs.slow_expr }}
+        run: python3 scripts/leave-tests-out.py "$SLOW_EXPR"
       - name: install cargo-nextest (pinned, official prebuilt)
         uses: ./.github/actions/install-nextest
         with:
