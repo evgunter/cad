@@ -1436,7 +1436,7 @@ failure-output = "immediate-final"
 #    30.8 s  editor-core::all ops_over_an_overlapping_assemble::a_piece_resting_where_a_fill_goes_is_in_the_fill
 #    10.5 s  editor-core::all ops_over_an_overlapping_assemble::a_piece_resting_on_what_a_blend_takes_off_rests_there_no_longer
 #    2.13 s  editor-core::all ops_over_an_overlapping_assemble::a_piece_touching_the_filled_wall_from_behind_is_in_no_fill
-#    112 s   editor-core::all ops_over_an_overlapping_assemble::a_block_resting_in_the_fill_round_a_foot_is_in_the_fill, all four of its scenes at Interval
+#    48.5 s  editor-core::all ops_over_an_overlapping_assemble::a_block_resting_in_the_fill_round_a_foot_is_in_the_fill
 # What a fill adds, read against another piece of the body (a 4-core cloud
 # box, opt 0, two other tests beside it):
 #    0.27 s  sweep::all what_a_band_adds_is_read_whole::a_block_the_request_cuts_back_from_the_fill_is_not_said_in_it
