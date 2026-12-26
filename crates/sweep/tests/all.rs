@@ -124,8 +124,6 @@ mod a_continuation_spends_its_budget_past_the_gates_rounds;
 mod a_corner_between_ellipse_arcs_is_held;
 #[path = "a_corner_cut_on_a_far_wall_reads_its_sections_width.rs"]
 mod a_corner_cut_on_a_far_wall_reads_its_sections_width;
-#[path = "zz_probe_lofts.rs"]
-mod zz_probe_lofts;
 #[path = "a_corner_of_a_loft_only_touches_its_own_solid.rs"]
 mod a_corner_of_a_loft_only_touches_its_own_solid;
 #[path = "a_corner_walls_slices_stay_simple.rs"]
@@ -774,6 +772,8 @@ mod verbs_offc_consumer;
 mod verbs_offd;
 #[path = "verbs_shell.rs"]
 mod verbs_shell;
+#[path = "zz_probe_lofts.rs"]
+mod zz_probe_lofts;
 
 #[path = "a_record_no_lane_reads.rs"]
 mod a_record_no_lane_reads;
