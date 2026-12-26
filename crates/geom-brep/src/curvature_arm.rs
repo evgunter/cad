@@ -90,6 +90,15 @@ fn spheroid_radius<T: Real>(radii: geom::SpheroidRadii<T>, rho: T) -> T {
     q.sqrt() * q.min(a2) / (a * c)
 }
 
+/// **A spheroid's curvature arm that no point of it is under**: its
+/// lesser principal radius where that is least, at a pole or at the
+/// equator ([`spheroid_radius`] is monotone between them).
+#[must_use]
+pub(crate) fn least_spheroid_arm<T: Real>(radii: geom::SpheroidRadii<T>) -> Lever<T> {
+    let at = |rho| spheroid_radius(radii, rho);
+    Lever::curvature_radius(at(T::zero()).min(at(radii.equatorial_radius())))
+}
+
 /// **The arm of a turn about the axis at a sphere's or a spheroid's
 /// equator**, its parallel of greatest radius.
 ///
