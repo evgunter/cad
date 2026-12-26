@@ -7225,6 +7225,8 @@ mod tests {
         use geom_core::Point3;
         use geom_core::spline::KnotVector;
         use geom_core::test_support::RawEnds as _;
+        // What a cut may round at coordinates of this size, and more.
+        const CUT: f64 = 1e-13;
         let kv =
             KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 0.3, 0.7, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
         let ctl = [
@@ -7258,7 +7260,7 @@ mod tests {
                     let sides = |bx: crate::ssi::enclose::Box3| [bx.x, bx.y, bx.z];
                     for (side, of) in sides(half.raw).into_iter().zip(sides(parent.raw)) {
                         assert!(
-                            of.lo() - 1e-14 <= side.lo() && side.hi() <= of.hi() + 1e-14,
+                            of.lo() - CUT <= side.lo() && side.hi() <= of.hi() + CUT,
                             "depth {depth}: a half within its parent's box"
                         );
                     }
@@ -7280,7 +7282,7 @@ mod tests {
                         let p = curve.eval(t);
                         for (side, c) in sides(half.raw).into_iter().zip([p.x, p.y, p.z]) {
                             assert!(
-                                side.lo() - 1e-14 <= c && c <= side.hi() + 1e-14,
+                                side.lo() - CUT <= c && c <= side.hi() + CUT,
                                 "depth {depth}, span {:?}: the carrier at {t} lies in its part",
                                 half.span
                             );

@@ -64,8 +64,8 @@ pub(crate) struct Fold {
 /// What [`Fold::read`] proved over a box of the plane.
 pub(crate) enum Read {
     /// Exactly one solution in the fold's image of the box: its
-    /// enclosure in ℝ³.
-    One(Box3),
+    /// enclosures in the plane and in ℝ³.
+    One([Interval; 2], Box3),
     /// No solution there.
     None,
 }
@@ -339,26 +339,23 @@ impl Fold {
         if !(inside(k[0], w[0]) && inside(k[1], w[1])) {
             return None;
         }
-        Some(Read::One(self.image(k)?))
+        Some(Read::One(k, self.image(k)?))
     }
 
-    /// The enclosure `root` of the one solution in `p(w)`, narrowed by its
-    /// Krawczyk image over the plane ([`narrow`]).
+    /// The enclosure `root` of the solution that `at` encloses in the plane,
+    /// narrowed by its Krawczyk image there ([`narrow`]).
     pub(crate) fn narrowed<T: CertifiedBounds>(
         &self,
         s: (&Surface<T>, &Surface<T>),
-        w: [Interval; 2],
+        at: [Interval; 2],
         root: Box3,
     ) -> Box3 {
-        let Some(from) = meet_sides(w, self.over(root)) else {
-            return root;
-        };
         let held = narrow(
-            from,
+            at,
             |q| meet_sides(q, self.krawczyk(s, q, &self.sectors(q)?)?),
             stalled,
         );
-        self.image(held).map_or(root, |q| root.meet_sound(q))
+        self.image(held).unwrap_or(root)
     }
 
     /// Whether the face held at `face` (an axis, and whether at its high
