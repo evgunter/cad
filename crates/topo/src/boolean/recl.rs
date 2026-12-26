@@ -1531,6 +1531,16 @@ enum Sheet<'a, T: geom_core::Real> {
     Held(HeldFace<T>),
 }
 
+/// **How a solid of an operand is read about the line**
+/// ([`EdgeEdge::touch`]).
+enum Solid<'a, T: geom_core::Real> {
+    /// Its line cone.
+    Cone(LineCone<'a, T>),
+    /// The one face that holds the line inside it, its material behind it: a
+    /// cone of one plane has no ray to read a direction from.
+    Behind(HeldFace<T>),
+}
+
 /// **What of an operand stands at a vertex pair's point beside the pair's own
 /// vertex**: the sectors of its other vertices there, and the operand as the
 /// op was given it. The reduction's clone holds every shell under one solid,
@@ -2247,18 +2257,31 @@ pub(super) fn resolve_edge_edge<'s, T: crate::props::AtRestPolicy>(
             return Ok(edges_survive(op, inside));
         }
         let mut whole = [Vec::new(), Vec::new()];
-        for (slot, cones) in whole.iter_mut().enumerate() {
+        for (slot, read) in whole.iter_mut().enumerate() {
             for (sheets, held) in solids[slot].values() {
-                // question-mark: not-a-search — every solid that holds the line is of the material.
-                cones.push(line_cone(slot, (sheets, *held))?);
+                read.push(match held {
+                    Some(face) if sheets.is_empty() => Solid::Behind(*face),
+                    // question-mark: not-a-search — every solid that holds the line is of the material.
+                    _ => Solid::Cone(line_cone(slot, (sheets, *held))?),
+                });
             }
         }
-        let inside = read_flanks(&|other, own_is_a, own_idx, which, rep| {
-            super::sectors::any_holds(
-                whole[other]
-                    .iter()
-                    .map(|cone| || membership((cone, true), own_is_a, own_idx, which, rep)),
-            )
+        let inside = read_flanks(&|other, own_is_a, own_idx, which, (dir, reach)| {
+            super::sectors::any_holds(whole[other].iter().map(|solid| {
+                || match solid {
+                    Solid::Cone(cone) => {
+                        membership((cone, true), own_is_a, own_idx, which, (dir, reach))
+                    }
+                    Solid::Behind(face) => {
+                        let rd = crate::link::metric::Reading::plain(band);
+                        match face.datum.side(dir, reach, rd)? {
+                            SideCode::In => Ok(true),
+                            SideCode::Out => Ok(false),
+                            SideCode::On => Err(face.along(super::AlongFace::Flush)),
+                        }
+                    }
+                }
+            }))
         })?;
         Ok(edges_survive(op, inside))
     };

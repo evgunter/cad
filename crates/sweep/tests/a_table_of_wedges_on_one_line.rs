@@ -88,12 +88,25 @@ fn union_area(outlines: &[&Outline]) -> f64 {
         .sum()
 }
 
-/// `outline`'s prism, one high.
-fn prism(outline: &Outline) -> AtRestBody<f64> {
+/// `outline`'s prism from `z.0` to `z.1`.
+fn upright(outline: &Outline, z: (f64, f64)) -> AtRestBody<f64> {
     let tol = Tol::witness();
     let corners = outline.iter().map(|&(x, y)| (Point2::new(x, y), 0.0));
-    finished("a prism", prism_at(corners.collect(), 0.0, 1.0, tol), tol)
+    finished(
+        "a prism",
+        prism_at(corners.collect(), z.0, z.1 - z.0, tol),
+        tol,
+    )
 }
+
+/// `outline`'s prism, one high.
+fn prism(outline: &Outline) -> AtRestBody<f64> {
+    upright(outline, (0.0, 1.0))
+}
+
+/// The heights a tool stands over, in turn: as the body's, or with one end or
+/// both inside its walls, where the wall's face holds the line's end.
+const HEIGHTS: [(f64, f64); 4] = [(0.0, 1.0), (0.3, 1.0), (0.0, 0.6), (0.3, 0.6)];
 
 /// The prisms of `outlines` as solids of one body, their touches recorded.
 fn at_rest(outlines: &[Outline]) -> AtRestBody<f64> {
@@ -161,33 +174,35 @@ fn run(
     said: &mut Said,
     tag: &str,
     (body, pieces): (&AtRestBody<f64>, &[Outline]),
-    tool: &Outline,
+    (tool, z): (&Outline, (f64, f64)),
     (slack, held): (f64, bool),
 ) {
     let tol = Tol::witness();
-    let solid = prism(tool);
+    let solid = upright(tool, z);
     let of_body: Vec<&Outline> = pieces.iter().collect();
     let all: Vec<&Outline> = pieces.iter().chain([tool]).collect();
     let (whole, own, both) = (union_area(&of_body), common(&[tool]), union_area(&all));
+    let high = z.1 - z.0;
+    let (inside, outside) = (high * (whole + own - both), high * (both - whole));
     for (op, got, want) in [
-        ("body ∪ tool", topo::union(body, &solid, tol), both),
-        ("tool ∪ body", topo::union(&solid, body, tol), both),
-        ("body ∖ tool", topo::subtract(body, &solid, tol), both - own),
         (
-            "tool ∖ body",
-            topo::subtract(&solid, body, tol),
-            both - whole,
+            "body ∪ tool",
+            topo::union(body, &solid, tol),
+            whole + outside,
         ),
         (
-            "body ∩ tool",
-            topo::intersect(body, &solid, tol),
-            whole + own - both,
+            "tool ∪ body",
+            topo::union(&solid, body, tol),
+            whole + outside,
         ),
         (
-            "tool ∩ body",
-            topo::intersect(&solid, body, tol),
-            whole + own - both,
+            "body ∖ tool",
+            topo::subtract(body, &solid, tol),
+            whole - inside,
         ),
+        ("tool ∖ body", topo::subtract(&solid, body, tol), outside),
+        ("body ∩ tool", topo::intersect(body, &solid, tol), inside),
+        ("tool ∩ body", topo::intersect(&solid, body, tol), inside),
     ] {
         let wrong = match got {
             Err(refused) if is_a_limit(&refused) => continue,
@@ -221,10 +236,10 @@ fn bearings(draw: &mut Draw, lo: f64, hi: f64) -> (f64, f64) {
 #[test]
 fn a_wedge_at_rest_on_a_wall_meets_a_tool_on_its_line() {
     let mut said = Said::default();
-    for seed in 0..16 {
+    for seed in 0..24 {
         let mut draw = Draw(seed);
         let (lo, hi) = bearings(&mut draw, 0.0, 180.0);
-        let lo = if seed % 4 == 3 { lo } else { 0.0 };
+        let lo = if seed % 3 == 2 { lo } else { 0.0 };
         let pieces = [wall(), wedge(lo, hi)];
         let from = draw.within(0.0, 360.0);
         let (a, b) = bearings(&mut draw, from, from + 180.0);
@@ -234,7 +249,7 @@ fn a_wedge_at_rest_on_a_wall_meets_a_tool_on_its_line() {
             &mut said,
             &tag,
             (&body, &pieces),
-            &wedge(a, b),
+            (&wedge(a, b), HEIGHTS[seed as usize % 4]),
             (1e-9, true),
         );
     }
@@ -246,7 +261,7 @@ fn a_wedge_at_rest_on_a_wall_meets_a_tool_on_its_line() {
 #[test]
 fn two_wedges_on_a_wall_meet_a_tool_on_their_line() {
     let mut said = Said::default();
-    for seed in 0..12 {
+    for seed in 0..16 {
         let mut draw = Draw(100 + seed);
         let split = draw.within(60.0, 120.0);
         let (a, b) = (
@@ -266,7 +281,7 @@ fn two_wedges_on_a_wall_meet_a_tool_on_their_line() {
             &mut said,
             &tag,
             (&body, &pieces),
-            &wedge(e, f),
+            (&wedge(e, f), HEIGHTS[seed as usize % 4]),
             (1e-9, true),
         );
     }
@@ -278,7 +293,7 @@ fn two_wedges_on_a_wall_meet_a_tool_on_their_line() {
         &mut said,
         tag,
         (&united(&pieces), &pieces),
-        &tool,
+        (&tool, HEIGHTS[0]),
         (1e-9, true),
     );
     said.holds(1000);
@@ -307,7 +322,7 @@ fn a_tool_shifted_off_the_line_builds_or_refuses_in_band() {
                 &mut said,
                 &tag,
                 (&united(&pieces), &pieces),
-                &tool,
+                (&tool, HEIGHTS[seed as usize % 4]),
                 (slack, false),
             );
         }
