@@ -57,3 +57,11 @@ two pairs' names, which the comment rules out. A change has to say what replaces
 The gate's own doubt is narrower than the table suggests: `any` stops at the first negative axis,
 so one sliding side matters only where no earlier axis has parted the pair, and the margins read
 before it are on the record either way.
+
+## Closed by PR 11705
+
+The name does rest on the probe's answer now, and the objection above is met by
+`geom_core::k_stats::step`: the gate and the probe are read inside the candidate, and where the two
+solids are shown apart every reading of both is dropped with the candidate. So no verdict of the probe
+lies between two pairs' names. A pair that is not shown apart keeps its name, and the readings stay
+inside it.
