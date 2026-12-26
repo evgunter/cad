@@ -4042,15 +4042,12 @@ mod tests {
     }
 
     /// `crease` at `lean`, walked from its start `to` a parameter of it: how
-    /// it reads, `None` for a refusal.
-    fn turning_over<T>(
+    /// it reads, bounded through `lane`, `None` for a refusal.
+    fn turning_over<T: Decide>(
         crease_of: Crease,
         (lean, to): (T, T),
-        lift: impl Fn(f64) -> T,
-    ) -> Option<Convexity>
-    where
-        T: Decide + geom_core::Certifies + geom_core::CertifiedBounds,
-    {
+        (lift, lane): (impl Fn(f64) -> T, impl crate::NurbsLaneOf<T>),
+    ) -> Option<Convexity> {
         let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
         let beside = match crease_of {
             Crease::Round => Surface::Cylinder {
@@ -4108,7 +4105,7 @@ mod tests {
         });
         let walk = WedgeWalk::along_edge(wall, beside, &edge, T::zero(), to)
             .on_charts(Some(SideImage::derived(row)), None)
-            .bounded_by(Some(crate::NurbsLane::<T>::certified()));
+            .bounded_by(Some(lane));
         let reach = crate::ReachBounds::exact(fixture_lever(T::one()));
         crease(edge_wedge_over(&walk, reach, band()))
     }
@@ -4121,7 +4118,11 @@ mod tests {
     fn a_span_carried_in_halves_leaves_nothing_open() {
         for (lean, carried) in [(0.1, true), (0.03, false)] {
             let scope = geom_core::k_stats::Bracket::open();
-            let read = turning_over(Crease::Round, (lean, 1.0), |x| x);
+            let read = turning_over(
+                Crease::Round,
+                (lean, 1.0),
+                (|x| x, crate::NurbsLane::certified()),
+            );
             let open = scope.finish().escalations;
             assert_eq!(read.is_some(), carried, "{lean}");
             assert_eq!(open.is_empty(), carried, "{lean}: {open:?}");
@@ -4160,7 +4161,7 @@ mod tests {
                     } else {
                         (point(lean), x)
                     };
-                    turning_over(of, pose, point)
+                    turning_over(of, pose, (point, crate::NurbsLane::certified()))
                 })
                 .0
             };
@@ -4174,7 +4175,7 @@ mod tests {
                     } else {
                         (lean, to + x)
                     };
-                    turning_over(of, pose, |v| v)
+                    turning_over(of, pose, (|v| v, crate::NurbsLane::certified()))
                 },
                 || format!("{of:?} leaning {lean} to {to}, over leans {leans}"),
             );
@@ -4207,7 +4208,7 @@ mod tests {
             let (mut a, mut b) = (0.0, 0.6);
             for _ in 0..60 {
                 let m = 0.5 * (a + b);
-                match turning_over(of, (m, 0.9), |x| x) {
+                match turning_over(of, (m, 0.9), (|x| x, crate::NurbsLane::certified())) {
                     Some(_) => b = m,
                     None => a = m,
                 }
