@@ -69,6 +69,9 @@ enum Node {
     /// A search that meets a reading that is no number where the place is within
     /// `thr`, and goes past it to what comes next.
     Poisoned(Place, f64, Box<Node>),
+    /// A reading whose margin is no number where the first place is within `thr`,
+    /// as a division over a box that holds zero, and else the second place read.
+    Lost(Place, f64, Place),
 }
 
 /// What a scalar needs beside `Decide`: a place, and whether a limit stands.
@@ -224,6 +227,16 @@ fn read<T: Lane>(p: T, node: &Node) -> Read {
             }
             read(p, next)
         }
+        Node::Lost(near, thr, at) => {
+            if p.near(*near, *thr) {
+                let none = Margin::of(T::from_f64(f64::NAN));
+                let read = decide_k(StandIn::Reading, none, band());
+                assert!(read.is_err(), "{read:?}");
+                Rung::InBand("no number")
+            } else {
+                decide(p, *at)
+            }
+        }
     }
 }
 
@@ -368,6 +381,7 @@ fn node_of(d: &mut Draw, depth: usize, kinds: &[usize]) -> Node {
             let next = Box::new(node_of(d, 0, &[next]));
             Node::Poisoned(place(d), d.pick(&[1.0, 10.0]), next)
         }
+        12 => Node::Lost(place(d), d.pick(&[1.0, 10.0]), place(d)),
         _ => Node::At(place(d)),
     }
 }
@@ -489,6 +503,19 @@ fn flat() {
 fn poisoned() {
     let c = fuzz_of(5, 20_000, 0, &[1], &[0, 0, 0, 1, 2, 4, 11, 11, 11]);
     show("poisoned", &c);
+    assert_eq!((c.falsely, c.wrong), (0, 0));
+    let [certified, refused, split] = c.parted;
+    assert_eq!((certified, refused), (0, 0), "{c:?}");
+    assert!(split > 1_000, "{c:?}");
+}
+
+/// **A rung that a box reads as no number and some member decides** certifies no
+/// box falsely. Red where a box passes a rung kept on such a reading, which
+/// [`poisoned`] is not: there no answer turns on it.
+#[test]
+fn lost() {
+    let c = fuzz_of(6, 20_000, 0, &[1], &[0, 0, 0, 1, 2, 4, 12, 12, 12]);
+    show("lost", &c);
     assert_eq!((c.falsely, c.wrong), (0, 0));
     let [certified, refused, split] = c.parted;
     assert_eq!((certified, refused), (0, 0), "{c:?}");

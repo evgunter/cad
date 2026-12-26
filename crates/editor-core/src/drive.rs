@@ -4032,6 +4032,8 @@ mod tests {
             LimitOver,
             /// A limit at a point too, which answers past it.
             Limit,
+            /// A reading that is no number, then one in band or on no number.
+            Poisoned(Option<(f64, f64)>),
         }
         let tol = Tol::witness();
         let band = geom_core::Band::linear(tol).expect("a band");
@@ -4046,7 +4048,18 @@ mod tests {
             let climbed = climb_agreeing::<T, _, _, _>(
                 rungs,
                 |rung| {
+                    if let Read::Poisoned(next) = *rung {
+                        let read = geom_core::test_support::StandIn::Reading;
+                        let none = Margin::of(T::from_f64(f64::NAN));
+                        assert!(geom_core::k_stats::decide(read, none, band).is_err());
+                        let Some((lo, hi)) = next else {
+                            return Rung::InBand(None);
+                        };
+                        return Rung::asked(read, Margin::of(at(lo, hi)), band, |d| Some(d.sign))
+                            .map_kept(Some);
+                    }
                     let (lo, hi) = match *rung {
+                        Read::Poisoned(_) => unreachable!(),
                         Read::At(lo, hi) => (lo, hi),
                         Read::LimitOver if T::WITNESS == geom_core::Witness::Exact => {
                             return Rung::Blocked(None);
@@ -4072,6 +4085,15 @@ mod tests {
             vec![far, Read::Limit],
             vec![Read::Limit, far],
             vec![throughout, Read::LimitOver, far],
+            vec![Read::Poisoned(None), far],
+            vec![far, Read::Poisoned(None)],
+            vec![Read::Poisoned(Some((0.4 * k * eps, 0.6 * k * eps))), far],
+            vec![
+                throughout,
+                far,
+                Read::Poisoned(Some((0.4 * k * eps, 0.6 * k * eps))),
+            ],
+            vec![far, Read::Poisoned(Some((0.8 * k * eps, 1.1 * k * eps)))],
         ] {
             let (over, open) = ladder(&rungs, band, Interval::from_bounds);
             let (point, answers) = ladder(&rungs, band, f64::midpoint);
