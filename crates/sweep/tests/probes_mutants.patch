@@ -1,0 +1,200 @@
+diff --git a/crates/geom-brep/src/props/quad/patch.rs b/crates/geom-brep/src/props/quad/patch.rs
+index 9d786a24ffc..3f4061fd6ee 100644
+--- a/crates/geom-brep/src/props/quad/patch.rs
++++ b/crates/geom-brep/src/props/quad/patch.rs
+@@ -298,7 +298,7 @@ impl ScrewPatch {
+             let signed = |x: Interval| if taken { x } else { -x };
+             flux = flux + signed(read.flux);
+             area = area + signed(read.area);
+-            reach = reach.max(read.reach);
++            reach = if std::env::var("MUT").is_ok_and(|m| m == "15") { 0.0 } else { reach.max(read.reach) };
+         }
+         Some(Self {
+             bounds: FaceCutBounds {
+diff --git a/crates/geom-brep/src/screw_stand.rs b/crates/geom-brep/src/screw_stand.rs
+index 3bd6aeaf8e8..334379a989f 100644
+--- a/crates/geom-brep/src/screw_stand.rs
++++ b/crates/geom-brep/src/screw_stand.rs
+@@ -214,13 +214,16 @@ pub fn screw_parts<T: Decide>(
+         .approx()
+         .filter(|a| a.screw().is_some())?
+         .screw_net()?;
+-    let slack = Standing::bound(net.height_slack());
++    let slack = if std::env::var("MUT").is_ok_and(|m| m == "8") { T::zero() } else { Standing::bound(net.height_slack()) };
+     let gap = (other.0 - wall.1).max(wall.0 - other.1) - slack;
+     Some(
+         decide(ScrewStandRead::Past, Margin::of(gap), band)
+             .map(|s| match s {
+                 Sign::Positive => Heights::Apart,
++                Sign::Zero if std::env::var("MUT").is_ok_and(|m| m == "9") => Heights::Apart,
++                Sign::Zero if std::env::var("MUT").is_ok_and(|m| m == "10") => Heights::Shared,
+                 Sign::Zero => Heights::Touch,
++                Sign::Negative if std::env::var("MUT").is_ok_and(|m| m == "11") => Heights::Touch,
+                 Sign::Negative => Heights::Shared,
+             })
+             .map_err(|e| e.erased()),
+@@ -480,7 +483,9 @@ impl<T: Decide> Standing<'_, T> {
+                 // question-mark: which — the side names whether the wall has this column.
+                 match decide(ScrewStandRead::Side, past, self.band).map_err(|e| e.erased())? {
+                     // The wall stops short of the radius.
+-                    Sign::Negative => continue,
++                    Sign::Negative if !(std::env::var("MUT").is_ok_and(|m| m == "12")) => continue,
++                    Sign::Negative => {}
++                    Sign::Zero if std::env::var("MUT").is_ok_and(|m| m == "2") => {}
+                     Sign::Zero if high => (u, end) = (1.0, Some(ChartEnd::High)),
+                     Sign::Zero => (u, end) = (0.0, Some(ChartEnd::Low)),
+                     Sign::Positive => {}
+diff --git a/crates/geom-brep/src/ssi/square_row.rs b/crates/geom-brep/src/ssi/square_row.rs
+index ab466648667..21b7827fdad 100644
+--- a/crates/geom-brep/src/ssi/square_row.rs
++++ b/crates/geom-brep/src/ssi/square_row.rs
+@@ -275,9 +275,9 @@ pub(crate) fn column_limbs(
+     let off_wall_point = point(off_wall);
+     // The column's own points: the wall's there, moved by what it is off it.
+     let off_round = certified_hi(
+-        point(net.off_radius(column.at, about.radius).1) + point(about.apart) + off_wall_point,
++        point(net.off_radius(column.at, about.radius).1) + (if std::env::var("MUT").is_ok_and(|m| m == "5") { point(0.0) } else { point(about.apart) }) + off_wall_point,
+     );
+-    let sup = max_bound(off_round, off_wall);
++    let sup = if std::env::var("MUT").is_ok_and(|m| m == "7") { 0.0 } else { max_bound(off_round, off_wall) };
+     let refused = |limb, cause| SsiError::CertificateEscalated { limb, cause };
+     match decide(SquareRowRead::OnBoth, Margin::<f64>::bound(sup), band) {
+         Ok(Sign::Zero) => {}
+@@ -302,6 +302,7 @@ pub(crate) fn column_limbs(
+     // column by their distances' difference over the sine.
+     let pad =
+         certified_hi(off_wall_point + (point(off_round) + off_wall_point) / point(about.across));
++    let pad = if std::env::var("MUT").is_ok_and(|m| m == "6") { 0.0 } else { pad };
+     let certificate = SsiCertificate {
+         samples: 0,
+         on_locus_max: sup,
+diff --git a/crates/geom/src/surfaces/screw_fit/bend.rs b/crates/geom/src/surfaces/screw_fit/bend.rs
+index 13d59d02d3a..008fb167091 100644
+--- a/crates/geom/src/surfaces/screw_fit/bend.rs
++++ b/crates/geom/src/surfaces/screw_fit/bend.rs
+@@ -41,7 +41,7 @@ impl ScrewNet {
+     /// singular somewhere, or a number that it needs is not finite.
+     #[must_use]
+     pub fn bend(&self) -> Option<f64> {
+-        *self.bend.get_or_init(|| self.read_bend())
++        { let b = *self.bend.get_or_init(|| self.read_bend()); if std::env::var("MUT").is_ok_and(|m| m == "24") { b.map(|x| x * 0.1) } else { b } }
+     }
+ 
+     /// [`Self::bend`]'s answer, read off the section.
+diff --git a/crates/geom/src/surfaces/screw_fit/contact.rs b/crates/geom/src/surfaces/screw_fit/contact.rs
+index 6710a85b7d3..3674f39600e 100644
+--- a/crates/geom/src/surfaces/screw_fit/contact.rs
++++ b/crates/geom/src/surfaces/screw_fit/contact.rs
+@@ -196,6 +196,7 @@ impl ScrewNet {
+         // axis leans by twice that over the rise at the most.
+         let twice = point(apart) * Interval::integer(2);
+         let lean = certified_hi(twice / far + twice / self.of.rise.abs() + point(self.skew()));
++        let lean = if std::env::var("MUT").is_ok_and(|m| m == "23") { 0.0 } else { lean };
+         let n = grown(Vec3::new(q.0 / far, q.1 / far, Interval::zero()), lean);
+         let turned = s_u.cross(s_s).cross(n).dot(s_s);
+         turned.ends().map(|_| turned)
+diff --git a/crates/geom/src/surfaces/screw_fit/stand.rs b/crates/geom/src/surfaces/screw_fit/stand.rs
+index aeb33228987..fa00573417a 100644
+--- a/crates/geom/src/surfaces/screw_fit/stand.rs
++++ b/crates/geom/src/surfaces/screw_fit/stand.rs
+@@ -152,6 +152,7 @@ impl ScrewNet {
+                 (mid, c, d)
+             })
+             .collect();
++        let room = if std::env::var("MUT").is_ok_and(|m| m == "1") { 0.0 } else { room };
+         let turn = self.turn().square_range.sqrt();
+         let (slack, skew) = (point(self.net_sup), point(self.skew()));
+         let wide = |x: Interval| Interval::from_bounds(-certified_hi(x), certified_hi(x));
+@@ -285,6 +286,7 @@ impl ScrewNet {
+             (false, true) => Some((true, after.middle()?)),
+             (false, false) => None,
+         };
++        let across = if std::env::var("MUT").is_ok_and(|m| m == "3") { 1.0 } else { across };
+         (across.is_finite() && across > 0.0).then_some(RadiusColumn { u, across, end })
+     }
+ 
+@@ -298,7 +300,7 @@ impl ScrewNet {
+             return (0.0, f64::INFINITY);
+         };
+         let r = (q.0.powi(2) + q.1.powi(2)).sqrt() * self.turn().square_range.sqrt();
+-        let slack = point(self.net_sup) + r * point(self.skew()) * point(2.0);
++        let slack = if std::env::var("MUT").is_ok_and(|m| m == "4") { Interval::zero() } else { point(self.net_sup) + r * point(self.skew()) * point(2.0) };
+         let off = (r - point(radius)).abs();
+         (
+             certified_lo(off - slack).max(0.0),
+diff --git a/crates/topo/src/boolean/reduce.rs b/crates/topo/src/boolean/reduce.rs
+index 601c9eeadde..648dc0e317d 100644
+--- a/crates/topo/src/boolean/reduce.rs
++++ b/crates/topo/src/boolean/reduce.rs
+@@ -805,7 +805,7 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
+                                 // A wall that runs along a cylinder meets it
+                                 // at an end in a whole stretch of its rim,
+                                 // smoothly, which no arm reads.
+-                                Ok(Heights::Touch) if matches!(stand, ScrewStand::Crosses) => {
++                                Ok(Heights::Touch) if std::env::var("MUT").is_ok_and(|m| m == "21") || matches!(stand, ScrewStand::Crosses) => {
+                                     continue;
+                                 }
+                                 Ok(Heights::Touch | Heights::Shared) => PairGap::ScrewCrosses,
+@@ -4829,7 +4829,7 @@ fn against_a_screw<T: geom_brep::ScalarLanes>(
+             Some(Ok(ScrewStand::Columns(found))) => {
+                 columns = Some((found, x.proven_face(f).expect_described().clone()));
+             }
+-            Some(Ok(ScrewStand::Row { v, .. })) => row = Some(v),
++            Some(Ok(ScrewStand::Row { v, .. })) if !(std::env::var("MUT").is_ok_and(|m| m == "22")) => row = Some(v),
+             _ => {}
+         }
+     }
+@@ -5073,7 +5073,7 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
+         Some(AgainstScrew::Columns(known)) => column_is_known((y, face), edge, known, band),
+         // A column climbs all along, so the edge past an end of the wall comes
+         // to it at its end alone, which the row there holds too.
+-        Some(AgainstScrew::Boundary) => column_of((y, face), edge).is_some(),
++        Some(AgainstScrew::Boundary) => !(std::env::var("MUT").is_ok_and(|m| m == "20")) && column_of((y, face), edge).is_some(),
+         Some(AgainstScrew::Clear) | None => false,
+     };
+     match read_boundary(y, face, &swept, &elsewhere, band)? {
+diff --git a/crates/topo/src/props/quad_lane.rs b/crates/topo/src/props/quad_lane.rs
+index c57a1d0860e..a031cb8dc31 100644
+--- a/crates/topo/src/props/quad_lane.rs
++++ b/crates/topo/src/props/quad_lane.rs
+@@ -1568,7 +1568,7 @@ fn stepped_parts(sides: &[Side]) -> Option<(Vec<(bool, ChartRect)>, Turn)> {
+                     || (j == 0 && k == n - 1)
+                     || !(holds(a, sides[k].value) && holds(b, sides[j].value))
+             };
+-            if !apart {
++            if !apart && !(std::env::var("MUT").is_ok_and(|m| m == "14")) {
+                 return None;
+             }
+         }
+@@ -1590,7 +1590,7 @@ fn stepped_parts(sides: &[Side]) -> Option<(Vec<(bool, ChartRect)>, Turn)> {
+                 u: span(run(k)),
+                 v: (base, sides[k].value),
+             };
+-            (sides[k].way != sides[lowest].way, rect)
++            (std::env::var("MUT").is_ok_and(|m| m == "13") || sides[k].way != sides[lowest].way, rect)
+         })
+         .collect();
+     Some((parts, turn))
+diff --git a/crates/topo/src/solid_contain.rs b/crates/topo/src/solid_contain.rs
+index 6a6c269b754..92e1f11760a 100644
+--- a/crates/topo/src/solid_contain.rs
++++ b/crates/topo/src/solid_contain.rs
+@@ -1433,7 +1433,8 @@ fn past_a_screws_faces<T: geom_brep::ScalarLanes>(
+         };
+         let out = dir.get();
+         let reach = |f: FaceKey| match wall(f) {
+-            Some((own, far)) if own.same_motion(screw, same) => Some(far),
++            Some((own, far)) if std::env::var("MUT").is_ok_and(|m| m == "17") || own.same_motion(screw, same) => Some(far),
++            None if std::env::var("MUT").is_ok_and(|m| m == "16") => Some(T::zero()),
+             _ => {
+                 // cover-reader: refuses — a face's reach straight out from a screw's axis: looser reaches past the point, refusing the grant
+                 let cover = crate::cover::face_cover(body, f, band).ok();
+@@ -1991,7 +1992,7 @@ pub fn point_in_solid_faces<T: Decide + crate::props::AtRestPolicy>(
+     // ---- Closest-hit ray sweep over the fixed schedule. ----
+     // Past a screw's faces the way out is known to cross nothing, so no ray
+     // is read against the turns unless the side at infinity does not read.
+-    let clear = past_a_screws_faces(body, faces, q, band);
++    let clear = past_a_screws_faces(body, faces, q, band) && !(std::env::var("MUT").is_ok_and(|m| m == "18"));
+     let ball = selection_ball(body, faces, q, band)?;
+     ray_walk::walk(
+         SolidPointRead::Read,
