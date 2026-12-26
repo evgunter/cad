@@ -943,10 +943,13 @@ fn random_edits_leave_each_read_its_member_or_none() {
         let mut turning = None;
         for at in 0..12 {
             // An index that came out of another, half the time takes it in:
-            // the two in the other order.
-            let turn = turning.take().filter(|_| rng.below(2) == 0);
+            // the two in the other order. The first round begins so.
+            let turn = turning.take().filter(|_| round == 0 || rng.below(2) == 0);
             let edit = match turn {
                 Some((out, from)) => Some(seated(from, 3, Some(out))),
+                None if (round, at) == (0, 0) => {
+                    Some(seated(*indices.last().expect("`l`"), 3, None))
+                }
                 None => draw(&mut rng, &doc, &indices, at),
             };
             let Some(edit) = edit else {
