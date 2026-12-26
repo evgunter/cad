@@ -293,6 +293,16 @@ fn oracle_winding(
     }
 }
 
+/// `island` walked so that it lies on its left, which is how the join
+/// walls one off (`boolean::join`'s `choose_roles`): a face of sense `true`
+/// bounded by it is the island.
+fn enclosing(cone: &geom::Surface<f64>, island: Island, step: f64) -> Island {
+    match oracle_winding(cone, geom_brep::FaceSense::ALONG, &island, 0, step) {
+        Sign::Negative => reversed(island),
+        _ => island,
+    }
+}
+
 /// The islands every row reads, each with the step its oracle reads at.
 fn islands(f: Frame, cone: &geom::Surface<f64>) -> Vec<(&'static str, Island, f64)> {
     vec![
@@ -444,7 +454,8 @@ fn a_ring_on_a_cone_face_is_re_homed_by_a_path() {
     {
         for mirror in [false, true] {
             let surface = cone(f, mirror);
-            for (name, island, _) in islands(f, &surface) {
+            for (name, island, step) in islands(f, &surface) {
+                let island = enclosing(&surface, island, step);
                 let (p_in, p_out) = bystanders(f, &island);
                 for r in 0..island.edges.len() {
                     let label = format!("{name}, mirror {mirror}, from {r}");
@@ -610,113 +621,56 @@ fn wall_off(
 }
 
 /// **A path whose reading escalates by an island's corner says nothing,
-/// and the next path re-homes the ring.** A bystander outside the lune,
-/// on the ruling a hair past its second corner; and one inside the
-/// sector, on a sheet whose high rim passes a hair above the sector's
-/// top corner. The first path from each — along the bystander's ruling,
-/// and round the first outer-loop point's parallel — reads the corner's
-/// edges in the escalation band at some offset, and the next path puts
-/// it where the oracle does. Both answers are read, so an escalation
-/// taken for either goes red.
+/// and the next path re-homes the ring.** A bystander outside the lune, a
+/// hair off level with its second corner: the path round that parallel reads
+/// the corner's edges in the escalation band at some offset, before the path
+/// that decides is asked, and the ring stays where the oracle has it at
+/// every offset, over the corner and under it. An escalation taken for a
+/// crossing goes red. A path from inside to the island's own edge passes no
+/// corner, so the bystander inside is read once.
 #[test]
 fn a_path_escalating_by_a_corner_hands_re_homing_to_the_next() {
     let f = frames()[0];
     let surface = cone(f, (geom_brep::FaceSense::AGAINST).same_sense());
-    let quadric = Quadric::of(&surface).unwrap();
-    let (lune, sector) = (lune(f, &surface, 1.0), sector(f, &surface));
-    let mut escalated = [0; 2];
-    let mut sides = [0usize; 2];
-    let mut read = |(island, hair): (&Island, bool),
-                    p: Point3<f64>,
-                    (mut body, face, key): (Body<f64>, FaceKey, SurfaceKey),
-                    label: String| {
-        let inside = (island.inside)(p);
+    let lune = enclosing(&surface, lune(f, &surface, 1.0), 1e-4 * f.s);
+    let mut escalated = 0;
+    let mut read = |p: Point3<f64>, label: String| {
+        let inside = (lune.inside)(p);
+        let (mut body, face, key) = sheet(f, surface.clone(), geom_brep::FaceSense::ALONG);
         let ring = empty_ring(&mut body, face, p);
-        let (run, closing) = run_from(&mut body, (face, key), (island, hair), 0);
+        let (run, closing) = run_from(&mut body, (face, key), (&lune, false), 0);
         let (newf, remainder) = wall_off(&mut body, key, run, closing);
-        let cycle = outer_cycle(&body, newf).unwrap().unwrap();
-        let arcs = run_loop_arcs(
-            &body,
-            newf,
-            (&surface, &crate::ring_path::Carrier::Quadric(quadric)),
-            &cycle,
-            band(),
-        )
-        .unwrap();
-        let skip: Vec<_> = cycle
-            .iter()
-            .map(|&he| body.get_half_edge(he).unwrap().edge)
-            .collect();
-        let w = outer_references(&body, face, &skip).unwrap()[0];
-        let first = quadric.paths((p, w), band()).unwrap().remove(0);
-        // The ring's side is read at every offset, not only where the
-        // first path errs (PR 6675's review).
-        match path_ring_side(
-            &body,
-            (&surface, &crate::ring_path::Carrier::Quadric(quadric)),
-            (face, newf),
-            ring,
-            band(),
-        ) {
-            Ok(RingSide::In) => sides[0] += 1,
-            Ok(RingSide::Out) => sides[1] += 1,
-            got => panic!("{label}: the ring's side reads {got:?}"),
-        }
-        if path_parity(&first, &arcs, None, band()).is_ok() {
-            return;
-        }
-        escalated[usize::from(inside)] += 1;
+        let before = super::wall_ring_rows::plain_readings(&body, newf, ring)
+            .into_iter()
+            .take_while(|said| !matches!(said, Ok(Some(_))))
+            .filter(Result::is_err)
+            .count();
+        escalated += usize::from(before > 0);
+        let want = if inside { RingSide::In } else { RingSide::Out };
+        let side = super::wall_ring_rows::wall_side(&body, (face, newf), ring);
+        assert!(
+            matches!(&side, Ok(side) if *side == want),
+            "{label}: {side:?}"
+        );
         ChordJoiner::new(band())
             .rehome_rings(&mut body, (face, remainder), newf, &[], tol())
             .unwrap_or_else(|e| panic!("{label}: {e:?}"));
         assert_eq!(
             body.get_loop(ring).unwrap().face,
             if inside { newf } else { face },
-            "{label}: inside {inside}"
+            "{label}"
         );
     };
-    // Outside the lune, on the ruling a hair past its second corner.
     let (h_c, az_c) = height_azimuth(f, lune.corners[1]);
-    let rho = h_c * FRAC_PI_6.tan();
     for delta in offsets_through_the_band() {
-        for h in [1.0, 2.0] {
-            let p = on_nappe(f, h, az_c - delta * h / (h_c * rho));
-            let sheet = sheet(f, surface.clone(), geom_brep::FaceSense::ALONG);
-            read(
-                (&lune, false),
-                p,
-                sheet,
-                format!("lune, offset {delta:e}, height {h}"),
-            );
+        for off in [delta, -delta] {
+            // Farther round than the corner, on the sheet.
+            let p = on_nappe(f, h_c + off * FRAC_PI_6.cos(), az_c - 0.1);
+            read(p, format!("offset {off:e}"));
         }
     }
-    // Inside the sector, on a sheet whose high rim passes a hair above
-    // its top corner.
-    let top = height_azimuth(f, sector.corners[0]).0;
-    for delta in offsets_through_the_band() {
-        let p = on_nappe(f, 1.4, 0.15);
-        let sheet = sheet_up_to(
-            f,
-            surface.clone(),
-            geom_brep::FaceSense::ALONG,
-            ((-1.2, 1.2), top + delta),
-        );
-        read(
-            (&sector, true),
-            p,
-            sheet,
-            format!("sector, offset {delta:e}"),
-        );
-    }
-    assert!(
-        escalated.iter().all(|&n| n > 0),
-        "first paths in the escalation band, outside and inside: {escalated:?}"
-    );
-    assert_eq!(
-        sides,
-        [121, 242],
-        "the ring's side, In and Out, at every offset"
-    );
+    read(bystanders(f, &lune).0, "inside".to_owned());
+    assert!(escalated > 0, "no path is read in the escalation band");
 }
 
 /// The island between the rims at heights 1 and 2 and the rulings at
@@ -774,7 +728,6 @@ fn a_cone_ring_vertex_aligned_with_run_vertices_reads_its_side() {
     for f in frames() {
         for mirror in [false, true] {
             let surface = cone(f, mirror);
-            let carrier = crate::ring_path::Carrier::Quadric(Quadric::of(&surface).unwrap());
             let island = aligned_island(f);
             let (mut body, face, key) = aligned_sheet(f, surface.clone());
             let (run, closing) = run_from(&mut body, (face, key), (&island, false), 0);
@@ -792,8 +745,7 @@ fn a_cone_ring_vertex_aligned_with_run_vertices_reads_its_side() {
             ] {
                 let ring = empty_ring(&mut body, face, on_nappe(f, h, t));
                 assert_eq!(
-                    path_ring_side(&body, (&surface, &carrier), (face, newf), ring, band())
-                        .unwrap(),
+                    super::wall_ring_rows::wall_side(&body, (face, newf), ring).unwrap(),
                     want,
                     "mirror {mirror}: the ring vertex at azimuth {t}, height {h}"
                 );

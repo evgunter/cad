@@ -204,7 +204,10 @@ fn a_plug_in_a_frames_hole_is_named_piece_by_piece() {
             let [piece] = pieces[..] else {
                 panic!("{which}: the piece under the {what}: {pieces:?}");
             };
-            assert!(holds(&less.body, piece.by), "{which}: the {what}'s own face");
+            assert!(
+                holds(&less.body, piece.by),
+                "{which}: the {what}'s own face"
+            );
         }
         let got = shape(&less);
         assert_eq!(&got, first.get_or_insert_with(|| shape(&less)), "{which}");

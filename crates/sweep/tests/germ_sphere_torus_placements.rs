@@ -248,8 +248,8 @@ fn every_op_meets_once(ops: &[Op], o: &AtRestBody<f64>, b: &AtRestBody<f64>) {
 
 /// **The spline edge's placement, under every op**: a section loop lies
 /// inside the one-band ball and the one-band donut, and its cut-in leaves
-/// strut rings on the donut's torus face that no path places. Each is
-/// read by its pierce point in the new face (`chord_join::ring_in_face`).
+/// strut rings on the donut's torus face, each placed by a path from its
+/// pierce point (`chord_join::path_ring_side`).
 ///
 /// - **Donut first, ∪, ∩ and ∖** — the item's stop
 ///   (`work/lathe/a-section-loop-inside-two-one-band-curved-faces-refuses-at-the-section-certificate.md`):

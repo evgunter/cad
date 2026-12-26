@@ -17,29 +17,76 @@ test_utils::gated_to![
 use super::sibling_escalation_rows::{band, rim_arc, ring_at, tol};
 use super::*;
 use crate::euler::{MefSite, MevSite};
-use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
+use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, set_sheet_sense};
 use test_utils::fuzz::{self, Rng};
 
 fn at(u: f64, v: f64) -> Point3<f64> {
     Point3::new(u.cos(), u.sin(), v)
 }
 
-/// [`path_ring_side`] of `ring` against `newf`'s outer, walled off
-/// `oldf`, on `oldf`'s surface.
+/// What each plain path says that [`path_ring_side`] asks of `ring`
+/// against `newf`'s outer, in the order asked.
+pub(super) fn plain_readings(
+    body: &Body<f64>,
+    newf: FaceKey,
+    ring: LoopKey,
+) -> Vec<Result<Option<Sign>, PathRefusal>> {
+    let points = loop_points(body, ring).unwrap();
+    let islands = IslandReading::of_each_edge(body, newf, band()).unwrap();
+    let mut said = Vec::new();
+    for island in islands.iter().flatten() {
+        for &p in &points {
+            match island.carrier.paths((p, island.q), band()) {
+                Ok(paths) => said.extend(paths.into_iter().map(|path| island.read(path, band()))),
+                Err(refusal) => said.push(Err(refusal)),
+            }
+        }
+    }
+    said
+}
+
+/// [`path_ring_side`] of `ring` against `newf`'s outer.
+///
+/// # Panics
+///
+/// Where the answer would turn on which edge, point of the ring or path is asked
+/// first: each one that decides, asked alone, has to give it.
 pub(super) fn wall_side(
     body: &Body<f64>,
     (oldf, newf): (FaceKey, FaceKey),
     ring: LoopKey,
 ) -> Result<RingSide, JoinError> {
-    let surface = body.proven_face(oldf).surface().unwrap().clone();
-    let quadric = Quadric::of(&surface).unwrap();
-    path_ring_side(
-        body,
-        (&surface, &crate::ring_path::Carrier::Quadric(quadric)),
-        (oldf, newf),
-        ring,
-        band(),
-    )
+    let side = path_ring_side(body, (oldf, newf), ring, band());
+    for island in IslandReading::of_each_edge(body, newf, band())?
+        .iter()
+        .flatten()
+    {
+        for p in loop_points(body, ring)?
+            .into_iter()
+            .chain(ring_middles(body, ring)?)
+        {
+            let guides = IslandReading::of_each_edge(body, newf, band())?;
+            let guides = guides.iter().flatten().map(|guide| guide.q);
+            let detours = guides.flat_map(|q| island.carrier.detours((p, island.q), q, band()));
+            let paths = core::iter::once(island.carrier.paths((p, island.q), band()));
+            for path in paths.chain(detours).flatten().flatten() {
+                let Ok(Some(sign)) = island.read(path, band()) else {
+                    continue;
+                };
+                let alone = if sign == Sign::Negative {
+                    RingSide::In
+                } else {
+                    RingSide::Out
+                };
+                assert!(
+                    matches!(&side, Ok(side) if *side == alone),
+                    "{side:?}, and {alone:?} from {p:?} by a path to {:?}",
+                    island.q
+                );
+            }
+        }
+    }
+    side
 }
 
 /// The unit wall `[u0, u1] × [0, 1]` holding the island
@@ -104,6 +151,44 @@ fn a_vertex_at_a_run_vertexs_azimuth_reads_its_side() {
             wall_side(&body, (face, run), ring).unwrap(),
             want,
             "the ring vertex at (0.75, {v})"
+        );
+    }
+}
+
+/// **A ring with every vertex on the run is read by the middle of its own
+/// edge**, inside the island or outside it, as where a tool's corners stand
+/// inside the run's edges. So is one whose vertices are left in band. One
+/// that runs along the run says nothing by either.
+///
+/// Red where the middles are not asked, or where one on the run is read.
+#[test]
+fn a_ring_with_every_vertex_on_the_run_is_read_by_its_edges_middle() {
+    let (mut body, face, run) = split_rim_island((0.2, 1.4));
+    let cyl = body.get_face(face).unwrap().surface;
+    let near = 1.5 * band().zero();
+    // Round the back of the cylinder: what is read is the run and not the
+    // wall that holds the ring.
+    let round = 0.5 + core::f64::consts::TAU;
+    for (from, to, want) in [
+        ((0.6, 0.3), (0.6, 0.7), RingSide::In),
+        ((0.6, 0.3 - near), (0.6, 0.7 + near), RingSide::In),
+        ((1.0, 0.5), (0.5, 0.5), RingSide::In),
+        ((1.0, 0.5), (round, 0.5), RingSide::Out),
+        ((1.0, 0.4), (1.0, 0.6), RingSide::Undecided),
+        ((0.6, 0.3), (0.9, 0.3), RingSide::Undecided),
+    ] {
+        let ring = ring_at(&mut body, face, at(from.0, from.1), &[]);
+        let edge = if from.0 == to.0 {
+            EdgeCurveSpec::line_between(at(from.0, from.1), at(to.0, to.1))
+        } else {
+            rim_arc(&mut body, cyl, from.1, (from.0, to.0))
+        };
+        body.mev(MevSite::Lone { r#loop: ring }, at(to.0, to.1), edge, tol())
+            .unwrap();
+        assert_eq!(
+            wall_side(&body, (face, run), ring).unwrap(),
+            want,
+            "the ring from {from:?} to {to:?}"
         );
     }
 }
@@ -220,16 +305,16 @@ fn tilted(h: f64, u: f64) -> f64 {
     h + TILT * u.cos()
 }
 
-/// The arc of [`tilted`]`(h, ·)` from azimuth `u0` to `u1` (either way
+/// The arc of height `h + tilt·cos u` from azimuth `u0` to `u1` (either way
 /// round), its parameter the azimuth, described as the cylinder cut by
 /// its plane.
 fn tilted_arc(
     body: &mut Body<f64>,
     cyl: SurfaceKey,
-    h: f64,
+    (h, tilt): (f64, f64),
     (u0, u1): (f64, f64),
 ) -> EdgeCurveSpec<f64> {
-    let (ellipse, normal) = crate::ring_path::tilted_section(h, TILT);
+    let (ellipse, normal) = crate::ring_path::tilted_section(h, tilt);
     let plane = body.add_surface(geom::Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, h), normal, Vec3::unit_y()),
     });
@@ -271,13 +356,13 @@ fn tilted_island() -> (Body<f64>, FaceKey, FaceKey) {
         at(0.5, tilted(0.7, 0.5)),
     ];
     let island = ring_at(&mut body, face, corners[0], &[]);
-    let low = tilted_arc(&mut body, cyl, 0.3, (0.5, 1.0));
+    let low = tilted_arc(&mut body, cyl, (0.3, TILT), (0.5, 1.0));
     let e0 = body
         .mev(MevSite::Lone { r#loop: island }, corners[1], low, tol())
         .unwrap();
     let fan = |he| MevSite::Fan { he1: he, he2: he };
     let e1 = body.mev_line(fan(e0.he_minus), corners[2], tol()).unwrap();
-    let high = tilted_arc(&mut body, cyl, 0.7, (1.0, 0.5));
+    let high = tilted_arc(&mut body, cyl, (0.7, TILT), (1.0, 0.5));
     let e2 = body.mev(fan(e1.he_minus), corners[3], high, tol()).unwrap();
     let after = body.get_half_edge(e2.he_plus).unwrap().next;
     let made = body
@@ -315,9 +400,38 @@ fn a_vertex_on_a_run_arcs_plane_off_the_arc_reads_its_side() {
     );
 }
 
+/// **A bystander level with a lens's two corners is placed by a path to a
+/// point off the middle of its arcs** ([`OFF_THE_MIDDLE`]): the lens between
+/// two tilted arcs, one the other's mirror in the height 0.5, as the opening
+/// across a cross-drilled pipe stands to the hole. *Breaks if* only the
+/// middles are asked: they are the arcs' highest and lowest points, so every
+/// path to one from there runs along a tangent or through a corner.
+#[test]
+fn a_ring_vertex_level_with_a_lens_corners_reads_its_side() {
+    let mut body = Body::<f64>::new();
+    let frame = CylFrame::canonical(1.0);
+    let face = cyl_wall_sheet(&mut body, frame, (-1.2, 1.2), (0.0, 1.0), tol());
+    let cyl = body.get_face(face).unwrap().surface;
+    let bulge = TILT * 0.5_f64.cos();
+    let island = ring_at(&mut body, face, at(-0.5, 0.5), &[]);
+    let low = tilted_arc(&mut body, cyl, (0.5 + bulge, -TILT), (-0.5, 0.5));
+    let lone = MevSite::Lone { r#loop: island };
+    let there = body.mev(lone, at(0.5, 0.5), low, tol()).unwrap();
+    let high = tilted_arc(&mut body, cyl, (0.5 - bulge, TILT), (-0.5, 0.5));
+    let site = MefSite::Chords {
+        he1: there.he_plus,
+        he2: there.he_minus,
+    };
+    let made = body.mef(site, high, FaceSurface::Inherit, tol()).unwrap();
+    for (u, want) in [(1.0, RingSide::Out), (0.0, RingSide::In)] {
+        let ring = ring_at(&mut body, face, at(u, 0.5), &[]);
+        let side = wall_side(&body, (face, made.face), ring).unwrap();
+        assert_eq!(side, want, "the ring vertex at azimuth {u}");
+    }
+}
+
 /// **A run along the seam twice reads through it.** A full-turn sheet's
-/// whole boundary is the run (both rims, the seam once each way),
-/// re-homed against a taller full-turn sheet's references: a vertex on
+/// whole boundary is the run (both rims, the seam once each way): a vertex on
 /// the seam, or a hair inside the band either side of it, is on the run
 /// between the rims and outside below or above them; one a little
 /// either side of the seam, or opposite it, is inside, the paths
@@ -329,6 +443,8 @@ fn a_run_along_the_seam_twice_reads_through_it() {
     let frame = CylFrame::canonical(1.0);
     let oldf = cyl_wall_sheet(&mut body, frame, (0.0, tau), (-3.0, 2.0), tol());
     let newf = cyl_wall_sheet(&mut body, frame, (0.0, tau), (0.0, 1.0), tol());
+    // Its loop on the side that it bounds (S10).
+    set_sheet_sense(&mut body, newf, geom_brep::FaceSense::ALONG, tol());
     let hair = 0.5 * band().zero();
     for du in [-hair, 0.0, hair] {
         for (v, want) in [
@@ -357,8 +473,7 @@ fn a_run_along_the_seam_twice_reads_through_it() {
 /// **Random wall patches re-home as membership says** (a counterexample
 /// search). A patch `[u0, u0 + w] × [v0, v1]` of the unit cylinder,
 /// `w` a whole turn in a quarter of the draws and a hair to 0.5 short of
-/// one in another quarter, is the run, re-homed against a taller
-/// full-turn sheet's references; each bystander is drawn anywhere, or
+/// one in another quarter, is the run; each bystander is drawn anywhere, or
 /// 1e-7 to 1e-1 off one of the patch's edges, and the oracle is its
 /// azimuth modulo a turn and its height. A decided side wrong past
 /// 1e-9, an undecided reading past 1e-3 of every edge, or an untyped
@@ -381,6 +496,7 @@ fn random_wall_patches_re_home_as_membership_says() {
         let mut body = Body::<f64>::new();
         let oldf = cyl_wall_sheet(&mut body, frame, (s0, s0 + tau), (-3.0, 2.0), tol());
         let newf = cyl_wall_sheet(&mut body, frame, (u0, u0 + w), (v0, v1), tol());
+        set_sheet_sense(&mut body, newf, geom_brep::FaceSense::ALONG, tol());
         for _ in 0..8 {
             let edge = |e: f64, rng: &mut Rng| {
                 let off = rng.log_uniform(1e-7, 1e-1);
@@ -520,9 +636,19 @@ fn spline_island_rehome(
         .clamped_net(c.span())
         .expect("a fitted component's carrier is a spline")
         .expect("over its own span");
+    // Walked with the ball on its left, as the join walls an island off.
+    let mid = 0.5 * (c.span().0 + c.span().1);
+    let (m, travel) = (c.carrier().eval(mid), c.carrier().deriv(mid));
+    let left = Vec3::new(m.x, m.y, 0.0).cross(travel);
+    let runs_back = left.dot(geom_brep::implicit_gradient(sphere, m)) > 0.0;
     let mut rest = (*net).clone();
+    let mut cuts = cuts.to_vec();
+    if runs_back {
+        rest = rest.reversed();
+        cuts = cuts.into_iter().rev().map(|u| -u).collect();
+    }
     let mut pieces = Vec::new();
-    for &u in cuts {
+    for u in cuts {
         let (head, tail) = rest.split_at(u).unwrap();
         pieces.push(head);
         rest = tail;
@@ -609,6 +735,59 @@ fn a_spline_bounded_wall_island_decides_its_bystanders() {
     let mid = 0.5 * (c.span().0 + c.span().1);
     let moved = spline_island_rehome((&c, frame), &ball(centre, big), &[mid], &points).unwrap();
     assert_eq!(moved, [true, true, false, false], "each bystander's face");
+}
+
+/// The unit wall `[−1.2, 1.2] × [0, 1]` holding a ring at each of `points`,
+/// and a piece of no width: a strut up the ruling at azimuth 0 from height 0.2
+/// to 0.8, and a chord straight back down it. Returns the body, the wall, the
+/// piece's face and the rings.
+fn sliver_beside<const N: usize>(
+    points: [Point3<f64>; N],
+) -> (Body<f64>, FaceKey, FaceKey, [LoopKey; N]) {
+    let mut body = Body::<f64>::new();
+    let frame = CylFrame::canonical(1.0);
+    let face = cyl_wall_sheet(&mut body, frame, (-1.2, 1.2), (0.0, 1.0), tol());
+    let rings = points.map(|p| ring_at(&mut body, face, p, &[]));
+    let strut = ring_at(&mut body, face, at(0.0, 0.2), &[at(0.0, 0.8)]);
+    let LoopBoundary::Cycle { first } = body.get_loop(strut).unwrap().boundary else {
+        panic!("a strut is a cycle");
+    };
+    let back = body.get_half_edge(first).unwrap().next;
+    let site = MefSite::Chords {
+        he1: first,
+        he2: back,
+    };
+    let sliver = body.mef_chord(site, tol()).unwrap().face;
+    (body, face, sliver, rings)
+}
+
+/// **A piece whose edges run back along one another holds no ring**
+/// ([`LoopLegs`]). A ring clear of it stays, and one on it is not decided.
+/// Where the piece that was left is as thin, either may be the sliver, and
+/// nothing is said. *Breaks if* only the paths to its edges are asked: each
+/// edge lies on the other.
+#[test]
+fn a_piece_that_runs_back_along_itself_holds_no_ring() {
+    let (body, face, sliver, [clear, on]) = sliver_beside([at(0.8, 0.5), at(0.0, 0.5)]);
+    let side = |oldf, ring| wall_side(&body, (oldf, sliver), ring).unwrap();
+    assert_eq!(side(face, clear), RingSide::Out);
+    assert_eq!(side(face, on), RingSide::Undecided);
+    assert_eq!(side(sliver, clear), RingSide::Undecided);
+}
+
+/// **A path read in the escalation band leaves the side to the width**: the
+/// ring stands past the end of a piece of no width, an in-band hair off its
+/// line. *Breaks if* a ladder stops at its first undecided reading.
+#[test]
+fn a_path_in_band_hands_the_side_to_the_width() {
+    let hair = (band().zero() * band().escalate()).sqrt();
+    let (body, face, sliver, [ring]) = sliver_beside([at(hair, 0.95)]);
+    let paths = side_by_paths(&body, sliver, &loop_points(&body, ring).unwrap(), band());
+    assert!(matches!(paths, Ok(Err(PathRefusal::Band(_)))), "in band");
+    assert_eq!(
+        wall_side(&body, (face, sliver), ring).unwrap(),
+        RingSide::Out
+    );
 }
 
 /// **An island bounded by spline edges re-homes its bystanders as

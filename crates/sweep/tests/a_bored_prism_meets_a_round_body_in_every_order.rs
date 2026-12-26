@@ -3,8 +3,8 @@
 //! can wall off the whole ball but the piece beside its seam that the prism
 //! comes through. The far hole is finished by then, stands clear of the run,
 //! and has nothing left to be joined to, and every point of the old face's
-//! outline is on the run. So the hole is placed by whether the new face holds
-//! it (`topo`'s `chord_join::ring_in_face`).
+//! outline is on the run. So the hole is placed by the new face's own
+//! outline (`topo`'s `chord_join::path_ring_side`).
 //!
 //! The solids are held to each other by volume and by their counts of cells,
 //! and not by their edges: which of two equal pieces of the seam an annulus on
