@@ -653,9 +653,7 @@ fn a_section_round_a_closed_wall_is_one_loop_that_winds_round_it() {
         let mut turned = 0.0;
         let mut before = ring.carrier().eval(lo);
         for k in 0..=64 {
-            let p = ring
-                .carrier()
-                .eval(lo + (hi - lo) * f64::from(k) / 64.0);
+            let p = ring.carrier().eval(lo + (hi - lo) * f64::from(k) / 64.0);
             let off_wall = (p.x.hypot(p.y) - 1.0).abs();
             let off_plane = (p - at).dot(normal).abs();
             assert!(

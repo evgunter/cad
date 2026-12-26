@@ -110,7 +110,7 @@ pub(super) fn chord_frame<T: Decide>(
 
 /// The direction [`chord_u_ref`] reads before it is taken into the
 /// plane: the loop's first chord, or a one-corner loop's edge's own.
-fn chord_direction<T: Real>(body: &Body<T>, l: LoopKey, points: &[Point3<T>]) -> Vec3<T> {
+fn chord_direction<T: Decide>(body: &Body<T>, l: LoopKey, points: &[Point3<T>]) -> Vec3<T> {
     if let [a, b, ..] = points {
         return *b - *a;
     }
@@ -131,7 +131,7 @@ fn chord_direction<T: Real>(body: &Body<T>, l: LoopKey, points: &[Point3<T>]) ->
 /// that cycle is one edge (an edge with no carrier has none): a conic's
 /// principal direction (`u_ref`), and any other carrier's tangent at the
 /// corner, which no regular curve lacks.
-fn whole_edge_direction<T: Real>(
+fn whole_edge_direction<T: Decide>(
     body: &Body<T>,
     first: crate::entity::HalfEdgeKey,
 ) -> Option<Vec3<T>> {
