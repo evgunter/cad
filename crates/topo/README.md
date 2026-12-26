@@ -390,8 +390,8 @@ the *one-sided cover*:
   circle. The pose is asked once, where the pair is glued
   (`meet_at_the_rim_alone`), and a junction whose pose does not show it
   is read as one whose kinds prove no side. It holds of a sphere with a
-  cylinder or a cone, of a ring torus with a plane, a cylinder or a sphere, and
-  of some ring tori with a cone.
+  cylinder or a cone, of a ring torus with a plane, a cylinder, a sphere or
+  another ring torus, and of some ring tori with a cone.
   - A cone's surface is both its nappes. A plane through the axis cuts it in
     two lines, one the mirror image of the other. A sphere on the axis is its
     own mirror image, so both lines touch it at the one circle and nowhere
