@@ -206,6 +206,15 @@ fn one_input_face(holds: &HeldInputs, f: FaceKey, g: FaceKey) -> bool {
         .is_some_and(|(f, g)| !f.is_disjoint(g))
 }
 
+/// Why a run keeps edges that the merge could take ([`Body::held_cuts`]).
+#[derive(Clone, Debug, PartialEq)]
+enum HeldRun {
+    /// It keeps the cuts that authors wrote; its opened seams go.
+    AuthorsCuts(MergeCoplanarError),
+    /// It keeps every edge.
+    Whole(MergeCoplanarError),
+}
+
 /// What absorbing a run does with the edges between its faces
 /// ([`Body::absorption`]).
 struct Absorption {
@@ -2817,7 +2826,12 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     );
                     let mut parts = Vec::new();
                     let mut whole = match &held {
-                        Some(reason) => Err(reason.clone()),
+                        Some(HeldRun::Whole(reason)) => {
+                            let reason = reason.clone();
+                            outcome.skipped.push(SkippedMerge { faces, reason });
+                            continue;
+                        }
+                        Some(HeldRun::AuthorsCuts(reason)) => Err(reason.clone()),
                         None => surgery.adopt_run(&faces, &neighbors, kind, &edge_order, tol)?,
                     };
                     if whole.is_err() {
@@ -3833,7 +3847,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         kind: MergeKind,
         edge_order: &SecondaryMap<EdgeKey, usize>,
         band: Band,
-    ) -> Option<MergeCoplanarError> {
+    ) -> Option<HeldRun> {
         if self.doubled(rep, kind, band) == Doubled::Windless {
             return None;
         }
@@ -3843,18 +3857,21 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             .find(|(e, plus, minus)| within(plus.face) && within(minus.face) && !parted.contains(e))
             .map(|(e, ..)| e);
         if let (Some(edge), WallCuts::Wait) = (authored, wall_cuts) {
-            return Some(MergeCoplanarError::CutsWait { edge });
+            return Some(HeldRun::AuthorsCuts(MergeCoplanarError::CutsWait { edge }));
         }
         if !matches!(self.proven_face(rep).surface(), Ok(Surface::Torus { .. })) {
             return None;
         }
-        let edge = authored.or_else(|| {
-            let Absorption { kills, left } =
-                self.absorption(rep, rest, &Doubled::PeriodCut, edge_order);
-            let first = *left.first()?;
-            (kills.len() == rest.len() && self.undangled(&kills, left).is_empty()).then_some(first)
-        })?;
-        Some(MergeCoplanarError::CutOnATorus { edge })
+        if let Some(edge) = authored {
+            return Some(HeldRun::AuthorsCuts(MergeCoplanarError::CutOnATorus {
+                edge,
+            }));
+        }
+        let Absorption { kills, left } =
+            self.absorption(rep, rest, &Doubled::PeriodCut, edge_order);
+        let edge = *left.first()?;
+        (kills.len() == rest.len() && self.undangled(&kills, left).is_empty())
+            .then_some(HeldRun::Whole(MergeCoplanarError::CutOnATorus { edge }))
     }
 
     /// Whether `rep`, the survivor of a run on a carrier that is not simply
@@ -5996,9 +6013,17 @@ mod tests {
                 assert!(
                     matches!(
                         held(&torus, &run, parted),
-                        Some(MergeCoplanarError::CutOnATorus { .. })
+                        Some(
+                            HeldRun::AuthorsCuts(MergeCoplanarError::CutOnATorus { .. })
+                                | HeldRun::Whole(MergeCoplanarError::CutOnATorus { .. })
+                        )
                     ),
                     "{what}: {run:?}"
+                );
+                assert_eq!(
+                    matches!(held(&torus, &run, parted), Some(HeldRun::Whole(_))),
+                    parted == &all,
+                    "{what}: the opened seams stay where nothing else does"
                 );
                 assert_eq!(held(&cylinder, &run, parted), None, "a cylinder, {what}");
             }
