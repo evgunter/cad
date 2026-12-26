@@ -169,6 +169,7 @@ pub mod ssi;
 pub mod stated_curve;
 pub mod tangent;
 pub mod variety;
+pub mod wall_touch;
 pub mod within_band;
 
 pub use carrier_eq::CarrierEqRead;

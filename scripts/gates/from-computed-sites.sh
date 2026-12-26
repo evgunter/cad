@@ -298,9 +298,11 @@ FROM_PLACE_STEPS=(
   crates/geom-brep/src/pair_section/ruling.rs:cell_end
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:read_about
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:split_at
+  crates/geom-brep/src/wall_touch.rs:place
   crates/sweep/src/blend/reach.rs:box_corner
   crates/topo/src/chart_region.rs:witness_place
   crates/topo/src/cover.rs:whole
+  crates/topo/src/cover/cut_net.rs:cut_at
   crates/topo/src/pcurves_rings.rs:window_half
   crates/topo/src/spline_region.rs:grid_place
   crates/topo/src/spline_trim.rs:split

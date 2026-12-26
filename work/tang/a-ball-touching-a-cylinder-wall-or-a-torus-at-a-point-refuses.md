@@ -33,5 +33,5 @@ With the ball poled `+y` its seam meridian passes within the band of the partner
 
 Two pieces, and the second gates the first's union:
 
-- `boolean::point_touch` decides a point touch on two lanes, a convex sphere on a plane and two convex spheres. A sphere × cylinder lane and a torus lane each need the gap's closed form, `κ_rel` across the touch (two principal curvatures, not one) and the near band's reach on each carrier.
-- The at-rest census confirms a face–face point record on the same two lanes (`census::point::face_face`); a record on any other pair is read by the line lane, which derives no line for these. Without a confirm lane the union's record cannot be certified at rest, though ∖ and ∩ need none.
+- `boolean::point_touch` decides a point touch on three lanes, a convex sphere on a plane, two convex spheres, and a bulged spline wall on a plane (by a certificate, `geom_brep::wall_touch`). A sphere × cylinder lane and a torus lane each need the gap's closed form, `κ_rel` across the touch (two principal curvatures, not one) and the near band's reach on each carrier.
+- The at-rest census confirms a face–face point record on the same three lanes (`census::point::face_face`); a record on any other pair is read by the line lane, which derives no line for these. Without a confirm lane the union's record cannot be certified at rest, though ∖ and ∩ need none.

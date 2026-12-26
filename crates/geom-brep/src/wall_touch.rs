@@ -1,0 +1,580 @@
+//! **A spline wall standing on a plane at one point**: the certificate
+//! the point-touch door (`topo`'s `boolean/point_touch.rs`) and the
+//! at-rest census read of a pair whose touch has no closed form.
+//!
+//! The wall's height over the plane, `H = n·(S − o)` with `n` the plane's
+//! outward normal, is one rational function of the chart. Read in
+//! certification arithmetic, off its own Bernstein net, so that the
+//! wall's other two coordinates never enter:
+//!
+//! 1. **Where the wall comes near.** The chart is halved, and a cell
+//!    whose height stays over `m` is dropped (`m` twice the band's
+//!    escalation threshold, [`near_height`]). What is kept lies in one
+//!    rectangle `W`; the rest of the chart clears the plane by `m`. A
+//!    chart point under `−m` ends the walk: the wall crosses.
+//! 2. **That it comes near once.** `H`'s Hessian is enclosed over `W`,
+//!    and where it is positive definite there `H` is strictly convex on
+//!    `W`: one lowest point, and no saddle. The sign is the enclosure's
+//!    own, which holds its rounding, so a wall however slightly bulged
+//!    is read as bulged. A knot line the chart is `C¹` across keeps the
+//!    gradient, and so the convexity; across a crease nothing is read.
+//! 3. **Where.** The lowest point by Newton on `H`, taken where the
+//!    gradient left over holds it within the height's own rounding of the
+//!    least, or within a millionth of `m`.
+//! 4. **How far the near arc runs.** With `λ` the Hessian's least
+//!    eigenvalue over `W` in lengths along the wall, `H ≤ m` holds only
+//!    within `(g + √(g² + 2λ(m − H)))/λ` of the point, enclosed outward.
+//!    That is all of the wall within `m` of the plane, and a reader that
+//!    takes the touch as a point has to place this whole disc
+//!    ([`WallTouch::arc`]).
+//!
+//! What it does not read is `None`, never a touch: a wall that crosses, a
+//! saddle (a round waist at its neck against an upright plane is one), a
+//! line of contact or a flat patch, a touch on a crease or on a closed
+//! chart's seam, and a walk that spends [`CELLS`]. The pair then goes to
+//! the stage that meets it, which refuses it on its own reading: the cap
+//! picks a route and decides nothing.
+
+use geom::{NurbsSurface, bracket_mid as middle};
+use geom_core::interval::{certified_hi, certified_lo};
+use geom_core::spline::{KnotVector, Knots};
+use geom_core::{Band, Bounds as _, Interval, Point3, Real, SpanLocate, Vec3};
+
+/// **How near two carriers count as near one another about a touch**, in
+/// metres: twice the band's escalation threshold, so that past it a gap is
+/// definite with the band to spare. The one length the point-touch door,
+/// the glue door and this certificate size their near parts by.
+#[must_use]
+pub fn near_height(band: Band) -> f64 {
+    2.0 * band.escalate()
+}
+
+/// The most cells a walk reads past the chart's own knot cells. A touch
+/// takes a few dozen at every ε the kernel admits, a hundred where one bend
+/// is a hundredth of the other; a line of contact doubles its cells every
+/// other round and spends any cap.
+// work-bound: construction — spent, the certificate reads no touch, and the pair goes to the stage
+// that reads any other pair
+const CELLS: usize = 512;
+
+/// How far under the reported point the wall may still reach, as a part of
+/// `m`, where the height's own rounding is less: a millionth, which no
+/// reading of the gap against the band can tell. The rounding alone would
+/// refuse a height that happens to be read exactly.
+const SLIGHT: f64 = 1e-6;
+
+/// The most Newton steps to the lowest point.
+// work-bound: construction — spent, the point reached is read as any other proposal is: by how far
+// under it the wall may still reach
+const STEPS: usize = 32;
+
+/// A wall's one near arc on a plane, and its lowest point.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WallTouch {
+    /// The lowest point's chart parameters: the wall is nowhere lower
+    /// than there, to the height's rounding or a millionth of `m`.
+    pub at: (f64, f64),
+    /// How far the near arc runs from the point, in metres and from above:
+    /// all of the wall within `m` of the plane, `m` included. Outside a
+    /// ball of this radius neither face has a point within the band of the
+    /// other's carrier.
+    pub arc: f64,
+}
+
+/// The number `x`, held exactly.
+fn at_point(x: f64) -> Interval {
+    Interval::from_bounds(x, x)
+}
+
+/// A rectangle of the chart.
+type Rect = ((f64, f64), (f64, f64));
+
+/// The orders of a jet, `(along u, along v)`, in the order [`Cell`] keeps.
+const ORDERS: [(usize, usize); 6] = [(0, 0), (1, 0), (0, 1), (2, 0), (1, 1), (0, 2)];
+
+/// A Bernstein net, row-major in `u`.
+struct Net {
+    /// The `v` coefficient count.
+    nv: usize,
+    at: Vec<Interval>,
+}
+
+/// A direction of a cell: its span, and the Bézier knots of each degree a
+/// net or its partials have along it, by degree.
+struct Axis {
+    ends: (f64, f64),
+    knots: Vec<Option<KnotVector>>,
+}
+
+impl Axis {
+    fn of(degree: usize, ends: (f64, f64)) -> Self {
+        let knots = (0..=degree).map(|p| KnotVector::bezier(p, ends).ok());
+        Self {
+            ends,
+            knots: knots.collect(),
+        }
+    }
+
+    /// The Bernstein row `row` over this span, restricted to `part`.
+    fn restrict(&self, row: Vec<Interval>, part: (f64, f64)) -> Option<Vec<Interval>> {
+        let degree = row.len() - 1;
+        if degree == 0 || part == self.ends {
+            return Some(row);
+        }
+        let knots = self.knots[degree].as_ref()?;
+        let ends = (at_point(part.0), at_point(part.1));
+        let span = knots.span(degree)?;
+        span.with_window(&row)?.restrict(ends).ok()
+    }
+
+    /// The Bernstein row of `row`'s derivative.
+    fn slope(&self, row: &[Interval]) -> Vec<Interval> {
+        let degree = row.len() - 1;
+        if degree == 0 {
+            return vec![at_point(0.0)];
+        }
+        #[allow(clippy::cast_precision_loss)]
+        let rate = at_point(degree as f64) / (at_point(self.ends.1) - at_point(self.ends.0));
+        row.windows(2).map(|w| (w[1] - w[0]) * rate).collect()
+    }
+}
+
+impl Net {
+    /// The net with `f` applied to each of its lines along `u`, or `v`.
+    fn lines(
+        &self,
+        along_u: bool,
+        f: impl Fn(Vec<Interval>) -> Option<Vec<Interval>>,
+    ) -> Option<Self> {
+        let nu = self.at.len() / self.nv;
+        if along_u {
+            let columns = (0..self.nv)
+                .map(|j| f((0..nu).map(|i| self.at[i * self.nv + j]).collect()))
+                .collect::<Option<Vec<_>>>()?;
+            let rows = columns.first()?.len();
+            let at = (0..rows).flat_map(|i| columns.iter().map(move |c| c[i]));
+            return Some(Self {
+                nv: self.nv,
+                at: at.collect(),
+            });
+        }
+        let rows = (0..nu)
+            .map(|i| f(self.at[i * self.nv..(i + 1) * self.nv].to_vec()))
+            .collect::<Option<Vec<_>>>()?;
+        Some(Self {
+            nv: rows.first()?.len(),
+            at: rows.concat(),
+        })
+    }
+
+    fn restrict(&self, (u, v): (&Axis, &Axis), part: Rect) -> Option<Self> {
+        self.lines(true, |row| u.restrict(row, part.0))?
+            .lines(false, |row| v.restrict(row, part.1))
+    }
+
+    /// The hull of the net's coefficients: an enclosure of its form.
+    fn hull(&self) -> Option<Interval> {
+        self.at.iter().copied().reduce(Interval::enclosure_hull)
+    }
+}
+
+/// One knot cell of the wall: the homogeneous height `w·H` and the weight
+/// `w`, each with its partials in [`ORDERS`]' order, over the whole span.
+struct Cell {
+    u: Axis,
+    v: Axis,
+    height: Vec<Net>,
+    weight: Vec<Net>,
+}
+
+/// A net's partials, in [`ORDERS`]' order.
+fn partials(net: &Net, u: &Axis, v: &Axis) -> Option<Vec<Net>> {
+    ORDERS
+        .iter()
+        .map(|&(du, dv)| {
+            let mut out = net.lines(true, Some)?;
+            for _ in 0..du {
+                out = out.lines(true, |row| Some(u.slope(&row)))?;
+            }
+            for _ in 0..dv {
+                out = out.lines(false, |row| Some(v.slope(&row)))?;
+            }
+            Some(out)
+        })
+        .collect()
+}
+
+/// `H`'s jet over a rectangle: `H, H_u, H_v, H_uu, H_uv, H_vv`.
+type Jet = [Interval; 6];
+
+impl Cell {
+    fn rect(&self) -> Rect {
+        (self.u.ends, self.v.ends)
+    }
+
+    /// `H`'s least and greatest over `part`, and the least of its corner
+    /// values from above: at a corner a Bernstein net is the function.
+    fn height(&self, part: Rect) -> Option<(f64, f64)> {
+        let axes = (&self.u, &self.v);
+        let (h, w) = (
+            self.height[0].restrict(axes, part)?,
+            self.weight[0].restrict(axes, part)?,
+        );
+        let ratio = |k: usize| {
+            let quotient = h.at[k] / w.at[k];
+            (certified_lo(w.at[k]) > 0.0).then_some(quotient)
+        };
+        let mut least = f64::INFINITY;
+        for k in 0..h.at.len() {
+            let lo = certified_lo(ratio(k)?);
+            if lo.is_nan() {
+                return None;
+            }
+            least = least.min(lo);
+        }
+        let last = h.at.len() - 1;
+        let mut corner = f64::INFINITY;
+        for k in [0, h.nv - 1, last + 1 - h.nv, last] {
+            corner = corner.min(certified_hi(ratio(k)?));
+        }
+        Some((least, corner))
+    }
+
+    /// `H`'s jet over `part`, by the quotient rule over the partials'
+    /// hulls; none where the weight is not certified positive.
+    // The negated comparisons refuse a NaN.
+    #[allow(clippy::neg_cmp_op_on_partial_ord)]
+    fn jet(&self, part: Rect) -> Option<Jet> {
+        let axes = (&self.u, &self.v);
+        let read = |nets: &[Net]| -> Option<Vec<Interval>> {
+            nets.iter()
+                .map(|n| n.restrict(axes, part)?.hull())
+                .collect()
+        };
+        let (n, w) = (read(&self.height)?, read(&self.weight)?);
+        if !(certified_lo(w[0]) > 0.0) {
+            return None;
+        }
+        let two = at_point(2.0);
+        let h = n[0] / w[0];
+        let hu = (n[1] - h * w[1]) / w[0];
+        let hv = (n[2] - h * w[2]) / w[0];
+        Some([
+            h,
+            hu,
+            hv,
+            (n[3] - two * hu * w[1] - h * w[3]) / w[0],
+            (n[4] - hu * w[2] - hv * w[1] - h * w[4]) / w[0],
+            (n[5] - two * hv * w[2] - h * w[5]) / w[0],
+        ])
+    }
+}
+
+/// The wall's height over the plane, cell by cell.
+struct Height {
+    cells: Vec<Cell>,
+    /// The parameters of the creases, along `u` and along `v`: the knots
+    /// the chart is no more than continuous across.
+    creases: (Vec<f64>, Vec<f64>),
+}
+
+/// A direction's nonempty spans, with their ends, and its creases; none
+/// where a knot is no point.
+#[allow(clippy::type_complexity)]
+fn spans(knots: &Knots<Interval>) -> Option<(Vec<(usize, (f64, f64))>, Vec<f64>)> {
+    let kinds = knots.structure();
+    let point = |i: usize| knots.values()[i].ends()?.point();
+    let mut out: Vec<(usize, (f64, f64))> = Vec::new();
+    let mut creases = Vec::new();
+    for i in kinds.first_span()..=kinds.last_span() {
+        if !kinds.span_is_nonempty(i) {
+            continue;
+        }
+        let ends = (point(i)?, point(i + 1)?);
+        // The knots between two nonempty spans are one run.
+        if let Some(&(before, _)) = out.last()
+            && i - before >= knots.degree()
+        {
+            creases.push(ends.0);
+        }
+        out.push((i, ends));
+    }
+    Some((out, creases))
+}
+
+impl Height {
+    fn of(
+        wall: &NurbsSurface<Interval>,
+        origin: Point3<Interval>,
+        outward: Vec3<Interval>,
+    ) -> Option<Self> {
+        let (ku, kv) = (wall.knot_values_u(), wall.knot_values_v());
+        let ((us, cu), (vs, cv)) = (spans(ku)?, spans(kv)?);
+        let mut cells = Vec::with_capacity(us.len() * vs.len());
+        for &(iu, eu) in &us {
+            for &(iv, ev) in &vs {
+                let win = wall.window(iu, iv)?;
+                let (u, v) = (Axis::of(ku.degree(), eu), Axis::of(kv.degree(), ev));
+                let bezier = |f: &dyn Fn(usize) -> Interval| {
+                    let window = Net {
+                        nv: kv.degree() + 1,
+                        at: (0..=ku.degree())
+                            .flat_map(|i| (0..=kv.degree()).map(move |j| (i, j)))
+                            .map(|(i, j)| f(win.row(i) + j))
+                            .collect(),
+                    };
+                    window
+                        .lines(true, |row| {
+                            let row = win.span_u().with_window(&row)?;
+                            row.restrict((at_point(eu.0), at_point(eu.1))).ok()
+                        })?
+                        .lines(false, |row| {
+                            let row = win.span_v().with_window(&row)?;
+                            row.restrict((at_point(ev.0), at_point(ev.1))).ok()
+                        })
+                };
+                let height =
+                    bezier(&|k| wall.weights()[k] * outward.dot(wall.control()[k] - origin))?;
+                let weight = bezier(&|k| wall.weights()[k])?;
+                let (height, weight) = (partials(&height, &u, &v)?, partials(&weight, &u, &v)?);
+                cells.push(Cell {
+                    u,
+                    v,
+                    height,
+                    weight,
+                });
+            }
+        }
+        Some(Self {
+            cells,
+            creases: (cu, cv),
+        })
+    }
+
+    /// Every knot cell, whole.
+    fn whole(&self) -> Vec<(usize, Rect)> {
+        let cells = self.cells.iter().enumerate();
+        cells.map(|(k, cell)| (k, cell.rect())).collect()
+    }
+
+    /// `H`'s jet over `part`, over every knot cell it has a stretch of;
+    /// none where a crease runs inside it.
+    fn jet(&self, part: Rect) -> Option<Jet> {
+        let inside = |at: &[f64], (a, b): (f64, f64)| at.iter().any(|&x| a < x && x < b);
+        if inside(&self.creases.0, part.0) || inside(&self.creases.1, part.1) {
+            return None;
+        }
+        let meet = |(a0, a1): (f64, f64), (b0, b1): (f64, f64)| {
+            let (lo, hi) = (a0.max(b0), a1.min(b1));
+            // A part of no width meets the cells its point is in.
+            (lo < hi || (lo == hi && b0 == b1)).then_some((lo, hi))
+        };
+        let mut out: Option<Jet> = None;
+        for cell in &self.cells {
+            let (Some(u), Some(v)) = (meet(cell.u.ends, part.0), meet(cell.v.ends, part.1)) else {
+                continue;
+            };
+            let read = cell.jet((u, v))?;
+            out = Some(out.map_or(read, |held| {
+                core::array::from_fn(|k| held[k].enclosure_hull(read[k]))
+            }));
+        }
+        out
+    }
+}
+
+/// `x`'s greatest size, from above.
+fn size(x: Interval) -> f64 {
+    certified_hi(x).max(-certified_lo(x))
+}
+
+/// `H`'s convexity on a rectangle: the least eigenvalue of
+/// its Hessian in lengths along the wall, from below, `scale` metres to
+/// each parameter; none where it is not certified positive.
+fn bend(jet: &Jet, scale: (f64, f64)) -> Option<f64> {
+    let (su, sv) = (at_point(scale.0), at_point(scale.1));
+    let (a, b, c) = (jet[3] / su.powi(2), jet[4] / (su * sv), jet[5] / sv.powi(2));
+    let determinant = a * c - b.powi(2);
+    // Both eigenvalues are positive, so the lesser is the determinant
+    // over the greater, which the trace bounds.
+    let least = certified_lo(determinant / (a + c));
+    (certified_lo(a) > 0.0 && certified_lo(c) > 0.0 && least > 0.0).then_some(least)
+}
+
+/// The wall's speeds along `u` and `v` at the middle of `part`, in metres
+/// to a parameter: a scale to read lengths along the wall in, any positive
+/// pair of which is sound.
+fn speeds(wall: &NurbsSurface<Interval>, part: Rect) -> (f64, f64) {
+    let jet = wall.point_ders(middle(part.0), middle(part.1));
+    let speed = |d: Vec3<Interval>| d.norm().middle().unwrap_or(f64::NAN);
+    (speed(jet.du), speed(jet.dv))
+}
+
+/// Each cell cut across its longer way at `scale`; none where a cell has
+/// no width left to cut, or the chart no speed.
+fn halved(cells: Vec<(usize, Rect)>, scale: (f64, f64)) -> Option<Vec<(usize, Rect)>> {
+    let mut out = Vec::with_capacity(2 * cells.len());
+    for (k, (u, v)) in cells {
+        let (um, vm) = (middle(u), middle(v));
+        let cut = if (u.1 - u.0) * scale.0 >= (v.1 - v.0) * scale.1 {
+            (u.0 < um && um < u.1).then_some([((u.0, um), v), ((um, u.1), v)])
+        } else {
+            (v.0 < vm && vm < v.1).then_some([(u, (v.0, vm)), (u, (vm, v.1))])
+        };
+        out.extend(cut?.map(|part| (k, part)));
+    }
+    Some(out)
+}
+
+/// Newton on `H` from the middle of `w`, kept inside it: a proposal, whose
+/// gradient the caller reads.
+fn lowest(height: &Height, w: Rect) -> Option<(f64, f64)> {
+    let mut at = (middle(w.0), middle(w.1));
+    for _ in 0..STEPS {
+        let jet = height.jet(((at.0, at.0), (at.1, at.1)))?;
+        let [_, gu, gv, a, b, c] = jet.map(|x| x.middle().unwrap_or(f64::NAN));
+        let determinant = a * c - b.powi(2);
+        let step = (
+            (c * gu - b * gv) / determinant,
+            (a * gv - b * gu) / determinant,
+        );
+        let next = (
+            (at.0 - step.0).max(w.0.0).min(w.0.1),
+            (at.1 - step.1).max(w.1.0).min(w.1.1),
+        );
+        if !(next.0.is_finite() && next.1.is_finite()) {
+            return None;
+        }
+        if next == at {
+            break;
+        }
+        at = next;
+    }
+    Some(at)
+}
+
+/// **The one point `wall` stands on the plane at** (module docs), the
+/// plane through `origin` with outward unit normal `outward`, and
+/// `same_sense` the wall's face's sense against its chart normal. The
+/// wall's own outward side faces the plane there, so its material stands
+/// off it. That the lowest point is *on* the plane is the caller's to
+/// decide, at its own scalar, of [`WallTouch::at`]; one further than `m`
+/// from the plane, either way, is `None`.
+#[must_use]
+// The negated comparisons refuse a NaN.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
+pub fn wall_touch(
+    (wall, same_sense): (&NurbsSurface<Interval>, bool),
+    origin: Point3<Interval>,
+    outward: Vec3<Interval>,
+    band: Band,
+) -> Option<WallTouch> {
+    let m = near_height(band);
+    let height = Height::of(wall, origin, outward)?;
+    let mut near = height.whole();
+    let mut read = 0;
+    let (w, scale, least) = loop {
+        let mut kept = Vec::new();
+        for (k, part) in near {
+            let (lo, corner) = height.cells[k].height(part)?;
+            if corner < -m {
+                return None;
+            }
+            if lo <= m {
+                kept.push((k, part));
+            }
+        }
+        let w = kept.iter().map(|&(_, part)| part).reduce(|a, b| {
+            let hull = |a: (f64, f64), b: (f64, f64)| (a.0.min(b.0), a.1.max(b.1));
+            (hull(a.0, b.0), hull(a.1, b.1))
+        })?;
+        let scale = speeds(wall, w);
+        if let Some(least) = height.jet(w).and_then(|jet| bend(&jet, scale)) {
+            break (w, scale, least);
+        }
+        near = halved(kept, scale)?;
+        read += near.len();
+        if read > CELLS {
+            return None;
+        }
+    };
+    let at = lowest(&height, w)?;
+    let jet = height.jet(((at.0, at.0), (at.1, at.1)))?;
+    let slope =
+        ((jet[1] / at_point(scale.0)).powi(2) + (jet[2] / at_point(scale.1)).powi(2)).sqrt();
+    let g = at_point(size(slope));
+    // A strictly convex height falls no further below a point than its
+    // slope there allows.
+    let dip = certified_hi(g.powi(2) / (at_point(2.0) * at_point(least)));
+    let rounding = certified_hi(jet[0]) - certified_lo(jet[0]);
+    if !(dip <= rounding.max(m * SLIGHT)) {
+        return None;
+    }
+    if certified_lo(jet[0]) > m || certified_hi(jet[0]) < -m {
+        return None;
+    }
+    let over = at_point((m - certified_lo(jet[0])).max(0.0));
+    // The near arc, in lengths along the wall, from a bend `H` keeps over
+    // it. The first bend is read over all of `W`; the arc it gives holds
+    // every near point, so the bend is read again over that arc alone,
+    // while that shortens it by more than a millionth: what is left is the
+    // wall's, and little of it where the walk happened to stop.
+    let within = |bent: f64| {
+        let bent = at_point(bent);
+        certified_hi((g + (g.powi(2) + at_point(2.0) * bent * over).sqrt()) / bent)
+    };
+    let mut held = (w, within(least));
+    loop {
+        let about = |c: f64, scale: f64, (lo, hi): (f64, f64)| {
+            let half = certified_hi(at_point(held.1) / at_point(scale));
+            ((c - half).next_down().max(lo), (c + half).next_up().min(hi))
+        };
+        let part = (
+            about(at.0, scale.0, held.0.0),
+            about(at.1, scale.1, held.0.1),
+        );
+        let Some(run) = height
+            .jet(part)
+            .and_then(|jet| bend(&jet, scale))
+            .map(within)
+        else {
+            break;
+        };
+        let shorter = run < (1.0 - 1e-6) * held.1;
+        held = (part, run.min(held.1));
+        if !shorter {
+            break;
+        }
+    }
+    let (w, run) = held;
+    let (su, sv, _) = wall.rect_jet(w.0, w.1)?;
+    let stretch =
+        ((su.norm() / at_point(scale.0)).powi(2) + (sv.norm() / at_point(scale.1)).powi(2)).sqrt();
+    let arc = certified_hi(at_point(run) * stretch + at_point(m));
+    // The wall's outward side at the point, against the plane's.
+    let ders = wall.point_ders(at.0, at.1);
+    let facing = ders.du.cross(ders.dv).dot(outward);
+    let opposed = if same_sense {
+        certified_hi(facing) < 0.0
+    } else {
+        certified_lo(facing) > 0.0
+    };
+    (opposed && arc.is_finite()).then_some(WallTouch { at, arc })
+}
+
+/// **The wall's point at a certificate's parameters** ([`WallTouch::at`]),
+/// at the wall's own scalar: the parameters are a place the certificate
+/// chose, so a wall that moves carries its point along.
+#[must_use]
+pub fn wall_point<T: SpanLocate>(wall: &NurbsSurface<T>, at: (f64, f64)) -> Point3<T> {
+    wall.eval(place(at.0), place(at.1))
+}
+
+/// The step from a chosen parameter to the scalar, private to
+/// [`wall_point`].
+fn place<T: Real>(x: f64) -> T {
+    T::from_place(x)
+}
+
+#[cfg(test)]
+mod rows;

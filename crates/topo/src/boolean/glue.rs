@@ -290,7 +290,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             }
         })
     };
-    let m = 2.0 * band.escalate();
+    let m = geom_brep::wall_touch::near_height(band);
     let reach = |parting: Option<T>| match parting.map(certified_hi) {
         Some(rho) if rho.is_finite() && rho >= 0.0 => {
             (2.0 * (2.0 * rho * m).sqrt() + m).max(pad).max(rho)
