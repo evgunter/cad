@@ -1,5 +1,6 @@
 # CURVE — the log
 
+- 2026-12-26 — (azimuth lane, PR 11465) `an-azimuth-over-a-box-that-reaches-zero-length-reads-angle-zero-and-says-nothing` closed: such a box reads a whole turn and states its cut side, so its leaf is split and not parted. Three rows filed on CURVE (its tangent, P2; the sheet window's silent rename, P2; an exact-axis witness read at `Band::least`, P3) and one on BOXFINISH (containment counts a turned tie-break, P2).
 - 2026-12-26 — **Opened, from CONIC, NURBS and ISOTAIL** (Ev, in chat: "maybe it'd make sense to unite them into only one or two programs"). Between them the three held seven P1 rows that could be dispatched, 26 points. PLANAR went into CPAIR the same day. The seam is what one curve is (here) against how two curves meet (CPAIR). The three logs are at `e4f10a161b3f`: `git show e4f10a161b3f:work/{conic,nurbs,isotail}/log.md`. One orchestrator holds CURVE and CPAIR. (CURVE orchestrator)
 
 - 2026-12-26 — **The whole P1 slate that can move is dispatched**, seven rows in five lanes, beside CPAIR's two. Review tiers, set now:
