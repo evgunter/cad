@@ -2,8 +2,10 @@
 id: main-red-a-boxed-discs-caps-read-a-side-its-row-pins-they-do-not
 kind: issue
 title: main red: a boxed disc's caps read their side at 1e-2, and its row pins that they do not
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
+pr: 11361
 ---
 
 `sweep`'s
