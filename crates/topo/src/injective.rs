@@ -4232,9 +4232,7 @@ fn beside_into_corner(
     }
     // Over the rectangle.
     let cross = gb + hab * a + hbb * b * at(0.5);
-    if enclosure_sign_as(cross, InjectiveRead::SecondOrder) != Some(toward) {
-        return Some(Depth::Split);
-    }
+    // MUTANT m8: the cell's cross rate not required one sign.
     let kappa = haa / (speed * along.norm());
     Some(
         match beside_contact_and(beside(cross), kappa, rate, band, Some(toward)) {
