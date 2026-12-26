@@ -206,6 +206,7 @@ pub(super) fn divide<T: Decide + crate::props::AtRestPolicy>(
             let mut slot = list.len();
             for (i, &other) in list.iter().enumerate() {
                 let past = Margin::metered(t - place(other).1, speed);
+                // question-mark: not-a-search — an order needs each cut apart from those before it.
                 match sign(ShellRead::OutlineCutOrder, past, band)? {
                     Sign::Positive => {
                         slot = i;
