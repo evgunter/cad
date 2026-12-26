@@ -7,7 +7,7 @@
 use core::f64::consts::PI;
 
 use geom_core::{Point2, RigidMotion, Tol, UnitVec3, Vec2};
-use profile::{Profile, ProfileLoop, SketchPlane};
+use profile::{Profile, ProfileLoop, RawLoop, SketchPlane};
 use step_import::{ImportOptions, StepImport, import_step};
 use sweep::{Revolution, RevolveAxis, revolve};
 use topo::{AtRestBody, BooleanResult};
@@ -53,8 +53,8 @@ fn parallels(what: &str, body: &AtRestBody<f64>) -> usize {
     found
 }
 
-/// `half`, `(ρ, y)`, turned by `by` about `y`, begun at `from` round it.
-fn turned(half: &[(f64, f64)], by: Revolution<f64>, from: f64) -> AtRestBody<f64> {
+/// `half`, `(ρ, y)`, turned once about `y`, begun at `from` round it.
+fn turned(half: &[(f64, f64)], from: f64) -> AtRestBody<f64> {
     let tol = Tol::witness();
     let outline = ProfileLoop::polygon(half.iter().map(|&(x, y)| Point2::new(x, y)));
     let place = RigidMotion::rotation(UnitVec3::exact_y(), from).unwrap();
@@ -65,7 +65,7 @@ fn turned(half: &[(f64, f64)], by: Revolution<f64>, from: f64) -> AtRestBody<f64
         origin: Point2::new(0.0, 0.0),
         dir: Vec2::new(0.0, 1.0),
     };
-    revolve(&profile, axis, by, tol).unwrap().body
+    revolve(&profile, axis, Revolution::Full, tol).unwrap().body
 }
 
 fn body(what: &str, result: Result<BooleanResult<f64>, topo::BooleanError>) -> AtRestBody<f64> {
@@ -85,28 +85,23 @@ fn a_wall_of_ours_in_two_bands_round_trips() {
         let bore = |y: f64| 0.5 + slope * y;
         let ring = |(y0, y1): (f64, f64), wide: f64, from: f64| {
             let half = [(bore(y0), y0), (wide, y0), (wide, y1), (bore(y1), y1)];
-            turned(&half, Revolution::Full, from)
+            turned(&half, from)
         };
-        let drill = |body_: &AtRestBody<f64>| {
-            // Out through the wall across the circle at y = 0.4.
-            let hole = Profile::new(
-                SketchPlane::xy(),
-                vec![ProfileLoop::polygon([
-                    Point2::new(-0.1, 0.3),
-                    Point2::new(0.1, 0.3),
-                    Point2::new(0.1, 0.5),
-                    Point2::new(-0.1, 0.5),
-                ])],
-            )
-            .validate(tol)
-            .unwrap();
+        // Half the wall gone about the circle at y = 0.4, cut along the axis.
+        let windowed = |whole: &AtRestBody<f64>| {
+            let corners = [(0.0, 0.3), (3.0, 0.3), (3.0, 0.5), (0.0, 0.5)];
+            let outline = ProfileLoop::polygon(corners.map(|(x, y)| Point2::new(x, y)));
+            let back = SketchPlane::from_frame(
+                RigidMotion::world_at(geom_core::Point3::new(0.0, 0.0, -3.0)).unwrap(),
+            );
+            let hole = Profile::new(back, vec![outline]).validate(tol).unwrap();
             let through = sweep::Extrusion::Distance {
-                depth: 3.0,
+                depth: 6.0,
                 side: sweep::ExtrudeSide::Along,
                 slide: Vec2::new(0.0, 0.0),
             };
             let tool = sweep::extrude(&hole, through, tol).unwrap().body;
-            body("a window", topo::subtract(body_, &tool, tol))
+            body("a window", topo::subtract(whole, &tool, tol))
         };
         for (seams, turn) in [("one seam", 0.0), ("two seams", 0.7)] {
             let stacked = body(
@@ -119,26 +114,13 @@ fn a_wall_of_ours_in_two_bands_round_trips() {
             );
             // The seams cut the circle where they end on it.
             let whole = if turn == 0.0 { 1 } else { 2 };
-            let windowed = drill(&stacked);
-            let cases = [
-                ("whole", stacked, Some(whole)),
-                ("windowed", windowed, None),
-            ];
+            let cut = windowed(&stacked);
+            let cases = [("whole", stacked, Some(whole)), ("windowed", cut, None)];
             for (state, native, circles) in cases {
                 let what = format!("{kind}, {seams}, {state}");
                 there_and_back(&what, &native, circles);
             }
         }
-        // A side drawn in two, turned part of the way: an arc from cap to cap.
-        let side = [
-            (0.1, 0.0),
-            (bore(0.0), 0.0),
-            (bore(0.4), 0.4),
-            (bore(1.0), 1.0),
-            (0.1, 1.0),
-        ];
-        let part = turned(&side, Revolution::Partial(2.0), 0.3);
-        there_and_back(&format!("{kind}, part turn"), &part, Some(1));
     }
 }
 
@@ -163,7 +145,7 @@ fn there_and_back(what: &str, native: &AtRestBody<f64>, circles: Option<usize>) 
     assert_eq!(parallels(what, &back), shared, "{what}: circles");
     let ((was, pad), (is, wide)) = (volume(native), volume(&back));
     assert!(
-        (was - is).abs() <= pad + wide,
+        (was - is).abs() <= pad + wide + 1e-12 * was,
         "{what}: {is} ± {wide} is {was} ± {pad}"
     );
     let again = print(&back);

@@ -640,7 +640,7 @@ const ROOT_LANE: &str = "a root of a spline wall along a carrier, or of any surf
 
 /// The lane a curve inside one surface, no generator of it, waits on.
 const ONE_SURFACE_LANE: &str = "a construction of a curve inside one surface \
-                                (`work/importgate/an-imported-edge-on-a-pair-the-c5-table-does-not-build-refuses.md`)";
+                                (`work/importgate/an-ellipse-between-two-bands-of-one-wall-refuses-at-import.md`)";
 
 /// The lane a tangency with no closed-form locus waits on.
 const TANGENT_LANE: &str = "a C7 tangent-locus construction for this pose \
@@ -1874,9 +1874,9 @@ fn unit_direction(
 
 /// **A deferred carrier built through its edge's built ends**: the
 /// segment between them, or the surface's generator through one of them
-/// that the printed carrier lies on over its whole trim (exactly
-/// one: a torus has two through a point, a sphere a meridian and a
-/// parallel). Where no built end names a generator (both stand on the
+/// that the printed carrier lies on over its whole trim. Of the two through
+/// a point, an edge shorter than the file's band lies on both, and is the
+/// one it runs along where it runs across the other. Where no built end names a generator (both stand on the
 /// axis), the generator through the printed middle's own foot on the
 /// surface: the ends leave the azimuth free, and the printed value chooses
 /// among equally valid models.
@@ -1931,8 +1931,6 @@ fn deferred_carrier(
         })
         .find(|held| !held.is_empty())
         .unwrap_or_default();
-    // An edge shorter than the band lies on both isos through its end, and
-    // they cross square: the one it runs along is its own.
     if on.len() > 1 {
         let along: Vec<_> = on
             .iter()
@@ -4114,6 +4112,46 @@ mod tests {
         assert!(why.to_string().contains("certified within"), "{why}");
     }
 
+    /// **An edge shorter than the file's band is the iso it runs along**, of
+    /// the two that it lies on, and one that runs along neither is the
+    /// file's ambiguity. A cylinder's seam is its ruling alone, since its
+    /// chart closes round its axis and not along it.
+    #[test]
+    fn an_edge_shorter_than_the_band_is_the_iso_it_runs_along() {
+        let file = FileBand::test(1e-6);
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
+        };
+        let start = Point3::new(0.5, 0.0, 0.2);
+        let built = |dir: Vec3<f64>, deferred: Deferred| {
+            let printed = EdgeSpec {
+                start: 1,
+                end: 2,
+                carrier: Curve3::line(start, geom_core::UnitVec3::squared(dir)),
+                t0: 0.0,
+                t1: 4e-7,
+                reversed: false,
+                curve: None,
+            };
+            deferred_carrier(7, &printed, &cylinder, deferred, (start, start), file)
+        };
+        let up = Vec3::unit_z();
+        let round = Vec3::new(0.0, 1.0, 0.0);
+        for sense in [1.0, -1.0] {
+            let ruling = built(up * sense, Deferred::Generator).unwrap();
+            assert!(matches!(ruling, Curve3::Line(_)), "{ruling:?}");
+            let parallel = built(round * sense, Deferred::Generator).unwrap();
+            assert!(matches!(parallel, Curve3::Circle(_)), "{parallel:?}");
+        }
+        assert!(matches!(
+            built(up + round, Deferred::Generator),
+            Err(StepImportError::Interpretation { .. })
+        ));
+        assert!(built(up, Deferred::Seam).is_ok());
+        assert!(built(round, Deferred::Seam).is_err());
+    }
+
     /// **What the kernel could not settle is not said of the file**: a
     /// printed bow whose crown stands a hair past the band's zero off the
     /// segment between its built ends, nearer it than the certificate
@@ -5524,8 +5562,8 @@ mod tests {
     /// **A wrap edge is the surface's own generator through the printed
     /// seam**: a cylinder's ruling at the printed azimuth (not its chart's
     /// `u = 0`), a slender cone's held in the session box and not at its
-    /// apex 1,000 km off, and a torus's two isos through a point, each on
-    /// the torus. *Breaks if* the cone's ruling is stored at the apex.
+    /// apex 1,000 km off. Each round surface has two through a point, both on
+    /// it, on either nappe of a cone. *Breaks if* the cone's ruling is stored at the apex.
     #[test]
     fn the_generators_through_a_point_lie_on_their_surface() {
         let cylinder = Surface::Cylinder {
