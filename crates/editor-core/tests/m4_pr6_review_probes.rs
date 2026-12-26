@@ -597,7 +597,7 @@ fn attack_epsilon_doors_in_file() {
 #[test]
 fn attack_header_spellings() {
     let (doc, text) = small();
-    let (header, body) = text.split_once('\n').unwrap();
+    let (header, body) = crate::wire::header_and_body(&text);
     let hex = doc.id().to_string();
     assert_eq!(header, format!("id: {hex}"));
     for h in [

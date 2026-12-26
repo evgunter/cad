@@ -5,23 +5,12 @@
 
 use crate::fixture;
 
-use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, CapEnd, DocEdit, EditError, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc,
-    RecipeNodeId, Resolution, RoleSeg, RunCtx, StableName, appearance::Attr, appearance::Rgba8,
+    CapEnd, DocEdit, EditError, EntityKind, EvalOptions, Node, ProfileDoc, RecipeNodeId,
+    Resolution, RoleSeg, RunCtx, StableName, appearance::Attr, appearance::Rgba8,
 };
 use fixture::{insert, len, on_frame, step};
 use geom_core::Tol;
-
-fn run(doc: &editor_core::ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evaluation<f64> {
-    evaluate::<f64>(
-        doc,
-        prior,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        Tol::witness(),
-    )
-}
 
 fn block(
     doc: ProfileDoc,
@@ -143,7 +132,7 @@ fn a_key_whose_read_went_is_repaired_by_re_attachment() {
     let b_read = crate::fixture::out(&t.doc, t.b);
     // Delete B: cap(b) strands, and its read goes with the node.
     let (doc, _) = step(t.doc.clone(), DocEdit::DeleteNode { id: t.b });
-    let ev = run(&doc, None);
+    let ev = fixture::run_after(&doc, None, &EvalOptions::default());
     assert!(matches!(
         crate::fixture::resolve_at_mint(RunCtx { doc: &doc, eval: &ev }, &cap(t.b)),
         Resolution::Failed(f) if matches!(f.error, editor_core::ResolveError::NodeGone { .. })
@@ -169,7 +158,7 @@ fn a_key_whose_read_went_is_repaired_by_re_attachment() {
     );
     assert!(doc.appearance_of(b_read, &cap(t.b)).is_none());
     assert!(doc.appearance_of(c_read, &cap(t.c)).is_some());
-    let ev = run(&doc, None);
+    let ev = fixture::run_after(&doc, None, &EvalOptions::default());
     assert!(ev.appearance.is_lossless(), "{:?}", ev.appearance.losses);
     assert!(matches!(
         crate::fixture::resolve_at_mint(

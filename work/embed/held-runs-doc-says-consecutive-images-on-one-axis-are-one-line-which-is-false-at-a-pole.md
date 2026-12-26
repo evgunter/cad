@@ -2,12 +2,14 @@
 id: held-runs-doc-says-consecutive-images-on-one-axis-are-one-line-which-is-false-at-a-pole
 kind: issue
 title: HeldRun's doc says two consecutive images holding one axis meet only on one line, which is false at a pole or an apex, where two meridians meet
-status: dispatched
+status: closed
 opened: 2026-12-01
 priority: P3
 cost: E
 parent: the-lift-states-one-held-line-breaks-its-runs-and-gives-a-joint-whole
 branch: embedsmooth/quick-embeddocs
+closed: 2026-12-26
+pr: 11460
 ---
 
 
@@ -57,3 +59,11 @@ singular set); `HeldRun`'s doc says so. Its rows there:
 `a_loop_that_winds_joins_no_run_at_its_closure`, and `sweep`
 `the_lift_reads_one_held_line::the_octants_meridians_are_two_runs_at_its_pole`.
 This row closes when that branch lands.
+
+## Closed (2026-12-26)
+
+`HeldRun`'s doc now says that a run is grouped by axis alone and need not be
+one side, naming the pole and the reversal. `Lift::runs` still joins such
+pairs. Breaking them is the parked unit
+`the-lift-states-one-held-line-breaks-its-runs-and-gives-a-joint-whole`,
+which carries it with its rows.
