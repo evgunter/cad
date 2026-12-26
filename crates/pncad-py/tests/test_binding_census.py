@@ -1583,6 +1583,11 @@ BOUND_AS = {
     "StepMap": "SplitOutcome.step_map",
     "SectionMap": "SplitOutcome.section_map",
     "StrutMap": "SplitOutcome.strut_map",
+    "FileMap": "SplitOutcome.file_map",
+    # An import's file crosses as the bytes it is, and how it is read as
+    # the length or `None` of the node's constructor.
+    "ImportFile": "Doc.import_file",
+    "ImportUncertainty": "Node.import_step",
     # A profile's pieces cross as opaque text, one per canonical
     # segment, which is what the role-name doors take.
     "ProfilePieces": "Doc.pieces",
@@ -2993,6 +2998,10 @@ NOT_BOUND = {
     "RevolveAxis": SHAPE,
     "RolePath": SHAPE,
     "RoleSeg": SHAPE,
+    "ImportedCell": SHAPE,
+    # What is wrong with an import's file id: a field of
+    # `SnapshotError::ImportFileId`, whose own word crosses.
+    "FileIdBreak": SHAPE,
     "RunLine": SHAPE,
     # The names their readings are decided under.
     "AssertionRead": SHAPE,
@@ -4150,6 +4159,11 @@ MEMBERS_BOUND_AS = {
     # The world is the node `Doc.world` answers; a constraint's id is
     # what `MateRef.constraint` answers.
     "Node::World": "Doc.world",
+    "Node::Import": "Node.import_step",
+    # The report of the document's node; the Python class of this name is
+    # what `import_step` answers.
+    "ImportReport::instance": "ImportRecord.instance",
+    "ImportReport::uncertainty": "ImportRecord.eps_in",
     "MateRef::id": "MateRef.constraint",
     # A mate's value: `pncad.Value` is a node's evaluated value, so the
     # constraint's value class is `MateValue`, and its fields are
