@@ -311,7 +311,7 @@ them is a defect.
 | Which description a glued pair keeps | decided once, at the glue | [coincidence.booleans] |
 | An edge's geometry | one intensional description; every representation a certified cache | [edges] |
 | A locus one chart defines | `Chart`, one (surface, `Pcurve`) form | [edges] |
-| A loop's position in its face's chart | its lift, `topo::pcurves::Lift` | [edges] |
+| A loop's position in its face's chart, and the side of it that the face lies on | its lift, `topo::pcurves::Lift`; code that holds no lift is handed both | [edges], [topology.operators] |
 | Re-describing an existing edge | one door; only a mint states a new description | [edges] |
 | Dependency | reading a variable | [operations] |
 | Location | a placement | [placement] |
@@ -883,6 +883,20 @@ tiers".
   never by a numeric compare or a default. Every "which way is out"
   consumer reads the signed normal. Reversal is therefore exact
   structure: `revert ∘ revert` is bit-identical at every scalar.
+- **A face's sense and its loops' lift together say which region it is, and
+  one reading on the lift holds the one against the other.** Tier 3 and
+  every later reader ask that reading, and code below the lift is handed
+  its answer, so that two readers cannot put one face on two sides of its
+  loops. *Today's means:* tier 3 reads which way the loops turn (the next
+  rule) on every face. Another reader needs the turn only where the surface
+  is closed (a sphere, a torus), since there the other side of a loop is a
+  region too. On a surface with an open end the other side runs off that
+  end and is no face, so a face whose loops are all read to close is the
+  region that they enclose. *Not yet:* the embedding walk's window and
+  the quadrature read a side by rules of their own
+  (`work/quad/the-walk-window-reads-a-cylinder-faces-side-apart-from-the-rotational-lanes-material-sign.md`),
+  and the quadrature and the closed forms place a loop again
+  (`work/quad/props-and-tier-3-each-derive-a-loops-chart-position-again.md`).
 - **Which way a loop turns is read wherever no movement of its points by
   less than ε could reverse it, and nowhere else.** What the loop runs
   back along is left out first: an edge that it runs both ways, or two

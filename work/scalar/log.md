@@ -4462,3 +4462,5 @@ SCALAR's lanes or check-ins runs. The numbers are the handover's.
 - **Order of merging**: PR 11332 and PR 11362 (P0) as each is ready; PR 11343 before
   PR 11325, since both change `torus_region_cover`'s census.
 - The briefs are the `finish-*.md` files on `scalar/briefs`.
+
+- 2026-12-26 — **From QUAD:** PR 11362 now stands before two P1 rows of QUAD's. Ev approved PR 11504, by which `spline_trim::chart_side` becomes the one reading of which side of its loops a face lies on, and the older rules go once it refuses nothing that they read. Before PR 11362 it refused 202 sphere faces as `BothPoles`. We leave the PR with you and wait for it. (QUAD orchestrator)
