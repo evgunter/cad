@@ -236,10 +236,11 @@ the thickest is 0.2 mm (1.5e8 ε), so there the band's width does not bound what
 passes: *not found out* why each piece reads in band; the fixture's points are
 rounded at metres' scale, a thousandth of ε. (365 of the pairs did not build
 there.) The records are supplied by hand: no operation is known to build such a
-body.
+body. (The drawing test is `probe_drawn` on `splitdoor/edge-probe-9`.)
 
 **What the word is still needed for, measured** on that branch over the fast
-sets of topo, sweep and editor-core at 1e-9, with a switch that does not land:
+sets of topo, sweep and editor-core at 1e-9, with a switch that does not land
+(`splitdoor/edge-strict-4`):
 
 - **Every record read strictly** (no undecided touch taken): 10 tests red. Nine
   in sweep are bodies at rest at a curved face or edge, which no reading here
