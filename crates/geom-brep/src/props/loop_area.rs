@@ -351,6 +351,120 @@ pub fn vector_area_reads<T: SpanLocate>(carrier: &Curve3<T>) -> bool {
     }
 }
 
+/// **One edge's term of [`loop_vector_area`] about `ref_point`, its curve
+/// levered at its own start**: its vector area about its start vertex, and
+/// the triangle from `ref_point` to that vertex and the edge's end. The two
+/// sum to the edge's term about `ref_point`, and only the triangle, over
+/// two stored points, meets the lever from it. An edge far from the point
+/// its loop is read about then keeps its own width: read directly, each of a
+/// spline's Gauss nodes is levered, and its width with it. A spline's own
+/// term is its exact form over its Bernstein rows
+/// ([`super::rational_rim::spline_vector_area`]), as wide as its control
+/// points round, where that form has an answer. An edge with no stated
+/// vertices is levered at its carrier's start.
+///
+/// # Errors
+///
+/// As [`loop_vector_area`].
+pub fn edge_vector_area(
+    e: &LoopEdge<Interval>,
+    ref_point: Point3<Interval>,
+) -> Result<Vec3<Interval>, PropsError> {
+    let (start, end) = e.vertex_points().unwrap_or_else(|| e.traversal_ends());
+    let spline = match &e.carrier {
+        Curve3::Nurbs(c) => super::rational_rim::spline_vector_area(c, (e.t0, e.t1), start),
+        _ => None,
+    };
+    let own = match spline {
+        Some(area) => {
+            let along = if e.forward { area } else { -area };
+            along + closure_vector_area(e, start)
+        }
+        None => loop_vector_area(core::slice::from_ref(e), start)?,
+    };
+    Ok(own + (start - ref_point).cross(end - start) * Interval::from_f64(0.5))
+}
+
+/// **The plane a carrier that [`loop_vector_area`] refuses states it lies
+/// in**: a point of it, and its normal.
+#[derive(Debug, Clone, Copy)]
+pub struct StatedPlane<T: Real> {
+    /// A point of the plane.
+    pub point: Point3<T>,
+    /// Its normal, unit but for the rounding of the frame it is read from.
+    pub normal: Vec3<T>,
+}
+
+/// The plane `carrier` states it lies in, where its vector area does not
+/// read ([`vector_area_reads`]): a spiric's cutting plane. `None` for a
+/// spline, whose plane, if it has one, nothing states, and for every
+/// carrier that reads.
+///
+/// The spiric's normal is `(axis × u_ref) × axis`, and not `u_ref`: the
+/// curve is `centre + u_ref·offset` plus a combination of `axis` and
+/// `axis × u_ref`, so this is the plane it lies in exactly, whatever the
+/// frame's own rounding.
+#[must_use]
+pub fn stated_plane<T: Real>(carrier: &Curve3<T>) -> Option<StatedPlane<T>> {
+    match carrier {
+        Curve3::Spiric { frame, offset, .. } => {
+            let axis = frame.axis();
+            Some(StatedPlane {
+                point: frame.origin() + frame.u_ref() * *offset,
+                normal: axis.cross(frame.u_ref()).cross(axis),
+            })
+        }
+        Curve3::Line(_)
+        | Curve3::Circle(..)
+        | Curve3::Ellipse(..)
+        | Curve3::Nurbs(_)
+        | Curve3::Periodic(_) => None,
+    }
+}
+
+/// **A plane edge's vector area, short of one scalar**: the edge's term
+/// about a point `ref` is `chord + β·normal`, `β` in `bulge` and the same
+/// for every `ref`; the edge traversed the other way has `−chord` and
+/// `−β` ([`planar_edge_area`]).
+#[derive(Debug, Clone, Copy)]
+pub struct PlanarEdgeArea {
+    /// The triangle `ref, p0, p1` and the segments that join the carrier
+    /// to its vertices ([`closing_segments`]), as the edge is traversed.
+    pub chord: Vec3<Interval>,
+    /// The edge's plane's normal ([`stated_plane`]).
+    pub normal: Vec3<Interval>,
+    /// What `β`, the area between the edge and its chord, lies in.
+    pub bulge: Interval,
+}
+
+/// The edge's vector area about `ref_point` in the parts
+/// [`PlanarEdgeArea`] names, for an edge whose carrier states its plane
+/// ([`stated_plane`]); `None` for any other.
+///
+/// About its own start point `p0` the curve's vector area is
+/// `½∫(p − p0)×dp`, both factors in the plane, so it lies along the
+/// normal; and `|p − p0|` is at most the edge's length `L`, so
+/// `|β| ≤ ½L²`. That is no estimate of the area: it serves a reader that
+/// multiplies `β` by a lever along the normal which is nothing but
+/// rounding, and no quadrature is spent on it.
+#[must_use]
+pub fn planar_edge_area(
+    e: &LoopEdge<Interval>,
+    ref_point: Point3<Interval>,
+) -> Option<PlanarEdgeArea> {
+    let plane = stated_plane(&e.carrier)?;
+    let half = Interval::from_f64(0.5);
+    let (p0, p1) = (e.p0(), e.p1());
+    let triangle = (p0 - ref_point).cross(p1 - p0);
+    let triangle = if e.forward { triangle } else { -triangle };
+    let most = length_bound(&e.carrier, (e.t0, e.t1)).powi(2) * half;
+    Some(PlanarEdgeArea {
+        chord: (triangle + closing_segments(e, ref_point)) * half,
+        normal: plane.normal,
+        bulge: most * Interval::from_bounds(-1.0, 1.0),
+    })
+}
+
 /// The fixed rule that integrates a spline carrier's vector area exactly
 /// ([`nurbs_vector_area`]): `None` for a rational carrier, and for a
 /// degree past the inventory.
@@ -771,6 +885,159 @@ mod tests {
         .unwrap();
         for v in [a.x, a.y, a.z] {
             assert!(v.value.is_nan() && v.deriv.is_nan(), "{a:?}");
+        }
+    }
+
+    /// **A spiric edge's area is its chord's triangle and a multiple of
+    /// its plane's normal**: about two points, one off the plane, and
+    /// traversed either way, what [`planar_edge_area`] leaves of the
+    /// edge's enclosed vector area ([`super::super::spiric`]) is one `β`
+    /// along the normal, inside the bulge it states.
+    #[test]
+    fn a_spiric_edges_area_is_its_chords_and_a_bulge_along_its_normal() {
+        use super::super::spiric::{SpiricEdgeQ, spiric_vector_area};
+        use geom_core::interval::{certified_hi, certified_lo};
+        let iv = Interval::from_f64;
+        let point = |x: f64, y: f64, z: f64| Point3::new(iv(x), iv(y), iv(z));
+        let vector = |x: f64, y: f64, z: f64| point(x, y, z) - Point3::origin();
+        // The frame's axes are the coordinate ones, turned: exact, and no
+        // component of the normal is the axis's.
+        let frame = geom::Frame::new(
+            point(3.0, -1.0, 2.0),
+            vector(0.0, 1.0, 0.0),
+            vector(0.0, 0.0, 1.0),
+        );
+        let ring = geom::RingTorus::fixture(iv(2.0), iv(0.5), geom_core::Tol::witness());
+        let offset = iv(0.75);
+        let carrier = Curve3::Spiric {
+            frame,
+            ring,
+            offset,
+        };
+        let plane = stated_plane(&carrier).unwrap();
+        assert!(
+            certified_hi((plane.point.z - iv(2.75)).abs()) < 1e-14
+                && certified_hi((plane.normal - vector(0.0, 0.0, 1.0)).norm()) < 1e-14,
+            "{plane:?}"
+        );
+        let (t0, t1) = (iv(-0.4), iv(1.7));
+        let mut senses = Vec::new();
+        for forward in [true, false] {
+            let edge = LoopEdge::hand_built(carrier.clone(), t0, t1, forward, 0, 1);
+            let mut betas = Vec::new();
+            for about in [point(3.0, 0.0, 2.75), point(-1.0, 4.0, 9.0)] {
+                let centre = frame.origin() - about;
+                let axis = frame.axis();
+                let normal = frame.u_ref();
+                let [x, y, z] = spiric_vector_area(
+                    &SpiricEdgeQ {
+                        centre: [centre.x, centre.y, centre.z],
+                        axis: [axis.x, axis.y, axis.z],
+                        normal: [normal.x, normal.y, normal.z],
+                        major: iv(2.0),
+                        minor: iv(0.5),
+                        offset,
+                        t0,
+                        t1,
+                        forward,
+                    },
+                    256,
+                );
+                let planar = planar_edge_area(&edge, about).unwrap();
+                let rest = Vec3::new(x, y, z) - planar.chord;
+                for off in [rest.x, rest.y] {
+                    assert!(
+                        certified_lo(off) <= 0.0 && certified_hi(off) >= 0.0,
+                        "off the normal: {rest:?}"
+                    );
+                }
+                assert!(
+                    certified_hi(rest.z) - certified_lo(rest.z) < 1e-2,
+                    "{rest:?}"
+                );
+                assert!(
+                    certified_lo(planar.bulge) <= certified_lo(rest.z)
+                        && certified_hi(rest.z) <= certified_hi(planar.bulge),
+                    "{rest:?} past {:?}",
+                    planar.bulge
+                );
+                betas.push(rest.z);
+            }
+            assert!(
+                certified_lo(betas[0]) <= certified_hi(betas[1])
+                    && certified_lo(betas[1]) <= certified_hi(betas[0]),
+                "one area about either point: {betas:?}"
+            );
+            senses.push(betas[0]);
+        }
+        let (along, against) = (senses[0], senses[1]);
+        assert!(
+            certified_lo(along * against) < 0.0
+                && certified_hi(along * against) < 0.0
+                && certified_hi((along + against).abs()) < 1e-2,
+            "the area changes sign with the traversal: {along:?}, {against:?}"
+        );
+    }
+
+    /// **An edge read about its own start is the same vector area, and keeps
+    /// its own width far from the point**: a cubic about a point 800 m off
+    /// it, traversed either way, with stored vertices and without, against
+    /// [`loop_vector_area`]'s one reading.
+    /// Its own is at least eight times narrower there in every component.
+    #[test]
+    fn an_edge_far_from_the_point_is_levered_by_its_chord_alone() {
+        use geom_core::interval::{certified_hi, certified_lo};
+        let iv = Interval::from_f64;
+        let point = |x: f64, y: f64, z: f64| Point3::new(iv(x), iv(y), iv(z));
+        let carrier = Curve3::Nurbs(std::sync::Arc::new(
+            NurbsCurve3::new(
+                geom_core::spline::Knots::from(
+                    geom_core::spline::KnotVector::clamped(
+                        vec![0.0, 0.0, 0.0, 0.0, 0.3, 0.7, 1.0, 1.0, 1.0, 1.0],
+                        3,
+                    )
+                    .unwrap(),
+                )
+                .fixture_at(geom_core::Real::from_f64),
+                vec![
+                    point(0.1, 0.2, 0.3),
+                    point(1.1, 2.3, 0.7),
+                    point(2.7, 0.4, 1.9),
+                    point(3.1, 1.7, 0.6),
+                    point(4.9, 0.8, 1.2),
+                    point(5.3, 2.1, 0.4),
+                ],
+                vec![iv(1.0); 6],
+            )
+            .unwrap(),
+        ));
+        let far = point(600.3, -300.7, 400.1);
+        // Alone, and between vertices that stand a millimetre off its ends,
+        // which the closing segments join.
+        let ends = [point(0.1, 0.201, 0.3), point(5.301, 2.1, 0.399)];
+        for (forward, stated) in [(true, false), (false, false), (true, true), (false, true)] {
+            let mut edge = LoopEdge::hand_built(carrier.clone(), iv(0.0), iv(1.0), forward, 0, 1);
+            if stated {
+                let [a, b] = ends;
+                let table = if forward { [a, b] } else { [b, a] };
+                edge.vertices = Some(super::super::VertexPoints(table.into()));
+            }
+            let own = edge_vector_area(&edge, far).unwrap();
+            let direct = loop_vector_area(core::slice::from_ref(&edge), far).unwrap();
+            for (own, direct) in [(own.x, direct.x), (own.y, direct.y), (own.z, direct.z)] {
+                let width = |x: Interval| certified_hi(x) - certified_lo(x);
+                assert!(
+                    certified_lo(own) <= certified_hi(direct)
+                        && certified_lo(direct) <= certified_hi(own),
+                    "{own:?} and {direct:?}"
+                );
+                assert!(
+                    8.0 * width(own) <= width(direct),
+                    "{:e} against {:e}",
+                    width(own),
+                    width(direct)
+                );
+            }
         }
     }
 
