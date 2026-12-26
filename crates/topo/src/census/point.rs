@@ -1206,14 +1206,11 @@ mod reach_tests {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod line_rows {
-    use geom_core::{Affine3, Interval, Tol, Vec3};
+    use geom_core::{Interval, Tol};
 
     use super::*;
-    use crate::Body;
     use crate::props::AtRestPolicy;
-    use crate::test_support_fixtures::{
-        CylFrame, CylKey, cyl_wall_sheet, cyl_wall_sheet_tilted, set_sheet_sense,
-    };
+    use crate::test_support_fixtures::steep_rim_beside_a_walls_end;
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -1225,39 +1222,10 @@ mod line_rows {
     /// tangent along the ruling at azimuth `0.4 + p`, which the rim crosses
     /// at the height `slope·p`.
     fn read<T: AtRestPolicy>(p: T, slope: f64, top: f64) -> (Option<Read>, bool) {
-        let tol = Tol::witness();
-        let (mid, half) = (0.6_f64, 0.3_f64);
-        let tilt = slope / 0.2_f64.sin();
-        // The rim passes height zero at azimuth 0.4.
-        let low = -tilt * (0.2_f64.cos() - half.cos());
-        let mut body = Body::<T>::new();
-        let (inner, _) = cyl_wall_sheet_tilted(
-            &mut body,
-            CylFrame::canonical(1.0),
-            CylKey::OnSeed,
-            (mid - half, mid + half),
-            (low, 0.3 * slope),
-            tilt,
-            tol,
-        );
-        crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
-        set_sheet_sense(&mut body, inner, geom_brep::FaceSense::ALONG, tol);
-        let rim = |body: &Body<T>, e: EdgeKey| {
-            let curve = body.proven_edge(e).certified().unwrap();
-            matches!(curve.carrier(), geom::Curve3::Ellipse(_))
-        };
-        let edge = body.edges().map(|(e, _)| e).find(|&e| rim(&body, e));
-        let mut round = Body::<T>::new();
-        let frame = CylFrame::canonical(2.0);
-        let outer = cyl_wall_sheet(&mut round, frame, (0.1, 0.8), (-50.0, top), tol);
-        set_sheet_sense(&mut round, outer, geom_brep::FaceSense::AGAINST, tol);
-        let at = T::from_f64(0.4) + p;
-        let by = Affine3::translation(Vec3::new(-at.cos(), -at.sin(), T::zero()));
-        let by = geom_core::test_support::rigid(&by, tol);
-        let round = crate::transform_rigid(&round, &by).unwrap();
+        let ((mut body, edge, inner), (round, outer)) =
+            steep_rim_beside_a_walls_end(p, slope, top, false, Tol::witness());
         let keys = crate::graft_disjoint_all_keyed(&mut body, &round).unwrap();
         let outer = keys.face(outer).unwrap();
-        let edge = edge.unwrap();
         let mut errors = PairFindings::of(EntityId::Edge(edge), EntityId::Face(outer));
         let bracket = geom_core::k_stats::Bracket::open();
         let read = edge_on_tangent_line(&body, edge, (inner, outer), band(), &mut errors);

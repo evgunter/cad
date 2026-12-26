@@ -3017,12 +3017,16 @@ fn touch_on_glued_locus<T: Decide + crate::props::AtRestPolicy>(
     declared: &super::GluedPairs<T>,
     band: Band,
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
-    match locus_meetings((x, x_is, edge_key), face, declared, band)?.0 {
+    let (met, glued) = locus_meetings((x, x_is, edge_key), face, declared, band)?;
+    let Some((_, locus)) = glued else {
+        return Ok(None);
+    };
+    match met {
         // A meeting at an end is the end's own incidence, which the arms
         // read: the deferral stands, and the interior meetings read beside
         // it are dropped with it.
         LocusMeetings::Points { inside, ends } if ends.is_empty() && !inside.is_empty() => {
-            first_landing((y, face), inside, band)
+            first_landing((x, edge_key), (y, face), &locus, inside, band)
         }
         LocusMeetings::Points { .. } | LocusMeetings::Along | LocusMeetings::Unread => Ok(None),
     }
@@ -3195,7 +3199,11 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
             return Err(frontier());
         }
     }
-    match first_landing((y, face), touches, band)? {
+    // Of no glued curve no touch was read.
+    let Some((_, locus)) = &glued else {
+        return Ok(None);
+    };
+    match first_landing((x, edge_key), (y, face), locus, touches, band)? {
         Some(CurvedEvent::None) => Ok(None),
         Some(event) => Ok(Some(event)),
         None => Err(frontier()),
@@ -3438,18 +3446,52 @@ fn round_the_tube<T: Decide>(
 /// [`CurvedEvent::None`] where every one lands outside it. `None` where a
 /// landing is unplaced.
 ///
+/// **Over a box the face is asked of every place a member's own touch can
+/// be** ([`geom_brep::curve_pair::own_meeting`]), and not of the one point
+/// found: where `face`'s boundary runs among those places, some members land
+/// in it and others past it. No earlier reading of that boundary holds the box
+/// for this one ([`Interior::Unseen`]). A touch that has no one such place is
+/// unplaced.
+///
+/// **The place handed on is the one found, and may be**: whichever member's
+/// touch it is, it is within the band's zero of the edge and of the curve at
+/// every member, so the split certifies both halves against it, and the face
+/// has answered for it, since it is one of the places asked.
+///
 /// # Errors
 ///
-/// A landing's escalation ([`landing`]).
-fn first_landing<T: geom_brep::ScalarLanes>(
+/// A landing's escalation ([`landing`]), or the touch's own where it is not
+/// decided where on the edge the members' are.
+fn first_landing<T: Decide + crate::props::AtRestPolicy>(
+    (x, edge): (&Body<T>, EdgeKey),
     (y, face): (&Body<T>, FaceKey),
+    locus: &geom::Curve3<T>,
     touches: Vec<(T, geom_brep::curve_pair::Meeting<T>)>,
     band: Band,
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
-    let placed = touches
-        .into_iter()
-        .map(|(t, m)| landing(y, face, m.point, band).map(|at| (t, m.point, at)))
-        .collect::<Result<Vec<_>, _>>()?;
+    use geom_brep::curve_pair::{Span, own_meeting};
+    let view = x.proven_edge(edge);
+    let curve = certified(view)?;
+    // No window, no touches ([`span_on_locus`]).
+    let Some(reach) = window(locus, x, view) else {
+        return Ok(None);
+    };
+    let spans = (
+        &Span::new(curve.carrier(), curve.params()),
+        &Span::new(locus, reach),
+    );
+    let mut placed = Vec::with_capacity(touches.len());
+    for (t, m) in touches {
+        // question-mark: not-a-search — every touch is placed before any is acted on.
+        let own = own_meeting(spans, &m, band)
+            .map_err(|open| AskedReading::of_touch_place(open).raise())?;
+        let at = match own {
+            // question-mark: not-a-search — every touch is placed before any is acted on.
+            Some((_, own)) => landing(y, face, own, band)?,
+            None => Landing::Unplaced,
+        };
+        placed.push((t, m.point, at));
+    }
     let mut event = CurvedEvent::None;
     for (t, p, at) in placed.into_iter().rev() {
         event = match at {
@@ -4235,14 +4277,10 @@ fn past_the_window<T: geom_core::Real>(
 /// `Tangent`-covered arc, which only touches the carrier) it still
 /// refuses, since an overlap inside this face's window with both
 /// endpoints beyond it would be an incidence this arm cannot see.
-/// Over a box the same question is what holds a landing read off the glued
-/// locus ([`first_landing`]): a member's own meeting can stand elsewhere on the
-/// edge ([`geom_brep::curve_pair::Meeting::point`]), past the face's boundary
-/// too. **The answer alone is no proof that none does**: a boundary reading
-/// left open is [`Interior::Unseen`] here and the landing is read all the same.
-/// The box does not close because that reading's escalation stays on the log.
-/// *Not yet* where the reading leaves none
-/// (`work/boxfinish/a-landing-off-the-glued-locus-reads-past-a-boundary-that-logged-nothing.md`).
+/// Of an edge off the carrier the answer is [`Interior::Unseen`] whether that
+/// reading decided or not, and it holds nothing of where the edge touches the
+/// face: a landing read off the glued locus asks that for itself
+/// ([`first_landing`]).
 ///
 /// UNDECLARED incidences unlock no RECORDING they did not already have
 /// — the recording door only widens what a verified declaration
@@ -15104,3 +15142,7 @@ mod crossing_review_a;
 #[cfg(test)]
 #[path = "piece_held_rows.rs"]
 mod piece_held_rows;
+
+#[cfg(test)]
+#[path = "locus_landing_rows.rs"]
+mod locus_landing_rows;
