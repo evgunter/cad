@@ -30,3 +30,13 @@ Signed: (ONEHOME session-box-fixtures lane)
 **This row has no live 1e-12 witness (GREEN U13, 2026-11-23, PR 7558 review).** Its only witness, the ×250 rod, now stops at 7131's pin (`ROD_FRAME_COST`) before the extent scan, so no test reads `FallbackExtentUnsupported` at any ε the suites run. A fix to this row must bring a witness pose that 7131's cost does not stop and that still reaches the extent scan, such as a rod at a scale between `ROD_SCAN_STOPS`·ε and ×250 whose own finish holds; none was measured here.
 
 **The ×250 rod finishes at 1e-12 (NEARPOINT, `nearpoint/circle-off-axis`, 2026-12-17).** Its wall's `props_cylinder_circle_off_axis` is now read across the axis, so the rod no longer refuses its own finish and `ROD_FRAME_COST` is gone. The row still has no live witness at 1e-12: `the_off_face_touches_build_at_every_scale` stops on the brick's or the ball's ×250 union (`st_critical_gap`, its outer pin) before it reaches the rod.
+
+## Read 2026-12-26 (nothing run)
+
+Why the pin is unread: `the_off_face_touches_build_at_every_scale_row`
+(`crates/sweep/tests/torus_touch_off_faces.rs`) runs brick, ball and rod in
+one loop, and the whole test is under `pinned_red::row` at `least_eps()` for
+the earlier `TorusPairRead::SphereGap` stop. The rod's own
+`FallbackExtentUnsupported` assertion is still in the loop but comes last.
+So the witness is likely only masked by order: a test of its own for the
+rod at ×250 would read the stop, or show it gone. That is the next step, before any fix.

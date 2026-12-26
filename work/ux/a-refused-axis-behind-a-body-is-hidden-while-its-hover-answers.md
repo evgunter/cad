@@ -27,3 +27,14 @@ each of about eight places: the field, its reader, its tint and style in
 
 **Done when** a refused axis with a body in front of it is drawn wherever its
 hover answers.
+
+## Read 2026-12-26 (nothing run)
+
+- `EdgeLane::DRAW_ORDER` is projected from the enum's declaration, and
+  `EdgeOverlay::is_empty` and `segments` walk it. So the draw order and those
+  two need no arm: the place where the new arm is declared decides the order.
+  `EdgeOverlay::lane` is an exhaustive match and does need one.
+- `gpu::lane_style` has the means already: `LaneStyle::through`, `Some` for
+  the offered and given lanes and `None` for `EdgeLane::Profile`. A test in
+  `gpu.rs` asserts for each lane that `through` is set just where the lane is
+  one of a given set, so it needs the new lane as well.
