@@ -2719,7 +2719,7 @@ failure-output = "immediate-final"
 #    1.1 s  editor-core::all emit_crossing_sense_at_a_tie::a_long_edge_over_two_round_bars_end_to_end_is_named_as_over_flush_ones
 #    1.4 s  sweep::all a_long_edge_over_two_tied_walls_is_classed_as_over_flush_ones::a_long_edge_over_two_tied_walls_is_classed_as_over_flush_ones
 #    2.1 s  sweep::all a_long_edge_over_two_bars_end_to_end_is_classed_as_over_flush_ones::a_long_edge_over_two_bars_end_to_end_is_classed_as_over_flush_ones
-#    153 s  sweep::all long_edges_drawn_over_two_tied_solids::long_edges_drawn_over_two_tied_solids_are_classed_as_over_flush_ones
+#    297 s  sweep::all long_edges_drawn_over_two_tied_solids::long_edges_drawn_over_two_tied_solids_are_classed_as_over_flush_ones
 #    1.63 s  topo star::run::tests::no_crossing_of_a_drawn_conic_is_passed_over
 #    0.75 s  topo star::run::tests::an_arc_is_met_where_it_crosses_the_ray_wherever_it_stands
 #    0.41 s  topo star::run::tests::an_arc_that_leaves_the_vertex_is_met_where_it_comes_back
