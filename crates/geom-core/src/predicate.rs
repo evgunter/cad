@@ -17,7 +17,7 @@
 //!
 //! Q1 sketches predicates as `Result<bool, Indeterminate>`; the primitive
 //! implemented here is the full sign trichotomy
-//! `Result<Decided, OpenSign>`, whose error the deciding door names
+//! `Result<SettledSign, OpenSign>`, whose error the deciding door names
 //! ([`Indeterminate`]). This is a deliberate generalization:
 //! side-of-surface tests need all three outcomes, and every boolean
 //! predicate is a projection of a sign ([`Sign::is_zero`] and friends
@@ -1429,7 +1429,7 @@ impl TwoEnds {
     /// [`EndTerm::Bare`]'s decision. Each end is read by the `f64`
     /// classifier, whose answer on a bound every scalar's is; the end that
     /// the answer rests on then takes the decision at the scalar.
-    fn bare<T: Decide>((lo, hi): (f64, f64), against: Against) -> Result<Decided, OpenSign> {
+    fn bare<T: Decide>((lo, hi): (f64, f64), against: Against) -> Result<SettledSign, OpenSign> {
         let lift = |b: f64| T::from_bound(HeldBound(b));
         let sign = |x: f64| x.sign_within(against).ok().map(|d| d.sign);
         if lo.is_nan() || hi.is_nan() {
@@ -1458,7 +1458,7 @@ impl TwoEnds {
         reading: T,
         (lo, hi): (f64, f64),
         against: Against,
-    ) -> Result<Decided, OpenSign> {
+    ) -> Result<SettledSign, OpenSign> {
         let end = |b: f64| (reading - T::from_bound(HeldBound(b))).sign_within(against);
         // Ends the wrong way round bound nothing, and neither does one alone.
         if lo.is_nan() || hi.is_nan() || lo > hi {
@@ -1502,7 +1502,7 @@ impl TwoEnds {
         reach: f64,
         distance: bool,
         against: Against,
-    ) -> Result<Decided, OpenSign> {
+    ) -> Result<SettledSign, OpenSign> {
         Self::less(reading, (-reach, reach), against).map_err(|e| {
             let alone = reading_alone(e.margin, reach);
             OpenSign {
@@ -1544,7 +1544,7 @@ impl OneSign {
     /// Whether one reading answers, `true` for the sign asked for. One that is
     /// refused in the band on the other side of zero does: it is not of that
     /// sign, at any member.
-    fn answered(self, read: &Result<Decided, OpenSign>, band: Band) -> Option<bool> {
+    fn answered(self, read: &Result<SettledSign, OpenSign>, band: Band) -> Option<bool> {
         match read {
             Ok(decided) => Some(decided.sign == self.sign()),
             Err(open) => {
@@ -1578,9 +1578,9 @@ impl<T: Decide> Margin<T> {
         asked: OneSign,
         reach: Option<crate::solved::Reach>,
         against: Against,
-    ) -> Result<Decided, OpenSign> {
+    ) -> Result<SettledSign, OpenSign> {
         let band = against.band();
-        let said = |yes: bool, read: &Result<Decided, OpenSign>| Decided {
+        let said = |yes: bool, read: &Result<SettledSign, OpenSign>| SettledSign {
             sign: if yes { asked.sign() } else { Sign::Zero },
             margin: seen(read),
         };
@@ -1637,7 +1637,7 @@ impl TwoEnds {
         reading: T,
         (lo, hi): (f64, f64),
         against: Against,
-    ) -> Result<Decided, OpenSign> {
+    ) -> Result<SettledSign, OpenSign> {
         let end = |b: f64| (reading * T::from_bound(HeldBound(b))).sign_within(against);
         // Ends the wrong way round bound nothing, and neither does one alone.
         if lo.is_nan() || hi.is_nan() || lo > hi {
@@ -1671,7 +1671,7 @@ impl TwoEnds {
 }
 
 /// The margin a decision was read on, however it came out.
-fn seen(read: &Result<Decided, OpenSign>) -> MarginDiag {
+fn seen(read: &Result<SettledSign, OpenSign>) -> MarginDiag {
     match read {
         Ok(d) => d.margin,
         Err(e) => e.margin,
@@ -1733,13 +1733,13 @@ impl<T, A: MissTerms> Margin<T, A> {
 
 mod sealed {
     use super::{
-        Against, Allowance, Decide, Decided, EndTerm, HullBound, MarginDiag, OpenSign, Sign,
+        Against, Allowance, Decide, EndTerm, HullBound, MarginDiag, OpenSign, SettledSign, Sign,
         TwoEnds, UpperBound, ZeroAsRead, one_sample, seen,
     };
 
     /// The decision of a reading under its terms, private to this module.
     pub trait Sealed: Copy {
-        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, OpenSign>;
+        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<SettledSign, OpenSign>;
 
         /// Whether a reading under these terms over a box holds what each of
         /// its members reads ([`super::Margin::holds_its_members`]).
@@ -1749,13 +1749,13 @@ mod sealed {
     }
 
     impl Sealed for () {
-        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, OpenSign> {
+        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<SettledSign, OpenSign> {
             reading.sign_within(against)
         }
     }
 
     impl Sealed for Allowance {
-        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, OpenSign> {
+        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<SettledSign, OpenSign> {
             self.apply(reading).sign_within(against).map_err(|e| {
                 if self.no_smaller_bound_decides(e.margin, against.band()) {
                     e
@@ -1771,19 +1771,19 @@ mod sealed {
     }
 
     impl Sealed for HullBound {
-        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, OpenSign> {
+        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<SettledSign, OpenSign> {
             reading.hull_bound_within(against)
         }
     }
 
     impl Sealed for ZeroAsRead {
-        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, OpenSign> {
+        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<SettledSign, OpenSign> {
             reading.zero_as_read_within(against)
         }
     }
 
     impl Sealed for TwoEnds {
-        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, OpenSign> {
+        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<SettledSign, OpenSign> {
             match self.0 {
                 EndTerm::Bare { lo, hi } => Self::bare::<T>((lo, hi), against),
                 EndTerm::Less { lo, hi } => Self::less(reading, (lo, hi), against),
@@ -1801,7 +1801,7 @@ mod sealed {
     }
 
     impl Sealed for UpperBound {
-        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, OpenSign> {
+        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<SettledSign, OpenSign> {
             one_sample(|| {
                 let read = reading.sign_within(against);
                 let past = match &read {
@@ -1827,7 +1827,7 @@ impl<T: Decide> Margin<T, UpperBound> {
         self,
         measured: impl FnOnce() -> T,
         against: Against,
-    ) -> Result<Decided, OpenSign> {
+    ) -> Result<SettledSign, OpenSign> {
         one_sample(|| {
             let open = match self.sign_within(against) {
                 Ok(zero) => return (0, Ok(zero)),
@@ -1867,7 +1867,7 @@ impl MarginTerms for UpperBound {}
 impl<T: Decide, A: MarginTerms> Margin<T, A> {
     /// The classify seam's one read of a margin: its sign against
     /// the band, the bound (if any) applied.
-    pub(crate) fn sign_within(self, against: impl Into<Against>) -> Result<Decided, OpenSign> {
+    pub(crate) fn sign_within(self, against: impl Into<Against>) -> Result<SettledSign, OpenSign> {
         self.terms.sign_of(self.reading, against.into())
     }
 
@@ -2470,7 +2470,7 @@ impl<T: crate::real::Real> InfSpeed<T> {
 
 /// **The reporting margin**: what the classifier saw when it decided,
 /// for error reporting only — on every outcome of
-/// [`Decide::sign_within`], definite ([`Decided::margin`]) and
+/// [`Decide::sign_within`], definite ([`SettledSign::margin`]) and
 /// indeterminate ([`Indeterminate::margin`]) alike.
 ///
 /// **Nothing decides on it, and the type is what says so.** The
@@ -3800,7 +3800,7 @@ impl MarginDiag {
 
     /// **The standing of [`Self::sized_recourse`]'s ending**: the same
     /// class of the same reading, ranked by this margin where the ending
-    /// offers a tolerance.
+    /// offers a tolerance, as a reading of the decision `predicate`.
     ///
     /// # Errors
     ///
@@ -3808,12 +3808,13 @@ impl MarginDiag {
     pub fn sized_standing(
         self,
         band: Band,
+        predicate: Option<crate::Predicate>,
         words: SizedWords<'_>,
     ) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
         let read = Indeterminate {
             margin: self,
             band,
-            predicate: None,
+            predicate,
             terminal_sliver: false,
         };
         self.shows(band, words.passes)
@@ -4044,15 +4045,51 @@ impl fmt::LowerExp for MarginDiag {
     }
 }
 
-/// A definite outcome of [`Decide::sign_within`]: the sign the margin
-/// was classified to, and the reporting margin it was classified on.
+/// **A sign the classifier settled** ([`Decide::sign_within`]'s answer):
+/// what [`Decided`] is, but for the decision, which a scalar's classifier
+/// cannot know. A door of the funnel ([`crate::k_stats`]) names it
+/// ([`SettledSign::named`]), as it names an [`OpenSign`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SettledSign {
+    /// The sign the margin was classified to.
+    pub sign: Sign,
+    /// What the classifier saw ([`Decided::margin`]).
+    pub margin: MarginDiag,
+}
+
+impl SettledSign {
+    /// **The answer of the decision `name`** settled here.
+    #[must_use]
+    pub fn named(self, name: crate::Predicate) -> Decided {
+        let Self { sign, margin } = self;
+        Decided {
+            sign,
+            margin,
+            predicate: name,
+        }
+    }
+}
+
+impl From<Decided> for SettledSign {
+    fn from(decided: Decided) -> Self {
+        let Decided { sign, margin, .. } = decided;
+        Self { sign, margin }
+    }
+}
+
+/// A definite outcome of a decision ([`crate::k_stats::decide_reported`]):
+/// the sign the margin was classified to, the reporting margin it was
+/// classified on, and the decision it answers, so a refusal built on it
+/// quotes no margin under another decision's name.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Decided {
-    /// The decision.
+    /// The sign the margin was classified to.
     pub sign: Sign,
     /// What the classifier saw, for error reporting only
     /// ([`MarginDiag`]).
     pub margin: MarginDiag,
+    /// The decision that was made.
+    pub predicate: crate::Predicate,
 }
 
 impl Decided {
@@ -5161,7 +5198,7 @@ pub trait Decide: SpanLocate {
     /// semantics in the [module docs](self); against a claim's one-sided
     /// reading of a band, which only this crate can build, as
     /// [`Against`] says. Every outcome carries the
-    /// reporting margin the classifier saw ([`Decided::margin`],
+    /// reporting margin the classifier saw ([`SettledSign::margin`],
     /// [`OpenSign::margin`]), minted here and nowhere else.
     ///
     /// # Errors
@@ -5171,7 +5208,7 @@ pub trait Decide: SpanLocate {
     /// empty enclosure). The error carries the margin diagnostic and the
     /// band, and names no decision: the funnel's doors
     /// ([`crate::k_stats`]) make the [`Indeterminate`] that does.
-    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, OpenSign>;
+    fn sign_within(self, against: impl Into<Against>) -> Result<SettledSign, OpenSign>;
 
     /// **The sign of a value that is a bound over a stretch**
     /// ([`HullBound`]), on its cheap readings alone: its number, and at
@@ -5195,7 +5232,7 @@ pub trait Decide: SpanLocate {
     /// # Errors
     ///
     /// [`Decide::sign_within`]'s.
-    fn hull_bound_within(self, against: impl Into<Against>) -> Result<Decided, OpenSign> {
+    fn hull_bound_within(self, against: impl Into<Against>) -> Result<SettledSign, OpenSign> {
         // The trait's own default: a scalar with no expression has one read.
         self.sign_within(against)
     }
@@ -5209,7 +5246,7 @@ pub trait Decide: SpanLocate {
     /// # Errors
     ///
     /// [`Decide::sign_within`]'s.
-    fn zero_as_read_within(self, against: impl Into<Against>) -> Result<Decided, OpenSign> {
+    fn zero_as_read_within(self, against: impl Into<Against>) -> Result<SettledSign, OpenSign> {
         // The trait's own default: a scalar with no expression has one read.
         self.sign_within(against)
     }
@@ -5330,7 +5367,7 @@ impl Decide for f64 {
         crate::solved::Reach::metres(self)
     }
 
-    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, OpenSign> {
+    fn sign_within(self, against: impl Into<Against>) -> Result<SettledSign, OpenSign> {
         let against = against.into();
         let band = against.band;
         if self.is_nan() {
@@ -5364,7 +5401,7 @@ impl Decide for f64 {
                 terminal_sliver: false,
             });
         };
-        Ok(Decided { sign, margin })
+        Ok(SettledSign { sign, margin })
     }
 }
 
@@ -5518,7 +5555,7 @@ mod tests {
             margin,
             terminal_sliver: false,
             band,
-            predicate: None,
+            predicate: Some(crate::test_support::StandIn::Reading.erased()),
         };
         let m = 3.456_789_012_345e-9;
         let offered = refused(MarginDiag::value(m)).offered_band().unwrap();
@@ -5607,8 +5644,8 @@ mod tests {
     fn placement_agrees_with_the_classifier_at_every_edge() {
         let band = band_1e9();
         let (z, e) = (band.zero(), band.escalate());
-        let place = |r: Result<Decided, OpenSign>| match r {
-            Ok(Decided {
+        let place = |r: Result<SettledSign, OpenSign>| match r {
+            Ok(SettledSign {
                 sign: Sign::Zero, ..
             }) => Placement::ZeroBand,
             Ok(_) => Placement::Past,
@@ -6122,7 +6159,7 @@ mod tests {
         let escalated = |m: f64| Indeterminate {
             margin: MarginDiag::value(m).rejected_by(Sign::Zero, SizedPass::Positive),
             band: near,
-            predicate: None,
+            predicate: Some(crate::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         assert!(
@@ -6166,7 +6203,7 @@ mod tests {
         let cause = |margin| Indeterminate {
             margin,
             band,
-            predicate: None,
+            predicate: Some(crate::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let zero = MarginDiag::value(0.0);
@@ -6231,7 +6268,7 @@ mod tests {
         let rejected = |margin: MarginDiag| Indeterminate {
             margin: margin.rejected_by(Sign::Zero, SizedPass::Positive),
             band,
-            predicate: None,
+            predicate: Some(crate::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let proved =

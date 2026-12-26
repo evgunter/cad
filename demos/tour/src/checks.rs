@@ -26,13 +26,14 @@
 // `diefillet` and `heatsink` (millimetres and degrees).
 
 use pncad::document::{
-    Bodies, CancelToken, CarriedAssertion, ChecksConfig, Dimension, DocEdit, DocumentId,
-    EvalOptions, Evaluation, Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId,
-    apply, enforce_checks, evaluate, run_checks,
+    Bodies, CarriedAssertion, ChecksConfig, Dimension, DocEdit, DocumentId, Evaluation, Formula,
+    LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, apply, enforce_checks, run_checks,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::AuthoredNode;
 use pncad::topo::BooleanOp;
+
+use crate::world::evaluated;
 
 /// Inserts a node and returns its minted id.
 fn insert(doc: &mut ProfileDoc, node: AuthoredNode, tol: Tol) -> RecipeNodeId {
@@ -117,11 +118,6 @@ fn boolean_doc(
     );
     let ev = evaluated(&doc, tol);
     (doc, ev)
-}
-
-fn evaluated(doc: &ProfileDoc, tol: Tol) -> Evaluation<f64> {
-    evaluate::<f64>(doc, None, &CancelToken::new(), &EvalOptions::default(), tol)
-        .expect("nothing stops the run")
 }
 
 /// This scene's recipe, as a document the GUI can open: the two-cube

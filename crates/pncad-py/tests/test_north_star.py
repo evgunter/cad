@@ -29,6 +29,7 @@ from pncad import (
     CurveKind,
     Doc,
     DocEdit,
+    EdgeTurn,
     FreeVar,
     FreeValue,
     EditError,
@@ -43,6 +44,7 @@ from pncad import (
     LoftMatch,
     Node,
     Open,
+    VarDecl,
     VarName,
     Pose2Def,
     PoseDef,
@@ -51,6 +53,7 @@ from pncad import (
     SegPat,
     SegTag,
     Selector,
+    Settle,
     Start,
     StationMove,
     SurfaceKind,
@@ -69,11 +72,12 @@ from pncad import (
     m,
     mm,
     rad,
+    rectangle,
 )
 
 from placing import against as joined
-from placing import axes_at, own_frame, placed, plane_on
-from measuring import pinned
+from placing import axes_at, own_frame, placed, plane_on, slid
+from measuring import BUDGET, met, pinned
 
 
 SPINE_Z = (Formula.literal(0.0), Formula.literal(0.0), Formula.literal(1.0))
@@ -442,6 +446,96 @@ class TestHeatsinkFins(unittest.TestCase):
         self.assertEqual(len(ev.value(row).bodies()), 5)
         self.assertEqual(ev.value(fins).kind, "boolean")
         self.assertEqual(len(ev.value(fins).bodies()), 1)
+
+
+class TestSoapdish(unittest.TestCase):
+    """Tour scene `soapdish` (demos/tour/src/soapdish.rs), a slotted
+    plate with a grid of pegs.
+
+    The pegs are the scene's own grid, over the same two counts. The
+    slots are written out one by one, at numbers worked out here, where
+    the scene repeats one loop inside the profile: Python has no door
+    for that
+    (`work/pydoor/python-writes-each-k-around-a-loop-or-a-run.md`). So
+    the slots do not follow an edit to `slots`, as the scene's do, and
+    each pair of counts is a document of its own."""
+
+    LENGTH, WIDTH, THICKNESS = 110.0, 75.0, 4.0
+    SLOT, RIM = 5.0, 8.0
+    PEG, PEG_HEIGHT = 5.0, 6.0
+
+    def slot(self, x):
+        """One slot about the line at `x`, a tangent half-circle at each
+        end."""
+        left, right = (x - self.SLOT / 2) * mm, (x + self.SLOT / 2) * mm
+        low = (self.RIM + self.SLOT / 2) * mm
+        high = (self.WIDTH - self.RIM - self.SLOT / 2) * mm
+        return (
+            Open.at((right, low))
+            .line_to((right, high))
+            .tangent()
+            .arc_to(End((left, high)))
+            .tangent()
+            .line_to((left, low))
+            .tangent()
+            .arc_to(End(Start.arrives_tangent()))
+        )
+
+    def build(self, slots, rows):
+        doc = Doc()
+        doc.apply(DocEdit.declare_var(VarName("slots"), FreeVar.count(slots)))
+        doc.apply(DocEdit.declare_var(VarName("rows"), FreeVar.count(rows)))
+        doc.apply(
+            DocEdit.declare_var(
+                VarName("pitch"),
+                VarDecl.defined(
+                    doc.parse_formula(f"{self.LENGTH + self.SLOT} mm / scalar(slots + 1)")
+                ),
+            )
+        )
+        pitch = (self.LENGTH + self.SLOT) / (slots + 1)
+        outline = rectangle(
+            (self.LENGTH / 2 * mm, self.WIDTH / 2 * mm), self.LENGTH * mm, self.WIDTH * mm
+        )
+        sketch = doc.insert(
+            Node.profile([outline, *(self.slot(pitch * (k + 1) - self.SLOT / 2) for k in range(slots))])
+        )
+        plate = doc.insert(Node.extrude(sketch, -self.THICKNESS * mm))
+
+        row_pitch = doc.parse_formula(f"{self.WIDTH} mm / scalar(rows)")
+        centre = (
+            doc.parse_formula(f"(pitch - {self.SLOT} mm) / 2"),
+            doc.parse_formula(f"{self.WIDTH} mm / scalar(rows) / 2"),
+        )
+        foot = doc.insert(Node.profile(circle(centre, self.PEG / 2 * mm)))
+        peg = doc.insert(Node.extrude(foot, self.PEG_HEIGHT * mm))
+        pegs = doc.grid(
+            (doc.parse_formula("slots + 1"), "x", doc.parse_formula("pitch")),
+            (doc.parse_formula("rows"), "y", row_pitch),
+            peg,
+            doc.space(plate),
+        )
+        return doc, doc.insert(Node.union([plate, pegs.less()]))
+
+    def test_the_dish_is_the_scenes_closed_form_in_its_two_counts(self):
+        def disc(d):
+            return math.pi * d**2 / 4
+
+        cut = self.SLOT * (self.WIDTH - 2 * self.RIM - self.SLOT) + disc(self.SLOT)
+        # The scene's own counts, and a cheaper pair that moves both.
+        for slots, rows in ((4, 2), (2, 3)):
+            with self.subTest(slots=slots, rows=rows):
+                doc, dish = self.build(slots, rows)
+                pegs = (slots + 1) * rows
+                want = (
+                    self.THICKNESS * (self.LENGTH * self.WIDTH - slots * cut)
+                    + pegs * self.PEG_HEIGHT * disc(self.PEG)
+                ) * 1e-9
+                ev = evaluate(doc)
+                body = ev.value(dish).body()
+                body.validate()
+                self.assertAlmostEqual(pinned(body).volume / want, 1.0, delta=1e-9)
+                self.assertEqual(len(ev.all_faces(dish)), 6 + 4 * slots + 3 * pegs)
 
 
 class TestPlateParam(unittest.TestCase):
@@ -875,17 +969,8 @@ class TestSnowman(unittest.TestCase):
     the radical plane for the three booleans, and the union plus the
     band's Pappus delta-V for the fillet.
 
-    The waist is where the row earns its star. The scene says it by
-    description, `(Sphere, Sphere)`, and that description also names
-    each ball's seam meridian, because a full revolve leaves each ball
-    one face across one seam on its sphere. The scene drops the meridians
-    through `rim_of`'s `CoSurface` refusal, which has no document
-    spelling, and no selector atom says "two different surfaces"
-    (work/tquery/adjacent-kinds-cannot-tell-a-crease-from-a-co-surface-seam.md).
-    So the selection here narrows the description by the boolean's
-    own seam role, which the meridians do not carry: the two balls
-    offer no plane to measure a station from, and the waist's circle
-    is exactly the boolean's seam."""
+    The waist is said by description, as the scene says it: the union's
+    concave edge."""
 
     R1: ClassVar[float] = 0.3
     R2: ClassVar[float] = 0.2
@@ -976,32 +1061,18 @@ class TestSnowman(unittest.TestCase):
         self.assert_volume(ev, lens, vl)
 
         edges = Selector.of(NamePat.of_kind(EntityKind.Edge))
-        spheres = GeomPred.adjacent_kinds(SurfaceKind.Sphere, SurfaceKind.Sphere)
-        described = ev.select_where(union, edges, [spheres])
-        self.assertEqual(
-            (len(described), len(ev.all_edges(union))),
-            (3, 3),
-            "(Sphere, Sphere) names every edge: the waist rim and two meridians, one a ball",
-        )
-        seams = Selector.of(NamePat.of_kind(EntityKind.Edge).seg(SegPat.tag(SegTag.Seam)))
-        waist = ev.select_where(union, seams, [spheres])
+        waist = ev.select_where(union, edges, [GeomPred.edge_turn(EdgeTurn.Concave)])
         self.assertEqual(len(waist), 1)
-        self.assertEqual(
-            sorted(waist),
-            sorted(ev.select(union, seams)),
-            "the description keeps every one of the boolean's seam arcs",
-        )
-        self.assertTrue(set(waist) < set(described), "and it is one of the three")
-
-        # The description alone hands the roller the meridians too,
-        # whose two sides are one sphere: smooth seams it leaves as they
-        # are, so it rolls what the waist alone rolls.
-        unsorted = doc.insert(Node.fillet(union, Formula.length_in(self.ROLL, m), described))
+        # Every edge is the waist or a ball's own seam meridian, which is
+        # smooth. A fillet leaves a smooth edge as it is, so a fillet of
+        # them all rolls the waist and nothing more.
+        every = ev.all_edges(union)
+        self.assertEqual(len(every), 3)
+        unsorted = doc.insert(Node.fillet(union, Formula.length_in(self.ROLL, m), every))
         rolled = doc.insert(Node.fillet(union, Formula.length_in(self.ROLL, m), waist))
         ev = evaluate(doc)
-        self.assert_volume(ev, unsorted, va + vb - vl + self.band_delta_v())
-
-        self.assert_volume(ev, rolled, va + vb - vl + self.band_delta_v())
+        for fillet in (unsorted, rolled):
+            self.assert_volume(ev, fillet, va + vb - vl + self.band_delta_v())
         self.assertEqual(len(ev.all_faces(rolled)), len(ev.all_faces(union)) + 1)
         faces = Selector.of(NamePat.of_kind(EntityKind.Face))
         bands = ev.select_where(rolled, faces, [GeomPred.surface_kind(SurfaceKind.Torus)])
@@ -2137,13 +2208,9 @@ class TestRocker(unittest.TestCase):
         )
         self.assertEqual(self.census(doc, plate), (34, 51, 19))
 
-        # The creases said by description: lines between a cylinder and
-        # a plane — which alone also matches the outline's six tangent
-        # seams — within the slot's reach of its end wall, and no
-        # further below its lower wall than the slot is wide. Both walls
-        # are read off the plate: the slot's end at x = kx + KEY_SLOT
-        # faces back into the hole, its lower wall faces up across it.
-        kx, ky = self.KEY_C
+        # The creases said by description. The outline has lines between a
+        # cylinder and a plane too, where a fillet runs into a straight
+        # side, and those are smooth.
         edges = Selector.of(NamePat.of_kind(EntityKind.Edge))
         kinds = [
             GeomPred.curve_kind(CurveKind.Line),
@@ -2151,24 +2218,8 @@ class TestRocker(unittest.TestCase):
         ]
         ev = evaluate(doc)
         self.assertEqual(len(ev.select_where(plate, edges, kinds)), 8)
-
-        def wall(at, axis):
-            (face,) = [
-                f
-                for f in ev.all_faces(plate)
-                if ev.face_carrier_kind(plate, f) == SurfaceKind.Plane
-                and abs(ev.face_frame(plate, f).origin[axis].meters - at) < 1e-12
-            ]
-            return face
-
-        end = wall(kx + self.KEY_SLOT, 0)
-        lower = wall(ky - self.KEY_W, 1)
-        near = [
-            GeomPred.plane_distance(end, Cmp.Greater, Formula.length_in(0, m)),
-            GeomPred.plane_distance(end, Cmp.Less, Formula.length_in(self.KEY_SLOT, m)),
-            GeomPred.plane_distance(lower, Cmp.Greater, Formula.length_in(-self.KEY_W, m)),
-        ]
-        creases = ev.select_where(plate, edges, [*kinds, *near])
+        convex = GeomPred.edge_turn(EdgeTurn.Convex)
+        creases = ev.select_where(plate, edges, [*kinds, convex])
         self.assertEqual(len(creases), 2)
 
         rocker = doc.insert(Node.fillet(plate, Formula.length_in(self.CREASE, m), creases))
@@ -2378,12 +2429,10 @@ class TestSDuct(unittest.TestCase):
     0.5 m square swept through an S of two OPPOSED quarter arcs of
     radius 2.
 
-    The scene sweeps along a degree-3 interpolant through 17 points of
-    the S, at 13 stations, and its note derives the volume it approaches:
-    A*L = (2h)^2 * 2R * pi/2, the section's centroid on a planar path
-    and the section symmetric about it. The document sweeps along the S
-    itself, two `arc_to(End(...))` legs, so that number is the body's
-    exactly (Pappus, leg by leg)."""
+    The scene's own document: the square, a path of two
+    `arc_to(End(...))` legs, and the sweep along it. The path is planar
+    and carries the section's centre, so by Pappus, leg by leg, the
+    volume is A*L = (2h)^2 * 2R * pi/2."""
 
     H: ClassVar[float] = 0.25
     R: ClassVar[float] = 2.0
@@ -2391,9 +2440,7 @@ class TestSDuct(unittest.TestCase):
     def test_the_s_meets_the_scenes_a_times_l(self):
         h, r = self.H, self.R
         doc = Doc()
-        square = doc.insert(
-            Node.polygon([(x * m, y * m) for x, y in ((-h, -h), (h, -h), (h, h), (-h, h))])
-        )
+        square = doc.insert(Node.profile(rectangle((0 * m, 0 * m), 2 * h * m, 2 * h * m)))
         s = (
             Open.at((0 * m, 0 * m))
             .angle(0 * deg)
@@ -2402,7 +2449,7 @@ class TestSDuct(unittest.TestCase):
             .arc_to(End((2 * r * m, 2 * r * m)))
             .end()
         )
-        duct = doc.insert(Node.sweep(square, doc.insert(Node.path(s)), 0 * deg))
+        duct = doc.insert(Node.sweep(square, doc.insert(Node.path(s)), Formula.turn_over(4)))
         ev = evaluate(doc)
         body = ev.value(duct).body()
         body.validate()
@@ -2410,13 +2457,61 @@ class TestSDuct(unittest.TestCase):
         a_times_l = (2 * h) ** 2 * 2 * r * math.pi / 2
         self.assertLessEqual(abs(props.volume - a_times_l), props.volume_pad + 1e-9)
         # The far cap stands where the S ends: 2R along the start
-        # tangent (+z) and 2R toward the path's left (+x, heading 0).
+        # tangent (+z) and 2R toward the path's left (+y, a quarter turn).
         at = [tuple(c.meters for c in ev.vertex_position(duct, v)) for v in ev.all_vertices(duct)]
         far = [p for p in at if abs(p[2] - 2 * r) < 1e-9]
         self.assertEqual(len(far), 4, at)
         for p in far:
-            self.assertAlmostEqual(abs(p[0] - 2 * r), h, delta=1e-9)
-            self.assertAlmostEqual(abs(p[1]), h, delta=1e-9)
+            self.assertAlmostEqual(abs(p[0]), h, delta=1e-9)
+            self.assertAlmostEqual(abs(p[1] - 2 * r), h, delta=1e-9)
+
+
+class TestDuctAdapter(unittest.TestCase):
+    """Tour scene `duct_adapter` (demos/tour/src/adapter.rs, row 57): a
+    100 mm square duct joined to an 80 mm round pipe, its bore 3 mm in and
+    open at both ends: one loft through four sections, each with its bore as a
+    hole, joined by `LoftMatch.wrap`.
+
+    The scene's closed form: a square of side a wrapped to a circle of
+    radius r over a height h is h*(a^2 + 2ar + pi r^2)/3, the two collars
+    are prisms, and the bore is the same part 3 mm in."""
+
+    SIDE: ClassVar[float] = 0.1
+    RADIUS: ClassVar[float] = 0.04
+    WALL: ClassVar[float] = 0.003
+    COLLAR: ClassVar[float] = 0.02
+    HEIGHT: ClassVar[float] = 0.06
+
+    def filled(self, a, r):
+        collars = self.COLLAR * (a * a + math.pi * r * r)
+        return collars + self.HEIGHT * (a * a + 2 * a * r + math.pi * r * r) / 3
+
+    def test_the_adapter_meets_the_scenes_volume(self):
+        a, r, t = self.SIDE, self.RADIUS, self.WALL
+        doc = Doc()
+        o = (0 * m, 0 * m)
+        square = doc.insert(
+            Node.profile([rectangle(o, s * m, s * m) for s in (a, a - 2 * t)])
+        )
+        round_ = doc.insert(Node.profile([circle(o, s * m) for s in (r, r - t)]))
+
+        def up(z):
+            return [StationMove.slide("z", z * m)]
+
+        rise = self.COLLAR + self.HEIGHT
+        then = [(square, up(self.COLLAR)), (round_, up(rise)), (round_, up(rise + self.COLLAR))]
+        adapter = doc.insert(Node.loft(square, then, LoftMatch.wrap(), Formula.count(1)))
+        ev = evaluate(doc)
+        body = ev.value(adapter).body()
+        body.validate()
+        # A mean 10 nm over the walls, as the scene asks.
+        props = met(body.mass_properties(Settle.resolution(1e-8 * m).within(BUDGET)))
+        want = self.filled(a, r) - self.filled(a - 2 * t, r - t)
+        self.assertLessEqual(abs(props.volume - want), props.volume_pad)
+        self.assertLess(props.volume_pad, 1e-5 * want)
+        # The two caps, and outside and in the bore four walls to the
+        # square collar, eight to the transition and four to the round one.
+        self.assertEqual(len(ev.all_faces(adapter)), 2 + 2 * 16)
 
 
 class TestKlein(unittest.TestCase):
@@ -3775,6 +3870,86 @@ class TestTwopeg(unittest.TestCase):
 # ------------------------------------------------------------------
 
 from test_mesh import mesh_signed_volume, unmatched_half_edges  # noqa: E402
+
+
+class TestClevis(unittest.TestCase):
+    """Tour scene `clevis` (row 52): half a foot, one ear standing on it
+    and the ear's hub, mirrored across the foot's own mid-plane, unioned
+    and bored through both ears.
+
+    The hub is sketched on the ear's outer face. The scene draws the ear
+    down to the foot's top, and thins the foot in one edit, which the ear
+    follows. A Python `Chain` cannot close on a smooth seam
+    (`Start.arrives_tangent()`), and every corner of the ear that a chain
+    could start at is on the trace
+    (`work/pydoor/python-writes-no-formula-into-a-path-step.md`, option
+    2). So here the ear repeats the foot's height as a number, and each
+    height is a document of its own.
+
+    Oracle, the scene's own (`part_volume`): two halves less the bore,
+    `2.5 + 13π/256` at the height drawn, and `1.8 + 13π/256` at the
+    thinner foot that the scene edits it to. A copy of the half slid
+    across the mid-plane has that volume too, so each vertex's reflection
+    is looked for as well."""
+
+    GAP, EAR, EAR_R, PIN_Y = 0.5, 0.25, 0.5, 1.5
+    HUB_R, HUB, BORE_R, PAST = 0.375, 0.125, 0.25, 0.125
+
+    def about_the_pin(self, r):
+        return circle((0 * m, self.PIN_Y * m), r * m)
+
+    def clevis(self, foot_h):
+        doc = Doc()
+        foot = doc.insert(Node.profile(rectangle((0 * m, foot_h / 2 * m), 2 * m, foot_h * m)))
+        foot = doc.insert(Node.extrude(foot, 1 * m))
+        r, pin = self.EAR_R, self.PIN_Y
+        ear = (
+            Open.at((-r * m, foot_h * m))
+            .line_to((r * m, foot_h * m))
+            .line_to((r * m, pin * m))
+            .tangent()
+            .arc_to(End((-r * m, pin * m)))
+            .tangent()
+            .line_to(Start)
+        )
+        ear = doc.insert(Node.extrude(doc.insert(Node.profile(ear)), self.EAR * m))
+        ear = joined(doc, foot, ear, slid(0, 0, self.GAP))
+
+        ev = evaluate(doc)
+        outer = max(
+            (f for f in ev.all_faces(ear) if ev.face_carrier_kind(ear, f) == SurfaceKind.Plane),
+            key=lambda f: ev.face_frame(ear, f).origin[2].meters,
+        )
+        hub = doc.draw_on_face(ear, outer, self.about_the_pin(self.HUB_R))
+        hub = doc.insert(Node.extrude(hub, self.HUB * m))
+        half = doc.insert(Node.union([foot, ear, hub]))
+
+        mid_plane = plane_on(doc, foot, (0.0, 0.0, 0.0), (0.0, 0.0, -1.0))
+        whole = doc.insert(Node.union([half, doc.insert(Node.mirror(half, mid_plane))]))
+        through = 2 * (self.GAP + self.EAR + self.HUB + self.PAST)
+        bore = doc.insert(Node.profile(self.about_the_pin(self.BORE_R)))
+        bore = doc.insert(Node.extrude(bore, through * m))
+        bore = joined(doc, foot, bore, slid(0, 0, -through / 2))
+        return doc, doc.insert(Node.subtract(whole, bore))
+
+    def test_it_builds_at_the_scenes_volume(self):
+        for foot_h, straight in ((0.5, 2.5), (0.3, 1.8)):
+            with self.subTest(foot_h=foot_h):
+                doc, part = self.clevis(foot_h)
+                ev = evaluate(doc)
+                body = ev.value(part).body()
+                body.validate()
+                want = straight + 13 * math.pi / 256
+                self.assertAlmostEqual(pinned(body).volume, want, delta=1e-9)
+                at = [
+                    tuple(c.meters for c in ev.vertex_position(part, v))
+                    for v in ev.all_vertices(part)
+                ]
+                for x, y, z in at:
+                    self.assertTrue(
+                        any(math.dist((x, y, -z), q) <= 1e-12 for q in at),
+                        f"no vertex at the reflection of {(x, y, z)}",
+                    )
 
 
 class TestMeshCrossCheck(unittest.TestCase):

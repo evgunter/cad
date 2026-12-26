@@ -896,8 +896,8 @@ pub enum NotForward<E = Indeterminate> {
     /// The span is in the band: the escalation of the decision it was
     /// read under ([`Names::Escalation`]).
     Undecided(E),
-    /// The span is within the zero band: no extent.
-    Zero(MarginDiag),
+    /// The span is within the zero band, as this decided: no extent.
+    Zero(Decided),
     /// The span runs definitely backwards.
     Reversed(MarginDiag),
 }
@@ -967,13 +967,15 @@ impl<T: Decide> Extent<T> {
                 sign: Sign::Positive,
                 ..
             }) => Ok(Self(span)),
-            Ok(Decided {
-                sign: Sign::Zero,
-                margin,
-            }) => Err(NotForward::Zero(margin)),
+            Ok(
+                zero @ Decided {
+                    sign: Sign::Zero, ..
+                },
+            ) => Err(NotForward::Zero(zero)),
             Ok(Decided {
                 sign: Sign::Negative,
                 margin,
+                ..
             }) => Err(NotForward::Reversed(margin)),
             Err(cause) => Err(NotForward::Undecided(cause)),
         }
@@ -1031,6 +1033,7 @@ impl<T: Decide> Extent<T> {
             Ok(Decided {
                 sign: Sign::Negative,
                 margin,
+                ..
             }) => Err(NotForward::Reversed(margin)),
             _ => Err(short),
         }

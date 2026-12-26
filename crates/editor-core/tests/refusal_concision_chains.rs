@@ -525,6 +525,7 @@ mod payloads {
             verdict: geom_brep::recourse::Classified {
                 margin: MarginDiag::value(5.0e-10),
                 band: band(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
         }
     }
@@ -1834,7 +1835,22 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             NodeErrorKind::PathSweep(PathSweepRefusal::Bend {
                 leg: 1,
                 radius: geom_core::Told::about(&0.0025, geom_core::Dimension::Length, 3),
+                turned: None,
                 reach: geom_core::Told::about(&0.005, geom_core::Dimension::Length, 3),
+                source: std::sync::Arc::new(sweep::PathSweepError::TurnsBack { leg: 1 }),
+            }),
+        ),
+        row(
+            "PathSweep/Bend/Turned",
+            NodeErrorKind::PathSweep(PathSweepRefusal::Bend {
+                leg: 1,
+                radius: geom_core::Told::about(&1.0, geom_core::Dimension::Length, 3),
+                turned: Some(geom_core::Told::about(
+                    &0.917,
+                    geom_core::Dimension::Length,
+                    3,
+                )),
+                reach: geom_core::Told::about(&0.95, geom_core::Dimension::Length, 3),
                 source: std::sync::Arc::new(sweep::PathSweepError::TurnsBack { leg: 1 }),
             }),
         ),
@@ -3589,6 +3605,7 @@ fn certify_refusals() -> Vec<(&'static str, geom_brep::CertifyError, &'static st
                 verdict: geom_brep::recourse::Refused::Zero(geom_brep::recourse::Classified {
                     margin: MarginDiag::value(5.0e-10),
                     band,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 }),
             },
             "Recourse: move the geometry so the surfaces cross at a clearer angle, or, if this \
@@ -3602,6 +3619,7 @@ fn certify_refusals() -> Vec<(&'static str, geom_brep::CertifyError, &'static st
                 verdict: geom_brep::recourse::Refused::Zero(geom_brep::recourse::Classified {
                     margin: MarginDiag::value(0.0),
                     band,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 }),
             },
             "Recourse: move the geometry so the surfaces cross at a clearer angle",
@@ -3641,6 +3659,7 @@ fn certify_refusals() -> Vec<(&'static str, geom_brep::CertifyError, &'static st
                 verdict: geom_brep::recourse::Refused::Zero(geom_brep::recourse::Classified {
                     margin: MarginDiag::value(0.0),
                     band,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 }),
             },
             "Recourse: move the geometry so that edge's faces clearly run farther and none curves \

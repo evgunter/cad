@@ -156,6 +156,7 @@ pub(crate) fn plane_ladder<T: Decide>(
         Ok(Decided {
             sign: Sign::Zero,
             margin,
+            ..
         }) => margin,
         Ok(
             norm @ Decided {
@@ -206,6 +207,7 @@ pub(crate) fn plane_ladder<T: Decide>(
         Ok(Decided {
             sign: Sign::Zero,
             margin,
+            ..
         }) => Ok(CarrierVerdict::One {
             relation,
             margin: margin.jointly(parallel),
@@ -881,6 +883,7 @@ mod tests {
             Ok(CarrierVerdict::Apart(Decided {
                 sign: Sign::Positive,
                 margin: MarginDiag::value(1.0),
+                predicate: PlaneEqRead::Parallel.erased()
             })),
             "the tilt parts them"
         );
@@ -890,6 +893,7 @@ mod tests {
             Ok(CarrierVerdict::Apart(Decided {
                 sign: Sign::Positive,
                 margin: MarginDiag::value(4.0),
+                predicate: PlaneEqRead::Offset.erased()
             })),
             "the offset parts them"
         );

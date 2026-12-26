@@ -257,6 +257,7 @@ fn read_samples_as<N: geom_core::decision::Names, T: Decide<Value = T>>(
                 Ok(Decided {
                     sign: Sign::Positive,
                     margin,
+                    ..
                 }) => return Ok(Incidence::Off(margin)),
                 Ok(_) => unreachable!(
                     "spline_incidence: the least of floors each decided past the band is past it"

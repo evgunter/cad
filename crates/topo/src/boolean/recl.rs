@@ -2411,6 +2411,7 @@ fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
             decided: geom_core::Decided {
                 sign: geom_core::Sign::Zero,
                 margin: geom_core::MarginDiag::enclosure(-band.zero(), band.zero()),
+                predicate: ReclassifyRead::BisectorSide.erased(),
             },
             by: crate::bound_side::TiedBy::Band,
         };
@@ -5104,6 +5105,7 @@ mod tests {
                     decided: geom_core::Decided {
                         sign: geom_core::Sign::Zero,
                         margin: geom_core::MarginDiag::value(0.0),
+                        predicate: BoundSideRead::ChordSide.erased(),
                     },
                     by: crate::bound_side::TiedBy::Band,
                 },

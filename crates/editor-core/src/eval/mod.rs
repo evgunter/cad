@@ -2575,8 +2575,11 @@ pub enum PathSweepRefusal {
     Bend {
         /// The drawn arc leg, from zero.
         leg: usize,
-        /// The arc's radius.
+        /// The arc's radius, as drawn.
         radius: geom_core::Told,
+        /// The radius that the sweep turns the section at, where it is told
+        /// apart from the drawn one ([`profile::Course::Turn`]).
+        turned: Option<geom_core::Told>,
         /// How far the section reaches toward the arc's centre from where
         /// the path runs through it.
         reach: geom_core::Told,
@@ -2605,12 +2608,27 @@ impl PathSweepRefusal {
         let Self::Bend {
             leg,
             radius,
+            turned,
             reach,
             source,
         } = self
         else {
             return Ok(());
         };
+        if let Some(turned) = turned {
+            return write!(
+                f,
+                "the arc of {} is drawn with a radius of {}, but it starts off the path's \
+                 direction there, within the tolerance, and is so short that the section \
+                 turns at a radius of {} to follow the path, and it reaches {} toward the \
+                 inside of the bend. Recourse: start the arc along the path's direction, or \
+                 make the section smaller",
+                PathPlace::Leg { leg: *leg }.spelled(source.leg().unwrap_or(*leg)),
+                radius.told_in(notation),
+                turned.told_in(notation),
+                reach.told_in(notation),
+            );
+        }
         write!(
             f,
             "the arc of {} bends too tightly for the section: its radius is {}, and the section \

@@ -65,6 +65,13 @@ and `Indeterminate::with_predicate` is gone (PR 11519, under 9460's
 K-stream point 4). What is left is the field: `Indeterminate::predicate`
 is still an `Option`, and test fixtures still build it with `None`.
 
+**2026-12-26, later:** the fixtures name a stand-in decision (PR 11550), and
+an answer names its decision too: `sign_within` answers `SettledSign`, a
+funnel door returns `Decided` with its `predicate`, and
+`recourse::Classified` carries it. `MarginDiag::sized_standing`, the last
+production site that built a nameless `Indeterminate`, takes the decision
+from there. Making the field a plain `Predicate` is what is left.
+
 ## Possible shape (SCALAR's call)
 
 Make every escalation that leaves a decision carry its leaf's name —

@@ -862,7 +862,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         escalation_is_readable(&Indeterminate {
             margin: MarginDiag::enclosure(2e-9, 5e-9),
             band,
-            predicate: None,
+            predicate: Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: true,
         })
         .2,
@@ -872,7 +872,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         escalation_is_readable(&Indeterminate {
             margin: MarginDiag::value(1e-12),
             band,
-            predicate: None,
+            predicate: Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         })
         .2,
@@ -882,7 +882,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         escalation_is_readable(&Indeterminate {
             margin: MarginDiag::INVALID,
             band,
-            predicate: None,
+            predicate: Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         })
         .2,

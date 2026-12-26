@@ -702,6 +702,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
                 verdict: geom_brep::recourse::Refused::Zero(geom_brep::recourse::Classified {
                     margin: MarginDiag::value(0.5 * band.zero()),
                     band,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 }),
             },
         ),

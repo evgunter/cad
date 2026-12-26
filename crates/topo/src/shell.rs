@@ -6430,6 +6430,7 @@ mod tests {
         let (zero, ending) = render(Refused::Zero(Classified {
             margin: geom_core::MarginDiag::value(5e-10),
             band,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         }));
         assert_eq!(
             zero,

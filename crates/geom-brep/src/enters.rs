@@ -217,6 +217,7 @@ pub(crate) fn collapsed_arm(
         geom_core::Decided {
             sign: refused?,
             margin: diag.margin,
+            predicate: diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE),
         },
         diag.band,
     )
@@ -450,7 +451,7 @@ pub fn departure_side_reported<T: Decide>(
     band: Band,
 ) -> Result<(EntersMaterial, MarginDiag), LeverEscalation> {
     let margin = sense_margin(dir, reference_normal.vec(), arm, band)?;
-    let Decided { sign, margin } =
+    let Decided { sign, margin, .. } =
         crate::dihedral::decide_reported(EntersRead::Enters, margin, band)
             .map_err(|e| LeverEscalation::reading(e.erased()))?;
     Ok((
