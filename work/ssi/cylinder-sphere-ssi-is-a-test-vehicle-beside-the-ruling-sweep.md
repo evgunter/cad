@@ -2,11 +2,12 @@
 id: cylinder-sphere-ssi-is-a-test-vehicle-beside-the-ruling-sweep
 kind: issue
 title: cylinder_sphere_ssi is a public door no production path reads, beside the section value's ruling sweep: retire it or move it under test support
-status: open
+status: dispatched
 opened: 2026-11-04
 priority: P3
 cost: M
 refs: [cylinder-sphere-reads-its-pose-on-the-ruling-sweep]
+branch: ssi/region-bounds-the-search
 ---
 
 

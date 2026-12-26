@@ -9,7 +9,7 @@ order.
 |---|---|---|
 | **The walk's cost** | `the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did`, `a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube`, `a-limb-3-covers-halving-rows-are-built-for-every-span-before-any-is-halved` | Measured again on SECT's `sect/fitted-spans` (PR 11224), which cuts the spans that every walk pays for by about fifteen. What is still worth curing is built on top of it. |
 | **The edge reads its row** | `plane-nurbs-certificate-bound-does-not-refine-with-eps`, then `a-certified-tube-and-the-idealized-step-are-sized-by-a-levers-length` | On a spline chart limbs 1 and 2 are read off the pcurve row's certificate, and proved once (Ev, PR 8918). Then the tube and the step are sized by the geometry and not by a lever, at the same calls. |
-| **The region bounds the search** | `ssi-r3-slab-is-not-geometry`, `ssi-r3-a-state-landing-in-band-outside-the-slab-escalates-the-open-end`, `chart-lane-domains-carry-a-half-extent-only-checked-and-keyed` | No door takes a box from its caller. A pair is searched in its pose's own ball cut by the operation's region (C3), and an end is decided at the boundary crossing and not where a step landed. |
+| **The region bounds the search** | `ssi-r3-slab-is-not-geometry`, `ssi-r3-a-state-landing-in-band-outside-the-slab-escalates-the-open-end`, `chart-lane-domains-carry-a-half-extent-only-checked-and-keyed`, `cylinder-sphere-ssi-is-a-test-vehicle-beside-the-ruling-sweep` | No door takes a box from its caller. A pair is searched in its pose's own ball cut by the operation's region (C3), and an end is decided at the boundary crossing and not where a step landed. |
 
 The first two units both edit `ssi/certify.rs`, in functions of their own.
 
