@@ -54,3 +54,5 @@ something the ovoid breaks is a finding to report, not to re-pin.
   merge. Difficulty **M**.
 
 - 2026-12-23 — Banded P0 on request in chat: every wall the demos pin as broken is P0, and this is lily wall 4's row.
+
+- 2026-12-26 — **A belly whose height is a range stops in the profile.** Met while the revolve was built (PR 11541): at `Sym<Interval>`, a half ellipse that `ellipse_to` draws carries a range of ±1e-3 on its height, and a band's arc, whose ends are off the principal directions, is refused at `EllipseLanding` at ±1e-9. If a parameter of the lily drives the bud's height or its belly over a range, check this first.
