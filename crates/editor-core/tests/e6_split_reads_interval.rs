@@ -67,7 +67,7 @@ fn rect(width: Formula) -> LoopProgram<Formula> {
 /// extrude.
 fn slab(r: &mut Recorder, width: Formula, depth: Formula) -> (RecipeNodeId, RecipeNodeId) {
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![rect(width)],
+        loops: vec![rect(width).into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -109,7 +109,7 @@ fn arc_loft_slid(r: &mut Recorder, by: Formula) -> RecipeNodeId {
             loops: vec![LoopProgram::Circle {
                 centre: [len(0.0), len(0.0)],
                 radius: len(1.0),
-            }],
+            }.into()],
             ids: Vec::new(),
             on: None,
         })));

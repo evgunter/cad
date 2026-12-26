@@ -2,9 +2,9 @@
 //! the program IS the profile's definition.**
 //!
 //! [`ProfileProgram`] replaces the retired opaque `ProfileDesc` as
-//! `Node::Profile`'s payload: one [`LoopProgram`] per loop, in 2-D
-//! coordinates of its own. A loop-program is the constructor-call sequence as data — the
-//! chain vocabulary's steps with every CONTINUOUS argument an [`Expr`](crate::expr::Expr)
+//! `Node::Profile`'s payload: a list of [`LoopEntry`], each a drawn
+//! [`LoopProgram`] or a block of one, in 2-D coordinates of its own. A
+//! loop-program is the constructor-call sequence as data — the chain vocabulary's steps with every CONTINUOUS argument an [`Expr`](crate::expr::Expr)
 //! (V2's dimension table) and every STRUCTURAL argument a literal tag
 //! (verb identity, winding, `Start`, the `circle_split` count).
 //!
@@ -481,6 +481,17 @@ pub enum LoopProgram<S = crate::VarId> {
         /// Its extent along y.
         height: S,
     },
+}
+
+/// **An entry of a profile's list of loops** ([`ProfileProgram::loops`]):
+/// a loop of the vocabulary drawn once, or a block of one. A
+/// [`LoopProgram`] converts into the entry that draws it once. Asked
+/// about its steps, a block answers as its body.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum LoopEntry<S = crate::VarId> {
+    /// A loop drawn once.
+    Drawn(LoopProgram<S>),
     /// `each k { loop }` (`docs/PATHS-DESIGN.md` §2 *Composition*):
     /// `body` drawn once per value of `index`, with `index` bound to
     /// the value. One written loop: its steps and step ids are its
@@ -493,11 +504,16 @@ pub enum LoopProgram<S = crate::VarId> {
         /// lowers to the index variable it names (a formula that is no
         /// lone index is refused, [`ProgramRefusal::NotAnIndex`]).
         index: S,
-        /// The loop drawn at each value; never itself a block (the
-        /// door refuses one, [`ProgramRefusal::NestedBlock`]).
-        body: Box<LoopProgram<S>>,
+        /// The loop drawn at each value.
+        body: LoopProgram<S>,
     },
 }
+}
+
+impl<S> From<LoopProgram<S>> for LoopEntry<S> {
+    fn from(drawn: LoopProgram<S>) -> Self {
+        Self::Drawn(drawn)
+    }
 }
 
 /// **Which crossing of a trace a piece runs to**: the `nth` (from 1)
@@ -565,8 +581,8 @@ pub struct DrawnOn<R = VarId> {
     pub faces: Vec<R>,
 }
 
-/// The profile node's payload: the loop programs, outer first then
-/// holes in description order.
+/// The profile node's payload: its loops, outer first then holes in
+/// description order.
 ///
 /// # A profile is 2-D
 ///
@@ -588,10 +604,10 @@ pub struct DrawnOn<R = VarId> {
 #[serde(deny_unknown_fields)]
 #[serde(bound = "")]
 pub struct ProfileProgram<S: crate::expr::Slot = crate::VarId> {
-    /// The loop programs.
-    pub loops: Vec<LoopProgram<S>>,
+    /// The loops, each drawn once or a block.
+    pub loops: Vec<LoopEntry<S>>,
     /// **Every authored step's minted id**, per loop and per step in
-    /// program order ([`LoopProgram::authored_steps`] of them per loop):
+    /// program order ([`LoopEntry::authored_steps`] of them per loop):
     /// what a profile piece's name spells (`names/README.md`, "N1, the
     /// profile pieces").
     ///
@@ -676,7 +692,7 @@ type Replayed = (
 /// The written address is what a document names: a loop's index in
 /// [`ProfileProgram::loops`] and a step's index in its loop's written
 /// steps, so [`SlotId::Profile`], [`ProfileProgram::ids`] and
-/// [`LoopProgram::authored_steps`] all count written steps. The kernel
+/// [`LoopEntry::authored_steps`] all count written steps. The kernel
 /// counts what it draws: a loop's index among the loops it replays and
 /// a step's index in that loop's resolved steps, which every record the
 /// replay and the validation make is indexed by. A reader holding a
@@ -690,7 +706,7 @@ type Replayed = (
 ///
 /// Made beside the steps by the lowering that makes them, never
 /// persisted, and not a cache. The two makers differ at a block
-/// ([`LoopProgram::Each`]): [`ProfileProgram::resolve_with`], at
+/// ([`LoopEntry::Each`]): [`ProfileProgram::resolve_with`], at
 /// values, maps one kernel loop per member, each carrying its member;
 /// [`ProfileProgram::walk`], without values, maps one representative
 /// kernel loop with an empty member, read as "any member", and
@@ -702,7 +718,7 @@ pub struct WrittenAt {
     /// Per kernel loop, in drawing order: where it was written.
     loops: Vec<LoopWrittenAt>,
     /// Per written loop, the index it repeats over where it is a block
-    /// ([`LoopProgram::Each`]); empty where none is.
+    /// ([`LoopEntry::Each`]); empty where none is.
     blocks: Vec<Option<VarId>>,
 }
 
@@ -838,7 +854,7 @@ impl WrittenAt {
     }
 
     /// **The index written loop `written` repeats over**, where it is a
-    /// block ([`LoopProgram::Each`]): its kernel loops are its members,
+    /// block ([`LoopEntry::Each`]): its kernel loops are its members,
     /// however many its count gives.
     #[must_use]
     pub fn block(&self, written: u32) -> Option<VarId> {
@@ -895,7 +911,7 @@ impl WrittenAt {
     /// [`StepSegmentsError::NoRecord`] for a loop the map does not
     /// have, [`StepSegmentsError::RecordShape`] for one it counts
     /// differently.
-    fn describes(&self, loop_: u32, program: &LoopProgram) -> Result<(), StepSegmentsError> {
+    fn describes(&self, loop_: u32, program: &LoopEntry) -> Result<(), StepSegmentsError> {
         let mapped = *self
             .written
             .get(loop_ as usize)
@@ -1153,7 +1169,7 @@ pub trait ProfilePayload: serde::Serialize + SlotPayload<VarId> {
     fn door_fault(&self) -> Result<(), ProgramRefusal> {
         Ok(())
     }
-    /// **Its blocks** ([`LoopProgram::Each`]): each written loop that
+    /// **Its blocks** ([`LoopEntry::Each`]): each written loop that
     /// is one, with the index it takes whole. The rows of such a loop
     /// ([`SlotPayload::rows`], at that loop) reach every other index
     /// they read and not this one (DESIGN `[repetition]`). A payload
@@ -1174,10 +1190,10 @@ pub trait ProfilePayload: serde::Serialize + SlotPayload<VarId> {
     fn path_fault(&self) -> Result<(), ProgramRefusal> {
         Ok(())
     }
-    /// **The loop programs this payload holds**, program order — the
+    /// **The loops this payload holds**, program order — the
     /// content [`crate::DocEdit::SetProgram`] replaces. `None` for a
     /// payload with no program, which is every `Doc<P>` test payload.
-    fn loops(&self) -> Option<&[LoopProgram]> {
+    fn loops(&self) -> Option<&[LoopEntry]> {
         None
     }
     /// **Every authored step's minted id**, per loop, program order —
@@ -1191,7 +1207,7 @@ pub trait ProfilePayload: serde::Serialize + SlotPayload<VarId> {
     /// value the whole-program edit door writes. `None` where there is
     /// no program to replace, which is the same payloads
     /// [`ProfilePayload::loops`] answers `None` for.
-    fn with_program(&self, _loops: Vec<LoopProgram>, _ids: Vec<Vec<StepId>>) -> Option<Self>
+    fn with_program(&self, _loops: Vec<LoopEntry>, _ids: Vec<Vec<StepId>>) -> Option<Self>
     where
         Self: Sized,
     {
@@ -1226,7 +1242,7 @@ pub trait ProfilePayload: serde::Serialize + SlotPayload<VarId> {
     ///
     /// # Errors
     ///
-    /// [`ProfileProgram::structure`]'s refusals.
+    /// [`ProfileProgram::partition`]'s refusals.
     fn partition(&self) -> Result<ProfilePartition, ProgramRefusal>;
 }
 
@@ -1248,13 +1264,13 @@ pub struct ProfilePartition {
     straight: std::collections::BTreeSet<crate::ProfileEdgeRef>,
     walls: std::collections::BTreeSet<crate::PieceRun>,
     corners: std::collections::BTreeSet<crate::ProfileVertexRef>,
-    /// The steps of each block ([`LoopProgram::Each`]), with the index
+    /// The steps of each block ([`LoopEntry::Each`]), with the index
     /// it repeats over: their pieces are held once, spelled with no
     /// member, and stand for the piece of every member.
     blocks: std::collections::BTreeMap<StepId, VarId>,
 }
 
-/// One piece a program's walk schedules ([`ProfileProgram::structure`]).
+/// One piece a program's walk schedules ([`ProfileProgram::drawn`]).
 struct Drawn {
     piece: crate::ProfileEdgeRef,
     /// Whether it continues the one before it by construction (the last,
@@ -1285,6 +1301,16 @@ impl ProfilePartition {
         self.pieces.extend(drawn.iter().map(|d| d.piece.clone()));
         let straight = drawn.iter().filter(|d| d.straight);
         self.straight.extend(straight.map(|d| d.piece.clone()));
+    }
+
+    /// **Every piece the structure can draw**, a block's spelled with no
+    /// member. One may go undrawn at the program's values (a run that fits
+    /// `Zero`, a block at count 0): what the values draw is
+    /// [`ProfileProgram::pieces`]. The set's order is not the drawing
+    /// order.
+    #[must_use]
+    pub fn possible_pieces(&self) -> &std::collections::BTreeSet<crate::ProfileEdgeRef> {
+        &self.pieces
     }
 
     /// **Whether `piece`, one this partition holds, is straight**: `None`
@@ -1449,7 +1475,7 @@ pub enum ProgramRefusal {
     /// A step lowering against the pen refused: outside an evaluation,
     /// [`crate::trace::TraceStepFault::Unevaluated`].
     Trace(crate::trace::TraceRefusal),
-    /// A block ([`LoopProgram::Each`]) resolved with no document, which
+    /// A block ([`LoopEntry::Each`]) resolved with no document, which
     /// alone lists its members: the program's pieces at values are an
     /// evaluation's to read.
     Unlisted {
@@ -1457,13 +1483,6 @@ pub enum ProgramRefusal {
         loop_: u32,
         /// Its index.
         index: VarId,
-    },
-    /// A block whose body is itself a block (a grid of loops), which
-    /// is not admitted: what such a block's members are keyed by is not
-    /// settled.
-    NestedBlock {
-        /// The written loop the outer block is.
-        loop_: u32,
     },
     /// A block's index is no index the document declares.
     NotAnIndex {
@@ -1503,7 +1522,7 @@ pub enum PathFault {
     CompleteLoop,
     /// The program is drawn on a frame.
     DrawnOn,
-    /// The one loop is a block ([`LoopProgram::Each`]), which draws a
+    /// The one loop is a block ([`LoopEntry::Each`]), which draws a
     /// loop per member.
     Block,
 }
@@ -1592,11 +1611,6 @@ impl crate::Say for ProgramRefusal {
                 by.var_as("index", *index),
                 ", whose members only a document lists, and this program was resolved with none"
             ),
-            Self::NestedBlock { loop_ } => write!(
-                f,
-                "loop {loop_} repeats a loop that itself repeats, and a block inside a block is \
-                 not admitted. Recourse: write the inner loops out, or repeat one level"
-            ),
             Self::NotAnIndex { loop_, var } => say!(
                 f,
                 format_args!("loop {loop_} repeats over "),
@@ -1681,8 +1695,8 @@ pub(crate) fn write_lattice(
 /// against each other — what [`ProfileProgram::checked_records`] hands
 /// its two doors so they answer through ONE permutation.
 pub(crate) struct CheckedRecords<'p, 'r> {
-    /// The written loop's program.
-    program: &'p LoopProgram,
+    /// The written loop.
+    program: &'p LoopEntry,
     /// Where the kernel loop's steps were written.
     written: &'r LoopWrittenAt,
     /// The kernel loop's replay record: the per-step spans and the
@@ -1731,7 +1745,7 @@ impl<'p, 'r> CheckedRecords<'p, 'r> {
     /// written loop's steps differently from `program`, or the record
     /// and the map count the kernel loop's steps differently.
     pub(crate) fn new(
-        program: &'p LoopProgram,
+        program: &'p LoopEntry,
         written: &'r LoopWrittenAt,
         replay: &'r profile::ReplayStructure,
         segments: usize,
@@ -2231,7 +2245,7 @@ macro_rules! step_roles {
 /// deterministic and pinned by tests.
 ///
 /// The one declaration the three consumers of a role read:
-/// - the enumeration ([`LoopProgram::step_args`], [`LoopProgram::step_radii`])
+/// - the enumeration ([`LoopProgram::step_args`], [`LoopEntry::step_radii`])
 ///   reads the roles in order;
 /// - the addressing (`ProfilePayload::rows`, and the recorded
 ///   program's notation) finds the row whose `(step, role)` is asked
@@ -2288,13 +2302,6 @@ macro_rules! loop_roles {
                 $out.push(((0, A::Height), height));
                 None
             }
-            // A block's rows are its index's, then its body's at its
-            // body's addresses.
-            LoopProgram::Each { index, body } => {
-                $out.push(((0, A::Index), index));
-                $out.extend(body.$_reader());
-                None
-            }
         };
         if let Some(([x, y], radius, phase)) = carrier {
             $out.push(((0, A::CenterX), x));
@@ -2302,6 +2309,21 @@ macro_rules! loop_roles {
             $out.push(((0, A::Radius), radius));
             if let Some(phase) = phase {
                 $out.push(((0, A::Phase), phase));
+            }
+        }
+    }};
+}
+
+/// **The role table of a profile's entry** ([`LoopEntry`]): a drawn
+/// loop's is its program's ([`loop_roles`]); a block's is its index's
+/// row, then its body's at its body's addresses.
+macro_rules! entry_roles {
+    ($entry:expr, $reader:ident, $out:expr) => {{
+        match $entry {
+            LoopEntry::Drawn(drawn) => $out.extend(drawn.$reader()),
+            LoopEntry::Each { index, body } => {
+                $out.push(((0, StepArg::Index), index));
+                $out.extend(body.$reader());
             }
         }
     }};
@@ -2368,11 +2390,11 @@ fn radius_arg_of(role: profile::RadiusRole) -> StepArg {
     }
 }
 
-impl LoopProgram {
+impl LoopEntry {
     /// **This loop re-authored**: every argument a formula reading its
     /// variable, at the dimension its role reads it at.
     #[must_use]
-    pub fn authored(&self) -> LoopProgram<crate::Formula> {
+    pub fn authored(&self) -> LoopEntry<crate::Formula> {
         self.authored_with(&mut crate::Formula::var)
     }
 
@@ -2380,7 +2402,7 @@ impl LoopProgram {
     pub(crate) fn authored_with(
         &self,
         reader: &mut dyn FnMut(VarId, Dimension) -> crate::Formula,
-    ) -> LoopProgram<crate::Formula> {
+    ) -> LoopEntry<crate::Formula> {
         let dims: std::collections::BTreeMap<VarId, Dimension> = self
             .rows()
             .into_iter()
@@ -2399,32 +2421,11 @@ impl LoopProgram {
 impl<S> LoopProgram<S> {
     row_readers!(pub(crate) loop_roles -> (u32, StepArg), S);
 
-    /// **This loop as a block** ([`LoopProgram::Each`]): the index it
-    /// repeats over and the loop it repeats; `None` for any other loop.
-    /// The one reading of which loops are blocks: the map
-    /// ([`WrittenAt::block`]), the reach hook
-    /// ([`ProfilePayload::blocks`]), the partition and the nesting
-    /// refusal each ask it.
-    #[must_use]
-    pub fn block(&self) -> Option<(&S, &LoopProgram<S>)> {
-        match self {
-            LoopProgram::Each { index, body } => Some((index, body)),
-            LoopProgram::Chain(_)
-            | LoopProgram::Circle { .. }
-            | LoopProgram::CircleSplit { .. }
-            | LoopProgram::Ellipse { .. }
-            | LoopProgram::Rectangle { .. } => None,
-        }
-    }
-
-    /// **Whether this loop is written as one circle**, a block's as the
-    /// loop it repeats: a `circle_split` in two draws the same two arcs,
-    /// and they are its author's.
-    #[must_use]
-    pub fn draws_a_circle(&self) -> bool {
+    /// **Whether this loop is written as one circle**: a `circle_split`
+    /// in two draws the same two arcs, and they are its author's.
+    fn draws_a_circle(&self) -> bool {
         match self {
             LoopProgram::Circle { .. } => true,
-            LoopProgram::Each { body, .. } => body.draws_a_circle(),
             LoopProgram::Chain(_)
             | LoopProgram::CircleSplit { .. }
             | LoopProgram::Ellipse { .. }
@@ -2446,7 +2447,6 @@ impl<S> LoopProgram<S> {
             | LoopProgram::CircleSplit { .. }
             | LoopProgram::Ellipse { .. }
             | LoopProgram::Rectangle { .. } => 1,
-            LoopProgram::Each { body, .. } => body.authored_steps(),
         }
     }
 
@@ -2475,8 +2475,7 @@ impl<S> LoopProgram<S> {
     /// lowering needs to lower. Whether it answers is also the one test
     /// of whether a loop's pieces are arcs of one carrier, which the
     /// coincidence door reads to name a swept wall's pieces as one.
-    #[must_use]
-    pub fn carrier_radius(&self) -> Option<&S> {
+    fn carrier_radius(&self) -> Option<&S> {
         match self {
             LoopProgram::Circle { radius, .. } | LoopProgram::CircleSplit { radius, .. } => {
                 Some(radius)
@@ -2484,7 +2483,6 @@ impl<S> LoopProgram<S> {
             LoopProgram::Chain(_) | LoopProgram::Ellipse { .. } | LoopProgram::Rectangle { .. } => {
                 None
             }
-            LoopProgram::Each { body, .. } => body.carrier_radius(),
         }
     }
 
@@ -2537,6 +2535,59 @@ impl<S> LoopProgram<S> {
             .into_iter()
             .map(|(address, _)| address)
             .collect()
+    }
+}
+
+impl<S> LoopEntry<S> {
+    row_readers!(pub(crate) entry_roles -> (u32, StepArg), S);
+
+    /// **This entry as a block** ([`LoopEntry::Each`]): the index it
+    /// repeats over and the loop it repeats; `None` for any other. For a
+    /// reader that wants the index: one that does something else for each
+    /// kind of entry matches on the entry.
+    #[must_use]
+    pub fn block(&self) -> Option<(&S, &LoopProgram<S>)> {
+        match self {
+            Self::Drawn(_) => None,
+            Self::Each { index, body } => Some((index, body)),
+        }
+    }
+
+    /// **Whether the entry's loop is written as one circle**.
+    #[must_use]
+    pub fn draws_a_circle(&self) -> bool {
+        match self {
+            Self::Drawn(drawn) => drawn.draws_a_circle(),
+            Self::Each { body, .. } => body.draws_a_circle(),
+        }
+    }
+
+    /// **How many steps the entry writes** ([`LoopProgram::authored_steps`]).
+    #[must_use]
+    pub fn authored_steps(&self) -> usize {
+        match self {
+            Self::Drawn(drawn) => drawn.authored_steps(),
+            Self::Each { body, .. } => body.authored_steps(),
+        }
+    }
+
+    /// **The one radius the whole loop is drawn at**, for a loop whose
+    /// pieces are arcs of one circle.
+    #[must_use]
+    pub fn carrier_radius(&self) -> Option<&S> {
+        match self {
+            Self::Drawn(drawn) => drawn.carrier_radius(),
+            Self::Each { body, .. } => body.carrier_radius(),
+        }
+    }
+
+    /// **Every radius the entry authors** ([`LoopProgram::step_radii`]).
+    #[must_use]
+    pub fn step_radii(&self) -> Vec<(u32, &S)> {
+        match self {
+            Self::Drawn(drawn) => drawn.step_radii(),
+            Self::Each { body, .. } => body.step_radii(),
+        }
     }
 }
 
@@ -2771,7 +2822,7 @@ pub enum ProgramResolveFault {
     },
     /// A step reading a trace refused ([`crate::trace`]).
     Trace(crate::trace::TraceRefusal),
-    /// A block ([`LoopProgram::Each`]) resolved with no document, which
+    /// A block ([`LoopEntry::Each`]) resolved with no document, which
     /// alone lists its members ([`resolve_loops`],
     /// [`ProfileProgram::resolve`]): a program's pieces at values are an
     /// evaluation's to read.
@@ -2791,7 +2842,7 @@ pub enum ProgramResolveFault {
     },
 }
 
-/// **Where a block's members come from** ([`LoopProgram::Each`]): each
+/// **Where a block's members come from** ([`LoopEntry::Each`]): each
 /// value of an index, in order, with `env` at it — the index bound to
 /// the value and every definition reaching it bound again
 /// ([`crate::Doc::member_envs`]'s environments, over `env`).
@@ -2911,8 +2962,7 @@ impl LoopProgram {
 
     /// **Whether a step of this loop reads a trace**
     /// ([`ProfileProgram::reads_a_trace`]).
-    #[must_use]
-    pub fn reads_a_trace(&self) -> bool {
+    fn reads_a_trace(&self) -> bool {
         self.any_step(crate::trace::step_reads_a_trace)
     }
 
@@ -2927,9 +2977,8 @@ impl LoopProgram {
         self.chain_steps().iter().any(is)
     }
 
-    /// **Whether this loop is written a step at a time**: a chain, or a
-    /// block repeating one. A complete-loop form is one step, written
-    /// whole.
+    /// **Whether this loop is written a step at a time**: a chain. A
+    /// complete-loop form is one step, written whole.
     fn writes_a_chain(&self) -> bool {
         match self {
             LoopProgram::Chain(_) => true,
@@ -2937,12 +2986,11 @@ impl LoopProgram {
             | LoopProgram::CircleSplit { .. }
             | LoopProgram::Ellipse { .. }
             | LoopProgram::Rectangle { .. } => false,
-            LoopProgram::Each { body, .. } => body.writes_a_chain(),
         }
     }
 
-    /// **The steps of the chain this loop writes**: a chain's own, a
-    /// block's body's; none for a complete-loop form.
+    /// **The steps of the chain this loop writes**; none for a
+    /// complete-loop form.
     fn chain_steps(&self) -> &[ProgramStep] {
         match self {
             LoopProgram::Chain(steps) => steps,
@@ -2950,15 +2998,13 @@ impl LoopProgram {
             | LoopProgram::CircleSplit { .. }
             | LoopProgram::Ellipse { .. }
             | LoopProgram::Rectangle { .. } => &[],
-            LoopProgram::Each { body, .. } => body.chain_steps(),
         }
     }
 
     /// **This loop as far as it resolves at `env`** ([`LoopShort`]): a
     /// whole loop's centre, or a chain's steps before the first that does
     /// not resolve or that is found from the pen, and its start
-    /// ([`profile::path::prefix::loop_anchor`]). Nothing for a block,
-    /// which lists no members here.
+    /// ([`profile::path::prefix::loop_anchor`]).
     pub(crate) fn resolved_short(&self, env: &VarEnv<f64>, loop_: u32) -> LoopShort {
         let centre = |centre: &[VarId; 2]| res_point(centre, &leaf(self.rows(), env, loop_)).ok();
         match self {
@@ -2980,10 +3026,6 @@ impl LoopProgram {
                 let anchor = profile::path::prefix::loop_anchor(&steps);
                 LoopShort { steps, anchor }
             }
-            LoopProgram::Each { .. } => LoopShort {
-                steps: Vec::new(),
-                anchor: None,
-            },
         }
     }
 
@@ -3081,13 +3123,57 @@ impl LoopProgram {
                     height: res(height)?,
                 }])
             }
-            // A block draws one loop per member, which a loop resolved
-            // alone has no document to list ([`resolve_loops_with`]
-            // lists them).
-            LoopProgram::Each { index, .. } => Err(ProgramResolveFault::Unlisted {
-                loop_,
-                index: *index,
-            }),
+        }
+    }
+}
+
+impl LoopEntry {
+    /// **Whether a step of this entry reads a trace**
+    /// ([`ProfileProgram::reads_a_trace`]).
+    #[must_use]
+    pub fn reads_a_trace(&self) -> bool {
+        match self {
+            Self::Drawn(drawn) => drawn.reads_a_trace(),
+            Self::Each { body, .. } => body.reads_a_trace(),
+        }
+    }
+
+    /// **Whether a step of this entry lowers against the pen**
+    /// ([`ProfileProgram::runs_from_the_pen`]).
+    #[must_use]
+    pub fn runs_from_the_pen(&self) -> bool {
+        match self {
+            Self::Drawn(drawn) => drawn.runs_from_the_pen(),
+            Self::Each { body, .. } => body.runs_from_the_pen(),
+        }
+    }
+
+    /// [`LoopProgram::writes_a_chain`] of the entry's loop.
+    fn writes_a_chain(&self) -> bool {
+        match self {
+            Self::Drawn(drawn) => drawn.writes_a_chain(),
+            Self::Each { body, .. } => body.writes_a_chain(),
+        }
+    }
+
+    /// [`LoopProgram::chain_steps`] of the entry's loop.
+    fn chain_steps(&self) -> &[ProgramStep] {
+        match self {
+            Self::Drawn(drawn) => drawn.chain_steps(),
+            Self::Each { body, .. } => body.chain_steps(),
+        }
+    }
+
+    /// **This entry as far as it resolves at `env`**: a drawn loop's
+    /// [`LoopProgram::resolved_short`]; nothing for a block, which lists
+    /// no members here.
+    fn resolved_short(&self, env: &VarEnv<f64>, loop_: u32) -> LoopShort {
+        match self {
+            Self::Drawn(drawn) => drawn.resolved_short(env, loop_),
+            Self::Each { .. } => LoopShort {
+                steps: Vec::new(),
+                anchor: None,
+            },
         }
     }
 }
@@ -3096,7 +3182,7 @@ impl LoopProgram {
 // ProfileProgram: resolution, equality, the payload impl
 // ------------------------------------------------------------------
 
-/// **Resolves a list of loop programs**, the evaluation pipeline's
+/// **Resolves a list of loops**, the evaluation pipeline's
 /// first stage (then `profile::replay` per loop, then embed +
 /// validate).
 ///
@@ -3108,11 +3194,12 @@ impl LoopProgram {
 ///
 /// # Errors
 ///
-/// [`LoopProgram::resolve`]'s.
+/// [`LoopProgram::resolve`]'s, and [`ProgramResolveFault::Unlisted`]
+/// for a block.
 pub fn resolve_loops<
     T: profile::ArcCarrierScalar + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing,
 >(
-    loops: &[LoopProgram],
+    loops: &[LoopEntry],
     env: &VarEnv<T>,
 ) -> Result<ResolvedProgram<T>, ProgramResolveFault> {
     resolve_loops_with(loops, env, None, None)
@@ -3121,14 +3208,14 @@ pub fn resolve_loops<
 /// [`resolve_loops`], its trace steps reading `traces` and its blocks'
 /// members listed by `members` (`None` refuses a block,
 /// [`ProgramResolveFault::Unlisted`]): each written loop drawn once, and a
-/// block ([`LoopProgram::Each`]) once per member, its body at the
+/// block ([`LoopEntry::Each`]) once per member, its body at the
 /// member's environment, in drawing order. The kernel loops follow the
 /// written ones, each block's copies where the block is written; a
 /// block whose count is zero draws none.
 fn resolve_loops_with<
     T: profile::ArcCarrierScalar + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing,
 >(
-    loops: &[LoopProgram],
+    loops: &[LoopEntry],
     env: &VarEnv<T>,
     traces: Option<&crate::trace::Traces<'_, T>>,
     members: Option<&dyn BlockMembers<T>>,
@@ -3143,12 +3230,15 @@ fn resolve_loops_with<
     };
     for (li, lp) in loops.iter().enumerate() {
         let loop_ = program_index(li);
-        let LoopProgram::Each { index, body } = lp else {
-            let kernel_loop = resolved.loops.len();
-            let (steps, written) = lp.resolve_with(env, loop_, kernel_loop, traces)?;
-            resolved.loops.push(steps);
-            resolved.written.loops.push(written);
-            continue;
+        let (index, body) = match lp {
+            LoopEntry::Drawn(drawn) => {
+                let kernel_loop = resolved.loops.len();
+                let (steps, written) = drawn.resolve_with(env, loop_, kernel_loop, traces)?;
+                resolved.loops.push(steps);
+                resolved.written.loops.push(written);
+                continue;
+            }
+            LoopEntry::Each { index, body } => (index, body),
         };
         let Some(members) = members else {
             return Err(ProgramResolveFault::Unlisted {
@@ -3178,7 +3268,7 @@ fn resolve_loops_with<
 pub(crate) type LoopResolved = Result<Vec<Step<f64>>, LoopShort>;
 
 /// **A written loop as far as it resolves**
-/// ([`LoopProgram::resolved_short`]).
+/// ([`LoopEntry::resolved_short`]).
 pub(crate) struct LoopShort {
     /// A chain's steps before the one that stops it.
     pub steps: Vec<Step<f64>>,
@@ -3188,7 +3278,7 @@ pub(crate) struct LoopShort {
 
 /// Per written loop, the index it repeats over where it is a block;
 /// empty where none is ([`WrittenAt::block`]).
-fn written_blocks(loops: &[LoopProgram]) -> Vec<Option<VarId>> {
+fn written_blocks(loops: &[LoopEntry]) -> Vec<Option<VarId>> {
     let blocks: Vec<Option<VarId>> = loops
         .iter()
         .map(|lp| lp.block().map(|(&index, _)| index))
@@ -3201,7 +3291,7 @@ fn written_blocks(loops: &[LoopProgram]) -> Vec<Option<VarId>> {
 }
 
 /// Per written loop, how many steps it has.
-fn written_counts(loops: &[LoopProgram]) -> Vec<u32> {
+fn written_counts(loops: &[LoopEntry]) -> Vec<u32> {
     loops
         .iter()
         .map(|lp| program_index(lp.authored_steps()))
@@ -3226,7 +3316,7 @@ pub enum WrittenLoopFault {
     /// A step reads a trace, which loops resolved with no document
     /// have none of.
     Trace(crate::trace::TraceRefusal),
-    /// A block ([`LoopProgram::Each`]), whose members only a document
+    /// A block ([`LoopEntry::Each`]), whose members only a document
     /// lists: loops resolved with none have no index to count.
     Block {
         /// The written loop the block is.
@@ -3247,7 +3337,7 @@ pub enum WrittenLoopFault {
 /// [`WrittenLoopFault`]: a formula the scratch document refuses, or an
 /// argument that does not resolve.
 pub fn resolve_written_loops(
-    loops: &[LoopProgram<crate::Formula>],
+    loops: &[LoopEntry<crate::Formula>],
     tol: geom_core::Tol,
 ) -> Result<Vec<Vec<Step<f64>>>, WrittenLoopFault> {
     let mut scratch: crate::ProfileDoc =
@@ -3325,7 +3415,7 @@ impl ProfileProgram {
     /// [`Self::resolve_with`] resolves it, in order: each kernel loop of
     /// a loop that resolves, and for a loop that does not one `Err` in
     /// their place, holding it as far as it resolves
-    /// ([`LoopProgram::resolved_short`]). What a profile refused at resolve
+    /// ([`LoopEntry::resolved_short`]). What a profile refused at resolve
     /// still writes (`crate::eval::WrittenLoops`): the loops that read no
     /// failing expression, and the steps before it of the one that does.
     pub(crate) fn resolve_each_loop_with(
@@ -3339,7 +3429,7 @@ impl ProfileProgram {
             let loop_ = program_index(li);
             let kernel_loop = out.len();
             let drawn = match lp {
-                LoopProgram::Each { index, body } => {
+                LoopEntry::Each { index, body } => {
                     members.members(*index, env).ok().and_then(|listed| {
                         (listed.iter().enumerate())
                             .map(|(k, (_, at))| {
@@ -3350,8 +3440,10 @@ impl ProfileProgram {
                             .collect::<Option<Vec<_>>>()
                     })
                 }
-                _ => (lp.resolve_with(env, loop_, kernel_loop, traces).ok())
-                    .map(|(steps, _)| vec![steps]),
+                LoopEntry::Drawn(drawn) => {
+                    (drawn.resolve_with(env, loop_, kernel_loop, traces).ok())
+                        .map(|(steps, _)| vec![steps])
+                }
             };
             match drawn {
                 Some(steps) => out.extend(steps.into_iter().map(Ok)),
@@ -3366,7 +3458,7 @@ impl ProfileProgram {
     /// pass reads them off the nominal document's.
     #[must_use]
     pub fn reads_a_trace(&self) -> bool {
-        self.loops.iter().any(LoopProgram::reads_a_trace)
+        self.loops.iter().any(LoopEntry::reads_a_trace)
     }
 
     /// **Whether a step of this program lowers against the pen**
@@ -3377,7 +3469,7 @@ impl ProfileProgram {
     /// ([`ProfileProgram::trace_fault`]).
     #[must_use]
     pub fn runs_from_the_pen(&self) -> bool {
-        self.loops.iter().any(LoopProgram::runs_from_the_pen)
+        self.loops.iter().any(LoopEntry::runs_from_the_pen)
     }
 
     /// **Which profile edges one authored step became** (DM8): the
@@ -3466,12 +3558,12 @@ impl ProfileProgram {
         Ok(edges)
     }
 
-    /// Written loop `loop_`'s program.
+    /// Written loop `loop_`.
     ///
     /// # Errors
     ///
     /// [`StepSegmentsError::NoSuchLoop`].
-    fn written_loop(&self, loop_: u32) -> Result<&LoopProgram, StepSegmentsError> {
+    fn written_loop(&self, loop_: u32) -> Result<&LoopEntry, StepSegmentsError> {
         self.loops
             .get(loop_ as usize)
             .ok_or(StepSegmentsError::NoSuchLoop {
@@ -3716,7 +3808,7 @@ impl ProfileProgram {
     /// was written ([`WrittenAt`]).
     ///
     /// Without values a block's members are unknown, so each block
-    /// ([`LoopProgram::Each`]) is drawn ONCE, as a representative
+    /// ([`LoopEntry::Each`]) is drawn ONCE, as a representative
     /// kernel loop with an empty member, read as "any member": every
     /// member draws the body's same step shapes. This is not the
     /// lowering [`ProfileProgram::resolve_with`] makes, which draws one
@@ -3739,17 +3831,17 @@ impl ProfileProgram {
     }
 
     /// **What of this program no edit can be on the way to**
-    /// ([`ProfilePayload::door_fault`]): a block inside a block; a
+    /// ([`ProfilePayload::door_fault`]): a
     /// complete-loop form whose one step refuses at every value, which
     /// is a split circle's written count; and a step that reads a trace
     /// this profile does not hold ([`ProfileProgram::trace_fault`]).
     ///
     /// # Errors
     ///
-    /// [`ProgramRefusal::NestedBlock`], [`ProgramRefusal::Order`] or
-    /// [`ProgramRefusal::Trace`], in that order.
+    /// [`ProgramRefusal::Order`] or [`ProgramRefusal::Trace`], in that
+    /// order.
     pub fn door_fault(&self) -> Result<(), ProgramRefusal> {
-        let written = self.shape()?.into_iter().zip(&self.loops);
+        let written = self.shape().into_iter().zip(&self.loops);
         for (drawn, lp) in written {
             if let (Some(refusal), false) = (drawn.stopped, lp.writes_a_chain()) {
                 return Err(refusal);
@@ -3801,10 +3893,10 @@ impl ProfileProgram {
         Ok(())
     }
 
-    /// **The pieces each loop's structure can draw**, per kernel loop
-    /// ([`ProfileProgram::walk`]) in drawing order, each spelled with
-    /// the id its written step was minted (`names/README.md`, "N1, the
-    /// profile pieces"). A block's loop is its one representative
+    /// **The partition this program's structure draws at generic
+    /// values** ([`ProfilePartition`]), each piece spelled with the id
+    /// its written step was minted (`names/README.md`, "N1, the profile
+    /// pieces"). A block's loop is its one representative
     /// ([`ProfileProgram::walk`]), its pieces spelled with no member,
     /// standing for that piece at every member. A piece absent here,
     /// read so, is absent at every value; one present may still go
@@ -3814,23 +3906,7 @@ impl ProfileProgram {
     ///
     /// # Errors
     ///
-    /// [`ProgramRefusal::Unminted`], [`ProgramRefusal::StepIds`] and
-    /// [`ProgramRefusal::NestedBlock`].
-    pub fn structure(&self) -> Result<Vec<Vec<crate::ProfileEdgeRef>>, ProgramRefusal> {
-        Ok(self
-            .drawn()?
-            .into_iter()
-            .map(|drawn| drawn.into_iter().map(|d| d.piece).collect())
-            .collect())
-    }
-
-    /// **The partition this program's structure draws at generic
-    /// values** ([`ProfilePartition`]), its pieces spelled as
-    /// [`ProfileProgram::structure`] spells them.
-    ///
-    /// # Errors
-    ///
-    /// [`ProfileProgram::structure`]'s.
+    /// [`ProgramRefusal::Unminted`] and [`ProgramRefusal::StepIds`].
     pub fn partition(&self) -> Result<ProfilePartition, ProgramRefusal> {
         let mut partition = ProfilePartition::default();
         for drawn in self.drawn()? {
@@ -3855,7 +3931,7 @@ impl ProfileProgram {
         }
         self.check_id_shape().map_err(ProgramRefusal::StepIds)?;
         Ok(self
-            .shape()?
+            .shape()
             .into_iter()
             .map(|LoopShape { shape, at, .. }| {
                 let ids = &self.ids[at.loop_ as usize];
@@ -3876,25 +3952,16 @@ impl ProfileProgram {
 
     /// Every kernel loop's shape ([`ProfileProgram::loop_shape`]), in
     /// drawing order ([`ProfileProgram::walk`]).
-    fn shape(&self) -> Result<Vec<LoopShape>, ProgramRefusal> {
-        if let Some(li) = self
-            .loops
-            .iter()
-            .position(|lp| lp.block().is_some_and(|(_, body)| body.block().is_some()))
-        {
-            return Err(ProgramRefusal::NestedBlock {
-                loop_: program_index(li),
-            });
-        }
+    fn shape(&self) -> Vec<LoopShape> {
         let (shapes, written) = self.walk();
-        Ok(shapes
+        shapes
             .iter()
             .zip(written.loops)
             .map(|(shapes, at)| {
                 let (shape, stopped) = Self::loop_shape(shapes, &at);
                 LoopShape { shape, at, stopped }
             })
-            .collect())
+            .collect()
     }
 
     /// Resolve under `env`, replay every loop and validate the assembled
@@ -4112,7 +4179,7 @@ where
     fn eq(&self, other: &Self) -> bool {
         // A field added to `ProfileProgram` is an E0027 at the two
         // patterns below. The vocabulary underneath is held the same
-        // way and by the compiler alone: `loop_bit_eq` and the three
+        // way and by the compiler alone: `entry_bit_eq` and the four
         // functions below it match every variant by name and bind
         // every field of each, so a new loop shape is an E0004 and a
         // new field on an existing one an E0027, at each of them.
@@ -4128,11 +4195,33 @@ where
             && loops
                 .iter()
                 .zip(other_loops)
-                .all(|(a, b)| loop_bit_eq(a, b))
+                .all(|(a, b)| entry_bit_eq(a, b))
     }
 }
 
 /// Structural equality with Exprs compared by bits.
+fn entry_bit_eq<L: crate::expr::LeafSet>(
+    a: &LoopEntry<crate::expr::ExprTree<L>>,
+    b: &LoopEntry<crate::expr::ExprTree<L>>,
+) -> bool {
+    match (a, b) {
+        (LoopEntry::Drawn(a), LoopEntry::Drawn(b)) => loop_bit_eq(a, b),
+        (
+            LoopEntry::Each {
+                index: ka,
+                body: ba,
+            },
+            LoopEntry::Each {
+                index: kb,
+                body: bb,
+            },
+        ) => ka.bit_eq(kb) && loop_bit_eq(ba, bb),
+        // Spelled by first element, as `loop_bit_eq`'s last arm is.
+        (LoopEntry::Drawn(_) | LoopEntry::Each { .. }, _) => false,
+    }
+}
+
+/// [`entry_bit_eq`] of a loop of the vocabulary.
 fn loop_bit_eq<L: crate::expr::LeafSet>(
     a: &LoopProgram<crate::expr::ExprTree<L>>,
     b: &LoopProgram<crate::expr::ExprTree<L>>,
@@ -4191,16 +4280,6 @@ fn loop_bit_eq<L: crate::expr::LeafSet>(
                 height: hb,
             },
         ) => pair_bit_eq(ca, cb) && wa.bit_eq(wb) && ha.bit_eq(hb),
-        (
-            LoopProgram::Each {
-                index: ka,
-                body: ba,
-            },
-            LoopProgram::Each {
-                index: kb,
-                body: bb,
-            },
-        ) => ka.bit_eq(kb) && loop_bit_eq(ba, bb),
         // Different variants are unequal — spelled over the whole
         // vocabulary by first element rather than swept up by a
         // catch-all. That is what makes the answer for a variant added
@@ -4214,8 +4293,7 @@ fn loop_bit_eq<L: crate::expr::LeafSet>(
             | LoopProgram::Circle { .. }
             | LoopProgram::CircleSplit { .. }
             | LoopProgram::Ellipse { .. }
-            | LoopProgram::Rectangle { .. }
-            | LoopProgram::Each { .. },
+            | LoopProgram::Rectangle { .. },
             _,
         ) => false,
     }
@@ -4417,7 +4495,7 @@ fn step_bit_eq<L: crate::expr::LeafSet>(
 }
 
 /// **The slot table of a profile program**: each loop's role table
-/// ([`loop_roles`]), read through the same borrow and keyed by the
+/// ([`entry_roles`]), read through the same borrow and keyed by the
 /// loop's index, in program order.
 macro_rules! program_rows {
     ($program:expr, $rows:ident, $out:expr) => {{
@@ -4488,9 +4566,16 @@ impl ProfilePayload for ProfileProgram {
     fn path_fault(&self) -> Result<(), ProgramRefusal> {
         let fault = match self.loops.as_slice() {
             _ if self.on.is_some() => PathFault::DrawnOn,
-            [LoopProgram::Chain(_)] => return Ok(()),
-            [LoopProgram::Each { .. }] => PathFault::Block,
-            [_] => PathFault::CompleteLoop,
+            [entry] => match entry {
+                LoopEntry::Drawn(LoopProgram::Chain(_)) => return Ok(()),
+                LoopEntry::Drawn(
+                    LoopProgram::Circle { .. }
+                    | LoopProgram::CircleSplit { .. }
+                    | LoopProgram::Ellipse { .. }
+                    | LoopProgram::Rectangle { .. },
+                ) => PathFault::CompleteLoop,
+                LoopEntry::Each { .. } => PathFault::Block,
+            },
             loops => PathFault::LoopCount { loops: loops.len() },
         };
         Err(ProgramRefusal::NotAPath(fault))
@@ -4498,13 +4583,13 @@ impl ProfilePayload for ProfileProgram {
     fn partition(&self) -> Result<ProfilePartition, ProgramRefusal> {
         ProfileProgram::partition(self)
     }
-    fn loops(&self) -> Option<&[LoopProgram]> {
+    fn loops(&self) -> Option<&[LoopEntry]> {
         Some(&self.loops)
     }
     fn step_ids(&self) -> Option<&[Vec<StepId>]> {
         Some(&self.ids)
     }
-    fn with_program(&self, loops: Vec<LoopProgram>, ids: Vec<Vec<StepId>>) -> Option<Self> {
+    fn with_program(&self, loops: Vec<LoopEntry>, ids: Vec<Vec<StepId>>) -> Option<Self> {
         Some(Self {
             loops,
             ids,
@@ -4723,9 +4808,25 @@ impl<S> LoopProgram<S> {
                 width: f(width)?,
                 height: f(height)?,
             },
-            LoopProgram::Each { index, body } => LoopProgram::Each {
+        })
+    }
+}
+
+impl<S> LoopEntry<S> {
+    /// **This entry in another slot form**, a block's index first.
+    ///
+    /// # Errors
+    ///
+    /// `f`'s first.
+    pub fn try_map_slots<S2, E>(
+        &self,
+        f: &mut impl FnMut(&S) -> Result<S2, E>,
+    ) -> Result<LoopEntry<S2>, E> {
+        Ok(match self {
+            LoopEntry::Drawn(drawn) => LoopEntry::Drawn(drawn.try_map_slots(f)?),
+            LoopEntry::Each { index, body } => LoopEntry::Each {
                 index: f(index)?,
-                body: Box::new(body.try_map_slots(f)?),
+                body: body.try_map_slots(f)?,
             },
         })
     }
@@ -5625,7 +5726,7 @@ mod partition_tests {
         let mut doc = crate::ProfileDoc::empty_derived("partition", geom_core::Tol::witness());
         let rectangle = super::LoopProgram::rectangle(0.0, 0.0, 2.0, 1.0).expect("a rectangle");
         let mut program = ProfileProgram {
-            loops: vec![crate::test_support::stored_loop(&mut doc, &rectangle)],
+            loops: vec![crate::test_support::stored_loop(&mut doc, &rectangle).into()],
             ids: Vec::new(),
             on: None,
         };
