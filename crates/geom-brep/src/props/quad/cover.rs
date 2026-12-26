@@ -133,7 +133,9 @@ fn repeated_u(
     };
     let own = runs(net.knot_values_u()).ok_or(refuse(DEFECT))?;
     // Equal ends show no one weight, and need not: the row that is kept
-    // encloses the end weights of the lap on each side of it.
+    // encloses the end weights of the lap on each side of it. The seam's
+    // knot is held at the degree, so no span crosses it: a span reads the
+    // kept row and rows of its own lap, and encloses its own lap's member.
     let same = |a: Interval, b: Interval| a.ends().is_some() && a.ends() == b.ends();
     let (ku, control, weights) = repeat_rows(
         (net.knot_values_u().degree(), &own, nv),

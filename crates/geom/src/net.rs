@@ -190,8 +190,7 @@ pub(crate) fn certified_weights<T: CertifiedBounds>(weights: &[T]) -> Vec<Interv
 
 /// The weights' value channel: each weight's one `f64`
 /// ([`SpanLocate::point_value`]), what every structure decision on the
-/// weights reads (C6's interim: the knot algebra's plans, the
-/// certificates). A poison weight reads as NaN, so the positivity check
+/// weights reads (C6's interim: the knot algebra's plans). A poison weight reads as NaN, so the positivity check
 /// beside this refuses it as it refuses a NaN `f64` weight
 /// ([`SplineError::NonPositiveWeight`]).
 ///

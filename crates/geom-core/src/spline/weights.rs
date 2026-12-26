@@ -12,8 +12,10 @@
 //! Where every weight is a point, the `f64` vector read off them is
 //! beside them ([`Weights::as_points`]). A carrier's door
 //! admits only point weights for now
-//! ([`SplineError::CarrierWeightNotAPoint`]): its knot algebra and
-//! certificates read that vector.
+//! ([`SplineError::CarrierWeightNotAPoint`]). The knot algebra's plans at a
+//! projective scalar are made on that vector; the certificates and the
+//! readers take an enclosure as it is held
+//! (`scripts/gates/wide-weight-readers.counts`).
 //!
 //! **Every door that mints weights certifies them or keeps a
 //! certification**: [`Weights::new`] and [`Weights::points`]
