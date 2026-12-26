@@ -4872,37 +4872,46 @@ fn column_is_known<T: Decide>(
         })
 }
 
-/// **The meetings of an edge with the `known` columns of `wall`**, at their
-/// places on its chart: the edge lies on a surface that meets the wall in
+/// **The first event that `event` makes of an edge's meetings with the
+/// `known` columns of `wall`**, handed to it one at a time at their places on
+/// its chart: the edge lies on a surface that meets the wall in
 /// those columns, so it meets the wall nowhere else but on its rows. Only the
 /// parts of a column that the edge comes to are read
-/// ([`geom_brep::screw_stand::column_stretches`]). `None` where the curves
-/// are not read against each other, or the edge runs along a column.
+/// ([`geom_brep::screw_stand::column_stretches`]), and none past the event:
+/// the sweep reads the edge's fragments again.
 ///
 /// # Errors
 ///
-/// A meeting in band ([`super::carrier_cross::boundary_refusal`]).
+/// A meeting in band ([`super::carrier_cross::boundary_refusal`]), and
+/// [`BooleanError::CurvedBooleanUnsupported`] where the curves are not read
+/// against each other, or the edge runs along a column. `event`'s.
 fn column_meetings<T: geom::StoresFoot>(
     swept: &geom_brep::curve_pair::Span<'_, T>,
     (wall, chart): (&geom::Surface<T>, &geom::NurbsSurface<T>),
     known: &KnownColumns<T>,
     located: (Operand, FaceKey, EdgeKey),
     band: Band,
-) -> Result<Option<Vec<OnChart<T>>>, BooleanError> {
+    event: &mut dyn FnMut(OnChart<T>) -> Result<Option<CurvedEvent<T>>, BooleanError>,
+) -> Result<Option<CurvedEvent<T>>, BooleanError> {
     use geom_brep::curve_face::BoundaryRefusal;
     use geom_brep::curve_pair::{Hit, Span, SpanEnd, meet};
-    let mut found = Vec::new();
+    let kind = wall.kind();
+    let unread = || BooleanError::CurvedBooleanUnsupported {
+        operand: located.0.other(),
+        face: located.1,
+        kind,
+    };
     let edge = (swept.carrier(), swept.params());
     for &u in &known.at {
         let Ok(column) = geom_brep::nurbs_iso::interior_iso_u(chart, u) else {
-            return Ok(None);
+            return Err(unread());
         };
         let parts = geom_brep::screw_stand::column_stretches(wall, u, edge, known.heights, band);
         let whole = column.knot_values().domain();
         for over in parts.unwrap_or(vec![whole]) {
             // The part alone, so that no more of the column is bounded.
             let Some(part) = part_of(&column, over) else {
-                return Ok(None);
+                return Err(unread());
             };
             let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(part));
             let met = match meet(swept, &Span::new(&carrier, over), band) {
@@ -4910,11 +4919,11 @@ fn column_meetings<T: geom::StoresFoot>(
                 Err(refusal) => {
                     let refused = BoundaryRefusal::of(refusal.fault);
                     super::carrier_cross::boundary_refusal(refused, located, false)?;
-                    return Ok(None);
+                    return Err(unread());
                 }
             };
             if met.shared.is_some() {
-                return Ok(None);
+                return Err(unread());
             }
             for m in met.points {
                 let Hit::On { t, .. } = m.on_a else {
@@ -4926,17 +4935,16 @@ fn column_meetings<T: geom::StoresFoot>(
                     Hit::End(SpanEnd::Stop) => over.1,
                 };
                 let Some(uv) = u.middle().zip(v.middle()) else {
-                    return Ok(None);
+                    return Err(unread());
                 };
-                found.push(OnChart {
-                    t,
-                    point: m.point,
-                    uv,
-                });
+                let point = m.point;
+                if let Some(event) = event(OnChart { t, point, uv })? {
+                    return Ok(Some(event));
+                }
             }
         }
     }
-    Ok(Some(found))
+    Ok(None)
 }
 
 /// `curve` between two of its parameters, as a spline of its own on the same
@@ -5195,16 +5203,7 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
             Err(refusal) => Err(refused(refusal)?),
         }
     };
-    let found = match columns {
-        // The edge's surface meets the wall in these alone.
-        Some(known) => {
-            let swept = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
-            let located = (x_is, face, edge_key);
-            column_meetings(&swept, (&surface, chart), known, located, band)?.ok_or_else(unbuilt)?
-        }
-        None => searched()?,
-    };
-    for m in found {
+    let mut event = |m: OnChart<T>| {
         let esc_y = |e| esc(e, x_is.other(), face);
         // Read at the meeting's own point (`geom-core`'s README, DL5.2):
         // on a boundary cell it is a point of the edge there, and off every
@@ -5214,7 +5213,7 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
         let on_rim =
             crate::contain::curved_boundary_containment(y, face, m.point, band).map_err(esc_y)?;
         if let Some((at, margin)) = on_rim {
-            return Ok(CurvedEvent::Pierce {
+            return Ok(Some(CurvedEvent::Pierce {
                 t: m.t,
                 p: m.point,
                 at: StandsOn::on_boundary(at, margin)?,
@@ -5222,7 +5221,7 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
                 chart: None,
                 on_edge: None,
                 node: None,
-            });
+            }));
         }
         let bands = crate::spline_trim::ChartBands {
             chart: band,
@@ -5231,7 +5230,7 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
         // question-mark: which — spline_interior: which crossing is the event.
         match crate::spline_region::spline_chart_placement(y, face, m.uv, bands).map_err(esc_y)? {
             Some(FaceContainment::In) => {
-                return Ok(CurvedEvent::Pierce {
+                return Ok(Some(CurvedEvent::Pierce {
                     t: m.t,
                     p: m.point,
                     at: StandsOn::In(MintedBy::Crossing),
@@ -5239,7 +5238,7 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
                     chart: Some(m.uv),
                     on_edge: None,
                     node: None,
-                });
+                }));
             }
             Some(FaceContainment::Out) => {}
             Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)) => {
@@ -5248,6 +5247,25 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
                 });
             }
             None => return Err(frontier()),
+        }
+        Ok(None)
+    };
+    match columns {
+        // The edge's surface meets the wall in these alone.
+        Some(known) => {
+            let swept = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
+            let located = (x_is, face, edge_key);
+            let on = (&surface, chart);
+            if let Some(met) = column_meetings(&swept, on, known, located, band, &mut event)? {
+                return Ok(met);
+            }
+        }
+        None => {
+            for m in searched()? {
+                if let Some(met) = event(m)? {
+                    return Ok(met);
+                }
+            }
         }
     }
     let mut recorded = false;
