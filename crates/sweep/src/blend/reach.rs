@@ -242,7 +242,9 @@ fn leads_to_floor<T: Bounds, P>(
     let mut left: Vec<(f64, P)> = left.into_iter().map(keyed).collect();
     // The lowest last, to be opened first.
     left.sort_by(|p, q| q.0.total_cmp(&p.0));
+    let q = geom_core::steplog::q("FLOOR_READS", FLOOR_READS, "");
     for _ in 0..FLOOR_READS {
+        q.add(1);
         let Some((_, piece)) = left.pop() else {
             return false;
         };

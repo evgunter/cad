@@ -481,7 +481,9 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
         #[cfg(test)]
         let mut cut_short = 0usize;
         let least = |acc: Option<T>, x: T| Some(acc.map_or(x, |a| a.min(x)));
+        let asked = geom_core::steplog::q("spline_incidence::CELL_VISITS", CELL_VISITS, core::any::type_name::<T>());
         while let Some(Queued { cell, .. }) = queue.pop() {
+            asked.add(1);
             let gap = self.floor(&cell, moved);
             match decide(SplineChartRead::Hull, Margin::of(gap), band) {
                 Ok(Sign::Positive) => {
@@ -508,6 +510,7 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
                 }
             }
             if visits > CELL_VISITS {
+                asked.end("cap");
                 unsettled = true;
                 break;
             }

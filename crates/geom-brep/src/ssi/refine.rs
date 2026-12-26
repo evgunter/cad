@@ -188,6 +188,7 @@ pub(crate) fn refine_by_certificate<const M: usize, const N: usize, S, C>(
 where
     S: LocalSystem<M, N> + TransversalityData<N>,
 {
+    let _door = geom_core::steplog::d("refine_by_certificate", "");
     let mut states = fit_minimum(sys, states, ctx, band)?;
     let mut earlier: Vec<RefusedRound> = Vec::new();
     let mut before: Option<RefusedResidual> = None;
@@ -357,6 +358,7 @@ pub(crate) fn fit_minimum<const M: usize, const N: usize, S>(
 where
     S: LocalSystem<M, N> + TransversalityData<N>,
 {
+    let _door = geom_core::steplog::d("fit_minimum", "");
     let chord =
         |states: &[[f64; N]], i: usize| (sys.point(&states[i + 1]) - sys.point(&states[i])).norm();
     'round: while states.len() < SSI_FIT_DEGREE + 1 {

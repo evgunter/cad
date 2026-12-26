@@ -1940,6 +1940,7 @@ pub fn replace_face_offset<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
     allowance: WorkAllowance,
 ) -> Result<OffsetOutcome, ReplaceFaceError<T>> {
+    let _door = geom_core::steplog::d("replace_face_offset", "");
     replace_faces_offset(body, &[face], d, tol, allowance)
 }
 

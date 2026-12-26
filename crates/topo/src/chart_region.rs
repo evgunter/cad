@@ -2851,6 +2851,8 @@ fn decomposition_witness<T: Decide + Bounds>(
         };
     }
     let mut spent = 0usize;
+    let q = geom_core::steplog::q("WITNESS_CELL_CAP", WITNESS_CELL_CAP, "");
+    q.at("segments", segments.len());
     let abscissae = event_abscissae(&segments);
     for slab in abscissae.windows(2) {
         let x = geom::mid_param(slab[0], slab[1]);
@@ -2866,12 +2868,14 @@ fn decomposition_witness<T: Decide + Bounds>(
                 continue;
             }
             if spent == WITNESS_CELL_CAP {
+                q.end("cap");
                 return WitnessOutcome::CellCapExceeded {
                     segments: segments.len(),
                     cells: spent,
                 };
             }
             spent += 1;
+            q.add(1);
             if probe(x, y) {
                 return WitnessOutcome::Certified;
             }

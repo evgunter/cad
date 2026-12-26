@@ -274,10 +274,12 @@ fn parts_excess(
     let small = certified_lo((eps * area * at(POLE_SHARE)).max(ball(eps * at(2.0))));
     let (mut read, one, zero) = (0usize, Interval::one(), Interval::zero());
     let (mut tilt, mut rest, mut steepest) = (zero, zero, zero);
+    let q = geom_core::steplog::q("MOST_PARTS", most, "");
     // First in, first read, so that a budget that runs out has read the
     // chart evenly.
     while let Some(part) = open.pop_front() {
         read += 1;
+        q.add(1);
         let cell = parts.read(part);
         let normal = cell.s_u.cross(&cell.s_v);
         let sheet = sine(&normal).map(at);

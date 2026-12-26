@@ -996,6 +996,7 @@ pub(crate) fn seed_r3(
     s2: &Surface<f64>,
     floor: SweepFloor<Box3>,
 ) -> Result<Vec<Point3<f64>>, SsiError> {
+    let _door = geom_core::steplog::d("seed_r3", "");
     let (_, seeds) = sweep_r3(s1, s2, floor, SweepDuty::Seed)?;
     Ok(seeds)
 }
@@ -1019,6 +1020,7 @@ pub(crate) fn account_r3(
     tubes: &[Box3],
     floor: SweepFloor<Box3>,
 ) -> Result<Exhaustiveness, SsiError> {
+    let _door = geom_core::steplog::d("account_r3", "");
     let duty = SweepDuty::Account {
         tubes,
         regions: &[],
@@ -1244,6 +1246,7 @@ pub(crate) fn isolate_section(
     floor: SweepFloor<ParamSpan>,
     excluded: impl Fn(ParamSpan) -> Result<bool, SsiError>,
 ) -> Result<Vec<ParamSpan>, SsiError> {
+    let _door = geom_core::steplog::d("isolate_section", "");
     let (_, cells) = sweep(floor, SweepDuty::Seed, excluded)?;
     Ok(cells)
 }
@@ -1260,6 +1263,7 @@ pub(crate) fn seed_chart_partner(
     floor: SweepFloor<UvRect>,
     excluded: impl Fn(UvRect) -> Result<bool, SsiError>,
 ) -> Result<Vec<(f64, f64)>, SsiError> {
+    let _door = geom_core::steplog::d("seed_chart_partner", "");
     let (_, seeds) = sweep(floor, SweepDuty::Seed, excluded)?;
     Ok(seeds)
 }
@@ -1276,6 +1280,7 @@ pub(crate) fn account_chart_partner(
     floor: SweepFloor<UvRect>,
     excluded: impl Fn(UvRect) -> Result<bool, SsiError>,
 ) -> Result<Exhaustiveness, SsiError> {
+    let _door = geom_core::steplog::d("account_chart_partner", "");
     let duty = SweepDuty::Account {
         tubes,
         regions,
@@ -1301,6 +1306,7 @@ pub(crate) fn sweep_chart_regular(
     regular: &dyn Fn(UvRect) -> bool,
     unread: &dyn Fn(UvRect),
 ) -> Result<(), SsiError> {
+    let _door = geom_core::steplog::d("sweep_chart_regular", "");
     sweep(floor, SweepDuty::Regular { regular, unread }, |cell| {
         let phi = value(cell)?;
         Ok(excluded(cell, phi))
@@ -1396,6 +1402,7 @@ pub(crate) fn seed_pair(
     pair: &PairBoxes<'_, f64>,
     floor: SweepFloor<PairCell>,
 ) -> Result<Vec<[f64; 4]>, SsiError> {
+    let _door = geom_core::steplog::d("seed_pair", "");
     let (_, seeds) = sweep_pair(pair, floor, SweepDuty::Seed)?;
     Ok(seeds)
 }
@@ -1416,6 +1423,7 @@ pub(crate) fn account_pair(
     regions: &[PairCell],
     floor: SweepFloor<PairCell>,
 ) -> Result<Exhaustiveness, SsiError> {
+    let _door = geom_core::steplog::d("account_pair", "");
     let duty = SweepDuty::Account {
         tubes,
         regions,

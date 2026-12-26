@@ -1535,6 +1535,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     pass: Pass<'_>,
     tol: Tol,
 ) -> Result<BooleanResult<T>, BooleanError> {
+    let _door = geom_core::steplog::d("boolean_pipeline", "");
     let band = Band::linear(tol)?;
     let (red, connected, interior_loops, glued) =
         match through_the_join(op, a, b, decls, strategy, &pass, tol)? {

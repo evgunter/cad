@@ -2815,6 +2815,7 @@ const WALL_COLLAPSED_RECOURSE: &str = geom_core::move_recourse!(
 /// ([`crate::carrier_image`]) on its own knots, so `P(t)` and `C(t)` are
 /// the same `t` by construction (the OQ4 contract).
 fn fit_branch(points: &[Point3<f64>]) -> Result<NurbsCurve3<f64>, SsiError> {
+    let _door = geom_core::steplog::d("fit_branch", "");
     let params = NurbsCurve3::<f64>::chord_parameters(points)?;
     // **Interpolation, not approximation, and the reason is
     // refinement.** The march aims its spacing at a cubic within ε of
@@ -2870,6 +2871,7 @@ impl crate::carrier_image::ImageLane for SsiError {
 /// parameters are [`fit_branch`]'s of the same list, the closing chord
 /// the list's last, so a span read on one fit is read on the other.
 fn fit_loop(points: &[Point3<f64>]) -> Result<geom::PeriodicNurbs3<f64>, SsiError> {
+    let _door = geom_core::steplog::d("fit_loop", "");
     let Some((_, open)) = points.split_last() else {
         return Err(geom::FitError::TooFewPoints { have: 0, need: 2 }.into());
     };
@@ -4629,6 +4631,7 @@ fn finish_r3(
     ctx: &MarchContext<3>,
     band: Band,
 ) -> Result<SsiBranch, SsiError> {
+    let _door = geom_core::steplog::d("finish_r3", "");
     use system::LocalSystem as _;
     let march_tol = seam_tol(ctx.tol, band)?;
     let closed = trace.end == BranchEnd::Closed;
@@ -4730,6 +4733,7 @@ fn plane_nurbs_ssi_within(
     band: Band,
     max_steps: usize,
 ) -> Result<SsiOutcome, SsiError> {
+    let _door = geom_core::steplog::d("plane_nurbs_ssi_within", "");
     if residual::ImplicitForm::kind(plane.kind()) != Some(residual::PLANE) {
         return Err(SsiError::WrongLane {
             expected: PLANE_AND_WALL,

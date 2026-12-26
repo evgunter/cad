@@ -1162,6 +1162,7 @@ macro_rules! nurbs_fit {
                 let mut reference = interp;
                 let mut bound = 0.0f64;
                 let mut attempts = 0usize;
+                let asked = geom_core::steplog::q("FIT_REMOVAL_BUDGET", budget, "f64");
                 for d in 1..=degree {
                     // Removal sweeps: retry until a full sweep accepts
                     // nothing (each removed copy shrinks the knot list,
@@ -1180,6 +1181,7 @@ macro_rules! nurbs_fit {
                                 });
                             }
                             attempts += 1;
+                            asked.add(1);
                             match cur.remove_knot(u, 1) {
                                 Ok((cand, _)) => {
                                     // Direct certified deviation vs

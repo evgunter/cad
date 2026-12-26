@@ -1109,6 +1109,7 @@ pub(crate) fn node_grades(
     (last, length): ([f64; 2], f64),
     most: usize,
 ) -> Vec<f64> {
+    let _door = geom_core::steplog::d("node_grades", "");
     let ratio_at = |level: u32| 1.0 - 1.0 / (3.0 * f64::from(1_u32 << level.min(16)));
     let (coarse, fine) = (ratio_at(level), ratio_at(level + NODE_GRADE_FINE));
     let mut add: Vec<f64> = Vec::new();

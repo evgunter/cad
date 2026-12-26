@@ -7947,6 +7947,7 @@ fn validate_composed<'b, T: geom_core::CertifiedBounds + crate::props::Certified
     boxes: Option<&crate::face_boxes::Finishing<'_, T>>,
     tol: Tol,
 ) -> Result<Composed<'b, T>, Vec<ValidationError>> {
+    let _door = geom_core::steplog::d("validate_composed", "");
     // This pair is the composition that
     // `validate_geometric_certified`'s privacy exists to enforce: no
     // caller takes the certified half without the structural one, so no
@@ -8353,6 +8354,7 @@ fn structural_via<'b, T: geom_core::Decide + geom_core::Bounds + crate::props::A
     tol: Tol,
     plus_v: PlusVCheck<'_, 'b, T>,
 ) -> Result<Structural<'b, T>, Vec<ValidationError>> {
+    let _door = geom_core::steplog::d("structural_via", "");
     // Coarse gate: structural tiers first, verbatim.
     validate_closed(body)?;
     let band = Band::linear(tol).map_err(|error| vec![ValidationError::Band { error }])?;

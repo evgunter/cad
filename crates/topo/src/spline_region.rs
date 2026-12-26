@@ -438,9 +438,12 @@ pub(crate) fn none_within<T: Decide<Value = T>>(
     let mut open: Vec<Patch<T>> = cells.to_vec();
     let mut visits = 0;
     let mut wanting = Wanting::default();
+    let q = geom_core::steplog::q("BALL_VISITS", BALL_VISITS, "");
     while let Some(cell) = open.pop() {
         visits += 1;
+        q.add(1);
         if visits > BALL_VISITS {
+            q.end("cap");
             wanting.rests();
             return false;
         }

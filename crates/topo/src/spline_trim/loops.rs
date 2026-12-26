@@ -431,7 +431,9 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
     fn clear(&self, need: f64, a: &Tree, b: &Tree, mut visits: usize) -> Option<f64> {
         let mut least = f64::MAX;
         let mut pairs = vec![(a.clone(), b.clone())];
+        let q = geom_core::steplog::q("PAIR_VISITS", PAIR_VISITS, "");
         while let Some((a, b)) = pairs.pop() {
+            q.spent(PAIR_VISITS - visits + 1);
             visits = visits.checked_sub(1)?;
             let way = self.way(need, &a, &b, &mut visits);
             if way > need {

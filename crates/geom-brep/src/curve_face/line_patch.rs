@@ -1273,11 +1273,14 @@ pub fn read_measured<T: Decide>(
     let mut claims: Vec<[f64; 4]> = Vec::new();
     let (mut found, mut unread) = (Vec::new(), Vec::new());
     let mut visits = 0usize;
+    let asked = geom_core::steplog::q("line_patch::CELL_VISITS", CELL_VISITS, core::any::type_name::<T>());
     while let Some((cell, before)) = stack.pop() {
         visits += 1;
+        asked.add(1);
         measure.visits += 1;
         measure.depth = measure.depth.max(cell.depth);
         if visits > CELL_VISITS {
+            asked.end("cap");
             let _ = cut_for.rests();
             return Err(PatchRefusal::Whole(MeetFault::Unsettled(Unsettled::Spent(
                 Allowed::fixed(VISITS_CAP).ran_out(CELL_VISITS),

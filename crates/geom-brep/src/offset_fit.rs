@@ -1449,6 +1449,7 @@ pub fn certify_offset_at(
     tolerance: f64,
     band: Band,
 ) -> Result<OffsetCertificate, OffsetFitError> {
+    let _door = geom_core::steplog::d("certify_offset_at", "");
     // The doors are derived too, on the same ladder: the patch being
     // fittable at all is part of what the certificate states.
     let (reg, coll) = meter_patch(base, d, band)?;

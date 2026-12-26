@@ -746,9 +746,12 @@ fn rises<T: Decide<Value = T>>(
         return None;
     }
     let mut lows = vec![ends];
+    let q = geom_core::steplog::q("MOST_CELLS", MOST_CELLS, "");
     while let Some(cell) = open.pop() {
         visits += 1;
+        q.add(1);
         if visits > MOST_CELLS {
+            q.end("cap");
             wanting.rests();
             return None;
         }

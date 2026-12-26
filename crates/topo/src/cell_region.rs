@@ -1261,7 +1261,9 @@ fn run_clears(
     band: Band,
 ) -> bool {
     let clear = |distance| stop_clear(CellRegionRead::NearGap, distance, reach, error, band);
+    let q = geom_core::steplog::q("NEAR_CUTS", NEAR_CUTS as usize, "");
     loop {
+        q.add(1);
         if clear(run.low()) {
             return true;
         }

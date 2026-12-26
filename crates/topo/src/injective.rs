@@ -3764,9 +3764,12 @@ fn contact_depth(psi: &Psi, p: &Presented<'_>, kappa: Interval, band: Band) -> D
     };
     let mut pieces = vec![span];
     let mut read = 0;
+    let q = geom_core::steplog::q("CONTACT_PIECES", CONTACT_PIECES, "");
     while let Some(t) = pieces.pop() {
         read += 1;
+        q.add(1);
         if read > CONTACT_PIECES {
+            q.end("cap");
             return Depth::Split;
         }
         let within = sine_along(psi, p, s, t).is_some_and(|sine| {
@@ -7829,11 +7832,14 @@ impl SphereChain {
         };
         let mut read: Vec<(Beside, ChartRect)> = Vec::with_capacity(self.links.len());
         let mut visits = 0usize;
+        let asked = geom_core::steplog::q("CHAIN_VISITS", CHAIN_VISITS, "");
         for &link in &self.links {
             let mut stack = vec![(link, 0u32)];
             while let Some((l, depth)) = stack.pop() {
                 visits += 1;
+                asked.add(1);
                 if visits > CHAIN_VISITS {
+                    asked.end("cap");
                     return None;
                 }
                 let rect = moved(l.rect)?;
@@ -11061,6 +11067,7 @@ fn wall_told(
         .map(|&pq| [Axis::U, Axis::V].map(|axis| h.unmoved(axis, pq)))
         .collect();
     let mut budget = WITHIN;
+    let asked = geom_core::steplog::q("WITHIN", WITHIN, "");
     for k in copies {
         let mut todo: Vec<_> = pieces.iter().copied().zip(read.iter().map(Some)).collect();
         while let Some(((p, q), known)) = todo.pop() {
@@ -11072,7 +11079,9 @@ fn wall_told(
                 continue;
             }
             let m = geom::mid_param(p, q);
+            asked.add(1);
             if budget == 0 || !(p < m && m < q) {
+                asked.end("cap");
                 return false;
             }
             budget -= 1;
@@ -20576,7 +20585,9 @@ fn copy_misses(
         .iter()
         .map(|&(pq, image)| (pq, 0_u32, Some(image)))
         .collect();
+    let asked = geom_core::steplog::q("copy_misses", 0, "");
     while let Some(((p, q), depth, image)) = todo.pop() {
+        asked.add(1);
         let image = image.unwrap_or_else(|| h.at(Interval::from_bounds(p, q)));
         if !meets_rect(shifted(image, c), r) {
             continue;
@@ -25169,7 +25180,9 @@ fn met_from(
     let width = |v: Interval| certified_hi(v) - certified_lo(v);
     // The parts not read, the nearest to `end` last.
     let mut ahead = vec![(0.0, 1.0)];
+    let asked = geom_core::steplog::q("END_READINGS", END_READINGS, "");
     for _ in 0..END_READINGS {
+        asked.add(1);
         let Some(s) = ahead.pop() else {
             return Ok(None);
         };

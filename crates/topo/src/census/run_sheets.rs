@@ -106,12 +106,15 @@ impl<T: Real> geom_core::CertifyHalf<T> for RunApart<'_, T> {
             (eb.params, eb.over(eb.params)),
         )];
         let mut read = 0_usize;
+        let q = geom_core::steplog::q("MOST_PAIRS", MOST_PAIRS, "");
         while let Some(((ta, pa), (tb, pb))) = stack.pop() {
             if pa.elsewhere(&pb, band) {
                 continue;
             }
             read += 1;
+            q.add(1);
             if read > MOST_PAIRS {
+                q.end("cap");
                 return Err(of(a)(TouchUnread::Curved(
                     CurvedUnread::SheetsNotShownApart,
                 )));

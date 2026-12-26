@@ -1322,6 +1322,8 @@ fn distance_to_trim(
     } else {
         whole
     };
+    let q = geom_core::steplog::q("trim_run", RUN_CUTS as usize / 4, "Interval");
+    let before = run.cuts();
     while run.cuts() < RUN_CUTS / 4 && !past_the_band(lo(run.low()), band) && run.step() {}
     let (until, twice) = (run.cuts() + CLOSER_CUTS, 2.0 * band.escalate());
     if past_the_band(lo(run.low()), band) {
@@ -1331,6 +1333,7 @@ fn distance_to_trim(
             && run.step()
         {}
     }
+    q.spent((run.cuts() - before) as usize);
     Some(lo(run.low()))
 }
 
@@ -1378,12 +1381,15 @@ pub(super) fn read_to_face<'a>(
         // The face's boundary, read to where its own bracket decides: a
         // point of it within the band of the part, or its low end past
         // the band (the boundary is clear, and the surface decides).
+        let q = geom_core::steplog::q("boundary_run", RUN_CUTS as usize / 4, "Interval");
         while run.cuts() < RUN_CUTS / 4 {
             let near = run.high().is_some_and(|(h, _)| !past_the_band(hi(h), band));
             if near || past_the_band(lo(run.low()), band) || !run.step() {
                 break;
             }
         }
+        q.spent(run.cuts() as usize);
+        drop(q);
         high = run.high().map(|(h, _)| h);
         if let Some(h) = high
             && !past_the_band(hi(h), band)
@@ -3655,6 +3661,7 @@ fn a_point_clear_of(
     let mut read = 0;
     let mut tally = Tally::start();
     let budget = Tally::budget();
+    let asked = geom_core::steplog::q("WITNESS_CELLS", budget as usize, "Interval");
     while let Some(k) = live
         .iter()
         .enumerate()
@@ -3667,6 +3674,7 @@ fn a_point_clear_of(
             return Whole::Spent;
         }
         read += 1;
+        asked.add(1);
         let (key, bound, w, cell) = live.swap_remove(k);
         let placed = region.ask(mine_w, cell);
         if placed == CellRegion::Outside {

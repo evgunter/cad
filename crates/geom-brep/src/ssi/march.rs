@@ -1590,6 +1590,7 @@ where
     S: LocalSystem<M, N> + TransversalityData<N>,
     E: Exit<M, N, S>,
 {
+    let _door = geom_core::steplog::d("march", "");
     let seeded =
         newton_refine(sys, seed, ctx.tol).map_err(|unsettled| SsiError::SeedRefinementFailed {
             mode: mode.name(),
@@ -1998,6 +1999,7 @@ pub(crate) fn settle_with<const M: usize, const N: usize>(
     mut x: [f64; N],
     tol: MarchTol,
 ) -> Settle<N> {
+    let _door = geom_core::steplog::d("settle_with", "");
     let target = SSI_NEWTON_TOL * tol.meters();
     let mut best = Settle {
         state: x,
@@ -2058,6 +2060,7 @@ pub(crate) fn newton_refine<const M: usize, const N: usize, S>(
 where
     S: LocalSystem<M, N>,
 {
+    let _door = geom_core::steplog::d("newton_refine", "");
     tol.keep(settle(sys, x, tol))
 }
 
@@ -2260,6 +2263,7 @@ pub(crate) fn trace_points<const M: usize, const N: usize, S, E>(
 where
     S: LocalSystem<M, N>,
 {
+    let _door = geom_core::steplog::d("trace_points", "");
     trace.states.iter().map(|s| sys.point(s)).collect()
 }
 

@@ -748,6 +748,7 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     band: Band,
     at: &mut Refused,
 ) -> Result<(f64, f64), SsiError> {
+    let _door = geom_core::steplog::d("nurbs_limbs", "");
     // The carrier's held span, whose parameter the pcurve shares.
     let span = crate::carrier_net::carrier_span(carrier, params);
     let (t0, t1) = span.domain;
@@ -1713,6 +1714,7 @@ pub(crate) fn chart_domain_limb<T: Decide>(
     band: Band,
     at: &mut Refused,
 ) -> Result<f64, SsiError> {
+    let _door = geom_core::steplog::d("chart_domain_limb", "");
     let reach = escape.reach;
     if reach == 0.0 {
         return Ok(0.0);
@@ -4191,6 +4193,7 @@ fn limb_three<T: Decide>(
     band: Band,
     mut probe: impl FnMut(f64) -> Result<Option<Rung>, SsiError>,
 ) -> Result<(Rung, f64), SsiError> {
+    let _door = geom_core::steplog::d("limb_three", "");
     climb_tube(span, band, ChainRead::Whole, |radius, _| {
         probe(radius).map(Probed::Read)
     })
@@ -4270,6 +4273,7 @@ fn climb_tube<T: Decide>(
     first: ChainRead,
     mut probe: impl FnMut(f64, ChainRead) -> Result<Probed, SsiError>,
 ) -> Result<(Rung, f64), SsiError> {
+    let _door = geom_core::steplog::d("climb_tube", "");
     // The ladder is materialised so its EMPTINESS is a distinguishable
     // outcome. An empty ladder means every rung fell below the floor —
     // a structural fact about extent against ε, decided before any box
@@ -4386,6 +4390,7 @@ fn narrowest_proving(
     (radius, boxes): (f64, u32),
     probe: impl Fn(f64) -> Option<Rung>,
 ) -> NarrowRung {
+    let _door = geom_core::steplog::d("narrowest_proving", "");
     let below: Vec<f64> = tube_ladder(widest, band).filter(|r| *r < radius).collect();
     below
         .into_iter()
@@ -4452,6 +4457,7 @@ pub(crate) fn incidence_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     band: Band,
     at: &mut Refused,
 ) -> Result<(f64, f64), SsiError> {
+    let _door = geom_core::steplog::d("incidence_limbs", "");
     let (mut on_locus, mut hull_sup) = (0.0_f64, 0.0_f64);
     for op in operands {
         let (l1, l2) = match *op {
@@ -4611,6 +4617,7 @@ pub(crate) fn certify_located(
     band: Band,
     limbs: Limbs,
 ) -> Result<SsiCertificate, Located> {
+    let _door = geom_core::steplog::d("certify_located", "");
     let mut refused = Refused::default();
     let (params, carrier) = (
         carrier.domain(),
@@ -4804,6 +4811,7 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
     limbs: Limbs,
     at: &mut Refused,
 ) -> Result<SsiCertificate, SsiError> {
+    let _door = geom_core::steplog::d("certify_branch", "");
     // Limb 3 reads its theorem over the region the search is cut to: an
     // ℝ³ search's slab; the wall's knot rectangle, which every chart
     // enclosure is clipped to.
