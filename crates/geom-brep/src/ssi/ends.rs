@@ -1742,21 +1742,31 @@ mod tests {
     /// the section of `partner` and `wall`, for a branch from the first
     /// of `crossings` where `inside` is that crossing.
     fn matched(
+        on: (&geom::Surface<f64>, &geom::NurbsSurface<f64>),
+        step: ([f64; 2], [f64; 2]),
+        crossings: &[[f64; 2]],
+        used: &[bool],
+    ) -> Option<usize> {
+        match matching(on, step, crossings, used) {
+            Ok(j) => Some(j),
+            Err(SsiError::CrossingUnmatched { .. } | SsiError::Escalated { .. }) => None,
+            Err(other) => panic!("{other:?}"),
+        }
+    }
+
+    /// [`matched`], with the refusal it ends in.
+    fn matching(
         (partner, wall): (&geom::Surface<f64>, &geom::NurbsSurface<f64>),
         (inside, outside): ([f64; 2], [f64; 2]),
         crossings: &[[f64; 2]],
         used: &[bool],
-    ) -> Option<usize> {
+    ) -> Result<usize, SsiError> {
         let sys = crate::ssi::system::ImplicitChartR2::new(partner, wall);
         let operand = crate::ssi::SsiOperand::Analytic(partner);
         let ends = super::Ends::implicit(&sys, context(), &operand, band(), (&[], &[]));
         let crossings: Vec<_> = crossings.iter().map(|&c| crossing(c)).collect();
         let from = crossings.first().copied().filter(|c| c.state == inside);
-        match ends.match_exit(from, inside, outside, &crossings, used) {
-            Ok(j) => Some(j),
-            Err(SsiError::CrossingUnmatched { .. } | SsiError::Escalated { .. }) => None,
-            Err(other) => panic!("{other:?}"),
-        }
+        ends.match_exit(from, inside, outside, &crossings, used)
     }
 
     /// A circle of radius ¾ over the flat wall that goes over the side
@@ -2173,7 +2183,17 @@ mod tests {
         let (touch, exit) = ([0.0, ys], arm(1.0));
         let near = (arm(ys + 0.01), arm(1.01));
         assert_eq!(matched(on, near, &[exit], &[false]), Some(0));
-        assert_eq!(matched(on, near, &[touch, exit], &[false; 2]), None);
+        let undecided = matching(on, near, &[touch, exit], &[false; 2]);
+        assert!(
+            matches!(
+                undecided,
+                Err(SsiError::Escalated {
+                    decision: TraceDecision::LocusHeading,
+                    ..
+                })
+            ),
+            "{undecided:?}"
+        );
         let far = (arm(ys + 0.03), arm(1.03));
         assert_eq!(matched(on, far, &[touch, exit], &[false; 2]), Some(1));
     }
