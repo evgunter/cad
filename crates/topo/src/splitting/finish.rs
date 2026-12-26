@@ -119,17 +119,10 @@ use crate::containment::{LoopContainment, point_in_loop};
 use crate::entity::{EdgeKey, EntityId, FaceKey, ShellKey, SolidKey, VertexKey};
 use crate::euler::{EulerOpError, FaceSurface};
 use crate::live::{BoundaryMember, proven};
+use crate::rows::SplitFinishRead;
 use crate::unresolved::Unresolved;
 use geom::Surface;
 use geom_core::Tol;
-
-geom_core::decisions! {
-    /// Which side of the split plane a curved edge is on.
-    pub enum SplitFinishRead {
-        /// Which side the edge's middle is on.
-        EdgeSide,
-    }
-}
 
 /// One side of a split result: a real body, or the typed empty side
 /// (the plane missed the material on that side entirely — never an
@@ -1413,8 +1406,8 @@ pub enum SplitFinishError {
     },
     /// A corner of the cut where pieces of the solid touch could not be
     /// read to fuse the pinch's cones ([`super::section_cones`]): a side
-    /// of it has no departure read (a NURBS edge), or its face no normal
-    /// there.
+    /// of it has no departure read (its edge has no certified curve), or
+    /// its face no normal there.
     ConeCornerUnread {
         /// The corner's vertex.
         vertex: VertexKey,
@@ -1845,8 +1838,8 @@ impl SplitFinishError {
             Self::ConeCornerUnread { .. } => write!(
                 f,
                 "a corner of the cut, where pieces of the solid touch, has a side whose \
-                 direction cannot be read (a NURBS edge), so whether it overlaps another \
-                 cannot be decided. {}",
+                 direction cannot be read, so whether it overlaps another cannot be \
+                 decided. {}",
                 geom_core::KERNEL_OR_FILE_DEFECT_ENDING
             ),
             Self::WholeBodySideEscalated { diag, .. } => diag
@@ -2978,6 +2971,13 @@ impl ShellSides {
 /// where no later reading decides a side. `None` where every reading
 /// is ON.
 ///
+/// One question, [`SplitFinishRead::ShellSide`], whose answer is the side
+/// ([`PlaneSide`]), and [`PlaneSide::On`] where nothing read is off the plane. **The premise**: the plane crosses the
+/// shell nowhere, since every crossing is a section's, so a side read at one
+/// point is the shell's, and over a box every member's. A curved edge is read
+/// only where every vertex is ON, and that a vertex has a verdict at all is
+/// asserted: one without would be a point of the shell that nothing read.
+///
 /// [`Answering::Any`]: geom_core::ladder::Answering::Any
 fn shell_side<T: Decide>(
     body: &Body<T>,
@@ -2986,6 +2986,7 @@ fn shell_side<T: Decide>(
     plane: &super::SplitPlane<T>,
     band: geom_core::Band,
 ) -> Result<Option<PlaneSide>, SplitFinishError> {
+    use geom_core::k_stats::{Answered, AttemptEnd, ask};
     use geom_core::ladder::{Answering, Climb, Rung, climb};
     enum Reading<T: Decide> {
         Vertex(VertexKey),
@@ -3022,30 +3023,44 @@ fn shell_side<T: Decide>(
             }
         }
     }
-    // any-climb: pin — an_in_band_edge_refuses_typed_only_where_no_edge_decides
-    match climb(
-        Answering::Any,
-        vertices.into_iter().chain(edges),
-        |reading| match reading {
-            Reading::Vertex(v) => match sides.get(v) {
-                Some(&side @ (PlaneSide::Above | PlaneSide::Below)) => Rung::Answers(side),
-                Some(PlaneSide::On) | None => Rung::Passes,
+    let read = || {
+        // any-climb: pin — an_in_band_edge_refuses_typed_only_where_no_edge_decides
+        climb(
+            Answering::Any,
+            vertices.into_iter().chain(edges),
+            |reading| match reading {
+                Reading::Vertex(v) => match sides.get(v) {
+                    Some(&side @ (PlaneSide::Above | PlaneSide::Below)) => Rung::Answers(side),
+                    Some(PlaneSide::On) => Rung::Passes,
+                    None => {
+                        debug_assert!(false, "a vertex of an uncut shell has no verdict");
+                        Rung::Passes
+                    }
+                },
+                Reading::Edge(edge, carrier, span) => Rung::decide(
+                    SplitFinishRead::EdgeSide,
+                    geom_core::Margin::of(edge_mid_offset(&carrier, span, plane)),
+                    band,
+                    |d| (d.sign != geom_core::Sign::Zero).then(|| PlaneSide::of_sign(d.sign)),
+                )
+                .map_kept(|diag| (edge, diag)),
             },
-            Reading::Edge(edge, carrier, span) => Rung::decide(
-                SplitFinishRead::EdgeSide,
-                geom_core::Margin::of(edge_mid_offset(&carrier, span, plane)),
-                band,
-                |d| (d.sign != geom_core::Sign::Zero).then(|| PlaneSide::of_sign(d.sign)),
-            )
-            .map_kept(|diag| (edge, diag)),
+        )
+    };
+    let side = ask(
+        SplitFinishRead::ShellSide,
+        || {
+            match read() {
+                Climb::Answered { answer, .. } => Ok(answer),
+                Climb::Passed => Ok(PlaneSide::On),
+                Climb::Undecided(kept) => Err(kept),
+            }
+            .map(Answered::<PlaneSide, ()>::bare)
         },
-    ) {
-        Climb::Answered { answer, .. } => Ok(Some(answer)),
-        Climb::Passed => Ok(None),
-        Climb::Undecided((edge, diag)) => {
-            Err(SplitFinishError::WholeBodySideEscalated { edge, diag })
-        }
-    }
+        |&(_, diag)| AttemptEnd::Undecided(diag),
+    )
+    .map_err(|(edge, diag)| SplitFinishError::WholeBodySideEscalated { edge, diag })?;
+    Ok(Some(side.answer).filter(|&side| side != PlaneSide::On))
 }
 
 /// The section's frame ([`section_loops::chord_frame`] of the below
@@ -4068,13 +4083,14 @@ mod whole_body_side_rows {
 
     use super::{RawPart, SplitFinishError, classify_shell, whole_body_side};
     use crate::body::Body;
+    use crate::entity::VertexKey;
     use crate::splitting::PlaneSide;
     use crate::splitting::SplitPlane;
     use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, split_plane};
 
     /// A unit-cylinder wall over azimuth `[0, π]` and height `[0, 1]`:
     /// its two arcs' midpoints at `(0, 1, 0)` and `(0, 1, 1)`.
-    fn wall(tol: Tol) -> Body<f64> {
+    fn wall<T: geom_core::Decide + crate::props::AtRestPolicy>(tol: Tol) -> Body<T> {
         let mut body = Body::new();
         cyl_wall_sheet(
             &mut body,
@@ -4084,6 +4100,11 @@ mod whole_body_side_rows {
             tol,
         );
         body
+    }
+
+    /// Every vertex of `body` read ON the plane.
+    pub(super) fn all_on<T: geom_core::Real>(body: &Body<T>) -> SecondaryMap<VertexKey, PlaneSide> {
+        body.vertices().map(|(v, _)| (v, PlaneSide::On)).collect()
     }
 
     /// The plane with unit normal `n` whose offset at `(0, 1, 0)` is
@@ -4100,14 +4121,14 @@ mod whole_body_side_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let in_band = 0.5 * (band.zero() + band.escalate());
-        let on = SecondaryMap::new();
+        let on = all_on(&wall::<f64>(tol));
         let got = whole_body_side(wall(tol), &on, &plane(Vec3::unit_y(), in_band, tol), tol);
         let Err(SplitFinishError::WholeBodySideEscalated { diag, .. }) = got else {
             panic!("every arc in band escalates the side: {got:?}")
         };
         assert_eq!(
             diag.predicate,
-            Some(crate::splitting::finish::SplitFinishRead::EdgeSide.erased()),
+            Some(crate::rows::SplitFinishRead::EdgeSide.erased()),
             "{diag:?}"
         );
         let tilted = plane(Vec3::new(0.0, 1.0, 0.1), in_band, tol);
@@ -4153,7 +4174,7 @@ mod whole_body_side_rows {
             Vec3::unit_y(),
             tol,
         );
-        let got = whole_body_side(wall(tol), &SecondaryMap::new(), &at_infinity, tol);
+        let got = whole_body_side(wall(tol), &all_on(&wall::<f64>(tol)), &at_infinity, tol);
         let Err(SplitFinishError::WholeBodySideEscalated { diag, .. }) = got else {
             panic!("an infinite offset escalates the side: {got:?}")
         };
@@ -4175,7 +4196,7 @@ mod whole_body_side_rows {
             &body,
             shell,
             &SecondaryMap::new(),
-            &SecondaryMap::new(),
+            &all_on(&body),
             &plane(Vec3::unit_y(), 1.0, tol),
             band,
         );
@@ -4183,6 +4204,56 @@ mod whole_body_side_rows {
             matches!(got, Ok((PlaneSide::Above, true))),
             "the arcs place the component Above: {got:?}"
         );
+    }
+
+    /// **A shell's side by its arcs records what every member records**: a
+    /// wall whose vertices lie on the plane, its two arcs' middles off it to
+    /// one side by depths about the band, still or moving.
+    #[test]
+    fn a_shells_side_records_what_every_member_records() {
+        use geom_core::test_support::members::{self, Draw, Off, Tally, off, trial};
+        use geom_core::{Decide, Interval, UnitVec3};
+        fn side<T: Decide>(body: &Body<T>, p: T, depths: [Off; 2]) -> Option<Option<PlaneSide>> {
+            let [low, high] = depths.map(|d| off(p, d));
+            // Its offset at `(0, 1, 0)` is the one and at `(0, 1, 1)` the other.
+            let normal = UnitVec3::squared(Vec3::new(T::zero(), T::one(), high - low));
+            let middle = Point3::new(T::zero(), T::one(), T::zero());
+            let plane = SplitPlane {
+                origin: middle - normal.get() * low,
+                normal,
+            };
+            let (shell, _) = body.shells().next().unwrap();
+            let band = members::band(Tol::witness());
+            super::shell_side(body, shell, &all_on(body), &plane, band).ok()
+        }
+        let tol = Tol::witness();
+        let (point, over) = (wall(tol), wall(tol));
+        let mut draw = Draw(0x1125_4001);
+        let (mut tally, mut said) = (Tally::default(), std::collections::BTreeMap::new());
+        for _ in 0..2_000 {
+            // Neither reaches past the zero to the other side: the plane does
+            // not cross the shell.
+            let eps = tol.eps();
+            let sign = draw.pick(&[-1.0, 1.0]);
+            let depths = [(); 2].map(|()| {
+                let by = draw.pick(&[0.0, 0.5, 0.97, 1.03, 5.0, 9.95, 10.05, 30.0, 1e5]);
+                (0.0, sign * by * eps, draw.pick(&[0.0, 1.0, -1.0]))
+            });
+            let half = draw.pick(&[0.01, 0.1, 0.3]) * eps;
+            trial(
+                &mut tally,
+                (half, tol),
+                |p| {
+                    let got = side::<Interval>(&over, p, depths);
+                    *said.entry(format!("{got:?}")).or_insert(0) += 1;
+                    got
+                },
+                |p| side::<f64>(&point, p, depths),
+                || format!("{depths:?} ±{half:e}"),
+            );
+        }
+        eprintln!("shell side: {said:?} {tally:?}");
+        tally.holds("shell_side", 500);
     }
 }
 

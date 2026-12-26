@@ -66,3 +66,19 @@ class row whose edge reads `OperandEdge::Unread`, and a tool edge classed on one
 side of the vertex only. The second is likely this row's, since each rim ends at
 the point in the fused tool. A cure that carries classes must pass both
 `Through::of` (several steps) and `Through::absorb` (several fused groups).
+
+## A second shape of the point (from BYPIECE, 2026-12-26)
+
+Taken over from BYPIECE's
+`a-vertex-where-a-cuts-tool-pieces-cross-has-no-name`, closed as the same
+question. `t − (x ⊔ y)`, two crossed bars cut out of a block `t` that holds
+the place where their skins cross: the kernel builds one solid, 14.75, and the
+names refuse `UnsupportedSeamVertex { shape: FusedToolPoint }` at f64 and at
+`Interval`. There an edge of one bar pierces a **side** of the other, and no
+two rims cross, so the name is not an `EdgeCrossing`. Pinned by
+`a_cut_leaving_the_crossing_of_the_bars_skins_refuses_its_names`
+(`crates/editor-core/tests/ops_over_an_overlapping_assemble.rs`), which turns
+over with this row too. Uniting the bars with a node of their own names it.
+
+Not run: a tool whose pieces *rest* on each other, where an outline crosses a
+seat's rim.

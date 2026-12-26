@@ -60,6 +60,7 @@
 //! **The walk is the closed forms' differential test oracle** (the rows),
 //! never a runtime fallback.
 
+mod apart;
 mod arcs_run;
 mod beside;
 mod kind;
@@ -72,7 +73,8 @@ pub(crate) mod tangent;
 mod walk;
 mod whole;
 
-pub use beside::{BesideRead, apart_past_ends};
+pub use apart::PartsUnread;
+pub use beside::{BesideRead, apart_past_ends, parts_that_run_on};
 pub use kind::{Flank, MeetingKind, Parting};
 pub use on_surface::OnSurfaceRead;
 pub use plane::{InOnePlane, PlanePairRefusal, SketchSpan, SketchSpanRefusal};
@@ -87,7 +89,7 @@ pub use span::{
     EndRun, GapMeter, Hit, Joins, PastBy, Place, Reading, RootGap, RootPlace, RootUnplaced, Span,
     SpanEnd, SpanRefusal, place_nearest,
 };
-pub use tangent::placed;
+pub use tangent::{beside_a_touch, placed};
 pub use walk::PairWalkRead;
 pub use whole::{at_an_angle, carriers_meet};
 
@@ -215,6 +217,12 @@ pub fn method(a: CurveKind, b: CurveKind) -> Method {
         (Line | Circle | Ellipse | Spiric | Nurbs | Periodic, Spiric | Nurbs | Periodic)
         | (Spiric | Nurbs | Periodic, Line | Circle | Ellipse) => Method::Walk,
     }
+}
+
+/// Whether [`meet`] reads `a` and `b` by the walk ([`Method::Walk`]).
+pub fn walked<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>) -> bool {
+    let [a, b] = [a, b].map(|span| span.carrier().kind());
+    matches!(method(a, b), Method::Walk)
 }
 
 /// A meeting at a point, a crossing or a touch: a point of both spans,

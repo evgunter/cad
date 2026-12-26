@@ -278,6 +278,8 @@ mod a_plane_through_a_cones_apex;
 mod a_plane_through_a_lofts_edges_halves_it;
 #[path = "a_plane_through_a_pole_cuts_a_cap.rs"]
 mod a_plane_through_a_pole_cuts_a_cap;
+#[path = "a_point_on_a_lofts_axis_is_inside_it.rs"]
+mod a_point_on_a_lofts_axis_is_inside_it;
 #[path = "a_point_past_a_spline_solids_reach.rs"]
 mod a_point_past_a_spline_solids_reach;
 #[path = "a_points_side_reads_what_is_near.rs"]
@@ -770,6 +772,8 @@ mod two_loft_walls_on_one_net_read_as_one;
 mod two_rims_review_probes;
 #[path = "two_rods_one_tilted_union.rs"]
 mod two_rods_one_tilted_union;
+#[path = "two_round_rods_that_cross.rs"]
+mod two_round_rods_that_cross;
 #[path = "two_torus_walls_apart_whose_tori_nearly_touch.rs"]
 mod two_torus_walls_apart_whose_tori_nearly_touch;
 #[path = "two_tubes_in_the_zero_band.rs"]
