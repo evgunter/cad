@@ -1,0 +1,328 @@
+//! **A solid spheroid against a plane-faced body, through the public
+//! boolean**: a slab square to its axis over a pole builds under every op,
+//! at ratios from a hundredth to a hundred, and measures its closed form,
+//! as does a brick wholly inside; a cut whose rim is no parallel, a curved
+//! partner, and a blend or a shell of the result refuse typed.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use core::f64::consts::{FRAC_PI_2, PI};
+use geom::Curve3;
+use geom_brep::OffsetError;
+use geom_core::{Affine3, Interval, Point2, Point3, Tol, Vec3};
+use sweep::Revolution;
+use sweep::blend::{BlendError, BlendRefusal};
+use sweep::test_support::{brick, finished, revolved_about_y, spheroid_zone};
+use topo::{AtRestBody, BooleanError, BooleanResult, ReplaceFaceError, ShellError};
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+/// Prolate and oblate, near a sphere and far from one; the widest only
+/// where a coordinate's rounding stays under ε.
+fn radii() -> impl Iterator<Item = (f64, f64)> {
+    [
+        (1.0, 1.5),
+        (1.5, 1.0),
+        (0.01, 1.0),
+        (1.0, 0.01),
+        (1.0, 100.0),
+        (100.0, 1.0),
+    ]
+    .into_iter()
+    .filter(|&(a, c): &(f64, f64)| tol().eps() > 1e-10 || a.max(c) < 10.0)
+}
+
+/// The solid spheroid of radius `a` across y and `c` along it, about the
+/// origin.
+fn egg((a, c): (f64, f64)) -> AtRestBody<f64> {
+    let whole = spheroid_zone::<f64>((a, c), (-FRAC_PI_2, FRAC_PI_2), Revolution::Full, tol());
+    finished("egg", whole, tol())
+}
+
+/// The brick of these sides, `x` and `z` in the radius across the axis and
+/// `y` in the one along it.
+fn block((a, c): (f64, f64), [x, y, z]: [(f64, f64); 3]) -> AtRestBody<f64> {
+    let by = |(lo, hi): (f64, f64), r: f64| (lo * r, hi * r);
+    finished(
+        "block",
+        brick::<f64>(by(x, a), by(y, c), by(z, a), tol()),
+        tol(),
+    )
+}
+
+/// `body` turned about a skew line and moved off the origin.
+fn moved(body: &AtRestBody<f64>) -> AtRestBody<f64> {
+    let turn = Affine3::rotation_about_axis(
+        Point3::new(0.3, -0.2, 0.1),
+        Vec3::new(0.3, 0.5, 0.7).normalize(),
+        0.83,
+    ) * Affine3::translation(Vec3::new(0.7, -3.1, 0.4));
+    let rigid = geom_core::test_support::rigid(&turn, tol());
+    finished("moved", topo::transform_rigid(body, &rigid).unwrap(), tol())
+}
+
+type Op = fn(&AtRestBody<f64>, &AtRestBody<f64>, Tol) -> Result<BooleanResult<f64>, BooleanError>;
+
+/// `op` of the two at rest, measured: its volume is `want` within the
+/// measure's own bound, and the rounding of the `parts` that it is summed
+/// from, which no bound at `f64` charges.
+#[track_caller]
+fn measures(
+    at: &str,
+    op: Op,
+    (a, b): (&AtRestBody<f64>, &AtRestBody<f64>),
+    (want, parts): (f64, f64),
+) {
+    let made = op(a, b, tol()).unwrap_or_else(|e| panic!("{at}: {e:?}"));
+    let made = made.body().unwrap_or_else(|| panic!("{at}: empty"));
+    let made = finished(at, made.body.clone(), tol());
+    let read = topo::mass_properties(&made, tol(), topo::test_support::pinned_resolution(tol()))
+        .unwrap_or_else(|e| panic!("{at}: {e:?}"))
+        .enclosure;
+    let slack = read.volume_pad + 4e-14 * parts;
+    assert!(
+        (read.volume - want).abs() <= slack,
+        "{at}: {} against {want}, bound {}",
+        read.volume,
+        read.volume_pad
+    );
+}
+
+/// The spheroid of `radii` and the slab between the heights `from` and
+/// `to`, in its polar radius, over one pole of it: the `first` ops on the
+/// two each measure their closed form.
+#[track_caller]
+fn cut_by_a_slab(radii: (f64, f64), (from, to): (f64, f64), placed: bool, first: usize) {
+    let (mut whole, mut slab) = (
+        egg(radii),
+        block(radii, [(-3.0, 3.0), (from, to), (-3.0, 3.0)]),
+    );
+    if placed {
+        (whole, slab) = (moved(&whole), moved(&slab));
+    }
+    let unit = radii.0 * radii.0 * radii.1;
+    let (solid, slab_solid) = (4.0 / 3.0 * PI * unit, 36.0 * (to - from) * unit);
+    // The cap past the sine `t`.
+    let t: f64 = if from.abs() < 1.0 { from } else { -to };
+    let cap = solid * (2.0 - 3.0 * t + t.powi(3)) / 4.0;
+    let parts = solid + slab_solid;
+    let (e, s) = ((&whole, &slab), (&slab, &whole));
+    let ops: [(&str, Op, _, f64); 4] = [
+        ("egg ∖ slab", topo::subtract, e, solid - cap),
+        ("∩", topo::intersect, e, cap),
+        ("slab ∖ egg", topo::subtract, s, slab_solid - cap),
+        ("∪", topo::union, e, parts - cap),
+    ];
+    for (name, op, of, want) in ops.into_iter().take(first) {
+        let at = format!("{radii:?}, slab {from}..{to}, moved {placed}: {name}");
+        measures(&at, op, of, (want, parts));
+    }
+}
+
+/// **A slab over a pole takes the cap off a spheroid**, and what is left
+/// measures its closed form.
+///
+/// Mutant: the sector's normal read as a sphere's, radial.
+#[test]
+fn a_slab_takes_the_cap_off_a_spheroid() {
+    cut_by_a_slab((1.0, 1.5), (0.6, 3.0), false, 1);
+}
+
+/// **It builds under ∪, both ∖ and ∩ at every ratio**, over either pole, short of the equator and
+/// past it, and moved.
+#[test]
+fn a_slab_over_a_pole_builds_at_every_ratio() {
+    for radii in radii() {
+        for run in [(0.6, 3.0), (-0.35, 3.0), (-3.0, -0.6)] {
+            for placed in [false, true] {
+                cut_by_a_slab(radii, run, placed, 4);
+            }
+        }
+    }
+}
+
+/// **A brick wholly inside builds**: the spheroid under ∪, the brick under
+/// ∩, nothing under the brick less the spheroid, and a cavity of the
+/// brick's volume under the spheroid less it. One wholly clear is a second
+/// lump under ∪, and shares nothing.
+#[test]
+fn a_brick_wholly_inside_or_clear_builds_under_every_op() {
+    for radii in radii() {
+        let whole = egg(radii);
+        let solid = 4.0 / 3.0 * PI * radii.0 * radii.0 * radii.1;
+        let unit = radii.0 * radii.0 * radii.1;
+        let inside = block(radii, [(-0.3, 0.31), (-0.3, 0.35), (-0.32, 0.3)]);
+        let small = 0.61 * 0.65 * 0.62 * unit;
+        // Within the spheroid's box, past its wall.
+        let clear = block(radii, [(0.7, 0.9), (0.7, 0.9), (0.7, 0.9)]);
+        let cube = 0.2_f64.powi(3) * unit;
+        for placed in [false, true] {
+            let put = |b: &AtRestBody<f64>| if placed { moved(b) } else { b.clone() };
+            let (e, i, c) = (&put(&whole), &put(&inside), &put(&clear));
+            let at = |op: &str| format!("{radii:?}, moved {placed}: {op}");
+            measures(&at("∪ inside"), topo::union, (e, i), (solid, solid));
+            measures(&at("∩ inside"), topo::intersect, (e, i), (small, solid));
+            measures(
+                &at("∖ inside"),
+                topo::subtract,
+                (e, i),
+                (solid - small, solid),
+            );
+            let none = topo::subtract(i, e, tol());
+            assert!(matches!(none, Ok(BooleanResult::Empty)), "{none:?}");
+            measures(&at("∪ clear"), topo::union, (e, c), (solid + cube, solid));
+            measures(&at("∖ clear"), topo::subtract, (e, c), (solid, solid));
+            let none = topo::intersect(e, c, tol());
+            assert!(matches!(none, Ok(BooleanResult::Empty)), "{none:?}");
+        }
+    }
+}
+
+/// **The same cuts build over a box**, each finished at rest there. At a
+/// fine ε the measure's boxes about a parallel of a spheroid far from round
+/// are wider than the band, so only the rounder two are asked.
+#[test]
+fn a_slab_and_a_brick_build_at_interval() {
+    let asked = if tol().eps() > 1e-10 { 6 } else { 2 };
+    for (a, c) in radii().take(asked) {
+        let whole = finished(
+            "egg",
+            spheroid_zone::<Interval>((a, c), (-FRAC_PI_2, FRAC_PI_2), Revolution::Full, tol()),
+            tol(),
+        );
+        for (from, to) in [(0.6, 3.0), (-0.3, 0.35)] {
+            let wide = if to > 1.0 { 3.0 } else { 0.3 };
+            let across = (-wide * a, wide * a);
+            let other = finished(
+                "block",
+                brick::<Interval>(across, (from * c, to * c), across, tol()),
+                tol(),
+            );
+            let at = format!("({a}, {c}) by {from}..{to}");
+            for made in [
+                topo::union(&whole, &other, tol()),
+                topo::intersect(&whole, &other, tol()),
+                topo::subtract(&whole, &other, tol()),
+            ] {
+                let made = made.unwrap_or_else(|e| panic!("{at}: {e:?}"));
+                let made = made.body().unwrap_or_else(|| panic!("{at}: empty"));
+                let _at_rest = finished(&at, made.body.clone(), tol());
+            }
+        }
+    }
+}
+
+/// **What is not built yet refuses typed**, under every op: a rim that is
+/// no parallel, however slight its slope, and a curved partner.
+///
+/// Mutant: an aslant section read as the parallel beside it, which builds
+/// a rim off the plane.
+#[test]
+fn an_aslant_rim_and_a_curved_partner_refuse_typed() {
+    let shifted = |b: &AtRestBody<f64>| {
+        let by = Affine3::translation(Vec3::new(0.7, 0.1, 0.2));
+        let rigid = geom_core::test_support::rigid(&by, tol());
+        finished("shifted", topo::transform_rigid(b, &rigid).unwrap(), tol())
+    };
+    let rod = revolved_about_y(
+        [(0.0, -4.0), (0.3, -4.0), (0.3, 4.0), (0.0, 4.0)]
+            .map(|(x, y)| (Point2::new(x, y), 0.0))
+            .to_vec(),
+        Revolution::Full,
+        tol(),
+    );
+    let rod = finished("rod", rod, tol());
+    for radii in [(1.0, 1.5), (1.5, 1.0)] {
+        let whole = egg(radii);
+        let mut poses = Vec::new();
+        for tilt in [0.5, 1e-2, 1e4 * tol().eps()] {
+            let turn = Affine3::rotation_about_axis(
+                Point3::origin(),
+                Vec3::new(1.0, 0.2, 0.7).normalize(),
+                tilt,
+            ) * Affine3::translation(Vec3::new(0.0, 0.3, 0.0));
+            let half = brick::<f64>((-9.0, 9.0), (0.0, 9.0), (-9.0, 9.0), tol());
+            let rigid = geom_core::test_support::rigid(&turn, tol());
+            let half = topo::transform_rigid(&half, &rigid).unwrap();
+            poses.push((
+                format!("half-space tilted {tilt}"),
+                finished("half", half, tol()),
+            ));
+        }
+        for (name, x) in [("off the seam", (-2.0, -0.5)), ("on the seam", (0.5, 2.0))] {
+            let across = block(radii, [x, (-0.3, 0.35), (-0.32, 0.3)]);
+            poses.push((format!("brick through the wall {name}"), across));
+        }
+        poses.push(("a ball".into(), shifted(&egg((1.0, 1.0)))));
+        poses.push(("a rod".into(), shifted(&rod)));
+        poses.push(("a spheroid".into(), shifted(&egg((1.0, 1.5)))));
+        for (name, other) in &poses {
+            for (op, run) in [
+                ("∪", topo::union as Op),
+                ("∖", topo::subtract as Op),
+                ("∩", topo::intersect as Op),
+            ] {
+                let at = format!("{radii:?} {op} {name}");
+                match run(&whole, other, tol()) {
+                    Err(
+                        BooleanError::CurvedBooleanUnsupported { .. }
+                        | BooleanError::CurvedPierceUnsupported { .. }
+                        | BooleanError::GermFrameUnsupported { .. },
+                    ) => {}
+                    // The rim's image, which says that it is not written yet.
+                    Err(e @ BooleanError::ResultInvalid { .. }) => {
+                        assert!(format!("{e:?}").contains("gap: Unwritten"), "{at}: {e:?}");
+                    }
+                    other => panic!("{at}: {other:?}"),
+                }
+            }
+        }
+    }
+}
+
+/// **A cut spheroid's rim takes no blend and its body no shell**, each
+/// refused typed.
+#[test]
+fn a_blend_and_a_shell_of_a_cut_spheroid_refuse_typed() {
+    for radii in [(1.0, 1.5), (1.5, 1.0)] {
+        let slab = block(radii, [(-3.0, 3.0), (0.6, 3.0), (-3.0, 3.0)]);
+        let cut = topo::subtract(&egg(radii), &slab, tol()).unwrap();
+        let cut = finished("cut", cut.body().unwrap().body.clone(), tol());
+        let level = 0.6 * radii.1;
+        let rim: Vec<_> = cut
+            .edges()
+            .filter(|(_, e)| {
+                let curve = cut.get_curve_geom(e.curve).unwrap();
+                let circle = curve.certified().map(|c| c.carrier().clone());
+                matches!(circle, Some(Curve3::Circle(k)) if (k.frame().origin().y - level).abs() < 1e-9)
+            })
+            .map(|(e, _)| e)
+            .collect();
+        assert!(!rim.is_empty());
+        let blended = sweep::blend::fillet_edges(&cut, &rim, 0.05, tol());
+        assert!(
+            matches!(
+                &blended,
+                Err(BlendRefusal {
+                    error: BlendError::SpineUnsupported { .. },
+                    ..
+                })
+            ),
+            "{:?}",
+            blended.map(drop)
+        );
+        let shelled = topo::shell(&cut, 0.05, tol(), geom_core::WorkAllowance::ONE).map(drop);
+        let Err(ShellError::Face { error, .. }) = &shelled else {
+            panic!("{shelled:?}");
+        };
+        let of_kind = matches!(
+            &**error,
+            ReplaceFaceError::Offset {
+                error: OffsetError::Spheroid,
+                ..
+            }
+        );
+        assert!(of_kind, "{error:?}");
+    }
+}
