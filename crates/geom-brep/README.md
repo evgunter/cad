@@ -251,7 +251,11 @@ accounting of the whole domain shows that none was missed.
   crossings, and nodes, are the only ends that a branch can have. Two
   analytic surfaces whose ball holds their section have no boundary to
   meet, and a branch that the region cuts ends where it crosses the
-  region's ball, wherever the march's steps happened to land.
+  region's ball, wherever the march's steps happened to land. The ball
+  that cuts a section is not what its pose is levered at: a caller that
+  reads the section near one edge, whose own ball the edge touches, may
+  list it over a wider one (`section_domain`), and the levers stay the
+  edge's.
 - **Where the section runs along a side of the wall**, no crossing is
   picked. The side is reported as a region in which the section is known
   to lie, and the accounting takes it as such. Between two splines this

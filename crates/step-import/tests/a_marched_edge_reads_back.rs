@@ -138,9 +138,9 @@ fn a_cross_hole_through_a_chamfer_reads_back() {
 }
 
 /// The tolerances the row below runs at: the widest is a few millionths of
-/// the bodies' size, where a cell of the sweep lies in the band along the
-/// sphere of an edge's own ball, and the finest one where none does.
-const BANDS: [f64; 4] = [3e-6, 1e-6, 1e-7, 1e-9];
+/// the bodies' size, and at the finest one body alone, the two tapers', has a
+/// loop that its own ball leaves undecided.
+const BANDS: [f64; 3] = [3e-6, 1e-6, 1e-8];
 
 /// **An edge whose section runs along the sphere of the edge's own ball
 /// reads back at any tolerance**: a whole loop of the section, which touches

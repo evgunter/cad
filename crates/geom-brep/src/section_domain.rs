@@ -164,28 +164,39 @@ mod tests {
     use geom::{Curve3, Surface};
     use geom_core::{Band, Tol, Vec3};
 
-    /// Two tapered or straight walls across each other, and a loop of their
-    /// section: a cylinder of radius 0.3 through one of 0.5 about `y`, and
-    /// through a cone about `y`.
-    fn walls() -> [(&'static str, Surface<f64>, Surface<f64>); 2] {
-        let wall = |frame, r: f64| Surface::Cylinder {
-            frame,
+    /// Three pairs of walls across each other, each meeting in two loops: a
+    /// rod about `y` and a thinner one, a taper about `y` and a rod, and the
+    /// taper and a slenderer one.
+    fn walls() -> [(&'static str, Surface<f64>, Surface<f64>); 3] {
+        let (x, y) = (Vec3::unit_x(), Vec3::unit_y());
+        let rod = |at: Point3<f64>, (axis, u): (Vec3<f64>, Vec3<f64>), r: f64| Surface::Cylinder {
+            frame: geom::Frame::new(at, axis, u),
             radius: geom::Radius::fixture(r, Tol::witness()),
         };
-        let up = |at: Point3<f64>| geom::Frame::new(at, Vec3::unit_y(), Vec3::unit_x());
-        let across =
-            |z: f64| geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_x(), Vec3::unit_y());
-        let cone = Surface::Cone {
-            frame: up(Point3::new(0.0, -5.0, 0.0)),
-            slope: geom::ConeSlope::fixture_half_angle(0.1),
-        };
+        // The cone along `axis` whose radius falls by `fall` a unit of it, to
+        // its apex.
+        let taper =
+            |apex: Point3<f64>, (axis, u): (Vec3<f64>, Vec3<f64>), fall: f64| Surface::Cone {
+                frame: geom::Frame::new(apex, axis, u),
+                slope: geom::ConeSlope::fixture_half_angle(fall.atan()),
+            };
+        let thick = taper(Point3::new(0.0, 5.0, 0.0), (y, x), 0.1);
         [
             (
                 "rods",
-                wall(up(Point3::origin()), 0.5),
-                wall(across(0.1), 0.3),
+                rod(Point3::origin(), (y, x), 0.5),
+                rod(Point3::new(0.0, 0.0, 0.1), (x, y), 0.3),
             ),
-            ("a cone and a rod", cone, wall(across(0.15), 0.2)),
+            (
+                "a taper and a rod",
+                thick.clone(),
+                rod(Point3::new(0.0, 0.0, 0.15), (x, y), 0.2),
+            ),
+            (
+                "tapers",
+                thick,
+                taper(Point3::new(3.0, 0.0, 0.0), (x, y), 0.2 / 3.0),
+            ),
         ]
     }
 
@@ -234,42 +245,74 @@ mod tests {
             .fold(0.0, f64::max)
     }
 
+    /// Each loop of `(a, b)`'s section, and its readings over its own ball
+    /// and wider ones.
+    fn loops_read(
+        (a, b): (&Surface<f64>, &Surface<f64>),
+        band: Band,
+    ) -> Vec<(
+        Curve3<f64>,
+        Vec<(f64, Result<Vec<Curve3<f64>>, SectionError>)>,
+    )> {
+        let whole = ExtentBall::fixture(Point3::origin(), 2.0);
+        let read = |region, domain| carriers((a, b), (region, domain), band);
+        let loops = read(whole, whole.into()).unwrap();
+        assert_eq!(loops.len(), 2);
+        loops
+            .into_iter()
+            .map(|edge| {
+                let turn = edge.period().expect("a loop").length();
+                let region = Reach::of_span(&edge, (0.0, turn)).unwrap().ball();
+                let over = |wide| (wide, read(region, SectionDomain::wider(region, wide)));
+                let read = section_widths().map(over).into();
+                (edge, read)
+            })
+            .collect()
+    }
+
     /// **A loop read over its own ball and over a wider one is one loop**,
-    /// to the band. Over its own ball it may be undecided, and then for the
-    /// ball's sphere alone; over every wider one it is read, and it is the
-    /// loop read over the widest.
+    /// to the band, wherever both are read; and a loop no ball reads is
+    /// undecided for the ball's sphere alone.
     #[test]
     fn a_loop_is_the_same_over_its_own_ball_and_a_wider_one() {
-        let mut undecided = 0;
-        for eps in [1e-7, 1e-6, 3e-6] {
+        for eps in [1e-8, 1e-6, 3e-6] {
             let band = Band::new(eps, 10.0 * eps).unwrap();
             for (what, a, b) in &walls() {
-                let whole = Reach::Ball(ExtentBall::fixture(Point3::origin(), 2.0)).ball();
-                for edge in carriers((a, b), (whole, whole.into()), band).unwrap() {
-                    let turn = edge.period().expect("a loop").length();
-                    let region = Reach::of_span(&edge, (0.0, turn)).unwrap().ball();
-                    for wide in section_widths() {
-                        let domain = SectionDomain::wider(region, wide);
-                        match carriers((a, b), (region, domain), band) {
+                for (edge, read) in loops_read((a, b), band) {
+                    for (wide, read) in read {
+                        let at = format!("{what} at {eps:e} over {wide}");
+                        match read {
                             Ok(found) => {
                                 let gap = found.iter().map(|c| loop_gap(&edge, c));
                                 let gap = gap.fold(f64::INFINITY, f64::min);
-                                assert!(gap <= eps, "{what} at {eps:e} over {wide}: {gap:e} apart");
+                                assert!(gap <= eps, "{at}: {gap:e} apart");
                             }
-                            Err(SectionError::Escalated(margin)) if wide == 1.0 => {
-                                assert!(
-                                    reads_the_domain(&margin.reading()),
-                                    "{what} at {eps:e}: {margin:?}"
-                                );
-                                undecided += 1;
+                            Err(SectionError::Escalated(margin)) => {
+                                assert!(reads_the_domain(&margin.reading()), "{at}: {margin:?}");
                             }
-                            Err(e) => panic!("{what} at {eps:e} over {wide}: {e:?}"),
+                            Err(e) => panic!("{at}: {e:?}"),
                         }
                     }
                 }
             }
         }
-        assert!(undecided > 0, "no loop here touches its ball in the band");
+    }
+
+    /// **Which width answers**, so that a change of [`section_widths`]
+    /// shows: two rods' loops are read over their own balls at a fine band,
+    /// and one of two tapers' only over a wider one.
+    #[test]
+    fn a_wider_ball_answers_where_a_loop_runs_along_its_own() {
+        let band = Band::new(1e-8, 1e-7).unwrap();
+        let answering = |(_, a, b): &(&str, Surface<f64>, Surface<f64>)| {
+            loops_read((a, b), band)
+                .into_iter()
+                .map(|(_, read)| read.into_iter().find(|(_, got)| got.is_ok()).map(|r| r.0))
+                .collect::<Vec<_>>()
+        };
+        let [rods, _, tapers] = &walls();
+        assert_eq!(answering(rods), [Some(1.0), Some(1.0)]);
+        assert_eq!(answering(tapers), [Some(1.0), Some(1.25)]);
     }
 
     /// A ladder's reading here: which width was read, and whether it answers.

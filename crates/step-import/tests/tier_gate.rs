@@ -223,7 +223,7 @@ fn eps_in_rows_for(rel: &str) -> &'static [(&'static str, Option<f64>)] {
 ///   precondition read the two walls' angle at the 1.6e-6 m edge's own
 ///   length, where they read as one ("tangent planes coincide"); at the
 ///   walls' extent they cross clearly.
-const EPS_ROWS: [(&str, &str, &str, Disposition); 42] = [
+const EPS_ROWS: [(&str, &str, &str, Disposition); 39] = [
     // -- tests/fixtures/cert1-r1/nearpolar_*.step ---------------------
     // The AMBIENT sweep only, at the files' own ε_in (they state
     // themselves to full double precision). At ambient 1e-6 both
@@ -360,24 +360,15 @@ const EPS_ROWS: [(&str, &str, &str, Disposition); 42] = [
     // map residual escalates at the at-rest gate
     // (`wrap_tip_review_witnesses.rs`'s `refuses_at_the_band`); at the
     // default and fine bands it imports.
-    // -- the gripper trigger's section edges ---------------------------
-    // At ambient 1e-6 the march of `#351`'s section cannot tell whether it
-    // has left the ball that ends at the edge itself (the row the custom
-    // shaft names below).
-    (GRIPPER_TRIGGER, "1e-9", "file", Refused(ENDS_AT_ONE_POINT)),
-    (GRIPPER_TRIGGER, "1e-6", "file", Refused(MARCH_EXIT_IN_BAND)),
-    (GRIPPER_TRIGGER, "least", "file", Refused(ENDS_AT_ONE_POINT)),
     // -- the custom shaft's 0.1 mm hole --------------------------------
-    // At ambient 1e-6 the hole is a hundred bands across, and its loop
-    // runs within the band along the boundary of the ball its section is
-    // swept in
-    // (`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`).
-    // At the finer ones its holes' edges are printed past ten times the
+    // At ambient 1e-6 the hole is a hundred bands across, and its loop runs
+    // within the band along the sphere of its own ball, so its section is
+    // read over a wider one (`geom_brep::section_domain`). At the finer ones its holes' edges are printed past ten times the
     // 1e-8 m it declares off their cylinders; it imports at the ε_in that
     // refusal names (`wild.rs`'s
     // `a_file_less_exact_than_it_declares_names_the_uncertainty_that_reads_it`).
     (CUSTOM_SHAFT, "1e-9", "file", Refused(PRINTED_PAST_ITS_BAND)),
-    (CUSTOM_SHAFT, "1e-6", "file", Refused(SECTION_IN_BAND)),
+    (CUSTOM_SHAFT, "1e-6", "file", Pass(1, 1, 15, 33, 22)),
     (
         CUSTOM_SHAFT,
         "least",
@@ -397,14 +388,11 @@ const EPS_ROWS: [(&str, &str, &str, Disposition); 42] = [
 const CUSTOM_SHAFT: &str = "tests/fixtures/wild/odri/motor_antigravity_4004_custom_shaft.step";
 /// A printed curve proved past the file's band off the edge built for it.
 const PRINTED_PAST_ITS_BAND: &str = "(step_import::Reading::EdgeOnDescription), past the band";
-/// An edge whose surfaces' section escalates at the band it is read at.
-const SECTION_IN_BAND: &str = "(step_import::Reading::EdgeSection) lies in the band";
 const GRIPPER_TRIGGER: &str = "tests/fixtures/wild/low_cost_robot/gripper_trigger.step";
 /// The gripper's edge `#422`, between two planes 5e-8 m apart
 /// (`an-edge-shorter-than-the-files-band-is-built-at-one-point-and-refuses-as-running-backward`).
 const ENDS_AT_ONE_POINT: &str =
     "entity #422: a LINE edge whose end projects at or before its start";
-const MARCH_EXIT_IN_BAND: &str = "has gone past the edge's own end is undecided";
 const FTC11: &str = "tests/fixtures/band/ftc11_uref_off.stp";
 /// FTC11's rim vertex beside the seam azimuth, read in the file's band.
 const FTC11_SEAM_VERTEX_IN_BAND: &str = "(step_import::Reading::BandSeamVertex) lies in the";
@@ -1049,7 +1037,7 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/wild/openbot/glue_connector_top_A.step",
         Refused("(DEGENERATE_TOROIDAL_SURFACE) is outside the imported subset"),
     ),
-    (GRIPPER_TRIGGER, EpsSensitive),
+    (GRIPPER_TRIGGER, Refused(ENDS_AT_ONE_POINT)),
     (
         "tests/fixtures/wild/zoo/cube.step",
         Refused("expected UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(value)"),
@@ -1330,22 +1318,11 @@ fn expected(rel: &str, row: Disposition, eps_tag: &str) -> Option<Disposition> {
 /// pin at its own ε_in: its [`CORPUS`] row, or for an `EpsSensitive` file
 /// its [`EPS_ROWS`] cell. `None` for a file not in the corpus, or an
 /// `EpsSensitive` one off the pinned ambient matrix, where its disposition
-/// is not known. With [`refusal_at_run_eps`], the one place other suites
-/// read a corpus file's disposition from.
+/// is not known. The one place other suites read a corpus file's
+/// disposition from.
 pub(crate) fn refuses_at_run_eps(rel: &str) -> Option<bool> {
     let &(_, row) = CORPUS.iter().find(|(p, _)| *p == rel)?;
     expected(rel, row, "file").map(|d| matches!(d, Refused(_)))
-}
-
-/// **The refusal fragment the corpus file `rel` is pinned to at the run's
-/// ε**, read off the same pin as [`refuses_at_run_eps`]. `None` where that
-/// pin is no refusal, or not known.
-pub(crate) fn refusal_at_run_eps(rel: &str) -> Option<&'static str> {
-    let &(_, row) = CORPUS.iter().find(|(p, _)| *p == rel)?;
-    match expected(rel, row, "file")? {
-        Refused(fragment) => Some(fragment),
-        _ => None,
-    }
 }
 
 /// Every corpus file's disposition, and the positive tier-validity of
