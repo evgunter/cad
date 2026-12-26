@@ -50,11 +50,11 @@ fn band() -> Band {
 const R2_SPHERE_ULPS: i64 = 2_349_518_964;
 const R2_SPHERE_LEGACY: f64 = 2.500_000_206_850_927_5e-10;
 const R2_SPHERE_NOW: f64 = 2.500_001_421_523_762_4e-10;
-/// Cone seam, α = 0.5 rad: a BIT move, downward — 2.38e9 ULP. The
+/// Cone seam, α = 0.5 rad: a BIT move, downward — 1.32e9 ULP. The
 /// ruling's image projects on the generator, so the meter reads the
 /// perpendicular drift, the legacy quantity.
-const R2_CONE_ULPS: i64 = 2_380_113_261;
-const R2_CONE_LEGACY: f64 = 2.500_001_317_073_952e-10;
+const R2_CONE_ULPS: i64 = 1_315_235_846;
+const R2_CONE_LEGACY: f64 = 2.500_000_766_545_232e-10;
 const R2_CONE_NOW: f64 = 2.500_000_086_584_236_4e-10;
 /// Cylinder seam, r = 1e-4: a bit move DOWNWARD — the legacy
 /// normalized implicit form's own `d²/(2r)` term, which at this
@@ -111,7 +111,7 @@ fn seam_delta(
     let p1 = carrier.eval(t1);
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::wrap(keys[0]),
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };
@@ -171,7 +171,7 @@ fn r2_probe_cone_seam_bit_move() {
     let d = DRIFT;
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     };
     let (s, c) = half_angle.sin_cos();
     // Ruling direction in the seam halfplane; drift along the outward

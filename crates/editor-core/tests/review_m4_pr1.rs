@@ -295,7 +295,7 @@ fn r2_contradictory_param_dims_caught_downstream() {
     .unwrap();
     // eval: whichever binding q has, one read mismatches — typed.
     let mut env: VarEnv<f64> = VarEnv::default();
-    env.bindings.insert(
+    env.bind(
         q,
         editor_core::expr::ParamValue::Continuous {
             dim: Dimension::Length,

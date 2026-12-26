@@ -4971,6 +4971,11 @@ shows only under some orders).
   the whole profile in each frame. The row counts the comparisons over the app's
   own frames: none at rest, one for a run.
 
+**2026-12-25. LOFTMATCH is in `crates/viewer`**: the Loft tool gets a Match row
+(`work/loftmatch/the-loft-tool-has-no-row-for-the-match.md`, branch
+`loftmatch/match-row`). It touches `combine.rs` (the loft tool), `tools.rs`,
+`pane/create.rs`, `pane/properties.rs` (a loft's row), `pane/viewport.rs` (the
+picks and the struts) and `session/product.rs` (a loft tried before it is made).
 **2026-12-25 03:38Z. The coincidence check proves again only what an edit changed** (PR
 10773, two full reviews, a reading of the fixes and a third review of the last
 cure).
@@ -4988,3 +4993,226 @@ cure).
   extrude's two slides are variables that it reads, so an edit to one makes its
   row another question. The compiler named the rest, as every kind and field is
   spelled out (`Node::beside`, `to_edit`).
+
+**2026-12-25 04:55Z. An open costs what the document holds** (PR 10879, one full review,
+its fixes read by the orchestrator).
+
+- **Four squares, and one shape: a read of the whole asked once for each
+  part.** Each alone looked cheap. Time the stages at three sizes, cure the
+  largest and time again, since each one hid the next.
+- **The growth is held by counts and not by a clock.** A row counts what an
+  evaluation derives of the whole document at two sizes and asks for one number.
+  A type that offers no pass over the document needs no count.
+- **"In step" is a claim about the shapes that were timed.** The review timed one
+  family of thousands, which nobody had, and it was still a square. The title's
+  claim was narrowed and the rest has a row.
+
+**2026-12-25 06:04Z. A union's counting is in every reader's symbolic record** (PR 10874,
+one full review and a second read by a fresh reviewer, its fixes read by the
+orchestrator).
+
+- **A kept result has one door that gives a reader both halves of what it
+  left**, the log and the symbolic record, so no caller has the second to
+  remember. A door that serves, and one that only reads, are two names.
+- **The first reader is a reader like any other.** Whatever a result leaves is
+  made in a scope that leaves its asker nothing, and then entered. Comparing the
+  readers with one another cannot see a door that enters nothing in any of
+  them, so the counts are pinned as well.
+- **A table against the branch's own earlier state hid that the counts rose.**
+  The review held it against main. A before-and-after is of main.
+- **Work kept behind a lock can wait for itself.** A gate's run maps over a
+  thread pool, and the pool can hand the waiting thread a reader of the same
+  gate. The second reviewer hung it by the schedule, where the comment said that
+  it could not happen. Derive outside the lock, and let two first readers each
+  run it.
+
+**2026-12-25 07:12Z. An operation belongs to what it reads, and not to the run that asked
+for it** (PR 10917, two full reviews, the fixes read by the orchestrator).
+
+- **What to keep was first a weight, and is now a count of states.** Both
+  reviews broke the weight: a copy shares its body and weighs nothing, and most
+  of a boolean's result is its decision log. A rule that counts what a person
+  can go back to (the last three committed states, and one version more of each
+  node) needs no scale to be right.
+- **A stop has two meanings.** A run given up for a newer one still places the
+  body that it was working out, since the window draws it. A run that a person
+  cancels works out nothing more. One token said both, and Cancel did not cancel
+  in the commonest document.
+- **What needs no work goes before what does**, a stop or a budget
+  notwithstanding, so an edit never makes an untouched body wait.
+- **An equal key is not the whole question.** The build of a part, a refusal's
+  allowance, the members of a family and a part that was not found are held
+  beside the result. Main had two bugs of that kind: a panic, and an assembly
+  built for good without the part that its folder had since gained.
+- **What a caller is told under a lock, it answers under that lock.** A cancel
+  from inside the telling hung the run. The next lane's test double found it.
+- **A private gate chased main for four hours.** Ten merges an hour outrun it.
+  From now on a lane pushes what compiles, and the full check runs once, on the
+  head that lands.
+
+## 2026-12-25 09:14Z: what three landings left red in the source censuses
+
+The nightly at `977a256b55` read red in three censuses of `test-utils`, which
+are slow rows and so in no PR's gate. Three of the six places were this
+program's (PR 10701 and PR 10755: a hand-written `Debug` that reads its
+struct field by field), and nobody held any of them, so all six are mended
+here. The nightly's other reds in editor-core each have a row already.
+
+- **A landing on local evidence runs `test-utils` whole.** It takes half a
+  minute, and it reads the source of every crate.
+- **It runs `scripts/doc-gate.sh --workspace-pass` too.** PR 10917 landed with a
+  doc link that rustdoc cannot resolve; PR 11055 mended it within the hour.
+
+**2026-12-25 11:59Z. An act that was tried is pressed for nothing** (PR 11044, one full
+review, the fixes read by the orchestrator).
+
+- **Whose a result is decides how long it stays, and not a number.** The first
+  version kept the last four trials. A window with eight offers let go of the
+  first, and four typed drafts let go of all of them. Now an offer holds what its
+  trial used and lets go with it, and the store counts nothing.
+- **A run that a window waits for never queues behind one that nobody waits
+  for.** The first version let one trial at a time work at a node, so a press
+  stood still for three seconds behind another act's trial.
+- **What is offered is not what is tried.** The first body listed acts that the
+  window only checks. A row that forces each act through a trial shows that its
+  press would be served, and not that the window tries it.
+- **A row that fails at some seeds costs each landing an answer**: the corpus row
+  of `certify_reads_review` was red in this one and in the one before, and on
+  main at both seeds. The lane looks for its cause next (`work/green/a-fillets-refusal-carries-its-search-in-some-runs-and-not-others.md`).
+- 2026-12-25 — **From SMOOTH, a crossing on this program's ground:** `smooth/recourses` rewords every path refusal that spelled a builder call, so that each says the act and the step's name ("continue smoothly (`tangent`)") on every door. Closes `a-path-refusal-in-the-editor-names-its-verb-by-method`, its read-back sentence included.
+
+**2026-12-25 13:16Z. The certify corpus row compared two questions** (PR 11111,
+tests and comments, read by the orchestrator).
+
+- **A row that fails at some seeds had one cause that never varied.** The door
+  asks no refused blend for a size that builds, and the row's run from nothing
+  did. The seed decided only whether an edit made a blend too big. Two programs
+  had a row on it, and three landings answered for it, before anyone ran a
+  recorded seed with one option changed. **A red at a random seed is given to
+  whoever knows the code at its second sighting.**
+
+**2026-12-25 17:08Z. Each result is drawn as it is worked out** (PR 10950, two
+full reviews and a third on the reworked head, the fixes read by the
+orchestrator: every reader of a run meets one that is not whole, so it is the
+broadest change of the track). It is the last part of what PR 10449 settled.
+
+- **How far a run got is one value, and each reader matches on it.** The first
+  version asked five booleans, and each review found a reader that had asked the
+  wrong one: a cancel that took finished bodies away, a check that waited for
+  ever, a new node that flashed a failure.
+- **A cost is measured on the window's thread, at a size where it shows.** Every
+  figure up to the third review was of a few bodies and of the evaluator. With
+  200, a frame of a drag cost half as much again. Three of the four causes were
+  not in the new code: the freeing of a replaced run, a document copied for each
+  request, and what is hidden, asked again in every frame.
+- **The bar was ten percent, and the landing passes it by more**: about 40% over
+  main on that one drag, of which main draws nothing at all. `ux/graph-kept` has
+  the cure, measured, and is reviewed as a PR of its own, since a graph that is
+  kept is where a stale picture would come from.
+- **A drag whose run takes longer than about 45 ms still draws nothing new**,
+  which the design did not foresee, though its two designers had written the rule
+  that cures it into a P3 row. That row's rule goes to `ux/a-drags-run-ends`.
+  **A parked row is searched before a unit on its ground is specified.**
+- **A merge of main is read for new readers, and not for conflicts alone.** The
+  loft tool's match row (PR 11021) came in an hour before this landed. It reads
+  a run as whole: part-way it lost the match that it had found, and said of a
+  section that was only owed that it cannot be drawn.
+
+**2026-12-25 17:08Z. Three reds of main cured on the way**, each a line or two:
+two attributes that deny nothing (PR 11136), a function that only tests call,
+which the browser clippy refused (PR 11158), and the held value that "differed"
+from its derivation (PR 11163). In the last no value differed: the check
+compared texts, and a text gave a number that is new at each derivation. **Print
+the two values before calling a differing one a wrong answer**: the row, and I,
+had it as one for three hours.
+
+**2026-12-25 19:42Z. The recipe graph is built once for each landing** (PR 11133,
+one full review, its eight points read by the orchestrator). It is most of what
+the landing before it cost a frame.
+
+- **What was timed was not what a person waits for.** The first figures timed the
+  frame and left out the edit that comes before it, and nothing in the PR said
+  so. The review timed both, and found half the gain in a drag. The body now has
+  both, and says what each counts. **A figure in a PR says what is inside it.**
+- **What is kept in a document does not go with a copy of it.** The copies' index
+  was worked out on the evaluator's thread and then again on the window's, since
+  each request took a copy of the document. The session and its request hold one
+  document now, and no frame works the index out.
+- **A quicker frame can draw a body less often.** With 200 blocks and an edit in
+  every frame, the dragged block has 11 pictures a second where it had 14: the
+  next edit comes sooner, and gives the run up. `ux/a-drags-run-ends` is asked to
+  measure that drag, since its rule should cure it.
+
+**2026-12-25 20:00Z. A mate's row keeps what it knew of a body that is
+worked out again** (PR 11216, read by the orchestrator; about thirty lines).
+
+- **Two features that merge within the hour are read together afterwards.**
+  PR 11086 (a flag and a pivot) and PR 10950 (a run lands as far as it has got)
+  passed every test together, on the merge of the two. Reading the one for reads
+  of a run found that corners of other bodies were offered for a pivot; the lane,
+  looking through the rest in the same way, found a worse one.
+- **PR 10950 had missed a reader, and three reviews with it**: a pick made while
+  a body is worked out read the whole row again, and forgot which way that body's
+  face looks (`MateRow::read_carriers`). It needs no pivot; any kind of mate had
+  it.
+
+**2026-12-25 20:24Z. A profile on a face keeps the trace that it is
+sized by** (PR 11218, read by the orchestrator).
+
+- **What is kept in a form and read again whole at each landing is a reader of a
+  run, though it does not look like one.** After the row of a mate (PR 11216) the
+  lane went through every use of a run in `crates/viewer/src` for that pattern,
+  and found this one: the traced points went at the first part that landed, and a
+  profile added then was 1 cm long in place of 5, with nothing said. The other
+  tools reconcile against a whole run alone.
+- **A size that hangs on a body still being worked out closes the button**, and
+  the button says what it waits for: what PR 10755 settled for Extrude holds for
+  a traced profile now.
+- **A seam that may say one thing more breaks what counts its answers.** PR 10950
+  let the last word of a run given up come before the newest run's, and its docs
+  say so, but nobody looked for who counts last words. A row of `review_gui3_r2`
+  did, and was red in this PR's CI and once in 250 runs here. `examples/r1_e2e.rs`
+  waited for two answers, and so for 120 s wherever one comes. Both are mended
+  here.
+
+**2026-12-25 23:01Z. A slow body is drawn while it is dragged** (PR 11194,
+one full review).
+
+- **What was wrong was two things, and the second was found by measuring the
+  cure of the first.** A move gave up the run before it, so no run of a drag got
+  to its last step; and a run that did end behind a newer landing was thrown away
+  whole. The oldest run of a drag now goes on beside the newest, and what an older
+  run finished stands in for what the landed one owes. With a new value in every
+  frame, a bore of 60 sides has 57 pictures in 2 s where it had none, one of 400
+  sides 5 to 7, and a union of 12 touching blocks 26 to 28.
+- **A row that says "within the spread" needs the spread on fewer cores too.** On
+  4 cores the older run costs the last picture nothing that can be told from the
+  noise; on 2 it is 16% and on 1 it is 38%
+  (`a-drags-older-run-takes-cores-from-the-newest`, P2).
+- **When an answer moves to a new place, every row that waits for it is read for
+  the old one.** The last word of a replaced run comes beside the newest state
+  now, and three helpers of the tests waited for it by itself: one was red in 1 of
+  300 loaded runs, the others only saw less than they said they did.
+- **It was asked to cure the drag among 200 blocks too, and does not**
+  (`a-drag-among-200-blocks-is-drawn-less-often`, P2): as many pictures as its
+  base within the spread, and perhaps a longer longest frame.
+
+**2026-12-25 23:01Z. The track is handed back** (`ready`).
+
+No P0 is open, and the one P1 needs a Mac to be seen at all
+(`quit-on-a-mac-may-close-the-window-without-asking`; `cost: E`). For whoever
+picks the track up:
+
+- **Three designs would do the most for a person who makes a part**:
+  `a-plane-at-an-angle-to-a-face-has-no-visible-way`,
+  `making-a-sphere-takes-a-half-disc-and-an-axis-typed-by-hand` (the axis is a
+  click since PR 10292; the half disc is what is left) and
+  `typing-over-a-variable-unbinds-it` (easy once decided).
+- **The window shows each result as it settles since PR 10950**, and four faults
+  were found after it by looking for one thing: a value that a form, a tool or a
+  test keeps, and reads again at each landing or counts by it. Read a new pane for
+  that before its tests.
+- **What a drag draws, and what its frames cost, is measured by
+  `app::drive::drag_rate`** (the command is at its first row). Take the figures of
+  a change and of its base in turn, on a machine with nothing else running.
+- 2026-12-26 — **Three lag rows go to P1, as investigations.** (TESSLANE orchestrator, at Ev's word in chat) `an-offer-of-one-mate-solves-the-document-on-the-ui-thread`, `an-edit-in-a-document-of-many-features-or-edges-takes-fifty-milliseconds` and `a-held-pick-costs-tens-of-milliseconds-on-die`, all from P2. The ask is to find the cause and what a cure would take. A simple cure is made, and a really complicated one is deferred to a row of its own.

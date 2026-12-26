@@ -14,12 +14,15 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use crate::fixture;
+use editor_core::names::{EntityKey, EntityRef, Entry};
 use editor_core::{
-    Bodies, BodyRead, DocEdit, DocumentId, EditError, EvalOptions, Evaluation, Node, Operand,
-    ProfileDoc, RecipeNodeId, RoleSeg, SplitHalf, ValuePayload, VarId, apply,
+    Bodies, BodyRead, DocEdit, DocumentId, EditError, EntityKind, EvalOptions, Evaluation, Frame,
+    NameRef, Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg, Sense, SplitHalf, StableName,
+    ValuePayload, VarId, apply,
 };
 use fixture::{len, on_frame, run, square};
 use geom_core::Tol;
@@ -56,6 +59,39 @@ fn beside(
     fixture::slid(doc, of, body, [0.0, 0.0, z])
 }
 
+/// A section, and its extent along z.
+type Prism = (Vec<(f64, f64)>, [f64; 2]);
+
+/// The section of a box of these extents along x and y.
+fn oblong([x0, x1]: [f64; 2], [y0, y1]: [f64; 2]) -> Vec<(f64, f64)> {
+    vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+}
+
+/// A prism on `section` from one z to the other, in `of`'s space.
+fn laid_out(
+    doc: ProfileDoc,
+    of: RecipeNodeId,
+    section: Vec<(f64, f64)>,
+    [z0, z1]: [f64; 2],
+) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, profile) = on_frame(
+        doc,
+        [0.0; 3],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        vec![section],
+    );
+    let (doc, body) = put(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(z1 - z0),
+            slide: editor_core::straight(),
+        },
+    );
+    fixture::slid(doc, of, body, [0.0, 0.0, z0])
+}
+
 /// Inserts `node` as written: the fixture's `insert` makes a world
 /// placement join the product, and these rows say what the product is.
 fn put(doc: ProfileDoc, node: editor_core::AuthoredNode) -> (ProfileDoc, RecipeNodeId) {
@@ -69,7 +105,7 @@ fn put(doc: ProfileDoc, node: editor_core::AuthoredNode) -> (ProfileDoc, RecipeN
     (doc, minted.expect("the insert mints the node"))
 }
 
-fn spelled(reads: &[RecipeNodeId]) -> Bodies<BodyRead<editor_core::Formula>> {
+fn spelled(reads: &[RecipeNodeId]) -> Bodies<editor_core::Formula> {
     Bodies::spelled(reads.iter().map(|&r| r.into()).collect())
 }
 
@@ -669,6 +705,449 @@ fn a_seat_as_a_cuts_tool_is_read_as_its_material() {
         fused_seams, 4,
         "the foot's outline is four seams between the plate's top and the bolt's sides"
     );
+}
+
+/// How a cut that holds a point where two of its tool's parts meet refuses
+/// (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`).
+const PARTS_MEET: &str = "stands where parts of the cutting tool meet. Recourse: unite the \
+                          tool's parts first, and cut with the union";
+
+/// **A cut by `parts` put together as an `Assemble`**, in one document:
+/// the assembly, its cut from `from`, and `from` cut by the union of the
+/// same parts, which is the same material.
+struct Fused {
+    doc: ProfileDoc,
+    parts: Vec<RecipeNodeId>,
+    seat: RecipeNodeId,
+    cut: RecipeNodeId,
+    by_union: RecipeNodeId,
+}
+
+impl Fused {
+    /// `parts` and `from`, each `(centre and bottom, half-width, height)`,
+    /// on a plate 2 × 2 × 0.2, the last of the assembly's parts.
+    fn of(label: &str, parts: &[([f64; 3], f64, f64)], from: ([f64; 3], f64, f64)) -> Self {
+        let (doc, plate) = block(doc(label), [0.0; 2], 1.0, 0.2);
+        let (doc, from) = beside(doc, plate, from.0, from.1, from.2);
+        Self::cut(doc, plate, parts, from)
+    }
+
+    fn cut(
+        mut doc: ProfileDoc,
+        plate: RecipeNodeId,
+        others: &[([f64; 3], f64, f64)],
+        from: RecipeNodeId,
+    ) -> Self {
+        let mut parts = Vec::new();
+        for &(at, half, height) in others {
+            let part;
+            (doc, part) = beside(doc, plate, at, half, height);
+            parts.push(part);
+        }
+        parts.push(plate);
+        Self::less(doc, parts, from)
+    }
+
+    /// `parts` and `from`, each by its extents along x, y and z.
+    fn of_boxes(label: &str, parts: &[[[f64; 2]; 3]], from: [[f64; 2]; 3]) -> Self {
+        let prism = |[x, y, z]: [[f64; 2]; 3]| (oblong(x, y), z);
+        let parts = parts.iter().copied().map(prism).collect();
+        Self::of_prisms(label, parts, prism(from))
+    }
+
+    fn of_prisms(label: &str, parts: Vec<Prism>, from: Prism) -> Self {
+        let (mut doc, frame) = block(doc(label), [0.0; 2], 1.0, 1.0);
+        let mut laid = Vec::new();
+        for (section, z) in parts.into_iter().chain([from]) {
+            let part;
+            (doc, part) = laid_out(doc, frame, section, z);
+            laid.push(part);
+        }
+        let from = laid.pop().expect("the block is the last laid out");
+        Self::less(doc, laid, from)
+    }
+
+    fn less(doc: ProfileDoc, parts: Vec<RecipeNodeId>, from: RecipeNodeId) -> Self {
+        let subtract = |doc, tool: RecipeNodeId| {
+            put(
+                doc,
+                Node::Subtract {
+                    from: from.into(),
+                    tool: tool.into(),
+                },
+            )
+        };
+        let (doc, seat) = assembled(doc, &parts);
+        let (doc, union) = put(
+            doc,
+            Node::Union {
+                members: spelled(&parts),
+            },
+        );
+        let (doc, cut) = subtract(doc, seat);
+        let (doc, by_union) = subtract(doc, union);
+        Self {
+            doc,
+            parts,
+            seat,
+            cut,
+            by_union,
+        }
+    }
+
+    /// The document with the assembly's parts the other way round, every
+    /// node keeping its id.
+    fn turned(&self) -> ProfileDoc {
+        self.ordered(self.parts.iter().rev().copied().collect())
+    }
+
+    fn ordered(&self, parts: Vec<RecipeNodeId>) -> ProfileDoc {
+        fixture::step(
+            self.doc.clone(),
+            DocEdit::SetMembers {
+                node: self.seat,
+                members: spelled(&parts),
+            },
+        )
+        .0
+    }
+
+    fn volume(ev: &Evaluation<f64>, node: RecipeNodeId) -> f64 {
+        let body = crate::corpus::finished_of(ev, node);
+        topo::test_support::pinned_volume("the cut", &body, Tol::witness()).volume
+    }
+
+    /// Each name of the cut and where the cells it names stand, checked to
+    /// be the same with the parts the other way round, on the material of
+    /// the cut by the union.
+    fn names(&self, at: &str) -> BTreeMap<StableName, BTreeSet<String>> {
+        let [names, turned] = [&self.doc, &self.turned()].map(|doc| {
+            let ev = run(doc, &EvalOptions::default());
+            let (got, want) = (
+                Self::volume(&ev, self.cut),
+                Self::volume(&ev, self.by_union),
+            );
+            assert!((got - want).abs() < 1e-9, "{at}: {got} against {want}");
+            self.placed_names(&ev)
+        });
+        assert_eq!(names, turned, "{at}: the names follow the parts' order");
+        names
+    }
+
+    /// Each name of the cut and where the cells it names stand.
+    fn placed_names(&self, ev: &Evaluation<f64>) -> BTreeMap<StableName, BTreeSet<String>> {
+        let body = body_of(ev, self.cut);
+        fixture::table(ev, self.cut)
+            .iter()
+            .map(|(name, entry)| (name.clone(), corners(&body, entry)))
+            .collect()
+    }
+
+    /// Why the cut refuses in each order of the parts.
+    fn refusals(&self) -> [String; 2] {
+        [&self.doc, &self.turned()].map(|doc| {
+            let ev = run(doc, &EvalOptions::default());
+            assert!(ev.value(self.by_union).is_some(), "the way round builds");
+            ev.node_error(self.cut)
+                .expect("the cut refuses")
+                .kind
+                .to_string()
+        })
+    }
+}
+
+/// The corners of the cells `entry` names, rounded.
+fn corners(body: &topo::Body<f64>, entry: &Entry) -> BTreeSet<String> {
+    let cells = match entry {
+        Entry::Unique(cell) => std::slice::from_ref(cell),
+        Entry::Tied(cells) => cells.as_slice(),
+    };
+    let of = |cell: &EntityRef| match cell.key {
+        EntityKey::Vertex(v) => vec![v],
+        EntityKey::Edge(e) => {
+            let (a, b) = body.edge_vertices(e).unwrap();
+            vec![a, b]
+        }
+        EntityKey::Face(f) => (body.vertices().map(|(v, _)| v))
+            .filter(|&v| body.faces_of_vertex(v).unwrap().contains(&f))
+            .collect(),
+        _ => Vec::new(),
+    };
+    (cells.iter().flat_map(of))
+        .map(|v| {
+            let p = topo::readback::vertex_point(body, v).unwrap();
+            let [x, y, z] = [p.x, p.y, p.z].map(|c| (c * 1e6).round() / 1e6 + 0.0);
+            format!("({x} {y} {z})")
+        })
+        .collect()
+}
+
+/// The two faces of `name`'s seam, if it is one's line.
+fn seam_of(name: &NameRef) -> Option<[&NameRef; 2]> {
+    match name.name().path.as_slice() {
+        [RoleSeg::Seam { a, b }] => Some([a, b]),
+        _ => None,
+    }
+}
+
+/// **A block cut by a bolt on its plate is named where its wall crosses
+/// the outline of the bolt's foot.** The outline is a seam along which the
+/// cut fused the two parts, an edge of neither. So where the block dips
+/// into the plate the wall crosses two such seams, each cited by the
+/// plate's top and the bolt's side that meet there, with the side whose
+/// loop runs into the block: one way round at one, the other at the other.
+/// Where the block's bottom lies on the plate's top, its own rim crosses
+/// the bolt's sides.
+///
+/// *Breaks if* a crossing of a fused seam panics or refuses, is named as
+/// the crossing of an edge of a part, or takes its name from the order of
+/// the parts.
+#[test]
+fn a_block_cut_by_a_bolt_on_its_plate_names_the_foot_it_crosses() {
+    for (bottom, crossed) in [(0.1, 2), (0.2, 0)] {
+        let label = format!("dprime3-foot-{bottom}");
+        let fused = Fused::of(
+            &label,
+            &[([0.0, 0.0, 0.2], 0.2, 0.5)],
+            ([0.33, 0.0, bottom], 0.4, 0.3),
+        );
+        let names = fused.names(&label);
+        let mut entering = BTreeSet::new();
+        for (name, at) in &names {
+            if let [RoleSeg::Crossing { edge, sense, .. }] = name.path.as_slice()
+                && let Some(sides) = seam_of(edge)
+            {
+                let Sense::Through { entering: run_in } = sense else {
+                    panic!("{label}: a wall crosses the seam: {sense:?}");
+                };
+                assert_eq!(run_in.len(), 1, "{label}: {run_in:?}");
+                assert!(sides.contains(&&run_in[0]), "{label}: {run_in:?}");
+                assert!(
+                    at.iter()
+                        .all(|p| ["(-0.07 -0.2 0.2)", "(-0.07 0.2 0.2)"].contains(&p.as_str())),
+                    "{label}: {at:?}"
+                );
+                let plates_top = matches!(
+                    run_in[0].name().path.as_slice(),
+                    [RoleSeg::From { of, .. }] if matches!(
+                        of.path.as_slice(),
+                        [RoleSeg::From { of, .. }] if matches!(of.path.as_slice(), [RoleSeg::Cap(_)])
+                    )
+                );
+                entering.insert(plates_top);
+            }
+        }
+        assert_eq!(entering.len(), crossed, "{label}: {:?}", names.keys());
+    }
+}
+
+/// **Three parts that touch each other two and two.** A bolt and a stop
+/// beside it stand on the plate, and the block's wall crosses the foot of
+/// the bolt on one side and of the bolt and the stop, one flush wall, on
+/// the other.
+///
+/// *Breaks if* a seam beside a face merged of two parts is named by one of
+/// them, or by the order of the parts.
+#[test]
+fn a_block_cut_by_three_parts_that_touch_is_named_in_every_order() {
+    let fused = Fused::of(
+        "dprime3-three",
+        &[([0.0, 0.0, 0.2], 0.2, 0.5), ([0.5, 0.1, 0.2], 0.3, 0.3)],
+        ([0.33, 0.0, 0.1], 0.4, 0.3),
+    );
+    let names = fused.names("three parts");
+    let merged = names.keys().any(|name| {
+        matches!(name.path.as_slice(), [RoleSeg::Seam { a, b }, ..]
+            if [a, b].iter().any(|s| matches!(s.name().path.as_slice(), [RoleSeg::Merged(_)])))
+    });
+    assert!(
+        merged,
+        "a seam beside the two parts' flush wall: {:?}",
+        names.keys()
+    );
+}
+
+/// **A face merged of two parts and then divided is what is left of it.**
+/// A bolt and a stop beside it share one bottom plane, so uniting the two
+/// merges their bottoms under one of the keys. The plate then covers all
+/// but the bolt's overhang, and the block is cut by that overhang alone.
+///
+/// *Breaks if* what is left is read as the part whose key it kept.
+#[test]
+fn a_cut_by_an_overhang_of_a_merged_face_names_the_part_it_is_of() {
+    let fused = Fused::of(
+        "dprime3-overhang",
+        &[([-0.75, 0.0, 0.2], 0.15, 0.3), ([-1.1, 0.0, 0.2], 0.2, 0.5)],
+        ([-1.15, 0.0, 0.1], 0.05, 0.3),
+    );
+    let bolt = fused.doc.output(fused.parts[1], 0).unwrap();
+    let names = fused.names("the overhang");
+    let floor = names.iter().find(|(name, at)| {
+        name.kind == EntityKind::Face && at.len() == 4 && at.iter().all(|p| p.ends_with(" 0.2)"))
+    });
+    let read = floor.and_then(|(name, _)| match name.path.as_slice() {
+        [RoleSeg::From { of, .. }] => match of.path.as_slice() {
+            [RoleSeg::From { read, .. }] => Some(*read),
+            _ => None,
+        },
+        _ => None,
+    });
+    assert_eq!(read, Some(bolt), "the bolt's bottom: {names:#?}");
+}
+
+/// **An edge of the block through the foot's outline.** The block is
+/// turned so that its corner edge crosses the seam, which runs on into the
+/// block: the vertex is the `EdgeCrossing` of the edge and the seam.
+///
+/// *Breaks if* the seam is left out of the run of lines that meet at the
+/// point.
+#[test]
+fn an_edge_through_a_fused_seam_is_an_edge_crossing_of_both() {
+    use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_4, FRAC_PI_6};
+    let band = fixture::band();
+    let (doc, plate) = block(doc("dprime3-tilt"), [0.0; 2], 1.0, 0.2);
+    let (doc, body) = block(doc, [0.15, 0.15], 0.15, 0.5);
+    let down = 0.2 - 0.15 * FRAC_1_SQRT_2;
+    let tilt = Frame::rotate_then_translate([1.0, 0.0, 0.0], -FRAC_PI_4, [0.05, down, down], band);
+    let spin = Frame::rotate_then_translate([0.0, 0.0, 1.0], -FRAC_PI_6, [0.0; 3], band);
+    let at = tilt.unwrap().compose(&spin.unwrap());
+    let (doc, from) = fixture::against(doc, plate, body, &at);
+    let fused = Fused::cut(doc, plate, &[([0.0, 0.0, 0.2], 0.2, 0.5)], from);
+    let names = fused.names("tilted");
+    let runs: Vec<_> = (names.iter())
+        .filter_map(|(name, at)| match name.path.as_slice() {
+            [RoleSeg::EdgeCrossing(lines)] if lines.iter().any(|l| seam_of(&l.line).is_some()) => {
+                Some((lines.len(), at.iter().cloned().collect::<Vec<_>>()))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(runs, [(2, vec!["(0.05 0.2 0.2)".to_owned()])], "{names:#?}");
+}
+
+/// **A bolt that overhangs its plate's edge.** Where the block holds the
+/// point at which the bolt's bottom rim crosses the plate's top rim, the
+/// cut refuses by name, saying how to go round it. Where it does not, the
+/// cut is named, the plate's rim beyond the bolt by the plate's own edge.
+///
+/// *Breaks if* the point the fusing made panics or takes a name that says
+/// nothing of its two rims, or a piece of the plate's edge with the bolt
+/// between it and the edge's own key is lost.
+#[test]
+fn a_bolt_over_its_plates_edge_refuses_only_where_the_block_holds_the_crossing() {
+    let bolt = [([1.05, 0.0, 0.2], 0.2, 0.5)];
+    let holds = Fused::of("dprime3-over", &bolt, ([1.0, 0.2, 0.1], 0.1, 0.3));
+    for why in holds.refusals() {
+        assert!(why.ends_with(PARTS_MEET), "{why}");
+    }
+    for y in [-0.6, 0.6] {
+        let beyond = Fused::of("dprime3-beyond", &bolt, ([1.0, y, 0.1], 0.1, 0.3));
+        beyond.names("beyond the bolt");
+    }
+}
+
+/// **A bar over the edges of what it lies on.** Its long bottom edges cross
+/// a support's rim more than once, so uniting the parts splits each of them
+/// again and again: a piece is split off a piece. A block that holds the
+/// bar's end alone is named. One that holds the bar's whole length keeps a
+/// support's top in two pieces, and refuses
+/// (`work/borders/a-cut-by-two-parts-of-one-width-refuses-as-a-kernel-bug.md`).
+///
+/// *Breaks if* a piece of a piece is given two parents, which panics: the
+/// record of its split says the piece before it, and the tool's edge it is
+/// read back to is another.
+#[test]
+fn a_bar_over_its_supports_edges_is_a_piece_of_a_piece() {
+    let bar = [[-2.0, 2.0], [-0.2, 0.2], [0.2, 0.4]];
+    let support = |x: [f64; 2]| [x, [-0.5, 0.5], [0.0, 0.2]];
+    let one = [bar, support([-1.0, 1.0])];
+    let three = [
+        bar,
+        support([-1.5, -1.0]),
+        support([-0.25, 0.25]),
+        support([1.0, 1.5]),
+    ];
+    for (label, parts) in [("one", &one[..]), ("three", &three[..])] {
+        let clear = [[1.6, 2.5], [-0.4, 0.4], [0.1, 0.3]];
+        Fused::of_boxes("dprime3-bar", parts, clear).names(label);
+        let wide = [[-3.0, 3.5], [-0.4, 0.4], [0.1, 0.3]];
+        for why in Fused::of_boxes("dprime3-bar-wide", parts, wide).refusals() {
+            assert!(
+                why.contains("a piece of a face held as several borders no recorded discard"),
+                "{label}: {why}"
+            );
+        }
+    }
+}
+
+/// **A part flush with its plate's edge.** The part's foot runs along the
+/// plate's rim for a part of it, so the fusing splits the rim and joins a
+/// piece of it to the part's edge.
+///
+/// *Breaks if* such an edge is given two parents, which panics.
+#[test]
+fn a_part_flush_with_its_plates_edge_is_named_in_both_orders() {
+    let plate = [[-0.6, 0.6], [-0.6, 0.6], [0.0, 0.2]];
+    let part = [[-0.3, 0.4], [0.2, 0.6], [0.2, 0.4]];
+    let from = [[-2.0, 2.0], [-2.0, 2.0], [-0.1, 0.35]];
+    Fused::of_boxes("dprime3-flush", &[plate, part], from).names("flush");
+}
+
+/// **A part whose wall is flush with two others** leaves an edge along both
+/// an edge of the tool and a seam, which is told as neither
+/// (`topo::OperandEdge::Unread`). An order of the parts that keeps the
+/// tool's key for it builds, and one that keeps the seam's refuses by name
+/// (`work/borders/a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only.md`).
+///
+/// *Breaks if* an edge that the fusing made has no entry in the naming,
+/// which panics where the edge is read as the tool's own.
+#[test]
+fn an_edge_the_fusing_joined_builds_or_refuses_by_name_in_every_order() {
+    let ell = vec![
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (1.0, 0.2),
+        (0.5, 0.2),
+        (0.5, 1.0),
+        (0.0, 1.0),
+    ];
+    let parts = vec![
+        (oblong([0.0, 1.0], [0.0, 0.2]), [0.0, 1.0]),
+        (oblong([0.0, 0.5], [0.2, 1.0]), [0.0, 1.0]),
+        (ell, [1.0, 2.0]),
+    ];
+    for (label, z) in [("below", [0.4, 0.6]), ("above", [1.3, 1.6])] {
+        let from = (oblong([0.3, 0.8], [0.1, 0.6]), z);
+        let cut = Fused::of_prisms("dprime3-ell", parts.clone(), from);
+        let mut tables = Vec::new();
+        for [i, j, k] in [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ] {
+            let ev = run(
+                &cut.ordered([i, j, k].map(|n| cut.parts[n]).to_vec()),
+                &EvalOptions::default(),
+            );
+            let Some(refused) = ev.node_error(cut.cut) else {
+                tables.push(cut.placed_names(&ev));
+                continue;
+            };
+            let why = refused.kind.to_string();
+            assert!(
+                why.ends_with(
+                    "where parts of the cutting tool meet. Recourse: unite the tool's parts \
+                     first, and cut with the union"
+                ),
+                "{label} {i}{j}{k}: {why}"
+            );
+        }
+        assert!(!tables.is_empty(), "{label}: no order builds");
+        assert!(tables.iter().all(|t| *t == tables[0]), "{label}: one table");
+    }
 }
 
 /// **`(bolt ⊔ plate) ∪ bead` keeps the `⊔`'s pieces**: a bead against
@@ -1632,8 +2111,9 @@ fn a_boolean_over_a_nested_seat_decides_it_as_over_the_seat() {
     }
     let ev = run(&doc, &EvalOptions::default());
     let gathers = editor_core::assemble_gathers(&doc, &ev, Tol::witness(), None);
-    // Every row a census at `node`'s door reports, each cell's name
-    // read below the node that minted it.
+    // Every row a census at `node`'s door reports, each cell's name as
+    // its read holds it: a cut passes it on, and a meet's is read below
+    // the meet.
     let rows = |node: RecipeNodeId| -> Vec<editor_core::AtRestRow> {
         let var = doc.output(node, 0).unwrap();
         gathers
@@ -1648,9 +2128,14 @@ fn a_boolean_over_a_nested_seat_decides_it_as_over_the_seat() {
             })
             .map(|mut row| {
                 for cell in &mut row.row.cells {
-                    if let editor_core::NamedCell::Entity { name, .. } = cell {
-                        assert_eq!(name.node, node, "the boolean names its cells");
-                        name.node = seat;
+                    if let editor_core::NamedCell::Entity { name, input } = cell {
+                        if cuts.contains(&node) {
+                            let table = ev.table(*input).expect("the read's table");
+                            assert!(table.lookup(name).is_some(), "the read's own: {name}");
+                        } else {
+                            assert_eq!(name.node, node, "the meet names its cells");
+                            name.node = seat;
+                        }
                     }
                 }
                 row
