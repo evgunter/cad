@@ -157,7 +157,7 @@ pub(crate) fn line_runs_in_face<T: geom_brep::ScalarLanes, E>(
 /// locus is a tangent line of the pair, on both faces' carriers to
 /// within the band: the op's touch verified within ε, a given pair's
 /// line its deciding operation's, the rest pair's derived line. So each
-/// station is held on them in band ([`crate::held::Held::in_band`]) and
+/// station is settled on them ([`crate::held::Held::settled`]) and
 /// placed with no on-plane decision ([`crate::contain::placement_on_carrier`]);
 /// a station read definitely off a curved face's carrier breaks that
 /// premise ([`station_place`], [`FaceUnread::Fault`]). The
@@ -207,7 +207,7 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
 ) -> Result<Vec<LineRun<T>>, Vec<E>> {
     let place = |i: usize, p, held: &mut Vec<E>| {
         let (body, face) = faces[i];
-        let station = crate::held::Held::in_band(p);
+        let station = crate::held::Held::settled(p);
         let read =
             crate::contain::placement_on_carrier(body, face, station, band).map(|(at, ..)| at);
         match station_place(read) {
