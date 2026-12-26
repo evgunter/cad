@@ -63,17 +63,17 @@
 //! loops as canonically rotated cycles of signed edge readings, and a
 //! key inside another entity's `Debug` by a hash of the reading of the
 //! cell it names. A node is fed by its place in the evaluation order,
-//! and a name by its `Debug` with every node id spelled the same way
-//! ([`id_free`]). So a build-order change that renumbers an arena, or a
-//! change to how ids are minted, moves no digest; a name that comes to
-//! denote another cell, a cell that moves, and a body whose topology
-//! changes each do.
+//! and a name by its `Debug` with every id spelled by what it is to the
+//! run ([`IdFree`]). So a build-order change that renumbers an arena, a
+//! change to how ids are drawn, or an id minted that no name mentions
+//! moves no digest; a name that comes to denote another cell, a cell
+//! that moves, and a body whose topology changes each do.
 //!
 //! **What a cell does not reach is not fed.** A body is fed as its
 //! faces, its edges and its points; an arena entry no face or edge
 //! carries (a surface or a curve nothing reads) is not.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use editor_core::{BooleanValue, Evaluation, SplitSide, Stand, ValuePayload, names::EntityKey};
 use topo::{Body, EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, VertexKey};
@@ -382,57 +382,106 @@ fn point(p: geom_core::Point3<f64>) -> String {
     format!("({x:016x} {y:016x} {z:016x})")
 }
 
-/// `text` with every mint id spelled by what it is to `ev`: a node's
-/// id by the node's place in the evaluation order, any other id by its
-/// ordinal alone — never the chain digest that drew it.
-pub fn id_free(ev: &Evaluation<f64>, text: &str) -> String {
-    const OPEN: &str = "MintId { ordinal: ";
-    let place: BTreeMap<String, usize> = ev
-        .order
-        .iter()
-        .enumerate()
-        .map(|(i, id)| (format!("{:?}", id.0), i))
-        .collect();
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = rest.find(OPEN) {
-        out.push_str(&rest[..at]);
-        let end = rest[at..].find('}').map_or(rest.len(), |e| at + e + 1);
-        let id = &rest[at..end];
-        match place.get(id) {
-            Some(i) => out.push_str(&format!("@node{i}")),
-            None => {
-                let ordinal = id[OPEN.len()..].split(',').next().unwrap_or("?");
-                out.push_str(&format!("@id{ordinal}"));
-            }
-        }
-        rest = &rest[end..];
-    }
-    out.push_str(rest);
-    out
+/// **How a run's mint ids are spelled**: a node's by the node's place in
+/// the evaluation order, and any other (a variable's, a step's) by its
+/// rank, in the order they were minted, among those that the run's names
+/// and contacts mention. So neither the chain that drew an id nor an id
+/// that nothing mentions is in the spelling.
+pub struct IdFree {
+    words: BTreeMap<String, String>,
 }
 
-/// Each name of one node's tables, id-free ([`id_free`]), with its
+impl IdFree {
+    pub fn of(ev: &Evaluation<f64>) -> Self {
+        let mut words: BTreeMap<String, String> = ev
+            .order
+            .iter()
+            .enumerate()
+            .map(|(i, id)| (format!("{:?}", id.0), format!("@node{i}")))
+            .collect();
+        let mut others: BTreeSet<(u64, String)> = BTreeSet::new();
+        let mut mention = |text: &str| {
+            for (_, id) in mint_ids(text) {
+                if !words.contains_key(id) {
+                    others.insert((ordinal(id), id.to_owned()));
+                }
+            }
+        };
+        for &id in &ev.order {
+            for (name, _) in super::tables(ev, id).into_iter().flat_map(|t| t.iter()) {
+                mention(&format!("{name:?}"));
+            }
+            if let Some(value) = ev.value(id) {
+                mention(&format!("{:?}", value.contacts()));
+            }
+        }
+        let ranked = others.into_iter().enumerate();
+        words.extend(ranked.map(|(rank, (_, id))| (id, format!("@id{rank}"))));
+        Self { words }
+    }
+
+    /// `text` with every mint id in it so spelled. An id that no name and
+    /// no contact mentions is spelled by its ordinal, and marked as that.
+    pub fn spell(&self, text: &str) -> String {
+        let mut out = String::with_capacity(text.len());
+        let mut done = 0;
+        for (at, id) in mint_ids(text) {
+            out.push_str(&text[done..at]);
+            match self.words.get(id) {
+                Some(word) => out.push_str(word),
+                None => out.push_str(&format!("@unnamed{}", ordinal(id))),
+            }
+            done = at + id.len();
+        }
+        out.push_str(&text[done..]);
+        out
+    }
+}
+
+const MINT_ID: &str = "MintId { ordinal: ";
+
+/// Each mint id's `Debug` in `text`, with where it starts.
+fn mint_ids(text: &str) -> impl Iterator<Item = (usize, &str)> {
+    text.match_indices(MINT_ID).map(|(at, _)| {
+        let end = text[at..].find('}').expect("a mint id's Debug closes");
+        (at, &text[at..=at + end])
+    })
+}
+
+/// The ordinal in a mint id's `Debug`.
+fn ordinal(id: &str) -> u64 {
+    let digits = id[MINT_ID.len()..].split(',').next();
+    digits
+        .and_then(|d| d.parse().ok())
+        .expect("a mint id's Debug says its ordinal")
+}
+
+/// Each name of one node's tables, id-free ([`IdFree`]), with its
 /// entry, sorted by name.
 fn named(
     ev: &Evaluation<f64>,
+    ids: &IdFree,
     id: editor_core::RecipeNodeId,
 ) -> Vec<(String, editor_core::names::Entry)> {
     let mut rows: Vec<(String, editor_core::names::Entry)> = super::tables(ev, id)
         .into_iter()
         .flat_map(|t| t.iter())
-        .map(|(n, e)| (id_free(ev, &format!("{n:?}")), e.clone()))
+        .map(|(n, e)| (ids.spell(&format!("{n:?}")), e.clone()))
         .collect();
     rows.sort_by(|a, b| a.0.cmp(&b.0));
     rows
 }
 
-/// **One node's names, by what they say**: each name ([`id_free`]) with
+/// **One node's names, by what they say**: each name ([`IdFree`]) with
 /// its entry's shape — unique in which output body, or a tie and its
 /// width — and no cell. What moves it is the role vocabulary, the entry
 /// shapes and the recipe's structure.
-pub fn name_shapes(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> Vec<String> {
-    named(ev, id)
+pub fn name_shapes(
+    ev: &Evaluation<f64>,
+    ids: &IdFree,
+    id: editor_core::RecipeNodeId,
+) -> Vec<String> {
+    named(ev, ids, id)
         .into_iter()
         .map(|(name, e)| match e {
             editor_core::names::Entry::Unique(r) => format!("{name}=u{}", r.body),
@@ -442,13 +491,13 @@ pub fn name_shapes(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> Vec<S
 }
 
 /// **One node's name tables, key-free and id-free**: each name
-/// ([`id_free`]) with the cell it denotes read by its geometry
+/// ([`IdFree`]) with the cell it denotes read by its geometry
 /// ([`KeyFree`]) in the output body it names it in, in name order. A
 /// key the body does not hold reads as an absent cell numbered in the
 /// order the names first meet it, so a name moving between two absent
 /// cells moves the row
 /// (`work/refs/a-split-values-name-table-names-faces-its-output-body-does-not-hold.md`).
-pub fn name_rows(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> Vec<String> {
+fn name_rows(ev: &Evaluation<f64>, ids: &IdFree, id: editor_core::RecipeNodeId) -> Vec<String> {
     // A value's output bodies, or a family of bodies': the bodies its read
     // gathers, member `i` at index `i` (`FamilyResult::bodies_of_family`).
     let gathered = ev
@@ -467,7 +516,7 @@ pub fn name_rows(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> Vec<Str
             (None, None) => None,
         }
     };
-    let rows = named(ev, id);
+    let rows = named(ev, ids, id);
     let mut bodies: BTreeMap<u32, Option<Body<f64>>> = BTreeMap::new();
     for (_, entry) in &rows {
         let refs = match entry {
@@ -509,9 +558,25 @@ pub fn name_rows(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> Vec<Str
         .collect()
 }
 
+/// FNV-1a 64 over what every node's names say ([`name_shapes`]), node by
+/// node in the evaluation order: no arena key, no mint id and no geometry.
+pub fn names_digest(ev: &Evaluation<f64>) -> u64 {
+    let ids = IdFree::of(ev);
+    let mut h = Fnv::new();
+    for (place, id) in ev.order.iter().enumerate() {
+        h.feed(format!("@node{place}").as_bytes());
+        for row in name_shapes(ev, &ids, *id) {
+            h.feed(row.as_bytes());
+            h.feed(b";");
+        }
+    }
+    h.finish()
+}
+
 /// FNV-1a 64 over a document's evaluated name tables and values — see
 /// the module docs for what is fed and why.
 pub fn digest(ev: &Evaluation<f64>) -> u64 {
+    let ids = IdFree::of(ev);
     let mut h = Fnv::new();
     let mut feed = |bytes: &[u8]| h.feed(bytes);
     for (place, id) in ev.order.iter().enumerate() {
@@ -521,7 +586,7 @@ pub fn digest(ev: &Evaluation<f64>) -> u64 {
         // else names nothing).
         if let Ok(Stand::Family(family)) = ev.stand(*id) {
             if family.of_bodies() {
-                for row in name_rows(ev, *id) {
+                for row in name_rows(ev, &ids, *id) {
                     feed(row.as_bytes());
                 }
             }
@@ -529,7 +594,7 @@ pub fn digest(ev: &Evaluation<f64>) -> u64 {
             continue;
         }
         let Some(value) = ev.value(*id) else { continue };
-        for row in name_rows(ev, *id) {
+        for row in name_rows(ev, &ids, *id) {
             feed(row.as_bytes());
         }
         feed(value.payload.kind_name().as_bytes());
@@ -546,7 +611,7 @@ pub fn digest(ev: &Evaluation<f64>) -> u64 {
                     let contacts = canonical(
                         &KeyFree::new(body.body()).resolved(format!("{:?}", value.contacts())),
                     );
-                    feed(format!("{kind:?}{}", id_free(ev, &contacts)).as_bytes());
+                    feed(format!("{kind:?}{}", ids.spell(&contacts)).as_bytes());
                     feed_body(&mut feed, &super::in_space(body));
                 }
                 BooleanValue::Empty => feed(b"empty"),

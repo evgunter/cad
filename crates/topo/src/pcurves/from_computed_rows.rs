@@ -1,18 +1,22 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use std::sync::Arc;
 
-use geom::{NurbsSurface, Surface};
+use geom::Line;
+use geom::{Curve3, NurbsSurface, Surface};
+use geom_brep::{ChartAxis, FittedLaneOf as _, MeasuredLine, Pcurve};
 use geom_core::spline::KnotVector;
-use geom_core::{Point3, Real};
+use geom_core::{Point3, Real, UnitVec3};
 
-use super::{computed_foot, derive_chart_foot};
+use super::{PcurveMintRead, derive_chart_foot};
+use crate::props::AtRestPolicy as _;
 use crate::revalue_pin::{Revalued, S, revalued};
 
-/// A chart foot enters as computed values: the fitted lane's foot of
-/// a point the parameter moves, on a flat spline chart at
-/// `Sym<f64>`, re-values to neither coordinate `p0` measured.
+/// A line through measured chart feet enters as computed values: the
+/// column under an edge the parameter moves, on a flat spline chart at
+/// `Sym<f64>`, re-values to nothing `p0` measured: the value it holds,
+/// its map's two numbers, and the probe and certificate that admitted it.
 #[test]
-fn a_chart_foot_enters_as_computed() {
+fn a_line_through_measured_feet_enters_as_computed() {
     let found = revalued([0.25, 0.25 + 1.0e-3], |_, x| {
         let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
         let control = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
@@ -27,24 +31,51 @@ fn a_chart_foot_enters_as_computed() {
             )
             .unwrap(),
         ));
-        let point = Point3::new(x, S::from_f64(0.5) * x, S::zero());
+        let carrier = Curve3::Line(Line {
+            origin: Point3::new(x, S::zero(), S::zero()),
+            dir: UnitVec3::exact_y(),
+        });
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-        let feet = derive_chart_foot(point, &chart, band)
+        let params = (S::from_f64(0.25), S::from_f64(0.75));
+        let feet = [params.0, params.1].map(|t| {
+            let feet = derive_chart_foot(carrier.eval(t), &chart, band)
+                .unwrap()
+                .expect("a spline chart at a certifying scalar measures a foot");
+            assert_eq!(
+                feet.len(),
+                1,
+                "a point of a flat chart has one foot: {feet:?}"
+            );
+            feet[0]
+        });
+        let through = MeasuredLine::Through {
+            feet,
+            axis: ChartAxis::U,
+            held: None,
+        };
+        let admitted = S::fitted_lane()
             .unwrap()
-            .expect("a spline chart at a certifying scalar measures a foot");
-        assert_eq!(
-            feet.len(),
-            1,
-            "a point of a flat chart has one foot: {feet:?}"
-        );
-        let foot = computed_foot::<S>(feet[0]);
-        vec![foot.x, foot.y]
+            .admit_line(
+                PcurveMintRead::SeamColumn,
+                &carrier,
+                params,
+                &chart,
+                band,
+                vec![through],
+            )
+            .unwrap();
+        let Some(&Pcurve::IsoLine { line, at0, rate }) = admitted.as_ref().map(|row| row.pcurve())
+        else {
+            panic!("the column holds the edge: {admitted:?}");
+        };
+        vec![line.value, at0, rate]
     });
     assert_eq!(
         found,
         Revalued {
-            kept: 0,
-            opaque: 2,
+            // The certificate's decisions that read no foot.
+            kept: 5,
+            opaque: 19,
             laundered: 0,
         }
     );

@@ -40,6 +40,7 @@ fn sym_arc_loft(s: f64) -> Body<Sym<f64>> {
             &stacked(&[0.0, 1.0, 2.0], s),
             geom_core::Tol::witness(),
         ),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )

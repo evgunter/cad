@@ -30,10 +30,7 @@ pub fn cyl(r: f64, h: f64) -> Body<f64> {
     let profile = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 2.0 * h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(2.0 * h, ExtrudeSide::Along),
         tol,
     )
     .unwrap()

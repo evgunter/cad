@@ -2,10 +2,11 @@
 id: a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record
 kind: issue
 title: A line and conic's pose that asks whether the found meetings are all of them leaves the road that answered on the record, so a box that takes another parts
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
+branch: attempts/found-roads
 ---
 
 Cut from `the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`
@@ -93,3 +94,9 @@ Both are the class of
 `the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`.
 A bound short of the band says nothing about the pair, so its escalation is
 the "undecided" of the three outcomes there.
+
+**Seen, and not only read** (review of PR 10942, `rv_pairs` on `review/ball-cull`,
+2026-12-25): among drawn pairs of conics over a box, `SpanClear` is undecided over boxes
+where a member answers `Apart` by it. Their records part with nothing open. The other way round
+too (review of PR 10984, `boxes2 1e-9 1 50 ival ell` on `review/arcs-run`): a clean box of
+two ellipses' arcs records `SpanClear` where its member reads `OneCurve`.

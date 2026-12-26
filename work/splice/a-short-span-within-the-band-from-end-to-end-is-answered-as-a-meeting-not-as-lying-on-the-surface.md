@@ -2,11 +2,11 @@
 id: a-short-span-within-the-band-from-end-to-end-is-answered-as-a-meeting-not-as-lying-on-the-surface
 kind: issue
 title: a short span within the zero band of the surface from end to end, both ends decided on, is answered as one end's or an inside meeting, not as lying on the surface
-status: open
+status: dispatched
 opened: 2026-12-23
-priority: P2
+priority: P1
 cost: M
-design: true
+branch: splice/span-lies
 ---
 
 
@@ -39,3 +39,31 @@ The near-tangent-line lane's rows are this question on a line hugging a wall (`c
 - a line 1 mm inside it at a slope of 0.2, the span from 3 ε before the crossing to 0.9 ε off: refused on `curve_pair_span_end_side`, the root's place by its chord lying in the band's gap.
 
 Each is an answer or a typed refusal under C5 as ratified, so neither is silent. Whichever shape the ruling gives a span within the band from end to end, it gives these two as well.
+
+## Weighed (2026-12-24)
+
+P1, from P2: it is no longer rare. The build of `a-joined-runs-boundary-meeting-is-not-read-as-its-event` meets it wherever a boundary meeting stands past the root on the stretch that an end is on the surface by. Two designers weighed it and agree: the span lies in the surface.
+
+**Ruled: yes** (Ev, PR 10825, 2026-12-24: "sounds good!"). The rule is C5's in `crates/geom-brep/README.md`, and what is owed is the build.
+
+- **The answer exists for two pairs.** `Pose::Lies` is said of a span, not of a whole carrier as *The finding* has it: line × plane and circle × torus answer it for such spans at any angle. The other arms let a fact about the whole carrier exclude it.
+- **Measured at ε 1e-9** (120 spans, a line and a circle on five kinds of surface, all certified within ε by `geom_brep::within_band`): the other pairs answer a crossing inside, an end's meeting or a refusal, by slope and by where the root stands. A circle on a cone with its root just past the span answers no meeting and no refusal, which is silent.
+- **A prototype** (one question at the head of `pose`: both ends on, then `within_band`, then `Lies`) on the seam battery's 1,536 operations at ε 1e-9: right 236 → 326, wrong 0 → 0. 132 go from refused to right, 42 from right to refused, in readers of the new record: 15 `StaleContactDeclaration`, 20 `CarryRefused`, 7 `SlitRead::PassAfterLeaving`. The rim battery's 1,280 don't change.
+- **The build** lands the pose and those readers together, with no right result lost. Where the certificate that the span is on the surface does not finish, or reads in the gap, the roots are read as today. It checks that every reader of `Pose::Lies` means the span (`splitting::classify`, `ring_path`, `census::point`, `boolean::{trace, slit, factored_crossing}`, `offset_derive`), and whether `within_band` and `carrier_distance::run_reading` certify one claim twice.
+- **It starts after `a-joined-runs-boundary-meeting-is-not-read-as-its-event` lands** (PR 10816), which stops an end's stretch at its root until this is built. The code that reads past the root is on `splice/past-the-root`, with the batteries. At that head `the_corners_offer_executes` (red at 9e-12) and `an_unglued_pair_parallel_at_the_arm...` (red at 1e-9) fail where main passes, so this unit holds both.
+- **The prototype and its logs** are on `analysis/design-fork/splice-short-span`. It is a probe and not the code to land.
+- **Rows that pin today's answer and move:** `a_crossing_that_hugs_the_wall_to_both_ends_is_placed_by_its_chord`, `a_touch_beside_an_end_on_the_surface_is_the_ends`.
+- **A touch is owed too** (the review of PR 10816, demonstrated). A circle within ε of a plane until past its touch, whose near arc crosses the face's boundary, answers no meeting (`reduce.rs`, `TouchOnFace(None) if planar`): 528 poses of its fuzz. It is main's own.
+- **Past the root at `Interval`**, a boundary member that the pass leaves unread has to be read there, and widening the run is not enough (the same review, its first finding).
+
+## Spec (2026-12-25)
+
+**Letter M, dual** (sequential, by `docs/OPUS-FIRST-PROTOCOL.md`): it changes what `pose` answers to every reader of a span, and a reader that takes a stretch for a point gives a wrong body without a refusal. Stacked on PR 10816, whose code is settled but for one reading in the census.
+
+*What the build answers* is *Weighed*, above. It is done when:
+
+- a span that is on the surface from end to end reads `Pose::Lies` on every pair whose certificate finishes, at the three ε;
+- the readers of the new record build what the prototype turned from right to refused (15 `StaleContactDeclaration`, 20 `CarryRefused`, 7 `SlitRead::PassAfterLeaving`), and no operation that main builds is lost, on the seam and rim batteries and the bars;
+- the seam operation that PR 10816 lost builds again;
+- what exists only to stop an end's stretch at its root is gone (`past_the_run`, `to_the_root`, `RUN_HALVINGS`, and the second reading), and the two rows named above that go red past the root hold;
+- the touch that is owed (`TouchOnFace(None) if planar`) is answered or refused, and not passed as no meeting.

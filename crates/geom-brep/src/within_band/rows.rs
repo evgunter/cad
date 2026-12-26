@@ -82,11 +82,8 @@ fn what_within_bounds_is_a_distance() {
             "{what}: {bound} bounds {d}"
         );
     }
-    let half_angle = geom::HalfAngle::fixture(0.7);
-    for surface in [
-        Surface::Plane { frame },
-        Surface::Cone { frame, half_angle },
-    ] {
+    let slope = geom::ConeSlope::fixture_half_angle(0.7);
+    for surface in [Surface::Plane { frame }, Surface::Cone { frame, slope }] {
         assert_eq!(super::distance_within(&lift(&surface), eps), Some(eps));
     }
 }
@@ -517,7 +514,6 @@ fn enclosure<T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedEncl
         p,
         s,
         crate::pcurve_cache::limb2_offset_sup(c, p, s, Limb2Locus::Carrier, band),
-        crate::edge_nurbs::line_plane_ends(c, p, s),
         band,
     )
 }

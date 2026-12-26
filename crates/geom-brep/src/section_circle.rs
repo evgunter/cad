@@ -84,9 +84,8 @@ impl<T: Real> Section<T> {
         };
         match wall {
             Surface::Cylinder { frame, radius } => Some(about(frame, &|_| radius.get())),
-            Surface::Cone { frame, half_angle } => {
-                let (sin, cos) = half_angle.get().sin_cos();
-                Some(about(frame, &|station| station.abs() * sin / cos))
+            Surface::Cone { frame, slope } => {
+                Some(about(frame, &|station| station.abs() * slope.get()))
             }
             _ => Some(Bend::of(wall)?.section(self.center)),
         }
@@ -551,7 +550,7 @@ mod tests {
         let to_apex = axis.normalize() * (width / half_angle.tan());
         Surface::Cone {
             frame: frame(at - to_apex, axis),
-            half_angle: geom::HalfAngle::fixture(half_angle.abs()),
+            slope: geom::ConeSlope::fixture_half_angle(half_angle.abs()),
         }
     }
 

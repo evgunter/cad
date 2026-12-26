@@ -353,21 +353,16 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
     /// left open, none of them is clear, so the first one's record, which
     /// holds the reading, is whole in every run.
     fn pair(&mut self, a: &Read<'_, T>, b: &Read<'_, T>) -> (CandidateRead, Option<[Cell; 2]>) {
-        let mut open = false;
         let ends = a.shared_ends(b);
-        let (met, unread) = crate::census::meet_unlogged_past(
+        let (met, fault) = crate::census::meet_unlogged_past(
             &a.span,
             &b.span,
             Some((&ends, self.normal)),
             crate::census::MeetingAsked::Whole,
             self.band,
         );
-        let fault = match &met {
-            Ok(met) => met.undecided,
-            Err(refusal) => Some(refusal.fault),
-        };
-        if let (true, Some(fault)) = (unread, fault) {
-            open = true;
+        let mut open = fault.is_some();
+        if let Some(fault) = fault {
             let cells = [Cell::Edge(a.edge), Cell::Edge(b.edge)];
             let named = format_args!("loop edges {:?} and {:?}", a.edge, b.edge);
             self.undecide(
