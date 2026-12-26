@@ -1,0 +1,34 @@
+//! A bore with a web across it, split by planes that lean.
+#![allow(clippy::all, clippy::unwrap_used, clippy::panic, dead_code, missing_docs)]
+mod common {
+    #[path = "../../tests/common/cavity.rs"]
+    pub mod cavity;
+    #[path = "../../tests/common/bores.rs"]
+    pub mod bores;
+}
+use common::bores::bored_brick;
+use common::cavity::brick;
+use geom_core::{Point3, Tol, Vec3};
+use sweep::test_support::finished;
+fn main() {
+    let tol = Tol::witness();
+    let bored = finished("bored", bored_brick(0.0, 0.0, 1.0), tol);
+    for web in [None, Some(0.1), Some(0.4)] {
+        let body = match web {
+            None => bored.clone(),
+            Some(w) => {
+                let bar = finished("bar", brick(Point3::new(-w, -2.0, 0.0), Point3::new(w, 2.0, 2.5)), tol);
+                let whole = topo::union(&bored, &bar, tol).unwrap(); let made = whole.body().unwrap();
+                topo::AtRestBody::clone(&made.body)
+            }
+        };
+        for (name, n) in [("flat", (0.0, 0.0)), ("lean x", (0.3, 0.0)), ("lean y", (0.0, 0.3)), ("lean xy", (0.2, 0.25))] {
+            let plane = topo::test_support::split_plane(Point3::new(0.0, 0.0, 1.25), Vec3::new(n.0, n.1, 1.0), tol);
+            let cut = topo::splitting::split(&body, &plane, tol);
+            let sect = topo::plane_section(&body, &plane, tol);
+            println!("web {web:?} {name}: split {} | section {}",
+                match cut { Ok(_) => "ok".to_owned(), Err(e) => format!("REFUSED {e} / {}", format!("{e:?}").chars().take(200).collect::<String>()) },
+                match sect { Ok(s) => format!("ok, holes {:?}", s.regions.iter().map(|r| r.holes.len()).collect::<Vec<_>>()), Err(e) => format!("REFUSED {}", format!("{e:?}").chars().take(200).collect::<String>()) });
+        }
+    }
+}

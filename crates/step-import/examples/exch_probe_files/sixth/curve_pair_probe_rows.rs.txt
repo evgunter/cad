@@ -1,0 +1,88 @@
+//! Whether two arcs of one conic meet, against their parameters.
+#![allow(clippy::all, clippy::unwrap_used, clippy::panic)]
+use core::f64::consts::{PI, TAU};
+
+use super::meet_rows::{circle, ellipse};
+use super::{Span, meet};
+use geom_core::{Band, Point3, Tol};
+use std::collections::BTreeMap;
+use test_utils::fuzz;
+
+/// The gaps between two arcs' ends along the turn: the least distance between
+/// the arcs in the plane where they share no parameter, and 0 where they do.
+fn apart(at: impl Fn(f64) -> Point3<f64>, a: (f64, f64), b: (f64, f64)) -> f64 {
+    let mut least = f64::INFINITY;
+    for k in -3..=3 {
+        let s = f64::from(k) * TAU;
+        let (lo, hi) = (a.0.max(b.0 + s), a.1.min(b.1 + s));
+        if lo <= hi {
+            return 0.0;
+        }
+        least = least.min((at(lo) - at(hi)).norm());
+    }
+    least
+}
+
+#[test]
+fn probe_arcs_of_one_conic() {
+    let mut rng = fuzz::start("curve_pair::probe_arcs");
+    for eps in [1e-9, 1e-6, 2e-12] {
+        let band = Band::linear_at(Tol::witness(), eps).unwrap();
+        let (zero, esc) = (band.zero(), band.escalate());
+        let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+        for n in 0..12_000 {
+            let conic = ["circle", "ellipse"][n % 2];
+            let (c1, at): (_, Box<dyn Fn(f64) -> Point3<f64>>) = if n % 2 == 0 {
+                (circle([0.0; 3], [0.0, 0.0, 1.0], 2.25), Box::new(|t: f64| Point3::new(2.25 * t.cos(), 2.25 * t.sin(), 0.0)))
+            } else {
+                (ellipse([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], 3.0, 2.0), Box::new(|t: f64| Point3::new(3.0 * t.cos(), 2.0 * t.sin(), 0.0)))
+            };
+            let speed = |t: f64| if n % 2 == 0 { 2.25 } else { (3.0 * t.sin()).hypot(2.0 * t.cos()) };
+            let a0 = rng.range(-PI, PI);
+            let a1 = a0 + rng.range(0.05, 3.0);
+            let kinds = ["far", "touch", "0.3 zero", "4 bands", "40 bands", "mid band", "overlap", "whole", "both ends"];
+            let kind = kinds[(n / 2) % kinds.len()];
+            let g = match kind {
+                "touch" => 0.0,
+                "0.3 zero" => 0.3 * zero,
+                "4 bands" => 4.0 * esc,
+                "40 bands" => 40.0 * esc,
+                "mid band" => 0.5 * (zero + esc),
+                _ => rng.range(0.05, 1.0),
+            };
+            let turn = [0.0, TAU, -TAU][n % 3];
+            let b = match kind {
+                "overlap" => (a1 - rng.range(1e-3, 0.04), a1 + 1.0),
+                "whole" => (a0 + 0.3, a0 + 0.3 + TAU),
+                "both ends" => (a1, a0 + TAU),
+                _ => { let s = a1 + g / speed(a1); (s, s + rng.range(0.05, 2.0)) }
+            };
+            let a = (a0, a1);
+            // The same curve, stored as it is, or run the other way round.
+            let back = n % 5 < 2;
+            let (c2, sb) = if back {
+                let c = if n % 2 == 0 { circle([0.0; 3], [0.0, 0.0, -1.0], 2.25) } else { ellipse([0.0; 3], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0], 3.0, 2.0) };
+                // Where the carrier's own zero is, along the first.
+                let p = c.eval(0.0);
+                let z = if n % 2 == 0 { p.y.atan2(p.x) } else { (p.y / 2.0).atan2(p.x / 3.0) };
+                (c, (z - b.1 + turn, z - b.0 + turn))
+            } else {
+                (c1.clone(), (b.0 + turn, b.1 + turn))
+            };
+            let d = apart(&at, a, b);
+            let (x, y) = (Span::new(&c1, a), Span::new(&c2, sb));
+            for (p, q) in [(&x, &y), (&y, &x)] {
+                let got = meet(p, q, band);
+                let said = match &got {
+                    Ok(m) if m.undecided.is_some() && !m.meets() => "open".to_owned(),
+                    Ok(m) => format!("{}{}", m.meets(), if m.shared.is_some() { "" } else { " (not one curve)" }),
+                    Err(e) => { let s = format!("{:?}", e.fault); format!("refused {}", s.split('(').next().unwrap()) }
+                };
+                let want = if d <= zero { "true" } else if d >= esc { "false" } else { "in band" };
+                *tally.entry(format!("{conic:8} {kind:9} want {want:8} got {said}")).or_default() += 1;
+            }
+        }
+        println!("eps {eps:e}");
+        for (k, v) in tally { println!("  {v:6} {k}"); }
+    }
+}

@@ -1,0 +1,53 @@
+diff --git a/crates/editor-core/src/names/borders.rs b/crates/editor-core/src/names/borders.rs
+index 178f700342..d4a0c1af64 100644
+--- a/crates/editor-core/src/names/borders.rs
++++ b/crates/editor-core/src/names/borders.rs
+@@ -769,6 +769,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+                             let whole = whole.get_or_insert_with(|| runs(&own)).clone();
+                             let runs = match (whole, losses[n].part) {
+                                 (Ok(true), Some(Ok(part))) => runs(&held_arcs(part, side.own)),
++                                (Ok(true), Some(Err(_))) if std::env::var("PROBE_MUT").as_deref() == Ok("border") => Ok(false),
+                                 (Ok(true), Some(Err(refusal))) => {
+                                     Err(NamingError::LostRegionsUnread(refusal.clone()))
+                                 }
+@@ -814,6 +815,9 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+             Some(part) => part.clone(),
+             None => HeldPart::whole(regions[i]),
+         };
++        if std::env::var("PROBE_MUT").as_deref() == Ok("touch") && of.iter().any(|l| matches!(l.part, Some(Err(_)))) {
++            return Ok(false);
++        }
+         part(0)?.touches(&part(1)?, band)
+     }
+ 
+diff --git a/crates/geom-brep/src/curve_pair.rs b/crates/geom-brep/src/curve_pair.rs
+index 3f7a497d0b..9a52680d3e 100644
+--- a/crates/geom-brep/src/curve_pair.rs
++++ b/crates/geom-brep/src/curve_pair.rs
+@@ -1237,7 +1237,7 @@ impl<T: geom_core::Real> Meetings<T> {
+     /// circle can stand apart. A run has a point of it listed.
+     #[must_use]
+     pub fn meets(&self) -> bool {
+-        !self.points.is_empty() || !self.beside.is_empty()
++        !self.points.is_empty() || !self.beside.is_empty() || (std::env::var("PROBE_MUT").as_deref() == Ok("arcs") && self.shared.is_some())
+     }
+ }
+ 
+diff --git a/crates/topo/src/boolean/overlap.rs b/crates/topo/src/boolean/overlap.rs
+index 418a41878d..76f029adfe 100644
+--- a/crates/topo/src/boolean/overlap.rs
++++ b/crates/topo/src/boolean/overlap.rs
+@@ -603,9 +603,13 @@ impl<T: geom_brep::ScalarLanes> HeldPart<T> {
+             match place((region.body(), face), q, band) {
+                 Ok(FaceContainment::In) => {}
+                 Ok(_) => return Ok(false),
++                Err(refusal) if std::env::var("PROBE_MUT").as_deref() == Ok("first") => return Err(refusal),
+                 Err(refusal) => unread = unread.or(Some(refusal)),
+             }
+         }
++        if std::env::var("PROBE_MUT").as_deref() == Ok("inside") {
++            return Ok(false);
++        }
+         unread.map_or(Ok(true), Err)
+     }
+ }
