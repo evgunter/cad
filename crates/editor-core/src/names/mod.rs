@@ -39,6 +39,7 @@ pub(crate) mod merged;
 mod nest;
 #[cfg(test)]
 mod nest_reference;
+mod placed;
 mod plane_pieces;
 pub(crate) mod role;
 mod seam_pair;
@@ -64,11 +65,11 @@ pub(crate) use emit::{
 pub(crate) use emit_blend::name_blend;
 pub(crate) use emit_shell::name_shell;
 pub(crate) use emit_sweep::{name_extrude, name_loft, name_path_sweep, name_revolve};
-pub(crate) use emit_topo::{OperandCtx, name_boolean, name_split};
+pub(crate) use emit_topo::{OperandCtx, Seat, name_boolean, name_split};
 pub(crate) use emit_union::{
-    Fold as UnionFold, Member as UnionMember, PairSenses as UnionPairSenses, collapse_name,
-    collapse_table, member_cells, member_view, name_lone_member, name_union, repeated_member_view,
-    try_member_cells,
+    Fold as UnionFold, Member as UnionMember, MemberCell, PairSenses as UnionPairSenses,
+    collapse_name, collapse_table, cut_piece_view, flat, member_cells, member_slots, member_view,
+    name_lone_member, name_union, pass_on_kept, repeated_member_view, try_member_cells,
 };
 pub use geompred::{
     Cmp, CurveKind, CurveKindSet, GeomPred, Lean, LeanSet, LeanUnread, SelectRefusal,
@@ -83,11 +84,13 @@ pub use interrogate::{
 pub(crate) use nest::HoldMut;
 pub use nest::NameTextError;
 pub(crate) use nest::{read_door, write_door};
+pub use placed::PlacedPart;
+pub(crate) use placed::{Bare, continued_table, marked_through};
 pub use role::Level;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use role::read_edge;
 pub use role::{
-    CapEnd, EntityKind, FaceName, LoftFacing, LoftRim, MemberAt, MeridianEnd, NameRef,
+    CapEnd, EdgeTurnTo, EntityKind, FaceName, LoftFacing, LoftRim, MemberAt, MeridianEnd, NameRef,
     NotAFaceName, PartEnd, PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef, Qualifier,
     RimSupport, RolePath, RoleSeg, RunLine, SectionCircle, Sense, SplitHalf, StableName, band,
     band_rim, carried, meridian_vertex,
@@ -95,7 +98,7 @@ pub use role::{
 pub(crate) use role::{
     Carry, PieceRoleWire, Referent, SegRewrite, SpelledIds, inert_seg, locator_seg, strut_seg,
 };
-pub(crate) use role::{FOLD_A, FOLD_B};
+pub(crate) use role::{FOLD_A, FOLD_B, FOLD_KEPT};
 pub use role::{VerbatimEdge, verbatim_edge};
 pub(crate) use role::{edge_line, fragment_tail_start, name_free_seg, wrapped_edge};
 pub use select::{
@@ -104,6 +107,7 @@ pub use select::{
 };
 pub use successor::successors;
 pub(crate) use successor::{Carries, recarried, recarried_by};
+pub(crate) use table::EdgeDescent;
 pub use table::{
     DuplicateName, EntityKey, EntityNamed, EntityRef, Entry, KindMismatch, NameTable,
     SeatingRefusal, ShortTie,

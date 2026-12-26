@@ -1740,7 +1740,7 @@ fn an_unread_meeting_past_the_closest_crossing_decides_nothing() {
                 .ruling(foot(&region, wall(0.0, 0.3)), true, true)
                 .expect("the leg builds");
             let (landings, unread) =
-                crate::region::meetings(&region, &spline, &leg, b()).expect("the edge reads");
+                crate::region::meetings_alone(&region, &spline, &leg, b()).expect("the edge reads");
             let ([], [meeting]) = (&landings[..], &unread[..]) else {
                 panic!("{row}, one unread meeting: {landings:?} {unread:?}")
             };

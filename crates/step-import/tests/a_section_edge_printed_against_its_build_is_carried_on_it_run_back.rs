@@ -35,6 +35,12 @@ const TO: f64 = 1.0;
 /// declared 1e-5 mm of the section.
 const SPANS: usize = 8;
 
+/// The most a wedge's volume pad may be, in mm² to the run's ε. The arc
+/// is marched and fitted within ε of the section, so where it bounds the
+/// two walls is known within ε and the pad follows ε: it reads 0.5 to 2.2
+/// of these at ε 1e-6, 1e-9 and 1.37e-12. The arc is about 2 mm long.
+const PAD_AREA: f64 = 4.0;
+
 /// The section at the peg's azimuth `a`, and its derivative there.
 fn section(a: f64) -> ([f64; 3], [f64; 3]) {
     let (s, c) = a.sin_cos();
@@ -180,9 +186,8 @@ fn volume_mm3(inside: bool) -> f64 {
     (f(0) + inner + f(n)) * h / 3.0
 }
 
-/// `text` imported as one solid, with the file's census and `want` mm³,
-/// read closely enough to tell it from `wrong` mm³.
-fn imported(what: &str, text: &str, [want, wrong]: [f64; 2]) -> topo::AtRestBody<f64> {
+/// `text` imported as one solid, with the file's census and `want` mm³.
+fn imported(what: &str, text: &str, want: f64) -> topo::AtRestBody<f64> {
     let StepImport::Solid { body, .. } =
         import_step(text, &ImportOptions::default(), Tol::witness())
             .unwrap_or_else(|e| panic!("{what}: {}", e.render()))
@@ -206,9 +211,10 @@ fn imported(what: &str, text: &str, [want, wrong]: [f64; 2]) -> topo::AtRestBody
     .unwrap_or_else(|e| panic!("{what}: {}", e.render(geom_brep::recourse::Reading::AtRest)))
     .enclosure;
     let (got, pad) = (measured.volume * 1e9, measured.volume_pad * 1e9);
+    let bar = PAD_AREA * Tol::witness().eps() * 1e3;
     assert!(
-        pad < 0.5 * (want - wrong).abs() && (got - want).abs() <= pad + 1e-9 * want,
-        "{what}: volume {got} mm³ against {want}, pad {pad} mm³"
+        pad <= bar && (got - want).abs() <= pad + 1e-9 * want,
+        "{what}: volume {got} mm³ against {want}, pad {pad} mm³ over {bar}"
     );
     body
 }
@@ -225,8 +231,7 @@ fn a_section_edge_imports_in_either_sense() {
             if inside { "inside" } else { "outside" },
             if against { "against" } else { "along" }
         );
-        // The wedge on the drum's other side, whose arc turns the other way.
-        let want = [inside, !inside].map(volume_mm3);
+        let want = volume_mm3(inside);
         let body = imported(&what, &wedge(inside, against), want);
 
         let splines: Vec<_> = body

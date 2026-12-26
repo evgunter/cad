@@ -8746,6 +8746,12 @@ impl<T: Decide> EnvelopeTerms<T> {
         self.add_held(term, Held::read(value));
     }
 
+    /// Adds a term formed at the scalar that is a bound: a channel's
+    /// displacement metered at the chart's greatest arm over the box.
+    fn add_bound(&mut self, term: EnvelopeTerm, value: T) {
+        self.add_held(term, Held::bound_read(value));
+    }
+
     /// Adds a term a bound may have gone into.
     fn add_held(&mut self, term: EnvelopeTerm, value: Held<T>) {
         let slot = &mut self.0[term.slot()];
@@ -9827,8 +9833,8 @@ fn fidelity<T: Decide>(
     let dv = (p0.y - q0.y).abs()
         + harmonic_sup_scalar(pa.y - qa.y, pb.y - qb.y)
         + (pl.y - ql.y).abs() * reach;
-    terms.add(EnvelopeTerm::FidelityU, arm_u.to_meters(du));
-    terms.add(EnvelopeTerm::FidelityV, arm_v.to_meters(dv));
+    terms.add_bound(EnvelopeTerm::FidelityU, arm_u.to_meters(du));
+    terms.add_bound(EnvelopeTerm::FidelityV, arm_v.to_meters(dv));
     Ok(())
 }
 
@@ -12181,6 +12187,13 @@ fn iso_arc_envelope<T: Decide>(
 /// collapses the row inside; the cap and arc classes have no
 /// construction off a boundary), so each call site owns its own text.
 /// Escalations escalate. Shared by the iso-line and iso-arc classes.
+///
+/// **What a definite verdict shows is of the parameter**: `arm` bounds
+/// the metres from above, so one past the band shows `w` off that end,
+/// and not the chart's row at `w` past the band from the boundary row.
+/// The refusals that follow from it ([`IsoImageRead::Domain`]'s and an
+/// arc rim's knots' too, metered alike) name a parameter and a lane that
+/// is not built, never a body in error.
 ///
 /// **The drift.** An iso line's held channel is its [`ChartLine`]'s one
 /// value, which does not move by structure, so the iso-line classes pass

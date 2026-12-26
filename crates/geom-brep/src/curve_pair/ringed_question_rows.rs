@@ -13,7 +13,7 @@ fn read<T: Decide>(p: T, found: &[(f64, f64)]) -> Option<bool> {
         .map(|&(c, k)| at(T::from_f64(c) + T::from_f64(k) * p))
         .collect();
     let band = Band::linear(Tol::witness()).unwrap();
-    Some(ringed_by(met, at(T::zero()), band))
+    Some(ringed_by(met, at(T::zero()), band).ringed)
 }
 
 #[test]

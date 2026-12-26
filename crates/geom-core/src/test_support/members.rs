@@ -103,13 +103,14 @@ pub struct Tally {
     /// Of the answered, the ones a member that answers leaves an escalation
     /// beside its answer in.
     pub beside: usize,
-    /// Of those, the ones a member answers otherwise.
+    /// Of the answered, the ones a member answers otherwise.
     pub wrong: usize,
-    /// Of those, the ones a member refuses.
+    /// Of the answered, the ones a member refuses.
     pub refused: usize,
-    /// Of the refused, the ones whose middle member, the witness, leaves the
-    /// box's record: they certify.
-    pub certified_past_a_refusal: usize,
+    /// Of the wrong and the refused, the ones whose middle member, the
+    /// witness, answers as the box does and leaves its verdicts: they
+    /// certify, falsely.
+    pub certified: usize,
     /// The first of each, to read.
     pub shown: Vec<String>,
 }
@@ -145,6 +146,24 @@ impl Tally {
         self.agrees(site, least);
     }
 
+    /// **The claim of a site whose verdicts are its readings' own**, which no
+    /// question asks yet: of at least `least` boxes that answered, no member
+    /// answers otherwise or refuses, whatever else it leaves on the record.
+    ///
+    /// # Panics
+    ///
+    /// Where one does, or where fewer boxes answered.
+    #[track_caller]
+    pub fn answers_alike(&self, site: &str, least: usize) {
+        assert!(self.answered >= least, "{site}: {self:?}");
+        assert_eq!(
+            (self.wrong, self.refused, self.certified),
+            (0, 0, 0),
+            "{site}: {:?}",
+            self.shown
+        );
+    }
+
     #[track_caller]
     fn agrees(&self, site: &str, least: usize) {
         assert!(self.answered >= least, "{site}: {self:?}");
@@ -157,13 +176,17 @@ impl Tally {
     }
 }
 
-/// Up to eight members of a box `half` wide at which a place `c + p` off
-/// its own stands at an edge of the band, `c` one of [`Draw::near`]'s: from
-/// the `n`-th on of all of them, so that a run's boxes take them in turn.
+/// Up to eight members of a box `half` wide at which a place `c + p` off its own
+/// stands at an edge of the band, `c` one of [`Draw::near`]'s or just by an
+/// edge, the one kind that turns in a box a small part of the band's zero wide.
+/// They are from the `n`-th on of all of them, so that a run's boxes take them in
+/// turn.
 fn turns(n: usize, half: f64, tol: Tol) -> Vec<f64> {
     let (eps, k) = (tol.eps(), tol.k());
     let edges = [0.999, 1.001, 0.999 * k, 1.001 * k].map(|e| e * eps);
-    let stand = NEAR.map(|n| n * eps).into_iter().chain([FAR[0]]);
+    let by = [0.97, 1.03, 0.995 * k, 1.005 * k];
+    let stand = NEAR.into_iter().chain(by).map(|n| n * eps);
+    let stand = stand.chain([FAR[0]]);
     let all: Vec<f64> = stand
         .flat_map(|c| edges.map(move |e| (c, e)))
         .flat_map(|(c, e)| [c + e, c - e, e - c, -c - e])
@@ -228,5 +251,5 @@ pub fn trial<O: PartialEq + core::fmt::Debug>(
     tally.beside += usize::from(beside);
     tally.wrong += usize::from(wrong);
     tally.refused += usize::from(refused);
-    tally.certified_past_a_refusal += usize::from(refused && witnessed);
+    tally.certified += usize::from((refused || wrong) && witnessed);
 }

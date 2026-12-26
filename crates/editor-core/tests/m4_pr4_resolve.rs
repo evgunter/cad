@@ -910,7 +910,8 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         | RoleSeg::Inner(x)
         | RoleSeg::Rim(x)
         | RoleSeg::HoleRim { of: x, .. }
-        | RoleSeg::ConventionalVertex(x) => under(x),
+        | RoleSeg::ConventionalVertex(x)
+        | RoleSeg::Copy(x) => under(x),
         // A crossing: its line, its face, and the things its sense
         // names on the line.
         RoleSeg::CrossingVertex { edge, sense } => under(edge) || sensed(sense, &under),
@@ -949,6 +950,7 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         | RoleSeg::Cap(_)
         | RoleSeg::SubArc(_)
         | RoleSeg::SubArcJoint(_)
+        | RoleSeg::Turn(_)
         | RoleSeg::Leg(_)
         | RoleSeg::LegJoint(_)
         | RoleSeg::Lateral(_)

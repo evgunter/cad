@@ -4012,6 +4012,86 @@ mod tests {
         assert!(walled(pair(Stands, Clear), vec![]), "both runs answered");
     }
 
+    /// **An agreeing ladder left open over a box is split**
+    /// ([`geom_core::ladder::climb_agreeing`]), whatever stands ahead of the
+    /// rung that leaves it open: one in band throughout, or nothing. The rung
+    /// is open on a margin across the band's edge, or on no margin at all.
+    /// The leaf holds the box's record, the witness its middle member's.
+    ///
+    /// Red with the rung in band throughout left final on the record (the leaf
+    /// is refused as a terminal sliver), and with the limit left unnamed or
+    /// said as a verdict (it is refused as parted).
+    #[test]
+    fn an_agreeing_ladder_left_open_over_a_box_is_split() {
+        use geom_core::ladder::{Climb, Rung, climb_agreeing};
+        use geom_core::{Decide, Interval, Margin};
+        #[derive(Clone, Copy)]
+        enum Read {
+            At(f64, f64),
+            /// A limit over a box, which a point reads.
+            LimitOver,
+            /// A limit at a point too, which answers past it.
+            Limit,
+        }
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).expect("a band");
+        let (eps, k) = (tol.eps(), tol.k());
+        // The record of the ladder over `rungs`, and whether it answers.
+        fn ladder<T: Decide>(
+            rungs: &[Read],
+            band: geom_core::Band,
+            at: impl Fn(f64, f64) -> T,
+        ) -> (geom_core::k_stats::Recorded, bool) {
+            let bracket = geom_core::k_stats::Bracket::open();
+            let climbed = climb_agreeing::<T, _, _, _>(
+                rungs,
+                |rung| {
+                    let (lo, hi) = match *rung {
+                        Read::At(lo, hi) => (lo, hi),
+                        Read::LimitOver if T::WITNESS == geom_core::Witness::Exact => {
+                            return Rung::Blocked(None);
+                        }
+                        Read::Limit => return Rung::Blocked(None),
+                        Read::LimitOver => (1.0, 1.0),
+                    };
+                    let read = geom_core::test_support::StandIn::Reading;
+                    Rung::asked(read, Margin::of(at(lo, hi)), band, |d| Some(d.sign)).map_kept(Some)
+                },
+                |a, b| a == b,
+            );
+            let answered = matches!(climbed, Ok(Climb::Answered { .. }));
+            (bracket.finish(), answered)
+        }
+        let throughout = Read::At(0.4 * k * eps, 0.6 * k * eps);
+        let across = Read::At(0.8 * k * eps, 1.4 * k * eps);
+        let far = Read::At(1.0, 1.0);
+        for rungs in [
+            vec![throughout, far, across],
+            vec![across, far],
+            vec![far, Read::LimitOver],
+            vec![far, Read::Limit],
+            vec![Read::Limit, far],
+            vec![throughout, Read::LimitOver, far],
+        ] {
+            let (over, open) = ladder(&rungs, band, Interval::from_bounds);
+            let (point, answers) = ladder(&rungs, band, f64::midpoint);
+            assert!(!open && answers, "the box is open and its middle answers");
+            let (slab, analyzed, mut witness, mut leaf) = slab_and_a_leaf();
+            for (ev, read) in [(&mut witness, point), (&mut leaf, over)] {
+                let record = block_record(ev, slab.block);
+                record.verdicts = Arc::new(read.verdicts);
+                record.marks = Arc::new(read.marks);
+                record.escalations = Arc::new(read.escalations);
+            }
+            let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
+            assert!(
+                matches!(&verdict, LeafVerdict::Bisect(at) if at.node == slab.block),
+                "{}",
+                printed(&verdict)
+            );
+        }
+    }
+
     /// Plants candidate `pair` of a search ahead of `record`'s own entries,
     /// answered `read`, with one verdict of its own where it is named.
     fn plant_candidate(
@@ -4081,9 +4161,18 @@ mod tests {
     fn a_candidate_the_leaf_leaves_unread_is_split_and_one_it_answers_turns() {
         use geom_core::k_stats::CandidateRead::{self, Clear, Stands, Undecided, Unread};
         const ALL: [CandidateRead; 4] = [Clear, Stands, Unread, Undecided];
+        // The two runs are built once and their block's record put back, but for
+        // a leaf that a planted failure replaces.
+        let (slab, analyzed, mut witness, mut leaf) = slab_and_a_leaf();
+        let built = block_record(&mut witness, slab.block).clone();
+        let over = block_record(&mut leaf, slab.block).clone();
         for (at_witness, over_leaf) in ALL.into_iter().flat_map(|w| ALL.map(|l| (w, l))) {
             for fails in [false, true] {
-                let (slab, analyzed, mut witness, mut leaf) = slab_and_a_leaf();
+                *block_record(&mut witness, slab.block) = built.clone();
+                if leaf.value(slab.block).is_none() {
+                    leaf = slab_and_a_leaf().3;
+                }
+                *block_record(&mut leaf, slab.block) = over.clone();
                 plant_candidate(block_record(&mut witness, slab.block), at_witness, [1, 2]);
                 plant_candidate(block_record(&mut leaf, slab.block), over_leaf, [1, 2]);
                 if fails {

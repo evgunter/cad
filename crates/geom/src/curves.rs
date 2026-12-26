@@ -831,11 +831,10 @@ impl<T: Real> Line<T> {
     /// parallel pair means are the caller's, each named at its call.
     ///
     /// It is the plain closed form, for a caller that reads its answer as
-    /// a position. A caller that decides whether two edges cross reads the
-    /// certified reading instead: `topo`'s census `ee_lines_closest`, which
-    /// encloses the gap and each end's reach with their rounding charge
-    /// and is exact at a shared end. Two coplanar edges' meeting is read by
-    /// sides in `topo`'s `lines_meet`, which needs no closest point.
+    /// a position. A caller that decides whether two edges cross asks no
+    /// position: `topo`'s census reads their ends against each other's
+    /// lines (`crossing_run`), and `lines_meet` reads two coplanar edges by
+    /// sides.
     #[must_use]
     pub fn closest_params(&self, other: &Self) -> LinePair<T> {
         let w = self.origin - other.origin;

@@ -644,9 +644,9 @@ pub trait ValueLanes:
     /// real number (DESIGN `[simple.conditioned]`): `f64`, the probe,
     /// and `Sym` and a dual over them, on their value channel. `false`
     /// where a sign is proved over an enclosure, which holds its own
-    /// rounding: `Interval`, and `Sym` and a dual over it. A pose that
-    /// governs a rounded sign (the ring composite's, `curve_face::composite`)
-    /// reads this; an enclosure's proved sign needs none.
+    /// rounding: `Interval`, and `Sym` and a dual over it. A question
+    /// whose answer a decision turns on is asked at both alike (the ring
+    /// composite's pose, `curve_face::composite`).
     const ROUNDED: bool;
 
     /// **The within-band reader** on this scalar's value channel, as
@@ -676,6 +676,11 @@ pub trait ValueLanes:
         p: geom_core::Point3<Self::Value>,
         reach: Self::Value,
     ) -> Result<f64, crate::ChartArmRefusal>;
+
+    /// **The reader of a spline chart's curvature arm on this scalar's
+    /// value channel** ([`crate::NurbsLane::chart_arm`]), so an edge's
+    /// class is read there as a build at that scalar reads it.
+    fn arm_reader() -> crate::ArmReader<Self::Value>;
 }
 
 /// **A scalar whose value channel reads through the lanes too**: what code
@@ -806,6 +811,10 @@ macro_rules! the_reader {
             ) -> Result<f64, crate::ChartArmRefusal> {
                 crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach)
             }
+
+            fn arm_reader() -> crate::ArmReader<Self::Value> {
+                crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Self>::certified())
+            }
         }
     )*};
 }
@@ -841,6 +850,10 @@ where
     ) -> Result<f64, crate::ChartArmRefusal> {
         crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach)
     }
+
+    fn arm_reader() -> crate::ArmReader<Self::Value> {
+        crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Self>::certified())
+    }
 }
 
 /// A dual's method is its base scalar's, on its value part.
@@ -868,6 +881,10 @@ macro_rules! the_base {
                 reach: $base,
             ) -> Result<f64, crate::ChartArmRefusal> {
                 <$base as ValueLanes>::chart_arm(chart, p, reach)
+            }
+
+            fn arm_reader() -> crate::ArmReader<Self::Value> {
+                <$base as ValueLanes>::arm_reader()
             }
         }
     )*};

@@ -200,7 +200,7 @@ use geom_brep::variety::{Piece, Variety};
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span, SpanEnd, meet};
-use geom_core::ladder::{Answering, Climb, Rung, climb};
+use geom_core::ladder::{Aborts, Refusal, climb_any};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Tol};
 
 use super::ops::{DoorInBand, PieceRead, ReadBack, piece_reading};
@@ -2062,54 +2062,110 @@ fn holding<T: crate::props::AtRestPolicy>(
         .chain(at.into_iter().rev())
         .chain(core::iter::once(t1))
         .collect();
-    // The ladder ([`climb`]) whose answer is the first piece `f` holds:
-    // any piece in `f` says the edge lies in it ([`Answering::Any`]).
     // Whether the face holds the point is read here first, so the door's
     // margin in band is the operands' geometry.
     let pieces = ends
         .windows(2)
         .map(|piece| carrier.eval(geom::mid_param(piece[0], piece[1])));
     let read = |mid| piece_reading(body, f, mid, band, DoorInBand::Containment);
-    match pieces_hold(pieces, read, unread) {
-        Climb::Answered { answer, .. } => answer.map(|()| Some(held)),
-        Climb::Passed => Ok(None),
-        Climb::Undecided(read) => unplaced(read),
+    match pieces_hold(pieces, read) {
+        Ok(in_face) => Ok(in_face.then_some(held)),
+        Err(stop) => unplaced(stop.kept(unread)?),
     }
 }
 
-/// [`holding`]'s ladder over its pieces, in piece order, each read by
-/// `read` inside its rung: the first piece `f` holds answers, past a piece
-/// kept ahead of it ([`Answering::Any`]: any piece in the face says the
-/// edge lies in it).
+/// **Whether `f` holds one of [`holding`]'s pieces**, in piece order, each
+/// read by `read`: a piece it holds answers, past a piece kept ahead of it
+/// ([`climb_any`]: any piece in the face says the edge lies in it). One
+/// question, [`SlitRead::EdgeInFace`]: which piece it was, [`holding`] does
+/// not ask.
+///
+/// # Errors
+///
+/// No piece is held and one is not read: the one [`PieceUnread::standing`]
+/// ranks first. Or a piece's refusal of the whole query.
 fn pieces_hold<P>(
     pieces: impl IntoIterator<Item = P>,
     mut read: impl FnMut(P) -> Result<PieceRead, BooleanError>,
-    unread: impl Fn(Option<ContainError>) -> BooleanError,
-) -> Climb<Result<(), BooleanError>, BooleanError> {
+) -> Result<bool, PieceStop> {
     // any-climb: pin — an_unread_piece_refuses_ahead_of_an_earlier_in_band_one
-    climb(Answering::Any, pieces, |p| piece_rung(read(p), &unread))
+    climb_any(
+        SlitRead::EdgeInFace,
+        pieces,
+        |p| match read(p) {
+            Ok(PieceRead::In) => Ok(true),
+            Ok(PieceRead::NotIn) => Ok(false),
+            Ok(PieceRead::Unread(why)) => Err(PieceUnread::Door(why)),
+            Err(read) => Err(PieceUnread::Read(read)),
+        },
+        PieceUnread::standing,
+    )
+    .map_err(PieceStop::of)
 }
 
-/// One piece's reading as a rung of [`holding`]'s ladder: `In` answers,
-/// `NotIn` passes. A piece the door could not place is ranked as the
-/// door's refusal states ([`ContainError::refusal`], the one table
-/// [`super::fate`]'s ring rehoming reads too): a limit ahead of a piece
-/// read in band, and a refusal of the whole query (a corrupt face, two
-/// readings of an arc's end that contradict) aborts. A curved region
-/// that gives no verdict is a limit. A refusal of the read itself is
-/// what the Boolean states it ([`BooleanError::refusal`]).
-fn piece_rung(
-    reading: Result<PieceRead, BooleanError>,
-    unread: impl FnOnce(Option<ContainError>) -> BooleanError,
-) -> Rung<Result<(), BooleanError>, BooleanError> {
-    match reading {
-        Ok(PieceRead::In) => Rung::Answers(Ok(())),
-        Ok(PieceRead::NotIn) => Rung::Passes,
-        Ok(PieceRead::Unread(Some(why))) => {
-            geom_core::ladder::rung_or_abort(why.refusal(), unread(Some(why)), Err)
+/// How the reading of an edge's pieces stopped ([`pieces_hold`]).
+#[derive(Debug)]
+enum PieceStop {
+    /// No piece is in the face, and one was not placed.
+    Kept(PieceUnread),
+    /// A refusal of the whole query, whatever another piece reads.
+    Query(PieceUnread),
+}
+
+impl PieceStop {
+    fn of(why: PieceUnread) -> Self {
+        match why.standing() {
+            Ok(_) => Self::Kept(why),
+            Err(Aborts) => Self::Query(why),
         }
-        Ok(PieceRead::Unread(None)) => Rung::Blocked(unread(None)),
-        Err(read) => Rung::refused(read, BooleanError::refusal, Err),
+    }
+
+    /// The refusal of the piece that was not placed, which says nothing of the
+    /// edge where nothing else says that it lies in the face, a door's by
+    /// `unread`.
+    ///
+    /// # Errors
+    ///
+    /// A refusal of the whole query.
+    fn kept(
+        self,
+        unread: impl FnOnce(Option<ContainError>) -> BooleanError,
+    ) -> Result<BooleanError, BooleanError> {
+        let refused = |why| match why {
+            PieceUnread::Door(why) => unread(why),
+            PieceUnread::Read(read) => read,
+        };
+        match self {
+            Self::Kept(why) => Ok(refused(why)),
+            Self::Query(why) => Err(refused(why)),
+        }
+    }
+}
+
+/// Why a piece of an edge was not placed against a face ([`pieces_hold`]).
+#[derive(Debug)]
+enum PieceUnread {
+    /// The containment door places no point of the piece: its refusal, or
+    /// `None` where a curved region gives no verdict.
+    Door(Option<ContainError>),
+    /// The reading's own refusal.
+    Read(BooleanError),
+}
+
+impl PieceUnread {
+    /// How the refusal stands in the ladder: a piece the door could not
+    /// place as the door's refusal states ([`ContainError::refusal`], the
+    /// one table [`super::fate`]'s ring rehoming reads too), a limit ahead
+    /// of a piece read in band, and a refusal of the whole query (a corrupt
+    /// face, two readings of an arc's end that contradict) an abort; a
+    /// curved region that gives no verdict a limit; the read's own refusal
+    /// as the Boolean states it ([`BooleanError::refusal`]).
+    fn standing(&self) -> Result<Refusal, Aborts> {
+        match self {
+            Self::Door(Some(why)) => why.refusal(),
+            Self::Door(None) => Ok(Refusal::Limit),
+            Self::Read(read) => read.refusal(),
+        }
     }
 }
 
@@ -3031,6 +3087,7 @@ impl super::refusal_routes::OneQuestion for SlitRead {
         match self {
             Self::ClosePoleSide => BooleanDecision::Sphere(super::SphereQuestion::CutIn),
             Self::RiderOnCurved
+            | Self::EdgeInFace
             | Self::RiderSpiricOffAxis
             | Self::RiderSpiricTwoOvals
             | Self::RiderSpiricTwoOvalsFloor => {
@@ -6309,18 +6366,10 @@ mod reverted_floor {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod piece_rung_rows {
-    use geom_core::ladder::Climb;
-
-    use super::{BooleanError, EdgeInFaceGap, PieceRead, pieces_hold};
-    use crate::entity::{EdgeKey, FaceKey};
+    use super::{BooleanError, PieceRead, PieceStop, PieceUnread, pieces_hold};
 
     #[test]
     fn an_unread_piece_refuses_ahead_of_an_earlier_in_band_one() {
-        let unread = |why| BooleanError::EdgeInFace {
-            edge: EdgeKey::default(),
-            face: FaceKey::default(),
-            gap: EdgeInFaceGap::Unread(why),
-        };
         let in_band = || BooleanError::Escalated {
             decision: super::BooleanDecision::VertexOnVertex,
             diag: geom_core::Indeterminate {
@@ -6337,27 +6386,58 @@ mod piece_rung_rows {
                 Ok(PieceRead::Unread(None)),
             ],
             |reading| reading,
-            unread,
         );
-        let Climb::Undecided(refusal) = got else {
-            panic!("no piece in the face: {got:?}")
+        assert!(
+            matches!(got, Err(PieceStop::Kept(PieceUnread::Door(None)))),
+            "the unread piece: {got:?}"
+        );
+        let got = pieces_hold([Err(in_band()), Ok(PieceRead::In)], |reading| reading);
+        assert!(matches!(got, Ok(true)), "{got:?}");
+    }
+
+    /// **A refusal of the whole query stops the reading, and is never set aside
+    /// as a piece not placed**: a corrupt face, ahead of a piece in it.
+    #[test]
+    fn a_refusal_of_the_whole_query_is_told_from_a_piece_not_placed() {
+        use super::ContainError;
+        let unread = |why: Option<ContainError>| BooleanError::ClassificationInvariant {
+            what: if why.is_some() {
+                "a refusal"
+            } else {
+                "no verdict"
+            },
         };
+        let corrupt = || ContainError::StaleFace(crate::FaceKey::default());
+        assert!(corrupt().refusal().is_err(), "the premise");
+        let read = |first| {
+            let got = pieces_hold([Ok(PieceRead::Unread(first)), Ok(PieceRead::In)], |r| r);
+            got.map_err(|stop| stop.kept(unread))
+        };
+        let got = read(Some(corrupt()));
         assert!(
             matches!(
-                refusal,
-                BooleanError::EdgeInFace {
-                    gap: EdgeInFaceGap::Unread(None),
-                    ..
-                }
+                got,
+                Err(Err(BooleanError::ClassificationInvariant {
+                    what: "a refusal"
+                }))
             ),
-            "the unread piece: {refusal:?}"
+            "of the query: {got:?}"
         );
-        let got = pieces_hold(
-            [Err(in_band()), Ok(PieceRead::In)],
-            |reading| reading,
-            unread,
+        assert!(
+            matches!(read(None), Ok(true)),
+            "a piece in the face answers"
         );
-        assert!(matches!(got, Climb::Answered { at: 1, .. }), "{got:?}");
+        let got = pieces_hold([Ok(PieceRead::Unread(None))], |reading| reading);
+        let got = got.map_err(|stop| stop.kept(unread));
+        assert!(
+            matches!(
+                got,
+                Err(Ok(BooleanError::ClassificationInvariant {
+                    what: "no verdict"
+                }))
+            ),
+            "one piece, not placed: {got:?}"
+        );
     }
 }
 
@@ -6613,3 +6693,7 @@ mod line_backing_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "edge_in_face_question_rows.rs"]
+mod edge_in_face_question_rows;

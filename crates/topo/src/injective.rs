@@ -26326,6 +26326,13 @@ enum Held {
 /// `sep`'s carrier `psi` ([`turn_read`]) is the crease's. A class that is
 /// no crease, or none, holds nothing. The one spelling for the carrier
 /// arm (separator 1) and the two pencils ([`pencil`], [`arc_pencil`]).
+///
+/// A part may lie along several edges at once: the pieces of one edge
+/// that ends where its two faces turn (DESIGN `[topology.conventions]`)
+/// are all on one side of a chart, and which of them the part lies beside
+/// is not told. So a side contradicts a crease only where every edge the
+/// part lies along is a crease of that turn, and reads none where they
+/// are not.
 fn held_to_turns(
     classes: &[(EdgeKey, Option<crate::EdgeClass>)],
     along: impl Fn(EdgeKey) -> bool,
@@ -26333,17 +26340,17 @@ fn held_to_turns(
     sep: &Piece<'_>,
     side: Sign,
 ) -> Result<(), Held> {
-    for &(edge, class) in classes {
+    let along = || classes.iter().filter(|&&(edge, _)| along(edge));
+    for &(edge, class) in along() {
         let Some(crate::EdgeClass::Crease(turn)) = class else {
             continue;
         };
-        if !along(edge) {
-            continue;
-        }
         match turn_read(psi, sep, side) {
             Some(read) if read == turn => {}
-            Some(_) => return Err(Held::Contradicted(edge)),
-            None => return Err(Held::Unread),
+            Some(_) if along().all(|&(_, other)| other == class) => {
+                return Err(Held::Contradicted(edge));
+            }
+            Some(_) | None => return Err(Held::Unread),
         }
     }
     Ok(())
@@ -72352,6 +72359,45 @@ mod margin_reach_rows {
                 );
             }
         }
+    }
+
+    /// **A side along both pieces of an edge that turns is held to
+    /// neither, and certifies nothing** ([`held_to_turns`]). The floor's
+    /// side reads another face above it as standing at a concave crease.
+    /// Along one crease it is held to that one's turn, and so along two of
+    /// one turn. Along two of which one is the other turn, the side is right
+    /// beside one and wrong beside the other, and which it lies beside is
+    /// not told: no answer, whichever is listed first. Red if a crease of
+    /// the other turn is passed over, or a mix is called a contradiction.
+    #[test]
+    fn a_side_along_both_ways_an_edge_turns_reads_none() {
+        use crate::EdgeClass as C;
+        use geom_brep::Convexity::{Concave, Convex};
+        let (surface, away) = (floor(), Local::default());
+        let rims = boundary(Vec::new(), &[]);
+        let floor = piece(1, &surface, &rims, &away, ((0.4, 0.6), (0.0, 0.1)));
+        let zero = Interval::zero();
+        let up = Psi::Linear {
+            n: Vec3::new(zero, zero, Interval::one()),
+            q: Point3::new(zero, zero, zero),
+        };
+        let held = |turns: &[geom_brep::Convexity], beside: &[u64]| {
+            let classes: Vec<_> = (1..)
+                .zip(turns)
+                .map(|(k, &turn)| (key(k), Some(C::Crease(turn))))
+                .collect();
+            let along = |edge: EdgeKey| beside.iter().any(|&k| edge == key(k));
+            held_to_turns(&classes, along, &up, &floor, Sign::Positive)
+        };
+        assert_eq!(held(&[Concave], &[1]), Ok(()));
+        assert_eq!(held(&[Convex], &[1]), Err(Held::Contradicted(key(1))));
+        assert_eq!(held(&[Concave, Concave], &[1, 2]), Ok(()));
+        let wrong = held(&[Convex, Convex], &[1, 2]);
+        assert_eq!(wrong, Err(Held::Contradicted(key(1))));
+        for mixed in [[Concave, Convex], [Convex, Concave]] {
+            assert_eq!(held(&mixed, &[1, 2]), Err(Held::Unread), "{mixed:?}");
+        }
+        assert_eq!(held(&[Concave, Convex], &[1]), Ok(()), "beside one alone");
     }
 
     /// **The class tier 3 kept decides which arguments run.** One fold,

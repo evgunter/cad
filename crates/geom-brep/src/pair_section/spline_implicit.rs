@@ -946,7 +946,8 @@ fn section_read(
         sweep::Sweep::Declined(declined) => {
             let out = Whole::read(reading, |r| {
                 r.read_all().map_err(super::whole_reading_refused)
-            })?;
+            })
+            .inspect_err(|_| declined.rests())?;
             never_empty_in_band(&out, declined, (pose.net(), &form), read_band)?;
             let partner = Bracketed {
                 surface: &pivot.plane,
@@ -1070,7 +1071,8 @@ fn never_empty_in_band(
     if !(whole.out.branches.is_empty() && whole.regions.is_empty()) {
         return Ok(());
     }
-    if let sweep::Declined::Floor(_, Some(why)) = declined {
+    if let sweep::Declined::Floor(_, Some((why, _))) = declined {
+        declined.rests();
         return Err(SectionError::undecided_on(why));
     }
     sides::past_the_band(&NurbsBoxes::new(net), form, band)
