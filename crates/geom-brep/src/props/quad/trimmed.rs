@@ -9130,12 +9130,12 @@ mod tests {
     }
 
     /// **A chord along a `v` knot is read as one on it.** The band under the
-    /// knot `½` and the band over it, on a polynomial chart past the exact
-    /// rule's window and on rational ones whose weights are constant along
-    /// `v` and are not, with the edge on the knot, and with its ends a float
-    /// to either side. The first two are read along the edge
-    /// ([`OuterRule::along`]) and end at their floor in one round, the last by
-    /// its rounds. Each round's flux holds the reference and is at most
+    /// knot `½` and the band over it, on polynomial charts inside the exact
+    /// rule's window and past it, and on rational ones whose weights are
+    /// constant along `v` and are not, with the edge on the knot, and with
+    /// its ends a float to either side. The first is read by the exact rule
+    /// and the next two along the edge ([`OuterRule::along`]), and they end at
+    /// their floor in one round; the last is read by its rounds. Each round's flux holds the reference and is at most
     /// twice as wide as with the edge on the knot.
     ///
     /// *Breaks if* a piece whose `ℓ` lies in no one span is bounded to first
@@ -9145,6 +9145,7 @@ mod tests {
     fn a_chord_along_a_knot_reads_as_one_on_it() {
         let knots: (&[f64], &[f64]) = (&[0.4], &[0.5]);
         let charts = [
+            ("(2,2)", curved_rational((2, 2), knots, &|_, _| 1.0)),
             ("(3,3)", curved_rational((3, 3), knots, &|_, _| 1.0)),
             (
                 "(2,2) along u",
@@ -9205,6 +9206,96 @@ mod tests {
                             flux.width() <= 2.0 * on.width() + 1e-13,
                             "{label}: {flux:?} against {on:?}"
                         );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A rectangle that ends on a knot, or a float beside it, reads as one
+    /// on it.** The untrimmed lanes beside
+    /// [`a_chord_along_a_knot_reads_as_one_on_it`]: the exact rule, the
+    /// composite one past its window, and the rational lane's two arms, on
+    /// the band to either side of a knot in `v` and in `u`. Each round's flux
+    /// and area hold the reference, and are at most twice as wide as with the
+    /// end on the knot.
+    ///
+    /// *Breaks if* the cell a float wide that an end past the knot leaves is
+    /// read by a rule whose width does not go with the cell.
+    #[test]
+    fn a_rectangle_ending_beside_a_knot_reads_as_one_on_it() {
+        let knots: (&[f64], &[f64]) = (&[0.4], &[0.5]);
+        let charts = [
+            ("(2,2)", curved_rational((2, 2), knots, &|_, _| 1.0)),
+            ("(5,5)", curved_rational((5, 5), knots, &|_, _| 1.0)),
+            (
+                "(2,2) along u",
+                curved_rational((2, 2), knots, &|i, _| [1.0, 0.7, 1.0, 1.2][i]),
+            ),
+            (
+                "(2,2) both ways",
+                curved_rational((2, 2), knots, &|i, j| {
+                    1.0 + 0.1 * f64::from(u32::try_from((i + 2 * j) % 4).unwrap())
+                }),
+            ),
+        ];
+        for (name, chart) in &charts {
+            let (ku, kvv, control) = net_of(chart);
+            let net = patch(&ku, &kvv, &control, &chart.weights);
+            for (along_v, k) in [(true, 0.5f64), (false, 0.4)] {
+                for far in [0.0, 1.0] {
+                    let read = |end: f64| {
+                        let (lo, hi) = (end.min(far), end.max(far));
+                        let rect = if along_v {
+                            (0.1, 0.9, lo, hi)
+                        } else {
+                            (lo, hi, 0.1, 0.9)
+                        };
+                        let mut rounds = Vec::new();
+                        nurbs_patch_face_rounds::<f64>(
+                            &net,
+                            rect,
+                            4.0,
+                            0.0,
+                            Band::linear(Tol::witness()).unwrap(),
+                            RoundWindow {
+                                first: 0,
+                                last: 1,
+                                budget: crate::props::quad::KERNEL_QUESTION_WORK,
+                            },
+                            &mut |b, _| {
+                                rounds.push([b.flux, b.area]);
+                                Ok(false)
+                            },
+                        )
+                        .unwrap_or_else(|e| panic!("{name}, {end} to {far}: {e:?}"));
+                        rounds
+                    };
+                    let (lo, hi) = (k.min(far), k.max(far));
+                    let (flux, area) = if along_v {
+                        reference::region(chart, (0.1, 0.9), &|_| lo, &|_| hi, 16)
+                    } else {
+                        reference::region(chart, (lo, hi), &|_| 0.1, &|_| 0.9, 16)
+                    };
+                    let on = read(k);
+                    for end in [k.next_down(), k, k.next_up()] {
+                        let off = read(end);
+                        assert_eq!(off.len(), on.len(), "{name}, {end} to {far}");
+                        for (r, (off, on)) in off.iter().zip(&on).enumerate() {
+                            for (i, (what, truth)) in
+                                [("flux", flux), ("area", area)].into_iter().enumerate()
+                            {
+                                let label = format!("{name}, {end} to {far}, round {r}, {what}");
+                                let slack = Interval::from_bounds(-1e-12, 1e-12);
+                                encloses(off[i] + slack, truth, &label);
+                                assert!(
+                                    off[i].width() <= 2.0 * on[i].width() + 1e-13,
+                                    "{label}: {:?} against {:?}",
+                                    off[i],
+                                    on[i]
+                                );
+                            }
+                        }
                     }
                 }
             }
