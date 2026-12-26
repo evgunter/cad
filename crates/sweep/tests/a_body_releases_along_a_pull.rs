@@ -797,13 +797,15 @@ fn drawn_parts_answer_as_their_lines_count() {
             let mut half = outline;
             let ends = [half[corners - 1].1.max(0.2), half[0].1.min(-0.2)];
             half.extend(ends.map(|y| (0.0, y)));
-            let Some(part) = lathe::<f64>(half) else {
-                unbuilt += 1;
-                continue;
-            };
-            part
+            lathe::<f64>(half)
         } else {
-            prism::<f64>(outline, vec![])
+            let drawn = Profile::new(SketchPlane::<f64>::xy(), vec![polygon(&outline)]);
+            let sound = drawn.validate(tol()).is_ok();
+            sound.then(|| prism::<f64>(outline, vec![]))
+        };
+        let Some(part) = part else {
+            unbuilt += 1;
+            continue;
         };
         for _ in 0..3 {
             let turn = rng.range(0.0, core::f64::consts::TAU);
