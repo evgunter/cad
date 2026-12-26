@@ -218,6 +218,7 @@ fn polished<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, from: (T, T)) -> [T::Va
 
 /// The steps [`beside_a_touch`] takes, each squaring how far off a contact it
 /// stands.
+// work-bound: construction — the pair of parameters reached is read as the level one
 const LEVEL_STEPS: usize = 4;
 
 /// **Where the curves run level beside a meeting read within the band of a

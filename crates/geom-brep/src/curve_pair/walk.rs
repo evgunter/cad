@@ -1630,6 +1630,7 @@ fn one_spline_run_back<T: geom::StoresFoot>(
 /// The pieces [`runs_on`] reads of a run: enough for two spans whose
 /// parameters keep step, which one piece shows, and for a run some tens of
 /// touches long.
+// work-bound: construction — the run is not shown, and the walk reads the pair by its own bisection
 const RUN_PIECES: usize = 64;
 
 /// **Whether `a` runs on `b` for a length**, every point of the run shown
