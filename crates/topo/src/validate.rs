@@ -25052,13 +25052,15 @@ mod door_roster {
     }
 }
 
-/// **A finished body holding a record no gate confirmed**, for the rows
-/// that pin a door's gate reading the records its carry lands. No door
-/// stages one: a finished operand holds no record its own gate did not
-/// confirm, and a `⊔` takes its records off its arrivals. So this
-/// writes one into a finished body's fields, which only this module can
-/// reach, and is compiled for tests alone (the `test-support` feature
-/// for the crates above this one).
+/// **A finished body holding what no gate confirmed**: a record
+/// ([`unconfirmed::holding`]), for the rows that pin a door's gate reading
+/// the records its carry lands, or a whole body
+/// ([`unconfirmed::restated`]), for a door that reads geometry the gate does
+/// not read yet. No door stages either: a finished operand holds no record
+/// its own gate did not confirm, and a `⊔` takes its records off its
+/// arrivals. So this writes them into a finished body's fields, which only
+/// this module can reach, and is compiled for tests alone (the
+/// `test-support` feature for the crates above this one).
 #[cfg(any(test, feature = "test-support"))]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub mod unconfirmed {

@@ -1,7 +1,7 @@
 ---
 id: a-spheroid-writes-exact-step-as-a-surface-of-revolution
 kind: unit
-title: A spheroid face writes exact STEP: SURFACE_OF_REVOLUTION over an ELLIPSE
+title: A spheroid face writes exact STEP: SURFACE_OF_REVOLUTION over its half meridian
 status: review
 branch: ovoid/spheroid-step
 pr: 11607
@@ -49,4 +49,4 @@ spheroid does not read back. That is EXCH's
 
 - 2026-12-26 — **It does not wait for the revolve.** Its bodies are a sphere's stretched by test support (`topo::test_support::stretched_along`), as the tessellation's were. The revolve's own bodies go to `a-spheroid-face-is-read-by-every-reader-at-rest`, which lands last.
 
-- 2026-12-26 — **Built, PR 11607.** Its bodies are the stretched sphere's, so "every body unit 5 builds writes" is still to be seen on the revolve's own. The entity was read in STEPcode's AP214 schema and Open CASCADE's source, since ISO 10303-42 itself was not reachable. The `ELLIPSE` is written only where the spheroid is longer than wide. Open CASCADE misreads it otherwise, some wedges as valid solids 43 % short, so any other is swept from its half meridian, an exact rational B-spline. What is left of that is `work/export/a-revolved-half-ellipse-loses-digits-in-open-cascades-volume.md`.
+- 2026-12-26 — **Built, PR 11607, over the half meridian and not an `ELLIPSE`.** A whole ellipse covers the surface twice, and Open CASCADE reads some wedges of it as valid solids 43 % short. The half, one rational cubic B-spline span, is as exact and covers it once. The bodies are the stretched sphere's, so "every body unit 5 builds writes" is still to be seen on the revolve's own. A cavity walled by a spheroid refuses until `a-spheroid-face-measures-its-closed-form-volume-and-area` lands, and `a_cavity_walled_by_a_spheroid_refuses` holds that. The entity was read in STEPcode's AP214 schema and Open CASCADE's source, since ISO 10303-42 itself was not reachable.

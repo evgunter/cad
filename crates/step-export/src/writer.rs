@@ -493,64 +493,23 @@ impl<'a> Writer<'a> {
         }
     }
 
-    /// `SURFACE_OF_REVOLUTION` for a kernel spheroid: a meridian at
+    /// `SURFACE_OF_REVOLUTION` for a kernel spheroid: its half meridian at
     /// `u = 0`, turned about its polar axis.
     ///
     /// `surface_of_revolution`: S(u, v) is `swept_curve(v)` turned by `u`
     /// right-handed about `axis_position`, and its normal is `∂u × ∂v`. So
     /// `u` is the kernel's, and a meridian that runs from the south pole to
     /// the north gives the kernel's normal, outward, which is what
-    /// `same_sense` is written against.
-    ///
-    /// **The meridian is written in one of two exact forms**, by the stored
-    /// radii:
-    ///
-    /// - **Longer than wide: the `ELLIPSE`**, placed with `x = u_ref` and
-    ///   `y = axis`, so `v` is the kernel's too. The whole ellipse crosses
-    ///   the axis and covers the surface twice, outward-facing on the
-    ///   kernel's own domain `|v| ≤ π/2` and inward-facing on the rest. A
-    ///   reader sees a spheroid in it, and Open CASCADE cuts it to the
-    ///   outward half.
-    /// - **Any other: the half meridian** ([`Self::half_meridian`]), which
-    ///   covers the surface once. Open CASCADE cuts an ellipse only where
-    ///   its major axis is the axis of revolution, and reads a face with a
-    ///   pole on it wrongly otherwise, some of them as valid solids of the
-    ///   wrong volume. `advanced_face` takes no `TRIMMED_CURVE` as a swept
-    ///   curve, so the half is a B-spline.
-    ///
-    /// **"Longer" is asked in millimetres**, which is where Open CASCADE
-    /// asks it: it reads each radius back to the float written here, scales
-    /// it, and compares the two exactly (`StepToGeom::MakeEllipse`). Two
-    /// neighbouring floats can be equal there, and that spheroid is a round
-    /// one to it. Both forms are the same surface, so no geometry hangs on
-    /// the choice, and it takes no band and no margin for rounding.
+    /// `same_sense` is written against. The crate docs say why the meridian
+    /// is no `ELLIPSE`.
     fn spheroid_surface(
         &mut self,
         frame: &geom::Frame<f64>,
         radii: geom::SpheroidRadii<f64>,
     ) -> Result<u64, StepExportError> {
-        let (centre, axis) = (frame.origin(), frame.axis_unit());
-        let (equatorial, polar) = (radii.equatorial_radius(), radii.polar_radius());
-        let millimetres = |metres: f64| 1e3 * metres;
-        let meridian = if millimetres(polar) > millimetres(equatorial) {
-            // The meridian plane's normal, `u_ref × axis`.
-            let normal = -frame.motion().v();
-            let placement = self.placement(
-                (centre, normal, frame.u_ref_unit()),
-                [
-                    "spheroid centre",
-                    "spheroid meridian normal",
-                    "spheroid u_ref",
-                ],
-            )?;
-            let a = fmt_real(equatorial, "spheroid equatorial radius")?;
-            let c = fmt_real(polar, "spheroid polar radius")?;
-            self.emit(&format!("ELLIPSE('', #{placement}, {a}, {c})"))
-        } else {
-            self.half_meridian(frame, (equatorial, polar))?
-        };
-        let location = self.cartesian_point(centre, "spheroid centre")?;
-        let direction = self.direction(axis, "spheroid axis")?;
+        let meridian = self.half_meridian(frame, radii)?;
+        let location = self.cartesian_point(frame.origin(), "spheroid centre")?;
+        let direction = self.direction(frame.axis_unit(), "spheroid axis")?;
         let turned_about = self.emit(&format!("AXIS1_PLACEMENT('', #{location}, #{direction})"));
         Ok(self.emit(&format!(
             "SURFACE_OF_REVOLUTION('', #{meridian}, #{turned_about})"
@@ -558,27 +517,30 @@ impl<'a> Writer<'a> {
     }
 
     /// A spheroid's meridian through `u_ref` from its south pole to its
-    /// north, as a rational quadratic B-spline: a quarter of the ellipse on
-    /// each half of `[0, 1]`, its middle control point where the tangents
-    /// at its ends meet, with weight `√½` (NURBS Book §7.3). Exact but for
-    /// the rounding of that weight and of the points.
+    /// north, as one rational cubic Bézier span on `[0, 1]`. With `a` the
+    /// equatorial radius, `c` the polar and `q = v(1 − v)`, it stands
+    /// `a·2q / (1 − 2q)` off the axis and `c·(2v − 1) / (1 − 2q)` along it,
+    /// which is the half ellipse exactly.
+    ///
+    /// One span, because Open CASCADE's volume integral runs across an
+    /// interior knot: two quadratic spans are as exact, and it measures the
+    /// whole spheroid 2.3e-4 short from them.
     fn half_meridian(
         &mut self,
         frame: &geom::Frame<f64>,
-        (equatorial, polar): (f64, f64),
+        radii: geom::SpheroidRadii<f64>,
     ) -> Result<u64, StepExportError> {
-        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2)
-            .unwrap_or_else(|e| unreachable!("two quadratic spans are a knot vector: {e}"));
+        let (equatorial, polar) = (radii.equatorial_radius(), radii.polar_radius());
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+            .unwrap_or_else(|e| unreachable!("one cubic span is a knot vector: {e}"));
         let control = [
             (0.0, -polar),
-            (equatorial, -polar),
-            (equatorial, 0.0),
-            (equatorial, polar),
+            (2.0 * equatorial, -polar),
+            (2.0 * equatorial, polar),
             (0.0, polar),
         ]
         .map(|(off, along)| frame.at_local((off, 0.0, along)));
-        let shoulder = core::f64::consts::FRAC_1_SQRT_2;
-        self.b_spline_curve(&knots, &control, &[1.0, shoulder, 1.0, shoulder, 1.0])
+        self.b_spline_curve(&knots, &control, &[1.0, 1.0 / 3.0, 1.0 / 3.0, 1.0])
     }
 
     /// `EDGE_LOOP` of `ORIENTED_EDGE`s for one loop, wrapped as

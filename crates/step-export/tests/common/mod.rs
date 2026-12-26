@@ -542,15 +542,7 @@ pub fn fixture_corpus() -> Vec<(&'static str, Body<f64>)> {
 
 /// The unit ball about the origin, its poles on `y`, turned by `turn`.
 pub fn unit_ball(turn: sweep::Revolution<f64>) -> Body<f64> {
-    ball_of(1.0, turn)
-}
-
-/// [`unit_ball`] with the given radius.
-pub fn ball_of(radius: f64, turn: sweep::Revolution<f64>) -> Body<f64> {
-    let half_disc = vec![
-        (Point2::new(0.0, -radius), 1.0),
-        (Point2::new(0.0, radius), 0.0),
-    ];
+    let half_disc = vec![(Point2::new(0.0, -1.0), 1.0), (Point2::new(0.0, 1.0), 0.0)];
     sweep::test_support::revolved_about_y(half_disc, turn, Tol::witness())
 }
 
@@ -578,7 +570,7 @@ pub fn stretched(
     axis: (Point3<f64>, Vec3<f64>),
     ratio: f64,
 ) -> AtRestBody<f64> {
-    topo::validate::unconfirmed::restated(
+    topo::test_support::unconfirmed::restated(
         body,
         topo::test_support::stretched_along(body, axis, ratio, Tol::witness()),
     )

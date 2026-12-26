@@ -1,6 +1,5 @@
-//! **A spheroid face writes as a `SURFACE_OF_REVOLUTION` over its
-//! meridian**, an `ELLIPSE` where it is longer than wide and the half from
-//! pole to pole as a B-spline where it is not, held by a reading of the file that shares no code with the
+//! **A spheroid face writes as a `SURFACE_OF_REVOLUTION` over its half
+//! meridian**, held by a reading of the file that shares no code with the
 //! writer: the records are parsed back, the surface is rebuilt from the
 //! entity's own definition, and its points and its outward normal are
 //! compared with the kernel's.
@@ -10,14 +9,14 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use core::f64::consts::{FRAC_PI_2, PI, TAU};
+use core::f64::consts::{FRAC_PI_2, TAU};
 use std::collections::HashMap;
 
 use crate::common::{self, stretched, unit_ball, unit_zone};
 use crate::m5_pr13_curved::{placement, real, records, refs, top_args, triple};
 use geom::Surface;
 use geom_core::{Point3, RigidMotion, Tol, UnitVec3, Vec3};
-use step_export::{StepOptions, step_string};
+use step_export::{StepExportError, StepOptions, step_string};
 use sweep::Revolution;
 use topo::{AtRestBody, Body};
 
@@ -58,10 +57,6 @@ impl Conic {
         self.centre + self.first * t.cos() + self.second * t.sin()
     }
 
-    fn rate(&self, t: f64) -> Vec3<f64> {
-        self.second * t.cos() - self.first * t.sin()
-    }
-
     /// The parameter of `p`, on the conic, in `[0, 2π)`.
     fn parameter(&self, p: Point3<f64>) -> f64 {
         let along = |axis: Vec3<f64>| (p - self.centre).dot(axis) / axis.dot(axis);
@@ -69,123 +64,87 @@ impl Conic {
     }
 }
 
-/// A `B_SPLINE_CURVE_WITH_KNOTS` of two quadratic spans that share the
-/// double knot ½, with weights: two rational Béziers end to end.
-struct TwoSpans {
-    control: [Point3<f64>; 5],
-    weights: [f64; 5],
+/// A rational `B_SPLINE_CURVE_WITH_KNOTS`, as its record defines it.
+struct Spline {
+    degree: usize,
+    /// Every knot, as often as its multiplicity says.
+    knots: Vec<f64>,
+    /// The control points from the origin, each beside its weight.
+    control: Vec<(Vec3<f64>, f64)>,
 }
 
-impl TwoSpans {
+impl Spline {
     fn read(recs: &Records, id: u64) -> Self {
         let record = &recs[&id].1;
-        let list = |after: &str| {
-            let (_, rest) = record.split_once(after).expect(after);
-            rest.split_once(')').unwrap().0.to_owned()
+        let after = |start: &str| {
+            let (_, rest) = record.split_once(start).expect(start);
+            rest
         };
-        assert!(
-            record.contains("B_SPLINE_CURVE(2, ("),
-            "quadratic: {record}"
-        );
-        assert!(
-            record.contains("B_SPLINE_CURVE_WITH_KNOTS((3, 2, 3), (0.0, 0.5, 1.0)"),
-            "two spans: {record}"
-        );
-        let control: Vec<_> = refs(&list("B_SPLINE_CURVE(2, ("))
-            .iter()
-            .map(|id| Point3::origin() + vector(triple(&recs[id])))
-            .collect();
-        let weights: Vec<_> = list("RATIONAL_B_SPLINE_CURVE((")
-            .split(", ")
-            .map(real)
-            .collect();
+        let list = |text: &str| -> Vec<String> {
+            let items = text.split_once('(').unwrap().1.split_once(')').unwrap().0;
+            items.split(", ").map(str::to_owned).collect()
+        };
+        let curve = after(" B_SPLINE_CURVE(");
+        let knots = after("B_SPLINE_CURVE_WITH_KNOTS(");
+        let (often, values) = (list(knots), list(knots.split_once(')').unwrap().1));
+        let weights = list(after("RATIONAL_B_SPLINE_CURVE("));
+        let points = list(curve);
+        assert_eq!(points.len(), weights.len(), "a weight a point: {record}");
         Self {
-            control: control.try_into().unwrap(),
-            weights: weights.try_into().unwrap(),
+            degree: curve.split_once(',').unwrap().0.parse().unwrap(),
+            knots: often
+                .iter()
+                .zip(&values)
+                .flat_map(|(n, t)| std::iter::repeat_n(real(t), n.parse().unwrap()))
+                .collect(),
+            control: points
+                .iter()
+                .zip(&weights)
+                .map(|(p, w)| (vector(triple(&recs[&refs(p)[0]])), real(w)))
+                .collect(),
         }
     }
 
-    /// The point and its derivative at `t`: the weighted sum over the
-    /// weights' own, by the Bernstein form of the span that holds `t`.
+    /// The parameters that the curve runs between.
+    fn ends(&self) -> (f64, f64) {
+        (self.knots[self.degree], self.knots[self.control.len()])
+    }
+
+    /// The point and its derivative at `t`, by de Boor's recurrence on the
+    /// weighted points: the last step's two points give both.
     fn at(&self, t: f64) -> (Point3<f64>, Vec3<f64>) {
-        let (first, s) = if t < 0.5 {
-            (0, 2.0 * t)
-        } else {
-            (2, 2.0 * t - 1.0)
-        };
-        let basis = [(1.0 - s) * (1.0 - s), 2.0 * s * (1.0 - s), s * s];
-        let slope = [2.0 * (s - 1.0), 2.0 - 4.0 * s, 2.0 * s];
-        let sum = |by: [f64; 3]| {
-            let mut top = Vec3::new(0.0, 0.0, 0.0);
-            let mut bottom = 0.0;
-            for (i, b) in by.into_iter().enumerate() {
-                let w = b * self.weights[first + i];
-                top = top + (self.control[first + i] - Point3::origin()) * w;
-                bottom += w;
-            }
-            (top, bottom)
-        };
-        let ((p, w), (dp, dw)) = (sum(basis), sum(slope));
-        let p = p * (1.0 / w);
-        (Point3::origin() + p, (dp - p * dw) * (2.0 / w))
-    }
-
-    /// The kernel's latitude at `t`: the angle of the point that the same
-    /// two spans give on the unit circle, each a quarter of it with the
-    /// weights 1, √½, 1.
-    fn latitude(t: f64) -> f64 {
-        let (from, s) = if t < 0.5 {
-            (-FRAC_PI_2, 2.0 * t)
-        } else {
-            (0.0, 2.0 * t - 1.0)
-        };
-        let shoulder = 2.0_f64.sqrt() * s * (1.0 - s);
-        from + (s * s + shoulder).atan2((1.0 - s) * (1.0 - s) + shoulder)
-    }
-}
-
-/// The two forms that a swept meridian is written in.
-enum Swept {
-    Ellipse(Conic),
-    Half(TwoSpans),
-}
-
-impl Swept {
-    /// The point and its derivative at the curve's own parameter.
-    fn at(&self, v: f64) -> (Point3<f64>, Vec3<f64>) {
-        match self {
-            Self::Ellipse(conic) => (conic.at(v), conic.rate(v)),
-            Self::Half(spans) => spans.at(v),
-        }
-    }
-
-    /// Parameters across the kernel's domain, pole to pole, each with the
-    /// latitude it stands at.
-    fn across(&self) -> Vec<(f64, f64)> {
-        let across = (0..=12).map(|j| f64::from(j) / 12.0);
-        match self {
-            Self::Ellipse(_) => across.map(|t| PI * (t - 0.5)).map(|v| (v, v)).collect(),
-            Self::Half(_) => across.map(|t| (t, TwoSpans::latitude(t))).collect(),
-        }
-    }
-
-    /// The equatorial radius and the polar one.
-    fn radii(&self) -> (f64, f64) {
-        match self {
-            Self::Ellipse(conic) => (conic.first.norm(), conic.second.norm()),
-            Self::Half(TwoSpans { control, .. }) => {
-                let [south, _, equator, _, north] = *control;
-                let polar = 0.5 * (north - south).norm();
-                (((equator - south) - (north - south) * 0.5).norm(), polar)
+        let (p, k) = (self.degree, &self.knots);
+        let span = (p..self.control.len()).rfind(|&i| k[i] <= t && k[i] < k[i + 1]);
+        let span = span.expect("a parameter on the curve");
+        let mut d: Vec<(Vec3<f64>, f64)> = (span - p..=span)
+            .map(|i| (self.control[i].0 * self.control[i].1, self.control[i].1))
+            .collect();
+        let mut rate = d[0];
+        for r in 1..=p {
+            for j in (r..=p).rev() {
+                let (lo, hi) = (k[span - p + j], k[span + 1 + j - r]);
+                let ((a, u), (b, v)) = (d[j - 1], d[j]);
+                if r == p {
+                    let by = f64::from(u32::try_from(p).unwrap()) / (hi - lo);
+                    rate = ((b - a) * by, (v - u) * by);
+                }
+                let s = (t - lo) / (hi - lo);
+                d[j] = (a * (1.0 - s) + b * s, u * (1.0 - s) + v * s);
             }
         }
+        let (top, w) = d[p];
+        let point = top * (1.0 / w);
+        (
+            Point3::origin() + point,
+            (rate.0 - point * rate.1) * (1.0 / w),
+        )
     }
 }
 
 /// A `SURFACE_OF_REVOLUTION` as ISO 10303-42 defines it: `S(u, v)` is the
 /// swept curve's `P(v)` turned by `u`, right-handed, about the axis line.
 struct Revolved {
-    swept: Swept,
+    swept: Spline,
     location: Point3<f64>,
     axis: Vec3<f64>,
 }
@@ -203,10 +162,7 @@ impl Revolved {
             panic!("a location and a direction: {args}");
         };
         Self {
-            swept: match Conic::read(recs, swept) {
-                Some(conic) => Swept::Ellipse(conic),
-                None => Swept::Half(TwoSpans::read(recs, swept)),
-            },
+            swept: Spline::read(recs, swept),
             location: Point3::origin() + vector(triple(&recs[&location])),
             axis: vector(triple(&recs[&axis])),
         }
@@ -224,17 +180,6 @@ impl Revolved {
         let normal = self.axis.cross(out).cross(self.turned(rate, u));
         (self.location + out, normal)
     }
-
-    /// How far `p` is from the spheroid with these axes, as a fraction of
-    /// the lesser radius: its height and its distance from the axis put
-    /// into `(r/a)² + (h/c)² = 1`.
-    fn off(&self, p: Point3<f64>) -> f64 {
-        let (a, c) = self.swept.radii();
-        let w = p - self.location;
-        let height = w.dot(self.axis);
-        let from_axis = (w - self.axis * height).norm();
-        (from_axis / a).hypot(height / c) - 1.0
-    }
 }
 
 fn export(body: &AtRestBody<f64>, name: &str) -> String {
@@ -246,18 +191,18 @@ fn export(body: &AtRestBody<f64>, name: &str) -> String {
     step_string(body, &options, Tol::witness()).unwrap()
 }
 
-/// A flat-topped block with the lower half of the unit ball taken out of
-/// it: the ball's face is a pit's, whose material is outside the ball.
-fn pitted() -> Body<f64> {
+/// A block with the unit ball taken out of it, between these heights: a
+/// pit if one of them cuts the ball, and a cavity if none does. The ball's
+/// face has its material outside the ball.
+fn holed(heights: (f64, f64)) -> Body<f64> {
     let tol = Tol::witness();
     let wide = (-2.0, 2.0);
-    let block = common::brick(wide, (-2.0, 0.0), wide, tol);
     let cut = topo::subtract(
-        &common::at_rest(&block),
+        &common::at_rest(&common::brick(wide, heights, wide, tol)),
         &common::at_rest(&unit_ball(Revolution::Full)),
         tol,
     );
-    (*cut.unwrap().body().expect("the pitted block").body).clone()
+    (*cut.unwrap().body().expect("the holed block").body).clone()
 }
 
 /// `body` and its polar axis, turned off every coordinate direction and
@@ -297,27 +242,47 @@ fn read_back(at: &str, body: &AtRestBody<f64>) -> Vec<bool> {
     let mut senses = Vec::new();
     for (id, key) in ids("ADVANCED_FACE").into_iter().zip(faces) {
         let surface = body.face_surface(key).unwrap();
-        let Surface::Spheroid { radii, .. } = surface else {
+        let Surface::Spheroid { frame, radii } = surface else {
             continue;
+        };
+        let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+        // Off the axis and along it, each as a share of its radius.
+        let shares = |p: Point3<f64>| {
+            let w = p - frame.origin();
+            let height = w.dot(frame.axis());
+            ((w - frame.axis() * height).norm() / a, height / c)
         };
         let args = top_args(&recs[&id].1);
         let written = Revolved::read(&recs, refs(&args[2])[0]);
         let same_sense = args[3] == ".T.";
         let sense = body.get_face(key).unwrap().sense.same_sense();
         let near = 1e-14 * (10.0 + radii.greatest());
-        assert_eq!(
-            matches!(written.swept, Swept::Ellipse(_)),
-            1e3 * radii.polar_radius() > 1e3 * radii.equatorial_radius(),
-            "{at}: the ellipse where it is longer than wide in millimetres, and nowhere else"
-        );
-        for (v, latitude) in written.swept.across() {
+        let (from, to) = written.swept.ends();
+        let mut before = None;
+        for j in 0..=12 {
+            let v = from + (to - from) * f64::from(j) / 12.0;
+            // The latitude is read off the point and not off `v`, which is
+            // the file's own. It has to climb from one pole to the other.
+            let (off_axis, height) = shares(written.at(0.0, v).0);
+            let latitude = height.atan2(off_axis);
+            let pole = match j {
+                0 => Some(-FRAC_PI_2),
+                12 => Some(FRAC_PI_2),
+                _ => None,
+            };
+            if let Some(pole) = pole {
+                let miss = (latitude - pole).abs();
+                assert!(miss < 1e-12, "{at}: the curve ends {miss} off a pole");
+            }
+            assert!(before.is_none_or(|b| b < latitude), "{at}: {v} turns back");
+            before = Some(latitude);
             for i in 0..=8 {
                 let u = TAU * f64::from(i) / 8.0;
                 let (point, normal) = written.at(u, v);
                 let miss = (point - surface.eval(u, latitude)).norm();
                 assert!(miss < near, "{at}: ({u}, {v}) stands {miss} off");
-                if FRAC_PI_2 - latitude.abs() < 1e-9 {
-                    continue; // a pole, where `∂u` is zero
+                if pole.is_some() {
+                    continue; // where `∂u` is zero
                 }
                 let outward =
                     |n: Vec3<f64>, sense: bool| n * (if sense { 1.0 } else { -1.0 } / n.norm());
@@ -345,7 +310,8 @@ fn read_back(at: &str, body: &AtRestBody<f64>) -> Vec<bool> {
                 let turn = if closed { TAU } else { turn };
                 for i in 0..=8 {
                     let p = conic.at(from + turn * f64::from(i) / 8.0);
-                    let off = written.off(p);
+                    let (off_axis, height) = shares(p);
+                    let off = off_axis.hypot(height) - 1.0;
                     assert!(
                         off.abs() < 1e-12,
                         "{at}: edge #{id} is {off} off its surface"
@@ -387,42 +353,13 @@ fn reads_back(name: &str, body: &Body<f64>, sense: bool) {
 }
 
 /// **A face with both poles on it is the kernel's in the file**, whole and
-/// a wedge. Mutants, each red here: the ellipse's radii exchanged; its
-/// plane's normal, or the axis, the other way round, which turns the
-/// surface inside out; the axis line through the origin; the form chosen
-/// the other way; the half's weight one half; the half run from north to
-/// south, inside out again.
+/// a wedge. Mutants, each red here: the radii exchanged; the meridian run
+/// from north to south, or the axis the other way round, which turns the
+/// surface inside out; the axis line through the origin; a weight wrong.
 #[test]
 fn a_whole_spheroid_and_a_wedge_read_back() {
     reads_back("whole", &unit_ball(Revolution::Full), true);
     reads_back("wedge", &unit_ball(Revolution::Partial(4.0)), true);
-}
-
-/// **A spheroid that is longer by rounding alone is written as a round
-/// one**: these two radii are neighbouring floats, and equal once a reader
-/// has scaled them to millimetres. One longer by 1e-12 keeps its ellipse.
-/// Mutants, each red here: the radii compared in metres; a margin of 1e-9.
-#[test]
-fn a_spheroid_longer_by_rounding_alone_is_not_an_ellipse() {
-    let (equatorial, polar) = (1.100_000_000_000_008_5, 1.100_000_000_000_008_7);
-    assert_eq!(1e3 * equatorial, 1e3 * polar, "one length in millimetres");
-    let up = (Point3::origin(), Vec3::unit_y());
-    for turn in [Revolution::Full, Revolution::Partial(4.0)] {
-        let round = common::at_rest(&common::ball_of(equatorial, turn));
-        let sliver = stretched(&round, up, 1.0 + f64::EPSILON);
-        let radii = sliver
-            .faces()
-            .find_map(|(key, _)| match sliver.face_surface(key).unwrap() {
-                Surface::Spheroid { radii, .. } => {
-                    Some((radii.equatorial_radius(), radii.polar_radius()))
-                }
-                _ => None,
-            });
-        assert_eq!(radii, Some((equatorial, polar)));
-        assert_eq!(read_back("one step longer", &sliver), [true]);
-        let longer = stretched(&round, up, 1.0 + 1e-12);
-        assert_eq!(read_back("1e-12 longer", &longer), [true]);
-    }
 }
 
 /// **A face between two parallels is the kernel's in the file**: its closed
@@ -442,7 +379,28 @@ fn a_band_reads_back() {
 /// **A pit's face is written `.F.`**, on the surface that the boss's is.
 #[test]
 fn a_pit_reads_back() {
-    reads_back("pit", &pitted(), false);
+    reads_back("pit", &holed((-2.0, 0.0)), false);
+}
+
+/// **A cavity walled by a spheroid refuses.** *Not yet*: a solid of two
+/// shells is classified by their volumes, and a spheroid face's is not
+/// measured
+/// (`work/ovoid/a-spheroid-face-measures-its-closed-form-volume-and-area.md`).
+/// Once it is, this row takes [`reads_back`], with the face written `.F.` in
+/// a shell that is written reversed.
+#[test]
+fn a_cavity_walled_by_a_spheroid_refuses() {
+    let hollow = common::at_rest(&holed((-2.0, 2.0)));
+    let up = (Point3::origin(), Vec3::unit_y());
+    let refused = step_string(
+        &stretched(&hollow, up, 1.5),
+        &StepOptions::default(),
+        Tol::witness(),
+    );
+    assert!(
+        matches!(refused, Err(StepExportError::ShellUnclassified { .. })),
+        "{refused:?}"
+    );
 }
 
 /// **The committed spheroid files are the writer's own**, byte for byte,
