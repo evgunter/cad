@@ -1387,7 +1387,7 @@ impl Within<'_, '_> {
     }
 
     /// The refusal text for a knot-multiplicity list that does not
-    /// sum to the count ISO 10303-42 fixes ([`Resolver::knot_vector`]).
+    /// sum to the count ISO 10303-42 fixes ([`Within::knot_vector`]).
     const MULT_BUDGET: &'static str = "knot multiplicities summing to \
          control_points + degree + 1 — ISO 10303-42's count for a clamped \
          B-spline. A larger sum describes a different curve, and expanding \
