@@ -657,6 +657,10 @@ pub(crate) struct Piece<T> {
     /// Whether the directions the sine is between are there on the first
     /// cut: a premise of every reading ([`norm_bounds`]).
     regular: Regular,
+    /// What that was asked of, where it was asked of walls: a crossing is
+    /// read only where it holds of the piece's own stretch
+    /// ([`Self::directed`]).
+    walls: Option<Walls<T>>,
     /// Each cone's arm along the ruling the piece lies on.
     rulings: Vec<Ruling<T>>,
     /// Each cone's parallel radius along a spline carrier.
@@ -782,6 +786,48 @@ impl Regular {
     }
 }
 
+/// **What says whether an edge and its walls have directions on a stretch**
+/// ([`Regular::about`]), each a Bernstein form over it, so that a half's are
+/// its own.
+#[derive(Clone, Debug)]
+struct Walls<T> {
+    /// The square of the numerator of `C′`.
+    run: Bern<T>,
+    /// The most of its denominator.
+    under: T,
+    /// The whole edge's length in the parameter, in the span's.
+    over: T,
+    /// The square of each wall's `C′ × D`, with the wall's weight.
+    normals: Vec<(Bern<T>, Bern<T>)>,
+}
+
+impl<T: Real> Walls<T> {
+    fn halves(&self) -> [Self; 2] {
+        let (r0, r1) = self.run.halves();
+        let (n0, n1) = self
+            .normals
+            .iter()
+            .map(|(n, w)| {
+                let ((a, b), (c, d)) = (n.halves(), w.halves());
+                ((a, c), (b, d))
+            })
+            .unzip();
+        [(r0, n0), (r1, n1)].map(|(run, normals)| Self {
+            run,
+            normals,
+            ..*self
+        })
+    }
+
+    fn regular(&self, bends: &[T], band: Band) -> Regular
+    where
+        T: Decide,
+    {
+        let normals: Vec<_> = self.normals.iter().map(|(n, w)| (n, w)).collect();
+        Regular::about((&self.run, self.under, self.over), &normals, bends, band)
+    }
+}
+
 /// **A cone's parallel radius along a spline carrier, over a piece**:
 /// the carrier's distance from the axis, as its square's numerator and
 /// denominator, both Bernstein forms over the piece, so a piece halved
@@ -842,6 +888,7 @@ impl<T: Real> Piece<T> {
             up,
             down,
             regular,
+            walls: None,
             rulings: Vec::new(),
             parallels: Vec::new(),
             asks: true,
@@ -878,7 +925,11 @@ impl<T: Real> Piece<T> {
             Some(facing) => facing.halves().map(Some),
             None => [None, None],
         };
-        let half = |num, sine, (up, down), rulings, parallels, facing| Self {
+        let [w0, w1] = match &self.walls {
+            Some(walls) => walls.halves().map(Some),
+            None => [None, None],
+        };
+        let half = |num, sine, (up, down), walls, rulings, parallels, facing| Self {
             origin: self.origin,
             num,
             depth: self.depth + 1,
@@ -887,6 +938,7 @@ impl<T: Real> Piece<T> {
             up,
             down,
             regular: self.regular,
+            walls,
             rulings,
             parallels,
             asks,
@@ -894,9 +946,32 @@ impl<T: Real> Piece<T> {
             facing,
         };
         [
-            half(2 * self.num, s0, (u0, d0), r0, p0, f0),
-            half(2 * self.num + 1, s1, (u1, d1), r1, p1, f1),
+            half(2 * self.num, s0, (u0, d0), w0, r0, p0, f0),
+            half(2 * self.num + 1, s1, (u1, d1), w1, r1, p1, f1),
         ]
+    }
+
+    /// **Whether each wall leaves the edge past the band on the piece's own
+    /// stretch** ([`Regular::about`]). A first cut's answer is held already.
+    /// A half asks again, since a wall that narrows to a corner leaves the
+    /// edge there by as little as one likes: within the band of it the wall
+    /// has no direction to be read, and the sine is a quotient by a length
+    /// that is no more than nothing.
+    ///
+    /// # Errors
+    ///
+    /// The escalation, or the rejection, that leaves a wall with none.
+    fn directed(&self, band: Band) -> Result<(), Indeterminate>
+    where
+        T: Decide,
+    {
+        match &self.walls {
+            Some(walls) if self.depth > 0 => match walls.regular(&[], band) {
+                Regular::Undecided(cause) => Err(cause),
+                Regular::ByConstruction | Regular::Decided => Ok(()),
+            },
+            _ => Ok(()),
+        }
     }
 
     /// The piece's point at `node`, as a piece that asks for no identity:
@@ -1493,7 +1568,8 @@ fn crossing_sign<T: Decide>(
 
 /// **One piece's class**: a touch where any factor of its margin is
 /// decided within the band at its touch's reach, a crossing where every
-/// factor is decided off zero, of one sign, at its crossing arm, else
+/// factor is decided off zero, of one sign, at its crossing arm, and each
+/// wall leaves the edge there ([`Piece::directed`]), else
 /// undecided with the first touch's escalation, or the crossing's where
 /// every touch was decided, and with the sides it keeps within ε of
 /// ([`keeps_within`], one factor being enough, since the margin is the least
@@ -1534,14 +1610,20 @@ fn classify<T: Decide>(
             }
         }
     }
-    match crossing_sign(&factors, norms, band) {
-        Ok(sign) => PieceRead::Crossing(sign),
-        Err(crossing) => PieceRead::Undecided(Open {
-            cause: cause.unwrap_or(crossing),
-            within: [NonzeroSign::Positive, NonzeroSign::Negative]
-                .map(|side| aside(|| factors.iter().any(|f| keeps_within(f, side, norms, band)))),
-        }),
-    }
+    // A wall with no direction there is the cause whatever a touch left
+    // open: no halving finds one.
+    let cause = match crossing_sign(&factors, norms, band) {
+        Ok(sign) => match p.directed(band) {
+            Ok(()) => return PieceRead::Crossing(sign),
+            Err(undirected) => undirected,
+        },
+        Err(crossing) => cause.unwrap_or(crossing),
+    };
+    PieceRead::Undecided(Open {
+        cause,
+        within: [NonzeroSign::Positive, NonzeroSign::Negative]
+            .map(|side| aside(|| factors.iter().any(|f| keeps_within(f, side, norms, band)))),
+    })
 }
 
 /// `form` toward `side`: positive where the faces part to it.
@@ -1899,14 +1981,15 @@ pub(crate) fn decide_cover<T: Decide>(
         };
         let deepest = if past == [true; 2] { TURN_DEPTH } else { DEPTH };
         // What the pieces to halve are undecided for. Halving finds no
-        // direction where the cut has none. An invalid number is a norm not
+        // direction where the cut or the piece has none. An invalid number is a norm not
         // bounded off zero, which a half's may be: nothing was proved over
         // it yet.
         let halved: Vec<Option<Indeterminate>> = read
             .iter()
             .map(|(piece, got)| match *got {
                 PieceRead::Undecided(Open { cause, .. })
-                    if piece.depth < deepest && norm_bounds(piece).is_ok() =>
+                    if piece.depth < deepest
+                        && cause.predicate != Some(ContactRead::RowRegular.erased()) =>
                 {
                     let sides = leaves(*got);
                     // Within ε to each side by another of its factors is no
@@ -4227,16 +4310,13 @@ fn net_pieces<T: Decide>(
             .filter_map(|part| part.bend)
             .flat_map(|bend| bend.0)
             .collect();
-        let regular = Regular::about(
-            (
-                &forms.tangent,
-                on_edge.point.1.hull().1.powi(on_edge.over),
-                on_edge.edges,
-            ),
-            &forms.normals.iter().zip(&weights).collect::<Vec<_>>(),
-            &bends,
-            band,
-        );
+        let walls = Walls {
+            run: forms.tangent,
+            under: on_edge.point.1.hull().1.powi(on_edge.over),
+            over: on_edge.edges,
+            normals: forms.normals.iter().cloned().zip(weights).collect(),
+        };
+        let regular = walls.regular(&bends, band);
         // The cosine is of the faces' own normals, as the sine is, and which
         // of the two is the plus face does not turn it.
         let turned = match &partner {
@@ -4251,6 +4331,7 @@ fn net_pieces<T: Decide>(
         pieces.push(Piece {
             open: stretch.open,
             facing,
+            walls: Some(walls),
             ..Piece::first(origin, map, sine, (forms.up, forms.down), regular)
         });
     }
@@ -5245,6 +5326,67 @@ mod tests {
             assert_eq!(plain.0, name.erased());
             assert_eq!(plain, across);
         }
+    }
+
+    /// **No side is read where a wall has no direction**: a crease that
+    /// closes to nothing at the corner a wall narrows to, whose sine and
+    /// normal are zero there but for their rounding. The numbers are the
+    /// ones a loft of a hexagon to a triangle holds. The stretch by the
+    /// corner is undecided, and the turn bound's to read. Red (a change of
+    /// sign, made of rounding) where a half does not ask for its walls'
+    /// directions ([`Piece::directed`]).
+    #[test]
+    fn a_wall_narrowed_to_a_corner_has_no_side_there() {
+        let up = Bern(vec![14.0; 3]);
+        let normals = [
+            vec![
+                122.38268590217999,
+                96.31088913245546,
+                74.18935010153808,
+                56.018068809427845,
+                41.797045256124775,
+                31.526279441628844,
+                25.205771365940063,
+            ],
+            vec![
+                75.61731409782014,
+                50.41154273188009,
+                30.246925639128058,
+                15.123462819564027,
+                5.041154273188011,
+                6.775564201888544e-16,
+                1.5696428324133273e-31,
+            ],
+        ]
+        .map(Bern);
+        let sine = Bern(vec![
+            15.588457268119907,
+            9.353074360871947,
+            4.676537180435973,
+            1.5588457268119922,
+            6.246997274187551e-16,
+            -4.292150417067252e-16,
+        ]);
+        let piece = Piece {
+            walls: Some(Walls {
+                run: up.clone(),
+                under: 1.0,
+                over: 1.0,
+                normals: normals
+                    .iter()
+                    .map(|n| (n.clone(), Bern::constant(1.0)))
+                    .collect(),
+            }),
+            ..Piece::first(
+                0,
+                ParamMap::Affine(0.0, 1.0),
+                sine,
+                (vec![up], normals.to_vec()),
+                Regular::Decided,
+            )
+        };
+        let got = decide_cover(vec![piece], unit_arms(), None, band());
+        assert!(got.is_err(), "{got:?}");
     }
 
     /// A kind's name, a face of it, a carrier on it, and the carrier's span.
