@@ -404,6 +404,24 @@ fn a_seated_pair_drafts_and_its_turned_touch_is_read_again() {
     at::<Interval>();
 }
 
+/// **A round pin seated on the block's top**, whose outline the draft of the
+/// block's wall moves: the pair is read again and said undecided, as the
+/// assembly said it. No overlap is said, and it does not go unsaid.
+#[test]
+fn a_round_pin_on_a_drafted_block_is_said_undecided() {
+    let at = Point2::new(2.0, 1.5);
+    let pin = sweep::test_support::cylinder_of_arcs_at(3, 0.4, at, 2.0, 1.0, tol());
+    let operand = beside::<f64>(&[block(), pin]);
+    assert!(!operand.findings.is_empty());
+    let wall = right::<f64>(&operand.body);
+    for slope in [0.1, -0.1] {
+        let draft = from_level(0.0, f64::atan(slope));
+        let out = drafted::<f64>(&operand.body, &[wall], draft);
+        assert_eq!(said(&out.made), Said::Clear, "{slope}: {:?}", out.made);
+        assert!(!out.made.unread.is_empty(), "{slope}: the seat is said");
+    }
+}
+
 // ---- A random comparison. ----
 
 /// A half-space `n·x ≤ d`, `n` unit.

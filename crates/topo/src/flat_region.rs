@@ -129,15 +129,13 @@ fn cut<T: Bounds>(polygon: &[Point3<T>], side: &HalfSpace<T>, set: T) -> Vec<Poi
     kept
 }
 
-impl<T: Real> FlatRegion<T> {
+// sole-bounds: selection — `cut`'s own reading, side by side, of a square that holds the region's
+// box
+impl<T: Bounds> FlatRegion<T> {
     /// The corners of the region's section by `sheet`, its flat sides each
     /// cut in by `set`, in order: cut from a square that holds the box.
-    // sole-bounds: selection — `cut`'s own reading, of a square that holds the region's box
     #[must_use]
-    pub fn section(&self, sheet: &Sheet<T>, set: T) -> Vec<Point3<T>>
-    where
-        T: Bounds,
-    {
+    pub fn section(&self, sheet: &Sheet<T>, set: T) -> Vec<Point3<T>> {
         let middle = self.lo.mid(self.hi);
         let half = (self.hi - self.lo).norm();
         let at = middle - sheet.normal * (middle - sheet.at).dot(sheet.normal);
@@ -146,11 +144,7 @@ impl<T: Real> FlatRegion<T> {
     }
 
     /// `polygon` cut by each flat side ([`cut`]).
-    // sole-bounds: selection — `cut`'s own reading, side by side
-    fn cut_by_all(&self, polygon: Vec<Point3<T>>, set: T) -> Vec<Point3<T>>
-    where
-        T: Bounds,
-    {
+    fn cut_by_all(&self, polygon: Vec<Point3<T>>, set: T) -> Vec<Point3<T>> {
         let sides = self.sides.iter();
         sides.fold(polygon, |polygon, side| cut(&polygon, side, set))
     }
@@ -223,16 +217,20 @@ impl<T: Real> FlatFace<T> {
                 .collect(),
         }
     }
+}
 
+// sole-bounds: selection — whether each corner of a clip is certainly past a side or within a
+// hollow; one that is not leaves the face unread, which says nothing of it
+impl<T: Bounds> FlatFace<T> {
     /// **Whether the face, of another solid, comes no deeper into `region`
     /// than `set`** (module docs), `out` telling whether a place is certainly
     /// out of that solid. `false` says nothing.
-    // sole-bounds: selection — whether each corner of a clip is certainly past a side or within a
-    // hollow; one that is not leaves the face unread, which says nothing of it
-    pub fn no_deeper(&self, region: &FlatRegion<T>, set: T, out: impl Fn(Point3<T>) -> bool) -> bool
-    where
-        T: Bounds,
-    {
+    pub fn no_deeper(
+        &self,
+        region: &FlatRegion<T>,
+        set: T,
+        out: impl Fn(Point3<T>) -> bool,
+    ) -> bool {
         let Some(Some(outer)) = self.cycles.first() else {
             return false;
         };
