@@ -116,6 +116,15 @@ fn a_full_turns_pinned_vertex_builds() {
         [sweep::Seam::Pinned],
         "no strut at the pinned vertex"
     );
+    assert_eq!(
+        crate::pinned_corners_build::tangents_held_as_one_point(
+            "the full turn",
+            &lofted.body,
+            lofted.body.faces().map(|(f, _)| f)
+        ),
+        2,
+        "the turn keeps the tangent at the vertex on both walls beside it"
+    );
     assert_eq!(topo::validate_closed(&lofted.body), Ok(()), "tier 2");
     assert_eq!(
         topo::validate_geometric(&lofted.body, tol),
@@ -222,6 +231,15 @@ fn a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one() {
     assert!(
         lofted.joint_edges[0][1][0][1].own().is_some(),
         "and a strut in the moving one"
+    );
+    assert_eq!(
+        crate::pinned_corners_build::tangents_held_as_one_point(
+            "the pinning slab",
+            &lofted.body,
+            lofted.side_faces[0][1].iter().filter_map(|piece| piece[0])
+        ),
+        2,
+        "the turn keeps the tangent at the joint on both walls beside it"
     );
     assert_eq!(topo::validate_closed(&lofted.body), Ok(()), "tier 2");
     assert_eq!(

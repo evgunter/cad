@@ -390,6 +390,9 @@ geom_core::decisions! {
         RimPinned,
         /// That, asked of every row together.
         RimHeld,
+        /// The control point beside a pinned corner is one world point in
+        /// both sections, and the segment's tangent there with it.
+        TangentHeld,
         /// The step from a section to the next runs forward along a
         /// section's normal.
         Stacking,
@@ -405,6 +408,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         LoftRead::CornerPinned => "whether a corner of a loft is one point in two of its sections",
         LoftRead::RimPinned | LoftRead::RimHeld => {
             "whether a segment of a loft is one curve in two of its sections"
+        }
+        LoftRead::TangentHeld => {
+            "whether a segment of a loft leaves a corner along one tangent in two of its sections"
         }
         LoftRead::Stacking => "whether a loft's sections run forward from one to the next",
     })
@@ -1131,7 +1137,7 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
 /// their curves `[section][loop][segment]`: the
 /// compatible strips and their sub-arc joints ([`strip_joints`]), the
 /// door over them, then the walls ([`body_walls`]) with the corners and
-/// joints the door pinned.
+/// joints the door pinned, and the control points it held beside them.
 fn loft_walls<T: Decide + topo::AtRestPolicy>(
     places: &[SketchPlane<T>],
     stretches: &[Vec<Vec<RimPiece<T>>>],
@@ -1153,6 +1159,7 @@ fn loft_walls<T: Decide + topo::AtRestPolicy>(
         shares,
         &|l, j, s| pinned.at(l, j, s),
         &|l, j, i, s| pinned.joint_at(l, j, i, s),
+        &|l, j, s| pinned.beside(l, j, s),
         &joints,
     )
     .map_err(LoftError::Skin)?;
