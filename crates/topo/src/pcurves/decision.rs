@@ -517,7 +517,7 @@ pub enum SingularMiss {
     /// stays itself): the turn about that point and the face's side of it
     /// have no reading on a spline chart yet, so the case refuses as
     /// unbuilt
-    /// (`work/charttail/a-closed-collapsed-side-has-no-turn-or-side-reading.md`).
+    /// (`work/splinewall/a-closed-collapsed-side-has-no-turn-or-side-reading.md`).
     ClosedSide,
 }
 

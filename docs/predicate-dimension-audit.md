@@ -38,9 +38,8 @@ never true of the second bound; it is retired here rather than
 footnoted.
 
 **One qualifier the first paragraph's *"every raw `sign_within` use"*
-leaves open**: the sweep covers **shipped** code — `topo/src/seqgen.rs`'s
-candidate filter is a raw `sign_within` under `#[cfg(test)]`, never
-instantiated at the recording scalar, and is outside it.
+leaves open**: the sweep covers **shipped** code. A raw `sign_within` in a
+test is outside it.
 
 Trigger and method: the `props_rim_level_group` defect (fixed in this
 unit — `crates/geom-brep/src/props/curved.rs`, the `RimLevel` level types)

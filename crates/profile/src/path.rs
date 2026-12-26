@@ -1842,6 +1842,25 @@ pub enum PathError<T: Real> {
         /// length.
         target: Option<StraightTarget>,
     },
+    /// **A leg to a written coordinate starts on it**
+    /// (`Gate::PathCoordinateGap`), so there is no leg to draw.
+    CoordinateAtDeparture {
+        /// Which coordinate is written.
+        axis: CoordinateAxis,
+        /// The written coordinate, meters.
+        at: Told,
+    },
+    /// **A leg's heading is shown not to meet the written coordinate**
+    /// ahead of the leg, inside the session box
+    /// (`Gate::PathCoordinateAhead`, `Gate::PathCoordinatePastTheBox`).
+    CoordinateUnreached {
+        /// Which coordinate is written.
+        axis: CoordinateAxis,
+        /// The written coordinate, meters.
+        at: Told,
+        /// Where the heading meets it instead.
+        missed: CoordinateMissed,
+    },
     /// A fillet radius that is not definitely positive: r = 0
     /// degenerates the arc and a negative r mirrors the tangent points
     /// past the corner — either way the tangent construction
@@ -2313,6 +2332,10 @@ pub enum PathErrorKind {
     SeamRetrimsArcFirstSide,
     /// [`PathError::NonpositiveLeg`].
     NonpositiveLeg,
+    /// [`PathError::CoordinateAtDeparture`].
+    CoordinateAtDeparture,
+    /// [`PathError::CoordinateUnreached`].
+    CoordinateUnreached,
     /// [`PathError::NonpositiveFilletRadius`].
     NonpositiveFilletRadius,
     /// [`PathError::NonpositiveCircleRadius`].
@@ -2459,6 +2482,8 @@ impl<T: Real> PathError<T> {
             Self::ArcLegOnBoundArrival => PathErrorKind::ArcLegOnBoundArrival,
             Self::SeamRetrimsArcFirstSide => PathErrorKind::SeamRetrimsArcFirstSide,
             Self::NonpositiveLeg { .. } => PathErrorKind::NonpositiveLeg,
+            Self::CoordinateAtDeparture { .. } => PathErrorKind::CoordinateAtDeparture,
+            Self::CoordinateUnreached { .. } => PathErrorKind::CoordinateUnreached,
             Self::NonpositiveFilletRadius { .. } => PathErrorKind::NonpositiveFilletRadius,
             Self::NonpositiveCircleRadius { .. } => PathErrorKind::NonpositiveCircleRadius,
             Self::NonpositiveRectangleSide { .. } => PathErrorKind::NonpositiveRectangleSide,
@@ -2623,6 +2648,69 @@ impl StraightTarget {
                  where a direction is bound before the leg, bind the opposite one"
             }
         }
+    }
+}
+
+/// **Which coordinate of a point a written number fixes**
+/// ([`Step::LineToCoordinate`]). `Display` is its name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CoordinateAxis {
+    /// `x`.
+    X,
+    /// `y`.
+    Y,
+}
+
+impl CoordinateAxis {
+    /// This one of a pair of coordinates.
+    fn of<T>(self, [x, y]: [T; 2]) -> T {
+        match self {
+            Self::X => x,
+            Self::Y => y,
+        }
+    }
+
+    /// `p` with this coordinate written `at`.
+    fn written<T: Real>(self, p: Point2<T>, at: T) -> Point2<T> {
+        match self {
+            Self::X => Point2::new(at, p.y),
+            Self::Y => Point2::new(p.x, at),
+        }
+    }
+}
+
+impl core::fmt::Display for CoordinateAxis {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::X => "x",
+            Self::Y => "y",
+        })
+    }
+}
+
+/// **Where a leg's heading meets the coordinate that it does not reach**
+/// ([`PathError::CoordinateUnreached`]). `Display` is the clause.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CoordinateMissed {
+    /// Behind the leg's departure.
+    Behind,
+    /// Farther off than any two points of the session box stand apart, or
+    /// nowhere.
+    PastTheBox,
+    /// Nowhere in the box, whatever the heading: the coordinate itself is
+    /// that far off.
+    OutsideTheBox,
+}
+
+impl core::fmt::Display for CoordinateMissed {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::Behind => "the coordinate is behind it",
+            Self::PastTheBox => {
+                "it runs level with the coordinate, or meets it only past the session box"
+            }
+            Self::OutsideTheBox => "the coordinate lies outside the session box",
+        })
     }
 }
 
@@ -3052,6 +3140,23 @@ impl<T: Real> Tell for PathError<T> {
                  the final path (every authored point lies on the final path, authored once); \
                  a sub-tolerance length is a degenerate segment",
                 length = length.told_in(notation)
+            ),
+            Self::CoordinateAtDeparture { axis, at } => write!(
+                f,
+                "this leg runs to {axis} = {at}, and starts there already. Recourse: {lever}",
+                at = at.told_in(notation),
+                lever = crate::gate::COORDINATE_GAP_LEVER
+            ),
+            Self::CoordinateUnreached { axis, at, missed } => write!(
+                f,
+                "this leg's heading does not reach {axis} = {at}: {missed}. Recourse: {lever}",
+                at = at.told_in(notation),
+                lever = match missed {
+                    CoordinateMissed::Behind | CoordinateMissed::PastTheBox => {
+                        crate::gate::COORDINATE_HEADING_LEVER
+                    }
+                    CoordinateMissed::OutsideTheBox => crate::gate::COORDINATE_PLACE_LEVER,
+                }
             ),
             Self::NonpositiveFilletRadius { radius } => write!(
                 f,
@@ -5302,6 +5407,68 @@ fn leg_arm<T: Real>(carrier: Option<ArcData<T>>, chord: T) -> T {
     carrier.map_or(chord, |carrier| arc_arm(&carrier, chord))
 }
 
+/// **How far along its heading a leg runs to a written coordinate** `to`:
+/// `gap / rate`, for the departure's `gap` from the coordinate and the
+/// heading's `rate` across it, both signed along `axis`.
+///
+/// Three readings, each a refusal only where it is shown, and undecided by
+/// its own gate where it is not. **What is shown is said before what is
+/// undecided**: a heading shown to miss the coordinate one way is refused
+/// so, though another reading of it is in band.
+///
+/// - **The departure stands off the coordinate**: `gap`, on the linear band.
+/// - **The heading meets it in the box.** Both ends of the leg are points of
+///   one body in the box, so they stand no farther apart than its diagonal,
+///   whatever frame the sketch is stood on. The coordinate is met within
+///   that where `|gap|` is at most what the heading covers of it over the
+///   diagonal. So a heading is never held to be level with the coordinate
+///   for being nearly so. Where the gap is past the diagonal itself, no
+///   heading meets it, and the refusal says so.
+/// - **It meets it ahead**: the quotient. Behind the departure it is not
+///   reached, on whichever side of the box's edge it falls.
+///
+/// Dividing by the rate magnifies the rounding of the departure and of the
+/// heading along the leg. That moves the end along the coordinate, which
+/// the end keeps ([`CoordinateAxis::written`]), and is not asked here.
+fn run_to_coordinate<T: Decide>(
+    (axis, to): (CoordinateAxis, T),
+    gap: T,
+    rate: T,
+    tol: Tol,
+) -> Result<T, PathError<T>> {
+    let band = linear_band(tol)?;
+    let at = || authored_length(to);
+    let unreached = |missed| PathError::CoordinateUnreached {
+        axis,
+        at: at(),
+        missed,
+    };
+    let off = decide(Gate::PathCoordinateGap, Margin::of(gap), band);
+    if off.map_err(PathError::escalated)? == Sign::Zero {
+        return Err(PathError::CoordinateAtDeparture { axis, at: at() });
+    }
+    // Past what a heading that crosses the coordinate at `rate` covers.
+    let past = |rate: T| {
+        let covered = rate * T::from_f64(geom_core::tolerance::SESSION_BOX_DIAGONAL);
+        let past = Margin::of(gap.abs() - covered);
+        decide(Gate::PathCoordinatePastTheBox, past, band)
+    };
+    let past_the_box = past(rate.abs());
+    if let Ok(Sign::Positive) = past_the_box {
+        return Err(unreached(match past(T::one()) {
+            Ok(Sign::Positive) => CoordinateMissed::OutsideTheBox,
+            _ => CoordinateMissed::PastTheBox,
+        }));
+    }
+    let len = gap / rate;
+    let ahead = decide(Gate::PathCoordinateAhead, Margin::of(len), band);
+    match (past_the_box, ahead) {
+        (_, Ok(Sign::Zero | Sign::Negative)) => Err(unreached(CoordinateMissed::Behind)),
+        (Err(undecided), _) | (_, Err(undecided)) => Err(PathError::escalated(undecided)),
+        (Ok(_), Ok(Sign::Positive)) => Ok(len),
+    }
+}
+
 /// The emission of a straight leg along a bound direction: a line vertex
 /// at `end`, and a tip whose carrier is None (a line leg leaves no arc
 /// carrier behind) and whose lever arm is the emitted segment's own
@@ -5309,8 +5476,9 @@ fn leg_arm<T: Real>(carrier: Option<ArcData<T>>, chord: T) -> T {
 /// measures from the trim point rather than from an authored anchor. The
 /// leg is drawn along `ang`, so it records `ang` as its director.
 ///
-/// `end` is `at + û·len` for `line(len)`, and the AUTHORED target for
-/// `line_to`. Landing the authored point rather than its projection onto
+/// `end` is `at + û·len` for `line(len)`, that with its written coordinate
+/// kept for `line_to` a coordinate, and the AUTHORED target for `line_to`
+/// a point. Landing the authored point rather than its projection onto
 /// the ray is what §4 item 3 asks for (every authored point lies on the
 /// final path, authored once), and it is what makes the closer close:
 /// `Start` as the target reaches the entry vertex exactly, not to within a
@@ -7166,6 +7334,35 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         Ok(in_state(self.core, tip))
     }
 
+    /// **The straight leg along the bound direction, to a written
+    /// coordinate** ([`Step::LineToCoordinate`]):
+    /// [`line_kernel`](Self::line_kernel)'s leg with its extent given as
+    /// one coordinate of its end, `len = gap / rate` for the gap from the
+    /// departure and the heading's rate across it ([`run_to_coordinate`]).
+    ///
+    /// **The end keeps the coordinate that was written**, and the other is
+    /// the stride's. So the next step leaves from the number the author
+    /// wrote, whatever rounding the departure came with.
+    fn line_to_coordinate(
+        mut self,
+        axis: CoordinateAxis,
+        to: T,
+        tol: Tol,
+    ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
+        self.core.record(Step::LineToCoordinate { axis, at: to });
+        let (at, ang) = self.dep()?;
+        let run = self.ridden((at, ang));
+        let (gap, rate) = (
+            to - axis.of([at.x, at.y]),
+            axis.of([ang.get().x, ang.get().y]),
+        );
+        let len = run_to_coordinate((axis, to), gap, rate, tol)?;
+        let stride = Stride::new(ang, len);
+        let end = axis.written(stride.end_from(at), to);
+        let tip = emit_straight_leg(&mut self.core, end, ang, run, LineFrom::Pen(stride))?;
+        Ok(in_state(self.core, tip))
+    }
+
     /// The kernel behind the table's corner-fillet row (recording is the
     /// row's, not the kernel's).
     fn fillet_kernel(
@@ -7828,6 +8025,18 @@ impl<T: Decide> PartialPath<T, NoPos, NoAng> {
 // ------------------------------------------------------------------
 
 impl<T: Real> sealed::Sealed for Point2<T> {}
+impl<T: Real> sealed::Sealed for AtX<T> {}
+impl<T: Real> sealed::Sealed for AtY<T> {}
+
+/// **The point of the heading's ray at a written `x`**, as a
+/// [`PartialPath::line_to`] target from a tip whose direction is bound.
+#[derive(Clone, Copy, Debug)]
+pub struct AtX<T>(pub T);
+
+/// **The point of the heading's ray at a written `y`**, as a
+/// [`PartialPath::line_to`] target from a tip whose direction is bound.
+#[derive(Clone, Copy, Debug)]
+pub struct AtY<T>(pub T);
 
 impl<T: Decide, F: Flavor> sealed::StraightLeg<T> for PartialPath<T, HasPos<F>, NoAng> {
     fn leg_to_point(
@@ -7858,7 +8067,8 @@ impl<T: Decide, F: Flavor> sealed::StraightLeg<T> for PartialPath<T, HasPos<F>, 
 }
 
 /// A [`PartialPath::line_to`] target: an authored absolute point,
-/// [`Start`], or [`Start::arrives_tangent`]. Sealed.
+/// [`Start`], [`Start::arrives_tangent`], or one coordinate of the leg's
+/// end ([`AtX`], [`AtY`]), which only a bound direction reaches. Sealed.
 ///
 /// `A` is what the tip says of the departure: nothing ([`NoAng`]), so the
 /// leg aims at the target, or a direction ([`HasAng`]), whose ray the
@@ -7879,6 +8089,20 @@ where
     fn line_from(mut path: PartialPath<T, HasPos<F>, A>, target: Self, tol: Tol) -> Self::Out {
         path.core.record(Step::LineTo(Target::Point(target)));
         sealed::StraightLeg::leg_to_point(path, target, tol)
+    }
+}
+
+impl<T: Decide, F: Flavor> LineTarget<T, F, HasAng> for AtX<T> {
+    type Out = Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>;
+    fn line_from(path: PartialPath<T, HasPos<F>, HasAng>, target: Self, tol: Tol) -> Self::Out {
+        path.line_to_coordinate(CoordinateAxis::X, target.0, tol)
+    }
+}
+
+impl<T: Decide, F: Flavor> LineTarget<T, F, HasAng> for AtY<T> {
+    type Out = Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>;
+    fn line_from(path: PartialPath<T, HasPos<F>, HasAng>, target: Self, tol: Tol) -> Self::Out {
+        path.line_to_coordinate(CoordinateAxis::Y, target.0, tol)
     }
 }
 
