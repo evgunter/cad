@@ -577,6 +577,11 @@ fn held(
 ///   `FoldedTriangle`, one off the surface past δ the certificate's
 ///   refusal; a piece that does neither is meshed, over the trim, and no
 ///   check of the join reads that.
+/// - **On a spheroid, the ray's point and not the foot**: the chart reads
+///   the surface point on the midpoint's ray from the centre, which is
+///   the sphere's foot under the stretch the spheroid is of it. A
+///   triangle's side of the surface at its corners' image is a fact the
+///   stretch keeps, so what a sphere's split does not fold, this does not.
 /// - **By surface kind, the chart midpoint**: a spindle sheet and a spline
 ///   or fitted face have no foot in closed form, and keep it. So does a
 ///   side whose midpoint has no single foot, on a cylinder's, cone's or
@@ -611,6 +616,8 @@ fn point_at(
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
         | Surface::Torus { .. } => surface.foot(mid),
+        // The point its ray from the centre reads, which has none there.
+        Surface::Spheroid { frame, .. } => ((mid - frame.origin()).norm() > 0.0).then_some(mid),
         _ => None,
     };
     let (Some(foot), Some(frame)) = (foot, surface.frame()) else {
@@ -645,6 +652,11 @@ fn point_at(
         }
         // atan2: chart — the chart's own closed form
         Surface::Sphere { .. } => [copy(Real::atan2(y, x), chart[0]), Real::atan2(h, rho)],
+        // atan2: chart — the chart's own closed form
+        Surface::Spheroid { radii, .. } => [
+            copy(Real::atan2(y, x), chart[0]),
+            Real::atan2(h / radii.polar_radius(), rho / radii.equatorial_radius()),
+        ],
         Surface::Torus { ring, .. } => {
             // atan2: chart — the chart's own closed form
             let v = copy(Real::atan2(h, rho - ring.major_radius()), chart[1]);

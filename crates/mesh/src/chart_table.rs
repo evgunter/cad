@@ -32,15 +32,15 @@
 //! that clears it (`trimmed::repeat_columns`, which states the argument).
 //!
 //! A row carries the face's own window where a chart's steps read one: a
-//! cone's largest radius and a sphere's latitude nearest the equator
-//! ([`ChartRow::of`]). The torus's steps read no window
+//! cone's largest radius, a sphere's latitude nearest the equator, and a
+//! spheroid's latitudes nearest and farthest from it ([`ChartRow::of`]). The torus's steps read no window
 //! (`sizing::torus_grid_steps` says why), and the cylinder's and the
 //! spline's need none.
 //!
 //! # Singular points and the rows they are
 //!
 //! A chart's singular point is one point `S(u, v_s)` for every `u`: a
-//! sphere's poles at `v = ±π/2`, a cone's apex at `v = 0`, a spindle
+//! sphere's and a spheroid's poles at `v = ±π/2`, a cone's apex at `v = 0`, a spindle
 //! sheet's apexes at `v = ±v*` (a horn's one cusp, at both copies). The
 //! row reads them from `topo::chart::Chart::poles`, their one home
 //! beneath which is `geom_brep::chart_singularity`, and adds what is the
@@ -68,7 +68,8 @@ use topo::{Body, FaceKey};
 use crate::cert;
 use crate::nurbs_cert::{FaceBounds, NurbsCellGrid, face_cells, lattice_budget, lattice_metric};
 use crate::sizing::{
-    ceil_count, cone_grid_step, sagitta_step, sphere_grid_steps, torus_grid_steps, turn_step,
+    ceil_count, cone_grid_step, sagitta_step, sphere_grid_steps, spheroid_grid_steps,
+    torus_grid_steps, turn_step,
 };
 use crate::types::TessellateError;
 use geom_brep::ChartAxis;
@@ -77,7 +78,7 @@ use geom_brep::ChartAxis;
 /// row borrows the face's certified cell table from the chord pass's
 /// memo ([`FaceBounds`]).
 pub(crate) enum ChartRow<'a> {
-    /// A cylinder, cone, sphere, torus or spindle sheet.
+    /// A cylinder, cone, sphere, spheroid, torus or spindle sheet.
     Analytic(AnalyticRow<'a>),
     /// A described NURBS face, or an approximating surface meshed on its
     /// fit: the certified cell table.
@@ -97,9 +98,12 @@ pub(crate) enum ChartRow<'a> {
 pub(crate) struct AnalyticRow<'a> {
     surface: &'a Surface<f64>,
     /// The face's window where the chart's steps read one: a cone face's
-    /// largest radius, a sphere face's latitude cosine nearest the
-    /// equator; unread on every other chart ([`Self::kind`]).
+    /// largest radius, a sphere or spheroid face's latitude cosine nearest
+    /// the equator; unread on every other chart ([`Self::kind`]).
     window: f64,
+    /// A spheroid face's latitude cosine farthest from the equator, unread
+    /// on every other chart.
+    far: f64,
     singular: Vec<SingularPoint>,
 }
 
@@ -117,6 +121,12 @@ pub(crate) enum Analytic {
     /// A sphere: `v` latitude, with the cosine of the face's latitude
     /// nearest the equator.
     Sphere { radius: f64, widest: f64 },
+    /// A spheroid: `v` the parametric latitude, with the cosines of the
+    /// face's latitudes nearest the equator and farthest from it.
+    Spheroid {
+        radii: geom::SpheroidRadii<f64>,
+        latitudes: (f64, f64),
+    },
     /// A ring torus: `v` the minor angle.
     Torus { major: f64, minor: f64 },
     /// A spindle sheet: the torus's chart with a signed major radius.
@@ -170,8 +180,7 @@ impl<'a> ChartRow<'a> {
     ///
     /// [`TessellateError::MissingEntity`] for a plane,
     /// which has no chart row, and for a spline face whose cell table the
-    /// chord pass did not leave; [`TessellateError::UnsupportedSurface`]
-    /// for a spheroid; the window readers' errors.
+    /// chord pass did not leave; the window readers' errors.
     pub(crate) fn of(
         body: &Body<f64>,
         fk: FaceKey,
@@ -253,14 +262,14 @@ impl<'a> ChartRow<'a> {
 impl<'a> AnalyticRow<'a> {
     /// The row of face `fk` on the analytic `surface`, reading its window
     /// from its outer loop ([`crate::sizing::cone_face_rho_max`],
-    /// [`crate::sizing::sphere_face_widest_cos`]) and its singular points
+    /// [`crate::sizing::sphere_face_widest_cos`],
+    /// [`crate::sizing::spheroid_face_latitudes`]) and its singular points
     /// from its chart.
     ///
     /// # Errors
     ///
     /// [`TessellateError::MissingEntity`] for a plane or a spline surface,
-    /// which have no analytic row; [`TessellateError::UnsupportedSurface`]
-    /// for a spheroid, whose row is not built; the window readers' errors.
+    /// which have no analytic row; the window readers' errors.
     pub(crate) fn of(
         body: &Body<f64>,
         fk: FaceKey,
@@ -272,10 +281,11 @@ impl<'a> AnalyticRow<'a> {
                     what: "an analytic chart row for a plane or a spline surface",
                 });
             }
-            Surface::Spheroid { .. } => {
-                return Err(TessellateError::UnsupportedSurface {
-                    face: fk,
-                    kind: surface.kind(),
+            Surface::Spheroid { frame, radii } => {
+                let (near, far) = crate::sizing::spheroid_face_latitudes(body, fk, frame, radii)?;
+                return Ok(Self {
+                    far,
+                    ..Self::new(surface, near)?
                 });
             }
             Surface::Cone { slope, .. } => crate::sizing::cone_face_rho_max(body, fk, slope)?,
@@ -286,27 +296,24 @@ impl<'a> AnalyticRow<'a> {
     }
 
     /// **The row of an analytic `surface` with the face's `window`** (a
-    /// cone's largest radius, a sphere's widest latitude cosine; read on
-    /// no other chart): its singular points from
+    /// cone's largest radius, a sphere's or spheroid's widest latitude
+    /// cosine, a spheroid's running on to the pole; read on no other
+    /// chart): its singular points from
     /// `topo::chart::Chart::poles`, each with where its row sits in the
     /// chart's `v` domain. [`Self::of`] reads the window off the face; a
     /// unit row hands one in.
     ///
     /// # Errors
     ///
-    /// [`TessellateError::MissingEntity`] for a plane, a spheroid or a
-    /// spline surface, which have no analytic row, so [`Self::kind`] and
+    /// [`TessellateError::MissingEntity`] for a plane or a spline surface, which have no analytic row, so [`Self::kind`] and
     /// [`Self::cert`] meet only the kinds with one.
     pub(crate) fn new(surface: &'a Surface<f64>, window: f64) -> Result<Self, TessellateError> {
         if matches!(
             surface,
-            Surface::Plane { .. }
-                | Surface::Spheroid { .. }
-                | Surface::Nurbs(_)
-                | Surface::Approx(_)
+            Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_)
         ) {
             return Err(TessellateError::MissingEntity {
-                what: "an analytic chart row for a plane, a spheroid or a spline surface",
+                what: "an analytic chart row for a plane or a spline surface",
             });
         }
         let chart = topo::chart::Chart::of(surface).ok_or(TessellateError::MissingEntity {
@@ -330,6 +337,7 @@ impl<'a> AnalyticRow<'a> {
         Ok(Self {
             surface,
             window,
+            far: 0.0,
             singular,
         })
     }
@@ -349,6 +357,10 @@ impl<'a> AnalyticRow<'a> {
                 radius: radius.get(),
                 widest: self.window,
             },
+            Surface::Spheroid { radii, .. } => Analytic::Spheroid {
+                radii,
+                latitudes: (self.window, self.far),
+            },
             Surface::Torus { ring, .. } => {
                 let major_radius = ring.major_radius();
                 let minor_radius = ring.minor_radius();
@@ -364,10 +376,7 @@ impl<'a> AnalyticRow<'a> {
                     minor: minor_radius,
                 }
             }
-            Surface::Plane { .. }
-            | Surface::Spheroid { .. }
-            | Surface::Nurbs(_)
-            | Surface::Approx(_) => {
+            Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
                 unreachable!("AnalyticRow::new holds a surface with an analytic row")
             }
         }
@@ -381,6 +390,9 @@ impl<'a> AnalyticRow<'a> {
                 (cone_grid_step(target, slope, rho_max), f64::INFINITY)
             }
             Analytic::Sphere { radius, widest } => sphere_grid_steps(target, radius, widest),
+            Analytic::Spheroid { radii, latitudes } => {
+                spheroid_grid_steps(target, radii, latitudes)
+            }
             Analytic::Torus { major, minor } | Analytic::Spindle { major, minor } => {
                 torus_grid_steps(target, major, minor)
             }
@@ -446,7 +458,7 @@ impl<'a> AnalyticRow<'a> {
     /// lane's triangles over the iso-rectangles it divides into, where the
     /// rows made 1.2 to 223 times.
     ///
-    /// The sphere, the torus and the spindle sheet: uniform, `v1 − v0`
+    /// The sphere, the spheroid, the torus and the spindle sheet: uniform, `v1 − v0`
     /// counted at `hv` on its axis ([`Self::axis_count`]) gaps.
     ///
     /// **The cone: uniform in `√|v|`**, in `⌈2·(√v₁ − √v₀)·√v_w/hv⌉`
@@ -542,7 +554,10 @@ impl<'a> AnalyticRow<'a> {
                     .collect())
             }
             Analytic::Cylinder { .. } => Ok(Vec::new()),
-            Analytic::Sphere { .. } | Analytic::Torus { .. } | Analytic::Spindle { .. } => {
+            Analytic::Sphere { .. }
+            | Analytic::Spheroid { .. }
+            | Analytic::Torus { .. }
+            | Analytic::Spindle { .. } => {
                 let n = self.axis_count(ChartAxis::V, v1 - v0, hv)?;
                 Ok((1..n).map(|j| lerp(v0, v1, j, n)).collect())
             }
@@ -580,6 +595,13 @@ impl<'a> AnalyticRow<'a> {
     /// face's interior points in its circumcircle and the CDT does not
     /// make it, which leaves the join fewer sides two faces both make
     /// (`crate::join`).
+    ///
+    /// **On a spheroid** the lattice's own is the plane its steps' lemma
+    /// is read in: a triangle on the boundary's points stays within one
+    /// cell while the lattice's aspect in the plane is under `2√2`
+    /// (`sizing::sphere_grid_steps`), and in its own metric that aspect is
+    /// within `√2` of one, whatever the steps are. A prolate face from the
+    /// equator to a pole asks columns far wider than its rows.
     ///
     /// **On a cylinder** the lane lays no row ([`Self::lattice_rows`]), so
     /// it reads this at `nv = 1`: the aspect is the column step over the
@@ -620,6 +642,7 @@ impl<'a> AnalyticRow<'a> {
             )),
             Analytic::Cylinder { .. }
             | Analytic::Cone { .. }
+            | Analytic::Spheroid { .. }
             | Analytic::Torus { .. }
             | Analytic::Spindle { .. } => self.cell_metric((u0, u1), (v0, v1), (nu, nv)),
         }
@@ -639,6 +662,7 @@ impl<'a> AnalyticRow<'a> {
             Surface::Sphere { frame, radius, .. } => {
                 cert::cert_sphere(frame.origin(), radius.get(), tri)
             }
+            Surface::Spheroid { frame, radii } => cert::cert_spheroid(frame, radii, tri),
             Surface::Cone { slope, .. } => cert::cert_cone(slope, uv, singular),
             Surface::Torus { ring, .. } => {
                 cert::cert_torus(ring.major_radius(), ring.minor_radius(), uv)
@@ -647,10 +671,7 @@ impl<'a> AnalyticRow<'a> {
                 let (major_radius, minor_radius) = sheet.radii();
                 cert::cert_spindle(major_radius, minor_radius, uv, singular)
             }
-            Surface::Plane { .. }
-            | Surface::Spheroid { .. }
-            | Surface::Nurbs(_)
-            | Surface::Approx(_) => {
+            Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
                 unreachable!("AnalyticRow::new holds a surface with an analytic row")
             }
         }
@@ -701,10 +722,13 @@ impl<'a> AnalyticRow<'a> {
 
     /// **Whether the surface has an outward normal at its chart's singular
     /// points**, one fact for every singular point of a chart: a sphere's
-    /// poles have one; a cone's apex and a spindle sheet's apexes, where
+    /// and a spheroid's poles have one; a cone's apex and a spindle sheet's apexes, where
     /// the implicit form's gradient vanishes, do not.
     pub(crate) fn normal_at_singular_points(&self) -> bool {
-        matches!(self.surface, Surface::Sphere { .. })
+        matches!(
+            self.surface,
+            Surface::Sphere { .. } | Surface::Spheroid { .. }
+        )
     }
 
     /// **Whether the chart lane's arm on this chart chords its boundary
@@ -722,6 +746,7 @@ impl<'a> AnalyticRow<'a> {
             Analytic::Cylinder { .. } => false,
             Analytic::Cone { .. }
             | Analytic::Sphere { .. }
+            | Analytic::Spheroid { .. }
             | Analytic::Torus { .. }
             | Analytic::Spindle { .. } => true,
         }
@@ -739,7 +764,7 @@ impl<'a> AnalyticRow<'a> {
     /// of the chart can join them into a triangle of zero area. In the
     /// development the apex is one point and the ruling a ray from it,
     /// so the triangulation never can (`crate::trimmed`, "The
-    /// development"). The sphere's meridians are arcs, the cylinder has
+    /// development"). The sphere's and the spheroid's meridians are arcs, the cylinder has
     /// no singular point, and the torus and spindle are not developable:
     /// none of them, nor the spline row, answers.
     pub(crate) fn development(&self) -> Option<f64> {
@@ -747,6 +772,7 @@ impl<'a> AnalyticRow<'a> {
             Analytic::Cone { slope, .. } => Some(slope.sin()),
             Analytic::Cylinder { .. }
             | Analytic::Sphere { .. }
+            | Analytic::Spheroid { .. }
             | Analytic::Torus { .. }
             | Analytic::Spindle { .. } => None,
         }
@@ -784,39 +810,6 @@ mod tests {
     use geom_brep::ChartAxis;
     use geom_core::{Point3, Vec3};
 
-    /// **A spheroid has no analytic row**, so nothing reads a sphere's
-    /// sizing or sagitta off one: the face's route and its row refuse its
-    /// kind by name, and the row constructor has no row for it.
-    #[test]
-    fn a_spheroid_has_no_analytic_row() {
-        let spheroid = Surface::Spheroid {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radii: geom::SpheroidRadii::fixture(1.0, 0.5, geom_core::Tol::witness()),
-        };
-        assert!(matches!(
-            AnalyticRow::new(&spheroid, 1.0),
-            Err(crate::types::TessellateError::MissingEntity { .. })
-        ));
-        // Each refuses on the kind alone, before it reads the body.
-        let body = topo::Body::<f64>::new();
-        let fk = topo::FaceKey::default();
-        let refused = |e: &crate::types::TessellateError| {
-            matches!(
-                e,
-                crate::types::TessellateError::UnsupportedSurface {
-                    face,
-                    kind: geom::SurfaceKind::Spheroid,
-                } if *face == fk
-            )
-        };
-        let row = AnalyticRow::of(&body, fk, &spheroid);
-        assert!(row.as_ref().is_err_and(refused), "{:?}", row.err());
-        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
-        let (route, read) = crate::tessellate::route_of(&body, fk, &spheroid, band);
-        assert!(route.as_ref().is_err_and(refused), "{:?}", route.err());
-        assert!(read.is_none(), "no domain is read of it");
-    }
-
     /// **Which chart axis is an angle, through the counts.** A whole turn
     /// at a vacuous step on each axis of each analytic kind: eight pieces
     /// on an angle's axis (the angular cap), one on a length's (a
@@ -848,6 +841,14 @@ mod tests {
                 Surface::Sphere {
                     frame: frame(),
                     radius: geom::Radius::fixture(1.0, tol),
+                },
+                (8, 8),
+            ),
+            (
+                "spheroid",
+                Surface::Spheroid {
+                    frame: frame(),
+                    radii: geom::SpheroidRadii::fixture(1.0, 0.5, tol),
                 },
                 (8, 8),
             ),

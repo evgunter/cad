@@ -891,8 +891,6 @@ pub mod test_support {
         barrel, barrel_section, barrel_solid, barrel_solid_split_on_the_seam,
         barrel_solid_windowed, barrel_volume, straight_barrel,
     };
-    #[cfg(feature = "test-support")]
-    pub use crate::test_support_fixtures::restate_geometry;
     pub use crate::test_support_fixtures::seamless_cone_band_on;
     pub use crate::test_support_fixtures::{
         CubeOps, CylFrame, CylKey, FaceGeometry, HINGED_ALONG_B, NullStrutListing, Prism, PrismOps,
@@ -908,6 +906,8 @@ pub mod test_support {
     pub use crate::test_support_fixtures::{
         Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,
     };
+    #[cfg(feature = "test-support")]
+    pub use crate::test_support_fixtures::{restate_geometry, stretched_along};
     pub use crate::test_support_impl::ArenaCounts;
     #[cfg(any(test, feature = "test-support"))]
     pub use crate::test_support_notched_dome::notched_dome;

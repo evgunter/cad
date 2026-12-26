@@ -2467,6 +2467,103 @@ pub fn restate_geometry<T: Real>(body: &mut Body<T>, map: impl Fn(Stored, T) -> 
     }
 }
 
+/// **`body` stretched by `ratio` along the unit axis `k` about `o`**, its
+/// spheres centred there restated as the spheroids they become, with its
+/// topology and its pcurves kept: a sphere's images are its spheroid's, the
+/// stretch being affine in the chart's own terms. Its curves are circles
+/// round the axis, circles through it whose seam is on or square to it, and
+/// lines on or square to it; its other surfaces are planes on or square to
+/// it, whose images are left as found and may be stale. Nothing is
+/// certified, so the result is a body for the mesher and not at rest.
+///
+/// # Panics
+///
+/// On a curve or a surface that is none of these.
+#[cfg(feature = "test-support")]
+// pcurve-posture: Neither — a test-support door that restates the stored points, carriers and
+// surfaces; a sphere's rows are its spheroid's, and a plane's may be stale
+// tier1: survives — a datum write that moves no cell, as `restate_geometry`'s
+pub fn stretched_along(
+    body: &Body<f64>,
+    (o, k): (Point3<f64>, Vec3<f64>),
+    ratio: f64,
+    tol: Tol,
+) -> Body<f64> {
+    use geom::Curve3;
+    let mut out = body.clone();
+    let lift = |p: Point3<f64>| k * ((ratio - 1.0) * (p - o).dot(k));
+    let on = |x: f64| (x.abs() - 1.0).abs() < 1e-12;
+    let square = |x: f64| x.abs() < 1e-12;
+    for (_, p) in &mut out.points {
+        *p = *p + lift(*p);
+    }
+    for (_, curve) in &mut out.curves {
+        let crate::CurveGeom::Certified(edge) = curve else {
+            continue;
+        };
+        let (t0, t1) = edge.params();
+        let restated = match edge.carrier().clone() {
+            Curve3::Circle(c) if on(c.axis().dot(k)) => {
+                let by = lift(c.frame().origin());
+                (Curve3::Circle(c.translated(by)), (t0, t1))
+            }
+            Curve3::Circle(c) => {
+                let r = c.radius();
+                let (u, v) = if on(c.u_ref().dot(k)) {
+                    (ratio * r, r)
+                } else {
+                    assert!(
+                        square(c.u_ref().dot(k)),
+                        "a meridian's seam is a principal one, and not {:?}",
+                        c.u_ref()
+                    );
+                    (r, ratio * r)
+                };
+                let size = |x| geom_core::Size::new(x).unwrap();
+                let ellipse = geom::Ellipse::new(c.frame(), size(u), size(v));
+                (Curve3::Ellipse(ellipse), (t0, t1))
+            }
+            Curve3::Line(l) => {
+                let along = if on(l.dir.get().dot(k)) {
+                    ratio
+                } else {
+                    assert!(
+                        square(l.dir.get().dot(k)),
+                        "a line on or square to the axis"
+                    );
+                    1.0
+                };
+                let origin = l.origin + lift(l.origin);
+                (Curve3::line(origin, l.dir), (along * t0, along * t1))
+            }
+            other => panic!("no such curve is stretched: {other:?}"),
+        };
+        edge.restate_on(restated.0, restated.1);
+    }
+    let keys: Vec<_> = out.surfaces.keys().collect();
+    for key in keys {
+        let restated = match *body.get_surface(key).unwrap() {
+            Surface::Sphere { frame, radius } => {
+                assert!(on(frame.axis().dot(k)) && (frame.origin() - o).norm() < 1e-12);
+                let radii = geom::SpheroidRadii::fixture(radius.get(), ratio * radius.get(), tol);
+                Surface::Spheroid { frame, radii }
+            }
+            Surface::Plane { frame } => {
+                assert!(on(frame.axis().dot(k)) || square(frame.axis().dot(k)));
+                let at = frame.origin() + lift(frame.origin());
+                Surface::Plane {
+                    frame: geom::Frame::new(at, frame.axis(), frame.u_ref()),
+                }
+            }
+            ref other => panic!("no such surface is stretched: {:?}", other.kind()),
+        };
+        assert!(crate::test_support::restate_surface(
+            &mut out, key, restated
+        ));
+    }
+    out
+}
+
 /// The first half-edge of `lk`'s cycle; `None` for a lone vertex.
 fn cycle_first<T: Real>(body: &Body<T>, lk: crate::LoopKey) -> Option<crate::HalfEdgeKey> {
     match body.get_loop(lk).expect("the loop").boundary {
