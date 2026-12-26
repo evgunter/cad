@@ -2388,6 +2388,7 @@ fn curved_edges_stand_apart<T: geom_brep::ScalarLanes>(
                             ring_edge: edge,
                             outer_edge: other,
                         };
+                        crate::review_hooks::trace(&format!("edges meet on {face:?} {:?}: {edge:?} {:?} {:?} and {other:?} {:?} {:?}", is_flat(staged, face), curve_of(staged.proven_edge(edge)).carrier().kind(), crate::edge_faces(staged, edge), curve_of(staged.proven_edge(other)).carrier().kind(), crate::edge_faces(staged, other)));
                         let (wall, other) = plan.named_at_a_contact(staged, face, contact);
                         return Err(DraftError::Interfere { wall, other });
                     }
