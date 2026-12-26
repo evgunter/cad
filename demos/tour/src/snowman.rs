@@ -28,7 +28,7 @@
 //!
 //! **The waist is selected by description, and the description is
 //! ambiguous.** `edge_adjacent_matches(Sphere, Sphere)` names the
-//! waist's arcs AND every seam meridian of either ball, because a
+//! waist's one edge AND the seam meridian of each ball, because a
 //! seam meridian has its ball's one sphere face on both sides. The kind
 //! vocabulary has no atom for "two different surfaces" or for a
 //! concave edge (SELECT-DESIGN GS-Q2 reserves `Convex`/`Reflex`
@@ -214,7 +214,7 @@ pub fn assert_volume(what: &str, body: &Body<f64>, expected: f64, tol: Tol) -> f
 
 /// The waist, said by description: the edges between two sphere
 /// faces, then `rim_of` on each, which hands back the whole rim for an
-/// arc on two surfaces and refuses a seam meridian `CoSurface`.
+/// edge on two surfaces and refuses a seam meridian `CoSurface`.
 ///
 /// Returns the rim and how many seam meridians the description named
 /// beside it: the waist is one closed edge, and each ball's one sphere
@@ -237,7 +237,9 @@ fn waist(body: &Body<f64>) -> (Vec<EdgeKey>, usize) {
                 None => rim = Some(found),
             },
             Err(RimError::CoSurface { .. }) => meridians += 1,
-            Err(other) => panic!("{e:?} is neither a waist arc nor a seam meridian: {other:?}"),
+            Err(other) => {
+                panic!("{e:?} is neither the waist's edge nor a seam meridian: {other:?}")
+            }
         }
     }
     let rim = rim.expect("the union has a waist rim");
@@ -328,7 +330,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         }
     }
     println!(
-        "   [snowman] the waist: {} arc(s) named by (Sphere, Sphere) and kept by rim_of, \
+        "   [snowman] the waist: {} edge(s) named by (Sphere, Sphere) and kept by rim_of, \
          {meridians} seam meridian(s) refused CoSurface; {} band face(s), spine at y = \
          {y:.6}, ρ = {rho:.6}; ΔV = {dv:.6e} m³; worst relative volume residual \
          {worst:.1e}",

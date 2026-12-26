@@ -253,9 +253,9 @@
 //!
 //!    **So the scene keeps two references apart.** The skin's OWN
 //!    volume and area, integrated over the body's own surfaces by a
-//!    dense Gauss–Legendre rule ([`crate::patch_quadrature`]), are what the
-//!    kernel's certified enclosure must hold. The frustum is held to
-//!    that reference at the fit's scale. The fit's miss is some
+//!    dense Gauss–Legendre rule ([`crate::patch_quadrature`]), are
+//!    what the kernel's certified enclosure must hold. The frustum is
+//!    held to that reference at the fit's scale. The fit's miss is some
 //!    fourteen thousand of the enclosure's half-widths at ε = 1e-12, so
 //!    an enclosure asked to hold the frustum is asked to hold the wrong
 //!    body.
@@ -2441,9 +2441,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // The skin's OWN volume is what a certified enclosure of this body
     // must hold, and the frustum is not it: the two differ by the LOFT
     // FIT. So the skin's reference is integrated over its own surfaces
-    // ([`crate::patch_quadrature`]) at two orders, and their difference
-    // is the reference's error estimate. The caps are the authored
-    // annuli, the root's at the spout's own origin.
+    // ([`crate::patch_quadrature`]) at two orders and about two points.
+    // The orders' difference is the reference's error estimate, and the
+    // points' says that the shell the rule walked is closed. The caps
+    // are the authored annuli, the root's at the spout's own origin.
     let cap = |[x, y, z]: [f64; 3], _normal: [f64; 3]| {
         let outer = if Vec3::new(x, y, z).norm() < SPOUT_LEN / 2.0 {
             SPOUT_R0
@@ -2453,7 +2454,13 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         annulus(outer, bore * outer)
     };
     let measured = |order| {
-        let m = crate::patch_quadrature::measure(&spout, order, &[[0.0; 3]], cap);
+        let about = [[0.0; 3], [0.3, 0.5, -0.4]];
+        let m = crate::patch_quadrature::measure(&spout, order, &about, cap);
+        assert!(
+            (m.volume[0] - m.volume[1]).abs() < 1e-9 * m.volume[0],
+            "the spout's quadrature disagrees about two points: {:?}",
+            m.volume
+        );
         (m.volume[0], m.area)
     };
     let (v_lo, a_lo) = measured(12);

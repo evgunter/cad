@@ -21,9 +21,10 @@
 //! **Every polygon on the sheet is the outline of a bar the kernel
 //! built**: the corners of that bar's start cap, the face said by name
 //! and its boundary read back in order (`select::boundary_corners`),
-//! projected to the sketch plane. Not the placement the parameters imply, and not a
-//! re-derivation of the forward kinematics — if the placement chain
-//! moved a link somewhere else, the sheet would draw it there.
+//! projected to the sketch plane. Not the placement the parameters
+//! imply, and not a re-derivation of the forward kinematics — if the
+//! placement chain moved a link somewhere else, the sheet would draw it
+//! there.
 //! Likewise every pin is a `Surface::Cylinder` read off the body that
 //! sample built, exactly as [`crate::mcplate`]'s holes are.
 //!
@@ -83,7 +84,8 @@
 //! 1. **A face's corners come back as edges.** `boundary_corners`
 //!    answers with each edge's two ends, not said to run the way the
 //!    boundary does, so the outline's corners are the ends that
-//!    neighbouring edges share.
+//!    neighbouring edges share
+//!    (`work/refs/boundary-corners-gives-an-edges-two-ends-in-no-stated-direction.md`).
 //! 2. **A per-sample replay is a full rebuild** — [`crate::mcplate`]'s
 //!    note, with a longer document under it: a changed joint angle
 //!    changes the content key of every node below it, which for this

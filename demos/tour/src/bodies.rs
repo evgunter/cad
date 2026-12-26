@@ -18,6 +18,7 @@ use pncad::sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve};
 use pncad::topo::LeafBody as _;
 
 use crate::bool_bodies::slab;
+use crate::booleans::finished;
 use crate::scalar::Scalar;
 use crate::{SceneBody, TourStop, View};
 use pncad::authoring::{p2, polygon, v2, validated};
@@ -548,13 +549,8 @@ pub fn bud_rim<S: Scalar>(tol: Tol) -> pncad::topo::Body<S> {
         .expect("the bud carries a mouth arc of radius 0.8");
     let mouth = query::rim_of(&body, seed).expect("the mouth arc names one whole rim");
     assert_eq!(mouth.len(), 1, "the bud has one mouth rim of radius 0.8");
-    pncad::sweep::blend::fillet_edges(
-        &crate::booleans::finished("body", body, tol),
-        &mouth,
-        S::from_f64(0.05),
-        tol,
-    )
-    .expect("the sphere-cone mouth rim fillets")
-    .body
-    .into_body()
+    pncad::sweep::blend::fillet_edges(&finished("body", body, tol), &mouth, S::from_f64(0.05), tol)
+        .expect("the sphere-cone mouth rim fillets")
+        .body
+        .into_body()
 }

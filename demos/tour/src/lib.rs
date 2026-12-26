@@ -936,7 +936,7 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
 
     println!(
         "\n-- the snowman (two coaxial balls under every boolean; the waist rolled into a \
-         torus band; a head moved off the axis in the seam plane builds too) --"
+         torus band; a head moved off the axis builds too) --"
     );
     for stop in snowman::stops(tol) {
         visit(&stop);

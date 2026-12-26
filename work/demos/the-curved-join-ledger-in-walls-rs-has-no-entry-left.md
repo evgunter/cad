@@ -21,4 +21,5 @@ is deleted.
 Delete the four, their test file, and the module doc's paragraph on them.
 `demos/tour/src/lily.rs`, `wall8_measures`, names `CURVED_JOIN_STOPS` and
 the umbrella in a panic's text, so that goes with them. `wall` itself
-stays: `lily` calls it.
+stays: `lily` calls it. `probe`, the function that the two share, goes
+into it, and its `note` parameter goes, since only `join_wall` fills it.

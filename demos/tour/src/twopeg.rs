@@ -290,8 +290,9 @@ fn cylinders<S: Scalar>(body: &Body<S>) -> Vec<pncad::topo::FaceKey> {
 
 /// Every cylindrical face of `body` whose axis stands on a peg centre:
 /// the pegs' walls and the bores', as opposed to the corner fillets.
-/// The query seat selects by kind and not by where an axis stands, so
-/// that half is read off each cylinder's frame.
+/// No selection says where an axis stands
+/// (`work/refs/no-selection-says-where-an-axis-stands.md`), so that half
+/// is read off each cylinder's frame.
 pub fn peg_walls<S: Scalar>(body: &Body<S>) -> Vec<pncad::topo::FaceKey> {
     cylinders(body)
         .into_iter()
