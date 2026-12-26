@@ -70,7 +70,7 @@ use pncad::document::{
     Doc, Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, Recording,
 };
 use pncad::geom_core::{Point2, Point3, RigidMotion, UnitVec3, Vec3};
-use pncad::prelude::{Bulge, End, Open, Start, Via};
+use pncad::prelude::{Bulge, End, Start, Via, start};
 use pncad::profile::SketchPlane;
 use pncad::profile::{ConstructedLoop, ConstructedSegment};
 use pncad::sweep::skin::{Section, loft_geometry, loft_parameters, sweep_geometry};
@@ -95,8 +95,7 @@ fn chain(s: f64, tol: Tol) -> Section<ConstructedLoop<f64>> {
     // the apex at x = 2 + 0.125, y = 0.5 — and bulge_from_via returns
     // 0.25 back from it.
     let p = |x: f64, y: f64| Point2::new(x * s, y * s);
-    let loop_ = Open
-        .at(p(0.0, 0.0))
+    let loop_ = start(p(0.0, 0.0))
         .line_to(p(2.0, 0.0), tol)
         .and_then(|t| {
             t.arc_to(
@@ -197,8 +196,7 @@ pub fn narration(tol: Tol) {
     // `OpenPath`. `geom::compose_chain` joins curves, so each leg has to be
     // one first: the caller takes the leg out and converts it
     // (`segment_curve`).
-    let arc_path = Open
-        .at(Point2::new(0.0, 0.0))
+    let arc_path = start(Point2::new(0.0, 0.0))
         .arc_to(
             Bulge {
                 p: Point2::new(3.0, 3.0),
@@ -562,8 +560,7 @@ fn s_duct_document(tol: Tol) -> (ProfileDoc, RecipeNodeId) {
     };
     let square =
         LoopProgram::rectangle(0.0, 0.0, 2.0 * ELBOW_H, 2.0 * ELBOW_H).expect("a finite square");
-    let s = Open
-        .at(p2(0.0, 0.0))
+    let s = start(p2(0.0, 0.0))
         .toward(1.0, 0.0, tol)
         .and_then(|t| t.arc_to(End { p: p2(S_R, S_R) }, tol))
         .and_then(|t| {
