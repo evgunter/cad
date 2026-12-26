@@ -323,14 +323,50 @@ curve, as a torus and a cylinder can. Two cases allow a zero:
 
 **In the link** (`rest::lensed`), the other sectors and the horns are
 read first, without `W`. They must bound one material. No other sector
-may cross `W`, and no horn's ray may lie on it. Then the lens lies in
+may cross `W`. A horn whose ray may lie on `W` is left out, since they
+have the gap filled in ("A ring in a gap"). Then the lens lies in
 one region. A void has to lie in material and a sliver outside it, so
 that each moves the winding toward the other value. A lens of the wrong
 kind refuses. With nothing else in the link, all lenses have to be of
 one kind.
-*Not yet*: a horn's ray on the `W` of a void is reported as a crossing,
-and not refused
-(`work/censusread/a-thorn-inside-a-voids-gap-is-called-a-crossing.md`).
+
+**A ring in a gap** (`second_order::in_gap`). A thorn in the void between two
+sheets, and a needle in a sliver, stand along a ray `u` of the closed `W`. In
+the cut square to `u`, sheet `i` is a straight line at the height `hᵢ(u)`. It
+runs on both ways where `u` is inside `W`, and ends at the cap's line where
+`u` is a cap's ray. So the gap is the common part of two or three half-planes,
+as convex as the ring's polygon, and all that is asked is where the ring's
+corners stand. A corner `κ` is read against sheet `i` by `(κ − hᵢ·m)·m`, `m`
+its outward normal, and against the cap as one horn's edge is against
+another's face. The ray has to read zero off each sheet's plane. What it leaves
+is charged, and so is what that plane can lean where a spline edge bounds the
+sheet ("What the error does to a reading"). A cap's own edges are no splines.
+
+- *At rest*: every corner is decidedly on the gap's side of every line, and
+  `u` is decidedly inside `W`, or on a cap's ray. A half-plane that holds the
+  corners holds the polygon. So the thorn is in the void, and the
+  windings beside it and in it differ by one.
+- *A crossing*: the ray is decidedly in the material that the void lies in,
+  the gap filled in, and some corner is decidedly past one of the lines. What
+  is past a line is no part of the gap, so it is that material, and the thorn
+  winds it a third value. The first reading leaves no other sheet near the
+  ray. This needs nothing of where in `W` the ray stands, since past the end
+  of `W` all is material too. So a thorn along a pinch crosses: the gap has no
+  height there. Where the ray is on two pairs' wedges, one corner has to
+  be past a line of each. Nothing here asks that the other horns read, only
+  that their rays are apart from this one, so one ring that crosses is a
+  crossing though another is in band.
+
+A needle in a sliver is the same with material and space exchanged. A corner
+in the band of a line refuses, unless another is past one.
+
+*Not read*, and refused in band: a thorn on the `W` of a sliver and a needle on
+that of a void, which would have to stand *beside* the pair
+(`work/censusread/a-ring-beside-a-pair-on-its-wedge-is-not-read.md`); one along
+a mouth's ray, where a third sheet starts; one whose ray is in the band of
+`W`'s plane; and two rings along one ray, whether or not one gap holds both. A
+ring with a spline edge, which has no bend, is not read either, and refuses as
+unreadable.
 
 **A mouth on each sheet** (`second_order::overlap`). Each of the two
 sheets runs on past the other's edge, so neither holds the other, and `W`

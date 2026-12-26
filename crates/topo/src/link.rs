@@ -3679,7 +3679,8 @@ pub(crate) struct ApexLobe<T: Real> {
 /// about its ray**: a cusp corner at its vertex, or a face held inside both
 /// edges ([`ends_at_other`]). To first order it is the ray alone, no sector.
 /// One order down it is the segment between its edges' bends across the ray,
-/// which [`second_order::thorns`] reads.
+/// which [`second_order::thorns`] reads, and [`second_order::in_gap`] where
+/// the ray is on a pair's wedge.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Horn<T: Real> {
     /// The face's outward unit normal at the point.
@@ -5866,8 +5867,9 @@ pub(crate) mod rest {
     /// The link is first held to close ([`Cone::closes`]); a tangent link
     /// with two planar faces on each other refuses then ([`slit`]), and
     /// is otherwise held to its first order ([`first_order`]); one whose
-    /// sheets pair into lenses or lunes is read over the rest of it, its
-    /// horns but the lunes' caps among it ([`lensed`]), or where that does
+    /// sheets pair into lenses or lunes is read over the rest of it, among
+    /// it its horns off the pairs' wedges, and its horns on one against the
+    /// pair's gap ([`lensed`]), or where that does
     /// not read, a crossing (1) still reads there, and any other
     /// holds its horns to the thorns they bound, a thorn its sectors'
     /// material holds (or a needle outside it) a [`TouchVerdict::Crossing`]
@@ -5906,9 +5908,10 @@ pub(crate) mod rest {
         if let Some(why) = first_order(link, rd) {
             return TouchVerdict::Unread(why);
         }
-        // A link with lenses or lunes reads its horns against its
-        // remainder, which their doubled sheets do not cloud. Where they do
-        // not read, a crossing decided elsewhere in the link is one still.
+        // A link with lenses or lunes reads its horns against its remainder,
+        // which their doubled sheets do not cloud, or against the gap that
+        // they stand in. Where it does not read, a crossing decided elsewhere
+        // in the link is one still.
         let or_crossing = |unread: TouchVerdict| match sectors_material(link, rd) {
             TouchVerdict::Crossing => TouchVerdict::Crossing,
             _ => unread,
@@ -6195,10 +6198,16 @@ pub(crate) mod rest {
     /// of the pair, where each runs on past the other's edge; a
     /// whole plane less the wedge of a sheet tangent to it along a line),
     /// and its horns but the lunes' caps, each lens or lune cut out of the
-    /// remainder's material (a void) or added to it (a sliver). The link
+    /// remainder's material (a void) or added to it (a sliver). A horn whose
+    /// ray is not decidedly off a pair's closed wedge is no part of the
+    /// remainder, which has the pair's gap filled in: its ring is read
+    /// against the gap ([`ring_in_a_gap`]). One past its gap is a crossing
+    /// whatever else of the link is undecided, where the remainder's sectors
+    /// read one material. The link
     /// rests where no other sector crosses a pair's wedge (a crossing,
-    /// confirmed in the ball), no other horn's ray lies on its closed
-    /// wedge, no other sector reaches a cap's ray, the remainder rests
+    /// confirmed in the ball), each such ring stands in a gap, no cap of one
+    /// pair reaches another's wedge, no other sector reaches a cap's ray, the
+    /// remainder rests
     /// ([`one_material`]), and each pair's middle reads decidedly inside
     /// the remainder's material for a void and outside it for a sliver; a
     /// remainder of no sector and no horn has no material, and its pairs
@@ -6217,6 +6226,14 @@ pub(crate) mod rest {
         let unread = TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::Unreadable));
         let paired = |k: usize| lenses.iter().any(|w| w.pair.contains(&k));
         let capped = |h: usize| lenses.iter().any(|w| w.caps.iter().any(|&(c, _)| c == h));
+        // Whether the horn `h`'s ray is on the closed wedge of `w`, or not
+        // decidedly off it.
+        let reaches = |w: &super::second_order::OneWedge<T>, h: usize| {
+            on_sector(&link.cone, &w.sector(link), link.horns[h].ends[0].0, rd) != Some(false)
+        };
+        let (near, far): (Vec<usize>, Vec<usize>) = (0..link.horns.len())
+            .filter(|&h| !capped(h))
+            .partition(|&h| lenses.iter().any(|w| reaches(w, h)));
         let pieces: Vec<_> = (0..sectors.len())
             .filter(|&k| !paired(k))
             .map(|k| super::FaceSector {
@@ -6231,9 +6248,8 @@ pub(crate) mod rest {
             }))
             .map(super::TangentPiece::Sector)
             .chain(
-                (0..link.horns.len())
-                    .filter(|&h| !capped(h))
-                    .map(|h| super::TangentPiece::Horn(link.horns[h])),
+                far.iter()
+                    .map(|&h| super::TangentPiece::Horn(link.horns[h])),
             )
             .collect();
         let remainder = if pieces.is_empty() {
@@ -6244,31 +6260,44 @@ pub(crate) mod rest {
                 Err(why) => return TouchVerdict::Unread(why),
             }
         };
+        // The first reading that did not decide. A ring past its gap is a
+        // crossing whatever that was, so it waits for the rings.
+        let mut open: Option<TouchUnread> = None;
         if let Some(r) = &remainder {
             match one_material_tangent(r, band) {
                 TouchVerdict::Rest(_) => {}
-                other => return other,
+                TouchVerdict::Unread(why) => {
+                    // A remainder whose sectors bound one material has the
+                    // region round a ring's ray to read still.
+                    let own = reading(r, r, band);
+                    if held_closed(&[r], own).is_some()
+                        || !matches!(sectors_material(r, own), TouchVerdict::Rest(_))
+                    {
+                        return TouchVerdict::Unread(why);
+                    }
+                    open = Some(why);
+                }
+                TouchVerdict::Crossing => return TouchVerdict::Crossing,
             }
         }
+        // The material round a direction, the pairs' gaps filled in.
+        let around = |q: Dir<T>| match &remainder {
+            // A remainder of horns alone is thorns of material.
+            Some(r) => r.cone.material_round(q, rd.into()),
+            None => Some(lenses[0].kind.lies_in()),
+        };
         let rays = link.cone.rays();
         let mut notes = Notes::default();
         for w in lenses {
             let ([i, j], (a, b)) = (w.pair, w.wedge);
-            // The wedge as a sector of the one sheet that turns with it.
-            let s = &super::Sector {
-                outward: sectors[j].outward,
-                apex: sectors[j].apex,
-                wedges: vec![w.wedge],
-                closed: false,
-            };
             let others: Vec<usize> = (0..sectors.len()).filter(|&k| k != i && k != j).collect();
             if crosses_in_ball(link, &others, &rays, (a, b), rd, &mut notes) {
                 return TouchVerdict::Crossing;
             }
-            // A horn whose ray reaches the closed wedge, or is read in band
-            // of it, may enter the lens one order down, which nothing here
-            // reads: refused in band. Another sector's ray needs no such
-            // read. Strictly inside the wedge, some sector bounded along it
+            // Another pair's cap whose ray reaches the closed wedge, or is
+            // read in band of it, may enter the lens one order down, which
+            // nothing here reads: refused in band. Another sector's ray needs
+            // no such read. Strictly inside the wedge, some sector bounded along it
             // leaves the lens plane (the link closes there), and `crosses`
             // notes in band where the wedge meets it on that bound; sectors
             // bounded along it in the plane close into a sheet holding the
@@ -6281,12 +6310,9 @@ pub(crate) mod rest {
             // wedge, the wedge's bounds lying inside it. A lune's own caps
             // close it; at a cap's ray `parts` reads the sheets but not the
             // cap between them, so no other sheet may reach that ray.
-            let reaches = (0..link.horns.len())
-                .filter(|&h| !w.caps.iter().any(|&(c, _)| c == h))
-                .any(|h| {
-                    let h = &link.horns[h];
-                    on_sector(&link.cone, s, h.ends[0].0, rd) != Some(false)
-                });
+            let entered = (0..link.horns.len())
+                .filter(|&h| capped(h) && !w.caps.iter().any(|&(c, _)| c == h))
+                .any(|h| reaches(w, h));
             // The sector that runs on past a mouth is no other sector, but
             // its fan past the wedge may come round to the cap's ray.
             let crowded = w.caps.iter().any(|&(_, r)| {
@@ -6296,31 +6322,74 @@ pub(crate) mod rest {
                     .chain(w.rest.iter().map(|f| &f.sector))
                     .any(|t| on_sector(&link.cone, t, r, rd) != Some(false))
             });
-            if reaches || crowded {
+            if entered || crowded {
                 notes.in_band = true;
             }
-            let probe = Picture::mid(a, b);
-            let around = match &remainder {
-                // A remainder of horns alone is thorns of material.
-                Some(r) => probe.and_then(|probe| r.cone.material_round(probe, rd.into())),
-                None => Some(match lenses[0].kind {
-                    Lens::Void => Material::In,
-                    Lens::Sliver => Material::Out,
-                }),
-            };
-            match (w.kind, around) {
+            match (w.kind, Picture::mid(a, b).and_then(around)) {
                 (Lens::Void, Some(Material::In)) | (Lens::Sliver, Some(Material::Out)) => {}
                 // Belt and braces, reached by no row: an undecided reading
                 // refuses rather than passes.
                 (_, None) => notes.in_band = true,
-                _ => return unread,
+                _ => return open.map_or(unread, TouchVerdict::Unread),
             }
         }
         if notes.in_band {
-            TouchVerdict::Unread(TouchUnread::InBand)
-        } else {
-            TouchVerdict::Rest(Rest { _sealed: () })
+            open = open.or(Some(TouchUnread::InBand));
         }
+        let mut read: Vec<super::second_order::Ring<T>> = Vec::new();
+        for &h in &near {
+            if read.iter().any(|r| r.has(h)) {
+                continue;
+            }
+            let ring = match super::second_order::ring(link, h, rd) {
+                Ok(ring) => ring,
+                Err(why) => {
+                    open = open.or(Some(why));
+                    continue;
+                }
+            };
+            let others = near.iter().chain(&far).filter(|&&o| !ring.has(o));
+            let pairs: Vec<_> = lenses
+                .iter()
+                .filter(|w| near.iter().any(|&o| ring.has(o) && reaches(w, o)))
+                .collect();
+            match ring_in_a_gap(link, &ring, &pairs, around(ring.ray), others, rd) {
+                Ok(super::second_order::Fit::Within) => {}
+                Ok(super::second_order::Fit::Past) => return TouchVerdict::Crossing,
+                Err(why) => open = open.or(Some(why)),
+            }
+            read.push(ring);
+        }
+        match open {
+            Some(why) => TouchVerdict::Unread(why),
+            None => TouchVerdict::Rest(Rest { _sealed: () }),
+        }
+    }
+
+    /// **A ring of horns on the closed wedge of each of `pairs`**, in the
+    /// region `around` it with the pairs' gaps filled in, `others` the
+    /// link's horns off the ring that cap no pair ([`lensed`], which has held
+    /// each pair to the kind that its region takes). A thorn is
+    /// read where that region is material, so every pair a void, a needle
+    /// where it is not, so every pair a sliver: then what it stands in,
+    /// outside the gaps, is what it holds itself, so one past them winds a
+    /// third value, and one within a gap does not
+    /// ([`super::second_order::in_gap`]). `around` decided leaves no other
+    /// sheet near the ray. Any other ring, and one not decidedly apart from
+    /// every other horn's ray, is not read: [`TouchUnread::InBand`].
+    fn ring_in_a_gap<'h, T: Decide>(
+        link: &Link<T, Dir<T>>,
+        ring: &super::second_order::Ring<T>,
+        pairs: &[&super::second_order::OneWedge<T>],
+        around: Option<Material>,
+        mut others: impl Iterator<Item = &'h usize>,
+        rd: Reading<T>,
+    ) -> Result<super::second_order::Fit, TouchUnread> {
+        if around != Some(ring.holds) {
+            return Err(TouchUnread::InBand);
+        }
+        others.try_for_each(|&o| ring.apart(link, link.horns[o].ends[0].0, rd))?;
+        super::second_order::in_gap(link, pairs, ring, rd)
     }
 
     /// The reading over two links, `a` and `b`: one link's point read
