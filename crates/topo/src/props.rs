@@ -7614,7 +7614,7 @@ pub(crate) fn read_seam_regions<T: AtRestPolicy>(
         let Ok(surface) = body.proven_face(key).surface() else {
             continue;
         };
-        if !matches!(surface, Surface::Torus { .. } | Surface::Sphere { .. })
+        if !(surface.closes_over_poles() || matches!(surface, Surface::Torus { .. }))
             || regions.iter().any(|r| r.members.contains(&key))
         {
             continue;
@@ -8185,6 +8185,9 @@ fn face_flux_about<T: Decide>(
                 | Surface::Cylinder { .. }
                 | Surface::Plane { .. }
                 | Surface::Sphere { .. }
+                // No lane measures a spheroid, and the refusal is its
+                // kind's, ring or none.
+                | Surface::Spheroid { .. }
                 | Surface::Torus { .. }
                 | Surface::Nurbs(_)
                 | Surface::Approx(_) => true,
@@ -10750,11 +10753,14 @@ pub trait AtRestPolicy:
     /// spline-face lane ([`geom_brep::NurbsLane::chart_meetings`], the
     /// curve × face table's spline-face arm), read at the certifying
     /// scalars, and `None` at a dual, where the lane refuses the class by name.
+    /// With `off`, for the one face it reads
+    /// ([`geom_brep::NurbsLane::chart_meetings_on`]).
     fn spline_chart_meetings(
         carrier: &geom::Curve3<Self>,
         params: (Self, Self),
         chart: &geom::NurbsSurface<Self>,
         band: geom_core::Band,
+        off: Option<geom_brep::curve_face::spline_face::OffTheFace<'_>>,
     ) -> Option<
         Result<
             Vec<geom_brep::curve_face::spline_face::ChartMeeting<Self>>,
@@ -10991,9 +10997,10 @@ pub trait AtRestPolicy:
     /// ([`crate::MadeRead`]). Nothing that read finds refuses. An operand
     /// or a result of one solid reads nothing.
     ///
-    /// The door added no material: each solid of the result lies within
-    /// one of the operand's, so an overlap of two is the operand's, and
-    /// nothing is said of it.
+    /// An overlap of two solids that the operand held is the operand's, and
+    /// nothing is said of it. One that material the door added makes is new:
+    /// the door states what that material reaches
+    /// ([`crate::AddedMaterial`]), and it is handed back as stated.
     ///
     /// # Errors
     ///
@@ -11373,13 +11380,14 @@ impl AtRestPolicy for f64 {
         params: (Self, Self),
         chart: &geom::NurbsSurface<Self>,
         band: geom_core::Band,
+        off: Option<geom_brep::curve_face::spline_face::OffTheFace<'_>>,
     ) -> Option<
         Result<
             Vec<geom_brep::curve_face::spline_face::ChartMeeting<Self>>,
             geom_brep::curve_face::spline_face::SplineFaceRefusal,
         >,
     > {
-        Some(geom_brep::NurbsLane::certified().chart_meetings(carrier, params, chart, band))
+        Some(geom_brep::NurbsLane::certified().chart_meetings_on(carrier, params, chart, band, off))
     }
 
     type NurbsLane = geom_brep::NurbsLane<Self>;
@@ -11545,13 +11553,14 @@ impl AtRestPolicy for geom_core::Probe {
         params: (Self, Self),
         chart: &geom::NurbsSurface<Self>,
         band: geom_core::Band,
+        off: Option<geom_brep::curve_face::spline_face::OffTheFace<'_>>,
     ) -> Option<
         Result<
             Vec<geom_brep::curve_face::spline_face::ChartMeeting<Self>>,
             geom_brep::curve_face::spline_face::SplineFaceRefusal,
         >,
     > {
-        Some(geom_brep::NurbsLane::certified().chart_meetings(carrier, params, chart, band))
+        Some(geom_brep::NurbsLane::certified().chart_meetings_on(carrier, params, chart, band, off))
     }
 
     type NurbsLane = geom_brep::NurbsLane<Self>;
@@ -11715,13 +11724,14 @@ impl AtRestPolicy for geom_core::interval::Interval {
         params: (Self, Self),
         chart: &geom::NurbsSurface<Self>,
         band: geom_core::Band,
+        off: Option<geom_brep::curve_face::spline_face::OffTheFace<'_>>,
     ) -> Option<
         Result<
             Vec<geom_brep::curve_face::spline_face::ChartMeeting<Self>>,
             geom_brep::curve_face::spline_face::SplineFaceRefusal,
         >,
     > {
-        Some(geom_brep::NurbsLane::certified().chart_meetings(carrier, params, chart, band))
+        Some(geom_brep::NurbsLane::certified().chart_meetings_on(carrier, params, chart, band, off))
     }
 
     type NurbsLane = geom_brep::NurbsLane<Self>;
@@ -11909,13 +11919,14 @@ where
         params: (Self, Self),
         chart: &geom::NurbsSurface<Self>,
         band: geom_core::Band,
+        off: Option<geom_brep::curve_face::spline_face::OffTheFace<'_>>,
     ) -> Option<
         Result<
             Vec<geom_brep::curve_face::spline_face::ChartMeeting<Self>>,
             geom_brep::curve_face::spline_face::SplineFaceRefusal,
         >,
     > {
-        Some(geom_brep::NurbsLane::certified().chart_meetings(carrier, params, chart, band))
+        Some(geom_brep::NurbsLane::certified().chart_meetings_on(carrier, params, chart, band, off))
     }
 
     type NurbsLane = geom_brep::NurbsLane<Self>;
@@ -12112,6 +12123,7 @@ where
         _params: (Self, Self),
         _chart: &geom::NurbsSurface<Self>,
         _band: geom_core::Band,
+        _off: Option<geom_brep::curve_face::spline_face::OffTheFace<'_>>,
     ) -> Option<
         Result<
             Vec<geom_brep::curve_face::spline_face::ChartMeeting<Self>>,
