@@ -464,6 +464,66 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "whether two corners overlap between edges that leave tangent",
     ),
     (
+        sectors::SectorPairRead::EndsApart.erased(),
+        "whether two edges that run together end apart",
+    ),
+    (
+        insert::InsertRead::CutHeld.erased(),
+        "whether one section's run at a corner holds another's cut, nested in it or crossing it",
+    ),
+    (
+        crate::rows::SlitRead::EdgeInFace.erased(),
+        "whether an edge on a face's surface runs through the face",
+    ),
+    (
+        ops::interior_cuts::InteriorCutRead::LoopCrosses.erased(),
+        "whether a section loop crosses a sphere's meridian",
+    ),
+    (
+        face_reading::FaceReadingRead::WindowHeld.erased(),
+        "whether a face reaches a stretch of an edge not placed against its surface",
+    ),
+    (
+        crate::census::CensusRead::LineHeld.erased(),
+        "whether another straight edge overlaps one along its line",
+    ),
+    (
+        crate::census::CensusRead::WedgesOverlap.erased(),
+        "whether the solid beside one edge overlaps the solid beside another on the same curve",
+    ),
+    (
+        crate::census::CensusRead::RunShared.erased(),
+        "whether two faces' boundaries run together",
+    ),
+    (
+        crate::census::CensusRead::PlanarShared.erased(),
+        "whether two flat faces on one plane share interior",
+    ),
+    (
+        crate::census::CensusRead::FacesShared.erased(),
+        "whether two faces on one surface share interior",
+    ),
+    (
+        crate::census::CensusRead::PiecesShared.erased(),
+        "whether two faces on one surface share interior along their boundaries",
+    ),
+    (
+        crate::census::CensusRead::PlaceMeets.erased(),
+        "whether two faces on one surface are found to overlap at a point",
+    ),
+    (
+        crate::census::CensusRead::VertexInside.erased(),
+        "whether a corner of one solid lies inside another",
+    ),
+    (
+        crate::census::CensusRead::VertexOutside.erased(),
+        "whether a corner of one solid lies outside another",
+    ),
+    (
+        crate::census::CensusRead::PlaceRests.erased(),
+        "whether two flat faces are found to rest on each other over an area",
+    ),
+    (
         geom_brep::MeetRead::Ringed.erased(),
         "whether an edge's end stands where the edge is already found to meet a face's surface",
     ),
@@ -943,7 +1003,10 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::PassStraddle
             | R::PassBend
             | R::PassBendStraddle => BooleanDecision::RiderPass.subject(),
-            R::ClosePoleSide | R::RiderWallSideStraddle | R::RiderWallBendAcrossStraddle => {
+            R::ClosePoleSide
+            | R::RiderWallSideStraddle
+            | R::RiderWallBendAcrossStraddle
+            | R::EdgeInFace => {
                 return None;
             }
         });
@@ -965,6 +1028,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::BoundsParallel
             | R::EdgesCollinear
             | R::CrescentOpens
+            | R::EndsApart
             | R::Overlap => return None,
         });
     }
@@ -986,7 +1050,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use crate::boolean::insert::InsertRead as R;
         return Some(match read {
             R::MovedRay => Coincide::Sectors.subject(),
-            R::BesideFlush | R::SharedCutOrder | R::GermLine => return None,
+            R::BesideFlush | R::SharedCutOrder | R::GermLine | R::CutHeld => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -1142,7 +1206,18 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::ConfirmEdgeFace => {
                 "whether an edge a contact record names meets its face where the record says"
             }
-            R::BackstopGap | R::BackstopContainment => return None,
+            R::BackstopGap
+            | R::BackstopContainment
+            | R::LineHeld
+            | R::WedgesOverlap
+            | R::RunShared
+            | R::PlanarShared
+            | R::FacesShared
+            | R::PiecesShared
+            | R::PlaceMeets
+            | R::PlaceRests
+            | R::VertexInside
+            | R::VertexOutside => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -6828,7 +6903,7 @@ impl BooleanError {
     /// **Its readers**, every ladder that keeps or stops on a Boolean
     /// refusal, all in the reduction (`boolean_reduce_declared_strategy`):
     /// the sectors' crescent climb (`sectors::crescent`), the slit's piece
-    /// rung (`slit::piece_rung`), the held pierces' climb
+    /// rung (`slit::pieces_hold`), the held pierces' climb
     /// (`vtxfac::faces_holding_pierce`), the vertex-on-face climb, and the
     /// overlap's boundary and corner refusals (`overlap::OverlapRefusal`).
     /// A variant raised only after the reduction (the join's output stage,

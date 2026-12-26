@@ -2,8 +2,9 @@
 id: the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam
 kind: issue
 title: The loft door builds bodies with a mixed dihedral along a ruled seam, which tier 3 refuses
-status: review
+status: closed
 opened: 2026-12-14
+closed: 2026-12-26
 priority: P1
 cost: H
 branch: loftmatch/turning-seam-build
@@ -226,3 +227,9 @@ is flat, 15° to 75° folds, 90° pinches, 105° to 135° is flat.
 Left: `work/loftmatch/only-a-lofts-edges-end-where-their-faces-turn.md`,
 `work/loftmatch/tier-3-passes-a-fold-once-its-edge-is-cut-there.md` and
 `work/embedwalk/the-injectivity-certificate-has-no-arm-for-a-turned-seams-pieces.md`.
+
+## Closed
+
+PR 10888. A flat turn ends the edge, and a fold or a pinch refuses
+(`crates/sweep/README.md`, "A seam that turns"). Other doors are
+`only-a-lofts-edges-end-where-their-faces-turn`.
