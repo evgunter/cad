@@ -988,3 +988,55 @@ fn a_datums_second_mate_is_held_and_says_what_to_do() {
     assert_eq!(why, Why::OnADatum);
     assert!(said.contains("frame mate"), "{said}");
 }
+
+/// **Faces picked along a pivot's axis, to end the turn it leaves, are
+/// refused in words that say what does end it**, whichever came first, and
+/// it does: the pair removed, the spin typed turns the copy about the axis.
+/// Faces across the axis are not said so.
+#[test]
+fn flats_beside_a_pivot_say_that_the_turn_is_a_number() {
+    let upright = |scene: &Scene| -> Vec<MatePick> {
+        [RIGHT, LEFT]
+            .map(|body| {
+                let at = [-HALF[body], -HALF[body], 0.0];
+                scene.edge(body, scene.edge_named(body, at, UP))
+            })
+            .to_vec()
+    };
+    for flats in [(BACK_X, BACK_X), (X, X)] {
+        let mut scene = Scene::blocks();
+        let mut tool = scene.mated(&[REST]);
+        let edges = upright(&scene);
+        scene.pick_pair(&mut tool, edges);
+        let picks = scene.faces(flats);
+        let (why, said) = refused(&mut scene, &mut tool, picks);
+        assert_eq!(why, Why::TurnLeft(0), "{flats:?}");
+        assert!(
+            said.contains("Remove mate 2") && said.contains("`spin`"),
+            "{said}"
+        );
+        tool.strike(2, true);
+        let corner = [-HALF[RIGHT], -HALF[RIGHT], 0.0];
+        let (was, stood) = (scene.stands().linear.c0, scene.at(corner));
+        tool.type_value(Coord::SPIN, viewer::test_support::ang(0.3));
+        scene.lands(&mut tool);
+        let turned = was.dot(scene.stands().linear.c0);
+        assert!((turned - 0.3_f64.cos()).abs() < 1e-9, "turned: {turned}");
+        assert!(near(scene.at(corner), stood), "about the axis");
+    }
+    let mut scene = Scene::blocks();
+    let mut tool = scene.mated(&[REST]);
+    let edges = upright(&scene);
+    scene.pick_pair(&mut tool, edges);
+    let tops = scene.faces((UP, UP));
+    scene.give(&mut tool, tops);
+    assert!(!scene.offered(&mut tool));
+    let why = scene.session.way_out(&tool).why;
+    assert!(!matches!(
+        why,
+        Some(viewer::one_mate::Unjoined {
+            why: Why::TurnLeft(_),
+            ..
+        })
+    ));
+}

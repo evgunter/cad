@@ -3764,6 +3764,7 @@ failure-output = "immediate-final"
 #   0.48 s  viewer::all one_mate::an_axis_and_a_plane_square_to_it_become_one_pivot_mate
 #   0.46 s  viewer::all one_mate::rv_small_and_far_bodies_are_offered_the_pivot
 #   1.9 s  viewer::all one_mate::two_pairs_of_faces_become_a_flag_and_a_third_a_frame
+#   2 s  viewer::all finer_mate::flats_beside_a_pivot_say_that_the_turn_is_a_number
 #   4.1 s  viewer::all one_mate::two_tubes_picked_by_their_walls_are_offered_the_pivot
 #   1.4 s  viewer::all one_mate::a_new_mate_opens_the_way_round_a_direction_mate_stands_the_copy
 #   1.1 s  viewer::all one_mate::a_new_mate_opens_the_way_round_a_plane_mate_stands_the_copy
@@ -4779,6 +4780,7 @@ not (
   (binary_id(viewer::all) & test(=one_mate::an_axis_and_a_plane_square_to_it_become_one_pivot_mate)) |
   (binary_id(viewer::all) & test(=one_mate::rv_small_and_far_bodies_are_offered_the_pivot)) |
   (binary_id(viewer::all) & test(=one_mate::two_pairs_of_faces_become_a_flag_and_a_third_a_frame)) |
+  (binary_id(viewer::all) & test(=finer_mate::flats_beside_a_pivot_say_that_the_turn_is_a_number)) |
   (binary_id(viewer::all) & test(=one_mate::two_tubes_picked_by_their_walls_are_offered_the_pivot)) |
   (binary_id(viewer::all) & test(=one_mate::a_new_mate_opens_the_way_round_a_direction_mate_stands_the_copy)) |
   (binary_id(viewer::all) & test(=one_mate::a_new_mate_opens_the_way_round_a_plane_mate_stands_the_copy)) |

@@ -253,6 +253,9 @@ pub enum Why {
     RunsAlong,
     /// The tolerance cannot tell whether one mate holds both.
     Undecided,
+    /// A pivot, and faces that run along its axis: what is left is the turn,
+    /// which no one mate of the two ends. The pivot is this one of the pair.
+    TurnLeft(usize),
     /// A datum's, whose near sides are its own frame's roles alone.
     OnADatum,
 }
@@ -295,6 +298,15 @@ impl core::fmt::Display for Unjoined {
                 "{both} can't be made one: the edge or axis runs along the face, and is no edge of \
                  it. Pick an edge of that face, or one that crosses it"
             ),
+            Why::TurnLeft(pivot) => {
+                let (pivot, flats) = (pair[*pivot].mate, pair[1 - *pivot].mate);
+                write!(
+                    f,
+                    "{both} can't be made one: mate {pivot} leaves only the copy's turn, and a \
+                     pair of faces can't set that. Remove mate {flats}, and set the turn by its \
+                     number, `spin`"
+                )
+            }
             Why::OnADatum => write!(
                 f,
                 "{both} each fix some of the same, and a datum's mates are not made one. Remove \
@@ -643,9 +655,20 @@ fn unjoined(
         },
         // No one mate, or one of the two says it: the later adds nothing
         // where the earlier holds what it asks.
+        _ if mate_implies(held.poses()?, by.poses()?, band) == Some(true) => Why::AddsNothing,
         _ => {
-            let implied = mate_implies(held.poses()?, by.poses()?, band);
-            (implied == Some(true)).then_some(Why::AddsNothing)?
+            let pivot = [a, b]
+                .iter()
+                .position(|&nth| kind(nth) == Some(VarKind::Pivot))?;
+            let runs_along =
+                |(own, by): (UnitVec3<f64>, UnitVec3<f64>)| own.get().dot(by.get()).abs() < LEVEL;
+            let ((own_on, own_to), (on, to)) = (held.heads()?, by.heads()?);
+            let flats = kind([a, b][1 - pivot]) == Some(VarKind::Plane);
+            let along = runs_along((own_on, on)) && runs_along((own_to, to));
+            let place = |nth: usize| proposal.mates[nth].rows.iter().min().copied();
+            // `numbered` is in the panel's order.
+            let first = place([a, b][pivot]) < place([a, b][1 - pivot]);
+            (flats && along).then_some(Why::TurnLeft(usize::from(!first)))?
         }
     };
     Some(Unjoined {
