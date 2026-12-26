@@ -84,3 +84,7 @@ What is left is an identity that no attempt proves, asked again in each: the clo
 atom, so the two kept-atom attempts paid for it twice more (`EnvelopeRead::MapResidual` on the tube's elbow). So the
 folds are `SymRules::trig_of_asin`, on in the shipped rules and shut in the kept-atom masks. A zero that needs
 a fold and a kept atom together is not proved.
+
+**A quarter turn came in beside them**: `atan2(Y, 0) = ±π/2` for a `Y` with a sign by its form. A lane that searches
+over a box traced a rounded corner whose arc starts at `min(atan2(r², 0), 0)` and found nothing to fold it. A radius
+that is boxed itself has no sign in its form and stays as it was.
