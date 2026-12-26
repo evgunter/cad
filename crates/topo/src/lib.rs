@@ -322,6 +322,7 @@ pub(crate) mod ray_order;
 pub(crate) mod ray_walk;
 pub(crate) mod read_as;
 pub mod readback;
+mod release;
 pub mod replace_face;
 #[cfg(test)]
 pub(crate) mod revalue_pin;
@@ -2201,6 +2202,7 @@ pub use query::{CurveKind, CurveKindSet, RimBreak, RimError, SurfaceKind, Surfac
 pub use readback::{
     CarrierKind, EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError,
 };
+pub use release::{Release, ReleaseRead, Undercut, Unproven, releases_along};
 pub use replace_face::ReplaceFaceRead;
 pub use replace_face::{
     MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset, replace_faces_offset,

@@ -50,7 +50,7 @@ use crate::cover::{
     FaceUncovered, edge_cover, face_cover, face_support_along, inside_face, outer_bounds,
     torus_face_normals,
 };
-use crate::entity::FaceKey;
+use crate::entity::{EdgeKey, FaceKey};
 use crate::live::FaceView;
 
 /// How many equal pieces of its parameter a boundary edge is read over
@@ -174,7 +174,7 @@ pub fn face_lean<T: geom_brep::ScalarLanes>(
 
 /// `v`'s part off the unit `axis`, as a double cross product: `v` less
 /// its part along the axis would cancel where the two are near parallel.
-fn off_axis<T: Real>(axis: Vec3<T>, v: Vec3<T>) -> Vec3<T> {
+pub(crate) fn off_axis<T: Real>(axis: Vec3<T>, v: Vec3<T>) -> Vec3<T> {
     axis.cross(v.cross(axis))
 }
 
@@ -191,23 +191,23 @@ fn least<T: Real>(always: T, others: impl IntoIterator<Item = Option<T>>) -> T {
 /// `of / over` where `over` is above zero whatever it stands for, and
 /// `None` where it may not be: a bound with no such quotient is one that
 /// says nothing, at every scalar.
-fn quotient<T: geom_brep::ScalarLanes>(of: T, over: T) -> Option<T> {
+pub(crate) fn quotient<T: geom_brep::ScalarLanes>(of: T, over: T) -> Option<T> {
     over.structure_positive().then(|| of / over)
 }
 
 /// The direction of `v`, where it is certain to have one.
-fn direction<T: geom_brep::ScalarLanes>(v: Vec3<T>) -> Option<Vec3<T>> {
+pub(crate) fn direction<T: geom_brep::ScalarLanes>(v: Vec3<T>) -> Option<Vec3<T>> {
     quotient(T::one(), v.norm()).map(|by| v * by)
 }
 
 /// `x` where it is a number, else zero: the bound from below that says
 /// nothing.
-fn claimed<T: Real>(x: T) -> T {
+pub(crate) fn claimed<T: Real>(x: T) -> T {
     if is_finite_length(x) { x } else { T::zero() }
 }
 
 /// **The surfaces a lean is read on**, by how their normals turn.
-enum Shape<T: Real> {
+pub(crate) enum Shape<T: Real> {
     /// One normal.
     Flat { origin: Point3<T>, normal: Vec3<T> },
     /// A cylinder or a cone: the normal keeps along a ruling.
@@ -220,30 +220,31 @@ enum Shape<T: Real> {
 
 /// A cylinder, or a cone about its apex: `radius` from the axis at `base`,
 /// and `tan` more of it a metre along the axis either way.
-struct Ruled<T: Real> {
-    base: Point3<T>,
-    axis: Vec3<T>,
-    radius: T,
-    sin: T,
-    cos: T,
+pub(crate) struct Ruled<T: Real> {
+    pub(crate) base: Point3<T>,
+    pub(crate) axis: Vec3<T>,
+    pub(crate) radius: T,
+    pub(crate) sin: T,
+    pub(crate) cos: T,
     /// Whether it has two nappes, that lean along the axis either way.
-    cone: bool,
+    pub(crate) cone: bool,
 }
 
 /// A point of a surface, and what the surface does there.
-struct Spot<T: Real> {
-    at: Point3<T>,
+#[derive(Clone, Copy)]
+pub(crate) struct Spot<T: Real> {
+    pub(crate) at: Point3<T>,
     /// The normal that a face's sense is told against.
-    normal: Vec3<T>,
+    pub(crate) normal: Vec3<T>,
     /// The ruling through it, and its distance from the axis.
-    ruling: Option<(Vec3<T>, T)>,
+    pub(crate) ruling: Option<(Vec3<T>, T)>,
     /// The most the surface bends any way at it, one over a length.
-    bends: T,
+    pub(crate) bends: T,
 }
 
 impl<T: geom_brep::ScalarLanes> Shape<T> {
     /// `None` on a kind that [`face_lean`] refuses.
-    fn of(surface: &Surface<T>) -> Option<Self> {
+    pub(crate) fn of(surface: &Surface<T>) -> Option<Self> {
         Some(match surface {
             Surface::Plane { frame } => Self::Flat {
                 origin: frame.origin(),
@@ -283,7 +284,7 @@ impl<T: geom_brep::ScalarLanes> Shape<T> {
 
     /// The point of the surface under `y`, a point beside it. `None` where
     /// nothing says which it is, as on the axis.
-    fn under(&self, y: Point3<T>) -> Option<Spot<T>> {
+    pub(crate) fn under(&self, y: Point3<T>) -> Option<Spot<T>> {
         Some(match self {
             Self::Flat { origin, normal } => Spot {
                 at: y - *normal * (y - *origin).dot(*normal),
@@ -423,6 +424,7 @@ impl<T: geom_brep::ScalarLanes> Ruled<T> {
 
 /// An edge of the boundary.
 struct Side<T: Real> {
+    key: EdgeKey,
     cover: Cover<T>,
     /// Its ends, where it is straight.
     ends: Option<[Point3<T>; 2]>,
@@ -438,7 +440,7 @@ struct Rim<T: Real> {
 }
 
 /// **The bound from below**, at points inside the face.
-struct Below<'a, T: Real> {
+pub(crate) struct Below<'a, T: Real> {
     body: &'a Body<T>,
     face: FaceKey,
     shape: &'a Shape<T>,
@@ -454,7 +456,7 @@ struct Below<'a, T: Real> {
 }
 
 impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
-    fn new(
+    pub(crate) fn new(
         body: &'a Body<T>,
         view: FaceView<'_, T>,
         shape: &'a Shape<T>,
@@ -492,7 +494,11 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
             let (t0, t1) = curve.params();
             let ends = straight.then(|| [t0, t1].map(|t| curve.carrier().eval(t)));
             curves.push(curve);
-            edges.push(Side { cover, ends });
+            edges.push(Side {
+                key: member.edge,
+                cover,
+                ends,
+            });
         }
         below.edges = edges;
         let each = (RIM / curves.len().max(1)).max(1);
@@ -533,7 +539,7 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
     /// most, abreast of the face's middle, and in from each corner and off each
     /// edge halfway to where the sine has bent to zero, since what leans may be
     /// a sliver at the corner or a strip along the edge.
-    fn sought(&self, e: Vec3<T>) -> impl Iterator<Item = Point3<T>> {
+    pub(crate) fn sought(&self, e: Vec3<T>) -> impl Iterator<Item = Point3<T>> {
         let half = T::from_f64(0.5);
         let count = self.rim.len();
         let across = [count / 2, count / 4].into_iter().flat_map(move |across| {
@@ -577,7 +583,7 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
 
     /// The point of the surface under `y` with its clearance, where it is
     /// decided inside the face.
-    fn site(&self, y: Point3<T>) -> Option<(Spot<T>, T)> {
+    pub(crate) fn site(&self, y: Point3<T>) -> Option<(Spot<T>, T)> {
         let spot = self.shape.under(y)?;
         // cover-reader: refuses — a point that is not decided inside is no
         // site, and a bound from below with fewer sites is lower.
@@ -585,6 +591,17 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
             let clear = self.clearance(spot.at);
             (spot, clear)
         })
+    }
+
+    /// No more than the distance from `x`, on the edge `on`, to any other
+    /// edge of the face, or that edge's size where it is the only one.
+    pub(crate) fn room_off(&self, on: EdgeKey, x: Point3<T>) -> T {
+        let nearest = |side: &Side<T>| side.cover.distance_range(&Site::Point(x)).0;
+        let (own, others): (Vec<_>, Vec<_>) = self.edges.iter().partition(|side| side.key == on);
+        let others = others.into_iter().map(nearest).reduce(T::min);
+        others
+            .or_else(|| own.first().map(|side| side.cover.ball().1))
+            .map_or(T::zero(), claimed)
     }
 
     /// No more than the distance from `x` to the face's boundary.
