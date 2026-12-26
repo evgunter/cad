@@ -4428,13 +4428,13 @@ impl Wanting {
         let frame = Bracket::open();
         let out = work();
         let undecided = frame.finish().escalations;
-        (out, Self::over(undecided.into_iter().map(|e| e.source())))
+        (out, Self::over(undecided.into_iter().map(|e| e.source)))
     }
 
     /// **What a run left undecided, by its record** ([`Sealed::recorded`]): for
     /// a search whose whole run is held apart until its answer is known.
     pub fn left_by(recorded: &Recorded) -> Self {
-        Self::over(recorded.escalations.iter().map(|e| e.source()))
+        Self::over(recorded.escalations.iter().map(|e| e.source))
     }
 
     /// These readings, in order.
