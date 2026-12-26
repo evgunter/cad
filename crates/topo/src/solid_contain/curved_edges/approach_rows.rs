@@ -244,6 +244,72 @@ fn a_crossing_past_an_ellipses_end_is_clear_of_it() {
     assert!(read > 0, "an ellipse's arc among the kinds");
 }
 
+/// **A ray's place is known as finely as rounding leaves it, and refused where
+/// that is too coarse for the distance.** Beside a straight edge, down to a sine
+/// of 3e-5, each search settles, the distance it reads is the ray's to a tenth
+/// of ε, and what it leaves open along the ray holds where the ray passes
+/// nearest, within a few units of rounding over the square of the sine. At
+/// 1.5e-6 that moves the distance by more than ε, and none settles.
+///
+/// Red where the steps end before rounding does, which leaves the place open by
+/// more, and where a settled place may leave the distance ten times as open.
+#[test]
+fn a_rays_place_is_as_open_as_rounding_leaves_it() {
+    let mut draw = Draw(0xa990_0007);
+    let at = edge::<f64>(0);
+    let carrier = at.carrier();
+    for sine in [1e-1, 1e-2, 1e-3, 1e-4, 3e-5, 1.5e-6] {
+        for _ in 0..test_utils::fuzz::scaled(40) {
+            let (pose, off) = beside(&mut draw, carrier, span_of(0), sine);
+            let start = (2.0 * share(&mut draw) - 1.0) * (100.0 - off * off).max(0.0).sqrt();
+            // The ray passes the pose's base nearest, at its own advance 0.
+            let (ray, seed) = posed(&pose, [off * ZERO, start / sine * ZERO, 0.0]);
+            let what = format!("sine {sine:e}, {off} ε off");
+            let Ok(found) = approach(&at, &ray.line(), seed, band()) else {
+                assert!(sine < 1e-5, "{what}: no place settles");
+                continue;
+            };
+            assert!(sine > 1e-5, "{what}: a place settles");
+            let (near, on) = found.measured;
+            let gap = (carrier.eval(near) - on).norm();
+            assert!((gap - off * ZERO).abs() <= 0.1 * ZERO, "{what}: {gap:e}");
+            let (lo, hi) = found.advance;
+            assert!(lo <= 0.0 && 0.0 <= hi, "{what}: open from {lo:e} to {hi:e}");
+            let units = (hi - lo) * sine * sine / f64::EPSILON;
+            assert!(units <= 100.0, "{what}: open by {units} units");
+        }
+    }
+}
+
+/// **A stretch of seeds that a ray passes an edge twice from settles nowhere**:
+/// a chord of an arc, read over a box of seeds that holds both of the places
+/// where it meets the arc, and at `f64` from each. The two are two places, and
+/// a member started by either passes the edge there. Red where the places that
+/// the ends of the stretch settle at are not compared.
+#[test]
+fn a_box_of_seeds_about_two_places_settles_at_neither() {
+    let (at, boxed) = (edge::<f64>(1), edge::<Interval>(1));
+    let (t0, t1) = span_of(1);
+    let mid = 0.5 * (t0 + t1);
+    let iv = <Interval as Real>::from_f64;
+    for half in [1e-3, 1e-2, 0.1] {
+        let [a, b] = [-half, half].map(|by| at.carrier().eval(mid + by));
+        let (along, long) = ((b - a).normalize(), (b - a).norm());
+        let line = geom::Ray::new(a, geom::stated_direction(along)).line();
+        let place = |seed| approach(&at, &line, seed, band()).ok().unwrap().measured.0;
+        assert!((place(a) - (mid - half)).abs() < 1e-3 * half);
+        assert!((place(b) - (mid + half)).abs() < 1e-3 * half);
+        let v = |v: Vec3<f64>| Vec3::new(iv(v.x), iv(v.y), iv(v.z));
+        let from = Point3::new(iv(a.x), iv(a.y), iv(a.z));
+        let line = geom::Ray::new(from, geom::stated_direction(along).fixture_at(iv)).line();
+        for (lo, hi) in [(0.0, 1.0), (0.0, 0.9), (0.2, 1.0)] {
+            let seed = from + v(along) * Interval::from_bounds(lo * long, hi * long);
+            let found = approach(&boxed, &line, seed, band());
+            assert!(found.is_err(), "half {half}, seeds {lo} to {hi}");
+        }
+    }
+}
+
 /// **At a dual the advance moves as the passage does**: its tangent is the
 /// slope of the `f64` advance, for an aim that moves off the edge and along
 /// it. The place itself is a value and carries none.
