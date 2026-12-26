@@ -25,6 +25,18 @@ On `main` at `a72ea3769d` the three orders panic: "internal error: entered
 unreachable code" in `one_operand_chord` or `senses_at`
 (`crates/editor-core/src/names/emit_topo.rs`).
 
+Bars that end flush with the plate under them do the same. Each scene builds
+in the other orders with one set of names and the right volume, and with one
+bar both orders build:
+
+| Plate | Bars, x ±1 × 0.2..0.4 | Cut from | Refuses |
+|---|---|---|---|
+| ±1 × ±0.5 × 0..0.2 | y -0.3..-0.2 and 0.2..0.3 | -1.2..1.3 × ±0.4 × 0.1..0.3 | 2 orders of 6 |
+| ±1 × ±0.5 × 0..0.2 | y -0.3..-0.2 and 0.2..0.5 | -1.2..1.3 × -0.4..0.35 × 0.1..0.3 | 1 order of 6 |
+
+The plate joins last in each that refuses. Not traced. Measured on the cure of
+`a-cut-by-two-parts-of-one-width-refuses-as-a-kernel-bug`.
+
 P0: whether a plain cut builds follows the order of its tool's parts.
 
 ## Why

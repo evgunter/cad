@@ -2,12 +2,11 @@
 id: the-editors-distribution-over-a-seat-retires-for-the-kernels-whole-body-boolean
 kind: issue
 title: Once the kernel reads a declared seat locally, retire editor-core's distribution over ⊔ and key result pieces from the boolean's lineage
-status: parked
+status: open
 opened: 2026-11-09
 priority: P1
 cost: H
 refs: [a-vertex-piercing-two-declared-coincident-faces-reads-as-one, a-cut-across-its-tools-seat-leaves-a-sliver-between-the-seats-two-sections]
-blocked_on: [a-boolean-of-a-body-whose-solids-overlap-refuses]
 parent: an-op-over-an-assembly-answers-only-for-what-it-made
 ---
 
@@ -18,6 +17,7 @@ Retiring it needs the kernel's result to say which operand solid each result sol
 
 - 2026-11-09 — opened: its trigger closed. The kernel reads a declared seat as one wall for every op the distribution covers (`⊔ − t`, `⊔ ∩ t`, `t ∩ ⊔`), at tier 3 and 3′ with the record carried (`crates/topo/tests/a_vertex_through_a_declared_seat.rs`), where the seat is an area record of two planar faces. A curved seat (a shaft in a bore) is not read as a wall (`work/seal/a-declared-wall-is-read-only-by-a-vertex-crossing-it.md`), and a seat the operation divides along a ring refuses `CarryRefused`: the distribution stays the editor's only path for those until that row lands. A `⊔` as a cut's tool still refuses (`ToolSeatCrossed`, `work/seal/a-cut-across-its-tools-seat-leaves-a-sliver-between-the-seats-two-sections.md`), which the distribution never built either. (SEAL lane)
 - 2026-11-12 — a `⊔` as a cut's tool needs no distribution: the kernel reads it as its material, fusing its pieces on their seats' records before the cut (`crates/topo/README.md` `[topo.cut-material]`), and names the result through the tool's own cells, so `subtract_from` hands the `⊔` whole as before. The editor's one change was naming: two faces of the tool meeting along a seam the fuse made name a seam between them, as a union's do (`names::emit_topo`, `topo::BooleanNaming::fused_seams`). (SEAL lane)
+- 2026-12-25 — the kernel's result now says which operand solid each of its solids came from, for `−`, `∩` and `∪`: `topo::boolean_by_solid` (`crates/topo/README.md`, `[topo.by-solid]`), whose `SolidRuns::from` answers for each solid of the result in one form, one run or many. A record between two solids that two runs read is carried and cites the operand's record, and only what the operation made is decided. One thing it does not settle: what two runs both hold has no name in a document (`work/bypiece/a-split-sides-cut-takes-one-run-over-pieces-that-overlap.md`). (BYPIECE lane)
 
 ## The unit (BYPIECE, 2026-12-26)
 

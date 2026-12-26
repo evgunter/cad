@@ -1172,17 +1172,28 @@ where
     let inputs = &BooleanInputs::of(a, b);
     one_run_reads::<F::Scalar>(op, (a, b), inputs, strategy, tol)
         .map_err(PlacedBooleanError::Boolean)?;
-    let result = match op {
-        BooleanOp::Subtract => super::nary::cut_by_material(a, b, inputs, strategy, tol)
-            .map_err(PlacedBooleanError::Boolean)?,
-        BooleanOp::Union | BooleanOp::Intersect => None,
-    };
-    let result = match result {
-        Some(result) => result,
-        None => boolean_op_given(op, a, b, inputs, None, strategy, tol)
-            .map_err(PlacedBooleanError::Boolean)?,
-    };
+    let result = pair_run(op, a, b, inputs, strategy, tol).map_err(PlacedBooleanError::Boolean)?;
     Ok((result, read))
+}
+
+/// One run of the pair Boolean over two operands in the computing frame, a
+/// cut's tool read as its material (`nary::cut_by_material`).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
+pub(super) fn pair_run<T: Decide + Bounds + crate::props::AtRestPolicy>(
+    op: BooleanOp,
+    a: &T::Finished,
+    b: &T::Finished,
+    inputs: &BooleanInputs,
+    strategy: SweepStrategy,
+    tol: Tol,
+) -> Result<BooleanResult<T>, BooleanError> {
+    if op == BooleanOp::Subtract
+        && let Some(cut) = super::nary::cut_by_material(a, b, inputs, strategy, tol)?
+    {
+        return Ok(cut);
+    }
+    boolean_op_given(op, a, b, inputs, None, strategy, tol)
 }
 
 /// **Whether one run may read `a` and `b` whole for `op`**: whether no two
@@ -1193,7 +1204,7 @@ where
 ///
 /// # Errors
 ///
-/// [`BooleanError::SolidsOverlap`]; that reading's.
+/// [`BooleanError::SolidsOverlap`]; those readings'.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: reads solid pairs through SolidPairs,
 // no bracket of its own
 fn one_run_reads<T: Decide + Bounds + crate::props::AtRestPolicy>(
@@ -1204,8 +1215,11 @@ fn one_run_reads<T: Decide + Bounds + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<(), BooleanError> {
     use super::solid_pairs::{refuse_overlaps, solid_boxes};
+    if op == BooleanOp::Union {
+        return Ok(());
+    }
     let several = |body: &T::Finished| body.solids().nth(1).is_some();
-    if op != BooleanOp::Union && several(a) {
+    if several(a) {
         let of_a = (Operand::A, a, &inputs.records_a);
         refuse_overlaps::<T>(of_a, &solid_boxes(b, tol)?, strategy, tol)?;
     }
@@ -1795,6 +1809,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         &mut body,
         &contacts,
         (&mut coincidences, &mut read_back),
+        super::slit::kept_material(op, [a, b]),
         band,
         tol,
     )?;
@@ -1935,7 +1950,6 @@ fn name_parted(
             operand,
             face,
             region: super::RegionCell::Line(p.kept),
-            united: None,
             bordered: vec![super::LostStretch {
                 edge: p.kept,
                 ends: p.ends,
@@ -10324,6 +10338,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 &mut body,
                 &contacts,
                 (&mut coincidences, &mut read_back),
+                super::slit::kept_material(op, [a_pristine, b_pristine]),
                 band,
                 tol,
             )?;

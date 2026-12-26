@@ -19,6 +19,16 @@ union". That way round builds. So does a cut that does not hold the point
 (`a_bolt_over_its_plates_edge_refuses_only_where_the_block_holds_the_crossing`,
 `crates/editor-core/tests/intent_dprime3_assemble_product_slot.rs`).
 
+So does a bar that lies right across what is under it, wherever the block holds
+an end of the crossing (`a_bar_over_its_supports_edges_is_a_piece_of_a_piece`,
+same file):
+
+| Under it | Bar | Cut from |
+|---|---|---|
+| ±0.3 × ±0.3 × 0..0.2 | ±0.1 × ±0.5 × 0.2..0.5 | ±0.6 × ±0.6 × 0.1..0.4 |
+| ±1 × ±0.5 × 0..0.2 | ±2 × ±0.2 × 0.2..0.4 | -3..3.5 × ±0.4 × 0.1..0.3 |
+| x -1.5..-1, ±0.25 and 1..1.5, each ±0.5 × 0..0.2 | ±2 × ±0.2 × 0.2..0.4 | -3..3.5 × ±0.4 × 0.1..0.3 |
+
 P1: the design names every point where lines meet
 (`crates/editor-core/src/names/README.md`, Vertices), and this one is refused.
 
@@ -28,9 +38,10 @@ The cut unites its tool's parts before it cuts (`crates/topo/README.md`,
 `[topo.cut-material]`), and that union makes the point. Its name would be an
 `EdgeCrossing` of the two rims, each with its sense against the other part.
 The union reads those senses (`BooleanNaming::edge_classes` of the fold's
-step), but `Through::restate` (`crates/topo/src/boolean/material.rs`) passes
-on the classes of the cut alone. `Through::crossings` already knows which of
-the tool's edges cross there, and tells it to the coincidence rows only.
+step), and the cut hands the step's naming out (`ToolStep::naming`,
+`crates/topo/src/boolean/discard.rs`), in the step's own keys. The naming of
+the cut does not read its classes. `Through::crossings` already knows which
+of the tool's edges cross there, and tells it to the coincidence rows only.
 
 `work/seal/a-row-on-a-merged-face-of-a-cuts-material-names-one-tool-face.md`
 says the same of the crossing vertices of `big − cross`, from reading the
@@ -38,9 +49,9 @@ code. This row takes that point over.
 
 ## Done when
 
-The classes that the union read at a point it made reach the cut's naming in
-the tool's own keys. The cut is then named, with one set of names in every
-order of the parts, and the *Not yet* in `[topo.cut-material]` comes out.
+The naming reads the classes that the union read at a point it made. The cut
+is then named, with one set of names in every order of the parts, and the
+*Not yet* in `[topo.cut-material]` comes out.
 The rows that pin the refusal read `PARTS_MEET` in the test file above, and
 turn over to the names.
 

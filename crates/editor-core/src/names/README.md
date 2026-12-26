@@ -360,7 +360,10 @@ equal qualifiers tie (N4). Nothing breaks a tie by an order.
 A wall is cited only where it divides. An *obstacle* is a connected part
 of the parent that no piece holds, connected through its closure, and it
 divides when it borders two or more pieces. So a notch in one piece is
-not cited, and nothing in a name lies beyond its own boundary.
+not cited, and nothing in a name lies beyond its own boundary. A face of a
+cut's tool lost what uniting the tool's parts took of it
+(`[topo.cut-material]`) as much as what the cut left out, so the two are one
+obstacle where they touch.
 
 *Not yet:* where an earlier cut divides a piece, and its parts meet
 different walls of the cut that told it, the part that meets the walls of

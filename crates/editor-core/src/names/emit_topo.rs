@@ -19,8 +19,8 @@ use super::defer::{Lineage, TieRows, Upstream, mint_candidates, mint_rows, put, 
 use super::discriminate::{NameRead, band};
 use super::emit::{
     CrossingSensesShape, DisagreeShape, Incidence, JoinShape, NamingError, Rim, RimShare,
-    SeamSidesShape, SeamVertexShape, WayShape, edge_ends, ent, face_half_edges, name1, read_held,
-    rim_between, rims_between, vertex_point,
+    SeamSidesShape, SeamVertexShape, WayShape, edge_ends, ent, face_half_edges, lost_held, name1,
+    read_held, rim_between, rims_between, vertex_point,
 };
 use super::groups::{Emitted, GroupRecord, Parent};
 use super::merged::{self, NESTED_MERGED};
@@ -1723,13 +1723,9 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
         held_faces.insert(f, HeldFace::of(node, cited, holds));
     }
     let mut obstacles = Obstacles::new();
+    obstacles.record_tool(lost.fused(), naming, |(_, f)| OpSide::B(f))?;
     obstacles.record(naming, lost, body, |row| {
-        let Some(fs) = read_held(holdings.lost(row), None)? else {
-            unreachable!(
-                "discard row {row} has no holdings: the pair door reads one for every row of its \
-                 naming's discards (`topo::Holdings::of_records`)"
-            )
-        };
+        let fs = lost_held(holdings, row)?;
         // Each lost face is of one operand, whose face holds it whole.
         Ok((fs.iter().map(|&m| side(m)).collect(), BTreeMap::new()))
     })?;
@@ -6349,7 +6345,6 @@ mod tests {
                 operand: topo::Operand::A,
                 face,
                 region: topo::RegionCell::Face(face),
-                united: None,
                 bordered: Vec::new(),
                 bordered_through: Vec::new(),
                 boundary_chains: vec![vec![e1, e0]],
@@ -7054,6 +7049,119 @@ mod tests {
         ) {
             assert_eq!(got.unwrap(), Some((topo::Operand::B, want)));
         }
+    }
+}
+
+#[cfg(test)]
+mod a_fused_tools_losses {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::{NamingError, OperandCtx, Seat, name_boolean};
+    use crate::ProfileDoc;
+    use crate::edit::DocEdit;
+    use crate::eval::{BooleanValue, CancelToken, EvalOptions, ValuePayload};
+    use crate::ident::DocumentId;
+    use crate::names::{FOLD_A, FOLD_B};
+    use crate::node::{Node, RecipeNodeId};
+    use crate::program::{LoopProgram, ProfileProgram};
+    use crate::test_support::{against, axes_at, evaluate, len};
+    use geom_core::Tol;
+
+    fn ins(doc: ProfileDoc, node: crate::AuthoredNode) -> (ProfileDoc, RecipeNodeId) {
+        let edit = DocEdit::InsertNode {
+            node: Box::new(node),
+            fresh: Vec::new(),
+        };
+        let a = crate::apply(&doc, &edit, Tol::witness()).expect("inserts");
+        (a.doc, a.record.minted.expect("a node"))
+    }
+
+    fn oblong(doc: ProfileDoc, (x, y): (f64, f64), dz: f64) -> (ProfileDoc, RecipeNodeId) {
+        let corners = [(-x, -y), (x, -y), (x, y), (-x, y)];
+        let (doc, profile) = ins(
+            doc,
+            Node::Profile(ProfileProgram {
+                loops: vec![LoopProgram::polygon(corners).expect("finite")],
+                ids: Vec::new(),
+                on: None,
+            }),
+        );
+        let extrude = Node::Extrude {
+            profile: profile.into(),
+            distance: len(dz),
+            slide: crate::straight(),
+        };
+        ins(doc, extrude)
+    }
+
+    /// **A loss of the fusing that the record leaves out refuses.** A bar
+    /// lies along a plate from end to end, and a block that holds the plate's
+    /// length is cut by the two. The plate's top is left in two pieces with
+    /// nothing but what the fusing took between them, so the names stand on
+    /// that record alone.
+    #[test]
+    fn left_out_of_the_record_refuse() {
+        let tol = Tol::witness();
+        let doc = ProfileDoc::empty(DocumentId::derive("a-fused-tools-losses"), tol);
+        let (doc, plate) = oblong(doc, (1.0, 0.5), 0.2);
+        let (doc, bar) = oblong(doc, (1.0, 0.2), 0.2);
+        let on_top = axes_at([0.0, 0.0, 0.2], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+        let (doc, bar) = against(doc, plate, bar, &on_top, tol);
+        // Drawn where it stands: a placed body's value is in its own frame.
+        let (doc, block) = oblong(doc, (1.5, 0.4), 0.3);
+        let (doc, seat) = ins(
+            doc,
+            Node::Assemble {
+                members: crate::Bodies::spelled(vec![plate.into(), bar.into()]),
+            },
+        );
+        let ev = evaluate::<f64>(
+            &doc,
+            None,
+            &CancelToken::new(),
+            &EvalOptions::default(),
+            tol,
+        );
+        let finished = |id| match &ev.value(id).expect("evaluates").payload {
+            ValuePayload::Body(b) | ValuePayload::Boolean(BooleanValue::Body { body: b, .. }) => {
+                b.holding().finished(tol).expect("finished")
+            }
+            other => panic!("a body, got {}", other.kind_name()),
+        };
+        let (a, b) = (finished(block), finished(seat));
+        let cut = || match topo::subtract(&*a, &*b, tol) {
+            Ok(topo::BooleanResult::Body(cut)) => cut,
+            other => panic!("the cut builds: {:?}", other.map(|_| ())),
+        };
+        let operand = |node, read, body| OperandCtx {
+            node,
+            seat: Seat::From(read),
+            table: ev.table_at(node).expect("named"),
+            body,
+        };
+        let named = |cut: &topo::BooleanBody<f64>, lost: &topo::LostRegions<f64>| {
+            name_boolean(
+                RecipeNodeId::new(0, 99),
+                topo::BooleanOp::Subtract,
+                &cut.body,
+                &cut.naming,
+                &cut.holdings,
+                lost,
+                &operand(block, FOLD_A, &a),
+                &operand(seat, FOLD_B, &b),
+                tol,
+            )
+            .map(|_| ())
+        };
+        let whole = cut();
+        named(&whole, &whole.lost).expect("the whole record names the cut");
+        let mut short = cut();
+        let lost = std::mem::replace(&mut short.lost, topo::LostRegions::none());
+        let refused = named(&short, &lost.without_fused()).expect_err("a record is missing");
+        assert!(
+            matches!(refused, NamingError::Emission { what } if what.contains("no recorded discard")),
+            "{refused:?}"
+        );
     }
 }
 

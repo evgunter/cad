@@ -73,6 +73,7 @@
 //! tests pin both directions on brick fixtures.
 
 mod arcs;
+mod by_solid;
 mod carrier_cross;
 #[cfg(test)]
 mod carrier_ladder_rows;
@@ -322,10 +323,11 @@ pub use crate::contain::{
 // `CurvedPlacement` and the helper `one_vertex_at`; the engine reads
 // them back here under their bare names.
 use crate::contain::{CurvedPlacement, one_vertex_at};
-pub use discard::{DiscardRow, LostRegion, LostRegions, LostStretch};
+pub use discard::{DiscardRow, LostRegion, LostRegions, LostStretch, ToolFold, ToolStep};
 pub use fate::{SubstitutedFace, UncutFace};
 // Crate-internal: tier 3's check 11 reads every vertex through the
 // join's own predicate.
+pub use by_solid::{RunLeft, SolidRun, SolidRuns, boolean_by_solid};
 pub(crate) use edge_join::joinable_at_rest;
 pub use edge_join::{
     EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, SplineFaceUnread,
@@ -5440,16 +5442,16 @@ pub enum BooleanError {
     /// each piece, and one run keeps it once. So one run is not begun where
     /// two solids of a cut's target, or of either operand of a meet, overlap
     /// within the other operand's reach
-    /// (`crates/topo/README.md`, `[topo.one-run]`). A union that made the two one
-    /// solid would decide away the overlap that the assembly states, and is
-    /// refused once it has run.
+    /// (`crates/topo/README.md`, `[topo.one-run]`); [`boolean_by_solid`] runs
+    /// once for each. A union that made the two one solid would decide away the
+    /// overlap that the assembly states, and is refused once it has run.
     ///
     /// A limit: a cut or a meet of overlapping pieces as one, not built
     /// (row 2). Where the two could not be told apart, `unread`'s own.
     SolidsOverlap {
         /// The operand whose solids overlap.
         operand: Operand,
-        /// Two of them.
+        /// Two of them, as a union would fuse them or one run read them.
         solids: [crate::SolidKey; 2],
         /// Where whether they overlap is not decided, the refusal of its last
         /// reading, their own meet's: the first of the two is its operand A.
@@ -7915,8 +7917,9 @@ impl BooleanError {
             } => write!(
                 f,
                 "whether two pieces of the {} solid overlap where the other reaches them could \
-                 not be read: {why}",
+                 not be read: {}",
                 operand_word(*operand),
+                read_at(&**why, at),
             ),
             Self::ToolSeatUnread {
                 record,

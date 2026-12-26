@@ -122,6 +122,80 @@ fn a_cut_by_drums_that_share_a_lens_drills_their_material() {
     assert!((volume - want).abs() < 1e-5, "{volume} against {want}");
 }
 
+/// **Crossed drums cut and met solid by solid** (`crates/topo/README.md`,
+/// `[topo.by-solid]`): a slab through both leaves two ends of each, and a
+/// block in the crossing hollows each and is met once with each. Each run is
+/// held to its own drum's closed form.
+#[test]
+fn crossed_drums_are_cut_and_met_each_by_itself() {
+    let tol = Tol::witness();
+    let up = finished("the first drum", cyl(0.5, 1.5), tol);
+    let across = spin(&cyl(0.4, 1.5), Vec3::unit_x(), FRAC_PI_2);
+    let across = finished("the second", across, tol);
+    let drums = assembled(&[&up, &across]);
+    let solids: Vec<_> = drums.solids().map(|(solid, _)| solid).collect();
+    let whole = [PI * 0.25 * 3.0, PI * 0.16 * 3.0];
+    let slab = block([-2.0, -2.0, 0.05], [2.0, 2.0, 0.25]);
+    // A disc's area between its centre and a chord `h` from it.
+    let to = |r: f64, h: f64| h * (r * r - h * h).sqrt() + r * r * (h / r).asin();
+    let through = [PI * 0.25 * 0.2, 3.0 * (to(0.4, 0.25) - to(0.4, 0.05))];
+    let core = block([-0.1; 3], [0.1; 3]);
+    let less = |x: [f64; 2]| [whole[0] - x[0], whole[1] - x[1]];
+    // The shells of each solid that a drum's run leaves.
+    let rows: [(&str, _, _, &[usize], [f64; 2]); 4] = [
+        (
+            "cut by the slab",
+            BooleanOp::Subtract,
+            &slab,
+            &[1, 1],
+            less(through),
+        ),
+        (
+            "met with the slab",
+            BooleanOp::Intersect,
+            &slab,
+            &[1],
+            through,
+        ),
+        (
+            "cut by the core",
+            BooleanOp::Subtract,
+            &core,
+            &[2],
+            less([0.008; 2]),
+        ),
+        (
+            "met with the core",
+            BooleanOp::Intersect,
+            &core,
+            &[1],
+            [0.008; 2],
+        ),
+    ];
+    for (what, op, tool, shells, want) in rows {
+        let out = topo::boolean_by_solid(op, &drums, tool, SweepStrategy::Realized, tol)
+            .unwrap_or_else(|e| panic!("{what}: refused: {e:?}"));
+        let read: Vec<_> = out.runs.iter().map(|run| run.solids[0].clone()).collect();
+        assert_eq!(
+            read,
+            [vec![solids[0]], vec![solids[1]]],
+            "{what}: a run a drum"
+        );
+        for (run, want) in out.runs.iter().zip(want) {
+            let body = run.left.body();
+            let left: Vec<usize> = body.solids().map(|(_, s)| s.shells.len()).collect();
+            assert_eq!(left, shells, "{what}");
+            let volume = topo::test_support::volume_at(what, body, tol, 1e-6).volume;
+            assert!(
+                (volume - want).abs() < 1e-5,
+                "{what}: {volume} against {want}"
+            );
+        }
+        let all = out.assembled.expect("something is left");
+        assert_eq!(all.solids().count(), 2 * shells.len(), "{what}: their ⊔");
+    }
+}
+
 /// **Round pieces that only touch are cut out as they stand**: balls that
 /// kiss, a ball and a rod, two rods that cross, each pair tangent at a point,
 /// inside a block. The at-rest census decides none of these, and the ball and

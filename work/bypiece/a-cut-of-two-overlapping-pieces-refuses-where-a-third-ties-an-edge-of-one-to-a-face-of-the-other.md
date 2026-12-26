@@ -2,8 +2,9 @@
 id: a-cut-of-two-overlapping-pieces-refuses-where-a-third-ties-an-edge-of-one-to-a-face-of-the-other
 kind: issue
 title: A cut or a union of an assembly refuses as a kernel defect where two pieces overlap and a third piece's records tie an edge of one to a corner of a face of the other
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
 priority: P1
 cost: M
 ---
@@ -65,3 +66,14 @@ Where the parting could tell two pieces apart (`crates/topo/src/boolean/slit.rs`
   right only if it is.
 
 Next step: settle that last point, then run this row's three pieces.
+
+## Closed (2026-12-25, `bypiece/boolean-per-solid-2`)
+
+The parting reads an edge against a face only where the two can bound one
+material: not where they are on two shells, each of another solid of one
+operand (`of_one_material`, `crates/topo/src/boolean/slit.rs`). A cut's tool
+is the exception: the walls that it leaves bound the target, so an edge of one
+of its solids can part the target along a face of another. The scene above is a row,
+`a_cut_of_one_of_three_pieces_a_record_ties_together_builds`
+(`crates/topo/tests/a_boolean_of_overlapping_solids.rs`): a cut of any one of
+the three builds, in one run and solid by solid.

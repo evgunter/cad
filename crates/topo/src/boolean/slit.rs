@@ -495,6 +495,51 @@ pub(super) struct Parted {
     pub(super) fused: Fusions,
 }
 
+/// The operands `[a, b]` of `op` whose own material its result is made of. The
+/// walls that a cut's tool leaves bound the target's, so two solids of the tool
+/// bound one material there.
+pub(super) fn kept_material<T: geom_core::Real>(
+    op: super::BooleanOp,
+    [a, b]: [&Body<T>; 2],
+) -> [Option<&Body<T>>; 2] {
+    [Some(a), (op != super::BooleanOp::Subtract).then_some(b)]
+}
+
+/// **Whether `edge` and `face` can bound one material**, which alone can part
+/// the edge there. They do not where they are on two shells, each of another
+/// solid of one operand of `kept`, as `read_back` takes them to it: an operand
+/// may hold two solids that overlap, and an edge of one with its walls inside
+/// the other is each solid's own boundary. Two of one shell are one material
+/// whatever they came from, and so may be two of two operands.
+fn of_one_material<T, F>(
+    body: &Body<T>,
+    (read_back, kept): (&ReadBack<F>, [Option<&Body<T>>; 2]),
+    edge: EdgeKey,
+    face: FaceKey,
+) -> bool
+where
+    T: geom_core::Real,
+    F: Fn(Cell) -> Result<super::ops::End, super::ops::Unspelled>,
+{
+    let wall = body.get_edge(edge).map(|e| e.he_plus);
+    let Some(wall) = wall.and_then(|he| body.face_of_half_edge(he)) else {
+        return true;
+    };
+    let shell = |f| body.get_face(f).map(|f| f.shell);
+    let of = |f| match read_back.input_end(Cell::Face(f)) {
+        Ok((operand, Cell::Face(own))) => {
+            let solid = kept[operand.index()]?.solid_of_face(own)?;
+            Some((operand, solid))
+        }
+        _ => None,
+    };
+    shell(wall) == shell(face)
+        || match (of(wall), of(face)) {
+            (Some((x, p)), Some((y, q))) => x != y || p == q,
+            _ => true,
+        }
+}
+
 /// **Parts every edge of `body` lying in one of its faces whose material
 /// both of the edge's faces leave the line into**, and returns the
 /// records that hold after it: the edge-on-face and vertex-on-face
@@ -516,7 +561,9 @@ pub(super) struct Parted {
 /// records name a crossing, is divided where it crosses `f`'s boundary
 /// first ([`divide`]), and its pieces read again. An edge whose faces both leave the line on `f`'s
 /// empty side touches `f` from outside its wedge, and stays one edge in
-/// contact with it.
+/// contact with it. So does an edge of one solid that lies in a face of
+/// another it overlaps ([`of_one_material`]): `kept` is each operand whose
+/// solids' own material the result is made of ([`kept_material`]).
 ///
 /// # Errors
 ///
@@ -528,6 +575,7 @@ pub(super) fn part_riders<T, F>(
     body: &mut Body<T>,
     contacts: &ContactRecords,
     (rows, read_back): (&mut Vec<crate::Coincidence>, &mut ReadBack<F>),
+    kept: [Option<&Body<T>>; 2],
     band: Band,
     tol: Tol,
 ) -> Result<(Vec<Parted>, ContactRecords), BooleanError>
@@ -569,6 +617,9 @@ where
         read.insert(edge);
         let mut parting = Vec::new();
         for LiesIn { face, held } in faces {
+            if !of_one_material(body, (read_back, kept), edge, face) {
+                continue;
+            }
             if let Some(tangent) = walls_inside(body, edge, face, band)? {
                 parting.push((face, tangent, held.divides, held.lies));
             }
@@ -4768,6 +4819,7 @@ mod spline_rider {
             found.iter().map(|(e, _)| e).collect::<Vec<_>>()
         );
         as_spline(&mut body, keel);
+        let input = body.clone();
         let got = part_riders(
             &mut body,
             &contacts,
@@ -4775,6 +4827,7 @@ mod spline_rider {
                 &mut Vec::new(),
                 &mut ReadBack::new(|c| Ok((crate::boolean::Operand::A, c))),
             ),
+            [Some(&input); 2],
             band(),
             Tol::witness(),
         );
@@ -4827,6 +4880,7 @@ mod spline_rider {
             "on its line the keel is a rider in the wall"
         );
         as_spline(&mut body, keel);
+        let input = body.clone();
         let got = part_riders(
             &mut body,
             &contacts,
@@ -4834,6 +4888,7 @@ mod spline_rider {
                 &mut Vec::new(),
                 &mut ReadBack::new(|c| Ok((crate::boolean::Operand::A, c))),
             ),
+            [Some(&input); 2],
             band(),
             Tol::witness(),
         );
@@ -5073,6 +5128,7 @@ mod spline_rider {
             "on its line the keel is a rider in the U face"
         );
         as_spline(&mut body, keel);
+        let input = body.clone();
         let got = part_riders(
             &mut body,
             &contacts,
@@ -5080,6 +5136,7 @@ mod spline_rider {
                 &mut Vec::new(),
                 &mut ReadBack::new(|c| Ok((crate::boolean::Operand::A, c))),
             ),
+            [Some(&input); 2],
             band(),
             Tol::witness(),
         );
@@ -5133,10 +5190,12 @@ mod spline_rider {
         let edges: BTreeSet<EdgeKey> = body.edges().map(|(e, _)| e).collect();
         let faces: BTreeSet<FaceKey> = body.faces().map(|(f, _)| f).collect();
         let mut read_back = ReadBack::new(|c| Ok((crate::boolean::Operand::A, c)));
+        let input = body.clone();
         let (parted, _) = part_riders(
             &mut body,
             &contacts,
             (&mut Vec::new(), &mut read_back),
+            [Some(&input); 2],
             band(),
             Tol::witness(),
         )

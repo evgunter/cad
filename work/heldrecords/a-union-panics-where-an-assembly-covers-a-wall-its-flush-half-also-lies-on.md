@@ -92,3 +92,18 @@ solids overlap, at that PR's merge base (91b1e93a0) and at its head:
 `(⊔ of two bricks apart) ∪ (⊔ of two resting bricks)`, x, y, z spans
 a = [(2,4),(0,1),(1,4)], [(1,4),(2,3),(0,3)] and
 b = [(2,4),(2,3),(1,2)], [(0,4),(1,2),(0,4)].
+
+## In the kernel alone (2026-12-25, a BYPIECE lane)
+
+Three bricks reach it in one run of the pair Boolean (`ops::pair_run`), drawn by
+`crates/topo/tests/a_boolean_of_overlapping_solids.rs` on
+`bypiece/boolean-per-solid-2`, about one round of flush draws in 170:
+
+| `a` | the assembly |
+|---|---|
+| [2, 3] × [2, 4] × [3, 4] | [2, 3] × [3, 4] × [3, 4] and [0, 2] × [2, 4] × [3, 4] |
+| [0, 2] × [0, 3] × [3, 4] | [0, 2] × [2, 3] × [3, 4] and [0, 2] × [3, 4] × [2, 4] |
+
+(Each draw had a third brick, left out here because it touches neither; the
+two-brick form was not run by itself.) That row's unions skip flush draws for
+this, and cite this row.

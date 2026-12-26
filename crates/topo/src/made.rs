@@ -171,6 +171,31 @@ impl MadeCells {
         }
     }
 
+    /// **What an operation left in several runs, assembled**: the cells that
+    /// its runs `carried`, and the solids of each run's result. A run's own
+    /// gate read its solids against each other, so what is read here is
+    /// one run's against another's, each solid descending from the first of its
+    /// run.
+    pub(crate) fn of_runs(
+        carried: BTreeSet<Cell>,
+        runs: impl IntoIterator<Item = Vec<SolidKey>>,
+    ) -> Self {
+        let mut descent = SolidDescent::new();
+        for run in runs {
+            let first: BTreeSet<SolidKey> = run.first().copied().into_iter().collect();
+            descent.extend(run.into_iter().map(|solid| (solid, first.clone())));
+        }
+        Self {
+            carried: Arc::new(carried),
+            descent: Arc::new(descent),
+        }
+    }
+
+    /// The cells it carried.
+    pub(crate) fn carried(&self) -> impl Iterator<Item = Cell> + '_ {
+        self.carried.iter().copied()
+    }
+
     /// Which operand solids each solid of the result descends from.
     pub(crate) fn descent(&self) -> &SolidDescent {
         &self.descent

@@ -2,7 +2,9 @@
 //! (DESIGN `[operations.operators]`): `(p ⊔ q) − t` is `(p − t) ⊔ (q − t)`,
 //! the same for `∩`, and a cut's tool is its material. Each row holds the
 //! solids' count and the volume to the rule's answer, worked out over
-//! bricks by the cells their planes cut ([`by_the_rule`]).
+//! bricks by the cells their planes cut ([`by_the_rule`]). The rows on
+//! `boolean_by_solid` hold the rule whole; those on the pair Boolean, which
+//! reads each operand in one run, that it is right or refuses.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -177,6 +179,26 @@ fn assert_by_the_rule(
     );
 }
 
+/// The body of `out` and its naming agree on the one edge that each edge was
+/// split from, read in the result's keys as a namer reads them.
+fn one_parent_each(what: &str, out: &topo::BooleanBody<f64>) {
+    let naming = &out.naming;
+    let mut keys = BTreeMap::new();
+    for &(from, to) in naming.graft_edges.iter().chain(&naming.graft_dead_edges) {
+        let other = keys.insert(from, to);
+        assert_eq!(other, None, "{what}: {from:?} has two keys in the result");
+    }
+    let mut parents = BTreeMap::new();
+    let own = (out.body.edges()).filter_map(|(e, _)| Some((e, out.body.split_parent(e)?)));
+    let killed = naming.killed_lineage.iter().map(|(&e, &up)| (e, up));
+    let carved = (naming.carved_lineage[1].iter())
+        .filter_map(|(e, up)| Some((*keys.get(e)?, *keys.get(up)?)));
+    for (e, up) in own.chain(killed).chain(carved) {
+        let held = *parents.entry(e).or_insert(up);
+        assert_eq!(held, up, "{what}: {e:?} was split from two edges");
+    }
+}
+
 /// **A cut's naming is in its tool's own cells** (`boolean::material`):
 /// every operand-B row of `cut` that names an operand's cell names one of
 /// `tool`, a discard's face read through the divisions.
@@ -203,6 +225,7 @@ fn names_the_tools_cells(what: &str, cut: &BooleanResult<f64>, tool: &AtRestBody
             "{what}: a classed piece lies on nothing of the tool: {row:?}"
         );
     }
+    one_parent_each(what, out);
     let divided: BTreeMap<_, _> = naming.face_fragments_b.rows().iter().copied().collect();
     for row in naming.discards.iter().filter(|r| r.operand == Operand::B) {
         let mut face = row.face;
@@ -252,8 +275,13 @@ fn builds_by_the_rule(what: &str, verb: BooleanOp, a: &[Brick], b: &[Brick]) {
 
 /// The right prism over `profile` from z = 0 to 1.
 fn prism(profile: &[(f64, f64)]) -> AtRestBody<f64> {
+    prism_over(profile, (0.0, 1.0))
+}
+
+/// The right prism over `profile` across `z`.
+fn prism_over(profile: &[(f64, f64)], z: (f64, f64)) -> AtRestBody<f64> {
     let tol = Tol::witness();
-    let body = common::prism_z::<f64>(profile, 0.0, 1.0, tol).body;
+    let body = common::prism_z::<f64>(profile, z.0, z.1, tol).body;
     topo::finish(Built::of(body), tol).expect("a prism finishes")
 }
 
@@ -1050,6 +1078,15 @@ fn a_cut_by_several_tools_refuses_one_whose_pieces_overlap() {
     assert!(matches!(alone, topo::NaryEnd::Built), "{alone:?}");
 }
 
+/// Whether `lost` has area in common with `of`, a region on its carrier.
+fn shares_area(
+    lost: &topo::LostRegion<f64>,
+    of: topo::CarrierRegion<'_, f64>,
+) -> Result<bool, topo::OverlapRefusal> {
+    let band = Band::linear(Tol::witness()).unwrap();
+    topo::region_meeting(lost.region(), of, band)?.at_least(topo::RegionMeets::Area)
+}
+
 /// **What each step of the union lost is on the cut's record**: three bricks
 /// in a chain, the middle one across both others. The first two are one before
 /// the third joins, and faces of the first and of the third alike have a region
@@ -1069,14 +1106,41 @@ fn a_cut_by_a_chain_records_what_each_union_lost() {
     let BooleanResult::Body(out) = &cut else {
         panic!("the target is left");
     };
-    let united = out
-        .naming
-        .discards
-        .iter()
-        .filter(|row| row.united.is_some());
-    let of: BTreeSet<_> = united
-        .filter_map(|row| tool.solid_of_face(row.face))
-        .collect();
+    let [fold] = out.lost.fused() else {
+        panic!("one group: {:?}", out.lost.fused());
+    };
+    let faces = |held: &topo::Holdings, row| -> Vec<topo::FaceKey> {
+        let held = held.lost(row).and_then(|h| h.faces());
+        let held = held.expect("the record says what was lost of which face");
+        held.iter().map(|&(_, face)| face).collect()
+    };
+    let mut of = BTreeSet::new();
+    for step in &fold.steps {
+        for (row, lost) in step.naming.discards.iter().enumerate() {
+            let lost = step.lost.of(lost);
+            for face in faces(&step.holdings, row) {
+                of.insert(tool.solid_of_face(face));
+                // In the sense that the cut holds the face in.
+                let whole =
+                    |turned| topo::CarrierRegion::new(&tool, topo::RegionCell::Face(face), turned);
+                assert!(shares_area(&lost, whole(true)).unwrap(), "{face:?}");
+                assert!(
+                    shares_area(&lost, whole(false)).is_err(),
+                    "{face:?} unturned"
+                );
+                // The cut's own discards tell of none of it.
+                for (own, d) in out.naming.discards.iter().enumerate() {
+                    if d.operand == Operand::B && faces(&out.holdings, own).contains(&face) {
+                        let cuts = out.lost.of(d);
+                        assert!(
+                            !shares_area(&lost, cuts.region()).unwrap(),
+                            "{face:?} twice"
+                        );
+                    }
+                }
+            }
+        }
+    }
     assert_eq!(of.len(), 3, "each piece lost a region: {of:?}");
 }
 
@@ -1123,6 +1187,19 @@ fn a_cut_by_overlapping_pieces_builds_at_interval() {
         ),
         "a target in one piece alone is cut away whole"
     );
+    // The two pieces cut and met by a block in both, solid by solid.
+    let core = brick(&[(2.2, 3.8), (2.2, 3.8), (2.7, 3.8)]);
+    for (verb, shells) in [
+        (BooleanOp::Subtract, [2, 2]),
+        (BooleanOp::Intersect, [1, 1]),
+    ] {
+        let runs = topo::boolean_by_solid(verb, &tool, &core, SweepStrategy::Realized, tol)
+            .expect("each piece's run builds");
+        assert_eq!(runs.runs.len(), 2, "{verb:?}: a run a piece");
+        let all = runs.assembled.expect("a body");
+        let left: Vec<usize> = all.solids().map(|(_, s)| s.shells.len()).collect();
+        assert_eq!(left, shells, "{verb:?}");
+    }
 }
 
 /// **Copies of a body whose solids overlap are not apart where a solid of
@@ -1151,6 +1228,701 @@ fn a_copy_buried_in_one_of_two_overlapping_solids_is_not_apart() {
             let apart = separation.apart(&[at(0.0), at(-100.0)]);
             let want = if buried { vec![] } else { vec![(0, 1)] };
             assert_eq!(apart, want, "x = {x}, flipped {flipped}");
+        }
+    }
+}
+
+/// `⊔ a` and `⊔ b` under `verb`, solid by solid.
+fn by_solid(
+    verb: BooleanOp,
+    a: &AtRestBody<f64>,
+    b: &AtRestBody<f64>,
+) -> Result<topo::SolidRuns<f64>, BooleanError> {
+    topo::boolean_by_solid(verb, a, b, SweepStrategy::Realized, Tol::witness())
+}
+
+/// The volume of one solid with planar faces and straight edges, by the
+/// divergence theorem over its loops.
+fn solid_volume(body: &topo::Body<f64>, solid: topo::SolidKey) -> f64 {
+    let at = |he| {
+        let start = body.get_half_edge(he).expect("a half-edge").start;
+        let p = topo::readback::vertex_point(body, start).expect("a vertex");
+        [p.x, p.y, p.z]
+    };
+    let mut six = 0.0;
+    for face in body.faces_of_solid(solid).expect("a solid") {
+        for (_, l, _) in body.face(face).expect("a face").loops() {
+            let topo::LoopBoundary::Cycle { first } = l.boundary else {
+                continue;
+            };
+            let ring: Vec<_> = body
+                .loop_cycle(first)
+                .expect("a loop")
+                .into_iter()
+                .map(at)
+                .collect();
+            for w in ring[1..].windows(2) {
+                let ([ax, ay, az], [bx, by, bz], [cx, cy, cz]) = (ring[0], w[0], w[1]);
+                six +=
+                    ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx);
+            }
+        }
+    }
+    six / 6.0
+}
+
+/// Every solid of `body`'s volume and shells, sorted by volume.
+fn volumes(body: &AtRestBody<f64>) -> Vec<(f64, usize)> {
+    let mut out: Vec<_> = body
+        .solids()
+        .map(|(key, solid)| (solid_volume(body, key), solid.shells.len()))
+        .collect();
+    out.sort_by(|x, y| x.0.total_cmp(&y.0));
+    out
+}
+
+/// Whether two lists of [`volumes`] are one: the shells of solids of one
+/// volume in any order.
+fn same(x: &[(f64, usize)], y: &[(f64, usize)]) -> bool {
+    let shells = |of: &[(f64, usize)]| of.iter().map(|x| x.1).sum::<usize>();
+    x.len() == y.len()
+        && shells(x) == shells(y)
+        && x.iter().zip(y).all(|(x, y)| (x.0 - y.0).abs() < 1e-9)
+}
+
+/// **Every record of `runs`' assembly names what it cites**: a record of an
+/// operand, or a coincidence of a run or of the assembly, in the order
+/// [`topo::SolidRuns::assembled`] numbers them.
+fn cites_what_it_holds(what: &str, runs: &topo::SolidRuns<f64>, of: [&AtRestBody<f64>; 2]) {
+    let Some(all) = &runs.assembled else {
+        return;
+    };
+    let decided: usize = runs.runs.iter().map(|run| run.rows().len()).sum();
+    let decided = decided + runs.rows.len();
+    let held = of.map(|body| topo::FinishedBody::records(body).rows().len());
+    for backing in topo::FinishedBody::records(all)
+        .cites()
+        .flat_map(topo::Cites::iter)
+    {
+        match backing {
+            topo::Backing::Decided(k) => assert!((k as usize) < decided, "{what}: row {k}"),
+            topo::Backing::Carried { input, record } => assert!(
+                (record as usize) < held[input as usize],
+                "{what}: operand {input}'s record {record}"
+            ),
+        }
+    }
+}
+
+/// `runs` is the rule's answer over the bricks `a` and `b`, solid by solid:
+/// the whole, and what each solid of `a` left by itself.
+fn assert_runs_by_the_rule(
+    what: &str,
+    verb: BooleanOp,
+    (a, b): (&[Brick], &[Brick]),
+    (body_a, body_b): (&AtRestBody<f64>, &AtRestBody<f64>),
+    runs: &topo::SolidRuns<f64>,
+) {
+    let want = by_the_rule(verb, a, b);
+    let got = runs.assembled.as_ref().map_or_else(Vec::new, volumes);
+    assert!(
+        same(&got, &want),
+        "{what}: {got:?}, and the rule gives {want:?}"
+    );
+    let left: usize = runs
+        .runs
+        .iter()
+        .map(|r| r.left.body().solids().count())
+        .sum();
+    assert_eq!(
+        left,
+        want.len(),
+        "{what}: the runs' solids are the assembly's"
+    );
+    cites_what_it_holds(what, runs, [body_a, body_b]);
+    let [solids_a, solids_b] =
+        [body_a, body_b].map(|body| body.solids().map(|(s, _)| s).collect::<Vec<_>>());
+    for (solid, _) in runs.assembled.iter().flat_map(|all| all.solids()) {
+        let run = runs.run_of(solid);
+        let run = run.unwrap_or_else(|| panic!("{what}: {solid:?} is of no run"));
+        for (s, from) in runs.from.iter().enumerate() {
+            let from = &from[&solid];
+            assert!(
+                from.iter().all(|k| run.solids[s].contains(k)),
+                "{what}: {from:?}"
+            );
+        }
+        if verb == BooleanOp::Union {
+            continue;
+        }
+        // Within the one solid of A that it says it comes of.
+        let from: Vec<_> = runs.from[0][&solid].iter().collect();
+        let [own] = from[..] else {
+            // A meet that a solid of A holds inside it has no face of it.
+            assert!(
+                from.is_empty() && verb == BooleanOp::Intersect,
+                "{what}: {from:?}"
+            );
+            continue;
+        };
+        let own = a[solids_a
+            .iter()
+            .position(|k| k == own)
+            .expect("a solid of A")];
+        let all: &topo::Body<f64> = runs.assembled.as_ref().expect("it holds the solid");
+        for face in all.faces_of_solid(solid).expect("a solid") {
+            for (_, l, _) in all.face(face).expect("a face").loops() {
+                let topo::LoopBoundary::Cycle { first } = l.boundary else {
+                    continue;
+                };
+                for he in all.loop_cycle(first).expect("a loop") {
+                    let start = all.get_half_edge(he).expect("a half-edge").start;
+                    let p = topo::readback::vertex_point(all, start).expect("a vertex");
+                    let within = [p.x, p.y, p.z].into_iter().zip(own);
+                    let mut within = within.map(|(x, (lo, hi))| lo - 1e-9 < x && x < hi + 1e-9);
+                    assert!(within.all(|x| x), "{what}: {solid:?} is not of {own:?}");
+                }
+            }
+        }
+    }
+    for run in &runs.runs {
+        let of = |solids: &[topo::SolidKey], named: &[topo::SolidKey], bricks: &[Brick]| {
+            named
+                .iter()
+                .map(|s| {
+                    bricks[solids
+                        .iter()
+                        .position(|k| k == s)
+                        .expect("an operand's solid")]
+                })
+                .collect::<Vec<Brick>>()
+        };
+        let [read_a, read_b] = &run.solids;
+        let (a, b) = (of(&solids_a, read_a, a), of(&solids_b, read_b, b));
+        let want = by_the_rule(verb, &a, &b);
+        let got = volumes(run.left.body());
+        assert!(
+            same(&got, &want),
+            "{what}: the run of {read_a:?} and {read_b:?} left {got:?}, and the rule gives \
+             {want:?}"
+        );
+        // Its naming is about the operands as they were handed in.
+        if let topo::RunLeft::Made(out) = &run.left {
+            let held = out.holdings.faces().filter_map(|(_, held)| held.faces());
+            for &(place, face) in held.flatten() {
+                assert!(
+                    [body_a, body_b][place].get_face(face).is_some(),
+                    "{what}: a run names operand {place}'s {face:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **A cut and a meet of overlapping pieces, piece by piece**: a wall of the
+/// tool inside both pieces is left once with each, a piece the tool does not
+/// reach stands as it is, and a meet of two pairs is four meets. Each refuses
+/// or cannot be stated in one run.
+#[test]
+fn a_boolean_by_solid_leaves_each_piece_its_own() {
+    let crossed: [Brick; 2] = [
+        [(-3.0, 3.0), (-0.5, 0.5), (0.0, 1.0)],
+        [(-0.5, 0.5), (-3.0, 3.0), (0.25, 1.25)],
+    ];
+    let rows: [(&str, &[Brick], &[Brick]); 6] = [
+        (
+            "a post through both",
+            &crossed,
+            &[[(-0.2, 0.2), (-0.2, 0.2), (-1.0, 2.0)]],
+        ),
+        (
+            "a tool over the crossing",
+            &crossed,
+            &[[(-1.5, 1.5), (-1.5, 1.5), (0.5, 2.5)]],
+        ),
+        (
+            "a slab through one",
+            &crossed,
+            &[[(1.0, 1.5), (-1.0, 1.0), (-1.0, 2.0)]],
+        ),
+        (
+            "a tool that reaches neither",
+            &crossed,
+            &[[(1.0, 1.5), (1.0, 1.5), (5.0, 6.0)]],
+        ),
+        (
+            "three pieces, one apart",
+            &[crossed[0], crossed[1], [(2.0, 2.5), (2.0, 2.5), (0.0, 1.0)]],
+            &[[(-0.2, 2.25), (-0.2, 2.25), (-1.0, 2.0)]],
+        ),
+        (
+            "two pairs",
+            &crossed,
+            &[
+                [(-1.0, 1.0), (-1.0, 1.0), (0.4, 0.9)],
+                [(-0.3, 2.0), (-0.3, 2.0), (0.1, 0.7)],
+            ],
+        ),
+    ];
+    for (what, a, b) in rows {
+        let (body_a, body_b) = (bricks(a), bricks(b));
+        for verb in [BooleanOp::Subtract, BooleanOp::Intersect] {
+            for (x, y, side_x, side_y) in [(a, b, &body_a, &body_b), (b, a, &body_b, &body_a)] {
+                let what = format!("{what}, {verb:?} of {x:?} and {y:?}");
+                let runs = by_solid(verb, side_x, side_y)
+                    .unwrap_or_else(|e| panic!("{what}: refused {e:?}"));
+                assert_runs_by_the_rule(&what, verb, (x, y), (side_x, side_y), &runs);
+            }
+        }
+    }
+}
+
+/// **A union joins its tool to the pieces that it fuses with, and leaves the
+/// others standing**: a block at one bar's end makes one solid of the two and
+/// leaves the other bar, whose overlap with the first is the operand's finding
+/// and is not said again. A
+/// block that would fuse both bars refuses naming them, and one run over the
+/// three builds nothing. One in neither stands beside them.
+#[test]
+fn a_union_by_solid_joins_what_it_fuses_and_refuses_to_fuse_an_overlap() {
+    let bars: [Brick; 2] = [
+        [(-3.0, 3.0), (-0.5, 0.5), (0.0, 1.0)],
+        [(-0.5, 0.5), (-3.0, 3.0), (0.25, 1.25)],
+    ];
+    let body = bricks(&bars);
+    let solids: Vec<_> = body.solids().map(|(solid, _)| solid).collect();
+    let end = bricks(&[[(2.0, 4.0), (-1.0, 1.0), (0.5, 2.0)]]);
+    // 6 + 6, less 0.5 shared.
+    let (joined, bar) = (11.5, 6.0);
+    for flipped in [false, true] {
+        let (x, y) = if flipped {
+            (&end, &body)
+        } else {
+            (&body, &end)
+        };
+        let runs = by_solid(BooleanOp::Union, x, y).expect("it builds");
+        let all = runs.assembled.as_ref().expect("a body");
+        assert!(
+            same(&volumes(all), &[(bar, 1), (joined, 1)]),
+            "{:?}",
+            volumes(all)
+        );
+        assert!(runs.rows.is_empty(), "{:?}", runs.rows);
+        assert!(runs.unread.is_empty(), "{:?}", runs.unread);
+        let of_bars = usize::from(flipped);
+        let read: Vec<_> = runs
+            .runs
+            .iter()
+            .map(|r| r.solids[of_bars].clone())
+            .collect();
+        assert_eq!(read, [vec![solids[0]], vec![solids[1]]]);
+    }
+    let over = bricks(&[[(-1.5, 1.5), (-1.5, 1.5), (0.5, 2.5)]]);
+    for (x, y, side) in [(&body, &over, Operand::A), (&over, &body, Operand::B)] {
+        match by_solid(BooleanOp::Union, x, y).map(drop) {
+            Err(BooleanError::SolidsOverlap {
+                operand,
+                solids: named,
+                unread: None,
+            }) => assert_eq!((operand, &named[..]), (side, &solids[..])),
+            other => panic!("{side:?}: refuses SolidsOverlap, got {other:?}"),
+        }
+        assert!(op(BooleanOp::Union, x, y).is_err(), "{side:?}");
+    }
+    let far = bricks(&[[(8.0, 9.0), (8.0, 9.0), (8.0, 9.0)]]);
+    let runs = by_solid(BooleanOp::Union, &body, &far).expect("it builds");
+    assert!(
+        runs.runs
+            .iter()
+            .all(|r| matches!(r.left, topo::RunLeft::Stands(_))),
+        "nothing is joined"
+    );
+    assert!(same(
+        &volumes(&runs.assembled.unwrap()),
+        &[(1.0, 1), (bar, 1), (bar, 1)]
+    ));
+}
+
+/// Every backing of every record of `body` that is of two faces.
+fn seats(body: &AtRestBody<f64>) -> Vec<topo::Backing> {
+    let records = topo::FinishedBody::records(body);
+    let of_faces = records.rows().iter().filter(|row| {
+        matches!(
+            row.record.cells(),
+            [topo::Cell::Face(_), topo::Cell::Face(_)]
+        )
+    });
+    of_faces.flat_map(|row| row.cites.iter()).collect()
+}
+
+/// **A record between two solids of one operand is carried, and not decided
+/// again**: two blocks resting on each other, a post cut through both, in one
+/// run as the pair Boolean's. Beside a third block that overlaps one of them
+/// that one is cut by itself, so two runs read the seat, and the record of
+/// what is left of it cites the operand's.
+#[test]
+fn a_rest_between_two_pieces_outlives_a_cut_by_solid() {
+    let stacked: [Brick; 2] = [
+        [(0.0, 3.0), (0.0, 3.0), (0.0, 1.0)],
+        [(0.0, 3.0), (0.0, 3.0), (1.0, 2.0)],
+    ];
+    let third: Brick = [(2.0, 5.0), (1.0, 2.0), (0.2, 0.8)];
+    let post: [Brick; 1] = [[(0.5, 1.0), (0.5, 1.0), (-1.0, 3.0)]];
+    for (a, runs_want) in [
+        (stacked.to_vec(), 1),
+        ([stacked[0], stacked[1], third].to_vec(), 3),
+    ] {
+        let (body_a, body_b) = (bricks(&a), bricks(&post));
+        assert_eq!(seats(&body_a).len(), 1);
+        let runs = by_solid(BooleanOp::Subtract, &body_a, &body_b).expect("it builds");
+        assert_eq!(runs.runs.len(), runs_want);
+        assert_runs_by_the_rule(
+            "a post",
+            BooleanOp::Subtract,
+            (&a, &post),
+            (&body_a, &body_b),
+            &runs,
+        );
+        assert!(runs.rows.is_empty(), "decided nothing: {:?}", runs.rows);
+        assert!(runs.unread.is_empty(), "{:?}", runs.unread);
+        let seat = topo::Backing::Carried {
+            input: 0,
+            record: 0,
+        };
+        assert_eq!(seats(&runs.assembled.unwrap()), [seat]);
+    }
+}
+
+/// **Two pieces that overlap in one place and rest in another are cut each by
+/// itself, and the rest is carried**: a bridge with one foot sunk in a slab and
+/// the other resting on it. A post through the resting foot divides the seat,
+/// one through the sunk foot does not reach it, and one that takes the whole
+/// resting foot away takes the record with it.
+#[test]
+fn a_rest_beside_an_overlap_outlives_a_cut_by_solid() {
+    let mut bridge = brick(&[(0.0, 1.0), (0.0, 1.0), (0.0, 2.0)]);
+    for foot in [
+        [(0.0, 4.0), (0.0, 1.0), (1.5, 2.0)],
+        [(3.0, 4.0), (0.0, 1.0), (-0.5, 2.0)],
+    ] {
+        let BooleanResult::Body(joined) = op(BooleanOp::Union, &bridge, &brick(&foot)).unwrap()
+        else {
+            panic!("a bridge");
+        };
+        bridge = joined.body;
+    }
+    let slab = brick(&[(-1.0, 5.0), (-1.0, 2.0), (-1.0, 0.0)]);
+    let both = assembled(&[bridge, slab]);
+    let [seat] = seats(&both)[..] else {
+        panic!("the premise: one seat, got {:?}", seats(&both));
+    };
+    assert!(matches!(seat, topo::Backing::Decided(_)));
+    let at = topo::FinishedBody::records(&both).rows();
+    let at = at.iter().position(|row| {
+        matches!(
+            row.record.cells(),
+            [topo::Cell::Face(_), topo::Cell::Face(_)]
+        )
+    });
+    let seat = topo::Backing::Carried {
+        input: 0,
+        record: u32::try_from(at.unwrap()).unwrap(),
+    };
+    // The bridge's 2 + 1.5 + 2, less the two corners the deck shares, and the
+    // slab's 18.
+    let (of_bridge, of_slab) = (2.0 + 1.0 + 2.5, 18.0);
+    for (what, post, less, left) in [
+        (
+            "the resting foot",
+            [(0.2, 0.8), (0.2, 0.8), (-2.0, 3.0)],
+            [0.72, 0.36],
+            1,
+        ),
+        (
+            "the sunk foot",
+            [(3.2, 3.8), (0.2, 0.8), (-2.0, 3.0)],
+            [0.9, 0.36],
+            1,
+        ),
+        (
+            "the whole foot",
+            [(-0.5, 1.5), (-0.5, 1.5), (-2.0, 1.0)],
+            [1.0, 4.0],
+            0,
+        ),
+    ] {
+        let post = brick(&post);
+        let runs = by_solid(BooleanOp::Subtract, &both, &post)
+            .unwrap_or_else(|e| panic!("{what}: refused {e:?}"));
+        assert_eq!(runs.runs.len(), 2, "{what}");
+        cites_what_it_holds(what, &runs, [&both, &post]);
+        let all = runs.assembled.as_ref().unwrap();
+        let want = [(of_bridge - less[0], 1), (of_slab - less[1], 1)];
+        assert!(same(&volumes(all), &want), "{what}: {:?}", volumes(all));
+        assert_eq!(seats(all), vec![seat; left], "{what}");
+        assert!(runs.unread.is_empty(), "{what}: {:?}", runs.unread);
+    }
+}
+
+/// **A touch that a cut makes between two pieces is its own decision**: two
+/// blocks that overlap in a corner, the corner cut away, touch along a line
+/// after. The operand holds no record of it.
+#[test]
+fn a_touch_that_a_cut_by_solid_makes_is_recorded_as_its_own() {
+    let blocks: [Brick; 2] = [
+        [(0.0, 2.0), (0.0, 2.0), (0.0, 1.0)],
+        [(1.0, 3.0), (1.0, 3.0), (0.0, 1.0)],
+    ];
+    let corner: [Brick; 1] = [[(1.0, 4.0), (-1.0, 2.0), (-1.0, 2.0)]];
+    let (a, t) = (bricks(&blocks), bricks(&corner));
+    let runs = by_solid(BooleanOp::Subtract, &a, &t).expect("it builds");
+    let what = "the corner";
+    assert_runs_by_the_rule(
+        what,
+        BooleanOp::Subtract,
+        (&blocks, &corner),
+        (&a, &t),
+        &runs,
+    );
+    let all = runs.assembled.as_ref().unwrap();
+    let records = topo::FinishedBody::records(all);
+    assert!(records.edge_edge().count() == 1, "{records:?}");
+    assert!(!runs.rows.is_empty());
+    let before: usize = runs.runs.iter().map(|run| run.rows().len()).sum();
+    let own = |b: topo::Backing| matches!(b, topo::Backing::Decided(k) if k as usize >= before);
+    assert!(
+        records.cites().flat_map(topo::Cites::iter).all(own),
+        "{records:?}"
+    );
+    assert!(runs.unread.is_empty(), "{:?}", runs.unread);
+}
+
+/// **A touch on what a face grew by is the operation's own**: a block joined
+/// flush to one of two pieces that overlap, so that its top is one face with the
+/// piece's, and the other piece, which hangs over the block and meets that top
+/// along an edge. No operand holds the touch. Red where the grown face is taken
+/// for the piece's own: neither cell is then the union's, and nothing asks.
+#[test]
+fn a_touch_on_what_a_union_added_to_a_face_is_its_own() {
+    let low = brick(&[(0.0, 2.0), (0.0, 2.0), (-1.0, 2.0)]);
+    let hook = prism(&[
+        (0.5, 1.0),
+        (1.0, 1.0),
+        (1.0, 3.0),
+        (3.0, 2.0),
+        (3.0, 4.0),
+        (0.5, 4.0),
+    ]);
+    let block = brick(&[(2.0, 4.0), (0.0, 2.0), (-1.0, 2.0)]);
+    for pieces in [[low.clone(), hook.clone()], [hook, low]] {
+        let pieces = assembled(&pieces);
+        for (a, b) in [(&pieces, &block), (&block, &pieces)] {
+            let runs = by_solid(BooleanOp::Union, a, b).expect("it builds");
+            let all = runs.assembled.as_ref().unwrap();
+            // The two blocks' 24; the hook's 0.5 × 3, and what hangs over.
+            assert!(
+                same(&volumes(all), &[(4.5, 1), (24.0, 1)]),
+                "{:?}",
+                volumes(all)
+            );
+            let records = topo::FinishedBody::records(all);
+            assert!(!runs.rows.is_empty(), "{records:?}");
+            assert!(!records.rows().is_empty());
+            assert!(runs.unread.is_empty(), "{:?}", runs.unread);
+        }
+    }
+}
+
+/// **A pair that no reading decides needs no decision**: two bricks four ε into
+/// each other are cut each by itself, where one run refuses them.
+#[test]
+fn a_pair_that_no_reading_decides_is_cut_each_by_itself() {
+    let past = 4.0 * Tol::witness().eps();
+    let pair = bricks(&[
+        [(0.0, 1.0), (0.0, 1.0), (0.0, 1.0)],
+        [(1.0 - past, 2.0), (0.0, 1.0), (0.0, 1.0)],
+    ]);
+    let across = brick(&[(0.5, 1.5), (-1.0, 0.5), (-1.0, 0.5)]);
+    assert!(op(BooleanOp::Subtract, &pair, &across).is_err());
+    let runs = by_solid(BooleanOp::Subtract, &pair, &across).expect("it builds");
+    let left: Vec<_> = runs
+        .runs
+        .iter()
+        .map(|run| common::pinned_volume("a run", run.left.body(), Tol::witness()).volume)
+        .collect();
+    assert_eq!(left.len(), 2);
+    assert!(left.iter().all(|v| (v - 0.875).abs() < 1e-4), "{left:?}");
+}
+
+/// **An edge of one piece in a face of another that it overlaps stays one
+/// edge**, where a third piece's records tie the two at a point: a wedge `p`,
+/// a prism `q` across its nose, and a prism `s` that rests on `p` at a corner
+/// and on `q` along an edge. A cut of any one of them leaves the others, run
+/// solid by solid or, clear of the overlap, in one run. Red where the parting
+/// reads the edge of `q` against the face of `p`.
+#[test]
+fn a_cut_of_one_of_three_pieces_a_record_ties_together_builds() {
+    let turned = |profile: &[(f64, f64)], x: (f64, f64)| {
+        // (y, z) and x, from (x, y) and z.
+        let mut turn = geom_core::Affine3::identity();
+        turn.linear = geom_core::Mat3::from_cols(
+            geom_core::Vec3::unit_y(),
+            geom_core::Vec3::unit_z(),
+            geom_core::Vec3::unit_x(),
+        );
+        let map = geom_core::test_support::rigid(&turn, Tol::witness());
+        let body = topo::transform_rigid(&prism_over(profile, x), &map).expect("it turns");
+        topo::finish(Built::of(body), Tol::witness()).expect("a prism finishes")
+    };
+    let p = prism(&[(0.0, 0.0), (2.0, -1.0), (2.0, 1.0)]);
+    let q = turned(&[(0.0, 1.0), (1.0, 0.0), (1.0, 2.0)], (-1.0, 1.0));
+    let s = turned(&[(0.0, 1.0), (-1.0, 2.0), (-1.0, 0.0)], (-1.0, 0.0));
+    let all = assembled(&[p, q, s]);
+    for (what, cutter, less) in [
+        (
+            "p",
+            [(1.5, 3.0), (-2.0, -0.5), (-1.0, 0.5)],
+            [0.09375, 0.0, 0.0],
+        ),
+        (
+            "q",
+            [(-2.0, -0.5), (0.5, 3.0), (-1.0, 0.9)],
+            [0.0, 0.1625, 0.0],
+        ),
+        (
+            "s",
+            [(-2.0, -0.5), (-3.0, -0.5), (-1.0, 0.9)],
+            [0.0, 0.0, 0.1625],
+        ),
+    ] {
+        let mut want: Vec<(f64, usize)> = [2.0, 2.0, 1.0]
+            .iter()
+            .zip(less)
+            .map(|(v, l)| (v - l, 1))
+            .collect();
+        want.sort_by(|x, y| x.0.total_cmp(&y.0));
+        let cutter = brick(&cutter);
+        let runs = by_solid(BooleanOp::Subtract, &all, &cutter)
+            .unwrap_or_else(|e| panic!("{what}: refused {e:?}"));
+        cites_what_it_holds(what, &runs, [&all, &cutter]);
+        let left = runs.assembled.as_ref().expect("a body");
+        assert!(same(&volumes(left), &want), "{what}: {:?}", volumes(left));
+        let held = |body: &AtRestBody<f64>| topo::FinishedBody::records(body).rows().len();
+        assert_eq!(held(left), held(&all), "{what}: each touch is carried");
+        assert!(runs.rows.is_empty(), "{what}: {:?}", runs.rows);
+        assert!(runs.unread.is_empty(), "{what}: {:?}", runs.unread);
+        match op(BooleanOp::Subtract, &all, &cutter) {
+            Ok(BooleanResult::Body(out)) => {
+                assert!(same(&volumes(&out.body), &want), "{what}, in one run")
+            }
+            other => panic!("{what}: in one run {:?}", other.map(|r| measured(&r))),
+        }
+    }
+}
+
+/// The rule's `⊔ a ∪ ⊔ b`: a volume and shells per solid, sorted, or `None` where it
+/// would fuse two bricks of one side that overlap. A brick of each side are
+/// fused where their two fill one part.
+fn union_by_the_rule(a: &[Brick], b: &[Brick]) -> Option<Vec<(f64, usize)>> {
+    let all: Vec<Brick> = a.iter().chain(b).copied().collect();
+    let within = |of: &[usize]| parts(&all, |x| of.iter().any(|&k| holds(&all[k], x)));
+    let mut group: Vec<usize> = (0..all.len()).collect();
+    for i in 0..a.len() {
+        for j in a.len()..all.len() {
+            if within(&[i, j]).len() == 1 {
+                let (x, y) = (group[i], group[j]);
+                group.iter_mut().filter(|g| **g == y).for_each(|g| *g = x);
+            }
+        }
+    }
+    let shared = |i: usize, j: usize| {
+        (0..3).all(|k| all[i][k].0.max(all[j][k].0) < all[i][k].1.min(all[j][k].1))
+    };
+    for i in 0..all.len() {
+        for j in 0..i {
+            if (i < a.len()) == (j < a.len()) && group[i] == group[j] && shared(i, j) {
+                return None;
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for root in 0..all.len() {
+        let of: Vec<usize> = (0..all.len()).filter(|&k| group[k] == root).collect();
+        if !of.is_empty() {
+            out.extend(within(&of));
+        }
+    }
+    out.sort_by(|x, y| x.0.total_cmp(&y.0));
+    Some(out)
+}
+
+/// **An edge of the tool that two unions split is told by one key**, and each
+/// piece of it by the one edge that it was split from: a bar over two feet, in
+/// every order, of which some split a foot's rim twice.
+#[test]
+fn a_cut_by_a_bar_on_two_feet_gives_each_edge_one_parent() {
+    let parts = [
+        [(-1.5, -1.0), (-1.0, 1.0), (-0.1, 0.1)],
+        [(1.0, 1.5), (-1.0, 1.0), (-0.1, 0.1)],
+        [(-2.0, 2.0), (-0.2, 0.2), (0.1, 0.3)],
+    ];
+    let target = bricks(&[[(-3.0, 3.0), (-0.5, 0.5), (0.05, 0.4)]]);
+    for order in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        let tool = bricks(&order.map(|i: usize| parts[i]));
+        let cut = op(BooleanOp::Subtract, &target, &tool).expect("the cut builds");
+        names_the_tools_cells(&format!("{order:?}"), &cut, &tool);
+    }
+}
+
+/// **So is one that a run by solid cuts by**: the same tool, alone and with a
+/// copy of itself clear of it, out of two blocks that overlap, each a run that
+/// reads the tool whole.
+#[test]
+fn a_cut_by_solid_by_a_bar_on_two_feet_gives_each_edge_one_parent() {
+    let parts = |y: f64| -> [Brick; 3] {
+        [
+            [(-1.5, -1.0), (y - 1.0, y + 1.0), (-0.1, 0.1)],
+            [(1.0, 1.5), (y - 1.0, y + 1.0), (-0.1, 0.1)],
+            [(-2.0, 2.0), (y - 0.2, y + 0.2), (0.1, 0.3)],
+        ]
+    };
+    let blocks: [Brick; 2] = [
+        [(-3.0, 3.0), (-0.5, 0.5), (0.05, 0.4)],
+        [(-3.0, 0.5), (-0.4, 4.0), (0.05, 0.35)],
+    ];
+    let target = bricks(&blocks);
+    let [near, far] = [parts(0.0), parts(3.0)];
+    for of in [&near[..], &[near, far].concat()] {
+        for order in [[0, 1, 2], [0, 2, 1], [2, 1, 0]] {
+            let of: Vec<Brick> = of
+                .chunks(3)
+                .flat_map(|three| order.map(|i: usize| three[i]))
+                .collect();
+            let tool = bricks(&of);
+            let what = format!("{} parts, {order:?}", of.len());
+            let runs = by_solid(BooleanOp::Subtract, &target, &tool)
+                .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+            assert_runs_by_the_rule(
+                &what,
+                BooleanOp::Subtract,
+                (&blocks, &of),
+                (&target, &tool),
+                &runs,
+            );
+            assert_eq!(runs.runs.len(), 2, "{what}");
+            for run in runs.runs {
+                let topo::RunLeft::Made(out) = run.left else {
+                    panic!("{what}: the tool reaches each block");
+                };
+                names_the_tools_cells(&what, &BooleanResult::Body(*out), &tool);
+            }
         }
     }
 }
@@ -1249,8 +2021,13 @@ fn overlap(pieces: &[Brick]) -> bool {
 /// [2, 4] × [1, 2] × [3, 4] cut by itself with [3, 4] × [1, 3] × [2, 3] below
 /// it. A section whose side no such point reads (`Join`) is
 /// [1, 2] × [3, 4] × [0, 4] met with [1, 2] × [3, 4] × [0, 2] and
-/// [0, 4] × [3, 4] × [2, 3], and only a meet is let refuse so.
-const FLUSH_REFUSALS: [BooleanErrorKind; 12] = [
+/// [0, 4] × [3, 4] × [2, 3]. A cut that refuses so is
+/// [2, 4] × [0, 3] × [2, 3] cut by [3, 4] × [3, 4] × [0, 4],
+/// [2, 3] × [1, 3] × [1, 4] and [0, 4] × [2, 3] × [3, 4], alike when the
+/// three are united first
+/// (`work/bypiece/a-cut-by-three-flush-pieces-refuses-in-the-join.md`).
+const FLUSH_REFUSALS: [BooleanErrorKind; 13] = [
+    BooleanErrorKind::Join,
     BooleanErrorKind::CoincidentShell,
     BooleanErrorKind::VertexReadTwice,
     BooleanErrorKind::PartnerAlongFace,
@@ -1273,6 +2050,9 @@ const FLUSH_REFUSALS: [BooleanErrorKind; 12] = [
 /// - in general position nothing else, but `Pieces` where two bricks of the
 ///   target overlap out of the tool's reach, which leaves two crossing solids;
 /// - with flush faces one of [`FLUSH_REFUSALS`] beside.
+///
+/// Solid by solid every draw in general position builds, a union too, but for
+/// one that would fuse two bricks of one operand that overlap.
 #[test]
 fn a_boolean_of_drawn_overlapping_bricks_is_the_per_piece_one() {
     let mut rng = fuzz::start("a_boolean_of_overlapping_solids");
@@ -1283,6 +2063,22 @@ fn a_boolean_of_drawn_overlapping_bricks_is_the_per_piece_one() {
                 let b: Vec<Brick> = (0..n).map(|_| draw.brick(&mut rng)).collect();
                 let (body_a, body_b) = (bricks(&a), bricks(&b));
                 let general = general(a.iter().chain(&b));
+                // Flush bricks reach a panic of the union's own:
+                // `work/heldrecords/a-union-panics-where-an-assembly-covers-a-wall-its-flush-half-also-lies-on.md`.
+                if general {
+                    let what = format!("{draw:?} ∪ of {a:?} and {b:?}, {}", fuzz::replay());
+                    match (
+                        by_solid(BooleanOp::Union, &body_a, &body_b),
+                        union_by_the_rule(&a, &b),
+                    ) {
+                        (Ok(runs), Some(want)) => {
+                            let got = volumes(&runs.assembled.expect("a body"));
+                            assert!(same(&got, &want), "{what}: {got:?}, and the rule {want:?}");
+                        }
+                        (Err(BooleanError::SolidsOverlap { unread: None, .. }), None) => {}
+                        (got, want) => panic!("{what}: {got:?}, and the rule gives {want:?}"),
+                    }
+                }
                 for verb in [BooleanOp::Subtract, BooleanOp::Intersect] {
                     let what = format!("{draw:?} {verb:?} of {a:?} and {b:?}, {}", fuzz::replay());
                     let met = verb == BooleanOp::Intersect;
@@ -1302,12 +2098,20 @@ fn a_boolean_of_drawn_overlapping_bricks_is_the_per_piece_one() {
                                 crossing && e.kind() == BooleanErrorKind::Pieces
                             } else {
                                 // Outside the lattice two planes are in band.
-                                !matches!(draw, Draw::Lattice)
-                                    || FLUSH_REFUSALS.contains(&e.kind())
-                                    || met && e.kind() == BooleanErrorKind::Join
+                                !matches!(draw, Draw::Lattice) || FLUSH_REFUSALS.contains(&e.kind())
                             };
                             assert!(!twice && of_its_class, "{what}: refused {e:?}");
                         }
+                    }
+                    match by_solid(verb, &body_a, &body_b) {
+                        Ok(runs) => assert_runs_by_the_rule(
+                            &format!("{what}, by solid"),
+                            verb,
+                            (&a, &b),
+                            (&body_a, &body_b),
+                            &runs,
+                        ),
+                        Err(e) => assert!(!general, "{what}, by solid: refused {e:?}"),
                     }
                 }
             }

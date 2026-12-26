@@ -24,6 +24,19 @@ full review found (its NOTE N-1, `review/PR-9032/report.md` on
 `origin/main` at `59a5012296` merged in (2026-12-18). The PR touches no
 file the row reads, so it is main's.
 
+**Since then the refusal has changed.** On main at `9e4c0fc6a0` (2026-12-26)
+the row gets past the budget, at the same assertion:
+
+```
+closed at both ends, at rest, slab ∖ trench: Refused(Sliver { predicate: "topo::ClearanceRead::SelfGap", a: FaceKey(2v1), b: FaceKey(7v5), near: Some(NearPart { shared: Edge(EdgeKey(21v3)), of: First, stranger: WholeEdge(EdgeKey(16v7)), length: (0.0, 1.1000000000000001e-8) }) })
+```
+
+The row at `Interval`, below, still refuses on the budget.
+`crates/topo/tests/coincident_line_wedges.rs`
+`asymmetric_keels_subtract_as_a_valid_slit` (slow set) is red again too, at line
+274 on main at `d9dbe50565`, with the same refusal: `Sliver`, `SelfGap`, the same
+length. Its own row was closed on 2026-12-24.
+
 ## Reproduction
 
 ```

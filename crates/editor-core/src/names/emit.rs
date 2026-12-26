@@ -1085,6 +1085,23 @@ pub(crate) fn read_held(
     }
 }
 
+/// The member faces that the region discard row `row` lost held.
+///
+/// # Errors
+///
+/// As [`read_held`].
+pub(crate) fn lost_held(
+    holdings: &topo::Holdings,
+    row: usize,
+) -> Result<&BTreeSet<topo::MemberFace>, NamingError> {
+    Ok(read_held(holdings.lost(row), None)?.unwrap_or_else(|| {
+        unreachable!(
+            "discard row {row} has no holdings: a boolean's door reads one for every row of its \
+             naming's discards (`topo::BooleanBody::holdings`, `topo::NaryStep::holdings`)"
+        )
+    }))
+}
+
 /// The kernel's reason a face's holdings went unread, in words.
 fn held_refusal_text(refusal: &topo::HeldRefusal) -> String {
     match refusal {
