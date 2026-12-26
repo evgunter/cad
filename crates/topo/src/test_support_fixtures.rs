@@ -500,30 +500,6 @@ pub fn sphere_cap(z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
     )
 }
 
-/// **A level plane under `face`**, the gap that the split's gate reads
-/// between the two, less its pad, standing at `gap`; and the gap as read.
-///
-/// # Panics
-///
-/// Where the face has no reach.
-#[cfg(test)]
-pub(crate) fn plane_under(
-    body: &Body<f64>,
-    face: FaceKey,
-    gap: f64,
-    tol: Tol,
-) -> (crate::SplitPlane<f64>, f64) {
-    let band = Band::linear(tol).unwrap();
-    let at = |z: f64| {
-        let plane = split_plane(Point3::new(0.0, 0.0, z), Vec3::unit_z(), tol);
-        let reach =
-            crate::census::face_reach_toward(body, face, plane.origin, plane.normal, band).unwrap();
-        (plane, reach.0 - crate::boxes::sweep_pad(band))
-    };
-    let (_, from) = at(-2.0);
-    at(-2.0 + from - gap)
-}
-
 /// **A sphere cap on a sphere charted by `frame`** (about the origin):
 /// [`sphere_cap`]'s body, the cap below the rim at height `z`, its
 /// sphere's longitude and latitude read in `frame`. With `frame`'s
@@ -533,15 +509,21 @@ pub(crate) fn plane_under(
 /// # Panics
 ///
 /// Where the fixture's own construction refuses (a kernel bug).
-pub fn sphere_cap_framed(z: f64, frame: geom::Frame<f64>, tol: Tol) -> (Body<f64>, FaceKey) {
+pub fn sphere_cap_framed<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    z: f64,
+    frame: geom::Frame<T>,
+    tol: Tol,
+) -> (Body<T>, FaceKey) {
     use core::f64::consts::{FRAC_PI_2, PI};
     use geom_brep::CurveSelector;
+    let c = geom_core::test_support::fixture::<T>;
     let r = (1.0 - z.powi(2)).sqrt();
-    let on = |u: f64| Point3::new(r * geom_core::Real::cos(u), r * geom_core::Real::sin(u), z);
-    let mut body = Body::<f64>::new();
+    let at = |x: f64, y: f64, z: f64| Point3::new(x, y, z).map(c);
+    let on = |u: f64| at(r * geom_core::Real::cos(u), r * geom_core::Real::sin(u), z);
+    let mut body = Body::<T>::new();
     let seed = body.mvfs(on(0.0), geom_brep::FaceSense::ALONG).unwrap();
     let plane = body.add_surface(Surface::Plane {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
+        frame: geom::Frame::new(at(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
     });
     body.set_face_surface(
         seed.face,
@@ -553,7 +535,7 @@ pub fn sphere_cap_framed(z: f64, frame: geom::Frame<f64>, tol: Tol) -> (Body<f64
     .unwrap();
     let carrier = body.add_surface(Surface::Sphere {
         frame,
-        radius: geom::Radius::fixture(1.0, tol),
+        radius: geom::Radius::fixture(T::one(), tol),
     });
     let half = |u0: f64| EdgeCurveSpec {
         description: EdgeDescriptionSpec::Intersection {
@@ -561,13 +543,13 @@ pub fn sphere_cap_framed(z: f64, frame: geom::Frame<f64>, tol: Tol) -> (Body<f64
             selector: CurveSelector::Witness(on(u0 + FRAC_PI_2)),
         },
         carrier: geom_brep::StatedCurve::new(Curve3::circle(
-            Point3::new(0.0, 0.0, z),
+            at(0.0, 0.0, z),
             Vec3::unit_z(),
-            geom_core::Size::fixture(r),
+            geom_core::Size::fixture(c(r)),
             Vec3::unit_x(),
         )),
-        param_start: u0,
-        param_end: u0 + PI,
+        param_start: c(u0),
+        param_end: c(u0 + PI),
     };
     let e = body
         .mev(

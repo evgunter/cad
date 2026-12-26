@@ -4618,7 +4618,7 @@ mod half_space_rows {
         let (body, cap) = sphere_cap(0.3, tol);
         let sides = verdicts(&body);
         for (gap, holds) in [((eps * far).sqrt(), false), (4.0 * far, true)] {
-            let (plane, read) = crate::test_support_fixtures::plane_under(&body, cap, gap, tol);
+            let (plane, read) = crate::splitting::classify::plane_under(&body, cap, gap, tol);
             assert!((read - gap).abs() < 0.1 * gap, "a gap of {gap:e}: {read:e}");
             let run = geom_core::k_stats::Bracket::open();
             let got = super::held_in_half_space(&body, PlaneSide::Above, &sides, &plane, band);

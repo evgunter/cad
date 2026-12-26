@@ -1297,6 +1297,33 @@ mod thin_ellipse_rows {
     }
 }
 
+/// **A level plane under `face`**, the gap that the gate reads between the
+/// two, less its pad, standing at `gap`; and the gap as read.
+///
+/// # Panics
+///
+/// Where the face has no reach.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+pub(super) fn plane_under(
+    body: &Body<f64>,
+    face: crate::entity::FaceKey,
+    gap: f64,
+    tol: Tol,
+) -> (SplitPlane<f64>, f64) {
+    let band = Band::linear(tol).unwrap();
+    let at = |z: f64| {
+        let origin = geom_core::Point3::new(0.0, 0.0, z);
+        let up = geom_core::Vec3::unit_z();
+        let plane = crate::test_support_fixtures::split_plane(origin, up, tol);
+        let reach =
+            crate::census::face_reach_toward(body, face, plane.origin, plane.normal, band).unwrap();
+        (plane, reach.0 - crate::boxes::sweep_pad(band))
+    };
+    let (_, from) = at(-2.0);
+    at(-2.0 + from - gap)
+}
+
 /// **A torn curve panics at the split gate and at the crossing
 /// insertion**: the miss is a kernel defect, never an operand's
 /// scaffolding.
@@ -1343,7 +1370,7 @@ mod torn_rows {
         let (eps, far) = (band.zero(), band.escalate());
         let (body, cap) = crate::test_support_fixtures::sphere_cap(0.3, tol);
         for (gap, clears) in [((eps * far).sqrt(), false), (4.0 * far, true)] {
-            let (plane, read) = crate::test_support_fixtures::plane_under(&body, cap, gap, tol);
+            let (plane, read) = super::plane_under(&body, cap, gap, tol);
             assert!((read - gap).abs() < 0.1 * gap, "a gap of {gap:e}: {read:e}");
             let run = geom_core::k_stats::Bracket::open();
             let got = super::carrier_gate(&body, &plane, band);
