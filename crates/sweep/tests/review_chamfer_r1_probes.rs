@@ -45,11 +45,14 @@ use geom::Surface;
 use geom_core::decision::Decision as _;
 use geom_core::{Point2, Point3, Tol};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
+#[cfg(feature = "probe")]
 use sweep::ExtrudeSide;
 #[cfg(feature = "probe")]
 use sweep::blend::BlendDecision;
 use sweep::blend::BlendError;
 use sweep::chamfer::chamfer_edges;
+use sweep::test_support::corners;
+#[cfg(feature = "probe")]
 use sweep::{Extrusion, extrude};
 use test_utils::fuzz;
 use topo::query;
@@ -58,18 +61,7 @@ use topo::{Body, EdgeKey};
 
 /// Extrude a convex polygon (counterclockwise vertices) by `h`.
 fn prism(pts: &[(f64, f64)], h: f64) -> Body<f64> {
-    let lp = bulge_loop(pts.iter().map(|&(x, y)| (Point2::new(x, y), 0.0)).collect());
-    let profile = Profile::new(SketchPlane::xy(), vec![lp])
-        .validate(Tol::witness())
-        .expect("a convex polygon validates");
-    extrude(
-        &profile,
-        Extrusion::straight(h, ExtrudeSide::Along),
-        Tol::witness(),
-    )
-    .expect("the prism extrudes")
-    .body
-    .into_body()
+    sweep::test_support::prism(corners(pts), h, Tol::witness())
 }
 
 /// **The material oracle**: on a CONVEX body, every face's sensed
