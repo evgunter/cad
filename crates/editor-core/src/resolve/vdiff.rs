@@ -53,6 +53,14 @@
 //! turn, and name no flip: the reading names the query and the step
 //! instead ([`Parting::Mark`]).
 //!
+//! **A search's candidates are answers.** A pass that asks of each
+//! candidate whether it stands ([`geom_core::k_stats::read_candidate`])
+//! records the ones it did not decide clear, each opened by its name and by
+//! whether it stands or was left unread, and nothing of a clear one,
+//! whichever step said so. So a name one record holds and the other passes
+//! by, or holds read otherwise, is a question the two runs came to
+//! differently, and the comparison names it ([`PairTurn`]).
+//!
 //! Three pruning tests written at their call sites mark their outcome
 //! the same way ([`geom_core::k_stats::mark_outcome`]): the section
 //! certificate's face-pair box test (`topo::boolean::ops`' `walk_pairs`),
@@ -61,7 +69,7 @@
 //! `sweep::blend::reach` (`sure`, `sure_below`, `fine`). The residue is
 //! the box-overlap tests and thresholds still written unmarked at their call sites
 //! (`work/doctail/hand-written-box-filters-steer-the-first-turn-unmarked.md`
-//! lists them), a heuristic's [`geom_core::k_stats::choose`], and an
+//! lists them), a pick ([`geom_core::k_stats::steer`]), and an
 //! [`geom_core::k_stats::unlogged`] reading. Where one of those steers
 //! what follows while every logged decision and mark agrees, a first
 //! difference past it can still sit on a different candidate than the
@@ -94,7 +102,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use geom_core::k_stats::{Mark, MarkItem, Role, Site, Verdict};
+use geom_core::k_stats::{CandidateRead, Mark, MarkItem, Role, Site, Verdict};
 use geom_core::{Decide, Sign};
 
 use crate::eval::{Evaluation, KeyHasher, NodeStanding};
@@ -123,6 +131,9 @@ pub enum RunStatus {
     /// No result in the run: the node does not exist in that run's
     /// document.
     Absent,
+    /// No result in the run, which was not asked for this node of its
+    /// document ([`NodeStanding::NotAsked`]).
+    NotAsked,
 }
 
 /// **One decision two runs answered with the other sign**: the
@@ -138,6 +149,34 @@ pub struct VerdictFlip {
     pub from: Sign,
     /// The sign the new run decided.
     pub to: Sign,
+}
+
+/// **One candidate of a search two runs came to differently**: clear in one
+/// and standing in the other, or read by no reading in one of them
+/// ([`geom_core::k_stats::read_candidate`]), where one part of a
+/// [`Comparison`] first differs ([`FirstTurn::Stood`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PairTurn {
+    /// The search.
+    pub site: Site,
+    /// The candidate, by its place in the lists the search reads.
+    pub pair: [u32; 2],
+    /// What the old run answered.
+    pub from: CandidateRead,
+    /// What the new run answered.
+    pub to: CandidateRead,
+    /// The step it turned at, along the part it was read on
+    /// ([`Parting`] says how a step counts).
+    pub step: usize,
+}
+
+impl PairTurn {
+    /// Whether the new run answered: a candidate it left unread is a
+    /// question undecided, and no turn.
+    #[must_use]
+    pub fn answered(&self) -> bool {
+        self.to.answered()
+    }
 }
 
 /// **One run's log as the comparison walks it** ([`compare`]): a node's
@@ -210,6 +249,9 @@ pub enum FirstTurn {
     /// The first difference is one decision answered with the other
     /// sign.
     Turned(VerdictFlip),
+    /// The first difference is one candidate of a search the two runs came
+    /// to differently.
+    Stood(PairTurn),
     /// The steps part at something that is no turn of a sign
     /// ([`Parting`]). No flip is named.
     Parted(Parting),
@@ -297,17 +339,27 @@ impl Comparison {
     /// the readers share.
     #[must_use]
     pub fn turned(&self) -> bool {
-        self.branch.flip().is_some() || self.checks.flip().is_some()
+        self.branch.turned() || self.checks.turned()
+    }
+
+    /// **Whether the new run left undecided what the old one answered**:
+    /// nothing turned, and one part first differs at a search's candidate
+    /// the new run could not read. Over a leaf that is a question no reading
+    /// decided, whether or not the node built.
+    #[must_use]
+    pub fn unread(&self) -> bool {
+        !self.turned() && (self.branch.unread() || self.checks.unread())
     }
 
     /// **Where the records part, where nothing turned**
     /// ([`Self::turned`]): the branch's parting, else the checks', else a
-    /// moved check; `None` where a decision turned or the two records are
-    /// equal.
+    /// moved check; `None` where a decision turned, a candidate is unread
+    /// ([`Self::unread`]), or the two records are equal.
     #[must_use]
     pub fn parted(&self) -> Option<PartedAt> {
         match (self.branch, self.checks) {
-            (FirstTurn::Turned(_), _) | (_, FirstTurn::Turned(_)) => None,
+            (FirstTurn::Turned(_) | FirstTurn::Stood(_), _)
+            | (_, FirstTurn::Turned(_) | FirstTurn::Stood(_)) => None,
             (FirstTurn::Parted(p), FirstTurn::Agree | FirstTurn::Parted(_)) => {
                 Some(PartedAt::Choices(p))
             }
@@ -320,22 +372,41 @@ impl Comparison {
 }
 
 impl FirstTurn {
-    /// The decision that turned, where this part turned: a choice in the
-    /// branch, a check in the checks.
+    /// Whether this part turned: a decision, or a search's candidate the
+    /// new run answered.
+    #[must_use]
+    pub fn turned(self) -> bool {
+        match self {
+            Self::Turned(_) => true,
+            Self::Stood(pair) => pair.answered(),
+            Self::Agree | Self::Parted(_) => false,
+        }
+    }
+
+    /// Whether this part first differs at a candidate the new run left
+    /// unread.
+    #[must_use]
+    pub fn unread(self) -> bool {
+        matches!(self, Self::Stood(pair) if !pair.answered())
+    }
+
+    /// The decision that turned, where this part turned at one: a choice
+    /// in the branch, a check in the checks.
     #[must_use]
     pub fn flip(self) -> Option<VerdictFlip> {
         match self {
             Self::Turned(flip) => Some(flip),
-            Self::Agree | Self::Parted(_) => None,
+            Self::Agree | Self::Stood(_) | Self::Parted(_) => None,
         }
     }
 
     /// The query and the step, where the paths part at a mark
-    /// ([`Parting::Mark`]).
+    /// ([`Parting::Mark`]) or at a search's candidate ([`Self::Stood`]).
     #[must_use]
     pub fn mark(self) -> Option<(Site, usize)> {
         match self {
-            Self::Parted(Parting::Mark { site, step }) => Some((site, step)),
+            Self::Parted(Parting::Mark { site, step })
+            | Self::Stood(PairTurn { site, step, .. }) => Some((site, step)),
             Self::Agree
             | Self::Turned(_)
             | Self::Parted(Parting::Step { .. } | Parting::Ended { .. }) => None,
@@ -440,7 +511,7 @@ pub fn compare(old: Path<'_>, new: Path<'_>) -> Comparison {
     };
     let ((old_at, old_checks), (new_at, new_checks)) = (stretch(&old), stretch(&new));
     let checks = match first_of(&old_checks, &new_checks) {
-        (FirstTurn::Turned(_), Some(k))
+        (FirstTurn::Turned(_) | FirstTurn::Stood(_), Some(k))
             if !first.is_some_and(|f| old_at[k] == f.step && new_at[k] == f.step) =>
         {
             FirstTurn::Parted(Parting::Step { step: k })
@@ -470,6 +541,9 @@ fn first_of(old: &[RecordStep], new: &[RecordStep]) -> (FirstTurn, Option<usize>
     let Some(step) = first_index(old, new) else {
         return (FirstTurn::Agree, None);
     };
+    if let Some(turn) = pair_turn(old.get(step), new.get(step), step) {
+        return (FirstTurn::Stood(turn), Some(step));
+    }
     let read = match (old.get(step), new.get(step)) {
         (Some(RecordStep::Decision(a)), Some(RecordStep::Decision(b)))
             if a.predicate == b.predicate =>
@@ -488,6 +562,46 @@ fn first_of(old: &[RecordStep], new: &[RecordStep]) -> (FirstTurn, Option<usize>
         _ => FirstTurn::Parted(Parting::Ended { step }),
     };
     (read, Some(step))
+}
+
+/// **The candidate two runs came to differently at one step**, where one
+/// of them holds a candidate's name there ([`MarkItem::Named`]) and the
+/// other passes the place by, or holds it read otherwise.
+///
+/// Every step before it is equal, so both runs had closed the same
+/// candidates of the same search ([`MarkItem::Closed`]) and were reading on
+/// in it: the name the other run lacks is a candidate it decided clear. Two
+/// names of one search are read in ascending order, so the lesser is the
+/// one the other run passed by. Two names of two searches at one step are
+/// no turn: a search opens with its own mark ([`MarkItem::Searched`]),
+/// which would differ first.
+fn pair_turn(old: Option<&RecordStep>, new: Option<&RecordStep>, step: usize) -> Option<PairTurn> {
+    let named = |e: Option<&RecordStep>| match e {
+        Some(&RecordStep::Candidate {
+            site,
+            item: MarkItem::Named(read, pair),
+            ..
+        }) => Some((site, pair, read)),
+        _ => None,
+    };
+    let clear = CandidateRead::Clear;
+    let (site, pair, from, to) = match (named(old), named(new)) {
+        (Some((a, p, from)), Some((b, q, to))) if a == b => match p.cmp(&q) {
+            core::cmp::Ordering::Less => (a, p, from, clear),
+            core::cmp::Ordering::Equal => (a, p, from, to),
+            core::cmp::Ordering::Greater => (a, q, clear, to),
+        },
+        (Some((site, pair, from)), None) => (site, pair, from, clear),
+        (None, Some((site, pair, to))) => (site, pair, clear, to),
+        (Some(_), Some(_)) | (None, None) => return None,
+    };
+    Some(PairTurn {
+        site,
+        pair,
+        from,
+        to,
+        step,
+    })
 }
 
 /// **One node's comparison between two runs**: each run's standing, and
@@ -608,6 +722,7 @@ fn status<T: topo::AtRestPolicy + Decide>(run: &Evaluation<T>, id: RecipeNodeId)
         Err(NodeStanding::Failed { .. }) => RunStatus::Failed,
         Err(NodeStanding::Poisoned { .. }) => RunStatus::Poisoned,
         Err(NodeStanding::NotInDocument { .. }) => RunStatus::Absent,
+        Err(NodeStanding::NotAsked { .. }) => RunStatus::NotAsked,
     }
 }
 
@@ -930,6 +1045,10 @@ pub struct VerdictRow {
     /// Every definite decision it made, choices and checks, in decision
     /// order.
     pub verdicts: Vec<Verdict>,
+    /// Every candidate a search of its named, standing or unread, in the
+    /// order they were read, each at its place among the verdicts
+    /// ([`Mark::candidate`]).
+    pub named: Vec<Mark>,
 }
 
 /// An evaluation's verdict vector: one [`VerdictRow`] per node, in the
@@ -962,7 +1081,14 @@ pub struct VerdictRow {
 /// is the asymmetry as rows — logs the engine names no flip in whose
 /// keys here differ.
 ///
-/// **Why the certificate omits the candidate marks.** A leaf is the
+/// **Which marks the certificate holds.** The names of the candidates that
+/// stand or were left unread ([`VerdictRow::named`]) and no other. A name is
+/// what a search came to on the candidate, and one left unread is no less a
+/// difference than one that stands. Without the names a leaf whose pin
+/// rests on another block than its witness's would read as its witness,
+/// since the readings of two contacts are alike, verdict for verdict.
+///
+/// The marks of a pruning query's own list it omits. A leaf is the
 /// witness build when its decisions are the witness's, row for row:
 /// every decision a pruning query steered is among them, so pruning that
 /// differs shows here as rows that differ, and a mark would add nothing
@@ -1005,6 +1131,13 @@ impl VerdictVector {
                 verdicts: ev
                     .stand(node)
                     .map_or_else(|_| Vec::new(), |stand| stand.verdicts().to_vec()),
+                named: ev.stand(node).map_or_else(
+                    |_| Vec::new(),
+                    |stand| {
+                        let names = |m: &Mark| m.candidate().is_some();
+                        stand.marks().iter().copied().filter(names).collect()
+                    },
+                ),
             })
             .collect();
         Self { rows }
@@ -1043,7 +1176,7 @@ impl VerdictVector {
             // declaration order decides nothing: reordering
             // [`RunStatus`] moves no key. `Ok`/`Failed`/`Poisoned` carry
             // the bytes every key already minted was built from, and
-            // `Absent` is appended rather than inserted. The match is
+            // the rest are appended rather than inserted. The match is
             // exhaustive, which is what forces a new variant to be given
             // a byte here before it can reach a key.
             h.write_tag(match row.outcome {
@@ -1051,12 +1184,32 @@ impl VerdictVector {
                 RunStatus::Failed => 2,
                 RunStatus::Poisoned => 3,
                 RunStatus::Absent => 4,
+                RunStatus::NotAsked => 5,
             });
             h.write_u64(row.verdicts.len() as u64);
             for v in &row.verdicts {
                 h.write_str(v.predicate.name());
                 h.write_tag(sign_tag(v.sign));
                 h.write_tag(match v.role {
+                    Role::Choice => 1,
+                    Role::Check => 2,
+                });
+            }
+            h.write_u64(row.named.len() as u64);
+            for m in &row.named {
+                h.write_u64(m.before as u64);
+                h.write_str(m.site.name);
+                if let Some((read, [i, j])) = m.candidate() {
+                    h.write_tag(match read {
+                        CandidateRead::Clear => 0,
+                        CandidateRead::Stands => 1,
+                        CandidateRead::Unread => 2,
+                        CandidateRead::Undecided => 3,
+                    });
+                    h.write_u64(u64::from(i));
+                    h.write_u64(u64::from(j));
+                }
+                h.write_tag(match m.role {
                     Role::Choice => 1,
                     Role::Check => 2,
                 });

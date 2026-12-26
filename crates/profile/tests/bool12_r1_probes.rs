@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Tol};
-use profile::{Bulge, ClosedLoop, Open, PathError, Profile, ProfileError, SketchPlane, Start};
+use profile::{Bulge, ClosedLoop, End, Open, PathError, Profile, ProfileError, SketchPlane, Start};
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, FRAC_PI_8, PI};
 
 fn validate(l: &ClosedLoop<f64>) -> Result<(), ProfileError> {
@@ -97,7 +97,7 @@ fn r1_the_seam_arrival_escalation_inherits_the_junction_tail() {
 #[test]
 fn r1_the_d_shape_rotations_cannot_swap_verbs() {
     let t = Tol::witness();
-    // Forward, with `line_to` instead of `continue_to`: the departure
+    // Forward, with a bare `line_to`, no `.tangent()` before it: the departure
     // at (0,-1) is a DERIVED collinear direction, so the departure
     // refuses before the seam is reached.
     let forward_line_to = Open
@@ -124,15 +124,16 @@ fn r1_the_d_shape_rotations_cannot_swap_verbs() {
         ),
         "{forward_line_to:?}"
     );
-    // Reverse, with `continue_to` instead of `line_to`: the closing leg
+    // Reverse, with `.tangent()` before its `line_to`: the closing leg
     // departs the arc's end at a CORNER, so `Start` is off its ray.
-    let reverse_continue_to = Open
+    let reverse_after_tangent = Open
         .at(Point2::new(0.0, 0.0))
         .angle(-FRAC_PI_2, t)
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .continue_to(Point2::new(0.0, -2.0), t)
+        .tangent()
+        .line_to(Point2::new(0.0, -2.0), t)
         .unwrap()
         .arc_to(
             Bulge {
@@ -142,13 +143,14 @@ fn r1_the_d_shape_rotations_cannot_swap_verbs() {
             t,
         )
         .unwrap()
-        .continue_to(Start.arrives_tangent(), t);
+        .tangent()
+        .line_to(Start.arrives_tangent(), t);
     assert!(
         matches!(
-            reverse_continue_to,
+            reverse_after_tangent,
             Err(PathError::ContinuationTargetOffRay { .. })
         ),
-        "{reverse_continue_to:?}"
+        "{reverse_after_tangent:?}"
     );
 }
 
@@ -283,7 +285,12 @@ fn r1_a_cocircular_declared_tangent_arrival_is_carrier_identity_the_algebra_miss
         .unwrap()
         .angle(FRAC_PI_4, t)
         .unwrap()
-        .tangent_arc_to(Start.arrives_tangent(), t);
+        .arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            t,
+        );
     let closed = closed.expect("a constructed tangent joint onto one carrier is a tangent joint");
     assert!(closed.loop_.constructed_joints().contains(&0));
     let verdict = validate(&closed);
@@ -330,7 +337,7 @@ fn r1_the_sharp_arc_seam_is_told_to_use_a_target_it_cannot_take() {
     };
     let msg = err.to_string();
     println!("R1: sharp-arc seam -> {msg}");
-    assert!(msg.contains("Start.arrives_tangent()"), "{msg}");
+    assert!(msg.contains("`arrives_tangent`"), "{msg}");
     // The recourse is real: the same chain closes with it.
     let closed = Open
         .at(Point2::new(0.0, 0.0))
@@ -417,7 +424,12 @@ fn r1_the_construct_from_arrival_form_would_derive_a_tangent_departure_on_the_st
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .tangent_arc_to(Point2::new(2.0, 2.0), t)
+        .arc_to(
+            End {
+                p: Point2::new(2.0, 2.0),
+            },
+            t,
+        )
         .unwrap()
         .tangent()
         .line(2.0, t)
@@ -446,19 +458,31 @@ fn r1_the_lift_layer_lifts_the_all_tangent_loop_the_algebra_authors() {
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .tangent_arc_to(Point2::new(2.0, 2.0), t)
+        .arc_to(
+            End {
+                p: Point2::new(2.0, 2.0),
+            },
+            t,
+        )
         .unwrap()
         .tangent()
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .tangent_arc_to(Start.arrives_tangent(), t)
+        .arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            t,
+        )
         .expect("the stadium closes");
     let lifted = profile::lift(&closed.loop_.clone().into_loop(), t).expect("the stadium lifts");
     assert!(
         matches!(
             lifted.last(),
-            Some(profile::Step::TangentArcTo(profile::Target::StartArriving))
+            Some(profile::Step::ArcTo(profile::ArcData::End {
+                target: profile::Target::StartArriving
+            }))
         ),
         "the seam's declaration rides the arrival: {lifted:?}"
     );
@@ -498,7 +522,8 @@ fn r1_the_seam_cusp_names_a_departure_recourse() {
         .unwrap()
         .line(2.0, t)
         .unwrap()
-        .continue_to(Start.arrives_tangent(), t);
+        .tangent()
+        .line_to(Start.arrives_tangent(), t);
     let err = match refused {
         Err(e @ PathError::JunctionCusp { .. }) => e,
         other => panic!("{other:?}"),

@@ -62,6 +62,13 @@ Checked first: tier 3 accepts no such edge. A joint stored smooth over a
 0.1 m leg whose wedge read in band on a 1 m radius refused
 `RestJoinUndecided`, so `t` stays, over the arc's radius.
 
+**The one length above was too little for what reads the leg afterwards.**
+Beside another arc the turn is taken over `r₁r₂/|r₁ − r₂|` as well as the
+radius, an open path is held to where it was drawn all the way to its end,
+and the arc names the Zero it was chosen on and has no slope along what
+parts the semi-axes. So a slider rebuilds at each value where a circle's arc
+stands in, or where the ellipse arc's own readers are built.
+
 What it leaves, each on its own row:
 
 - a leg beside others, stored as an ellipse arc, refuses until its pairs are

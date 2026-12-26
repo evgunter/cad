@@ -124,6 +124,14 @@ impl<T: Decide> Held<T> {
         self.at
     }
 
+    /// The point on the value channel, its premise kept.
+    pub(crate) fn value(self) -> Held<T::Value> {
+        Held {
+            at: self.at.map(T::without_tangent),
+            premise: self.premise,
+        }
+    }
+
     /// **The premise, checked where debug assertions are on**: the point's
     /// implicit residual against `surface`
     /// ([`geom_brep::implicit_residual`]), classified at `band` outside the
@@ -183,12 +191,20 @@ impl<T: Decide> Held<T> {
         if residual.is_poison() {
             return;
         }
-        let read = geom_core::k_stats::check_unlogged(
-            HeldRead::OnCarrier,
-            Margin::of(residual).value(),
-            band,
-            "F38",
-        );
+        // Under a frame of its own: inside an attempt of the reader door an
+        // undecided check goes to the frame around it, and a build with this
+        // assertion would refuse a leaf that one without it certifies.
+        let checked = |band| {
+            geom_core::k_stats::unlogged("F38", || {
+                geom_core::k_stats::check_unlogged(
+                    HeldRead::OnCarrier,
+                    Margin::of(residual).value(),
+                    band,
+                    "F38",
+                )
+            })
+        };
+        let read = checked(band);
         let holds = match (self.premise, &read) {
             (_, Ok(Sign::Positive | Sign::Negative)) => false,
             (_, Ok(Sign::Zero)) | (Premise::InBand(_), Err(_)) => true,
@@ -199,12 +215,7 @@ impl<T: Decide> Held<T> {
                 // any width holding it, which holds where it meets the band.
                 match undecided.source().margin.kind() {
                     MarginKind::Enclosure => !matches!(
-                        geom_core::k_stats::check_unlogged(
-                            HeldRead::OnCarrier,
-                            Margin::of(residual).value(),
-                            zero_edge(band),
-                            "F38",
-                        ),
+                        checked(zero_edge(band)),
                         Ok(Sign::Positive | Sign::Negative)
                     ),
                     MarginKind::Value | MarginKind::Invalid => false,

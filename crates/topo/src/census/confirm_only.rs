@@ -59,7 +59,11 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
             &geo,
             contacts,
             band,
-            (region, super::Reading::Sides, Some(&beside)),
+            (
+                region,
+                super::Reading::Sides,
+                super::Among::Records(&beside),
+            ),
             &mut errors,
         );
     }
@@ -232,19 +236,25 @@ fn reading(finding: &ValidationError) -> Reading {
                 | Region::CarrierTilt
                 // The body's own state is wrong: a kernel defect.
                 | Region::Corrupt
+                // A face inside-out: a kernel defect, which check 6 refuses.
+                | Region::SenseInverted { .. }
                 // A face with no surface yet: a body mid-construction,
                 // which tier 3 has refused before any record is read.
                 | Region::PendingFace { .. }
-                // The region door's limits on a shape or a size. No
-                // recorded pair reaches one in any suite, so none is
-                // classed as a missing lane: each refuses until a body
-                // a door builds shows it holding a true record.
+                // The region door's limits on a shape or a size: none is
+                // classed as a missing lane, so each refuses. A true
+                // record reaches two of them, `LoopWinds` (a pad on a
+                // wall with no seam) and `SeamBranch` (a pad on a
+                // notched donut), in `sweep`'s
+                // `a_loop_round_its_wall_bounds_no_chart_region`.
                 | Region::ChartDivergence { .. }
                 | Region::NonPlanarTrim { .. }
                 | Region::TrimOffFace { .. }
                 | Region::MissingCache { .. }
                 | Region::ArmUnbounded { .. }
-                | Region::SeamBranch
+                | Region::SeamBranch { .. }
+                | Region::LoopWinds { .. }
+                | Region::RestOfSurface { .. }
                 | Region::PeriodFold
                 | Region::DegenerateLoop { .. }
                 // A face with no outline is a skeleton, not a body at
@@ -321,9 +331,14 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::LaminaWedge { .. }
         | ValidationError::NoDihedralArm { .. }
         | ValidationError::LoopRoleInverted { .. }
+        | ValidationError::LoopTurnUndecided { .. }
+        | ValidationError::LoopTurnUncertified { .. }
+        | ValidationError::LoopEnclosesNothing { .. }
         | ValidationError::CurvedSenseInverted { .. }
+        | ValidationError::CurvedSideUnread { .. }
         | ValidationError::SeamRegionOvercovered { .. }
         | ValidationError::SeamRegionCoverUnresolved { .. }
+        | ValidationError::TorusFaceOutsideItsLoops { .. }
         | ValidationError::ChartSingularityNotAVertex { .. }
         | ValidationError::ChartSingularityUndecided { .. }
         | ValidationError::WrapTipOffChartSingularity { .. }

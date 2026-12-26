@@ -330,33 +330,33 @@ fn a_ball_sunk_into_a_countersink_builds_every_op_in_either_order() {
 /// **A ball holding a conical through hole's whole wall builds every op
 /// in either order**, held to the oracle (module docs): the plate's floor
 /// at [`HOLE_FLOOR`], so the tool's apex stands in the air under it, and
-/// the ball of radius `1.4` about `(0, 0.8, 0)` holds the hole's whole
-/// wall. Its sphere meets the double cone in two circles about the axis,
-/// at stations `0.897` (over the plate's top) and `−0.597` (on the
-/// nappe past the apex), neither on the cone face, so no germ of the pair
-/// reaches the join and the interior-loop guard alone reads the pair:
-/// on the circles the pair's door lists and the section table holds
-/// (`ops::pair_verdict`), whose winding about the cone clears them. The
-/// ball crosses the plate's top and floor. In place and moved.
+/// a ball about `(0, 0.8, 0)` holds the hole's whole wall. Neither place
+/// where its sphere meets the double cone is on the cone face, so no germ
+/// of the pair reaches the join and the interior-loop guard alone reads the
+/// pair (`ops::pair_verdict`):
+///
+/// - radius `1.4`: two circles about the axis, at stations `0.897` (over
+///   the plate's top) and `−0.597` (on the nappe past the apex). They are
+///   the circles that the pair's door lists and the section table holds,
+///   and their winding about the cone clears them;
+/// - radius `1.3`: a circle at station `0.8` and the apex itself, which the
+///   sphere passes through. The section refuses the apex touch, and the two
+///   faces' own reading clears the pair (`faces_first::clears`).
+///
+/// Each ball crosses the plate's top and floor. In place and moved.
 #[test]
 fn a_ball_holding_a_conical_holes_whole_wall_builds_every_op_in_either_order() {
     let tol = Tol::witness();
     println!("[eps] {}", tol.eps());
     // In both (the plate round the hole, in the ball), in the ball alone
     // (the hole, and under the plate), in the plate alone, in neither.
-    balls_in_the_plate(
-        HOLE_FLOOR,
-        &[(
-            (0.8, 1.4),
-            [
-                Point3::new(1.1, 0.2, 0.0),
-                Point3::new(0.0, 0.2, 0.0),
-                Point3::new(1.8, 0.0, 1.8),
-                Point3::new(1.8, 1.0, 1.8),
-            ],
-        )],
-        tol,
-    );
+    let named = [
+        Point3::new(1.1, 0.2, 0.0),
+        Point3::new(0.0, 0.2, 0.0),
+        Point3::new(1.8, 0.0, 1.8),
+        Point3::new(1.8, 1.0, 1.8),
+    ];
+    balls_in_the_plate(HOLE_FLOOR, &[((0.8, 1.4), named), ((0.8, 1.3), named)], tol);
 }
 
 /// A ball on the axis, `(c, r)`, and its four named points.
@@ -577,64 +577,51 @@ fn two_cones_of_one_aperture_on_parallel_axes_refuse_at_a_seams_pierce() {
     }
 }
 
-/// **A ball through a conical hole's apex in the air refuses typed, in
-/// every op and order**: the plate's floor at [`HOLE_FLOOR`], the tool's
-/// apex at `(0, −½, 0)` under it, on no face. The ball of radius `0.7`
-/// about `(0, 0.2, 0)` passes through that apex and crosses the hole's
-/// wall in its circle at station `0.2`: the door lists the circle and
-/// the apex touch (`kos_apex_station`), and the carry refuses the touch,
-/// `GermSectionUnbuilt { why: Carry(Unminted(ApexTouch)) }`, though it
-/// lies on no face (main: `GermFrameUnsupported`). The ball of radius
-/// `1.3` about `(0, 0.8, 0)` passes through it too and holds the hole's
-/// whole wall, so no germ reaches the join: the interior-loop guard reads
-/// the door's section, the apex touch its coincidence, and refuses
-/// `CurvedPairUnsupported` (as on main). Each is a stop, filed
+/// **A ball through a conical hole's apex in the air and across its wall
+/// refuses typed, in every op and order**: the plate's floor at
+/// [`HOLE_FLOOR`], the tool's apex at `(0, −½, 0)` under it, on no face. The
+/// ball of radius `0.7` about `(0, 0.2, 0)` passes through that apex and
+/// crosses the hole's wall in its circle at station `0.2`: the door lists
+/// the circle and the apex touch (`kos_apex_station`), and the carry refuses
+/// the touch, `GermSectionUnbuilt { why: Carry(Unminted(ApexTouch)) }`,
+/// though it lies on no face: a stop, filed
 /// (`work/sectcone/a-coaxial-ball-through-a-cones-apex-carries-neither-its-circle-nor-its-touch.md`).
+/// A ball through the apex that holds the whole wall has no germ to carry,
+/// and builds
+/// ([`a_ball_holding_a_conical_holes_whole_wall_builds_every_op_in_either_order`]).
 /// In place and moved. A desync, a broken invariant or a body is red.
 #[test]
 fn a_ball_through_a_conical_holes_apex_in_the_air_refuses_typed() {
     let tol = Tol::witness();
     let holed = countersunk(HOLE_FLOOR, tol);
-    let carry = |e: &topo::BooleanError| {
-        matches!(
-            e,
-            topo::BooleanError::GermSectionUnbuilt {
-                why: topo::SectionUnbuilt::Carry(geom_brep::CarryRefusal::Unminted(
-                    geom_brep::NoCarrier::ApexTouch
-                )),
-                ..
-            }
-        )
-    };
-    let guard =
-        |e: &topo::BooleanError| matches!(e, topo::BooleanError::CurvedPairUnsupported { .. });
-    type Refusal = fn(&topo::BooleanError) -> bool;
+    let (c, r) = (0.2, 0.7);
     for (where_, pose) in placements() {
-        for ((c, r), why, want) in [
-            ((0.2, 0.7), "its carry", carry as Refusal),
-            ((0.8, 1.3), "its guard", guard as Refusal),
-        ] {
-            let a = placed("the plate with a conical hole", &holed, pose, tol);
-            let b = placed(
-                "the ball",
-                &ball_poled_y(r, Vec3::new(0.0, c, 0.0), tol),
-                pose,
-                tol,
-            );
-            for (order, x, y) in [("first", &a, &b), ("second", &b, &a)] {
-                for (op, run) in [
-                    ("∪", topo::union(x, y, tol)),
-                    ("∩", topo::intersect(x, y, tol)),
-                    ("∖", topo::subtract(x, y, tol)),
-                ] {
-                    let label = format!(
-                        "the ball of radius {r} about (0, {c}, 0), {where_}, {order}, {op}"
-                    );
-                    match &run {
-                        Err(e) if want(e) => {}
-                        got => panic!("{label}: refuses at {why}, got {got:?}"),
-                    }
-                }
+        let a = placed("the plate with a conical hole", &holed, pose, tol);
+        let b = placed(
+            "the ball",
+            &ball_poled_y(r, Vec3::new(0.0, c, 0.0), tol),
+            pose,
+            tol,
+        );
+        for (order, x, y) in [("first", &a, &b), ("second", &b, &a)] {
+            for (op, run) in [
+                ("∪", topo::union(x, y, tol)),
+                ("∩", topo::intersect(x, y, tol)),
+                ("∖", topo::subtract(x, y, tol)),
+            ] {
+                assert!(
+                    matches!(
+                        run,
+                        Err(topo::BooleanError::GermSectionUnbuilt {
+                            why: topo::SectionUnbuilt::Carry(geom_brep::CarryRefusal::Unminted(
+                                geom_brep::NoCarrier::ApexTouch
+                            )),
+                            ..
+                        })
+                    ),
+                    "the ball of radius {r} about (0, {c}, 0), {where_}, {order}, {op}: refuses \
+                     at its carry, got {run:?}"
+                );
             }
         }
     }

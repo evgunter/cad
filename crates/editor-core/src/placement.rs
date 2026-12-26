@@ -324,7 +324,7 @@ impl Frame {
     ///
     /// Rigidity is [`RigidMotion::check_rigid`], the `f64` door: a frame
     /// whose seven rigidity margins each lie within the rounding its own
-    /// arithmetic carries is admitted with its bits kept, and any other is
+    /// arithmetic carries is admitted, and any other is
     /// refused, naming the first margin beyond it. No band enters, so a
     /// frame's admission is the same at every tolerance. A determinant
     /// that is not positive is refused first: a reflection is no pose

@@ -11,7 +11,7 @@ use core::f64::consts::{FRAC_PI_2, PI};
 
 use editor_core::{
     Evaluation, LoopProgram, Node, NodeErrorKind, PathSweepRefusal, ProfileDoc, ProfileProgram,
-    ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
+    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
 };
 use geom_core::Tol;
 
@@ -237,7 +237,7 @@ fn cornered(turn: f64) -> Vec<ProgramStep<editor_core::Formula>> {
 /// for a left turn (the bend toward `heading`, so the section stands on
 /// its `−x` side) and a right turn (its `+x` side); a section across the
 /// corner's axis refuses as the corner's own refusal, labelled with the
-/// corner and naming `fillet(r)`.
+/// corner and naming the fillet.
 #[test]
 fn a_corner_pivots_the_section_outside_its_bend() {
     for (turn, outside) in [(FRAC_PI_2, -1.25), (-FRAC_PI_2, 0.25)] {
@@ -272,7 +272,7 @@ fn a_corner_pivots_the_section_outside_its_bend() {
         let text = refusal.render(geom_brep::recourse::Reading::Build);
         assert!(
             text.contains("the corner after leg 1 (the sweep's leg 2)")
-                && text.contains("fillet(r)"),
+                && text.contains("\"fillet corner\""),
             "the refusal names the corner and the fillet: {text}"
         );
     }
@@ -291,7 +291,9 @@ fn a_right_turn_bends_away_from_the_heading() {
         vec![
             ProgramStep::Line(len(2.0)),
             ProgramStep::Tangent,
-            ProgramStep::TangentArcTo(ProgramTarget::Point(len2([5.0, -3.0]))),
+            ProgramStep::ArcTo(ProgramArcData::End {
+                target: ProgramTarget::Point(len2([5.0, -3.0])),
+            }),
             ProgramStep::Tangent,
             ProgramStep::Line(len(2.0)),
         ],
@@ -304,6 +306,41 @@ fn a_right_turn_bends_away_from_the_heading() {
         end_vertices(&body, 0, true),
         corners([-5000, -5000], [-500, 500], [4500, 5500]),
         "the mirrored L's end cap"
+    );
+}
+
+/// **A path sweep never leaves a turn unsaid**: a half-tolerance arc
+/// turning an eighth, between legs declared smooth, is refused where the
+/// path is written, and the sweep of it with it.
+#[test]
+fn an_arc_within_tolerance_turns_no_sweep() {
+    let doc = ProfileDoc::empty_derived("a_document_sweeps_along_its_path", Tol::witness());
+    let (doc, profile) = square(doc, -1.25);
+    let (doc, sweep) = swept(
+        doc,
+        profile,
+        vec![
+            ProgramStep::Line(len(4.0)),
+            ProgramStep::Tangent,
+            ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
+                target: ProgramTarget::Point(len2([4.0, 0.5 * Tol::witness().eps()])),
+                b: scl((FRAC_PI_2 / 4.0).tan()),
+            }),
+            ProgramStep::Tangent,
+            ProgramStep::Line(len(3.0)),
+        ],
+    );
+    let (ev, ok) = result_of(&doc, sweep);
+    assert!(!ok, "the sweep has no path: {:?}", ev.stand(sweep));
+    let refused: Vec<String> = ev
+        .order
+        .iter()
+        .filter_map(|id| crate::fixture::own_failure(&ev, *id))
+        .map(|e| format!("{:?}", e.kind))
+        .collect();
+    assert!(
+        matches!(&refused[..], [path] if path.contains("DegenerateArcChord")),
+        "the path alone refuses, at its arc: {refused:?}"
     );
 }
 
@@ -385,6 +422,76 @@ fn a_round_ellipse_arc_sweeps_as_a_circles() {
     }
 }
 
+/// **A path that sweeps lands where it was drawn**: a round leg that ends an
+/// eighth of a turn from its axes, where a circle's tangent is not the
+/// ellipse's, and a straight run after it. The far cap stands within ε of
+/// the path's own end, and a run too long for that refuses, as an ellipse
+/// arc's leg does.
+///
+/// Red where the leg takes a circle's arc whatever comes after it.
+#[test]
+fn a_run_after_a_round_leg_ends_where_it_was_drawn() {
+    let eps = Tol::witness().eps();
+    for (step, run, sweeps) in [
+        (0.0, 1.0, true),
+        (0.0, 1000.0, true),
+        (0.45, 1.0, true),
+        (-0.45, 1.0, true),
+        (0.45, 10.0, false),
+        (-0.45, 1000.0, false),
+        (0.02, 10.0, true),
+    ] {
+        let what = format!("{step} from a circle, and a run of {run}");
+        let factor = 1.0 + step * eps;
+        let (sin, cos) = (-core::f64::consts::FRAC_PI_4).sin_cos();
+        let bend = [1.0 + factor * cos, 1.0 + sin];
+        let along = geom_core::Vec2::new(-factor * sin, cos).normalize();
+        let end = [bend[0] + along.x * run, bend[1] + along.y * run];
+        let doc = ProfileDoc::empty_derived("a_document_sweeps_along_its_path", Tol::witness());
+        let (doc, profile) = square(doc, -0.5);
+        let (doc, sweep) = swept(
+            doc,
+            profile,
+            vec![
+                ProgramStep::Line(len(1.0)),
+                ProgramStep::Tangent,
+                ProgramStep::EllipseTo {
+                    c: len2([1.0, 1.0]),
+                    along: [scl(1.0), scl(0.0)],
+                    factor: scl(factor),
+                    winding: profile::ArcSweep::Ccw,
+                    target: ProgramTarget::Point(len2(bend)),
+                },
+                ProgramStep::Tangent,
+                ProgramStep::Line(len(run)),
+            ],
+        );
+        if !sweeps {
+            let refusal = refusal_of(&doc, sweep);
+            assert!(
+                matches!(refusal, PathSweepRefusal::EllipseLeg { leg: 1 }),
+                "{what}: {refusal:?}"
+            );
+            continue;
+        }
+        let (ev, ok) = result_of(&doc, sweep);
+        assert!(ok, "{what}: {:?}", ev.stand(sweep));
+        let body = corpus::body_of(&ev, sweep);
+        // The path's x is the body's z and its y the body's x. The far cap's
+        // four corners are the farthest along the path's last leg.
+        let mut corners: Vec<[f64; 3]> = (body.vertex_points())
+            .map(|(_, p)| [p.z, p.x, p.y])
+            .collect();
+        let onward = |p: &[f64; 3]| p[0] * along.x + p[1] * along.y;
+        corners.sort_by(|p, q| onward(q).total_cmp(&onward(p)));
+        let middle = [0, 1, 2].map(|k| corners[..4].iter().map(|p| p[k]).sum::<f64>() / 4.0);
+        let off = (middle[0] - end[0])
+            .hypot(middle[1] - end[1])
+            .hypot(middle[2]);
+        assert!(off <= eps, "{what}: the far cap is {} ε off", off / eps);
+    }
+}
+
 /// **A cusp refuses, naming the leg it turns back into**, in the
 /// author's count from one: the path has no side for the section to
 /// turn toward there.
@@ -398,7 +505,9 @@ fn a_cusp_refuses_typed() {
         vec![
             ProgramStep::Line(len(1.0)),
             ProgramStep::Cusp,
-            ProgramStep::TangentArcTo(ProgramTarget::Point(len2([-1.0, 2.0]))),
+            ProgramStep::ArcTo(ProgramArcData::End {
+                target: ProgramTarget::Point(len2([-1.0, 2.0])),
+            }),
         ],
     );
     let refusal = refusal_of(&doc, sweep);

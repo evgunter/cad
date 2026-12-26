@@ -200,7 +200,7 @@ fn cone_plus_domain_and_the_rectangle_both_measure() {
     let (sa, ca) = alpha.sin_cos();
     let s = Surface::Cone {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     let rim = move |v: f64, u0: f64, u1: f64, a: u32, b: u32| {
         edge(
@@ -559,7 +559,7 @@ fn a_rim_free_cone_refuses_at_both_doors() {
     let (sa, ca) = alpha.sin_cos();
     let s = Surface::Cone {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     let mer = |u: f64, v0: f64, v1: f64, a: u32, b: u32| {
         edge(
@@ -722,17 +722,14 @@ fn a_lune_on_two_great_circles_is_not_a_rimless_band() {
     }
 }
 
-/// **The torus gate reads an L-domain's side at every rotation.** The
-/// old torus arm read its side off one corner — the anchor meridian's
-/// `dv/dt` against the rim at its `t0` vertex — which a reflex corner
-/// broke (`+ + − − + +` across the six rotations of one cycle) and the
-/// rectangle premise had to fence off. The side is now the sign of the
-/// chart Green form's area, which the whole boundary decides, so the L
-/// encodes ONE side from every rotation and measures at the sum of its
-/// two bands. Goes red if the side comes to depend on where the cycle
-/// starts again.
+/// **A torus L-domain measures as its bit says, at every rotation**: the L
+/// where its loop runs with the bit, at the sum of its two bands, and the
+/// rest of the torus where it runs against it. A torus is closed both ways,
+/// so the loop itself encodes no side, and the two faces of it are the
+/// whole torus between them. Goes red if either comes to depend on where the
+/// cycle starts.
 #[test]
-fn the_material_side_gate_reads_a_torus_l_domain_at_every_rotation() {
+fn a_torus_l_domain_measures_as_its_bit_says_at_every_rotation() {
     let (rr, r0) = (0.020f64, 0.005f64);
     let s = Surface::Torus {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
@@ -783,30 +780,27 @@ fn the_material_side_gate_reads_a_torus_l_domain_at_every_rotation() {
         &l,
         band_area(1.1, 0.2, 0.45) + band_area(0.5, 0.45, 0.7),
     );
+    let pi = core::f64::consts::PI;
+    let (whole, flux) = (4.0 * pi * pi * rr * r0, 6.0 * pi * pi * rr * r0 * r0);
     for (k, rot) in rotations(&l).into_iter().enumerate() {
-        match boundary_material_sign(&s, &rot, band) {
-            Ok(MaterialSign::Encoded(Sign::Positive)) => {}
-            other => panic!("rotation {k}: the torus L's side: {other:?}"),
-        }
+        assert_eq!(
+            boundary_material_sign(&s, &rot, band),
+            Ok(MaterialSign::Unencoded),
+            "rotation {k}"
+        );
+        let [patch, rest] = [geom_brep::FaceSense::ALONG, geom_brep::FaceSense::AGAINST]
+            .map(|bit| curved_face(&s, &rot, bit, band).unwrap());
+        assert!(
+            (patch.area + rest.area - whole).abs() <= 1e-12 * whole,
+            "rotation {k}: {patch:?} and {rest:?} are not the torus"
+        );
+        // The rest lies under the other normal, so its flux is the patch's
+        // less the whole torus's.
+        assert!(
+            (patch.flux - rest.flux - flux).abs() <= 1e-12 * flux,
+            "rotation {k}: {patch:?} and {rest:?} do not enclose the torus"
+        );
     }
-    // The control: a torus rectangle still encodes ONE side.
-    let rect = vec![
-        rim(0.2, 0.0, 1.1, 0, 1),
-        mer(1.1, 0.2, 0.7, 1, 2),
-        rim(0.7, 1.1, 0.0, 2, 3),
-        mer(0.0, 0.7, 0.2, 3, 0),
-    ];
-    let sides: Vec<Sign> = rotations(&rect)
-        .into_iter()
-        .map(|rot| match boundary_material_sign(&s, &rot, band) {
-            Ok(MaterialSign::Encoded(side)) => side,
-            other => panic!("the torus control rectangle was not encoded: {other:?}"),
-        })
-        .collect();
-    assert!(
-        sides.iter().all(|x| *x == sides[0]),
-        "one face, one side: {sides:?}"
-    );
 }
 
 /// **A sphere window with a rim near a pole is an iso rectangle**, at

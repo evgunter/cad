@@ -27,7 +27,8 @@
 //! - **A plane through the apex tangent to the cone** touches it along
 //!   one generator: classification data, that generator cut by the
 //!   region with no carrier ([`NoCarrier::Tangent`]), the row that
-//!   decided it (`SectionPoseRead::PlaneConeApexSection`) among the section's verdicts.
+//!   decided it (`SectionPoseRead::PlaneConeApexSection`) among the section's verdicts
+//!   where the region reaches the generator, and neither past it.
 //! - **A plane through the apex clearing the cone** meets it at the apex
 //!   alone: a point with no carrier ([`NoCarrier::ApexTouch`]), where
 //!   the region holds it.
@@ -46,13 +47,13 @@
 
 use crate::intersect::SectionPoseRead;
 use geom::{Curve3, Surface};
-use geom_core::{Band, Decide, Decided, MarginDiag, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Decide, MarginDiag, Point3, Real, Vec3};
 
 use super::cylinders::{Occupant, RegionPlacement, closed_form_ball, placement, region_span};
 use super::{
     ClassCarrier, Coincident, ComponentEnds, ComponentShape, Components, NoCarrier, NodeEnd,
-    NodeEnds, NodeLine, PairPose, PairSection, RaySense, SectionComponent, SectionDecision,
-    SectionNode, ZeroVerdict, node_joined,
+    NodeEnds, NodeLine, PairPose, PairSection, RaySense, SectionChoice, SectionComponent,
+    SectionDecision, SectionNode, ZeroVerdict, node_joined,
 };
 use crate::ExtentBall;
 use crate::extent::Reach;
@@ -178,25 +179,12 @@ fn cut_line<T: Decide>(
     })
 }
 
-/// Whether `x` reads definitely positive at the band: a choice of
-/// listing, each side sound.
-fn positive<T: Decide>(x: T, band: Band) -> bool {
-    matches!(
-        // NO-DECISION: which spans of a generator to list, each sound.
-        x.sign_within(band),
-        Ok(Decided {
-            sign: Sign::Positive,
-            ..
-        })
-    )
-}
-
 /// **The plane × cone arm over its decided pose** (module docs).
 ///
 /// # Errors
 ///
-/// None today: every pose the closed form classified lists its
-/// components.
+/// [`super::cones::turned`]'s, at an apex the region holds. Every other pose
+/// the closed form classified lists its components.
 pub(super) fn plane_cone<T: Decide>(
     pose: PlaneConePose<T>,
     band: Band,
@@ -211,9 +199,6 @@ pub(super) fn plane_cone<T: Decide>(
             decision: SectionDecision::Coincidence(Coincident::ConeApex),
             margin,
         });
-    }
-    if let Some(margin) = pose.rows.tangent {
-        decided.push(tangency(margin));
     }
     let mut nodes = Vec::new();
     let components: Vec<SectionComponent<T>> = match &pose.section {
@@ -232,7 +217,7 @@ pub(super) fn plane_cone<T: Decide>(
                 .collect()
         }
         PlaneConeSection::ApexLinePair { l1, l2 } if held(apex) => {
-            let (node, rays) = apex_node(&pose, [l1, l2], band);
+            let (node, rays) = apex_node(&pose, [l1, l2], band)?;
             nodes.push(node);
             rays
         }
@@ -287,6 +272,12 @@ pub(super) fn plane_cone<T: Decide>(
                 .collect()
         }
     };
+    // The row decides `Zero` on the tangent generator alone, its one
+    // component where the region reaches it.
+    decided.extend(super::where_reached(
+        pose.rows.tangent.map(tangency),
+        !components.is_empty(),
+    ));
     let node_sets = node_joined(&components, nodes.len(), [false, false]);
     Ok(PairSection {
         lever: region.lever_from(apex),
@@ -312,43 +303,32 @@ fn tangency(margin: MarginDiag) -> ZeroVerdict {
 /// plane's normal by less than a half turn), and each generator's two
 /// rays from the apex out to the region's boundary, each ending at the
 /// node by the ray it leaves along. A ray the region holds no length of
-/// (the apex on its boundary, within the band) is not listed.
+/// (the apex on its boundary, within the band) is not listed; one that some
+/// member of a box may hold is.
+///
+/// # Errors
+///
+/// [`super::cones::turned`]'s.
 fn apex_node<T: Decide>(
     pose: &PlaneConePose<T>,
     lines: [&Curve3<T>; 2],
     band: Band,
-) -> (SectionNode<T>, Vec<SectionComponent<T>>) {
+) -> Result<(SectionNode<T>, Vec<SectionComponent<T>>), SectionError> {
     let region = pose.region;
     let apex = pose.apex();
     let normal = pose.normal();
-    let geom::Surface::Cone {
-        frame, half_angle, ..
-    } = pose.cone
-    else {
-        unreachable!("a plane × cone pose holds its cone")
-    };
     let line = |c: &Curve3<T>| match *c {
         Curve3::Line(l) => l,
         _ => unreachable!("the plane × cone generators are lines"),
     };
     let ls = [line(lines[0]), line(lines[1])];
     let raw = [ls[0].dir.get(), ls[1].dir.get()];
-    let (flip, second) = super::cones::turned(raw, normal, band);
-    // Sector 0, from `+lines[0]` to `+lines[1]`, holds their sum; the cone
-    // lies on the normal's side there where the sum runs inside its solid
-    // (`SectionNode::above`, read as a cone pair's apex node is).
-    let axis = frame.axis().normalize();
-    let w = raw[0] + second;
-    let cos = half_angle.get().cos();
-    let inside = axis.dot(w).powi(2) - cos.powi(2) * w.norm_squared();
-    let cone_side = pose.ordered([super::PairSide::First, super::PairSide::Second])[1];
-    // NO-DECISION: a label for the sectors, as the cone pairs' apex node reads it.
-    let above = super::cones::above_where(inside.sign_within(band), cone_side);
+    let (flip, second) = super::cones::turned(raw, normal)?;
     let node = SectionNode {
         point: apex,
         normal,
         lines: [raw[0], second],
-        above,
+        above: None,
     };
     let mut rays = Vec::new();
     for (k, l) in ls.into_iter().enumerate() {
@@ -391,10 +371,13 @@ fn apex_node<T: Decide>(
                 },
             )
         };
+        // A ray is left out where every member holds no more than the band's
+        // escalation of it, and listed where one may hold more.
+        let held = |x: T| SectionChoice::GeneratorSpan.held_past(x, band);
         // The rays part at the apex's own parameter: the generator's line
         // is held at the region.
         let at = l.param(apex);
-        if positive(hi - at, band) {
+        if held(hi - at) {
             rays.push(ray(
                 (at, hi),
                 NodeEnds {
@@ -403,7 +386,7 @@ fn apex_node<T: Decide>(
                 },
             ));
         }
-        if positive(at - lo, band) {
+        if held(at - lo) {
             rays.push(ray(
                 (lo, at),
                 NodeEnds {
@@ -413,5 +396,61 @@ fn apex_node<T: Decide>(
             ));
         }
     }
-    (node, rays)
+    Ok((node, rays))
+}
+
+/// **What a box over the region lists of an apex's rays** (ledger row F72).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod apex_ray_rows {
+    use geom::Surface;
+    use geom_core::{Band, Interval, Point3, Tol, Vec3};
+
+    use super::super::Components;
+    use super::{PlaneConePose, plane_cone};
+    use crate::ExtentBall;
+
+    /// How many spans the section of a plane along a cone's axis has over a
+    /// ball of `radius` centred three up the axis from the apex.
+    fn listed<T: geom_core::Decide>(radius: T) -> usize {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let at = |z: f64| Point3::new(0.0, 0.0, z).map(T::from_f64);
+        let along = |v: Vec3<f64>| v.map(T::from_f64);
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(at(0.0), along(Vec3::unit_x()), along(Vec3::unit_y())),
+        };
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(at(0.0), along(Vec3::unit_z()), along(Vec3::unit_x())),
+            slope: geom::ConeSlope::fixture_half_angle(T::from_f64(0.4)),
+        };
+        let region = ExtentBall::fixture(at(3.0), radius);
+        let pose = PlaneConePose::decide(&plane, &cone, region, band)
+            .unwrap()
+            .unwrap();
+        match plane_cone(pose, band).unwrap().components() {
+            Components::Counted(listed) => listed.len(),
+            other => panic!("a closed form counts its components: {other:?}"),
+        }
+    }
+
+    /// The two rays past the apex are in the region at a radius over three
+    /// and out of it at one under. A box over both lists them, as its
+    /// members past three do. Red where a ray whose length in the region is
+    /// not told is left out: the box then lists two, and says that nothing
+    /// lies past the apex.
+    #[test]
+    fn a_box_lists_the_rays_that_some_member_holds() {
+        assert_eq!(listed(3.1_f64), 4, "a member that holds both ways");
+        assert_eq!(
+            listed(2.9_f64),
+            2,
+            "a member that holds neither past the apex"
+        );
+        assert_eq!(listed(Interval::from_bounds(2.9, 3.1)), 4, "the box");
+        assert_eq!(
+            listed(Interval::from_bounds(2.8, 2.9)),
+            2,
+            "a box clear of it"
+        );
+    }
 }

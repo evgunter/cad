@@ -434,6 +434,18 @@ impl<P: ProfilePayload> Doc<P> {
             .find_map(|(&id, node)| Some((id, self.line_fault(id, node)?)))
     }
 
+    /// **The profile or path whose program draws `piece`**, `None` where
+    /// none does: its step is in no program, or the program holding the
+    /// step draws no such piece at it. It is read off the program's
+    /// structure ([`ProfilePayload::partition`]), so no value moves it.
+    pub(crate) fn profile_drawing(&self, piece: &DrawnPiece) -> Option<RecipeNodeId> {
+        let of = self.profile_of_step(piece.step)?;
+        let Some(Node::Profile(payload) | Node::Path(payload)) = self.nodes.get(&of) else {
+            unreachable!("a step is held by the program found holding it")
+        };
+        payload.partition().ok()?.straight(piece).map(|_| of)
+    }
+
     /// The profile or path whose program holds the step `step`, if one
     /// does.
     pub(crate) fn profile_of_step(&self, step: StepId) -> Option<RecipeNodeId> {

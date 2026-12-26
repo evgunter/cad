@@ -15,14 +15,23 @@
 //!
 //! **A member is handed as a member, by one rule.** What a deleted node
 //! continues may be one member of a family — a cut of `xs[k]` whose tool
-//! goes, a fillet over a family read at `F[k]`. A list operand is handed
-//! that member (`SetMembers` keeps indices); an operator left with one
-//! member keeps it as its one operand, so its readers still read one
-//! body. Every other seat — a placement's source, a selection's or a
-//! pose's body, the product slot — is written as a whole read, so a
-//! member that would land there refuses typed ([`SpliceFault`]), and
-//! nothing is deleted. A cut no one reads hands nothing and refuses
-//! nothing.
+//! goes, a fillet of one member. A list operand is handed that member
+//! (`SetMembers` keeps indices); an operator left with one member keeps
+//! it as its one operand, so its readers still read one body. A
+//! selection and a source are handed it too, each spelling a member of
+//! its body. Every other seat — a split's or a mirror's body, a cut's
+//! target, the product slot — is written as a whole read, so a member
+//! that would land there refuses typed ([`SpliceFault`]), and nothing is
+//! deleted. A cut no one reads hands nothing and refuses nothing.
+//!
+//! **A member handed to a list that shows its family less that member
+//! rejoins the family** ([`rejoin`]): `[…xs less xs[k], r]`, `r` deleted
+//! and continuing `xs[k]`, is `[…xs]` again. So a feature on one member
+//! of a listed family, added and then deleted, leaves the list as it
+//! was. A `⊔` that is then one family whole, read by nothing but the
+//! product slot, goes too where it was written after the deleted node,
+//! and the slot reads the family: the takeover that gave the slot a list
+//! to hold wrote it for the member that is back.
 //!
 //! The kernel's own [`DocEdit::DeleteNode`] picks no survivor (D10): it
 //! leaves its readers unresolved. [`splice`] is the gesture's plan over
@@ -69,38 +78,41 @@ fn sole_whole(reads: &[(VarId, bool)]) -> Option<VarId> {
 }
 
 /// **The body `node` continues, read off its recipe**: a fillet's, a
-/// chamfer's, a shell's or a draft's input (the body its selection is read in), and
-/// an operator's one operand where it holds exactly one, read whole.
-/// `None` for every other node, and for one `doc` does not hold.
+/// chamfer's, a shell's or a draft's input (the body its selection is read
+/// in, or the member of a family), and an operator's one operand where it
+/// holds exactly one, read whole. `None` for every other node, and for one
+/// `doc` does not hold.
 ///
 /// A cut continues its target only once its tool is deleted, which is
 /// the delete's to say ([`splice`]), not the cut's.
-pub fn continues<P: crate::program::ProfilePayload>(
+fn continues<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     node: RecipeNodeId,
-) -> Option<VarId> {
-    // A member read is no variable a reader could read in its place,
-    // except one at its binder's own indices by a node that binder
-    // yields: `{k in xs: fillet(xs[k])}` continues the family `xs` whole
-    // (D10 `[repetition]`).
-    let whole = |body: &crate::BodyRead<VarId>| {
-        if !body.is_indexed() {
-            return Some(body.read);
-        }
-        let binder = doc.yielding(body.read)?;
-        (doc.binder_indices(binder) == body.at
+) -> Option<Continued> {
+    // One member of a family is that member as written, except a read at
+    // its binder's own indices by a node that binder yields:
+    // `{k in xs: fillet(xs[k])}` continues the family `xs` whole (D10
+    // `[repetition]`).
+    let input = |body: &crate::BodyRead<VarId>| {
+        let each = doc.reads_own_member(body)
             && doc
                 .outputs(node)
                 .iter()
-                .any(|&out| doc.yielding(out) == Some(binder)))
-        .then_some(body.read)
+                .any(|&out| doc.yielding(out) == doc.yielding(body.read));
+        if each {
+            return Continued::whole(body.read);
+        }
+        Continued {
+            read: body.read,
+            at: doc.written_body(body, Operand::Var(body.read)).at,
+        }
     };
     match doc.node(node)? {
-        Node::Fillet { selection, .. } | Node::Chamfer { selection, .. } => doc
-            .selection(*selection)
-            .and_then(|select| whole(&select.body)),
+        Node::Fillet { selection, .. } | Node::Chamfer { selection, .. } => {
+            doc.selection(*selection).map(|select| input(&select.body))
+        }
         Node::Shell { open: faces, .. } | Node::Draft { walls: faces, .. } => {
-            doc.selection(*faces).and_then(|select| whole(&select.body))
+            doc.selection(*faces).map(|select| input(&select.body))
         }
         Node::Union { members } | Node::Intersect { members } | Node::Assemble { members } => {
             match members {
@@ -114,7 +126,8 @@ pub fn continues<P: crate::program::ProfilePayload>(
                             )
                         })
                         .collect::<Vec<_>>(),
-                ),
+                )
+                .map(Continued::whole),
                 Bodies::Family(_) => None,
             }
         }
@@ -139,70 +152,116 @@ pub fn continues<P: crate::program::ProfilePayload>(
     }
 }
 
-/// **A spelled operator's operands, stored and as written**, in list
-/// order: a `∪`'s, a `∩`'s or a `⊔`'s, each read beside the read the
-/// edit doors take back ([`Node::authored`]). `None` for any other node
-/// and for an operator reading a family whole. The one re-authoring of
-/// a spelled list, for every edit that keeps some members and drops or
-/// re-points others.
-#[allow(clippy::type_complexity)]
-pub fn spelled<P: crate::program::ProfilePayload>(
-    doc: &Doc<P>,
-    id: RecipeNodeId,
-) -> Option<
-    Vec<(
-        crate::Spell<BodyRead<VarId>>,
-        crate::Spell<BodyRead<Formula>>,
-    )>,
-> {
-    let (Node::Union { members } | Node::Intersect { members } | Node::Assemble { members }) =
-        doc.node(id)?
-    else {
-        return None;
-    };
-    let Bodies::Spelled(stored) = members else {
-        return None;
-    };
-    let (Node::Union { members: written }
-    | Node::Intersect { members: written }
-    | Node::Assemble { members: written }) = doc.node(id)?.authored(doc)
-    else {
-        return None;
-    };
-    let Bodies::Spelled(written) = written else {
-        return None;
-    };
-    Some(stored.iter().cloned().zip(written).collect())
+/// **One entry of a node's list of bodies**, as the document holds it and
+/// in the two forms the edit doors take it back in.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ListEntry {
+    /// What it reads.
+    pub reads: crate::Spell<VarId>,
+    /// In the list that holds it: each variable it reads by itself, an
+    /// anonymous one too ([`Node::authored`]).
+    pub kept: crate::Spell<Formula>,
+    /// For another reader: what it reads through an anonymous variable
+    /// written out ([`Node::written`]), since such a variable has one.
+    pub afresh: crate::Spell<Formula>,
 }
 
-/// **A subtract's spelled tools, stored and as written**, in list
-/// order, as [`spelled`] gives an operator's operands. `None` for any
-/// other node and for a subtract reading a family whole.
-#[allow(clippy::type_complexity)]
-fn spelled_tools<P: crate::program::ProfilePayload>(
+/// The one list of bodies a node of either form reads.
+fn list_of<P, S: crate::expr::Slot>(node: &Node<P, S>) -> Option<&Bodies<S>> {
+    match node {
+        Node::Union { members } | Node::Intersect { members } | Node::Assemble { members } => {
+            Some(members)
+        }
+        Node::Subtract { tool, .. } => Some(tool),
+        _ => None,
+    }
+}
+
+/// **The entries of the list `id` reads**, in order: a `∪`'s, a `∩`'s or a
+/// `⊔`'s operands, or a subtract's tools, a family read whole being the
+/// one splice of it. `None` for any other node. The one re-authoring of a
+/// list, for every edit that keeps some entries and drops or re-points
+/// others.
+pub fn entries<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     id: RecipeNodeId,
-) -> Option<
-    Vec<(
-        crate::Spell<BodyRead<VarId>>,
-        crate::Spell<BodyRead<Formula>>,
-    )>,
-> {
-    let Node::Subtract {
-        tool: Bodies::Spelled(stored),
-        ..
-    } = doc.node(id)?
-    else {
-        return None;
+) -> Option<Vec<ListEntry>> {
+    let node = doc.node(id)?;
+    let stored = list_of(node)?.entries().into_owned();
+    let (kept, afresh) = (node.authored(doc), node.written(doc));
+    let (kept, afresh) = (list_of(&kept)?.entries(), list_of(&afresh)?.entries());
+    let (kept, afresh) = (kept.into_owned(), afresh.into_owned());
+    let rows = stored.into_iter().zip(kept).zip(afresh);
+    Some(
+        rows.map(|((reads, kept), afresh)| ListEntry {
+            reads,
+            kept,
+            afresh,
+        })
+        .collect(),
+    )
+}
+
+/// [`entries`] of a list written out, `None` where it is one family.
+pub(crate) fn spelled<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    id: RecipeNodeId,
+) -> Option<Vec<ListEntry>> {
+    match list_of(doc.node(id)?)? {
+        Bodies::Family(_) => None,
+        Bodies::Spelled(_) => entries(doc, id),
+    }
+}
+
+/// **A member handed back to a list that shows its family less that
+/// member rejoins the family** (DM6): each entry of `kept` marked handed
+/// that is one member of a family, where a splice of that family leaves
+/// that member out, goes, and the splice leaves it out no more. The same
+/// member is one written at the same index values
+/// ([`crate::edit::written_index`]), or by the same expressions.
+fn rejoin<P>(doc: &Doc<P>, kept: Vec<Kept>) -> Vec<Kept> {
+    let one = |a: &Formula, b: &Formula| {
+        a == b
+            || crate::edit::written_index(doc, a)
+                .is_some_and(|value| crate::edit::written_index(doc, b) == Some(value))
     };
-    let Node::Subtract {
-        tool: Bodies::Spelled(written),
-        ..
-    } = doc.node(id)?.authored(doc)
-    else {
-        return None;
-    };
-    Some(stored.iter().cloned().zip(written).collect())
+    let mut out: Vec<Kept> = Vec::with_capacity(kept.len());
+    let (back, stay): (Vec<_>, Vec<_>) = (kept.into_iter().enumerate())
+        .partition(|(_, kept)| kept.handed && !kept.entry.is_splice() && kept.member);
+    let mut listed: BTreeMap<usize, Kept> = stay.into_iter().collect();
+    for (at, member) in back {
+        let key = &member.entry.read().at;
+        let rejoined = listed.values_mut().any(|held| {
+            let crate::Spell::All { less, .. } = &mut held.entry else {
+                return false;
+            };
+            let place = (held.read == member.read)
+                .then(|| {
+                    less.iter().position(|out| {
+                        out.len() == key.len() && out.iter().zip(key).all(|(a, b)| one(a, b))
+                    })
+                })
+                .flatten();
+            place.map(|place| less.remove(place)).is_some()
+        });
+        if !rejoined {
+            listed.insert(at, member);
+        }
+    }
+    out.extend(listed.into_values());
+    out
+}
+
+/// One operand a delete leaves in a list.
+struct Kept {
+    /// The variable it reads.
+    read: VarId,
+    /// Whether it names members of a family, one or several.
+    member: bool,
+    /// Whether the delete re-wrote it.
+    handed: bool,
+    /// The entry as written.
+    entry: crate::Spell<Formula>,
 }
 
 /// **Why a delete cannot splice** ([`splice`]): a member of a family
@@ -210,8 +269,8 @@ fn spelled_tools<P: crate::program::ProfilePayload>(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpliceFault {
     /// `reader` would be handed one member of a family at `seat`, which
-    /// the slot door writes as a whole read (a placement's source, a
-    /// selection's or a pose's body).
+    /// the slot door writes as a whole read (a split's or a mirror's
+    /// body, a cut's target).
     MemberAtSeat {
         /// The reader.
         reader: RecipeNodeId,
@@ -359,6 +418,10 @@ fn live_whole<P: crate::program::ProfilePayload>(
 /// other name is answered as it is: one a deleted node minted strands, and
 /// a part's is of none of them.
 ///
+/// A placed part's name comes back without the instance's mark, where no
+/// operation left continues its body between the instance and the read
+/// ([`Doc::placed_part`]): the body holds the part's names bare again.
+///
 /// The walk ends: each step answers the name `of` the step's segment
 /// holds, a strict part of the name it read.
 fn carried_back<P: crate::program::ProfilePayload>(
@@ -375,11 +438,13 @@ fn carried_back<P: crate::program::ProfilePayload>(
         read = read.within(crate::names::Level {
             at: name.node,
             read: Some(*from),
+            piece: false,
             name: of,
         });
         name = of.name().clone();
     }
-    name
+    read.unmarked_without(&|op| dead.contains_key(&op), &name)
+        .unwrap_or(name)
 }
 
 /// **Names carried back through handed copies**: a `From { read, of }`
@@ -454,11 +519,8 @@ fn handed<P: crate::program::ProfilePayload>(
         Operand::Select { body, names } => {
             let at_body = doc.read_authored(&body.read);
             Ok(
-                handed(doc, dead, &body.read, at)?.map(|read| Operand::Select {
-                    body: Box::new(crate::BodyRead {
-                        read,
-                        at: body.at.clone(),
-                    }),
+                handed_body(doc, dead, body, at)?.map(|body| Operand::Select {
+                    body: Box::new(body),
                     names: names
                         .iter()
                         .map(|name| carried_back(dead, at_body, name))
@@ -494,13 +556,38 @@ fn handed<P: crate::program::ProfilePayload>(
                 }),
             )
         }
-        Operand::Source(body) => Ok(handed(doc, dead, &body.read, at)?.map(|read| {
-            Operand::Source(Box::new(crate::BodyRead {
-                read,
-                at: body.at.clone(),
-            }))
-        })),
+        Operand::Source(body) => {
+            Ok(handed_body(doc, dead, body, at)?.map(|body| Operand::Source(Box::new(body))))
+        }
     }
+}
+
+/// [`handed`] of a selection's or a source's body, which spells a member:
+/// a whole read of a deleted operation that continues one member of a
+/// family is that member.
+fn handed_body<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    dead: &Dead,
+    body: &BodyRead<Formula>,
+    at: Option<(RecipeNodeId, OperandSlot)>,
+) -> Result<Option<BodyRead<Formula>>, SpliceFault> {
+    if let Operand::Var(var) = body.read
+        && let Some(op) = doc.operation_of(var).filter(|op| dead.contains_key(op))
+        && doc.source(var).is_none()
+        && let Some(now) = live(doc, dead, var)?.filter(Continued::is_member)
+    {
+        if body.is_indexed() {
+            return Err(SpliceFault::MemberOfAMember { node: op });
+        }
+        return Ok(Some(BodyRead {
+            read: Operand::Var(now.read),
+            at: now.at,
+        }));
+    }
+    Ok(handed(doc, dead, &body.read, at)?.map(|read| BodyRead {
+        read,
+        at: body.at.clone(),
+    }))
 }
 
 /// **Whether `var` reaches a deleted operation other than through a
@@ -725,14 +812,15 @@ fn fate<P: crate::program::ProfilePayload + Clone>(
     // A subtract keeping its `from` and some of its spelled tools keeps
     // cutting by those; one losing every tool continues as its `from`,
     // below.
-    let list = match spelled(doc, n) {
-        Some(members) => Some((members, crate::operand::Seats::MEMBERS, true)),
-        None => spelled_tools(doc, n)
-            .filter(|tools| {
-                !lost.contains(&OperandSlot::From)
-                    && (0..tools.len()).any(|i| !lost.contains(&OperandSlot::Cut(i)))
-            })
-            .map(|tools| (tools, crate::operand::Seats::CUTS, false)),
+    let list = spelled(doc, n);
+    let list = if matches!(node, Node::Subtract { .. }) {
+        list.filter(|tools| {
+            !lost.contains(&OperandSlot::From)
+                && (0..tools.len()).any(|i| !lost.contains(&OperandSlot::Cut(i)))
+        })
+        .map(|tools| (tools, crate::operand::Seats::CUTS, false))
+    } else {
+        list.map(|members| (members, crate::operand::Seats::MEMBERS, true))
     };
     // An operator left one whole operand continues it; a subtract left
     // one tool still cuts.
@@ -744,40 +832,59 @@ fn fate<P: crate::program::ProfilePayload + Clone>(
         {
             return Ok(Fate::Goes(None));
         }
-        // Each operand kept: its variable, whether it names members,
-        // and its read as written.
-        let kept: Vec<(VarId, bool, crate::Spell<BodyRead<Formula>>)> = members
+        let kept: Vec<Kept> = members
             .into_iter()
             .enumerate()
             .filter(|(i, _)| !lost.contains(&seat_of(*i)))
-            .map(|(i, (stored, written))| match rewritten(seat_of(i)) {
+            .map(|(i, entry)| (i, entry.reads, entry.kept))
+            .map(|(i, stored, written)| match rewritten(seat_of(i)) {
                 Some(Seat {
                     read: Operand::Var(var),
                     at,
                 }) => {
-                    let splice = written.is_splice();
-                    let at = at.clone().unwrap_or(written.read().at.clone());
                     let read = BodyRead {
                         read: Operand::Var(*var),
-                        at,
+                        at: at.clone().unwrap_or(written.read().at.clone()),
                     };
-                    (
-                        *var,
-                        splice || !read.at.is_empty(),
-                        crate::Spell::of(read, splice),
-                    )
+                    Kept {
+                        read: *var,
+                        member: written.is_splice() || read.is_indexed(),
+                        handed: true,
+                        entry: written.reading(read),
+                    }
                 }
-                _ => (
-                    stored.read().read,
-                    stored.is_splice() || stored.read().is_indexed(),
-                    written,
-                ),
+                _ => Kept {
+                    read: stored.read().read,
+                    member: stored.is_splice() || stored.read().is_indexed(),
+                    handed: false,
+                    entry: written,
+                },
             })
             .collect();
-        let census: Vec<(VarId, bool)> = kept
-            .iter()
-            .map(|(var, member, _)| (*var, *member))
-            .collect();
+        let count = kept.len();
+        let kept = rejoin(doc, kept);
+        // A `⊔` left with one whole family goes only where it is younger
+        // than each node deleted, so was written for one: an older one is
+        // a person's own, and keeps its name.
+        let written_for_it = || {
+            node.operand_rows()
+                .iter()
+                .filter_map(|&(_, var)| doc.operation_of(var))
+                .filter(|at| dead.contains_key(at))
+                .all(|at| at < n)
+        };
+        if kept.len() < count
+            && matches!(node, Node::Assemble { .. })
+            && let [Kept { read, entry, .. }] = kept.as_slice()
+            && entry.is_splice()
+            && !entry.read().is_indexed()
+            && entry.left_out().is_empty()
+            && read_by_the_product_alone(doc, n)
+            && written_for_it()
+        {
+            return Ok(Fate::Goes(Some(Continued::whole(*read))));
+        }
+        let census: Vec<(VarId, bool)> = kept.iter().map(|kept| (kept.read, kept.member)).collect();
         if kept.is_empty() {
             return Ok(Fate::Goes(None));
         }
@@ -789,7 +896,7 @@ fn fate<P: crate::program::ProfilePayload + Clone>(
         }
         return Ok(Fate::Stays(vec![DocEdit::SetMembers {
             node: n,
-            members: Bodies::Spelled(kept.into_iter().map(|(_, _, written)| written).collect()),
+            members: Bodies::Spelled(kept.into_iter().map(|kept| kept.entry).collect()),
         }]));
     }
     if let Node::Subtract { .. } = node
@@ -837,6 +944,18 @@ fn fate<P: crate::program::ProfilePayload + Clone>(
     ))
 }
 
+/// Whether the product slot reads `node`'s body, and nothing else does.
+fn read_by_the_product_alone<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    node: RecipeNodeId,
+) -> bool {
+    let sites: Vec<crate::doc::ReadSite> = doc
+        .read_sites()
+        .filter(|site| doc.operation_of(site.read()) == Some(node))
+        .collect();
+    matches!(sites.as_slice(), [crate::doc::ReadSite::Product { .. }])
+}
+
 /// **The delete of `id` by continuation, planned over `doc`** (module
 /// docs): `None` for an id `doc` does not hold.
 ///
@@ -868,7 +987,7 @@ pub fn splice<P: crate::program::ProfilePayload + Clone>(
     if doc.node(id).is_none() {
         return Ok(None);
     }
-    let mut dead: Dead = BTreeMap::from([(id, continues(doc, id).map(Continued::whole))]);
+    let mut dead: Dead = BTreeMap::from([(id, continues(doc, id))]);
     let mut edits: Vec<DocEdit<P>> = Vec::new();
     let mut handed_sources: Vec<RecipeNodeId> = Vec::new();
     let mut fault = None;
