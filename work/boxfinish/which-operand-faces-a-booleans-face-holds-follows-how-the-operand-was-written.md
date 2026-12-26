@@ -2,8 +2,9 @@
 id: which-operand-faces-a-booleans-face-holds-follows-how-the-operand-was-written
 kind: issue
 title: A Boolean's face can be named for an operand face that it does not touch, or not for one that it does, by how the operand was written down
-status: review
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P0
 cost: M
 branch: boxfinish/a-parted-piece-holds-what-it-meets
