@@ -9,7 +9,7 @@ priority: P1
 cost: M
 refs: [declared-only-meetings-clear-at-the-census-gate-unread]
 branch: splitdoor/edge-records-are-read
-pr: PRNUM
+pr: 11593
 ---
 
 Filed by RESTREAD's link-reading lane (branch `restread/link-touch-reading`).
