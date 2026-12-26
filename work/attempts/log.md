@@ -806,3 +806,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **PR 11234 merged**: every one-sided test says what it hands on where it is not shown (`prunes`, `answers`, `answers_among`). Its reds were main's.
 - **PR 11260 (BOXFINISH) made main read far-centred conics wrong at `f64`**, found by 11234's run and shown at the merge and its parent. Said on that PR, and the P1 row is moved to `work/boxfinish`.
+
+2026-12-26, 07:06Z
+
+- **PR 11018's second full review: not mergeable as it is**, 1 MAJOR. Its search settles on the place along the ray, which `f64` cannot give beside a shallow ray, so a certified box holds members that refuse (5 of 4,833 at 1e-9, 11 of 1,579 at 1.37e-12; main none). No wrong side in 315,000 rays, no point changed in 12,296. The cure asked for settles by the gap, which is flat there. The same reviewer reruns its draws on it.
+- PR 11340 merged (65f3eb35a9e): a tilted cut's certificate takes 16 leaves since PR 11180, and the pin says why.
+- PR 10991 waits for four of its new rows to go to the slow set.
