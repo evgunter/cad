@@ -651,10 +651,9 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
                         pncad::document::TraceSense::Against,
                     )
                     .line(len(0.02))
-                    .line_to(pncad::document::ProgramTarget::Point([
-                        len(0.02),
-                        len(-0.005),
-                    ]))
+                    .line_to(pncad::document::ProgramTarget::Point(
+                        [len(0.02), len(-0.005)].into(),
+                    ))
                     .line_to(pncad::document::ProgramTarget::Start),
             ],
         },

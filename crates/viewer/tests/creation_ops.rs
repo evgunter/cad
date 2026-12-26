@@ -84,7 +84,7 @@ fn authored_ring(tol: Tol) -> (DocSession, RecipeNodeId) {
         SessionOp::AddProfile {
             loops: [RO, RI]
                 .map(|radius| LoopProgram::Circle {
-                    centre: [len(R), Formula::zero(Dimension::Length)],
+                    centre: [len(R), Formula::zero(Dimension::Length)].into(),
                     radius: len(radius),
                 })
                 .into(),
@@ -753,14 +753,12 @@ fn a_refusal_at_any_creation_door_leaves_no_history_state() {
             traced: Vec::new(),
             chains: vec![
                 pncad::trace::Chain::start(scl(0.0), scl(0.0))
-                    .line_to(pncad::document::ProgramTarget::Point([
-                        len(0.002),
-                        len(0.0),
-                    ]))
-                    .line_to(pncad::document::ProgramTarget::Point([
-                        len(0.002),
-                        len(0.002),
-                    ]))
+                    .line_to(pncad::document::ProgramTarget::Point(
+                        [len(0.002), len(0.0)].into(),
+                    ))
+                    .line_to(pncad::document::ProgramTarget::Point(
+                        [len(0.002), len(0.002)].into(),
+                    ))
                     .line_to(pncad::document::ProgramTarget::Start),
             ],
         },

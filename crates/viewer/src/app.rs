@@ -24581,7 +24581,9 @@ mod properties_pane_tests {
     /// the plate fixture with its far corners' x read off `w`.
     mod held_driven_profile {
         use eframe::egui;
-        use pncad::document::{Dimension, FreeVar, RecipeNodeId, SlotId, StepArg, VarId, VarName};
+        use pncad::document::{
+            Dimension, FreeVar, PointArg, RecipeNodeId, SlotId, StepArg, VarId, VarName,
+        };
         use pncad::geom_core::Point2;
         use pncad::profile::{Step, Target};
 
@@ -25063,7 +25065,7 @@ mod properties_pane_tests {
     /// argument's own field.
     mod profile_editor_fields {
         use eframe::egui;
-        use pncad::document::{RecipeNodeId, SlotId, StepArg};
+        use pncad::document::{PointArg, RecipeNodeId, SlotId, StepArg};
         use pncad::profile::{Step, Target};
 
         use super::{Driven, startup_node};
@@ -28470,11 +28472,11 @@ mod properties_pane_tests {
         use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
         let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
         let chain = LoopProgram::Chain(vec![
-            ProgramStep::Start([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)].into()),
             ProgramStep::Angle(Formula::literal(0.0, Dimension::Angle).expect("finite")),
             ProgramStep::LineTo(ProgramTarget::AtX(len(0.01))),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.01)])),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)].into())),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.01)].into())),
             ProgramStep::LineTo(ProgramTarget::Start),
         ]);
         let fresh = || {
@@ -28611,11 +28613,11 @@ mod properties_pane_tests {
         use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
         let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
         let chain = LoopProgram::Chain(vec![
-            ProgramStep::Start([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)].into()),
             ProgramStep::Angle(Formula::literal(0.0, Dimension::Angle).expect("finite")),
             ProgramStep::LineTo(ProgramTarget::AtX(len(0.01))),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.01)])),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)].into())),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.01)].into())),
             ProgramStep::LineTo(ProgramTarget::Start),
         ]);
         let fresh = || {
@@ -28694,14 +28696,14 @@ mod properties_pane_tests {
     /// y is set to 20 mm, the value row 2's y already holds.
     #[test]
     fn a_slot_set_through_the_session_opens_an_offer_under_the_held_row() {
-        use pncad::document::StepArg;
+        use pncad::document::PointArg;
         use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
         let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
         let chain = LoopProgram::Chain(vec![
-            ProgramStep::Start([len(0.0), len(0.0)]),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.0)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.02)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.019)])),
+            ProgramStep::Start([len(0.0), len(0.0)].into()),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.0)].into())),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.02)].into())),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.019)].into())),
             ProgramStep::LineTo(ProgramTarget::Start),
         ]);
         let (mut driven, profile) = with_profile_added(vec![

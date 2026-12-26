@@ -2767,12 +2767,9 @@ fn corner_cw(filleted: bool) -> LoopProgram<Formula> {
     let LoopProgram::Chain(steps) = corner(filleted) else {
         unreachable!("a corner is a chain")
     };
-    let flip = |p: &editor_core::Operand| match p {
-        editor_core::Operand::Pose2(at) => {
-            let [x, y] = at.written().expect("a corner writes its points");
-            [y.clone(), x.clone()]
-        }
-        read => panic!("a corner writes its points, got {read:?}"),
+    let flip = |p: &editor_core::Operand| {
+        let [x, y] = p.written_point().expect("a corner writes its points");
+        [y.clone(), x.clone()]
     };
     LoopProgram::Chain(
         steps

@@ -6,7 +6,7 @@
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
 use eframe::egui;
-use pncad::document::{Formula, PointArg, RecipeNodeId, SlotId, StepArg, StepId};
+use pncad::document::{Formula, RecipeNodeId, SlotId, StepArg, StepId};
 use pncad::geom_core::{Tell, Tol};
 use pncad::profile::{ArcData, Step, Target, TipState, Verb};
 use pncad::quantity::{AngleUnit, LengthUnit};
@@ -4101,8 +4101,9 @@ mod tests {
                 .literal_value()
                 .is_some_and(|got| (got - want).abs() < 1e-12)
         };
+        let [x, y] = centre.written_point().expect("written in place");
         assert!(
-            near(&centre[0], 0.05) && near(&centre[1], 0.03) && near(radius, 0.0025),
+            near(x, 0.05) && near(y, 0.03) && near(radius, 0.0025),
             "on the rectangle's centre, a quarter of its height: {:?}",
             loops[1]
         );
@@ -4117,7 +4118,7 @@ mod tests {
     /// while the height and centre keep theirs.
     #[test]
     fn a_rectangle_loop_reopens_as_its_centre_width_and_height() {
-        use pncad::document::{DocEdit, LoopProgram, SlotId, StepArg};
+        use pncad::document::{DocEdit, LoopProgram, PointArg, SlotId, StepArg};
 
         let tol = Tol::witness();
         let mut session =
@@ -4495,7 +4496,7 @@ mod tests {
         pncad::document::SlotId,
     ) {
         use crate::session::SessionOp;
-        use pncad::document::{Dimension, FreeVar, SlotId, StepArg, VarName};
+        use pncad::document::{Dimension, FreeVar, PointArg, SlotId, VarName};
         use pncad::prelude::{EntityKind, ProfileEdgeRef, RoleSeg, StableName};
         use pncad::select::PieceRole;
 
@@ -5003,7 +5004,7 @@ mod tests {
     #[test]
     fn editing_another_argument_keeps_the_expression() {
         use crate::session::SessionOp;
-        use pncad::document::{Dimension, DocEdit, FreeVar, StepArg, VarName};
+        use pncad::document::{Dimension, DocEdit, FreeVar, PointArg, VarName};
 
         let (mut session, profile) = square_session();
         let driven = corner(2, PointArg::Target.x());
@@ -5079,7 +5080,7 @@ mod tests {
     #[test]
     fn the_doors_beside_a_held_formula_judge_the_committed_slot() {
         use crate::session::{RangeTarget, SessionOp};
-        use pncad::document::StepArg;
+        use pncad::document::PointArg;
 
         let (mut session, profile) = square_session();
         let slot = corner(0, PointArg::Point.x());
@@ -5165,7 +5166,7 @@ mod tests {
     #[test]
     fn a_moved_kept_argument_keeps_its_slots_unit() {
         use crate::session::SessionOp;
-        use pncad::document::StepArg;
+        use pncad::document::PointArg;
 
         let (mut session, profile) = square_session();
         let slot = corner(1, PointArg::Target.x());
@@ -5320,7 +5321,7 @@ mod tests {
     fn the_drawn_outline_follows_what_a_driven_argument_reads() {
         use crate::props::SlotValue;
         use crate::session::SessionOp;
-        use pncad::document::{Dimension, FreeVar, StepArg, VarName};
+        use pncad::document::{Dimension, FreeVar, PointArg, VarName};
 
         let (mut session, profile) = square_session();
         for op in [
@@ -5415,7 +5416,7 @@ mod tests {
     #[test]
     fn a_deleted_driving_variable_leaves_the_other_steps_to_edit() {
         use crate::session::SessionOp;
-        use pncad::document::{Dimension, FreeVar, StepArg, VarName};
+        use pncad::document::{Dimension, FreeVar, PointArg, VarName};
 
         let (mut session, profile) = square_session();
         let slot = corner(2, PointArg::Target.x());
@@ -5673,7 +5674,7 @@ mod tests {
     #[test]
     fn review_6302_unit_door_after_an_edit() {
         use crate::session::SessionOp;
-        use pncad::document::StepArg;
+        use pncad::document::PointArg;
         let (mut session, profile) = square_session();
         let mut drafts = Drafts::default();
         let x = corner(1, PointArg::Target.x());
@@ -5729,7 +5730,7 @@ mod tests {
     /// mm, settled while it is metres (the field shows metres).
     #[test]
     fn review_6302_a_fresh_row_lands_in_the_notation_it_was_made_in() {
-        use pncad::document::StepArg;
+        use pncad::document::PointArg;
         let (session, profile) = square_session();
         let mut drafts = Drafts::default();
         let mm = Notation {

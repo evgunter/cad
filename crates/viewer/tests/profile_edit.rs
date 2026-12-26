@@ -21,7 +21,7 @@ use common::{session_insert, shape};
 use pncad::document::{Dimension, Doc, FreeVar, VarName};
 use pncad::document::{
     DocEdit, Formula, LoopProgram, Node, PointArg, ProfileProgram, ProgramStep, ProgramTarget,
-    RecipeNodeId, SlotId, StepArg, StepId, apply,
+    RecipeNodeId, SlotId, StepId, apply,
 };
 use pncad::geom_core::{Point2, Tol};
 use pncad::profile::{ArcData, ArcMode, Step, Target, TargetKind, Verb};
@@ -646,7 +646,7 @@ fn a_driven_argument_loads_as_its_expression() {
     assert!(
         matches!(
             corner.step(&|_| None, Tol::witness()),
-            Err(HeldStepFault::Unread(PointArg::Target.x()))
+            Err(HeldStepFault::Unread(arg)) if arg == PointArg::Target.x()
         ),
         "with no reading there is no number to view"
     );
@@ -731,11 +731,11 @@ fn a_typed_zero_is_held_as_a_number() {
 fn a_step_running_to_a_written_coordinate_opens_and_its_neighbours_edit() {
     let len = common::len;
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)].into()),
         ProgramStep::Angle(Formula::literal(0.0, Dimension::Angle).expect("finite")),
         ProgramStep::LineTo(ProgramTarget::AtX(len(0.01))),
-        ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)])),
-        ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.01)])),
+        ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)].into())),
+        ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.01)].into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let mut session = session(Tol::witness());

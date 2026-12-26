@@ -1936,10 +1936,10 @@ fn slanted_prism(lean: f64) -> (DocSession, RecipeNodeId) {
             Dimension::Length,
         )
     };
-    let at = |x: Formula, y: f64| ProgramTarget::Point([x, len(y)]);
+    let at = |x: Formula, y: f64| ProgramTarget::Point([x, len(y)].into());
     let plus = |a: f64| Formula::add(len(a), lean_by()).expect("two lengths");
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::Start(common::len2([0.0, 0.0])),
+        ProgramStep::Start(common::len2([0.0, 0.0]).into()),
         ProgramStep::LineTo(at(len(SIDE), 0.0)),
         ProgramStep::LineTo(at(plus(SIDE), SIDE)),
         ProgramStep::LineTo(at(plus(0.0), SIDE)),

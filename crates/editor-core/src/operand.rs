@@ -119,6 +119,16 @@ impl Operand {
         Self::Output { node, port }
     }
 
+    /// **The two coordinates of a point written in place**; `None` for
+    /// every other read, one of a variable that holds a point included.
+    #[must_use]
+    pub fn written_point(&self) -> Option<&[crate::Formula; 2]> {
+        match self {
+            Self::Pose2(def) => def.written(),
+            _ => None,
+        }
+    }
+
     /// The names this operand authors a selection of, its body's
     /// included, each with the body it is read in.
     #[must_use]

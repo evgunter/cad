@@ -1840,7 +1840,7 @@ fn circle(py: Python<'_>, centre: (SlotArg, SlotArg), radius: SlotArg) -> PyResu
             .map_err(|err| path_err(py, &err));
     }
     Ok(ClosedLoop(Loop::Written(d::LoopProgram::Circle {
-        centre: [length(py, &centre.0)?, length(py, &centre.1)?],
+        centre: [length(py, &centre.0)?, length(py, &centre.1)?].into(),
         radius: length(py, &radius)?,
     })))
 }
@@ -1870,7 +1870,7 @@ fn circle_split(
             .map_err(|err| path_err(py, &err));
     }
     Ok(ClosedLoop(Loop::Written(d::LoopProgram::CircleSplit {
-        centre: [length(py, &centre.0)?, length(py, &centre.1)?],
+        centre: [length(py, &centre.0)?, length(py, &centre.1)?].into(),
         radius: length(py, &radius)?,
         n,
         phase: phase.formula(py, d::Dimension::Angle)?,
@@ -1923,7 +1923,7 @@ fn ellipse(
         None => arg.formula(py, d::Dimension::Scalar),
     };
     Ok(ClosedLoop(Loop::Written(d::LoopProgram::Ellipse {
-        centre: [length(py, &centre.0)?, length(py, &centre.1)?],
+        centre: [length(py, &centre.0)?, length(py, &centre.1)?].into(),
         along: [scalar(&along.0)?, scalar(&along.1)?],
         a: length(py, &a)?,
         b: length(py, &b)?,
@@ -1951,7 +1951,7 @@ fn rectangle(
             .map_err(|err| path_err(py, &err));
     }
     Ok(ClosedLoop(Loop::Written(d::LoopProgram::Rectangle {
-        centre: [length(py, &centre.0)?, length(py, &centre.1)?],
+        centre: [length(py, &centre.0)?, length(py, &centre.1)?].into(),
         width: length(py, &width)?,
         height: length(py, &height)?,
     })))

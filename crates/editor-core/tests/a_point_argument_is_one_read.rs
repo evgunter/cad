@@ -335,7 +335,7 @@ fn a_shared_point_saves_loads_and_replays_as_itself() {
     }
     assert!(
         matches!(&written, Node::Profile(p) if matches!(&p.loops[0],
-            LoopProgram::Circle { centre: Operand::Pose2(at), .. } if at.written().is_some())),
+            LoopProgram::Circle { centre, .. } if centre.written_point().is_some())),
         "{written:?}"
     );
     assert!(insert(empty(), written).0 == doc);

@@ -4343,7 +4343,7 @@ mod tests {
     /// on a slot that is not a profile step's, keeps it.
     #[test]
     fn a_held_refused_expression_is_released_when_the_history_is_stepped() {
-        use pncad::document::{SlotId, StepArg};
+        use pncad::document::{PointArg, SlotId};
 
         let (_, mut drafts, profile) = authored_as_a_square();
         let slot = SlotId::Profile {
@@ -4590,9 +4590,9 @@ mod tests {
         let five = || Formula::literal_with_unit(0.005, Dimension::Length, mm).expect("finite");
         let node = Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::Start([zero(), zero()]),
-                ProgramStep::LineTo(ProgramTarget::Point([five(), zero()])),
-                ProgramStep::LineTo(ProgramTarget::Point([five(), five()])),
+                ProgramStep::Start([zero(), zero()].into()),
+                ProgramStep::LineTo(ProgramTarget::Point([five(), zero()].into())),
+                ProgramStep::LineTo(ProgramTarget::Point([five(), five()].into())),
                 ProgramStep::LineTo(ProgramTarget::Start),
             ])],
             ids: Vec::new(),

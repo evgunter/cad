@@ -49,10 +49,10 @@ fn square(s: f64) -> pncad::document::AuthoredNode {
     use pncad::document::{LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget};
     Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::Start([len(0.0), len(0.0)]),
-            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(0.0)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(s)])),
+            ProgramStep::Start([len(0.0), len(0.0)].into()),
+            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(0.0)].into())),
+            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)].into())),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(s)].into())),
             ProgramStep::LineTo(ProgramTarget::Start),
         ])],
         ids: Vec::new(),

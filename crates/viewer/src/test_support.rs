@@ -224,7 +224,7 @@ pub fn rectangle_loop(origin: [f64; 2], w: f64, h: f64) -> LoopProgram<Formula> 
 /// corner at `origin`, counter-clockwise from that corner, closed.
 pub fn rectangle_chain(origin: [f64; 2], w: f64, h: f64) -> pncad::trace::Chain {
     let [x0, y0] = origin;
-    let point = |x: f64, y: f64| pncad::document::ProgramTarget::Point([len(x), len(y)]);
+    let point = |x: f64, y: f64| pncad::document::ProgramTarget::Point([len(x), len(y)].into());
     pncad::trace::Chain::start(len(x0), len(y0))
         .line_to(point(x0 + w, y0))
         .line_to(point(x0 + w, y0 + h))
