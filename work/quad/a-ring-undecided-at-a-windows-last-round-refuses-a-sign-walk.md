@@ -4,9 +4,9 @@ kind: issue
 title: A ring, or a one-loop sphere face's side, undecided at a window's last round refuses the sign walk while rounds remain
 status: closed
 closed: 2026-12-26
-branch: quad/ring-resumes
+branch: quad/ring-on-main
 opened: 2026-10-22
-priority: P1
+priority: P0
 cost: M
 ---
 
@@ -119,26 +119,22 @@ A narrower fix for this half alone: read the one-loop sphere face's side
 as a count window, the way the torus's is, which no window end can leave
 undecided.
 
-## Closed (2026-12-26, `quad/ring-resumes`): the first reading goes on until the face has an enclosure
+## Closed (2026-12-26, `quad/ring-on-main`)
 
-A walk first reads a face over `RoundWindow::first_enclosure`
-(`crates/geom-brep/src/props/quad/run.rs`): round 0, and past it the rounds
-that a ring, or a one-loop sphere face's side, takes to be decided.
-`Run::ringed` refined so already, and round 0 had no budget to do it with.
+Two causes, and ordinary Booleans met both. On main a drilled ball less a small
+cap elsewhere refused at five of five places for a half angle of 0.06 and at
+three of five for 0.10 (SPLITDOOR).
 
-**Why the reading and not the walk.** The fix's shape above resumes the face
-from the walk, with an outcome that carries no enclosure. No question about a
-surface has an answer without an enclosure of each face, so the walk would
-have nothing to weigh: every question waits on those rounds, whatever it asks
-and whatever its budget. That is what DESIGN `[tolerance.measure]` calls the
-reading, "which any answer costs, so no budget refuses that". A budget stated
-in readings counts them.
+- **A first reading had no budget past round 0.** It now goes on until the
+  face's rings are decided (`RoundWindow::first_enclosure`,
+  `crates/geom-brep/src/props/quad/run.rs`, which says why that is the reading's
+  cost and not the walk's). Those rounds are no part of the unit that a budget
+  in readings counts.
+- **A sphere loop's whole number of spheres was taken at a midpoint and then
+  relied on.** Where a round admits another number, the face could read a
+  negative area, and a true hole refused as wound with its face
+  (`sphere_outside` and `require_sphere_sides`,
+  `crates/geom-brep/src/props/quad/rotational.rs`). The number is decided first,
+  and until it is, the face's area holds every number admitted.
 
-What still refuses is a ring that no round decides: one wholly in the band,
-one still undecided at its lane's floor, and one whose rounds pass the
-kernel's constant.
-
-Rows: `a_one_loop_face_is_first_read_where_its_side_is_decided` and
-`a_ring_undecided_at_the_first_converged_round_refines_on` (geom-brep), and
-`every_op_with_a_small_ball_in_the_cap_measures` (sweep), the last on a body
-that ordinary Booleans build.
+What still refuses is beside `Run::ringed`.

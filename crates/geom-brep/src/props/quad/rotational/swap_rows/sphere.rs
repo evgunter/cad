@@ -1192,11 +1192,61 @@ fn a_one_loop_face_is_first_read_where_its_side_is_decided() {
             encloses(first.bounds.area, area, &label);
             let before = read(RoundWindow::at(first.rounds - 2));
             assert!(
-                before.is_err(),
-                "{label}: decided a round before: {before:?}"
+                matches!(&before, Err(PropsError::Escalated { cause, .. })
+                    if super::super::super::run::refinable(cause)),
+                "{label}: a round before, still undecided: {before:?}"
             );
         }
     }
+}
+
+/// **A true hole is never called wound with its face**, at any round: a cap
+/// with one small hole at many places, whose hole's own whole number of spheres
+/// a wide first round leaves open. Each round alone holds the closed form or
+/// says that it is undecided, and the first reading holds it.
+///
+/// Red where the face's area is read at the count that the midpoint takes
+/// before that count is decided.
+#[test]
+fn a_true_hole_is_never_called_wound_with_its_face() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let ball = Ball::tilted(Point3::new(0.4, -0.2, 0.3), 1.0);
+    let mut undecided = 0;
+    for i in 0..60_u32 {
+        // Places spread by the golden turn.
+        let along = |k: f64| (f64::from(i) * k).fract();
+        let at = (TAU * along(0.618_034), -1.0 + 2.0 * along(0.754_878));
+        let small = [0.12, 0.05, 0.02, 1e-2, 1e-3][i as usize % 5];
+        let aside = |k: f64| 0.4 * along(k) - 0.2;
+        let hole = (at.0 + aside(0.569_840), at.1 + aside(0.414_214));
+        let outward = i % 2 == 0;
+        let loops = [
+            vec![tilted(ball, at, 0.9, outward)],
+            vec![tilted(ball, hole, small, !outward)],
+        ];
+        let face = sphere_face(ball, outward, &loops, ball.c, Name::Own).unwrap();
+        let area = ball.cap(0.9) - ball.cap(small);
+        let read =
+            |window| rotational_cut_face_rounds::<f64>(&face, band, window, &mut |_, _| Ok(false));
+        let label = format!("{i}: a hole of {small} at {hole:?} in the cap at {at:?}");
+        for round in 0..4 {
+            match read(RoundWindow::at(round)) {
+                Ok(run) => encloses(run.bounds.area, area, &label),
+                Err(PropsError::Escalated { cause, .. })
+                    if super::super::super::run::refinable(&cause) =>
+                {
+                    undecided += 1;
+                }
+                Err(other) => panic!("{label}, round {round}: {other:?}"),
+            }
+        }
+        encloses(
+            read(RoundWindow::first_enclosure()).unwrap().bounds.area,
+            area,
+            &label,
+        );
+    }
+    assert!(undecided > 0, "fixture: a round leaves some hole undecided");
 }
 
 /// **A circle grazing a pole ever closer, and through it**: holds or
