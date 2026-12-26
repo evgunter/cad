@@ -1245,6 +1245,7 @@ pub(crate) struct Sector<T: Real, R = Point3<T>> {
 /// builders off a face ([`FaceSector::of_face`], [`FaceSector::cleared`],
 /// [`FaceSector::tangent_on`]), so a cone that is no body's faces can be a
 /// [`Cone`] and never a [`Link`].
+#[derive(Clone)]
 pub(crate) struct FaceSector<T: Real, R = Point3<T>> {
     sector: Sector<T, R>,
     face: LinkFace<T>,
@@ -3592,6 +3593,7 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
 
 /// **A face's tangent cone at the point, or its horn** ([`FaceSector::tangent_on`]),
 /// or a cone face's corner at its apex, which has none ([`ApexLobe`]).
+#[derive(Clone)]
 pub(crate) enum TangentPiece<T: Real> {
     Sector(FaceSector<T, Dir<T>>),
     Horn(Horn<T>),
@@ -6106,7 +6108,7 @@ pub(crate) mod rest {
         };
         let (near, far): (Vec<usize>, Vec<usize>) = (0..link.horns.len())
             .filter(|&h| !capped(h))
-            .partition(|&h| lenses.iter().any(|w| reaches(w, h)));
+            .partition(|&h| !probe_flag(1) && lenses.iter().any(|w| reaches(w, h)));
         let pieces: Vec<_> = (0..sectors.len())
             .filter(|&k| !paired(k))
             .map(|k| super::FaceSector {
@@ -6170,7 +6172,7 @@ pub(crate) mod rest {
             // close it; at a cap's ray `parts` reads the sheets but not the
             // cap between them, so no other sheet may reach that ray.
             let entered = (0..link.horns.len())
-                .filter(|&h| capped(h) && !w.caps.iter().any(|&(c, _)| c == h))
+                .filter(|&h| (probe_flag(1) || capped(h)) && !w.caps.iter().any(|&(c, _)| c == h))
                 .any(|h| reaches(w, h));
             // The sector that runs on past a mouth is no other sector, but
             // its fan past the wedge may come round to the cap's ray.
@@ -6229,6 +6231,17 @@ pub(crate) mod rest {
         }
     }
 
+    #[cfg(not(test))]
+    fn probe_flag(_: u8) -> bool {
+        false
+    }
+    #[cfg(test)]
+    thread_local! { pub(super) static PROBE: std::cell::Cell<u8> = const { std::cell::Cell::new(0) }; }
+    #[cfg(test)]
+    fn probe_flag(k: u8) -> bool {
+        PROBE.with(|p| p.get() == k)
+    }
+
     /// **A ring of horns on the closed wedge of each of `pairs`**, in the
     /// region `around` it with the pairs' gaps filled in, `others` the
     /// link's horns off the ring that cap no pair ([`lensed`]). A thorn is
@@ -6247,7 +6260,9 @@ pub(crate) mod rest {
         mut others: impl Iterator<Item = &'h usize>,
         rd: Reading<T>,
     ) -> Result<super::second_order::Fit, TouchUnread> {
-        if around != Some(ring.holds) || pairs.iter().any(|w| w.kind.lies_in() != ring.holds) {
+        if around != Some(ring.holds)
+            || (!probe_flag(2) && pairs.iter().any(|w| w.kind.lies_in() != ring.holds))
+        {
             return Err(TouchUnread::InBand);
         }
         others.try_for_each(|&o| ring.apart(link, link.horns[o].ends[0].0, rd))?;

@@ -392,7 +392,9 @@ fn random_rings_rest_only_where_they_may_lie() {
         }
         let fits_there = !held[usize::from(!needle)];
         link.extend(ring(p, &k[8..], (deg, 0.0), &corners, needle));
+        let kept = std::env::var_os("THORN_OLD").map(|_| link.clone());
         let got = read(p, link);
+        let old = kept.map(|l| probe::with(1, || read(p, l)));
         let own = at < 0.6 && (needle != hollow) == of_lune;
         let right = match got {
             TouchVerdict::Rest(_) => fits_there,
@@ -402,6 +404,11 @@ fn random_rings_rest_only_where_they_may_lie() {
         rests += usize::from(own && fits(&got));
         crossings += usize::from(own && got == TouchVerdict::Crossing);
         open += usize::from(own && matches!(got, TouchVerdict::Unread(_)));
+        if own && matches!(got, TouchVerdict::Unread(_)) {
+            eprintln!(
+                "OPEN fits {fits_there} {i}: {what}, needle {needle} at {deg}, {corners:?}: {got:?} OLD {old:?}"
+            );
+        }
         if !right {
             wrong.push(format!(
                 "{i}: {what}, needle {needle} at {deg}, {corners:?}: {got:?}"
@@ -409,6 +416,13 @@ fn random_rings_rest_only_where_they_may_lie() {
         }
     }
     let count = wrong.len();
+    eprintln!(
+        "TALLY {rests} rests {crossings} crossings {open} open {count} wrong; {}",
+        fuzz::replay()
+    );
+    for w in &wrong {
+        eprintln!("WRONG {w}");
+    }
     assert!(
         wrong.is_empty() && rests > 3 && crossings > 20 && open <= 1 + (rests + crossings) / 100,
         "{count} wrong; {rests} rests, {crossings} crossings and {open} unread in a gap; {:?}; {}",
@@ -416,3 +430,5 @@ fn random_rings_rest_only_where_they_may_lie() {
         fuzz::replay()
     );
 }
+
+mod probe;
