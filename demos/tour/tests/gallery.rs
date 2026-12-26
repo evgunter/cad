@@ -166,6 +166,34 @@ mod tests {
                       scene's first counts",
             },
             Shape {
+                name: "s_duct",
+                doc: demo_tour::skinned::s_duct_gallery_document(tol),
+                placements: 1,
+                at_rest: 0,
+                // Two caps; the square's four sides on each arc, two of
+                // them planes that run on across the joint.
+                product: Some(Product {
+                    solids: 1,
+                    faces: 2 + 2 + 2 * 2,
+                }),
+                why: "one placement, the sweep",
+            },
+            Shape {
+                name: "duct_adapter",
+                doc: demo_tour::adapter::gallery_document(tol),
+                placements: 1,
+                at_rest: 0,
+                // Two ringed caps; outside and in the bore, four walls to
+                // the square collar, a triangle and a cone piece for each
+                // of its corners, and four to the round one, whose circle
+                // is cut where the triangles reach it.
+                product: Some(Product {
+                    solids: 1,
+                    faces: 2 + 2 * (4 + 8 + 4),
+                }),
+                why: "one placement, the loft, its bore a hole in every section",
+            },
+            Shape {
                 name: "plate",
                 doc: demo_tour::plate::gallery_document(tol),
                 placements: 1,

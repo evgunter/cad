@@ -710,7 +710,7 @@ pub fn rectangle_in(session: &mut DocSession, width: f64, height: f64) -> Recipe
     session_insert(
         session,
         SessionOp::AddProfile {
-            loops: vec![rectangle_at([0.0, 0.0], width, height)],
+            loops: vec![rectangle_at([0.0, 0.0], width, height).into()],
         },
     )
 }

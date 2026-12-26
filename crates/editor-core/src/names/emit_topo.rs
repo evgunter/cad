@@ -7103,7 +7103,11 @@ mod split_carries_candidates {
         let (doc, profile) = ins(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::polygon(pts.iter().copied()).expect("finite")],
+                loops: vec![
+                    LoopProgram::polygon(pts.iter().copied())
+                        .expect("finite")
+                        .into(),
+                ],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -7486,7 +7490,7 @@ mod wavy_loft {
             let (d, profile) = ins(
                 doc,
                 Node::Profile(ProfileProgram {
-                    loops: vec![LoopProgram::polygon(square).expect("finite")],
+                    loops: vec![LoopProgram::polygon(square).expect("finite").into()],
                     ids: Vec::new(),
                     on: None,
                 }),
@@ -7620,7 +7624,8 @@ mod wavy_loft {
             Node::Profile(ProfileProgram {
                 loops: vec![
                     LoopProgram::polygon([(1.0, -3.0), (3.0, -3.0), (3.0, 3.0), (1.0, 3.0)])
-                        .expect("finite"),
+                        .expect("finite")
+                        .into(),
                 ],
                 ids: Vec::new(),
                 on: None,
@@ -7869,7 +7874,7 @@ mod edge_pieces_of_one_line_tie {
         let (doc, profile) = ins(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![loop_],
+                loops: vec![loop_.into()],
                 ids: Vec::new(),
                 on: None,
             }),

@@ -17,17 +17,22 @@
 //! A placement is one edit, the insert of the placement holding its
 //! whole bundle.
 //!
+//! **Reading a document back**: [`evaluated`] runs it, and [`body_of`]
+//! is the one body a node made, where it stands in its space
+//! ([`held_of`] keeps the finished body).
+//!
 //! **The product** is what a document says it is about, and the scene
 //! says it ([`set_product`]): one copy, or a `⊔` of several. Nothing
 //! is its product until the scene sets it.
 
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::document::{
-    BodyRead, Coord, Doc, DocEdit, Formula, Mate, Operand, Placed as Answer, ProfileProgram,
-    RecipeNodeId, TargetAxis, apply, stand,
+    BodyRead, CancelToken, Coord, Doc, DocEdit, EvalOptions, Evaluation, Formula, Mate, Operand,
+    Placed as Answer, ProfileProgram, RecipeNodeId, TargetAxis, apply, evaluate, stand,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::Dimension;
+use pncad::topo::Body;
 
 /// What a placement left: the document and the placement it minted.
 pub struct Placed {
@@ -253,4 +258,47 @@ pub fn in_its_space<S: crate::scalar::Scalar>(
 ) -> pncad::document::Held<S> {
     pncad::export::body_in_space(body, tol)
         .unwrap_or_else(|e| panic!("a body composes into its space: {e}"))
+}
+
+/// **`doc` evaluated at `f64`**, every node of it.
+///
+/// # Panics
+///
+/// If the run is stopped, which nothing here does.
+pub fn evaluated(doc: &Doc<ProfileProgram>, tol: Tol) -> Evaluation<f64> {
+    evaluate(doc, None, &CancelToken::new(), &EvalOptions::default(), tol)
+        .expect("nothing stops the run")
+}
+
+/// **The one body that `node` made**, where it stands in its space
+/// ([`in_its_space`]), as the evaluation holds it.
+///
+/// # Panics
+///
+/// If the node refused, naming its refusal, or made anything but one body.
+pub fn held_of<S: crate::scalar::Scalar>(
+    ev: &Evaluation<S>,
+    node: RecipeNodeId,
+    tol: Tol,
+) -> pncad::document::Held<S> {
+    let value = ev
+        .value(node)
+        .unwrap_or_else(|| panic!("the node refused: {:?}", ev.node_error(node)));
+    match value.payload.one_body() {
+        Some(Some(body)) => in_its_space(body, tol),
+        _ => panic!("expected one body, got {:?}", value.payload),
+    }
+}
+
+/// [`held_of`]'s body, a copy of its own.
+///
+/// # Panics
+///
+/// As [`held_of`].
+pub fn body_of<S: crate::scalar::Scalar>(
+    ev: &Evaluation<S>,
+    node: RecipeNodeId,
+    tol: Tol,
+) -> Body<S> {
+    Body::clone(&held_of(ev, node, tol))
 }
