@@ -126,7 +126,7 @@ fn slab() -> (ProfileDoc, RecipeNodeId) {
         },
     );
     let outer = LoopProgram::Chain(vec![
-        ProgramStep::At([len(-0.6), len(-0.4)]),
+        ProgramStep::Start([len(-0.6), len(-0.4)]),
         ProgramStep::LineTo(ProgramTarget::Point([len(0.6), len(-0.4)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(0.6), len(0.4)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(-0.6), len(0.4)])),
@@ -395,7 +395,7 @@ fn r1_plane_gap_matches_its_formula_and_rides_the_outer_chart_normal() {
 /// meridian (bulge-1 semicircle) revolved 2π about y.
 fn ball(doc: &editor_core::ProfileDoc, r: f64, c: f64) -> (ProfileDoc, RecipeNodeId) {
     let meridian = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, c - r])),
+        ProgramStep::Start(len2([0.0, c - r])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point(len2([0.0, c + r])),
             b: scl(1.0),
@@ -670,7 +670,7 @@ fn r1_a_ball_in_a_real_socket_reads_its_fit() {
     for (c, expect) in [(0.3, 0.45), (0.75, 0.0), (0.9, -0.15)] {
         let doc = ProfileDoc::empty(DocumentId::derive("m10-2-r1-socket"), Tol::witness());
         let meridian = LoopProgram::Chain(vec![
-            ProgramStep::At(len2([0.0, 1.0])),
+            ProgramStep::Start(len2([0.0, 1.0])),
             ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.5]))),
             ProgramStep::LineTo(ProgramTarget::Point(len2([1.5, 1.5]))),
             ProgramStep::LineTo(ProgramTarget::Point(len2([1.5, -1.5]))),

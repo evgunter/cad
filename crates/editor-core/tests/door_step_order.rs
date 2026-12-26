@@ -108,7 +108,7 @@ fn point(x: f64, y: f64) -> ProgramTarget<Formula> {
 /// `(4, 2)`, then `leg` from that anchor, closing back.
 fn after_an_open_fillet(leg: ProgramStep<Formula>) -> Vec<LoopProgram<Formula>> {
     vec![LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         toward(1.0, 0.0),
         ProgramStep::Fillet(len(0.5)),
         ProgramStep::At(len2([4.0, 2.0])),
@@ -191,7 +191,7 @@ fn a_fused_arc_off_an_open_fillet_refuses_when_evaluated() {
 fn an_arc_closing_on_its_own_entry_refuses_when_evaluated() {
     let doc = ProfileDoc::empty_derived("door-step-order-entry", Tol::witness());
     let closing = vec![LoopProgram::Chain(vec![
-        ProgramStep::At(len2([1.0, 2.0])),
+        ProgramStep::Start(len2([1.0, 2.0])),
         ProgramStep::ArcOnto(ProgramTarget::StartArriving),
     ])];
     assert_eq!(

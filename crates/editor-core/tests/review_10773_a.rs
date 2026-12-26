@@ -174,7 +174,7 @@ fn chained(mated: bool) -> ProfileDoc {
     let rect = |inner: f64, outer: f64, (lo, hi): (f64, f64)| {
         let to = |x, y| ProgramTarget::Point(two([x, y]));
         vec![
-            ProgramStep::At(two([inner, lo])),
+            ProgramStep::Start(two([inner, lo])),
             ProgramStep::LineTo(to(outer, lo)),
             ProgramStep::LineTo(to(outer, hi)),
             ProgramStep::LineTo(to(inner, hi)),

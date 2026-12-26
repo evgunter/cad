@@ -3491,7 +3491,7 @@ mod loft_match {
     fn polygon(corners: &[[f64; 2]]) -> LoopProgram<Formula> {
         let at = |&[x, y]: &[f64; 2]| Point2::new(x, y);
         let to = |corner| Step::LineTo(Target::Point(at(corner)));
-        let steps: Vec<_> = core::iter::once(Step::At(at(&corners[0])))
+        let steps: Vec<_> = core::iter::once(Step::Start(at(&corners[0])))
             .chain(corners[1..].iter().map(to))
             .chain([Step::LineTo(Target::Start)])
             .collect();

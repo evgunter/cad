@@ -137,7 +137,7 @@ fn each_refusal_on_the_way_to_a_fillet_names_what_its_state_takes() {
     //    leg to round.
     let (step, state, verb, said) = lattice(
         "fillet at the start",
-        vec![ProgramStep::At([len(-W), len(0.0)]), fillet()],
+        vec![ProgramStep::Start([len(-W), len(0.0)]), fillet()],
     );
     assert_eq!(
         (step, state, verb),
@@ -157,7 +157,7 @@ fn each_refusal_on_the_way_to_a_fillet_names_what_its_state_takes() {
     let (step, state, verb, said) = lattice(
         "fillet off a leg's end",
         vec![
-            ProgramStep::At([len(-W), len(0.0)]),
+            ProgramStep::Start([len(-W), len(0.0)]),
             pt(-W, H - 2.0 * R),
             fillet(),
         ],
@@ -177,7 +177,7 @@ fn each_refusal_on_the_way_to_a_fillet_names_what_its_state_takes() {
     let (step, state, verb, said) = lattice(
         "line_to after the fillet",
         vec![
-            ProgramStep::At([len(-W), len(0.0)]),
+            ProgramStep::Start([len(-W), len(0.0)]),
             pt(-W, H - 2.0 * R),
             on(),
             fillet(),
@@ -198,7 +198,7 @@ fn each_refusal_on_the_way_to_a_fillet_names_what_its_state_takes() {
     let (step, state, verb, said) = lattice(
         "line after the arrival's direction",
         vec![
-            ProgramStep::At([len(-W), len(0.0)]),
+            ProgramStep::Start([len(-W), len(0.0)]),
             pt(-W, H - 2.0 * R),
             on(),
             fillet(),
@@ -221,7 +221,7 @@ fn each_refusal_on_the_way_to_a_fillet_names_what_its_state_takes() {
     let (_, state, _, said) = lattice(
         "line_to Start after the last fillet",
         vec![
-            ProgramStep::At([len(-W), len(0.0)]),
+            ProgramStep::Start([len(-W), len(0.0)]),
             pt(-W, H - 2.0 * R),
             on(),
             fillet(),
@@ -242,7 +242,7 @@ fn each_refusal_on_the_way_to_a_fillet_names_what_its_state_takes() {
     let (_, state, verb, said) = lattice(
         "unclosed after the last fillet",
         vec![
-            ProgramStep::At([len(-W), len(0.0)]),
+            ProgramStep::Start([len(-W), len(0.0)]),
             pt(-W, H - 2.0 * R),
             on(),
             fillet(),
@@ -261,7 +261,10 @@ fn each_refusal_on_the_way_to_a_fillet_names_what_its_state_takes() {
     //    corner: the corner is where the carriers cross, so the leg
     //    into it has to stop short of it.
     let pad = |incoming_end: f64, arrival_end: f64| {
-        let mut steps = vec![ProgramStep::At([len(-W), len(0.0)]), pt(-W, incoming_end)];
+        let mut steps = vec![
+            ProgramStep::Start([len(-W), len(0.0)]),
+            pt(-W, incoming_end),
+        ];
         steps.extend([on(), fillet(), toward(1.0, 0.0), far_end(arrival_end, H)]);
         steps.extend([on(), fillet(), toward(0.0, -1.0), far_end(W, -H + 2.0 * R)]);
         steps.extend([on(), fillet(), toward(-1.0, 0.0), far_end(-W + 2.0 * R, -H)]);

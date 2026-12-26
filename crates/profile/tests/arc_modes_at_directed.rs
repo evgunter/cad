@@ -36,7 +36,7 @@ fn arc(c: Point2<f64>, a: Point2<f64>, sweep: f64, target: Target<f64>) -> [Step
 
 /// The wall `x = 2` of height `h`, up to `(2, 5)`.
 fn wall(h: f64) -> Vec<Step<f64>> {
-    vec![Step::At(pt(2.0, 5.0 - h)), Step::LineTo(to(2.0, 5.0))]
+    vec![Step::Start(pt(2.0, 5.0 - h)), Step::LineTo(to(2.0, 5.0))]
 }
 
 /// The quarter of radius 2 that leaves the wall's top at `tilt` from its
@@ -126,7 +126,7 @@ fn a_declared_joint_draws_the_points_own_arc() {
         let lp = draws(&chain(&[&wall(5.0), &[Step::Tangent, leg], &rest]), &what);
         assert_eq!(lp.constructed_joints(), [1], "{what}");
         let alone = try_replay_at::<f64>(&chain(&[
-            &[Step::At(pt(2.0, 5.0)), leg],
+            &[Step::Start(pt(2.0, 5.0)), leg],
             &rest[..1],
             &[Step::LineTo(Target::Start)],
         ]))
@@ -159,13 +159,13 @@ fn a_departure_is_read_over_the_arcs_own_arm() {
             DirectionBoundBy::Tangent,
         ),
         (
-            vec![Step::At(pt(2.0, 5.0)), toward(0.0, 1.0)],
+            vec![Step::Start(pt(2.0, 5.0)), toward(0.0, 1.0)],
             2.0,
             DirectionBoundBy::Author,
         ),
         (
             vec![
-                Step::At(pt(1.5, 5.0)),
+                Step::Start(pt(1.5, 5.0)),
                 Step::LineTo(to(2.0, 5.0)),
                 Step::Turn(FRAC_PI_2),
             ],
@@ -244,7 +244,7 @@ fn a_joint_is_smooth_or_a_corner_beside_a_short_wall() {
 /// refuses at the leg, over the leg's own.
 #[test]
 fn a_bound_corner_keeps_its_own_reading() {
-    let floor = [Step::At(pt(-3.0, 5.0)), Step::LineTo(to(2.0, 5.0))];
+    let floor = [Step::Start(pt(-3.0, 5.0)), Step::LineTo(to(2.0, 5.0))];
     for turn in [Step::Turn(FRAC_PI_2), toward(0.0, 1.0)] {
         for leg in head(0.0) {
             let what = format!("{turn:?}, {leg:?}");
@@ -277,7 +277,7 @@ fn a_flat_bulge_is_read_along_its_chord() {
             b,
         })
     };
-    let lead = [Step::At(pt(2.0, 5.0)), toward(0.0, 1.0)];
+    let lead = [Step::Start(pt(2.0, 5.0)), toward(0.0, 1.0)];
     for b in [0.0, 1e-15] {
         let what = format!("bulge {b}");
         let off = departure(refuses(
@@ -321,7 +321,7 @@ fn a_flat_bulge_is_read_along_its_chord() {
 /// check behind this one.
 #[test]
 fn a_leg_within_tolerance_spans_no_arc() {
-    let floor = [Step::At(pt(0.0, 0.0)), toward(1.0, 0.0), Step::Line(4.0)];
+    let floor = [Step::Start(pt(0.0, 0.0)), toward(1.0, 0.0), Step::Line(4.0)];
     let declared = chain(&[&floor, &[Step::Tangent]]);
     let k = tol().k();
     for (chord, kind) in [
@@ -331,7 +331,7 @@ fn a_leg_within_tolerance_spans_no_arc() {
         let end = to(4.0, chord * tol().eps());
         for b in [0.0, 1e-12, (FRAC_PI_2 / 4.0).tan(), 1.0] {
             let leg = Step::ArcTo(ArcData::Bulge { target: end, b });
-            for lead in [&declared[..], &floor, &[Step::At(pt(4.0, 0.0))]] {
+            for lead in [&declared[..], &floor, &[Step::Start(pt(4.0, 0.0))]] {
                 let steps = chain(&[lead, &[leg]]);
                 refuses(&steps, kind, &format!("{steps:?}"));
                 let open = profile::replay_open(
@@ -352,7 +352,7 @@ fn a_leg_within_tolerance_spans_no_arc() {
 fn a_closing_leg_is_checked_at_both_ends() {
     // Three sides of a 3 by 2 plate, and its tip at the top left.
     let plate = [
-        Step::At(pt(0.0, 0.0)),
+        Step::Start(pt(0.0, 0.0)),
         Step::LineTo(to(3.0, 0.0)),
         Step::LineTo(to(3.0, 2.0)),
         Step::LineTo(to(0.0, 2.0)),
@@ -403,9 +403,9 @@ fn a_closing_leg_is_checked_at_both_ends() {
 fn the_order_refusals_stand_from_a_bound_direction() {
     let up = toward(0.0, 1.0);
     let quarter = |t| arc(pt(0.0, 5.0), pt(2.0, 5.0), FRAC_PI_2, t);
-    let entry = [Step::At(pt(2.0, 5.0)), up];
+    let entry = [Step::Start(pt(2.0, 5.0)), up];
     let arrival = [
-        Step::At(pt(-3.0, 0.0)),
+        Step::Start(pt(-3.0, 0.0)),
         toward(1.0, 0.0),
         Step::Fillet { radius: 0.5 },
         Step::At(pt(2.0, 5.0)),

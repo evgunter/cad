@@ -350,7 +350,7 @@ fn no_later_step_moves_an_emitted_pieces_start() {
 /// corner at (2, 0), its arc about (2, 0.5) from (2, 0) to (2.5, 0.5).
 fn rounded(far_end: Point2<f64>) -> Vec<Step<f64>> {
     vec![
-        Step::At(Point2::new(0.0, 0.0)),
+        Step::Start(Point2::new(0.0, 0.0)),
         Step::Angle(0.0),
         Step::Line(2.0),
         Step::Tangent,

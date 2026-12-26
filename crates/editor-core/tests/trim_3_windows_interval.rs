@@ -376,7 +376,7 @@ fn scalloped_block() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let mut r = Recorder::new();
     declare(&mut r, "place", 0.0);
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 1.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.5, 1.0]))),
@@ -714,7 +714,7 @@ fn a_quarter_ball_beside_its_missing_quarters_holds_against_a_dense_distance() {
     declare(&mut r, "place", 0.0);
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At(len2([0.0, -1.0])),
+            ProgramStep::Start(len2([0.0, -1.0])),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
                 target: ProgramTarget::Point(len2([0.0, 1.0])),
                 b: scl(1.0),

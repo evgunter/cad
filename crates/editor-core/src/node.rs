@@ -4859,7 +4859,7 @@ mod bits {
         let program = || ProfileProgram {
             loops: vec![
                 LoopProgram::Chain(vec![
-                    ProgramStep::At([zero(), zero()]),
+                    ProgramStep::Start([zero(), zero()]),
                     ProgramStep::Line(zero()),
                     ProgramStep::LineTo(ProgramTarget::Point([zero(), zero()])),
                     ProgramStep::Turn(zero()),

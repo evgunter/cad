@@ -138,7 +138,7 @@ fn cusp_then_fillet_on_the_interval_lane() {
     use profile::{Step, Target};
     for x in [1.0, -1.0] {
         let program = [
-            Step::At(Point2::new(0.0, 0.0)),
+            Step::Start(Point2::new(0.0, 0.0)),
             Step::Angle(0.0),
             Step::Line(2.0),
             Step::Cusp,

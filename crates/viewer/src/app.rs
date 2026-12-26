@@ -10462,7 +10462,7 @@ mod properties_pane_tests {
                 edit.remove_loop(1);
                 edit.add_loop(
                     vec![
-                        pncad::profile::Step::At(p(0.020, 0.015)),
+                        pncad::profile::Step::Start(p(0.020, 0.015)),
                         pncad::profile::Step::LineTo(pt(0.040, 0.015)),
                         pncad::profile::Step::Tangent,
                         pncad::profile::Step::ArcTo(pncad::profile::ArcData::End {
@@ -28464,7 +28464,7 @@ mod properties_pane_tests {
         use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
         let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
         let chain = LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)]),
             ProgramStep::Angle(Formula::literal(0.0, Dimension::Angle).expect("finite")),
             ProgramStep::LineTo(ProgramTarget::AtX(len(0.01))),
             ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)])),
@@ -28605,7 +28605,7 @@ mod properties_pane_tests {
         use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
         let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
         let chain = LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)]),
             ProgramStep::Angle(Formula::literal(0.0, Dimension::Angle).expect("finite")),
             ProgramStep::LineTo(ProgramTarget::AtX(len(0.01))),
             ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)])),
@@ -28692,7 +28692,7 @@ mod properties_pane_tests {
         use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
         let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
         let chain = LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)]),
             ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.0)])),
             ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.02)])),
             ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.019)])),
@@ -28922,7 +28922,7 @@ mod properties_pane_tests {
         let p = |x: f64, y: f64| Point2::new(x, y);
         let side = |x: f64, y: f64, theta: f64| {
             [
-                Step::At(p(x, y)),
+                Step::Start(p(x, y)),
                 Step::Angle(theta),
                 Step::Fillet { radius: 0.006 },
             ]
@@ -28940,7 +28940,7 @@ mod properties_pane_tests {
             (
                 "far end",
                 vec![
-                    Step::At(p(0.0, 0.0)),
+                    Step::Start(p(0.0, 0.0)),
                     Step::Toward { dx: 1.0, dy: 0.0 },
                     Step::Fillet { radius: 0.01 },
                     Step::Toward { dx: 0.0, dy: 1.0 },
@@ -29078,7 +29078,7 @@ mod properties_pane_tests {
         use pncad::profile::Step;
         let side = |x: f64, y: f64, theta: f64| {
             [
-                Step::At(Point2::new(x, y)),
+                Step::Start(Point2::new(x, y)),
                 Step::Angle(theta),
                 Step::Fillet { radius: 0.006 },
             ]
@@ -29182,7 +29182,7 @@ mod properties_pane_tests {
         let up = Target::Point(p(0.04, 0.04));
         let arced = |spec: ArcData<f64>| {
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 lt(0.04, 0.0),
                 Step::ArcTo(spec),
                 lt(0.0, 0.04),
@@ -29192,7 +29192,7 @@ mod properties_pane_tests {
         // The forms a heading and a radius settle, from a bound angle.
         let directed = |spec: ArcData<f64>| {
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 Step::Angle(0.0),
                 Step::ArcTo(spec),
                 Step::LineTo(Target::Start),
@@ -29226,7 +29226,7 @@ mod properties_pane_tests {
             (
                 "far end",
                 vec![
-                    Step::At(p(0.0, 0.0)),
+                    Step::Start(p(0.0, 0.0)),
                     Step::Toward { dx: 1.0, dy: 0.0 },
                     Step::Fillet { radius: 0.01 },
                     Step::Toward { dx: 0.0, dy: 1.0 },
@@ -30548,7 +30548,7 @@ mod properties_pane_tests {
             let (radius, z) = (0.005, 0.01);
             let half = crate::sketch::path_program(
                 &[
-                    Step::At(Point2::from_array([-radius, 0.0])),
+                    Step::Start(Point2::from_array([-radius, 0.0])),
                     Step::LineTo(Target::Point(Point2::from_array([radius, 0.0]))),
                     Step::ArcTo(ArcData::Via {
                         q: Point2::from_array([0.0, radius]),
@@ -30852,7 +30852,7 @@ mod properties_pane_tests {
                 use pncad::profile::{ArcData, Step, Target};
                 let p = pncad::geom_core::Point2::new;
                 let steps = vec![
-                    Step::At(p(0.0, -0.01)),
+                    Step::Start(p(0.0, -0.01)),
                     Step::ArcTo(ArcData::Via {
                         q: p(0.01, 0.0),
                         target: Target::Point(p(0.0, 0.01)),
@@ -31825,7 +31825,7 @@ mod properties_pane_tests {
                 let mut steps: Vec<Step<f64>> = Vec::new();
                 for (turn, (x, y)) in (0..4).zip(sides) {
                     steps.extend([
-                        Step::At(pncad::geom_core::Point2::new(x, y)),
+                        Step::Start(pncad::geom_core::Point2::new(x, y)),
                         Step::Angle(FRAC_PI_2 * f64::from(turn)),
                         Step::Fillet { radius: r },
                     ]);

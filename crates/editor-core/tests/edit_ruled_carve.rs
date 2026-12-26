@@ -219,7 +219,7 @@ fn carve(
 fn d_rod() -> Ruled {
     let c = rod_chord_at(ROD_FLAT);
     let lp = LoopProgram::Chain(vec![
-        ProgramStep::At([len(ROD_FLAT), len(c.half)]),
+        ProgramStep::Start([len(ROD_FLAT), len(c.half)]),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point([len(ROD_FLAT), len(-c.half)]),
             b: scl(c.wall_bulge),
@@ -259,7 +259,7 @@ fn sunk_rod() -> Ruled {
     let c = rod_chord_at(ROD_FLAT);
     let xv = c.half;
     let lp = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([-1.0, -1.0])),
+        ProgramStep::Start(len2([-1.0, -1.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, -1.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([xv, 0.0]))),
@@ -737,7 +737,7 @@ fn the_closest_pair_a_row_must_tell_apart_is_a_foot_and_its_source_vertex() {
 fn d_rod_doc(bored: bool, r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let c = rod_chord_at(ROD_FLAT);
     let mut loops = vec![LoopProgram::Chain(vec![
-        ProgramStep::At([len(ROD_FLAT), len(c.half)]),
+        ProgramStep::Start([len(ROD_FLAT), len(c.half)]),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point([len(ROD_FLAT), len(-c.half)]),
             b: scl(c.wall_bulge),

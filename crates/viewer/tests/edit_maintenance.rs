@@ -293,7 +293,7 @@ fn a_delete_that_strands_an_appearance_key_reaches_the_line() {
 /// a frame on each of its first two walls; `(doc, profile, extrude)`.
 fn framed_triangle(label: &str) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId) {
     let triangle = LoopProgram::Chain(vec![
-        ProgramStep::At(common::len2([0.0, 0.0])),
+        ProgramStep::Start(common::len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(common::len2([2.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(common::len2([1.0, 1.0]))),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -402,7 +402,7 @@ fn a_profile_edit_that_flips_the_sense_reports_nothing() {
     };
     let base = viewer::sketch::written_program(&doc, base);
     let loops = vec![LoopProgram::Chain(vec![
-        ProgramStep::At(common::len2([0.0, 0.0])),
+        ProgramStep::Start(common::len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(common::len2([2.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(common::len2([1.0, -1.0]))),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -433,7 +433,10 @@ fn corner(filleted: bool) -> LoopProgram<Formula> {
         dx: common::scl(dx),
         dy: common::scl(dy),
     };
-    let mut steps = vec![ProgramStep::At(common::len2([0.0, 0.0])), toward(1.0, 0.0)];
+    let mut steps = vec![
+        ProgramStep::Start(common::len2([0.0, 0.0])),
+        toward(1.0, 0.0),
+    ];
     if filleted {
         steps.extend([
             ProgramStep::Line(common::len(1.0)),

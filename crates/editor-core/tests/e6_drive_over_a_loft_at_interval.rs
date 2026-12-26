@@ -35,7 +35,7 @@ fn rect(width: Formula) -> LoopProgram<Formula> {
         editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([x, len(y)]))
     };
     LoopProgram::Chain(vec![
-        editor_core::ProgramStep::At([len(0.0), len(0.0)]),
+        editor_core::ProgramStep::Start([len(0.0), len(0.0)]),
         at(width.clone(), 0.0),
         at(width, 1.0),
         at(len(0.0), 1.0),

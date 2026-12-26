@@ -519,7 +519,7 @@ fn chain_form(
     let at = |k: usize| loop_.vertices[(rotation + k) % n];
     // Which SOURCE segment each step belongs to, for refusal reporting.
     let mut origin = vec![rotation];
-    let mut program = vec![Step::At(at(0))];
+    let mut program = vec![Step::Start(at(0))];
 
     for k in 0..n {
         let src = (rotation + k) % n;

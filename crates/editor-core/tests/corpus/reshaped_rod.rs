@@ -66,7 +66,7 @@ pub fn rod_loop(bump: bool) -> LoopProgram<Formula> {
     let c = rod_chord_at(ROD_FLAT);
     let xv = c.half;
     let mut steps = vec![
-        ProgramStep::At(len2([-1.0, -1.0])),
+        ProgramStep::Start(len2([-1.0, -1.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, -1.0]))),
     ];
     if bump {

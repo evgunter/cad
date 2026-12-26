@@ -42,7 +42,7 @@ fn mm(x: f64) -> Formula {
 }
 
 fn chain(points: &[[f64; 2]]) -> LoopProgram<Formula> {
-    let mut steps = vec![ProgramStep::At([mm(points[0][0]), mm(points[0][1])])];
+    let mut steps = vec![ProgramStep::Start([mm(points[0][0]), mm(points[0][1])])];
     for p in &points[1..] {
         steps.push(ProgramStep::LineTo(ProgramTarget::Point([
             mm(p[0]),

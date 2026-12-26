@@ -2645,7 +2645,7 @@ fn beyond(
     let span = reach + pad;
     let rectangle = |h: f64| {
         vec![
-            Step::At(Point2::new(-h, -h)),
+            Step::Start(Point2::new(-h, -h)),
             Step::LineTo(Target::Point(Point2::new(h, -h))),
             Step::LineTo(Target::Point(Point2::new(h, h))),
             Step::LineTo(Target::Point(Point2::new(-h, h))),
@@ -2712,7 +2712,7 @@ fn beyond(
                 reference: along,
                 loops: vec![if round.convex() {
                     vec![
-                        Step::At(Point2::new(0.0, -outer)),
+                        Step::Start(Point2::new(0.0, -outer)),
                         meridian(outer, 1.0),
                         Step::LineTo(Target::Point(Point2::new(0.0, radius))),
                         meridian(-radius, -1.0),
@@ -2720,7 +2720,7 @@ fn beyond(
                     ]
                 } else {
                     vec![
-                        Step::At(Point2::new(0.0, -radius)),
+                        Step::Start(Point2::new(0.0, -radius)),
                         meridian(radius, 1.0),
                         Step::LineTo(Target::Start),
                     ]

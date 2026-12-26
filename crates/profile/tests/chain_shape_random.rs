@@ -1109,7 +1109,7 @@ fn continuations_agree(r: &mut Rng, chains: usize) -> [usize; KINDS] {
         let corner = Point2::new(o.x + a + b, o.y);
         let north = Step::Toward { dx: 0.0, dy: 1.0 };
         let mut steps = vec![
-            Step::At(o),
+            Step::Start(o),
             Step::Toward { dx: 1.0, dy: 0.0 },
             Step::Line(a),
         ];
@@ -1197,7 +1197,7 @@ fn each_order_refusal_refuses_at_the_replay_and_the_shape_alike() {
     let p = Point2::new;
     let east = Step::Toward { dx: 1.0, dy: 0.0 };
     let open_fillet = vec![
-        Step::At(p(0.0, 0.0)),
+        Step::Start(p(0.0, 0.0)),
         east,
         Step::Fillet { radius: 0.5 },
         Step::At(p(4.0, 2.0)),
@@ -1235,20 +1235,23 @@ fn each_order_refusal_refuses_at_the_replay_and_the_shape_alike() {
         ),
         (
             "arc_onto(StartArriving) from the entry itself",
-            vec![Step::At(p(1.0, 2.0)), Step::ArcOnto(Target::StartArriving)],
+            vec![
+                Step::Start(p(1.0, 2.0)),
+                Step::ArcOnto(Target::StartArriving),
+            ],
             1,
             PathErrorKind::DegenerateArcChord,
         ),
         (
             "arc_onto(Start) from the entry, directed after",
-            vec![Step::At(p(1.0, 2.0)), Step::ArcOnto(Target::Start), east],
+            vec![Step::Start(p(1.0, 2.0)), Step::ArcOnto(Target::Start), east],
             2,
             PathErrorKind::DegenerateArcChord,
         ),
         (
             "a bulge arc to the start from the entry itself",
             vec![
-                Step::At(p(1.0, 2.0)),
+                Step::Start(p(1.0, 2.0)),
                 Step::ArcTo(ArcData::Bulge {
                     target: Target::Start,
                     b: 0.3,
@@ -1259,13 +1262,13 @@ fn each_order_refusal_refuses_at_the_replay_and_the_shape_alike() {
         ),
         (
             "a line to the start from the entry itself",
-            vec![Step::At(p(1.0, 2.0)), Step::LineTo(Target::Start)],
+            vec![Step::Start(p(1.0, 2.0)), Step::LineTo(Target::Start)],
             1,
             PathErrorKind::ClosesWithNothingDrawn,
         ),
         (
             "a line along a heading to the start from the entry itself",
-            vec![Step::At(p(1.0, 2.0)), east, Step::LineTo(Target::Start)],
+            vec![Step::Start(p(1.0, 2.0)), east, Step::LineTo(Target::Start)],
             2,
             PathErrorKind::ClosesWithNothingDrawn,
         ),
@@ -1329,7 +1332,7 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
         Step::LineTo(Target::Start),
     ];
     let side = |middle: &[Step<f64>]| -> Vec<Step<f64>> {
-        let mut steps = vec![Step::At(p(0.0, 0.0)), east, Step::Line(1.0)];
+        let mut steps = vec![Step::Start(p(0.0, 0.0)), east, Step::Line(1.0)];
         steps.extend_from_slice(middle);
         steps.extend_from_slice(&[north, Step::Line(2.0)]);
         steps.extend_from_slice(&close);
@@ -1350,7 +1353,7 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
         (
             "a heading written along the side, to a point",
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 east,
                 Step::LineTo(Target::Point(p(1.0, 0.0))),
                 north,
@@ -1363,7 +1366,7 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
             "a line_to's end continued",
             [
                 vec![
-                    Step::At(p(0.0, 0.0)),
+                    Step::Start(p(0.0, 0.0)),
                     Step::LineTo(Target::Point(p(1.0, 0.0))),
                     Step::Tangent,
                     Step::Line(1.0),
@@ -1384,7 +1387,7 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
             "a fillet's run in off its leg",
             [
                 vec![
-                    Step::At(p(0.0, 0.0)),
+                    Step::Start(p(0.0, 0.0)),
                     east,
                     Step::Line(1.0),
                     Step::Tangent,
@@ -1402,7 +1405,7 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
             "a fillet opened at the entry",
             [
                 vec![
-                    Step::At(p(0.0, 0.0)),
+                    Step::Start(p(0.0, 0.0)),
                     east,
                     Step::Fillet { radius: 0.5 },
                     north,
@@ -1416,7 +1419,7 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
         (
             "a line off an arc",
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 east,
                 Step::ArcTo(ArcData::Sweep {
                     r: 1.0,
@@ -1432,7 +1435,7 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
         (
             "a straight close arriving along a straight first side",
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 east,
                 Step::Line(2.0),
                 north,
@@ -1445,7 +1448,7 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
         (
             "a continuation closing along a straight first side",
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 east,
                 Step::Line(2.0),
                 north,
@@ -1496,7 +1499,7 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
         (
             "an arc closed tangent to itself",
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 east,
                 Step::ArcTo(ArcData::Sweep {
                     r: 1.0,
@@ -1513,7 +1516,7 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
         (
             "an arc closed at corners, back from a bound direction",
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 east,
                 Step::ArcTo(ArcData::Sweep {
                     r: 1.0,
@@ -1531,7 +1534,7 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
         (
             "an arc closed tangent to itself by its bulge",
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 east,
                 Step::ArcTo(ArcData::Sweep {
                     r: 1.0,
@@ -1549,7 +1552,7 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
         (
             "an arc closed tangent to itself by its through-point",
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 east,
                 Step::ArcTo(ArcData::Sweep {
                     r: 1.0,
@@ -1567,7 +1570,7 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
         (
             "an arc closed tangent to itself by its centre",
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 east,
                 Step::ArcTo(ArcData::Sweep {
                     r: 1.0,
@@ -1586,7 +1589,7 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
         (
             "an arc closed tangent to itself by its end",
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 east,
                 Step::ArcTo(ArcData::Sweep {
                     r: 1.0,
@@ -1872,7 +1875,7 @@ fn each_chain_the_search_found_is_compared_alike() {
     let p = Point2::new;
     let on_the_tip = |at: Point2<f64>, rest: &[Step<f64>]| -> Vec<Step<f64>> {
         [
-            vec![Step::At(at), Step::LineTo(Target::Point(at))],
+            vec![Step::Start(at), Step::LineTo(Target::Point(at))],
             rest.to_vec(),
         ]
         .concat()
@@ -1899,7 +1902,7 @@ fn each_chain_the_search_found_is_compared_alike() {
             "0xcf882d40c459f94b",
             End::Loop,
             vec![
-                Step::At(p(-4.0, -2.0)),
+                Step::Start(p(-4.0, -2.0)),
                 Step::Toward { dx: -1.0, dy: 0.5 },
                 Step::Line(0.873_674_174_975_456_9),
                 Step::Angle(core::f64::consts::FRAC_PI_4),
@@ -1964,7 +1967,7 @@ fn each_chain_the_search_found_is_compared_alike() {
             "a line_to onto the tip after a leg",
             End::Path,
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 Step::Angle(0.0),
                 Step::Line(1.0),
                 Step::LineTo(Target::Point(p(1.0, 0.0))),
@@ -1975,7 +1978,7 @@ fn each_chain_the_search_found_is_compared_alike() {
             "a closing line_to whose chord is exactly zero",
             End::Loop,
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 Step::Angle(0.0),
                 Step::Line(2.0),
                 Step::LineTo(Target::Point(p(2.0, 2.0))),
@@ -1988,7 +1991,7 @@ fn each_chain_the_search_found_is_compared_alike() {
             "a bulge arc onto the tip as a chain's first leg",
             End::Path,
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 bulge(0.5, p(0.0, 0.0)),
                 Step::Tangent,
                 Step::Line(1.0),
@@ -1999,7 +2002,7 @@ fn each_chain_the_search_found_is_compared_alike() {
             "a bulge of zero onto the tip after a leg",
             End::Path,
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 Step::Angle(0.0),
                 Step::Line(1.0),
                 bulge(0.0, p(1.0, 0.0)),

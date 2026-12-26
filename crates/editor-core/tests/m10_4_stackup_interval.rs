@@ -1825,7 +1825,7 @@ fn a_loft_section_seed_rides_the_section_to_the_measure() {
     let section = || {
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Chain(vec![
-                editor_core::ProgramStep::At([len(0.0), len(0.0)]),
+                editor_core::ProgramStep::Start([len(0.0), len(0.0)]),
                 editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
                     param("w", Dimension::Length),
                     len(0.0),

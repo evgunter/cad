@@ -224,7 +224,7 @@ fn bracket_with(
         .unwrap()
     } else {
         LoopProgram::Chain(vec![
-            editor_core::ProgramStep::At([
+            editor_core::ProgramStep::Start([
                 Formula::neg(half(2.0)).expect("a shallow negation"),
                 Formula::neg(half(4.0)).expect("a shallow negation"),
             ]),

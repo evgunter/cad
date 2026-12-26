@@ -56,7 +56,7 @@ fn a_tip_with_no_position_or_a_closed_loop_has_no_pen() {
         "a direction bound first has no position"
     );
     let square = [
-        Step::At(Point2::new(0.0, 0.0)),
+        Step::Start(Point2::new(0.0, 0.0)),
         Step::LineTo(Target::Point(Point2::new(1.0, 0.0))),
         Step::LineTo(Target::Point(Point2::new(1.0, 1.0))),
         Step::LineTo(Target::Start),

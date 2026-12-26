@@ -200,7 +200,7 @@ fn a_validated_sub_tolerance_arc_draws_as_its_line() {
     let tol = Tol::witness();
     let mut session = DocSession::inline(Doc::empty_derived("profile-draw-undrawable", tol), tol);
     let template = vec![
-        Step::At(Point2::new(0.0, 0.0)),
+        Step::Start(Point2::new(0.0, 0.0)),
         Step::ArcTo(ArcData::Bulge {
             target: Target::Point(Point2::new(0.01, 0.0)),
             b: 1.0e-320,

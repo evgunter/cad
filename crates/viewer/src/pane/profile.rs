@@ -2448,7 +2448,7 @@ mod tests {
         use pncad::profile::{Step, Target};
 
         let mut rows: Vec<super::StepRow> = [
-            Step::At(Point2::new(0.0, 0.0)),
+            Step::Start(Point2::new(0.0, 0.0)),
             Step::LineTo(Target::Point(Point2::new(0.0311, 0.0))),
             Step::LineTo(Target::Point(Point2::new(0.0311, 0.0577))),
             Step::LineTo(Target::Start),
@@ -2507,7 +2507,7 @@ mod tests {
                 tol,
             )
         };
-        let mut chains = vec![vec![Step::At(Point2::new(0.0, 0.0))]];
+        let mut chains = vec![vec![Step::Start(Point2::new(0.0, 0.0))]];
         let (mut bad, mut tried) = (Vec::new(), 0);
         for depth in 0..3 {
             let mut grown = Vec::new();
@@ -2575,7 +2575,7 @@ mod tests {
         let tol = Tol::witness();
         // A leg's end, and the same end with a bearing: a verb that takes
         // one is picked there.
-        let leg_end = [Step::At(Point2::new(0.0, 0.0)), line_to(0.02, 0.0)];
+        let leg_end = [Step::Start(Point2::new(0.0, 0.0)), line_to(0.02, 0.0)];
         let headed = [leg_end[0], leg_end[1], Step::Tangent];
         let target = Target::Point(Point2::new(0.02, 0.02));
         let mut turned = Vec::new();
@@ -2666,7 +2666,7 @@ mod tests {
         use pncad::geom_core::ArcSweep;
         use pncad::profile::ArcData;
         let tol = Tol::witness();
-        let before = [Step::At(Point2::new(0.0, 0.0)), line_to(0.02, 0.0)];
+        let before = [Step::Start(Point2::new(0.0, 0.0)), line_to(0.02, 0.0)];
         let (mut bad, mut tried) = (Vec::new(), 0);
         for winding in [ArcSweep::Ccw, ArcSweep::Cw] {
             let spec = |target| {
@@ -2711,7 +2711,7 @@ mod tests {
         use pncad::geom_core::ArcSweep;
         use pncad::profile::{ArcData, ArcMode, TargetKind};
         let tol = Tol::witness();
-        let before = [Step::At(Point2::new(0.0, 0.0)), line_to(0.02, 0.0)];
+        let before = [Step::Start(Point2::new(0.0, 0.0)), line_to(0.02, 0.0)];
         let end = Target::Point(Point2::new(0.016, 0.012));
         let (mut bad, mut tried) = (Vec::new(), 0);
         let centre = Point2::new(0.012, 0.004);
@@ -3263,7 +3263,7 @@ mod tests {
         use core::f64::consts::{FRAC_PI_2, PI};
         let side = |x: f64, y: f64, theta: f64| {
             [
-                Step::At(Point2::new(x, y)),
+                Step::Start(Point2::new(x, y)),
                 Step::Angle(theta),
                 Step::Fillet { radius: 0.006 },
             ]
@@ -3344,7 +3344,7 @@ mod tests {
         };
         let asked = |radius: f64| {
             let mut steps = vec![
-                Step::At(Point2::new(0.0, 0.0)),
+                Step::Start(Point2::new(0.0, 0.0)),
                 line_to(0.04, 0.0),
                 Step::Tangent,
                 Step::Fillet { radius },
@@ -3902,7 +3902,7 @@ mod tests {
         let tol = Tol::witness();
         let loop_ = sketch::path_program(
             &[
-                Step::At(Point2::new(0.0, 0.0)),
+                Step::Start(Point2::new(0.0, 0.0)),
                 Step::LineTo(Target::Point(Point2::new(0.0311, 0.0))),
                 Step::LineTo(Target::Point(Point2::new(0.0311, 0.0577))),
                 Step::LineTo(Target::Start),
@@ -4515,7 +4515,7 @@ mod tests {
         let tol = Tol::witness();
         let hole = |x0: f64| {
             vec![
-                Step::At(Point2::new(x0, -0.002)),
+                Step::Start(Point2::new(x0, -0.002)),
                 line_to(x0 + 0.004, -0.002),
                 line_to(x0 + 0.004, 0.002),
                 line_to(x0, 0.002),
@@ -4759,7 +4759,7 @@ mod tests {
         use pncad::profile::{ArcData, Step, Target};
         let ending = |x, y| {
             [
-                Step::At(Point2::new(0.0, 0.0)),
+                Step::Start(Point2::new(0.0, 0.0)),
                 Step::LineTo(Target::Point(Point2::new(0.02, 0.0))),
                 Step::Toward { dx: 0.0, dy: 1.0 },
                 Step::ArcTo(ArcData::End {
@@ -6234,7 +6234,7 @@ mod tests {
         };
         let counts: RefCell<Vec<(usize, usize)>> = RefCell::new(Vec::new());
         let mut steps: Vec<Step<f64>> = vec![
-            Step::At(Point2::new(0.0, 0.0)),
+            Step::Start(Point2::new(0.0, 0.0)),
             line_to(0.03, 0.0),
             line_to(0.03, 0.02),
             line_to(0.01, 0.03),
@@ -6369,7 +6369,7 @@ mod tests {
                 .expect("lowers")
                 .args()
                 .is_empty();
-            let mut steps = vec![Step::At(Point2::new(0.0, 0.0)), step];
+            let mut steps = vec![Step::Start(Point2::new(0.0, 0.0)), step];
             let painted =
                 crate::pane::headless::painted_after_clicking_in(&[(GLYPH_HANDLE, 1)], |ui| {
                     let _ = path_steps_ui(
@@ -6460,7 +6460,7 @@ mod tests {
         let p = Point2::new;
         let fillet = Step::Fillet { radius: 0.006 };
         let before: Vec<Option<Step<f64>>> = [
-            Step::At(p(0.03, 0.0)),
+            Step::Start(p(0.03, 0.0)),
             Step::Angle(0.0),
             fillet,
             Step::At(p(0.06, 0.02)),
@@ -6520,7 +6520,7 @@ mod tests {
         let tol = Tol::witness();
         let p = Point2::new;
         let rows: Vec<Option<Step<f64>>> = [
-            Step::At(p(0.0, 0.0)),
+            Step::Start(p(0.0, 0.0)),
             line_to(0.03, 0.0),
             Step::Cusp,
             Step::Line(0.01),
@@ -6563,7 +6563,7 @@ mod tests {
     fn a_leg_doubling_back_before_a_written_row_is_let_through_at_the_open_end() {
         let tol = Tol::witness();
         let rows: Vec<Option<Step<f64>>> = [
-            Step::At(Point2::new(0.0, 0.0)),
+            Step::Start(Point2::new(0.0, 0.0)),
             line_to(0.0, 0.02),
             line_to(0.03, 0.02),
             line_to(0.0, 0.0),

@@ -547,7 +547,7 @@ fn one_leg_draws_no_whole_ellipse() {
         assert!(!says.contains("circle"), "{says}");
     }
     let one = [
-        Step::At(start),
+        Step::Start(start),
         Step::EllipseTo {
             c: O,
             along: Vec2::new(1.0, 0.0),
@@ -1188,9 +1188,9 @@ fn the_order_refusals_stand_from_a_bound_direction() {
         target,
     };
     let up = Step::Toward { dx: 0.0, dy: 1.0 };
-    let whole = [Step::At(p(2.0, 0.0)), up, spec(Target::Start)];
+    let whole = [Step::Start(p(2.0, 0.0)), up, spec(Target::Start)];
     let arrival = [
-        Step::At(p(-3.0, -3.0)),
+        Step::Start(p(-3.0, -3.0)),
         Step::Toward { dx: 1.0, dy: 0.0 },
         Step::Fillet { radius: 0.5 },
         Step::At(p(2.0, 0.0)),
@@ -1218,7 +1218,7 @@ fn the_order_refusals_stand_from_a_bound_direction() {
 #[test]
 fn an_open_fillet_takes_no_ellipse() {
     let steps = [
-        Step::At(O),
+        Step::Start(O),
         Step::LineTo(Target::Point(p(4.0, 0.0))),
         Step::Tangent,
         Step::Fillet { radius: 0.5 },
@@ -1444,7 +1444,7 @@ fn a_ray_fillet_leaves_an_ellipse_arc() {
 #[test]
 fn a_tangent_close_on_an_ellipse_is_two_carriers() {
     let steps = [
-        Step::At(p(2.0, 0.0)),
+        Step::Start(p(2.0, 0.0)),
         Step::EllipseTo {
             c: O,
             along: Vec2::new(1.0, 0.0),
@@ -1573,7 +1573,7 @@ fn a_whole_ellipse_in_two_halves_lifts_as_the_two() {
         LiftOutcome::Lifted { program, .. } => assert!(matches!(
             program.as_slice(),
             [
-                Step::At(_),
+                Step::Start(_),
                 Step::EllipseTo { .. },
                 Step::Tangent,
                 Step::EllipseTo {

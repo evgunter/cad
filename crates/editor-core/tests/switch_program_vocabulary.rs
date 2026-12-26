@@ -218,7 +218,7 @@ fn target_witness(kind: TargetKind) -> ProgramTarget<Formula> {
 /// same-mode sweep says nothing about a step whose two specs differ.
 fn chain_steps() -> Vec<ProgramStep<Formula>> {
     let mut steps = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Angle(ang(0.25)),
         ProgramStep::Toward {
             dx: scl(1.0),
@@ -321,7 +321,7 @@ fn chain_steps() -> Vec<ProgramStep<Formula>> {
 fn traced_steps() -> Vec<ProgramStep<Formula>> {
     use editor_core::{TraceCrossing, TracePassage, TraceSense};
     vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Angle(ang(0.0)),
         ProgramStep::LineTo(ProgramTarget::OnTrace {
             face: 0,

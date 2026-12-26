@@ -1516,7 +1516,7 @@ fn rounded(w: f64, h: f64, r: f64) -> LoopProgram<Formula> {
     let at = |x: f64, y: f64| T::Point([len(x), len(y)]);
     let (x, y) = (w / 2.0, h / 2.0);
     LoopProgram::Chain(vec![
-        S::At([len(r - x), len(-y)]),
+        S::Start([len(r - x), len(-y)]),
         S::LineTo(at(x - r, -y)),
         S::Tangent,
         S::ArcTo(A::End {
@@ -1911,7 +1911,7 @@ fn vertices_along_a_straight_side_name_their_own_struts() {
     let to = |x: f64, y: f64| S::LineTo(T::Point([len(x), len(y)]));
     // The bottom side is cut at x = -2 and x = 1.
     let cut = LoopProgram::Chain(vec![
-        S::At([len(-4.0), len(-4.0)]),
+        S::Start([len(-4.0), len(-4.0)]),
         to(-2.0, -4.0),
         S::Tangent,
         S::Line(len(3.0)),

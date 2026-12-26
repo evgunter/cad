@@ -891,7 +891,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         &mut session,
         SessionOp::AddPath {
             chain: common::shape(&[
-                pncad::profile::Step::At(pncad::geom_core::Point2::origin()),
+                pncad::profile::Step::Start(pncad::geom_core::Point2::origin()),
                 pncad::profile::Step::LineTo(pncad::profile::Target::Point(
                     pncad::geom_core::Point2::new(0.03, 0.0),
                 )),

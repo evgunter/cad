@@ -107,7 +107,7 @@ fn outlines() -> Vec<(&'static str, Vec<Loop>)> {
             vec![
                 LoopProgram::rectangle(3.0, 0.5, 2.1, 2.7).unwrap(),
                 LoopProgram::Chain(vec![
-                    ProgramStep::At(len2([2.8, 0.3])),
+                    ProgramStep::Start(len2([2.8, 0.3])),
                     to([2.8, 0.9]),
                     to([3.3, 0.7]),
                     ProgramStep::LineTo(start()),
@@ -117,7 +117,7 @@ fn outlines() -> Vec<(&'static str, Vec<Loop>)> {
         (
             "clockwise triangle",
             chain(vec![
-                ProgramStep::At(len2([0.1, 0.2])),
+                ProgramStep::Start(len2([0.1, 0.2])),
                 to([0.3, 1.1]),
                 to([1.4, 0.4]),
                 ProgramStep::LineTo(start()),
@@ -126,7 +126,7 @@ fn outlines() -> Vec<(&'static str, Vec<Loop>)> {
         (
             "every corner filleted, the seam's last",
             chain(vec![
-                ProgramStep::At(len2([0.5, 0.0])),
+                ProgramStep::Start(len2([0.5, 0.0])),
                 to([1.0, 0.0]),
                 ProgramStep::LineTo(ProgramTarget::Point(len2([1.1, 1.0]))),
                 ProgramStep::LineTo(ProgramTarget::Point(len2([0.1, 1.2]))),
@@ -141,7 +141,7 @@ fn outlines() -> Vec<(&'static str, Vec<Loop>)> {
         (
             "rays and fillets",
             chain(vec![
-                ProgramStep::At(len2([0.0, 0.0])),
+                ProgramStep::Start(len2([0.0, 0.0])),
                 ProgramStep::Toward {
                     dx: scl(1.0),
                     dy: scl(0.1),
@@ -159,7 +159,7 @@ fn outlines() -> Vec<(&'static str, Vec<Loop>)> {
         (
             "a tangent arc and its run out",
             chain(vec![
-                ProgramStep::At(len2([0.0, 0.0])),
+                ProgramStep::Start(len2([0.0, 0.0])),
                 to([1.0, 0.0]),
                 ProgramStep::Tangent,
                 ProgramStep::ArcTo(ProgramArcData::End {
@@ -264,20 +264,28 @@ fn half_discs() -> Vec<(&'static str, Loop, usize, PieceRole)> {
     vec![
         (
             "side first",
-            LoopProgram::Chain(vec![ProgramStep::At(len2(a)), to(b), bulge(start(), 1.0)]),
+            LoopProgram::Chain(vec![
+                ProgramStep::Start(len2(a)),
+                to(b),
+                bulge(start(), 1.0),
+            ]),
             1,
             PieceRole::Leg,
         ),
         (
             "side first, clockwise",
-            LoopProgram::Chain(vec![ProgramStep::At(len2(a)), to(b), bulge(start(), -1.0)]),
+            LoopProgram::Chain(vec![
+                ProgramStep::Start(len2(a)),
+                to(b),
+                bulge(start(), -1.0),
+            ]),
             1,
             PieceRole::Leg,
         ),
         (
             "side last",
             LoopProgram::Chain(vec![
-                ProgramStep::At(len2(a)),
+                ProgramStep::Start(len2(a)),
                 bulge(ProgramTarget::Point(len2(b)), 1.0),
                 ProgramStep::LineTo(start()),
             ]),
@@ -287,7 +295,7 @@ fn half_discs() -> Vec<(&'static str, Loop, usize, PieceRole)> {
         (
             "side last, clockwise",
             LoopProgram::Chain(vec![
-                ProgramStep::At(len2(a)),
+                ProgramStep::Start(len2(a)),
                 bulge(ProgramTarget::Point(len2(b)), -1.0),
                 ProgramStep::LineTo(start()),
             ]),
@@ -356,7 +364,7 @@ fn square(x: f64) -> Loop {
 /// A triangle whose first leg runs up the y axis.
 fn mast() -> Loop {
     LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         to([0.0, 1.0]),
         to([-1.0, 0.5]),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -399,7 +407,7 @@ fn a_ring_reads_the_axis_of_a_line_of_another_profile() {
 /// A triangle whose first leg runs up `x = 1`, all of it past it.
 fn mast_beside() -> Loop {
     LoopProgram::Chain(vec![
-        ProgramStep::At(len2([1.0, 0.0])),
+        ProgramStep::Start(len2([1.0, 0.0])),
         to([1.0, 1.0]),
         to([2.0, 0.5]),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -773,7 +781,7 @@ fn a_step_inserted_before_the_piece_keeps_the_line() {
         .line_along(&leg(&doc, half, 0, 2))
         .unwrap();
     let steps = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         to([0.2, 0.5]),
         to([0.0, 1.0]),
         to([-1.0, 0.5]),

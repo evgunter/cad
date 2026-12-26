@@ -45,7 +45,7 @@ fn square(r: &mut Recorder, y: f64) -> RecipeNodeId {
 /// A path from the origin along `x`, its legs `steps`.
 fn path(r: &mut Recorder, steps: Vec<ProgramStep<Formula>>) -> RecipeNodeId {
     let mut chain = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Angle(ang(0.0)),
     ];
     chain.extend(steps);

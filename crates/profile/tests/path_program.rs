@@ -880,28 +880,28 @@ fn lattice_violations_refuse_as_the_transition_class() {
     );
     // A double director on a Directed tip.
     assert_transition(
-        &[Step::At(a), Step::Angle(0.0), Step::Angle(1.0)],
+        &[Step::Start(a), Step::Angle(0.0), Step::Angle(1.0)],
         2,
         TipState::DirectedPlain,
         Some(Verb::Angle),
     );
     // A leg from a half-bound tip (position without direction).
     assert_transition(
-        &[Step::At(a), Step::Line(1.0)],
+        &[Step::Start(a), Step::Line(1.0)],
         1,
         TipState::PlainPoint,
         Some(Verb::Line),
     );
     // `.tangent()` on a plain point: no incoming tangent to inherit.
     assert_transition(
-        &[Step::At(a), Step::Tangent],
+        &[Step::Start(a), Step::Tangent],
         1,
         TipState::PlainPoint,
         Some(Verb::Tangent),
     );
     // The seam close mid-chain, with no fillet open.
     assert_transition(
-        &[Step::At(a), Step::Angle(0.0), Step::CloseTo],
+        &[Step::Start(a), Step::Angle(0.0), Step::CloseTo],
         2,
         TipState::DirectedPlain,
         Some(Verb::CloseTo),
@@ -909,7 +909,7 @@ fn lattice_violations_refuse_as_the_transition_class() {
     // The one-step complete-loop form is not a chain verb.
     assert_transition(
         &[
-            Step::At(a),
+            Step::Start(a),
             Step::Circle {
                 centre: a,
                 radius: 1.0,
@@ -924,7 +924,7 @@ fn lattice_violations_refuse_as_the_transition_class() {
     // same class. Sweep needs a tangent, which a bare Point lacks …
     assert_transition(
         &[
-            Step::At(a),
+            Step::Start(a),
             Step::ArcTo(profile::ArcData::Sweep {
                 r: 1.0,
                 side: profile::ArcSide::Left,
@@ -951,7 +951,7 @@ fn lattice_violations_refuse_as_the_transition_class() {
     // … and Bulge is never an arrival (no chord exists there).
     assert_transition(
         &[
-            Step::At(a),
+            Step::Start(a),
             Step::Angle(0.0),
             Step::FilletArc {
                 radius: 0.25,
@@ -984,7 +984,7 @@ fn a_spec_refusal_names_the_specs_its_row_admits() {
         other => panic!("expected a lattice violation, got {other:?}"),
     };
     let sweep = said(&[
-        Step::At(a),
+        Step::Start(a),
         Step::ArcTo(profile::ArcData::Sweep {
             r: 1.0,
             side: profile::ArcSide::Left,
@@ -1021,14 +1021,14 @@ fn unclosed_trailing_and_empty_programs_are_the_transition_class() {
     );
     assert_transition(&[], 0, TipState::Entry, None);
     assert_transition(
-        &[Step::At(a), Step::LineTo(Target::Point(b))],
+        &[Step::Start(a), Step::LineTo(Target::Point(b))],
         2,
         TipState::DirectedPoint,
         None,
     );
     assert_transition(
         &[
-            Step::At(a),
+            Step::Start(a),
             Step::LineTo(Target::Point(b)),
             Step::LineTo(Target::Point(c)),
             Step::LineTo(Target::Start),
@@ -1071,7 +1071,7 @@ fn a_lattice_refusal_names_the_table_coordinate_it_could_not_walk() {
 
     let unclosed = replay(
         &[
-            Step::At(Point2::new(0.0, 0.0)),
+            Step::Start(Point2::new(0.0, 0.0)),
             Step::LineTo(Target::Point(Point2::new(1.0, 0.0))),
         ],
         Tol::witness(),
@@ -1093,7 +1093,7 @@ fn a_lattice_refusal_names_the_table_coordinate_it_could_not_walk() {
 fn geometry_refusals_are_the_path_class_and_are_binding_dependent() {
     let square = |r: f64| {
         vec![
-            Step::At(Point2::new(0.0, -1.0)),
+            Step::Start(Point2::new(0.0, -1.0)),
             Step::Angle(0.0),
             Step::Fillet { radius: r },
             Step::At(Point2::new(1.0, 0.0)),
@@ -1136,7 +1136,7 @@ fn geometry_refusals_are_the_path_class_and_are_binding_dependent() {
     }
     match replay(
         &[
-            Step::At(Point2::new(0.0, 0.0)),
+            Step::Start(Point2::new(0.0, 0.0)),
             Step::Angle(0.0),
             Step::Fillet { radius: -1.0 },
         ],
@@ -1916,7 +1916,7 @@ fn an_arc_leg_cannot_leave_a_bound_arrival() {
     use profile::{ArcData, ArcSide, Target};
     let at = |y| {
         vec![
-            Step::At(Point2::new(0.0, 0.0)),
+            Step::Start(Point2::new(0.0, 0.0)),
             Step::Toward { dx: 1.0, dy: 0.0 },
             Step::Fillet { radius: 1.0 },
             Step::At(Point2::new(2.0, y)),
@@ -1975,7 +1975,7 @@ fn an_arc_leg_cannot_leave_a_bound_arrival() {
     }
     for arc in &arcs[..2] {
         let steps = vec![
-            Step::At(Point2::new(0.0, 0.0)),
+            Step::Start(Point2::new(0.0, 0.0)),
             Step::Toward { dx: 1.0, dy: 0.0 },
             Step::Fillet { radius: 1.0 },
             Step::Angle(core::f64::consts::FRAC_PI_2),

@@ -43,7 +43,7 @@ const MM: Notation = Notation {
 /// A closed square, as the editor's path template writes one.
 fn square(x0: f64, side: f64) -> Vec<Step<f64>> {
     vec![
-        Step::At(Point2::new(x0, 0.0)),
+        Step::Start(Point2::new(x0, 0.0)),
         Step::LineTo(Target::Point(Point2::new(x0 + side, 0.0))),
         Step::LineTo(Target::Point(Point2::new(x0 + side, side))),
         Step::LineTo(Target::Point(Point2::new(x0, side))),
@@ -88,7 +88,7 @@ fn authored() -> Vec<(&'static str, Vec<Vec<Step<f64>>>)> {
         (
             "arc path",
             vec![vec![
-                Step::At(Point2::new(-0.01, 0.0)),
+                Step::Start(Point2::new(-0.01, 0.0)),
                 Step::ArcTo(ArcData::Bulge {
                     target: Target::Point(Point2::new(0.01, 0.0)),
                     b: 1.0,
@@ -99,7 +99,7 @@ fn authored() -> Vec<(&'static str, Vec<Vec<Step<f64>>>)> {
         (
             "continue-to path",
             vec![vec![
-                Step::At(Point2::new(0.005, 0.0)),
+                Step::Start(Point2::new(0.005, 0.0)),
                 Step::LineTo(Target::Point(Point2::new(0.01, 0.0))),
                 Step::LineTo(Target::Point(Point2::new(0.01, 0.01))),
                 Step::LineTo(Target::Point(Point2::new(0.0, 0.01))),
@@ -112,7 +112,7 @@ fn authored() -> Vec<(&'static str, Vec<Vec<Step<f64>>>)> {
         (
             "tangent-arc path",
             vec![vec![
-                Step::At(Point2::new(0.0, 0.0)),
+                Step::Start(Point2::new(0.0, 0.0)),
                 Step::Angle(0.0),
                 Step::ArcTo(ArcData::End {
                     target: Target::Point(Point2::new(0.0, 0.01)),
@@ -462,7 +462,7 @@ fn a_reshaped_program_lands_as_one_edit_and_its_names_follow() {
     let mut two = (held.clone(), kept.clone());
     two.0.push(
         [
-            Step::At(Point2::new(0.003, 0.003)),
+            Step::Start(Point2::new(0.003, 0.003)),
             Step::LineTo(Target::Point(Point2::new(0.006, 0.003))),
             Step::LineTo(Target::Point(Point2::new(0.006, 0.006))),
             Step::LineTo(Target::Point(Point2::new(0.003, 0.006))),
@@ -731,7 +731,7 @@ fn a_typed_zero_is_held_as_a_number() {
 fn a_step_running_to_a_written_coordinate_opens_and_its_neighbours_edit() {
     let len = common::len;
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::Angle(Formula::literal(0.0, Dimension::Angle).expect("finite")),
         ProgramStep::LineTo(ProgramTarget::AtX(len(0.01))),
         ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)])),

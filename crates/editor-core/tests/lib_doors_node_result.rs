@@ -25,7 +25,7 @@ use geom_core::Tol;
 fn square(o: f64, s: f64) -> AuthoredNode {
     Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([len(o), len(o)]),
+            ProgramStep::Start([len(o), len(o)]),
             ProgramStep::LineTo(ProgramTarget::Point([len(s), len(o)])),
             ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)])),
             ProgramStep::LineTo(ProgramTarget::Point([len(o), len(s)])),

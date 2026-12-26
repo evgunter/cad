@@ -984,7 +984,7 @@ pub fn ring_delta() -> DisplayTolerance {
 /// unfinished or cut short.
 pub fn two_legs(x: f64, y: f64) -> Vec<Step<f64>> {
     vec![
-        Step::At(Point2::new(x, y)),
+        Step::Start(Point2::new(x, y)),
         Step::LineTo(Target::Point(Point2::new(x + 0.01, y))),
         Step::LineTo(Target::Point(Point2::new(x + 0.01, y + 0.01))),
     ]
@@ -1075,7 +1075,7 @@ pub fn geometry_refused_closes() -> Vec<RefusedClose> {
         ),
         RefusedClose {
             steps: vec![
-                Step::At(Point2::new(0.0, 0.0)),
+                Step::Start(Point2::new(0.0, 0.0)),
                 line_to(0.005, 0.01),
                 line_to(0.005, 0.0),
                 line_to(0.01, 0.0),
@@ -1110,7 +1110,7 @@ pub fn tangent_closes() -> Vec<(Vec<Step<f64>>, [f64; 2])> {
     vec![
         (
             vec![
-                Step::At(Point2::new(0.0, 0.0)),
+                Step::Start(Point2::new(0.0, 0.0)),
                 line_to(0.01, 0.01),
                 line_to(0.02, 0.0),
                 line_to(0.01, 0.0),
@@ -1121,7 +1121,7 @@ pub fn tangent_closes() -> Vec<(Vec<Step<f64>>, [f64; 2])> {
         from_legs(-0.01, 0.0),
         (
             vec![
-                Step::At(Point2::new(0.0, 0.0)),
+                Step::Start(Point2::new(0.0, 0.0)),
                 line_to(0.01, 0.0),
                 line_to(0.01, 0.01),
                 line_to(-0.02, 0.01),

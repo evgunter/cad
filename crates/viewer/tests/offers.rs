@@ -832,7 +832,7 @@ fn a_cusp_is_offered_only_where_declaring_it_clears_the_failure() {
     let p = |x: f64, y: f64| [len(x / 1000.0), len(y / 1000.0)];
     let to = |x: f64, y: f64| ProgramStep::LineTo(ProgramTarget::Point(p(x, y)));
     let drawn = |rest: Vec<ProgramStep<_>>| {
-        let mut steps = vec![ProgramStep::At(p(0.0, 0.0)), to(10.0, 0.0)];
+        let mut steps = vec![ProgramStep::Start(p(0.0, 0.0)), to(10.0, 0.0)];
         steps.extend(rest);
         steps.push(ProgramStep::LineTo(ProgramTarget::Start));
         let doc = Doc::<ProfileProgram>::empty_derived("a-cusp", tol);

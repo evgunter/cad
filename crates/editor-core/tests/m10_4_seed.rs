@@ -187,7 +187,7 @@ fn width_slab(w: f64) -> (ProfileDoc, editor_core::VarId) {
         def: editor_core::VarDecl::Free(continuous(w)),
     });
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::LineTo(ProgramTarget::Point([param("w"), len(0.0)])),
         ProgramStep::LineTo(ProgramTarget::Point([param("w"), len(1.0)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.0)])),

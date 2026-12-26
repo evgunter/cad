@@ -231,7 +231,7 @@ fn a_carrier_centre_respelled_keys_identically() {
 /// leg.
 fn one_arc_chain(radius: Formula) -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -316,7 +316,7 @@ fn a_chain_arcs_radius_feeds_the_key() {
 fn a_straight_chain_respelled_keys_identically() {
     let straight = |length: Formula| {
         LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)]),
             ProgramStep::Toward {
                 dx: scl(1.0),
                 dy: scl(0.0),
@@ -365,13 +365,13 @@ fn display_units_never_enter_the_key() {
 #[test]
 fn step_structure_moves_the_key() {
     let tri = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 2.0]))),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let quad = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 2.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]))),

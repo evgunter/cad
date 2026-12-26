@@ -327,7 +327,7 @@ pub(crate) fn d_tab_at(
         scl(bulge_nominal)
     };
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::At([len(-4.0e-3), len(-2.0e-3)]),
+        ProgramStep::Start([len(-4.0e-3), len(-2.0e-3)]),
         ProgramStep::LineTo(ProgramTarget::Point([len(4.0e-3), len(-2.0e-3)])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point([len(4.0e-3), len(2.0e-3)]),

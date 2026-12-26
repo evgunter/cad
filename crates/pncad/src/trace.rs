@@ -125,7 +125,7 @@ impl Chain {
     #[must_use]
     pub fn at(x: Formula, y: Formula) -> Self {
         Self {
-            steps: vec![ProgramStep::At([x, y])],
+            steps: vec![ProgramStep::Start([x, y])],
         }
     }
 

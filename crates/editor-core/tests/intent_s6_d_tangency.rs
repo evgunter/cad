@@ -364,7 +364,7 @@ fn a_leg_aimed_at_written_data_is_unproven() {
     for target in [ProgramTarget::Start, ProgramTarget::StartArriving] {
         // The side after the start runs on along the close only where
         // the arrival is declared.
-        let mut steps = vec![ProgramStep::At(len2([1.0, RADIUS]))];
+        let mut steps = vec![ProgramStep::Start(len2([1.0, RADIUS]))];
         if target == ProgramTarget::StartArriving {
             steps.push(to(1.5, RADIUS));
             steps.push(to(1.5, -0.25));
@@ -542,7 +542,7 @@ fn a_boss_on_a_revolved_band_is_unproven() {
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.0, 0.0])),
+                ProgramStep::Start(len2([0.0, 0.0])),
                 ProgramStep::LineTo(point(len(RADIUS), 0.0)),
                 ProgramStep::LineTo(point(Formula::add(len(RADIUS), t).expect("a length"), 1.0)),
                 ProgramStep::LineTo(point(len(0.0), 1.0)),
@@ -601,7 +601,7 @@ fn a_boss_on_a_spheres_small_circle_is_not_proven_tangent() {
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.0, -R])),
+                ProgramStep::Start(len2([0.0, -R])),
                 ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
                     target: ProgramTarget::Point(len2([0.0, R])),
                     b: scl(1.0),
@@ -634,7 +634,7 @@ fn a_boss_on_a_spheres_small_circle_is_not_proven_tangent() {
         Tol::witness(),
     );
     let steps = vec![
-        ProgramStep::At(len2([0.0, -0.25])),
+        ProgramStep::Start(len2([0.0, -0.25])),
         ProgramStep::Toward {
             dx: scl(0.0),
             dy: scl(1.0),

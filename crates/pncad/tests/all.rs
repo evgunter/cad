@@ -2369,7 +2369,7 @@ fn square(s: f64) -> pncad::document::AuthoredNode {
     use pncad::document::{LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget};
     Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)]),
             ProgramStep::LineTo(ProgramTarget::Point([len(s), len(0.0)])),
             ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)])),
             ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(s)])),
@@ -2796,7 +2796,7 @@ fn square_at(s: f64, x: f64) -> pncad::document::AuthoredNode {
     use pncad::document::{LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget};
     Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([len(x), len(0.0)]),
+            ProgramStep::Start([len(x), len(0.0)]),
             ProgramStep::LineTo(ProgramTarget::Point([len(x + s), len(0.0)])),
             ProgramStep::LineTo(ProgramTarget::Point([len(x + s), len(s)])),
             ProgramStep::LineTo(ProgramTarget::Point([len(x), len(s)])),
@@ -3030,7 +3030,7 @@ fn plate_param_facade_only() -> (pncad::document::ProfileDoc, pncad::document::R
     .doc;
 
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::LineTo(ProgramTarget::Point([len(4.0), len(0.0)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(4.0), len(2.0)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(2.0)])),
@@ -9492,7 +9492,7 @@ fn rectangle((x0, y0): (f64, f64), (x1, y1): (f64, f64)) -> pncad::document::Aut
     use pncad::document::{LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget};
     Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([len(x0), len(y0)]),
+            ProgramStep::Start([len(x0), len(y0)]),
             ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y0)])),
             ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y1)])),
             ProgramStep::LineTo(ProgramTarget::Point([len(x0), len(y1)])),

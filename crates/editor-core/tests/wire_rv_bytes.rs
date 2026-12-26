@@ -70,7 +70,7 @@ fn steps() -> Vec<ProgramStep<Formula>> {
     // covering it once per dimension covers it.
     let e = exprs();
     let mut steps = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Angle(ang(0.25)),
         ProgramStep::Toward {
             dx: scl(1.0),

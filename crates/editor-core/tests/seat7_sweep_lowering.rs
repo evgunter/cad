@@ -436,7 +436,7 @@ fn a_revolve_over_an_on_axis_edge_mints_no_wall_for_it() {
     // Negative y is the door's half-plane about the +x axis, and the
     // first leg runs ALONG that axis from the origin.
     let mut steps = vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -617,7 +617,7 @@ fn tangent_arc(r: Formula, side: profile::ArcSide) -> [ProgramStep<Formula>; 2] 
 /// segments, of which the arc's wall is the one cylinder.
 fn one_arc_chain(r: Formula) -> LoopProgram<Formula> {
     let mut steps = vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -642,7 +642,7 @@ const ARC_STEP: u32 = 4;
 /// segment `k` is a different edge from program segment `k`.
 fn two_arc_chain(r1: Formula, r2: Formula, side: profile::ArcSide) -> LoopProgram<Formula> {
     let mut steps = vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),

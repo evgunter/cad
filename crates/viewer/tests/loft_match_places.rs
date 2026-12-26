@@ -25,7 +25,7 @@ fn d_shape(s: f64, turned: bool) -> LoopProgram<Formula> {
     let p = |x: f64, y: f64| Point2::new(s * x, s * y);
     let steps = if turned {
         vec![
-            Step::At(p(-1.0, -1.0)),
+            Step::Start(p(-1.0, -1.0)),
             arc(Target::Point(p(-1.0, 1.0)), -0.5),
             Step::LineTo(Target::Point(p(1.0, 1.0))),
             Step::LineTo(Target::Point(p(1.0, -1.0))),
@@ -33,7 +33,7 @@ fn d_shape(s: f64, turned: bool) -> LoopProgram<Formula> {
         ]
     } else {
         vec![
-            Step::At(p(-1.0, -1.0)),
+            Step::Start(p(-1.0, -1.0)),
             Step::LineTo(Target::Point(p(1.0, -1.0))),
             Step::LineTo(Target::Point(p(1.0, 1.0))),
             Step::LineTo(Target::Point(p(-1.0, 1.0))),
@@ -509,7 +509,7 @@ fn the_struts_drawn_for_wrap_are_the_lofts_own_seams() {
     let (x, y, r) = (0.02, 0.015, 0.008);
     let to = |x: f64, y: f64| Step::LineTo(Target::Point(Point2::new(x, y)));
     let rectangle = crate::common::shape(&[
-        Step::At(Point2::new(-x, -y)),
+        Step::Start(Point2::new(-x, -y)),
         to(x, -y),
         to(x, y),
         to(-x, y),
@@ -588,7 +588,7 @@ fn a_strut_that_turns_is_drawn_in_both_its_pieces() {
     let (x, y) = (0.02, 0.015);
     let to = |x: f64, y: f64| Step::LineTo(Target::Point(Point2::new(x, y)));
     let rectangle = crate::common::shape(&[
-        Step::At(Point2::new(-x, -y)),
+        Step::Start(Point2::new(-x, -y)),
         to(x, -y),
         to(x, y),
         to(-x, y),

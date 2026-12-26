@@ -136,7 +136,7 @@ fn split_at_the_touch(
 /// The half of the unit disc on `y >= 0`, its rim one open arc.
 fn half_disc() -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::At(len2([1.0, 0.0])),
+        ProgramStep::Start(len2([1.0, 0.0])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point(len2([-1.0, 0.0])),
             b: scl(1.0),

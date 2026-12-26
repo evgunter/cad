@@ -119,7 +119,7 @@ fn frame_at_origin(doc: &ProfileDoc, body: RecipeNodeId) -> Operand {
 /// down to `BACK` and home.
 pub(crate) fn boss_steps() -> Vec<ProgramStep<Formula>> {
     vec![
-        ProgramStep::At(len2([0.0, BACK])),
+        ProgramStep::Start(len2([0.0, BACK])),
         ProgramStep::Toward {
             dx: scl(0.0),
             dy: scl(1.0),
@@ -413,7 +413,7 @@ fn a_free_profile_runs_to_a_written_coordinate() {
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.0, 0.0])),
+                ProgramStep::Start(len2([0.0, 0.0])),
                 ProgramStep::Toward {
                     dx: scl(1.0),
                     dy: scl(1.0),
@@ -446,7 +446,7 @@ fn a_free_profile_runs_to_a_written_coordinate() {
     // Outside an evaluation nothing replays the prefix the leg runs
     // from: a form previewing the loop refuses it, typed.
     let written = vec![LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(1.0),
@@ -607,7 +607,7 @@ fn sphere() -> (ProfileDoc, RecipeNodeId) {
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.0, -SPHERE_R])),
+                ProgramStep::Start(len2([0.0, -SPHERE_R])),
                 ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
                     target: ProgramTarget::Point(len2([0.0, SPHERE_R])),
                     b: scl(1.0),
@@ -635,7 +635,7 @@ fn sphere() -> (ProfileDoc, RecipeNodeId) {
 /// and revolves about it.
 fn traced_cone() -> Vec<ProgramStep<Formula>> {
     vec![
-        ProgramStep::At(len2([0.0, BASE])),
+        ProgramStep::Start(len2([0.0, BASE])),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -822,7 +822,7 @@ fn a_step_reading_a_trace_refuses_typed() {
         (
             "a line grazing the cylinder",
             closing(vec![
-                ProgramStep::At(len2([RADIUS, BACK])),
+                ProgramStep::Start(len2([RADIUS, BACK])),
                 toward(0.0, 1.0),
                 on(TracePassage::Leave, 1),
             ]),
@@ -983,7 +983,7 @@ fn door_trace_refusal(steps: Vec<ProgramStep<Formula>>) -> editor_core::TraceRef
 #[test]
 fn a_trace_of_a_face_not_traced_refuses_at_the_door() {
     let refusal = door_trace_refusal(vec![
-        ProgramStep::At(len2([0.0, BACK])),
+        ProgramStep::Start(len2([0.0, BACK])),
         ProgramStep::Toward {
             dx: scl(0.0),
             dy: scl(1.0),
@@ -1062,7 +1062,7 @@ fn the_carrier_and_the_band_refuse_typed() {
         RADIUS,
         None,
         home(vec![
-            ProgramStep::At(len2([0.0, BACK])),
+            ProgramStep::Start(len2([0.0, BACK])),
             toward(lean, 1.0),
             ProgramStep::LineTo(ProgramTarget::AtX(len(REACH))),
         ]),
@@ -1123,7 +1123,7 @@ fn the_carrier_and_the_band_refuse_typed() {
         &half_up,
         spline,
         vec![
-            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::Start(len2([0.0, 0.0])),
             toward(1.0, 0.0),
             leave(),
             ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]))),
@@ -1148,7 +1148,7 @@ fn the_carrier_and_the_band_refuse_typed() {
 /// the traced face, closed back through a point off it.
 fn line_onto(pen: [f64; 2], passage: TracePassage) -> Vec<ProgramStep<Formula>> {
     vec![
-        ProgramStep::At(len2(pen)),
+        ProgramStep::Start(len2(pen)),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -1347,7 +1347,7 @@ fn a_crossing_at_a_cones_apex_has_no_tangent() {
     let side = face(&ev, cone, SurfaceKind::Cone);
     // Up the cone's axis, through its apex.
     let up = vec![
-        ProgramStep::At(len2([0.0, -2.0])),
+        ProgramStep::Start(len2([0.0, -2.0])),
         ProgramStep::Toward {
             dx: scl(0.0),
             dy: scl(1.0),
@@ -1382,7 +1382,7 @@ fn a_line_past_a_cones_apex_finds_no_crossing() {
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.0, 0.0])),
+                ProgramStep::Start(len2([0.0, 0.0])),
                 ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 1.0]))),
                 ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]))),
                 ProgramStep::LineTo(ProgramTarget::Start),
@@ -1403,7 +1403,7 @@ fn a_line_past_a_cones_apex_finds_no_crossing() {
     let side = face(&eval(&doc), cone, SurfaceKind::Cone);
     let from = |y: f64| {
         vec![
-            ProgramStep::At(len2([-2.0, y])),
+            ProgramStep::Start(len2([-2.0, y])),
             ProgramStep::Toward {
                 dx: scl(1.0),
                 dy: scl(0.0),
@@ -1530,7 +1530,7 @@ fn an_arc_about_a_centre_runs_onto_the_trace() {
     let ev = eval(&doc);
     let wall = face(&ev, cylinder, SurfaceKind::Cylinder);
     let steps = vec![
-        ProgramStep::At(len2([2.0, 0.0])),
+        ProgramStep::Start(len2([2.0, 0.0])),
         ProgramStep::ArcTo(editor_core::ProgramArcData::Center {
             c: len2([1.0, 0.0]),
             winding: profile::ArcSweep::Ccw,
@@ -1597,7 +1597,7 @@ fn an_arc_from_its_own_centre_refuses_at_its_frame() {
 /// of the face's trace, closed back to the start.
 fn arc_from(pen: [f64; 2], centre: [f64; 2]) -> Vec<ProgramStep<Formula>> {
     vec![
-        ProgramStep::At(len2(pen)),
+        ProgramStep::Start(len2(pen)),
         ProgramStep::ArcTo(editor_core::ProgramArcData::Center {
             c: len2(centre),
             winding: profile::ArcSweep::Ccw,
@@ -1668,7 +1668,7 @@ fn a_line_runs_onto_a_planes_trace() {
         editor_core::test_support::axes_at([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
     let up = || {
         vec![
-            ProgramStep::At(len2([0.25, -0.5])),
+            ProgramStep::Start(len2([0.25, -0.5])),
             ProgramStep::Toward {
                 dx: scl(0.0),
                 dy: scl(1.0),
@@ -1732,7 +1732,7 @@ fn a_line_after_a_tangent_runs_along_it() {
     ];
     let mut heights = Vec::new();
     for side in sides {
-        let mut steps = vec![ProgramStep::At(len2([0.0, BACK])), toward(0.0, 1.0)];
+        let mut steps = vec![ProgramStep::Start(len2([0.0, BACK])), toward(0.0, 1.0)];
         steps.extend(side);
         steps.extend([
             ProgramStep::AlongTrace {
@@ -1773,7 +1773,7 @@ fn a_line_across_a_torus_finds_each_crossing_in_either_plane() {
         editor_core::test_support::axes_at([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
     let across = |crossing| {
         vec![
-            ProgramStep::At(len2([-3.0, 0.0])),
+            ProgramStep::Start(len2([-3.0, 0.0])),
             ProgramStep::Toward {
                 dx: scl(1.0),
                 dy: scl(0.0),

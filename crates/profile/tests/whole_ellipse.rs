@@ -438,7 +438,7 @@ fn it_is_a_whole_loop_and_nothing_else() {
     let step = draw((1.0, 0.0), 2.0, 1.0).unwrap().program[0];
     assert_eq!(step.verb(), Verb::Ellipse);
     for steps in [
-        vec![Step::At(C), step],
+        vec![Step::Start(C), step],
         vec![step, Step::Tangent],
         vec![step, step],
     ] {

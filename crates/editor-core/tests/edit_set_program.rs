@@ -557,7 +557,7 @@ fn a_dropped_step_strands_the_names_on_its_pieces_and_they_never_alias() {
 /// the arc.
 fn fillet_then(tail: Vec<ProgramStep<Formula>>) -> LoopProgram<Formula> {
     let head = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -912,7 +912,7 @@ fn a_program_naming_an_undeclared_parameter_refuses_the_slot_doors_own_arm() {
 /// A unit square, as a chain the rows below reshape.
 fn square_steps() -> Vec<ProgramStep<Formula>> {
     vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 2.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]))),
@@ -1324,7 +1324,7 @@ fn a_misshapen_step_id_list_refuses_typed_at_the_load_door() {
 /// segments; at `r = 0.3` they emit and it draws FIVE.
 fn filleted_square(r: f64) -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -1628,7 +1628,7 @@ fn an_outer_and_hole_swap_moves_no_name() {
 #[test]
 fn a_sense_flip_moves_no_name() {
     let triangle = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 1.0]))),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -1757,7 +1757,7 @@ fn a_zero_fit_piece_vanishes_and_comes_back() {
 #[test]
 fn two_pieces_on_one_carrier_are_one_wall_named_by_both() {
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -1826,7 +1826,7 @@ fn corner_at(filleted: bool, o: (f64, f64), s: f64, r: f64) -> LoopProgram<Formu
         dx: scl(dx),
         dy: scl(dy),
     };
-    let mut steps = vec![ProgramStep::At(p(0.0, 0.0)), toward(1.0, 0.0)];
+    let mut steps = vec![ProgramStep::Start(p(0.0, 0.0)), toward(1.0, 0.0)];
     if filleted {
         steps.extend([
             ProgramStep::Line(len(s)),
@@ -2104,7 +2104,7 @@ fn a_step_that_stops_an_outline_strands_the_pieces_after_it() {
         &stopped.doc,
         profile,
         vec![LoopProgram::Chain(vec![
-            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::Start(len2([0.0, 0.0])),
             ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
             ProgramStep::Tangent,
             ProgramStep::Fillet(len(0.25)),
@@ -2788,7 +2788,7 @@ fn stationed(bent: bool) -> LoopProgram<Formula> {
         dy: scl(dy),
     };
     let mut steps = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         toward(1.0, 0.0),
         ProgramStep::Line(len(1.0)),
     ];
@@ -2868,7 +2868,7 @@ fn fillet_moved(rise: f64) -> (Vec<LoopProgram<Formula>>, Vec<LoopProgram<Formul
     (
         vec![corner(true)],
         vec![LoopProgram::Chain(vec![
-            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::Start(len2([0.0, 0.0])),
             ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
             ProgramStep::Toward {
                 dx: scl(0.0),
@@ -3012,7 +3012,7 @@ fn a_reshaping_reports_exactly_the_held_names_whose_referent_it_takes() {
     );
     let bent = |y: f64| {
         LoopProgram::Chain(vec![
-            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::Start(len2([0.0, 0.0])),
             ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, y]))),
             ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
             ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 2.0]))),
@@ -3038,7 +3038,7 @@ fn a_reshaping_reports_exactly_the_held_names_whose_referent_it_takes() {
         "insert off the director, the bottom leg dropped",
         vec![corner(false)],
         vec![LoopProgram::Chain(vec![
-            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::Start(len2([0.0, 0.0])),
             toward(1.0, 0.0),
             ProgramStep::Fillet(len(0.5)),
             toward(0.0, 1.0),

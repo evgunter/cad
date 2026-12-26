@@ -34,7 +34,7 @@ fn rounded(x0: f64, y0: f64, w: f64, h: f64, r: f64) -> LoopProgram<editor_core:
     let p = |x: f64, y: f64| ProgramTarget::Point(len2([x, y]));
     let t = || ProgramStep::Tangent;
     LoopProgram::Chain(vec![
-        ProgramStep::At(len2([x0 + r, y0])),
+        ProgramStep::Start(len2([x0 + r, y0])),
         ProgramStep::LineTo(p(x0 + w - r, y0)),
         t(),
         ProgramStep::ArcTo(ProgramArcData::End {
