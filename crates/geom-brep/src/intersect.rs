@@ -133,10 +133,12 @@ use geom_core::Decide;
 
 mod conic_arc;
 mod section_bounds;
+mod tilted_section;
 use conic_arc::ConeTilt;
 pub use conic_arc::{ConicArcError, ConicBranch, OpenConic, OpenConicSection, WindowEnd};
 use geom_core::k_stats::Magnitude;
 pub use section_bounds::{SectionBounds, Unstated, tube_bounds};
+pub use tilted_section::TiltedSection;
 
 geom_core::decisions! {
     /// How two analytic surfaces stand to each other, for each pair with
@@ -1377,7 +1379,6 @@ pub(crate) fn plane_cylinder_classified<T: Decide>(
         return Ok((section, parallel, tangent));
     }
     let PlaneCylinder { q, n, o, a, r } = pc;
-    let r_len = r.get();
     // Bounded cut: rim circle vs tilted ellipse.
     let c = a.get().dot(n);
     let sin_vec = a.get().cross(n);
@@ -1398,79 +1399,14 @@ pub(crate) fn plane_cylinder_classified<T: Decide>(
             square,
         ))
     } else {
-        let u_major = tilted_section_major(n, sin_vec);
-        let (anchor, phase) = tilted_section_anchor(&pc, reach, u_major);
-        let e = Curve3::ellipse_anchored_at(
-            anchor,
-            n,
-            u_major,
-            (
-                // `SectionPoseRead::PlaneCylinderParallel` decided `c` off zero and
-                // `|c| ≤ 1`, so `r/|c| ≥ r`: a size wherever it is bounded.
-                section_size(r_len / c.abs(), "tilted ellipse's major semi-axis")?,
-                // The minor semi-axis is the cylinder's radius witness.
-                r,
-            ),
-            phase,
-        )?;
+        // Held level with the reach's pivot on the axis.
+        let f = reach.foot_on(geom::Line { origin: o, dir: a });
+        let e = TiltedSection::new(n, a.get(), r)?
+            .level_with(f, geom::plane_offset(q, n, f))?
+            .0;
         PlaneCylinderSection::TiltedEllipse(e)
     };
     Ok((section, parallel, None))
-}
-
-/// **Where a cylinder's tilted section is held on its arc**: its point
-/// on the ruling level with the reach's pivot `f` on the axis
-/// ([`Reach::foot_on`]), held off its major vertices, and that point's
-/// eccentric anomaly from the major direction `u_major` as its
-/// `(cos θ₀, sin θ₀)`.
-///
-/// Level with `f`, the section's anomaly has `cos θ = ξ =
-/// −(f − q)·n / (r·(ŵ·n))` (`v̂ = n × û` the minor direction,
-/// `ŵ = sign(c)·v̂ × a`), read at the pivot's scale: `ξ` divides by
-/// `ŵ·n`, of order one, not by the tilt `c`. `cos θ₀` is `ξ` held to
-/// `±(1 − |c|/2)`, so `sin θ₀ ≥ √(|c|/2)` and no root of a difference
-/// with one widens its enclosure; of the two points, `sin θ₀ ≥ 0`.
-/// Where `ξ` is held the anchor steps along its ruling to the plane by
-/// `r·(ŵ·n)·(ξ − cos θ₀)/c`, which does divide by the tilt (at most
-/// `r/2`, exactly zero unheld; at `Interval` it carries `ξ`'s width
-/// `1/|c|` times along the axis,
-/// `work/curve/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`).
-/// The anchor stands on the wall and the plane to the rounding of `f`,
-/// `r` and the pivot's height, and its pair is its anomaly on the frame
-/// minted from `u_major` by construction.
-fn tilted_section_anchor<T: Decide>(
-    pc: &PlaneCylinder<T>,
-    reach: &Reach<T>,
-    u_major: Vec3<T>,
-) -> (Point3<T>, (T, T)) {
-    let &PlaneCylinder { q, n, o, a, r } = pc;
-    let (a, r) = (a.get(), r.get());
-    let c = a.dot(n);
-    let f = reach.foot_on(geom::Line {
-        origin: o,
-        dir: pc.a,
-    });
-    let v = n.cross(u_major);
-    // copysign-mint: owed — the cone section's in-plane direction turned by the sign of c, the
-    // normal's axial component; the nominal census not re-asked since it arrived;
-    // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
-    let w = v.cross(a) * c.unit_sign();
-    let wn = w.dot(n);
-    let one = T::one();
-    let xi = T::zero() - geom::plane_offset(q, n, f) / (r * wn);
-    let held = one - c.abs() * T::from_f64(0.5);
-    // `cos θ₀`: `ξ` itself unheld, the hold's own value held (exact, so
-    // an enclosure of `ξ` does not reach it twice); `ξ − cos θ₀` is zero,
-    // exactly, where `ξ` is not held.
-    // copysign-mint: owed — the held cos θ₀ takes ξ's sign; the nominal census not re-asked since
-    // it arrived;
-    // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
-    let c0 = (xi.abs() - held).select_le_zero(xi, xi.unit_sign() * held);
-    let excess = xi - c0;
-    let s0 = ((one - c0) * (one + c0)).max(T::zero()).sqrt();
-    let rho = w * c0 + v * s0;
-    let s = r * wn * excess / c;
-    (f + rho * r + a * s, (c0, s0))
 }
 
 /// The major direction of the ellipse a plane of unit normal `n` cuts
@@ -2230,9 +2166,11 @@ pub enum EqualCylinderSection<T: Real> {
         /// the axes meeting (`CcDecision::AxesMeet`).
         margins: [MarginDiag; 2],
         /// The two NODES, where the ellipses cross: `p ∓ r·û`, `p` the
-        /// axes' meeting point and `û = unit(a1 × a2)`. The first is
-        /// `e1` at parameter `π/2` and `e2` at `−π/2`, the second `e1`
-        /// at `−π/2` and `e2` at `π/2` (the minor vertices of both).
+        /// axes' meeting point and `û = unit(a1 × a2)`: the minor
+        /// vertices of both. The first is `e1` at the eccentric anomaly
+        /// `π/2` and `e2` at `−π/2`, the second the other way round; each
+        /// ellipse is held on its arc, so its parameter there is that
+        /// anomaly less its anchor's.
         /// The walls are tangent there, their common tangent plane
         /// spanned by the axes, and the ellipses cross square, along
         /// `a1 + a2` (`e1`) and `a1 − a2` (`e2`). Round a node each
@@ -2276,14 +2214,14 @@ pub fn cylinder_cylinder_section<T: Decide>(
     region: &ExtentBall<T>,
     band: Band,
 ) -> Result<EqualCylinderSection<T>, SectionError> {
-    use crate::pair_section::cylinders::{ParallelSection, bisector_ellipses};
+    use crate::pair_section::cylinders::ParallelSection;
     use crate::{CcNode, CcStance, CylinderCylinderPose};
     let pose = CylinderCylinderPose::decide(c1, c2, &Reach::Ball(*region), band).ok_or(
         SectionError::WrongLane {
             expected: "cylinder×cylinder",
         },
     )??;
-    let [a1, a2] = pose.axes();
+    let [a1, _] = pose.axes();
     if let Some((parallel, zero)) = pose.parallel_section() {
         let line = |origin| resting_on(&Curve3::Line(geom::Line { origin, dir: a1 }), zero);
         return Ok(match parallel {
@@ -2297,11 +2235,13 @@ pub fn cylinder_cylinder_section<T: Decide>(
     }
     match pose.stance() {
         CcStance::Crossing {
-            foot,
             node: Some(CcNode::Bisector { radii, meet }),
             ..
         } => {
-            let [e1, e2] = bisector_ellipses(foot, (a1.get(), a2.get()), pose.sizes()[0])?;
+            let [e1, e2] = pose
+                .bisector_ellipses()
+                .unwrap_or_else(|| unreachable!("a bisector stance's pose states its ellipses"))?
+                .map(|e| e.curve);
             let nodes = pose.nodes();
             Ok(EqualCylinderSection::TwoEllipses {
                 e1,

@@ -544,12 +544,12 @@ fn cap_transverse_picks_the_circle_the_ellipse_or_escalates() {
     let n = Vec3::new(phi.sin(), 0.0, phi.cos());
     let oblique =
         cap_transverse(v, n, tau, R, arm(1.0), band).expect("an oblique cap is the ellipse");
-    let EndSection::Ellipse(Curve3::Ellipse(conic_k)) = oblique else {
+    let EndSection::Ellipse(section) = oblique else {
         panic!("a definite departure picks the ellipse, got {oblique:?}");
     };
-    let carrier_frame = conic_k.frame();
-    let (u_major, normal) = (carrier_frame.u_ref(), carrier_frame.axis());
-    let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
+    let (u_major, normal) = (section.major_dir(), section.normal());
+    let (semi_u, semi_v) = section.semi_sizes();
+    let (semi_u, semi_v) = (semi_u.get(), semi_v.get());
     assert_eq!(semi_v, R, "the minor semi-axis is the radius");
     assert!((semi_u - R / phi.cos()).abs() < 1e-15, "major = r / cos φ");
     assert!(
@@ -573,11 +573,12 @@ fn cap_transverse_picks_the_circle_the_ellipse_or_escalates() {
     let n = Vec3::new(t, 0.0, 1.0);
     let sliver = cap_transverse(v, n, tau, R, arm(1e3), band)
         .expect("levered up, the departure is definite: the ellipse");
-    let EndSection::Ellipse(Curve3::Ellipse(conic_k)) = sliver else {
+    let EndSection::Ellipse(section) = sliver else {
         panic!("the sliver band picks the ellipse, got {sliver:?}");
     };
-    let u_major = conic_k.frame().u_ref();
-    let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
+    let u_major = section.major_dir();
+    let (semi_u, semi_v) = section.semi_sizes();
+    let (semi_u, semi_v) = (semi_u.get(), semi_v.get());
     assert!(
         semi_u - semi_v < band.zero(),
         "the axes {semi_u}, {semi_v} are within the zero band"
@@ -815,5 +816,101 @@ fn a_curved_end_face_refuses_typed_before_metering() {
             .and_then(|x| body.get_point(x.point))
             .unwrap();
         assert!(p.y > 0.5, "the refusing end is the curved one, at {p:?}");
+    }
+}
+
+/// **An end face that almost holds the crease, whose ellipse's centre
+/// runs off**: a roof of slope `m` whose ridge is filleted at `r` and
+/// stops at a cut `c` off the ridge's own direction, which takes the
+/// roof's top off past it. The band ends in the cut's section of it, an
+/// ellipse of semi-axes `r/c` and `r`, whose arc lies where the cut has
+/// sunk to the trimlines, `r·m²/c` past the ridge's end, and whose
+/// centre stands `r/c` off, past the kernel's reach. The band's end arc
+/// is held at a foot, so it stands on both its faces at the body's own
+/// rounding; held at its centre it is refused as past what the kernel
+/// resolves.
+#[test]
+fn an_end_face_almost_along_the_crease_cuts_the_band_off_on_its_arc() {
+    let (length, deep, wide) = (300.0_f64, 5.0, 10.0);
+    let mut carved = 0;
+    for (m, r, c) in [
+        (0.05_f64, 1.0_f64, 2.5e-5_f64),
+        (0.02, 2.0, 8e-6),
+        (0.01, 5.0, 5e-6),
+        (0.01, 10.0, 7e-6),
+    ] {
+        let what = format!("slope {m}, r {r}, cut at {c:e}");
+        // Three face normals this near dependent are refused in the band.
+        if 2.0 * m * c * r <= 20.0 * tol().eps() {
+            continue;
+        }
+        let roof = sweep::test_support::prism_at(
+            [
+                (-wide, -deep),
+                (wide, -deep),
+                (wide, -m * wide),
+                (0.0, 0.0),
+                (-wide, -m * wide),
+            ]
+            .map(|(x, y)| (geom_core::Point2::new(x, y), 0.0))
+            .to_vec(),
+            -length,
+            2.0 * length,
+            tol(),
+        );
+        let roof = sweep::test_support::finished("the roof", roof, tol());
+        let n = Vec3::new(0.0, 1.0, c).normalize();
+        let plane = topo::test_support::split_plane(Point3::new(0.0, 0.0, 0.0), n, tol());
+        let SplitPart::Body(cut) = split(&roof, &plane, tol())
+            .unwrap_or_else(|e| panic!("{what}: the cut splits the roof, got {e:?}"))
+            .below
+        else {
+            panic!("{what}: the roof under the cut carries material");
+        };
+        // The ridge, on the axis up to the origin.
+        let at = |v| cut.get_point(cut.get_vertex(v).unwrap().point).unwrap();
+        let ridge = cut
+            .edges()
+            .map(|(k, _)| k)
+            .find(|&k| {
+                let (a, b) = cut.edge_vertices(k).unwrap();
+                [at(a), at(b)]
+                    .iter()
+                    .all(|p| p.x.abs() < 1e-6 && p.y.abs() < 1e-6)
+            })
+            .unwrap_or_else(|| panic!("{what}: the ridge survives the cut"));
+        let out = fillet_edges(
+            &sweep::test_support::at_rest(&cut, tol()),
+            &[ridge],
+            r,
+            tol(),
+        )
+        .unwrap_or_else(|e| {
+            panic!(
+                "{what}: the cut ends the band, got {}",
+                e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
+        validate_geometric(&out.body, tol())
+            .unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
+        let (arcs, stray) = crate::band_planar_cut_off::arc_residual(&out);
+        assert!(
+            arcs == 2 && stray < 1e-12,
+            "{what}: {arcs} end arcs, one straying {stray:e} from a face it joins"
+        );
+        let far = out.naming.arcs.iter().any(|(arc, _, _)| {
+            let curve = out.body.get_edge(*arc).unwrap().curve;
+            let carrier = out.body.get_curve_geom(curve).unwrap().certified();
+            matches!(carrier.expect("a certified end curve").carrier(),
+                Curve3::Ellipse(e) if (e.semi_u() * c / r - 1.0).abs() < 1e-6)
+        });
+        assert!(far, "{what}: the cut's arc is the long ellipse's");
+        carved += 1;
+    }
+    if carved == 0 {
+        test_utils::vacuity::stood_down(
+            "an_end_face_almost_along_the_crease_cuts_the_band_off_on_its_arc",
+            "every cut's three normals read dependent at this tolerance",
+        );
     }
 }

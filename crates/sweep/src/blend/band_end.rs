@@ -9,7 +9,7 @@
 //! decisions that mint these are [`super::battery`]'s; nothing here
 //! decides.
 
-use geom::Curve3;
+use geom_brep::TiltedSection;
 use geom_core::{Point3, Real, Vec3};
 use topo::{EdgeKey, FaceKey, VertexKey};
 
@@ -34,13 +34,13 @@ pub enum EndSection<T: Real> {
     /// only where the cap's departure from perpendicular, held here, is
     /// Zero.
     Circle(geom_core::MarginDiag),
-    /// The end face is oblique: the section is this ellipse, as
-    /// [`geom::Curve3::ellipse`] admitted it — about the origin, its
-    /// axis the end face's unit normal, its minor semi-axis the band's
-    /// radius across the tilt and its major the radius over the
-    /// cosine of the tilt, along the tilt's trace. The plan carries it
-    /// to the spine's crossing.
-    Ellipse(Curve3<T>),
+    /// The end face is oblique: the section is this ellipse, its axis the
+    /// end face's unit normal, its minor semi-axis the band's radius
+    /// across the tilt and its major the radius over the cosine of the
+    /// tilt, along the tilt's trace. Its centre runs off as the end face
+    /// nears the spine, so it is not placed here: the plan holds it at a
+    /// foot, a point of its arc.
+    Ellipse(TiltedSection<T>),
 }
 
 /// **The ends predicate 6 cut off**, each the end at one vertex of one

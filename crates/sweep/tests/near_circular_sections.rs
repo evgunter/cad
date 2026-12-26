@@ -186,7 +186,10 @@ fn assert_on_within(
     let rounding = 8.0 * f64::EPSILON * scale;
     let (mut worst_plane, mut worst, mut read) = (0.0_f64, 0.0_f64, 0);
     // The whole period, or where the reach is finite, stations spread
-    // evenly along the larger semi-axis's span within it, both sides.
+    // evenly along the larger semi-axis's span within it, both sides,
+    // each an eccentric anomaly, the parameter from the anchor's.
+    let (s0, c0) = geom::Conic::principal_anomaly(&conic_k, 0.0);
+    let anchor = s0.atan2(c0);
     let ts: Vec<f64> = if reach.is_finite() {
         let (major, along_u) = (semi_u.max(semi_v), semi_u >= semi_v);
         (0..=4096)
@@ -198,6 +201,7 @@ fn assert_on_within(
                     [x.asin(), PI - x.asin()]
                 }
             })
+            .map(|t| t - anchor)
             .collect()
     } else {
         (0..1 << 14)
@@ -872,6 +876,65 @@ fn bisector_rows(frame: &str, map: &Affine3<f64>, r: f64) {
         matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some(geom_brep::CcDecision::Parallel.erased())),
         "{frame}, r {r:e} in the pose's band: got {got:?}"
     );
+}
+
+/// **Two equal walls almost parallel, read far from where their axes
+/// cross**: the long bisector ellipse's in-reach part stands on both walls
+/// at its own coordinates' rounding, however far off its centre is. The
+/// axes stand a radius apart at the origin and close at `φ`, so they
+/// cross `r/φ` away and the semi-axis is `2r/φ`. The axes' plane is a
+/// coordinate plane, so they meet exactly and the ellipses are the
+/// stored walls' own section. An ellipse held at that crossing misses by
+/// `u·r/φ`: `1e-10` at `φ = 1e-6`.
+#[test]
+fn a_long_bisector_ellipse_stands_on_its_walls_where_it_is_read() {
+    let wall_at = |o: Point3<f64>, a: Vec3<f64>, r: f64| Surface::Cylinder {
+        frame: geom::Frame::new(o, a, Vec3::unit_y()),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+    };
+    let mut held = 0;
+    for r in [0.3_f64, 1.0] {
+        for phi in [1e-2_f64, 1e-4, 1e-5, 1e-6, 1e-7] {
+            for (sense, off) in [(1.0, 0.0), (1.0, 3.0), (-1.0, 0.0)] {
+                let what = format!("r {r:e}, φ {phi:e}, sense {sense}, {off} along");
+                let a = wall_at(Point3::origin(), Vec3::unit_z(), r);
+                let toward = Vec3::new(phi.sin(), 0.0, phi.cos()) * sense;
+                let b = wall_at(Point3::new(r, 0.0, 0.0), toward, r);
+                let reach = Reach::fixture(Point3::new(0.0, 0.0, off), 4.0);
+                let got = cylinder_cylinder_section(&a, &b, &reach.ball(), band());
+                let (e1, e2) = match &got {
+                    Ok(EqualCylinderSection::TwoEllipses { e1, e2, .. }) => (e1, e2),
+                    // At a coarse tolerance the axes read parallel.
+                    _ if 8.0 * phi < 2.0 * band().escalate() => continue,
+                    _ => panic!("{what}: the bisector ellipses, got {got:?}"),
+                };
+                // Along the axes' sum the long one's normal is their difference.
+                let long = if sense > 0.0 { e1 } else { e2 };
+                let y = (3.0_f64.sqrt() / 2.0) * r;
+                for (z, side) in [-2.0, -0.5, 0.0, 1.0, 2.5]
+                    .into_iter()
+                    .flat_map(|z| [(z, 1.0), (z, -1.0)])
+                {
+                    let near = Point3::new(0.5 * r, side * y, off + z);
+                    let t = long.conic().expect("an ellipse").azimuth(near).near(0.0);
+                    let p = long.eval(t);
+                    assert!(
+                        (p - near).norm() < 0.1,
+                        "{what}: {p:?} is the ellipse's point by {near:?}"
+                    );
+                    for s in [&a, &b] {
+                        let miss = off_surface(p, s);
+                        assert!(
+                            miss <= 1e-14,
+                            "{what}: the ellipse misses a wall by {miss:e} at {p:?}"
+                        );
+                    }
+                }
+                held += 1;
+            }
+        }
+    }
+    assert!(held >= 12, "{held} poses held their ellipses");
 }
 
 /// `r / sin(φ/2)` for the stored axes `a` and `b`, `φ` their angle,

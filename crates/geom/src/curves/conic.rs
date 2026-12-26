@@ -56,8 +56,12 @@
 //!
 //! An ellipse is minted on its arc at a point of the arc it serves:
 //! `plane_cone_section` at its vertex nearer the apex, `θ₀ = 0`;
-//! `plane_cylinder_section` where its arc meets the consumed region,
-//! wherever on the turn that lies. A point near the anchor holds to the
+//! `plane_cylinder_section`, and two equal cylinders' bisector pair,
+//! where its arc meets the consumed region, wherever on the turn that
+//! lies; a blend's oblique end face at a foot of the band. A plane's
+//! section has a centre that runs off as the plane nears the axis, so
+//! production mints none at its centre (`clippy.toml`, on
+//! [`Ellipse::new`]). A point near the anchor holds to the
 //! rounding of its own coordinates however long the semi-axes, and the
 //! parameter there to the arc's scale, because it is zero at the anchor:
 //! a section whose centre lies a megametre off the arc it serves is

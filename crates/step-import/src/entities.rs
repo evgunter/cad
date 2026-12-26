@@ -1166,7 +1166,12 @@ impl<'a> Resolver<'a> {
                 );
                 // Each semi-axis read apart from zero at the file's band
                 // above (`positive_length`), on the placement's own frame.
-                Ok(Curve3::Ellipse(geom::Ellipse::new(frame, semi_u, semi_v)))
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the file states the ellipse by its placement's centre, which is its datum"
+                )]
+                let ellipse = geom::Ellipse::new(frame, semi_u, semi_v);
+                Ok(Curve3::Ellipse(ellipse))
             }
             "QUASI_UNIFORM_CURVE" => {
                 let expected = "QUASI_UNIFORM_CURVE(name, degree, (points), form, \

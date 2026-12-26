@@ -64,9 +64,9 @@
 //! - The mint's own refusals are the sizes no predicate decides: a
 //!   trim circle's radius ([`BlendError::ComputedSize`]).
 
+use geom::Curve3;
 use geom::Surface;
 use geom::cover::{Core, Cover};
-use geom::{Curve3, EllipseInvalid};
 use geom_brep::{Convexity, ExtentBall, SurfaceSide};
 use geom_core::UnitVec3;
 use geom_core::interval::{certified_hi, certified_lo};
@@ -3244,8 +3244,8 @@ pub(crate) fn turn_reading<T: Decide, B: Banded<T>>(
 /// the arm's own cylinder axis.
 ///
 /// This departure is the one decision of circle against ellipse: a
-/// definite one builds the exact ellipse through
-/// [`geom::Curve3::ellipse`], however near-circular (its semi-axes
+/// definite one builds the exact ellipse
+/// ([`geom_brep::TiltedSection`]), however near-circular (its semi-axes
 /// differ by `radius·(sec θ − 1)`, second order in the tilt).
 ///
 /// An end face that nearly contains the spine — a tilt near a right
@@ -3265,7 +3265,7 @@ pub(crate) fn turn_reading<T: Decide, B: Banded<T>>(
 ///
 /// [`BlendError::Escalated`] on an in-band departure
 /// ([`BlendDecision::CapTransverse`]); [`BlendError::SurgeryInvariant`]
-/// where a semi-axis is no size or the ellipse has no frame. The minor
+/// where a semi-axis is no size. The minor
 /// semi-axis is the radius `BlendDecision::RadiusHeadroom` decided definitely
 /// positive (its margin `(1 − r·κ)·r` is), and the major that radius
 /// over the cosine `BlendDecision::CornerIndependence` keeps off zero.
@@ -3287,7 +3287,6 @@ pub fn cap_transverse<T: Decide + Bounds>(
         // The margin is a norm: Negative is unreachable, and both
         // definite verdicts are the departure.
         Sign::Positive | Sign::Negative => {
-            let u_major = geom_brep::tilted_section_major(n, tilt);
             let surgery = |detail| BlendError::SurgeryInvariant {
                 at: EntityId::Vertex(vertex),
                 detail,
@@ -3298,19 +3297,12 @@ pub fn cap_transverse<T: Decide + Bounds>(
                      radius the headroom decided positive",
                 )
             })?;
-            let major = geom_core::Size::new(radius / n.dot(tau).abs()).map_err(|_| {
-                surgery(
-                    "an oblique end face's major semi-axis is no size, though it is the \
-                     radius over a cosine the corner independence keeps off zero",
-                )
-            })?;
-            let origin = Point3::new(T::zero(), T::zero(), T::zero());
-            Curve3::ellipse(origin, n, major, minor, u_major)
+            geom_brep::TiltedSection::new(n, tau, minor)
                 .map(EndSection::Ellipse)
-                .map_err(|_: EllipseInvalid| {
+                .map_err(|_| {
                     surgery(
-                        "an oblique end face's ellipse has no frame, though its normal and \
-                         its major direction are unit and square",
+                        "an oblique end face's major semi-axis is no size, though it is the \
+                         radius over a cosine the corner independence keeps off zero",
                     )
                 })
         }

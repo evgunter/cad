@@ -196,17 +196,16 @@ impl<T: Decide + Bounds> EndCut<T> {
         for (rim, foot) in [(rim_a, foot_a), (rim_b, foot_b)] {
             foot_param(body, rim, vertex, foot)?;
         }
-        // A round section is placed about the spine's crossing, and run
-        // forward from `face_a`'s foot: the arc between the feet is under
-        // half a turn, so its sense is the turn from one foot to the other.
-        let round = |placed: Option<Curve3<T>>, center: Point3<T>| {
+        // A round section is seamed at `face_a`'s foot and run forward
+        // from it: the arc between the feet is under half a turn, so its
+        // sense is the side of the foot's semi-diameter that `face_b`'s
+        // foot stands on.
+        let round = |placed: Curve3<T>| -> Result<EndCurve<T>, BlendError> {
             let unbuilt = || unbuilt_geometry(EntityId::Vertex(vertex), "a cut-off's section");
-            let placed = placed.ok_or_else(unbuilt)?;
-            let turn = (foot_a - center).cross(foot_b - center);
-            let backward = match placed.conic() {
-                Some(conic) => turn.dot(conic.axis()).ends().ok_or_else(unbuilt)?.hi() < 0.0,
-                None => return Err(unbuilt()),
-            };
+            let conic = placed.conic().ok_or_else(unbuilt)?;
+            let (to_a, _) = conic.semi_diameters();
+            let turn = to_a.cross(foot_b - foot_a).dot(conic.axis());
+            let backward = turn.ends().ok_or_else(unbuilt)?.hi() < 0.0;
             Ok(EndCurve::Round(if backward {
                 placed.reversed()
             } else {
@@ -231,12 +230,20 @@ impl<T: Decide + Bounds> EndCut<T> {
                     "the band's seam reference points at face_a's foot"
                 );
                 let circle = Curve3::Circle(geom::Circle::new(frame, spine.radius));
-                round(Some(resting_on(&circle, square)), center)?
+                round(resting_on(&circle, square))?
             }
             (EndSection::Ellipse(ellipse), Some(spine)) => {
-                let center = carry(spine.point);
-                let origin = Point3::new(T::zero(), T::zero(), T::zero());
-                round(ellipse.translated(center - origin), center)?
+                // Held at `face_a`'s foot, which stands off the spine along
+                // `toward_a`; its centre, the spine's crossing, runs off
+                // as the end face nears the spine.
+                let held = ellipse.through(foot_a, spine.toward_a).map_err(|_| {
+                    BlendError::SurgeryInvariant {
+                        at: EntityId::Vertex(vertex),
+                        detail: "an oblique end face's ellipse has no frame, though its normal \
+                                 and its major direction are unit and square",
+                    }
+                })?;
+                round(held)?
             }
             (_, None) => {
                 return Err(unbuilt_geometry(
