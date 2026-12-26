@@ -148,6 +148,10 @@ pub enum PcurveMintError {
     ///   [`crate::Body::kev_describing`](crate::construction::Construct::kev_describing) that lists it), or the band kill
     ///   of the edge ([`crate::Body::plan_released_rows`]) — mints it
     ///   whole, except on a spline chart;
+    /// - [`crate::Body::set_edge_curve`](crate::construction::Construct::set_edge_curve) and
+    ///   [`crate::Body::kev_describing`](crate::construction::Construct::kev_describing)'s listed members, whose
+    ///   own rows go where the site mint writes nothing
+    ///   (`pcurves/staleness_posture.rs`, `Completes`);
     /// - a caller's own [`crate::Body::detach_pcurve`](crate::construction::Construct::detach_pcurve);
     ///
     /// and a face that arrives half-minted any of these ways, but for a
