@@ -28,8 +28,8 @@ use crate::py::typed_err;
 use crate::tags::{coord_tag, maintenance_tag, mate_fault_tag, no_chart_why_tag};
 use std::sync::Arc;
 
-use pncad::document as d;
 use super::run_tol;
+use pncad::document as d;
 
 use super::doc::NodeId;
 use super::place::Frame;
@@ -1219,7 +1219,7 @@ pub(crate) fn solve_document(
     doc: &super::doc::Doc,
     resolver: Option<&super::store::Workspace>,
     member_budget: Option<u64>,
-) -> SolvedPoses {
+) -> PyResult<SolvedPoses> {
     let tol = run_tol()?;
     let defaults = d::EvalOptions::default();
     let opts = d::EvalOptions {
@@ -1232,12 +1232,12 @@ pub(crate) fn solve_document(
         Ok(evaluation) => (evaluation, None),
         Err(run) => (run.reads_settled().into_evaluation(), Some(run)),
     };
-    SolvedPoses {
+    Ok(SolvedPoses {
         poses: d::SolvedPoses::of(&doc.inner, &evaluation),
         doc: Arc::new(doc.inner.clone()),
         evaluation: Arc::new(evaluation),
         stopped,
-    }
+    })
 }
 
 /// The **relative-freedom partition**: the recipe's components over its

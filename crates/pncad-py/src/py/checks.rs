@@ -45,11 +45,11 @@ use std::sync::Arc;
 use pyo3::prelude::*;
 use pyo3::types::PyString;
 
+use super::run_tol;
 use crate::errors::ErrorClass;
 use crate::py::typed_err;
 use crate::tags::{check_evidence_tag, checks_error_tag};
 use pncad::document as d;
-use super::run_tol;
 
 use super::assembly::{AtRestEvidence, CarriedInterference, InterferenceFinding};
 use super::doc::{Doc, NodeId, Var};

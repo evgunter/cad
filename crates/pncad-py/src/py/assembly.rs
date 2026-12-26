@@ -19,11 +19,11 @@ use std::sync::Arc;
 use pyo3::prelude::*;
 use pyo3::types::PyString;
 
+use super::run_tol;
 use crate::errors::ErrorClass;
 use crate::py::typed_err;
 use crate::tags::{product_error_tag, unlocalized_tag};
 use pncad::document as d;
-use super::run_tol;
 
 use super::doc::{Doc, NodeId, Var, name_text};
 use super::value::{Body, Evaluation, ReachedCap};

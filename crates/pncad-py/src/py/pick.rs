@@ -51,8 +51,8 @@ use std::sync::{Arc, OnceLock};
 use pyo3::prelude::*;
 use pyo3::types::{PyAny, PyList, PyString};
 
-use crate::errors::ErrorClass;
 use super::run_tol;
+use crate::errors::ErrorClass;
 use crate::py::doc::{NodeId, name_text};
 use crate::py::mesh::Mesh;
 use crate::py::quantity::Length;

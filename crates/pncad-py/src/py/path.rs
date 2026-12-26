@@ -43,11 +43,11 @@ use pncad::profile::path::{HasAng, HasPos, NoAng, NoPos, Plain, WithIncoming};
 
 use super::expr::SlotArg;
 use super::quantity::{Angle, Length};
+use super::run_tol;
 use super::step::{AuthoredStep, last_step};
 use super::typed_err;
 use crate::errors::ErrorClass;
 use crate::tags::{corner_reason_tag, path_error_tag, recorded_program_error_tag};
-use super::run_tol;
 
 /// The lattice's runtime value, at one state.
 type Path<P, A> = pf::PartialPath<f64, P, A>;

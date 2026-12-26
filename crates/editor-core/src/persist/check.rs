@@ -27,7 +27,6 @@
 //! nature; serializer failure is save-only; ε reconciliation is
 //! process state, not a document property.
 
-use geom_core::tolerance::EpsFloor;
 use crate::Said;
 use crate::appearance::AppearanceRecord;
 use crate::distribution::DistributionFault;
@@ -44,6 +43,7 @@ use crate::sentence;
 use crate::spoken::SpokenVar;
 use crate::spoken::{SpokenName, SpokenNode};
 use crate::var::{VarId, VarKind, VarRef};
+use geom_core::tolerance::EpsFloor;
 
 /// Where a non-finite float sits (the D2 refusal's typed site).
 #[derive(Debug, Clone, PartialEq)]

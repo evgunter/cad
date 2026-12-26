@@ -695,9 +695,7 @@ fn read_var(
 /// [`admissible`] at that K) are read, and the first refused is the
 /// error. The pair is [`admissible`]: [`DEFAULT_EPS`] has the headroom at
 /// every admissible K.
-fn resolve_from_env(
-    lookup: impl Fn(&str) -> Option<String>,
-) -> Result<Global, ToleranceEnvError> {
+fn resolve_from_env(lookup: impl Fn(&str) -> Option<String>) -> Result<Global, ToleranceEnvError> {
     let k = read_var(&lookup, ENV_K, refuse_env_k)?.unwrap_or(DEFAULT_K);
     let (eps, eps_source) = match read_var(&lookup, ENV_EPS, |v| refuse_env_eps(v, k))? {
         Some(eps) => (eps, EpsilonSource::Env),
@@ -714,10 +712,7 @@ fn resolve_from_env(
 /// where that is unset. A K that refuses an ε the default K admits is
 /// itself the refusal ([`ToleranceEnvErrorKind::NoHeadroom`]); an ε that
 /// neither admits is the ε's.
-fn env_k_for(
-    lookup: &impl Fn(&str) -> Option<String>,
-    eps: f64,
-) -> Result<f64, ToleranceEnvError> {
+fn env_k_for(lookup: &impl Fn(&str) -> Option<String>, eps: f64) -> Result<f64, ToleranceEnvError> {
     let k = read_var(lookup, ENV_K, |k| {
         refuse_env_k(k).or_else(|| {
             (admissible(eps, DEFAULT_K) && !admissible(eps, k))
@@ -1358,7 +1353,10 @@ mod tests {
         let eps = test_utils::least_eps();
         let e = env_k_for(&env, eps).expect_err("no headroom at K = 2.5");
         assert_eq!((e.var, e.raw.as_str()), (ENV_K, "2.5"));
-        assert_eq!(e.kind, ToleranceEnvErrorKind::NoHeadroom { value: 2.5, eps });
+        assert_eq!(
+            e.kind,
+            ToleranceEnvErrorKind::NoHeadroom { value: 2.5, eps }
+        );
         let said = e.to_string();
         assert!(
             said.contains(ENV_K) && said.contains(&format!("{:.2e} m at K = 2.5", eps_min(2.5))),
@@ -1570,7 +1568,7 @@ mod tests {
             let line = ToleranceReport {
                 tolerance: Tolerance::with_eps(DEFAULT_EPS),
                 eps_source: source,
-                }
+            }
             .to_string();
             assert!(line.contains(needle), "{source:?}: {line}");
         }

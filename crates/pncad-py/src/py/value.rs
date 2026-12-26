@@ -25,6 +25,7 @@ use std::sync::Arc;
 use pyo3::prelude::*;
 use pyo3::types::PyString;
 
+use super::run_tol;
 use crate::errors::{ErrorClass, EvalReason, ValidationRefusal, measurement_dimension_tag};
 use crate::py::quantity::Length;
 use crate::py::{
@@ -39,7 +40,6 @@ use crate::tags::{
 use crate::validation;
 use pncad::analysis as a;
 use pncad::document as d;
-use super::run_tol;
 use pncad::topo;
 
 /// The refusing ARM's word, as the exception carries it: the kernel

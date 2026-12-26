@@ -26,12 +26,12 @@ use std::sync::Arc;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyString};
 
+use super::run_tol;
 use crate::errors::ErrorClass;
 use crate::py::doc::persist_err;
 use crate::py::typed_err;
 use crate::tags::workspace_error_tag;
 use pncad::document as d;
-use super::run_tol;
 use pncad::workspace as ws;
 
 /// Parse the canonical 32-hex-digit identity spelling.
@@ -737,7 +737,8 @@ impl Workspace {
         let err = |e: ws::WorkspaceError| workspace_err(py, &e);
         let area = ws::HistoryArea::over(Arc::clone(self.inner.store())).map_err(err)?;
         let has_head = self.inner.documents().contains_key(&id);
-        let head = has_head.then(|| self.inner.head(id, run_tol()?));
+        let tol = run_tol()?;
+        let head = has_head.then(|| self.inner.head(id, tol));
         let (attached, head_refused) = match head {
             Some(Ok((_, pin))) => (area.attach(id, pin).map_err(err)?, None),
             refused => {

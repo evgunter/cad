@@ -46,13 +46,13 @@ use std::collections::BTreeSet;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString};
 
+use super::run_tol;
 use crate::errors::ErrorClass;
 use crate::py::typed_err;
 use crate::tags::{
     flatten_error_tag, inline_error_tag, interface_crossing_tag, split_error_tag, update_error_tag,
 };
 use pncad::document as d;
-use super::run_tol;
 
 use super::doc::{Doc, DocEdit, NodeId, name_text};
 use super::step::{SectionId, StepId, StrutId};

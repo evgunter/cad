@@ -8,7 +8,6 @@
 
 use std::collections::BTreeSet;
 
-use geom_core::tolerance::{ENV_K, EpsFloor};
 use crate::appearance::{Attr, AttrKind};
 use crate::distribution::{Distribution, DistributionFault};
 use crate::doc::Reader;
@@ -31,6 +30,7 @@ use crate::spoken::{Said, SaidNode, Say, Sentence, Speaker, SpokenName, SpokenNo
 use crate::var::{FreshEntry, Var, VarDecl, VarDef, VarId, VarKind, VarRef, WrittenDef};
 use crate::witness::{BranchCertification, WitnessDatum};
 use geom_core::Tol;
+use geom_core::tolerance::{ENV_K, EpsFloor};
 
 /// **What [`DocEdit::SetParam`] writes into a slot**: a formula at a
 /// scalar slot, a read at an operand ([`SlotId::kind`] says which a

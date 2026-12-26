@@ -56,8 +56,8 @@ use pyo3::IntoPyObjectExt;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyString};
 
-use crate::errors::{ErrorClass, StlRefusal};
 use super::run_tol;
+use crate::errors::{ErrorClass, StlRefusal};
 use crate::py::quantity::Length;
 use crate::py::typed_err;
 use crate::tags::tessellate_error_tag;

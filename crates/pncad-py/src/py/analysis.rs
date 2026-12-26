@@ -100,6 +100,7 @@
 use pyo3::prelude::*;
 use pyo3::types::PyString;
 
+use super::run_tol;
 use crate::errors::{ErrorClass, QuantityOpMismatch, dimension_tag};
 use crate::py::typed_err;
 use crate::tags::{
@@ -108,7 +109,6 @@ use crate::tags::{
 };
 use pncad::analysis as a;
 use pncad::document as d;
-use super::run_tol;
 
 /// One offset argument, as it crossed: the canonical `f64` and the
 /// dimension the caller wrote it in.

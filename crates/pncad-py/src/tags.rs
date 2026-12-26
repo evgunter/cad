@@ -134,7 +134,6 @@ use pncad::profile::{
     ReplayErrorKind, StructureRefusalKind,
 };
 use pncad::quantity::FmtQuantityError;
-use pncad::tolerance::{ToleranceEnvError, ToleranceEnvErrorKind};
 use pncad::select::{
     CrossingSensesShape, DisagreeShape, HitTestError, InterrogateError, JoinShape, MeshPickError,
     NameLookupError, NamingError, NodePickError, ReadbackError, Resolution, ResolveError,
@@ -149,6 +148,7 @@ use pncad::sweep::{
     ExtrudeError, LoftError, MatchError, PathSweepError, ProfileRefusal, RevolveError,
     SegmentError, SkinError, TubeError,
 };
+use pncad::tolerance::{ToleranceEnvError, ToleranceEnvErrorKind};
 use pncad::topo::splitting::SplitError as SplitOpError;
 use pncad::topo::{
     BooleanErrorKind, CensusContact, CensusSubject, CrossingSideVerdict, DraftError, EntityId,

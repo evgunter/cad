@@ -8,10 +8,10 @@ use pyo3::prelude::*;
 use pyo3::types::PyString;
 
 use super::quantity::{Angle, Length};
+use super::run_tol;
 use crate::errors::ErrorClass;
 use crate::py::typed_err;
 use pncad::document as d;
-use super::run_tol;
 
 /// Raise `FrameError` carrying the refusal's stable tag and the arm's
 /// payload.

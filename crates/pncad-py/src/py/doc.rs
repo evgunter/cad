@@ -10,12 +10,13 @@
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString};
 
+use super::run_tol;
 use crate::errors::{BoundaryEdit, ErrorClass};
 use crate::py::typed_err;
 use crate::tags::{edit_error_tag, edit_inner_variant_tag, persist_error_tag, workspace_error_tag};
 use pncad::document as d;
 use pncad::geom_core::fold_signed_zero;
-use super::run_tol;
+use pncad::tolerance::Tol;
 
 /// A point given as three lengths, as `Doc.corner_frame` takes each of
 /// its corners.
@@ -1038,8 +1039,9 @@ impl Doc {
         &mut self,
         node: d::AuthoredNode,
         label: Option<d::Label>,
+        tol: Tol,
     ) -> Result<NodeId, d::EditError> {
-        self.minting(label, |action| action.insert(node))
+        self.minting(label, tol, |action| action.insert(node))
     }
 
     /// `insert_node` for an insert spelled as its [`d::DocEdit`] — the
@@ -1048,8 +1050,9 @@ impl Doc {
         &mut self,
         edit: d::DocEdit<d::ProfileProgram>,
         label: Option<d::Label>,
+        tol: Tol,
     ) -> Result<NodeId, d::EditError> {
-        self.minting(label, |action| {
+        self.minting(label, tol, |action| {
             let minted = action.apply(edit)?;
             Ok(minted.unwrap_or_else(|| unreachable!("an accepted insert mints a node")))
         })
@@ -1059,11 +1062,11 @@ impl Doc {
     fn minting(
         &mut self,
         label: Option<d::Label>,
+        tol: Tol,
         insert: impl FnOnce(
             &mut d::Recording<'_, d::ProfileProgram>,
         ) -> Result<d::RecipeNodeId, d::EditError>,
     ) -> Result<NodeId, d::EditError> {
-        let tol = run_tol()?;
         let mut action = d::Recording::start(&self.inner, tol);
         let id = insert(&mut action)?;
         if let Some(label) = label {
@@ -1404,7 +1407,7 @@ impl Doc {
     #[pyo3(signature = (*, label=None))]
     fn new_space(&mut self, py: Python<'_>, label: Option<&str>) -> PyResult<NodeId> {
         let label = label.map(|text| label_from_text(py, text)).transpose()?;
-        self.insert_node(d::Node::Space, label)
+        self.insert_node(d::Node::Space, label, run_tol()?)
             .map_err(|err| edit_err(py, &err))
     }
 
@@ -1443,8 +1446,7 @@ impl Doc {
             constraints: super::mate::bundle(constraints),
             fresh: Vec::new(),
         };
-        let applied =
-            d::apply(&self.inner, &edit, run_tol()?).map_err(|err| edit_err(py, &err))?;
+        let applied = d::apply(&self.inner, &edit, run_tol()?).map_err(|err| edit_err(py, &err))?;
         let record = self.accept(applied);
         Ok(record
             .minted_constraints
@@ -1573,7 +1575,7 @@ impl Doc {
             ..d::EvalOptions::default()
         };
         let mates = mates.into_iter().map(|m| m.0).collect();
-        self.minting(label, |action| {
+        self.minting(label, run_tol()?, |action| {
             action.place_mated(
                 source.read(),
                 target.read(),
@@ -1833,7 +1835,7 @@ impl Doc {
     #[pyo3(signature = (node, *, label=None))]
     fn insert(&mut self, py: Python<'_>, node: &Node, label: Option<&str>) -> PyResult<NodeId> {
         let label = label.map(|text| label_from_text(py, text)).transpose()?;
-        self.insert_node(node.inner.clone(), label)
+        self.insert_node(node.inner.clone(), label, run_tol()?)
             .map_err(|err| edit_err(py, &err))
     }
 
@@ -2182,8 +2184,12 @@ impl Doc {
         let constraints = constraints.map_or_else(|| d::stand().bundle(), super::mate::bundle);
         let (read, target) = (source.read(), target.read());
         Node::placed(py, read.clone(), target.clone(), constraints.clone())?;
-        self.insert_edit(d::DocEdit::place(read, target, constraints), label)
-            .map_err(|err| edit_err(py, &err))
+        self.insert_edit(
+            d::DocEdit::place(read, target, constraints),
+            label,
+            run_tol()?,
+        )
+        .map_err(|err| edit_err(py, &err))
     }
 
     /// **The assemble** (`⊔`): `members` side by side as the pieces of
@@ -2208,6 +2214,7 @@ impl Doc {
                 fresh: Vec::new(),
             },
             label,
+            run_tol()?,
         )
         .map_err(|err| edit_err(py, &err))
     }
