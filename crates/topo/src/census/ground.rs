@@ -256,7 +256,7 @@ pub(super) fn edge_direction<T: geom_brep::ScalarLanes>(
     let edge = body.edge(e).ok_or(TouchUnread::Corrupt)?;
     let curve = edge.certified().ok_or(unread)?;
     let carrier = curve.carrier();
-    if !matches!(carrier, geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_)) {
+    if !matches!(carrier, geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_)) || beside_a_spline(body, e)? {
         return Ok(None);
     }
     let sides = beside(body, e)?;
