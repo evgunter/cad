@@ -2321,6 +2321,8 @@ mod review_c;
 #[cfg(test)]
 mod review_probe;
 #[cfg(test)]
+mod review_strayed_c_rows;
+#[cfg(test)]
 mod arc_held_rows;
 #[cfg(test)]
 mod either_way_rows;
