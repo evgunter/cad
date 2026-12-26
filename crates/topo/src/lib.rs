@@ -213,6 +213,7 @@ mod over_base_review_rows;
 pub use over_base::OverBase;
 pub mod cover;
 mod draft;
+pub(crate) mod edges_apart;
 pub mod entity;
 pub mod euler;
 pub mod euler_kill;

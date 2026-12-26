@@ -7672,10 +7672,18 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                     cause: topo::MovedEdgeCause::OffItsReading,
                 },
             ),
-            ("MovedEdgesMeet", R::MovedEdgesMeet { edge, other: edge }),
+            (
+                "MovedEdgesMeet",
+                R::MovedEdgesMeet {
+                    face,
+                    edge,
+                    other: edge,
+                },
+            ),
             (
                 "MovedEdgesUnread",
                 R::MovedEdgesUnread {
+                    face,
                     edge,
                     other: edge,
                     why: geom_brep::curve_pair::MeetUnread::of(

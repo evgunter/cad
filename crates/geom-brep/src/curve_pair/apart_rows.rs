@@ -187,7 +187,7 @@ fn a_spiric_is_not_read() {
     let said = read((&oval, (0.0, 1.0)), (&at, run));
     assert_eq!(said, Err(NotApart::Unread));
     let (oval, at) = (Span::new(&oval, (0.0, 1.0)), Span::new(&at, run));
-    let door = |a, b| crate::curve_pair::apart_past_ends(a, b, &[], up(), band());
+    let door = |a, b| crate::curve_pair::apart_past_ends(a, b, &[], Some(up()), band());
     assert!(door(&oval, &at) && door(&at, &oval), "the walk's");
 }
 
@@ -643,7 +643,7 @@ fn the_door_reads_two_spans_side_by_side_by_their_nets() {
         &a,
         &b,
         &[],
-        up(),
+        Some(up()),
         band()
     ));
 }

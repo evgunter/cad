@@ -14,9 +14,9 @@
 //! through the pcurve mint's own names (`pcurve_`), which every verb
 //! that mints records and so mark no crossing.
 //!
-//! Did NOT absorb: `verbs_shell`'s `VALIDATOR_SHARED`, the decisions
-//! the validator's containment walk shares with the pipeline, which one
-//! suite subtracts and so keeps.
+//! Did NOT absorb: `verbs_shell`'s `SHARED_READS`, the decisions
+//! the validator's containment walk and the offset door share with the
+//! pipeline, which one suite subtracts and so keeps.
 
 /// The families the Boolean and its containment walk decide whole.
 const FAMILIES: &[fn(geom_core::Predicate) -> bool] = &[

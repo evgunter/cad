@@ -40,17 +40,46 @@ face by that line and takes the common edge out of the overlap. The
 wall's boundary crosses itself on that very line, so its cut there is not
 what the face covers, and the crossing is written off with the joint.
 
-**A caller has a check today.** `validate_geometric` accepts every one of
-these bodies and `validate_pseudomanifold` refuses every one. So the
-census is a second place that a fix could take its reading from.
+## What was found on main, 2026-12-24
 
-**What is missing** is the reading that a moved face's boundary is simple.
-`topo::draft_faces` had the same fault and asks it first:
-`crate::validate::loop_own_contact` reads one loop against itself, and
-`draft.rs` (`loops_stand_apart`) drives it over every changed face. With
-that asked, the pair reading is exact. A shell also has cavity faces that
-are no plane, whose boundaries `loop_own_contact` reads only where the
-edges are lines and circles.
+**No wrong body was served any more, and the refusal did not help.** Since
+the row was measured, tier 3 reads a planar face's loops against
+themselves (`crates/topo/src/loop_crossing.rs`), so the shell's closing
+gate threw the assembled body away: "the assembled thin solid is not a
+finished body ... a face's boundary crosses itself", four times over. The
+thicker walls refused with "edge 14v3's description does not certify: this
+edge's parameter interval runs backwards". Neither tells a person what to
+change.
 
-Done when the poses above refuse, and a random row shells flat-faced
-parts against an oracle that is not the shell's own.
+**The reading is now asked where the cavity is made**, of every face the
+offset moved, by one function for all three offset doors and
+`topo::draft_faces` (`crates/topo/src/edges_apart.rs`). Until then only the
+general door asked it (`ReplaceFaceError::MovedEdgesMeet`), and the door
+for flat solids and the door for solids about one axis let it through. Each
+moved edge is read against every other edge of its two faces, in one loop
+or two, on any carrier. So:
+
+| face | what it gets |
+|---|---|
+| a plane, whatever its edges | the reading |
+| a cylinder, cone, sphere, torus or fitted face | the reading, the same one |
+| two edges the reader gives no answer for | a refusal: `MovedEdgesUnread`, or `Escalated` in the band |
+
+| `t` at a lean of 1° | main | now |
+|---|---|---|
+| 0.03 and less | `Ok`, sound | the same |
+| 0.04 to 0.075 | `NotValid`, with no recourse | `MovedEdgesMeet`: use a thinner wall |
+| 0.08 and more | a raw certificate reading | `MovedCornersPass`: use a thinner wall |
+
+At 0.8° the crossing range is 0.06 to 0.08, and at 1.1° it is 0.03 to 0.07.
+With the foot or the top opened, each pose reads as it does closed.
+
+**The walk under the reading had to end.** At ε = 1e-6 a quarter-turned
+vessel with a torus wall came back `MovedEdgesUnread` from the door for
+solids about one axis, because the walk of two curves cut one piece down
+to no length until its budget was spent. PR 10798 mended that walk.
+
+**What the reading does not see** is a hole carried whole past its face's
+outline, which meets no edge of it. Tier 3 refuses that body (its check 9).
+
+The random row is `crates/sweep/tests/shell_flat_parts.rs`.
