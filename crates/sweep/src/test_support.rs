@@ -1879,6 +1879,10 @@ pub use rims::{
 /// rows check their volumes against, from the `sweep` and `mesh` suites.
 pub mod lens;
 
+/// A rod drilled at a slant and its insets' volume, for the shell's rows
+/// here and on a body read back from STEP.
+pub mod slanted_hole;
+
 /// **Pappus pieces for a meridian-plane fill or cut**: `(area, ∫x dA)`
 /// of the elementary regions a fillet's cross-section decomposes into,
 /// so a row can derive a revolved volume delta by hand as

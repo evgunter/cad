@@ -1850,8 +1850,6 @@ pub fn rigid_motion_error_tag(err: &pncad::geom_core::RigidMotionError) -> &'sta
     use pncad::geom_core::RigidMotionError as E;
     match err {
         E::NonFinite(_) => "non_finite",
-        E::NotRigid { .. } => "not_rigid",
-        E::Undecided { .. } => "undecided",
     }
 }
 
@@ -2743,7 +2741,8 @@ pub fn normalization_kind_tag(kind: &NormalizationKind) -> &'static str {
         NormalizationKind::MergedFaces => "merged_faces",
         NormalizationKind::EdgeSplitAtC0Knot => "edge_split_at_c0_knot",
         NormalizationKind::FaceSplitAtC0Knot => "face_split_at_c0_knot",
-        NormalizationKind::PlacementReMinted { .. } => "placement_re_minted",
+        NormalizationKind::PlacementSnappedToIdentity { .. } => "placement_snapped_to_identity",
+        NormalizationKind::PlacementReadAsStated { .. } => "placement_read_as_stated",
         NormalizationKind::OneRecord { .. } => "one_record",
         NormalizationKind::Snapped { .. } => "snapped",
         NormalizationKind::CurvePromoted { .. } => "curve_promoted",
