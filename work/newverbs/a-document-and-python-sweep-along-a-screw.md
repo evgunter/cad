@@ -7,7 +7,7 @@ parent: a-thread-cannot-be-authored
 priority: P0
 cost: M
 status: closed
-closed: 2026-12-24
+closed: 2026-12-26
 branch: newverbs/screw-document
 pr: 10708
 ---

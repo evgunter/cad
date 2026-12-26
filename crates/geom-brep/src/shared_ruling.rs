@@ -510,7 +510,7 @@ mod tests {
                 };
                 assert_eq!(
                     undecided.predicate,
-                    Some(SharedRulingRead::Rulings.erased()),
+                    SharedRulingRead::Rulings.erased(),
                     "{name}"
                 );
             }
