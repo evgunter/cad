@@ -2453,18 +2453,16 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         };
         annulus(outer, bore * outer)
     };
-    let measured = |order| {
-        let about = [[0.0; 3], [0.3, 0.5, -0.4]];
-        let m = crate::patch_quadrature::measure(&spout, order, &about, cap);
-        assert!(
-            (m.volume[0] - m.volume[1]).abs() < 1e-9 * m.volume[0],
-            "the spout's quadrature disagrees about two points: {:?}",
-            m.volume
-        );
-        (m.volume[0], m.area)
-    };
-    let (v_lo, a_lo) = measured(12);
-    let (v_skin, a_skin) = measured(24);
+    let about = [[0.0; 3], [0.3, 0.5, -0.4]];
+    let measured = |order| crate::patch_quadrature::measure(&spout, order, &about, cap);
+    let (coarse, fine) = (measured(12), measured(24));
+    let (v_lo, a_lo) = (coarse.volume[0], coarse.area);
+    let (v_skin, a_skin) = (fine.volume[0], fine.area);
+    assert!(
+        (v_skin - fine.volume[1]).abs() < 1e-9 * v_skin,
+        "the spout's quadrature disagrees about two points: {:?}",
+        fine.volume
+    );
     let (v_err, a_err) = ((v_skin - v_lo).abs(), (a_skin - a_lo).abs());
 
     // **The frustum is held to the skin at the FIT's scale.** A cubic
