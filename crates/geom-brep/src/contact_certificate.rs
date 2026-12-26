@@ -35,6 +35,7 @@ use geom_core::k_stats::{self, Got, Replayable};
 use geom_core::{Band, Decide, Indeterminate, Real};
 
 use crate::contact::{Contact, Crossed};
+#[cfg(any(test, feature = "read-pins-testing"))]
 use crate::locus_certificate::Certified;
 use crate::reach::{CoverWatch, HeldReach, ReachBounds};
 
@@ -135,7 +136,7 @@ fn same_surface<T: Real>(a: &Surface<T>, b: &Surface<T>) -> bool {
 
 /// Whether two carriers state every number alike, as [`same_surface`].
 fn same_carrier<T: Real>(a: &Curve3<T>, b: &Curve3<T>) -> bool {
-    let frame = |c: &Curve3<T>| c.conic().map(geom::Conic::frame);
+    let frame = |c: &Curve3<T>| c.conic().map(|conic| conic.frame());
     a.same_content_by(b, T::same_value) && same_second_axis(frame(a), frame(b))
 }
 
@@ -201,10 +202,9 @@ impl<T: Decide> ContactCertificate<T> {
             });
             (read, watch.read())
         };
-        let agree = |(held, held_covers): &(ContactRead<T>, bool), again: &(ContactRead<T>, bool)| {
-            Met::of(held).is_some()
-                && Met::of(held) == Met::of(&again.0)
-                && *held_covers == again.1
+        let agree = |(held, held_covers): &(ContactRead<T>, bool),
+                     again: &(ContactRead<T>, bool)| {
+            Met::of(held).is_some() && Met::of(held) == Met::of(&again.0) && *held_covers == again.1
         };
         let answer = held.map(|held| {
             let read = Some(Ok(held.0.met.contact()));
@@ -223,7 +223,7 @@ impl<T: Decide> ContactCertificate<T> {
                         band,
                     } = asked;
                     Self(Arc::new(Reading {
-                        faces: faces.map(Surface::clone),
+                        faces: [faces[0].clone(), faces[1].clone()],
                         carrier: carrier.clone(),
                         span,
                         reach: HeldReach::of(reach),

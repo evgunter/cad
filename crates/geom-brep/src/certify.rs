@@ -70,6 +70,7 @@ use geom_core::{
     Band, BandError, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign,
 };
 
+use crate::contact_certificate::ContactCertificate;
 use crate::description::{
     ChartCurve, CurveSelector, EdgeAuthority, EdgeDescription, EdgeDescriptionSpec, Structural,
     SurfacePair, authority_of,
@@ -80,7 +81,6 @@ use crate::dihedral::{
 use crate::edge_nurbs::{ChartImages, Run, SplinePair};
 use crate::implicit::implicit_residual;
 use crate::keys::{SurfaceKey, SurfaceMiss};
-use crate::contact_certificate::ContactCertificate;
 use crate::locus_certificate::LocusCertificate;
 use crate::pcurve_cache::IncidenceDoor as _;
 use crate::pcurve_cache::{Pcurve, PcurveCertifyError, PcurveCheck, StatedDoor, chart_pcurve_over};
@@ -2832,8 +2832,8 @@ impl<'a, T: Real> Proofs<'a, T> {
     }
 
     fn add(&mut self, certificate: &'a Certificate<T>) {
-        self.loci.extend(&certificate.locus);
-        self.contacts.extend(&certificate.contact);
+        self.loci.extend(certificate.locus.iter());
+        self.contacts.extend(certificate.contact.iter());
     }
 }
 
@@ -3218,8 +3218,8 @@ impl<T: Real> geom_core::CertifyHalf<T> for EdgeChecks<'_, '_, T> {
         let mut kept = Proofs::none();
         for held in self.kept {
             match held {
-                Kept::Edge(held) => kept.add(T::held(held)),
-                Kept::Component(held) => kept.loci.push(T::held(held)),
+                Kept::Edge(held) => kept.add(T::held::<Certificate<T>>(held)),
+                Kept::Component(held) => kept.loci.push(T::held::<LocusCertificate<T>>(held)),
             }
         }
         run_checks(
@@ -3456,7 +3456,16 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
         stated: Option<&StatedImage<T>>,
     ) -> Result<Self, CertifyError> {
         let minted = MintedEdge::of(spec, (start, end), &surfaces, band)?;
-        let certificate = run_checks(&minted, start, end, reach, lane, stated, band, &Proofs::none())?;
+        let certificate = run_checks(
+            &minted,
+            start,
+            end,
+            reach,
+            lane,
+            stated,
+            band,
+            &Proofs::none(),
+        )?;
         Ok(minted.holding(T::carried(certificate)))
     }
 
@@ -3510,17 +3519,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
         stated: Option<&StatedImage<T>>,
     ) -> Result<Certificate<T>, CertifyError> {
         let minted = MintedEdge::of(self.restated_spec(), (start, end), &surfaces, band)?;
-        let kept = Proofs::of(T::held(&self.certificate));
-        run_checks(
-            &minted,
-            start,
-            end,
-            reach,
-            lane,
-            stated,
-            band,
-            &kept,
-        )
+        let kept = Proofs::of(T::held::<Certificate<T>>(&self.certificate));
+        run_checks(&minted, start, end, reach, lane, stated, band, &kept)
     }
 }
 
@@ -13480,7 +13480,15 @@ mod edge_contact_tests {
             Point3::new(0.0, 0.0, 0.0),
             geom::stated_direction(Vec3::unit_y()),
         );
-        let crossing = edge_contact(&[], [&floor, &wall], &axis, (-1.0, 1.0), true, reach, band());
+        let crossing = edge_contact(
+            &[],
+            [&floor, &wall],
+            &axis,
+            (-1.0, 1.0),
+            true,
+            reach,
+            band(),
+        );
         assert!(
             matches!(
                 crossing,
@@ -13488,7 +13496,18 @@ mod edge_contact_tests {
             ),
             "{crossing:?}"
         );
-        assert!(edge_contact(&[], [&floor, &wall], &axis, (-1.0, 1.0), false, reach, band()).is_ok());
+        assert!(
+            edge_contact(
+                &[],
+                [&floor, &wall],
+                &axis,
+                (-1.0, 1.0),
+                false,
+                reach,
+                band()
+            )
+            .is_ok()
+        );
         let ball = Surface::Sphere {
             frame: frame(Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),

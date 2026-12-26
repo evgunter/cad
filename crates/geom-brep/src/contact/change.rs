@@ -177,12 +177,7 @@ fn step<T: Real>(sine: &Bern<T>, x: T) -> T {
 /// signs hold for them all; the place itself is formed at the scalar
 /// ([`place_at`]).
 fn root<T: Decide>(sine: &Bern<T>, sign: NonzeroSign, (lo, hi): (u64, u64)) -> Option<u64> {
-    let values = Bern(
-        sine.0
-            .iter()
-            .map(|c| c.middle())
-            .collect::<Option<_>>()?,
-    );
+    let values = Bern(sine.0.iter().map(|c| c.middle()).collect::<Option<_>>()?);
     let holds = |n: u64| {
         let value = values.at(share(n));
         match sign {
