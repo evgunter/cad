@@ -2717,7 +2717,7 @@ fn section_pin_refusal<T: Decide>(
     face: FaceKey,
     (spec, at): (&EdgeCurveSpec<T>, (Point3<T>, Point3<T>)),
     sines: (T, T),
-    off: impl FnOnce(Point3<T>) -> Option<T>,
+    off: impl FnOnce(Point3<T>) -> Option<T::Value>,
     refusal: EulerOpError,
     band: Band,
 ) -> JoinError {
@@ -2842,24 +2842,27 @@ fn on_the_section<T: Decide>(face: FaceKey, off: T, band: Band) -> Result<(), Jo
 /// metres: from the line their tangent planes at `p`'s feet meet in, which
 /// the curve leaves by the surfaces' bend over that distance squared, over
 /// the sine they cross at. `None` where a foot is not read, or where the
-/// two are parallel and meet in no line.
+/// two are parallel and meet in no line. A dual's tangent is dropped: the
+/// distance says whose a miss is, and no value is read off it.
 fn off_the_section<T: Decide + crate::props::AtRestPolicy>(
     pair: &[geom::Surface<T>; 2],
     p: Point3<T>,
     band: Band,
-) -> Option<T> {
+) -> Option<T::Value> {
     use geom_brep::NurbsLaneOf as _;
+    let at = p.map(Real::without_tangent);
     // The way from a surface to `p`, along its unit normal there.
-    let off = |s: &geom::Surface<T>| -> Option<(T, Vec3<T>)> {
+    let off = |s: &geom::Surface<T>| -> Option<(T::Value, Vec3<T::Value>)> {
         let Some(chart) = s.spline_chart() else {
-            let n = geom_brep::implicit_gradient(s, p).normalize();
-            return Some((geom_brep::implicit_residual(s, p), n));
+            let s = s.value_view();
+            let n = geom_brep::implicit_gradient(&s, at).normalize();
+            return Some((geom_brep::implicit_residual(&s, at), n));
         };
         let foot = T::nurbs_lane()?.surface_foot(chart, p, band).ok()?;
         let foot = foot.iterate();
-        let jet = chart.ders_at(foot.u, foot.v);
+        let jet = chart.value_view().ders_at(foot.u, foot.v);
         let n = jet.du.cross(jet.dv).normalize();
-        Some(((p - foot.foot).dot(n), n))
+        Some(((at - foot.foot.map(Real::without_tangent)).dot(n), n))
     };
     let ((d, n), (e, m)) = (off(&pair[0])?, off(&pair[1])?);
     let (cos, sine) = (n.dot(m), n.cross(m).norm());
