@@ -410,7 +410,7 @@ pub(crate) fn tangent_step_bounds<T: Real>(
             u: f.u_ref(),
             radius: circle.radius(),
             window: window.abs(),
-            eps: T::from_f64(band.zero()),
+            eps: band.zero_width().at(),
         };
         return Some(TangentSpanBounds {
             kappa_drift: step.abs() * (run.curvature_rate(s1)? + run.curvature_rate(s2)?),

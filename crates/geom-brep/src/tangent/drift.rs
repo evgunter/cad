@@ -60,7 +60,7 @@ impl<T: Real> CircleRun<T> {
             Surface::Sphere { frame, radius, .. } => {
                 let w0 = self.center - frame.origin();
                 let turn = c * self.amplitude(w0);
-                let least = (w0.norm_squared() + c.powi(2) - T::from_f64(2.0) * turn)
+                let least = (w0.norm_squared() + c.powi(2) - T::integer(2) * turn)
                     .max(T::zero())
                     .sqrt()
                     .max(radius.get() - self.eps);
@@ -132,7 +132,7 @@ struct Revolved<T: Real> {
 
 impl<T: Real> Revolved<T> {
     fn of(run: &CircleRun<T>, origin: Point3<T>, axis: UnitVec3<T>) -> Self {
-        let (c, two) = (run.radius, T::from_f64(2.0));
+        let (c, two) = (run.radius, T::integer(2));
         let a = axis.get();
         let w0 = run.center - origin;
         let across = w0 - a * w0.dot(a);
@@ -156,7 +156,7 @@ impl<T: Real> Revolved<T> {
     /// surface's bends handed `|ρ′|` and the speed `|(ρ′, z′)|` in the
     /// meridian plane.
     fn rate(&self, run: &CircleRun<T>, rho: T, bends: impl FnOnce(T, T) -> Bends<T>) -> T {
-        let (c, one, two) = (run.radius, T::one(), T::from_f64(2.0));
+        let (c, one, two) = (run.radius, T::one(), T::integer(2));
         let radial = (self.radial / rho).min(c);
         let meridian = hypot(radial, self.height).min(c);
         let swirl = (self.swirl / rho).min(c);
@@ -165,7 +165,7 @@ impl<T: Real> Revolved<T> {
         // The speed off the surface, |s′|, from |s| ≤ ε over the window
         // and |s″| ≤ c²·max|κ| + c.
         let bow = (run.eps * (c.powi(2) * bends.most + c)).sqrt();
-        let off = (T::from_f64(4.0) * run.eps / run.window).max(bow) + bow;
+        let off = (T::integer(4) * run.eps / run.window).max(bow) + bow;
         let along2 = (c.powi(2) - off.powi(2)).max(T::zero());
 
         let radial_accel = (self.radial_rate + radial.powi(2)) / rho;

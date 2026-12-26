@@ -117,5 +117,8 @@ is charged like any other.
 - **A correction to the table:** the half-space builds, but tier 3′ left its
   result undecided on main and does now, at the flare's far rim and not at the
   joint (`work/cpair/two-splines-tangent-on-one-side-at-a-shared-end-escalate-beside-it.md`).
+- **Small, at ε 1e-6:** the corner and the notch refuse at a tenth of the
+  size on `PierceCurvature`, not on the drift: the margin is 3 to 7 ε there,
+  inside the band, and it grows with the size.
 - **Loose, and kept so:** a circle on a torus that is no line of curvature
   (`a-circle-on-a-torus-that-is-no-line-of-curvature-has-a-loose-drift-bound`).
