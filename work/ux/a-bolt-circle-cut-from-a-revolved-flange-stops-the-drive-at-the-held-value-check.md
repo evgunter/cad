@@ -1,10 +1,11 @@
 ---
-id: subtracting-a-bolt-circle-from-a-revolved-flange-crashes-the-viewer
+id: a-bolt-circle-cut-from-a-revolved-flange-stops-the-drive-at-the-held-value-check
 kind: issue
-title: subtracting a circular pattern of four holes from a revolved flange crashes the viewer: the coincidence door's worker panics 'a held value differs from the one derived again'
-status: open
+title: subtracting a bolt circle from a revolved flange stops a test build of the viewer (the drive) at the check that a held value is derived again alike
+status: parked
+blocked_on: [main-red-a-held-marched-section-differs-in-the-node-of-its-witness-point]
 opened: 2026-12-26
-priority: P0
+priority: P2
 cost: H
 ---
 
@@ -45,11 +46,29 @@ the subtract's evaluation (`eval::wire::wire_subtract`,
 `topo::boolean::section_table::SectionReader::read`, whose held
 `Kept<…PairSection…>` disagrees with the section derived again
 (`geom_core::k_stats::leave_once`). It reproduces on every run of the
-script. Whatever the cut's answer, the replay that proves the checks reads
-a different one, and the window closes on the person with their work.
+script. The check that stops it compares a held reading with one
+derived again (below).
 
-Filed at P0: a normal verb on normal geometry takes the app down. The
-ground is the kernel's (`crates/topo/src/boolean/section_table.rs` is
+**Only a test build stops here.** The assertion is in
+`geom_core::k_stats::replay_or_derive` under
+`cfg(any(test, feature = "read-pins-testing"))`; the drive example is built
+with the viewer's dev-dependencies, which turn `read-pins-testing` on, and the
+viewer's own binary does not. So the app a person runs is not taken down; a
+drive, and any test that cuts the same shape, is.
+
+**Likely the panic BOXFINISH is curing.** BOXFINISH's PR 11700 (open on
+2026-12-26) describes this assertion firing in a symbolic session where a
+held value with no expression is named afresh when derived again, so equal
+values read as different, and closes
+`main-red-a-held-marched-section-differs-in-the-node-of-its-witness-point`
+and ATTEMPTS' `a-held-sections-witness-is-named-afresh-so-the-held-reading-check-panics-at-sym`.
+This backtrace is a held pair section (`section_table::SectionReader::read`)
+in the coincidence door's replay, which fits. Parked on BOXFINISH's row:
+when it lands, replay the script; if it still stops, this is a further cause
+and goes back to open, banded by what it then is. Filed at P2 since it
+stops the tool that finds the other rows.
+
+The ground is the kernel's (`crates/topo/src/boolean/section_table.rs` is
 owned by several programs; `python3 scripts/work.py territory`), and the
 row is here because the daily drive files on ux; whoever orchestrates ux
 moves it to the program that takes it.
