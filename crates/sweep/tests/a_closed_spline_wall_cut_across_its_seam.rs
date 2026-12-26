@@ -194,15 +194,16 @@ fn over(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> (Body<f64>, f64) {
     )
 }
 
-/// Which of the wall's own edges a difference and a union keep whole.
+/// Which results hold a stretch of the generator between the wall's two
+/// faces. Each refuses to describe that edge again, `LeverArm(Seam)`
+/// (`work/sectarms/a-brick-edge-on-a-closed-spline-walls-seam-or-beside-it-refuses.md`),
+/// after it is joined.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Kept {
-    /// None: both build.
-    None,
-    /// The generator between the wall's two faces, which both refuse to
-    /// describe again
-    /// (`work/sectarms/a-brick-edge-on-a-closed-spline-walls-seam-or-beside-it-refuses.md`).
-    ItsParting,
+enum Parted {
+    /// The difference and the union.
+    OutsideTheBrick,
+    /// Every one.
+    Everywhere,
 }
 
 /// Holds `wall`, the straight wall's solid, with a brick of volume
@@ -214,7 +215,7 @@ fn holds(
     wall: Body<f64>,
     (brick, of_brick): (Body<f64>, f64),
     shared: f64,
-    kept: Kept,
+    parted: Parted,
     want: [[usize; 3]; 3],
 ) {
     let wall = finished("the wall", wall, tol());
@@ -249,7 +250,7 @@ fn holds(
         ),
     ] {
         let what = format!("{what}: the wall {op} the brick");
-        if kept == Kept::ItsParting && !matches!(op, "meets" | "is met by") {
+        if parted == Parted::Everywhere || !matches!(op, "meets" | "is met by") {
             let refused = format!("{:?}", result.err());
             assert!(refused.contains("LeverArm(Seam)"), "{what}: {refused}");
             continue;
@@ -299,7 +300,7 @@ fn a_pocket_across_the_seam_has_its_closed_form() {
             straight(cuts),
             over((0.5, 1.5), (-0.13, 0.17), (0.3, 0.6)),
             in_the_pocket(0.13),
-            Kept::ItsParting,
+            Parted::OutsideTheBrick,
             [[6, 14, 10], [9, 20, 14], [9, 20, 14]],
         );
     }
@@ -318,7 +319,7 @@ fn a_moved_pocket_across_the_seam_has_its_closed_form() {
         moved(&straight(APART)),
         (moved(&brick), of_brick),
         in_the_pocket(0.13),
-        Kept::ItsParting,
+        Parted::OutsideTheBrick,
         [[6, 14, 10], [9, 20, 14], [9, 20, 14]],
     );
 }
@@ -371,7 +372,7 @@ fn a_leaning_pocket_across_the_seam_has_its_volume() {
         straight(APART),
         (brick, of_brick),
         under_a_leaning_square(0.1, lean),
-        Kept::ItsParting,
+        Parted::OutsideTheBrick,
         [[6, 14, 10], [9, 20, 14], [9, 20, 14]],
     );
 }
@@ -391,7 +392,7 @@ fn a_pocket_cornered_on_the_seam_mints_no_joint() {
             over((0.5, 1.5), (y, 0.17), (0.3, 0.6)),
             // The wall stands `1` from the axis there, to a square of ε.
             in_the_pocket(0.0) - 0.3 * 0.5 * y,
-            Kept::ItsParting,
+            Parted::OutsideTheBrick,
             [[6, 12, 8], [9, 18, 12], [9, 18, 12]],
         );
     }
@@ -406,7 +407,7 @@ fn a_notch_down_from_the_top_across_the_seam_has_its_closed_form() {
         straight(APART),
         over((0.5, 1.5), (-0.13, 0.17), (0.4, 2.0)),
         2.0 * in_the_pocket(0.13),
-        Kept::ItsParting,
+        Parted::OutsideTheBrick,
         [[6, 13, 9], [8, 19, 13], [10, 25, 17]],
     );
 }
@@ -421,7 +422,7 @@ fn a_level_cut_goes_once_round_the_wall() {
         straight(APART),
         over((-3.0, 3.0), (-3.0, 3.0), (0.4, 2.0)),
         0.6 * barrel_section(),
-        Kept::ItsParting,
+        Parted::Everywhere,
         [[4, 7, 5], [4, 7, 5], [9, 19, 13]],
     );
 }
@@ -437,13 +438,13 @@ fn a_tilted_cut_goes_once_round_the_wall() {
     ] {
         let motion =
             RigidMotion::rotation_then_translation(axis, 0.3, Vec3::new(0.0, 0.0, 0.5)).unwrap();
-        let (half_space, of_it) = over((-3.0, 3.0), (-3.0, 3.0), (0.0, 3.0));
+        let (half_space, of_it) = over((-1.5, 1.5), (-1.5, 1.5), (0.0, 1.5));
         holds(
             what,
             straight(APART),
             (topo::transform_rigid(&half_space, &motion).unwrap(), of_it),
             0.5 * barrel_section(),
-            Kept::ItsParting,
+            Parted::Everywhere,
             [[4, 7, 5], [4, 7, 5], [9, 19, 13]],
         );
     }

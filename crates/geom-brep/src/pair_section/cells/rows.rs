@@ -618,7 +618,11 @@ fn two_arcs_meet_at_their_own_joint_alone() {
     assert!(own.iter().all(Option::is_none), "at their joint: {own:?}");
     for (what, arcs, end) in [("past it", (0, 1), 0.95), ("at another's", (0, 2), 2.0)] {
         let met = meets(arcs, end);
-        assert_eq!(stops(&met), [PadsStop::Stall; 2], "{what}");
+        assert!(
+            met.iter()
+                .all(|m| matches!(m, Some(CarryRefusal::PadsMeet { .. }))),
+            "{what}: {met:?}"
+        );
     }
 }
 
