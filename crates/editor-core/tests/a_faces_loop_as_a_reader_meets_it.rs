@@ -798,7 +798,7 @@ fn recorded(f: &Fixture, written: Written) -> (ReplayStructure, CanonicalStructu
 
 /// **The body's own vertices and centres, written back as profile steps,
 /// pass every check at every scalar**, whichever way an arc is written, and
-/// with sides a hundredth of the fillet beside it.
+/// with a side a thousandth as long as the fillet beside it.
 #[test]
 fn a_smooth_loop_written_as_steps_passes_at_every_scalar() {
     let boxed = filleted_box(NARROW);
