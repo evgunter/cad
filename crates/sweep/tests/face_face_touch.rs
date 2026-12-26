@@ -141,8 +141,8 @@ fn a_nested_disc_with_its_vertices_off_the_line_answers_but_its_crescent() {
 /// rod's wall. A union with a box bridging the rod's top to the plate's
 /// joins them into one solid, and the record, carried as the first
 /// union's, lands on the plate's face and the piece of the rod's wall
-/// still on it; the tier-3′ pass confirms it. Carried with the first
-/// union's edge–face records as well, the bottom cap circle's lands
+/// still on it; the tier-3′ pass confirms it. Of the first union's two
+/// edge–face records, the touch's ends, the bottom cap circle's lands
 /// beside it, read as a point touch of the circle and the plate's face,
 /// and the top cap's, whose touch point the bridge swallows, is
 /// consumed.
@@ -241,16 +241,7 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
         brick::<f64>((-1.0, 1.0), (1.0, 2.5), (0.6, 1.6), tol()),
         tol(),
     );
-    let bridged = |records| {
-        topo::boolean_op_with(
-            topo::BooleanOp::Union,
-            &keeping(&u.body, records),
-            &bridge,
-            topo::SweepStrategy::Realized,
-            tol(),
-        )
-    };
-    match bridged(face_face(u.contacts())) {
+    match topo::union(&u.body, &bridge, tol()) {
         Ok(BooleanResult::Body(r)) => {
             assert_eq!(r.body.solids().count(), 1, "∪ bridge: one solid");
             let v = topo::test_support::pinned_volume("the measured body", &r.body, tol()).volume;
@@ -328,16 +319,6 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
                 Ok(()),
                 "∪ bridge: tier 3′ with the landed record"
             );
-        }
-        other => panic!("∪ bridge: {:?}", other.map(|_| ())),
-    }
-    match bridged(u.contacts().clone()) {
-        Ok(BooleanResult::Body(r)) => {
-            assert_eq!(
-                r.body.solids().count(),
-                1,
-                "∪ bridge, every record: one solid"
-            );
             let ef: Vec<f64> = r
                 .contacts()
                 .edge_face()
@@ -346,16 +327,11 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
             assert_eq!(
                 (face_pairs(&r).len(), ef),
                 (1, vec![0.25]),
-                "∪ bridge, every record: the face–face record and the bottom cap's land; the \
+                "∪ bridge: the face–face record and the bottom cap's land; the \
                  top cap's touch point is inside the bridge"
             );
-            assert_eq!(
-                topo::validate_pseudomanifold(&r.body, r.contacts(), tol()),
-                Ok(()),
-                "∪ bridge, every record: tier 3′ confirms the landed records"
-            );
         }
-        other => panic!("∪ bridge, every record: {:?}", other.map(|_| ())),
+        other => panic!("∪ bridge: {:?}", other.map(|_| ())),
     }
 }
 
@@ -943,7 +919,7 @@ fn a_record_whose_faces_the_op_divides_lands_on_the_pair_holding_its_line() {
 /// The plate and a rod of radius 0.5 along z ∈ [0.25, 0.75] beside its
 /// y = 2 face, its axis at `(0, 2.5 + gap)`, united in `rod_first` order,
 /// then bridged into one solid by a box over both tops, handing the
-/// bridge the first union's face–face records when `carry`.
+/// bridge the first union's records when `carry`.
 fn bridged_rod(gap: f64, rod_first: bool, carry: bool) -> topo::BooleanBody<f64> {
     bridged_rod_posed(1.0, 0.0, gap, rod_first, carry)
 }
@@ -1011,7 +987,7 @@ fn bridging(
         tol(),
     );
     let records = if carry {
-        face_face(u.contacts())
+        u.contacts().clone()
     } else {
         topo::ContactRecords::default()
     };
@@ -1483,6 +1459,13 @@ fn a_rod_touching_a_notch_edge_off_its_tangent_run_is_its_own_pair() {
             _ => None,
         })
         .collect();
+    let (ends, found): (Vec<_>, Vec<_>) = found
+        .into_iter()
+        .partition(|(c, _)| matches!(c, topo::CensusContact::FaceFaceTangentEnd { .. }));
+    assert!(
+        matches!(&ends[..], [(_, w), (_, v)] if w.contains("0.25") && v.contains("0.4")),
+        "the run's two ends, which no record bounds: {ends:?}"
+    );
     assert!(
         found.iter().any(
             |(c, w)| matches!(c, topo::CensusContact::EdgeEdgeCross { .. }) && w.contains("0.6")
@@ -1784,7 +1767,7 @@ fn lo_hi(points: &[[f64; 3]], k: usize) -> (f64, f64) {
 /// consumes the record on the plate face's removed member.** The rod
 /// (z 0.25..0.75) on the plate's y = 2 face, its touch along x = 0 one
 /// face–face record, and a notch x −0.3..0.3, y 1.5..2.6 through both
-/// subtracted with that record carried: the notch divides the plate's
+/// subtracted with its records carried: the notch divides the plate's
 /// face, the strip under the line a removed member beside the two kept
 /// pieces, and cuts the rod's wall off the line, so the record lands on
 /// no kept pair, lands on the removed strip, and is consumed. Red where
@@ -1814,7 +1797,7 @@ fn a_notch_under_a_recorded_line_touch_consumes_it_on_the_removed_strip() {
     );
     let out = match topo::boolean_op_with(
         topo::BooleanOp::Subtract,
-        &keeping(&u.body, face_face(u.contacts())),
+        &u.body,
         &notch,
         topo::SweepStrategy::Realized,
         tol(),
@@ -1871,13 +1854,12 @@ fn a_splits_arc_and_line_on_a_recorded_touch_meet_at_one_point() {
         other => panic!("plate ∪ rod: {:?}", other.map(|_| ())),
     };
     let ff = face_face(u.contacts());
-    let body = keeping(&u.body, ff.clone());
     let plane = topo::test_support::split_plane(
         geom_core::Point3::new(0.0, 0.0, 0.5),
         geom_core::Vec3::new(0.0, 0.0, 1.0),
         tol(),
     );
-    let split = topo::split(&body, &plane, tol()).expect("the rod on the plate splits");
+    let split = topo::split(&u.body, &plane, tol()).expect("the rod on the plate splits");
     let above = split.above.body().expect("material above");
     let band = Band::linear(tol()).unwrap();
     let region = Some(topo::RegionLane::certified());

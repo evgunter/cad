@@ -402,6 +402,8 @@ mod a_torus_wall_corner_against_its_cutting_plane;
 mod a_torus_walls_boxes_move_with_the_model;
 #[path = "a_touch_beside_its_face_record_is_confirmed_on_the_line.rs"]
 mod a_touch_beside_its_face_record_is_confirmed_on_the_line;
+#[path = "a_touch_of_two_faces_is_recorded_at_its_ends.rs"]
+mod a_touch_of_two_faces_is_recorded_at_its_ends;
 #[path = "a_touch_on_a_glued_tangent_line_reads_the_glues_decision.rs"]
 mod a_touch_on_a_glued_tangent_line_reads_the_glues_decision;
 #[path = "a_touch_on_record_clears_no_more_of_its_wall.rs"]

@@ -10559,7 +10559,7 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
         }
     };
     let (t0, t1) = line.overlap;
-    match tangent_extents_meet((t0, t1), band) {
+    match tangent_extents_meet(&line.carrier, (t0, t1), band) {
         Ok(true) => {}
         Ok(false) => return Ok(RestTangent::Apart),
         Err(why) => return Err(ContactRefusal::Escalated { diag: why.erased() }),
@@ -11051,9 +11051,9 @@ fn record_face<T: Real>(body: &Body<T>, f: FaceKey) -> (&geom::Surface<T>, bool)
 }
 
 /// A record's tangent line known to run through both faces' interiors
-/// ([`rest_line_in_both_faces`], the only constructor): what
-/// [`tangent_table_at_rest`] reads, so the sides are never read for a
-/// pair the line misses.
+/// ([`rest_line_in_both_faces`] and [`rest_line_with_ends`], the only
+/// constructors): what [`tangent_table_at_rest`] reads, so the sides are
+/// never read for a pair the line misses.
 pub(crate) struct RestLineInBothFaces<'b, T: Real> {
     body: &'b Body<T>,
     faces: [FaceKey; 2],
@@ -11085,6 +11085,24 @@ pub(crate) fn rest_line_in_both_faces<'b, T: geom_brep::ScalarLanes, E>(
         overlap,
         reach,
     }))
+}
+
+/// [`rest_line_in_both_faces`] of a touch whose ends are read
+/// ([`crate::line_runs::touch_ends`]), a reading that places every run of the
+/// line: `None` where no run is inside both faces, or none is read so.
+pub(crate) fn rest_line_with_ends<'b, T: Real, E>(
+    body: &'b Body<T>,
+    faces: [FaceKey; 2],
+    (carrier, overlap, reach): (geom::Curve3<T>, (T, T), contact_verify::TouchReach<T>),
+    ends: &crate::line_runs::TouchEnds<T, E>,
+) -> Option<RestLineInBothFaces<'b, T>> {
+    (!ends.inside.is_empty()).then_some(RestLineInBothFaces {
+        body,
+        faces,
+        carrier,
+        overlap,
+        reach,
+    })
 }
 
 /// The C4 `Tangent` table of two faces on two carriers along their
@@ -11299,7 +11317,10 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
             // ([`locus_through_both_faces`]): the class is used only by
             // readers of each face's own reach from where they meet, so
             // the table reads across both faces' reach.
-            let (t0, t1) = if matches!(tangent_extents_meet(line.overlap, band), Ok(true)) {
+            let (t0, t1) = if matches!(
+                tangent_extents_meet(&line.carrier, line.overlap, band),
+                Ok(true)
+            ) {
                 table_reach = Some(
                     touch_reach_of(&shared, (&line.carrier, line.overlap), band)
                         .map_err(refused)?,
@@ -11936,24 +11957,26 @@ fn witness_span<T: geom_brep::ScalarLanes>(
     ))
 }
 
-/// Whether two faces' extents along their tangent line meet along a
-/// length: the one gate the op's interiors read
-/// ([`locus_through_both_faces`]) and the census's face–face confirm
-/// ([`tangent_pair_at_rest`]) pass before reading the line. Extents
-/// meeting at one point meet at an end of each, on both faces'
-/// boundaries, where the interiors do not meet: `false`, as for extents
-/// apart.
+/// Whether two faces' extents along their tangent locus, a line or a
+/// circle, meet along a length: the parameters they share, metred at the
+/// locus's speed, which is one all along either. The one gate the op's
+/// interiors read ([`locus_through_both_faces`]) and the census's face–face
+/// confirm ([`tangent_pair_at_rest`]) pass before reading the line. Extents
+/// meeting at one point meet at an end of each, on both faces' boundaries,
+/// where the interiors do not meet: `false`, as for extents apart.
 ///
 /// # Errors
 ///
 /// The overlap's length in band.
 pub(crate) fn tangent_extents_meet<T: Decide>(
+    locus: &geom::Curve3<T>,
     overlap: (T, T),
     band: Band,
 ) -> Result<bool, Escalation<TouchLocusRead>> {
+    let speed = geom::carrier_speed::speed_sup(locus);
     Ok(crate::validate::decide(
         TouchLocusRead::LineOverlap,
-        Margin::of(overlap.1 - overlap.0),
+        Margin::metered_sup(overlap.1 - overlap.0, speed),
         band,
     )? == Sign::Positive)
 }
@@ -11977,7 +12000,7 @@ fn locus_through_both_faces<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     let refused = |diag| BooleanError::coincidence(Coincide::TangentLocus, read, diag);
-    if !tangent_extents_meet(overlap, band)
+    if !tangent_extents_meet(locus, overlap, band)
         .map_err(|why| BooleanError::with_read(why, Some(read)))?
     {
         return Ok(false);

@@ -3248,6 +3248,18 @@ pub enum CensusContact {
         /// the verdict the jet schedule read along the line.
         finding: crate::contact::ContactFinding,
     },
+    /// The end of the touch of two faces along a line or a circle, where a
+    /// boundary of one of them crosses it (`crates/topo/README.md`, C3).
+    /// Backed by a record of the two faces' cells there: a vertex or an edge
+    /// of the one against a vertex or an edge of the other, or its inside; or
+    /// by one of an edge there with the other face a little further along it,
+    /// where the edge stays in the zero band of that face all the way.
+    FaceFaceTangentEnd {
+        /// One face, whose record with the other names the touch.
+        a: FaceKey,
+        /// The other.
+        b: FaceKey,
+    },
     /// Two curved faces on ONE carrier with opposed senses whose trim
     /// regions definitely overlap in the shared chart (M9-2's
     /// conformal face-pair arm) — carried as the kernel contact
@@ -3278,6 +3290,9 @@ impl fmt::Display for CensusContact {
             Self::EdgeEdgeOverlap { .. } => f.write_str("two edges overlapping along a length"),
             Self::EdgeFaceOverlap { .. } => f.write_str("an edge lying in a face along a length"),
             Self::FaceFaceTangent { .. } => f.write_str("two faces touching along a line"),
+            Self::FaceFaceTangentEnd { .. } => {
+                f.write_str("an end of the line or circle that two faces touch along")
+            }
             Self::ConformalPatch { finding } => write!(
                 f,
                 "two faces lying against each other (a {} contact)",
@@ -6440,12 +6455,22 @@ impl ValidationError {
             // (the field's contract), which rides in `Debug`.
             Self::UnrecordedContact {
                 contact, witness, ..
-            } => write!(
-                f,
-                "{contact} at {} is an unrecorded contact. {}",
-                witness.split(" — ").next().unwrap_or(witness),
-                crate::contact::CONTACT_RECOURSE_MARKED
-            ),
+            } => {
+                let at_place = witness.split(" — ").next().unwrap_or(witness);
+                write!(f, "{contact} at {at_place} is an unrecorded contact")?;
+                match contact {
+                    // The touch it ends is recorded, so whoever recorded that
+                    // owes this one too.
+                    CensusContact::FaceFaceTangentEnd { .. } => {
+                        let ending = "Recourse: where you declared the contact, declare it at \
+                                      this end too, or move the geometry until the faces clearly \
+                                      part; where an operation recorded it, this is a kernel \
+                                      defect: report it";
+                        write!(f, "{}", geom_brep::recourse::builders_ending(ending, at))
+                    }
+                    _ => write!(f, ". {}", crate::contact::CONTACT_RECOURSE_MARKED),
+                }
+            }
             Self::StaleContactDeclaration { declaration } => write!(
                 f,
                 "{declaration} names a contact the geometry does not have{}",
@@ -23679,7 +23704,7 @@ mod review_census_display_keys {
             }
         }
         assert_eq!(
-            checked, 15,
+            checked, 16,
             "every CensusContact and StaleDeclaration sample"
         );
     }

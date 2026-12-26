@@ -563,6 +563,12 @@ fn census_contact_is_matchable(contact: CensusContact) -> bool {
             named::<ContactFinding>(finding);
             true
         }
+        // A record of the two faces' cells at the end backs it.
+        CensusContact::FaceFaceTangentEnd { a, b } => {
+            named::<FaceKey>(a);
+            named::<FaceKey>(b);
+            true
+        }
         // The arm the stop was named at, and its payload has a name
         // now: a caller that reaches a conformal patch asks what the
         // finding CLAIMS and what verdict decided it, instead of

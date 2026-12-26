@@ -116,6 +116,8 @@ enum Gate {
     Stale,
     /// The edge–face record is left in band.
     InBand,
+    /// An end of the faces' touch has no record.
+    Unbounded,
 }
 
 /// The gate's answer on the record of the edge at `edge` against `face`,
@@ -124,12 +126,28 @@ fn gate(
     what: &str,
     p: &Pose,
     faces: Option<(FaceKey, FaceKey)>,
+    at: (Point3<f64>, FaceKey),
+) -> Gate {
+    gate_beside(what, p, faces, at, &[])
+}
+
+/// [`gate`], beside a record of each edge at `ends` against the disc's wall
+/// too.
+fn gate_beside(
+    what: &str,
+    p: &Pose,
+    faces: Option<(FaceKey, FaceKey)>,
     (edge, face): (Point3<f64>, FaceKey),
+    ends: &[Point3<f64>],
 ) -> Gate {
     let edge = edge_mid(&p.body, edge);
     let pairs = [(Cell::Edge(edge), Cell::Face(face))]
         .into_iter()
-        .chain(faces.map(|(a, b)| (Cell::Face(a), Cell::Face(b))));
+        .chain(faces.map(|(a, b)| (Cell::Face(a), Cell::Face(b))))
+        .chain(ends.iter().map(|&end| {
+            let end = edge_mid(&p.body, end);
+            (Cell::Edge(end), Cell::Face(p.wall))
+        }));
     let records = topo::test_support::records(&p.body, pairs);
     let built = Built::of(p.body.clone()).recording(records);
     let Err(refused) = topo::finish(built, tol()) else {
@@ -141,6 +159,12 @@ fn gate(
     match refused.as_slice() {
         found if found.iter().any(is_stale) => Gate::Stale,
         found if found.iter().any(in_band) => Gate::InBand,
+        [
+            ValidationError::UnrecordedContact {
+                contact: topo::CensusContact::FaceFaceTangentEnd { .. },
+                ..
+            },
+        ] => Gate::Unbounded,
         found => panic!("{what}: {found:?}"),
     }
 }
@@ -148,15 +172,23 @@ fn gate(
 const UP: Point3<f64> = Point3::new(1.0, 0.0, 0.8);
 const DOWN: Point3<f64> = Point3::new(1.0, 0.0, 0.2);
 
-/// **A true record finishes**: each of the two arcs of the boss's rim.
+/// **A true record finishes**: each of the two arcs of the boss's rim,
+/// beside the other's, whichever face the faces' record names first. With
+/// one arc's record alone the touch has no record at its other end, and
+/// refuses on that (C3).
 #[test]
 fn the_record_of_an_edge_that_meets_the_line_in_the_face_is_confirmed() {
     let p = pose(&disc(1.0), &boss(vec![rim(0.0)], 1.0), 1.0);
-    for at in [UP, DOWN] {
-        let got = gate("the rim", &p, Some((p.wall, p.cap)), (at, p.wall));
-        assert_eq!(got, Gate::Finishes, "the rim at {at:?}");
-        let got = gate("the rim", &p, Some((p.cap, p.wall)), (at, p.wall));
-        assert_eq!(got, Gate::Finishes, "the rim at {at:?}, the faces swapped");
+    for (at, other) in [(UP, DOWN), (DOWN, UP)] {
+        for faces in [(p.wall, p.cap), (p.cap, p.wall)] {
+            let read = |ends: &[_]| gate_beside("the rim", &p, Some(faces), (at, p.wall), ends);
+            assert_eq!(
+                read(&[other]),
+                Gate::Finishes,
+                "the rim at {at:?}, {faces:?}"
+            );
+            assert_eq!(read(&[]), Gate::Unbounded, "{at:?} alone, {faces:?}");
+        }
     }
 }
 
@@ -195,7 +227,9 @@ fn an_edge_that_leaves_the_face_past_second_order_is_left_in_band() {
             body,
         };
         let at = (Point3::new(1.0, 0.0, 0.5), p.wall);
-        let got = gate("the slant", &p, Some((p.wall, p.cap)), at);
+        // The touch's other end, on the cap's lower edge.
+        let end = Point3::new(1.0, 0.25 - 0.15 * slant, 0.2);
+        let got = gate_beside("the slant", &p, Some((p.wall, p.cap)), at, &[end]);
         assert_eq!(got, want, "an edge crossing the ruling at {slant:e}");
     }
 }

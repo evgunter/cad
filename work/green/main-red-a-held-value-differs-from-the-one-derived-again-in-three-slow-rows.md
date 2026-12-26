@@ -88,6 +88,10 @@ Until this is mended, the panic hides what these rows assert.
   10503: `sweep`
   `band_open_mixed_chain_shapes::a_curved_mate_with_a_ring_below_the_strip_blends`.
   That PR touches no held value. Not run on main itself.
+- A sixth, on PR 11102's branch with main at `7f737785e56`: `sweep`
+  `shell_pipe_tee::a_rod_on_a_ball_shells`, 142 s. The backtrace ends in
+  `SectionTable::carried`, from `join::germ_section`, inside `union`. Not run
+  on main itself.
 
 ## Seven viewer rows, and not one, and main has them (2026-12-25, SMOOTH)
 
