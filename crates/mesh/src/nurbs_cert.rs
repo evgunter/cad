@@ -102,7 +102,9 @@
 //! **A lattice is no larger than its face**, so a direction that the face
 //! spans in fewer pieces than its step would allow spends less, and the
 //! other direction's step is solved on what is left
-//! ([`NurbsFaceBound::steps_within`]).
+//! ([`NurbsFaceBound::steps_within`]). Where the whole face is one column or
+//! one row, it has no node, and the steps along it spend δ whole
+//! ([`NurbsCellGrid::shape`]).
 //!
 //! **One reading of what the certificate charges a band of rows**
 //! ([`NurbsCellGrid::charged`]) sizes both the lattice and the boundary's
@@ -389,35 +391,83 @@ impl NurbsFaceBound {
 }
 
 impl NurbsFaceBound {
-    /// **[`Self::split_steps`] over a window `(du, dv)`**: the count of
-    /// pieces that one axis is cut into, and the other axis's step at what
-    /// that piece leaves of `budget`.
+    /// **The steps over a window `(du, dv)`** of a face of `shape`, sized on
+    /// `budget` ([`lattice_budget`]).
     ///
-    /// A piece is no longer than the window and no longer than the step, so
-    /// the step along the other axis, solved from the piece and not from the
-    /// step, is at least the split's: a narrow wall that is one column wide
-    /// takes the rows that one column of its own width needs. The first axis
-    /// is `v` where one row serves the whole window, else `u`; its own step
-    /// is the split's, which its pieces are counted at. The aspect cap holds
-    /// on the solved step too.
-    fn steps_within(&self, (du, dv): (f64, f64), budget: f64) -> SplitSteps {
-        let split = self.split_steps(budget);
-        let speeds = (self.mu1, self.mv1);
-        if split.hv >= dv {
-            let hu = solved((self.mvv, self.muv, self.muu), dv, budget);
-            SplitSteps {
-                hu: capped(hu, dv, (speeds.1, speeds.0)).max(split.hu),
-                ..split
+    /// - **A lattice**: [`Self::split_steps`], with the `v` step solved again
+    ///   on what a whole number of columns leaves of the budget.
+    /// - **A strip**: a triangle reaches across it, which is the window's own
+    ///   extent `d` and not two of a cell's, and two steps along it, so its
+    ///   certificate `Q/4` is at most the quadratic form at `(d/2, h)`. That
+    ///   may be all of δ: what [`LATTICE_SHARE`] is kept back for is a
+    ///   triangle on a point off the lattice's rows, between nodes, and a
+    ///   strip has no node. Its step across itself is `+∞`. Its step along
+    ///   is zero where the window is too wide for a strip, and is cut at
+    ///   [`ASPECT_CAP`] where its cells would be longer along it than that.
+    fn steps_within(&self, (du, dv): (f64, f64), budget: f64, shape: Shape) -> SplitSteps {
+        let (u, v) = ((self.muu, self.mu1), (self.mvv, self.mv1));
+        // The step along a strip `d` across, each axis its bend and speed.
+        let along = |across: (f64, f64), other: (f64, f64), d: f64| {
+            let h = solved(
+                (across.0, self.muv, other.0),
+                0.5 * d,
+                budget / LATTICE_SHARE,
+            );
+            let cut = capped(h, d, (across.1, other.1));
+            (cut, cut < h)
+        };
+        match shape {
+            Shape::Lattice => {
+                let split = self.split_steps(budget);
+                let column = piece(du, split.hu).min(du);
+                let hv = solved((u.0, self.muv, v.0), column, budget);
+                SplitSteps {
+                    hv: capped(hv, column, (u.1, v.1)).max(split.hv),
+                    ..split
+                }
             }
-        } else {
-            let hu = piece(du, split.hu).min(du);
-            let hv = solved((self.muu, self.muv, self.mvv), hu, budget);
-            SplitSteps {
-                hv: capped(hv, hu, speeds).max(split.hv),
-                ..split
+            Shape::Column => {
+                let (hv, cap) = along(u, v, du);
+                let hu = f64::INFINITY;
+                SplitSteps { hu, hv, cap }
+            }
+            Shape::Row => {
+                let (hu, cap) = along(v, u, dv);
+                let hv = f64::INFINITY;
+                SplitSteps { hu, hv, cap }
             }
         }
     }
+
+    /// The cells a window is cut into at its steps for `shape`, `+∞` where
+    /// it is no such strip: too wide for one, or its cells longer across it
+    /// than [`ASPECT_CAP`] allows.
+    fn cells_within(&self, (du, dv): (f64, f64), budget: f64, shape: Shape) -> f64 {
+        let steps = self.steps_within((du, dv), budget, shape);
+        let long = |across: f64, along: f64| along > 0.0 && across > ASPECT_CAP * along;
+        let refused = match shape {
+            Shape::Lattice => false,
+            Shape::Column => long(du * self.mu1, steps.hv * self.mv1),
+            Shape::Row => long(dv * self.mv1, steps.hu * self.mu1),
+        };
+        if refused {
+            return f64::INFINITY;
+        }
+        let pieces = |d: f64, h: f64| (d / h).ceil().max(1.0);
+        pieces(du, steps.hu) * pieces(dv, steps.hv)
+    }
+}
+
+/// **How a spline face is cut up**, one answer for the whole of it
+/// ([`NurbsCellGrid::shape`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Shape {
+    /// Bands of rows, each with its own columns.
+    Lattice,
+    /// One column, cut by rows: no node anywhere.
+    Column,
+    /// One row, cut by columns: no node anywhere.
+    Row,
 }
 
 /// The step `y` that spends what a step `x` leaves of `budget`:
@@ -425,12 +475,12 @@ impl NurbsFaceBound {
 /// zero where `x` leaves nothing. Written so that a `c` or a `b` of zero
 /// cancels nothing.
 fn solved((a, b, c): (f64, f64, f64), x: f64, budget: f64) -> f64 {
-    if b == 0.0 && c == 0.0 {
-        return f64::INFINITY;
-    }
     let left = budget - a * x.powi(2);
     if left <= 0.0 {
         return 0.0;
+    }
+    if b == 0.0 && c == 0.0 {
+        return f64::INFINITY;
     }
     let bx = b * x;
     left / (bx + (bx.powi(2) + c * left).sqrt())
@@ -939,6 +989,7 @@ struct Window {
     du: f64,
     v: (f64, f64),
     budget: f64,
+    shape: Shape,
 }
 
 /// A run of pieces as one band, with what it is charged.
@@ -955,7 +1006,7 @@ impl Run {
         v: (f64, f64),
         window: Window,
     ) -> Result<Self, TessellateError> {
-        let steps = charged.steps_within((window.du, v.1 - v.0), window.budget);
+        let steps = charged.steps_within((window.du, v.1 - v.0), window.budget, window.shape);
         Ok(Self {
             charged,
             counts: BandCounts {
@@ -1398,12 +1449,10 @@ impl NurbsCellGrid {
     /// - On a face triangulated along its rulings about the row `apex`
     ///   (`trimmed::TrimmedFace::lay_rulings`), [`Self::cert_about`] charges
     ///   `⅛·R·M·Δu²`, `R` the band's farthest share of the way from the
-    ///   apex, and nothing for `Δv`. A triangle there is one step wide, not
-    ///   the two that a cell's neighbours span, and has no point off a row
-    ///   beside it, which is all that [`LATTICE_SHARE`] is kept back for. So
-    ///   one step may spend δ whole: `muu·h_u² = LATTICE_SHARE·δ` at
-    ///   `muu = LATTICE_SHARE·R·M/8`. The speeds are zero, since there is no
-    ///   cell whose two sides [`ASPECT_CAP`] could hold together.
+    ///   apex, and nothing for `Δv`. A triangle there is one step wide, so
+    ///   that is `muu·Δu²` at `muu = R·M/8`, on a strip one row high, which
+    ///   [`NurbsFaceBound::steps_within`] grants δ. The speeds are zero, since
+    ///   there is no cell whose two sides [`ASPECT_CAP`] could hold together.
     fn charged(&self, (lo, hi): (f64, f64), apex: Option<f64>) -> NurbsFaceBound {
         let ri0 = Self::cell_lo(&self.v_cuts, lo);
         let ri1 = Self::cell_hi(&self.v_cuts, hi).max(ri0);
@@ -1416,7 +1465,7 @@ impl NurbsCellGrid {
                 let reach = self.share(lo, apex).max(self.share(hi, apex));
                 let bend = cols.map(|ci| self.bend_at_the_rim(ci, apex));
                 NurbsFaceBound {
-                    muu: 0.125 * LATTICE_SHARE * reach * bend.fold(0.0, f64::max),
+                    muu: 0.125 * reach * bend.fold(0.0, f64::max),
                     ..NurbsFaceBound::ZERO
                 }
             }
@@ -1445,6 +1494,46 @@ impl NurbsCellGrid {
             .fold(f64::INFINITY, f64::min)
     }
 
+    /// **The shape the face is cut in**, for sizing target `budget`: the one
+    /// of the fewest cells. It is read over the whole chart, so that the
+    /// chords, which are laid before the face has a trim box, and the lattice
+    /// read one answer. A trim leaves a strip of the chart a strip.
+    ///
+    /// It is one answer and not a band's own, because a strip spends δ whole
+    /// for having no node beside it: a band one column wide between bands of
+    /// several has theirs on its cuts.
+    pub(crate) fn shape(&self, budget: f64, apex: Option<f64>) -> Shape {
+        if apex.is_some() {
+            return Shape::Row;
+        }
+        let over = |cuts: &[f64]| cuts[cuts.len() - 1] - cuts[0];
+        let (du, dv) = (over(&self.u_cuts), over(&self.v_cuts));
+        let by_rows = |shape| -> f64 {
+            self.v_cuts
+                .windows(2)
+                .map(|w| {
+                    let charged = self.charged((w[0], w[1]), None);
+                    charged.cells_within((du, w[1] - w[0]), budget, shape)
+                })
+                .sum()
+        };
+        let ends = (self.v_cuts[0], self.v_cuts[self.v_cuts.len() - 1]);
+        let row = if self.creases_v.is_empty() {
+            let whole = self.charged(ends, None);
+            whole.cells_within((du, dv), budget, Shape::Row)
+        } else {
+            f64::INFINITY
+        };
+        let (column, lattice) = (by_rows(Shape::Column), by_rows(Shape::Lattice));
+        if row <= column.min(lattice) {
+            Shape::Row
+        } else if column <= lattice {
+            Shape::Column
+        } else {
+            Shape::Lattice
+        }
+    }
+
     /// **The steps that each row of cells allows on its own**, in order over
     /// the whole chart, for sizing target `budget`: what a boundary chord
     /// beside those cells is held to (`crate::chords`), as the chart is cut
@@ -1453,11 +1542,18 @@ impl NurbsCellGrid {
     pub(crate) fn row_steps(&self, budget: f64, apex: Option<f64>) -> Vec<RowSteps> {
         let over = |cuts: &[f64]| cuts[cuts.len() - 1] - cuts[0];
         let chart = (over(&self.u_cuts), over(&self.v_cuts));
+        let ends = (self.v_cuts[0], self.v_cuts[self.v_cuts.len() - 1]);
+        let shape = self.shape(budget, apex);
         self.v_cuts
             .windows(2)
             .map(|w| {
-                let charged = self.charged((w[0], w[1]), apex);
-                let steps = charged.steps_within(chart, budget);
+                // A triangle on one row reaches from this chord to the
+                // chart's far side; about an apex it is charged no more
+                // for that.
+                let across = shape == Shape::Row && apex.is_none();
+                let reached = if across { ends } else { (w[0], w[1]) };
+                let charged = self.charged(reached, apex);
+                let steps = charged.steps_within(chart, budget, shape);
                 RowSteps {
                     v: (w[0], w[1]),
                     steps: (
@@ -1554,7 +1650,13 @@ impl NurbsCellGrid {
             .windows(2)
             .map(|w| (self.charged((w[0], w[1]), apex), (w[0], w[1])))
             .collect();
-        let window = Window { du, v, budget };
+        let shape = self.shape(budget, apex);
+        let window = Window {
+            du,
+            v,
+            budget,
+            shape,
+        };
         #[allow(clippy::float_cmp)] // a cut is the held value itself
         let runs = pieces.chunk_by(|a, _| !self.creases_v.iter().any(|c| *c == a.1.1));
         let mut bands: Vec<BandCounts> = Vec::new();
@@ -3333,6 +3435,7 @@ pub(crate) mod tests {
             du: 1.0,
             v: (0.0, 1.0),
             budget: 1e-5,
+            shape: Shape::Lattice,
         };
         let own: u64 = grid
             .cells()
@@ -3475,6 +3578,7 @@ pub(crate) mod tests {
                 du: 1.0,
                 v: (0.0, 1.0),
                 budget: 1e-3,
+                shape: Shape::Lattice,
             };
             let pieces: Vec<_> = cells.iter().map(|c| (c.bound, c.v)).collect();
             let nodes = |runs: &[Run]| runs.iter().map(|r| r.nodes(window)).sum::<u64>();
@@ -3499,17 +3603,19 @@ pub(crate) mod tests {
         assert!(fewer > 40, "tables where a mixture is cheapest: {fewer}");
     }
 
-    /// **A step pair sized within a window stays inside the certified
-    /// ellipse**, whichever axis is counted first, and is nowhere finer than
-    /// the split selection's: over random bounds, some axes flat, and
-    /// windows either side of the split's steps.
+    /// **What a window's steps grant certifies**: a triangle two steps on
+    /// each axis, or the window's extent where that is less, has a
+    /// certificate of at most δ in every shape that the window can be cut
+    /// in, and a lattice's own cell stays inside the ellipse of its budget,
+    /// at no more cells than the split selection's. Over random bounds, some
+    /// axes flat, and windows either side of the split's steps.
     ///
-    /// *Breaks if* an axis is solved on the whole budget, or the cap is let
-    /// go of.
+    /// *Breaks if* an axis is solved on more than what the other leaves, or a
+    /// window too wide for a strip counts as one.
     #[test]
-    fn steps_within_a_window_spend_no_more_than_the_budget() {
+    fn what_a_windows_steps_grant_certifies() {
         let mut rng = test_utils::fuzz::pinned("nurbs-cert-window", 1);
-        let mut wider = 0;
+        let (mut wider, mut strips) = (0, 0);
         for _ in 0..4000 {
             let mut m = |zero: usize| {
                 if rng.below(zero) == 0 {
@@ -3531,15 +3637,30 @@ pub(crate) mod tests {
                 10f64.powf(rng.range(-3.0, 1.0)),
             );
             let split = b.split_steps(budget);
-            let got = b.steps_within(window, budget);
-            let (hu, hv) = (
-                window.0 / (window.0 / got.hu).ceil().max(1.0),
-                window.1 / (window.1 / got.hv).ceil().max(1.0),
-            );
-            let q = b.muu * hu.powi(2) + 2.0 * b.muv * hu * hv + b.mvv * hv.powi(2);
+            let spent = |(au, av): (f64, f64)| {
+                b.muu * au.powi(2) + 2.0 * b.muv * au * av + b.mvv * av.powi(2)
+            };
+            let reach = |d: f64, h: f64| {
+                let pieces = (d / h).ceil().max(1.0);
+                d * (2.0 / pieces).min(1.0)
+            };
+            for shape in [Shape::Lattice, Shape::Column, Shape::Row] {
+                if b.cells_within(window, budget, shape).is_infinite() {
+                    continue;
+                }
+                strips += usize::from(shape != Shape::Lattice);
+                let got = b.steps_within(window, budget, shape);
+                let cert = 0.25 * spent((reach(window.0, got.hu), reach(window.1, got.hv)));
+                assert!(
+                    cert <= budget / LATTICE_SHARE * (1.0 + 1e-9),
+                    "{shape:?} of {b:?} over {window:?}: {got:?} certifies at {cert}"
+                );
+            }
+            let got = b.steps_within(window, budget, Shape::Lattice);
+            let cell = spent((0.5 * reach(window.0, got.hu), 0.5 * reach(window.1, got.hv)));
             assert!(
-                q <= budget * (1.0 + 1e-9),
-                "{b:?} over {window:?}: {got:?} spends {q}"
+                cell <= budget * (1.0 + 1e-9),
+                "{b:?} over {window:?}: {got:?} spends {cell}"
             );
             let counts = |hu: f64, hv: f64| {
                 (window.0 / hu).ceil().max(1.0) * (window.1 / hv).ceil().max(1.0)
@@ -3551,6 +3672,39 @@ pub(crate) mod tests {
             wider += usize::from(counts(got.hu, got.hv) < counts(split.hu, split.hv));
         }
         assert!(wider > 400, "windows that save cells: {wider}");
+        assert!(strips > 400, "windows that are strips: {strips}");
+    }
+
+    /// **A face is a strip as a whole or not at all**: a chart that one
+    /// column serves is one, with no node in any band, and one row of cells
+    /// that asks for several columns makes the whole chart a lattice, whose
+    /// other rows then keep [`LATTICE_SHARE`] back again.
+    ///
+    /// *Breaks if* the shape is chosen band by band.
+    #[test]
+    fn one_row_of_cells_that_asks_for_columns_makes_the_face_a_lattice() {
+        let budget = 1e-2;
+        let grid = |bent: f64| {
+            let cells = rows_of(4, |i| (if i == 3 { bent } else { 0.0 }, 0.0, 1.0));
+            NurbsCellGrid::from_cells(&cells, Default::default())
+        };
+        let (strip, mixed) = (grid(0.0), grid(1.0));
+        assert_eq!(strip.shape(budget, None), Shape::Column);
+        assert_eq!(mixed.shape(budget, None), Shape::Lattice);
+        let laid = |g: &NurbsCellGrid| {
+            g.band_schedule((0.0, 1.0), (0.0, 1.0), budget, None)
+                .unwrap()
+                .bands
+        };
+        assert!(laid(&strip).iter().all(|b| b.nuc == 1), "no node");
+        assert!(laid(&mixed).iter().any(|b| b.nuc > 1), "columns");
+        let first = |g: &NurbsCellGrid| g.row_steps(budget, None)[0].steps.1;
+        assert!(
+            first(&mixed) < first(&strip),
+            "{} against {}",
+            first(&mixed),
+            first(&strip)
+        );
     }
 
     /// **The rows of a cone are sized on what its certificate charges**: a
