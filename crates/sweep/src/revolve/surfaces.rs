@@ -43,7 +43,7 @@ pub(super) fn wall_surface<T: Decide>(
             radius,
         },
         WallKind::Spheroid { center_sk, radii } => Surface::Spheroid {
-            frame: frame.chart().with_origin(frame.foot3(center_sk)),
+            frame: (if crate::k3("chart") { frame.azimuth } else { frame.chart() }).with_origin(frame.foot3(center_sk)),
             radii,
         },
         WallKind::Torus { center_sk, ring } => Surface::Torus {

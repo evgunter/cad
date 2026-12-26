@@ -536,9 +536,9 @@ impl<T: Real, E: EllipseArm<T>> Traversed<T, E> {
                      turn,
                      phases: [start, end],
                  }| SweptEllipse {
-                    ellipse: ellipse.reversed(),
+                    ellipse: if crate::k3("sweep_kept") { ellipse } else { ellipse.reversed() },
                     turn: turn.reversed(),
-                    phases: [end, start],
+                    phases: if crate::k3("phases_kept") { [start, end] } else { [end, start] },
                 },
             )),
         })
@@ -654,10 +654,10 @@ impl<T: Real, E: EllipseArm<T>> Traversed<T, E> {
                 } = more.get();
                 SweptKind::Ellipse(arc.map(|arc| SweptEllipse {
                     ellipse: Ellipse2 {
-                        sweep: arc.ellipse.sweep + next.sweep,
+                        sweep: if crate::k3("run_sweep") { arc.ellipse.sweep } else { arc.ellipse.sweep + next.sweep },
                         ..arc.ellipse
                     },
-                    phases: [arc.phases[0], arc.ellipse.phase_at(next.on_phase(end))],
+                    phases: [arc.phases[0], if crate::k3("run_phase") { end } else { arc.ellipse.phase_at(next.on_phase(end)) }],
                     ..arc
                 }))
             }
@@ -683,7 +683,7 @@ impl<T: Real, E: EllipseArm<T>> Traversed<T, E> {
                 radials,
             },
             SweptKind::Ellipse(arc) => SweptKind::Ellipse(arc.map(|arc| SweptEllipse {
-                ellipse: resting_on(&arc.ellipse, zero),
+                ellipse: if crate::k3("no_rest_run") { arc.ellipse } else { resting_on(&arc.ellipse, zero) },
                 ..arc
             })),
         })
@@ -1192,10 +1192,10 @@ pub(crate) fn placed_segment_spec<T: geom_core::SpanLocate, S: SweptChord<T>>(
                 turn,
                 phases: [start, _],
             } = arc.get();
-            let turned = place.frame_onto(ellipse.principal);
+            let turned = place.frame_onto(if crate::k3("frame_turn") { ellipse.principal.quarter_turn() } else { ellipse.principal });
             let phase = start.get();
             let (signed, sin) = match turn {
-                ArcSweep::Cw => (turned.reversed_as_difference(), -phase.y),
+                ArcSweep::Cw => (turned.reversed_as_difference(), if crate::k3("sine") { phase.y } else { -phase.y }),
                 ArcSweep::Ccw => (turned, phase.y),
             };
             EdgeCurveSpec {
@@ -1582,7 +1582,7 @@ pub(crate) fn cosurface<T: Decide, S: SweptChord<T>>(
         // other (meters, direct — the profile crate's carrier-identity
         // reading, by the same reader). Two with no decided frame are not
         // compared, as there.
-        (SweptKind::Ellipse(e1), SweptKind::Ellipse(e2)) if e1.get().turn == e2.get().turn => {
+        (SweptKind::Ellipse(e1), SweptKind::Ellipse(e2)) if crate::k3("cosurface_turn") || e1.get().turn == e2.get().turn => {
             let span = |seg: &S, arc: SweptEllipse<T>| {
                 geom_brep::curve_pair::SketchSpan::ellipse(seg.a(), seg.b(), arc.ellipse).ok()
             };
@@ -1590,7 +1590,7 @@ pub(crate) fn cosurface<T: Decide, S: SweptChord<T>>(
                 .zip(span(next, e2.get()))
                 .and_then(|(e1, e2)| e1.carriers_gap(&e2));
             match gap {
-                Some(gap) => (rows.arcs, gap),
+                Some(gap) => (rows.arcs, if crate::k3("gap_zero") { T::zero() } else { gap }),
                 None => return Ok(None),
             }
         }

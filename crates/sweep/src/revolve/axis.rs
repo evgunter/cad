@@ -277,7 +277,7 @@ fn phase_reach<T: Real>(ellipse: Ellipse2<T>, along: Vec2<T>) -> Vec2<T> {
     let principal = ellipse.principal;
     Vec2::new(
         ellipse.semi_u * principal.get().dot(along),
-        ellipse.semi_v * principal.quarter_turn().get().dot(along),
+        if crate::k3("reach_half") { T::zero() } else { ellipse.semi_v * principal.quarter_turn().get().dot(along) },
     )
 }
 
@@ -408,8 +408,8 @@ impl<T: geom_core::SpanLocate> RadialReach<T> {
                         let past = |toward| {
                             turn_past(start.get(), toward, turn, ellipse.angle_swept(turn))
                         };
-                        hi = hi.max(at + reached(rc + by, past(out)));
-                        lo = lo.min(at - reached(rc - by, past(Vec2::zero() - out)));
+                        hi = hi.max(if crate::k3("reach_whole") { rc + by } else { at + reached(rc + by, past(out)) });
+                        if !crate::k3("reach_lo_skip") { lo = lo.min(at - reached(rc - by, past(Vec2::zero() - out))); }
                     }
                 }
                 reach = Some(Self { hi, lo });
@@ -999,7 +999,7 @@ pub(super) fn classify_segment<T: Decide>(
                 ClearanceDecision::ArcCenter,
                 Margin::of(frame.r(ellipse.centre)),
             )?;
-            if !matches!(on_axis.sign, Sign::Zero) {
+            if !crate::k3("centre_skip") && !matches!(on_axis.sign, Sign::Zero) {
                 return Err(off(EllipseOffAxis::Centre));
             }
             // Which semi-axis lies along the axis: the one whose
@@ -1010,7 +1010,7 @@ pub(super) fn classify_segment<T: Decide>(
             // not) and asks nothing of the difference. It is an upper
             // bound: a nearly round arc whose tilt moves nothing past the
             // band is refused all the same.
-            let lever = ellipse.semi_max();
+            let lever = if crate::k3("lever_min") { ellipse.semi_min() } else if crate::k3("lever_diff") { (ellipse.semi_u - ellipse.semi_v).abs() } else if crate::k3("lever_double") { ellipse.semi_max() + ellipse.semi_max() } else { ellipse.semi_max() };
             let along = |direction: UnitVec2<T>| {
                 classify(
                     ClearanceDecision::EllipsePrincipal,
@@ -1019,9 +1019,9 @@ pub(super) fn classify_segment<T: Decide>(
                 .map(Decided::at_zero)
             };
             let (tilt, equatorial, polar) = if let Some(tilt) = along(ellipse.principal)? {
-                (tilt, ellipse.semi_v, ellipse.semi_u)
+                if crate::k3("radii_u") {(tilt, ellipse.semi_u, ellipse.semi_v)} else {(tilt, ellipse.semi_v, ellipse.semi_u)}
             } else if let Some(tilt) = along(ellipse.principal.quarter_turn())? {
-                (tilt, ellipse.semi_u, ellipse.semi_v)
+                if crate::k3("radii_v") {(tilt, ellipse.semi_v, ellipse.semi_u)} else {(tilt, ellipse.semi_u, ellipse.semi_v)}
             } else {
                 return Err(off(EllipseOffAxis::Principal));
             };
@@ -1033,14 +1033,14 @@ pub(super) fn classify_segment<T: Decide>(
                 Margin::metered(
                     turn_past(
                         start.get(),
-                        Vec2::zero() - phase_reach(ellipse, frame.e_r()),
+                        if crate::k3("interior_far") { phase_reach(ellipse, frame.e_r()) } else if crate::k3("interior_unscaled") { Vec2::zero() - frame.e_r() } else { Vec2::zero() - phase_reach(ellipse, frame.e_r()) },
                         turn,
                         ellipse.angle_swept(turn),
                     ),
-                    InfSpeed::new(ellipse.semi_min()),
+                    InfSpeed::new(if crate::k3("interior_max") { ellipse.semi_max() } else { ellipse.semi_min() }),
                 ),
             )?;
-            if !matches!(interior.sign, Sign::Positive) {
+            if !crate::k3("interior_skip") && !matches!(interior.sign, Sign::Positive) {
                 return Err(RevolveError::ArcCrossesAxis {
                     loop_index,
                     segment_index: s.canonical_segment,
@@ -1055,11 +1055,11 @@ pub(super) fn classify_segment<T: Decide>(
             })?;
             Ok(WallClass::Wall {
                 kind: WallKind::Spheroid {
-                    center_sk: resting_on(&ellipse.centre, on_axis.margin),
-                    radii: resting_on(&radii, tilt),
+                    center_sk: if crate::k3("no_rest_centre") { ellipse.centre } else { resting_on(&ellipse.centre, on_axis.margin) },
+                    radii: if crate::k3("no_rest_radii") { radii } else { resting_on(&radii, tilt) },
                 },
                 sense: geom_brep::FaceSense::of_same_sense(crate::swept::centre_on_material_side(
-                    if reverse { turn.reversed() } else { turn },
+                    if reverse != crate::k3("sense") { turn.reversed() } else { turn },
                 )),
             })
         }

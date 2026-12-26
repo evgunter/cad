@@ -268,3 +268,9 @@ mod restatement_census {
         );
     }
 }
+
+/// Review mutants, k3: one is on where `K3_MUTANT` names it.
+pub(crate) fn k3(n: &str) -> bool {
+    static ON: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ON.get_or_init(|| std::env::var("K3_MUTANT").unwrap_or_default()) == n
+}

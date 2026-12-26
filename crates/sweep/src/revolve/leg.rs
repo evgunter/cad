@@ -290,7 +290,7 @@ fn axial_reach<T: Decide>(profile: &ValidatedProfile<T>, frame: &AxisFrame<T>) -
                 profile::SegmentKind::Line { .. } => None,
                 profile::SegmentKind::Arc { arc, .. } => Some((arc.centre, arc.radius)),
                 profile::SegmentKind::Ellipse { ellipse, .. } => {
-                    Some((ellipse.centre, ellipse_reach(ellipse, frame.dir_sk)))
+                    Some((ellipse.centre, if crate::k3("axial_reach") { T::zero() } else { ellipse_reach(ellipse, frame.dir_sk) }))
                 }
             };
             if let Some((centre, by)) = carrier {

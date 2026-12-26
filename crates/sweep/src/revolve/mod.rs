@@ -155,6 +155,9 @@ mod surfaces;
 pub mod tube;
 mod turn;
 #[cfg(test)]
+#[allow(clippy::all, clippy::pedantic, clippy::unwrap_used)]
+mod k3_dump;
+#[cfg(test)]
 mod turn_rows;
 mod upgrade;
 
@@ -1504,6 +1507,10 @@ impl<T: Decide> Classified<T> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp, clippy::panic)]
 mod spheroid_rows;
+
+#[cfg(test)]
+#[allow(clippy::all, clippy::pedantic, clippy::unwrap_used)]
+mod review_k3_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

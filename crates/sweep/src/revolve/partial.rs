@@ -749,7 +749,7 @@ pub(super) fn section_centre<T: Real>(segs: &[SweptSeg<T>]) -> Point2<T> {
     if let [seg] = segs {
         match seg.kind.get() {
             SweptKind::Arc { arc, .. } => return arc.centre,
-            SweptKind::Ellipse(arc) => return arc.ellipse.centre,
+            SweptKind::Ellipse(arc) => return if crate::k3("section_one") { seg.a } else { arc.ellipse.centre },
             SweptKind::Line { .. } => {}
         }
     }
@@ -760,7 +760,7 @@ pub(super) fn section_centre<T: Real>(segs: &[SweptSeg<T>]) -> Point2<T> {
             SweptKind::Line { .. } => {}
             SweptKind::Arc { arc, .. } => points.push(arc.apex(s.a, s.b)),
             SweptKind::Ellipse(arc) => {
-                points.push(arc.ellipse.point_from(s.a, T::from_f64(0.5)));
+                if !crate::k3("section_apex") { points.push(arc.ellipse.point_from(s.a, T::from_f64(0.5))); }
             }
         }
     }
