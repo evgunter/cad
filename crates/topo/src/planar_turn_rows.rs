@@ -982,6 +982,7 @@ fn review_probe_bodies() {
             &[e(ellipse(1.0, k * tol().eps(), 1.0))],
         );
     }
+    panic!("above");
 }
 
 /// A ring of no width once round an ellipse: out by A and G, back by B and H,
@@ -1034,4 +1035,5 @@ fn review_probe_ring() {
             crate::census::probe_base(false);
         }
     }
+    panic!("above");
 }

@@ -1536,6 +1536,7 @@ mod cover_rows {
         }
         super::MUT.store(0, core::sync::atomic::Ordering::Relaxed);
         super::PROBE_BASE.store(false, core::sync::atomic::Ordering::Relaxed);
+        panic!("above");
     }
 
     /// On a whole turn, a run across the place where the parameters start again goes on from a stop of a
@@ -3002,6 +3003,7 @@ mod review_probe {
             println!("minor {minor} closed, second half alone {r:?} (truth false)");
         }
         let _ = Frame::new(Point3::<f64>::origin(), Vec3::unit_z(), Vec3::unit_x());
+        panic!("above");
     }
 
     fn base(on: bool) {
@@ -3078,6 +3080,7 @@ mod review_probe {
             }
         }
         base(false);
+        panic!("above");
     }
 
     struct Rng(u64);
@@ -3272,5 +3275,6 @@ mod review_probe {
             }
         }
         base(false);
+        panic!("above");
     }
 }
