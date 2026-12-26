@@ -135,6 +135,8 @@ mod eval_seam;
 mod face_offset;
 #[path = "finer_mate.rs"]
 mod finer_mate;
+#[path = "r2_11297.rs"]
+mod r2_11297;
 #[path = "flag_and_pivot.rs"]
 mod flag_and_pivot;
 #[path = "focus_highlight.rs"]
