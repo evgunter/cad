@@ -225,6 +225,48 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
         self.span.speed_sup()
     }
 
+    /// **The leg that the piece `p` lies on**: the creases next to it on either
+    /// side, at its own ends or past them, `None` where there is none. No crease
+    /// is inside a piece that the walk stops at ([`Piece::halves`]), but in one
+    /// that is no longer than the band.
+    fn leg(&self, p: Piece<T>) -> [Option<T>; 2] {
+        let (lo, hi) = p.run();
+        let past = |s, t| super::compare(PairWalkRead::CreaseInside, s, t) == Some(Sign::Positive);
+        let creases = || self.creases.iter().copied();
+        [
+            creases().filter(|&c| !past(c, lo)).last(),
+            creases().find(|&c| !past(hi, c)),
+        ]
+    }
+
+    /// Whether `u` is past an end of the leg `[lo, hi]`, or not shown on it.
+    fn off_leg([lo, hi]: [Option<T>; 2], u: T) -> bool {
+        let below = |s, t| {
+            !matches!(
+                super::compare(PairWalkRead::CreaseInside, s, t),
+                Some(Sign::Negative | Sign::Zero)
+            )
+        };
+        lo.is_some_and(|c| below(c, u)) || hi.is_some_and(|c| below(u, c))
+    }
+
+    /// The run `hold` that a polish is held to, no further than the leg
+    /// `[lo, hi]`. An endless span holds nothing on a side with no crease: a
+    /// turn past it is far enough.
+    fn on_leg(&self, hold: Option<(T, T)>, [lo, hi]: [Option<T>; 2]) -> Option<(T, T)> {
+        if lo.is_none() && hi.is_none() {
+            return hold;
+        }
+        let (t0, t1) = self.span.params();
+        let (from, to) = if hold.is_some() {
+            (t0.min(t1), t0.max(t1))
+        } else {
+            let turn = (t1 - t0).abs();
+            (t0.min(t1) - turn, t0.max(t1) + turn)
+        };
+        Some((lo.unwrap_or(from), hi.unwrap_or(to)))
+    }
+
     /// **A bound on the speed over the piece `p`**: on a spline the
     /// greatest over the knot spans the piece meets
     /// ([`geom::SpeedsBySpan::over`]). A slow stretch is then not charged
@@ -1872,13 +1914,22 @@ fn walked<T: geom::StoresFoot>(
                 // piece at the other end, which stops there on its own.
                 let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
                 let slack = slack.without_tangent();
-                let polished = super::tangent::closest_pair(
-                    (a, b),
-                    (ma, mb),
-                    |m| step_taken(m, slack),
-                    (hold(a), hold(b)),
-                );
-                let polished = super::tangent::placed(polished);
+                let polish = |holds| {
+                    let keep = |m| step_taken(m, slack);
+                    super::tangent::placed(super::tangent::closest_pair(
+                        (a, b),
+                        (ma, mb),
+                        keep,
+                        holds,
+                    ))
+                };
+                let mut polished = polish((hold(a), hold(b)));
+                // One that runs over a corner says nothing of its pieces' leg,
+                // whose nearest place can be that corner.
+                let (on_a, on_b) = (ra.leg(pa), rb.leg(pb));
+                if Read::off_leg(on_a, polished[0]) || Read::off_leg(on_b, polished[1]) {
+                    polished = polish((ra.on_leg(hold(a), on_a), rb.on_leg(hold(b), on_b)));
+                }
                 #[cfg(test)]
                 stop_log::record(pa, pb, polished);
                 // Down to the band's own size ([`stops`]).
