@@ -131,6 +131,8 @@ mod an_off_iso_line_on_a_spline_wall_imports_its_general_row;
 mod an_offset_carries_an_imported_record;
 #[path = "an_open_arc_trims_inside_what_its_spline_covers.rs"]
 mod an_open_arc_trims_inside_what_its_spline_covers;
+#[path = "bands_of_one_round_wall_come_back.rs"]
+mod bands_of_one_round_wall_come_back;
 #[path = "cert1_r1_import_probes.rs"]
 mod cert1_r1_import_probes;
 #[path = "cert_n2r2_consumer_probes.rs"]
