@@ -11,7 +11,7 @@ use crate::shared::tol::band;
 use geom::{ConeSlope, Frame, Radius, RingTorus, Surface};
 use geom_brep::{
     CoaxialRead, Crossed, ExtentBall, TangentLocus, TangentLocusError, coaxial_tangent,
-    tangent_locus, touches_no_tube_circle,
+    tangent_locus, touches_along_no_curve,
 };
 use geom_core::test_support::fixture_lever;
 use geom_core::{Interval, Point3, Real, Tol, Vec3};
@@ -109,8 +109,6 @@ enum Pair {
     WiderBall,
     /// A rod down the core's tangent, wider than the tube.
     WiderRod,
-    /// A bend through a larger one's hole, which it fills, moved.
-    BendInHole,
 }
 
 /// The ball or the rod of a pair whose other side is the bend.
@@ -126,10 +124,10 @@ fn beside<T: geom_core::Decide>(pair: Pair, x: T) -> Surface<T> {
     }
 }
 
-/// Whether [`touches_no_tube_circle`] rules out a touch, as a word: what
+/// Whether [`touches_along_no_curve`] rules out a touch, as a word: what
 /// [`said`] comes to off a common axis, without the pose's own reading.
 fn ruled_out<T: geom_core::Decide>(a: &Surface<T>, b: &Surface<T>) -> Said {
-    match touches_no_tube_circle(a, b, band()) {
+    match touches_along_no_curve(a, b, band()) {
         Some(Ok(true)) => Said::None,
         Some(Ok(false)) => Said::Unread,
         Some(Err(_)) => Said::Undecided,
@@ -198,22 +196,6 @@ fn said<T: geom_core::Decide>(pair: Pair, x: T) -> Said {
         | Pair::RodRaised
         | Pair::WiderBall
         | Pair::WiderRod => circle(&beside(pair, x), &bend()),
-        Pair::BendInHole => {
-            // Its core runs along the larger's axis at the origin.
-            let small = Surface::Torus {
-                frame: Frame::new(
-                    Point3::new(one + x, zero, zero),
-                    Vec3::new(zero, one, zero),
-                    Vec3::new(one, zero, zero),
-                ),
-                ring: RingTorus::fixture(one, lit(0.25), Tol::witness()),
-            };
-            let large = Surface::Torus {
-                frame: upright(zero, zero),
-                ring: RingTorus::fixture(lit(0.5), lit(0.25), Tol::witness()),
-            };
-            circle(&small, &large)
-        }
     }
 }
 
@@ -300,44 +282,84 @@ fn a_condition_that_fails_answers_past_one_in_band() {
     ];
     for partner in &far {
         for (a, b) in [(partner, &bend()), (&bend(), partner)] {
-            let read = touches_no_tube_circle(a, b, band());
+            let read = touches_along_no_curve(a, b, band());
             assert!(matches!(read, Some(Ok(true))), "{partner:?}: {read:?}");
         }
     }
     for partner in [ball_of([1.0, 0.0], near), rod_along_tube([0.0, 0.0], near)] {
-        let read = touches_no_tube_circle(&partner, &bend(), band());
+        let read = touches_along_no_curve(&partner, &bend(), band());
         assert!(matches!(read, Some(Err(_))), "{partner:?}: {read:?}");
     }
 }
 
-/// **A rod that may stand on the ring's axis is not off it**: one on the axis
-/// touches the ring along a parallel, whatever its radius, so its radius rules
-/// nothing out. A rod clear of the ring in its hole is read off the axis where
-/// it leans, and unread over a box that reaches the axis. Red where a tilt left
+/// **A rod that may stand on the ring's axis is not off it**: a rod that
+/// fills the hole touches the ring along its inner equator, wider than the tube
+/// though it is. Leaning in band it is decided on no axis and still touches
+/// within the band, so its radius rules nothing out. Red where a tilt left
 /// undecided is taken for a lean.
 #[test]
 fn a_tilt_left_undecided_is_not_off_the_axis() {
-    fn read<T: geom_core::Decide>(lean: T) -> CoaxialRead<()> {
-        let rod = rod(frame([T::zero(); 3], lean), 0.3);
-        let read = coaxial_tangent(&rod, &bend(), fixture_lever(lit(10.0)), band());
-        read.expect("the rod stands clear of the ring").map(|_| ())
-    }
-    assert!(matches!(read(0.0), CoaxialRead::NoCurve));
-    assert!(matches!(read(0.01), CoaxialRead::OffAxis));
-    let leans = |lo, hi| read(Interval::from_bounds(lo, hi));
-    assert!(matches!(leans(0.01, 0.02), CoaxialRead::OffAxis));
-    assert!(matches!(leans(0.0, 0.01), CoaxialRead::Unread));
+    let read = |lean: f64, r: f64| {
+        let rod = rod(frame([0.0; 3], lean), r);
+        coaxial_tangent(&rod, &bend(), fixture_lever(10.0), band()).map(|read| read.map(|_| ()))
+    };
+    assert!(matches!(read(0.0, 0.75), Ok(CoaxialRead::Along(()))));
+    let leaning = read(band().zero(), 0.75);
+    assert!(matches!(leaning, Ok(CoaxialRead::Unread)), "{leaning:?}");
 }
 
-/// **Two tori off one axis are unread, touch or not**: a ring that fills
-/// another's hole touches it along a circle of its own tube, with a tube of
-/// another radius.
+/// **A torus and another carrier off one axis are tangent nowhere where
+/// their gap is clear**, apart, through one another or crossing, over a box as
+/// at each member; and a touch, or a box that reaches one, is no such answer.
+/// Red where the gap is not asked, or where a gap that closes answers.
 #[test]
-fn two_tori_off_a_common_axis_are_unread() {
-    for x in [0.0, 0.01] {
-        assert!(
-            matches!(said(Pair::BendInHole, x), Said::Unread | Said::Undecided),
-            "at {x}"
-        );
+fn a_clear_gap_is_no_touch_whatever_the_pair() {
+    fn pair<T: geom_core::Decide>(what: &str, x: T) -> (Surface<T>, Surface<T>) {
+        let (zero, one) = (T::zero(), T::one());
+        let (y, across) = (Vec3::new(zero, one, zero), Vec3::new(one, zero, zero));
+        let ring = |x: T| Surface::Torus {
+            frame: Frame::new(Point3::new(x, zero, zero), y, across),
+            ring: RingTorus::fixture(one, lit(0.25), Tol::witness()),
+        };
+        let cone = Surface::Cone {
+            frame: upright(x, lit(-1.0)),
+            slope: ConeSlope::fixture_half_angle(T::pi() / lit(6.0)),
+        };
+        match what {
+            "links" => (bend(), ring(one + x)),
+            "rings crossing" => (bend(), ring(lit::<T>(1.95) + x)),
+            "a ring that fills a hole" => {
+                let large = Surface::Torus {
+                    frame: upright(zero, zero),
+                    ring: RingTorus::fixture(lit(0.5), lit(0.25), Tol::witness()),
+                };
+                (ring(one + x), large)
+            }
+            "a cone off the axis" => (cone, bend()),
+            _ => panic!("no pair {what}"),
+        }
     }
+    fn read<T: geom_core::Decide>(what: &str, x: T) -> Said {
+        let (a, b) = pair(what, x);
+        let lever = fixture_lever(lit(10.0));
+        let both = [(&a, &b), (&b, &a)].map(|(a, b)| {
+            let read = coaxial_tangent(a, b, lever, band()).expect("the axes are read");
+            assert!(matches!(read, CoaxialRead::OffAxis), "{what}: {read:?}");
+            ruled_out(a, b)
+        });
+        assert_eq!(both[0], both[1], "{what} in either order");
+        both[0]
+    }
+    for (what, at) in [
+        ("links", 0.0),
+        ("rings crossing", 0.0),
+        ("a cone off the axis", 0.2),
+    ] {
+        let over = read(what, Interval::from_bounds(at - 1e-3, at + 1e-3));
+        assert_eq!(over, Said::None, "{what}");
+        for x in [at - 1e-3, at, at + 1e-3] {
+            assert_eq!(read(what, x), Said::None, "{what} at {x}");
+        }
+    }
+    assert_ne!(read("a ring that fills a hole", 0.0), Said::None);
 }

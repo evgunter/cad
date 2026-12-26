@@ -47,6 +47,7 @@ use geom_core::{
     Vec3,
 };
 
+use super::coaxial::Axes;
 use super::gap::{Core, Gap, GapRefusal, GapRows, Spine, critical_gap};
 use super::torus_arms::{self, ArmRefusal, Pinch, SphereMeridian, SphereParts, SquareWall};
 use super::torus_coincidence::{TorusCoincidence, TorusData, tori_coincide};
@@ -113,7 +114,9 @@ geom_core::decisions! {
         TubeNestFloor,
         /// Which torus's ball is the smaller.
         SmallerBall,
-        /// A ball or a rod touches the torus along no circle of its tube.
+        /// A pair off a common axis touches along no curve.
+        NoCurve,
+        /// A ball or a rod is not as a touch along a circle of the tube takes.
         NoTubeCircle,
         /// Its radius is the tube's.
         TubeRadius,
@@ -316,7 +319,7 @@ impl<T: Real> Ring<T> {
         else {
             return None;
         };
-        // The frame's own axis, the witness it holds: not squared again.
+        // The frame's own axis, the witness it holds.
         Some(Self {
             frame: carrier_frame,
             center: carrier_frame.origin(),
@@ -1134,9 +1137,58 @@ impl<T: Decide> CylinderTorusPose<T> {
     }
 }
 
-/// **Whether a ball or a rod and a torus, decided off a common axis, touch
-/// along no curve**: `Some(true)` where one of the conditions of such a touch
-/// is decided to fail, and `None` for any other pair of kinds.
+/// **Whether a torus and a carrier of another axis touch along no curve**, by
+/// the pair's critical gap or, for a ball or a rod, by what such a touch would
+/// take: what [`CoaxialRead::OffAxis`](super::CoaxialRead::OffAxis) leaves to
+/// ask. `None` for a pair without a torus, and for a plane and a torus.
+///
+/// **Another torus or a cone** is tangent nowhere where the gap is decided
+/// clear of both levels ([`TorusGap::Transverse`]): a tangency is a critical
+/// point of the distance between the cores, at one of them. That holds however
+/// the axes stand. A gap that closes says that they touch, and not along what.
+///
+/// **A ball or a rod**, decided off a common axis, by [`tube_circle_fails`].
+///
+/// The record holds the answer alone.
+///
+/// # Errors
+///
+/// The gap, or every condition that is not decided to hold, is undecided, or
+/// the sweep of the gap spent its cells.
+pub fn touches_along_no_curve<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    band: Band,
+) -> Option<Result<bool, SectionError>> {
+    use geom::SurfaceKind::{Cone, Cylinder, Sphere, Torus};
+    let tangent_nowhere = |gap| matches!(gap, TorusGap::Transverse);
+    let read = || match (a.kind(), b.kind()) {
+        (Torus, Torus) => {
+            TorusTorusPose::decide(a, b, band).map(|pose| Ok(tangent_nowhere(pose?.gap())))
+        }
+        (Torus, Cone) | (Cone, Torus) => {
+            super::ConeTorusPose::decide(a, b, band).map(|pose| match pose?.stance() {
+                super::KtStance::Apart(gap) => Ok(tangent_nowhere(gap)),
+                super::KtStance::Coaxial { .. } | super::KtStance::Apex(_) => Ok(false),
+            })
+        }
+        (Torus, Sphere | Cylinder) | (Sphere | Cylinder, Torus) => {
+            tube_circle_fails(a, b, band).map(|read| read.map_err(SectionError::undecided_on))
+        }
+        _ => None,
+    };
+    let asked = matches!(
+        (a.kind(), b.kind()),
+        (Torus, Torus | Cone | Sphere | Cylinder) | (Cone | Sphere | Cylinder, Torus)
+    );
+    asked.then(|| {
+        geom_core::k_stats::asked_bare(TorusPairRead::NoCurve, || read().unwrap_or(Ok(false)))
+    })
+}
+
+/// **Whether one of the conditions fails under which a ball or a rod and a
+/// torus, decided off a common axis, touch along a curve**; `None` for any
+/// other pair of kinds.
 ///
 /// Along a curve of tangency the two share their normals, so the feet of its
 /// points on the core circle and on the ball's centre, or the rod's axis, keep
@@ -1145,17 +1197,14 @@ impl<T: Decide> CylinderTorusPose<T> {
 /// stand one distance from the centre or the axis, and the pair would be
 /// coaxial. So the foot is one point, the curve is the circle of the tube about
 /// it, and the ball is as wide as the tube and centred there, or the rod is and
-/// runs along the core's tangent there.
-///
-/// Read are the radius; the distance from the core of the ball's centre, or of
+/// runs along the core's tangent there. Read are the radius; the distance from the core of the ball's centre, or of
 /// the rod's point nearest the torus's centre, which is that tangent's touch;
-/// and a rod's lean out of the core's plane. Whichever fails answers, and the
-/// record holds that answer alone.
+/// and a rod's lean out of the core's plane. Whichever fails answers.
 ///
 /// # Errors
 ///
 /// No condition is decided to fail, and one is undecided.
-pub fn touches_no_tube_circle<T: Decide>(
+fn tube_circle_fails<T: Decide>(
     a: &Surface<T>,
     b: &Surface<T>,
     band: Band,
@@ -1471,8 +1520,7 @@ type Touch<T> = Option<(Curve3<T>, MarginDiag)>;
 /// **The parallel two coaxial tori are tangent along**, with the margins
 /// that decided it, the coaxiality's and the tube row's jointly; `None`
 /// for tori in any other pose, for two records of one torus, and for a
-/// pair that is not two tori. Beside it, whether they are decided on one
-/// axis. Off a common axis it reads no gap between
+/// pair that is not two tori. Beside it, how their axes stand. Off a common axis it reads no gap between
 /// the tubes, so an undecided one refuses nothing here.
 ///
 /// # Errors
@@ -1482,22 +1530,22 @@ pub(super) fn coaxial_tori_tangent<T: Decide>(
     a: &Surface<T>,
     b: &Surface<T>,
     band: Band,
-) -> Result<(Touch<T>, bool), SectionError> {
+) -> Result<(Touch<T>, Axes), SectionError> {
     let read = match ToriAxes::read(a, b, band) {
-        None | Some(Err(TorusPoseRefusal::Coincident)) => return Ok((None, false)),
+        None | Some(Err(TorusPoseRefusal::Coincident)) => return Ok((None, Axes::Unsaid)),
         Some(read) => read?,
     };
     match read.axes {
         AxisPose::Coaxial { slack, margin } => {
             let (_, (sign, tube)) = coaxial_tube_rows(read.rings, slack, band)?;
             if sign != Sign::Zero {
-                return Ok((None, true));
+                return Ok((None, Axes::One));
             }
             let circle = tori_tangent_parallel(read.rings)?;
-            Ok((Some((circle, margin.jointly(tube))), true))
+            Ok((Some((circle, margin.jointly(tube))), Axes::One))
         }
         AxisPose::Undecided(diag) => Err(SectionError::Escalated(crate::SectionMargin::pose(diag))),
-        AxisPose::Parallel { .. } | AxisPose::Tilted | AxisPose::Other => Ok((None, false)),
+        AxisPose::Parallel { .. } | AxisPose::Tilted | AxisPose::Other => Ok((None, Axes::Apart)),
     }
 }
 

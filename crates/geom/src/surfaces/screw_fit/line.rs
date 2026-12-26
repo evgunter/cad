@@ -363,7 +363,7 @@ mod rows {
             let long = 0.4 * s.screw.climb.abs();
             s.curve = crate::Curve3::Line(crate::Line {
                 origin: frame.at_local((far, 0.0, 0.0)),
-                dir: geom_core::UnitVec3::squared(frame.u_ref()),
+                dir: geom_core::UnitVec3::along(frame.u_ref()),
             });
             s.span = (0.0, long);
             let section = fit_section(&s, tol).expect("the section fits");

@@ -689,7 +689,7 @@ fn out_of_inventory_boundaries_refuse_typed() {
     // (c) non-axial line on a cylinder.
     let mut lp = patch_loop(&s, [0.0, 1.0, 0.0, 1.0], 1.0, false);
     if let Curve3::Line(geom::Line { dir, .. }) = &mut lp.edges[1].carrier {
-        *dir = geom_core::UnitVec3::squared(dir.get() + u_ref * 0.2);
+        *dir = geom_core::UnitVec3::along(dir.get() + u_ref * 0.2);
     }
     assert!(
         matches!(

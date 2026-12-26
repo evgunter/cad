@@ -1189,7 +1189,7 @@ mod tests {
             let (near, far) = (at(10_000).z, at(0).z);
             let chord = Curve3::Line(geom::Line {
                 origin: Point3::new(near * gamma.tan(), 0.0, near),
-                dir: UnitVec3::squared(Vec3::new(gamma.sin(), 0.0, gamma.cos())),
+                dir: UnitVec3::along(Vec3::new(gamma.sin(), 0.0, gamma.cos())),
             });
             let long = (far - near) / gamma.cos();
             let band = chord.cover_over(ParamWindow::new(0.0, long)).unwrap();
@@ -1232,7 +1232,7 @@ mod tests {
                     let (a, b) = (on(gamma, from, turn), on(gamma, to, turn + 0.4));
                     let chord = Curve3::Line(geom::Line {
                         origin: a,
-                        dir: UnitVec3::squared(b - a),
+                        dir: UnitVec3::along(b - a),
                     });
                     let region = chord.cover_over(ParamWindow::new(0.0, (b - a).norm()));
                     let region = region.unwrap();

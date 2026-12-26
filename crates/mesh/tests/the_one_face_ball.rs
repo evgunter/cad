@@ -190,7 +190,9 @@ fn digest(mesh: &mesh::Mesh) -> u64 {
 /// battery, and its mesh is pinned. A moved digest is a changed mesh:
 /// re-pin it with its cause, or fix the change. Re-pinned when every
 /// non-planar face moved to the chart lane (the hemisphere on the
-/// lattice, the cone walked).
+/// lattice, the cone walked), and when a direction came to be stored
+/// corrected: the hemisphere's flat disc has its corners on one circle, so
+/// a last place picks between its diagonals, and no vertex moved.
 #[test]
 fn a_wrap_tip_cap_meshes_off_its_rim() {
     for (name, body, exact, pinned) in [
@@ -198,7 +200,7 @@ fn a_wrap_tip_cap_meshes_off_its_rim() {
             "hemisphere",
             one_wrap_edge(hemisphere(), NORTH),
             (2.0 * PI / 3.0, 3.0 * PI),
-            0x27ce_f28f_7c03_6aec_u64,
+            0xeafa_4aac_a981_9d9a_u64,
         ),
         (
             "cone",

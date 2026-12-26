@@ -824,7 +824,7 @@ fn a_sample_of_the_reviews_fuzz_reads_soundly_to_its_rounding() {
         let k = curve.conic().expect("an ellipse");
         let window = (f(case.window[0]), f(case.window[1]));
         let c = Point3::new(f(case.c[0]), f(case.c[1]), f(case.c[2]));
-        let dir = UnitVec3::held(Vec3::new(f(case.dir[0]), f(case.dir[1]), f(case.dir[2])));
+        let dir = UnitVec3::along(Vec3::new(f(case.dir[0]), f(case.dir[1]), f(case.dir[2])));
         let span = (f(case.span[0]), f(case.span[1]));
         let (near, _) = piece_distance(&curve, window, c).expect("an ellipse");
         let line = Curve3::Line(geom::Line { origin: c, dir });
