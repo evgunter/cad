@@ -55,5 +55,7 @@ slid there. The foot's height is a variable, and the stop thins it in one
 edit: the ears still stand on the foot, at the closed form for that
 height. The hub is drawn on the ear's outer face with `draw_on_face`.
 
-Two findings: `work/pydoor/a-traced-chain-has-no-tangent-arc.md` and
-`work/refs/an-extrudes-side-wall-has-no-name-door.md`.
+One finding: `work/refs/an-extrudes-side-wall-has-no-name-door.md`. The
+ear cannot be drawn this way in Python yet, since a Python `Chain` cannot
+close on a smooth seam
+(`work/pydoor/python-writes-no-formula-into-a-path-step.md`, option 2).

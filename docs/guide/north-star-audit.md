@@ -76,7 +76,7 @@ There is one row for each stop of the tour, in the tour's order.
 | 49 | `impeller6` | YES\* | G8 | no Python test yet |
 | 50 | `impeller8` | YES\* | G8 | as row 49 |
 | 51 | `impeller12` | YES\* | G8 | as row 49 |
-| 52 | `clevis` | YES\* | — | the scene draws the ear down to the foot's top. A Python `Chain` has no arc along its heading, so the test writes the foot's height out for the ear (`work/pydoor/a-traced-chain-has-no-tangent-arc.md`) |
+| 52 | `clevis` | YES\* | — | the scene draws the ear down to the foot's top. A Python `Chain` cannot close on a smooth seam, so the test writes the foot's height out for the ear (`work/pydoor/python-writes-no-formula-into-a-path-step.md`, option 2) |
 | 53 | `bench60` | YES\* | — | the bench of row 44 at 60° |
 | 54 | `bench90` | YES\* | — | the bench of row 44 at 90° |
 

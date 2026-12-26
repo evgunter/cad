@@ -49,13 +49,14 @@ use core::f64::consts::PI;
 use pncad::document::pose::{PoseDef, RoleRead};
 use pncad::document::{
     Bodies, CancelToken, Dimension, Doc, DocEdit, EvalOptions, Evaluation, Formula, FreeValue,
-    FreeVar, LoopProgram, Node, OnFace, Operand, Placed, ProfileProgram, ProgramArcData,
-    ProgramStep, ProgramTarget, RecipeNodeId, TraceCrossing, TracePassage, TraceSense, VarDecl,
-    VarName, apply, draw_on_face, evaluate,
+    FreeVar, LoopProgram, Node, OnFace, Operand, Placed, ProfileProgram, ProgramTarget,
+    RecipeNodeId, TraceCrossing, TracePassage, TraceSense, VarDecl, VarName, apply, draw_on_face,
+    evaluate,
 };
 use pncad::geom_brep::OutwardNormal;
 use pncad::geom_core::Tol;
 use pncad::prelude::{AuthoredNode, StableName};
+use pncad::profile::ArcSweep;
 use pncad::select::{
     CapEnd, EntityKind, NamePat, SegPat, SegTag, Selector, all_faces, face_frame, select,
 };
@@ -180,11 +181,8 @@ fn extrude(
 
 /// The ear's outline, tracing the foot's top as face 0: down one side
 /// from the pin's height until it enters the foot, along the foot's
-/// top, up the other side, and over a half-circle tangent to both.
-//
-// GAP (work/pydoor/a-traced-chain-has-no-tangent-arc.md): `Chain` has no
-// method for an arc along its heading, so the half-circle is written as
-// the document's own step.
+/// top, up the other side, and over a half-circle about the pin's
+/// centre, tangent to both.
 fn ear_outline() -> Chain {
     let scalar = |v| Formula::scalar(v).expect("a finite number");
     Chain::at(len(-EAR_R), len(PIN_Y))
@@ -197,9 +195,11 @@ fn ear_outline() -> Chain {
         .line_to(ProgramTarget::AtX(len(EAR_R)))
         .line_to(ProgramTarget::Point([len(EAR_R), len(PIN_Y)]))
         .tangent()
-        .then_steps([ProgramStep::ArcTo(ProgramArcData::End {
-            target: ProgramTarget::StartArriving,
-        })])
+        .arc_about(
+            [Formula::zero(Dimension::Length), len(PIN_Y)],
+            ArcSweep::Ccw,
+            ProgramTarget::StartArriving,
+        )
 }
 
 /// The circle of radius `r` about the pin's centre.
@@ -213,6 +213,7 @@ fn about_the_pin(r: f64) -> LoopProgram<Formula> {
 /// The clevis's recipe, and the nodes the stop reads.
 struct Recipe {
     doc: Doc<ProfileProgram>,
+    ear: RecipeNodeId,
     half: RecipeNodeId,
     image: RecipeNodeId,
     part: RecipeNodeId,
@@ -231,6 +232,9 @@ fn document(tol: Tol) -> Recipe {
     .expect("the foot's height declares")
     .doc;
     // `[-FOOT_X, FOOT_X] × [0, foot]`.
+    // GAP (work/doctail/a-rectangle-known-by-its-edges-has-no-door.md):
+    // `LoopProgram::rectangle` takes numbers, so one whose height is a
+    // formula is written as the variant, its centre halved by hand.
     let rectangle = LoopProgram::Rectangle {
         centre: [
             Formula::zero(Dimension::Length),
@@ -245,12 +249,15 @@ fn document(tol: Tol) -> Recipe {
     };
     let foot = profile(&mut doc, vec![rectangle], tol);
     let foot = extrude(&mut doc, foot, FOOT, tol);
+    // The two faces of the foot that the rest is built on: its top, and
+    // the start cap, the part's mid-plane.
+    let ev = eval(&doc, tol);
+    let (top, mid_plane) = (top_of(&ev, foot), cap(&ev, foot, CapEnd::Start));
 
     // The ear, sketched where it stands: on a plane `GAP` out from the
     // foot's mid-plane, its sides drawn down to the foot's top.
     let out = Placed::unmated(crate::world::slides([0.0, 0.0, GAP]));
     let ear_plane = insert(&mut doc, Node::datum(foot, out.bundle()), tol);
-    let top = top_of(&eval(&doc, tol), foot);
     let ear = drawn_profile(
         Operand::output(ear_plane, 0),
         vec![Operand::select(foot, vec![top])],
@@ -289,9 +296,8 @@ fn document(tol: Tol) -> Recipe {
     // GAP (work/selfref/a-face-read-as-a-plane-has-no-constructor.md):
     // "this face as a plane" is spelled as its whole operand tree, as
     // `assembly.rs`'s own `fn plane` spells it for a mate's head.
-    let start = cap(&eval(&doc, tol), foot, CapEnd::Start);
     let plane = RoleRead::plain(Operand::Pose(Box::new(PoseDef::Plane {
-        face: Operand::select(foot, vec![start]),
+        face: Operand::select(foot, vec![mid_plane]),
     })));
     let image = insert(&mut doc, Node::mirror(half, plane), tol);
     let whole = insert(
@@ -325,6 +331,7 @@ fn document(tol: Tol) -> Recipe {
     );
     Recipe {
         doc,
+        ear,
         half,
         image,
         part,
@@ -361,11 +368,16 @@ fn assert_volume(what: &str, got: f64, want: f64) {
     );
 }
 
+/// The volume of the ear on a foot `foot` high: its rectangle from the
+/// foot's top to the pin, and the half-circle above.
+fn ear_volume(foot: f64) -> f64 {
+    EAR * (2.0 * EAR_R * (PIN_Y - foot) + PI * EAR_R * EAR_R / 2.0)
+}
+
 /// The volume of the half, undrilled, with its foot `foot` high: the
-/// foot, the ear's rectangle and half-circle above it, and the hub.
+/// foot, the ear and the hub.
 fn half_volume(foot: f64) -> f64 {
-    let ear = 2.0 * EAR_R * (PIN_Y - foot) + PI * EAR_R * EAR_R / 2.0;
-    2.0 * FOOT_X * foot * FOOT + ear * EAR + PI * HUB_R * HUB_R * HUB
+    2.0 * FOOT_X * foot * FOOT + ear_volume(foot) + PI * HUB_R * HUB_R * HUB
 }
 
 /// The volume of the bored part with its foot `foot` high: two halves,
@@ -379,6 +391,8 @@ fn part_volume(foot: f64) -> f64 {
 fn checked(r: &Recipe, foot: f64, tol: Tol) -> (Evaluation<f64>, Body<f64>) {
     let ev = eval(&r.doc, tol);
     let read = |id| volume(&body_at(&ev, id, tol), tol);
+    // Alone, since an ear sunk into the foot makes the same half.
+    assert_volume("the ear", read(r.ear), ear_volume(foot));
     assert_volume("the half", read(r.half), half_volume(foot));
     assert_volume("the mirror image", read(r.image), half_volume(foot));
     let body = body_at(&ev, r.part, tol);
@@ -436,8 +450,9 @@ pub fn stop(tol: Tol) -> TourStop {
              2.5 + 13π/256 (gated 1e-9 relative); every vertex's reflection across the \
              mid-plane is a vertex too, both hubs standing outward. The foot thinned from \
              {FOOT_H} to {FOOT_THIN} in one edit, the ears still stand on it: one solid, \
-             V = {thin:.9} = 1.8 + 13π/256, where ears drawn to y = {FOOT_H} would hang \
+             V = {thin:.9} = {:.1} + 13π/256, where ears drawn to y = {FOOT_H} would hang \
              {:.1} above it",
+            thin - 13.0 * PI / 256.0,
             FOOT_H - FOOT_THIN
         )),
         view: View {

@@ -1032,8 +1032,8 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
     }
 
     println!(
-        "\n-- the clevis (the recipe layer's mirror: half a part authored, Node::Mirror \
-         across its own mid-plane face for the rest) --"
+        "\n-- the clevis (half a part authored, its ear drawn down to the foot's top, and \
+         Node::Mirror across its own mid-plane face for the rest) --"
     );
     visit(&clevis::stop(tol));
 

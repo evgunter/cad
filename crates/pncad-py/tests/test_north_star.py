@@ -3675,14 +3675,19 @@ class TestClevis(unittest.TestCase):
     and bored through both ears.
 
     The hub is sketched on the ear's outer face. The scene draws the ear
-    down to the foot's top, so that its foot is read off the part. A
-    Python `Chain` cannot write the ear's half-circle
-    (`work/pydoor/a-traced-chain-has-no-tangent-arc.md`), so here the
-    foot's height is a number that the ear repeats.
+    down to the foot's top, and thins the foot in one edit, which the ear
+    follows. A Python `Chain` cannot close on a smooth seam
+    (`Start.arrives_tangent()`), and every corner of the ear that a chain
+    could start at is on the trace
+    (`work/pydoor/python-writes-no-formula-into-a-path-step.md`, option
+    2). So here the ear repeats the foot's height as a number, and each
+    height is a document of its own.
 
     Oracle, the scene's own (`part_volume`): two halves less the bore,
     `2.5 + 13π/256` at the height drawn, and `1.8 + 13π/256` at the
-    thinner foot that the scene edits it to."""
+    thinner foot that the scene edits it to. A copy of the half slid
+    across the mid-plane has that volume too, so each vertex's reflection
+    is looked for as well."""
 
     GAP, EAR, EAR_R, PIN_Y = 0.5, 0.25, 0.5, 1.5
     HUB_R, HUB, BORE_R, PAST = 0.375, 0.125, 0.25, 0.125
@@ -3728,10 +3733,20 @@ class TestClevis(unittest.TestCase):
         for foot_h, straight in ((0.5, 2.5), (0.3, 1.8)):
             with self.subTest(foot_h=foot_h):
                 doc, part = self.clevis(foot_h)
-                body = evaluate(doc).value(part).body()
+                ev = evaluate(doc)
+                body = ev.value(part).body()
                 body.validate()
                 want = straight + 13 * math.pi / 256
                 self.assertAlmostEqual(pinned(body).volume, want, delta=1e-9)
+                at = [
+                    tuple(c.meters for c in ev.vertex_position(part, v))
+                    for v in ev.all_vertices(part)
+                ]
+                for x, y, z in at:
+                    self.assertTrue(
+                        any(math.dist((x, y, -z), q) <= 1e-12 for q in at),
+                        f"no vertex at the reflection of {(x, y, z)}",
+                    )
 
 
 class TestMeshCrossCheck(unittest.TestCase):
