@@ -13,3 +13,4 @@ R1 is an Opus, R2 the drawn one. Exposure: eight commits of the unit's branch ca
 - Protocol: `1a8bbd36424`. Frozen head: `95e81fd34204b7ca741bf82b7a13217cbf6a0f22`.
 - Byte: **142**, arm **OO**, 2026-12-26T08:04Z.
 - Two cloud sessions were refused a start for the account's limit at 08:05Z and archived; neither read anything. The pair runs as two fresh agents on the machine of the PR's author's session, dispatched by it with the orchestrator's text verbatim, and reports straight to the orchestrator. Both sides alike.
+- 2026-12-26T08:07Z: the author withdrew the head, since the unit was not whole. No review had been reported. The draw stands (letter, tier and unit are unchanged), and the pair gets a new frozen head and a brief that covers what is added.
