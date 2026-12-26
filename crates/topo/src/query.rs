@@ -78,7 +78,7 @@ pub use geom::{CurveKind, SurfaceKind};
 pub use crate::EdgeTurn;
 
 /// How a face leans against a pull direction, measured and not decided.
-pub use crate::lean::{FaceLean, LeanRun, LeanUnread, face_lean};
+pub use crate::lean::{Bracket, FaceLean, LeanRun, LeanUnread, face_lean};
 /// How far an entity's points are offset from a plane, measured and not
 /// decided.
 pub use crate::plane_offsets::{OffsetEnd, OffsetOf, OffsetUnread, Offsets, offsets};

@@ -309,9 +309,11 @@ fn every_formula_the_door_walks_refuses_typed_as_an_unheld_name() {
         "edge".to_owned(),
         pathed.doc,
         Node::Sweep {
-            profile: profile.into(),
-            path: path.into(),
-            heading: crate::fixture::ang(0.0),
+            section: profile.into(),
+            motion: editor_core::SweepMotion::Path {
+                path: path.into(),
+                heading: crate::fixture::ang(0.0),
+            },
         },
     ));
     for d in corpus::documents() {

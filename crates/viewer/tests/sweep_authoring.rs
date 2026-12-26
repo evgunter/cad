@@ -488,7 +488,7 @@ fn arcs(session: &DocSession, path: RecipeNodeId) -> Vec<(f64, f64)> {
     let Some(ValuePayload::Path(chain)) = run.value(path).map(|value| &value.payload) else {
         panic!("the path has a value")
     };
-    { chain.legs() }
+    { chain.chain.legs() }
         .filter_map(|leg| match leg.segment {
             pncad::profile::ConstructedSegment::Arc { arc, .. } => Some((arc.radius, arc.sweep)),
             _ => None,
@@ -1136,6 +1136,7 @@ mod driven {
             panic!("the path has a value: {}", d.dump())
         };
         chain
+            .chain
             .legs()
             .filter_map(|leg| match leg.segment {
                 pncad::profile::ConstructedSegment::Arc { arc, .. } => {
@@ -1261,7 +1262,7 @@ mod driven {
             else {
                 panic!("the path is open and has a value: {}", d.dump())
             };
-            (chain.legs())
+            (chain.chain.legs())
                 .map(|leg| {
                     assert!(
                         matches!(leg.segment, pncad::profile::ConstructedSegment::Line { .. }),
