@@ -44,7 +44,8 @@ pub fn speed_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> Option<T> {
 /// over a whole period above, and a spline's control-net bounds
 /// ([`crate::NurbsCurve3::speed_lower_bound`], whose floor may be zero,
 /// negative or poison: its assemblies are joined by `max`, and each may
-/// read below zero where the hodograph runs near the origin). A rational spline's bounds are certified at `Interval`;
+/// read below zero where the hodograph runs near the origin). A rational
+/// spline's bounds are certified at `Interval`;
 /// at `f64` they are the same expressions in round-to-nearest, not a
 /// bound at extreme weights ([`ProvedSpeed`]'s is).
 ///
@@ -68,16 +69,28 @@ pub fn speed_sup<T: SpanLocate>(carrier: &crate::Curve3<T>) -> SupSpeed<T> {
 }
 
 /// **[`speed_sup`] and [`speed_sup_between`] as bounds at every scalar.** A
-/// rational spline's are read at `Interval` where `T` is no enclosure: on
-/// the carrier's stored numbers, each bound the upper end. In
-/// round-to-nearest the same expressions bound nothing, since their error
-/// grows with the spread of the weights ([`speed_range`]). Every other
-/// carrier's are the two functions' own. The number alone at a dual: a
+/// spline's are read at `Interval` where `T` is no enclosure: on the
+/// carrier's stored numbers, each bound the upper end. In round-to-nearest
+/// the same expressions bound nothing: a rational spline's error grows with
+/// the spread of the weights ([`speed_range`]), and a plain one's is a last
+/// place. Every other carrier's are the two functions' own, a closed form
+/// that is right to its rounding. The number alone at a dual: a
 /// bound carries no derivative. Poison where the reading at `Interval`
 /// does not certify.
+///
+/// **Why it is never low.** With `A = Σ N wP` and `W = Σ N w`, a rational
+/// curve's `C′` is `(A′W − AW′)/W²`. Over a Bézier piece both halves are
+/// Bernstein polynomials, raised to one degree with coefficients `a_k` and
+/// `b_k`, and every `b_k` is positive as every weight is. So `C′` is a convex
+/// combination of the ratios `a_k/b_k`, and `|C′| ≤ max_k |a_k|/b_k`
+/// (`geom_core::spline::derivative`, "The quotient bound"). The pieces cover
+/// the stretch asked of. The stored numbers are included exactly, each step
+/// from them to the ratios is rounded outward, and the greatest upper end is
+/// what is returned. It may be loose, since the ratios are of a hull; a
+/// shorter stretch reads tighter.
 pub struct ProvedSpeed<'a, T: SpanLocate> {
     carrier: &'a crate::Curve3<T>,
-    /// A rational spline's stored numbers, included.
+    /// A spline's stored numbers, included.
     held: Option<crate::Curve3<geom_core::Interval>>,
 }
 
@@ -86,13 +99,9 @@ impl<'a, T: SpanLocate> ProvedSpeed<'a, T> {
     #[must_use]
     pub fn of(carrier: &'a crate::Curve3<T>) -> Self {
         let held = match carrier {
-            crate::Curve3::Nurbs(n)
-                if T::WITNESS == geom_core::Witness::Inexact && n.constant_weight().is_none() =>
-            {
-                Some(crate::Curve3::Nurbs(std::sync::Arc::new(
-                    n.point_values().included(),
-                )))
-            }
+            crate::Curve3::Nurbs(n) if T::WITNESS == geom_core::Witness::Inexact => Some(
+                crate::Curve3::Nurbs(std::sync::Arc::new(n.point_values().included())),
+            ),
             _ => None,
         };
         Self { carrier, held }

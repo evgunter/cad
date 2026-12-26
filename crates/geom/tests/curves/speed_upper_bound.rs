@@ -401,3 +401,75 @@ fn a_rational_splines_speed_is_proved_at_f64() {
     let floor = held.deriv(a).norm().lo().max(held.deriv(b).norm().lo());
     assert!(floor <= slow && slow < whole, "{floor} {slow} {whole}");
 }
+
+/// **[`ProvedSpeed`] is never low**, on random rational splines read
+/// densely: degrees 1 to 9, inner knots of any multiplicity up to the
+/// degree, and weights that spread over twenty orders, some of them next to
+/// zero. Over the whole and between two parameters.
+#[test]
+fn a_proved_speed_is_never_low_on_random_rational_splines() {
+    let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut unit = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        #[allow(clippy::cast_precision_loss)]
+        let u = (seed >> 11) as f64 / (1_u64 << 53) as f64;
+        u
+    };
+    let (mut read, mut above_f64) = (0, 0);
+    for _ in 0..240 {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let mut upto = |n: usize| ((unit() * (n as f64)) as usize).min(n - 1);
+        let degree = 1 + upto(9);
+        let mut knots = vec![0.0; degree + 1];
+        let mut at = 0.0;
+        for _ in 0..upto(4) {
+            at += [1e-6, 0.1, 1.0, 30.0][upto(4)];
+            knots.extend(vec![at; 1 + upto(degree)]);
+        }
+        let end = at + 1.0;
+        knots.extend(vec![end; degree + 1]);
+        let n = knots.len() - degree - 1;
+        let spread = [0.0, 1.0, 8.0, 20.0][upto(4)];
+        let weights = (0..n)
+            .map(|_| 10.0_f64.powf(spread * (unit() - 0.5)))
+            .collect();
+        let points: Vec<_> = (0..n)
+            .map(|_| (unit() * 8.0 - 4.0, unit() * 8.0 - 4.0))
+            .collect();
+        let c = curve(knots, degree, &points, weights);
+        let held = c.included::<Interval>();
+        // The greatest speed that is certain at any of the samples.
+        let floor = |a: f64, b: f64| {
+            (0..=80)
+                .map(|i| {
+                    let t = (a + (b - a) * f64::from(i) / 80.0).clamp(a, b);
+                    held.deriv(Interval::from_f64(t)).norm().lo()
+                })
+                .filter(|v| !v.is_nan())
+                .fold(0.0, f64::max)
+        };
+        let of = Curve3::Nurbs(std::sync::Arc::new(c.clone()));
+        let proved = ProvedSpeed::of(&of);
+        let (a, b) = (unit() * end, unit() * end);
+        let (a, b) = (a.min(b), a.max(b));
+        for (bound, (a, b)) in [
+            (proved.sup(), (0.0, end)),
+            (proved.sup_between(a, b), (a, b)),
+            (proved.sup_between(b, a), (a, b)),
+        ] {
+            let bound = bound.get();
+            // Poison certifies nothing, and says so.
+            if bound.is_nan() {
+                continue;
+            }
+            read += 1;
+            let floor = floor(a, b);
+            assert!(floor <= bound, "{floor} over {bound} on [{a}, {b}]: {c:?}");
+        }
+        above_f64 += usize::from(proved.sup().get() > c.speed_upper_bound().get());
+    }
+    assert!(read > 680, "{read} of 720 were read");
+    assert!(above_f64 > 40, "{above_f64} differ from round-to-nearest");
+}
