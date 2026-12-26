@@ -168,4 +168,4 @@ PR 10651, 19:35Z: the fresh reader of the fixes found no fault in the fix of M1,
 
 PR 11690, 19:54Z: the branch moved to 5a2f057e08 (three commits of rows and comments; a hook of the lane pushed them). Both reviewers stay on a492b6c983, in local checkouts pinned there.
 
-PR 11690: R2 (m8, Fable) reported 21:12Z: APPROVE-WITH-FIXES 2/4/8, 27 style; report bf1c96b99f. R1 (w5) runs on. The orchestrator read the verdict and M1 of a draft of R2 before R1 was in; nothing was passed on.
+PR 11690: R2 (m8, Fable) reported 21:07Z: APPROVE-WITH-FIXES 2/4/8, 27 style; report bf1c96b99f. R1 (w5) runs on. The orchestrator read the verdict and M1 of a draft of R2 before R1 was in; nothing was passed on.
