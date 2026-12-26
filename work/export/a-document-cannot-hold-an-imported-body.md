@@ -8,6 +8,8 @@ priority: P1
 cost: H
 design: true
 refs: [step-import-discards-the-entity-ids-that-are-its-identity-channel]
+pr: 11360
+branch: export/ev-imported-body
 ---
 
 Found by the review of PR 10322 (a draft as a document node).
