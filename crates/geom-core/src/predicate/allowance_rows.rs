@@ -1169,7 +1169,8 @@ fn a_floor_shows_apart_or_does_not() {
 
 /// **A floor that shows nothing escalates for a reader that needs the distance
 /// within ε, where it lies past ε and nowhere else**: the escalation is the
-/// floor's own, on the record, and not final.
+/// floor's own, on the record, in band, and final only where a certifying
+/// scalar holds the floor.
 #[test]
 fn a_short_floor_past_zero_escalates_on_itself() {
     fn rows<T: Decide>() {
@@ -1192,6 +1193,15 @@ fn a_short_floor_past_zero_escalates_on_itself() {
                 "{x}"
             );
         }
+        let held = DistanceFloor::of(T::from_f64(5e-9));
+        let read = k_stats::decide_apart(AllowanceAsked::AllowanceRows, held, band());
+        let Ok(k_stats::Apart::NotShown(short)) = read else {
+            panic!("{read:?}");
+        };
+        let cause = short.escalate_past_zero().unwrap();
+        assert!(cause.in_band());
+        let certifies = T::WITNESS == crate::real::Witness::Exact;
+        assert_eq!(cause.terminal_sliver, certifies);
     }
     rows::<f64>();
     rows::<Interval>();

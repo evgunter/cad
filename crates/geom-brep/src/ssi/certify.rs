@@ -9872,6 +9872,8 @@ mod limb_one_rows {
             "{what}"
         );
         assert!(cause.in_band() && !cause.may_be_zero(), "{what}: {cause:?}");
+        // Limb 1 holds its floor at the enclosure scalar, whatever the caller's.
+        assert_eq!(cause.terminal_sliver, limb == SsiLimb::OnLocus, "{what}");
         let (lo, hi) = match cause.margin.diagnostic_f64_for_error_text() {
             geom_core::ErrorTextReading::Value(at) => (at, at),
             geom_core::ErrorTextReading::Enclosure { lo, hi } => (lo, hi),

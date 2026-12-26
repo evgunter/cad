@@ -22,8 +22,8 @@ passage the span is a point and `off` is the distance.
 
 Found by reading each caller of `decide_past` for PR 9460's step 1 on `[verdicts.apart]`. No body is
 known to be misread by it, and none was looked for. The other callers read the distance itself
-(`curved_edges::fold`) or show "within" from an upper bound alone (`edge_gap::Reach::of_line` and
-`Reach::under`).
+(`curved_edges::fold`), show "within" from an upper bound alone (`edge_gap::Reach::of_line` and
+`Reach::under`), or act only on "past" (`both_reach_a_touch`, `boolean/mod.rs`).
 
 **Done** when the crossing is read against the farther end of the span, or the span's width is shown
 not to matter here and the site says why.
