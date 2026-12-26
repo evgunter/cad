@@ -45,6 +45,7 @@
 
 mod assembly;
 mod az;
+pub mod bearingplate;
 mod bodies;
 pub mod bool_bodies;
 pub mod booleans;
@@ -1055,6 +1056,9 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
     for stop in assembly::stops(work, tol) {
         visit(&stop);
     }
+
+    println!("\n-- the bearing plate (a STEP part imported, measured, drilled and fitted) --");
+    visit(&bearingplate::stop(tol));
 
     println!(
         "\n-- the soap dish (a loop repeated inside a profile, and a grid of bodies, on two \
