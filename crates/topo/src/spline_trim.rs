@@ -968,7 +968,7 @@ impl<T: Decide> TrimChart<T> {
     /// decided closed in, or onto the twin sheet; or an image has no
     /// piece reading.
     fn chain(&self, body: &Body<T>, lift: &Lift<T>) -> Result<Chain<T::Value>, SplineTrimGap> {
-        if !self.winding(body, lift)?.is_zero() {
+        if !Self::winding(lift)?.is_zero() {
             return Err(SplineTrimGap::NoClosedLift);
         }
         // A fit among the rows charges every reading of the trim this
@@ -985,21 +985,16 @@ impl<T: Decide> TrimChart<T> {
         })
     }
 
-    /// How far `lift`'s loop winds: its joint elements composed once
-    /// around. A skipped placeholder's joints are the identity
-    /// (`Lift::read_past_placeholders`), so the members' elements wind
-    /// as the whole loop's.
+    /// How far `lift`'s loop winds ([`Lift::winding`]). A half-edge that the
+    /// lift leaves out, a placeholder's or one between two members of a surface
+    /// cycle, has its element in the sum.
     ///
     /// # Errors
     ///
-    /// [`SplineTrimGap::NoClosedLift`]: the lift is empty or lacks a
-    /// joint element.
-    fn winding(&self, body: &Body<T>, lift: &Lift<T>) -> Result<Winding, SplineTrimGap> {
-        if lift.is_empty() {
-            return Err(SplineTrimGap::NoClosedLift);
-        }
-        let elements: Option<Vec<_>> = lift.iter().map(|r| body.joint(r.half_edge)).collect();
-        Ok(Winding::of(elements.ok_or(SplineTrimGap::NoClosedLift)?))
+    /// [`SplineTrimGap::NoClosedLift`]: the lift is empty, or an open run.
+    fn winding(lift: &Lift<T>) -> Result<Winding, SplineTrimGap> {
+        let wound = lift.winding().filter(|_| !lift.is_empty());
+        wound.ok_or(SplineTrimGap::NoClosedLift)
     }
 
     /// **A loop's chain, closed or winding**: [`TrimChart::chain`]'s, and
@@ -1054,7 +1049,7 @@ impl<T: Decide> TrimChart<T> {
         lift: &Lift<T>,
         image: impl Fn(usize, &crate::pcurves::LiftedRow<T>) -> Option<Vec<P>>,
     ) -> Result<WoundChain<P>, SplineTrimGap> {
-        let deck = self.winding(body, lift)?.deck;
+        let deck = Self::winding(lift)?.deck;
         let period = |k: usize, n: i32| -> Result<T::Value, SplineTrimGap> {
             if n == 0 {
                 return Ok(T::Value::zero());
