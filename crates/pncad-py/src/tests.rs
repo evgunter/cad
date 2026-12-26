@@ -7745,7 +7745,7 @@ fn the_errors_mint_reader_keys_a_trait_item_by_its_trait() {
 /// It is not repaired here because [`item_body`] is
 /// [`test_utils::source`]'s and shared: teaching it where an `impl`
 /// head ends is a widening of that module's grammar, which is a filed
-/// row (`work/census/item-body-takes-a-const-generic-brace-for-an-item-body.md`)
+/// row (`work/ciw/item-body-takes-a-const-generic-brace-for-an-item-body.md`)
 /// and not this census's to take. The sibling census
 /// `crates/test-utils/tests/hand_written_impl_census.rs` reads the
 /// same helper the same way and carries the same exposure.

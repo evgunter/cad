@@ -2878,6 +2878,100 @@ fn a_trims_ring_with_no_box_is_on_the_record() {
     }
 }
 
+/// **A chart box is off a face only where every point of it is** past the
+/// band ([`super::OffTheTrim`]), its holes read. On the flat unit patch, the
+/// face `[0.1, 0.9]²` with the hole `[0.4, 0.6]²`: a box inside the hole or
+/// beyond the outer loop is off; one of the face is not, nor one that holds
+/// the whole hole, though its corners lie on the face, nor one outside that
+/// holds a piece of the rim. Beside the hole's side it is off 30 zeros into
+/// the hole and not at 0, 0.5 or 3.
+#[test]
+fn a_box_is_off_the_face_only_wholly_and_past_the_band() {
+    let chart = twisted(0.0);
+    let hole = rect((0.4, 0.6), (0.4, 0.6));
+    let (body, face) = holed_sheet(&chart, &rect((0.1, 0.9), (0.1, 0.9)), &[&hole]);
+    let off = super::OffTheTrim::of(&body, face, &chart, band());
+    let eps = band().zero();
+    for (name, at, want) in [
+        ("in the hole", [(0.45, 0.55), (0.42, 0.58)], true),
+        ("beyond the face", [(0.92, 0.99), (0.2, 0.8)], true),
+        ("on the face", [(0.2, 0.3), (0.2, 0.3)], false),
+        ("round the hole", [(0.35, 0.65), (0.35, 0.65)], false),
+        ("round the face", [(0.0, 1.0), (0.0, 1.0)], false),
+        ("across the rim", [(0.85, 0.95), (0.4, 0.5)], false),
+        ("across the hole's side", [(0.35, 0.45), (0.45, 0.5)], false),
+        ("at the hole's side", [(0.4, 0.41), (0.5, 0.51)], false),
+        (
+            "0.5 zeros in",
+            [(0.4 + 0.5 * eps, 0.41), (0.5, 0.51)],
+            false,
+        ),
+        ("3 zeros in", [(0.4 + 3.0 * eps, 0.41), (0.5, 0.51)], false),
+        ("30 zeros in", [(0.4 + 30.0 * eps, 0.41), (0.5, 0.51)], true),
+    ] {
+        assert_eq!(off.holds(at), want, "{name}: {at:?}");
+    }
+    off.answered();
+}
+
+/// **Over a closed chart's seam, a box is read on the sheet the face lies
+/// on**: the square tube's face `u ∈ [0.9, 1.1]`, whose part past the seam
+/// the chart holds at `u ∈ [0, 0.1]`. A box of either part is not off, and
+/// one across the tube is; in the hole at `u ∈ [1.02, 1.06]` one is off
+/// where the chart holds it. The tube runs at eight metres a unit of `u`,
+/// and the band is counted in metres: five zeros of `u` inside the hole's
+/// side is off, which five zeros of metres would not be.
+#[test]
+fn a_box_over_a_closed_charts_seam_is_read_on_the_faces_sheet() {
+    let chart = square_tube();
+    let eps = band().zero();
+    let outer = [
+        (0.9, 0.2),
+        (1.0, 0.2),
+        (1.1, 0.2),
+        (1.1, 0.8),
+        (1.0, 0.8),
+        (0.9, 0.8),
+    ];
+    let hole = [(1.02, 0.4), (1.06, 0.4), (1.06, 0.6), (1.02, 0.6)];
+    let (body, face) = holed_sheet(&chart, &outer, &[&hole]);
+    let off = super::OffTheTrim::of(&body, face, &chart, band());
+    for (name, at, want) in [
+        ("before the seam", [(0.95, 1.0), (0.45, 0.55)], false),
+        ("past the seam", [(0.0, 0.01), (0.45, 0.55)], false),
+        (
+            "past the seam, beyond the hole",
+            [(0.07, 0.09), (0.45, 0.55)],
+            false,
+        ),
+        ("in the hole", [(0.03, 0.05), (0.45, 0.55)], true),
+        (
+            "40 zeros of metres in",
+            [(0.02 + 5.0 * eps, 0.03), (0.45, 0.55)],
+            true,
+        ),
+        (
+            "2.4 zeros of metres in",
+            [(0.02 + 0.3 * eps, 0.03), (0.45, 0.55)],
+            false,
+        ),
+        ("across the tube", [(0.4, 0.6), (0.45, 0.55)], true),
+        (
+            "beside the face, past the seam",
+            [(0.12, 0.2), (0.45, 0.55)],
+            true,
+        ),
+        (
+            "beside the face, before the seam",
+            [(0.8, 0.88), (0.45, 0.55)],
+            true,
+        ),
+    ] {
+        assert_eq!(off.holds(at), want, "{name}: {at:?}");
+    }
+    off.answered();
+}
+
 /// **A ball is clear of a face where no point of the face lies in it, nor
 /// within the band past it**, whatever the carrier does there: the half
 /// `u ≤ ½` of the twisted patch, asked at the other half's points, on the
@@ -2960,4 +3054,85 @@ fn a_ball_whose_visits_run_out_is_not_shown_clear() {
     assert!(!reached, "on the first cell, visited last");
     assert!(!clear(6, off).1, "off every cell, the visits spent");
     assert!(clear(3, off).1, "off every cell, with visits to spare");
+}
+
+/// **A loop left open in the chart by the most that a joint closes reads as
+/// the closed loop does.** The wall is slow along `v` in its lower half, at
+/// 1/15.5 of the upper half's speed, and the face's last side ends there
+/// 0.95 zeros short of where its first begins, or past it. By the whole
+/// wall's stretch the loop stands over 14 zeros open; the joint closes by the
+/// stretch where the step lies, just over the least share that is read
+/// (`LEAST_OF_WHOLE` in `pcurves::decision`). The face's hole stands beside
+/// that corner.
+///
+/// Points past the band of the boundary are on their own sides: about the
+/// corner in all four quarters, along both of its sides, and in the hole. A
+/// point just past the band outside may be refused, and is never in. The area
+/// is the closed form's, within a zero along the perimeter.
+#[test]
+fn a_loop_open_in_the_chart_by_the_most_a_joint_closes_reads_as_closed() {
+    let b = band();
+    let (zero, e) = (b.zero(), b.escalate());
+    // Half the chart to each slope, the upper one a metre long.
+    let slow = 1.0 / 15.5;
+    let bend = (0.8 * slow, 0.6 * slow);
+    let chart = ruled(&[(0.0, 0.0), bend, (bend.0 + 1.0, bend.1)]);
+    let fast = 2.0;
+    // Metres across in `u`, and along `v` in the slow half.
+    let u = |m: f64| m / 2.0;
+    let v = |m: f64| m / (2.0 * slow);
+    let ((u0, u1), (v0, v1)) = ((0.1, 0.9), (0.1, 0.9));
+    let hole = rect(
+        (u0 + u(5.0 * e), u0 + u(0.2)),
+        (v0 + v(5.0 * e), v0 + v(0.02)),
+    );
+    for gap in [0.95 * zero, -0.95 * zero] {
+        let open = v(gap).abs() * fast;
+        assert!(open > 14.0 * zero, "open by the whole's stretch: {open:e}");
+        let turn = [
+            (u0, v0),
+            (u1, v0),
+            (u1, 0.5),
+            (u1, v1),
+            (u0, v1),
+            (u0, 0.5),
+            (u0, v0 + v(gap)),
+        ];
+        let (body, face) = sheet_of_turns(&chart, &turn, &[&hole]);
+        let at = |du: f64, dv: f64| {
+            curved_face_placement(&body, face, chart.eval(u0 + u(du), v0 + v(dv)), b)
+        };
+        let is_in = CurvedPlacement::Trim(Some(FaceContainment::In));
+        let is_out = CurvedPlacement::Trim(Some(FaceContainment::Out));
+        let far = 0.01;
+        for (du, dv, want) in [
+            (1.2 * e, 1.2 * e, is_in),
+            (2.0 * e, 2.0 * e, is_in),
+            (1.2 * e, far, is_in),
+            (far, 1.2 * e, is_in),
+            (4.0 * e, -4.0 * e, is_out),
+            (-4.0 * e, -4.0 * e, is_out),
+            (-40.0 * e, 40.0 * e, is_out),
+            (far, -4.0 * e, is_out),
+            (-40.0 * e, far, is_out),
+            (45.0 * e, 45.0 * e, is_out),
+        ] {
+            let got = at(du, dv).unwrap();
+            assert_eq!(got, want, "gap {gap:e}: ({du:e}, {dv:e})");
+        }
+        for (du, dv) in [(1.2, -1.2), (-1.2, -1.2), (-1.2, 1.2)] {
+            let got = at(du * e, dv * e);
+            assert!(
+                got.as_ref().map_or(true, |&got| got == is_out),
+                "gap {gap:e}: ({du}, {dv}) bands: {got:?}"
+            );
+        }
+        let (wide, long) = (2.0 * (u1 - u0), 0.4 * (2.0 * slow + fast));
+        let (cut_wide, cut_long) = (0.2 - 5.0 * e, 0.02 - 5.0 * e);
+        let read = crate::props::face_reading(&body, face, Tol::witness(), 1e-6).unwrap();
+        let off = (read.area - (wide * long - cut_wide * cut_long)).abs();
+        let round = 2.0 * (wide + long + cut_wide + cut_long);
+        assert!(off <= zero * round, "gap {gap:e}: {off:e} off at {read:?}");
+        assert!(read.area_pad < 20.0 * zero, "gap {gap:e}: {read:?}");
+    }
 }

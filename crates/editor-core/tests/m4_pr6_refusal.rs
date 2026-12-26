@@ -124,7 +124,7 @@ fn corrupt_payloads_refuse_typed() {
 /// nothing reaches is documentation. This one fails if the slot it
 /// aims at is not there.
 fn with_distance(text: &str, wire: serde_json::Value) -> String {
-    let (header, body_text) = text.split_once('\n').expect("a header line");
+    let (header, body_text) = crate::wire::header_and_body(text);
     let mut body: serde_json::Value = serde_json::from_str(body_text).expect("a JSON body");
     let nodes = body["snapshot"]["nodes"]
         .as_object_mut()
@@ -322,7 +322,7 @@ fn a_recorded_refusal_does_not_reach_the_next_load() {
 #[test]
 fn snapshot_invariant_violations_refuse_typed() {
     let (doc, text) = small();
-    let (header, body) = text.split_once('\n').expect("a header line, then the body");
+    let (header, body) = crate::wire::header_and_body(&text);
     let body: serde_json::Value = serde_json::from_str(body).expect("the body is JSON");
     let edited = |edit: &dyn Fn(&mut serde_json::Value)| {
         let mut v = body.clone();
@@ -489,7 +489,7 @@ fn program_structure_doors_refuse_typed_at_load() {
     );
     let text = save(&doc, Tol::witness()).expect("save");
     // The header is the id line; split it off.
-    let (header, body) = text.split_once('\n').expect("id line");
+    let (header, body) = crate::wire::header_and_body(&text);
     let mut v: serde_json::Value = serde_json::from_str(body).expect("body parses");
     // Retype the circle's centre-x literal
     // as an Angle. The Expr door accepts an Angle literal per se; the

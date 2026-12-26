@@ -41,3 +41,11 @@ format a `Display` at all; or the gate stays the answer.
 ## Decided
 
 Ev, PR 7261 (2026-11-21): settled by `a-number-in-a-unit-is-rounded-once`, which this row rides with and which builds the answer.
+
+## Read 2026-12-26 (nothing run)
+
+What remains after the ruling: `a-number-in-a-unit-is-rounded-once` closed on 2026-11-23 and `census-told-has-no-display` on 2026-12-16, and `Told` has no `Display` in `crates/geom-core/src/told.rs` (its text comes from `number_in` or `told_in`).
+
+Three told types there still implement `Display` as the canonical notation: `Position`, `Member` and `Sentence`, each through `self.tell(Notation::CANONICAL, f)`. So `{}` on a compared pair's member inside a `tell` body still compiles and still says metres, which is the case this row counted ten times.
+
+Next step: decide whether those three lose `Display` as `Told` did, or stay under `scripts/gates/told-in-the-notation.sh`.
