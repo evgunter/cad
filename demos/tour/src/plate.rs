@@ -255,10 +255,10 @@ fn build_doc(
             tol,
         )
         .expect("the surface-kind atom is exact");
-        let [wall] = &faces[..] else {
-            panic!("a hole has one cylindrical wall: {faces:?}")
-        };
-        SitedRef::new(at, wall.clone())
+        // A circle extrudes to two half walls of one cylinder, and the
+        // measure reads its axis: either serves.
+        let half = faces.first().expect("a hole has a cylindrical wall");
+        SitedRef::new(at, half.clone())
     };
 
     // web = distance(wall_a, wall_b) − r_a − r_b. The distance between
