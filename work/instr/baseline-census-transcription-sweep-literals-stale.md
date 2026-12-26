@@ -2,10 +2,11 @@
 id: baseline-census-transcription-sweep-literals-stale
 kind: issue
 title: The transcription sweep's hit list certifies a sweep whose subject has moved, and nothing schedules a re-sweep
-status: open
+status: dispatched
 opened: 2026-09-16
 priority: P3
 cost: E
+branch: embedsmooth/quick-instrstale
 ---
 
 
