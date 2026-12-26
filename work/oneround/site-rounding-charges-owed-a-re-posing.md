@@ -382,7 +382,7 @@ when it is dispatched; until then it lives in `units.md`.
 | U13 | the injective chart's slack | 25 | M | filed: `chart-turns-are-read-off-stored-ends-and-the-injective-slack-goes` |
 | U14 | pcurve incidence | 20 | M | Q8 |
 | U16 | mass properties | 10 | M | Q11 |
-| U10 | profile arcs | 7 | M | Q3 |
+| U10 | profile arcs, and since PR 11024 (2026-12-25) `profile::seg`'s `span_excludes`, `arc_clear_of_carrier` and `end_clear_of_circle`, charged for arcs of 1e5 m and more, whose rows are red without them | 7 + 3 | M | Q3 |
 | U3b | the torus walk | 35 | H | Q5 |
 | U8 | the conic's running point, and carrier resolution | 26 | H | Q10 |
 | U7 | the apex gap on a needle cone | 9 | M | Q1 |

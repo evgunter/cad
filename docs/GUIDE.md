@@ -1314,7 +1314,8 @@ except EditError as refusal:
   `NamePat`s).
 - **`Evaluation.select_where`** then filters by geometry (`GeomPred`):
   the kind of curve, the kinds of the surfaces beside it, its distance
-  from a plane. Several predicates must all hold.
+  from a plane, and whether the two faces meet there in a convex edge, a
+  concave one or smoothly. Several predicates must all hold.
 
 Both answer names, ready for `Node.fillet`.
 

@@ -1324,7 +1324,7 @@ fn select_refusal_tags_are_stable() {
     use crate::tags::select_refusal_tag;
     use pncad::document::{Dimension, RecipeNodeId};
     use pncad::geom_core::{BandError, BandField};
-    use pncad::select::{EntityKind, InterrogateError, LeanUnread, SelectRefusal};
+    use pncad::select::{EntityKind, InterrogateError, LeanUnread, SelectRefusal, TurnUnread};
 
     let name = Box::new(pncad::prelude::StableName {
         kind: EntityKind::Edge,
@@ -1348,10 +1348,22 @@ fn select_refusal_tags_are_stable() {
     );
     assert_eq!(
         select_refusal_tag(&SelectRefusal::LeanUnread {
-            name,
+            name: name.clone(),
             error: LeanUnread::Kind(pncad::prelude::SurfaceKind::Nurbs),
         }),
         "lean_unread"
+    );
+    assert_eq!(
+        select_refusal_tag(&SelectRefusal::TurnUnread {
+            name,
+            others: 0,
+            error: TurnUnread::Unclassed,
+        }),
+        "turn_unread"
+    );
+    assert_eq!(
+        select_refusal_tag(&SelectRefusal::NoTurnAsked),
+        "no_turn_asked"
     );
     assert_eq!(
         select_refusal_tag(&SelectRefusal::NotAPlane {
@@ -4095,7 +4107,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
             cause: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band,
-                predicate: None,
+                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                 terminal_sliver: false,
             },
         },
