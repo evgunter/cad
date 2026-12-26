@@ -309,7 +309,10 @@ pub struct Coincidence<C = RowCell> {
     pub relation: Relation,
     /// Where it was decided.
     pub site: DecisionSite,
-    /// The margin that decision read, decided Zero.
+    /// The margin that decision read, decided Zero. A corner that a
+    /// boolean's glue puts on the other operand's face was decided by the
+    /// glue: its row quotes its own offset from that face, which decided
+    /// nothing and may read past the zero band.
     pub margin: MarginDiag,
     /// How that margin's Zero was discharged.
     pub discharge: Discharge,

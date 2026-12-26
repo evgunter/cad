@@ -5622,7 +5622,7 @@ mod curved_carrier_rows {
     /// crossings within the band of the closed form, and `slit` reads the
     /// rim off. A far-stored wall whose meter does refuse is the witness
     /// [`super::off_by_a_point`] is owed
-    /// (`work/conic/off-by-a-points-meter-arm-has-no-witness-since-the-polynomials-bounds.md`).
+    /// (`work/curve/off-by-a-points-meter-arm-has-no-witness-since-the-polynomials-bounds.md`).
     #[test]
     fn a_rim_crossing_a_far_stored_wall_is_answered_and_reads_off() {
         let tip = 0.2 * band().zero();
@@ -5717,7 +5717,7 @@ mod curved_carrier_rows {
     /// handing down of that reach
     /// (`work/oneround/a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol.md`)
     /// is the swap that restores it
-    /// (`work/conic/the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down.md`).
+    /// (`work/curve/the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down.md`).
     /// [`super::off_by_a_point`], asked directly, answers off only, never
     /// on, so it leaves the rim unread either way.
     #[test]
