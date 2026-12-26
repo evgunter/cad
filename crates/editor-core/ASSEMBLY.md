@@ -143,8 +143,10 @@ faces in one plane with an edge of each on one line.
   face opposite ways, they stand to each other otherwise on the copy than
   on the target, or an axis is not square to its plane, where a pivot
   leaves a turn that the two fix. An edge of the plane's own face cuts it
-  nowhere, and the one mate is the flag of the two, the edge stood off as
-  its face is.
+  nowhere, and the one mate is the flag of the two. A flag's line lies in
+  its plane, so where the plane mate stands off, that flag does not hold
+  the axis mate as it was given: the two edges stand off too, one over the
+  other.
 - **Which mates a cut mate says** is `mate::said_apart`, the way back,
   read off the definitions: each pair with its sense, or none where the
   cut does not read one. The placement editor lists a mate's pairs by it.

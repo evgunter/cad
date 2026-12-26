@@ -52,8 +52,8 @@ pub(crate) mod value;
 pub use corner::{PinRefusal, corner_frame, corner_frame_in};
 pub use coset::{Coset, PoseSymmetry, Subgroup, SubgroupFamily};
 pub use finer::{
-    FinerOrder, NoFinerMate, Paired, finer_mate, finer_pose, finer_written, repeat_an_equation,
-    said_apart,
+    FinerOrder, NoFinerMate, Paired, finer_mate, finer_pose, finer_written, one_direction,
+    repeat_an_equation, said_apart, stand_alike,
 };
 pub use member::{Headed, Member, Placing, head_face, head_of, member_of, member_reading};
 pub use orient::{Orientation, SignedAxis};
