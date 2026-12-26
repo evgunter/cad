@@ -397,7 +397,11 @@ it lies somewhere along two curves that agree within ε, claims nothing
 about where, and is asked nothing that its lever enters. What is *built*
 from such a place is another matter. Where the lever moves the body's
 own points, as a fillet's centre moves near a half turn, no re-posing
-removes it and the reach applies.
+removes it and the reach applies. *Not yet:* a drawn leg that ends where
+its heading meets a line at a shallow angle
+([its end is fixed only as well as its pen](../../work/lever/a-shallow-drawn-legs-end-is-fixed-only-as-well-as-its-pen.md))
+is asked nothing at `f64`, and may end more than ε from where the written
+numbers put it.
 
 **A pose read before its extent exists**, as a datum's turn before its
 readers, is a selection, decided over the session box. Its conditioning
