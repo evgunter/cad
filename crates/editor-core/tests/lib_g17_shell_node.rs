@@ -545,7 +545,11 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
     let (doc, profile) = fixture::insert(
         ProfileDoc::empty_derived("lib_g17_half_chart", Tol::witness()),
         Node::Profile(editor_core::ProfileProgram {
-            loops: vec![editor_core::LoopProgram::circle(0.0, 0.0, 1.0).expect("a finite circle")],
+            loops: vec![
+                editor_core::LoopProgram::circle(0.0, 0.0, 1.0)
+                    .expect("a finite circle")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -804,14 +808,14 @@ fn a_tubes_wall_opens_into_two_bands_and_its_seam_pieces_are_named() {
     use editor_core::{LoopProgram, ProfileProgram, ProgramStep, ProgramTarget, names::Qualifier};
     let mut r = corpus::Recorder::new();
     let meridian = LoopProgram::Chain(vec![
-        ProgramStep::At(fixture::len2([0.25, 0.0])),
+        ProgramStep::Start(fixture::len2([0.25, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([0.5, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([0.5, 0.375]))),
         ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([0.25, 0.375]))),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![meridian],
+        loops: vec![meridian.into()],
         ids: Vec::new(),
         on: None,
     }));

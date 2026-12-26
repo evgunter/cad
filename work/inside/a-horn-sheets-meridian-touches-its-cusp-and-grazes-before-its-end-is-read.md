@@ -44,3 +44,11 @@ a horn case beside it is this row's pin.
 
 A touch at a point the leg's own end excludes is dropped as an unsided
 crossing there is. Say per verdict why, and pin the horn wedge.
+
+## Read 2026-12-26 (nothing run)
+
+Does the likely mechanism still hold, a touch turned to `Graze` before any end is consulted? Not on this checkout. In `region::meetings` (`crates/topo/src/region.rs`; `landings` is now a test helper over it) the `Met::Touch` arm asks `off_leg` first, which is "behind its start, past its end, or at an open end", and only a touch not decided off the leg is set aside, as an `UnreadMeeting`. A closer crossing then answers past it. The window arm has the same order for `MeetFault::Touch` and `Tangency`. So the end-first rule now covers touches.
+
+Whether the horn wedge decides now is a run's question. One thing could still stop it: `off_leg` answers only where the end reading decides, and `torus_region.rs`'s module docs say that at a horn the band's zero of the axis covers some 5e-5 of the cusp, so a touch's place there is likely the reading most in doubt.
+
+The pin is still owed: `a_meridian_drops_a_meeting_at_its_apex` builds the lemon alone, and `a_sheet_face_reads_the_side_its_chart_says` the lemon and the apple. The next step is the horn case beside the first, with this row's witness point.

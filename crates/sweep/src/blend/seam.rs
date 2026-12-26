@@ -139,14 +139,6 @@ impl<T: Real> SeamRim<T> {
             _ => None,
         }
     }
-
-    /// The rim's own unit tangent at `p`, a point of it, of either sense.
-    pub(super) fn tangent(&self, p: Point3<T>, down: Vec3<T>) -> Vec3<T> {
-        match *self {
-            Self::Line { dir, .. } => dir,
-            Self::Circle { center, .. } => down.cross(p - center).normalize(),
-        }
-    }
 }
 
 /// **The crossing of two rims' offsets, over one line of the face**: the
@@ -336,6 +328,12 @@ impl<T: Real> Seam<T> {
                 .unwrap_or_default(),
             [SeamRim::Line { .. }, SeamRim::Line { .. }] => Vec::new(),
         }
+    }
+
+    /// Where the two rims' carriers cross again, off the vertex: `None` for
+    /// two lines.
+    pub(super) fn crosses_again(&self) -> Option<Point3<T>> {
+        self.crossing(self.ends[0].out).map(|c| c.both()[1])
     }
 
     /// Where the bands' trims on the shared face cross: the seam's start.

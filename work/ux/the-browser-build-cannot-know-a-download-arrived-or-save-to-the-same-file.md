@@ -27,3 +27,15 @@ answers lets **Save** write the same file again. The document is then
 held by a file (`Kept::File`) with nothing to ask. Chromium has it and,
 as far as this row knows, Firefox and Safari do not, so the download
 stays for those; check that before building it.
+
+## Read 2026-12-26 (nothing run)
+
+Nothing of the picker is in the tree: no `showSaveFilePicker` and no
+`FileSystem*` type in `crates/viewer`, and the `web-sys` features in its
+`Cargo.toml` stop at `Blob`, `File`, `HtmlAnchorElement` and their like.
+
+What the build would change: `PageFiles::download` (`app/page.rs`) answers at
+once with `Result<(), PageFault>`, and a picker answers later. The clipboard
+is the pattern in place for that: `PageFiles::copy` spawns the promise and
+puts `PageAnswer::Copied` in the inbox. A save by the picker would need an
+answer of that kind, carrying the handle.

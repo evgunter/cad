@@ -102,6 +102,8 @@ fn stood<T: crate::props::AtRestPolicy>(shape: Shape, proud: T) -> Body<T> {
 }
 
 /// The census of `body`: its findings, and what it leaves.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64 and Sym<Interval>, calling the census at its own bound
 fn census<T: Decide + crate::props::AtRestPolicy + Bounds>(
     body: &Body<T>,
 ) -> (Vec<ValidationError>, Recorded) {

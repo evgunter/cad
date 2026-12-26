@@ -57,3 +57,13 @@ decision's closed lever set), and have `editor-core` resolve the levers
 (`NodeError::failure`). `scripts/gates/told-quantity-fields.uncovered`
 lists the crate until its number arms are done (TOLD's
 `patherror-display-renders-float-noise`, step 3, is the number half).
+
+## Read 2026-12-26 (nothing run)
+
+What the lines are now: two arms of `TessellateError`'s `Display` in `crates/mesh/src/types.rs`. `CertificateExceeded` writes a bound and the requested δ, and `UnresolvedWinding` a height and a rounding allowance, all with `{:e}`. `UnresolvedWinding` also writes its three corners as `({:e}, {:e}, {:e})` with no unit word, which Pattern A does not match and which are lengths too. `StepNotPositive` writes a step and a span in `{:e}` with no unit; I did not trace what they measure.
+
+`CertificateExceeded` states an order (the bound is past δ), so it is a compared pair (`Told::beside`), not two single numbers.
+
+The one recourse is a `note: &'static str` on `TessellateError::UnsupportedNurbsFace` (`trimmed.rs`, `from_parts`), so a lever needs a field on that variant or a variant of its own.
+
+Next step: this is a small sweep, two or three variants' fields and one lever.

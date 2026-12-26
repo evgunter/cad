@@ -2,7 +2,7 @@
 
 mod the_sectioned_vessel {
     //! The sectioned vessel (the module's fourth step), which has no panel
-    //! yet (`work/tesslane/the-sectioned-vessel-meshes-and-has-no-panel.md`):
+    //! yet (`work/demos/the-sectioned-vessel-meshes-and-has-no-panel.md`):
     //! this row is [`sectioned`]'s only caller, so without it a mesh of the
     //! cutaway that stopped enclosing its body would show nowhere.
 

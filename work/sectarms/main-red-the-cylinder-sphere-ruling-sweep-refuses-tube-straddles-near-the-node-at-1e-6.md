@@ -8,7 +8,7 @@ closed: 2026-11-11
 priority: P1
 cost: M
 branch: sectarms/ruling-sweep-straddle-1e-6
-refs: [cylinder-sphere-frame-rows-take-twenty-minutes-a-boolean-at-1e-12, an-r3-tube-no-rung-makes-a-graph-is-never-refined]
+refs: [cylinder-sphere-frame-rows-take-twenty-minutes-a-boolean-at-1e-12]
 ---
 
 Found by PCERT's nightly-reds lane (`pcert/nightly-slowset-reds`), in nightly 42965378060 (main `b2916558d9`), at ε 1e-6 only. Every row below was green at ε 1e-6 in the nightly before (42761779270, `50cfcf499d`).

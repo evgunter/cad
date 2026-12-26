@@ -28,7 +28,11 @@ use geom_core::{Interval, Sym, Tol};
 /// A block: a square of half-side 5 mm about `(cx, 0)`, extruded 1 cm.
 fn block(r: &mut Recorder, cx: f64) -> RecipeNodeId {
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon(square(cx, 0.0, 0.005)).expect("finite corners")],
+        loops: vec![
+            LoopProgram::polygon(square(cx, 0.0, 0.005))
+                .expect("finite corners")
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -506,7 +510,11 @@ fn moved(
     });
     for (k, (outline, thick, place)) in parts.iter().enumerate() {
         let p = r.insert(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon(outline.clone()).expect("finite corners")],
+            loops: vec![
+                LoopProgram::polygon(outline.clone())
+                    .expect("finite corners")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }));

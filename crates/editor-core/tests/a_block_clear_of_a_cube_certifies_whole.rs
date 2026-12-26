@@ -48,7 +48,7 @@ fn solid(
     turned: Option<u64>,
 ) -> RecipeNodeId {
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![outline],
+        loops: vec![outline.into()],
         ids: Vec::new(),
         on: None,
     }));
