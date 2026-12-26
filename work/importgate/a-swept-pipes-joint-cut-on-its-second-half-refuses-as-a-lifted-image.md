@@ -2,7 +2,7 @@
 id: a-swept-pipes-joint-cut-on-its-second-half-refuses-as-a-lifted-image
 kind: issue
 title: A pipe swept as a straight and a bend refuses any cut that crosses the second half of its joint: the child edge keeps its parent's row image, and the certificate places that image by the child's own middle, a whole turn away
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P0
 cost: E
@@ -76,6 +76,8 @@ again.
 | elbow, a bar and an arc united | 0 | 8 | 2, `EdgeInFace { CarrierUnread }` |
 | two equal bends united | 0 | 0 | none |
 | two unequal bends united | 0 | 4 | 2, the same |
+| bend on a flare, united | 0 | 8 | 6, `TangentDriftUnargued { Torus }` |
+| bend on a taper, united | 0 | 0 | 6, `GermSectionOpenConic` (the box cuts the cone in a hyperbola) |
 | boss, its foot filleted; the same united from a flare; its tip filleted | 0 | 0 | 1 each, the drill's common, the same |
 | capsule, revolved; and united from a bar and a ball | 0 | 0 | 1 each, the same |
 | ball-nosed bore, by two cuts; and by one united tool | 0 | 0 | none |
@@ -88,8 +90,20 @@ elbow answers and its re-import refuses.
 
 The `EdgeInFace { CarrierUnread }` refusals are
 `an-unread-rider-related-only-by-its-own-vertices-refuses`'s kind; whether they
-are its case is not read. The review's `TangentDriftUnargued` came up in none
-of these.
+they
+are its case is not read.
+
+The bend on a flare as united is TANG's: its joint is a tangency along a
+meridian of the bend's torus, off that torus's axis, whose drift has no argument
+(`work/tang/the-off-coaxial-torus-and-cone-drift-bound-has-no-soundness-argument.md`).
+Read again from STEP the joint is a shared row, so it refuses by this row
+instead, and answers once a split places the row.
+
+## The cure's place
+
+The face's own rows already follow the rule: a child's row is the placement over
+its own sub-interval, derived as the mint derives it (C4; `split_cache`,
+`crates/topo/src/pcurves/site.rs`). The edge's description does not.
 
 **Done when** the elbow above answers the five cuts, on either half and at three
 ε, with the volumes of the two sides summing to the whole, and its re-import
