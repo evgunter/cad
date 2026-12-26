@@ -82,9 +82,10 @@ pub enum CoaxialRead<C> {
     /// Along no curve, by definite readings of the pose, so at every member
     /// of a box that decides them. They may cross, or touch at points.
     NoCurve,
-    /// Along no parallel, the pair decided off a common axis, where a ball
-    /// or a rod and a torus may touch along a circle of the tube:
-    /// [`touches_no_tube_circle`](super::touches_no_tube_circle) reads that.
+    /// Along no parallel of a common axis, which a torus and a ball or a rod
+    /// are decided off, and a torus and a torus or a cone are not read on.
+    /// Such a pair may touch along another curve:
+    /// [`touches_along_no_curve`](super::touches_along_no_curve) reads that.
     OffAxis,
     /// No reading says: the pair has no arm, it touches or meets in more
     /// than one place, or it is not decided on one axis and its kinds may
@@ -224,6 +225,7 @@ pub fn coaxial_tangent<T: Decide>(
         return Ok(match axes {
             Axes::One => CoaxialRead::NoCurve,
             _ if alone => CoaxialRead::NoCurve,
+            Axes::Nowhere => CoaxialRead::NoCurve,
             Axes::Apart => CoaxialRead::OffAxis,
             Axes::Unsaid => CoaxialRead::Unread,
         });
@@ -303,8 +305,11 @@ pub(super) enum Axes {
     /// Decided on one, so that the two touch along parallels and no other
     /// curve.
     One,
-    /// Decided off one.
+    /// Not on one: decided so for a ball or a rod and a torus, and otherwise
+    /// where a tilt may be undecided as well.
     Apart,
+    /// By the pair's critical gap tangent nowhere, however its axes stand.
+    Nowhere,
     /// Not said: a tilt undecided, or an arm that does not tell.
     Unsaid,
 }
@@ -314,12 +319,27 @@ impl Axes {
     pub(super) const fn one(on_axis: bool) -> Self {
         if on_axis { Self::One } else { Self::Unsaid }
     }
+
+    /// Of a ball or a rod and a torus not read on one, by their critical gap;
+    /// `off`: they are decided off one.
+    const fn by_gap<T: Real>(gap: torus::TorusGap<T>, off: bool) -> Self {
+        match gap {
+            torus::TorusGap::Transverse => Self::Nowhere,
+            torus::TorusGap::Tangent { .. } if off => Self::Apart,
+            torus::TorusGap::Tangent { .. } => Self::Unsaid,
+        }
+    }
 }
 
 impl<T: Real> CoaxialTouches<T> {
     /// None, of a pair not decided on one axis.
     pub(super) fn off_axis() -> Self {
         Self::alone(None, Axes::Unsaid)
+    }
+
+    /// None, of a pair read, and not on one axis ([`Axes::Apart`]).
+    pub(super) fn of_no_axis() -> Self {
+        Self::alone(None, Axes::Apart)
     }
 
     /// The one circle, which is all of where the two meet.
@@ -355,7 +375,7 @@ fn coaxial_touches<T: Decide>(
                 let p = pose?;
                 let axes = match p.stance() {
                     StStance::Coaxial { .. } => Axes::One,
-                    StStance::Apart => Axes::Apart,
+                    StStance::Apart => Axes::by_gap(p.gap(), true),
                 };
                 (p.tangent_parallel()?.zip(p.tangent_margin()), axes)
             }
@@ -365,19 +385,16 @@ fn coaxial_touches<T: Decide>(
             Some(pose) => {
                 let p = pose?;
                 let on_axis = matches!(p.stance(), CtStance::Coaxial { .. });
-                let axes = if p.off_axis() {
-                    Axes::Apart
+                let axes = if on_axis {
+                    Axes::One
                 } else {
-                    Axes::one(on_axis)
+                    Axes::by_gap(p.gap(), p.off_axis())
                 };
                 (p.tangent_parallel().zip(p.tangent_margin()), axes)
             }
             None => (None, Axes::Unsaid),
         },
-        Some(CoaxialArm::TorusTorus) => {
-            let (circle, on_axis) = torus::coaxial_tori_tangent(a, b, band)?;
-            (circle, Axes::one(on_axis))
-        }
+        Some(CoaxialArm::TorusTorus) => torus::coaxial_tori_tangent(a, b, band)?,
         Some(CoaxialArm::PlaneTorus) => {
             let (plane, torus) = from(SurfaceKind::Plane);
             let circle = plane_torus_tangent_circle(plane, torus, extent, band)?;

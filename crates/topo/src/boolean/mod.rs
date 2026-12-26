@@ -11360,11 +11360,11 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                         geom_brep::CoaxialRead::Unread if crossed.is_some() => {
                             return Err(NotTangent);
                         }
-                        // Off the axis a ball or a rod touches a torus along a
-                        // circle of the tube or along no curve. Left undecided
-                        // it is on the record, and the pair is unread.
+                        // A torus beside a carrier of another axis: whether they
+                        // touch along another curve. Left undecided that is on the
+                        // record, and the pair is unread.
                         geom_brep::CoaxialRead::OffAxis => {
-                            let none = geom_brep::touches_no_tube_circle(&sa, &sb, band);
+                            let none = geom_brep::touches_along_no_curve(&sa, &sb, band);
                             return Err(match none {
                                 Some(Ok(true)) => NotTangent,
                                 Some(Ok(false) | Err(_)) | None => Unsupported,

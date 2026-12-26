@@ -5,10 +5,12 @@
 //! leaf nothing to tell it from a witness that builds otherwise.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use core::f64::consts::FRAC_PI_2;
 use std::collections::BTreeMap;
 
 use geom_core::k_stats::Bracket;
-use geom_core::{Point2, Point3, Tol, Vec3};
+use geom_core::test_support::rigid;
+use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::test_support::{
     ball_poled_z, brick, corners, extruded, finished, prism_on, revolved_about_y, sketch_from_axes,
 };
@@ -78,6 +80,15 @@ fn ring() -> AtRestBody<f64> {
     let tube = vec![(Point2::new(0.75, 0.0), 1.0), (Point2::new(1.25, 0.0), 1.0)];
     let body = revolved_about_y(tube, sweep::Revolution::Full, tol());
     finished("a ring", body, tol())
+}
+
+/// That ring turned upright and moved `x` along: at 1 the two are links of a
+/// chain, and at 1.95 they cross.
+fn linked(x: f64) -> AtRestBody<f64> {
+    let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), FRAC_PI_2);
+    let map = Affine3::translation(Vec3::new(x, 0.0, 0.0)) * turn;
+    let moved = topo::transform_rigid(&ring(), &rigid(&map, tol())).unwrap();
+    finished("a ring", moved, tol())
 }
 
 /// Candidates by search, each search's in the order read.
@@ -250,7 +261,7 @@ fn a_unions_searches_name_the_candidates_that_stand() {
 /// **A pair whose pose is decided is left unread by no search**: planes
 /// across a rod's axis, which are tangent to its wall nowhere; a ball off a
 /// rod's axis, tangent to it along no curve; a ball and a rod beside a ring,
-/// as wide as its tube or wider; and the walls of two rods on one
+/// as wide as its tube or wider; two rings, linked and crossing; and the walls of two rods on one
 /// axis, decided one surface, which has no section to hold a coincidence or a
 /// node. A drive certifies no leaf over a pair left unread. Red where the
 /// glue door or a section search takes such an answer for a reading that is
@@ -285,6 +296,8 @@ fn a_pair_of_a_decided_pose_is_left_unread_by_no_search() {
             ring(),
             pillar((1.4, 0.4), 0.25, (-0.5, 0.5)),
         ),
+        ("two rings linked", ring(), linked(1.0)),
+        ("two rings crossing", ring(), linked(1.95)),
         (
             "a rod on a rod",
             pillar((0.0, 0.0), 0.5, UNIT),

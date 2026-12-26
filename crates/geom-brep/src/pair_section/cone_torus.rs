@@ -402,7 +402,9 @@ pub(super) fn coaxial_touches<T: Decide>(
         AxisPose::Undecided(diag) => {
             return Err(SectionError::Escalated(crate::SectionMargin::pose(diag)));
         }
-        AxisPose::Parallel { .. } | AxisPose::Tilted | AxisPose::Other => return Ok(none()),
+        AxisPose::Parallel { .. } | AxisPose::Tilted | AxisPose::Other => {
+            return Ok(CoaxialTouches::of_no_axis());
+        }
     }
     let below = lever(cone_axis.origin, ring.ball());
     let read: &[bool] = match nappes {
