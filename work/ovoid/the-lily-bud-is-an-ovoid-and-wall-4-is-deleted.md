@@ -7,7 +7,7 @@ opened: 2026-11-22
 priority: P0
 cost: M
 parent: an-ovoid-cannot-be-authored
-blocked_on: [a-spheroid-face-tessellates-within-its-own-sizing-theorem, a-spheroid-writes-exact-step-as-a-surface-of-revolution]
+blocked_on: [a-spheroid-face-tessellates-within-its-own-sizing-theorem, a-spheroid-writes-exact-step-as-a-surface-of-revolution, a-spheroid-face-is-read-by-every-reader-at-rest]
 ---
 
 
