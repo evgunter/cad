@@ -5,6 +5,7 @@ title: A pipe of ours with two nearly equal bends refuses to re-import where its
 status: open
 opened: 2026-12-24
 priority: P2
+cost: M
 ---
 
 

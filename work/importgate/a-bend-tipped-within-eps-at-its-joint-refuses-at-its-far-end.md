@@ -5,6 +5,7 @@ title: A pipe's bend stated tipped by a fraction of ε over its own ring joins i
 status: open
 opened: 2026-12-24
 priority: P2
+cost: M
 ---
 
 
