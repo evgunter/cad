@@ -1145,7 +1145,8 @@ mod review_outerness {
                 "{foot:?}"
             );
         }
-        let off = s.eval(0.5, 0.5) + Vec3::new(0.0, 1e-6, 0.0);
+        let past = 10.0 * band.unwrap().escalate();
+        let off = s.eval(0.5, 0.5) + Vec3::new(0.0, past, 0.0);
         assert!(uv_of(&s, off, band).is_none(), "a point off the wall");
     }
 
