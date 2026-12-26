@@ -131,12 +131,16 @@
 //!    `q ≥ R − r − 6rt² > r·t²` between them. Either has two zeros at most,
 //!    and not four.
 //!
-//! **How far from a line along `p` a face of it is** is read about the
-//! torus's own axis, where the span of the tube that the face is on gives
-//! the least and the greatest distance exactly. A point `v` from the
-//! torus's middle has its parts square to the axis and square to `p` within
-//! `|v|·sin τ` of each other, so to be read about the line both ends move
-//! out by `(R + r)·sin τ`, and by how far the middle is from the line.
+//! **How far from a line along `p` a face of it is** is read by its span of
+//! the tube. About the line through a point of the axis at the height `h`,
+//! a point of the torus at the height `z`, `q` from the axis, is between
+//! `q·cos τ − |z − h|·sin τ` and `q + |z − h|·sin τ` away. Each is a
+//! harmonic of the angle round the tube, whose least and greatest over the
+//! span are exact. So a fillet about a flat end is as far from the middle
+//! of the circle they share as that circle is, for a small `τ`, though its
+//! far side is moved by `τ` times its height. A middle that is off the axis
+//! is allowed for by how far it is. Only the part that leans the way asked
+//! is read, which is half a turn of the tube, and `τ` more at either end.
 //!
 //! # What refutes it
 //!
@@ -195,7 +199,7 @@ use geom_core::{
 };
 
 use crate::body::Body;
-use crate::cover::{edge_cover, face_cover, face_nearest, placement_in_face, torus_face_radii};
+use crate::cover::{edge_cover, face_cover, face_nearest, placement_in_face, torus_face_span};
 use crate::entity::{EdgeKey, FaceKey};
 use crate::geometry::SurfaceKey;
 use crate::lean::{
@@ -203,6 +207,8 @@ use crate::lean::{
     quotient,
 };
 use crate::props::CertifiedPolicy;
+use geom::cover::ParamWindow;
+use geom::curves::boxes::ArcWindow;
 
 geom_core::decisions! {
     /// What the reading of a release decides.
@@ -252,6 +258,11 @@ const ON_A_LINE: SearchSite = SearchSite::new(
     "release_on_a_line",
     "the faces that a line along the pull may meet",
 );
+
+/// How many times a height at which a line meets a torus is put back into
+/// what gives it.
+// work-bound: unspendable — past it the door that reads any line is asked, and each step halves what is left
+const CLOSINGS: usize = 48;
 
 /// How many times a start is brought half way to the fold or the
 /// silhouette that it is sought beside.
@@ -371,9 +382,28 @@ struct Leaning<'b, T: Real> {
     /// How many times its run a near upright face counts; `None` where it is
     /// not taken as one.
     upright: Option<f64>,
-    /// A torus's least and greatest distance from its axis on the face.
-    radii: Option<(T, T)>,
+    /// The spans of the tube that a face of a torus leans with the pull on,
+    /// and against it; none where they are not known.
+    tube: [Vec<ArcWindow<T>>; 2],
     body: &'b Body<T>,
+}
+
+/// Which way a face leans, or a part of one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Way {
+    /// Its outward normal is along the pull: a line leaves by it.
+    With,
+    /// A line enters by it.
+    Against,
+}
+
+impl Way {
+    fn run<T: Real>(self, lean: &FaceLean<T>) -> LeanRun<T> {
+        match self {
+            Self::With => lean.with,
+            Self::Against => lean.against,
+        }
+    }
 }
 
 /// How often a line can cross, one way, the surface that a face is on.
@@ -408,10 +438,10 @@ where
     if let Some(found) = undercut(body, &scene, Sought::Near) {
         return Release::Refuted(found);
     }
-    let Err(against) = proven(&scene, |lean| lean.against) else {
+    let Err(against) = proven(&scene, Way::Against) else {
         return Release::Proven;
     };
-    let Err(with) = proven(&scene, |lean| lean.with) else {
+    let Err(with) = proven(&scene, Way::With) else {
         return Release::Proven;
     };
     match undercut(body, &scene, Sought::UnderShadows) {
@@ -452,25 +482,30 @@ fn leanings<T: crate::props::AtRestPolicy>(
                 }
                 None => (Crossed::More, None),
             };
-            let radii = match &shape {
-                Some(Shape::Ring { major, minor, .. }) => {
-                    torus_face_radii(body, face, (*major, *minor))
+            let outward = if sense.same_sense() {
+                T::one()
+            } else {
+                -T::one()
+            };
+            let tube = match (&shape, crossed) {
+                (Some(Shape::Ring { frame, .. }), Crossed::Once(..)) => {
+                    let span = torus_face_span(body, face);
+                    let axis = frame.axis() * outward;
+                    [pull, -pull].map(|pull| {
+                        span.map_or_else(Vec::new, |span| leaning_spans(span, axis, pull))
+                    })
                 }
-                _ => None,
+                _ => [Vec::new(), Vec::new()],
             };
             Leaning {
                 face,
                 surface,
-                outward: if sense.same_sense() {
-                    T::one()
-                } else {
-                    -T::one()
-                },
+                outward,
                 shape,
                 lean: face_lean(body, face, pull, band),
                 crossed,
                 upright,
-                radii,
+                tube,
                 body,
             }
         })
@@ -506,6 +541,39 @@ fn entered_once<T: geom_brep::ScalarLanes>(
     near.structure_positive() && wide.structure_positive()
 }
 
+/// **Where round the tube a torus can lean with `pull`**, of the span given:
+/// `axis` is its own, turned over where the material is outside.
+///
+/// The outward normal at `v` round the tube leans by `cos v` times up to
+/// `sin τ`, and `sin v` times the axis's own lean, so it is along the pull
+/// only within the half turn that is, or `τ` past either end of it.
+fn leaning_spans<T: geom_brep::ScalarLanes>(
+    span: ParamWindow<T>,
+    axis: Vec3<T>,
+    pull: UnitVec3<T>,
+) -> Vec<ArcWindow<T>> {
+    let (up, off) = (axis.dot(pull.get()), off_axis(axis, pull.get()).norm());
+    let past = off.atan2(up.abs());
+    let from = if up.structure_positive() {
+        T::zero()
+    } else {
+        -T::pi()
+    };
+    let ParamWindow { lo, hi } = span;
+    let most = T::tau() + T::tau();
+    if !((lo + most).structure_positive() && (most - hi).structure_positive()) {
+        return Vec::new();
+    }
+    (-2..=2)
+        .filter_map(|turn: i32| {
+            let start = from + T::tau() * T::integer(turn);
+            let a = lo.max(start - past);
+            let b = hi.min(start + T::pi() + past);
+            (!(a - b).structure_positive()).then(|| ArcWindow::new(a, b.max(a)))
+        })
+        .collect()
+}
+
 /// Whether `x` is certainly within ε.
 fn within<T: geom_brep::ScalarLanes>(x: T, band: Band) -> bool {
     (band.zero_width().at::<T>() - x).structure_positive()
@@ -522,12 +590,12 @@ fn past<T: geom_brep::ScalarLanes>(x: T, band: Band) -> bool {
 // only prune
 fn proven<T: CertifiedPolicy + CertifiedBounds>(
     scene: &Scene<'_, T>,
-    way: impl Fn(&FaceLean<T>) -> LeanRun<T>,
+    way: Way,
 ) -> Result<(), Unproven> {
     let mut runs = Vec::with_capacity(scene.faces.len());
     for at in scene.faces {
         match &at.lean {
-            Ok(lean) => runs.push(way(lean)),
+            Ok(lean) => runs.push(way.run(lean)),
             Err(why) => {
                 return Err(Unproven::Unread {
                     face: at.face,
@@ -537,8 +605,8 @@ fn proven<T: CertifiedPolicy + CertifiedBounds>(
         }
     }
     let shares = T::integer(4 * scene.faces.len());
-    match proven_with(scene, &runs, T::one()) {
-        Err(Unproven::Together) => proven_with(scene, &runs, shares),
+    match proven_with(scene, way, &runs, T::one()) {
+        Err(Unproven::Together) => proven_with(scene, way, &runs, shares),
         read => read,
     }
 }
@@ -547,6 +615,7 @@ fn proven<T: CertifiedPolicy + CertifiedBounds>(
 // bounds: at-rest — 2026-12-26, as `proven`
 fn proven_with<T: CertifiedPolicy + CertifiedBounds>(
     scene: &Scene<'_, T>,
+    way: Way,
     runs: &[LeanRun<T>],
     shares: T,
 ) -> Result<(), Unproven> {
@@ -586,7 +655,7 @@ fn proven_with<T: CertifiedPolicy + CertifiedBounds>(
             }
             scene.make_ready([i, j]);
             let both = read_candidate(SHADOWS, [i, j], || {
-                let both = scene.overlap(i, j, (share, true));
+                let both = scene.overlap([i, j], [way; 2], (share, true));
                 let clear = both.is_some_and(|both| within(reach + both, band));
                 let read = if clear {
                     CandidateRead::Clear
@@ -863,7 +932,7 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
     /// within `enough`. `None` where nothing bounds one of them. Only the
     /// strips across the scene's axes and the edges that the two share are
     /// tried where not `every` way is.
-    fn overlap(&self, i: usize, j: usize, (enough, every): (T, bool)) -> Option<T> {
+    fn overlap(&self, [i, j]: [usize; 2], ways: [Way; 2], (enough, every): (T, bool)) -> Option<T> {
         let covers = [i, j].map(|k| self.cover(k));
         let [Some(a), Some(b)] = covers else {
             return None;
@@ -893,8 +962,11 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
         let middles = outlines
             .into_iter()
             .flat_map(|o| o.middles.iter().take(PARTINGS));
-        let rings =
-            middles.map(|&middle| depth(self.radii(i, a, middle), self.radii(j, b, middle)) * two);
+        let rings = middles.map(|&middle| {
+            let [a, b] = [((i, ways[0]), a), ((j, ways[1]), b)]
+                .map(|(at, cover)| self.radii(at, cover, middle));
+            depth(a, b) * two
+        });
         let rims = [(i, j), (j, i)]
             .into_iter()
             .filter_map(|(i, j)| self.rim_depth(i, j, enough).map(|d| d * two));
@@ -915,7 +987,7 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
     /// **How near a line along the pull a face comes, and how far from it it
     /// goes**, from below and from above: of a torus, about its own axis too
     /// (module docs, "A torus about the pull").
-    fn radii(&self, k: usize, cover: &Cover<T>, middle: Point3<T>) -> (T, T) {
+    fn radii(&self, (k, way): (usize, Way), cover: &Cover<T>, middle: Point3<T>) -> (T, T) {
         let at = &self.faces[k];
         let line = &Site::Line(Line {
             origin: middle,
@@ -925,21 +997,33 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
         // how far it is parted, and a looser one parts less.
         let near = face_nearest(at.body, at.face, cover, line, self.band);
         let whole = (near, cover.farthest_from(line));
-        let (
-            Some(Shape::Ring {
-                frame,
-                major,
-                minor,
-            }),
-            Some((lo, hi)),
-        ) = (&at.shape, at.radii)
+        let Some(Shape::Ring {
+            frame,
+            major,
+            minor,
+        }) = &at.shape
         else {
             return whole;
         };
-        let pull = self.pull.get();
-        let aside = off_axis(frame.origin() - middle, pull).norm()
-            + off_axis(frame.axis(), pull).norm() * (*major + *minor);
-        (whole.0.max(lo - aside), whole.1.min(hi + aside))
+        let (axis, pull) = (frame.axis(), self.pull.get());
+        let up = middle - frame.origin();
+        let (aside, height) = (off_axis(axis, up).norm(), up.dot(axis));
+        let (cos, sin) = (axis.dot(pull).abs(), off_axis(axis, pull).norm());
+        // `q` times `along`, and `z − h` times `over`.
+        let read = |tube: &ArcWindow<T>, along: T, over: T| {
+            let middle = *major * along - height * over;
+            tube.extent(middle, *minor * along, *minor * over)
+        };
+        let spans = &at.tube[way as usize];
+        let ends = spans.iter().map(|tube| {
+            let near = read(tube, cos, sin).0.min(read(tube, cos, -sin).0);
+            let far = read(tube, T::one(), sin).1;
+            (near, far.max(read(tube, T::one(), -sin).1))
+        });
+        let ends = ends.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)));
+        ends.map_or(whole, |(near, far)| {
+            (whole.0.max(near - aside), whole.1.min(far + aside))
+        })
     }
 
     /// **How far in from the edge of the hull of `j`'s shadow the shadow of
@@ -1199,10 +1283,11 @@ impl<T: CertifiedPolicy + CertifiedBounds> Search<'_, '_, T> {
             below.push((from, over));
             found
         });
-        // Either way along the pull a crossing is the same.
-        if inside.is_some() || !self.up {
+        if inside.is_some() {
             return inside;
         }
+        // Tried both ways along the pull too: a line is started from the
+        // face that it leaves, and which of the two is found from can differ.
         let each = (CROSSINGS / below.len().max(1)).max(CROSSINGS_EACH);
         below.iter().find_map(|(from, over)| {
             let mut left = each;
@@ -1217,13 +1302,18 @@ impl<T: CertifiedPolicy + CertifiedBounds> Search<'_, '_, T> {
         let scene = self.scene;
         let enough = scene.band.zero_width().at::<T>();
         let mut over = scene.beyond(from, self.up);
+        let ways = if self.up {
+            [Way::With, Way::Against]
+        } else {
+            [Way::Against, Way::With]
+        };
         over.retain(|&to| {
             if !self.enters[to] || to == from {
                 return false;
             }
             scene.make_ready([from, to]);
             read_candidate(SHADOWS, [from, to], || {
-                let both = scene.overlap(from, to, (enough, false));
+                let both = scene.overlap([from, to], ways, (enough, false));
                 let clear = both.is_some_and(|both| within(both, scene.band));
                 let read = if clear {
                     CandidateRead::Clear
@@ -1513,6 +1603,62 @@ fn misses<T: geom_brep::ScalarLanes>(
     })
 }
 
+/// **Where the line from `x` along `pull` meets a torus about the pull**,
+/// to well under ε, by its height over the middle plane; `None` where this
+/// does not tell, or the pull is farther off the axis than a line is known
+/// to enter once from.
+///
+/// The door that reads any line of a torus tells nothing of one that is off
+/// the axis by about ε over the torus's size: its quartic is there neither
+/// even nor clear of it.
+fn roots_about<T: geom_brep::ScalarLanes>(
+    frame: &geom::Frame<T>,
+    (major, minor): (T, T),
+    x: Point3<T>,
+    pull: UnitVec3<T>,
+    band: Band,
+) -> Option<Vec<T>> {
+    let axis = frame.axis();
+    if !entered_once((major, minor), axis, pull) {
+        return None;
+    }
+    let up = axis.dot(pull.get());
+    let steep = quotient(T::one(), up)?;
+    let from = x - frame.origin();
+    let level = -from.dot(axis) * steep;
+    // From the axis, `z` over the middle plane.
+    let out = |z: T| off_axis(axis, from + pull.get() * (level + z * steep)).norm();
+    let middle = out(T::zero()) - major;
+    let tilt = off_axis(axis, pull.get()).norm() * steep.abs();
+    if (middle.abs() - tilt * minor - minor).structure_positive() {
+        return Some(Vec::new());
+    }
+    // Inside the tube in the middle plane, it entered below and leaves above.
+    if !(minor - middle.abs()).structure_positive() {
+        return None;
+    }
+    let small = band.zero_width().at::<T>() / T::from_f64(256.0);
+    let meets = |way: T| {
+        let mut z = T::zero();
+        for _ in 0..CLOSINGS {
+            let w = out(z) - major;
+            let high = minor.powi(2) - w.powi(2);
+            if !high.structure_positive() {
+                return None;
+            }
+            let next = way * high.sqrt();
+            // It moves by less than half of what `z` does from here on.
+            let closing = next.abs() - w.abs() * tilt * T::from_f64(4.0);
+            if closing.structure_positive() && (small - (next - z).abs()).structure_positive() {
+                return Some(level + next * steep);
+            }
+            z = next;
+        }
+        None
+    };
+    Some(vec![meets(-T::one())?, meets(T::one())?])
+}
+
 /// **Where the line from `x` along `pull` meets a whole surface**, each as
 /// how far along; `None` where that is not certain.
 fn roots<T: geom_brep::ScalarLanes>(
@@ -1528,6 +1674,9 @@ fn roots<T: geom_brep::ScalarLanes>(
             major,
             minor,
         } => {
+            if let Some(found) = roots_about(frame, (*major, *minor), x, pull, band) {
+                return Some(found);
+            }
             let line = Line {
                 origin: x,
                 dir: pull,

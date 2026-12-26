@@ -971,6 +971,19 @@ fn rings<T: Lane>() {
         row(&name, &part, [by * eps(), 1.0, 0.0], true, says);
     }
 
+    // Neither end of one with no wall is over any of its tube.
+    let bead = vec![
+        (0.0, -0.3, 0.0),
+        (0.7, -0.3, 1.0),
+        (0.7, 0.3, 0.0),
+        (0.0, 0.3, 0.0),
+    ];
+    let part = rounded::<T>(&bead, None).expect("it turns");
+    for by in [0.0, 0.1, 1.0, 10.0, 100.0] {
+        let name = format!("a disc with a round rim, off its axis by {by} of ε");
+        row(&name, &part, [by * eps(), 1.0, 0.0], true, Says::Proven);
+    }
+
     let two = |major: f64| beside(ring::<T>(1.0, 0.3, 0.0), ring::<T>(major, 0.2, 0.8));
     let over = if T::rings_are_sharp() {
         Says::Refuted
@@ -1266,8 +1279,9 @@ fn two_sides<T: Lane>() {
     row("two sides of one rod", &part, Y, false, Says::Refuted);
 }
 
-/// **A torus's sliver that leans within ε**: about the pull it is parted
-/// from what it carries, for twice its run, and off it nothing bounds that.
+/// **A torus that leans both ways by about ε**: about the pull it is parted
+/// from what it carries, for twice what is over it, and off it nothing
+/// bounds that.
 fn torus_slivers<T: Lane>() {
     let tube = |[x, y, z]: P| y.abs() < 0.5 && x.hypot(z) < 1.0 + (0.25 - y * y).sqrt();
     let profile = |low: f64, high: f64| {
@@ -1286,13 +1300,21 @@ fn torus_slivers<T: Lane>() {
                 .to_vec(),
         )
     };
-    // It runs `0.5(1 − cos)` past the tube's widest.
-    for (runs, says) in [(0.2, Says::Proven), (0.4, Says::Proven), (0.6, Says::Open)] {
+    // It runs `0.5(1 − cos)` past the tube's widest, and leans along the
+    // pull over what it stands on alone.
+    for runs in [0.2, 0.6, 30.0] {
         let past = (4.0 * runs * eps()).sqrt();
         let body = turned(profile(-past, 1.0)).expect("it turns");
         let holds = move |p: P| tube(p) && p[1] > -0.5 * past.sin() && p[1] < 0.5 * 1.0_f64.sin();
         let part = Part::new(body, ([0.0, 0.2, 0.0], 1.8), holds);
         let name = format!("a rod with a round side, past it by {runs} of ε");
+        row(&name, &part, Y, true, Says::Proven);
+    }
+    // Two rings on one axis, the shadow of one this far over the other's.
+    for (over, says) in [(0.4, Says::Proven), (0.8, Says::Open)] {
+        let major = 1.5 - over * eps();
+        let part = beside(ring::<T>(1.0, 0.3, 0.0), ring::<T>(major, 0.2, 0.8));
+        let name = format!("a ring over another by {over} of ε");
         row(&name, &part, Y, true, says);
     }
 
@@ -1587,15 +1609,36 @@ fn drawn_round_parts_answer_as_their_lines_count() {
             .map(|k| {
                 let part = (f64::from(u32::try_from(k).unwrap()) + rng.range(0.2, 0.8))
                     / f64::from(u32::try_from(corners).unwrap());
-                let bulge = rng.range(-0.5, 0.9);
                 if holed {
                     let (at, r) = (part * core::f64::consts::TAU, rng.range(0.2, 0.45));
-                    (0.6 + r * at.sin(), -r * at.cos(), bulge)
+                    (0.6 + r * at.sin(), -r * at.cos(), rng.range(-0.5, 0.9))
                 } else {
-                    (rng.range(0.3, 1.0), 2.0 * part - 1.0, bulge)
+                    (rng.range(0.3, 1.0), 2.0 * part - 1.0, rng.range(-0.5, 0.9))
                 }
             })
             .collect();
+        if draw % 3 == 1 {
+            // Out as far as the widest and in again, as a turned knob is.
+            let mut wide: Vec<f64> = outline.iter().map(|at| at.0).collect();
+            wide.sort_by(f64::total_cmp);
+            let (up, down): (Vec<_>, Vec<_>) = (0..corners).partition(|k| k % 2 == 0);
+            for (at, k) in outline
+                .iter_mut()
+                .zip(up.into_iter().chain(down.into_iter().rev()))
+            {
+                (at.0, at.2) = (wide[k], at.2.abs() * 0.4);
+            }
+        }
+        // A side is straight where its tube would come to the axis.
+        for k in 0..corners {
+            let ((ax, ay, bulge), (bx, by, _)) = (outline[k], outline[(k + 1) % corners]);
+            let half = 0.5 * (bx - ax).hypot(by - ay);
+            let middle = 0.5 * (ax + bx) - (by - ay) * (1.0 - bulge * bulge) / (4.0 * bulge);
+            let tube = half * (1.0 + bulge * bulge) / (2.0 * bulge.abs());
+            if middle < 1.05 * tube {
+                outline[k].2 = 0.0;
+            }
+        }
         if !holed {
             let ends = [outline[corners - 1].1, outline[0].1];
             outline[corners - 1].2 = 0.0;

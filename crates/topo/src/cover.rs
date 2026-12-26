@@ -2428,20 +2428,11 @@ pub(crate) fn torus_face_normals<T: Decide>(
     Cover::patch(frame, (T::zero(), T::one()), u, v)
 }
 
-/// **How near a torus's axis a face of it comes, and how far from it it
-/// goes**, by the tube's window that [`torus_face_normals`] reads. `None`
-/// where it has none.
-pub(crate) fn torus_face_radii<T: Decide>(
-    body: &Body<T>,
-    face: FaceKey,
-    (major, minor): (T, T),
-) -> Option<(T, T)> {
+/// **The span of the tube that a face of a torus is on**, the window that
+/// [`torus_face_normals`] reads. `None` where it has none.
+pub(crate) fn torus_face_span<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<ParamWindow<T>> {
     let window = bounded_chart_window(body, face, RowAllowance::as_stored())?;
-    let span = match window.v? {
-        TurnWindow::Part(part) => part.into(),
-        TurnWindow::Whole(_) => CoverSpan::Whole,
-    };
-    Some(geom::curves::boxes::ArcWindow::of(span).extent(major, minor, T::zero()))
+    Some(window.v?.window())
 }
 
 /// **A face's latitude window**, on a carrier whose latitudes end at two
