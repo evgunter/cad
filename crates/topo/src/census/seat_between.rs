@@ -58,9 +58,9 @@ fn beside<T: Real>(body: &Body<T>, wall: FaceKey) -> BTreeSet<FaceKey> {
         .collect()
 }
 
-/// **The seats with `w` on one side and `v` on the other**: each pair of
-/// faces at rest over an area and facing each other, the first beside `w` and
-/// the second beside `v`.
+/// **The seats whose plane may lie between `w` and `v`**: each pair of faces
+/// confirmed over an area, the first beside `w` and the second beside `v`. This
+/// proposes a plane, and [`parts`] reads which side of it each wall keeps to.
 pub(super) fn seats<T: Real>(
     body: &Body<T>,
     declared: &Declared,
@@ -71,9 +71,9 @@ pub(super) fn seats<T: Real>(
         return Vec::new();
     }
     let (of_w, of_v) = (beside(body, w), beside(body, v));
-    let pairs = (of_w.iter()).flat_map(|&f| of_v.iter().map(move |&g| [f, g]));
-    pairs
-        .filter(|&[f, g]| declared.area.contains(&(f, g)) && !declared.aligned.contains(&(f, g)))
+    (of_w.iter())
+        .flat_map(|&f| of_v.iter().map(move |&g| [f, g]))
+        .filter(|&[f, g]| declared.area.contains(&(f, g)))
         .collect()
 }
 
@@ -143,26 +143,31 @@ mod rows {
     /// of the lower part comes up through the bottom of the upper. Each keeps
     /// to its side of the other part's face, so walls read each against the
     /// other's plane would clear. With the bottom past the upper seat's own
-    /// plane, clear of the post, they do.
+    /// plane, clear of the post, they do, and not with the post past it too.
     #[test]
     fn walls_that_cross_between_a_seats_two_planes_are_not_parted() {
         let eps = Tol::witness().eps();
         let band = Band::linear(Tol::witness()).unwrap();
-        let (seat, lean, top) = (1e-3, 250.0 * eps, 900.0 * eps);
-        let lower = along_x(
-            &[
-                (0.0, -1.0),
-                (5.0, -1.0),
-                (5.0, top),
-                (3.9, top),
-                (3.9, -0.5),
-                (seat, -0.5),
-                (seat, 0.0),
-                (0.0, 0.0),
-            ],
-            (0.0, 1.0),
-        );
-        for (bottom, clear) in [(100.0 * eps, false), (1300.0 * eps, true)] {
+        let (seat, lean) = (1e-3, 250.0 * eps);
+        for (top, bottom, clear) in [
+            (900.0, 100.0, false),
+            (900.0, 1300.0, true),
+            (2000.0, 1300.0, false),
+        ] {
+            let (top, bottom) = (top * eps, bottom * eps);
+            let lower = along_x(
+                &[
+                    (0.0, -1.0),
+                    (5.0, -1.0),
+                    (5.0, top),
+                    (3.9, top),
+                    (3.9, -0.5),
+                    (seat, -0.5),
+                    (seat, 0.0),
+                    (0.0, 0.0),
+                ],
+                (0.0, 1.0),
+            );
             let upper = along_x(
                 &[
                     (0.0, 0.0),
@@ -184,7 +189,7 @@ mod rows {
             let sole = face(&upper, |p| p.y <= seat && p.z <= lean * seat);
             let seat = [foot, map.face(sole).unwrap()];
             let parted = super::parts(&body, [end, side], seat, band).is_ok();
-            assert_eq!(parted, clear, "the bottom at {bottom}");
+            assert_eq!(parted, clear, "the post at {top}, the bottom at {bottom}");
         }
     }
 }
