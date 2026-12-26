@@ -376,6 +376,16 @@ fn unbuilt_end_is_matchable(end: UnbuiltEnd) -> &'static str {
             named::<ClassifiedMargin>(margin);
             "walls_lean_apart"
         }
+        UnbuiltEnd::FaceCloses {
+            edge,
+            below,
+            margin,
+        } => {
+            named::<EdgeKey>(edge);
+            named::<f64>(below);
+            named::<ClassifiedMargin>(margin);
+            "face_closes"
+        }
         UnbuiltEnd::FeetCross { edge, margin } => {
             named::<EdgeKey>(edge);
             named::<ClassifiedMargin>(margin);
@@ -496,6 +506,7 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::TurnFeet => "turn_feet",
         BlendDecision::TurnTrims => "turn_trims",
         BlendDecision::TurnWallsLean => "turn_walls_lean",
+        BlendDecision::FaceTrims => "face_trims",
         BlendDecision::MitreSection => "mitre_section",
         BlendDecision::CarrierFrame => "carrier_frame",
         BlendDecision::EdgeRun => "edge_run",

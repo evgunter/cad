@@ -145,6 +145,9 @@ pub(crate) mod speed_cuts {
         rational: bool,
         values: impl Iterator<Item = T>,
     ) {
+        if geom_core::k_stats::held_check::running() {
+            return;
+        }
         TAKEN.with(|n| n.set(n.get() + 1));
         RUN.with_borrow_mut(|run| {
             if let Some((cuts, seen)) = run {
