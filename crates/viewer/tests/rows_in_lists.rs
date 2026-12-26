@@ -1052,6 +1052,16 @@ fn a_used_up_family_says_which_members_are_missing() {
         let what = format!("{made:?} by its pattern");
         an_add(session.committed_doc(), (family, None), None, &what);
     }
+    // The same by a group that lists the pattern of the shell, in its space.
+    let (session, family, features) = a_group_with(None, (false, &of_one, false));
+    let shells = [features[2], features[3]].map(|shell| Spell::One(BodyRead::plain(shell)));
+    let row = Spell::all(BodyRead::plain(Operand::from(features[1])));
+    let entries = std::iter::once(row).chain(shells).collect();
+    let (doc, list) = listing(session.committed_doc(), entries);
+    let (doc, copy) = common::inserted(&doc, common::world_place(list.into()), Tol::witness());
+    let doc = in_the_slot(&doc, copy);
+    let doc = landed(doc).committed_doc().clone();
+    an_add(&doc, (family, None), None, "by a group of what was made");
     // A pattern of the family takes no member of it: it comes in beside.
     let (session, family, _) = a_group_of(None, (false, Made::EachPattern, false));
     let label = an_add(

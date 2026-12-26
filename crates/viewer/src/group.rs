@@ -2278,8 +2278,12 @@ fn shown_of(
     }
     if doc.space_of(var) != Some(VarId::WORLD) {
         for copy in crate::world::world_copies_of_read(doc, &Operand::Var(var)) {
+            let shown = of(copy);
             if crate::lists::member_count(doc, copy) == count {
-                found.extend(of(copy));
+                found.extend(shown);
+            } else if count.is_none() && shown.contains(&0) {
+                // The first of a pattern of the one body.
+                found.insert(0);
             }
         }
     }
