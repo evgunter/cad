@@ -880,10 +880,15 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
                 .iter()
                 .find(|&&(_, index)| reached.contains(&index) && !inside(index))
             {
-                return Some(crate::ProgramRefusal::StrayIndexRead {
-                    index,
-                    seat: crate::StraySeat::Operand(slot),
-                });
+                // A point's coordinate that reads it is the place to mend.
+                let coordinate = self
+                    .numbers_at(slot, var)
+                    .find(|&(_, &number)| reach.of_read(number).contains(&index));
+                let seat = match coordinate {
+                    Some((number, _)) => crate::StraySeat::Slot(number),
+                    None => crate::StraySeat::Operand(slot),
+                };
+                return Some(crate::ProgramRefusal::StrayIndexRead { index, seat });
             }
         }
         None

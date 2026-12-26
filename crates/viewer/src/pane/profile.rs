@@ -6,7 +6,7 @@
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
 use eframe::egui;
-use pncad::document::{Formula, RecipeNodeId, SlotId, StepArg, StepId};
+use pncad::document::{Formula, PointArg, RecipeNodeId, SlotId, StepArg, StepId};
 use pncad::geom_core::{Tell, Tol};
 use pncad::profile::{ArcData, Step, Target, TipState, Verb};
 use pncad::quantity::{AngleUnit, LengthUnit};
@@ -4236,8 +4236,8 @@ mod tests {
             [
                 StepArg::Width,
                 StepArg::Height,
-                StepArg::CenterX,
-                StepArg::CenterY
+                PointArg::Center.x(),
+                PointArg::Center.y()
             ]
             .map(read),
             [Some(0.04), Some(0.01), Some(0.002), Some(-0.001)],
@@ -4568,7 +4568,7 @@ mod tests {
         let driven = SlotId::Profile {
             loop_: 2,
             step: 1,
-            arg: StepArg::TargetX,
+            arg: PointArg::Target.x(),
         };
         for op in [
             SessionOp::DeclareVar {
@@ -4594,7 +4594,7 @@ mod tests {
     /// Red where the new step is written fresh, its end at `w`'s number.
     #[test]
     fn a_changed_verb_keeps_the_variable_a_shared_number_reads() {
-        use pncad::document::StepArg;
+        use pncad::document::PointArg;
         let tol = Tol::witness();
         let (session, profile, _) = three_loop_plate();
         let mut drafts = Drafts::default();
@@ -4603,7 +4603,7 @@ mod tests {
             .expect("held");
         let end = |edit: &crate::drafts::StepsEdit| -> Vec<_> {
             (edit.loops()[2][1].args().into_iter())
-                .filter(|(arg, _)| matches!(arg, StepArg::TargetX | StepArg::TargetY))
+                .filter(|(arg, _)| [PointArg::Target.x(), PointArg::Target.y()].contains(arg))
                 .collect()
         };
         let was = end(edit);
@@ -5006,7 +5006,7 @@ mod tests {
         use pncad::document::{Dimension, DocEdit, FreeVar, StepArg, VarName};
 
         let (mut session, profile) = square_session();
-        let driven = corner(2, StepArg::TargetX);
+        let driven = corner(2, PointArg::Target.x());
         for op in [
             SessionOp::DeclareVar {
                 name: VarName::from_static("w"),
@@ -5045,7 +5045,7 @@ mod tests {
             "the driven argument is still driven"
         );
         assert_eq!(row.source.as_deref(), Some("w"), "by the same expression");
-        let moved = row_of(&session, profile, corner(3, StepArg::TargetY));
+        let moved = row_of(&session, profile, corner(3, PointArg::Target.y()));
         assert_eq!(
             moved
                 .value
@@ -5082,14 +5082,14 @@ mod tests {
         use pncad::document::StepArg;
 
         let (mut session, profile) = square_session();
-        let slot = corner(0, StepArg::PointX);
+        let slot = corner(0, PointArg::Point.x());
         let mut drafts = Drafts::default();
         let edit = drafts
             .steps_edit(session.committed_doc(), profile)
             .expect("held");
         edit.write_entry(
             (0, 0),
-            StepArg::PointX,
+            PointArg::Point.x(),
             &crate::drafts::HeldEntry::Text("2 mm * 2".to_owned()),
             session.doc(),
         )
@@ -5168,7 +5168,7 @@ mod tests {
         use pncad::document::StepArg;
 
         let (mut session, profile) = square_session();
-        let slot = corner(1, StepArg::TargetX);
+        let slot = corner(1, PointArg::Target.x());
         let out = session.perform(SessionOp::SetSlotUnit {
             node: profile,
             slots: vec![slot],
@@ -5330,7 +5330,7 @@ mod tests {
             },
             SessionOp::SetSlotExpression {
                 node: profile,
-                slot: corner(2, StepArg::TargetX),
+                slot: corner(2, PointArg::Target.x()),
                 text: "w".to_owned(),
             },
         ] {
@@ -5418,7 +5418,7 @@ mod tests {
         use pncad::document::{Dimension, FreeVar, StepArg, VarName};
 
         let (mut session, profile) = square_session();
-        let slot = corner(2, StepArg::TargetX);
+        let slot = corner(2, PointArg::Target.x());
         for op in [
             SessionOp::DeclareVar {
                 name: VarName::from_static("w"),
@@ -5676,8 +5676,8 @@ mod tests {
         use pncad::document::StepArg;
         let (mut session, profile) = square_session();
         let mut drafts = Drafts::default();
-        let x = corner(1, StepArg::TargetX);
-        let y = corner(1, StepArg::TargetY);
+        let x = corner(1, PointArg::Target.x());
+        let y = corner(1, PointArg::Target.y());
         let m = row_of(&session, profile, x).unit;
         drafts
             .steps_edit(session.committed_doc(), profile)
@@ -5704,8 +5704,8 @@ mod tests {
         eprintln!("review_6302: draft after SetSlotUnit: {kept:?}");
         let (painted, formed) = settle_door(&session, &mut drafts, profile);
         let op = formed.unwrap_or_else(|| panic!("the draft formed nothing: {painted}"));
-        let moved_unit = op_unit_of(&op, 0, 1, StepArg::TargetX);
-        let unmoved_unit = op_unit_of(&op, 0, 1, StepArg::TargetY);
+        let moved_unit = op_unit_of(&op, 0, 1, PointArg::Target.x());
+        let unmoved_unit = op_unit_of(&op, 0, 1, PointArg::Target.y());
         let out = session.perform(op);
         assert!(out.refusal.is_none(), "{:?}", out.refusal);
         let landed_x = row_of(&session, profile, x).unit;
@@ -5757,10 +5757,10 @@ mod tests {
         let op = formed.expect("the change formed the op");
         eprintln!(
             "review_6302: fresh row made in mm, applied under canonical: {:?}",
-            op_unit_of(&op, 0, 4, StepArg::TargetX)
+            op_unit_of(&op, 0, 4, PointArg::Target.x())
         );
         assert_eq!(
-            op_unit_of(&op, 0, 4, StepArg::TargetX),
+            op_unit_of(&op, 0, 4, PointArg::Target.x()),
             Some(pncad::quantity::MM.def()),
             "a fresh row lands in the unit it was made, and is shown, in"
         );

@@ -16,8 +16,8 @@ use std::sync::{Arc, Weak};
 
 use pncad::document::{
     Dimension, DimensionError, Doc, Evaluation, Formula, Label, LabelFault, LoopProgram, Node,
-    ProfileProgram, RecipeNodeId, RecordedProgramError, Sentence, SlotId, Speaker, StepArg, StepId,
-    VarId, VarName, slot_admits,
+    PointArg, ProfileProgram, RecipeNodeId, RecordedProgramError, Sentence, SlotId, Speaker,
+    StepArg, StepId, VarId, VarName, slot_admits,
 };
 use pncad::geom_core::{Point2, Tol, Vec2};
 use pncad::profile::{Step, Target, Verb};
@@ -929,7 +929,7 @@ impl StepsEdit {
     pub(crate) fn authored_notation(&self, notation: Notation) -> Notation {
         let unit = |arg| self.authored_unit(arg, notation);
         Notation {
-            length: (unit(StepArg::TargetX).and_then(UnitDef::as_length))
+            length: (unit(PointArg::Target.x()).and_then(UnitDef::as_length))
                 .unwrap_or(notation.length),
             angle: (unit(StepArg::AngleVal).and_then(UnitDef::as_angle)).unwrap_or(notation.angle),
         }
@@ -3455,7 +3455,7 @@ mod tests {
 
     use editor_core::test_support::evaluate;
     use pncad::document::{
-        CancelToken, Dimension, Doc, DocEdit, EvalOptions, Formula, LoopProgram, Node,
+        CancelToken, Dimension, Doc, DocEdit, EvalOptions, Formula, LoopProgram, Node, PointArg,
         ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, StepArg,
     };
     use pncad::geom_core::{Point2, Tol};
@@ -4349,7 +4349,7 @@ mod tests {
         let slot = SlotId::Profile {
             loop_: 0,
             step: 1,
-            arg: StepArg::TargetX,
+            arg: PointArg::Target.x(),
         };
         let hold = |drafts: &mut Drafts, target| {
             drafts.values.refuse(target, "w +".to_owned());
@@ -4607,12 +4607,14 @@ mod tests {
             "the unit its author writes lengths in"
         );
         let entry = super::HeldEntry::Text("(0)".to_owned());
-        edit.write_entry((0, 2), StepArg::TargetY, &entry, &doc)
+        edit.write_entry((0, 2), PointArg::Target.y(), &entry, &doc)
             .expect("a zero is admitted at a length");
         let drawn = &edit.steps(&doc, tol)[0][2];
         assert!(drawn.is_ok(), "its row still draws fields: {drawn:?}");
         edit.revert();
-        let zero = edit.held_row(&doc, (0, 1), StepArg::TargetY).expect("held");
+        let zero = edit
+            .held_row(&doc, (0, 1), PointArg::Target.y())
+            .expect("held");
         assert!(!zero.driver.is_driven(), "a re-aim loses no expression");
     }
 
@@ -4866,7 +4868,7 @@ mod tests {
     #[test]
     fn two_refused_texts_each_go_with_their_own_step() {
         let (doc, mut drafts, profile) = authored_as_a_square();
-        let x = |step| StepsEdit::held_slot((0, step), pncad::document::StepArg::TargetX);
+        let x = |step| StepsEdit::held_slot((0, step), pncad::document::PointArg::Target.x());
         let text = |drafts: &Drafts, step| {
             let text = drafts.values.text(&(profile, x(step)));
             text.map(str::to_owned)

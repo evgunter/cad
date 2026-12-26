@@ -1292,8 +1292,8 @@ fn every_enumerated_slot_addresses_a_distinct_expression() {
 /// evaluator through one leaf that tags a refusal with the role the
 /// table pairs with the refusing expression. The bijection census above
 /// reads only the enumeration's side. So each enumerated slot's
-/// variable is deleted, one at a time (each slot of the corpus reads its
-/// own), and the program's resolution must refuse AT that slot — a resolver arm that named a role of its own, or tagged the
+/// variable is bound to a count, which no slot here reads, one at a time
+/// (each slot of the corpus reads its own), and the program's resolution must refuse AT that slot — a resolver arm that named a role of its own, or tagged the
 /// wrong step, would point the user at the wrong field here, and
 /// nowhere else; and a row the table omits fails the leaf's lookup on
 /// every resolution of that step shape, which reds this test too.
@@ -1306,11 +1306,9 @@ fn every_enumerated_slot_is_where_its_refusal_reports() {
     assert!(!slots.is_empty(), "the corpus enumerates no slot");
     let mut misplaced = Vec::new();
     for (slot, var) in &slots {
-        let delete = editor_core::DocEdit::DeleteVar { var: (*var).into() };
-        let without = editor_core::apply(&doc, &delete, geom_core::Tol::witness())
-            .expect("a slot's variable deletes")
-            .doc;
-        match program.resolve(&without.var_env::<f64>()) {
+        let mut env = doc.var_env::<f64>();
+        env.bind(*var, editor_core::expr::ParamValue::Count(1));
+        match program.resolve(&env) {
             Err(ProgramResolveFault::Expr { slot: reported, .. }) if reported == *slot => {}
             Err(ProgramResolveFault::Expr { slot: reported, .. }) => misplaced.push(format!(
                 "{} refuses at {}",

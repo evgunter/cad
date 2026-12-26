@@ -1,0 +1,559 @@
+//! **A step's point argument is one read of a `Point2` variable**
+//! (DESIGN `[variables.poses]`, PATHS-DESIGN §1b): a written `(x, y)`
+//! mints an unnamed point of two `Length`s, and naming it lets another
+//! step in the same coordinates read it. The rows hold that a point two
+//! steps read is one point, whichever address it is moved at; that its
+//! numbers are each one number however many addresses they have; what
+//! goes with a reader and what stays; and what each door refuses.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use crate::fixture::{self, insert, len, len2, step};
+use editor_core::test_support::as_written;
+use editor_core::{
+    AuthoredNode, Dimension, DocEdit, DrawnOn, EditError, EvalOptions, Formula, FreeValue, FreeVar,
+    LoopProgram, Maintenance, Node, Operand, OperandSlot, PersistError, PointArg, Pose2Def,
+    ProfileDoc, ProfileProgram, ProgramRefusal, RecipeNodeId, SlotId, SlotValue, SnapshotError,
+    StraySeat, VarDecl, VarId, VarKind, VarName, load, save,
+};
+use geom_core::Tol;
+
+const AT: [f64; 2] = [0.5, -0.25];
+
+fn empty() -> ProfileDoc {
+    ProfileDoc::empty_derived("a_point_argument_is_one_read", Tol::witness())
+}
+
+fn name(text: &str) -> VarName {
+    VarName::new(text).unwrap()
+}
+
+fn circle(centre: impl Into<Operand>, radius: f64) -> LoopProgram<Formula> {
+    LoopProgram::Circle {
+        centre: centre.into(),
+        radius: len(radius),
+    }
+}
+
+fn profile(loops: Vec<LoopProgram<Formula>>, frame: Option<VarId>) -> AuthoredNode {
+    Node::Profile(ProfileProgram {
+        loops,
+        ids: Vec::new(),
+        on: frame.map(|frame| DrawnOn {
+            frame: Operand::Var(frame),
+            faces: Vec::new(),
+        }),
+    })
+}
+
+fn extrude(of: RecipeNodeId) -> AuthoredNode {
+    Node::Extrude {
+        profile: of.into(),
+        distance: len(1.0),
+        slide: editor_core::straight(),
+    }
+}
+
+/// The seat of the centre of the circle that is loop `loop_`.
+fn centre(loop_: u32) -> OperandSlot {
+    OperandSlot::Point {
+        loop_,
+        step: 0,
+        arg: PointArg::Center,
+    }
+}
+
+/// The address of that centre's x, or of its y.
+fn coordinate(loop_: u32, arg: editor_core::StepArg) -> SlotId {
+    SlotId::Profile {
+        loop_,
+        step: 0,
+        arg,
+    }
+}
+
+/// The point `node` reads at `seat`.
+fn point_at(doc: &ProfileDoc, node: RecipeNodeId, seat: OperandSlot) -> VarId {
+    doc.slot(node, SlotId::Operand(seat)).expect("a point")
+}
+
+fn named(doc: ProfileDoc, var: VarId, text: &str) -> ProfileDoc {
+    let edit = DocEdit::RenameVar {
+        var: var.into(),
+        name: Some(name(text)),
+    };
+    step(doc, edit).0
+}
+
+fn set(node: RecipeNodeId, slot: SlotId, value: impl Into<SlotValue>) -> DocEdit<ProfileProgram> {
+    DocEdit::SetParam {
+        node,
+        slot,
+        value: value.into(),
+        fresh: Vec::new(),
+    }
+}
+
+fn refused(doc: &ProfileDoc, edit: &DocEdit<ProfileProgram>) -> EditError {
+    match editor_core::apply(doc, edit, Tol::witness()) {
+        Err(error) => error,
+        Ok(_) => panic!("the edit is refused"),
+    }
+}
+
+fn insertion(node: AuthoredNode) -> DocEdit<ProfileProgram> {
+    DocEdit::InsertNode {
+        node: Box::new(node),
+        fresh: Vec::new(),
+    }
+}
+
+/// A world datum's frame.
+fn frame(doc: ProfileDoc) -> (ProfileDoc, VarId) {
+    let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+    let (doc, datum) = insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
+    let frame = doc.output(datum, 0).expect("a datum defines its frame");
+    (doc, frame)
+}
+
+/// **A bore**: two circles about one named point `c`, extruded to a tube.
+struct Bore {
+    doc: ProfileDoc,
+    profile: RecipeNodeId,
+    tube: RecipeNodeId,
+    c: VarId,
+}
+
+fn bore() -> Bore {
+    let (doc, p) = insert(empty(), profile(vec![circle(len2(AT), 2.0)], None));
+    let c = point_at(&doc, p, centre(0));
+    let doc = named(doc, c, "c");
+    let (doc, _) = step(
+        doc,
+        DocEdit::SetProgram {
+            node: p,
+            loops: vec![
+                circle(Operand::Var(c), 2.0),
+                circle(Operand::Name(name("c")), 1.0),
+            ],
+            ids: vec![vec![None], vec![None]],
+            fresh: Vec::new(),
+        },
+    );
+    let (doc, tube) = insert(doc, extrude(p));
+    Bore {
+        doc,
+        profile: p,
+        tube,
+        c,
+    }
+}
+
+/// The axis and the radius of each wall of the tube, wider first.
+fn walls(doc: &ProfileDoc, tube: RecipeNodeId) -> Vec<([f64; 2], f64)> {
+    let ev = fixture::run(doc, &EvalOptions::default());
+    let value = ev
+        .usable(tube)
+        .unwrap_or_else(|_| panic!("{:?}", fixture::own_failure(&ev, tube)));
+    let editor_core::ValuePayload::Body(body) = &value.payload else {
+        panic!("a body")
+    };
+    let body = body.body();
+    let mut walls: Vec<([f64; 2], f64)> = body
+        .faces()
+        .filter_map(|(f, _)| match body.face_surface(f).ok()? {
+            topo::Surface::Cylinder { frame, radius, .. } => {
+                let at = frame.origin();
+                Some(([at.x, at.y], radius.get()))
+            }
+            _ => None,
+        })
+        .collect();
+    walls.sort_by(|a, b| b.1.total_cmp(&a.1));
+    walls.dedup();
+    walls
+}
+
+/// **Moving the point moves both circles**: by its number's own id, and
+/// by writing the number at the address it has at either reader. Red if
+/// a reader holds a copy, or a write at one address leaves the other's.
+#[test]
+fn moving_the_point_a_bore_reads_moves_both_circles() {
+    let Bore {
+        doc,
+        profile,
+        tube,
+        c,
+    } = bore();
+    assert_eq!(walls(&doc, tube), vec![(AT, 2.0), (AT, 1.0)]);
+    let x = |doc: &ProfileDoc, loop_| {
+        doc.slot(profile, coordinate(loop_, PointArg::Center.x()))
+            .expect("the centre's x")
+    };
+    assert_eq!(x(&doc, 0), x(&doc, 1), "one number at two addresses");
+
+    let (by_id, _) = step(
+        doc.clone(),
+        DocEdit::SetVarValue {
+            var: x(&doc, 0).into(),
+            value: FreeValue::Continuous(3.0),
+        },
+    );
+    let moved = vec![([3.0, AT[1]], 2.0), ([3.0, AT[1]], 1.0)];
+    assert_eq!(walls(&by_id, tube), moved);
+
+    for loop_ in [0, 1] {
+        let slot = coordinate(loop_, PointArg::Center.x());
+        let applied = editor_core::apply(&doc, &set(profile, slot, len(3.0)), Tol::witness())
+            .expect("a coordinate is written at a reader's address");
+        assert_eq!(walls(&applied.doc, tube), moved, "written at loop {loop_}");
+        let point = |doc: &ProfileDoc, l| point_at(doc, profile, centre(l));
+        assert_eq!(point(&applied.doc, 0), c, "the point is the one it was");
+        assert_eq!(point(&applied.doc, 1), c, "at both");
+        assert!(!applied.record.structural, "a coordinate is a number");
+        // The number the write replaced goes, once.
+        assert!(
+            matches!(&applied.maintenance[..],
+                [Maintenance::AnonymousVarRemoved { var, .. }] if var.id() == x(&doc, 0)),
+            "{:?}",
+            applied.maintenance
+        );
+    }
+}
+
+/// **An unnamed point has one reader**: a second is refused at the edit
+/// door, and at the load door.
+#[test]
+fn an_unnamed_points_second_reader_is_refused_at_both_doors() {
+    let two = vec![circle(len2(AT), 2.0), circle(len2(AT), 1.0)];
+    let (doc, p) = insert(empty(), profile(two, None));
+    let (a, b) = (point_at(&doc, p, centre(0)), point_at(&doc, p, centre(1)));
+    assert_ne!(a, b, "a point written twice is two points");
+    let share = set(p, SlotId::Operand(centre(1)), Operand::Var(a));
+    match refused(&doc, &share) {
+        EditError::SharedVarNeedsName { var } => assert_eq!(var.id(), a),
+        other => panic!("{other:?}"),
+    }
+    let text = save(&doc, Tol::witness()).unwrap();
+    let doctored = crate::wire::doctored(&text, |v| {
+        let loops = &mut v["snapshot"]["nodes"][p.0.to_string()]["Profile"]["loops"];
+        loops[1]["Circle"]["centre"] = loops[0]["Circle"]["centre"].clone();
+        let vars = v["snapshot"]["vars"].as_object_mut().unwrap();
+        let def = vars.remove(&b.0.to_string()).expect("the other point");
+        for at in def["def"]["Pose2"]["Written"]["at"].as_array().unwrap() {
+            vars.remove(at.as_str().unwrap());
+        }
+    });
+    match load(&doctored, Tol::witness()) {
+        Err(PersistError::Snapshot(SnapshotError::SharedVarNeedsName { var })) => {
+            assert_eq!(var.id(), a);
+        }
+        other => panic!("{:?}", other.map(|_| ())),
+    }
+    // Named, it is read twice, and its first number has two addresses.
+    let doc = named(doc, a, "c");
+    let (doc, _) = step(doc, share);
+    assert_eq!(point_at(&doc, p, centre(1)), a);
+}
+
+/// **A point is read in its own coordinates alone** (`[variables.poses]`):
+/// by a profile drawn on the same frame, and by no other. Refused where a
+/// reader is written, where one is drawn on another frame, and at load.
+#[test]
+fn a_reader_in_other_coordinates_is_refused_at_both_doors() {
+    let (doc, on) = frame(empty());
+    let (doc, off) = frame(doc);
+    let (doc, first) = insert(doc, profile(vec![circle(len2(AT), 2.0)], Some(on)));
+    let c = point_at(&doc, first, centre(0));
+    let doc = named(doc, c, "c");
+    let elsewhere = |error: EditError, node: Option<RecipeNodeId>| match error {
+        EditError::PointElsewhere {
+            node: at,
+            slot,
+            var,
+            of,
+        } => {
+            assert!(node.is_none_or(|node| at.id() == node));
+            assert_eq!(slot, SlotId::Operand(centre(0)));
+            assert_eq!((var.id(), of.id()), (c, first));
+        }
+        other => panic!("{other:?}"),
+    };
+    let reader = |on| insertion(profile(vec![circle(Operand::Var(c), 1.0)], on));
+    elsewhere(refused(&doc, &reader(None)), None);
+    elsewhere(refused(&doc, &reader(Some(off))), None);
+
+    let (doc, minted) = step(doc, reader(Some(on)));
+    let second = minted.expect("a profile on the same frame reads it");
+    let redrawn = DocEdit::SetDrawnOn {
+        node: second,
+        on: Some(DrawnOn {
+            frame: Operand::Var(off),
+            faces: Vec::new(),
+        }),
+    };
+    elsewhere(refused(&doc, &redrawn), Some(second));
+
+    let text = save(&doc, Tol::witness()).unwrap();
+    let doctored = crate::wire::doctored(&text, |v| {
+        let held = &mut v["snapshot"]["nodes"][second.0.to_string()]["Profile"];
+        held["on"]["frame"] = off.0.to_string().into();
+    });
+    match load(&doctored, Tol::witness()) {
+        Err(PersistError::Snapshot(SnapshotError::PointElsewhere {
+            node,
+            slot,
+            var,
+            of,
+        })) => {
+            assert_eq!((node.id(), of.id()), (second, first));
+            assert_eq!((slot, var.id()), (SlotId::Operand(centre(0)), c));
+        }
+        other => panic!("{:?}", other.map(|_| ())),
+    }
+}
+
+/// **A document of points saves, loads and replays as itself**, and
+/// builds the same walls.
+#[test]
+fn a_shared_point_saves_loads_and_replays_as_itself() {
+    let Bore { doc, tube, .. } = bore();
+    let text = save(&doc, Tol::witness()).unwrap();
+    let back = load(&text, Tol::witness()).unwrap();
+    assert!(back == doc, "the file is the document");
+    assert_eq!(save(&back, Tol::witness()).unwrap(), text);
+    assert_eq!(walls(&back, tube), walls(&doc, tube));
+
+    let again = bore();
+    assert!(again.doc == doc, "the same edits are the same document");
+
+    // An unnamed point re-inserted as it was written is the point it was.
+    let (doc, p) = insert(empty(), profile(vec![circle(len2(AT), 2.0)], None));
+    let mut written = as_written(&doc, doc.node(p).unwrap());
+    if let Node::Profile(p) = &mut written {
+        p.ids.clear();
+    }
+    assert!(
+        matches!(&written, Node::Profile(p) if matches!(&p.loops[0],
+            LoopProgram::Circle { centre: Operand::Pose2(at), .. } if at.written().is_some())),
+        "{written:?}"
+    );
+    assert!(insert(empty(), written).0 == doc);
+}
+
+/// **A number with two addresses is one number**: counted as many times
+/// as it is read, which for a coordinate is once, by its point; and kept
+/// while a reader is left, with the point.
+#[test]
+fn a_shared_points_numbers_are_counted_once_and_kept_with_a_reader() {
+    let (doc, on) = frame(empty());
+    let (doc, first) = insert(doc, profile(vec![circle(len2(AT), 2.0)], Some(on)));
+    let c = point_at(&doc, first, centre(0));
+    let doc = named(doc, c, "c");
+    let (doc, second) = insert(doc, profile(vec![circle(Operand::Var(c), 1.0)], Some(on)));
+    let numbers = doc.definition_reads(c);
+    let counts = |doc: &ProfileDoc| {
+        let counts = doc.reader_counts();
+        [c, numbers[0], numbers[1]].map(|var| counts.get(&var).copied().unwrap_or(0))
+    };
+    assert_eq!(counts(&doc), [2, 1, 1]);
+    assert_eq!(doc.var_readers(numbers[0]), vec![first, second]);
+    assert_eq!(doc.var_readers(c), vec![first, second]);
+    assert_eq!(
+        doc.first_reader(numbers[0]),
+        Some((first, coordinate(0, PointArg::Center.x())))
+    );
+    let free = doc.free_reads();
+    assert!(free[&second].is_superset(&numbers.iter().copied().collect()));
+
+    let gone = editor_core::apply(&doc, &DocEdit::DeleteNode { id: first }, Tol::witness())
+        .expect("a reader is deleted");
+    assert_eq!(counts(&gone.doc), [1, 1, 1], "kept for the other reader");
+    assert!(
+        gone.maintenance.iter().all(|row| !matches!(row,
+            Maintenance::AnonymousVarRemoved { var, .. } if numbers.contains(&var.id()))),
+        "{:?}",
+        gone.maintenance
+    );
+    // Without its name it is its last reader's, and goes with it.
+    let (doc, _) = step(
+        gone.doc,
+        DocEdit::RenameVar {
+            var: c.into(),
+            name: None,
+        },
+    );
+    let gone = editor_core::apply(&doc, &DocEdit::DeleteNode { id: second }, Tol::witness())
+        .expect("the last reader is deleted");
+    assert_eq!(counts(&gone.doc), [0, 0, 0]);
+    for var in [c, numbers[0], numbers[1]] {
+        assert!(gone.doc.var(var).is_none(), "{var:?} goes with its reader");
+    }
+}
+
+/// **A point is declared, redefined and deleted as any variable is**: the
+/// steps reading it follow the redefinition, and a deletion leaves them
+/// unresolved at the point's own seat.
+#[test]
+fn a_point_is_declared_redefined_and_deleted_by_name() {
+    let declared = |at: [f64; 2]| VarDecl::Point2(len2(at));
+    let (doc, _) = step(
+        empty(),
+        DocEdit::DeclareVar {
+            name: name("c"),
+            def: declared(AT),
+        },
+    );
+    let c = doc.var_named("c").unwrap();
+    assert_eq!(doc.var(c).unwrap().kind(), VarKind::Point2);
+    let both = [2.0, 1.0].map(|r| circle(Operand::Name(name("c")), r));
+    let (doc, p) = insert(doc, profile(both.to_vec(), None));
+    let (doc, tube) = insert(doc, extrude(p));
+    assert_eq!(walls(&doc, tube), vec![(AT, 2.0), (AT, 1.0)]);
+
+    let define = |def| DocEdit::DefineVar {
+        var: c.into(),
+        def,
+        fresh: Vec::new(),
+    };
+    let (moved, _) = step(doc.clone(), define(declared([1.0, 4.0])));
+    assert_eq!(
+        walls(&moved, tube),
+        vec![([1.0, 4.0], 2.0), ([1.0, 4.0], 1.0)]
+    );
+    let angle = VarDecl::Point2([len(1.0), fixture::ang(1.0)]);
+    assert!(matches!(
+        refused(&doc, &define(angle)),
+        EditError::PointCoordinate {
+            along: editor_core::SketchAxis::Y,
+            found: Dimension::Angle,
+            ..
+        }
+    ));
+
+    let gone = editor_core::apply(&doc, &DocEdit::DeleteVar { var: c.into() }, Tol::witness())
+        .expect("a point is deleted under its readers");
+    assert!(gone.record.structural, "its readers refuse");
+    let ev = fixture::run(&gone.doc, &EvalOptions::default());
+    let error = fixture::own_failure(&ev, p).expect("the profile refuses");
+    assert!(
+        matches!(error.kind, editor_core::NodeErrorKind::UnresolvedRead { slot, var }
+            if slot == centre(0) && var == c),
+        "{error:?}"
+    );
+}
+
+/// **Every refusal of a coordinate is at the coordinate**: a name the
+/// document does not hold, and a number of another dimension, at the
+/// insert door and at the program's.
+#[test]
+fn a_coordinate_refuses_at_its_own_address() {
+    let (doc, p) = insert(empty(), profile(vec![circle(len2(AT), 2.0)], None));
+    let unheld = || [len(0.0), Formula::named(name("nowhere"), Dimension::Length)];
+    let turned = || [fixture::ang(1.0), len(0.0)];
+    let doors = |loops: Vec<LoopProgram<Formula>>| {
+        [
+            insertion(profile(loops.clone(), None)),
+            DocEdit::SetProgram {
+                node: p,
+                loops,
+                ids: vec![vec![None]],
+                fresh: Vec::new(),
+            },
+        ]
+    };
+    for edit in doors(vec![circle(unheld(), 1.0)]) {
+        match refused(&doc, &edit) {
+            EditError::SlotUnknownVarName { slot, .. } => {
+                assert_eq!(slot, coordinate(0, PointArg::Center.y()));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    for edit in doors(vec![circle(turned(), 1.0)]) {
+        match refused(&doc, &edit) {
+            EditError::SlotDimensionMismatch { slot, .. } => {
+                assert_eq!(slot, coordinate(0, PointArg::Center.x()));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    // A line is no point, and a point no line.
+    let line = Pose2Def::moved(
+        editor_core::SketchAxis::X,
+        len2([0.0, 0.0]),
+        fixture::ang(0.0),
+    );
+    match refused(&doc, &insertion(profile(vec![circle(line, 1.0)], None))) {
+        EditError::SlotVarKind { slot, found, .. } => {
+            assert_eq!(slot, SlotId::Operand(centre(0)));
+            assert_eq!(found, VarKind::Axis2);
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// `(scalar(k) · 3, 0)`.
+fn along_the_row(k: VarId) -> [Formula; 2] {
+    [
+        Formula::mul(fixture::scalar_of(k), len(3.0)).unwrap(),
+        len(0.0),
+    ]
+}
+
+/// **A named point that reads a block's index is shared inside the
+/// braces**: by the steps of any block over that index, and by no step
+/// outside them, whose loop has no one value of it (`[repetition]`).
+#[test]
+fn a_point_reading_an_index_is_shared_by_blocks_over_it_alone() {
+    let (doc, _) = step(
+        empty(),
+        DocEdit::DeclareVar {
+            name: name("n"),
+            def: VarDecl::Free(FreeVar::Count { value: 3 }),
+        },
+    );
+    let n = doc.var_named("n").unwrap();
+    let (doc, k) = fixture::index_of(doc, "k", Formula::var(n, Dimension::Count), None);
+    let (doc, _) = step(
+        doc,
+        DocEdit::DeclareVar {
+            name: name("c"),
+            def: VarDecl::Point2(along_the_row(k)),
+        },
+    );
+    let c = doc.var_named("c").unwrap();
+    let each = |radius| LoopProgram::Each {
+        index: Formula::var(k, Dimension::Count),
+        body: Box::new(circle(Operand::Var(c), radius)),
+    };
+    // Two blocks of one profile, and one of another on its frame.
+    let plate = || LoopProgram::rectangle(0.0, 0.0, 20.0, 20.0).unwrap();
+    let (doc, on) = frame(doc);
+    let mut doc = insert(doc, profile(vec![each(1.0), each(0.5)], Some(on))).0;
+    for radius in [1.0, 0.5] {
+        let (drawn, p) = insert(doc, profile(vec![plate(), each(radius)], Some(on)));
+        let (drawn, holes) = insert(drawn, extrude(p));
+        let mut xs: Vec<f64> = (walls(&drawn, holes).into_iter())
+            .map(|([x, _], r)| {
+                assert_eq!(r, radius);
+                x
+            })
+            .collect();
+        xs.sort_by(f64::total_cmp);
+        assert_eq!(xs, vec![0.0, 3.0, 6.0], "each member reads its own value");
+        doc = drawn;
+    }
+
+    let outside = profile(vec![circle(Operand::Var(c), 9.0), each(1.0)], Some(on));
+    match refused(&doc, &insertion(outside)) {
+        EditError::ProfileProgramRefused { refusal, .. } => assert_eq!(
+            *refusal,
+            ProgramRefusal::StrayIndexRead {
+                index: k,
+                seat: StraySeat::Slot(coordinate(0, PointArg::Center.x())),
+            }
+        ),
+        other => panic!("{other:?}"),
+    }
+}

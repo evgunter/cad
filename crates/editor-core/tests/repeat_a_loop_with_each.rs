@@ -508,7 +508,7 @@ fn a_step_outside_the_braces_reading_the_index_refuses_at_the_edit_door() {
 }
 
 /// **The same read in a file refuses at the load door**: the saved
-/// plate with the square's centre `x` and the hole's swapped, so the
+/// plate with the square's centre and the hole's swapped, so the
 /// square reads `k`. Red if the load door admits it.
 #[test]
 fn a_step_outside_the_braces_reading_the_index_refuses_at_the_load_door() {
@@ -517,10 +517,10 @@ fn a_step_outside_the_braces_reading_the_index_refuses_at_the_load_door() {
     let key = p.profile.0.to_string();
     let doctored = crate::wire::doctored(&text, |v| {
         let loops = &mut v["snapshot"]["nodes"][key.as_str()]["Profile"]["loops"];
-        let square = loops[0]["Rectangle"]["centre"][0].clone();
-        let hole = loops[1]["Each"]["body"]["Circle"]["centre"][0].clone();
-        loops[0]["Rectangle"]["centre"][0] = hole;
-        loops[1]["Each"]["body"]["Circle"]["centre"][0] = square;
+        let square = loops[0]["Rectangle"]["centre"].clone();
+        let hole = loops[1]["Each"]["body"]["Circle"]["centre"].clone();
+        loops[0]["Rectangle"]["centre"] = hole;
+        loops[1]["Each"]["body"]["Circle"]["centre"] = square;
     });
     match editor_core::load(&doctored, Tol::witness()) {
         Err(editor_core::PersistError::ProfileProgram { refusal, .. }) => assert_eq!(

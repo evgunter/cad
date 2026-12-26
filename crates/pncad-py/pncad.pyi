@@ -3481,9 +3481,9 @@ class Var:
         """What the variable holds, fixed at minting: a scalar's
         dimension word ("length", "angle", "scalar", "count"), a
         pose's ("point", "direction", "axis", "plane", "pivot",
-        "flag", "frame"), a profile's line ("axis_line"), a shape's
-        ("body", "bodies", "profile", "path"), or a space's ("space").
-        None for a handle read where the document held no such
+        "flag", "frame"), a profile's line ("axis_line") or point
+        ("sketch_point"), a shape's ("body", "bodies", "profile",
+        "path"), or a space's ("space"). None for a handle read where the document held no such
         variable."""
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...

@@ -256,7 +256,9 @@ fn the_edit_door_refuses_a_read_loop_through_every_spelling_of_a_pick() {
 /// the loop the row above refuses) answers `ReadCycle`, and the sentence
 /// it prints is true: no edit on this tree writes one. Each extrude's
 /// `slide`, a field that tree did not have, is written in by hand, its two
-/// zeros the extrude's own, so the loop is all that is wrong with it.
+/// zeros the extrude's own, and each corner's two lengths are the
+/// definition of a point the step reads, so the loop is all that is wrong
+/// with it.
 #[test]
 fn a_read_loop_through_a_pick_of_a_pick_is_refused_at_load() {
     let text = include_str!("golden/a_read_loop_through_a_pick_of_a_pick.cad");

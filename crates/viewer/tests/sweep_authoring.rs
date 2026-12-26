@@ -14,8 +14,8 @@ use crate::common;
 
 use common::session_insert;
 use pncad::document::{
-    Coord, Doc, Formula, LoopProgram, Node, NodeErrorKind, PathSweepRefusal, RecipeNodeId, SlotId,
-    StepArg, TargetAxis, ValuePayload,
+    Coord, Doc, Formula, LoopProgram, Node, NodeErrorKind, PathSweepRefusal, PointArg,
+    RecipeNodeId, SlotId, StepArg, TargetAxis, ValuePayload,
 };
 use pncad::geom_core::{Point2, Tol};
 use pncad::profile::{ArcData, ArcSide, Step, Target};
@@ -222,7 +222,7 @@ fn a_path_is_drawn_swept_edited_and_undone_on_a_moved_copy() {
     let end_y = SlotId::Profile {
         loop_: 0,
         step: 5,
-        arg: StepArg::TargetY,
+        arg: PointArg::Target.y(),
     };
     set(&mut session, path, end_y, 0.09);
     drawn(

@@ -13,7 +13,7 @@
 
 use crate::corpus;
 use pncad::document::{
-    Doc, Formula, LoopProgram, Node, ProfileProgram, RecipeNodeId, SlotId, StepArg,
+    Doc, Formula, LoopProgram, Node, PointArg, ProfileProgram, RecipeNodeId, SlotId, StepArg,
 };
 use pncad::geom_core::{Point2, Tol};
 use pncad::profile::{Step, Target};
@@ -173,7 +173,7 @@ fn review_6302_a_moved_corner_keeps_every_neighbour_as_written() {
             // Move the FIRST literal-x line_to only.
             let target = held.iter().enumerate().find_map(|(l, steps)| {
                 steps.iter().enumerate().find_map(|(r, _)| {
-                    let row = row_of(&rows_before, slot(l, r, StepArg::TargetX))?;
+                    let row = row_of(&rows_before, slot(l, r, PointArg::Target.x()))?;
                     matches!(row.driver, props::SlotDriver::Literal).then_some((l, r))
                 })
             });
@@ -226,7 +226,7 @@ fn review_6302_a_moved_corner_keeps_every_neighbour_as_written() {
                     doc.name,
                     b.slot.label(viewer::sketch::ReadAs::Loops)
                 );
-                if b.slot != slot(tl, tr, StepArg::TargetX) {
+                if b.slot != slot(tl, tr, PointArg::Target.x()) {
                     assert_eq!(
                         b.source,
                         a.source,

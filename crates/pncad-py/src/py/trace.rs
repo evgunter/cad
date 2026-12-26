@@ -99,10 +99,13 @@ impl Chain {
         Ok(match target {
             ChainTarget::Trace(trace) => trace.0,
             ChainTarget::Start(_) => d::ProgramTarget::Start,
-            ChainTarget::Point((x, y)) => d::ProgramTarget::Point([
-                at(py, d::StepArg::TargetX, &x)?,
-                at(py, d::StepArg::TargetY, &y)?,
-            ]),
+            ChainTarget::Point((x, y)) => d::ProgramTarget::Point(
+                [
+                    at(py, d::PointArg::Target.x(), &x)?,
+                    at(py, d::PointArg::Target.y(), &y)?,
+                ]
+                .into(),
+            ),
         })
     }
 }
@@ -113,8 +116,8 @@ impl Chain {
     #[staticmethod]
     fn start(py: Python<'_>, x: SlotArg, y: SlotArg) -> PyResult<Self> {
         Ok(Self(t::Chain::start(
-            at(py, d::StepArg::PointX, &x)?,
-            at(py, d::StepArg::PointY, &y)?,
+            at(py, d::PointArg::Point.x(), &x)?,
+            at(py, d::PointArg::Point.y(), &y)?,
         )))
     }
 
@@ -159,8 +162,8 @@ impl Chain {
         target: ChainTarget,
     ) -> PyResult<Self> {
         let centre = [
-            at(py, d::StepArg::CenterX, &centre.0)?,
-            at(py, d::StepArg::CenterY, &centre.1)?,
+            at(py, d::PointArg::Center.x(), &centre.0)?,
+            at(py, d::PointArg::Center.y(), &centre.1)?,
         ];
         let target = self.target(py, target)?;
         Ok(Self(self.0.clone().arc_about(

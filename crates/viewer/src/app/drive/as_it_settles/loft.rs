@@ -4,7 +4,7 @@
 //!
 //! Module kind: **driver** — tests of the app driver.
 
-use pncad::document::StepArg;
+use pncad::document::PointArg;
 
 use super::*;
 use crate::loftmatch::MatchChoice;
@@ -41,7 +41,7 @@ fn corner(bench: &mut Bench, section: RecipeNodeId, mm: f64) {
         slot: SlotId::Profile {
             loop_: 0,
             step: 1,
-            arg: StepArg::TargetX,
+            arg: PointArg::Target.x(),
         },
         value: crate::props::SlotValue::Continuous(mm * 1e-3),
     }]);

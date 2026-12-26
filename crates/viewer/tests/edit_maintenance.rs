@@ -27,8 +27,8 @@ use test_utils::refusal::tagged;
 
 use editor_core::{appearance::Attr, appearance::Rgba8};
 use pncad::document::{
-    Dimension, Doc, DocEdit, FreeVar, LoopProgram, Maintenance, Node, ProfileProgram, ProgramStep,
-    ProgramTarget, RecipeNodeId, SlotId, SpokenName, SpokenNode, StepArg, VarName,
+    Dimension, Doc, DocEdit, FreeVar, LoopProgram, Maintenance, Node, PointArg, ProfileProgram,
+    ProgramStep, ProgramTarget, RecipeNodeId, SlotId, SpokenName, SpokenNode, VarName,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{EntityKind, RoleSeg, StableName};
@@ -310,7 +310,7 @@ fn apex_y() -> SlotId {
     SlotId::Profile {
         loop_: 0,
         step: 2,
-        arg: StepArg::TargetY,
+        arg: PointArg::Target.y(),
     }
 }
 

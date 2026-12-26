@@ -1244,7 +1244,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
             },
             vec![
                 "Profile 000000000005 cannot read",
-                "loop 1 step 0 · center",
+                "loop 1 step 0 · centre",
                 "a point of Profile 000000000006",
                 "in other coordinates",
             ],

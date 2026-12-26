@@ -3262,8 +3262,8 @@ impl Node {
                 arg,
             };
             Ok([
-                slot_expr(py2, at(d::StepArg::PointX), &p.0)?,
-                slot_expr(py2, at(d::StepArg::PointY), &p.1)?,
+                slot_expr(py2, at(d::PointArg::Point.x()), &p.0)?,
+                slot_expr(py2, at(d::PointArg::Point.y()), &p.1)?,
             ])
         };
         let corners = points

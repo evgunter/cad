@@ -64,9 +64,7 @@ fn doc_with(loops: Vec<LoopProgram<Formula>>) -> ProfileDoc {
 /// different spelling, D6.)
 fn respelled(doc: &ProfileDoc, arg: StepArg, expr: Formula) -> ProfileDoc {
     let slots: Vec<SlotId> = doc
-        .node(profile(doc))
-        .expect("the profile is the first node")
-        .own_slots()
+        .slots(profile(doc))
         .into_iter()
         .filter(|s| matches!(*s, SlotId::Profile { arg: a, .. } if a == arg))
         .collect();

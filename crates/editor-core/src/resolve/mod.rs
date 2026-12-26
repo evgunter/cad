@@ -89,6 +89,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use geom_core::{Decide, Sign};
 
+use crate::Node;
 use crate::appearance::{AppearanceLoss, AppearanceLossCause, AppearanceMap};
 use crate::diff::NodeChange;
 use crate::doc::Doc;
@@ -98,7 +99,7 @@ use crate::names::{
     fragment_tail_start, name_free_seg,
 };
 use crate::node::{RecipeNodeId, SlotId};
-use crate::program::ProfileProgram;
+use crate::program::{ProfileProgram, SlotPayload};
 use crate::spoken::{Said, Speaker};
 use crate::witness::WitnessBifurcation;
 use geom_core::Tol;
@@ -3352,9 +3353,9 @@ fn recipe_edit_change(
     None
 }
 
-/// Whether two payloads differ ONLY in continuous slot expressions
-/// (checked by copying the new continuous exprs over the old payload
-/// and comparing bitwise — total, no per-variant knowledge).
+/// Whether two payloads differ ONLY in continuous slot expressions and
+/// the points a program's steps read (checked by copying the new ones
+/// over the old payload and comparing bitwise).
 fn continuous_only_change(
     old: &crate::node::Node<ProfileProgram>,
     new: &crate::node::Node<ProfileProgram>,
@@ -3368,6 +3369,20 @@ fn continuous_only_change(
             return false; // slot sets disagree: structural change
         };
         *dst = *src;
+    }
+    if let (Node::Profile(dst) | Node::Path(dst), Node::Profile(src) | Node::Path(src)) =
+        (&mut patched, new)
+    {
+        let points: BTreeMap<_, _> = src
+            .read_rows()
+            .into_iter()
+            .filter(|(seat, _)| matches!(seat, crate::OperandSlot::Point { .. }))
+            .collect();
+        for (seat, dst) in dst.read_rows_mut() {
+            if let Some(&&src) = points.get(&seat) {
+                *dst = src;
+            }
+        }
     }
     patched.bit_eq(new)
 }

@@ -1909,9 +1909,9 @@ impl<P> Doc<P> {
 
     /// **The nodes that read `var`**, in document order: one walk over
     /// every node's slot expressions (a profile's program arguments
-    /// among them), the numbers of the line a revolve turns about and
-    /// its payload expressions ([`Self::node_exprs`]), a reader of a
-    /// defined variable reading what its definition reads.
+    /// among them), the lines and points of a profile it reads and their
+    /// numbers, and its payload expressions ([`Self::node_exprs`]), a
+    /// reader of a defined variable reading what its definition reads.
     /// A node's expressions alone: what can move a node's result, its
     /// operand rows and the operations it reads included, is
     /// [`Self::free_reads`].
@@ -1923,9 +1923,12 @@ impl<P> Doc<P> {
         self.nodes
             .iter()
             .filter(|(_, node)| {
-                self.node_exprs(node)
-                    .iter()
-                    .any(|&read| through.contains(read))
+                let expr = |&read: &&VarId| through.contains(read);
+                let pose2 = |&(_, read): &(_, VarId)| {
+                    let def = self.vars.get(&read).map(Var::def);
+                    through.contains(&read) && def.is_some_and(|def| def.pose2().is_some())
+                };
+                self.node_exprs(node).iter().any(expr) || node.operand_rows().iter().any(pose2)
             })
             .map(|(&id, _)| id)
             .collect()

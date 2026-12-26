@@ -56,10 +56,7 @@ fn radius_slot() -> SlotId {
 #[test]
 fn profile_nodes_enumerate_program_slots() {
     let doc = circle_doc(0.5);
-    let Some(node) = doc.node(doc.ids()[0]) else {
-        panic!("profile node");
-    };
-    let slots = node.own_slots();
+    let slots = doc.slots(doc.ids()[0]);
     assert_eq!(
         slots,
         vec![
@@ -81,7 +78,7 @@ fn profile_nodes_enumerate_program_slots() {
             !s.is_structural(),
             "a circle's arguments are none structural (§4c); a block's index alone is"
         );
-        assert!(node.expr(s).is_some(), "slots() is expr()'s domain");
+        assert!(doc.slot(doc.ids()[0], s).is_some(), "each reads a variable");
     }
     assert_eq!(radius_slot().dimension(), Some(Dimension::Length));
 }

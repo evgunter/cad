@@ -1,17 +1,12 @@
-Profile(ProfileProgram { loops: [Chain([Start([#0, #1]), LineTo(Point([#2, #3])), LineTo(Point([#4, #5])), LineTo(Point([#6, #7])), LineTo(Start)])], ids: [], on: None })
-  #0 Profile { loop_: 0, step: 0, arg: PointX }
-  #1 Profile { loop_: 0, step: 0, arg: PointY }
-  #2 Profile { loop_: 0, step: 1, arg: TargetX }
-  #3 Profile { loop_: 0, step: 1, arg: TargetY }
-  #4 Profile { loop_: 0, step: 2, arg: TargetX }
-  #5 Profile { loop_: 0, step: 2, arg: TargetY }
-  #6 Profile { loop_: 0, step: 3, arg: TargetX }
-  #7 Profile { loop_: 0, step: 3, arg: TargetY }
-Path(ProfileProgram { loops: [Chain([Start([#0, #1]), Angle(#2), Line(#3)])], ids: [], on: None })
-  #0 Profile { loop_: 0, step: 0, arg: PointX }
-  #1 Profile { loop_: 0, step: 0, arg: PointY }
-  #2 Profile { loop_: 0, step: 1, arg: AngleVal }
-  #3 Profile { loop_: 0, step: 2, arg: Length }
+Profile(ProfileProgram { loops: [Chain([Start(@0), LineTo(Point(@1)), LineTo(Point(@2)), LineTo(Point(@3)), LineTo(Start)])], ids: [], on: None })
+  @0 Operand(Point { loop_: 0, step: 0, arg: Point })
+  @1 Operand(Point { loop_: 0, step: 1, arg: Target })
+  @2 Operand(Point { loop_: 0, step: 2, arg: Target })
+  @3 Operand(Point { loop_: 0, step: 3, arg: Target })
+Path(ProfileProgram { loops: [Chain([Start(@0), Angle(#0), Line(#1)])], ids: [], on: None })
+  #0 Profile { loop_: 0, step: 1, arg: AngleVal }
+  #1 Profile { loop_: 0, step: 2, arg: Length }
+  @0 Operand(Point { loop_: 0, step: 0, arg: Point })
 Extrude { profile: @0, distance: #0, slide: [#1, #2] }
   #0 Distance
   #1 Slide(X)

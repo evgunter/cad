@@ -20,8 +20,8 @@ use crate::common;
 use common::{session_insert, shape};
 use pncad::document::{Dimension, Doc, FreeVar, VarName};
 use pncad::document::{
-    DocEdit, Formula, LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId,
-    SlotId, StepArg, StepId, apply,
+    DocEdit, Formula, LoopProgram, Node, PointArg, ProfileProgram, ProgramStep, ProgramTarget,
+    RecipeNodeId, SlotId, StepArg, StepId, apply,
 };
 use pncad::geom_core::{Point2, Tol};
 use pncad::profile::{ArcData, ArcMode, Step, Target, TargetKind, Verb};
@@ -378,7 +378,7 @@ fn a_moved_number_is_one_edit_and_undoes() {
         step,
         arg,
     };
-    let (moved, unmoved) = (at(1, StepArg::TargetX), at(2, StepArg::TargetX));
+    let (moved, unmoved) = (at(1, PointArg::Target.x()), at(2, PointArg::Target.x()));
     let authored_unit = committed_expr(&session, profile, unmoved).display_unit();
     assert_ne!(
         authored_unit.map(|unit| unit.symbol()),
@@ -536,7 +536,7 @@ fn a_kept_driven_argument_is_written_over_only_when_written_anew() {
     let driven = SlotId::Profile {
         loop_: 0,
         step: 2,
-        arg: StepArg::TargetX,
+        arg: PointArg::Target.x(),
     };
     let out = session.perform(SessionOp::SetSlotExpression {
         node: profile,
@@ -568,7 +568,7 @@ fn a_kept_driven_argument_is_written_over_only_when_written_anew() {
     let other = SlotId::Profile {
         loop_: 0,
         step: 1,
-        arg: StepArg::TargetX,
+        arg: PointArg::Target.x(),
     };
     let loops = written(committed(&session), other, 0.015);
     let out = session.perform(edit_of(&session, profile, loops));
@@ -614,7 +614,7 @@ fn a_driven_argument_loads_as_its_expression() {
     let slot = SlotId::Profile {
         loop_: 0,
         step: 2,
-        arg: StepArg::TargetX,
+        arg: PointArg::Target.x(),
     };
     let out = session.perform(SessionOp::SetSlotExpression {
         node: profile,
@@ -627,11 +627,11 @@ fn a_driven_argument_loads_as_its_expression() {
     let driven = |step: &HeldStep| {
         step.args()
             .into_iter()
-            .find(|(arg, _)| *arg == StepArg::TargetX)
+            .find(|(arg, _)| *arg == PointArg::Target.x())
             .is_some_and(|(_, formula)| formula.literal_value().is_none())
     };
     assert!(driven(corner), "held as its expression");
-    let reading = |arg| (arg == StepArg::TargetX).then_some(0.013);
+    let reading = |arg| (arg == PointArg::Target.x()).then_some(0.013);
     let view = corner
         .step(&reading, Tol::witness())
         .expect("a view beside its reading");
@@ -646,7 +646,7 @@ fn a_driven_argument_loads_as_its_expression() {
     assert!(
         matches!(
             corner.step(&|_| None, Tol::witness()),
-            Err(HeldStepFault::Unread(StepArg::TargetX))
+            Err(HeldStepFault::Unread(PointArg::Target.x()))
         ),
         "with no reading there is no number to view"
     );
@@ -672,7 +672,7 @@ fn a_typed_zero_is_held_as_a_number() {
     let slot = SlotId::Profile {
         loop_: 0,
         step: 1,
-        arg: StepArg::TargetY,
+        arg: PointArg::Target.y(),
     };
     let out = session.perform(SessionOp::SetSlotExpression {
         node: profile,
@@ -690,7 +690,7 @@ fn a_typed_zero_is_held_as_a_number() {
         let (_, formula) = step
             .args()
             .into_iter()
-            .find(|(arg, _)| *arg == StepArg::TargetY)
+            .find(|(arg, _)| *arg == PointArg::Target.y())
             .expect("a corner has a y");
         formula
     };
@@ -784,7 +784,7 @@ fn a_step_running_to_a_written_coordinate_opens_and_its_neighbours_edit() {
     let far_y = SlotId::Profile {
         loop_: 0,
         step: 3,
-        arg: StepArg::TargetY,
+        arg: PointArg::Target.y(),
     };
     assert_eq!(
         committed_expr(&session, profile, far_y).literal_value(),
@@ -853,7 +853,7 @@ fn a_move_whose_first_argument_alone_crosses_still_lands() {
         slot: SlotId::Profile {
             loop_: 0,
             step: 0,
-            arg: StepArg::PointX,
+            arg: PointArg::Point.x(),
         },
         value: common::len(0.02).into(),
         fresh: Vec::new(),
@@ -924,7 +924,7 @@ fn numbers_loaded_from_a_program_since_replaced_refuse_stale() {
         slot: SlotId::Profile {
             loop_: 0,
             step: 2,
-            arg: StepArg::TargetY,
+            arg: PointArg::Target.y(),
         },
         value: viewer::props::SlotValue::of(Dimension::Length, 0.02)
             .expect("a finite length is a value"),
