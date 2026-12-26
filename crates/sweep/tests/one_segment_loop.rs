@@ -678,6 +678,121 @@ fn a_lofted_one_segment_section_is_one_wall_cut_in_two() {
     }
 }
 
+/// **The two walls of a circle drawn as one arc are the halves of one
+/// surface**, the wall that closes on itself: at sampled points they are that
+/// wall's, and across the joint their nets have one derivative, so the cut is
+/// no crease. Straight up, leaning, and through three sections at v-degree 2;
+/// as built and carried by a rigid motion. Red where the cut falls on another
+/// value than it is read back at, or where the rows are not cut alike.
+#[test]
+fn a_one_segment_circles_two_walls_are_the_halves_of_one() {
+    let nets =
+        |body: &Body<f64>, faces: &[Vec<Option<topo::FaceKey>>]| -> Vec<geom::NurbsSurface<f64>> {
+            faces
+                .iter()
+                .map(|slabs| match body.face_surface(slabs[0].unwrap()) {
+                    Ok(geom::Surface::Nurbs(n)) => n.as_ref().clone(),
+                    other => panic!("a lofted wall is a spline: {other:?}"),
+                })
+                .collect()
+        };
+    let up = |x: f64, z: f64| geom_core::Affine3::translation(geom_core::Vec3::new(x, 0.0, z));
+    for (what, radii, at, v_degree) in [
+        (
+            "straight",
+            vec![1.0, 0.7],
+            vec![up(0.0, 0.0), up(0.0, 1.0)],
+            1,
+        ),
+        (
+            "leaning",
+            vec![1.0, 1.2],
+            vec![up(0.0, 0.0), up(0.4, 1.0)],
+            1,
+        ),
+        (
+            "through three sections",
+            vec![1.0, 1.3, 0.8],
+            vec![up(0.0, 0.0), up(0.2, 0.8), up(0.0, 2.0)],
+            2,
+        ),
+    ] {
+        let sections: Vec<_> = radii
+            .iter()
+            .map(|&r| vec![circle_at::<f64>(0.0, 0.0, r, 0.3, TAU)])
+            .collect();
+        let places = sweep::test_support::rigid_places(&at, tol());
+        let lofted = sweep::loft_body::<f64>(
+            &sections,
+            &places,
+            &sweep::LoftMatch::InOrder,
+            v_degree,
+            tol(),
+        )
+        .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        let halves = nets(&lofted.body, &lofted.side_faces[0][0]);
+        assert_eq!(halves.len(), 2, "{what}: two halves");
+        let whole = sweep::loft_geometry(
+            &sections,
+            &places,
+            &sweep::LoftMatch::InOrder,
+            v_degree,
+            &lofted.section_params,
+            tol(),
+        )
+        .unwrap()
+        .walls[0][0]
+            .clone();
+        let turn = sweep::test_support::turn_about([0.4, -1.0, 2.0], [1.0, 2.0, -0.5], 0.9);
+        let rigid = geom_core::test_support::rigid(&turn, tol());
+        let carried = topo::transform_rigid(&lofted.body, &rigid).unwrap();
+        let moved = nets(&carried, &lofted.side_faces[0][0]);
+        for (pose, halves, place) in [
+            ("as built", &halves, None),
+            ("carried", &moved, Some(&turn)),
+        ] {
+            for (q, half) in (0u8..).zip(halves) {
+                for iu in 0..=24 {
+                    for iv in 0..=8 {
+                        let (s, v) = (f64::from(iu) / 24.0, f64::from(iv) / 8.0);
+                        let want = whole.eval(0.5 * (f64::from(q) + s), v);
+                        let want = place.map_or(want, |m| m.transform_point(want));
+                        let off = half.eval(s, v).distance(want);
+                        assert!(
+                            off < 1e-14 * 8.0,
+                            "{what}, {pose}, half {q} at {s}, {v}: {off:e}"
+                        );
+                    }
+                }
+            }
+            // Each net row's weighted derivative at the joint, from its last
+            // two points on the one side and its first two on the other.
+            let [below, above] = &halves[..] else {
+                unreachable!("two halves")
+            };
+            let (nu, nv) = below.control_counts();
+            let step = |n: &geom::NurbsSurface<f64>, a: usize, b: usize, iv: usize| {
+                let at = |iu: usize| {
+                    let w = n.weights()[iu * nv + iv];
+                    let p = n.control()[iu * nv + iv];
+                    [p.x * w, p.y * w, p.z * w, w]
+                };
+                core::array::from_fn::<f64, 4, _>(|c| at(b)[c] - at(a)[c])
+            };
+            // The halves' end spans are of one length, a quarter of the wall.
+            for iv in 0..nv {
+                let (left, right) = (step(below, nu - 2, nu - 1, iv), step(above, 0, 1, iv));
+                for c in 0..4 {
+                    assert!(
+                        (left[c] - right[c]).abs() < 1e-14 * 8.0,
+                        "{what}, {pose}, row {iv}: {left:?} into {right:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// **Every one-segment circle stack builds, at every degree.** At
 /// degree ≥ 2 the wall's `v` column carries the sections' chord-length
 /// parameters, and on many of these stacks some have no reflection

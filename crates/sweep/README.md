@@ -254,6 +254,10 @@ the angles that are one.
   and the loft refuses.
 - The least fit above is a plain spline surface, not an `Approx` that holds
   its sections (the same row).
+- Past the limit one loft has two surfaces at two scalars. Where a weight
+  carries a derivative or a symbol, a neighbour's would carry another, so there
+  the wall is the exact one, at the degree it takes. The two lie within ε/2 of
+  each other (the same row).
 - The spacing `v` of three sections or more is still read off their control
   points, so a section written in more pieces moves the body between the
   sections (`work/lathe/a-lofts-spacing-reads-its-sections-control-points.md`).
@@ -267,7 +271,8 @@ the angles that are one.
   is not smooth by its knots. An arc has none, however wide: it is written
   with one more degree in place of the joints between its rational pieces.
   So a lofted circle is as many walls as its author drew arcs. *Not yet*:
-  a circle drawn as one arc is two walls, cut in the middle, since no join
+  a circle drawn as one arc is two walls, cut in the middle: two surfaces that
+  are the two halves of the one, smooth across the cut. That is since no join
   reads a section that runs round a spline wall closed on itself
   (`work/lathe/a-join-does-not-read-a-spline-wall-that-closes-on-itself.md`).
   And two kinds of segment are still cut at every such joint

@@ -1606,3 +1606,74 @@ fn a_dual_lofts_point_containment_is_its_base_builds() {
         );
     }
 }
+
+/// **Past the limit of degree a derivative or a symbol keeps the exact wall.**
+/// Four sections of three angles, the last one the first but for its last bit:
+/// at `f64` it takes the first one's weight. Here the first bulge carries a
+/// derivative, or is a symbol, which the last must not inherit, so the wall is
+/// exact at the degree that four angles take
+/// (`crates/sweep/README.md`, "What a loft's wall is"). It builds, and its
+/// value is the `f64` wall's within the half of ε that the fit there may take.
+/// Red where the last section takes the neighbour's weight here too: the
+/// degree is then six.
+#[test]
+fn a_rounded_angle_beside_a_carried_one_keeps_the_exact_wall() {
+    let bulge = |degrees: f64| (degrees.to_radians() / 4.0).tan();
+    let [a, b, c] = [90.0, 30.0, 60.0].map(bulge);
+    let wall = |lofted: &Lofted<f64>| match lofted
+        .body
+        .face_surface(lofted.side_faces[0][1][0][0].expect("a wall"))
+        .expect("a described face")
+    {
+        Surface::Nurbs(n) => n.as_ref().clone(),
+        other => panic!("a lofted wall is a NURBS surface, got {other:?}"),
+    };
+    let fitted = wall(&loft_of::<f64>(&[a, b, c, a.next_up()], 3));
+    assert_eq!(fitted.knot_values_u().degree(), 6, "three angles at f64");
+    // The wall at `T`, its degree and its value at sampled places.
+    fn read<T: geom_core::Decide + topo::AtRestPolicy + geom_core::spline::SpanLocate>(
+        bulges: &[T],
+        fitted: &geom::NurbsSurface<f64>,
+    ) -> (usize, f64) {
+        let lofted = loft_of::<T>(bulges, 3);
+        assert_eq!(lofted.side_faces[0][1].len(), 1, "one wall");
+        let face = lofted.side_faces[0][1][0][0].expect("a wall");
+        let Surface::Nurbs(wall) = lofted.body.face_surface(face).expect("a described face") else {
+            panic!("a lofted wall is a NURBS surface")
+        };
+        let mut off = 0.0_f64;
+        for i in 0..=12 {
+            for j in 0..=9 {
+                let (u, v) = (f64::from(i) / 12.0, f64::from(j) / 9.0);
+                let p = wall.eval(T::from_f64(u), T::from_f64(v));
+                let p = [p.x, p.y, p.z].map(|x| x.point_value().expect("a point"));
+                off = off.max(fitted.eval(u, v).distance(Point3::new(p[0], p[1], p[2])));
+            }
+        }
+        (wall.knot_values_u().degree(), off)
+    }
+    let within = 0.5 * Tol::witness().eps() + 1e-13;
+    let lit = geom_core::Dual64::constant;
+    let (degree, off) = read(
+        &[
+            geom_core::Dual64::variable(a),
+            lit(b),
+            lit(c),
+            lit(a.next_up()),
+        ],
+        &fitted,
+    );
+    assert_eq!(degree, 8, "four angles at a dual");
+    assert!(off <= within, "at a dual: {off:e}");
+    let budget = SymBudget {
+        max_terms: 0,
+        max_degree: 0,
+    };
+    let ((degree, off), _) = with_session(budget, || {
+        let at = S::from_f64;
+        let first = S::param(ParamSymbol::new(0xb31), a);
+        read(&[first, at(b), at(c), at(a.next_up())], &fitted)
+    });
+    assert_eq!(degree, 8, "four angles where one is a symbol");
+    assert!(off <= within, "at a symbol: {off:e}");
+}
