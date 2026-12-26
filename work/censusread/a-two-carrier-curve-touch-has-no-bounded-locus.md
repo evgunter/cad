@@ -58,3 +58,25 @@ Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACT
   (`reachhold/subtract-cuts-a-line-touch`). So does a split that merges
   a seam away (`reachhold/split-keeps-a-merged-seams-touch`). No pose is
   known in which a boolean or a split leaves such an end unrecorded.
+
+## Read 2026-12-26 (nothing run)
+
+Does anything at the gate ask for the touch's ends yet? No.
+`confirm_face_pair` (`crates/topo/src/census.rs`) goes from
+`rest_line_in_both_faces` to `tangent_table_at_rest` and returns on
+`TangentVerdict::Touch`. It is not handed the body's records (no `Declared`
+and no `beside`, which `confirm_edge_face` does get), so it could not look
+for an end's record as it stands.
+
+- The midpoint read of the first section is gone: the line is read through
+  both faces station by station (`line_through_both_faces`).
+- `RestLineInBothFaces` keeps the overlap of the two faces' extents, and not
+  the runs the line has inside both, so the ends to back are not in hand
+  either.
+  They are found and dropped: `line_runs_through_faces`
+  (`line_runs.rs`) returns them, and `line_through_both_faces` keeps only
+  whether one is interior.
+
+Next step: keep those runs (its `all` flag is passed `false` there today),
+and pass the records in, before an end can be asked for its backing as `ef_bound_backed`
+asks for an edge's.

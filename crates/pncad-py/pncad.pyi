@@ -687,7 +687,7 @@ class StepImportError(PncadError):
     `unbanded_uncertainty`,
     `malformed_real`, `topology`,
     `assembly`, `adoption`, `not_yet_supported`, `build_escalated`,
-    `build_spent`,
+    `build_spent`, `assembly_spent`,
     `wall_column_structure`, `recognition_ambiguous`,
     `join`, `singularity_undecided`, `singularity_side_undecided`,
     `singularity_meet_unread`, `interpretation`, `placement`,
@@ -3394,7 +3394,9 @@ class Formula:
     def turn_over(den: int) -> Formula:
         """The exact angle `turn / den`: a right angle is
         `Formula.turn_over(4)`. `LiteralError` (`kind`
-        `"constant_out_of_range"`) for a zero denominator."""
+        `"constant_out_of_range"`) for a denominator that is not
+        positive or is past 2^53, however wide the int; its `value` is
+        the denominator, or zero for one no float holds."""
     @staticmethod
     def zero(dimension: str) -> Formula:
         """The constant zero at `dimension` (`"length"`, `"angle"`,
@@ -8177,7 +8179,9 @@ class AtRestEvidence:
         """Why, as a stable word: `no_lane` (a pair the census had no
         lane for or left undecided, or a touch it could not clear),
         `malformed` (the gathered body fails a check of its own
-        structure or geometry), `inside_arrival` (a touch or overlap
+        structure or geometry), `added_undecided` (whether material that
+        an operation added to one piece reaches another was not decided;
+        the sentence names both faces), `inside_arrival` (a touch or overlap
         inside one arrival that nothing backs), `not_gathered` (a `⊔`
         the product does not read whose operands did not gather),
         `cap_reached` (a node of a part refused at a cap, so what the part
@@ -8190,7 +8194,7 @@ class AtRestEvidence:
         """The validator finding's word on `no_lane`, `malformed` and
         `inside_arrival` (`ValidationError`'s vocabulary), the gather
         refusal's on `not_gathered` (`ProductError`'s); `None` on
-        `cap_reached` and `carried`."""
+        `added_undecided`, `cap_reached` and `carried`."""
 
     @property
     def capped(self) -> Optional[ReachedCap]:
@@ -8381,7 +8385,11 @@ class InterferenceFinding:
     that reads a `gap` directly over an opposed pair of the two copies'
     faces, admits only negative values (`<= b` or `= b`, `b`
     negative), whose two faces bound the overlap, and between whose
-    carriers the overlap lies. Every other overlap is loud."""
+    carriers the overlap lies. Every other overlap is loud.
+
+    One finding more is of an operation that adds material to one piece of
+    its operand and so overlaps another (`added`): both copies are the
+    operation's own output, and it is never quiet."""
 
     @property
     def a(self) -> Var:
@@ -8397,9 +8405,16 @@ class InterferenceFinding:
     @property
     def b_member(self) -> int: ...
     @property
+    def added(self) -> bool:
+        """Whether the overlap is of material that an operation added to
+        one piece of its operand. No assertion quiets such a finding, so
+        `quiet_by` and `quieting` are `None`: move one piece clear, or make
+        what the operation adds smaller."""
+    @property
     def faces(self) -> Optional[list[FaceSite]]:
         """The bounding faces, or `None` when the kernel could not
-        bound the overlap."""
+        bound the overlap. Where `added`, two: a face the operation made
+        that bounds the material it added, then one of the other piece."""
 
     @property
     def unlocalized(self) -> Optional[str]:

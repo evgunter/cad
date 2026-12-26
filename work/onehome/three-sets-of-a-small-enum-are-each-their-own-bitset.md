@@ -25,9 +25,21 @@ prints as `SurfaceKind(SurfaceKindSet(1))`.
 One generic set of an enum with an `ALL` roster, which the three name, and
 whose `Debug` prints the members.
 
+## Read 2026-12-26 (nothing run)
+
+Still three copies. One detail above no longer holds: `SurfaceKindSet`
+(`crates/topo/src/query.rs`) holds a `u16`, while `CurveKindSet` and
+`LeanSet` hold a `u8`. So the generic set needs a word wide enough for the
+largest roster, or a width by enum. `LeanSet` also has two readers of its own beside the shared
+methods, `holds` and `turns_on` (`crates/editor-core/src/names/geompred.rs`),
+which read `Lean::ways`: they are not part of the shared set, and as
+inherent methods they would need a wrapper or free functions in
+`editor-core` if the generic type lives in another crate.
+
 ## Closed
 
 Built (PR 11357), since the set of an edge's turns would have been a
 fourth. `topo::query::SetOf` is the one set of a `Listed` enum: it asserts
 that the enum fits its bits, and it prints its members. `CurveKindSet`,
-`SurfaceKindSet`, `EdgeTurnSet` and `LeanSet` are names for it.
+`SurfaceKindSet`, `EdgeTurnSet` and `LeanSet` are names for it. It is a `u16`
+for all four, and `holds` and `turns_on` are free functions.

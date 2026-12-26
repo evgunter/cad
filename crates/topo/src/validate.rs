@@ -3976,6 +3976,11 @@ fn self_meeting_end(why: &crate::SelfMeetingUnread) -> geom_brep::recourse::End<
     match why {
         Why::Escalated(source) => pinch_corner_end(&source.margin),
         Why::Unread(why) => meeting_end(*why),
+        Why::NoParts(_) => geom_brep::recourse::End::Text(
+            geom_core::move_recourse!("so the edge neither turns back nor comes close to itself")
+                .into(),
+            Ok(Refusal::Limit),
+        ),
         Why::Tied(cause) => cause.end(),
         Why::Unsided => geom_brep::recourse::End::Text(
             geom_core::move_recourse!("so the two parts of the boundary clearly stand apart")
@@ -6320,6 +6325,10 @@ impl ValidationError {
                     }
                     crate::SelfMeetingUnread::Unread(why) =>
                         Cow::Owned(format!(" could not be decided: {}", meeting_words(*why))),
+                    crate::SelfMeetingUnread::NoParts(why) => Cow::Owned(format!(
+                        " could not be decided along one of its edges: {}",
+                        why.sentence()
+                    )),
                     crate::SelfMeetingUnread::Tied(_) => Cow::Borrowed(
                         " is not decided where two of its parts leave a point along one \
                          direction, by how they curve apart there"
@@ -6919,7 +6928,11 @@ impl ValidationError {
                 Merge::UnsupportedConfiguration { .. }
                 | Merge::PeriodClosure { .. }
                 | Merge::CapWithNoVertex { .. }
-                | Merge::NeighbourNetsUndecided { .. } => Ok(Refusal::Limit),
+                | Merge::WithheldRunNotWhole { .. }
+                | Merge::NeighbourNetsUndecided { .. }
+                | Merge::OneRecordUncertified {
+                    error: crate::EulerOpError::OutlivesMerge { .. },
+                } => Ok(Refusal::Limit),
                 // The class reading's own standing: its worst cell's margin
                 // in band, in band definite, a limit unread.
                 Merge::ClassUnheld { refusal } => Ok(refusal.refusal()),
@@ -7765,9 +7778,7 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///     edge on the loop read against, or a `Spiric` edge every ray from
 ///     the point was abandoned on;
 ///   - a loop crossing itself away from a shared point key off a plane
-///     (`work/restfront/a-curved-faces-loop-that-crosses-itself-passes-tier-3.md`),
-///     and along a `Spiric`, NURBS or periodic edge
-///     (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`);
+///     (`work/restfront/a-curved-faces-loop-that-crosses-itself-passes-tier-3.md`);
 ///   - check 9's CONTACT half off a plane
 ///     (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`;
 ///     a spline face's loops are shown apart by the region arm),
@@ -11354,7 +11365,7 @@ fn orientation_refused(errors: &[ValidationError]) -> impl Iterator<Item = FaceK
 ///   which has none, and a NURBS or `Approx` face; a point off the
 ///   chart is check 3's, and a torus outside the ring convention check
 ///   1's;
-/// - a side on a NURBS edge, which has no departure read here.
+/// - a side whose edge has no departure ([`side`]).
 ///
 /// Corners are grouped by point key ([`crate::loop_points`]), so a loop
 /// passing one place at two keys within band is not read here either.
@@ -11617,10 +11628,13 @@ impl<T: Real> Sector<T> {
         }
     }
 
-    /// Whether `d` is one of this sector's own two sides: it lies on its
-    /// bound, where a seam's two uses of one edge put it.
+    /// Whether `d` is one of this corner's own two sides: it lies on its
+    /// bound, where a seam's two uses of one edge put it. A half-edge
+    /// leaves its vertex once, and a pass through its inside is another
+    /// place on it.
     fn bounded_by(&self, d: &SectorSide<T>) -> bool {
-        self.sides.iter().any(|own| own.he == d.he)
+        let leaves = |side: &SectorSide<T>| matches!(side.from, SideFrom::Vertex(_));
+        leaves(d) && (self.sides.iter()).any(|own| leaves(own) && own.he == d.he)
     }
 
     /// The rest of the plane about the place: what the pass leaves out.
@@ -11844,10 +11858,12 @@ impl<T: geom::StoresFoot> TieReads<'_, T> {
             Err(Some(diag)) => Err(SectorUnread::Escalated(diag)),
             Err(None) => Ok(RayPair::Unread),
         };
+        // Two places on one edge ask no overlap below: the edge's overlap with
+        // itself says nothing of how the two part.
         let vertex = match (x.from, y.from) {
             (SideFrom::Vertex(vx), SideFrom::Vertex(vy)) if vx == vy => vx,
             _ if self.one_point_key(x, y) => return Ok(RayPair::Unread),
-            _ if tie::both_straight(&lx, &ly) => {
+            _ if x.edge != y.edge && tie::both_straight(&lx, &ly) => {
                 let run = crate::census::line_overlap(self.body, x.edge, y.edge, band);
                 return Ok(run.map_or(RayPair::Unread, |_| RayPair::Along));
             }
@@ -11855,8 +11871,9 @@ impl<T: geom::StoresFoot> TieReads<'_, T> {
                 return match tie::read_tie(&lx, &ly, None, band) {
                     Ok(found) => turned(&found),
                     Err(crate::TieRefused::CurveAlike)
-                        if crate::census::curved_overlap(self.body, x.edge, y.edge, band)
-                            .is_some() =>
+                        if x.edge != y.edge
+                            && crate::census::curved_overlap(self.body, x.edge, y.edge, band)
+                                .is_some() =>
                     {
                         Ok(RayPair::Along)
                     }
@@ -11903,24 +11920,17 @@ pub(crate) fn mate<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<HalfEdgeK
 }
 
 /// `he`'s edge and how it leaves `he`'s start, as its departure record
-/// says ([`crate::star::Departure::of`]): a line by its chord, a conic or
-/// spiric arc by its walk tangent there, each with its reach from that
-/// start and its bend. `None` for the departure of a NURBS edge, the
-/// residue.
+/// says ([`crate::star::Departure::of`]): a line by its chord, a curved
+/// carrier by its walk tangent there, each with its reach from that
+/// start and its bend. No departure where that record refuses the edge.
 pub(crate) fn side<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<CornerSide<T>> {
     let h = body.half_edges.get(he)?;
-    let curve = certified_carrier(body, h.edge)?;
+    certified_carrier(body, h.edge)?;
     vertex_point(body, h.start)?;
     vertex_point(body, body.half_edge_end(he)?)?;
-    let departure = match curve.carrier() {
-        geom::Curve3::Line(_)
-        | geom::Curve3::Circle(..)
-        | geom::Curve3::Ellipse(..)
-        | geom::Curve3::Spiric { .. } => crate::star::Departure::of(body, h.start, he)
-            .ok()
-            .map(|d| Leaving::of_departure(&d)),
-        geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => None,
-    };
+    let departure = crate::star::Departure::of(body, h.start, he)
+        .ok()
+        .map(|d| Leaving::of_departure(&d));
     Some((he, h.edge, departure))
 }
 
@@ -12824,12 +12834,12 @@ fn segments_contact<T: geom::StoresFoot>(
     }))
 }
 
-/// **The carriers check 9 hands to [`geom_brep::curve_pair::meet`]**. An
-/// edge on another is not read: its method is a walk, which gives out on
-/// two long edges close beside each other
-/// (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`,
-/// two loops of a face; one against itself,
-/// `work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`).
+/// **The carriers check 9's ring arms hand to
+/// [`geom_brep::curve_pair::meet`]**. An edge on another is not read
+/// against another loop's: its method is a walk, which gives out on two
+/// long edges close beside each other
+/// (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`).
+/// One loop against itself reads every carrier ([`crate::loop_crossing`]).
 pub(crate) fn reads_carrier(kind: geom::CurveKind) -> bool {
     use geom::CurveKind;
     match kind {
@@ -14145,7 +14155,9 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     /// the census of those pairs alone ([`crate::census::census_of_made`])
     /// as the deciding operation ([`crate::census::record_at_rest`]), each
     /// solid a group of its own. A touch it records joins the body's
-    /// records, citing its row past the door's own.
+    /// records, citing its row past the door's own. What material the door
+    /// added overlaps is handed on as the door states it
+    /// ([`crate::AddedMaterial`]).
     ///
     /// The body's bar stays its records': tier 3′ where every one of them
     /// was confirmed, which a touch recorded beside a pair left unread is
@@ -14160,10 +14172,24 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         tol: Tol,
     ) -> Result<crate::FinishedMade<T>, Vec<ValidationError>> {
         let mut finished = Self::validate(built, tol)?;
+        // What the operand held of an overlap the census passes over as the
+        // operand's; what the door added is the door's to say, whether or not
+        // there is a cell to read.
+        let (overlaps, undecided) = match &made.added {
+            crate::AddedMaterial::Nothing => (Vec::new(), Vec::new()),
+            crate::AddedMaterial::Reaching {
+                overlaps,
+                undecided,
+            } => (overlaps.clone(), undecided.clone()),
+        };
         let Some(cells) = &made.cells else {
             return Ok(crate::FinishedMade {
                 body: finished,
-                read: crate::MadeRead::default(),
+                read: crate::MadeRead {
+                    overlaps,
+                    undecided,
+                    ..crate::MadeRead::default()
+                },
             });
         };
         let solids: std::collections::BTreeMap<_, u32> = finished
@@ -14199,7 +14225,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // A touch recorded beside a finding may be one no pass confirmed
         // ([`crate::census::RecordedAtRest::records`]).
         if !minted.is_empty() {
-            if !unread.is_empty() {
+            if !(unread.is_empty() && undecided.is_empty()) {
                 finished.bar = Bar::Tier3;
             } else if confirmed == 0 {
                 finished.bar = Bar::Tier3Prime;
@@ -14211,6 +14237,8 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             read: crate::MadeRead {
                 rows: recorded.rows,
                 unread,
+                overlaps,
+                undecided,
                 descent: cells.descent().clone(),
             },
         })

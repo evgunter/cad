@@ -20,4 +20,4 @@ Done when a contact link's reach reads its window between its two end points, ca
 
 ## Closed
 
-2026-12-11, in PR 8994 itself, on its fix pass. The box screen is gone. A contact's link now goes through predicate 2's exact reach (`reach::straight_reach`, generic over the link's site), its window ends at the line's end points and its caps. Pinned by `a_blend_names_a_line_contact_as_its_site::a_block_in_a_crescent_refuses_at_the_reach`.
+2026-12-11, in PR 8994 itself, on its fix pass. The box screen is gone. A contact's link now goes through predicate 2's exact reach (`reach::straight_reach`, generic over the link's site), its window ends at the line's end points and its caps. Pinned by `a_blend_names_a_line_contact_as_its_site::a_block_in_a_crescent_is_an_overlap_where_the_ball_reaches_it`.
