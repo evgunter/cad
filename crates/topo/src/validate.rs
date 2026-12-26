@@ -3016,8 +3016,8 @@ pub enum ValidationError {
     /// A finished body an isometry could not move
     /// ([`crate::FinishedBody::moved`]): the data map met a state the
     /// gate refuses (a reference that does not resolve, a null scaffold,
-    /// a pending surface), which a finished body never holds, or an
-    /// image it cannot restate ([`crate::TransformError::Unrestated`]).
+    /// a pending surface), which a finished body never holds, or a
+    /// mirror's image that cannot be placed.
     Unmovable {
         /// What the map met, as a clause.
         found: &'static str,
@@ -7868,9 +7868,9 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   place nor an undecided reading, or the face's door no side): an edge
 ///   on a sampled carrier (not a line or a circle) whose refinement
 ///   against its speed bound settles neither on nor off within its
-///   budget, or one with no speed bound that holds at every scalar (a
-///   rational spline among them)
-///   (`work/restfront/a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt.md`),
+///   budget, or one with no finite speed bound; a rational spline edge
+///   under a spline net's collapsed side
+///   (`work/restfront/a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt.md`);
 ///   and a face its door does not read or reads with no path settled (the
 ///   region arm's residue above).
 /// - **Shell winding where the witness cannot be read** (check 10's
@@ -10291,7 +10291,7 @@ pub(crate) fn tier3_local_checks_marked<
     // names the pole.
     let mut sides_unread: Vec<(FaceKey, crate::CurvedSideWhy)> = Vec::new();
     for region in &mut regions {
-        entered.keep(region.take_entered());
+        entered.keep(region);
         if let (Some(&face), Some(cover)) = (region.members.first(), region.census()) {
             match cover {
                 Ok(cover) => errors.extend(census_finding(face, *cover)),
@@ -10547,7 +10547,7 @@ pub(crate) fn tier3_local_checks_marked<
                 geom_brep::chart_singularity::Singularity::SheetApexUp
                     | geom_brep::chart_singularity::Singularity::SheetApexDown
             );
-            match place_on_boundary(&loops, x, band) {
+            match place_on_boundary(&loops, (point, x), band) {
                 Ok(Some(Lies::InsideEdge { r#loop, edge, .. })) => {
                     let Some(he) = body.half_edges.get(flat[r#loop].1[edge]) else {
                         continue; // unreachable: the flattening resolved it
@@ -11773,7 +11773,7 @@ impl<T: Decide> Sector<T> {
         // cover-reader: refuses — a half-disc's two bounds reach, each its own half, along the edge from the meeting to each end, read as bounds, and a sign is acted on only where both bounds agree (decide_levered): a bigger cover can only turn agreement into a straddle, which refuses, never a different sign
         let reaches = crate::cover::halves_reach(carrier, (t, span), carrier.eval(t), ends);
         let bend = Some(sides[0].bend());
-        let (out, arriving) = Leaving::halves(UnitVec3::squared(deriv), bend, reaches, forward);
+        let (out, arriving) = Leaving::halves(UnitVec3::along(deriv), bend, reaches, forward);
         let side = |inside: crate::tied_vertex::Leaving<T>, leaving| SectorSide {
             he: inside.he,
             edge,
@@ -14515,7 +14515,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     /// [`crate::MoveError::NotFinished`] holding the session-box finding,
     /// or the band's where the tolerance forms none, beside completion's
     /// refusal of a row the image derives again: a reflection's rows
-    /// ([`crate::mirror`] drops them) and a stretched line's net rows.
+    /// ([`crate::mirror`] drops them).
     pub fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, crate::MoveError>
     where
         T: crate::props::AtRestPolicy,
@@ -15709,7 +15709,7 @@ mod tests {
 
     /// The straight edge from `a` to `b`, along its chord.
     fn segment(a: Point3<f64>, b: Point3<f64>) -> Side<f64> {
-        (a, b, UnitVec3::squared(b - a))
+        (a, b, UnitVec3::along(b - a))
     }
 
     /// The same, as arm 4 reads it.
@@ -17746,9 +17746,8 @@ mod tests {
     }
 
     /// **A seam region's refused census is check 7's to report**, as the
-    /// refusal the mass-property doors give, where nothing else is wrong. No
-    /// body is known whose lane refuses a loop that the closed form reads,
-    /// so the refusal is handed over here by the door check 6 hands it by.
+    /// refusal the mass-property doors give, where nothing else is wrong. The
+    /// refusal is handed over here by the door check 6 hands it by.
     #[test]
     fn a_refused_census_is_reported_where_nothing_else_is() {
         use geom_brep::props::PropsError;
@@ -19231,7 +19230,7 @@ mod tests {
     /// A straight side along `v`, levered at `|v|`.
     fn lv(v: geom_core::Vec3<f64>) -> WedgeSide<f64> {
         WedgeSide::along(
-            UnitVec3::squared(v),
+            UnitVec3::along(v),
             geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(v.norm())),
         )
     }
@@ -19428,7 +19427,7 @@ mod tests {
     /// at the origin.
     fn placed_side(v: geom_core::Vec3<f64>, mint: Point3<f64>) -> WedgeSide<f64> {
         WedgeSide::placed(
-            UnitVec3::squared(v),
+            UnitVec3::along(v),
             geom_brep::EdgeReach::fixture_at(
                 geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(v.norm())),
                 mint,
@@ -19538,7 +19537,7 @@ mod tests {
             let q = Point3::new(0.0, g, 0.0);
             let half = |v: geom_core::Vec3<f64>| {
                 WedgeSide::placed(
-                    UnitVec3::squared(v),
+                    UnitVec3::along(v),
                     geom_brep::EdgeReach::fixture_at(
                         geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0)),
                         foot,
@@ -19669,10 +19668,10 @@ mod tests {
         let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
         let theta = 1e-6_f64;
         let side = geom_core::Vec3::new(theta.cos(), theta.sin(), 0.0);
-        let d = WedgeSide::along(UnitVec3::squared(side), lever);
+        let d = WedgeSide::along(UnitVec3::along(side), lever);
         let (a, b) = (lv(dir(0.0)), lv(dir(90.0)));
         // Each bound alone reads a definite verdict, and they differ.
-        let at = |l| WedgeSide::along(UnitVec3::squared(side), geom_brep::LeverBounds::Exact(l));
+        let at = |l| WedgeSide::along(UnitVec3::along(side), geom_brep::LeverBounds::Exact(l));
         assert_eq!(
             wedge_holds(n, a, b, at(geom_brep::LeverBounds::above(lever)), band),
             Ok(true)
