@@ -11019,7 +11019,7 @@ mod tests {
                 geom_core::Indeterminate {
                     margin,
                     band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: Some(geom_brep::ChartIncidence::Cone.erased()),
+                    predicate: geom_brep::ChartIncidence::Cone.erased(),
                     terminal_sliver: false,
                 },
             ))
@@ -12434,7 +12434,7 @@ mod tests {
                 {
                     assert_eq!(
                         diag.predicate,
-                        Some(geom_brep::WedgeRead::SecondOrder.erased()),
+                        geom_brep::WedgeRead::SecondOrder.erased(),
                         "order {order}: the escalation is the station's sagitta"
                     )
                 }
@@ -12808,7 +12808,7 @@ mod tests {
         let diag = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value((band.zero() * band.escalate()).sqrt()),
             band,
-            predicate: Some(geom_brep::WedgeRead::Arm.erased()),
+            predicate: geom_brep::WedgeRead::Arm.erased(),
             terminal_sliver: false,
         };
         let text = BooleanError::from(crate::merge_faces::MergeCoplanarError::of_kept_boundary(
@@ -12907,7 +12907,7 @@ mod tests {
         let in_band = geom_core::Indeterminate {
             margin: MarginDiag::value(band.zero() * (1.0 + 5e-8)),
             band,
-            predicate: Some(geom_brep::CertifyRead::OnSurface2.erased()),
+            predicate: geom_brep::CertifyRead::OnSurface2.erased(),
             terminal_sliver: false,
         };
         let certification = |error| EulerOpError::DescriptionUncertified {
@@ -13855,7 +13855,7 @@ mod spline_seam_rows {
             band(),
         );
         assert!(
-            matches!(analytic, Err(e) if e.diag().predicate == Some(geom_brep::WedgeRead::Arm.erased())),
+            matches!(analytic, Err(e) if e.diag().predicate == geom_brep::WedgeRead::Arm.erased()),
             "the carriers' implicit forms: {analytic:?}"
         );
     }
@@ -14647,7 +14647,7 @@ mod span_ending_rows {
         let diag = Indeterminate {
             margin: MarginDiag::value(-0.5),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::WedgeChartRead::Span.erased()),
+            predicate: geom_brep::WedgeChartRead::Span.erased(),
             terminal_sliver: false,
         };
         for (escalation, ending, standing) in [

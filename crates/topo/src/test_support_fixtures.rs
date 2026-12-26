@@ -2571,17 +2571,23 @@ pub fn restate_geometry<T: Real>(body: &mut Body<T>, map: impl Fn(Stored, T) -> 
 /// On a curve or a surface that is none of these.
 #[cfg(feature = "test-support")]
 #[allow(clippy::panic)] // a fixture's own misuse
-pub fn stretched_along(
-    body: &Body<f64>,
+pub fn stretched_along<T: geom_core::Decide>(
+    body: &Body<T>,
     (o, k): (Point3<f64>, Vec3<f64>),
     ratio: f64,
     tol: Tol,
-) -> Body<f64> {
+) -> Body<T> {
     use geom::Curve3;
+    use geom_core::test_support::RawEnds as _;
+    let at = geom_core::test_support::fixture::<T>;
+    let o = Point3::new(at(o.x), at(o.y), at(o.z));
+    let k = Vec3::new(at(k.x), at(k.y), at(k.z));
+    let ratio = at(ratio);
     let mut out = body.clone();
-    let lift = |p: Point3<f64>| k * ((ratio - 1.0) * (p - o).dot(k));
-    let on = |x: f64| (x.abs() - 1.0).abs() < 1e-12;
-    let square = |x: f64| x.abs() < 1e-12;
+    let lift = |p: Point3<T>| k * ((ratio - T::one()) * (p - o).dot(k));
+    let off = |x: T, at: f64| (x.lo().abs() - at).abs().max((x.hi().abs() - at).abs());
+    let on = |x: T| off(x, 1.0) < 1e-12;
+    let square = |x: T| off(x, 0.0) < 1e-12;
     for (_, p) in &mut out.points {
         *p = *p + lift(*p);
     }
@@ -2607,7 +2613,7 @@ pub fn stretched_along(
                     );
                     (r, ratio * r)
                 };
-                let size = |x| geom_core::Size::new(x).unwrap();
+                let size = |x| geom_core::Size::fixture(x);
                 let ellipse = geom::Ellipse::new(c.frame(), size(u), size(v));
                 (Curve3::Ellipse(ellipse), (t0, t1))
             }
@@ -2619,7 +2625,7 @@ pub fn stretched_along(
                         square(l.dir.get().dot(k)),
                         "a line on or square to the axis"
                     );
-                    1.0
+                    T::one()
                 };
                 let origin = l.origin + lift(l.origin);
                 (Curve3::line(origin, l.dir), (along * t0, along * t1))
@@ -2632,7 +2638,7 @@ pub fn stretched_along(
     for key in keys {
         let restated = match *body.get_surface(key).unwrap() {
             Surface::Sphere { frame, radius } => {
-                assert!(on(frame.axis().dot(k)) && (frame.origin() - o).norm() < 1e-12);
+                assert!(on(frame.axis().dot(k)) && square((frame.origin() - o).norm()));
                 let radii = geom::SpheroidRadii::fixture(radius.get(), ratio * radius.get(), tol);
                 Surface::Spheroid { frame, radii }
             }
