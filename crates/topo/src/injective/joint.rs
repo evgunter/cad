@@ -3,6 +3,7 @@
 //! holds. The one exception is the joint: two readings of one vertex may lie
 //! `4ε` apart in metres (the parent's docs, "the joint"), so what happens
 //! inside an enclosure no wider than that is a meeting at the vertex.
+//! ([`ThinLine`] is a second one, which a row is to remove.)
 //!
 //! The types here are what a reader that names, covers or empties hands on,
 //! and their fields are private: each is built only by a door that either
@@ -63,8 +64,15 @@ impl JointEnd {
 
 /// **A line no wider than a joint concedes**, all along a span: the image of
 /// its enclosure is at most `4ε` across there, by the chart's speed across
-/// the line. What it concedes is what the line's own edges' ends do, one
-/// width of one enclosure.
+/// the line.
+///
+/// **An exception to the rule, and no part of it**: a joint is a meeting at
+/// a vertex both faces hold, and a line runs where they may share nothing.
+/// What a reader leaves unread across it is a strip of the face up to `4ε`
+/// wide, and a crossing in the strip goes unseen. [`super::vacuous`]'s touch
+/// alone takes it, and the row that removes it, with the bodies that need
+/// it, is
+/// `work/embedchart/the-vacuous-touch-keeps-few-ulps-past-a-cells-side.md`.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct ThinLine(());
 

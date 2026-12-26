@@ -125,15 +125,13 @@
 //! - **the touch** ([`vacuous`], [`present_chart`]): a line is the cell's
 //!   own side, cuts nothing and need not be covered ([`on_cell_side`],
 //!   [`Clip::open`]) where no value of it lies inside the cell and its
-//!   bound nearest the cell is the side, or where the cell's span lies
-//!   whole inside its enclosure, there only where the line is a joint's
-//!   width ([`ThinLine`]). Any other line a value of which may lie inside
-//!   the cell is a clip in it, read as its enclosure, and the walk cuts a
-//!   cell that ends inside one at its near bound ([`line_cut`]). A cell
+//!   bound nearest the cell is the side. Any other line a value of which may
+//!   lie inside the cell is a clip in it, read as its enclosure, and the walk
+//!   cuts a cell that ends inside one at its near bound ([`line_cut`]). A cell
 //!   whose far side the line's whole enclosure lies at or past, off the
 //!   face side, lies outside it. An empty cell is touched by every value of
 //!   a line, or by one of a [`ThinLine`], the cell's side taken
-//!   [`few_ulps`] out
+//!   [`few_ulps`] out: two exceptions to the rule, and the only ones here
 //!   (`work/embedchart/the-vacuous-touch-keeps-few-ulps-past-a-cells-side.md`).
 //!   In a pose ([`present_posed`]) a
 //!   line is a hull of its edge's lift's values, not one value's enclosure,
@@ -9025,8 +9023,8 @@ fn vacuous(
     outside.iter().any(|&(side, line, ei)| {
         let (lo, hi) = side.axis().of(rect);
         // Touched by every value of the line, or by one of a line no wider
-        // than a joint. The cell's side is taken `few_ulps` out, the one
-        // allowance the touch makes; the row that removes it is
+        // than a joint, and the cell's side is taken `few_ulps` out: the two
+        // allowances the touch makes. The row that removes them is
         // `work/embedchart/the-vacuous-touch-keeps-few-ulps-past-a-cells-side.md`.
         let along = side.axis().other().of(rect);
         let (near, far) = if side.low() {
@@ -9419,25 +9417,10 @@ fn sides_are_the_faces(
             let covers = run_on(b, lines, c, merged).is_some_and(|ranges| {
                 covered(axis.of(rect), &ranges, lines.periodic[axis.index()])
             });
-            // An open side is read by the line it is on ([`Zero::Past`]),
-            // the face on both sides of that line past its edges' end: a
-            // cell inside the line's enclosure holds some of it on the
-            // wrong side, conceded only where the line is a joint's width.
-            let opens = |on: OnSide| match on {
-                OnSide::Beside => true,
-                OnSide::Around => ThinLine::of(
-                    lines.surface,
-                    c.side.axis(),
-                    c.at,
-                    axis.of(cell),
-                    lines.band,
-                )
-                .is_some(),
-            };
             if covers {
                 Some(false)
             } else {
-                on_cell_side(c, cell).filter(|&on| opens(on)).map(|_| true)
+                on_cell_side(c, cell).then_some(true)
             }
         })
         .collect::<Option<Vec<bool>>>()?;
@@ -9446,15 +9429,13 @@ fn sides_are_the_faces(
 
 /// **Whether a clip's line is the cell's own side**: no value of it
 /// lies inside the cell, and it touches the side, its enclosure's bound
-/// nearest the cell equal to the side; or the cell's whole span across
-/// the line lies inside the enclosure, where no part of the cell is
-/// known to be past the line and the two are one to the enclosure's
-/// width. Any other line a value of which may lie inside the cell is a
-/// clip in it, read as its enclosure; one wholly outside it is apart
-/// from it. A pose's line, a hull of what its edge's points read there, is
-/// read by the same rule.
-fn on_cell_side(c: &Clip, cell: ChartRect) -> Option<OnSide> {
-    line_on_side(c.at, c.side, cell)
+/// nearest the cell equal to the side ([`OnSide::Beside`]). Any other line a
+/// value of which may lie inside the cell is a clip in it, read as its
+/// enclosure, a line whose enclosure holds the cell whole among them; one
+/// wholly outside it is apart from it. A pose's line, a hull of what its
+/// edge's points read there, is read by the same rule.
+fn on_cell_side(c: &Clip, cell: ChartRect) -> bool {
+    line_on_side(c.at, c.side, cell) == Some(OnSide::Beside)
 }
 
 /// [`on_cell_side`] for a line `line` on `side` of `cell`.
@@ -69305,7 +69286,15 @@ mod presentation_rows {
     /// The rectangle of [`notched_wide`]'s face in `cell` on
     /// `surface`, edge 2 shared: `None` where it is not one presentation.
     fn rect_and_zero(surface: &Surface<Interval>, cell: ChartRect) -> Option<(ChartRect, String)> {
-        let b = notched_wide(1e-14);
+        rect_and_zero_of(&notched_wide(1e-14), surface, cell)
+    }
+
+    /// The same of the face `b`.
+    fn rect_and_zero_of(
+        b: &Boundary,
+        surface: &Surface<Interval>,
+        cell: ChartRect,
+    ) -> Option<(ChartRect, String)> {
         presented_near(
             surface,
             &b,
@@ -69333,7 +69322,10 @@ mod presentation_rows {
     fn a_straddling_cell_inside_the_joint_names_nothing() {
         let d = 1e-14;
         let cell = ((0.5 - d, 0.5 + d / 2.0), (0.25, 0.75));
-        let got = rect_and_zero(&floor(), cell);
+        // Edge 3's line is the cell's side, with no width.
+        let mut b = notched_wide(d);
+        b.edges[3].uses[0].iso.as_mut().unwrap().at = iv0(0.5 + d / 2.0);
+        let got = rect_and_zero_of(&b, &floor(), cell);
         assert!(
             got.as_ref()
                 .is_some_and(|((_, y), z)| *y == (0.25, 0.75) && z == "None"),
@@ -69897,16 +69889,15 @@ mod presentation_rows {
         }
     }
 
-    /// **A side is open inside a line's enclosure only where the line is a
-    /// joint's width** ([`sides_are_the_faces`]): edge 3's line `u = ½ ± d`
-    /// covers its side from `v = ½` up, and the cell runs from `¼` to `¾`.
-    /// Inside the enclosure the face may lie on both sides of the line below
-    /// `v = ½`, which is conceded up to `4ε` wide. Beside the enclosure no value
-    /// of the line is in the cell, and the side is open however wide it is.
-    /// Red if the width is not asked, or is asked of a cell beside the line.
+    /// **A side is open beside a line's enclosure, and not inside it**
+    /// ([`sides_are_the_faces`]): edge 3's line `u = ½ ± d` covers its side
+    /// from `v = ½` up, and the cell runs from `¼` to `¾`. Inside the enclosure
+    /// the face may lie on both sides of the line below `v = ½`, however narrow
+    /// it is. Beside it no value of the line is in the cell, and the side is
+    /// open however wide it is. Red if a side is open inside an enclosure.
     #[test]
-    fn a_side_inside_a_wide_lines_enclosure_is_not_open() {
-        let (b, s, eps) = (notched(), floor(), band().zero());
+    fn a_side_inside_a_lines_enclosure_is_not_open() {
+        let (b, s) = (notched(), floor());
         let open = |d: f64, u: (f64, f64)| {
             let line = Interval::from_bounds(0.5 - d, 0.5 + d);
             let cell = (u, (0.25, 0.75));
@@ -69914,14 +69905,8 @@ mod presentation_rows {
             let clips = [Clip::line(Side::XHi, line, vec![3])];
             sides_are_the_faces(&b, Lines::of(&s, band()), &clips, rect, cell)
         };
-        for (d, conceded) in [
-            (1.9 * eps, true),
-            (2.1 * eps, false),
-            (1e3 * eps, false),
-            (1e-3, false),
-        ] {
-            let inside = open(d, (0.5 - d, 0.5 + d / 2.0));
-            assert_eq!(inside, conceded.then(|| vec![true]), "inside ±{d:e}");
+        for d in [1e-14, band().zero(), 1e-3] {
+            assert_eq!(open(d, (0.5 - d, 0.5 + d / 2.0)), None, "inside ±{d:e}");
             assert_eq!(open(d, (0.25, 0.5 - d)), Some(vec![true]), "beside ±{d:e}");
         }
     }

@@ -21,7 +21,7 @@ reader that skips the question does not compile.
 | type | what it lets a reader say | its doors |
 |---|---|---|
 | `JointEnd` | the two faces meet, if at all, at one vertex in here | `of`: the enclosure's own box lies in a ball of `2ε` |
-| `ThinLine` | what goes unread across this line is a joint's | `of`: the line is at most `4ε` across, along the cell |
+| `ThinLine` | the strip across this line may go unread: an exception to the rule (*Not yet*, below) | `of`: the line is at most `4ε` across, along the cell |
 | `Cover` | this stretch of a line is boundary | `edge`: each end at its near bound, at its far one only with a `JointEnd`; `across_vertex` and `past_corner`, true at every value; `WHOLE` |
 | `CornerAt` (`Zero::Point`'s vertex) | this corner of the rectangle stands for the vertex | `of_clips` and the beside case of `of_lines`, true at every value; `of_lines` inside an enclosure, with a `JointEnd`; `built_at`, where the map is built at the vertex |
 
@@ -37,8 +37,8 @@ reader that skips the question does not compile.
 | an edge's cover to its far bound (`line_run`) | a `JointEnd` at that end |
 | the cover across a vertex two edges share (`joints`) | every value: the one edge runs up to the vertex, the other on from it |
 | a side run on past a corner (`run_on`) | every value: what is past the vertex is past the other line |
-| a side left open (`sides_are_the_faces`) | every value beside the line; a `ThinLine` inside its enclosure |
-| an empty cell's touch (`vacuous`) | every value past the cell, or a `ThinLine`; the cell's side is taken a few ulps out (*Not yet*, below) |
+| a side left open (`sides_are_the_faces`) | every value beside the line; inside its enclosure it is not open |
+| an empty cell's touch (`vacuous`) | every value past the cell; or, the exception, a `ThinLine`, or a few ulps |
 | a cell off the extent (`sheets`) | every value of the extent's ends |
 
 `joints` and `run_on` also take two readings of one vertex for one place, by
@@ -48,11 +48,11 @@ is conceded there.
 ### What each reader claims, and why it is true of every value held
 
 - **A line is a cell's side** (`on_cell_side`) where its bound nearest the
-  cell equals the side: then no value of it lies inside the cell
-  (`OnSide::Beside`). Or where the cell lies whole inside the line's
-  enclosure (`OnSide::Around`): then the line is the cell's side away from
-  the face, which may lie anywhere in that cell, and no part of it is filled
-  for certain. A sphere's line in a turned chart is read by the same rule.
+  cell equals the side: then no value of it lies inside the cell. A cell that
+  lies whole inside a line's enclosure has the line on no side for certain, so
+  the line is a clip in it. Only `rect_corners` goes on there, with the line
+  on the side away from the face, and only at a `JointEnd`. A sphere's line in
+  a turned chart is read by the same rule.
 - **What an edge reaches** (`reach_into`): *certainly*, from its low end's far
   bound to its high end's near bound; *at a joint*, which carries the
   `JointEnd`s that reach the cell; *perhaps*, where a wider end may lie in
@@ -140,7 +140,7 @@ In `injective::presentation_rows`, unless marked `clearance`.
 | `a_wide_end_reaches_a_cell_by_the_turns_rounding` | a possible range a turn on is rounded inward |
 | `a_cell_inside_a_line_at_a_reflex_corner_has_it_away_from_the_face` | the line is put on the face's side |
 | `a_corner_enclosed_wider_than_a_joint_is_named_nowhere_in_it` | a rectangle's corner names the vertex whatever the enclosure's width, or nowhere inside one |
-| `a_side_inside_a_wide_lines_enclosure_is_not_open` | a side is open inside a line's enclosure of any width |
+| `a_side_inside_a_lines_enclosure_is_not_open` | a side is open inside a line's enclosure |
 | `a_line_touches_a_cell_by_every_value_or_a_joints_width` | a line of any width touches by its near bound; or one `1e-13` off the cell touches; or the width conceded is not `4ε` |
 | `a_window_started_at_a_split_seam_is_off_all_its_edges` | only one of a seam's edges is read |
 | `a_whole_turn_window_is_a_turn_from_inside_the_widest_gap` (`cover`) | the cover's window starts at the gap's middle |
@@ -198,9 +198,12 @@ The README's *Not yet* list, each with its row:
 
 - a line at the canonical turn's end on a face that spans the turn with no
   seam;
-- the empty cell's touch (`vacuous`), a few ulps past the cell's side. The
-  line's own width is asked now. Without the few ulps the notched half donut,
-  mirrored, is lost at `f64` at the least ε;
+- the empty cell's touch (`vacuous`). A cell that a line may not be wholly
+  past is read as empty where the line is no wider than a joint concedes, or
+  stands a few ulps off. A strip of the face up to that wide goes unread along
+  the whole line. Main allows any width. With no width allowed, six bodies'
+  rows are lost at the default ε, and without the few ulps one is, at the least
+  ε; the row names them;
 - the cover's ask (`inward`);
 - a turned chart's line whose hull holds the whole cell. What was wider is
   gone: such a line was read as past a cell, or as its side, where any one
