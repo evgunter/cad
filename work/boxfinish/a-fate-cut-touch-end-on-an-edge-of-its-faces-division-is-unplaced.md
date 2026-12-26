@@ -46,3 +46,24 @@ vertex, which `ring_vertex_in` cannot mint on an edge), or refuse as a
   11167, 11263). Two triangles in 54 poses: 18 refuse with it, and the other 36 build and name right.
   The harness is `probe/face-names/` on `boxfinish/ring-probe-face-names`. Which of the callers of
   `fate::lies` raises it in these documents was not looked at.
+- 2026-12-26 — **Measured on main at e3c2872b303, no cure yet** (BOXFINISH lane). It still refuses there.
+  - **The caller is always the touch placement.** Only `cut`'s `End::Touch` arm says these words; a
+    pierced corner on an edge refuses as `Limit::BesideNoPiece`.
+  - **What stands there.** One operand is two lumps that touch, held as a contact record and no shared
+    vertex. A corner of one lump rests inside the section edge that the *other* lump put on the dropped
+    face. In all 140 cases below the point lies on two edges, one to each side of the null face between
+    two pieces, and the dropped operand has no vertex at it.
+  - **The least document:** the triangle `(y, z)` = (2, 1), (1.5, 1.5), (1.5, 0.5) over `x` in [0, 1],
+    united with (2, 1), (2.5, 0.5), (2.5, 1) over [0.25, 0.75], met with a slab whose top is `z = 1`.
+    `lump ∩ slab` refuses; `slab ∩ lump` builds 0.1875, which is 0.125 + 0.0625, the two lumps' parts.
+    The post and ledge of 2026-11-09 is owed 0.96 − 0.03 = 0.93.
+  - **2,000 drawn lumps** of 3 to 7 wedges about one line, met with the slab: 1,417 build, each with its
+    volume checked; 140 refuse here; 68 refuse `Limit::NoCorner`.
+  - **The 68 are the same fault.** In each, the kept edge runs along the division over more than one of
+    its edges, or over a part of one, so no edge ends where it does and no corner holds it. `cut` takes a
+    kept edge as one chord or as one edge that the face holds already.
+  - **To split the edge at the point is not enough.** A local trial split the edge of the piece that a
+    kept edge runs into, and let an edge found from one end stand for both. None of the 140 built: 87 came
+    to `NoCorner` as above, 39 to `JoinDesync` "a section vertex has no null-edge copy" (`discarded` asks
+    a section vertex for its kept copy, and the new one has none), 9 stayed, 3 `SlitFaceGlued`, 2
+    `Limit::RingUnplaced`.
