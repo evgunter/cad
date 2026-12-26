@@ -1037,12 +1037,12 @@ fn spline_pair(
             SECTION_LANE,
         ));
     }
-    // **A cap's rational rim is the wall's own row**: a rational
-    // boundary row the cap plane holds is the native body's chart image of
-    // its rim (a rational wall mints nothing there), built exactly from the
-    // wall; a polynomial one is the plane × wall section, which the kernel
-    // builds as the same exact row, and the native rim's class.
-    if let Some(rim) = cap_row(spec, (sa, sb), ends, true, unread)? {
+    // **A cap's rim is the wall's own row**, so it is known in advance and
+    // is stated as that row (`[edges]`), before a section is asked for one.
+    // A section owes the proof that nothing else of the pair runs beside it,
+    // which a wall that folds over its own rim, or meets the cap nearly
+    // flat, does not give.
+    if let Some(rim) = cap_row(spec, (sa, sb), ends, unread)? {
         return Ok(rim);
     }
     // The section builds on its pose readings' definite signs.
@@ -1063,9 +1063,6 @@ fn spline_pair(
             ));
         }
         Err(verdict) => {
-            if let Some(rim) = cap_row(spec, (sa, sb), ends, false, unread)? {
-                return Ok(rim);
-            }
             return Err(unbuilt(
                 file,
                 id,
@@ -1098,12 +1095,7 @@ fn spline_pair(
     }
     // A straight section is the line it is, where its spline reads as the
     // straight map ([`crate::recognize_curve::straight_map`], at the
-    // file's band). No committed row reaches this read with a re-timed
-    // straight section: measured, a re-timed straight boundary row in a
-    // cap plane — the case where a section IS a wall's row — refuses
-    // first at the plane × wall section's limb 2
-    // (`work/exch/a-retimed-straight-row-in-a-cap-plane-refuses-at-the-section.md`),
-    // and the map reading is the gate here, not a row.
+    // file's band).
     let carrier = match &carrier {
         Curve3::Nurbs(n) => {
             crate::recognize_curve::straight_map(n, file).map_or(carrier.clone(), |(line, _)| line)
@@ -2615,10 +2607,8 @@ fn side_piece(
     Ok(Some(Chosen::wall_iso(wall, carrier, map).standing(off)))
 }
 
-/// **A cap's rim that is the wall's own boundary row** (`rational_only`:
-/// a rational row, before the section; otherwise any row the plane × wall
-/// section does not build, such as one whose weights do not factor):
-/// beside a plane, the boundary row
+/// **A cap's rim that is the wall's own boundary row**, rational or
+/// polynomial, straight or curved: beside a plane, the boundary row
 /// or column the plane holds (every control in it at the file's band, so
 /// the rational iso lies in it) and the printed edge lies on, read at the
 /// file's band over its trim ([`printed_on`]). The wall's exact iso is the
@@ -2628,7 +2618,6 @@ fn cap_row(
     spec: &EdgeSpec,
     (sa, sb): (&Surface<f64>, &Surface<f64>),
     (p_start, p_end): (Point3<f64>, Point3<f64>),
-    rational_only: bool,
     unread: &mut Unread,
 ) -> Result<Option<Chosen>, StepImportError> {
     let (id, file) = (unread.id, unread.file);
@@ -2673,9 +2662,6 @@ fn cap_row(
                     geom_brep::boundary_iso_v(net, end)
                 }
                 .map_err(structure)?;
-                if rational_only && iso.constant_weight().is_some() {
-                    continue;
-                }
                 let off_plane = iso
                     .control()
                     .iter()
@@ -2696,12 +2682,7 @@ fn cap_row(
                 // the printed carrier's type, which only has to lie on it.
                 // The chord's affine image holds only where the iso reads as
                 // the straight MAP (INV-C5, [`line_on_column`]); a re-timed
-                // straight row is carried on itself, below. A polynomial row
-                // reaches this arm only where the plane × wall section does
-                // not build; measured, a re-timed straight polynomial row in a
-                // cap plane takes that section, which refuses it
-                // (`work/exch/a-retimed-straight-row-in-a-cap-plane-refuses-at-the-section.md`),
-                // so no committed file reaches the arm with one.
+                // straight row is carried on itself, below.
                 let straight = line_on_column(&iso, (p_start, p_end), file);
                 if let Some(LineOnColumn::Chord {
                     origin,
