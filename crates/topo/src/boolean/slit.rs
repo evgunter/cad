@@ -2428,29 +2428,33 @@ fn points_beside<T: Decide>(
             // From each point's own foot, so a height keeps its digits
             // however far along the line the point stands.
             let from_line = |p: Point3<T>| p - line.at(line.param(p));
-            let clear = |p: &&Point3<T>| {
+            let off_line = |p: &&Point3<T>| {
                 let away = Margin::of(from_line(**p).norm());
                 let read = crate::validate::decide(SlitRead::RiderOnCurved, away, band);
                 matches!(read, Ok(Sign::Positive))
             };
             let ways: Vec<_> = off
                 .iter()
-                .chain(end.iter().filter(clear))
+                .chain(end.iter().filter(off_line))
                 .map(|p| from_line(*p).normalize())
                 .collect();
             // Where the ways fit in half a turn, the farthest from any one
             // is an outermost, and the farthest from that is the other. A
             // choice of plane only: `beside` decides.
-            let farthest = |from: geom_core::Vec3<T>| {
-                ways.iter().fold(from, |far, way| {
-                    let nearer = from.dot(far) - from.dot(*way);
-                    let pick = |far: T, way: T| nearer.select_le_zero(far, way);
-                    geom_core::Vec3::new(pick(far.x, way.x), pick(far.y, way.y), pick(far.z, way.z))
+            let turned_from = |from: geom_core::Vec3<T>| {
+                ways.iter().fold(from, |kept, way| {
+                    let less = from.dot(kept) - from.dot(*way);
+                    let pick = |kept: T, way: T| less.select_le_zero(kept, way);
+                    geom_core::Vec3::new(
+                        pick(kept.x, way.x),
+                        pick(kept.y, way.y),
+                        pick(kept.z, way.z),
+                    )
                 })
             };
             ways.first().is_some_and(|first| {
-                let one = farthest(*first);
-                let other = farthest(one);
+                let one = turned_from(*first);
+                let other = turned_from(one);
                 // Their bisector, and where they are half a turn apart and
                 // have none, the ways square to them.
                 let square = line.dir.get().cross(one - other);
