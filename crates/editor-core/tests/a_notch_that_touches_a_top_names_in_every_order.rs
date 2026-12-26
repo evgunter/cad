@@ -6,7 +6,7 @@
 //! the two operands' vertices there first and parts them after, so each of
 //! the two is the point's vertex of both operands: it holds what the boolean
 //! read of either one's edges, and it is either one's corner where the point
-//! is one (`topo::BooleanNaming::copied_after`). In one of the two orders the
+//! is one (`topo::BooleanNaming::cone_splits`). In one of the two orders the
 //! copy used to be read as one operand's alone, and the names refused as a
 //! kernel bug.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -143,18 +143,27 @@ fn alike(
     first.expect("an order")
 }
 
-/// The names of `table` that stand at the point `at` alone.
-fn names_at(table: &BTreeMap<String, Vec<Vec<String>>>, at: [f64; 3]) -> usize {
+/// How many vertices each name of `table` holds that stands at the point `at`
+/// alone, least first: `[1, 1]` is two names of one vertex each, and `[2]` one
+/// name tied between two.
+fn held_at(table: &BTreeMap<String, Vec<Vec<String>>>, at: [f64; 3]) -> Vec<usize> {
     let at = format!("{at:?}");
-    table
+    let mut held: Vec<usize> = table
         .values()
-        .flatten()
-        .filter(|points| ***points == [at.clone()])
-        .count()
+        .map(|stands| {
+            stands
+                .iter()
+                .filter(|points| ***points == [at.clone()])
+                .count()
+        })
+        .filter(|&n| n > 0)
+        .collect();
+    held.sort_unstable();
+    held
 }
 
 /// The tip runs past the block at both ends: it crosses the two rims of the
-/// top, and each crossing is two vertices.
+/// top, and each crossing is two vertices, with a name each.
 #[test]
 fn a_tip_that_runs_past_both_rims_names_in_both_orders() {
     for (label, feet, end) in [
@@ -165,19 +174,20 @@ fn a_tip_that_runs_past_both_rims_names_in_both_orders() {
         let (doc, members) = notched(&outline(feet, 2.0, end), (-1.0, 7.0));
         let table = alike(label, &doc, &members);
         for y in [0.0, 6.0] {
-            assert_eq!(names_at(&table, [3.0, y, 2.0]), 2, "{label}: y = {y}");
+            assert_eq!(held_at(&table, [3.0, y, 2.0]), [1, 1], "{label}: y = {y}");
         }
     }
 }
 
 /// The tip ends inside the top, so its two ends are corners of the notched
-/// block, and each of the two vertices there is that corner.
+/// block. Each of the two vertices there is that corner, and nothing tells
+/// them apart: they are one tied name.
 #[test]
 fn a_tip_that_ends_inside_the_top_names_in_both_orders() {
     let (doc, members) = notched(&outline((2.0, 4.0), 2.0, 9.0), (1.0, 5.0));
     let table = alike("a tip inside the top", &doc, &members);
     for y in [1.0, 5.0] {
-        assert_eq!(names_at(&table, [3.0, y, 2.0]), 2, "y = {y}");
+        assert_eq!(held_at(&table, [3.0, y, 2.0]), [2], "y = {y}");
     }
 }
 
@@ -188,7 +198,9 @@ fn a_tip_that_runs_past_one_rim_names_in_both_orders() {
     alike("a tip past one rim", &doc, &members);
 }
 
-/// With a third member that cuts across both, in all six orders.
+/// With a third member that cuts across both and leaves the tip whole, in all
+/// six orders. One that cuts the tip gives other names in some of them
+/// (`work/borders/a-third-member-that-cuts-a-notchs-tip-names-it-by-the-order.md`).
 #[test]
 fn a_third_member_names_in_every_order() {
     let (doc, mut members) = notched(&outline((2.0, 4.0), 2.0, 9.0), (-1.0, 7.0));

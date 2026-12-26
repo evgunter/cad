@@ -40,11 +40,17 @@ and where the rim was B's it had no class to read. With `q` over `[1,5]` the poi
 ## Closed
 
 The kernel says of each copy that a parting makes how many fusions came before it
-(`BooleanNaming::copied_after`), and the naming reads the copy as all that its vertex was
+(`BooleanNaming::cone_splits`), and the naming reads the copy as all that its vertex was
 then (`Fused::stands_for`, `crates/editor-core/src/names/emit_topo.rs`). A fusion made
 after the copy is of the other cone alone. Pinned by
-`a_notch_that_touches_a_top_names_in_every_order` in every order, the third member's six
-among them.
+`a_notch_that_touches_a_top_names_in_every_order`: both orders of the two, and the six
+with this row's third member, give one table with each name in one place.
+
+**With a third member that cuts the tip, every order names now, but not alike**: a point
+of the tip takes other names in some of them. That is
+`a-third-member-that-cuts-a-notchs-tip-names-it-by-the-order`. Two notches whose tips
+cross still refuse in some orders:
+`two-notches-whose-tips-cross-in-a-top-refuse-in-some-orders`.
 
 The groove that reaches a pocket's floor has another cause, and is
 `a-groove-that-reaches-a-pockets-floor-refuses-its-names`.

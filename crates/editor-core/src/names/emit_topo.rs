@@ -3556,27 +3556,28 @@ struct Fused {
     /// with its row, in the order they died.
     into: BTreeMap<VertexKey, Vec<(usize, VertexKey)>>,
     one_point: Vec<((topo::Operand, VertexKey), (topo::Operand, VertexKey))>,
+    /// The copies per cone (`BooleanNaming::cone_splits`).
+    cones: topo::ConeCopies,
     /// Each copy per cone → the vertex it copies, and how many fusions came
-    /// before it (`BooleanNaming::copied_after`).
+    /// before it.
     copied: BTreeMap<VertexKey, (VertexKey, usize)>,
 }
 
 impl Fused {
     fn of(naming: &topo::BooleanNaming) -> Self {
-        let copies = naming.cone_splits.rows().iter().map(|&(copy, from)| {
-            let after = naming.copied_after.get(&copy).copied();
-            (copy, from, after.unwrap_or(0))
-        });
-        Self::from_rows(naming.vertex_merges.rows(), copies, &naming.null_copies)
+        Self::from_rows(
+            naming.vertex_merges.rows(),
+            naming.cone_splits.clone(),
+            &naming.null_copies,
+        )
     }
 
     /// From the zips' and the partings' fusions `(dead, kept)`
-    /// (`vertex_merges`), the copies per cone, each `(copy, the vertex it
-    /// copies, how many fusions came before it)`, and the null copies, each
+    /// (`vertex_merges`), the copies per cone and the null copies, each
     /// in the order made.
     fn from_rows(
         merges: &[(VertexKey, VertexKey)],
-        copies: impl IntoIterator<Item = (VertexKey, VertexKey, usize)>,
+        cones: topo::ConeCopies,
         null_copies: &[(topo::Operand, VertexKey, VertexKey)],
     ) -> Self {
         let mut into: BTreeMap<VertexKey, Vec<(usize, VertexKey)>> = BTreeMap::new();
@@ -3590,22 +3591,9 @@ impl Fused {
                 .copied()
                 .flat_map(|(side, x, y)| [((side, x), (side, y)), ((side, y), (side, x))])
                 .collect(),
-            copied: copies
-                .into_iter()
-                .map(|(c, from, n)| (c, (from, n)))
-                .collect(),
+            copied: cones.copies().map(|(c, from, n)| (c, (from, n))).collect(),
+            cones,
         }
-    }
-
-    /// The vertex copy per cone `k` was split off, through every split, or
-    /// `k` itself. Total: a copy is new to the splits as it is made, so
-    /// they cannot cycle.
-    fn origin(&self, k: VertexKey) -> VertexKey {
-        let mut at = k;
-        while let Some(&(from, _)) = self.copied.get(&at) {
-            at = from;
-        }
-        at
     }
 
     /// **The vertices of the operands that result vertex `v` is**, by the
@@ -3624,7 +3612,7 @@ impl Fused {
             let mut hop = vec![at];
             while !hop.is_empty() {
                 for &k in &hop {
-                    let root = self.origin(k);
+                    let root = self.cones.root(k);
                     if first {
                         own.push(root);
                     } else if !own.contains(&root) && !shared.contains(&root) {
@@ -4021,10 +4009,17 @@ mod fused_tests {
     #![allow(clippy::unwrap_used)]
 
     use super::{BTreeMap, Fused, StandsFor, VertexKey, operand_vertex_keys};
+    use topo::ConeCopies;
     use topo::Operand::B;
 
     fn vk(i: u64) -> VertexKey {
         VertexKey::from(slotmap::KeyData::from_ffi((1 << 32) | i))
+    }
+
+    /// The copies per cone of `rows`, each with how many fusions came
+    /// before it.
+    fn copies<const N: usize>(rows: [(VertexKey, VertexKey, usize); N]) -> ConeCopies {
+        ConeCopies::from_copies(rows).unwrap()
     }
 
     /// **A survivor stands for every key fused into it, nearest
@@ -4035,7 +4030,7 @@ mod fused_tests {
     #[test]
     fn a_chain_of_fusions_reaches_the_survivor_nearest_first() {
         let (b, c, a1, a2) = (vk(1), vk(2), vk(3), vk(4));
-        let fused = Fused::from_rows(&[(b, a1), (c, a2), (a1, a2)], [], &[]);
+        let fused = Fused::from_rows(&[(b, a1), (c, a2), (a1, a2)], copies([]), &[]);
         assert_eq!(
             fused.stands_for(a2).own,
             [a2, c, a1, b],
@@ -4050,7 +4045,11 @@ mod fused_tests {
     #[test]
     fn a_partings_copy_is_what_its_vertex_was_when_it_was_made() {
         let (a, b, late, copy, again) = (vk(1), vk(2), vk(3), vk(4), vk(5));
-        let fused = Fused::from_rows(&[(b, a), (late, a)], [(copy, a, 1), (again, copy, 2)], &[]);
+        let fused = Fused::from_rows(
+            &[(b, a), (late, a)],
+            copies([(copy, a, 1), (again, copy, 2)]),
+            &[],
+        );
         let read = |v| {
             let StandsFor { own, shared } = fused.stands_for(v);
             (own, shared)
@@ -4066,7 +4065,7 @@ mod fused_tests {
     #[test]
     fn a_zips_copy_holds_none_of_the_other_cones_fusions() {
         let (a, x, y, copy) = (vk(1), vk(2), vk(3), vk(4));
-        let fused = Fused::from_rows(&[(x, a), (y, copy)], [(copy, a, 0)], &[]);
+        let fused = Fused::from_rows(&[(x, a), (y, copy)], copies([(copy, a, 0)]), &[]);
         let read = |v| {
             let StandsFor { own, shared } = fused.stands_for(v);
             (own, shared)
@@ -4100,7 +4099,7 @@ mod fused_tests {
     #[test]
     fn a_chain_of_null_copies_is_the_vertex() {
         let (r, kb, kc, w) = (vk(10), vk(1), vk(2), vk(3));
-        let fused = Fused::from_rows(&[], [], &[(B, kb, kc), (B, kc, w)]);
+        let fused = Fused::from_rows(&[], copies([]), &[(B, kb, kc), (B, kc, w)]);
         let mut want = vec![kb, kc, w];
         want.sort_unstable();
         assert_eq!(b_keys_of(&fused, r, kb), want, "the copies");

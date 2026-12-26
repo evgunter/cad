@@ -601,7 +601,9 @@ fn split_side<T: Decide + crate::props::AtRestPolicy>(
                 crate::construction::NewVertexSide::Above,
             )?;
             let split = proven(&body.half_edges, made.he_plus, EntityId::HalfEdge).start;
-            splits.push((made.vertex, split))?;
+            // Every split comes before the first zip, and so before any
+            // fusion.
+            splits.push((made.vertex, split), 0)?;
             let loop_of =
                 |he: HalfEdgeKey| proven(&body.half_edges, he, EntityId::HalfEdge).parent_loop;
             let (lp, lm) = (loop_of(made.he_plus), loop_of(made.he_minus));
