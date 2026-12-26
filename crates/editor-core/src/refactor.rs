@@ -77,8 +77,7 @@
 //! [`SplitError::DefinitionStraddlesCut`]); any other stays, an unread
 //! free variable among them. A named source the remainder keeps whose
 //! body is a cut copy crossing whole is defined afresh over the
-//! instance's copy, as inline and flatten define a source reading the
-//! copy they take away; an anonymous one the product slot reads is the
+//! instance's copy; an anonymous one the product slot reads is the
 //! slot's own, written afresh with it. A named source or pick that
 //! reads the cut, every reader of which is cut (through the anonymous
 //! definitions that read it), goes with them: the part carries it, a pick
@@ -88,9 +87,18 @@
 //! ([`SplitError::NamedReadUncarried`], saying why): a pick, or a source
 //! of a piece, would need a pick written in a definition, which none
 //! writes. Inline carries every variable of the part
-//! under an id the host mints, and refuses a name the host already
+//! under an id the host mints, its unread named sources and picks among
+//! them, and refuses a name the host already
 //! holds ([`InlineError::VarNameConflict`]): two variables are never
 //! one because their values agree (VR1).
+//!
+//! What the document reads of the copy that inline or flatten takes away
+//! is one job with one home, `moved_reads`: each
+//! source, pick, selection and pose that reaches the copy, by its body or
+//! by a step of its path, is written again over what takes the copy's
+//! place, under a new id, and keeps its name. A named selection or pose
+//! that no seat reads refuses ([`InlineError::UnreadOfCopy`],
+//! [`FlattenError::UnreadOfCopy`]), since only a seat mints one.
 //!
 //! A pose is such a variable, read by the slot that reads it, and so is
 //! each pose and number it is defined over; a selection under a pose is

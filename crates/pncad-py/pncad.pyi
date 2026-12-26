@@ -852,7 +852,12 @@ class InlineError(PncadError):
     Inline crosses the same document seam evaluation does, so a
     reference that will not resolve refuses under the SEAM's tags —
     `part_not_held`, `part_epsilon_seam`, `part_unresolved`. A pin
-    the store does not hold is refused, never silently retargeted."""
+    the store does not hold is refused, never silently retargeted.
+
+    A named selection or pose that no node reads has nothing to cross
+    with: `unread_pose` for one of the referenced document,
+    `unread_of_copy` for one of this document that reads the instance's
+    copy. `param` is the variable in both."""
 
     variant: str
     node: Optional[NodeId]
@@ -876,6 +881,8 @@ class FlattenError(PncadError):
     `read_uncarried` (`by` a read of the copy naming no one shape it
     copies), `selection_spans_members` (`by` a read of the copy whose
     entities lie in two members of the family a `⊔` member of it is),
+    `unread_of_copy` (`param` a named selection or pose of the copy that
+    no node reads),
     `both_named` (`name` the copy's, `param` the shape's),
     `unknown_node`, or `flatten_edit`."""
 

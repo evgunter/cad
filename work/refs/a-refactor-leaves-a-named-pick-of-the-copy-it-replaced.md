@@ -2,7 +2,8 @@
 id: a-refactor-leaves-a-named-pick-of-the-copy-it-replaced
 kind: issue
 title: inline and flatten write each reader of a copy's pick afresh and leave the pick's name behind, on a pick of a copy that is gone
-status: dispatched
+status: closed
+closed: 2026-12-26
 opened: 2026-12-26
 priority: P1
 cost: M
@@ -25,3 +26,11 @@ longer names what its readers read. `split` accounts for named picks
 **Wanted:** the refactor carries the name to the pick that it writes in its
 place, as it does for a named selection. P1, as the rows beside it that leave a
 document no save takes.
+
+## Closed
+
+Fixed. `MovedReads` (`crates/editor-core/src/refactor/moved_reads.rs`) finds
+every variable that reaches the copy, and writes each again over what takes the
+copy's place, with its name. A named pick that nothing reads is kept too. A
+named selection or pose that no node reads refuses (`UnreadOfCopy`), since only
+a seat writes one. Tests: `crates/editor-core/tests/a_refactor_carries_every_pick.rs`.
