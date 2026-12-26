@@ -2,7 +2,9 @@
 id: a-flatten-gives-two-readers-of-a-copy-of-a-pick-one-name-key
 kind: issue
 title: flatten of a copy whose source is an unnamed pick re-keys the names of two lists that read the copy by the one variable written last
-status: open
+status: closed
+closed: 2026-12-26
+pr: 11500
 opened: 2026-12-26
 priority: P2
 cost: E
@@ -20,3 +22,12 @@ every name of either `⊔` by it. If so, the first `⊔`'s selection names nothi
 
 **Wanted:** a test of that scene. If it fails, a name's key is looked up by the
 `⊔` that the name is of, as well as by the read.
+
+## Closed
+
+It was so: the first `⊔`'s selection named nothing, and a nested pick by a step
+through such a read named another piece. What a definition is written as now and
+what a node reads now are two maps, and a name's key and a path's step ask the
+second, of the `⊔` that spells them (`MovedReads::member`). The scene is
+`unions_over_a_copy_of_a_pick_keep_their_names` in
+`crates/editor-core/tests/a_refactor_carries_every_pick.rs`.

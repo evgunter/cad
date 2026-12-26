@@ -61,7 +61,7 @@ test_utils::f6_variants! {
 test_utils::f6_variants! {
     const INLINE: InlineError = [
         UnknownNode, NotAnInstance, UnplaceablePart, Unresolved,
-        EpsilonSeam, PartCarriesMetadata, VarNameConflict, UnreadPose, UnreadOfCopy,
+        EpsilonSeam, PartCarriesMetadata, VarNameConflict, UnreadInPart, UnreadUncarried,
         UnresolvedVarCrossesCut, SelectionSpansMembers, InstanceBodyNameReferenced,
         NameOnDroppedStep,
         NameOnDroppedSection, NameOnDroppedStrut, LoftOnDroppedStep, StrandedPartName,
@@ -252,13 +252,13 @@ fn inline_refusals() -> Vec<InlineError> {
             key: "author".to_owned(),
         },
         InlineError::VarNameConflict { name: param() },
-        InlineError::UnreadPose {
+        InlineError::UnreadInPart {
             var: editor_core::SpokenVar::new(
                 editor_core::VarId::new(0, test_utils::refusal::tagged(9)),
                 Some(param()),
             ),
         },
-        InlineError::UnreadOfCopy {
+        InlineError::UnreadUncarried {
             var: editor_core::SpokenVar::new(
                 editor_core::VarId::new(0, test_utils::refusal::tagged(9)),
                 Some(param()),

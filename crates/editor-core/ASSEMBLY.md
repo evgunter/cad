@@ -264,10 +264,23 @@ rewrites the instance as one placement of the spliced product under its
 own constraints. No motion is composed, so every variable keeps driving
 its copy and nothing refuses for its numbers.
 
+- What the host reads of the instance's copy, it reads of the new
+  placement's: the same piece, by the same names, whether a node, the
+  product, a definition or nothing but its own name reads it. A named
+  source, pick, selection or pose keeps its name and gets a new id, as one
+  of the part does.
+- One that cannot be written so refuses, and the document is unchanged: a
+  named direction, pivot or flag that no node reads, and a selection that
+  lies in two members of a family.
+
 *Flatten* (`refactor::flatten`) is an edit of its own. It takes a
 placement written as the identity, whose source is in a new space that
 nothing else copies out of, moves the space's contents into the target,
-and deletes both. Anything else refuses.
+and deletes both. Anything else refuses. What read the copy reads what it
+copied, by inline's rule. It refuses too where what was copied cannot hold
+what the copy does: its name where both have one, its appearance where
+that is a pick or one member of a family, and the product's read where it
+is such a member.
 
 *Acceptance.* Split-then-evaluate equals the unsplit evaluation at
 structural and name-resolution identity, up to the order of copies.

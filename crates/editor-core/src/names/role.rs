@@ -2334,12 +2334,14 @@ pub(crate) trait SegRewrite {
 
     /// The read of a [`RoleSeg::From`] — a bare variable id, which is
     /// not a name and which a rewrite of the document's id space has to
-    /// move too.
+    /// move too. `at` is the node that spelled the name holding the
+    /// segment, whose read it is.
     ///
     /// # Errors
     ///
     /// The rewriter's own.
-    fn read(&mut self, r: VarId) -> Result<VarId, Self::Error> {
+    fn read(&mut self, at: RecipeNodeId, r: VarId) -> Result<VarId, Self::Error> {
+        let _ = at;
         Ok(r)
     }
 
@@ -2477,7 +2479,7 @@ impl<'s, W: SegRewrite> Deep<'_, 's, W> {
     }
 
     fn read(&mut self, r: VarId) -> Result<VarId, Stopped<'s, W::Error>> {
-        self.w.read(r).map_err(Stopped::Refused)
+        self.w.read(self.at, r).map_err(Stopped::Refused)
     }
 }
 
@@ -2914,7 +2916,7 @@ impl SegRewrite for Locators<'_> {
         })
     }
 
-    fn read(&mut self, r: VarId) -> Result<VarId, Self::Error> {
+    fn read(&mut self, _: RecipeNodeId, r: VarId) -> Result<VarId, Self::Error> {
         self.spelled.reads.insert(r);
         Ok(r)
     }

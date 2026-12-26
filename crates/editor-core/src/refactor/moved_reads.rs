@@ -104,14 +104,21 @@ impl Stand {
 pub(super) type PartStep<'a> = &'a dyn Fn(RecipeNodeId, &[VarId], VarId) -> Option<VarId>;
 
 /// The selection `var` written over what its body is read as now, for the
-/// reader it is written at.
+/// node it is written at, or for its own name alone.
 pub(super) type Reselect<'a, E> =
-    &'a dyn Fn(&MovedReads<'_>, VarId, RecipeNodeId) -> Result<Operand, E>;
+    &'a dyn Fn(&MovedReads<'_>, VarId, Option<RecipeNodeId>) -> Result<Operand, E>;
 
 /// A node, and its seats that read what moves.
 type Reader = (RecipeNodeId, Vec<(OperandSlot, VarId)>);
 
 /// **The reads a refactor moves**, and what each is now.
+///
+/// What a definition is now and what a node reads now are two things. A
+/// reader of the copy of a list can read the list, or one member of it, and
+/// two readers of the copy of an unnamed pick each have a pick of their
+/// own. So a step of a path and the key of a name, which say what one list
+/// reads, are asked of that list ([`Self::member`]), and never of what the
+/// variable is written as elsewhere.
 pub(super) struct MovedReads<'a> {
     doc: &'a ProfileDoc,
     /// The copy that goes, and the node defining it.
@@ -119,17 +126,20 @@ pub(super) struct MovedReads<'a> {
     gone: RecipeNodeId,
     /// What a read of the copy reads now, in this document's ids where it
     /// was there before.
-    onto: VarId,
+    onto: BodyRead<VarId>,
     /// Whether what takes the copy's place is no copy, so a pick of the
     /// copy is a read of the member its path starts at.
     member_wise: bool,
     part_step: PartStep<'a>,
     /// Every variable whose read reaches the copy.
     moved: BTreeSet<VarId>,
-    /// What each variable written again is now.
+    /// What each definition written again is now. The copy is no
+    /// definition, and is here only under a name of its own
+    /// ([`Self::name_the_copy`]).
     now: ReadMap,
-    /// Each source written again that reads a named source, with that
-    /// source ([`Self::name_again`]).
+    /// What each node reads now where it read a variable that moves.
+    seated: BTreeMap<(RecipeNodeId, VarId), VarId>,
+    /// The sources to define over a named source ([`link`]).
     over: Vec<(VarId, VarId)>,
 }
 
@@ -139,7 +149,7 @@ impl<'a> MovedReads<'a> {
     pub(super) fn new(
         doc: &'a ProfileDoc,
         (gone, copy): (RecipeNodeId, VarId),
-        onto: VarId,
+        onto: BodyRead<VarId>,
         member_wise: bool,
         part_step: PartStep<'a>,
     ) -> Self {
@@ -151,7 +161,8 @@ impl<'a> MovedReads<'a> {
             member_wise,
             part_step,
             moved: BTreeSet::from([copy]),
-            now: ReadMap::from([(copy, onto)]),
+            now: ReadMap::new(),
+            seated: BTreeMap::new(),
             over: Vec::new(),
         };
         // A step is a member some list reads, whatever order the variables
@@ -202,9 +213,12 @@ impl<'a> MovedReads<'a> {
         self.moved.contains(&var)
     }
 
-    /// What each variable written again is now, the copy among them.
-    pub(super) fn now(&self) -> &ReadMap {
-        &self.now
+    /// **What the node `at` reads now where it read `var`**: `var` itself
+    /// where nothing of it moved.
+    pub(super) fn member(&self, at: RecipeNodeId, var: VarId) -> VarId {
+        (self.seated.get(&(at, var)).or_else(|| self.now.get(&var)))
+            .copied()
+            .unwrap_or(var)
     }
 
     /// Whether `var` reads a copy, which a pick may be of.
@@ -261,11 +275,15 @@ impl<'a> MovedReads<'a> {
     /// spelled out. A named one that moves is written already
     /// ([`Self::carry`]).
     pub(super) fn body(&self, var: VarId) -> Operand {
-        if var == self.copy {
-            return self.body(self.onto);
-        }
         if let Some(&now) = self.now.get(&var) {
             return Operand::Var(now);
+        }
+        if var == self.copy {
+            let read = self.body(self.onto.read);
+            return match self.onto.is_indexed() {
+                true => Operand::source(self.doc.written_body(&self.onto, read)),
+                false => read,
+            };
         }
         if self.doc.var_name(var).is_some() && !self.moves(var) {
             return Operand::Var(var);
@@ -281,13 +299,15 @@ impl<'a> MovedReads<'a> {
         let Some(pick) = self.doc.pick(var) else {
             return Operand::Var(var);
         };
-        let of = Stand::of(self.doc, pick.placement).path(self.doc, &pick.of, |at, step| {
-            let moved = match at {
-                Stand::Own(_) => self.now.get(&step).copied(),
-                Stand::Within { instance, inner } => (self.part_step)(*instance, inner, step),
-            };
-            moved.unwrap_or(step)
-        });
+        let of =
+            Stand::of(self.doc, pick.placement).path(self.doc, &pick.of, |at, step| match at {
+                Stand::Own(list) => {
+                    (self.doc.operation_of(*list)).map_or(step, |list| self.member(list, step))
+                }
+                Stand::Within { instance, inner } => {
+                    (self.part_step)(*instance, inner, step).unwrap_or(step)
+                }
+            });
         match self.member_landed(pick.placement, &pick.of) {
             None => Operand::pick(self.body(pick.placement), of),
             Some(at) => match (pick.of.get(at), of.get(at + 1..)) {
@@ -304,12 +324,12 @@ impl<'a> MovedReads<'a> {
     fn read<E>(
         &self,
         var: VarId,
-        reader: RecipeNodeId,
+        reader: Option<RecipeNodeId>,
         reselect: Reselect<'_, E>,
     ) -> Result<Operand, E> {
         let doc = self.doc;
         let mut leaf = |leaf: VarId| -> Result<Option<Operand>, E> {
-            if let Some(&now) = self.now.get(&leaf).filter(|_| leaf != self.copy) {
+            if let Some(&now) = self.now.get(&leaf) {
                 return Ok(Some(Operand::Var(now)));
             }
             if !self.moves(leaf) && doc.var_name(leaf).is_some() {
@@ -370,8 +390,9 @@ impl<'a> MovedReads<'a> {
     }
 
     /// What `new`, just written for `old`, was minted with stands for what
-    /// `old` was: a pose's reads and each body read under them.
-    pub(super) fn pair<E>(
+    /// `old` was: a pose, and each pose and selection under it. The body
+    /// under a selection is the reader's own, and stands for nothing.
+    fn pair<E>(
         &mut self,
         current: &mut Recording<'_, ProfileProgram>,
         old: VarId,
@@ -380,24 +401,15 @@ impl<'a> MovedReads<'a> {
     ) -> Result<(), E> {
         let mut pairs = vec![(old, new)];
         while let Some((old, new)) = pairs.pop() {
-            if old == new || (old != self.copy && self.now.contains_key(&old)) {
+            if old == new || old == self.copy || self.now.contains_key(&old) {
                 continue;
             }
-            let held = current.doc();
-            if let (Some(was), Some(is)) = (pose_def(self.doc, old), pose_def(held, new)) {
+            if let Some((was, is)) = pose_def(self.doc, old).zip(pose_def(current.doc(), new)) {
                 let is = is.reads();
                 pairs.extend(was.reads().into_iter().filter_map(|(at, &r, _, _)| {
                     let &(_, &t, _, _) = is.iter().find(|&&(there, ..)| there == at)?;
                     Some((r, t))
                 }));
-            } else if let (Some(was), Some(is)) = (self.doc.selection(old), held.selection(new)) {
-                pairs.push((was.body.read, is.body.read));
-            } else if let (Some(was), Some(is)) = (self.doc.source(old), held.source(new)) {
-                pairs.push((was.read, is.read));
-            } else if let (Some(was), Some(is)) = (self.doc.pick(old), held.pick(new))
-                && was.of.len() == is.of.len()
-            {
-                pairs.push((was.placement, is.placement));
             }
             self.stands_for(old, new, &mut |edit| {
                 current.apply(edit).map(|_| ()).map_err(refused)
@@ -406,44 +418,52 @@ impl<'a> MovedReads<'a> {
         Ok(())
     }
 
-    /// **The named source or pick `var` written again**, whatever reads it:
-    /// a definition is minted where a seat reads it, so a placement made
-    /// for it and deleted again reads it first. One that is no pick any
-    /// more is a source of the body it reads.
+    /// **The named source or pick `var` written again**, whatever reads it.
+    /// One that is no pick any more is a source of the body it reads.
     fn name_again<E>(
         &mut self,
         current: &mut Recording<'_, ProfileProgram>,
         var: VarId,
         refused: &dyn Fn(EditError) -> E,
     ) -> Result<(), E> {
-        let mut definition = self.definition(var);
-        let picks = matches!(definition, Operand::Pick { .. });
-        // A seat reading a plain read of a source reads that source, so
-        // this one is made over what that source reads, and is defined
-        // over the source once the document is whole.
-        let mut over = None;
-        if let Operand::Source(body) = &definition
-            && !body.is_indexed()
-            && let Operand::Var(read) = body.read
-            && current.doc().source(read).is_some()
-        {
-            over = Some(read);
-            definition = written_again(current.doc(), read);
-        }
         // A placement copies one body, so one of a family reads a member.
         let family = if self.reads_whole(var) {
-            current.doc().member_rank(self.onto)
+            (current.doc().member_rank(self.onto.read)).filter(|_| !self.onto.is_indexed())
         } else {
             self.doc.member_rank(var)
         };
-        let (scratch, mut now) = source_seat(current, definition, family.unwrap_or(0), refused)?;
-        if picks && let Some(source) = current.doc().source(now) {
-            now = source.read;
-        }
-        self.over.extend(over.map(|read| (now, read)));
-        let mut step = |edit| current.apply(edit).map(|_| ()).map_err(refused);
-        self.stands_for(var, now, &mut step)?;
-        step(DocEdit::DeleteNode { id: scratch })
+        let read = self.definition(var);
+        let mut named = |current: &mut Recording<'_, ProfileProgram>, made| {
+            self.stands_for(var, made, &mut |edit| {
+                current.apply(edit).map(|_| ()).map_err(refused)
+            })
+        };
+        let link = body_by_seat(current, read, family.unwrap_or(0), refused, &mut named)?;
+        self.over.extend(link);
+        Ok(())
+    }
+
+    /// **The copy's name `name` given to a definition of what takes its
+    /// place**, which every reader of the copy then reads: what the name
+    /// goes to where that is no operation's output.
+    pub(super) fn name_the_copy<E>(
+        &mut self,
+        current: &mut Recording<'_, ProfileProgram>,
+        name: &crate::VarName,
+        refused: &dyn Fn(EditError) -> E,
+    ) -> Result<(), E> {
+        let (copy, read) = (self.copy, self.body(self.copy));
+        let mut named = |current: &mut Recording<'_, ProfileProgram>, made: VarId| {
+            for (var, name) in [(copy, None), (made, Some(name.clone()))] {
+                let var = var.into();
+                (current.apply(DocEdit::RenameVar { var, name })).map_err(refused)?;
+            }
+            self.now.insert(copy, made);
+            Ok(())
+        };
+        let link = body_by_seat(current, read, 0, refused, &mut named)?;
+        self.over.extend(link);
+        Ok(())
     }
 
     /// Whether `var` reads the copy whole, through sources.
@@ -453,18 +473,21 @@ impl<'a> MovedReads<'a> {
 
     /// **Every reader of what moves, written again**: each node's seats,
     /// a node after those it reads, so that what a pick reaches through is
-    /// written before the pick; the product slot; and each named source or
-    /// pick no seat reads. A named definition is written once and keeps its
+    /// written before the pick; the product slot; and each named definition
+    /// no seat reads. A named definition is written once and keeps its
     /// name on the new variable.
     ///
     /// # Errors
     ///
-    /// What `reselect` refuses, or an edit through `refused`.
+    /// What `reselect` refuses, an edit through `refused`, or a named
+    /// selection or pose that no node reads and no seat made for it takes,
+    /// through `uncarried`.
     pub(super) fn carry<E>(
         &mut self,
         current: &mut Recording<'_, ProfileProgram>,
         reselect: Reselect<'_, E>,
         refused: &dyn Fn(EditError) -> E,
+        uncarried: &dyn Fn(VarId) -> E,
     ) -> Result<(), E> {
         let doc = self.doc;
         let mut readers: BTreeMap<(usize, usize), Reader> = BTreeMap::new();
@@ -486,10 +509,11 @@ impl<'a> MovedReads<'a> {
         for (node, seats) in readers.into_values() {
             for (slot, var) in seats {
                 self.name_under(current, var, refused)?;
-                let read = self.read(var, node, reselect)?;
+                let read = self.read(var, Some(node), reselect)?;
                 let write = seat_write(current.doc(), node, slot, crate::SlotValue::Read(read));
                 current.apply(write).map_err(refused)?;
                 let now = read_at(current.doc(), node, slot);
+                self.seated.insert((node, var), now);
                 self.pair(current, var, now, refused)?;
             }
         }
@@ -501,62 +525,28 @@ impl<'a> MovedReads<'a> {
                 })
                 .map_err(refused)?;
         }
-        for var in doc.definition_order() {
-            if doc.var_name(var).is_some() {
-                self.name_under(current, var, refused)?;
+        // A pose is written before the named poses and selections it reads,
+        // which are written with it.
+        for var in doc.definition_order().into_iter().rev() {
+            if doc.var_name(var).is_none() || !self.moves(var) || self.now.contains_key(&var) {
+                continue;
             }
-        }
-        for (var, read) in core::mem::take(&mut self.over) {
-            let def = VarDecl::Source(BodyRead::plain(Operand::Var(read)));
-            current
-                .apply(DocEdit::DefineVar {
-                    var: var.into(),
-                    def,
-                    fresh: Vec::new(),
-                })
-                .map_err(refused)?;
-        }
-        Ok(())
-    }
-
-    /// The named selections and poses that move under `var`, itself one of
-    /// them where it is.
-    pub(super) fn named_selections(&self, var: VarId) -> BTreeSet<VarId> {
-        let doc = self.doc;
-        let mut out: BTreeSet<VarId> = (doc.definition_reads(var).into_iter())
-            .filter(|&read| self.moves(read))
-            .flat_map(|read| self.named_selections(read))
-            .collect();
-        let selects = doc.selection(var).is_some() || pose_def(doc, var).is_some();
-        if selects && self.moves(var) && doc.var_name(var).is_some() {
-            out.insert(var);
-        }
-        out
-    }
-
-    /// **The named selections and poses that move and no seat reads**, the
-    /// node that goes aside: only a seat mints one, so none can be written
-    /// again.
-    pub(super) fn unread(&self) -> BTreeSet<VarId> {
-        let doc = self.doc;
-        let mut read: BTreeSet<VarId> = BTreeSet::new();
-        let mut frontier: Vec<VarId> = doc
-            .ids()
-            .into_iter()
-            .filter(|&id| id != self.gone)
-            .filter_map(|id| doc.node(id))
-            .flat_map(Node::operand_rows)
-            .map(|(_, var)| var)
-            .collect();
-        while let Some(var) = frontier.pop() {
-            if read.insert(var) {
-                frontier.extend(doc.definition_reads(var));
+            self.name_under(current, var, refused)?;
+            if doc.selection(var).is_none() && pose_def(doc, var).is_none() {
+                continue;
             }
+            let read = self.read(var, None, reselect)?;
+            let gone = || uncarried(var);
+            observed_by_seat(
+                current,
+                (doc, var),
+                read,
+                refused,
+                &gone,
+                &mut |current, made| self.pair(current, var, made, refused),
+            )?;
         }
-        (self.moved.iter())
-            .flat_map(|&var| self.named_selections(var))
-            .filter(|var| !read.contains(var))
-            .collect()
+        link(current, core::mem::take(&mut self.over), refused)
     }
 
     /// Writes again each named body that moves under `var`.
@@ -591,31 +581,123 @@ pub(super) fn written_again(doc: &ProfileDoc, var: VarId) -> Operand {
     }
 }
 
-/// **A placement made to read `read`**, and the source it reads it by, of
-/// one member where `read` is a family of `indices`: only a seat mints a
-/// source or a pick, and the caller deletes the placement once the
-/// variable it made has a name.
-pub(super) fn source_seat<E>(
+/// What a definition a seat made does once it is written: it is given its
+/// name, which holds it when the seat goes.
+type Named<'a, E> = &'a mut dyn FnMut(&mut Recording<'_, ProfileProgram>, VarId) -> Result<(), E>;
+
+/// **The source or pick `read` written by a placement made for it**, which
+/// is deleted again once `named`: of one member where `read` is a family of
+/// `indices`. A read of another body becomes a source of it.
+///
+/// A seat that reads a plain read of a source reads that source, which has
+/// a name of its own. So a definition that is one is written over what that
+/// source reads, and answered with it, to be defined over it by [`link`].
+pub(super) fn body_by_seat<E>(
     current: &mut Recording<'_, ProfileProgram>,
     read: Operand,
     indices: usize,
     refused: &dyn Fn(EditError) -> E,
-) -> Result<(RecipeNodeId, VarId), E> {
-    let source = match read {
-        source @ Operand::Source(_) => source,
-        read => Operand::source(BodyRead::plain(read)),
+    named: Named<'_, E>,
+) -> Result<Option<(VarId, VarId)>, E> {
+    let picks = matches!(read, Operand::Pick { .. });
+    let mut body = match read {
+        Operand::Source(body) => *body,
+        read => BodyRead::plain(read),
     };
-    let world = current
-        .doc()
-        .output(RecipeNodeId::WORLD, 0)
-        .unwrap_or_else(|| unreachable!("every document has its world"));
+    let mut over = None;
+    if !picks
+        && !body.is_indexed()
+        && let Operand::Var(source) = body.read
+        && current.doc().source(source).is_some()
+    {
+        let through = current.doc().through_sources(source);
+        // A source of one member stays a read of that member: redefined, it
+        // would leave the member's index to no one
+        // (`work/edits/a-source-of-a-member-redefined-strands-its-index.md`).
+        over = (!through.is_indexed()).then_some(source);
+        let read = written_again(current.doc(), through.read);
+        body = current.doc().written_body(&through, read);
+    }
     let seat = current
         .insert(Node::place(
-            BodyRead::indexed(source, vec![Formula::count(0); indices]),
-            Operand::Var(world),
+            BodyRead::indexed(Operand::source(body), vec![Formula::count(0); indices]),
+            Operand::Var(VarId::WORLD),
             crate::mate::pin::Placed::identity().bundle(),
         ))
         .map_err(refused)?;
-    let made = read_at(current.doc(), seat, OperandSlot::Source);
-    Ok((seat, made))
+    let source = read_at(current.doc(), seat, OperandSlot::Source);
+    let made = match current.doc().source(source).filter(|_| picks) {
+        Some(body) => body.read,
+        None => source,
+    };
+    named(current, made)?;
+    (current.apply(DocEdit::DeleteNode { id: seat })).map_err(refused)?;
+    Ok(over.map(|over| (made, over)))
+}
+
+/// **Each source of `links` defined over the named source it reads**
+/// ([`body_by_seat`]), once the document is whole: the door asks it of the
+/// whole document.
+pub(super) fn link<E>(
+    current: &mut Recording<'_, ProfileProgram>,
+    links: Vec<(VarId, VarId)>,
+    refused: &dyn Fn(EditError) -> E,
+) -> Result<(), E> {
+    for (var, read) in links {
+        let define = DocEdit::DefineVar {
+            var: var.into(),
+            def: VarDecl::Source(BodyRead::plain(Operand::Var(read))),
+            fresh: Vec::new(),
+        };
+        current.apply(define).map_err(refused)?;
+    }
+    Ok(())
+}
+
+/// **The selection or pose `read`, what `var` of `source` is now, written by
+/// a node made for it**, which is deleted again once `named`. `uncarried`
+/// answers where no such node takes it.
+pub(super) fn observed_by_seat<E>(
+    current: &mut Recording<'_, ProfileProgram>,
+    (source, var): (&ProfileDoc, VarId),
+    read: Operand,
+    refused: &dyn Fn(EditError) -> E,
+    uncarried: &dyn Fn() -> E,
+    named: Named<'_, E>,
+) -> Result<(), E> {
+    use crate::VarKind as K;
+    let kind = source.var(var).map(crate::Var::kind);
+    let length = || Formula::literal(1.0, crate::Dimension::Length).map_err(|_| uncarried());
+    let (node, slot) = match kind {
+        // One kind of selection each: the seat says which is written.
+        Some(K::Edges) => (
+            Node::Fillet {
+                radius: length()?,
+                selection: read,
+            },
+            OperandSlot::Selection,
+        ),
+        Some(K::Faces) => (
+            Node::Shell {
+                thickness: length()?,
+                open: read,
+            },
+            OperandSlot::Open,
+        ),
+        Some(kind) if crate::MeasureVerb::Distance.admits(kind) => (
+            Node::Measure {
+                primitive: crate::measure::MeasurePrimitive::Distance {
+                    a: read.clone(),
+                    b: read,
+                },
+            },
+            OperandSlot::Measured(crate::MeasureVerb::Distance, 0),
+        ),
+        _ => return Err(uncarried()),
+    };
+    let seat = current.insert(node).map_err(|_| uncarried())?;
+    let made = read_at(current.doc(), seat, slot);
+    named(current, made)?;
+    (current.apply(DocEdit::DeleteNode { id: seat })).map_err(refused)?;
+    Ok(())
 }
