@@ -118,7 +118,7 @@ pub fn torus_cover_by_count(senses: &[bool], bounded: bool) -> Option<SeamCover>
 ///   shared with it. Fewer than two that read say nothing. A face that does
 ///   claim all but a sliver, beside two others, is therefore an overlap
 ///   this does not see: by its area it is a sound body's sliver
-///   (`work/scalar/check-6-passes-an-analytic-curved-face-whose-side-it-does-not-read.md`).
+///   (`work/scalar/a-torus-face-too-thin-to-have-a-side-has-its-bit-held-by-its-edges-alone.md`).
 /// - A gap leaves the region's own side open, so the cover is
 ///   [`SeamCover::Unresolved`], and a sound body whose faces leave such a
 ///   gap is refused for it.

@@ -69,3 +69,20 @@ seam are then one patch, and no pair asks for the distance between them.
 The three tests pass with the question asked, in `u` and in `v`; a wall that
 truly crosses itself beside its seam is still not read `Embedded`; and no
 body whose splines do not close is read differently.
+
+## Read 2026-12-26 (nothing run)
+
+Do the cause and the list of what reads the stored chart still hold on main?
+
+- The cause does. `window_of` (`crates/topo/src/clearance.rs`), `Surface::Nurbs`
+  arm, takes `knot_domain` in both its branches: `Region::Whole` where the
+  face's isos run once round the domain (`iso_bounded_domain`), else
+  `superset(domain.0, domain.1)`. Neither branch reads where the face's loops
+  lift.
+- Of the `eval_at` calls outside tests in `crates/topo/src/cell_region.rs`, two
+  can meet a spline face: `cell_region_lifted` (the cell's centre) and
+  `station_region`. The third, in `witness`, cannot: `witness` returns through
+  `side_of_station` first for every surface with a `spline_chart`.
+- `geom_brep::eval_in_cover` (`chart_cover.rs`) takes a `T: Decide` surface, a
+  chart point and a band. `station_region` has all three; `cell_region_lifted`
+  has the lifted `Surface<Interval>` and the band.

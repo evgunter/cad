@@ -1590,3 +1590,76 @@ torus less its patch, and only a check of the whole face sees where it runs
 
   Whether each crosses itself was not checked: the groove's may be a sound body,
   as on part of a turn.
+
+## 2026-12-26 (from CENSUSREAD): a hole's end through a round wall
+
+A blind hole whose end stands out through a curved wall of its own solid
+passes `finish` and, for 93 of 101 bodies tried, tier 3′ as well: the census
+reads no edge against a curved face of its own solid. `clearance::embedded` on
+main (`0eb957ea38a`) answers `Crosses` on each through a cylinder, cone, sphere
+or torus, and `Embedded` on their sound twins, at ε 1e-6, 1e-9 and 1.37e-12.
+The bodies are `crates/sweep/examples/pierced_wall_probe.rs`'s, and the table
+is in
+`work/censusread/tier-3-prime-passes-a-blind-holes-end-that-stands-through-a-blends-cylinder-wall.md`
+(P0). They would do as pins. `embedgate/gate` was not asked.
+
+## A pin from PARTING (2026-12-26): an imported solid resting on itself
+
+`import_step` finishes a solid one of whose edges lies in another of its
+own faces, with no record, where the edge's ends lie on that face's own
+loops: a prism across a notch, its lower edge along the notch's floor. The
+body is `step-import`'s
+`an_imported_solid_resting_on_itself_is_parted_as_the_one_that_was_built`.
+The gate that this row builds should refuse it as the unrecorded touch
+that it is. That test then changes, and PARTING's
+`an-edge-lying-in-its-own-operands-face-reaches-the-parting-unrecorded`
+and `the-parting-reads-no-edge-lying-in-a-face-no-record-names` can move.
+
+## 2026-12-26 — a cut by an assembly whose pieces touch builds a solid that touches itself, with nothing on record (IMPORTGATE)
+
+Measured on main `dff6e10e1` through the Python API, the same at ε 1e-9,
+1e-6 and 1.37e-12. Two rods of radius 0.5 stand side by side, on the axes
+`x = 0` and `x = 1`, `z` in `[-1.5, 1.5]`, and touch along the line
+`x = 0.5`. A block `[0.2, 2] × [-2, 2] × [-2, 2]` is cut by both.
+
+| the cut | answer |
+|---|---|
+| `block − (rod ⊔ rod)` (`Doc.assemble`) | builds, tier 3 passes, **tier 3′ refuses with 5 findings**, the first a vertex on an edge at `(0.5, 0, -1.5)` |
+| `block − [rod, rod]` | refuses: "the parting is not built" |
+| `block − (rod ∪ rod)` | refuses the same (`edge_in_face`) |
+
+The shape is the right one: its volume is 25.84930, which is the closed form.
+What is wrong is that one solid touches itself along the line, no record says
+so, and the body is handed on as finished. The same happens to
+`[-3, 4] × [-3, 3] × [-3, 3]` less the assembly of the first rod and a block
+`[0.5, 1.5] × [-1, 1] × [-1.5, 1.5]` that it rests on (5 findings).
+
+**Who is told.** Neither the evaluation nor the STEP export says anything, and
+our own import then refuses the file (`tier_invalid`). `run_checks` does
+report the 5 on the cut when it is the document's product, beside the
+assembly's own 18, but as "the check could not look", and `enforce_checks`
+passes at its defaults.
+
+**How it gets through.** The `⊔` finds the touch and records nothing of it,
+since it cannot clear two curved faces in reach of each other
+(`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`);
+the `∪` of the same two rods reports 8 coincidences there. The cut then reads the pair as
+touching and no more (`tool_parts`, `crates/topo/src/boolean/nary.rs`), and
+lets the two stand without asking for a record. The gate confirms records and
+searches for nothing.
+
+**What it breaks.** `[topology.tiers]`: a finished body's boundary is embedded
+off its ties. The topo README discloses the gap in general (*Not yet*, under
+"A finished body"). It is not marked at `[topo.cut-material]`, whose "a touch
+that is on no record of the tool refuses" is not so here.
+
+**How far it reaches.** Only where the touch line's ends lie clear of the
+target's faces did a cut build. Where the line runs through a face of the
+target (two such holes through a plate) every cut tried refused. Two blocks
+that touch along an edge are recorded by the `⊔`, and their cuts and unions
+pass tier 3′ or refuse. No union through the touch built an unsound body: it
+refused, or the block swallowed the touch and the result passed.
+
+**Pin for this row:** `block − (rod ⊔ rod)` refuses at the gate, or carries a
+record of the line and passes tier 3′. Whether branch `embedgate/gate` already
+refuses it was not run.

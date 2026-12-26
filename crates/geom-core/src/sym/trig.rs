@@ -238,9 +238,6 @@ fn read_argument(arg: &Form, sess: &Session) -> Option<Multiple> {
         return None;
     }
     let den = arg.den.as_constant()?;
-    if den.is_zero() {
-        return None;
-    }
     let [(mono, coeff)] = arg.num.terms() else {
         return None;
     };
@@ -323,9 +320,6 @@ fn fold_at_half_pi(op: SymOp, arg: &Form) -> Option<Form> {
         return None;
     }
     let den = arg.den.as_constant()?;
-    if den.is_zero() {
-        return None;
-    }
     let [(mono, coeff)] = arg.num.terms() else {
         return None;
     };
