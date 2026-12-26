@@ -2458,8 +2458,13 @@ fn one_line<T: Decide>(
 /// ([`beside`]).
 enum Beside {
     /// Within the zero of each other over the whole of a definitely
-    /// positive overlap, by the reading held.
-    Run(MarginDiag),
+    /// positive overlap.
+    Run {
+        /// The worse of the readings at its two ends.
+        margin: MarginDiag,
+        /// Whether it was read along the second line.
+        along_second: bool,
+    },
     /// Within the zero at one end of that overlap and past the band at
     /// the other: they part inside it.
     Crossing,
@@ -2476,19 +2481,15 @@ enum Beside {
 /// **Two lines read where they lie beside each other** (module docs, "Two
 /// lines"), `end_to_end` the screens' reading of the gaps
 /// ([`Screen::Open`]).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: how two lines stand over their overlap; an offset in the gap is held until the tilt settles it, and elsewhere the answer, the tilt's among them, rests on no escalation of these"
-)]
 fn beside<T: Decide>(rate: T, laid: &Laid<T>, end_to_end: bool, band: Band) -> Beside {
     // Read along the first line, and along the second where they do not run by
     // the first: two lines run where they do along either.
-    let (first, record) = beside_along(rate, laid, band);
-    let (read, record) = if matches!(first, Some(Ok(Beside::Run(_)))) {
+    let (first, record) = beside_along(rate, laid, false, band);
+    let (read, record) = if matches!(first, Some(Ok(Beside::Run { .. }))) {
         (first, record)
     } else {
-        let (second, other) = beside_along(rate, &laid.turned(), band);
-        if first.is_none() || matches!(second, Some(Ok(Beside::Run(_)))) {
+        let (second, other) = beside_along(rate, &laid.turned(), true, band);
+        if first.is_none() || matches!(second, Some(Ok(Beside::Run { .. }))) {
             (second, other)
         } else {
             (first, record)
@@ -2514,15 +2515,17 @@ fn beside<T: Decide>(rate: T, laid: &Laid<T>, end_to_end: bool, band: Band) -> B
     }
 }
 
-/// [`beside`] along the first line alone, off the log, with its record: `None`
-/// where the overlap is not past the band along it.
+/// [`beside`] along the first line of `laid` alone, which is the pair's second
+/// where `along_second`, off the log, with its record: `None` where the overlap
+/// is not past the band along it.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the readings along one line, whose record its one caller, beside, keeps or drops whole"
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: how two lines stand over their overlap along one of them; its one caller keeps the record of the line that answers, holds an offset in the gap until the tilt settles it, and elsewhere the answer rests on no escalation of these"
 )]
 fn beside_along<T: Decide>(
     rate: T,
     laid: &Laid<T>,
+    along_second: bool,
     band: Band,
 ) -> (
     Option<Result<Beside, Indeterminate>>,
@@ -2558,7 +2561,10 @@ fn beside_along<T: Decide>(
             (Err(open), _) | (_, Err(open)) => return Some(Err(open)),
         };
         Some(Ok(match (lo.sign, hi.sign) {
-            (Sign::Zero, Sign::Zero) => Beside::Run(lo.margin.worst(hi.margin)),
+            (Sign::Zero, Sign::Zero) => Beside::Run {
+                margin: lo.margin.worst(hi.margin),
+                along_second,
+            },
             (Sign::Zero, _) | (_, Sign::Zero) => Beside::Crossing,
             _ if held_off(rate, ends, laid.noise, band) => Beside::Apart,
             _ => Beside::Open(None),
@@ -2660,12 +2666,11 @@ impl<T: Decide> Laid<T> {
         self.ends[0].0 + self.units[0].get() * self.at.mid()
     }
 
-    /// How far one span runs along the other's direction, the longer of the
-    /// two: no shorter than the overlap along either line, so where one of those
-    /// is past the band this says whether the two run one way.
+    /// How far the second span runs along the first's direction: no shorter
+    /// than the overlap along the first line, so where that is past the band this
+    /// says whether the two run one way.
     fn runs(&self) -> Margin<T> {
-        let [a, b] = self.ends.map(|(p, q)| (q - p).norm());
-        Margin::of(self.units[0].get().dot(self.units[1].get()) * a.max(b))
+        Margin::of(self.at.b.1 - self.at.b.0)
     }
 
     /// The overlap's length from below and from above. It is read along either
@@ -2926,9 +2931,17 @@ fn line_line<T: Decide>(
         Screen::Open { end_to_end } => end_to_end,
     };
     let held = match beside(s, &laid, end_to_end, band) {
-        Beside::Run(margin) => {
+        Beside::Run {
+            margin,
+            along_second,
+        } => {
+            let runs = if along_second {
+                laid.turned().runs()
+            } else {
+                laid.runs()
+            };
             return Ok(Pose::Run {
-                sense: signed(laid.runs(), band)?,
+                sense: signed(runs, band)?,
                 at: middle(),
                 margin,
             });
