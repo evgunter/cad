@@ -1815,7 +1815,7 @@ pub(crate) const fn check_degree(v_degree: usize, k: usize) -> Result<(), SkinEr
 ///
 /// [`ProfileRefusal::Empty`] for a profile of no regions,
 /// [`ProfileRefusal::SeveralRegions`] for one of more than one.
-pub(crate) fn sole_region<T: Real>(
+fn sole_region<T: Real>(
     profile: &ValidatedProfile<T>,
 ) -> Result<&profile::ValidatedRegion<T>, ProfileRefusal> {
     match profile.regions() {

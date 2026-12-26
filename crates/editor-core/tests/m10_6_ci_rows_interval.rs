@@ -913,6 +913,12 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// All four keys moved, and not the filter (`dropped=1` held on both), when a
 /// profile's record came to hold each pair of segments' answer
 /// (`profile::Gate::SegmentsMeet`) in place of the readings that settled it.
+///
+/// `min_clearance_neck`'s full key moved, and not the filter
+/// (`dropped=1` held, its certifying key and `plain_distance` unmoved),
+/// when a cap's name came to say its region (`Cap(end, region)`): its
+/// mint and its rows spell one. With the region left out of the mint's
+/// preimage, the key is the one held before.
 #[test]
 fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
     let doc = min_clearance_neck();

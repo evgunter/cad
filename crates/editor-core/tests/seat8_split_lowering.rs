@@ -152,6 +152,11 @@ fn a_split_document_read_by_port_round_trips_byte_identical() {
 /// - `part_select` and `kitchen_sink`: judged;
 /// - `cut_cylinder`: pinned, unjudged, on the rows
 ///   `seat7_sweep_lowering`'s list gives for it.
+///
+/// RE-PINNED when a cap's name came to say its region (`Cap(end,
+/// region)`): with the region left out of the names and of the mint's
+/// preimage, this gives the value it held before, at every ε row, so
+/// nothing else moved.
 #[test]
 fn the_split_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
@@ -163,15 +168,15 @@ fn the_split_documents_evaluate_to_their_committed_digests() {
         // count moved; only the section curves' statements and the plane
         // record they cite (on cut_cylinder the ellipse is stated the other
         // way round, its ends' bits unchanged).
-        ("cut_cylinder", 0xfc48_5fec_e19b_6611_u64),
+        ("cut_cylinder", 0xb66e_5ddc_f1a2_6609_u64),
         // Re-cut: PR 7471's along-edge chord keeps the edge's own description, so the cut box's rim lines name the surface record their edges carried in.
         // Re-pinned: a family is fed `fixture::digest`'s word `family`, where
         // its `Instances` value fed `instances` (every per-member node is
         // `Stand::Family`); fed `instances` instead, the old pin holds.
         // Re-cut at PR 10682, as cut_cylinder above.
-        ("part_select", 0xa843_3aea_ea96_de44),
+        ("part_select", 0x3e7c_63b0_4e62_d7ff),
         // Re-cut at PR 10682, as cut_cylinder above.
-        ("kitchen_sink", 0x5e9b_4e1d_7518_8b98),
+        ("kitchen_sink", 0x43c7_db69_9fb3_bd54),
     ] {
         assert!(SPLIT_DOCUMENTS.contains(&name));
         let doc = corpus::documents()
@@ -342,7 +347,7 @@ fn a_split_with_an_empty_side_evaluates_to_its_committed_digest() {
     let got = digest(&ev);
     println!("seat8 empty_side: {got:#018x}");
     assert_eq!(
-        got, 0xd5ba_2f8d_4f08_f473,
+        got, 0xbecc_8887_1c76_690d,
         "the empty-side evaluation moved — side token, body or name table"
     );
 }

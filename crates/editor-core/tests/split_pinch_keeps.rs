@@ -1673,7 +1673,7 @@ fn the_kite_moats_subtract_names_its_edges_where_its_result_stands() {
     // taken on a main without 10682.
     assert_eq!(
         fixture::digest::digest(&ev),
-        0x8b82_e7fb_1450_0e38,
+        0x5e50_1844_e338_0f3b,
         "the kite moat's evaluation, bodies and name tables"
     );
 }
