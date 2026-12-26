@@ -2,7 +2,8 @@
 //! the session box, check 12's scan and its trial merge take the covers
 //! that the finish makes for its body's boxes (`topo`'s `face_boxes`).
 //!
-//! - Over the certification corpus, at `f64` and at `Interval`, tier 3
+//! - Over the certification corpus and a ball's and a cone's cap, whose
+//!   covers decide something, at `f64` and at `Interval`, tier 3
 //!   finds with them what it finds of the body alone, and logs what it logs
 //!   alone but for the session box, whose rows are stated at [`moved_rows`].
 //! - The session box admits and refuses the same bodies either way, in the
@@ -70,13 +71,19 @@ fn by_text(log: &Recorded) -> String {
 fn tier_3<T>()
 where
     T: AtRestPolicy + topo::CertifiedPolicy + geom_core::CertifiedBounds,
+    T: geom_core::CertifiedEnclosure,
+    T::Finished: core::ops::Deref<Target = Body<T>>,
 {
     let (mut decided, mut spared) = (0, 0);
-    for (what, body) in cert_corpus::corpus::<T>() {
+    let (cone, _) = topo::test_support::cone_cap_in::<T>(0.5, 1.0, tol());
+    let mut bodies = cert_corpus::corpus::<T>();
+    bodies.push(("a ball's cap".into(), cap()));
+    bodies.push(("a cone's cap".into(), cone));
+    for (what, body) in bodies {
         let [alone, finishing] = tier_3_both_ways(&body, tol());
         assert_eq!(finishing.found, alone.found, "{what}");
         let covers = covers_log(&body, band());
-        decided += covers.verdicts.len();
+        decided += usize::from(!covers.verdicts.is_empty());
         let moved = moved_rows(&alone.log, covers);
         assert_eq!(by_text(&finishing.log), by_text(&moved), "{what}");
         assert!(finishing.covers <= alone.covers, "{what}");
