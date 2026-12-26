@@ -23,7 +23,9 @@ In `crates/sweep/tests/a_rod_crossing_a_cones_side_at_a_tangency.rs`:
 | `a_rod_crossing_a_cones_side_builds_in_every_order` | `K first, ∩` builds at the oracle's volume to `6.4e-8`, inside the oracle's own `1.7e-7`, and 178 of 313 points are not answered: `EdgeCarrierUnsupported { Uncrossable { carrier: Spline } }` |
 | `a_rod_turned_in_the_tangent_plane_builds_in_every_order` | the same, 167 of 297 points |
 
-The first three pins were measured at `1e-12`, before the least ε moved (PR 9580). Whether that move is what turned any of the five was not checked: no earlier main was run.
+**Main has since changed the first three rows** (PR 10718, `392f83c7d7`): the two moved rods stand down at the least ε, and the rod near the generator is pinned to `CutStraddle`. They were not run again here at that ε, so what is left to look at is the last two of the table and `bisector_nodes`' row.
+
+The first three pins, as they were at `e8d662c96e`, were measured at `1e-12`, before the least ε moved (PR 9580). Whether that move is what turned any of the five was not checked: no earlier main was run.
 
 In `crates/sweep/tests/bisector_nodes.rs`, `a_seam_near_a_node_answers_alike_in_either_operand_order`: at `θ = 0.2`, `A` off 0 zero and `B` off 1 zero, `∪` refuses `CurvedPierceUnsupported` one way and `Containment` the other. One zero is an edge of the band, where the two orders' `f64` readings of one distance can land on either side; that this is the cause here is not traced.
 
