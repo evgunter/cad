@@ -1590,3 +1590,27 @@ torus less its patch, and only a check of the whole face sees where it runs
 
   Whether each crosses itself was not checked: the groove's may be a sound body,
   as on part of a turn.
+
+## 2026-12-26 (from CENSUSREAD): a hole's end through a round wall
+
+A blind hole whose end stands out through a curved wall of its own solid
+passes `finish` and, for 93 of 101 bodies tried, tier 3′ as well: the census
+reads no edge against a curved face of its own solid. `clearance::embedded` on
+main (`0eb957ea38a`) answers `Crosses` on each through a cylinder, cone, sphere
+or torus, and `Embedded` on their sound twins, at ε 1e-6, 1e-9 and 1.37e-12.
+The bodies are `crates/sweep/examples/pierced_wall_probe.rs`'s, and the table
+is in
+`work/censusread/tier-3-prime-passes-a-blind-holes-end-that-stands-through-a-blends-cylinder-wall.md`
+(P0). They would do as pins. `embedgate/gate` was not asked.
+
+## A pin from PARTING (2026-12-26): an imported solid resting on itself
+
+`import_step` finishes a solid one of whose edges lies in another of its
+own faces, with no record, where the edge's ends lie on that face's own
+loops: a prism across a notch, its lower edge along the notch's floor. The
+body is `step-import`'s
+`an_imported_solid_resting_on_itself_is_parted_as_the_one_that_was_built`.
+The gate that this row builds should refuse it as the unrecorded touch
+that it is. That test then changes, and PARTING's
+`an-edge-lying-in-its-own-operands-face-reaches-the-parting-unrecorded`
+and `the-parting-reads-no-edge-lying-in-a-face-no-record-names` can move.

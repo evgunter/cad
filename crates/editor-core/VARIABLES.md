@@ -106,10 +106,12 @@ itself (`range`, an explicit seed) widens it whatever it carries.
 
 **VR9 — A variable belongs to its document.** Tokens are prefixed by
 their part (`ParamScope`). A file holds the variables, the names and the
-mint log, and loading checks what the edit doors keep: names unique
-(VR2), definitions acyclic and of their kinds (VR3), slots of their
-kinds, a source's included (VR4), and one reader for each unnamed
-variable but an output (VR2).
+mint log, and loading checks what no edit of another thing can break
+(DESIGN `[recipe.unresolved]`): names unique (VR2), definitions acyclic
+and of their kinds (VR3), slots of their kinds, a source's included
+(VR4), and one reader for each unnamed variable but an output (VR2).
+Whether a body is one or a family is no part of its kind here, since its
+definition can change that.
 
 In the façade and in Python, a slot takes a variable, a `Formula` or a
 written quantity, which mints an anonymous variable for that call; two

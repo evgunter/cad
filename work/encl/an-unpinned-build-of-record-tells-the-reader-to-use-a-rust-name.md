@@ -2,10 +2,13 @@
 id: an-unpinned-build-of-record-tells-the-reader-to-use-a-rust-name
 kind: issue
 title: An unpinned build of record tells the reader to use a Rust name
-status: open
+status: closed
 opened: 2026-12-22
 priority: P4
 cost: C
+branch: embedsmooth/quick-smallwords
+closed: 2026-12-26
+pr: 11447
 ---
 
 
@@ -21,3 +24,8 @@ be found that way.
 
 The fix says what to do in the reader's words, such as evaluating the
 document with its content pin recorded.
+
+## Closed
+
+The refusal now ends "evaluate the document again with its content pin
+recorded".

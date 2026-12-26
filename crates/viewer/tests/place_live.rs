@@ -641,7 +641,10 @@ fn every_way_out_of_a_held_draft_says_it() {
         ),
         (
             "a datum made",
-            Box::new(|tools| tools.datum_made(&datum, Some(made), doc)),
+            Box::new(|tools| {
+                let dropped = tools.answered(&datum, Some(made), true, doc);
+                assert!(dropped.is_empty(), "{dropped:?}");
+            }),
             "the editor was opened on another placement",
         ),
         (
