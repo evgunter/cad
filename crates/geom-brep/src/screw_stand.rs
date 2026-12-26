@@ -333,9 +333,9 @@ pub fn column_stretches<T: Decide>(
 /// The azimuth of the ray from the axis of `frame` that a straight edge
 /// stands on, all along it; `None` for any other edge.
 fn ray<T: Decide>(frame: &geom::Frame<T>, edge: &geom::Curve3<T>, span: (T, T)) -> Option<f64> {
-    let geom::Curve3::Line(_) = edge else {
+    if !matches!(edge, geom::Curve3::Line(_)) {
         return None;
-    };
+    }
     let round = |t: T| {
         let d = edge.eval(t) - frame.origin();
         let (x, y) = (d.dot(frame.u_ref()), d.dot(frame.v_ref()));

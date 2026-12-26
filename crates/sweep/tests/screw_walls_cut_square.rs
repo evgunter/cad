@@ -480,7 +480,7 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
         .filter(|s| s.screw().is_some())
         .collect();
     assert_eq!(walls.len(), 4);
-    let (mut met, mut along) = (0, 0);
+    let (mut met, mut along, mut ended, mut clear_of) = (0, 0, 0, 0);
     for wall in walls {
         let fit = wall.spline_chart().unwrap();
         let end = fit.knot_values_v().domain().1;
@@ -577,7 +577,9 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
                 Ok(ScrewStand::Along) => along += 1,
                 Ok(ScrewStand::Columns(columns)) => {
                     assert!(columns.iter().all(|c| c.end.is_some()), "{flush}");
+                    ended += columns.len();
                 }
+                Ok(ScrewStand::Clear) => clear_of += 1,
                 other => panic!("{flush}: {other:?}"),
             }
         }
@@ -586,6 +588,8 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
             assert!(matches!(stand(&open), Ok(ScrewStand::Crosses)), "{open:?}");
         }
     }
-    // Each flank once at each radius, and the crest and the root each once.
-    assert_eq!((met, along), (6, 2));
+    // Each flank once at each radius, and it ends at the crest's and at the
+    // root's; the crest and the root each run along their own, clear of the
+    // other's.
+    assert_eq!((met, along, ended, clear_of), (6, 2, 4, 2));
 }
