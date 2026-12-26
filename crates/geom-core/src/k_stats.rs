@@ -252,7 +252,7 @@ use core::mem::ManuallyDrop;
 use crate::decision::{Mint, Names, Predicate};
 use crate::predicate::{
     Against, Band, Decide, Decided, Indeterminate, Margin, MarginDiag, MarginTerms, MissTerms,
-    Sign, SizedPass, UpperBound,
+    OneSign, Sign, SizedPass, UpperBound,
 };
 use crate::real::Real;
 // Only `Probe`'s impls name this.
@@ -2298,6 +2298,42 @@ pub fn ask<A: Answer, V: Value, E>(
     Err(refusal)
 }
 
+/// **[`ask`] for a question that takes several readings and refuses on one
+/// of them**: a pair of edges, two loops. What `readings` leaves undecided is
+/// one escalation ([`Wanting`]), and it stands beside an answer as beside a
+/// refusal: a reading that the answer goes past is dropped where it is gone
+/// past, by the code that can say why ([`one_sided`], [`Wanting::reading`]).
+///
+/// A refusal is final only where all that was left undecided is, in what the
+/// caller is told as on the record: where a narrower box may decide another
+/// of the readings, `soften` says so on the refusal's own.
+///
+/// # Errors
+///
+/// `readings`' refusal.
+pub fn ask_of_several<A: Answer, V: Value, E>(
+    name: impl Names,
+    readings: impl FnOnce() -> Result<Answered<A, V>, E>,
+    ending: impl Fn(&E) -> AttemptEnd,
+    soften: impl FnOnce(E) -> E,
+) -> Result<Answered<A, V>, E> {
+    ask(
+        name,
+        || {
+            let (read, left) = Wanting::reading(
+                "the readings are the question's, and what they leave open is kept below",
+                readings,
+            );
+            let open = left.rests().is_some_and(|left| !left.terminal_sliver);
+            read.map_err(|refusal| match ending(&refusal) {
+                AttemptEnd::Undecided(source) if source.terminal_sliver && open => soften(refusal),
+                _ => refusal,
+            })
+        },
+        &ending,
+    )
+}
+
 /// **[`ask`] for a question whose refusals are its own readings'**: a
 /// ladder answering past a kept rung ([`crate::ladder`]), or runs held by
 /// hand and superseded as they are read past. The refusal is on the first
@@ -2647,6 +2683,58 @@ pub fn decide_miss<T: Decide, A: MissTerms, N: Names>(
         Sign::Positive => Miss::Shown(decided.margin),
         Sign::Zero | Sign::Negative => Miss::NotShown,
     })
+}
+
+/// **Whether a signed length is negative, for every candidate within `reach`
+/// of the one it was read at**, against zero and positive together: decided
+/// and logged under `name` as [`decide`] logs, `Zero` for the rest. `None` is
+/// a length with no other candidate, read once.
+///
+/// It answers where the sign would not be told: a length on the other side of
+/// zero is not negative, in the band or past it.
+///
+/// # Errors
+///
+/// The band's escalation, over the two ends where the candidates do not
+/// answer alike. It is final exactly where the length alone lies in the
+/// negative side of the band.
+pub fn decide_whether_negative<T: Decide, N: Names>(
+    name: N,
+    length: Margin<T>,
+    reach: Option<crate::solved::Reach>,
+    band: Band,
+) -> Result<bool, N::Escalation> {
+    decide_one_sign(name, length, reach, OneSign::Negative, band)
+}
+
+/// **Whether a signed length is positive, for every candidate within `reach`
+/// of the one it was read at**, against zero and negative together:
+/// [`decide_whether_negative`]'s mirror. [`decide_positive`] is a gate, which
+/// refuses what is not positive; here that is an answer.
+///
+/// # Errors
+///
+/// As [`decide_whether_negative`]'s, on the positive side.
+pub fn decide_whether_positive<T: Decide, N: Names>(
+    name: N,
+    length: Margin<T>,
+    reach: Option<crate::solved::Reach>,
+    band: Band,
+) -> Result<bool, N::Escalation> {
+    decide_one_sign(name, length, reach, OneSign::Positive, band)
+}
+
+fn decide_one_sign<T: Decide, N: Names>(
+    name: N,
+    length: Margin<T>,
+    reach: Option<crate::solved::Reach>,
+    asked: OneSign,
+    band: Band,
+) -> Result<bool, N::Escalation> {
+    let read = || length.of_one_sign(asked, reach, band.into());
+    classify_as(name.predicate(), read, |source| source)
+        .map(|decided| decided.sign == asked.sign())
+        .map_err(|e| name.escalation(e, Mint(())))
 }
 
 /// **Whether a distance is zero, held from above and measured below**: the
@@ -4575,7 +4663,9 @@ pub enum SampleOutcome {
     /// **Short of the band's escalation**, asked for nothing else
     /// ([`decide_past`]): a zero, or in the sliver band, where the length
     /// answers and its sign would not. The threshold it was read against is
-    /// the escalation, so it is evidence about K.
+    /// the escalation, so it is evidence about K. So is a length in the band
+    /// on the side that a question of one sign does not ask for
+    /// ([`decide_whether_negative`]).
     Within,
     /// The margin landed in the ambiguity band.
     Indeterminate,
@@ -4776,9 +4866,12 @@ pub(crate) fn one_sample(
             && let Some(sink) = s.borrow_mut().as_mut()
             && let Some(mut kept) = sink.get(mark + rests_on).copied()
         {
-            if let Err(e) = &outcome {
-                kept.outcome = SampleOutcome::of_undecided(e);
-            }
+            kept.outcome = match &outcome {
+                Err(e) => SampleOutcome::of_undecided(e),
+                // An answer that rests on a margin in the band.
+                Ok(_) if kept.outcome == SampleOutcome::Indeterminate => SampleOutcome::Within,
+                Ok(_) => kept.outcome,
+            };
             sink.truncate(mark);
             sink.push(kept);
         }
