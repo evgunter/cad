@@ -944,3 +944,82 @@ fn a_chain_of_windows_is_charged_the_seams_it_passes() {
         assert_eq!((read[0].u_min, read[0].u_max), (end, end), "at {u}");
     }
 }
+
+/// Two sides of five points and quadratic knots with breaks in them, the
+/// other channel linear: `first` and `last` the sides' points and weights.
+fn two_sides(first: &[(Point3<f64>, f64); 5], last: &[(Point3<f64>, f64); 5]) -> NurbsSurface<f64> {
+    let across = vec![0.0, 0.0, 0.0, 0.3, 0.6, 1.0, 1.0, 1.0];
+    let both = || first.iter().chain(last);
+    NurbsSurface::new(
+        KnotVector::unit_segment(core::num::NonZeroUsize::MIN),
+        KnotVector::clamped(across, 2).unwrap(),
+        both().map(|&(p, _)| p).collect(),
+        both().map(|&(_, w)| w).collect(),
+    )
+    .unwrap()
+}
+
+/// **The sides' bound holds their distance as curves**, in either channel,
+/// whatever their points and weights, and is their points' own where the
+/// weights are in one proportion or the side is one point.
+///
+/// *Breaks if* a pair that shares a span is left out, if the bound reads the
+/// points alone, or if it charges a factor common to a side's weights.
+#[test]
+fn the_sides_bound_holds_their_distance_as_curves() {
+    use crate::pcurve_cache::sides_apart;
+    let most = |net: &NurbsSurface<f64>| -> [f64; 2] {
+        [
+            (net.clone(), crate::ChartAxis::U),
+            (net.transposed(), crate::ChartAxis::V),
+        ]
+        .map(|(net, axis)| {
+            sides_apart(&net, axis)
+                .unwrap()
+                .into_iter()
+                .fold(0.0, f64::max)
+        })
+    };
+    let apart = |net: &NurbsSurface<f64>| {
+        (0..=200)
+            .map(|k| f64::from(k) / 200.0)
+            .map(|v| net.eval(0.0, v).distance(net.eval(1.0, v)))
+            .fold(0.0, f64::max)
+    };
+    let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut draw = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        #[allow(clippy::cast_precision_loss)]
+        let unit = (seed >> 11) as f64 / (1_u64 << 53) as f64;
+        unit
+    };
+    let mut nearest = f64::INFINITY;
+    for _ in 0..2000 {
+        let mut side = || {
+            core::array::from_fn::<_, 5, _>(|_| {
+                let p = Point3::new(draw(), draw(), draw());
+                (p, 0.1 + 5.0 * draw())
+            })
+        };
+        let (first, other) = (side(), side());
+        let last = core::array::from_fn(|i| (first[i].0, other[i].1));
+        for net in [two_sides(&first, &last), two_sides(&first, &other)] {
+            let true_gap = apart(&net);
+            for bound in most(&net) {
+                assert!(true_gap <= bound * (1.0 + 1e-12), "{true_gap} past {bound}");
+                nearest = nearest.min(bound / true_gap);
+            }
+        }
+        let doubled = first.map(|(p, w)| (p, 2.0 * w));
+        assert_eq!(most(&two_sides(&first, &doubled)), [0.0; 2]);
+        let one = first[0].0;
+        let place = |side: [(Point3<f64>, f64); 5]| side.map(|(_, w)| (one, w));
+        assert_eq!(most(&two_sides(&place(first), &place(other))), [0.0; 2]);
+    }
+    assert!(
+        nearest < 2.0,
+        "the bound is never nearer than {nearest} times"
+    );
+}

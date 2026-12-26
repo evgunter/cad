@@ -161,15 +161,9 @@ fn a_step_across_a_seam_is_read_a_period_back() {
     assert!(got.is_ok(), "the seam itself: {got:?}");
 }
 
-/// A cubic ring closed in `u`, its seam at `(0, 1)`, swept a metre along
-/// `z`; the weights of its last row's far end are `last`.
-fn ring(last: f64) -> NurbsSurface<f64> {
-    let net = swept(
-        &[(0.0, 1.0), (4.0, -3.0), (-4.0, -3.0), (0.0, 1.0)].map(|(x, y)| Point3::new(x, y, 0.0)),
-    );
-    let mut weights = vec![1.0; 8];
-    weights[7] = last;
-    NurbsSurface::new(unit(3), unit(1), net.control().to_vec(), weights).unwrap()
+/// A cubic ring closed in `u`, its seam at `(0, 1)`, swept a metre along `z`.
+fn ring() -> NurbsSurface<f64> {
+    swept(&[(0.0, 1.0), (4.0, -3.0), (-4.0, -3.0), (0.0, 1.0)].map(|(x, y)| Point3::new(x, y, 0.0)))
 }
 
 /// The joint from `exit` into the line that leaves `entry` along `v`, both
@@ -204,7 +198,7 @@ fn ring_joint<T: geom_core::Decide>(
 #[test]
 fn a_joint_past_a_seam_is_measured_on_its_own_lap() {
     fn read<T: geom_core::Decide>(lift: fn(f64) -> T) {
-        let net = ring(1.0);
+        let net = ring();
         let d = 1.2 * band().zero();
         for (exit, entry) in [
             (0.3, 0.3),
@@ -228,21 +222,6 @@ fn a_joint_past_a_seam_is_measured_on_its_own_lap() {
     }
     read::<f64>(|x| x);
     read::<Interval>(Interval::from_f64);
-}
-
-/// **The seam's own jump is no part of the step.** The ring's two sides
-/// have the same control points and other weights, so it closes and its
-/// sides stand metres apart half-way up. A step a hair long across the seam
-/// there is not measured as that jump.
-#[test]
-fn a_seams_jump_is_not_the_steps_length() {
-    let net = ring(3.0);
-    assert!(apart(&net, [0.0, 0.5], [1.0, 0.5]) > 0.1, "the sides part");
-    let d = 0.1 * band().zero();
-    for (exit, entry) in [(1.0 - d, d), (d, 1.0 - d), (1.0 - d, 1.0 + d), (-d, d)] {
-        let got = ring_joint::<f64>(&net, (exit, entry, 0.5), |x| x);
-        assert_eq!(got, "undecided", "from {exit:e} to {entry:e}");
-    }
 }
 
 /// The step from `exit` to `entry` on the open chart of `sheet`.

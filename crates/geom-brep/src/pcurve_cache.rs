@@ -10898,16 +10898,16 @@ pub fn chart_stretch_sup<T: Real>(
     }
 }
 
-/// **Whether a spline net closes in `channel`**: every control point of
-/// its first boundary row (column) is decided at zero distance from the
-/// matching one of its last, at `band` (`ChartClosure::UClosed`,
-/// `ChartClosure::VClosed`). One rule for both channels and every
-/// reader, so a chart's periods and the channels its images may leave
-/// the knot rectangle in cannot drift apart.
+/// **Whether a spline net closes in `channel`**: its first boundary row
+/// (column) and its last are one curve at equal parameters, decided at zero
+/// distance at `band` (`ChartClosure::UClosed`, `ChartClosure::VClosed`).
+/// Asked at each control point of the [`sides_apart`] bound, so a zero is a
+/// zero of the curves' distance; two sides whose points agree and whose
+/// weights do not are two curves, and leave the net open. One rule for both
+/// channels and every reader, so a chart's periods and the channels its
+/// images may leave the knot rectangle in cannot drift apart.
 ///
-/// Any other answer is "open", an in-band one included; that fold, and
-/// a test that compares neither weights nor reads an unclamped knot
-/// vector's boundary, are
+/// Any other answer is "open", an in-band one included; that fold is
 /// `work/pcert/chart-u-period-folds-an-in-band-net-closure-into-no-period.md`'s,
 /// for both channels.
 pub fn spline_net_closes<T: Decide>(
@@ -10915,14 +10915,15 @@ pub fn spline_net_closes<T: Decide>(
     channel: crate::ChartAxis,
     band: Band,
 ) -> bool {
-    let Some(mut gaps) = side_gaps(payload, channel) else {
+    let Some(gaps) = sides_apart(payload, channel) else {
         return false;
     };
     let name = match channel {
         crate::ChartAxis::U => ChartClosure::UClosed,
         crate::ChartAxis::V => ChartClosure::VClosed,
     };
-    gaps.all(|gap| matches!(decide(name, gap, band), Ok(Sign::Zero)))
+    gaps.into_iter()
+        .all(|gap| matches!(decide(name, Margin::of(gap), band), Ok(Sign::Zero)))
 }
 
 /// **Whether a spline net is decided open in `channel`**: some control
@@ -10937,7 +10938,8 @@ pub fn spline_net_closes<T: Decide>(
 /// (`work/parting/a-tube-whose-ends-are-one-curve-on-two-nets-reads-as-open.md`).
 ///
 /// It is not [`spline_net_closes`] denied: a net whose two sides stand in
-/// the band of each other is decided neither way. A reader for whom taking
+/// the band of each other is decided neither way, and nor is one whose sides
+/// agree in their points and part by their weights. A reader for whom taking
 /// a closed channel as open would be wrong asks this one.
 pub fn spline_net_opens<T: Decide>(
     payload: &geom::NurbsSurface<T>,
@@ -10954,7 +10956,7 @@ pub fn spline_net_opens<T: Decide>(
     let ended = |ending| Ended { ending, report: () };
     let Ok(read) = read_in_turn(name, gaps, |gap| {
         Ok::<_, core::convert::Infallible>(
-            decide(pair, gap, band)
+            decide(pair, Margin::of(gap), band)
                 .map_err(|diag| ended(diag.into()))
                 .and_then(|sign| match sign {
                     Sign::Positive => Ok(sign),
@@ -10965,25 +10967,80 @@ pub fn spline_net_opens<T: Decide>(
     read == Ok(Sign::Positive)
 }
 
+/// Where a net's two boundary rows (columns) in `channel` are: how many
+/// control points each has, the step from one to the next, and from a point of
+/// the first to its match in the last. `None` where the net has one row there.
+fn sides<T: Decide>(
+    payload: &geom::NurbsSurface<T>,
+    channel: crate::ChartAxis,
+) -> Option<(usize, usize, usize)> {
+    let (nu, nv) = payload.control_counts();
+    // Rows are stored `u` first: `(iu, iv)` at `iu · nv + iv`.
+    match channel {
+        crate::ChartAxis::U if nu >= 2 => Some((nv, 1, (nu - 1) * nv)),
+        crate::ChartAxis::V if nv >= 2 => Some((nu, nv, nv - 1)),
+        crate::ChartAxis::U | crate::ChartAxis::V => None,
+    }
+}
+
 /// The distance between each control point of a net's first boundary row
 /// (column) and the matching one of its last, in `channel`; `None` where
 /// the net has one row there.
 fn side_gaps<T: Decide>(
     payload: &geom::NurbsSurface<T>,
     channel: crate::ChartAxis,
-) -> Option<impl Iterator<Item = Margin<T>> + '_> {
-    let (nu, nv) = payload.control_counts();
-    // Rows are stored `u` first: `(iu, iv)` at `iu · nv + iv`.
-    let (count, step, across) = match channel {
-        crate::ChartAxis::U if nu >= 2 => (nv, 1, (nu - 1) * nv),
-        crate::ChartAxis::V if nv >= 2 => (nu, nv, nv - 1),
-        crate::ChartAxis::U | crate::ChartAxis::V => return None,
-    };
+) -> Option<impl Iterator<Item = T> + '_> {
+    let (count, step, across) = sides(payload, channel)?;
     let control = payload.control();
-    Some((0..count).map(move |i| {
-        let first = i * step;
-        Margin::of(control[first].distance(control[first + across]))
-    }))
+    Some((0..count).map(move |i| control[i * step].distance(control[i * step + across])))
+}
+
+/// **How far apart a net's two boundary rows (columns) in `channel` stand,
+/// as curves at equal parameters**: at each control point a length, the
+/// greatest of them a bound on the distance; `None` where the net has one row
+/// there.
+///
+/// The rows share one basis `N`. With points `P`, `Q` and weights `a`, `b`,
+/// and `C` the curve of the points `P` under the weights `b`,
+///
+/// - the last row is off `C` by a mean of the `Q_j − P_j`, so by the greatest
+///   of their lengths at most;
+/// - `C` is off the first row by
+///   `½ Σ N_j N_k (b_j a_k − a_j b_k)(P_j − P_k)` over
+///   `½ Σ N_j N_k (b_j a_k + a_j b_k)`, so by the greatest
+///   `|b_j a_k − a_j b_k| / (b_j a_k + a_j b_k) · |P_j − P_k|` at most, over
+///   the pairs that share a knot span, whose places are the degree apart at
+///   most.
+///
+/// Each length is its point's own gap and that greatest share of the weights.
+/// The share is nought where the weights are in one proportion, and where the
+/// side is one point.
+pub(crate) fn sides_apart<T: Decide>(
+    payload: &geom::NurbsSurface<T>,
+    channel: crate::ChartAxis,
+) -> Option<Vec<T>> {
+    let (count, step, across) = sides(payload, channel)?;
+    let gaps = side_gaps(payload, channel)?;
+    let (control, weights) = (payload.control(), payload.weights());
+    let pair = |j: usize| (weights[j * step], weights[j * step + across]);
+    // Weights that are one number each side leave no share, and the points'
+    // gaps are read as they are.
+    if (0..count).all(|j| is_exact_zero(pair(j).0 - pair(j).1)) {
+        return Some(gaps.collect());
+    }
+    let degree = match channel {
+        crate::ChartAxis::U => payload.knot_values_v().degree(),
+        crate::ChartAxis::V => payload.knot_values_u().degree(),
+    };
+    let share = (0..count)
+        .flat_map(|j| (j + 1..count.min(j + degree + 1)).map(move |k| (j, k)))
+        .map(|(j, k)| {
+            let ((aj, bj), (ak, bk)) = (pair(j), pair(k));
+            let (one, other) = (bj * ak, aj * bk);
+            (one - other).abs() / (one + other) * control[j * step].distance(control[k * step])
+        })
+        .fold(T::zero(), |most, share| most.max(share));
+    Some(gaps.map(|gap| gap + share).collect())
 }
 
 /// The SECOND component of [`chart_stretch_sup`] alone — `sup |S_v|`,
