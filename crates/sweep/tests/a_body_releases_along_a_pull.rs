@@ -187,16 +187,80 @@ fn lathed<T: Lane>(outline: Outline) -> Part<T> {
 }
 
 fn torus<T: Lane>() -> Part<T> {
-    let circle = profile::circle(
-        Point2::new(T::from_f64(1.5), T::zero()),
-        T::from_f64(0.5),
-        tol(),
-    );
+    ring(1.5, 0.5, 0.0)
+}
+
+/// A torus about `y`, at a height.
+fn ring<T: Lane>(major: f64, minor: f64, height: f64) -> Part<T> {
+    let at = Point2::new(major, height).map(T::from_f64);
+    let circle = profile::circle(at, T::from_f64(minor), tol());
     Part::new(
         turned(circle.unwrap().into()).expect("the circle turns"),
         ([0.0; 3], 2.1),
-        |[x, y, z]| (x.hypot(z) - 1.5).powi(2) + y * y < 0.25,
+        move |[x, y, z]| (x.hypot(z) - major).powi(2) + (y - height).powi(2) < minor * minor,
     )
+}
+
+/// The bulge of a quarter of a circle.
+const QUARTER: f64 = 0.414_213_562_373_095_1;
+
+/// A half section with round corners: each point with the bulge of the way
+/// on to the next.
+type Rounded = Vec<(f64, f64, f64)>;
+
+/// Whether the point is inside, by the times that the way out from it
+/// crosses the outline.
+fn in_rounded(outline: &Rounded, x: f64, y: f64) -> bool {
+    let next = outline.iter().cycle().skip(1);
+    let crossed = |&(ax, ay, bulge): &(f64, f64, f64), &(bx, by, _): &(f64, f64, f64)| {
+        if bulge == 0.0 {
+            let on = (ay > y) != (by > y);
+            return usize::from(on && x < ax + (y - ay) / (by - ay) * (bx - ax));
+        }
+        let (ux, uy) = (bx - ax, by - ay);
+        let in_by = (1.0 - bulge * bulge) / (4.0 * bulge);
+        let (cx, cy) = (0.5 * (ax + bx) - uy * in_by, 0.5 * (ay + by) + ux * in_by);
+        let half = (ax - cx).powi(2) + (ay - cy).powi(2) - (y - cy).powi(2);
+        if half <= 0.0 {
+            return 0;
+        }
+        // The arc is on the right of its chord where it turns left.
+        let on = |at: f64| at > x && (ux * (y - ay) - uy * (at - ax)) * bulge < 0.0;
+        [cx - half.sqrt(), cx + half.sqrt()]
+            .into_iter()
+            .filter(|&at| on(at))
+            .count()
+    };
+    let times: usize = outline.iter().zip(next).map(|(a, b)| crossed(a, b)).sum();
+    times % 2 == 1
+}
+
+/// The outline turned about `y`, all the way or `by` of the way from `x`
+/// toward `−z`.
+fn rounded<T: Lane>(outline: &Rounded, by: Option<f64>) -> Part<T> {
+    let corners = (outline.iter())
+        .map(|&(x, y, bulge)| (Point2::new(x, y).map(T::from_f64), T::from_f64(bulge)))
+        .collect();
+    let loop_ = bulge_loop(corners);
+    let body = match by {
+        None => turned(loop_).expect("it turns"),
+        Some(angle) => {
+            let section = Profile::new(SketchPlane::<T>::xy(), vec![loop_])
+                .validate(tol())
+                .unwrap();
+            let axis = sweep::RevolveAxis {
+                origin: Point2::new(T::zero(), T::zero()),
+                dir: Vec2::new(T::zero(), T::one()),
+            };
+            let by = sweep::Revolution::Partial(T::from_f64(angle));
+            topo::LeafBody::into_body(sweep::revolve(&section, axis, by, tol()).unwrap().body)
+        }
+    };
+    let outline = outline.clone();
+    Part::new(body, ([0.0; 3], 1.7), move |[x, y, z]| {
+        let turn = (-z).atan2(x).rem_euclid(core::f64::consts::TAU);
+        by.is_none_or(|by| turn < by) && in_rounded(&outline, x.hypot(z), y)
+    })
 }
 
 fn ball<T: Lane>() -> Part<T> {
@@ -686,7 +750,6 @@ fn round<T: Lane>() {
         Says::Proven,
     );
 
-    row("a ring", &torus::<T>(), Y, true, Says::Open);
     let across = if T::rings_are_sharp() {
         Says::Refuted
     } else {
@@ -770,29 +833,6 @@ fn round<T: Lane>() {
         true,
         Says::Proven,
     );
-    // Rounded at both ends, it has a torus each way: one way none would do.
-    let eighth = (core::f64::consts::PI / 8.0).tan();
-    let corners = [
-        (0.0, -1.0, 0.0),
-        (0.7, -1.0, eighth),
-        (1.0, -0.7, 0.0),
-        (1.0, 0.8, eighth),
-        (0.8, 1.0, 0.0),
-        (0.0, 1.0, 0.0),
-    ];
-    let corners = corners.map(|(x, y, b)| (Point2::new(x, y).map(T::from_f64), T::from_f64(b)));
-    let holds = |[x, y, z]: P| {
-        let r = x.hypot(z);
-        let round = |by: f64, up: f64| {
-            let (out, up) = (r - (1.0 - by), up - (1.0 - by));
-            up < by && (out < 0.0 || up < 0.0 || out.hypot(up) < by)
-        };
-        r < 1.0 && round(0.3, -y) && round(0.2, y)
-    };
-    let body = turned(bulge_loop(corners.to_vec())).expect("it turns");
-    let rounded = Part::new(body, ([0.0; 3], 1.6), holds);
-    row("a rod rounded at both ends", &rounded, Y, true, Says::Open);
-
     let pulley = lathed::<T>(vec![
         (0.0, -0.5),
         (1.0, -0.5),
@@ -810,6 +850,123 @@ fn round<T: Lane>() {
         false,
         Says::Refuted,
     );
+}
+
+/// **Tori about the pull**: rounded at both ends a part leans each way by
+/// one, and proves nothing by a side that has none.
+fn rings<T: Lane>() {
+    let q = QUARTER;
+    let knob = vec![
+        (0.0, -1.0, 0.0),
+        (0.7, -1.0, q),
+        (1.0, -0.7, 0.0),
+        (1.0, 0.8, q),
+        (0.8, 1.0, 0.0),
+        (0.0, 1.0, 0.0),
+    ];
+    let mut coned = knob.clone();
+    coned[0].1 = -1.3;
+    coned[5].1 = 1.2;
+    let washer = vec![
+        (0.5, -0.3, 0.0),
+        (0.9, -0.3, q),
+        (1.0, -0.2, 0.0),
+        (1.0, 0.2, q),
+        (0.9, 0.3, 0.0),
+        (0.5, 0.3, q),
+        (0.4, 0.2, 0.0),
+        (0.4, -0.2, q),
+    ];
+    let handle = vec![
+        (0.0, -1.0, 0.0),
+        (0.5, -1.0, q),
+        (0.6, -0.9, 0.0),
+        (0.6, -0.8, q),
+        (0.5, -0.7, 0.0),
+        (0.4, -0.7, -q),
+        (0.3, -0.6, 0.0),
+        (0.3, 0.9, q),
+        (0.2, 1.0, 0.0),
+        (0.0, 1.0, 0.0),
+    ];
+    // A groove in each end, whose floor is half a tube.
+    let grooved = vec![
+        (0.0, -1.0, 0.0),
+        (0.5, -1.0, 0.0),
+        (0.5, -0.4, -1.0),
+        (0.8, -0.4, 0.0),
+        (0.8, -1.0, 0.0),
+        (1.0, -1.0, 0.0),
+        (1.0, 1.0, 0.0),
+        (0.8, 1.0, 0.0),
+        (0.8, 0.4, -1.0),
+        (0.5, 0.4, 0.0),
+        (0.5, 1.0, 0.0),
+        (0.0, 1.0, 0.0),
+    ];
+    for (name, outline) in [
+        ("a knob", &knob),
+        ("a knob with coned ends", &coned),
+        ("a washer", &washer),
+        ("a handle", &handle),
+        ("a groove in each end", &grooved),
+    ] {
+        for (turn, by) in [
+            ("", None),
+            (", a third of a turn", Some(2.0)),
+            (", a half turn", Some(core::f64::consts::PI)),
+        ] {
+            row(
+                &format!("{name}{turn}"),
+                &rounded::<T>(outline, by),
+                Y,
+                true,
+                Says::Proven,
+            );
+        }
+    }
+
+    // However far off its axis up to a tilt of 0.3, a ring is entered once.
+    let one = torus::<T>();
+    for by in [
+        0.0,
+        0.1 * eps(),
+        eps(),
+        10.0 * eps(),
+        100.0 * eps(),
+        0.01,
+        0.29,
+    ] {
+        let name = format!("a ring, off its axis by {by}");
+        row(&name, &one, [by, 1.0, 0.0], true, Says::Proven);
+    }
+    row(
+        "a ring off its axis by 0.31",
+        &one,
+        [0.31, 1.0, 0.0],
+        true,
+        Says::Open,
+    );
+    // A knob's wall leans too, by as much as its height makes of the angle.
+    let part = rounded::<T>(&knob, None);
+    for (by, says) in [
+        (0.1, Says::Proven),
+        (1.0, Says::Open),
+        (10.0, Says::Open),
+        (100.0, Says::Open),
+    ] {
+        let name = format!("a knob, off its axis by {by} of ε");
+        row(&name, &part, [by * eps(), 1.0, 0.0], true, says);
+    }
+
+    let two = |major: f64| beside(ring::<T>(1.0, 0.3, 0.0), ring::<T>(major, 0.2, 0.8));
+    let over = if T::rings_are_sharp() {
+        Says::Refuted
+    } else {
+        Says::Open
+    };
+    row("a ring partly over another", &two(1.4), Y, false, over);
+    row("a ring within another", &two(1.7), Y, true, Says::Proven);
 }
 
 /// A ramp that turns more than once, and bodies of two solids.
@@ -1265,6 +1422,16 @@ fn round_faces_f64() {
 #[test]
 fn round_faces_interval() {
     round::<Interval>();
+}
+
+#[test]
+fn rings_about_the_pull_f64() {
+    rings::<f64>();
+}
+
+#[test]
+fn rings_about_the_pull_interval() {
+    rings::<Interval>();
 }
 
 #[test]

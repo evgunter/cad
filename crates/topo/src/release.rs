@@ -35,10 +35,12 @@
 //! once**: a plane, or one side of a cylinder, a sphere or a cone, both
 //! nappes together. The equation of each along a line is a quadratic, which
 //! falls from above zero to below it at most once and climbs back at most
-//! once. So a line enters by any number of faces on one side of one surface
-//! at most once, and a line doubled by parted faces is in two shadows from
-//! different surfaces, or from the two sides of one. Those two are read
-//! against each other three ways, and the best one counts:
+//! once. One side of a torus that stands nearly along `p` is such a surface
+//! too ("A torus about the pull", below). So a line enters by any number of
+//! faces on one side of one surface at most once, and a line doubled by
+//! parted faces is in two shadows from different surfaces, or from the two
+//! sides of one. Those two are read against each other three ways, and the
+//! best one counts:
 //!
 //! - **by a strip.** Along a direction square to `p` the two shadows'
 //!   ranges overlap by `d`, or one of them is `d` wide. What is in both is
@@ -74,12 +76,11 @@
 //!    than `2πρ`.
 //!
 //! **A torus counts twice**, its axis along `p` within ε over its size. It
-//! is no convex surface, and is never parted. What leans against `p` is in
-//! two parts, on either side of where the tube is square to `p`, and its
+//! is no convex surface. What leans against `p` is in two parts, on either side of where the tube is square to `p`, and its
 //! levels on each are circles about the axis. A path out from the axis
 //! crosses both, and each is a steepest line of its own, no longer than
-//! `w`, so the two shadows cover no more than `4πρ·w`. Any other torus
-//! counts only where it leans nowhere that way.
+//! `w`, so the two shadows cover no more than `4πρ·w`. One that stands
+//! farther off `p` is only ever parted.
 //!
 //! **They add up as areas.** Every line of a disc of doubled lines is
 //! doubled by two parted faces or enters by a near upright one, so the
@@ -98,10 +99,43 @@
 //!
 //! Two shadows that none of the three parts are left undecided. Neither is
 //! convex then, or one is of a round face that turns over: a boss in the
-//! shape of an L in a hole of that shape.
-//! *Not yet:* that, and a torus that leans by more than ε, though a line
-//! along its axis enters it once
+//! shape of an L in a hole of that shape. *Not yet:* that
 //! (`work/newverbs/a-body-releases-by-the-outline-of-its-shadows.md`).
+//!
+//! # A torus about the pull
+//!
+//! Let the tube's radius be `r`, its middle `R > r` from the axis, `τ` the
+//! angle between the axis and `p`, and `t = tan τ`. **Where `t ≤ 0.3` and
+//! `7·r·t² < R − r`, no line along `p` enters the torus twice**, and none
+//! leaves it twice. So nothing is charged for the angle: a line that enters
+//! twice needs one that is not small.
+//!
+//! Write `z` for the height of a point of the torus over the middle plane
+//! and `w` for how far outside the tube's middle it is, so `w² + z² = r²`.
+//!
+//! 1. Between two points on one line the distance from the axis changes by
+//!    no more than `t·|z₁ − z₂|`, and `z₁² − z₂² = w₂² − w₁²`. Hence
+//!    `|z₁ + z₂| = |w₁ − w₂|·|w₁ + w₂| / |z₁ − z₂| ≤ 2·r·t`.
+//! 2. A line that enters twice meets the torus at four points or more. Of
+//!    any three the sums two by two are within `2rt`, so every one has
+//!    `|z| ≤ 3rt`. They are then within `6rt` in height and `6rt²` in
+//!    distance from the axis, and each has `|w| ≥ r·√(1 − 9t²)`.
+//! 3. So they are all outside the tube's middle or all inside it, since
+//!    `2√(1 − 9t²) > 6t²` for `t ≤ 0.3`.
+//! 4. Along the line the distance `q(z)` from the axis is convex, with
+//!    `q″ ≤ t²/q`. Outside, the points are zeros of
+//!    `q − R − √(r² − z²)`, which is convex. Inside they are zeros of
+//!    `q − R + √(r² − z²)`, whose second derivative is at most
+//!    `t²/q − 1/r`. That is below zero, since
+//!    `q ≥ R − r − 6rt² > r·t²` between them. Either has two zeros at most,
+//!    and not four.
+//!
+//! **How far from a line along `p` a face of it is** is read about the
+//! torus's own axis, where the span of the tube that the face is on gives
+//! the least and the greatest distance exactly. A point `v` from the
+//! torus's middle has its parts square to the axis and square to `p` within
+//! `|v|·sin τ` of each other, so to be read about the line both ends move
+//! out by `(R + r)·sin τ`, and by how far the middle is from the line.
 //!
 //! # What refutes it
 //!
@@ -160,7 +194,7 @@ use geom_core::{
 };
 
 use crate::body::Body;
-use crate::cover::{edge_cover, face_cover, face_nearest, placement_in_face};
+use crate::cover::{edge_cover, face_cover, face_nearest, placement_in_face, torus_face_radii};
 use crate::entity::{EdgeKey, FaceKey};
 use crate::geometry::SurfaceKey;
 use crate::lean::{
@@ -289,7 +323,7 @@ pub enum Unproven {
         face: FaceKey,
     },
     /// This face may lean that way by no more than ε, on a surface where
-    /// that bounds no shadow: a torus whose axis is off the pull.
+    /// that bounds no shadow: a torus whose axis is far off the pull.
     Uncounted {
         /// The face.
         face: FaceKey,
@@ -333,6 +367,11 @@ struct Leaning<'b, T: Real> {
     lean: Result<FaceLean<T>, LeanUnread>,
     /// How lines cross what leans one way on it.
     crossed: Crossed,
+    /// How many times its run a near upright face counts; `None` where it is
+    /// not taken as one.
+    upright: Option<f64>,
+    /// A torus's least and greatest distance from its axis on the face.
+    radii: Option<(T, T)>,
     body: &'b Body<T>,
 }
 
@@ -342,8 +381,6 @@ enum Crossed {
     /// Once, over every face with this same value: the surface, and the
     /// side of it that the material is on where a line meets it twice.
     Once(SurfaceKey, Option<geom_brep::FaceSense>),
-    /// More than once, on a torus whose axis is along the pull.
-    Coaxial,
     /// More than once, or not known.
     More,
 }
@@ -394,22 +431,31 @@ fn leanings<T: crate::props::AtRestPolicy>(
             let surface = view.record().surface;
             let shape = Shape::of(view.expect_described());
             let sense = view.sense();
-            let crossed = match &shape {
-                Some(Shape::Flat { .. }) => Crossed::Once(surface, None),
-                Some(Shape::Ruled(_) | Shape::Sphere { .. }) => Crossed::Once(surface, Some(sense)),
+            let (crossed, upright) = match &shape {
+                Some(Shape::Flat { .. }) => (Crossed::Once(surface, None), Some(2.0)),
+                Some(Shape::Ruled(_) | Shape::Sphere { .. }) => {
+                    (Crossed::Once(surface, Some(sense)), Some(2.0))
+                }
                 Some(Shape::Ring {
                     frame,
                     major,
                     minor,
                 }) => {
                     let askew = off_axis(frame.axis(), pull.get()).norm() * (*major + *minor);
-                    if within(askew, band) {
-                        Crossed::Coaxial
+                    let crossed = if entered_once((*major, *minor), frame.axis(), pull) {
+                        Crossed::Once(surface, Some(sense))
                     } else {
                         Crossed::More
-                    }
+                    };
+                    (crossed, within(askew, band).then_some(4.0))
                 }
-                None => Crossed::More,
+                None => (Crossed::More, None),
+            };
+            let radii = match &shape {
+                Some(Shape::Ring { major, minor, .. }) => {
+                    torus_face_radii(body, face, (*major, *minor))
+                }
+                _ => None,
             };
             Leaning {
                 face,
@@ -422,6 +468,8 @@ fn leanings<T: crate::props::AtRestPolicy>(
                 shape,
                 lean: face_lean(body, face, pull, band),
                 crossed,
+                upright,
+                radii,
                 body,
             }
         })
@@ -439,6 +487,22 @@ fn settled<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
     geom_core::k_stats::sealed(read)
         .splice_where(Result::is_ok)
         .ok()
+}
+
+/// **Whether no line along `pull` enters a torus twice**: its axis is as
+/// near the pull as the module docs ask ("A torus about the pull").
+fn entered_once<T: geom_brep::ScalarLanes>(
+    (major, minor): (T, T),
+    axis: Vec3<T>,
+    pull: UnitVec3<T>,
+) -> bool {
+    let (along, off) = (
+        axis.dot(pull.get()).abs(),
+        off_axis(axis, pull.get()).norm(),
+    );
+    let near = along * T::from_f64(0.3) - off;
+    let wide = (major - minor) * along.powi(2) - minor * off.powi(2) * T::from_f64(7.0);
+    near.structure_positive() && wide.structure_positive()
 }
 
 /// Whether `x` is certainly within ε.
@@ -473,7 +537,9 @@ fn proven<T: CertifiedPolicy + CertifiedBounds>(
     }
     let shares = T::integer(4 * scene.faces.len());
     match proven_with(scene, &runs, T::one()) {
-        Err(Unproven::Together) => proven_with(scene, &runs, shares),
+        Err(Unproven::Together) => {
+            proven_with(scene, &runs, shares).map_err(|_| Unproven::Together)
+        }
         read => read,
     }
 }
@@ -486,7 +552,6 @@ fn proven_with<T: CertifiedPolicy + CertifiedBounds>(
     shares: T,
 ) -> Result<(), Unproven> {
     let (faces, band) = (scene.faces, scene.band);
-    let (two, four) = (T::from_f64(2.0), T::from_f64(4.0));
     let mut parted = vec![false; faces.len()];
     let mut reach = T::zero();
     for (i, (at, run)) in faces.iter().zip(runs).enumerate() {
@@ -494,20 +559,20 @@ fn proven_with<T: CertifiedPolicy + CertifiedBounds>(
         if run.above.point_value() == Some(0.0) {
             continue;
         }
-        match at.crossed {
-            Crossed::Once(..) if !within(run.above * shares, band) => parted[i] = true,
-            Crossed::Once(..) => reach = reach + two * run.above,
-            Crossed::Coaxial if within(run.above, band) => reach = reach + four * run.above,
-            Crossed::Coaxial | Crossed::More => {
-                let face = at.face;
-                return Err(if past(run.below, band) {
-                    Unproven::NotConvex { face }
-                } else if within(run.above, band) {
-                    Unproven::Uncounted { face }
-                } else {
-                    Unproven::Unsettled { face }
-                });
-            }
+        let near = at.upright.filter(|_| within(run.above * shares, band));
+        if let Some(times) = near {
+            reach = reach + run.above * T::from_f64(times);
+        } else if matches!(at.crossed, Crossed::Once(..)) {
+            parted[i] = true;
+        } else {
+            let face = at.face;
+            return Err(if past(run.below, band) {
+                Unproven::NotConvex { face }
+            } else if within(run.above, band) {
+                Unproven::Uncounted { face }
+            } else {
+                Unproven::Unsettled { face }
+            });
         }
     }
     if !within(reach, band) {
@@ -750,7 +815,8 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
                     outline.middles.push(ruled.base);
                 }
                 Some(Shape::Sphere { centre, .. }) => outline.middles.push(*centre),
-                Some(Shape::Flat { .. } | Shape::Ring { .. }) | None => {}
+                Some(Shape::Ring { frame, .. }) => outline.middles.push(frame.origin()),
+                Some(Shape::Flat { .. }) | None => {}
             }
             for edge in at.body.proven_face(at.face).edge_set() {
                 let Some(curve) = at.body.proven_edge(edge).certified() else {
@@ -828,20 +894,8 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
         let middles = outlines
             .into_iter()
             .flat_map(|o| o.middles.iter().take(PARTINGS));
-        let rings = middles.map(|&middle| {
-            let line = Site::Line(Line {
-                origin: middle,
-                dir: self.pull,
-            });
-            let range = |k: usize, cover: &Cover<T>| {
-                let at = &self.faces[k];
-                // cover-reader: refuses — how near the middle a face comes
-                // bounds how far it is parted, and a looser one parts less.
-                let near = face_nearest(at.body, at.face, cover, &line, self.band);
-                (near, cover.farthest_from(&line))
-            };
-            depth(range(i, a), range(j, b)) * two
-        });
+        let rings =
+            middles.map(|&middle| depth(self.radii(i, a, middle), self.radii(j, b, middle)) * two);
         let rims = [(i, j), (j, i)]
             .into_iter()
             .filter_map(|(i, j)| self.rim_depth(i, j, enough).map(|d| d * two));
@@ -857,6 +911,36 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
             }
         }
         best
+    }
+
+    /// **How near a line along the pull a face comes, and how far from it it
+    /// goes**, from below and from above: of a torus, about its own axis too
+    /// (module docs, "A torus about the pull").
+    fn radii(&self, k: usize, cover: &Cover<T>, middle: Point3<T>) -> (T, T) {
+        let at = &self.faces[k];
+        let line = &Site::Line(Line {
+            origin: middle,
+            dir: self.pull,
+        });
+        // cover-reader: refuses — how near the middle a face comes bounds
+        // how far it is parted, and a looser one parts less.
+        let near = face_nearest(at.body, at.face, cover, line, self.band);
+        let whole = (near, cover.farthest_from(line));
+        let (
+            Some(Shape::Ring {
+                frame,
+                major,
+                minor,
+            }),
+            Some((lo, hi)),
+        ) = (&at.shape, at.radii)
+        else {
+            return whole;
+        };
+        let pull = self.pull.get();
+        let aside = off_axis(frame.origin() - middle, pull).norm()
+            + off_axis(frame.axis(), pull).norm() * (*major + *minor);
+        (whole.0.max(lo - aside), whole.1.min(hi + aside))
     }
 
     /// **How far in from the edge of the hull of `j`'s shadow the shadow of
@@ -1492,6 +1576,52 @@ fn roots<T: geom_brep::ScalarLanes>(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    /// **No line along a pull that is near enough a torus's axis enters it
+    /// twice**, and one along a pull farther off does: counted by the change
+    /// of sign along each line, most of them close by where the tube is
+    /// upright.
+    #[test]
+    fn a_line_near_a_toruss_axis_enters_it_once() {
+        let entries = |major: f64, minor: f64, t: f64, (x, y): (f64, f64)| {
+            let inside = |z: f64| {
+                let q = (x + z * t).hypot(y);
+                (q - major).powi(2) + z * z < minor * minor
+            };
+            let at = |k: i32| inside(minor * 1.01 * f64::from(k) / 2000.0);
+            (-2000..2000).filter(|&k| !at(k) && at(k + 1)).count()
+        };
+        let axis = Vec3::new(0.0, 0.0, 1.0);
+        for major in [1.02_f64, 1.2, 2.0, 5.0] {
+            // The farthest that is let through, and well past any that is.
+            let t = 0.3_f64.min(((major - 1.0) / 7.0).sqrt());
+            let once = |t: f64| {
+                entered_once(
+                    (major, 1.0),
+                    axis,
+                    UnitVec3::squared(Vec3::new(t, 0.0, 1.0)),
+                )
+            };
+            assert!(once(t * 0.999) && !once(t * 1.001), "{major}");
+            let most = |t: f64| {
+                let ring = [major - 1.0, major + 1.0].into_iter().flat_map(|edge| {
+                    (-20..=20).map(move |k| edge + f64::from(k) * 0.01 * t.min(1.0))
+                });
+                let across = (0..40).map(|k| f64::from(k) * (major + 1.0) / 40.0);
+                ring.chain(across)
+                    .flat_map(|q| {
+                        (0..48).map(move |k| {
+                            let turn = core::f64::consts::TAU * f64::from(k) / 48.0;
+                            (q * turn.cos(), q * turn.sin())
+                        })
+                    })
+                    .map(|at| entries(major, 1.0, t, at))
+                    .max()
+            };
+            assert_eq!(most(t * 0.999), Some(1), "{major}");
+            assert_eq!(most(6.0 * major), Some(2), "{major}");
+        }
+    }
 
     /// **Every line within [`aside`] of one crosses the surface within the
     /// room it was given, and leans the same way there**: read on a plane, a
