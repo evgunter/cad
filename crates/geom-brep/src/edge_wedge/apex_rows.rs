@@ -281,7 +281,8 @@ fn a_boxed_corner_is_no_apex() {
 
 /// **A piece's own arm bounds the wall's radius of curvature at each of its
 /// points from below**, beside an apex about which that radius goes to zero.
-/// Red where the arm is read at the piece's middle with no slack to its ends.
+/// Red where the arm is read at the piece's middle with no slack to its ends,
+/// over a piece that starts a hundredth of the edge from the apex.
 #[test]
 fn a_pieces_own_arm_is_no_longer_than_the_walls_beside_it() {
     let halves = (1..6_u32).flat_map(|depth| {
@@ -290,7 +291,7 @@ fn a_pieces_own_arm_is_no_longer_than_the_walls_beside_it() {
         (0..n).map(move |k| (at(k), at(k + 1)))
     });
     let stretches: Vec<_> = halves
-        .chain([(0.1, 1.0), (0.02, 1.0), (0.05, 0.6)])
+        .chain([(0.1, 1.0), (0.01, 1.0), (0.05, 0.6)])
         .collect();
     for wall in [Wall::three_sections(), Wall::turning(0.5, 0.5, 1.0)] {
         let chart = wall.chart();
