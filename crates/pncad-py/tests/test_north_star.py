@@ -860,9 +860,16 @@ class TestSnowman(unittest.TestCase):
         edges = Selector.of(NamePat.of_kind(EntityKind.Edge))
         waist = ev.select_where(union, edges, [GeomPred.edge_turn(EdgeTurn.Concave)])
         self.assertEqual(len(waist), 1)
+        # Every edge is the waist or a ball's own seam meridian, which is
+        # smooth. A fillet leaves a smooth edge as it is, so a fillet of
+        # them all rolls the waist and nothing more.
+        every = ev.all_edges(union)
+        self.assertEqual(len(every), 3)
+        unsorted = doc.insert(Node.fillet(union, Formula.length_in(self.ROLL, m), every))
         rolled = doc.insert(Node.fillet(union, Formula.length_in(self.ROLL, m), waist))
         ev = evaluate(doc)
-        self.assert_volume(ev, rolled, va + vb - vl + self.band_delta_v())
+        for fillet in (unsorted, rolled):
+            self.assert_volume(ev, fillet, va + vb - vl + self.band_delta_v())
         self.assertEqual(len(ev.all_faces(rolled)), len(ev.all_faces(union)) + 1)
         faces = Selector.of(NamePat.of_kind(EntityKind.Face))
         bands = ev.select_where(rolled, faces, [GeomPred.surface_kind(SurfaceKind.Torus)])
@@ -2001,15 +2008,15 @@ class TestRocker(unittest.TestCase):
         # The creases said by description. The outline has lines between a
         # cylinder and a plane too, where a fillet runs into a straight
         # side, and those are smooth.
-        creases = evaluate(doc).select_where(
-            plate,
-            Selector.of(NamePat.of_kind(EntityKind.Edge)),
-            [
-                GeomPred.curve_kind(CurveKind.Line),
-                GeomPred.adjacent_kinds(SurfaceKind.Cylinder, SurfaceKind.Plane),
-                GeomPred.edge_turn(EdgeTurn.Convex),
-            ],
-        )
+        edges = Selector.of(NamePat.of_kind(EntityKind.Edge))
+        kinds = [
+            GeomPred.curve_kind(CurveKind.Line),
+            GeomPred.adjacent_kinds(SurfaceKind.Cylinder, SurfaceKind.Plane),
+        ]
+        ev = evaluate(doc)
+        self.assertEqual(len(ev.select_where(plate, edges, kinds)), 8)
+        convex = GeomPred.edge_turn(EdgeTurn.Convex)
+        creases = ev.select_where(plate, edges, [*kinds, convex])
         self.assertEqual(len(creases), 2)
 
         rocker = doc.insert(Node.fillet(plate, Formula.length_in(self.CREASE, m), creases))

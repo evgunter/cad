@@ -32,9 +32,13 @@ list of `GeomPred`s that must all hold:
   outside of a box, concave, as at the foot of a boss, or smooth, as at a
   fillet's rim or a cylinder's seam. It takes a set of these, so the sharp
   edges are convex or concave. It reads what the kernel decided when it
-  accepted the body, so it is never too close to call. It refuses at an
-  edge that the body was accepted with no answer for, which today is some
-  edges beside a spline face.
+  accepted the body, so it is never too close to call. It refuses where
+  the body has no answer for an edge, naming the first and counting the
+  others. That is ordinary beside a spline face: a loft that wraps one
+  outline onto another has such seams. A predicate earlier in the list
+  that tells those edges from the rest leaves them out unread, where there
+  is one. The other seams of that loft have the same role and the same
+  kinds of face, so there it takes leaving all of its seams out.
 
 The distance is measured from a planar face *of the body itself*, given
 by name, and a pull is the way such a face faces. So the rule still holds

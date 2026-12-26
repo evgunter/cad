@@ -6089,8 +6089,7 @@ class GeomPred:
     total, cannot refuse — while `plane_distance` and `face_lean` are
     real length comparisons through the margin funnel, whose in-band
     candidates refuse as `SelectRefusal` rather than being silently included or
-    dropped. `edge_turn` is neither: it reads what the kernel decided when
-    it accepted the body, and refuses where the body keeps no answer."""
+    dropped. `edge_turn` is neither: see it."""
 
     @staticmethod
     def curve_kind(kinds: CurveKind | list[CurveKind]) -> GeomPred:
@@ -6161,11 +6160,16 @@ class GeomPred:
         `[EdgeTurn.Convex, EdgeTurn.Concave]` is the sharp edges.
 
         It reads what the kernel decided when it accepted the body, so it
-        has no margin. It refuses `SelectRefusal`: `turn_unread` on an
-        edge whose body keeps no answer, which today is some edges beside
-        a spline face, and `no_turn_asked` on an empty list. Putting
-        `adjacent_kinds` ahead of this atom leaves such an edge out of the
-        answer, so look at it by itself. Non-edge names never match."""
+        has no margin. It refuses `SelectRefusal`: `no_turn_asked` on an
+        empty list, and `turn_unread` where the body keeps no answer to
+        an edge. That is ordinary beside a spline face: a loft that wraps
+        one outline onto another has such seams. The message names the
+        first and counts the others. An atom earlier in the list that
+        tells such edges from the rest, where there is one, leaves them
+        unread and out of the answer, so look at them by themselves.
+        Often there is none: the other seams of that loft have the same
+        role and the same kinds, and do have an answer. Non-edge names
+        never match."""
 
 
 # Minting a revolve's role name: the four doors that ANSWER a name

@@ -28,9 +28,11 @@
 //! 2. **Patterns are structural; geometry is a second stage.**
 //!    [`Selector`] speaks role paths only. Geometry is a filter at
 //!    the materializer — [`select_where`] over a conjunction of
-//!    [`GeomPred`] atoms, split into EXACT tag reads that cannot
-//!    refuse and DECIDED comparisons that are funnel sites and
-//!    refuse in-band (`docs/SELECT-DESIGN.md` §§1-2).
+//!    [`GeomPred`] atoms: EXACT tag reads that cannot refuse, DECIDED
+//!    comparisons that are funnel sites and refuse in-band, and KEPT
+//!    readings of what the kernel decided when it accepted the body,
+//!    which refuse where it kept no answer (`docs/SELECT-DESIGN.md`
+//!    §§1-2).
 //! 3. **A name answers with values, never keys.** [`face_frame`],
 //!    [`edge_frame`], [`vertex_position`] and [`denotation`] speak
 //!    names and hand back a [`Pose`] or a count, and

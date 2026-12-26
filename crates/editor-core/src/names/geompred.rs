@@ -42,10 +42,9 @@
 //!   naming convention does the separating, not a second funnel).
 //!   [`GeomPred::FaceLean`] is the other: it decides a length the kernel
 //!   measures ([`topo::query::face_lean`]).
-//! - **KEPT** — [`GeomPred::EdgeTurn`] asks what the kernel has already
-//!   decided of the body, so it reads that decision
-//!   ([`topo::query::edge_turn`]) and has no margin of its own. An edge
-//!   the body was accepted with no answer for refuses.
+//! - **KEPT** — [`GeomPred::EdgeTurn`] reads what the kernel decided when
+//!   it accepted the body ([`topo::query`]'s module docs say what that
+//!   means).
 //!
 //! # Position is relative to the body's own geometry, never world-frame (GS-Q6)
 //!
@@ -273,14 +272,8 @@ pub enum GeomPred {
     },
     /// KEPT: the edge turns one of these ways, by the angle its material
     /// fills there. The sharp edges are [`EdgeTurn::Convex`] or
-    /// [`EdgeTurn::Concave`].
-    ///
-    /// It is the class that the finished body holds
-    /// ([`topo::query::edge_turn`]), so it has no margin. An edge the body
-    /// was accepted with no class for refuses
-    /// ([`SelectRefusal::TurnUnread`]), and so does a query that asks for
-    /// no turn at all ([`SelectRefusal::NoTurnAsked`]). Non-edge names
-    /// never match.
+    /// [`EdgeTurn::Concave`]. An empty set refuses
+    /// ([`SelectRefusal::NoTurnAsked`]). Non-edge names never match.
     EdgeTurn(EdgeTurnSet),
 }
 
@@ -359,8 +352,10 @@ pub enum SelectRefusal {
     /// edge turns, and an edge with no answer is neither in the selection
     /// nor out of it.
     TurnUnread {
-        /// The candidate that could not be read.
+        /// The first candidate that could not be read.
         name: Box<StableName>,
+        /// How many more of the names that reach the atom cannot be.
+        others: usize,
         /// Why.
         error: TurnUnread,
     },
@@ -492,18 +487,27 @@ impl crate::spoken::Say for SelectRefusal {
                     )
                 )
             }
-            Self::TurnUnread { name, error } => {
+            Self::TurnUnread {
+                name,
+                others,
+                error,
+            } => {
                 f.write_str("select: which way ")?;
                 named(f, name)?;
-                write!(f, " turns is not known: {error}.")?;
+                write!(f, " turns is not known: {error}. ")?;
+                match others {
+                    0 => f.write_str("It is the only edge asked about that is so.")?,
+                    1 => f.write_str("Another of the edges asked about is the same.")?,
+                    n => write!(f, "{n} others of the edges asked about are the same.")?,
+                }
                 match error {
                     TurnUnread::Unclassed => write!(
                         f,
                         " {}",
                         crate::sentence::Recourse(
-                            "narrow the selection ahead of the turn, by the kinds of the two \
-                             faces or by role, which leaves this edge out of the answer, so \
-                             look at it by itself"
+                            "put an atom that tells such edges from the rest earlier in the \
+                             query, where there is one: it leaves them unread and out of the \
+                             answer, so look at them by themselves"
                         )
                     ),
                     TurnUnread::Stale | TurnUnread::NotFinished(_) => Ok(()),
@@ -902,6 +906,7 @@ pub(crate) fn candidate_matches<T: topo::AtRestPolicy + Decide>(
                     Err(error) => {
                         return Err(SelectRefusal::TurnUnread {
                             name: Box::new(name.clone()),
+                            others: 0,
                             error,
                         });
                     }
@@ -1045,6 +1050,9 @@ mod census {
     #[test]
     fn a_set_turns_on_a_way_that_is_undecided_where_it_has_no_answer() {
         let sides = [None, Some(false), Some(true)];
+        for (k, lean) in Lean::ALL.into_iter().enumerate() {
+            assert_eq!(query::Listed::place(lean), k, "{lean:?}");
+        }
         for bits in 0..16_u8 {
             let set = LeanSet::of((0..4).filter(|k| bits >> k & 1 == 1).map(|k| Lean::ALL[k]));
             for known in sides.into_iter().flat_map(|a| sides.map(|b| [a, b])) {
@@ -1092,6 +1100,7 @@ mod census {
             },
             SelectRefusal::TurnUnread {
                 name: name(),
+                others: 2,
                 error: TurnUnread::Unclassed,
             },
             SelectRefusal::NoTurnAsked,

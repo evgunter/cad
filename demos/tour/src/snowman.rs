@@ -208,7 +208,11 @@ pub fn assert_volume(what: &str, body: &Body<f64>, expected: f64, tol: Tol) -> f
 fn waist(body: &AtRestBody<f64>) -> Vec<EdgeKey> {
     query::all_edges(body)
         .into_iter()
-        .filter(|&e| query::edge_turn(body, e) == Ok(EdgeTurn::Concave))
+        .filter(|&e| {
+            let turn = query::edge_turn(body, e)
+                .unwrap_or_else(|why| panic!("which way {e:?} turns is not known: {why}"));
+            turn == EdgeTurn::Concave
+        })
         .collect()
 }
 

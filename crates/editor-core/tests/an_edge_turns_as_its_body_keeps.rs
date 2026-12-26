@@ -376,8 +376,12 @@ fn an_edge_with_no_class_refuses() {
         ) {
             Err(SelectRefusal::TurnUnread {
                 name,
+                others,
                 error: TurnUnread::Unclassed,
-            }) => assert!(unclassed.contains(&name), "{name:?}"),
+            }) => {
+                assert!(unclassed.contains(&name), "{name:?}");
+                assert_eq!(others, unclassed.len() - 1);
+            }
             other => panic!("expected TurnUnread, got {other:?}"),
         }
     }

@@ -10,7 +10,7 @@
 //! both (the layering precedent: defined lowest,
 //! re-exported upward).
 //!
-//! # The load-bearing split: EXACT vs DECIDED
+//! # The load-bearing split: EXACT, KEPT, DECIDED
 //!
 //! - **EXACT** — [`edge_carrier_matches`], [`face_surface_matches`],
 //!   [`edge_adjacent_matches`] (and the kind reads under them) read a
@@ -40,7 +40,8 @@
 //! - **KEPT** — [`edge_turn`] reads what the kernel decided when it
 //!   accepted the body, so it takes a finished body
 //!   ([`crate::FinishedBody`]). It decides nothing and has no margin, and
-//!   it refuses ([`TurnUnread`]) where the body keeps no answer.
+//!   it refuses ([`TurnUnread`]) where the body keeps no answer: silence
+//!   either way would be a claim about the edge.
 //! - **The decided position predicate is the document layer's.** A
 //!   selector measuring an entity against a pose decides through
 //!   `editor-core`'s pose module, because the pose value is a value
@@ -133,8 +134,9 @@ pub type SurfaceKindSet = SetOf<SurfaceKind>;
 pub type EdgeTurnSet = SetOf<EdgeTurn>;
 
 impl<E: Listed> SetOf<E> {
-    /// The set of exactly these. An EMPTY set matches nothing (the same
-    /// posture as an empty document-layer `Selector`).
+    /// The set of exactly these. An empty set holds nothing, and whoever
+    /// asks by one says what that means: the kind predicates match
+    /// nothing, and a query for edges that turn no way refuses.
     #[must_use]
     pub fn of(members: impl IntoIterator<Item = E>) -> Self {
         let bits = members.into_iter().fold(0, |set, e| set | Self::bit(e));
@@ -153,7 +155,7 @@ impl<E: Listed> SetOf<E> {
         self.0 & Self::bit(member) != 0
     }
 
-    /// Whether the set is empty (matches nothing).
+    /// Whether the set is empty.
     #[must_use]
     pub fn is_empty(self) -> bool {
         self.0 == 0

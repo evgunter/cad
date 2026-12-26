@@ -574,6 +574,7 @@ fn select_refusal_display_names_its_content_not_its_struct() {
         (
             SelectRefusal::TurnUnread {
                 name: Box::new(face_name()),
+                others: 2,
                 error: editor_core::TurnUnread::Unclassed,
             },
             vec![
@@ -581,6 +582,8 @@ fn select_refusal_display_names_its_content_not_its_struct() {
                 "node 000000000007",
                 "turns is not known",
                 "along the whole edge",
+                "2 others of the edges asked about are the same",
+                "earlier in the query, where there is one",
             ],
         ),
         (

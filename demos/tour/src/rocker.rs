@@ -21,8 +21,8 @@
 //! The keyhole through the arm is the 3-D counterpart: extruded sharp,
 //! then its two convex disc/slot creases are rounded by `fillet_edges`
 //! on the solid, selected by description (a convex line between a
-//! cylinder and a plane) and checked against the closed form for the section a
-//! convex ruled crease's rolling ball removes.
+//! cylinder and a plane) and checked against the closed form for the
+//! section a convex ruled crease's rolling ball removes.
 //!
 //! Constructors are generic over [`Scalar`] (M4 PR 8b): the f64 tour
 //! and the Probe K-telemetry sweep build the SAME geometry.
@@ -338,7 +338,9 @@ fn keyhole_creases<B: FinishedBody>(plate: &B) -> Vec<EdgeKey> {
         .filter(|&e| {
             query::edge_carrier_matches(plate, e, CurveKindSet::just(CurveKind::Line))
                 && query::edge_adjacent_matches(plate, e, cylinder, plane)
-                && query::edge_turn(plate, e) == Ok(EdgeTurn::Convex)
+                && query::edge_turn(plate, e)
+                    .unwrap_or_else(|why| panic!("which way {e:?} turns is not known: {why}"))
+                    == EdgeTurn::Convex
         })
         .collect()
 }

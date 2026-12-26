@@ -11,7 +11,7 @@ evaluation and returns names, and the caller stores them: there is no
 live query in a recipe (DESIGN `[identity]`). Everything below follows
 from that and from the rule that a numeric decision has a margin.
 
-## §1 — Predicates are exact or decided
+## §1 — Predicates are exact, decided or kept
 
 - **Exact**: a curve's kind, a surface's kind, the pair of kinds across
   an edge. The stored tag is the semantic kind, since analytic geometry
@@ -98,7 +98,8 @@ a decision of its own. So an edge's turn has no margin here. It is the
 class that the body was accepted with (DESIGN `[topology.tiers]`), and an
 edge that was accepted with none refuses (§2), naming it. Today that is an
 edge beside a spline face whose reading does not carry along its whole
-length
+length, and it is ordinary: a loft that wraps one outline onto another has
+such seams
 (`work/embedsmooth/an-unread-edge-is-left-unmarked-not-refused-at-rest.md`).
 
 ## §2 — Geometry filters what structure selected
@@ -109,8 +110,9 @@ it is a second stage, `select_where`, not a field of the pattern: the
 pattern narrows the names, and each survivor is resolved and tested
 against the conjunction of the atoms. A union is two calls.
 
-A decided atom may have no answer, and neither silence is honest, so
-`select_where` can refuse where `select` cannot:
+A decided atom may have no answer, and a kept one may find none kept.
+Neither silence is honest, so `select_where` can refuse where `select`
+cannot:
 
 - **A margin in the band refuses, naming the candidate.** Including it
   or dropping it would each be a guess.
@@ -122,9 +124,11 @@ A decided atom may have no answer, and neither silence is honest, so
   lean over a spline or a spindle face
   (`work/newverbs/a-spline-or-spindle-faces-lean-is-not-bounded.md`).
 - **An edge that the body keeps no turn for refuses, naming it**, under
-  any set of turns. A kind pair ahead of the turn leaves such an edge out
-  of the answer in the same way. A query that asks for no turn at all
-  refuses too.
+  any set of turns, and counting the others asked about that are the same.
+  An earlier atom that tells such edges from the rest leaves them out in
+  the same way, but there may be none: a wrapped loft's unread seams share
+  their role and their kinds with seams that are read. A query that asks
+  for no turn at all refuses too.
 - **A tied name is asked of every candidate (GS-Q4).** All match and the
   name is in, still tied; none match and it is out; a mixture refuses.
   Leaving tied names out altogether would shrink the result silently.

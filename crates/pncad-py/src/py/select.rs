@@ -19,8 +19,7 @@
 //! `GeomPred`'s Rust docs split the atoms into EXACT (tag reads —
 //! total, no funnel, cannot refuse), DECIDED (`plane_distance`, a
 //! funnel site whose in-band candidates REFUSE) and KEPT (`edge_turn`,
-//! which reads what the kernel decided when it accepted the body, and
-//! refuses where the body keeps no answer). The split crosses as
+//! `pncad::topo::query`'s module docs). The split crosses as
 //! TYPED structure, not as a boolean: a decided in-band margin raises
 //! `SelectRefusal` with `reason="in_band"`, a tied name whose
 //! candidates disagree raises `reason="tied_disagrees"` — exactly the
@@ -749,8 +748,7 @@ impl Selector {
 /// `adjacent_kinds` read the carrier's enum tag — total, no funnel,
 /// cannot refuse. `plane_distance` and `face_lean` are real length
 /// comparisons — `k_stats` funnel sites whose in-band candidates refuse
-/// typed. `edge_turn` is neither: it reads what the kernel decided when
-/// it accepted the body, and refuses where the body keeps no answer.
+/// typed. `edge_turn` is neither (KEPT).
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone)]
 pub(crate) struct GeomPred(pub(crate) s::GeomPred);
@@ -832,11 +830,7 @@ impl GeomPred {
         }))
     }
 
-    /// KEPT: the edge turns one of these ways, by the angle its material
-    /// fills there. It is what the kernel decided when it accepted the
-    /// body, so it has no margin. An edge the body was accepted with no
-    /// answer for refuses (`turn_unread`), and so does an empty list
-    /// (`no_turn_asked`). Non-edge names never match.
+    /// KEPT: the edge turns one of these ways (`GeomPred::EdgeTurn`).
     #[staticmethod]
     fn edge_turn(turns: EdgeTurns) -> Self {
         Self(s::GeomPred::EdgeTurn(turns.to_kernel()))
