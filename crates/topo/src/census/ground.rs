@@ -71,6 +71,11 @@ struct Beside<'a, T: Real> {
 // work-bound: cap — the edge has no direction, and the touch is left open as `CurvedUnread::EdgeDirection`
 const HALVINGS: i32 = 64;
 
+fn mutant(name: &str) -> bool {
+    (name == "base" && crate::PROBE_BASE.load(core::sync::atomic::Ordering::Relaxed))
+        || std::env::var("CAD_MUT").is_ok_and(|m| m.split(',').any(|x| x == name))
+}
+
 /// How often the reach that a chart's arm is asked over is halved, to clear a
 /// crease, before the chart is taken to have none at the point.
 // work-bound: cap — the chart bounds no normal at the point, and the touch is left open as `CurvedUnread::EdgeDirection`
@@ -98,6 +103,9 @@ impl<'a, T: Decide> Sheet<'a, T> {
             }
             On::Chart { chart, image, .. } => {
                 let uv = image.eval(t);
+                if mutant("nooff") {
+                    return T::zero();
+                }
                 (chart.eval(uv.x, uv.y) - q).norm()
             }
         }
@@ -109,7 +117,17 @@ impl<'a, T: Decide> Sheet<'a, T> {
     fn turning(&self, p: Point3<T>, ball: T) -> Option<T> {
         let radius = match &self.on {
             On::Implicit(surface) => geom_brep::one_sheet_radius(surface, p, ball),
-            On::Chart { arm, .. } => *arm,
+            On::Chart { arm, .. } => {
+                if mutant("arm4") {
+                    *arm * T::from_f64(4.0)
+                } else if mutant("arm16") {
+                    *arm * T::from_f64(16.0)
+                } else if mutant("flat") {
+                    T::from_f64(1e9)
+                } else {
+                    *arm
+                }
+            }
         };
         structure_ascends(ball, radius).then(|| T::one() / (radius - ball))
     }
@@ -256,7 +274,9 @@ pub(super) fn edge_direction<T: geom_brep::ScalarLanes>(
     let edge = body.edge(e).ok_or(TouchUnread::Corrupt)?;
     let curve = edge.certified().ok_or(unread)?;
     let carrier = curve.carrier();
-    if !matches!(carrier, geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_)) {
+    if !matches!(carrier, geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_))
+        || (mutant("base") && beside_a_spline(body, e)?)
+    {
         return Ok(None);
     }
     let sides = beside(body, e)?;
