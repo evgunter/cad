@@ -1609,7 +1609,7 @@ pub(super) fn classify_arm<T: Decide + Bounds>(
         return match (sa.kind(), sb.kind(), carrier.as_circle()) {
             (Plane, Plane, _) => Ok((
                 BlendArm::PlanePlaneStrip,
-                chamfer_strip(p, UnitVec3::squared(tau), n_a, n_b, radius, band).map_err(framed)?,
+                chamfer_strip(p, UnitVec3::along(tau), n_a, n_b, radius, band).map_err(framed)?,
                 None,
             )),
             // A circle where a cylinder meets a plane: the frustum, once
@@ -1651,7 +1651,7 @@ pub(super) fn classify_arm<T: Decide + Bounds>(
     match (sa, sb) {
         (Surface::Plane { .. }, Surface::Plane { .. }) => Ok((
             BlendArm::PlanePlaneCylinder,
-            plane_plane_blend(p, UnitVec3::squared(tau), n_a, n_b, size, convexity, band)
+            plane_plane_blend(p, UnitVec3::along(tau), n_a, n_b, size, convexity, band)
                 .map_err(arm_missed(at))?,
             None,
         )),
@@ -1722,9 +1722,10 @@ pub(super) fn classify_arm<T: Decide + Bounds>(
 /// **A plane support's outward unit normal**: its frame's minted axis,
 /// flipped where the face is reversed, the direction
 /// [`geom_brep::implicit_outward_normal`] reads off the plane's
-/// gradient, here kept as the unit it already is.
+/// gradient, held as a direction.
 fn plane_normal<T: Real>(frame: &geom::Frame<T>, sense: geom_brep::FaceSense) -> UnitVec3<T> {
-    UnitVec3::held(geom_brep::OutwardNormal::from_chart(frame.axis_unit().get(), sense).vec())
+    let axis = frame.axis_unit();
+    if sense.same_sense() { axis } else { -axis }
 }
 
 /// **The chamfer's frustum row**: a circle where a cylinder meets a
@@ -3119,7 +3120,7 @@ pub(crate) fn turn_reading<T: Decide, B: Banded<T>>(
             .map(|(start, end)| if start == vertex { end } else { start });
         far.and_then(|v| body.get_vertex(v))
             .and_then(|v| body.get_point(v.point))
-            .map(|q| UnitVec3::squared(*q - p))
+            .map(|q| UnitVec3::along(*q - p))
             .ok_or_else(|| unresolved(EntityId::Edge(e), "a turning edge's far end"))
     };
     let along_unit = out(third)?;
@@ -4821,10 +4822,7 @@ mod junction_arm_rows {
             )
             .unwrap(),
         ));
-        let line = Curve3::line(
-            Point3::origin(),
-            UnitVec3::squared(Vec3::new(-1.0, 0.0, 0.0)),
-        );
+        let line = Curve3::line(Point3::origin(), UnitVec3::along(Vec3::new(-1.0, 0.0, 0.0)));
         let junction = Point3::origin();
         let reach = (0..=100_000)
             .map(|k| hook.eval(f64::from(k) / 1e5).distance(junction))

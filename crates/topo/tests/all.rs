@@ -110,8 +110,6 @@ mod a_keel_on_the_floor_subtracts_as_a_slit;
 mod a_keel_wrapped_at_both_ends_splits_as_a_ring;
 #[path = "a_rim_moved_down_a_chain_keeps_its_arm.rs"]
 mod a_rim_moved_down_a_chain_keeps_its_arm;
-#[path = "a_rotation_squares_a_line_direction_how_often.rs"]
-mod a_rotation_squares_a_line_direction_how_often;
 #[path = "a_run_out_along_two_edges_and_back_along_one_chord_builds.rs"]
 mod a_run_out_along_two_edges_and_back_along_one_chord_builds;
 #[path = "a_run_past_a_slit_of_its_own_operand_takes_the_ties_order.rs"]
@@ -122,6 +120,8 @@ mod a_shown_miss_holds_at_every_corner_of_the_box;
 mod a_slit_tip_at_a_cone_apex_reads_its_full_turn;
 #[path = "a_sliver_whose_wall_closes_a_lens_at_one_vertex.rs"]
 mod a_sliver_whose_wall_closes_a_lens_at_one_vertex;
+#[path = "a_solid_whose_faces_meet_themselves_is_cut_and_stood_on.rs"]
+mod a_solid_whose_faces_meet_themselves_is_cut_and_stood_on;
 #[path = "a_spline_faces_stated_image_ends_by_its_carriers_incidence.rs"]
 mod a_spline_faces_stated_image_ends_by_its_carriers_incidence;
 #[path = "a_spline_walls_volume_holds_at_every_degree.rs"]
