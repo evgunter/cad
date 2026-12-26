@@ -2,12 +2,14 @@
 id: a-spheroid-face-measures-its-closed-form-volume-and-area
 kind: unit
 title: A spheroid face measures inside its certified bound: the closed-form volume, and the area
-status: dispatched
+status: closed
 opened: 2026-11-22
+closed: 2026-12-26
 priority: P0
 cost: M
 parent: an-ovoid-cannot-be-authored
 branch: ovoid/spheroid-measure
+pr: 11566
 ---
 
 

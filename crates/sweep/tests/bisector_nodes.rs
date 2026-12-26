@@ -1176,11 +1176,12 @@ fn keeps_the_lune(what: &str, order: &str, op: &str) -> bool {
 
 /// Whether `r` refuses at the result's gate with a tie read narrow
 /// (`TieRefused::Narrow`), in the zero where `zero`, else in band, and
-/// with nothing else but the same two edges standing in band of each
-/// other between their two ends on one face
-/// (`LoopSelfMeetingUndecided`).
+/// with nothing else but what the same two edges leave undecided: that
+/// they stand in band of each other between their two ends on one face
+/// (`LoopSelfMeetingUndecided`), and the turn of a loop they stand
+/// together in (`LoopTurnUndecided`).
 fn narrow(r: &Result<BooleanResult<f64>, topo::BooleanError>, zero: bool) -> bool {
-    use topo::{TieGap, TieRefused, ValidationError};
+    use topo::{LoopTurnEdge, LoopTurnWhy, TieGap, TieRefused, ValidationError};
     let Err(topo::BooleanError::ResultInvalid { findings }) = r else {
         return false;
     };
@@ -1206,6 +1207,11 @@ fn narrow(r: &Result<BooleanResult<f64>, topo::BooleanError>, zero: bool) -> boo
                 parts: [topo::Cell::Edge(a), topo::Cell::Edge(b)],
                 ..
             } => tied.contains(&pair(*a, *b)),
+            ValidationError::LoopTurnUndecided { unread, .. } => matches!(
+                unread.why,
+                LoopTurnWhy::Together([LoopTurnEdge::Edge(a), LoopTurnEdge::Edge(b)])
+                    if tied.contains(&pair(a, b))
+            ),
             _ => false,
         })
 }
