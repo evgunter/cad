@@ -231,13 +231,14 @@ fn area() -> f64 {
 }
 
 /// **A claim is decided however wide the first reading leaves the area.** The
-/// degree-5 wall whose weights differ by a factor of over a thousand: read
-/// once, its caps' areas are anything up to 10¹⁰ m², and what a move of ε
-/// changes the volume by is up to ten times the volume at the default ε. The
-/// caps' fluxes are at their floor from the start, so nothing but their areas
-/// is left to refine. A claim a tenth of the volume either side of it is
-/// decided the way the volume lies, within a sixteenth of a question's
-/// constant, and the area read holds the closed form.
+/// degree-5 wall whose weights differ by a factor of over a thousand. The
+/// first reading of its caps' areas has no upper end, and the second leaves
+/// them anything up to 10¹⁰ m², where what a move of ε changes the volume by
+/// is up to ten times the volume at the default ε. The caps' fluxes are at
+/// their floor from the start, so nothing but their areas is left to refine. A
+/// claim a tenth of the volume either side of it is decided the way the volume
+/// lies, within a sixteenth of a question's constant, and the area read holds
+/// the closed form.
 ///
 /// Red where a walk ranks its work by the fluxes' width alone: the volume is
 /// known to `1e-10` at the end of the whole constant, and the claim is
@@ -254,9 +255,9 @@ where
     let first = topo::mass_properties(
         &body,
         tol(),
-        topo::test_support::resolution(1.0)
+        topo::test_support::resolution(1e-3)
             .settle
-            .within(Budget::readings(1.0)),
+            .within(Budget::readings(2.0)),
     );
     let wide = first.unwrap().enclosure.area_pad;
     assert!(wide > 1e6, "fixture, {scalar}: the area reads ± {wide}");
@@ -280,7 +281,7 @@ where
             "{scalar}: {} outside [{lo}, {hi}]",
             area()
         );
-        // At an ε whose move changes less, the first reading decides.
+        // At an ε whose move changes less, that area decides.
         let waits = tol().eps() * wide > 0.2 * volume;
         assert!(!waits || hi <= 0.1 * wide, "{scalar}: never refined: {hi}");
     }
