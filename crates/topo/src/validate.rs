@@ -14139,14 +14139,22 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             return Err(read.refused);
         }
         let bar = Bar::of_gate(records.is_empty(), &read);
-        Ok(Self {
+        let out = Self {
             body,
             records,
             bar,
             kept: crate::finish::KeptTier3::new(sign, facts),
             held: None,
             boxes,
-        })
+        };
+        if crate::gate_measure::on() {
+            if !out.records.is_empty() {
+                crate::gate_measure::held::<T>(out.records.len());
+            } else if let Ok(band) = linear_band(tol) {
+                measure_gate_ask(&out, band);
+            }
+        }
+        Ok(out)
     }
 
     /// **[`Self::validate`], then the cells the door made read against the
@@ -14734,6 +14742,44 @@ fn census_verdict<T: geom_core::Decide + crate::props::AtRestPolicy + geom_core:
         Ok(())
     } else {
         Err(errors)
+    }
+}
+
+/// MEASUREMENT ONLY: the at-rest gate's ask, logged and passed.
+fn measure_gate_ask<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+    at: &AtRestBody<T>,
+    band: Band,
+) {
+    use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, embedded};
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let body = &at.body;
+    let mut on: std::collections::BTreeMap<(crate::SolidKey, crate::PointKey), usize> =
+        std::collections::BTreeMap::new();
+    for (v, vertex) in body.vertices() {
+        if let Some(s) = crate::census::census_entity_solid(body, crate::EntityId::Vertex(v)) {
+            *on.entry((s, vertex.point)).or_default() += 1;
+        }
+    }
+    for (solid, _) in body.solids() {
+        let faces = body.faces_of_solid(solid).unwrap_or_default();
+        if faces.is_empty() {
+            continue;
+        }
+        let ties = on
+            .iter()
+            .filter(|((s, _), n)| *s == solid && **n > 1)
+            .count();
+        let n = faces.len();
+        crate::gate_measure::set_ties(ties);
+        crate::gate_measure::start::<T>(n);
+        let t = std::time::Instant::now();
+        let report = geom_core::k_stats::unlogged("gate-measure", || {
+            embedded(&at.geometric(), faces, band, budgets)
+        });
+        crate::gate_measure::log(body, n, &report, t.elapsed().as_secs_f64());
     }
 }
 
