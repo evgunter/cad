@@ -46,8 +46,6 @@ geom_core::decisions! {
     pub enum ChartLoopRead {
         /// A junction's gap is zero.
         JunctionClosed,
-        /// A junction's least gap is open.
-        JunctionOpen,
         /// A circle stands clear of the axis it is carried to.
         AxisInside,
         /// A loop is a whole number of turns.
@@ -80,15 +78,6 @@ pub(super) fn excess<T: Decide>(gap: T, slack: T) -> T {
     (gap - slack).max(T::zero())
 }
 
-/// A junction's chart gap, less whole periods, in excess of its stated
-/// slack (metres; `0` within it): read high, for the closed decision,
-/// and low, for the open one. A lane whose gap is one value hands the
-/// same margin twice.
-pub(super) struct JunctionExcess<T, A = ()> {
-    pub(super) hi: Margin<T, A>,
-    pub(super) lo: Margin<T, A>,
-}
-
 fn escalated(cause: geom_core::Indeterminate) -> PropsError {
     PropsError::Escalated {
         cause,
@@ -96,31 +85,25 @@ fn escalated(cause: geom_core::Indeterminate) -> PropsError {
     }
 }
 
-/// **One junction closes** (`ChartLoopRead::JunctionClosed`,
-/// `ChartLoopRead::JunctionOpen`), with the band `(ε, Kε)`:
+/// **One junction closes** (`ChartLoopRead::JunctionClosed`): `gap` is
+/// the junction's chart gap, less whole periods, in excess of its stated
+/// slack (metres; `0` within it), read with the band `(ε, Kε)`:
 ///
-/// - **closed** when the high excess is under `ε` — every gap the
-///   reading admits is within the slack and `ε`;
-/// - **open** ([`PropsError::ChartLoopOpen`]) when the high excess is
-///   beyond `Kε` and so is the low one, through the funnel's positive
-///   gate — no gap the reading admits is within the slack and `Kε`;
+/// - **closed** when it is zero: every gap the reading admits is within
+///   the slack and `ε`;
+/// - **open** ([`PropsError::ChartLoopOpen`]) when it is positive: no gap
+///   the reading admits is within the slack and `Kε`;
 /// - **escalated** otherwise. A junction the reading cannot decide is
 ///   never measured.
 pub(super) fn require_junction_closed<T: Decide, A: geom_core::MarginTerms>(
-    gap: JunctionExcess<T, A>,
+    gap: Margin<T, A>,
     band: Band,
 ) -> Result<(), PropsError> {
-    if decide(ChartLoopRead::JunctionClosed, gap.hi, band).map_err(|e| escalated(e.erased()))?
-        == Sign::Zero
-    {
-        return Ok(());
+    match decide(ChartLoopRead::JunctionClosed, gap, band).map_err(|e| escalated(e.erased()))? {
+        Sign::Zero => Ok(()),
+        Sign::Positive => Err(PropsError::ChartLoopOpen),
+        Sign::Negative => unreachable!("an excess is never negative ([`excess`])"),
     }
-    Err(
-        match geom_core::k_stats::decide_positive(ChartLoopRead::JunctionOpen, gap.lo, band) {
-            Ok(()) => PropsError::ChartLoopOpen,
-            Err(cause) => escalated(cause.erased()),
-        },
-    )
 }
 
 /// **A face's loops wind its chart as a boundary does**
@@ -180,10 +163,10 @@ pub(super) struct IntervalJunction<const N: usize> {
 ///
 /// At each junction each coordinate's gap is taken less the whole number
 /// `m` of periods the caller read off it, and the junction's gap is
-/// `G = Σ lever·|Δ − m·τ|` over the coordinates, an enclosure. Its upper
-/// bound's excess over the slack `S` (the ends' own and
-/// [`VERTEX_SLACK`]`·ε`) is the closed reading, its lower bound's the
-/// open one ([`require_junction_closed`]). A loop's chart images are
+/// `G = Σ lever·|Δ − m·τ|` over the coordinates, an enclosure. Its two
+/// bounds' excesses over the slack `S` (the ends' own and
+/// [`VERTEX_SLACK`]`·ε`) are the two ends of the one decision
+/// ([`require_junction_closed`]). A loop's chart images are
 /// continuous along each edge, so once every junction is closed its
 /// turns are the sum of its junctions' `m`.
 pub(super) fn interval_loop_turns<T: Decide, const N: usize>(
@@ -200,10 +183,10 @@ pub(super) fn interval_loop_turns<T: Decide, const N: usize>(
         }
         let slack = j.slack + VERTEX_SLACK * band.zero();
         require_junction_closed(
-            JunctionExcess {
-                hi: Margin::<T>::bound_of(Margin::of(excess(certified_hi(gap), slack))),
-                lo: Margin::<T>::bound_of(Margin::of(excess(lo_or_refuse(gap), slack))),
-            },
+            Margin::<T>::between(
+                excess(lo_or_refuse(gap), slack),
+                excess(certified_hi(gap), slack),
+            ),
             band,
         )?;
         // `m` is finite here: a refused enclosure reads `NaN` in the gap
@@ -590,8 +573,7 @@ pub(super) fn require_joints_closed<T: Decide, const N: usize>(
 /// **A closed form's junction closes**, its gap `gap` (m) one value read
 /// against [`VERTEX_SLACK`]`·ε` ([`require_junction_closed`]).
 pub(super) fn require_gap_closed<T: Decide>(gap: T, band: Band) -> Result<(), PropsError> {
-    let over = Margin::of(excess(gap, vertex_slack(band)));
-    require_junction_closed(JunctionExcess { hi: over, lo: over }, band)
+    require_junction_closed(Margin::of(excess(gap, vertex_slack(band))), band)
 }
 
 /// **A closed loop's whole turns** from its total angle `W` (rad),

@@ -214,3 +214,7 @@ passes the body, and tier 3′ refuses it
 is recorded (`crates/sweep/tests/two_wedge_ends_on_one_line.rs`). The
 re-pairing owed here covers a line the destination already holds an
 edge on, as well as the cavity's own.
+
+## A false ending on this refusal (2026-12-25, SCALAR)
+
+Where the coincident edges are those of two solids of the operand, there is a way through, and the refusal says that there is none ("There is no way through yet", `BooleanError::Revert`'s arm in `crates/topo/src/boolean/mod.rs`). A pin standing flush in its bore, a cone flush in its sink, or a ring whose seam lies on its groove's, the two as one operand taken away from a block that holds them: the cut refuses here, and cutting by one piece and then by the other builds a valid body. Found by the review of PR 11161 (`p9_recourse` in `crates/sweep/tests/review_a_curved_seat_probes.rs`, branch `scalar/review-a-curved-seat`). The slit of one solid has no such way, so the sentence turns on whether the two edges lie in one solid.

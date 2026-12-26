@@ -5,15 +5,12 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use geom_brep::{CertifyError, PcurveCheck, RowRefusal, ScalarLanes};
+use geom_brep::ScalarLanes;
 use geom_core::{Band, Dual64, Interval, Point2, Point3, RigidMotion, Sym, Tol, UnitVec3, Vec3};
 use profile::{ProfileLoop, RawLoop as _, SketchPlane};
 use sweep::test_support::{finished, stacked_at};
 use topo::boolean::{PairUnread, PairVerdict, carrier_pair_decided};
-use topo::{
-    AtRestBody, Body, BooleanError, BooleanResult, EdgeSubject, EulerOpError, FaceKey, JoinError,
-    Reflection,
-};
+use topo::{AtRestBody, Body, BooleanResult, FaceKey, Reflection};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -290,13 +287,14 @@ fn volume(body: &AtRestBody<f64>) -> f64 {
 }
 
 /// **Two lofts that share a wall, by the glue's record.** The difference is
-/// the first loft whole and the intersection nothing, in either order. The
-/// union refuses at the join: the edge it mints is stated by a row over its
-/// two walls, and the row does not lie on the edge on one of them
-/// (`work/splice/a-loft-cut-in-two-does-not-unite-again.md`, 16). Red where
-/// the union builds: hold it to the sum of the two volumes then.
+/// the first loft whole and the intersection nothing, in either order, and
+/// the union is both, the wall gone: the volumes' sum, its two pairs of caps
+/// one face each. The
+/// union's join mints a chord along each of the wall's side edges, run back
+/// from the edge it copies. *Red where* the rows that state such an edge on
+/// its two walls keep the edge's own parameter.
 #[test]
-fn lofts_sharing_a_wall_subtract_and_do_not_overlap() {
+fn lofts_sharing_a_wall_unite_subtract_and_do_not_overlap() {
     let a = finished("the barrel", barrel(), tol());
     let b = finished("the loft beside it", beside(0, 0.0), tol());
     for (x, y) in [(&a, &b), (&b, &a)] {
@@ -312,22 +310,18 @@ fn lofts_sharing_a_wall_subtract_and_do_not_overlap() {
             matches!(both, Ok(BooleanResult::Empty)),
             "nothing is in both: {both:?}"
         );
-        let united = topo::union(x, y, tol());
-        let Err(BooleanError::Join(join)) = &united else {
-            panic!("the union refuses at the join: {united:?}");
+        let united = match topo::union(x, y, tol()) {
+            Ok(BooleanResult::Body(united)) => united.body,
+            other => panic!("the union builds: {other:?}"),
         };
-        assert!(
-            matches!(
-                join.error(),
-                JoinError::Euler(EulerOpError::DescriptionUncertified {
-                    edge: EdgeSubject::Minted,
-                    error: CertifyError::Row {
-                        refusal: RowRefusal::Image(Some(PcurveCheck::MapResidual)),
-                        ..
-                    },
-                })
-            ),
-            "{united:?}"
-        );
+        assert_eq!(united.faces().count(), 8);
+        assert_eq!(united.edges().count(), 18);
+        assert_eq!(united.vertices().count(), 12);
+        let (got, want) = (volume(&united), volume(x) + volume(y));
+        assert!((got - want).abs() < 1e-12, "{got} for {want}");
+        // By the sections' areas over the height: at half width `w`, `4w²`
+        // and `4.5w − 0.75w²`, `w = 1 + s − s²` over `s = z/2`.
+        let exact = 164.0 / 15.0 + 8.45;
+        assert!((got - exact).abs() < 1e-12, "{got} for {exact}");
     }
 }

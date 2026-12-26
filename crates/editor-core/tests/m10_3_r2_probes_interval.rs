@@ -429,7 +429,9 @@ fn a_degenerate_varying_axis_is_one_leaf_and_never_a_silent_partial() {
     assert_eq!(degenerate.split(depth), None);
     // And it binds at Interval as the nominal exactly.
     let env = var_env_over::<Interval, _>(&doc, &degenerate).expect("a point axis binds");
-    let editor_core::expr::ParamValue::Continuous { value, .. } = env.bindings[&depth] else {
+    let editor_core::expr::ParamValue::Continuous { value, .. } =
+        *env.binding(depth).expect("bound")
+    else {
         panic!("depth is continuous")
     };
     use geom_core::test_support::RawEnds as _;

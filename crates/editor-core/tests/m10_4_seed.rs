@@ -404,7 +404,7 @@ fn the_seed_is_exactly_one_and_zero_by_construction() {
         &editor_core::Seeding::one(var(&doc, "hole_r")),
     )
     .expect("hole_r is continuous");
-    let binding = |n: &'static str| match env.bindings[&var(&doc, n)] {
+    let binding = |n: &'static str| match *env.binding(var(&doc, n)).expect("bound") {
         ParamValue::Continuous { value, .. } => value,
         ParamValue::Count(_) => panic!("{n} is continuous"),
     };

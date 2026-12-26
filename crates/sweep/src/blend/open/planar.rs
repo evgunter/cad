@@ -73,10 +73,12 @@ use crate::blend::naming::BlendNaming;
 use crate::blend::surgery::{
     CORNER_SUPPORT_NOT_PLANAR, ContactCarrier, Described, ExpectedSource, SourceFaces, chord_site,
     disagrees, halves_of, host_side_half, invariant_broken, op, open_trimline, point_of,
-    retire_fragment, split_fragment, unbuilt_geometry, unresolved, unwalked,
+    retire_fragment, split_fragment, unbuilt_end, unbuilt_geometry, unresolved, unwalked,
 };
 use crate::blend::trihedron::{VALENCE, off_edge};
-use crate::blend::{BlendDecision, BlendError, BlendKind, BlendSite, carrier_frame_refused};
+use crate::blend::{
+    BlendDecision, BlendError, BlendKind, BlendSite, UnbuiltEnd, carrier_frame_refused,
+};
 use geom_brep::Convexity;
 
 /// One corner: a trivalent vertex all of whose edges are requested.
@@ -981,9 +983,15 @@ pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
             ));
         }
     };
-    let mitre = match kind {
-        BlendKind::Chamfer => ContactCarrier::Chord,
-        BlendKind::Fillet => {
+    let mitre = match (turn.meet.seam, kind) {
+        (Some(seam), _) => ContactCarrier::Seam {
+            curve: seam
+                .carrier(band.zero())
+                .ok_or_else(|| unbuilt_end(UnbuiltEnd::SeamUnread { vertex, kind }))?,
+            turn: vertex,
+        },
+        (None, BlendKind::Chamfer) => ContactCarrier::Chord,
+        (None, BlendKind::Fillet) => {
             let unbuilt = || unbuilt_geometry(EntityId::Vertex(vertex), MITRE_NOT_AN_ELLIPSE);
             let p = point_of(body, vertex)
                 .ok_or_else(|| unresolved(EntityId::Vertex(vertex), "a turn's vertex"))?;
@@ -1162,9 +1170,6 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
     // ends in an arc; the chamfer's meets them at an angle and closes
     // its corner and its ends on chords.
     let trim_carrier = |edge: EdgeKey, face: FaceKey| -> Result<ContactCarrier<T>, BlendError> {
-        if let Some(trim) = mixed_trim(edge, face)? {
-            return Ok(trim.contact());
-        }
         match kind {
             BlendKind::Fillet => {
                 let l = opens
@@ -1406,7 +1411,25 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
                 point_of(body, x).ok_or_else(|| unresolved(EntityId::Vertex(x), "a foot"))?,
                 point_of(body, y).ok_or_else(|| unresolved(EntityId::Vertex(y), "a foot"))?,
             );
-            let spec = match mixed_trim(chord.edge, f)? {
+            let trim = match mixed_trim(chord.edge, f)? {
+                Some(trim) => {
+                    let turned = |v: VertexKey, p: Point3<T>| {
+                        turns
+                            .iter()
+                            .any(|t| t.turn.vertex == v && t.turn.meet.seam.is_some())
+                            .then_some(p)
+                    };
+                    let ends = [turned(chord.from, px), turned(chord.to, py)];
+                    Some(trim.ending(ends).ok_or_else(|| {
+                        disagrees(
+                            EntityId::Edge(chord.edge),
+                            "a turning band's trim has no end",
+                        )
+                    })?)
+                }
+                None => None,
+            };
+            let spec = match &trim {
                 Some(trim) => trim.spec(px, py).ok_or_else(|| {
                     unbuilt_geometry(EntityId::Edge(chord.edge), "a band's trim arc on a support")
                 })?,
@@ -1422,7 +1445,10 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
                 .map_err(|e| op("trimline mef", e))?;
             described.push((
                 created.edge,
-                trim_carrier(chord.edge, f)?,
+                match &trim {
+                    Some(trim) => trim.contact(),
+                    None => trim_carrier(chord.edge, f)?,
+                },
                 crate::blend::chain::LinkAt::edge(chord.edge),
             ));
             // The chord runs foot(from) → foot(to): it parallels its
@@ -2055,7 +2081,7 @@ mod tests {
             let admitted: Vec<AdmittedOpen<'_, f64>> = chains
                 .iter()
                 .map(|c| {
-                    OpenBand::admit(&body, c, &crate::blend::band_end::CutOffs::none())
+                    OpenBand::admit(&body, c, &crate::blend::band_end::CutOffs::none(), &[])
                         .expect("a cube's links are plane–plane")
                         .first()
                 })
@@ -2209,7 +2235,7 @@ mod tests {
                 .chains
                 .iter()
                 .map(|c| {
-                    OpenBand::admit(&body, c, &crate::blend::band_end::CutOffs::none())
+                    OpenBand::admit(&body, c, &crate::blend::band_end::CutOffs::none(), &[])
                         .expect("plane–plane links")
                         .first()
                 })

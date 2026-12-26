@@ -135,7 +135,7 @@ fn run(
                     .bordered
                     .iter()
                     .chain(&d.bordered_through)
-                    .copied()
+                    .map(|s| s.ends)
                     .collect();
                 let mut ends = live(out, &all);
                 ends.sort();
