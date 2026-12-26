@@ -22,3 +22,22 @@ pub fn in_band_on<T>(
         _ => None,
     }
 }
+
+/// Whether `got` stops on an escalation read on `predicate` whose margin is
+/// a lower bound inside its band, with no upper one: a charge at a bound,
+/// not shown past the band. `false` for anything else, a poisoned margin
+/// among them.
+pub fn bounded_from_in_band_on<T>(
+    got: &Result<T, topo::BooleanError>,
+    predicate: geom_core::Predicate,
+) -> bool {
+    let Some((_, diag)) = got.as_ref().err().and_then(topo::BooleanError::escalated) else {
+        return false;
+    };
+    diag.predicate == Some(predicate)
+        && matches!(
+            diag.margin.diagnostic_f64_for_error_text(),
+            geom_core::ErrorTextReading::Enclosure { lo, hi }
+                if diag.band.zero() < lo && lo < diag.band.escalate() && hi == f64::INFINITY
+        )
+}
