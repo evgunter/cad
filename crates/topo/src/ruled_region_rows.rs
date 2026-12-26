@@ -3077,43 +3077,43 @@ fn an_elliptic_walls_edge_is_read_on_the_wall() {
     }
 }
 
-/// **A point joined to one already placed on an elliptic wall reads its own
-/// side**: the points placed are the wall's, and the path between two runs
-/// on the round image. Each of a grid in a patch and round it is asked beside
-/// each other, whichever semi-axis is ten times the other. The patch ends
-/// inside a quarter turn: an unmapped point keeps its quarter, so a patch of
-/// a whole one would not tell.
+/// **A point beside one already placed on an elliptic wall is joined to it**:
+/// the points placed are the wall's, and the path between two runs on the
+/// round image. A point in a patch and the grid round it are asked beside each
+/// other, whichever semi-axis is ten times the other; the ones above it and
+/// below have a parallel clear of its edges, which a path runs. It answers its own
+/// side; and beside a point placed on the wrong side it answers that side
+/// where the path is taken, which is how this row sees that one is.
 ///
-/// Mutant: a placed point read as one of the image.
+/// Mutant: a placed point read as one of the image, which is off the image's
+/// leg, so no path is taken.
 #[test]
-fn a_point_joined_to_a_placed_one_on_an_oval_reads_its_own_side() {
+fn a_point_is_joined_to_a_placed_one_on_an_oval() {
     use crate::region::Placed;
     use crate::stands::Strict;
     let band = b();
     for (a, b) in [(2.0, 0.2), (0.2, 2.0)] {
         let (wall, region) = oval_patch((a, b), (0.3, 1.2), band);
-        let points = [0.05, 0.2, 0.5, 1.0, 1.35, 1.5].map(|u| [1.0, 2.5].map(|v| wall.eval(u, v)));
-        let placed = points.as_flattened().iter().map(|&at| {
-            let side = match region.contains(at, band) {
-                Ok(Some(inside)) => Strict::of_inside(inside),
-                got => panic!("({a}, {b}) {at:?}: {got:?}"),
-            };
-            Placed { at, side }
+        let points = [0.1, 0.7, 1.35].map(|u| [-1.0, 1.5, 4.5].map(|v| wall.eval(u, v)));
+        let sides = points.as_flattened().iter().map(|&at| {
+            let got = region.contains(at, band);
+            assert!(matches!(got, Ok(Some(_))), "({a}, {b}) {at:?}: {got:?}");
+            (at, got == Ok(Some(true)))
         });
-        let placed: Vec<_> = placed.collect();
-        let inside = placed.iter().filter(|p| p.side == Strict::In).count();
-        assert_eq!(inside, 4, "({a}, {b})");
-        for own in &placed {
-            for &beside in &placed {
-                let got = region.contains_beside(own.at, &[beside], band);
-                assert_eq!(
-                    got,
-                    Ok(Some(own.side == Strict::In)),
-                    "({a}, {b}) {:?} beside {:?}",
-                    own.at,
-                    beside.at
-                );
+        let sides: Vec<_> = sides.collect();
+        assert_eq!(sides.iter().filter(|(_, inside)| *inside).count(), 1);
+        let mut joined = 0;
+        for &(p, inside) in &sides {
+            let beside = |at, told| {
+                let side = Strict::of_inside(told);
+                region.contains_beside(p, &[Placed { at, side }], band)
+            };
+            for &(at, placed) in &sides {
+                let got = beside(at, placed);
+                assert_eq!(got, Ok(Some(inside)), "({a}, {b}) {p:?} beside {at:?}");
+                joined += usize::from(beside(at, !placed) != got);
             }
         }
+        assert!(joined > sides.len(), "({a}, {b}): {joined} joined");
     }
 }
