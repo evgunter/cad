@@ -620,18 +620,21 @@ fn a_box_from_the_bands_zero_into_its_gap_leaves_the_wall_undecided() {
         let (host, plug) = chord::<f64>(v);
         !gate(&posed_at(&host, &plug, at(v)), 2).is_empty()
     };
-    // The chord at which the wall stops reading through, to 1e-6.
+    // How far the second meeting's bounds stand apart goes by the square of the
+    // box's width, and it has to stay within the band.
+    let fine = (Band::linear(tol()).unwrap().zero() / 1e-9).sqrt().min(1.0);
+    // The chord at which the wall stops reading through.
     let (mut lo, mut hi) = (0.046, 0.049);
     assert!(
         refuses(lo) && !refuses(hi),
         "the wall turns between the two"
     );
-    while hi - lo > 1e-6 {
+    while hi - lo > 1e-6 * fine {
         let mid = f64::midpoint(lo, hi);
         *(if refuses(mid) { &mut lo } else { &mut hi }) = mid;
     }
     // Its middle on the side that finishes, as a certified leaf's is.
-    let (lo, hi) = (lo - 8e-6, hi + 1.2e-5);
+    let (lo, hi) = (lo - 8e-6 * fine, hi + 1.2e-5 * fine);
     let middle = f64::midpoint(lo, hi);
     let (clean, certified) = box_hides_a_refusal!(chord, at(middle), middle, lo, hi);
     assert!(
