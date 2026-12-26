@@ -58,6 +58,8 @@ geom_core::decisions! {
         LevelGap,
         /// The closest pair beside a pair is one.
         Placed,
+        /// A step from a pair closes on it.
+        Closed,
     }
 }
 
@@ -230,7 +232,7 @@ fn least_norm<T: Decide>(w: Vec3<T>, da: Vec3<T>, db: Vec3<T>) -> (T, T) {
 }
 
 /// Whether `x` is one point.
-fn is_point<T: Decide>(x: T) -> bool {
+pub(super) fn is_point<T: Decide>(x: T) -> bool {
     x.point_value().is_some()
 }
 
