@@ -262,7 +262,9 @@ fn two_inserted_parts_are_drawn_apart_and_stay_apart_across_undo_and_redo() {
         .free_move_of(two)
         .expect("the second part's space is drawn clear of the first");
     assert!(
-        frame.translation[0] > 0.0 && frame.translation[1] == 0.0 && frame.translation[2] == 0.0,
+        frame.origin().to_array()[0] > 0.0
+            && frame.origin().to_array()[1] == 0.0
+            && frame.origin().to_array()[2] == 0.0,
         "stepped along x: {frame:?}"
     );
     let undone = session.perform(SessionOp::Undo);
@@ -288,8 +290,8 @@ fn two_inserted_parts_are_drawn_apart_and_stay_apart_across_undo_and_redo() {
         "the redo mints the same space"
     );
     assert_eq!(
-        session.display().free_move_of(two).copied(),
-        Some(frame),
+        viewer::test_support::held_frame(session.display().free_move_of(two).copied()),
+        viewer::test_support::held_frame(Some(frame)),
         "drawn under the same frame, clear of the first"
     );
 }
@@ -325,7 +327,7 @@ fn two_inserts_before_the_first_lands_are_each_drawn_clear() {
         session
             .display()
             .free_move_of(doc.node_space(node).expect("a space"))
-            .map(|frame| frame.translation[0])
+            .map(|frame| frame.origin().to_array()[0])
     };
     let (Some(at_a), Some(at_b)) = (step(a), step(b)) else {
         panic!("both inserts are drawn clear: {:?} {:?}", step(a), step(b));
@@ -370,8 +372,8 @@ fn an_undone_inserts_frame_goes_to_no_other_action() {
     );
     session.pump();
     assert_ne!(
-        session.display().free_move_of(space).copied(),
-        Some(frame),
+        viewer::test_support::held_frame(session.display().free_move_of(space).copied()),
+        viewer::test_support::held_frame(Some(frame)),
         "and is then drawn clear by its own measure"
     );
 

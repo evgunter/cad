@@ -240,6 +240,8 @@ mod join;
 pub mod levers;
 mod nary;
 mod node;
+#[cfg(test)]
+mod off_touch_rows;
 mod ops;
 mod overlap;
 #[cfg(test)]
@@ -3036,13 +3038,12 @@ fn tagged(o: Operand, f: FaceKey) -> OperandFace {
 /// glued a junction, the pose tells them apart, and the coaxial pair is
 /// covered by that ([`JunctionRim::alone`]), as a cone and a sphere are; a
 /// circle glued on the two faces covers them read off the circle
-/// ([`GluedPairs::index`]), as it does two coaxial tori. A cone's tangent plane leaves its second nappe on the other side. An edge
-/// clear of the rim of such a junction is read by its ends
-/// (`reduce::off_the_rim`) and does not reach the end-root door
-/// (`reduce::junction_end_window`), unless the side its face is on is
-/// unread. A spline (STEP adoption, blends) carries no global
-/// convexity. Two planes, two spheres or a plane and a sphere are never
-/// tangent along a curve on distinct carriers.
+/// ([`GluedPairs::index`]), as it does two coaxial tori. A cone's tangent plane
+/// leaves its second nappe on the other side. An edge clear of the rim of such a
+/// junction is read by its ends (`reduce::off_the_rim`) and does not reach the
+/// end-root door (`reduce::junction_end_window`). A spline (STEP adoption,
+/// blends) carries no global convexity. Two planes, two spheres or a plane and a
+/// sphere are never tangent along a curve on distinct carriers.
 ///
 /// A tangency along a line from the witness lane is a global side by
 /// the lane's own contract, both ways, and needs no row.
@@ -10292,10 +10293,12 @@ fn decided_site<T: Decide>(
 pub(crate) enum TangencyFailure {
     /// A definite verdict that the pair is not tangent along its locus
     /// (apart, crossing, normals independent, sides mixed, a bad
-    /// witness): the pair is not glued.
+    /// witness), or that no curve is there for it to be tangent along (a
+    /// plane across a cylinder's axis): the pair is not glued, at any
+    /// member of a box that decides it.
     NotTangent,
-    /// No witness locus derives for the pair, or the jet certificate
-    /// does not reach it.
+    /// No reading says: no witness locus is built for the pair's kinds in
+    /// its pose, or the jet certificate does not reach it.
     Unsupported,
     /// A refusal no reading of the pair settles: an in-band margin, an
     /// unreadable face.
@@ -10473,8 +10476,8 @@ pub(crate) enum RestTangent<T: Real> {
     Apart,
     /// The two carriers derive no closed-form tangent line
     /// ([`geom_brep::TangentLocusError::Unsupported`]) and no coaxial
-    /// circle ([`geom_brep::coaxial_tangent`]), and no reading decided
-    /// them crossed ([`geom_brep::carriers_crossed`]). `skew`: they are two
+    /// circle ([`geom_brep::coaxial_tangent`]), and the line's reading did
+    /// not decide them crossed ([`geom_brep::Crossed`]). `skew`: they are two
     /// cylinders whose axes are definitely not parallel
     /// ([`geom_brep::Crossed::Skew`]), tangent, if anywhere, at one point
     /// of the axes' common perpendicular, which the point-touch lane
@@ -10567,9 +10570,9 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
                 crate::contact::ContactVerdict::NotTangent { apart, by: decided },
             ));
         }
-        Err(geom_brep::TangentLocusError::Unsupported { .. }) => {
+        Err(geom_brep::TangentLocusError::Unsupported { crossed, .. }) => {
             return match coaxial_pair_at_rest((sa, sb), &faces, reach, band)? {
-                RestTangent::NoLocus { skew: false } => Ok(crossed_at_rest((sa, sb), reach, band)),
+                RestTangent::NoLocus { skew: false } => Ok(crossed_at_rest(crossed)),
                 read => Ok(read),
             };
         }
@@ -11003,12 +11006,8 @@ fn chart_first_exit<T: geom_brep::ScalarLanes>(
 /// coaxial circle: a plane across a cylinder's axis is tangent to it
 /// nowhere and the carriers cross, two cylinders on skew axes are read
 /// for a point touch, and any other pair is outside the lane.
-fn crossed_at_rest<T: geom_brep::ScalarLanes>(
-    (sa, sb): (&geom::Surface<T>, &geom::Surface<T>),
-    reach: geom_brep::ExtentBall<T>,
-    band: Band,
-) -> RestTangent<T> {
-    match geom_brep::carriers_crossed(sa, sb, reach, band) {
+fn crossed_at_rest<T: Real>(crossed: Option<geom_brep::Crossed>) -> RestTangent<T> {
+    match crossed {
         Some(geom_brep::Crossed::Tilted(by)) => {
             RestTangent::NotTangent(crate::contact::ContactVerdict::NotTangent { apart: false, by })
         }
@@ -11033,7 +11032,7 @@ fn coaxial_pair_at_rest<T: geom_brep::ScalarLanes>(
             reach: crate::contact::ContactReach::Unread,
         })?;
     match read {
-        Ok(Some((circle, ..))) => {
+        Ok(geom_brep::CoaxialRead::Along((circle, ..))) => {
             let carrier = geom::Curve3::Circle(circle);
             Ok(RestTangent::Locus {
                 reach: touch_reach_of(
@@ -11046,7 +11045,9 @@ fn coaxial_pair_at_rest<T: geom_brep::ScalarLanes>(
                 overlap: crate::rim_wedge::Locus::<T>::period(),
             })
         }
-        Ok(None) => Ok(RestTangent::NoLocus { skew: false }),
+        Ok(geom_brep::CoaxialRead::NoCurve | geom_brep::CoaxialRead::Unread) => {
+            Ok(RestTangent::NoLocus { skew: false })
+        }
         Err(geom_brep::SectionError::Escalated(margin)) => Err(ContactRefusal::Escalated {
             diag: margin.reading(),
         }),
@@ -11243,7 +11244,9 @@ pub(in crate::boolean) struct JunctionRim<T: Real> {
 ///    ([`geom_brep::coaxial_tangent`]), read over its whole turn and
 ///    routed by no wedge, since the op reads what it leaves there, a
 ///    reading in band refusing only where both faces come to the circle
-///    ([`coaxial_circle_typed`]); with none of the three the pair is
+///    ([`coaxial_circle_typed`]). With none of the three the pair is
+///    [`TangencyFailure::NotTangent`] where a definite reading of its pose
+///    leaves no curve to be tangent along, and otherwise
 ///    [`TangencyFailure::Unsupported`].
 /// 2. **A rim's junction** ([`junction_of`]), tried first on a rim: the
 ///    routing's wedge π with the faces leaving on opposite sides, each
@@ -11331,7 +11334,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
             return Err(Refused(BooleanError::of_margin(margin, read)));
         }
         Err(geom_brep::TangentLocusError::NotTangent { .. }) => return Err(NotTangent),
-        Err(geom_brep::TangentLocusError::Unsupported { .. }) => {
+        Err(geom_brep::TangentLocusError::Unsupported { crossed, .. }) => {
             // An UNDECIDABLE rim identity escalates typed rather than
             // reading as "no rim here": only the second means the
             // geometry was examined and cleared.
@@ -11343,9 +11346,20 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                     // certifies a coaxial tangency's circle, read over its
                     // whole turn. Whether the door glues it is its guard's
                     // (`glue::decided_glue`).
-                    let tangent = coaxial_circle_typed((&sa, &sb), &shared, meet, read, band)
+                    let tangent = match coaxial_circle_typed((&sa, &sb), &shared, meet, read, band)
                         .map_err(Refused)?
-                        .ok_or(Unsupported)?;
+                    {
+                        geom_brep::CoaxialRead::Along(tangent) => tangent,
+                        geom_brep::CoaxialRead::NoCurve => return Err(NotTangent),
+                        // Crossed carriers touch along no curve: a plane
+                        // across a cylinder's axis nowhere, two cylinders on
+                        // skew axes at a point of the axes' common
+                        // perpendicular ([`geom_brep::Crossed`]).
+                        geom_brep::CoaxialRead::Unread if crossed.is_some() => {
+                            return Err(NotTangent);
+                        }
+                        geom_brep::CoaxialRead::Unread => return Err(Unsupported),
+                    };
                     let (t0, t1) = crate::rim_wedge::Locus::<T>::period();
                     parting = Some(tangent.2);
                     let circle = geom::Curve3::Circle(tangent.0);
@@ -11463,14 +11477,13 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
 /// A coaxial tangency's circle, the margins that decided it and the
 /// radius its carriers part at across it
 /// ([`geom_brep::CoaxialTangent::parting`]), where the pose reading gives
-/// one ([`coaxial_circle`]).
-type CoaxialCircle<T> = Option<(geom::Circle<T>, MarginDiag, T)>;
+/// one, and otherwise whether it says that there is none ([`coaxial_circle`]).
+type CoaxialCircle<T> = geom_brep::CoaxialRead<(geom::Circle<T>, MarginDiag, T)>;
 
 /// **The coaxial circle two faces' carriers are tangent along**
 /// ([`geom_brep::coaxial_tangent`], read across `reach`, the two faces'
 /// meet ([`tangent_extent`])),
-/// with the margins that decided it; `None` for a pair the pose reading
-/// gives no tangent circle.
+/// with the margins that decided it, or why there is none.
 ///
 /// # Errors
 ///
@@ -11482,19 +11495,21 @@ pub(in crate::boolean) fn coaxial_circle<T: geom_brep::ScalarLanes>(
     reach: geom_brep::ExtentBall<T>,
     band: Band,
 ) -> Result<Result<CoaxialCircle<T>, geom_brep::SectionError>, BooleanError> {
+    use geom_brep::CoaxialRead;
     Ok(
         match geom_brep::coaxial_tangent(sa, sb, reach.lever(), band) {
-            Ok(Some(geom_brep::CoaxialTangent {
+            Ok(CoaxialRead::Along(geom_brep::CoaxialTangent {
                 circle: geom::Curve3::Circle(circle),
                 margin,
                 parting,
-            })) => Ok(Some((circle, margin, parting))),
-            Ok(Some(_)) => {
+            })) => Ok(CoaxialRead::Along((circle, margin, parting))),
+            Ok(CoaxialRead::Along(_)) => {
                 return Err(BooleanError::ClassificationInvariant {
                     what: "a coaxial tangency's locus is not a circle",
                 });
             }
-            Ok(None) => Ok(None),
+            Ok(CoaxialRead::NoCurve) => Ok(CoaxialRead::NoCurve),
+            Ok(CoaxialRead::Unread) => Ok(CoaxialRead::Unread),
             Err(e) => Err(e),
         },
     )
@@ -11522,12 +11537,12 @@ fn both_reach_a_touch<T: geom_brep::ScalarLanes>(
         let around = geom::cover::Around::Circle(site.parallel);
         shared.covers.iter().all(|cover| {
             // A looser cover reads the face nearer, and keeps the refusal.
-            let past = (cover.nearest_about(&around) - strip).max(T::zero());
+            let past = geom_core::DistanceFloor::of(cover.nearest_about(&around)).less(strip);
             let read = geom_core::k_stats::sealed(|| {
-                geom_core::k_stats::decide_past(TouchLocusRead::OffTouch, Margin::of(past), band)
+                geom_core::k_stats::decide_apart(TouchLocusRead::OffTouch, past, band)
             })
             .splice_where(Result::is_ok);
-            !matches!(read, Ok(geom_core::k_stats::BandSide::Past))
+            !matches!(read, Ok(geom_core::k_stats::Apart::Shown(_)))
         })
     })
 }
@@ -11547,7 +11562,8 @@ fn second_order_strip<T: geom_core::Real>(parting: T, band: Band) -> T {
 /// other refusal of the pose reading a limit. The reading is of two whole
 /// carriers, so in band it refuses only where both faces come to where
 /// they would touch ([`both_reach_a_touch`]); elsewhere it is no circle of
-/// theirs, and superseded.
+/// theirs, and superseded. The pose is undecided there all the same, so
+/// nothing says that the two touch along no curve.
 ///
 /// # Errors
 ///
@@ -11567,7 +11583,7 @@ fn coaxial_circle_typed<T: geom_brep::ScalarLanes>(
     let undecided = matches!(pose.look(), Ok(Err(geom_brep::SectionError::Escalated(_))));
     if undecided && !both_reach_a_touch(shared, carriers, band) {
         let _in_band = pose.superseded();
-        return Ok(None);
+        return Ok(geom_brep::CoaxialRead::Unread);
     }
     match pose.splice()? {
         Ok(circle) => Ok(circle),
@@ -11748,8 +11764,8 @@ fn junction_of<T: crate::props::AtRestPolicy>(
 /// each the other's mirror image, and the sphere in a circle that is its own.
 /// One line touches the circle at the rim, so the other touches it there too,
 /// and neither meets it again: the rim is the only place either nappe meets the
-/// sphere. A **cone and a torus** claim nothing, since the other line may cross
-/// the tube.
+/// sphere. A **cone and a torus** are asked it: the other line may cross the
+/// tube, and the pose claims the rim only where it decides that line clear.
 ///
 /// All this is of a pair that touches exactly, and the readings hold it within
 /// the band. The pose's are metered over `meet`, and the routing's angle over
@@ -11771,7 +11787,10 @@ fn meet_at_the_rim_alone<T: geom_brep::ScalarLanes>(
     if matches!((a.kind(), b.kind()), (Cone, Sphere) | (Sphere, Cone)) {
         return Ok(true);
     }
-    Ok(matches!(coaxial_circle((a, b), meet, band)?, Ok(Some(_))))
+    Ok(matches!(
+        coaxial_circle((a, b), meet, band)?,
+        Ok(geom_brep::CoaxialRead::Along(_))
+    ))
 }
 
 /// The ruling's table's routing of a shared rim, or the escalation that
@@ -12346,6 +12365,76 @@ impl From<crate::lineage::RowRefusal> for BooleanError {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod two_tori_rows {
+    //! Two tori glued a junction round a rim, read over a box of where their
+    //! axes stand ([`super::meet_at_the_rim_alone`]).
+    use geom_core::{Band, Interval, ParamSymbol, Point3, Real, Sym, SymBudget, Tol, Vec3};
+
+    type Boxed = Sym<Interval>;
+
+    /// An ogee's two tubes, radii 0.4 and 0.5, touching from outside at the
+    /// circle of radius 1 about `y`, their axes moved along `x` by what `at`
+    /// makes of one parameter known to `±half`: what is claimed of them, and how
+    /// many readings stay open.
+    fn ogee(half: f64, at: impl Fn(Boxed) -> [Boxed; 2]) -> (bool, usize) {
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        geom_core::sym::with_session(budget, || {
+            let k = Boxed::from_f64;
+            let by = Sym::param_over(
+                ParamSymbol::new(test_utils::symbol_id("ogee_axis")),
+                Interval::from_bounds(-half, half),
+                -half,
+                half,
+            );
+            let [x, y] = at(by);
+            let tube = |x, major, minor| geom::Surface::Torus {
+                frame: geom::Frame::new(
+                    Point3::new(x, k(0.0), k(0.0)),
+                    Vec3::unit_y(),
+                    Vec3::unit_x(),
+                ),
+                ring: geom::RingTorus::fixture(k(major), k(minor), Tol::witness()),
+            };
+            let (barrel, bell) = (tube(x, 0.6, 0.4), tube(y, 1.5, 0.5));
+            let meet = geom_brep::ExtentBall::fixture(Point3::origin(), k(1.5));
+            let band = Band::linear(Tol::witness()).unwrap();
+            let bracket = geom_core::k_stats::Bracket::open();
+            let alone = super::meet_at_the_rim_alone((&barrel, &bell), meet, band).unwrap();
+            (alone, bracket.finish().escalations.len())
+        })
+        .0
+    }
+
+    /// **Two axes that move together are one at every member**, however far
+    /// they move. Red where each is read by its own box.
+    #[test]
+    fn two_axes_that_move_together_are_read_as_one() {
+        for half in [0.0, 1e2 * Tol::witness().eps(), 1e-2] {
+            assert_eq!(ogee(half, |by| [by, by]), (true, 0), "within {half}");
+        }
+    }
+
+    /// **An offset between the axes is asked of every member**: one known to a
+    /// box past the band is left open, and nothing is claimed; one within the
+    /// zero throughout is claimed, and one past the band is not, with nothing
+    /// open either way. Red where the box's middle answers.
+    #[test]
+    fn an_offset_between_two_axes_is_open_over_a_box_that_parts_them() {
+        let eps = Tol::witness().eps();
+        let k = Boxed::from_f64;
+        let (alone, open) = ogee(1e2 * eps, |by| [k(0.0), by]);
+        assert!(!alone && open > 0, "a box across the band: {alone}, {open}");
+        assert_eq!(ogee(0.1 * eps, |by| [k(0.0), by]), (true, 0), "in the zero");
+        let off = ogee(eps, |by| [k(0.0), k(1e3 * eps) + by]);
+        assert_eq!(off, (false, 0), "past the band");
+    }
+}
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
@@ -12420,7 +12509,7 @@ mod tests {
     ) -> bool {
         matches!(
             read,
-            Err(TangencyFailure::Refused(BooleanError::Escalated(diag))) if matches!(diag.decision(), BooleanDecision::Coincidence(Coincide::Contact, _)) && predicate.is_none_or(|p| diag.predicate == Some(p))
+            Err(TangencyFailure::Refused(BooleanError::Escalated(diag))) if matches!(diag.decision(), BooleanDecision::Coincidence(Coincide::Contact, _)) && predicate.is_none_or(|p| diag.predicate == p)
         )
     }
 
@@ -12458,7 +12547,7 @@ mod tests {
                 margin,
                 terminal_sliver: false,
                 band: Band::linear(Tol::witness()).unwrap(),
-                predicate: None,
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
         };
         let surface = CertCheck::SurfaceResidual {
@@ -12471,6 +12560,18 @@ mod tests {
             (gate(one_arc), limit),
             (gate(in_band(CertCheck::Transversality)), limit),
             (gate(in_band(CertCheck::ChartResidual)), limit),
+            (gate(in_band(CertCheck::GeneralLane)), limit),
+            (
+                gate(CertifyError::NoGeneralLane {
+                    chart: geom::SurfaceKind::Sphere,
+                    carrier: geom::CurveKind::Circle,
+                    gap: geom_brep::LaneGap::Pose {
+                        piece: 0,
+                        channel: geom_brep::SectorChannel::Azimuth,
+                    },
+                }),
+                limit,
+            ),
             (gate(past(CertCheck::ChartResidual)), defect),
             (gate(past(surface)), defect),
             (gate(in_band(surface)), defect),
@@ -12634,10 +12735,7 @@ mod tests {
                     BooleanDecision::Coincidence(Coincide::TangentSide, _)
                 ) =>
             {
-                assert_eq!(
-                    diag.predicate,
-                    Some(geom_brep::EntersRead::SectorOrder2.erased())
-                )
+                assert_eq!(diag.predicate, geom_brep::EntersRead::SectorOrder2.erased())
             }
             other => panic!("at the shared run the side is in band: {other:?}"),
         }
@@ -13032,7 +13130,7 @@ mod tests {
             let held = |axis: Vec3<f64>| {
                 geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                     Point3::new(0.0, 0.0, z),
-                    geom_core::UnitVec3::held(axis),
+                    geom_core::UnitVec3::along(axis),
                     Vec3::unit_x(),
                 ))
             };
@@ -14301,7 +14399,7 @@ mod tests {
         };
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::PlaneEqRead::Offset.erased()),
+            geom_brep::PlaneEqRead::Offset.erased(),
             "{diag:?}"
         );
         let text = poisoned
@@ -14408,7 +14506,7 @@ mod tests {
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band,
-            predicate: Some(geom_brep::PlaneEqRead::Offset.erased()),
+            predicate: geom_brep::PlaneEqRead::Offset.erased(),
             terminal_sliver: false,
         };
         let face = FaceKey::default();
@@ -14708,7 +14806,7 @@ mod tests {
                 diag: Indeterminate {
                     margin: geom_core::MarginDiag::value(-0.5),
                     band: Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: Some(geom_brep::WedgeChartRead::Span.erased()),
+                    predicate: geom_brep::WedgeChartRead::Span.erased(),
                     terminal_sliver: false,
                 },
                 spent: None,
@@ -15081,7 +15179,7 @@ mod result_refused_rows {
         let diag = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(3e-9),
             band: geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let faces = ValidationError::CensusUnsupported {

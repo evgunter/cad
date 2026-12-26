@@ -93,14 +93,13 @@ impl SectionError {
         let Self::Escalated(diag) = self else {
             return false;
         };
-        diag.predicate.is_some_and(|p| {
-            [CcDecision::ParallelGap, CcDecision::ParallelNest]
+        let p = diag.predicate;
+        [CcDecision::ParallelGap, CcDecision::ParallelNest]
+            .into_iter()
+            .any(|d| p == d.erased() || p == d.floor().erased())
+            || crate::intersect::PC_PARALLEL_GAP
                 .into_iter()
-                .any(|d| p == d.erased() || p == d.floor().erased())
-                || crate::intersect::PC_PARALLEL_GAP
-                    .into_iter()
-                    .any(|d| p == d.erased())
-        })
+                .any(|d| p == d.erased())
     }
 }
 
@@ -457,9 +456,8 @@ impl<T: Decide> CylinderCylinderPose<T> {
         // axes by its construction: squared about the axis, nothing
         // decided.
         // The picked axis is one of the two the cylinders' frames hold (a
-        // hull of both where the pick is open, which holds each): taken as
-        // held, not squared again.
-        let held = geom_core::UnitVec3::checked(axis);
+        // hull of both where the pick is open, which holds each).
+        let held = geom_core::UnitVec3::along(axis);
         debug_assert!(
             geom_core::RigidMotion::square_to_rounding(held, normal),
             "the common perpendicular is square to the picked axis"

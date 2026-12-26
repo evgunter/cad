@@ -2,7 +2,8 @@
 id: a-stretched-lines-restated-image-rounds-uncharged
 kind: issue
 title: A stretched line's restated chart image rounds once, and its carried certificate charges nothing for it
-status: open
+status: closed
+closed: 2026-12-26
 opened: 2026-12-14
 priority: P2
 refs: [a-lifted-rows-shift-rounding-is-charged-by-no-reader]
@@ -57,3 +58,14 @@ A frame's axes are squared with the length discarded
 cylinder's chart `v` runs along its axis, so a squared axis rescales the
 chart's axial coordinate by the same few `ε` with nothing restating the
 rows read along it. Not measured.
+
+## Closed (2026-12-26)
+
+Nothing is restated any more, so there is nothing to charge. A motion
+changes no line's parameter
+(`work/oneround/a-directions-image-is-kept-squared-or-refuted-on-a-rounding-charge.md`),
+so its spans, stated images and rows are the source's to the bit
+(`crates/sweep/tests/a_motion_changes_no_parameter.rs`). The adjacent
+question about a frame's axes is the one `crates/geom-core/README.md`,
+"A stored frame", answers: the frame is read as the rotation nearest its
+axes, and a product steps back toward it.

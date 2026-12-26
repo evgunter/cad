@@ -200,7 +200,7 @@ fn a_proof_that_a_smaller_box_may_close_speaks_first() {
         let [first, rest @ ..] = &left.escalations[..] else {
             panic!("{left:?}")
         };
-        let ours = Some(CensusRead::CornerOffPlane.erased());
+        let ours = CensusRead::CornerOffPlane.erased();
         assert_eq!(first.source.predicate, ours, "{left:?}");
         assert!(!first.source.terminal_sliver, "{left:?}");
         assert!(rest.iter().any(|e| e.source.terminal_sliver), "{left:?}");
