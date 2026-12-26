@@ -593,3 +593,12 @@ Nothing dispatched.
   the strut certificate's margins, so it was not worth taking for a wait
   that nobody can meet. The lane is measuring whether keeping the bounds
   for a session helps lofts that do reach it.
+- 2026-12-26 — **A thread meets a cylinder on its axis: the design is
+  taken, and the cone is a unit of its own.** A body past the thread's end
+  is asked only of the end row; a cylinder that cuts the flanks meets them
+  in whole columns of the wall, counted on the flat section; a wall of one
+  radius is read as the cylinder it is, from its described section. On a
+  cone a flank's meeting is a slanted curve with a fitted carrier, which
+  shares nothing with those. The rejected way was a sweep that emits a
+  cylinder for such walls: one face would wrap many turns of a periodic
+  chart.
