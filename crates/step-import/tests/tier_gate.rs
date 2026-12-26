@@ -1178,6 +1178,18 @@ const CORPUS: &[(&str, Disposition)] = &[
         Wireframe,
     ),
     (
+        "../step-export/tests/fixtures/spheroid.step",
+        Refused("(SURFACE_OF_REVOLUTION) is outside the imported subset"),
+    ),
+    (
+        "../step-export/tests/fixtures/spheroid_wedge.step",
+        Refused("(SURFACE_OF_REVOLUTION) is outside the imported subset"),
+    ),
+    (
+        "../step-export/tests/fixtures/spheroid_zone.step",
+        Refused("(SURFACE_OF_REVOLUTION) is outside the imported subset"),
+    ),
+    (
         "../step-export/tests/fixtures/swept_elbow.step",
         Pass(1, 1, 6, 12, 8),
     ),
