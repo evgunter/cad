@@ -52,7 +52,6 @@ const FAMILIES: &[fn(geom_core::Predicate) -> bool] = &[
     of::<topo::TouchArcRead>,
     of::<topo::VertexFaceRead>,
     of::<topo::VertexGlueRead>,
-    of::<topo::VertexGlueUnraisedRead>,
     of::<topo::WithinSectorRead>,
     of::<topo::ZipRead>,
 ];

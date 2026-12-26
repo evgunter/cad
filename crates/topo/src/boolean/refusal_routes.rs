@@ -2399,6 +2399,7 @@ impl AskedReading {
             | VertexRefusal::Reach { .. }
             | VertexRefusal::Walk(_)
             | VertexRefusal::Star(_)
+            | VertexRefusal::ApexStandOff(_)
             | VertexRefusal::Plane(_) => None,
         }
     }

@@ -70,6 +70,20 @@ three ε, pinned by `a_ball_through_a_conical_holes_apex_in_the_air_refuses_type
 its circle is on the wall, so its germs need the carry. That is what is left
 here.
 
+## 2026-12-26: it is every touch beside a crossing, not the coaxial ball alone (SPLITDOOR, `splitdoor/apex-one-home`)
+
+A cone's tip *resting* on a curved face now builds: `vtxfac`'s gate on a
+touch is gone, the pierce mints no germ there, and the certificate reads
+the touch as the apex vertex's own. What still refuses is a touch whose
+pair also crosses somewhere the germs need the carry, and it refuses here,
+`GermSectionUnbuilt { why: Carry(Unminted(ApexTouch)) }`, in every op and
+order: a cone standing *inside* a ball, a rod or a second cone with its tip
+on the wall from within, and running out of it farther down. Measured in
+general pose, the wall's normal 0.1 off the cone's axis at half-angles 30°
+and 45° and 0.9 off it at 30°, the tip inside the face and on its edge, at ε
+1e-6, and at 0.1 at 1e-9. The pierce asks nothing of the touch any more, so
+the carry is the next stop; what lies past it is unmeasured.
+
 ## Done when
 
 The circle carries beside a touch that mints nothing (the carry carries

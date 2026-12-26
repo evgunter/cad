@@ -156,20 +156,21 @@ fn closed_forms(r: f64, pose: &Pose) -> [(f64, f64); 2] {
 ///   seam edge, which lies in the plane, and the extremal ruling beside
 ///   it both On (`ConsecutiveOnSectors`,
 ///   `a-plane-a-milliradian-off-a-cones-seam-through-its-apex-refuses-consecutive-ons-at-1e-6`).
-///   At 60° the base circle reads the near graze in band first, at every
-///   azimuth (`CrossingEscalated`, its pose's `BellyGraze` rung,
-///   `a-sixty-degree-cones-base-circle-reads-a-milliradian-graze-in-band-at-1e-6`).
+///   At 60° the wall's extremal ruling at the apex reads the near graze in
+///   band, at every azimuth (`SliverSector`), before the base circle does
+///   (`a-sixty-degree-cones-base-circle-reads-a-milliradian-graze-in-band-at-1e-6`).
 /// - ε 1e-9: every pose lands at its closed forms.
 /// - the least ε: the plane's gap to the apex is a rounding, which the
 ///   section's rulings read a thousandfold (`1/t`), so what a pose does is
 ///   its own rounding's: at 30° held off `θ = 2` the pair is served and
-///   the pose lands, and every other pose reads its section off the apex
-///   or its stand-off in band (`ApexSection`,
+///   the pose lands; the other 30° poses and the 45° ones read the section
+///   a hyperbola off the apex, whose chord no lane cuts (`OpenConicChord`),
+///   and the 60° ones its stand-off in band (`SliverSection`,
 ///   `a-plane-a-milliradian-off-a-cones-ruling-through-its-apex-reads-its-section-off-the-apex`).
 fn near_tangent(deg: f64, theta: f64, eps: f64) -> Option<Option<&'static str>> {
     Some(if eps == 1e-6 {
         if deg == 60.0 {
-            Some("CrossingEscalated")
+            Some("SliverSector")
         } else if theta == 0.0 {
             Some("ConsecutiveOnSectors")
         } else {
@@ -178,7 +179,11 @@ fn near_tangent(deg: f64, theta: f64, eps: f64) -> Option<Option<&'static str>> 
     } else if eps == 1e-9 || (eps == test_utils::least_eps() && deg == 30.0 && theta != 2.0) {
         None
     } else if eps == test_utils::least_eps() {
-        Some("ApexSection")
+        Some(if deg == 60.0 {
+            "SliverSection"
+        } else {
+            "OpenConicChord"
+        })
     } else {
         return None;
     })
@@ -194,7 +199,9 @@ fn refusal_name(e: &SplitError) -> Option<&'static str> {
         SplitError::Reduce(SplitReduceError::SectionGermsEscalated { .. }) => {
             Some("SectionGermsEscalated")
         }
-        SplitError::Reduce(SplitReduceError::ApexSection { .. }) => Some("ApexSection"),
+        SplitError::Reduce(SplitReduceError::SliverSection { .. }) => Some("SliverSection"),
+        SplitError::Reduce(SplitReduceError::SliverSector { .. }) => Some("SliverSector"),
+        SplitError::Join(topo::JoinError::OpenConicChord { .. }) => Some("OpenConicChord"),
         _ => None,
     }
 }

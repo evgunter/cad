@@ -30,3 +30,8 @@ Pinned as a typed refusal in
 `geom_brep::curve_face::plane_crossing`'s conic crossing lane (`plane_crossing_belly_graze`):
 whether an in-band belly beside a vertex the plane holds is the
 escalation's to keep, or a sliver within the band that lands whole.
+
+**2026-12-26 (SPLITDOOR, `splitdoor/apex-one-home`).** The split now reads
+the apex's corner before the plane's crossings, and at 60° the wall's
+extremal ruling there reads the same graze in band, margin 1.73e-6. So the
+pose refuses `SliverSector` on the cone's wall, ahead of the base circle.

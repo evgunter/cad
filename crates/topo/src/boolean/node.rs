@@ -976,6 +976,20 @@ pub(super) fn apex_node<'s, T: Decide + crate::props::AtRestPolicy>(
     })
 }
 
+/// Node `n` of `section`, as [`apex_node`] named it.
+///
+/// # Errors
+///
+/// A desync where the section lists no such node.
+pub(super) fn carried_node<T: Decide>(
+    section: &geom_brep::CarriedSection<T>,
+    n: usize,
+) -> Result<&geom_brep::SectionNode<T>, BooleanError> {
+    section.nodes().get(n).ok_or(BooleanError::JoinDesync {
+        what: "a cone's apex node is not in its section",
+    })
+}
+
 /// **The arc a germ leaving a cone's apex along `dir` rides**, and the
 /// ray it leaves along, where the apex is node `n` of `section`
 /// ([`apex_node`]), a face pair's carried section on a face of the other
@@ -999,10 +1013,7 @@ pub(super) fn apex_arc<T: Decide>(
     band: Band,
 ) -> Result<(geom_brep::SectionPick, geom_core::Vec3<T::Value>), BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
-    let node = section
-        .nodes()
-        .get(n)
-        .ok_or(desync("a cone's apex node is not in its section"))?;
+    let node = carried_node(section, n)?;
     let arcs = node_arcs(section.components().iter().map(|c| c.shape), n)?;
     let j = node
         .ray_running(dir, arm, band)
