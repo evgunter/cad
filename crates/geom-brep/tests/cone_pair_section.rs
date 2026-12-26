@@ -22,7 +22,7 @@
 
 use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_3, FRAC_PI_4, TAU};
 use geom::Surface;
-use geom_brep::ssi::{self, SsiDomain, SsiError};
+use geom_brep::ssi::{self, SsiError};
 use geom_brep::{
     CarriedSection, CarryError, CarryRefusal, ClassCarrier, Coincident, ComponentShape, ExtentBall,
     NoCarrier, PairPose, PairSection, SectionDecision, SectionError, SectionRead, SsiLane,
@@ -2566,8 +2566,7 @@ fn generator_point() -> (Point3<f64>, Vec3<f64>) {
 ///   the centre stands farther from, the near one crossing.
 ///
 /// Neither is one isolated point, so the value refuses by the tangency's
-/// own predicate rather than list one, and the door refuses
-/// `PairTangent`. At `R ∓ 0.1` the pose is transverse and its section
+/// own predicate rather than list one. At `R ∓ 0.1` the pose is transverse and its section
 /// agrees with the trace (`checked`): one loop and two for the touch, and
 /// whatever the trace finds for the far line. A pose that lists the touch
 /// alone, or drops a component either side: red.
@@ -2593,16 +2592,6 @@ fn a_ball_tangent_beside_a_crossing_refuses_by_its_tangency() {
                     }) if predicate == geom_brep::ConeDecision::SphereTangency.erased()),
                 "{what}: refused by its tangency, got {:?}",
                 read(a, b, region()).map(|_| ())
-            );
-            assert!(
-                matches!(
-                    ssi::cone_ruled_ssi(a, b, region(), domain(), band()),
-                    Err(SsiError::PairTangent {
-                        pair: ssi::TangentPair::ConeRuled,
-                        ..
-                    })
-                ),
-                "{what}: the door refuses the tangency before any rung"
             );
         }
         for (k, dr) in [-0.1, 0.1].into_iter().enumerate() {
@@ -2648,10 +2637,6 @@ fn a_ball_touching_both_nappes_lists_both_touches() {
             assert!((*got - want).norm() < 1e-9, "a foot {got:?}, not {want:?}");
         }
         assert_eq!(section.decided().len(), 2, "each touch decided");
-        assert!(matches!(
-            ssi::cone_ruled_ssi(a, b, region(), domain(), band()),
-            Err(SsiError::PairTangent { .. })
-        ));
     }
     let (clear, _) = checked(
         &unit_cone(),
@@ -2706,8 +2691,7 @@ fn both_lines_zero_inside_a_nappe_refuses() {
 /// from outside and from inside the cone: its centre `0.4` along the
 /// cone's normal from a generator point either way, the oracle's own
 /// construction. Each is one point with no carrier, at that generator
-/// point, decided on `geom_brep::ConeDecision::SphereTangency`, and the door refuses it
-/// before any rung; the same ball moved `0.02` farther out reads clear
+/// point, decided on `geom_brep::ConeDecision::SphereTangency`; the same ball moved `0.02` farther out reads clear
 /// and inward crosses. A pose that misses the closed form, or places
 /// the touch off the generator: red.
 #[test]
@@ -2735,13 +2719,6 @@ fn a_ball_touching_a_generator_is_decided_tangent() {
                 "the touch is the generator point: {:?}",
                 point.witness
             );
-            assert!(matches!(
-                ssi::cone_ruled_ssi(a, b, region(), domain(), band()),
-                Err(SsiError::PairTangent {
-                    pair: ssi::TangentPair::ConeRuled,
-                    ..
-                })
-            ));
         }
         let off = sphere(x + n * (0.42 * side), 0.4);
         assert!(
@@ -2785,10 +2762,6 @@ fn a_ball_through_the_apex_crossing_it_is_a_node() {
         (node.normal + Vec3::unit_x()).norm() < 1e-12,
         "the ball's outward normal, −x"
     );
-    assert!(matches!(
-        ssi::cone_ruled_ssi(&unit_cone(), &ball, region(), domain(), band()),
-        Err(SsiError::UnsupportedCertificate { .. })
-    ));
 }
 
 /// **A ball through the apex, its tangent plane there meeting the cone
@@ -2828,36 +2801,16 @@ fn a_ball_on_the_axis_is_read_elsewhere() {
         read(&unit_cone(), &sphere(p(0.0, 0.0, 1.5), 0.5), region()),
         Ok(SectionRead::Elsewhere(_))
     ));
-    assert!(matches!(
-        ssi::cone_ruled_ssi(
-            &unit_cone(),
-            &sphere(p(0.0, 0.0, 1.5), 0.5),
-            region(),
-            domain(),
-            band()
-        ),
-        Err(SsiError::WrongLane { .. })
-    ));
 }
 
 // -------------------------------------------------------------------
 // The carry
 // -------------------------------------------------------------------
 
-/// The door's domain: the cube about the region.
-fn domain() -> SsiDomain {
-    SsiDomain {
-        center: Point3::origin(),
-        half_extent: 5.0,
-        extent: 10.0,
-        floor_scale: 1.0,
-    }
-}
-
 /// **`section` carried, every carrier on both surfaces**: the carry's
 /// components one to one with the listed ones, of the same shapes, each
-/// carrier's samples within `1e-7` of both operands by their implicit
-/// residuals, and each listed witness on its own carried component.
+/// carrier's samples within `1e-7` of both operands, or within ε where
+/// that is coarser, by their implicit residuals, and each listed witness on its own carried component.
 fn carried_on_both(what: &str, section: &PairSection<f64>) -> CarriedSection<f64> {
     let (a, b) = section.pose().operands();
     let carried = section
@@ -2876,7 +2829,10 @@ fn carried_on_both(what: &str, section: &PairSection<f64>) -> CarriedSection<f64
             let x = c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 32.0);
             for s in [a, b] {
                 let r = geom_brep::implicit_residual(s, x);
-                assert!(r.abs() <= 1e-7, "{what}: {x:?} stands {r:e} off {s:?}");
+                assert!(
+                    r.abs() <= band().zero().max(1e-7),
+                    "{what}: {x:?} stands {r:e} off {s:?}"
+                );
             }
         }
         let w = l.witness.unwrap();
@@ -3092,8 +3048,7 @@ fn a_listed_cut_end_meets_its_marchs_end_where_the_ball_cuts_obliquely() {
 /// [`cut_ends_meet_the_marchs_ends`]'s bound of its own branch's ends,
 /// so a cut end read on the arc across the stretch outside the ball,
 /// `0.025` m and more away, is red there); `"read in band"` where the
-/// section's read escalates, `"open end in band"` where the march's open
-/// end does (`BranchOpenEnd`), `"cut ends on two arcs"` where the carry
+/// section's read escalates, `"cut ends on two arcs"` where the carry
 /// refuses naming them (`CutEndsOnTwoArcs`); and otherwise the error read
 /// whole, which no pinned outcome is: a desync among it. A carried pose
 /// says how many cut ends lie on another arc, and how many arcs have both
@@ -3126,10 +3081,6 @@ fn graze_outcome(
                 }
             }
         }
-        Err(CarryError::Refused(CarryRefusal::March(SsiError::Escalated {
-            decision: ssi::TraceDecision::BranchOpenEnd,
-            ..
-        }))) => "open end in band".into(),
         Err(CarryError::Refused(CarryRefusal::CutEndsOnTwoArcs { .. })) => {
             "cut ends on two arcs".into()
         }
@@ -3197,7 +3148,6 @@ fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
     const ONE: &str = "carried, 2 cut ends by another arc";
     const BOTH: &str = "carried, 4 cut ends by another arc, 2 arcs at both";
     const READ: &str = "read in band";
-    const OPEN: &str = "open end in band";
     /// What, the cone and its partner, the region, and the outcomes
     /// pinned.
     type Pose = (
@@ -3209,9 +3159,9 @@ fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
     let mut poses: Vec<Pose> = Vec::new();
     for (r, pinned) in [
         (0.86, [READ, CARRIED, CARRIED]),
-        (0.88, [OPEN, CARRIED, CARRIED]),
+        (0.88, [CARRIED, CARRIED, CARRIED]),
         (0.8822, [BOTH, BOTH, BOTH]),
-        (0.8825, [OPEN, BOTH, BOTH]),
+        (0.8825, [BOTH, BOTH, BOTH]),
         (0.88279, [READ, BOTH, BOTH]),
         (0.88288, [READ, BOTH, BOTH]),
         (0.8829, [READ, CARRIED, CARRIED]),

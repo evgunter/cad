@@ -81,3 +81,10 @@ The first ten results carry this row's reading of the march's exit. That the
 seven with a cone are this row's too is inferred from their readings and was
 not traced. At ε 1e-9 the rods of the first row and the chamfered shafts come
 back. At 1.37e-12 only the first row's union was run, and it comes back.
+
+## 2026-12-26: the march's exit is answered (`ssi/region-bounds-the-search`)
+
+A march ends at the crossing of the ball, wherever its steps land, and
+decides no margin there, so "whether the march ... has gone past the
+edge's own end" is no longer a question (`BuildQuestion::SectionExit` is
+gone). What is left of this row is the sweep cell (`ruling_cut`).

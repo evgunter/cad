@@ -277,7 +277,8 @@ impl<'a> ImplicitSection<'a> {
         let (ud, vd) = (wall.knot_values_u().domain(), wall.knot_values_v().domain());
         let root = UvRect { u: ud, v: vd };
         let speed = read.charted().speeds().max();
-        let seed_floor = SweepFloor::chart(root, domain.seed_floor(), speed, FloorKind::Seeding)?;
+        let seed_floor =
+            SweepFloor::chart(root, domain.scale().seed_floor(), speed, FloorKind::Seeding)?;
         let ctx = MarchContext::<2> {
             domain: [[ud.0, ud.1], [vd.0, vd.1]],
             extent: domain.extent,
