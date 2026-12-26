@@ -36,7 +36,7 @@ use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, S
 
 use super::{CensusUnsupportedCause, PairFindings, TakesUndecided};
 use crate::body::Body;
-use crate::entity::{EdgeKey, EntityId, VertexKey};
+use crate::entity::{EdgeKey, EntityId, HalfEdgeKey, VertexKey};
 use crate::geometry::PointKey;
 use crate::validate::EdgeTangentUnread;
 
@@ -841,10 +841,10 @@ pub(crate) enum ApartAsked {
 /// beside each other, and names points beside a shared end that are the
 /// corner's.
 ///
-/// The escalations are on the log
-/// only where a fault stands open: a reader whose corner arm reads a shared
-/// end (tier 3's loop arm, `crate::loop_crossing`) rests no answer on a
-/// refusal about that end alone, so it is no cue to refine.
+/// The escalations are on the log only where a fault stands open: a reader
+/// whose corner arm reads a shared end (tier 3's loop arm,
+/// `crate::loop_crossing`) rests no answer on a refusal about that end
+/// alone, so it is no cue to refine.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; where it leaves the question asked open its escalations are the node's cue, where it decides they were superseded by the decision"
@@ -906,14 +906,20 @@ pub(crate) enum OffJoints {
 /// [`meet_unlogged`] of their two spans, each end on one stored point
 /// joined ([`joined`]), any other meeting of either one's interior or end
 /// with the other's a crossing, a touch or a shared run. A meeting placed
-/// before a refusal stands. An edge with no certified curve or no length
+/// before a refusal stands. A refusal that placed none is settled where the
+/// two are shown apart but beside the ends they share
+/// ([`meet_unlogged_past`]). An edge with no certified curve or no length
 /// has nothing to cross, and is the validator's to refuse.
-pub(crate) fn meet_off_joints<T: geom::StoresFoot>(
+///
+/// Each is named by its half-edge in the boundary of the one face that both
+/// bound.
+pub(crate) fn meet_off_joints<T: geom_brep::ScalarLanes + geom::StoresFoot>(
     body: &Body<T>,
-    a: EdgeKey,
-    b: EdgeKey,
+    sides: [HalfEdgeKey; 2],
     band: Band,
 ) -> OffJoints {
+    let edge = |he| crate::live::proven(&body.half_edges, he, EntityId::HalfEdge).edge;
+    let [a, b] = sides.map(edge);
     let [ra, rb] = [a, b].map(|e| read(body, e, band));
     let (ra, rb) = match (ra, rb) {
         (Ok(ra), Ok(rb)) => (ra, rb),
@@ -938,16 +944,31 @@ pub(crate) fn meet_off_joints<T: geom::StoresFoot>(
     let off = |points: &[Meeting<T>], beside: &[Meeting<T>]| {
         points.iter().chain(beside).any(|m| !joint(m))
     };
-    match meet_unlogged(&sa, &sb, MeetingAsked::Whether, band) {
-        Ok(met) if off(&met.points, &met.beside) => OffJoints::Meet,
-        Ok(_) => OffJoints::OnlyJoined,
-        Err(refusal) if off(&refusal.found, &refusal.beside) => OffJoints::Meet,
-        Err(refusal) => {
-            match meeting_unread(refusal.fault, format_args!("edges {a:?} and {b:?}")) {
-                Ok(why) => OffJoints::Unread(why),
-                Err(cause) => OffJoints::Undecided(cause),
-            }
-        }
+    const ENDS: [SpanEnd; 2] = [SpanEnd::Start, SpanEnd::Stop];
+    let shared: Vec<_> = ENDS
+        .into_iter()
+        .flat_map(|x| ENDS.map(|y| (x, y)))
+        .filter(|&(x, y)| super::on_one_point_key(end(&ra, x), end(&rb, y)))
+        .collect();
+    let on = |he, span| crate::loop_edge::on_face(body, he, span);
+    let on = on(sides[0], &sa).zip(on(sides[1], &sb));
+    let past = Past {
+        ends: &shared,
+        on: on.as_ref().map(|(x, y)| [x, y]),
+        asked: ApartAsked::WhereOpen,
+    };
+    let (met, open) = meet_unlogged_past(&sa, &sb, Some(past), MeetingAsked::Whether, band);
+    let (points, beside) = match &met {
+        Ok(met) => (&met.points, &met.beside),
+        Err(refusal) => (&refusal.found, &refusal.beside),
+    };
+    if off(points, beside) {
+        return OffJoints::Meet;
+    }
+    match open.map(|fault| meeting_unread(fault, format_args!("edges {a:?} and {b:?}"))) {
+        None => OffJoints::OnlyJoined,
+        Some(Ok(why)) => OffJoints::Unread(why),
+        Some(Err(cause)) => OffJoints::Undecided(cause),
     }
 }
 
@@ -2338,7 +2359,7 @@ mod tests {
                 && matches!(
                     errors.found(),
                     [ValidationError::CensusEscalated { cause, .. }]
-                        if cause.predicate == Some(geom_brep::EdgePairPose::CoplanarSubSide.erased())
+                        if cause.predicate == geom_brep::EdgePairPose::CoplanarSubSide.erased()
                 ),
             "the triple contact escalates: {errors:?}"
         );

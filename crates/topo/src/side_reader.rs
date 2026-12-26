@@ -476,7 +476,10 @@ fn aim_at<T: geom_brep::ScalarLanes>(
                 chart.knot_values_v().domain(),
             );
             let jet = chart.ders((u0 + u1) / two, (v0 + v1) / two);
-            let normal = geom_brep::OutwardNormal::from_chart(jet.du.cross(jet.dv), f.sense());
+            // The chart's normal is as long as its partials' area, and the
+            // incidence is about a unit one.
+            let normal =
+                geom_brep::OutwardNormal::from_chart(jet.du.cross(jet.dv).normalize(), f.sense());
             return Ok(Some((jet.point, normal.vec())));
         }
         _ => return Ok(None),
@@ -1601,7 +1604,7 @@ mod mark_kind_rows {
         Indeterminate {
             margin: geom_core::MarginDiag::value(5e-10),
             band: Band::new(1e-9, 1e-8).unwrap_or_else(|_| unreachable!("a valid band")),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }
     }

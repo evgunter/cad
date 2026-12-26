@@ -155,6 +155,7 @@ mod fillet_select;
 pub mod gate;
 pub mod lift;
 pub mod path;
+mod round_leg;
 mod seg;
 mod stride;
 // `seg`'s randomized pair sweep, in a module of its own so the per-file test
@@ -191,10 +192,11 @@ pub use fillet_recourse::{
 pub use gate::Gate;
 pub use lift::{Fidelity, LiftOutcome, LiftRefusal, lift, lift_checked};
 pub use path::program::{
-    ArcData, ArcMode, ClosedLoop, ConstructedLoop, PenAt, Refused, ReplayError, ReplayErrorKind,
-    SpecForms, Step, Takes, Target, TargetKind, TipState, Verb, Vocabulary, arc_specs_at, replay,
-    replay_guided, replay_open, replay_open_drawn_recording, replay_open_guided,
-    replay_open_recording, replay_recording,
+    ArcData, ArcMode, ClosedLoop, ConstructedLoop, DirectedTarget, Direction, PenAt, Refused,
+    ReplayError, ReplayErrorKind, SpecForms, Step, Takes, Target, TargetKind, TipState, Verb,
+    Vocabulary, angle, arc_specs_at, replay, replay_guided, replay_open,
+    replay_open_drawn_recording, replay_open_guided, replay_open_recording, replay_recording,
+    toward,
 };
 pub use path::words::ReadAs;
 pub use path::{
@@ -204,8 +206,9 @@ pub use path::{
     FormTarget, HalfTurnRadius, Joint, JointKind, Leg, LegFit, LeveredTurn, LineTarget, OntoTarget,
     Open, OpenPath, OrderFault, PartialPath, PathError, PathErrorKind, PathLever,
     PathNoCornerReason, PlanarChain, Radius, Recourse, Schedule, Scheduled, Settles, ShapeFault,
-    ShapeFaultKind, Start, StepForm, StraightTarget, Stretched, Sweep, TurnLever, Via, chain_shape,
-    chain_so_far, chain_states, circle, circle_split, ellipse, path_shape, rectangle,
+    ShapeFaultKind, Start, StartArrives, StepForm, StraightTarget, Stretched, Sweep, TurnLever,
+    Via, chain_shape, chain_so_far, chain_states, circle, circle_split, ellipse, path_shape,
+    rectangle, start,
 };
 pub use seg::ArcRead;
 /// The path door's read-back rounding bounds and its magnitude
@@ -910,11 +913,10 @@ fn is_exact_zero<T: Real>(b: T) -> bool {
 ///
 /// ```
 /// use geom_core::{Point2, Tol};
-/// use profile::{Open, ProfileLoop, Start};
+/// use profile::{ProfileLoop, Start, start};
 ///
 /// let tol = Tol::witness();
-/// let square: ProfileLoop<f64> = Open
-///     .at(Point2::new(0.0, 0.0))
+/// let square: ProfileLoop<f64> = start(Point2::new(0.0, 0.0))
 ///     .line_to(Point2::new(1.0, 0.0), tol)?
 ///     .line_to(Point2::new(1.0, 1.0), tol)?
 ///     .line_to(Point2::new(0.0, 1.0), tol)?
@@ -1127,8 +1129,7 @@ impl<T: Real> ProfileLoop<T> {
 /// right-handed as a property of the TYPE: every door that makes one
 /// goes through a frame mint, and the placement map is derived from
 /// the frame ([`Self::placement`]), never stored. No door takes a bare
-/// [`Affine3`]; a caller holding twelve numbers admits them as a frame
-/// at [`RigidMotion::check_rigid`] first.
+/// [`Affine3`], and none makes a frame of twelve numbers.
 #[derive(Clone, Copy, Debug)]
 pub struct SketchPlane<T: Real> {
     frame: RigidMotion<T>,

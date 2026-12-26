@@ -229,10 +229,9 @@ fn the_placement_is_the_witness_conversion_bit_for_bit() {
 #[test]
 fn point_value_reads_a_plane_minted_at_a_lane_scalar_back_bit_for_bit() {
     // A plane exists at a lane scalar only by being minted there. Minted
-    // by the suites' door from the `f64` plane's twelve entries as point
-    // values, it holds those entries verbatim, so `point_value` returns
-    // every bit at `Interval` and through `Dual64`'s value channel, the
-    // signed-zero frame included.
+    // by the suites' door from the `f64` plane's twelve entries, it holds
+    // them at `Interval`, and in `Dual64`'s value channel the rotation the
+    // same door stores at `f64`. `point_value` returns each.
     let tol = geom_core::Tol::witness();
     for (o, u, v) in FRAMES {
         let plane = SketchPlane::from_frame(frame_of(o, u, v));
@@ -241,7 +240,12 @@ fn point_value_reads_a_plane_minted_at_a_lane_scalar_back_bit_for_bit() {
             tol,
         ));
         let back = at_interval.point_value().expect("a point plane reads back");
-        assert!(back.bit_eq(&plane), "Interval round trip at {o:?}");
+        // Equal as numbers: an enclosure's entry folds a negative zero.
+        assert_eq!(
+            back.placement().components(),
+            plane.placement().components(),
+            "Interval round trip at {o:?}"
+        );
         let at_dual = SketchPlane::from_frame(geom_core::test_support::rigid(
             &plane.placement().map(Dual64::from_f64),
             tol,
@@ -249,7 +253,9 @@ fn point_value_reads_a_plane_minted_at_a_lane_scalar_back_bit_for_bit() {
         let back = at_dual
             .point_value()
             .expect("a dual plane's value channel reads back");
-        assert!(back.bit_eq(&plane), "Dual64 round trip at {o:?}");
+        let at_f64 =
+            SketchPlane::from_frame(geom_core::test_support::rigid(&plane.placement(), tol));
+        assert!(back.bit_eq(&at_f64), "Dual64 round trip at {o:?}");
     }
 }
 

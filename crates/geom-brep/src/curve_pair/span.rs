@@ -1192,10 +1192,11 @@ impl<'a, T: Decide> Span<'a, T> {
     }
 
     /// **The parameters a shared run of this span and another is read
-    /// at**: this span's middle, and halfway from each of its ends to each
-    /// of `feet`, the feet on this carrier of the other span's ends, that
-    /// lies inside it ([`Self::place_param`]). A foot at an end or past one
-    /// gives none: the pair has read both spans' ends already.
+    /// at**, where the two are of one spline: this span's middle, and halfway
+    /// from each of its ends to each of `feet`, the feet on this carrier of the
+    /// other span's ends, that lies inside it ([`Self::place_param`]). A foot at
+    /// an end or past one gives none: the pair has read both spans' ends
+    /// already.
     ///
     /// **A foot's place is a choice of which points to read**, so its
     /// verdicts are off the record. The list rests on it: one left
@@ -1361,6 +1362,10 @@ impl<'a, T: Decide> Span<'a, T> {
     where
         T: geom::StoresFoot,
     {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a foot's seed: the closest pair's polish starts at it"
+        )]
         let from = other
             .foot(
                 self.carrier.eval(near),

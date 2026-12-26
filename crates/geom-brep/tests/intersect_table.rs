@@ -752,7 +752,7 @@ fn plane_cone_parabola_and_hyperbola_are_served_as_their_conic() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::PlaneConeType.erased())
+        geom_brep::SectionPoseRead::PlaneConeType.erased()
     );
 }
 
@@ -1167,7 +1167,7 @@ fn an_off_axis_centre_takes_the_general_rung_and_an_in_band_one_escalates() {
         };
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::CsDecision::Coaxial.erased()),
+            geom_brep::CsDecision::Coaxial.erased(),
             "{label}"
         );
     }
@@ -1209,7 +1209,7 @@ fn the_reach_trilean_escalates_in_band() {
         };
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::CsDecision::WallReach.erased()),
+            geom_brep::CsDecision::WallReach.erased(),
             "{label}"
         );
     }
@@ -1713,10 +1713,7 @@ fn cc_axes_parallel_in_band_escalates() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(
-        diag.predicate,
-        Some(geom_brep::CcDecision::Parallel.erased())
-    );
+    assert_eq!(diag.predicate, geom_brep::CcDecision::Parallel.erased());
 }
 
 /// `geom_brep::CcDecision::Coaxial` in-band: parallel equal-radius cylinders 3ε apart are
@@ -1741,10 +1738,7 @@ fn cc_coaxial_in_band_escalates() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(
-        diag.predicate,
-        Some(geom_brep::CcDecision::Coaxial.erased())
-    );
+    assert_eq!(diag.predicate, geom_brep::CcDecision::Coaxial.erased());
 }
 
 /// `geom_brep::SectionPoseRead::PlaneConeApexSection` in-band: an apex-through plane whose two-line
@@ -1768,7 +1762,7 @@ fn pn_apex_section_in_band_escalates() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::PlaneConeApexSection.erased())
+        geom_brep::SectionPoseRead::PlaneConeApexSection.erased()
     );
 }
 
@@ -2274,7 +2268,7 @@ fn plane_torus_cap_gap_trilean_trio() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::PlaneTorusCap.erased())
+        geom_brep::SectionPoseRead::PlaneTorusCap.erased()
     );
 }
 
@@ -2440,7 +2434,7 @@ fn plane_torus_tilted_and_offset_route_to_rung_3() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::PlaneTorusAxisGap.erased())
+        geom_brep::SectionPoseRead::PlaneTorusAxisGap.erased()
     );
     // In-band on `geom_brep::SectionPoseRead::PlaneTorusNormal`: normal 3ε/R of a radian off the
     // axis (sine levered at R + r ⇒ margin 3ε·(1 + r/R)).
@@ -2814,7 +2808,7 @@ fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::ConeCylinderParallel.erased())
+        geom_brep::SectionPoseRead::ConeCylinderParallel.erased()
     );
     // In-band on `geom_brep::SectionPoseRead::ConeCylinderCoaxial`: parallel, 3ε off the axis.
     let near = cyl_at(apex + u_ref * (3.0 * eps()), axis);
@@ -2825,7 +2819,7 @@ fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::ConeCylinderCoaxial.erased())
+        geom_brep::SectionPoseRead::ConeCylinderCoaxial.erased()
     );
 }
 
@@ -2857,7 +2851,7 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
         surf::unminted(3.0 * eps())
             .expect_err("a radius in the band is undecided")
             .predicate,
-        Some(geom::RadiusMint::Convention.erased()),
+        geom::RadiusMint::Convention.erased(),
         "the in-band radius"
     );
     // A half-angle one ulp inside either end of its range is decided
@@ -2901,7 +2895,7 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
         let SectionError::Escalated(diag) = err else {
             panic!("{what}: expected its escalation, got {err:?}");
         };
-        assert_eq!(diag.predicate, Some(predicate), "{what}");
+        assert_eq!(diag.predicate, predicate, "{what}");
     }
     // Wrong-lane kinds refuse typed, both sides (the cylinder-first
     // spelling is a caller bug, not a symmetric alternative).
@@ -3029,7 +3023,7 @@ fn cone_cylinder_parallel_lever_is_linear_in_the_extent() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::ConeCylinderParallel.erased())
+        geom_brep::SectionPoseRead::ConeCylinderParallel.erased()
     );
 }
 
@@ -3056,7 +3050,7 @@ fn cone_cylinder_aperture_guard_is_levered() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::ConeCylinderSin.erased())
+        geom_brep::SectionPoseRead::ConeCylinderSin.erased()
     );
 }
 
@@ -3193,7 +3187,7 @@ fn an_off_axis_cone_torus_routes_to_the_general_rung() {
 }
 
 /// **The coaxial tangent circle is built only where the pose reads
-/// tangent** (`geom_brep::coaxial_tangent_circle`): a sphere of the
+/// tangent** (`geom_brep::coaxial_tangent`): a sphere of the
 /// cylinder's radius on its axis touches it along its equator, which lies
 /// on both; a larger coaxial sphere crosses it, and has no tangent circle
 /// (the mutant that drops the cylinder × sphere pose's `Zero`-wall guard,
@@ -3201,7 +3195,12 @@ fn an_off_axis_cone_torus_routes_to_the_general_rung() {
 /// torus's tube from inside, and one crossing it (`st_anytube`).
 #[test]
 fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
-    use geom_brep::coaxial_tangent_circle;
+    let touch = |a: &Surface<f64>,
+                 b: &Surface<f64>,
+                 extent: geom_core::Lever<f64>,
+                 band: geom_core::Band| {
+        geom_brep::coaxial_tangent(a, b, extent, band).map(|t| t.map(|t| t.circle))
+    };
     let axis = Vec3::new(0.0, 0.0, 1.0);
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let sphere = |radius: f64| Surface::Sphere {
@@ -3221,11 +3220,11 @@ fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
             );
         }
     };
-    let touching = coaxial_tangent_circle(&cylinder, &sphere(1.0), fixture_lever(1.0), band())
+    let touching = touch(&cylinder, &sphere(1.0), fixture_lever(1.0), band())
         .expect("the coaxial pose classifies")
         .expect("a sphere of the cylinder's radius touches it along its equator");
     on_both(&touching, &cylinder, &sphere(1.0));
-    let crossing = coaxial_tangent_circle(&cylinder, &sphere(1.5), fixture_lever(1.0), band())
+    let crossing = touch(&cylinder, &sphere(1.5), fixture_lever(1.0), band())
         .expect("the coaxial pose classifies");
     assert!(
         crossing.is_none(),
@@ -3235,11 +3234,11 @@ fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.5), axis, u_ref),
         ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
     };
-    let inside = coaxial_tangent_circle(&sphere(2.0), &torus, fixture_lever(4.0), band())
+    let inside = touch(&sphere(2.0), &torus, fixture_lever(4.0), band())
         .expect("the coaxial pose classifies")
         .expect("a sphere of radius R − r touches the tube from inside along one parallel");
     on_both(&inside, &sphere(2.0), &torus);
-    let through = coaxial_tangent_circle(&sphere(2.5), &torus, fixture_lever(4.0), band())
+    let through = touch(&sphere(2.5), &torus, fixture_lever(4.0), band())
         .expect("the coaxial pose classifies");
     assert!(
         through.is_none(),
@@ -3256,14 +3255,14 @@ fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
             Vec3::unit_y(),
         ),
     };
-    let crown = coaxial_tangent_circle(&cap(0.0), &torus, fixture_lever(4.0), band())
+    let crown = touch(&cap(0.0), &torus, fixture_lever(4.0), band())
         .expect("the square pose classifies")
         .expect("a plane on the tube's top touches it along a circle");
     on_both(&crown, &cap(0.0), &torus);
     let tilted = cap(0.5 * eps());
-    let got = coaxial_tangent_circle(&tilted, &torus, fixture_lever(4.0), band());
+    let got = touch(&tilted, &torus, fixture_lever(4.0), band());
     assert!(
-        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneTorusNormal.erased())),
+        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == geom_brep::SectionPoseRead::PlaneTorusNormal.erased()),
         "an in-band tilt leaves the tangency undecided: {got:?}"
     );
     assert!(

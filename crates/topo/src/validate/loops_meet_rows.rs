@@ -243,7 +243,7 @@ fn a_corner_two_legs_of_the_band_inside_a_walls_end_is_refused_at_its_place() {
     };
     assert_eq!(
         source.predicate,
-        Some(AtRestRead::RingSegmentSide.erased()),
+        AtRestRead::RingSegmentSide.erased(),
         "{source:?}"
     );
 }
@@ -266,7 +266,7 @@ fn two_corners_in_band_from_each_other_are_refused_at_their_gap() {
     };
     assert_eq!(
         source.predicate,
-        Some(AtRestRead::RingVertexGap.erased()),
+        AtRestRead::RingVertexGap.erased(),
         "{source:?}"
     );
 }
@@ -289,7 +289,7 @@ fn an_end_in_band_of_a_segments_line_leaves_the_pair_undecided() {
         let EdgePair::Unsure(source) = lines_meet(first, second, normal, band) else {
             panic!("the pair is decided");
         };
-        assert_eq!(source.predicate, Some(AtRestRead::RingMeetSide.erased()));
+        assert_eq!(source.predicate, AtRestRead::RingMeetSide.erased());
     }
 }
 
@@ -333,7 +333,7 @@ fn a_point_in_band_past_a_straight_edges_end_is_not_past_it() {
         let Window::Unsure(source) = window(edge, at(x), band) else {
             panic!("the place is decided at {x}");
         };
-        assert_eq!(source.predicate, Some(AtRestRead::RingMeetSpan.erased()));
+        assert_eq!(source.predicate, AtRestRead::RingMeetSpan.erased());
     }
 }
 
@@ -414,7 +414,7 @@ fn a_refusal_of_two_level_edges_rests_on_their_gap() {
     let EdgePair::Unsure(source) = over_box else {
         panic!("the pair is decided");
     };
-    assert_eq!(source.predicate, Some(AtRestRead::RingMeetSide.erased()));
+    assert_eq!(source.predicate, AtRestRead::RingMeetSide.erased());
     assert!(source.terminal_sliver, "the side's own: {source:?}");
     assert!(!last, "the gap is not among what is left");
     assert!(matches!(pair(half, eps, band), EdgePair::Apart));
@@ -506,7 +506,7 @@ fn a_refusal_beside_another_open_pair_is_not_final() {
         let RingOuterVerdict::Escalated(source) = said else {
             panic!("{said:?}");
         };
-        assert_eq!(source.predicate, Some(AtRestRead::RingMeetReach.erased()));
+        assert_eq!(source.predicate, AtRestRead::RingMeetReach.erased());
         assert!(source.in_band(), "the upper side's: {source:?}");
         assert_eq!(source.terminal_sliver, last, "{source:?}");
         assert_eq!(record.escalations.len(), 1, "{record:?}");

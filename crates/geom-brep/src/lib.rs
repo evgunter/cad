@@ -158,17 +158,20 @@ pub mod recourse;
 pub mod roots;
 pub mod row_contact;
 pub mod rows;
+pub(crate) mod screw_contact;
 pub mod section_circle;
 pub mod sector_shape;
 pub mod session_box;
 pub(crate) mod shape_operator;
 pub mod shared_ruling;
 pub mod shared_run;
+mod shares;
 pub mod span_height;
 pub mod ssi;
 pub mod stated_curve;
 pub mod tangent;
 pub mod variety;
+pub mod wall_touch;
 pub mod within_band;
 
 pub use carrier_eq::CarrierEqRead;
@@ -269,6 +272,9 @@ pub use extent::{
 };
 pub use face_sense::FaceSense;
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
+pub use geom::surfaces::screw_fit::{
+    FlatFit, ScrewFitError, ScrewLane, ScrewNet, ScrewWay, StrayCause, certify_screw,
+};
 pub use half_angle::HalfAngleRead;
 pub use implicit::{
     CircleSphereHarmonic, ConicForm, ConicTorusForm, SurfaceSide, circle_sphere_harmonic,
@@ -311,7 +317,8 @@ pub use nurbs_iso::{
     IsoRowError, boundary_iso_u, boundary_iso_v, interior_iso_u, iso_boundary_row,
 };
 pub use offset::{
-    ConeOffset, Nappe, OffsetDistanceError, OffsetError, offset_distance, offset_surface,
+    ConeOffset, Nappe, OffsetDistanceError, OffsetError, no_offset_of, offset_distance,
+    offset_surface,
 };
 pub use offset_fit::{
     BestBound, FitRecord, OffsetCertificate, OffsetFitError, OffsetLimb, certify_minted,
@@ -340,10 +347,10 @@ pub use pair_section::{
     SiteFoot, SiteMargin, SiteQuestion, SiteReading, SiteRefusal, SpanEnd, SphereTorusPose,
     SplineImplicitPose, SplinePairPose, SquareWall, SsiLane, SsiLaneOf, StStance, TorusCoincidence,
     TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement, TorusGap, TorusPoseRefusal,
-    TorusQuestion, TorusTorusPose, TtStance, TubeBox, Turn, Winding, WindsRefusal, ZeroKind,
-    ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_circle, coaxial_tangent_kinds,
-    line_tilt, pair_section, plane_torus_closed_form, spline_pair_section, square_part,
-    tori_coincide,
+    TorusQuestion, TorusTorusPose, TouchSite, TtStance, TubeBox, Turn, Winding, WindsRefusal,
+    ZeroKind, ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_circle_by,
+    coaxial_tangent_kinds, coaxial_touch_sites, line_tilt, pair_section, plane_torus_closed_form,
+    spline_pair_section, square_part, tori_coincide,
 };
 /// [`CarryError`]'s and [`CarryRefusal`]'s compiler-derived kinds, for a
 /// roster that samples every arm.
@@ -366,12 +373,12 @@ pub use pcurve_cache::{
     PcurveCertifyError, PcurveCheck, PcurveKind, Period, PoleEnd, ProjectedChart, ProjectedImage,
     RowAtRest, RowCertificate, RowImage, RowStretch, Ruling, SectorChannel, SingularEnds,
     SpiricImage, Unstretched, WalkStop, WallTorus, angle_rate, azimuth_lever_inf, chart_iso_family,
-    chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_inf, chart_stretch_sup,
-    chart_stretch_sup_v, chart_sup_arms_at, check_channels, harmonic_form_of, harmonic_range,
-    incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal, read_edge_incidence,
-    read_edge_incidence_held, read_incidence, read_point_incidence, read_point_incidence_held,
-    reads_singular_ends, ruling_miss, span_piece, spline_net_closes, spline_net_opens,
-    stretch_ends,
+    chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_ends, chart_stretch_inf,
+    chart_stretch_sup, chart_stretch_sup_v, chart_sup_arms_at, check_channels, harmonic_form_of,
+    harmonic_range, incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal,
+    read_edge_incidence, read_edge_incidence_held, read_incidence, read_point_incidence,
+    read_point_incidence_held, reads_singular_ends, ruling_miss, span_piece, spline_net_closes,
+    spline_net_opens, stretch_ends,
 };
 pub use pcurve_cache::{
     ChartClass, ChartClosure, ChartIncidence, ClosedBoundRead, EnvelopeRead, FocalSectionRead,

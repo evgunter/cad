@@ -53,6 +53,19 @@ impl PartEnd {
     }
 }
 
+/// `span`, the edge under `he`, on the surface of the face that `he` bounds;
+/// `None` where that face has no surface yet.
+pub(crate) fn on_face<'a, T: geom_brep::ScalarLanes>(
+    body: &'a Body<T>,
+    he: HalfEdgeKey,
+    span: &Span<'a, T>,
+) -> Option<EdgeOnFace<'a, T>> {
+    let face = body.face(body.face_of_half_edge(he)?)?;
+    let image = body.pcurve(he).map(geom_brep::PcurveCache::pcurve);
+    let edge = (span.carrier(), span.params());
+    Some(EdgeOnFace::new(face.surface().ok()?, edge, image))
+}
+
 impl<'a, T: Decide> LoopEdge<'a, T> {
     /// The edge under `he`; `None` on scaffolding, which is check 2's.
     pub(crate) fn of(body: &'a Body<T>, he: HalfEdgeKey, band: Band) -> Option<Self> {
@@ -99,14 +112,9 @@ impl<'a, T: Decide> LoopEdge<'a, T> {
     /// `None` where the face has no surface yet.
     pub(crate) fn on_face(&self, body: &'a Body<T>) -> Option<EdgeOnFace<'a, T>>
     where
-        T: crate::props::AtRestPolicy,
+        T: geom_brep::ScalarLanes,
     {
-        use geom_brep::NurbsLaneOf as _;
-        let face = body.face(body.face_of_half_edge(self.he)?)?;
-        let image = body.pcurve(self.he).map(geom_brep::PcurveCache::pcurve);
-        let arm = T::nurbs_lane().map(|lane| lane.arm_reader());
-        let edge = (self.span.carrier(), self.span.params());
-        Some(EdgeOnFace::new(face.surface().ok()?, edge, image, arm))
+        on_face(body, self.he, &self.span)
     }
 
     /// The ends of each at which the two stand on one point key, or on the

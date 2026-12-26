@@ -77,7 +77,7 @@ use crate::description::{
 use crate::dihedral::{
     DihedralClass, FirstOrderEscalation, decide_positive, decide_reported, wedge_decided,
 };
-use crate::edge_nurbs::{ChartImages, Run, SplinePair};
+use crate::edge_nurbs::{ChartImages, Run, Shows, SplinePair};
 use crate::implicit::implicit_residual;
 use crate::keys::{SurfaceKey, SurfaceMiss};
 use crate::locus_certificate::LocusCertificate;
@@ -955,7 +955,8 @@ pub enum CertifyError {
 pub enum RowRefusal {
     /// The wall's certificate of its own row image refused definitely, at
     /// its check (`None` where the refusal was no check's): the row is not
-    /// the edge on that wall.
+    /// the edge on that wall. A carrier that the certificate reads off the
+    /// wall itself is [`CertifyError::Incidence`].
     Image(Option<crate::pcurve_cache::PcurveCheck>),
     /// The wall's certificate of its own row image escalated, at its
     /// check.
@@ -1085,27 +1086,6 @@ fn edge_contact<T: Decide>(
             Err(CertifyError::ContactContrary { crossing })
         }
     }
-}
-
-/// A shared row's certificate on `surface` refused: escalated or definite,
-/// named as that wall's row check.
-fn row_image_refusal(surface: SurfaceKey, refusal: PcurveCertifyError) -> CertifyError {
-    let refusal = match refusal {
-        PcurveCertifyError::Escalated { check, cause, .. } => {
-            RowRefusal::ImageEscalated { check, cause }
-        }
-        // The carrier's incidence read in band ends the row's refusal in
-        // band too, never as a definite refusal.
-        PcurveCertifyError::Incidence(read) => match read.read() {
-            crate::IncidenceRead::Undecided(cause) => RowRefusal::ImageEscalated {
-                check: crate::pcurve_cache::PcurveCheck::ChartIncidence,
-                cause,
-            },
-            _ => RowRefusal::Image(Some(crate::pcurve_cache::PcurveCheck::ChartIncidence)),
-        },
-        refused => RowRefusal::Image(refused.refused_check()),
-    };
-    CertifyError::Row { surface, refusal }
 }
 
 /// The certification check a chart image's `check` restates where an
@@ -1465,6 +1445,31 @@ impl CertifyError {
     #[must_use]
     pub fn decision(&self) -> Option<(CertCheck, RefusedArm<'_>)> {
         self.decided()?.check()
+    }
+
+    /// **Whether this refusal is of how the edge's two surfaces meet**:
+    /// their angle, their touch, or the tube that shows one arc of their
+    /// intersection along the edge. Any other is of where the carrier lies
+    /// or of what the description states, and a reader that measured the
+    /// carrier against each surface apart has read nothing of this one.
+    #[must_use]
+    pub fn of_the_pair(&self) -> bool {
+        use crate::ssi::{SsiDecision, SsiLimb};
+        match self {
+            Self::TangentCertificateUnsupported
+            | Self::TangentDriftUnargued { .. }
+            | Self::TangentOrientationFlips { .. }
+            | Self::PlaneNurbs(crate::edge_nurbs::PlaneNurbsRefusal::Tube(_))
+            | Self::AnalyticRung3(crate::edge_nurbs::AnalyticRung3Refusal::Tube(_)) => true,
+            _ => match self.decided() {
+                Some(Decision::Check(check, _)) => check.reads_the_pair(),
+                Some(
+                    Decision::OneArc(_)
+                    | Decision::SsiUndecided(SsiDecision::Limb(SsiLimb::Tube), _),
+                ) => true,
+                _ => false,
+            },
+        }
     }
 
     /// **How this refusal ends of a description the kernel built**, on an
@@ -2158,6 +2163,48 @@ impl CertCheck {
             | Self::AnalyticBreakResidual
             | Self::PlaneNurbsReportedTransversality
             | Self::PlaneNurbsChartSpeed => Reads::Point,
+        }
+    }
+
+    /// Whether this check reads how the edge's two surfaces meet, their
+    /// angle and their touch, rather than where the carrier lies
+    /// ([`CertifyError::of_the_pair`]).
+    const fn reads_the_pair(self) -> bool {
+        match self {
+            Self::Transversality
+            | Self::TransversalityTube
+            | Self::TransversalityArm
+            | Self::TangentPlanes
+            | Self::TangentParallel
+            | Self::TangentGap
+            | Self::TangentSecondOrder
+            | Self::TangentHull
+            | Self::TangentTube => true,
+            Self::ParamSpan
+            | Self::ParamSpanMeter
+            | Self::ParamWinding
+            | Self::ImageSpan
+            | Self::EndpointStart
+            | Self::EndpointEnd
+            | Self::SurfaceResidual { .. }
+            | Self::WitnessSurfaceResidual { .. }
+            | Self::WitnessMidpoint
+            | Self::MappedSource
+            | Self::ChartImage
+            | Self::ChartClass
+            | Self::ChartIncidence
+            | Self::GeneralLane
+            | Self::ChartResidual
+            | Self::StatedImage
+            | Self::PlaneNurbsOnLocus
+            | Self::PlaneNurbsHull
+            | Self::PlaneNurbsHullValue
+            | Self::AnalyticBreakResidual
+            | Self::AnalyticHull
+            // A poisoned aggregate of angles that each decided: a defect.
+            | Self::PlaneNurbsReportedTransversality
+            | Self::PlaneNurbsChartSpeed
+            | Self::PlaneNurbsChartSpeedBound => false,
         }
     }
 
@@ -4005,8 +4052,9 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         Vec<crate::curve_face::spline_face::ChartMeeting<T>>,
         crate::curve_face::spline_face::SplineFaceRefusal,
     > {
-        use crate::curve_face::spline_face::{SpanCarrier, isolate_on, settle};
-        let isolated = isolate_on(&SpanCarrier::of(carrier), params, chart, band, off)?;
+        use crate::curve_face::spline_face::{ClosedIn, SpanCarrier, isolate_on, settle};
+        let closed = ClosedIn::of(chart, band);
+        let isolated = isolate_on(&SpanCarrier::of(carrier), params, chart, closed, band, off)?;
         settle(carrier, chart, &isolated, band)
     }
 }
@@ -5962,6 +6010,170 @@ fn from_plane_nurbs(e: crate::edge_nurbs::PlaneNurbsRefusal) -> CertifyError {
     }
 }
 
+/// **A refusal of an edge, with what it shows.** An edge that refuses is
+/// judged by every wall of its pair, and ends on the strongest thing any of
+/// them shows ([`Shows`]), whichever wall was read first:
+///
+/// 1. the carrier is off a wall, read ([`CertifyError::Incidence`]) or
+///    measured by the lane;
+/// 2. another definite refusal, in the lane's own words;
+/// 3. the carrier is in the band of a wall, in the read's lever;
+/// 4. the lane's own refusal, which proves nothing either way.
+///
+/// Between two that show as much, the first stands.
+struct Judged {
+    refused: CertifyError,
+    shows: Shows,
+}
+
+impl Judged {
+    /// A spline lane's refusal.
+    fn of_lane(refused: crate::edge_nurbs::PlaneNurbsRefusal) -> Self {
+        Self {
+            shows: refused.shows(),
+            refused: from_plane_nurbs(refused),
+        }
+    }
+
+    /// An incidence read's refusal.
+    fn of_read(read: crate::IncidenceRefusal) -> Self {
+        let shows = match read.read() {
+            crate::IncidenceRead::Off(_) => Shows::Off,
+            _ if read.shown_in_band() => Shows::InBand,
+            _ => Shows::Unproved,
+        };
+        Self {
+            refused: CertifyError::Incidence(read),
+            shows,
+        }
+    }
+
+    /// The refusal of the row image a shared row states on `surface`.
+    fn of_image(surface: SurfaceKey, refused: PcurveCertifyError) -> Self {
+        let (refusal, shows) = match refused {
+            PcurveCertifyError::Incidence(read) => return Self::of_read(read),
+            PcurveCertifyError::Escalated { check, cause, .. } => {
+                (RowRefusal::ImageEscalated { check, cause }, Shows::Unproved)
+            }
+            refused => {
+                let check = refused.refused_check();
+                (RowRefusal::Image(check), Shows::of_image(check))
+            }
+        };
+        Self {
+            refused: CertifyError::Row { surface, refusal },
+            shows,
+        }
+    }
+
+    /// The stronger of the two, `self` where they show as much.
+    fn or(self, other: Self) -> Self {
+        if other.shows > self.shows {
+            other
+        } else {
+            self
+        }
+    }
+}
+
+/// **What a spline lane refused `carrier` with over `span`, judged by the
+/// carrier's incidence on both of the pair's surfaces** (D3, [`Judged`]):
+/// every spline lane's refusal of an edge, a shared row's aside, passes
+/// through here.
+///
+/// A lane reads the carrier against a spline wall through an image of it,
+/// by upper bounds, so most of its refusals do not say that the carrier is
+/// off the wall where it is, and one surface's refusal says nothing of the
+/// other. [`crate::read_edge_incidence`] reads the distance from below and
+/// does say it. It is read only here, where a lane has refused: limbs 1 and
+/// 2 bound the carrier within the band of both surfaces where they hold, so
+/// a refusal of limb 3 reads nothing.
+///
+/// A lane that measured a miss itself keeps its words over the read of an
+/// analytic partner, whose distance is the one it measured and quotes. A
+/// spline wall's read comes before them, since the lane measured from a foot
+/// it found on the wall and cannot say that no nearer one is there.
+///
+/// The span is the edge's: a lane proves over the whole of a net the edge
+/// is a piece of, and a net off its wall past the edge's ends says nothing
+/// of the edge.
+///
+/// [`crate::pcurve_cache`]'s `incidence_ended` is the chart-image doors'
+/// counterpart on one wall. It ends a refused door on any read that refuses,
+/// since a door does not know whether its image is the edge's datum or one
+/// the kernel derived, so it has no definite refusal to rank before a read
+/// in band.
+fn spline_lane_refusal<T: Decide>(
+    refused: crate::edge_nurbs::PlaneNurbsRefusal,
+    pair: [&Surface<T>; 2],
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    band: Band,
+) -> CertifyError {
+    let of_tube = refused.of_tube();
+    let lane = Judged::of_lane(refused);
+    if of_tube {
+        return lane.refused;
+    }
+    let judge = |lane: Judged, wall: &Surface<T>| {
+        let Err(PcurveCertifyError::Incidence(read)) =
+            only_names(|| crate::read_edge_incidence(carrier, t0, t1, wall, band))
+        else {
+            return lane;
+        };
+        let read = Judged::of_read(read);
+        if wall.spline_chart().is_some() && read.shows == Shows::Off {
+            read
+        } else {
+            lane.or(read)
+        }
+    };
+    pair.into_iter().fold(lane, judge).refused
+}
+
+/// **A reading taken only to name a refusal already made**: the edge is
+/// refused whatever it reads, so its escalations are not what the node
+/// rests on, and the node's record keeps none of them
+/// ([`geom_core::k_stats::splice_superseded`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a reading that only names a refusal already made; its run is superseded, never the outcome's cause"
+)]
+fn only_names<R>(work: impl FnOnce() -> R) -> R {
+    geom_core::k_stats::sealed(work).superseded()
+}
+
+/// **A wall's certificate of the row image a shared row states on it**, or
+/// its refusal, judged ([`Judged`]).
+///
+/// On a spline wall the certificate's door ends an image it refuses by the
+/// carrier's incidence read. A read that does not show the carrier off
+/// leaves the image's own refusal to be judged beside it.
+fn row_certificate<T: Decide>(
+    (key, wall, image): &(SurfaceKey, Surface<T>, Pcurve<T>),
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    band: Band,
+) -> Result<crate::pcurve_cache::PcurveCache<T>, Judged> {
+    crate::pcurve_cache::PcurveCache::certify(image.clone(), t0, t1, carrier, wall, band).map_err(
+        |e| {
+            let ended = Judged::of_image(*key, e);
+            if wall.spline_chart().is_none()
+                || ended.shows == Shows::Off
+                || !matches!(ended.refused, CertifyError::Incidence(_))
+            {
+                return ended;
+            }
+            match only_names(|| {
+                crate::pcurve_cache::iso_image_refusal(image, (t0, t1), carrier, wall, band)
+            }) {
+                Some(image) => Judged::of_image(*key, image).or(ended),
+                None => ended,
+            }
+        },
+    )
+}
+
 /// **Check 1 and the description's resolution**: whether the
 /// carrier's class certifies under its description at all, and the
 /// description's surfaces resolved, in key order. Construction, at any
@@ -7437,9 +7649,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         .map(|[a, b]| {
             let (stated, pair) = ((stored.curve(), spec.carrier.curve()), [a, b]);
             LocusCertificate::of_spline_edge(kept, stated, (t0, t1), pair, extent, band, lane)
+                .map_err(|e| spline_lane_refusal(e, pair, &spec.carrier, (t0, t1), band))
         })
-        .transpose()
-        .map_err(from_plane_nurbs)?;
+        .transpose()?;
     if let Some(limbs) = spline_locus.as_ref().and_then(LocusCertificate::limbs) {
         record_limb(limbs.on_locus_max);
         record_limb(limbs.hull_sup);
@@ -7464,7 +7676,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         let stated = stated.filter(|s| s.surface == *wall_key).map(|s| &s.pcurve);
         let incidence = lane
             .incidence(&spec.carrier, (t0, t1), plane, wall, stated, band)
-            .map_err(from_plane_nurbs)?;
+            .map_err(|e| spline_lane_refusal(e, [plane, wall], &spec.carrier, (t0, t1), band))?;
         record_limb(incidence.on_locus_max);
         record_limb(incidence.hull_sup);
     }
@@ -7486,19 +7698,17 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 crate::row_contact::row_clear_of_singularities(*key, wall, image, (t0, t1), band)?;
             }
         }
-        let held = |(key, wall, image): &(SurfaceKey, Surface<T>, Pcurve<T>)| {
-            crate::pcurve_cache::PcurveCache::certify(
-                image.clone(),
-                t0,
-                t1,
-                &spec.carrier,
-                wall,
-                band,
-            )
-            .map_err(|e| row_image_refusal(*key, e))
-        };
+        // A row one wall refuses is judged by the other too.
         let [first, second] = walls;
-        let (held_a, held_b) = (held(first)?, held(second)?);
+        let certified = |wall| row_certificate(wall, &spec.carrier, (t0, t1), band);
+        let held_a = certified(first).map_err(|judged| {
+            match only_names(|| certified(second)) {
+                Err(other) => judged.or(other),
+                Ok(_) => judged,
+            }
+            .refused
+        })?;
+        let held_b = certified(second).map_err(|judged| judged.refused)?;
         for cache in [&held_a, &held_b] {
             let (on_locus, hull) = cache.certificate().limbs();
             max_residual = max_residual.max(on_locus.abs());
@@ -8105,6 +8315,82 @@ mod tests {
 
     use super::*;
 
+    /// **What shows more ends an edge, whichever was read first** ([`Judged`]):
+    /// off a surface, a definite refusal, in band of a surface, and last a
+    /// refusal that shows nothing, an incidence read that stopped at its caps
+    /// or straddles the band's edge among them.
+    #[test]
+    fn the_strongest_thing_shown_ends_an_edge() {
+        use crate::edge_nurbs::{ArcRimRefusal, PlaneNurbsRefusal};
+        use crate::pcurve_cache::PcurveCheck;
+        use crate::{IncidenceRefusal, SsiLimb};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let middle = 0.5 * (band.zero() + band.escalate());
+        let reading = |m| {
+            geom_core::k_stats::decide(
+                CertifyRead::TangentGapHullSup,
+                geom_core::Margin::of(m),
+                band,
+            )
+        };
+        let undecided = |m: geom_core::Interval| match reading(m) {
+            Err(cause) => cause.erased(),
+            Ok(sign) => panic!("undecided: {sign:?}"),
+        };
+        let within = undecided(geom_core::Interval::from_f64(middle));
+        let straddling = undecided(geom_core::Interval::from_bounds(
+            middle,
+            2.0 * band.escalate(),
+        ));
+        let miss = MarginDiag::value(0.5);
+        let read =
+            |read| Judged::of_image(SurfaceKey::default(), PcurveCertifyError::Incidence(read));
+        let limb = |limb| PlaneNurbsRefusal::Limb { limb, margin: miss };
+        let rim = |limb| {
+            PlaneNurbsRefusal::ArcRim(ArcRimRefusal {
+                iso: Some(PcurveCheck::MapResidual),
+                read: None,
+                limb,
+                bound: miss,
+            })
+        };
+        let off = || {
+            read(IncidenceRefusal::off_chart(
+                geom::SurfaceKind::Nurbs,
+                geom::CurveKind::Nurbs,
+                "off",
+                Some(crate::OffMargin::Past(miss)),
+            ))
+        };
+        let unproved = [
+            Judged::of_lane(limb(SsiLimb::HullSupChart)),
+            Judged::of_lane(limb(SsiLimb::HullValueChart)),
+            Judged::of_lane(rim(SsiLimb::HullSupChart)),
+            read(IncidenceRefusal::undecided(0, straddling)),
+            read(IncidenceRefusal::unsettled(within)),
+        ];
+        let in_band = || read(IncidenceRefusal::undecided(0, within));
+        let refused = || Judged::of_lane(rim(SsiLimb::OnLocus));
+        assert_eq!(Judged::of_lane(limb(SsiLimb::OnLocus)).shows, Shows::Off);
+        for judged in unproved {
+            assert_eq!(judged.shows, Shows::Unproved, "{:?}", judged.refused);
+        }
+        let bound = || Judged::of_lane(limb(SsiLimb::HullSupChart));
+        for (shows, ended) in [
+            (
+                Shows::InBand,
+                [in_band().or(bound()), bound().or(in_band())],
+            ),
+            (
+                Shows::Refused,
+                [refused().or(in_band()), in_band().or(refused())],
+            ),
+            (Shows::Off, [off().or(refused()), refused().or(off())]),
+        ] {
+            assert_eq!(ended.map(|judged| judged.shows), [shows; 2]);
+        }
+    }
+
     /// **A minted edge has one constructor** (`MintedEdge::minted`): the
     /// source builds a `MintedEdge` value in one place, so every edge's
     /// read spec, turn, resolution and canonical description come from
@@ -8431,7 +8717,7 @@ mod tests {
         let cause = Indeterminate {
             margin: MarginDiag::value(0.0),
             band: band(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let not_sampled = CertifyError::Escalated {
@@ -8480,7 +8766,7 @@ mod tests {
         let cause = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         // (check, its word, its size, what the word and every payload
@@ -8678,7 +8964,7 @@ mod tests {
             cause: Indeterminate {
                 margin: MarginDiag::INVALID,
                 band: band(),
-                predicate: Some(crate::WedgeRead::Wedge.erased()),
+                predicate: crate::WedgeRead::Wedge.erased(),
                 terminal_sliver: false,
             },
         };
@@ -10742,7 +11028,7 @@ mod tests {
         let cause = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let zero = Refused::Zero(Classified {
@@ -11136,7 +11422,7 @@ mod tests {
         let in_band = Indeterminate {
             margin: MarginDiag::value(-5e-9),
             band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let reversed = Refused::Negative {
@@ -11730,7 +12016,7 @@ mod tests {
                     refused: StatedSpan::Forward(ForwardReading::InBand(Indeterminate {
                         margin: MarginDiag::value(-5e-10),
                         band,
-                        predicate: Some(IntervalSpan::Forward.erased()),
+                        predicate: IntervalSpan::Forward.erased(),
                         terminal_sliver: false,
                     })),
                 },
@@ -11748,7 +12034,7 @@ mod tests {
                 past(WindingReading::InBand(Indeterminate {
                     margin: MarginDiag::value(-5e-9),
                     band,
-                    predicate: Some(IntervalSpan::Winding.erased()),
+                    predicate: IntervalSpan::Winding.erased(),
                     terminal_sliver: false,
                 })),
                 Reading::Build,
@@ -11781,7 +12067,7 @@ mod tests {
         let cause = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let limb = P::Limb {
@@ -11850,7 +12136,7 @@ mod tests {
         let cause = |margin| Indeterminate {
             margin,
             band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let tube = "Recourse: move the geometry so the surfaces cross at a clearer angle, or, if \
@@ -11938,7 +12224,7 @@ mod tests {
             let cause = Indeterminate {
                 margin,
                 band,
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             };
             check.recourse(RefusedArm::Undecided(&cause), reading)
@@ -12086,7 +12372,7 @@ mod tests {
             cause: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band,
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             },
         };
@@ -12120,7 +12406,7 @@ mod tests {
         let in_band = Indeterminate {
             margin: MarginDiag::value(3.0 * EPS_MIN),
             band: Band::new(2.0 * EPS_MIN, 20.0 * EPS_MIN).unwrap(),
-            predicate: Some(IntervalSpan::Forward.erased()),
+            predicate: IntervalSpan::Forward.erased(),
             terminal_sliver: false,
         };
         assert_eq!(
@@ -12186,7 +12472,7 @@ mod tests {
             let cause = Indeterminate {
                 margin,
                 band,
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             };
             (cause, miss)
@@ -12588,7 +12874,7 @@ mod tests {
         let in_band = Indeterminate {
             margin: MarginDiag::value(-2e-6),
             band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let past = RefusedArm::Undecided(&in_band);
@@ -12684,7 +12970,7 @@ mod tests {
         let undecided = |margin| Indeterminate {
             margin,
             band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let within = undecided(MarginDiag::value(5e-9));
@@ -12761,7 +13047,7 @@ mod tests {
         let undecided = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(crate::SectionLimbRead::TubeOneArc.erased()),
+            predicate: crate::SectionLimbRead::TubeOneArc.erased(),
             terminal_sliver: false,
         };
         for cause in [
@@ -13171,7 +13457,7 @@ mod tests {
             let cause = Indeterminate {
                 margin: MarginDiag::value(margin),
                 band,
-                predicate: Some(crate::WedgeRead::Arm.erased()),
+                predicate: crate::WedgeRead::Arm.erased(),
                 terminal_sliver: false,
             };
             let render = |check| {

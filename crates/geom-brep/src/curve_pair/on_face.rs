@@ -9,11 +9,10 @@
 
 use std::cell::OnceCell;
 
-use geom::{Curve3, Surface};
+use geom::{Curve3, NurbsSurface, Surface};
 use geom_core::{Decide, Lever, Point3, Vec3};
 
-use crate::certify::ArmReader;
-use crate::{CellResolution, Pcurve};
+use crate::{CellResolution, Pcurve, ScalarLanes};
 
 /// **An edge of a face** (module docs): the surface that the face lies on,
 /// the edge's curve and, on a spline, its image in the chart.
@@ -22,30 +21,50 @@ pub struct EdgeOnFace<'a, T: Decide> {
     edge: (&'a Curve3<T>, (T, T)),
     /// `None` on a spline whose edge has no image: no normal is read there.
     image: Option<&'a Pcurve<T>>,
-    /// The reader of a spline chart's bend, `None` where the scalar has none.
-    arm: Option<ArmReader<T>>,
-    /// A spline chart's least radius of curvature at any point of the edge,
-    /// read once where it is asked.
-    bend: OnceCell<Option<f64>>,
+    /// How a spline chart's least radius of curvature at any point of an
+    /// edge is read, and what was read of this one, once and where it is
+    /// asked.
+    least: LeastOnChart<T>,
+    read: OnceCell<Option<f64>>,
+}
+
+/// The least radius of curvature a spline chart has at any point of an edge,
+/// `None` where no bound is read.
+type LeastOnChart<T> = fn(&NurbsSurface<T>, (&Curve3<T>, (T, T))) -> Option<f64>;
+
+/// [`LeastOnChart`] on the scalar's value channel.
+fn least_on_chart<T: ScalarLanes>(
+    chart: &NurbsSurface<T>,
+    (carrier, run): (&Curve3<T>, (T, T)),
+) -> Option<f64> {
+    let (chart, carrier) = (chart.value_view(), carrier.value_view());
+    let run = (run.0.without_tangent(), run.1.without_tangent());
+    let long = geom::carrier_speed::length_hi(&carrier, run.0, run.1);
+    let read = (T::arm_reader(), CellResolution::Eighths);
+    let reach = Lever::curvature_radius(long);
+    let arm = crate::curvature_arm::chart_arm_over(read, &chart, &carrier, run, reach);
+    arm.arm.map(Lever::length)
 }
 
 impl<'a, T: Decide> EdgeOnFace<'a, T> {
     /// The run `edge` of a carrier as an edge of a face on `surface`, `image`
     /// its image in the surface's chart at the carrier's own parameter. A
-    /// surface that is no spline needs no image and no `arm`.
+    /// surface that is no spline needs no image.
     #[must_use]
     pub fn new(
         surface: &'a Surface<T>,
         edge: (&'a Curve3<T>, (T, T)),
         image: Option<&'a Pcurve<T>>,
-        arm: Option<ArmReader<T>>,
-    ) -> Self {
+    ) -> Self
+    where
+        T: ScalarLanes,
+    {
         Self {
             surface,
             edge,
             image,
-            arm,
-            bend: OnceCell::new(),
+            least: least_on_chart,
+            read: OnceCell::new(),
         }
     }
 
@@ -71,20 +90,8 @@ impl<'a, T: Decide> EdgeOnFace<'a, T> {
         let Some(chart) = self.surface.spline_chart() else {
             return crate::implicit::one_sheet_radius(self.surface, p, reach);
         };
-        let bend = self.bend.get_or_init(|| {
-            let (carrier, run) = self.edge;
-            let long = geom::carrier_speed::length_hi(carrier, run.0, run.1);
-            crate::curvature_arm::chart_arm_over(
-                (self.arm?, CellResolution::Sixteenths),
-                chart,
-                carrier,
-                run,
-                Lever::curvature_radius(long),
-            )
-            .arm
-            .map(Lever::length)
-        });
-        bend.map_or(T::zero(), T::from_f64)
+        let read = self.read.get_or_init(|| (self.least)(chart, self.edge));
+        read.map_or(T::zero(), T::from_f64)
     }
 }
 
@@ -105,6 +112,6 @@ pub(super) fn past_on(
     ends: &[(super::SpanEnd, super::SpanEnd)],
     band: geom_core::Band,
 ) -> bool {
-    let on = [a, b].map(|s| EdgeOnFace::new(surface, (s.carrier(), s.params()), None, None));
+    let on = [a, b].map(|s| EdgeOnFace::new(surface, (s.carrier(), s.params()), None));
     super::apart_past_ends(a, b, ends, Some([&on[0], &on[1]]), band)
 }

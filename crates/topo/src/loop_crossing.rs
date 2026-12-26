@@ -251,7 +251,7 @@ struct Arm<'a, 'b, T: geom_core::Real> {
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: check 9's broad phase over one loop's
 // edges, as over a face's rings (argued beside topo::census in geom-core real.rs)
 pub(crate) fn loop_self_meetings<
-    T: geom::StoresFoot + geom_core::Bounds + crate::props::AtRestPolicy,
+    T: geom::StoresFoot + geom_core::Bounds + geom_brep::ScalarLanes,
 >(
     lp: CycleLoop<'_, T>,
     plane: Option<Vec3<T>>,
