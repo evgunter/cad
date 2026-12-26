@@ -314,35 +314,6 @@ pub(super) fn coaxial<T: Decide>(
     (constant, two * delta * (g0 + two * delta) / minor_radius)
 }
 
-/// **The meridian rung's deviation** ([`meridian_deviation`]), with the
-/// centre term's rounding: `w₀` and its split along the axis are read off
-/// coordinates as large as `|C| + |c|`.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a decision on the circle's stored centre, owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
-)]
-pub(super) fn meridian<T: Decide>(
-    circle: &geom::Circle<T>,
-    (t_center, t_axis, major_radius, minor_radius): (Point3<T>, Vec3<T>, T, T),
-    axes: &Axes<T>,
-) -> T {
-    let origin = Point3::new(T::zero(), T::zero(), T::zero());
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let rounding = rounding_charge(
-        (circle.frame().origin() - origin).norm() + (t_center - origin).norm() + major_radius,
-    );
-    meridian_deviation(
-        circle.axis(),
-        circle.radius(),
-        axes.w_perp,
-        axes.offset,
-        axes.h0,
-        t_axis,
-        major_radius,
-        minor_radius,
-    ) + rounding
-}
-
 /// **A bound on every carrier point's distance from the torus, read as
 /// a meridian's** (where the centre is at least `R/2` from the axis;
 /// below): the sum of three point deviations, each the most one
@@ -379,6 +350,12 @@ pub(super) fn meridian<T: Decide>(
 /// over `R/2` rather than `d`, so `σ` and the tilt term may be short.
 /// The sum is then no bound, but it is never Zero, because its centre
 /// term alone is at least `R/2`, which is past the band.
+///
+/// **It divides by `R − r`, which can vanish**, so it is outside the form
+/// the admission floor covers as it stands. Its family row
+/// (`circle_by_a_meridian`, `crate::admission_family_rows`) holds it by a
+/// meridian, where the tilt that `R/(R − r)` multiplies is itself of the
+/// band's size.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn meridian_deviation<T: geom_core::Real>(
     axis: Vec3<T>,
