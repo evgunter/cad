@@ -1301,42 +1301,43 @@ which each face's offset was short of collapsing.
 - **Each solid is shelled as its own.** The faces of two solids are
   never read against each other.
 
-*Opened* (`shell_open`). **A shell is the walls of the faces that are
-kept.** An opened face is one that has none, so what an opening looks
-like follows from what a wall is:
+*Opened* (`shell_open`). **An opened face is a face that does not
+move.** `shell(B, t, open)` is `B` less the hollow that the kept faces,
+moved inward by `t`, bound together with the opened ones, which stay
+where they are. With none opened, that is the closed shell. The result
+never leaves `B`.
 
-- **The wall of a set of faces** is those faces thickened by `t` along
-  their inward normals. At an edge between two of them it is found again
-  where the moved surfaces meet, as in the closed shell. At an edge that
-  only one of them has, it ends on that face's normals there: square.
-- **`shell(B, t, open)` is the wall of the faces of `B` that are not
-  opened.** With none opened, that is the closed shell.
+**An edge of the hollow moves with its two faces:**
 
-An opened face is not read at all, so nothing asks whether two faces meet
-smoothly, or at what angle:
-
-- The rim is always at right angles to its wall. It lies in the opened
-  face only where the two faces meet at 90°. Where a mouth narrows, its
-  inner edge lies below the opened face, and where a mouth widens, above
-  it, outside `B`. A flat rim is a second step, a cut by a plane.
-- Where two walls that lean differently meet at the rim, their ends stand
-  at different heights, and a small face along the joint between the two
-  closes the step.
-- An edge between two opened faces bounds no wall, and is gone from the
+- **Where they meet at a crease**, it is found again where the two moved
+  surfaces meet, as in the closed shell. So a wall runs on until it meets
+  the opened face, and its rim is flat in that face, whichever way the wall
+  leans.
+- **Where they run smoothly into each other**, they share one normal along
+  the edge, and it moves along that normal by each face's distance. In the
+  closed shell the two distances are the same. Beside an opened face they
+  differ by `t`, and the strip of the normals between the two places bounds
+  the hollow. Whether an edge is smooth is what the body already holds
+  about it, and no angle chosen here.
+- **An edge between two opened faces** bounds no wall, and is gone from the
   result.
 
-**One routine makes a set of faces thick**, and shell is its caller. Any
-other operation that thickens faces calls the same one. The result is as
-closed as any body. What opens is the shape, and not the topology.
+A kept face that meets an opened one at a crease, and does not reach it
+once moved, bounds no hollow with it. That refuses, and names the two
+faces and, where it is known, the thickness at which they would meet.
 
-*Not yet*: the square end. The cavity is made closed first, and an opened
-face stays where it is in it. The moved walls run up to it, so every rim
-lies in the opened face, and one that the moved walls do not reach
-refuses. An opening of several faces that
-share an edge refuses too. A square end along an edge that is neither
-straight nor a circle, and one that would run into another part of the
-body, will refuse at first
-(`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
+**One routine moves the faces of a body, each by its own distance**, and
+shell is its caller. Any other operation that moves or thickens faces
+calls the same one. The result is as closed as any body. What opens is the
+shape, and not the topology.
+
+*Not yet*: the strip. So a face that runs smoothly into its neighbours, as
+the flat top of a block with all its edges rounded, refuses to open
+(`work/shell/a-wall-does-not-end-square-at-an-opening.md`). So does an
+opening of several faces that share an edge. At first the strip will
+refuse along an edge that is neither straight nor a circle, beside a round
+whose radius is no more than `t`, and where two strips of different opened
+faces meet.
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
 inside out, two parallel planar walls closer than `2t`, or a wall no
