@@ -458,12 +458,19 @@ fn a_touch_beside_an_arc_is_listed_with_it() {
     );
 }
 
-/// The cross saddle's reading, its decided points and its outcome, read
-/// as the classification reads them.
-fn crossing() -> (SplineImplicitPose<f64>, Vec<sweep::Critical>, super::Whole) {
-    let (p, w) = (level(0.0), cross());
-    let pose = SplineImplicitPose::of(&p, &w).unwrap();
-    let reading = crate::ImplicitSection::of(&p, pose.net(), pose.domain(), band()).unwrap();
+/// The cross saddle under the level plane.
+fn crossed() -> (Surface<f64>, SplineImplicitPose<f64>) {
+    let p = level(0.0);
+    let pose = SplineImplicitPose::of(&p, &cross()).unwrap();
+    (p, pose)
+}
+
+/// The cross saddle's decided points and its outcome, read as the
+/// classification reads them.
+fn crossing(
+    (p, pose): &(Surface<f64>, SplineImplicitPose<f64>),
+) -> (Vec<sweep::Critical>, super::Whole<'_>) {
+    let reading = crate::ImplicitSection::of(p, pose.net(), pose.domain(), band()).unwrap();
     let Sweep::LoopFree(decided) = sweep::sweep(
         reading.boxes(),
         reading.form(),
@@ -474,14 +481,14 @@ fn crossing() -> (SplineImplicitPose<f64>, Vec<sweep::Critical>, super::Whole) {
         panic!("the cross saddle is swept loop-free");
     };
     let out = super::Whole::read(reading, |r| super::read_crossing(r, &decided)).unwrap();
-    (pose, decided, out)
+    (decided, out)
 }
 
-/// The listing of `out` with `decided` handed in.
+/// The listing of `out` as it stands, with `decided` handed in.
 fn listing(
-    pose: SplineImplicitPose<f64>,
+    pose: &SplineImplicitPose<f64>,
     decided: &[sweep::Critical],
-    out: super::Whole,
+    out: &super::Whole<'_>,
 ) -> Result<PairSection<f64>, SectionError> {
     let pivot = pose.pivot();
     let form = crate::ssi::residual::ImplicitForm::of(&pivot.plane)
@@ -496,7 +503,8 @@ fn listing(
         surface: &pivot.plane,
         form: &form,
     };
-    super::listed(pose, partner, out, Some(&listing), band())
+    let nodes = super::placed_nodes(pose, Some(&listing), band())?;
+    super::listed_once(pose, partner, out, (Some(&listing), &nodes), band())
 }
 
 /// **A node not placed within the band refuses by name.** The cross
@@ -507,11 +515,12 @@ fn listing(
 #[test]
 fn a_node_not_placed_within_the_band_refuses() {
     for width in [2.0 * band().zero(), f64::NAN] {
-        let (pose, mut decided, out) = crossing();
+        let read = crossed();
+        let (mut decided, out) = crossing(&read);
         if let Some(frame) = decided[0].node.as_mut() {
             frame.width = width;
         }
-        let got = listing(pose, &decided, out);
+        let got = listing(&read.1, &decided, &out);
         assert!(
             matches!(got, Err(SectionError::Pinched { predicate }) if predicate == NurbsSectionRead::NodeBox.erased()),
             "{width}: {got:?}"
@@ -527,7 +536,8 @@ fn a_node_not_placed_within_the_band_refuses() {
 #[test]
 fn a_node_whose_rays_are_not_each_claimed_once_refuses() {
     for edit in ["doubled", "dropped"] {
-        let (pose, decided, mut out) = crossing();
+        let read = crossed();
+        let (decided, mut out) = crossing(&read);
         match edit {
             "doubled" => {
                 let again = out.out.branches[0].clone();
@@ -537,7 +547,7 @@ fn a_node_whose_rays_are_not_each_claimed_once_refuses() {
                 out.out.branches.pop();
             }
         }
-        let got = listing(pose, &decided, out);
+        let got = listing(&read.1, &decided, &out);
         assert!(
             matches!(got, Err(SectionError::Pinched { predicate }) if predicate == NurbsSectionRead::NodeRay.erased()),
             "{edit}: {got:?}"
@@ -735,10 +745,41 @@ fn a_unit_scale_node_is_listed() {
     }
 }
 
-/// **A node the reading cannot certify about reads as a tangency.**
-/// Lines 45° apart in the chart (`4Y(Y − X)`): the sweep decides the
-/// node, but no ray's sector holds the end of some arc's tube, so the
-/// section refuses as a pinch, which topo reads as a tangency, never as
+/// `4Y(Y − X tan θ)` on the unit wall: a node at its centre on two lines
+/// `deg` degrees apart.
+fn two_lines_apart(deg: f64) -> Surface<f64> {
+    let slope = deg.to_radians().tan();
+    let lines = [(0.0, 1.0), (-slope, 1.0)];
+    biquad(two_lines(4.0, lines, 0.0), |u, v| (u, v))
+}
+
+/// **A node on two near lines is listed, each of its four rays claimed
+/// once**: 45° and 10° apart, where a ray's sector is as narrow as the end
+/// box of a long span beside it. Red against a ray read on the first
+/// spans alone (`NodeRay`): the arcs' spans are halved for it.
+#[test]
+fn a_node_on_two_near_lines_is_listed() {
+    for deg in [45.0, 10.0] {
+        let s = built(&level(0.0), &two_lines_apart(deg))
+            .unwrap_or_else(|e| panic!("at {deg}°: {e:?}"));
+        let [node] = s.nodes() else {
+            panic!("at {deg}°, one node: {:?}", s.nodes());
+        };
+        assert!(node.point.distance(pt(0.5, 0.5, 0.0)) <= 1e-9, "{node:?}");
+        let mut rays: Vec<usize> = ends_at(&s, 0)
+            .iter()
+            .map(|&(_, l, sense)| SectionNode::<f64>::ray_index(l, sense))
+            .collect();
+        rays.sort_unstable();
+        assert_eq!(rays, [0, 1, 2, 3], "at {deg}°: each ray claimed once");
+        witnessed_rays(&s, node);
+    }
+}
+
+/// **A node the reading cannot account about reads as a tangency.**
+/// Lines 5° apart in the chart: the sweep decides the node, and the
+/// accounting spends its cells in the narrow sectors between the lines, so
+/// the section refuses as a pinch, which topo reads as a tangency, never as
 /// an unaccounted pair
 /// (`work/sectarms/a-spline-node-the-reading-cannot-account-for-reads-as-a-tangency.md`).
 /// An arc's tube decided a sliver there is a pinch too, named by the
@@ -747,16 +788,13 @@ fn a_unit_scale_node_is_listed() {
 /// unaccounted reading.
 #[test]
 fn a_node_the_reading_cannot_account_for_reads_as_a_tangency() {
-    let wall = biquad(two_lines(4.0, [(0.0, 1.0), (-1.0, 1.0)], 0.0), |u, v| {
-        (u, v)
-    });
-    let got = built(&level(0.0), &wall);
+    let got = built(&level(0.0), &two_lines_apart(5.0));
     assert!(
         matches!(
             got,
             Err(SectionError::Pinched {
                 predicate
-            }) if predicate == NurbsSectionRead::NodeRay.erased()),
+            }) if predicate == NurbsSectionRead::CriticalUnread.erased()),
         "{:?}",
         got.map(|s| s.nodes().len())
     );
@@ -1477,7 +1515,7 @@ fn is_the_figures_lobe(carrier: &geom::Curve3<f64>, (t0, t1): (f64, f64), r: f64
 /// wall, and the side cuts the other in two arcs.
 #[test]
 fn a_nearly_osculating_node_against_a_side_is_carried_to() {
-    for share in [1e-8, 1e-9, 5e-10, 3e-10, 1e-10] {
+    for share in [1e-7, 1e-8, 1e-9, 5e-10, 3e-10, 1e-10] {
         // The wall reaches a fifth of the radius out, and the session's box
         // a kilometre.
         if 0.2 * band().zero() / share > 1e3 {
@@ -1523,30 +1561,18 @@ fn a_nearly_osculating_node_against_a_side_is_carried_to() {
 
 /// **The same node on a smaller ball refuses typed at a bounded cost**
 /// ([`beside_a_side`]). Where ε is 1e-6 of the ball's radius two crossings
-/// of the side are within the band of each other, and at 1e-7 the loop's
-/// transverse margin is in band.
-/// At most one arc is asked its certificate, and 560 windows are read.
+/// of the side are within the band of each other.
+/// No arc is asked its certificate, and at most 560 windows are read.
 #[test]
 fn a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost() {
-    for (share, expected) in [(1e-6, "a crossing"), (1e-7, "the margin")] {
-        let (read, _, (windows, arcs)) = beside_a_side(share);
-        let named = match &read {
-            Err(SectionError::Pinched { predicate })
-                if *predicate == crate::BoundaryRead::Crossing.erased() =>
-            {
-                "a crossing"
-            }
-            Err(SectionError::Escalated(e))
-                if e.predicate == Some(crate::SectionLimbRead::TubeTransversality.erased()) =>
-            {
-                "the margin"
-            }
-            _ => "another answer",
-        };
-        assert_eq!(named, expected, "at {share:e}: {read:?}");
-        assert!(arcs <= 1, "at {share:e} {arcs} arcs were asked");
-        assert!(windows <= 1_000, "at {share:e} {windows} windows were read");
-    }
+    let (read, _, (windows, arcs)) = beside_a_side(1e-6);
+    assert!(
+        matches!(&read, Err(SectionError::Pinched { predicate })
+            if *predicate == crate::BoundaryRead::Crossing.erased()),
+        "{read:?}"
+    );
+    assert_eq!(arcs, 0, "{arcs} arcs were asked");
+    assert!(windows <= 1_000, "{windows} windows were read");
 }
 
 /// **A lemniscate a hundredth of a unit across is listed and carried**:

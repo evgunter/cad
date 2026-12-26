@@ -254,7 +254,9 @@ accounting of the whole domain shows that none was missed.
   span has too few. Limb 3 reads its tube as one claim and names no
   span, so where it is undecided every span with samples to spare is
   halved. If halving does not help, the certificate's refusal stands,
-  with what each round of limbs 1 and 2 refused.
+  with what each round of limbs 1 and 2 refused. The boxes that a branch
+  is read in are as wide as its spans are long, so a later reader that
+  refuses for their width has the branch halved in the same way.
 - **Finding every branch is part of the operation**, which returns all
   of them or refuses. Where the pose gives the number of components, the
   march has to match them one to one. Otherwise the whole domain is

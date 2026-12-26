@@ -3510,7 +3510,15 @@ fn march_over_the_ball(
     let pose = section.pose();
     let domain = pose.domain();
     let branches = |o: crate::ssi::SsiOutcome| o.branches;
-    let out = match pose {
+    let swept = matches!(
+        pose,
+        PairPose::SphereTorus(_)
+            | PairPose::CylinderTorus(_)
+            | PairPose::TorusTorus(_)
+            | PairPose::ConeTorus(_)
+            | PairPose::PlaneTorus(_)
+    );
+    let mut out = match pose {
         PairPose::CylinderSphere(p) => {
             crate::ssi::march_cylinder_sphere(p, &section.seeds(), domain, band)
         }
@@ -3568,62 +3576,75 @@ fn march_over_the_ball(
         }
         _ => None,
     };
-    out.into_iter()
-        .map(|br| {
-            let closed = matches!(br.end, BranchEnd::Closed);
-            // The carry is the reader of the narrow rung, so it asks it.
-            let locus = br.locus().narrowed().ok_or(CarryError::Desync(
-                "an ℝ³ march's certificate proved no spatial tube",
-            ))?;
-            let certificate = locus.limbs().ok_or(CarryError::Desync(
-                "an ℝ³ march's certificate left no limbs' numbers",
-            ))?;
-            let (carrier, params) = (br.carrier(), br.params());
-            let net = locus.net();
-            let tube = Tube::of(
-                (&net, closed),
+    let carry = |br: &crate::ssi::SsiBranch| -> Result<FittedCarrier<f64>, CarryError> {
+        let closed = matches!(br.end, BranchEnd::Closed);
+        // The carry is the reader of the narrow rung, so it asks it.
+        let locus = br.locus().narrowed().ok_or(CarryError::Desync(
+            "an ℝ³ march's certificate proved no spatial tube",
+        ))?;
+        let certificate = locus.limbs().ok_or(CarryError::Desync(
+            "an ℝ³ march's certificate left no limbs' numbers",
+        ))?;
+        let (carrier, params) = (br.carrier(), br.params());
+        let net = locus.net();
+        let tube = Tube::of(
+            (&net, closed),
+            (a, b),
+            certificate,
+            geom::mid_param(params.0, params.1),
+        )?;
+        let winding = if closed {
+            let read = |s| winds::winding(s, carrier, params, &tube.narrow, &[]);
+            [read(a), read(b)]
+                .into_iter()
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(CarryRefusal::Winds)?
+                .try_into()
+                .map_err(|_| CarryError::Desync("a branch's winding is read per operand"))?
+        } else {
+            [Winding::default(); 2]
+        };
+        let nodes = match (br.end, lever) {
+            (BranchEnd::Node { from, to }, Some(lever)) => carried_node_ends(
+                (carrier, params),
                 (a, b),
-                certificate,
-                geom::mid_param(params.0, params.1),
-            )?;
-            let winding = if closed {
-                let read = |s| winds::winding(s, carrier, params, &tube.narrow, &[]);
-                [read(a), read(b)]
-                    .into_iter()
-                    .collect::<Result<Vec<_>, _>>()
-                    .map_err(CarryRefusal::Winds)?
-                    .try_into()
-                    .map_err(|_| CarryError::Desync("a branch's winding is read per operand"))?
-            } else {
-                [Winding::default(); 2]
-            };
-            let nodes = match (br.end, lever) {
-                (BranchEnd::Node { from, to }, Some(lever)) => carried_node_ends(
-                    (carrier, params),
-                    (a, b),
-                    (&net, certificate),
-                    ([from, to], section.nodes()),
-                    (lever, band),
-                )?,
-                (BranchEnd::Node { .. }, None) => {
-                    return Err(CarryError::Desync(
-                        "a march ended a branch at a node of a pose that lists none",
-                    ));
-                }
-                _ => NodeEnds::default(),
-            };
-            Ok(FittedCarrier {
-                proved: Proved::of(locus),
-                end: br.end,
-                witness: br.witness,
-                winding,
-                pad: tube.pad,
-                reach: tube.reach,
-                runs: tube.runs,
-                nodes,
-            })
+                (&net, certificate),
+                ([from, to], section.nodes()),
+                (lever, band),
+            )?,
+            (BranchEnd::Node { .. }, None) => {
+                return Err(CarryError::Desync(
+                    "a march ended a branch at a node of a pose that lists none",
+                ));
+            }
+            _ => NodeEnds::default(),
+        };
+        Ok(FittedCarrier {
+            proved: Proved::of(locus),
+            end: br.end,
+            witness: br.witness,
+            winding,
+            pad: tube.pad,
+            reach: tube.reach,
+            runs: tube.runs,
+            nodes,
         })
-        .collect()
+    };
+    // A branch a reading here refuses is read again on shorter spans, and
+    // the refusal stands once it has none left to halve (`ssi::refine`).
+    loop {
+        let carried: Vec<_> = out.iter().map(carry).collect();
+        let refused = |k: usize| matches!(&carried[k], Err(e) if e.spans_may_answer());
+        if (0..carried.len()).any(refused)
+            && let Some(finer) =
+                crate::ssi::finer_marched(out.clone(), refused, (a, b), (domain, swept), band)
+                    .map_err(CarryRefusal::March)?
+        {
+            out = finer;
+            continue;
+        }
+        return carried.into_iter().collect();
+    }
 }
 
 /// Whether a listed component and the branch holding its witness end
@@ -4209,6 +4230,22 @@ impl CarryError {
     /// The refusal of a carry an undecided reading leaves open.
     pub(crate) const fn undecided(reading: Indeterminate) -> Self {
         Self::Escalated(CarryMargin::of(reading))
+    }
+
+    /// **Whether a carrier on shorter spans may be carried where this one
+    /// is refused**: a loop's boxes too wide to tell its turns, two arcs'
+    /// too wide to stand apart, or a reading in the band. What a branch is
+    /// read in is as wide as its spans are long; every other refusal is of
+    /// the section, or a fault.
+    pub(crate) const fn spans_may_answer(&self) -> bool {
+        matches!(
+            self,
+            Self::Escalated(_)
+                | Self::Refused(
+                    CarryRefusal::Winds(WindsRefusal::Unseparated | WindsRefusal::Unordered)
+                        | CarryRefusal::PadsMeet { .. }
+                )
+        )
     }
 }
 

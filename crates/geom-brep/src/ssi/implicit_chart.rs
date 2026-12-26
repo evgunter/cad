@@ -133,7 +133,7 @@ struct Lane<'a> {
     ctx: MarchContext<2>,
     seed_floor: SweepFloor<UvRect>,
     /// The node boxes a march ends on entering, by node
-    /// ([`ImplicitSection::with_criticals`]).
+    /// ([`ImplicitSection::hand_criticals`]).
     nodes: Vec<UvRect>,
     /// Each node's chart point, by node: where an arc entering its box
     /// is carried on to.
@@ -182,11 +182,15 @@ pub struct ImplicitSection<'a> {
     /// The boundary pass, once a reading has run it.
     pass: OnceCell<BoundaryPass<[f64; 2]>>,
     banked: Banked<UvRect>,
+    /// The seeds the closed loops were sought from.
+    seeds: u32,
 }
 
 impl core::fmt::Debug for ImplicitSection<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let Self { lane, pass, banked } = self;
+        let Self {
+            lane, pass, banked, ..
+        } = self;
         f.debug_struct("ImplicitSection")
             .field("partner", lane.sys.partner)
             .field("domain", &lane.wall.domain())
@@ -300,6 +304,7 @@ impl<'a> ImplicitSection<'a> {
             },
             pass: OnceCell::new(),
             banked: Banked::new(branch_chart_tubes),
+            seeds: 0,
         })
     }
 
@@ -318,17 +323,15 @@ impl<'a> ImplicitSection<'a> {
     /// plane's height of the pivot ([`ImplicitForm::lifted`]): the exact
     /// empty answers its readings decide are the stored plane's.
     pub(crate) fn lifted(self, lift: Interval) -> Self {
-        let Self { lane, pass, banked } = self;
-        if pass.get().is_some() {
+        if self.pass.get().is_some() {
             unreachable!("a section is lifted before its boundary pass runs");
         }
         Self {
             lane: Lane {
-                form: lane.form.lifted(lift),
-                ..lane
+                form: self.lane.form.lifted(lift),
+                ..self.lane
             },
-            pass,
-            banked,
+            ..self
         }
     }
 
@@ -336,14 +339,9 @@ impl<'a> ImplicitSection<'a> {
     /// ([`super::pose::Anchor`]): its operands are the world's re-posed
     /// about it, and every carrier it fits is put on the world's grid
     /// about it before it is certified ([`super::system::SectionSystem::grid`]).
-    pub(crate) fn on_grid(self, anchor: super::pose::Anchor) -> Self {
-        let Self {
-            mut lane,
-            pass,
-            banked,
-        } = self;
-        lane.sys.grid = anchor;
-        Self { lane, pass, banked }
+    pub(crate) fn on_grid(mut self, anchor: super::pose::Anchor) -> Self {
+        self.lane.sys.grid = anchor;
+        self
     }
 
     /// What this section's boundary pass is run over ([`PassKey`]).
@@ -409,15 +407,10 @@ impl<'a> ImplicitSection<'a> {
     /// ([`super::BranchTip::Node`]); and `claimed`, every decided point's
     /// box, nodes' and touches', each holding the one zero of `∇φ` in
     /// it, which seeding skips and accounting reads as a region.
-    pub(crate) fn with_criticals(
-        mut self,
-        nodes: &[(UvRect, (f64, f64))],
-        claimed: &[UvRect],
-    ) -> Self {
+    pub(crate) fn hand_criticals(&mut self, nodes: &[(UvRect, (f64, f64))], claimed: &[UvRect]) {
         self.lane.nodes = nodes.iter().map(|&(r, _)| r).collect();
         self.lane.node_at = nodes.iter().map(|&(_, at)| at).collect();
         self.lane.claimed = claimed.to_vec();
-        self
     }
 
     /// The wall's chart enclosures, minted once for the section.
@@ -603,6 +596,16 @@ impl<'a> ImplicitSection<'a> {
     /// accounting's ([`SsiError::ExhaustivenessInconclusive`],
     /// [`SsiError::CellBudget`]).
     pub fn all(mut self) -> Result<SsiOutcome, SsiError> {
+        self.read_all()
+    }
+
+    /// [`ImplicitSection::all`], the section kept for a reader to ask its
+    /// branches finer ([`ImplicitSection::finer`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`ImplicitSection::all`].
+    pub(crate) fn read_all(&mut self) -> Result<SsiOutcome, SsiError> {
         let lane = &self.lane;
         // Every whole reading marches, so the march's tolerance is met
         // first, ahead of the pass whose crossings it would settle.
@@ -616,7 +619,9 @@ impl<'a> ImplicitSection<'a> {
             Ok(cell.covered_by(&lane.claimed) || lane.excluded(cell)?)
         })?;
         #[allow(clippy::cast_possible_truncation)]
-        let seed_count = seeds.len() as u32;
+        {
+            self.seeds = seeds.len() as u32;
+        }
 
         for branch in ends.branches(&self.banked.open(&pass.crossings))? {
             self.banked.bank(branch);
@@ -625,18 +630,42 @@ impl<'a> ImplicitSection<'a> {
         let regions: Vec<UvRect> = pass.regions.iter().chain(&lane.claimed).copied().collect();
         let open = self.banked.open(&pass.crossings);
         self.banked.closed_loops(&ends, states, &regions, &open)?;
+        self.accounted()
+    }
 
-        let tubes: Vec<UvRect> = self.banked.tubes.iter().flatten().copied().collect();
+    /// **The outcome with the branches `which` names on shorter spans**
+    /// ([`Banked::finer`]), accounted over their new tubes, or none where
+    /// no span of theirs is left to halve.
+    ///
+    /// # Errors
+    ///
+    /// The accounting's.
+    pub(crate) fn finer(
+        &mut self,
+        which: impl Fn(usize) -> bool,
+    ) -> Result<Option<SsiOutcome>, SsiError> {
+        if self.banked.finer(&self.lane.ends(), which) {
+            self.accounted().map(Some)
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// The banked branches as the section's, accounted over their tubes.
+    fn accounted(&self) -> Result<SsiOutcome, SsiError> {
+        let lane = &self.lane;
+        let pass = passed(&self.pass, || lane.wall.pass(&lane.form))?;
+        let regions: Vec<UvRect> = pass.regions.iter().chain(&lane.claimed).copied().collect();
         let exhaustiveness = exhaust::account_chart_partner(
-            (&tubes, &regions, &pass.clear),
+            (&self.banked.tubes.concat(), &regions, &pass.clear),
             lane.wall.account_floor(),
             |cell| lane.excluded(cell),
         )?;
         Ok(SsiOutcome {
-            branches: self.banked.branches,
+            branches: self.banked.branches.clone(),
             boundary: pass.contacts.clone(),
             exhaustiveness,
-            seeds: seed_count,
+            seeds: self.seeds,
         })
     }
 }

@@ -431,6 +431,34 @@ mod tests {
         }
     }
 
+    /// **A branch far out has the curve it has at the origin**, each point
+    /// of its net rounded once as it is put back ([`place_of`]): the circle
+    /// on a grid of 2⁻³¹ m, and the same samples 2²¹ m along each axis,
+    /// where that grid is the numbers' own. Red where the samples are read
+    /// about the origin: every step of the fit then rounds to that grid.
+    #[test]
+    fn a_fit_rounds_once_however_far_out_its_branch_is() {
+        let grid = f64::from(1_u32 << 31);
+        let far = f64::from(1_u32 << 21);
+        let circle = arc(core::f64::consts::TAU);
+        let net = |out: f64| {
+            let at = |t: f64| {
+                let p = circle(t);
+                let on = |x: f64| (x * grid).round() / grid + out;
+                Point3::new(on(p.x), on(p.y), on(p.z))
+            };
+            let branch = followed(1001, BranchEnd::Closed, at);
+            branch.place(first_breaks(BranchEnd::Closed), EPS).unwrap()
+        };
+        let ((near, breaks), (out, same)) = (net(0.0), net(far));
+        assert_eq!(breaks.len(), same.len());
+        for (p, q) in near.net.control().iter().zip(out.net.control()) {
+            let off = [q.x - far - p.x, q.y - far - p.y, q.z - far - p.z];
+            let worst = off.iter().fold(0.0_f64, |m, d| m.max(d.abs())) * grid;
+            assert!(worst <= 0.51, "{worst} of the grid: {off:?}");
+        }
+    }
+
     /// **Only the spans that miss are halved**: a line that bends in its
     /// last tenth keeps long spans before the bend.
     #[test]

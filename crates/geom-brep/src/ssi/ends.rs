@@ -48,7 +48,7 @@ use super::march::{
     BranchEnd, BranchTip, MarchContext, RectEnd, RectExit, StepperMode, decide_transversality,
     march,
 };
-use super::refine::{Candidate, Marched, refine_by_certificate};
+use super::refine::{Candidate, Finer, Marched, refine_by_certificate, refine_finer};
 use super::section::{BandVerdict, band_verdict};
 use super::system::{ImplicitChartR2, LocalSystem, ParametricPairR4, SectionSystem};
 use super::{
@@ -428,6 +428,13 @@ fn tangent<const M: usize, const N: usize, S: LocalSystem<M, N>>(
         d.map(|v| -v)
     }
 }
+
+/// A carrier's images on the two charts and its certificate.
+type Imaged = (
+    Option<NurbsCurve2<f64>>,
+    Option<NurbsCurve2<f64>>,
+    Option<LocusCertificate<f64>>,
+);
 
 impl<'a> Ends<'a, ParametricPairR4<'a>, 3, 4> {
     /// The ends' reader for one NURBS × NURBS call.
@@ -819,55 +826,78 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         states: &[[f64; N]],
         end: BranchEnd,
     ) -> Result<SsiBranch, SsiError> {
-        let march_tol = seam_tol(self.ctx.tol, self.band)?;
-        let (pa, pb, locus) = refine_by_certificate(
-            self.sys,
-            Marched {
+        self.finished(end, |certify| {
+            let marched = Marched {
                 states: states.to_vec(),
                 end,
-            },
-            &self.ctx,
-            self.band,
-            |Candidate { states, fitted, .. }, limbs| {
-                let fitted = fitted.clone().on_grid(self.sys.grid())?;
-                // A node end's grading climbs while the tube's
-                // transversality enclosure is decided a sliver or left
-                // undecided across the band (Self::graded); every other
-                // refusal, an in-band clearance's escalation among them,
-                // stands at once.
-                let mut level = 0;
-                loop {
-                    let carrier = self.graded((end, level), states, fitted.net.clone())?;
-                    let carrier = on_grid(self.sys, &carrier)?;
-                    // question-mark: not-a-search — a grade inserts knots into the carrier,
-                    //   evaluation-invariant in ℝ, so every grade's carrier is one curve and a
-                    //   refusal of its image (a foot path not followed, an image that misses) is
-                    //   that curve's, not the grade's; the grades climb for limb 3's
-                    //   transversality alone, and every other refusal stands at once, as main's
-                    //   `graded` did.
-                    let (pa, pb) = self.operands.images(&carrier, self.band)?;
-                    let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
-                    // Only a node end is graded, so a loop's net is its
-                    // fit's own, and its certificate is taken on that.
-                    let carrier = match end {
-                        BranchEnd::Closed => fitted.clone().carrier(),
-                        _ => Curve3::Nurbs(std::sync::Arc::new(carrier)),
-                    };
-                    match branch_limbs(carrier, lane, self.ctx.extent, self.band, limbs) {
-                        Ok(locus) => return Ok((pa, pb, locus)),
-                        Err(certify::Located { error, .. })
-                            if grades_on(&error)
-                                && matches!(end, BranchEnd::Node { .. })
-                                && level + 1 < NODE_GRADE_LEVELS =>
-                        {
-                            level += 1;
-                        }
-                        Err(refused) => return Err(refused),
+            };
+            refine_by_certificate(self.sys, marched, &self.ctx, self.band, certify)
+        })
+    }
+
+    /// **`branch` on spans half as long** where its samples hold two gaps
+    /// each ([`Finer`]), certified as [`Self::finish`] certifies it; none
+    /// where no span is left to halve, or the finer carrier is refused.
+    pub(crate) fn finer(&self, branch: &SsiBranch) -> Option<SsiBranch> {
+        let finer = branch.finer.as_deref()?;
+        self.finished(branch.end, |certify| {
+            let kept = (finer, branch.end);
+            refine_finer(self.sys, kept, &self.ctx, self.band, certify)
+        })
+        .ok()
+    }
+
+    /// The branch `refined` certifies, handed the lane's certificate.
+    fn finished(
+        &self,
+        end: BranchEnd,
+        refined: impl FnOnce(
+            &mut dyn FnMut(Candidate<'_, N>, certify::Limbs) -> Result<Imaged, certify::Located>,
+        ) -> Result<(Imaged, Option<Finer>), SsiError>,
+    ) -> Result<SsiBranch, SsiError> {
+        let march_tol = seam_tol(self.ctx.tol, self.band)?;
+        let ((pa, pb, locus), finer) = refined(&mut |Candidate { states, fitted, .. }, limbs| {
+            let fitted = fitted.clone().on_grid(self.sys.grid())?;
+            // A node end's grading climbs while the tube's
+            // transversality enclosure is decided a sliver or left
+            // undecided across the band (Self::graded); every other
+            // refusal, an in-band clearance's escalation among them,
+            // stands at once.
+            let mut level = 0;
+            loop {
+                let carrier = self.graded((end, level), states, fitted.net.clone())?;
+                let carrier = on_grid(self.sys, &carrier)?;
+                // question-mark: not-a-search — a grade inserts knots into the carrier,
+                //   evaluation-invariant in ℝ, so every grade's carrier is one curve and a
+                //   refusal of its image (a foot path not followed, an image that misses) is
+                //   that curve's, not the grade's; the grades climb for limb 3's
+                //   transversality alone, and every other refusal stands at once, as main's
+                //   `graded` did.
+                let (pa, pb) = self.operands.images(&carrier, self.band)?;
+                let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
+                // Only a node end is graded, so a loop's net is its
+                // fit's own, and its certificate is taken on that.
+                let carrier = match end {
+                    BranchEnd::Closed => fitted.clone().carrier(),
+                    _ => Curve3::Nurbs(std::sync::Arc::new(carrier)),
+                };
+                match branch_limbs(carrier, lane, self.ctx.extent, self.band, limbs) {
+                    Ok(locus) => return Ok((pa, pb, locus)),
+                    Err(certify::Located { error, .. })
+                        if grades_on(&error)
+                            && matches!(end, BranchEnd::Node { .. })
+                            && level + 1 < NODE_GRADE_LEVELS =>
+                    {
+                        level += 1;
                     }
+                    Err(refused) => return Err(refused),
                 }
-            },
-        )?;
-        Ok(SsiBranch::of(proved(locus), end, (pa, pb), march_tol))
+            }
+        })?;
+        Ok(SsiBranch {
+            finer: finer.map(std::sync::Arc::new),
+            ..SsiBranch::of(proved(locus), end, (pa, pb), march_tol)
+        })
     }
 
     /// **A fitted carrier graded toward its node ends**, at grade `level`:

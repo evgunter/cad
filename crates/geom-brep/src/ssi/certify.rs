@@ -3390,7 +3390,7 @@ fn probe_tube_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
 }
 
 /// The most boxes a two-chart tube's chain has: consecutive span windows
-/// are hulled in runs of equal length to stay within it. A structure
+/// are hulled in runs to stay within it ([`pair_tube_chain`]). A structure
 /// choice (C6's `f64` lane): the one-arc proof walks every box's eight
 /// faces, so its cost grows with the count, and a box over several
 /// spans proves the same theorem over a wider region.
@@ -3402,6 +3402,13 @@ pub(crate) const PAIR_TUBE_BOXES: usize = 16;
 /// spans hulled in runs so the chain has at most [`PAIR_TUBE_BOXES`],
 /// with the parameter midpoint of each run. Limb 3 proves over exactly
 /// these and the section's accounting banks exactly these.
+///
+/// The runs are of equal length along the curve, each chart coordinate
+/// measured against the windows' whole extent in it, and not of equal
+/// count: spans stand close where the fit asks for them, so runs of a
+/// count are long where it does not, and a loop's box over a long run
+/// bends too far to be a graph but in a narrow tube. Against its own
+/// extents a thin loop is a round one, and each run a sixteenth of it.
 ///
 /// `None` when either pcurve has no windows or the two disagree on their
 /// spans: both are fitted on the carrier's own parameter, so their spans
@@ -3415,26 +3422,65 @@ pub(crate) fn pair_tube_chain<T: geom_core::CertifiedBounds>(
     if wa.len() != wb.len() || wa.is_empty() || wa.iter().zip(&wb).any(|(a, b)| a.ends != b.ends) {
         return None;
     }
-    let run = wa.len().div_ceil(PAIR_TUBE_BOXES);
-    Some(
-        wa.chunks(run)
-            .zip(wb.chunks(run))
-            .map(|(ca, cb)| {
-                let side = |w: &[ChartWindow]| {
-                    w.iter()
-                        .map(|w| w.rect)
-                        .reduce(UvRect::join)
-                        .unwrap_or(UvRect {
-                            u: (f64::NAN, f64::NAN),
-                            v: (f64::NAN, f64::NAN),
-                        })
-                };
-                let (ra, rb) = (side(ca), side(cb));
-                let mid = geom::mid_param(ca[0].ends.0, ca[ca.len() - 1].ends.1);
-                (super::four::Box4([ra.u, ra.v, rb.u, rb.v]), mid)
+    let spans: Vec<(super::four::Box4, (f64, f64))> = wa
+        .iter()
+        .zip(&wb)
+        .map(|(a, b)| {
+            let sides = [a.rect.u, a.rect.v, b.rect.u, b.rect.v];
+            (super::four::Box4(sides), a.ends)
+        })
+        .collect();
+    let run_of = runs_of_a_length(&spans);
+    let mut chain: Vec<(super::four::Box4, (f64, f64))> = Vec::new();
+    for (i, &(b, ends)) in spans.iter().enumerate() {
+        match chain.last_mut() {
+            Some((held, (_, end))) if i > 0 && run_of[i] == run_of[i - 1] => {
+                for (h, s) in held.0.iter_mut().zip(b.0) {
+                    *h = (h.0.min(s.0), h.1.max(s.1));
+                }
+                *end = ends.1;
+            }
+            _ => chain.push((b, ends)),
+        }
+    }
+    let boxed = |(b, (t0, t1))| (b, geom::mid_param(t0, t1));
+    Some(chain.into_iter().map(boxed).collect())
+}
+
+/// Each of `spans`' run, by its index along the curve, no more than
+/// [`PAIR_TUBE_BOXES`] of them ([`pair_tube_chain`]): a run of its own
+/// where there are no more spans than that.
+fn runs_of_a_length(spans: &[(super::four::Box4, (f64, f64))]) -> Vec<usize> {
+    if spans.len() <= PAIR_TUBE_BOXES {
+        return (0..spans.len()).collect();
+    }
+    let extent: [f64; 4] = core::array::from_fn(|c| {
+        let ends = spans.iter().map(|(b, _)| b.0[c]);
+        let (lo, hi) = ends.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (a, b)| {
+            (lo.min(a), hi.max(b))
+        });
+        hi - lo
+    });
+    // How far along the curve each window's middle stands.
+    let mut along = vec![0.0f64];
+    for w in spans.windows(2) {
+        let step: f64 = (0..4)
+            .map(|c| {
+                let mid = |(b, _): &(super::four::Box4, _)| 0.5 * (b.0[c].0 + b.0[c].1);
+                (mid(&w[1]) - mid(&w[0])).abs() / extent[c]
             })
-            .collect(),
-    )
+            .filter(|d| d.is_finite())
+            .sum();
+        along.push(along[along.len() - 1] + step);
+    }
+    let whole = along[along.len() - 1];
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss
+    )]
+    let run = |s: &f64| ((s / whole * PAIR_TUBE_BOXES as f64) as usize).min(PAIR_TUBE_BOXES - 1);
+    along.iter().map(run).collect()
 }
 
 /// The two-chart tube's pads, each chart's `(u, v)` in its own units.
@@ -3791,6 +3837,60 @@ pub(crate) fn narrow_rung(
             (Some(slab), ends, band.zero()),
         )
     })
+}
+
+/// The halvings [`wider_chain`] takes of the radii between a tube's rung
+/// and the one above it: a tube within a hundredth of the rung of the
+/// widest there is, where the radii that prove are the ones below some
+/// radius. A branch whose tube no halving widens is accounted over the
+/// certificate's.
+// work-bound: construction — the certificate's own tube stands where no wider one proves
+const WIDER_HALVINGS: u32 = 7;
+
+/// **A wider tube than the certificate's**, for the accounting that spent
+/// its cells over that one ([`super::accounted_r3`]). The ladder's rungs
+/// halve ([`tube_ladder`]), so the widest tube a branch has may be near
+/// twice the one it took, and the cells the accounting reads are most of
+/// them just outside the tube, more of them the narrower it is. The radii
+/// between are halved ([`WIDER_HALVINGS`]), and this is the chain at the
+/// widest read whose cover is a graph and proved one arc, over the slab,
+/// between the ends and at the ε the tube was: the section in it is the
+/// carrier's arc, as in the tube, so a cell inside one of its boxes is
+/// accounted for. `None` where none read proves.
+pub(crate) fn wider_chain(
+    carrier: &NurbsCurve3<f64>,
+    (s1, s2): (&Surface<f64>, &Surface<f64>),
+    (slab, band): (Box3, Band),
+    (radius, nodes): (f64, CubeHalves),
+) -> Option<Vec<Box3>> {
+    let (t0, t1) = carrier.domain();
+    let ends = [t0, t1].map(|t| {
+        let p = carrier.eval(t);
+        Box3::between(p, p)
+    });
+    let base = CoverBase::of(carrier);
+    let cubes = nodes.map(|h| h.map_or(CubeEnd::Arc, CubeEnd::Node));
+    let wide = widest_between(radius, |mid| {
+        let at = (mid, cubes);
+        probe_tube_analytic(&base, (s1, s2), at, (Some(slab), ends, band.zero()))
+            .is_some_and(|rung| rung.proved())
+    });
+    (wide > radius).then(|| base.at((s1, s2), wide, nodes).padded)
+}
+
+/// The widest radius read that `proves`, of those between `radius`, which
+/// does, and twice it ([`WIDER_HALVINGS`]).
+fn widest_between(radius: f64, proves: impl Fn(f64) -> bool) -> f64 {
+    let (mut held, mut refused) = (radius, 2.0 * radius);
+    for _ in 0..WIDER_HALVINGS {
+        let mid = 0.5 * (held + refused);
+        if proves(mid) {
+            held = mid;
+        } else {
+            refused = mid;
+        }
+    }
+    held
 }
 
 /// Why limb 3 did not prove a tube's chain one arc, read at the
@@ -5599,6 +5699,73 @@ mod tests {
         /// ([`super::chart_ladder`]).
         pub(super) static LADDER_FALLBACKS: core::cell::Cell<usize> =
             const { core::cell::Cell::new(0) };
+    }
+
+    /// **An accounting's tube is one that proved, within a hundredth of the
+    /// widest that does** ([`super::widest_between`]): 1.7 rungs where every
+    /// radius to 1.7 proves, and the rung itself where nothing wider does.
+    ///
+    /// Red against a radius returned that did not prove, and against the
+    /// search ending three halvings sooner.
+    #[test]
+    fn an_accountings_tube_is_the_widest_that_proved() {
+        let got = super::widest_between(0.25, |r| r <= 0.425);
+        assert!((0.4225..=0.425).contains(&got), "{got}");
+        assert_eq!(
+            super::widest_between(0.25, |_| false).to_bits(),
+            0.25f64.to_bits()
+        );
+    }
+
+    /// **A two-chart chain's runs are of a length, whatever the spans are**
+    /// ([`super::runs_of_a_length`]): round a thin loop, 128 spans on its
+    /// first sixteenth and 64 on the rest, no run spans a third of the
+    /// loop's extent in either direction of either chart, and the runs are
+    /// the chain's sixteen or fewer, in order.
+    ///
+    /// Red against runs of a count, twelve spans each: one is a sixth of the
+    /// loop long, half its extent. Red against the coordinates measured in
+    /// their own units: the loop is a hundredth as high as it is long, and
+    /// the run round each tip then holds the whole height.
+    #[test]
+    fn a_two_chart_chains_runs_are_of_a_length() {
+        let turn = core::f64::consts::TAU;
+        let at: Vec<f64> = (0..=128)
+            .map(|i| f64::from(i) / 128.0 / 16.0)
+            .chain((1..=64).map(|i| 1.0 / 16.0 + f64::from(i) / 64.0 * 15.0 / 16.0))
+            .collect();
+        let spans: Vec<_> = at
+            .windows(2)
+            .map(|w| {
+                let side = |f: &dyn Fn(f64) -> f64| {
+                    let (a, b) = (f(w[0] * turn), f(w[1] * turn));
+                    (a.min(b), a.max(b))
+                };
+                let (u, v) = (side(&f64::cos), side(&|t| 0.01 * t.sin()));
+                (crate::ssi::four::Box4([u, v, v, u]), (w[0], w[1]))
+            })
+            .collect();
+        let runs = super::runs_of_a_length(&spans);
+        assert!(runs.windows(2).all(|r| r[0] <= r[1]), "in order: {runs:?}");
+        assert!(runs[runs.len() - 1] < super::PAIR_TUBE_BOXES, "{runs:?}");
+        for run in 0..super::PAIR_TUBE_BOXES {
+            for (c, whole) in [2.0, 0.02, 0.02, 2.0].into_iter().enumerate() {
+                let held = || {
+                    (0..spans.len())
+                        .filter(|&i| runs[i] == run)
+                        .map(|i| spans[i].0.0[c])
+                };
+                let (lo, hi) = held()
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (a, b)| {
+                        (lo.min(a), hi.max(b))
+                    });
+                assert!(
+                    hi - lo <= whole / 3.0,
+                    "run {run} holds {} of {whole}",
+                    hi - lo
+                );
+            }
+        }
     }
 
     /// A synthetic limb-2 hull over `[0, 1]` with its `cuts` added, every

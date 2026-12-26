@@ -1,5 +1,5 @@
-//! **A section carried on few long spans measures to what one of many
-//! short ones does.** A fitted section curve holds a span for every
+//! **A section carried on few long spans is read, and measures, as one of
+//! many short ones is.** A fitted section curve holds a span for every
 //! step of its march's own shape and no more, so a volume's reading of
 //! the faces it bounds has few pieces, each long: what a piece's own
 //! bounds leave out has to fall with the piece, or the reading stops
@@ -7,6 +7,9 @@
 //! the kernel's budget on a spline wall, whose every piece is charged for
 //! the area between its arc and its chord, and at rounding on a cone,
 //! whose every piece is charged for its power form's rounding.
+//!
+//! What a branch is read in is as wide as its spans are long, too, so two
+//! more poses hold a partner too slim for the boxes of the first spans.
 //!
 //! Each row commits the ε its pose is read at, so it runs under
 //! nextest's one process per test.
@@ -44,6 +47,25 @@ fn placed(
     finished(what, moved, tol)
 }
 
+/// A square column two metres wide, bulged by three tenths at its middle.
+fn bulged_loft(tol: Tol) -> Body<f64> {
+    let square = |h: f64| {
+        let corners = [(-h, -h), (h, -h), (h, h), (-h, h)].map(|(x, y)| Point2::new(x, y));
+        vec![<profile::ProfileLoop<f64> as profile::RawLoop<f64>>::polygon(corners)]
+    };
+    let sections = [square(1.0), square(1.3), square(1.0)];
+    sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 0.5, 1.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol,
+    )
+    .expect("the bulged loft")
+    .body
+    .into_body()
+}
+
 /// The common part of `a` and `b`: its volume, its half-width, and what
 /// stopped the reading asked for a resolution of `meters`.
 fn common(a: &AtRestBody<f64>, b: &AtRestBody<f64>, meters: f64, tol: Tol) -> (f64, f64, Stop) {
@@ -62,21 +84,7 @@ fn common(a: &AtRestBody<f64>, b: &AtRestBody<f64>, meters: f64, tol: Tol) -> (f
 #[test]
 fn a_torus_grazing_a_bulged_lofts_wall_measures_to_its_resolution() {
     let tol = at(1e-9);
-    let square = |h: f64| {
-        let corners = [(-h, -h), (h, -h), (h, h), (-h, h)].map(|(x, y)| Point2::new(x, y));
-        vec![<profile::ProfileLoop<f64> as profile::RawLoop<f64>>::polygon(corners)]
-    };
-    let sections = [square(1.0), square(1.3), square(1.0)];
-    let bulged = sweep::loft_body::<f64>(
-        &sections,
-        &stacked_at(&[0.0, 0.5, 1.0]),
-        &sweep::LoftMatch::InOrder,
-        2,
-        tol,
-    )
-    .expect("the bulged loft")
-    .body
-    .into_body();
+    let bulged = bulged_loft(tol);
     let (ring, tube) = (0.977_955_157, 0.585_582_327);
     let torus = revolved_about_y(
         vec![
@@ -154,5 +162,85 @@ fn two_cones_common_part_measures_to_four_epsilon() {
         pad,
         7.439_407_052_24e-3,
         1e-13,
+    );
+}
+
+/// **A ring a centimetre and a half thick through a bulged loft's wall is
+/// joined to it**: the arc of the section round the ring is read in boxes
+/// of a span's length each, which over its first spans reach the ring's
+/// core. Red where that refusal stands (`Winds(Unseparated)`) and the
+/// spans are not halved for it.
+#[test]
+fn a_slim_ring_through_a_bulged_lofts_wall_joins_it() {
+    let tol = at(1e-6);
+    let bulged = placed(
+        "the bulged loft",
+        &bulged_loft(tol),
+        &[([-0.755_682_404_6, 0.0, -0.654_938_244_0], 2.368_371_814_6)],
+        [0.0; 3],
+        tol,
+    );
+    let (ring, tube) = (1.019_060_825_9, 0.014_239_067_1);
+    let ends = vec![
+        (Point2::new(ring, -tube), 1.0),
+        (Point2::new(ring, tube), 1.0),
+    ];
+    let slim = placed(
+        "the slim ring",
+        &revolved_about_y(ends, sweep::Revolution::Full, tol),
+        &[(
+            [-0.813_507_049_1, 0.436_653_249_4, 0.384_109_647_0],
+            2.958_333_776_0,
+        )],
+        [0.457_139_834_8, -0.017_478_684_1, 1.752_052_999_4],
+        tol,
+    );
+    let joined = topo::union(&bulged, &slim, tol).expect("the pair joins");
+    let body = &joined.body().expect("a union has a body").body;
+    assert_eq!(
+        (
+            body.faces().count(),
+            body.edges().count(),
+            body.vertices().count()
+        ),
+        (8, 18, 12)
+    );
+}
+
+/// **A rod a centimetre thick through a lofted cylinder's wall is joined
+/// to it.** Red where a span of the section's image is read over its
+/// neighbours' control points too: the two ends of the rod's loop then
+/// read as undecided (`Coincidence(Section, Moot)`).
+#[test]
+fn a_slim_rod_through_a_lofted_cylinders_wall_joins_it() {
+    let tol = at(1e-6);
+    let column = placed(
+        "the lofted cylinder",
+        &sweep::test_support::lofted_cylinder(1.0, tol),
+        &[([0.340_971_968_3, 0.0, 0.940_073_463_5], 1.940_967_876_7)],
+        [0.0; 3],
+        tol,
+    );
+    let (r, h) = (0.005_731_730_4, 0.840_857_715_4);
+    let side = [(0.0, -h), (r, -h), (r, h), (0.0, h)].map(|(x, y)| (Point2::new(x, y), 0.0));
+    let rod = placed(
+        "the rod",
+        &revolved_about_y(side.to_vec(), sweep::Revolution::Full, tol),
+        &[(
+            [0.997_530_377_3, 0.041_263_197_7, -0.056_837_443_2],
+            1.389_874_407_2,
+        )],
+        [0.547_342_826_1, 0.876_556_524_7, 0.777_565_763_8],
+        tol,
+    );
+    let joined = topo::union(&column, &rod, tol).expect("the pair joins");
+    let body = &joined.body().expect("a union has a body").body;
+    assert_eq!(
+        (
+            body.faces().count(),
+            body.edges().count(),
+            body.vertices().count()
+        ),
+        (10, 18, 12)
     );
 }

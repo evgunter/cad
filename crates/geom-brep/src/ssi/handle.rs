@@ -222,6 +222,29 @@ impl<T: Copy> Banked<T> {
         self.branches.len() - 1
     }
 
+    /// **The branches `which` names, on shorter spans**
+    /// ([`Ends::finer`]), each with its new tube; whether any was halved.
+    /// A reader past a branch's certificate that refuses it asks this, and
+    /// its refusal stands where none was ([`super::refine`]).
+    pub(crate) fn finer<const M: usize, const N: usize, S>(
+        &mut self,
+        ends: &Ends<'_, S, M, N>,
+        which: impl Fn(usize) -> bool,
+    ) -> bool
+    where
+        S: SectionSystem<M, N>,
+    {
+        let mut any = false;
+        for (i, branch) in self.branches.iter_mut().enumerate() {
+            if let Some(finer) = which(i).then(|| ends.finer(branch)).flatten() {
+                self.tubes[i] = (self.tube_of)(&finer);
+                *branch = finer;
+                any = true;
+            }
+        }
+        any
+    }
+
     /// Bank a certified branch and its tube; its index.
     pub(crate) fn bank(&mut self, branch: SsiBranch) -> usize {
         let tube = (self.tube_of)(&branch);

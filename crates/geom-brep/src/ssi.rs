@@ -1493,6 +1493,15 @@ impl SsiError {
         )
     }
 
+    /// Whether an accounting refused with ground it could not clear or
+    /// place in a branch's tube: its cells spent, or a cell at the floor.
+    pub(crate) fn unaccounted(&self) -> bool {
+        matches!(
+            self,
+            Self::CellBudget { .. } | Self::ExhaustivenessInconclusive(_)
+        )
+    }
+
     /// **The tangency this refusal reports**, by the decision that
     /// refused it: the march's transversality, a graze of a side, or a
     /// side held tangent, each toward the C7 regime. The predicate is the
@@ -2326,6 +2335,9 @@ pub struct SsiBranch {
     /// on every certified door, enforced at the certifying seam
     /// ([`SsiError::MarchTolMismatch`]).
     pub march_tol: f64,
+    /// What the carrier is fitted to on shorter spans, where a span is
+    /// left to halve ([`refine::Finer`]); none on a carrier no fit made.
+    finer: Option<std::sync::Arc<refine::Finer>>,
 }
 
 impl SsiBranch {
@@ -2344,6 +2356,7 @@ impl SsiBranch {
             pcurve_a,
             pcurve_b,
             march_tol,
+            finer: None,
         }
     }
 
@@ -2378,6 +2391,7 @@ impl SsiBranch {
             pcurve_a: None,
             pcurve_b: Some(pcurve),
             march_tol: 1e-9,
+            finer: None,
         }
     }
 
@@ -4411,7 +4425,7 @@ fn implicit_pair_r3(
     // Both floors and the march's tolerance are minted over the slab
     // before any sweep or march runs, the proof obligation's first.
     // The march settles to what the slab's coordinates resolve.
-    let account_floor = SweepFloor::r3(slab, domain.floor(band), FloorKind::Accounting)?;
+    SweepFloor::r3(slab, domain.floor(band), FloorKind::Accounting)?;
     let seed_floor = SweepFloor::r3(slab, domain.seed_floor(), FloorKind::Seeding)?;
     let tol = MarchTol::of(band);
 
@@ -4419,18 +4433,114 @@ fn implicit_pair_r3(
     let seeds = exhaust::seed_r3(a, b, seed_floor)?;
     let seed_count = seeds.len() as u32;
 
-    let (branches, tubes) = march_seeds(a, b, &seeds, &march::SlabExit, domain, tol, band)?;
+    let (branches, _) = march_seeds(a, b, &seeds, &march::SlabExit, domain, tol, band)?;
 
-    // ---- accounting: the same subdivision, asked for its proof duty.
-    // An empty `tubes` here means nothing was found, so nothing is
-    // proved. ----
-    let exhaustiveness = exhaust::account_r3(a, b, &tubes, account_floor)?;
+    // ---- accounting: the same subdivision, asked for its proof duty. ----
+    let exhaustiveness = accounted_r3(&branches, (a, b), domain, band)?;
     Ok(SsiOutcome {
         branches,
         boundary: Vec::new(),
         exhaustiveness,
         seeds: seed_count,
     })
+}
+
+/// **The ℝ³ accounting of `branches` over their tubes**. No branch means
+/// nothing was found, so nothing is proved.
+///
+/// A refusal for cells no tube holds is answered by wider tubes, each
+/// branch's the widest limb 3 proves of it
+/// ([`LocusCertificate::wider_tube`]), and not by shorter spans: a box
+/// is a span's hull and the tube's radius about it, so shorter spans of a
+/// radius make thinner boxes, and leave more cells outside them.
+///
+/// # Errors
+///
+/// [`exhaust::account_r3`]'s, over the wider tubes.
+fn accounted_r3(
+    branches: &[SsiBranch],
+    pair: (&Surface<f64>, &Surface<f64>),
+    domain: SsiDomain,
+    band: Band,
+) -> Result<Exhaustiveness, SsiError> {
+    let floor = SweepFloor::r3(domain.slab(), domain.floor(band), FloorKind::Accounting)?;
+    let account = |tube: &dyn Fn(&SsiBranch) -> Vec<Box3>| {
+        let tubes: Vec<Box3> = branches.iter().flat_map(tube).collect();
+        exhaust::account_r3(pair.0, pair.1, &tubes, floor)
+    };
+    let certified = |branch: &SsiBranch| branch_tubes(branch, pair);
+    match account(&certified) {
+        Err(e) if e.unaccounted() && !branches.is_empty() => {
+            account(&|b| b.locus().wider_tube().unwrap_or_else(|| certified(b)))
+        }
+        read => read,
+    }
+}
+
+/// **A marched section's `branches`, those `which` names on shorter
+/// spans**, for a reader past their certificates that refused them, or
+/// none where no span of theirs is left to halve. A section its march
+/// `swept` is accounted again over the new tubes; one its pose counted is
+/// matched to that count again by the caller.
+///
+/// # Errors
+///
+/// [`accounted_r3`]'s.
+pub(crate) fn finer_marched(
+    mut branches: Vec<SsiBranch>,
+    which: impl Fn(usize) -> bool,
+    pair: (&Surface<f64>, &Surface<f64>),
+    (domain, swept): (SsiDomain, bool),
+    band: Band,
+) -> Result<Option<Vec<SsiBranch>>, SsiError> {
+    if !finer_r3(&mut branches, which, pair, domain, band) {
+        return Ok(None);
+    }
+    if swept {
+        accounted_r3(&branches, pair, domain, band)?;
+    }
+    Ok(Some(branches))
+}
+
+/// The ℝ³ march's context over `domain`.
+fn march_context(domain: SsiDomain, tol: MarchTol) -> MarchContext<3> {
+    let slab = domain.slab();
+    MarchContext::<3> {
+        domain: [slab.x, slab.y, slab.z].map(|i| [certified_lo(i), certified_hi(i)]),
+        extent: domain.extent,
+        tol,
+        max_steps: SSI_MAX_STEPS,
+        spent: Default::default(),
+    }
+}
+
+/// **The branches `which` names on spans half as long**, where their
+/// samples hold two gaps each and the finer carrier certifies; whether any
+/// was halved.
+fn finer_r3(
+    branches: &mut [SsiBranch],
+    which: impl Fn(usize) -> bool,
+    (a, b): (&Surface<f64>, &Surface<f64>),
+    domain: SsiDomain,
+    band: Band,
+) -> bool {
+    let sys = ImplicitPairR3 { a, b };
+    let ctx = march_context(domain, MarchTol::of(band));
+    let mut any = false;
+    for (i, branch) in branches.iter_mut().enumerate() {
+        let Some(kept) = branch.finer.clone().filter(|_| which(i)) else {
+            continue;
+        };
+        let end = branch.end;
+        let finer = finished_r3(end, (a, b), &domain, &ctx, band, |certify| {
+            refine::refine_finer(&sys, (&kept, end), &ctx, band, certify)
+        });
+        if let Ok(finer) = finer {
+            *branch = finer;
+            any = true;
+        }
+    }
+    any
 }
 
 /// **The ℝ³ march from `seeds`**: each one marched both ways to `exit`
@@ -4457,14 +4567,7 @@ where
 {
     count_march();
     let sys = ImplicitPairR3 { a, b };
-    let slab = domain.slab();
-    let ctx = MarchContext::<3> {
-        domain: [slab.x, slab.y, slab.z].map(|i| [certified_lo(i), certified_hi(i)]),
-        extent: domain.extent,
-        tol,
-        max_steps: SSI_MAX_STEPS,
-        spent: Default::default(),
-    };
+    let ctx = march_context(domain, tol);
     let mut branches: Vec<SsiBranch> = Vec::new();
     let mut tubes: Vec<Box3> = Vec::new();
     // The tubes' boxes less their node cubes: a cube holds the ends of
@@ -4570,57 +4673,68 @@ fn finish_r3(
     ctx: &MarchContext<3>,
     band: Band,
 ) -> Result<SsiBranch, SsiError> {
-    let march_tol = seam_tol(ctx.tol, band)?;
-    let followed = refine::Marched {
-        states: trace.states.clone(),
-        end: trace.end,
-    };
-    let locus = refine::refine_by_certificate(
-        sys,
-        followed,
-        ctx,
-        band,
-        |refine::Candidate { fitted, points, .. }, limbs| {
-            // A node end's carrier is graded toward the node as the chart
-            // lane's is (`ends::node_grades`), climbing while limb 3 cannot
-            // read the tube there (`grades_on_r3`), up to
-            // `ends::NODE_GRADE_LEVELS`, and refused by name where the last
-            // level still cannot; every other refusal stands at once.
-            let noded = matches!(trace.end, BranchEnd::Node { .. });
-            let mut level = 0;
-            loop {
-                let carrier = fitted.graded((trace.end, level), points)?;
-                let lane = certify::Lane::Spatial {
-                    pair: (a, b),
-                    slab: domain.slab(),
-                };
-                match branch_limbs(carrier.carrier(), lane, domain.extent, band, limbs) {
-                    Ok(locus) => return Ok(locus),
-                    Err(certify::Located { error, .. }) if noded && grades_on_r3(&error) => {
-                        if level + 1 < ends::NODE_GRADE_LEVELS {
-                            level += 1;
-                        } else {
-                            return Err(certify::Located {
-                                error: SsiError::NodeGradesExhausted {
-                                    levels: ends::NODE_GRADE_LEVELS,
-                                    refusal: Box::new(error),
-                                },
-                                at: None,
-                            });
-                        }
-                    }
-                    Err(refused) => return Err(refused),
-                }
-            }
-        },
-    )?;
-    Ok(SsiBranch::of(
-        proved(locus),
-        trace.end,
-        (None, None),
-        march_tol,
-    ))
+    finished_r3(trace.end, (a, b), domain, ctx, band, |certify| {
+        let followed = refine::Marched {
+            states: trace.states.clone(),
+            end: trace.end,
+        };
+        refine::refine_by_certificate(sys, followed, ctx, band, certify)
+    })
 }
+
+/// The ℝ³ branch `refined` certifies, handed the lane's certificate.
+fn finished_r3(
+    end: BranchEnd,
+    (a, b): (&Surface<f64>, &Surface<f64>),
+    domain: &SsiDomain,
+    ctx: &MarchContext<3>,
+    band: Band,
+    refined: impl FnOnce(
+        &mut dyn FnMut(refine::Candidate<'_, 3>, certify::Limbs) -> Result<Limbed, certify::Located>,
+    ) -> Result<(Limbed, Option<refine::Finer>), SsiError>,
+) -> Result<SsiBranch, SsiError> {
+    let march_tol = seam_tol(ctx.tol, band)?;
+    let (locus, finer) = refined(&mut |refine::Candidate { fitted, points, .. }, limbs| {
+        // A node end's carrier is graded toward the node as the chart
+        // lane's is (`ends::node_grades`), climbing while limb 3 cannot
+        // read the tube there (`grades_on_r3`), up to
+        // `ends::NODE_GRADE_LEVELS`, and refused by name where the last
+        // level still cannot; every other refusal stands at once.
+        let noded = matches!(end, BranchEnd::Node { .. });
+        let mut level = 0;
+        loop {
+            let carrier = fitted.graded((end, level), points)?;
+            let lane = certify::Lane::Spatial {
+                pair: (a, b),
+                slab: domain.slab(),
+            };
+            match branch_limbs(carrier.carrier(), lane, domain.extent, band, limbs) {
+                Ok(locus) => return Ok(locus),
+                Err(certify::Located { error, .. }) if noded && grades_on_r3(&error) => {
+                    if level + 1 < ends::NODE_GRADE_LEVELS {
+                        level += 1;
+                    } else {
+                        return Err(certify::Located {
+                            error: SsiError::NodeGradesExhausted {
+                                levels: ends::NODE_GRADE_LEVELS,
+                                refusal: Box::new(error),
+                            },
+                            at: None,
+                        });
+                    }
+                }
+                Err(refused) => return Err(refused),
+            }
+        }
+    })?;
+    Ok(SsiBranch {
+        finer: finer.map(std::sync::Arc::new),
+        ..SsiBranch::of(proved(locus), end, (None, None), march_tol)
+    })
+}
+
+/// What [`branch_limbs`] answers: the certificate, none from limb 3 alone.
+type Limbed = Option<LocusCertificate<f64>>;
 
 /// **What refinement asks of a fitted `carrier`**
 /// ([`refine::refine_by_certificate`]): its certificate, or, where limb 3
@@ -4631,7 +4745,7 @@ fn branch_limbs(
     extent: f64,
     band: Band,
     limbs: certify::Limbs,
-) -> Result<Option<LocusCertificate<f64>>, certify::Located> {
+) -> Result<Limbed, certify::Located> {
     match limbs {
         certify::Limbs::All => LocusCertificate::searched(carrier, lane, extent, band).map(Some),
         certify::Limbs::Tube => {
@@ -4893,7 +5007,7 @@ fn trace_plane_nurbs_within(
             }
         });
     let (carrier, pb) = match densified {
-        Ok(fitted) => fitted,
+        Ok((fitted, _)) => fitted,
         // A refusal before any triple was fitted is the fit's own.
         Err(e) => refused.ok_or(e)?,
     };
@@ -4969,14 +5083,7 @@ pub fn idealized_trace_r3(
     finite_operand("second operand", b)?;
     domain.check()?;
     let sys = ImplicitPairR3 { a, b };
-    let slab = domain.slab();
-    let ctx = MarchContext::<3> {
-        domain: [slab.x, slab.y, slab.z].map(|i| [certified_lo(i), certified_hi(i)]),
-        extent: domain.extent,
-        tol: MarchTol::of(band),
-        max_steps: SSI_MAX_STEPS,
-        spent: Default::default(),
-    };
+    let ctx = march_context(domain, MarchTol::of(band));
     let trace = march_both(&sys, seed.to_array(), ctx, StepperMode::Idealized, band)?;
     let pts = trace_points::<2, 3, _, _>(&sys, &trace);
     Ok((pts, trace.end))

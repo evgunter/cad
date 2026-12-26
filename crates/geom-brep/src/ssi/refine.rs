@@ -33,6 +33,18 @@
 //! finest it is asked of. Where no span holds two, or the surfaces are
 //! decided tangent, limb 3's own refusal stands.
 //!
+//! **So is a reader past the certificate.** What a branch is read in (its
+//! boxes, its pad) is as wide as its spans are long, so a carrier the
+//! limbs certify can be refused where shorter spans would be read: a
+//! loop's turns, two arcs apart, a node's ray. A refusal of that kind is answered as limb 3's is, with no
+//! sample added: the branches it is of are asked again with every span that
+//! holds two gaps halved ([`refine_finer`]), and it stands where none does.
+//! What each branch was fitted to is kept with it for that ([`Finer`]).
+//! An accounting is not such a reader. The cells it spends are those no
+//! tube's box holds, a box is a span's hull with the tube's pad about it,
+//! and a shorter span's hull holds less: it asks for a wider tube where one
+//! may be proved (`ssi::accounted_r3`), and else its refusal stands.
+//!
 //! The rule is fixed (D9), and it stops on its own terms, which the
 //! refusal then names ([`RefineStop`]): where every refused span is short
 //! of samples and no gap of theirs can be halved, half of each falling in
@@ -80,6 +92,19 @@ pub(crate) const FEWEST_SAMPLES: usize = 4;
 /// (D9; module docs): each half then still has two.
 // work-bound: unspendable — no loop: says which spans take new samples
 const SPAN_GAPS: usize = 4;
+
+/// **What a certified carrier was fitted to, for a reader past the
+/// certificate to ask it on shorter spans**: the branch's states and the
+/// carrier's breaks with every span that holds two gaps between samples
+/// halved. There is none where no span does: the carrier then stands on
+/// the branch's samples, as fine as refinement makes one, and a refusal of
+/// it stands (module docs).
+#[derive(Clone, Debug)]
+pub(crate) struct Finer {
+    /// The states, end to end.
+    states: Vec<f64>,
+    breaks: Vec<f64>,
+}
 
 /// A followed branch, as refinement takes it.
 pub(crate) struct Marched<const N: usize> {
@@ -219,14 +244,59 @@ pub(crate) fn refine_by_certificate<const M: usize, const N: usize, S, C>(
     marched: Marched<N>,
     ctx: &MarchContext<N>,
     band: Band,
-    mut certify: impl FnMut(Candidate<'_, N>, Limbs) -> Result<C, Located>,
-) -> Result<C, SsiError>
+    certify: impl FnMut(Candidate<'_, N>, Limbs) -> Result<C, Located>,
+) -> Result<(C, Option<Finer>), SsiError>
 where
     S: LocalSystem<M, N> + TransversalityData<N>,
 {
     let Marched { states, end } = marched;
-    let mut states = fit_minimum(sys, states, ctx, band)?;
-    let mut breaks = fit::first_breaks(end);
+    let states = fit_minimum(sys, states, ctx, band)?;
+    refine_from(
+        sys,
+        (Marched { states, end }, fit::first_breaks(end)),
+        ctx,
+        band,
+        certify,
+    )
+}
+
+/// **A certified carrier on shorter spans**: the branch `finer` was kept
+/// of, which ends as `end`, fitted on its halved breaks and certified as
+/// [`refine_by_certificate`] certifies one.
+///
+/// # Errors
+///
+/// As [`refine_by_certificate`], but for its minimum.
+pub(crate) fn refine_finer<const M: usize, const N: usize, S, C>(
+    sys: &S,
+    (finer, end): (&Finer, BranchEnd),
+    ctx: &MarchContext<N>,
+    band: Band,
+    certify: impl FnMut(Candidate<'_, N>, Limbs) -> Result<C, Located>,
+) -> Result<(C, Option<Finer>), SsiError>
+where
+    S: LocalSystem<M, N> + TransversalityData<N>,
+{
+    let (states, _) = finer.states.as_chunks::<N>();
+    let marched = Marched {
+        states: states.to_vec(),
+        end,
+    };
+    refine_from(sys, (marched, finer.breaks.clone()), ctx, band, certify)
+}
+
+/// [`refine_by_certificate`] from the breaks given.
+fn refine_from<const M: usize, const N: usize, S, C>(
+    sys: &S,
+    (marched, mut breaks): (Marched<N>, Vec<f64>),
+    ctx: &MarchContext<N>,
+    band: Band,
+    mut certify: impl FnMut(Candidate<'_, N>, Limbs) -> Result<C, Located>,
+) -> Result<(C, Option<Finer>), SsiError>
+where
+    S: LocalSystem<M, N> + TransversalityData<N>,
+{
+    let Marched { mut states, end } = marched;
     let mut earlier: Vec<RefusedRound> = Vec::new();
     let mut before: Option<RefusedResidual> = None;
     let mut tube_asked = false;
@@ -245,7 +315,13 @@ where
             certify(candidate, limbs)
         };
         let (error, at) = match certify(Limbs::All) {
-            Ok(certified) => return Ok(certified),
+            Ok(certified) => {
+                let finer = halved_on_samples(&followed, &placed).map(|breaks| Finer {
+                    states: states.as_flattened().to_vec(),
+                    breaks,
+                });
+                return Ok((certified, finer));
+            }
             Err(Located {
                 error,
                 at: Some(at),
@@ -640,7 +716,7 @@ mod tests {
     use super::{
         BranchBound, BranchEnd, Candidate, Limbs, Located, Marched, RefineStop, RefusedResidual,
         RefusedRound, ResidualTrend, RoundMargin, SsiError, SsiLimb, refine_by_certificate,
-        stopped_falling,
+        refine_finer, stopped_falling,
     };
     use crate::recourse::{Classified, Refused};
     use crate::ssi::SSI_MAX_STEPS;
@@ -768,14 +844,15 @@ mod tests {
         let ctx = kernel_ctx(band);
         let mut seen = Vec::new();
         let mut certify = refusing(-0.05, 0.05, 0.1 + 1e-12);
-        let (ends, samples) = refine_by_certificate(&sys, axis_states(), &ctx, band, |c, limbs| {
-            if limbs == Limbs::Tube {
-                return Ok((Vec::new(), Vec::new()));
-            }
-            seen.push((ends(&c).len() - 1, c.states.len()));
-            certify(&c)
-        })
-        .unwrap();
+        let ((ends, samples), _) =
+            refine_by_certificate(&sys, axis_states(), &ctx, band, |c, limbs| {
+                if limbs == Limbs::Tube {
+                    return Ok((Vec::new(), Vec::new()));
+                }
+                seen.push((ends(&c).len() - 1, c.states.len()));
+                certify(&c)
+            })
+            .unwrap();
         let close = |got: &[f64], want: &[f64]| {
             got.len() == want.len() && got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-12)
         };
@@ -841,6 +918,37 @@ mod tests {
             "{got:?}"
         );
         assert_eq!(seen, [(1, 5)]);
+    }
+
+    /// **A carrier that certified is asked finer until its samples are
+    /// spent** ([`refine_finer`]): five samples on one span, every fit
+    /// certified, give two spans when asked again and four after that, no
+    /// sample added, and then nothing finer to ask, with each finer carrier
+    /// through the same states.
+    ///
+    /// Red against: the carrier's breaks kept unhalved, a halving offered
+    /// where every span holds one gap, and the states kept of another
+    /// round.
+    #[test]
+    fn a_certified_carrier_is_asked_finer_until_its_samples_are_spent() {
+        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        let sys = FixedSpeedR3::at_speed(1.0);
+        let ctx = kernel_ctx(band);
+        let states = |c: &Candidate<'_, 3>| -> Vec<f64> { c.states.iter().map(|s| s[0]).collect() };
+        let take = |c: Candidate<'_, 3>, _| Ok((ends(&c).len() - 1, states(&c)));
+        let marched = axis_states();
+        let end = marched.end;
+        let ((spans, first), mut finer) =
+            refine_by_certificate(&sys, marched, &ctx, band, take).unwrap();
+        let mut seen = vec![spans];
+        while let Some(kept) = finer {
+            let ((spans, through), next) =
+                refine_finer(&sys, (&kept, end), &ctx, band, take).unwrap();
+            assert_eq!(through, first, "the branch's own samples");
+            seen.push(spans);
+            finer = next;
+        }
+        assert_eq!((first.len(), seen), (5, vec![1, 2, 4]));
     }
 
     /// **Refinement stops at the band, carrying every round's refusal**:
@@ -980,7 +1088,7 @@ mod tests {
         let sys = FixedSpeedR3::at_speed(1.0);
         let ctx = unit_ctx(band);
         #[allow(clippy::cast_precision_loss)]
-        let r: Result<(), _> =
+        let r: Result<((), _), _> =
             refine_by_certificate(&sys, axis_states(), &ctx, band, |c, limbs| match limbs {
                 Limbs::Tube => panic!("limb 3 asked of a residual still falling"),
                 Limbs::All => Err(refusal(-0.8, 0.8, 1.0e-6 / ends(&c).len() as f64)),
