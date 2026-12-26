@@ -257,7 +257,7 @@ fn probe_near_parallel_axis_never_answers_wrong() {
             );
         }
         Err(
-            BooleanError::Escalated { .. }
+            BooleanError::Escalated(..)
             | BooleanError::FallbackExtentUnsupported { .. }
             | BooleanError::Join(_),
         ) => {}
