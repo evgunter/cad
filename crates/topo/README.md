@@ -255,6 +255,12 @@ of touch it is follows from the two cells.
   by bisection. It is certified to be strictly inside both. Where a face
   is one of the two, `κ_rel` must also be clearly positive. Whether the
   *solids* cross there is read from the faces round it.
+  - **A spline wall on a plane** has no closed form, and is read by a
+    certificate (`crates/geom-brep/src/wall_touch.rs`): the wall comes
+    near the plane once, bends away from it every way there, and stays
+    near it over an arc whose length is enclosed. The bend is a sign the
+    enclosure proves, so a slight bulge is read as one, and both faces
+    must hold the whole arc.
   - **An edge that ends a line touch** has its point on that line. Where
     a face–face record says that a face the edge bounds touches the other
     face, or a carried record of an edge that the operation merged into
