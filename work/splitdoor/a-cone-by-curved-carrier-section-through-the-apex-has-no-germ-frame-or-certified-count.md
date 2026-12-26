@@ -9,7 +9,7 @@ priority: P1
 cost: H
 parent: a-cone-with-its-apex-against-its-copy-refuses-normal-at-cone-apex
 branch: splitdoor/apex-one-home
-pr: 0
+pr: 11565
 ---
 
 
@@ -97,7 +97,7 @@ The cone × ball and rod poses pinned through the apex now stop at the finish, o
 ## Opened (2026-12-22, SECTCONE orchestrator)
 The trigger fired: PR 9745 closed `a-fitted-section-arc-ending-at-a-cones-apex-has-no-image-on-the-cone-chart`. A fitted arc ending at a cone's apex now has a certified image on the cone chart, and the ball, rod and cone poses through the apex build in every op and order at ε 1e-6, 1e-9 and 1e-12 (`sweep` `a_cone_with_a_ball_or_a_cone_in_every_order.rs`), but for one order pinned at 1e-12 (`a-mirrored-ball-on-the-moved-cones-apex-mints-an-edge-whose-tube-probe-is-silent-at-1e-12`). So a witness row for the three follow-ons above can now read a body. Nothing else gates this row.
 
-## Closed (2026-12-26): the three follow-ons
+## Closed (2026-12-26, PR 11565): the three follow-ons
 
 Since the last note main had moved one of them for a plane alone: the pierce
 read the node of a plane's two generators, but still picked its ray by a
