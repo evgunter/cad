@@ -25,3 +25,11 @@ that scales with ε (`topo::test_support::pinned_resolution`).
 
 The row's bound on the pad read off the run's ε, as the reading's target is,
 or a reading at 1e-6 that meets `1e-6` of the volume.
+
+## 2026-12-26: still red, held by IMPORTGATE's open PR (GREEN, lane C)
+
+Main `a3c1da3fa4f` reads the same at ε 1e-6 (pad `0.002165490362909543` mm³), run locally.
+IMPORTGATE's PR 10793 (`importgate/section-pad-bar`, test and rows only) sets the bar to 4 mm² of
+ε and closes this row. It is open and unmerged, last pushed on 12-24 at `7c789993a7a`. Its one red
+check is lint, which stopped on `geom-core`'s doc link to `scalar::NumberOf`, main's on that day.
+It needs main merged in and its checks run again. Left to that PR.
