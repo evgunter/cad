@@ -17,8 +17,9 @@ use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use geom::{Curve3, Ellipse, Frame, SpheroidRadii, Surface, SurfaceKind};
 use geom_brep::FaceSense;
 use geom_brep::props::{
-    FaceContribution, LoopEdge, PropsError, boundary_material_sign, curved_face_holding,
-    curved_face_loops, require_iso_rectangle, require_one_chart_branch, state_vertex_points,
+    FaceContribution, LoopEdge, PropsError, boundary_material_sign, boundary_material_sign_holding,
+    curved_face_holding, curved_face_loops, require_iso_rectangle, require_one_chart_branch,
+    seam_loops, sphere_region_cover, sphere_region_material_sign, state_vertex_points,
 };
 use geom_core::test_support::RawEnds as _;
 use geom_core::{
@@ -69,9 +70,12 @@ const BANDS: [(Lat, Lat); 8] = [
     (At(1.4), At(1.41)),
 ];
 
-/// `((a, c), [[area, its derivative in c]; per radian, over BANDS])`.
+/// A pair of radii `(a, c)`, and each of [`BANDS`]' area per radian of
+/// azimuth with its derivative in `c`.
+type Reference = ((f64, f64), [[f64; 2]; 8]);
+
 #[rustfmt::skip]
-const AREAS: [((f64, f64), [[f64; 2]; 8]); 8] = [
+const AREAS: [Reference; 8] = [
     ((1.0, 1.0), [
         [2.0, 1.3333333333333333],
         [0.6105816576913495, 0.2969329861045766],
@@ -618,8 +622,8 @@ fn is_unbuilt(got: &Result<FaceContribution<f64>, PropsError>) -> bool {
 /// rim alone does not tell from the wedge; and a whole cap cut by a plane
 /// that is square to no axis.
 ///
-/// Mutant: a level asked to stay above one extreme or below the other,
-/// and not both, which measures the wedge's complement.
+/// Mutants: a level not asked to stay above the lower extreme, or not below
+/// the upper, each of which measures one wedge's complement.
 #[test]
 fn a_face_that_is_no_iso_rectangle_refuses_by_its_kind() {
     for radii in [(1.0, 1.0), (1.0, 3.0), (3.0, 1.0)] {
@@ -651,14 +655,30 @@ fn a_face_that_is_no_iso_rectangle_refuses_by_its_kind() {
             let got = s.measure(&loops, FaceSense::ALONG);
             assert!(is_unbuilt(&got), "{radii:?} {name}: {got:?}");
         }
-        // The complement holds the south pole, a tip its loop drops, so its
+        // A complement holds the other pole, a tip its loop drops, so its
         // side is that pole's and its bit is the true one.
-        let wedge = s.polygon(&[(0.0, mid), (1.0, mid), (1.0, North), (0.0, North)]);
-        let left = backwards(&[wedge]).remove(0);
-        let south = s.centre() - s.at.k * radii.1;
-        let got = curved_face_holding(&s.surface(), &[&left], &[south], FaceSense::ALONG, band());
-        assert!(is_unbuilt(&got), "{radii:?} complement: {got:?}");
+        for (band_of, other) in [((mid, North), -1.0), ((South, mid), 1.0)] {
+            let (left, tip) = complement(&s, band_of, other);
+            let got = curved_face_holding(&s.surface(), &[&left], &[tip], FaceSense::ALONG, band());
+            assert!(
+                is_unbuilt(&got),
+                "{radii:?} {band_of:?} complement: {got:?}"
+            );
+        }
     }
+}
+
+/// What a radian's wedge of the cap `latitudes` leaves of its spheroid, and
+/// the pole it holds, on the `other` side of the centre.
+fn complement(
+    s: &Spheroid<f64>,
+    latitudes: (Lat, Lat),
+    other: f64,
+) -> (Vec<LoopEdge<f64>>, geom_core::Point3<f64>) {
+    let (lo, hi) = latitudes;
+    let wedge = s.polygon(&[(0.0, lo), (1.0, lo), (1.0, hi), (0.0, hi)]);
+    let tip = s.centre() + s.at.k * (other * s.radii.1);
+    (backwards(&[wedge]).remove(0), tip)
 }
 
 /// The section of `s` by a plane whose image on the sphere leans 0.5 rad
@@ -733,9 +753,263 @@ fn the_chart_doors_read_a_spheroid() {
     ]);
     let got = require_one_chart_branch(&surface, &over, band());
     assert!(
-        matches!(got, Err(PropsError::NotOneChartBranch { edge: 1, .. })),
+        matches!(got, Err(PropsError::NotOneChartBranch { edge: 1, what })
+            if what.starts_with("a spheroid meridian arc")),
         "{got:?}"
     );
     let area = s.measure(&[over], FaceSense::ALONG).unwrap().area;
     assert!((area - PI * areas[1][0]).abs() < 1e-14, "{area}");
+}
+
+/// **A tip a loop dropped says which side the face is on**: what a wedge
+/// leaves of its spheroid holds the far pole, and with no word of it the
+/// loop reads as the wedge's own.
+///
+/// Mutant: the side read without the points the face holds.
+#[test]
+fn a_held_pole_turns_the_side() {
+    use geom_brep::props::MaterialSign::Encoded;
+    use geom_core::Sign::{Negative, Positive};
+    for radii in [(1.0, 1.0), (1.0, 10.0), (10.0, 1.0)] {
+        let s = f64_at(radii, places()[1]);
+        for (band_of, other) in [((At(0.2), North), -1.0), ((South, At(0.2)), 1.0)] {
+            let (left, tip) = complement(&s, band_of, other);
+            let side = |held: &[geom_core::Point3<f64>]| {
+                boundary_material_sign_holding(&s.surface(), &[&left], held, band()).unwrap()
+            };
+            assert_eq!(side(&[]), Encoded(Negative), "{radii:?} {band_of:?}");
+            // As near the pole as the band asks, along the axis and across.
+            for off in [v3(0.0, 0.0, 0.0), s.at.k * 0.9e-9, s.at.x * 0.9e-9] {
+                assert_eq!(side(&[tip + off]), Encoded(Positive), "{radii:?} {off:?}");
+            }
+        }
+    }
+}
+
+/// **A seam region of a spheroid's faces reads as its sphere's**: its side,
+/// and how many of its faces lie over a point, for faces that tile it and
+/// for one of them turned.
+///
+/// Mutant: `seam_loops` refusing a spheroid.
+#[test]
+fn a_seam_region_reads_as_its_spheres() {
+    let read = |radii: (f64, f64)| {
+        let s = f64_at(radii, places()[1]);
+        let zone = |u0: f64, turn: f64, (lo, hi): (Lat, Lat)| {
+            s.polygon(&[(u0, lo), (u0 + turn, lo), (u0 + turn, hi), (u0, hi)])
+        };
+        let (all, belt, cap) = ((South, North), (At(-0.3), At(0.5)), (At(0.3), North));
+        let regions = [
+            (vec![], [zone(0.0, 2.0, all), zone(2.0, TAU - 2.0, all)]),
+            (
+                vec![zone(0.0, 2.0, belt)],
+                [zone(0.0, 1.0, belt), zone(1.0, 1.0, belt)],
+            ),
+            (
+                vec![s.rim(At(0.3), true)],
+                [zone(0.0, 3.0, cap), zone(3.0, TAU - 3.0, cap)],
+            ),
+        ];
+        let mut out = Vec::new();
+        for (boundary, members) in &regions {
+            let boundary: Vec<&[LoopEdge<f64>]> = boundary.iter().map(Vec::as_slice).collect();
+            let members: Vec<&[LoopEdge<f64>]> = members.iter().map(Vec::as_slice).collect();
+            let loops = seam_loops(&s.surface(), &boundary, &members, band()).unwrap();
+            let side = sphere_region_material_sign(&loops, band());
+            for bits in [[true, true], [true, false]] {
+                let claims = [(bits[0], 0..1), (bits[1], 1..2)];
+                let cover = sphere_region_cover(&loops, &claims, band());
+                out.push(format!("{side:?} {cover:?}"));
+            }
+        }
+        out
+    };
+    let sphere = read((1.0, 1.0));
+    assert!(sphere.iter().all(|r| !r.contains("Err")), "{sphere:?}");
+    for radii in [(1.0, 10.0), (10.0, 1.0), (3.0, 0.5)] {
+        assert_eq!(read(radii), sphere, "{radii:?}");
+    }
+}
+
+const SLENDER: [(f64, f64); 7] = [
+    (1.0, 1.0),
+    (1.0, 3.0),
+    (3.0, 1.0),
+    (1.0, 10.0),
+    (10.0, 1.0),
+    (1.0, 100.0),
+    (100.0, 1.0),
+];
+
+/// `loops`, each edge's carrier and vertices moved by `by`.
+fn moved(edges: &[LoopEdge<f64>], by: Vec3<f64>) -> Vec<LoopEdge<f64>> {
+    let edges = edges
+        .iter()
+        .map(|e| LoopEdge {
+            carrier: e.carrier.translated(by).unwrap(),
+            ..e.clone()
+        })
+        .collect();
+    stated(edges)
+}
+
+/// **An edge is on its spheroid by its distance from it in metres**,
+/// however slender the spheroid: a cap whose rim stands `δ` off along the
+/// normal, out or in, measures at `0.9 ε`, is in the band at `5 ε` and is
+/// off its surface past it; and a lune one of whose meridians stands `0.9
+/// ε` off, along the axis, out from it or across, measures.
+///
+/// Mutants: the stand-off read on the sphere, or grown by `c/a`; the
+/// sphere's premises read in the sphere's metres.
+#[test]
+fn an_edge_is_on_its_spheroid_to_the_band_in_metres() {
+    for at in places() {
+        for radii in SLENDER {
+            let (a, c) = radii;
+            let s = f64_at(radii, at);
+            for v in [-1.2, -0.4, 0.0, 0.05, 0.7, 1.3, 1.5] {
+                // The normal's parts out from the axis and along it.
+                let (sin, cos) = v.sin_cos();
+                let len = ((cos / a).powi(2) + (sin / c).powi(2)).sqrt();
+                let (out, up) = (cos / a / len, sin / c / len);
+                let measured = |off: f64| {
+                    let centre = s.centre() + at.k * (c * sin + off * up);
+                    let rim =
+                        Curve3::circle(centre, at.k, Size::fixture(a * cos + off * out), at.x);
+                    let rim = stated(vec![edge(rim, 0.0, TAU, 0, 0)]);
+                    s.measure(&[rim], FaceSense::ALONG)
+                };
+                for way in [1.0, -1.0] {
+                    let name = format!("{radii:?} at {v}, {way}");
+                    let got = measured(way * 0.9e-9);
+                    assert!(got.is_ok(), "{name}, in the band: {got:?}");
+                    let got = measured(way * 5e-9);
+                    assert!(
+                        matches!(got, Err(PropsError::Escalated { .. })),
+                        "{name}, undecided: {got:?}"
+                    );
+                    let got = measured(way * 2e-8);
+                    assert!(
+                        matches!(got, Err(PropsError::OffSurface { .. })),
+                        "{name}, off: {got:?}"
+                    );
+                }
+            }
+            let lune = s.face((South, North), Some(2.0)).remove(0);
+            for by in [at.k, at.x, at.y] {
+                let one = moved(&lune, by * 0.9e-9).remove(0);
+                let got = s.measure(&[vec![one, lune[1].clone()]], FaceSense::ALONG);
+                assert!(got.is_ok(), "{radii:?} a meridian moved {by:?}: {got:?}");
+            }
+        }
+    }
+}
+
+/// **A meridian that is no meridian of its spheroid refuses**: a lune of a
+/// spheroid a micron taller or wider, and half a spheroid whose one great
+/// ellipse is turned a microradian in its own plane.
+///
+/// Mutants: the section's height, its width, or its turn not asked.
+#[test]
+fn a_meridian_off_its_spheroid_refuses() {
+    for (a, c) in [(1.0, 3.0), (3.0, 1.0)] {
+        let s = f64_at((a, c), places()[1]);
+        for other in [(a, c + 1e-6), (a + 1e-6, c)] {
+            let lune = f64_at(other, s.at).face((South, North), Some(2.0));
+            let got = s.measure(&lune, FaceSense::ALONG);
+            assert!(is_unbuilt(&got), "{other:?} on {:?}: {got:?}", (a, c));
+        }
+        let turned = |off: f64| {
+            let half = s.face((South, North), Some(PI)).remove(0);
+            let edges = half
+                .into_iter()
+                .map(|e| {
+                    let Curve3::Ellipse(ellipse) = e.carrier else {
+                        unreachable!()
+                    };
+                    let frame = ellipse.frame();
+                    let (u, v) = (frame.u_ref(), frame.v_ref());
+                    // The two arcs' normals are opposite, so one way round.
+                    let off = off.copysign(frame.axis().dot(s.at.y));
+                    let u = u * off.cos() + v * off.sin();
+                    let frame = Frame::new(frame.origin(), frame.axis(), u);
+                    let (long, short) = (ellipse.semi_u(), ellipse.semi_v());
+                    LoopEdge {
+                        carrier: Curve3::Ellipse(Ellipse::new(
+                            frame,
+                            Size::fixture(long),
+                            Size::fixture(short),
+                        )),
+                        ..e
+                    }
+                })
+                .collect();
+            s.measure(&[stated(edges)], FaceSense::ALONG)
+        };
+        assert!(turned(0.0).is_ok());
+        let got = turned(1e-6);
+        assert!(is_unbuilt(&got), "{:?} turned: {got:?}", (a, c));
+    }
+}
+
+/// **A loop is closed, and a face is wide, in its spheroid's metres**: on
+/// `(1, 100)` and `(100, 1)`, a wedge whose rim stops `2e-8` m short of its
+/// meridian is open; and a belt a tenth of a nanometre high about the
+/// equator of `(100, 1)`, ten on its sphere, has no width.
+///
+/// Mutants: the closure left to the sphere's reader, which reads that gap a
+/// hundredth as long; the width read off the sphere's area alone.
+#[test]
+fn a_gap_and_a_width_are_read_in_metres() {
+    for radii in [(1.0, 100.0), (100.0, 1.0)] {
+        let s = f64_at(radii, places()[0]);
+        let mut wedge = s.face((At(0.2), At(0.6)), Some(1.0)).remove(0);
+        wedge[0].t1 -= 2e-8 / (radii.0 * 0.2_f64.cos());
+        let got = s.measure(&[stated(wedge)], FaceSense::ALONG);
+        assert!(
+            matches!(got, Err(PropsError::SphereLoop { .. })),
+            "{radii:?}: {got:?}"
+        );
+    }
+    let s = f64_at((100.0, 1.0), places()[0]);
+    let belt = |high: f64| {
+        s.measure(
+            &s.face((At(-high / 2.0), At(high / 2.0)), None),
+            FaceSense::ALONG,
+        )
+    };
+    assert!(belt(1e-7).is_ok());
+    let got = belt(1e-10);
+    assert_eq!(got.unwrap_err(), PropsError::DegenerateFace);
+}
+
+/// **A narrow face over a box is measured at `Sym`**: its width is open to
+/// the box, and is decided on the sphere's area and one root. Read off the
+/// spheroid's own area it is a form that the budget does not decide, and
+/// this row is refused as undecided after a minute's work.
+#[test]
+fn a_narrow_face_over_a_box_has_a_width_at_sym() {
+    type S = Sym<Interval>;
+    let budget = SymBudget {
+        max_terms: 512,
+        max_degree: 24,
+    };
+    let numbers = (1.0, 2.0);
+    let got = geom_core::sym::with_session(budget, || {
+        let over = |name: &str, x: f64| {
+            let (lo, hi) = (x - 1e-6 * x, x + 1e-6 * x);
+            let symbol = ParamSymbol::new(test_utils::symbol_id(name));
+            S::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi)
+        };
+        let s = Spheroid::<S> {
+            at: places()[0],
+            radii: (over("spheroid_a", numbers.0), over("spheroid_c", numbers.1)),
+            numbers,
+        };
+        s.measure(&s.face((At(-0.35), At(0.8)), Some(1e-4)), FaceSense::ALONG)
+            .map(|m| m.area.value())
+    })
+    .0;
+    let area = got.unwrap();
+    assert!(area.lo() > 0.0, "[{:e}, {:e}]", area.lo(), area.hi());
 }

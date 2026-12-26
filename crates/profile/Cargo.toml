@@ -44,7 +44,8 @@ probe = ["geom-core/probe", "geom/probe", "geom-brep/probe"]
 [dependencies]
 geom-core = { path = "../geom-core" }
 # The reader of two curves in one plane, which validation reads an ellipse
-# arc's pairs by, and the scalars it reads at (`geom::StoresFoot`).
+# arc's pairs by, the scalars it reads at (`geom::StoresFoot`), and the
+# angle between two directions, read clear of its cut (`geom::Azimuth`).
 geom = { path = "../geom" }
 geom-brep = { path = "../geom-brep" }
 

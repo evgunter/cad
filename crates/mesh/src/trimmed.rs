@@ -5966,6 +5966,24 @@ pub(super) mod tests {
                     },
                 ),
                 (
+                    Surface::Spheroid {
+                        frame: geom::Frame::new(far, axis, u_ref),
+                        radii: geom::SpheroidRadii::fixture(
+                            scale,
+                            3.0 * scale,
+                            geom_core::Tol::witness(),
+                        ),
+                    },
+                    Analytic::Spheroid {
+                        radii: geom::SpheroidRadii::fixture(
+                            scale,
+                            3.0 * scale,
+                            geom_core::Tol::witness(),
+                        ),
+                        latitudes: (1.0, 0.0),
+                    },
+                ),
+                (
                     Surface::Spindle {
                         frame: geom::Frame::new(far, axis, u_ref),
                         sheet: geom::SpindleSheet::fixture(
@@ -6046,8 +6064,8 @@ pub(super) mod tests {
         }
         assert_eq!(
             seen,
-            3 * (1 + 2 + 2),
-            "the cone's apex, the sphere's poles, the sheet's apexes"
+            3 * (1 + 2 + 2 + 2),
+            "the cone's apex, the sphere's and the spheroid's poles, the sheet's apexes"
         );
     }
 

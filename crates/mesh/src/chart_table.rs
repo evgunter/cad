@@ -92,18 +92,12 @@ pub(crate) enum ChartRow<'a> {
 }
 
 /// An analytic chart's row: its surface, the face's window on it, and
-/// its singular points. What the steps and the certificate read is the
-/// surface's own data ([`Self::kind`]), stored once, so a row's kind and
-/// its surface cannot disagree.
+/// its singular points.
 pub(crate) struct AnalyticRow<'a> {
     surface: &'a Surface<f64>,
-    /// The face's window where the chart's steps read one: a cone face's
-    /// largest radius, a sphere or spheroid face's latitude cosine nearest
-    /// the equator; unread on every other chart ([`Self::kind`]).
-    window: f64,
-    /// A spheroid face's least latitude cosine, unread
-    /// on every other chart.
-    narrowest: f64,
+    /// The surface's kind and data, with the face's window where the
+    /// chart's steps read one.
+    kind: Analytic,
     singular: Vec<SingularPoint>,
 }
 
@@ -275,49 +269,78 @@ impl<'a> AnalyticRow<'a> {
         fk: FaceKey,
         surface: &'a Surface<f64>,
     ) -> Result<Self, TessellateError> {
-        let window = match *surface {
-            Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
-                return Err(TessellateError::MissingEntity {
-                    what: "an analytic chart row for a plane or a spline surface",
-                });
-            }
-            Surface::Spheroid { frame, radii } => {
-                let (widest, narrowest) =
-                    crate::sizing::spheroid_face_latitudes(body, fk, frame, radii)?;
-                return Ok(Self {
-                    narrowest,
-                    ..Self::new(surface, widest)?
-                });
-            }
-            Surface::Cone { slope, .. } => crate::sizing::cone_face_rho_max(body, fk, slope)?,
-            Surface::Sphere { .. } => crate::sizing::sphere_face_widest_cos(body, fk, surface)?,
-            Surface::Cylinder { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => f64::NAN,
+        let kind = match *surface {
+            Surface::Cone { slope, .. } => Analytic::Cone {
+                slope,
+                rho_max: crate::sizing::cone_face_rho_max(body, fk, slope)?,
+            },
+            Surface::Sphere { radius, .. } => Analytic::Sphere {
+                radius: radius.get(),
+                widest: crate::sizing::sphere_face_widest_cos(body, fk, surface)?,
+            },
+            Surface::Spheroid { frame, radii } => Analytic::Spheroid {
+                radii,
+                latitudes: crate::sizing::spheroid_face_latitudes(body, fk, frame, radii)?,
+            },
+            _ => Self::with_no_window(surface)?,
         };
-        Self::new(surface, window)
+        Self::with_kind(surface, kind)
     }
 
-    /// **The row of an analytic `surface` with the face's `window`** (a
-    /// cone's largest radius, a sphere's or spheroid's widest latitude
-    /// cosine, a spheroid's running on to the pole; read on no other
-    /// chart): its singular points from
-    /// `topo::chart::Chart::poles`, each with where its row sits in the
-    /// chart's `v` domain. [`Self::of`] reads the window off the face; a
-    /// unit row hands one in.
-    ///
-    /// # Errors
-    ///
-    /// [`TessellateError::MissingEntity`] for a plane or a spline surface,
-    /// which have no analytic row, so [`Self::kind`] and [`Self::cert`]
-    /// meet only the kinds with one.
-    pub(crate) fn new(surface: &'a Surface<f64>, window: f64) -> Result<Self, TessellateError> {
-        if matches!(
-            surface,
-            Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_)
-        ) {
-            return Err(TessellateError::MissingEntity {
-                what: "an analytic chart row for a plane or a spline surface",
-            });
+    /// The kind of an analytic `surface` whose steps read no window.
+    fn with_no_window(surface: &Surface<f64>) -> Result<Analytic, TessellateError> {
+        match *surface {
+            Surface::Cylinder { radius, .. } => Ok(Analytic::Cylinder {
+                radius: radius.get(),
+            }),
+            Surface::Torus { ring, .. } => Ok(Analytic::Torus {
+                major: ring.major_radius(),
+                minor: ring.minor_radius(),
+            }),
+            Surface::Spindle { sheet, .. } => {
+                let (major, minor) = sheet.radii();
+                Ok(Analytic::Spindle { major, minor })
+            }
+            Surface::Cone { .. } | Surface::Sphere { .. } | Surface::Spheroid { .. } => {
+                Err(TessellateError::MissingEntity {
+                    what: "the window of a cone, a sphere or a spheroid face",
+                })
+            }
+            Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+                Err(TessellateError::MissingEntity {
+                    what: "an analytic chart row for a plane or a spline surface",
+                })
+            }
         }
+    }
+
+    /// A unit row's: [`Self::of`] with `window` handed in and not read off
+    /// a face. It is a cone's largest radius and a sphere's or a spheroid's
+    /// widest latitude cosine, a spheroid's running on to the pole.
+    #[cfg(test)]
+    pub(crate) fn new(surface: &'a Surface<f64>, window: f64) -> Result<Self, TessellateError> {
+        let kind = match *surface {
+            Surface::Cone { slope, .. } => Analytic::Cone {
+                slope,
+                rho_max: window,
+            },
+            Surface::Sphere { radius, .. } => Analytic::Sphere {
+                radius: radius.get(),
+                widest: window,
+            },
+            Surface::Spheroid { radii, .. } => Analytic::Spheroid {
+                radii,
+                latitudes: (window, 0.0),
+            },
+            _ => Self::with_no_window(surface)?,
+        };
+        Self::with_kind(surface, kind)
+    }
+
+    /// The row of `surface`, of the `kind` that it is: its singular points
+    /// from `topo::chart::Chart::poles`, each with where its row sits in
+    /// the chart's `v` domain.
+    fn with_kind(surface: &'a Surface<f64>, kind: Analytic) -> Result<Self, TessellateError> {
         let chart = topo::chart::Chart::of(surface).ok_or(TessellateError::MissingEntity {
             what: "an analytic surface's chart",
         })?;
@@ -338,50 +361,14 @@ impl<'a> AnalyticRow<'a> {
             .collect();
         Ok(Self {
             surface,
-            window,
-            narrowest: 0.0,
+            kind,
             singular,
         })
     }
 
-    /// **The chart's kind, with what its steps and certificate read**,
-    /// from the surface's own data and the face's window.
+    /// **The chart's kind, with what its steps and certificate read.**
     pub(crate) fn kind(&self) -> Analytic {
-        match *self.surface {
-            Surface::Cylinder { radius, .. } => Analytic::Cylinder {
-                radius: radius.get(),
-            },
-            Surface::Cone { slope, .. } => Analytic::Cone {
-                slope,
-                rho_max: self.window,
-            },
-            Surface::Sphere { radius, .. } => Analytic::Sphere {
-                radius: radius.get(),
-                widest: self.window,
-            },
-            Surface::Spheroid { radii, .. } => Analytic::Spheroid {
-                radii,
-                latitudes: (self.window, self.narrowest),
-            },
-            Surface::Torus { ring, .. } => {
-                let major_radius = ring.major_radius();
-                let minor_radius = ring.minor_radius();
-                Analytic::Torus {
-                    major: major_radius,
-                    minor: minor_radius,
-                }
-            }
-            Surface::Spindle { sheet, .. } => {
-                let (major_radius, minor_radius) = sheet.radii();
-                Analytic::Spindle {
-                    major: major_radius,
-                    minor: minor_radius,
-                }
-            }
-            Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
-                unreachable!("AnalyticRow::new holds a surface with an analytic row")
-            }
-        }
+        self.kind
     }
 
     /// The steps the chart's cell bound needs at `target` ([`ChartRow::steps`]).
@@ -726,7 +713,9 @@ impl<'a> AnalyticRow<'a> {
     /// points**, one fact for every singular point of a chart: a sphere's
     /// and a spheroid's poles have one; a cone's apex and a spindle
     /// sheet's apexes, where the implicit form's gradient vanishes, do
-    /// not.
+    /// not. On a sphere and a spheroid the pole's normal moves no answer
+    /// of [`Self::folded`]: a triangle with a corner at the pole is wound
+    /// alike at all three.
     pub(crate) fn normal_at_singular_points(&self) -> bool {
         matches!(
             self.surface,

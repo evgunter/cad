@@ -53,6 +53,7 @@ from pncad import (
     SegPat,
     SegTag,
     Selector,
+    Settle,
     Start,
     StationMove,
     SurfaceKind,
@@ -75,8 +76,8 @@ from pncad import (
 )
 
 from placing import against as joined
-from placing import axes_at, own_frame, placed, plane_on
-from measuring import pinned
+from placing import axes_at, own_frame, placed, plane_on, slid
+from measuring import BUDGET, met, pinned
 
 
 SPINE_Z = (Formula.literal(0.0), Formula.literal(0.0), Formula.literal(1.0))
@@ -2428,12 +2429,10 @@ class TestSDuct(unittest.TestCase):
     0.5 m square swept through an S of two OPPOSED quarter arcs of
     radius 2.
 
-    The scene sweeps along a degree-3 interpolant through 17 points of
-    the S, at 13 stations, and its note derives the volume it approaches:
-    A*L = (2h)^2 * 2R * pi/2, the section's centroid on a planar path
-    and the section symmetric about it. The document sweeps along the S
-    itself, two `arc_to(End(...))` legs, so that number is the body's
-    exactly (Pappus, leg by leg)."""
+    The scene's own document: the square, a path of two
+    `arc_to(End(...))` legs, and the sweep along it. The path is planar
+    and carries the section's centre, so by Pappus, leg by leg, the
+    volume is A*L = (2h)^2 * 2R * pi/2."""
 
     H: ClassVar[float] = 0.25
     R: ClassVar[float] = 2.0
@@ -2441,9 +2440,7 @@ class TestSDuct(unittest.TestCase):
     def test_the_s_meets_the_scenes_a_times_l(self):
         h, r = self.H, self.R
         doc = Doc()
-        square = doc.insert(
-            Node.polygon([(x * m, y * m) for x, y in ((-h, -h), (h, -h), (h, h), (-h, h))])
-        )
+        square = doc.insert(Node.profile(rectangle((0 * m, 0 * m), 2 * h * m, 2 * h * m)))
         s = (
             Open.at((0 * m, 0 * m))
             .angle(0 * deg)
@@ -2452,7 +2449,7 @@ class TestSDuct(unittest.TestCase):
             .arc_to(End((2 * r * m, 2 * r * m)))
             .end()
         )
-        duct = doc.insert(Node.sweep(square, doc.insert(Node.path(s)), 0 * deg))
+        duct = doc.insert(Node.sweep(square, doc.insert(Node.path(s)), Formula.turn_over(4)))
         ev = evaluate(doc)
         body = ev.value(duct).body()
         body.validate()
@@ -2460,13 +2457,61 @@ class TestSDuct(unittest.TestCase):
         a_times_l = (2 * h) ** 2 * 2 * r * math.pi / 2
         self.assertLessEqual(abs(props.volume - a_times_l), props.volume_pad + 1e-9)
         # The far cap stands where the S ends: 2R along the start
-        # tangent (+z) and 2R toward the path's left (+x, heading 0).
+        # tangent (+z) and 2R toward the path's left (+y, a quarter turn).
         at = [tuple(c.meters for c in ev.vertex_position(duct, v)) for v in ev.all_vertices(duct)]
         far = [p for p in at if abs(p[2] - 2 * r) < 1e-9]
         self.assertEqual(len(far), 4, at)
         for p in far:
-            self.assertAlmostEqual(abs(p[0] - 2 * r), h, delta=1e-9)
-            self.assertAlmostEqual(abs(p[1]), h, delta=1e-9)
+            self.assertAlmostEqual(abs(p[0]), h, delta=1e-9)
+            self.assertAlmostEqual(abs(p[1] - 2 * r), h, delta=1e-9)
+
+
+class TestDuctAdapter(unittest.TestCase):
+    """Tour scene `duct_adapter` (demos/tour/src/adapter.rs, row 57): a
+    100 mm square duct joined to an 80 mm round pipe, its bore 3 mm in and
+    open at both ends: one loft through four sections, each with its bore as a
+    hole, joined by `LoftMatch.wrap`.
+
+    The scene's closed form: a square of side a wrapped to a circle of
+    radius r over a height h is h*(a^2 + 2ar + pi r^2)/3, the two collars
+    are prisms, and the bore is the same part 3 mm in."""
+
+    SIDE: ClassVar[float] = 0.1
+    RADIUS: ClassVar[float] = 0.04
+    WALL: ClassVar[float] = 0.003
+    COLLAR: ClassVar[float] = 0.02
+    HEIGHT: ClassVar[float] = 0.06
+
+    def filled(self, a, r):
+        collars = self.COLLAR * (a * a + math.pi * r * r)
+        return collars + self.HEIGHT * (a * a + 2 * a * r + math.pi * r * r) / 3
+
+    def test_the_adapter_meets_the_scenes_volume(self):
+        a, r, t = self.SIDE, self.RADIUS, self.WALL
+        doc = Doc()
+        o = (0 * m, 0 * m)
+        square = doc.insert(
+            Node.profile([rectangle(o, s * m, s * m) for s in (a, a - 2 * t)])
+        )
+        round_ = doc.insert(Node.profile([circle(o, s * m) for s in (r, r - t)]))
+
+        def up(z):
+            return [StationMove.slide("z", z * m)]
+
+        rise = self.COLLAR + self.HEIGHT
+        then = [(square, up(self.COLLAR)), (round_, up(rise)), (round_, up(rise + self.COLLAR))]
+        adapter = doc.insert(Node.loft(square, then, LoftMatch.wrap(), Formula.count(1)))
+        ev = evaluate(doc)
+        body = ev.value(adapter).body()
+        body.validate()
+        # A mean 10 nm over the walls, as the scene asks.
+        props = met(body.mass_properties(Settle.resolution(1e-8 * m).within(BUDGET)))
+        want = self.filled(a, r) - self.filled(a - 2 * t, r - t)
+        self.assertLessEqual(abs(props.volume - want), props.volume_pad)
+        self.assertLess(props.volume_pad, 1e-5 * want)
+        # The two caps, and outside and in the bore four walls to the
+        # square collar, eight to the transition and four to the round one.
+        self.assertEqual(len(ev.all_faces(adapter)), 2 + 2 * 16)
 
 
 class TestKlein(unittest.TestCase):
@@ -3825,6 +3870,86 @@ class TestTwopeg(unittest.TestCase):
 # ------------------------------------------------------------------
 
 from test_mesh import mesh_signed_volume, unmatched_half_edges  # noqa: E402
+
+
+class TestClevis(unittest.TestCase):
+    """Tour scene `clevis` (row 52): half a foot, one ear standing on it
+    and the ear's hub, mirrored across the foot's own mid-plane, unioned
+    and bored through both ears.
+
+    The hub is sketched on the ear's outer face. The scene draws the ear
+    down to the foot's top, and thins the foot in one edit, which the ear
+    follows. A Python `Chain` cannot close on a smooth seam
+    (`Start.arrives_tangent()`), and every corner of the ear that a chain
+    could start at is on the trace
+    (`work/pydoor/python-writes-no-formula-into-a-path-step.md`, option
+    2). So here the ear repeats the foot's height as a number, and each
+    height is a document of its own.
+
+    Oracle, the scene's own (`part_volume`): two halves less the bore,
+    `2.5 + 13π/256` at the height drawn, and `1.8 + 13π/256` at the
+    thinner foot that the scene edits it to. A copy of the half slid
+    across the mid-plane has that volume too, so each vertex's reflection
+    is looked for as well."""
+
+    GAP, EAR, EAR_R, PIN_Y = 0.5, 0.25, 0.5, 1.5
+    HUB_R, HUB, BORE_R, PAST = 0.375, 0.125, 0.25, 0.125
+
+    def about_the_pin(self, r):
+        return circle((0 * m, self.PIN_Y * m), r * m)
+
+    def clevis(self, foot_h):
+        doc = Doc()
+        foot = doc.insert(Node.profile(rectangle((0 * m, foot_h / 2 * m), 2 * m, foot_h * m)))
+        foot = doc.insert(Node.extrude(foot, 1 * m))
+        r, pin = self.EAR_R, self.PIN_Y
+        ear = (
+            Open.at((-r * m, foot_h * m))
+            .line_to((r * m, foot_h * m))
+            .line_to((r * m, pin * m))
+            .tangent()
+            .arc_to(End((-r * m, pin * m)))
+            .tangent()
+            .line_to(Start)
+        )
+        ear = doc.insert(Node.extrude(doc.insert(Node.profile(ear)), self.EAR * m))
+        ear = joined(doc, foot, ear, slid(0, 0, self.GAP))
+
+        ev = evaluate(doc)
+        outer = max(
+            (f for f in ev.all_faces(ear) if ev.face_carrier_kind(ear, f) == SurfaceKind.Plane),
+            key=lambda f: ev.face_frame(ear, f).origin[2].meters,
+        )
+        hub = doc.draw_on_face(ear, outer, self.about_the_pin(self.HUB_R))
+        hub = doc.insert(Node.extrude(hub, self.HUB * m))
+        half = doc.insert(Node.union([foot, ear, hub]))
+
+        mid_plane = plane_on(doc, foot, (0.0, 0.0, 0.0), (0.0, 0.0, -1.0))
+        whole = doc.insert(Node.union([half, doc.insert(Node.mirror(half, mid_plane))]))
+        through = 2 * (self.GAP + self.EAR + self.HUB + self.PAST)
+        bore = doc.insert(Node.profile(self.about_the_pin(self.BORE_R)))
+        bore = doc.insert(Node.extrude(bore, through * m))
+        bore = joined(doc, foot, bore, slid(0, 0, -through / 2))
+        return doc, doc.insert(Node.subtract(whole, bore))
+
+    def test_it_builds_at_the_scenes_volume(self):
+        for foot_h, straight in ((0.5, 2.5), (0.3, 1.8)):
+            with self.subTest(foot_h=foot_h):
+                doc, part = self.clevis(foot_h)
+                ev = evaluate(doc)
+                body = ev.value(part).body()
+                body.validate()
+                want = straight + 13 * math.pi / 256
+                self.assertAlmostEqual(pinned(body).volume, want, delta=1e-9)
+                at = [
+                    tuple(c.meters for c in ev.vertex_position(part, v))
+                    for v in ev.all_vertices(part)
+                ]
+                for x, y, z in at:
+                    self.assertTrue(
+                        any(math.dist((x, y, -z), q) <= 1e-12 for q in at),
+                        f"no vertex at the reflection of {(x, y, z)}",
+                    )
 
 
 class TestMeshCrossCheck(unittest.TestCase):

@@ -20,12 +20,15 @@
 //! carries both or neither, so what is read is an iso rectangle, and any
 //! other face refuses by its kind.
 //!
-//! **Lengths.** The carry multiplies a length by between `1` and `a/c`.
-//! What a refusal or a coincidence says of the stored record (an edge on
-//! its surface, a loop closed, a face with a width) is decided here in the
-//! face's own metres; the sphere's premises are decided again on the
-//! sphere, where an oblate face's stand-offs read longer by up to `a/c`
-//! and so refuse sooner.
+//! **Lengths.** The carry back multiplies a length by between `1`, across
+//! the axis, and `a/c`, along it. What says that a length is nothing (an
+//! edge on its surface, a loop closed) is decided here in the face's own
+//! metres, and the sphere's reader, which decides it again, is told the
+//! least a carried length can be of the face's own
+//! ([`Stretch::metre`]), so it refuses nothing decided here. What says
+//! that a length is something (a face's width, a junction's two arcs
+//! apart) the sphere decides in its own metres, and a rim's place at the
+//! shape door ([`OnSphere::iso_sides`]) likewise.
 //!
 //! *Not yet*: the carry rounds a point at its distance from the centre,
 //! so a face far smaller than its spheroid reads its anchor's offset to
@@ -37,7 +40,7 @@ use geom_core::{Band, Decide, Lever, Margin, Point3, Real, Sign, Size, UnitVec3,
 
 use super::{
     FaceRead, IsoFamily, MaterialSign, MeridianRead, Premise, RimRead, SphereFaceRead, SphereLoop,
-    UnitLevel, carrier_lever, classify_as, linear_rims_at_extremes, loops_vector_area,
+    SphereMetre, UnitLevel, carrier_lever, classify_as, linear_rims_at_extremes, loops_vector_area,
     region_width_side, require_on_loop, require_rim_incidence, require_zero, sphere_boundary,
     sphere_loop_side, sphere_loops, sphere_one_chart_branch, sphere_region,
 };
@@ -92,9 +95,34 @@ impl<T: Decide> Stretch<T> {
         self.polar / self.radius.get()
     }
 
-    /// The most a length on the sphere grows by as it is carried forward.
-    fn growth(self) -> T {
-        self.ratio().max(T::one())
+    /// What a carried length is at least, of the face's own: `1` across
+    /// the axis and `c/a` along it, the lesser.
+    fn metre(self) -> SphereMetre<T> {
+        SphereMetre(Some(self.ratio().min(T::one())))
+    }
+
+    /// **How far a parallel stands off the spheroid**, its centre `w` from
+    /// the spheroid's and its radius `r`: how far its image stands off the
+    /// sphere, over the rate that grows at along the spheroid's normal
+    /// there. To first order the distance itself, and nothing exactly on
+    /// the spheroid. The rate is at most `a/c` or `1`, the greater, so the
+    /// sphere's own reading of the image ([`Self::metre`]) is no longer.
+    fn stand_off(self, w: Vec3<T>, r: T) -> T {
+        let from_centre = |v: Vec3<T>| (v.norm_squared() + r.powi(2)).sqrt();
+        let up = self.back(w);
+        let reach = from_centre(up);
+        (reach - self.radius.get()) * reach / from_centre(self.back(up))
+    }
+
+    /// A point the face holds, put as far from its sphere's nearer pole as
+    /// it stands from the spheroid's: the one thing asked of it
+    /// ([`super::pole_free_side`]).
+    fn held(self, p: Point3<T>) -> Point3<T> {
+        let k = self.axis.get();
+        let height = (p - self.center).dot(k);
+        let up = height.select_le_zero(-T::one(), T::one());
+        let off = (p - (self.center + k * (self.polar * up))).norm();
+        self.center + k * ((self.radius.get() + off) * up)
     }
 
     /// What the carry adds to an offset `v`: its height, over `c/a` less
@@ -146,9 +174,9 @@ impl<T: Decide> Stretch<T> {
             PropsCheck::Inventory,
         )?;
         let circle = if round == Sign::Zero {
-            // The section's extent along the axis and out from it, and how
-            // far the two are from its own principal directions: a
-            // meridian's are `c`, `a` and nothing.
+            // The section's extent along the axis and out from it, `c` and
+            // `a` on a meridian; and `(c² − a²)·sin φ·cos φ` of one turned
+            // by `φ`, whose points stand `(c − a)·φ` off at most.
             let (first, second) = conic.semi_diameters();
             let out = k.cross(n);
             let (up, across) = (
@@ -157,7 +185,7 @@ impl<T: Decide> Stretch<T> {
             );
             let extent = |(x, y): (T, T)| (x.powi(2) + y.powi(2)).sqrt();
             let (high, wide) = (extent(up), extent(across));
-            let lean = (up.0 * across.0 + up.1 * across.1) / (high * wide).sqrt();
+            let lean = (up.0 * across.0 + up.1 * across.1) / (high + wide);
             require_zero(
                 MeridianRead::Great,
                 Margin::of(
@@ -180,10 +208,9 @@ impl<T: Decide> Stretch<T> {
                 return Err(other);
             };
             require_rim_incidence(w, n, lever, k, band)?;
-            let fit = (self.back(w).norm_squared() + circle.radius().powi(2)).sqrt() - radius;
             require_zero(
                 RimRead::Fit,
-                Margin::of(fit * self.growth()),
+                Margin::of(self.stand_off(w, circle.radius())),
                 band,
                 Premise::OnSurface,
             )?;
@@ -237,7 +264,7 @@ impl<T: Decide> Stretch<T> {
                 .iter()
                 .map(|edges| self.edges(edges, band))
                 .collect::<Result<_, _>>()?,
-            held: held.iter().map(|&p| self.point(p)).collect(),
+            held: held.iter().map(|&p| self.held(p)).collect(),
         })
     }
 }
@@ -277,7 +304,8 @@ impl<T: Decide> OnSphere<T> {
 
     /// Each loop's Gauss–Bonnet terms on the sphere.
     pub(super) fn gauss(&self, band: Band) -> Result<Vec<SphereLoop<T>>, PropsError> {
-        sphere_loops(self.by.center, self.by.radius.get(), &self.loops(), band)
+        let by = self.by;
+        sphere_loops(by.center, by.radius.get(), by.metre(), &self.loops(), band)
     }
 
     /// The side the loops encode ([`super::sphere_loop_side`]), which the
@@ -286,6 +314,7 @@ impl<T: Decide> OnSphere<T> {
         sphere_loop_side(
             self.by.center,
             self.by.radius.get(),
+            self.by.metre(),
             self.arm(),
             self.by.axis.get(),
             &self.loops(),
@@ -311,6 +340,8 @@ impl<T: Decide> OnSphere<T> {
             self.arm(),
             self.by.axis.get(),
             &self.loops.concat(),
+            "a spheroid meridian arc whose stored span contains a pole, the chart \
+             singularity: the azimuth this edge holds constant jumps by π there",
             band,
         )
     }
@@ -321,7 +352,8 @@ impl<T: Decide> OnSphere<T> {
         band: Band,
     ) -> Result<super::LinearBoundary<T, UnitLevel<T>>, PropsError> {
         let (center, radius) = (self.by.center, self.by.radius.get());
-        sphere_boundary(center, radius, self.arm(), self.by.axis, edges, band)
+        let metre = self.by.metre();
+        sphere_boundary(center, radius, metre, self.arm(), self.by.axis, edges, band)
     }
 
     /// **The face's two extreme latitudes, where it is an iso rectangle on
@@ -390,6 +422,7 @@ impl<T: Decide> OnSphere<T> {
         let region = sphere_region(
             by.center,
             by.radius.get(),
+            by.metre(),
             self.arm(),
             by.axis.get(),
             &self.loops(),
@@ -399,12 +432,22 @@ impl<T: Decide> OnSphere<T> {
             band,
         )?;
         let [lo, hi] = self.latitudes(sense, band)?;
-        let area = region.area * mean_stretch(by.ratio(), lo, hi);
-        // The face's width, its boundary's length read from above.
-        let greatest = by.radius.get().max(by.polar);
-        let length = region.length * by.growth();
-        if region_width_side(SphereFaceRead::FaceArea, area, length, greatest, band)?
-            != Sign::Positive
+        // The face's width from below: its sphere face's, whose area
+        // shrinks on an oblate spheroid by at least the element's stretch
+        // at the middle of its sines, the element being convex in the sine
+        // there, and whose boundary only shortens; a prolate one shrinks no
+        // length. It is not read off the area: at `Sym` that is a form too
+        // long to decide where a box leaves the width open.
+        let middle = (lo.0 + hi.0) * T::from_f64(0.5);
+        let shrunk = area_stretch_sq(by.ratio(), middle, T::one() - middle.powi(2));
+        let width = region.area * shrunk.sqrt().min(T::one());
+        if region_width_side(
+            SphereFaceRead::FaceArea,
+            width,
+            region.length,
+            by.radius.get(),
+            band,
+        )? != Sign::Positive
         {
             return Err(PropsError::DegenerateFace);
         }
@@ -412,16 +455,25 @@ impl<T: Decide> OnSphere<T> {
         let vector_area = loops_vector_area(loops, anchor.lever)?;
         Ok(FaceContribution {
             flux: anchor.from(Point3::origin()).dot(vector_area) + by.ratio() * region.shape_term,
-            area,
+            area: region.area * mean_stretch(by.ratio(), lo, hi),
         })
     }
 }
 
-/// How many times [`mean_stretch`]'s argument is quartered.
+/// The square of a spheroid's area element over its sphere's, `w² = κ²·cos²v
+/// + sin²v`, at the latitude of this sine and squared cosine.
+fn area_stretch_sq<T: Real>(ratio: T, sin: T, cos_sq: T) -> T {
+    ratio.powi(2) * cos_sq + sin.powi(2)
+}
+
+/// How many times [`mean_stretch`]'s argument is quartered: enough that what
+/// the [`TERMS`] kept leave out is under `1e-31` of the mean, at every pair of
+/// latitudes and every ratio to 1e8 either way.
 // work-bound: unspendable — every halving runs, and the result's bits are this many terms'
 const HALVINGS: usize = 10;
 
-/// The powers its series keeps.
+/// The powers its series keeps. Fewer would want more halvings, each a root
+/// and three products, for the same remainder.
 // work-bound: unspendable — every term is summed, and the result's bits are this many terms'
 const TERMS: u16 = 5;
 
@@ -455,7 +507,7 @@ const TERMS: u16 = 5;
 /// encloses it.
 fn mean_stretch<T: Real>(ratio: T, lo: UnitLevel<T>, hi: UnitLevel<T>) -> T {
     let (one, two) = (T::one(), T::from_f64(2.0));
-    let square = |l: UnitLevel<T>| (ratio * l.1).powi(2) + l.0.powi(2);
+    let square = |l: UnitLevel<T>| area_stretch_sq(ratio, l.0, l.1.powi(2));
     let (sq0, sq1) = (square(lo), square(hi));
     let (w0, w1) = (sq0.sqrt(), sq1.sqrt());
     let sum_sq = (w0 + w1).powi(2);
