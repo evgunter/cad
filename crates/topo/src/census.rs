@@ -3796,10 +3796,11 @@ pub(crate) struct CollinearOverlap<T: Real> {
 /// Of a pair on two plane records the curve-pair table answers
 /// ([`curved::segments_share_a_run`]). Where it refuses, the chain can still
 /// say that there is none ([`no_run`]), as it does beside its own parallel
-/// screen; it never says that there is one. Of a pair on one record the chain alone answers, so the same two lines
-/// can read differently on one record and on two: within the zero of each
-/// other over their whole overlap, the shorter as a whole tilted past the
-/// band, they are a run to the table and none to the chain.
+/// screen; it never says that there is one. Of a pair on one record the chain
+/// alone answers, so the same two lines can read differently on one record and
+/// on two: within the zero of each other over their whole overlap, the shorter
+/// as a whole tilted past the band, they are a run to the table and none to
+/// the chain.
 ///
 /// Over a box an answer is every member's.
 ///
@@ -33905,8 +33906,9 @@ mod two_edges_asked_once_rows {
     /// the variable, and two nearly parallel, the variable apart. Where the
     /// variable straddles the band's far edge a part of the box answers, so
     /// the one escalation is not final. Where it lies in the band at every
-    /// member too, it is. Red where the reading that a split would decide is
-    /// left out of what is open, and where the first one speaks for the rest.
+    /// member too, it is, and the caller is told what the record says. Red where
+    /// the reading that a split would decide is left out of what is open, and
+    /// where the first one speaks for the rest, on the record or to the caller.
     #[test]
     fn an_open_question_is_final_only_where_each_of_its_readings_is() {
         let lower = [still([0.0, 0.0, 0.0]), still([1.0, 0.0, 0.0])];
@@ -33920,18 +33922,22 @@ mod two_edges_asked_once_rows {
         ];
         let ask = |upper: [[(f64, f64); 3]; 2], (lo, hi): (f64, f64)| {
             let p = Interval::from_bounds(lo, hi);
-            let at = |c: [(f64, f64); 3]| {
-                let [x, y, z] = c.map(|(c, k)| Interval::from_f64(c) + Interval::from_f64(k) * p);
-                Point3::new(x, y, z)
-            };
-            let [a, b] = [lower, upper].map(|[from, to]| segment((at(from), at(to))));
-            let (met, log) = k_stats::detached(|| ee_meeting(&a, &b, band(), &mut Vec::new()));
+            let [a, b] = placed(&[lower, upper], p);
+            let mut pushed: Vec<geom_core::Indeterminate> = Vec::new();
+            let (met, log) = k_stats::detached(|| ee_meeting(&a, &b, band(), &mut pushed));
             let open: Vec<_> = log
                 .recorded()
                 .escalations
                 .iter()
                 .map(|e| e.source.terminal_sliver)
                 .collect();
+            for &last in &open {
+                let told = pushed.iter().all(|cause| cause.terminal_sliver == last);
+                assert!(
+                    told && !pushed.is_empty(),
+                    "the caller is told so: {pushed:?}"
+                );
+            }
             (met.map(|met| met.is_some()), open)
         };
         for (label, upper) in [("past its end", past), ("beside it", over)] {
