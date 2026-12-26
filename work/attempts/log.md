@@ -797,3 +797,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 11328's review: not mergeable as it is**, one MAJOR with a cure of one line. Where a cell size answers, `Wanting::reading` has taken that size's own undecided readings off the record, and a box about a closed wall's seam certifies over members that refuse; main does not. The cure keeps every box the PR gains.
 - **The same trap may stand at every caller of `Wanting::reading` whose work can answer.** That lane sweeps them next, in a PR of its own (P1), and PR 11310's lane is told.
 - PR 11234's first run was red on its own formatting, and on a fuzz seed of `a_graze_of_a_far_centred_conic_is_read_wrong_nowhere` that the lane runs on main; four timing reds are rows that main gained since. PR 11268's fix pass has main merged in and runs its last checks.
+
+2026-12-26, 06:13Z
+
+- **PR 11268 merged** (796058ac8c1), the census's eight ladders as questions. Its two attempts on one cylinder and one sphere agree wherever both read. Its red run was main's: two known rows, and three census rows over the bar of an edited file, filed for GREEN (`three-census-rows-of-main-are-over-the-edited-rows-bar`).
