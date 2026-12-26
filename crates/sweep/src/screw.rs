@@ -50,15 +50,15 @@
 //! the walls, which lean through its plane and stand nearer than that by a
 //! factor that the axis' distance and the climb set
 //! ([`topo::screw_turns`]). So the section is read against itself, and
-//! against its copy one climb on, for the distance that says it
-//! of the walls,
-//! and each curve of it for how wide it is
+//! against its copy one climb on, for the distance that says it of the
+//! walls, and each curve of it for how wide it is
 //! ([`ScrewSweepError::TurnsMeet`], [`ScrewSweepError::TurnsUndecided`]).
 //! No two walls are searched for a meeting.
 
 use core::fmt;
 use std::sync::Arc;
 
+use geom::cover::{Cover, CoverSpan, Site};
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Screw, SweptByScrew};
 use geom_brep::curve_pair::SpanEnd;
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, FlatFit, Pcurve, ScrewFitError};
@@ -598,12 +598,24 @@ impl<T: Decide> Flat<T> {
         Some((circle.0.max(length.0), circle.1.min(length.1)))
     }
 
-    /// The most that segment `s` stands from `at` in the sketch.
-    fn farthest(s: &SweptSeg<T>, at: Point2<T>) -> T {
-        match s.kind.get() {
-            SweptKind::Line { .. } => (s.a - at).norm().max((s.b - at).norm()),
-            SweptKind::Arc { arc, .. } => (arc.centre - at).norm() + arc.radius,
-        }
+    /// The most that segment `s` stands from `at` in the sketch, an arc as
+    /// far as its whole circle. `None` where a number is not finite.
+    fn farthest(s: &SweptSeg<T>, at: Point2<T>) -> Option<T> {
+        let zero = T::zero();
+        let lift = |p: Point2<T>| Point3::new(p.x, p.y, zero);
+        let cover = match s.kind.get() {
+            SweptKind::Line { .. } => Cover::segment(lift(s.a), lift(s.b)),
+            SweptKind::Arc { arc, .. } => Cover::arc(
+                &geom::Frame::new(
+                    lift(arc.centre),
+                    geom_core::Vec3::new(zero, zero, T::one()),
+                    geom_core::Vec3::new(T::one(), zero, zero),
+                ),
+                (arc.radius, arc.radius),
+                CoverSpan::Whole,
+            ),
+        }?;
+        Some(cover.farthest_from(&Site::Point(lift(at))))
     }
 }
 
@@ -674,9 +686,12 @@ fn walls_apart<T: geom::StoresFoot>(
     let wide = |turns: usize, x: LoopSegment, y: LoopSegment| {
         let of = |s: LoopSegment| &flat.loops[s.loop_index][s.segment];
         let stance = match (&stood.stance, along) {
-            (Placed::Across(at), _) => Stance::Across {
-                farthest: Flat::farthest(of(x), *at).min(Flat::farthest(of(y), *at)),
-            },
+            (Placed::Across(at), _) => {
+                let far = |s| Flat::farthest(of(s), *at).ok_or_else(|| unread(turns, [x, y]));
+                Stance::Across {
+                    farthest: far(x)?.min(far(y)?),
+                }
+            }
             (Placed::Along { .. }, Some(along)) => along,
             (Placed::Along { .. }, None) => unreachable!("a section along the axis has a reach"),
         };

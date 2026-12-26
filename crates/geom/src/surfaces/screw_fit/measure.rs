@@ -53,6 +53,7 @@ use geom_core::bracket_mid;
 
 /// How many equal parts a span of the section is cut to for the area: as
 /// many as hold the midpoint rule close, whatever the other readers take.
+// work-bound: unspendable — every part is always read; the number is how close the area's bound stands
 const AREA_PARTS: usize = 8;
 
 /// The flux and the area of a rectangle of a screw's wall.

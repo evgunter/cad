@@ -81,10 +81,12 @@ use geom_core::{
 
 /// The degree of both splines: the highest whose plane cap has its area
 /// read exactly (`props`).
+// work-bound: unspendable — no loop: a degree
 const DEGREE: usize = 5;
 
 /// How many Taylor coefficients a span is compared through; one more
 /// bounds the rest.
+// work-bound: unspendable — every term is always read, and the certificate bounds the rest
 const TERMS: usize = 12;
 
 /// The share of ε that a fit is made to. The rest is for what is built on
@@ -97,6 +99,7 @@ const FIT_SHARE: f64 = 0.125;
 const LEAST_PER_TURN: f64 = 24.0;
 
 /// The most spans either way. Past it a sweep refuses.
+// work-bound: cap — refuses as `ScrewFitError::TooManySpans`
 const MOST_SPANS: usize = 1 << 14;
 
 /// A direction of a screw wall's chart.
@@ -546,6 +549,7 @@ fn turn_strays(theta: Interval, centre: Interval) -> f64 {
 
 /// Into how many equal parts a span is cut to bound a difference on it.
 /// How the crossings and the area cut a span is each their own choice.
+// work-bound: unspendable — every part is always read; the number is how close the bound stands
 const STRAY_PARTS: usize = 8;
 
 /// A bound on the difference of a polynomial, with the Taylor
@@ -1084,7 +1088,8 @@ fn stray_cause(s: &SweptByScrew<Interval>, reach: f64, bound: f64) -> StrayCause
         + width(s.span.1)
         + width(s.rise) * (1.0 + most(s.screw.rate()) * reach)
         + turned * width(s.screw.climb) / most(s.screw.climb);
-    let ulp = (most(o.x) + most(o.y) + most(o.z)) * f64::EPSILON;
+    let spacing = |x: Interval| most(x).next_up() - most(x);
+    let ulp = spacing(o.x) + spacing(o.y) + spacing(o.z);
     if widths >= ulp && widths >= bound / 8.0 {
         StrayCause::Width
     } else if ulp >= bound / 32.0 {

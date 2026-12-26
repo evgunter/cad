@@ -11086,7 +11086,7 @@ fn approx_stretch_bounds<T: SpanLocate>(
     screw_stretch(surface, a).map_or_else(
         || nurbs_stretch_bounds(a.fit()),
         |read| {
-            // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a bound: the
+            // from_f64: owed(a-screw-walls-certified-bounds-enter-as-t) — a bound: the
             // most that a wall's partials are, certified over one span
             (
                 SupSpeed::new(T::from_f64(read.sup.0)),
@@ -11239,7 +11239,7 @@ pub fn chart_stretch_inf<T: SpanLocate>(surface: &Surface<T>) -> ChartStretchInf
             Some(read) => {
                 let sup = approx_stretch_bounds(surface, a);
                 let (sup_u, sup_v) = (sup.0.get(), sup.1.get());
-                // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a bound:
+                // from_f64: owed(a-screw-walls-certified-bounds-enter-as-t) — a bound:
                 // the least that a wall's partials and area element are, certified over one span
                 let least = [read.inf.0, read.inf.1, read.area_inf].map(T::from_f64);
                 ChartStretchInf {
