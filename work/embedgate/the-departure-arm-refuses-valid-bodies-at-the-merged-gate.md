@@ -147,13 +147,3 @@ cross holes, tees and donuts with a rod refuse the same way at 2 to 20 mm, in 3
 to 80 s, and are traced to the search for the graph's piece:
 `embedchart/a-section-a-picometre-off-its-faces-misses-their-cells-boxes-so-its-pair-has-no-graph`.
 The bucket's own test was not asked again.
-
-## One more body: an arching keel on a flat face (2026-12-24)
-
-A block with a blind pocket whose V-shaped floor has one keel, which arches
-2e-6 rad off the block's bottom and touches it at its two ends alone
-(`pocket` in `crates/topo/src/census/fitted_slope_rows.rs`). At 1e-9 the gate's
-`finish` refuses it, `Uncertified { a: 2v1, b: 9v1, shared: Vertex(9v1), arm:
-Departure }`: `2v1` is the block's bottom and `9v1` one pocket floor. The body
-is valid, whether its keel's spline has its true end slope or one 4.4e-6 off.
-Not traced to an exit.

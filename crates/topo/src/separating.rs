@@ -384,7 +384,7 @@ fn apart_along<T: Decide>(
     //   override, held as f64: the band's sweep pad, a tolerance
     let gap = (yl - xh).max(xl - yh) - T::from_f64(2.0 * pad);
     Some(matches!(
-        decide(SeparatingRead::Gap, Margin::of(gap), band),
+        decide(SeparatingRead::Gap, Margin::of(gap).zero_as_read(), band),
         Ok(Sign::Positive)
     ))
 }

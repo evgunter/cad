@@ -2,10 +2,8 @@
 id: a-self-touch-whose-edges-leave-off-the-tangent-plane-is-called-a-crossing
 kind: issue
 title: Tier 3′ passes a body that crosses itself, and calls one that only touches itself a crossing, where a spline edge's end slope is off its true direction
-status: closed
+status: open
 opened: 2026-12-24
-closed: 2026-12-25
-branch: censusread/edge-direction-error
 priority: P0
 cost: M
 ---
@@ -126,58 +124,19 @@ it, so it lies within ε of both floors.
 - **No operation is known to make this body.** It was built by hand, with Euler
   operators and a test door that re-charts the floors. `cone ∖ rod` shows that
   operations make end slopes this far off.
-- Measured on PR 10301's head.
+- Measured on PR 10301's head. **Not known yet:** what the at-rest gate's
+  embedding question says of it.
 
-## Why any slope is certified, and what else would stop the body
+## Done when
 
-The certificate bounds where a spline lies and says nothing of its slope. A
-spline that leaves at an extra slope `s` and is back on its curve a length `h`
-on strays `4/27·s·h` at most, so any slope up to `2.7·ε/h` is certified: 4.5
-over 0.6 nm at ε = 1e-9. No bound on the slope could come from the
-certificate.
+- `cone ∖ rod` passes tier 3′, and the sagging keel never does.
+- A shared edge is taken as lying on both its faces because it is their edge,
+  not because its ray reads there. Changing `first_order` alone is not enough:
+  the lens pairing and `sectors_material` read the same rays.
+- An edge's direction carries the error it is known to, and a reading that the
+  error could change is undecided. The crossing above never rests.
+- Rows: the touches above, lifted, rest; **two sheets that share an edge and do
+  cross still do not rest**; and the small-angle table, both ways.
 
-`crates/topo/src/census/fitted_slope_rows.rs` holds the body, sagging and
-arching, at three slopes and in two poses.
-
-- **What else would stop the sagging one.** On the at-rest gate
-  (`embedgate/gate`, `finish` at 1e-9), tier 3′ reads its two points `Rest` as
-  well. The embedding question alone stops this body: it refuses the block's
-  bottom `2v1` against one pocket floor `9v1` with `WitnessUnverified` ("a
-  change of side the gate does not read at the body's scalar"). It refuses the
-  arching pocket too
-  (`work/embedgate/the-departure-arm-refuses-valid-bodies-at-the-merged-gate.md`).
-- **`subtract` was not seen to build it**: 24 cuts of such a pocket at each of
-  1e-9 and 1e-6 all refuse. That is this one shape of tool, and says nothing of
-  another verb.
-
-## Closed (2026-12-25)
-
-An edge's direction at a point is its two faces', with a bound on its error, and
-one ray holds it for every reading (`crates/topo/src/link/README.md`, "A spline
-edge's direction" and "An edge lies on its faces").
-
-- **The direction and its error** (`census::ground`). Two faces that cross give
-  their planes' line, off by `2κρ/sin θ` at most, `ρ` from what the point is
-  measured to stand off the two. Two that are tangent there (the cone and the
-  rod) give the line on which the gap between them is zero to second order, off
-  within their one plane by an amount that the same distances bound. No
-  constant is fitted to a measured slope.
-- **An edge lies on its faces by its key.** The ray is held to its face's plane
-  and names its edge (`link::Dir`, `EdgeWay`). `rest::first_order`, the pairing
-  in `second_order` and `rest::sectors_material` all read that ray.
-- **A reading that the error could change is undecided**, zeros too.
-
-The cone less the rod passes tier 3′ with the op's own records
-(`a_cone_less_the_rod_only_touches_itself`, in the rod's file above), and the
-sagging keel never does (`census::fitted_slope_rows`). The tables above are rows:
-`link::lens_rows::a_lens_between_fitted_edges_is_read_as_one_between_its_curves`
-and `link::tangent_rows::a_reading_the_error_could_change_is_undecided`. Two
-sheets that share an edge and cross never rest
-(`link::tangent_rows::two_sheets_that_share_an_edge_and_cross_never_rest`).
-
-What still reads a spline's slope elsewhere has its own rows:
-`a-declared-pairs-cone-at-a-touch-turns-on-a-splines-fitted-slope` here,
-`embedgate/edge-in-corner-drops-an-edge-on-its-fitted-slope`,
-`restfront/the-tie-check-calls-two-edges-apart-on-a-splines-fitted-slope`,
-`splitdoor/the-crease-side-of-a-corner-is-picked-by-a-splines-fitted-slope` and
-`splitdoor/a-boolean-or-split-corner-turns-on-a-splines-fitted-slope`.
+PRs 10301 and 10384 edit `link.rs` too, and neither covers this (their lane,
+from the code).
