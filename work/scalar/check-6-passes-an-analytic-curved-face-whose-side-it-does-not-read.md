@@ -2,10 +2,12 @@
 id: check-6-passes-an-analytic-curved-face-whose-side-it-does-not-read
 kind: issue
 title: Check 6 passes a cylinder, cone, sphere or torus face whose side it does not read
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-26
+pr: 11204
 ---
 
 Filed from PR 10970's review (2026-12-25). Check 6 has two postures on a
@@ -144,3 +146,10 @@ Left as it is:
   built by hand are refused loudly.
 - **The faces of one spindle sheet, all turned**:
   `turned-lunes-of-one-spindle-sheet-are-not-counted-together`.
+
+## Closed by PR 11204 (2026-12-26)
+
+A cylinder, cone, sphere or spindle face whose side no reader reads is refused
+by name, and the faces that pass with their bit unheld are the ones that
+`NoSide` names. The section above says what is left as it is, and *Moved to
+rows of their own* links the remainders.
