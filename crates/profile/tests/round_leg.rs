@@ -44,13 +44,23 @@ fn validated(lp: &ConstructedLoop<f64>) -> Result<ValidatedProfile<f64>, Profile
     ConstructedProfile::new(SketchPlane::xy(), vec![lp.clone()]).validate(tol())
 }
 
+/// Whether a validated profile holds an ellipse arc.
+fn holds_an_ellipse(v: &ValidatedProfile<f64>) -> bool {
+    let mut segments = v.loops().iter().flat_map(|lp| lp.segments());
+    segments.any(|s| matches!(s.kind, SegmentKind::Ellipse { .. }))
+}
+
 /// What validation makes of a loop with an ellipse leg beside another
 /// segment: `Some` where every ellipse leg took a circle's arc, and
-/// `None` where one stayed and its pair is not read yet.
-fn beside<T: core::fmt::Debug>(got: Result<T, ProfileError>, what: &str) -> Option<T> {
+/// `None` where one stayed. A leg that stayed is read against the others,
+/// and can be too near one to be told from it.
+fn beside(
+    got: Result<ValidatedProfile<f64>, ProfileError>,
+    what: &str,
+) -> Option<ValidatedProfile<f64>> {
     match got {
-        Ok(v) => Some(v),
-        Err(ProfileError::EllipsePairUnbuilt { .. }) => None,
+        Ok(v) => (!holds_an_ellipse(&v)).then_some(v),
+        Err(ProfileError::MeetingUndecided { .. } | ProfileError::MeetingUnread { .. }) => None,
         Err(e) => panic!("{what}: {e}"),
     }
 }
@@ -375,7 +385,7 @@ fn a_cusp_reads_its_bend_against_the_way_back() {
             (on(from), Segment::Ellipse(leg)),
             (end, Segment::Arc(next)),
             (next.landing(end), Segment::Line),
-            (p(3.0, 0.0), Segment::Line),
+            (p(if rho > 0.0 { 3.0 } else { 0.3 }, 0.0), Segment::Line),
         ]);
         beside(table(lp), &format!("a cusp onto radius {rho}")).is_some()
     };
@@ -699,11 +709,8 @@ fn a_turned_loops_record_is_read_by_leg_and_turn() {
     let mut oval = circle.clone();
     oval.loops[0].segments[3] = shape_of(ArcSweep::Ccw);
     let kept = head(1.0).validate_guided(tol(), &oval);
-    assert!(
-        matches!(kept, Err(ProfileError::EllipsePairUnbuilt { .. })),
-        "kept as an ellipse arc, whose pairs are not read: {:?}",
-        kept.err()
-    );
+    let kept = kept.unwrap_or_else(|e| panic!("kept as an ellipse arc: {e}"));
+    assert!(holds_an_ellipse(&kept));
 }
 
 /// Semi-axes that are one form over a box are a circle at every member of
