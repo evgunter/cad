@@ -4,4 +4,4 @@
 - Protocol: `85873af3e`
 - Date: 2026-12-26
 - Bytes: 145 (not below 86: two designers), 122 (even: Opus is A, Fable is B)
-- Exact versions: recorded when the reports arrive, as the harness gives them.
+- Exact versions, as the harness gives them: A = Opus 5.6, B = Fable 5.2.
