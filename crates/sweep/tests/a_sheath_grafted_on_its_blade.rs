@@ -281,14 +281,12 @@ fn sheath_verify_guard() {
     the_guard_reads_the_walls_with_their_shared_rims_handed_in();
 }
 #[test]
-#[allow(unsafe_code)]
 fn sheath_verify_red_certified_again() {
-    unsafe { std::env::set_var("SHEATH_MUT", "again") };
+    topo::SHEATH_MUT.store(1, std::sync::atomic::Ordering::SeqCst);
     a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim();
 }
 #[test]
-#[allow(unsafe_code)]
 fn sheath_verify_red_uncertified() {
-    unsafe { std::env::set_var("SHEATH_MUT", "never") };
+    topo::SHEATH_MUT.store(2, std::sync::atomic::Ordering::SeqCst);
     a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim();
 }

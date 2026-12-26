@@ -2201,3 +2201,6 @@ mod revolved_notch_bodies;
 mod share_nothing_rows;
 #[cfg(test)]
 mod stand_rows;
+
+/// Probe.
+pub static SHEATH_MUT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);

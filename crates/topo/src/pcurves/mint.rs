@@ -673,7 +673,7 @@ pub(crate) fn seam_face_at<'s, T: Decide + AtRestPolicy>(
     // A refusal here, a picked arc rim's certificate's among them, ends
     // the describer as unplaced (its caller's typed refusal), never a
     // selection of another reading.
-    let image = if std::env::var("SHEATH_MUT").is_ok_and(|m| m == "never") {
+    let image = if crate::SHEATH_MUT.load(std::sync::atomic::Ordering::SeqCst) == 2 {
         picked_pcurve_of(body, half_edge, band).ok()?.into_pcurve()
     } else {
         pcurve_of(body, half_edge, band).ok()?
@@ -716,7 +716,7 @@ pub(crate) fn seam_intersection<T: AtRestPolicy>(
             // here is a lane the pick sent the edge to (the general image,
             // a tangency's) or an edge with no carrier: no row was picked,
             // so the witness is the answer, not a certificate's verdict.
-            if std::env::var("SHEATH_MUT").is_ok_and(|m| m == "again") {
+            if crate::SHEATH_MUT.load(std::sync::atomic::Ordering::SeqCst) == 1 {
                 let _ = pcurve_of(body, ha, band);
             }
             let (ia, ib) = (
