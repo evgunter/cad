@@ -3647,7 +3647,8 @@ pub(super) struct OutputStage {
 /// sliver's two edges where its line holds no other edge
 /// ([`super::slit::merge_slivers`]), and the join
 /// ([`super::edge_join::join_stage`]), each writing its rows into the
-/// op's one `desc`. The result then has maximal faces and maximal edges,
+/// op's one `desc`. The result then has maximal faces, except where a
+/// recorded skip leaves a run as it was, and maximal edges,
 /// and its records are carried over `desc` after; where a parting then
 /// divides a face, [`merge_after_parting`] merges and joins again, and
 /// only after it are the faces maximal. `seam_edges` loses the

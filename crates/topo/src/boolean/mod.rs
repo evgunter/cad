@@ -20,12 +20,11 @@
 //!    [`BooleanError::CurvedBooleanUnsupported`] retires per C5 table
 //!    arm; every kind but `Approx` passes, `Nurbs` under ∪ only);
 //!    each operand is a finished body, so no gate re-reads its tier 2;
-//!    **maximal faces (F7)** via the
-//!    coincidence ladder — adjacent faces sharing a surface key or with
-//!    bit-equal oriented planes ([`geom_brep::plane_eq`]) refuse as
-//!    [`BooleanError::NonMaximalFaces`]; *numeric* coplanarity never
-//!    triggers the precondition (it is not coincidence; if it bites, it
-//!    bites later as a typed escalation — the ladder's honest shape).
+//!    **maximal faces (F7)**: check 12 read it there, so no two
+//!    neighbours wear one record on one side. Two neighbours on two
+//!    records may still lie on one surface or be undecided between one and
+//!    two (DESIGN `[topology.conventions]`), and no stage here may take
+//!    neighbours to be two surfaces.
 //! 2. **Reduction sweep** (`reduce`): edge×face, BOTH directions,
 //!    candidate generation through the `bvh` tree since M5 PR 8 (the
 //!    tree prunes, predicates decide — `reduce` module docs; the
