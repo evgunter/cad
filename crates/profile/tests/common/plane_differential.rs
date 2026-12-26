@@ -80,17 +80,22 @@ pub enum Difference {
     /// end of which is a joint. `seg` is right, and its pass refuses either
     /// way (`work/ovoid/the-other-root-of-a-shallow-chord-has-no-kind.md`).
     KindLeftOpen,
+    /// One meeting, a touch as `seg` has it, and the instance leaves its kind
+    /// open: the carriers are so large that their rounding is wider than the
+    /// band's zero. Neither is wrong, and `seg`'s pass refuses either way. A run
+    /// admits no such carrier (`crates/geom-core/README.md`, "Stored lengths").
+    TouchLeftOpenPastTheReach,
     /// One meeting, an end's as the instance has it, and `seg` reads a
     /// crossing or a tangency inside both segments. The instance is right: an
     /// end is within the band's zero of the other segment there, so it owns
     /// the stretch (C5's end rule).
     AnEndOwnsTheMeeting,
-    /// One meeting, a crossing as the instance has it, and `seg` reads a
-    /// touch at an end. The instance is right: no end is within the band's zero
+    /// One meeting, a crossing or a tangency inside both segments as the instance
+    /// has it, and `seg` reads a touch at an end. The instance is right: no end is within the band's zero
     /// of the other segment all the way to it. `seg`'s margin along an arc near a
     /// full turn takes a place well inside the arc for its end, as for
     /// [`Self::SegTouchesPastAnArcsEnd`].
-    SegCallsACrossingATouch,
+    SegReadsAnEndThere,
     /// `seg` escalates and the instance answers, as the referee has it. The
     /// instance is right: it reads a question that `seg` left in the band.
     SegEscalates,
@@ -126,9 +131,10 @@ pub enum Difference {
     MeetsPastAFineBand,
     /// The two overlap for longer than the escalation, and `seg` gives the
     /// overlap's ends as touches, or one of them: its charge for rounding, at
-    /// ends that stand far from the origin, is longer than the overlap. The
-    /// instance is right, and `seg`'s pass refuses either way: two neighbours'
-    /// shared end is one point to the instance, and no overlap.
+    /// ends that stand far from the origin, is longer than the overlap, or the two
+    /// are arcs near a full turn, and by its margin there each one's end is on the
+    /// other. The instance is right, and `seg`'s pass refuses either way: two
+    /// neighbours' shared end is one point to the instance, and no overlap.
     SegTouchesAtTheEndsOfARun,
     /// The two overlap for longer than the escalation, and `seg` reads them
     /// apart. The instance is right: `seg` reads the side of an end that
@@ -512,28 +518,34 @@ fn judge_kind(
     [s, o]: [Shape; 2],
     m: P,
     (read, kind): (&[Kind], Kind),
-    (zero, slack): (f64, f64),
+    (zero, slack, stored): (f64, f64, f64),
 ) -> Option<Difference> {
     let mut ends = [(s, o), (o, s)]
         .into_iter()
         .flat_map(|(s, o)| s.ends().map(|e| (s, o, e)));
     match kind {
-        // An end stands there, within the zero of the other segment.
+        // An end stands there, within the zero of the other segment. A root that
+        // is within the zero of the end is the end's, and keeps its own place.
         Kind::AtEnd => ends
-            .any(|(_, o, e)| far(e, m) <= slack && far(e, o.foot(e)) <= zero + slack)
+            .any(|(_, o, e)| far(e, m) <= zero + slack && far(e, o.foot(e)) <= zero + slack)
             .then_some(Difference::AnEndOwnsTheMeeting),
-        // By `seg`'s margin along the arc an end is there. None is within the
+        // By `seg`'s margin along the arc an end is there ([`SEG_REACHES`]). None is within the
         // zero of the other segment all the way from here, as one that owned
-        // the meeting would be.
-        Kind::Crossing | Kind::Open if read == [Kind::AtEnd] => {
+        // the meeting would be. `seg` reads the margin off the points as they are
+        // stored, so it is off by their rounding.
+        Kind::Crossing | Kind::Open | Kind::Touch
+            if read.iter().all(|&kind| kind == Kind::AtEnd) =>
+        {
             let mut near = ends
-                .filter(|&(s, _, e)| far(e, m) * kept(s) <= zero * 1.001 + slack)
+                .filter(|&(s, _, e)| far(e, m) * kept(s) <= SEG_REACHES * zero + slack + stored)
                 .peekable();
             let owned = |(s, o, e)| stays_within(s, o, [e, m], zero - slack);
-            (near.peek().is_some() && !near.any(owned))
-                .then_some(Difference::SegCallsACrossingATouch)
+            (near.peek().is_some() && !near.any(owned)).then_some(Difference::SegReadsAnEndThere)
         }
         Kind::Open if read.contains(&Kind::Crossing) => Some(Difference::KindLeftOpen),
+        Kind::Open if read == [Kind::Touch] && slack > zero => {
+            Some(Difference::TouchLeftOpenPastTheReach)
+        }
         Kind::Crossing | Kind::Open | Kind::Touch => None,
     }
 }
@@ -618,7 +630,9 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
                     "the instance reads a run, and the two overlap no further than a point",
                 );
             };
-            let at_an_end = |&p: &P| ends.iter().any(|&e| far(e, p) <= zero + slack);
+            // An arc's end just past the run's is there by `seg`'s margin.
+            let at_an_end =
+                |&p: &P| (ends.iter()).any(|&e| far(e, p) * kept <= SEG_REACHES * zero + slack);
             match &points(&c)[..] {
                 [] if stored_to > zero => Ok(Some(Difference::SegMissesARun)),
                 [] => wrong("the instance reads a run and seg reads the two apart"),
@@ -650,7 +664,7 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
                     if read.is_empty() || read.contains(&kind) {
                         continue;
                     }
-                    match judge_kind([s, o], at, (&read, kind), (zero, slack)) {
+                    match judge_kind([s, o], at, (&read, kind), (zero, slack, stored_to / 4.0)) {
                         Some(found) => differ = differ.max(Some(found)),
                         None => return wrong(&format!("seg reads {read:?} at {at:?}, a {kind:?}")),
                     }
