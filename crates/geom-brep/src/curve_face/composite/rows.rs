@@ -19,7 +19,7 @@ use geom_core::{Band, Interval, Point3, Vec3};
 
 use super::test_support_end_window::ground;
 use crate::curve_face::{CrossWhy, OnSpan, cross};
-use crate::curve_pair::{MeetFault, Span};
+use crate::curve_pair::{MeetFault, Span, SpanEnd};
 use crate::roots::Unsettled;
 
 const ZERO: f64 = 1e-9;
@@ -193,22 +193,39 @@ fn a_span_that_ends_beside_a_knot_meets_at_its_end() {
         geom::Curve3::Nurbs(std::sync::Arc::new(spline(3, &knots, &xz)))
     };
     let rising = through([-1.0, -1.0, 0.0, 1.0, 1.0]);
-    for by in [f64::EPSILON, 1e-3 * ZERO, 0.05 * ZERO] {
-        for span in [(0.0, 0.5 + by), (0.5 - by, 1.0)] {
-            let found = cross(&Span::new(&rising, span), &ground(), band())
+    let level = |z: f64| Surface::Plane {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    // From a rounding past the knot to well past the band.
+    for by in [
+        f64::EPSILON,
+        1e-3 * ZERO,
+        0.3 * ZERO,
+        ZERO,
+        3.0 * ZERO,
+        30.0 * ZERO,
+    ] {
+        for (span, want) in [
+            ((0.0, 0.5 + by), SpanEnd::Stop),
+            ((0.5 - by, 1.0), SpanEnd::Start),
+        ] {
+            let end = if want == SpanEnd::Start {
+                span.0
+            } else {
+                span.1
+            };
+            let plane = level(geom::Curve3::eval(&rising, end).z);
+            let found = cross(&Span::new(&rising, span), &plane, band())
                 .unwrap_or_else(|e| panic!("{by:e}: {e:?}"));
             assert!(
-                matches!(&found.meetings[..], [m] if !matches!(m.on_span, OnSpan::Inside)),
+                matches!(&found.meetings[..], [m] if matches!(m.on_span, OnSpan::End(e) if e == want)),
                 "{by:e}: {:?}",
                 found.meetings
             );
         }
     }
     let turning = through([-1.0, -0.5, 0.0, -0.5, -1.0]);
-    let apex = geom::Curve3::eval(&turning, 0.5).z;
-    let at_apex = Surface::Plane {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, apex), Vec3::unit_z(), Vec3::unit_x()),
-    };
+    let at_apex = level(geom::Curve3::eval(&turning, 0.5).z);
     assert!(cross(&Span::new(&turning, (0.0, 1.0)), &at_apex, band()).is_err());
 }
 
