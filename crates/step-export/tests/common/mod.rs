@@ -577,15 +577,24 @@ pub fn stretched(
 }
 
 /// **The committed spheroid fixtures**: a whole one, twice as long as it is
-/// wide, and a zone of one ten times as wide as it is long. They stand
-/// outside [`fixture_corpus`], whose bodies the at-rest gate reads.
-pub fn spheroid_fixtures() -> [(&'static str, AtRestBody<f64>); 2] {
+/// wide, and two parts of one ten times as wide as it is long, a wedge from
+/// pole to pole and a zone. They stand outside [`fixture_corpus`], whose
+/// bodies the at-rest gate reads.
+pub fn spheroid_fixtures() -> [(&'static str, AtRestBody<f64>); 3] {
     let upright = (Point3::origin(), Vec3::unit_y());
     let full = sweep::Revolution::Full;
     [
         (
             "spheroid",
             stretched(&at_rest(&unit_ball(full)), upright, 2.0),
+        ),
+        (
+            "spheroid_wedge",
+            stretched(
+                &at_rest(&unit_ball(sweep::Revolution::Partial(4.0))),
+                upright,
+                0.1,
+            ),
         ),
         (
             "spheroid_zone",

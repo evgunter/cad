@@ -1169,6 +1169,10 @@ const CORPUS: &[(&str, Disposition)] = &[
         Refused("(SURFACE_OF_REVOLUTION) is outside the imported subset"),
     ),
     (
+        "../step-export/tests/fixtures/spheroid_wedge.step",
+        Refused("(SURFACE_OF_REVOLUTION) is outside the imported subset"),
+    ),
+    (
         "../step-export/tests/fixtures/spheroid_zone.step",
         Refused("(SURFACE_OF_REVOLUTION) is outside the imported subset"),
     ),

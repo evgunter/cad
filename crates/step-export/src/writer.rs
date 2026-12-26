@@ -485,46 +485,87 @@ impl<'a> Writer<'a> {
         }
     }
 
-    /// `SURFACE_OF_REVOLUTION` for a kernel spheroid: its meridian
-    /// `ELLIPSE` at `u = 0`, turned about its polar axis.
+    /// `SURFACE_OF_REVOLUTION` for a kernel spheroid: a meridian at
+    /// `u = 0`, turned about its polar axis.
     ///
     /// `surface_of_revolution`: S(u, v) is `swept_curve(v)` turned by `u`
-    /// right-handed about `axis_position`, and its normal is `∂u × ∂v`. The
-    /// ellipse is placed with `x = u_ref` and `y = axis`, so
-    /// `swept_curve(v) = centre + a·cos v·u_ref + c·sin v·axis` and both
-    /// parameters keep their kernel meaning.
+    /// right-handed about `axis_position`, and its normal is `∂u × ∂v`. So
+    /// `u` is the kernel's, and a meridian that runs from the south pole to
+    /// the north gives the kernel's normal, outward, which is what
+    /// `same_sense` is written against.
     ///
-    /// **The whole ellipse crosses the axis, so the entity covers the
-    /// surface twice**: outward-facing on the kernel's own domain `|v| ≤
-    /// π/2`, and inward-facing on the rest. `same_sense` is written against
-    /// the first. A `TRIMMED_CURVE` of that half would cover it once, and
-    /// `advanced_face` does not take one: its swept curve is a line, a
-    /// conic, a polyline or a B-spline.
+    /// **The meridian is written in one of two exact forms**, by the stored
+    /// radii:
+    ///
+    /// - **Longer than wide: the `ELLIPSE`**, placed with `x = u_ref` and
+    ///   `y = axis`, so `v` is the kernel's too. The whole ellipse crosses
+    ///   the axis and covers the surface twice, outward-facing on the
+    ///   kernel's own domain `|v| ≤ π/2` and inward-facing on the rest. A
+    ///   reader sees a spheroid in it, and Open CASCADE cuts it to the
+    ///   outward half.
+    /// - **Any other: the half meridian** ([`Self::half_meridian`]), which
+    ///   covers the surface once. Open CASCADE cuts an ellipse only where
+    ///   its major axis is the axis of revolution, and reads a face with a
+    ///   pole on it wrongly otherwise, some of them as valid solids of the
+    ///   wrong volume. `advanced_face` takes no `TRIMMED_CURVE` as a swept
+    ///   curve, so the half is a B-spline.
+    ///
+    /// Both forms are the same surface, so no geometry hangs on the
+    /// comparison: it is a plain one of the stored radii, with no band.
     fn spheroid_surface(
         &mut self,
         frame: &geom::Frame<f64>,
         radii: geom::SpheroidRadii<f64>,
     ) -> Result<u64, StepExportError> {
         let (centre, axis) = (frame.origin(), frame.axis_unit());
-        // The meridian plane's normal, `u_ref × axis`.
-        let normal = -frame.motion().v();
-        let placement = self.placement(
-            (centre, normal, frame.u_ref_unit()),
-            [
-                "spheroid centre",
-                "spheroid meridian normal",
-                "spheroid u_ref",
-            ],
-        )?;
-        let equatorial = fmt_real(radii.equatorial_radius(), "spheroid equatorial radius")?;
-        let polar = fmt_real(radii.polar_radius(), "spheroid polar radius")?;
-        let meridian = self.emit(&format!("ELLIPSE('', #{placement}, {equatorial}, {polar})"));
+        let (equatorial, polar) = (radii.equatorial_radius(), radii.polar_radius());
+        let meridian = if polar > equatorial {
+            // The meridian plane's normal, `u_ref × axis`.
+            let normal = -frame.motion().v();
+            let placement = self.placement(
+                (centre, normal, frame.u_ref_unit()),
+                [
+                    "spheroid centre",
+                    "spheroid meridian normal",
+                    "spheroid u_ref",
+                ],
+            )?;
+            let a = fmt_real(equatorial, "spheroid equatorial radius")?;
+            let c = fmt_real(polar, "spheroid polar radius")?;
+            self.emit(&format!("ELLIPSE('', #{placement}, {a}, {c})"))
+        } else {
+            self.half_meridian(frame, (equatorial, polar))?
+        };
         let location = self.cartesian_point(centre, "spheroid centre")?;
         let direction = self.direction(axis, "spheroid axis")?;
         let turned_about = self.emit(&format!("AXIS1_PLACEMENT('', #{location}, #{direction})"));
         Ok(self.emit(&format!(
             "SURFACE_OF_REVOLUTION('', #{meridian}, #{turned_about})"
         )))
+    }
+
+    /// A spheroid's meridian through `u_ref` from its south pole to its
+    /// north, as a rational quadratic B-spline: a quarter of the ellipse on
+    /// each half of `[0, 1]`, its middle control point where the tangents
+    /// at its ends meet, with weight `√½` (NURBS Book §7.3). Exact but for
+    /// the rounding of that weight and of the points.
+    fn half_meridian(
+        &mut self,
+        frame: &geom::Frame<f64>,
+        (equatorial, polar): (f64, f64),
+    ) -> Result<u64, StepExportError> {
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2)
+            .unwrap_or_else(|e| unreachable!("two quadratic spans are a knot vector: {e}"));
+        let control = [
+            (0.0, -polar),
+            (equatorial, -polar),
+            (equatorial, 0.0),
+            (equatorial, polar),
+            (0.0, polar),
+        ]
+        .map(|(off, along)| frame.at_local((off, 0.0, along)));
+        let shoulder = core::f64::consts::FRAC_1_SQRT_2;
+        self.b_spline_curve(&knots, &control, &[1.0, shoulder, 1.0, shoulder, 1.0])
     }
 
     /// `EDGE_LOOP` of `ORIENTED_EDGE`s for one loop, wrapped as
@@ -650,7 +691,8 @@ impl<'a> Writer<'a> {
         // The surface printers: every analytic kind that prints maps to
         // its exact AP214 twin, the kernel frame going in verbatim as the
         // placement (see [`Self::axis2_placement`]) — never a B-spline
-        // approximation of an analytic kind (crate docs). A DESCRIBED
+        // approximation of an analytic kind (crate docs; a spheroid's
+        // half meridian is an exact one). A DESCRIBED
         // NURBS surface prints natively (`Self::b_spline_surface`, the
         // loft walls).
         // The analytic arms' placement is the surface's own frame.

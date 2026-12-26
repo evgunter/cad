@@ -27,7 +27,8 @@
 //!    the kernel's stored fields reproduced exactly, and a body
 //!    emits `B_SPLINE_*` records exactly when its KERNEL geometry is
 //!    NURBS (since M6-3 `loft_prism` genuinely is; every analytic kind
-//!    still refuses the rational-quadratic road, never approximated).
+//!    in this corpus refuses the rational-quadratic road, and none is
+//!    approximated).
 //!    The `FRAME` half is the row behind the docs' word "identity": a
 //!    writer that merely produced a *geometrically equivalent*
 //!    placement — a renormalized axis, a rotated seam, a cone placement

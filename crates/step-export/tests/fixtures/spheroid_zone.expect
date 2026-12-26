@@ -3,15 +3,19 @@
 # equator down to 0.08 m below it, between two planar discs. Like
 # spheroid.step it is stretched by test support and has no KERNEL_* lines.
 #
-# The face keeps clear of the poles on purpose. OCC reads a flat
-# spheroid's face with a pole on it wrongly
-# (work/export/a-flat-spheroids-pole-face-is-misread-by-open-cascade.md).
+# The face is a SURFACE_OF_REVOLUTION over the half meridian, a rational
+# B-spline, cut by two parallels.
 #
 # The volume is the exact analytic value in FreeCAD's internal mm^3, not
 # a readback: pi (0.8 - 0.8^3 / 3) / 10 m^3.
+#
+# EXPECT_VOLUME_RTOL = 1e-8 because FreeCAD 1.1.2 reads 2.3e-9 over: OCC's
+# integral over a revolved rational spline is not exact
+# (work/export/a-revolved-half-ellipse-loses-digits-in-open-cascades-volume.md).
 EXPECT_SOLIDS=1
 EXPECT_SHELLS=1
 EXPECT_FACES=3
 EXPECT_EDGES=3
 EXPECT_VERTICES=2
 EXPECT_VOLUME_MM3=197710897.66591766
+EXPECT_VOLUME_RTOL=1e-8
