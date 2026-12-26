@@ -1390,7 +1390,7 @@ impl RectanglePatch {
 /// **A loop of a spline face whose images are all rows and columns of its
 /// chart**, read once for every lane that takes such a loop.
 struct IsoWalk<T: Decide> {
-    lift: crate::pcurves::Lift<T>,
+    lifted: crate::pcurves::Lift<T>,
     /// Each row's envelope, in the lift's order.
     envelopes: Vec<f64>,
     /// The boundary's metric length.
@@ -1410,7 +1410,7 @@ impl<T: Decide + Bounds + CertifiedEnclosure> IsoWalk<T> {
         };
         let mag = |x: T| Interval::from_certified(x).mag();
         let sups = (mag(sup_u.get()), mag(sup_v.get()));
-        self.strips + joint_defect(&self.lift, sups, &self.envelopes, jumps)
+        self.strips + joint_defect(&self.lifted, sups, &self.envelopes, jumps)
     }
 }
 
@@ -1496,7 +1496,7 @@ fn iso_walk<T: Decide + Bounds + CertifiedEnclosure>(
     }
     let envelopes = lift.iter().map(|row| envelopes[&row.half_edge]).collect();
     Ok(Some(IsoWalk {
-        lift,
+        lifted: lift,
         envelopes,
         perimeter,
         strips,
@@ -1525,7 +1525,7 @@ fn stepped_wall<T: Decide + Bounds + CertifiedEnclosure>(
     let Some(walk) = iso_walk(body, payload, outer, hes)? else {
         return Ok(None);
     };
-    let (sides, jumps) = trim_sides(&walk.lift, &[])?;
+    let (sides, jumps) = trim_sides(&walk.lifted, &[])?;
     let Some((parts, turn)) = stepped_parts(&sides) else {
         return Ok(None);
     };
@@ -1613,7 +1613,8 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
         return Ok(None);
     };
     let collapsed = collapsed_sides(payload);
-    let Some(TrimRectangle { rect, turn, jumps }) = trim_rectangle(&walk.lift, &collapsed)? else {
+    let Some(TrimRectangle { rect, turn, jumps }) = trim_rectangle(&walk.lifted, &collapsed)?
+    else {
         return Ok(None);
     };
     let boundary_defect = walk.defect(surface, &jumps);

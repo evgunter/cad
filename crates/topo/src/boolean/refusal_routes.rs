@@ -65,8 +65,7 @@ const LOCUS_LENGTH_LEVER: &str =
 pub(crate) const CYLINDER_AXES_PARALLEL: &str = "whether two cylinders' axes are parallel";
 
 /// [`BooleanDecision::ScrewStand`]'s subject.
-const SCREW_STAND: &str = "whether a face keeps clear of a screw's wall or cuts it square to its \
-                           axis or round about it, and where";
+const SCREW_STAND: &str = "how a face stands to a screw's wall";
 
 /// The corner edge-length lever as a literal, for `concat!`
 /// ([`CORNER_EDGES`]).
@@ -1571,9 +1570,9 @@ impl BooleanDecision {
             // gate. The margins are lengths, but of three questions with
             // different passes.
             Self::ScrewStand => Ending::Lever(
-                "move the parts so the face is clearly square to the screw's axis, and at an end \
-                 of its wall or clearly off it, or is round about that axis and clearly wider or \
-                 thinner than the thread is at its crest and at its root, or keeps clear of the wall",
+                "make the face square to the screw's axis, at or clearly off an end of its wall, or \
+                 round that axis and clearly wider or thinner than the crest and root, or clear of \
+                 the wall",
             ),
             // Two roots pass at every arm; a miss passes where both ends
             // are off the wall and refuses where one is on it (a miss
@@ -2300,10 +2299,9 @@ pub(in crate::boolean) mod tests {
             BooleanDecision::ScrewStand => (
                 SCREW_STAND,
                 Ending::Lever(
-                    "Recourse: move the parts so the face is clearly square to the screw's axis, \
-                     and at an end of its wall or clearly off it, or is round about that axis \
-                     and clearly wider or thinner than the thread is at its crest and at its \
-                     root, or keeps clear of the wall",
+                    "Recourse: make the face square to the screw's axis, at or clearly off an \
+                     end of its wall, or round that axis and clearly wider or thinner than the \
+                     crest and root, or clear of the wall",
                 ),
             ),
             BooleanDecision::WallRoots(WallRung::Discriminant) => (
