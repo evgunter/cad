@@ -4,20 +4,28 @@
 //! A ruled pair's section (two cylinders, a cone and a cylinder, two
 //! cones) is counted by the ruling sweep and marched inside one ball. The
 //! ball a caller asks for its section over is its operation's region, and
-//! the pose's angles are levered there. A caller that asks for the section
-//! near one edge has that edge's own ball, whose sphere the edge touches:
-//! where the edge is a whole loop of the section, or an arc whose loop runs
-//! close to the sphere past the arc's ends, a cell of the sweep can lie in
-//! the band along the sphere whatever its width, and the sweep cannot say
-//! which side of it the section is.
+//! the pose's angles are levered there.
 //!
-//! The sphere is not geometry, so that reading says nothing about the
-//! section. The section is then asked for over a wider ball
-//! ([`read_widening`]), and the pose's levers stay the edge's. **That is no
-//! retry**: each ball is another question, whose answer is proved whole on
-//! its own, and a reading that a ball does decide is never asked again.
-//! `geom-brep`'s "nothing is retried" is about the locus certificate, which
-//! halves its spans until one rule stops it.
+//! **A caller that asks for the section near one edge lists it over a ball
+//! wider than the edge's own** ([`widths_past_an_edge`]), and the pose's
+//! levers stay the edge's. The edge touches its own ball's sphere, at its
+//! ends or its farthest points, and that sphere cuts the section there:
+//!
+//! - a cell of the sweep can lie in the band along the sphere whatever its
+//!   width, where the edge is a whole loop, or an arc whose loop runs close
+//!   to the sphere past the arc's ends. Which side of the sphere the section
+//!   is on is then undecided;
+//! - a march fits its curve most loosely beside a cut, so a carrier cut at
+//!   the edge's own end is loosest on the edge, by more than the band where
+//!   the surfaces cross at a small angle.
+//!
+//! **Where a ball leaves a cell undecided the next wider one is asked**
+//! ([`read_widening`]). The sphere is not geometry, so that reading says
+//! nothing about the section. That is no retry: each ball is another
+//! question, whose answer is proved whole on its own, and a reading that a
+//! ball does decide is never asked again. `geom-brep`'s "nothing is
+//! retried" is about the locus certificate, which halves its spans until
+//! one rule stops it.
 //!
 //! **A curve read over a wider ball is the one a narrower ball holds.** The
 //! two surfaces alone fix the section, and a ball only says which of it is
@@ -29,13 +37,12 @@
 //! edge's printed middle lies on, and refuses where two are in contention.
 //! It then holds the printed edge to the carrier at the file's band over
 //! the edge's own span, and certifies the built edge on both surfaces at
-//! the run's band, as it does for a carrier from the edge's own ball.
+//! the run's band.
 //!
 //! How far past the edge the ball must reach is not a width of the band.
 //! Beside a branch point of the sweep a cell's meetings are enclosed only
 //! to about the root of the band times the loop's size, some hundreds of
-//! bands. The widest of [`section_widths`] leaves an edge two of its own
-//! ball's radii inside, which no cell of it can span.
+//! bands. The widths are therefore shares of the ball's radius.
 
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Indeterminate, Point3, Real};
@@ -104,6 +111,18 @@ pub fn section_widths<T: Real>() -> [T; 4] {
     ]
 }
 
+/// **The widths a section near an edge is read over, in turn**, times the
+/// edge's own ball. The ball must not cut the section at the edge: a
+/// marched carrier is loosest beside its cut, and a cell along the sphere may
+/// be undecided (module docs). *Today's means*: the widths of
+/// [`section_widths`] past the first, so that a quarter of the ball's radius
+/// lies between the edge and the nearest cut.
+#[must_use]
+pub fn widths_past_an_edge<T: Real>() -> [T; 3] {
+    let [_, near, middle, far] = section_widths();
+    [near, middle, far]
+}
+
 /// Whether `source` is the ruling sweep's reading of a cell against the
 /// sphere of its [`SectionDomain`], which another domain may decide. Every
 /// other reading is of the two surfaces, and stands on any domain.
@@ -124,8 +143,8 @@ pub fn reads_the_domain(source: &Indeterminate) -> bool {
 /// Which of a ladder's balls a reading is of ([`read_widening`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Width {
-    /// The one asked for.
-    Own,
+    /// The first.
+    First,
     /// A wider one, read because no narrower one answered.
     Wider,
 }
@@ -133,15 +152,16 @@ pub enum Width {
 /// **The first of `widths` whose reading answers**, or the first reading
 /// where none does (module docs). `unanswered` says whether a reading is
 /// passed over for a wider ball's. What a wider ball may be believed on is
-/// the caller's: where the first ball holds what is asked for, a wider one's
-/// refusal can be of something past it, and is no answer; where the first is
-/// a guess, it may be one.
+/// the caller's: where the first ball holds all that is asked for, a wider
+/// one's refusal can be of something past it, and is no answer; where the
+/// first is a guess (`replace_face`'s, of where a moved edge lands), it may
+/// be one.
 pub fn read_widening<T: Real, R>(
     widths: &[T],
     mut read: impl FnMut(T) -> R,
     unanswered: impl Fn(Width, &R) -> bool,
 ) -> R {
-    let mut width = Width::Own;
+    let mut width = Width::First;
     match climb(Answering::First, widths.iter().copied(), |wide| {
         let got = read(wide);
         let at = core::mem::replace(&mut width, Width::Wider);
@@ -300,7 +320,8 @@ mod tests {
 
     /// **Which width answers**, so that a change of [`section_widths`]
     /// shows: two rods' loops are read over their own balls at a fine band,
-    /// and one of two tapers' only over a wider one.
+    /// and one of two tapers' only over a wider one, the first that is asked
+    /// of a section near an edge ([`widths_past_an_edge`]).
     #[test]
     fn a_wider_ball_answers_where_a_loop_runs_along_its_own() {
         let band = Band::new(1e-8, 1e-7).unwrap();
@@ -325,7 +346,7 @@ mod tests {
                 wide
             },
             |width, wide| {
-                assert_eq!(width == Width::Own, *wide == 1.0);
+                assert_eq!(width == Width::First, *wide == 1.0);
                 !answers(*wide)
             },
         );

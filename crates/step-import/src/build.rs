@@ -47,7 +47,7 @@
 use std::collections::BTreeMap;
 
 use geom::{Curve3, Surface};
-use geom_brep::section_domain::{Width, read_widening, reads_the_domain, section_widths};
+use geom_brep::section_domain::{Width, read_widening, reads_the_domain, widths_past_an_edge};
 use geom_brep::{ChartLine, Pcurve, SectionDomain};
 use geom_core::interval::max_bound;
 use geom_core::k_stats::decide;
@@ -946,7 +946,7 @@ fn read_section(
     } else {
         (&spec.carrier, (spec.t0, spec.t1))
     };
-    let widths = section_widths();
+    let widths = widths_past_an_edge();
     let near = |wide| {
         let domain = SectionDomain::wider(region.ball(), wide);
         let over = topo::SectionOver { region, domain };
@@ -1440,7 +1440,7 @@ fn served_pair(
     (file, eps_band): (FileBand, geom_core::Band),
     elsewhere: impl FnOnce(geom_brep::ClosedDoor) -> Result<Chosen, StepImportError>,
 ) -> Result<Chosen, StepImportError> {
-    let widths = section_widths();
+    let widths = widths_past_an_edge();
     let section = |band| {
         let over = |wide| {
             let ball = region.ball();

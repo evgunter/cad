@@ -35,7 +35,7 @@ fn laid_rod(r: f64, about: Vec3<f64>, by: Vec3<f64>) -> AtRestBody<f64> {
 
 /// A rod of radius `r` and half length 1.5 about the y axis.
 fn rod(r: f64) -> AtRestBody<f64> {
-    turned(&[(0.0, -1.5), (r, -1.5), (r, 1.5), (0.0, 1.5)])
+    length_of_rod(r, (-1.5, 1.5))
 }
 
 /// A taper about the y axis, of half length `half`, from radius `from` to
@@ -44,16 +44,30 @@ fn taper((from, to): (f64, f64), half: f64) -> AtRestBody<f64> {
     turned(&[(0.0, -half), (from, -half), (to, half), (0.0, half)])
 }
 
-/// `body` turned a quarter about `about` and moved by `by`.
-fn laid(body: AtRestBody<f64>, about: Vec3<f64>, by: Vec3<f64>) -> AtRestBody<f64> {
-    let quarter =
-        Affine3::rotation_about_axis(Point3::origin(), about, core::f64::consts::FRAC_PI_2);
-    [quarter, Affine3::translation(by)]
+/// `body` turned by `turn` about `about` through the origin, and then moved
+/// by `by`.
+fn turned_by(
+    body: AtRestBody<f64>,
+    (about, turn): (Vec3<f64>, f64),
+    by: Vec3<f64>,
+) -> AtRestBody<f64> {
+    let turn = Affine3::rotation_about_axis(Point3::origin(), about, turn);
+    [turn, Affine3::translation(by)]
         .iter()
         .fold(body, |body, step| {
             let step = geom_core::test_support::rigid(step, tol());
             at_rest(&topo::transform_rigid(&body, &step).unwrap())
         })
+}
+
+/// `body` turned a quarter about `about` and moved by `by`.
+fn laid(body: AtRestBody<f64>, about: Vec3<f64>, by: Vec3<f64>) -> AtRestBody<f64> {
+    turned_by(body, (about, core::f64::consts::FRAC_PI_2), by)
+}
+
+/// A rod of radius `r` about the y axis, from `y = from` to `to`.
+fn length_of_rod(r: f64, (from, to): (f64, f64)) -> AtRestBody<f64> {
+    turned(&[(0.0, from), (r, from), (r, to), (0.0, to)])
 }
 
 /// How many faces lie on each kind of surface.
@@ -134,6 +148,58 @@ fn a_cross_hole_through_a_chamfer_reads_back() {
     reads_back(
         "the bored chamfer",
         topo::subtract(&shaft, &hole, tol()).unwrap(),
+    );
+}
+
+/// **A blind bore that meets a through bore off its axis.** The two meet in
+/// one loop, which touches the sphere of its own ball. Red if the loop's
+/// section is read over that ball: whether the loop is inside it is
+/// undecided at a branch point of the sweep, at every tolerance.
+#[test]
+fn a_blind_bore_into_a_through_bore_reads_back() {
+    if stands_down() {
+        return;
+    }
+    let block = at_rest(&ts::brick(
+        (-0.09, 0.09),
+        (-0.12, 0.12),
+        (-0.12, 0.12),
+        tol(),
+    ));
+    let through = topo::subtract(&block, &length_of_rod(0.03, (-0.5, 0.5)), tol()).unwrap();
+    let BooleanResult::Body(through) = through else {
+        panic!("a bored block is a body")
+    };
+    let blind = laid(
+        length_of_rod(0.0256, (0.0, 0.2)),
+        Vec3::new(0.0, 0.0, -1.0),
+        Vec3::new(0.0, 0.0, 0.0077),
+    );
+    reads_back(
+        "the two bores",
+        topo::subtract(&at_rest(&through.body), &blind, tol()).unwrap(),
+    );
+}
+
+/// **A leaned hole that breaks out through a rod's side.** Its two marched
+/// edges run at a small angle between the walls. Red at 1e-9 if their
+/// sections are read over the edges' own balls, whose spheres cut them at the
+/// edges' own ends: a march's fit is loosest beside its cut, and there it
+/// stands past the band from the curve the file prints.
+#[test]
+fn a_leaned_hole_out_through_a_rods_side_reads_back() {
+    if stands_down() {
+        return;
+    }
+    let rod = length_of_rod(0.031089, (-0.0566, 0.0566));
+    let hole = turned_by(
+        length_of_rod(0.0088662, (-0.229, 0.01)),
+        (Vec3::new(0.0, 0.0, -1.0), 0.1172),
+        Vec3::new(0.0009175, 0.2383536, -0.0265104),
+    );
+    reads_back(
+        "the leaned hole",
+        topo::subtract(&rod, &hole, tol()).unwrap(),
     );
 }
 
