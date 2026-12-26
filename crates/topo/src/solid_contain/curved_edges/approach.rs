@@ -261,7 +261,8 @@ impl<T: geom::StoresFoot> Search<'_, T> {
 
     /// **Whether the search has settled at `near`** (module docs): whether what
     /// is left to go moves the distance by [`SETTLED`] of ε at most, at every
-    /// member.
+    /// member. A distance under ε is asked as one of ε, since it reads as on the
+    /// edge however far under it lies.
     ///
     /// What is left is twice what rounding leaves, where the step is no longer
     /// than that. A longer one was still closing when the steps ended, each at
@@ -269,7 +270,8 @@ impl<T: geom::StoresFoot> Search<'_, T> {
     ///
     /// The distance is least where the step ends, and there it is a side of a
     /// right triangle: the step's way across the ray is the other, and the
-    /// distance now is the long one.
+    /// distance now is the long one. The shorter it is the more it moves, so
+    /// over a box the nearest member is asked.
     fn settled(&self, near: T) -> Option<Settled<T>> {
         if self.runs_along(near) {
             return Some(Settled {
@@ -284,11 +286,12 @@ impl<T: geom::StoresFoot> Search<'_, T> {
         } else {
             10.0 * left
         };
-        let gap = least(self.gap(near));
+        let zero = self.band.zero();
+        let gap = least(self.gap(near)).max(zero);
         let across = most(self.across(near)).sqrt() * left;
         let moves = gap - (gap.powi(2) - across.powi(2)).max(0.0).sqrt();
         let along = most(self.span.carrier().deriv(near).dot(self.ray.dir.get()));
-        (moves <= SETTLED * self.band.zero()).then_some(Settled {
+        (moves <= SETTLED * zero).then_some(Settled {
             near,
             open: along * left,
             along: false,
