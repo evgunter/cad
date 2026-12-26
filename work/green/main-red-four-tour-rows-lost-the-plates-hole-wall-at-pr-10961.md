@@ -36,3 +36,6 @@ spelling names nothing. PR 10961 ran neither the tour's tests nor `demos/wild`.
 A deliberate move, re-spelled with its reason: the first hole's wall is named through the cut that
 made it, `from(face().node(minted_a))`, as the second's already was. On the branch the four rows
 pass (certified_cells in 904 s, local), the plate verdicts with their pinned bits unmoved.
+
+Main landed the same re-spelling first, in ATTEMPTS PR 11309 (commit `6ede27122f3`, merge
+`f712fcddd85`), so PR 11304 takes main's `plate.rs`.
