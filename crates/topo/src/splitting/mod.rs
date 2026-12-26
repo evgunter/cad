@@ -313,6 +313,18 @@ pub enum PlaneSide {
     Above,
 }
 
+impl geom_core::k_stats::Answer for PlaneSide {
+    /// The sign [`PlaneSide::of_sign`] reads it from.
+    fn says(self) -> geom_core::k_stats::Says {
+        match self {
+            Self::Below => geom_core::Sign::Negative,
+            Self::On => geom_core::Sign::Zero,
+            Self::Above => geom_core::Sign::Positive,
+        }
+        .says()
+    }
+}
+
 impl PlaneSide {
     /// The side a decided offset's sign names: the one reading of a
     /// sign as a side of a plane.

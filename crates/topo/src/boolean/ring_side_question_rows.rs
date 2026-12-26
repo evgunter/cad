@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use geom_core::test_support::members::{self, Draw, Off, Tally, off, trial};
 use geom_core::{Decide, Interval, Point3, Tol};
 
-use crate::loop_side::side_of_a_loop_the_division_does_not_cross;
+use crate::loop_side::{DivisionSide, side_of_a_loop_the_division_does_not_cross};
 use crate::props::AtRestPolicy;
 use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, prism_z};
 use crate::{Body, FaceKey, VertexKey};
@@ -23,7 +23,7 @@ fn side<T: Decide, E>(
     name: impl geom_core::decision::Names,
     at: impl Iterator<Item = Point3<T>>,
     mut rung: impl FnMut(Point3<T>) -> geom_core::ladder::Rung<Result<bool, E>, E>,
-) -> Option<Option<bool>> {
+) -> Option<DivisionSide> {
     let mut keys = slotmap::SlotMap::<VertexKey, Point3<T>>::with_key();
     let ring: Vec<_> = at.map(|p| keys.insert(p)).collect();
     side_of_a_loop_the_division_does_not_cross(name, ring, |v| rung(keys[v])).ok()
@@ -34,8 +34,8 @@ fn side<T: Decide, E>(
 fn run(
     site: &str,
     seed: u64,
-    over: impl Fn(Interval, &Ring) -> Option<Option<bool>>,
-    point: impl Fn(f64, &Ring) -> Option<Option<bool>>,
+    over: impl Fn(Interval, &Ring) -> Option<DivisionSide>,
+    point: impl Fn(f64, &Ring) -> Option<DivisionSide>,
 ) -> Tally {
     let tol = Tol::witness();
     let mut draw = Draw(seed);
@@ -89,7 +89,7 @@ fn a_rings_side_of_a_run_records_what_every_member_records() {
         (body, top): &(Body<T>, FaceKey),
         p: T,
         ring: &Ring,
-    ) -> Option<Option<bool>> {
+    ) -> Option<DivisionSide> {
         let run = body.get_face(*top).unwrap().outer;
         let plane = geom::Frame::new(
             Point3::origin(),
@@ -113,25 +113,31 @@ fn a_rings_side_of_a_run_records_what_every_member_records() {
     tally.holds("ring_side", 800);
 }
 
+/// A ring's side of the cut that made the face `new`, on its carrier.
+fn of_a_cut<T: AtRestPolicy>(
+    (body, new): &(Body<T>, FaceKey),
+    ring: impl Iterator<Item = Point3<T>>,
+) -> Option<DivisionSide> {
+    let band = members::band(Tol::witness());
+    side(crate::FateRead::RingSide, ring, |q| {
+        super::ring_vertex_rung(body, *new, q, band)
+    })
+}
+
 #[test]
-fn a_rings_side_of_a_cut_records_what_every_member_records() {
-    fn read<T: AtRestPolicy>(
-        (body, new): &(Body<T>, FaceKey),
-        ring: impl Iterator<Item = Point3<T>>,
-    ) -> Option<Option<bool>> {
-        let band = members::band(Tol::witness());
-        side(crate::FateRead::RingSide, ring, |q| {
-            super::ring_vertex_rung(body, *new, q, band)
-        })
-    }
+fn a_rings_side_of_a_cut_in_a_plane_records_what_every_member_records() {
     let (over, point) = (block::<Interval>(), block::<f64>());
     let tally = run(
         "a cut in a plane",
         0x1125_4003,
-        |p, ring| read(&over, by_the_side(p, ring)),
-        |p, ring| read(&point, by_the_side(p, ring)),
+        |p, ring| of_a_cut(&over, by_the_side(p, ring)),
+        |p, ring| of_a_cut(&point, by_the_side(p, ring)),
     );
     tally.holds("rehome, on a plane", 800);
+}
+
+#[test]
+fn a_rings_side_of_a_cut_in_a_wall_records_what_every_member_records() {
     fn wall<T: AtRestPolicy>() -> (Body<T>, FaceKey) {
         let mut body = Body::<T>::new();
         let frame = CylFrame::canonical(1.0);
@@ -149,8 +155,8 @@ fn a_rings_side_of_a_cut_records_what_every_member_records() {
     let tally = run(
         "a cut in a wall",
         0x1125_4004,
-        |p, ring| read(&over, by_the_rim(p, ring)),
-        |p, ring| read(&point, by_the_rim(p, ring)),
+        |p, ring| of_a_cut(&over, by_the_rim(p, ring)),
+        |p, ring| of_a_cut(&point, by_the_rim(p, ring)),
     );
     tally.holds("rehome, on a wall", 800);
 }

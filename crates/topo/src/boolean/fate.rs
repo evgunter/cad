@@ -49,7 +49,7 @@ use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, Vertex
 use crate::euler::{FaceSurface, MefSite};
 use crate::euler_ring::MekrSite;
 use crate::lineage::FaceDivisions;
-use crate::loop_side::side_of_a_loop_the_division_does_not_cross;
+use crate::loop_side::{DivisionSide, side_of_a_loop_the_division_does_not_cross};
 use crate::loop_winding::{LoopWinding, RunClosing, RunMissesEnd, Unwound};
 use crate::rows::FateRead;
 
@@ -1285,9 +1285,9 @@ fn rehome<T: geom_brep::ScalarLanes>(
                 ring_vertex_rung(body, new, p, band)
             });
         match placed? {
-            Some(true) => moved.push(ring),
-            Some(false) => {}
-            None => return Err(Limit::RingUnplaced.into()),
+            DivisionSide::Inside => moved.push(ring),
+            DivisionSide::Outside => {}
+            DivisionSide::Unsaid => return Err(Limit::RingUnplaced.into()),
         }
     }
     for ring in moved {

@@ -108,3 +108,29 @@ fn a_witness_on_a_shell_answers_past_one_in_band() {
     assert_eq!(on([still(gap), still(0.0)]), Some(None));
     assert_eq!(on([still(gap), still(0.5)]), None, "on none, it refuses");
 }
+
+/// **A witness on a shell leaves no other shell's name beside its answer**: one
+/// in band ahead of it is on a margin, and the answer goes past it. Red where
+/// that shell is read outside its own name, which then says that it was left
+/// unread on no margin. A tally reads verdicts and escalations, and no name.
+#[test]
+fn a_witness_on_a_shell_leaves_no_name_of_one_in_band() {
+    use geom_core::k_stats::{Bracket, CandidateRead, MarkItem};
+    fn names<T: AtRestPolicy>(p: T, at: [Off; 2]) -> (bool, Vec<CandidateRead>, usize) {
+        let blocks = blocks::<T>();
+        let bracket = Bracket::open();
+        let got = read(&blocks, p, &(at, [0, 1, 2], false));
+        let log = bracket.finish();
+        let names = log.marks.iter().filter_map(|m| match m.item {
+            MarkItem::Named(read, _) => Some(read),
+            _ => None,
+        });
+        (got == Some(None), names.collect(), log.escalations.len())
+    }
+    let eps = Tol::witness().eps();
+    let still = |x: f64| (x, 0.0, 0.0);
+    let point = names::<f64>(0.0, [still(5.0 * eps), still(0.0)]);
+    let over = Interval::from_bounds(-0.1 * eps, 0.1 * eps);
+    let over = names::<Interval>(over, [(eps, 0.0, 1.0), still(0.0)]);
+    assert_eq!((point, over), ((true, vec![], 0), (true, vec![], 0)));
+}

@@ -62,7 +62,7 @@ use geom_core::k_stats::{
     self, Answered, AttemptEnd, CandidateRead, SearchSite, ask, asked_bare, mark_search,
     read_candidate,
 };
-use geom_core::{Band, Decide, Margin, Point3, Sign, Tol, Vec3};
+use geom_core::{Band, Decide, Margin, Point3, Sign, SizedPass, Tol, Vec3};
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
@@ -718,7 +718,7 @@ fn across_edges<T: Decide>(
     // Each reading stays on the record, undecided or not: what is proposed
     // rests on it.
     let shown = |test: k_stats::OneSided| {
-        let sign = test.shows();
+        let sign = test.prunes(SizedPass::AnySign);
         let _on_record = test.rests();
         sign
     };
@@ -726,7 +726,7 @@ fn across_edges<T: Decide>(
         for &(c, reach) in &carriers {
             if let Some(sine) = line_sine(c, normal, w) {
                 let sine = Margin::levered(sine, reach);
-                let why = "a line not shown to cross the edge's proposes no point";
+                let why = "a proof: on the record either way, and a line not shown to cross proposes no point";
                 match shown(k_stats::one_sided(
                     StandsRead::AcrossParallel,
                     sine,
@@ -762,7 +762,7 @@ fn past_the_edge<T: Decide>(s: T, band: Band) -> k_stats::OneSided {
         StandsRead::AcrossMeeting,
         Margin::of(s).zero_as_read(),
         band,
-        "a line not shown to meet the edge past the band proposes no point",
+        "a proof: on the record either way, and a line not shown past the band proposes no point",
     )
 }
 
@@ -1048,18 +1048,20 @@ fn insides_at<T: Decide + crate::props::AtRestPolicy>(
         // (`witness_rung`): here `On` answers and a side passes.
         // any-climb: pin — a_witness_on_a_shell_answers_past_one_in_band
         let on = climb_evidence(Answering::Any, probed.clone(), |(t, other)| {
-            let unread =
-                |rung| read_candidate(SHELL_ENCLOSERS, [i, t], || (CandidateRead::Unread, rung));
-            match Witness::of(point_in_solid_faces(&other.sel, q, band, tol)) {
-                Ok(Witness::Side(side)) => {
-                    sides[t] = Some(side);
-                    Rung::Passes
+            // Read inside its own name, which then says whether it was left
+            // undecided on a margin or on none.
+            read_candidate(SHELL_ENCLOSERS, [i, t], || {
+                match Witness::of(point_in_solid_faces(&other.sel, q, band, tol)) {
+                    Ok(Witness::Side(side)) => {
+                        sides[t] = Some(side);
+                        (CandidateRead::Clear, Rung::Passes)
+                    }
+                    Ok(Witness::On) => (CandidateRead::Stands, Rung::Answers(Ok(()))),
+                    Ok(Witness::Blocked(e)) => (CandidateRead::Unread, Rung::Blocked(e)),
+                    Ok(Witness::InBand(e)) => (CandidateRead::Unread, Rung::InBand(e)),
+                    Err(e) => (CandidateRead::Unread, Rung::Aborts(Err(e))),
                 }
-                Ok(Witness::On) => Rung::Answers(Ok(())),
-                Ok(Witness::Blocked(e)) => unread(Rung::Blocked(e)),
-                Ok(Witness::InBand(e)) => unread(Rung::InBand(e)),
-                Err(e) => Rung::Aborts(Err(e)),
-            }
+            })
         });
         match on {
             Ok((_, on)) => on.map(|()| true).map_err(Err),
@@ -1079,18 +1081,22 @@ fn insides_at<T: Decide + crate::props::AtRestPolicy>(
         Ok(Answered { answer: false, .. }) => {}
         Err(unread) => return unread,
     }
-    // Off every shell, and on a side of each: one question a shell.
+    // Off every shell, and on a side of each. What the question above read of
+    // each comes out of it beside its answer, and is put on the record here,
+    // shell by shell, before anything goes on from it.
     mark_search(SHELL_ENCLOSERS);
     let mut inside = vec![false; reads.len()];
     for (t, other) in probed {
-        let side = sides[t];
+        let Some(side) = sides[t] else {
+            unreachable!("a witness on no shell has a side of every shell probed")
+        };
         let outside = match other.role {
             ShellRole::Outer => Strict::Out,
             ShellRole::Void => Strict::In,
         };
         inside[t] = read_candidate(SHELL_ENCLOSERS, [i, t], || {
             let Ok(within) = asked_bare(StandsRead::InsideShell, || {
-                Ok::<_, core::convert::Infallible>(side != Some(outside))
+                Ok::<_, core::convert::Infallible>(side != outside)
             });
             let read = if within {
                 CandidateRead::Stands
