@@ -902,7 +902,11 @@ fn opened_side(outline: &[(f64, f64)], side: u32) -> (ProfileDoc, StableName, Re
     use editor_core::{LoopProgram, ProfileProgram};
     let mut r = corpus::Recorder::new();
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon(outline.iter().copied()).unwrap()],
+        loops: vec![
+            LoopProgram::polygon(outline.iter().copied())
+                .unwrap()
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -914,6 +918,79 @@ fn opened_side(outline: &[(f64, f64)], side: u32) -> (ProfileDoc, StableName, Re
     let open = fixture::fname(prism, fixture::wall(&r.doc, prism, side));
     let shell = r.insert(Node::shell(prism, fixture::len(0.125), vec![open.clone()]));
     (r.doc, open, shell)
+}
+
+/// **An edit that cuts the opened face's part of the rim in two leaves its
+/// old name on neither**: the rim of an L's side is `Rim` of the side, and
+/// once a second wall rises across it the name has vanished: a reader is told
+/// so, with where it was, and is offered neither half.
+#[test]
+fn a_rim_that_an_edit_cuts_in_two_loses_its_name() {
+    use editor_core::resolve::{Resolution, ResolveError, RunCtx, resolve, resolve_with_prior};
+    // The wall at the floor's far end goes down to 1, and once edited up
+    // to 4.
+    let outline = |far: f64| {
+        [
+            (4.5, 1.5),
+            (1.5, 1.5),
+            (1.5, 4.0),
+            (0.0, 4.0),
+            (0.0, 0.0),
+            (6.0, 0.0),
+            (6.0, far),
+            (4.5, far),
+        ]
+    };
+    let (doc, open, shell) = opened_side(&outline(1.0), 0);
+    let (profile, drawn) = doc
+        .ids()
+        .into_iter()
+        .find_map(|id| match doc.node(id) {
+            Some(Node::Profile(p)) => Some((id, p.kept_in_place())),
+            _ => None,
+        })
+        .expect("the outline's node");
+    let edited = editor_core::apply(
+        &doc,
+        &editor_core::DocEdit::SetProgram {
+            node: profile,
+            loops: vec![
+                editor_core::LoopProgram::polygon(outline(4.0))
+                    .unwrap()
+                    .into(),
+            ],
+            ids: drawn,
+            fresh: Vec::new(),
+        },
+        Tol::witness(),
+    )
+    .expect("the far wall is raised")
+    .doc;
+    let (before, after) = (eval::<f64>(&doc), eval::<f64>(&edited));
+    let rim = fixture::fname(shell, RoleSeg::Rim(open.into()));
+    let at = fixture::out(&doc, shell);
+    let (prior, new) = (
+        RunCtx {
+            doc: &doc,
+            eval: &before,
+        },
+        RunCtx {
+            doc: &edited,
+            eval: &after,
+        },
+    );
+    assert!(matches!(
+        resolve(prior, at, &rim),
+        Ok(Resolution::Resolved(_))
+    ));
+    let Ok(Resolution::Failed(failed)) = resolve_with_prior(new, prior, at, &rim) else {
+        panic!("the name still finds a face");
+    };
+    let ResolveError::Vanished { last_good, .. } = failed.error else {
+        panic!("{:?}", failed.error);
+    };
+    assert!(last_good.is_some(), "where it was");
+    assert!(failed.offers.is_empty(), "neither half is offered");
 }
 
 /// **An opening beside a wall that rises from it**, in an L, a T and a

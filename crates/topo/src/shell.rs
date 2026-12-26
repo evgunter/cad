@@ -4858,8 +4858,14 @@ fn pair_rings<T: Real>(
 /// outer boundary or at a hole. One point of the hollow's, placed on the
 /// `designated` face of the operand `body`, says it, since the whole of
 /// that outline lies on one side. Where the point is not placed the answer
-/// is `given`, what the rim is inside beside walls that all move in, and
-/// the verb's closing checks read the body.
+/// is `given`, what the rim is inside beside walls that all move in.
+///
+/// **Where `given` is wrong the verb refuses, and hands no body out.** The
+/// glue then makes the outline that is round the other the ring of the face
+/// whose outer loop lies inside it. On a plane that is tier 3's check 9,
+/// `RingOutsideOuter`. On a cylinder or a cone the loops wind the
+/// wrong way for the face's stored side, which is check 6's. Either is in
+/// the findings of [`ShellError::NotValid`].
 fn rim_is_inside<T: Decide + crate::props::AtRestPolicy>(
     (body, designated): (&Body<T>, FaceKey),
     (out, hollow): (&Body<T>, LoopKey),
@@ -4875,11 +4881,41 @@ fn rim_is_inside<T: Decide + crate::props::AtRestPolicy>(
     let at = out.linked_vertex_point(start, EntityId::HalfEdge(first), "start");
     // cover-reader: two-sided — a place that is not read leaves the usual side,
     // and the verb's closing checks read the body either way.
-    match crate::cover::placement_in_face(body, designated, at, band) {
+    match crate::cover::placement_in_face(body, designated, at, band)
+        .filter(|_| !rim_sides_unread())
+    {
         Some(FaceContainment::In) => RimOutline::Opened,
         Some(FaceContainment::Out) => RimOutline::Hollow,
         _ => given,
     }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+thread_local! {
+    static RIM_SIDES_UNREAD: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// Whether a test has [`rim_is_inside`] place no point on this thread
+/// ([`with_rim_sides_unread`]); never, outside the test arms.
+fn rim_sides_unread() -> bool {
+    #[cfg(any(test, feature = "test-support"))]
+    {
+        RIM_SIDES_UNREAD.with(core::cell::Cell::get)
+    }
+    #[cfg(not(any(test, feature = "test-support")))]
+    {
+        false
+    }
+}
+
+/// Runs `f` with [`rim_is_inside`] placing no point on this thread, for the
+/// row that has it answer wrongly.
+#[cfg(any(test, feature = "test-support"))]
+pub fn with_rim_sides_unread<R>(f: impl FnOnce() -> R) -> R {
+    let before = RIM_SIDES_UNREAD.with(|c| c.replace(true));
+    let out = f();
+    RIM_SIDES_UNREAD.with(|c| c.set(before));
+    out
 }
 
 /// A loop of `face` that walks one edge in BOTH directions, with the

@@ -416,9 +416,9 @@ fn turned(outline: &[(f64, f64)], way: Revolution<f64>) -> AtRestBody<f64> {
     finished("the turned part", revolved_about_y(verts, way, tol), tol)
 }
 
-/// A pocket whose floor is round: the same as a flat one, on a cylinder.
-#[test]
-fn a_pocket_opens_at_its_round_floor() {
+/// A cube with a pocket whose floor is part of a cylinder of radius 20, and
+/// that floor.
+fn round_floored() -> (AtRestBody<f64>, FaceKey) {
     let round = [(0., -50.), (20., -50.), (20., 90.), (0., 90.)];
     let cutter = topo::intersect(
         &turned(&round, Revolution::Full),
@@ -428,6 +428,13 @@ fn a_pocket_opens_at_its_round_floor() {
     let whole = block((-20., 20.), (0., 40.), (-40., 0.));
     let body = less(&whole, &one(cutter.expect("the pocket's shape")));
     let floor = round_wall(&body, 20.);
+    (body, floor)
+}
+
+/// A pocket whose floor is round: the same as a flat one, on a cylinder.
+#[test]
+fn a_pocket_opens_at_its_round_floor() {
+    let (body, floor) = round_floored();
     // Under a chord of half-width `w`, down to the floor.
     let deep = |w: f64| w * (400. - w * w).sqrt() + 400. * (w / 20.).asin();
     for t in WALLS {
@@ -437,6 +444,38 @@ fn a_pocket_opens_at_its_round_floor() {
         let want = 64_000. - deep(8.) * 20. - hollow;
         let made = opens("the round floor", &body, &[floor], t, want);
         assert_eq!(made.naming.rims[0].around, RimOutline::Hollow);
+    }
+}
+
+/// Where no point of the hollow's outline is placed, the walls beside the
+/// opening are taken to move in. Beside walls that rise that is wrong, and
+/// the closing checks refuse the body: the ring nesting on a plane, and the
+/// face's side on a cylinder. Where it is right the opening builds.
+#[test]
+fn a_rim_taken_the_wrong_way_round_refuses() {
+    let whole = block((0., 60.), (0., 40.), (0., 30.));
+    let flat = less(&whole, &block((20., 40.), (10., 30.), (10., 40.)));
+    let floor = face(&flat, [30., 20., 10.], [0., 0., 1.]);
+    let (round, round_floor) = round_floored();
+    for t in WALLS {
+        for (what, body, at, finding) in [
+            ("a flat floor", &flat, floor, "RingOutsideOuter"),
+            ("a round floor", &round, round_floor, "CurvedSenseInverted"),
+        ] {
+            assert!(open(body, &[at], t).is_ok(), "{what} at {t} mm, as read");
+            let Err(refused) = topo::test_support::with_rim_sides_unread(|| open(body, &[at], t))
+            else {
+                panic!("{what} at {t} mm: it opens the wrong way round");
+            };
+            let topo::ShellError::NotValid { findings } = &refused else {
+                panic!("{what} at {t} mm: {refused}");
+            };
+            let found = format!("{findings:?}");
+            assert!(found.contains(finding), "{what} at {t} mm: {found}");
+        }
+        let top = face(&whole, [30., 20., 30.], [0., 0., 1.]);
+        let made = topo::test_support::with_rim_sides_unread(|| open(&whole, &[top], t));
+        assert!(made.is_ok(), "a box's top at {t} mm");
     }
 }
 

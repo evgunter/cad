@@ -887,6 +887,7 @@ pub mod test_support {
     pub mod lens {
         pub use crate::lens_fixture::{Pose, Posed, every_pose, sliver};
     }
+    pub use crate::shell::with_rim_sides_unread;
     pub use crate::star::with_ring_root;
     pub use crate::test_support_closed_wall::{
         barrel, barrel_section, barrel_solid, barrel_solid_split_on_the_seam,

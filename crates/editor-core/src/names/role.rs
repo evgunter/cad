@@ -2308,6 +2308,8 @@ impl RoleSeg {
             | Self::Inner(..)
             | Self::Rim(..)
             | Self::HoleRim { .. }
+            | Self::RimPiece(..)
+            | Self::RimCrossing { .. }
             | Self::Member { .. }
             | Self::HostFoot { .. }
             | Self::ConventionalVertex(..)
