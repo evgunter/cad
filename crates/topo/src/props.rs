@@ -7651,6 +7651,7 @@ fn torus_region_cover<T: AtRestPolicy>(
 /// runs along the rest, is not decided.
 fn rim_closes<T: geom::StoresFoot>(body: &Body<T>, members: &[FaceKey], band: Band) -> bool {
     use crate::census::{MeetingAsked, edge_span, meet_unlogged, runs_along_whole};
+    use crate::{entity::EntityId, live::proven};
     use geom_brep::curve_pair::Sense;
     let mut rim = Vec::new();
     for &member in members {
@@ -7662,14 +7663,12 @@ fn rim_closes<T: geom::StoresFoot>(body: &Body<T>, members: &[FaceKey], band: Ba
             if beside.is_some_and(|f| members.contains(&f)) {
                 continue;
             }
-            let read = body.get_half_edge(he).and_then(|h| {
-                let forward = body.get_edge(h.edge)?.he_plus == he;
-                Some((h.edge, forward, edge_span(body, h.edge, band)?))
-            });
-            let Some(read) = read else {
+            let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
+            let forward = proven(&body.edges, edge, EntityId::Edge).he_plus == he;
+            let Some(span) = edge_span(body, edge, band) else {
                 return false;
             };
-            rim.push(read);
+            rim.push((edge, forward, span));
         }
     }
     rim.iter().enumerate().all(|(i, (edge, forward, own))| {
