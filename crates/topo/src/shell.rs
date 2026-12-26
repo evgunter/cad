@@ -1710,12 +1710,13 @@ pub struct RimNaming {
     /// its floor. Where the two cross, neither is round the other, and
     /// this is what the shell gives.
     pub around: RimOutline,
-    /// The rim face (result), annular unless `pieces` lists it. With `around` `Opened` it is
-    /// **`sources[0]`** — a plane chart's faces merge onto the first one
-    /// designated, so a caller that wants a particular face to carry
-    /// the rim's identity names it first; a chart that wraps its period
-    /// keeps every face as a branch of the seamed band, and `sources[0]`
-    /// is the first of them. With `around` `Hollow` it is the
+    /// The rim face (result), annular unless `pieces` lists it. With
+    /// `around` `Opened` it is **`sources[0]`** — a plane chart's faces
+    /// merge onto the first one designated, so a caller that wants a
+    /// particular face to carry the rim's identity names it first; a chart
+    /// that wraps its period keeps every face as a branch of the seamed
+    /// band, and `sources[0]` is the first of them. With `around`
+    /// `Hollow` it is the
     /// cavity counterpart's twin (`inner_of(sources[0])`), the face
     /// that survives the glue there (module docs); `sources[0]` is
     /// then in `dead.faces`.

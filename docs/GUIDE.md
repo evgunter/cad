@@ -1561,6 +1561,11 @@ none named, the hollow is sealed.
 - **`open` is in order.** Where several named faces lie on one plane,
   they become one rim, named for the first. On a curved surface that
   wraps round its axis, each keeps a rim of its own name.
+- **A wall that stands up beside the opening keeps its thickness.** Open an
+  L at an inner side, and the space inside goes on under the other leg's
+  wall, whose end faces down into it. The rim is then more than one face.
+  `Rim` is what is left of the opened side, where that is one face, and each
+  other is a `RimPiece`, named for the edges round it.
 - **Name every face of a surface or none.** Naming one of two faces that
   share a surface refuses, rather than opening both.
 

@@ -7,33 +7,36 @@ opened: 2026-12-26
 priority: P0
 ---
 
-Opening a face refuses where one of its edges is re-entrant. The simplest body
+Opening a face refused where one of its edges is re-entrant. The simplest body
 is an L: the outline (0,0) (40,0) (40,15) (15,15) (15,40) (0,40), 20 mm high,
 opened at either of its two inner sides, at 1 or 2 mm. Its other six faces
 open. Of 1,902 openings of random prisms, 142 have a re-entrant edge, and none
-of them opens (2026-12-25).
-
-*Where.* `corner` in `crates/topo/src/shell/rim.rs` refuses with
-`Barred::WallRises`: "a wall beside it stands up from its edge". It is asked
-before anything is cut, and holds whatever the angle and the thickness. Of the
-142 it stops 116, and the others stop first at another corner. A shell that
-does not ask it (main at 62b8bc499ba) refuses all 142 later on: mostly a corner
-finds no place on an edge beside it, a loop of the rim lies outside the loop
-that bounds it, or a curved face comes out inside-out.
+of them opened (2026-12-25).
 
 *The shape is defined.* In the L with the side y = 15 opened at 2 mm, the wall
 at x = 15 rises from the opened side's edge. It keeps its thickness, x from 13
 to 15, and ends in the plane y = 15, facing down into the hollow. So the hollow
 reaches x = 13 there, 2 mm past the opened face's edge at x = 15.
 
-*What it takes.* The opened face's outline and the hollow's outline in its
-plane then cross, at the two points where the rising wall's edge x = 15 meets
-the hollow's floor and ceiling (z = 2 and z = 18). The rim surgery takes the
-second to be a ring inside the first. It would have to cut both outlines where
-they cross, and make one rim face of each piece between two cuts. A piece
-outside the opened face faces the other way, into the hollow. The end of a wall
-beside the rising one then stops on the edge that the rising wall starts from,
-part of the way along it, as `Corner::Stand` stops an end part of the way along
-a smooth neighbour's rim. That corner is the nearest thing to build it from.
+*What it took.* The rim lies between the opened face's outline and the
+hollow's, and the rim surgery took the second to be a ring inside the first.
+Beside a wall that rises, the hollow's runs outside, and the two cross. So
+`crates/topo/src/shell/outline.rs` cuts both outlines where they cross, and
+parts them there into one face a piece: a piece of the opened face keeps its
+sense, and the end of a rising wall faces the other way. Two outlines with no
+crossing make no cut. Which of the two is round the other is then read, and not
+assumed: a pocket's floor has only rising walls, so its hollow is round it, and
+so is a hole that an arm stands in.
 
-The recourse that the refusal names, to open the rising wall as well, works.
+*Measured on 2026-12-26.* Of the 142, 79 open, at tier 3 and meshed: all that
+main refused at the rim. The other 63 stop earlier, while the walls are moved
+in, with the refusals that 129 openings beside no re-entrant edge stop at too:
+57 where a corner finds no place on an edge beside it, 4 where a corner of three
+surfaces has no offset point, and 2 where two edges move one corner to
+different places. The 1,622 that opened are unchanged, volume for volume.
+
+*What still refuses.* Two openings that share an edge
+(`shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue`), an opened face
+with more than one hole, and outlines that meet at a corner or along an edge
+without crossing. A boss that stands on the opened face alone refuses as it
+should, since nothing would hold what is left of it.
