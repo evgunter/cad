@@ -1,0 +1,154 @@
+diff --git a/crates/geom-brep/src/curve_pair.rs b/crates/geom-brep/src/curve_pair.rs
+index 5154d56f1..1142658ee 100644
+--- a/crates/geom-brep/src/curve_pair.rs
++++ b/crates/geom-brep/src/curve_pair.rs
+@@ -1803,7 +1803,11 @@ impl<T: Decide> Found<T> {
+         let joined = all.iter().zip(&of).enumerate();
+         let joined = joined
+             .filter(|&(k, (_, &of))| k != of)
+-            .map(|(_, (m, &of))| (nth(of), *m))
++            .map(|(_, (m, &of))| (if pose::mu("M8") { 0 } else { nth(of) }, *m))
++            .filter(|(_, m)| {
++                let end = matches!(m.on_a, Hit::End(_)) || matches!(m.on_b, Hit::End(_));
++                !(pose::mu("M0") || (pose::mu("M9") && !end) || (pose::mu("M10") && end))
++            })
+             .collect();
+         let fault = match first_unanswered(&held, &points, band) {
+             Some(fault) => Some(fault),
+diff --git a/crates/geom-brep/src/curve_pair/plane.rs b/crates/geom-brep/src/curve_pair/plane.rs
+index 2cac7005e..ad48fe2cd 100644
+--- a/crates/geom-brep/src/curve_pair/plane.rs
++++ b/crates/geom-brep/src/curve_pair/plane.rs
+@@ -339,7 +339,7 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
+         let given = |m| self.given(m);
+         match super::closed(arm, (&a, &b), Coplanarity::Given, &self.vertices, band) {
+             Ok(m) => Ok(Meetings {
+-                joined: m.joined.iter().map(|&(k, m)| (k, given(m))).collect(),
++                joined: m.joined.iter().map(|&(k, m)| (k, if super::pose::mu("M14") { m } else { given(m) })).collect(),
+                 points: m.points.into_iter().map(given).collect(),
+                 ..m
+             }),
+diff --git a/crates/geom-brep/src/curve_pair/pose.rs b/crates/geom-brep/src/curve_pair/pose.rs
+index f49301384..48839922e 100644
+--- a/crates/geom-brep/src/curve_pair/pose.rs
++++ b/crates/geom-brep/src/curve_pair/pose.rs
+@@ -1700,7 +1700,7 @@ pub(super) fn end_candidates<T: geom::StoresFoot>(
+     let mut out = Vec::with_capacity(4);
+     let which = [SpanEnd::Start, SpanEnd::Stop];
+     let own = which.into_iter().zip(a.ends());
+-    for (_, (ta, point)) in own.filter(|(end, _)| vertices.iter().all(|v| v.0 != *end)) {
++    for (_, (ta, point)) in own.filter(|(end, _)| mu("M11") || vertices.iter().all(|v| v.0 != *end)) {
+         out.push(Candidate {
+             point,
+             ta,
+@@ -1710,7 +1710,7 @@ pub(super) fn end_candidates<T: geom::StoresFoot>(
+         });
+     }
+     let own = which.into_iter().zip(b.ends());
+-    for (_, (tb, point)) in own.filter(|(end, _)| vertices.iter().all(|v| v.1 != *end)) {
++    for (_, (tb, point)) in own.filter(|(end, _)| mu("M11") || vertices.iter().all(|v| v.1 != *end)) {
+         out.push(Candidate {
+             point,
+             ta: foot(a, point, band),
+@@ -2648,6 +2648,9 @@ pub fn run_left_open<T: Decide>(
+     refuted.into_reading().err()
+ }
+ 
++/// A review mutant's switch.
++pub(super) fn mu(n: &str) -> bool { std::env::var("MUT").is_ok_and(|v| v == n) }
++
+ /// Two lines (module docs). Two that cross are owed no crossing beside a
+ /// meeting that the ends found ("The spans' ends, and deflation").
+ fn line_line<T: Decide>(
+@@ -2680,7 +2683,7 @@ fn line_line<T: Decide>(
+     // two parameter terms, so its rounding is the carriers' separation and
+     // the spans' own, never the coordinates'.
+     let crossing = || {
+-        if !known.is_empty() {
++        if !known.is_empty() && !mu("M7") {
+             return Pose::Generic(Vec::new());
+         }
+         let ((ta0, _), (tb0, _)) = (a.params(), b.params());
+@@ -2968,7 +2971,7 @@ fn line_beside_conic<T: geom::StoresFoot>(
+     }
+     let (harmonic, crossed) = match owed(&range, known, |c| c.tb, touches) {
+         Owed::Across => return Ok(Pose::Generic(Vec::new())),
+-        Owed::Touch(_) if planes == Coplanarity::Read || range.rootless(k.speed_hi()) => {
++        Owed::Touch(_) if mu("M13") || planes == Coplanarity::Read || range.rootless(k.speed_hi()) => {
+             return Ok(Pose::Generic(Vec::new()));
+         }
+         Owed::Touch(at) => (Harmonic::Cross(vec![at]), Root::Unread),
+@@ -3903,10 +3906,10 @@ fn coplanar_circles<T: Decide>(
+     // How far a root stands from the flatter circle's tangent at another place,
+     // from the chord between them on the first (module docs, "A root at a found
+     // meeting").
+-    let flatter = ra.max(rb);
++    let flatter = if mu("M17") { ra.min(rb) } else { ra.max(rb) };
+     let one_with = |at: T, root: T| {
+         let rise = ra.powi(2) * (T::one() - (root - at).cos()) / flatter;
+-        in_zero(rise, band)
++        mu("M2") || in_zero(rise, band)
+     };
+     let [ahead, behind] = range.roots();
+     let touches = |extreme: T, at: T| {
+@@ -3917,7 +3920,7 @@ fn coplanar_circles<T: Decide>(
+     let at = |root: T| known.iter().find(|c| one_with(c.ta, root));
+     let left = || -> Vec<T> {
+         let roots = [ahead, behind].into_iter();
+-        roots.filter(|&root| at(root).is_none()).collect()
++        roots.filter(|&root| mu("M3") || at(root).is_none()).collect()
+     };
+     let (harmonic, crossed) = match owed(&range, known, |c| c.ta, touches) {
+         Owed::Touch(_) if planes == Coplanarity::Read || range.rootless(ra + rb) => {
+@@ -3930,6 +3933,7 @@ fn coplanar_circles<T: Decide>(
+             let roots = other.map_or_else(left, |j| vec![range.mirror(j.ta)]);
+             (Harmonic::Cross(roots), Root::Unread)
+         }
++        Owed::Across if mu("M4") => return Ok(Pose::Generic(Vec::new())),
+         Owed::Across => (Harmonic::Cross(left()), Root::Unread),
+     };
+     Ok(match harmonic {
+@@ -4008,6 +4012,7 @@ fn subdivided<T: Decide>(
+     }
+     let cut = |t: &crate::half_angle::Touch<T>| match planes {
+         Coplanarity::Read => None,
++        Coplanarity::Given if mu("M5") => None,
+         Coplanarity::Given => cut_deep(conics, t, residual, place, band),
+     };
+     Ok(match (roots, &found.touches[..]) {
+@@ -4043,6 +4048,7 @@ fn rise<T: Decide>(
+         let up = ka.axis().cross(run).normalize();
+         (to.point - from.point).dot(up).abs()
+     };
++    if mu("M15") { return off(ka.derivative_at(from.ta)); }
+     off(ka.derivative_at(from.ta)).min(off(kb.derivative_at(from.tb)))
+ }
+ 
+@@ -4066,7 +4072,7 @@ fn cut_deep<T: Decide>(
+     let cut = [t.clear.0, t.clear.1].map(|clear| {
+         let share = deep / (residual(clear).abs() + deep);
+         let apart = rise(conics, &nearest, &place(clear, Root::Unread)) * share;
+-        let at = t.at + (clear - t.at) * share.sqrt();
++        let at = t.at + (clear - t.at) * if mu("M16") { share } else { share.sqrt() };
+         (in_zero(apart, band), at)
+     });
+     (!cut.iter().all(|&(at_the_touch, _)| at_the_touch))
+@@ -4084,7 +4090,7 @@ fn beside_the_found<T: Decide>(
+     known: &[Candidate<T>],
+     band: Band,
+ ) -> Vec<Candidate<T>> {
+-    for found in known {
++    for found in known.iter().filter(|_| !mu("M6")) {
+         let far = |c: &Candidate<T>| (c.point - found.point).norm();
+         let nearer = |k: usize, l: usize| {
+             first_road(Sign::Negative, || {
+@@ -4461,7 +4467,8 @@ impl<T: Decide> Range<T> {
+     /// the charge is past it.
+     fn rootless(&self, size: T) -> bool {
+         // bare-rounding: pose — whether two curves touch is read at rounding's zero, owed a decision at the band.
+-        let charge = geom_core::rounding_charge(size);
++        if mu("M1") { return false; }
++        let charge = geom_core::rounding_charge(size) * T::from_f64(if mu("M12") { 100.0 } else { 1.0 });
+         let below = |x: T| {
+             first_road(Sign::Negative, || {
+                 geom_core::k_stats::param_order(EdgePairPose::RootSide, x, charge)
