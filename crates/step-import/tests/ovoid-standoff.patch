@@ -1,0 +1,14 @@
+diff --git a/crates/geom-brep/src/carrier_image.rs b/crates/geom-brep/src/carrier_image.rs
+index 85919acd564..3b545c5b574 100644
+--- a/crates/geom-brep/src/carrier_image.rs
++++ b/crates/geom-brep/src/carrier_image.rs
+@@ -1637,6 +1637,9 @@ where
+     if !(reached.is_finite() && reached > proved) {
+         return reached;
+     }
++    if std::env::var_os("OVOID_NO_STANDOFF").is_some() {
++        return proved;
++    }
+     // The foot reached is folded in below whether or not the search at
+     // its own distance holds it.
+     match wall.invert_within(p, reached, wall_foot(band, WallFoot::Image)) {
