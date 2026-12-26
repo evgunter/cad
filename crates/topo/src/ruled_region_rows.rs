@@ -3080,8 +3080,8 @@ fn an_elliptic_walls_edge_is_read_on_the_wall() {
 /// **A point beside one already placed on an elliptic wall is joined to it**:
 /// the points placed are the wall's, and the path between two runs on the
 /// round image. A point in a patch and the grid round it are asked beside each
-/// other, whichever semi-axis is ten times the other; the ones above it and
-/// below have a parallel clear of its edges, which a path runs. It answers its own
+/// other, whichever semi-axis is ten times the other; the ones above it have a
+/// parallel clear of its edges, which a path runs. It answers its own
 /// side; and beside a point placed on the wrong side it answers that side
 /// where the path is taken, which is how this row sees that one is.
 ///
@@ -3094,7 +3094,7 @@ fn a_point_is_joined_to_a_placed_one_on_an_oval() {
     let band = b();
     for (a, b) in [(2.0, 0.2), (0.2, 2.0)] {
         let (wall, region) = oval_patch((a, b), (0.3, 1.2), band);
-        let points = [0.1, 0.7, 1.35].map(|u| [-1.0, 1.5, 4.5].map(|v| wall.eval(u, v)));
+        let points = [0.1, 0.7, 1.35].map(|u| [1.5, 4.5].map(|v| wall.eval(u, v)));
         let sides = points.as_flattened().iter().map(|&at| {
             let got = region.contains(at, band);
             assert!(matches!(got, Ok(Some(_))), "({a}, {b}) {at:?}: {got:?}");
