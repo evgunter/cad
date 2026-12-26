@@ -6,7 +6,7 @@ and `review_timing.rs`. Nothing of the other reviewer's was read or glimpsed.
 
 ## Verdict: NOT-MERGEABLE-AS-IS
 
-No wrong body came back in about 190 operations, and `screw_stand` gave no false answer in
+No wrong body came back in over 300 operations, and `screw_stand` gave no false answer in
 150,000 readings. Two things stop the merge:
 
 - the unit's own headline case, a bar less a die, refuses at ordinary round heights (MAJOR 1);
@@ -133,7 +133,7 @@ binary whose only changes to the test file are visibility.
 | 2 | The section is the one row, and the certificate proves it | held | The climb bound proves one crossing a column. A row shifted by 2e-4 of the chart (m4) is refused by the certificate, 5 tests red. Limbs switched off (m5, m6) are caught by `geom-brep`'s unit test. The row was compared with the fit's own evaluation only |
 | 3 | The chord's statement and what keeps it | held, thinly tested | The run-back is right (`at0` kept, `rate` negated, since the carrier's parameter is negated), so the rewritten topo test is right; m13 goes red in 4 tests. Findings 4 |
 | 4 | A wall is never given up or invented | broken in part | Second cut: MAJOR 1. Mirror (3 planes), translation, STEP (4 B-spline surfaces), mesh and mass are right. Census: findings 5, 6 |
-| 5 | No wrong body | held | About 190 operations, each right or typed. Mass enclosures hold the analytic volume; a mesh at 2 µm chord agrees to 7e-6 (tap) and 2e-5 (bar less die) |
+| 5 | No wrong body | held | Over 300 operations, each right or typed. Mass enclosures hold the analytic volume; a mesh at 2 µm chord agrees to 7e-6 (tap) and 2e-5 (bar less die) |
 | 6 | Refusals are typed, true, and the way through works | held, but finding 7 | Slanted, parallel, crest and root bores, two screws all refuse typed with no general route |
 | 7 | An edge is dismissed only when out of reach | held by argument | Sound where `Clear` is. Not falsifiable by a test today (finding 3) |
 | 8 | Nothing changed for other walls | held, by inspection | Every touched shared path returns early or reads `None` for a wall that is no screw's. Not run |
@@ -160,7 +160,7 @@ Seven tests of `screw_walls_cut_square` (all but the 20-turn four), debug.
 | m11 | the rows near a point emptied | caught, by the direct test only |
 | m12 | no snap to the row's end | **survives** |
 | m13 | the run-back keeps its rate | caught, 4 tests |
-| m14 | a point near a wall reads off it | 1 red, 1 ok, the rest did not end |
+| m14 | a point near a wall reads off it | 1 red, 1 ok, the rest unfinished when I stopped it at 10 min |
 
 ### Times
 
@@ -178,8 +178,8 @@ Release (the workspace's, with debug assertions), test features, 4 cores, alone,
 | 40 | die | 1.39 | 0.46 | 0.003 | 2.11 (refuses) | 0.69 |
 
 The PR's 1.14 and 0.36 s (tap) and 1.36 and 0.61 s (die) at 20 turns stand: on this box, in
-release, the same bodies take 0.79 and 0.25 s, and 0.96 and 0.43 s (validation as the finish). The tap's cut grows 2.5 times from 10 to 20 turns and 1.6
-times from 20 to 40. Volumes at 40 turns are right to 6e-10 (tap) and 1.7e-9 (die).
+release, the same bodies take 0.79 and 0.25 s, and 0.96 and 0.43 s (validation as the finish).
+The tap's cut grows 2.5 times from 10 to 20 turns and 1.6 times from 20 to 40. Volumes at 40 turns are right to 6e-10 (tap) and 1.7e-9 (die).
 
 ## Deviations from the design or the row
 
@@ -251,7 +251,7 @@ Ran:
 - `probe_awkward_heights`: 90 taps. 59 right, 23 refused typed (22 in the end's band, 1 a
   vertex in band), 8 thin plates not built or not measured.
 - `probe_results_taken_on`, `probe_moved_then_cut`, `probe_second_cut_prevalence` (25),
-  `probe_second_cut_grid` (30), `probe_cut_at_a_knot` (45), `probe_bar_less_die_round` (18),
+  `probe_second_cut_grid` (70 over two runs), `probe_cut_at_a_knot` (45), `probe_bar_less_die_round` (18),
   `probe_refusals` (29), `probe_how_little` (22), `probe_fine_mesh` (6 bodies, 3 M triangles each).
 - 14 mutants against 7 tests; `geom-brep`'s `square_row` unit tests under 3 of them.
 - The unit's 7 fast tests at ε 1e-9 (green), 1e-6 (red) and 1.37e-12 (6 green, 1 killed for memory).
