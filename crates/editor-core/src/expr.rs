@@ -398,6 +398,23 @@ mod sealed {
     pub trait Sealed {}
 }
 
+/// What names a step in one form of a read ([`Slot::Step`]): a minted
+/// id, or a [`crate::StepRef`]. Each converts to the other and back.
+pub trait StepOf:
+    Copy
+    + core::fmt::Debug
+    + Eq
+    + core::hash::Hash
+    + From<crate::StepId>
+    + Into<crate::StepId>
+    + serde::Serialize
+    + for<'de> serde::Deserialize<'de>
+{
+}
+
+impl StepOf for crate::StepId {}
+impl StepOf for crate::StepRef {}
+
 /// **The leaves one form of [`ExprTree`] adds** to the shared ones —
 /// sealed: the forms are [`Expr`] and [`crate::Formula`], and no other.
 pub trait LeafSet: Clone + core::fmt::Debug + PartialEq + sealed::Sealed {
@@ -409,6 +426,9 @@ pub trait LeafSet: Clone + core::fmt::Debug + PartialEq + sealed::Sealed {
         + PartialEq
         + serde::Serialize
         + for<'de> serde::Deserialize<'de>;
+    /// The step a read of a drawn piece names in this form
+    /// ([`Slot::Step`]).
+    type Step: StepOf;
     /// [`Slot::read_numbers`] of this form.
     fn read_numbers(read: &Self::Read) -> Vec<(crate::pose2::Pose2Number, &ExprTree<Self>)>;
     /// [`Slot::read_numbers_mut`] of this form.
@@ -465,6 +485,10 @@ pub trait Slot:
         + PartialEq
         + serde::Serialize
         + for<'de> serde::Deserialize<'de>;
+    /// The step a read of a drawn piece names ([`crate::PieceRead`]): a
+    /// minted id as stored, and as an edit writes it also a place in the
+    /// program the edit writes.
+    type Step: StepOf;
     /// **The numbers a 2-D definition written in `read` holds in place**
     /// ([`crate::Operand::Pose2`]). None for any other read, and none for
     /// a stored one, whose definition the document holds.
@@ -488,6 +512,7 @@ where
     Self: serde::Serialize + for<'de> serde::Deserialize<'de>,
 {
     type Read = L::Read;
+    type Step = L::Step;
     fn read_numbers(read: &Self::Read) -> Vec<(crate::pose2::Pose2Number, &Self)> {
         L::read_numbers(read)
     }
@@ -511,6 +536,7 @@ impl sealed::Sealed for VarId {}
 
 impl Slot for VarId {
     type Read = VarId;
+    type Step = crate::StepId;
     fn read_numbers(_read: &VarId) -> Vec<(crate::pose2::Pose2Number, &Self)> {
         Vec::new()
     }
@@ -538,6 +564,7 @@ impl sealed::Sealed for StoredLeaf {}
 impl LeafSet for StoredLeaf {
     const FORM: &'static str = "Expr";
     type Read = VarId;
+    type Step = crate::StepId;
     fn read_numbers(_read: &VarId) -> Vec<(crate::pose2::Pose2Number, &Expr)> {
         Vec::new()
     }
@@ -647,6 +674,7 @@ impl sealed::Sealed for AuthoredLeaf {}
 impl LeafSet for AuthoredLeaf {
     const FORM: &'static str = "Formula";
     type Read = crate::Operand;
+    type Step = crate::StepRef;
     fn read_numbers(read: &crate::Operand) -> Vec<(crate::pose2::Pose2Number, &crate::Formula)> {
         match read {
             crate::Operand::Pose2(def) => def.scalars(),
@@ -1957,10 +1985,10 @@ pub struct VarEnv<T> {
     /// of a turn ([`Expr::constant_turns`]), by variable: what a
     /// rotation reads its sine and cosine from ([`eval_angle`]).
     pub(crate) turns: SharedMap<VarId, Ratio>,
-    /// The written points, by variable: the two variables each one's
-    /// coordinates are, bound as any other is, so a coordinate that reads
-    /// a block's index is read at each member's value.
-    pub(crate) points: SharedMap<VarId, [VarId; 2]>,
+    /// The points of profiles, by variable: each one's definition, whose
+    /// numbers are bound as any other variable is, so one that reads a
+    /// block's index is read at each member's value.
+    pub(crate) points: SharedMap<VarId, crate::Pose2Def>,
 }
 
 impl<T> VarEnv<T> {

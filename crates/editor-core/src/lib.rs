@@ -236,7 +236,8 @@ pub use persist::{
 };
 pub use placement::{AxisRefusal, Frame, FrameFault};
 pub use pose2::{
-    DrawnPiece, LineMove, PointElsewhere, Pose2Def, Pose2Fault, Pose2Number, SketchAxis,
+    DrawnPiece, DrawnRead, LineMove, PieceRead, PointElsewhere, PointFault, PointRefusal, Pose2Def,
+    Pose2Fault, Pose2Number, SketchAxis, StepRef, VertexRead,
 };
 #[cfg(debug_assertions)]
 pub use product::gathers_on_this_thread;
@@ -247,7 +248,7 @@ pub use product::{
 pub use program::{
     DrawnOn, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc, ProfileProgram, ProgramArcData,
     ProgramRefusal, ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation,
-    RecordedProgramError, ResolvedProgram, StepIdFault, StepSegmentsError, StraySeat,
+    RecordedProgramError, Replaying, ResolvedProgram, StepIdFault, StepSegmentsError, StraySeat,
     TraceCrossing, TracePassage, TraceSense, WrittenAt, WrittenAtFault, WrittenLoopFault,
     resolve_loops, resolve_written_loops,
 };

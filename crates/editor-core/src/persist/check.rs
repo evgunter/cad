@@ -242,8 +242,8 @@ pub(crate) enum Walk {
     Program,
     /// [`first_pose2_fault`] over the lines of profiles and the revolves
     /// that turn about them ([`crate::Pose2Fault`]), and over the points
-    /// that steps read ([`crate::PointElsewhere`]): the predicates the
-    /// edit door asks. After [`Walk::Program`],
+    /// that steps read ([`crate::PointElsewhere`], [`crate::PointFault`]):
+    /// the predicates the edit door asks. After [`Walk::Program`],
     /// whose lattice says which pieces a program draws.
     Pose2,
     /// [`validate_snapshot`] over the document's structural invariants
@@ -706,9 +706,10 @@ fn first_pose_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
 
 /// The first line of a profile, in id order, no door could have written,
 /// or point, then the first revolve whose line is not in its profile's
-/// coordinates, then the first point read in two sets of coordinates
-/// ([`Walk::Pose2`]). A line along a piece whose step was dropped since
-/// loads, and refuses at evaluation.
+/// coordinates, then the first point read in two sets of coordinates, then
+/// the first read off a piece out of program order ([`Walk::Pose2`]). A
+/// line or a point off a piece whose step was dropped since loads, and
+/// refuses at evaluation.
 fn first_pose2_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
     let shape = snapshot.vars.iter().find_map(|(&id, var)| {
         Some(SnapshotError::Pose2Shape {
@@ -737,7 +738,15 @@ fn first_pose2_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
             of: Box::new(snapshot.spoken(of)),
         })
     };
-    shape.or_else(axis).or_else(point)
+    let read = || {
+        let (node, refusal) = snapshot.first_read_fault()?;
+        let node = snapshot.spoken(node);
+        Some(SnapshotError::PointRead {
+            node,
+            refusal: Box::new(refusal),
+        })
+    };
+    shape.or_else(axis).or_else(point).or_else(read)
 }
 
 /// The first selection, in id order, no door could have written
@@ -1551,6 +1560,14 @@ pub enum SnapshotError {
         /// The other reader.
         of: Box<SpokenNode>,
     },
+    /// A step's point read off a piece it may not read — the edit doors'
+    /// [`crate::EditError::PointRead`].
+    PointRead {
+        /// The profile or path reading it.
+        node: SpokenNode,
+        /// Where, and why.
+        refusal: Box<crate::PointRefusal>,
+    },
     /// A selection whose body read no door could have written.
     SelectionBody {
         /// The selection.
@@ -2064,6 +2081,19 @@ impl crate::Say for SnapshotError {
                     crate::sentence::Recourse(super::REGENERATE_RECOURSE)
                 )
             ),
+            Self::PointRead { node, refusal } => {
+                let crate::PointRefusal { slot, fault } = &**refusal;
+                say!(
+                    f,
+                    by.mention(node),
+                    format_args!(" cannot read its {}: ", slot.label()),
+                    Said(fault, by),
+                    format_args!(
+                        ". {}",
+                        crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                    )
+                )
+            }
             Self::SelectionBody { var, fault } => match fault {
                 SelectionBodyFault::Unminted { body } => say!(
                     f,
@@ -2885,6 +2915,7 @@ mod tests {
             Pose2Shape,
             AxisLine,
             PointElsewhere,
+            PointRead,
             ReadCycle,
             WitnessSite,
             WitnessOnMissingNode,
@@ -2939,7 +2970,8 @@ mod tests {
             SnapshotError::PoseShape { .. } => Walk::Pose,
             SnapshotError::Pose2Shape { .. }
             | SnapshotError::AxisLine { .. }
-            | SnapshotError::PointElsewhere { .. } => Walk::Pose2,
+            | SnapshotError::PointElsewhere { .. }
+            | SnapshotError::PointRead { .. } => Walk::Pose2,
             // An operand's kind is the operand walk's; the expression
             // walks raise the rest, and the slot walk runs first.
             SnapshotError::SlotVarKind {
@@ -3111,6 +3143,19 @@ mod tests {
                 }),
                 var: Box::new(crate::SpokenVar::new(crate::VarId::new(0, 7), None)),
                 of: Box::new(at(9)),
+            },
+            SnapshotError::PointRead {
+                node: node(),
+                refusal: Box::new(crate::PointRefusal {
+                    slot: crate::OperandSlot::Point {
+                        loop_: 0,
+                        step: 1,
+                        arg: crate::PointArg::Target,
+                    },
+                    fault: crate::PointFault::NotBefore {
+                        step: crate::StepId::new(0, 8),
+                    },
+                }),
             },
             SnapshotError::ReadCycle { at: at(9) },
             SnapshotError::WitnessSite { node: node() },

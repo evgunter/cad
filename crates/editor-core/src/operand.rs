@@ -450,6 +450,9 @@ impl OperandSlot {
                 let arg = crate::StepArg::Coordinate { point: arg, along };
                 Some(crate::SlotId::Profile { loop_, step, arg })
             }
+            (Self::AxisLine | Self::Point { .. }, Pose2Number::Key(k)) => {
+                Some(crate::SlotId::Index { seat: self, k })
+            }
             _ => None,
         }
     }

@@ -549,9 +549,133 @@ fn a_revolves_line_crosses_onto_the_steps_its_profile_took() {
             let there = revolve_of(part);
             let its_profile = part.upstream(there)[0];
             let (_, held) = part.axis_line(part.node(there).unwrap()).unwrap();
-            assert_eq!(held.piece(), Some(&side(part, its_profile)));
-            assert_ne!(held.piece(), Some(&side(&doc, profile)), "ids of its own");
+            let read = |piece: DrawnPiece| editor_core::PieceRead::new(piece.step, piece.role);
+            assert_eq!(held.piece(), Some(&read(side(part, its_profile))));
+            assert_ne!(
+                held.piece(),
+                Some(&read(side(&doc, profile))),
+                "ids of its own"
+            );
         }
         round_trips(&doc, &out, "line-part");
+    }
+}
+
+/// **A profile that reads its own piece crosses with the read on the step
+/// at the same place**, where an edit left its steps' ids out of program
+/// order too: the carry deals the ids the part mints in the order of the
+/// ones they replace, and the read follows the step and not the id. A named one that two steps
+/// read is one variable on each side.
+#[test]
+fn a_point_read_off_a_piece_crosses_onto_the_step_its_profile_took() {
+    use editor_core::{
+        LoopProgram, OperandSlot, PieceRead, PieceRole, PointArg, Pose2Def, ProgramStep,
+        ProgramTarget, SlotId,
+    };
+    let to = |at: [f64; 2]| ProgramStep::LineTo(ProgramTarget::Point(fixture::len2(at).into()));
+    let outline = |corners: &[[f64; 2]]| {
+        let mut steps = vec![ProgramStep::Start(fixture::len2([0.0, 0.0]).into())];
+        steps.extend(corners.iter().copied().map(to));
+        steps.push(ProgramStep::LineTo(ProgramTarget::Start));
+        LoopProgram::Chain(steps)
+    };
+    let hole = |centre: editor_core::Operand| LoopProgram::Circle {
+        centre,
+        radius: len(0.1),
+    };
+    let program = |loops| editor_core::ProfileProgram {
+        loops,
+        ids: Vec::new(),
+        on: None,
+    };
+    let held = |doc: &ProfileDoc, p| match doc.node(p) {
+        Some(Node::Profile(program)) => program.ids.clone(),
+        other => panic!("a profile: {other:?}"),
+    };
+    let seat = SlotId::Operand(OperandSlot::Point {
+        loop_: 1,
+        step: 0,
+        arg: PointArg::Center,
+    });
+    for named in [false, true] {
+        let doc = ProfileDoc::empty(DocumentId::derive("point-crosses"), Tol::witness());
+        let last = Pose2Def::vertex(PieceRead::new(
+            editor_core::StepRef::Written { loop_: 0, step: 2 },
+            PieceRole::Leg,
+        ));
+        let loops = vec![outline(&[[4.0, 0.0], [4.0, 4.0]]), hole(last.into())];
+        let (doc, profile) = insert(doc, Node::Profile(program(loops)));
+        let point = doc.slot(profile, seat).expect("a point");
+        let doc = if named {
+            let edit = DocEdit::RenameVar {
+                var: point.into(),
+                name: Some(editor_core::VarName::new("corner").unwrap()),
+            };
+            step(doc, edit).0
+        } else {
+            doc
+        };
+        // A corner put in before the read leg, whose id is the latest; and
+        // a named point's second reader.
+        let ids = held(&doc, profile);
+        let mut kept: Vec<Vec<_>> = (ids.iter())
+            .map(|lp| lp.iter().copied().map(Some).collect())
+            .collect();
+        kept[0].insert(2, None);
+        let mut loops = vec![
+            outline(&[[4.0, 0.0], [5.0, 2.0], [4.0, 4.0]]),
+            hole(editor_core::Operand::Var(point)),
+        ];
+        if named {
+            loops.push(LoopProgram::Circle {
+                centre: editor_core::Operand::Var(point),
+                radius: len(0.05),
+            });
+            kept.push(vec![None]);
+        }
+        let edit = DocEdit::SetProgram {
+            node: profile,
+            loops,
+            ids: kept,
+            fresh: Vec::new(),
+        };
+        let (doc, _) = step(doc, edit);
+        let extrude = Node::Extrude {
+            profile: profile.into(),
+            distance: len(1.0),
+            slide: editor_core::straight(),
+        };
+        let (doc, body) = insert(doc, extrude);
+        let (doc, placed) = step(
+            doc,
+            DocEdit::place(
+                BodyRead::plain(Operand::output(body, 0)),
+                Operand::Var(VarId::WORLD),
+                editor_core::stand().bundle(),
+            ),
+        );
+        let cut = [profile, body, placed.expect("the placement mints")];
+        let out = split(&doc, &cut, "point-part");
+        let part = &out.part;
+        let there = part
+            .ids()
+            .into_iter()
+            .find(|&id| matches!(part.node(id), Some(Node::Profile(_))))
+            .expect("the profile crossed");
+        let read = part.slot(there, seat).expect("a point");
+        let def = part
+            .var(read)
+            .and_then(|var| var.def().pose2())
+            .expect("a point");
+        let step = held(part, there)[0][3];
+        assert_eq!(def, &Pose2Def::vertex(PieceRead::new(step, PieceRole::Leg)));
+        assert_eq!(part.var_name(read).is_some(), named);
+        let second = SlotId::Operand(OperandSlot::Point {
+            loop_: 2,
+            step: 0,
+            arg: PointArg::Center,
+        });
+        assert_eq!(part.slot(there, second), named.then_some(read));
+        round_trips(&doc, &out, "point-part");
     }
 }

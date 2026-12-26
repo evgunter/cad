@@ -40,7 +40,7 @@ use serde::{Deserialize, Serialize};
 use crate::eval::{CanonicalSegment, LoopAnchor};
 use crate::expr::{Dimension, DimensionError, EvalError, UnitSym, VarEnv, eval_var};
 use crate::formula::Formula;
-use crate::node::{PointArg, SlotId, StepArg, StepId, find_row};
+use crate::node::{Node, PointArg, SlotId, StepArg, StepId, find_row};
 use crate::say;
 use crate::var::VarId;
 use geom_core::Tol;
@@ -1257,8 +1257,6 @@ pub trait ProfilePayload: serde::Serialize + SlotPayload<VarId> {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ProfilePartition {
     pieces: std::collections::BTreeSet<crate::ProfileEdgeRef>,
-    /// The straight ones among `pieces`: every other is an arc.
-    straight: std::collections::BTreeSet<crate::ProfileEdgeRef>,
     walls: std::collections::BTreeSet<crate::PieceRun>,
     corners: std::collections::BTreeSet<crate::ProfileVertexRef>,
     /// The steps of each block ([`LoopProgram::Each`]), with the index
@@ -1273,8 +1271,6 @@ struct Drawn {
     /// Whether it continues the one before it by construction (the last,
     /// for the first).
     continues: bool,
-    /// Whether it is straight.
-    straight: bool,
 }
 
 impl ProfilePartition {
@@ -1296,20 +1292,6 @@ impl ProfilePartition {
             self.corners.insert(drawn[first].piece.start());
         }
         self.pieces.extend(drawn.iter().map(|d| d.piece.clone()));
-        let straight = drawn.iter().filter(|d| d.straight);
-        self.straight.extend(straight.map(|d| d.piece.clone()));
-    }
-
-    /// **Whether `piece`, one this partition holds, is straight**: `None`
-    /// for a piece it does not hold ([`Self::denotes`]).
-    pub(crate) fn straight(&self, piece: &crate::pose2::DrawnPiece) -> Option<bool> {
-        let written = self.written(&crate::names::Referent::Piece(piece.clone().into()))?;
-        let crate::names::Referent::Piece(bare) = written else {
-            unreachable!("a piece is written as a piece")
-        };
-        self.pieces
-            .contains(&bare)
-            .then(|| self.straight.contains(&bare))
     }
 
     /// Whether this partition holds what `referent` denotes. A piece
@@ -1462,6 +1444,8 @@ pub enum ProgramRefusal {
     /// A step lowering against the pen refused: outside an evaluation,
     /// [`crate::trace::TraceStepFault::Unevaluated`].
     Trace(crate::trace::TraceRefusal),
+    /// A step's point is none it may read off a drawn piece.
+    Read(crate::PointRefusal),
     /// A block ([`LoopProgram::Each`]) resolved with no document, which
     /// alone lists its members: the program's pieces at values are an
     /// evaluation's to read.
@@ -1599,6 +1583,7 @@ impl crate::Say for ProgramRefusal {
                 crate::spoken::Said(fault, by)
             ),
             Self::Trace(refusal) => write!(f, "{refusal}"),
+            Self::Read(refusal) => refusal.say(f, by),
             Self::Unlisted { loop_, index } => say!(
                 f,
                 format_args!("loop {loop_} repeats over "),
@@ -2615,15 +2600,18 @@ impl<S: crate::expr::Slot> LoopProgram<S> {
 /// Made only by [`res_chain_step`] and [`LoopProgram::resolve`]'s
 /// carrier arms, which build `args` from the same binding they then
 /// resolve.
-struct Leaf<'r, T> {
+struct Leaf<'r, T: geom_core::Real> {
     args: StoredArgs<'r>,
     env: &'r VarEnv<T>,
-    loop_: u32,
+    /// Where the loop being resolved stands.
+    at: Drawing<'r, T>,
+    /// The loop's steps before the one being resolved.
+    prefix: &'r [Step<T>],
 }
 
-impl<T: Decide> Leaf<'_, T> {
+impl<T: profile::ArcCarrierScalar> Leaf<'_, T> {
     /// The number `e`.
-    fn number(&self, e: &VarId) -> Result<T, (SlotId, EvalError)> {
+    fn number(&self, e: &VarId) -> Result<T, Stop> {
         let Some((step, arg)) = self.args.iter().find_map(|&(step, row)| match row {
             ArgRow::Number(arg, there) if std::ptr::eq(there, e) => Some((step, arg)),
             _ => None,
@@ -2634,43 +2622,319 @@ impl<T: Decide> Leaf<'_, T> {
     }
 
     /// The variable `var` read as the number `arg` of `step`.
-    fn at(&self, step: u32, arg: StepArg, var: VarId) -> Result<T, (SlotId, EvalError)> {
-        let loop_ = self.loop_;
+    fn at(&self, step: u32, arg: StepArg, var: VarId) -> Result<T, Stop> {
+        let loop_ = self.at.loop_;
         eval_var::<T>(var, arg.dimension(), self.env)
-            .map_err(|source| (SlotId::Profile { loop_, step, arg }, source))
+            .map_err(|source| (SlotId::Profile { loop_, step, arg }, source).into())
     }
 
     /// The point `p`.
-    fn point(&self, p: &VarId) -> Result<Point2<T>, (SlotId, EvalError)> {
+    fn point(&self, p: &VarId) -> Result<Point2<T>, Stop> {
         let Some((step, arg)) = self.args.iter().find_map(|&(step, row)| match row {
             ArgRow::Point(arg, there) if std::ptr::eq(there, p) => Some((step, arg)),
             _ => None,
         }) else {
             unreachable!("the role table pairs no role with a point the resolver reads")
         };
-        res_point(*p, self.env, self.loop_, step, arg)
+        res_point(*p, self.env, self.at, self.prefix, (step, arg))
     }
 }
 
-/// **The point `var` that step `step` of loop `loop_` reads as `arg`**:
-/// each coordinate its definition writes ([`VarEnv::points`]), a refusal
-/// at the coordinate's address.
+/// **What a replay runs under**: the run's tolerance, and on a guided
+/// pass each kernel loop's record. A resolution that replays a prefix, to
+/// read a piece it drew or the pen it leaves, replays it under what the
+/// program's own replay runs under, so the two agree to the bit.
+#[derive(Debug, Clone, Copy)]
+pub struct Replaying<'a> {
+    /// The run's tolerance.
+    pub tol: Tol,
+    /// Each kernel loop's record, on a guided pass.
+    pub records: Option<&'a [profile::ReplayStructure]>,
+}
+
+impl From<Tol> for Replaying<'_> {
+    /// An unguided replay at `tol`.
+    fn from(tol: Tol) -> Self {
+        Self { tol, records: None }
+    }
+}
+
+/// **The kernel loops a program's walk has resolved so far**, in drawing
+/// order: what a read of an earlier piece resolves from.
+pub(crate) struct Walked<'a, T: geom_core::Real> {
+    ids: &'a [Vec<StepId>],
+    replaying: Replaying<'a>,
+    loops: Vec<WalkedLoop<T>>,
+    /// Each loop read, replayed once however many steps read it; `None`
+    /// for one whose replay refuses.
+    emitted: core::cell::RefCell<
+        std::collections::BTreeMap<usize, Option<profile::path::program::PrefixEmission<T>>>,
+    >,
+}
+
+/// One kernel loop of a [`Walked`].
+struct WalkedLoop<T: geom_core::Real> {
+    steps: Vec<Step<T>>,
+    /// Whether the loop stopped short of its last step ([`Stop::Cut`]).
+    cut: bool,
+    loop_: u32,
+    member: crate::names::MemberAt,
+}
+
+impl<'a, T: geom_core::Real> Walked<'a, T> {
+    fn new(ids: &'a [Vec<StepId>], replaying: Replaying<'a>) -> Self {
+        Self {
+            ids,
+            replaying,
+            loops: Vec::new(),
+            emitted: core::cell::RefCell::default(),
+        }
+    }
+
+    fn push(&mut self, drawn: Resolved<T>, loop_: u32, member: crate::names::MemberAt) {
+        let Resolved { steps, cut } = drawn;
+        self.loops.push(WalkedLoop {
+            steps,
+            cut,
+            loop_,
+            member,
+        });
+    }
+
+    /// The next kernel loop's place, written loop `loop_`, drawn at
+    /// `member`.
+    fn next(&self, loop_: u32, member: Option<(VarId, u32)>) -> Drawing<'_, T> {
+        Drawing {
+            before: self,
+            loop_,
+            member,
+        }
+    }
+}
+
+/// **The kernel loop being resolved**: the loops before it, the written
+/// loop it is, and the member of the block it is drawn at, if a block
+/// draws it.
+pub(crate) struct Drawing<'w, T: geom_core::Real> {
+    before: &'w Walked<'w, T>,
+    pub loop_: u32,
+    member: Option<(VarId, u32)>,
+}
+
+impl<T: geom_core::Real> Clone for Drawing<'_, T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T: geom_core::Real> Copy for Drawing<'_, T> {}
+
+impl<'w, T: geom_core::Real> Drawing<'w, T> {
+    /// The run's tolerance, and the loop's record on a guided pass.
+    pub(crate) fn replaying(&self) -> (Tol, Option<&'w profile::ReplayStructure>) {
+        self.under(self.before.loops.len())
+    }
+
+    /// [`Self::replaying`] of kernel loop `at`.
+    fn under(&self, at: usize) -> (Tol, Option<&'w profile::ReplayStructure>) {
+        let Replaying { tol, records } = self.before.replaying;
+        (tol, records.and_then(|records| records.get(at)))
+    }
+}
+
+/// **A loop's kernel steps**, and whether they stop before its last
+/// ([`Stop::Cut`]).
+pub(crate) struct Resolved<T: geom_core::Real> {
+    pub steps: Vec<Step<T>>,
+    pub cut: bool,
+}
+
+impl<T: geom_core::Real> Resolved<T> {
+    pub(crate) fn whole(steps: Vec<Step<T>>) -> Self {
+        Self { steps, cut: false }
+    }
+
+    pub(crate) fn cut(steps: Vec<Step<T>>) -> Self {
+        Self { steps, cut: true }
+    }
+
+    /// A complete-loop form's one step.
+    fn once(step: Result<Step<T>, Stop>) -> Result<Self, ProgramResolveFault> {
+        match step {
+            Ok(step) => Ok(Self::whole(vec![step])),
+            Err(Stop::Cut) => Ok(Self::cut(Vec::new())),
+            Err(Stop::Refused(fault)) => Err(fault),
+        }
+    }
+}
+
+/// **Why a step did not resolve.**
+#[derive(Debug)]
+pub(crate) enum Stop {
+    /// It refuses.
+    Refused(ProgramResolveFault),
+    /// The replay it reads refuses. The program is resolved up to here,
+    /// and its own replay, under the same record and tolerance, refuses
+    /// at the same step with the same error; refusing here would say one
+    /// refusal twice, in two types.
+    Cut,
+}
+
+impl From<(SlotId, EvalError)> for Stop {
+    fn from(refused: (SlotId, EvalError)) -> Self {
+        Self::Refused(refused.into())
+    }
+}
+
+/// **The point `read` names**, as the replay of what stands before the
+/// step at `seat` constructed it (PATHS-DESIGN §1b): the centre of the
+/// piece's carrier where `centre`, and otherwise where the piece starts,
+/// or the point a loop's `start` holds. A piece that the values draw as
+/// no segment is read off its construction.
 ///
 /// # Errors
 ///
-/// The refusing coordinate's address and refusal, or the point's own
+/// A [`crate::PointFault`]; a count of the key that does not evaluate;
+/// [`Stop::Cut`] where the replay read refuses.
+fn res_read<T: profile::ArcCarrierScalar>(
+    (read, centre): (crate::DrawnRead<'_>, bool),
+    env: &VarEnv<T>,
+    at: Drawing<'_, T>,
+    prefix: &[Step<T>],
+    (step, arg): (u32, PointArg),
+) -> Result<Point2<T>, Stop> {
+    use crate::PointFault;
+    use profile::path::program::{Emission, PieceCarrier, prefix_emission};
+    let loop_ = at.loop_;
+    let slot = crate::OperandSlot::Point { loop_, step, arg };
+    let refuse = |fault| {
+        let refusal = crate::PointRefusal { slot, fault };
+        Stop::Refused(ProgramResolveFault::Read(refusal))
+    };
+    let id = read.step;
+    let not_before = || refuse(PointFault::NotBefore { step: id });
+    let Some((drawn_in, drawn_at)) = crate::pose2::place_of(at.before.ids, id) else {
+        return Err(refuse(PointFault::Dropped { step: id }));
+    };
+    let key = (read.at.iter().enumerate())
+        .map(|(k, &(index, count))| {
+            let value = crate::expr::eval_var_count(count, env)
+                .map_err(|source| (SlotId::Index { seat: slot, k }, source))?;
+            Ok((index, value))
+        })
+        .collect::<Result<Vec<_>, Stop>>()?;
+    let own = at.member.map(|(index, k)| (index, i64::from(k)));
+    let (fresh, kept);
+    // The steps that draw it, and what they emitted: nothing for an
+    // entry, which is read off its step.
+    let (steps, emitted) = if drawn_in == loop_ && key.iter().copied().eq(own) {
+        if drawn_at >= step {
+            return Err(not_before());
+        }
+        let emitted = if read.role.is_some() {
+            let (tol, record) = at.replaying();
+            fresh = prefix_emission(prefix, record, tol).map_err(|_| Stop::Cut)?;
+            Some(&fresh)
+        } else {
+            None
+        };
+        (prefix, emitted)
+    } else {
+        let found = at.before.loops.iter().position(|before| {
+            let member = before
+                .member
+                .iter()
+                .map(|&(index, k)| (index, i64::from(k)));
+            before.loop_ == drawn_in && member.eq(key.iter().copied())
+        });
+        let Some(found) = found else {
+            // Written later, or a copy of this block drawn later.
+            let later = drawn_in > loop_
+                || drawn_in == loop_
+                    && matches!((key.as_slice(), own), (&[(_, k)], Some((_, own))) if k >= own);
+            return Err(match key.first() {
+                _ if later => not_before(),
+                Some(&(index, at)) => refuse(PointFault::NoSuchCopy {
+                    step: id,
+                    index,
+                    at,
+                }),
+                None => refuse(PointFault::Copy {
+                    step: id,
+                    block: None,
+                }),
+            });
+        };
+        let before = &at.before.loops[found];
+        if before.cut {
+            return Err(Stop::Cut);
+        }
+        let emitted = if read.role.is_some() {
+            let replay = || {
+                let (tol, record) = at.under(found);
+                prefix_emission(&before.steps, record, tol).ok()
+            };
+            let mut held = at.before.emitted.borrow_mut();
+            held.entry(found).or_insert_with(replay);
+            drop(held);
+            kept = at.before.emitted.borrow();
+            Some(kept.get(&found).and_then(Option::as_ref).ok_or(Stop::Cut)?)
+        } else {
+            None
+        };
+        (before.steps.as_slice(), emitted)
+    };
+    let (Some(role), Some(emitted)) = (read.role, emitted) else {
+        return match steps.get(drawn_at as usize) {
+            Some(Step::Start(p)) => Ok(*p),
+            _ => Err(refuse(PointFault::NoEntry { step: id })),
+        };
+    };
+    // Every written step draws one kernel step, in order.
+    let piece = profile::Piece {
+        step: drawn_at as usize,
+        role,
+    };
+    let Emission::Emitted(piece) = emitted.of(piece) else {
+        return Err(refuse(PointFault::NotYetDrawn { step: id, role }));
+    };
+    match (centre, piece.carrier) {
+        (false, _) => Ok(piece.start),
+        (true, PieceCarrier::Arc { centre } | PieceCarrier::Ellipse { centre }) => Ok(centre),
+        (true, PieceCarrier::Straight { .. }) => {
+            Err(refuse(PointFault::NoCentre { step: id, role }))
+        }
+    }
+}
+
+/// **The point `var` that the step at `seat` of the loop `at` reads**,
+/// `prefix` the loop's steps before it: each coordinate its definition
+/// writes ([`VarEnv::points`]), a refusal at the coordinate's address; or
+/// the place on a drawn piece that it reads ([`res_read`]).
+///
+/// # Errors
+///
+/// The refusing coordinate's address and refusal; the point's own
 /// ([`crate::OperandSlot::Point`]) where the environment holds no such
-/// point: a deleted one.
-pub(crate) fn res_point<T: Decide>(
+/// point, a deleted one; and [`res_read`]'s.
+pub(crate) fn res_point<T: profile::ArcCarrierScalar>(
     var: VarId,
     env: &VarEnv<T>,
-    loop_: u32,
-    step: u32,
-    arg: PointArg,
-) -> Result<Point2<T>, (SlotId, EvalError)> {
-    let Some(&[x, y]) = env.points.get(&var) else {
+    at: Drawing<'_, T>,
+    prefix: &[Step<T>],
+    seat: (u32, PointArg),
+) -> Result<Point2<T>, Stop> {
+    let ((step, arg), loop_) = (seat, at.loop_);
+    let Some(def) = env.points.get(&var) else {
         let seat = crate::OperandSlot::Point { loop_, step, arg };
-        return Err((SlotId::Operand(seat), EvalError::UnresolvedVar { var }));
+        return Err((SlotId::Operand(seat), EvalError::UnresolvedVar { var }).into());
+    };
+    if let Some(read) = def.drawn() {
+        let centre = matches!(def, crate::Pose2Def::Centre { .. });
+        return res_read((read, centre), env, at, prefix, seat);
+    }
+    let Some(&[x, y]) = def.written() else {
+        unreachable!("the environment holds points, and a point is written or reads a piece")
     };
     let coordinate = |along: StepArg, var| {
         eval_var::<T>(var, along.dimension(), env).map_err(|source| {
@@ -2688,18 +2952,24 @@ pub(crate) fn res_point<T: Decide>(
     ))
 }
 
-/// Resolves chain step `s`, authored step `step` of loop `loop_`,
-/// through a leaf built from `s`'s OWN rows — the one entry to
+/// Resolves chain step `s`, the authored step of the loop `at` after
+/// those of `prefix`, through a leaf built from `s`'s OWN rows — the one entry to
 /// [`res_step`], so the rows and the expressions they are looked up
 /// against are one borrow.
-pub(crate) fn res_chain_step<T: Decide>(
+pub(crate) fn res_chain_step<T: profile::ArcCarrierScalar>(
     s: &ProgramStep,
     env: &VarEnv<T>,
-    loop_: u32,
-    step: u32,
-) -> Result<Step<T>, (SlotId, EvalError)> {
-    let args = step_rows(s, step);
-    res_step(s, &Leaf { args, env, loop_ })
+    at: Drawing<'_, T>,
+    prefix: &[Step<T>],
+) -> Result<Step<T>, Stop> {
+    let args = step_rows(s, program_index(prefix.len()));
+    let leaf = Leaf {
+        args,
+        env,
+        at,
+        prefix,
+    };
+    res_step(s, &leaf)
 }
 
 /// Resolves a target's expressions through `res`, which addresses a
@@ -2718,10 +2988,10 @@ pub(crate) fn res_chain_step<T: Decide>(
 /// (`tests/switch_program_vocabulary.rs`) is what sees it, and it
 /// checks the other half of the same arm too: that each form resolves
 /// to ITS OWN form rather than being laundered into a neighbour's.
-fn res_target<T: Decide>(
+fn res_target<T: profile::ArcCarrierScalar>(
     t: &ProgramTarget,
     res: &Leaf<'_, T>,
-) -> Result<profile::Target<T>, (SlotId, EvalError)> {
+) -> Result<profile::Target<T>, Stop> {
     Ok(match t {
         ProgramTarget::Start => profile::Target::Start,
         ProgramTarget::StartArriving => profile::Target::StartArriving,
@@ -2741,7 +3011,10 @@ fn res_target<T: Decide>(
 /// [`ProgramStep`] and CONSTRUCTS a [`Step`], so a verb `profile`'s
 /// table gains is invisible here. The census in
 /// `tests/switch_program_vocabulary.rs` is what sees it.
-fn res_step<T: Decide>(s: &ProgramStep, res: &Leaf<'_, T>) -> Result<Step<T>, (SlotId, EvalError)> {
+fn res_step<T: profile::ArcCarrierScalar>(
+    s: &ProgramStep,
+    res: &Leaf<'_, T>,
+) -> Result<Step<T>, Stop> {
     Ok(match s {
         ProgramStep::Start(p) => Step::Start(res.point(p)?),
         ProgramStep::At(p) => Step::At(res.point(p)?),
@@ -2818,10 +3091,10 @@ fn res_step<T: Decide>(s: &ProgramStep, res: &Leaf<'_, T>) -> Result<Step<T>, (S
 /// checks both directions of the same arm: that every kernel mode is
 /// reachable from a document spec, and that each one resolves to ITS
 /// OWN mode rather than being laundered into a neighbour's.
-fn res_spec<T: Decide>(
+fn res_spec<T: profile::ArcCarrierScalar>(
     spec: &ProgramArcData,
     res: &Leaf<'_, T>,
-) -> Result<profile::ArcData<T>, (SlotId, EvalError)> {
+) -> Result<profile::ArcData<T>, Stop> {
     Ok(match spec {
         ProgramArcData::Radius { r, side } => profile::ArcData::Radius {
             r: res.number(r)?,
@@ -2869,6 +3142,8 @@ pub enum ProgramResolveFault {
     },
     /// A step reading a trace refused ([`crate::trace`]).
     Trace(crate::trace::TraceRefusal),
+    /// A step's point is none it may read off a drawn piece.
+    Read(crate::PointRefusal),
     /// A block ([`LoopProgram::Each`]) resolved with no document, which
     /// alone lists its members ([`resolve_loops`],
     /// [`ProfileProgram::resolve`]): a program's pieces at values are an
@@ -2964,6 +3239,7 @@ impl core::fmt::Display for ProgramResolveFault {
                 write!(f, "slot {}: {source}", slot.label(profile::ReadAs::Loops))
             }
             Self::Trace(refusal) => write!(f, "{refusal}"),
+            Self::Read(refusal) => write!(f, "{refusal}"),
             Self::Unlisted { loop_, index } => write!(
                 f,
                 "loop {loop_} repeats over index {index}, whose members only a document lists, \
@@ -2990,9 +3266,11 @@ impl core::fmt::Display for ProgramResolveFault {
 impl core::error::Error for ProgramResolveFault {}
 
 impl LoopProgram {
-    /// Resolves this loop's program outside an evaluation, as written
-    /// loop `loop_`: a step that lowers against the pen refuses
-    /// ([`crate::trace::TraceStepFault::Unevaluated`]).
+    /// Resolves this loop's program alone and outside an evaluation, as
+    /// written loop `loop_`: a step that lowers against the pen refuses
+    /// ([`crate::trace::TraceStepFault::Unevaluated`]), and so does one
+    /// that reads a piece, whose step a loop alone does not know by id
+    /// ([`crate::PointFault::Dropped`]).
     ///
     /// # Errors
     ///
@@ -3003,8 +3281,11 @@ impl LoopProgram {
         &self,
         env: &VarEnv<T>,
         loop_: u32,
+        tol: Tol,
     ) -> Result<(Vec<Step<T>>, LoopWrittenAt), ProgramResolveFault> {
-        self.resolve_with(env, loop_, loop_ as usize, None)
+        let walked = Walked::new(&[], tol.into());
+        self.resolve_at(env, walked.next(loop_, None), None)
+            .map(|(drawn, written)| (drawn.steps, written))
     }
 
     /// **Whether a step of this loop reads a trace**
@@ -3057,11 +3338,8 @@ impl LoopProgram {
     /// not resolve or that is found from the pen, and its start
     /// ([`profile::path::prefix::loop_anchor`]). Nothing for a block,
     /// which lists no members here.
-    pub(crate) fn resolved_short(&self, env: &VarEnv<f64>, loop_: u32) -> LoopShort {
-        let centre = |centre: &VarId| {
-            let args = self.args();
-            Leaf { args, env, loop_ }.point(centre).ok()
-        };
+    fn resolved_short(&self, env: &VarEnv<f64>, at: Drawing<'_, f64>) -> LoopShort {
+        let centre = |centre: &VarId| self.leaf(env, at).point(centre).ok();
         match self {
             LoopProgram::Circle { centre: at, .. }
             | LoopProgram::CircleSplit { centre: at, .. }
@@ -3074,10 +3352,17 @@ impl LoopProgram {
                 // A step found from the pen resolves only through the
                 // trace walk (`crate::trace`): the steps before it are
                 // read.
-                let steps: Vec<Step<f64>> = (steps.iter().enumerate())
-                    .take_while(|(_, step)| !crate::trace::step_runs_from_the_pen(step))
-                    .map_while(|(i, step)| res_chain_step(step, env, loop_, program_index(i)).ok())
-                    .collect();
+                let mut read = Vec::with_capacity(steps.len());
+                for step in steps {
+                    if crate::trace::step_runs_from_the_pen(step) {
+                        break;
+                    }
+                    let Ok(step) = res_chain_step(step, env, at, &read) else {
+                        break;
+                    };
+                    read.push(step);
+                }
+                let steps = read;
                 let anchor = profile::path::prefix::loop_anchor(&steps);
                 LoopShort { steps, anchor }
             }
@@ -3088,31 +3373,46 @@ impl LoopProgram {
         }
     }
 
-    /// Resolves this loop's program as written loop `loop_`, drawn as
-    /// kernel loop `kernel_loop`, its trace steps reading `traces`
-    /// ([`crate::trace`]): the kernel's steps, and the written address
-    /// of each ([`LoopWrittenAt`]). Profile geometry is resolved at f64
-    /// for the first pass (module docs: the verified asymmetry — C6
-    /// structure selection must be lane-identical) and at the lane
-    /// scalar for the second.
+    /// A complete-loop form's leaf: its rows and its fields are both read
+    /// from `self`, and no step stands before its one.
+    fn leaf<'r, T: geom_core::Real>(
+        &'r self,
+        env: &'r VarEnv<T>,
+        at: Drawing<'r, T>,
+    ) -> Leaf<'r, T> {
+        Leaf {
+            args: self.args(),
+            env,
+            at,
+            prefix: &[],
+        }
+    }
+
+    /// Resolves this loop's program as the kernel loop `at`, its trace
+    /// steps reading `traces` ([`crate::trace`]): the kernel's steps, and
+    /// the written address of each ([`LoopWrittenAt`]). Profile geometry
+    /// is resolved at f64 for the first pass (module docs: the verified
+    /// asymmetry — C6 structure selection must be lane-identical) and at
+    /// the lane scalar for the second.
     ///
     /// # Errors
     ///
     /// [`ProgramResolveFault`]: the failing slot plus the evaluator's refusal,
-    /// unaltered, or a trace step's refusal.
-    pub fn resolve_with<
+    /// unaltered, a trace step's refusal, or a read's.
+    fn resolve_at<
         T: profile::ArcCarrierScalar + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing,
     >(
         &self,
         env: &VarEnv<T>,
-        loop_: u32,
-        kernel_loop: usize,
+        at: Drawing<'_, T>,
         traces: Option<&crate::trace::Traces<'_, T>>,
-    ) -> Result<(Vec<Step<T>>, LoopWrittenAt), ProgramResolveFault> {
+    ) -> Result<(Resolved<T>, LoopWrittenAt), ProgramResolveFault> {
         // Every written step draws one kernel step, in order.
-        let steps = self.resolve_steps(env, loop_, kernel_loop, traces)?;
-        let written = LoopWrittenAt::once(loop_, steps.len(), program_index(self.authored_steps()));
-        Ok((steps, written))
+        let drawn = self.resolve_steps(env, at, traces)?;
+        let authored = program_index(self.authored_steps());
+        let mut written = LoopWrittenAt::once(at.loop_, drawn.steps.len(), authored);
+        written.member = at.member.into_iter().collect();
+        Ok((drawn, written))
     }
 
     fn resolve_steps<
@@ -3120,80 +3420,131 @@ impl LoopProgram {
     >(
         &self,
         env: &VarEnv<T>,
-        loop_: u32,
-        kernel_loop: usize,
+        at: Drawing<'_, T>,
         traces: Option<&crate::trace::Traces<'_, T>>,
-    ) -> Result<Vec<Step<T>>, ProgramResolveFault> {
+    ) -> Result<Resolved<T>, ProgramResolveFault> {
         match self {
-            LoopProgram::Chain(steps) if self.runs_from_the_pen() => {
-                crate::trace::resolve_chain(steps, env, loop_, kernel_loop, traces)
-            }
-            LoopProgram::Chain(steps) => Ok(steps
-                .iter()
-                .enumerate()
-                .map(|(i, s)| res_chain_step(s, env, loop_, program_index(i)))
-                .collect::<Result<_, _>>()?),
-            // A carrier form: its rows and its fields are both read
-            // from `self`.
-            LoopProgram::Circle { centre, radius } => {
-                let args = self.args();
-                let res = Leaf { args, env, loop_ };
-                Ok(vec![Step::Circle {
-                    centre: res.point(centre)?,
-                    radius: res.number(radius)?,
-                }])
-            }
-            LoopProgram::CircleSplit {
-                centre,
-                radius,
-                n,
-                phase,
-            } => {
-                let args = self.args();
-                let res = Leaf { args, env, loop_ };
-                Ok(vec![Step::CircleSplit {
-                    centre: res.point(centre)?,
-                    radius: res.number(radius)?,
-                    n: *n as usize,
-                    phase: res.number(phase)?,
-                }])
-            }
-            LoopProgram::Ellipse {
-                centre,
-                along: [dx, dy],
-                a,
-                b,
-            } => {
-                let args = self.args();
-                let res = Leaf { args, env, loop_ };
-                Ok(vec![Step::Ellipse {
-                    centre: res.point(centre)?,
-                    along: geom_core::Vec2::new(res.number(dx)?, res.number(dy)?),
-                    a: res.number(a)?,
-                    b: res.number(b)?,
-                }])
-            }
-            LoopProgram::Rectangle {
-                centre,
-                width,
-                height,
-            } => {
-                let args = self.args();
-                let res = Leaf { args, env, loop_ };
-                Ok(vec![Step::Rectangle {
-                    centre: res.point(centre)?,
-                    width: res.number(width)?,
-                    height: res.number(height)?,
-                }])
+            LoopProgram::Chain(steps) => crate::trace::resolve_chain(steps, env, at, traces),
+            LoopProgram::Circle { .. }
+            | LoopProgram::CircleSplit { .. }
+            | LoopProgram::Ellipse { .. }
+            | LoopProgram::Rectangle { .. } => {
+                Resolved::once(self.res_carrier(&self.leaf(env, at)))
             }
             // A block draws one loop per member, which a loop resolved
             // alone has no document to list ([`resolve_loops_with`]
             // lists them).
             LoopProgram::Each { index, .. } => Err(ProgramResolveFault::Unlisted {
-                loop_,
+                loop_: at.loop_,
                 index: *index,
             }),
         }
+    }
+
+    /// A complete-loop form's one step, `res` built from its own rows.
+    fn res_carrier<T: profile::ArcCarrierScalar>(
+        &self,
+        res: &Leaf<'_, T>,
+    ) -> Result<Step<T>, Stop> {
+        Ok(match self {
+            LoopProgram::Circle { centre, radius } => Step::Circle {
+                centre: res.point(centre)?,
+                radius: res.number(radius)?,
+            },
+            LoopProgram::CircleSplit {
+                centre,
+                radius,
+                n,
+                phase,
+            } => Step::CircleSplit {
+                centre: res.point(centre)?,
+                radius: res.number(radius)?,
+                n: *n as usize,
+                phase: res.number(phase)?,
+            },
+            LoopProgram::Ellipse {
+                centre,
+                along: [dx, dy],
+                a,
+                b,
+            } => Step::Ellipse {
+                centre: res.point(centre)?,
+                along: geom_core::Vec2::new(res.number(dx)?, res.number(dy)?),
+                a: res.number(a)?,
+                b: res.number(b)?,
+            },
+            LoopProgram::Rectangle {
+                centre,
+                width,
+                height,
+            } => Step::Rectangle {
+                centre: res.point(centre)?,
+                width: res.number(width)?,
+                height: res.number(height)?,
+            },
+            LoopProgram::Chain(_) | LoopProgram::Each { .. } => {
+                unreachable!("a chain resolves a step at a time, and a block a copy at a time")
+            }
+        })
+    }
+}
+
+impl LoopProgram {
+    /// **The point that is the centre of the arc `role` of step `step`**,
+    /// where the step's verb holds one: `None` for an arc written another
+    /// way, whose centre its replay works out, and for no arc.
+    pub(crate) fn centre_held(&self, step: u32, role: profile::PieceRole) -> Option<VarId> {
+        use profile::PieceRole::{RunIn, RunOut};
+        let of = |spec: &ProgramArcData| match spec {
+            ProgramArcData::Center { c, .. } => Some(*c),
+            _ => None,
+        };
+        match self {
+            LoopProgram::Chain(steps) => match (steps.get(step as usize)?, role) {
+                (ProgramStep::ArcTo(spec), _)
+                | (ProgramStep::ArcFillet { spec, .. }, RunIn)
+                | (ProgramStep::ArcFilletArc { spec, .. }, RunIn)
+                | (ProgramStep::FilletArc { spec, .. }, RunOut)
+                | (ProgramStep::ArcFilletArc { spec2: spec, .. }, RunOut) => of(spec),
+                (ProgramStep::EllipseTo { c, .. }, _) => Some(*c),
+                _ => None,
+            },
+            LoopProgram::Circle { centre, .. }
+            | LoopProgram::CircleSplit { centre, .. }
+            | LoopProgram::Ellipse { centre, .. } => Some(*centre),
+            LoopProgram::Rectangle { .. } => None,
+            LoopProgram::Each { body, .. } => body.centre_held(step, role),
+        }
+    }
+}
+
+impl<S: crate::expr::Slot> LoopProgram<S> {
+    /// **The first piece this loop draws**, by its step and role: that of
+    /// the first step whose verb draws one. `None` for a loop that draws
+    /// none.
+    pub(crate) fn first_piece(&self) -> Option<(u32, profile::PieceRole)> {
+        let shape = self.shape();
+        shape.into_iter().enumerate().find_map(|(at, step)| {
+            let named = step.roles().named().first().copied();
+            let role = named.or((step.pieces() > 0).then_some(profile::PieceRole::Piece(0)))?;
+            Some((program_index(at), role))
+        })
+    }
+
+    /// Whether a leg of this loop lands at the point that step `step`
+    /// reads as `arg`.
+    pub(crate) fn lands_at(&self, step: u32, arg: PointArg) -> bool {
+        match arg {
+            PointArg::Target | PointArg::Target2 => true,
+            PointArg::Point => self.shape().get(step as usize) == Some(&crate::StepShape::FarEndTo),
+            PointArg::Via | PointArg::Via2 | PointArg::Center | PointArg::Center2 => false,
+        }
+    }
+
+    /// Whether this loop closes by a fillet whose far side is its first
+    /// piece, which the close then retrims.
+    pub(crate) fn closes_by_a_fillet(&self) -> bool {
+        self.shape().contains(&crate::StepShape::CloseTo)
     }
 }
 
@@ -3205,22 +3556,24 @@ impl LoopProgram {
 /// first stage (then `profile::replay` per loop, then embed +
 /// validate).
 ///
-/// Free of [`ProfileProgram`] on purpose: resolution reads the LOOPS
-/// and nothing else, and a caller that has loops in hand and no
-/// document — a form previewing what it is about to author, a lattice
-/// question about which verbs a chain admits — needs no program to
-/// ask.
+/// Free of [`ProfileProgram`] on purpose: resolution reads the LOOPS,
+/// and the `ids` that a step's read of an earlier piece names, and a
+/// caller that has loops in hand and no document needs no program to
+/// ask. `ids` is empty for loops no door has minted. A read is replayed
+/// at `tol`.
 ///
 /// # Errors
 ///
-/// [`LoopProgram::resolve`]'s.
+/// [`ProgramResolveFault`].
 pub fn resolve_loops<
     T: profile::ArcCarrierScalar + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing,
 >(
     loops: &[LoopProgram],
+    ids: &[Vec<StepId>],
     env: &VarEnv<T>,
+    tol: Tol,
 ) -> Result<ResolvedProgram<T>, ProgramResolveFault> {
-    resolve_loops_with(loops, env, None, None)
+    resolve_loops_with(loops, env, Walked::new(ids, tol.into()), None, None)
 }
 
 /// [`resolve_loops`], its trace steps reading `traces` and its blocks'
@@ -3229,30 +3582,32 @@ pub fn resolve_loops<
 /// block ([`LoopProgram::Each`]) once per member, its body at the
 /// member's environment, in drawing order. The kernel loops follow the
 /// written ones, each block's copies where the block is written; a
-/// block whose count is zero draws none.
+/// block whose count is zero draws none. `walked` holds each loop as it
+/// is resolved, for the steps after it to read.
 fn resolve_loops_with<
     T: profile::ArcCarrierScalar + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing,
 >(
     loops: &[LoopProgram],
     env: &VarEnv<T>,
+    mut walked: Walked<'_, T>,
     traces: Option<&crate::trace::Traces<'_, T>>,
     members: Option<&dyn BlockMembers<T>>,
 ) -> Result<ResolvedProgram<T>, ProgramResolveFault> {
-    let mut resolved = ResolvedProgram {
+    let mut written = WrittenAt {
+        written: written_counts(loops),
         loops: Vec::with_capacity(loops.len()),
-        written: WrittenAt {
-            written: written_counts(loops),
-            loops: Vec::with_capacity(loops.len()),
-            blocks: written_blocks(loops),
-        },
+        blocks: written_blocks(loops),
+    };
+    let mut draw = |lp: &LoopProgram, env: &VarEnv<T>, loop_, member| {
+        let (drawn, at) = lp.resolve_at(env, walked.next(loop_, member), traces)?;
+        walked.push(drawn, loop_, at.member.clone());
+        written.loops.push(at);
+        Ok::<_, ProgramResolveFault>(())
     };
     for (li, lp) in loops.iter().enumerate() {
         let loop_ = program_index(li);
         let LoopProgram::Each { index, body } = lp else {
-            let kernel_loop = resolved.loops.len();
-            let (steps, written) = lp.resolve_with(env, loop_, kernel_loop, traces)?;
-            resolved.loops.push(steps);
-            resolved.written.loops.push(written);
+            draw(lp, env, loop_, None)?;
             continue;
         };
         let Some(members) = members else {
@@ -3267,14 +3622,13 @@ fn resolve_loops_with<
         // A count of zero draws no loop, as a family of zero members
         // has none.
         for (value, at) in listed {
-            let kernel_loop = resolved.loops.len();
-            let (steps, mut written) = body.resolve_with(&at, loop_, kernel_loop, traces)?;
-            written.member = vec![(*index, value)];
-            resolved.loops.push(steps);
-            resolved.written.loops.push(written);
+            draw(body, &at, loop_, Some((*index, value)))?;
         }
     }
-    Ok(resolved)
+    Ok(ResolvedProgram {
+        loops: walked.loops.into_iter().map(|drawn| drawn.steps).collect(),
+        written,
+    })
 }
 
 /// **One loop of a profile resolved on its own**
@@ -3331,6 +3685,8 @@ pub enum WrittenLoopFault {
     /// A step reads a trace, which loops resolved with no document
     /// have none of.
     Trace(crate::trace::TraceRefusal),
+    /// A step's point is none it may read off a drawn piece.
+    Read(crate::PointRefusal),
     /// A block ([`LoopProgram::Each`]), whose members only a document
     /// lists: loops resolved with none have no index to count.
     Block {
@@ -3345,7 +3701,10 @@ pub enum WrittenLoopFault {
 /// lowered to the variable the insert door would mint for it, in a
 /// scratch document of its own, and the loops resolved at `f64` in that
 /// document's environment. For a caller holding loops it is about to
-/// author and no document — a form previewing a sketch.
+/// author and no document — a form previewing a sketch. A read of a
+/// piece names its step by its place in these loops
+/// ([`crate::StepRef::Written`]): a step some document holds is none of
+/// theirs.
 ///
 /// # Errors
 ///
@@ -3380,13 +3739,30 @@ pub fn resolve_written_loops(
             )
         })
         .collect::<Result<Vec<_>, _>>()?;
-    resolve_loops(&stored, &scratch.var_env::<f64>())
+    let mut program = ProfileProgram {
+        loops: stored,
+        ids: Vec::new(),
+        on: None,
+    };
+    let Ok(()) = program.mint_step_ids(&mut scratch.mint) else {
+        unreachable!("the program carries no ids for the mint to refuse")
+    };
+    let node = Node::Profile(program);
+    let id = scratch.mint.insert(&node);
+    scratch.nodes_mut().insert(id, node);
+    scratch.place_steps(id).map_err(WrittenLoopFault::Read)?;
+    let Some(Node::Profile(program)) = scratch.node(id) else {
+        unreachable!("the profile was inserted above")
+    };
+    program
+        .resolve(&scratch.var_env::<f64>(), tol)
         .map(|resolved| resolved.loops)
         .map_err(|fault| match fault {
             ProgramResolveFault::Expr { slot, source } => {
                 WrittenLoopFault::Resolve { slot, source }
             }
             ProgramResolveFault::Trace(refusal) => WrittenLoopFault::Trace(refusal),
+            ProgramResolveFault::Read(refusal) => WrittenLoopFault::Read(refusal),
             ProgramResolveFault::Unlisted { loop_, index } => {
                 WrittenLoopFault::Block { loop_, index }
             }
@@ -3398,38 +3774,42 @@ pub fn resolve_written_loops(
 
 impl ProfileProgram {
     /// Resolves every loop — [`resolve_loops`] over this program's own
-    /// loops, reading no trace.
+    /// loops, reading no trace, its reads of earlier pieces replayed at
+    /// `tol`.
     ///
     /// # Errors
     ///
-    /// [`LoopProgram::resolve`]'s.
+    /// [`ProgramResolveFault`].
     pub fn resolve<
         T: profile::ArcCarrierScalar + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing,
     >(
         &self,
         env: &VarEnv<T>,
+        tol: Tol,
     ) -> Result<ResolvedProgram<T>, ProgramResolveFault> {
-        resolve_loops(&self.loops, env)
+        resolve_loops(&self.loops, &self.ids, env, tol)
     }
 
-    /// Resolves every loop, its trace steps reading `traces` and its
-    /// blocks' members listed by `members` (a document,
+    /// Resolves every loop, the prefixes it reads replayed as
+    /// `replaying` says, its trace steps reading `traces` and its blocks'
+    /// members listed by `members` (a document,
     /// [`BlockMembers`]): one kernel loop per written loop, and one per
     /// member of a block.
     ///
     /// # Errors
     ///
-    /// [`LoopProgram::resolve_with`]'s, and
-    /// [`ProgramResolveFault::Members`].
+    /// [`ProgramResolveFault`].
     pub fn resolve_with<
         T: profile::ArcCarrierScalar + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing,
     >(
         &self,
         env: &VarEnv<T>,
+        replaying: Replaying<'_>,
         traces: Option<&crate::trace::Traces<'_, T>>,
         members: &dyn BlockMembers<T>,
     ) -> Result<ResolvedProgram<T>, ProgramResolveFault> {
-        resolve_loops_with(&self.loops, env, traces, Some(members))
+        let walked = Walked::new(&self.ids, replaying);
+        resolve_loops_with(&self.loops, env, walked, traces, Some(members))
     }
 
     /// **Each written loop resolved on its own** at `env`, as
@@ -3442,32 +3822,46 @@ impl ProfileProgram {
     pub(crate) fn resolve_each_loop_with(
         &self,
         env: &VarEnv<f64>,
+        tol: Tol,
         traces: Option<&crate::trace::Traces<'_, f64>>,
         members: &dyn BlockMembers<f64>,
     ) -> Vec<LoopResolved> {
+        use std::borrow::Cow;
+        let mut walked = Walked::new(&self.ids, tol.into());
         let mut out = Vec::with_capacity(self.loops.len());
         for (li, lp) in self.loops.iter().enumerate() {
             let loop_ = program_index(li);
-            let kernel_loop = out.len();
-            let drawn = match lp {
+            let first = walked.loops.len();
+            let (body, copies) = match lp {
                 LoopProgram::Each { index, body } => {
-                    members.members(*index, env).ok().and_then(|listed| {
-                        (listed.iter().enumerate())
-                            .map(|(k, (_, at))| {
-                                let resolved =
-                                    body.resolve_with(at, loop_, kernel_loop + k, traces);
-                                resolved.ok().map(|(steps, _)| steps)
-                            })
-                            .collect::<Option<Vec<_>>>()
-                    })
+                    let copy = |(k, env)| (Some((*index, k)), Cow::Owned(env));
+                    let listed = members.members(*index, env).ok();
+                    let copies = listed.map(|all| all.into_iter().map(copy).collect::<Vec<_>>());
+                    (&**body, copies)
                 }
-                _ => (lp.resolve_with(env, loop_, kernel_loop, traces).ok())
-                    .map(|(steps, _)| vec![steps]),
+                _ => (lp, Some(vec![(None, Cow::Borrowed(env))])),
             };
-            match drawn {
-                Some(steps) => out.extend(steps.into_iter().map(Ok)),
-                None => out.push(Err(lp.resolved_short(env, loop_))),
+            let whole = copies.is_some_and(|copies| {
+                copies.into_iter().all(|(member, env)| {
+                    match body.resolve_at(&env, walked.next(loop_, member), traces) {
+                        Ok((drawn, at)) if !drawn.cut => {
+                            walked.push(drawn, loop_, at.member);
+                            true
+                        }
+                        _ => false,
+                    }
+                })
+            });
+            if whole {
+                out.extend(walked.loops[first..].iter().map(|lp| Ok(lp.steps.clone())));
+                continue;
             }
+            walked.loops.truncate(first);
+            walked.emitted.borrow_mut().retain(|&at, _| at < first);
+            out.push(Err(lp.resolved_short(env, walked.next(loop_, None))));
+            // Nothing after it reads a loop that does not resolve.
+            let member = crate::names::MemberAt::new();
+            walked.push(Resolved::cut(Vec::new()), loop_, member);
         }
         out
     }
@@ -3974,11 +4368,9 @@ impl ProfileProgram {
                     .pieces()
                     .into_iter()
                     .zip(shape.continues())
-                    .zip(&shape.straight)
-                    .map(|((p, continues), &straight)| Drawn {
+                    .map(|(p, continues)| Drawn {
                         piece: at.piece(ids, &p).into(),
                         continues,
-                        straight,
                     })
                     .collect()
             })
@@ -4012,9 +4404,10 @@ impl ProfileProgram {
     /// profile, keeping what it recorded ([`Replayed`]): what
     /// [`ProfileProgram::pieces`] names the canonical positions from.
     fn validated(&self, env: &VarEnv<f64>, tol: Tol) -> Result<Replayed, ProgramRefusal> {
-        let resolved = self.resolve(env).map_err(|fault| match fault {
+        let resolved = self.resolve(env, tol).map_err(|fault| match fault {
             ProgramResolveFault::Expr { slot, source } => ProgramRefusal::Resolve { slot, source },
             ProgramResolveFault::Trace(refusal) => ProgramRefusal::Trace(refusal),
+            ProgramResolveFault::Read(refusal) => ProgramRefusal::Read(refusal),
             ProgramResolveFault::Unlisted { loop_, index } => {
                 ProgramRefusal::Unlisted { loop_, index }
             }
@@ -4096,7 +4489,7 @@ impl ProfileProgram {
         if !self.carries_step_ids() || self.check_id_shape().is_err() {
             return None;
         }
-        let resolved = self.resolve_with(env, None, members).ok()?;
+        let resolved = self.resolve_with(env, tol.into(), None, members).ok()?;
         let (records, canonical, written) = Self::validate_resolved(resolved, tol).ok()?;
         let naming = crate::eval::validated_naming(&canonical);
         Some(crate::eval::ProfilePieces::publish(
@@ -4622,7 +5015,8 @@ fn coordinate_rows<E>(
         crate::pose2::Pose2Number::Coordinate(along) => {
             Some(((step, StepArg::Coordinate { point, along }), e))
         }
-        crate::pose2::Pose2Number::Move(_) => None,
+        // A key's counts are its read's own ([`crate::SlotId::Index`]).
+        crate::pose2::Pose2Number::Move(_) | crate::pose2::Pose2Number::Key(_) => None,
     })
 }
 

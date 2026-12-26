@@ -2,7 +2,9 @@
 id: a-profile-point-reads-an-earlier-pieces-centre-or-vertex
 kind: unit
 title: A profile's point reads the centre or start of a piece an earlier step drew, in program order
-status: parked
+status: dispatched
+branch: selfref/point-reads-a-piece
+pr: 11664
 opened: 2026-11-02
 priority: P1
 cost: H
@@ -43,3 +45,28 @@ Unit U3 of `work/selfref/a-profile-cannot-refer-to-its-own-earlier-parts`, the b
 **Not in this unit:** closing by such a read (`a-profile-program-refers-to-its-entry-and-its-own-copy`), and a read from another profile (`a-profile-reads-a-piece-of-another-profile-on-its-frame`). Each refuses, typed.
 
 **Test first:** `Doc::line_fault` asks `partition()`, which covers only the steps that the walk accepted. So an edit that leaves the outline out of order before the piece that a revolve turns about may refuse `NoSuchPiece`, though `crates/profile/README.md` V2 says that the doors do not judge an outline. Found by reading and not run. If it is so, mend it here, by asking the step ids and the roles that a verb has, and do not copy the pattern.
+
+Review tier: single, full, with claims to falsify: usage is low, decided before any draw. It adds an order rule that both doors and the evaluation must agree on, and every later read of a piece stands on it.
+
+## The build's plan (2026-12-26)
+
+**Types** (`pose2.rs`):
+
+- `PieceRead<S> { step, role, at }` is a read's locator: `at` holds, for each block around the step, the block's index and one `Count` in the slot form `S`, as a member's name holds an index and an integer. `DrawnPiece` stays the name, with its integers. `Pose2Def::Along` holds a `PieceRead` too.
+- `Pose2Def::Centre { piece }` and `Pose2Def::Vertex { of }`, where `of` is a `PieceRead` or the loop's entry, named by its `start` step and a key of the same form. The key's counts are numbers of the definition (`Pose2Number::Key`), so reader counts, kinds, `[repetition]`'s containment and the block rule ask them through the code that asks a coordinate.
+- In an authored read the step is an id the document holds, or the place `(loop, step)` in the program that the same edit writes (Q14). The door puts the minted id in once the steps are minted.
+
+**Program order**, one function over the reader's place and the piece's (written loop, copy, step). The piece's step stands in an earlier loop, or in the same copy at an earlier step, or in an earlier copy.
+
+- *At both doors*, over every point seat of every profile and path, after every edit: where the key is absent, the block's bare index, or a written number. Through whatever the definition reaches, which today is the definition itself.
+- *At evaluation*, at the copy that the key evaluates to.
+
+**Resolution.** One walk resolves a program's loops in the stored order, and hands each step the loops resolved so far and its own loop's prefix. A read takes its value from `profile::prefix_emission` of those steps, under the record and the tolerance that the replay runs. So it resolves wherever its profile does. An earlier loop is replayed once, however many steps read it. A prefix that refuses is left to the program's own replay, as a trace step leaves it. A program with no read replays nothing.
+
+**Refusals**, typed. At both doors: a step the document never minted; a role that the verb does not draw; the centre of a straight piece; a piece drawn at or after its reader; a key that is not one count for each block around the step; a piece of another profile; a leg that ends at its own loop's entry by such a read; the start of a chain's first piece read in the same loop, where the loop closes by the seam fillet (the step `CloseTo`, a fillet that ends at `Start`), which retrims that piece. A plain closing leg (`line_to(Start)`) moves nothing, and there the read is good. The recourse is to read the loop's entry, or to name the point that `start` holds. At evaluation: a step that the program dropped, a copy that is not drawn, order at an evaluated key, and a fillet's piece read before its arrival is bound (the old verbs draw it late).
+
+**Graph.** A profile's read of its own piece is no edge. A revolve's read of a line is one, as before.
+
+**Reports.** An edit that drops a step says which points read it, as it does for a revolve's line.
+
+**First**, `Doc::line_fault` against an outline out of order, by a test, and then the one question "does this step's verb draw this role, and is it straight" asked of the step alone.

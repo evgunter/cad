@@ -2321,6 +2321,7 @@ fn node_error_tags_are_the_published_words() {
         PieceShape => "piece_shape",
         UnresolvedRead => "unresolved_read",
         AxisPiece => "axis_piece",
+        PointRead => "point_read",
         LoftStrut => "loft_strut",
         SelectResolve => "select_resolve",
         EmptyOperand => "empty_operand",

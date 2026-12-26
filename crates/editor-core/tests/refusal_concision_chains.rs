@@ -729,7 +729,7 @@ test_utils::f6_variants! {
     /// census rows are checked against, so an arm with no row reds and
     /// an arm added to the enum stops this compiling until it is here.
     const NODE_ERROR_KIND: NodeErrorKind = [
-        Expr, Profile, RepeatedProfile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
+        Expr, Profile, RepeatedProfile, ProfileReplay, ProfileLaneReplay, Trace, PointRead, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
         Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, MissingInput, UnresolvedRead, AxisPiece, LoftStrut, SelectResolve,
         ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
         NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberLeftOut, MemberRefused, TwoBinders,
@@ -1324,6 +1324,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         NodeErrorKind::MissingInput { .. }
         | NodeErrorKind::UnresolvedRead { .. }
         | NodeErrorKind::AxisPiece { .. }
+        | NodeErrorKind::PointRead(_)
         | NodeErrorKind::LoftStrut { .. }
         | NodeErrorKind::ToleranceConflict { .. }
         | NodeErrorKind::RecordRefused
@@ -2167,13 +2168,25 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         row(
+            "PointRead",
+            NodeErrorKind::PointRead(editor_core::PointRefusal {
+                slot: editor_core::OperandSlot::Point {
+                    loop_: 1,
+                    step: 0,
+                    arg: editor_core::PointArg::Center,
+                },
+                fault: editor_core::PointFault::Dropped {
+                    step: editor_core::StepId::new(0, 8),
+                },
+            }),
+        ),
+        row(
             "AxisPiece",
             NodeErrorKind::AxisPiece {
-                piece: editor_core::DrawnPiece {
-                    step: editor_core::StepId::new(0, 8),
-                    role: profile::PieceRole::Leg,
-                    member: Vec::new(),
-                },
+                piece: editor_core::PieceRead::new(
+                    editor_core::StepId::new(0, 8),
+                    profile::PieceRole::Leg,
+                ),
             },
         ),
         row(

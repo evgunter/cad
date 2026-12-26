@@ -109,7 +109,7 @@ fn insertion(node: AuthoredNode) -> DocEdit<ProfileProgram> {
 }
 
 /// A world datum's frame.
-fn frame(doc: ProfileDoc) -> (ProfileDoc, VarId) {
+pub(crate) fn frame(doc: ProfileDoc) -> (ProfileDoc, VarId) {
     let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
     let (doc, datum) = insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
     let frame = doc.output(datum, 0).expect("a datum defines its frame");
@@ -150,7 +150,7 @@ fn bore() -> Bore {
 }
 
 /// The axis and the radius of each wall of the tube, wider first.
-fn walls(doc: &ProfileDoc, tube: RecipeNodeId) -> Vec<([f64; 2], f64)> {
+pub(crate) fn walls(doc: &ProfileDoc, tube: RecipeNodeId) -> Vec<([f64; 2], f64)> {
     let ev = fixture::run(doc, &EvalOptions::default());
     let value = ev
         .usable(tube)

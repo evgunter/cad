@@ -2058,6 +2058,15 @@ impl<'a> Speaker<'a> {
                     write!(out, "the profile's {} moved", axis.label())
                 }
                 crate::Pose2Def::Written { .. } => out.write_str("a point of the profile"),
+                crate::Pose2Def::Centre { piece } => {
+                    write!(out, "the centre of a {} of the profile", piece.role)
+                }
+                crate::Pose2Def::Vertex {
+                    of: crate::VertexRead::Piece(piece),
+                } => write!(out, "the start of a {} of the profile", piece.role),
+                crate::Pose2Def::Vertex {
+                    of: crate::VertexRead::Entry { .. },
+                } => out.write_str("the entry of a loop of the profile"),
             },
             Operand::Pick { placement, of } => {
                 match of.as_slice() {

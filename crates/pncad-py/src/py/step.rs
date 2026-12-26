@@ -185,6 +185,17 @@ impl Piece {
     }
 
     /// The piece a line runs along.
+    pub(crate) fn of_read(piece: &d::PieceRead<d::Formula>) -> PyResult<Self> {
+        let piece = piece.one_copy().ok_or_else(|| {
+            pyo3::exceptions::PyValueError::new_err(
+                "the line runs along a piece in a block, at the copy its index names, and a \
+                 `Piece` is one piece",
+            )
+        })?;
+        Self::of_drawn(&piece)
+    }
+
+    /// The piece `piece` names.
     pub(crate) fn of_drawn(piece: &d::DrawnPiece) -> PyResult<Self> {
         Self::of_edge(&pncad::select::ProfileEdgeRef::Piece {
             step: piece.step,

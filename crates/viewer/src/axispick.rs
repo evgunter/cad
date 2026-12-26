@@ -494,7 +494,9 @@ fn reads(doc: &Doc<ProfileProgram>, revolve: RecipeNodeId, line: &ProfileLine) -
         return false;
     };
     match (now, line) {
-        (Pose2Def::Along { piece }, ProfileLine::Along(picked)) => piece == picked,
+        (Pose2Def::Along { piece }, ProfileLine::Along(picked)) => {
+            doc.piece_read(piece).as_ref() == Some(picked)
+        }
         (Pose2Def::Moved { axis, .. }, ProfileLine::Axis(picked)) => {
             axis == picked && !moved(doc, revolve)
         }
@@ -523,7 +525,7 @@ pub fn axis_said(doc: &Doc<ProfileProgram>, revolve: RecipeNodeId) -> Option<Str
     let (profile, _) = doc.defined_by(*profile)?;
     let (_, line) = doc.axis_line(node)?;
     Some(match line {
-        Pose2Def::Along { piece } => ProfileLine::Along(piece.clone()).said(doc, profile),
+        Pose2Def::Along { piece } => ProfileLine::Along(doc.piece_read(piece)?).said(doc, profile),
         Pose2Def::Moved { axis, .. } => {
             let said = ProfileLine::Axis(*axis).said(doc, profile);
             if moved(doc, revolve) {
@@ -533,7 +535,9 @@ pub fn axis_said(doc: &Doc<ProfileProgram>, revolve: RecipeNodeId) -> Option<Str
             }
         }
         // A point is no line, so no revolve reads one as its axis.
-        Pose2Def::Written { .. } => return None,
+        Pose2Def::Written { .. } | Pose2Def::Centre { .. } | Pose2Def::Vertex { .. } => {
+            return None;
+        }
     })
 }
 

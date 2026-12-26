@@ -8107,6 +8107,12 @@ class Maintenance:
     evaluation until `DocEdit.set_param(node, "axis_line", ...)` writes
     another line.
 
+    A `stranded_point` names, on `node`, a profile or a path with a step
+    whose point is read off a step the edit dropped: the point is never
+    read off another, and the node refuses `point_read` at evaluation
+    until an edit writes the point again. There is one for each such
+    point.
+
     A `stranded_strut` names, on `node`, a loft whose match ends a strut
     on a piece the edit took: it dropped the piece's step, deleted its
     profile, or kept the step and left it drawing no such piece. There is
@@ -8142,7 +8148,7 @@ class Maintenance:
 
     @property
     def variant(self) -> str:
-        """`strand`, `stranded_read`, `stranded_axis`, `stranded_strut`,
+        """`strand`, `stranded_read`, `stranded_axis`, `stranded_point`, `stranded_strut`,
         `stranded_selection`, `stranded_space`, `product_outside_world`, `stranded_appearance`,
         `value_dropped`, `value_remeasured`, `anonymous_var_removed`,
         `yield_removed` or `bound_dropped`."""

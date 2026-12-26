@@ -1160,6 +1160,11 @@ BOUND_AS = {
     # `Pose2Fault` is what `EditError::AxisLine` carries, and its arms
     # cross at the carrier's second word.
     "Pose2Fault": "EditError.inner_variant",
+    # `PointFault` and the refusal that seats it are what
+    # `EditError::PointRead` carries: the arms cross at the carrier's
+    # second word, and the seat as its `slot`.
+    "PointFault": "EditError.inner_variant",
+    "PointRefusal": "EditError.slot",
     # `SectionIdFault` is what `EditError::SectionIdsRefused` carries,
     # and its arms cross at the carrier's second word.
     "SectionIdFault": "EditError.inner_variant",
@@ -1202,6 +1207,7 @@ BOUND_AS = {
     # the moves of the other form, whose numbers cross as the revolve's
     # `axis_slide_x`, `axis_slide_y` and `axis_spin` slots.
     "DrawnPiece": "Pose2Def.piece",
+    "PieceRead": "Pose2Def.piece",
     "SketchAxis": "Pose2Def.axis",
     "LineMove": "EditError.slot",
     # `MetaVersionError` is the same row one arm over, and it arrives
@@ -1852,6 +1858,15 @@ FAMILIES: dict[str, str] = {
         "the method beside `Evaluation.face_frame` with the same "
         "refusals, a `pncad.pyi` entry and one Python row asking a "
         "ring's face for its axis and a box's for none."
+    ),
+    # The finding is in
+    # `work/selfref/python-writes-a-shared-point-and-reads-a-pieces-centre-vertex-and-heading`.
+    "B-POINT-READ": (
+        "a step's point read off a drawn piece: `Pose2Def::Centre` and "
+        "`Vertex`, a loop's entry, and the step that the same edit adds. "
+        "Closing it needs a constructor per arm on `Pose2Def`, a point "
+        "argument that takes one, a `pncad.pyi` entry and one Python row "
+        "boring a hole about an arc's centre."
     ),
     # The finding is in
     # `work/pydoor/python-evaluation-has-no-edge-carrier-kind-twin`.
@@ -2558,6 +2573,11 @@ FAMILIES: dict[str, str] = {
 #: do, since `quantity` sits below `editor-core` and its fixture has
 #: to transliterate the parser's literal rule by hand.
 NOT_BOUND = {
+    # A point read off a drawn piece, which Python does not write yet.
+    "StepRef": f"{GAP}: B-POINT-READ a step the same edit adds, by its place",
+    "VertexRead": f"{GAP}: B-POINT-READ a piece or a loop's entry",
+    # What a definition reads, borrowed: Python reads `Pose2Def.piece`.
+    "DrawnRead": SHAPE,
     # --- different-shape ------------------------------------------
     # An operation's output signature: Python reads an output by its
     # port's index (`Doc.output(node, port)`), not by the port record;
@@ -4451,6 +4471,8 @@ ARMS_SPELLED_BY_A_PROPERTY = {
 #: findings, the two `Datum` arms, the `Mesh` field and the `Sweep` and
 #: `Path` node arms, are bound and gone from this table.
 MEMBERS_NOT_BOUND = {
+    "Pose2Def::Centre": f"{GAP}: B-POINT-READ the centre of an arc",
+    "Pose2Def::Vertex": f"{GAP}: B-POINT-READ where a piece starts, or its loop's entry",
     # A `⊔`'s piece as an evaluation holds it (`editor_core::Piece`),
     # which shares its name with Python's profile `Piece` and nothing
     # else: Python reads a `⊔`'s pieces as the bodies its value holds,

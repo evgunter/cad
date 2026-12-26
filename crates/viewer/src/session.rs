@@ -440,13 +440,22 @@ fn carry_unmoved(
                 }
             }
             // A point both of whose coordinates are written as they were is
-            // the point it was; else each coordinate keeps what it can.
+            // the point it was; else each coordinate keeps what it can. A
+            // point read off a piece is the point it was where it is the
+            // same read.
             ArgRow::Point(arg, &point) => {
                 let seat = OperandSlot::Point { loop_, step, arg };
                 let mut reads = new.read_rows_mut().into_iter();
                 let Some((_, held)) = reads.find(|&(at, _)| at == seat) else {
                     continue;
                 };
+                let read = (doc.var(point))
+                    .and_then(|held| held.def().pose2())
+                    .is_some_and(|def| def.drawn().is_some());
+                if read && doc.written_operand(point) == *held {
+                    *held = Operand::Var(point);
+                    continue;
+                }
                 let committed = doc
                     .var(point)
                     .and_then(|held| held.def().pose2()?.written());

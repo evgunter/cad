@@ -841,6 +841,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::MissingInput { .. }
         | K::UnresolvedRead { .. }
         | K::AxisPiece { .. }
+        | K::PointRead(_)
         | K::LoftStrut { .. }
         | K::SelectResolve { .. }
         | K::ParamBox { .. }

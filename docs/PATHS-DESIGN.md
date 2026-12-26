@@ -15,7 +15,7 @@ not built:
 | the chain reads each joint off its two drawn pieces, outside the steps (§2, §4) | the walk remembers the last piece's arm for it, where a step can read it | `work/repeat/the-tip-is-five-shapes-and-the-walk-holds-nothing-else.md` |
 | every joint has a spelling (§4) | a straight leg to a point, after a much shorter piece, may be refused both bare and after `.tangent()` | `work/profile/a-long-line-after-a-short-leg-refuses-both-as-a-corner-and-as-a-continuation.md` |
 | a self-aiming leg from a `Directed` tip, checked | `line_to`, `arc_to`'s modes and `ellipse_to` are. `arc_onto` has none | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
-| closing is ending at the entry, and the document reads the entry like any other part (§1b, §2) | the document stores `Start` as a target of its own. The seam fillet is `Line::along(Start)` | `work/selfref/a-profile-program-refers-to-its-entry-and-its-own-copy.md` |
+| closing is ending at the entry, and the document reads the entry like any other part (§1b, §2) | the document stores `Start` as a target of its own, and refuses a leg that ends at a read of its own loop's entry. The seam fillet is `Line::along(Start)` | `work/selfref/a-profile-program-refers-to-its-entry-and-its-own-copy.md` |
 | a run of steps, and the two rings | a block repeats whole loops only | `work/repeat/a-chain-repeats-a-run-of-its-steps-with-each.md`, `work/repeat/a-ring-closes-each-k-from-its-start-point.md` |
 | `circle(c, r)` is one full turn at one vertex (§2a) | it draws two half turns, with vertices at ±x | `work/profile/lower-profiles-to-carrier-and-interval-not-vertex-and-bulge.md` |
 | spline legs | none | `work/splinewall/a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it.md` |
@@ -382,6 +382,15 @@ An `Axis2` is a directed line of the profile. Its x and y axes are two,
 and one may be moved by slides and a spin. A revolve reads one whole.
 
 **Only a later step may read a piece**, so no cycle can be written.
+Later is in program order: loop order, then step order, and a block's
+copies one after another. A read takes its value from the replay of what
+stands before its reader, so it is where the construction put the piece.
+Refused at the edit door and at load: a piece not drawn before its
+reader, a role that the step's verb does not draw (the centre of a
+line), and a reader outside the piece's coordinates. *Not yet:* a
+profile reads its own pieces only, and one drawn on the same frame
+refuses
+(`work/selfref/a-profile-reads-a-piece-of-another-profile-on-its-frame.md`).
 The entry's direction, where a self-aiming leg left it, is a read of
 that leg, so a first step that both draws the leg and reads the
 direction is refused. A read whose step is gone stays unresolved, and is never
