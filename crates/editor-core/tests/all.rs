@@ -992,6 +992,8 @@ mod a_datum_is_a_placed_frame;
 mod a_face_leans_against_a_pull;
 #[path = "a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band.rs"]
 mod a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band;
+#[path = "a_faces_loop_as_a_reader_meets_it.rs"]
+mod a_faces_loop_as_a_reader_meets_it;
 #[path = "a_faces_loop_reads_each_joint_off_the_body.rs"]
 mod a_faces_loop_reads_each_joint_off_the_body;
 #[path = "a_fillets_spine_token_reads_alike_at_every_scalar.rs"]
@@ -1022,6 +1024,8 @@ mod a_sketch_whose_walls_draw_level_certifies_over_a_box;
 mod a_space_other_than_the_world_is_checked;
 #[path = "a_split_that_touches_a_rim_is_named.rs"]
 mod a_split_that_touches_a_rim_is_named;
+#[path = "a_split_through_two_crossing_bores_is_named.rs"]
+mod a_split_through_two_crossing_bores_is_named;
 #[path = "a_stated_bound_is_a_size_that_builds.rs"]
 mod a_stated_bound_is_a_size_that_builds;
 #[path = "a_subtract_cuts_by_every_tool.rs"]
@@ -1227,6 +1231,8 @@ mod a_block_clear_of_a_cube_certifies_whole;
 mod a_boolean_over_a_wide_box_leaves_its_nominals_record_interval;
 #[path = "a_corpus_variable_moved_alone_certifies_interval.rs"]
 mod a_corpus_variable_moved_alone_certifies_interval;
+#[path = "a_turned_lofts_sensitivity.rs"]
+mod a_turned_lofts_sensitivity;
 #[path = "a_wrapped_lofts_names_stay_where_they_were.rs"]
 mod a_wrapped_lofts_names_stay_where_they_were;
 #[path = "review_10701_b.rs"]

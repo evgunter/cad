@@ -248,7 +248,7 @@ accounting of the whole domain shows that none was missed.
   (`work/sectcone/the-plane-cone-value-reads-a-virtual-apex-pair-over-the-region-not-the-face.md`).
   *Not yet*: the box a caller hands to the search in space
   can still cut a branch
-  (`work/ssiedge/ssi-r3-slab-is-not-geometry.md`).
+  (`work/ssi/ssi-r3-slab-is-not-geometry.md`).
 - **A branch is closed, or ends on that boundary, or ends at a node**
   (C5). Where a spline takes part, its boundary is solved first. Those
   crossings, and nodes, are the only ends that a branch can have.
@@ -474,7 +474,7 @@ a plane along a cone's side meets it in that line.
   torus against a cone, a cylinder, a sphere or a torus. *Not yet*: no
   section of a torus is marched to such a node, so one that crosses itself
   refuses at the pose
-  (`work/ssiedge/no-march-ends-at-a-toruss-crossing-tangency.md`).
+  (`work/ssi/no-march-ends-at-a-toruss-crossing-tangency.md`).
 - A cone's apex on another surface is a node or a touch by the same
   rule, read from the cone's own form. *Not yet*: a crossing tangency of
   a cone and a sphere refuses
@@ -526,7 +526,7 @@ it, and answers where they meet.
   (`work/ovoid/a-cover-reads-no-distance-about-an-ellipse.md`), and two
   spans that share an end, as consecutive edges do, still escalate on a
   near touch that neither holds
-  (`work/planar/two-spans-that-share-an-end-escalate-on-a-near-touch-neither-holds.md`).
+  (`work/cpair/two-spans-that-share-an-end-escalate-on-a-near-touch-neither-holds.md`).
 
 **Two curves on one surface are a different question.** Their distance
 in space is zero wherever they cross on the surface, so measuring it
@@ -545,7 +545,7 @@ says which curve is met with which one's surface, and a pair with no
 such choice is fixed all the same and escalates in the band. In a plane
 surface no such plane exists, so its curves are met by formulas of the
 plane (`curve_pair::InOnePlane`; *not yet* a spline or a spiric,
-`work/planar/two-curves-in-one-plane-have-no-arm-for-a-spline-or-a-spiric.md`).
+`work/cpair/two-curves-in-one-plane-have-no-arm-for-a-spline-or-a-spiric.md`).
 So that a curve is really on its surface, a curve on a surface is
 built from chart coordinates on a surface record, and a pair on two
 records refuses.
@@ -818,9 +818,12 @@ reader.
   apart afterwards. One operation cuts, for whichever door gives the edge
   its description. It returns the pieces in order and the vertex between
   them, which is what names them. A crease that goes flat and returns to
-  its own side has not changed, and has no vertex there. *Not yet:* it is
-  not built
-  (`work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md`).
+  its own side has not changed, and has no vertex there. Today's means:
+  the reading is `WedgeWalk::changes`, on a row of a spline chart against
+  another row or a plane, and the cut is `topo`'s `part_at_changes`,
+  which the loft calls. *Not yet:* any other door, and an edge between
+  two analytic faces
+  (`work/loftmatch/only-a-lofts-edges-end-where-their-faces-turn.md`).
 - **The method is chosen by the geometry**, and never by the class that
   the stations suggest. The methods are today's means: a trigonometric
   polynomial along a line or conic, a polynomial per knot span along a
@@ -953,7 +956,7 @@ spline. It is built in arena order, with every tie broken and no hashing
 (`crates/bvh`). The boolean's edges against faces, the separation of
 placed parts, the census at rest, clearance, and picking in the viewport
 use it. *Not yet*: the intersection search (C3;
-`work/ssiarith/the-intersection-search-does-not-use-the-box-tree.md`).
+`work/ssi/the-intersection-search-does-not-use-the-box-tree.md`).
 
 ### NURBS scope
 
@@ -1087,7 +1090,7 @@ loop, so the rest of the torus does not have it. From this:
   inside-out: a band, or the torus less a disc, whose seams cut it open.
   *Not yet* reported: a face too thin for its area to say how much of the
   torus it claims, which the count below leaves out
-  (`work/scalar/check-6-passes-an-analytic-curved-face-whose-side-it-does-not-read.md`).
+  (`work/scalar/a-torus-face-too-thin-to-have-a-side-has-its-bit-held-by-its-edges-alone.md`).
 - **A face that is all of its torus less discs is a face like any other.**
   *Not yet* finished: its bit alone tells it from the patch inside its
   loops, and where that bit is wrong nothing yet sees the face run through

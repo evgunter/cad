@@ -175,7 +175,7 @@ impl<T: geom_core::Real> Read<T> {
 /// ([`face_read`]).
 #[expect(
     clippy::disallowed_methods,
-    reason = "a boundary conic's axis line proposed as a depth site: Centre::axis_line's (work/conic/topos-reporters-and-turning-axes-of-a-conic-read-its-centre-and-wait-on-the-centre-datum.md)"
+    reason = "a boundary conic's axis line proposed as a depth site: Centre::axis_line's (work/curve/topos-reporters-and-turning-axes-of-a-conic-read-its-centre-and-wait-on-the-centre-datum.md)"
 )]
 fn read_under<T: geom_brep::ScalarLanes>(body: &Body<T>, f: FaceKey, cover: Cover<T>) -> Read<T> {
     let face = body.proven_face(f);
@@ -276,7 +276,9 @@ fn gap<T: Decide>(hi: T, lo: T, band: Band) -> T {
     lo - hi - sweep_pad_width(band).times(geom_core::lit!(2.0)).at::<T>()
 }
 
-/// Whether a gap is definitely positive.
+/// Whether a gap is definitely positive. A gap is a floor on how far two
+/// faces' depths stand apart, and one that is not positive says nothing: the
+/// next is read, and then the faces are.
 fn clears<T: Decide>(gap: T, band: Band) -> bool {
     crate::validate::definitely_positive(DepthGapRead::Gap, gap, band)
 }
@@ -589,6 +591,32 @@ mod tests {
             CoverSpan::Whole,
         )
         .unwrap()
+    }
+
+    /// **No proof is asked of a gap that reads zero**, at a symbolic scalar.
+    /// Red where [`crate::validate::definitely_positive`] decides it as a
+    /// value.
+    #[test]
+    fn a_gap_that_reads_zero_asks_for_no_normal_form() {
+        use geom_core::sym::{ParamSymbol, SymBudget, profile, with_session};
+        use geom_core::{Interval, Real as _, Sym};
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 16,
+        };
+        let ((cleared, walks), _) = with_session(budget, || {
+            let x = |id, at| Sym::param_over(ParamSymbol::new(id), Interval::from_f64(at), at, at);
+            let (x, y) = (x(1, 1.0), x(2, 2.0));
+            let (lo, hi) = (
+                (x + y).powi(2),
+                x.powi(2) + x * y * Sym::from_f64(2.0) + y.powi(2),
+            );
+            profile::start_profile();
+            let cleared = clears(lo - hi, band());
+            (cleared, profile::take_profile().walk_ledger())
+        });
+        assert!(!cleared);
+        assert_eq!(walks, "", "a gap asked for a normal form");
     }
 
     fn z_axis() -> Around<f64> {

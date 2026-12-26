@@ -686,15 +686,21 @@ coordinate at fixed δ.
 an enclosure, never a number alone, and its width is part of the value.
 How narrow it must be depends only on what it is for, so there is one
 door, and every caller states its purpose and its work budget at the
-call; there is no default.
+call; there is no default. A question names the one quantity that it is
+about, and its answer holds that quantity alone: a measurement read on the
+way to another is not an answer, since nobody said how narrow it had to
+be. *Today's means:* the quantity is part of the question's type, and the
+closed-form reading, which has no width to state, stands outside the rule. *Not
+yet:* a volume's answer still carries the area, and no question asks for one
+(`work/quad/a-measured-area-has-no-width-asked-of-it.md`).
 
 - **A consumer that decides something passes its predicate**: a sign, a
   relation against a bound, or a containment. It is a named predicate
   ([verdicts]), and closed data at the public doors. A sign is read off
-  the enclosure alone. The door refines where the enclosure is widest
-  until the predicate is decided, no narrower enclosure could decide it,
-  refinement stops paying, or the budget is spent, and records the
-  decision at every round it asks.
+  the enclosure alone. The door refines whatever the answer still waits
+  on, widest first, until the predicate is decided, no narrower enclosure
+  could decide it, refinement stops paying, or the budget is spent, and
+  records the decision at every round it asks.
 - **A claim on a volume states its own tolerance**, a volume, beside its
   bound. ε says how far a point may be out, and how much volume matters
   is for the claim's author to say, claim by claim. So this tolerance is
@@ -709,14 +715,19 @@ call; there is no default.
   changes, which is ε times the boundary's area to first order, widens
   the enclosure, and the widened enclosure is read alone, as a sign's is.
 - **A consumer that wants the number and nothing else passes a
-  resolution**: the boundary displacement that the enclosure's width may
-  amount to. That is a sizing and decides nothing against ε. The model
-  defines a volume only to ε of boundary displacement, so no finer
-  resolution is offered. Whoever would compare the result against
+  resolution**, which for a volume is the boundary displacement that the
+  enclosure's width may amount to. That is a sizing and decides nothing
+  against ε. The model defines a volume only to ε of boundary
+  displacement, so no finer resolution is offered. Whoever would compare the result against
   anything passes that comparison instead, so no decision is made on a
   bracket sized by a guess; the same holds of any bound a kernel
   decision stands on. A reading that only builds such a bound keeps or
   drops what it reads on certified error, and asks no band of its own.
+- **An area's resolution is an area.** A ripple lower than ε can multiply
+  a surface's area, so no displacement of the boundary answers to a width
+  of its area, and ε sets no least one. The area measured is that of the
+  surface as the body describes it. What a claim on an area would mean is
+  open for the same reason, and the door offers none.
 - **The budget bounds refinement, not the reading.** It is a multiple of
   reading the measured surface once, which any answer costs, so no
   budget refuses that. The kernel's own questions each state a constant,
@@ -780,8 +791,6 @@ yet:* a staircase of steps each under ε
 (`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
 a prism folded just past the band
 (`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`),
-a pipe whose two bends have nearly equal rings
-(`work/importgate/a-pipe-of-two-nearly-equal-bends-does-not-re-import.md`),
 a bend that opens on a flare
 (`work/importgate/a-flare-that-runs-into-a-bend-refuses-to-import.md`),
 and a ball a fraction of ε off the circle it shares with a bend
@@ -1105,9 +1114,9 @@ changes their cells, never re-derived at the gate.
   band along a part of its edge, or goes smooth there, has not changed
   sign, and ends no edge: where such a stretch begins is known only as
   well as the band allows, so it has no place for a vertex. Nor has a
-  stretch where the reading is undecided ([edges]). *Not yet:* no door
-  places the vertex, and such an edge refuses
-  (`work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md`).
+  stretch where the reading is undecided ([edges]). *Not yet:* only a
+  loft's edges are ended so, and from any other door such an edge refuses
+  (`work/loftmatch/only-a-lofts-edges-end-where-their-faces-turn.md`).
 - **A cut on a face is there because its author wrote it or because a
   reader needs it.** A seam is a property of a face, not a place on its
   surface, and a wall keeps the cuts its author wrote. The kernel adds
@@ -1312,6 +1321,32 @@ its own. Two entities are two records unless healing joins them, and no
 comparison of printed values decides which record a face wears. Each
 face is certified against its record, and the writer emits one entity
 per record.
+
+**A document holds the file that it imports.** `[import.document]` A
+file is the text of a construction, as a profile's program is, so what a
+document states is the file's content and how to read it. The body is
+built from that content again whenever the document is, and is stored
+nowhere ([topology.body]). Nothing looks for the file outside the
+document ([pure-model]), so a part that is an import builds the same
+wherever it is taken, and a newer file on a disk changes nothing until
+someone puts it in the document. *Today's means:* an `Import` node, with
+its body in a space of its own; a saved document carries the bytes, and
+its hash covers them by their own hash. *Not yet*
+(`work/export/a-document-cannot-hold-an-imported-body.md`).
+
+**Replacing an import's file says that the same part has been revised.**
+`[import.revision]` The edit states which cells of the new file are which
+cells of the old. Those keep their names, wherever they now lie, so what
+selects them goes on, here and in every document that uses the part.
+Whatever the edit does not state is new, and the old name stops and says
+so ([loud-failure]). A file's own numbering keeps nothing, because it is
+the order in which one writer printed. What is the same is the author's
+to say, so nothing is kept unless a person has accepted it, and no check
+afterwards disputes it. To put *another* part there is a different act: a
+new import, with its readers re-pointed. *Today's means* of finding what
+to propose: a new face is offered as an old one where the two lie on one
+surface at the file's band, overlap, and are each other's only match.
+*Not yet* (the same row).
 
 **Non-goal: feature recognition.** Adoption recovers *what each locus
 is*, not *how the body was modeled*. An imported body carries no
@@ -2023,9 +2058,20 @@ one space ([placement.spaces]).
 **An assertion checks and never places.** `Assert { measure, relation,
 bound }` (`≤`, `≥`, `=`, the bound a variable) states a relation the
 author claims and the kernel checks. It is reported, and never refuses
-the build. Its subject may be `clearance(a, b)` between two selections,
+the build. Its subject may be `min distance(a, b)` between two selections,
 decided by ERROR-DESIGN E7's sweep at the bound without computing the
 minimum.
+
+**What a part is for is said by its author, and by nothing else.** Some
+questions about a part have no answer until its author says what is
+meant: which way it leaves its mould, and how much its walls must lean.
+Each is an assertion that carries what was meant, and on a part where
+nobody asserted it nothing is said, since a direction guessed for a part
+that nobody moulds is a finding about nothing ([intrinsic.no-guess]).
+Such a requirement is decided as it stands, with no value computed that
+arithmetic could then read. Today these are a clearance, and DRAFT-DESIGN
+DR6's two: that a body releases along a pull, and that faces have a
+least draft.
 
 **Existence is a claim.** Every body seat takes ∅ as a normal body
 ([topology.conventions]), so that a body exists is something an author
@@ -2056,21 +2102,28 @@ checked all the same.
 **What quiets a finding.** `[assertions.quiet]` A holding assertion
 quiets a finding when it says the same thing, and speaks for nothing
 else, so a new contact or overlap is loud until something says
-otherwise. Saying the same is:
+otherwise. Saying the same is, in the measures of
+ERROR-DESIGN E3:
 
 | Finding | A holding assertion that says it |
 |---|---|
-| contact | `Gap = 0` between the finding's two cells as its record carries them, whatever their dimension and wherever they lie |
-| flush pair | `Gap = 0` over the two faces, read on their sides |
-| interference | `Gap ≤ b` or `= b`, `b` negative, over an opposed pair of faces that bound the overlap, where every face bounding it lies between the carriers of an asserted pair |
-| poses that coincide (a centre on an axis, a vertex on a split's plane) | `Distance = 0` between those poses, or for the vertex `Gap = 0` |
+| contact | between the finding's two cells as its record carries them, whatever their dimension and wherever they lie: `offset = 0` over two flat faces, and `min offset = 0` where one is round, or an edge or a vertex (`max`, where the far side is what touches, as between two rods nested) |
+| flush pair | `offset = 0` over the two faces, read on their sides |
+| interference | `offset ≤ b` or `= b`, `b` negative, over an opposed pair of faces that bound the overlap (for a round one, the `min` or `max` that its contact is said by), where every face bounding it lies between the carriers of an asserted pair |
+| poses that coincide (a centre on an axis, a vertex on a split's plane) | `offset = 0` between them |
+| two axes that are one | `offset = 0` of either face's stretch of its own axis from the other axis |
+| two axes that meet | `min distance = 0` between the axes |
 | more pieces than stated | `solids(x) = n`, `n` the count found |
 
-- An assertion about two bodies meeting reads the `Gap`'s output
+- An assertion about two bodies meeting reads the offset's output
   directly and admits only values of the finding's sign. A contact, a
-  flush pair and coinciding poses are quieted by `= 0` alone: a bound
-  there is a tolerance, not the statement.
-- A `Gap` reads each face's material side, so a tangency between opposed
+  flush pair, coinciding poses and meeting axes are quieted by `= 0`
+  alone: a bound there is a tolerance, not the statement. A distance between
+  parts has no sign, so it quiets no contact.
+- Over two flat faces only the bare offset says a finding. A face that
+  leans can have a `min offset` below 0 beside the other, where nothing
+  overlaps.
+- An offset reads each face's material side, so a tangency between opposed
   faces (a rod resting on a plate) is a contact it can state. It reads
   bodies of one space, so it quiets only findings between those.
 - An overlap the kernel cannot bound is loud, and nothing quiets it.
