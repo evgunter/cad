@@ -13,9 +13,13 @@
 //!
 //! **`ellipse(c, along, a, b)`: the whole ellipse** ([`whole`], §2a), from
 //! its two semi-axes. Its data fix it once, so nothing in it can disagree.
+//!
+//! Either stores the ellipse at every ratio of its semi-axes, 1 included.
+//! That a circle's arc may stand in for it is validation's to choose,
+//! where the leg's joints are known ([`crate::round_leg`]).
 
-use geom_core::k_stats::{decide, decide_reported, prove, straddle};
-use geom_core::{ArcSweep, Band, Decide, Ellipse2, Margin, Point2, Real, Sign, Tol, Vec2};
+use geom_core::k_stats::{decide_reported, prove, straddle};
+use geom_core::{ArcSweep, Decide, Ellipse2, Margin, Point2, Real, Sign, Tol, Vec2};
 
 use super::program::{ClosedLoop, Step, Target};
 use super::verbs::gate_positive;
@@ -114,7 +118,7 @@ fn close<T: Decide, F: Flavor, A, Tgt>(
 }
 
 /// **The leg `spec` draws from the tip `at`**, its data checked and its
-/// tangents and arms read off what it stores ([`stored`]): the
+/// tangents and arms read off what it stores: the
 /// ellipse's own at each end's phase, which is how validation reads them.
 fn ellipse_leg<T: Decide>(
     at: Point2<T>,
@@ -136,7 +140,7 @@ fn ellipse_leg<T: Decide>(
         start_arm: seg::ellipse_lever(ellipse, at, chord),
         end: ellipse.heading(ellipse.phase_at(end), turn),
         arm: seg::ellipse_lever(ellipse, end, chord),
-        leaving: stored(built, band)?,
+        leaving: Drawn::Curve(Curve::Ellipse(built)),
     })
 }
 
@@ -172,9 +176,6 @@ pub(super) fn whole<T: Decide>(
         turn,
     };
     let vertex = centre + principal.get() * a;
-    let Drawn::Curve(Curve::Ellipse(built)) = stored(built, band)? else {
-        return Err(super::disagrees("an `ellipse` stored as no ellipse arc"));
-    };
     let form = super::StepForm::Ellipse;
     let pieces = crate::structure::carrier_schedule(form)?.pieces();
     let [piece] = pieces[..] else {
@@ -191,23 +192,6 @@ pub(super) fn whole<T: Decide>(
         form.verb(),
     )?;
     Ok(vec![(vertex, built.constructed())])
-}
-
-/// **The segment an ellipse stores, a leg's or a whole one's: the one
-/// place that says what becomes of a stretch near 1.** An ellipse whose
-/// two semi-axes the tolerance does not tell apart is a circle to it, and
-/// a circle is a carrier of its own, so the step refuses and names the
-/// verbs that write one ([`PathError::StretchNearCircle`]), as validation refuses the same
-/// ellipse in a table (`Gate::EllipseSemiAxesApart`).
-fn stored<T: Decide>(built: BuiltEllipse<T>, band: Band) -> Result<Drawn<T>, PathError<T>> {
-    let difference = built.ellipse.semi_u - built.ellipse.semi_v;
-    match decide(Gate::PathStretchRound, Margin::of(difference), band) {
-        Ok(Sign::Positive | Sign::Negative) => Ok(Drawn::Curve(Curve::Ellipse(built))),
-        Ok(Sign::Zero) => Err(PathError::StretchNearCircle {
-            difference: length(difference),
-        }),
-        Err(source) => Err(PathError::escalated(source)),
-    }
 }
 
 /// **The ellipse arc `spec` names from `at`**, each datum checked before
