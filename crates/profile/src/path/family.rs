@@ -1569,8 +1569,15 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
         self.core.arc_leaves_no_bound_arrival()?;
-        let (at, ang) = self.dep()?;
-        let leg = spec.leg(DirectedPoint { at, dir: ang }, tol)?;
+        let (at, heading) = self.pose()?;
+        let ang = heading.unit();
+        let leg = spec.leg(
+            DirectedPoint {
+                at: at.point(),
+                dir: ang,
+            },
+            tol,
+        )?;
         // The centre is the start moved `σ·r` along the departure's left
         // normal and the end is the start turned through the sweep, so
         // each end's radial is its tangent turned
@@ -1590,7 +1597,10 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
             PieceRole::Leg,
         )?;
         let arm = leg.arc.radius.min(leg.chord);
-        Ok(in_state(self.core, leg_end_tip(leg.end, leg.end_dir, arm)))
+        Ok(in_state(
+            self.core,
+            leg_end_tip(leg.end, heading.turned_by(leg.turn), arm),
+        ))
     }
 }
 
@@ -1644,7 +1654,7 @@ impl<T: ArcCarrierScalar> PartialPath<T, HasPos<Plain>, NoAng> {
         let pos = self.tip.pos.as_ref().ok_or(PathError::UnderdeterminedLeg {
             site: "fused arc incoming on a tip without a position",
         })?;
-        let at = pos.at;
+        let at = pos.at.point();
         let (side, start) = spec.side(at, tol)?;
         // A Plain point carries no incoming tangent, so there is no
         // junction to check here — the directed-point flavor runs it in
@@ -1702,7 +1712,7 @@ impl<T: ArcCarrierScalar> PartialPath<T, HasPos<WithIncoming>, NoAng> {
         let pos = self.tip.pos.as_ref().ok_or(PathError::UnderdeterminedLeg {
             site: "fused arc incoming on a tip without a position",
         })?;
-        let at = pos.at;
+        let at = pos.at.point();
         let inc = pos.incoming.ok_or(PathError::UnderdeterminedLeg {
             site: "fused arc incoming on a leg end without incoming data",
         })?;

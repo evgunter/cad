@@ -486,8 +486,11 @@ pub struct TangentArcLeg<T: Real> {
     /// The leg's arc: the derived centre, the authored radius and the
     /// signed sweep.
     pub arc: geom_core::Arc2<T>,
-    /// The end tangent (departure rotated by the signed sweep).
+    /// The end tangent (departure rotated by the signed sweep), which
+    /// the arc's end radial is turned from.
     pub end_dir: UnitVec2<T>,
+    /// The signed sweep, which the chain's heading turns by.
+    pub turn: T,
     /// The chord length, meters (the junction-lever cap).
     pub chord: T,
 }
@@ -600,6 +603,7 @@ pub(crate) fn tangent_arc_leg<T: Decide>(
             sweep: four * (signed / four).tan().atan(),
         },
         end_dir,
+        turn: signed,
         chord,
     })
 }

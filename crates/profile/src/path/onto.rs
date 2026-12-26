@@ -14,9 +14,9 @@ use geom_core::{Decide, Point2, Real, Tol};
 
 use super::program::{ClosedLoop, Step, Target};
 use super::{
-    ArrivesTangent, Core, Emitted, Flavor, HasPos, Incoming, NoAng, PartialPath, PathError,
-    PosData, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state, leg_arm, leg_end_tip,
-    onto_arc_geom, sealed, seam_joint,
+    ArrivesTangent, Core, Emitted, Flavor, HasPos, Heading, Incoming, NoAng, PartialPath,
+    PathError, PosData, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state, leg_arm,
+    leg_end_tip, onto_arc_geom, sealed, seam_joint,
 };
 use crate::structure::PieceRole;
 
@@ -134,7 +134,7 @@ impl<T: Decide> ArcOnto<T> {
     pub(super) fn director_kernel(
         mut self,
         step: Step<T>,
-        arrival: Result<UnitVec2<T>, PathError<T>>,
+        arrival: Result<Heading<T>, PathError<T>>,
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
         self.core.record(step);
@@ -148,11 +148,11 @@ impl<T: Decide> ArcOntoStart<T> {
     pub(super) fn director_kernel(
         mut self,
         step: Step<T>,
-        arrival: Result<UnitVec2<T>, PathError<T>>,
+        arrival: Result<Heading<T>, PathError<T>>,
         tol: Tol,
     ) -> Result<ClosedLoop<T>, PathError<T>> {
         self.core.record(step);
-        close(self.core, &self.tip, Some(arrival?), tol)
+        close(self.core, &self.tip, Some(arrival?.unit()), tol)
     }
 }
 
@@ -183,11 +183,11 @@ fn land<T: Decide>(
     mut core: Core<T>,
     tip: &Tip<T>,
     p: Point2<T>,
-    arrival: UnitVec2<T>,
+    arrival: Heading<T>,
     tol: Tol,
 ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
     let pos = tip_pos(tip)?;
-    let (g, departure) = onto_arc_geom(pos.at, arrival, p, tol)?;
+    let (g, departure) = onto_arc_geom(pos.at.point(), arrival.unit(), p, tol)?;
     depart(&mut core, pos, departure, tol)?;
     let (leaving, _) = core.tangent_leg(&g, p)?;
     core.push(p, Emitted::ArcLeg(leaving), PieceRole::Leg)?;
@@ -217,7 +217,7 @@ fn close<T: Decide>(
         (None, Some(start_ang)) => (SeamArrival::Supplied, start_ang),
         (None, None) => unreachable!("a leg was drawn, so the start direction is bound"),
     };
-    let (g, departure) = onto_arc_geom(pos.at, arrival, start_pos, tol)?;
+    let (g, departure) = onto_arc_geom(pos.at.point(), arrival, start_pos, tol)?;
     let start_ang = depart(&mut core, pos, departure, tol)?;
     let arriving = Incoming::fresh(arrival, leg_arm(g.carrier, g.chord));
     seam_joint(&mut core, how, &arriving, start_ang, tol)?;

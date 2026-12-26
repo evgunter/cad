@@ -906,7 +906,7 @@ transition_table! {
             /// the sketch plane; position pending).
             on [] Open;
             fn angle [<T: Real>(self, theta: T) -> PartialPath<T, NoPos, HasAng>] {
-                self.director(Step::Angle(theta), super::UnitVec2::of_angle(theta))
+                self.director(Step::Angle(theta), super::Heading::of_angle(theta))
             }
             arms {
                 Entry => {
@@ -937,7 +937,7 @@ transition_table! {
             fn angle [(mut self, theta: T, tol: Tol)
                 -> Result<PartialPath<T, P, HasAng>, PathError<T>>] {
                 self.core.record(Step::Angle(theta));
-                self.director(super::UnitVec2::of_angle(theta), tol)
+                self.director(super::Heading::of_angle(theta), tol)
             }
             arms {
                 Open(p0) => Ok(Applied::Tip(DynTip::Angle(p0.angle(theta, tol)?))),
@@ -996,7 +996,7 @@ transition_table! {
             on [T: Decide] super::ArcOnto<T>;
             fn angle [(self, theta: T, tol: Tol)
                 -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>] {
-                self.director_kernel(Step::Angle(theta), Ok(super::UnitVec2::of_angle(theta)), tol)
+                self.director_kernel(Step::Angle(theta), Ok(super::Heading::of_angle(theta)), tol)
             }
             arms {
                 ArcOnto(p0) => Ok(Applied::Tip(DynTip::DirectedPoint(p0.angle(theta, tol)?))),
@@ -1007,7 +1007,7 @@ transition_table! {
             /// classified.
             on [T: Decide] super::ArcOntoStart<T>;
             fn angle [(self, theta: T, tol: Tol) -> Result<ClosedLoop<T>, PathError<T>>] {
-                self.director_kernel(Step::Angle(theta), Ok(super::UnitVec2::of_angle(theta)), tol)
+                self.director_kernel(Step::Angle(theta), Ok(super::Heading::of_angle(theta)), tol)
             }
             arms {
                 ArcOntoStart(p0) => Ok(Applied::Closed(p0.angle(theta, tol)?)),
@@ -1037,7 +1037,7 @@ transition_table! {
                 tol: Tol,
             ) -> Result<PartialPath<T, NoPos, HasAng>, PathError<T>>] {
                 let dir = super::unit_from_components(dx, dy, tol)?;
-                Ok(self.director(Step::Toward { dx, dy }, dir))
+                Ok(self.director(Step::Toward { dx, dy }, dir.into()))
             }
             arms {
                 Entry => {
@@ -1068,7 +1068,7 @@ transition_table! {
             fn toward [(mut self, dx: T, dy: T, tol: Tol)
                 -> Result<PartialPath<T, P, HasAng>, PathError<T>>] {
                 self.core.record(Step::Toward { dx, dy });
-                self.director(super::unit_from_components(dx, dy, tol)?, tol)
+                self.director(super::unit_from_components(dx, dy, tol)?.into(), tol)
             }
             arms {
                 Open(p0) => Ok(Applied::Tip(DynTip::Angle(p0.toward(dx, dy, tol)?))),
@@ -1131,7 +1131,7 @@ transition_table! {
             fn toward [(self, dx: T, dy: T, tol: Tol)
                 -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>] {
                 let arrival = super::unit_from_components(dx, dy, tol);
-                self.director_kernel(Step::Toward { dx, dy }, arrival, tol)
+                self.director_kernel(Step::Toward { dx, dy }, arrival.map(Into::into), tol)
             }
             arms {
                 ArcOnto(p0) => Ok(Applied::Tip(DynTip::DirectedPoint(p0.toward(dx, dy, tol)?))),
@@ -1143,7 +1143,7 @@ transition_table! {
             on [T: Decide] super::ArcOntoStart<T>;
             fn toward [(self, dx: T, dy: T, tol: Tol) -> Result<ClosedLoop<T>, PathError<T>>] {
                 let arrival = super::unit_from_components(dx, dy, tol);
-                self.director_kernel(Step::Toward { dx, dy }, arrival, tol)
+                self.director_kernel(Step::Toward { dx, dy }, arrival.map(Into::into), tol)
             }
             arms {
                 ArcOntoStart(p0) => Ok(Applied::Closed(p0.toward(dx, dy, tol)?)),
@@ -3788,10 +3788,10 @@ pub fn pen<T: ArcCarrierScalar>(
     };
     fn of<T: Real, P, A>(p: &PartialPath<T, P, A>, state: TipState) -> Option<Pen<T>> {
         let pos = p.tip.pos.as_ref()?;
-        let bound = p.tip.ang.as_ref().map(|b| b.dir);
-        let incoming = pos.incoming.as_ref().map(|i| i.ang);
+        let bound = p.tip.ang.as_ref().map(|b| b.dir.unit());
+        let incoming = pos.incoming.as_ref().map(|i| i.ang.unit());
         Some(Pen {
-            at: pos.at,
+            at: pos.at.point(),
             heading: bound.or(incoming),
             state,
         })

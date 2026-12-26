@@ -440,12 +440,15 @@ mod family;
 mod onto;
 mod open;
 pub mod order;
+mod pose;
 pub mod prefix;
 pub mod program;
 pub mod schedule;
 pub mod shape;
 pub(crate) mod verbs;
 pub mod words;
+
+use pose::{Heading, Place};
 
 pub use arc_fillet::ArcCarrierScalar;
 pub use ellipse::EllipseLeg;
@@ -2669,14 +2672,6 @@ impl CoordinateAxis {
             Self::Y => y,
         }
     }
-
-    /// `p` with this coordinate written `at`.
-    fn written<T: Real>(self, p: Point2<T>, at: T) -> Point2<T> {
-        match self {
-            Self::X => Point2::new(at, p.y),
-            Self::Y => Point2::new(p.x, at),
-        }
-    }
 }
 
 impl core::fmt::Display for CoordinateAxis {
@@ -3556,8 +3551,8 @@ use directed::{Bound, Incoming, Run};
 /// point holds, and the module's privacy is what says so.
 mod directed {
     use super::{
-        DirectionBoundBy, PathError, Point2, Real, StraightTarget, Tol, UnitVec2, length,
-        linear_band,
+        DirectionBoundBy, Heading, PathError, Place, Point2, Real, StraightTarget, Tol, UnitVec2,
+        length, linear_band,
     };
     use crate::gate::Gate;
     use geom_core::k_stats::decide;
@@ -3569,7 +3564,7 @@ mod directed {
     /// fields, so no reader can tell which vertex anchors it.
     #[derive(Clone, Copy, Debug)]
     pub(super) struct Run<T: Real> {
-        anchor: Point2<T>,
+        anchor: Place<T>,
         dir: UnitVec2<T>,
     }
 
@@ -3578,22 +3573,25 @@ mod directed {
         /// one spelling of the anchored-ray reading that
         /// [`Run::lands_on_ray`] decides.
         pub(super) fn across(&self, p: Point2<T>) -> T {
+            // The line and `p` in the anchor's own frame, so the reading
+            // is rounded at their distance and not at the sketch's.
+            let zero = Point2::new(T::zero(), T::zero());
             geom_core::Line2 {
-                origin: self.anchor,
+                origin: zero,
                 dir: self.dir.get(),
             }
-            .side(p)
+            .side(zero + self.anchor.to(p))
         }
 
         /// How far along this line's direction `p` stands from `from`,
         /// in metres.
-        pub(super) fn along(&self, from: Point2<T>, p: Point2<T>) -> T {
-            self.dir.get().dot(p - from)
+        pub(super) fn along(&self, from: Place<T>, p: Point2<T>) -> T {
+            self.dir.get().dot(from.to(p))
         }
 
         /// The line bound at `anchor` along `dir`: a straight leg whose
         /// direction was bound where it starts begins a run there.
-        pub(super) fn bound(anchor: Point2<T>, dir: UnitVec2<T>) -> Self {
+        pub(super) fn bound(anchor: Place<T>, dir: UnitVec2<T>) -> Self {
             Self { anchor, dir }
         }
 
@@ -3639,7 +3637,7 @@ mod directed {
         /// two are kept apart.
         pub(super) fn lands_on_ray(
             &self,
-            at: Point2<T>,
+            at: Place<T>,
             target: Point2<T>,
             which: StraightTarget,
             tol: Tol,
@@ -3677,14 +3675,14 @@ mod directed {
     /// wherever the direction was bound afresh.
     #[derive(Clone, Copy, Debug)]
     pub(super) struct Bound<T: Real> {
-        pub(super) dir: UnitVec2<T>,
+        pub(super) dir: Heading<T>,
         pub(super) by: DirectionBoundBy,
         run: Option<Run<T>>,
     }
 
     impl<T: Real> Bound<T> {
         /// A direction bound where it is authored.
-        pub(super) fn fresh(dir: UnitVec2<T>) -> Self {
+        pub(super) fn fresh(dir: Heading<T>) -> Self {
             Self {
                 dir,
                 by: DirectionBoundBy::Author,
@@ -3693,7 +3691,7 @@ mod directed {
         }
 
         /// The bearing `.tangent()` inherits bitwise, riding `run`.
-        pub(super) fn onward(dir: UnitVec2<T>, run: Run<T>) -> Self {
+        pub(super) fn onward(dir: Heading<T>, run: Run<T>) -> Self {
             Self {
                 dir,
                 by: DirectionBoundBy::Tangent,
@@ -3703,7 +3701,7 @@ mod directed {
 
         /// The reverse of it, which `.cusp()` binds, the run reversed
         /// with it.
-        pub(super) fn back(dir: UnitVec2<T>, run: Run<T>) -> Self {
+        pub(super) fn back(dir: Heading<T>, run: Run<T>) -> Self {
             Self {
                 dir: -dir,
                 by: DirectionBoundBy::Cusp,
@@ -3714,8 +3712,8 @@ mod directed {
         /// The run a straight leg from `at` along this direction rides:
         /// the inherited one, or one begun at `at`, where the direction
         /// was bound.
-        pub(super) fn run_at(&self, at: Point2<T>) -> Run<T> {
-            self.run.unwrap_or(Run::bound(at, self.dir))
+        pub(super) fn run_at(&self, at: Place<T>) -> Run<T> {
+            self.run.unwrap_or(Run::bound(at, self.dir.unit()))
         }
     }
 
@@ -3726,7 +3724,7 @@ mod directed {
     /// [`Incoming::run_from`]).
     #[derive(Clone, Copy, Debug)]
     pub(super) struct Incoming<T: Real> {
-        pub(super) ang: UnitVec2<T>,
+        pub(super) ang: Heading<T>,
         pub(super) arm: T,
         run: Option<Run<T>>,
     }
@@ -3734,9 +3732,9 @@ mod directed {
     impl<T: Real> Incoming<T> {
         /// A point whose direction was bound where it ends: the bare
         /// representation, its run starting at its own position.
-        pub(super) fn fresh(ang: UnitVec2<T>, arm: T) -> Self {
+        pub(super) fn fresh(ang: impl Into<Heading<T>>, arm: T) -> Self {
             Self {
-                ang,
+                ang: ang.into(),
                 arm,
                 run: None,
             }
@@ -3744,7 +3742,7 @@ mod directed {
 
         /// The end of a straight continuation along `run`: the
         /// representation it was itself checked against.
-        pub(super) fn continuing(run: Run<T>, ang: UnitVec2<T>, arm: T) -> Self {
+        pub(super) fn continuing(run: Run<T>, ang: Heading<T>, arm: T) -> Self {
             Self {
                 ang,
                 arm,
@@ -3755,10 +3753,10 @@ mod directed {
         /// The run a straight continuation from this point at `at`
         /// rides: the run it ends, or one starting here along its
         /// tangent.
-        pub(super) fn run_from(&self, at: Point2<T>) -> Run<T> {
+        pub(super) fn run_from(&self, at: Place<T>) -> Run<T> {
             self.run.unwrap_or(Run {
                 anchor: at,
-                dir: self.ang,
+                dir: self.ang.unit(),
             })
         }
     }
@@ -3787,11 +3785,11 @@ struct Tip<T: Real> {
     ang: Option<Bound<T>>,
 }
 
-/// The bound position bit: the point plus (directed flavor only) the
-/// incoming intrinsic data.
+/// The bound position bit: the point, held from what was written
+/// ([`Place`]), plus (directed flavor only) the incoming intrinsic data.
 #[derive(Clone, Debug)]
 struct PosData<T: Real> {
-    at: Point2<T>,
+    at: Place<T>,
     incoming: Option<Incoming<T>>,
 }
 
@@ -4425,7 +4423,7 @@ impl<T: Decide> Core<T> {
         if let Some(pending) = self.junction.take() {
             junction_check(&pending.inc, pending.dep, leaving_arm, false, pending.tol)?;
             self.junctions
-                .push((self.verts.len() - 1, pending.inc.ang, pending.dep));
+                .push((self.verts.len() - 1, pending.inc.ang.unit(), pending.dep));
         }
         if self.verts.len() == 1 && self.first_seg == FirstSeg::NotYet {
             self.first_seg = kind;
@@ -5203,7 +5201,7 @@ fn junction_check<T: Decide>(
     tol: Tol,
 ) -> Result<(), PathError<T>> {
     let band = linear_band(tol)?;
-    let u_in = inc.ang.get();
+    let u_in = inc.ang.unit().get();
     let u_dep = dep.get();
     let arm = inc.arm.min(leaving_arm);
     let escalate = |source: Escalation| {
@@ -5267,7 +5265,7 @@ fn seam_joint<T: Decide>(
         }
         SeamArrival::Checked => {
             seam_arrival_check(
-                arriving.ang,
+                arriving.ang.unit(),
                 arriving.arm,
                 core.first_leg_arm()?,
                 start_ang,
@@ -5417,7 +5415,7 @@ fn leg_arm<T: Real>(carrier: Option<ArcData<T>>, chord: T) -> T {
 ///
 /// Dividing by the rate magnifies the rounding of the departure and of the
 /// heading along the leg. That moves the end along the coordinate, which
-/// the end keeps ([`CoordinateAxis::written`]), and is not asked here.
+/// the end keeps ([`Place::written_at`]), and is not asked here.
 fn run_to_coordinate<T: Decide>(
     (axis, to): (CoordinateAxis, T),
     gap: T,
@@ -5486,13 +5484,17 @@ fn run_to_coordinate<T: Decide>(
 /// `a_runs_misses_are_read_against_its_own_line_and_never_sum` pins it.
 fn emit_straight_leg<T: Decide>(
     core: &mut Core<T>,
-    end: Point2<T>,
-    ang: UnitVec2<T>,
+    end: Place<T>,
+    ang: Heading<T>,
     run: Run<T>,
     line: LineFrom<T>,
 ) -> Result<Tip<T>, PathError<T>> {
-    let held = core.head_stride(line, end)?;
-    core.push(end, Emitted::Line(LineFrom::Held(held)), PieceRole::Leg)?;
+    let held = core.head_stride(line, end.point())?;
+    core.push(
+        end.point(),
+        Emitted::Line(LineFrom::Held(held)),
+        PieceRole::Leg,
+    )?;
     Ok(directed_tip(
         end,
         Incoming::continuing(run, ang, held.get().length()),
@@ -6500,12 +6502,12 @@ fn in_state<T: Real, P, A>(core: Core<T>, tip: Tip<T>) -> PartialPath<T, P, A> {
 
 /// A directed-point tip minted by a leg end whose direction was bound
 /// where it ends: the bare representation, starting afresh.
-fn leg_end_tip<T: Real>(at: Point2<T>, ang: UnitVec2<T>, arm: T) -> Tip<T> {
-    directed_tip(at, Incoming::fresh(ang, arm))
+fn leg_end_tip<T: Real>(at: impl Into<Place<T>>, ang: impl Into<Heading<T>>, arm: T) -> Tip<T> {
+    directed_tip(at.into(), Incoming::fresh(ang, arm))
 }
 
 /// A directed-point tip at `at` holding `incoming`.
-fn directed_tip<T: Real>(at: Point2<T>, incoming: Incoming<T>) -> Tip<T> {
+fn directed_tip<T: Real>(at: Place<T>, incoming: Incoming<T>) -> Tip<T> {
     Tip {
         pos: Some(PosData {
             at,
@@ -6535,7 +6537,7 @@ impl Open {
             core,
             Tip {
                 pos: Some(PosData {
-                    at: p,
+                    at: p.into(),
                     incoming: None,
                 }),
                 ang: None,
@@ -6546,7 +6548,7 @@ impl Open {
     /// The kernel behind the table's `Open → Angle` rows: records the
     /// entry verb, then binds the direction. The step is the kernel's
     /// argument for the reason [`Open::at_kernel`] states.
-    fn director<T: Real>(self, step: Step<T>, dir: UnitVec2<T>) -> PartialPath<T, NoPos, HasAng> {
+    fn director<T: Real>(self, step: Step<T>, dir: Heading<T>) -> PartialPath<T, NoPos, HasAng> {
         let mut core = Core::empty();
         core.record(step);
         in_state(
@@ -7046,7 +7048,10 @@ impl<T: Decide, A: AngMarker> PartialPath<T, NoPos, A> {
         p: Point2<T>,
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<Plain>, A>, PathError<T>> {
-        match (self.tip.ang.map(|b| b.dir), self.core.pending.is_some()) {
+        match (
+            self.tip.ang.map(|b| b.dir.unit()),
+            self.core.pending.is_some(),
+        ) {
             (Some(theta), true) => {
                 self.core
                     .resolve_fillet(p, theta, ArrivalKind::Continues, false, tol)?;
@@ -7063,7 +7068,7 @@ impl<T: Decide, A: AngMarker> PartialPath<T, NoPos, A> {
             self.core,
             Tip {
                 pos: Some(PosData {
-                    at: p,
+                    at: p.into(),
                     incoming: None,
                 }),
                 ang: self.tip.ang,
@@ -7075,14 +7080,15 @@ impl<T: Decide, A: AngMarker> PartialPath<T, NoPos, A> {
 impl<T: Decide, P: PosMarker> PartialPath<T, P, NoAng> {
     fn director(
         mut self,
-        dir: UnitVec2<T>,
+        heading: Heading<T>,
         tol: Tol,
     ) -> Result<PartialPath<T, P, HasAng>, PathError<T>> {
+        let dir = heading.unit();
         if let Some(pos) = &self.tip.pos {
             if let Some(inc) = &pos.incoming {
                 self.core.pend_junction(inc, dir, tol)?;
             }
-            let at = pos.at;
+            let at = pos.at.point();
             if self.core.pending.is_some() {
                 self.core
                     .resolve_fillet(at, dir, ArrivalKind::Continues, false, tol)?;
@@ -7090,7 +7096,7 @@ impl<T: Decide, P: PosMarker> PartialPath<T, P, NoAng> {
                 self.core.start_ang = Some(dir);
             }
         }
-        self.tip.ang = Some(Bound::fresh(dir));
+        self.tip.ang = Some(Bound::fresh(heading));
         Ok(in_state(self.core, self.tip))
     }
 }
@@ -7144,8 +7150,8 @@ impl<T: Decide> PartialPath<T, HasPos<WithIncoming>, NoAng> {
                 site: "turn on a tip without incoming data",
             },
         )?;
-        let theta = turned(inc.ang, delta);
-        self.core.pend_junction(&inc, theta, tol)?;
+        let theta = inc.ang.turned_by(delta);
+        self.core.pend_junction(&inc, theta.unit(), tol)?;
         self.tip.ang = Some(Bound::fresh(theta));
         Ok(in_state(self.core, self.tip))
     }
@@ -7156,9 +7162,16 @@ impl<T: Decide> PartialPath<T, HasPos<WithIncoming>, NoAng> {
 // ------------------------------------------------------------------
 
 impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
-    /// The bound tip pose (backstopped: unreachable-missing data is a
-    /// typed error, never a panic).
+    /// The bound tip pose, as the chain stores it: where a construction
+    /// between two stored vertices starts.
     fn dep(&self) -> Result<(Point2<T>, UnitVec2<T>), PathError<T>> {
+        self.pose().map(|(at, dir)| (at.point(), dir.unit()))
+    }
+
+    /// **The bound tip pose, held from what was written**: what a step
+    /// that adds to it reads (backstopped: unreachable-missing data is a
+    /// typed error, never a panic).
+    fn pose(&self) -> Result<(Place<T>, Heading<T>), PathError<T>> {
         let pos = self.tip.pos.as_ref().ok_or(PathError::UnderdeterminedLeg {
             site: "directed tip without a position",
         })?;
@@ -7168,11 +7181,11 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         Ok((pos.at, ang.dir))
     }
 
-    /// The run a straight leg off the bound tip pose ([`Self::dep`])
+    /// The run a straight leg off the bound tip pose ([`Self::pose`])
     /// rides: the one its direction inherited (`.tangent()`,
     /// `.cusp()`), or one begun here, where its direction was bound.
-    fn ridden(&self, (at, dir): (Point2<T>, UnitVec2<T>)) -> Run<T> {
-        (self.tip.ang).map_or(Run::bound(at, dir), |bound| bound.run_at(at))
+    fn ridden(&self, (at, dir): (Place<T>, Heading<T>)) -> Run<T> {
+        (self.tip.ang).map_or(Run::bound(at, dir.unit()), |bound| bound.run_at(at))
     }
 
     /// **The straight leg along the bound direction, to an authored
@@ -7189,10 +7202,10 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         target: Point2<T>,
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
-        let (at, dir) = self.dep()?;
+        let (at, dir) = self.pose()?;
         let run = self.ridden((at, dir));
         run.lands_on_ray(at, target, StraightTarget::Point, tol)?;
-        let tip = emit_straight_leg(&mut self.core, target, dir, run, LineFrom::Chord)?;
+        let tip = emit_straight_leg(&mut self.core, target.into(), dir, run, LineFrom::Chord)?;
         Ok(in_state(self.core, tip))
     }
 
@@ -7224,7 +7237,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         let start_ang = self.core.start_ang.ok_or(PathError::UnderdeterminedLeg {
             site: "close before the entry direction is bound",
         })?;
-        let (at, dir) = self.dep()?;
+        let (at, dir) = self.pose()?;
         let run = self.ridden((at, dir));
         run.lands_on_ray(at, start_pos, StraightTarget::Start, tol)?;
         let held = self.core.head_stride(LineFrom::Chord, start_pos)?;
@@ -7247,7 +7260,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         len: T,
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
-        let (at, ang) = self.dep()?;
+        let (at, ang) = self.pose()?;
         let run = self.ridden((at, ang));
         let band = linear_band(tol)?;
         match decide(Gate::PathLegLength, Margin::of(len), band) {
@@ -7260,9 +7273,9 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
             }
             Err(source) => return Err(PathError::escalated(source)),
         }
-        let stride = Stride::new(ang, len);
-        let line = LineFrom::Pen(stride);
-        let tip = emit_straight_leg(&mut self.core, stride.end_from(at), ang, run, line)?;
+        let stride = Stride::new(ang.unit(), len);
+        let end = at.moved_by(stride.displacement());
+        let tip = emit_straight_leg(&mut self.core, end, ang, run, LineFrom::Pen(stride))?;
         Ok(in_state(self.core, tip))
     }
 
@@ -7281,15 +7294,13 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         to: T,
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
-        let (at, ang) = self.dep()?;
+        let (at, ang) = self.pose()?;
         let run = self.ridden((at, ang));
-        let (gap, rate) = (
-            to - axis.of([at.x, at.y]),
-            axis.of([ang.get().x, ang.get().y]),
-        );
+        let dir = ang.unit().get();
+        let (gap, rate) = (at.to_coordinate(axis, to), axis.of([dir.x, dir.y]));
         let len = run_to_coordinate((axis, to), gap, rate, tol)?;
-        let stride = Stride::new(ang, len);
-        let end = axis.written(stride.end_from(at), to);
+        let stride = Stride::new(ang.unit(), len);
+        let end = at.moved_by(stride.displacement()).written_at(axis, to);
         let tip = emit_straight_leg(&mut self.core, end, ang, run, LineFrom::Pen(stride))?;
         Ok(in_state(self.core, tip))
     }
@@ -7415,7 +7426,7 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
     fn departs(&self) -> Result<Departs<T>, PathError<T>> {
         let pos = self.tip_pos()?;
         let Some(bound) = self.tip.ang else {
-            return Ok(Departs::Free(pos.at));
+            return Ok(Departs::Free(pos.at.point()));
         };
         let arriving_arm = match bound.by {
             DirectionBoundBy::Author => None,
@@ -7428,9 +7439,9 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
             ),
         };
         Ok(Departs::Bound(
-            pos.at,
+            pos.at.point(),
             BoundDeparture {
-                dir: bound.dir,
+                dir: bound.dir.unit(),
                 by: bound.by,
                 arriving_arm,
             },
@@ -7465,7 +7476,10 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
         if let Departs::Bound(at, bound) = departs {
             departure_check(bound, leg.start, leg.start_arm, tol)?;
             tip = Tip {
-                pos: Some(PosData { at, incoming: None }),
+                pos: Some(PosData {
+                    at: at.into(),
+                    incoming: None,
+                }),
                 ang: None,
             };
         }
@@ -7538,7 +7552,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
         let pos = self.tip_pos()?;
-        let at = pos.at;
+        let at = pos.at.point();
         let hop = line_stride(p - at, StraightTarget::Point)?;
         let gamma = hop.director();
         if self.core.pending.is_some() {
@@ -7570,7 +7584,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
     /// arrival declaration says nothing about it.
     fn line_to_start(mut self, seam: SeamArrival, tol: Tol) -> Result<ClosedLoop<T>, PathError<T>> {
         let start_pos = self.core.entry_target()?;
-        let at = self.tip_pos()?.at;
+        let at = self.tip_pos()?.at.point();
         if self.core.pending.is_none() {
             // With nothing drawn, the tip is the entry at every value: the
             // seam's want of a first leg is the refusal, not the length.
@@ -7605,7 +7619,7 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
     /// The chord length, gated definitely positive: every arc leg spans
     /// a chord, and a closed carrier is [`circle`]'s business (PQ4).
     fn arc_chord(&self, end: Point2<T>, tol: Tol) -> Result<T, PathError<T>> {
-        let at = self.tip_pos()?.at;
+        let at = self.tip_pos()?.at.point();
         let band = linear_band(tol)?;
         let chord = (end - at).norm_squared().sqrt();
         match decide(Gate::PathArcChord, Margin::of(chord), band) {
@@ -7627,7 +7641,7 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
         end: Point2<T>,
         tol: Tol,
     ) -> Result<Option<BuiltArc<T>>, PathError<T>> {
-        let at = self.tip_pos()?.at;
+        let at = self.tip_pos()?.at.point();
         // The chord decided nonzero, so the line through it has a direction.
         self.arc_chord(end, tol)?;
         let band = linear_band(tol)?;
@@ -7663,7 +7677,7 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
         winding: ArcSweep,
         tol: Tol,
     ) -> Result<Option<BuiltArc<T>>, PathError<T>> {
-        let at = self.tip_pos()?.at;
+        let at = self.tip_pos()?.at.point();
         let band = linear_band(tol)?;
         let r_tip = (at - center).norm_squared().sqrt();
         let r_end = (end - center).norm_squared().sqrt();
@@ -7725,7 +7739,7 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
         bulge: T,
         tol: Tol,
     ) -> Result<Option<BuiltArc<T>>, PathError<T>> {
-        let at = self.tip_pos()?.at;
+        let at = self.tip_pos()?.at.point();
         self.arc_chord(end, tol)?;
         if crate::is_exact_zero(bulge) {
             return Ok(None);
@@ -7886,13 +7900,14 @@ impl<T: Decide> PartialPath<T, NoPos, HasAng> {
         anchor: Point2<T>,
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
-        let dir = self
+        let heading = self
             .tip
             .ang
             .ok_or(PathError::UnderdeterminedLeg {
                 site: "far-end anchor on a tip without a bound direction",
             })?
             .dir;
+        let dir = heading.unit();
         order::far_end_ends_an_open_fillet(self.core.pending.is_some())?;
         let (arc, fit_out) =
             self.core
@@ -7903,7 +7918,7 @@ impl<T: Decide> PartialPath<T, NoPos, HasAng> {
                 .push(anchor, Emitted::Line(LineFrom::Held(held)), PieceRole::Leg)?;
             Ok(in_state(
                 self.core,
-                leg_end_tip(anchor, dir, held.get().length()),
+                leg_end_tip(anchor, heading, held.get().length()),
             ))
         } else {
             // Exact fit: the trim reached the anchor, so the arc IS the
@@ -7923,7 +7938,7 @@ impl<T: Decide> PartialPath<T, NoPos, HasAng> {
                 PieceRole::Leg,
                 program::PieceEmission::on_side(head, arc_fillet::SideCarrier::Ray(dir)),
             )?;
-            Ok(in_state(self.core, leg_end_tip(head, dir, arc.radius)))
+            Ok(in_state(self.core, leg_end_tip(head, heading, arc.radius)))
         }
     }
 }
