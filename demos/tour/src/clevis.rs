@@ -129,6 +129,10 @@ fn cap(ev: &Evaluation<f64>, sweep: RecipeNodeId, end: CapEnd) -> StableName {
 }
 
 /// The foot's top: its one face whose outward normal is `+y`.
+//
+// GAP (work/refs/an-extrudes-side-wall-has-no-name-door.md): "the wall
+// over the rectangle's top side" has no name door, so every face's
+// normal is read.
 fn top_of(ev: &Evaluation<f64>, foot: RecipeNodeId) -> StableName {
     let mut tops = all_faces(ev, foot);
     tops.retain(|name| {

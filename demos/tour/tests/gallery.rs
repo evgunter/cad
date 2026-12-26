@@ -146,9 +146,9 @@ mod tests {
                     solids: 1,
                     faces: 6 + 2 * (5 + 1 + 2 + 2),
                 }),
-                why: "one placement, the bored part: the ear, the hub and the bore are placed \
-                      in the foot's space, not the world, and the mirror image is unioned \
-                      into the half before the bore",
+                why: "one placement, the bored part: the ear and the hub are drawn, and the \
+                      bore placed, in the foot's space, not the world, and the mirror image \
+                      is unioned into the half before the bore",
             },
             Shape {
                 name: "plate",
