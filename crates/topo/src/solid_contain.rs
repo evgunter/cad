@@ -1311,6 +1311,7 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
             }
         }
         s @ (Surface::Nurbs(_) | Surface::Approx(_)) => {
+            geom::surfaces::screw::screw_took_general_route(s, "a point against a solid");
             let Some(chart) = s.spline_chart() else {
                 unreachable!("a spline surface has a spline chart")
             };

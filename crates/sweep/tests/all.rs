@@ -53,6 +53,7 @@
 // loaded twice any more; if one ever is, the lint is meant to fire.
 mod common;
 mod euler_cube_support;
+mod flat_parts;
 mod mate2_common;
 mod reversal_contract;
 mod revolve_common;
@@ -1219,6 +1220,8 @@ mod s393_start_frame_door;
 mod s49_census_jurisdiction;
 #[path = "shell_cavity_embedded.rs"]
 mod shell_cavity_embedded;
+#[path = "shell_flat_parts.rs"]
+mod shell_flat_parts;
 #[path = "shell_general_door.rs"]
 mod shell_general_door;
 #[path = "straight_lofts_stacked_on_a_shared_rim.rs"]
@@ -1942,6 +1945,8 @@ mod check_seven_over_a_box_review;
 mod completion_keeps_what_a_face_stores;
 #[path = "completion_refuses_a_stale_row.rs"]
 mod completion_refuses_a_stale_row;
+#[path = "sections_swept_along_a_screw.rs"]
+mod sections_swept_along_a_screw;
 #[path = "separation_reads_turned_directions.rs"]
 mod separation_reads_turned_directions;
 #[path = "shell_drafted_cup.rs"]
@@ -1961,5 +1966,8 @@ mod walls_of_one_solid_that_cross;
 
 #[path = "review_pair_walk_names.rs"]
 mod review_pair_walk_names;
+
+#[path = "bodies_flush_at_the_size_of_the_box.rs"]
+mod bodies_flush_at_the_size_of_the_box;
 #[path = "what_a_band_adds_is_read_whole.rs"]
 mod what_a_band_adds_is_read_whole;

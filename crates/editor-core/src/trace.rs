@@ -382,7 +382,7 @@ pub(crate) fn pen_order(
 /// ([`profile::chain_states`], [`profile::TipState::pen`]). The walk
 /// stops at the first step it refuses, so a pen step past it is not
 /// judged. Asked by the walk of a program's shape
-/// ([`crate::ProfileProgram::structure`]). `at` is the loop's written
+/// ([`crate::ProfileProgram::partition`]). `at` is the loop's written
 /// address: the answer is the kernel step that refuses, and the refusal,
 /// which names the written step it draws.
 pub(crate) fn pen_fault_at(

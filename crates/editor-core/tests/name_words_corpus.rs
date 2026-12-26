@@ -712,7 +712,11 @@ fn documents_outside_the_corpus_read_apart_too() {
         let block = r.profile([0.0; 3], XY.0, XY.1, vec![square(2.0, 1.0, 2.0)]);
         let block = extrude(&mut r, block, 1.0);
         let pin = r.insert(Node::Profile(editor_core::ProfileProgram {
-            loops: vec![editor_core::LoopProgram::circle(0.5, 0.5, 0.2).expect("a circle")],
+            loops: vec![
+                editor_core::LoopProgram::circle(0.5, 0.5, 0.2)
+                    .expect("a circle")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }));
@@ -830,7 +834,7 @@ fn respoken_after_a_dropped_step() {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![rod_loop(false)],
+            loops: vec![rod_loop(false).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -871,7 +875,7 @@ fn respoken_after_a_dropped_step() {
             &doc,
             &DocEdit::SetProgram {
                 node: profile,
-                loops: vec![rod_loop(true)],
+                loops: vec![rod_loop(true).into()],
                 ids,
                 fresh: Vec::new(),
             },

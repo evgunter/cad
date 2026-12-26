@@ -971,7 +971,8 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         let t1 = on_the_old_turn(&carrier, (t0_old, t1_old), t0, t1, edge, band)?;
 
         // An arc minted between its moved corners (`arc_ends`) runs forward
-        // by its making, so this reads nothing of whether they passed.
+        // by its making, so this reads nothing of whether they passed: the
+        // body's edges are read against each other for that, below.
         crate::replace_face::corners_in_order(body, edge, (&carrier, (t0, t1)), point_at, band)?;
 
         // The carrier is VERIFIED onto both moved surfaces at its own
@@ -1096,6 +1097,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
     // carry the account of what stays linear in the body).
     work.close_gated("offset_charts_together")
         .map_err(|errors| ReplaceFaceError::ResultNotClosed { errors })?;
+    crate::replace_face::moved_edges_apart(&staged, specs.iter().map(|&(e, _)| e), band)?;
     let joins =
         crate::replace_face::staged_join(&mut staged, join, tol, &|v| scope.holds_vertex(v))?;
     body.adopt(staged);
