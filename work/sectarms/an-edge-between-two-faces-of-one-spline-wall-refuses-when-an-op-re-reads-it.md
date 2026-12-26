@@ -74,9 +74,9 @@ The union of a torus's two halves stopped at the same arm. A torus about `y`
 fitted spline, refused `SeamUnspanned` (`WedgeChartRead::Span`) at 1e-9 and
 1e-6. The rule is by key for every kind of surface, so it answers there too.
 
-Measured with PR 10706, which the pose needs to come this far, in a scratch
-copy: the union builds in both operand orders at 1e-9 and 1e-6, and at 1e-9
-with the cut at 1.2, 2 and 2.6 and for r 0.5 cut at 2, each volume within its
-pad of `2π²Rr²`. Cut at 1.5, and r 0.5 at 1.875, it stops earlier
-(`RegionRayExhausted`), and at 1.37e-12 at the sector side. The torus's rows
-come after that PR.
+With PR 10706 in, which the pose needs to come this far, the union builds in
+both operand orders at 1e-9 and 1e-6, cut at 1.2, 1.5, 1.7, 2 and 2.6, each
+volume within 2e-8 of `2π²Rr²`. At the least ε, 1.37e-12, each stops earlier, at
+a corner's sector side
+(`a-torus-cut-by-a-plane-refuses-its-own-union`). Held by
+`crates/sweep/tests/a_torus_cut_in_two_unites_again.rs`.

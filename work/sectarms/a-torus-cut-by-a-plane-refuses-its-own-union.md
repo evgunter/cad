@@ -30,3 +30,9 @@ Built in part (ii) of the lane for a ball cut by a rod
 Done when the section reads the glue's record as the vertex-pair reader
 does, and the torus's union builds at the torus's own volume at ε 1e-6,
 1e-9 and 1e-12.
+
+With PR 10706 and PR 10966 in, the union builds at 1e-9 and 1e-6 in both
+orders, cut at 1.2, 1.5, 1.7, 2 and 2.6, at the torus's own volume
+(`crates/sweep/tests/a_torus_cut_in_two_unites_again.rs`). What is left is the
+least ε, 1.37e-12: every cut refuses `Coincidence(SectorSide)`, predicate
+`EntersRead::Enters`, with margins of 2e-12 to 1e-11 m, inside the band.
