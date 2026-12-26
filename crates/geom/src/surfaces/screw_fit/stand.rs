@@ -293,15 +293,9 @@ impl ScrewNet {
     /// that it needs is not, or `u` is off the chart.
     #[must_use]
     pub fn off_radius(&self, u: f64, radius: f64) -> f64 {
-        let (p, knots) = (DEGREE, self.knots());
-        let Some(k) = (p..knots.len() - p - 1).find(|&k| knots[k] <= u && u <= knots[k + 1]) else {
+        let Some((q, _)) = self.section_at(u) else {
             return f64::INFINITY;
         };
-        let mid = point(bracket_mid((knots[k], knots[k + 1])));
-        let q = at(
-            &piece_series(&points(&knots), k, &self.section[k - p..=k], mid),
-            point(u) - mid,
-        );
         let r = (q.0.powi(2) + q.1.powi(2)).sqrt() * self.turn().square_range.sqrt();
         let slack = point(self.net_sup) + r * point(self.skew()) * point(2.0);
         certified_hi((r - point(radius)).abs() + slack)
