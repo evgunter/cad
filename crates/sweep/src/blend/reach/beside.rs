@@ -50,13 +50,31 @@ fn flat<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<Option<Frame<T::Valu
     })
 }
 
+/// **A straight edge as its face's cycle walks it**: entered at `from` and
+/// left at `to`, whichever way the edge itself runs. So the `from`s of a
+/// cycle's runs are its corners, each once and in order.
+#[derive(Clone, Copy)]
+struct Run<T: Real> {
+    from: Point3<T>,
+    to: Point3<T>,
+}
+
+impl<T: Real> Run<T> {
+    /// The straight edge from `start` to `end`, walked `along` it or against it.
+    fn walked([start, end]: [Point3<T>; 2], along: bool) -> Self {
+        let (from, to) = if along { (start, end) } else { (end, start) };
+        Self { from, to }
+    }
+}
+
 /// One edge of `face`: its straight run, or the places read along it.
 enum Side<T: Real> {
-    Straight(Point3<T>, Point3<T>),
+    Straight(Run<T>),
     Bent(Vec<Point3<T>>),
 }
 
-/// The edges of each cycle of `face`, the outer one first.
+/// The edges of each cycle of `face` in the order it walks them, the outer
+/// cycle first.
 fn sides<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<Vec<Vec<Side<T::Value>>>, BlendError> {
     let f = body
         .face(face)
@@ -75,15 +93,17 @@ fn sides<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<Vec<Vec<Side<T::Val
                     .loop_cycle(first)
                     .ok_or_else(|| unwalked(topo::EntityId::Loop(lp), "a face's cycle"))?;
                 for he in walk {
-                    let edge = body
-                        .get_half_edge(he)
-                        .ok_or_else(|| {
+                    let half = body.get_half_edge(he);
+                    let edge = half.and_then(|h| Some((h.edge, body.get_edge(h.edge)?)));
+                    let (edge, along) =
+                        edge.map(|(key, e)| (key, e.he_plus == he)).ok_or_else(|| {
                             unresolved(topo::EntityId::HalfEdge(he), "a face's boundary")
-                        })?
-                        .edge;
+                        })?;
                     let (c, t0, t1) = carrier_of(body, edge)?;
                     cycle.push(match c {
-                        Curve3::Line(_) => Side::Straight(place(&c, t0), place(&c, t1)),
+                        Curve3::Line(_) => {
+                            Side::Straight(Run::walked([t0, t1].map(|t| place(&c, t)), along))
+                        }
                         _ => Side::Bent(
                             (0..super::EDGE_SAMPLES)
                                 .map(|i| {
@@ -189,7 +209,7 @@ where
     // The runs of each cycle whose edges are all straight.
     let straight = |cycle: Vec<Side<T::Value>>| {
         let runs = cycle.into_iter().map(|side| match side {
-            Side::Straight(a, b) => Some((a, b)),
+            Side::Straight(run) => Some(run),
             Side::Bent(_) => None,
         });
         runs.collect::<Option<Vec<_>>>()
@@ -210,9 +230,9 @@ where
         left.is_empty() || round.iter().any(|g| left.iter().all(|&x| past(g, x)))
     };
     let by_edges = || {
-        let out = |cycle: &Option<Vec<_>>| {
+        let out = |cycle: &Option<Vec<Run<T::Value>>>| {
             let edges = cycle.as_ref();
-            edges.is_some_and(|edges| edges.iter().all(|&(a, b)| hull_is_out(vec![a, b])))
+            edges.is_some_and(|edges| edges.iter().all(|run| hull_is_out(vec![run.from, run.to])))
         };
         round.len() <= 1
             && cycles.iter().all(out)
@@ -226,7 +246,7 @@ where
     };
     Ok(mark_outcome(
         NO_DEEPER,
-        hull_is_out(outer.iter().map(|&(a, _)| a).collect()) || by_edges(),
+        hull_is_out(outer.iter().map(|run| run.from).collect()) || by_edges(),
     ))
 }
 
@@ -336,7 +356,7 @@ where
     let mut places: Vec<[f64; 3]> = Vec::new();
     for side in sides(body, face)?.into_iter().flatten() {
         match side {
-            Side::Straight(a, b) => segments.push((a, b)),
+            Side::Straight(run) => segments.push((run.from, run.to)),
             Side::Bent(read) => places.extend(read.into_iter().map(middle)),
         }
     }
@@ -384,4 +404,150 @@ where
             topo::point_in_solid_of(body, solid, box_corner(at), band, tol),
             Ok(topo::SolidContainment::In | topo::SolidContainment::OnBoundary)
         )
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::panic)]
+
+    use geom::Surface;
+    use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
+    use topo::boolean::BooleanOp;
+    use topo::{Body, FaceKey};
+
+    use super::super::{AmongPieces, Bound, Pieces, Role, Stretch};
+    use super::{no_deeper, runs, within};
+    use crate::test_support::{brick, corners, prism_at, realized};
+
+    fn tol() -> Tol {
+        Tol::witness()
+    }
+
+    fn band() -> Band {
+        Band::linear(tol()).unwrap()
+    }
+
+    /// The unit cube at the origin as a band's material, less `tubes` along z,
+    /// each about an axis through `(x, y)`.
+    fn material(tubes: &[((f64, f64), f64)]) -> Stretch<f64> {
+        let mut core = Vec::new();
+        for k in 0..3 {
+            let mut n = [0.0; 3];
+            n[k] = 1.0;
+            let n = Vec3::new(n[0], n[1], n[2]);
+            core.push(Bound::Affine { n, d: 1.0 });
+            core.push(Bound::Affine { n: -n, d: 0.0 });
+        }
+        for &((x, y), r) in tubes {
+            let axis = geom::Line {
+                origin: Point3::new(x, y, 0.0),
+                dir: UnitVec3::exact_z(),
+            };
+            let inside = false;
+            core.push(Bound::Tube { axis, r, inside });
+        }
+        let x = Vec3::new(1.0, 0.0, 0.0);
+        let frame = geom::Frame::new(Point3::origin(), x, Vec3::new(0.0, 1.0, 0.0));
+        Stretch {
+            bounds: core.iter().map(|b| (Role::Other, b.clone())).collect(),
+            core,
+            lo: Point3::origin(),
+            hi: Point3::new(1.0, 1.0, 1.0),
+            chain: 0,
+            sheet: None,
+            sides: Vec::new(),
+            surface: Surface::Plane { frame },
+            replaces: Vec::new(),
+            confine: None,
+            chains: vec![0],
+            skip: Vec::new(),
+            width: 1.0,
+            spine: None,
+            strips: Vec::new(),
+        }
+    }
+
+    /// Whether the face of `body` on `z = 0.5` that looks up comes no deeper
+    /// into `reach` than a touch.
+    fn top_is_out(body: &Body<f64>, reach: &Stretch<f64>) -> bool {
+        let on_top = |f: &FaceKey| match body.face_surface(*f) {
+            Ok(Surface::Plane { frame, .. }) => {
+                (frame.origin().z - 0.5).abs() < 1e-12 && frame.axis().z.abs() > 0.5
+            }
+            _ => false,
+        };
+        let top = body.faces().map(|(f, _)| f).find(on_top).unwrap();
+        let solid = body.solids().next().unwrap().0;
+        no_deeper(body, (solid, top), reach, (band(), tol())).unwrap()
+    }
+
+    /// **A place counts as in the material only where it is**, by more than the
+    /// band's escalation: not one 1e-4 out of it, however far into the other
+    /// solid that is. And the places looked at along a segment stop short of
+    /// the material's bounds. Red where either is given slack: a piece that
+    /// stands off a fill is then said for certain to overlap it.
+    #[test]
+    fn a_place_a_hair_out_of_the_material_is_not_in_it() {
+        let reach = material(&[]);
+        let body = brick((-1.0, 2.0), (-1.0, 2.0), (-1.0, 2.0), tol());
+        let solid = body.solids().next().unwrap().0;
+        let pieces = Pieces::left_by::<f64>(&body, (&[], &[]));
+        let request = AmongPieces {
+            pieces: &pieces,
+            reaches: &[],
+        };
+        let is_in = |x: f64| {
+            let to = (&reach, request);
+            within(&body, solid, [x, 0.5, 0.5], to, (band(), tol()))
+        };
+        assert!(is_in(1.0 - 1e-4) && is_in(1e-4), "inside by a hair");
+        assert!(!is_in(1.0 + 1e-4) && !is_in(-1e-4), "outside by a hair");
+        assert!(!is_in(1.0) && !is_in(1.0 - 0.5 * band().zero()), "on it");
+
+        let set = 1.5 * band().escalate();
+        let ends = [-1.0, 2.0].map(|x| Point3::new(x, 0.5, 0.5));
+        let [(from, to)] = runs(&reach.core, ends[0], ends[1], set)[..] else {
+            panic!("the segment is in the material once")
+        };
+        let at = |t: f64| -1.0 + 3.0 * t;
+        assert!(at(from) > 0.5 * set && at(to) < 1.0 - 0.5 * set);
+    }
+
+    /// **A face's windows are read as its outline is**: a wide plate with a
+    /// window round the material, and a tooth of the plate that comes in from
+    /// the window's side to the material's middle. The outline is out of the
+    /// material and so is each corner of the plane's section of it. Red where
+    /// the tooth's edges are left out.
+    #[test]
+    fn a_tooth_into_a_window_is_deeper() {
+        let plate = brick((-3.0, 4.0), (-3.0, 4.0), (0.0, 0.5), tol());
+        let window = |ring: &[(f64, f64)]| {
+            let hole = prism_at(corners(ring), -1.0, 3.0, tol());
+            realized(BooleanOp::Subtract, &plate, &hole, tol())
+        };
+        let round = [(-1.0, -1.0), (2.0, -1.0), (2.0, 2.0), (-1.0, 2.0)];
+        assert!(top_is_out(&window(&round), &material(&[])), "the window");
+        let toothed = [
+            (-1.0, -1.0),
+            (2.0, -1.0),
+            (2.0, 0.4),
+            (0.5, 0.4),
+            (0.5, 0.6),
+            (2.0, 0.6),
+            (2.0, 2.0),
+            (-1.0, 2.0),
+        ];
+        assert!(!top_is_out(&window(&toothed), &material(&[])), "the tooth");
+    }
+
+    /// **Between two round bounds a face can hold a part of the material that
+    /// has no corner of its section**: two tubes that take the cube's four
+    /// corners and leave a waist between them, and a plate over all of it. Red
+    /// where the corners are read for such a pair as they are for one tube.
+    #[test]
+    fn a_plate_over_a_waist_between_two_tubes_is_deeper() {
+        let plate = brick((-3.0, 4.0), (-3.0, 4.0), (0.0, 0.5), tol());
+        let waisted = material(&[((-0.5, 0.5), 0.9), ((1.5, 0.5), 0.9)]);
+        assert!(!top_is_out(&plate, &waisted), "the waist is in the plate");
+    }
 }
