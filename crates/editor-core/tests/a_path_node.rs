@@ -60,11 +60,11 @@ fn a_path_evaluates_to_its_chain_at_f64() {
     let Ok(v) = ev.usable(path) else {
         panic!("the path evaluates: {:?}", ev.stand(path));
     };
-    let ValuePayload::Path(chain) = &v.payload else {
+    let ValuePayload::Path(path) = &v.payload else {
         panic!("a path's value is a path, not {}", v.payload.kind_name());
     };
     assert_eq!(v.payload.kind_name(), "path");
-    let legs: Vec<_> = chain.legs().collect();
+    let legs: Vec<_> = path.chain.legs().collect();
     assert_eq!(legs.len(), 3, "a line, an arc and a line");
     let end = legs[2].to;
     assert!(
@@ -93,10 +93,10 @@ fn a_path_evaluates_at_the_interval_lane_holding_the_f64_chain() {
     let Ok(v) = ev.usable(path) else {
         panic!("the path evaluates at the lane: {:?}", ev.stand(path));
     };
-    let ValuePayload::Path(chain) = &v.payload else {
+    let ValuePayload::Path(path) = &v.payload else {
         panic!("a path's value is a path, not {}", v.payload.kind_name());
     };
-    let legs: Vec<_> = chain.legs().collect();
+    let legs: Vec<_> = path.chain.legs().collect();
     assert_eq!(legs.len(), 3, "the lane replays the f64 record");
     let holds = |x: Interval, want: f64| x.lo() <= want + 1e-12 && want - 1e-12 <= x.hi();
     let end = legs[2].to;

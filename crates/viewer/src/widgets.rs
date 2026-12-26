@@ -2935,7 +2935,7 @@ fn directed_target_fields(
     (args, row): (&mut dyn ArgDoors, usize),
     target: &mut DirectedTarget<f64>,
 ) {
-    const COORDINATES: [StepArg; 2] = [StepArg::TargetX, StepArg::TargetY];
+    let (x, y) = (StepArg::TargetX, StepArg::TargetY);
     let writes = |toward: bool| {
         if toward {
             vec![StepArg::DirX, StepArg::DirY]
@@ -2948,7 +2948,7 @@ fn directed_target_fields(
     let form = target.dir().unwrap_or_else(sketch::fresh_direction);
     let was = matches!(form, Direction::Toward { .. });
     let holds = |option: TargetKind| match option {
-        TargetKind::Point => [COORDINATES.to_vec(), writes(was)].concat(),
+        TargetKind::Point => [vec![x, y], writes(was)].concat(),
         TargetKind::Start => writes(was),
         TargetKind::StartArriving => Vec::new(),
     };
@@ -2957,7 +2957,7 @@ fn directed_target_fields(
         *target = sketch::re_ended(target, sketch::fresh_target(kind));
     }
     if let DirectedTarget::Point { p, .. } = target {
-        point_args(ui, args, row, COORDINATES.into(), p);
+        point_args(ui, args, row, (x, y), p);
     }
     let (DirectedTarget::Point { dir, .. } | DirectedTarget::Start { dir }) = target else {
         return;
