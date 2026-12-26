@@ -20,3 +20,18 @@ WHAT THE IMPLEMENTER RUNS, so that you need not repeat it: on the merged head, g
 METHOD.
 - **You share this machine** (4 cores, 15 GB) with other agents that build. Make your own clone with `local-scripts/new-lane.sh` under `~/.local/share/cad-work/`, or a worktree there, detached at the frozen head, with your OWN target directory outside every checkout; the same again for the base. Never touch `/home/user/cad` itself, nor another agent's directory. Every cargo command takes a slot: `local-scripts/with-build-slot.sh`. One large compile at a time, and expect to wait for the slot: read, and write your probes, meanwhile.
 - Confirm a `Compiling <crate>` line before you trust a run. Launch anything that can outlive 600 s with `setsid`, its output in a file, and poll it in the foreground. Never end your turn with work running.
+- Spend your runs on probes of your own, base against head, and on what looks wrong. `scripts/run-gates.sh` and the implementer's own list are not yours to repeat.
+- Plant at least: the place asked in chart units and not in metres; the seat asked by the point again; the count back at 8; the settle handing back its last state.
+- Never build with `--all-features` for a slow run. Set `CARGO_INCREMENTAL=0` and `CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0` to save disk.
+- Mark a claim you only read as read. Rows worth keeping go in your report as code that the fix pass can lift.
+- GitHub is `gh api` REST only. Do not read any branch under `analysis/`. Do not push to the unit's branch, open no PR, and dispatch nothing.
+
+THE REPORT. Write `review/rod-grazing/report.md` on a branch of your own, cut from the frozen head and named `oneround/review-rod-grazing-<8 hex digits you draw from /dev/urandom>`. Commit with NO Co-Authored-By trailer and no model or tool name in the message. Push it once, when it is final. The report names no model. It holds:
+- A VERDICT on the ladder APPROVE · APPROVE-WITH-FIXES · NOT-MERGEABLE-AS-IS · REJECT.
+- Findings as MAJOR / MINOR / NOTE, numbered: the file and the item's name, two to five sentences, and a confidence. For every MAJOR say whether it is DEMONSTRATED (give the command and the output) or BY-INSPECTION. No fixes need proposing.
+- Per claim: falsified, stands (executed), or stands (read only), in one or two lines.
+- Deviations from the row: reported, or SILENT.
+- A `## Style` section per the style lane's page. A long tail is expected.
+- What you executed, with counts, and what you only read.
+
+When it is pushed, delete your build directories. Your last message is at most 50 lines: the branch, the sha, the verdict, the MAJORs in one line each, and the counts.
