@@ -1,0 +1,23 @@
+
+running 1 test
+no body dome (1,100) Some(1.0)
+no body zone (1,100) None
+no body zone (1,100) Some(1.0)
+no body hizone (1,100) None
+no body hizone (1,100) Some(1.0)
+no body polecap (1,100) None
+no body polecap (1,100) Some(1.0)
+no body whole (1,100) Some(1.0)
+no body polezone (1,100) None
+no body polezone (1,100) Some(1.0)
+no body dome (100,1) Some(1.0)
+no body zone (100,1) Some(1.0)
+no body hizone (100,1) Some(1.0)
+no body whole (100,1) Some(1.0)
+test unsound_edges_off has been running for over 60 seconds
+no body polezone (100,1) Some(1.0)
+UNSOUND edges off: 7896 tried, 0 passed, eps 1.37e-12
+test unsound_edges_off ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 18 filtered out; finished in 728.63s
+

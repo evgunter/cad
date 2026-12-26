@@ -1561,7 +1561,7 @@ fn implicit_turn<T: Decide>(
             let inside = (one - k).max(T::zero());
             let radius = crate::implicit::min_radius_of_curvature(surface, at) * inside;
             let slack = radii.greatest() * k * (one + k) / inside;
-            Some((length + T::pi() * slack) / radius)
+            Some(if geom_core::w5_mut(10) { length / radii.greatest() } else { (length + T::pi() * slack) / radius })
         }
         Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
     }

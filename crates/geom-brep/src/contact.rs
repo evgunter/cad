@@ -2686,7 +2686,7 @@ fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<
             let q = rel(frame.origin());
             let (w, height) = radial(&q, axis);
             let ratio = radii.equatorial_radius() / radii.polar_radius();
-            bvec_plus(&w, &bvec_along(axis, &height.scaled(ratio.powi(2))))
+            bvec_plus(&w, &bvec_along(axis, &height.scaled(if geom_core::w5_mut(16) { ratio } else { ratio.powi(2) })))
         }
         Surface::Nurbs(_) | Surface::Approx(_) => return None,
     })

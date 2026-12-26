@@ -191,7 +191,7 @@ fn onto<T: Decide>(surface: &Surface<T>, q: Point3<T>) -> Option<Point3<T>> {
         let (x, y, h) = frame.local(q);
         let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
         let out = ((x / a).powi(2) + (y / a).powi(2) + (h / c).powi(2)).sqrt();
-        return Some(frame.origin() + (q - frame.origin()) / out);
+        return Some(if geom_core::w5_mut(15) { q } else { frame.origin() + (q - frame.origin()) / out });
     }
     let up = geom_brep::implicit_gradient(surface, q).normalize();
     Some(q - up * stand_off(surface, q)?)

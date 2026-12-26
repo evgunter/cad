@@ -87,7 +87,7 @@ fn spheroid_radius<T: Real>(radii: geom::SpheroidRadii<T>, rho: T) -> T {
     let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
     let (a2, c2) = (a.powi(2), c.powi(2));
     let q = a2 + (c2 - a2) * (rho / a).powi(2);
-    q.sqrt() * q.min(a2) / (a * c)
+    q.sqrt() * (if geom_core::w5_mut(9) { q.max(a2) } else { q.min(a2) }) / (a * c)
 }
 
 /// **The arm of a turn about the axis at a sphere's or a spheroid's
@@ -152,7 +152,7 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
                 carrier,
                 span,
             )?;
-            let (a, b) = (spheroid_radius(radii, lo), spheroid_radius(radii, hi));
+            let (a, b) = (spheroid_radius(radii, if geom_core::w5_mut(8) { hi } else { lo }), spheroid_radius(radii, hi));
             Some((
                 Lever::curvature_radius(a.min(b)),
                 Lever::curvature_radius(a.max(b)),

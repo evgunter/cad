@@ -893,7 +893,7 @@ pub mod test_support {
         barrel_solid_windowed, barrel_volume, straight_barrel,
     };
     #[cfg(feature = "test-support")]
-    pub use crate::test_support_fixtures::restate_geometry;
+    pub use crate::test_support_fixtures::{restate_geometry, stretched_along, w5_redescribe};
     pub use crate::test_support_fixtures::seamless_cone_band_on;
     pub use crate::test_support_fixtures::{
         CubeOps, CylFrame, CylKey, FaceGeometry, HINGED_ALONG_B, NullStrutListing, Prism, PrismOps,

@@ -535,6 +535,7 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
         geom::Surface::Spheroid { .. } => {
             let off = Margin::of(geom_brep::implicit_residual(surface, p));
             match decide(FaceNormalRead::OnChart, off, band) {
+                _ if geom_core::w5_mut(13) => Ok(Ok(geom_brep::implicit_outward_normal(surface, f.sense(), p))),
                 Ok(Sign::Zero) => Ok(Ok(geom_brep::implicit_outward_normal(
                     surface,
                     f.sense(),

@@ -1,0 +1,18 @@
+S0 test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 5609 filtered out; finished in 90.85s 
+S1 test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 5609 filtered out; finished in 99.98s 
+S2 test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 5609 filtered out; finished in 122.87s 
+S3 test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 5609 filtered out; finished in 105.49s 
+S4 test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 5609 filtered out; finished in 107.84s 
+S5 test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 5609 filtered out; finished in 102.96s 
+S6 test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 5609 filtered out; finished in 90.13s 
+S7 test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 5609 filtered out; finished in 74.65s 
+S8 test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 5609 filtered out; finished in 76.40s 
+S9 test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 5609 filtered out; finished in 66.46s 
+S10 test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 5609 filtered out; finished in 59.53s 
+S11 test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 5609 filtered out; finished in 73.93s 
+S12 test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 5609 filtered out; finished in 79.39s 
+S13 test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 5609 filtered out; finished in 86.36s 
+S14 test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 5609 filtered out; finished in 84.91s 
+S15 test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 5609 filtered out; finished in 86.12s 
+S16 test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 5609 filtered out; finished in 71.53s 
+S18 test an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_buds_volume_and_area_are_its_meridians_turned ... FAILED test a_spheroids_body_measures_its_closed_form::a_spheroids_body_measures_its_closed_form ... FAILED test an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_body_is_at_rest_in_any_pose ... FAILED test an_ellipse_arc_centred_on_its_axis_revolves_to_a_sph

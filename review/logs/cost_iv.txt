@@ -1,0 +1,17 @@
+
+running 1 test
+COST geom_core::interval::Interval whole None: (1.0, 1.0): 24.5ms (1.0, 1.5): 47.9ms (1.5, 1.0): 45.4ms (1.0, 10.0): 36.7ms (10.0, 1.0): 35.3ms
+COST geom_core::interval::Interval dome None: (1.0, 1.0): 81.4ms (1.0, 1.5): 201.4ms (1.5, 1.0): 196.0ms (1.0, 10.0): 202.3ms (10.0, 1.0): 224.2ms
+COST geom_core::interval::Interval zone None: (1.0, 1.0): 229.8ms (1.0, 1.5): 476.3ms (1.5, 1.0): 475.9ms (1.0, 10.0): 463.8ms (10.0, 1.0): 464.5ms
+COST geom_core::interval::Interval bud None: (1.0, 1.0): 427.4ms (1.0, 1.5): 751.8ms (1.5, 1.0): 806.0ms (1.0, 10.0): 766.2ms (10.0, 1.0): 625.0ms
+COST geom_core::interval::Interval bowl None: (1.0, 1.0): 147.8ms (1.0, 1.5): 568.3ms (1.5, 1.0): 424.4ms (1.0, 10.0): 281.1ms (10.0, 1.0): 294.7ms
+COST geom_core::interval::Interval whole Some(1.0): (1.0, 1.0): 127.4ms (1.0, 1.5): 408.3ms (1.5, 1.0): 293.4ms (1.0, 10.0): 286.9ms (10.0, 1.0): 417.5ms
+COST geom_core::interval::Interval dome Some(1.0): (1.0, 1.0): 402.2ms (1.0, 1.5): 770.9ms (1.5, 1.0): 850.8ms (1.0, 10.0): 725.9ms (10.0, 1.0): 654.7ms
+COST geom_core::interval::Interval zone Some(1.0): (1.0, 1.0): 327.7ms (1.0, 1.5): 713.3ms (1.5, 1.0): 732.0ms (1.0, 10.0): 735.9ms (10.0, 1.0): 720.0ms
+COST geom_core::interval::Interval bud Some(1.0): (1.0, 1.0): 765.6ms (1.0, 1.5): 1024.0ms (1.5, 1.0): 1000.1ms (1.0, 10.0): 937.8ms (10.0, 1.0): 1016.1ms
+test cost_iv has been running for over 60 seconds
+COST geom_core::interval::Interval bowl Some(1.0): (1.0, 1.0): 553.3ms (1.0, 1.5): 1388.3ms (1.5, 1.0): 1388.2ms (1.0, 10.0): 1348.6ms (10.0, 1.0): 1294.1ms
+test cost_iv ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 18 filtered out; finished in 74.33s
+

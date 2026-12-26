@@ -641,7 +641,7 @@ fn window_cover<T: SpanLocate>(surface: &Surface<T>, window: ChartWindow<T>) -> 
         Surface::Sphere { radius, .. } => radius.get(),
         // A spheroid's window is read on the sphere of its lesser radius
         // ([`ChartChannels::of`]), and so are its caps.
-        Surface::Spheroid { radii, .. } => radii.least(),
+        Surface::Spheroid { radii, .. } => if geom_core::w5_mut(7) { radii.greatest() } else { radii.least() },
         Surface::Torus { ring, .. } => ring.minor_radius(),
         Surface::Spindle { sheet, .. } => sheet.minor_radius(),
         _ => return None,
@@ -1004,7 +1004,7 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
                 // Each part over its own radius' product with the whole, so
                 // no square of a radius is formed.
                 let reach = ((off * a).norm_squared() + (c * up).powi(2)).sqrt();
-                let point = off * (a * (a / reach)) + axis * (c * (c * up / reach));
+                let point = if geom_core::w5_mut(6) { let r = (off.norm_squared() / a.powi(2) + (up / c).powi(2)).sqrt(); e / r } else { off * (a * (a / reach)) + axis * (c * (c * up / reach)) };
                 (frame.origin() + point, None)
             }
             Surface::Plane { .. }
@@ -1951,8 +1951,8 @@ impl<T: Real> ChartChannels<T> {
             // on it are at most `d` apart there, so an allowance is no larger,
             // and the chart is the same. A cap's radius is the sphere's too.
             Surface::Spheroid { radii, .. } => Some(Self {
-                u: Some(radii.least()),
-                v: Some(radii.least()),
+                u: Some(if geom_core::w5_mut(5) { radii.greatest() } else { radii.least() }),
+                v: Some(if geom_core::w5_mut(5) { radii.greatest() } else { radii.least() }),
                 ends: Some(quarter()),
             }),
             _ => None,

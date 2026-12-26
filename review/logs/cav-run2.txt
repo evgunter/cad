@@ -1,0 +1,28 @@
+
+running 4 tests
+test a_holed_sphere_face ... HOLED true sphere: PASSES
+ok
+test bowls_beside_the_spheres ... BOWL (1,1): PASSES; -20 eps past EdgeCertification; 2 eps past EdgeCertification+RingContactEscalated; 20 eps past EdgeCertification+RingOutsideOuter; 100 eps past EdgeCertification+RingOutsideOuter; 1000000 eps past EdgeCertification+RingOutsideOuter;
+BOWL (1,1.5): PASSES; -20 eps past PASSES; 2 eps past PASSES; 20 eps past PASSES; 100 eps past PASSES; 1000000 eps past PASSES;
+BOWL (1.5,1): PASSES; -20 eps past PASSES; 2 eps past PASSES; 20 eps past PASSES; 100 eps past PASSES; 1000000 eps past PASSES;
+BOWL (1,10): PASSES; -20 eps past PASSES; 2 eps past PASSES; 20 eps past PASSES; 100 eps past PASSES; 1000000 eps past PASSES;
+BOWL (10,1): PASSES; -20 eps past PASSES; 2 eps past PASSES; 20 eps past PASSES; 100 eps past PASSES; 1000000 eps past PASSES;
+ok
+test cavity_shares ... SHARE outer (1.0, 1.0) cavity (0.31, 0.31): 0.001: ShellWinding+ShellWinding; 0.1: ShellWinding+ShellWinding; 0.5: ShellWinding+ShellWinding; 0.9: NegativeVolume; 1.1: NegativeVolume; 1.5: NegativeVolume; 1.9: NegativeVolume; 1.999: NegativeVolume; 2.1: NegativeVolume;
+SHARE outer (1.0, 1.5) cavity (0.31, 0.52): 0.001: PASSES; 0.1: PASSES; 0.5: PASSES; 0.9: PASSES; 1.1: PASSES; 1.5: PASSES; 1.9: PASSES; 1.999: PASSES; 2.1: ShellWinding;
+SHARE outer (1.5, 1.0) cavity (0.52, 0.31): 0.001: PASSES; 0.1: PASSES; 0.5: PASSES; 0.9: PASSES; 1.1: PASSES; 1.5: PASSES; 1.9: PASSES; 1.999: PASSES; 2.1: ShellWinding;
+ok
+test rims_exchanged ... RIMS (1,1): PASSES; exchanged EdgeCertification+EdgeCertification+EdgeCertification+ChartSingularityNotAVertex+ChartSingularityNotAVertex+Pcurve+Pcurve+Pcurve+Pcurve+Pcurve+Pcurve+CycleOffFaceSide+CycleOffFaceSide
+
+thread 'rims_exchanged' (27129) panicked at crates/geom-core/src/linalg/rigid_motion.rs:2070:21:
+a stored frame read at an enclosure named no rotation: η not below ½ or its determinant not positive
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    rims_exchanged
+
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 4.08s
+

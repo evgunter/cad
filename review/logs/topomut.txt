@@ -1,0 +1,6 @@
+M0 test result: ok. 154 passed; 0 failed; 0 ignored; 0 measured; 6545 filtered out; finished in 290.08s 
+M5 test result: ok. 154 passed; 0 failed; 0 ignored; 0 measured; 6545 filtered out; finished in 263.35s 
+M6 test result: ok. 154 passed; 0 failed; 0 ignored; 0 measured; 6545 filtered out; finished in 236.73s 
+M7 test result: ok. 154 passed; 0 failed; 0 ignored; 0 measured; 6545 filtered out; finished in 272.82s 
+M13 test result: ok. 154 passed; 0 failed; 0 ignored; 0 measured; 6545 filtered out; finished in 280.22s 
+M15 test result: ok. 154 passed; 0 failed; 0 ignored; 0 measured; 6545 filtered out; finished in 337.55s 

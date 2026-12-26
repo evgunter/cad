@@ -1,0 +1,77 @@
+
+running 7 tests
+test a_cup_through_itself ... CUP: PASSES; floor 100 eps past the base EdgeCertification+EdgeCertification+Pcurve+Pcurve+Pcurve; 0.2 past EdgeCertification+EdgeCertification+Pcurve+Pcurve+Pcurve
+ok
+test a_holed_sphere_face ... HOLED true sphere: PASSES
+ok
+test bowls_beside_the_spheres ... BOWL (1,1): PASSES; -20 eps past EdgeCertification; 2 eps past EdgeCertification+RingContactEscalated; 20 eps past EdgeCertification+RingOutsideOuter; 100 eps past EdgeCertification+RingOutsideOuter; 1000000 eps past EdgeCertification+RingOutsideOuter;
+BOWL (1,1.5): PASSES; -20 eps past PASSES; 2 eps past PASSES; 20 eps past PASSES; 100 eps past PASSES; 1000000 eps past PASSES;
+BOWL (1.5,1): PASSES; -20 eps past PASSES; 2 eps past PASSES; 20 eps past PASSES; 100 eps past PASSES; 1000000 eps past PASSES;
+BOWL (1,10): PASSES; -20 eps past PASSES; 2 eps past PASSES; 20 eps past PASSES; 100 eps past PASSES; 1000000 eps past PASSES;
+BOWL (10,1): PASSES; -20 eps past PASSES; 2 eps past PASSES; 20 eps past PASSES; 100 eps past PASSES; 1000000 eps past PASSES;
+ok
+test cavity_f64 ... f64 outer (1.0, 1.0) cavity (0.31, 0.31): as built PASSES
+     cavity half out: NegativeVolume
+     cavity wholly outside, a radius clear: NegativeVolume
+     cavity ten metres off: NegativeVolume
+f64 outer (1.0, 1.5) cavity (0.31, 0.52): as built PASSES
+     cavity half out: PASSES
+     cavity wholly outside, a radius clear: ShellWinding
+     cavity ten metres off: ShellWinding
+f64 outer (1.5, 1.0) cavity (0.52, 0.31): as built PASSES
+     cavity half out: PASSES
+     cavity wholly outside, a radius clear: ShellWinding
+     cavity ten metres off: ShellWinding
+f64 outer (1.0, 10.0) cavity (0.31, 0.52): as built PASSES
+     cavity half out: PASSES
+     cavity wholly outside, a radius clear: ShellWinding
+     cavity ten metres off: ShellWinding
+f64 outer (1.0, 1.5) cavity (0.31, 0.31): as built PASSES
+     cavity half out: ShellWinding
+     cavity wholly outside, a radius clear: ShellWinding
+     cavity ten metres off: ShellWinding
+f64 outer (1.0, 1.0) cavity (0.31, 0.52): as built PASSES
+     cavity half out: ShellWinding
+     cavity wholly outside, a radius clear: ShellWinding
+     cavity ten metres off: ShellWinding
+finish of the spheroid's: refused a shell of a solid is placed where its other shells make the space it bounds count as material -1 times, not 0 or 1
+finish of the sphere's: refused a solid encloses negative volume, so it is inside-out
+ok
+test cavity_interval ... Interval outer (1.0, 1.0) cavity (0.31, 0.31): as built PASSES
+     cavity half out: NegativeVolume
+     cavity wholly outside, a radius clear: NegativeVolume
+     cavity ten metres off: NegativeVolume
+Interval outer (1.0, 1.5) cavity (0.31, 0.52): as built PASSES
+     cavity half out: PASSES
+     cavity wholly outside, a radius clear: ShellWinding
+     cavity ten metres off: ShellWinding
+Interval outer (1.5, 1.0) cavity (0.52, 0.31): as built PASSES
+     cavity half out: PASSES
+     cavity wholly outside, a radius clear: ShellWinding
+     cavity ten metres off: ShellWinding
+Interval outer (1.0, 10.0) cavity (0.31, 0.52): as built PASSES
+     cavity half out: PASSES
+     cavity wholly outside, a radius clear: ShellWinding
+     cavity ten metres off: ShellWinding
+Interval outer (1.0, 1.5) cavity (0.31, 0.31): as built PASSES
+     cavity half out: ShellWinding
+     cavity wholly outside, a radius clear: ShellWinding
+     cavity ten metres off: ShellWinding
+Interval outer (1.0, 1.0) cavity (0.31, 0.52): as built PASSES
+     cavity half out: ShellWinding
+     cavity wholly outside, a radius clear: ShellWinding
+     cavity ten metres off: ShellWinding
+ok
+test cavity_shares ... SHARE outer (1.0, 1.0) cavity (0.31, 0.31): 0.001: ShellWinding+ShellWinding; 0.1: ShellWinding+ShellWinding; 0.5: ShellWinding+ShellWinding; 0.9: NegativeVolume; 1.1: NegativeVolume; 1.5: NegativeVolume; 1.9: NegativeVolume; 1.999: NegativeVolume; 2.1: NegativeVolume;
+SHARE outer (1.0, 1.5) cavity (0.31, 0.52): 0.001: PASSES; 0.1: PASSES; 0.5: PASSES; 0.9: PASSES; 1.1: PASSES; 1.5: PASSES; 1.9: PASSES; 1.999: PASSES; 2.1: ShellWinding;
+SHARE outer (1.5, 1.0) cavity (0.52, 0.31): 0.001: PASSES; 0.1: PASSES; 0.5: PASSES; 0.9: PASSES; 1.1: PASSES; 1.5: PASSES; 1.9: PASSES; 1.999: PASSES; 2.1: ShellWinding;
+ok
+test rims_exchanged ... RIMS (1.07,1.07): PASSES; exchanged EdgeCertification+EdgeCertification+EdgeCertification+ChartSingularityNotAVertex+ChartSingularityNotAVertex+Pcurve+Pcurve+Pcurve+Pcurve+CycleOffFaceSide+CycleOffFaceSide
+RIMS (1.07,1.605): PASSES; exchanged EdgeCertification+EdgeCertification+EdgeCertification+ChartSingularityNotAVertex+ChartSingularityNotAVertex+Pcurve+Pcurve+Pcurve+Pcurve+Pcurve+Pcurve+CycleOffFaceSide+CycleOffFaceSide
+RIMS (1.605,1.07): PASSES; exchanged EdgeCertification+EdgeCertification+EdgeCertification+ChartSingularityNotAVertex+ChartSingularityNotAVertex+Pcurve+Pcurve+Pcurve+Pcurve+Pcurve+Pcurve+CycleOffFaceSide+CycleOffFaceSide
+RIMS (1.07,10.700000000000001): PASSES; exchanged EdgeCertification+EdgeCertification+EdgeCertification+ChartSingularityNotAVertex+ChartSingularityNotAVertex+Pcurve+Pcurve+Pcurve+Pcurve+Pcurve+Pcurve+CycleOffFaceSide+CycleOffFaceSide
+RIMS (10.700000000000001,1.07): PASSES; exchanged EdgeCertification+EdgeCertification+EdgeCertification+ChartSingularityNotAVertex+ChartSingularityNotAVertex+Pcurve+Pcurve+Pcurve+Pcurve+Pcurve+Pcurve+CycleOffFaceSide+CycleOffFaceSide
+ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.56s
+

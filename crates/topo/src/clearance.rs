@@ -5135,7 +5135,7 @@ impl LocalMemo {
 /// the same azimuth and latitude under a stretch, one to one off its two
 /// poles.
 fn globe(surface: &Surface<Interval>) -> bool {
-    matches!(surface, Surface::Sphere { .. } | Surface::Spheroid { .. })
+    matches!(surface, Surface::Sphere { .. } | Surface::Spheroid { .. }) && !(geom_core::w5_mut(3) && matches!(surface, Surface::Spheroid { .. }))
 }
 
 /// **Whether two faces on one sphere record meet in the pair's cells
@@ -5190,7 +5190,7 @@ fn one_sphere<T: Real>(
     // A turn of the chart moves a point by at most the greater radius.
     let radius = match x.surface {
         Surface::Sphere { radius, .. } => radius.get(),
-        Surface::Spheroid { radii, .. } => radii.greatest(),
+        Surface::Spheroid { radii, .. } => if geom_core::w5_mut(1) { radii.least() } else { radii.greatest() },
         _ => return false,
     };
     let (Some(fa), Some(fb)) = (
@@ -6919,7 +6919,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                 // radius, which it is a stretch of by at most the quotient
                 // of the two.
                 let outset = u.outset().map(|outset| match stored {
-                    Surface::Spheroid { radii, .. } => outset * (radii.greatest() / radii.least()),
+                    Surface::Spheroid { radii, .. } if !geom_core::w5_mut(2) => outset * (radii.greatest() / radii.least()),
                     _ => outset,
                 });
                 let u = within_turn(u.turn);

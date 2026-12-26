@@ -1,0 +1,19 @@
+
+running 2 tests
+COST geom_core::sym::scalar::Sym<f64> whole None: (1.0, 1.0): 76.5ms (1.0, 1.5): 316.7ms (1.5, 1.0): 269.1ms (1.0, 10.0): 339.5ms (10.0, 1.0): 307.0ms
+COST geom_core::sym::scalar::Sym<geom_core::interval::Interval> whole None: (1.0, 1.0): 98.0ms (1.0, 1.5): 378.8ms (1.5, 1.0): 337.2ms (1.0, 10.0): 351.3ms (10.0, 1.0): 413.7ms
+COST geom_core::sym::scalar::Sym<f64> dome None: (1.0, 1.0): 593.4ms (1.0, 1.5): 1723.6ms (1.5, 1.0): 1614.8ms (1.0, 10.0): 1569.8ms (10.0, 1.0): 1716.3ms
+COST geom_core::sym::scalar::Sym<geom_core::interval::Interval> dome None: (1.0, 1.0): 584.3ms (1.0, 1.5): 2164.0ms (1.5, 1.0): 2052.8ms (1.0, 10.0): 2051.2ms (10.0, 1.0): 2038.3ms
+test cost_sym has been running for over 60 seconds
+test cost_symi has been running for over 60 seconds
+COST geom_core::sym::scalar::Sym<f64> zone None: (1.0, 1.0): 1949.1ms (1.0, 1.5): 3613.6ms (1.5, 1.0): 4348.3ms (1.0, 10.0): 4214.3ms (10.0, 1.0): 4302.2ms
+COST geom_core::sym::scalar::Sym<geom_core::interval::Interval> zone None: (1.0, 1.0): 2170.5ms (1.0, 1.5): 4776.1ms (1.5, 1.0): 4844.9ms (1.0, 10.0): 5701.9ms (10.0, 1.0): 5116.0ms
+COST geom_core::sym::scalar::Sym<f64> bud None: (1.0, 1.0): 3446.2ms (1.0, 1.5): 5310.8ms (1.5, 1.0): 5867.4ms (1.0, 10.0): 5354.6ms (10.0, 1.0): 6165.2ms
+COST geom_core::sym::scalar::Sym<geom_core::interval::Interval> bud None: (1.0, 1.0): 4650.9ms (1.0, 1.5): 6244.0ms (1.5, 1.0): 7989.8ms (1.0, 10.0): 6585.1ms (10.0, 1.0): 7025.3ms
+COST geom_core::sym::scalar::Sym<f64> bowl None: (1.0, 1.0): 983.1ms (1.0, 1.5): 3397.7ms (1.5, 1.0): 3875.4ms (1.0, 10.0): 3405.3ms (10.0, 1.0): 2901.7ms
+test cost_sym ... ok
+COST geom_core::sym::scalar::Sym<geom_core::interval::Interval> bowl None: (1.0, 1.0): 1723.6ms (1.0, 1.5): 2643.1ms (1.5, 1.0): 2965.6ms (1.0, 10.0): 2976.3ms (10.0, 1.0): 2297.0ms
+test cost_symi ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 17 filtered out; finished in 213.29s
+

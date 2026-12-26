@@ -133,3 +133,10 @@ pub use tolerance::{
 };
 pub use value_view::{OverScalar, ValueView};
 pub use work::{WorkAllowance, WorkNeed};
+
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub fn w5_mut(n: u32) -> bool {
+    static ON: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("W5_MUT").ok().and_then(|x| x.parse().ok())) == Some(n)
+}

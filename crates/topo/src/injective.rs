@@ -7141,7 +7141,7 @@ pub(crate) fn sphere_pole_slivers(
     (u, v): ChartRect,
     outside: impl FnOnce((f64, f64)) -> bool,
 ) -> Option<Vec<ChartRect>> {
-    if !matches!(surface, Surface::Sphere { .. } | Surface::Spheroid { .. })
+    if !matches!(surface, Surface::Sphere { .. } | Surface::Spheroid { .. }) || (geom_core::w5_mut(4) && matches!(surface, Surface::Spheroid { .. }))
         || !(u.0 <= u.1 && v.0 <= v.1)
     {
         return None;

@@ -1,0 +1,8 @@
+GB0 test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 3764 filtered out; finished in 0.43s 
+GB8 test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 3764 filtered out; finished in 0.56s 
+GB9 test implicit::tests::a_spheroids_bends_are_its_charts ... FAILED test result: FAILED. 17 passed; 1 failed; 0 ignored; 0 measured; 3764 filtered out; finished in 0.50s 
+GB10 test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 3764 filtered out; finished in 0.56s 
+GB11 test implicit::tests::a_spheroids_bends_are_its_charts ... FAILED test result: FAILED. 17 passed; 1 failed; 0 ignored; 0 measured; 3764 filtered out; finished in 0.41s 
+GB12 test implicit::tests::a_spheroids_bends_are_its_charts ... FAILED test result: FAILED. 17 passed; 1 failed; 0 ignored; 0 measured; 3764 filtered out; finished in 0.33s 
+GB14 test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 3764 filtered out; finished in 0.38s 
+GB16 test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 3764 filtered out; finished in 0.34s 

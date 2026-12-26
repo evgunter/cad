@@ -530,7 +530,7 @@ pub fn min_radius_of_curvature_toward<T: Real>(
         // The hardest bend on it, at the equator of an oblate one and at
         // the poles of a prolate one.
         (Surface::Spheroid { radii, .. }, SurfaceSide::Inner) => {
-            radii.least().powi(2) / radii.greatest()
+            if geom_core::w5_mut(11) { radii.greatest() } else { radii.least().powi(2) / radii.greatest() }
         }
         // The rest bend toward their inside at their principal radius:
         // a sphere's or a cylinder's radius, a torus's tube, a cone's
@@ -604,7 +604,7 @@ pub fn implicit_hessian_form<T: Real>(s: &Surface<T>, p: Point3<T>, d: Vec3<T>) 
             let form = SpheroidForm::at(frame, radii, p);
             let (n, len) = form.grad.direction_and_length();
             let along = form.under_metric(d);
-            (d.dot(along) - T::from_f64(2.0) * d.dot(n) * along.dot(n)) / len
+            (if geom_core::w5_mut(12) { d.dot(d) } else { d.dot(along) - T::from_f64(2.0) * d.dot(n) * along.dot(n) }) / len
         }
         // As `implicit_residual`: no implicit form, so no Hessian of
         // one — for the spline fit or the description behind it.

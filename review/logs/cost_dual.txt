@@ -1,0 +1,16 @@
+
+running 1 test
+COST geom_core::dual::Dual<f64> whole None: (1.0, 1.0): 12.6ms (1.0, 1.5): 12.5ms (1.5, 1.0): 10.4ms (1.0, 10.0): 12.4ms (10.0, 1.0): 12.4ms
+COST geom_core::dual::Dual<f64> dome None: (1.0, 1.0): 44.4ms (1.0, 1.5): 76.6ms (1.5, 1.0): 73.6ms (1.0, 10.0): 69.3ms (10.0, 1.0): 74.2ms
+COST geom_core::dual::Dual<f64> zone None: (1.0, 1.0): 119.1ms (1.0, 1.5): 175.8ms (1.5, 1.0): 239.4ms (1.0, 10.0): 167.6ms (10.0, 1.0): 156.6ms
+COST geom_core::dual::Dual<f64> bud None: (1.0, 1.0): 160.4ms (1.0, 1.5): 224.1ms (1.5, 1.0): 241.9ms (1.0, 10.0): 234.0ms (10.0, 1.0): 232.0ms
+COST geom_core::dual::Dual<f64> bowl None: (1.0, 1.0): 67.8ms (1.0, 1.5): 128.4ms (1.5, 1.0): 121.6ms (1.0, 10.0): 126.4ms (10.0, 1.0): 123.2ms
+COST geom_core::dual::Dual<f64> whole Some(1.0): (1.0, 1.0): 85.1ms (1.0, 1.5): 143.7ms (1.5, 1.0): 142.8ms (1.0, 10.0): 173.0ms (10.0, 1.0): 148.9ms
+COST geom_core::dual::Dual<f64> dome Some(1.0): (1.0, 1.0): 97.4ms (1.0, 1.5): 177.0ms (1.5, 1.0): 215.3ms (1.0, 10.0): 201.1ms (10.0, 1.0): 200.3ms
+COST geom_core::dual::Dual<f64> zone Some(1.0): (1.0, 1.0): 130.7ms (1.0, 1.5): 463.6ms (1.5, 1.0): 255.8ms (1.0, 10.0): 219.8ms (10.0, 1.0): 243.6ms
+COST geom_core::dual::Dual<f64> bud Some(1.0): (1.0, 1.0): 249.9ms (1.0, 1.5): 257.2ms (1.5, 1.0): 356.1ms (1.0, 10.0): 365.3ms (10.0, 1.0): 364.4ms
+COST geom_core::dual::Dual<f64> bowl Some(1.0): (1.0, 1.0): 196.8ms (1.0, 1.5): 394.0ms (1.5, 1.0): 385.0ms (1.0, 10.0): 400.1ms (10.0, 1.0): 411.1ms
+test cost_dual ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 18 filtered out; finished in 33.52s
+

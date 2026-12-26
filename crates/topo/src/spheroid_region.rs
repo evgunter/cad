@@ -48,7 +48,7 @@ impl<T: Decide> Shrink<T> {
         let least = radii.least();
         Self {
             frame,
-            across: least / radii.equatorial_radius(),
+            across: if geom_core::w5_mut(18) { least / radii.polar_radius() } else { least / radii.equatorial_radius() },
             along: least / radii.polar_radius(),
         }
     }
@@ -469,6 +469,81 @@ mod tests {
                     Some(Some(s.dot(n) > k)),
                     "{radii:?}: {s:?} beside {beside:?}"
                 );
+            }
+        }
+    }
+
+    /// Review probe: a point the band holds clear of the edge on the body,
+    /// and the reader's answer.
+    #[test]
+    #[allow(clippy::print_stdout)]
+    fn probe_w5_off_the_edge_answered_as_on_it() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        for radii in [(1.0, 1.0001), (1.0, 10.0), (10.0, 1.0), (1.0, 100.0), (100.0, 1.0)] {
+            let on = Fixture::new(radii);
+            // A parallel at the latitude the mid heights hold.
+            for k in [1e-3, 0.6] {
+                let n = Vec3::new(0.0, 0.0, 1.0);
+                let r = (1.0f64 - k * k).sqrt();
+                let s_at = |v: f64| Vec3::new(v.cos(), 0.0, v.sin());
+                let v0 = f64::asin(k);
+                let u = Vec3::new(1.0, 0.0, 0.0);
+                let centre = on.at(n * k);
+                let w = on.stretched(u) * r;
+                let carrier = Curve3::circle(centre, on.frame.axis(), Size::fixture(w.norm()), w.normalize());
+                let edge = RegionEdge {
+                    edge: EdgeKey::from(KeyData::from_ffi(1)),
+                    r#loop: LoopKey::default(),
+                    cycle: 0,
+                    carrier,
+                    t0: 0.0,
+                    t1: TAU,
+                    turn: region::fixture_turn(0.0, TAU),
+                    forward: true,
+                    slit: false,
+                    covered: OnceLock::default(),
+                };
+                let radii_ = geom::SpheroidRadii::fixture(on.a, on.c, geom_core::Tol::witness());
+                let region = SpheroidFaceRegion::on((Default::default(), on.frame, radii_), geom_brep::FaceSense::ALONG, vec![edge]).unwrap();
+                let speed = (on.a * v0.sin()).hypot(on.c * v0.cos());
+                let mut row = String::new();
+                for off in [0.5, 5.0, 12.0, 20.0, 50.0, 90.0, 200.0, 900.0, 1100.0, 5000.0] {
+                    for way in [1.0, -1.0] {
+                        let p = on.at(s_at(v0 + way * off * 1e-9 / speed));
+                        let got = match region.contains_beside(p, &[], band) {
+                            Ok(None) => "ON",
+                            Ok(Some(true)) => "in",
+                            Ok(Some(false)) => "out",
+                            Err(_) => "refused",
+                        };
+                        row += &format!(" {:+}eps:{got}", way * off);
+                    }
+                }
+                println!("W5 {radii:?} parallel at sin v = {k}:{row}");
+            }
+        }
+    }
+
+    /// Review probe: a cap whose pole is inside it and no vertex, its rim a
+    /// few bands about the pole. Run at `CAD_TOLERANCE_EPS=1e-6`.
+    #[test]
+    #[allow(clippy::print_stdout)]
+    fn probe_w5_a_pole_inside_a_small_cap() {
+        let tol = geom_core::Tol::witness();
+        let e = tol.eps();
+        for c in [1.0, 0.1, 0.05, 0.01] {
+            for k in [20.0, 50.0, 90.0, 200.0, 900.0, 5000.0, 1e5] {
+                let r = k * e;
+                let (cap, face) = crate::test_support_fixtures::sphere_cap(-(1.0 - r * r).sqrt(), tol);
+                let mut body = crate::test_support_fixtures::stretched_along(&cap, (Point3::origin(), Vec3::new(0.0, 0.0, 1.0)), c, tol);
+                let minted = crate::mint_pcurves(&mut body, tol).map_err(|e| e.to_string());
+                let found = crate::validate_geometric(&body, tol).err().unwrap_or_default();
+                let pole = found.iter().any(|e| matches!(e, crate::ValidationError::ChartSingularityNotAVertex { face: f, .. } if *f == face));
+                let und = found.iter().any(|e| matches!(e, crate::ValidationError::ChartSingularityUndecided { .. }));
+                let mut all: Vec<_> = found.iter().map(|e| format!("{e:?}").split([' ', '(', '{']).next().unwrap().to_owned()).collect();
+                all.sort();
+                all.dedup();
+                println!("W5CAP c={c} rim {k}eps about its pole: pole found {pole}, undecided {und}; mint {minted:?}; all {all:?}");
             }
         }
     }

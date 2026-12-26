@@ -1,0 +1,44 @@
+
+running 1 test
+test unsound_edges_off has been running for over 60 seconds
+no body polezone (0.01,1) None
+no body polezone (0.01,1) Some(1.0)
+no body polezone (1,0.01) None
+no body polezone (1,0.01) Some(1.0)
+no body dome (0.001,0.1) Some(1.0)
+no body polecap (0.001,0.1) None
+no body polecap (0.001,0.1) Some(1.0)
+no body whole (0.001,0.1) Some(1.0)
+no body polezone (0.001,0.1) None
+no body polezone (0.001,0.1) Some(1.0)
+no body dome (0.1,0.001) None
+no body dome (0.1,0.001) Some(1.0)
+no body zone (0.1,0.001) Some(1.0)
+no body polecap (0.1,0.001) None
+no body polecap (0.1,0.001) Some(1.0)
+no body whole (0.1,0.001) Some(1.0)
+no body polezone (0.1,0.001) Some(1.0)
+no body dome (0.0001,0.01) Some(1.0)
+no body hizone (0.0001,0.01) None
+no body hizone (0.0001,0.01) Some(1.0)
+no body polecap (0.0001,0.01) None
+no body polecap (0.0001,0.01) Some(1.0)
+no body whole (0.0001,0.01) Some(1.0)
+no body polezone (0.0001,0.01) None
+no body polezone (0.0001,0.01) Some(1.0)
+no body dome (0.01,0.0001) None
+no body dome (0.01,0.0001) Some(1.0)
+no body zone (0.01,0.0001) None
+no body zone (0.01,0.0001) Some(1.0)
+no body hizone (0.01,0.0001) None
+no body hizone (0.01,0.0001) Some(1.0)
+no body polecap (0.01,0.0001) None
+no body polecap (0.01,0.0001) Some(1.0)
+no body whole (0.01,0.0001) Some(1.0)
+no body polezone (0.01,0.0001) None
+no body polezone (0.01,0.0001) Some(1.0)
+UNSOUND edges off: 6720 tried, 0 passed, eps 1e-6
+test unsound_edges_off ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 18 filtered out; finished in 1688.60s
+

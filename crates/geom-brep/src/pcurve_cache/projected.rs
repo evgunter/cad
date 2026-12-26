@@ -3626,7 +3626,7 @@ impl<S: geom_core::Arithmetic> Meters<S> {
             // the spheroid, and no length to more than `max(1, c/a)` of it.
             Self::Spheroid { equatorial, polar } => {
                 f / (equatorial + rho.max(equatorial - f / equatorial))
-                    * (equatorial.max(polar) / equatorial)
+                    * (if geom_core::w5_mut(14) { equatorial / equatorial } else { equatorial.max(polar) / equatorial })
             }
             Self::Cone { sin, cos, .. } => f / positive(rho * cos + axial * sin)?,
             // The divisor is the area `(ρ + R)² − r²`; its sign is the
