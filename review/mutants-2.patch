@@ -1,0 +1,196 @@
+diff --git a/crates/geom-brep/src/curve_pair/parted.rs b/crates/geom-brep/src/curve_pair/parted.rs
+index c5b4d6907e..bb181c806e 100644
+--- a/crates/geom-brep/src/curve_pair/parted.rs
++++ b/crates/geom-brep/src/curve_pair/parted.rs
+@@ -44,6 +44,15 @@ pub(super) fn clear_of_a_touch<T: Decide>(band: Band) -> T {
+     band.escalate_width().at::<T>() * T::integer(2)
+ }
+ 
++/// Review mutants: which one is on.
++pub(super) fn mutant(k: usize) -> bool {
++    use std::sync::LazyLock;
++    static ON: LazyLock<usize> = LazyLock::new(|| {
++        std::env::var("B5_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0)
++    });
++    *ON == k
++}
++
+ /// The most of the way round that one step of the search takes.
+ const STRIDE: f64 = 1.0 / 32.0;
+ 
+@@ -94,6 +103,7 @@ impl<T: Decide> RunsBeside<'_, T> {
+         let look = |run: &dyn Fn(T) -> T| {
+             let mut runs: Vec<f64> = candidates.iter().filter_map(|&c| run(c).middle()).collect();
+             runs.sort_by(f64::total_cmp);
++            if mutant(1) { runs.clear(); }
+             runs
+         };
+         let ahead = look(&|c| turn.run_from(touch, c));
+@@ -102,7 +112,7 @@ impl<T: Decide> RunsBeside<'_, T> {
+         let after = first_clear(&|run| off(from + run), widths, (least, whole), &ahead)?;
+         // The first end is clear from this side too, so the two never pass
+         // each other and the arc is at most a turn.
+-        let rest = whole - after;
++        let rest = if mutant(6) { whole } else { whole - after };
+         let before = first_clear(&|run| off(from - run), widths, (least, rest), &behind)?;
+         let ends = [touch - placed(before), touch + placed(after)];
+         ends.iter()
+@@ -123,6 +133,8 @@ impl<T: Decide> RunsBeside<'_, T> {
+         let outside = level.value > 0.0;
+         let off = if outside == self.outside {
+             distance
++        } else if mutant(23) {
++            distance
+         } else {
+             -distance
+         };
+@@ -150,6 +162,7 @@ impl<T: Decide> RunsBeside<'_, T> {
+     ///   `1/L = (1/x + √(1/x² + 4/y²))/2`. So a point `2e` off is proved
+     ///   `2e/φ`, which is past `e`.
+     fn parted(&self, theta: T, band: Band) -> bool {
++        if mutant(7) { return true; }
+         let (a, b) = self.other.semi_axes();
+         let (f, (gx, gy)) = self.other.level_at(self.along.point_at(theta));
+         let off = if self.outside {
+@@ -165,7 +178,7 @@ impl<T: Decide> RunsBeside<'_, T> {
+             let cross = mx * uy - my * ux;
+             let (past, support) = (mx * ux + my * uy, m2.sqrt());
+             let by_level = (m2 * f - cross.powi(2)) / (past + support);
+-            by_level.max(past - support) / (nx.powi(2) + ny.powi(2)).sqrt()
++            (if mutant(8) { by_level } else if mutant(9) { past - support } else { by_level.max(past - support) }) / (nx.powi(2) + ny.powi(2)).sqrt()
+         } else {
+             T::zero() - geom::level_clearance((f, (gx, gy)), a.abs().min(b.abs()))
+         };
+@@ -218,7 +231,7 @@ impl Level {
+         let gradient = (gx.middle()?, gy.middle()?);
+         // From zero to the spread, at its middle.
+         let half = geom_core::width(f).abs().middle()?;
+-        let value = if half * axes.0.max(axes.1) <= band.zero() {
++        let value = if mutant(10) || (!mutant(11) && half * axes.0.max(axes.1) <= band.zero()) {
+             f.middle()?
+         } else {
+             let (u, v) = (gradient.0 * axes.0 / 2.0, gradient.1 * axes.1 / 2.0);
+@@ -249,7 +262,7 @@ impl Level {
+         // near the centre is where the narrow term divides nothing by
+         // nothing, so the point is taken a hair off that axis.
+         const HAIR: f64 = 1e-9;
+-        let hair = |x: f64, narrow: bool| if narrow { x.max(HAIR) } else { x };
++        let hair = |x: f64, narrow: bool| if narrow && !mutant(19) { x.max(HAIR) } else { x };
+         let u = hair(gx.abs() * a / 2.0, a <= b);
+         let v = hair(gy.abs() * b / 2.0, b <= a);
+         let least = -a2.min(b2);
+@@ -262,7 +275,7 @@ impl Level {
+             let step = f / (rate(u, sa, a2) + rate(v, sb, b2));
+             let next = t + step;
+             // A start past the root by its rounding can step back too far.
+-            let next = if next > least {
++            let next = if next > least || mutant(24) {
+                 next
+             } else {
+                 bracket_mid((least, t))
+@@ -308,31 +321,35 @@ fn first_clear(
+     while last.0 < whole {
+         let run = last.0;
+         while look.next_if(|&at| at <= run).is_some() {}
+-        let next = run + run.max(least).min(whole * STRIDE);
++        let next = run + (if mutant(14) { run.max(8.0 * least) } else if mutant(15) { (3.0 * run).max(least) } else { run.max(least) }).min(whole * STRIDE);
+         let next = look.peek().map_or(next, |&at| next.min(at)).min(whole);
+         if next.partial_cmp(&run) != Some(core::cmp::Ordering::Greater) {
+             return None;
+         }
+         let here = off(next)?;
++        if mutant(2) && look.peek() == Some(&next) { return Some(left.map_or(next, |(_, at)| at)); }
+         // A rise that has fallen away again, not seen clear.
+-        if here < last.1 && last.1 > 0.0 {
++        if here < last.1 && last.1 > 0.0 && !mutant(5) {
+             let (at, top) = crest(off, (before, next), last)?;
+-            if top >= clear {
++            if top >= clear && !mutant(20) {
+                 return closed(off, clear, (before, at));
+             }
+-            if top > left.map_or(escalate, |(most, _)| most) {
++            if top > left.map_or(escalate, |(most, _)| if mutant(4) { escalate } else { most }) {
+                 left = Some((top, at));
+             }
+         }
+         if here >= clear {
+             return closed(off, clear, (run, next));
+         }
++        if mutant(27) && left.is_some() && here <= escalate { return None; }
++        if mutant(28) && here <= escalate { left = None; }
++        if mutant(29) && here <= escalate { return Some(left.map_or(next, |(_, at)| at)); }
+         match left {
+-            Some((_, at)) if here <= escalate => return Some(at),
+-            None if here < -escalate => return None,
++            Some((_, at)) if here <= escalate && !mutant(3) => return Some(at),
++            None if here < -escalate && !mutant(16) => return None,
+             _ => {}
+         }
+-        if here > left.map_or(escalate, |(most, _)| most) {
++        if here > left.map_or(escalate, |(most, _)| if mutant(4) { escalate } else { most }) {
+             left = Some((here, next));
+         }
+         (before, last) = (run, (next, here));
+@@ -349,7 +366,7 @@ fn crest(
+     seen: (f64, f64),
+ ) -> Option<(f64, f64)> {
+     let mut top = seen;
+-    for _ in 0..THIRDS {
++    for _ in 0..(if mutant(26) { 3 } else { THIRDS }) {
+         let third = (far - short) / 3.0;
+         let [x, y] = [short + third, far - third];
+         let (at_x, at_y) = (off(x)?, off(y)?);
+@@ -382,7 +399,7 @@ fn closed(
+             short = middle;
+         }
+     }
+-    Some(far)
++    Some(if mutant(21) { short } else { far })
+ }
+ 
+ #[cfg(test)]
+diff --git a/crates/geom-brep/src/curve_pair/pose.rs b/crates/geom-brep/src/curve_pair/pose.rs
+index 9c89c4bcfa..0f3ed2f88f 100644
+--- a/crates/geom-brep/src/curve_pair/pose.rs
++++ b/crates/geom-brep/src/curve_pair/pose.rs
+@@ -1137,7 +1137,7 @@ use geom_core::k_stats::{
+ use geom_core::one_line::{OnOneLine, on_one_line};
+ use geom_core::{Band, Decide, Indeterminate, Lever, Margin, MarginDiag, Point3, Sign, Vec3};
+ 
+-use super::parted::{RunsBeside, clear_of_a_touch};
++use super::parted::{RunsBeside, mutant, clear_of_a_touch};
+ use super::span::Span;
+ use super::{Arm, BandEdge, Flank, MeetFault, Method, OpenDistance, Parting};
+ use crate::half_angle::{
+@@ -3793,7 +3793,7 @@ fn coplanar_circles<T: Decide>(
+         let (near, far) = ((r - d).abs(), r + d);
+         let swing = T::from_f64(4.0) * r * d;
+         // No circle lies further inside another than its centre.
+-        let rim = (other + level).max(T::zero());
++        let rim = if mutant(18) { other + level } else { (other + level).max(T::zero()) };
+         let excess = |x: T| (x - rim) * (x + rim) + along.powi(2);
+         let metres = |x: T| excess(x) / ((x.powi(2) + along.powi(2)).sqrt() + rim);
+         Range {
+@@ -3845,11 +3845,11 @@ fn coplanar_circles<T: Decide>(
+                     )
+                 };
+                 let second = Extreme::of_a_conic(touch.second_outside);
+-                (far((ra, rb), touch.first_outside) && far((rb, ra), touch.second_outside)).then(
++                (mutant(13) || far((ra, rb), touch.first_outside) && far((rb, ra), touch.second_outside)).then(
+                     || {
+                         let ends = (
+                             clear((ra, rb), at_hi, extreme),
+-                            clear((rb, ra), toward(kb, -across), second),
++                            clear((rb, ra), toward(kb, -across), if mutant(17) { extreme } else { second }),
+                         );
+                         touch.parted(kb.axis(), ends)
+                     },
+@@ -3998,7 +3998,7 @@ fn subdivided<T: Decide>(
+     // Of one stretch of the band the first offered stands for the rest
+     // (`Found::offer`). The far flank of an ellipse thinner than the band is
+     // read as facing the other way and proves no arc, so what does comes first.
+-    touches.sort_by_key(|c| !matches!(c.root, Root::Contact(_)));
++    if !mutant(12) { touches.sort_by_key(|c| !matches!(c.root, Root::Contact(_))); }
+     Ok(match (roots, &touches[..]) {
+         ([], []) if found.whole => Pose::Apart,
+         ([], &[one]) if found.whole => Pose::Tangent(one),

@@ -29,8 +29,10 @@ static Q dist(const C&c, const Q*p){
   Q lo=z1-1, hi=sqrtq(r*z0*r*z0+z1*z1)-1;
   auto f=[&](Q s){Q m=r*z0/(s+r),n=z1/(s+1);return m*m+n*n-1;};
   for(int i=0;i<230;i++){Q s=(lo+hi)/2; if(s==lo||s==hi)break; if(f(s)>0)lo=s;else hi=s; if(hi-lo< 1e-26Q*(fabsq(s)+1e-12Q)) break;}
-  Q s=(lo+hi)/2; Q dx=r*x/(s+r)-x, dy=y/(s+1)-y; return sqrtq(dx*dx+dy*dy);
+  Q s=(lo+hi)/2; Q dx=x*s/(s+r), dy=y*s/(s+1); return sqrtq(dx*dx+dy*dy);
 }
+// Whether p is outside c.
+static bool outer(const C&c,const Q*p){Q w[3]={p[0]-c.o[0],p[1]-c.o[1],p[2]-c.o[2]};Q x=dot(w,c.u)/sqrtq(dot(c.u,c.u))/c.a,y=dot(w,c.v)/sqrtq(dot(c.v,c.v))/c.b;return x*x+y*y>1;}
 static void at(const C&c,Q t,Q*p){Q s,k;sincosq(t,&s,&k);for(int i=0;i<3;i++)p[i]=c.o[i]+c.u[i]*(c.a*k)+c.v[i]*(c.b*s);}
 int main(int n,char**v){
   int show=n>1?atoi(v[1]):3;
@@ -45,7 +47,7 @@ int main(int n,char**v){
     char fam[60]; {string f=tag.substr(0,tag.find('#')); snprintf(fam,60,"%s @%.0e",f.c_str(),eps);}
     auto&T=tally[fam]; T["arcs"]++;
     auto turn=[&](Q x){x=fmodq(x,TAU);if(x<0)x+=TAU;return x;};
-    Q clear=20*(Q)eps; auto off=[&](Q th){Q p[3];at(c[0],th,p);return dist(c[1],p);};
+    Q clear=20*(Q)eps; if(tag[0]=='x') {eps=eps*10/atof(tag.c_str()+1);} auto off=[&](Q th){Q p[3];at(c[0],th,p);return dist(c[1],p);};
     Q big=max(c[0].a,max(c[0].b,max(c[1].a,c[1].b)));
     Q org=sqrtq(dot(c[0].o,c[0].o)); Q ulp=4e-16Q*(big+org);
     auto bad=[&](const string&why,double val){T[why]++; string key=string(fam)+why; if(shown[key]++<show) printf("%s: %s %.4g | own %.4g x %.4g other %.4g x %.4g (of eps) swap %d k %d at %.6f arc -%.4g +%.4g others %d\n",why.c_str(),tag.c_str(),val,(double)(c[0].a/eps),(double)(c[0].b/eps),(double)(c[1].a/eps),(double)(c[1].b/eps),swp,k,(double)t,(double)(t-lo),(double)(hi-t),m);};
@@ -56,6 +58,7 @@ int main(int n,char**v){
       for(Q o:others) run=min(run,d?turn(o-t):turn(t-o));
       if(reach>run+1e-9Q) {bad("PAST-A-MEETING",(double)(reach/run)); continue;}
       Q here=off(d?hi:lo);
+      { size_t q=tag.find('~'); if(q!=string::npos){ Q p[3]; at(c[0],d?hi:lo,p); if(outer(c[1],p)!=(tag[q+1]=='O')) bad("WRONG-SIDE",(double)(here/eps)); } }
       // the first true place, on a fine grid of both spacings, and the greatest
       Q first=-1,most=0; const int N=260;
       vector<Q> g; Q small=clear/max(c[0].a,c[0].b)/4; if(small>run)small=run/4;
@@ -63,6 +66,9 @@ int main(int n,char**v){
       sort(g.begin(),g.end()); Q prev=0; 
       for(Q x:g){ if(x>run)break; Q y=off(t+way*x); most=max(most,y); if(first<0&&y>=clear){Q s=prev,f=x;for(int i=0;i<40;i++){Q h=(s+f)/2;if(off(t+way*h)>=clear)f=h;else s=h;}first=f;} prev=x;}
       T[here>=clear-ulp-1e-6Q*clear?"end clear":"end not clear"]++;
+      { // out of the band and back into it before the end
+        bool out=false; Q back=-1; for(Q x:g){ if(x>=reach) break; Q y=off(t+way*x); if(y>1.001Q*clear/2) out=true; else if(out&&y<0.999Q*clear/2){back=y;break;} }
+        if(back>=0) bad(back<eps?"RETURN-TO-ZERO":"RETURN-TO-BAND",(double)(back/eps)); }
       Q want=min(clear,most);
       if(here<0.99Q*want-ulp) bad(here<eps?"SHORT-IN-ZERO":here<10*(Q)eps?"SHORT-IN-BAND":"SHORT",(double)(here/want));
       if(first>=0){ double r=(double)(reach/first); late[fam]=max(late[fam],r);
