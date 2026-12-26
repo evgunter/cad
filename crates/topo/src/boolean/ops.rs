@@ -14108,6 +14108,7 @@ mod join_row_rows {
         let margin = MarginDiag::value(2e-10);
         let fold = |read_back: &super::ReadBack<_>| {
             let remerge = super::Remerge {
+                remerged: true,
                 merged: Default::default(),
                 class_zeros: vec![ClassZero {
                     gone: twin,

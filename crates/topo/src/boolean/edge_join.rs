@@ -3630,8 +3630,6 @@ mod class_zero_rows {
     //! ending on its lever.
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use std::collections::BTreeSet;
-
     use geom_core::{Band, Decide, Point3, Tol, Vec3};
 
     use super::{BooleanError, JoinReading, join_all};
@@ -3768,7 +3766,13 @@ mod class_zero_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = cap::<T>(tilt, grow, tol);
-        let (joins, _, zeros) = join_all(&mut body, band, tol, &|_| true, &crate::boolean::edge_join::Freed::default())?;
+        let (joins, _, zeros) = join_all(
+            &mut body,
+            band,
+            tol,
+            &|_| true,
+            &crate::boolean::edge_join::Freed::default(),
+        )?;
         Ok((joins.len(), zeros, band))
     }
 
@@ -4005,7 +4009,13 @@ mod class_zero_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = ruled::<T>(off, tol);
-        let (joins, _, zeros) = join_all(&mut body, band, tol, &|_| true, &crate::boolean::edge_join::Freed::default())?;
+        let (joins, _, zeros) = join_all(
+            &mut body,
+            band,
+            tol,
+            &|_| true,
+            &crate::boolean::edge_join::Freed::default(),
+        )?;
         Ok((joins.len(), zeros))
     }
 
@@ -4143,8 +4153,14 @@ mod class_zero_rows {
             );
         }
         assert_eq!(pieces, 2, "{scalar}: both rim pieces are chart-described");
-        let (joins, _, zeros) =
-            join_all(&mut body, band, tol, &|_| true, &crate::boolean::edge_join::Freed::default()).unwrap();
+        let (joins, _, zeros) = join_all(
+            &mut body,
+            band,
+            tol,
+            &|_| true,
+            &crate::boolean::edge_join::Freed::default(),
+        )
+        .unwrap();
         assert_eq!(joins.len(), 1, "{scalar}: the two rim arcs are one edge");
         let [zero] = zeros.as_slice() else {
             panic!("{scalar}: one class Zero for the one join, got {zeros:?}");
@@ -4175,7 +4191,13 @@ mod class_zero_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = bent::<T>(6.0 * eps, tol);
-        let Err(refusal) = join_all(&mut body, band, tol, &|_| true, &crate::boolean::edge_join::Freed::default()) else {
+        let Err(refusal) = join_all(
+            &mut body,
+            band,
+            tol,
+            &|_| true,
+            &crate::boolean::edge_join::Freed::default(),
+        ) else {
             panic!("{scalar}: a ruling turned in band refuses the join");
         };
         let BooleanError::JoinUndecided(undecided) = &refusal else {
@@ -4256,7 +4278,6 @@ mod class_zero_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod pair_carrier {
-    use std::collections::BTreeSet;
 
     use geom_core::{Band, Decide, Interval, Point3, Tol, Vec3};
 
@@ -4447,8 +4468,14 @@ mod pair_carrier {
     fn joined<T: Decide + crate::props::AtRestPolicy>(
         mut body: Body<T>,
     ) -> (Body<T>, usize, usize) {
-        let (joins, _, zeros) =
-            join_all(&mut body, band(), tol(), &|_| true, &crate::boolean::edge_join::Freed::default()).unwrap();
+        let (joins, _, zeros) = join_all(
+            &mut body,
+            band(),
+            tol(),
+            &|_| true,
+            &crate::boolean::edge_join::Freed::default(),
+        )
+        .unwrap();
         (body, joins.len(), zeros.len())
     }
 
