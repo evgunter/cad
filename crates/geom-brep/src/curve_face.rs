@@ -914,6 +914,7 @@ pub use store::{
 #[cfg(test)]
 mod bracket_rows;
 pub mod carrier_distance;
+pub(crate) mod chart_departure;
 pub mod circle_roots;
 pub mod circle_torus;
 pub mod composite;
@@ -935,6 +936,8 @@ pub mod conic_quadric;
 pub mod cross;
 #[cfg(test)]
 mod cull_rows;
+#[cfg(test)]
+mod departure_rows;
 #[cfg(test)]
 mod door_reach_rows;
 pub mod ellipse_torus;

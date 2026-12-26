@@ -2,11 +2,12 @@
 id: an-edges-on-by-lying-assumes-its-own-faces-are-elsewhere
 kind: issue
 title: An edge read On a face because it lies there relies on its own faces being on other surfaces, and the reading does not check it
-status: dispatched
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: E
 branch: topo/departure-every-kind
+closed: 2026-12-26
 ---
 
 Found by the review of PR 10351.

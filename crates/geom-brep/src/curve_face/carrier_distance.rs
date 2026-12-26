@@ -45,6 +45,10 @@ geom_core::decisions! {
         /// The near end of a window the crossing reading refused is at the
         /// edge's end.
         WindowAtEnd,
+        /// A length of the walk along a spline chart ([`chart_departure`]):
+        /// what its bounds leave of a step, and how far its foot is from
+        /// square and from the last one's sheet.
+        Sheet,
     }
 }
 
@@ -1293,7 +1297,7 @@ fn walk_pieces<T: Decide>(
     clippy::disallowed_methods,
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run's bisection within the band: spliced where its reading rests on its escalations, superseded where another reading answers instead"
 )]
-fn recorded_run<R>(walk: impl FnOnce() -> R, rests: impl FnOnce(&R) -> bool) -> R {
+pub(super) fn recorded_run<R>(walk: impl FnOnce() -> R, rests: impl FnOnce(&R) -> bool) -> R {
     k_stats::sealed(walk).splice_where(rests)
 }
 
@@ -1477,7 +1481,7 @@ fn cone_reach<T: Decide>(
 }
 
 /// **Which side of a surface a span leaves one of its ends to**
-/// ([`departure`]), by the surface's [`distance`]: along its normal, or
+/// ([`departure`]), by the surface's [`foot`]: along its normal, or
 /// against it, or on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Leaves {
@@ -1492,7 +1496,9 @@ pub enum Leaves {
 /// Why [`departure`] read no side.
 #[derive(Clone, Copy, Debug)]
 pub enum DepartureRefusal<E> {
-    /// The surface has no [`distance`] here (a cone, a spline).
+    /// The surface has no [`foot`] here (a spline, whose side is
+    /// [`chart_departure`]'s, and a spindle sheet), or the span runs through
+    /// its cone's apex.
     Unread,
     /// The crossing reading refused: its leading window's why
     /// ([`super::CrossRefusal::leading`]).
@@ -1514,11 +1520,17 @@ pub enum DepartureRefusal<E> {
 /// the span's from the far end of that run (or the end itself) to the
 /// next meeting along the span (or the other end). No meeting lies inside
 /// it, so the side is that of any point of it decided off the surface
-/// by its [`distance`] (`name`, the caller's reading): its far end where that
+/// by its [`foot`] (`name`, the caller's reading): its far end where that
 /// is the span's end and no meeting, else its middle. A span the pose
 /// reads lying on the surface leaves [`Leaves::On`], and so does a
 /// stretch read within the band's zero where the run reading certifies
-/// the whole of it on the surface.
+/// the whole of it on the surface ([`between`]).
+///
+/// **A cone is read as its whole carrier**, both nappes: the side is inside
+/// the double cone or outside it, which no span changes but at a meeting. On
+/// a spline, with no distance in closed form, the side is
+/// [`chart_departure`]'s. A spindle sheet has no reading, since the crossing
+/// door reads no span against one ([`super::Door::Sheet`]).
 ///
 /// What an undecided side asks is the caller's: the side of a face, or of
 /// a wall standing for one of its bounds.
@@ -1534,11 +1546,16 @@ pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
     band: Band,
 ) -> Result<Leaves, DepartureRefusal<N::Escalation>> {
     use super::cross::Past;
-    if reach(surface).is_none() {
+    if reach(surface).is_none() && surface.kind() != geom::SurfaceKind::Cone {
         return Err(DepartureRefusal::Unread);
     }
     match super::cross::unrested(span, surface, band) {
         Ok(crossings) if matches!(crossings.pose, super::Pose::Lies(_)) => Ok(Leaves::On),
+        // The crossing reading gives a cone's apex as no meeting, so the
+        // stretch past it is not known to stop there.
+        Ok(crossings) if matches!(crossings.pose, super::Pose::Through(_)) => {
+            Err(DepartureRefusal::Unread)
+        }
         Ok(crossings) => {
             let none: &[core::convert::Infallible] = &[];
             match departed(name, span, from, surface, crossings.meetings, none, band)? {
@@ -1549,6 +1566,30 @@ pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
         Err(refusal) => refusal
             .past(|meetings, windows| departed(name, span, from, surface, meetings, windows, band)),
     }
+}
+
+/// **[`departure`] against a surface with a spline chart**, which side of it
+/// a span leaves its end `from` to ([`super::chart_departure`]): `Above` is
+/// the side `outward` names, the unit normal at that end. `None` where the
+/// span is proved neither on the chart nor to a side of it, and on a surface
+/// with no spline chart.
+pub fn chart_departure<N: geom_core::Names, T: crate::ScalarLanes>(
+    name: N,
+    span: &crate::curve_pair::Span<'_, T>,
+    from: crate::curve_pair::SpanEnd,
+    surface: &geom::Surface<T>,
+    outward: Vec3<T::Value>,
+    band: Band,
+) -> Option<Leaves> {
+    let (t0, t1) = span.params();
+    <T::Value as crate::ValueLanes>::chart_departure(
+        name,
+        &span.carrier().value_view(),
+        ((t0.without_tangent(), t1.without_tangent()), from),
+        &surface.value_view(),
+        outward,
+        band,
+    )
 }
 
 /// **[`departure`]'s side**, off the meetings the crossing reading found and the
@@ -1720,7 +1761,7 @@ where
     };
     let mut in_band = None;
     for t in samples {
-        let Some((dist, _, _)) = distance(&on, carrier.eval(t)) else {
+        let Some((dist, _)) = height(&on, carrier.eval(t)) else {
             return Err(DepartureRefusal::Unread);
         };
         match decide(name, Margin::of(dist), band) {
@@ -1730,26 +1771,14 @@ where
             Err(why) => in_band = in_band.or(Some(why)),
         }
     }
-    if in_band.is_none()
-        && run_on(
-            &on,
-            &carrier,
-            // The stretch's end a meeting holds is the root; the other is
-            // the end asked about.
-            if met || next.is_none() {
-                Run {
-                    root: start,
-                    end: stop,
-                }
-            } else {
-                Run {
-                    root: stop,
-                    end: start,
-                }
-            },
-            band,
-        )
-    {
+    // The stretch's end a meeting holds is the root; the other is the end
+    // asked about.
+    let run = if met || next.is_none() {
+        (start, stop)
+    } else {
+        (stop, start)
+    };
+    if in_band.is_none() && between(&on, &carrier, run, Root::Read, band) == Between::Stays {
         return past(Leaves::On, None);
     }
     Err(DepartureRefusal::InBand(in_band))
