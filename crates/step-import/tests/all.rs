@@ -121,6 +121,8 @@ mod curve_promotion_report;
 mod cusp_round_trip;
 #[path = "each_part_is_read_at_its_own_uncertainty.rs"]
 mod each_part_is_read_at_its_own_uncertainty;
+#[path = "fine_facets_import_and_are_operands.rs"]
+mod fine_facets_import_and_are_operands;
 #[path = "freecad.rs"]
 mod freecad;
 #[path = "halfcap_pole.rs"]

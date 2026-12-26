@@ -1614,12 +1614,6 @@ pub fn split_op_error_tag(err: &SplitOpError) -> &'static str {
             join_refusal_tag(refusal)
         }
         SplitOpError::Finish(SplitFinishError::Carry { .. }) => "carry",
-        // The merge a side ends with refuses a class it cannot read whole
-        // in the Boolean's own word.
-        SplitOpError::Finish(SplitFinishError::Merge {
-            error: pncad::topo::MergeCoplanarError::ClassUnheld { .. },
-            ..
-        }) => "class_unheld",
         SplitOpError::Finish(SplitFinishError::ResultEscalated { .. }) => "escalated",
         SplitOpError::Finish(_) => "finish",
         SplitOpError::Pieces(_) => "pieces",

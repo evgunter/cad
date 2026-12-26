@@ -327,8 +327,8 @@ pub struct BooleanNaming {
     /// ([`Self::settler`]).
     pub substitutions: crate::lineage::Substitutions,
     /// Curved merge groups the output stage did NOT glue, as outside
-    /// the merge's Euler inventory (M4 PR 5), and declared surface pairs
-    /// the door has no rung for (a non-planar carrier) — the record's
+    /// the merge's Euler inventory (M4 PR 5), and neighbours it left on
+    /// their own records, not shown to be one face — the record's
     /// faces plus the typed
     /// [`MergeCoplanarError`](crate::merge_faces::MergeCoplanarError)
     /// that stopped each, carried whole. WHICH groups are recorded
@@ -3647,7 +3647,8 @@ pub(super) struct OutputStage {
 /// sliver's two edges where its line holds no other edge
 /// ([`super::slit::merge_slivers`]), and the join
 /// ([`super::edge_join::join_stage`]), each writing its rows into the
-/// op's one `desc`. The result then has maximal faces and maximal edges,
+/// op's one `desc`. The result then has maximal faces, except where a
+/// recorded skip leaves a run as it was, and maximal edges,
 /// and its records are carried over `desc` after; where a parting then
 /// divides a face, [`merge_after_parting`] merges and joins again, and
 /// only after it are the faces maximal. `seam_edges` loses the
@@ -3923,11 +3924,9 @@ fn describe_worklist<T: Real>(
     // adjacency). A declared pair the door declined (a non-planar
     // carrier) enters this worklist through the same field: its faces
     // were left as the zip shipped them, and their boundaries are
-    // re-checked here for the same reason.
-    let skipped = boundary_edges(
-        body,
-        merged.skipped.iter().flat_map(|s| s.faces.iter().copied()),
-    );
+    // re-checked here for the same reason. A run of neighbours left on
+    // several records is not in it: nothing of it was classed as one.
+    let skipped = boundary_edges(body, merged.cut_faces());
     worklist.extend(skipped.into_iter().map(|(_, edge)| edge));
     worklist
 }

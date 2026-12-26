@@ -11,6 +11,7 @@
 #![allow(unreachable_pub)] // why: root Cargo.toml, the `unreachable_pub` stanza
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+pub mod faceted;
 pub mod step_text;
 
 use std::path::PathBuf;

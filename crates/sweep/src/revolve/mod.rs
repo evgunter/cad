@@ -871,10 +871,9 @@ pub enum RevolveError {
     },
     /// The merge a partial turn ends with ([`topo::Body::merge_coplanar_faces`])
     /// cannot read the body the turn built ([failure.taxonomy] row 1,
-    /// the input's): a pair of its faces whose margin lies in the band,
-    /// a vertex the closing join reads in it, or a run of faces each pair
-    /// of which reads one plane but no record of which holds every cell
-    /// the merge moves (`topo::MergeCoplanarError::ClassUnheld`). The
+    /// the input's): a vertex the closing join reads in the band, or a
+    /// reading of a run on one record. Two caps that are not shown to be
+    /// one plane stay two and refuse nothing. The
     /// size is finer than the run, and the refusal carries the merge's
     /// own recourse. Every
     /// other refusal of that merge is a kernel defect, and the build

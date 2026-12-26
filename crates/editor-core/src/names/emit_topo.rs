@@ -792,12 +792,14 @@ pub(super) fn chord_faces<T: geom_core::Real>(
     chord_faces
 }
 
-/// Why no edge lies between two faces the cut drew: each split half
-/// ends with maximal faces (`topo::splitting`'s `end_maximal`, which
-/// merges every coplanar pair across an edge, and two faces in the
-/// plane are one), so none survives.
-const BETWEEN_SECTIONS: &str = "each split half ends with maximal faces, and two faces in the tool \
-                                plane across one edge are merged into one";
+/// Why no edge lies between two faces the cut drew: the faces a cut draws
+/// on one half wear one record, facing one way, and the merge each half
+/// ends with (`topo::splitting`'s `end_maximal`) makes two such neighbours
+/// one, or refuses, whatever becomes of the run they are in. An operand face
+/// beside them that is not shown to lie with them stays apart, and no cut
+/// drew it.
+const BETWEEN_SECTIONS: &str = "the faces a cut draws on one half wear one record, and two \
+                                neighbours on one side of one record are merged into one";
 
 /// A split half's section chords: each edge of `body` bounding a face
 /// the cut drew (`SplitNaming::holds_section`), with the operand face

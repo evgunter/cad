@@ -1019,7 +1019,8 @@ fn vertex_refusal(
 /// F7: the maximal-faces precondition — tier 3's check 12
 /// ([`crate::merge_faces::unmerged_pairs`]) as a [`BooleanError`]: a
 /// pair the merge would glue is [`BooleanError::NonMaximalFaces`], and
-/// one the merge cannot read surfaces as that reading's typed refusal.
+/// one that faces apart and is not decided to be two surfaces as that
+/// reading's typed refusal.
 ///
 /// No public boolean door asks it: they take finished operands, which
 /// check 12 has already read. The pipeline's re-entry over cut operands
@@ -1057,25 +1058,6 @@ pub(super) fn gate_maximal_faces<T: crate::props::AtRestPolicy>(
             faces: pair.faces,
             offset: super::readable_coincidence(coincidence, sides)?,
         },
-        // A margin the plane ladder cannot read is a normal that is not
-        // finite: the operand's datum, poisoned at rest.
-        UnmergedReading::Unread(ContinuationUnread::Carrier(
-            geom_brep::CarrierEqError::Escalated { diag, .. },
-        )) if diag.margin.is_invalid() => BooleanError::PoisonedCarrierDatum {
-            pair: sides,
-            datum: super::PoisonedDatum::Normal,
-            diag,
-        },
-        UnmergedReading::Unread(ContinuationUnread::Carrier(
-            geom_brep::CarrierEqError::Escalated { rung, diag },
-        )) => BooleanError::plane_identity(rung, diag),
-        UnmergedReading::Unread(ContinuationUnread::Extent(_)) => BooleanError::InvalidInput {
-            operand,
-            what: concat!(
-                crate::merge_faces::extent_unread!("a face's"),
-                ", so whether it continues its neighbour's carrier is unread"
-            ),
-        },
         UnmergedReading::Unread(ContinuationUnread::Inside(..)) => BooleanError::InvalidInput {
             operand,
             what: "no point is known inside either face of a pair whose boundaries read in band \
@@ -1083,12 +1065,9 @@ pub(super) fn gate_maximal_faces<T: crate::props::AtRestPolicy>(
                    face too thin or degenerate for one is a common reason), so whether it \
                    continues its neighbour's carrier is unread",
         },
-        UnmergedReading::Unread(ContinuationUnread::Disagrees(..)) => BooleanError::InvalidInput {
-            operand,
-            what: "a point the placement door decided inside a face stands past the band off \
-                   the face's own cover, so two readings of the face disagree and whether it \
-                   continues its neighbour's carrier is unread",
-        },
+        UnmergedReading::Unread(unread) => {
+            unreachable!("check 12 reads a pair decided to face apart and no other: {unread:?}")
+        }
         UnmergedReading::Refused(error) => error.into(),
     })
 }
@@ -10054,7 +10033,7 @@ mod lying_on_rows {
 #[allow(clippy::expect_used, clippy::panic)]
 mod neighbour_extent_rows {
     use super::gate_maximal_faces;
-    use crate::boolean::{BooleanError, Operand};
+    use crate::boolean::Operand;
     use crate::entity::{EntityId, GeomRef};
     use crate::test_support_fixtures::{plant_disc_face, plant_ring_face, prism_z};
     use geom_core::{Band, Point3, Tol};
@@ -10077,14 +10056,13 @@ mod neighbour_extent_rows {
         (p.body, p.top_face, first)
     }
 
-    /// **The gate levers a pair over both its faces, not over the edge
+    /// **The merge levers a pair over both its faces, not over the edge
     /// they share**: a unit triangle planted in the top on a key of its
     /// own holding the top's plane, its corners then drawn in to sides in
     /// the middle of the run's ambiguity band. No public door builds it,
     /// since an edge that short does not certify. The pair is read over
-    /// the ball enclosing the triangle and the top, as the merge reads it,
-    /// so the one plane the two faces share is decided there, and the
-    /// triangle is a non-maximal face. Levered at the shared edge's chord
+    /// the ball enclosing the triangle and the top, so the one plane the two
+    /// faces share is decided there. Levered at the shared edge's chord
     /// (`s`, inside the band) the orientation would stay undecided.
     #[test]
     fn a_shrunk_face_is_levered_at_its_pairs_reach() {
@@ -10121,17 +10099,11 @@ mod neighbour_extent_rows {
                 .expect("a corner of the unit triangle");
             body.points[key] = Point3::new(1.0 + small[i].0, 1.0 + small[i].1, 1.0);
         }
-        let err = gate_maximal_faces(&body, Operand::A, band(), geom_core::Tol::witness())
-            .expect_err("the triangle shares the top's plane");
+        let read =
+            crate::boolean::carrier_pair_decided(&body, top, &body, ring.membrane.face, band());
         assert!(
-            matches!(
-                err,
-                BooleanError::NonMaximalFaces {
-                    operand: Operand::A,
-                    ..
-                }
-            ),
-            "the one plane is decided at the pair's reach: {err:?}"
+            matches!(&read, Ok(Ok(crate::boolean::PairVerdict::One(_)))),
+            "the one plane is decided at the pair's reach: {read:?}"
         );
     }
 

@@ -275,6 +275,7 @@ pub mod mirror;
 pub mod movefac;
 #[cfg(test)]
 mod n2r1_probes;
+pub(crate) mod neighbour_runs;
 pub mod null;
 pub mod offset_axial;
 pub mod offset_derive;
@@ -458,6 +459,9 @@ pub mod test_support {
         let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;
         crate::spline_trim::chart_side(body, face, band).map_err(|e| format!("{e:?}"))
     }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub use crate::merge_faces::{NeighboursByValue, neighbours_by_value};
 
     /// **The band the point door is handed for the centre of a cell clear
     /// of `face`'s whole trim** ([`crate::cell_region::placement_band`]),
@@ -1310,10 +1314,11 @@ pub mod test_support {
             .collect()
     }
 
-    /// **The edges the merge kills on `body`** (a copy of it): the shared
-    /// edges of every run [`crate::Body::merge_coplanar_faces`] glues, in
-    /// group order. What check 12 names is defined as exactly these
-    /// (Ev's PR 7891 ruling 1), so [`but_mergeable_at`] pinned to them
+    /// **The edges the merge kills on `body`** (a copy of it) **between two
+    /// faces on one side of one record**: those of the runs
+    /// [`crate::Body::merge_coplanar_faces`] glues, in group order. What
+    /// check 12 names is defined as exactly these (Ev's PR 7891 ruling 1;
+    /// DESIGN `[topology.tiers]`, two faces on two records rest), so [`but_mergeable_at`] pinned to them
     /// fails on a finding the merge does not back, and on a glue check 12
     /// misses.
     ///
@@ -1334,6 +1339,10 @@ pub mod test_support {
             .groups
             .iter()
             .flat_map(|g| g.killed_edges.iter().copied())
+            .filter(|&edge| {
+                let [a, b] = crate::edge_faces(body, edge).map(|f| body.proven_face(f).record());
+                (a.surface, a.sense) == (b.surface, b.sense)
+            })
             .collect()
     }
 
@@ -1843,7 +1852,7 @@ pub use instance::{
 pub use loop_winding::turn::{LoopTurnEdge, LoopTurnRead, LoopTurnUnread, LoopTurnWhy};
 pub use merge_faces::{
     EdgeDescribeFailure, MergeCoplanarError, MergeCoplanarOutcome, MergeDecision, MergeKind,
-    MergedGroup, OutlineVerdict, SkippedMerge,
+    MergedGroup, OutlineVerdict, SkippedMerge, SkippedRun,
 };
 pub use null::{CurveGeom, NoCarrier};
 pub use offset_axial::{is_axial, offset_charts_together};

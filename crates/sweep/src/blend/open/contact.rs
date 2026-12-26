@@ -1430,7 +1430,8 @@ impl ContactCarve {
         // An edge another record holds a touch on (another contact's line
         // or end) that step 6 merges across is not retired: its interior
         // is the merged face's, and the record is carried onto that face,
-        // as the coplanar merge carries one. A face at rest is maximal,
+        // as the coplanar merge carries one. The pieces wear their
+        // support's one record, and no two neighbours on one record rest,
         // so the merge cannot be left undone.
         let others: Vec<Cell> = records
             .rows()

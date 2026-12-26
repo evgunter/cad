@@ -576,20 +576,26 @@ promises. Here is how each is checked.
 
 **What else tier 3 asks**, and why:
 
-- **No joinable vertex, and no mergeable faces.** Either is an operation
-  that stopped half way (`JoinableVertexAtRest`,
-  `MergeableFacesAtRest`). One that cannot be decided refuses too. The
+- **No joinable vertex, and no two neighbours on one side of one record.**
+  Either is an operation that stopped half way (`JoinableVertexAtRest`,
+  `MergeableFacesAtRest`). A vertex that cannot be decided refuses too.
+  Faces are compared by their records alone, since two that wear two
+  records are right as they are (DESIGN [topology.conventions]). The
   period cut of a curved wall stays, and so does a curved run that the
-  merge records as skipped. Two faces on splines are asked what any two
-  are: whether one record that one of them wears holds both
-  ([coincidence.door]). *Today's means*: one does where the two control
-  nets, on one basis up to reversing, swapping or rescaling the
-  parameters, are decided to lie within ε of each other at every control
-  point; none does where each face has a point decided to be past the
-  band from the other's whole patch. Any other pair is undecided. *Not
-  yet*: refusing an undecided pair, which passes today as two faces; and
-  comparing nets that a knot must first be inserted in, or a degree
-  raised, or whose weights differ by one common factor
+  merge records as skipped. *Not yet*: two neighbours whose outward normals
+  are decided to oppose are still compared by value, and a pair in the band
+  refuses (`MergeUndecidedAtRest`). They stand one over the other, and the
+  blade between them is to be refused by its own thickness
+  (`work/restfront/a-joint-a-hair-off-tangent-refuses-the-body.md`).
+- **A merge asks two faces on splines** what it asks any two: whether one
+  record that one of them wears holds both ([coincidence.door]). *Today's
+  means*: one does where the two control nets, on one basis up to
+  reversing, swapping or rescaling the parameters, are decided to lie
+  within ε of each other at every control point; none does where each face
+  has a point decided to be past the band from the other's whole patch. Any
+  other pair is undecided, and stays two faces. *Not yet*: comparing nets
+  that a knot must first be inserted in, or a degree raised, or whose
+  weights differ by one common factor
   (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
   A spline face beside one on an analytic surface is not read either
   (`work/censusread/a-spline-and-an-analytic-surface-are-not-seen-as-one-surface.md`).
@@ -709,8 +715,10 @@ how a touch is kept.
   since the edge between them is no edge of the shape.
   `merge_coplanar_faces` removes them, and merging is never silent. A
   boolean merges its own output as its last step, since the seam makes
-  such pairs. A planar group that it cannot merge refuses, so that its
-  output can always be an operand.
+  such pairs. Neighbours are coplanar here where they wear one record, so
+  a planar run that the merge leaves is a legal operand. Where its merge
+  meets a refusal further on, the run is left as it was, and the skip that
+  records it (`SkippedMerge`) carries that refusal.
 - **Edges at rest are maximal.** A vertex is *joinable* where exactly
   two edges meet, between the same two faces, and are one curve: they
   lie on one curve of one pair of surfaces, or on one row of one chart,
@@ -1031,14 +1039,20 @@ comes from structure is one record already.
   half turn its first cap's, and an import the file's. That a face
   outside the class wears a record too does not matter, since only the
   class's faces move.
-- **`[topo.one-record.refusal]` A class that no record holds refuses**,
-  as the input's fault (`ClassUnheld`). It names the worst cell and the
-  two ways out: a smaller tolerance, or other geometry. Leaving out one
-  link would be a guess at which. Every record is tried, so the order
+- **`[topo.one-record.refusal]` A glued class that no record holds
+  refuses**, as the input's fault (`ClassUnheld`). It names the worst cell
+  and the two ways out: a smaller tolerance, or other geometry. Leaving
+  out one link would be a guess at which. Every record is tried, so the order
   does not decide *whether* the class glues. *Not yet*: a spline
   record is chosen by the nets' gap alone, and a cell that then fails by
   its certificate refuses the class with no later record tried
   (`work/sectarms/a-class-refused-by-a-certificate-does-not-try-its-next-record.md`).
+  A run linked by shared edges alone is no glue, and stays whole where no
+  record holds it (DESIGN [verdicts.consumers], simplification). Where a
+  glued class is held and the run around it is not, the glue acts and the
+  run stays. A run also stays where one of its faces is not shown to face as
+  the record that would be kept does. One predicate answers for a run
+  (`neighbour_runs::run_is_one`).
 - **`[topo.one-record.act]` One act moves the faces**
   (`Body::one_record`), and only with a token. Each sense is restated so
   that the material stays on its side, stranded edges are restated, and

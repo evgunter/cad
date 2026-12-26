@@ -63,6 +63,8 @@
 
 mod classify;
 pub(crate) mod finish;
+#[cfg(test)]
+mod finish_rows;
 mod insert;
 pub(crate) mod join;
 mod knife_edge;
@@ -1468,10 +1470,10 @@ pub(crate) fn through_the_join<T: geom_core::Decide + crate::props::AtRestPolicy
 /// typed [`SplitPart::Empty`] (never an empty body value).
 ///
 /// Each side ends with maximal faces, except where a recorded skip
-/// ([`SplitNaming::merge_skipped`]) leaves a curved run unglued, and
+/// ([`SplitNaming::merge_skipped`]) leaves a run as it was, and
 /// maximal edges: an operand face lying IN the plane and the section
-/// faces beside it are one face, its merge recorded in
-/// [`SplitNaming::merge_groups`].
+/// faces beside it are one face where one record is shown to hold them,
+/// its merge recorded in [`SplitNaming::merge_groups`].
 ///
 /// Determinism (D9): every stage sweeps in arena/list order; the
 /// joining order is the total lexicographic sort (`order` module) —

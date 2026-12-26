@@ -2,11 +2,12 @@
 id: a-face-with-no-width-reads-as-one-plane-with-a-square-neighbour
 kind: issue
 title: a face with no width reads as one plane with a square neighbour, and the merge refuses on their orientation
-status: open
+status: closed
 opened: 2026-12-25
 priority: P2
 cost: E
 refs: [10863, 7948]
+closed: 2026-12-26
 ---
 
 
@@ -56,3 +57,11 @@ and the carry answers as on main. The build after that answer holds:
 - a face with no width shows no plane, so a pair whose orientation reads Zero
   is two carriers;
 - the row's own words, `CarryRefused`, are back.
+
+## Closed
+
+A pair whose orientation reads Zero is two carriers, so the merge passes it
+on, and the union refuses at the carry in the row's own words:
+`a_seat_divided_along_a_ring_or_met_with_a_seat_refuses_at_the_carry`. The
+face with no width still holds a run of its neighbours apart where it stands
+oblique to them: `a-face-with-no-width-oblique-to-its-neighbours-holds-their-run-apart`.

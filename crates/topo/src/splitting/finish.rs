@@ -85,8 +85,9 @@
 //! the plane (a pinch's tip line). Each side therefore ends with
 //! [`Body::merge_coplanar_faces`] ([`end_maximal`]), which ends with
 //! the join, so a side has maximal faces, except where a recorded skip
-//! leaves a curved run unglued, and maximal edges (`docs/DESIGN.md`),
-//! and is an operand any boolean accepts. The merge is not silent: its
+//! leaves a run as it was, and maximal edges (`docs/DESIGN.md`),
+//! and is an operand any boolean accepts. The section faces of a side wear
+//! one record, facing one way, so two across an edge are always one. The merge is not silent: its
 //! groups, its skips and its joins are recorded in
 //! [`SplitNaming::merge_groups`], [`SplitNaming::merge_skipped`] and
 //! [`SplitNaming::edge_joins`].
@@ -893,11 +894,12 @@ pub struct SplitNaming {
     /// `kept` face holds them. A section face a group absorbed keeps
     /// its row in [`Self::sections`].
     pub merge_groups: Vec<(PlaneSide, crate::merge_faces::MergedGroup)>,
-    /// The curved groups each side's merge left unglued as outside its
-    /// inventory ([`crate::MergeCoplanarOutcome::skipped`]), with their
-    /// side: a run that would close its chart's full period, such as a
-    /// two-piece cylinder wall cut across its axis. Those faces stay as
-    /// the cut left them, their boundaries re-described ([`end_maximal`]).
+    /// The runs each side's merge left
+    /// ([`crate::MergeCoplanarOutcome::skipped`]), with their side: a
+    /// curved run on one record that is outside its inventory, such as a
+    /// two-piece cylinder wall cut across its axis, whose faces stay as the
+    /// cut left them with their boundaries re-described ([`end_maximal`]);
+    /// and neighbours on several records that are not one face.
     pub merge_skipped: Vec<(PlaneSide, crate::merge_faces::SkippedMerge)>,
     /// Which ring holds which island, in each side as it ends
     /// ([`end_maximal`]): `(ring, island)` for each of the side's plane
@@ -1037,7 +1039,7 @@ impl SplitNaming {
 }
 
 /// Ends `side`'s `body` with maximal faces, except where a recorded skip
-/// leaves a curved run unglued, and maximal edges (module docs,
+/// leaves a run as it was, and maximal edges (module docs,
 /// *Maximal faces*): [`Body::merge_coplanar_faces`], which ends with the
 /// join, its groups, skips and joins recorded in `naming`. A skipped
 /// group's faces have their boundaries re-described against the
@@ -1073,8 +1075,7 @@ pub(super) fn end_maximal<T: Decide + crate::props::AtRestPolicy>(
             side,
         }));
     }
-    let skipped_faces = merged.skipped.iter().flat_map(|s| s.faces.iter().copied());
-    let boundary = crate::boolean::boundary_edges(body, skipped_faces);
+    let boundary = crate::boolean::boundary_edges(body, merged.cut_faces());
     if !boundary.is_empty() {
         let band = geom_core::Band::linear(tol).map_err(SplitFinishError::Band)?;
         crate::boolean::describe_edges(
@@ -2204,18 +2205,23 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
         // would be listed from both and refuse typed
         // (`DuplicateRedescription`), or, naming neither's chart,
         // `RechartUndescribed`.
+        //
+        // A side's sections wear one record, the first one's: they are one
+        // plane by construction, so two that meet are one face by their
+        // records, and the merge the side ends with reads nothing to join
+        // them ([`end_maximal`]).
         let promoted = body.mfkrh_minting(ring, FaceSurface::Inherit, tol)?;
+        let onto = |side: PlaneSide, face: FaceKey, same: bool| {
+            let sense = geom_brep::FaceSense::of_same_sense(same);
+            let first = side_sections(&naming, side).next();
+            match first.map(|f| body.proven_face(f).record().surface) {
+                Some(drawn) => Rechart::shared(drawn, face, sense),
+                None => Rechart::new(plane_for(side), face, sense),
+            }
+        };
         let charts = vec![
-            Rechart::new(
-                plane_for(ring_side),
-                promoted.face,
-                geom_brep::FaceSense::of_same_sense(ring_sense),
-            ),
-            Rechart::new(
-                plane_for(other_side),
-                section.face,
-                geom_brep::FaceSense::of_same_sense(outer_sense),
-            ),
+            onto(ring_side, promoted.face, ring_sense),
+            onto(other_side, section.face, outer_sense),
         ];
         let stranded = body.stranded_by(&charts)?;
         let mut restated = section_plane_restatements(&body, promoted.face, &stranded);

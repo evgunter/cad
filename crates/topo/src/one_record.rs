@@ -111,6 +111,26 @@ impl OneRecord {
             .map(|r| r.charts_agree)
     }
 
+    /// **What a face wears once the act has run**, from the record and the
+    /// sense it wears now: a moved face the kept record, its sense turned
+    /// where its chart faces apart from the kept one's.
+    pub(crate) fn after(
+        &self,
+        face: FaceKey,
+        worn: (SurfaceKey, geom_brep::FaceSense),
+    ) -> (SurfaceKey, geom_brep::FaceSense) {
+        let (record, sense) = worn;
+        match self
+            .retired
+            .iter()
+            .find(|r| r.record == record && r.moved.contains(&face))
+        {
+            Some(r) if r.charts_agree => (self.kept, sense),
+            Some(_) => (self.kept, sense.reversed()),
+            None => worn,
+        }
+    }
+
     /// Whether the token retires `record`.
     pub(crate) fn retires(&self, record: SurfaceKey) -> bool {
         self.retired.iter().any(|r| r.record == record)
@@ -906,6 +926,62 @@ pub(crate) fn mint<T: geom_brep::ScalarLanes>(
     Ok(Some(OneRecord::retiring(kept.record, retired)))
 }
 
+/// **The first face of `class` that is not shown to face as `kept`'s
+/// record says it does**, beside the face that wears `kept`: the class
+/// states how each record's chart faces ([`Wearer::facing`]), and here the
+/// two carriers' orientation is read and must say the same
+/// ([`geom_brep::carrier_eq::carrier_orientation`], levered at a ball
+/// around the class's faces). None where every record's is.
+///
+/// The class reading does not show it: two planes square to each other,
+/// or facing apart, both hold a face that is narrower than the band. Two
+/// splines are not read here, since how far their nets part is measured
+/// only under maps that face their charts as the class states
+/// ([`geom_brep::one_net::surfaces_part`]).
+///
+/// # Panics
+///
+/// Where a face of the class does not resolve, or no record of it is
+/// `kept`: `kept` is the record a token of this class keeps.
+pub(crate) fn not_shown_facing<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    class: &[Wearer],
+    kept: SurfaceKey,
+    band: Band,
+) -> Option<[FaceKey; 2]> {
+    let Some(k) = class.iter().find(|w| w.record == kept) else {
+        unreachable!("the kept record {kept:?} is one the class wears")
+    };
+    let desc = |w: &Wearer| crate::face_normal::face_carrier_desc(body, w.face);
+    let balls: Option<Vec<_>> = class
+        .iter()
+        .map(|w| crate::face_regions::face_ball(body, w.face, band))
+        .collect();
+    let ball = balls.and_then(|balls| geom_brep::ExtentBall::enclosing(&balls));
+    let sense = |w: &Wearer| body.proven_face(w.face).record().sense;
+    class
+        .iter()
+        .filter(|w| w.record != kept)
+        .find(|w| {
+            let splines = [*w, k]
+                .iter()
+                .all(|w| matches!(described(body, w), geom::Surface::Nurbs(_)));
+            if splines {
+                return false;
+            }
+            let (Some(own), Some(kept), Some(ball)) = (desc(w), desc(k), ball) else {
+                return true;
+            };
+            let stated = agree(w, k) == (sense(w) == sense(k));
+            !matches!(
+                geom_brep::carrier_eq::carrier_orientation(&own, &kept, ball.lever(), band),
+                Some(Ok(relation))
+                    if (relation == geom_brep::CarrierRelation::SameOriented) == stated
+            )
+        })
+        .map(|w| [k.face, w.face])
+}
+
 /// The faces of `w`'s [`Wearer::moves`] that still wear its record.
 fn wearing<T: Real>(body: &Body<T>, w: &Wearer) -> BTreeSet<FaceKey> {
     w.moves
@@ -1328,15 +1404,15 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// sides agree.
     ///
     /// Returns the row, its cells the two faces, `first`'s first; `None`,
-    /// and nothing written, where they already wear one record.
+    /// and nothing written, where they already wear one record, or where
+    /// the two may not be one face ([`crate::neighbour_runs::run_is_one`]):
+    /// neither record is shown to hold both, and two faces they stay.
     ///
     /// # Errors
     ///
     /// [`BadArgument::Stale`](crate::euler::BadArgument::Stale) where the
     /// verdict's edge no longer joins its two faces or `first` is not one
-    /// of them; [`EulerOpError::ClassUnheld`] where neither record holds
-    /// the other face's cells ([`mint`]); the re-chart's
-    /// ([`Body::one_record`]).
+    /// of them; the re-chart's ([`Body::one_record`]).
     // pcurve-posture: Transfers — `set_face_surfaces_describing`'s move of a smooth join's moved
     // faces onto the kept record (`one_record`), on its terms: the moved faces' rows are dropped
     // where the two charts differ, for the caller's re-mint
@@ -1383,21 +1459,8 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
         if k1 == k2 {
             return Ok(None);
         }
-        let class: Vec<Wearer> = [first, second]
-            .into_iter()
-            .map(|f| {
-                let record = self.proven_face(f).record();
-                Wearer {
-                    record: record.surface,
-                    face: f,
-                    facing: record.sense.same_sense(),
-                    moves: moved_closure(self, &[f]),
-                }
-            })
-            .collect();
         let band = Band::linear(tol).map_err(EulerOpError::Band)?;
-        let Some(token) =
-            mint(self, &class, band).map_err(|refusal| EulerOpError::ClassUnheld { refusal })?
+        let Ok(Some(token)) = crate::neighbour_runs::run_is_one(self, &[first, second], &[], band)
         else {
             return Ok(None);
         };
@@ -1474,6 +1537,16 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
         glued: &[&[Wearer]],
         band: Band,
     ) -> Result<Option<OneRecord>, ClassUnheld> {
+        mint(self, &self.class_of(run, glued), band)
+    }
+
+    /// **The records the faces `run` and the classes `glued` wear**, as
+    /// [`Self::class_token`] lists them.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::class_token`].
+    pub(crate) fn class_of(&self, run: &[FaceKey], glued: &[&[Wearer]]) -> Vec<Wearer> {
         let wears =
             |f: FaceKey, record: SurfaceKey| self.get_face(f).is_some_and(|g| g.surface == record);
         let mut class: Vec<Wearer> = Vec::new();
@@ -1525,7 +1598,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
                 }),
             }
         }
-        mint(self, &class, band)
+        class
     }
 }
 
