@@ -209,12 +209,16 @@ number that would cover a label is left out, but the lit step's never is.
 - **A step whose verb is changed keeps every number both verbs have**, as
   it was written: a centre, a radius, a leg's end, and a variable that one
   of them reads. An arc switched to another mode, or to end on the start
-  or at a point, does the same, and turns the way it did. The other
-  numbers are placed by what is drawn around the step. A number gives way
-  only where the step cannot build with it and builds without it: an arc's
-  centre that is not as far from the start as from where the arc begins is
-  placed again when the arc is made to end there. An expression never
-  gives way, nor does a number of an arc that keeps its mode and its end.
+  or at a point, does the same, and turns the way it did, unless it was a
+  corner's arc that arrives through a point, whose turn is not read. The
+  other numbers are placed by what is drawn around the step. A number
+  gives way only where the step itself cannot be built with it, and as few
+  kinds of number do as let it build: an arc's centre that is not as far
+  from the start as from where the arc begins is placed again when the arc
+  is made to end there. A loop that crosses itself elsewhere moves none.
+  An expression never gives way, nor does a number of an arc that keeps
+  its mode and its end, unless a direction bound before the arc rules it
+  out.
 - **A move is greyed exactly where it would make the path build fewer of
   its steps**, and says why. Each move is judged by itself, so a
   reordering that has to get worse before it gets better is greyed:

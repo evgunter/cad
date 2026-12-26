@@ -30,7 +30,8 @@ when a kept number gives way.
 ## Closed
 
 Both halves reproduced. A fresh leg is shaped to the end it is given
-(`Site::at`), and a number that a step keeps gives way only where the step
-builds without it and not with it, in the order `Kept` lists. An arc of the
-same mode to an end of the same form keeps every number, and so does an
-argument that an expression drives.
+(`Site::at`). A number that a step keeps gives way only where the step itself
+does not build with it, and as few kinds of number as let it build
+(`GivesWay`). An argument that an expression drives never does, nor does a
+number of an arc that keeps its mode and the form of its end, unless a bound
+direction rules it out.
