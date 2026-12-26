@@ -20,7 +20,7 @@ use geom_core::{Band, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3};
 use sweep::test_support::{brick, finished, prism_on, stacked_at};
 use topo::{
     AtRestBody, Body, BooleanError, BooleanResult, BooleanResultKind, Cell, ContactRecords,
-    ValidationError,
+    EntityId, FaceKey, ValidationError,
 };
 
 fn tol() -> Tol {
@@ -357,8 +357,13 @@ fn a_third_member_folds_in_beside_a_barrels_touch() {
 }
 
 /// The at-rest census's findings on a record of the barrel's wall and the
-/// slab's near face, the two solids side by side in one body.
-fn findings(wall_of: &AtRestBody<f64>, slab: &AtRestBody<f64>, turn: f64) -> Vec<ValidationError> {
+/// slab's near face, the two solids side by side in one body, and the
+/// slab's other face on the near face's plane, where it has one.
+fn findings(
+    wall_of: &AtRestBody<f64>,
+    slab: &AtRestBody<f64>,
+    turn: f64,
+) -> (Vec<ValidationError>, Option<FaceKey>) {
     let (s, c) = turn.to_radians().sin_cos();
     let toward = Vec3::new(c, s, 0.0);
     let mut body: Body<f64> = (**wall_of).clone();
@@ -375,15 +380,24 @@ fn findings(wall_of: &AtRestBody<f64>, slab: &AtRestBody<f64>, turn: f64) -> Vec
         })
         .expect("a wall faces the touch");
     let keys = topo::graft_disjoint_all_keyed(&mut body, slab).unwrap();
-    let near = slab
-        .faces()
-        .map(|(k, _)| k)
-        .find(|&k| {
-            matches!(slab.face_surface(k), Ok(geom::Surface::Plane { frame, .. })
-                if frame.axis().dot(toward).abs() > 0.9
-                    && (frame.origin() - Point3::origin()).dot(toward) < 1.5)
+    let on_plane = |k: FaceKey| {
+        matches!(slab.face_surface(k), Ok(geom::Surface::Plane { frame, .. })
+            if frame.axis().dot(toward).abs() > 0.9
+                && (frame.origin() - Point3::origin()).dot(toward) < 1.5)
+    };
+    // The near face runs from the slab's low side, before the touch.
+    let from_the_low_side = |k: FaceKey| {
+        slab.vertex_points().any(|(v, p)| {
+            (p - Point3::origin()).dot(Vec3::new(-s, c, 0.0)) < 0.0
+                && slab.faces_of_vertex(v).is_some_and(|of| of.contains(&k))
         })
-        .expect("the slab's near face");
+    };
+    let fronts: Vec<_> = (slab.faces().map(|(k, _)| k))
+        .filter(|&k| on_plane(k))
+        .collect();
+    let (near, beyond): (Vec<_>, Vec<_>) = fronts.into_iter().partition(|&k| from_the_low_side(k));
+    let near = *near.first().expect("the slab's near face");
+    let beyond = beyond.first().map(|&k| keys.face(k).unwrap());
     let mut records = ContactRecords::default();
     let record = topo::Contact::new(
         &body,
@@ -391,9 +405,10 @@ fn findings(wall_of: &AtRestBody<f64>, slab: &AtRestBody<f64>, turn: f64) -> Vec
         Cell::Face(keys.face(near).unwrap()),
     );
     records.extend([topo::Cited::new(record.unwrap(), topo::Cites::decided(0))]);
-    topo::validate_pseudomanifold(&body, &records, tol())
+    let errors = topo::validate_pseudomanifold(&body, &records, tol())
         .err()
-        .unwrap_or_default()
+        .unwrap_or_default();
+    (errors, beyond)
 }
 
 /// [`findings`] by their names, less the pairs in reach that no record
@@ -405,6 +420,7 @@ fn at_rest(
     turn: f64,
 ) -> Vec<&'static str> {
     findings(wall_of, slab, turn)
+        .0
         .iter()
         .filter_map(|e| match e {
             // Two solids' curved faces in reach, whatever the record.
@@ -455,13 +471,21 @@ fn the_census_reads_a_walls_record_on_the_same_certificate() {
     );
 }
 
-/// The slab touching the barrel at `30°`, and a block 1 high beside the
-/// touch, `off` the axis and `along` the near face.
-fn slab_and_block(off: (f64, f64), along: (f64, f64)) -> (AtRestBody<f64>, AtRestBody<f64>) {
+/// The height of a block beside the touch, whose own is 1.
+const BESIDE: (f64, f64) = (0.5, 1.5);
+
+/// The slab touching the barrel at `30°`, and a block beside the touch,
+/// `off` the axis, `along` the near face and from `up.0` to `up.1`.
+fn slab_and_block(
+    off: (f64, f64),
+    along: (f64, f64),
+    up: (f64, f64),
+) -> (AtRestBody<f64>, AtRestBody<f64>) {
+    let (low, high) = up;
     let band = Band::linear(tol()).unwrap();
     let up = UnitVec3::new(Vec3::new(0.0, 0.0, 1.0), StandIn::Reading, band).unwrap();
     let floor = RigidMotion::from_aim_and_reference(
-        Point3::new(0.0, 0.0, 0.5),
+        Point3::new(0.0, 0.0, low),
         up,
         Vec3::new(1.0, 0.0, 0.0),
         StandIn::Reading,
@@ -476,7 +500,11 @@ fn slab_and_block(off: (f64, f64), along: (f64, f64)) -> (AtRestBody<f64>, AtRes
         at(off.1, along.1),
         at(off.0, along.1),
     ];
-    let block = finished("the block", prism_on(floor, corners, 1.0, tol()), tol());
+    let block = finished(
+        "the block",
+        prism_on(floor, corners, high - low, tol()),
+        tol(),
+    );
     (slab(30.0, 1.4, WIDE), block)
 }
 
@@ -502,7 +530,7 @@ fn a_pocket_beside_the_touch_unions_right_and_its_census_is_clear() {
     let far = finished("the far brick", far, tol());
     for beside in [0.03, 0.3] {
         let what = format!("a pocket {beside} from the touch");
-        let (slab, tool) = slab_and_block((1.3, 1.6), (beside, beside + 0.2));
+        let (slab, tool) = slab_and_block((1.3, 1.6), (beside, beside + 0.2), BESIDE);
         let slab = body(&what, topo::subtract(&slab, &tool, tol()));
         // The pocket is 0.2 by 1, and 0.2 deep past the near face.
         let sum = v + SLAB - 0.04;
@@ -537,20 +565,44 @@ fn a_face_out_of_the_plane_or_in_the_near_part_is_not_cleared_by_the_touch() {
     let barrel = barrel();
     let undecided = |slab: &AtRestBody<f64>| {
         findings(&barrel, slab, 30.0)
+            .0
             .iter()
             .filter(|e| matches!(e, ValidationError::CensusUndecidable { .. }))
             .count()
     };
     for high in [4e-4, 1e-3] {
-        let (slab, boss) = slab_and_block((1.4 - high, 1.6), (0.05, 0.25));
+        let (slab, boss) = slab_and_block((1.4 - high, 1.6), (0.05, 0.25), BESIDE);
         let bossed = body("the boss", topo::union(&slab, &boss, tol()));
         assert!(undecided(&bossed) > 0, "a boss {high} high is cleared");
     }
     let root = Band::linear(tol()).unwrap().escalate().sqrt();
     for (from, clear) in [(3.5, false), (4.0, true)] {
         let near = from * root;
-        let (slab, tool) = slab_and_block((1.3, 1.6), (near, near + 0.2));
+        let (slab, tool) = slab_and_block((1.3, 1.6), (near, near + 0.2), BESIDE);
         let cut = body("the pocket", topo::subtract(&slab, &tool, tol()));
         assert_eq!(undecided(&cut) == 0, clear, "a pocket from {from}");
+    }
+}
+
+/// **A second face on the touched plane is cleared where it stands off the
+/// touch's near part, and not where the near part reaches it.** A groove
+/// through the slab's whole height parts its near face in two, both on the
+/// one plane. The touch is inside the first, and the groove's far edge,
+/// where the second starts, stands either side of the near part's end.
+#[test]
+fn a_second_face_on_the_touched_plane_is_read_off_the_near_part() {
+    let barrel = barrel();
+    let root = Band::linear(tol()).unwrap().escalate().sqrt();
+    for (from, clear) in [(3.5, false), (4.0, true)] {
+        let along = (2.8 * root, from * root);
+        let (slab, tool) = slab_and_block((1.3, 1.5), along, (-2.0, 6.0));
+        let cut = body("the groove", topo::subtract(&slab, &tool, tol()));
+        let (errors, beyond) = findings(&barrel, &cut, 30.0);
+        let beyond = EntityId::Face(beyond.expect("a second face on the plane"));
+        let named = errors.iter().any(|e| {
+            matches!(e, ValidationError::CensusUndecidable { a, b, .. }
+                if *a == beyond || *b == beyond)
+        });
+        assert_eq!(!named, clear, "the face from {from}: {errors:?}");
     }
 }
