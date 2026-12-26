@@ -2,8 +2,9 @@
 id: a-cavity-wall-that-passes-a-corner-edge-shells-into-a-self-crossing-body
 kind: issue
 title: A cavity wall that passes a corner edge over part of its height shells into a body that crosses itself
-status: review
+status: closed
 opened: 2026-12-24
+closed: 2026-12-26
 priority: P0
 cost: M
 branch: shell/cavity-face-simple
