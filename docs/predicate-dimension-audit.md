@@ -2002,6 +2002,11 @@ Flagged, NOT fixed here (dispositions):
     it each take two spans, the float below it one, and none of it
     reaches the verdict log.
 
+  **Kind: spelling.** Every span count is one quadratic between the same
+  ends on the same branch, at every member of a box, and a knot put into it
+  moves no point: the pick is between spellings of one arc. So is
+  `cut_to_turn`'s halving, below.
+
   **Carried as `k_stats::respell(.., "F36")`**, its tie (a decided zero
   or an undecided ratio) taking one span more, never at a cost in
   exactness. Its K samples still reach the sink under
@@ -3467,7 +3472,7 @@ Flagged, NOT fixed here (dispositions):
   **Kind: answer.** Whether the point is on a face is the answer, logged
   once; a pass that refuses hands on its escalations.
 
-- **F79** (added by BYPIECE's per-solid unit) the solids of a body asked
+- **F98** (added by BYPIECE's per-solid unit, first numbered F79, which LOFTMATCH's `wrap` row already held) the solids of a body asked
   for a point, in `topo/src/solid_contain.rs`
   `BodyMaterial::place_reached`, over a body of several solids that holds
   its face boxes. Every row keeps its own dimension.
@@ -3481,7 +3486,7 @@ Flagged, NOT fixed here (dispositions):
     forwarded. What a solid that the answer rests on left undecided stands
     after the answer, as it does after one solid's.
 
-  **Carried as `k_stats::unlogged_but_escalations("F79", ..)`**. Not a
+  **Carried as `k_stats::unlogged_but_escalations("F98", ..)`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows, in
   `topo` `solid_contain::near_rows`:
   `a_body_of_several_solids_asks_those_a_ray_reaches` and

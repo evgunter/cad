@@ -1900,7 +1900,7 @@ impl<'b, T: Decide + crate::props::AtRestPolicy> BodyMaterial<'b, T> {
     /// Which solids the ray's boxes name turns on how wide `q` is, as the
     /// faces a query reads do, so what each solid says is off the record
     /// and the answer is recorded under the question's name (ledger row
-    /// F79). What the solids the answer rests on left undecided stands
+    /// F98). What the solids the answer rests on left undecided stands
     /// after it, as after one solid's ([`QueryFaces::stand`]).
     ///
     /// # Errors
@@ -1908,7 +1908,7 @@ impl<'b, T: Decide + crate::props::AtRestPolicy> BodyMaterial<'b, T> {
     /// [`Self::place`]'s.
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, dropped (ledger row F79): which solids are asked turns on the point's width, so their verdicts would part the lanes' vectors; where none answers past a refusal its escalations are the node's cue, and where one answers the answer is recorded and what it rests on undecided stands after it"
+        reason = "reader door, dropped (ledger row F98): which solids are asked turns on the point's width, so their verdicts would part the lanes' vectors; where none answers past a refusal its escalations are the node's cue, and where one answers the answer is recorded and what it rests on undecided stands after it"
     )]
     fn place_reached(
         &self,
@@ -1939,7 +1939,7 @@ impl<'b, T: Decide + crate::props::AtRestPolicy> BodyMaterial<'b, T> {
                 side
             })
         };
-        let side = geom_core::k_stats::unlogged_but_escalations("F79", ask, Result::is_err)?;
+        let side = geom_core::k_stats::unlogged_but_escalations("F98", ask, Result::is_err)?;
         for undecided in &left {
             undecided.stand();
         }

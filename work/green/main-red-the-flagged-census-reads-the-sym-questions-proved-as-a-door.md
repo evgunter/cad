@@ -2,8 +2,9 @@
 id: main-red-the-flagged-census-reads-the-sym-questions-proved-as-a-door
 kind: issue
 title: Main red (slow set): the flagged census takes a one-argument proved in sym/question.rs for a door
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 ---
 
 `geom-core`'s `flagged_census::every_shipped_site_cites_a_ledger_row_that_exists` stops on main with
@@ -20,3 +21,16 @@ does not touch it. No bisect was run.
   says", twice. Main's `docs/predicate-dimension-audit.md` has no kind line under F36, and
   `geom-brep/src/intersect/conic_arc.rs` cites it through `k_stats::respell`; that PR touches neither.
   (CURVE)
+
+## Closed (2026-12-26): green, by two ledger fixes
+
+On main `dc7e37f3b0d` the census reads past `question.rs:201` (as the
+row's 12-26 note says) and stopped on three lines: "F36 does not state
+`**Kind: spelling.**`" twice (its two `respell` doors in
+`geom-brep/src/intersect/conic_arc.rs`), and "F79 is 2 rows". GREEN's round
+11 PR (lane A) gives F36 its kind line, by its own argument (every span count
+is one quadratic between the same ends, and a knot moves no point; so is
+`cut_to_turn`'s halving), and renumbers BYPIECE's F79 as F98, as
+`work/bypiece/main-red-two-ledger-rows-are-numbered-f79.md` asks. The census
+then passes. The ledger binds nothing (DESIGN.md's companion table, "for
+reference").
