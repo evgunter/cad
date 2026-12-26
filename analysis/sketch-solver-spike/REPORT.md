@@ -1,7 +1,7 @@
 # Sketch solver spike: measurements
 Evidence for DESIGN `[open.sketch-solver]`, and no recommendation. Each claim is marked
 **M** (measured here), **S** (read in the source) or **N** (not checked). Raw output is in
-`results/`. **own** is the hand-written solver of this crate (`src/own.rs`, about 200 lines):
+`results/`. **own** is the hand-written solver of this crate (`src/own.rs`, about 400 lines with its diagnosis):
 damped Gauss-Newton, whose step is the minimum-norm step at the rank a pivoted QR decides.
 
 **Versions.** ezpz 0.2.29 (crates.io, 2026-08-05, MIT, publisher `adamchalmers`, owners include
@@ -9,7 +9,6 @@ damped Gauss-Newton, whose step is the minimum-norm step at the rank a pivoted Q
 The unrelated tool is `ezpz` 0.0.1 alone (another publisher). `kcl-ezpz` (0.2.18, 2026-03-05) is the
 same project under an earlier name. faer 0.24.4, libm 0.2.16, rustc 1.97.1.
 **Box.** 4 cores shared with other lanes, load 4 to 18. Medians repeated within about 2×.
-
 ## 1. The two solvers on well-posed sketches
 Sizes: rrect 24 variables, slot 12, bracket 22, chain (line-arc-line-arc-line) 16, triangle 6,
 incircle (a circle tangent to three lines) 9, plate (rrect and 25 holes) 99. All square and
@@ -53,7 +52,6 @@ meant root up to the true end of the family (triangle base 75 = 40 + 35; rrect r
 say none. On the last step before that end ezpz gives none in 3 of the sweeps where own converges. Flips: chain's
 angle from a fixed start at 1.0 flips at 2.58 rad in both; bracket's fillet radius past 45, where an
 edge has shrunk to nothing, flips ezpz from 46 and stops own when each start is the last answer.
-
 ## 2. Ill-posed variants of triangle, slot, rrect, chain (M)
 | Variant | ezpz | own |
 |---|---|---|
@@ -81,7 +79,6 @@ iterations; own by at most 1e-14 and none more.
 At extents near 1e-4 (the sketches ×1e-6) it returns the rough start as satisfied, 20 of 20. At ×1e-5, 0 to 19
 of 20 are right; from ×1e-4 up all are, to 2e-6 relative or better. own was right at every scale, but its own
 1e-9 test is absolute too and rejects some at ×1e6.
-
 ## 3. Determinism, scalar, build
 | | ezpz 0.2.29 | own |
 |---|---|---|
@@ -109,7 +106,6 @@ perpendicular), line-circle and circle-circle tangent. Side of a tangency is giv
 It lacks: ellipse and spline, anything tangent to an arc as such (own radius variable needed), point on circle and on
 line except as a distance, equal angle, equal radius of arcs except as equal lengths, collinear, and inequalities.
 The angle of two lines accepts the direction reversed too. Priorities and weights exist and were not tried (N).
-
 ## 4. The certificate: Krawczyk about the solution (M)
 Hand-made outward-rounded intervals. Largest cube half-width at which `K(X) ⊂ int X`:
 
@@ -127,7 +123,6 @@ One test costs 9 to 140 µs, plate 3 ms. Hansen-Sengupta: N.
   meet near δ = 1e-12. At δ = 0, for the tangent-as-distance chain, slot at 0 and rrect at h/2: never.
 - **One box holding both the old and new solution** (W2 as written), grown to fit: works for a change of one
   dimension of up to 0.15% to 3% (plate, rrect), 0.5% to 1.4% (chain), 1.1% to 10% (slot, bracket), 6% to 21% (triangle, incircle).
-
 ## 5. Later questions, 1 and 2
 **What is left after exact elimination** (M). Unknowns, and the largest strongly coupled block (at a general point):
 
@@ -155,7 +150,6 @@ along the tangent; its end is enclosed and must lie in the next box. One dimensi
 - **The piece count is a property of the arithmetic.** With coordinates taken as independent intervals, the same edits took up to
   32 times more pieces (rrect ×1.5: 176; plate ×3: 1329). Values linear in time are what cut it.
 - Plain Newton takes 5 to 210 µs on the same edits. The full system was followed, not the eliminated one (N).
-
 ## 6. Later questions, 3 and 4: walls, and Newton against the proved path (M)
 Cases are 300 for each sketch and size (plate 200). *Meant* is the closed-form solution with the original handedness.
 Four sketches were **added to provoke walls**, since the dimensions they allow are not a convex set: arm (two links to a point given by x and y), ssa (a
@@ -198,7 +192,6 @@ end). *Newton elsewhere*: of the paths that arrive, how many Newton takes to ano
 earlier limit of 1e-7 called a dozen or so good paths walls. The 0 walls in row one
 are for families whose allowed dimensions are convex, or nearly, sampled away from their ends (5% margins). How often real edits leave such a family is N.
 The path depends on how the equations are written (the misfit is per equation) and on moving all dimensions at once: other schedules N.
-
 ## Not reached
 Path following on the eliminated system; Hansen-Sengupta; the repo's own `interval-transcendentals`; ezpz above 99 variables and its priorities and
 weights; ezpz's behaviour under a real drag; plate drawn as by a tool at 20% (cut off by time); arc length, symmetric and equal-angle sketches; real users' draws and edits: every start here is synthetic noise.
