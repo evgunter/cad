@@ -1,0 +1,146 @@
+diff --git a/crates/topo/src/chord_join.rs b/crates/topo/src/chord_join.rs
+index eb86f3c33e4..f69a8d823cd 100644
+--- a/crates/topo/src/chord_join.rs
++++ b/crates/topo/src/chord_join.rs
+@@ -3536,8 +3536,10 @@ fn carried_chord_spec<T: geom::StoresFoot>(
+     // below refuses a chord that would cross it.
+     let turn = carrier.period().filter(|_| component.closed());
+     let seat = carrier.eval(lo);
++    let ends = (seat - carrier.eval(hi)).norm();
++    let round = std::env::var_os("OVOID_FIX_SEAT").is_some() && ends.value_channel() < 1e-9;
+     let at_seat = |p: Point3<T>| -> Result<bool, JoinError> {
+-        if !component.closed() {
++        if !component.closed() && !round {
+             return Ok(false);
+         }
+         Ok(
+@@ -3638,6 +3640,12 @@ fn carried_chord_spec<T: geom::StoresFoot>(
+     // edge, a refusal or a chord a band long, and never turns a chord
+     // round.
+     let forward = if up { t2 - t1 } else { t1 - t2 };
++    if std::env::var_os("OVOID_TRACE").is_some() {
++        eprintln!(
++            "OVOID chord: closed {}, shape {:?}, span {lo:?}..{hi:?}, ends apart {ends:?}, from {p1:?} to {p2:?}, t1 {t1:?}, t2 {t2:?}, up {up}",
++            component.closed(), component.shape
++        );
++    }
+     if decide(
+         ChordJoinRead::CarriedForward,
+         Margin::metered(forward, InfSpeed::new(tangent.norm())),
+diff --git a/crates/topo/src/pcurves/decision.rs b/crates/topo/src/pcurves/decision.rs
+index 8431b9d9ff6..3b31126df83 100644
+--- a/crates/topo/src/pcurves/decision.rs
++++ b/crates/topo/src/pcurves/decision.rs
+@@ -1874,6 +1874,22 @@ pub(super) fn decide_joint<T: Decide>(
+         return by(ordinary);
+     }
+     if (free[0] && u_period.is_some()) || (free[1] && periods.v.is_some()) {
++        let told = by(ordinary);
++        if std::env::var_os("OVOID_TRACE").is_some() {
++            eprintln!(
++                "OVOID joint at a closed collapsed side: mates {}, exit ({:?}, {:?}), entry ({:?}, {:?}), read {told:?}",
++                sides.mates, prev.x, prev.y, image.eval(entry_t).x, image.eval(entry_t).y
++            );
++        }
++        if std::env::var_os("OVOID_FIX_TURN").is_some() && sides.mates && free == [true, false] {
++            let above = walked
++                .into_iter()
++                .flatten()
++                .any(|side| side.end == geom_brep::ChartEnd::Low);
++            let left = if above { 1 } else { -1 };
++            let u = geom_brep::PolygonOrientation::of_face(sides.sense).to_interior(left);
++            return Ok(JointElement(Deck { u, v: 0, twin: false }));
++        }
+         // A decided refusal stays itself; only a reading the marks leave
+         // undecided is the side's unbuilt turn.
+         return by(ordinary).map_err(|miss| match miss {
+diff --git a/crates/topo/src/splitting/section_loops.rs b/crates/topo/src/splitting/section_loops.rs
+index 9274fdf1834..f8565dac2af 100644
+--- a/crates/topo/src/splitting/section_loops.rs
++++ b/crates/topo/src/splitting/section_loops.rs
+@@ -111,7 +111,7 @@ pub(super) fn chord_frame<T: Decide>(
+ /// The direction [`chord_u_ref`] reads before it is taken into the
+ /// plane: the loop's first chord, or a one-corner loop's conic
+ /// principal direction.
+-fn chord_direction<T: Real>(body: &Body<T>, l: LoopKey, points: &[Point3<T>]) -> Vec3<T> {
++fn chord_direction<T: Decide>(body: &Body<T>, l: LoopKey, points: &[Point3<T>]) -> Vec3<T> {
+     if let [a, b, ..] = points {
+         return *b - *a;
+     }
+@@ -131,7 +131,7 @@ fn chord_direction<T: Real>(body: &Body<T>, l: LoopKey, points: &[Point3<T>]) ->
+ /// The principal direction (`u_ref`) of the section conic the cycle at
+ /// `first` is, when that cycle is one edge on a section conic (an edge
+ /// with no carrier has none).
+-fn whole_conic_principal<T: Real>(
++fn whole_conic_principal<T: Decide>(
+     body: &Body<T>,
+     first: crate::entity::HalfEdgeKey,
+ ) -> Option<Vec3<T>> {
+@@ -142,6 +142,11 @@ fn whole_conic_principal<T: Real>(
+     if he.next != first {
+         return None;
+     }
++    if std::env::var_os("OVOID_FIX_SEAT").is_some() && curve.carrier().conic().is_none() {
++        let (a, b) = curve.params();
++        let c = curve.carrier();
++        return Some(c.eval(a + (b - a) * T::from_f64(0.5)) - c.eval(a));
++    }
+     curve.carrier().conic().map(|k| k.plane_basis().0)
+ }
+ 
+diff --git a/crates/topo/src/splitting/wall_runs.rs b/crates/topo/src/splitting/wall_runs.rs
+index 54baf23112e..b7d38128119 100644
+--- a/crates/topo/src/splitting/wall_runs.rs
++++ b/crates/topo/src/splitting/wall_runs.rs
+@@ -478,13 +478,23 @@ fn pair_along<T: Decide>(
+         })
+         .collect();
+     let n = order.len();
++    let (lo, hi) = component.span();
++    let ends = (component.carrier().eval(lo) - component.carrier().eval(hi)).norm();
++    if std::env::var_os("OVOID_TRACE").is_some() {
++        let read: Vec<_> = order.iter().map(|&i| (feet[i].t, feet[i].up, feet[i].down)).collect();
++        eprintln!(
++            "OVOID pair_along: closed {}, shape {:?}, span {lo:?}..{hi:?}, ends apart {ends:?}, feet (t, up, down) {read:?}",
++            component.closed(), component.shape
++        );
++    }
++    let round = std::env::var_os("OVOID_FIX_SEAT").is_some() && ends.value_channel() < 1e-9;
+     let mut pairs = Vec::with_capacity(n / 2);
+     for k in 0..n {
+         let from = feet[order[k]];
+         if !from.up {
+             continue;
+         }
+-        let Some(&next) = order.get(k + 1) else {
++        let Some(&next) = order.get(k + 1).or(if round { order.first() } else { None }) else {
+             return Err(WallSectionFault::Unpaired);
+         };
+         let to = feet[next];
+diff --git a/crates/topo/src/surface_boundary.rs b/crates/topo/src/surface_boundary.rs
+index 1c304d6db7e..c453732c2a6 100644
+--- a/crates/topo/src/surface_boundary.rs
++++ b/crates/topo/src/surface_boundary.rs
+@@ -74,6 +74,22 @@ pub fn chart_image<T: Real>(body: &Body<T>, cycle: &[HalfEdgeKey]) -> Option<Cha
+         .collect::<Option<Vec<_>>>()?;
+     let image =
+         geom_brep::chart_image::without_reversals(&mates, |&(_, mate), &(next, _)| mate == next);
++    let closed_wall = std::env::var_os("OVOID_FIX_TURN").is_some()
++        && image.is_empty()
++        && cycle.first().is_some_and(|&he| {
++            let face = body
++                .get_half_edge(he)
++                .and_then(|h| body.get_loop(h.parent_loop))
++                .and_then(|l| body.get_face(l.face));
++            face.and_then(|f| body.get_surface(f.surface).ok())
++                .is_some_and(|s| matches!(s, geom::Surface::Nurbs(_)))
++        });
++    if closed_wall {
++        return Some(ChartImage {
++            half_edges: cycle.to_vec(),
++            tips: Vec::new(),
++        });
++    }
+     Some(ChartImage {
+         half_edges: image.into_iter().map(|(he, _)| he).collect(),
+         tips: tips(body, cycle)?,

@@ -230,29 +230,26 @@ fn quartic_spans(deg: usize, n: usize) -> Curve {
 }
 
 /// Degree 3: linear factors, each span's fixed by the one before, the free
-/// slope scanned for the least ratio of weights.
+/// slope the one that ends on the weight it starts on.
 fn cubic_spans(deg: usize, n: usize) -> Curve {
     spanned(deg, n, &|c| {
-        let mut best = (f64::MAX, Vec::new());
-        for i in 0..=4000 {
-            let g = -0.999 + 1.999 * f64::from(i) / 4000.0;
+        let run = |g: f64| {
             let mut e = vec![vec![1.0, 1.0 + g]];
             for _ in 1..n {
                 let l = e.last().unwrap();
                 let slope = (l[1] - l[0]) + 4.0 * (1.0 - c) * l[1];
                 e.push(vec![l[1], l[1] + slope]);
             }
-            let w: Vec<f64> = e
-                .iter()
-                .flat_map(|e| times(&[[1.0; 3], [c; 3], [1.0; 3]], e))
-                .map(|p| p[2])
-                .collect();
-            let (lo, hi) = w.iter().fold((f64::MAX, 0.0f64), |(a, b), &w| (a.min(w), b.max(w)));
-            if lo > 0.0 && hi / lo < best.0 {
-                best = (hi / lo, e);
-            }
-        }
-        best.1
+            e
+        };
+        // The end weight is linear in the free slope; the one that ends
+        // on the weight it starts on makes the seam's two rows equal.
+        let end = |g: f64| run(g).last().unwrap()[1];
+        let mut e = run((1.0 - end(0.0)) / (end(1.0) - end(0.0)));
+        let last = &mut e.last_mut().unwrap()[1];
+        assert!((*last - 1.0).abs() < 1e-13);
+        *last = 1.0;
+        e
     })
 }
 
