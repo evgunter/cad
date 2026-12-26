@@ -741,6 +741,102 @@ fn a_box_whose_wall_holds_one_run_and_may_hold_another_leaves_it_undecided() {
     assert!(!clean, "nothing open");
 }
 
+/// The bore with a window across the line at `(0.6, 0.8)` over `z` in
+/// `[0.45, 0.6]`, and a plug whose edge there runs from `0.2` to `top` eps past the
+/// window: one run on the bore's wall below it, and another above it where the
+/// top is far enough past.
+fn past_a_window<T: Decide + topo::AtRestPolicy + geom_core::Bounds>(top: T) -> (Body<T>, Body<T>) {
+    use topo::FinishedBody as _;
+    let c = geom_core::test_support::fixture::<T>;
+    let at = |x: f64, y: f64| Point2::new(c(x), c(y));
+    let on = |z: f64| SketchPlane::xy_at(Point3::new(c(0.0), c(0.0), c(z)));
+    let block = [(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)];
+    let bore = vec![(at(0.0, 1.0), c(1.0)), (at(0.0, -1.0), c(1.0))];
+    let loops = vec![bulge_loop(corners(&block)), bulge_loop(bore)];
+    let window = corners(&[(0.3, 0.7), (1.6, 0.7), (1.6, 0.9), (0.3, 0.9)]);
+    let [host, window] = [
+        extruded(on(0.0), loops, c(1.0), tol()),
+        extruded(on(0.45), vec![bulge_loop(window)], c(0.15), tol()),
+    ]
+    .map(|b| topo::finish(Built::of(b), tol()).unwrap());
+    let topo::BooleanResult::Body(host) = topo::subtract(&host, &window, tol()).unwrap() else {
+        panic!("a window leaves the block");
+    };
+    let side = corners(&[(0.6, 0.8), (-0.3, 0.8), (-0.3, 0.6), (0.6, 0.6)]);
+    let height = c(0.6) - c(0.2) + zeros(top);
+    let plug = extruded(on(0.2), vec![bulge_loop(side)], height, tol());
+    (host.body.into_body(), plug)
+}
+
+/// **A recorded line confirmed on one run leaves another open where a member
+/// may run along it**: the edge's records hold for its run below the window, and
+/// a member whose edge runs on above the window has a contact there that nothing
+/// records, which refuses. The box may finish on the first run, and keeps what
+/// it was not read for on the second. Red where the runs' record is dropped once
+/// one of them answers.
+#[test]
+fn a_box_whose_edge_may_run_on_past_a_window_leaves_it_open() {
+    use geom_core::sym::{ParamSymbol, SymBudget, SymRules, with_session_rules};
+    use geom_core::{Interval, Sym};
+    let (host, piece) = past_a_window::<f64>(0.0);
+    let pose = posed_along(&host, &piece, [0.2, 0.6].map(|z| Point3::new(0.6, 0.8, z)));
+    let at = |v| {
+        *pose
+            .body
+            .get_point(pose.body.get_vertex(v).unwrap().point)
+            .unwrap()
+    };
+    let foot = pose.ends.into_iter().find(|&v| at(v).z < 0.3).unwrap();
+    // The window's lower rim, which the edge crosses.
+    let crosses = |&e: &EdgeKey| {
+        let (a, b) = pose.body.edge_vertices(e).unwrap();
+        let (p, q) = (at(a), at(b));
+        let rim = |p: Point3<f64>| (p.z - 0.45).abs() < 1e-9 && (p.x.hypot(p.y) - 1.0).abs() < 1e-9;
+        rim(p) && rim(q) && (p.y - 0.8) * (q.y - 0.8) < 0.0
+    };
+    let rim = pose.body.edges().map(|(e, _)| e).find(crosses).unwrap();
+    let rows = [
+        (Cell::Edge(pose.edge), Cell::Face(pose.face)),
+        (Cell::Vertex(foot), Cell::Face(pose.face)),
+        (
+            Cell::Edge(rim.min(pose.edge)),
+            Cell::Edge(rim.max(pose.edge)),
+        ),
+    ];
+    fn read<T: Decide + topo::AtRestPolicy>(
+        (mut host, piece): (Body<T>, Body<T>),
+        rows: &[(Cell, Cell)],
+    ) -> (bool, usize) {
+        topo::graft_disjoint(&mut host, &piece).unwrap();
+        let records = topo::test_support::records(&host, rows.iter().copied());
+        let frame = geom_core::k_stats::Bracket::open();
+        let read = topo::finish(Built::of(host).recording(records), tol());
+        (read.is_ok(), frame.finish().escalations.len())
+    }
+    let member = |top: f64| read(past_a_window(top), &rows).0;
+    let mut hidden = 0;
+    for (lo, hi) in [(12.0, 40.0), (19.9, 20.1)] {
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 16,
+        };
+        let over = || {
+            let symbol = ParamSymbol::new(test_utils::symbol_id("top"));
+            let top = Sym::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi);
+            read(past_a_window(top), &rows)
+        };
+        let (rests, open) = with_session_rules(budget, SymRules::shipped(), over).0;
+        let members = [lo, hi].map(member);
+        let refuses = members.contains(&false);
+        assert!(
+            !(rests && open == 0 && refuses),
+            "{lo} to {hi} over {members:?}"
+        );
+        hidden += usize::from(rests && refuses);
+    }
+    assert!(hidden > 0, "no box finishes over a member that refuses");
+}
+
 /// The unit bore, its wall opened by a keyway about `-x` over `z`.
 fn keyed_bore((z0, z1): (f64, f64)) -> AtRestBody<f64> {
     let key = over(vec![rect(-1.6, -0.5, -0.8, 0.5)], z0, z1 - z0);
