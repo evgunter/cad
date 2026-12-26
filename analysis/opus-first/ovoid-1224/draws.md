@@ -131,3 +131,5 @@ PR 11541: byte 120, 2026-12-26T11:45Z, arm OO (R2 a second Opus). Frozen head 1e
 PR 11541: k3 (R1) created 11:45Z, started 11:53Z (container limit); v7 (R2) created 11:45Z, started 12:22Z for the same reason, on the same head and brief. k3 reported 12:29Z, e0f406ac37, APPROVE-WITH-FIXES 0/5/7. v7 still runs.
 
 PR 10743: g8's second reading 12:52Z, 01103fd2ed, NOT-MERGEABLE-AS-IS 1/2/3. F1 (a revolve near a smooth joint) accepted as a limit by the orchestrator: loud, and met by any vertex off its arc. The rest TAKEN, 12:56Z; the orchestrator reads the fixes.
+
+PR 11566 (the spheroid's volume and area): single, FULL, M; reviewer t3 from 2026-12-26T12:54Z, frozen head c887cc660e, base dd477bda3b. No draw, no row.
