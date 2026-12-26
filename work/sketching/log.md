@@ -23,3 +23,4 @@ behind blends on curved intersections. Nothing dispatched.
 - 2026-12-26 — **The placed-arc fix came back "fix first"**: a number could give way though the step builds with it, and one giving way took others with it. The fix pass is running on its branch.
 - 2026-12-26 — **The solver is written: PR 11573**, a draft. Its concurrent pair reads the frozen head 02fedb773c5; the draw is on `analysis/opus-first/PR-11573`.
 - 2026-12-26 — **PR 11420's fix pass** answered its review. CI on it was red twice (a hand-written point equality; one new test at the least tolerance) and main now conflicts in `sketch.rs`, so it goes round once more.
+- 2026-12-26 — **PR 11420 merged**: a step whose verb, arc mode or end is changed keeps its numbers, and as few give way as it needs. It took in main's coordinate leg on the way.
