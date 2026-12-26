@@ -908,7 +908,7 @@ fn a_fillet_binder_is_the_last_recorded_step() {
     assert_eq!(
         path.recorded().len(),
         5,
-        "at, angle, arc_to, tangent, fillet"
+        "start, angle, arc_to, tangent, fillet"
     );
     n.set_after(path.recorded(), StepArg::Radius, quantity::MM.def())
         .expect("a fillet radius is a length");
@@ -966,7 +966,7 @@ fn an_arrival_states_author_reaches_the_derived_door() {
     assert_eq!(
         arrival.recorded().len(),
         3,
-        "at, angle, fillet_arc — one step per verb, in the arrival state too"
+        "start, angle, fillet_arc — one step per verb, in the arrival state too"
     );
     n.set_after(arrival.recorded(), StepArg::Radius, quantity::MM.def())
         .expect("the fused step's fillet radius is a length");

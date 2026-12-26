@@ -306,7 +306,7 @@ fn fillet_prefix() -> Vec<Step<f64>> {
 #[test]
 fn a_path_ends_only_at_a_leg_end() {
     let program = fillet_prefix();
-    // [at, angle, line, tangent, fillet, toward, to]: stopping after
+    // [start, angle, line, tangent, fillet, toward, to]: stopping after
     // `fillet` leaves its line arrival side open, after `toward` its
     // anchor unbound; stopping after `angle` or `tangent` leaves a
     // direction with no leg.

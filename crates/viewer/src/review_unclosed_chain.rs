@@ -206,15 +206,8 @@ fn polygon(sides: usize, filleted: bool) -> Vec<Step<f64>> {
     let r = 0.2;
     let ang = |k: usize| k as f64 / sides as f64 * 2.0 * PI;
     if filleted {
-        (0..sides)
-            .flat_map(|k| {
-                [
-                    start(r * ang(k).cos(), r * ang(k).sin()),
-                    Step::Angle(ang(k) + FRAC_PI_2),
-                    fillet(0.002),
-                ]
-            })
-            .collect()
+        let side = |k| (r * ang(k).cos(), r * ang(k).sin(), ang(k) + FRAC_PI_2);
+        crate::test_support::filleted_sides(0.002, &(0..sides).map(side).collect::<Vec<_>>())
     } else {
         core::iter::once(start(r, 0.0))
             .chain((1..sides).map(|k| to(r * ang(k).cos(), r * ang(k).sin())))

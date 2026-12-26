@@ -583,10 +583,11 @@ impl<T: Real> ArcData<T> {
 /// entry; a state the row does not name falls through to the table's
 /// one lattice-violation arm.
 ///
-/// `entry` and `free` rows are free functions rather than methods on a
-/// tip: an `entry` row starts a chain ([`start`]), and a `free` row is a
-/// complete-loop program form. `path` re-exports them so their public
-/// paths are the module's own.
+/// `begin` and `free` rows are free functions rather than methods on a
+/// tip: the `begin` row is the one function that begins a chain
+/// ([`start`]), and a `free` row is a complete-loop program form, which
+/// is how [`Verb::is_loop_form`] tells the two. `path` re-exports them so
+/// their public paths are the module's own.
 macro_rules! transition_table {
     (
         // The witness's identifier comes from the INVOCATION so that the
@@ -617,10 +618,10 @@ macro_rules! transition_table {
                     }
                 )*
                 $(
-                    entry {
-                        $(#[doc = $endoc:literal])*
-                        fn $enname:ident [ $($ensig:tt)* ] $enbody:block
-                        arms { $enst:ident => $enarm:expr $(,)? }
+                    begin {
+                        $(#[doc = $bdoc:literal])*
+                        fn $bname:ident [ $($bsig:tt)* ] $bbody:block
+                        arms { $bst:ident => $barm:expr $(,)? }
                     }
                 )*
                 $(
@@ -691,8 +692,8 @@ macro_rules! transition_table {
         )*)*
 
         $($(
-            $(#[doc = $endoc])*
-            pub fn $enname $($ensig)* $enbody
+            $(#[doc = $bdoc])*
+            pub fn $bname $($bsig)* $bbody
         )*)*
 
         $($(
@@ -717,10 +718,10 @@ macro_rules! transition_table {
             // The chain's guide belongs to its CORE, which only an
             // ENTRY verb mints; every later state carries it forward
             // with the core it moves. So the driver hands the guide in
-            // here and the entry rows — and only they — install it,
-            // which is why `$guideid` appears in three arms and nowhere
-            // else. Taking it leaves a fresh recording guide behind, so
-            // a second read cannot silently re-install the first one.
+            // here, and each arm that takes `Entry` to an open tip
+            // installs it, and no other arm. Taking it leaves a fresh
+            // recording guide behind, so a second read cannot silently
+            // re-install the first one.
             let $guideid = &mut || {
                 core::mem::replace($guideid, crate::structure::Guide::recording())
             };
@@ -729,7 +730,7 @@ macro_rules! transition_table {
                     (DynTip::$st0 $(($b0))?, Step::$name $bind) => $arm0,
                     $( (DynTip::$st $(($b))?, Step::$name $bind) => $arm, )*
                 )*$(
-                    (DynTip::$enst, Step::$name $bind) => $enarm,
+                    (DynTip::$bst, Step::$name $bind) => $barm,
                 )*$(
                     (DynTip::$fst0 $(($fb0))?, Step::$name $bind) => $farm0,
                     $( (DynTip::$fst $(($fb))?, Step::$name $bind) => $farm, )*
@@ -780,7 +781,7 @@ macro_rules! transition_table {
                 match self {
                     $( Verb::$name => &[
                         $( TipState::$st0, $( TipState::$st, )* )*
-                        $( TipState::$enst, )*
+                        $( TipState::$bst, )*
                         $( TipState::$fst0, $( TipState::$fst, )* )*
                     ], )*
                 }
@@ -834,7 +835,7 @@ transition_table! {
     verb Start(Point2<T>) = "start"
         means "Starts the chain at a point, its first vertex."
         bind (p) rows {
-        entry {
+        begin {
             /// **Starts a chain at `p`, its first vertex**: a plain point,
             /// whose junction check happens at the seam. The first side's
             /// direction follows it, by [`angle`](PartialPath::angle) or
@@ -3692,8 +3693,8 @@ pub struct Pen<T: Real> {
 /// through the same driver as [`replay`], guided by `structure` where
 /// one is given (a lane's second pass, so the prefix makes the
 /// record's choices rather than its own). `None` where the tip has no
-/// position (the entry, a direction bound first, a fillet's open
-/// arrival) or the prefix closed the loop.
+/// position (the entry, a fillet's arrival whose anchor is not bound) or the
+/// prefix closed the loop.
 ///
 /// # Errors
 ///
@@ -4430,8 +4431,8 @@ fn walk<T: ArcCarrierScalar>(
     tol: Tol,
     mut guide: Guide<T>,
 ) -> Result<Walked<T>, ReplayError<T>> {
-    // THE INSTALL INVARIANT. Exactly the entry rows put the guide into
-    // the chain's core, by TAKING it — so after the first step a guide
+    // THE INSTALL INVARIANT. Exactly the arms that mint a core put the
+    // guide into it, by TAKING it — so after the first step a guide
     // still sitting here is one no row took, and everything downstream
     // would select structure freely while calling itself guided. That
     // is the one way this machinery can fail without saying anything,

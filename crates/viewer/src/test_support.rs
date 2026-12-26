@@ -993,17 +993,27 @@ pub fn two_legs(x: f64, y: f64) -> Vec<Step<f64>> {
 /// **A chain of straight sides with a fillet after each**: every side
 /// `(x, y, theta)` runs through `(x, y)` along `theta`, and the first
 /// starts the chain at its point.
+///
+/// # Panics
+///
+/// If a step of it does not follow the one before.
 #[cfg(test)]
 pub fn filleted_sides(radius: f64, sides: &[(f64, f64, f64)]) -> Vec<Step<f64>> {
     let mut steps = Vec::with_capacity(3 * sides.len());
     for &(x, y, theta) in sides {
         let point = Point2::new(x, y);
-        steps.push(match steps.is_empty() {
-            true => Step::Start(point),
-            false => Step::At(point),
+        steps.push(if steps.is_empty() {
+            Step::Start(point)
+        } else {
+            Step::At(point)
         });
         steps.extend([Step::Angle(theta), Step::Fillet { radius }]);
     }
+    let forms: Vec<_> = steps.iter().map(Step::form).collect();
+    let ends = pncad::profile::chain_so_far(&forms)
+        .1
+        .map(|fault| fault.step);
+    assert_eq!(ends, Some(steps.len()), "every step follows: {steps:?}");
     steps
 }
 
@@ -1061,9 +1071,10 @@ pub struct RefusedClose {
 }
 
 /// **Every shape of close refused on its geometry**, from `(0, 0)`: a
-/// last leg onto the start point, whose close would have no length,
-/// after a leg (a triangle and a square) and after a direction; and a last leg with the start
-/// behind it on its own line, whose close would run back along it.
+/// last leg onto the start point, whose close would have no length, of a
+/// chain that leaves its start by a leg (a triangle and a square) and of
+/// one that writes a heading first; and a last leg with the start behind
+/// it on its own line, whose close would run back along it.
 #[cfg(test)]
 pub fn geometry_refused_closes() -> Vec<RefusedClose> {
     let onto_the_start = |steps, vertices| RefusedClose {

@@ -2,8 +2,8 @@
 //! and refused when evaluated** (`[recipe.doors]`): a person writes an
 //! outline over several edits, so its order is not judged between them.
 //! An arc leg or a fused arc off a fillet's open arrival, an arc closing
-//! on its own entry and a far-end anchor with no fillet open each insert
-//! and load, and evaluation refuses each typed at its step.
+//! on its own entry and a chain that opens with no `start` each insert and
+//! load, and evaluation refuses each typed at its step.
 //!
 //! A `circle_split` of one arc is one step written whole, and no later
 //! edit is on the way from it, so its written count refuses at both
@@ -197,6 +197,36 @@ fn an_arc_closing_on_its_own_entry_refuses_when_evaluated() {
     assert_eq!(
         held_then_refused(&doc, closing),
         (1, PathErrorKind::DegenerateArcChord)
+    );
+}
+
+/// **A file whose chain opens with an anchor loads, and its profile
+/// refuses when evaluated**, saying what a chain starts with. The file is
+/// a triangle with its `Start` spelled `At`. Red if the load door refuses
+/// it, or if an anchor starts a chain.
+#[test]
+fn a_file_whose_chain_opens_with_an_anchor_loads_and_refuses_when_evaluated() {
+    let doc = ProfileDoc::empty_derived("door-step-order-anchor", Tol::witness());
+    let (doc, id) = fixture::insert(
+        doc,
+        profile(vec![
+            LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]).expect("finite"),
+        ]),
+    );
+    let text = save(&doc, Tol::witness()).expect("saves");
+    assert_eq!(text.matches("\"Start\": [").count(), 1);
+    let text = text.replace("\"Start\": [", "\"At\": [");
+    let loaded = load(&text, Tol::witness()).expect("the load door judges no order of steps");
+    let ev = eval::<f64>(&loaded);
+    let said = fixture::own_failure(&ev, id)
+        .expect("it refuses")
+        .to_string();
+    assert!(
+        said.contains(
+            "refused at step 0: \"anchor side at\" cannot be the first step. Recourse: start \
+             with \"start at\""
+        ),
+        "{said}"
     );
 }
 

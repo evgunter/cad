@@ -26,7 +26,7 @@ use viewer::sketch;
 use viewer::tools::{ToolKind, Tools};
 
 fn start() -> Step<f64> {
-    Step::At(Point2::new(0.0, 0.0))
+    Step::Start(Point2::new(0.0, 0.0))
 }
 
 fn line_to(x: f64, y: f64) -> Step<f64> {
