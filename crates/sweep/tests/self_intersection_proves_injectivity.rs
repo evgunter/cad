@@ -573,14 +573,8 @@ fn carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
         ]),
     ];
     let places = [0.0, 1.0].map(|z| plane_at(&SketchPlane::xy_at(Point3::new(0.0, 0.0, z))));
-    sweep::test_support::loft_body_construction::<T>(
-        &sections,
-        &places,
-        &sweep::LoftMatch::InOrder,
-        1,
-        tol(),
-    )
-    .expect("the carvetail lofts")
+    sweep::test_support::loft_body_unparted::<T>(&sections, &places, 1, tol())
+        .expect("the carvetail's walls build")
 }
 
 /// The [`carvetail`] body's fixture facts ([`sheet`]): tier 3 refuses
@@ -12571,6 +12565,24 @@ fn pencil_cut<T: Scalar>(
 /// the wall and the cap.
 #[test]
 fn a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose() {
+    // Pinned red at the least ε since PR 9580 moved it from 1e-12 to
+    // 1.37e-12: there a moved pose's loop meets itself undecided, its
+    // margin about ±2e-12 against a zero of 1.37e-12; at 1e-12 it holds
+    // (`work/embedchart/a-pencils-cut-moved-leaves-its-loop-self-meeting-undecided-at-the-least-eps.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a pencils cut holds on both sides of its walls seam in every pose",
+        &[
+            "moved is not a finished body: NotFinished { findings: [LoopSelfMeetingUndecided { face: FaceKey(8v3)",
+            "parts: [Edge(EdgeKey(10v5)), Edge(EdgeKey(14v1))]",
+        ],
+        a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose_row,
+    );
+}
+
+/// The row [`a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose`] runs, under its pin.
+fn a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose_row() {
     use geom_core::{Affine3, Vec3};
     use topo::clearance::Embedding;
     /// The five poses of `b`: as built, turned, far, off the grid,

@@ -479,10 +479,10 @@ pub mod test_support {
 
     use crate::body::Body;
 
-    /// **The side a spline face's loops encode in its chart**
-    /// ([`crate::spline_trim::chart_side`], check 6's spline reading):
+    /// **The side a face's loops encode in its chart**
+    /// ([`crate::spline_trim::chart_side`], check 6's reading at a point):
     /// `Ok(sign)` where it decides a side, else why not
-    /// (`ChartSideUnread`, a face off a spline chart among them), as text.
+    /// (`ChartSideUnread`, a plane's or a torus's face among them), as text.
     #[cfg(any(test, feature = "test-support"))]
     pub fn spline_chart_side<T: geom_core::Decide>(
         body: &Body<T>,
@@ -1948,7 +1948,9 @@ pub use loop_joints::{
 };
 mod rest_facts;
 pub use rest_facts::{EdgeClass, Geometric, HeldResidual, TiedVertex, Tier3Facts};
+mod crease_run;
 mod wedge_reach;
+pub use crease_run::{EdgeRun, EdgeTurn, PartingRefusal, PartingStopped};
 pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
 pub(crate) mod vertex_section;
 
@@ -2073,7 +2075,9 @@ pub use offset_derive::{
 pub use offset_general::offset_surfaces_together;
 pub use offset_nappe::{Nappe, face_nappe, group_nappe};
 pub use offset_together::{ChartMove, offset_planes_together};
-pub use pcurves::{ChartWinding, PcurveMintError, SiteRowRefusal, loop_windings, pcurve_of};
+pub use pcurves::{
+    ChartWinding, PcurveMintError, SiteRowRefusal, UndecidedPcurve, loop_windings, pcurve_of,
+};
 
 /// **The minting pass, for a test** (`test-support` only): every curved
 /// face's rows cleared and minted again. Crate-private otherwise — no
@@ -2225,8 +2229,8 @@ pub use side_reader::SideAtInfinityRead;
 pub use solid_contain::SolidPointRead;
 pub use sphere_region::SphereRegionRead;
 pub use spline_region::SplineRegionRead;
-pub use spline_trim::side::SplineSideRead;
-pub use spline_trim::{SplineSideWhy, SplineTrimRead};
+pub use spline_trim::side::CurvedSideRead;
+pub use spline_trim::{CurvedSideWhy, SplineTrimRead};
 #[cfg(any(test, feature = "test-support"))]
 pub use splitting::SplitLeverRead;
 pub use splitting::{

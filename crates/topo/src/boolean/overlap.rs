@@ -81,7 +81,8 @@ geom_core::decisions! {
         CutOrder,
         /// Some corner of the other face meets a piece of an edge.
         CornerMeets,
-        /// Some stretch of one part's outline meets one of the other's.
+        /// Two parts have a point in common: a stretch of one's outline meets one
+        /// of the other's, or lies inside the other.
         PartsMeet,
         /// The way from one loop of a part's outline to another has a length.
         WayBetween,
@@ -607,7 +608,7 @@ impl<T: geom_brep::ScalarLanes> HeldPart<T> {
         let inside = [(self, other), (other, self)]
             .into_iter()
             .flat_map(|(a, b)| a.stretches.iter().map(move |s| Ask::Inside(s, b)));
-        any_stretches_meet(pairs.chain(inside), |ask| match ask {
+        any_says_they_meet(pairs.chain(inside), |ask| match ask {
             Ask::Meet(a, b) => b.touches(&a.span(), band),
             Ask::Inside(stretch, part) => part.holds(stretch.points()[1], band),
         })
@@ -646,9 +647,9 @@ enum Ask<'p, T: Real> {
     Inside(&'p HeldStretch<T>, &'p HeldPart<T>),
 }
 
-/// Whether some one of `asks` says that two parts meet, as `meets` reads each:
-/// the first yes answers, past one that gave no verdict.
-fn any_stretches_meet<P>(
+/// Whether some one of `asks` says that two parts have a point in common, as
+/// `meets` reads each ([`Ask`]): the first yes answers, past one that gave no verdict.
+fn any_says_they_meet<P>(
     asks: impl IntoIterator<Item = P>,
     meets: impl FnMut(P) -> Result<bool, OverlapRefusal>,
 ) -> Result<bool, OverlapRefusal> {
@@ -1320,7 +1321,7 @@ mod piece_ranking {
     /// ([`super::HeldPart::touches`]).
     #[test]
     fn two_stretches_that_meet_answer_past_two_in_band() {
-        let read = |r: Vec<Result<bool, OverlapRefusal>>| super::any_stretches_meet(r, |r| r);
+        let read = |r: Vec<Result<bool, OverlapRefusal>>| super::any_says_they_meet(r, |r| r);
         assert!(matches!(read(vec![Err(in_band()), Ok(true)]), Ok(true)));
         assert!(
             matches!(
