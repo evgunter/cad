@@ -311,6 +311,39 @@ impl<T: Real> SharedRow<T> {
     pub fn images(&self) -> &[Pcurve<T>; 2] {
         &self.images
     }
+
+    /// **The iso family this row runs along on `surface`**, a member of
+    /// `pair`, over the edge's interval `span`: the coordinate its image
+    /// there holds, read as the row's certificate reads it. `None` for a key
+    /// not in the pair, and for an image that is no row over `span`.
+    ///
+    /// Two rows of one family through a regular point of the chart lie on
+    /// one iso curve, whatever the other wall is and however the two meet.
+    ///
+    /// # Errors
+    ///
+    /// The [`Indeterminate`](geom_core::Indeterminate) of an analytic
+    /// image's coefficient in the band.
+    pub fn family_on(
+        &self,
+        pair: SurfacePair,
+        surface: SurfaceKey,
+        span: (T, T),
+        band: geom_core::Band,
+    ) -> Result<Option<crate::pcurve_cache::IsoFamily>, geom_core::Indeterminate>
+    where
+        T: geom_core::Decide,
+    {
+        use crate::pcurve_cache::IsoFamily;
+        let Some(image) = self.image_on(pair, surface) else {
+            return Ok(None);
+        };
+        let along_u = match row_of(image) {
+            Some((along_u, _)) => Some(along_u),
+            None => harmonic_row(image, span, band)?.map(|row| row.along_u),
+        };
+        Ok(along_u.map(|along_u| if along_u { IsoFamily::V } else { IsoFamily::U }))
+    }
 }
 
 /// A boxed pair of rows: each walked as a row ([`Pcurve::walk`]),

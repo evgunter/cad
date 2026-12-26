@@ -44,18 +44,25 @@
 //!   both `TangentIntersection`, citing the faces' two surface keys, and
 //!   the locus one regular curve at the vertex: the surfaces definitely
 //!   transverse there, or, for the tangent arm, definitely determined
-//!   one order up (`geom_brep::WedgeRead::SecondOrder`). A spline face has no implicit
+//!   one order up (`geom_brep::WedgeRead::SecondOrder`). A shared row
+//!   states its locus whichever way the surfaces meet, so it joins on
+//!   either arm. A spline face has no implicit
 //!   form to read its normal off, so beside one the pair is read as the
 //!   describer of its edges reads it, at the vertex's place on the face's
 //!   own chart, off each edge's image there ([`class_beside_a_spline`]).
 //!   A vertex on an interior crease of the chart is never joined; a face
 //!   with no one normal there otherwise refuses typed
 //!   ([`JoinReading::SplineFace`]).
-//! - **an iso family of one chart**: both faces on one surface key,
-//!   both edges `Chart` images in it on one iso family, and the chart
-//!   regular at the vertex.
-//! - **one carrier of the pair**: an `OnPair` edge beside an `OnPair` or
-//!   a `TangentIntersection` edge, both citing the faces' two surface
+//! - **an iso family of one chart**: the chart regular at the vertex,
+//!   and both edges on one iso family of it. Either both faces are on
+//!   one surface key and both edges are `Chart` images in it, or both
+//!   edges are shared rows of the two faces' surfaces
+//!   (`geom_brep::SharedRow`) and run along one family of either one's
+//!   chart. A row's certificate puts the edge on its iso curve, so two
+//!   such rows are one curve however the faces meet: across a corner,
+//!   smoothly, or along a tangency that has no certificate of its own.
+//! - **one carrier of the pair**: an `OnPair` edge beside an `OnPair`, a
+//!   `TangentIntersection` or a shared row's edge, both citing the faces' two surface
 //!   keys, planes included. The pair under-determines an `OnPair`'s
 //!   locus (two coincident planes share every line in them), so the
 //!   pair does not decide the branch: the carrier does, the locus such
@@ -625,13 +632,15 @@ pub(super) fn free_vertices<T: Real>(
 }
 
 /// The structural carrier an edge's description names on a face pair:
-/// a locus of the surface pair (transverse or tangent), an iso family
+/// a locus of the surface pair (transverse, tangent, or a row of both
+/// charts, which says nothing of how the surfaces meet), an iso family
 /// of one surface's chart, or, for a locus the pair under-determines
 /// (`OnPair`), the edge's own carrier.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Locus {
     Transverse,
     Tangent,
+    Row,
     Iso(geom_brep::IsoFamily),
     Carrier,
 }
@@ -920,8 +929,13 @@ fn joinable<T: crate::props::AtRestPolicy>(
             sf != sg && *pair == geom_brep::SurfacePair::new(sf, sg)
         };
         match d.certified()?.description() {
-            geom_brep::EdgeDescription::Intersection { pair, .. } if on(pair) => {
-                Some(Locus::Transverse)
+            geom_brep::EdgeDescription::Intersection { pair, selector } if on(pair) => {
+                Some(match selector {
+                    geom_brep::CurveSelector::Witness(_) => Locus::Transverse,
+                    geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(_)) => {
+                        Locus::Row
+                    }
+                })
             }
             geom_brep::EdgeDescription::TangentIntersection { pair, .. } if on(pair) => {
                 Some(Locus::Tangent)
@@ -934,8 +948,10 @@ fn joinable<T: crate::props::AtRestPolicy>(
         // One carrier by structure: both edges certified as the
         // intersection of these two planes, which is one line (planes
         // that do not cross certify no intersection).
-        let on_the_pair =
-            |d| certified_line(d).is_some() && pair_locus(d) == Some(Locus::Transverse);
+        let on_the_pair = |d| {
+            certified_line(d).is_some()
+                && matches!(pair_locus(d), Some(Locus::Transverse | Locus::Row))
+        };
         if on_the_pair(d1) && on_the_pair(d2) {
             return join(true, None, None);
         }
@@ -972,9 +988,10 @@ fn joinable<T: crate::props::AtRestPolicy>(
     // described two ways over two spans: its carrier decides, as the
     // pair's does.
     let carried = match (locus, kept_locus) {
-        (Locus::Carrier, Locus::Carrier | Locus::Tangent) | (Locus::Tangent, Locus::Carrier) => {
-            true
-        }
+        (Locus::Carrier, Locus::Carrier | Locus::Tangent | Locus::Row)
+        | (Locus::Tangent | Locus::Row, Locus::Carrier) => true,
+        (Locus::Row, Locus::Transverse | Locus::Tangent)
+        | (Locus::Transverse | Locus::Tangent, Locus::Row) => false,
         (a, b) if a == b => false,
         _ => return Ok(None),
     };
@@ -1009,6 +1026,18 @@ fn joinable<T: crate::props::AtRestPolicy>(
             None,
         );
     }
+    // Two rows of one family of a chart, regular at `w`, are one iso curve
+    // of it: how the pair meets is not asked.
+    if (locus, kept_locus) == (Locus::Row, Locus::Row)
+        && !on_a_crease_beside(body, w, [(e1, s1), (e2, s2)], band).map_err(undecided)?
+        && one_row_family([d1, d2], [sf, sg], band).map_err(|diag| {
+            undecided(JoinReading::ChartClass(
+                geom_brep::IsoFamilyRefusal::Undecided(diag),
+            ))
+        })?
+    {
+        return join(false, None, None);
+    }
     // The pair's reading at `w`, levered at the two faces' extent as
     // every reader of their wedge is (`crate::wedge_reach`), read from
     // both edges so the lever does not depend on which edge the arena
@@ -1038,9 +1067,15 @@ fn joinable<T: crate::props::AtRestPolicy>(
             })?
             .class()
     };
-    let regular = match (locus, class) {
-        (Locus::Transverse, geom_brep::DihedralClass::Transverse) => true,
-        (Locus::Tangent, geom_brep::DihedralClass::Smooth) => {
+    // A row states its locus on either arm, so the other piece picks it.
+    let either = |arm| {
+        [locus, kept_locus]
+            .iter()
+            .all(|l| *l == arm || *l == Locus::Row)
+    };
+    let regular = match class {
+        geom_brep::DihedralClass::Transverse => either(Locus::Transverse),
+        geom_brep::DihedralClass::Smooth if either(Locus::Tangent) => {
             let Some(tangent) = tangent_at(body, d2, w) else {
                 return Ok(None);
             };
@@ -1048,13 +1083,85 @@ fn joinable<T: crate::props::AtRestPolicy>(
                 geom_brep::tangent_second_order(surf_f, surf_g, p, tangent, reach, band).verdict;
             verdict.map_err(regularity)?.sign == Sign::Positive
         }
-        _ => false,
+        geom_brep::DihedralClass::Smooth => false,
     };
     if regular {
         join(false, None, None)
     } else {
         Ok(None)
     }
+}
+
+/// **Whether two shared rows run along one iso family of either wall's
+/// chart**: each edge's own row, read over its own span
+/// ([`geom_brep::SharedRow::family_on`]). One wall is enough, since one
+/// family has one member through a regular point.
+///
+/// # Errors
+///
+/// A row's coefficient in the band.
+fn one_row_family<T: Decide>(
+    edges: [crate::live::EdgeView<'_, T>; 2],
+    walls: [geom_brep::SurfaceKey; 2],
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    let family = |d: crate::live::EdgeView<'_, T>, wall| {
+        let Some(c) = d.certified() else {
+            return Ok(None);
+        };
+        match c.description() {
+            geom_brep::EdgeDescription::Intersection {
+                pair,
+                selector:
+                    geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(row)),
+            } => row.family_on(*pair, wall, c.params(), band),
+            _ => Ok(None),
+        }
+    };
+    for wall in walls {
+        let [first, second] = edges;
+        if let (Some(a), Some(b)) = (family(first, wall)?, family(second, wall)?)
+            && a == b
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether the join's vertex `w` lies on an interior crease run of a spline
+/// face beside one of `edges`, read as [`class_beside_a_spline`] reads it;
+/// `false` where neither face is a spline.
+///
+/// # Errors
+///
+/// [`JoinReading::SplineFace`] where a spline face is not placed at `w` or
+/// its crease is in the band.
+fn on_a_crease_beside<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    w: VertexKey,
+    edges: [(EdgeKey, crate::readback::EdgeSides); 2],
+    band: Band,
+) -> Result<bool, JoinReading> {
+    for (e, sides) in edges {
+        let at_w = Piece::of(body, e, w).map(|piece| (piece.curve.carrier(), piece.at_w));
+        for side in [sides.plus, sides.minus] {
+            let surface = body.proven_face(side.face).expect_described();
+            if surface.spline_chart().is_none() {
+                continue;
+            }
+            let face = crate::pcurves::seam_face_at(body, side.half_edge, surface, at_w, band)
+                .ok_or(JoinReading::SplineFace(SplineFaceUnread::Unplaced))?;
+            match face.interior_crease(band) {
+                None => {}
+                Some(Ok(_)) => return Ok(true),
+                Some(in_band) => {
+                    return Err(JoinReading::SplineFace(SplineFaceUnread::NoNormal(in_band)));
+                }
+            }
+        }
+    }
+    Ok(false)
 }
 
 /// **The class of a pair with a spline face at the join's vertex `w`**,
@@ -1089,6 +1196,9 @@ fn class_beside_a_spline<T: crate::props::AtRestPolicy>(
 ) -> Result<Option<geom_brep::DihedralClass>, JoinReading> {
     use crate::pcurves::SeamUnread;
     use geom_brep::DihedralClass::{Smooth, Transverse};
+    if on_a_crease_beside(body, w, edges, band)? {
+        return Ok(None);
+    }
     let mut class = Transverse;
     for (e, sides) in edges {
         let at_w = Piece::of(body, e, w).map(|piece| (piece.curve.carrier(), piece.at_w));
@@ -1099,15 +1209,6 @@ fn class_beside_a_spline<T: crate::props::AtRestPolicy>(
                 .ok_or(JoinReading::SplineFace(SplineFaceUnread::Unplaced))
         };
         let faces = [face(sides.plus)?, face(sides.minus)?];
-        for side in &faces {
-            match side.interior_crease(band) {
-                None => {}
-                Some(Ok(_)) => return Ok(None),
-                Some(in_band) => {
-                    return Err(JoinReading::SplineFace(SplineFaceUnread::NoNormal(in_band)));
-                }
-            }
-        }
         match crate::pcurves::seam_reading(faces, p, tangent, reach, band) {
             Ok(Transverse) => {}
             Ok(Smooth) => class = Smooth,
