@@ -93,7 +93,10 @@ read every edge of the result against every face that it does not bound,
 whether or not anything named the pair: the carrier on the surface, and
 15 points along the edge read against the face. It printed each pair the
 face holds a piece of, with its record or the lack of one, the walls'
-side, and the operand of each cell. SCOPE_LINE
+side, and the operand of each cell. It ran
+over the topo, sweep and editor-core suites at the default ε: all 14043
+fast tests, and the 4603 slow ones, of which 893 were stopped at 8 s and
+are measured only as far as they got.
 
 **The cells this row named arrive recorded.** Over
 `a_vertex_read_again_classes_every_edge`, `a_vertex_read_by_two_sector_passes`,
@@ -108,7 +111,7 @@ the row guessed: all are recorded now.
 
 | Class | Walls | Does it need a parting? |
 |---|---|---|
-| Two pieces of an assembly resting on each other over an area (`an_op_never_joins_two_pieces_that_rest_on_each_other`, `a_vertex_through_a_declared_seat`, `docm6_seam_declarations`) | one wall flush with the face (tangent), or the walls on opposite sides, or both outside | No: the touch is the two faces', which the seat's record or the op's own question holds. In one refusing scene, a bar a few tolerances out of true, both walls read inside, and the op refuses |
+| Two pieces of an assembly that rest on each other over an area, or overlap (`an_op_never_joins_two_pieces_that_rest_on_each_other`, `a_boolean_of_overlapping_solids`, `ops_over_an_overlapping_assemble`, `docm6_seam_declarations`, `a_run_over_a_memo_is_the_run_from_nothing` and others) | one wall flush with the face (tangent), or the walls on opposite sides, or both outside | No: the touch is the two faces', which the seat's record or the op's own question holds. In one refusing scene, a bar a few tolerances out of true, both walls read inside, and the op refuses |
 | The hand-built bodies of `slit.rs`'s own unit tests | any | Not an operation's result |
 | **A solid that a STEP file states** | **both inside** | **Yes** |
 
