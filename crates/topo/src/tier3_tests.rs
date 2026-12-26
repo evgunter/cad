@@ -4091,7 +4091,8 @@ mod line_conic_review {
     #[test]
     fn a_shelf_edge_crossing_the_rim_in_plane_is_clean_with_its_seat_on_record_alone() {
         let (body, cap, under) = post_and_box((0.0, 0.9), (0.0, 0.30), (0.5, 0.54));
-        let bare = validate(&body, &ContactRecords::default());
+        let none = ContactRecords::default();
+        let bare = validate(&body, &none);
         assert!(
             bare.iter().any(|e| matches!(
                 e,
@@ -4107,7 +4108,7 @@ mod line_conic_review {
             .expect("the seat on record holds what the two share");
         let sunk = 0.5 - 30.0 * Tol::witness().eps();
         let (body, cap, under) = post_and_box((0.0, 0.9), (0.0, 0.30), (sunk, 0.54));
-        for records in [ContactRecords::default(), patch(cap, under)] {
+        for records in [none, patch(cap, under)] {
             validate(&body, &records);
         }
     }
