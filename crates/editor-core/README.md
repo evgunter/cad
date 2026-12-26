@@ -97,13 +97,6 @@ is regular throughout. The number of pieces is bounded, and past it the
 call refuses. The containment is strict and rounded outward, so it either
 proves this or proves nothing, and what is not proved refuses.
 
-**A proved solution is used only where it is known within ε.** The proof
-says that one solution lies in a box, and where relations nearly repeat
-one another that box can be wide. How far a solved point can be from
-where it is computed is a length, decided against ε by a named trilean
-([verdicts]). One not shown to be within ε refuses, and names the
-relations that nearly repeat.
-
 - *The way is part of the rule.* Where the values can circle a place at
   which solutions meet, two ways round it end at different solutions, so
   "joined by some homotopy" would not name one.
@@ -116,6 +109,13 @@ relations that nearly repeat.
 - *A repeat runs at today's count all the way.* Its copies share one
   sketched number, so a new copy brings relations and no unknown. A
   relation that names a copy past the count is an unresolved read.
+
+**A proved solution is used only where it is known within ε.** The proof
+says that one solution lies in a box, and where relations nearly repeat
+one another that box can be wide. How far a solved point can be from
+where it is computed is a length, decided against ε by a named trilean
+([verdicts]). One not shown to be within ε refuses, and names the
+relations that nearly repeat.
 
 **W3 — A refusal says where the way stopped**: the value reached and the
 value asked ("follows until `w` = 90 mm, and 95 is asked"), and the
