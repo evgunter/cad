@@ -538,7 +538,7 @@ fn a_thin_skin_between_two_splines_finishes() {
         }
         let rim = geom::NurbsCurve3::new(knots.clone(), rim, vec![1.0; poles.len()]).unwrap();
         (spec.param_start, spec.param_end) = rim.domain();
-        spec.carrier = Curve3::Nurbs(std::sync::Arc::new(rim));
+        spec.carrier = geom_brep::StatedCurve::new(Curve3::Nurbs(std::sync::Arc::new(rim)));
         let EdgeDescriptionSpec::Intersection { selector, .. } = &mut spec.description else {
             panic!("a rim is its wall's crossing with a cap");
         };
