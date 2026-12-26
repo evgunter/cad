@@ -116,6 +116,24 @@ pub(crate) struct Held {
 }
 
 impl Held {
+    /// **The whole boundary of `w`**, the edges it shares with the planar
+    /// face `seat` as its seats: what is held where every touch of `w`'s
+    /// edges and vertices is asked for elsewhere (`super::seat_between`).
+    pub(super) fn boundary<T: Real>(body: &Body<T>, w: FaceKey, seat: FaceKey) -> Self {
+        let edges: BTreeSet<_> = (body.proven_face(w).edges().into_iter())
+            .map(|e| e.edge)
+            .collect();
+        let of_seat: BTreeSet<_> = (body.proven_face(seat).edges().into_iter())
+            .map(|e| e.edge)
+            .collect();
+        Self {
+            vertices: (body.unchecked_face_vertices(proven(&body.faces, w, EntityId::Face)))
+                .collect(),
+            seats: edges.intersection(&of_seat).copied().collect(),
+            edges,
+        }
+    }
+
     /// Whether nothing is on record.
     pub(super) fn is_empty(&self) -> bool {
         self.vertices.is_empty() && self.seats.is_empty() && self.edges.is_empty()
@@ -157,12 +175,32 @@ fn show(shown: bool) -> Shown {
 
 /// The plane read against: a point of it, and `F`'s outward unit normal.
 #[derive(Clone, Copy)]
-struct Over<T: Real> {
+pub(super) struct Over<T: Real> {
     origin: Point3<T>,
     up: Vec3<T>,
 }
 
 impl<T: Decide> Over<T> {
+    /// The plane of the planar face `f`, up its outward normal.
+    pub(super) fn outward(body: &Body<T>, f: FaceKey, band: Band) -> Option<Self> {
+        let Ok(&Surface::Plane { frame }) = body.proven_face(f).surface() else {
+            return None;
+        };
+        let up = planar_axis(body, f, band)?.get();
+        Some(Self {
+            origin: frame.origin(),
+            up,
+        })
+    }
+
+    /// The same plane from its other side.
+    pub(super) fn reversed(self) -> Self {
+        Self {
+            origin: self.origin,
+            up: -self.up,
+        }
+    }
+
     fn height(&self, p: Point3<T>) -> T {
         (p - self.origin).dot(self.up)
     }
@@ -235,14 +273,25 @@ pub(crate) fn touches_as_recorded<T: geom_brep::ScalarLanes>(
     held: &Held,
     band: Band,
 ) -> Shown {
-    let Ok(&Surface::Plane { frame }) = y.proven_face(f).surface() else {
-        return Err(Unshown::No);
-    };
-    let up = planar_axis(y, f, band).ok_or(Unshown::No)?.get();
-    let over = Over {
-        origin: frame.origin(),
-        up,
-    };
+    stands_over(
+        (x, w),
+        Over::outward(y, f, band).ok_or(Unshown::No)?,
+        held,
+        band,
+    )
+}
+
+/// [`touches_as_recorded`] against a plane, whichever face it is of.
+///
+/// # Errors
+///
+/// As [`touches_as_recorded`].
+pub(super) fn stands_over<T: geom_brep::ScalarLanes>(
+    (x, w): (&Body<T>, FaceKey),
+    over: Over<T>,
+    held: &Held,
+    band: Band,
+) -> Shown {
     let (on, rises) = boundary(x, w, over, held, band)?;
     let Ok(surface) = x.proven_face(w).surface() else {
         return Err(Unshown::No);

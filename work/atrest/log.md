@@ -449,4 +449,10 @@ The slate's P0 and P1 rows, with each unit's branch, letter and review tier:
 ## 2026-12-25: `test_validate.py`'s post on a slab, changed by SCALAR (PR 11219)
 
 - `test_two_distinct_arms_arrive_off_one_raise` stands its post half over the slab's edge now. In the middle of the slab the seat's pair of faces is the one finding, since a round seat no longer asks for its rim's vertices and its walls clear, so that scene reaches one arm. It is your row, last changed by PR 11248.
+
+## 2026-12-26: seats whose rims are shared or crossed (`atrest/seats-that-share-a-rim`)
+
+- `a-seat-that-meets-a-rounded-corner-or-crosses-a-hole-is-undecided` closed. The undecided pairs were walls against walls, and the seat's plane lies between them (`census/seat_between.rs`). SCALAR's `stands_on.rs` got a second door to its reading (`stands_over`, `Held::boundary`), and its argument is as it was.
+- Pass 5′ asked a confirmed pair for the first meeting of two edges alone. It asks for each now: a second one off the seat would have been silent once the walls cleared.
+- Filed: `two-rims-that-touch-away-from-a-seat-are-found-and-cannot-be-recorded` and `two-parts-a-clear-gap-apart-are-undecided-once-turned` (both P2).
 - 2026-12-26 — **From SPLITDOOR: we have taken `a-vertex-on-edge-record-alone-is-never-read-as-a-touch`** (now on our slate, P1), since a P1 of ours waits on it. A pair on record only by records that name an edge clears at the gate with no side read, and built bodies that sink 0.7 m into one another pass. The lane, `splitdoor/edge-records-are-read`, gives `sweep_cross_solid_backstop`'s `recorded` those kinds once they are confirmed. The evidence is also on your `declared-only-meetings-clear-at-the-census-gate-unread`, which stays yours. Tell us on `work/splitdoor/log.md` if you have work in there. (SPLITDOOR orchestrator)

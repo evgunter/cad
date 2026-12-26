@@ -1,7 +1,7 @@
 ---
 id: a-wall-below-the-plane-beside-the-face-is-not-read-against-the-face
 kind: issue
-title: A wall that goes below a planar face's plane beside the face, or crosses its rim at an edge, is refused as MayOverlap: the backstop reads its height over the whole plane
+title: A wall that goes below a planar face's plane beside the face, or reaches it there, is refused as MayOverlap: the backstop reads its height over the whole plane
 status: open
 opened: 2026-12-25
 priority: P2
@@ -16,10 +16,13 @@ body is refused (`Undecidable::MayOverlap`) where
 
 - a wall goes below the plane beside the face, as a post does that stands at a
   step and runs down past it;
-- a post stands half over a plate's edge: its walls touch the plate's side at
-  the one point where the rim crosses the edge, and are off the face on both
-  sides of that point. No corner is on record there, so this one was refused
-  before that PR too.
+- a wall comes to the plane beside the face, off every seat: a groove in the
+  lower part, one rim of it under the edge of a foot that stands beside it, and
+  the other rim out from under it.
+
+Two walls with a seat's plane between them are read since
+`atrest/seats-that-share-a-rim` (`crates/topo/src/census/seat_between.rs`), so
+a post half over a plate's edge, which was here, is quiet.
 
 A post let a little into a riser and one only tangent to it get the same
 refusal, where the first is an interference and the second a touch that could
@@ -29,6 +32,20 @@ be recorded.
 
 The section of the wall with the plane, read against the face: a run of it
 inside both and not on record is a finding, a pass through or a touch.
+
+## The groove needs no section
+
+Learned by `atrest/seats-that-share-a-rim`, read and not built. Every point of
+the groove's wall is on the plane or below it, so what it shares with the foot
+is on the wall's own edges and vertices in the plane. Where those are straight
+edges and vertices, the sweeps ask each of them against a flat face already
+(`sweep_edge_face`, `sweep_vertex_face`), so they could be held in
+`stands_on::Held` with nothing on record, as `Held::boundary` holds them
+between two walls. A curved edge that lies in the foot's inside is asked by no
+sweep, and would still have to be on record. In a survey of 2,100 random pairs
+of parts, 226 sound ones with stepped and grooved sides stay undecided; those
+looked at were of this kind, or touched with no area, or had an arc in the
+outline of two flush sides.
 
 ## What it would cost, as read and not measured
 

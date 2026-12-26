@@ -1,6 +1,6 @@
 //! Two solids of one operand may lie on each other over an area with no
-//! record to say so: the at-rest census reports two bars whose seat holds
-//! an arc, and records it only where every wall about it clears. An op that
+//! record to say so: the at-rest census records a seat only where every wall
+//! about it clears and every other touch of the two reads. An op that
 //! makes one solid of the two asks of their faces itself where nothing is on
 //! record, and refuses rather than build the seat in as a crack. Where the
 //! seat is on record a cut opens it, and a union that joins the two refuses
@@ -8,7 +8,7 @@
 //! as before.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::common::arc_seats::{Outline, SEATS, at_height, bars, prism};
+use crate::common::arc_seats::{OFF_THE_RECORD, Outline, SEATS, at_height, bars, prism};
 use geom_core::test_support::rigid;
 use geom_core::{
     Affine3, Bounds, Decide, Dual64, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3,
@@ -179,30 +179,36 @@ enum Cut {
 }
 
 /// **A cut by two bars at rest over an arc never leaves their seat in the
-/// target as a crack**, refused or opened, for the three seats in three
+/// target as a crack**, refused or opened, for the four seats in three
 /// poses: the seat inside
 /// the target with the tool through it, the tool wholly inside, whose crack
 /// parts two cavities of one solid, and the seat outside.
 #[test]
 fn a_cut_by_two_bars_at_rest_leaves_no_crack_at_their_seat() {
     use Cut::{Before, Builds, Opens, Seat};
-    let revert = || Before(BooleanErrorKind::Revert);
     let half_disc = core::f64::consts::PI / 8.0;
     // The block of 13 × 12 × 1 less the bar below the seat, half its height.
     let outside = |foot: f64| Builds(156.0 - 0.5 * foot);
     // The first two bars' feet and outlines; they share one unit of area.
     let feet = 19.0 + 2.0 * half_disc;
     let round = 40.0 + core::f64::consts::PI;
-    let cuts = [
-        [
-            Opens(156.0 - 0.5 * feet, 362.0 - 2.0 + 0.5 * round),
-            Opens(468.0 - feet, 462.0 + 2.0 * feet + round - 2.0),
-            outside(10.0 + half_disc),
-        ],
-        [Seat, Seat, outside(10.0 + half_disc)],
-        [Seat, revert(), outside(10.0)],
+    let ends = [
+        Opens(156.0 - 0.5 * feet, 362.0 - 2.0 + 0.5 * round),
+        Opens(468.0 - feet, 462.0 + 2.0 * feet + round - 2.0),
+        outside(10.0 + half_disc),
     ];
-    for ((what, a, b), cuts) in SEATS.into_iter().zip(cuts) {
+    // Two bars on record are fused before they cut, and the fuse does not
+    // read the third pair's round corner on a flush side, wherever the seat is
+    // (`work/heldrecords/a-cut-by-two-parts-at-rest-refuses-where-their-fuse-does.md`).
+    let fuse = || Before(BooleanErrorKind::ToolFuseRefused);
+    let cuts = [
+        ends,
+        ends,
+        [fuse(), fuse(), fuse()],
+        [Seat, Seat, outside(10.0)],
+    ];
+    let seats = SEATS.into_iter().chain([OFF_THE_RECORD]);
+    for ((what, a, b), cuts) in seats.zip(cuts) {
         let tool = bars::<f64>(a, b).body;
         let poses = [
             ("through", 0.5, 1.0),
@@ -258,7 +264,8 @@ fn a_union_that_joins_two_bars_at_rest_refuses_their_seat() {
 #[test]
 fn an_op_that_cuts_a_ball_in_still_refuses_the_seat() {
     let block = finished(prism::<f64>(BLOCK, -0.5, 3.0));
-    for (what, a, b) in SEATS {
+    let [ends, near, _] = SEATS;
+    for (what, a, b) in [ends, near, OFF_THE_RECORD] {
         let ball = ball_poled_y(0.4, Vec3::new(8.0, 8.0, 2.7), tol());
         let three = assembled([prism(a, 0.0, 1.0), prism(b, 1.0, 1.0), ball]);
         topo::test_support::take_cut_ins();
@@ -306,7 +313,7 @@ fn wholly_inside<T: Decide + Bounds + AtRestPolicy>(
 /// refuses the seat its base refuses.
 #[test]
 fn a_dual_refuses_the_seat_its_base_refuses() {
-    let [_, (_, a, b), _] = SEATS;
+    let (_, a, b) = OFF_THE_RECORD;
     let refused = Some(BooleanErrorKind::TouchesItself);
     assert_eq!(wholly_inside::<f64>(a, b), refused);
     assert_eq!(wholly_inside::<Dual64>(a, b), refused);
@@ -806,7 +813,9 @@ fn builds_in_turn(what: &str, kind: BooleanOp, other: &AtRestBody<f64>, pieces: 
     assert!(
         matches!(
             refused.kind(),
-            BooleanErrorKind::TouchesItself | BooleanErrorKind::JoinedRestUnread
+            BooleanErrorKind::TouchesItself
+                | BooleanErrorKind::JoinedRestUnread
+                | BooleanErrorKind::ToolFuseRefused
         ),
         "{what}: {refused}"
     );
@@ -824,15 +833,16 @@ fn an_op_that_refuses_two_resting_pieces_builds_with_one_at_a_time() {
     use BooleanOp::{Subtract, Union};
     let u = finished(prism::<f64>(U, 0.5, 1.0));
     let block = finished(prism::<f64>(BLOCK, 0.5, 1.0));
-    for (what, a, b) in SEATS {
+    for (what, a, b) in SEATS.into_iter().chain([OFF_THE_RECORD]) {
         let flat = || [prism::<f64>(a, 0.0, 1.0), prism::<f64>(b, 1.0, 1.0)];
         builds_in_turn(what, Union, &u, flat());
-        // A cut opens a seat on record, with both at once.
-        if seat_on_record(&assembled(flat())) {
-            built(what, op(Subtract, &block, &assembled(flat())));
-        } else {
-            builds_in_turn(what, Subtract, &block, flat());
+        // A cut opens a seat on record, with both at once, where it fuses the
+        // two.
+        let both = assembled(flat());
+        if seat_on_record(&both) && op(Subtract, &block, &both).is_ok() {
+            continue;
         }
+        builds_in_turn(what, Subtract, &block, flat());
     }
     let seated = [bored(), pin(0.4, 1.0, -0.5, 1.5)];
     builds_in_turn("a seated pin", Union, &clamp(), seated);
@@ -901,14 +911,25 @@ fn a_spline_peg_joined_to_its_bored_block_refuses_as_unread() {
 /// beside the seat, so the two tops become one face, on either key.
 #[test]
 fn a_seat_merged_with_a_flush_bridge_still_refuses() {
-    for (what, a, b) in SEATS {
+    let [ends, near, corner] = SEATS;
+    for (what, a, b) in [ends, near, corner, OFF_THE_RECORD] {
         let two = bars::<f64>(a, b).body;
         for z0 in [0.5, 1.0] {
             let what = format!("{what}, bridge from {z0}");
             let bridge = finished(prism::<f64>(U, z0, 0.5));
             let last = op(BooleanOp::Union, &bridge, &two);
-            refuses_the_seat(&what, topo::Operand::B, &two, last);
             let first = op(BooleanOp::Union, &two, &bridge);
+            // The record of a seat with a flush side is not carried onto the
+            // merged top, which refuses before the seat is asked for.
+            if z0 == 0.5 && (a, b) == (corner.1, corner.2) {
+                for cut in [last, first] {
+                    let refused = cut.map(|_| ()).unwrap_err();
+                    let carry = matches!(refused, BooleanError::CarryRefused { .. });
+                    assert!(carry, "{what}: {refused}");
+                }
+                continue;
+            }
+            refuses_the_seat(&what, topo::Operand::B, &two, last);
             refuses_the_seat(&what, topo::Operand::A, &two, first);
         }
     }
@@ -936,7 +957,7 @@ fn a_seat_parted_along_a_tunnels_edge_still_refuses() {
         topo::transform_rigid(&tunnel, &turn(Vec3::new(1.0, 1.0, 1.0), tau / 3.0)).unwrap();
     let tunnel =
         topo::transform_rigid(&tunnel, &turn(Vec3::new(0.0, 0.0, 1.0), tau / 2.0)).unwrap();
-    let [_, (what, a, b), _] = SEATS;
+    let (what, a, b) = OFF_THE_RECORD;
     let two = bars::<f64>(a, b).body;
     let block = finished(prism::<f64>(BLOCK, -0.5, 3.0));
     let target = built(

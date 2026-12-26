@@ -1175,6 +1175,14 @@ is in the closure of their overlap, and the pair answers for it, in the
 band too. Elsewhere it is decided by itself. A record whose pair is not
 confirmed answers for nothing.
 
+**Two walls with a seat between them.** Where two solids rest on each
+other, a wall of each may meet the other's along their rims, and no gap
+parts two faces that touch. The two have nothing to say of their own
+where each is shown to keep to its side of the seat's plane and to reach
+it only along its own edges and vertices (`census::seat_between`): what
+they share is then a touch of two edges or vertices, which the sweeps ask
+for one by one. A wall that goes past the plane is not cleared.
+
 **Pairs that cannot be read.** Two planes in the band of each other are
 one finding, `CensusUndecidable`, and not one for each of their edges
 and corners. It says whether the pair may hide an overlap. `ThinInBand`

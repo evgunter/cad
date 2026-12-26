@@ -377,6 +377,8 @@ mod gap_reads_vertex_and_edge_cells;
 mod named_source;
 #[path = "one_mate_implies_another.rs"]
 mod one_mate_implies_another;
+#[path = "parts_whose_rims_meet_rest_quietly.rs"]
+mod parts_whose_rims_meet_rest_quietly;
 #[path = "placement_values_direction.rs"]
 mod placement_values_direction;
 #[path = "reach_slab_cut_sector_side.rs"]
