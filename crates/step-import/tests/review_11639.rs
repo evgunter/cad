@@ -236,3 +236,21 @@ fn shelled() {
         }
     }
 }
+
+/// The smallest witness: a square bar swept straight and round a bend, cut
+/// lengthwise and united back. Its joints on the flats across the bend are
+/// smooth rows (plane against cylinder).
+#[test]
+fn a_square_bar_cut_and_united_is_the_bar_again() {
+    let sq = vec![(p(-0.2, -0.2), 0.0), (p(0.2, -0.2), 0.0), (p(0.2, 0.2), 0.0), (p(-0.2, 0.2), 0.0)];
+    let a = pipe(vec![sq], &[line(0.8), bend(0.9, 1.2)]);
+    let b = bx([-3.0, 0.03, -3.0], [3.0, 3.0, 3.0]);
+    show("square whole", Ok(a.clone()));
+    let c = run("square cut", topo::subtract, &a, &b).unwrap();
+    let d = run("square met", topo::intersect, &a, &b).unwrap();
+    let e = run("square heal", topo::union, &c, &d).unwrap();
+    // A second operation on the healed bar.
+    run("square heal nib", topo::subtract, &e, &bx([-3.0, 0.05, 0.31], [3.0, 3.0, 1.21]));
+    let n = |b: &B| (b.faces().count(), b.edges().count(), b.vertices().count());
+    assert_eq!(n(&e), n(&a), "the united bar is the bar as it was swept");
+}
