@@ -545,11 +545,11 @@ fn a_kept_driven_argument_is_written_over_only_when_written_anew() {
     });
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
     let committed = |session: &DocSession| -> Vec<LoopProgram<Formula>> {
-        program(session, profile)
-            .loops
-            .iter()
-            .map(LoopProgram::authored)
-            .collect()
+        let doc = session.committed_doc();
+        let Some(Node::Profile(program)) = doc.node(profile).map(|node| node.written(doc)) else {
+            panic!("the profile")
+        };
+        program.loops
     };
     let written = |loops: Vec<LoopProgram<Formula>>, slot: SlotId, value: f64| {
         let mut probe = Node::Profile(ProfileProgram {

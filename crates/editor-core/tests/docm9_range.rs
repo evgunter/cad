@@ -1391,9 +1391,8 @@ fn a_profile_step_argument_widens() {
         slide: editor_core::straight(),
     });
     let doc = r.doc;
-    let profile = doc.node(p).expect("the profile");
-    let slot = profile
-        .own_slots()
+    let slot = doc
+        .slots(p)
         .into_iter()
         .find(|s| matches!(s, SlotId::Profile { .. }) && doc.slot_value(p, *s).is_some())
         .expect("the square carries a literal step argument");

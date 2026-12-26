@@ -1637,8 +1637,10 @@ fn mint_pose2<P: crate::program::ProfilePayload>(
         let var = lowering
             .slot(doc, &formula)
             .map_err(|fault| fault.at(doc, spoken(), ExprSite::Slot(slot)))?;
-        let reader = Expr::var(var, at.dimension());
-        check_reads(doc, &spoken(), ExprSite::Slot(slot), &reader)?;
+        if !lowering.kept.contains(&var) {
+            let reader = Expr::var(var, at.dimension());
+            check_reads(doc, &spoken(), ExprSite::Slot(slot), &reader)?;
+        }
         Ok::<_, EditError>(var)
     })?;
     mint_anonymous(doc, WrittenDef::Pose2(stored))

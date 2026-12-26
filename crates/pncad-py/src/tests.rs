@@ -4408,6 +4408,7 @@ fn every_slot_word_reads_back_to_the_slot_it_names() {
                 matches!(
                     word,
                     "program"
+                        | "point"
                         | "station_slide"
                         | "strut_fraction"
                         | "station_spin"
@@ -6028,10 +6029,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "var_kind_tag",
-        literals: 18,
+        literals: 19,
         held_by: &[Holder::Test {
             name: "var_kind_tags_are_stable",
-            holds: "the eighteen words, and the scalar kinds against `dimension_tag`",
+            holds: "the nineteen words, and the scalar kinds against `dimension_tag`",
         }],
     },
 ];

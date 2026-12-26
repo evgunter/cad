@@ -176,6 +176,18 @@ pub fn retype_slot_var(
     held["kind"] = serde_json::json!(dim);
 }
 
+/// **The id of coordinate `axis` of the point a step holds**, in a
+/// saved document's wire: `point` is the point's id, and its definition
+/// writes the two.
+pub fn coordinate<'v>(
+    wire: &'v serde_json::Value,
+    point: &serde_json::Value,
+    axis: usize,
+) -> &'v serde_json::Value {
+    let point = point.as_str().expect("a step holds a point by its id");
+    &wire["snapshot"]["vars"][point]["def"]["Pose2"]["Written"]["at"][axis]
+}
+
 /// **The free continuous definition, in a saved document's wire, of
 /// the variable a slot reads** — the slot at `slot`'s JSON holds the
 /// variable's id — for a row that doctors a written value.

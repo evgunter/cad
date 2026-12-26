@@ -214,8 +214,8 @@ fn a_file_whose_chain_opens_with_an_anchor_loads_and_refuses_when_evaluated() {
         ]),
     );
     let text = save(&doc, Tol::witness()).expect("saves");
-    assert_eq!(text.matches("\"Start\": [").count(), 1);
-    let text = text.replace("\"Start\": [", "\"At\": [");
+    assert_eq!(text.matches("\"Start\": \"").count(), 1);
+    let text = text.replace("\"Start\": \"", "\"At\": \"");
     let loaded = load(&text, Tol::witness()).expect("the load door judges no order of steps");
     let ev = eval::<f64>(&loaded);
     let said = fixture::own_failure(&ev, id)

@@ -359,13 +359,9 @@ fn the_probe_document_carries_the_parameter_only_in_the_profile() {
         panic!("a profile first");
     };
     let mut program_refs = Vec::new();
-    let _ = program.try_map_slots(
-        &mut |slot| {
-            slot.var_reads(&mut program_refs);
-            Ok::<_, ()>(slot.clone())
-        },
-        &mut |_, read| Ok(read.clone()),
-    );
+    for formula in Node::Profile(program).own_exprs() {
+        formula.var_reads(&mut program_refs);
+    }
     assert!(
         program_refs.iter().any(|(v, _)| *v == var),
         "the program holds the parameter"
