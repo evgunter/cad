@@ -357,7 +357,7 @@
 //! `docs/TESS-BUDGET.md`'s account of the sweep — can go on describing
 //! a file it no longer describes.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 
 use tess_lint::{
     IDENTITY_COLUMNS, Report, Row, SceneTotals, compare, identity_readings, parse, totals,
@@ -882,36 +882,42 @@ fn an_undetected_swap_costs_the_gate_nothing_on_the_committed_baseline() {
 /// both members is an agreement, and so is one shared name; only a
 /// name that SEPARATES them reds it, which is exactly the condition
 /// under which `C15` becomes dischargeable for that pair.
+///
+/// **What a second scene does to the join: nothing yet.** It has one
+/// regime, the ordinal, on these scenes as on every other, since no rule
+/// reads `name`. A pair here that swapped ordinals would still be compared
+/// crosswise. A join on names would be a second regime, for the scenes that
+/// carry them, beside the ordinal for the rest; `C15` says what the two
+/// have to hold.
 #[test]
-fn the_name_column_separates_pairs_in_exactly_these_scenes() {
+fn the_name_column_separates_these_pairs() {
     let rows = parse(BASELINE).expect("the committed baseline parses");
     let sized: Vec<&Row> = rows.iter().filter(|r| r.is_sized()).collect();
 
-    let mut separated = BTreeMap::<&str, usize>::new();
-    for (a, b) in indistinguishable_pairs(&sized) {
-        if a.name != b.name {
-            *separated.entry(a.scene.as_str()).or_default() += 1;
-        }
-    }
+    let separated: Vec<(&str, usize, usize)> = indistinguishable_pairs(&sized)
+        .into_iter()
+        .filter(|(a, b)| a.name != b.name)
+        .map(|(a, b)| (a.scene.as_str(), a.face, b.face))
+        .collect();
+    let (adapter, others): (Vec<_>, Vec<_>) = separated
+        .into_iter()
+        .partition(|(scene, ..)| *scene == "duct_adapter/duct_adapter");
 
-    // **THE ALARM FIRED AND THIS IS WHAT IT BOUGHT.** It was written as
-    // a disjointness — no pair separated by `name` — and the teapot's
-    // canal spout broke it, which is the event it existed to catch. The
-    // pin is now POSITIVE rather than empty, so the guard keeps saying
-    // something: it names the scenes where `C15` is dischargeable
-    // today, with how many pairs on each, and it reds again the day
-    // another joins.
+    // The pin is POSITIVE rather than empty, so the guard keeps saying
+    // something: it names the pairs where `C15` is dischargeable today,
+    // and it reds the day one more arrives.
     //
-    // The adapter's pairs are its own symmetry: the four walls of each
-    // stretch of the loft, outside and in the bore, are quarter turns of
-    // one another (6 pairs a stretch), and the square collar's eight
-    // flat walls read alike inside and out (28), so 28 + 6 · 6.
+    // The adapter's are its own symmetry, so they are counted: the four
+    // walls of each stretch of the loft, outside and in the bore, are
+    // quarter turns of one another (6 pairs a stretch), and the square
+    // collar's eight flat walls read alike inside and out (28), so
+    // 28 + 6 · 6.
     //
-    // The teapot's one pair, faces 17 and 18, is two lateral walls of the canal spout the teapot draws
-    // joined to its pot: the union cut both at the belly to one `v`
-    // interval, so every `IDENTITY_COLUMNS` entry agrees — same `nurbs`
-    // chart, same trim box, same divisions — and the walls' `Lateral`
-    // roles tell them apart. The spout's other walls are cut to
+    // The teapot's one pair is two lateral walls of the canal spout that
+    // it draws joined to its pot: the union cut both at the belly to one
+    // `v` interval, so every `IDENTITY_COLUMNS` entry agrees — same
+    // `nurbs` chart, same trim box, same divisions — and the walls'
+    // `Lateral` roles tell them apart. The spout's other walls are cut to
     // different intervals, which the trim box separates. `name` is not an
     // identity column, which is what makes this the `C15` case and not a
     // re-key.
@@ -920,11 +926,8 @@ fn the_name_column_separates_pairs_in_exactly_these_scenes() {
     // unit and NOT the demo PR's:
     // `work/instr/C15`.
     assert_eq!(
-        separated.into_iter().collect::<Vec<_>>(),
-        [
-            ("duct_adapter/duct_adapter", 64),
-            ("teapot/teapotvessel", 1)
-        ],
+        (adapter.len(), others),
+        (64, vec![("teapot/teapotvessel", 17, 18)]),
         "the pairs `name` separates and no IDENTITY_COLUMNS entry does. A pair \
          ARRIVING here is C15 becoming dischargeable somewhere new; a pair \
          LEAVING is the join having been re-keyed, or a scene having lost its \
@@ -952,7 +955,7 @@ fn the_name_column_separates_pairs_in_exactly_these_scenes() {
 /// gaining separating names reds both, and both messages are wanted
 /// because they ask for different work.
 #[test]
-fn no_scene_carrying_a_sized_row_carries_a_name() {
+fn these_scenes_carry_both_a_sized_row_and_a_name() {
     let rows = parse(BASELINE).expect("the committed baseline parses");
     let sized_scenes = sized_scenes(&rows);
     let named_scenes: BTreeSet<&str> = rows
@@ -1142,13 +1145,13 @@ fn the_sites_that_cite_this_census_cite_names_it_has() {
             prose: &[("docs/TESS-BUDGET.md", BUDGET_DOC)],
         },
         Citation {
-            test: no_scene_carrying_a_sized_row_carries_a_name,
-            name: "no_scene_carrying_a_sized_row_carries_a_name",
+            test: these_scenes_carry_both_a_sized_row_and_a_name,
+            name: "these_scenes_carry_both_a_sized_row_and_a_name",
             prose: &[("docs/TESS-BUDGET.md", BUDGET_DOC)],
         },
         Citation {
-            test: the_name_column_separates_pairs_in_exactly_these_scenes,
-            name: "the_name_column_separates_pairs_in_exactly_these_scenes",
+            test: the_name_column_separates_these_pairs,
+            name: "the_name_column_separates_these_pairs",
             prose: &[("docs/TESS-BUDGET.md", BUDGET_DOC)],
         },
         Citation {

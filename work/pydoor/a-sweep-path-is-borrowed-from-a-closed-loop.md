@@ -1,7 +1,7 @@
 ---
 id: a-sweep-path-is-borrowed-from-a-closed-loop
 kind: issue
-title: A sweep's path has no authoring door: the tour borrows its arc from a closed loop, compose_chain has no caller and segment_curve no Python spelling
+title: The fitted sweep takes a curve, and no door makes one of an OpenPath: a caller converts each leg by segment_curve, and Python has no curve value at all
 status: open
 opened: 2026-11-29
 priority: P3
@@ -50,7 +50,10 @@ or the open-chain vocabulary directly is this program's call.
 
 The open chain is built (`profile::OpenPath`), and a document sweeps along one
 (`Node::Path`, `Node::Sweep`), so `skinned.rs` no longer borrows its arc from a
-closed loop. What is left for a kernel caller is the chain's curve:
-`sweep_geometry` and `sweep_body` take a `NurbsCurve3`, and the scene takes the
-chain's one leg out and converts it by `segment_curve`. `compose_chain` still
+closed loop, and the title is changed. What is left for a kernel caller is one
+door from an `OpenPath` to the curve that `sweep_geometry` and `sweep_body` take.
+`compose_chain` is public, and a façade caller reaches it as
+`pncad::geom::compose_chain`, so the finding above is wrong that a path of
+several legs cannot be reached. But it joins `NurbsCurve3`s, so the caller takes
+every leg out of the chain and converts it by `segment_curve` first. It still
 has no caller outside `geom`.

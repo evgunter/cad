@@ -21,6 +21,10 @@
 //! A placement is one edit, the insert of the placement holding its
 //! whole bundle.
 //!
+//! **Reading a document back**: [`evaluated`] runs it, and [`body_of`]
+//! is the one body a node made, where it stands in its space
+//! ([`held_of`] keeps the finished body).
+//!
 //! **The product** is what a document says it is about, and the scene
 //! says it ([`set_product`]): one copy, or a `⊔` of several. Nothing
 //! is its product until the scene sets it.
@@ -303,17 +307,34 @@ pub fn evaluated(doc: &Doc<ProfileProgram>, tol: Tol) -> Evaluation<f64> {
 }
 
 /// **The one body that `node` made**, where it stands in its space
-/// ([`in_its_space`]).
+/// ([`in_its_space`]), as the evaluation holds it.
 ///
 /// # Panics
 ///
 /// If the node refused, naming its refusal, or made anything but one body.
-pub fn body_of(ev: &Evaluation<f64>, node: RecipeNodeId, tol: Tol) -> Body<f64> {
+pub fn held_of<S: crate::scalar::Scalar>(
+    ev: &Evaluation<S>,
+    node: RecipeNodeId,
+    tol: Tol,
+) -> pncad::document::Held<S> {
     let value = ev
         .value(node)
         .unwrap_or_else(|| panic!("the node refused: {:?}", ev.node_error(node)));
     match value.payload.one_body() {
-        Some(Some(body)) => Body::clone(&in_its_space(body, tol)),
+        Some(Some(body)) => in_its_space(body, tol),
         _ => panic!("expected one body, got {:?}", value.payload),
     }
+}
+
+/// [`held_of`]'s body, a copy of its own.
+///
+/// # Panics
+///
+/// As [`held_of`].
+pub fn body_of<S: crate::scalar::Scalar>(
+    ev: &Evaluation<S>,
+    node: RecipeNodeId,
+    tol: Tol,
+) -> Body<S> {
+    Body::clone(&held_of(ev, node, tol))
 }

@@ -45,18 +45,13 @@
 //!   `LOFT_PAIR_GAP` along +x of its twin by `transform_rigid` on the
 //!   BUILT body — the walls are described NURBS nets, which the rigid
 //!   map carries by their control points.
-//! - `s_duct` — a square swept along two opposed quarter arcs, written
-//!   as a document: the profile, the path drawn as its own two arcs
-//!   (`Node::Path`) and `Node::Sweep`. An arc leg is a partial revolve
-//!   of the section, so every wall is a plane or a cylinder, and the
-//!   volume and area are Pappus's exactly. Standalone (Ev, #218
-//!   follow-up): two glued partial revolves make the same solid.
+//! - `s_duct` — the EXACT sweep, as a document: a square along a path of
+//!   two opposed quarter arcs ([`s_duct_stop`]).
 //! - `twisted_duct` — the FITTED sweep (`sweep_body`): the profile is
 //!   carried to stations along a spline and the walls are skinned
 //!   through them, which is what a path that is no chain of lines and
-//!   arcs takes. Its spine is the twisted
-//!   cubic (At, Bt², Ct³), the class NO assembly of revolves
-//!   reaches — its torsion is nowhere zero (τ = 12ABC/|r′×r″|²,
+//!   arcs takes. Its spine is the twisted cubic (At, Bt², Ct³), the
+//!   class NO assembly of revolves reaches — its torsion is nowhere zero (τ = 12ABC/|r′×r″|²,
 //!   constant numerator), while a revolve's spine is a planar
 //!   circular arc and gluing revolves only concatenates planar arcs.
 //!   Two shadow-proof standalone renders ride beside it
@@ -197,9 +192,10 @@ pub fn narration(tol: Tol) {
     // ---- The sweep: the same profile carried along an arc path. ----
     // The path is the arc from (0, 0) to (3, 3) with bulge 0.4.
     // GAP (work/pydoor/a-sweep-path-is-borrowed-from-a-closed-loop.md):
-    // the chain is an `OpenPath`, but `sweep_geometry` takes a curve and
-    // no public door makes one of a chain, so the caller takes its one
-    // leg out and converts that (`segment_curve`).
+    // `sweep_geometry` takes a curve, and no public door makes one of an
+    // `OpenPath`. `geom::compose_chain` joins curves, so each leg has to be
+    // one first: the caller takes the leg out and converts it
+    // (`segment_curve`).
     let arc_path = Open
         .at(Point2::new(0.0, 0.0))
         .arc_to(
@@ -607,9 +603,9 @@ pub fn s_duct_gallery_document(tol: Tol) -> ProfileDoc {
     crate::world::set_product(&placed.doc, &[Operand::Node(placed.placement)], tol)
 }
 
-/// **The S-duct's stop, held to Pappus.** The path lies in a plane and
-/// carries the section's centre, so a leg sweeps the section's area, and
-/// its outline, through the leg's own length: `V = (2h)²·L` and
+/// **The S-duct's stop, held to Pappus.** The path is planar and carries
+/// the section's centre, so each leg sweeps the section's area and its
+/// outline through the leg's length: `V = (2h)²·L` and
 /// `A = 8h·L + 2·(2h)²`, with `L = πR` for two quarter turns.
 fn s_duct_stop(tol: Tol) -> TourStop {
     let (doc, duct) = s_duct_document(tol);
@@ -627,8 +623,8 @@ fn s_duct_stop(tol: Tol) -> TourStop {
             .expect("the S-duct has a volume")
             .enclosure;
     assert!(
-        (got.volume - volume).abs() <= got.volume_pad + 1e-12 * volume
-            && (got.surface_area - area).abs() <= got.area_pad + 1e-12 * area,
+        (got.volume - volume).abs() + got.volume_pad <= 1e-12 * volume
+            && (got.surface_area - area).abs() + got.area_pad <= 1e-12 * area,
         "the S-duct's V = {} ± {} and A = {} ± {} against Pappus's {volume} and {area}",
         got.volume,
         got.volume_pad,
@@ -644,17 +640,15 @@ fn s_duct_stop(tol: Tol) -> TourStop {
         // the twisted cubic's.
         montage: false,
         story: "a 0.5 m square swept through an S: two OPPOSED quarter arcs of radius 2, \
-                drawn as a path of two arc legs. A leg is the section turned about the \
-                arc's own axis, so nothing is sampled and nothing is fitted: the outer \
-                and inner walls are cylinders, and each side wall is one plane, running \
-                on across the joint where the bend changes hands. On a planar path the \
-                section turns only about the plane's normal, so the square never rolls",
+                drawn as a path of two arc legs. Each leg turns the section about the arc's \
+                own axis, so nothing is sampled or fitted: the outer and inner walls are \
+                cylinders, and each side wall is one plane that runs on across the joint",
         ops: "a document: Node::Profile (the square) + Node::Path (arc_to(End), tangent, \
               arc_to(End)) -> Node::Sweep (heading a quarter turn)",
         delta: 5e-3,
         note: Some(format!(
             "V = (2h)^2 * pi*R = {volume:.9} m^3 and A = 8h * pi*R + 2(2h)^2 = {area:.9} m^2 \
-             by Pappus, exactly: the path is planar and carries the section's centre"
+             by Pappus"
         )),
         // The S lives in the world x = 0 plane, so the camera sits
         // near the +x axis: the double bend is the OUTLINE, not a

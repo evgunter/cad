@@ -18,8 +18,8 @@ A square-to-round transition is a stop of its own, or a body of `lofts`.
 ## Closed
 
 2026-12-26. `duct_adapter` (`demos/tour/src/adapter.rs`) is a stop of its
-own: a 100 mm square duct joined to an 80 mm round pipe, 3 mm thick and open
-at both ends, one `Node::Loft` through four holed sections by
+own: a 100 mm square duct joined to an 80 mm round pipe, its bore 3 mm in and
+open at both ends, one `Node::Loft` through four holed sections by
 `LoftMatch::Wrap`, held to the volume of the hulls and prisms that it is.
 Not a body of `lofts`, which is one section stack three ways, at one camera
 and one scale.

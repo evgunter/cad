@@ -81,7 +81,7 @@ says how it is built and what its numbers are held to.
 | `impeller6/8/12` | one document whose blade count sets both the number of copies and the angle between them |
 | `clevis` | half a part, mirrored and joined to itself |
 | `bench` / `bench60` / `bench90` | an assembly placed by mates, turned by one parameter |
-| `duct_adapter` | a square duct joined to a round pipe, hollow, in one loft between unlike sections |
+| `duct_adapter` | a square duct joined to a round pipe, in one loft between unlike sections, each with its bore as a hole, so the wall's thickness is set in the section's plane |
 
 Five more stops draw `silhouette3` and `twisted_duct` along one axis, to
 show a shadow.

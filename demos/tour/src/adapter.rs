@@ -14,6 +14,10 @@
 //! between unlike sections, `LoftMatch::Struts`, has the author list
 //! every seam, and is for a part whose seams have to be somewhere else.
 //!
+//! **The v-degree is 1**: each slab is ruled straight between its two
+//! sections, which keeps the collars prisms, and a wall that comes to a
+//! corner builds at no other degree.
+//!
 //! **Oracle** ([`transition`]): nothing of the loft's is read. Between
 //! two convex sections in parallel planes `wrap` gives their convex hull,
 //! whose slice at a fraction `t` of the height is the square shrunk by
@@ -21,8 +25,15 @@
 //!
 //! **What the scene could not say**: the wall as `Node::Shell` of the
 //! solid loft, which is what a person tries first ([`wall_probe`]). The
-//! holes give the same open part, but [`WALL`] is then measured in each
-//! section's plane and not square to the sloping walls.
+//! holes give the same open part with another wall. A bore 3 mm in from
+//! the outline is 3 mm of wall in a section's plane. Square to the
+//! surface it is 2.96 mm on the flat triangles, for their slope, and
+//! 3.78 mm at the square end of the corner cones: there the bore's corner
+//! is a mitre, which stands `√2` times 3 mm in along the diagonal.
+//!
+//! **The size** is a small port's, and partly for speed: the larger the
+//! wrap, the slower it builds at the least ε
+//! (`work/loftmatch/random-loft-row-runs-for-minutes-at-the-least-eps-in-one-foot-search.md`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -143,8 +154,7 @@ fn filled(a: f64, r: f64) -> f64 {
 
 /// **Wall 1**: the solid adapter hollowed by `Node::Shell`, open at both
 /// ends, attempted and pinned by its refusal. The tour's suite runs it
-/// (`tests/adapter.rs`) and not the walk, whose least-ε run it would
-/// lengthen by most of a minute
+/// (`tests/adapter.rs`) and not the walk: at the least ε it takes 15 s
 /// (`work/loftmatch/random-loft-row-runs-for-minutes-at-the-least-eps-in-one-foot-search.md`).
 // GAP (work/shell/offset-derive-meets-an-undefined-normal-at-a-collapsed-side.md):
 // the shell moves a wall along its normal, and a wall that runs to a
@@ -219,11 +229,12 @@ pub fn stop(tol: Tol) -> TourStop {
         caption: "duct_adapter (square to round, one loft)".to_string(),
         montage: true,
         story: "a 100 mm square duct joined to an 80 mm round pipe: a square collar, a transition \
-                and a round collar, 3 mm thick and open at both ends, all ONE loft through four \
-                sections. Each section carries the bore as its hole. A square and a circle have \
-                no vertices to pair, so the loft WRAPS them: points join where the outlines face \
-                the same way, which makes each side of the square a flat triangle and each \
-                corner a piece of a cone, as such a part is folded from sheet",
+                and a round collar, open at both ends, all ONE loft through four sections. Each \
+                section carries the bore as its hole, 3 mm in from the outline, so the wall is \
+                3 mm in a section's plane and not quite that square to a sloping surface. A square \
+                and a circle have no vertices to pair, so the loft WRAPS them: points join where \
+                the outlines face the same way, which makes each side of the square a flat \
+                triangle and each corner a piece of a cone, as such a part is folded from sheet",
         ops: "a document: two Node::Profile (square + square hole, circle + circle hole) -> \
               Node::Loft(square, square, circle, circle; LoftMatch::Wrap, v_degree 1)",
         // GAP (work/tesslane/a-wall-ruled-to-one-point-meshes-far-finer-than-its-certificate-needs.md,
@@ -234,7 +245,9 @@ pub fn stop(tol: Tol) -> TourStop {
         note: Some(format!(
             "V = {want:.6e} m^3, derived with nothing of the loft's: a square of side a wrapped \
              to a circle of radius r over a height h is h(a^2 + 2ar + pi r^2)/3, the two collars \
-             are prisms, and the bore is the same part 3 mm in"
+             are prisms, and the bore is the same part 3 mm in. Square to the surface the wall is \
+             2.96 mm on the flat triangles and 3.78 mm at the square end of the corner cones, \
+             where the bore's corner is a mitre"
         )),
         view: View {
             elev: 28.0,

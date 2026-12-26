@@ -25,4 +25,4 @@ points. `twisted_duct` holds what was said of the fitted sweep.
 The narration above the scenes no longer borrows its arc from a closed loop
 either: `Open … .end(tol)` authors the open chain.
 
-What is left is `demos/tour/src/lily.rs`: `leaf`, and its gap comment.
+What is left is `leaf` in `demos/tour/src/lily.rs`.

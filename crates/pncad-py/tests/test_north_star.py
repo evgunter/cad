@@ -2281,9 +2281,7 @@ class TestSDuct(unittest.TestCase):
     def test_the_s_meets_the_scenes_a_times_l(self):
         h, r = self.H, self.R
         doc = Doc()
-        square = doc.insert(
-            Node.polygon([(x * m, y * m) for x, y in ((-h, -h), (h, -h), (h, h), (-h, h))])
-        )
+        square = doc.insert(Node.profile(rectangle((0 * m, 0 * m), 2 * h * m, 2 * h * m)))
         s = (
             Open.at((0 * m, 0 * m))
             .angle(0 * deg)
@@ -2292,7 +2290,7 @@ class TestSDuct(unittest.TestCase):
             .arc_to(End((2 * r * m, 2 * r * m)))
             .end()
         )
-        duct = doc.insert(Node.sweep(square, doc.insert(Node.path(s)), 0 * deg))
+        duct = doc.insert(Node.sweep(square, doc.insert(Node.path(s)), Formula.turn_over(4)))
         ev = evaluate(doc)
         body = ev.value(duct).body()
         body.validate()
@@ -2300,19 +2298,19 @@ class TestSDuct(unittest.TestCase):
         a_times_l = (2 * h) ** 2 * 2 * r * math.pi / 2
         self.assertLessEqual(abs(props.volume - a_times_l), props.volume_pad + 1e-9)
         # The far cap stands where the S ends: 2R along the start
-        # tangent (+z) and 2R toward the path's left (+x, heading 0).
+        # tangent (+z) and 2R toward the path's left (+y, a quarter turn).
         at = [tuple(c.meters for c in ev.vertex_position(duct, v)) for v in ev.all_vertices(duct)]
         far = [p for p in at if abs(p[2] - 2 * r) < 1e-9]
         self.assertEqual(len(far), 4, at)
         for p in far:
-            self.assertAlmostEqual(abs(p[0] - 2 * r), h, delta=1e-9)
-            self.assertAlmostEqual(abs(p[1]), h, delta=1e-9)
+            self.assertAlmostEqual(abs(p[0]), h, delta=1e-9)
+            self.assertAlmostEqual(abs(p[1] - 2 * r), h, delta=1e-9)
 
 
 class TestDuctAdapter(unittest.TestCase):
     """Tour scene `duct_adapter` (demos/tour/src/adapter.rs, row 55): a
-    100 mm square duct joined to an 80 mm round pipe, 3 mm thick and open
-    at both ends: one loft through four sections, each with its bore as a
+    100 mm square duct joined to an 80 mm round pipe, its bore 3 mm in and
+    open at both ends: one loft through four sections, each with its bore as a
     hole, joined by `LoftMatch.wrap`.
 
     The scene's closed form: a square of side a wrapped to a circle of
