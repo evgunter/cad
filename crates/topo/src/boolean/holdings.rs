@@ -12,9 +12,8 @@
 //!
 //! **The pair door** reads them from its records once its naming is
 //! final ([`Holdings::of_records`]), at the one place a boolean result
-//! leaves the door: a fragment holds the operand face it is a fragment
-//! of; a merged face holds what each face it absorbed holds; and a kept
-//! face holds the face of each dropped fragment a
+//! leaves the door: a face holds the operand faces that it is made of and
+//! meets in area ([`FaceDescent::held`]); and a kept face holds the face of each dropped fragment a
 //! [`SubstitutedFace`](super::SubstitutedFace) row, or the dropped face
 //! an [`UncutFace`](super::UncutFace) row, says it holds. That last read
 //! is checked against the geometry: the dropped face must lie on the
@@ -25,9 +24,7 @@
 //! ([`HeldRefusal::NotUnder`]) rather than name a face lying elsewhere;
 //! where the result holds that operand face as several faces (cut
 //! before the substitution, or parted along a line after it), each of
-//! them holds the dropped face where its region meets it. A fragment's
-//! and a merge's holdings are not read: a fragment lies inside its
-//! operand face, and a merge glues faces of one carrier.
+//! them holds the dropped face where its region meets it.
 //!
 //! **The n-ary door** reads them per fold step (`nary`'s `lift`): a
 //! fragment of the joining member's face holds that face; a fragment of
@@ -44,7 +41,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use geom_core::Band;
 
-use super::nary::{FaceDescent, MemberFace};
+use super::descent::{FaceDescent, FaceSource};
+use super::nary::MemberFace;
 use super::overlap::{CarrierRegion, OverlapRefusal, RegionCell, RegionMeets, region_meeting};
 use super::{BooleanNaming, BooleanOp, Operand};
 use crate::body::Body;
@@ -164,6 +162,24 @@ fn on_carrier<T: geom_brep::ScalarLanes>(
         Ok(Ok(PairVerdict::NetsUndecided(_)) | Err(_)) | Err(_) => {
             Err(HeldRefusal::CarrierUnread { member_face: m })
         }
+    }
+}
+
+fn member_faces(held: BTreeSet<FaceSource>) -> BTreeSet<MemberFace> {
+    held.into_iter().map(FaceSource::member_face).collect()
+}
+
+impl HeldRefusal {
+    /// It with the member face it names, if any, read by `read`.
+    pub(super) fn with_member_face(&self, read: impl FnOnce(MemberFace) -> MemberFace) -> Self {
+        let mut out = self.clone();
+        match &mut out {
+            Self::Overlap { member_face, .. }
+            | Self::NotUnder { member_face }
+            | Self::CarrierUnread { member_face } => *member_face = read(*member_face),
+            Self::Accumulation { .. } | Self::UncutRemainder { .. } => {}
+        }
+        out
     }
 }
 
@@ -308,20 +324,17 @@ impl Holdings {
         let descent = FaceDescent::of(naming);
         let root =
             |operand: Operand, f: FaceKey| (operand.index(), descent.clone_source(operand, f).root);
-        let merged = descent.merged();
-        // Every face of the result before the merge, with the operand face
-        // it is a piece of.
-        let constituents =
-            |f: FaceKey| -> Vec<FaceKey> { merged.get(&f).cloned().unwrap_or_else(|| vec![f]) };
+        // The operand faces each finished face is made of, by area.
+        let made_of: BTreeMap<FaceKey, Result<BTreeSet<MemberFace>, HeldRefusal>> = body
+            .faces()
+            .map(|(f, _)| (f, descent.held(f).map(member_faces)))
+            .collect();
         let mut pieces: BTreeMap<MemberFace, usize> = BTreeMap::new();
-        for (f, _) in body.faces() {
-            for g in constituents(f) {
-                let source = descent.source(g);
-                *pieces
-                    .entry((source.operand.index(), source.root))
-                    .or_default() += 1;
-            }
+        for &m in made_of.values().flatten().flatten() {
+            *pieces.entry(m).or_default() += 1;
         }
+        // A face whose own reading refused may be another piece of any.
+        let all_read = made_of.values().all(Result::is_ok);
         // Kept operand face → the dropped operand faces some piece of it
         // holds.
         let mut held_through: BTreeMap<MemberFace, BTreeSet<MemberFace>> = BTreeMap::new();
@@ -332,7 +345,7 @@ impl Holdings {
             .chain(naming.uncut.iter().map(|u| (u.operand, u.face, u.by)));
         for (dropped, face, by) in rows {
             let kept = root(dropped.other(), by);
-            if !pieces.contains_key(&kept) {
+            if all_read && !pieces.contains_key(&kept) {
                 unreachable!(
                     "a dropped {dropped:?} face {face:?} is held by kept face {by:?}, whose \
                      operand face {kept:?} the result holds no piece of, though the boolean \
@@ -344,20 +357,20 @@ impl Holdings {
                 .or_default()
                 .insert(root(dropped, face));
         }
-        let faces = body
-            .faces()
-            .map(|(f, _)| {
-                let mut set = BTreeSet::new();
+        let faces = made_of
+            .into_iter()
+            .map(|(f, made_of)| {
+                let mut set = match made_of {
+                    Ok(set) => set,
+                    Err(refusal) => return (f, Held::Refused(refusal)),
+                };
                 // The member faces a substitution or uncut row says `f`
                 // holds: `true` where the row is the whole reading, so
                 // the face must meet `f`'s region.
                 let mut through: BTreeMap<MemberFace, bool> = BTreeMap::new();
-                for g in constituents(f) {
-                    let source = descent.source(g);
-                    let kept = (source.operand.index(), source.root);
-                    set.insert(kept);
-                    for &m in held_through.get(&kept).into_iter().flatten() {
-                        *through.entry(m).or_default() |= pieces[&kept] == 1;
+                for kept in &set {
+                    for &m in held_through.get(kept).into_iter().flatten() {
+                        *through.entry(m).or_default() |= all_read && pieces[kept] == 1;
                     }
                 }
                 let mut held = Held::Faces(BTreeSet::new());
@@ -401,10 +414,11 @@ impl Holdings {
         // operand face.
         let lost_region =
             |operand: Operand, face: FaceKey| Held::Faces(BTreeSet::from([root(operand, face)]));
-        let lost = naming
-            .discards
-            .iter()
-            .map(|d| lost_region(d.operand, d.face))
+        let lost = (0..naming.discards.len())
+            .map(|row| match descent.lost(row) {
+                Ok(held) => Held::Faces(member_faces(held)),
+                Err(refusal) => Held::Refused(refusal),
+            })
             .collect();
         let uncut = naming
             .uncut

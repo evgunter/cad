@@ -1860,26 +1860,11 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
         ent(0, EntityKey::Body),
     )?;
 
-    let inv_faces: BTreeMap<FaceKey, FaceKey> =
-        naming.graft_faces.iter().map(|&(s, d)| (d, s)).collect();
     let inv = GraftInverse::of(naming);
     let inv_vertices = &inv.vertices;
-    let (a_rows, b_rows) = (&naming.face_fragments_a, &naming.face_fragments_b);
     let seam_set: BTreeSet<EdgeKey> = naming.seam_edges.iter().copied().collect();
     let inc = Incidence::of(body);
 
-    // Result face → operand-space root (fragment rows chased in the
-    // right key space). The key the B arm chases — and therefore the
-    // key a refusal here renders — is a B-CLONE key, not a key of the
-    // result arena: the rows are `face_fragments_b`, minted before the
-    // clone was grafted. A reader comparing the rendered key against
-    // the result body will not find it.
-    let descend_face = |f: FaceKey| -> Result<OpSide<FaceKey>, NamingError> {
-        Ok(match operand_key(naming, &inv_faces, f).0 {
-            OpSide::A(fa) => OpSide::A(a_rows.root(fa)),
-            OpSide::B(fb) => OpSide::B(b_rows.root(fb)),
-        })
-    };
     let operand_face_name = |d: OpSide<FaceKey>| -> Result<Upstream, NamingError> {
         let (op, f) = d.of(a, b);
         upstream_name(op.table, op.node, ent(0, EntityKey::Face(f)))
@@ -1918,6 +1903,17 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
         }
         held_faces.insert(f, HeldFace::of(node, cited, holds));
     }
+    // The operand face of a finished face that holds one.
+    let descend_face = |f: FaceKey| -> Result<OpSide<FaceKey>, NamingError> {
+        let holds = held_faces.get(&f).map(|h| &h.holds);
+        match holds.and_then(|h| h.first()) {
+            Some(&one) if holds.is_some_and(|h| h.len() == 1) => Ok(one),
+            _ => unreachable!(
+                "face {f:?} is read for its one operand face, and holds {holds:?}: a face that \
+                 holds several is read as merged"
+            ),
+        }
+    };
     let mut obstacles = Obstacles::new();
     obstacles.record(naming, lost, body, |row| {
         let Some(fs) = read_held(holdings.lost(row), None)? else {
@@ -1926,8 +1922,11 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
                  naming's discards (`topo::Holdings::of_records`)"
             )
         };
-        // Each lost face is of one operand, whose face holds it whole.
-        Ok((fs.iter().map(|&m| side(m)).collect(), BTreeMap::new()))
+        let parts = lost.parts(row).into_iter();
+        Ok((
+            fs.iter().map(|&m| side(m)).collect(),
+            parts.map(|(m, part)| (side(m), part)).collect(),
+        ))
     })?;
     // A wall is cited by the base name of the face across it, as a seam
     // side is (N3).

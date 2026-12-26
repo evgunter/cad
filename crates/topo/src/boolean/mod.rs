@@ -210,6 +210,7 @@ fn pierces_refused(
 #[cfg(test)]
 mod cone_fuzz;
 pub mod contact_verify;
+mod descent;
 #[cfg(test)]
 mod describing_rows;
 mod discard;
@@ -254,6 +255,8 @@ pub(crate) use ops::{
 mod material;
 #[cfg(test)]
 mod node_probe_rows;
+#[cfg(test)]
+mod parted_merge_rows;
 #[cfg(test)]
 mod plane_cone_carried_rows;
 #[cfg(test)]
@@ -325,6 +328,7 @@ pub use discard::{DiscardRow, LostRegion, LostRegions, LostStretch};
 pub use fate::{SubstitutedFace, UncutFace};
 // Crate-internal: tier 3's check 11 reads every vertex through the
 // join's own predicate.
+pub use descent::{FaceDescent, FaceSource, PartedRegions};
 pub(crate) use edge_join::joinable_at_rest;
 pub use edge_join::{
     EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, SplineFaceUnread,
@@ -333,9 +337,9 @@ pub use edge_join::{
 pub use holdings::{Held, HeldRefusal, Holdings};
 pub use join::CompletedPolygonPair;
 pub use nary::{
-    Apart, FaceDescent, FaceSource, JudgedRow, LostParts, MemberFace, NaryEnd, NaryJudgement,
-    NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NaryStep, NaryTaken,
-    nary_boolean, nary_boolean_apart, nary_placed,
+    Apart, JudgedRow, LostParts, MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp,
+    NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NaryStep, NaryTaken, nary_boolean,
+    nary_boolean_apart, nary_placed,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use ops::refused_face_kind;

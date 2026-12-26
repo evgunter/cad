@@ -25,14 +25,18 @@
 //! face borders no kept face of its own operand, so its stretches are
 //! read through substituted fragments alone.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
+
+use geom_core::Band;
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::live::FaceView;
 
-use super::overlap::{CarrierRegion, RegionCell};
-use super::{BooleanError, BooleanOp, Operand};
+use super::holdings::{Held, Holdings};
+use super::overlap::{CarrierRegion, HeldPart, RegionCell};
+use super::{BooleanError, BooleanOp, LostParts, MemberFace, Operand};
 
 /// **A region a boolean lost**, a discard row's ([`LostRegions::of`]): the discarded face in its operand's clone as the
 /// cuts left it, before any discard, zip, merge or join; or, where the
@@ -73,6 +77,9 @@ pub struct LostRegions<T: geom_core::Real> {
     operands: [Option<(Arc<Body<T>>, bool)>; 2],
     /// The result as the parting left it, where a row lost a line of it.
     parted: Option<Arc<Body<T>>>,
+    /// Per discard row that several operand faces hold between them, the
+    /// part each holds.
+    parts: BTreeMap<usize, LostParts<T>>,
 }
 
 impl<T: geom_core::Real> LostRegions<T> {
@@ -83,6 +90,7 @@ impl<T: geom_core::Real> LostRegions<T> {
         Self {
             operands: [None, None],
             parted: None,
+            parts: BTreeMap::new(),
         }
     }
 
@@ -101,7 +109,49 @@ impl<T: geom_core::Real> LostRegions<T> {
                 .any(|d| d.operand == operand && matches!(d.region, RegionCell::Face(_)))
                 .then(|| (Arc::new(clone_of(operand)), op.holds_turned(operand)))
         });
-        Self { operands, parted }
+        Self {
+            operands,
+            parted,
+            parts: BTreeMap::new(),
+        }
+    }
+
+    /// Reads the parts of each region that several operand faces hold, as
+    /// `holdings` gives them ([`Self::parts`]).
+    pub(super) fn read_parts(
+        &mut self,
+        op: BooleanOp,
+        discards: &[DiscardRow],
+        holdings: &Holdings,
+        operands: [&Body<T>; 2],
+        band: Band,
+    ) where
+        T: geom_brep::ScalarLanes,
+    {
+        let member = |(place, f): MemberFace| {
+            let turned = op.holds_turned(Operand::BOTH[place]);
+            CarrierRegion::new(operands[place], RegionCell::Face(f), turned)
+        };
+        let parts = lost_parts(self, discards, holdings, member, band);
+        self.parts = (0..).zip(parts).filter(|(_, p)| !p.is_empty()).collect();
+    }
+
+    /// The faces that the parts name, each as those `read` gives.
+    pub(super) fn rekey_parts(&mut self, read: impl Fn(MemberFace) -> Vec<MemberFace>) {
+        for parts in self.parts.values_mut() {
+            *parts = core::mem::take(parts)
+                .into_iter()
+                .flat_map(|(m, part)| read(m).into_iter().map(move |t| (t, part.clone())))
+                .collect();
+        }
+    }
+
+    /// **The part of the region of discard row `row` that each operand face
+    /// holds**, where several hold it between them; empty where one holds it
+    /// whole.
+    #[must_use]
+    pub fn parts(&self, row: usize) -> LostParts<T> {
+        self.parts.get(&row).cloned().unwrap_or_default()
     }
 
     /// The region that `row`, a discard row of the same boolean, lost.
@@ -125,6 +175,32 @@ impl<T: geom_core::Real> LostRegions<T> {
             turned,
         }
     }
+}
+
+/// The parts of each region of `lost`, in the order of its rows `discards`,
+/// that several of the faces `holdings` gives hold between them; `member` is
+/// such a face as the result holds it.
+pub(super) fn lost_parts<'a, T: geom_brep::ScalarLanes>(
+    lost: &LostRegions<T>,
+    discards: &[DiscardRow],
+    holdings: &Holdings,
+    member: impl Fn(MemberFace) -> CarrierRegion<'a, T>,
+    band: Band,
+) -> Vec<LostParts<T>> {
+    let parts = |(row, held): (&DiscardRow, &Held)| {
+        let several = held.faces().filter(|faces| faces.len() > 1);
+        let Some(faces) = several else {
+            return BTreeMap::new();
+        };
+        let region = lost.of(row);
+        let part = |&m: &MemberFace| (m, HeldPart::of(region.region(), member(m), band));
+        faces.iter().map(part).collect()
+    };
+    discards
+        .iter()
+        .zip(holdings.lost_rows())
+        .map(parts)
+        .collect()
 }
 
 /// One stretch of a lost region's boundary along which it bordered a face

@@ -889,6 +889,7 @@ impl Through {
             seam_edges: _,
             vertex_merges: _,
             merge_groups: _,
+            parted: _,
             substitutions: _,
             merge_skipped: _,
             face_fragments_a: _,
@@ -928,6 +929,7 @@ impl Through {
                     .map(|&(new, from)| (new, self.face(from))),
             ),
         )?;
+        n.parted.rekey_b(|f| self.face(f));
         for row in &mut n.discards {
             if row.operand == b {
                 // The row's region, and its stretches' own edges, are cells
@@ -1008,6 +1010,7 @@ impl Through {
             self.respell(row, tool)?;
         }
         out.holdings = self.holdings(&out.holdings);
+        out.lost.rekey_parts(|m| self.tool_faces(m));
         if out
             .holdings
             .named()
@@ -1109,19 +1112,22 @@ impl Through {
         Ok(())
     }
 
+    /// The tool's faces that the material's face holds, for a face of
+    /// operand B; any other is itself.
+    fn tool_faces(&self, (place, f): super::MemberFace) -> Vec<super::MemberFace> {
+        match (place, self.held.get(&f)) {
+            (1, Some(tool)) => tool.iter().map(|&t| (1, t)).collect(),
+            _ => vec![(place, f)],
+        }
+    }
+
     /// `held`, each operand-B face the tool's faces the material's face
     /// holds.
     fn holdings(&self, held: &Holdings) -> Holdings {
         let one = |h: &Held| match h {
-            Held::Faces(faces) => Held::Faces(
-                faces
-                    .iter()
-                    .flat_map(|&(place, f)| match (place, self.held.get(&f)) {
-                        (1, Some(tool)) => tool.iter().map(|&t| (1, t)).collect::<Vec<_>>(),
-                        _ => vec![(place, f)],
-                    })
-                    .collect(),
-            ),
+            Held::Faces(faces) => {
+                Held::Faces(faces.iter().flat_map(|&m| self.tool_faces(m)).collect())
+            }
             refused @ Held::Refused(_) => refused.clone(),
         };
         Holdings::from_parts(

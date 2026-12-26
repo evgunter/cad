@@ -2441,7 +2441,6 @@ fn components<T: topo::AtRestPolicy + Decide>(
     result: &topo::BooleanBody<T>,
 ) -> Option<Vec<Component>> {
     let descent = topo::FaceDescent::of(&result.naming);
-    let merged = descent.merged();
     let mut out = Vec::new();
     for (solid, _) in result.body.solids() {
         let faces = result.body.faces_of_solid(solid)?;
@@ -2449,10 +2448,7 @@ fn components<T: topo::AtRestPolicy + Decide>(
         let mut faces_of = BTreeMap::new();
         for &face in &faces {
             let mut from = Vec::new();
-            let alone = [face];
-            let held = merged.get(&face).map_or(&alone[..], Vec::as_slice);
-            for &piece in held {
-                let source = descent.source(piece);
+            for source in descent.held(face).ok()? {
                 let copy = match source.operand {
                     topo::Operand::A => a,
                     topo::Operand::B => b,
@@ -2576,15 +2572,18 @@ fn crossing(
     for (solid, _) in kept.body.solids() {
         let mut named = false;
         for f in kept.body.faces_of_solid(solid).unwrap_or_default() {
-            let source = descent.source(f);
-            if source.operand == topo::Operand::A
-                && let Some(&i) = result
+            let held = descent.held(f).map_err(|_| {
+                "which faces a piece of the overlap holds could not be read".to_owned()
+            })?;
+            for source in held.iter().filter(|s| s.operand == topo::Operand::A) {
+                if let Some(&i) = result
                     .body
                     .solid_of_face(source.root)
                     .and_then(|s| of_solid.get(&s))
-            {
-                out.insert(i);
-                named = true;
+                {
+                    out.insert(i);
+                    named = true;
+                }
             }
         }
         // A kept piece bounded by the beyond solid's faces alone lies

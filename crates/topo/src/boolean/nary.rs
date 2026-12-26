@@ -41,6 +41,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, try_candidate};
 use geom_core::{Band, Bounds, Decide, Real, Tol};
 
+use super::descent::FaceDescent;
+use super::discard::lost_parts;
 use super::holdings::{Held, HeldRefusal, Holdings};
 use super::ops::boolean_op_given;
 use super::overlap::{CarrierRegion, RegionCell, RegionMeets, region_meeting};
@@ -179,7 +181,9 @@ pub type MemberFace = (usize, FaceKey);
 /// a verdict decides a carrier pair, so handing it to a face that wears
 /// the carrier of a member face it lists but holds no area of decides
 /// the same pair. It grows along the fold. What a face holds
-/// is its [`Holdings`].
+/// is its [`Holdings`]. A piece of a merged face that was parted lists the
+/// whole group, held or not: a list that missed one that it holds would
+/// keep that member's verdict from the step.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct MemberLineage {
     faces: BTreeMap<FaceKey, BTreeSet<MemberFace>>,
@@ -233,88 +237,18 @@ impl MemberLineage {
     /// this accumulation with the naming `naming`.
     fn step<T: Real>(&self, member: usize, naming: &BooleanNaming, result: &Body<T>) -> Self {
         let descent = FaceDescent::of(naming);
-        let merged = descent.merged();
         let faces = result
             .faces()
             .map(|(f, _)| {
-                let mut set = BTreeSet::new();
-                for &g in merged.get(&f).map_or(&[f][..], Vec::as_slice) {
-                    let source = descent.source(g);
-                    set.extend(self.operand_faces(member, source.operand, source.root));
-                }
+                let set = descent
+                    .among(f)
+                    .into_iter()
+                    .flat_map(|s| self.operand_faces(member, s.operand, s.root))
+                    .collect();
                 (f, set)
             })
             .collect();
         Self { faces }
-    }
-}
-
-/// **Where a face of a boolean result comes from**: its operand and the
-/// operand face it is a piece of.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FaceSource {
-    /// The operand.
-    pub operand: Operand,
-    /// The operand face the result face is a piece of, in the op's
-    /// input keys.
-    pub root: FaceKey,
-}
-
-/// **Which operand face each face of a boolean result descends from**,
-/// by entity: the operand and the root face in that operand's space,
-/// read through the graft rows and the fragment rows.
-pub struct FaceDescent<'n> {
-    naming: &'n BooleanNaming,
-    inv_faces: BTreeMap<FaceKey, FaceKey>,
-}
-
-impl<'n> FaceDescent<'n> {
-    /// The descent `naming` records.
-    pub fn of(naming: &'n BooleanNaming) -> Self {
-        Self {
-            naming,
-            inv_faces: naming.graft_faces.iter().map(|&(s, d)| (d, s)).collect(),
-        }
-    }
-
-    /// **Where result face `f` comes from** ([`FaceSource`]). A merged
-    /// face descends from each face it absorbed as well: see
-    /// [`FaceDescent::merged`].
-    ///
-    /// # Panics
-    ///
-    /// As [`BooleanNaming::operand_of`].
-    #[track_caller]
-    pub fn source(&self, f: FaceKey) -> FaceSource {
-        let (operand, k, _) = self.naming.operand_of(&self.inv_faces, f);
-        self.clone_source(operand, k)
-    }
-
-    /// Where a face in `operand`'s CLONE keys comes from (a discarded
-    /// face's key is one). A source's own `root` reads back to itself.
-    pub(crate) fn clone_source(&self, operand: Operand, f: FaceKey) -> FaceSource {
-        let root = match operand {
-            Operand::A => self.naming.face_fragments_a.root(f),
-            Operand::B => self.naming.face_fragments_b.root(f),
-        };
-        FaceSource { operand, root }
-    }
-
-    /// Merged result face → every face it holds, itself first, in
-    /// result keys before the merge.
-    pub fn merged(&self) -> BTreeMap<FaceKey, Vec<FaceKey>> {
-        self.naming
-            .merge_groups
-            .iter()
-            .map(|(kept, absorbed)| {
-                (
-                    *kept,
-                    core::iter::once(*kept)
-                        .chain(absorbed.iter().copied())
-                        .collect(),
-                )
-            })
-            .collect()
     }
 }
 
@@ -917,7 +851,11 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
             )
         });
         holdings = lift(op, &holdings, member, &body, members, band);
-        let parts = lost_parts(op, &body, &holdings, members, band);
+        let as_held = |(m, f): MemberFace| {
+            CarrierRegion::new(members[m].body, RegionCell::Face(f), op.holds_turned(m))
+        };
+        let rows = &body.naming.discards;
+        let parts = lost_parts(&body.lost, rows, &holdings, as_held, band);
         steps.push(NaryStep {
             member,
             body,
@@ -1279,32 +1217,6 @@ fn lift<T: Decide + crate::AtRestPolicy>(
         })
         .collect();
     Holdings::from_parts(faces, lost, uncut)
-}
-
-/// The parts of each region that `step` lost, in the order of its discard rows
-/// ([`NaryStep::parts`]), whose member faces `holdings` gives.
-fn lost_parts<T: Decide + crate::AtRestPolicy>(
-    op: NaryOp,
-    step: &BooleanBody<T>,
-    holdings: &Holdings,
-    members: &[NaryMember<'_, T>],
-    band: Band,
-) -> Vec<LostParts<T>> {
-    let parts = |(row, held): (&super::DiscardRow, &Held)| {
-        let several = held.faces().filter(|faces| faces.len() > 1);
-        let Some(faces) = several else {
-            return BTreeMap::new();
-        };
-        let region = step.lost.of(row);
-        let part = |&m: &MemberFace| {
-            let cell = RegionCell::Face(m.1);
-            let face = CarrierRegion::new(members[m.0].body, cell, op.holds_turned(m.0));
-            (m, super::HeldPart::of(region.region(), face, band))
-        };
-        faces.iter().map(part).collect()
-    };
-    let rows = step.naming.discards.iter();
-    rows.zip(holdings.lost_rows()).map(parts).collect()
 }
 
 /// [`judged_pairs`]' search.
