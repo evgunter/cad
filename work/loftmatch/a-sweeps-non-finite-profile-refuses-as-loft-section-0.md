@@ -46,12 +46,9 @@ unless named:
 
 - `LoftError::SectionNotFinite { section: 0 }` (`fn build`, :834;
   text :596): the case above.
-- `LoftError::PlacementNotFinite { section }` (`fn build`, :831; text
-  :601): "section {i}'s placement is not finite … give the placement
-  finite values". The carry refuses a non-finite station first
-  (`SkinError::StationNotFinite`, `PathCarry::place`), so this is
-  reached only by a station that passes `SketchPlane::from_frame` and
-  fails `build`'s `is_bounded` test; not verified either way.
+- A placement that is not finite: **gone** (2026-12-26). The start plane
+  refuses as the profile's own (`SkinError::Profile`), and a station that
+  overflows as `SkinError::StationNotFinite`, both in `PathCarry::place`.
 - The stacking door's texts (:606–:749): `ReversedStacking`,
   `DegenerateStacking`, `PinnedCorner`, `CornerEscalated`,
   `JointEscalated`, `SectionsTouch`, `ClearanceUndecided`,
