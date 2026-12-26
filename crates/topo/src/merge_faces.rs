@@ -81,8 +81,8 @@ macro_rules! extent_unread {
 }
 pub(crate) use extent_unread;
 
-/// **Whether no closed curve on `surface`'s sheet winds**: a sphere or a
-/// spindle sheet by its kind, and a spline chart where its net is decided
+/// **Whether no closed curve on `surface`'s sheet winds**: a sphere, a
+/// spheroid or a spindle sheet by its kind, and a spline chart where its net is decided
 /// open in both channels ([`geom_brep::spline_net_opens`]), its sheet then
 /// the image of a rectangle none of whose sides is another. A net whose
 /// sides stand in the band of each other is not decided open, and answers
@@ -90,12 +90,14 @@ pub(crate) use extent_unread;
 /// (`work/lathe`'s row on a wall whose carrier is not simply connected
 /// keeps them on the period skip).
 fn simply_connected<T: geom_core::Decide>(surface: &Surface<T>, band: Band) -> bool {
-    matches!(surface, Surface::Sphere { .. } | Surface::Spindle { .. })
-        || surface.spline_chart().is_some_and(|net| {
-            [geom_brep::ChartAxis::U, geom_brep::ChartAxis::V]
-                .into_iter()
-                .all(|channel| geom_brep::spline_net_opens(net, channel, band))
-        })
+    matches!(
+        surface,
+        Surface::Sphere { .. } | Surface::Spheroid { .. } | Surface::Spindle { .. }
+    ) || surface.spline_chart().is_some_and(|net| {
+        [geom_brep::ChartAxis::U, geom_brep::ChartAxis::V]
+            .into_iter()
+            .all(|channel| geom_brep::spline_net_opens(net, channel, band))
+    })
 }
 
 /// Whether `surface`'s chart has no singular point by its kind: a plane, a
@@ -108,6 +110,7 @@ fn regular<T: geom_core::Real>(surface: &Surface<T>) -> bool {
         Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Torus { .. } => true,
         Surface::Cone { .. }
         | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs { .. }
         | Surface::Approx { .. } => false,
@@ -1791,6 +1794,12 @@ impl MergeCoplanarError {
                         at.map(|at| {
                             geom_brep::recourse::span_ending(diag, escalation.ran_out(), at)
                         }),
+                    ),
+                    // The curvature of one of the faces is not read: likewise.
+                    geom_brep::MustCarryRung::Kind(_) => (
+                        "how the faces at it meet, one of them of a kind whose curvature is not \
+                         read",
+                        at.map(|at| geom_brep::recourse::not_yet(RefusedArm::Undecided(diag), at)),
                     ),
                     geom_brep::MustCarryRung::Bend => (
                         "whether the faces at it bend apart",
@@ -7667,6 +7676,40 @@ pub(crate) mod winding_arm_tests {
             t.body.planar_run_winding((h1, h2), Straight, n, b),
             Ok(LoopWinding::Wound(Ok(NonzeroSign::Positive)))
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod simply_connected_rows {
+    use super::simply_connected;
+    use geom_core::{Point3, Tol, Vec3};
+
+    /// **No loop winds on a spheroid**, as none does on a sphere, and one
+    /// does on a cylinder.
+    #[test]
+    fn no_loop_winds_on_a_spheroid() {
+        let (tol, frame) = (
+            Tol::witness(),
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        );
+        let band = geom_core::Band::linear(tol).expect("a band");
+        let radius = geom::Radius::<f64>::fixture(1.0, tol);
+        assert!(simply_connected(
+            &geom::Surface::Spheroid {
+                frame,
+                radii: geom::SpheroidRadii::fixture(1.0, 0.5, tol),
+            },
+            band
+        ));
+        assert!(simply_connected(
+            &geom::Surface::Sphere { frame, radius },
+            band
+        ));
+        assert!(!simply_connected(
+            &geom::Surface::Cylinder { frame, radius },
+            band
+        ));
     }
 }
 
