@@ -15023,6 +15023,7 @@ mod crossing_review_a;
 mod piece_held_rows;
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod keeps_off_a_screw_rows {
     use geom::surfaces::screw::general_routes_of;
     use geom_core::{Band, Point3, Tol};
@@ -15040,16 +15041,16 @@ mod keeps_off_a_screw_rows {
         let tol = Tol::witness();
         let eps = tol.eps();
         let band = Band::new(eps, 10.0 * eps).unwrap();
-        let wall = crate::test_support_fixtures::screw_wall(1.0, tol);
+        let wall = crate::test_support_fixtures::screw_wall(0.125, tol);
         let wall = wall.described().unwrap();
-        let block =
-            crate::test_support_fixtures::brick::<f64>((0.5, 3.0), (-0.5, 0.5), (0.7, 5.0), tol);
+        let (x, y, z) = ((0.0625, 0.375), (-0.0625, 0.0625), (0.09375, 0.625));
+        let block = crate::test_support_fixtures::brick::<f64>(x, y, z, tol);
         let mut dismissed = 0;
         for (edge, _) in block.edges() {
             let (a, b) = block.edge_vertices(edge).unwrap();
             let [a, b] = [a, b].map(|v| crate::readback::vertex_point(&block, v).unwrap());
             let both = |x: fn(&Point3<f64>) -> f64, at: f64| x(&a) == at && x(&b) == at;
-            let clear = both(|p| p.x, 3.0) || both(|p| p.z, 5.0);
+            let clear = both(|p| p.x, x.1) || both(|p| p.z, z.1);
             let (off, general) =
                 general_routes_of(|| keeps_off_a_screw((&block, edge), wall, band));
             assert_eq!(off, clear, "{a:?} to {b:?}");

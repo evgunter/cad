@@ -26,6 +26,13 @@ by its first crossings, and a crossing is certain at the point it is aimed
 at, so nothing past that point can change the answer: a read that stops
 there would cost a long rod what a short one does, for any body.
 
+**It is slow at a fine one too.** At ε = 1.37e-12 the four square cuts of
+one 20-turn thread (`screw_walls_cut_square.rs`) take about a minute a body
+in a build at opt 1, and two seconds at ε = 1e-9. Of 14 stacks taken of that
+run, nearly all stood in an aimed ray's read of the walls, and most of those
+in cutting a face's trim into its chart's cells
+(`topo::spline_trim::cells_over`), which each ray does again.
+
 **A point asked against a long spring gives up.** `topo::point_in_solid`
 on a 40-turn spring (r 5 mm, climb 2 mm, a 1 mm square) refuses after 2.9 s
 at ε = 1e-9: the ray that it takes runs out of cells.

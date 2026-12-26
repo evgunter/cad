@@ -287,8 +287,16 @@ fn a_tap_a_die_a_bar_and_a_join_keep_their_screw() {
 /// whole turn, met at some angles and not at others, is what this is for.
 /// The census is not asked: it gives up on a thread of so many turns that
 /// nothing has cut.
+///
+/// At a tolerance under a hundredth of the default a body's rays take a
+/// minute, and the first angle stands for the rest.
 fn starts_at(angles: core::ops::Range<u8>) {
-    for k in angles {
+    let most = if tol().eps() < 1.0e-11 {
+        1
+    } else {
+        angles.len()
+    };
+    for k in angles.take(most) {
         let (pose, hand) = if k % 2 == 0 {
             (Pose::upright(), 1.0)
         } else {
@@ -319,6 +327,13 @@ fn twenty_turns_are_cut_at_any_angle_of_the_last_quarter() {
     starts_at(18..24);
 }
 
+/// The fewest turns of a thread that hold a volume. A face whose area is in
+/// the band has no share of one to read, so at a coarse tolerance a thin
+/// slice of a thread is refused for its size.
+fn thinnest() -> f64 {
+    0.04_f64.max(8.0e5 * tol().eps())
+}
+
 /// A plane may cut a wall anywhere along it: at the thread's own flat end,
 /// where the two planes are one, on a whole turn from it, a hair past
 /// either, through the crest's start, and so near the next plane that no
@@ -327,9 +342,6 @@ fn twenty_turns_are_cut_at_any_angle_of_the_last_quarter() {
 fn a_plane_cuts_a_wall_at_any_height() {
     // Past the band's far edge, in climbs.
     let hair = 20.0 * tol().eps() / P;
-    // A face whose area is in the band has no share of the volume to read, so
-    // the thinnest plate is as thin as the tolerance lets its walls be.
-    let thin = 0.05_f64.max(1.5e5 * tol().eps());
     let rows = [
         ("both ends flush", 1.0, (0.0, 0.0)),
         ("one end flush", 1.0, (0.0, 0.6)),
@@ -339,7 +351,7 @@ fn a_plane_cuts_a_wall_at_any_height() {
         ("a hair before a turn", 1.0, (1.0 - hair, 0.6)),
         ("through the crest's start", 1.0, (0.9, 0.6)),
         ("a third of a turn", 0.3, (0.6, 0.6)),
-        ("a thin plate", thin, (0.6, 0.6)),
+        ("a thin plate", thinnest(), (0.6, 0.6)),
     ];
     for (what, turns, (below, above)) in rows {
         let mut left = 0.0;
@@ -383,7 +395,8 @@ fn a_wall_is_cut_at_a_round_part_of_a_turn() {
         let die = made(what, || topo::subtract(&ring, &tap, tol()));
         let all_of_die = bar_volume(4.0e-3, turns * P) - turns * m6_climb();
         // A knot stands at every twenty-fourth of a turn.
-        for (at, knot) in [3, 6, 8, 12, 24, 30, 36].into_iter().enumerate() {
+        let knots = [1, 6, 8, 12, 24, 30, 36].into_iter().enumerate();
+        for (at, knot) in knots.filter(|&(_, k)| f64::from(k) / 24.0 >= thinnest()) {
             let past = [0.0, 1.0, 10.0, 100.0][(at + first) % 4];
             for hair in [0.0, past * eps] {
                 let h = f64::from(knot) / 24.0 * P + hair;

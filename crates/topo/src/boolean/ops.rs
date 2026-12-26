@@ -14758,6 +14758,7 @@ mod span_ending_rows {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod screw_home_rows {
     use geom_core::{Point3, Tol};
 
@@ -14775,7 +14776,7 @@ mod screw_home_rows {
         let plane =
             crate::fixtures::patch_spanning(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 1.0, 0.0));
         let tol = Tol::witness();
-        let (own, other) = (screw_wall(1.0, tol), screw_wall(1.5, tol));
+        let (own, other) = (screw_wall(0.125, tol), screw_wall(0.1875, tol));
         let flat = body.add_surface(plane.clone());
         let [stated, moved, beside] = [&own, &own, &other].map(|s| body.add_slot(s.clone()));
         let [own, other] = [&own, &other].map(|s| s.described().unwrap());
