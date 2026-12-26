@@ -435,10 +435,10 @@ fn a_revolve_is_placed_and_patterned_through_a_source() {
 }
 
 /// **The combine places a revolve off its space through a source**
-/// (`session::write_relations`): a union of a box and a revolve in a space of
-/// its own places the revolve into the box's space, its body read as the
-/// revolve's body variable (`as_body`), which the placement reads through
-/// a source it mints. The union lands and evaluates.
+/// (`session::write_relations`): a box cut by a revolve in a space of its own
+/// places the revolve into the box's space, its body read as the revolve's
+/// body variable (`as_body`), which the placement reads through a source it
+/// mints. The cut lands and evaluates.
 #[test]
 fn the_combine_places_a_revolve_off_its_space_through_a_source() {
     let tol = Tol::witness();
@@ -447,9 +447,12 @@ fn the_combine_places_a_revolve_off_its_space_through_a_source() {
     session.pump();
     let combine = common::named(
         &session,
-        viewer::session::BooleanSpec::Union(vec![boxed.into(), revolve.into()]),
+        viewer::session::BooleanSpec::Subtract {
+            from: boxed.into(),
+            tool: vec![revolve.into()],
+        },
     );
-    let union = landed(&mut session, combine);
+    let cut = landed(&mut session, combine);
     let doc = session.committed_doc();
     let body = doc.output(revolve, 0).expect("the revolve's body");
     let placed: Vec<_> = doc
@@ -466,8 +469,8 @@ fn the_combine_places_a_revolve_off_its_space_through_a_source() {
     assert!(
         session
             .evaluation()
-            .is_some_and(|ev| ev.node_error(union).is_none()),
-        "the union evaluates"
+            .is_some_and(|ev| ev.node_error(cut).is_none()),
+        "the cut evaluates"
     );
 }
 
