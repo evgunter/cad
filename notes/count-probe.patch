@@ -1,0 +1,237 @@
+diff --git a/crates/geom-brep/src/lib.rs b/crates/geom-brep/src/lib.rs
+index 36791d699b2..f67bc91c67d 100644
+--- a/crates/geom-brep/src/lib.rs
++++ b/crates/geom-brep/src/lib.rs
+@@ -303,6 +303,7 @@ pub use mapped::{
+ #[cfg(any(test, feature = "test-support"))]
+ pub use newell::{NewellError, NewellRead, newell_plane};
+ pub use nurbs_iso::IsoRow;
++pub use nurbs_iso::count_probe;
+ pub use nurbs_iso::{
+     IsoRowError, boundary_iso_u, boundary_iso_v, interior_iso_u, iso_boundary_row,
+ };
+diff --git a/crates/geom-brep/src/nurbs_iso.rs b/crates/geom-brep/src/nurbs_iso.rs
+index ddbbeded95d..fa0673d73bc 100644
+--- a/crates/geom-brep/src/nurbs_iso.rs
++++ b/crates/geom-brep/src/nurbs_iso.rs
+@@ -364,6 +364,47 @@ pub fn iso_boundary_row<T: Decide>(
+     axis: ChartAxis,
+     at: T,
+     band: Band,
++) -> Result<(NurbsCurve3<T>, T), IsoRowError<T>> {
++    let was = geom_core::k_stats::unlogged("count-probe", || main_iso_row(fit, axis, at, band));
++    let now = head_iso_row(fit, axis, at, band);
++    let word = |got: &Result<(NurbsCurve3<T>, T), IsoRowError<T>>| match got {
++        Ok((_, end)) => format!("End({end:?})"),
++        Err(IsoRowError::Interior { .. }) => "Interior".to_owned(),
++        Err(IsoRowError::Escalated { .. }) => "Undecided".to_owned(),
++        Err(_) => "Other".to_owned(),
++    };
++    count_probe(
++        "iso",
++        &word(&was),
++        &word(&now),
++        &format!("{axis:?} at {at:?}"),
++    );
++    now
++}
++
++/// Appends a question's two answers to the file `CAD_COUNT` names.
++pub fn count_probe(site: &str, was: &str, now: &str, what: &str) {
++    use std::io::Write as _;
++    let Ok(path) = std::env::var("CAD_COUNT") else {
++        return;
++    };
++    let run: Vec<String> = std::env::args().collect();
++    let same = if was == now { "same" } else { "MOVED" };
++    let what = if was == now { "" } else { what };
++    let line = format!("{same}\t{site}\t{was}\t{now}\t{}\t{what}\n", run.join(" "));
++    let mut f = std::fs::OpenOptions::new()
++        .create(true)
++        .append(true)
++        .open(path)
++        .unwrap();
++    f.write_all(line.as_bytes()).unwrap();
++}
++
++fn head_iso_row<T: Decide>(
++    fit: &NurbsSurface<T>,
++    axis: ChartAxis,
++    at: T,
++    band: Band,
+ ) -> Result<(NurbsCurve3<T>, T), IsoRowError<T>> {
+     // The domain as the chart holds it; the refusal names its value
+     // channel.
+@@ -442,6 +483,60 @@ pub fn iso_boundary_row<T: Decide>(
+     Ok((row, end.1))
+ }
+ 
++fn main_iso_row<T: Decide>(
++    fit: &NurbsSurface<T>,
++    axis: ChartAxis,
++    at: T,
++    band: Band,
++) -> Result<(NurbsCurve3<T>, T), IsoRowError<T>> {
++    // The domain as the chart holds it; the refusal names its value
++    // channel.
++    let held = match axis {
++        ChartAxis::U => fit.knot_values_u(),
++        ChartAxis::V => fit.knot_values_v(),
++    };
++    let (a0, a1) = held.structure_f64_interim().domain();
++    let (h0, h1) = held.domain();
++    // A parameter of the chart is no length: the gap from the end knot
++    // is metered at the chart's certified sup stretch along that axis
++    // (D4 (iii)), so a Zero puts the two rows within the band of each
++    // other on the surface.
++    let (stretch_u, stretch_v) = crate::stretch_ends(fit);
++    let stretch = match axis {
++        ChartAxis::U => stretch_u,
++        ChartAxis::V => stretch_v,
++    };
++    let is_end = |end: T| -> Result<bool, IsoRowError<T>> {
++        // span-end-gap: sup — metered at the chart's sup stretch, so a Zero is within the band in
++        // arc and reads as the domain's end soundly
++        let margin = Margin::metered_sup_between(at - end, stretch);
++        let sign =
++            geom_core::k_stats::decide(IsoRow::AtDomainEnd, margin, band).map_err(|source| {
++                IsoRowError::Escalated {
++                    source: source.erased(),
++                }
++            })?;
++        Ok(sign == Sign::Zero)
++    };
++    let end = if is_end(h0)? {
++        (false, h0)
++    } else if is_end(h1)? {
++        (true, h1)
++    } else {
++        return Err(IsoRowError::Interior {
++            axis,
++            at,
++            domain: (a0, a1),
++        });
++    };
++    let row = match axis {
++        ChartAxis::U => boundary_iso_u(fit, end.0),
++        ChartAxis::V => boundary_iso_v(fit, end.0),
++    }
++    .map_err(|source| IsoRowError::Structure { source })?;
++    Ok((row, end.1))
++}
++
+ #[cfg(test)]
+ #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+ mod tests {
+diff --git a/crates/topo/src/pcurves/decision.rs b/crates/topo/src/pcurves/decision.rs
+index 8431b9d9ff6..445029c7508 100644
+--- a/crates/topo/src/pcurves/decision.rs
++++ b/crates/topo/src/pcurves/decision.rs
+@@ -2028,7 +2028,37 @@ fn decide_joint_by<T: Decide>(
+             closed: [u_period.is_some(), periods.v.is_some()],
+             free,
+         };
+-        spline_gap_closes(&step, fits.map(|fits| (fits, rounding)), band)?;
++        let word = |got: &Result<(), PinMiss>| match got {
++            Ok(()) => "Closed",
++            Err(PinMiss::Discontinuity) => "Torn",
++            Err(PinMiss::FitGap) => "FitGap",
++            Err(PinMiss::Escalated(..)) => "Undecided",
++            Err(_) => "Other",
++        };
++        let was = geom_core::k_stats::unlogged("count-probe", || {
++            main_gap_closes(chart, entry, prev, free, band).or_else(|miss| match (miss, fits) {
++                (PinMiss::Discontinuity, Some(fits)) => {
++                    main_fit_gap(chart, entry, prev, free, (fits, rounding), band)
++                }
++                (other, _) => Err(other),
++            })
++        });
++        let now = spline_gap_closes(&step, fits.map(|fits| (fits, rounding)), band);
++        geom_brep::count_probe(
++            "joint",
++            word(&was),
++            word(&now),
++            &format!(
++                "exit {:?} entry {:?} reach {:?} own {:?} band {:?} fits {}",
++                step.exit,
++                step.entry,
++                step.reach(),
++                step.gaps(),
++                band,
++                fits.is_some()
++            ),
++        );
++        now?;
+     }
+     Ok(Deck {
+         u: ku,
+@@ -2674,3 +2704,68 @@ mod turn_reach_rows {
+         }
+     }
+ }
++
++fn main_gap_closes<T: Decide>(
++    chart: DescribedChart<'_, T>,
++    entry: geom_core::Point2<T>,
++    prev: geom_core::Point2<T>,
++    free: [bool; 2],
++    band: Band,
++) -> Result<(), PinMiss> {
++    let (sup_u, sup_v) = net_stretch(chart);
++    for (free, margin) in free.into_iter().zip([
++        Margin::metered_sup_between(entry.x - prev.x, sup_u),
++        Margin::metered_sup_between(entry.y - prev.y, sup_v),
++    ]) {
++        if free {
++            continue;
++        }
++        match decide(PcurveJointRead::Continuity, margin, band) {
++            Ok(Sign::Zero) => {}
++            Ok(Sign::Positive | Sign::Negative) => return Err(PinMiss::Discontinuity),
++            Err(cause) => return Err(PinMiss::Escalated(cause.erased(), UndecidedPcurve::Gap)),
++        }
++    }
++    Ok(())
++}
++
++fn main_fit_gap<T: Decide>(
++    chart: DescribedChart<'_, T>,
++    entry: geom_core::Point2<T>,
++    prev: geom_core::Point2<T>,
++    free: [bool; 2],
++    (fits, rounding): (geom_brep::FitAllowance, T),
++    band: Band,
++) -> Result<(), PinMiss> {
++    // The band moved out by the fits' allowance: a gap is the body's only
++    // past both.
++    let padded = fits.clearance_band(band);
++    let (sup_u, sup_v) = net_stretch(chart);
++    // The gap less the sums' rounding: a defect is claimed only where
++    // the gap is past the band, the allowance and the rounding. A gap
++    // the rounding could hold within the allowance reads as the lane's
++    // frontier, a refusal either way.
++    for (free, gap) in free.into_iter().zip([
++        Margin::metered_sup_between((entry.x - prev.x).abs() - rounding, sup_u),
++        Margin::metered_sup_between((entry.y - prev.y).abs() - rounding, sup_v),
++    ]) {
++        if free {
++            continue;
++        }
++        let sign = decide(PcurveJointRead::FitGap, gap, padded)
++            .map_err(|e| PinMiss::Escalated(e.erased(), UndecidedPcurve::Gap))?;
++        if sign == Sign::Positive {
++            return Err(PinMiss::Discontinuity);
++        }
++    }
++    Err(PinMiss::FitGap)
++}
++
++fn net_stretch<T: Decide>(
++    chart: DescribedChart<'_, T>,
++) -> (geom_core::SupSpeedEnds, geom_core::SupSpeedEnds) {
++    let Some(net) = chart.surface().spline_chart() else {
++        unreachable!("a chart-space gap is a spline chart's")
++    };
++    geom_brep::stretch_ends(net)
++}
