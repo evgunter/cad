@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-13
 priority: P1
 cost: M
-blocked_on: [a-ray-within-the-band-of-an-edge-logs-an-escalation-where-it-has-read-the-edge, a-ray-reads-vertices-and-edge-ends-its-count-never-reaches]
+blocked_on: [a-curved-edge-met-in-band-keeps-its-carriers-escalation-beside-the-answer]
 ---
 
 
@@ -34,3 +34,6 @@ holds no escalation by construction, and one there is a kernel defect
   when PR 9097 is answered.
 
 - 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).
+- 2026-12-24 — the band reading landed (PR 10504). What it left to do
+  replaces it among the blockers: two rows, each an escalation that an
+  answering ray still keeps.

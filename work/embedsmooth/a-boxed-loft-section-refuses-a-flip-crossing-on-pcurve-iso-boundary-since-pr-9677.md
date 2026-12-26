@@ -43,6 +43,18 @@ Reproduce: `cargo nextest run -p editor-core --ignore-default-filter -E 'test(=m
 
 Band P2 → P1 (2026-12-24) with the merged row, which was P1.
 
+## Traced on `loft_prism`, and cured on PR 10036's head (2026-12-24, ATTEMPTS)
+
+On main `9a29b55b9a2`, `loft_prism`, each of its 26 variables alone at ±1e-3, one
+leaf: `state_junction` (`crates/sweep/src/loft.rs`) is handed `Ok` at all 104
+junctions at `f64`, and `Err(OneWall::Nets)` at all 104 over the box. The choice
+is `one_row`'s comparison of the two walls' stored copies, and nothing records
+it. Variables 8, 10, 24 and 25 decide everything and are refused `Parted`; the
+other 22 stop undecided.
+
+On PR 10036's head `cb69f0cc21` those four certify, and none parts. Its changes
+move to a new branch from main, where the four are worth reading again.
+
 ## Closed
 
 The loft states the junction of two walls as the row it built, and nothing compares the two copies (`crates/sweep/src/loft.rs`). So the box and its witness take one route, and `m10_4_stackup_interval::a_loft_section_seed_rides_the_section_to_the_measure` certifies its one leaf with its pin off.

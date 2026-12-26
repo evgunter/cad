@@ -51,6 +51,13 @@ pub struct Decision {
     /// (indeterminate, or refused). Two builds that decided one
     /// predicate with different signs may have branched after it.
     pub sign: Option<Sign>,
+    /// **Whether the decision this margin was compared in was answered.**
+    /// One that compares several margins (`k_stats::decide_measured`, a
+    /// quantity's two ends) keeps an entry for each, with its own `sign`,
+    /// and all of them hold whether that decision was answered: a bound
+    /// with no sign beside a measurement that shows the miss is no
+    /// escalation.
+    pub answered: bool,
     /// Whether the symbolic tier proved the decision's `Zero`
     /// ([`crate::MarginDiag::proven`]): `false` for a sign read off the
     /// value channel, or no sign at all.
@@ -103,8 +110,8 @@ pub fn record<R>(f: impl FnOnce() -> R) -> (R, Vec<Decision>) {
 }
 
 /// How many decisions the installed recorder holds, `None` without one
-/// ([`super::aside`]'s mark).
-pub(super) fn mark() -> Option<usize> {
+/// ([`super::aside`]'s mark, and [`settle_as_one`]'s).
+pub(crate) fn mark() -> Option<usize> {
     RECORDER.with(|r| r.borrow().as_ref().map(Vec::len))
 }
 
@@ -137,6 +144,7 @@ pub(super) fn note<T: Real>(margin: Sym<T>, asks: Asks) -> Option<usize> {
                 value: format!("{:?}", margin.own_number()).parse::<f64>().ok(),
                 bounds_another_real: margin.bounds_another_real(),
                 sign: None,
+                answered: false,
                 proven: false,
                 role: crate::k_stats::current_role(),
                 off_record: crate::k_stats::off_the_record::here(),
@@ -156,7 +164,21 @@ pub(super) fn settle(noted: Option<usize>, decided: &Result<Decided, Indetermina
     RECORDER.with(|r| {
         if let Some(x) = r.borrow_mut().as_mut().and_then(|v| v.get_mut(i)) {
             x.sign = Some(d.sign);
+            x.answered = true;
             x.proven = d.margin.proven();
+        }
+    });
+}
+
+/// The hook of a decision that compared every margin noted since `mark`:
+/// whether it was `answered`.
+pub(crate) fn settle_as_one(mark: Option<usize>, answered: bool) {
+    let Some(mark) = mark else { return };
+    RECORDER.with(|r| {
+        if let Some(v) = r.borrow_mut().as_mut() {
+            for d in v.iter_mut().skip(mark) {
+                d.answered = answered;
+            }
         }
     });
 }

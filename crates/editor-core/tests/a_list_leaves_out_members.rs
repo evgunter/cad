@@ -310,9 +310,6 @@ fn a_face_of_a_left_out_member_is_none_of_the_lists() {
 #[test]
 fn a_split_and_an_inline_carry_what_a_list_leaves_out() {
     use crate::fixture::resolver::{PartStore, with_resolver};
-    let (doc, _, row, _) = row_of(3);
-    let (doc, rest) = insert(doc, assemble(vec![less(row, &[1])]));
-    let (doc, _) = fixture::place(doc, rest);
     let corners = |doc: &ProfileDoc, opts: &EvalOptions| {
         let ev = fixture::run(doc, opts);
         let body = fixture::product_in_world(doc, &ev, Tol::witness()).expect("gathers");
@@ -320,20 +317,34 @@ fn a_split_and_an_inline_carry_what_a_list_leaves_out() {
         let points = body.points().map(|(_, p)| [at(p.x), at(p.y), at(p.z)]);
         points.collect::<BTreeSet<_>>()
     };
-    let before = corners(&doc, &EvalOptions::default());
-    assert_eq!(before.len(), 16, "two blocks");
-    let cut: BTreeSet<_> = doc.ids().into_iter().collect();
-    let part = editor_core::DocumentId::derive("a-list-leaves-out-members-part");
-    let split = fixture::split_world(&doc, &cut, part, Tol::witness(), None)
-        .unwrap_or_else(|e| panic!("splits: {e}"));
-    let mut store = PartStore::default();
-    store.insert(split.part.clone(), Tol::witness());
-    let opts = with_resolver(store.clone());
-    assert_eq!(corners(&split.remainder, &opts), before, "in a part");
-    let resolver: std::sync::Arc<dyn editor_core::PartResolver> = std::sync::Arc::new(store);
-    let back = editor_core::inline(&split.remainder, split.instance, &resolver, Tol::witness())
-        .unwrap_or_else(|e| panic!("inlines: {e}"));
-    assert_eq!(corners(&back.doc, &opts), before, "and back");
+    let (line, _, row, _) = row_of(3);
+    let (table, _, grid, _) = grid_of(2);
+    let cases = [
+        (line, less(row, &[1]), 2),
+        (table.clone(), cells(grid, &[1], &[]), 2),
+        (table.clone(), cells(grid, &[1], &[&[1, 0]]), 1),
+        (table, cells(grid, &[], &[&[1], &[2, 0]]), 3),
+    ];
+    for (doc, entry, blocks) in cases {
+        let what = format!("{entry:?}");
+        let (doc, rest) = insert(doc, assemble(vec![entry]));
+        let (doc, _) = fixture::place(doc, rest);
+        let before = corners(&doc, &EvalOptions::default());
+        assert_eq!(before.len(), 8 * blocks, "{what}");
+        let cut: BTreeSet<_> = doc.ids().into_iter().collect();
+        let part = editor_core::DocumentId::derive("a-list-leaves-out-members-part");
+        let split = fixture::split_world(&doc, &cut, part, Tol::witness(), None)
+            .unwrap_or_else(|e| panic!("{what} splits: {e}"));
+        let mut store = PartStore::default();
+        store.insert(split.part.clone(), Tol::witness());
+        let opts = with_resolver(store.clone());
+        let there = corners(&split.remainder, &opts);
+        assert_eq!(there, before, "{what}, in a part");
+        let resolver: std::sync::Arc<dyn editor_core::PartResolver> = std::sync::Arc::new(store);
+        let back = editor_core::inline(&split.remainder, split.instance, &resolver, Tol::witness())
+            .unwrap_or_else(|e| panic!("{what} inlines: {e}"));
+        assert_eq!(corners(&back.doc, &opts), before, "{what}, and back");
+    }
 }
 
 /// **A `⊔` that leaves out one of the cut's world copies is not the part's
@@ -430,8 +441,8 @@ fn a_key_moved_between_two_splices_rebuilds_the_list() {
 #[test]
 fn a_family_whose_rank_changes_refuses_the_keys_left_out_of_it() {
     let nested = |doc: &ProfileDoc, k: VarId| {
-        let (doc, i) = fixture::index(doc.clone(), "i", 2);
-        let after = Some(Formula::var(i, Dimension::Count));
+        let (doc, h) = fixture::index(doc.clone(), "h", 2);
+        let after = Some(Formula::var(h, Dimension::Count));
         let edit = DocEdit::DefineVar {
             var: k.into(),
             def: VarDecl::Index {
@@ -449,6 +460,18 @@ fn a_family_whose_rank_changes_refuses_the_keys_left_out_of_it() {
         assert!(
             matches!(refused, Some(EditError::IndexedRead { .. })),
             "{keys:?}: {refused:?}"
+        );
+    }
+    // A row, read or left out: what was row 1 is not member (1, …) of a
+    // family of three indices.
+    for entry in [&[1][..], &[]] {
+        let (doc, _, grid, [i, _]) = grid_of(2);
+        let out: &[&[i64]] = if entry.is_empty() { &[&[1]] } else { &[] };
+        let (doc, _) = insert(doc, assemble(vec![cells(grid, entry, out)]));
+        let refused = nested(&doc, i).err();
+        assert!(
+            matches!(refused, Some(EditError::IndexedRead { .. })),
+            "row {entry:?} less {out:?}: {refused:?}"
         );
     }
     // Read whole, the family may be keyed otherwise, and the file opens.
@@ -651,4 +674,404 @@ fn a_member_handed_back_rejoins_its_family() {
         shown(&handed),
         shown(&product(doc, vec![out(&[2]), member]))
     );
+}
+
+/// A unit block and a grid of its copies, `i` in 0..3 two apart along x and
+/// `j` in 0..n two apart along y.
+fn grid_of(n: i64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, [VarId; 2]) {
+    let (doc, block, ..) = row_of(1);
+    let (doc, i) = fixture::index(doc, "i", 3);
+    let (doc, j) = fixture::index_of(doc, "j", count(n), Some(i));
+    let slide = |axis, index| {
+        let by = Formula::mul(fixture::scalar_of(index), fixture::len(2.0)).unwrap();
+        (editor_core::Coord::slide(axis), by)
+    };
+    let slides = vec![slide(TargetAxis::X, i), slide(TargetAxis::Y, j)];
+    let (doc, grid) = fixture::family_of(doc, block, slides);
+    (doc, block, grid, [i, j])
+}
+
+/// The splice of `grid`'s row `row`, or of all of it, less `keys`.
+fn cells(grid: RecipeNodeId, row: &[i64], keys: &[&[i64]]) -> Spell<Formula> {
+    let key = |key: &[i64]| key.iter().map(|&i| count(i)).collect::<Vec<_>>();
+    let read = BodyRead::indexed(Operand::Node(grid), key(row));
+    Spell::less(read, keys.iter().map(|at| key(at)).collect())
+}
+
+/// The keys of the copies of `block` standing in `id`'s body.
+fn held(ev: &Evaluation<f64>, id: RecipeNodeId, block: RecipeNodeId) -> Vec<[i64; 2]> {
+    let framed = |id| match ev.value(id).map(|v| v.payload.one_body()) {
+        Some(Some(body)) => body,
+        _ => panic!("{id:?} is no body: {:?}", ev.stand(id)),
+    };
+    let Some(held) = framed(id) else {
+        return Vec::new();
+    };
+    let motion = framed(block)
+        .expect("the block has a body")
+        .relative(held)
+        .expect("one space");
+    let at = |v: f64| (v / 2.0 + 0.1).floor() as i64;
+    let cells: BTreeSet<[i64; 2]> = held
+        .body()
+        .vertex_points()
+        .map(|(_, p)| motion.map_or(p, |m| m.transform_point(p)))
+        .map(|p| [at(p.x), at(p.y)])
+        .collect();
+    cells.into_iter().collect()
+}
+
+/// **A key shorter than the family's is a row of it** (DESIGN
+/// `[repetition]`: "`xs[i]` is row `i`"): a list reads a row, all but a
+/// row, and a row less one of its members, at every seat that reads a
+/// `Bodies`, each member by the family's name for it; and a row follows the
+/// inner count, down to none. Red if a short key names one member, if a
+/// larger count adds a member of a row left out, or if a row with nothing
+/// in it does not resolve.
+#[test]
+fn a_short_key_is_a_row_that_follows_its_count() {
+    let (doc, block, grid, [_, j]) = grid_of(2);
+    let lists = [
+        ("a row", cells(grid, &[1], &[])),
+        ("all but a row", cells(grid, &[], &[&[0]])),
+        ("a row less one", cells(grid, &[1], &[&[1, 0]])),
+        ("less a row and one", cells(grid, &[], &[&[0], &[2, 1]])),
+    ];
+    let want = |what: &str, n: i64| -> Vec<[i64; 2]> {
+        let every = (0..3).flat_map(|i| (0..n).map(move |j| [i, j]));
+        every
+            .filter(|&[i, j]| match what {
+                "a row" => i == 1,
+                "all but a row" => i != 0,
+                "a row less one" => i == 1 && j != 0,
+                _ => i != 0 && [i, j] != [2, 1],
+            })
+            .collect()
+    };
+    let (doc, whole) = insert(
+        doc,
+        Node::Union {
+            members: list(vec![cells(grid, &[], &[])]),
+        },
+    );
+    for (what, entry) in lists {
+        let named = what.contains("one");
+        let (doc, joined) = insert(
+            doc.clone(),
+            Node::Union {
+                members: list(vec![entry.clone()]),
+            },
+        );
+        let (doc, beside) = insert(doc, assemble(vec![entry.clone()]));
+        let (doc, cut) = insert(
+            doc,
+            Node::Subtract {
+                from: BodyRead::plain(whole),
+                tool: list(vec![entry]),
+            },
+        );
+        for n in [3, 1, 0] {
+            // A member left out by its own key has to be there.
+            if named && n < 2 {
+                continue;
+            }
+            let ev = run(&fixture::recount(doc.clone(), j, count(n)));
+            let stay = want(what, n);
+            assert_eq!(held(&ev, joined, block), stay, "{what} of {n}, united");
+            assert_eq!(held(&ev, beside, block), stay, "{what} of {n}, assembled");
+            let every = (0..3).flat_map(|i| (0..n).map(move |j| [i, j]));
+            let rest: Vec<_> = every.filter(|cell| !stay.contains(cell)).collect();
+            assert_eq!(held(&ev, cut, block), rest, "{what} of {n}, cut away");
+        }
+        let ev = run(&doc);
+        let names = |id: RecipeNodeId| -> BTreeSet<StableName> {
+            let all = fixture::table(&ev, id).iter().map(|(name, _)| name.clone());
+            all.map(|name| fixture::renoded(&name, id, whole)).collect()
+        };
+        assert!(names(joined).is_subset(&names(whole)), "{what}: the names");
+    }
+}
+
+/// **A row of a family with no member is asked again over a kept run**: the
+/// family's value says neither its rank nor its outer count then, and
+/// whether the row is there hangs on both. Red if the answer of the run
+/// before is kept.
+#[test]
+fn an_empty_row_is_asked_again_over_a_kept_run() {
+    let (doc, block, grid, [i, _]) = grid_of(0);
+    let (doc, k) = fixture::index(doc, "n", 0);
+    let by = Formula::mul(fixture::scalar_of(k), fixture::len(2.0)).unwrap();
+    let slides = vec![(editor_core::Coord::slide(TargetAxis::X), by)];
+    let (doc, line) = fixture::family_of(doc, block, slides);
+    let row = cells(grid, &[1], &[]);
+    let member = Spell::One(BodyRead::indexed(Operand::Node(line), vec![count(1)]));
+    let (doc, id) = insert(doc, assemble(vec![row.clone()]));
+    let stood = run(&doc);
+    assert!(stood.value(id).is_some(), "a row with no member in it");
+
+    let gone = |ev: &Evaluation<f64>, of| {
+        matches!(
+            refusal(ev, id),
+            NodeErrorKind::MemberOutOfRange { input, .. } if input == of
+        )
+    };
+    let fewer = fixture::recount(doc.clone(), i, count(1));
+    let none = fixture::run_with_prior(&fewer, &stood);
+    assert!(gone(&none, grid), "no row 1 of one row");
+    let back = fixture::run_with_prior(&doc, &none);
+    assert!(back.value(id).is_some(), "and again of three");
+
+    let reads = |entry| {
+        let members = list(vec![entry]);
+        step(doc.clone(), DocEdit::SetMembers { node: id, members }).0
+    };
+    let one = fixture::run_with_prior(&reads(member), &stood);
+    assert!(gone(&one, line), "no member 1 of an empty line");
+    let back = fixture::run_with_prior(&reads(row), &one);
+    assert!(back.value(id).is_some(), "and the row again");
+}
+
+/// **A row is refused where a member is**: past the outer count, unresolved
+/// and typed; a key named again in a row that is left out, as twice, at the
+/// door and where two variables come to it; a key outside the row that is
+/// read, as no member of it; and a short key at a seat for one body, by its
+/// rank. Red if a row clamps, or if two keys that name one member pass.
+#[test]
+fn a_row_is_refused_where_a_member_is() {
+    let (doc, _, grid, [i, _]) = grid_of(2);
+    let failure = |doc: &ProfileDoc, id| refusal(&run(doc), id);
+    let (read, row) = insert(doc.clone(), assemble(vec![cells(grid, &[2], &[])]));
+    let (left, rest) = insert(doc.clone(), assemble(vec![cells(grid, &[], &[&[2]])]));
+    let fewer = |doc: ProfileDoc| fixture::recount(doc, i, count(2));
+    assert!(matches!(
+        failure(&fewer(read), row),
+        NodeErrorKind::MemberOutOfRange { input, at } if input == grid && at == [2]
+    ));
+    assert!(matches!(
+        failure(&fewer(left), rest),
+        NodeErrorKind::MemberLeftOut { input, at, fault: LeftOutFault::NoSuchMember }
+            if input == grid && at == [2]
+    ));
+    let (other, row) = insert(doc.clone(), assemble(vec![cells(grid, &[1], &[&[0, 1]])]));
+    assert!(matches!(
+        failure(&other, row),
+        NodeErrorKind::MemberLeftOut { at, fault: LeftOutFault::OutsideTheRow, .. } if at == [0, 1]
+    ));
+    let door = |doc: &ProfileDoc, node| match fixture::insert_refused(doc, node) {
+        EditError::IndexedRead { fault, .. } => fault,
+        other => panic!("an indexed-read refusal, not {other:?}"),
+    };
+    let seat = OperandSlot::Member(0);
+    for keys in [[&[1][..], &[1, 0]], [&[1, 0], &[1]]] {
+        let twice = door(&doc, assemble(vec![cells(grid, &[], &keys)]));
+        assert_eq!(twice, InputFault::LeftOutTwice { seat, key: 1 });
+    }
+    // A row read and left out by one entry, by itself or by all of it.
+    let within = InputFault::LeftOutRow { seat, key: 0 };
+    let row_out = assemble(vec![cells(grid, &[1], &[&[1]])]);
+    assert_eq!(door(&doc, row_out), within);
+    // One member is read as itself.
+    for keys in [&[][..], &[&[1][..]], &[&[1, 0]]] {
+        let spliced = door(&doc, assemble(vec![cells(grid, &[1, 0], keys)]));
+        assert_eq!(spliced, InputFault::SplicedMember { seat }, "{keys:?}");
+    }
+    let long = InputFault::LeftOutRank {
+        seat,
+        key: 0,
+        found: 3,
+        rank: 2,
+    };
+    assert_eq!(
+        door(&doc, assemble(vec![cells(grid, &[], &[&[0, 0, 0]])])),
+        long
+    );
+    let row = BodyRead::indexed(Operand::Node(grid), vec![count(1)]);
+    let one = assemble(vec![Spell::One(row)]);
+    let ranked = InputFault::IndexRank {
+        seat,
+        found: 1,
+        rank: 2,
+    };
+    assert_eq!(door(&doc, one), ranked, "one body is a member's");
+
+    let name = VarName::new("a").unwrap();
+    let def = VarDecl::Free(FreeVar::Count { value: 1 });
+    let (doc, _) = step(doc, DocEdit::DeclareVar { name, def });
+    let a = Formula::named(VarName::from_static("a"), Dimension::Count);
+    let keys = vec![vec![count(1)], vec![a, count(0)]];
+    let (doc, rest) = insert(doc, assemble(vec![Spell::less(grid, keys)]));
+    assert!(matches!(
+        failure(&doc, rest),
+        NodeErrorKind::MemberLeftOut { at, fault: LeftOutFault::Twice, .. } if at == [1, 0]
+    ));
+}
+
+/// **A file holds a row as the read it is, with a shorter key**, and a list
+/// whose members are written out one by one stays as it was written: neither
+/// the save nor the load makes a row of them. Red if either form becomes the
+/// other.
+#[test]
+fn a_row_is_saved_and_a_list_written_out_stays_so() {
+    let (doc, block, grid, [_, j]) = grid_of(2);
+    let (doc, row) = insert(doc, assemble(vec![cells(grid, &[1], &[&[1, 0]])]));
+    let one = |j| BodyRead::indexed(Operand::Node(grid), vec![count(1), count(j)]);
+    let out = vec![Spell::One(one(0)), Spell::One(one(1))];
+    let (doc, written) = insert(doc, assemble(out));
+    let text = editor_core::save(&doc, Tol::witness()).expect("saves");
+    let loaded = editor_core::load(&text, Tol::witness()).expect("loads");
+    assert!(loaded.bit_eq(&doc), "the same document");
+    assert_eq!(text.matches("\"All\"").count(), 1, "one splice: {text}");
+    let ev = run(&fixture::recount(loaded, j, count(3)));
+    assert_eq!(held(&ev, row, block), [[1, 1], [1, 2]], "the row follows");
+    assert_eq!(
+        held(&ev, written, block),
+        [[1, 0], [1, 1]],
+        "the list does not"
+    );
+}
+
+/// **A file that splices one member opens, and reads that member**: a door
+/// before this one wrote such an entry where it was asked to. An edit beside
+/// it goes through, and it is written nowhere else. Red if the load refuses
+/// it, or if the list can not be edited for it.
+#[test]
+fn a_file_that_splices_one_member_opens() {
+    let (doc, block, grid, _) = grid_of(2);
+    let one = BodyRead::indexed(Operand::Node(grid), vec![count(1), count(0)]);
+    let (doc, id) = insert(doc, assemble(vec![Spell::One(one)]));
+    let text = editor_core::save(&doc, Tol::witness()).expect("saves");
+    /// Every read of one body of an assemble, spliced.
+    fn spliced(value: &mut serde_json::Value, within: bool) -> usize {
+        use serde_json::Value;
+        match value {
+            Value::Object(held) if within && held.contains_key("at") => {
+                *value = serde_json::json!({ "All": value.take() });
+                1
+            }
+            Value::Object(held) => {
+                let within = |key: &str| within || key == "Assemble";
+                held.iter_mut().map(|(k, v)| spliced(v, within(k))).sum()
+            }
+            Value::Array(held) => held.iter_mut().map(|v| spliced(v, within)).sum(),
+            _ => 0,
+        }
+    }
+    let text = crate::wire::doctored(&text, |file| {
+        let nodes = &mut file["snapshot"]["nodes"];
+        assert_eq!(spliced(nodes, false), 1, "the one entry: {nodes}");
+    });
+    let loaded = editor_core::load(&text, Tol::witness()).expect("it opens");
+    assert_eq!(held(&run(&loaded), id, block), [[1, 0]]);
+
+    let kept = editor_core::continuation::entries(&loaded, id).expect("a list");
+    let mut members: Vec<_> = kept.into_iter().map(|entry| entry.kept).collect();
+    assert!(members[0].is_splice(), "{members:?}");
+    members.push(cells(grid, &[2], &[]));
+    let members = list(members);
+    let (beside, _) = step(loaded, DocEdit::SetMembers { node: id, members });
+    let stand = held(&run(&beside), id, block);
+    assert_eq!(stand, [[1, 0], [2, 0], [2, 1]]);
+}
+
+/// **A list left with one row is no family for the product to read**: the
+/// fillet of one member, deleted, gives it back into its row, and the list
+/// stays. Red if the slot comes to read the family whole.
+#[test]
+fn a_list_left_with_one_row_stays() {
+    let (doc, block, grid, _) = grid_of(2);
+    let edge = editor_core::all_edges(&run(&doc), block)[0].clone();
+    let (doc, world) = fixture::place_each(doc, grid);
+    let read = BodyRead::indexed(Operand::Node(world), vec![count(1), count(0)]);
+    let selection = Operand::select(read, vec![edge]);
+    let radius = fixture::len(0.1);
+    let (doc, fillet) = insert(doc, Node::Fillet { radius, selection });
+    let entries = vec![
+        cells(world, &[1], &[&[1, 0]]),
+        Spell::One(BodyRead::plain(fillet)),
+    ];
+    let (doc, id) = insert(doc, assemble(entries));
+    let product = Some(Operand::Node(id));
+    let (doc, _) = step(doc, DocEdit::SetProduct { product });
+    let after = deleted(&doc, fillet);
+    assert!(after.node(id).is_some(), "the list stays");
+    let entries = editor_core::continuation::entries(&after, id).expect("a list");
+    let [entry] = &entries[..] else {
+        panic!("one entry: {entries:?}")
+    };
+    assert!(entry.reads.is_splice() && entry.reads.left_out().is_empty());
+    assert_eq!(entry.reads.read().at.len(), 1, "its row: {entry:?}");
+}
+
+/// **A gather of a row, or of all but one, is as many pieces as it lists**:
+/// the checks find nothing in it, as in a gather of the whole. Red if the
+/// checks look for the family's pieces, or for none.
+#[test]
+fn the_checks_count_a_rows_pieces() {
+    let (doc, _, grid, _) = grid_of(2);
+    for entry in [
+        cells(grid, &[], &[]),
+        cells(grid, &[1], &[]),
+        cells(grid, &[1], &[&[1, 0]]),
+        cells(grid, &[], &[&[1]]),
+    ] {
+        let what = format!("{entry:?}");
+        let (doc, id) = insert(doc.clone(), assemble(vec![entry]));
+        let (doc, _) = fixture::place(doc, id);
+        let cfg = editor_core::ChecksConfig {
+            unused: editor_core::Advisory::Off,
+            ..editor_core::ChecksConfig::default()
+        };
+        let stop = editor_core::Stop::default();
+        let report = editor_core::run_checks(&doc, &run(&doc), &cfg, &stop, Tol::witness());
+        let findings = report.expect("the product gathers").findings;
+        assert!(findings.is_empty(), "{what}: {findings:?}");
+    }
+}
+
+/// **What a list holds of a row, every other reader reads**: a mate's name,
+/// the at-rest check, a kept evaluation, a delete. Red if one of them reads
+/// the whole family for a short key, or leaves none of it out.
+#[test]
+fn every_reader_of_a_list_reads_a_row() {
+    let (doc, block, grid, [i, _]) = grid_of(2);
+    let (doc, whole) = insert(doc, assemble(vec![cells(grid, &[], &[])]));
+    let (doc, row) = insert(doc, assemble(vec![cells(grid, &[1], &[])]));
+    let (doc, rest) = insert(doc, assemble(vec![cells(grid, &[], &[&[1]])]));
+    let ev = run(&doc);
+    let faces = editor_core::all_faces(&ev, whole);
+    assert_eq!(faces.len(), 36, "six for each of the six");
+    for name in faces {
+        let in_row = format!("{:?}", name.path).contains(&format!("({i:?}, 1)"));
+        let reads = |of| {
+            let name = fixture::renoded(&name, whole, of);
+            editor_core::member_of(&doc, &editor_core::SitedRef::new(of, name)).is_some()
+        };
+        assert_eq!([reads(row), reads(rest)], [in_row, !in_row], "{name:?}");
+    }
+
+    let over = |entries: Vec<Spell<Formula>>| {
+        let (doc, stood) = fixture::stood_in(doc.clone(), block, block);
+        let beside = Spell::One(BodyRead::plain(stood));
+        let entries = entries.into_iter().chain([beside]).collect();
+        let (doc, _) = insert(doc, assemble(entries));
+        let findings = fixture::at_rest(&doc, &run(&doc)).expect("answers");
+        fixture::interference(&findings).len()
+    };
+    assert_eq!(over(vec![cells(grid, &[0], &[])]), 1, "it stands in row 0");
+    assert_eq!(over(vec![cells(grid, &[1], &[])]), 0);
+    assert_eq!(over(vec![cells(grid, &[], &[&[0]])]), 0);
+    assert_eq!(over(vec![cells(grid, &[], &[&[1]])]), 1);
+
+    let mut prior = ev;
+    for (entry, stay) in [
+        (cells(grid, &[2], &[]), vec![[2, 0], [2, 1]]),
+        (cells(grid, &[2], &[&[2, 0]]), vec![[2, 1]]),
+        (cells(grid, &[], &[&[2], &[1]]), vec![[0, 0], [0, 1]]),
+    ] {
+        let members = list(vec![entry]);
+        let edit = DocEdit::SetMembers { node: row, members };
+        let (doc, _) = step(doc.clone(), edit);
+        prior = fixture::run_with_prior(&doc, &prior);
+        assert_eq!(held(&prior, row, block), stay, "over a kept run");
+    }
 }

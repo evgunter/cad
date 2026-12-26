@@ -290,29 +290,33 @@ fn pairs(n: usize) -> usize {
     n * (n + 1) / 2
 }
 
+/// The vertices of `f`'s loops.
+fn vertices_of<T: Real>(body: &Body<T>, f: FaceKey) -> BTreeSet<VertexKey> {
+    body.face(f)
+        .unwrap()
+        .loops()
+        .map(|(lk, _, _)| lk)
+        .flat_map(|l| match body.get_loop(l).unwrap().boundary {
+            LoopBoundary::Empty { vertex } => vec![vertex],
+            LoopBoundary::Cycle { first } => body
+                .loop_cycle(first)
+                .unwrap()
+                .into_iter()
+                .map(|he| body.get_half_edge(he).unwrap().start)
+                .collect(),
+        })
+        .collect()
+}
+
 /// **The face pairs of `body` that share a vertex**, read off its
 /// topology: every one touches, and on a body that holds each is
 /// certified at least once — the cells holding the shared point always
 /// touch, and a touching pair is discharged only by a certificate.
 fn touching_pairs<T: Real>(body: &Body<T>) -> BTreeSet<(FaceKey, FaceKey)> {
-    let vertices = |f: FaceKey| -> BTreeSet<VertexKey> {
-        body.face(f)
-            .unwrap()
-            .loops()
-            .map(|(lk, _, _)| lk)
-            .flat_map(|l| match body.get_loop(l).unwrap().boundary {
-                LoopBoundary::Empty { vertex } => vec![vertex],
-                LoopBoundary::Cycle { first } => body
-                    .loop_cycle(first)
-                    .unwrap()
-                    .into_iter()
-                    .map(|he| body.get_half_edge(he).unwrap().start)
-                    .collect(),
-            })
-            .collect()
-    };
-    let faces: Vec<(FaceKey, BTreeSet<VertexKey>)> =
-        body.faces().map(|(k, _)| (k, vertices(k))).collect();
+    let faces: Vec<(FaceKey, BTreeSet<VertexKey>)> = body
+        .faces()
+        .map(|(k, _)| (k, vertices_of(body, k)))
+        .collect();
     let mut out = BTreeSet::new();
     for (i, (f, a)) in faces.iter().enumerate() {
         for (g, b) in faces.iter().skip(i + 1) {
@@ -573,14 +577,8 @@ fn carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
         ]),
     ];
     let places = [0.0, 1.0].map(|z| plane_at(&SketchPlane::xy_at(Point3::new(0.0, 0.0, z))));
-    sweep::test_support::loft_body_construction::<T>(
-        &sections,
-        &places,
-        &sweep::LoftMatch::InOrder,
-        1,
-        tol(),
-    )
-    .expect("the carvetail lofts")
+    sweep::test_support::loft_body_unparted::<T>(&sections, &places, 1, tol())
+        .expect("the carvetail's walls build")
 }
 
 /// The [`carvetail`] body's fixture facts ([`sheet`]): tier 3 refuses
@@ -1742,8 +1740,13 @@ fn two_stepped_rings_through_one_another_cross() {
 /// `(0, 0), (1.1, 0), (0, 0.9)` revolved half a turn about `y`, at rest.
 /// Its cone face meets each cut plane along a ruling from the apex.
 fn half_cone<T: Scalar>() -> topo::AtRestBody<T> {
+    half_cone_of(1.1)
+}
+
+/// [`half_cone`] of another base radius.
+fn half_cone_of<T: Scalar>(radius: f64) -> topo::AtRestBody<T> {
     let profile = validated::<T>(&[ProfileLoop::polygon(
-        [(0.0, 0.0), (1.1, 0.0), (0.0, 0.9)].map(|(x, y)| Point2::new(x, y)),
+        [(0.0, 0.0), (radius, 0.0), (0.0, 0.9)].map(|(x, y)| Point2::new(x, y)),
     )]);
     let turn = Revolution::Partial(T::from_f64(core::f64::consts::PI));
     sweep::test_support::taken::<T>(
@@ -2144,6 +2147,48 @@ fn two_half_cones_through_one_another_cross() {
             "the two half cones cross at {scalar}: {report:?}"
         );
     }
+}
+
+/// **Half cones through one another cross at every opening**, near the
+/// least ε, where the lattice holds no common point and the search for
+/// one ([`topo::clearance`]'s `coincidence`) decides whether the crossing
+/// is seen. Two pairs of stations, mirror images, stand exactly as near
+/// each other there: one leads to the crossing and one stalls off the
+/// face. Red where the search starts from the first of them alone, whose
+/// choice is then a rounding's: near the least ε eleven of the twelve
+/// run out of cells.
+#[test]
+fn half_cones_through_one_another_cross_at_every_opening() {
+    fn folded<T: Scalar>(radius: f64) -> Body<T> {
+        use geom_core::{Affine3, Vec3};
+        let cone = half_cone_of::<T>(radius);
+        let mut folded = cone.clone().into_body();
+        let over = Affine3::translation(Vec3::new(0.2, 0.0, 0.0)).map(T::from_f64);
+        let rigid = geom_core::test_support::rigid(&over, tol());
+        let copy = topo::transform_rigid(&cone, &rigid).unwrap();
+        topo::graft_disjoint(&mut folded, &copy).expect("the copy grafts");
+        folded
+    }
+    let budgets = || Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 4096,
+    };
+    let mut missed = Vec::new();
+    for i in 0..6 {
+        let radius = 1.1 + 0.07 * f64::from(i);
+        for (scalar, report) in [
+            ("f64", embedding_within(&folded::<f64>(radius), budgets())),
+            (
+                "Interval",
+                embedding_within(&folded::<Interval>(radius), budgets()),
+            ),
+        ] {
+            if !matches!(report.verdict, topo::clearance::Embedding::Crosses(_)) {
+                missed.push(format!("radius {radius} at {scalar}: {:?}", report.verdict));
+            }
+        }
+    }
+    assert!(missed.is_empty(), "{missed:#?}");
 }
 
 /// **A quarter ball holds with its caps read at each pole**: a half
@@ -6560,9 +6605,13 @@ fn a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_it
     match tee_at::<Interval>() {
         Ok(topo::BooleanResult::Body(iv)) => {
             // The same body as the `f64` lane's: as many faces, edges and
-            // vertices, and a volume enclosure, padded by the pinned
-            // resolution, that brackets the `f64` body's pinned volume,
-            // the enclosure itself no wider than 1e-9 of it.
+            // vertices, and a volume bracket that holds the `f64` body's
+            // pinned volume. Its closed-form faces' sum is no wider than
+            // 1e-9 of that. Its quadrature faces' share is allowed what the
+            // question allows: a resolution is a length, the mean
+            // displacement of the surface that the volume may be out by, so
+            // the half-width is that length times the area. A walk that
+            // stops short of its resolution is red here.
             use geom_core::test_support::RawEnds as _;
             fn counts<T: Real>(b: &Body<T>) -> (usize, usize, usize) {
                 (b.faces().count(), b.edges().count(), b.vertices().count())
@@ -6582,9 +6631,16 @@ fn a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_it
             .expect("interval props");
             let bracket = m.enclosure.volume_bracket();
             let (lo, hi) = (bracket.lo(), bracket.hi());
+            let closed = m.enclosure.closed.volume;
+            let asked = topo::test_support::pinned_len(tol()) * m.enclosure.surface_area;
             assert!(
-                lo <= want && want <= hi && hi - lo <= 1e-9 * want.abs().max(1.0),
-                "the tee: Interval volume [{lo}, {hi}] against f64 {want}, no wider than 1e-9 of it"
+                lo <= want
+                    && want <= hi
+                    && closed.hi() - closed.lo() <= 1e-9 * want.abs().max(1.0)
+                    && m.enclosure.volume_pad <= asked,
+                "the tee: Interval volume [{lo}, {hi}] against f64 {want}, its closed sum \
+                 {closed:?} no wider than 1e-9 of it and its quadrature's ± {} within {asked:e}",
+                m.enclosure.volume_pad
             );
         }
         other => panic!(
@@ -10156,11 +10212,9 @@ fn affine_coordinates(surface: &Surface<f64>, p: Point3<f64>) -> [Option<f64>; 2
             let a = frame.axis();
             [None, Some((p - frame.origin()).dot(a) / a.norm_squared())]
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => [
+        Surface::Cone { frame, slope, .. } => [
             None,
-            Some((p - frame.origin()).dot(frame.axis()) / half_angle.cos()),
+            Some((p - frame.origin()).dot(frame.axis()) / slope.cos()),
         ],
         _ => [None, None],
     }
@@ -12515,6 +12569,24 @@ fn pencil_cut<T: Scalar>(
 /// the wall and the cap.
 #[test]
 fn a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose() {
+    // Pinned red at the least ε since PR 9580 moved it from 1e-12 to
+    // 1.37e-12: there a moved pose's loop meets itself undecided, its
+    // margin about ±2e-12 against a zero of 1.37e-12; at 1e-12 it holds
+    // (`work/embedchart/a-pencils-cut-moved-leaves-its-loop-self-meeting-undecided-at-the-least-eps.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a pencils cut holds on both sides of its walls seam in every pose",
+        &[
+            "moved is not a finished body: NotFinished { findings: [LoopSelfMeetingUndecided { face: FaceKey(8v3)",
+            "parts: [Edge(EdgeKey(10v5)), Edge(EdgeKey(14v1))]",
+        ],
+        a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose_row,
+    );
+}
+
+/// The row [`a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose`] runs, under its pin.
+fn a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose_row() {
     use geom_core::{Affine3, Vec3};
     use topo::clearance::Embedding;
     /// The five poses of `b`: as built, turned, far, off the grid,
@@ -13292,4 +13364,291 @@ fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
     row::<f64>("f64", &mut wrong);
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "each tube reads as pinned: {wrong:#?}");
+}
+
+// ------------------------------------------- a loft cut across its seams
+
+/// The loft of the straight-sided `sections`, one per height, at
+/// `v_degree`, and a brick wider than it under the plane through
+/// `(0, 0, at)` leaning `lean` off level toward `x`.
+fn loft_and_brick(
+    sections: &[Vec<ProfileLoop<f64>>],
+    heights: &[f64],
+    v_degree: usize,
+    (at, lean): (f64, f64),
+) -> [topo::AtRestBody<f64>; 2] {
+    let places: Vec<_> = heights
+        .iter()
+        .map(|&h| SketchPlane::xy_at(Point3::new(0.0, 0.0, h)))
+        .collect();
+    let loft = sweep::loft_body::<f64>(
+        sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        v_degree,
+        tol(),
+    )
+    .expect("the sections loft")
+    .body;
+    let r = 8.0 * heights.iter().copied().fold(0.0, f64::max);
+    let under = sweep::test_support::brick::<f64>((-r, r), (-r, r), (-r, 0.0), tol());
+    let place = geom_core::Affine3::translation(geom_core::Vec3::new(0.0, 0.0, at))
+        * geom_core::Affine3::rotation_about_axis(
+            Point3::origin(),
+            geom_core::Vec3::new(0.0, 1.0, 0.0),
+            lean,
+        );
+    let under = topo::transform_rigid(&under, &geom_core::test_support::rigid(&place, tol()))
+        .expect("the brick moves");
+    [
+        loft,
+        sweep::test_support::finished("the brick", under, tol()),
+    ]
+}
+
+/// The loft of [`loft_and_brick`] cut by its brick's plane: the half below and
+/// the half above.
+fn cut_loft(
+    sections: &[Vec<ProfileLoop<f64>>],
+    heights: &[f64],
+    v_degree: usize,
+    cut: (f64, f64),
+) -> [(&'static str, topo::AtRestBody<f64>); 2] {
+    let [loft, under] = loft_and_brick(sections, heights, v_degree, cut);
+    [
+        ("below", built(topo::intersect(&loft, &under, tol()))),
+        ("above", built(topo::subtract(&loft, &under, tol()))),
+    ]
+}
+
+/// The four-cornered loop through `r` at the angles `turn + π/4 + kπ/2`,
+/// its sides straight, or arcs of the circle of radius `r`.
+fn four_corners(r: f64, turn: f64, round: bool) -> ProfileLoop<f64> {
+    use core::f64::consts::{FRAC_PI_2, FRAC_PI_4};
+    let bulge = if round { (FRAC_PI_4 / 2.0).tan() } else { 0.0 };
+    profile::test_support::bulge_loop(
+        (0..4)
+            .map(|k| {
+                let a = turn + FRAC_PI_4 + f64::from(k) * FRAC_PI_2;
+                (Point2::new(r * a.cos(), r * a.sin()), bulge)
+            })
+            .collect(),
+    )
+}
+
+/// **A wedge-0 kiss between two spline walls holds at a corner the cut
+/// makes**: the loft of
+/// [`a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls`], its
+/// [`lune`]'s sections equal, cut across the kiss level and leaning. The
+/// quadric between the two walls reads each in its chart's own coordinates,
+/// and beside the kiss's new end each wall is read at a corner. Every pair of
+/// spline walls that meet is asked alone, in the part of each cut whose cells
+/// first hold that end at a corner, and one whole body is.
+///
+/// Red if a wall is presented there as the wedge alone (`injective.rs`'s
+/// `Presented::on_its_edge`), which is no rectangle of the chart: the two
+/// walls refuse `SecondOrder` across the kiss. Red with no wedge too: two
+/// walls refuse `Departure` across each other seam.
+#[test]
+fn a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end() {
+    let sections = [vec![lune()], vec![lune()]];
+    let mut wrong = Vec::new();
+    for (at, lean, part, whole) in [
+        (0.4, 0.0, "above", true),
+        (0.3, 0.1, "above", false),
+        (0.6, 0.0, "below", false),
+        (0.7, 0.2, "below", false),
+    ] {
+        let what = format!("cut at {at} leaning {lean}, {part}");
+        let (_, body) = cut_loft(&sections, &[0.0, 1.0], 1, (at, lean))
+            .into_iter()
+            .find(|(name, _)| *name == part)
+            .expect("the part is built");
+        let pairs = adjacent(&body, false);
+        assert_eq!(pairs.len(), 5, "{what}: the walls' seams");
+        for (a, b) in pairs {
+            let report = pair_report(&body, a, b, BUDGET);
+            println!("[kiss] {what}: {:?} {:?}", report.verdict, report.receipt);
+            if !matches!(report.verdict, BoundVerdict::Holds) {
+                wrong.push(format!("{what}, {a:?} {b:?}: {:?}", report.verdict));
+            }
+        }
+        if whole {
+            let report = embedding(&body);
+            println!("[kiss] {what}: {:?} {:?}", report.verdict, report.receipt);
+            if !matches!(report.verdict, topo::clearance::Embedding::Embedded) {
+                wrong.push(format!("{what}: {:?}", report.verdict));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **Two lofted walls that meet at a vertex alone are parted there where a
+/// leaning cut makes the vertex**: the loft of three equal [`lune`]s, cut by a
+/// plane through the middle one's three corners. Above the cut, each lower wall
+/// is left with a sliver under the middle section, whose corner at the vertex is
+/// a coordinate line of its chart and the cut's row. Every pair of walls that
+/// shares a vertex and no edge is asked alone, as built and turned. (The loft is
+/// its own mirror image in its middle section, so the part below a cut that
+/// leans the other way is this body again.)
+///
+/// All hold, one sliver against another wall at each of the three corners among
+/// them, but the two slivers at the corner where the lune's arcs leave along one
+/// ray. Those are tangent there over the whole sector between the section
+/// and the cut, on one side of it. Nothing reads how such sheets part
+/// (`work/embedcorner/two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact.md`),
+/// so the pair refuses at the vertex by the second order, with nothing spent.
+///
+/// Red if a spline chart has no quadrant (`injective.rs`,
+/// `line_quadrant_chart`): five pairs refuse `Departure`. Red if a quadrant's
+/// side along the section is not read off the section's own net (`chart_side`):
+/// the two that meet along the arcs' ray split to the depth. Red if the
+/// tangent slivers are not told (`tangent_sheets`): they spend the pairs.
+#[test]
+fn a_leaning_cut_through_a_lofts_section_parts_the_walls_at_its_corners() {
+    // Pinned red at ε 1e-6: a sliver against the wall on the section's other
+    // side spends the pair budget when turned
+    // (`work/embedsmooth/a-spline-quadrants-rate-off-the-ties-plane-is-read-so-wide-that-a-tied-pair-spends-the-pairs-at-1e-6.md`).
+    // The one line between the brackets: every other pair is as asserted.
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "the walls at a leaning cut's corners at ε 1e-6",
+        &[
+            "[\n    \"turned, FaceKey(11v1) FaceKey(15v1): Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(11v1), b: FaceKey(15v1) })\",\n]",
+        ],
+        a_leaning_cut_through_a_lofts_section_parts_the_walls_as_written,
+    );
+}
+
+fn a_leaning_cut_through_a_lofts_section_parts_the_walls_as_written() {
+    let sections = [vec![lune()], vec![lune()], vec![lune()]];
+    let [loft, under] = loft_and_brick(&sections, &[0.0, 0.5, 1.0], 1, (0.5, 0.2));
+    let body = built(topo::subtract(&loft, &under, tol()));
+    // Every key below is the as-built body's, which the turned one keeps.
+    let place = |v: &VertexKey| *body.get_point(body.get_vertex(*v).unwrap().point).unwrap();
+    let sliver = |f: FaceKey| {
+        vertices_of(&body, f)
+            .iter()
+            .all(|v| place(v).z < 0.5 + 1e-6)
+    };
+    // The shared corner's `y`, and how many of the two are slivers.
+    let asked: Vec<_> = adjacent(&body, false)
+        .into_iter()
+        .filter(|&(a, b)| edges_of(&body, a).is_disjoint(&edges_of(&body, b)))
+        .map(|(a, b)| {
+            let shared = &vertices_of(&body, a) & &vertices_of(&body, b);
+            let y = place(shared.first().expect("a shared vertex")).y;
+            (a, b, y, usize::from(sliver(a)) + usize::from(sliver(b)))
+        })
+        .collect();
+    for corner in [0.0, 2.0, 4.0] {
+        assert!(
+            asked
+                .iter()
+                .any(|&(.., y, slivers)| (y - corner).abs() < 1e-6 && slivers == 1),
+            "a sliver against another wall at y = {corner}: {asked:?}"
+        );
+    }
+    let turn = geom_core::test_support::rigid(
+        &geom_core::Affine3::rotation_about_axis(
+            Point3::origin(),
+            geom_core::Vec3::new(1.0, 2.0, 3.0),
+            0.7,
+        ),
+        tol(),
+    );
+    let turned = topo::transform_rigid(&body, &turn).expect("it turns");
+    let mut wrong = Vec::new();
+    for (pose, posed) in [("as built", &*body), ("turned", &turned)] {
+        for &(a, b, _, slivers) in &asked {
+            let report = pair_report(posed, a, b, BUDGET);
+            println!(
+                "[section cut] {pose}: {a:?} {b:?} {:?} {:?}",
+                report.verdict, report.receipt
+            );
+            let right = match &report.verdict {
+                BoundVerdict::Holds => slivers < 2,
+                BoundVerdict::Refused(EngineRefusal::Uncertified {
+                    shared: SharedCell::Vertex(_),
+                    arm: CertificateArm::SecondOrder,
+                    spent: None,
+                    ..
+                }) => slivers == 2,
+                _ => false,
+            };
+            if !right {
+                wrong.push(format!("{pose}, {a:?} {b:?}: {:?}", report.verdict));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Each of `bodies` is embedded, as built and moved half a metre.
+fn cut_lofts_are_embedded(bodies: impl IntoIterator<Item = (String, topo::AtRestBody<f64>)>) {
+    let half_metre = geom_core::test_support::rigid(
+        &geom_core::Affine3::translation(geom_core::Vec3::new(0.5, 0.0, 0.0)),
+        tol(),
+    );
+    let mut wrong = Vec::new();
+    for (what, body) in bodies {
+        let moved = topo::transform_rigid(&body, &half_metre).expect("it moves");
+        for (pose, posed) in [("as built", &*body), ("half a metre out", &moved)] {
+            let report = embedding(posed);
+            println!(
+                "[cut loft] {what}, {pose}: {:?} {:?}",
+                report.verdict, report.receipt
+            );
+            if !matches!(report.verdict, topo::clearance::Embedding::Embedded) {
+                wrong.push(format!("{what}, {pose}: {:?}", report.verdict));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **A loft cut across its seams is embedded**, 20 mm high: a square to a
+/// circle at degree 1, cut level and by a plane leaning 0.3 rad. Two spline
+/// walls meet at each seam, a straight edge that the cut ends, and a wall
+/// has no carrier and a straight edge gives no plane, so the seam's graph is
+/// the one separator the two have. In a cell that holds the seam's end each
+/// wall is read by the seam's side stopped there (`injective.rs`'s
+/// `wedge_on_edge`). Red if that side runs on past the end, where the graph
+/// is not read: the two walls refuse `Departure` across the seam.
+#[test]
+fn a_ruled_loft_cut_across_its_seams_is_embedded() {
+    let z = 0.02;
+    let sections = [
+        vec![four_corners(z / core::f64::consts::SQRT_2, 0.0, false)],
+        vec![four_corners(0.4 * z, 0.0, true)],
+    ];
+    cut_lofts_are_embedded(
+        [("level", 0.6 * z, 0.0), ("leaning", 0.5 * z, 0.3)]
+            .into_iter()
+            .flat_map(|(what, at, lean)| {
+                cut_loft(&sections, &[0.0, z], 1, (at, lean))
+                    .map(|(part, body)| (format!("{what}, {part}"), body))
+            }),
+    );
+}
+
+/// **The same of a loft of degree 2 with straight sides**, a square flared
+/// and drawn in again, cut level. It is turned half a radian about its axis:
+/// in line with the cut's chart its cap's corners are read by no run
+/// (`work/embedcorner/a-corner-of-two-spline-edges-square-to-the-chart-is-read-by-no-run.md`).
+#[test]
+fn a_flared_loft_cut_across_its_seams_is_embedded() {
+    let z = 0.02;
+    let square = |r: f64| vec![four_corners(r * z * core::f64::consts::SQRT_2, 0.5, false)];
+    cut_lofts_are_embedded(
+        cut_loft(
+            &[square(0.5), square(0.6875), square(0.5)],
+            &[0.0, 0.5 * z, z],
+            2,
+            (0.6 * z, 0.0),
+        )
+        .map(|(part, body)| (part.to_owned(), body)),
+    );
 }

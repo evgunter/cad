@@ -1026,8 +1026,12 @@ mod tests {
             frame.u_ref,
         );
         let spec = || {
-            geom_brep::EdgeCurveSpec::arc_of_circle(circle.clone(), t0, t0 + core::f64::consts::TAU)
-                .unwrap()
+            geom_brep::EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(circle.clone()),
+                t0,
+                t0 + core::f64::consts::TAU,
+            )
+            .unwrap()
         };
         // The control: on the intact body the description mints.
         let mut control = body.clone();
@@ -1124,8 +1128,12 @@ mod tests {
             geom_core::Size::fixture(frame.radius),
             frame.u_ref,
         );
-        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(circle, t0, t0 + core::f64::consts::TAU)
-            .unwrap();
+        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(circle),
+            t0,
+            t0 + core::f64::consts::TAU,
+        )
+        .unwrap();
         TwoFaced {
             body,
             wall,

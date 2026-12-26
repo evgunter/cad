@@ -178,6 +178,7 @@ pub enum Unwound {
 /// it reads is undecided. What is asked is a sign, so the climb starts at
 /// the fewest pieces there are, and a count that encloses nothing is
 /// passed over for a finer one.
+// work-bound: cap — the turn is left undecided, and refuses as `LoopTurnUnread`; a merge that has found its outline passes over a hole left so, and check 6 refuses it
 const ENCLOSURE_PIECES: [usize; 6] = [1, 4, 16, 128, 1024, 8192];
 
 /// A curve as one traversal reads it: its carrier and the interval it

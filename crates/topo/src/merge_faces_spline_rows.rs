@@ -214,9 +214,9 @@ fn sheet_generator(net: &NurbsSurface<f64>, key: SurfaceKey, u: f64) -> EdgeCurv
             key,
             Pcurve::iso_column(u, (0.0, 1.0), (0.0, 1.0)),
         ),
-        carrier: Curve3::Nurbs(Arc::new(
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(net.knot_values_v().clone(), ends, vec![1.0; 2]).unwrap(),
-        )),
+        ))),
         param_start: 0.0,
         param_end: 1.0,
     }
@@ -240,9 +240,9 @@ fn sheet_row(
         .collect();
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(key, Pcurve::iso_row(v, span, span)),
-        carrier: Curve3::Nurbs(Arc::new(
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(net.knot_values_u().clone(), row, vec![1.0; 5]).unwrap(),
-        )),
+        ))),
         param_start: span.0,
         param_end: span.1,
     }
@@ -429,9 +429,9 @@ fn cut_wall(net: &NurbsSurface<f64>, closed: Closed, tol: Tol) -> Body<f64> {
         let span = (0.0, 1.0);
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart_image(key, Pcurve::iso_column(u, span, span)),
-            carrier: Curve3::Nurbs(Arc::new(
+            carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(
                 NurbsCurve3::new(knots, control, vec![1.0; 3]).unwrap(),
-            )),
+            ))),
             param_start: 0.0,
             param_end: 1.0,
         }
@@ -1447,9 +1447,9 @@ fn round_islanded(tol: Tol) -> (Body<f64>, [FaceKey; 2]) {
     let image = NurbsCurve2::new(knots.clone(), flat, vec![1.0; 6]).unwrap();
     let round = EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(key, Pcurve::General(Arc::new(image))),
-        carrier: Curve3::Nurbs(Arc::new(
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(knots, raised, vec![1.0; 6]).unwrap(),
-        )),
+        ))),
         param_start: 0.0,
         param_end: 1.0,
     };

@@ -3994,12 +3994,12 @@ mod tests {
                 pair: SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(Point3::new(-1.0, 0.0, 0.0)),
             },
-            carrier: geom::Curve3::circle(
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::circle(
                 Point3::origin(),
                 Vec3::unit_z(),
                 geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
-            ),
+            )),
             param_start: 0.0,
             param_end: core::f64::consts::TAU,
         }
@@ -5407,7 +5407,10 @@ mod tests {
             .unwrap();
         let ruling = |description| EdgeCurveSpec {
             description,
-            carrier: geom::Curve3::line(p0, geom_core::UnitVec3::exact_z()),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::line(
+                p0,
+                geom_core::UnitVec3::exact_z(),
+            )),
             param_start: 0.0,
             param_end: 1.0,
         };
