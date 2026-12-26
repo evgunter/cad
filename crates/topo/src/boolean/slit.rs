@@ -203,7 +203,9 @@ use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span, SpanEnd, meet};
 use geom_core::ladder::{Aborts, Refusal, climb_any};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Tol};
 
-use super::ops::{DoorInBand, PieceRead, ReadBack, piece_reading};
+use super::ops::{
+    CrossingOf, DoorInBand, OpContacts, PieceRead, ReadBack, VertexContact, piece_reading,
+};
 use super::{BooleanDecision, BooleanError, Coincide, DeclarationRead};
 use crate::Cell;
 use crate::body::Body;
@@ -536,11 +538,11 @@ pub(super) struct Parted {
 /// the splits' and the re-description's refusals.
 pub(super) fn part_riders<T, F>(
     body: &mut Body<T>,
-    contacts: &ContactRecords,
+    (contacts, points): (&OpContacts, &BTreeMap<VertexKey, Point3<T>>),
     (rows, read_back): (&mut Vec<crate::Coincidence>, &mut ReadBack<F>),
     band: Band,
     tol: Tol,
-) -> Result<(Vec<Parted>, ContactRecords), BooleanError>
+) -> Result<Partings, BooleanError>
 where
     T: Decide + crate::props::AtRestPolicy,
     F: Fn(Cell) -> Result<super::ops::End, super::ops::Unspelled>,
@@ -556,7 +558,9 @@ where
     let mut divided_faces: BTreeSet<FaceKey> = BTreeSet::new();
     // The records as the divisions leave them: each crossing a
     // vertex-vertex record between its two vertices.
-    let mut records = contacts.clone();
+    let mut records = contacts.records().clone();
+    // Each vertex a division made where vertices had stood, with those.
+    let mut stood: Vec<(VertexKey, Vec<VertexKey>)> = Vec::new();
     // Each piece a division left, with the face it was divided against.
     let mut pieces: BTreeSet<(EdgeKey, FaceKey)> = BTreeSet::new();
     // Each crossing's vertex on the edge a division divided, with the
@@ -607,7 +611,14 @@ where
                 return Err(refused(EdgeInFaceGap::Redivided));
             }
             let against: Vec<FaceKey> = parting.iter().map(|&(f, ..)| f).collect();
-            let division = divide(body, &mut records, edge, &against, band, tol)?;
+            let division = divide(
+                body,
+                (&mut records, contacts, points),
+                edge,
+                &against,
+                band,
+                tol,
+            )?;
             for &row in &division.minted {
                 read_back.minted_edge(row)?;
             }
@@ -617,7 +628,10 @@ where
                     .iter()
                     .flat_map(|&piece| against.iter().map(move |&f| (piece, f))),
             );
-            crossings.extend(division.crossings.into_iter().map(|v| (v, edge, face)));
+            for c in &division.crossings {
+                stood.extend(c.stood(edge));
+            }
+            crossings.extend(division.crossings.iter().map(|c| (c.on_edge, edge, face)));
             // The edge's key holds its first piece, read again with the
             // others.
             read.remove(&edge);
@@ -781,7 +795,7 @@ where
     }
     if parted.is_empty() {
         read_back.debug_every_cell_reads_back(body);
-        return Ok((parted, records));
+        return Ok((parted, records, stood));
     }
     let worklist: Vec<EdgeKey> = parted.iter().flat_map(|p| [p.kept, p.minted]).collect();
     super::ops::describe_edges(body, worklist, &[], band, tol).map_err(super::ops::of_describe)?;
@@ -907,7 +921,7 @@ where
         kept.push(Cited::new(record, records.rows()[cites].cites.clone()));
     }
     read_back.debug_every_cell_reads_back(body);
-    Ok((parted, kept))
+    Ok((parted, kept, stood))
 }
 
 /// The face of `surface` each of `edges`, an edge a parting left, bounds
@@ -3653,11 +3667,119 @@ fn disc_loop<T: geom_brep::ScalarLanes>(
     }
 }
 
+/// What [`part_riders`] hands the op: the partings, the records that hold
+/// after them, and each vertex that a division made where vertices of the op
+/// had stood, with those (`BooleanNaming::restood`).
+pub(super) type Partings = (
+    Vec<Parted>,
+    ContactRecords,
+    Vec<(VertexKey, Vec<VertexKey>)>,
+);
+
+/// One crossing that [`divide`] divided its edge at.
+struct Divided {
+    /// The edge's new vertex.
+    on_edge: VertexKey,
+    /// The new vertex of the edge of the loops it crosses, with that edge;
+    /// `None` where it crosses at a vertex of the loops.
+    on_loop: Option<(EdgeKey, VertexKey)>,
+    /// The contact between vertices that stood here, where a record says that
+    /// one did ([`stood_at`]).
+    of: Option<VertexContact>,
+}
+
+impl Divided {
+    /// Each new vertex here with the vertices it stands for, `edge` the edge
+    /// divided.
+    fn stood(&self, edge: EdgeKey) -> impl Iterator<Item = (VertexKey, Vec<VertexKey>)> + '_ {
+        let sides = self.of.iter().flatten();
+        sides.filter_map(move |(e, stood)| {
+            let made = if *e == edge {
+                Some(self.on_edge)
+            } else {
+                self.on_loop.filter(|&(g, _)| g == *e).map(|(_, v)| v)
+            };
+            made.filter(|_| !stood.is_empty())
+                .map(|v| (v, stood.clone()))
+        })
+    }
+}
+
+/// **The contact between vertices that stood at each of `ordered`**, the
+/// crossings of `along`, an edge [`divide`] divides, from its far end back.
+/// It is read off the record that names the crossing
+/// ([`OpContacts::crossing`]). Where that one record names several crossings,
+/// it is of as many contacts, and the two go together in their order along
+/// the edge, each contact's place the point its vertices held (`points`).
+///
+/// `None` where the two edges' own meeting is recorded, where several records
+/// name the crossing, and where the contacts are not told apart: they are not
+/// as many as the crossings, or a place does not read. The crossing is as
+/// good, and what it stands for is not said.
+fn stood_at<T: geom::StoresFoot>(
+    along: &Span<'_, T>,
+    ordered: &[Crossing<T>],
+    (contacts, points): (&OpContacts, &BTreeMap<VertexKey, Point3<T>>),
+    band: Band,
+) -> Vec<Option<VertexContact>> {
+    let mut out = vec![None; ordered.len()];
+    let mut read = BTreeSet::new();
+    for crossing in ordered {
+        let [named] = crossing.named[..] else {
+            continue;
+        };
+        let CrossingOf::Vertices(of) = contacts.crossing(named) else {
+            continue;
+        };
+        if !read.insert(named) {
+            continue;
+        }
+        let at: Vec<usize> = (0..ordered.len())
+            .filter(|&k| ordered[k].named.contains(&named))
+            .collect();
+        if at.len() != of.len() || at.iter().any(|&k| ordered[k].named.len() != 1) {
+            continue;
+        }
+        let of = match in_order(along, of, points, band) {
+            Some(of) => of,
+            None => continue,
+        };
+        for (k, one) in at.into_iter().zip(of) {
+            out[k] = Some(one);
+        }
+    }
+    out
+}
+
+/// `contacts` in their order along `along` from its far end back
+/// ([`slot_from_far_end`]); `None` where a place or an order does not read.
+/// One contact is in order unread.
+fn in_order<T: geom::StoresFoot>(
+    along: &Span<'_, T>,
+    contacts: Vec<VertexContact>,
+    points: &BTreeMap<VertexKey, Point3<T>>,
+    band: Band,
+) -> Option<Vec<VertexContact>> {
+    if contacts.len() < 2 {
+        return Some(contacts);
+    }
+    let unread = run_past_desync;
+    let mut placed: Vec<(T, VertexContact)> = Vec::new();
+    for contact in contacts {
+        let v = contact.iter().find_map(|(_, stood)| stood.first())?;
+        let at = on_span(along, *points.get(v)?, band, unread()).ok()?;
+        let before = placed.iter().map(|&(t, _)| t);
+        let slot = slot_from_far_end(along.carrier(), before, at, unread, band).ok()?;
+        placed.insert(slot, (at, contact));
+    }
+    Some(placed.into_iter().map(|(_, contact)| contact).collect())
+}
+
 /// What [`divide`] left: the edge's pieces, the edge's key holding the
-/// first, and its vertex at each crossing.
+/// first, and its crossings.
 struct Division {
     pieces: Vec<EdgeKey>,
-    crossings: Vec<VertexKey>,
+    crossings: Vec<Divided>,
     /// Each edge the division minted, the edge's pieces and those of
     /// each edge of the loops it crossed, as `(new edge, divided edge)`.
     minted: Vec<(EdgeKey, EdgeKey)>,
@@ -3689,7 +3811,11 @@ struct Division {
 /// ([`parting_order`]'s straddle); the splits' refusals.
 fn divide<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
-    records: &mut ContactRecords,
+    (records, contacts, points): (
+        &mut ContactRecords,
+        &OpContacts,
+        &BTreeMap<VertexKey, Point3<T>>,
+    ),
     edge: EdgeKey,
     faces: &[FaceKey],
     band: Band,
@@ -3774,6 +3900,7 @@ fn divide<T: Decide + crate::props::AtRestPolicy>(
             on_g.insert(slot, (at, k));
         }
     }
+    let stood = stood_at(&along, &ordered, (contacts, points), band);
     let divided = |e: EdgeKey| e == edge || crossed_edges.contains_key(&e);
     // Each vertex a record rests on a divided edge, by the record, with
     // the index along that edge of the piece holding it: how many of the
@@ -3862,14 +3989,21 @@ fn divide<T: Decide + crate::props::AtRestPolicy>(
         );
     }
     for (k, crossing) in ordered.iter().enumerate() {
-        let on_boundary = match crossing.crossed {
-            Crossed::Edge(..) => *on_loops.get(&k).ok_or_else(desync)?,
-            Crossed::Corner(corner) => corner,
+        let (on_boundary, on_loop) = match crossing.crossed {
+            Crossed::Edge(g, _) => {
+                let v = *on_loops.get(&k).ok_or_else(desync)?;
+                (v, Some((g, v)))
+            }
+            Crossed::Corner(corner) => (corner, None),
         };
         let split = body.split_edge_onto(edge, crossing.at, on_boundary, tol)?;
         pieces.push(split.new_edge);
         division_minted.push((split.new_edge, edge));
-        ends.push(split.vertex);
+        ends.push(Divided {
+            on_edge: split.vertex,
+            on_loop,
+            of: stood[k].clone(),
+        });
         joined.push((crossing.named.clone(), split.vertex, on_boundary));
     }
     along_pieces.insert(
@@ -4673,7 +4807,7 @@ mod marched_rider {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod spline_rider {
     use super::{
-        EdgeInFaceGap, LiesIn, Placed, ReadBack, conic_or_line_on, divide, part_riders,
+        EdgeInFaceGap, LiesIn, OpContacts, Placed, ReadBack, conic_or_line_on, divide, part_riders,
         rest_on_boundary, riders,
     };
     use crate::Body;
@@ -4681,7 +4815,7 @@ mod spline_rider {
     use crate::coincidence::{Cited, Cites};
     use crate::entity::{EdgeKey, FaceKey};
     use geom_core::{Band, Point3, Tol, Vec3};
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -4814,7 +4948,7 @@ mod spline_rider {
         as_spline(&mut body, keel);
         let got = part_riders(
             &mut body,
-            &contacts,
+            (&OpContacts::of_edges(contacts.clone()), &BTreeMap::new()),
             (
                 &mut Vec::new(),
                 &mut ReadBack::new(|c| Ok((crate::boolean::Operand::A, c))),
@@ -4873,7 +5007,7 @@ mod spline_rider {
         as_spline(&mut body, keel);
         let got = part_riders(
             &mut body,
-            &contacts,
+            (&OpContacts::of_edges(contacts.clone()), &BTreeMap::new()),
             (
                 &mut Vec::new(),
                 &mut ReadBack::new(|c| Ok((crate::boolean::Operand::A, c))),
@@ -5042,7 +5176,11 @@ mod spline_rider {
         let (mut body, face, keel, mut records) = keel_across_a_notch();
         let division = divide(
             &mut body,
-            &mut records,
+            (
+                &mut records,
+                &OpContacts::of_edges(ContactRecords::default()),
+                &BTreeMap::new(),
+            ),
             keel,
             &[face],
             band(),
@@ -5051,7 +5189,7 @@ mod spline_rider {
         .expect("the keel divides at the notch");
         assert_eq!(division.crossings.len(), 2, "one crossing per notch edge");
         for c in division.crossings {
-            let p = body.points[body.vertices[c].point];
+            let p = body.points[body.vertices[c.on_edge].point];
             let (keys, vertices) = keys_at(&body, p);
             assert_eq!(
                 vertices, 2,
@@ -5119,7 +5257,7 @@ mod spline_rider {
         as_spline(&mut body, keel);
         let got = part_riders(
             &mut body,
-            &contacts,
+            (&OpContacts::of_edges(contacts.clone()), &BTreeMap::new()),
             (
                 &mut Vec::new(),
                 &mut ReadBack::new(|c| Ok((crate::boolean::Operand::A, c))),
@@ -5177,9 +5315,9 @@ mod spline_rider {
         let edges: BTreeSet<EdgeKey> = body.edges().map(|(e, _)| e).collect();
         let faces: BTreeSet<FaceKey> = body.faces().map(|(f, _)| f).collect();
         let mut read_back = ReadBack::new(|c| Ok((crate::boolean::Operand::A, c)));
-        let (parted, _) = part_riders(
+        let (parted, ..) = part_riders(
             &mut body,
-            &contacts,
+            (&OpContacts::of_edges(contacts.clone()), &BTreeMap::new()),
             (&mut Vec::new(), &mut read_back),
             band(),
             Tol::witness(),

@@ -53,7 +53,7 @@ fn notched(outline: &[(f64, f64)], y: (f64, f64)) -> (ProfileDoc, Vec<RecipeNode
 
 /// A block with a notch from below, its feet at `feet` and its tip at
 /// `(3, tip)`, over x from −1 to `end`.
-fn outline(feet: (f64, f64), tip: f64, end: f64) -> Vec<(f64, f64)> {
+pub(crate) fn outline(feet: (f64, f64), tip: f64, end: f64) -> Vec<(f64, f64)> {
     vec![
         (-1.0, -1.0),
         (feet.0, -1.0),
@@ -67,7 +67,10 @@ fn outline(feet: (f64, f64), tip: f64, end: f64) -> Vec<(f64, f64)> {
 
 /// Each name of `node`'s table, read past the node's own id → where what it
 /// names stands: its vertices, to a millionth.
-fn placed(ev: &Evaluation<f64>, node: RecipeNodeId) -> BTreeMap<String, Vec<Vec<String>>> {
+pub(crate) fn placed(
+    ev: &Evaluation<f64>,
+    node: RecipeNodeId,
+) -> BTreeMap<String, Vec<Vec<String>>> {
     let body = body_of(ev, node);
     let at = |v: VertexKey| {
         let p = topo::readback::vertex_point(&body, v).expect("a live vertex");
@@ -107,7 +110,7 @@ fn placed(ev: &Evaluation<f64>, node: RecipeNodeId) -> BTreeMap<String, Vec<Vec<
 
 /// Every order of `members` intersects, and each name stands at one place in
 /// all of them. The table of the first.
-fn alike(
+pub(crate) fn alike(
     label: &str,
     doc: &ProfileDoc,
     members: &[RecipeNodeId],
@@ -144,7 +147,7 @@ fn alike(
 }
 
 /// The names of `table` that stand at the point `at` alone.
-fn names_at(table: &BTreeMap<String, Vec<Vec<String>>>, at: [f64; 3]) -> usize {
+pub(crate) fn names_at(table: &BTreeMap<String, Vec<Vec<String>>>, at: [f64; 3]) -> usize {
     let at = format!("{at:?}");
     table
         .values()

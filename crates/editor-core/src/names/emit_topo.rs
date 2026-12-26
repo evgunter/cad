@@ -3710,6 +3710,8 @@ struct Fused {
     /// Each copy per cone → the vertex it copies, and how many fusions came
     /// before it (`BooleanNaming::copied_after`).
     copied: BTreeMap<VertexKey, (VertexKey, usize)>,
+    /// `BooleanNaming::restood`.
+    restood: BTreeMap<VertexKey, Vec<VertexKey>>,
 }
 
 impl Fused {
@@ -3718,13 +3720,16 @@ impl Fused {
             let after = naming.copied_after.get(&copy).copied();
             (copy, from, after.unwrap_or(0))
         });
-        Self::from_rows(naming.vertex_merges.rows(), copies, &naming.null_copies)
+        let mut fused = Self::from_rows(naming.vertex_merges.rows(), copies, &naming.null_copies);
+        fused.restood = naming.restood.clone();
+        fused
     }
 
     /// From the zips' and the partings' fusions `(dead, kept)`
     /// (`vertex_merges`), the copies per cone, each `(copy, the vertex it
     /// copies, how many fusions came before it)`, and the null copies, each
-    /// in the order made.
+    /// in the order made, with no vertex made where others had stood
+    /// ([`Fused::of`] adds those).
     fn from_rows(
         merges: &[(VertexKey, VertexKey)],
         copies: impl IntoIterator<Item = (VertexKey, VertexKey, usize)>,
@@ -3745,6 +3750,7 @@ impl Fused {
                 .into_iter()
                 .map(|(c, from, n)| (c, (from, n)))
                 .collect(),
+            restood: BTreeMap::new(),
         }
     }
 
@@ -3762,7 +3768,8 @@ impl Fused {
     /// **The vertices of the operands that result vertex `v` is**, by the
     /// keys the result had them under. A copy is minted on the result, so it
     /// is no key of either operand, and stands here as the vertex it copies,
-    /// through every split.
+    /// through every split. So is a vertex that a parting made where others
+    /// had stood, and those stand here after it, one hop on.
     fn stands_for(&self, v: VertexKey) -> StandsFor {
         let mut own = Vec::new();
         let mut shared = Vec::new();
@@ -3787,9 +3794,12 @@ impl Fused {
                 }
                 hop = hop
                     .iter()
-                    .flat_map(|k| self.into.get(k).into_iter().flatten())
-                    .filter(|&&(row, _)| row < before)
-                    .map(|&(_, dead)| dead)
+                    .flat_map(|&k| {
+                        let stood = self.restood.get(&self.origin(k)).into_iter().flatten();
+                        let fused = self.into.get(&k).into_iter().flatten();
+                        let fused = fused.filter(|&&(row, _)| row < before);
+                        stood.copied().chain(fused.map(|&(_, dead)| dead))
+                    })
                     .collect();
             }
             first = false;
