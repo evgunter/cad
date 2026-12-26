@@ -562,11 +562,6 @@ shapes! {
 shapes! {
     /// What a joined edge's cover holds ([`NamingError::UnsupportedJoin`]).
     JoinShape {
-        /// A split joined a section chord beside a merged operand face to
-        /// operand edges: the seam rule reads the case where the
-        /// merged face holds the section, not this mirror.
-        ChordBesideMergedFace => "joins a section chord beside a merged operand face to operand \
-                                  edges",
         /// A door joined an edge it minted outright (an end arc, a mitre,
         /// a slit, a remnant), which is the image of no input edge.
         Outright => "takes an edge its door minted outright, which no input cell reads",

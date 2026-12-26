@@ -18,9 +18,9 @@ use super::canonical;
 use super::defer::{Lineage, TieRows, Upstream, mint_candidates, mint_rows, put, upstream_name};
 use super::discriminate::{NameRead, band};
 use super::emit::{
-    CrossingSensesShape, DisagreeShape, Incidence, JoinShape, NamingError, Rim, RimShare,
-    SeamSidesShape, SeamVertexShape, WayShape, edge_ends, ent, face_half_edges, name1, read_held,
-    rim_between, rims_between, vertex_point,
+    CrossingSensesShape, DisagreeShape, Incidence, NamingError, Rim, RimShare, SeamSidesShape,
+    SeamVertexShape, WayShape, edge_ends, ent, face_half_edges, name1, read_held, rim_between,
+    rims_between, vertex_point,
 };
 use super::groups::{Emitted, GroupRecord, Parent};
 use super::merged::{self, NESTED_MERGED};
@@ -210,6 +210,7 @@ pub(crate) fn name_split<T: Decide>(
         target_node,
         target_table,
         lineage: &naming.joined_lineage,
+        copies: &naming.edge_copies,
         covers: &covers,
     };
     let mut merged = name_split_merges(node, &mut halves, &sides, naming, &keeps, target_body)?;
@@ -778,8 +779,9 @@ fn lies_as_operand_edge<T: Decide>(
 
 /// A split half's section chords: each edge of `body` bounding a face
 /// the cut drew (`SplitNaming::holds_section`), with the operand face
-/// across it, but for one that is an operand edge lying in the plane
-/// ([`lies_as_operand_edge`]).
+/// across it, but for one that is an operand edge lying in the plane, for
+/// all of it or for part. `joined` says which a joined edge is, and
+/// [`lies_as_operand_edge`] any other.
 ///
 /// # Panics
 ///
@@ -789,6 +791,7 @@ fn split_chords<T: Decide>(
     body: &Body<T>,
     naming: &SplitNaming,
     merged: &SplitMerges,
+    joined: &BTreeMap<EdgeKey, Joined>,
     root_of: &BTreeMap<EdgeKey, EdgeKey>,
     target_table: &NameTable,
     target_body: &Body<T>,
@@ -807,20 +810,33 @@ fn split_chords<T: Decide>(
                 "section chord {e:?} lies between two faces the cut drew: {BETWEEN_SECTIONS}"
             );
         }
-        let root = root_of[&e];
-        if !lies_as_operand_edge(body, e, root, naming, merged, target_table, target_body) {
+        let chord = match joined.get(&e) {
+            Some(joined) => matches!(joined, Joined::Chord),
+            None => {
+                let root = root_of[&e];
+                !lies_as_operand_edge(body, e, root, naming, merged, target_table, target_body)
+            }
+        };
+        if chord {
             out.insert(e, other);
         }
     }
     out
 }
 
-/// How a split names an edge its closing join made, read off the join
-/// records (`SplitNaming::edge_joins`) by the input cells the edge's
-/// cover lies along (`topo::join_covers`, each covered edge chased to
-/// its operand root through `SplitNaming::joined_lineage`).
+/// What an edge that a split's closing join made is, read off the join
+/// records (`SplitNaming::edge_joins`) by the input cells its cover lies
+/// along (`topo::join_covers`, each covered edge chased to its operand
+/// root through `SplitNaming::joined_lineage`). Every stretch of a cover is
+/// an operand edge's or one that the cut drew ([`lies_as_operand_edge`]),
+/// and each variant but the first states what the operand edges come to.
 #[derive(Clone)]
 enum Joined {
+    /// The cut drew it all: a chord of the face across from the section.
+    Chord,
+    /// The cover lies along part of one operand edge whose other pieces
+    /// live on: a piece of that edge.
+    Piece,
     /// The cover lies along exactly one operand edge, and no other live
     /// edge of either side descends from it: the edge IS that operand
     /// edge, cut and joined back whole, and takes its own name.
@@ -836,9 +852,8 @@ enum Joined {
         tied: bool,
         roots: Vec<EdgeKey>,
     },
-    /// The cover lies along section chords and operand edges, both faces
-    /// of one of which the half still holds, one merged with the section:
-    /// named from its two faces, as a seam is.
+    /// The cover lies along operand edges for part, and the cut drew the
+    /// rest: named from its two faces, as a seam is.
     Seam {
         name: StableName,
         tied: bool,
@@ -846,20 +861,8 @@ enum Joined {
     },
 }
 
-/// The joined edges of both sides that lie along operand edges, with
-/// their names ([`Joined`]). An edge left out takes the pass it would take
-/// unjoined:
-/// - its cover lies along section chords, and along no operand edge both
-///   of whose faces the half holds ([`lies_as_operand_edge`]), so it is a
-///   chord of the operand face it crosses, as every chord is
-///   (`SectionEdge`);
-/// - its cover lies along part of ONE operand edge whose other pieces
-///   live on, so it is a piece of that edge (`SplitFragment`).
-///
-/// # Errors
-///
-/// [`NamingError::UnsupportedJoin`] where a section chord joined to operand
-/// edges lies beside a merged face that holds no section.
+/// What each joined edge of both sides is ([`Joined`]), a row for every
+/// edge that a join left.
 #[allow(clippy::too_many_arguments)]
 fn split_joined_readings<T: Decide>(
     node: RecipeNodeId,
@@ -889,7 +892,6 @@ fn split_joined_readings<T: Decide>(
             );
         }
     }
-    let named = |k: EdgeKey| target_table.name_of(&ent(0, EntityKey::Edge(k))).is_some();
     let mut out = BTreeMap::new();
     for (&kept, cover) in covers {
         if !sides.iter().any(|sb| sb.body.get_edge(kept).is_some()) {
@@ -899,48 +901,56 @@ fn split_joined_readings<T: Decide>(
                  leave that edge live in its half"
             );
         }
+        let body = half_holding(sides, kept);
+        let (f0, f1) = live_edge_sides(body, kept, "the half it was found in holds it");
+        // Off the plane the cut draws nothing, and every stretch is an
+        // operand edge's.
+        let on_plane = naming.holds_section(f0) || naming.holds_section(f1);
         let mut roots = BTreeSet::new();
-        let mut chords = 0usize;
+        let mut drawn = false;
         for &c in cover {
             let root = chase_split_lineage(sides, target_table, lineage, c);
-            if named(root) {
+            if !on_plane
+                || lies_as_operand_edge(body, kept, root, naming, merged, target_table, target_body)
+            {
                 roots.insert(root);
             } else {
-                chords += 1;
+                drawn = true;
             }
         }
         if roots.is_empty() {
-            continue; // chords alone: the chord pass names it
+            out.insert(kept, Joined::Chord);
+            continue;
+        }
+        if drawn {
+            let mut sides = Vec::with_capacity(2);
+            for f in [f0, f1] {
+                sides.push(merged.parent_of(f, naming, target_node, target_table)?);
+            }
+            sides.sort_by(|a, b| a.0.cmp(&b.0));
+            let tied = sides.iter().any(|&(_, tied)| tied);
+            let [a, b] = [0, 1].map(|i: usize| sides[i].0.clone());
+            let seam = Joined::Seam {
+                name: canonical::form(name1(EntityKind::Edge, node, RoleSeg::Seam { a, b })),
+                tied,
+                parents: [f0, f1]
+                    .map(|f| merged.parent_faces(f, naming))
+                    .into_iter()
+                    .collect(),
+            };
+            out.insert(kept, seam);
+            continue;
         }
         // Whole: no other live edge of either side descends from the root.
         let whole = |r: EdgeKey| root_of.iter().all(|(&e, &er)| er != r || e == kept);
-        if chords > 0 {
-            let seam =
-                split_join_seam(node, sides, naming, merged, kept, target_node, target_table)?;
-            let body = half_holding(sides, kept);
-            let lies = |&r: &EdgeKey| {
-                lies_as_operand_edge(body, kept, r, naming, merged, target_table, target_body)
-            };
-            // Where the half holds both faces of none of the edges, the cut
-            // drew it all, and the chord pass names it.
-            if let Some((name, tied, parents)) = seam
-                && roots.iter().any(lies)
-            {
-                let seam = Joined::Seam {
-                    name,
-                    tied,
-                    parents,
-                };
-                out.insert(kept, seam);
-            }
-            continue;
-        }
         match roots.into_iter().collect::<Vec<_>>().as_slice() {
             [r] if whole(*r) => {
                 let up = upstream_name(target_table, target_node, ent(0, EntityKey::Edge(*r)))?;
                 out.insert(kept, Joined::Whole { up });
             }
-            [_] => {} // a piece: the fragment pass names it
+            [_] => {
+                out.insert(kept, Joined::Piece);
+            }
             several => {
                 let mut names = Vec::with_capacity(several.len());
                 for &r in several {
@@ -972,7 +982,7 @@ fn split_joined_readings<T: Decide>(
 /// # Panics
 ///
 /// Where neither does: [`split_joined_readings`] finds each live before it
-/// reads it.
+/// asks.
 fn half_holding<'a, T: Decide>(sides: &[Side<'a, T>], kept: EdgeKey) -> &'a Body<T> {
     let mut halves = sides.iter().map(|s| s.body);
     halves
@@ -983,56 +993,6 @@ fn half_holding<'a, T: Decide>(sides: &[Side<'a, T>], kept: EdgeKey) -> &'a Body
                  found it live before reading it"
             )
         })
-}
-
-/// The seam name of `kept`, a split's joined edge, where one of its two
-/// faces is a face the merge kept: `Seam` of its two faces' parents in
-/// name order (N3: a seam cites the merged face's `Merged` set and the
-/// other face's operand face), whether either descends from a tie, and
-/// the two parents. `None` where neither face is a merged one.
-fn split_join_seam<T: Decide>(
-    node: RecipeNodeId,
-    sides: &[Side<'_, T>],
-    naming: &SplitNaming,
-    merged: &SplitMerges,
-    kept: EdgeKey,
-    target_node: RecipeNodeId,
-    target_table: &NameTable,
-) -> Result<Option<(StableName, bool, ParentEntities<EntityKey>)>, NamingError> {
-    let body = half_holding(sides, kept);
-    let (f0, f1) = live_edge_sides(body, kept, "the half it was found in holds it");
-    let (m, m_face, other) = match (merged.kept.get(&f0), merged.kept.get(&f1)) {
-        (Some(m), None) => (m, f0, f1),
-        (None, Some(m)) => (m, f1, f0),
-        _ => return Ok(None),
-    };
-    if naming.holds_section(other) {
-        if naming.holds_section(m_face) {
-            unreachable!(
-                "split joined edge {kept:?} lies between faces {f0:?} and {f1:?}, both drawn by \
-                 the cut: {BETWEEN_SECTIONS}"
-            );
-        }
-        return Err(NamingError::UnsupportedJoin {
-            edge: kept,
-            shape: JoinShape::ChordBesideMergedFace,
-        });
-    }
-    let (parent, tied) = merged.parent_of(other, naming, target_node, target_table)?;
-    let (a, b) = if *parent <= *m.name {
-        (parent, m.name.clone())
-    } else {
-        (m.name.clone(), parent)
-    };
-    let name = canonical::form(name1(EntityKind::Edge, node, RoleSeg::Seam { a, b }));
-    let parents = BTreeSet::from([
-        merged.parent_faces(other, naming),
-        m.operand_faces
-            .iter()
-            .map(|&f| EntityKey::Face(f))
-            .collect(),
-    ]);
-    Ok(Some((name, tied || m.tied, parents)))
 }
 
 /// Split edges + vertices: pass-through, `SectionEdge` (chords),
@@ -1134,23 +1094,21 @@ fn name_split_edges_vertices<T: Decide>(
         let slot = s.slot();
         let body = s.body;
         let HalfNames { t, tie, .. } = &mut halves[slot];
-        let chord_faces = split_chords(body, naming, merged, &root_of, target_table, target_body);
+        let chord_faces = split_chords(
+            body,
+            naming,
+            merged,
+            &joined,
+            &root_of,
+            target_table,
+            target_body,
+        );
         // Chord edges named by the operand face their section boundary
         // runs across. A section line that re-enters ONE operand face
         // (an inner loop, or any non-convex face) cuts several chords
         // `SectionEdge{side, face}` spells alike: pieces of one parent,
         // told apart by their ends like any other (N2).
         for (&e, &other) in &chord_faces {
-            if joined.contains_key(&e) {
-                // An operand edge lying in the cut plane bounds a section
-                // face as a chord does; joined, it is named by the
-                // operand edges its cover lies along, below. Reaching
-                // this takes a vertex on the plane between two collinear
-                // operand edges in it whose every off-plane edge fell to
-                // the other half; no `ci` row builds one, and the records
-                // decide the reading whatever `chord_faces` holds.
-                continue;
-            }
             let (parent, tied) = merged.parent_of(other, naming, target_node, target_table)?;
             let name = name1(
                 EntityKind::Edge,
@@ -1200,7 +1158,7 @@ fn name_split_edges_vertices<T: Decide>(
                     group.1.push(e);
                     continue;
                 }
-                None => {}
+                Some(Joined::Chord | Joined::Piece) | None => {}
             }
             if chord_faces.contains_key(&e) {
                 continue;
@@ -5725,12 +5683,15 @@ fn face_edges<T: geom_core::Real>(body: &Body<T>, f: FaceKey) -> Vec<EdgeKey> {
 /// alone. An edge of the half holds a stretch of the operand edge it
 /// descends from, through the split's `SplitEdge` records and, for an
 /// edge a join made, through each edge its cover lies along
-/// (`SplitNaming::joined_lineage`).
+/// (`SplitNaming::joined_lineage`). A copy of an operand edge in the plane
+/// (`SplitNaming::edge_copies`) lies along that edge as the original does:
+/// which of the two a half holds follows the way the plane faces.
 struct KeepsReading<'r, 's, T: Decide> {
     sides: &'r [Side<'s, T>],
     target_node: RecipeNodeId,
     target_table: &'r NameTable,
     lineage: &'r BTreeMap<EdgeKey, EdgeKey>,
+    copies: &'r topo::EdgeCopies,
     covers: &'r BTreeMap<EdgeKey, Vec<EdgeKey>>,
 }
 
@@ -5745,6 +5706,7 @@ impl<T: Decide> KeepsReading<'_, '_, T> {
         let mut lines = BTreeSet::new();
         for e in edges {
             for c in self.covers.get(&e).cloned().unwrap_or_else(|| vec![e]) {
+                let c = self.copies.root(c);
                 let root = chase_split_lineage(self.sides, self.target_table, self.lineage, c);
                 if parents.contains(&root) {
                     let up = upstream_name(
