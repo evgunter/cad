@@ -2401,12 +2401,14 @@ pub(super) fn torus_cover<T: Decide + geom_core::CertifiedBounds>(
     let mut claims = Vec::with_capacity(members.len());
     let mut beside = Vec::with_capacity(members.len());
     for &(key, _) in members {
-        let loops = super::flat_loops(body.proven_face(key)).map_err(|_| {
-            PropsError::QuadratureUnsupported {
-                what: "a torus's cover census over a face whose loops do not flatten",
-            }
+        let face = body.proven_face(key);
+        let loops = super::flat_loops(face).map_err(|_| PropsError::QuadratureUnsupported {
+            what: "a torus's cover census over a face whose loops do not flatten",
         })?;
-        claims.push(match torus_claim(body, surface, key, &loops, band) {
+        let claim = super::face_tips(face)
+            .ok()
+            .and_then(|held| torus_claim(surface, &loops, &held, face.sense(), band));
+        claims.push(match claim {
             Some(claim) => Ok(claim),
             None => {
                 let (face, area) = rotational_face(body, chart_of(surface)?, &loops)?;
@@ -2443,55 +2445,38 @@ pub(super) fn torus_cover<T: Decide + geom_core::CertifiedBounds>(
 }
 
 /// **What a torus face claims, by its closed form**: its area under its bit,
-/// enclosed as the volume's sign reads it (`super::volume_sign`). At a scalar
-/// whose sums are enclosures it is the walk's own; at one that rounds, the
+/// enclosed as a volume's sign is read ([`super::sums_enclose`]). Where the
+/// walk's sums are enclosures it is the walk's own; where they round, the
 /// closed form run again at the interval scalar over the stored geometry
 /// ([`closed_form`]). `None` where the closed form does not read the face,
 /// which is then the lane's to enter.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
 // only through QuadLane::certified and never formed at a dual
-fn torus_claim<T: Decide + geom_core::CertifiedBounds>(
-    body: &Body<T>,
+pub(super) fn torus_claim<T: Decide + geom_core::CertifiedBounds>(
     surface: &Surface<T>,
-    key: crate::entity::FaceKey,
     loops: &[super::FlatLoop<T>],
+    held: &[Point3<T>],
+    sense: geom_brep::FaceSense,
     band: Band,
 ) -> Option<quad::TorusClaimQ<'static>> {
     let edges = || loops.iter().flat_map(|(edges, _)| edges);
     if super::takes_quadrature(surface, edges().map(|e| &e.carrier)) {
         return None;
     }
-    let face = body.proven_face(key);
-    let (sense, held) = (face.sense(), super::face_tips(face).ok()?);
-    let about = edges().next()?.traversal_ends().0;
-    let area = match T::WITNESS {
-        geom_core::Witness::Exact => {
-            let slices: Vec<&[LoopEdge<T>]> = loops.iter().map(|(run, _)| run.as_slice()).collect();
-            let read =
-                geom_brep::props::curved_face_about(surface, &slices, &held, sense, band, about)?;
-            Interval::from_certified(read.ok()?.area)
-        }
-        geom_core::Witness::Inexact => {
-            let loops = super::edges_of(loops);
-            let iv = Interval::from_certified;
-            let about = Point3::new(iv(about.x), iv(about.y), iv(about.z));
-            closed_form(surface, &loops, &held, sense, band, about, None)
-                .ok()?
-                .0
-                .area
-        }
+    let runs = super::edges_of(loops);
+    // The area is the same about every point.
+    let area = if super::sums_enclose::<T>() {
+        let read = super::closed_form_of(surface, &runs, held, sense, band).ok()?;
+        Interval::from_certified(read.area)
+    } else {
+        let origin = Point3::origin();
+        let (read, _) = closed_form(surface, &runs, held, sense, band, origin, None).ok()?;
+        read.area
     };
-    let lengths = loops
-        .iter()
-        .map(|(run, _)| {
-            run.iter()
-                .map(|e| {
-                    let e = certified_edge(e);
-                    let length = e.carrier.conic()?.speed_hi() * (e.t1 - e.t0);
-                    let hi = geom_core::interval::certified_hi;
-                    Some(hi(length).max(hi(-length)))
-                })
-                .collect::<Option<_>>()
+    let lengths = edges()
+        .map(|e| {
+            let e = certified_edge(e);
+            Some((e.carrier.conic()?.speed_hi() * (e.t1 - e.t0)).mag())
         })
         .collect::<Option<_>>()?;
     Some(quad::TorusClaimQ::Measured { area, lengths })

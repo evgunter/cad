@@ -36,6 +36,10 @@ region.
 
 Counted over `sweep`'s fast set and 588 rows of its slow set (names of tori,
 tubes, rings, pins, boxes and the box scalars), at 1e-9: this bend's is the only
-body whose closed form reads a face that the lane's census refuses, beside one at
+body *there* whose closed form reads a face that the lane's census refuses. The
+defect is wider. At `Sym<Interval>` the review found every bend that it generated
+and that built refused by the old reading, solid or hollow: `± 1e-6` on the major
+radius, on the tube's or on the end angle, and `± 1e-5` on the major. Beside it
+in the count stands one at
 `f64` whose row stores a chart row on the wrong half-edge on purpose
 (`completion_keeps_what_a_face_stores`), and which is refused all the same.

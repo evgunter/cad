@@ -17713,9 +17713,7 @@ mod tests {
 
     /// **A seam region's refused census is check 7's to report**, as the
     /// refusal the mass-property doors give, where nothing else is wrong. The
-    /// census reads a face by what measures it, so a body whose census
-    /// refuses is refused by the measure too, and the refusal is handed over
-    /// here by the door check 6 hands it by.
+    /// refusal is handed over here by the door check 6 hands it by.
     #[test]
     fn a_refused_census_is_reported_where_nothing_else_is() {
         use geom_brep::props::PropsError;

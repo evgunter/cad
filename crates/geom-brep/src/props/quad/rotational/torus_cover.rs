@@ -34,9 +34,9 @@ pub enum TorusClaimQ<'f> {
     Measured {
         /// Its area under its bit, enclosed.
         area: Interval,
-        /// Each loop's edges' lengths from above, in the order the face holds
-        /// them.
-        lengths: Vec<Vec<f64>>,
+        /// Its edges' lengths from above, loop by loop in the order the
+        /// face holds them.
+        lengths: Vec<f64>,
     },
 }
 
@@ -121,8 +121,10 @@ pub fn torus_cover_by_count(senses: &[bool], bounded: bool) -> Option<SeamCover>
 /// unless its enclosure holds one whole number.
 ///
 /// **What that costs.** The shared edges cancel in truth and not in the
-/// enclosure: the remainder is as wide as every member's edges stand off
-/// their chart images, shared ones twice, and no later round narrows that.
+/// enclosure: the remainder is as wide as the edges of every member that was
+/// entered stand off their chart images, shared ones twice, and no later
+/// round narrows that. A measured member's area is of its edges as stored,
+/// and has no such width.
 /// It is metered over the rim alone, so a small gap in a region with long
 /// shared edges that were fitted would read in band. The edges that a body's
 /// torus faces share are circles, whose images are read to rounding.
@@ -150,8 +152,8 @@ pub fn torus_cover_by_count(senses: &[bool], bounded: bool) -> Option<SeamCover>
 /// **Which reader gives the area.** Where the closed form reads a face, its
 /// area is the claim: it is what the face's volume is measured by, and over a
 /// box it closes the face's loops by its symbols, where the lane has their
-/// chart images alone and may not close them. So no region is refused for a
-/// face that is measured. The lane's reading is for the rest.
+/// chart images alone and may not close them. So no region is refused because
+/// a face that is measured could not be entered.
 ///
 /// Like the sphere's it reads areas, so faces that overlap and still claim
 /// no more than the whole between them pass.
@@ -187,10 +189,9 @@ pub fn torus_region_cover<T: Decide>(
         .iter()
         .map(|TorusMemberQ { sense, face, across }| {
             let (area, own): (_, Vec<f64>) = match face {
-                TorusClaimQ::Measured { area, lengths } => (
-                    Area::Measured(*area),
-                    lengths.iter().flatten().copied().collect(),
-                ),
+                TorusClaimQ::Measured { area, lengths } => {
+                    (Area::Measured(*area), lengths.clone())
+                }
                 TorusClaimQ::Entered(face) => {
                     if !matches!(face.face.0.chart, RotationalChartQ::Torus { .. }) {
                         return Err(PropsError::QuadratureUnsupported {
