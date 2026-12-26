@@ -16597,7 +16597,7 @@ fn on_plane_at_both<T: Decide>(
         return Ok(false);
     }
     for end in on {
-        // question-mark: not-a-search — an edge is on the plane between two points only by both.
+        // An edge is on the plane between two points only by both.
         end.rests()?;
     }
     Ok(true)
