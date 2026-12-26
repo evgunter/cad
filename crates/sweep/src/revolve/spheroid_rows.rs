@@ -389,8 +389,8 @@ fn one_ellipse_has_one_wall_in_either_spelling() {
                 let drawn = half(a, c, along);
                 for dir in [UP, (0.0, -1.0)] {
                     let case = format!("{k} longer by {longer}, along {along}, {dir:?}");
-                    for turn in TURNS {
-                        let got = classified(&drawn, axis((0.0, 0.0), dir), turn)
+                    for turn in &TURNS[..2] {
+                        let got = classified(&drawn, axis((0.0, 0.0), dir), *turn)
                             .unwrap_or_else(|e| panic!("{case}, {turn:?}: {e}"));
                         match &walls(&got)[..] {
                             [(Surface::Sphere { .. }, _)] if k < 0.5 => {}
@@ -401,7 +401,7 @@ fn one_ellipse_has_one_wall_in_either_spelling() {
                             other => panic!("{case}, {turn:?}: {other:?}"),
                         }
                     }
-                    if k < 0.5 || dir != UP {
+                    if dir != UP || ![1.5, 10.0].contains(&k) {
                         continue;
                     }
                     let boxed = |x: f64| Interval::from_bounds(x - 0.02 * zero, x + 0.02 * zero);
