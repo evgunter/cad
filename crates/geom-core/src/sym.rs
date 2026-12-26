@@ -5850,6 +5850,12 @@ impl<T: Real> Real for Sym<T> {
         Self::posed_nearest_unit(v)
     }
 
+    /// `stored`, its node with it: the node is the value's identity, and
+    /// the combination over the reals is `stored`.
+    fn with_value_of(self, stored: Self) -> Self {
+        stored.moving_as(self)
+    }
+
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
         Self::posed_quartic(p, q_hat, s)
     }

@@ -973,6 +973,13 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         })
     }
 
+    fn with_value_of(self, stored: Self) -> Self {
+        Self {
+            value: self.value.with_value_of(stored.value),
+            ..self
+        }
+    }
+
     /// The value `T`'s ([`Real::axis_foot`]); the derivative the plain
     /// formulas' chain rule.
     fn axis_foot(

@@ -34,10 +34,11 @@
 #  - geom surfaces/nurbs.rs — Column::through keeps a blend of one
 #    stored point with itself as that point, so the knot algebra
 #    keeps a collapsed side one stored point (the same clause): it
-#    picks between two sound values of one blend, and decides nothing;
+#    picks between two sound values of one blend, whose tangent a dual
+#    keeps, and decides nothing;
 #  - sweep skin.rs — one_stored_row: a skin's lane whose sections all
 #    hold one stored point (a loft's pinned corner) passes through as
-#    that point, so the wall's side is collapsed (the same clause). It
+#    that point (its value: a dual keeps the solve's tangent), so the wall's side is collapsed (the same clause). It
 #    reads which description the sections hold, and decides nothing.
 # The wrappers one_stored_point and one_stored_row are the channel
 # under another name, as same_enclosure is, so their callers are

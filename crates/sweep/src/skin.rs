@@ -99,6 +99,7 @@ use geom::curves::fit::{
 };
 use geom_brep::SketchSegment;
 use geom_core::Tol;
+use geom_core::bit_identity::moving_as;
 use geom_core::spline::{Built, KnotAlgebraError, Knots, SpanLocate, SplineError};
 use geom_core::{
     Arc2, Band, BandError, Decide, Indeterminate, KERNEL_DEFECT_ENDING, KERNEL_LIMIT_RECOURSE,
@@ -1401,9 +1402,10 @@ fn skin_with<T: SpanLocate>(
     .map_err(|e| SkinError::Fit(Built::new(e)))?;
     // Into the surface's u-major layout, `idx = iu · nv + iv`. A lane
     // whose sections all hold one stored point (a pinned corner) is that
-    // point in every row, passed through unsolved, so a corner the loft
-    // wrote as one point is a collapsed side of the net exactly (DESIGN
-    // `[extensibility]`).
+    // point in every row, its value passed through unsolved, so a corner
+    // the loft wrote as one point is a collapsed side of the net exactly
+    // (DESIGN `[extensibility]`). At a dual the sections may still move it
+    // apart, and each row moves as the solve has it.
     let nv = solved.len();
     let mut control = Vec::with_capacity(n * nv);
     let mut weights = Vec::with_capacity(n * nv);
@@ -1420,12 +1422,11 @@ fn skin_with<T: SpanLocate>(
                 let (x, y, z, w) = (row[at], row[at + 1], row[at + 2], row[at + 3]);
                 (Point3::new(x / w, y / w, z / w), w)
             };
-            let (point, weight) = if one_point {
-                (first, weight)
+            control.push(if one_point {
+                moving_as(first, point)
             } else {
-                (point, weight)
-            };
-            control.push(point);
+                point
+            });
             weights.push(weight);
         }
         at += if lane.is_some() { 3 } else { 4 };
@@ -2187,7 +2188,10 @@ fn skin_strips<T: SpanLocate>(
 /// C⁰ knot, at control column `columns[l][j][i]`, the stacking door's
 /// one reading of [`crease_columns`]) holds its section-`s` point the
 /// same way, so the two walls the loft cuts there each have a collapsed
-/// side.
+/// side. What is held is the point's value: at a dual each section's
+/// corner keeps its own tangent ([`moving_as`]), since the sections may
+/// hold one point here and not beside it, and the walls then move as the
+/// sections do.
 ///
 /// # Errors
 ///
@@ -2222,8 +2226,9 @@ fn pin_strips<T: SpanLocate>(
                 if !pinned(l, j, s) {
                     continue;
                 }
-                let point = lp[j][s].point(0);
+                let held = lp[j][s].point(0);
                 for section in [s, s + 1] {
+                    let point = moving_as(held, lp[j][section].point(0));
                     lp[j][section] = with_point(&lp[j][section], 0, point)?;
                     let last = lp[prev][section].last();
                     lp[prev][section] = with_point(&lp[prev][section], last, point)?;
@@ -2234,7 +2239,7 @@ fn pin_strips<T: SpanLocate>(
                     if !joint(l, j, i, s) {
                         continue;
                     }
-                    let point = lp[j][s].point(at);
+                    let point = moving_as(lp[j][s].point(at), lp[j][s + 1].point(at));
                     lp[j][s + 1] = with_point(&lp[j][s + 1], at, point)?;
                 }
             }

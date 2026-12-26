@@ -930,6 +930,10 @@ impl Real for Interval {
         v
     }
 
+    fn with_value_of(self, stored: Self) -> Self {
+        stored
+    }
+
     /// **The exact foot at the inputs' middles, and each input's width once.**
     /// At the middles the exact expansions are enclosed
     /// ([`stated_axis_foot`]), which is the whole reading where every

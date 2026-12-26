@@ -33,7 +33,9 @@
 //!   reading and the knot algebra that keeps it.
 //!
 //! A scalar type without an arm below (e.g. `Dual`) yields `None`: no bit
-//! channel, so a caller takes the conservative branch (never-equal).
+//! channel, so a caller takes the conservative branch (never-equal). A
+//! dual's value has one, and [`one_stored_point`] is asked of that: it is
+//! a verdict on the values, and claims nothing of the tangents.
 
 /// The bit-faithful identity of one scalar: `f64` ⇒ `(to_bits, 0, 0)`;
 /// `Probe` ⇒ its inner `f64`'s bits; the interval scalar ⇒ its
@@ -82,24 +84,50 @@ pub fn eq_bits<T: crate::Real>(a: &T, b: &T) -> Option<bool> {
     Some(repr_bits(a)? == repr_bits(b)?)
 }
 
-/// **Whether `a` and `b` are one stored point**: every coordinate the
-/// same description ([`eq_bits`]) or both a zero of either sign (`−0`
+/// **Whether `a` and `b` are one stored point**: every coordinate's value
+/// the same description ([`eq_bits`]) or both a zero of either sign (`−0`
 /// and `+0` are one value, so a net revolved from the axis, whose apex
-/// row is `0·x` for `x` of either sign, holds one point there), and
-/// `false` at a scalar with no channel. The one reading of a spline net's collapsed side (DESIGN
+/// row is `0·x` for `x` of either sign, holds one point there). The one
+/// reading of a spline net's collapsed side (DESIGN
 /// `[extensibility]`: a boundary iso whose control points are all one
 /// stored point is a chart singularity), which the singular set's home
-/// reads, and which the knot algebra keeps by carrying such a pair's
-/// blend as the point itself. At an enclosure it reads that the side is
+/// reads, and which a combination of such points keeps
+/// ([`moving_as`]). At an enclosure it reads that the side is
 /// STORED as one point, not that the two hold one: a bound that divides by
 /// the pair's difference asks for an exact point besides
 /// ([`crate::spline::cell_second_quotients_and_ruled`]).
+///
+/// **Read on the values alone** ([`crate::Real::without_tangent`]), as
+/// every verdict is (DESIGN `[scalars]`), so a dual answers as its base
+/// does. Its two points may then move apart: they are one at this
+/// parameter and not beside it. So a caller that goes on to use one point
+/// for the other keeps each one's tangent ([`moving_as`]).
 pub fn one_stored_point<T: crate::Real>(a: &crate::Point3<T>, b: &crate::Point3<T>) -> bool {
-    let zero =
-        |x: &T| eq_bits(x, &T::zero()) == Some(true) || eq_bits(x, &-T::zero()) == Some(true);
+    use crate::Real as _;
+    let zero = |x: &T::Value| {
+        eq_bits(x, &T::Value::zero()) == Some(true) || eq_bits(x, &-T::Value::zero()) == Some(true)
+    };
     [(a.x, b.x), (a.y, b.y), (a.z, b.z)]
+        .map(|(p, q)| (p.without_tangent(), q.without_tangent()))
         .iter()
         .all(|(p, q)| eq_bits(p, q) == Some(true) || (zero(p) && zero(q)))
+}
+
+/// **`stored`, moving as `blend` moves**: what a combination of points
+/// that are all one stored point ([`one_stored_point`]) comes to, `blend`
+/// being the combination as computed. Its value is the point exactly, with
+/// no rounding, and at a dual its tangent is the combination's own
+/// ([`crate::Real::with_value_of`]).
+#[must_use]
+pub fn moving_as<T: crate::Real>(
+    stored: crate::Point3<T>,
+    blend: crate::Point3<T>,
+) -> crate::Point3<T> {
+    crate::Point3::new(
+        blend.x.with_value_of(stored.x),
+        blend.y.with_value_of(stored.y),
+        blend.z.with_value_of(stored.z),
+    )
 }
 
 /// [`eq_bits`] of two `Sym<V>`s, or `None` when `T` is not `Sym<V>`.
@@ -157,6 +185,38 @@ mod tests {
         use crate::Real;
         let a = crate::Dual64::from_f64(1.0);
         assert_eq!(eq_bits(&a, &a), None);
+    }
+
+    /// **At a dual, one stored point is one of the values**, over a point
+    /// and over an enclosure: points that move apart are one, points whose
+    /// values differ are two however they move, and a combination of one
+    /// point is its value to the bit, a zero's sign included, over the
+    /// combination's own tangent.
+    #[test]
+    fn a_duals_one_stored_point_is_one_of_the_values() {
+        fn row<T: crate::dual::KinkJacobian>(x: impl Fn(f64) -> T) {
+            use crate::{Dual, Point3};
+            let at = |p: [f64; 3], d: f64| {
+                let [a, b, c] = p.map(|v| Dual::new(x(v), x(d)));
+                Point3::new(a, b, c)
+            };
+            let (p, q) = (at([0.1, 0.0, 1.0], 2.0), at([0.1, -0.0, 1.0], -3.0));
+            assert!(one_stored_point(&p, &q), "one value, two tangents");
+            let ulp = at([0.1, 0.0, 1.0_f64.next_up()], 2.0);
+            assert!(!one_stored_point(&p, &ulp), "one ulp off, one tangent");
+            let kept = moving_as(q, at([0.1_f64.next_up(), 0.0, 1.0], 5.0));
+            for (got, (value, tangent)) in
+                [kept.x, kept.y, kept.z]
+                    .iter()
+                    .zip([(0.1, 5.0), (-0.0, 5.0), (1.0, 5.0)])
+            {
+                assert_eq!(eq_bits(&got.value, &x(value)), Some(true));
+                assert_eq!(eq_bits(&got.deriv, &x(tangent)), Some(true));
+            }
+        }
+        use crate::Real;
+        row::<f64>(|v| v);
+        row::<crate::Interval>(crate::Interval::from_f64);
     }
 
     /// A `Sym` is its node and its value: the same node and value bits
