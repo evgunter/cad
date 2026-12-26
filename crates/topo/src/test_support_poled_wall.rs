@@ -193,10 +193,12 @@ impl PoledWall {
     }
 
     /// A body of one face on the wall, one vertex at the foot and one at the
-    /// meridian's top at the turn `u`, and the meridian between them.
+    /// meridian's top at the turn `u`, and the meridian between them, one face on both its
+    /// sides at rest where it is a `wrap` edge.
     fn seeded<T: Decide + AtRestPolicy>(
         &self,
         u: f64,
+        wrap: bool,
         tol: Tol,
     ) -> (Body<T>, crate::euler::MevCreated, SurfaceKey) {
         let mut body = Body::<T>::new();
@@ -212,7 +214,11 @@ impl PoledWall {
             r#loop: seed.r#loop,
         };
         let top = at(self.upright().eval(u.rem_euclid(1.0), 1.0));
-        let up = body.mev(site, top, self.meridian(key, u), tol).unwrap();
+        let mut spec = self.meridian(key, u);
+        if let EdgeDescriptionSpec::Chart { wrap: wraps, .. } = &mut spec.description {
+            *wraps = wrap;
+        }
+        let up = body.mev(site, top, spec, tol).unwrap();
         (body, up, key)
     }
 
@@ -225,7 +231,7 @@ impl PoledWall {
     /// Where a construction operator refuses.
     #[must_use]
     pub fn whole<T: Decide + AtRestPolicy>(&self, u: f64, tol: Tol) -> Body<T> {
-        let (mut body, up, key) = self.seeded::<T>(u, tol);
+        let (mut body, up, key) = self.seeded::<T>(u, true, tol);
         if self.cup() {
             let site = MefSite::Chords {
                 he1: up.he_minus,
@@ -239,6 +245,31 @@ impl PoledWall {
         body
     }
 
+    /// A cup in one wall face ([`Self::whole`]) with a strut in it, the
+    /// meridian at the turn `u` from the foot up, and the strut's two halves.
+    ///
+    /// # Panics
+    ///
+    /// Where a construction operator refuses, or the wall is an egg.
+    #[must_use]
+    pub fn strutted(&self, u: f64, tol: Tol) -> (Body<f64>, [crate::HalfEdgeKey; 2]) {
+        assert!(self.cup(), "a strut that ends at a pole turns there");
+        let mut body = self.whole::<f64>(0.0, tol);
+        let from_foot = (body.half_edges())
+            .find(|&(he, _)| body.half_edge_start_point(he).unwrap().z == 0.0)
+            .unwrap()
+            .0;
+        let face = body.face_of_half_edge(from_foot).unwrap();
+        let key = body.get_face(face).unwrap().surface;
+        let site = MevSite::Fan {
+            he1: from_foot,
+            he2: from_foot,
+        };
+        let top = self.upright().eval(u, 1.0);
+        let strut = body.mev(site, top, self.meridian(key, u), tol).unwrap();
+        (body, [strut.he_plus, strut.he_minus])
+    }
+
     /// **The solid inside the wall, in two wall faces**: one over the turn
     /// `[a, b]` and one over the rest, `0 ≤ a < b < 1`.
     ///
@@ -247,7 +278,7 @@ impl PoledWall {
     /// Where a construction operator refuses.
     #[must_use]
     pub fn halved(&self, (a, b): (f64, f64), tol: Tol) -> Body<f64> {
-        let (mut body, up, key) = self.seeded::<f64>(a, tol);
+        let (mut body, up, key) = self.seeded::<f64>(a, false, tol);
         if !self.cup() {
             self.cut(&mut body, &up, key, b, tol);
             return body;
@@ -312,7 +343,7 @@ impl PoledWall {
     /// Where a construction operator refuses.
     #[must_use]
     pub fn wedge<T: Decide + AtRestPolicy>(&self, (a, b): (f64, f64), tol: Tol) -> Body<T> {
-        let (mut body, up, key) = self.seeded::<T>(a, tol);
+        let (mut body, up, key) = self.seeded::<T>(a, false, tol);
         let far = self.cut(&mut body, &up, key, b, tol);
         let f = T::from_f64;
         // The half plane at the turn `u`, facing back along the turn at the

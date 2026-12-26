@@ -104,3 +104,37 @@ fn an_egg_at_the_interval_scalar_turns_as_at_f64() {
         }
     }
 }
+
+/// **A strut is a spur and a seam is not**: of the edges the wall's one loop
+/// runs up and back, its chart image keeps the seam, whose two images are a
+/// period apart, and drops the strut beside it, whose two are one.
+#[test]
+fn a_wall_drops_a_strut_and_keeps_its_seam() {
+    for wall in PoledWall::every_chart(true) {
+        let (mut body, strut) = wall.strutted(0.4375, tol());
+        topo::mint_pcurves(&mut body, tol()).unwrap();
+        let face = body.face_of_half_edge(strut[0]).unwrap();
+        let cycle: Vec<_> = {
+            let mut at = strut[0];
+            let mut cycle = Vec::new();
+            loop {
+                cycle.push(at);
+                at = body.get_half_edge(at).unwrap().next;
+                if at == strut[0] {
+                    break cycle;
+                }
+            }
+        };
+        assert_eq!(cycle.len(), 5, "{wall:?}: the seam, the strut and the rim");
+        for start in 0..cycle.len() {
+            let mut from = cycle.clone();
+            from.rotate_left(start);
+            let image = topo::surface_boundary::chart_image(&body, &from).unwrap();
+            let want: Vec<_> = (from.iter().copied())
+                .filter(|he| !strut.contains(he))
+                .collect();
+            assert_eq!(image.half_edges, want, "{wall:?}, {face:?} from {start}");
+            assert_eq!(image.tips.len(), 1, "{wall:?}: the strut's tip");
+        }
+    }
+}
