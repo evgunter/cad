@@ -13,9 +13,9 @@ use crate::errors::{
     ErrorClass, QuantityOpMismatch, canonical_unit, dimension_tag, reads_as_prose, var_kind_tag,
 };
 use crate::tags::{
-    expr_dimension_error_tag, normalization_kind_tag, path_error_tag, persist_error_tag,
-    promoted_curve_kind_tag, promoted_kind_tag, singularity_found_tag, step_import_error_tag,
-    workspace_error_tag,
+    expr_dimension_error_tag, normalization_kind_tag, passed_over_tag, path_error_tag,
+    persist_error_tag, promoted_curve_kind_tag, promoted_kind_tag, singularity_found_tag,
+    step_import_error_tag, workspace_error_tag,
 };
 use pncad::document::Dimension;
 use pncad::tolerance::Tol;
@@ -3276,7 +3276,8 @@ fn promoted_kind_tags_are_stable() {
 #[test]
 fn import_report_row_tags_are_stable() {
     use pncad::step_import::{
-        NormalizationKind, PromotedCurveKind, PromotedKind, SingularityFound, SnapRelation,
+        NormalizationKind, PassedOverWhy, PromotedCurveKind, PromotedKind, SingularityFound,
+        SnapRelation,
     };
     // The snap relation's word is the kernel's own name for it, one
     // spelling in both languages.
@@ -3347,6 +3348,14 @@ fn import_report_row_tags_are_stable() {
         ),
     ] {
         assert_eq!(normalization_kind_tag(&kind), word);
+    }
+    for (why, word) in [
+        (PassedOverWhy::Restated, "restated"),
+        (PassedOverWhy::NoMaterial, "no_material"),
+        (PassedOverWhy::NotThePartsShape, "not_the_parts_shape"),
+        (PassedOverWhy::StatesNoPlace, "states_no_place"),
+    ] {
+        assert_eq!(passed_over_tag(why), word);
     }
     for kind in [
         PromotedKind::Plane,
