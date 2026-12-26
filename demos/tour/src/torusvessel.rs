@@ -74,20 +74,6 @@
 //!    and each curved wall is one face too (LATHE, one band), so the
 //!    cup arrives at 13 faces and the merge, still run, finds nothing
 //!    to join and no full-period run to decline.
-//! 4. **A QUARTER of the vessel hollows, measures and meshes.** Revolve this
-//!    same meridian a quarter turn and the moved meridian cap, a wall
-//!    off the axis and parallel to it, cuts the torus in a SPIRIC, which
-//!    the axial door mints as the exact `Curve3::Spiric` rim it is. The
-//!    hollow passes tier 3, its spiric-bounded caps and torus wall
-//!    measured by the spiric quadrature lane (the klein elbow's wall, on
-//!    this scene's own body), and the trimmed tessellation lane meshes
-//!    the torus wall from the torus chart's row, the caps on the planar
-//!    lane. Its cavity is no revolve, so its volume is held to one
-//!    written a slice at a time ([`quarter_cavity`]). The
-//!    sphere half of the same rim family hollows and renders through:
-//!    its cavity's lens face is bounded by circles tilted against the
-//!    sphere's chart, which the flux arm measures by Gauss–Bonnet
-//!    (`torax_the_sphere_lune_hollows_to_its_closed_form`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -419,14 +405,14 @@ fn band_rho(t: f64, u: f64) -> f64 {
 /// off each straight side: `ρ²(π/4 − asin(t/ρ)) − t(√(ρ² − t²) − t)`. It
 /// is one area over the foot's height and one over the neck's. Over the
 /// band `ρ` turns with the height, and the slices are summed by Simpson's
-/// rule, whose steps are fine enough that rounding is all that is left.
+/// rule at 4096 steps, which leaves out less than rounding does.
 fn quarter_cavity(t: f64) -> f64 {
     let slice = |rho: f64| {
         let chord = (rho * rho - t * t).sqrt();
         rho * rho * (PI / 4.0 - (t / rho).asin()) - t * (chord - t)
     };
     let a = A_HALF - t;
-    let steps = 1024_u32;
+    let steps = 4096_u32;
     let du = 2.0 * a / f64::from(steps);
     let band: f64 = (0..=steps)
         .map(|k| {
@@ -914,8 +900,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
 /// The quarter vessel's stop, last in the tour's order.
 pub fn quarter_stop(tol: Tol) -> TourStop {
     let body = quarter(tol);
-    // The torus walls and the flat ones are bounded by spirics, which are
-    // measured by quadrature, so the closed form is held to the enclosure.
+    // The cavity's torus wall and its flat ones are bounded by spirics,
+    // and are measured by quadrature, so the closed form is held to the
+    // enclosure.
     let props =
         pncad::topo::mass_properties(&crate::booleans::at_rest(&body, tol), tol, crate::printed())
             .expect("the quarter vessel's props")
@@ -960,14 +947,15 @@ pub fn quarter_stop(tol: Tol) -> TourStop {
              at a time; every corner stands where the dimensions put it",
             props.volume, props.volume_pad,
         )),
-        // One flat side is toward the camera, so the meridian reads off it.
+        // The corner edge toward the camera, so that one flat side shows
+        // the meridian and the wall's thickness all round it.
         view: View {
-            elev: 24.0,
-            azim: -58.0,
+            elev: 30.0,
+            azim: -100.0,
             up: 'y',
         },
         bodies: vec![
-            SceneBody::plain("torusvesselquarter", [0.76, 0.48, 0.36], body).transparent(45),
+            SceneBody::plain("torusvesselquarter", [0.76, 0.48, 0.36], body).transparent(70),
         ],
     }
 }

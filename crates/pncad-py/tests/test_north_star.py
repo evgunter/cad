@@ -3779,7 +3779,7 @@ class TestTorusvessel(unittest.TestCase):
         def band(u):
             return slice_area(self.R_BELLIED + math.sqrt((self.R_TUBE - t) ** 2 - u * u))
 
-        a, steps = self.A_HALF - t, 1024
+        a, steps = self.A_HALF - t, 4096
         at = [band(2 * a * k / steps - a) for k in range(steps + 1)]
         summed = (at[0] + at[-1] + 4 * sum(at[1:-1:2]) + 2 * sum(at[2:-1:2])) * 2 * a / steps / 3
         return (
@@ -3800,8 +3800,9 @@ class TestTorusvessel(unittest.TestCase):
         body = ev.value(hollow).body()
         body.validate()
         want = self.boundary(0.0)[0] / 4 - self.quarter_cavity(self.WALL)
-        # The torus walls and the flat ones are bounded by spirics, which
-        # are measured by quadrature: the closed form is in the enclosure.
+        # The cavity's torus wall and its flat ones are bounded by spirics,
+        # and are measured by quadrature: the closed form is in the
+        # enclosure.
         props = pinned(body)
         self.assertLess(props.volume_pad, 1e-7 * want)
         self.assertLess(abs(props.volume - want), props.volume_pad + 1e-12 * want)

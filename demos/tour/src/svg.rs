@@ -1,5 +1,5 @@
-//! What the tour's SVG sheets share: how a string is escaped, and how a
-//! density sheet writes a line of text. Each sheet's layout is its own.
+//! What the tour's SVG sheets share: [`escape`], and, for the two density
+//! sheets, [`text`]. Each sheet's layout is its own.
 
 use std::fmt::Write as _;
 

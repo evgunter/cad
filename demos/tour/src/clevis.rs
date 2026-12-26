@@ -46,22 +46,20 @@
 //! the gap, [`GAP_ROUND`], holds, and as much play as the bore has
 //! radius is violated by a pair of points nearer than that.
 //!
-//! GAP (work/clear/a-claim-a-little-past-the-gap-between-two-bodies-as-drawn-refuses-by-budget.md):
-//! a claim a little past the gap ought to be violated too, and so ought
-//! the claim over a pin too fat for its bore. Each refuses, a minute
-//! later, for want of budget.
-//!
 //! **Oracle**: the foot is `2 × 0.5 × 2`, each ear stands `1 + π/8` in
 //! area above it and `1/4` thick, each hub is a disc of radius `3/8`
 //! and `1/8` proud, and the bore of radius `1/4` runs through `3/8` of
 //! ear and hub on each side, so `V = 2.5 + 13π/256`. The half alone,
 //! undrilled, is `1.25 + 25π/512`, and so is its image. The same areas
 //! at the thinned foot give `V = 1.8 + 13π/256` ([`part_volume`]). The
-//! pin is a cylinder, held to its volume and to where its ends stand.
+//! pin is a cylinder, held to its volume. Its ends stand where the
+//! dimensions put them, and so do the bore's, about one axis, which is
+//! what makes the gap [`GAP_ROUND`] all round.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
+use std::error::Error;
 
 use pncad::analysis::{ClearanceMemo, ClearanceOutcome, clearances_at_nominal};
 use pncad::document::pose::{PoseDef, RoleRead};
@@ -203,10 +201,24 @@ pub struct Recipe {
 
 /// The clevis and its pin, as first drawn.
 ///
+/// # Panics
+///
+/// If the document is refused, naming the refusal.
+pub fn document(tol: Tol) -> Recipe {
+    build_doc(tol).unwrap_or_else(|err| panic!("the clevis's document is refused: {err}"))
+}
+
+/// [`document`]'s recipe.
+///
 /// # Errors
 ///
-/// The edit door's refusal.
-pub fn document(tol: Tol) -> Result<Recipe, EditError> {
+/// What the document's doors refuse.
+///
+/// # Panics
+///
+/// If the foot or the ear, evaluated part-way to select a face, did not
+/// build, or has not the one face that is looked for.
+fn build_doc(tol: Tol) -> Result<Recipe, Box<dyn Error>> {
     let empty = Doc::empty_derived("clevis", tol);
     let mut rec = Recording::start(&empty, tol);
     for (name, value) in [("foot", FOOT_H), ("play", PLAY)] {
@@ -221,11 +233,7 @@ pub fn document(tol: Tol) -> Result<Recipe, EditError> {
     let rectangle = LoopProgram::Rectangle {
         centre: [
             Formula::zero(Dimension::Length),
-            Formula::div(
-                named("foot"),
-                Formula::scalar(2.0).expect("a finite number"),
-            )
-            .expect("a length over a number"),
+            Formula::div(named("foot"), Formula::scalar(2.0)?)?,
         ],
         width: len(2.0 * FOOT_X),
         height: named("foot"),
@@ -244,8 +252,7 @@ pub fn document(tol: Tol) -> Result<Recipe, EditError> {
         Operand::output(ear_plane, 0),
         vec![Operand::select(foot, vec![top])],
         vec![ear_outline()],
-    )
-    .expect("the ear's arguments are lengths and numbers");
+    )?;
     let ear = rec.insert(ear)?;
     let ear = rec.insert(extrude(ear, EAR))?;
 
@@ -277,14 +284,16 @@ pub fn document(tol: Tol) -> Result<Recipe, EditError> {
     })?;
 
     // A round bar about the pin's axis, through both ears and `past`
-    // each hub: the bore is one, and so is the pin.
+    // each hub.
     let mut bar = |r: f64, past: f64| -> Result<RecipeNodeId, EditError> {
         let long = 2.0 * (HUB_FACE + past);
         let round = prism(&mut rec, [about_the_pin(r)], len(long))?;
         let centred = slides([0.0, 0.0, -long / 2.0]);
         Ok(seat(&mut rec, round, foot, centred)?.copy)
     };
-    let (bore, pin) = (bar(BORE_R, BORE_PAST)?, bar(PIN_R, PIN_PROUD)?);
+    // The tool that cuts the bore, and the pin, a part of its own.
+    let bore = bar(BORE_R, BORE_PAST)?;
+    let pin = bar(PIN_R, PIN_PROUD)?;
     let part = rec.insert(Node::Subtract {
         from: whole.into(),
         tool: bore.into(),
@@ -341,7 +350,7 @@ pub fn fit(doc: &Doc<ProfileProgram>, tol: Tol) -> ClearanceOutcome {
 /// This scene's recipe, as a document the GUI can open: the clevis and
 /// its pin, placed in the world.
 pub fn gallery_document(tol: Tol) -> Doc<ProfileProgram> {
-    let r = document(tol).expect("the clevis is written");
+    let r = document(tol);
     let part = crate::world::place_in_world(&r.doc, r.part, tol);
     let pin = crate::world::place_in_world(&part.doc, r.pin, tol);
     let made = [part.placement, pin.placement].map(Operand::Node);
@@ -386,23 +395,31 @@ fn checked(r: &Recipe, doc: &Doc<ProfileProgram>, foot: f64, tol: Tol) -> Evalua
     let part = held_of(&ev, r.part, tol);
     assert_eq!(part.solids().count(), 1, "the ears stand on the foot");
     assert_symmetric_about_the_mid_plane(&part);
+    assert_rims("the bore", &part, BORE_R, &[GAP, HUB_FACE]);
 
     // The pin stands about the ears' own axis, as far past the one hub
     // as past the other.
     let end = HUB_FACE + PIN_PROUD;
     assert_volume("the pin", read(r.pin), PI * PIN_R * PIN_R * 2.0 * end);
     let pin = held_of(&ev, r.pin, tol);
-    let stands: Vec<_> = pin.vertex_points().map(|(_, p)| p).collect();
-    assert_eq!(stands.len(), 4, "the pin's vertices, two to each end");
-    for (x, z) in [(-PIN_R, -end), (-PIN_R, end), (PIN_R, -end), (PIN_R, end)] {
-        assert!(
-            stands
-                .iter()
-                .any(|p| (p.x - x).hypot(p.y - PIN_Y).hypot(p.z - z) <= 1e-12),
-            "the pin has no vertex at ({x}, {PIN_Y}, {z}): {stands:?}"
-        );
-    }
+    assert_eq!(pin.vertex_points().count(), 4, "two to each end");
+    assert_rims("the pin", &pin, PIN_R, &[end]);
     ev
+}
+
+/// `body` has a round rim of radius `r` about the pin's axis at each of
+/// `heights` and its opposite: the two ends of the rim's half-circles are
+/// vertices, on a diameter through the axis.
+fn assert_rims(what: &str, body: &Body<f64>, r: f64, heights: &[f64]) {
+    for z in heights.iter().flat_map(|&z| [-z, z]) {
+        for x in [-r, r] {
+            assert!(
+                body.vertex_points()
+                    .any(|(_, p)| (p.x - x).hypot(p.y - PIN_Y).hypot(p.z - z) <= 1e-12),
+                "{what} has no vertex at ({x}, {PIN_Y}, {z})"
+            );
+        }
+    }
 }
 
 /// Every vertex of `body` has its reflection across `z = 0` among
@@ -422,7 +439,7 @@ fn assert_symmetric_about_the_mid_plane(body: &Body<f64>) {
 
 /// The clevis's stop: the drilled part, and the pin in it.
 pub fn stop(tol: Tol) -> TourStop {
-    let r = document(tol).expect("the clevis is written");
+    let r = document(tol);
     let ev = checked(&r, &r.doc, FOOT_H, tol);
     assert_eq!(fit(&r.doc, tol), ClearanceOutcome::Holds, "the pin's play");
     // The foot thinned: one edit, and each ear reaches down to the new

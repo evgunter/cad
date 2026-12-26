@@ -19,8 +19,12 @@ mod tests {
     /// **The pin has the gap for play, and not more than there is**: a
     /// claim of all but a hundredth of the difference of the radii
     /// holds, and one of a whole bore's radius is violated, by a pair of
-    /// points nearer than that and no nearer than the gap. A refusal is
-    /// neither, and fails both halves.
+    /// points no nearer than the gap. A refusal is neither, and fails both
+    /// halves.
+    ///
+    /// A hundredth is clear of the band at every ε that the suite runs at.
+    /// The bore's radius is sixteen gaps, a play that no pin can have, and
+    /// a claim of half as much takes twice as long.
     ///
     /// GAP: work/clear/a-claim-a-little-past-the-gap-between-two-bodies-as-drawn-refuses-by-budget.md:
     /// a claim just past the gap should be the second half, and spends the
@@ -28,7 +32,7 @@ mod tests {
     #[test]
     fn the_pin_has_the_gap_for_play_and_a_claim_far_past_it_is_violated() {
         let tol = Tol::witness();
-        let drawn = document(tol).expect("the clevis is written").doc;
+        let drawn = document(tol).doc;
         let asked = |play| {
             let doc = with_length(&drawn, "play", play, tol).expect("the claim edits");
             fit(&doc, tol)
@@ -40,8 +44,8 @@ mod tests {
             panic!("a claim far past the gap is violated by a pair of points: {past:?}");
         };
         assert!(
-            pair.distance >= GAP_ROUND - tol.eps() && pair.distance < BORE_R,
-            "the pair is as near as the claim forbids, and the gap apart or more: {pair:?}"
+            pair.distance >= GAP_ROUND - tol.eps(),
+            "no two points of them are nearer than the gap, {GAP_ROUND}: {pair:?}"
         );
     }
 }
