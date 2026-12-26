@@ -4277,3 +4277,26 @@ was not covered.
   that is wrong was never the one that answered.
 - **The torn wall**: the rule is built on `scalar/a-seam-closes-as-a-curve`,
   the rows' distance bounded as curves with their weights.
+
+### 2026-12-26 06:04Z: PR 11319 merged, Ev keeps the caps, and a turned torus passes on PR 11325 (SCALAR orchestrator)
+
+- **PR 11319 is merged** (05:59Z, `02e2b622d81`): a disc, a ball or a leaning
+  ring that rests beside a corner on record is sound again. The escape line for
+  PR 11219 went with it. Main took PR 10888 seconds before; clippy over the
+  workspace without `viewer` is clean on the two together.
+- **Ev on PR 11000 (05:56Z): "it does seem more convenient to keep the caps. can
+  we at least estimate how long each step will take?"** The caps stay. The
+  spread that the PR's body claims, hundreds of times, rests on two readings of
+  one search from two harnesses, in one of which each step ran a refinement that
+  nothing counted. So it is measured first, on a machine of its own
+  (`briefs/what-a-step-of-each-cap-costs.md` on `scalar/briefs`). If a step can
+  track time within about ten times, two of the four reasons against a shared
+  limit fall, and that question is weighed again. `[ev]` is off meanwhile.
+- **PR 11325 is held by its review.** A turned pair of torus faces passes tier 3
+  at ε 1e-6: two bands without a seam, beside 12.6 m of touching rim and two rod
+  holes of 0.5 mm radius, read as the whole torus, since the mean width of what is left
+  over the whole rim is under ε. The rim has to say itself that nothing lies
+  between its sides. The same class as
+  `a-mean-width-or-thickness-is-not-a-distance-margin`.
+- **The P0 of the torn wall has a way in:** a STEP file torn at its seam by one
+  weight times 3 imports as a solid on main.
