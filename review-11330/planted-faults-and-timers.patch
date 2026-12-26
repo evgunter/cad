@@ -1,0 +1,200 @@
+diff --git a/crates/topo/src/draft.rs b/crates/topo/src/draft.rs
+index 745a4438d..5fe9d4c27 100644
+--- a/crates/topo/src/draft.rs
++++ b/crates/topo/src/draft.rs
+@@ -968,8 +968,13 @@ pub(crate) fn draft_faces_at<T: crate::props::CertifiedPolicy + geom_core::Certi
+ 
+     // ---- One finish. ----
+     let lineage = crate::Lineage::new().from_source(source.clone());
++    let t0 = std::time::Instant::now();
+     let carried = carried_records(operand, &lineage, &staged, band)?;
++    let t1 = std::time::Instant::now();
+     let material = added::added_material((body, &staged), &plan, band, tol);
++    if std::env::var("REV_TIME").is_ok() {
++        eprintln!("[rev] carried_records {:?}, added_material {:?}", t1 - t0, t1.elapsed());
++    }
+     // A draft decides no coincidence, so its gate's rows are its first.
+     let made = crate::Made::of(body, &lineage, &staged, 0, material);
+     let crate::FinishedMade { body, read } =
+@@ -998,7 +1003,7 @@ fn carried_records<T: crate::props::AtRestPolicy>(
+     let kept: Vec<usize> = records
+         .cell_pairs()
+         .enumerate()
+-        .filter(|&(_, (a, b))| !cells.reads(of(a), of(b)))
++        .filter(|&(_, (a, b))| std::env::var("REV_MUTANT").is_ok_and(|m| m == "carry_all") || !cells.reads(of(a), of(b)))
+         .map(|(k, _)| k)
+         .collect();
+     records
+@@ -1622,7 +1627,7 @@ fn untouched_records<T: Real>(
+     };
+     let solid = |cell| crate::census_cell_solid(body, cell);
+     if let Some(cell) = touches
+-        .find_map(|(a, b)| (solid(a) == solid(b)).then(|| [a, b].into_iter().find(changes))?)
++        .find_map(|(a, b)| (solid(a) == solid(b) && !std::env::var("REV_MUTANT").is_ok_and(|m| m == "no_recorded_touch")).then(|| [a, b].into_iter().find(changes))?)
+     {
+         return Err(DraftError::RecordedTouch { wall, cell });
+     }
+@@ -1677,7 +1682,7 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
+     faces.sort_by_key(|f| plan.wall_of(f.face).is_none());
+     for (i, a) in faces.iter().enumerate() {
+         for b in &faces[i + 1..] {
+-            if a.solid != b.solid
++            if (a.solid != b.solid && !std::env::var("REV_MUTANT").is_ok_and(|m| m == "stand_apart_all"))
+                 || !(plan.changed.contains(&a.face) || plan.changed.contains(&b.face))
+                 || crate::shell::boxes_apart(a, b, band)
+             {
+diff --git a/crates/topo/src/draft/added.rs b/crates/topo/src/draft/added.rs
+index bd352db00..24de1c71d 100644
+--- a/crates/topo/src/draft/added.rs
++++ b/crates/topo/src/draft/added.rs
+@@ -41,6 +41,11 @@ const ENTERS: TestSite = TestSite::new(
+ // work-bound: cap — says the pair undecided
+ const MAX_CELLS: usize = 8192;
+ 
++/// REVIEW ONLY: a planted fault, by name.
++fn mutant(name: &str) -> bool {
++    std::env::var("REV_MUTANT").is_ok_and(|m| m == name)
++}
++
+ /// A number the reading chose to look at.
+ fn place<T: Real>(at: [f64; 3]) -> Point3<T> {
+     let [x, y, z] = at;
+@@ -122,7 +127,7 @@ pub(super) fn added_material<T: crate::props::CertifiedPolicy + geom_core::Certi
+             .filter(|&f| after.solid_of_face(f) == Some(solid))
+             .collect();
+         let of = |body| boxed(body, &mut changed.iter().copied());
+-        let Some(own) = of(before).zip(of(after)).map(|(a, b)| a.hull(&b)) else {
++        let Some(own) = of(before).zip(of(after)).map(|(a, b)| if mutant("box_after_only") { b } else { a.hull(&b) }) else {
+             continue;
+         };
+         for &other in solids.iter().filter(|&&other| other != solid) {
+@@ -145,6 +150,9 @@ pub(super) fn added_material<T: crate::props::CertifiedPolicy + geom_core::Certi
+             let Some(found) = pair.found(other, (&own, &theirs)) else {
+                 continue;
+             };
++            if std::env::var("REV_TRACE").is_ok() {
++                eprintln!("[rev] found at {:?} overlaps {} reached {:?} solid {solid:?} other {other:?}", found.at, found.overlaps, found.reached);
++            }
+             let said = AddedPair {
+                 added: pair.wall_at(found.at),
+                 reached: found.reached.unwrap_or(faces[0]),
+@@ -201,7 +209,7 @@ impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'_, T>
+             Ok::<_, crate::PointInSolidError>(Solids {
+                 was: SolidFaces::of(before, self.solid)?,
+                 is: SolidFaces::of(after, self.solid)?,
+-                other: SolidFaces::of(after, other)?,
++                other: SolidFaces::of(if mutant("other_before") { before } else { after }, other)?,
+             })
+         })();
+         let Ok(solids) = selected else {
+@@ -210,6 +218,12 @@ impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'_, T>
+ 
+         let mut held = Vec::new();
+         for (of, body) in [(Of::Was, before), (Of::Is, after)] {
++            if of == Of::Was && mutant("no_was_faces") {
++                continue;
++            }
++            if of == Of::Is && mutant("no_is_faces") {
++                continue;
++            }
+             held.extend(self.changed.iter().map(|&face| Held {
+                 face,
+                 of,
+@@ -218,6 +232,9 @@ impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'_, T>
+         }
+         for &face in self.faces {
+             let read = self.read(after, face);
++            if matches!(read, Read::Curved(_)) && mutant("curved_dropped") {
++                continue;
++            }
+             if matches!(read, Read::Curved(_)) && self.clear_of_the_added(face) {
+                 let at = middle(point_at(after, vertices_of(after, face)[0]));
+                 match solids.adds(at, self.band, self.tol) {
+@@ -251,14 +268,21 @@ impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'_, T>
+             reached: None,
+             halved: 0,
+         };
++        let started = std::time::Instant::now();
+         let mut open = vec![whole];
+         let mut undecided = None;
+         let mut read = 0;
+         while let Some(cell) = open.pop() {
+             read += 1;
+             if read > MAX_CELLS {
++                if mutant("cap_silent") {
++                    return undecided;
++                }
+                 return undecided.or_else(|| Some(unread(lo.mid(hi), cell.reached)));
+             }
++            if std::env::var("REV_TRACE").is_ok() && (open.is_empty() || read % 256 == 0) {
++                eprintln!("[rev] pair cells read {read}, held {}, {:?}", held.len(), started.elapsed());
++            }
+             match self.part(cell, &held, &solids, (lo, hi)) {
+                 Part::Clear => {}
+                 Part::Two(parts) => open.extend(parts),
+@@ -319,6 +343,12 @@ impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'_, T>
+             })
+             .collect();
+         if corners.is_empty() {
++            if std::env::var("REV_BRANCH").is_ok() {
++                eprintln!("[branch] thin");
++            }
++            return Part::Clear;
++        }
++        if mutant("theirs_first") && false {
+             return Part::Clear;
+         }
+         let enters = |&k: &usize| {
+@@ -376,9 +406,13 @@ impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'_, T>
+         // A place off every side of the cell that is on a face of the solid is
+         // on one that the draft left, which bounds nothing it added.
+         let off = |side: &HalfSpace<T>| certified_hi(side.past(place(at))) < -self.band.escalate();
++        if std::env::var("REV_BRANCH").is_ok() {
++            let off_all = region.sides.iter().all(off);
++            eprintln!("[branch] added {} off {off_all} there {:?} flat {} curved {}", match added { Adds::Yes => "yes", Adds::No => "no", Adds::OnTheSkin => "skin", Adds::Unread => "unread" }, stands(&solids.other, at, self.band, self.tol), flat.len(), curved.len());
++        }
+         match added {
+             Adds::No => return Part::Clear,
+-            Adds::OnTheSkin if region.sides.iter().all(off) => return Part::Clear,
++            Adds::OnTheSkin if mutant("skin_clear") || region.sides.iter().all(off) => return Part::Clear,
+             Adds::Yes | Adds::OnTheSkin | Adds::Unread => {}
+         }
+         let inside = |at| stands(&solids.other, at, self.band, self.tol);
+@@ -394,6 +428,12 @@ impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'_, T>
+         if added == Adds::Yes && there == Some(SolidContainment::In) {
+             return found(at, true);
+         }
++        if mutant("touch_overlaps") && added == Adds::Yes && there == Some(SolidContainment::OnBoundary) {
++            return found(at, true);
++        }
++        if mutant("unread_clear") && added == Adds::Unread {
++            return Part::Clear;
++        }
+         if let Some(&first) = flat.first() {
+             let rest: Vec<usize> = flat[1..].iter().chain(&curved).copied().collect();
+             return two(sheet(first), rest, Some(held[first].face), cell.halved);
+@@ -411,11 +451,13 @@ impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'_, T>
+                 found(at, true)
+             } else if cell.halved < HALVINGS {
+                 two(halving(&corners, at), curved, reached, cell.halved + 1)
++            } else if mutant("halved_clear") {
++                Part::Clear
+             } else {
+                 found(at, false)
+             };
+         }
+-        if there == Some(SolidContainment::Out) {
++        if there == Some(SolidContainment::Out) || mutant("flat_undecided_clear") {
+             Part::Clear
+         } else {
+             found(at, false)
+@@ -580,6 +622,9 @@ impl<T: crate::props::CertifiedPolicy> Solids<'_, T> {
+             Some(OnBoundary) => return Adds::OnTheSkin,
+             None => return Adds::Unread,
+         }
++        if mutant("was_unread") {
++            return Adds::Yes;
++        }
+         match stands(&self.was, at, band, tol) {
+             Some(Out) => Adds::Yes,
+             Some(In) => Adds::No,

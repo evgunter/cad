@@ -901,6 +901,8 @@ mod copied_carriers_at_interval;
 mod corner_patch_chart_poles;
 #[path = "draft_beside.rs"]
 mod draft_beside;
+#[path = "draft_beside_review.rs"]
+mod draft_beside_review;
 #[path = "draft_fuzz.rs"]
 mod draft_fuzz;
 #[path = "draft_plane_walls.rs"]
