@@ -18,6 +18,21 @@ The stage 3 spec's `Plane { face }` reads "its carrier's plane with its outward 
 
 The pose half is settled as outward in INTENT stage 3 A: `Plane { face }` reads the face's outward normal (its material side), and the other sense is `Flip`. The measure's `angle` stays as it is; this row stays open for it.
 
+## Read 2026-12-26 (nothing run)
+
+Both readings still stand in `eval/measure.rs`: `angle` takes
+`Carrier::Plane { normal, .. }`, and a gap of two faces is read off
+`geom_brep::Posed::Plane { origin, outward }` (`posed`, then `face_gap`).
+
+The difference is visible in the number: `angle` is
+`atan2(|u x v|, u . v)`, which is unsigned but runs to a half turn, so
+reversing one face's normal turns `a` into `pi - a`. Two faces whose chart
+senses differ from their outward ones in just one of the two therefore read
+the supplement of the angle between the outward normals. Only parallel or
+square faces read a value that looks right either way (0 or pi, and a
+quarter turn). `Carrier::Line` has no outward sense, so a change would touch
+the plane arm alone.
+
 ## What an author meets (DEMOS, PR 11446, 2026-12-26)
 
 Neither public text for the measure says which sense it reads:
