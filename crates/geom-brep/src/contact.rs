@@ -4909,7 +4909,23 @@ mod tests {
     #[test]
     fn the_polynomial_gradient_is_the_implicit_normal_on_every_kind() {
         let (h, s) = (0.5_f64, 0.75_f64.sqrt());
-        let cases: [KindCase; 7] = [
+        let spheroid = |a: f64, c: f64| Surface::Spheroid {
+            frame: frame([0.0; 3], [0.0, 0.0, 1.0]),
+            radii: geom::SpheroidRadii::fixture(a, c, Tol::witness()),
+        };
+        let cases: [KindCase; 9] = [
+            (
+                "a long spheroid's parallel",
+                spheroid(1.0, 1.5),
+                circle(1.5 * h, s),
+                (0.2, 2.0),
+            ),
+            (
+                "a flat spheroid's parallel",
+                spheroid(2.0, 0.5),
+                circle(0.5 * h, 2.0 * s),
+                (0.2, 2.0),
+            ),
             (
                 "plane",
                 plane([0.0, 0.0, 0.3], [0.0, 0.6, 0.8]),

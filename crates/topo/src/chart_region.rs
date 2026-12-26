@@ -3444,38 +3444,37 @@ fn certified_arms<T: Decide + Bounds>(
         gate_arm_as(ChartRegionRead::ArmInf, arm, certified_lo(arm), band)
             .map_err(|g| g.of_chart(chart))
     };
+    // A chart whose two poles stand at `v = ±π/2`, its azimuth levered by
+    // `across` at the equator and its latitude by `along` or more.
+    let poled = |across: T, along: T, chart: &'static str| -> Result<(T, T), ChartRegionError> {
+        let v_abs = v_lo.abs().max(v_hi.abs());
+        // **`cos` is monotone only on `[0, π/2]`, and the window
+        // is not required to live there.** `v` is shifted by whole
+        // periods of `τ` by `shift_v_branch`, so a stored
+        // branch can carry `|v| > π/2`, and past `π` the cosine
+        // comes back POSITIVE — `cos 6.5 ≈ 0.977` — while the
+        // window it describes has swept the pole and the true inf
+        // is 0. Reading the bracket's top (C6 structure; the
+        // enclosure's sup under the interval scalar) and refusing
+        // outside the monotone range is the whole guard: within
+        // it, `cos v_abs ≤ cos|v|` for every `v` in the window,
+        // which is the claim the arm makes.
+        if !v_abs
+            .ends()
+            .is_some_and(|x| x.hi() <= core::f64::consts::FRAC_PI_2)
+        {
+            return Err(ChartRegionError::ArmUnbounded { chart });
+        }
+        Ok((gate(across * v_abs.cos(), chart)?, along))
+    };
     let (arm_u, arm_v) = match *surface {
         // A plane chart's coordinates ARE metres (unit u_ref frame).
         Surface::Plane { .. } => (T::one(), T::one()),
         // Azimuth radians lever by exactly r everywhere; v is metres.
         Surface::Cylinder { radius, .. } => (radius.get(), T::one()),
-        Surface::Sphere { .. } | Surface::Spheroid { .. } => {
-            let (across, along, chart) = match surface {
-                Surface::Spheroid { radii, .. } => {
-                    (radii.equatorial_radius(), radii.least(), "spheroid")
-                }
-                Surface::Sphere { radius, .. } => (radius.get(), radius.get(), "sphere"),
-                _ => unreachable!("the arm's own two kinds"),
-            };
-            let v_abs = v_lo.abs().max(v_hi.abs());
-            // **`cos` is monotone only on `[0, π/2]`, and the window
-            // is not required to live there.** `v` is shifted by whole
-            // periods of `τ` by `shift_v_branch`, so a stored
-            // branch can carry `|v| > π/2`, and past `π` the cosine
-            // comes back POSITIVE — `cos 6.5 ≈ 0.977` — while the
-            // window it describes has swept the pole and the true inf
-            // is 0. Reading the bracket's top (C6 structure; the
-            // enclosure's sup under the interval scalar) and refusing
-            // outside the monotone range is the whole guard: within
-            // it, `cos v_abs ≤ cos|v|` for every `v` in the window,
-            // which is the claim the arm makes.
-            if !v_abs
-                .ends()
-                .is_some_and(|x| x.hi() <= core::f64::consts::FRAC_PI_2)
-            {
-                return Err(ChartRegionError::ArmUnbounded { chart });
-            }
-            (gate(across * v_abs.cos(), chart)?, along)
+        Surface::Sphere { radius, .. } => poled(radius.get(), radius.get(), "sphere")?,
+        Surface::Spheroid { radii, .. } => {
+            poled(radii.equatorial_radius(), radii.least(), "spheroid")?
         }
         // The ring's two halves, decided positive past the band where
         // the torus was minted ([`geom::RingTorus`]): no gate asks again.
@@ -8866,7 +8865,11 @@ mod spheroid_rows {
                 assert!(least_v >= along.get() * (1.0 - 1e-12), "{what}");
             }
             let (_, along) = certified_arms(&s, -1.5, 1.5, band).expect("off the poles");
-            let least = if a < c { 1.5707 } else { 0.0 };
+            let least = if a < c {
+                core::f64::consts::FRAC_PI_2 - 1e-4
+            } else {
+                0.0
+            };
             assert!((s.deriv_v(0.3, least).norm() / along.get() - 1.0).abs() < 1e-5);
         }
     }

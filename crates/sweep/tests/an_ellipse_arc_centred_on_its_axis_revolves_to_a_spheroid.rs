@@ -13,7 +13,7 @@ use geom_core::{
 };
 use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane};
 use sweep::{Revolution, RevolveAxis};
-use topo::{Body, LeafBody as _};
+use topo::{Body, FaceContainment, LeafBody as _};
 
 /// What tier 3 finds, at a scalar.
 type Found = Result<(), Vec<topo::ValidationError>>;
@@ -337,6 +337,191 @@ fn a_spheroids_revolve_is_embedded() {
             for radii in [(1.0, 1.5), (1.5, 1.0), (1.0, 10.0), (10.0, 1.0)] {
                 let (got, what) = read(radii);
                 assert_eq!(got, sphere, "{what}");
+            }
+        }
+    }
+}
+
+/// The arc of [`arc`] about a centre at height `y` on the axis `x = 0`.
+fn arc_at<T: Real>(y: f64, radii: (f64, f64), sweep: f64) -> Segment<T> {
+    let up = |at: Point2<T>| Point2::new(at.x, T::from_f64(y));
+    match arc(0.0, radii, sweep) {
+        Segment::Arc(a) => Segment::Arc(Arc2 {
+            centre: up(a.centre),
+            ..a
+        }),
+        Segment::Ellipse(e) => Segment::Ellipse(Ellipse2 {
+            centre: up(e.centre),
+            ..e
+        }),
+        other => other,
+    }
+}
+
+/// The height a cavity of [`hollow`] is built about, no other number of the
+/// body's.
+const CAVITY_AT: f64 = 0.013;
+
+/// A spheroid of radii `outer` with a cavity of radii `inner` on its axis.
+fn hollow<T: Lane>(outer: (f64, f64), inner: (f64, f64)) -> Body<T> {
+    let p = |y: f64| Point2::new(T::zero(), T::from_f64(y));
+    let lp = RawLoop::new([
+        (p(-outer.1), arc_at(0.0, outer, PI)),
+        (p(outer.1), Segment::Line),
+        (p(CAVITY_AT + inner.1), arc_at(CAVITY_AT, inner, -PI)),
+        (p(CAVITY_AT - inner.1), Segment::Line),
+    ]);
+    revolved("hollow", lp, 0.0, Revolution::Full)
+}
+
+/// [`hollow`]'s body with its cavity, of polar radius `polar`, moved along
+/// the axis to stand about height `to`: every stored number that places it.
+fn cavity_moved<T: Lane>(body: &Body<T>, polar: f64, to: f64) -> Body<T> {
+    let places = [0.0, polar, -polar].map(|d| (CAVITY_AT + d, to + d));
+    let mut moved = body.clone();
+    topo::test_support::restate_geometry(&mut moved, |_, x: T| {
+        let is = |at: f64| {
+            let off = (x - T::from_f64(at)).abs().ends();
+            off.is_some_and(|off| off.hi() < 1e-12)
+        };
+        let found = places.iter().find(|&&(from, _)| is(from));
+        found.map_or(x, |&(_, to)| T::from_f64(to))
+    });
+    moved
+}
+
+fn cavities_are_read<T: Lane>(shares: &[f64]) {
+    for (outer, inner) in [
+        ((1.0, 1.5), (0.31, 0.52)),
+        ((1.5, 1.0), (0.52, 0.31)),
+        ((1.0, 10.0), (0.31, 0.52)),
+        ((1.0, 1.5), (0.31, 0.31)),
+        ((1.0, 1.0), (0.31, 0.52)),
+    ] {
+        let what = format!("{outer:?} about {inner:?}");
+        let body = hollow::<T>(outer, inner);
+        at_rest(&what, &body);
+        // Moved and still held: a tenth of the way to the outer pole.
+        let held = 0.1 * (outer.1 - inner.1);
+        at_rest(&what, &cavity_moved(&body, inner.1, held));
+        for share in shares {
+            let to = outer.1 + (share - 1.0) * inner.1;
+            let found = T::tier_3(&cavity_moved(&body, inner.1, to));
+            let found = found.expect_err(&format!("{what}, {share} of it past the pole"));
+            // Past the outer pole by more than half, the ray that reads the
+            // solid's sign meets the cavity first, as on the spheres.
+            use topo::ValidationError::{NegativeVolume, ShellWinding};
+            assert!(
+                found
+                    .iter()
+                    .any(|e| matches!(e, ShellWinding { .. } | NegativeVolume { .. })),
+                "{what}, {share}: {found:?}"
+            );
+        }
+    }
+}
+
+/// **A cavity that breaks out through its solid's outer shell is refused**,
+/// by any share of its own height past the outer pole, wholly outside among
+/// them, and one that stays inside is at rest: a long, a flat and a very
+/// long spheroid about a cavity of its own kind, and either shell a sphere.
+///
+/// Mutant: a spheroid no ray crosses, where every witness of either shell
+/// goes unread and tier 3 passes each.
+#[test]
+fn a_cavity_out_through_a_spheroid_is_refused() {
+    cavities_are_read::<f64>(&[0.001, 0.1, 0.5, 0.9, 1.1, 1.5, 1.9, 2.1]);
+}
+
+/// [`a_cavity_out_through_a_spheroid_is_refused`] over a box of members.
+#[test]
+fn a_cavity_out_through_a_spheroid_is_refused_at_an_interval() {
+    cavities_are_read::<Interval>(&[0.1, 1.1]);
+}
+
+/// The upper half of a spheroid of `radii` less that of `wall` under each
+/// radius: with a pole on each wall, or `bored` out along the axis.
+fn bowl((a, c): (f64, f64), wall: f64, bored: bool) -> ProfileLoop<f64> {
+    let p = Point2::new;
+    let (inner_a, inner_c) = (a - wall, c - wall);
+    let top = if bored { 1.0 } else { PI / 2.0 };
+    let at = |(a, c): (f64, f64)| {
+        if bored {
+            p(a * f64::cos(top), c * f64::sin(top))
+        } else {
+            p(0.0, c)
+        }
+    };
+    RawLoop::new([
+        (p(a, 0.0), arc(0.0, (a, c), top)),
+        (at((a, c)), Segment::Line),
+        (at((inner_a, inner_c)), arc(0.0, (inner_a, inner_c), -top)),
+        (p(inner_a, 0.0), Segment::Line),
+    ])
+}
+
+/// **A thin bowl between two spheroids is embedded, as its sphere's is**:
+/// walls of a hundredth of the least radius, and of a tenth at ten to one,
+/// over a full turn and a wedge, with a pole on the walls and with none.
+///
+/// Mutant: an arc read against a spheroid by its box alone, which refuses
+/// walls of a hundredth.
+#[test]
+fn a_thin_bowl_between_two_spheroids_is_embedded() {
+    let thin = [(1.0, 1.0), (1.0, 1.5), (1.5, 1.0)].map(|radii| (radii, 0.01));
+    let far = [(1.0, 10.0), (10.0, 1.0)].map(|radii| (radii, 0.1));
+    for (radii, wall) in thin.into_iter().chain(far) {
+        for bored in [false, true] {
+            for turn in [Revolution::Full, Revolution::Partial(1.0)] {
+                let what = format!("{radii:?}, wall {wall}, bored {bored}, {turn:?}");
+                let body = revolved(&what, bowl(radii, wall, bored), 0.0, turn);
+                let read = embedding(&body);
+                assert_eq!(read, topo::clearance::Embedding::Embedded, "{what}");
+            }
+        }
+    }
+}
+
+/// **A point off a long or a flat spheroid is not on it, and one on it is
+/// placed**, from ten bands off either way, at a pole, the equator and
+/// between: by the containment of its face and by the whole solid.
+///
+/// Mutants: the distance asked before containment read as zero; that distance read by the bound from below, which calls a
+/// point twenty bands inside a hundred to one spheroid on it at a coarse ε.
+#[test]
+fn a_point_off_a_spheroid_is_not_on_its_face() {
+    let band = geom_core::Band::linear(tol()).unwrap();
+    for (a, c) in [
+        (1.0, 1.5),
+        (1.5, 1.0),
+        (1.0, 100.0),
+        (1.0, 0.01),
+        (0.01, 1.0),
+    ] {
+        let body = revolved("whole", half::<f64>(0.0, (a, c)), 0.0, Revolution::Full);
+        let (face, record) = body.faces().next().unwrap();
+        let surface = body.get_surface(record.surface).unwrap();
+        for v in [-PI / 2.0, -0.7, 0.0, 0.4, 1.2] {
+            let (p, n) = (surface.eval(2.0, v), surface.normal(2.0, v));
+            let on = topo::curved_face_containment(&body, face, p, band).ok();
+            assert_ne!(on, Some(Some(FaceContainment::Out)), "({a}, {c}) at {v}");
+            for off in [20.0, 100.0, 1e4] {
+                for off in [off, -off] {
+                    let q = p + n * (off * tol().eps());
+                    let what = format!("({a}, {c}) at {v}, {off} bands off");
+                    assert_eq!(
+                        topo::curved_face_containment(&body, face, q, band).ok(),
+                        Some(Some(FaceContainment::Out)),
+                        "{what}"
+                    );
+                    let side = topo::point_in_solid(&body, q, band, tol());
+                    let want = if off > 0.0 {
+                        topo::SolidContainment::Out
+                    } else {
+                        topo::SolidContainment::In
+                    };
+                    assert_eq!(side.ok(), Some(want), "{what}");
+                }
             }
         }
     }

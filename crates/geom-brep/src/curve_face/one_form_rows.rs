@@ -308,8 +308,8 @@ fn on_a_line(s: &Surface<f64>, line: geom::Line<f64>, run: (f64, f64), t: f64) -
             run,
         ))),
         Surface::Sphere { radius, .. } => Some(quadratic(line_quadric::sphere_quadratic(
-            line,
-            (axis.origin, radius.get()),
+            (line.origin - axis.origin, line.dir.get()),
+            radius.get(),
         ))),
         // The door's cone is negated.
         Surface::Cone { slope, .. } => Some(-quadratic(

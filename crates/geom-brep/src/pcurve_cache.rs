@@ -9187,9 +9187,6 @@ struct PoledChart<T: Real> {
     frame: geom::Frame<T>,
     equatorial: T,
     polar: T,
-    /// The least radius, the lever that a tilt of the carrier's plane is
-    /// divided by.
-    least: T,
     /// `None` on a sphere, whose heights are read as they are.
     squash: Option<T>,
 }
@@ -9201,14 +9198,12 @@ impl<T: Real> PoledChart<T> {
                 frame,
                 equatorial: radius.get(),
                 polar: radius.get(),
-                least: radius.get(),
                 squash: None,
             },
             Surface::Spheroid { frame, radii } => Self {
                 frame,
                 equatorial: radii.equatorial_radius(),
                 polar: radii.polar_radius(),
-                least: radii.least(),
                 squash: Some(radii.equatorial_radius() / radii.polar_radius()),
             },
             _ => unreachable!("PoledChart: only a sphere and a spheroid close over their poles"),
@@ -14925,7 +14920,15 @@ fn derive_class_zero<T: Decide>(
                     // Failing either, the circle is a GENERAL one —
                     // on the sphere or off it, which the incidence
                     // test decides.
-                    let coax = Margin::over_lever(form.a.cross(form.b).dot(axis), poled.least);
+                    //
+                    // Over the equatorial radius the triple product is a
+                    // length. It is `|a_r × b_r|`, the product of the
+                    // carrier's farthest and least reach across the axis
+                    // from its centre. A section through the centre meets
+                    // the equator's plane, so the farthest is the equatorial
+                    // radius, and the quotient is the least: how far the
+                    // carrier stands off the nearest plane through the axis.
+                    let coax = Margin::over_lever(form.a.cross(form.b).dot(axis), radius);
                     let meridian = class_gate(ChartClass::SphereMeridian, coax, band, zero)
                         .map_err(|e| incidence::undecided(shown)(e.erased()))?;
                     let centred = match meridian {
@@ -14960,7 +14963,7 @@ fn derive_class_zero<T: Decide>(
                     let sigma_margin = if use_a {
                         ba
                     } else {
-                        T::zero() - b_r.dot(d_hat) * poled.sine(aa)
+                        T::zero() - b_r.dot(d_hat) * aa / poled.polar
                     };
                     let sigma_sign = match geom_core::k_stats::decide_reported(
                         ChartClass::SpherePolarRate,
@@ -16098,8 +16101,10 @@ const INCIDENCE_SAMPLES: u32 = 64;
 /// torus's `|√((ρ − R)² + h²) − r|`. On a spindle sheet the torus's
 /// form is the distance from the sheet's whole revolved circle, which
 /// holds the sheet, so it bounds the sheet's from below: the one-sided
-/// reading [`incidence_over_span_as`] decides. A spheroid's is a bound
-/// from below too ([`crate::implicit::spheroid_distance_below`]).
+/// reading [`incidence_over_span_as`] decides. A spheroid's is the
+/// distance to one of its points ([`crate::implicit::spheroid_distance_above`]), since a
+/// carrier is read on the chart by it: from above by a thirtieth at most,
+/// at depths to half the least radius of curvature.
 fn chart_distance<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
     match *surface {
         Surface::Sphere { frame, radius, .. } => wall_gap(radius.get(), p - frame.origin()),
@@ -16133,7 +16138,7 @@ fn chart_distance<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
             wall_gap(radius.get(), w)
         }
         Surface::Spheroid { frame, radii } => {
-            crate::implicit::spheroid_distance_below(frame, radii, p)
+            crate::implicit::spheroid_distance_above(frame, radii, p)
         }
         Surface::Nurbs(_) | Surface::Approx(_) => {
             unreachable!("chart_distance: the incidence test reads a chart with a distance")
@@ -16182,7 +16187,9 @@ fn incidence_over_span_as<N: geom_core::decision::Names, T: Decide>(
 /// somewhere. The largest exact distance from the chart of its points
 /// at `ts` ([`farthest_at`]), less the rounding of the coordinates it is
 /// computed from, bounds its distance from below, so a `Positive`
-/// verdict on it is certified. Where `ts` holds every parameter the
+/// verdict on it is certified. (On a spheroid the distance is itself from
+/// above, [`chart_distance`], so a `Positive` there certifies only that the
+/// carrier is off by all but a thirtieth of the band's far edge.) Where `ts` holds every parameter the
 /// distance can peak at (a line's, `line_incidence`) it is the
 /// distance's supremum, so `Zero` shows the carrier within the band;
 /// where `ts` is a schedule of samples, `Zero` says only that the

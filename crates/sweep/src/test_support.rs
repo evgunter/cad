@@ -647,11 +647,11 @@ pub fn spheroid_zone<T: Decide + topo::AtRestPolicy>(
     if pole(lo) {
         chain.push((p(0.0, -c), wall));
     } else {
-        chain.push((p(0.0, c * lo.sin()), line.clone()));
+        chain.push((p(0.0, c * lo.sin()), line));
         chain.push((p(a * lo.cos(), c * lo.sin()), wall));
     }
     if !pole(hi) {
-        chain.push((p(a * hi.cos(), c * hi.sin()), line.clone()));
+        chain.push((p(a * hi.cos(), c * hi.sin()), line));
     }
     let top = if pole(hi) { c } else { c * hi.sin() };
     chain.push((p(0.0, top), line));

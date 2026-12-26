@@ -214,8 +214,9 @@ pub(crate) enum RimRouting {
     /// not one contact, and no single routing is honest for it.
     Mixed(geom_brep::MixedStations),
     /// A face the kernel cannot read along the rim, a spline face whose
-    /// normal is not read: no image of it on the face's chart ([`rim_image`]), a station off
-    /// a regular chart point ([`geom_brep::WedgeRung::Image`],
+    /// normal is not read: no image of it on the face's chart
+    /// ([`rim_image`]), a station off a regular chart point
+    /// ([`geom_brep::WedgeRung::Image`],
     /// [`geom_brep::WedgeRung::Normal`]), or a reading its stations agree
     /// on that the faces' normal bound does not carry across some span
     /// between them, or a tangency, which no span carries

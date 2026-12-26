@@ -334,6 +334,38 @@ mod tests {
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Lever, Point3, Real, Vec3};
 
+    /// **A spheroid's arms over a run hold its arm at every point of it**:
+    /// along the chords of a flat and of a long one, which its arm rises
+    /// along on one and falls on the other.
+    ///
+    /// Mutants: both arms the greater end's, or both the lesser's.
+    #[test]
+    fn a_spheroids_arms_over_a_run_hold_each_of_its_points() {
+        let tol = geom_core::Tol::witness();
+        for (a, c) in [(1.0, 1.5), (1.5, 1.0), (1.0, 10.0), (10.0, 1.0)] {
+            let surface = geom::Surface::Spheroid {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radii: geom::SpheroidRadii::fixture(a, c, tol),
+            };
+            let edge = Curve3::line(
+                Point3::new(0.2 * a, 0.0, 0.0),
+                geom::stated_direction(Vec3::unit_x()),
+            );
+            let span = (0.0, 0.7 * a);
+            let (lo, hi) = super::arms_along(&surface, &edge, span).unwrap();
+            for i in 0..=20 {
+                let at = edge.eval(span.1 * f64::from(i) / 20.0);
+                let arm = super::curvature_lever_arm(&surface, at).length();
+                assert!(
+                    lo.length() <= arm * (1.0 + 1e-12) && arm <= hi.length() * (1.0 + 1e-12),
+                    "({a}, {c}) at {i}: {arm} out of {}..{}",
+                    lo.length(),
+                    hi.length()
+                );
+            }
+        }
+    }
+
     const FINEST: crate::CellResolution = crate::CellResolution::Sixteenths;
 
     fn read(

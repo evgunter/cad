@@ -5138,6 +5138,27 @@ fn globe(surface: &Surface<Interval>) -> bool {
     matches!(surface, Surface::Sphere { .. } | Surface::Spheroid { .. })
 }
 
+/// **The most that a radian of a [`globe`]'s chart moves a point**: a
+/// sphere's radius, a spheroid's greater one.
+fn turn_lever<T: Real>(surface: &Surface<T>) -> Option<T> {
+    match surface {
+        Surface::Sphere { radius, .. } => Some(radius.get()),
+        Surface::Spheroid { radii, .. } => Some(radii.greatest()),
+        _ => None,
+    }
+}
+
+/// **How far from its pole a [`globe`]'s cap reaches**, its reach read as
+/// `outset` by [`cover::ChartChannels::of`]: on a spheroid that is the reach
+/// on the sphere of its lesser radius, which it is a stretch of by at most
+/// the quotient of the two.
+fn cap_outset<T: Real>(surface: &Surface<T>, outset: T) -> T {
+    match surface {
+        Surface::Spheroid { radii, .. } => outset * (radii.greatest() / radii.least()),
+        _ => outset,
+    }
+}
+
 /// **Whether two faces on one sphere record meet in the pair's cells
 /// only on what they share** ([`injective::one_sphere_meets_on_shared`], whose
 /// docs carry the argument): the injectivity question's reading of two
@@ -5187,11 +5208,8 @@ fn one_sphere<T: Real>(
     // `LocalMemo::frontier` checks the kind too, for its reader's domain,
     // so either check alone declines; this one is what the argument rests
     // on.
-    // A turn of the chart moves a point by at most the greater radius.
-    let radius = match x.surface {
-        Surface::Sphere { radius, .. } => radius.get(),
-        Surface::Spheroid { radii, .. } => radii.greatest(),
-        _ => return false,
+    let Some(radius) = turn_lever(&x.surface) else {
+        return false;
     };
     let (Some(fa), Some(fb)) = (
         locals.frontier(false, task.i, x),
@@ -6915,13 +6933,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                 if matches!(u.turn, TurnWindow::Whole(_)) {
                     return (full_turn(), v);
                 }
-                // A spheroid's caps are read on the sphere of its lesser
-                // radius, which it is a stretch of by at most the quotient
-                // of the two.
-                let outset = u.outset().map(|outset| match stored {
-                    Surface::Spheroid { radii, .. } => outset * (radii.greatest() / radii.least()),
-                    _ => outset,
-                });
+                let outset = u.outset().map(|outset| cap_outset(stored, outset));
                 let u = within_turn(u.turn);
                 match outset.map(|o| o.certified_bracket().map(geom_core::Ends::hi)) {
                     None => (u, v),
@@ -10987,10 +10999,9 @@ mod buried_rows {
     }
 
     /// **A face on a spheroid has a clearance window**, the whole chart where
-    /// its boundary bounds none of it, **and the containment door refuses it
-    /// by its kind**, since no ray is crossed with it, and not as outside.
+    /// its boundary bounds none of it, and the containment door crosses it.
     #[test]
-    fn a_spheroid_face_has_a_window_and_no_containment() {
+    fn a_spheroid_face_has_a_window_and_a_containment() {
         let mut body = cube(0.0, 2.0);
         let face = faces(&body)[0];
         let key = body.get_face(face).unwrap().surface;
@@ -11010,17 +11021,49 @@ mod buried_rows {
             v.0 <= -core::f64::consts::FRAC_PI_2 && core::f64::consts::FRAC_PI_2 <= v.1,
             "the latitude: {v:?}"
         );
-        let door = crate::solid_contain::uncrossable(&body, face);
-        assert!(
-            matches!(
-                door,
-                Some(crate::PointInSolidError::KindUnsupported {
-                    kind: geom::SurfaceKind::Spheroid,
-                    ..
-                })
-            ),
-            "the containment door: {door:?}"
-        );
+        assert_eq!(crate::solid_contain::uncrossable(&body, face), None);
+    }
+
+    /// **A spheroid's chart levers hold its lengths**: a step of the chart
+    /// moves a point by no more than [`super::turn_lever`] of it, and each
+    /// point as far from the pole as a cap's rim, on the sphere of its lesser
+    /// radius, is within [`super::cap_outset`] of the pole, long and flat.
+    ///
+    /// Mutants: the lever the lesser radius; the outset as it was read.
+    #[test]
+    fn a_spheroids_chart_levers_hold_its_lengths() {
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        for (a, c) in [(1.0, 1.5), (1.5, 1.0), (1.0, 100.0), (100.0, 1.0)] {
+            let surface = geom::Surface::Spheroid {
+                frame,
+                radii: geom::SpheroidRadii::fixture(a, c, tol()),
+            };
+            let lever = super::turn_lever(&surface).unwrap();
+            let least = a.min(c);
+            for i in -8..=8 {
+                let v = f64::from(i) * core::f64::consts::FRAC_PI_2 / 8.0;
+                let p = surface.eval(0.4, v);
+                for (du, dv) in [(1e-3, 0.0), (0.0, 1e-3), (1e-3, -1e-3), (0.5, 0.2)] {
+                    let moved = surface.eval(0.4 + du, v + dv).distance(p);
+                    let by = f64::hypot(du, dv) * lever;
+                    assert!(
+                        moved <= by * (1.0 + 1e-9),
+                        "({a}, {c}) at {v}: {moved} by {by}"
+                    );
+                }
+                // The cap's own axis distance, on the lesser sphere.
+                let pole = surface.eval(0.0, core::f64::consts::FRAC_PI_2);
+                if v > 0.0 {
+                    let outset = 2.0 * least * (0.5 * (core::f64::consts::FRAC_PI_2 - v)).sin();
+                    let held = super::cap_outset(&surface, outset);
+                    let off = p.distance(pole);
+                    assert!(
+                        off <= held * (1.0 + 1e-9) + 1e-9,
+                        "({a}, {c}) at {v}: {off} past {held}"
+                    );
+                }
+            }
+        }
     }
 
     /// [`buried`] of `a`'s pieces against `b`'s material and back, both

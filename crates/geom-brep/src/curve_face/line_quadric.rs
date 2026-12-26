@@ -548,21 +548,13 @@ impl<T: Decide> Moved<T> {
 
 /// **The line × sphere quadratic** `|d|²s² + 2(w·d)s + (|w|² − r²)`,
 /// read from the line's datum, its closest approach to the centre
-/// ([`Moved`], [`Centred`]).
-pub(super) fn sphere_quadratic<T: Decide>(
-    line: geom::Line<T>,
-    (center, radius): (Point3<T>, T),
-) -> Centred<T> {
-    let geom::Line { origin: q, dir: d } = line;
-    let w0 = q - center;
-    let moved = Moved::nearest(w0, d.get(), None);
+/// ([`Moved`], [`Centred`]): `w0` the line's origin from the centre and `d`
+/// its direction, of any length.
+pub(super) fn sphere_quadratic<T: Decide>((w0, d): (Vec3<T>, Vec3<T>), radius: T) -> Centred<T> {
+    let moved = Moved::nearest(w0, d, None);
     Centred {
         shift: moved.shift,
-        coeffs: [
-            d.get().norm_squared(),
-            moved.slope,
-            moved.square - radius.powi(2),
-        ],
+        coeffs: [d.norm_squared(), moved.slope, moved.square - radius.powi(2)],
     }
 }
 
@@ -750,8 +742,43 @@ pub fn line_sphere_roots<T: Decide>(
     radius: T,
     band: Band,
 ) -> Result<WallRoots<T>, geom_core::Indeterminate> {
+    ball_roots((line.origin - center, line.dir.get()), radius, band)
+}
+
+/// **The certified roots of a line against the spheroid on `frame` of
+/// `radii`**, as [`line_sphere_roots`] answers them, in the line's own
+/// parameter: the roots of the line's image against the sphere
+/// [`geom::ToSphere`] maps the spheroid onto, which is run at the line's
+/// parameter.
+///
+/// The discriminant is the image's, as a length, and no more than the
+/// body's: the line reaches as deep inside the spheroid as its image
+/// reaches inside the sphere, or deeper, and stands as far outside, or
+/// farther. So a crossing and a miss are each certified, and a line that
+/// passes the spheroid near the band may read a touch or refuse.
+///
+/// # Errors
+///
+/// As [`line_sphere_roots`].
+pub fn line_spheroid_roots<T: Decide>(
+    line: geom::Line<T>,
+    (frame, radii): (geom::Frame<T>, geom::SpheroidRadii<T>),
+    band: Band,
+) -> Result<WallRoots<T>, geom_core::Indeterminate> {
+    let onto = geom::ToSphere::of(frame, radii);
+    let image = (onto.offset(line.origin), onto.vector(line.dir.get()));
+    ball_roots(image, onto.radius(), band)
+}
+
+/// The roots of a line against a sphere, stated from its centre
+/// ([`sphere_quadratic`]).
+fn ball_roots<T: Decide>(
+    line: (Vec3<T>, Vec3<T>),
+    radius: T,
+    band: Band,
+) -> Result<WallRoots<T>, geom_core::Indeterminate> {
     use super::pose::LineQuadric;
-    match super::pose::line_sphere_read(line, (center, radius), band) {
+    match super::pose::line_sphere_read(line, radius, band) {
         LineQuadric::Apart => Ok(WallRoots::Miss),
         // The sphere's read decides no axis-parallel rung.
         LineQuadric::Parallel { .. } => {

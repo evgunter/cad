@@ -1318,10 +1318,10 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
             };
             sphere_face_containment(body, face, carrier, q, band, asked)
         }
-        // The residual's sign on the band is the distance's: near the
-        // surface the two agree to first order.
-        geom::Surface::Spheroid { .. } => {
-            let elevation = geom_brep::implicit_residual(surface, q);
+        // From above: a point is on the spheroid where one of its points is
+        // within the band.
+        geom::Surface::Spheroid { frame, radii } => {
+            let elevation = geom_brep::spheroid_distance_above(frame, radii, q);
             ruled_face_containment(body, face, elevation, q, band, asked)
         }
         geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => {

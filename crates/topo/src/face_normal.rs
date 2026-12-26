@@ -486,7 +486,7 @@ pub enum NormalDecision {
 /// [`NormalAtError`] — an in-band margin, a point definitely off the
 /// surface, or a cone's apex. A
 /// face with no normal to read is `Ok(Err(_))`, by why ([`NoNormalAt`]):
-/// a spline, an approximating surface, a spheroid or a spindle sheet, or
+/// a spline, an approximating surface or a spindle sheet, or
 /// a key that no longer resolves to a face on a surface.
 ///
 /// # Panics
@@ -530,10 +530,10 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
                 }),
             }
         }
-        // Its gradient off the surface is no measure of the way to it, so the
-        // residual is asked, in metres.
-        geom::Surface::Spheroid { .. } => {
-            let off = Margin::of(geom_brep::implicit_residual(surface, p));
+        // Its gradient off the surface is no measure of the way to it, so its
+        // distance is asked, from above.
+        &geom::Surface::Spheroid { frame, radii } => {
+            let off = Margin::of(geom_brep::spheroid_distance_above(frame, radii, p));
             match decide(FaceNormalRead::OnChart, off, band) {
                 Ok(Sign::Zero) => Ok(Ok(geom_brep::implicit_outward_normal(
                     surface,
@@ -1048,6 +1048,41 @@ mod tests {
             ),
             "the decided crease, a limit, outranks the apex read before it"
         );
+    }
+
+    /// **A normal is read on a long or a flat spheroid and refused beside
+    /// it**, from twenty bands off either way: along the surface's own at a
+    /// point of it.
+    ///
+    /// Mutant: the distance asked read as zero, which hands on a gradient.
+    #[test]
+    fn a_normal_is_read_on_a_spheroid_and_refused_beside_it() {
+        for (a, c) in [(1.0, 1.5), (1.0, 100.0), (1.0, 0.01)] {
+            let surface = geom::Surface::Spheroid {
+                frame: geom::Frame::new(
+                    Point3::new(0.1, -0.2, 0.3),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                radii: geom::SpheroidRadii::fixture(a, c, Tol::witness()),
+            };
+            let (body, face) = face_on(surface.clone());
+            for v in [-1.5, -0.4, 0.0, 0.9] {
+                let (p, n) = (surface.eval(0.8, v), surface.normal(0.8, v));
+                let read = |off: f64| {
+                    face_outward_normal_at(&body, face, p + n * (off * band().zero()), band())
+                };
+                let got = read(0.0).unwrap().unwrap().vec();
+                assert!((got - n).norm() < 1e-9, "({a}, {c}) at {v}: {got:?}");
+                for off in [20.0, -20.0, 1e4, -1e4] {
+                    let got = read(off);
+                    assert!(
+                        matches!(got, Err(NormalAtError::OffSurface)),
+                        "({a}, {c}) at {v}, {off} bands off: {got:?}"
+                    );
+                }
+            }
+        }
     }
 
     fn band() -> Band {
