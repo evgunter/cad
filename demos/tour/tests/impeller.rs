@@ -78,10 +78,13 @@ mod tests {
             // counterclockwise about `+z`. The product below is the same
             // set of blades whichever way it turns.
             let one = evaluation
-                .value(ring)
+                .stand(ring)
                 .expect("the ring evaluates")
-                .payload
-                .output_body(1)
+                .family()
+                .expect("the ring is a family of blades")
+                .bodies(0)
+                .expect("each blade is a body")
+                .body_at(1)
                 .expect("the ring has a second blade");
             let one = pncad::export::body_in_space(one, tol).expect("it composes into its space");
             let one = points(&one);
