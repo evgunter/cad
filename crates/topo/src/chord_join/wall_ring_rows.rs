@@ -723,7 +723,7 @@ fn sliver_beside<const N: usize>(
 /// **A piece whose edges run back along one another holds no ring**
 /// ([`LoopLegs`]). A ring clear of it stays, and one on it is not decided.
 /// Where the piece that was left is as thin, either may be the sliver, and
-/// nothing is said. *Breaks if* only the paths to its edges are asked: each
+/// the ring is tied between them. *Breaks if* only the paths to its edges are asked: each
 /// edge lies on the other.
 #[test]
 fn a_piece_that_runs_back_along_itself_holds_no_ring() {
@@ -731,7 +731,8 @@ fn a_piece_that_runs_back_along_itself_holds_no_ring() {
     let side = |oldf, ring| wall_side(&body, (oldf, sliver), ring).unwrap();
     assert_eq!(side(face, clear), RingSide::Out);
     assert_eq!(side(face, on), RingSide::Undecided);
-    assert_eq!(side(sliver, clear), RingSide::Undecided);
+    assert_eq!(side(sliver, clear), RingSide::Tied);
+    assert_eq!(side(sliver, on), RingSide::Undecided);
 }
 
 /// **A path read in the escalation band leaves the side to the width**: the
