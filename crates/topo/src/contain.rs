@@ -859,7 +859,6 @@ pub(crate) fn cells_at<T: geom_brep::ScalarLanes>(
         if cells.vertices.contains(&v) {
             continue;
         }
-        // question-mark: which — every vertex that holds the point is named.
         if known(v)
             || one_vertex_at(ContainRead::Vertex, q, p.map(T::without_tangent), band)
                 .map_err(|why| boundary(why.erased()))?
@@ -875,12 +874,12 @@ pub(crate) fn cells_at<T: geom_brep::ScalarLanes>(
         if (0..n).all(|i| held(i) || held(i + 1)) {
             continue;
         }
+        // question-mark: not-a-search — every cell that holds the point is named.
         let lp = carrier_loop::<AsValue, _, _>(cycle, ROWS.conic(), band)?;
         for (i, edge) in lp.edges.iter().enumerate() {
             if held(i) || held(i + 1) || cells.edges.contains(&lp.keys[i]) {
                 continue;
             }
-            // question-mark: which — every edge that holds the point is named.
             let on = at == FaceContainment::OnEdge(lp.keys[i])
                 || match edge
                     .contact((lp.verts[i], lp.verts[(i + 1) % n]), q, ROWS, band)

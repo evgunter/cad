@@ -3119,6 +3119,7 @@ fn corner_bounds<T: Decide>(
             crate::live::UncheckedLoop::Cycle(cycle) => cycle,
             // No corner of the face; at the point read, no cone this builds.
             crate::live::UncheckedLoop::Lone(lone) if vertices.contains(&lone) => return None,
+            // loop-discard: audited — a lone vertex elsewhere bounds nothing at the point.
             crate::live::UncheckedLoop::Lone(_) => continue,
         };
         let n = cycle.len();
@@ -3455,6 +3456,7 @@ fn materials_meet<T: geom_brep::ScalarLanes>(
     match kind {
         MeetingKind::Touch { parting } => {
             for ((f, at), e) in pair.into_iter().zip([edges.0, edges.1]) {
+                // question-mark: not-a-search — the two edges answer only where each is alone.
                 if !in_one_cell(body, geo, (f, at), e, spot.point(), band, errors)? {
                     return cones(Angles::Asked, errors);
                 }
@@ -18905,10 +18907,9 @@ enum PlanarProbe<'g, T: Real> {
 }
 
 /// **Whether two planar faces on one plane, facing as `facing` says,
-/// share interior**: some vertex of one lies strictly inside the other, two of
-/// their edges cross properly (two half-planes whose lines cross share a
-/// quadrant), or at a vertex of one on the other's boundary their cones
-/// share material ([`RayReader::corners_meet`]). Where the interiors meet, a point
+/// share interior**: some vertex of one lies strictly inside the other, or
+/// their cones share material ([`cones_meet`]) where two of their edges cross
+/// or at a vertex of one on the other's boundary. Where the interiors meet, a point
 /// of the meeting's boundary is one of the three, so `Ok(false)` is a
 /// certificate that they do not. One question, [`CensusRead::PlanarShared`].
 ///
@@ -18979,7 +18980,13 @@ fn planar_interiors_meet<T: geom_brep::ScalarLanes>(
                 }
             }
             PlanarProbe::Sides(ea, eb) => match lines_meeting(body, ea, eb, band, &mut read) {
-                Some(Some(Meeting::Cross(..))) => Ok(true),
+                Some(Some(Meeting::Cross(q, _))) => {
+                    let on = |e: &EdgeGeo<T>| FaceContainment::OnEdge(e.key);
+                    let pair = [(fa.key, on(ea)), (fb.key, on(eb))];
+                    let at = (q, Angles::Decided);
+                    cones_meet(body, geo, pair, at, out_a, facing, band, &mut read)
+                        .map_err(InteriorsUnread::from)
+                }
                 // A run's corners answer for it (above).
                 Some(Some(Meeting::Overlap(..)) | None) => Ok(false),
                 None => Err(InteriorsUnread::Undecided),
@@ -21900,6 +21907,36 @@ mod tests {
                 }
             }
             ring.rotate_left(1);
+        }
+    }
+
+    /// **Two sides that cross share what their faces hold there.** Each face
+    /// is two slivers that meet at the origin, a corner of the face on its own
+    /// side opposite, and the other is that turned by a quarter: the two sides
+    /// cross at the corners, and the slivers are apart. Shifted along by half a
+    /// metre, a sliver of one runs over one of the other's. Red where a crossing
+    /// is taken for a shared quadrant: the first is `Ok(true)`.
+    #[test]
+    fn two_sides_that_cross_where_each_face_is_cut_away_share_nothing() {
+        let bow = [(-3.0, 0.0), (3.0, 0.0), (3.0, 1.0), (0.0, 0.0), (-3.0, 1.0)];
+        let tol = Tol::witness();
+        for (along, meet) in [(0.0, false), (0.5, true)] {
+            for start in 0..bow.len() {
+                let mut x = bow;
+                x.rotate_left(start);
+                let y = x.map(|(a, b)| (b + along, -a));
+                let [x, y] = [x, y]
+                    .map(|ring| crate::test_support_fixtures::prism_z::<f64>(&ring, 0.0, 1.0, tol));
+                let mut body = x.body;
+                let keys = crate::graft_disjoint_all_keyed(&mut body, &y.body).unwrap();
+                let geo = snapshot(&body);
+                let a = planar_face(&geo, x.top_face).unwrap();
+                let b = planar_face(&geo, keys.face(y.top_face).unwrap()).unwrap();
+                for (a, b) in [(a, b), (b, a)] {
+                    let read = planar_interiors_meet(&body, &geo, a, b, Facing::Same, band());
+                    assert_eq!(read, Ok(meet), "{along} along, from corner {start}");
+                }
+            }
         }
     }
 
