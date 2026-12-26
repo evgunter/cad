@@ -112,12 +112,13 @@
 //! joinable; a reading in the margin band refuses typed
 //! ([`JoinUndecided`]).
 //!
-//! A vertex that shares its point key with another vertex is not
-//! joinable either: it is one cone of a pinch (Ev, PR 4057), or a
-//! corner of one lump touching another where a boolean decided them one
-//! point (`ops::record_classes`), and the joined edge would run through
-//! the other vertex on that point, a vertex-on-edge contact no record
-//! names. The boolean's own join frees a vertex its operands' carried
+//! A vertex that shares its point key with another vertex is one cone of
+//! a pinch (Ev, PR 4057: a pinch is one vertex per cone), or a corner of
+//! one lump touching another where a boolean decided them one point
+//! (`ops::record_classes`). Joined alone, its edge would run through the
+//! other vertex, a vertex-on-edge contact no record names. So the cones of
+//! one shell's pinch go together or not at all ([`joins_at`]), and a corner
+//! beside another lump's stays. The boolean's own join frees a vertex its operands' carried
 //! records name, where no other vertex of its shell sits on its key
 //! ([`free_vertices`]): the carry places those records after the join, so
 //! the contact stays named.
@@ -549,7 +550,7 @@ pub fn is_conventional_vertex<T: Real>(body: &Body<T>, v: VertexKey) -> bool {
 /// vertices the caller frees from that rule ([`free_vertices`]).
 struct Pass<'f> {
     starts: BTreeMap<VertexKey, Vec<HalfEdgeKey>>,
-    shared: BTreeSet<PointKey>,
+    shared: BTreeMap<PointKey, Vec<VertexKey>>,
     free: &'f BTreeSet<VertexKey>,
 }
 
@@ -559,13 +560,11 @@ impl<'f> Pass<'f> {
         for (k, h) in body.half_edges() {
             starts.entry(h.start).or_default().push(k);
         }
-        let mut seen = BTreeSet::new();
-        let mut shared = BTreeSet::new();
-        for (_, v) in body.vertices() {
-            if !seen.insert(v.point) {
-                shared.insert(v.point);
-            }
+        let mut shared: BTreeMap<PointKey, Vec<VertexKey>> = BTreeMap::new();
+        for (w, v) in body.vertices() {
+            shared.entry(v.point).or_default().push(w);
         }
+        shared.retain(|_, on| on.len() > 1);
         Self {
             starts,
             shared,
@@ -585,12 +584,7 @@ pub(super) fn free_vertices<T: Real>(
     // A vertex no edge leaves lies in no shell, and the join takes none.
     let mut at: BTreeMap<VertexKey, (crate::entity::ShellKey, PointKey)> = BTreeMap::new();
     for (w, v) in body.vertices() {
-        let shell = v
-            .emanating
-            .and_then(|he| body.face_of_half_edge(he))
-            .and_then(|f| body.get_face(f))
-            .map(|f| f.shell);
-        if let Some(shell) = shell {
+        if let Some(shell) = shell_of(body, w) {
             at.insert(w, (shell, v.point));
         }
     }
@@ -781,14 +775,86 @@ fn only_the_first_reaches<T: geom::StoresFoot>(
     clamped(&first) && clamped(&second) && !reaches(&second, &first) && reaches(&first, &second)
 }
 
-/// `w`'s join, if `w` is joinable (module docs). The half-edges in
-/// `pass` were read out of the arena, so every hop past them is a link.
+/// `w`'s join, if `w` is joinable (module docs).
+///
+/// # Errors
+///
+/// As [`joins_at`].
+fn joinable<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    w: VertexKey,
+    pass: &Pass<'_>,
+    band: Band,
+) -> Result<Option<Join<T>>, JoinUndecided> {
+    let joins = joins_at(body, w, pass, band)?;
+    Ok(joins.into_iter().find_map(|(v, j)| (v == w).then_some(j)))
+}
+
+/// **The joins that take `w` out**, none where it is not joinable: its own,
+/// and where it shares its point, that of every vertex there. All are read
+/// off `body` as it is, before any is made, so the point is left whole or
+/// not touched. No two of them share an edge, so making one changes nothing
+/// that another was read from.
+///
+/// # Errors
+///
+/// [`JoinUndecided`] where a reading at one of them lands in the margin band
+/// and none of them is decided to stay.
+fn joins_at<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    w: VertexKey,
+    pass: &Pass<'_>,
+    band: Band,
+) -> Result<Vec<(VertexKey, Join<T>)>, JoinUndecided> {
+    let point = proven(&body.vertices, w, EntityId::Vertex).point;
+    let on = match pass.shared.get(&point) {
+        Some(on) if !pass.free.contains(&w) => on.as_slice(),
+        _ => core::slice::from_ref(&w),
+    };
+    if on.len() > 1 {
+        let shells: BTreeSet<_> = on.iter().map(|&v| shell_of(body, v)).collect();
+        let mut edges = BTreeSet::new();
+        let apart = on
+            .iter()
+            .flat_map(|v| pass.starts.get(v))
+            .flatten()
+            .all(|&h| edges.insert(proven(&body.half_edges, h, EntityId::HalfEdge).edge));
+        if shells.len() > 1 || !apart {
+            return Ok(Vec::new());
+        }
+    }
+    let mut joins = Vec::with_capacity(on.len());
+    let mut undecided = None;
+    for &v in on {
+        // question-mark: hand-rolled — work/onecopy/question-mark-ladders-the-gate-registered.md:
+        // a vertex decided to stay keeps every other on its point, whatever theirs read.
+        match joined_at(body, v, pass, band) {
+            Ok(Some(join)) => joins.push((v, join)),
+            Ok(None) => return Ok(Vec::new()),
+            Err(why) => {
+                undecided.get_or_insert(why);
+            }
+        }
+    }
+    undecided.map_or(Ok(joins), Err)
+}
+
+/// The shell that vertex `w` lies in: none where no edge leaves it.
+fn shell_of<T: Real>(body: &Body<T>, w: VertexKey) -> Option<crate::entity::ShellKey> {
+    let he = body.get_vertex(w)?.emanating?;
+    let face = body.get_face(body.face_of_half_edge(he)?)?;
+    Some(face.shell)
+}
+
+/// The join that would take `w` out, by its own two edges alone, whatever
+/// else stands on its point. The half-edges in `pass` were read out of the
+/// arena, so every hop past them is a link.
 ///
 /// # Errors
 ///
 /// [`JoinUndecided`] where a regularity reading at `w` lands in the
 /// margin band.
-fn joinable<T: crate::props::AtRestPolicy>(
+fn joined_at<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     w: VertexKey,
     pass: &Pass<'_>,
@@ -797,12 +863,6 @@ fn joinable<T: crate::props::AtRestPolicy>(
     let [h1, h2] = pass.starts.get(&w).map_or(&[][..], Vec::as_slice) else {
         return Ok(None);
     };
-    let w_point = proven(&body.vertices, w, EntityId::Vertex).point;
-    // A pinch's cone, or a touching lump's corner: the joined edge would
-    // run through another vertex on this point (module docs).
-    if pass.shared.contains(&w_point) && !pass.free.contains(&w) {
-        return Ok(None);
-    }
     let edge = |h: HalfEdgeKey| proven(&body.half_edges, h, EntityId::HalfEdge).edge;
     let (e1, e2) = (edge(*h1), edge(*h2));
     if e1 == e2 {
@@ -1729,42 +1789,45 @@ fn join_all<T: Decide + crate::props::AtRestPolicy>(
     let mut zeros = Vec::new();
     loop {
         let pass = Pass::of(body, free);
-        let mut next = None;
+        let mut next = Vec::new();
         for (w, _) in body.vertices().filter(|&(w, _)| within(w)) {
-            // question-mark: not-a-search — join_all is a fixpoint: each join is read on the body
-            // the last one left.
-            if let Some(j) = joinable(body, w, &pass, band).map_err(BooleanError::JoinUndecided)? {
-                next = Some((w, j));
+            // question-mark: not-a-search — join_all is a fixpoint: each point's joins are read on
+            // the body the last ones left.
+            next = joins_at(body, w, &pass, band).map_err(BooleanError::JoinUndecided)?;
+            if !next.is_empty() && next.iter().all(|&(v, _)| within(v)) {
                 break;
             }
+            next.clear();
         }
-        let Some((w, join)) = next else {
+        if next.is_empty() {
             return Ok((joined, dead, zeros));
-        };
-        if let Some(margin) = join.class {
-            zeros.push(ClassZero {
+        }
+        for (w, join) in next {
+            if let Some(margin) = join.class {
+                zeros.push(ClassZero {
+                    gone: join.gone,
+                    kept: join.kept,
+                    margin,
+                });
+            }
+            if let Some(gone) = body.get_edge(join.gone) {
+                dead.extend([gone.he_plus, gone.he_minus]);
+            }
+            // question-mark: not-a-search — join_all is a fixpoint: each join is read on the body the
+            // last one left.
+            join_one(body, w, &join, band, tol)?;
+            complete_kept_faces(body, join.kept, tol);
+            // A closed join's survivor is conventional unless another edge
+            // still ends there (a seam strut on the rim it closed).
+            let conventional =
+                (join.closed && is_conventional_vertex(body, join.far)).then_some(join.far);
+            joined.push(EdgeJoin {
+                vertex: w,
                 gone: join.gone,
                 kept: join.kept,
-                margin,
+                conventional,
             });
         }
-        if let Some(gone) = body.get_edge(join.gone) {
-            dead.extend([gone.he_plus, gone.he_minus]);
-        }
-        // question-mark: not-a-search — join_all is a fixpoint: each join is read on the body the
-        // last one left.
-        join_one(body, w, &join, band, tol)?;
-        complete_kept_faces(body, join.kept, tol);
-        // A closed join's survivor is conventional unless another edge
-        // still ends there (a seam strut on the rim it closed).
-        let conventional =
-            (join.closed && is_conventional_vertex(body, join.far)).then_some(join.far);
-        joined.push(EdgeJoin {
-            vertex: w,
-            gone: join.gone,
-            kept: join.kept,
-            conventional,
-        });
     }
 }
 
