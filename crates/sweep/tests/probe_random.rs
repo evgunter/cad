@@ -496,3 +496,341 @@ fn standard() {
         }
     }
 }
+
+/// Which radius over climb a coaxial cut is refused at, one turn.
+#[test]
+#[ignore]
+fn ratio() {
+    std::panic::set_hook(Box::new(|_| {}));
+    let t = tol();
+    let part = (env("PART", 0.0) as usize, env("PARTS", 1.0) as usize);
+    let mut k = 0;
+    for p in [0.5e-3, 0.75e-3, 1.0e-3, 1.5e-3, 2.0e-3] {
+        for d in [4.0e-3, 6.0e-3, 7.0e-3, 8.0e-3, 9.0e-3, 10.0e-3, 12.0e-3, 14.0e-3, 16.0e-3, 20.0e-3, 30.0e-3] {
+            k += 1;
+            if k % part.1 != part.0 || p > d / 4.0 {
+                continue;
+            }
+            let f = Frame::random(&mut Rng(0), 0);
+            let sec = Sec::Around(iso(d, p, 0.1 * p));
+            let thread = sec.body(&f, p, (0.0, p));
+            let r = 0.5 * d - 0.25 * p;
+            for (what, bar, want) in [
+                ("through", f.bar(r, (-p, 2.0 * p)), 1.0),
+                ("shank", f.bar(r, (p, 2.0 * p)), 2.0),
+            ] {
+                let (all, cut) = (sec.within(1.0, p) * p, sec.within(r, p) * p);
+                if want == 1.0 {
+                    ask(&format!("p {p:e} d {d:e} R/p {:.2} {what}", 0.5 * d / p), || topo::intersect(&thread, &bar, t), cut, Some(1), false);
+                } else {
+                    ask(&format!("p {p:e} d {d:e} R/p {:.2} {what}", 0.5 * d / p), || topo::union(&thread, &bar, t), all + PI * r * r * p, Some(1), false);
+                }
+            }
+        }
+    }
+}
+
+/// Heights, axes and leans a hair off, by multiples of the tolerance.
+#[test]
+#[ignore]
+fn near() {
+    std::panic::set_hook(Box::new(|_| {}));
+    let t = tol();
+    let eps = t.eps();
+    let which = env("PART", 0.0) as usize;
+    let p = 1.0e-3;
+    let secs = [
+        ("m6", Sec::Around(iso(6.0e-3, p, 0.3 * p)), p),
+        ("wire", Sec::Beside(vec![(2.4e-3, -0.2e-3), (3.2e-3, -0.25e-3), (3.0e-3, 0.3e-3)]), -p),
+    ];
+    let steps = [0.0, 0.1, 0.5, 0.9, 1.1, 2.0, 5.0, 9.0, 11.0, 20.0, 50.0, 100.0];
+    for (name, sec, climb) in &secs {
+        for (kind, len) in [(0, 1.3 * p), (1, 2.0 * p)] {
+            let f = Frame::random(&mut Rng(77), kind);
+            let thread = sec.body(&f, *climb, (0.0, len));
+            let all = sec.within(1.0, *climb) * len;
+            for r in [2.8e-3, 3.4e-3, 2.0e-3] {
+                let per = sec.within(r, *climb);
+                for k in steps {
+                    for s in [1.0, -1.0] {
+                        let d = s * k * eps;
+                        let what = format!("{name} fr{kind} r {r:e} {:+.1}eps", s * k);
+                        let round = PI * r * r;
+                        match which {
+                            0 => {
+                                let bar = f.bar(r, (len + d, len + p));
+                                let v = round * (p - d) + all - per * (-d).max(0.0);
+                                let n = if k * s > 1.0 { 2 } else { 1 };
+                                let n = if per == 0.0 { 2 } else { n };
+                                ask(&format!("GAP {what} T+C"), || topo::union(&thread, &bar, t), v, Some(n), false);
+                                ask(&format!("GAP {what} C-T"), || topo::subtract(&bar, &thread, t), round * (p - d) - per * (-d).max(0.0), Some(1), false);
+                                let foot = f.bar(r, (-p, -d));
+                                let v = round * (p - d) + all - per * (-d).max(0.0);
+                                ask(&format!("FOOT {what} C+T"), || topo::union(&foot, &thread, t), v, Some(n), false);
+                            }
+                            1 => {
+                                // The tool's axis beside the thread's own.
+                                let g = Frame { o: f.o + f.u * (d * 0.8) + f.v * (d * 0.6), ..f };
+                                for (at, over) in [((-p, len + p), len), ((len, len + p), 0.0)] {
+                                    let bar = g.bar(r, at);
+                                    let v = round * (at.1 - at.0);
+                                    ask(&format!("OFF {what} {at:?} T-C"), || topo::subtract(&thread, &bar, t), all - per * over, None, false);
+                                    ask(&format!("OFF {what} {at:?} T+C"), || topo::union(&thread, &bar, t), all + v - per * over, None, false);
+                                }
+                            }
+                            _ => {
+                                // The tool leans: its face at the end's plane.
+                                let a = d / r;
+                                let w = (f.w + f.u * a).normalize();
+                                let u = (f.u - f.w * a).normalize();
+                                let o = f.o + f.w * len - w * len;
+                                let g = Frame { o, u, v: f.v, w };
+                                for (at, over) in [((len, len + p), 0.0), ((-p, len + p), len), ((0.4 * p, len), len - 0.4 * p)] {
+                                    let bar = g.bar(r, at);
+                                    let v = round * (at.1 - at.0);
+                                    ask(&format!("LEAN {what} {at:?} T+C"), || topo::union(&thread, &bar, t), all + v - per * over, None, false);
+                                    ask(&format!("LEAN {what} {at:?} T-C"), || topo::subtract(&thread, &bar, t), all - per * over, None, false);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Whether a point `(x, y, h)` in the frame of an `Around` body is in it.
+fn in_around(at: &[(f64, f64)], climb: f64, len: f64, q: (f64, f64, f64)) -> Option<bool> {
+    let (rho, turn) = (q.0.hypot(q.1), q.1.atan2(q.0) / TAU);
+    let p = climb.abs();
+    let h = at[0].1 + (q.2 - climb * turn - at[0].1).rem_euclid(p);
+    let k = (0..at.len() - 1).find(|&k| at[k].1 <= h && h <= at[k + 1].1)?;
+    let (a, b) = (at[k], at[k + 1]);
+    let r = a.0 + (b.0 - a.0) * (h - a.1) / (b.1 - a.1);
+    if (rho - r).abs() < 1.0e-6 || q.2.abs() < 1.0e-6 || (q.2 - len).abs() < 1.0e-6 {
+        return None;
+    }
+    Some(rho < r && q.2 > 0.0 && q.2 < len)
+}
+
+/// Points against the thread's own closed form, in bodies of two threads and
+/// others, on their own axes, some in a hollow.
+#[test]
+#[ignore]
+fn points() {
+    use topo::SolidContainment::{In, Out};
+    let t = tol();
+    let band = geom_core::Band::new(t.eps(), 10.0 * t.eps()).unwrap();
+    let p = 1.0e-3;
+    let turns = env("TURNS", 6.0);
+    let len = turns * p;
+    let mut r = Rng(env("SEED", 5.0) as u64);
+    let f = Frame::random(&mut r, 2);
+    // Another thread beside it, leaning.
+    let g = {
+        let a: f64 = 0.35;
+        Frame {
+            o: f.o + f.u * 9.0e-3 - f.w * 1.0e-3,
+            u: f.u * a.cos() - f.w * a.sin(),
+            v: f.v,
+            w: f.w * a.cos() + f.u * a.sin(),
+        }
+    };
+    let sec = iso(6.0e-3, p, 0.3 * p);
+    let one = Sec::Around(sec.clone()).body(&f, p, (0.0, len));
+    let two = Sec::Around(sec.clone()).body(&g, -p, (0.0, len));
+    let wide = (-1.0e-3, len + 1.0e-3);
+    let body = |x: Result<BooleanResult<f64>, BooleanError>| match x.unwrap() {
+        BooleanResult::Body(b) => b.body,
+        BooleanResult::Empty => panic!("empty"),
+    };
+    let both = body(topo::union(&one, &two, t));
+    // A block about both, less both: two hollows, one a void inside.
+    let block = f.bar(20.0e-3, (-6.0e-3, len + 6.0e-3));
+    let less = body(topo::subtract(&block, &one, t));
+    let less = body(topo::subtract(&less, &two, t));
+    let bored = body(topo::subtract(&one, &f.bar(2.8e-3, wide), t));
+    let ring = body(topo::subtract(&f.bar(4.5e-3, (0.0, len)), &f.bar(3.5e-3, wide), t));
+    let ringed = body(topo::union(&one, &ring, t));
+    let local = |f: &Frame, q: Point3<f64>| {
+        let d = q - f.o;
+        (d.dot(f.u), d.dot(f.v), d.dot(f.w))
+    };
+    let mut tally: HashMap<String, usize> = HashMap::new();
+    let until = Instant::now();
+    for _ in 0..env("N", 200.0) as usize {
+        let h = r.of(-2.0e-3, len + 2.0e-3);
+        let (a, d) = (r.of(0.0, TAU), if r.next() < 0.5 { r.of(0.0, 5.0e-3) } else { r.of(0.0, 16.0e-3) });
+        let about = if r.next() < 0.6 { f } else { g };
+        let q = about.o + about.u * (d * a.cos()) + about.v * (d * a.sin()) + about.w * h;
+        let (lf, lg) = (local(&f, q), local(&g, q));
+        let (Some(i), Some(j)) = (in_around(&sec, p, len, lf), in_around(&sec, -p, len, lg)) else {
+            continue;
+        };
+        let rho = lf.0.hypot(lf.1);
+        let within = lf.2 > 0.0 && lf.2 < len;
+        let outer = rho < 20.0e-3 && lf.2 > -6.0e-3 && lf.2 < len + 6.0e-3;
+        for (name, b, want) in [
+            ("one", &one, i),
+            ("both", &both, i || j),
+            ("less", &less, outer && !i && !j),
+            ("bored", &bored, i && rho > 2.8e-3),
+            ("ringed", &ringed, i || (within && rho > 3.5e-3 && rho < 4.5e-3)),
+        ] {
+            let got = topo::point_in_solid(b, q, band, t);
+            let tag = match &got {
+                Ok(In) if want => "right".to_string(),
+                Ok(Out) if !want => "right".to_string(),
+                Ok(x) => {
+                    println!("WRONG {name} {q:?} {x:?} want {want} {lf:?} {lg:?}");
+                    "WRONG".to_string()
+                }
+                Err(e) => format!("{e:?}").chars().take(30).collect(),
+            };
+            *tally.entry(format!("{name} {tag}")).or_default() += 1;
+        }
+        if until.elapsed().as_secs() > 60 {
+            break;
+        }
+    }
+    println!("TALLY {tally:?}");
+}
+
+/// The columns against a dense sampling of the wall itself.
+#[test]
+#[ignore]
+fn columns() {
+    use geom::Surface;
+    use geom_brep::screw_stand::{ScrewStand, screw_stand};
+    let t = tol();
+    let eps = t.eps();
+    let band = geom_core::Band::new(eps, 10.0 * eps).unwrap();
+    let mut tally: HashMap<&str, usize> = HashMap::new();
+    let mut worst = (0.0f64, 0.0f64);
+    let seed = env("SEED", 3.0) as u64;
+    let from = Instant::now();
+    let mut n = 0;
+    while from.elapsed().as_secs() < 50 {
+        n += 1;
+        let mut r = Rng(seed * 100_003 + n * 31);
+        let stance = r.pick(3);
+        let f = Frame::random(&mut r, n as usize % 4);
+        let (sec, climb) = random_section(&mut r, stance);
+        let len = 0.4 * climb.abs();
+        let Ok(body) = catch_unwind(AssertUnwindSafe(|| sec.body(&f, climb, (0.0, len)))) else {
+            continue;
+        };
+        for (_, face) in body.faces() {
+            let wall = body.get_surface(face.surface).unwrap();
+            if wall.screw().is_none() {
+                continue;
+            }
+            let fit = wall.spline_chart().unwrap();
+            let end = fit.knot_values_v().domain().1;
+            let away = |u: f64, v: f64| {
+                let d = fit.eval(u, v) - f.o;
+                (d - f.w * d.dot(f.w)).norm()
+            };
+            const M: usize = 6000;
+            let row: Vec<f64> = (0..=M).map(|i| away(i as f64 / M as f64, 0.37 * end)).collect();
+            let (lo, hi) = row.iter().fold((f64::INFINITY, 0.0f64), |(l, h), x| (l.min(*x), h.max(*x)));
+            for _ in 0..12 {
+                let small = [1e-12, 1e-11, 1e-10, 1e-9, 3e-9, 1e-8, 3e-8, 1e-7, 1e-6, 1e-5][r.pick(10)] * r.of(-1.0, 1.0);
+                let at = match r.pick(5) {
+                    0 => lo + small,
+                    1 => hi + small,
+                    2 => row[0] + small,
+                    3 => row[M] + small,
+                    _ => r.of(lo, hi),
+                };
+                let cylinder = Surface::Cylinder { frame: geom::Frame::new(f.o, f.w, f.u), radius: geom::Radius::fixture(at, t) };
+                let passes = row.windows(2).filter(|w| (w[0] < at) != (w[1] < at)).count();
+                let nearest = (at - lo).abs().min((at - hi).abs()).min((at - row[0]).abs()).min((at - row[M]).abs());
+                let tag = match screw_stand(wall, &cylinder, band).unwrap() {
+                    Ok(ScrewStand::Columns(c)) => {
+                        for c in &c {
+                            let net = wall.approx().unwrap().screw_net().unwrap();
+                            let most = net.off_radius(c.u, at).1;
+                            for v in [0.0, 0.11, 0.37, 0.5, 0.93, 1.0] {
+                                let off = (away(c.u, v * end) - at).abs();
+                                worst = (worst.0.max(off / eps), worst.1.max(off / most));
+                                if off > most + 4e-15 {
+                                    println!("BOUND off {off:e} most {most:e} fr {f:?}");
+                                }
+                            }
+                            // The sine is below the wall's own there.
+                            let j = fit.ders(c.u, 0.37 * end);
+                            let d = j.point - f.o;
+                            let out = (d - f.w * d.dot(f.w)).normalize();
+                            let m = j.du.cross(j.dv).normalize();
+                            let sine = m.cross(out).norm();
+                            if c.across > sine * (1.0 + 1e-6) {
+                                println!("SINE {} over {sine}", c.across);
+                            }
+                        }
+                        if c.windows(2).any(|w| w[0].u >= w[1].u) {
+                            println!("ORDER {c:?}");
+                        }
+                        if c.len() == passes {
+                            "columns right"
+                        } else if nearest < 11.0 * eps {
+                            "columns differ within the band"
+                        } else {
+                            println!("COUNT st{stance} {} for {passes}: r {at:e} lo {lo:e} hi {hi:e} ends {:e} {:e} {c:?}", c.len(), row[0], row[M]);
+                            "COUNT"
+                        }
+                    }
+                    Ok(ScrewStand::Clear) => if passes == 0 { "clear right" } else if nearest < 11.0 * eps { "clear within the band" } else {
+                        println!("MISSED st{stance} {passes}: r {at:e} lo {lo:e} hi {hi:e}");
+                        "MISSED"
+                    },
+                    Ok(ScrewStand::Along) => if nearest < 11.0 * eps { "along near" } else {
+                        println!("ALONG st{stance} passes {passes} r-lo {:e} r-hi {:e} radii {:?} ends {:e} {:e}: lo {lo:e} hi {hi:e}", at - lo, at - hi, wall.approx().unwrap().screw_net().unwrap().radii().map(|x| (x.near - lo, x.far - hi)), row[0] - lo, row[M] - lo);
+                        "ALONG far" },
+                    Ok(ScrewStand::Crosses) => "crosses",
+                    Ok(ScrewStand::Row { .. }) => "row",
+                    Err(_) => if nearest < 11.0 * eps { "undecided near" } else { "undecided FAR" },
+                };
+                *tally.entry(tag).or_default() += 1;
+            }
+        }
+    }
+    println!("TALLY {n} {tally:?} worst/eps {worst:?}");
+}
+
+/// Where the column stands off its radius along the wall.
+#[test]
+#[ignore]
+fn stray() {
+    use geom::Surface;
+    use geom_brep::screw_stand::{ScrewStand, screw_stand};
+    let t = tol();
+    let eps = t.eps();
+    let band = geom_core::Band::new(eps, 10.0 * eps).unwrap();
+    for (name, d, p) in SIZES {
+        let (d, p) = (d * 1e-3, p * 1e-3);
+        let f = Frame::random(&mut Rng(0), 0);
+        let body = Sec::Around(iso(d, p, 0.1 * p)).body(&f, p, (0.0, 2.0 * p));
+        let r = 0.5 * d - 0.25 * p;
+        for (_, face) in body.faces() {
+            let wall = body.get_surface(face.surface).unwrap();
+            if wall.screw().is_none() {
+                continue;
+            }
+            let on = Surface::Cylinder { frame: geom::Frame::new(f.o, f.w, f.u), radius: geom::Radius::fixture(r, t) };
+            if let Ok(ScrewStand::Columns(c)) = screw_stand(wall, &on, band).unwrap() {
+                let fit = wall.spline_chart().unwrap();
+                let knots = fit.knot_values_v();
+                let end = knots.domain().1;
+                let off = |v: f64| {
+                    let q = fit.eval(c[0].u, v) - f.o;
+                    (q - f.w * q.dot(f.w)).norm() - r
+                };
+                let (lo, hi) = (0..2000).map(|k| off(end * f64::from(k) / 2000.0)).fold((1.0f64, -1.0f64), |(l, h), x| (l.min(x), h.max(x)));
+                println!("STRAY {name} across {:.4} off at the end row {:.3} eps, along {lo:.3e}..{hi:.3e}, end/across {:.3} eps", c[0].across, off(0.0) / eps, off(0.0) / eps / c[0].across);
+                break;
+            }
+        }
+    }
+}
