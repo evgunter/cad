@@ -2554,3 +2554,4 @@ fixes are in. Letters and tiers are set here, before any draw.
   `tier-3-keeps-no-tie-at-a-lens-node` itself is EMBEDGATE's.
 - **Chore:** `two-walls-each-read-past-a-tied-vertex-are-refused-before-the-tie-is-asked` closed: PR 9990 merged on
   12-23 (`d20741ea7c`) and the row was left at `review`.
+- 2026-12-26 23:57Z — From ONEROUND: **merge main before PR 11495 lands.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and this branch still calls one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.
