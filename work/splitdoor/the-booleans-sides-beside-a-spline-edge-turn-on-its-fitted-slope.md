@@ -4,7 +4,7 @@ kind: issue
 title: The boolean and the splitter read which side of a spline edge a face or a ring lies on from the edge's fitted slope, which its certificate does not bound
 status: open
 opened: 2026-12-26
-priority: P1
+priority: P3
 cost: M
 ---
 
@@ -31,7 +31,10 @@ the face or the ring lies on:
 - `chord_join.rs` `edge_is_paired_section`: whether a chord leaves as the edge
   beside it does, by the edge's slope where it starts;
 - `chord_join.rs` `IslandReading`'s arrival (`along`, `arriving`): the left of the
-  loop where the path arrives, by the edge's slope there.
+  loop where the path arrives, by the edge's slope there;
+- `chord_join.rs` `carried_chord_spec` (`ChordJoinRead::CarriedLeave`): which
+  way along the section's carrier a chord runs, by the carrier's slope where it
+  leaves. A section's carrier may be a fit too.
 
 **Not looked at: which of these a spline edge reaches.** Some refuse a spline
 face or carrier first. That is the first step. The boolean's result is
@@ -41,9 +44,13 @@ validated afterwards, which stops an invalid body and **not a valid wrong one**.
 
 At a place on two faces that cross, the direction from the two faces, as
 `census::ground::along_faces` reads it; for a question of which way one curve
-runs along another, the order of two places, as `runs_ahead` in
-`census/curved.rs` reads it. A conic, an ellipse, a spiric and a line keep their
-own slopes.
+runs along another, the order of places on the two. `runs_ahead` in `census/curved.rs`
+reads the way of a run so, and what it rests on has to be shown again: the two
+are one curve to within the band's zero over the whole stretch, that curve
+nowhere comes back beside itself, and the stretch is long enough for a place
+inside it to be read. On a closed curve the order of two places alone does not
+say which way round, and a third between them has to.
+A conic, an ellipse, a spiric and a line keep their own slopes.
 
 A row for each reader that a spline reaches: an edge bent back by less than ε
 where the reader takes its slope.
