@@ -304,3 +304,18 @@ find whether a planar face's side can be one.
 
 **Left out**: a side as a revolve's line
 (`a-side-of-a-faces-loop-is-no-line-for-a-revolve`).
+
+## Read 2026-12-26 (nothing run)
+
+Can a planar face's side be a `BandCut`? Likely yes. `RoleSeg::BandCut`'s own
+doc (`crates/editor-core/src/names/role.rs`) calls it the surviving piece of a
+source edge the band's trimline cut, "on a ruled band a cap rim edge", and
+`emit_blend.rs` names every edge of the blend record's `meridian_remnants` so.
+A planar cap bounded by such a rim edge then has it as a side: a block with
+one upright edge filleted should be the plain case.
+`wrapped_edge_of!` (`role.rs`) lists `From`, `SplitFragment`, `Member` and
+`Copy`, so `edge_line` stops at `BandCut` and gives a line other than the
+uncut edge's. So a profile that cites such a side by `edge_line` changes its
+name when the blend is put in or taken out.
+Next step: a row with that block, a profile on its cap, and the fillet
+suppressed and restored.

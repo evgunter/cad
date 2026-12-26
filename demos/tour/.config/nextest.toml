@@ -4,8 +4,7 @@
 # the default profile, so it runs them all). A row is here when it costs more
 # than a fraction of a second averaged over every PR run and has never gone
 # red on a PR after the one that added it, unless a row the gate kept went
-# red with it: the kernel slow set's second bar (.config/nextest.toml,
-# work/ciw/demote-unearned-tests.md).
+# red with it.
 
 [profile.ci]
 fail-fast = false

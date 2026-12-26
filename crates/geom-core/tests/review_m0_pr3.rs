@@ -102,7 +102,6 @@ fn boundary_table_from_outside_the_crate() {
         let e = m.sign_within(b).unwrap_err();
         assert_eq!(e.margin, MarginDiag::value(m));
         assert_eq!(e.band, b);
-        assert_eq!(e.predicate, None);
         let e = (-m).sign_within(b).unwrap_err();
         assert_eq!(e.margin, MarginDiag::value(-m));
     }
@@ -207,8 +206,11 @@ fn hairline_band_admits_no_f64_indeterminate() {
 #[test]
 fn display_messages_and_error_objects() {
     let b = band();
-    let bare = 5e-9f64.sign_within(b).unwrap_err();
-    let msg = bare.to_string();
+    let other = 5e-9f64
+        .sign_within(b)
+        .unwrap_err()
+        .named(Asked::Transversality.erased());
+    let msg = other.to_string();
     assert!(msg.starts_with("margin 5e-9 lies inside "), "got: {msg}");
     assert!(msg.contains("ambiguity band"), "got: {msg}");
     // A named predicate is carried on the error object and in `Debug`;
@@ -216,7 +218,7 @@ fn display_messages_and_error_objects() {
     let named = 5e-9f64
         .sign_within(b)
         .unwrap_err()
-        .with_predicate(Asked::SideOfPlane.erased());
+        .named(Asked::SideOfPlane.erased());
     assert_eq!(named.predicate, Some(Asked::SideOfPlane.erased()));
     assert_eq!(named.to_string(), msg);
     assert!(format!("{named:?}").contains(Asked::SideOfPlane.key()));
@@ -224,12 +226,15 @@ fn display_messages_and_error_objects() {
     let nan = f64::NAN
         .sign_within(b)
         .unwrap_err()
-        .with_predicate(Asked::Transversality.erased());
+        .named(Asked::Transversality.erased());
     let msg = nan.to_string();
     assert!(msg.contains("invalid"), "got: {msg}");
     // Subnormal thresholds print without panicking.
     let tiny = Band::new(5e-324, 5e-323).unwrap();
-    let sub = 2e-323f64.sign_within(tiny).unwrap_err();
+    let sub = 2e-323f64
+        .sign_within(tiny)
+        .unwrap_err()
+        .named(Asked::SideOfPlane.erased());
     assert!(sub.to_string().contains("ambiguity band"));
     // Both error types are std errors usable as trait objects.
     let boxed: Box<dyn std::error::Error> = Box::new(named);
@@ -281,7 +286,7 @@ fn side_of_plane<T: Decide>(signed_dist: T, band: Band) -> Result<Sign, Indeterm
     signed_dist
         .sign_within(band)
         .map(|d| d.sign)
-        .map_err(|e| e.with_predicate(Asked::SideOfPlane.erased()))
+        .map_err(|e| e.named(Asked::SideOfPlane.erased()))
 }
 
 /// Transversality: is the angle margin between two surface normals large
@@ -292,7 +297,7 @@ fn is_transversal<T: Decide>(angle_margin: T, band: Band) -> Result<bool, Indete
         .sign_within(band)
         .map(|d| d.sign)
         .map(|s| !s.is_zero())
-        .map_err(|e| e.with_predicate(Asked::Transversality.erased()))
+        .map_err(|e| e.named(Asked::Transversality.erased()))
 }
 
 /// Segment-endpoint coincidence from a distance. Note: distance is
@@ -302,7 +307,7 @@ fn endpoints_coincide<T: Decide>(dist: T, band: Band) -> Result<bool, Indetermin
     dist.sign_within(band)
         .map(|d| d.sign)
         .map(Sign::is_zero)
-        .map_err(|e| e.with_predicate(Asked::EndpointCoincidence.erased()))
+        .map_err(|e| e.named(Asked::EndpointCoincidence.erased()))
 }
 
 /// Toy topology outcome of splitting an edge by a plane.
@@ -391,7 +396,7 @@ fn orient2d(a: P, b: P, c: P, band: Band) -> Result<Sign, Indeterminate> {
     orient2d_margin(a, b, c)
         .sign_within(band)
         .map(|d| d.sign)
-        .map_err(|e| e.with_predicate(Asked::Orient2d.erased()))
+        .map_err(|e| e.named(Asked::Orient2d.erased()))
 }
 
 /// PATTERN A — early exit with `?`. The first indeterminate orientation
@@ -508,7 +513,7 @@ fn classify_gap(gap: f64, band: Band) -> Result<&'static str, Indeterminate> {
     let sign = gap
         .sign_within(band)
         .map(|d| d.sign)
-        .map_err(|e| e.with_predicate(Asked::FaceGapClassification.erased()))?;
+        .map_err(|e| e.named(Asked::FaceGapClassification.erased()))?;
     Ok(match sign {
         Sign::Zero => "coincident",
         Sign::Positive => "clear",
