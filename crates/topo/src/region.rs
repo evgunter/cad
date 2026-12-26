@@ -40,7 +40,8 @@ use std::sync::OnceLock;
 use geom_brep::curve_pair::on_surface::{
     Charted, FamilyRefusal, MeetRefusal, MeetingReach, Met, OnSurface, Reached, Shape, SurfaceCurve,
 };
-use geom_core::solved::{Reach, Unreached, decide_reaching_signed};
+use geom_core::k_stats::decide_whether_positive;
+use geom_core::solved::{Reach, decide_reaching_signed};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point2, Point3, Sign, Vec3};
 
 use crate::Uncrossable;
@@ -236,20 +237,13 @@ const SPLINE_ARC: UncrossableCarrier = UncrossableCarrier::Spline;
 /// A path's reason to be set aside.
 pub(crate) type Fault = RayFault<RegionRefusal>;
 
-/// An in-band margin about one path, setting it aside.
+/// **An undecided margin about one path, setting it aside: the one site a
+/// path files one.** One reading in band, or one whose reach holds two
+/// answers. A looser band moves the second too, so both set the path aside
+/// with their margin kept ([`RayFault::InBand`]'s third kind), and the walk
+/// reads its next path.
 pub(crate) fn in_band(diag: Indeterminate) -> Fault {
     RayFault::InBand(RegionRefusal::Escalated(diag))
-}
-
-/// **A reading over a reach that gave no sign, as a path's fault: the
-/// one site a path files one.** A bound in band, or a straddle (two
-/// bounds of a meeting's reach that disagree, [`Unreached::Straddle`]),
-/// wherever along the path it was read. A looser band moves a straddle,
-/// so it sets the path aside in band as an in-band bound does, its margin
-/// kept ([`RayFault::InBand`]'s third kind), and the walk reads its next
-/// path.
-pub(crate) fn reached(why: Unreached) -> Fault {
-    in_band(why.diag())
 }
 
 /// **The unsigned angle between the unit vectors `a` and `b`**, in
@@ -289,7 +283,7 @@ pub(crate) fn side_at_closest_as<N: geom_core::Names, T: Decide>(
     let hit = crossings
         .closest(order, band, |why, hit, closest| match (closest, hit, why) {
             (Err(fault), _, _) | (_, Err(fault), _) => *fault,
-            (Ok(_), Ok(_), Some(why)) => reached(why),
+            (Ok(_), Ok(_), Some(why)) => in_band(why),
             (Ok(_), Ok(_), None) => RayFault::Graze,
         })?
         .ok_or(RayFault::Unread)??;
@@ -557,9 +551,9 @@ pub(crate) fn level<T: Decide>(surface: &geom::Surface<T>, target: Point3<T>, ba
 ///
 /// # Errors
 ///
-/// A reading in band, a component in band, a touch, a tangency, or a section whose
-/// two bounds of a meeting's reach disagree ([`reached`]) sets the path
-/// aside as an [`UnreadMeeting`], but where it stands off the leg; a
+/// A reading in band, a component in band, a touch, a tangency, or a section
+/// left open over a meeting's reach ([`in_band`]) sets the path aside as an
+/// [`UnreadMeeting`], but where it stands off the leg; a
 /// limit of the ring composite's, a crossing it held with no
 /// reach it could bound among them, blocks it on the edge
 /// ([`RayFault::Blocked`]). A meeting the section reads on its bound at
@@ -587,7 +581,7 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
         on_section(
             curve
                 .section_side_as(section, y, reach.map(Reach::of), D::COMPONENT, band)
-                .map_err(reached)?,
+                .map_err(in_band)?,
         )
     };
     // A point decided past the leg's end, or at an open one, before its
@@ -618,7 +612,7 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
             if !off_leg(at.0, at.1) {
                 let fault = match touch.side {
                     MeetSide::Own | MeetSide::Shared => RayFault::Graze,
-                    MeetSide::Unread(why) => reached(why),
+                    MeetSide::Unread(why) => in_band(why),
                 };
                 unread.push(UnreadMeeting { at, fault });
             }
@@ -749,7 +743,7 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
         let fault = match m.side {
             MeetSide::Own => None,
             MeetSide::Shared => Some(RayFault::Graze),
-            MeetSide::Unread(why) => Some(reached(why)),
+            MeetSide::Unread(why) => Some(in_band(why)),
         };
         if let Some(fault) = fault {
             let at = m.at.into_parts();
@@ -1450,29 +1444,15 @@ impl<T: Decide, C: Placing<T>> Leg<T, C> {
             return Ok(true);
         };
         let image = image.map(Reach::of);
-        // At an open end `Zero` and `Negative` answer alike, off the leg:
-        // where the far bound reads either, so does every place, whatever
-        // the near bound reads. The read is the door's own far bound
-        // (`v + a` of [`decide_reaching_signed`], on the same row), taken
-        // alone first because the door would call this case a straddle.
-        if let (true, Some(image)) = (end.open, image)
-            && matches!(
-                decide(
-                    geom_core::Handed(end.row),
-                    Margin::of(end.place - s).plus_reach(image),
-                    band
-                ),
-                Ok(Sign::Zero | Sign::Negative)
-            )
-        {
-            return Ok(false);
+        let row = geom_core::Handed(end.row);
+        let short = end.place - s;
+        // At an open end `Zero` and `Negative` answer alike, off the leg.
+        if end.open {
+            return decide_whether_positive(row, Margin::of(short), image, band).map_err(in_band);
         }
-        match decide_reaching_signed(geom_core::Handed(end.row), end.place - s, image, band)
-            .map_err(reached)?
-        {
+        match decide_reaching_signed(row, short, image, band).map_err(in_band)? {
             Sign::Positive => Ok(true),
             Sign::Negative => Ok(false),
-            Sign::Zero if end.open => Ok(false),
             Sign::Zero => Err(RayFault::Graze),
         }
     }
@@ -1531,7 +1511,7 @@ impl<T: Decide> Leg<T, Places<T>> {
     /// # Errors
     ///
     /// A graze or an in-band reading sets the path aside; so does a
-    /// spread that straddles the start or the end ([`reached`]).
+    /// spread that straddles the start or the end ([`in_band`]).
     pub(crate) fn place<N: geom_core::decision::Names>(
         &self,
         y: Point3<T>,
@@ -2009,7 +1989,7 @@ impl<T: Decide> Places<T> {
     /// # Errors
     ///
     /// A graze or an in-band reading sets the path aside; so does a
-    /// spread that straddles the start ([`reached`]).
+    /// spread that straddles the start ([`in_band`]).
     fn spread<N: geom_core::decision::Names>(
         &self,
         y: Point3<T>,
@@ -2018,7 +1998,7 @@ impl<T: Decide> Places<T> {
         band: Band,
     ) -> Result<Option<Spread<T>>, Fault> {
         let decide = |value, reach: Option<T>| {
-            decide_reaching_signed(at, value, reach.map(Reach::of), band).map_err(reached)
+            decide_reaching_signed(at, value, reach.map(Reach::of), band).map_err(in_band)
         };
         match self {
             Self::Round(circle) => {
@@ -3107,6 +3087,77 @@ mod tests {
         assert!(matches!(read(0.0, 5e-10), Ok(None)));
     }
 
+    /// **A landing in the band past an open end is off the leg**, as one at the
+    /// end and one well past it are, with no reach and within one that keeps it
+    /// there, at `f64` and over a box. One in the band short of the end is
+    /// undecided. Red where the question is taken to tell the end from what is
+    /// past it.
+    #[test]
+    fn a_landing_in_band_past_an_open_end_is_off_the_leg() {
+        fn reads<T: Decide>(at: impl Fn(f64) -> T) {
+            let leg = Leg {
+                course: Places::Line(geom::Line {
+                    origin: Point3::origin(),
+                    dir: geom_core::UnitVec3::exact_x(),
+                }),
+                end: Some(End {
+                    place: at(1.0),
+                    row: AT.erased(),
+                    open: true,
+                }),
+            };
+            for reach in [None, Some(1e-10)] {
+                let reach = reach.map(|r| MeetingReach::Space(at(r)));
+                let read = |past: f64| {
+                    let y = Point3::new(at(1.0 + past), at(0.0), at(0.0));
+                    leg.place(y, reach, AT, b())
+                };
+                for past in [0.0, 5e-9, 3e-8] {
+                    assert!(matches!(read(past), Ok(None)), "{past:e} past, {reach:?}");
+                }
+                assert!(matches!(read(-5e-9), Err(RayFault::InBand(_))), "{reach:?}");
+                assert!(matches!(read(-3e-8), Ok(Some(_))), "{reach:?}");
+            }
+        }
+        reads::<f64>(|x| x);
+        reads(<geom_core::Interval as geom_core::Real>::from_f64);
+    }
+
+    /// **A landing by an open end is split for its reach where it stands past
+    /// the end, and is a sliver where it stands short of it**: 3 nm past,
+    /// within 4.5 nm, it may be on the leg or off it, and within 3 nm it is
+    /// off or at the end, which are alike there. 3 nm short, no reach tells it
+    /// from the end. Red where the first is final, as it is where the question
+    /// is taken to tell the end from what is past it.
+    #[test]
+    fn a_landing_past_an_open_end_is_split_and_one_short_of_it_is_a_sliver() {
+        use geom_core::{Interval, Real as _};
+        let at = |x: f64| Interval::from_f64(x);
+        let leg = Leg {
+            course: Places::Line(geom::Line {
+                origin: Point3::origin(),
+                dir: geom_core::UnitVec3::exact_x(),
+            }),
+            end: Some(End {
+                place: at(1.0),
+                row: AT.erased(),
+                open: true,
+            }),
+        };
+        let read = |past: f64, reach: f64| {
+            let y = Point3::new(at(1.0 + past), at(0.0), at(0.0));
+            match leg.place(y, Some(MeetingReach::Space(at(reach))), AT, b()) {
+                Ok(on) => Ok(on.is_some()),
+                Err(RayFault::InBand(RegionRefusal::Escalated(d))) => Err(d.terminal_sliver),
+                Err(other) => unreachable!("{other:?}"),
+            }
+        };
+        assert_eq!(read(3e-9, 4.5e-9), Err(false));
+        assert_eq!(read(3e-9, 3e-9), Ok(false));
+        assert_eq!(read(-3e-9, 4.5e-9), Err(true));
+        assert_eq!(read(-3e-9, 3e-9), Err(true));
+    }
+
     /// **A landing whose reach shares its parameter is split, and decided
     /// on a narrower box**, at `Sym`: a landing at `x` whose reach is `x/2`.
     /// At every member the nearest candidate stands `x/2` ahead of the start.
@@ -3304,8 +3355,8 @@ mod tests {
     /// line leg ending open at `1`, a place `1.05e-8` past it with a reach
     /// of `10⁻⁸` reads its near bound `Negative` and its far bound `Zero`, both
     /// off the leg at an open end, so it is off the leg; at a closed end
-    /// the same is the straddle, in band. Mutant: the open end read
-    /// through the door alone (a straddle).
+    /// the same is undecided over the two. Red where the open end is asked
+    /// to tell the end from what is past it.
     #[test]
     fn at_an_open_end_negative_beside_zero_is_off_the_leg() {
         let ending = |open| {
