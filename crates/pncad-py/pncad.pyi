@@ -601,7 +601,7 @@ class TessellateError(PncadError):
 
     `variant` is the refusing arm's tag —
     `invalid_chordal_tolerance`, `unsupported_nurbs_face`,
-    `unsupported_curve`, `domain_unread`, `missing_entity`,
+    `unsupported_surface`, `unsupported_curve`, `domain_unread`, `missing_entity`,
     `resolution_overflow`, `step_not_positive`, `certificate_exceeded`,
     `triangulation`, `self_touching_trim_loop` or `unresolved_winding`.
 
@@ -5661,8 +5661,8 @@ class Workspace:
         self,
         doc: Doc,
         *,
+        missing: Literal["refuse", "keep"],
         from_: Workspace | Sequence[Workspace] | None = None,
-        missing: Literal["refuse", "keep"] = "refuse",
     ) -> str:
         """Write `doc` into the store as a new `{id}.pncad` and answer
         its path. An id the store already holds refuses
@@ -5676,21 +5676,21 @@ class Workspace:
         the store that holds them named: created first with none
         named, it refuses `not_held` for the first part it pins.
 
-        `missing="keep"` saves anyway: a pinned version nothing holds
-        is left not held, as it already was, so resolving it still
-        refuses — `not_held` where the store has a head of that
-        document, `unknown_id` where it holds nothing of it — and
-        every version the store or a source holds is kept as before. Every write door takes `from_` and
-        `missing`, no source and `"refuse"` by default. Raises
-        WorkspaceError, typed."""
+        `missing` is required, and says what to do about such a
+        version: `"refuse"` writes nothing, and `"keep"` saves anyway.
+        A pinned version nothing holds is then left not held, as it
+        already was, so resolving it still refuses — `not_held` where
+        the store has a head of that document, `unknown_id` where it
+        holds nothing of it — and every version the store or a source
+        holds is kept as before. Raises WorkspaceError, typed."""
 
     def resave(
         self,
         doc: Doc,
         *,
         replaces: ContentPin | Literal["overwrite"],
+        missing: Literal["refuse", "keep"],
         from_: Workspace | Sequence[Workspace] | None = None,
-        missing: Literal["refuse", "keep"] = "refuse",
     ) -> str:
         """Rewrite an EXISTING document's head with `doc`'s current
         state, keeping its path, and answer that path. Never creates:
@@ -5701,7 +5701,11 @@ class Workspace:
         replaces (`current_pin(id)` when it was read), or
         `"overwrite"`. Another head there refuses (`head_moved`,
         `wanted` the head named, `found` the one there) and nothing is
-        written. `from_` and `missing` are as `create` reads them.
+        written.
+
+        `missing` is required, as at `create`: where a pinned version
+        is held nowhere, `"refuse"` writes nothing and `"keep"` saves
+        anyway, leaving it not held. `from_` is as `create` reads it.
         Raises WorkspaceError, typed."""
 
     def save_at(
@@ -5710,8 +5714,8 @@ class Workspace:
         target: str,
         *,
         replaces: ContentPin | Literal["overwrite"],
+        missing: Literal["refuse", "keep"],
         from_: Workspace | Sequence[Workspace] | None = None,
-        missing: Literal["refuse", "keep"] = "refuse",
     ) -> str:
         """Save `doc` at `target`, a save file of this store, and
         answer its path — the ordinary "save at path", the FIRST of
@@ -5745,7 +5749,9 @@ class Workspace:
         different root is a different store, and copying a document
         between stores is not this door.
 
-        `from_` and `missing` are as `create` reads them.
+        `missing` is required, as at `create`: where a pinned version
+        is held nowhere, `"refuse"` writes nothing and `"keep"` saves
+        anyway, leaving it not held. `from_` is as `create` reads it.
 
         Raises WorkspaceError, typed."""
 
@@ -5754,8 +5760,8 @@ class Workspace:
         doc: Doc,
         target: str,
         *,
+        missing: Literal["refuse", "keep"],
         from_: Workspace | Sequence[Workspace] | None = None,
-        missing: Literal["refuse", "keep"] = "refuse",
     ) -> tuple[str, str]:
         """Save `doc` AS A NEW DOCUMENT — the same content under a
         fresh random identity, at `target` (a save file of this store,
@@ -5775,8 +5781,11 @@ class Workspace:
         differ, in the `id:` header line and the snapshot's own id.
 
         `doc` is not modified: its identity is the caller's value and
-        the fresh one is answered here. `from_` and `missing` are as
-        `create` reads them.
+        the fresh one is answered here.
+
+        `missing` is required, as at `create`: where a pinned version
+        is held nowhere, `"refuse"` writes nothing and `"keep"` saves
+        anyway, leaving it not held. `from_` is as `create` reads it.
 
         Raises WorkspaceError, typed."""
 
@@ -5973,6 +5982,7 @@ class SurfaceKind:
     Cylinder: Final[SurfaceKind]
     Cone: Final[SurfaceKind]
     Sphere: Final[SurfaceKind]
+    Spheroid: Final[SurfaceKind]
     Torus: Final[SurfaceKind]
     Spindle: Final[SurfaceKind]
     Nurbs: Final[SurfaceKind]
@@ -6174,7 +6184,10 @@ def carried(node: NodeId, read: Var, inner: str) -> str:
 
 class MassProperties:
     """Volume in m^3 and area in m^2 — dimensions outside D6's closed
-    set, so they cross as canonical-unit floats."""
+    set, so they cross as canonical-unit floats. Each is the middle of
+    an enclosure whose half-width is the pad beside it, and the true
+    value is within the two up to floating-point rounding. The repr
+    shows both: `volume=9.0 ± 0.0 m^3`."""
 
     @property
     def volume(self) -> float: ...
@@ -8128,7 +8141,9 @@ class AtRestEvidence:
         """Why, as a stable word: `no_lane` (a pair the census had no
         lane for or left undecided, or a touch it could not clear),
         `malformed` (the gathered body fails a check of its own
-        structure or geometry), `inside_arrival` (a touch or overlap
+        structure or geometry), `added_undecided` (whether material that
+        an operation added to one piece reaches another was not decided;
+        the sentence names both faces), `inside_arrival` (a touch or overlap
         inside one arrival that nothing backs), `not_gathered` (a `⊔`
         the product does not read whose operands did not gather),
         `cap_reached` (a node of a part refused at a cap, so what the part
@@ -8141,7 +8156,7 @@ class AtRestEvidence:
         """The validator finding's word on `no_lane`, `malformed` and
         `inside_arrival` (`ValidationError`'s vocabulary), the gather
         refusal's on `not_gathered` (`ProductError`'s); `None` on
-        `cap_reached` and `carried`."""
+        `added_undecided`, `cap_reached` and `carried`."""
 
     @property
     def capped(self) -> Optional[ReachedCap]:
@@ -8332,7 +8347,11 @@ class InterferenceFinding:
     that reads a `gap` directly over an opposed pair of the two copies'
     faces, admits only negative values (`<= b` or `= b`, `b`
     negative), whose two faces bound the overlap, and between whose
-    carriers the overlap lies. Every other overlap is loud."""
+    carriers the overlap lies. Every other overlap is loud.
+
+    One finding more is of an operation that adds material to one piece of
+    its operand and so overlaps another (`added`): both copies are the
+    operation's own output, and it is never quiet."""
 
     @property
     def a(self) -> Var:
@@ -8348,9 +8367,16 @@ class InterferenceFinding:
     @property
     def b_member(self) -> int: ...
     @property
+    def added(self) -> bool:
+        """Whether the overlap is of material that an operation added to
+        one piece of its operand. No assertion quiets such a finding, so
+        `quiet_by` and `quieting` are `None`: move one piece clear, or make
+        what the operation adds smaller."""
+    @property
     def faces(self) -> Optional[list[FaceSite]]:
         """The bounding faces, or `None` when the kernel could not
-        bound the overlap."""
+        bound the overlap. Where `added`, two: a face the operation made
+        that bounds the material it added, then one of the other piece."""
 
     @property
     def unlocalized(self) -> Optional[str]:

@@ -131,7 +131,7 @@ fn four_ops(
                 );
                 // Parts touching at the apex or along a ruling are curved
                 // faces of two shells the census cannot yet clear
-                // (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+                // (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
                 // Parts that touch nowhere, no contact recorded between
                 // them, clear on their faces' covers.
                 let census = topo::validate_pseudomanifold(&body.body, body.contacts(), tol());
