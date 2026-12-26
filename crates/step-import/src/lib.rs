@@ -230,8 +230,8 @@
 //!   placed representation's unit and the second in its holder's. A
 //!   transformation stated as an operator (which can mirror or scale) and
 //!   a `MAPPED_ITEM` refuse typed, and so do a pair whose placements the
-//!   two representations list the other way round
-//!   ([`StepImportError::PlacementsCrossed`]) and a file whose placements ask
+//!   two representations list the other way round and that places a part
+//!   apart when it is read so ([`StepImportError::PlacementsCrossed`]) and a file whose placements ask
 //!   for more copies than one import makes
 //!   ([`StepImportError::AssemblySpent`]).
 //! - **Edge sense**: `EDGE_CURVE` `same_sense` `.F.` composes into the

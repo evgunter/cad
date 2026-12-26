@@ -2944,25 +2944,10 @@ impl Resolver<'_> {
             as_ref(id, from_ref, expected)?,
             as_ref(id, to_ref, expected)?,
         );
-        // **The lists have the pair the other way round**: each placement
-        // is an item of the other representation, and not each of its own
-        // as well (a shared origin is in both lists). The two readings are
-        // inverse motions, so the file has to say which it means.
-        if holder.items.contains(&one)
-            && placed.items.contains(&two)
-            && !(placed.items.contains(&one) && holder.items.contains(&two))
-        {
-            return Err(StepImportError::PlacementsCrossed {
-                id,
-                first: one,
-                second: two,
-                placed: rep,
-                holder: into,
-            });
-        }
-        if self.required_unit(placed.context, Quantity::Length)?
-            != self.required_unit(holder.context, Quantity::Length)?
-            && !(placed.items.contains(&one) && holder.items.contains(&two))
+        let listed = PairListed::of([&placed.items, &holder.items], [one, two]);
+        if listed == PairListed::Neither
+            && self.required_unit(placed.context, Quantity::Length)?
+                != self.required_unit(holder.context, Quantity::Length)?
         {
             return Err(refuse(
                 "an assembly transform between representations that state no one length unit, whose \
@@ -2971,30 +2956,89 @@ impl Resolver<'_> {
                  placement is stated in",
             ));
         }
-        let (_, ma, da) = self.read_in(from, rep, band)?.placement_built(id, one)?;
-        let (_, mb, db) = self.read_in(from, into, band)?.placement_built(id, two)?;
-        // B ∘ A⁻¹, composed as motions: `A⁻¹` is `A`'s transpose, and
-        // the product is `Affine3`'s own, bit for bit.
-        let motion = ma.inverse().and_then(|ai| mb.compose(ai)).map_err(|_| {
-            refuse(
-                "an assembly transform whose composed origin is not a finite number — \
-                 its placements stand too far from the origin to compose",
-            )
-        })?;
+        // The motion that takes the frame `a`, an item of the representation
+        // placed, onto `b`, an item of its holder: `B ∘ A⁻¹`, composed as
+        // motions. `A⁻¹` is `A`'s transpose, and the product is `Affine3`'s
+        // own, bit for bit. With it, the moves that the two builds made.
+        let between = |a: u64, b: u64| {
+            let (_, ma, da) = self.read_in(from, rep, band)?.placement_built(id, a)?;
+            let (_, mb, db) = self.read_in(from, into, band)?.placement_built(id, b)?;
+            let motion = ma.inverse().and_then(|ai| mb.compose(ai)).map_err(|_| {
+                refuse(
+                    "an assembly transform whose composed origin is not a finite number — \
+                     its placements stand too far from the origin to compose",
+                )
+            })?;
+            Ok::<_, StepImportError>((motion, [da, db]))
+        };
+        let (motion, [da, db]) = between(one, two)?;
+        // **The record and the lists say two things** where the lists have
+        // the pair crosswise. The two are one motion where no point of the
+        // session box, so no point of any part, is told apart between them
+        // (equal frames, half a turn about one axis), and then nothing is in
+        // doubt. Short of that the file has to say which it means.
+        let apart = match listed {
+            PairListed::Crosswise => {
+                let (other, _) = between(two, one)?;
+                let apart = in_box_displacement(&motion.to_affine(), &other.to_affine());
+                if band.read(Reading::PlacementReadings, apart) != interpret::Read::Zero {
+                    return Err(StepImportError::PlacementsCrossed {
+                        id,
+                        first: one,
+                        second: two,
+                        placed: rep,
+                        holder: into,
+                    });
+                }
+                (apart != 0.0).then_some(apart)
+            }
+            PairListed::AsStated | PairListed::Neither => None,
+        };
         // **Whether the pair places anything** — a lane choice: the
         // farthest a point of the session box moves under the motion,
         // read at the file's band. Zero takes the identity (no motion),
         // in band and apart the motion itself. The pair's one ledger
         // entry bounds every move its interpretation made: the frames'
-        // builds, and the snap to the identity where it moves any point.
+        // builds, the choice between two readings the band does not tell
+        // apart, and the snap to the identity, where each moves any point.
         let displacement = in_box_displacement(&motion.to_affine(), &Affine3::identity());
         let identity = band.read(Reading::PlacementIdentity, displacement) == interpret::Read::Zero;
         let snap = (identity && displacement != 0.0).then_some(displacement);
-        let moves = [da, db, snap];
+        let moves = [da, db, apart, snap];
         if moves.iter().any(Option::is_some) {
             self.report_placement(id, moves.iter().flatten().sum());
         }
         Ok((!identity).then_some(motion))
+    }
+}
+
+/// How the two representations of an assembly transform list its pair of
+/// placements, whose first belongs to the one placed and whose second to its
+/// holder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PairListed {
+    /// Each lists its own. An origin that both list is each one's own.
+    AsStated,
+    /// Each lists the other's, and not each its own.
+    Crosswise,
+    /// A placement is in neither list, or one list has both.
+    Neither,
+}
+
+impl PairListed {
+    /// `items` are the lists of the representation placed and of its holder.
+    fn of(
+        [placed, holder]: [&std::collections::BTreeSet<u64>; 2],
+        [first, second]: [u64; 2],
+    ) -> Self {
+        let fits = |a, b| placed.contains(a) && holder.contains(b);
+        if fits(&first, &second) {
+            Self::AsStated
+        } else if fits(&second, &first) {
+            Self::Crosswise
+        } else {
+            Self::Neither
+        }
     }
 }
 
@@ -3679,21 +3723,33 @@ const ASSEMBLY_COPIES: Cap = Cap::new(
 /// curve counted by its size ([`Copied::of`]).
 ///
 /// A copy of a curve is moved and not checked against the rest, so what
-/// bounds the copies is the memory that they are handed back in. A unit
-/// of size is about 40 bytes, so 2²³ hold some 340 megabytes.
+/// bounds the copies is the memory that they are handed back in. A unit of
+/// size is a stored point, which with its weight and its knots takes some 90
+/// bytes, so 2²² hold some 380 megabytes.
 // work-bound: cap — nothing is instanced, and the bound is named (`StepImportError::AssemblySpent`)
 const WIREFRAME_COPIES: Cap = Cap::new(
     &Counted {
         name: "wireframe_copies",
         unit: "points and records of a wireframe's curves that the file's assembly copies",
     },
-    1 << 23,
+    1 << 22,
 );
 
-/// The size of a curve that stores no points, in points: its record and
-/// its instance's are some 310 bytes, and a point with its weight and its
-/// knot is 40.
-const CURVE_RECORD: usize = 8;
+/// The size of a curve's record, in points: with its instance's it is some
+/// 310 bytes.
+const CURVE_RECORD: usize = 4;
+
+/// What a curve that stores points adds to [`CURVE_RECORD`], in points: the
+/// lists that hold them are some 500 bytes, however few they are.
+const POINT_LISTS: usize = 6;
+
+/// A curve's size in [`WIREFRAME_COPIES`]: its points and its records.
+fn curve_size(curve: &crate::WireframeCurve) -> usize {
+    match curve.stored_points() {
+        0 => CURVE_RECORD,
+        points => points.saturating_add(CURVE_RECORD + POINT_LISTS),
+    }
+}
 
 /// What the copies of a file's items cost: each item's size, and the cap
 /// that they share.
@@ -3711,10 +3767,7 @@ impl Copied {
                 cap: ASSEMBLY_COPIES,
             },
             Shape::Wireframe(curves) => Self {
-                sizes: curves
-                    .iter()
-                    .map(|c| c.stored_points().saturating_add(CURVE_RECORD))
-                    .collect(),
+                sizes: curves.iter().map(curve_size).collect(),
                 cap: WIREFRAME_COPIES,
             },
         }

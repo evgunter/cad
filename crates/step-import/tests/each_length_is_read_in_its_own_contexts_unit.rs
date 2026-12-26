@@ -730,35 +730,161 @@ fn a_pair_of_placements_listed_the_other_way_round_refuses() {
     assert_cubes(&text, &[cube([-5.0, 0.0, 0.0], 1.0)]);
 }
 
+/// A pair listed the other way round is in no doubt where both ways to
+/// read it place every part alike, and then it is read. The two are
+/// inverse motions: none and none, or half a turn about one axis. They
+/// are told apart over the whole box that a part can stand in, so a turn
+/// that no frame's own size shows refuses.
+#[test]
+fn a_pair_listed_the_other_way_round_is_read_where_both_ways_place_alike() {
+    // The part's list has `second` and the holder's `first`, each stated
+    // in its own list's unit.
+    let crossed = |unit, first: At, second: At| {
+        let mut a = Assembly::new();
+        let root = a.holder(&[unit]);
+        let (one, two) = (a.frame(first), a.frame(second));
+        a.reps.get_mut(&root).unwrap().0 = vec![one];
+        a.relate((CUBE, one), (root, two));
+        swap(
+            &a.text(&cube_alone()),
+            "REPRESENTATION('',(#11,#37),#187)",
+            &format!("REPRESENTATION('',(#{two},#37),#187)"),
+        )
+    };
+    let reads = |text: &str, corner| assert_cubes(text, &[cube(corner, 1.0)]);
+    let refuses = |text: &str| match refusal(text) {
+        StepImportError::PlacementsCrossed { .. } => {}
+        other => panic!("the pair refuses, got {}", other.render()),
+    };
+    let origin = At([0.0; 3], X);
+    let off = At([5.0, 6.0, 7.0], Y);
+    reads(&crossed(MM, origin, origin), [0.0; 3]);
+    reads(&crossed(MM, off, off), [0.0; 3]);
+    let turned = At([0.0; 3], [-1.0, 0.0, 0.0]);
+    reads(&crossed(MM, origin, turned), [-1.0, -1.0, 0.0]);
+    // One point in two units is two places, alike whichever is read first.
+    reads(&crossed(INCH, origin, origin), [0.0; 3]);
+    let along = At([5.0, 0.0, 0.0], X);
+    reads(&crossed(INCH, along, along), [5.0 * 24.4, 0.0, 0.0]);
+    refuses(&crossed(INCH, origin, along));
+
+    // The band's two edges, in the fixture's millimetres: a shift by `d`
+    // stands `2d` from its inverse, and a turn by `d / R` as far at `R`,
+    // the box's reach, though both frames stand at the origin.
+    // The file declares 1e-7 mm, which the run's ε floors.
+    let run = geom_core::Band::linear(Tol::witness()).unwrap();
+    let floored = (1e-10 / Tol::witness().eps()).max(1.0);
+    let (zero, undecided) = (floored * run.zero(), floored * run.escalate());
+    let reach = geom_core::tolerance::SESSION_BOX_EXTENT;
+    for (apart, read) in [
+        (0.9 * zero, true),
+        (0.5 * (zero + undecided), false),
+        (1.1 * undecided, false),
+    ] {
+        let shift = At([1e3 * apart / 2.0, 0.0, 0.0], X);
+        let turn = At([0.0; 3], [1.0, apart / (2.0 * reach * 2.0_f64.sqrt()), 0.0]);
+        for second in [shift, turn] {
+            let text = crossed(MM, origin, second);
+            if read {
+                reads(&text, [0.0; 3]);
+            } else {
+                refuses(&text);
+            }
+        }
+    }
+}
+
+/// An origin and an offset that both representations list fit the pair as
+/// it is stated, whatever else they fit.
+#[test]
+fn a_pair_that_both_representations_list_whole_is_read_as_stated() {
+    let mut a = Assembly::new();
+    let root = a.holder(&[MM]);
+    let at = a.frame(At([5.0, 0.0, 0.0], X));
+    a.reps.get_mut(&root).unwrap().0.push(at);
+    a.relate((CUBE, ORIGIN), (root, at));
+    let text = swap(
+        &a.text(&cube_alone()),
+        "REPRESENTATION('',(#11,#37),#187)",
+        &format!("REPRESENTATION('',(#11,#{at},#37),#187)"),
+    );
+    assert_cubes(&text, &[cube([5.0, 0.0, 0.0], 1.0)]);
+}
+
 const WIRE: &str = include_str!("fixtures/curveset_rational_circle.step");
 /// The wireframe's representation, which lists the placement `#13`.
 const WIRE_REP: u64 = 19;
 const WIRE_ORIGIN: u64 = 13;
+
+/// A representation that lists the wireframe's origin, in `unit`.
+fn wire_holder(a: &mut Assembly, unit: u64) -> u64 {
+    let id = a.holder(&[unit]);
+    a.reps.get_mut(&id).unwrap().0 = vec![WIRE_ORIGIN];
+    id
+}
+
+/// Places `rep` into `into` at `at`.
+fn wire_place(a: &mut Assembly, rep: u64, into: u64, at: At) {
+    let two = a.frame(at);
+    a.reps.get_mut(&into).unwrap().0.push(two);
+    a.relate((rep, WIRE_ORIGIN), (into, two));
+}
+
+fn wires(text: &str) -> Vec<step_import::WireframeCurve> {
+    match import(text) {
+        Ok(StepImport::Wireframe { curves, .. }) => curves,
+        Ok(_) => panic!("a wireframe was expected"),
+        Err(e) => panic!("{}", e.render()),
+    }
+}
+
+/// The fixture with the curve `#9100` of `records` for its circle.
+fn wire_of(records: &str) -> String {
+    append(&swap(WIRE, "('', (#8))", "('', (#9100))"), records)
+}
+
+/// A line along y through `(x, 0, 0)` m.
+fn line_at(x: f64) -> String {
+    wire_of(&format!(
+        "#9100 = LINE('',#9101,#9102);\n\
+         #9101 = CARTESIAN_POINT('',({x:?},0.,0.));\n\
+         #9102 = VECTOR('',#9103,1.);\n\
+         #9103 = DIRECTION('',(0.,1.,0.));\n"
+    ))
+}
+
+/// `base` placed once at `(x, 0, 0)` m.
+fn wire_moved(base: &str, x: f64) -> String {
+    let mut a = Assembly::new();
+    let up = wire_holder(&mut a, METRE);
+    wire_place(&mut a, WIRE_REP, up, At([x, 0.0, 0.0], X));
+    a.text(base)
+}
+
+/// `base` placed twice into each of `levels` holders.
+fn wire_doubled(base: &str, levels: u32) -> String {
+    let mut a = Assembly::new();
+    let mut below = WIRE_REP;
+    for _ in 0..levels {
+        let up = wire_holder(&mut a, MM);
+        wire_place(&mut a, below, up, At([0.0; 3], X));
+        wire_place(&mut a, below, up, At([1.0, 0.0, 0.0], X));
+        below = up;
+    }
+    a.text(base)
+}
 
 /// A wireframe is placed as a solid is: one copy for each path, by the
 /// composed motion, each level in its own unit. The fixture is a circle of
 /// radius 5 mm about the origin, in metres.
 #[test]
 fn a_placed_wireframe_is_copied_and_moved_with_its_assembly() {
-    let holder = |a: &mut Assembly, unit| {
-        let id = a.holder(&[unit]);
-        a.reps.get_mut(&id).unwrap().0 = vec![WIRE_ORIGIN];
-        id
-    };
-    let place = |a: &mut Assembly, rep, into, at| {
-        let two = a.frame(at);
-        a.reps.get_mut(&into).unwrap().0.push(two);
-        a.relate((rep, WIRE_ORIGIN), (into, two));
-    };
     let mut a = Assembly::new();
-    let (inner, root) = (holder(&mut a, INCH), holder(&mut a, CM));
-    place(&mut a, WIRE_REP, inner, At([1.0, 0.0, 0.0], X));
-    place(&mut a, inner, root, At([0.0, 3.0, 0.0], Y));
-    place(&mut a, inner, root, At([0.0, 0.0, 7.0], X));
-    let imported = import(&a.text(WIRE)).unwrap_or_else(|e| panic!("{}", e.render()));
-    let StepImport::Wireframe { curves, .. } = imported else {
-        panic!("a wireframe was expected");
-    };
+    let (inner, root) = (wire_holder(&mut a, INCH), wire_holder(&mut a, CM));
+    wire_place(&mut a, WIRE_REP, inner, At([1.0, 0.0, 0.0], X));
+    wire_place(&mut a, inner, root, At([0.0, 3.0, 0.0], Y));
+    wire_place(&mut a, inner, root, At([0.0, 0.0, 7.0], X));
+    let curves = wires(&a.text(WIRE));
     // Along x by an inch, then turned a quarter and moved, or moved.
     let want = [[0.0, 55.4, 0.0], [25.4, 0.0, 70.0]];
     assert_eq!(curves.len(), want.len());
@@ -779,76 +905,103 @@ fn a_placed_wireframe_is_copied_and_moved_with_its_assembly() {
             );
         }
     }
+}
 
-    // A curve moved past the last number refuses, whatever its kind, and
-    // a whole line, which has no bounded extent, is placed.
-    let moved_by = |base: &str, x| {
-        let mut a = Assembly::new();
-        let up = holder(&mut a, METRE);
-        place(&mut a, WIRE_REP, up, At([x, 0.0, 0.0], X));
-        a.text(base)
-    };
-    let spline = |x| swap(WIRE, "(0.005, 0.0, 0.0)", &format!("({x:?}, 0.0, 0.0)"));
-    let line = |x: f64| {
-        let base = swap(WIRE, "('', (#8))", "('', (#9100))");
-        append(
-            &base,
-            &format!(
-                "#9100 = LINE('',#9101,#9102);\n\
-                 #9101 = CARTESIAN_POINT('',({x:?},0.,0.));\n\
-                 #9102 = VECTOR('',#9103,1.);\n\
-                 #9103 = DIRECTION('',(0.,1.,0.));\n"
-            ),
-        )
-    };
-    for base in [spline(1.7e308), line(1.7e308)] {
-        match refusal(&moved_by(&base, 1.7e308)) {
+/// A curve that is part of its carrier is placed as that part: a quarter
+/// circle and a segment, each a spline that import reads as its closed
+/// form. A whole line is placed too, which has no ends.
+#[test]
+fn a_placed_curve_keeps_the_part_of_its_carrier_that_it_is() {
+    let quarter = wire_of(
+        "#9100 = ( BOUNDED_CURVE() B_SPLINE_CURVE(2,(#9101,#9102,#9103),.UNSPECIFIED.,.F.,.U.) \
+         B_SPLINE_CURVE_WITH_KNOTS((3,3),(0.,1.),.UNSPECIFIED.) CURVE() \
+         GEOMETRIC_REPRESENTATION_ITEM() RATIONAL_B_SPLINE_CURVE((1.,0.7071067811865476,1.)) \
+         REPRESENTATION_ITEM('') );\n\
+         #9101 = CARTESIAN_POINT('',(0.005,0.,0.));\n\
+         #9102 = CARTESIAN_POINT('',(0.005,0.005,0.));\n\
+         #9103 = CARTESIAN_POINT('',(0.,0.005,0.));\n",
+    );
+    let segment = wire_of(
+        "#9100 = B_SPLINE_CURVE_WITH_KNOTS('',1,(#9101,#9102),.UNSPECIFIED.,.F.,.U.,(2,2),(0.,1.),\
+         .UNSPECIFIED.);\n\
+         #9101 = CARTESIAN_POINT('',(0.005,0.,0.));\n\
+         #9102 = CARTESIAN_POINT('',(0.,0.005,0.));\n",
+    );
+    for (what, base) in [("a quarter", quarter), ("a segment", segment)] {
+        let curves = wires(&wire_moved(&base, 3.0));
+        let [curve] = curves.as_slice() else {
+            panic!("{what}: one curve, got {curves:?}");
+        };
+        let Some((from, to)) = curve.span else {
+            panic!("{what} is part of its carrier: {curve:?}");
+        };
+        for (t, [x, y]) in [(from, [3.005, 0.0]), (to, [3.0, 0.005])] {
+            let p = curve.carrier.eval(t);
+            assert!(
+                (p.x - x).hypot(p.y - y).hypot(p.z) <= 1e-12,
+                "{what} ends at {p:?}, and not at ({x}, {y}, 0)"
+            );
+        }
+    }
+    let curves = wires(&wire_moved(&line_at(2.0), 3.0));
+    assert_eq!(curves.len(), 1);
+    assert!((curves[0].carrier.eval(0.0).x - 5.0).abs() <= 1e-12);
+}
+
+/// A curve moved past the last finite number refuses, whatever its kind.
+#[test]
+fn a_curve_placed_past_the_last_number_refuses() {
+    let spline = swap(WIRE, "(0.005, 0.0, 0.0)", "(1.7e308, 0.0, 0.0)");
+    for base in [spline, line_at(1.7e308)] {
+        match refusal(&wire_moved(&base, 1.7e308)) {
             StepImportError::Structure { what, .. } => {
                 assert!(what.contains("not a finite number"), "{what}");
             }
             other => panic!("the placement refuses, got {}", other.render()),
         }
     }
-    match import(&moved_by(&line(2.0), 3.0)) {
-        Ok(StepImport::Wireframe { curves, .. }) => {
-            assert_eq!(curves.len(), 1);
-            assert!((curves[0].carrier.eval(0.0).x - 5.0).abs() <= 1e-12);
-        }
-        Ok(_) => panic!("a wireframe was expected"),
-        Err(e) => panic!("{}", e.render()),
-    }
+}
 
-    // Its copies are bounded too, by their own size. A set of no curves
-    // is placed as any other, and is no way round the bound.
-    let doubled = |levels| {
-        let mut a = Assembly::new();
-        let mut below = WIRE_REP;
-        for _ in 0..levels {
-            let up = holder(&mut a, MM);
-            place(&mut a, below, up, At([0.0; 3], X));
-            place(&mut a, below, up, At([1.0, 0.0, 0.0], X));
-            below = up;
-        }
-        a.text(WIRE)
-    };
-    let copies = |text: &str| match import(text) {
-        Ok(StepImport::Wireframe { curves, .. }) => curves.len(),
-        Ok(_) => panic!("a wireframe was expected"),
-        Err(e) => panic!("{}", e.render()),
-    };
-    let emptied = |text: &str| swap(text, "('', (#8))", "('', ())");
-    assert_eq!(copies(&doubled(5)), 32);
-    assert_eq!(copies(&emptied(&doubled(5))), 0);
-    let deep = doubled(30);
-    for (text, cap) in [
-        (emptied(&deep), "assembly_steps"),
-        (deep, "wireframe_copies"),
+/// A wireframe's copies are bounded, by the size of its curves: 2¹³ copies
+/// are few of a circle and too many of a spline of 1,000 points. A set of
+/// no curves is placed as any other, and is no way round the bound.
+#[test]
+fn a_wireframes_copies_are_bounded_by_its_curves_size() {
+    let emptied = swap(WIRE, "('', (#8))", "('', ())");
+    assert_eq!(wires(&wire_doubled(WIRE, 5)).len(), 32);
+    assert_eq!(wires(&wire_doubled(&emptied, 5)).len(), 0);
+    let points = 1_000;
+    let mut long = String::new();
+    for k in 0..points {
+        let (id, x) = (10 * k + 1_000_000, 1e-3 * f64::from(k));
+        writeln!(long, "#{id} = CARTESIAN_POINT('',({x:?},{:?},0.));", x * x).unwrap();
+    }
+    let refs: Vec<_> = (0..points)
+        .map(|k| format!("#{}", 10 * k + 1_000_000))
+        .collect();
+    let inner = points - 4;
+    let runs = format!("4{},4", ",1".repeat(usize::try_from(inner).unwrap()));
+    let knots: Vec<_> = (0..inner + 2).map(|k| format!("{k}.")).collect();
+    writeln!(
+        long,
+        "#9100 = B_SPLINE_CURVE_WITH_KNOTS('',3,({}),.UNSPECIFIED.,.F.,.U.,({runs}),({}),\
+         .UNSPECIFIED.);",
+        refs.join(","),
+        knots.join(",")
+    )
+    .unwrap();
+    let long = wire_of(&long);
+    assert_eq!(wires(&wire_doubled(&long, 1)).len(), 2);
+    for (base, levels, cap) in [
+        (long.as_str(), 13, "wireframe_copies"),
+        (WIRE, 30, "wireframe_copies"),
+        (&emptied, 30, "assembly_steps"),
     ] {
-        match refusal(&text) {
+        match refusal(&wire_doubled(base, levels)) {
             StepImportError::AssemblySpent { id: WIRE_REP, out } => {
                 assert_eq!(out.cap().name(), cap);
             }
-            other => panic!("2^30 copies refuse, got {}", other.render()),
+            other => panic!("2^{levels} copies refuse, got {}", other.render()),
         }
     }
 }
