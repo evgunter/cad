@@ -120,10 +120,10 @@ fn net(knots: &[f64], control: &[[f64; 3]], weights: &[f64]) -> Curve3<f64> {
 /// ulp off.
 fn kinds() -> Vec<Kind> {
     let mut line_twins = Vec::new();
-    for i in 0..3 {
+    for (i, along) in X.into_iter().enumerate() {
         line_twins.push((format!("origin[{i}]"), line(nudged(O, i), X)));
         // Off along itself, a direction is made unit again.
-        if X[i] == 0.0 {
+        if along == 0.0 {
             line_twins.push((format!("dir[{i}]"), line(O, nudged(X, i))));
         }
     }
