@@ -1470,6 +1470,21 @@ impl ChordJoiner {
             .find(|&ring| body.get_loop(ring).is_some())
     }
 
+    /// Whether `ring` waits and may lie in `face` ([`Pending::Tied`]),
+    /// whichever of its pieces it was left on. A reader that asks which rings
+    /// `face` holds takes such a one as held: dividing `face` places it.
+    pub(crate) fn may_lie_in(&self, ring: LoopKey, face: FaceKey) -> bool {
+        let waits = self.pending.get(ring);
+        matches!(waits, Some(Pending::Tied { between, .. }) if between.contains(&face))
+    }
+
+    /// `ring` waiting between the pieces `between`.
+    #[cfg(test)]
+    pub(crate) fn tie(&mut self, ring: LoopKey, between: Vec<FaceKey>) {
+        let unread = None;
+        self.pending.insert(ring, Pending::Tied { between, unread });
+    }
+
     /// The quiescence check both sweeps end with: a ring still pending
     /// was never reached by a join, so nothing placed it.
     pub(crate) fn finish<T: Real>(&self, body: &Body<T>) -> Result<(), JoinError> {
