@@ -115,7 +115,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 90;
+const OP_COUNT: usize = 92;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -323,6 +323,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
                     by: len(0.01),
                 }],
             )],
+            matching: pncad::document::LoftMatch::InOrder,
             v_degree: Formula::count(1),
         },
         SessionOp::AddSweep {
@@ -373,6 +374,17 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             thickness: len(0.001),
             open: vec![face(node)],
         },
+        SessionOp::AddDraft {
+            target: node,
+            walls: vec![face(node)],
+            neutral: viewer::session::ToolPlane::Face(viewer::session::FaceSelection {
+                name: face(node),
+                node,
+                body: 0,
+            }),
+            pull: viewer::session::PullSense::AlongTheNormal,
+            angle: common::ang(0.03),
+        },
         SessionOp::AddPart {
             of: node,
             select: PartSelectSpec::Instance(1),
@@ -400,6 +412,10 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::SetBoundShape {
             node,
             shape: pncad::document::BoundShape::AtMost,
+        },
+        SessionOp::SetLoftMatch {
+            node,
+            matching: pncad::document::LoftMatch::InOrder,
         },
         SessionOp::DrawFree { node },
         SessionOp::Repick {
@@ -643,6 +659,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::AddLoft { .. } => (71, false),
         SessionOp::AddSweep { .. } => (89, false),
         SessionOp::AddShell { .. } => (73, false),
+        SessionOp::AddDraft { .. } => (91, false),
         SessionOp::AddBoolean { .. } => (33, false),
         SessionOp::AddSplit { .. } => (34, false),
         SessionOp::AddPattern { .. } => (36, false),
@@ -668,6 +685,9 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // An assertion's shape written: a document edit, fenced for
         // `SetVariable`'s reason.
         SessionOp::SetBoundShape { .. } => (76, false),
+        // A loft's match written: a document edit, fenced for
+        // `SetVariable`'s reason.
+        SessionOp::SetLoftMatch { .. } => (90, false),
         // A re-pick writes one slot: a document edit, fenced for
         // `SetVariable`'s reason.
         SessionOp::Repick { .. } => (77, false),
@@ -1277,11 +1297,13 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::AddFillet { .. }
         | SessionOp::AddChamfer { .. }
         | SessionOp::AddShell { .. }
+        | SessionOp::AddDraft { .. }
         | SessionOp::AddPart { .. }
         | SessionOp::AddInstance { .. }
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
         | SessionOp::SetBoundShape { .. }
+        | SessionOp::SetLoftMatch { .. }
         | SessionOp::DrawFree { .. }
         | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }

@@ -48,7 +48,7 @@ Found by `from-f64-is-split-by-where-the-number-comes-from`, which read every `f
 - `geom::curves::periodic_nurbs` `restated` (2026-12-24): the two ends of a
   periodic loop's view cut whole turns away. They are the asked `f64`s,
   entered through `from_computed`, so at `Sym` they are unknowns and not
-  constants (`a_restated_views_ends_are_no_constants_of_a_span_that_moves`).
+  constants.
   Taken at `T`, they would move with the edge.
 
 ## `restated`, read for a smaller fix (2026-12-24, `scalar/the-last-numbers-with-no-tangent`)
@@ -87,3 +87,58 @@ together, in one change:
 4. a cut less whole turns has the bits of today's `s0 - shift` where the
    period's turns are exact. The interpolated loops' period is 1. Whether
    any view of another period moves a bit is not measured.
+
+**2026-12-25:** SCALAR takes `restated` as a row of its own,
+[a-loops-restated-view-states-its-ends-through-from-computed](../scalar/a-loops-restated-view-states-its-ends-through-from-computed.md).
+The other sites stay here.
+
+**2026-12-25, `restated` is gone** (`scalar/a-views-ends-are-the-loops`): a
+loop's view is cut at ends held in `T`, by `NurbsCurve3::between`
+(`crates/geom/src/curves/nurbs/cut.rs`). It takes a shift of the knots and two
+ends in `T`, inserts each end over the span that its value channel lies on,
+and keeps no knot at an end's place. What it is and is not to the sites left:
+
+- `edge_nurbs.rs` `edge_piece`: **it can serve this one**. The piece is a
+  carrier between an edge's two ends, which is what `between` cuts. Two things
+  are owed: a public door, since it is private to `geom`'s curves, and a check
+  that `analytic_rung3` reads a piece on the carrier's own knots, since
+  `edge_piece` breaks its net at full multiplicity at each one.
+- `split_at` and its `inserted`: **it runs on the same cut now**, on both sides
+  of its parameter, in 2D and 3D. The parameter is still a caller's `f64`
+  entered through `inserted`, so what is left there is its signature and its
+  callers.
+- `insert_knot` and `refine_knots`, the other callers of `inserted`: no. They
+  leave the knot inside the net, and `between` clamps at it.
+- `projected.rs` `net_param` and `held_param`: no. They enter a parameter of an
+  image or a break of a partition, and cut no net. They need the edge's end
+  handed to them in `T`.
+- `Knots::on_domain`: no. It maps knots and inserts none.
+- `surfaces/nurbs.rs` `map_u_columns` and `remove_knot_u`: no. They are a
+  surface's, and a removal is another operation.
+
+## A dual reaches it (2026-12-25, traced)
+
+`held_param`'s constant arm runs at a dual in production code, by one road
+that the fast sets show: `SplineArc::net` (`crates/topo/src/spline_arc.rs`),
+from a spline face's boundary reading (`topo::boolean::reduce::spline_face`,
+at `Dual<f64>` and `Dual<Interval>`) and from a sphere region's
+(`SphereFaceRegion::on_boundary`, at `Dual<f64>`).
+
+- The parameters seen there are middles of a halving, which a choice made, so
+  their zero tangent is true.
+- An arc's own end goes the same way where it is no breakpoint
+  (`SplineArc::new` cuts at `t0.point_value()`), and there a zero tangent is
+  false when the end moves. No test shows one.
+- By reading, no answer carries it: what `SplineArc` makes of a net is only
+  decided on, and a dual decides on its value.
+
+So it is no wrong tangent today. A reader that hands out a point of such a net
+at a dual would make it one.
+
+## Read 2026-12-26 (nothing run)
+
+The check owed for `edge_piece`: does `analytic_rung3` read a piece on the carrier's own knots, or does it need full multiplicity at each break? It already reads carriers on their own knots. `edge_piece` returns `carrier.clone()`, unbroken, where the edge covers the whole domain and wherever the weights are not one constant, and `analytic_rung3` hands either result to `ssi::certify::certify_branch` by the same call. So a net from `NurbsCurve3::between` is a shape that this road already takes.
+
+What the full multiplicity likely buys is tightness: each knot span has its own control hull. Whether a pose that certifies today would refuse on the wider hull of a net cut only at its ends needs a run.
+
+Also, `edge_piece` cuts at `lo` and `hi` from `carrier_net::outer_ends(params)`, so `analytic_rung3` holds both ends in `T` one line above. What it drops is the values, not the access to them.

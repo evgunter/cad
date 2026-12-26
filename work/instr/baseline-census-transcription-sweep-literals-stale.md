@@ -77,3 +77,23 @@ grep -rnE '362[,_]?154|261[,_]?106|88[,_]?036|147[,_]?960|127[,_]?966|76[,_]?599
   register row saying "re-derive and re-sweep on each re-cut" is the
   remedy this row already proposes, and the sizing half now has a
   second instance of the cost.
+
+## Re-run, and what is left (2026-12-26)
+
+The census's module docs no longer hold a pattern, and mark the old
+literals as the first run's. **What is left is when to re-run**: this row's
+remedy, a step in `docs/TESS-BUDGET.md`'s "Re-cutting the baseline", is a
+standing rule for future re-cuts, so it is left to whoever holds INSTR.
+
+The sweep was re-run on 2026-12-26 at `d3d6448ed7f`:
+
+```
+git grep -nE '26[,_]?915|\b1[,_]?713 (rows|face)|387[,_]?278|267[,_]?262|126[,_]?477|117[,_]?667|107[,_]?126|112[,_]?508|0\.9303|1\.1242|(7|seven) (indistinguishable )?pairs|14 of the|five of the seven' \
+  -- '*.md' '*.rs' '*.py' '*.sh' '*.toml' '*.yml' ':!work/*/log.md' ':!docs/*-log/'
+```
+
+Outside the census file it found no current copy: the hits are other
+subjects and tracker records (this row and
+`c15-transcribes-the-sized-row-identity-split`, closed). Inside it, one
+module-doc sentence repeated the pair count and no longer does. The sized-row
+and scene counts (72, 17, 83) are too short to search for and were not.

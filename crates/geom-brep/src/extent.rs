@@ -65,7 +65,7 @@
 //! Everything is comparison-free: `max` and `min` are the [`Real`]
 //! lattice operations.
 
-use geom::cover::{Around, BoxAxes, Core, Cover, ParamWindow, Pieced, Site, Uncovered};
+use geom::cover::{Around, BoxAxes, Core, Cover, Extent, ParamWindow, Pieced, Site, Uncovered};
 use geom::{Conic, Curve3, Ellipse, Line};
 use geom_core::UnitVec3;
 use geom_core::spline::SpanLocate;
@@ -506,7 +506,14 @@ impl<T: Real> ExtentBall<T> {
     /// section is read within.
     #[must_use]
     pub fn of_cover_within(cover: &Cover<T>, tolerance: T) -> Self {
-        let (center, radius) = cover.ball();
+        Self::of_extent_within(cover.extent(), tolerance)
+    }
+
+    /// [`Self::of_cover_within`] of a region held by its extent
+    /// ([`Cover::extent`]).
+    #[must_use]
+    pub fn of_extent_within(extent: Extent<T>, tolerance: T) -> Self {
+        let (center, radius) = extent.ball();
         Self::new(center, radius + tolerance)
     }
 
@@ -1113,6 +1120,25 @@ impl<T: Real> LeverBounds<T> {
         }
     }
 
+    /// **How far a ray runs before it leaves a region**, off the places it can
+    /// leave by: `least` the nearest any of them can be, `met` the nearest one
+    /// that every value the ray stands for leaves by, and `farthest` the
+    /// farthest one that only some may. `None` where the ray has nowhere to
+    /// leave by. The run is never past `met`; where no place is every value's,
+    /// it is never past the farthest.
+    #[must_use]
+    pub fn first_exit(least: T, met: Option<T>, farthest: Option<T>) -> Option<Self> {
+        let below = Lever::of_consumed_extent(least);
+        Some(match (met, farthest) {
+            (Some(_), None) => Self::Exact(below),
+            (Some(above), Some(_)) | (None, Some(above)) => Self::Between {
+                below,
+                above: Lever::of_consumed_extent(above),
+            },
+            (None, None) => return None,
+        })
+    }
+
     /// The bounds on the lesser of two lengths: each bound the lesser of
     /// the two's, exact where both are.
     #[must_use]
@@ -1407,37 +1433,6 @@ impl<T: geom_core::Decide> SideLength<T> {
         )
         .map(|d| d.sign)
     }
-
-    /// **The dimensionless `x` levered at the middle of a corner between
-    /// sides `a` and `b`**, its bounds' unit difference `chord` long:
-    /// `chord·ab/(a + b)`, the chord between the two bounds' points scaled
-    /// to the harmonic mean of their reaches, both lengths read together
-    /// at each bound ([`decide_at_levers`]); the middle leaves where `a`
-    /// does, and the gap between it and `other` is carried.
-    ///
-    /// # Errors
-    ///
-    /// As [`decide_at_lever`].
-    pub fn decide_middle<N: geom_core::Names>(
-        (a, b): (Self, Self),
-        chord: T,
-        other: Self,
-        names: (N, N),
-        x: T,
-        band: geom_core::Band,
-    ) -> Result<geom_core::Sign, N::Escalation> {
-        decide_at_levers(
-            names,
-            (a.bounds, b.bounds),
-            a.gap_to(other),
-            |la, lb| {
-                let (a, b) = (la.length(), lb.length());
-                geom_core::Margin::levered(x * chord * b / (a + b), la)
-            },
-            band,
-        )
-        .map(|d| d.sign)
-    }
 }
 
 impl<T: Real> From<EdgeReach<T>> for SideLength<T> {
@@ -1586,9 +1581,8 @@ pub fn decide_at_lever_off<N: geom_core::Names, T: geom_core::Decide>(
 /// two that differ refused as their straddle under `straddle_name`
 /// (`geom_core::k_stats::straddle`). The door of one lever read at both
 /// bounds under a caller's rule ([`decide_at_lever_off`] with the gap
-/// rule, `topo::link::metric` with the link's slack rule); it and the two
-/// levers read together ([`decide_at_levers`]) agree through one private
-/// `agreed`.
+/// rule, `topo::link::metric` with the link's slack rule); its readings
+/// agree through one private `agreed`.
 ///
 /// # Errors
 ///
@@ -1716,6 +1710,27 @@ impl<T: geom_core::Decide> Spread<T> {
     }
 }
 
+impl<T: geom_core::Decide> Spread<T> {
+    /// **`held`, or the far side along a unit direction where that is less**
+    /// ([`Self::far_side`]). Where only some of the values the direction stands
+    /// for lie in the wedge (`holds` is false), or the far side is not bounded
+    /// for all of them, it bounds the length from below alone: a value outside
+    /// has all of `held`.
+    #[must_use]
+    pub fn within(self, held: LeverBounds<T>, holds: bool) -> LeverBounds<T> {
+        let one = T::one();
+        match self.far_side(one).filter(|_| holds) {
+            Some(run) => held.min(run),
+            None => LeverBounds::Between {
+                below: Lever::of_consumed_extent(
+                    one / self.at(LeverSide::Below).max(one / held.below().length()),
+                ),
+                above: held.above(),
+            },
+        }
+    }
+}
+
 /// **Which bound of every length a reading is levered at** ([`settle_at_sides`]):
 /// all of them from below together, or all from above together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1790,34 +1805,6 @@ fn read_off<N: geom_core::Names, T: geom_core::Decide>(
     match gap {
         None => decide_reported(names.0, m, band),
         Some(gap) => decide_across_served([names.0, names.1], m.value(), gap, band),
-    }
-}
-
-/// [`decide_at_lever`] of a reading set by two lengths at once, each
-/// known exactly or from both sides: read once where both are exact,
-/// else at the two bounds from below together and at the two from
-/// above together, a verdict only where they agree; a `gap` carried as
-/// [`decide_at_lever_off`] carries it.
-///
-/// # Errors
-///
-/// As [`decide_at_lever`].
-pub fn decide_at_levers<N: geom_core::Names, T: geom_core::Decide>(
-    names: (N, N),
-    (a, b): (LeverBounds<T>, LeverBounds<T>),
-    gap: Option<T>,
-    margin: impl Fn(Lever<T>, Lever<T>) -> geom_core::Margin<T>,
-    band: geom_core::Band,
-) -> Result<geom_core::Decided, N::Escalation> {
-    let read = |m| read_off(names, m, gap, band);
-    match (a, b) {
-        (LeverBounds::Exact(a), LeverBounds::Exact(b)) => read(margin(a, b)),
-        _ => agreed(
-            names.1,
-            read(margin(a.below(), b.below()))?,
-            read(margin(a.above(), b.above()))?,
-            band,
-        ),
     }
 }
 
@@ -2296,17 +2283,21 @@ impl<T: Real> Reach<T> {
     }
 
     /// **A cone's reach along its generators**, for the cone about
-    /// `axis` (its origin the apex, its direction unit) of half-angle
-    /// `half_angle`: the reach's window along the axis from the apex
+    /// `axis` (its origin the apex, its direction unit) of slope
+    /// `slope`: the reach's window along the axis from the apex
     /// ([`Self::range_along`]), the half-angle's sine and cosine, and the
     /// farthest a consumed point of the cone stands from the apex along
     /// a generator, the window's larger end over the cosine. One read of
     /// each, for a lane that needs the window and the cosine beside the
     /// lever.
     #[must_use]
-    pub(crate) fn generator_lever(&self, axis: Line<T>, half_angle: T) -> GeneratorReach<T> {
+    pub(crate) fn generator_lever(
+        &self,
+        axis: Line<T>,
+        slope: geom::ConeSlope<T>,
+    ) -> GeneratorReach<T> {
         let window = self.range_along(axis.origin, axis.dir.get());
-        let sin_cos = half_angle.sin_cos();
+        let sin_cos = slope.sin_cos();
         let (lo, hi) = window;
         GeneratorReach {
             window,
@@ -5528,7 +5519,8 @@ mod geometry_door_rows {
             dir: geom::stated_direction(-Z),
         };
         let reach = segment(Point3::new(0.5, 0.0, 1.0), Point3::new(0.5, 0.0, 3.0));
-        let read = reach.generator_lever(axis, 0.4);
+        let slope = geom::ConeSlope::fixture_half_angle(0.4);
+        let read = reach.generator_lever(axis, slope);
         let want = 9.0 / 0.4_f64.cos();
         let lever = read.lever.length();
         assert!((lever - want).abs() < 1e-12, "{lever} against {want}");
@@ -5537,7 +5529,7 @@ mod geometry_door_rows {
             (lo - 7.0).abs() < 1e-12 && (hi - 9.0).abs() < 1e-12,
             "{lo}, {hi}"
         );
-        assert_eq!(read.sin_cos, 0.4_f64.sin_cos());
+        assert_eq!(read.sin_cos, slope.sin_cos());
     }
 
     /// **Two crossing cylinders' ball is the pair's, whatever reach it is

@@ -267,7 +267,7 @@ first three and ran them on slivers (scratch code, not committed, ε 1e-9).
 
 Two sites went to rows of their own, as agreed:
 `a-volume-relation-is-held-against-epsilon-as-a-mean-thickness` and
-`work/tesslie/the-planar-chart-frame-asks-for-area-and-not-for-a-plane.md`.
+`work/tesslane/the-planar-chart-frame-asks-for-area-and-not-for-a-plane.md`.
 The census says of the second that it refuses thin faces that are real.
 That was wrong: the row has the check.
 
@@ -462,10 +462,46 @@ of `n` straight edges, at opt 2 and ε 1e-9:
 A face that only its corners make wide pays nearly the refusal's price: a
 gear of 128 teeth reads in 67 ms and 135 ms.
 
-**Unread today, and passed by check 6:** 48 readings at each ε. 38 are of
+**Unread, and passed by check 6 until it refused them:** 48 readings at each ε. 38 are of
 faces whose rows do not lift, 4 of faces with no outline, 4 of faces whose
 windings do not sum to zero, and 2 of the two faces above. 47 of them are on
 bodies that another check refuses. The last is a scaffold whose outline is
 one point (`validate::offset_fit_door_rows::the_f64_door_re_derives_the_approx_face`),
 which tier 2 refuses. So no sound body in these suites holds a face whose
-side is not read. Check 6's refusal of them is what stands of this unit.
+side is not read.
+
+## Check 6 refuses a spline face whose side is not read (2026-12-25)
+
+`ValidationError::SplineSideUnread` holds the face and why
+(`topo::SplineSideWhy`): no clear point found, loops that bound no one
+region, a cap met, loops that do not lift, or a chain that does not close.
+What passes unread is what another check refuses (an outline of one point,
+tier 2's; a face with no surface yet, check 1's) and loops that encode no
+side (`Unencoded`).
+
+Counted again with the refusal in, over the same suites (13,935 tests, ε 1e-9
+and 1e-6 alike): 1,762 readings, 57 of them unread. 53 refuse, each on a body
+that another check refuses too. The other 4 are one-point outlines, of which
+one is on a body that passes tier 3, as it did, and that tier 2 refuses. So
+no body is refused for this alone. Six rows that list a refused body's
+findings gained this one, three of them slow.
+
+## A chart region is ordered by its face's sense (2026-12-25)
+
+Unit 5. `ChartRegionRead::Orientation` is gone, and `DegenerateLoop` is a
+closed surface's alone.
+`ScaledFace::build` (`crates/topo/src/chart_region.rs`) turns an outline by
+the face's sense, which for the second of two planes is told by how Door 1
+read the two to face each other (`CarrierPremise` holds it). The area checks
+the order against the loop reader's own bound (`turn_of_polygon`, 2ε times
+the outline's length) and never chooses it: past the bound the other way it
+refuses, `SenseInverted`, and within it the face goes on: no reading that
+walks the outline by its order certifies anything of it, and the interior
+witness, which reads no order, still can. A whole cylinder wall is read by its
+heights alone, and its sense is not checked. A ring gives its `|2A|`, whatever
+its sign.
+
+**What stands of this row** is unit 6: every side and hole that `props` reads
+is still a mean width (`geom_brep`'s `props::curved::mean_width_side`), check
+6's reading of a cylinder, cone, sphere or torus face among them. It waits on
+the at-rest gate's embedding question.

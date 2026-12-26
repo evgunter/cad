@@ -40,7 +40,6 @@ from pncad import (
     LoftMatch,
     Node,
     Open,
-    VarDecl,
     VarName,
     Pose2Def,
     PoseDef,
@@ -299,13 +298,12 @@ class TestHeatsinkFins(unittest.TestCase):
             )
         )
         fin = doc.insert(Node.extrude(profile, Formula.length_in(0.8125, m)))
-        doc.apply(DocEdit.declare_var(VarName("k"), VarDecl.index(doc.parse_formula("fins"))))
-        row = doc.insert(
-            Node.linear_pattern(
-                VarName("k"), fin, doc.space(fin), [("x", Formula.length_in(0.3125, m))]
-            )
+        row = doc.linear_pattern(
+            doc.parse_formula("fins"),
+            fin,
+            doc.space(fin),
+            [("x", Formula.length_in(0.3125, m))],
         )
-        doc.apply(DocEdit.set_yields(VarName("k"), [doc.output(row)]))
         fins = doc.insert(Node.union(row), label="fins")
         return doc, row, fins
 
@@ -1941,11 +1939,11 @@ class TestRocker(unittest.TestCase):
             Open.at((5.05 * m, -1.6 * m))
             .toward(2.1, 0.8)
             .fillet_arc(self.BLEND, Center(self.BOSS_C, ArcSweep.Ccw, (8.5 * m, 0 * m)))
-            .arc_fillet(Radius(self.BOSS_R * m, ArcSide.Left), self.BLEND)
+            .tangent().arc_fillet(Radius(self.BOSS_R * m, ArcSide.Left), self.BLEND)
             .at((4.05 * m, 1.35 * m))
             .toward(-4.1, 0.3)
             .fillet_arc(self.BLEND, Center(self.HUB_C, ArcSweep.Ccw, (-2.5 * m, 0 * m)))
-            .arc_fillet(Radius(self.HUB_R * m, ArcSide.Left), self.BLEND)
+            .tangent().arc_fillet(Radius(self.HUB_R * m, ArcSide.Left), self.BLEND)
             .at((3.0 * m, -1.75 * m))
             .toward(2.0, -0.5)
             .fillet(self.KNEE)
@@ -2077,7 +2075,7 @@ class TestRocker(unittest.TestCase):
         the seam sits on the keel, where `.to(Start)` retrims the entry
         anchor away."""
         self.assertEqual(self.outline().vertex_count, 12)
-        self.assertEqual(self.outline().step_count, 12)
+        self.assertEqual(self.outline().step_count, 14)
 
 
 class TestTable(unittest.TestCase):
@@ -4554,20 +4552,16 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
             doc.insert(Node.subtract(halves, other))
         self.assertEqual(caught.exception.variant, "ambiguous_output")
 
-        doc.apply(DocEdit.declare_var(VarName("k"), VarDecl.index(3)))
-        family = doc.insert(
-            Node.linear_pattern(VarName("k"), box, doc.space(box), [("x", Formula.length_in(4, m))])
+        family = doc.linear_pattern(
+            3, box, doc.space(box), [("x", Formula.length_in(4, m))]
         )
-        doc.apply(DocEdit.set_yields(VarName("k"), [doc.output(family)]))
         self.assertEqual(evaluate(doc).value(family).kind, "family")
         grouped = doc.insert(Node.union(family))
         self.assertEqual(evaluate(doc).value(grouped).kind, "boolean")
 
         # The subtract of each member, `{k: row[k] - other}`, is
         # evaluated once per member and yielded beside the row...
-        k = doc.var(VarName("k"))
-        cut = doc.insert(Node.subtract(family[k], other))
-        doc.apply(DocEdit.set_yields(k, [doc.output(family), doc.output(cut)]))
+        cut = doc.each(family, lambda k: doc.insert(Node.subtract(family[k], other)))
         value = evaluate(doc).value(cut)
         self.assertEqual([at for at, _ in value.members()], [[0], [1], [2]])
 

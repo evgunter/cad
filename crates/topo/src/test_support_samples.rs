@@ -220,14 +220,28 @@ fn chart_region_errors() -> Vec<ChartRegionError> {
             read: geom_brep::IncidenceRead::Off(Some(geom_core::MarginDiag::value(0.5))),
         },
         ChartRegionError::ArmUnbounded { chart: "sphere" },
-        ChartRegionError::SeamBranch,
-        ChartRegionError::PeriodFold,
-        ChartRegionError::CarrierTilt,
-        ChartRegionError::TouchingBoundary,
-        ChartRegionError::DegenerateLoop {
+        ChartRegionError::KindUnbuilt {
+            kind: geom::SurfaceKind::Spheroid,
+        },
+        ChartRegionError::SeamBranch {
+            seam: crate::SeamChannel::AboutAxis,
+        },
+        ChartRegionError::SeamBranch {
+            seam: crate::SeamChannel::RoundTube,
+        },
+        ChartRegionError::SeamBranch {
+            seam: crate::SeamChannel::Spline,
+        },
+        ChartRegionError::LoopWinds {
             face,
             r#loop: LoopKey::default(),
         },
+        ChartRegionError::RestOfSurface { face },
+        ChartRegionError::PeriodFold,
+        ChartRegionError::CarrierTilt,
+        ChartRegionError::TouchingBoundary,
+        ChartRegionError::DegenerateLoop { face },
+        ChartRegionError::SenseInverted { face },
         ChartRegionError::ShortLoop {
             face,
             r#loop: LoopKey::default(),
@@ -695,6 +709,9 @@ fn certify_errors() -> Vec<CertifyError> {
         CertifyError::UnresolvedSurface { key },
         CertifyError::PendingSurface { key },
         CertifyError::Unimplemented,
+        CertifyError::KindUnbuilt {
+            kind: geom::SurfaceKind::Spheroid,
+        },
         CertifyError::PlaneNurbs(PlaneNurbsRefusal::ArcRim(geom_brep::ArcRimRefusal {
             iso: None,
             read: None,
@@ -1150,6 +1167,17 @@ fn pcurve_mint_errors() -> Vec<PcurveMintError> {
         PcurveMintError::Escalated {
             half_edge,
             cause: diag(),
+            asks: crate::UndecidedPcurve::Gap,
+        },
+        PcurveMintError::Escalated {
+            half_edge,
+            cause: diag(),
+            asks: crate::UndecidedPcurve::Side,
+        },
+        PcurveMintError::Escalated {
+            half_edge,
+            cause: diag(),
+            asks: crate::UndecidedPcurve::Interval,
         },
         PcurveMintError::NetStretchUndecided {
             half_edge,
@@ -1179,6 +1207,9 @@ fn pcurve_mint_errors() -> Vec<PcurveMintError> {
 fn props_errors() -> Vec<PropsError> {
     vec![
         PropsError::Unimplemented,
+        PropsError::KindUnbuilt {
+            kind: geom::SurfaceKind::Spheroid,
+        },
         PropsError::NotIsoRectangle {
             what: "a trim edge that is not an iso-parameter line",
         },
@@ -1589,10 +1620,6 @@ fn ring_contacts() -> Vec<RingContact> {
             outer_vertex: vertex,
             ring_edge: edge,
         },
-        RingContact::Circles {
-            ring_loop: LoopKey::default(),
-            outer_loop: LoopKey::default(),
-        },
         RingContact::EdgesMeet {
             ring_edge: edge,
             outer_edge: edge,
@@ -1601,7 +1628,7 @@ fn ring_contacts() -> Vec<RingContact> {
 }
 
 fn ring_pair_contacts() -> Vec<RingPairContact> {
-    let (vertex, edge, r#loop) = (VertexKey::default(), EdgeKey::default(), LoopKey::default());
+    let (vertex, edge) = (VertexKey::default(), EdgeKey::default());
     vec![
         RingPairContact::Vertex {
             ring_vertex: vertex,
@@ -1618,10 +1645,6 @@ fn ring_pair_contacts() -> Vec<RingPairContact> {
         RingPairContact::OtherVertexOnEdge {
             other_vertex: vertex,
             ring_edge: edge,
-        },
-        RingPairContact::Circles {
-            ring_loop: r#loop,
-            other_loop: r#loop,
         },
         RingPairContact::EdgesMeet {
             ring_edge: edge,
@@ -1879,6 +1902,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         ValidationError::CurvedSenseInverted { face },
         ValidationError::SeamRegionOvercovered { face, times: 2 },
         ValidationError::SeamRegionCoverUnresolved { face },
+        ValidationError::TorusFaceOutsideItsLoops { face },
         ValidationError::ChartSingularityNotAVertex {
             face,
             point: geom_brep::chart_singularity::Singularity::North,
@@ -1940,6 +1964,10 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             at: vertex,
             other: edge,
             source: diag(),
+        },
+        ValidationError::FaceRegionUnbuilt {
+            face,
+            kind: geom::SurfaceKind::Spheroid,
         },
         ValidationError::RingWoundWithFace { face, ring: loop_ },
         ValidationError::LoopsNotShownApart {
@@ -2043,6 +2071,27 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
     // Tier 3 arms that render something nested: one sample per variant.
     for error in band_errors() {
         s.push((label("Band", &error), ValidationError::Band { error }));
+    }
+    for (name, why) in [
+        ("NoOneRegion", crate::CurvedSideWhy::NoOneRegion),
+        (
+            "RanOut",
+            crate::CurvedSideWhy::RanOut(cap_met(crate::spline_trim::side::PIECES).ran_out()),
+        ),
+        ("Unlifted", crate::CurvedSideWhy::Unlifted),
+        ("BothPoles", crate::CurvedSideWhy::BothPoles),
+        (
+            "Chain",
+            crate::CurvedSideWhy::Chain(crate::pcurves::SplineTrimGap::NoClosedLift),
+        ),
+    ] {
+        s.push((
+            format!("CurvedSideUnread/{name}"),
+            ValidationError::CurvedSideUnread {
+                face: crate::entity::FaceKey::default(),
+                why,
+            },
+        ));
     }
     s.push((
         "OutsideSessionBox".into(),
@@ -2177,6 +2226,13 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                 },
             ),
             (
+                "CurvedSideUnread/NotFound",
+                ValidationError::CurvedSideUnread {
+                    face,
+                    why: crate::CurvedSideWhy::NotFound(cause),
+                },
+            ),
+            (
                 "TiedVertexUnread",
                 ValidationError::TiedVertexUnread {
                     vertex,
@@ -2186,7 +2242,11 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             ),
             (
                 "CensusEscalated",
-                ValidationError::CensusEscalated { cause },
+                ValidationError::CensusEscalated {
+                    a: EntityId::Face(face),
+                    b: EntityId::Edge(edge),
+                    cause,
+                },
             ),
         ] {
             s.push((format!("{arm}{m}"), e));
@@ -2195,6 +2255,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             WedgeCheck::Normal,
             WedgeCheck::Image,
             WedgeCheck::Span,
+            WedgeCheck::Kind(geom::SurfaceKind::Spheroid),
             WedgeCheck::Arm,
             WedgeCheck::Dihedral,
             WedgeCheck::Sign,
@@ -2406,6 +2467,22 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             why: crate::SelfMeetingUnread::Unsided,
         },
     ));
+    for why in [
+        geom_brep::curve_pair::PartsUnread::NoNet,
+        geom_brep::curve_pair::PartsUnread::Loose,
+        geom_brep::curve_pair::PartsUnread::TurnsBack,
+        geom_brep::curve_pair::PartsUnread::ShortPart,
+    ] {
+        s.push((
+            format!("LoopSelfMeetingUndecided/NoParts/{why:?}"),
+            ValidationError::LoopSelfMeetingUndecided {
+                face,
+                r#loop: crate::LoopKey::default(),
+                parts: [crate::Cell::Edge(edge); 2],
+                why: crate::SelfMeetingUnread::NoParts(why),
+            },
+        ));
+    }
     let reading = crate::OrientationUnread::Pair(aimed_pair());
     s.push((
         label("OrientationUndecided", &reading),
@@ -2457,6 +2534,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         crate::merge_faces::MergeCoplanarError::PoisonedSurfaceDescription { face },
         crate::merge_faces::MergeCoplanarError::UnsupportedConfiguration { edge },
         crate::merge_faces::MergeCoplanarError::PeriodClosure { edge },
+        crate::merge_faces::MergeCoplanarError::CapWithNoVertex { edge },
         crate::merge_faces::MergeCoplanarError::NeighbourNetsUndecided {
             faces: [face, face],
             why: geom_brep::one_net::NetsUndecided::NoBasis,
@@ -2604,16 +2682,43 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
     }
     for (l, cause) in causes {
         // The subject each cause is raised on: a face pair for the
-        // chart-region and contact lanes, one face for the rest.
+        // chart-region and contact lanes, one face alone for the box, and
+        // the cell that did not read, of the pair it was read for, for the
+        // rest.
+        let (e, f) = (
+            EntityId::Edge(crate::entity::EdgeKey::default()),
+            EntityId::Face(face),
+        );
         let subject = match cause {
             CensusUnsupportedCause::ChartRegion(_) | CensusUnsupportedCause::ContactLane(_) => pair,
-            CensusUnsupportedCause::Containment(_) | CensusUnsupportedCause::FaceUnboundable => {
-                CensusSubject::Entity(EntityId::Face(face))
-            }
+            CensusUnsupportedCause::FaceUnboundable => CensusSubject::Entity(f),
+            CensusUnsupportedCause::Containment(_) => CensusSubject::CellOfPair {
+                cell: f,
+                a: e,
+                b: f,
+            },
             CensusUnsupportedCause::CurvedEdge(_) | CensusUnsupportedCause::Meeting(_) => {
-                CensusSubject::Entity(EntityId::Edge(crate::entity::EdgeKey::default()))
+                CensusSubject::CellOfPair {
+                    cell: e,
+                    a: e,
+                    b: f,
+                }
             }
         };
+        if let CensusUnsupportedCause::CurvedEdge(_) = cause {
+            // The cell may be neither of the pair's: an edge on the
+            // boundary of the face the vertex is read against.
+            let subject = CensusSubject::CellOfPair {
+                cell: e,
+                a: EntityId::Vertex(crate::entity::VertexKey::default()),
+                b: f,
+            };
+            let cause = cause.clone();
+            s.push((
+                format!("{l}/on a face's boundary"),
+                ValidationError::CensusUnsupported { subject, cause },
+            ));
+        }
         s.push((l, ValidationError::CensusUnsupported { subject, cause }));
     }
     // Every `what` the backstop raises, on the pair kind its arm raises
@@ -3155,6 +3260,7 @@ pub(crate) mod doors {
             M::PairExtentUnread { face },
             M::UnsupportedConfiguration { edge },
             M::PeriodClosure { edge },
+            M::CapWithNoVertex { edge },
             M::KeptBoundaryMixed {
                 face,
                 edge,
@@ -3941,6 +4047,7 @@ mod tests {
                 CertifyError::UnresolvedSurface { .. }
                     | CertifyError::PendingSurface { .. }
                     | CertifyError::Unimplemented
+                    | CertifyError::KindUnbuilt { .. }
                     | CertifyError::IntersectionSameSurface { .. }
                     | CertifyError::WrapOnNonPeriodic
                     | CertifyError::FitStated

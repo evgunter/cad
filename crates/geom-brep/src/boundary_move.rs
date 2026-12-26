@@ -50,6 +50,8 @@
 //! | torus, spindle | `A/r + 8π·r` | `8π` |
 //! | cone | `2π·cos α·S`, `S` the farthest the face reaches from the apex | 0 |
 //!
+//! A spheroid's two integrals are not written yet, and its face refuses.
+//!
 //! A torus's second curvature is `cos v/(R + r·cos v)`, which its area
 //! element cancels: the integrals are the whole chart's, `2π·r·∫|cos v|`
 //! and `2π·∫|cos v|`. A cone's is `1/(s·tan α)` at the slant distance `s`,
@@ -188,8 +190,8 @@ pub fn edge_change(e: &LoopEdge<Interval>, eps: f64) -> Result<f64, PropsError> 
 /// # Errors
 ///
 /// [`PropsError::QuadratureUnsupported`] where the face's kind is bounded
-/// by no finite number: a spline past the degree its parts are read at,
-/// or an area that is not certified.
+/// by no finite number: a spheroid, a spline past the degree its parts
+/// are read at, or an area that is not certified.
 pub fn face_excess(
     surface: &Surface<Interval>,
     loops: &[Vec<LoopEdge<Interval>>],
@@ -211,11 +213,17 @@ pub fn face_excess(
             let r = radius.get();
             excess(at(2.0) * area / r, area / r.powi(2))
         }
+        // A spheroid's two integrals are not written yet.
+        Surface::Spheroid { .. } => {
+            return Err(PropsError::QuadratureUnsupported {
+                what: "a spheroid's face, whose curvature is not integrated yet",
+            });
+        }
         Surface::Torus { ring, .. } => ringed(ring.minor_radius()),
         Surface::Spindle { sheet, .. } => ringed(sheet.minor_radius()),
-        Surface::Cone { frame, half_angle } => {
+        Surface::Cone { frame, slope } => {
             let slant = slant(frame.origin(), loops);
-            excess(Interval::tau() * half_angle.get().cos() * slant, zero)
+            excess(Interval::tau() * slope.cos() * slant, zero)
         }
         Surface::Nurbs(_) | Surface::Approx(_) => {
             let Some(chart) = surface.spline_chart() else {
@@ -506,7 +514,7 @@ mod tests {
             (
                 Surface::Cone {
                     frame: frame(),
-                    half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+                    slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
                 },
                 vec![vec![rim]],
                 (PI * 49.0 * FRAC_1_SQRT_2, PI * FRAC_1_SQRT_2 * 7.0),

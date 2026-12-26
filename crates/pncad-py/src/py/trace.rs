@@ -131,6 +131,11 @@ impl Chain {
         Ok(Self(self.0.clone().toward(dx, dy)))
     }
 
+    /// The departure along the previous piece's end tangent.
+    fn tangent(&self) -> Self {
+        Self(self.0.clone().tangent())
+    }
+
     /// A straight leg of `length` along the heading.
     fn line(&self, py: Python<'_>, length: SlotArg) -> PyResult<Self> {
         let length = at(py, d::StepArg::Length, &length)?;
@@ -142,13 +147,6 @@ impl Chain {
     fn line_to(&self, py: Python<'_>, target: ChainTarget) -> PyResult<Self> {
         let target = self.target(py, target)?;
         Ok(Self(self.0.clone().line_to(target)))
-    }
-
-    /// The straight continuation of the previous piece, to a point,
-    /// `Start` or a `TraceTarget`.
-    fn continue_to(&self, py: Python<'_>, target: ChainTarget) -> PyResult<Self> {
-        let target = self.target(py, target)?;
-        Ok(Self(self.0.clone().continue_to(target)))
     }
 
     /// An arc about `centre`, turning `winding`, to a point, `Start` or

@@ -1816,10 +1816,10 @@ pub struct Circle {
 /// Every station circle of radius `rho` that `body`'s conical faces
 /// carry — two per cone, one on each nappe.
 ///
-/// Closed form off the stored `(apex, axis, half_angle)`: the
+/// Closed form off the stored `(apex, axis, slope)`: the
 /// generator reaches radius `rho` at slant `v = rho / sin α`, whose
-/// axial offset is `v·cos α = rho / tan α`. Nothing is sampled and
-/// nothing is fitted; a cone's radius-`rho` locus IS a circle.
+/// axial offset is `v·cos α = rho / tan α`, `tan α` the slope. Nothing is
+/// sampled and nothing is fitted; a cone's radius-`rho` locus IS a circle.
 fn cone_station_circles<S: Scalar>(
     body: &Body<S>,
     rho: f64,
@@ -1828,7 +1828,7 @@ fn cone_station_circles<S: Scalar>(
     for (k, _) in body.faces() {
         let Ok(&pncad::geom::Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
             ..
         }) = body.face_surface(k)
         else {
@@ -1838,7 +1838,7 @@ fn cone_station_circles<S: Scalar>(
         // Read back at `f64` once, where the narration starts.
         let a = apex.map(S::f);
         let d = axis.map(S::f);
-        let off = rho / half_angle.get().f().tan();
+        let off = rho / slope.get().f();
         for s in [1.0, -1.0] {
             out.push((
                 k,
@@ -2334,7 +2334,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     );
 
     // 4. A bud is an OVOID, not a ball: a sphere scaled along its own
-    //    axis. There is no ellipsoid surface and no non-uniform map —
+    //    axis. No feature makes a spheroid, and there is no non-uniform map —
     //    a body moves only by a `RigidMotion`, and a matrix becomes one
     //    only through the door that decides its rigidity.
     let stretch = Affine3::from_parts(

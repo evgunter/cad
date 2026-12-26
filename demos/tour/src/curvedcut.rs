@@ -127,7 +127,8 @@ fn glyph_u<S: Scalar>(tol: Tol) -> Glyph<S> {
         .tangent()
         .arc_to(End { p: p2(0.2, -0.05) }, tol)
         .expect("the outer bowl")
-        .continue_to(p2(0.2, 0.25), tol)
+        .tangent()
+        .line_to(p2(0.2, 0.25), tol)
         .expect("the outer right flank")
         .line_to(p2(0.1, 0.25), tol)
         .expect("the right serif")
@@ -136,7 +137,8 @@ fn glyph_u<S: Scalar>(tol: Tol) -> Glyph<S> {
         .tangent()
         .arc_to(End { p: p2(-0.1, -0.05) }, tol)
         .expect("the inner bowl")
-        .continue_to(p2(-0.1, 0.25), tol)
+        .tangent()
+        .line_to(p2(-0.1, 0.25), tol)
         .expect("the inner left flank")
         .line_to(Start, tol)
         .expect("the left serif closes the U")
@@ -364,7 +366,7 @@ fn walls(cut: &Cut<f64>, tol: Tol) {
     // pocket is held to the scene's own oracle: it removes the glyph's
     // area × DEPTH from its half, inside the certified bracket, at tier 3.
     // The scene still engraves the whole cylinder before it cuts
-    // (`work/cleavetail/tilted-cut-scene-can-engrave-after-the-cut.md`).
+    // (`work/demos/tilted-cut-scene-can-engrave-after-the-cut.md`).
     let engrave = |at: &str, half: &AtRestBody<f64>, plane: SketchPlane<f64>, glyph: Glyph<f64>| {
         let removed = glyph.area * DEPTH;
         let engraved = try_subtract(half, &tool(plane, glyph.outline, tol), tol)

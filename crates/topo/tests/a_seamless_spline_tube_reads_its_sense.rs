@@ -106,7 +106,7 @@ fn rim<T: Real>(
     };
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(key, image),
-        carrier: Curve3::Nurbs(Arc::new(curve)).fixture_at(Embed),
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(curve)).fixture_at(Embed)),
         param_start: T::zero(),
         param_end: T::one(),
     }
@@ -211,6 +211,137 @@ fn a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6(
 fn at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6() {
     row::<Interval>("Interval", Round::U);
     row::<Interval>("Interval", Round::V);
+}
+
+/// **At a dual the wall reads the side that it reads at the dual's base**,
+/// so check 6 does not refuse a sound body for the scalar it is carried at.
+///
+/// *Breaks if* a tangent keeps a row from lifting or a bracket from closing.
+#[test]
+fn at_a_dual_a_seamless_spline_tubes_wall_reads_its_side() {
+    for round in [Round::U, Round::V] {
+        let (body, wall) = tube::<geom_core::Dual64>(2.0, round);
+        assert_eq!(
+            topo::test_support::spline_chart_side(&body, wall, tol()),
+            Ok(Sign::Positive),
+            "{round:?}"
+        );
+    }
+}
+
+/// **A cup whose one loop winds its wall is refused at check 6**: the tube
+/// with its roof drawn to a point. Its one loop bounds nothing on the chart
+/// until the side that is a point closes it, and that is not read, so no
+/// side is. No sound body is lost by it: the point is a chart singularity,
+/// and off every vertex, so that is refused as well.
+///
+/// *Breaks if* a face whose windings do not sum to zero passes check 6, or
+/// the cup's point stops refusing: then a sound cup may exist, and its side
+/// has to be read
+/// (`work/restfront/a-wrong-sense-spline-wall-whose-windings-the-strip-form-does-not-read-passes-check-6.md`).
+#[test]
+fn a_cup_whose_loop_winds_its_wall_reads_no_side_and_refuses() {
+    let (body, wall) = cup(false);
+    assert_eq!(validate_closed(&body), Ok(()), "tiers 1 and 2");
+    let findings = validate_geometric(&body, tol()).err().unwrap_or_default();
+    assert!(
+        matches!(
+            findings[..],
+            [
+                ValidationError::CurvedSideUnread {
+                    face,
+                    why: topo::CurvedSideWhy::Chain(topo::pcurves::SplineTrimGap::NoClosedLift),
+                },
+                ValidationError::ChartSingularityUndecided { face: at, .. },
+            ] if face == wall && at == wall
+        ),
+        "{findings:?}"
+    );
+}
+
+/// The tube with its roof drawn to a point, on a plane floor, and its wall:
+/// one loop, the rim, which winds the wall; with `wrapped`, a wrap edge runs
+/// from the rim up to the point, so that a vertex stands at it.
+fn cup(wrapped: bool) -> (Body<f64>, FaceKey) {
+    let h = 2.0;
+    let tube = wall(h, Round::U);
+    let control = (tube.control().iter())
+        .map(|p| {
+            if p.z > 0.0 {
+                Point3::new(0.0, 0.0, h)
+            } else {
+                *p
+            }
+        })
+        .collect();
+    let net = NurbsSurface::new(
+        tube.knot_values_u().clone(),
+        tube.knot_values_v().clone(),
+        control,
+        tube.weights().to_vec(),
+    )
+    .unwrap();
+    let mut body = Body::<f64>::new();
+    let seed = body
+        .mvfs(Point3::new(1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
+    let cup = FaceSurface::New {
+        surface: Surface::Nurbs(Arc::new(net.clone())),
+        sense: geom_brep::FaceSense::ALONG,
+    };
+    let key = body.set_face_surface(seed.face, cup).unwrap();
+    let site = MefSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let floor = body
+        .mef(
+            site,
+            rim(key, &net, Round::U, false),
+            FaceSurface::Inherit,
+            tol(),
+        )
+        .unwrap();
+    if wrapped {
+        let (foot, point) = (Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 0.0, h));
+        let mut leg = EdgeCurveSpec::line_between(foot, point);
+        let (t0, t1) = (leg.param_start, leg.param_end);
+        leg.description = EdgeDescriptionSpec::wrap_iso(key, 0.0, 0.0, 1.0, t0, t1);
+        let at = MevSite::Fan {
+            he1: floor.he_plus,
+            he2: floor.he_plus,
+        };
+        body.mev(at, point, leg, tol()).unwrap();
+    }
+    let down = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::new(0.0, 0.0, -1.0), Vec3::unit_x()),
+    };
+    let floor = Rechart::new(down, floor.face, geom_brep::FaceSense::ALONG);
+    body.set_face_surfaces_describing(vec![floor], &[], tol())
+        .unwrap();
+    topo::mint_pcurves(&mut body, tol()).unwrap();
+    (body, seed.face)
+}
+
+/// **A cup whose point is a vertex passes tier 3 but for its side**: a wrap
+/// edge runs up its wall to the point, its tip on the chart's collapsed side,
+/// so no singularity stands off a vertex, and check 6 is alone in refusing it
+/// at the door that makes no check 7. Its joints' windings do not sum to
+/// zero, the collapsed side being no edge.
+///
+/// *Breaks if* the wall's side is read: then the row holds the honest cup to
+/// `Ok` here, and its flip to `CurvedSenseInverted`.
+#[test]
+fn a_cup_with_a_vertex_at_its_point_is_refused_for_its_side_alone() {
+    let (body, wall) = cup(true);
+    assert_eq!(validate_closed(&body), Ok(()), "tiers 1 and 2");
+    let found = topo::geometric(&body, tol()).map(|_| ()).err();
+    assert_eq!(
+        found.unwrap_or_default(),
+        [ValidationError::CurvedSideUnread {
+            face: wall,
+            why: topo::CurvedSideWhy::Chain(topo::pcurves::SplineTrimGap::NoClosedLift),
+        }]
+    );
 }
 
 /// The rows' assertions at the scalar `T`, the wall round in `round`.

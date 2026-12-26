@@ -4,7 +4,7 @@ kind: issue
 title: tier 3's self-meeting arm reads no loop of a face on a curved surface
 status: open
 opened: 2026-12-23
-priority: P2
+priority: P1
 cost: M
 refs: [the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges, validate-tier3-curved-boundary-containment]
 ---
@@ -21,8 +21,21 @@ and not whether it meets itself away from a shared vertex.
 
 What would close it: the sector reading about the surface's normal at the
 meeting, which the corner arm already does at a pinch. A row: a cylinder
-wall whose loop passes through one of its own vertices. No body reaching
-it from a verb is known.
+wall whose loop passes through one of its own vertices. A verb has made
+such a body (the note of 2026-12-25 below).
+
+- 2026-12-25 — **A verb reached it.** A triangular prism's whole top rim,
+  filleted past the triangle's incircle, built until `band/round-rim-corner-carve`
+  closed that at the blend
+  (`a-triangles-whole-rim-filleted-past-its-incircle-builds-a-body-that-no-mesh-accepts`):
+  each of the three bands is a face on a cylinder whose trim ran backwards,
+  so its two seams crossed, and `validate_geometric` accepted the body where
+  the mesh refused it. The chamfer of the same rim, whose bands are planes,
+  was refused at the finish by this arm. The right triangle with legs of 1,
+  1.5 high, at a radius of 0.3 is the witness: take out
+  `closing::stay_open`'s call in `blend/surgery.rs` and it builds.
+  It is P1 for that: the check that should have caught a wrong body said
+  nothing of it.
 
 **Evidence from SECTARMS' lane (2026-12-24).** A box with a pocket whose
 mouth crosses itself, on a plane top and on a flat spline top, built by hand
@@ -51,7 +64,7 @@ loop against every other and each loop's way round, not a loop against
 itself. Its reader is the volume lane, for faces with rings; a face of one
 loop is measured without it.
 
-No verb is known to build such a loop. The planar half is
+No verb is known to build such a loop on a spline face. The planar half is
 in main (PR 9830).
 
 ### Owed
@@ -70,9 +83,10 @@ takes one it asks what the loops wind round at the other clear points **of
 the same level of its search**. One that they wind round otherwise ends the
 reading as `ChartSideUnread::NoOneRegion` (`side_rows`'
 `loops_that_cross_read_no_side`, `one_edge_that_crosses_itself_reads_no_side`
-and `a_bodys_loop_that_crosses_itself_reads_no_side`). **It refuses nothing
-yet**: check 6 passes a face whose side is unread, until SCALAR's next unit
-makes it refuse (`a-mean-width-or-thickness-is-not-a-distance-margin`).
+and `a_bodys_loop_that_crosses_itself_reads_no_side`). **Check 6 refuses such
+a face** (2026-12-25), as a defect: `ValidationError::SplineSideUnread` with
+`SplineSideWhy::NoOneRegion`, whichever way its bit says
+(`check_6_refuses_a_side_that_it_does_not_read`).
 
 The first level is all that most faces are asked. Its points stand beside
 the middle of each edge, or beside four places of a loop of one edge, on

@@ -30,9 +30,9 @@
 //! over `f64`, where the iterate keeps its symbols. At `f64` the two are
 //! the same bits.
 //!
-//! **A selection that moves with the inputs** where it is structure, so
-//! at `Sym` over an enclosure the polished pair is a literal: #874's class
-//! (`geom::projection_policy`'s `mid`). At `Sym` over `f64` it is not:
+//! **No dual reaches the search** (it is bounded `Decide<Value = T>`), and
+//! at `Sym` over an enclosure the polished pair is structure, an unknown of
+//! its own over which no identity is proved. At `Sym` over `f64` it is not:
 //! `editor-core`'s coincidence door reads the pair's symbols through a
 //! vertex's residual (`coincidence_door::two_copies_on_one_axis_glue_their_walls_on_one_axis`
 //! names the recourse that residual's form gives). What a consumer reads
@@ -51,6 +51,11 @@ geom_core::decisions! {
     pub enum PolishRead {
         /// The step's premise holds.
         Move,
+        /// The way from a meeting to where the curves run level leaves the
+        /// band.
+        LevelDip,
+        /// The curves stand apart where they run level.
+        LevelGap,
         /// The closest pair beside a pair is one.
         Placed,
     }

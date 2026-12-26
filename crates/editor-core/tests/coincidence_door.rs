@@ -55,7 +55,11 @@ fn rows(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<NamedCoincidence> {
 
 /// The door's proof of each of `node`'s `rows`, given in its decision
 /// order.
-fn proofs(doc: &ProfileDoc, node: RecipeNodeId, rows: &[NamedCoincidence]) -> Vec<Proof> {
+pub(crate) fn proofs(
+    doc: &ProfileDoc,
+    node: RecipeNodeId,
+    rows: &[NamedCoincidence],
+) -> Vec<Proof> {
     coincide::prove(
         doc,
         &[(node, rows)],
@@ -3380,7 +3384,7 @@ fn the_curved_stage6_scenes_refuse_at_their_unions() {
     refused(crate::corpus::cone_on_sphere::document(), &|e| {
         let diag = match e {
             B::CurvedPierceUnsupported { .. } => return true,
-            B::CurvedPierceEscalated { diag, .. } => Some(*diag),
+            B::CurvedPierceEscalated { asked, .. } => Some(asked.reading()),
             _ => e.escalated().map(|(_, diag)| diag),
         };
         diag.and_then(|diag| diag.decided::<R>())

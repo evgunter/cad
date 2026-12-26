@@ -66,6 +66,17 @@
 //! A result is held behind an `Arc`, so the lock covers a pointer copy;
 //! the copy a leaf owns is made after the lock is released.
 //!
+//! # What is asked after a result is served
+//!
+//! A door's census (`product::Census`) and a `⊔`'s gate at a box scalar
+//! (`topo::Replay`) run where a reader first asks, which can be in
+//! another leaf than the one that built the door. Each runs in a scope
+//! named where the value was made, over that node's record, and is kept
+//! with what it left, which every reader of the census enters as its own,
+//! and every taker of the gate. So a leaf served the door holds what a
+//! leaf that built it holds. No leaf waits for another's run: two that
+//! ask first at once each run it, to one answer.
+//!
 //! # What is not served
 //!
 //! - A node that instantiates a part: its keys name the part by
@@ -76,7 +87,6 @@
 //!   it is always on a table of its own.
 //! - Any leaf replayed while the shape report records decisions: a
 //!   served node pushes no row (`geom_core::sym::reports_decisions`).
-//! - A door's census and its readers ([`bars_the_store`]).
 //! - A failure before the node's keys: there is nothing to look it up
 //!   by, and nothing ran that a store would save.
 
@@ -88,24 +98,6 @@ use crate::analysis::ParamBox;
 use crate::doc::Doc;
 use crate::{ProfileProgram, RecipeNodeId, VarId};
 use geom_core::predicate::Decide;
-
-/// **Whether the store may hold or serve a result reached through
-/// `carries`** (what a node's inputs carry, a family's as its members',
-/// or what its own value carries): not where any carries
-/// a door's census or pieces (`Carry::touches_census`). A census runs
-/// where its first reader asks for it. Its log is every reader's
-/// (`product::Census`), and its symbolic record *Not yet*: that is its
-/// first reader's alone, so a door served to one leaf with its census
-/// run by another's reader would leave this leaf's reader a record
-/// without it
-/// (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
-/// So the door and every reader of it are built in every leaf, as with
-/// no store.
-pub(crate) fn bars_the_store<'a, T: topo::AtRestPolicy + Decide + 'a>(
-    mut carries: impl Iterator<Item = &'a super::Carry<T>>,
-) -> bool {
-    carries.any(super::Carry::touches_census)
-}
 
 /// **What a drive reads of each node of its document**: the free
 /// variables it reads (the split's currency, [`Doc::free_reads`]), and
@@ -218,7 +210,7 @@ pub(crate) enum Forcing {
 /// What a lookup found.
 pub(in crate::eval) enum Taken<'a, T: topo::AtRestPolicy + Decide> {
     /// An earlier leaf's result.
-    Held(NodeResult<T>),
+    Held(Box<NodeResult<T>>),
     /// This leaf computes it ([`Pending`]).
     Pending(Pending<'a, T>),
 }
@@ -341,7 +333,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeStore<T> {
                 }
             }
         };
-        Taken::Held(NodeResult::clone(&held))
+        Taken::Held(Box::new(NodeResult::clone(&held)))
     }
 
     /// What the store holds now.
@@ -360,12 +352,10 @@ impl<T: topo::AtRestPolicy + Decide> NodeStore<T> {
 
 impl<T: topo::AtRestPolicy + Decide> Pending<'_, T> {
     /// **Hands the result this leaf computed to the store**: published
-    /// under a claim, compared under a duplicate; neither where the
-    /// result carries a door's census ([`bars_the_store`]).
+    /// under a claim, compared under a duplicate.
     pub(in crate::eval) fn settle(self, result: &NodeResult<T>) {
         let barred = match result {
-            NodeResult::Ok(v) => bars_the_store(core::iter::once(&v.carry)),
-            NodeResult::Failed(_) => false,
+            NodeResult::Ok(_) | NodeResult::Failed(_) => false,
             // A family is built in each leaf from its members, each an
             // entry of its own, and is never an entry whole.
             NodeResult::Members(_) | NodeResult::Poisoned { .. } => true,

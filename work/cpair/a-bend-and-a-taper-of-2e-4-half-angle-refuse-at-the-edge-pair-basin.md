@@ -32,6 +32,13 @@ bend's at the taper's half-angle, 2e-4 rad here, so that is the pair to look
 at first; which pair refuses was not traced. An arc and a line that leave a
 shared vertex tangent, a plain pipe's, are read.
 
+**A fillet's mitre at a nearly straight corner has it too** (2026-12-26, BAND).
+Two top edges that turn by 0.3° or 0.1° between walls that lean unequally, both
+filleted at 0.1, 0.03 or 0.01 at ε 1e-6 (`band_turn_overrun_fillet`'s needle).
+The body passes `validate_geometric` and has the volume of a closed form, and
+`validate_pseudomanifold` answers this on two edges. At 1e-9 and 0.01° it
+reads them.
+
 ## Done when
 
 The body passes the gate at ε 1e-9, or refuses naming the angle.
