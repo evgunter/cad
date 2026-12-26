@@ -44,8 +44,6 @@ mod lanes_at_the_nominal;
 mod lily;
 #[path = "loft_junctions.rs"]
 mod loft_junctions;
-#[path = "mate7a_r2_probes.rs"]
-mod mate7a_r2_probes;
 #[path = "mcplate.rs"]
 mod mcplate;
 #[path = "projectbox.rs"]

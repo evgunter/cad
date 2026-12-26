@@ -8032,7 +8032,7 @@ fn table_cells(line: &str) -> Option<Vec<&str>> {
 
 /// The first backtick-quoted run in a cell — a row's scene name, kept
 /// apart from the annotations the cell also carries (`(glued)`,
-/// `(15 bodies)`).
+/// `(13 bodies)`).
 fn first_backticked(cell: &str) -> Option<&str> {
     let start = cell.find('`')? + 1;
     let len = cell[start..].find('`')?;

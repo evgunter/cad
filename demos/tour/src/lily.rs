@@ -1,118 +1,72 @@
 //! **The fairy lantern** (*Calochortus pulchellus*, the Mount Diablo
 //! globe lily): a nodding, closed globular YELLOW flower hanging from
 //! a slender arching stem, with three long spreading sepals and
-//! lance-shaped basal leaves. The scene wore *C. albus* — the white
-//! one — until this refresh; the sepals are what tell the two apart,
-//! and the sepals are what the loft made buildable.
+//! lance-shaped basal leaves.
 //!
 //! # What the kernel can and cannot say about a plant
 //!
 //! A plant is a *tapering, G1-continuous, branching tube system with
-//! doubly-curved membranes on the ends*. The kernel today speaks
-//! **analytic solids of revolution and extrusion, joined by
-//! booleans**. This stop is the honest intersection of the two, and
-//! every place the intersection is empty is pinned by
-//! [`wall_probes`] — a live, fail-loud record of what the kernel
-//! refused, in the [`crate::walls::wall`] style: each probe
-//! ASSERTS its refusal and panics with instructions if the refusal
-//! ever retires.
+//! doubly-curved membranes on the ends*. This scene says as much of one
+//! as the kernel can, and [`wall_probes`] asks live for the shapes the
+//! plant wanted beyond that, in the [`crate::walls::wall`] style.
 //!
-//! What the lily IS, therefore:
+//! What the lily IS:
 //!
-//! - the plant's underground half is its one JOINED body, the
-//!   **rootstock** ([`rootstock`]): a **corm** — the swollen stem-base
-//!   a *Calochortus* rises from each spring — threaded on the straight
-//!   basal internode, the **foot**, and unioned with it. The corm is a
-//!   sphere-zone swelling with a coaxial BORE at the stem's own
-//!   diameter, so the two parts are cosurface along the whole bore:
-//!   the plant's one CYLINDRICAL contact, with no planar contact
-//!   anywhere on the mate. The union glues it into one shell whose
-//!   volume is the two parts' sum.
-//! - the **stem** is a chain of circular tube arcs — each one a
-//!   windowed TUBE ALONG AN ARC, i.e. a torus segment said in world
-//!   coordinates: ring centre, spine axis, start radial, ring radius,
-//!   angular window, tube radius. A turtle walks the arcs in the
-//!   world xz-plane so consecutive arcs are G1 by construction
-//!   (shared tangent), and the joint is a shared disk the eye does
-//!   not see. They are separate BODIES: gluing them is a coincident-
-//!   planar contact, which the kernel refuses (probe 1).
-//! - the open **flower** is a lantern: a full revolve whose wall is a
+//! - the **rootstock** ([`rootstock`]), the plant's underground half: a
+//!   **corm** — the swollen stem-base a *Calochortus* rises from each
+//!   spring — bored at the stem's own diameter, threaded on the
+//!   straight basal internode, the **foot**, and unioned with it along
+//!   the bore.
+//! - the **stem**: two tubes, each a torus segment said in world
+//!   coordinates, laid along two circular arcs that a turtle walks so
+//!   that they share a tangent where they meet, and unioned on the disc
+//!   they meet in. The **pedicel** that carries the bud is a third tube,
+//!   which leaves the stem at the same fork.
+//! - the open **flower**, a lantern: a full revolve whose wall is a
 //!   sphere zone truncated at both poles — a wide belly, a NECK cone
 //!   narrowing to a throat disk the arch's tube exactly fills, and a
 //!   puckered conical mouth closing to a small disk, the rim where
 //!   the globe meets the pucker rolled by `fillet_edges` into a torus
-//!   band (probe 6, retired). Sphere zone + two cones + a torus band +
-//!   two planes, all exact. The neck is an AUTHORED cone
-//!   (70 degrees; the globe's own tangent cone is 65.38 and the
-//!   authoring algebra REFUSES it — see [`FLOWER_NECK_HALF_ANGLE`]).
-//!   Its angle is not what makes the flower and the stem meet along
-//!   one shared circle: what does that is the cone being CUT at the
-//!   arch's radius, at the station whose spine tangent the flower
-//!   axis is (probe 2).
-//! - the **bud** is the same meridian said THREE times, PARTIALLY:
-//!   three pre-tepals of 156 degrees each, on three axes forming a
-//!   narrow tripod about the bud's own, and rolled so they nest like a
-//!   pinwheel rather than merely abutting. All three share the
-//!   attachment point, so the tilt splays their tips the way a bud on
-//!   the turn parts at the point while still held at the neck. It
-//!   needs nothing the kernel did not already have: `revolve` takes
-//!   its axis in SKETCH coordinates, so a tilted axis is spelled by
-//!   tilting the sketch frame, and a `Partial` sweep of a meridian
-//!   whose ends sit on that axis closes fine.
-//! - the two short **leaves** are one keeled blade and its mirror
-//!   image across the stem ([`across_the_stem`]): a thin LANCEOLATE
-//!   section — two circular arcs meeting at two sharp margins, an
-//!   unequal ridge and keel across the chord — carried along a gently
-//!   arching circular spine by the general-path SWEEP. The blade
-//!   leaves the plane it was drawn in, which the extruded crescent
-//!   could not do. Two things a sweep still cannot do: TAPER and ROLL.
-//!   `sweep_body` takes one profile and derives its own frame, so
-//!   there is no argument in which either could be asked for
-//!   (findings entry 9).
-//! - the long basal **leaf** and the three **sepals** are the same
-//!   blade said as a LOFT, and they do both. The long leaf is one
-//!   loft from sheath to tip: the sheath curls down and out of the
-//!   middle of the stem, and the blade arches over the other way, along
-//!   the ground. `loft_body` takes the
-//!   sections and the placements as two lists, so the section may
-//!   change station to station — the swept leaves' lens, narrow at
-//!   the stem, wide and flat at the belly, small at the tip — and the frame
-//!   may roll about the spine on the way. The long leaf turns 160
-//!   degrees, eased hard toward the tip, which is what a real
-//!   *Calochortus* leaf lying along the ground does. Both are pinned
-//!   by measurement, not assertion: see
-//!   `review_probes::the_lofted_blade_tapers_and_rolls_in_the_stored_geometry`.
+//!   band. The neck cone is cut at the arch's radius, at the station
+//!   whose tangent the flower's axis is, so the flower and the stem
+//!   meet along one shared circle ([`weld_circle`]).
+//! - the **bud**: one pre-tepal, a PARTIAL revolve of the same meridian
+//!   through 156 degrees about an axis leaned off the bud's own, and
+//!   its copies a third and two thirds of a turn round. They nest like
+//!   a pinwheel and share the attachment point, so the tips splay the
+//!   way a bud on the turn parts at the point while still held at the
+//!   neck.
+//! - the two short **leaves**: one keeled blade and its mirror image
+//!   across the stem ([`across_the_stem`]). The blade is a thin
+//!   LANCEOLATE section — two circular arcs meeting at two sharp
+//!   margins, an unequal ridge and keel across the chord — swept along
+//!   a gently arching circular arc ([`SweptLeaf`]).
+//! - the long basal **leaf** and the three **sepals**: the same section
+//!   LOFTED, so that it tapers and rolls on the way, which a sweep of
+//!   one rigid section cannot. The long leaf is one loft from sheath to
+//!   tip: the sheath curls down and out of the middle of the stem, and
+//!   the blade arches over the other way, along the ground, turning 160
+//!   degrees, eased hard toward the tip. The sepals are one blade
+//!   standing tangent to the globe and its two copies round the
+//!   flower's axis.
 //!
-//!   What the loft still cannot do is close the tip to a POINT (a
-//!   zero-width section has no chord — see [`Plan::tip`]) or be
-//!   JOINED to the stem it grows from (probe 8). The tip lenses are
-//!   therefore small but real, and left visibly so rather than shrunk
-//!   until the blunt end stops showing.
+//!   What the loft cannot do is close the tip to a POINT (a zero-width
+//!   section has no chord — see [`Plan::tip`]). The tip lenses are
+//!   therefore small but real, and left visibly so.
 //!
 //! Proportions are chosen, not measured: a stylized lily that the
 //! kernel can state exactly beats a literal one it must approximate.
 //!
-//! **What "exact" claims, precisely** (review NOTE-1). For the
-//! analytic pieces it claims the surface KIND *and* the stored
-//! PARAMETERS: a stem wall is a `Surface::Torus`, not a spline fit of
-//! one, it exports as `TOROIDAL_SURFACE`, and its centre, axis,
-//! `u_ref`, major radius and minor radius are the world-coordinate
-//! numbers this module passed in — `lily_stem`'s stored
-//! `minor_radius` is the authored 0.060, not a reconstruction
-//! 3.9e-16 (56 ulps) below it, because nothing on the tube path goes
-//! profile → bulge → radius, and placement is an argument rather than
-//! a silent sketch-frame landing.
+//! **What "exact" claims, precisely.** For every piece but the lofted
+//! blades it claims the surface KIND *and* the stored PARAMETERS: a
+//! stem wall is a `Surface::Torus`, not a spline fit of one, it exports
+//! as `TOROIDAL_SURFACE`, and its centre, axis, `u_ref` and radii are
+//! the numbers this module passed in.
 //!
-//! The blades — swept and lofted alike — are the one place the plant
-//! is FITTED rather than stated. A skin is a NURBS surface through
-//! sampled stations, so a blade's walls are B-spline surfaces —
-//! rational on the swept leaves, whose sections are exact arcs —
-//! interpolating exact points of an exact circular spine, not a
-//! closed form of the swept or lofted solid. That is the price of
-//! leaving the plane, and it is stated here rather than hidden. The
-//! SEPALS' tangency to the globe is not fitted, though: the stand-off
-//! is the section's own keel and the non-entry is a two-line argument
-//! on [`sepals`], checked on the built solids by
+//! The lofted blades are FITTED: a skin is a spline surface through its
+//! sampled stations. The SEPALS' tangency to the globe is not fitted,
+//! though: the stand-off is the section's own keel and the non-entry is
+//! a two-line argument on [`sepals`], checked on the built solids by
 //! `review_probes::the_sepals_stand_outside_the_globe_they_are_tangent_to`.
 //!
 //! # The layer the scene is composed at
@@ -126,9 +80,8 @@
 //! kernel's own vector algebra. A sketch plane is a frame, minted at
 //! `S` from those.
 //!
-//! What stays at `f64`: a swept leaf's path, because [`sweep_body`]
-//! takes it there; the numbers a section or a profile is drawn from,
-//! which enter `S` at the sketch point; and a lofted blade's eased
+//! What stays at `f64`: the numbers a section or a profile is drawn
+//! from, which enter `S` at the sketch point; and a lofted blade's eased
 //! share, a fractional power, which `S` has no function for. Readback
 //! runs the other way: a stored `Point3<S>` becomes `f64` through
 //! `map(S::f)`, once, where narration begins.
@@ -144,11 +97,11 @@ use pncad::prelude::{Open, Start, SurfaceKind, SurfaceKindSet, query};
 use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane, Via};
 use pncad::sweep::blend::fillet_edges;
 use pncad::sweep::{
-    ExtrudeError, Extrusion, Revolution, RevolveAxis, TubeWindow, WedgeFrames, extrude, loft_body,
-    revolve, revolved_caps, sweep_body, tube_along_arc,
+    ExtrudeError, Extrusion, PathLeg, Revolution, RevolveAxis, TubeWindow, WedgeFrames, extrude,
+    loft_body, path_sweep, revolve, revolved_caps, tube_along_arc,
 };
 use pncad::topo::{
-    AtRestBody, Body, BooleanBody, BooleanError, ContactRecords, EdgeKey, SectionUnbuilt,
+    AtRestBody, Body, BooleanBody, BooleanError, ContactRecords, EdgeKey, Isometry, SectionUnbuilt,
 };
 
 use crate::booleans::{check, expect_seamed, finished, try_union};
@@ -233,7 +186,7 @@ impl<S: Scalar> Turtle<S> {
 /// origin, along +v. Each builder chooses the FRAME so that this one
 /// axis lands where the piece needs it — the kernel's revolve takes
 /// its axis in sketch coordinates, so placement is a frame choice,
-/// not an argument (findings entry 6).
+/// not an argument.
 fn sketch_axis<S: Scalar>() -> RevolveAxis<S> {
     RevolveAxis {
         origin: p2(0.0, 0.0),
@@ -241,75 +194,121 @@ fn sketch_axis<S: Scalar>() -> RevolveAxis<S> {
     }
 }
 
-/// One stem segment: a circular tube of radius `tube` running along
-/// the arc — a torus segment with two disk caps, said in WORLD
-/// coordinates through [`tube_along_arc`].
+/// One of the plant's stem tubes: the body, and the frames of its two
+/// end discs, each on the tube's spine with the spine's tangent for its
+/// normal, as the tube door recorded them.
+pub struct Tube<S: Scalar> {
+    pub body: AtRestBody<S>,
+    pub caps: WedgeFrames<S>,
+}
+
+/// A circular tube of radius `tube` along the arc, said in world
+/// coordinates through [`tube_along_arc`], which stores every argument
+/// as it is given.
 ///
-/// Every argument is the intent itself and is stored verbatim: the
-/// ring centre is the world point in the xz-plane, `u_ref` is the
-/// radial to the arc's START, `major_radius` is the ring, and
-/// `minor_radius` is the authored tube radius — no profile, no bulge,
-/// no reconstruction. The axis is `-ŷ` for a left turn and `+ŷ` for a
-/// right one, because a right-handed rotation about `-ŷ` runs
-/// COUNTERCLOCKWISE in the xz-plane drawn with +x right and +z up,
-/// which is the turtle's positive sense; with that choice the
-/// traversed window is always `[0, |turn|]` from `u_ref`.
-fn tube_arc<S: Scalar>(spec: ArcSpec<S>, tube: f64, tol: Tol) -> (Body<S>, WedgeFrames<S>) {
+/// The axis is `-ŷ` for a left turn and `+ŷ` for a right one, because a
+/// right-handed rotation about `-ŷ` runs COUNTERCLOCKWISE in the
+/// xz-plane drawn with +x right and +z up, which is the turtle's
+/// positive sense; so the traversed window is always `[0, |turn|]` from
+/// the start radial.
+fn tube_arc<S: Scalar>(spec: ArcSpec<S>, tube: f64, tol: Tol) -> Tube<S> {
     let sense = if spec.turn >= 0.0 { -1.0 } else { 1.0 };
-    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
-    //   program wrote or computed at f64, entered at the scene's scalar
-    let revolved = tube_along_arc(
+    let swept = tube_along_arc(
         axis_frame(spec.center, v3(0.0, sense, 0.0), spec.radial, tol),
-        S::from_f64(spec.ring),
+        real(spec.ring),
         TubeWindow::Arc {
-            t0: S::from_f64(0.0),
+            t0: S::zero(),
             t1: deg(spec.turn.abs()),
         },
-        // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
-        //   program wrote or computed at f64, entered at the scene's scalar
-        S::from_f64(tube),
+        real(tube),
         tol,
     )
     .expect("stem tube arc builds");
-    // The joint frames, ASKED of the operation that made them (LIB-U5
-    // deliverable 3): a windowed tube's two wedge caps ARE the tube's
-    // ends, and each cap plane's normal is the tube's tangent there.
-    // Before this door the only way to see them was to scan every face
-    // of the finished body for planar carriers.
-    let caps = revolved_caps(&revolved).expect("a windowed tube has caps");
-    (revolved.body.into_body(), caps)
+    let caps = revolved_caps(&swept).expect("a windowed tube has caps");
+    Tube {
+        body: finished("a stem tube", swept.body, tol),
+        caps,
+    }
 }
 
-/// A **lantern**: the closed globular flower. A full revolve whose
-/// wall is a sphere ZONE of radius `globe`, truncated at `top` above
-/// the centre and at `mouth` below it, then closed by a conical pucker
-/// of drop `lip_drop` down to a disk of radius `lip_r` — the three
-/// tepal tips meeting under the lantern. Above the zone it opens
-/// through a NECK cone — `neck` is that cone's throat radius (the
-/// stem tube's own) and its half-angle — to a throat disk sitting in
-/// the attachment plane.
+/// The plant's three tubes, and where the walk leaves the flower and
+/// the bud.
+pub struct StemTubes<S: Scalar> {
+    /// The long, nearly straight rise.
+    pub lower: Tube<S>,
+    /// The turn-over the flower hangs from.
+    pub arch: Tube<S>,
+    /// The side stalk the bud hangs from.
+    pub pedicel: Tube<S>,
+    /// The arch's end.
+    at_flower: Turtle<S>,
+    /// The pedicel's end.
+    at_bud: Turtle<S>,
+}
+
+/// The stem's walk, tubed: the lower stem rises to the fork, where the
+/// arch goes on along the same tangent, 170 degrees on a 1.1 m ring that
+/// turns it right over, and the pedicel leaves up and out and curls 130
+/// degrees over, so that its bud hangs nearly plumb.
+pub fn stem_tubes<S: Scalar>(tol: Tol) -> StemTubes<S> {
+    let (lower, at_fork) = lower_stem::<S>();
+    let (arch, at_flower) = at_fork.arc(1.1, 170.0);
+    let fork = Turtle {
+        p: at_fork.p,
+        t: Vec3::new(deg::<S>(150.0).cos(), S::zero(), deg::<S>(150.0).sin()),
+    };
+    let (pedicel, at_bud) = fork.arc(0.42, 130.0);
+    StemTubes {
+        lower: tube_arc(lower, STEM_R, tol),
+        arch: tube_arc(arch, ARCH_R, tol),
+        pedicel: tube_arc(pedicel, 0.032, tol),
+        at_flower,
+        at_bud,
+    }
+}
+
+/// `a` and `b` made one body across the face they share. Their
+/// interiors are disjoint, so the union's volume is the parts' sum.
+fn glued<S: Scalar>(what: &str, a: &AtRestBody<S>, b: &AtRestBody<S>, tol: Tol) -> BooleanBody<S> {
+    let parts = volume(a, tol) + volume(b, tol);
+    expect_seamed(what, check(try_union(a, b, tol), parts, tol), parts)
+}
+
+/// `first`, and its copies a third and two thirds of a turn round the
+/// line through `pivot` along `axis`.
 ///
-/// Faces: throat plane, neck cone, sphere zone, the torus band its
-/// MOUTH is rolled into ([`roll_the_mouth`]), pucker cone, mouth
-/// plane. Every one exact; the profile is authored centre-first
-/// (`Center`) so the zone's carrier is the sphere itself and not a
-/// fitted arc. That centre-intent is now sayable in the algebra
-/// (LIB-G1 constructor 3): the globe centre is authored, the winding
-/// is structural, and equidistance of the two endpoints from the
-/// centre is CHECKED — this profile derives both radii from the
-/// sphere, so it passes by construction and would refuse loudly if it
-/// ever stopped doing so.
+/// An array of three, and so are [`bud`]'s and [`sepals`]' returns:
+/// [`plant`] names the bodies through a `zip`, which would drop a fourth
+/// one without a word.
+fn three_round<S: Scalar>(
+    what: &str,
+    first: Body<S>,
+    pivot: Point3<S>,
+    axis: Vec3<S>,
+    tol: Tol,
+) -> [Body<S>; 3] {
+    let first = finished(what, first, tol);
+    let turned = |thirds: i128| {
+        let turn = RigidMotion::rotation_about_normalized_axis(
+            pivot,
+            axis,
+            S::tau() * S::integer(thirds) / S::integer(3),
+        )
+        .expect("the axis has a direction");
+        first
+            .moved_by(&Isometry::Proper(turn), tol)
+            .unwrap_or_else(|e| panic!("{what} turns about its axis: {e}"))
+            .into_body()
+    };
+    let (second, third) = (turned(1), turned(2));
+    [first.into_body(), second, third]
+}
+
 /// How far a **neck** cone of half-angle `half_angle` rises above the
-/// globe's truncation circle to reach the throat radius `neck_r`.
-///
-/// The neck spans two radii the flower already has — the shoulder's
-/// `r_top` and the throat's `neck_r`, which is the stem tube's — so a
-/// half-angle is the whole of what is left to choose, and the drop
-/// follows: `(r_top − neck_r) / tan α`.
-///
-/// One expression because two callers need the same number: the
-/// [`meridian`] that draws the cone, and the placement that has to
-/// know where the globe centre ended up with a neck in front of it.
+/// globe's truncation circle to reach the throat radius `neck_r`:
+/// `(r_top − neck_r) / tan α`. The [`meridian`] draws the cone with it,
+/// and the placement reads from it where the globe's centre ends up with
+/// a neck in front of it.
 pub fn neck_drop<S: Scalar>(globe: S, top: S, neck_r: S, half_angle: S) -> S {
     let r_top = (globe.powi(2) - top.powi(2)).sqrt();
     (r_top - neck_r) / half_angle.tan()
@@ -317,10 +316,8 @@ pub fn neck_drop<S: Scalar>(globe: S, top: S, neck_r: S, half_angle: S) -> S {
 
 /// The lantern/bud **meridian**: the closed profile a flower or a
 /// pre-tepal is revolved from, in sketch `(s, t)` with the axis along
-/// `t`. Shared by [`lantern`] (revolved FULL, one body) and [`bud`]
-/// (revolved PARTIAL, three bodies on three axes), so the bud's
-/// segments are the same shape said three times and not a re-typed
-/// near-copy.
+/// `t`. Shared by [`lantern`] (revolved FULL) and [`bud`] (revolved
+/// PARTIAL).
 ///
 /// `neck` — the throat radius and the neck cone's half-angle — is
 /// what a flower welded to a TUBE needs and a bud on a tripod cannot
@@ -379,7 +376,19 @@ fn meridian<S: Scalar>(
         .expect("lantern axis seam")
         .into()
 }
-#[allow(clippy::too_many_arguments)] // the 9th is the run-tolerance witness
+
+/// A **lantern**: the closed globular flower. A full revolve whose
+/// wall is a sphere ZONE of radius `globe`, truncated at `top` above
+/// the centre and at `mouth` below it, then closed by a conical pucker
+/// of drop `lip_drop` down to a disk of radius `lip_r` — the three
+/// tepal tips meeting under the lantern. Above the zone it opens
+/// through a NECK cone — `neck` is that cone's throat radius (the
+/// stem tube's own) and its half-angle — to a throat disk sitting in
+/// the attachment plane.
+///
+/// Faces: throat plane, neck cone, sphere zone, the torus band its
+/// MOUTH is rolled into ([`roll_the_mouth`]), pucker cone, mouth plane.
+#[allow(clippy::too_many_arguments)] // the last is the run-tolerance witness
 fn lantern<S: Scalar>(
     attach: Point3<S>,
     dir: Vec3<S>,
@@ -426,21 +435,15 @@ fn lantern<S: Scalar>(
 
 /// The lantern with its **mouth rolled**: `fillet_edges` along the
 /// circle where the sphere zone meets the conical pucker, at radius
-/// `roll`. This is wall 6's retirement — the softened tepal-tip rim
-/// the wall asked for, built in the scene.
+/// `roll`, softening the rim the tepal tips make.
 ///
-/// The edges are selected BY DESCRIPTION, in two steps, and neither
+/// The edge is selected BY DESCRIPTION, in two steps, and neither
 /// reads a coordinate against a tolerance: the sphere × cone edges
 /// (`query::edge_adjacent_matches`) are the lantern's two latitude
 /// circles, the shoulder above the globe centre and the mouth below
-/// it, and the mouth's are the ones deeper along the flower axis than
-/// the globe centre (`centre`, measured from the attachment point),
-/// which they are by `mouth` and the shoulder's are short of by `top`.
-/// A full revolve leaves each circle as TWO edges, its halves either
-/// side of the seam, and the roll takes both: one half alone ends its
-/// chain at the seam vertex, which the battery refuses
-/// (`UnbuiltEnd::Seam`), as a chain that stops partway
-/// round a circle should.
+/// it, and the mouth is the one deeper along the flower axis than the
+/// globe centre (`centre`, measured from the attachment point), which
+/// it is by `mouth` and the shoulder is short of by `top`.
 fn roll_the_mouth<S: Scalar>(
     sharp: Body<S>,
     attach: Point3<S>,
@@ -476,12 +479,10 @@ fn roll_the_mouth<S: Scalar>(
         1,
         "the lantern's mouth is one circle, one closed edge"
     );
-    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
-    //   program wrote or computed at f64, entered at the scene's scalar
     fillet_edges(
         &finished("the sharp lantern", sharp.clone(), tol),
         &mouth,
-        S::from_f64(roll),
+        real(roll),
         tol,
     )
     .unwrap_or_else(|e| panic!("the lantern's mouth rolls at r = {roll}: {:?}", e.error))
@@ -492,18 +493,13 @@ fn roll_the_mouth<S: Scalar>(
 /// The **corm**: the swollen underground stem-base a *Calochortus*
 /// rises from each spring.
 ///
-/// A corm is not a thing the stem stands on; it is the stem's OWN base,
-/// swollen, with the axis running through it. So it is authored as
-/// exactly that: a sphere-zone swelling with a coaxial BORE at the
-/// stem's diameter, threaded on the stem's foot. Its two planar caps
-/// are ANNULI because the corm is threaded on the stem: the bore is the
-/// stem's own diameter. (A full revolve sweeps a planar cap whole
-/// whether or not it touches the axis, so the annulus is not there to
-/// sidestep a split; it is the shape.)
+/// It is the stem's OWN base, swollen, with the axis running through
+/// it: a sphere-zone swelling with a coaxial BORE at the stem's
+/// diameter, threaded on the stem's foot. Its two planar caps are
+/// therefore annuli.
 ///
 /// Sketch frame: origin on the corm's top plane, `v` pointing DOWN
-/// into the corm, so `t` is depth. Same axis convention as
-/// [`lantern`] — placement is a frame choice, not an argument.
+/// into the corm, so `t` is depth.
 fn corm<S: Scalar>(
     top_z: f64,
     globe: f64,
@@ -561,20 +557,13 @@ fn corm<S: Scalar>(
 /// circle: a boolean operand's curved wall must be maximal-faced, and
 /// the split count is part of what the seam looks like.
 fn foot<S: Scalar>(z0: f64, z1: f64, r: f64, tol: Tol) -> Body<S> {
-    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
-    //   program wrote or computed at f64, entered at the scene's scalar
-    let rim = pncad::profile::circle_split(p2(0.0, 0.0), S::from_f64(r), 3, S::from_f64(0.0), tol)
+    let rim = pncad::profile::circle_split(p2(0.0, 0.0), real(r), 3, S::zero(), tol)
         .expect("the foot's three-arc rim authors");
     let plane = SketchPlane::xy_at(p3(0.0, 0.0, z0));
     let profile = validated(plane, vec![rim.into()], tol).expect("foot profile validates");
     extrude(
         &profile,
-        Extrusion::straight(
-            // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
-            //   demo's program wrote or computed at f64, entered at the scene's scalar
-            S::from_f64(z1 - z0),
-            ExtrudeSide::Along,
-        ),
+        Extrusion::straight(real(z1 - z0), ExtrudeSide::Along),
         tol,
     )
     .expect("the foot extrudes")
@@ -592,8 +581,8 @@ pub const CORM_GLOBE: f64 = 0.30;
 pub const CORM_SHOULDER: f64 = 0.22;
 /// Depth of the base truncation below that centre.
 pub const CORM_BASE: f64 = 0.22;
-/// The stem tube's radius — the lower arc's, the bore's, and the
-/// foot's: one number, because they are one stem.
+/// The stem's radius — the lower tube's, the bore's, and the foot's:
+/// one number, because they are one stem.
 pub const STEM_R: f64 = 0.060;
 /// Where the foot's root end stops, below the corm.
 pub const FOOT_BOTTOM_Z: f64 = -0.92;
@@ -627,67 +616,45 @@ pub fn rootstock_parts<S: Scalar>(tol: Tol) -> (AtRestBody<S>, AtRestBody<S>) {
 
 /// The **rootstock**: the corm and the foot made ONE body, through the
 /// contact they were authored to share — the corm's bore wall against
-/// the foot's, which the union glues on its decided zero (D10). It
-/// is the one place on this plant where two authored bodies are made
-/// one.
-///
-/// The oracle is additivity: the bore is the foot's own cylinder, so
-/// the parts' interiors are disjoint and the union's volume is their
-/// sum, asked of the kernel's three answers.
+/// the foot's own cylinder.
 fn rootstock<S: Scalar>(tol: Tol) -> BooleanBody<S> {
     let (corm, foot) = rootstock_parts::<S>(tol);
-    let parts = volume(&corm, tol) + volume(&foot, tol);
-    expect_seamed(
+    glued(
         "the rootstock (corm unioned with the foot at their socket)",
-        check(try_union(&corm, &foot, tol), parts, tol),
-        parts,
+        &corm,
+        &foot,
+        tol,
     )
 }
 
-/// A **bud**: three pre-tepals, each a PARTIAL revolve of the same
-/// [`meridian`], on three axes that form a narrow TRIPOD about the
-/// bud's own axis and are rolled so the wedges nest like a pinwheel.
+/// A **bud**: a pre-tepal, a PARTIAL revolve of the [`meridian`], and
+/// its copies a third and two thirds of a turn round the bud's axis
+/// ([`three_round`]). Their own axes form a narrow TRIPOD about it, and
+/// the wedges are rolled so that they nest like a pinwheel.
 ///
 /// This is what an unopened *Calochortus* actually is — not a small
 /// version of the open flower, but three tepals not yet fused, each
-/// wrapping past its neighbour. A full revolve can only say the
-/// finished globe; three partial ones can say the tepals it is made
-/// of, and the kernel has had this since the wedge door.
+/// wrapping past its neighbour.
 ///
 /// The three knobs and what they do:
 ///
-/// - `tilt` — how far each segment's axis leans off the bud's own.
-///   Zero puts all three on one axis and the bud is a globe with three
-///   seams. The tripod is pivoted at the **attachment**: all three
-///   segments share the point the pedicel enters, and the tilt splays
-///   their TIPS apart — a bud on the turn, its three tepals starting
-///   to part at the point while still held together at the neck. A
-///   few degrees is plenty, because the splay is amplified by the
-///   whole length of the pucker: what is a narrow tripod at the neck
-///   is a visible parting at the tip.
-/// - `lean` — WHICH WAY it leans, as an angle relative to that
-///   segment's own position round the bud. At 0 each segment leans
-///   outward along its own radius, which is a symmetric tripod and
-///   reads as a three-pointed star. At a quarter turn it leans
-///   SIDEWAYS, across its neighbour, and the result is chiral: that is
-///   the pinwheel.
+/// - `tilt` — how far a segment's axis leans off the bud's own. The
+///   tripod is pivoted at the **attachment**, the point the pedicel
+///   enters, so the tilt splays the TIPS apart. A few degrees is plenty,
+///   because the splay is amplified by the whole length of the pucker:
+///   what is a narrow tripod at the neck is a visible parting at the tip.
+/// - `lean` — WHICH WAY it leans, as an angle relative to the segment's
+///   own position round the bud. At 0 a segment leans outward along its
+///   own radius, which is a symmetric tripod and reads as a
+///   three-pointed star. At a quarter turn it leans SIDEWAYS, across its
+///   neighbour, and the result is chiral: that is the pinwheel.
 /// - `span` — the angular width of a segment. Above a third of a turn
 ///   the three overlap, which is what makes them nest rather than
 ///   merely abut.
 ///
-/// Placement is a FRAME choice, not an argument: `revolve` takes its
-/// axis in sketch coordinates ([`sketch_axis`]), so a tilted axis is
-/// spelled by tilting the sketch plane. The segments overlap each
-/// other on purpose and are not joined — gluing them is the same
-/// curved-boolean wall the stem, flower and leaves are stopped by
-/// (probes 2 and 7).
-///
-/// **Three, in the return type.** `plant` names the segments with a
-/// `.zip(["lily_bud_a", …])`, which truncates silently against a
-/// shorter `Vec` — a fourth segment would vanish from the manifest and
-/// only show up as a smaller printed piece count. The arity is
-/// therefore stated once, here, where a change to it is a compile
-/// error at the call site.
+/// `revolve` takes its axis in sketch coordinates ([`sketch_axis`]), so
+/// a tilted axis is spelled by tilting the sketch plane. The segments
+/// overlap each other on purpose, and stay three bodies.
 #[allow(clippy::too_many_arguments)]
 fn bud<S: Scalar>(
     attach: Point3<S>,
@@ -702,92 +669,67 @@ fn bud<S: Scalar>(
     span: S,
     tol: Tol,
 ) -> [Body<S>; 3] {
-    // The radial frame across the bud's axis: the in-plane radial
-    // (the axis turned a quarter turn in the plant's own plane, i.e.
-    // crossed with ŷ) and ŷ itself. The pairing is a SCENE
-    // convention — which way round the axis `phi` is measured from —
-    // so it is chosen here rather than asked of the kernel.
-    let e1 = dir.cross(Vec3::unit_y());
-    let e2 = Vec3::unit_y();
-    let rad = |a: S| {
-        let (sa, ca) = (a.sin(), a.cos());
-        e1 * ca + e2 * sa
-    };
-    core::array::from_fn(|i| {
-        let phi = S::tau() * S::integer(i) / S::integer(3);
-        // The segment's own axis: the bud axis leaned `tilt` toward
-        // the direction `lean` radians round from its own place.
-        let l = rad(phi + lean);
-        let (st, ct) = (tilt.sin(), tilt.cos());
-        // The wedge STARTS half a span before the segment's
-        // place — and then sweeps AWAY from it, not across it:
-        // `revolve` turns right-handed about the sketch axis,
-        // which in this frame (`e1 x e2` is MINUS the bud axis)
-        // is the direction of decreasing `phi`. So the wedge
-        // actually lands centred a full `span` short of `phi`,
-        // measured and pinned in
-        // `review_probes::the_buds_three_axes_form_the_authored_tripod`.
-        // Nothing above depends on where it lands — the three
-        // stay 120 degrees apart and the overlap is still
-        // 3*span - 360 — but the CHIRALITY does: the lean read
-        // off the realized centre is `lean + span`, still nowhere
-        // near the achiral star, and still a pinwheel.
-        //
-        // The segment's own axis and the wedge's start radial,
-        // DECIDED together: the axis is kept as the frame's `w` and
-        // the radial yields its component along it, since that radial
-        // is only perpendicular to the BUD's axis, not to this
-        // segment's. All three share the ATTACHMENT: the tilt splays
-        // their tips, not their bellies.
-        let spine = axis_frame::<S>(
-            attach,
-            dir * ct + l * st,
-            rad(phi - real::<S>(0.5) * span),
-            tol,
-        );
-        // The meridian plane is the spine frame's own (u, w): the frame
-        // turned a quarter turn about its u.
-        let plane = SketchPlane::from_frame(
-            spine
-                .compose(RigidMotion::turned(
-                    Point3::origin(),
-                    UnitVec3::exact_x(),
-                    Turns::quarters(1),
-                ))
-                .expect("a turn of a finite frame is finite"),
-        );
-        revolve(
-            &validated(
-                plane,
-                // No neck: a tepal's axis LEANS off the pedicel's
-                // tangent, so there is no station whose meridian
-                // circle a neck could be cut to. The bud keeps the
-                // flat attachment disk and the set-back placement.
-                vec![meridian(globe, top, mouth, lip_r, lip_drop, None, tol)],
-                tol,
-            )
-            .expect("bud profile validates"),
-            sketch_axis(),
-            Revolution::Partial(span),
+    // The radials across the bud's axis, by angle from the in-plane one
+    // (the axis crossed with ŷ) toward ŷ. The first segment's place is
+    // angle zero.
+    let radial = |a: S| dir.cross(Vec3::unit_y()) * a.cos() + Vec3::unit_y() * a.sin();
+    // The segment's own axis, the bud's leaned `tilt` toward `lean`, and
+    // the radial its wedge starts at, half a span before its place.
+    // `revolve` turns right-handed about the axis, which is the direction
+    // of DECREASING angle here, so the wedge lands centred a full `span`
+    // short of the place, measured and pinned in
+    // `review_probes::the_buds_three_axes_form_the_authored_tripod`.
+    // The lean read off the wedge's own centre is `lean + span`, which is
+    // still a pinwheel.
+    //
+    // `axis_frame` keeps the axis and the radial yields its component
+    // along it, since that radial is perpendicular to the BUD's axis and
+    // not to the segment's.
+    let spine = axis_frame::<S>(
+        attach,
+        dir * tilt.cos() + radial(lean) * tilt.sin(),
+        radial(-real::<S>(0.5) * span),
+        tol,
+    );
+    // The meridian plane is the spine frame's own (u, w): the frame
+    // turned a quarter turn about its u.
+    let plane = SketchPlane::from_frame(
+        spine
+            .compose(RigidMotion::turned(
+                Point3::origin(),
+                UnitVec3::exact_x(),
+                Turns::quarters(1),
+            ))
+            .expect("a turn of a finite frame is finite"),
+    );
+    let tepal = revolve(
+        &validated(
+            plane,
+            // No neck: the segment's axis LEANS off the pedicel's
+            // tangent, so there is no station whose meridian circle a
+            // neck could be cut to.
+            vec![meridian(globe, top, mouth, lip_r, lip_drop, None, tol)],
             tol,
         )
-        .expect("bud segment revolves")
-        .body
-        .into_body()
-    })
+        .expect("bud profile validates"),
+        sketch_axis(),
+        Revolution::Partial(span),
+        tol,
+    )
+    .expect("bud segment revolves")
+    .body
+    .into_body();
+    three_round("a pre-tepal", tepal, attach, dir, tol)
 }
 
-/// A swept leaf's cross-section: a LANCEOLATE lens — two circular arcs,
+/// A blade's cross-section: a LANCEOLATE lens — two circular arcs,
 /// one per face, meeting at the two sharp margins at `±width/2` on a
 /// chord. The upper arc rises `ridge` above the chord at the midrib
 /// and the lower one drops `keel` below it. The two rises are
 /// DIFFERENT, so the blade is asymmetric about its own chord.
 ///
-/// Each arc is the one circle through its two margins and its apex,
-/// turning through `4·atan(2·rise/width)` — under a quarter turn for
-/// both leaves, so each lateral wall skins one rational Bézier span
-/// across and carries no interior crease. The margins are the
-/// section's only corners.
+/// Each arc is the one circle through its two margins and its apex. The
+/// margins are the section's only corners.
 ///
 /// The lofted blades take the same lens, one per station, its three
 /// numbers eased along the spine ([`Plan`]): every section is two arcs
@@ -840,9 +782,13 @@ impl Lance {
     }
 }
 
-/// A swept leaf's numbers — [`leaf`]'s arguments bar `up`, which is
-/// world `z` for both — named once because the scene and the Pappus
-/// rows build the same blades.
+/// A **keeled leaf blade**: one section swept along a gently arching
+/// circular arc.
+///
+/// The arc leaves `base` along `dir` and runs for `len`, turning through
+/// `curl` radians toward world `z`. It runs through the midrib, the
+/// middle of the section's chord, and the section stands square to it,
+/// one width from base to tip.
 #[derive(Clone, Copy, Debug)]
 pub struct SweptLeaf {
     pub base: Point3<f64>,
@@ -855,15 +801,26 @@ pub struct SweptLeaf {
 
 impl SweptLeaf {
     fn build<S: Scalar>(self, tol: Tol) -> Body<S> {
-        leaf(
-            self.base,
-            self.dir,
-            Vec3::unit_z(),
-            self.len,
-            self.section,
-            self.curl,
+        let (_, up, across) = blade_frame::<S>(self.dir.map(real), Vec3::unit_z(), tol);
+        let section = validated(
+            sketch_frame(self.base.map(real), across, up, tol),
+            self.section.outline(tol),
             tol,
         )
+        .expect("the leaf's section validates");
+        // The arc's centre stands off the midrib along the section's `t`,
+        // and the turn's axis runs through it, parallel to the chord.
+        let arc = PathLeg::Turn {
+            axis: RevolveAxis {
+                origin: p2(0.0, self.len / self.curl),
+                dir: v2(-1.0, 0.0),
+            },
+            angle: real(self.curl),
+        };
+        path_sweep(&section, &[arc], tol)
+            .expect("the leaf sweeps along its arc")
+            .body
+            .into_body()
     }
 }
 
@@ -884,9 +841,7 @@ pub const LEAF_B: SweptLeaf = SweptLeaf {
 /// **The plane the two short leaves are mirrored across**: upright,
 /// through the foot's axis, square to the plant's plane (the one the
 /// stem arches in), so `lily_leaf_c` stands opposite `lily_leaf_b`
-/// across the stem. The scene authors [`LEAF_B`] once and mirrors it
-/// (a finished body's `moved_by` under the reflection) rather than
-/// placing a second leaf by hand.
+/// across the stem.
 ///
 /// # Panics
 ///
@@ -959,75 +914,20 @@ pub fn leaf_a_plan() -> Plan {
     }
 }
 
-/// Stations along a leaf's swept spine (the swept-elbow corpus
-/// fixture's count).
-pub const LEAF_STATIONS: usize = 9;
-/// Every blade's skin fit degree along the path, swept and lofted alike.
+/// The lofted blades' skin fit degree along the spine.
 const BLADE_V_DEGREE: usize = 3;
 
-/// Stations along the LOFTED long leaf. More than the swept blades
-/// use, because a loft's stations carry the taper and the roll as well
-/// as the spine: the skin interpolates the sections it is given and
-/// chords between them, so a roll of half a turn wants stations dense
-/// enough that no chord cuts a visible corner.
+/// Stations along the long leaf's blade. The skin interpolates the
+/// sections it is given, so a roll of half a turn wants them dense
+/// enough that it cuts no visible corner between two.
 pub const LOFT_STATIONS: usize = 17;
 /// Stations along the long leaf's sheath, its base section included.
 const SHEATH_STATIONS: usize = 9;
 /// Stations along a sepal — shorter blades, gentler roll.
 const SEPAL_STATIONS: usize = 13;
 
-/// A **keeled leaf blade**: a thin section carried along a gently
-/// arching spine by [`sweep_body`] — the general-path sweep, not an
-/// extrusion, so the blade leaves the plane it was drawn in.
-///
-/// The section is a [`Lance`], and the spine runs through its chord's
-/// midpoint, i.e. through the midrib. Its arcs make every lateral wall
-/// RATIONAL, so the walls' volume takes the quadrature lane; at the
-/// tightest ε that reading is a certified bracket rather than a
-/// number, which the tour narrates as one.
-///
-/// The spine leaves `base` along `dir` and turns through `curl`
-/// radians toward `up` (rejected from `dir`; negative `curl`
-/// arches the blade over, which is what a basal leaf does), staying a
-/// circular arc of length `len` sampled at [`LEAF_STATIONS`] exact
-/// points that a cubic `NurbsCurve3::interpolate` runs through. The
-/// profile plane's normal IS the spine's start tangent, so the section
-/// rides normal to its own path. The blade holds ONE width from base
-/// to tip: there is no tapering sweep (findings entry 9).
-fn leaf<S: Scalar>(
-    base: Point3<f64>,
-    dir: Vec3<f64>,
-    up: Vec3<f64>,
-    len: f64,
-    section: Lance,
-    curl: f64,
-    tol: Tol,
-) -> Body<S> {
-    // The spine, at `f64` because `sweep_body` takes its path there: a
-    // circular arc of length `len` turning through `curl` in the
-    // (d, v) plane, i.e. radius len/curl, sampled exactly.
-    let (d, v, _) = blade_frame::<f64>(dir, up, tol);
-    let r = len / curl;
-    let pts: Vec<Point3<f64>> = (0..LEAF_STATIONS)
-        .map(|k| {
-            #[allow(clippy::cast_precision_loss)]
-            let a = curl * (k as f64) / ((LEAF_STATIONS - 1) as f64);
-            let (s, c) = (r * a.sin(), r * (1.0 - a.cos()));
-            base + d * s + v * c
-        })
-        .collect();
-    let path = pncad::geom::NurbsCurve3::interpolate(&pts, 3).expect("the leaf spine interpolates");
-    let (_, v, u) = blade_frame::<S>(dir.map(real), up.map(real), tol);
-    let place = sketch_frame::<S>(base.map(real), u, v, tol);
-    let outline = section.outline::<S>(tol);
-    sweep_body::<S>(&outline, place, &path, LEAF_STATIONS, BLADE_V_DEGREE, tol)
-        .expect("the leaf sweeps along its spine")
-        .body
-        .into_body()
-}
-
 // ---------------------------------------------------------------
-// The LOFTED blade: the two things a sweep cannot say
+// The LOFTED blade: a section that tapers and rolls
 // ---------------------------------------------------------------
 
 /// How a lofted blade's section changes from attachment to tip, and
@@ -1073,29 +973,25 @@ impl Plan {
     }
 }
 
-/// A **lofted blade**: the same arching circular spine the swept
-/// [`leaf`] rides, but with a section that CHANGES station to station
-/// and a frame that ROLLS about the spine — the two things
-/// [`sweep_body`] cannot say, because it carries one rigid profile
-/// along a frame it derives itself.
+/// A **lofted blade**: a [`SweptLeaf`]'s arching circular spine, with a
+/// section that CHANGES station to station and a frame that ROLLS about
+/// the spine.
 ///
 /// [`loft_body`] takes the sections and the placements as separate
 /// lists, so both are ours to author: section `k` is `plan.at(s_k)`
 /// and placement `k` is the spine frame at `s_k` rolled by
-/// `plan.twist * s_k^twist_ease` about the spine's own tangent. The
-/// walls are the same fitted skins the sweep produces — this is the
-/// same verb underneath, asked a question with more room in it.
+/// `plan.twist * s_k^twist_ease` about the spine's own tangent.
 ///
-/// The spine is set up exactly as [`leaf`]'s: a circular arc of length
-/// `len` turning through `curl` toward `up`, sampled at `stations`
-/// exact points. Two live walls bound what this can be asked for: the
-/// tip may not close to a point (a zero-width section is a degenerate
-/// segment), and each SLAB — each adjacent pair of stations — may not
-/// turn past π, because the loft's stacking statement is a fold over
-/// those pairs and a slab that turns further stacks against its own
-/// base section's normal and refuses `ReversedStacking` naming itself.
-/// So the bound is on `curl / (stations − 1)`, not on `curl`: a blade
-/// may coil as far as its sampling supports.
+/// The spine is a circular arc of length `len` turning through `curl`
+/// toward `up`, sampled at `stations` exact points. Two live walls bound
+/// what this can be asked for: the tip may not close to a point (a
+/// zero-width section is a degenerate segment), and each SLAB — each
+/// adjacent pair of stations — may not turn past π, because the loft's
+/// stacking statement is a fold over those pairs and a slab that turns
+/// further stacks against its own base section's normal and refuses
+/// `ReversedStacking` naming itself. So the bound is on
+/// `curl / (stations − 1)`, not on `curl`: a blade may coil as far as
+/// its sampling supports.
 ///
 /// `review_probes::the_spine_curl_wall_re_measured` pins both sides of
 /// that wall (13.0 rad coils at 17 stations; 10.0 rad refuses at 4).
@@ -1119,10 +1015,8 @@ pub fn lofted_blade<S: Scalar>(
         .into_body()
 }
 
-/// [`lofted_blade`] with the refusal surfaced instead of expected, so
-/// the curl-wall probe (M8-14, #222 — `review_probes::
-/// the_spine_curl_wall_re_measured`) can sweep the parameter and
-/// state the measured frontier rather than a remembered one.
+/// [`lofted_blade`] with the refusal surfaced instead of expected, for
+/// `review_probes::the_spine_curl_wall_re_measured`.
 #[allow(clippy::too_many_arguments)] // the 8th is the run-tolerance witness
 pub fn try_lofted_blade<S: Scalar>(
     base: Point3<S>,
@@ -1274,21 +1168,12 @@ pub fn leaf_a<S: Scalar>(plan: Plan, tol: Tol) -> Body<S> {
     .into_body()
 }
 
-/// The three **sepals**, the feature that reads as *pulchellus*
-/// rather than *albus*: long pointed blades that spread from high on
-/// the globe and project past it instead of being hidden by it. They
-/// are lofted for the reason the long leaf is — a sepal
-/// TAPERS, and a sepal that did not taper would read as a strap.
+/// The three **sepals**, the feature that reads as *pulchellus*: long
+/// pointed blades that spread from high on the globe and project past
+/// it. One lofted blade and its copies round the flower's axis
+/// ([`three_round`]).
 ///
 /// # They meet the globe TANGENTIALLY, and provably never re-enter it
-///
-/// Two bodies that overlap are not a modelling error in this scene —
-/// nothing above ground is joined, and the flower's own throat disk and the
-/// arch's end cap are exactly coincident where the two abut. But a
-/// sepal that
-/// merely *starts near* the flower and hopes to miss it is a fudge,
-/// and this one does not have to be: the tangency is exact
-/// arithmetic, and the staying-out is a two-line proof.
 ///
 /// Write `G` for the globe centre, `R` for its radius, and take the
 /// sepal's own outward normal
@@ -1315,44 +1200,32 @@ pub fn leaf_a<S: Scalar>(plan: Plan, tol: Tol) -> Body<S> {
 ///
 /// The blade starts APPRESSED — at `roll0 = 0` its broad face lies
 /// against the sphere, which is how a sepal sits — and its `twist`
-/// then rolls the face outward toward the tip. That is a real
-/// *Calochortus* habit and, not by accident, the one motion a swept
-/// blade could not have been given.
-///
-/// **Three, in the return type**, for the reason [`bud`] states: the
-/// naming `.zip` at the call site truncates silently against a shorter
-/// `Vec`, so the arity is stated once and checked by the compiler.
+/// then rolls the face outward toward the tip.
 #[allow(clippy::too_many_arguments)]
 fn sepals<S: Scalar>(
     globe_center: Point3<S>,
     axis: Vec3<S>,
     globe: f64,
     theta: S,
-    phase: S,
+    phi: S,
     len: f64,
     curl: f64,
     plan: Plan,
     tol: Tol,
 ) -> [Body<S>; 3] {
-    // The two radials spanning the plane perpendicular to the flower
-    // axis: the in-xz-plane one (the axis crossed with ŷ) and ŷ.
-    let e1 = axis.cross(Vec3::unit_y());
-    let e2 = Vec3::unit_y();
+    // The radial at angle `phi` round the flower's axis, measured from
+    // the in-plane one (the axis crossed with ŷ) toward ŷ.
+    let rad = axis.cross(Vec3::unit_y()) * phi.cos() + Vec3::unit_y() * phi.sin();
     let (st, ct) = (theta.sin(), theta.cos());
+    // `n`, the outward normal there: `-axis` is the flower's upper pole,
+    // the axis pointing INTO the flower. `tau` is the tangent, running
+    // outward and down.
+    let n = -axis * ct + rad * st;
+    let tau = axis * st + rad * ct;
     // The offset that makes the keel graze rather than pierce.
-    let stand = real::<S>(globe) + real(plan.base.keel);
-    core::array::from_fn(|i| {
-        let phi = phase + S::tau() * S::integer(i) / S::integer(3);
-        let (sp, cp) = (phi.sin(), phi.cos());
-        let rad = e1 * cp + e2 * sp;
-        // n: the outward normal at (theta, phi). `-axis` is the
-        // flower's upper pole, the axis pointing INTO the flower.
-        let n = -axis * ct + rad * st;
-        // tau: the tangent there, running outward and down.
-        let tau = axis * st + rad * ct;
-        let base = globe_center + n * stand;
-        lofted_blade::<S>(base, tau, n, len, curl, plan, SEPAL_STATIONS, tol)
-    })
+    let base = globe_center + n * (real::<S>(globe) + real(plan.base.keel));
+    let sepal = lofted_blade::<S>(base, tau, n, len, curl, plan, SEPAL_STATIONS, tol);
+    three_round("a sepal", sepal, globe_center, axis, tol)
 }
 
 /// A blade's local frame as three world vectors: the spine's start
@@ -1363,14 +1236,9 @@ type BladeFrame<S> = (Vec3<S>, Vec3<S>, Vec3<S>);
 /// The right-handed `(d, v, u)` blade frame: `d` the spine's start
 /// tangent, `v` the direction the blade curls toward, and `u = v x d`,
 /// so a sketch plane built on `(u, v)` has `d` for its normal. Shared
-/// by [`leaf`] and [`lofted_blade`] so the swept and lofted blades sit
-/// in the SAME frame — the difference between them is the verb, not
-/// the placement.
+/// by [`SweptLeaf`] and [`lofted_blade`], so both sit in the SAME frame.
 ///
-/// `d` and `v` are the MINT's, not this file's: [`axis_frame`] keeps
-/// the tangent and yields `up` to it at the run's band, which is the
-/// same decision every other frame in the tour goes through. `u` is
-/// then an exact cross of two witnesses — no length left to decide.
+/// [`axis_frame`] keeps the tangent and yields `up` to it.
 fn blade_frame<S: Scalar>(dir: Vec3<S>, up: Vec3<S>, tol: Tol) -> BladeFrame<S> {
     let f = axis_frame(Point3::origin(), dir, up, tol);
     let (d, v) = (f.w().get(), f.u().get());
@@ -1394,15 +1262,45 @@ pub struct Piece<S: Scalar> {
     pub color: [f64; 3],
     /// The body.
     pub body: Body<S>,
-    /// For a piece built as a PARTIAL revolve (the stem tubes), the
-    /// two joint frames its revolve recorded — read back from the
-    /// operation rather than rediscovered in the finished body.
-    /// `None` for the full revolves and extrusions, which have no
-    /// wedge caps. The weld wall reads the arch's ([`wall_probes`]).
-    pub caps: Option<WedgeFrames<S>>,
-    /// For a piece that is a boolean RESULT (the rootstock), the
-    /// contact records its op returned, which its tier-3′ gate consumes.
+    /// The chordal deviation the piece is meshed at, where that is finer
+    /// than the scene's own ([`SceneBody::finer`]).
+    pub delta: Option<f64>,
+    /// For a piece that is a boolean RESULT (the rootstock and the
+    /// stem), the contact records its op returned, which its tier-3′
+    /// gate consumes.
     pub contacts: Option<ContactRecords>,
+}
+
+impl<S: Scalar> Piece<S> {
+    /// A piece no boolean made.
+    fn plain(name: &'static str, color: [f64; 3], body: Body<S>) -> Self {
+        Self {
+            name,
+            color,
+            body,
+            delta: None,
+            contacts: None,
+        }
+    }
+
+    /// A boolean's result.
+    fn joined(name: &'static str, color: [f64; 3], result: BooleanBody<S>) -> Self {
+        Self {
+            name,
+            color,
+            contacts: Some(result.contacts().clone()),
+            body: result.body.into_body(),
+            delta: None,
+        }
+    }
+
+    /// The same piece, meshed at `delta`.
+    fn finer(self, delta: f64) -> Self {
+        Self {
+            delta: Some(delta),
+            ..self
+        }
+    }
 }
 
 /// The BUD's globe radius and truncation height — much smaller than
@@ -1412,7 +1310,7 @@ const BUD_GLOBE: f64 = 0.125;
 pub const BUD_TOP: f64 = 0.113;
 
 /// The main lantern's globe radius and the height above the globe
-/// centre at which the attachment disk truncates it. Named because
+/// centre at which its neck truncates it. Named because
 /// the SEPALS stand on this sphere and must stand on the same one the
 /// lantern is revolved from — see [`sepals`].
 pub const FLOWER_GLOBE: f64 = 0.44;
@@ -1461,8 +1359,8 @@ pub const FLOWER_MOUTH_ROLL: f64 = 0.25;
 
 const GREEN_STEM: [f64; 3] = [0.36, 0.52, 0.30];
 const GREEN_LEAF: [f64; 3] = [0.44, 0.62, 0.34];
-/// *C. pulchellus* is the YELLOW fairy lantern — clear lemon, not the
-/// white of *albus* this scene used to wear.
+/// *C. pulchellus* is the YELLOW fairy lantern — clear lemon, where
+/// *albus* is white.
 const YELLOW_TEPAL: [f64; 3] = [0.95, 0.84, 0.32];
 /// The sepals are greener than the petals and stay so: on a live
 /// pulchellus they read as the yellow-green sheath the globe hangs in.
@@ -1471,47 +1369,37 @@ const GREEN_SEPAL: [f64; 3] = [0.72, 0.76, 0.36];
 /// brown, foot and corm alike, because they are one body.
 const BROWN_ROOTSTOCK: [f64; 3] = [0.55, 0.44, 0.30];
 
-/// Builds the whole plant: the rootstock, two stem arcs, one branching
-/// pedicel, the lantern, the bud's three pre-tepals, three basal
-/// leaves and three sepals — fourteen bodies, every one closed.
+/// The chordal deviation of the round pieces, whose walls are analytic
+/// and are sized to it exactly. The lofted blades take the scene's own:
+/// a fitted skin's bound asks for a finer mesh than the deviation does.
+const ROUND_DELTA: f64 = 2e-3;
+/// The short leaves' deviation. A leaf is 22 mm thick between its two
+/// faces, so the 2 mm that a stem's wall takes would cost it a twentieth
+/// of its volume.
+const THIN_DELTA: f64 = 5e-4;
+
+/// Builds the whole plant: the rootstock, the stem and its branching
+/// pedicel, the lantern, the bud's three pre-tepals, three basal leaves
+/// and three sepals — thirteen bodies, every one closed.
 ///
-/// The stem is walked by a [`Turtle`] so the arcs are G1 at their
-/// joints by construction: each arc's start tangent IS the previous
-/// arc's end tangent, and the lantern's axis IS the last tangent, so
-/// the flower hangs along the stem's own direction rather than along
-/// a hand-chosen vector.
+/// The lantern's axis IS the walk's last tangent, so the flower hangs
+/// along the stem's own direction rather than along a hand-chosen
+/// vector.
 pub fn plant<S: Scalar>(tol: Tol) -> Vec<Piece<S>> {
-    // The long, nearly straight rise, then the tight turn-over that
-    // makes the arch. 170 degrees on a 1.1 m ring turns the stem right
-    // over.
-    let (lower, at_fork) = lower_stem::<S>();
-    let (upper, at_flower) = at_fork.arc(1.1, 170.0);
-    // The side pedicel leaves the fork heading up and out, then
-    // curls 130 degrees over so its lantern hangs nearly plumb.
-    let fork = Turtle {
-        p: at_fork.p,
-        t: Vec3::new(deg::<S>(150.0).cos(), S::zero(), deg::<S>(150.0).sin()),
-    };
-    let (pedicel, at_bud) = fork.arc(0.42, 130.0);
+    let StemTubes {
+        lower,
+        arch,
+        pedicel,
+        at_flower,
+        at_bud,
+    } = stem_tubes::<S>(tol);
+    // The two tubes meet on one disc, where the stem steps from the lower
+    // tube's radius to the arch's.
+    let stem = glued("the stem (its two arcs)", &lower.body, &arch.body, tol);
 
-    let (stem, stem_caps) = tube_arc(lower, STEM_TUBE, tol);
-    let (arch, arch_caps) = tube_arc(upper, ARCH_R, tol);
-    let (pedicel_body, pedicel_caps) = tube_arc(pedicel, 0.032, tol);
-
-    // The main flower's attachment point and axis — the same two the
-    // lantern below is built on, named once so the sepals hang on the
-    // flower's own axis rather than a hand-copied one.
-    //
-    // The attachment IS the arch's last spine point, with no set-back:
-    // the flower's throat circle and the tube's terminal meridian
-    // circle are then the SAME circle, which is what makes the weld a
-    // shared-circle contact instead of a transverse one (see
-    // [`weld_circle`], pinned by
-    // `review_probes::the_flower_and_the_arch_share_one_circle`).
-    let flower_attach = at_flower.p;
     // The sepal plan: a narrow strap at the neck easing to a lance,
-    // then tapering hard to a near-point. The roll is gentle and
-    // spread evenly (ease 1.0) — a sepal curls, it does not corkscrew.
+    // then tapering hard to a near-point. The roll is gentle and only
+    // lightly eased — a sepal curls, it does not corkscrew.
     let sepal_plan = Plan {
         base: Lance {
             width: 0.105,
@@ -1529,8 +1417,6 @@ pub fn plant<S: Scalar>(tol: Tol) -> Vec<Piece<S>> {
             ridge: 0.006,
             keel: 0.004,
         },
-        // Appressed at the base (the face lies on the globe), rolling
-        // its face outward toward the tip.
         roll0: 0.0,
         twist: 75.0,
         twist_ease: 1.3,
@@ -1542,12 +1428,11 @@ pub fn plant<S: Scalar>(tol: Tol) -> Vec<Piece<S>> {
     let (globe, top): (S, S) = (real(FLOWER_GLOBE), real(FLOWER_TOP));
     let flower_globe_depth =
         neck_drop(globe, top, real(ARCH_R), real(FLOWER_NECK_HALF_ANGLE)) + top;
-    // The BUD: three pre-tepals, not a small flower. A much smaller
-    // globe and a much skinnier, longer pucker than the open lantern's
-    // — an unopened Calochortus is mostly taper.
-    let bud_attach = at_bud.p - at_bud.t * real(0.06);
-    let bud_bodies: [Body<S>; 3] = bud(
-        bud_attach,
+    // The BUD: a much smaller globe and a much skinnier, longer pucker
+    // than the open lantern's, since an unopened Calochortus is mostly
+    // taper.
+    let bud_bodies = bud(
+        at_bud.p - at_bud.t * real(0.06),
         at_bud.t,
         BUD_GLOBE,
         BUD_TOP,
@@ -1566,8 +1451,8 @@ pub fn plant<S: Scalar>(tol: Tol) -> Vec<Piece<S>> {
     // is not part of the body, so a sepal standing there would be
     // tangent to a surface that is not there. The margin below is the
     // clearance, and it puts them on the shoulder of the globe.
-    let sepal_bodies: [Body<S>; 3] = sepals(
-        flower_attach + at_flower.t * flower_globe_depth,
+    let sepal_bodies = sepals(
+        at_flower.p + at_flower.t * flower_globe_depth,
         at_flower.t,
         FLOWER_GLOBE,
         (top / globe).acos() + deg(4.0),
@@ -1577,126 +1462,48 @@ pub fn plant<S: Scalar>(tol: Tol) -> Vec<Piece<S>> {
         sepal_plan,
         tol,
     );
-    let rootstock = rootstock::<S>(tol);
-    let rootstock_contacts = rootstock.contacts().clone();
     // The two short leaves: one authored, one its mirror image across
-    // the stem. A finished body mirrors through `moved_by`, which
-    // carries its certificates and derives the image's rows again.
+    // the stem.
     let leaf_b: Body<S> = LEAF_B.build(tol);
-    let leaf_c = crate::booleans::finished("lily_leaf_b", leaf_b.clone(), tol)
-        .moved_by(&pncad::topo::Isometry::Improper(across_the_stem(tol)), tol)
+    let leaf_c = finished("lily_leaf_b", leaf_b.clone(), tol)
+        .moved_by(&Isometry::Improper(across_the_stem(tol)), tol)
         .expect("the short leaf mirrors across the stem")
         .into_body();
+    // The flower sits ON the arch's last station, throat circle to tube
+    // rim, and the neck cone is cut at the arch's own radius — so the
+    // cone and the tube meet along ONE shared circle rather than
+    // crossing (see [`weld_circle`]).
+    let lantern = lantern(
+        at_flower.p,
+        at_flower.t,
+        FLOWER_GLOBE,
+        FLOWER_TOP,
+        0.36,
+        0.09,
+        0.16,
+        (ARCH_R, FLOWER_NECK_HALF_ANGLE),
+        FLOWER_MOUTH_ROLL,
+        tol,
+    );
 
     let mut pieces = vec![
-        Piece {
-            name: "lily_rootstock",
-            color: BROWN_ROOTSTOCK,
-            body: rootstock.body.into_body(),
-            caps: None,
-            contacts: Some(rootstock_contacts),
-        },
-        Piece {
-            name: "lily_stem",
-            color: GREEN_STEM,
-            body: stem,
-            caps: Some(stem_caps),
-            contacts: None,
-        },
-        Piece {
-            name: "lily_arch",
-            color: GREEN_STEM,
-            body: arch,
-            caps: Some(arch_caps),
-            contacts: None,
-        },
-        Piece {
-            name: "lily_pedicel",
-            color: GREEN_STEM,
-            body: pedicel_body,
-            caps: Some(pedicel_caps),
-            contacts: None,
-        },
-        Piece {
-            name: "lily_lantern",
-            color: YELLOW_TEPAL,
-            // The flower sits ON the arch's last station, throat
-            // circle to tube rim, and the neck cone is cut at the
-            // arch's own radius — so the cone and the tube meet along
-            // ONE shared circle rather than crossing. Gluing them is
-            // still probe 2.
-            body: lantern(
-                flower_attach,
-                at_flower.t,
-                FLOWER_GLOBE,
-                FLOWER_TOP,
-                0.36,
-                0.09,
-                0.16,
-                (ARCH_R, FLOWER_NECK_HALF_ANGLE),
-                FLOWER_MOUTH_ROLL,
-                tol,
-            ),
-            caps: None,
-            contacts: None,
-        },
-        Piece {
-            name: "lily_leaf_a",
-            color: GREEN_LEAF,
-            // THE LOFTED LEAF: the one blade that tapers and twists.
-            // It is the long basal leaf a real Calochortus lays along
-            // the ground, and it does what those do near the tip —
-            // rolls most of a half turn, so the blade you were looking
-            // at edge-on you end up looking at face-on. Neither motion
-            // is expressible as a sweep (probe 9): the sweep carries
-            // ONE profile along a frame it derives itself.
-            body: leaf_a(leaf_a_plan(), tol),
-            caps: None,
-            contacts: None,
-        },
-        Piece {
-            name: "lily_leaf_b",
-            color: GREEN_LEAF,
-            body: leaf_b,
-            caps: None,
-            contacts: None,
-        },
-        Piece {
-            name: "lily_leaf_c",
-            color: GREEN_LEAF,
-            body: leaf_c,
-            caps: None,
-            contacts: None,
-        },
+        Piece::joined("lily_rootstock", BROWN_ROOTSTOCK, rootstock(tol)).finer(ROUND_DELTA),
+        Piece::joined("lily_stem", GREEN_STEM, stem).finer(ROUND_DELTA),
+        Piece::plain("lily_pedicel", GREEN_STEM, pedicel.body.into_body()).finer(ROUND_DELTA),
+        Piece::plain("lily_lantern", YELLOW_TEPAL, lantern).finer(ROUND_DELTA),
+        Piece::plain("lily_leaf_a", GREEN_LEAF, leaf_a(leaf_a_plan(), tol)),
+        Piece::plain("lily_leaf_b", GREEN_LEAF, leaf_b).finer(THIN_DELTA),
+        Piece::plain("lily_leaf_c", GREEN_LEAF, leaf_c).finer(THIN_DELTA),
     ];
-    // The bud's three pre-tepals, then the three sepals, each named in
-    // order round its own axis so the manifest and the export stems
-    // stay stable.
-    for (name, body) in ["lily_bud_a", "lily_bud_b", "lily_bud_c"]
-        .into_iter()
-        .zip(bud_bodies)
-    {
-        pieces.push(Piece {
-            name,
-            color: GREEN_SEPAL,
-            body,
-            caps: None,
-            contacts: None,
-        });
+    // Each three named in order round its own axis, so the manifest and
+    // the export stems stay stable.
+    let buds = ["lily_bud_a", "lily_bud_b", "lily_bud_c"];
+    let sepals = ["lily_sepal_a", "lily_sepal_b", "lily_sepal_c"];
+    for (name, body) in buds.into_iter().zip(bud_bodies) {
+        pieces.push(Piece::plain(name, GREEN_SEPAL, body).finer(ROUND_DELTA));
     }
-    // The three sepals, named in order round the flower axis so the
-    // manifest and the export stems stay stable.
-    for (name, body) in ["lily_sepal_a", "lily_sepal_b", "lily_sepal_c"]
-        .into_iter()
-        .zip(sepal_bodies)
-    {
-        pieces.push(Piece {
-            name,
-            color: GREEN_SEPAL,
-            body,
-            caps: None,
-            contacts: None,
-        });
+    for (name, body) in sepals.into_iter().zip(sepal_bodies) {
+        pieces.push(Piece::plain(name, GREEN_SEPAL, body));
     }
     pieces
 }
@@ -1711,42 +1518,34 @@ fn lower_stem<S: Scalar>() -> (ArcSpec<S>, Turtle<S>) {
     .arc(STEM_RING, 22.0)
 }
 
-/// The lower stem's tube: a 5 m ring at the authored 0.06 m pipe, so its
-/// ring is about 83 times its pipe.
+/// The lower stem's ring.
 const STEM_RING: f64 = 5.0;
-const STEM_TUBE: f64 = 0.060;
 
 /// The tour stop.
 pub fn stops(tol: Tol) -> Vec<TourStop> {
     let pieces = plant::<f64>(tol);
     let note = format!(
-        "{} closed solids: 1 ROOTSTOCK — a sphere-zone corm whose \
-         bore is the stem's own cylinder, UNIONED with the foot threaded \
-         through it on their one cylindrical Rest contact (the \
-         bore wall against the foot's three arcs; no planar pair on the \
-         mate), one shell whose volume is the two parts' sum — 3 \
-         torus-segment stem tubes said in WORLD \
-         coordinates (centre/axis/u_ref/radii stored exactly as \
-         given), 1 sphere-zone lantern with a NECK cone cut at the \
-         arch tube's own radius — its rim IS that tube's terminal \
-         meridian circle, so flower and stem meet on one shared \
-         circle — and a conical mouth, 3 \
-         PARTIAL revolves of that same meridian forming the bud's \
-         tripod of pre-tepals, 2 SWEPT \
-         keeled blades (one lanceolate section — two arcs meeting \
-         at the margins — carried along an arching NURBS spine), and \
-         4 LOFTED ones — the long basal leaf and the three sepals — which taper AND roll, the two things a \
-         sweep cannot be asked for, on the same lanceolate section. \
-         The long leaf is one loft: its sheath curls down out of the middle \
-         of the stem, then the blade runs narrow to wide to small, turning 160 \
-         degrees about its own spine on the way, eased toward the tip. \
-         The sepals stand TANGENT to the globe: the stand-off is the \
-         section's own keel, and no point of any sepal's section rims \
-         is inside the sphere. The eight analytic bodies approximate nothing — torus, \
-         sphere, cylinder, cone and plane exactly, parameters included; \
-         the blades are fitted skins, the price of leaving the plane. \
-         Nothing above ground is JOINED — the long leaf to the stem it \
-         grows from least of all: see the wall probes.",
+        "{} closed solids. The ROOTSTOCK is a sphere-zone corm UNIONED with \
+         the foot threaded through its bore, on their one cylindrical \
+         contact. The STEM is two torus-segment tubes said in WORLD \
+         coordinates (centre/axis/u_ref/radii stored exactly as given), \
+         unioned on the disc they meet in; a third tube is the pedicel. \
+         The lantern is a sphere zone with a conical mouth and a NECK cone \
+         cut at the arch tube's own radius — its rim IS that tube's \
+         terminal meridian circle, so flower and stem meet on one shared \
+         circle. The bud is a PARTIAL revolve of that same meridian and two \
+         copies turned round the bud's axis. The two short leaves are one \
+         lanceolate section — two arcs meeting at the margins — SWEPT along \
+         a circular arc, and its mirror image. The long leaf and the three \
+         sepals are LOFTED on the same section, because they taper AND \
+         roll: the long leaf's sheath curls down out of the middle of the \
+         stem, then the blade runs narrow to wide to small, turning 160 \
+         degrees about its own spine on the way, eased toward the tip. The \
+         sepals stand TANGENT to the globe: the stand-off is the section's \
+         own keel, and no point of any sepal's section rims is inside the \
+         sphere. The lofted blades are fitted skins; everything else is \
+         torus, sphere, cylinder, cone and plane exactly, parameters \
+         included.",
         pieces.len()
     );
     vec![TourStop {
@@ -1759,15 +1558,16 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 globe, a bud of three nested pre-tepals on a tripod of axes, \
                 one long tapering twisted basal leaf and two shorter \
                 untapered ones, a pair mirrored across the stem; torus/sphere/cylinder/cone/plane exact to the stored \
-                parameter, blades skinned out of plane",
+                parameter, the tapering blades skinned",
         ops: "revolve(Full) bored corm + extrude three-arc foot -> union (the \
               rootstock); Turtle-walked G1 arc chain -> tube_along_arc(world centre/axis/ \
-              u_ref/radii, windowed) tubes; revolve(Full) sphere-zone \
-              lantern and revolve(Partial) x3 on a tilted tripod for the \
-              bud; sweep_body(lanceolate arc section, arched NURBS \
-              spine) for one short leaf -> moved_by its reflection across the stem \
+              u_ref/radii, windowed) tubes -> union (the stem); revolve(Full) sphere-zone \
+              lantern; revolve(Partial) on a tilted axis -> moved_by thirds of a turn for \
+              the bud; path_sweep(lanceolate arc section, one turn) \
+              for one short leaf -> moved_by its reflection across the stem \
               for the other; loft_body(tapering lanceolate \
-              sections on rolled placements) for the long leaf and the sepals",
+              sections on rolled placements) for the long leaf and for one sepal -> \
+              moved_by thirds of a turn",
         delta: 5e-3,
         note: Some(note),
         view: View {
@@ -1782,18 +1582,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                     Some(contacts) => SceneBody::seamed(p.name, p.color, p.body, contacts),
                     None => SceneBody::plain(p.name, p.color, p.body),
                 };
-                // The split is by SECTION. The lofted blades (`leaf_a`
-                // and the sepals) are lofted through straight-sided
-                // sections, and at 5e-3 their meshes are within 0.1% of
-                // exact volume. Every other body has a curved section
-                // (tubes, revolves, the lens-section swept leaves) and
-                // takes 2e-3. The names below are the lofted blades; a
-                // piece added, renamed or rebuilt with another section
-                // is placed by this rule, not by its name.
-                if p.name == "lily_leaf_a" || p.name.starts_with("lily_sepal") {
-                    sb
-                } else {
-                    sb.finer(2e-3)
+                match p.delta {
+                    Some(delta) => sb.finer(delta),
+                    None => sb,
                 }
             })
             .collect(),
@@ -1863,19 +1654,11 @@ struct TorusCarrier {
     small_r: f64,
 }
 
-/// The body's single stored torus carrier.
-///
-/// **There are two readers of the same data**, deliberately: this one
-/// (the weld path's, generic over the run scalar, first-match) and
-/// `review_probes::torus`, which walks EVERY torus face and asserts
-/// the half-bands share one carrier. Neither checks the other; what
-/// ties them is that the review helper's half-band assertion is what
-/// makes "first match" a complete answer here, so if the seam ever
-/// split a torus wall onto two carriers the review row fails and this
-/// one silently picks one. That row is the tie.
-fn torus_carrier<S: Scalar>(body: &Body<S>) -> TorusCarrier {
-    for (fk, _) in body.faces() {
-        if let Ok(&pncad::geom::Surface::Torus { frame, ring, .. }) = body.face_surface(fk) {
+/// The single torus carrier a tube stores: the first torus face's,
+/// which is every torus face's by `review_probes::torus`.
+fn torus_carrier<S: Scalar>(tube: &Tube<S>) -> TorusCarrier {
+    for (fk, _) in tube.body.faces() {
+        if let Ok(&pncad::geom::Surface::Torus { frame, ring, .. }) = tube.body.face_surface(fk) {
             let (center, axis) = (frame.origin(), frame.axis());
             return TorusCarrier {
                 centre: center.map(S::f),
@@ -1885,7 +1668,7 @@ fn torus_carrier<S: Scalar>(body: &Body<S>) -> TorusCarrier {
             };
         }
     }
-    panic!("the arch stores a torus wall")
+    panic!("a tube stores a torus wall")
 }
 
 /// How far `circle` is from BEING a meridian circle of `torus`, as
@@ -1916,7 +1699,8 @@ fn meridian_residuals(circle: Circle, torus: TorusCarrier) -> (f64, f64, f64) {
 
 /// **The weld circle, computed twice from stored carriers and
 /// asserted equal.** This is the CONTENT of the flower/arch junction,
-/// so it is a pin and not a sentence.
+/// so it is a pin and not a sentence. `arch` is the arch's own tube
+/// ([`stem_tubes`]), which the stem is unioned from.
 ///
 /// A torus's meridian circle at a station lies in the plane
 /// perpendicular to the spine tangent there, and the lantern's axis
@@ -1949,13 +1733,10 @@ fn meridian_residuals(circle: Circle, torus: TorusCarrier) -> (f64, f64, f64) {
 /// the probes that need to talk about the PUCKER.
 pub fn weld_circle<S: Scalar>(
     lantern: &Body<S>,
-    arch: &Body<S>,
-    arch_caps: &WedgeFrames<S>,
+    arch: &Tube<S>,
 ) -> (pncad::topo::FaceKey, Circle, (f64, f64, f64), f64) {
     let torus = torus_carrier(arch);
     let candidates = cone_station_circles(lantern, torus.small_r);
-    // Two conical WALLS, each one face offering its carrier's two
-    // nappes.
     assert!(
         candidates.len() == 4,
         "the lantern carries two cones — a neck and a pucker — each one \
@@ -1973,7 +1754,7 @@ pub fn weld_circle<S: Scalar>(
     // The tube's END, not a station part-way along it: one of the two
     // joint frames the revolve recorded passes through this centre
     // with this normal.
-    let on_end = [arch_caps.start, arch_caps.end].into_iter().any(|pose| {
+    let on_end = [arch.caps.start, arch.caps.end].into_iter().any(|pose| {
         let o = pose.origin.map(S::f);
         let n = pose.axis.map(S::f);
         (best.c - o).norm() < 1e-12 && best.n.cross(n).norm() < 1e-12
@@ -2016,15 +1797,11 @@ pub fn weld_circle<S: Scalar>(
 /// axis — the shape a tepal seam would be carved with.
 pub fn ball<S: Scalar>(c: Point3<f64>, r: f64, tol: Tol) -> Body<S> {
     // The xy plane turned a quarter turn about x̂: sketch `v` up ẑ.
-    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
-    //   program wrote or computed at f64, entered at the scene's scalar
     let plane = SketchPlane::from_frame(RigidMotion::turned(
-        c.map(S::from_f64),
+        c.map(real::<S>),
         UnitVec3::exact_x(),
         Turns::quarters(1),
     ));
-    // Algebra-authored (LIB-G1): centre-first, with the sphere's own
-    // centre authored and the bulge derived at lowering.
     let lp = Open
         .at(p2(0.0, -r))
         .arc_to(
@@ -2058,11 +1835,10 @@ pub fn ball<S: Scalar>(c: Point3<f64>, r: f64, tol: Tol) -> Body<S> {
 /// fields. Three outcomes, three meanings (the `skinned::narration`
 /// shape):
 ///
-/// - the pinned refusal → narrate it, the findings-list entry holds;
+/// - the pinned refusal → narrate it;
 /// - a DIFFERENT refusal → panic. Err-ness alone is not the claim: a
 ///   probe that only pinned "some error" would stay green while the
-///   frontier moved underneath it, and the findings list would quietly
-///   become fiction (review MINOR-1);
+///   frontier moved underneath it;
 /// - success → panic with instructions, the [`crate::walls::wall`]
 ///   retire-on-closure contract.
 fn wall<T, E: core::fmt::Debug>(
@@ -2108,7 +1884,7 @@ pub fn seamed_lantern(lantern: Body<f64>, tol: Tol) -> Result<AtRestBody<f64>, B
 }
 
 /// Wall 8's union volume as certified at ε 1e-9 (centre, pad), m³.
-const WALL8_VOLUME: (f64, f64) = (0.057_923_8, 1.7e-6);
+const WALL8_VOLUME: (f64, f64) = (0.085_649_0, 1.7e-6);
 
 /// **Wall 8 where its union builds**, the tour's own scalar at every ε:
 /// the stem and the long leaf unioned as authored, meshed
@@ -2116,24 +1892,18 @@ const WALL8_VOLUME: (f64, f64) = (0.057_923_8, 1.7e-6);
 /// mesh is the independent reading:
 /// its enclosed volume comes from triangles each certified within δ of
 /// the surface, with no quadrature in it, so it misses the body's by at
-/// most `δ ·` area ([`pncad::mesh::validate::check_volume`]). Measured:
-/// the certificate 0.0579238 ± 1.7e-6 m³ at the tour's question; the
-/// mesh 0.0576905 at δ 1e-3, 0.0578542 at 3e-4 and 0.0578998 at 1e-4,
-/// linear in δ and extrapolating to 0.057923 at δ = 0; the operands
-/// alone hold 0.021713 (stem) and 0.036485 (leaf), so the two overlap
-/// by about 2.7e-4.
+/// most `δ ·` area ([`pncad::mesh::validate::check_volume`]). The
+/// operands alone hold 0.049438 (stem) and 0.036485 (leaf), so the two
+/// overlap by about 2.7e-4.
 ///
-/// At ε 1e-6 and 1e-12 the volume's enclosure is held to the certificate
-/// read at 1e-9 ([`WALL8_VOLUME`]): at 1e-6 it refused while a
-/// trim piece's one-way test metered a length the lane's own cut made
-/// short (`work/quad/a-trim-pieces-one-way-test-refuses-two-demo-joins-at-1e-6.md`,
-/// closed when that test was retired).
+/// At every ε the volume's enclosure is held to the certificate read at
+/// 1e-9 ([`WALL8_VOLUME`]).
 ///
 /// # Panics
 ///
 /// Where the union refuses, comes back empty, does not mesh closed and
 /// wound, or its volume misses its mesh's by more than the chordal
-/// deficit allows, or (at ε 1e-6 and 1e-12) misses the 1e-9 certificate.
+/// deficit allows, or misses the 1e-9 certificate.
 fn wall8_measures(what: &str, tol: Tol) {
     const DELTA: f64 = 3e-4;
     let pieces = plant::<f64>(tol);
@@ -2193,25 +1963,23 @@ fn wall8_measures(what: &str, tol: Tol) {
          1e-9 certificate's {held:.1e}",
         tol.eps()
     );
-    if tol.eps() != 1e-9 {
-        assert!(
-            (volume - centre).abs() <= pad + held,
-            "wall 8 ({what}): the volume {volume:.7} ± {pad:.1e} m³ at ε {:e} misses the \
-             1e-9 certificate {centre} ± {held:.1e}",
-            tol.eps()
-        );
-    }
+    assert!(
+        (volume - centre).abs() <= pad + held,
+        "wall 8 ({what}): the volume {volume:.7} ± {pad:.1e} m³ at ε {:e} misses the \
+         1e-9 certificate {centre} ± {held:.1e}",
+        tol.eps()
+    );
     println!(
-        "   wall 8 RETIRED at ε {:e} — {what}: the union builds, volume {volume:.7} ± \
+        "   wall 8 — RETIRED at ε {:e}: {what}: the union builds, volume {volume:.7} ± \
          {pad:.1e} m³, its mesh at δ {DELTA:e} {:.7}",
         tol.eps(),
         pncad::mesh::validate::signed_volume(&mesh)
     );
 }
 
-/// The lily's frontier, run live: every shape the plant WANTED and the
-/// kernel would not state, attempted for real and pinned by its own
-/// typed refusal.
+/// The lily's frontier, run live: the shapes the plant wanted past what
+/// it ships. Each is attempted for real, and either pinned by its own
+/// typed refusal or, once it builds, held to what it built.
 pub fn wall_probes<S: Scalar>(tol: Tol) {
     println!("\n-- the lily's walls: what a plant asks for that the kernel will not say --");
     let pieces = plant::<S>(tol);
@@ -2225,22 +1993,13 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     // The pieces the walls below hand to the boolean doors, finished
     // once.
     let operand = |name: &str| finished(name, by(name).clone(), tol);
-    let (stem, arch, lant) = (
-        &operand("lily_stem"),
-        &operand("lily_arch"),
-        &operand("lily_lantern"),
-    );
+    let (stem, lant) = (&operand("lily_stem"), &operand("lily_lantern"));
     let leaf_a = &operand("lily_leaf_a");
-    let arch_caps = pieces
-        .iter()
-        .find(|p| p.name == "lily_arch")
-        .and_then(|p| p.caps.as_ref())
-        .expect("the arch is a partial revolve, so it has joint frames");
 
     // The junction wall 2 asks about, measured before it is asked for:
     // the flower's neck circle and the arch's terminal meridian circle
     // are ONE circle, in closed form off both stored carriers.
-    let (_, weld, res, runner_up) = weld_circle(lant, arch, arch_caps);
+    let (_, weld, res, runner_up) = weld_circle(lant, &stem_tubes(tol).arch);
     println!(
         "   the weld circle — centre ({:.6}, {:.6}, {:.6}), r = {:.3}, normal \
          ({:.6}, {:.6}, {:.6}): the arch's terminal meridian circle and the \
@@ -2260,50 +2019,25 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         runner_up
     );
 
-    // Wall 1 — RETIRED, kept live. The stem's two arcs meet on a shared
-    //    disc, an exact coincident planar contact the union glues on its
-    //    decided zero, and the glue builds: the section certificate
-    //    reads the two tube walls (tori with parallel axes apart) as two
-    //    loops, mirror images across the weld plane, each outside one
-    //    face's window. The scene still ships the stem as two pieces;
-    //    gluing them is the scene's own change to make.
-    let glued = crate::booleans::try_union(stem, arch, tol)
-        .expect("the stem's two arcs glue into one stem");
-    assert_eq!(
-        glued.body().map(|b| b.body.shells().count()),
-        Some(1),
-        "the glued stem is one shell"
-    );
-    println!("   wall 1 — RETIRED: the stem's two arcs glue into one stem");
-
-    // Wall 2 — RETIRED, kept live. The flower grows out of the pedicel:
-    //    the neck cone's rim and the arch tube's terminal meridian circle
-    //    are one circle, asserted above off both stored carriers. The
-    //    crossing layer passes it as an edge lying on the torus wall,
-    //    the throat disk and the arch's cap are decided on their zero,
-    //    and the interior-loop guard reads the neck cone against the
-    //    arch's torus wall through the section value's cone × torus
-    //    pose, marched, so the union builds. The scene still ships the
-    //    flower and the arch as two pieces; welding them is the scene's
-    //    own change to make.
-    let welded = pncad::topo::union(lant, arch, tol).expect("the lantern welds onto the arch");
+    // Wall 2 — RETIRED, kept live. The flower grows out of the stem: the
+    //    neck cone's rim and the arch tube's terminal meridian circle are
+    //    one circle, asserted above, and the throat disk lies on the
+    //    arch's end cap. The scene ships the flower as its own piece,
+    //    which has its own colour.
+    let welded = pncad::topo::union(lant, stem, tol).expect("the lantern welds onto the stem");
     assert_eq!(
         welded.body().map(|b| b.body.shells().count()),
         Some(1),
         "the welded flower is one shell"
     );
-    println!("   wall 2 — RETIRED: the lantern welds onto the arch");
+    println!("   wall 2 — RETIRED: the lantern welds onto the stem");
 
-    // 3. The lily's leaves DO leave their own plane now — each blade
-    //    is a lanceolate section swept along an arching spine. What is
-    //    still refused is the cheap way to ask for it: an EXTRUSION that
-    //    leans off the sketch normal takes a profile of lines alone, and
-    //    a leaf is two arcs, whose leaning walls are elliptic cylinders.
-    //    The probe pins that refusal, not the out-of-plane blade, which
-    //    the scene above builds live.
+    // 3. The cheap way to ask for a leaf out of its own plane: an
+    //    EXTRUSION that leans off the sketch normal takes a profile of
+    //    lines alone, and a leaf is two arcs, whose leaning walls are
+    //    elliptic cylinders.
     let leafp = {
         let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, 0.0)));
-        // Algebra-authored (LIB-G1): via-point arcs (see `leaf`).
         let lp = Open
             .at(p2(0.0, 0.0))
             .arc_to(
@@ -2353,11 +2087,10 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         "model buds as spheroids",
     );
 
-    // Wall 5 — RETIRED. A mirror is a construction now
-    //    (`topo::mirror_body`): a leaf mirrored across the plant's plane
-    //    builds, and is a body at rest. The scene mirrors its short
-    //    swept leaf across the stem ([`across_the_stem`]); this keeps
-    //    the lofted leaf's mirror live beside it.
+    // Wall 5 — RETIRED, kept live. A leaf mirrored across the plant's
+    //    plane is a body at rest. The scene mirrors its short swept leaf
+    //    across the stem ([`across_the_stem`]); this keeps the lofted
+    //    leaf's mirror live beside it.
     let across = pncad::topo::Reflection::across(p3(0.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), tol)
         .expect("the plant's plane has a normal");
     let mirrored = pncad::topo::mirror_body(leaf_a, &across, tol)
@@ -2365,16 +2098,9 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     finished("lily_leaf_a mirrored", mirrored, tol);
     println!("   wall 5 — RETIRED: a leaf mirrored across the plant's plane builds at rest");
 
-    // Wall 6 — RETIRED, kept live. The lantern's mouth was a hard
-    //    circle where the sphere zone meets the conical pucker, and the
-    //    wall asked a rolling ball to soften it by requesting EVERY edge
-    //    of the lantern at once. A seam meridian, an edge with the same
-    //    sphere on both sides, is a smooth seam the fillet leaves as it
-    //    is, so that request rolls every rim; the rim itself, asked for
-    //    by name, rolls too. The scene
-    //    now rolls it ([`roll_the_mouth`], r = [`FLOWER_MOUTH_ROLL`]),
-    //    and what stays live is that the lantern the scene ships carries
-    //    the band: one torus face, coaxial with the flower.
+    // Wall 6 — RETIRED, kept live. The lantern the scene ships has its
+    //    mouth rolled ([`roll_the_mouth`], r = [`FLOWER_MOUTH_ROLL`]):
+    //    one torus face, coaxial with the flower.
     let bands = lant
         .faces()
         .filter(|(fk, _)| lant.face_surface(*fk).map(|g| g.kind()) == Ok(SurfaceKind::Torus))
@@ -2385,16 +2111,16 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
          the scene, one torus band, at rest"
     );
 
-    // 7. RETIRED: the lantern carved with its three tepal seams draws.
-    //    Carving a seam is a sphere-on-sphere subtract, and the ball
-    //    meets the spherical zone and clears the conical pucker's exact
-    //    frustum (measured in this module's `verbs_gate_r1_probes`). The
-    //    three seams are the same ball turned a third of a turn about the
-    //    lantern's axis ([`seamed_lantern`]); the seam a third of a turn
-    //    round misses the zone's seam meridian, so its section is a
-    //    ring of the zone's one face, and the chart lane meshes that
-    //    face's outer loop less the ring. The scene's lanterns do not
-    //    carry the seams yet
+    // Wall 7 — RETIRED, kept live. The lantern carved with its three
+    //    tepal seams draws. Carving a seam is a sphere-on-sphere subtract,
+    //    and the ball meets the spherical zone and clears the conical
+    //    pucker's exact frustum (measured in this module's
+    //    `verbs_gate_r1_probes`). The three seams are the same ball turned
+    //    a third of a turn about the lantern's axis ([`seamed_lantern`]);
+    //    the seam a third of a turn round misses the zone's seam meridian,
+    //    so its section is a ring of the zone's one face, and the chart
+    //    lane meshes that face's outer loop less the ring. The scene's
+    //    lanterns do not carry the seams yet
     //    (`work/tesslane/the-lily-lanterns-can-take-their-three-tepal-seams.md`).
     //    One carve runs at the walls' own scalar, so its decisions record
     //    under the probe scalar like every other wall's; the mesher is an
@@ -2424,60 +2150,24 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         )
     });
     println!(
-        "   wall 7 RETIRED — the lantern carved with its three tepal seams draws: {} \
+        "   wall 7 — RETIRED: the lantern carved with its three tepal seams draws: {} \
          triangles",
         pncad::mesh::validate::triangle_count(&drawn)
     );
-    // 8. The leaf GROWS OUT OF the stem. The scene roots the long leaf
-    //    in the middle of the lower stem: its lower cap's chord midpoint
-    //    lies on the tube's axis, and its margins stand outside the tube
-    //    either side, a clasping base (both pinned off the stored bodies
-    //    by `review_probes::the_long_leaf_grows_from_the_middle_of_the_stem`).
+    // Wall 8 — RETIRED at `f64`, kept live. The leaf GROWS OUT OF the
+    //    stem. The scene roots the long leaf in the middle of the lower
+    //    stem: its lower cap's chord midpoint lies on the tube's axis, and
+    //    its margins stand outside the tube either side, a clasping base
+    //    (both pinned off the stored bodies by
+    //    `review_probes::the_long_leaf_grows_from_the_middle_of_the_stem`).
     //    So the join is the two pieces as authored, unioned, with no
-    //    placement of its own. The tube's wall crosses the lens's ridge
-    //    and keel walls in one loop about the sheath's lower end, and its
-    //    cap in two chords; the margin seams pass outside it. The walls
-    //    cross steeply all round: sampled off the authored numbers, the
-    //    sine of their angle is 0.81 or more on the walls and 1 at the
-    //    cap. That reading is not asserted: nothing in the kernel reads
-    //    this crossing yet, and the refusal below comes before any.
+    //    placement of its own. The tube's wall crosses the lens's ridge and
+    //    keel walls in one loop about the sheath's lower end, and its cap
+    //    in two chords; the margin seams pass outside it.
     //
-    //    The union's sweep reads the leaf's spline seams against the
-    //    tube's torus wall through the curve × face table's ring
-    //    composite, and gets past them. A vertex of the stem, operand A,
-    //    pierces the first of the leaf's two NURBS walls, at (−0.061, 0,
-    //    0.105). The vertex-on-face pass reads the wall's outward normal
-    //    at the chart point the sweep placed the pierce at, and mints the
-    //    pierce's ring there with the wall's rows standing as found.
-    //
-    //    The join's germ mint then carries the germ pair of the lower
-    //    stem's torus wall (A) against the leaf's ridge wall (B), and
-    //    that pair's section is a torus × spline one, read whole over
-    //    the wall's chart. The section hugs the leaf's lower cap rim,
-    //    within a hundredth of the wall's chart of the root station
-    //    along the middle two thirds of the rim. The reading marches it
-    //    and accounts the rest of the chart, each cell cleared by the
-    //    torus's quartic over the cell's box, read as the meet of its
-    //    expanded and its factored forms.
-    //
-    //    The pierce pass then asks the faces of the leaf whether they
-    //    hold the point where one of its vertices pierces the tube. Each
-    //    of the leaf's two NURBS walls carries a ring of one null edge at
-    //    the point where an edge of the tube, in `y = 0`, crosses it, at
-    //    (−0.061, 0, 0.105) and (−0.060, 0, 0.058). The ring is a point and
-    //    bounds no area, so each wall's trim reads its outer loop alone.
-    //
-    //    The slit pass then asks one of the leaf's circle rim arcs, a
-    //    planar cap's edge, whether it lies in the leaf's other NURBS
-    //    wall, which holds both the arc's vertices. The curve × face
-    //    table's spline-face arm reads the arc meeting that wall's chart
-    //    at its ends alone, so it lies in no piece of the wall, and the
-    //    union is built. At every ε its result gate measures it,
-    //    the two lofted walls by the trimmed lane's composite inner rule
-    //    (their profile arc's middle weight is interpolated along the
-    //    loft, so their weights vary both ways), and the union stands
-    //    ([`wall8_measures`], which holds its volume to its mesh's, and
-    //    at 1e-6 and 1e-12 to the 1e-9 certificate).
+    //    The tour's own scalar builds it and [`wall8_measures`] holds what
+    //    it built. A scalar with no march lane refuses it at the section
+    //    of the tube's torus wall with the leaf's ridge wall.
     let wall8 = "grow the long leaf out of the stem (its NURBS walls through the \
                  lower stem's torus wall)";
     if <S as pncad::geom_core::Real>::NAME == <f64 as pncad::geom_core::Real>::NAME {
@@ -2551,18 +2241,14 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         );
     }
 
-    // 13 — RETIRED. It pinned the merge door SHUT on a full revolve's
-    //      axis-touching caps: two half-faces on one plane key. #1031's
-    //      pole half opened that door, and then the sweep stopped
-    //      needing it: a full revolve sweeps a planar wall whole, so the
-    //      lantern's caps arrive as ONE face each and there is nothing
-    //      left to merge. What replaces the wall is that measurement,
-    //      asserted on this scene's own lantern.
+    // Wall 13 — RETIRED, kept live. A full revolve sweeps a planar wall
+    //    whole, so the lantern's two axis-touching caps arrive as ONE face
+    //    each and the merge door finds nothing to merge.
     {
         let mut before = Body::clone(lant);
         let outcome = before
             .merge_coplanar_faces(tol)
-            .expect("probe 13 RETIRED: the merge door stays open");
+            .expect("the merge door reads the lantern");
         println!(
             "   wall 13 — RETIRED: the lantern's two axis-touching caps arrive \
              as one face each ({} merge group(s))",
@@ -2571,39 +2257,11 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         assert_eq!(outcome.groups.len(), 0, "no cap arrives split");
     }
 
-    // 15 — RETIRED. The swept leaves fit at `BLADE_V_DEGREE`, and the
-    //      tour's own gate (`gated` in `lib.rs`) holds every body to
-    //      tier 3 at each ε row the tour runs, so no probe repeats it.
-
-    // 16 — RETIRED. The lofted blades take the swept leaves' lens,
-    //      and the tour's gate holds them to tier 3 at each ε row as it
-    //      does every body, so no probe repeats it.
-
     println!(
-        "   (wall 9 — a TAPERING SWEEP — is still an ABSENCE rather than a \
-         refusal, so it cannot be probed at runtime: `sweep_body` takes ONE \
-         profile and derives its own frame, so there is no argument in which \
-         a taper or a roll could be asked for and refused. What changed is \
-         that the shapes it named are no longer out of reach — `lily_leaf_a` \
-         and the three sepals are `loft_body` calls that taper AND roll, \
-         because a loft takes the sections and the placements as separate \
-         lists and both are the author's. The absence is now exactly the \
-         one-op convenience: taper along a path-following frame, without \
-         hand-placing every station. Walls 10 and 11 CLOSED with M6-3 — \
-         `sweep::sweep_body` is the general-path sweep body and \
-         `sweep::loft_body` the skin assembly, and this scene builds two \
-         swept blades and four lofted ones live. Wall 10's closure was only \
-         PARTIAL until #207: every curved path refused at assembly on the \
-         skin fit's synthesized weight channel, so the general-path sweep \
-         had no successful caller until that fix.)"
+        "   (wall 9 — a TAPERING SWEEP — is an ABSENCE rather than a refusal, so \
+         it cannot be probed at runtime: a sweep takes ONE section, so there is \
+         no argument in which a taper or a roll could be asked for. The long \
+         leaf and the sepals are lofts for that reason, each with every station \
+         placed by hand.)"
     );
 }
-
-// ---------------------------------------------------------------
-// Review probes (PR #175 adversarial review, `review/lily`): the
-// G1/placement claims checked against the STORED geometry, not the
-// construction code, plus the finding-13 tessellation table
-// re-measured. Kept as tests so a silent placement regression
-// (finding 11: sign/handedness errors produce a valid solid in the
-// wrong place) fails loud here.
-// ---------------------------------------------------------------
