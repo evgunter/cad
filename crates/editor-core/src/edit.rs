@@ -11383,7 +11383,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                     name: doc.spoken_name(to),
                 });
             }
-            check_name_steps(doc, &new, to)?;
+            check_name_steps(doc, new, to)?;
             // The source must have ONCE existed (ids are monotone and
             // never reused): dead-but-once-lived is exactly the
             // NodeGone repair. One never minted is of a document saved

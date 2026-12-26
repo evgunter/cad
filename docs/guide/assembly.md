@@ -249,9 +249,10 @@ bundle back.
 
 ### Naming a face of an instance
 
-`Evaluation.select`, asked of the instance, gives the name. Two
-instances of one part give their faces the same names, and the node you
-read says which copy is meant.
+`Evaluation.select`, asked of the instance, gives the name. An
+instance marks each name of its copy as its own, so two instances of one
+part share no name. A pattern says the mark as a `Copy` segment over the
+part's own name.
 
 ```python
 import tempfile
@@ -300,12 +301,12 @@ def prism(seed, width, depth, height):
 def instance_cap(ev, instance, side):
     """One instance's cap face, read at the instance.
 
-    The part's own cap name: the part's placement copies its body's
-    names as they are, and the instance copies the part's product as
-    it is. Nothing reads inside a name.
+    The part's own cap name under the instance's mark. Nothing reads
+    inside a name.
     """
     cap = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.Cap).side(side))
-    found = ev.select(instance, Selector.of(cap))
+    marked = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.Copy).of([cap]))
+    found = ev.select(instance, Selector.of(marked))
     assert len(found) == 1, f"expected one face, got {found}"
     return found[0]
 
@@ -687,7 +688,8 @@ def prism(seed, width, depth, height):
 
 def instance_cap(ev, instance, side):
     cap = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.Cap).side(side))
-    (found,) = ev.select(instance, Selector.of(cap))
+    marked = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.Copy).of([cap]))
+    (found,) = ev.select(instance, Selector.of(marked))
     return found
 
 
@@ -830,7 +832,8 @@ def prism(seed, width, depth, height):
 
 def instance_cap(ev, instance, side):
     cap = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.Cap).side(side))
-    (found,) = ev.select(instance, Selector.of(cap))
+    marked = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.Copy).of([cap]))
+    (found,) = ev.select(instance, Selector.of(marked))
     return found
 
 

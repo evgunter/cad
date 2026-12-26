@@ -310,7 +310,7 @@ class TestBenchLayout(BenchWorkspace):
         first = doc.place(family[0], doc.world, Placed.identity())
         shelf_i = doc.insert(Node.instantiate_part(self.shelf_ref, doc.world))
         ev = evaluate(doc, resolver=self.ws)
-        cap = one(ev.select(first, cap_selector(CapEnd.End, [SegTag.Member])))
+        cap = one(ev.select(first, cap_selector(CapEnd.End, [SegTag.Member, SegTag.Copy])))
         bottom = one(ev.select(shelf_i, cap_selector(CapEnd.Start, PART_FACE)))
         joint, values = rest(
             doc, shelf_i, (shelf_i, bottom), (first, cap), SHELF_ON_POST
@@ -1687,15 +1687,15 @@ class TestAPoseFollowsItsFace(BenchWorkspace):
         self.assertNotEqual(plus, MateValue(Coord.slide("y"), 0.1 * m))
 
     def test_a_vanished_face_refuses_where_the_placement_evaluates(self):
-        # The post's own cap, as the instance's copy carries it verbatim,
-        # re-headed at a node the post does not have: the shape of a
+        # The post's own cap under the instance's mark, re-headed there
+        # at a node the post does not have: the shape of a
         # name whose face an edit removed.
         import json
 
         probe = Doc("from-face-vanished-probe")
         probe_i = self.pinned(probe, self.post_ref)
         spelled = json.loads(self.instance_face(probe, probe_i, CapEnd.End))
-        spelled["node"] = "0:0000000000000063"
+        spelled["path"][0]["Copy"]["node"] = "0:0000000000000063"
         # The door is structural, so the mate is admitted; the pose it
         # reads does not evaluate, which is the placement's refusal.
         doc, _, shelf_i, mate, _ = self.seated(

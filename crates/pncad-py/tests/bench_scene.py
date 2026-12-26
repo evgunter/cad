@@ -189,7 +189,7 @@ def cap_selector(side, wrapper=None):
     query one nesting deeper. Nothing here reads inside a name.
 
     `PART_FACE` is the wrapper a part's face wears seen through an
-    instance: none, since a copy carries its source's names verbatim.
+    instance: the instance's own mark, `Copy`.
     """
     pat = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.Cap).side(side))
     for tag in reversed(wrapper or []):
@@ -198,9 +198,8 @@ def cap_selector(side, wrapper=None):
 
 
 #: A part's face as an instance of the part names it: the part's
-#: product name, its body's own face, which its one world placement's
-#: copy and the instance's copy carry verbatim.
-PART_FACE = []
+#: product name, its body's own face, under the instance's mark.
+PART_FACE = [SegTag.Copy]
 
 
 def one(found):
@@ -213,9 +212,8 @@ def instance_face(store, doc, node, side):
 
     The mate-authoring flow, and the reason no name has to be
     hand-composed: instantiate, evaluate against the store, then SELECT
-    on the instantiate node. What comes back is the part's own name,
-    as the instance's copy carries it, read at that node, which is what
-    a mate reference is.
+    on the instantiate node. What comes back is the part's own name
+    under the instance's mark, which is what a mate reference is.
     """
     found = evaluate(doc, resolver=store).select(node, cap_selector(side, PART_FACE))
     return one(found)
