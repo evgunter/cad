@@ -6291,7 +6291,12 @@ pub fn flatten(
         // own, read in the member: the `⊔` only grouped the copy. A member
         // that is a family reads the one of its members they name
         // ([`unwound_selection`]). A pose spells a pick's entities so too,
-        // as the whole copy does, and its member is the pick's.
+        // as the whole copy does, and its member is the pick's. A
+        // placement's selection in what it copies stays in that, which its
+        // own sides must select in.
+        let copied = doc
+            .copied_read(reader)
+            .is_some_and(|read| doc.through_sources(read) == doc.through_sources(select.body.read));
         let picked = reads.member_read(select.body.read);
         let group = doc
             .operation_of(source)
@@ -6303,7 +6308,7 @@ pub fn flatten(
             _ => None,
         };
         if !select.body.is_indexed()
-            && (picked.is_some() || reads.reads_whole(select.body.read))
+            && (picked.is_some() || !copied && reads.reads_whole(select.body.read))
             && let Some(members) = names.iter().map(member).collect::<Option<Vec<_>>>()
             && let Some(&(read, _)) = members.first()
             && members.iter().all(|(r, _)| *r == read)

@@ -546,6 +546,38 @@ fn an_instance_mated_by_a_named_side_to_a_pick_is_kept() {
     assert!(after.var_named("Own").is_some(), "the side keeps its name");
 }
 
+/// Two copies of the instance's copy and one of its bolt, each mated by a
+/// side that selects what it copies, by the body or by the placement's own
+/// source: the side moves with the source.
+#[test]
+fn a_mated_copy_of_the_instances_copy_is_kept() {
+    let (part, host) = bolted("copy-mated");
+    let (doc, base) = block(host.doc.clone(), 0.3, 0.7);
+    let (doc, y) = at(doc, base, [4.0, 0.0, 0.0]);
+    let mated = |doc, copied: Operand, by_source: bool, x: f64| {
+        let node = fixture::stood(BodyRead::plain(copied));
+        let (doc, copy) = insert(doc, node);
+        let source = doc.copied_read(copy).unwrap();
+        let body = if by_source { source } else { host.c };
+        let on = Operand::select(body, vec![part.whole_cap()]);
+        let to = Operand::select(y, vec![cap(base)]);
+        let mate = fixture::same(fixture::plane(on), fixture::plane(to));
+        let slide = editor_core::Coord::slide(editor_core::TargetAxis::X);
+        fixture::mated(doc, copy, mate, &[(slide, len(x))]).0
+    };
+    let doc = mated(doc, host.c.into(), false, 5.0);
+    let doc = mated(doc, host.c.into(), true, 10.0);
+    let doc = mated(doc, pick(host.c, &[part.b]), true, 15.0);
+    let (doc, list) = assemble(
+        doc.clone(),
+        (doc.placements().into_iter())
+            .filter(|&id| doc.node_space(id) == Some(VarId::WORLD))
+            .map(|id| out(&doc, id).into())
+            .collect(),
+    );
+    kept(&product(doc, list), &host);
+}
+
 /// Only a seat mints a selection, so one that nothing reads cannot be
 /// written again, and either verb refuses rather than leave it reading a
 /// pick of nothing.
