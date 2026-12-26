@@ -25,7 +25,8 @@
 //! partner less `K` is two solids touching at the node), measures within
 //! its pad and four times that error of the oracle, and answers
 //! `point_in_solid` as the operands' depths do. The points are off the
-//! common tangent plane about the node, in each of the four parts round it (in `K` alone, the partner alone, both, neither),
+//! common tangent plane about the node, in each of the four parts round it
+//! (in `K` alone, the partner alone, both, neither),
 //! each operand's depth `10⁻³` or more clear of zero ([`about_node`]);
 //! spread through each operand ([`Convex::inside`], which reaches a
 //! partner's parts outside `K`); and over a `5³` grid. Every point is
