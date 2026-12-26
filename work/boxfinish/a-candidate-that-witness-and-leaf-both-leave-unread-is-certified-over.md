@@ -40,8 +40,9 @@ member may not share, was not read one by one.
 - each reader, which would refuse at the witness where it ran out, or say apart
   "unread, and so at every member" and "ran out".
 
-**Done when** either is built, with a row on a member that settles what the
-witness ran out on.
+**Done when** no leaf certifies over one: a leaf that leaves one is split
+whatever its witness holds, and a witness that leaves one refuses the drive once,
+before any leaf.
 
 ## Counted (2026-12-26, main f53f2eb43b, the default ε)
 
@@ -64,6 +65,14 @@ A print in the drive at each certified leaf, and at each `f64` node that builds.
 
 So a drive that refused each unread candidate, and nothing else, would lose every
 curved wall that certifies once it is cut.
+
+**The readers answer those now.** A pose that is decided to hold no curve of
+tangency, and two walls decided one surface, are answers and no longer unread
+(`geom_brep::CoaxialRead`, `geom_brep::Crossed`, `section_table::sectionless`).
+Counted again on main 8237e5e7b9, the 37 sketches cut at ±1e-3: 33 end, and four
+have no body at the nominal. 19 certify whole and two in part, 38 leaves in all,
+and none has an unread candidate at its witness. Every sketch that certified
+before still does. The three corpus documents hold none at `f64`.
 
 **Not seen by it**: the slow set, topo's and sweep's rows, any other ε, a corpus
 document over a box, and a reading that ran out and left no mark
