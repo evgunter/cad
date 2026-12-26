@@ -488,7 +488,9 @@ fn focal_residual<T: Decide>(
             Trig3::constant(cone.held_point() - origin)
                 .times(&q2)
                 .plus(&Trig3::along(&slant.times(&q2).scaled(cos_a), cone.axis()))
-                .plus(&along(frame).times(&out_from_held(&cone, slant.scaled(sin_a))))
+                .plus(
+                    &along(frame).times(&slant.scaled(sin_a).plus(&Trig::constant(cone.radius()))),
+                )
         }
         Surface::Torus { frame, ring } => {
             let major_radius = ring.major_radius();
@@ -575,15 +577,6 @@ fn read<T: Real>(channel: Channel<T>, t_m: T) -> Result<Read<T>, PcurveCertifyEr
 /// **`S(P(t))` for a harmonic image**, exactly, in the family. The channel
 /// kinds are the chart's (checked by the caller), so each arm reads the
 /// kinds its chart has.
-/// A cone's signed radius along an image, where it has grown by `grown`
-/// since the held circle.
-fn out_from_held<T: Real>(cone: &geom::Cone<T>, grown: Trig<T>) -> Trig<T> {
-    match cone.hold() {
-        geom::ConeHold::Apex => grown,
-        geom::ConeHold::Circle(radius) => grown.plus(&Trig::constant(radius.get())),
-    }
-}
-
 fn chart_image<T: Real>(
     surface: &Surface<T>,
     (u, v): (Channel<T>, Channel<T>),
@@ -628,7 +621,10 @@ fn chart_image<T: Real>(
             let slant = free(&v)?;
             Trig3::constant(cone.held_point() - geom_core::Point3::origin())
                 .plus(&Trig3::along(&slant.scaled(cos_a), cone.axis()))
-                .plus(&radial(cone.held_frame())?.times(&out_from_held(&cone, slant.scaled(sin_a))))
+                .plus(
+                    &radial(cone.held_frame())?
+                        .times(&slant.scaled(sin_a).plus(&Trig::constant(cone.radius()))),
+                )
         }
         Surface::Sphere { frame, radius } => {
             let (center, axis) = (frame.origin(), frame.axis());

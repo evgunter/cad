@@ -427,14 +427,8 @@ impl<T: Real> Surface<T> {
                 },
             ) => frame(f, g) && same(radius.get(), r.get()),
             (Self::Cone(a), Self::Cone(b)) => {
-                let hold = match (a.hold(), b.hold()) {
-                    (ConeHold::Apex, ConeHold::Apex) => true,
-                    (ConeHold::Circle(r), ConeHold::Circle(s)) => same(r.get(), s.get()),
-                    (ConeHold::Apex, ConeHold::Circle(_))
-                    | (ConeHold::Circle(_), ConeHold::Apex) => false,
-                };
                 frame(&a.held_frame(), &b.held_frame())
-                    && hold
+                    && same(a.radius(), b.radius())
                     && same(a.slope().get(), b.slope().get())
             }
             (

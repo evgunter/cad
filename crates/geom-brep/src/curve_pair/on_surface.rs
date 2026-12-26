@@ -715,8 +715,9 @@ impl<T: Decide> SurfaceCurve<T> {
                 let (sin, cos) = cone.slope().sin_cos();
                 // Outward from the axis and back toward the apex, on
                 // either nappe.
-                let back = cone.nappe_along(uv.y).select_le_zero(sin, -sin);
-                let radius = cone.radius_along(uv.y).abs();
+                let rho = cone.radius_along(uv.y);
+                let back = rho.select_le_zero(sin, -sin);
+                let radius = rho.abs();
                 (
                     Family::ConeParallel(Leaning {
                         axis: f.axis(),
@@ -1338,7 +1339,7 @@ impl<T: Decide> SurfaceCurve<T> {
             ChartArm::Torus { major, .. } => ChartChannels::Torus { major },
             ChartArm::Spindle { major, .. } => ChartChannels::Spindle { major },
             ChartArm::Cone(cone) => {
-                let mirror = match decide(cone.nappe(h))? {
+                let mirror = match decide(cone.above_apex(h))? {
                     Sign::Zero => return Ok(Sign::Positive),
                     Sign::Positive => false,
                     Sign::Negative => true,
@@ -1347,9 +1348,8 @@ impl<T: Decide> SurfaceCurve<T> {
                     return Ok(Sign::Negative);
                 }
                 let (sin, cos) = cone.slope().sin_cos();
-                let hold = cone.hold();
                 ChartChannels::Cone {
-                    hold,
+                    radius: cone.radius(),
                     sin,
                     cos,
                     mirror,

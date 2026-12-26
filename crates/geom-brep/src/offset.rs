@@ -203,11 +203,7 @@ impl<T: geom_core::Real> ConeOffset<T> {
     /// the cone's slope, and `v` from the base's apex. A base held at a
     /// circle counts its own from there, `r/sin α` further along.
     pub fn shift(&self) -> T {
-        let slide = self.d / self.cone.slope().get();
-        match self.cone.hold() {
-            geom::ConeHold::Apex => slide,
-            geom::ConeHold::Circle(_) => slide - self.cone.apex_v(),
-        }
+        self.d / self.cone.slope().get() - self.cone.apex_v()
     }
 
     /// The displacement the action applies to `p`, a point of the BASE

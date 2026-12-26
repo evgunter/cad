@@ -170,10 +170,7 @@ pub fn cone_elevation<T: Real>(
     nappe: Option<crate::Nappe>,
     p: Point3<T>,
 ) -> T {
-    let geom::ConeHold::Circle(_) = cone.hold() else {
-        return elevation_from_apex(cone.axis_line(), cone.slope(), nappe, p);
-    };
-    // The same difference from the radius at the point's height, which no
+    // `s·k` is the cone's signed radius at the point's height, which no
     // apex is formed for.
     let (h, w) = axial_radial(p, cone.held_point(), cone.axis());
     (w.norm() - toward(nappe, cone.radius_at(h))) * cone.slope().cos()
@@ -221,8 +218,8 @@ pub fn cone_gradient<T: Real>(
     let (s_a, c_a) = cone.slope().sin_cos();
     let (h, w) = axial_radial(p, cone.held_point(), cone.axis());
     let rise = match nappe {
-        // copysign-mint: asked — the nearer nappe's gradient, the sign Cone::nappe reads off the axial offset h
-        None => s_a.copysign(cone.nappe(h)),
+        // copysign-mint: asked — the nearer nappe's gradient, the sign of the cone's signed radius at the axial offset h
+        None => s_a.copysign(cone.radius_at(h)),
         Some(nappe) => nappe.turn(s_a),
     };
     w.normalize() * c_a - cone.axis() * rise

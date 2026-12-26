@@ -720,10 +720,7 @@ impl<'a> Writer<'a> {
                 let placement =
                     self.axis2_placement(&frame(), ["cone point", "cone axis", "cone u_ref"])?;
                 let angle = fmt_real(cone.slope().half_angle(), "cone half-angle")?;
-                let r = match cone.hold() {
-                    geom::ConeHold::Apex => "0.0".to_string(),
-                    geom::ConeHold::Circle(radius) => fmt_real(radius.get(), "cone radius")?,
-                };
+                let r = fmt_real(cone.radius(), "cone radius")?;
                 self.emit(&format!("CONICAL_SURFACE('', #{placement}, {r}, {angle})"))
             }
             // `spherical_surface`: S(u, v) = centre + radius·(cos v·

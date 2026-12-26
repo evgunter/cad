@@ -2,11 +2,12 @@
 //! there, and its slope (`crates/geom-core/README.md`, "Where a carrier
 //! is held").
 //!
-//! The point is the origin of the cone's frame. A cone held at a
-//! **circle** has a radius there, decided positive. One held at its
-//! **apex** has none, and its origin is the apex. The two are cases, and
-//! not a radius that may be zero, so a cone held at its apex forms no sum
-//! with a zero, and a radius that is neither cannot be stated.
+//! The point is the origin of the cone's frame. The radius there is
+//! decided positive at a **circle**, and zero exactly at the **apex**:
+//! one that is neither has no way in ([`ConeHold`]). A held point is a
+//! choice of coordinates on one cone, so every formula reads the radius
+//! as the number it is ([`Cone::radius`]), and none asks where the cone
+//! is held.
 //!
 //! **The chart is measured from the held point.** `v` runs along the
 //! generator from the held circle, and the apex stands at
@@ -40,28 +41,6 @@ pub enum ConeHold<T: Real> {
     /// At a circle of this radius. The cone opens along its axis, so its
     /// apex stands behind the held point.
     Circle(Radius<T>),
-}
-
-impl<T: Real> ConeHold<T> {
-    /// `r + grown`: the signed radius where it has grown by `grown` since
-    /// the held point.
-    #[must_use]
-    pub fn grown(self, grown: T) -> T {
-        match self {
-            Self::Apex => grown,
-            Self::Circle(radius) => radius.get() + grown,
-        }
-    }
-
-    /// `rho − r`: how far the signed radius `rho` has grown since the held
-    /// point.
-    #[must_use]
-    pub fn growth(self, rho: T) -> T {
-        match self {
-            Self::Apex => rho,
-            Self::Circle(radius) => rho - radius.get(),
-        }
-    }
 }
 
 /// **A cone** (the module docs): see [`crate::Surface::Cone`] for its
@@ -130,10 +109,20 @@ impl<T: Real> Cone<T> {
         self.frame.origin()
     }
 
-    /// Where on its axis it is held.
+    /// Where on its axis it is held, for a mint or a telling. A formula
+    /// reads [`Self::radius`].
     #[must_use]
     pub fn hold(&self) -> ConeHold<T> {
         self.hold
+    }
+
+    /// The radius `r` at the held point: an exact zero at the apex.
+    #[must_use]
+    pub fn radius(&self) -> T {
+        match self.hold {
+            ConeHold::Apex => T::zero(),
+            ConeHold::Circle(radius) => radius.get(),
+        }
     }
 
     /// The axis that the radius grows along.
@@ -188,20 +177,14 @@ impl<T: Real> Cone<T> {
     /// wall.
     #[must_use]
     pub fn apex_frame(&self) -> Frame<T> {
-        match self.hold {
-            ConeHold::Apex => self.frame,
-            ConeHold::Circle(_) => self.frame.with_origin(self.apex()),
-        }
+        self.frame.with_origin(self.apex())
     }
 
     /// The apex's `v`: `−r/sin α`, as well conditioned as
     /// [`Self::apex`].
     #[must_use]
     pub fn apex_v(&self) -> T {
-        match self.hold {
-            ConeHold::Apex => T::zero(),
-            ConeHold::Circle(radius) => -(radius.get() / self.slope.sin()),
-        }
+        T::zero() - self.radius() / self.slope.sin()
     }
 
     /// Where the ruling of the chart's azimuth `radial`, a unit square to
@@ -209,10 +192,7 @@ impl<T: Real> Cone<T> {
     /// `axis·cos α + radial·sin α`.
     #[must_use]
     pub fn ruling_base(&self, radial: Vec3<T>) -> Point3<T> {
-        match self.hold {
-            ConeHold::Apex => self.held_point(),
-            ConeHold::Circle(radius) => self.held_point() + radial * radius.get(),
-        }
+        self.held_point() + radial * self.radius()
     }
 
     /// The signed radius at the height `h` above the held point,
@@ -220,37 +200,24 @@ impl<T: Real> Cone<T> {
     /// negative on its mirror.
     #[must_use]
     pub fn radius_at(&self, h: T) -> T {
-        self.hold.grown(h * self.slope.get())
+        self.radius() + h * self.slope.get()
     }
 
     /// The signed radius at the slant `v`, `r + v·sin α`.
     #[must_use]
     pub fn radius_along(&self, v: T) -> T {
-        self.hold.grown(v * self.slope.sin())
+        self.radius() + v * self.slope.sin()
     }
 
-    /// **Which nappe the height `h` above the held point is on, by its
-    /// sign**: positive on the one that opens along the axis. Held at the
-    /// apex it is `h`, and at a circle the radius there
-    /// ([`Self::radius_at`]), which is `k` times the height above the
-    /// apex. The two agree in sign and not in size.
+    /// **The height above the apex of a point `h` above the held point**,
+    /// `(r + k·h)/k`: positive on the nappe that opens along the axis,
+    /// negative on its mirror, and the one length that a margin reads a
+    /// nappe by, wherever the cone is held. It errs by a rounding of the
+    /// apex's own height, which only a point beside a far apex feels. A
+    /// reader that wants the sign alone has it from [`Self::radius_at`].
     #[must_use]
-    pub fn nappe(&self, h: T) -> T {
-        match self.hold {
-            ConeHold::Apex => h,
-            ConeHold::Circle(_) => self.radius_at(h),
-        }
-    }
-
-    /// [`Self::nappe`] of the slant `v`: `v` itself where the cone is held
-    /// at its apex, and the radius there ([`Self::radius_along`]) where it
-    /// is held at a circle.
-    #[must_use]
-    pub fn nappe_along(&self, v: T) -> T {
-        match self.hold {
-            ConeHold::Apex => v,
-            ConeHold::Circle(_) => self.radius_along(v),
-        }
+    pub fn above_apex(&self, h: T) -> T {
+        self.radius_at(h) / self.slope.get()
     }
 
     /// The point at `(u, v)`.
@@ -492,8 +459,49 @@ mod tests {
         }
     }
 
-    /// **A cone held at its apex reads as it did when it was a frame and a
-    /// slope**: digests and memo keys read this text.
+    /// **A nappe is one verdict, wherever the cone is held.** Points on
+    /// each side of the apex, inside the band and outside it, read alike
+    /// off one cone held at its apex and at two circles, and by the sign
+    /// that their side has. A margin formed as the radius there is `k`
+    /// times the height, and puts the wider ones in the band.
+    #[test]
+    fn a_nappe_is_one_verdict_wherever_the_cone_is_held() {
+        use crate::ChartPointRead::ConeNappe;
+        use geom_core::k_stats::decide;
+        use geom_core::{Margin, Sign};
+        for zero in [1e-6, 1e-9, 1.37e-12] {
+            let band = Band::new(zero, 10.0 * zero).unwrap();
+            for k in [SLOPES[0], SLOPES[1]] {
+                let slope = ConeSlope::fixture(k);
+                let at_radius = |r: f64| {
+                    let up = Point3::origin() + Vec3::unit_z() * (r / k);
+                    let radius = Radius::fixture(r, Tol::witness());
+                    let frame = Frame::new(up, Vec3::unit_z(), Vec3::unit_x());
+                    Cone::at_circle(frame, radius, slope)
+                };
+                let apex = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+                let holds = [Cone::at_apex(apex, slope), at_radius(1.0), at_radius(2.0)];
+                for (off, want) in [
+                    (20.0 * zero, Some(Sign::Positive)),
+                    (3.0 * zero, None),
+                    (0.5 * zero, Some(Sign::Zero)),
+                    (-0.5 * zero, Some(Sign::Zero)),
+                    (-3.0 * zero, None),
+                    (-20.0 * zero, Some(Sign::Negative)),
+                ] {
+                    let p = Point3::new(0.0, 0.0, off);
+                    for cone in holds {
+                        let h = cone.axis_line().height(p);
+                        let read = decide(ConeNappe, Margin::of(cone.above_apex(h)), band);
+                        assert_eq!(read.ok(), want, "ε {zero:e}, {cone:?}, {off:e} off");
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A cone held at its apex reads as the frame and the
+    /// slope that state it**: digests and memo keys read this text.
     #[test]
     fn a_cone_held_at_its_apex_reads_as_a_frame_and_a_slope() {
         let (circle, apex) = held_twice::<f64>(0.25);

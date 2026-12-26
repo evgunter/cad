@@ -645,14 +645,9 @@ fn point_at(
         Surface::Cylinder { .. } => [copy(Real::atan2(y, x), chart[0]), h],
         Surface::Cone(cone) => {
             // The mirror nappe runs along −radial(u).
-            let nappe = if cone.nappe(h) < 0.0 { -1.0 } else { 1.0 };
-            let v = match cone.hold() {
-                geom::ConeHold::Apex => nappe * Real::sqrt(rho.powi(2) + h.powi(2)),
-                geom::ConeHold::Circle(radius) => {
-                    let (sin, cos) = cone.slope().sin_cos();
-                    h * cos + (nappe * rho - radius.get()) * sin
-                }
-            };
+            let nappe = if cone.radius_at(h) < 0.0 { -1.0 } else { 1.0 };
+            let (sin, cos) = cone.slope().sin_cos();
+            let v = h * cos + (nappe * rho - cone.radius()) * sin;
             // atan2: chart — the chart's own closed form
             [copy(Real::atan2(nappe * y, nappe * x), chart[0]), v]
         }

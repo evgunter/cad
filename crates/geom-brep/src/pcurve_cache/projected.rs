@@ -360,7 +360,7 @@ impl<T: Real> ProjectedChart<T> {
             Self::Cylinder => ChartChannels::Cylinder,
             Self::Cone { sin, cos, nappe } => ChartChannels::Cone {
                 // The image is written in the chart's frame at its apex.
-                hold: geom::ConeHold::Apex,
+                radius: T::zero(),
                 sin,
                 cos,
                 mirror: matches!(nappe, Nappe::Mirror),

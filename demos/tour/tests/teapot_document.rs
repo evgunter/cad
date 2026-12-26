@@ -428,7 +428,7 @@ fn one_request_builds_the_kernels_body() {
                 }
                 Ok(Surface::Plane { .. }) => "plane".to_owned(),
                 Ok(Surface::Cylinder { .. }) => "cylinder".to_owned(),
-                Ok(Surface::Cone { .. }) => "cone".to_owned(),
+                Ok(Surface::Cone(_)) => "cone".to_owned(),
                 Ok(Surface::Sphere { .. }) => "sphere".to_owned(),
                 _ => "?".to_owned(),
             })

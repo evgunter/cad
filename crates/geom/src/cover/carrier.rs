@@ -97,8 +97,8 @@ pub enum Meridian<T: Real> {
     /// The two lines `(ρ ∓ r) cos = ±h sin` through the apex: a cone's of
     /// radius `r` at `h = 0`, one for each nappe.
     Lines {
-        /// Where the cone is held: its radius at `h = 0`.
-        hold: crate::ConeHold<T>,
+        /// The radius at `h = 0`.
+        radius: T,
         /// The half-angle's sine.
         sin: T,
         /// The half-angle's cosine.
@@ -128,8 +128,8 @@ impl<T: Real> Meridian<T> {
             }),
             Surface::Cone(cone) => {
                 let (sin, cos) = cone.slope().sin_cos();
-                let hold = cone.hold();
-                Some(Self::Lines { hold, sin, cos })
+                let radius = cone.radius();
+                Some(Self::Lines { radius, sin, cos })
             }
             Surface::Sphere { .. }
             | Surface::Spheroid { .. }
@@ -149,9 +149,9 @@ impl<T: Real> Meridian<T> {
                 (((rho - major).powi(2) + h.powi(2)).sqrt() - minor, None)
             }
             Self::Wall { radius } => (rho - radius, None),
-            Self::Lines { hold, sin, cos } => (
-                off_meridian_line((sin, cos), (hold.growth(rho), h)),
-                Some(off_meridian_line((-sin, cos), (hold.grown(rho), h))),
+            Self::Lines { radius, sin, cos } => (
+                off_meridian_line((sin, cos), (rho - radius, h)),
+                Some(off_meridian_line((-sin, cos), (rho + radius, h))),
             ),
         }
     }

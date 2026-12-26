@@ -8078,9 +8078,10 @@ struct ChartWindings {
 /// of [`chart_stretch_sup`]'s azimuth column: cylinder `r`, sphere `r`
 /// (true arm `r·cos v ≤ r`), spheroid its equatorial radius `a` (true
 /// arm `a·cos v`), torus `R + r` (the outer equator's), cone
-/// `v_sup·sin α` — the cone has no surface-level constant, so the
-/// caller supplies the pcurve box's own `|v|` sup, which dominates the
-/// local arm `v·sin α` everywhere the object being metered lives.
+/// `r + v_sup·sin α`, `r` its held radius — the cone has no
+/// surface-level constant, so the caller supplies the pcurve box's own
+/// `|v|` sup, which dominates the local arm `|r + v·sin α|` everywhere
+/// the object being metered lives.
 /// `v_sup` is read on the cone only.
 fn azimuth_lever<T: Real>(surface: &Surface<T>, v_sup: T) -> T {
     match *surface {
@@ -8109,8 +8110,8 @@ fn azimuth_lever<T: Real>(surface: &Surface<T>, v_sup: T) -> T {
 /// cylinder `r` (exact); sphere `r·cos v` at the window's largest `|v|`
 /// (`v` is a latitude, so `cos` decreases in `|v|` up to the pole, where
 /// it reads zero); torus `R − r` (`R + r·cos v ≥ R − r` at every `v`);
-/// cone `v_inf·sin α` with `v_inf` the window's least `|v|`, zero where
-/// the window straddles the apex; spindle sheet `R + r·cos v` at the
+/// cone the least `|r + v·sin α|` over the window, zero where it
+/// straddles the apex; spindle sheet `R + r·cos v` at the
 /// window's largest `|v|` (`cos` decreases in `|v|` up to `π`, and the
 /// sheet's apexes read zero). Never negative: a window on a pole or an
 /// apex reads zero.
@@ -8135,12 +8136,9 @@ pub fn azimuth_lever_inf<T: Real>(surface: &Surface<T>, v_lo: T, v_hi: T) -> Inf
             let (major_radius, minor_radius) = sheet.radii();
             major_radius + minor_radius * v_lo.abs().max(v_hi.abs()).min(T::pi()).cos()
         }
-        Surface::Cone(cone) => match cone.hold() {
-            geom::ConeHold::Apex => v_lo.max(T::zero() - v_hi).max(T::zero()) * cone.slope().sin(),
-            geom::ConeHold::Circle(_) => cone
-                .radius_along(v_lo)
-                .max(T::zero() - cone.radius_along(v_hi)),
-        },
+        Surface::Cone(cone) => cone
+            .radius_along(v_lo)
+            .max(T::zero() - cone.radius_along(v_hi)),
         Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => unreachable!(
             "azimuth_lever_inf: a {} chart has no azimuth, and every caller asks on a \
              periodic chart only",
@@ -13384,7 +13382,7 @@ fn farthest_at<T: Real>(
 ) -> (T, T) {
     let (anchor, size) = match *surface {
         Surface::Plane { frame, .. } => (frame.origin(), T::zero()),
-        Surface::Cone(cone) => (cone.held_point(), cone.hold().grown(T::zero())),
+        Surface::Cone(cone) => (cone.held_point(), cone.radius()),
         Surface::Cylinder { frame, radius, .. } | Surface::Sphere { frame, radius, .. } => {
             (frame.origin(), radius.get())
         }

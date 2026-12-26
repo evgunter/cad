@@ -243,7 +243,7 @@ fn chart_of(surface: &Surface<f64>) -> (&'static str, bool) {
     match surface {
         Surface::Plane { .. } => ("plane", false),
         Surface::Cylinder { .. } => ("cylinder", true),
-        Surface::Cone { .. } => ("cone", true),
+        Surface::Cone(_) => ("cone", true),
         Surface::Sphere { .. } => ("sphere", true),
         Surface::Spheroid { .. } => ("spheroid", true),
         Surface::Torus { .. } => ("torus", true),

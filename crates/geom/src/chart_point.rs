@@ -289,8 +289,8 @@ pub enum ChartChannels<T: Real> {
     Cylinder,
     /// `u` the azimuth of `σ·(x, y)`, `v = h·cos α + (σ·ρ − r)·sin α`.
     Cone {
-        /// Where the cone is held: its radius `r` at `h = 0`.
-        hold: crate::ConeHold<T>,
+        /// The radius `r` at `h = 0`.
+        radius: T,
         /// `sin α`.
         sin: T,
         /// `cos α`.
@@ -344,7 +344,7 @@ impl<T: Real> ChartChannels<T> {
             Self::Plane => (x, y, None),
             Self::Cylinder => (name(ChartAngle::Azimuth, radial), h, Some(rho())),
             Self::Cone {
-                hold,
+                radius,
                 sin,
                 cos,
                 mirror,
@@ -359,7 +359,7 @@ impl<T: Real> ChartChannels<T> {
                 };
                 (
                     name(ChartAngle::Azimuth, direction),
-                    h * cos + hold.growth(sigma * rho) * sin,
+                    h * cos + (sigma * rho - radius) * sin,
                     Some(rho),
                 )
             }
@@ -448,7 +448,7 @@ impl<T: Decide> ChartInverse<T> {
     /// The chart's channels at a point `h` above its frame's origin, and
     /// whether the point's nappe is decided, which off a cone it is.
     fn channels(&self, h: T, band: Band) -> (ChartChannels<T>, bool) {
-        // The cone's nappe ([`crate::Cone::nappe`]): the nearer of the two
+        // The cone's nappe ([`crate::Cone::above_apex`]): the nearer of the two
         // generators in the point's half-plane pair, the `+radial` one on
         // the opening nappe, the mirror one on the other. Within the band
         // of the apex plane both pass within it, so neither is the
@@ -459,10 +459,14 @@ impl<T: Decide> ChartInverse<T> {
             ChartArm::Cylinder { .. } => ChartChannels::Cylinder,
             ChartArm::Cone(cone) => {
                 let (sin, cos) = cone.slope().sin_cos();
-                let nappe = decide(ChartPointRead::ConeNappe, Margin::of(cone.nappe(h)), band);
+                let nappe = decide(
+                    ChartPointRead::ConeNappe,
+                    Margin::of(cone.above_apex(h)),
+                    band,
+                );
                 nappe_decided = matches!(nappe, Ok(Sign::Positive | Sign::Negative));
                 ChartChannels::Cone {
-                    hold: cone.hold(),
+                    radius: cone.radius(),
                     sin,
                     cos,
                     mirror: matches!(nappe, Ok(Sign::Negative)),
@@ -512,7 +516,7 @@ impl<T: Decide> Surface<T> {
     /// |---|---|
     /// | plane | `p` less its offset along the normal ([`Line::square_foot`]) |
     /// | cylinder | the axis's foot `q` ([`Line::foot`]), then `radius` along `p − q` |
-    /// | cone | on the generator in `p`'s half-plane, on the nappe of `p`'s side of the apex plane by the raw sign of [`crate::Cone::nappe`], a zero's sign bit included, `b + g·((p − b)·g)` from where the generator passes the held point's plane, `b` |
+    /// | cone | on the generator in `p`'s half-plane, on the nappe of `p`'s side of the apex plane by the raw sign of [`crate::Cone::radius_at`], a zero's sign bit included, `b + g·((p − b)·g)` from where the generator passes the held point's plane, `b` |
     /// | sphere | `radius` along `p − center` |
     /// | torus | the tube circle's point `m` along `p − q`, then `minor_radius` along `p − m` |
     ///
@@ -570,18 +574,15 @@ impl<T: Decide> Surface<T> {
                 let (held, axis) = (cone.held_point(), cone.axis());
                 about(held, cone.axis_unit()).1.map(|r| {
                     let (sin, cos) = cone.slope().sin_cos();
-                    let nappe = cone.nappe(axis.dot(p - held));
+                    let rho = cone.radius_at(axis.dot(p - held));
                     // copysign-mint: asked — Surface::foot on a cone, the nappe of p's side of the
-                    // apex plane by the sign bit of Cone::nappe; undecided within the apex
+                    // apex plane by the sign bit of its signed radius; undecided within the apex
                     // plane's band, where QueryFoot takes the chart's foot instead, and no measured
                     // document reaches it
-                    let g = axis * cos.copysign(nappe) + r * sin;
+                    let g = axis * cos.copysign(rho) + r * sin;
                     // Where `p`'s generator passes the held point's plane.
-                    let base = match cone.hold() {
-                        crate::ConeHold::Apex => held,
-                        // copysign-mint: asked — as above, the same nappe's sign on the held radius
-                        crate::ConeHold::Circle(radius) => held + r * radius.get().copysign(nappe),
-                    };
+                    // copysign-mint: asked — as above, the same nappe's sign on the held radius
+                    let base = held + r * cone.radius().copysign(rho);
                     base + g * (p - base).dot(g)
                 })
             }

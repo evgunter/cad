@@ -430,12 +430,7 @@ fn enclosed(
             let (kv, vs) = linear(v)?;
             let (sa, ca) = cone.slope().sin_cos();
             let reach = vs[0].abs().max(vs[1].abs());
-            let (ka, a) = match cone.hold() {
-                geom::ConeHold::Apex => Angle::over(u, reach * mag(sa), target)?,
-                geom::ConeHold::Circle(radius) => {
-                    Angle::over(u, mag(radius.get()) + reach * mag(sa), target)?
-                }
-            };
+            let (ka, a) = Angle::over(u, mag(cone.radius()) + reach * mag(sa), target)?;
             let rad = radial(&a, frame(axis, u_ref));
             let controls: Vec<Point3<Interval>> = rad
                 .iter()
