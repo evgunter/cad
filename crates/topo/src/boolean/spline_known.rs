@@ -901,27 +901,23 @@ mod known_row_rows {
         assert_eq!(got.iter().sum::<usize>(), 0, "no side: {got:?}");
     }
 
-    /// **Where on the side the corner stands is read along the side**, on a
-    /// chart whose side is a row of it and on one whose side is a column.
+    /// **Where on the side the corner stands is read along the side**: on the
+    /// ring's rim, a row of its chart, and on its straight end, a column.
     #[test]
     fn a_corner_stands_where_it_is_on_a_row_and_on_a_column() {
+        use geom_brep::ssi::{ChartAxis, ChartEnd};
         let (a, f, sf) = sheet_over((0.0, 1.0), (0.0, 1.0));
-        let Surface::Nurbs(net) = &sf else {
-            panic!("a spline wall")
-        };
-        let turned = Surface::Nurbs(Arc::new(transposed(net)));
-        let key = a.get_face(f).unwrap().surface;
-        let on_columns = a.with_surface_moved_for_tests(key, turned.clone()).unwrap();
-        let (b, g, sg) = sheet_from(0.25, (1.0, 2.0), (1.0, 2.0));
-        let at = Point3::new(0.25_f64.cos(), 0.25_f64.sin(), 1.0);
-        let (vertex, _) = b
-            .vertex_points()
-            .find(|(_, p)| p.distance(at) < 1e-6)
-            .expect("the sheet's corner");
-        for (fixed, a, sf) in [
-            (super::ChartAxis::V, &a, &sf),
-            (super::ChartAxis::U, &on_columns, &turned),
+        for (fixed, from, foot, azimuth) in [
+            (ChartAxis::V, 0.25, 1.0, 0.25_f64),
+            (ChartAxis::U, -TURN, 0.4, 0.0),
         ] {
+            let heights = (foot, foot + 1.0);
+            let (b, g, sg) = sheet_from(from, heights, heights);
+            let at = Point3::new(azimuth.cos(), azimuth.sin(), foot);
+            let (vertex, _) = b
+                .vertex_points()
+                .find(|(_, p)| p.distance(at) < 1e-6)
+                .expect("the sheet's corner");
             let landed: Vec<_> = a
                 .half_edges()
                 .map(|(_, he)| crate::boolean::Landed {
@@ -934,21 +930,18 @@ mod known_row_rows {
                 coincident: &[],
                 landed: &landed,
             };
-            let known = super::shared((a, f, sf), (&b, g, &sg), settled, band()).expect("reads");
+            let known = super::shared((&a, f, &sf), (&b, g, &sg), settled, band()).expect("reads");
             assert!(!known.stands.is_empty(), "{fixed:?}: handed in");
+            let net = sf.spline_chart().unwrap();
             for stand in &known.stands {
                 assert_eq!(stand.side.fixed, fixed);
-                let (du, dv) = {
-                    let net = sf.spline_chart().unwrap();
-                    (net.knot_values_u().domain(), net.knot_values_v().domain())
-                };
                 let held = |(lo, hi): (f64, f64)| match stand.side.end {
-                    geom_brep::ssi::ChartEnd::Low => lo,
-                    geom_brep::ssi::ChartEnd::High => hi,
+                    ChartEnd::Low => lo,
+                    ChartEnd::High => hi,
                 };
                 let p = match fixed {
-                    super::ChartAxis::U => sf.eval(held(du), stand.at),
-                    super::ChartAxis::V => sf.eval(stand.at, held(dv)),
+                    ChartAxis::U => sf.eval(held(net.knot_values_u().domain()), stand.at),
+                    ChartAxis::V => sf.eval(stand.at, held(net.knot_values_v().domain())),
                 };
                 assert!(p.distance(at) < 1e-9, "{fixed:?}: {p:?}");
             }
