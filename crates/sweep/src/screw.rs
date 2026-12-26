@@ -1419,7 +1419,7 @@ fn by_segment<T: Real>(
 mod tests {
     use super::*;
     use geom_core::Vec2;
-    use profile::{Open, SketchPlane, Via};
+    use profile::{SketchPlane, Via, start};
 
     /// **A segment's heights hold it**, and are not far wider: an arc's,
     /// which stands above both its ends, and a line's.
@@ -1427,8 +1427,7 @@ mod tests {
     fn a_segments_heights_hold_it() {
         let tol = Tol::witness();
         let at = |x: f64, y: f64| Point2::new(x, y);
-        let chain = Open
-            .at(at(1.0, 0.0))
+        let chain = start(at(1.0, 0.0))
             .line_to(at(1.3, 0.2), tol)
             .unwrap()
             .arc_to(

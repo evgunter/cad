@@ -17,7 +17,6 @@ from pncad import (
     FreeVar,
     LiteralError,
     Node,
-    Open,
     Pose2Def,
     ScrewStance,
     SweepMotion,
@@ -25,6 +24,7 @@ from pncad import (
     evaluate,
     load,
     mm,
+    start,
 )
 
 from measuring import pinned
@@ -46,7 +46,7 @@ def spring(doc, climb=2.0, turns=1.25):
 def m6():
     """One climb of an M6 x 1 thread."""
     return (
-        Open.at((3 * mm, 0 * mm))
+        start((3 * mm, 0 * mm))
         .line_to((3 * mm, 0.125 * mm))
         .line_to((2.459 * mm, 0.4375 * mm))
         .line_to((2.459 * mm, 0.6875 * mm))

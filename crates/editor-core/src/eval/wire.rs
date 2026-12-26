@@ -7511,8 +7511,13 @@ fn wire_path_sweep<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
 ) -> OpResult<T> {
     let section = section_value(profile_view, profile)?;
     let path = path_value(path_view, path)?;
-    let (legs, places) =
-        path_legs(&path.chain, heading(vals, SlotId::Heading)).map_err(NodeErrorKind::PathSweep)?;
+    let (legs, places) = path_legs(
+        &path.chain,
+        section_radius(&section.validated),
+        heading(vals, SlotId::Heading),
+        band(tol)?,
+    )
+    .map_err(NodeErrorKind::PathSweep)?;
     let built = sweep::path_sweep::<T>(&section.validated, &legs, tol).map_err(|e| {
         NodeErrorKind::PathSweep(path_refusal(
             e,
@@ -7674,6 +7679,29 @@ fn path_refusal<T: Decide>(
     }
 }
 
+/// **How far a section reaches from the sketch's origin**, where its path
+/// starts, or further: the farthest vertex, and past an arc's both ends
+/// the far side of its circle.
+fn section_radius<T: Decide>(section: &profile::ValidatedProfile<T>) -> T {
+    let from_origin = |p: Point2<T>| (p - Point2::origin()).norm();
+    let mut reach = T::zero();
+    for lp in section.loops() {
+        for (vertex, segment) in lp.vertices().iter().zip(lp.segments()) {
+            reach = reach.max(from_origin(*vertex));
+            reach = match segment.kind {
+                profile::SegmentKind::Line { .. } => reach,
+                profile::SegmentKind::Arc { arc, .. } => {
+                    reach.max(from_origin(arc.centre) + arc.radius)
+                }
+                profile::SegmentKind::Ellipse { ellipse, .. } => {
+                    reach.max(from_origin(ellipse.centre) + ellipse.semi_max())
+                }
+            };
+        }
+    }
+    reach
+}
+
 /// **How far `section` reaches from its origin along `toward`**, for a
 /// sentence: the farthest of its vertices and of points close along each
 /// curved segment.
@@ -7707,8 +7735,8 @@ fn section_reach<T: Decide>(section: &profile::ValidatedProfile<T>, toward: Vec2
 
 /// **A path's legs in its sweep's section coordinates** (DESIGN
 /// `[variables.kinds]`, a path sweep), each with its place on the
-/// author's path. The path's start frame stands on the profile: its
-/// start at the origin, its start tangent along +z, and its left, the
+/// author's path, for a section that reaches `reach` from it. The path's
+/// start frame stands on the profile: its start at the origin, its start tangent along +z, and its left, the
 /// side a counterclockwise turn bends toward, along `heading`. So the
 /// path's plane holds +z and `heading`, and its normal is `heading`
 /// turned a quarter turn counterclockwise in the profile's plane: the
@@ -7719,10 +7747,14 @@ fn section_reach<T: Decide>(section: &profile::ValidatedProfile<T>, toward: Vec2
 /// that stands `heading` times its centre's offset to the left of its
 /// start. A corner turns, by the turn from its arriving tangent to its
 /// leaving one, about the axis through the corner itself, and is a leg of
-/// the sweep's own. A cusp has no side to turn toward, and refuses.
+/// the sweep's own. A cusp has no side to turn toward, and refuses. A nearly
+/// round ellipse arc is a circle's ([`profile::PlanarChain::legs_in_form`]),
+/// and any other refuses.
 fn path_legs<T: Decide>(
     chain: &profile::PlanarChain<T>,
+    reach: T,
     heading: Vec2<T>,
+    band: Band,
 ) -> Result<(Vec<sweep::PathLeg<T>>, Vec<super::PathPlace>), super::PathSweepRefusal> {
     use super::PathPlace;
     let left = |v: Vec2<T>| Vec2::new(T::zero() - v.y, v.x);
@@ -7733,7 +7765,12 @@ fn path_legs<T: Decide>(
     let mut legs = Vec::new();
     let mut places = Vec::new();
     let joints = core::iter::once(None).chain(chain.joints().map(|j| Some(j.kind)));
-    for (drawn, (leg, joint)) in chain.legs().zip(joints).enumerate() {
+    for (drawn, (leg, joint)) in chain
+        .legs_in_form(reach, band)
+        .into_iter()
+        .zip(joints)
+        .enumerate()
+    {
         match joint {
             None | Some(profile::JointKind::Tangent) => {}
             Some(profile::JointKind::Cusp) => {
@@ -7807,7 +7844,7 @@ mod written_loops_tests {
     fn square(x: f64) -> Vec<Step<f64>> {
         let to = |x, y| Step::LineTo(Target::Point(Point2::new(x, y)));
         vec![
-            Step::At(Point2::new(x, 0.0)),
+            Step::Start(Point2::new(x, 0.0)),
             to(x + 1.0, 0.0),
             to(x + 1.0, 1.0),
             to(x, 1.0),

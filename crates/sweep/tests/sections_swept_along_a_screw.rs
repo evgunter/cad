@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use geom::surfaces::screw::general_routes_of;
 use geom_core::{Decide, Interval, Point2, Point3, Sym, Tol, Vec2, Vec3};
 use profile::{
-    ConstructedProfile, End, Open, PlanarChain, SketchPlane, Start, ValidatedProfile, Via,
+    ConstructedProfile, End, PlanarChain, SketchPlane, Start, ValidatedProfile, Via, start,
 };
 use sweep::{RevolveAxis, ScrewSection, ScrewSweepError, ScrewSwept, screw_sweep};
 
@@ -40,8 +40,7 @@ fn axis<T: Decide>(x: f64) -> RevolveAxis<T> {
 }
 
 fn outline<T: Decide>(at: &[(f64, f64)]) -> PlanarChain<T> {
-    let mut path = Open
-        .at(p2(at[0].0, at[0].1))
+    let mut path = start(p2(at[0].0, at[0].1))
         .line_to(p2(at[1].0, at[1].1), tol())
         .unwrap();
     for &(x, y) in &at[2..] {
@@ -73,8 +72,7 @@ fn polygon<T: Decide + geom::StoresFoot>(
     at: &[(f64, f64)],
     plane: SketchPlane<T>,
 ) -> ValidatedProfile<T> {
-    let mut path = Open
-        .at(p2(at[0].0, at[0].1))
+    let mut path = start(p2(at[0].0, at[0].1))
         .line_to(p2(at[1].0, at[1].1), tol())
         .unwrap();
     for &(x, y) in &at[2..] {
@@ -327,8 +325,7 @@ fn a_bar_twists_about_an_axis_across_it() {
             .unwrap()
     };
     let ring = |at: &[(f64, f64)]| {
-        let mut path = Open
-            .at(p2::<f64>(at[0].0, at[0].1))
+        let mut path = start(p2::<f64>(at[0].0, at[0].1))
             .line_to(p2(at[1].0, at[1].1), tol())
             .unwrap();
         for &(x, y) in &at[2..] {
@@ -411,7 +408,7 @@ fn rounded_root() -> PlanarChain<f64> {
     let run = up * half.tan();
     let mid = 0.5 * P;
     let foot = R - up;
-    Open.at(p2(R, 0.0))
+    start(p2(R, 0.0))
         .line_to(p2(R, mid - end - run), tol())
         .unwrap()
         .line_to(p2(foot, mid - end), tol())
@@ -716,7 +713,7 @@ fn close_turns_of_a_shallow_screw_are_served() {
 #[test]
 fn turns_that_touch_at_a_corner_meet() {
     let (x, a, h) = (5.0e-3, 0.4e-3, 0.5 * P);
-    let start = || Open.at(p2(x, -h)).line_to(p2(x + a, 0.0), tol()).unwrap();
+    let start = || start(p2(x, -h)).line_to(p2(x + a, 0.0), tol()).unwrap();
     let lines = start()
         .line_to(p2(x, h), tol())
         .unwrap()
@@ -811,7 +808,7 @@ fn an_outline_that_runs_back_over_its_copy_is_refused() {
 #[test]
 fn a_hole_too_near_its_section_is_refused() {
     let ring = |(x, y): (f64, f64), (a, b): (f64, f64)| {
-        Open.at(p2(x - a, y - b))
+        start(p2(x - a, y - b))
             .line_to(p2(x + a, y - b), tol())
             .unwrap()
             .line_to(p2(x + a, y + b), tol())
@@ -975,7 +972,7 @@ fn a_section_too_narrow_for_its_screw_is_refused() {
     let x = 2.0e-3;
     // Two arcs between two corners.
     let between = |a: Point2<f64>, over: Point2<f64>, b: Point2<f64>, back: Point2<f64>| {
-        Open.at(a)
+        start(a)
             .arc_to(Via { q: over, p: b }, tol())
             .unwrap()
             .arc_to(Via { q: back, p: Start }, tol())

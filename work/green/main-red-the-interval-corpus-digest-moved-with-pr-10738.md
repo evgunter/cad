@@ -2,7 +2,9 @@
 id: main-red-the-interval-corpus-digest-moved-with-pr-10738
 kind: issue
 title: Main red (slow set): m10_p_fence's Interval corpus digest moved with PR 10738
-status: open
+status: closed
+closed: 2026-12-26
+pr: 11632
 opened: 2026-12-26
 priority: P1
 cost: E
@@ -40,7 +42,17 @@ judged, and the pin is re-taken with that reason or the move is mended.
 
 Filed by the ONECOPY orchestrator.
 
-- 2026-12-26: moved again. Main at `6ca31ed8e1a` pins
-  `(15015763318182818018, 14817047209350698550)` and reads
-  `(13447677068434107180, 11704204330579896184)`. The merge that moved it is
-  not looked for.
+## Closed (GREEN, lane C, PR 11632)
+
+**A deliberate move, judged and re-pinned.** Every document's `Interval` nodes and points were
+dumped on both sides of PR 10738 (merge `0845273507e`; first parent `1f366e5a71e`) and on main
+`a34ef6678bf`. Only `boss_union` moves: three of its 34 points, all on the top plane `z = 0.8`.
+Each one's `x` and `y` enclosures hold bit for bit, and its `z` enclosure's low end rises two
+ulps, from `0.79999999999999971` to `0.79999999999999993`, inside the one it had. No node's
+outcome moves, and no other document's points do. Main reads what the merge reads.
+
+PR 10738 reads a line's end on a plane by one shared height. It is the change that moved the
+mesh's "pipe cut on a tilt" pin by one ulp and the tour impeller's points. The pin is now main's
+value, with that line and the old pin beside it. The sibling row
+`main-red-the-interval-corpus-moved-after-6fac834e-with-f64-unmoved` is an earlier move and stays
+open.

@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-08
 priority: P1
 cost: M
-blocked_on: [arc-onto-names-its-arrival-direction-in-its-target, the-entry-is-one-value-start-p, one-fillet-verb-draws-every-piece-at-its-own-step, the-four-fillet-verbs-and-their-arrival-states-retire, the-tip-is-five-shapes-and-the-walk-holds-nothing-else]
+blocked_on: [arc-onto-names-its-arrival-direction-in-its-target, one-fillet-verb-draws-every-piece-at-its-own-step, the-four-fillet-verbs-and-their-arrival-states-retire, the-tip-is-five-shapes-and-the-walk-holds-nothing-else]
 refs: [a-plain-fillet-might-give-way-to-fused-fillet-verbs, collinear-pieces-at-a-smooth-joint-may-merge-at-lowering, a-close-to-start-lists-a-leg-it-never-draws]
 ---
 
@@ -42,7 +42,7 @@ Builds the rulings recorded in `docs/PATHS-DESIGN.md` §2 by `[ev]` PR 8631 (Ev,
   The step table is keyed on the state alone.
 - **Verbs.** `fillet(from, r, to)`, with `Ahead`, replaces `fillet`, `fillet_arc`, `arc_fillet`, `arc_fillet_arc`, `FarEndTo`, `CloseTo` and the arrival binders. Its arrival is `Line::along(dp)`, `Line::ends_at(p, dir)` or `Arc::Center | Radius | Via`. `arc_onto(target, dir)` takes the direction inside the target.
   - **Removed states:** the arrival and onto states (`RadiusArrival*`, `ViaArrival*`, `ArcOnto*`).
-  - **Removed refusals:** `ArcLegOnOpenFillet`, `ArcLegOnBoundArrival`, `FarEndAnchorWithoutFillet` and `SeamRetrimsArcFirstSide`.
+  - **Removed refusals:** `ArcLegOnOpenFillet`, `ArcLegOnBoundArrival` and `SeamRetrimsArcFirstSide`. `FarEndAnchorWithoutFillet` went with `the-entry-is-one-value-start-p`.
   - **The seam fillet** `ends_at(StartArrivesTangent)` draws its own straight to the entry vertex.
 - **Checked rows.**
   - `line_to(q)` is allowed from any tip whose outgoing bearing is bound.
