@@ -342,9 +342,7 @@ fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
         }
     }
     match step {
-        ProgramStep::LineTo(t)
-        | ProgramStep::EllipseTo { target: t, .. }
-        | ProgramStep::ArcOnto(t) => vec![t],
+        ProgramStep::LineTo(t) | ProgramStep::EllipseTo { target: t, .. } => vec![t],
         ProgramStep::ArcTo(spec)
         | ProgramStep::FilletArc { spec, .. }
         | ProgramStep::ArcFillet { spec, .. } => spec_target(spec).into_iter().collect(),
@@ -362,6 +360,8 @@ fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
         | ProgramStep::Line(_)
         | ProgramStep::Fillet(_)
         | ProgramStep::FarEndTo(_)
+        // Its target is written, never found from the pen.
+        | ProgramStep::ArcOnto(_)
         | ProgramStep::CloseTo => Vec::new(),
     }
 }
