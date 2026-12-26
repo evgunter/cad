@@ -905,16 +905,20 @@ fn a_ray_beside_a_door_slabs_moving_silhouette_edge_reads_no_wrong_side() {
 /// disc whose radius is a box up to a tenth wide either way, drawn by
 /// `profile::circle` and extruded: the door builds it at every width
 /// here (cylinder walls under two-arc caps, all moving with the
-/// radius). Of each face's own aim none reads `In`; up to a box of
-/// `1e-4` some read `Out`, and from `1e-2` each is set aside as crossing
-/// the moving wall. Of the rays drawn about it as
+/// radius). Of each face's own aim none reads `In`. Up to a box of `1e-4`
+/// all four read `Out`; at `1e-2` and `0.05` the two caps' still do, and the
+/// two walls' are set aside as crossing the wall that moves with the radius;
+/// at `0.1` all four are. Every disc of one radius in the box reads `Out` at
+/// all four. Of the rays drawn about it as
 /// [`no_ray_about_a_boxed_door_body_reads_in`] draws them, half through
 /// the wall that moves with the radius, none reads `In`.
 ///
 /// **What this can go red on:** the door refusing the disc (a circle
 /// verb that stores `radius.abs()`, or an arc frame turned onto the
-/// start vertex's normalized offset, refuses it from `1e-6` up), and a
-/// reading of the side no member has. It is evidence that these aims
+/// start vertex's normalized offset, refuses it from `1e-6` up), a
+/// reading of the side no member has, and an own aim that reads more or less
+/// than it did: a loss, or a gain to pin once it is shown to be every
+/// member's side. It is evidence that these aims
 /// find no wrong side on the one curved body a sweep door admits over a
 /// box, not that the curved edge reading is sound: it stays green with
 /// `topo`'s `reaches_root_in_band` answering reached without deciding,
@@ -937,8 +941,12 @@ fn the_circle_verbs_disc_of_boxed_radius_is_admitted_and_read() {
             max_terms: 4096,
             max_degree: 128,
         };
-        let readings = over_within(budget, &shape, lo, hi, |body, band| {
-            topo::test_support::each_aim(body, band)
+        let (readings, flat) = over_within(budget, &shape, lo, hi, |body, band| {
+            let flat = |(f, _)| matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. }));
+            (
+                topo::test_support::each_aim(body, band),
+                body.faces().map(flat).collect::<Vec<_>>(),
+            )
         })
         .unwrap_or_else(|refusal| panic!("±{half:e}: the door refuses the disc: {refusal}"));
         let kinds: Vec<&str> = readings.iter().map(|r| kind(r)).collect();
@@ -947,22 +955,21 @@ fn the_circle_verbs_disc_of_boxed_radius_is_admitted_and_read() {
             "±{half:e}: a wrong side: {readings:?}"
         );
         println!("±{half:e}: {}", tally(&readings));
-        // Up to `1e-4` some own aim reads a side. From `1e-2` every own
-        // aim crosses the wall that moves with the radius and is set
-        // aside, so no guard that one reads a side can hold there: what
-        // is pinned instead is that none does, either way.
-        if half < 1e-3 {
-            assert!(
-                kinds.contains(&"out"),
-                "±{half:e}: no aim reads a side: {}",
-                tally(&readings)
-            );
-        } else {
-            assert!(
-                !kinds.contains(&"out"),
-                "±{half:e}: an own aim reads a side through the moving wall: {}",
-                tally(&readings)
-            );
+        assert_eq!(flat, [true, true, false, false], "two caps, then two walls");
+        let read = match half {
+            _ if half < 1e-3 => ["out"; 4],
+            _ if half < 0.08 => ["out", "out", "aside:crossing", "aside:crossing"],
+            _ => ["aside:crossing"; 4],
+        };
+        assert_eq!(kinds, read, "±{half:e}: {readings:?}");
+        // The same aims at discs of the box, each of one radius.
+        for k in 0..=4 {
+            let p = lo + (hi - lo) * f64::from(k) / 4.0;
+            let own = over_within(budget, &shape, p, p, |body, band| {
+                topo::test_support::each_aim(body, band)
+            })
+            .unwrap_or_else(|refusal| panic!("radius {p}: the door refuses the disc: {refusal}"));
+            assert!(own.iter().all(|r| kind(r) == "out"), "radius {p}: {own:?}");
         }
         let draws = draws_about(&mut rng, &shape, lo, hi, test_utils::fuzz::scaled(40));
         let drawn = over_within(budget, &shape, lo, hi, |body, band| {

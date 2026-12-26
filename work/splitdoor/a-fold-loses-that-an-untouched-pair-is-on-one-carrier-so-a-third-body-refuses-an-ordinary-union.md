@@ -2,11 +2,12 @@
 id: a-fold-loses-that-an-untouched-pair-is-on-one-carrier-so-a-third-body-refuses-an-ordinary-union
 kind: issue
 title: A peg in a bore with interleaved seams unites as a pair, and refuses in every member order once any third body joins
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 refs: [10725]
 cost: M
+branch: splitdoor/fold-one-carrier
 ---
 
 Found by the review of PR 10725, and run again by that PR's lane on its head.
