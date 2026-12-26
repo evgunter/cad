@@ -1487,7 +1487,7 @@ fn a_pair_over_a_box_wider_than_its_chart_is_never_refused_as_a_miss() {
     );
     assert!(
         undecided.first().is_some_and(|e| {
-            e.predicate == Some(projected::ProjectedRead::Reach.erased()) && !e.terminal_sliver
+            e.predicate == projected::ProjectedRead::Reach.erased() && !e.terminal_sliver
         }),
         "{undecided:?}"
     );
