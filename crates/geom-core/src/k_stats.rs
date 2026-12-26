@@ -4515,11 +4515,19 @@ struct Reference {
 /// thread's decisions go, and handed back with the scope it was taken in
 /// for a holder to keep and replay in place of deriving again
 /// ([`replay_or_derive`]).
+pub fn run_replayable<R>(work: impl FnOnce() -> R) -> (R, Replayable) {
+    let (out, recording, record) = held_replayable(work);
+    splice(recording);
+    (out, record)
+}
+
+/// `work` run under its own frame, with its recording where nothing has it
+/// yet and its record for a holder to keep.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, home: a derivation's record, spliced and kept for a certificate to replay"
+    reason = "reader door, home: a derivation's record, kept to replay; its run is spliced by the door that enters it"
 )]
-pub fn run_replayable<R>(work: impl FnOnce() -> R) -> (R, Replayable) {
+fn held_replayable<R>(work: impl FnOnce() -> R) -> (R, Detached, Replayable) {
     let taken_as = current_role();
     let (out, recording) = detached(work);
     let record = Replayable {
@@ -4531,8 +4539,7 @@ pub fn run_replayable<R>(work: impl FnOnce() -> R) -> (R, Replayable) {
         #[cfg(any(test, feature = "read-pins-testing"))]
         reference: None,
     };
-    splice(recording);
-    (out, record)
+    (out, recording, record)
 }
 
 impl<R> Got<R> {
