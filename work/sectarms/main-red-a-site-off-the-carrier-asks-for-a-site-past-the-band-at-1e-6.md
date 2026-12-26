@@ -2,8 +2,9 @@
 id: main-red-a-site-off-the-carrier-asks-for-a-site-past-the-band-at-1e-6
 kind: issue
 title: main red at ε 1e-6: a chord-join row's site is 5e-6 off its carrier, inside the band there
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 priority: P2
 cost: E
 ---
@@ -25,3 +26,6 @@ written as numbers, and the band's far edge at 1e-6 is 1e-5. It passes at
 
 The offset and the pad are stated in the band's own terms, and the row passes
 at 1e-6, 1e-9 and 1.37e-12.
+
+Closed as a duplicate of `work/green/main-red-a-chord-sites-fixed-offset-is-inside-the-band-at-1e-6.md`,
+which was filed first and carries the work.
