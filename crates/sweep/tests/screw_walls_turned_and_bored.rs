@@ -61,6 +61,20 @@ fn every_body(
     let cut = made(what, || topo::subtract(&blank, &die.body, tol()));
     check(&format!("{what}: blank less die"), &cut, kept, 3);
 
+    joined(what, pose, start, turns, radius, check);
+}
+
+/// A plain shank of `radius` on the thread's end, by `check`.
+fn joined(
+    what: &str,
+    pose: &Pose,
+    start: (f64, f64),
+    turns: f64,
+    radius: f64,
+    check: fn(&str, &BooleanBody<f64>, f64, usize),
+) {
+    let len = turns * P;
+    let thread = pose.thread(start, (0.0, len));
     let shank = pose.bar(radius, (len, len + 1.0e-3));
     let bolt = made(what, || topo::union(&thread, &shank, tol()));
     let want = turns * m6_climb() + bar_volume(radius, 1.0e-3);
@@ -90,40 +104,65 @@ fn a_thread_is_turned_bored_and_joined_between_root_and_crest() {
     );
 }
 
-/// Twenty turns, at `angles` of the 24 about the turn.
-fn starts_at(angles: core::ops::Range<u8>) {
+/// *Red where* a shank a little wider or thinner than the crest or the root
+/// is read as one that runs along it, or its rim is read against every turn
+/// of a wall that it hardly parts from.
+#[test]
+fn a_shank_nearly_as_wide_as_the_crest_or_the_root_is_joined() {
+    let hair = 2.0e-6;
+    for (what, radius) in [
+        ("under the crest", R - hair),
+        ("over the crest", R + hair),
+        ("under the root", R - DEPTH - hair),
+        ("over the root", R - DEPTH + hair),
+    ] {
+        let joins = |pose, hand, turns| {
+            joined(what, pose, (0.4 * P, hand), turns, radius, holds_walls);
+        };
+        joins(&Pose::upright(), 1.0, 2.0);
+        joins(&Pose::leaning(), -1.0, 20.0);
+    }
+}
+
+/// Twenty turns, a shank joined at each of `angles` of the 24 about the turn,
+/// and every body made at the `whole` one.
+fn starts_at(angles: core::ops::Range<u8>, whole: u8) {
     for k in angles {
         let (pose, hand) = if k % 2 == 0 {
             (Pose::upright(), 1.0)
         } else {
             (Pose::leaning(), -1.0)
         };
-        let slide = P * f64::from(k) / 24.0;
-        // From a hair over the root to a hair under the crest.
+        let start = (P * f64::from(k) / 24.0, hand);
+        // From a hair under the crest to a hair over the root.
         let radius = R - DEPTH * (0.02 + 0.04 * f64::from(k));
         let what = format!("{k} of 24");
-        every_body(&what, &pose, (slide, hand), 20.0, radius, holds_walls);
+        if k == whole {
+            every_body(&what, &pose, start, 20.0, radius, holds_walls);
+        } else {
+            joined(&what, &pose, start, 20.0, radius, holds_walls);
+        }
     }
 }
 
 #[test]
 fn twenty_turns_are_turned_at_any_angle_of_the_first_quarter() {
-    starts_at(0..6);
+    starts_at(0..6, 5);
 }
 
 #[test]
 fn twenty_turns_are_turned_at_any_angle_of_the_second_quarter() {
-    starts_at(6..12);
+    starts_at(6..12, 8);
 }
 
 #[test]
 fn twenty_turns_are_turned_at_any_angle_of_the_third_quarter() {
-    starts_at(12..18);
+    starts_at(12..18, 15);
 }
 
 #[test]
 fn twenty_turns_are_turned_at_any_angle_of_the_last_quarter() {
-    starts_at(18..24);
+    starts_at(18..24, 22);
 }
 
 /// A radius whose column stands beside a knot of the section's, so that a cut

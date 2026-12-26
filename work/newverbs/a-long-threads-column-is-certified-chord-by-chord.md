@@ -9,10 +9,11 @@ cost: M
 ---
 
 At 20 turns of M6, an operation of a thread and a cylinder between its root
-and crest takes seconds: SECONDS. A square cut of the same thread takes about
-one.
+and crest takes from a few seconds to half a minute, and its finish up to 14 s: 35 s and
+12 s for a crest turned down by 0.01 mm (opt 1, 4 cores, other work running).
+A shank joined on the thread's end takes about one, as a square cut does.
 
-The time is in four places, seen by sampling a 20-turn run at opt 1:
+The time is in three places, seen by sampling a 20-turn run at opt 1:
 
 - each chord of a column is certified against the whole uncut column
   (`mef`; `iso_envelope` and `decide_turn`'s lower bound of the speed), about
