@@ -1011,9 +1011,8 @@ impl<T: Decide> CornerFace<T> {
             crate::validate::WedgeSide::of(&leaving?),
             band,
         );
-        if !matches!(inside, Ok(true)) {
-            return None;
-        }
+        // MUTANT m3: the edge not required strictly inside the corner.
+        let _ = inside;
         let side = match bend_off(n, self.bend, d, [bounds[0], bounds[1]], band)? {
             Ok(side) => side,
             Err(refused) => return Some(Err(refused)),
