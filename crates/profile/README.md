@@ -338,7 +338,12 @@ along the curves at a small sweep. Instead:
 A fit within ε emits the fillet that ends at the anchor. One in band
 refuses and drops nothing. One past it builds.
 
-**Which fillet a call asks for** is the one its ladder ranks first
+**Which fillet a call asks for** is decided in two steps. The corner is
+the one that the author wrote (`docs/PATHS-DESIGN.md` §2, "Fillet"), and
+nothing computed chooses it. *Not yet*: the ladder ranks the fillets of
+both corners together
+(`work/repeat/which-crossing-a-fillet-rounds-where-its-sides-meet-twice.md`).
+At that corner it is the one the ladder ranks first
 (`fillet_select::first_in_ladder`), over survivors and undecided alike.
 So an undecided candidate refuses only where it ranks first, since then
 whether the next is the answer is itself undecided.
@@ -393,9 +398,12 @@ anywhere else.
 ## The refusal envelope: every refusing crossing, named
 
 **A refusal about a corner names the corner, and one about a pair names
-every corner it tried.** Two carriers meet in up to two corners. If any
-takes the fillet the call succeeds, so a refusal is `NoCornerOfPair {
-radius, corners }`, each corner a point and its `CornerReason`.
+the pair.** The corner that was asked for is the one that answers, so its
+refusal is never covered by a fillet at the other crossing. *Not yet*:
+the verb tries both corners and succeeds if either takes the fillet, so
+today a refusal is `NoCornerOfPair { radius, corners }`, each corner a
+point and its `CornerReason`, and the next paragraphs describe that list
+(`work/repeat/which-crossing-a-fillet-rounds-where-its-sides-meet-twice.md`).
 
 **A condition of the pair outranks the envelope** (`NoCornerForFillet`:
 the carriers are tangent, do not meet, or turn within tolerance). A
