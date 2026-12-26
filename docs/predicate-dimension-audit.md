@@ -2466,7 +2466,7 @@ Flagged, NOT fixed here (dispositions):
     certificate reads one operand (`geom_brep::edge_operand`, logged as
     its own `within_band` verdict); where that reader reaches no verdict
     the edge is not decided (`ClassUnread::EdgeUnread`). The gate's
-    readings the class does not take are listed at `[topo.one-record.act]`.
+    readings the class does not take are listed at `Body::one_record`.
   - `class_description_on_record`: two planes, the moved face's own
     plane's offset less the kept plane's (the own chart turned where the
     two face apart), affine in the point, read at each vertex and, per
