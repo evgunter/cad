@@ -1445,8 +1445,10 @@ impl<T: Decide, C: Placing<T>> Leg<T, C> {
         };
         let image = image.map(Reach::of);
         let row = geom_core::Handed(end.row);
-        // At an open end `Zero` and `Negative` answer alike, off the leg: a
-        // claim that the place is at the end or past it.
+        // At an open end `Zero` and `Negative` answer alike, off the leg. So
+        // the question is the claim that the place is no short of the end,
+        // `s ≥ end`: it holds up to the band's zero short of it, and fails,
+        // on the leg, from the band's escalation short.
         if end.open {
             let past = Margin::of(s - end.place).either_way(image);
             return decide_bound(row, past, band)
