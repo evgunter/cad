@@ -20,8 +20,22 @@ again at the press", `recomputed` 2 where the row wants 0. The same binary
 passed it minutes later in the same job, over every viewer test. PR 11044 added
 the row, and no other failure of it was looked for beyond that job.
 
-One run of two is a race and not a wrong answer at that level. Likely, and not
-checked: the driver's `settle` returns before the window's trials have all been
-kept, and a faster kernel changes which of the two ends first. Whether a person's
-press can lose the same race is the part that matters: it costs them the work
-that the trial was to save.
+## Where it likely is
+
+Read by the reviewer of PR 11699, not reproduced in the viewer. The press comes
+after the trial's answer, since an act with no answer is greyed. Then:
+
+- The press starts a run on the `viewer-eval` thread, and the app shows a run
+  part way.
+- When a frame polls after that run's first step and before its last,
+  `land_part_way` calls `stand` (`crates/viewer/src/session.rs`), which sees a
+  new generation and calls `let_go_of_trials`.
+- `Store::trim` (`crates/editor-core/src/eval/kept.rs`) then drops every result
+  that only a trial holds and the run has not asked for yet, and the run works
+  it out again. With `kept.rs` alone and three nodes, letting go after the run's
+  first node gives `recomputed` 2, and holding on gives 0.
+
+Nothing in that needs the driver, so a person's press can lose the same race,
+and over a slow Boolean it costs the whole Boolean again. The rows on the inline
+seam never land a run part way, so they cannot see it. Holding the earlier
+state's trials until the new run is whole would close it.

@@ -11,7 +11,7 @@ The branch prefix is **`vigil/`**. The away-channel tag is
 
 ## Order
 
-1. Any open P0, then any open P1. None on 2026-12-26.
+1. Any open P0, then any open P1.
 2. Any unbanded row, banded before it is dispatched.
 3. With none of these, one improvement to the tests a day, from the P2 rows or
    from the last nightly, timed before and after with the build included.

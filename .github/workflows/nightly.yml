@@ -149,11 +149,13 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     timeout-minutes: 45
-    # The whole of viewer's suite runs here, so the kernel under it is built
-    # as the all-features job builds it: libraries at opt 1, test crates at 0.
-    # All at opt 0, build and tests took 1,888 s against 1,009 (one run each,
-    # 2026-12-26). The PR's viewer job keeps opt 0: it runs the fast set only,
-    # which gains less than the build costs.
+    # The whole of viewer's suite runs here, so the kernel under it is worth
+    # optimizing. This is the all-features job's env: libraries and viewer's
+    # unit-test harness at opt 1, `tests/all.rs` at 0. The PR's viewer job
+    # keeps opt 0, since its fast set gains less than the build costs
+    # (measured 2026-12-26, work/vigil/log.md). The stack is the wrapper's
+    # rule, and also reaches the app's worker threads, which ship with 2 MiB;
+    # the PR's job runs them at that size.
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
@@ -706,7 +708,7 @@ jobs:
           cat "$CARGO_HOME/config.toml"
       # `--tests`: without it cargo also builds the workspace's examples,
       # which no test runs and which were a seventh of this build's work
-      # (work/vigil/log.md, 2026-12-26). The watertight job checks them.
+      # (work/vigil/log.md, 2026-12-26). The watertight job compiles them.
       #
       # Capped: scripts/capped-build.sh says why. Measured here: uncapped, the peak
       # left 500 MB available with 8 to 12 GB of swap in use, with

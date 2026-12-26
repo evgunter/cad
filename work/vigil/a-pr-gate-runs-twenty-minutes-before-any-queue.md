@@ -167,5 +167,6 @@ alarm says when it is gone, and the repo's own 15-minute bar is not met by this.
 
 Four draft runs of the 24 hours carried no label (51876342191, 51761289927,
 51855069172, 51758213219). They ended in about a minute having run nothing, and
-the median is 16.6 with them and 16.7 without. Why they had none was not
+a second reading of those hours gives a median of 16.6 with them and 16.7
+without. Why they had none was not
 looked for.
