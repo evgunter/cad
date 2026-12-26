@@ -1014,7 +1014,7 @@ fn a_plane_tangent_to_a_holes_union_is_embedded_whichever_side_hole_and_tilt() {
         tol(),
     );
     assert!(
-        matches!(got, Err(topo::BooleanError::Escalated { .. })),
+        matches!(got, Err(topo::BooleanError::Escalated(..))),
         "the cutter tilted 1e-9: want Escalated, got {got:?}"
     );
 }
