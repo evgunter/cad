@@ -2099,8 +2099,6 @@ pub fn seam_sides_shape_tag(shape: &SeamSidesShape) -> &'static str {
 /// [`NamingError::UnsupportedJoin`].
 pub fn join_shape_tag(shape: &JoinShape) -> &'static str {
     match shape {
-        JoinShape::ChordWithPiece => "unsupported_join_chord_with_piece",
-        JoinShape::ChordBesideMergedFace => "unsupported_join_chord_beside_merged_face",
         JoinShape::Outright => "unsupported_join_outright",
     }
 }
@@ -2644,6 +2642,7 @@ pub fn step_import_error_tag(err: &StepImportError) -> &'static str {
         StepImportError::NotYetSupported { .. } => "not_yet_supported",
         StepImportError::BuildEscalated { .. } => "build_escalated",
         StepImportError::BuildSpent { .. } => "build_spent",
+        StepImportError::PlacementsCrossed { .. } => "placements_crossed",
         StepImportError::AssemblySpent { .. } => "assembly_spent",
         StepImportError::TierInvalid { .. } => "tier_invalid",
     }
