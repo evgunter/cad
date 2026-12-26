@@ -2077,6 +2077,8 @@ fn refused(error: EditError) -> Refusal {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::expect_used, clippy::panic)]
+
     use super::*;
     use crate::test_support::{inserted, len, row_of_copies, square};
     use pncad::document::{TargetAxis, VarDecl, VarName, apply as applied, stand, straight};
