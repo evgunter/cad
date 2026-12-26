@@ -4227,9 +4227,8 @@ fn beside_into_corner(
         return None;
     }
     let point = psi.second(c, along, still)? / (speed * along.norm());
-    if let Err(refused) = beside_contact_and(beside(gb), point, rate, band, Some(toward)) {
-        return Some(Depth::Refuse(refused));
-    }
+    // MUTANT m7: the vertex's own curvature reading dropped.
+    let _ = point;
     // Over the rectangle.
     let cross = gb + hab * a + hbb * b * at(0.5);
     if enclosure_sign_as(cross, InjectiveRead::SecondOrder) != Some(toward) {
