@@ -156,10 +156,11 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             let Some(piece) = next else { break };
             let mut finer = EdgeRun::whole(piece);
             let cut = self.cut_at_changes(&mut finer, band, tol);
-            if !finer.is_parted() {
+            let stands = !finer.is_parted();
+            run.rest.splice(at..at, finer.rest);
+            if stands {
                 at += 1;
             }
-            run.rest.splice(at..at, finer.rest);
             // question-mark: not-a-search — every piece has to stand, so one refused refuses the edge.
             if let Err(refusal) = cut {
                 return Err(PartingStopped { run, refusal });
