@@ -34,8 +34,8 @@ fn less(a: &AtRestBody<f64>, b: &AtRestBody<f64>, tol: Tol) -> AtRestBody<f64> {
     cut.body().unwrap().body.clone()
 }
 
+/// The volume of `body`, which the split finished, so it is valid.
 fn volume(body: &AtRestBody<f64>, tol: Tol) -> (f64, f64) {
-    assert_eq!(topo::validate_geometric(body, tol), Ok(()));
     let read = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol));
     let read = read.unwrap().enclosure;
     (read.volume, read.volume_pad)

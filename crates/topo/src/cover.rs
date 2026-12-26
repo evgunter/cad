@@ -1204,22 +1204,6 @@ pub(crate) fn axial_range<T: Real>(cover: &Cover<T>, at: Point3<T>, axis: Vec3<T
     ((T::zero() - lo).max(T::zero()), hi.max(T::zero()))
 }
 
-/// [`axial_range`] of `face`'s cover.
-///
-/// # Errors
-///
-/// [`FaceUncovered`], as [`face_cover`].
-#[cfg(test)]
-pub(crate) fn face_axial_range<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    face: FaceKey,
-    at: Point3<T>,
-    axis: Vec3<T>,
-    band: Band,
-) -> Result<(T, T), FaceUncovered> {
-    Ok(axial_range(&face_cover(body, face, band)?, at, axis))
-}
-
 /// **A face as the plane×cone arm's reach** ([`geom_brep::Reach::Face`]),
 /// measured from `at` against `cone`'s axis: its cover's window along
 /// the axis from the apex, met with `within`'s where the consumed region

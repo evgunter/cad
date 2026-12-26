@@ -7619,8 +7619,8 @@ mod tests {
         };
         let wall = crate::test_support_fixtures::CylFrame::canonical(r)
             .surface::<f64>(geom_core::Tol::witness());
-        let (below, above) =
-            crate::cover::face_axial_range(&body, face, base, Vec3::unit_z(), band).unwrap();
+        let cover = crate::cover::face_cover(&body, face, band).unwrap();
+        let (below, above) = crate::cover::axial_range(&cover, base, Vec3::unit_z());
         let across = crate::cover::face_reach_from(&body, face, base, band).unwrap();
         let reach = geom_brep::Reach::of_face(
             base,
