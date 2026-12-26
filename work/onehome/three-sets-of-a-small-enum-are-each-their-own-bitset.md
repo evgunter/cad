@@ -2,7 +2,9 @@
 id: three-sets-of-a-small-enum-are-each-their-own-bitset
 kind: issue
 title: CurveKindSet, SurfaceKindSet and LeanSet are three copies of one bitset, two of which print bits
-status: open
+status: closed
+closed: 2026-12-26
+pr: 11357
 opened: 2026-12-24
 priority: P3
 cost: E
@@ -33,3 +35,11 @@ methods, `holds` and `turns_on` (`crates/editor-core/src/names/geompred.rs`),
 which read `Lean::ways`: they are not part of the shared set, and as
 inherent methods they would need a wrapper or free functions in
 `editor-core` if the generic type lives in another crate.
+
+## Closed
+
+Built (PR 11357), since the set of an edge's turns would have been a
+fourth. `topo::query::SetOf` is the one set of a `Listed` enum: it asserts
+that the enum fits its bits, and it prints its members. `CurveKindSet`,
+`SurfaceKindSet`, `EdgeTurnSet` and `LeanSet` are names for it. It is a `u16`
+for all four, and `holds` and `turns_on` are free functions.

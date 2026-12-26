@@ -16,10 +16,15 @@
 //! the holes one of two natural ways, and both stop short of the
 //! study:
 //!
-//! - **cut**: the blank minus the two hole extrudes, [`cut_plate`],
-//!   authored beside the study and attempted every run as a wall —
-//!   the certified drive certifies no box of it. It places the cut
-//!   part, which is its product;
+//! - **cut**: the blank minus the two hole extrudes, [`cut_plate`].
+//!   It certifies over a wide move of the spacing with the radii held,
+//!   which is how [`crate::tolerance`] asks how far a hole may move,
+//!   and no leaf of the study. What holds it back looks to be the two
+//!   bores' radii, equal as drawn: the build records that they are, and
+//!   with one drawn smaller the study certifies. Why it compares them
+//!   was not traced
+//!   (`work/tally/a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound.md`).
+//!   It places the cut part, which is its product;
 //! - **sketched**: one extrude of a profile with the two circles as
 //!   inner loops. No boolean, so no tie: it certifies whole boxes up to
 //!   `1e-2` of the study, and 0 of 512 leaves over the real study
@@ -38,6 +43,8 @@ use pncad::select::{
     EntityKind, GeomPred, NamePat, SegPat, SegTag, Selector, SurfaceKindSet, select_where,
 };
 
+/// The plate's length along the line of the holes, in metres (8 mm).
+pub const PLATE_LENGTH: f64 = 8.0e-3;
 /// The nominal hole spacing, in metres (3.1 mm).
 pub const SPACING: f64 = 3.1e-3;
 /// The nominal hole radius, in metres (1.25 mm).
@@ -52,16 +59,32 @@ pub const RADIUS_SIGMA: f64 = 1.0e-5;
 /// …and the web asserted at least 0.1 mm under its nominal.
 pub const WEB_BOUND: f64 = WEB - 1.0e-4;
 
+/// How far each radius reaches in the analyzed box: ±3σ, the default
+/// [`pncad::analysis::AnalysisPolicy`]'s quantile of a normal.
+pub const RADIUS_REACH: f64 = 3.0 * RADIUS_SIGMA;
+/// How far the web can fall below its nominal over the whole study: the
+/// spacing's half-width moves each hole, and each radius takes its own
+/// reach.
+pub const WEB_SWING: f64 = 2.0 * SPACING_HALF_WIDTH + 2.0 * RADIUS_REACH;
+
 /// **The widest box of this plate that certifies whole, as a fraction
-/// of the real study.** `7.81e2 · ε`, which at the default ε is this.
+/// of the real study**: 0.625, where the box's worst corner stands
+/// exactly on the web's floor.
 ///
-/// MEASURED by [`crate::tolerance`], not chosen: its module header
-/// carries the measurement and what bounds it (an arc rim's endpoint
-/// pinning, whose normal form no shipped rule reaches). Named here
-/// because [`crate::mcplate`] draws it to scale, and a number a
-/// picture is built around should not be a literal buried in the
-/// drawing code.
-pub const CERTIFIABLE_FRACTION: f64 = 7.81e-7;
+/// Derived, because the plate certifies up to its real change and no
+/// less: the web is affine in the three sizes, so over the fraction `s`
+/// its least value is `WEB − s·WEB_SWING`, and past `WEB_BOUND` the
+/// requirement fails at a corner. [`crate::tolerance`] drives both
+/// sides of it.
+pub const CERTIFIABLE_FRACTION: f64 = (WEB - WEB_BOUND) / WEB_SWING;
+
+/// The web over that box, its least and its greatest, in metres. The
+/// density sheet prints them, and [`crate::tolerance`] holds them to the
+/// certified leaf.
+pub fn certified_web() -> (f64, f64) {
+    let swing = CERTIFIABLE_FRACTION * WEB_SWING;
+    (WEB - swing, WEB + swing)
+}
 
 pub fn len(v: f64) -> Formula {
     Formula::literal(v, Dimension::Length).expect("finite length")
@@ -199,7 +222,7 @@ fn author(spacing_half_width: f64, radius_sigma: f64, bound: f64, cut: bool, tol
         &mut doc,
         Node::Profile(ProfileProgram {
             loops: vec![
-                LoopProgram::rectangle(0.0, 0.0, 8.0e-3, 4.0e-3).expect("finite plate sides"),
+                LoopProgram::rectangle(0.0, 0.0, PLATE_LENGTH, 4.0e-3).expect("finite plate sides"),
             ],
             ids: Vec::new(),
             on: None,

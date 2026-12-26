@@ -1429,9 +1429,8 @@ fn drawn_extent(preview: Option<&Result<ProfilePreview, PreviewError>>) -> Optio
 }
 
 /// What the edit door says while a held step lowers against the pen.
-pub(crate) const PEN_UNDRAWN: &str = "a step reads a trace or runs to a coordinate along its \
-    heading, which only an evaluation lowers: the viewport shows the outline as the document has \
-    it";
+pub(crate) const PEN_UNDRAWN: &str = "a step reads a trace, which only an evaluation lowers: the \
+    viewport shows the outline as the document has it";
 
 /// **What a loop is called**, on its header row, on the picture and in a
 /// refusal: its place in the program, from zero.
@@ -1815,6 +1814,7 @@ pub(crate) fn step_rows_ui(
                             reverb(
                                 (index, option, state, read),
                                 (&viewed, places[index], blank),
+                                &driven,
                                 within,
                                 args.notation(),
                                 tol,
@@ -1898,8 +1898,13 @@ pub(crate) fn step_rows_ui(
                         &viewed[..place.min(viewed.len())],
                         &viewed[(place + 1).min(viewed.len())..],
                     );
+                    let driven = args.driven(place);
+                    let was = sketch::Was {
+                        step: &was,
+                        driven: &driven,
+                    };
                     if let Some(placed) =
-                        sketch::replaced(&was, (step, read), around, within, args.notation(), tol)
+                        sketch::replaced(was, (step, read), around, within, args.notation(), tol)
                     {
                         *step = placed;
                     }
@@ -2096,6 +2101,7 @@ fn next_steps(
 fn reverb(
     (index, verb, state, read): (usize, Verb, Option<TipState>, ReadAs),
     (viewed, place, blank): (&[Step<f64>], usize, bool),
+    driven: &[StepArg],
     within: Option<[[f64; 2]; 2]>,
     notation: Notation,
     tol: Tol,
@@ -2106,7 +2112,7 @@ fn reverb(
         index,
         step: sketch::placed_step(
             (verb, state, read),
-            viewed[place..after].first(),
+            (viewed[place..after].first()).map(|step| sketch::Was { step, driven }),
             (&viewed[..place], &viewed[after..]),
             within,
             notation,
@@ -2635,7 +2641,7 @@ mod tests {
                     );
                     let now = sketch::placed_step(
                         (verb, state, crate::sketch::ReadAs::Loops),
-                        Some(&was),
+                        Some(sketch::Was::plain(&was)),
                         (before, &[]),
                         None,
                         Notation::DEFAULT,
@@ -2686,7 +2692,7 @@ mod tests {
             }
             tried += 1;
             let now = sketch::replaced(
-                &was,
+                sketch::Was::plain(&was),
                 (&spec(Target::Start), sketch::ReadAs::Loops),
                 (&before, &[]),
                 None,
@@ -2753,7 +2759,7 @@ mod tests {
                     let to = Step::ArcTo(to);
                     let around = (&before[..], &[][..]);
                     let Some(now) = sketch::replaced(
-                        &was,
+                        sketch::Was::plain(&was),
                         (&to, sketch::ReadAs::Loops),
                         around,
                         None,
@@ -4629,6 +4635,7 @@ mod tests {
         let picked = super::reverb(
             (1, Verb::ArcTo, state, sketch::ReadAs::Loops),
             (&steps, 1, false),
+            &[],
             None,
             Notation::CANONICAL,
             tol,
@@ -6189,7 +6196,10 @@ mod tests {
                 super::StepRow::Step(Step::At(Point2::new(0.0, 0.0))),
                 super::StepRow::Step(line_to(0.03, 0.0)),
                 super::StepRow::Step(line_to(0.03, 0.02)),
-                super::StepRow::Written(" until x = 0 m".to_owned(), Some(Verb::LineTo)),
+                super::StepRow::Written(
+                    " until it crosses traced face 1 (crossing 1)".to_owned(),
+                    Some(Verb::LineTo),
+                ),
                 super::StepRow::Step(line_to(0.0, 0.02)),
                 super::StepRow::Step(Step::LineTo(Target::Start)),
             ]
@@ -6292,6 +6302,7 @@ mod tests {
             Step::Angle(_) => Step::Angle(HUGE),
             Step::Turn(_) => Step::Turn(HUGE),
             Step::Line(_) => Step::Line(HUGE),
+            Step::LineToCoordinate { axis, .. } => Step::LineToCoordinate { axis, at: HUGE },
             Step::Fillet { .. } => Step::Fillet { radius: HUGE },
             Step::LineTo(Target::Point(_)) => Step::LineTo(Target::Point(far)),
             Step::ArcTo(ArcData::End {

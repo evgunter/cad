@@ -3740,13 +3740,12 @@ fn arc_spine_walls_with_knots_ulps_off_their_splits_hold_against_themselves() {
     }
 }
 
-/// **The tour's S-duct's bent walls hold against themselves**: the square swept
-/// along the tour's `skinned` S path (two quarter arcs of radius 2, 17
-/// points, cubic) at 13 stations. A regression row for a body the tour
-/// renders, not a sliver row: its interior knots are `k/12` with `½`
-/// exact, so none sits ulps off a split point. The path bends in one
-/// plane, so the two walls along that plane are planes and the row asks
-/// the other two.
+/// **A fitted S-duct's walls hold against themselves**: a square swept
+/// along a cubic through 17 points of an S (two quarter arcs of radius
+/// 2) at 13 stations. Not a sliver row: its interior knots are `k/12`
+/// with `½` exact, so none sits ulps off a split point.
+/// The path bends in one plane, so the two walls along that plane are planes
+/// and the row asks the other two.
 #[test]
 fn the_s_duct_walls_hold_against_themselves() {
     fn duct<T: Scalar>() -> sweep::Lofted<T, Body<T>> {

@@ -51,3 +51,11 @@ numbers there as on main.
 
     cone: want KERNEL_VOLUME_MM3=1047197551.1965975, sidecar has ["1047197551.1965976"]
     donut: want KERNEL_VOLUME_MM3=9869604401.089355, sidecar has ["9869604401.089357"]
+
+**2026-12-26, on `export/spiric-fourth-order` merged with main
+`a3abb4f5e6b`.** The row is red still, and so is
+`step-export::all export::committed_fixtures_are_byte_golden`, at
+`swept_elbow.step`: cap `DIRECTION`s and points differ from the committed
+file in their last one or two digits. The body holds no spiric and that
+branch changes the spiric's arm alone, so the drift reads as main's, with
+`swept_elbow`'s volume above; it was not run on main itself.

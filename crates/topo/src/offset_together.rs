@@ -463,16 +463,13 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
         // with the same in-plane frame, so its image is still exact;
         // an edge whose planes both hold does not move.
         let slides = pa.old_key != pb.old_key && (sides[0].1 || sides[1].1);
-        // A declaration is 3-space sketch data, so it translates with
-        // the edge. The planes move rigidly by construction, so a
-        // displacement always exists and only the rotation-family
-        // refusal is reachable.
-        let carried = |mc: geom_brep::MappedCurve<T>| {
-            crate::replace_face::translate_mapped(mc, displacement).ok_or(
-                ReplaceFaceError::CarrierLaneUnsupported {
-                    edge,
-                    what: "it was swept by a rotation, and its sweep does not shift with the face",
-                },
+        let carried = |mc| {
+            crate::offset_restate::carried_record(
+                mc,
+                Some(displacement),
+                (&carrier, t0, t1),
+                edge,
+                band,
             )
         };
         // The edge's two planes as the door leaves them.
