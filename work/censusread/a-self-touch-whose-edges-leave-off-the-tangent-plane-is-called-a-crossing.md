@@ -156,7 +156,7 @@ An edge's direction at a point is its two faces', with a bound on its error, and
 one ray holds it for every reading (`crates/topo/src/link/README.md`, "A spline
 edge's direction" and "An edge lies on its faces").
 
-- **The direction and its error** (`census::ground`). Two faces that cross give
+- **The direction and its error** (`star::ground`). Two faces that cross give
   their planes' line, off by `2κρ/sin θ` at most, `ρ` from what the point is
   measured to stand off the two. Two that are tangent there (the cone and the
   rod) give the line on which the gap between them is zero to second order, off

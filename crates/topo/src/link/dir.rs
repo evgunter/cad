@@ -163,7 +163,7 @@ impl<T: Real> Drift<T> {
 }
 
 /// **A unit direction, and how far the true one can stand from it.** An
-/// edge's as its curve or its two faces say it (`census::ground`), before it
+/// edge's as its curve or its two faces say it (`star::ground`), before it
 /// is a ray of any reach ([`Dir::along`]).
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub(crate) struct Heading<T: Real> {
@@ -208,6 +208,16 @@ pub(crate) enum DirError<T: Real> {
 }
 
 impl<T: Real> DirError<T> {
+    /// It as the distance that a corner's or a wedge's arm charges
+    /// ([`geom_brep::EdgeReach::drifting`]).
+    pub(crate) fn drift(self) -> geom_brep::RayDrift<T> {
+        let (turn, fixed, area) = match self {
+            Self::Across { turn, .. } => (turn, T::zero(), T::zero()),
+            Self::Within { area, length } => (T::zero(), length, area),
+        };
+        geom_brep::RayDrift { turn, fixed, area }
+    }
+
     /// It over a stretch `arm`.
     fn over(self, arm: T) -> T {
         match self {
@@ -601,14 +611,14 @@ impl<T: Decide> Dir<T> {
     }
 
     /// A bound's direction: its departure's unit direction at its edge's
-    /// reach from the vertex.
+    /// reach from the vertex, known as well as the departure's is.
     pub(crate) fn of_departure(d: &crate::star::Departure<T>) -> Self {
         Self {
             far: match d.behind() {
                 crate::star::Behind::LineEdge { far, .. } => Some(far),
                 crate::star::Behind::CurvedEdge { .. } => None,
             },
-            ..Self::at(d.dir(), d.reach().outside_the_arm())
+            ..Self::along(d.heading(), d.reach().outside_the_arm())
         }
     }
 
@@ -631,7 +641,10 @@ impl<T: Decide> Dir<T> {
                     geom_brep::LeverBounds::Exact(support.lever()),
                 )
             },
-            BoundSupport::Conic { reach, .. } => Self::at(UnitVec3::squared(dir), reach),
+            BoundSupport::Conic { reach, error, .. } => {
+                let dir = UnitVec3::squared(dir);
+                Self::along(Heading { dir, error }, reach)
+            }
             BoundSupport::Bisector { reach, .. } => Self::at(UnitVec3::squared(dir), reach.over()?),
             BoundSupport::Extent(l) => {
                 Self::at(UnitVec3::squared(dir), geom_brep::LeverBounds::Exact(l))

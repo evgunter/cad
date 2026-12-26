@@ -1071,7 +1071,7 @@ pub enum TouchUnread {
     /// on another sheet's to first order only (a tangency) that the
     /// reading one order down does not part ([`second_order`]), or an edge
     /// on a spline whose two faces do not say which way it runs
-    /// (`census::ground`), or whose bend a reading one order down needs. (A tied
+    /// (`star::ground`), or whose bend a reading one order down needs. (A tied
     /// edge whose key does not
     /// resolve reads the same; tier 1, which the census runs behind,
     /// admits none. A face whose surface or loops do not resolve reads
@@ -1161,7 +1161,7 @@ pub enum CurvedUnread {
     Unplaced,
     /// A spline edge's two faces are of kinds that say which way it runs, and
     /// the reading of them does not decide
-    /// (`census::ground::edge_direction`).
+    /// (`star::ground::edge_direction`).
     EdgeDirection,
     /// Two edges run together beside a spline face, and their faces were not
     /// shown to keep apart all along the run: they meet between the points

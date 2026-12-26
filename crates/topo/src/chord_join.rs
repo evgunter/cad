@@ -148,6 +148,7 @@ use crate::null::CurveGeom;
 #[cfg(test)]
 use crate::ring_path::path_parity;
 use crate::ring_path::{Carrier, CarrierPath, LoopArc, LoopSplit, PathRefusal, Quadric, SplineArc};
+use crate::star::ground::Unsaid;
 use crate::unresolved::Unresolved;
 use crate::validate::decide;
 use geom_core::Tol;
@@ -3927,7 +3928,8 @@ impl<T: Decide> SegmentEdge<'_, T> {
 /// **Whether the edge under `he` is the section segment the pairing
 /// named**: it lies in the section plane over its whole span, and leaves
 /// its start the way the section does. The split's adjacency-skip question
-/// ([`SegmentEdge::InPlane`]); `None` = escalated in the plane.
+/// ([`SegmentEdge::InPlane`]); `None` = escalated in the plane, or
+/// a spline whose two faces do not decide which way it leaves its start.
 ///
 /// Lying in the plane is not enough. A plane cuts a round wall in a closed
 /// curve, and two arcs of it join the same two crossings. The wall's
@@ -3950,8 +3952,8 @@ impl<T: Decide> SegmentEdge<'_, T> {
 ///   normal must be on the plane too ([`rides_plane`]); one that is not
 ///   refuses.
 ///
-/// Every curved kind in the plane then leaves its start along its own
-/// tangent there, read against the pairing's [`Leave`] as a chord's
+/// Every curved kind in the plane then leaves its start along its
+/// departure there ([`crate::star::Departure`]), read against the pairing's [`Leave`] as a chord's
 /// candidate arc is ([`leaves_as`]). One closed at one site is the whole
 /// section by structure and is not read, though the reading would agree.
 ///
@@ -4016,18 +4018,21 @@ fn edge_is_paired_section<T: Decide>(
     if same_site(body, face, (he_data.start, end))? {
         return Ok(Some(true));
     }
-    let (t0, t1) = curve.params();
-    let forward = he == edge.record().he_plus;
-    let tangent = if forward {
-        curve.carrier().deriv(t0)
-    } else {
-        -curve.carrier().deriv(t1)
+    let extent = carrier_lever(curve.carrier());
+    let left = match crate::star::Departure::of(body, he_data.start, he, band) {
+        Ok(left) => left,
+        Err(crate::star::StarFault::Direction(..)) => return Ok(None),
+        Err(_) => return Err(corrupt_he(he)),
+    };
+    let sure = crate::star::ground::sure_over(left.heading(), || Some(extent.length()), band);
+    let Ok(tangent) = sure else {
+        return Ok(None);
     };
     let view = body.face(face).ok_or_else(|| corrupt_face(face))?;
     leaves_as(
         face,
         band,
-        (tangent, carrier_lever(curve.carrier())),
+        (tangent, extent),
         view.expect_described(),
         body.resolve_vertex_point(he_data.start, Proven),
         leave.from(he_data.prev, face)?,
@@ -4613,7 +4618,7 @@ impl<T: Decide> IslandReading<T> {
             .iter()
             .find(on)
             .ok_or(invariant("a face a chord walls off is not bounded by it"))?;
-        let at = Self::along(body, he, None)?
+        let at = Self::along(body, he, None, band)?
             .ok_or(invariant("a closed loop's edge carries no certified curve"))?;
         let arcs = run_loop_arcs(body, face, (surface, &carrier), &cycle, band)?;
         let on = Self::arcs_before(body, &cycle, he);
@@ -4623,10 +4628,16 @@ impl<T: Decide> IslandReading<T> {
     /// The point of `he`'s edge at `share` hundredths of its span, its midpoint for
     /// `None`, and the loop's direction of travel there; `None` for an edge
     /// with no certified curve.
+    ///
+    /// # Errors
+    ///
+    /// [`JoinError::RingIslandUnread`] where a spline's two faces do not
+    /// decide which way it runs there ([`crate::star::ground::course`]).
     fn along(
         body: &Body<T>,
         he: HalfEdgeKey,
         share: Option<u32>,
+        band: Band,
     ) -> Result<Option<Arrival<T>>, JoinError> {
         let h = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?;
         let edge = body.linked_edge(h.edge, EntityId::HalfEdge(he), "edge");
@@ -4646,8 +4657,21 @@ impl<T: Decide> IslandReading<T> {
                 (t, curve.carrier().eval(t))
             }
         };
-        let travel = curve.carrier().deriv(t) * ((t1 - t0) * forward);
-        Ok(Some((q, travel)))
+        let extent = || Some(carrier_lever(curve.carrier()).length());
+        let runs = match crate::star::ground::course(body, h.edge, (q, t), extent, band) {
+            Ok(runs) => runs,
+            Err(Unsaid::Undecided) => {
+                let face = body
+                    .get_loop(h.parent_loop)
+                    .map(|l| l.face)
+                    .ok_or_else(|| corrupt_loop(h.parent_loop))?;
+                let (surface, _) = Self::carrier(body, face)?;
+                return Err(ring_island_unread(face, surface));
+            }
+            Err(_) => return Err(corrupt_edge(h.edge)),
+        };
+        let run = curve.carrier().deriv(t).norm() * (t1 - t0);
+        Ok(Some((q, runs * (run * forward))))
     }
 
     /// The place of `he`'s arc among [`run_loop_arcs`]' of `cycle`.
@@ -4697,8 +4721,14 @@ impl<T: Decide> IslandReading<T> {
         let mut readings = Vec::with_capacity(3 * once.len());
         let mut unread = None;
         for (share, he) in shares.flat_map(|share| once.iter().map(move |&he| (share, he))) {
-            let Some(at) = Self::along(body, he, share)? else {
-                continue;
+            let at = match Self::along(body, he, share, band) {
+                Ok(Some(at)) => at,
+                Ok(None) => continue,
+                Err(refused @ JoinError::RingIslandUnread { .. }) => {
+                    unread.get_or_insert(refused);
+                    continue;
+                }
+                Err(refused) => return Err(refused),
             };
             let on = Self::arcs_before(body, &cycle, he);
             let closed = (carrier.clone(), std::sync::Arc::clone(&arcs), on);

@@ -215,6 +215,9 @@ pub(crate) enum StarFault {
     Lone,
     /// An orbit edge has no carrier: no curve, no direction.
     NoCarrier(EdgeKey),
+    /// A spline edge's direction is not read off its two faces
+    /// ([`super::ground::edge_direction`]).
+    Direction(EdgeKey, super::ground::Unsaid),
     /// The shared walk did not resolve a sector's face.
     Face(SectorFaceError),
     /// The vertex lies within the band of a cone face's axis but off its
@@ -260,8 +263,9 @@ impl<T: Decide> Orbit<T> {
     ///
     /// # Errors
     ///
-    /// [`StarFault::Lone`], [`StarFault::NoCarrier`].
-    pub(crate) fn of(body: &Body<T>, vertex: VertexKey) -> Result<Self, StarFault> {
+    /// [`StarFault::Lone`], [`StarFault::NoCarrier`],
+    /// [`StarFault::Direction`].
+    pub(crate) fn of(body: &Body<T>, vertex: VertexKey, band: Band) -> Result<Self, StarFault> {
         let orbit = body.vertex_orbit_linked(vertex);
         if orbit.is_empty() {
             return Err(StarFault::Lone);
@@ -269,7 +273,7 @@ impl<T: Decide> Orbit<T> {
         let mut edges = Vec::with_capacity(orbit.len());
         let mut departures = Vec::with_capacity(orbit.len());
         for he in orbit {
-            let departure = Departure::of(body, vertex, he)?;
+            let departure = Departure::of(body, vertex, he, band)?;
             edges.push(Bound {
                 he,
                 dir: departure.dir(),
@@ -408,7 +412,7 @@ impl<T: Decide> Star<T> {
         tips: &SlitTips,
         band: Band,
     ) -> Result<Self, StarFault> {
-        let orbit = Orbit::of(body, vertex)?;
+        let orbit = Orbit::of(body, vertex, band)?;
         let mut star = Self {
             vertex,
             bounds: Vec::with_capacity(orbit.edges.len() + 2),

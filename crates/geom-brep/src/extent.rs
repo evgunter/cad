@@ -1148,6 +1148,47 @@ impl<T: Real> LeverBounds<T> {
     }
 }
 
+/// **How far a ray's point at a length `l` can stand from the true ray's**,
+/// where its direction is known only within an error: `turn·l + fixed +
+/// area/l`. A ray whose direction is exact has none.
+#[derive(Clone, Copy, Debug)]
+pub struct RayDrift<T: Real> {
+    /// The part that is one angle at every length.
+    pub turn: T,
+    /// The part that is one distance at every length.
+    pub fixed: T,
+    /// The part that grows as the length falls, times the length.
+    pub area: T,
+}
+
+impl<T: Real> RayDrift<T> {
+    /// It at the length `l`.
+    #[must_use]
+    pub fn at(self, l: T) -> T {
+        self.turn * l + self.fixed + self.area / l
+    }
+
+    /// Of two rays read against each other: the sum.
+    fn both(a: Option<Self>, b: Option<Self>) -> Option<Self> {
+        let (Some(a), Some(b)) = (a, b) else {
+            return a.or(b);
+        };
+        Some(Self {
+            turn: a.turn + b.turn,
+            fixed: a.fixed + b.fixed,
+            area: a.area + b.area,
+        })
+    }
+
+    /// `gap` and it at the length `l`: what a reading there is off by.
+    pub(crate) fn past(drift: Option<Self>, gap: Option<T>, l: T) -> Option<T> {
+        match (gap, drift) {
+            (Some(gap), Some(d)) => Some(gap + d.at(l)),
+            (gap, d) => gap.or(d.map(|d| d.at(l))),
+        }
+    }
+}
+
 /// **How far an edge reaches from the point it is read from** (any
 /// point: a vertex of the edge, a foot on it, or a point off it),
 /// bounded from both sides, with that point: a line's chord and a circle
@@ -1169,9 +1210,21 @@ pub struct EdgeReach<T: Real> {
     /// is no length a band can be set against
     /// ([`crate::sector_shape::SectorFault::UnderflowedChord`]).
     underflowed: bool,
+    /// How far the ray read at it can stand from the edge's own
+    /// ([`Self::drifting`]).
+    drift: Option<RayDrift<T>>,
 }
 
 impl<T: Real> EdgeReach<T> {
+    /// **This reach, for a ray whose direction is known within `drift`**:
+    /// every sign read of it, at a corner's arm or as a wedge's side, is
+    /// taken only where it holds with the distance moved by that, a Zero
+    /// too.
+    #[must_use]
+    pub fn drifting(self, drift: Option<RayDrift<T>>) -> Self {
+        Self { drift, ..self }
+    }
+
     /// **The reach's bounds as a length**, for a reading that takes the
     /// reach unplaced: the one way out of an unplaced reach as a length (a
     /// [`PlacedReach`] has none). A corner's arm and a wedge side read a
@@ -1213,6 +1266,7 @@ impl<T: Real> EdgeReach<T> {
             mint: self.from,
             at,
             underflowed: self.underflowed,
+            drift: self.drift,
         }
     }
 
@@ -1225,6 +1279,7 @@ impl<T: Real> EdgeReach<T> {
             bounds: LeverBounds::Exact(Lever::of_consumed_extent(UnitVec3::chord(far - base).1)),
             from: base,
             underflowed: false,
+            drift: None,
         }
     }
 
@@ -1244,6 +1299,7 @@ impl<T: Real> EdgeReach<T> {
             bounds,
             from,
             underflowed: false,
+            drift: None,
         }
     }
 }
@@ -1260,6 +1316,7 @@ pub struct PlacedReach<T: Real> {
     mint: Point3<T>,
     at: Point3<T>,
     underflowed: bool,
+    drift: Option<RayDrift<T>>,
 }
 
 impl<T: Real> PlacedReach<T> {
@@ -1326,6 +1383,7 @@ pub struct SideLength<T: Real> {
     bounds: LeverBounds<T>,
     origin: Origin<T>,
     underflowed: bool,
+    drift: Option<RayDrift<T>>,
 }
 
 impl<T: Real> SideLength<T> {
@@ -1338,6 +1396,7 @@ impl<T: Real> SideLength<T> {
             bounds,
             origin: Origin::Here,
             underflowed: false,
+            drift: None,
         }
     }
 
@@ -1388,12 +1447,19 @@ impl<T: Real> SideLength<T> {
     pub(crate) fn underflowed(self) -> bool {
         self.underflowed
     }
+
+    /// How far this side's ray and `other`'s can stand from the true ones,
+    /// together ([`EdgeReach::drifting`]).
+    pub(crate) fn drift_with(self, other: Self) -> Option<RayDrift<T>> {
+        RayDrift::both(self.drift, other.drift)
+    }
 }
 
 impl<T: geom_core::Decide> SideLength<T> {
     /// **The dimensionless `x`, a reading between `other` and this side,
     /// levered at this side's length** through the both-bounds door, the
-    /// gap between the two sides' rays carried.
+    /// gap between the two sides' rays carried, and what either's direction
+    /// is known within.
     ///
     /// # Errors
     ///
@@ -1405,10 +1471,11 @@ impl<T: geom_core::Decide> SideLength<T> {
         x: T,
         band: geom_core::Band,
     ) -> Result<geom_core::Sign, N::Escalation> {
-        decide_at_lever_off(
+        let (gap, drift) = (self.gap_to(other), self.drift_with(other));
+        decide_at_lever_astray(
             names,
             self.bounds,
-            self.gap_to(other),
+            |l| RayDrift::past(drift, gap, l.length()),
             |arm| geom_core::Margin::levered(x, arm),
             band,
         )
@@ -1422,6 +1489,7 @@ impl<T: Real> From<EdgeReach<T>> for SideLength<T> {
             bounds: r.bounds,
             origin: Origin::At(r.from),
             underflowed: r.underflowed,
+            drift: r.drift,
         }
     }
 }
@@ -1435,6 +1503,7 @@ impl<T: Real> From<PlacedReach<T>> for SideLength<T> {
                 at: r.at,
             },
             underflowed: r.underflowed,
+            drift: r.drift,
         }
     }
 }
@@ -1496,6 +1565,7 @@ impl<T: SpanLocate> EdgeReach<T> {
             from: vertex,
             underflowed: ends.iter().any(|&(_, under)| under)
                 && ends.iter().all(|&(at, under)| at || under),
+            drift: None,
         }
     }
 }
@@ -1545,10 +1615,29 @@ pub fn decide_at_lever_off<N: geom_core::Names, T: geom_core::Decide>(
     margin: impl Fn(Lever<T>) -> geom_core::Margin<T>,
     band: geom_core::Band,
 ) -> Result<geom_core::Decided, N::Escalation> {
+    decide_at_lever_astray(names, lever, |_| gap, margin, band)
+}
+
+/// [`decide_at_lever_off`] of a reading that is off by a distance that
+/// depends on the length it is levered at ([`RayDrift`]): `off` gives it.
+///
+/// # Errors
+///
+/// As [`decide_at_lever`].
+pub(crate) fn decide_at_lever_astray<N: geom_core::Names, T: geom_core::Decide>(
+    names: (N, N),
+    lever: LeverBounds<T>,
+    off: impl Fn(Lever<T>) -> Option<T>,
+    margin: impl Fn(Lever<T>) -> geom_core::Margin<T>,
+    band: geom_core::Band,
+) -> Result<geom_core::Decided, N::Escalation> {
     both_sides(
         names.1,
         &[lever],
-        |side| read_off(names, margin(lever.at(side)), gap, band),
+        |side| {
+            let l = lever.at(side);
+            read_off(names, margin(l), off(l), band)
+        },
         |straddle| straddle,
         band,
     )

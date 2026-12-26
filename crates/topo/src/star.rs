@@ -169,7 +169,7 @@ pub use order::GermOrderRead;
 pub(crate) mod corner;
 mod cut;
 mod departure;
-
+pub(crate) mod ground;
 mod order;
 mod walk;
 pub(crate) use cut::{Cut, CutEnd, GermLineFault, Leaned, apart, cuts, germ_line, span};

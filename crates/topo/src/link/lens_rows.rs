@@ -470,7 +470,7 @@ fn a_lens_the_bends_do_not_decide_is_not_read_interval() {
 
 /// A lens whose two edges' directions are read `off` theirs and known within
 /// an `error` of an angle over a metre, as two faces tangent at `p` give a
-/// spline edge's (`census::ground`), or, with a `lean`, as two that cross do:
+/// spline edge's (`star::ground`), or, with a `lean`, as two that cross do:
 /// `off` holds each edge's turn in the sheets' plane, and what it stands off
 /// that plane by, as angles.
 #[derive(Clone, Copy, Debug)]

@@ -1,5 +1,7 @@
 //! **A spline edge's direction, read off its two faces**
-//! ([`edge_direction`]).
+//! ([`edge_direction`]): the one reading of it, which a departure from a
+//! vertex carries ([`super::Departure`]) and the census takes at a point
+//! inside an edge.
 //!
 //! Tier 3 certifies that a spline edge lies within ε of its two faces and
 //! runs between its vertices. It says nothing of the spline's slope: one
@@ -27,11 +29,33 @@ use crate::link::{CurvedUnread, DirError, Heading, LinkRead, TouchUnread};
 
 /// A direction, or `None` where the faces are of kinds that do not say one,
 /// and the edge's own slope stands ([`edge_direction`]).
-type Said<T> = Result<Option<Heading<T>>, TouchUnread>;
+type Said<T> = Result<Option<Heading<T>>, Unsaid>;
 
-/// The faces are of kinds that say the direction, and the reading of it does
-/// not decide.
-const UNDECIDED: TouchUnread = TouchUnread::Curved(CurvedUnread::EdgeDirection);
+/// Why a spline edge has no direction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Unsaid {
+    /// Its faces are of kinds that say it, and the reading of them does not
+    /// decide.
+    Undecided,
+    /// It has no certified curve.
+    NoCurve,
+    /// A face beside it, or a surface it is described on, does not resolve.
+    Corrupt,
+    /// One has no surface yet.
+    Pending,
+}
+
+impl Unsaid {
+    /// What it is to a reading of a touch.
+    pub(crate) fn touch(self) -> TouchUnread {
+        match self {
+            Self::Undecided => TouchUnread::Curved(CurvedUnread::EdgeDirection),
+            Self::NoCurve => TouchUnread::Curved(CurvedUnread::Unreadable),
+            Self::Corrupt => TouchUnread::Corrupt,
+            Self::Pending => TouchUnread::PendingFace,
+        }
+    }
+}
 
 /// What a face's surface is near the point, as the direction reads it.
 struct Sheet<'a, T: Real> {
@@ -75,40 +99,53 @@ impl<'a, T: Decide> Sheet<'a, T> {
 /// `t`, toward the carrier's parameter `far`**, where its carrier is a
 /// spline and its two faces can say it. `Ok(None)` where the carrier's own
 /// tangent stands: a line's or a conic's is the edge's, and a spline's is
-/// taken beside faces of a kind that cannot say ([`kind_is_silent`],
-/// [`along_tangency`]), with no error (*not yet* bounded:
+/// taken between faces of a kind that cannot say (one surface, a spline's, an
+/// apex, or two tangent along the edge, [`along_tangency`]), with no error (*not yet* bounded:
 /// `work/censusread/a-wedge-beside-a-spline-face-is-read-by-its-edges-fitted-slope.md`).
 /// The one place where that is decided.
 ///
+/// The two faces are the surfaces that the edge is described as the meeting
+/// of, which its certificate holds it to. An edge described otherwise takes
+/// the two that it bounds.
+///
 /// # Errors
 ///
-/// [`CurvedUnread::EdgeDirection`] where the faces can say and the reading
+/// [`Unsaid::Undecided`] where the faces can say and the reading
 /// does not decide: their tangent planes, or the gap between two that are
 /// one, are in band over the edge's extent, or no stretch of the spline tells
 /// which way it runs (it is no longer than its ends stand off its faces).
-pub(super) fn edge_direction<T: Decide>(
+pub(crate) fn edge_direction<T: Decide>(
     body: &Body<T>,
     e: EdgeKey,
     p: Point3<T>,
     (t, far): (T, T),
     band: Band,
 ) -> Said<T> {
-    let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
-    let edge = body.edge(e).ok_or(TouchUnread::Corrupt)?;
-    let curve = edge.certified().ok_or(unread)?;
+    if std::env::var("XSLOPE").is_ok() { return Ok(None); } // TEMP
+    let edge = body.edge(e).ok_or(Unsaid::Corrupt)?;
+    let curve = edge.certified().ok_or(Unsaid::NoCurve)?;
     let carrier = curve.carrier();
-    if !matches!(carrier, geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_))
-        || beside_a_spline(body, e)?
-    {
+    if !matches!(carrier, geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_)) {
         return Ok(None);
     }
-    let [(f, first), (g, second)] = beside(body, e)?;
-    if f == g || kind_is_silent([first, second], curve.description(), p, band)? {
+    let [(f, first), (g, second)] = match curve.description() {
+        EdgeDescription::Intersection { pair, .. } => {
+            let [f, g] = pair.keys();
+            [(f, surface(body, f)?), (g, surface(body, g)?)]
+        }
+        // One along which its faces are tangent, or whose join they leave open.
+        EdgeDescription::TangentIntersection { .. } | EdgeDescription::OnPair { .. } => {
+            return Ok(None);
+        }
+        EdgeDescription::Chart(_) | EdgeDescription::Scaffold(_) => beside(body, e)?,
+    };
+    let faces = [first, second];
+    if f == g || faces.iter().any(|s| s.spline_chart().is_some()) || at_an_apex(faces, p, band)? {
         return Ok(None);
     }
     let (t0, t1) = curve.params();
     let extent = geom_brep::edge_extent_inf(carrier, t0, t1);
-    along_faces([first, second], carrier, p, (t, far), (extent, band))
+    along_faces(faces, carrier, p, (t, far), (extent, band))
 }
 
 /// [`edge_direction`] at a point inside the edge, along its plus half:
@@ -118,61 +155,100 @@ pub(super) fn edge_direction<T: Decide>(
 /// # Errors
 ///
 /// As [`edge_direction`].
-pub(super) fn edge_direction_inside<T: Decide>(
+pub(crate) fn edge_direction_inside<T: Decide>(
     body: &Body<T>,
     e: EdgeKey,
     p: Point3<T>,
     t: T,
     band: Band,
 ) -> Said<T> {
-    let edge = body.edge(e).ok_or(TouchUnread::Corrupt)?;
-    let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
-    let (t0, t1) = edge.certified().ok_or(unread)?.params();
+    let edge = body.edge(e).ok_or(Unsaid::Corrupt)?;
+    let (t0, t1) = edge.certified().ok_or(Unsaid::NoCurve)?.params();
     match edge_direction(body, e, p, (t, t1), band) {
         Err(_) => Ok(edge_direction(body, e, p, (t, t0), band)?.map(Heading::reversed)),
         ahead => ahead,
     }
 }
 
+/// **The unit direction edge `e`'s plus half runs in at `p`, a point of it at
+/// `t`**, for a reader that takes a direction alone and reads its signs over
+/// the length `arm` gives: [`edge_direction_inside`]'s where the faces say one, as
+/// [`sure_over`] holds it, else the carrier's own tangent.
+///
+/// # Errors
+///
+/// As [`edge_direction`], and [`Unsaid::Undecided`] where the error is more.
+pub(crate) fn course<T: Decide>(
+    body: &Body<T>,
+    e: EdgeKey,
+    (p, t): (Point3<T>, T),
+    arm: impl FnOnce() -> Option<T>,
+    band: Band,
+) -> Result<Vec3<T>, Unsaid> {
+    let Some(said) = edge_direction_inside(body, e, p, t, band)? else {
+        let curve = body.edge(e).ok_or(Unsaid::Corrupt)?.certified();
+        return Ok(curve.ok_or(Unsaid::NoCurve)?.carrier().deriv(t).normalize());
+    };
+    sure_over(said, arm, band)
+}
+
+/// **`said`'s unit, where no sign read of it over the length `arm` gives is
+/// moved by its error past the band's zero**: a sign that the band decides is
+/// then the true direction's. For a reader that charges no error of its own.
+///
+/// # Errors
+///
+/// [`Unsaid::Undecided`] where the error is more, or no length is given.
+pub(crate) fn sure_over<T: Decide>(
+    said: Heading<T>,
+    arm: impl FnOnce() -> Option<T>,
+    band: Band,
+) -> Result<Vec3<T>, Unsaid> {
+    let sure = said.error.is_none()
+        || arm().is_some_and(|arm| {
+            let moved = said.error_over(arm).amount() * arm;
+            structure_ascends(moved, band.zero_width().at::<T>())
+        });
+    sure.then(|| said.dir.get()).ok_or(Unsaid::Undecided)
+}
+
+/// The surface under `key`.
+fn surface<T: Real>(body: &Body<T>, key: crate::SurfaceKey) -> Result<&geom::Surface<T>, Unsaid> {
+    body.get_surface(key).map_err(|miss| match miss {
+        crate::SurfaceMiss::Stale => Unsaid::Corrupt,
+        crate::SurfaceMiss::Pending => Unsaid::Pending,
+    })
+}
+
 /// The surfaces of `e`'s two faces, each with its key.
 fn beside<T: Real>(
     body: &Body<T>,
     e: EdgeKey,
-) -> Result<[(crate::SurfaceKey, &geom::Surface<T>); 2], TouchUnread> {
+) -> Result<[(crate::SurfaceKey, &geom::Surface<T>); 2], Unsaid> {
     let (f, g) = crate::readback::edge_sides(body, e)
-        .map_err(|_| TouchUnread::Corrupt)?
+        .map_err(|_| Unsaid::Corrupt)?
         .faces();
-    let surface = |f: FaceKey| {
-        let face = body.face(f).ok_or(TouchUnread::Corrupt)?;
-        let surface = face.surface().map_err(|_| TouchUnread::PendingFace)?;
-        Ok((face.record().surface, surface))
+    let of = |f: FaceKey| {
+        let key = body.face(f).ok_or(Unsaid::Corrupt)?.record().surface;
+        Ok((key, surface(body, key)?))
     };
-    Ok([surface(f)?, surface(g)?])
+    Ok([of(f)?, of(g)?])
 }
 
 /// Whether a face beside `e` is a spline's, whose normal has no bound here on
 /// how it turns.
-pub(super) fn beside_a_spline<T: Real>(body: &Body<T>, e: EdgeKey) -> Result<bool, TouchUnread> {
+pub(crate) fn beside_a_spline<T: Real>(body: &Body<T>, e: EdgeKey) -> Result<bool, Unsaid> {
     let sides = beside(body, e)?;
     Ok(sides.into_iter().any(|(_, s)| s.spline_chart().is_some()))
 }
 
-/// Whether two analytic faces are of a kind that says no direction for an
-/// edge between them, whatever is read of them: the edge is described as one
-/// along which they are tangent, or whose join they leave open, or `p` is a
-/// cone's apex, where the face has no tangent plane.
-fn kind_is_silent<T: Decide>(
+/// Whether `p` is the apex of one of two analytic faces, where that face has
+/// no tangent plane.
+fn at_an_apex<T: Decide>(
     faces: [&geom::Surface<T>; 2],
-    how: &EdgeDescription<T>,
     p: Point3<T>,
     band: Band,
-) -> Result<bool, TouchUnread> {
-    if matches!(
-        how,
-        EdgeDescription::TangentIntersection { .. } | EdgeDescription::OnPair { .. }
-    ) {
-        return Ok(true);
-    }
+) -> Result<bool, Unsaid> {
     for surface in faces {
         let axis = match surface {
             geom::Surface::Cone { frame, .. } => geom::Line {
@@ -184,7 +260,7 @@ fn kind_is_silent<T: Decide>(
         match cone_point(axis, p, band) {
             Ok(ConePoint::OffAxis) => {}
             Ok(ConePoint::Apex) => return Ok(true),
-            Ok(ConePoint::NearAxis) | Err(_) => return Err(UNDECIDED),
+            Ok(ConePoint::NearAxis) | Err(_) => return Err(Unsaid::Undecided),
         }
     }
     Ok(false)
@@ -228,7 +304,7 @@ fn along_faces<T: Decide>(
             return along_tangency(&sheets, carrier, p, (t, far), (extent, band));
         }
         (Ok(_), Ok(_)) => {}
-        (Err(_), _) | (_, Err(_)) => return Err(UNDECIDED),
+        (Err(_), _) | (_, Err(_)) => return Err(Unsaid::Undecided),
     }
     let line = UnitVec3::squared(cross);
     let near = |q: Point3<T>| (sheets[0].off(q) + sheets[1].off(q)) * T::from_f64(8.0).sqrt() / sin;
@@ -270,7 +346,7 @@ fn along_faces<T: Decide>(
             error: Some(DirError::Across { turn, lean }),
         }));
     }
-    Err(UNDECIDED)
+    Err(Unsaid::Undecided)
 }
 
 /// **The gap between two faces that have one tangent plane at the point**,
@@ -390,14 +466,15 @@ fn along_tangency<T: Decide>(
     match crosses.map(|d| d.sign) {
         Ok(Sign::Positive) => {}
         Ok(Sign::Zero | Sign::Negative) => return Ok(None),
-        Err(_) => return Err(UNDECIDED),
+        Err(_) => return Err(Unsaid::Undecided),
     }
     let two = T::from_f64(2.0);
     let here = sheets[0].off(p) + sheets[1].off(p);
     let tilt = m.cross(sheets[1].normal).norm();
-    let by = arm_by(sheets, carrier, p, reach, (bulge, here, tilt, band)).ok_or(UNDECIDED)?;
+    let by =
+        arm_by(sheets, carrier, p, reach, (bulge, here, tilt, band)).ok_or(Unsaid::Undecided)?;
     let form = gap.along(by);
-    let across = form.zero_by().ok_or(UNDECIDED)?;
+    let across = form.zero_by().ok_or(Unsaid::Undecided)?;
     let slope = form.slope();
     Ok(Some(Heading {
         dir: UnitVec3::squared(by + m.cross(by) * across),

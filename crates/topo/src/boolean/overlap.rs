@@ -65,6 +65,7 @@ use crate::contain::{CurvedPlacement, FaceContainment, placement_on_carrier};
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::face_boundary::FaceBoundary;
 use crate::face_normal::NormalAtError;
+use crate::link::{DirError, Heading};
 use crate::star::corner::{Holds, Leaving};
 use crate::straight_edge::CarrierRead;
 use crate::touch_arc::{self, Course, Facing, TouchUnsaid};
@@ -148,6 +149,9 @@ pub enum OverlapUnread {
     UncertifiedEdge,
     /// A corner bound with no certified curve. A limit.
     UncertifiedBound,
+    /// A corner bound on a spline whose two faces do not decide which way it
+    /// runs ([`crate::BooleanError::EdgeDirectionUnread`]'s cause). A limit.
+    BoundDirection,
     /// A boundary edge whose carrier places no parameter at a point. A
     /// limit.
     UnplacedParameter,
@@ -189,6 +193,7 @@ impl OverlapUnread {
             | Self::LoneVertex
             | Self::UncertifiedEdge
             | Self::UncertifiedBound
+            | Self::BoundDirection
             | Self::UnplacedParameter
             | Self::AlongOneRay
             | Self::TouchOffPlane
@@ -213,6 +218,9 @@ impl OverlapUnread {
             Self::LoneVertex => "a face with a loop that is a single point or not drawn yet",
             Self::UncertifiedEdge => "a boundary edge with no certified curve",
             Self::UncertifiedBound => "a corner bound with no certified curve",
+            Self::BoundDirection => {
+                "a corner bound fitted between two faces that do not say which way it runs"
+            }
             Self::UnplacedParameter => "a boundary edge whose carrier places no parameter",
             Self::TornBoundary => "a boundary record past a resolved face that does not resolve",
             Self::AlongOneRay => "two corner bounds leave along one ray with no bend to part them",
@@ -756,12 +764,15 @@ fn edge_record<T: Decide>(
 fn vertex_corners<T: Decide>(
     (body, face): (&Body<T>, FaceKey),
     v: VertexKey,
+    band: Band,
 ) -> Result<Vec<Corner<T>>, OverlapRefusal> {
     // A bound whose records resolve and whose curve is certified, read
     // with no departure, is a bound the reach reading does not bound.
     let bound = |h: HalfEdgeKey| {
         edge_span(body, h)?;
-        departure(body, h).ok_or(OverlapRefusal::Unread(OverlapUnread::UncertifiedBound))
+        let leaves = departure(body, h, band)
+            .map_err(|_| OverlapRefusal::Unread(OverlapUnread::BoundDirection))?;
+        leaves.ok_or(OverlapRefusal::Unread(OverlapUnread::UncertifiedBound))
     };
     let mut out = Vec::new();
     for cycle in loops((body, face))? {
@@ -786,12 +797,13 @@ fn edge_corners<T: Decide>(
     (body, face): (&Body<T>, FaceKey),
     e: EdgeKey,
     p: Point3<T>,
+    band: Band,
 ) -> Result<Vec<Corner<T>>, OverlapRefusal> {
     let mut out = Vec::new();
     for cycle in loops((body, face))? {
         for &he in &cycle {
             if half_edge(body, he)?.edge == e {
-                out.push(half_plane(body, he, p)?);
+                out.push(half_plane(body, he, p, band)?);
             }
         }
     }
@@ -799,8 +811,9 @@ fn edge_corners<T: Decide>(
 }
 
 /// The half-turn on the left of half-edge `he` at `p`, a point inside its
-/// edge: the edge's tangent there forward, then back, each with the
-/// edge's curvature vector there.
+/// edge: the edge's direction there forward, then back
+/// ([`crate::star::ground::edge_direction_inside`], or its tangent), each
+/// with the edge's curvature vector there.
 ///
 /// `fate::leaving` reads the same at an edge's end, from the conic's own
 /// departure there; this reads it at any point of the span, from the
@@ -809,6 +822,7 @@ fn half_plane<T: Decide>(
     body: &Body<T>,
     he: HalfEdgeKey,
     p: Point3<T>,
+    band: Band,
 ) -> Result<Corner<T>, OverlapRefusal> {
     let (curve, edge) = edge_record(body, he)?;
     let key = half_edge(body, he)?.edge;
@@ -825,7 +839,11 @@ fn half_plane<T: Decide>(
         d.normalize(),
         geom::carrier_speed::speed_at_any(&carrier, t),
     );
-    let unit = geom_core::UnitVec3::squared(if forward { d } else { -d });
+    let said = crate::star::ground::edge_direction_inside(body, key, p, t, band)
+        .map_err(|_| OverlapRefusal::Unread(OverlapUnread::BoundDirection))?
+        .unwrap_or_else(|| Heading::exact(geom_core::UnitVec3::squared(d)));
+    let ahead = if forward { said } else { said.reversed() };
+    let drift = said.error.map(DirError::drift);
     let bend = match &carrier {
         geom::Curve3::Line(_) => Some(Vec3::new(T::zero(), T::zero(), T::zero())),
         geom::Curve3::Circle { .. } | geom::Curve3::Ellipse { .. } => {
@@ -847,7 +865,8 @@ fn half_plane<T: Decide>(
     let ends = (vertex(v0)?, vertex(v1)?);
     // cover-reader: refuses — each half's reach from the overlap point is read as bounds, and the half-plane side decides only where both bounds agree; the margin is monotone in the arm, so a bigger cover only turns agreement into a straddle, which refuses
     let reaches = crate::cover::halves_reach(&carrier, (t, (t0, t1)), p, ends);
-    Ok(Leaving::halves(unit, bend, reaches, forward))
+    let reaches = (reaches.0.drifting(drift), reaches.1.drifting(drift));
+    Ok(Leaving::halves(ahead.dir, bend, reaches, forward))
 }
 
 /// The corners of face `y` at `q`, where `at` places `q` on its
@@ -856,10 +875,11 @@ fn corners_at<T: Decide>(
     y: (&Body<T>, FaceKey),
     at: FaceContainment,
     q: Point3<T>,
+    band: Band,
 ) -> Result<Vec<Corner<T>>, OverlapRefusal> {
     match at {
-        FaceContainment::OnVertex(v) => vertex_corners(y, v),
-        FaceContainment::OnEdge(e) => edge_corners(y, e, q),
+        FaceContainment::OnVertex(v) => vertex_corners(y, v, band),
+        FaceContainment::OnEdge(e) => edge_corners(y, e, q, band),
         FaceContainment::In | FaceContainment::Out => Ok(Vec::new()),
     }
 }
@@ -964,12 +984,12 @@ fn piece_meets<T: geom_brep::ScalarLanes>(
         _ => Some(RegionMeets::Points),
     });
     let corners = || {
-        let ys = corners_at(y, at, q)?;
+        let ys = corners_at(y, at, q, band)?;
         if ys.is_empty() {
             return Ok(false);
         }
         let n = turned(normal_at(x, q, band)?, x_turned);
-        let mine = as_read(half_plane(x.0, he, q)?, x_turned);
+        let mine = as_read(half_plane(x.0, he, q, band)?, x_turned);
         any_corner_meets(ys, |cy| corners_meet(mine, as_read(cy, y_turned), n, band))
     };
     let share = match along {

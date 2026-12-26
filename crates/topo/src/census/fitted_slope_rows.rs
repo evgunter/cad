@@ -52,8 +52,8 @@ fn number<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(x: T) -
 }
 
 /// Half the keel's length, and half the pocket's width.
-const HALF: f64 = 0.25;
-const WIDE: f64 = 0.3;
+pub(crate) const HALF: f64 = 0.25;
+pub(crate) const WIDE: f64 = 0.3;
 
 fn tol() -> Tol {
     Tol::witness()
@@ -62,10 +62,10 @@ fn tol() -> Tol {
 /// The keel of a row: the angle it leaves its ends at, and the slope its
 /// spline adds there, over the length `HALF·2·fit`.
 #[derive(Clone, Copy, Debug)]
-struct Keel {
-    angle: f64,
-    slope: f64,
-    fit: f64,
+pub(crate) struct Keel {
+    pub(crate) angle: f64,
+    pub(crate) slope: f64,
+    pub(crate) fit: f64,
 }
 
 /// The angle, the slope error and the stretch it is fitted over, at the
@@ -168,7 +168,7 @@ fn pocket<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
 /// The solid over the two floors, the pocket (`over`), or the one under
 /// them.
 // bounds: at-rest — the validator the rows read, at its own bound
-fn keeled<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+pub(crate) fn keeled<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     k: Keel,
     down: bool,
     slope: f64,

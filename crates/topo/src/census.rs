@@ -2994,7 +2994,7 @@ fn face_cone<T: geom::StoresFoot>(
                 return Ok(Cone::Full);
             }
             let departure = |he| {
-                let (_, e, leaving) = crate::validate::side(body, he)?;
+                let (_, e, leaving) = crate::validate::side(body, he, band)?;
                 let edge = body.edge(e)?;
                 let (t0, t1) =
                     crate::straight_edge::carrier_read(body, e, edge.certified()?).params;
@@ -9261,7 +9261,7 @@ fn side_points<T: geom::StoresFoot>(
 /// along (the carrier's parameters run `he_plus` forward), and its
 /// extent from below as the arm. A spline's direction at `q`, its point
 /// there, is its two faces' where they say it, with its error
-/// ([`ground::edge_direction_inside`]). A spline face beside it is read
+/// ([`crate::star::ground::edge_direction_inside`]). A spline face beside it is read
 /// where the edge's stored image on that face's chart puts `t`, which is on
 /// the face's own sheet; one with no stored image has no normal here.
 /// An edge with no certified curve, or a tangent with no direction (a zero or
@@ -9285,8 +9285,8 @@ fn curved_edge_at<T: Decide>(
     let (f_plus, f_minus) = sides.faces();
     let read = crate::straight_edge::carrier_read(body, edge, curve);
     let (carrier, (t0, t1)) = (&read.curve, read.params);
-    let said = ground::edge_direction_inside(body, edge, q, t, band)
-        .map_err(|why| WedgeRefusal::Unread(edge, why))?;
+    let said = crate::star::ground::edge_direction_inside(body, edge, q, t, band)
+        .map_err(|why| WedgeRefusal::Unread(edge, why.touch()))?;
     let along = match said {
         Some(along) => along,
         None => match carrier.deriv(t).checked_direction() {
@@ -12329,7 +12329,6 @@ mod face_pair;
 pub(crate) use face_pair::{faces_apart, faces_parted};
 #[cfg(test)]
 mod depth_gap_fuzz;
-mod ground;
 mod in_plane;
 #[cfg(test)]
 mod link_fuzz;
@@ -12358,7 +12357,7 @@ fn escalated(errors: &[ValidationError]) -> Vec<geom_core::Predicate> {
         .collect()
 }
 #[cfg(test)]
-mod fitted_slope_rows;
+pub(crate) mod fitted_slope_rows;
 #[cfg(test)]
 mod held_tangent_touch_rows;
 #[cfg(test)]
@@ -14514,46 +14513,35 @@ fn line_ends<T: Real>(
 /// ([`crate::link::Dir::of_departure`]), whether the edge is a line, and
 /// its curvature vector there (nothing on a line). A spline's direction is
 /// its two faces' where they say it, and has an error
-/// ([`ground::edge_direction`]), and it then has no bend.
+/// ([`crate::star::ground::edge_direction`]), and it then has no bend.
 fn departure<T: Decide>(
     body: &Body<T>,
     v: VertexKey,
     he: HalfEdgeKey,
     band: Band,
 ) -> Result<Leaving<T>, TouchUnread> {
-    let departure = crate::star::Departure::of(body, v, he)
-        .map_err(|_| TouchUnread::Curved(CurvedUnread::Unreadable))?;
+    use crate::star::{Behind, Departure, StarFault};
+    let departure = Departure::of(body, v, he, band).map_err(|fault| match fault {
+        StarFault::Direction(_, why) => why.touch(),
+        _ => TouchUnread::Curved(CurvedUnread::Unreadable),
+    })?;
     let half = body.get_half_edge(he).ok_or(TouchUnread::Corrupt)?;
     let edge = body.edge(half.edge).ok_or(TouchUnread::Corrupt)?;
     let forward = he == edge.record().he_plus;
-    let dir = crate::link::Dir::of_departure(&departure);
     let on = crate::link::EdgeWay {
         edge: half.edge,
         way: crate::link::Way::of(forward, false),
     };
-    if let Some(curve) = edge.certified() {
-        let (t0, t1) = curve.params();
-        let toward = if forward { (t0, t1) } else { (t1, t0) };
-        let p = *body
-            .get_vertex(v)
-            .and_then(|v| body.get_point(v.point))
-            .ok_or(TouchUnread::Corrupt)?;
-        if let Some(own) = ground::edge_direction(body, half.edge, p, toward, band)? {
-            return Ok(Leaving {
-                dir: crate::link::Dir::along(own, dir.arm()).on_edge(on),
-                line: false,
-                bend: None,
-            });
-        }
-    }
     let (line, bend) = match departure.behind() {
-        crate::star::Behind::CurvedEdge { bend, .. } => (false, bend.curvature),
-        crate::star::Behind::LineEdge { .. } => (true, Vec3::zero()),
+        // Its faces say its direction, and nothing says how it bends.
+        Behind::CurvedEdge { .. } if departure.heading().error.is_some() => (false, None),
+        Behind::CurvedEdge { bend, .. } => (false, Some(bend.curvature)),
+        Behind::LineEdge { .. } => (true, Some(Vec3::zero())),
     };
     Ok(Leaving {
-        dir: dir.on_edge(on),
+        dir: crate::link::Dir::of_departure(&departure).on_edge(on),
         line,
-        bend: Some(bend),
+        bend,
     })
 }
 
@@ -14607,7 +14595,10 @@ fn half_edge_tangent<T: geom::StoresFoot>(
         curved::EdgeTangent::Curved { t, .. } => Some(t),
     };
     let own = t
-        .map(|t| ground::edge_direction_inside(body, half.edge, p, t, band))
+        .map(|t| {
+            crate::star::ground::edge_direction_inside(body, half.edge, p, t, band)
+                .map_err(crate::star::ground::Unsaid::touch)
+        })
         .transpose()?
         .flatten();
     let (along, bend) = match own {

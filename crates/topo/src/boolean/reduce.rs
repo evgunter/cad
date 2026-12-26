@@ -3759,12 +3759,17 @@ fn face_corner_within_pi<T: Decide>(
                 record.he_plus
             };
             let (Ok(out), Ok(back)) = (
-                crate::star::Departure::of(y, half.start, *he),
-                crate::star::Departure::of(y, half.start, back_he),
+                crate::star::Departure::of(y, half.start, *he, band),
+                crate::star::Departure::of(y, half.start, back_he, band),
             ) else {
                 return Ok(false);
             };
-            return corner_within_pi(out.dir().get(), back.dir().get(), normal, lever, band);
+            let dirs = (out.dir().get(), back.dir().get());
+            let drift = [out, back]
+                .into_iter()
+                .filter_map(|d| Some(d.heading().error?.drift().at(lever)))
+                .reduce(|a, b| a + b);
+            return corner_within_pi(dirs, normal, (lever, drift), band);
         }
     }
     Ok(true)
@@ -3772,40 +3777,34 @@ fn face_corner_within_pi<T: Decide>(
 
 /// [`face_corner_within_pi`]'s turn: from `out`, the unit direction
 /// leaving the vertex, to `back`, the arriving edge's unit direction away
-/// from it, about the face's outward `normal`.
+/// from it, about the face's outward `normal`, levered at `lever`, where the
+/// two are known within `drift` together (`None` as they are read).
 ///
 /// # Errors
 ///
 /// The turn's or the straightness's reading in band.
 fn corner_within_pi<T: Decide>(
-    out: Vec3<T>,
-    back: Vec3<T>,
+    (out, back): (Vec3<T>, Vec3<T>),
     normal: Vec3<T>,
-    lever: T,
+    (lever, drift): (T, Option<T>),
     band: Band,
 ) -> Result<bool, geom_core::Indeterminate> {
+    use geom_core::k_stats::{decide, decide_across};
+    let sign = |name, x: T| {
+        match drift {
+            None => decide(name, Margin::of(x * lever), band),
+            Some(drift) => decide_across([name; 2], x * lever, drift, band),
+        }
+        .map_err(Escalation::erased)
+    };
     let turn = out.cross(back).dot(normal);
-    Ok(
-        match geom_core::k_stats::decide(
-            ReduceUnraisedRead::JunctionCorner,
-            Margin::of(turn * lever),
-            band,
-        )
-        .map_err(Escalation::erased)?
-        {
-            Sign::Positive => true,
-            Sign::Negative => false,
-            Sign::Zero => {
-                geom_core::k_stats::decide(
-                    ReduceUnraisedRead::JunctionCornerStraight,
-                    Margin::of(out.dot(back) * lever),
-                    band,
-                )
-                .map_err(Escalation::erased)?
-                    == Sign::Negative
-            }
-        },
-    )
+    Ok(match sign(ReduceUnraisedRead::JunctionCorner, turn)? {
+        Sign::Positive => true,
+        Sign::Negative => false,
+        Sign::Zero => {
+            sign(ReduceUnraisedRead::JunctionCornerStraight, out.dot(back))? == Sign::Negative
+        }
+    })
 }
 
 /// **Whether `p` lies on a junction's rim, inside the stretch it was
@@ -5725,7 +5724,8 @@ fn interior<T: crate::props::AtRestPolicy>(
 /// right angles (a boundary edge running across the edge, such as a
 /// seam ruling).
 ///
-/// The boundary edge's direction at `p` is its carrier's derivative at
+/// The boundary edge's direction at `p` is its course
+/// ([`crate::star::ground::course`]) at
 /// the meeting's held parameter on it ([`super::carrier_cross::Held`]),
 /// else at the one read back from `p` ([`point_param`]), as the covered
 /// edge's is at `t`. A spline boundary edge with no held parameter,
@@ -5798,7 +5798,6 @@ fn sheets_part<T: crate::props::AtRestPolicy>(
         Some(s) => s,
         None => point_param(y, x_is.other(), e_y, c_y, p)?,
     };
-    let tau_y = c_y.carrier().deriv(s);
     let normal = |body: &Body<T>, operand: Operand, f: FaceKey| -> Result<Vec3<T>, BooleanError> {
         match crate::face_normal::face_outward_normal_or_why(body, f, p, band) {
             Ok(Ok(n)) => Ok(n.vec()),
@@ -5812,16 +5811,20 @@ fn sheets_part<T: crate::props::AtRestPolicy>(
         }
     };
     let (n_x, n_y) = (normal(x, x_is, f_x)?, normal(y, x_is.other(), face)?);
-    let into_x = crate::stands::inward(
-        n_x,
-        along(curve.carrier().deriv(t), h_x == edge.he_plus).normalize(),
-    );
-    let into_y = crate::stands::inward(n_y, along(tau_y, h_y == d_y.record().he_plus).normalize());
     let (rx, ry) = (
         crate::wedge_reach(x, [f_x, f_x], curve.carrier(), curve.params(), band),
         crate::wedge_reach(y, [face, face], c_y.carrier(), c_y.params(), band),
     );
     let farther = crate::wedge_reach::Farther(&rx, &ry);
+    let e_x = crate::live::proven(&x.half_edges, h_x, crate::entity::EntityId::HalfEdge).edge;
+    let runs = |body: &Body<T>, e: EdgeKey, at: T| {
+        let arm = || farther.bounds().above(band).map(|l| l.length());
+        crate::star::ground::course(body, e, (p, at), arm, band)
+            .map_err(|why| super::sectors::direction_unread(why, e))
+    };
+    let into_x = crate::stands::inward(n_x, along(runs(x, e_x, t)?, h_x == edge.he_plus));
+    let plus_y = h_y == d_y.record().he_plus;
+    let into_y = crate::stands::inward(n_y, along(runs(y, e_y, s)?, plus_y));
     let parting = into_x.dot(into_y);
     let decided = geom_brep::decide_at_reach(
         TOUCH_SHEETS_PART,
@@ -13335,14 +13338,14 @@ mod junction_end_rows {
             let a = deg.to_radians();
             Vec3::new(a.cos(), a.sin(), 0.0)
         };
-        let corner = |out, back| corner_within_pi(dir(out), dir(back), n, 1.0, b);
+        let corner = |out, back| corner_within_pi((dir(out), dir(back)), n, (1.0, None), b);
         assert_eq!(corner(0.0, 90.0), Ok(true), "a quarter turn");
         assert_eq!(corner(0.0, 180.0), Ok(true), "straight through");
         assert_eq!(corner(0.0, 270.0), Ok(false), "reflex");
         assert_eq!(corner(0.0, 0.0), Ok(false), "a cusp");
         let mid = 0.5 * (b.zero() + b.escalate());
         assert!(
-            corner_within_pi(dir(0.0), dir(180.0 - mid.to_degrees()), n, 1.0, b).is_err(),
+            corner_within_pi((dir(0.0), dir(180.0 - mid.to_degrees())), n, (1.0, None), b).is_err(),
             "a turn in band"
         );
     }

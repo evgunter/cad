@@ -54,6 +54,7 @@ use geom_brep::{ConicBend, EntersMaterial, LeverEscalation, OutwardNormal, Refer
 use geom_core::decision::{Escalation, Names};
 use geom_core::{Band, Decide, Decided, Held, Indeterminate, Mat3, Point3, Sign, Vec3};
 
+use crate::link::DirError;
 use crate::link::metric::{self, Departure, Distance, Reading, Refusal};
 
 geom_core::decisions! {
@@ -115,6 +116,9 @@ pub(crate) enum BoundSupport<T: geom_core::Real> {
         /// and for a conic only ever read against a plane, whose lift
         /// [`geom_brep::conic_bend_side`] certifies.
         arc: Option<ConicArc<T>>,
+        /// How far the edge's true direction can stand from the tangent, a
+        /// spline's read off its two faces ([`crate::star::ground`]).
+        error: Option<DirError<T>>,
     },
     /// A subdivision bisector: a direction with no point behind it,
     /// levered at its sector's arm, and how its sector's face bends
@@ -196,6 +200,16 @@ impl<T: geom_core::Real> BoundSupport<T> {
         match self {
             Self::Chord { base, far } => geom_brep::ExtentBall::point(far).lever_from(base),
             Self::Extent(l) | Self::Conic { extent: l, .. } | Self::Bisector { arm: l, .. } => l,
+        }
+    }
+
+    /// **How far the bound's point at the length `l` can stand from the true
+    /// edge's**, where its direction is known only within an error
+    /// ([`BoundSupport::Conic`]'s); `None` where it is known as it is read.
+    pub(crate) fn drift(self, l: T) -> Option<T> {
+        match self {
+            Self::Conic { error, .. } => error.map(|e| e.drift().at(l)),
+            Self::Chord { .. } | Self::Extent(_) | Self::Bisector { .. } => None,
         }
     }
 
@@ -889,6 +903,17 @@ fn first_order_as<T: Decide>(
                 departure: rise(dir, n, lever),
             };
             geom_brep::departure_arm(lever, rd.band).map_err(unread)?;
+            // A side that the direction's error could change is neither a side
+            // nor a tie: which of them it is is what the error leaves open.
+            if let Some(drift) = reach.drift(lever.length()) {
+                geom_core::k_stats::decide_across(
+                    [geom_brep::EntersRead::Enters; 2],
+                    rise(dir, n, lever),
+                    drift,
+                    rd.band,
+                )
+                .map_err(|e| unread(LeverEscalation::reading(e.erased())))?;
+            }
             (
                 geom_brep::EntersRead::Enters.erased(),
                 or_tied::<geom_brep::EntersRead>(metric::settle_reported(
@@ -940,7 +965,9 @@ fn first_order_as<T: Decide>(
 ///   within the band of the plane.
 /// - [`BoundSupport::Conic`] (a curved edge): the departure tangent levered at
 ///   the edge's own extent. A definite sign is exact (the sign of
-///   `t̂·n̂`); a Zero is a first-order tangency.
+///   `t̂·n̂`); a Zero is a first-order tangency. A direction known only within
+///   an error ([`BoundSupport::drift`]) gives either only where every
+///   direction within the error does, and is undecided otherwise.
 /// - [`BoundSupport::Extent`] (a probe): the direction levered at its arm.
 /// - [`BoundSupport::Bisector`]: a subdivision direction has no point behind
 ///   it, so it is levered at its sector's arm.
@@ -1025,8 +1052,12 @@ pub(crate) fn read<T: Decide>(
     // here, inside the circle's reach).
     // Over a slack the separation clears it too ([`metric::settle_as`]), or
     // the side is the slack's tie, read one order down; at a lever that is a
-    // bound it escalates as a charge in band.
-    let slope = displacement / length;
+    // bound it escalates as a charge in band. A slope known within an error is
+    // the least that it leaves.
+    let least = reach
+        .drift(length)
+        .map_or(displacement, |drift| displacement - drift);
+    let slope = least / length;
     let charge = metric::Charge::of(slope, lever, arm);
     match metric::settle_charge(BoundSideRead::SectorSideCurved, charge, rd) {
         Ok(cleared) => match Refused::of(cleared, band) {
@@ -1626,6 +1657,7 @@ mod tests {
         (
             tangent.normalize() * extent.length(),
             BoundSupport::Conic {
+                error: None,
                 extent,
                 reach: geom_brep::LeverBounds::Exact(extent),
                 bend,
@@ -2221,6 +2253,7 @@ mod tests {
                         let bend = ConicBend::of(&carrier, tangent, carrier.deriv2(0.0), span);
                         (
                             BoundSupport::Conic {
+                                error: None,
                                 extent,
                                 reach: geom_brep::LeverBounds::Exact(extent),
                                 bend,
@@ -2337,6 +2370,7 @@ mod tests {
             (
                 tangent.normalize() * extent.length(),
                 BoundSupport::Conic {
+                    error: None,
                     extent,
                     reach: geom_brep::LeverBounds::Exact(extent),
                     bend,
@@ -2553,6 +2587,7 @@ mod tests {
         (
             tangent.normalize() * extent.length(),
             BoundSupport::Conic {
+                error: None,
                 extent,
                 reach: geom_brep::LeverBounds::Exact(extent),
                 bend,

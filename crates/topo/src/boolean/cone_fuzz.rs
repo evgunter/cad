@@ -1494,6 +1494,7 @@ fn reach_of(f: [f64; 3], bound: Option<Bounds>) -> (Vec3<f64>, BoundSupport<f64>
             far: o + v,
         },
         Some(Bounds::Conic) => BoundSupport::Conic {
+            error: None,
             extent: geom_core::test_support::fixture_lever(v.norm()),
             reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(v.norm())),
             bend: flat_bend(),
@@ -3464,6 +3465,7 @@ fn a_curved_bound_tied_with_a_sheet_reads_its_bend_against_the_exact_oracle() {
             let extent = geom_brep::edge_extent_inf(&circle, 0.0, span);
             let tangent = circle.deriv(0.0);
             let reach = BoundSupport::Conic {
+                error: None,
                 extent,
                 reach: geom_brep::LeverBounds::Exact(extent),
                 bend: geom_brep::ConicBend::of(&circle, tangent, circle.deriv2(0.0), span),

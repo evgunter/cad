@@ -2782,6 +2782,8 @@ mod torus_rows {
 /// face of the edge has no normal there, or ([`EdgeInFaceGap::Tangent`]) where a face is
 /// tangent along the line to `f` and goes into its material or, `f`
 /// curved, does not bend away from it ([`bend_across`]);
+/// [`BooleanError::EdgeDirectionUnread`] where the edge's own faces do not
+/// decide which way it runs;
 /// [`BooleanError::Escalated`] where a side,
 /// a bend, or a normal, is in band.
 fn walls_inside<T: geom_brep::ScalarLanes>(
@@ -2802,7 +2804,25 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
     let curve = edge.certified().ok_or_else(desync)?;
     let (t0, t1) = curve.params();
     let mid = curve.mid_point();
-    let tangent = curve.carrier().deriv(geom::mid_param(t0, t1)).normalize();
+    // Each wall's reach across the line, which its side is levered at.
+    let reach = |half| {
+        let wall = body.face_of_half_edge(half)?;
+        Some(crate::wedge_reach(
+            body,
+            [wall, wall],
+            curve.carrier(),
+            (t0, t1),
+            band,
+        ))
+    };
+    let halves = [edge.record().he_plus, edge.record().he_minus];
+    let longest = || {
+        let [a, b] = halves.map(|half| Some(reach(half)?.bounds().above(band)?.length()));
+        Some(a?.max(b?))
+    };
+    let middle = geom::mid_param(t0, t1);
+    let tangent = crate::star::ground::course(body, e, (mid, middle), longest, band)
+        .map_err(|why| super::sectors::direction_unread(why, e))?;
     let normal = |read| {
         normal_read(
             read,
@@ -3219,7 +3239,10 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
     };
     // How the edge leaves each end into the face: from its start along
     // its plus half, from its end along its minus half.
-    let aims = [h, h_minus].map(|he| super::fate::departure(body, he).map(|d| d.ray()));
+    let aims = [h, h_minus].map(|he| {
+        let leaves = super::fate::departure(body, he, band).ok().flatten();
+        leaves.map(|d| d.ray())
+    });
     let next = proven(&body.half_edges, h, EntityId::HalfEdge).next;
     let made = body.mef(
         MefSite::Chords { he1: h, he2: next },
@@ -4302,7 +4325,8 @@ fn pass_into<T: Decide>(
     for out in passes {
         let back = body.get_half_edge(out).map(|h| h.prev).ok_or_else(desync)?;
         let mate = body.mate(back).ok_or_else(desync)?;
-        let bounds = super::fate::departure(body, out).zip(super::fate::departure(body, mate));
+        let leaves = |he| super::fate::departure(body, he, band);
+        let bounds = leaves(out)?.zip(leaves(mate)?);
         let bounds = bounds.ok_or_else(unread)?;
         let holds = crate::star::corner::corner_holds(
             &crate::rows::RIDER_PASS,

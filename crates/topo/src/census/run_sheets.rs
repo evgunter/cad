@@ -39,10 +39,10 @@ use geom_core::scalar_map::Reads as _;
 use geom_core::{Band, Bounds as _, CertifiedBounds, Interval, Point3, Real, Vec3};
 
 use super::WedgeRefusal;
-use super::ground::beside_a_spline;
 use crate::Body;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey};
 use crate::link::{CurvedUnread, TouchUnread};
+use crate::star::ground::beside_a_spline;
 
 /// The most pairs of pieces one run has its sheets compared on, where the
 /// proof gives up: a pair that stands elsewhere is dropped uncounted. A run
@@ -93,7 +93,8 @@ impl<T: Real> geom_core::CertifyHalf<T> for RunApart<'_, T> {
     {
         let Self { body, a, b, band } = self;
         let of = |edge| move |why| WedgeRefusal::Unread(edge, why);
-        if !beside_a_spline(body, a).map_err(of(a))? && !beside_a_spline(body, b).map_err(of(b))? {
+        let beside = |e| beside_a_spline(body, e).map_err(|why| of(e)(why.touch()));
+        if !beside(a)? && !beside(b)? {
             return Ok(());
         }
         let ea = Edge::of(body, a).map_err(of(a))?;

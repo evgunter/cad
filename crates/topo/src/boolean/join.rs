@@ -192,6 +192,7 @@ use crate::geometry::PointKey;
 use crate::loop_winding::{LoopWinding, RunClosing, RunMissesEnd, Unwound};
 use crate::null::NullFacePair;
 use crate::stands::Strict;
+use crate::star::ground::Unsaid;
 use crate::validate::decide;
 use geom_core::Tol;
 use geom_core::k_stats::{AttemptEnd, Ended, checking, read_in_turn};
@@ -5552,6 +5553,8 @@ fn sliver_along_a_slit<T: crate::props::AtRestPolicy>(
 ///   graze, whose side is the second order's);
 /// - a point that no one face holds strictly inside, or any margin in
 ///   band;
+/// - a chord whose two faces do not decide which way it runs
+///   ([`crate::star::ground::course`]);
 /// - a null edge, a strut's scaffolding, which has no carrier and lies
 ///   on neither boundary;
 /// - a region normal the point's reading refuses (in band of its
@@ -5598,9 +5601,9 @@ fn seam_germ_side<T: geom_brep::ScalarLanes>(
                 let edge =
                     body.linked_edge(m.edge, crate::entity::EntityId::HalfEdge(mate), "edge");
                 let curve = edge.certified();
-                Ok((edge.record().he_plus, curve))
+                Ok((m.edge, edge.record().he_plus, curve))
             })();
-            let (he_plus, curve) = match resolved {
+            let (e, he_plus, curve) = match resolved {
                 Ok(read) => read,
                 Err(e) => return Rung::Aborts(Err(e)),
             };
@@ -5612,12 +5615,16 @@ fn seam_germ_side<T: geom_brep::ScalarLanes>(
             let (t0, t1) = curve.params();
             let tm = geom::mid_param(t0, t1);
             let mid = curve.carrier().eval(tm);
-            let d = curve.carrier().deriv(tm);
-            let d = if mate == he_plus { d } else { -d };
             // The chord's extent along its carrier, exact for a line and a
             // circle: the lever its germ is read at. A closed chord, its two
             // ends one point, reads by it as any other.
-            let extent = d.norm() * (t1 - t0).abs();
+            let extent = curve.carrier().deriv(tm).norm() * (t1 - t0).abs();
+            let d = match crate::star::ground::course(body, e, (mid, tm), || Some(extent), band) {
+                Ok(d) if mate == he_plus => d,
+                Ok(d) => -d,
+                Err(Unsaid::Undecided) => return Rung::InBand(()),
+                Err(why) => return Rung::Aborts(Err(super::sectors::direction_unread(why, e))),
+            };
             let n_r = match held_normal(body, region, mid, band, REGION_GONE) {
                 Ok(Ok(n_r)) => n_r,
                 // A region on a spline sheet has no normal arm at a point,
@@ -5651,7 +5658,7 @@ fn seam_germ_side<T: geom_brep::ScalarLanes>(
                     .map_kept(|_| ());
                 }
             };
-            let into_region = crate::stands::inward(n_r, d.normalize());
+            let into_region = crate::stands::inward(n_r, d);
             let n_f = match holding_face_normal((other, other_is), mid, band) {
                 Ok(Ok(Some(n_f))) => n_f,
                 Ok(Ok(None)) => return Rung::Passes,

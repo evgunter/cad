@@ -5082,6 +5082,7 @@ mod tests {
                 far: o + z,
             },
             end_reach: BoundSupport::Conic {
+                error: None,
                 extent,
                 reach: geom_brep::LeverBounds::Exact(extent),
                 bend,
@@ -5346,6 +5347,7 @@ mod tests {
         );
         let extent = geom_brep::edge_extent_inf(&arc, 0.0, span);
         let edge = super::super::sectors::BoundSupport::Conic {
+            error: None,
             extent,
             reach: geom_brep::LeverBounds::Exact(extent),
             bend: geom_brep::ConicBend::of(&arc, arc.deriv(0.0), arc.deriv2(0.0), span),

@@ -5073,6 +5073,17 @@ pub enum BooleanError {
         /// The sector's face.
         face: FaceKey,
     },
+    /// A **fitted edge does not say which way it runs**: an edge whose curve
+    /// is a spline runs along the line that its two faces meet in, and those
+    /// are neither decided to cross at an angle nor decided tangent over its
+    /// extent, or it is no longer than its ends stand off them. Its own slope
+    /// is not certified, and is not read in their place.
+    ///
+    /// A limit: no margin is read.
+    EdgeDirectionUnread {
+        /// The edge.
+        edge: EdgeKey,
+    },
     /// A reduction/classification predicate escalated (in-band margin):
     /// the operand pair is ill-conditioned at this ε — a genuine sliver
     /// (F6). Never a snap, never a guess.
@@ -6351,6 +6362,8 @@ pub enum BooleanErrorKind {
     NonFiniteSectorChord,
     /// [`BooleanError::UnderflowedSectorChord`].
     UnderflowedSectorChord,
+    /// [`BooleanError::EdgeDirectionUnread`].
+    EdgeDirectionUnread,
     /// [`BooleanError::Escalated`].
     Escalated,
     /// [`BooleanError::PoisonedCarrierDatum`].
@@ -6734,6 +6747,7 @@ impl BooleanError {
             Self::CoplanarNeighbours { .. } => BooleanErrorKind::CoplanarNeighbours,
             Self::NonFiniteSectorChord { .. } => BooleanErrorKind::NonFiniteSectorChord,
             Self::UnderflowedSectorChord { .. } => BooleanErrorKind::UnderflowedSectorChord,
+            Self::EdgeDirectionUnread { .. } => BooleanErrorKind::EdgeDirectionUnread,
             Self::Escalated { .. } => BooleanErrorKind::Escalated,
             Self::PoisonedCarrierDatum { .. } => BooleanErrorKind::PoisonedCarrierDatum,
             Self::TangencyUnsupported => BooleanErrorKind::TangencyUnsupported,
@@ -6905,6 +6919,7 @@ impl BooleanError {
             | Self::ArcLoopContainmentUnsupported { .. }
             | Self::NonFiniteSectorChord { .. }
             | Self::UnderflowedSectorChord { .. }
+            | Self::EdgeDirectionUnread { .. }
             | Self::TangencyUnsupported
             | Self::RimCuspArmUnbuilt { .. }
             | Self::RimOverlapArmUnbuilt { .. }
@@ -7612,6 +7627,13 @@ impl BooleanError {
                  for its length to be represented, so it measures exactly zero; no \
                  tolerance reaches this. {}",
                 geom_core::RANGE_ENDING
+            ),
+            Self::EdgeDirectionUnread { .. } => write!(
+                f,
+                "an edge fitted between two faces does not say which way it runs: \
+                 the faces meet too near tangent there, or the edge is too short. \
+                 Recourse: move the parts so the faces meet at a clear angle, or tighten the \
+                 tolerance"
             ),
             Self::Escalated { decision, diag } => write!(f, "{}", decision.written(diag, at)),
             Self::CoplanarNeighbours {
@@ -14538,6 +14560,7 @@ mod tests {
                 BooleanErrorKind::CoplanarNeighbours => "CoplanarNeighbours",
                 BooleanErrorKind::NonFiniteSectorChord => "NonFiniteSectorChord",
                 BooleanErrorKind::UnderflowedSectorChord => "UnderflowedSectorChord",
+                BooleanErrorKind::EdgeDirectionUnread => "EdgeDirectionUnread",
                 BooleanErrorKind::Escalated => "Escalated",
                 BooleanErrorKind::PoisonedCarrierDatum => "PoisonedCarrierDatum",
                 BooleanErrorKind::TangencyUnsupported => "TangencyUnsupported",

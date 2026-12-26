@@ -34,6 +34,7 @@ use crate::bound_side::{BoundSide, BoundSupport, Descent, Side};
 use crate::entity::{HalfEdgeKey, VertexKey};
 use crate::sector_face::{SectorCarrier, SectorFaceError};
 use crate::sector_shape::SlitTips;
+use crate::star::ground::Unsaid;
 use crate::star::{Bound, Datum, Star, StarFault};
 use geom_brep::sector_shape::SectorFault;
 
@@ -82,6 +83,14 @@ impl StarFault {
         match self {
             Self::Lone => SplitReduceError::LoneVertex { vertex },
             Self::NoCarrier(edge) => SplitReduceError::NoCarrierAtVertex { vertex, edge },
+            Self::Direction(edge, why) => match why {
+                Unsaid::Undecided => SplitReduceError::EdgeDirectionUnread { edge },
+                Unsaid::NoCurve => SplitReduceError::NoCarrierAtVertex { vertex, edge },
+                Unsaid::Corrupt | Unsaid::Pending => unreachable!(
+                    "{edge:?} at {vertex:?} is described on surfaces that do not resolve: a \
+                     split's body is at rest"
+                ),
+            },
             Self::Face(e) => e.split_refusal(vertex),
             Self::NearAxis(face) => SplitReduceError::VertexNearConeAxis { vertex, face, band },
             Self::Shape(face, SectorFault::NonFiniteChord) => {
@@ -446,7 +455,13 @@ mod spline_departure_rows {
         let (body, edge) = bezier_arc_sheet(1.0, 1.0, geom_core::Tol::witness());
         let he = body.get_edge(edge).unwrap().he_plus;
         let vertex = body.get_half_edge(he).unwrap().start;
-        let departure = crate::star::Departure::of(&body, vertex, he).unwrap();
+        let departure = crate::star::Departure::of(
+            &body,
+            vertex,
+            he,
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        )
+        .unwrap();
         let dir = departure.dir().get();
         let tangent = Vec3::new(1.0, 2.0, 0.0).normalize();
         assert!(

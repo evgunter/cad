@@ -244,6 +244,9 @@ pub struct CornerArm<T: Real> {
     /// The gap between the two reaches' rays
     /// ([`EdgeReach::placed_at`]): none where both leave the vertex.
     gap: Option<T>,
+    /// How far the two rays can stand from the true ones
+    /// ([`EdgeReach::drifting`]): none where both are exact.
+    drift: Option<crate::RayDrift<T>>,
 }
 
 /// A reach a corner's arm is built of: an unplaced one or a placed one
@@ -278,6 +281,7 @@ impl<T: Real> CornerArm<T> {
             finite: a.is_finite() && b.is_finite(),
             underflowed: own.underflowed() || next.underflowed(),
             gap: own.corner_gap(next),
+            drift: own.drift_with(next),
         }
     }
 
@@ -291,6 +295,7 @@ impl<T: Real> CornerArm<T> {
             finite: side.bounds().is_finite(),
             underflowed: side.underflowed(),
             gap: None,
+            drift: None,
         }
     }
 
@@ -303,6 +308,7 @@ impl<T: Real> CornerArm<T> {
             finite: bounds.is_finite(),
             underflowed: false,
             gap: None,
+            drift: None,
         }
     }
 }
@@ -313,7 +319,8 @@ impl<T: Decide> CornerArm<T> {
     /// where it is exact, else at both bounds, a verdict only where they
     /// agree, their straddle under `names.1`; where a reach was placed at
     /// the corner from another point, its gap carried
-    /// ([`EdgeReach::placed_at`]). Private: a caller outside this module
+    /// ([`EdgeReach::placed_at`]), and where a bound's direction is known only
+    /// within an error, that ([`EdgeReach::drifting`]). Private: a caller outside this module
     /// names the reading it takes ([`Self::decide_levered`],
     /// [`Self::decide_parting`]), so no closure outside it is handed a
     /// bound of the arm.
@@ -323,7 +330,8 @@ impl<T: Decide> CornerArm<T> {
         margin: impl Fn(Lever<T>) -> Margin<T>,
         band: Band,
     ) -> Result<Decided, N::Escalation> {
-        crate::decide_at_lever_off(names, self.bounds, self.gap, margin, band)
+        let off = |l: Lever<T>| crate::RayDrift::past(self.drift, self.gap, l.length());
+        crate::extent::decide_at_lever_astray(names, self.bounds, off, margin, band)
     }
 
     /// **The dimensionless `x` levered at the arm**, decided with the
@@ -553,7 +561,8 @@ pub fn sector_arm<T: Decide>(arm: CornerArm<T>, band: Band) -> Result<(), Sector
     if arm.underflowed {
         return Err(SectorFault::UnderflowedChord);
     }
-    let decided = arm
+    // A length, which no direction's error moves.
+    let decided = CornerArm { drift: None, ..arm }
         .decide(
             (SectorRead::Arm, SectorRead::ArmStraddle),
             |l| Margin::levered(T::one(), l),

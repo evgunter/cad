@@ -14,7 +14,7 @@ answer yet.**
 
 ## The reading
 
-`ground::edge_direction` in `crates/topo/src/census/ground.rs` says which way a
+`ground::edge_direction` in `crates/topo/src/star/ground.rs` says which way a
 spline edge runs: along the line that its two faces' tangent planes share, with
 an error. It is asked at a vertex the edge leaves (`departure`), at a point
 inside it (`half_edge_tangent`) and for the wedge of material at it

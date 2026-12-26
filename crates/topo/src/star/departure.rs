@@ -4,14 +4,15 @@
 //! all read.
 
 use geom_brep::{ConicBend, EdgeReach};
-use geom_core::{Decide, Lever, Point3, Real, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Lever, Point3, Real, UnitVec3, Vec3};
 
 use crate::body::Body;
 use crate::bound_side::{BoundSupport, ConicArc};
 use crate::entity::{EntityId, HalfEdgeKey, VertexKey};
+use crate::link::Heading;
 use crate::live::{Proven, proven};
 
-use super::StarFault;
+use super::{StarFault, ground};
 
 /// **How an edge leaves a vertex**: the unit direction it leaves along,
 /// how far it reaches from the vertex ([`EdgeReach`], read once off the
@@ -23,7 +24,8 @@ use super::StarFault;
 /// it places is a vertex or a point of the edge.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Departure<T: Real> {
-    dir: UnitVec3<T>,
+    /// The direction, and how far the true one can stand from it.
+    heading: Heading<T>,
     reach: EdgeReach<T>,
     behind: Behind<T>,
 }
@@ -55,18 +57,24 @@ pub(crate) enum Behind<T: Real> {
 
 impl<T: Decide> Departure<T> {
     /// **The one door**: how orbit half-edge `he` leaves `vertex`, its
-    /// start. A line by its course ([`crate::straight_edge`]); a curved
-    /// edge by its walk tangent there, its bend and its arc; either's reach
-    /// read off its cover from the vertex
-    /// ([`crate::cover::departure_reach`]).
+    /// start. A line by its course ([`crate::straight_edge`]); a spline by
+    /// the line of its two faces, with an error, where they say one
+    /// ([`ground::edge_direction`]); any other curved edge, and a spline whose
+    /// faces do not, by its walk tangent there; a curved edge's bend and its
+    /// arc; either's reach read off its cover from the vertex
+    /// ([`crate::cover::departure_reach`]), which charges the error to every
+    /// sign a corner reads at it.
     ///
     /// # Errors
     ///
     /// [`StarFault::NoCarrier`]: the edge has no certified curve.
+    /// [`StarFault::Direction`]: a spline's two faces say its direction, and
+    /// the reading of them does not decide.
     pub(crate) fn of(
         body: &Body<T>,
         vertex: VertexKey,
         he: HalfEdgeKey,
+        band: Band,
     ) -> Result<Self, StarFault> {
         let far = body.proven_half_edge_end(he);
         let base = body.resolve_vertex_point(vertex, Proven);
@@ -77,17 +85,23 @@ impl<T: Decide> Departure<T> {
         // cover-reader: two-sided — the one door of a departure: its reach from the vertex, which every corner predicate takes through the corner's arm and decides at both bounds where it is known only from both sides (a bigger cover then only turns agreement into a straddle, which refuses); on a line or a circle arc it is the cover's far distance itself, exact, where a looser cover lengthens the arm and reads a definite sign sooner
         let reach = crate::cover::departure_reach(body, edge, base)
             .unwrap_or_else(|| unreachable!("{he:?}'s edge is certified, so its reach is read"));
-        let (dir, behind) = if curve.carrier().as_line().is_some() {
+        let (heading, behind) = if curve.carrier().as_line().is_some() {
             (
-                crate::straight_edge::heading(body, he)
-                    .unwrap_or_else(|| unreachable!("{he:?}'s edge is certified and straight")),
+                Heading::exact(
+                    crate::straight_edge::heading(body, he)
+                        .unwrap_or_else(|| unreachable!("{he:?}'s edge is certified and straight")),
+                ),
                 Behind::LineEdge { base, far: p_far },
             )
         } else {
             let he_plus = he == edge.record().he_plus;
             let departure = geom_brep::ConicDeparture::of(curve, he_plus);
+            let (t0, t1) = curve.params();
+            let toward = if he_plus { (t0, t1) } else { (t1, t0) };
+            let said = ground::edge_direction(body, he_data.edge, base, toward, band)
+                .map_err(|why| StarFault::Direction(he_data.edge, why))?;
             (
-                departure.tangent,
+                said.unwrap_or_else(|| Heading::exact(departure.tangent)),
                 Behind::CurvedEdge {
                     bend: departure.bend,
                     arc: ConicArc::of(curve, he_plus),
@@ -95,14 +109,23 @@ impl<T: Decide> Departure<T> {
                 },
             )
         };
-        Ok(Self { dir, reach, behind })
+        Ok(Self {
+            heading,
+            reach: reach.drifting(heading.error.map(crate::link::DirError::drift)),
+            behind,
+        })
     }
 }
 
 impl<T: Real> Departure<T> {
     /// The unit direction the edge leaves along.
     pub(crate) fn dir(&self) -> UnitVec3<T> {
-        self.dir
+        self.heading.dir
+    }
+
+    /// The direction the edge leaves along, with its error.
+    pub(crate) fn heading(&self) -> Heading<T> {
+        self.heading
     }
 
     /// How far the edge reaches from the vertex.
@@ -144,6 +167,7 @@ impl<T: Real> Departure<T> {
                 reach: self.reach.outside_the_arm(),
                 bend,
                 arc,
+                error: self.heading.error,
             },
         }
     }
@@ -180,7 +204,15 @@ mod tests {
         let reaches: Vec<_> = body
             .vertex_orbit_linked(vertex)
             .into_iter()
-            .map(|he| Departure::of(&body, vertex, he).unwrap())
+            .map(|he| {
+                Departure::of(
+                    &body,
+                    vertex,
+                    he,
+                    geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+                )
+                .unwrap()
+            })
             .collect();
         let [own, next] = reaches[..] else {
             panic!("the closed rim leaves its vertex both ways: {reaches:?}")

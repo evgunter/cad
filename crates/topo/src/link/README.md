@@ -51,7 +51,7 @@ leave. This holds for no other conic (`rest::kept_bound`).
 The solid touches itself over an area, and the link refuses `Degenerate`
 (`rest::slit`).
 
-## A spline edge's direction (`census::ground`)
+## A spline edge's direction (`star::ground`)
 
 A line edge is its chord, and a conic's tangent is its shape's. A
 spline's end slope is neither. Tier 3 certifies that the spline lies
@@ -94,6 +94,20 @@ angle between them. So a decided sign of `(q − p)·c` is the way that the
 edge runs. The stretch is halved until the ball satisfies the bound. An
 edge that is no longer than its ends stand off its faces satisfies it
 nowhere, and is not read.
+
+**One home, and every reader reads it.** The two faces are the surfaces that
+the edge is described as the meeting of, so a copy of the edge in a body half
+cut reads as the edge does. At a vertex the direction and its error are the
+departure's (`star::Departure`), which tier 3′, the corners of the Boolean and
+the splitter, and the fate cut all take. The error is a drift of the edge's
+reach (`EdgeReach::drifting`), so a corner's arm charges it to every sign it
+decides, a Zero too, and a bound's side of a face charges it alike
+(`BoundSupport::drift`). A reader with a sign of its own beside the inside of an
+edge takes `ground::course`, which gives a direction only where its error moves
+no such sign past the band's zero. So nowhere does a decided side turn on what
+the error leaves open. A direction that is not decided refuses:
+`EdgeDirectionUnread` in the Boolean and the splitter. The order of germs round a
+vertex takes the direction and charges no error.
 
 **Where the faces are of a kind that cannot say**
 (`ground::edge_direction`), the edge's own tangent stands, at a corner, at a

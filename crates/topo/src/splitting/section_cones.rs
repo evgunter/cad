@@ -129,7 +129,7 @@ fn next_fusion<T: Decide>(
             let loop_corners = crate::loop_points::loop_corners(lp);
             for group in loop_corners.groups().iter().filter(|g| g.pinches()) {
                 let at = group.corners();
-                let corners = point_corners(body, loop_corners.cycle(), at);
+                let corners = point_corners(body, loop_corners.cycle(), at, band);
                 if corners.len() < at.len() {
                     return Err(SplitFinishError::ConeCornerUnread {
                         vertex: group.vertices()[0],

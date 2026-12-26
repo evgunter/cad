@@ -447,7 +447,7 @@ fn entered_faces<N: geom_core::Decision, T: Decide>(
     far: &impl Fn(VertexKey) -> Result<PlaneSide, VertexRefusal<N>>,
     band: Band,
 ) -> Result<Vec<FaceKey>, VertexRefusal<N>> {
-    let orbit = Orbit::of(body, vertex).map_err(VertexRefusal::Star)?;
+    let orbit = Orbit::of(body, vertex, band).map_err(VertexRefusal::Star)?;
     let n = orbit.edges.len();
     let face_of = |i: usize| crate::sector_face::face_of(body, vertex, orbit.edges[i].he);
     let side = |bound: &Bound<T>, face: FaceKey| {

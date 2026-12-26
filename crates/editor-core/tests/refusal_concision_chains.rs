@@ -940,7 +940,7 @@ mod kernel {
             TangencyUnsupported, KnifeEdge, SliverVertex, SliverSection, SliverSector,
             SectionGermsEscalated,
             SectionGermsUnordered, ApexSection, VertexNearConeAxis, ApexUndecided, NonFiniteSectorChord,
-            UnderflowedSectorChord,
+            UnderflowedSectorChord, EdgeDirectionUnread,
             ConsecutiveOnSectors, StaleVertex, LoneVertex, NoCarrierAtVertex,
             UnrecordedSide, FaceReachUnread, UncoveredFace, PendingFace, CrossingInsertion, Euler,
             LineageRow,
@@ -2724,6 +2724,12 @@ fn split() -> Vec<(String, NodeErrorKind)> {
         (
             "UnderflowedSectorChord",
             R::UnderflowedSectorChord { vertex, face },
+        ),
+        (
+            "EdgeDirectionUnread",
+            R::EdgeDirectionUnread {
+                edge: topo::EdgeKey::default(),
+            },
         ),
         (
             "SectionGermsEscalated(Line)",

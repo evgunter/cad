@@ -1150,8 +1150,8 @@ fn one_vertex_sense<T: Decide>(
     if start_of(body, outer)? != end {
         return Ok(());
     }
-    // A half's certified curve, and whether the half runs along it.
-    let curve_of = |he: HalfEdgeKey| -> Result<(&geom_brep::EdgeCurve<T>, bool), BooleanError> {
+    // A half's certified curve.
+    let curve_of = |he: HalfEdgeKey| -> Result<&geom_brep::EdgeCurve<T>, BooleanError> {
         let edge = body
             .get_half_edge(he)
             .ok_or_else(|| corr("seam half-edge no longer resolves"))?
@@ -1159,26 +1159,11 @@ fn one_vertex_sense<T: Decide>(
         let data = body
             .edge(edge)
             .ok_or_else(|| corr("seam edge no longer resolves"))?;
-        let curve = data
-            .certified()
-            .ok_or_else(|| corr("a one-vertex seam edge has no certified curve"))?;
-        Ok((curve, data.record().he_plus == he))
-    };
-    // The unit direction a half leaves its start along: its carrier's
-    // tangent at the start parameter, reversed on the minus half. The
-    // reversed half's leaves the half's end back along it: the half's
-    // arrival reversed.
-    let leaving = |(curve, plus): (&geom_brep::EdgeCurve<T>, bool)| {
-        let (t0, t1) = curve.params();
-        let tangent = if plus {
-            curve.carrier().deriv(t0)
-        } else {
-            -curve.carrier().deriv(t1)
-        };
-        tangent.normalize()
+        data.certified()
+            .ok_or_else(|| corr("a one-vertex seam edge has no certified curve"))
     };
     let band = geom_core::Band::linear(tol).map_err(|_| corr("the zip's band does not read"))?;
-    let (outer_curve, ring_curve) = (curve_of(outer)?, curve_of(ring)?);
+    let outer_curve = curve_of(outer)?;
     // The lever is the outer half's own span's extent, the span it consumes.
     // At a real seam the ring half leaves along `e`, so the margin is
     // `(1 − a·e) · arm`, `2 · arm` on a smooth loop, and the span's extent
@@ -1186,18 +1171,34 @@ fn one_vertex_sense<T: Decide>(
     // `Positive` toward `Zero` (a refusal), never flip a sense.
     let arm = geom_brep::ExtentBall::of_covered(
         outer_curve
-            .0
             .carrier()
-            .cover_over(outer_curve.0.cover_span())
+            .cover_over(outer_curve.cover_span())
             .as_ref()
             .ok(),
     )
     .lever();
-    let (a, e) = (
-        leaving(outer_curve),
-        leaving((outer_curve.0, !outer_curve.1)),
-    );
-    let margin = geom_core::Margin::levered(leaving(ring_curve).dot(e - a), arm);
+    // The unit direction a half leaves its start along. The mate's leaves the
+    // half's end back along it: the half's arrival reversed.
+    let leaving = |he: HalfEdgeKey| -> Result<_, BooleanError> {
+        use crate::star::{Departure, StarFault};
+        curve_of(he)?;
+        let unread = |why, edge| super::sectors::direction_unread(why, edge);
+        let left = match Departure::of(body, start_of(body, he)?, he, band) {
+            Ok(left) => left,
+            Err(StarFault::Direction(edge, why)) => return Err(unread(why, edge)),
+            Err(_) => return Err(corr("a one-vertex seam edge has no direction")),
+        };
+        let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
+        // The margin below reads twice a direction's error.
+        let reading = || Some(arm.length() * T::from_f64(2.0));
+        crate::star::ground::sure_over(left.heading(), reading, band)
+            .map_err(|why| unread(why, edge))
+    };
+    let mate = body
+        .mate(outer)
+        .ok_or_else(|| corr("seam half-edge has no mate"))?;
+    let (a, e) = (leaving(outer)?, leaving(mate)?);
+    let margin = geom_core::Margin::levered(leaving(ring)?.dot(e - a), arm);
     match crate::validate::decide(ZipRead::Sense, margin, band)? {
         geom_core::Sign::Positive => Ok(()),
         geom_core::Sign::Negative => Err(BooleanError::SeamOrientation { a_face, b_face }),

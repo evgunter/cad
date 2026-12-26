@@ -534,7 +534,8 @@ fn spline_normal<T: Decide>(
         } else {
             body.mate(half).ok_or(unplaced)?
         };
-        let departure = crate::star::Departure::of(body, vertex, leaving).map_err(|_| unplaced)?;
+        let departure =
+            crate::star::Departure::of(body, vertex, leaving, band).map_err(|_| unplaced)?;
         Ok(((uv.x, uv.y), pcurve.chart_box(near.0, near.1), departure))
     };
     let out = crate::live::proven(&body.half_edges, into, EntityId::HalfEdge).next;

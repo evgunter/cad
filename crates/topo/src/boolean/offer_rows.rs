@@ -578,6 +578,7 @@ fn conic_bend(margin: f64) -> Result<(), BooleanError> {
     pierce_side(
         Vec3::new(1.0, 0.0, 0.0),
         BoundSupport::Conic {
+            error: None,
             extent: geom_core::test_support::fixture_lever(extent),
             reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(extent)),
             bend,
@@ -2159,6 +2160,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::NonMaximalFaces
         | BooleanErrorKind::NonFiniteSectorChord
         | BooleanErrorKind::UnderflowedSectorChord
+        | BooleanErrorKind::EdgeDirectionUnread
         | BooleanErrorKind::TangencyUnsupported
         | BooleanErrorKind::RimCuspArmUnbuilt
         | BooleanErrorKind::RimOverlapArmUnbuilt

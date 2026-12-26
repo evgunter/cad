@@ -274,7 +274,7 @@ pub(crate) fn loop_self_meetings<T: geom::StoresFoot + geom_core::Bounds>(
         ties,
         normal,
         band,
-        corners: corners(body, &kept),
+        corners: corners(body, &kept, band),
         read: BTreeMap::new(),
         touches: Vec::new(),
         undecided: None,
@@ -302,12 +302,13 @@ pub(crate) fn loop_self_meetings<T: geom::StoresFoot + geom_core::Bounds>(
 fn corners<T: geom_core::Decide>(
     body: &Body<T>,
     kept: &Kept,
+    band: Band,
 ) -> BTreeMap<PointKey, Vec<Sector<T>>> {
     let mut at: BTreeMap<PointKey, Vec<Sector<T>>> = BTreeMap::new();
     for &(he, before) in kept {
         let vertex = proven(&body.half_edges, he, EntityId::HalfEdge).start;
         let point = proven(&body.vertices, vertex, EntityId::Vertex).point;
-        let side = |he| crate::validate::side(body, he);
+        let side = |he| crate::validate::side(body, he, band);
         if let (Some(out), Some(back)) =
             (side(he), crate::validate::mate(body, before).and_then(side))
         {

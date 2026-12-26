@@ -38,7 +38,7 @@
 #                                 its apex and its axis alone (limb 2's twin
 #                                 re-derives the reference): no output
 #                                 keeps it, and no verdict reads it;
-#   topo/src/census/ground.rs     the unit that the gap between two tangent
+#   topo/src/star/ground.rs     the unit that the gap between two tangent
 #                                 faces is first written in, read only as
 #                                 its lesser bulge, one number in any;
 #   topo/src/boolean/section_cert.rs  calls it no longer: a section's
@@ -69,7 +69,7 @@ BASIS_HOMES=(
   crates/topo/src/side_reader.rs
   crates/geom-brep/src/curve_face/line_quadric.rs
   crates/topo/src/boolean/section_cert.rs
-  crates/topo/src/census/ground.rs
+  crates/topo/src/star/ground.rs
 )
 
 gate() {

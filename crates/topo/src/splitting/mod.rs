@@ -80,6 +80,8 @@ pub(crate) use neighborhood::{EntryFault, bound_side};
 pub use order::SplitOrderRead;
 pub use parallel_face::SplitFaceRead;
 #[cfg(test)]
+mod fitted_corner_rows;
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod gap_end_rows;
 mod order;
@@ -720,6 +722,15 @@ pub enum SplitReduceError {
         /// The sector's face.
         face: FaceKey,
     },
+    /// A **fitted edge does not say which way it runs**: an edge whose curve
+    /// is a spline runs along the line that its two faces meet in, and those
+    /// are neither decided to cross at an angle nor decided tangent over its
+    /// extent, or it is no longer than its ends stand off them. Its own slope
+    /// is not certified, and is not read in their place.
+    EdgeDirectionUnread {
+        /// The edge.
+        edge: EdgeKey,
+    },
     /// Two cyclically-consecutive entries remained ON after rule (a) —
     /// the "no consecutive ONs" invariant failed. For a planar operand
     /// this means a coplanar sector escaped the gate (documented
@@ -1087,6 +1098,12 @@ impl SplitReduceError {
                 f,
                 "a chord at a vertex has a length that underflows to zero. \
                  {RANGE_ENDING}"
+            ),
+            Self::EdgeDirectionUnread { .. } => write!(
+                f,
+                "an edge fitted between two faces does not say which way it runs: \
+                 the faces meet too near tangent there, or the edge is too short. \
+                 Recourse: move the plane off the corner, or tighten the tolerance"
             ),
             Self::ConsecutiveOnSectors { vertex } => write!(
                 f,

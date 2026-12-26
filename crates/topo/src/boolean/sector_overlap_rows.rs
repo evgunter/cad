@@ -32,6 +32,7 @@ fn corner<T: Decide>(p: T, [start, end]: [Bound; 2]) -> BoolSector<T> {
         b.2.map(|bend| {
             let one = geom_core::test_support::fixture_lever(T::one());
             BoundSupport::Conic {
+                error: None,
                 extent: one,
                 reach: geom_brep::LeverBounds::Exact(one),
                 bend: ConicBend {

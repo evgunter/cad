@@ -11372,6 +11372,7 @@ pub(crate) fn point_corners<T: Decide>(
     body: &Body<T>,
     cycle: &[HalfEdgeKey],
     at: &[usize],
+    band: Band,
 ) -> Vec<PointCorner<T>> {
     let n = cycle.len();
     at.iter()
@@ -11379,7 +11380,7 @@ pub(crate) fn point_corners<T: Decide>(
             let he = cycle[i];
             let prev = mate(body, cycle[(i + n - 1) % n])?;
             let vertex = body.half_edges.get(he)?.start;
-            Some((vertex, [side(body, he)?, side(body, prev)?]))
+            Some((vertex, [side(body, he, band)?, side(body, prev, band)?]))
         })
         .collect()
 }
@@ -11424,7 +11425,7 @@ fn pinch_corners_at<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<(), ValidationError> {
     let body = ties.body;
-    let corners: Vec<Sector<T>> = point_corners(body, cycle, group)
+    let corners: Vec<Sector<T>> = point_corners(body, cycle, group, band)
         .into_iter()
         .map(Sector::of_corner)
         .collect();
@@ -11824,7 +11825,11 @@ pub(crate) fn mate<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<HalfEdgeK
 /// spiric arc by its walk tangent there, each with its reach from that
 /// start and its bend. `None` for the departure of a NURBS edge, the
 /// residue.
-pub(crate) fn side<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<CornerSide<T>> {
+pub(crate) fn side<T: Decide>(
+    body: &Body<T>,
+    he: HalfEdgeKey,
+    band: Band,
+) -> Option<CornerSide<T>> {
     let h = body.half_edges.get(he)?;
     let curve = certified_carrier(body, h.edge)?;
     vertex_point(body, h.start)?;
@@ -11833,7 +11838,7 @@ pub(crate) fn side<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<CornerS
         geom::Curve3::Line(_)
         | geom::Curve3::Circle(..)
         | geom::Curve3::Ellipse(..)
-        | geom::Curve3::Spiric { .. } => crate::star::Departure::of(body, h.start, he)
+        | geom::Curve3::Spiric { .. } => crate::star::Departure::of(body, h.start, he, band)
             .ok()
             .map(|d| Leaving::of_departure(&d)),
         geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => None,
@@ -19165,7 +19170,7 @@ mod tests {
                 .unwrap()
         };
         let side = |e: EdgeKey| {
-            let (he, edge, leaving) = side(&p.body, leaving(e)).unwrap();
+            let (he, edge, leaving) = side(&p.body, leaving(e), band).unwrap();
             SectorSide {
                 he,
                 edge,
@@ -19656,8 +19661,8 @@ mod tests {
             .map(|i| {
                 let prev = cycle[(i + len - 1) % len];
                 [
-                    WedgeSide::of(&side(&body, cycle[i]).unwrap().2.unwrap()),
-                    WedgeSide::of(&side(&body, mate(&body, prev).unwrap()).unwrap().2.unwrap()),
+                    WedgeSide::of(&side(&body, cycle[i], band).unwrap().2.unwrap()),
+                    WedgeSide::of(&side(&body, mate(&body, prev).unwrap(), band).unwrap().2.unwrap()),
                 ]
             })
             .collect();
