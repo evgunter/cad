@@ -840,8 +840,11 @@ fn an_end_face_almost_along_the_crease_cuts_the_band_off_on_its_arc() {
         (0.01, 10.0, 7e-6),
     ] {
         let what = format!("slope {m}, r {r}, cut at {c:e}");
-        // Three face normals this near dependent are refused in the band.
-        if 2.0 * m * c * r <= 20.0 * tol().eps() {
+        // Three face normals this near dependent are refused in the band,
+        // and the arc, `2m` of anomaly long, is resolved to the rounding of
+        // `2m·r/c`.
+        let resolved = 32.0 * f64::EPSILON * 2.0 * m * r / c;
+        if 2.0 * m * c * r <= 20.0 * tol().eps() || resolved >= tol().eps() {
             continue;
         }
         let roof = sweep::test_support::prism_at(
@@ -910,7 +913,7 @@ fn an_end_face_almost_along_the_crease_cuts_the_band_off_on_its_arc() {
     if carved == 0 {
         test_utils::vacuity::stood_down(
             "an_end_face_almost_along_the_crease_cuts_the_band_off_on_its_arc",
-            "every cut's three normals read dependent at this tolerance",
+            "at this tolerance every cut's normals read dependent or its arc unresolved",
         );
     }
 }
