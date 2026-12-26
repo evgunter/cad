@@ -44,7 +44,7 @@ use crate::dihedral::{decide, decide_reported};
 use crate::implicit::cone_offset;
 use crate::pcurve_cache::{BranchMiss, IsoFamily, Period, Ruling, ruling_miss};
 use geom_core::NonzeroSign;
-use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
+use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing, climb_any};
 
 geom_core::decisions! {
     /// What a torus face's closed form reads of its boundary.
@@ -109,6 +109,9 @@ geom_core::decisions! {
         /// winding together: Positive on its right, Negative on its left,
         /// Zero on it.
         PoleSide,
+        /// Some arc of a seam region's members holds a pole, asked of the
+        /// arcs together.
+        PoleHeld,
         /// A pole's turning about a loop is past a half turn.
         PoleTurning,
         /// An arc is a whole circle.
@@ -6154,30 +6157,19 @@ pub fn sphere_region_material_sign<T: Decide>(
     };
     agreed_side(axis, |pole| {
         let p = center + pole * radius;
-        // A pole on any member's arc ([`climb`], [`Answering::Any`]: a
-        // theorem, the boundary holds that pole whichever arc it lies on),
-        // so an arc read in band is kept and refuses only where no other
-        // arc holds the pole.
+        // A pole on any member's arc, whichever: one question, and an arc read
+        // in band refuses only where no other arc holds the pole.
         // any-climb: pin — a_member_arc_holding_the_pole_answers_past_one_in_band
-        let held = climb(
-            Answering::Any,
+        let held = climb_any(
+            SphereFaceRead::PoleHeld,
             region.members.iter().flat_map(|m| &m.arcs),
-            |arc| {
-                Rung::holds(
-                    pole_against_arc(center, radius, arc, p, band).map(|at| at == AgainstArc::On),
-                    (),
-                    PropsError::refusal,
-                )
-            },
-        );
-        match held {
-            Climb::Answered { answer, .. } => {
-                answer?;
-                Ok(pole_side(center, radius, arm, pole, one, band)?.map(Sign::flip))
-            }
-            Climb::Passed => Ok(None),
-            Climb::Undecided(e) => Err(e),
+            |arc| pole_against_arc(center, radius, arc, p, band).map(|at| at == AgainstArc::On),
+            PropsError::refusal,
+        )?;
+        if !held {
+            return Ok(None);
         }
+        Ok(pole_side(center, radius, arm, pole, one, band)?.map(Sign::flip))
     })
 }
 

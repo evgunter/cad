@@ -85,7 +85,7 @@ use geom_core::{Decide, Indeterminate, Margin, Point2, Point3, Real, Sign, Sized
 use crate::curve_pair::{GapMeter, Span, SpanEnd};
 use crate::props::{LoopEdge, PoleLeft, sphere_pole_left};
 use crate::recourse::{Classified, ReadAt, RefusedArm, RefusedSide, SizedDecision};
-use geom_core::ladder::{Answering, Climb, Refusal, Rung, climb};
+use geom_core::ladder::{Answering, Refusal, Rung, climb, climb_every};
 
 geom_core::decisions! {
     /// Where a chart's singular point lies against a face's boundary, and
@@ -115,6 +115,9 @@ geom_core::decisions! {
         Nappe,
         /// Which of a sheet's two apexes a chart end names.
         SheetApexCopy,
+        /// The point is on the face's side of every loop, asked of the loops
+        /// together.
+        InFace,
     }
 }
 
@@ -1166,7 +1169,10 @@ struct Sides<'a, T: Decide> {
     /// Each loop's chart image, its spurs taken out by the caller.
     loops: &'a [&'a [LoopEdge<T>]],
     band: Band,
-    walks: Vec<Option<Option<LoopWalk<T>>>>,
+    /// Each loop's walk, kept once it is read. One left unread is walked again
+    /// for the next point: what it left undecided is then on that point's
+    /// question too, and not only on the first's, which may have gone past it.
+    walks: Vec<Option<LoopWalk<T>>>,
 }
 
 impl<'a, T: Decide> Sides<'a, T> {
@@ -1208,22 +1214,25 @@ impl<'a, T: Decide> Sides<'a, T> {
             }
         }
         let (chart, points, edges, band) = (self.chart, self.points, self.loops[l], self.band);
-        let walk = (*self.walks[l].get_or_insert_with(|| walk_loop(chart, points, edges, band)))
-            .ok_or(Unread::Loop { r#loop: l })?;
+        let kept = &mut self.walks[l];
+        if kept.is_none() {
+            *kept = walk_loop(chart, points, edges, band);
+        }
+        let walk = kept.ok_or(Unread::Loop { r#loop: l })?;
         loop_holds_on_left(&walk, singularity).map_err(side)
     }
 
     /// **Whether the singular point lies on the face's side of every
     /// loop**; a loop that places it on its other side settles it
-    /// outside, whatever any other loop reads.
+    /// outside, whatever any other loop reads ([`climb_every`]). One question,
+    /// [`ChartSingularityRead::InFace`]: which loop left it outside is on no
+    /// record, and its reader goes on from yes or no.
     fn holds(
         &mut self,
         singularity: Singularity,
         x: Point3<T>,
         sense: crate::FaceSense,
     ) -> Result<bool, Unread<T>> {
-        // The ladder ([`climb`]) whose answer is a loop that leaves `x`
-        // outside: any one does, alike ([`Answering::Any`]).
         let bounding: Vec<usize> = (0..self.loops.len())
             .filter(|&l| crate::chart_image::bounds_area(self.loops[l]))
             .collect();
@@ -1232,19 +1241,13 @@ impl<'a, T: Decide> Sides<'a, T> {
         let face_is_left = crate::PolygonOrientation::of_face(sense).interior_is_left();
         // A loop whose side does not read (a side or a walk: `left_holds`
         // reads nothing else) is ranked as its reading states.
-        // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-        let outside = climb(Answering::Any, bounding, |l| {
-            match self.left_holds(l, singularity, x) {
-                Ok(left) if left != face_is_left => Rung::Answers(()),
-                Ok(_) => Rung::Passes,
-                Err(why) => why.rung(),
-            }
-        });
-        match outside {
-            Climb::Answered { .. } => Ok(false),
-            Climb::Undecided(why) => Err(why),
-            Climb::Passed => Ok(true),
-        }
+        // any-climb: pin — a_loop_that_leaves_a_pole_outside_answers_past_one_in_band
+        climb_every(
+            ChartSingularityRead::InFace,
+            bounding,
+            |l| Ok(self.left_holds(l, singularity, x)? == face_is_left),
+            |why: &Unread<T>| Ok(why.refusal()),
+        )
     }
 }
 
@@ -2555,3 +2558,7 @@ mod axis_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "pole_question_rows.rs"]
+mod pole_question_rows;
