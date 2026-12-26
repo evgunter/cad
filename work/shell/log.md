@@ -1758,3 +1758,4 @@ Ev said go.
 - 2026-12-26 — **PR 11576** (a marched section's loop is picked by what is shown, as a closed one's is): letter S, tier my own read. It hands the pick to the function that the closed forms use already. No body is known to need it; it lands after PR 10954, so that the ring rows run on it.
 - 2026-12-26 — **PR 11443**: two of four sliding seams refuse once the body is read back from STEP. Arcs that a file states on splines of their own do not join, for any operation: filed with the join's owner, not mended in this PR.
 - 2026-12-26 12:55Z — **PR 10954 is merged (439f777928)**: a ring united with a rod, a ball or a second ring shells, and an offset carries the sketch records of an imported body too. One review, its MAJOR (imported rods and tees refused) mended, the fix pass read by me.
+- 2026-12-26 13:47Z — **PR 11443 is in review**, frozen at `a86c3d2c67`: a concurrent pair on one brief (`shell/brief-11443`), which asks for bodies read back from STEP.
