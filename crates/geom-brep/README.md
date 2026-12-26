@@ -1398,9 +1398,13 @@ refuses `ApproxLaneUnsupported`.
   (`work/sect/a-marched-sections-edge-on-a-cone-is-proved-again.md`). It
   is proved again.
 
-**O6 — The area of a spline or fitted wall is as tight as a fixed grid
-makes it.** The enclosure is sound, and no tolerance drives its width.
-This is by decision (Ev): a tighter one is built when a caller needs it
+**O6 — The area of a spline or fitted wall is as tight as the question
+that reads it needs.** The enclosure is sound, and its first reading is a
+fixed grid's. A question whose answer waits on the area narrows it, block
+by block where its width lies, as it narrows a volume
+(`src/props/quad/area_blocks.rs`). No caller asks for a width of the area
+itself, and nobody pays for a tighter one than a question needs. This is by
+decision (Ev): a tighter one is built when a caller needs it
 (`work/quad/purchasable-area-tightness-valve.md`).
 
 ## Edge descriptions

@@ -2793,20 +2793,35 @@ fn rederive_faces<T: geom_core::Certifies>(
                 let sense = face.record().sense;
                 let rerun = match &run.state {
                     _ if !tight => Err(untight()),
-                    FaceState::Quad { taken, held, .. } => lane
-                        .cut_face_rounds(
-                            body,
-                            surface,
-                            sense,
-                            &flat,
-                            band,
-                            tol,
-                            RoundWindow::at(*taken),
-                            held.as_deref().cloned(),
-                            about,
-                            None,
-                        )
-                        .map(|LaneRun { bounds, .. }| (bounds.flux, bounds.area)),
+                    FaceState::Quad {
+                        taken,
+                        area_taken,
+                        held,
+                        ..
+                    } => {
+                        let at = |round| {
+                            lane.cut_face_rounds(
+                                body,
+                                surface,
+                                sense,
+                                &flat,
+                                band,
+                                tol,
+                                RoundWindow::at(round),
+                                held.as_deref().cloned(),
+                                about,
+                                None,
+                            )
+                        };
+                        at(*taken).and_then(|run| {
+                            let area = if taken == area_taken {
+                                run.bounds.area
+                            } else {
+                                at(*area_taken)?.bounds.area
+                            };
+                            Ok((run.bounds.flux, area))
+                        })
+                    }
                     // Each cell again at the round its kept enclosure was
                     // read at.
                     FaceState::Cells(cells) => {
@@ -3964,6 +3979,7 @@ mod face_walk_composition_tests {
             contribution: FaceFlux::Quadrature { flux, area },
             state: FaceState::Quad {
                 taken: round,
+                area_taken: round,
                 ran: round,
                 stop: FaceStop::Lane(stop),
                 work: FaceWork {
@@ -3971,6 +3987,7 @@ mod face_walk_composition_tests {
                     spent: 1,
                     next_cost: 4,
                     removable: w,
+                    area_removable: 0.0,
                 },
                 held: None,
             },
@@ -4514,14 +4531,10 @@ mod batch_share_tests {
     fn window(slot: usize, cost: usize) -> Unit {
         Unit {
             slot,
-            cell: None,
+            part: Part::Whole,
             round: 1,
-            work: FaceWork {
-                reading: 1,
-                spent: 1,
-                next_cost: cost,
-                removable: 1.0,
-            },
+            gain: 1.0,
+            cost,
         }
     }
 
@@ -4542,15 +4555,15 @@ mod batch_share_tests {
                     let mut by_slot: Vec<(usize, usize)> = batch_reads::<f64>(&[], units, slack)
                         .into_iter()
                         .map(|(slot, read)| match read {
-                            BatchRead::Window(w, _) => (slot, w.budget),
-                            BatchRead::Cells(_) => panic!("a whole-face unit reads whole"),
+                            BatchRead::Window(w) => (slot, w.budget),
+                            BatchRead::Cells(_) | BatchRead::Area(_) => panic!("a whole-face unit reads whole"),
                         })
                         .collect();
                     by_slot.sort_unstable();
                     by_slot
                 };
                 let admitted = budgets(&units);
-                let rounds: usize = units.iter().map(|u| u.work.next_cost).sum();
+                let rounds: usize = units.iter().map(|u| u.cost).sum();
                 let total: usize = admitted.iter().map(|(_, b)| b).sum();
                 assert!(
                     total <= rounds + slack,
@@ -4594,6 +4607,7 @@ mod continuation_refusal_order_tests {
             },
             state: FaceState::Quad {
                 taken: 0,
+                area_taken: 0,
                 ran: 0,
                 stop: FaceStop::Lane(stop),
                 work: FaceWork {
@@ -4601,6 +4615,7 @@ mod continuation_refusal_order_tests {
                     spent: 1,
                     next_cost: 4,
                     removable: 1.5,
+                    area_removable: 0.0,
                 },
                 held: None,
             },
@@ -4768,7 +4783,7 @@ mod continuation_refusal_order_tests {
         let walked = walk_set(&mut [&mut decided], |rounds| {
             asked += 1;
             if asked == 1 {
-                Ask::Refine(vec![true])
+                Ask::Refine(vec![Waits::FLUX])
             } else {
                 Ask::Decided(rounds[0].props().enclosure())
             }
@@ -4795,7 +4810,7 @@ mod continuation_refusal_order_tests {
         );
 
         let mut open = certificate(&body, vec![held.clone()]);
-        let walked = walk_set(&mut [&mut open], |_| Ask::<()>::Refine(vec![true]));
+        let walked = walk_set(&mut [&mut open], |_| Ask::<()>::Refine(vec![Waits::FLUX]));
         let Walked::Exhausted { refused } = walked else {
             panic!("a question nothing answers runs out: {walked:?}")
         };
@@ -5668,7 +5683,7 @@ pub fn every_door(
             FaceWalk::Mapped,
             Budget::KERNEL,
         )?;
-        let _ = walk_set(&mut [&mut walked], |_| Ask::<()>::Refine(vec![true]));
+        let _ = walk_set(&mut [&mut walked], |_| Ask::<()>::Refine(vec![Waits::FLUX]));
         let props = walked.props();
         past = Some(walked);
         Ok(DoorOutcome::Span(span(&props)))
@@ -6284,6 +6299,8 @@ enum FaceState {
         /// The round its kept enclosure was taken at — the round
         /// [`rederive`] reads again.
         taken: usize,
+        /// The round its kept area was taken at, where the rounds read it.
+        area_taken: usize,
         /// The last round its lane ran.
         ran: usize,
         /// Why the face would stop after `ran`.
@@ -6427,9 +6444,10 @@ struct FaceWork {
     spent: usize,
     /// The work of the round after `ran`.
     next_cost: usize,
-    /// The part of the last round's flux width that round removes: what
-    /// it buys.
+    /// The parts of the last round's flux width and of its area's that the
+    /// next round removes: what it buys.
     removable: f64,
+    area_removable: f64,
 }
 
 /// One finer read of a part of a face: the width it takes off, of the flux
@@ -6457,8 +6475,8 @@ enum FaceStop {
 
 impl<T: Real> FaceRun<T> {
     /// **The one transition**: this face's next window, `run`, in place —
-    /// keeping the narrower enclosure, always, by its flux width, as the
-    /// lane keeps it within one call ([`geom_brep::props::quad::narrower`]),
+    /// keeping the narrower flux and the narrower area, always, as the
+    /// lane keeps its flux within one call ([`geom_brep::props::quad::narrower`]),
     /// so a face walked one round at a time ends where a whole-schedule
     /// call does.
     ///
@@ -6503,25 +6521,43 @@ impl<T: Real> FaceRun<T> {
             return;
         }
         // The area a face holds is no round's.
-        let held = core::mem::replace(self, run);
-        if let (FaceState::Quad { work, .. }, FaceState::Quad { work: kept, .. }) =
-            (&mut self.state, &held.state)
-        {
-            work.reading = kept.reading;
-        }
-        let (Some((was, _)), Some((now, _))) =
-            (held.contribution.enclosure(), self.contribution.enclosure())
+        let was = core::mem::replace(self, run);
+        let (
+            FaceState::Quad {
+                taken,
+                area_taken,
+                work,
+                held,
+                ..
+            },
+            FaceState::Quad {
+                taken: was_taken,
+                area_taken: was_area_taken,
+                work: was_work,
+                ..
+            },
+        ) = (&mut self.state, &was.state)
         else {
             return;
         };
-        if !geom_brep::props::quad::narrower(was, now) {
+        work.reading = was_work.reading;
+        let (
+            FaceFlux::Quadrature { flux, area },
+            FaceFlux::Quadrature {
+                flux: was_flux,
+                area: was_area,
+            },
+        ) = (&mut self.contribution, was.contribution)
+        else {
             return;
+        };
+        if geom_brep::props::quad::narrower(was_flux, *flux) {
+            *flux = was_flux;
+            *taken = *was_taken;
         }
-        self.contribution = held.contribution;
-        if let (FaceState::Quad { taken, .. }, FaceState::Quad { taken: kept, .. }) =
-            (&mut self.state, &held.state)
-        {
-            *taken = *kept;
+        if held.is_none() && geom_brep::props::quad::narrower(was_area, *area) {
+            *area = was_area;
+            *area_taken = *was_area_taken;
         }
     }
 
@@ -6629,16 +6665,25 @@ impl<T: Real> FaceRun<T> {
             }
         };
         match &self.state {
-            FaceState::Quad { work, held, .. } => {
+            FaceState::Quad {
+                work, held, ran, ..
+            } => {
+                // A round that reads the area with the flux can be worth it for
+                // the area alone, the flux at its floor.
+                let area = match (held, self.contribution.enclosure()) {
+                    (None, Some((_, area))) => {
+                        let width = interval::certification::Certification::width(area);
+                        let floor = geom_brep::props::quad::at_floor(work.area_removable, width);
+                        if floor { 0.0 } else { work.area_removable }
+                    }
+                    _ => 0.0,
+                };
+                let of_area = waits.area * area;
                 if let Some(round) = self.next_round() {
-                    let with_it = match (held, self.contribution.enclosure()) {
-                        (None, Some((_, area))) => {
-                            interval::certification::Certification::width(area)
-                        }
-                        _ => 0.0,
-                    };
-                    let gain = waits.flux * work.removable + waits.area * with_it;
+                    let gain = waits.flux * work.removable + of_area;
                     open(Part::Whole, round, gain, work.next_cost);
+                } else if of_area > 0.0 {
+                    open(Part::Whole, ran + 1, of_area, work.next_cost);
                 }
             }
             FaceState::Cells(cells) => {
@@ -8427,10 +8472,12 @@ fn face_flux_about<T: Decide>(
                     spent,
                     next_cost,
                     removable,
+                    area_removable,
                     held,
                 })) => {
                     state = FaceState::Quad {
                         taken: round,
+                        area_taken: round,
                         ran: rounds.saturating_sub(1),
                         stop: FaceStop::Lane(match end {
                             LaneEnd::Accepted(LaneStop::Floor) | LaneEnd::Floor => LaneStop::Floor,
@@ -8443,6 +8490,7 @@ fn face_flux_about<T: Decide>(
                             spent,
                             next_cost,
                             removable,
+                            area_removable,
                         },
                         held: held.map(Box::new),
                     };
@@ -13482,7 +13530,7 @@ mod face_list_door_tests {
                             if positive {
                                 Ask::Decided(())
                             } else {
-                                Ask::Refine(vec![true])
+                                Ask::Refine(vec![Waits::FLUX])
                             }
                         },),
                         Walked::Decided(())
@@ -14216,7 +14264,8 @@ mod shell_reference_rows {
                 .unwrap();
         let there = crate::transform_rigid(&body, &motion).unwrap();
         let runs = walked(&body);
-        let held = |runs: &[FaceRun<f64>]| runs.iter().filter(|run| run.held().is_some()).count();
+        let current = |run: &&FaceRun<f64>| run.held().is_some_and(|held| held.area.is_current());
+        let held = |runs: &[FaceRun<f64>]| runs.iter().filter(current).count();
         assert!(held(&runs) >= 2, "fixture: the wall's faces hold something");
         let kept = KeptSign {
             band,

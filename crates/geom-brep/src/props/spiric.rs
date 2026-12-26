@@ -522,18 +522,26 @@ enum CapArea {
     Cone { axis: RVec3, sin_a: Interval },
 }
 
-/// The cap's enclosures at `pieces` resolution, and the part of the
-/// flux's width a later round removes: each spiric's moment `J`, which
+/// The cap's enclosures at `pieces` resolution, and the parts of the
+/// flux's width and of the area's a later round removes. The flux's: each
+/// spiric's moment `J`, which
 /// the flux reads through the lever as `Σₖ leverₖ·nₖ·r·J` — component by
 /// component, as the interval sum carries `J`'s width, so a lever in the
-/// cap's own plane still carries it — and each rational rim's.
+/// cap's own plane still carries it — and each rational rim's. The area
+/// reads the same terms along the cap's own axis, which a lever in its plane
+/// says nothing of: a cap's flux can stand at its floor beside an area many
+/// times too wide.
 fn face_bounds(
     face: &RimFaceQ,
     cap: CapArea,
     pieces: usize,
-) -> Result<(FaceCutBounds, f64), PropsError> {
+) -> Result<(FaceCutBounds, [f64; 2]), PropsError> {
     let mut va = face.closed_va;
-    let mut removable = 0.0_f64;
+    let (mut removable, mut of_area) = (0.0_f64, 0.0_f64);
+    let across = match cap {
+        CapArea::Plane(plane) => plane.normal,
+        CapArea::Cone { axis, .. } => axis,
+    };
     for e in &face.spirics {
         let (t, rem) = vector_area_split(e, pieces);
         removable += (0..3)
@@ -541,12 +549,14 @@ fn face_bounds(
             .sum::<f64>()
             * e.minor.mag()
             * rem;
+        of_area += (dot(&across, &e.normal) * e.minor).mag() * rem;
         va = [0, 1, 2].map(|k| va[k] + t[k]);
     }
     for e in &face.rationals {
         let (t, rem) = super::rational_rim::rational_vector_area_split(e, pieces);
         // The flux reads each component through the lever.
         removable += (0..3).map(|k| face.lever[k].mag() * rem[k]).sum::<f64>();
+        of_area += (0..3).map(|k| across[k].mag() * rem[k]).sum::<f64>();
         va = [0, 1, 2].map(|k| va[k] + t[k]);
     }
     let mut flux = dot(&face.lever, &va);
@@ -566,11 +576,15 @@ fn face_bounds(
                 removable += rem / certified_lo(nn);
             }
             flux = flux - strip / nn;
+            of_area /= certified_lo(nn.sqrt());
             dot(&plane.normal, &va).abs_enclosure() / nn.sqrt()
         }
-        CapArea::Cone { axis, sin_a } => dot(&axis, &va).abs_enclosure() / sin_a,
+        CapArea::Cone { axis, sin_a } => {
+            of_area /= certified_lo(sin_a);
+            dot(&axis, &va).abs_enclosure() / sin_a
+        }
     };
-    Ok((FaceCutBounds { flux, area }, removable))
+    Ok((FaceCutBounds { flux, area }, [removable, of_area]))
 }
 
 /// The work of round `round` on a face of `spirics` spiric edges and
@@ -636,7 +650,8 @@ fn rounds<T: Decide>(
     let mut round = run.first();
     let mut pieces = EDGE_INIT_PIECES << round;
     loop {
-        let (bounds, removable) = face_bounds(face, cap, pieces)?;
+        let (bounds, [removable, of_area]) = face_bounds(face, cap, pieces)?;
+        run.area_removable(of_area);
         let (stop, accepted, bounds) =
             run.ask(round, bounds, removable, None, accept, |area| {
                 face_extent::<T>(area, face.perimeter, band)

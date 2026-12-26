@@ -202,6 +202,10 @@ pub struct LaneRun {
     /// The part of the last round's flux width a later round removes
     /// (the rule's remainder): what refining the face further buys.
     pub removable: f64,
+    /// The part of the last round's area width a later round removes, on a
+    /// lane whose rounds read the area with the flux; nothing on one whose
+    /// area is read apart ([`HeldFace`]).
+    pub area_removable: f64,
     /// What the lane holds of the face across calls, for a lane whose area
     /// is per-face state (the trimmed lane): what a caller resuming the
     /// face, its numbers unmoved, hands back. `None` for every other lane.
@@ -397,6 +401,9 @@ pub(in crate::props) struct Run<'c> {
     held: Option<(HeldFace, usize)>,
     narrowest: Option<(usize, FaceCutBounds)>,
     removable: f64,
+    /// What of the round's area width a later one removes, where the lane has
+    /// said ([`Run::area_removable`]).
+    area_removable: Option<f64>,
     /// The extent escalation of the last round [`Run::ask`] sent back to
     /// refine, until a later round's gate decides.
     sent_back: Option<PropsError>,
@@ -420,6 +427,7 @@ impl<'c> Run<'c> {
             held: None,
             narrowest: None,
             removable: 0.0,
+            area_removable: None,
             sent_back: None,
         }
     }
@@ -437,6 +445,14 @@ impl<'c> Run<'c> {
     /// entering: it replaces the call's own entry in [`LaneRun::next_cost`].
     pub(in crate::props) fn hold(&mut self, held: HeldFace, next_entry: usize) {
         self.held = Some((held, next_entry));
+    }
+
+    /// **What of the round's area width a later one removes**, from a lane
+    /// whose area can stand wide beside a flux at its floor. One that says
+    /// nothing reads both off the same terms, so its area narrows as its flux
+    /// does.
+    pub(in crate::props) fn area_removable(&mut self, removable: f64) {
+        self.area_removable = Some(removable);
     }
 
     /// The round the call starts at.
@@ -479,7 +495,7 @@ impl<'c> Run<'c> {
         {
             self.narrowest = Some((round, bounds));
         }
-        if removable * FLOOR_SHARE_INV <= width {
+        if at_floor(removable, width) {
             LaneStop::Floor
         } else if self.work.admits((self.cost)(round + 1)) {
             LaneStop::Refinable
@@ -494,10 +510,8 @@ impl<'c> Run<'c> {
     /// stop and the answer are what [`Run::exit`] or [`Run::ringed`]
     /// reads next.
     ///
-    /// **What a round's answer waits on is what is refined.** Where the
-    /// gate's reading is [`refinable`], or the caller declines the round but
-    /// would take its flux beside the area's upper end, the answer waits on
-    /// the area. A lane whose area is no part of its rounds reads it finer
+    /// Where the gate's reading is [`refinable`], what is refined is the area.
+    /// A lane whose area is no part of its rounds reads it finer
     /// there and then (`narrow`), and the round is asked again; one that reads
     /// it over each round's pieces refines, where the call goes on past this
     /// round ([`Run::goes_on`]). At any other round, or on any other refusal,
@@ -537,15 +551,9 @@ impl<'c> Run<'c> {
                 &reading,
                 Some(Err(PropsError::Escalated { cause, .. })) if refinable(cause)
             );
-            if let Some(narrow) = narrow.as_deref_mut() {
-                let most = FaceCutBounds {
-                    area: Interval::point(certified_hi(bounds.area)),
-                    ..bounds
-                };
-                let waits = straddles
-                    || (reading.is_none() && accept(&most, stop).is_ok_and(|taken| taken));
+            if straddles && let Some(narrow) = narrow.as_deref_mut() {
                 let left = self.window.budget.saturating_sub(self.work.spent());
-                if waits && let Some((area, work)) = narrow(left)? {
+                if let Some((area, work)) = narrow(left)? {
                     self.spend(work);
                     bounds.area = area;
                     if let Some((_, held)) = &mut self.narrowest {
@@ -596,6 +604,18 @@ impl<'c> Run<'c> {
             self.removable,
         );
         let held = self.held.as_ref().map(|(held, _)| held.clone());
+        let area_removable = if held.is_some() {
+            0.0
+        } else {
+            self.area_removable.unwrap_or_else(|| {
+                let (flux, area) = (bounds.flux.width(), bounds.area.width());
+                if flux > 0.0 {
+                    area * (removable / flux).min(1.0)
+                } else {
+                    0.0
+                }
+            })
+        };
         if accepted {
             return Some(LaneRun {
                 bounds,
@@ -605,6 +625,7 @@ impl<'c> Run<'c> {
                 spent,
                 next_cost,
                 removable,
+                area_removable,
                 held,
             });
         }
@@ -627,6 +648,7 @@ impl<'c> Run<'c> {
             spent,
             next_cost,
             removable,
+            area_removable,
             held,
         })
     }
@@ -728,8 +750,15 @@ impl CellRead {
     /// ([`LaneStop::Floor`]'s test, read on the cell).
     #[must_use]
     pub fn at_floor(&self) -> bool {
-        self.removable * FLOOR_SHARE_INV <= self.flux.width()
+        at_floor(self.removable, self.flux.width())
     }
+}
+
+/// Whether refining stopped paying on a reading `width` wide of which a finer
+/// one removes `removable`: at most [`FLOOR_SHARE`] of it.
+#[must_use]
+pub fn at_floor(removable: f64, width: f64) -> bool {
+    removable * FLOOR_SHARE_INV <= width
 }
 
 /// **A rectangle face read per knot-span cell** — the cells a call read
@@ -1087,44 +1116,74 @@ mod tests {
         }
     }
 
-    /// **A straddling extent refines where a later round narrows the
-    /// area, and stands where none can**: an accepted round whose gate
-    /// straddles reads as not accepted while the lane can refine inside
-    /// the window, and the escalation is the call's end at the window's
-    /// last round, or at once where the call holds its area. A call that
+    /// **A straddling extent refines where something narrows the area, and
+    /// stands where nothing can.** Where each round reads the area again, an
+    /// accepted round whose gate straddles reads as not accepted while the
+    /// lane can refine inside the window, and the escalation is the call's
+    /// end at the window's last round. A lane whose area is no part of its
+    /// rounds reads it finer there and then, within the call's budget, and
+    /// the escalation stands where it cannot. A call that
     /// sent a round back and then ends on a round its caller declines
     /// ends on that escalation, never as an ordinary unaccepted end.
     #[test]
-    fn a_straddling_extent_refines_only_where_a_later_round_narrows_the_area() {
+    fn a_straddling_extent_refines_only_what_narrows_the_area() {
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
         let cost = |_: usize| 1;
-        let straddle = || face_extent::<f64>(Interval::from_bounds(-4.06, 9.29), 4.0, band);
+        let straddling = Interval::from_bounds(-4.06, 9.29);
+        let of_width = |w: f64| FaceCutBounds {
+            area: straddling,
+            ..of_width(w)
+        };
+        let extent = |area| face_extent::<f64>(area, 4.0, band);
         let accept: &mut Accept<'_> = &mut |_, _| Ok(true);
-        let mut ask = |window: RoundWindow, round: usize, area: AreaRounds| {
+        let mut ask = |window: RoundWindow, narrow: Option<&mut Narrow<'_>>| {
             let mut run = Run::enter(window, &cost);
-            run.ask(round, of_width(1.0), 0.5, area, accept, straddle)
-                .map(|(stop, accepted)| {
-                    (
-                        stop,
-                        accepted,
-                        run.exit(round, stop, accepted, of_width(1.0)).is_none(),
-                    )
+            run.ask(0, of_width(1.0), 0.5, narrow, accept, extent)
+                .map(|(stop, accepted, bounds)| {
+                    let goes_on = run.exit(0, stop, accepted, bounds).is_none();
+                    (stop, accepted, goes_on, bounds.area, run.work.spent())
                 })
         };
         let window_end = RoundWindow {
             last: 0,
             ..RoundWindow::schedule(1000)
         };
-        let refines = ask(RoundWindow::schedule(1000), 0, AreaRounds::Narrows);
+        let refines = ask(RoundWindow::schedule(1000), None);
         assert!(
-            matches!(refines, Ok((LaneStop::Refinable, false, true))),
+            matches!(refines, Ok((LaneStop::Refinable, false, true, ..))),
             "refines: {refines:?}"
         );
-        for (what, window, area) in [
-            ("the window's last round", window_end, AreaRounds::Narrows),
-            ("a held area", RoundWindow::schedule(1000), AreaRounds::Held),
+        // Four reads of the area, at 10 each, show it positive.
+        let reads = || {
+            let mut low = -4.06;
+            move |left: usize| {
+                low += 2.0;
+                Ok((left >= 10).then_some((Interval::from_bounds(low, 9.29), 10)))
+            }
+        };
+        let decided = ask(RoundWindow::schedule(1000), Some(&mut reads()));
+        assert!(
+            matches!(decided, Ok((LaneStop::Refinable, true, false, area, 31)) if area.lo() > 0.0),
+            "the area read on: {decided:?}"
+        );
+        let mut still = |_| Ok(None);
+        let (mut short, mut none) = (reads(), reads());
+        let at_once = RoundWindow::at(0);
+        for (what, window, narrow) in [
+            ("the window's last round", window_end, None),
+            (
+                "an area nothing narrows",
+                RoundWindow::schedule(1000),
+                Some(&mut still as &mut Narrow<'_>),
+            ),
+            (
+                "a budget the area outruns",
+                RoundWindow::schedule(25),
+                Some(&mut short),
+            ),
+            ("no budget", at_once, Some(&mut none)),
         ] {
-            let got = ask(window, 0, area);
+            let got = ask(window, narrow);
             assert!(
                 matches!(
                     got,
@@ -1145,27 +1204,13 @@ mod tests {
         };
         let mut run = Run::enter(two, &cost);
         let takes_first: &mut Accept<'_> = &mut |_, _| Ok(true);
-        let first = run.ask(
-            0,
-            of_width(1.0),
-            0.5,
-            AreaRounds::Narrows,
-            takes_first,
-            straddle,
-        );
+        let first = run.ask(0, of_width(1.0), 0.5, None, takes_first, extent);
         assert!(
-            matches!(first, Ok((LaneStop::Refinable, false))),
+            matches!(first, Ok((LaneStop::Refinable, false, _))),
             "{first:?}"
         );
         let declines: &mut Accept<'_> = &mut |_, _| Ok(false);
-        let last = run.ask(
-            1,
-            of_width(2.0),
-            0.5,
-            AreaRounds::Narrows,
-            declines,
-            straddle,
-        );
+        let last = run.ask(1, of_width(2.0), 0.5, None, declines, extent);
         assert!(
             matches!(
                 last,
@@ -1208,7 +1253,7 @@ mod tests {
         let tilted = test_target::patch(&kv, &kv, &corners, &[1.0, 1.0, 2.0, 2.0]);
         let poly = PolyChart::of(&flat);
         let unit = Interval::from_bounds(0.0, 1.0);
-        let quotient = Quotient::of(&tilted, unit, unit).unwrap();
+        let quotient = Quotient::of(&tilted, unit).unwrap();
         let exact = OuterRule::Exact(Vec::new(), &poly);
         let composite = OuterRule::Composite(Box::new(poly.integrand()));
         let rational = OuterRule::Rational(Box::new(quotient.integrand()));

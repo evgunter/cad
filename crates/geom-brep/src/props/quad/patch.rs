@@ -224,6 +224,7 @@ pub fn nurbs_patch_face_rounds<T: Decide>(
                     spent: 0,
                     next_cost: 0,
                     removable: 0.0,
+                    area_removable: 0.0,
                     held: None,
                 })
             }
@@ -740,7 +741,7 @@ mod tests {
             let face = lines_collapsed_by(|| {
                 let rounds = CellRounds::Every(0);
                 let face = nurbs_patch_face_cells::<f64>(&net, rect, 1e3, 0.0, band, rounds);
-                assert!(face.unwrap().area.unwrap().is_certified());
+                assert!(face.unwrap().area.unwrap().enclosure().is_certified());
             });
             (flux, face)
         };
@@ -751,10 +752,10 @@ mod tests {
         let (flux, face) = cost((across, along), (across, along));
         let at_nodes = across * 10 * 3 * (nv + nv + nv - 1 + along * 10 * 3);
         assert_eq!(flux, at_nodes, "the flux rule");
-        let cells = AREA_CELLS_PER_SPAN;
+        let cells = super::super::area_blocks::AREA_CELLS_PER_SPAN;
         let at_midpoints = across * cells * 3 * (nv + nv - 1 + along * cells * 2);
         // The five partials' hulls over each rectangle, and the net's own.
-        let hulls = across * 15 * (nv + along) + 3 * (across + 3 + 1);
+        let hulls = across * along * 15 * (nv + 1) + 3 * (across + 3 + 1);
         let read = at_nodes + at_midpoints;
         assert!(
             (read..=read + hulls).contains(&face),
