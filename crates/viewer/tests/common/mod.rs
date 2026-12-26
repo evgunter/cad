@@ -1736,7 +1736,7 @@ pub fn revolve_about(d: &mut viewer::app::drive::Driver, line: &viewer::axispick
     let display = d.session().display_view();
     let places = viewer::sketch::profile_lines(doc, evaluation, profile, &display, 1e-3);
     let at = (lines.iter())
-        .position(|offered| offered.line == *line)
+        .position(|offered| offered.line.as_ref() == Some(line))
         .unwrap_or_else(|| panic!("{line:?} is offered: {lines:?}"));
     let [tail, .., head] = places[0][at][..] else {
         panic!("{line:?} is drawn")
@@ -1766,10 +1766,11 @@ pub fn revolve_about_a_side(d: &mut viewer::app::drive::Driver) {
     let lines = d.session().axis_lines(profile, None).expect("it evaluates");
     let side = (lines.iter())
         .find(|line| {
-            line.refused.is_none() && matches!(line.line, viewer::axispick::ProfileLine::Along(_))
+            line.refused.is_none()
+                && matches!(line.line, Some(viewer::axispick::ProfileLine::Along(_)))
         })
         .unwrap_or_else(|| panic!("a side to turn about: {lines:?}"));
-    revolve_about(d, &side.line);
+    revolve_about(d, side.line.as_ref().expect("a line to turn about"));
 }
 
 /// **How many times the product's value holds each body**, by node and

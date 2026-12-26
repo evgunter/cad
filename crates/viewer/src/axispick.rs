@@ -7,7 +7,8 @@
 //! piece is read as the line along it ([`Pose2Def::along`]), so the axis
 //! follows the piece when the profile is edited; an axis as itself,
 //! moved by nothing ([`Pose2Def::moved`]). An arc has no line along it,
-//! and is offered only to say so.
+//! and a side of a loop the profile holds of its face has none that an
+//! axis can read: each is offered only to say so.
 //!
 //! **One tool makes a revolve and re-points one** ([`AxisTarget`]): the
 //! click is the whole gesture either way, so the tool holds no pick and
@@ -29,6 +30,7 @@ use pncad::document::{
     RecipeNodeId, Say, SketchAxis, SlotId, Speaker, SpokenNode, ValuePayload,
 };
 use pncad::geom_core::{Point2, Point3, Tol, Vec2};
+use pncad::select::ProfileEdgeRef;
 use pncad::sweep::{Revolution, RevolveAxis, RevolveError};
 
 use crate::camera::Camera;
@@ -130,6 +132,9 @@ pub(crate) fn piece_in(
 pub enum NoTurn {
     /// The piece is an arc.
     Arc,
+    /// The piece is a side of a loop of the face the profile is drawn on,
+    /// which the profile drew no step of, so no axis can name it.
+    OfFace,
     /// The profile is on both sides of the line.
     Crosses,
     /// The profile touches the line at a point, where a full turn would
@@ -156,6 +161,9 @@ impl NoTurn {
     fn said(&self, profile: &str) -> String {
         match self {
             Self::Arc => "it is an arc, and a revolve turns about a straight line".to_owned(),
+            Self::OfFace => "it is a side of the face's loop, and an axis reads only a side \
+                             that the profile draws"
+                .to_owned(),
             Self::Crosses => format!("{profile} is on both sides of it"),
             Self::Pinches => {
                 format!("{profile} touches it at a point, where a full turn would pinch")
@@ -168,8 +176,9 @@ impl NoTurn {
 /// **A line on offer**, and whether the profile can turn about it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Candidate {
-    /// The line.
-    pub line: ProfileLine,
+    /// The line; none for a piece that no axis can name
+    /// ([`NoTurn::OfFace`]), which is refused.
+    pub line: Option<ProfileLine>,
     /// The kernel's refusal of it.
     pub refused: Option<NoTurn>,
 }
@@ -180,13 +189,17 @@ impl Candidate {
     #[must_use]
     pub fn said(&self, doc: &Doc<ProfileProgram>, profile: RecipeNodeId) -> String {
         match (&self.refused, &self.line) {
-            (None, line) => line.said(doc, profile),
-            (Some(why), ProfileLine::Along(piece)) => format!(
+            (None, Some(line)) => line.said(doc, profile),
+            (_, None) => {
+                let name = crate::nodes::name_of(doc, profile);
+                format!("not along a side of {name}: {}", NoTurn::OfFace.said(&name))
+            }
+            (Some(why), Some(ProfileLine::Along(piece))) => format!(
                 "not along {}: {}",
                 piece_said(doc, piece, profile),
                 why.said(&crate::nodes::name_of(doc, profile))
             ),
-            (Some(why), line @ ProfileLine::Axis(_)) => format!(
+            (Some(why), Some(line @ ProfileLine::Axis(_))) => format!(
                 "not {}: {}",
                 line.said(doc, profile),
                 why.said(&crate::nodes::name_of(doc, profile))
@@ -276,13 +289,21 @@ pub fn candidates(value: &NodeValue<f64>, turn: Turn, tol: Tol) -> Option<Vec<Ca
     let mut out = Vec::new();
     for (l, lp) in value.validated.loops().iter().enumerate() {
         for k in 0..lp.segments().len() {
-            let piece = value.pieces.edge(l, k).and_then(|edge| edge.drawn())?;
+            let edge = value.pieces.edge(l, k)?;
+            if let ProfileEdgeRef::Edge { .. } = edge {
+                out.push(Candidate {
+                    line: None,
+                    refused: Some(NoTurn::OfFace),
+                });
+                continue;
+            }
+            let piece = edge.drawn()?;
             let refused = match value.line_along(&piece) {
                 None => Some(NoTurn::Arc),
                 Some((origin, dir)) => refusal(origin, dir.get()),
             };
             out.push(Candidate {
-                line: ProfileLine::Along(piece),
+                line: Some(ProfileLine::Along(piece)),
                 refused,
             });
         }
@@ -292,7 +313,7 @@ pub fn candidates(value: &NodeValue<f64>, turn: Turn, tol: Tol) -> Option<Vec<Ca
         (SketchAxis::Y, Vec2::new(0.0, 1.0)),
     ] {
         out.push(Candidate {
-            line: ProfileLine::Axis(axis),
+            line: Some(ProfileLine::Axis(axis)),
             refused: refusal(Point2::new(0.0, 0.0), dir),
         });
     }

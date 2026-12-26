@@ -26,7 +26,9 @@ use topo::{EdgeKey, FaceKey, LoopJointKind, LoopKey, LoopRole};
 use super::{Seats, ladder, read_body, select_one};
 use crate::eval::{Frame, NodeErrorKind};
 use crate::expr::VarEnv;
-use crate::face_loop::{FaceLoopFault, FaceLoopRead, FaceLoopRefusal, FaceLoopSteps, FaceSide};
+use crate::face_loop::{
+    FaceLoopFault, FaceLoopRead, FaceLoopRefusal, FaceLoopSteps, FaceSide, LoopAtEdge,
+};
 use crate::names::{self, NameRef, NameTable, ProfileEdgeRef, ProfileVertexRef};
 use crate::pose::PoseDef;
 use crate::program::{ProfileProgram, program_index};
@@ -68,56 +70,25 @@ pub(super) fn face_loops<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         };
         return Err(refuse(li, of, FaceLoopFault::NotOnAFace));
     };
-    let slot = OperandSlot::Frame;
-    let view = seats.view(slot);
-    let projected = super::project_selection(doc, slot, *face, &view, env)?;
-    let results = projected.as_ref().unwrap_or(&view);
-    let (node, ent) = select_one(doc, results, slot, *face, env)?;
-    let framed = read_body(results, node)?;
-    let Some(key) = names::EntityKey::face(ent.key) else {
-        unreachable!("a face's chart is read off a face alone")
-    };
-    let Some(select) = doc.selection(*face) else {
-        unreachable!("a face read as one entity is a selection")
-    };
-    let member = super::selection_member(doc, slot, select, env)?;
-    let port = super::port_of(doc, select.body.read, node);
-    let table = super::selection_table(member.as_ref(), results, (node, port))?;
+    let on = TheFace::read(doc, seats, *face, env)?;
     let map = sketch
-        .relative(framed.frame())
+        .relative(on.framed.frame())
         .map_err(NodeErrorKind::Motion)?
         .unwrap_or_else(geom_core::RigidMotion::identity);
     let face = Read {
-        body: framed.body(),
-        face: key,
+        on: &on,
+        body: on.framed.body(),
         band,
         map,
-        cited: Cited::read(framed.body(), key, ent.body, &table)?,
+        cited: Cited::read(on.framed.body(), on.key, on.body, &on.table)?,
     };
-    let chart = select;
     (0..program.loops.len())
         .map(|li| {
             let Some(of) = held(li) else {
                 return Ok(None);
             };
             let refuse = |fault| refuse(li, of, fault);
-            let at = match of {
-                FaceLoop::Outline => face.outline(),
-                FaceLoop::Hole { edge } => {
-                    let seat = OperandSlot::HoleEdge(li);
-                    if !super::pose::one_body(doc, env, seat, doc_face(on, doc), *edge)? {
-                        return Err(refuse(FaceLoopFault::OtherBody));
-                    }
-                    let read = doc.selected_body(chart).read;
-                    let edges = left_of(doc, (seat, *edge), read, &table)?
-                        .map_err(refuse)?
-                        .into_iter()
-                        .filter(|e| e.body == ent.body)
-                        .filter_map(|e| names::EntityKey::edge(e.key))
-                        .collect::<BTreeSet<_>>();
-                    face.hole_of(&edges).map_err(refuse)?
-                }
-            };
+            let at = on.loop_of(doc, env, (li, of))?.map_err(refuse)?;
             let step = (program.ids.get(li).and_then(|ids| ids.first()))
                 .copied()
                 .unwrap_or_else(|| {
@@ -128,11 +99,174 @@ pub(super) fn face_loops<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         .collect()
 }
 
-/// The face a chart is read off, `on` being the chart.
-fn doc_face(on: VarId, doc: &crate::doc::Doc<ProfileProgram>) -> VarId {
-    match doc.var(on).map(crate::Var::def) {
-        Some(VarDef::Pose(PoseDef::FaceChart { face, .. })) => *face,
-        _ => unreachable!("the frame is a face's chart"),
+/// **Which loop of the face `program` is drawn on the edge `edge` selects
+/// lies on**, by the rule that a hole held by that edge is read by
+/// ([`TheFace::hole_of`]), and whether an entry of `program` holds it.
+///
+/// # Errors
+///
+/// [`NodeErrorKind::FaceLoop`], as the loop after `program`'s last, where
+/// the edge is on the face and picks out no one loop of it; and what the
+/// read of the face or of the edge refuses. A held entry whose own read
+/// refuses holds no loop.
+pub(in crate::eval) fn loop_at_edge<T: topo::AtRestPolicy + Decide>(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    seats: &Seats<'_, T>,
+    program: &ProfileProgram,
+    edge: VarId,
+    env: &VarEnv<T>,
+) -> Result<LoopAtEdge<VarId>, NodeErrorKind> {
+    let frame = program.on.as_ref().and_then(|on| doc.var(on.frame));
+    let Some(VarDef::Pose(PoseDef::FaceChart { face, .. })) = frame.map(crate::Var::def) else {
+        return Ok(LoopAtEdge::NotOnTheFace);
+    };
+    let on = TheFace::read(doc, seats, *face, env)?;
+    let next = program.loops.len();
+    let hole = FaceLoop::Hole { edge };
+    let (of, at) = match on.loop_of(doc, env, (next, &hole))? {
+        Ok(at) => (hole, at),
+        Err(FaceLoopFault::OnTheOutline) => (FaceLoop::Outline, on.outline()),
+        Err(FaceLoopFault::NotOnTheFace | FaceLoopFault::OtherBody) => {
+            return Ok(LoopAtEdge::NotOnTheFace);
+        }
+        Err(fault) => {
+            return Err(NodeErrorKind::FaceLoop(FaceLoopRefusal {
+                loop_: program_index(next),
+                of: hole.kind(),
+                fault,
+            }));
+        }
+    };
+    let held = (program.loops.iter().enumerate()).find(|(li, lp)| {
+        lp.of_face()
+            .is_some_and(|held| matches!(on.loop_of(doc, env, (*li, held)), Ok(Ok(l)) if l == at))
+    });
+    Ok(match held {
+        Some((li, _)) => LoopAtEdge::Held {
+            loop_: program_index(li),
+            of: of.kind(),
+        },
+        None => LoopAtEdge::Free(of),
+    })
+}
+
+/// **The face a profile is drawn on**, read off its body.
+struct TheFace<T: topo::AtRestPolicy + Decide> {
+    /// The face's selection, which the chart is read off.
+    chart: VarId,
+    /// The body variable that selection reads.
+    read: VarId,
+    framed: crate::eval::Framed<T>,
+    /// Which of its operation's bodies it is.
+    body: u32,
+    key: FaceKey,
+    table: Arc<NameTable>,
+}
+
+impl<T: topo::AtRestPolicy + Decide> TheFace<T> {
+    /// The face `chart` selects.
+    ///
+    /// # Errors
+    ///
+    /// What the selection's read refuses.
+    fn read(
+        doc: &crate::doc::Doc<ProfileProgram>,
+        seats: &Seats<'_, T>,
+        chart: VarId,
+        env: &VarEnv<T>,
+    ) -> Result<Self, NodeErrorKind> {
+        let slot = OperandSlot::Frame;
+        let view = seats.view(slot);
+        let projected = super::project_selection(doc, slot, chart, &view, env)?;
+        let results = projected.as_ref().unwrap_or(&view);
+        let (node, ent) = select_one(doc, results, slot, chart, env)?;
+        let framed = read_body(results, node)?;
+        let Some(key) = names::EntityKey::face(ent.key) else {
+            unreachable!("a face's chart is read off a face alone")
+        };
+        let Some(select) = doc.selection(chart) else {
+            unreachable!("a face read as one entity is a selection")
+        };
+        let member = super::selection_member(doc, slot, select, env)?;
+        let port = super::port_of(doc, select.body.read, node);
+        Ok(Self {
+            chart,
+            read: doc.selected_body(select).read,
+            framed,
+            body: ent.body,
+            key,
+            table: super::selection_table(member.as_ref(), results, (node, port))?,
+        })
+    }
+
+    /// The loop of the face that `of`, held as written loop `li`, is.
+    ///
+    /// # Errors
+    ///
+    /// What the read of a hole's edge refuses. The inner refusal is why the
+    /// edge picks out no one hole.
+    fn loop_of(
+        &self,
+        doc: &crate::doc::Doc<ProfileProgram>,
+        env: &VarEnv<T>,
+        (li, of): (usize, &FaceLoop),
+    ) -> Result<Result<LoopKey, FaceLoopFault>, NodeErrorKind> {
+        let edge = match of {
+            FaceLoop::Outline => return Ok(Ok(self.outline())),
+            FaceLoop::Hole { edge } => *edge,
+        };
+        let seat = OperandSlot::HoleEdge(li);
+        if !super::pose::one_body(doc, env, seat, self.chart, edge)? {
+            return Ok(Err(FaceLoopFault::OtherBody));
+        }
+        let left = left_of(doc, (seat, edge), self.read, &self.table)?;
+        Ok(left.and_then(|left| {
+            let edges = (left.into_iter())
+                .filter(|e| e.body == self.body)
+                .filter_map(|e| names::EntityKey::edge(e.key))
+                .collect::<BTreeSet<_>>();
+            self.hole_of(&edges)
+        }))
+    }
+
+    fn loops(&self) -> impl Iterator<Item = (topo::CycleLoop<'_, T>, LoopRole)> {
+        (self.framed.body().face(self.key).into_iter()).flat_map(|view| view.cycle_loops())
+    }
+
+    fn outline(&self) -> LoopKey {
+        self.loops()
+            .find(|(_, role)| *role == LoopRole::Outer)
+            .map_or_else(
+                || unreachable!("a face of a body at rest has an outline"),
+                |(l, _)| l.key(),
+            )
+    }
+
+    /// **The hole that `edges`, all that is left of one edge, lie in**
+    /// (N5).
+    fn hole_of(&self, edges: &BTreeSet<EdgeKey>) -> Result<LoopKey, FaceLoopFault> {
+        let mut found: BTreeSet<LoopKey> = BTreeSet::new();
+        let mut on = BTreeSet::new();
+        for (cycle, role) in self.loops() {
+            let held: Vec<EdgeKey> = (cycle.sides().into_iter().map(|(_, e)| e))
+                .filter(|e| edges.contains(e))
+                .collect();
+            if held.is_empty() {
+                continue;
+            }
+            if role == LoopRole::Outer && edges.iter().all(|e| held.contains(e)) {
+                return Err(FaceLoopFault::OnTheOutline);
+            }
+            found.insert(cycle.key());
+            on.extend(held);
+        }
+        let mut loops = found.iter();
+        match (loops.next(), loops.next()) {
+            (None, _) => Err(FaceLoopFault::NotOnTheFace),
+            (Some(_), Some(_)) => Err(FaceLoopFault::SeveralLoops { loops: found.len() }),
+            (Some(_), None) if on != *edges => Err(FaceLoopFault::PartlyOff),
+            (Some(&one), None) => Ok(one),
+        }
     }
 }
 
@@ -177,9 +311,9 @@ fn left_of(
 }
 
 /// The face, read at the lane.
-struct Read<'a, T: geom_core::Real> {
+struct Read<'a, T: topo::AtRestPolicy + Decide> {
+    on: &'a TheFace<T>,
     body: &'a topo::Body<T>,
-    face: FaceKey,
     band: Band,
     /// The body's coordinates into the sketch's.
     map: geom_core::RigidMotion<T>,
@@ -215,46 +349,6 @@ enum Carrier<T: geom_core::Real> {
 }
 
 impl<T: topo::AtRestPolicy + Decide> Read<'_, T> {
-    fn loops(&self) -> impl Iterator<Item = (topo::CycleLoop<'_, T>, LoopRole)> {
-        (self.body.face(self.face).into_iter()).flat_map(|view| view.cycle_loops())
-    }
-
-    fn outline(&self) -> LoopKey {
-        self.loops()
-            .find(|(_, role)| *role == LoopRole::Outer)
-            .map_or_else(
-                || unreachable!("a face of a body at rest has an outline"),
-                |(l, _)| l.key(),
-            )
-    }
-
-    /// **The hole that `edges`, all that is left of one edge, lie in**
-    /// (N5).
-    fn hole_of(&self, edges: &BTreeSet<EdgeKey>) -> Result<LoopKey, FaceLoopFault> {
-        let mut found: BTreeSet<LoopKey> = BTreeSet::new();
-        let mut on = BTreeSet::new();
-        for (cycle, role) in self.loops() {
-            let held: Vec<EdgeKey> = (cycle.sides().into_iter().map(|(_, e)| e))
-                .filter(|e| edges.contains(e))
-                .collect();
-            if held.is_empty() {
-                continue;
-            }
-            if role == LoopRole::Outer && edges.iter().all(|e| held.contains(e)) {
-                return Err(FaceLoopFault::OnTheOutline);
-            }
-            found.insert(cycle.key());
-            on.extend(held);
-        }
-        let mut loops = found.iter();
-        match (loops.next(), loops.next()) {
-            (None, _) => Err(FaceLoopFault::NotOnTheFace),
-            (Some(_), Some(_)) => Err(FaceLoopFault::SeveralLoops { loops: found.len() }),
-            (Some(_), None) if on != *edges => Err(FaceLoopFault::PartlyOff),
-            (Some(&one), None) => Ok(one),
-        }
-    }
-
     /// The loop `at` as steps, each side said with `step`'s id.
     fn steps(&self, at: LoopKey, step: crate::StepId) -> Result<FaceLoopSteps<T>, FaceLoopFault> {
         let mut sides = self.sides(at)?;
@@ -358,14 +452,14 @@ impl<T: topo::AtRestPolicy + Decide> Read<'_, T> {
 
     /// The sides of the loop `at`, in its walk's order.
     fn sides(&self, at: LoopKey) -> Result<Vec<Side<T>>, FaceLoopFault> {
-        let Some((cycle, _)) = self.loops().find(|(l, _)| l.key() == at) else {
+        let Some((cycle, _)) = self.on.loops().find(|(l, _)| l.key() == at) else {
             unreachable!("the loop was read off the face")
         };
         // One closed edge meets itself, at no joint that a profile has.
         let whole = cycle.sides();
         let walk: Vec<(EdgeKey, topo::VertexKey, Option<LoopJointKind>)> = match whole.as_slice() {
             &[(start, edge)] => vec![(edge, start, None)],
-            _ => topo::one_loop_joints(self.body, self.face, at, self.band)
+            _ => topo::one_loop_joints(self.body, self.on.key, at, self.band)
                 .map_err(FaceLoopFault::Joint)?
                 .map_or_else(
                     || unreachable!("the loop was read off the face"),

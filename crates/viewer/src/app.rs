@@ -2578,9 +2578,11 @@ impl ViewerApp {
             return;
         }
         // **An undo pressed as a field is left takes back what the field
-        // wrote**: leaving it is the person's change before the press, so
-        // it is made first, wherever the frame drew the two.
-        if let Some(undo) = ops.iter().position(|op| matches!(op, SessionOp::Undo))
+        // wrote, and a loop taken is added to it**: leaving it is the
+        // person's change before the press, so it is made first, wherever
+        // the frame drew the two.
+        if let Some(undo) = (ops.iter())
+            .position(|op| matches!(op, SessionOp::Undo | SessionOp::TakeFaceLoop { .. }))
             && let Some(edit) = (ops.iter())
                 .position(|op| matches!(op, SessionOp::EditSteps { .. }))
                 .filter(|&edit| undo < edit)

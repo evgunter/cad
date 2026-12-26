@@ -896,6 +896,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::DrawOnFace { .. }
         | SessionOp::DrawOnDatum { .. }
         | SessionOp::EditSteps { .. }
+        | SessionOp::TakeFaceLoop { .. }
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddRevolve { .. }
         | SessionOp::AddTube { .. }

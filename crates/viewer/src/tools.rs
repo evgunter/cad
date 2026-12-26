@@ -435,6 +435,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::AddPath { .. }
         | SessionOp::AddDatum { .. }
         | SessionOp::EditSteps { .. }
+        | SessionOp::TakeFaceLoop { .. }
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddTube { .. }
         | SessionOp::AddHollowTube { .. }

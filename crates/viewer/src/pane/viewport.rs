@@ -2869,6 +2869,20 @@ impl ViewerBehavior<'_> {
                     self.drafts.step_focus = Some((pick.loop_, step));
                     ui.ctx().request_repaint();
                 }
+                // **While a profile on a face is selected, a click on an
+                // edge of that face takes the edge's loop into it**, and
+                // selects nothing. An edge of any other face is selected.
+                // select-pick: admitted — reads the viewport's own pick of an edge
+                if let Ok(SessionOp::Select(crate::session::Selection::Edge(edge))) = &op
+                    && self.tools.open_kind().is_none()
+                    && let &crate::session::Selection::Node(profile) = self.session.selection()
+                    && self.session.takes_loop_at(profile, edge)
+                {
+                    op = Ok(SessionOp::TakeFaceLoop {
+                        profile,
+                        edge: edge.clone(),
+                    });
+                }
                 match op {
                     // A hover that changes nothing is not queued: an
                     // operation per frame that performs no transition
@@ -3659,8 +3673,12 @@ impl ViewerBehavior<'_> {
                 &crate::tools::ToolNotice::Axis(missed),
                 Some((doc, evaluation)),
             ));
-        } else if let Some(line) = clicked.flatten().and_then(line) {
-            self.axis_clicked(&line.line);
+        } else if let Some(line) = clicked
+            .flatten()
+            .and_then(line)
+            .and_then(|c| c.line.as_ref())
+        {
+            self.axis_clicked(line);
         }
         Some(PickLines {
             offered: offered.into_segments(),

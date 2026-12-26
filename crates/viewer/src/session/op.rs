@@ -879,6 +879,23 @@ pub enum SessionOp {
         /// for a new one (`DocEdit::SetProgram`'s `ids`).
         ids: Vec<Vec<Option<StepId>>>,
     },
+    /// **Take the loop of its face that an edge is on into a profile**
+    /// drawn on that face: the outline, or the hole, as one more loop
+    /// after those the profile holds, whose steps are kept as they are.
+    /// What a click on an edge of the sketched face performs while the
+    /// profile is selected ([`crate::session::DocSession::takes_loop_at`]).
+    ///
+    /// Which loop it is, and whether the profile holds it, is the
+    /// document's answer over the committed program
+    /// (`pncad::document::loop_at_edge`), so a loop taken twice is
+    /// refused ([`super::FaceLoopRefused::Held`]) however fast the
+    /// second click follows the first.
+    TakeFaceLoop {
+        /// The profile that takes the loop.
+        profile: RecipeNodeId,
+        /// The edge clicked.
+        edge: super::EdgeSelection,
+    },
     /// Insert one extrude of an existing profile node — what the
     /// extrude button commits. It lands unplaced, drawn in its own
     /// space. A `profile` that is not a
@@ -1902,6 +1919,7 @@ impl SessionOp {
             | Self::CancelFreeMove
             | Self::NewDocument { .. }
             | Self::EditSteps { .. }
+            | Self::TakeFaceLoop { .. }
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
@@ -1994,6 +2012,7 @@ impl SessionOp {
             | Self::DrawOnFace { .. }
             | Self::DrawOnDatum { .. }
             | Self::EditSteps { .. }
+            | Self::TakeFaceLoop { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
@@ -2253,6 +2272,7 @@ impl SessionOp {
             | Self::DrawOnFace { .. }
             | Self::DrawOnDatum { .. }
             | Self::EditSteps { .. }
+            | Self::TakeFaceLoop { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
@@ -2415,6 +2435,7 @@ impl SessionOp {
             | Self::DrawOnFace { .. }
             | Self::DrawOnDatum { .. }
             | Self::EditSteps { .. }
+            | Self::TakeFaceLoop { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
@@ -2537,6 +2558,7 @@ impl SessionOp {
             | Self::DrawOnFace { .. }
             | Self::DrawOnDatum { .. }
             | Self::EditSteps { .. }
+            | Self::TakeFaceLoop { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }

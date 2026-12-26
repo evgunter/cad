@@ -55,6 +55,37 @@ pub enum FaceLoopKind {
     Hole,
 }
 
+/// **What an edge is to a profile that may take a loop of the face it is
+/// drawn on** ([`crate::eval::loop_at_edge`]). A loop to take is one the
+/// profile does not hold, so what is written from this holds none twice.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LoopAtEdge<R> {
+    /// No edge of the face the profile is drawn on, or the profile is drawn
+    /// on no face.
+    NotOnTheFace,
+    /// The edge is on a loop of the face that the profile holds.
+    Held {
+        /// The written loop that holds it.
+        loop_: u32,
+        /// Which of the face's loops it is.
+        of: FaceLoopKind,
+    },
+    /// The edge is on this loop of the face, which the profile does not
+    /// hold: a hole is held by the edge itself.
+    Free(crate::FaceLoop<R>),
+}
+
+/// **Why which loop an edge lies on could not be read**
+/// ([`crate::eval::loop_at_edge`]).
+#[derive(Debug, Clone)]
+pub enum LoopAtEdgeError {
+    /// The edge does not lower in the document.
+    Lower(Box<crate::EditError>),
+    /// The face or the edge does not read against the evaluation, or the
+    /// edge picks out no one loop of the face.
+    Read(Box<crate::NodeErrorKind>),
+}
+
 /// **Why a face's own loop, held by a profile, refused**, naming the loop.
 /// It is written in one step, step 0.
 #[derive(Debug, Clone, PartialEq)]

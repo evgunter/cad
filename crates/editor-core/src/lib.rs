@@ -268,7 +268,7 @@ pub use resolve::{
     resolve_underway, stranded_at,
 };
 
-pub use face_loop::{FaceLoopFault, FaceLoopKind, FaceLoopRefusal};
+pub use face_loop::{FaceLoopFault, FaceLoopKind, FaceLoopRefusal, LoopAtEdge, LoopAtEdgeError};
 pub use step_handle::{
     ArcShape, AuthoredStep, PenRun, PenStep, StepHandleRefusal, StepShape, TargetShape, keep_grid,
     pen_run, shape_of_recorded, step_kernel,
