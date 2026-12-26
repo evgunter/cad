@@ -1331,9 +1331,11 @@ fn the_needles_fillet_is_embedded_wherever_it_builds() {
 /// `FOOT_INSIDE_A_FACE` at the turn, the far band's trimline meeting the
 /// near band's face before its end face. At `0.03°` the default band
 /// escalates on the turn's own gap, and at `0.01°` the two feet are one within
-/// it and the turn is a mitre. A run whose band is coarser may escalate a build
-/// on another reading away from the turn too; one whose band is finer
-/// refuses at the turn's foot there instead. Every outcome is pinned at
+/// it and the turn is a mitre, held to a closed form. The reach used to refuse
+/// it, for a window that ran on to the body's far end, and at a coarser band
+/// built the same mitre at a smaller radius. A run whose band is coarser may
+/// escalate a build on another reading away from the turn too; one whose band
+/// is finer refuses at the turn's foot there instead. Every outcome is pinned at
 /// the default band.
 #[test]
 fn the_needle_builds_then_refuses_at_the_turn_as_it_flattens() {

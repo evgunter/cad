@@ -50,3 +50,7 @@ It was cured with `a-rounded-rim-builds-over-a-hole-beside-a-turn`, which
 could not land without it: the round wall that cut a straight side's reach by
 its whole circle, and let wrong bodies through, also kept that side from
 meeting a clip's long window.
+
+It covers corners that mitre. Where the two walls lean unequally the corner is
+an overrun and its window is as it was:
+`a-drafted-plate-with-a-clipped-corner-refuses-at-a-third-of-the-size-that-fits`.

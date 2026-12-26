@@ -30,7 +30,10 @@ asked for too it was 74 of 994. P1, since a hole beside a fillet is ordinary.
 **A whole foot is lost to it in one pose.** A boss 4 high over the outline (0,
 0; 0) (1.7, 0; 0) (2, 0.15; 0) (2, 2; 0.35) (0.2, 2; 0) (0, 1.6; 0), its foot
 blended at 0.18 to 0.24, builds upright, and turned refuses at a wall that the
-band does not reach, as a bound. Main built it turned.
+band does not reach, as a bound. Main built it turned. It is one pose of
+seven tried (the review built it upright and in five others): the outline's
+plane through (0.3, -0.2, 0.7) with the normal n = (0.3, -0.5, 0.8), its x
+along n × (0.2, 1, 0.1) and its y along n × x, the block 3 deep and 13 wide.
 
 **Upright poses have it for wide holes turned in plan.** The outline (x, y;
 bulge) `(0, 0; 0) (1, 0; 1.58149) (-0.632342, -0.774689; 0)`, its top filleted

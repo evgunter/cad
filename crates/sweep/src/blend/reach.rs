@@ -1670,7 +1670,10 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
                 }
                 caps.push((Role::Other, cap));
                 // At a mitre that points out the band ends where the other's
-                // begins, in the mitre's plane, and square to its edge at the
+                // begins, in the mitre's plane: the two sections are alike
+                // and cross in that plane alone, so on its own side each band
+                // is the deeper of the two, and holds whatever the other
+                // takes there. It ends square to its edge at the
                 // edge's end: what stands past that stands over the other
                 // edge. Past both ends stands only what a third edge that
                 // leans brings there, between the vertex and the bands' foot
@@ -2263,6 +2266,10 @@ fn walls_near<T: Decide + Bounds>(
 /// corner that points in is built today: the battery refuses its feet or its
 /// lean before the reach is read. Whoever lifts that has to state this third
 /// place.
+///
+/// **It is the same for bands that fill**, with air for solid: a corner of the
+/// shared face that points in for them is a boss's own that points out, and
+/// what the two add past both its walls lies past both ends, in this region.
 ///
 /// **And all of it goes**, where it is solid: a point short of both sides is
 /// short of the one on whose side of the seam it lies. No bound is a wall's

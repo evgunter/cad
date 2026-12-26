@@ -59,7 +59,11 @@ impl Of {
             Mouth => less(&block(1.0), &slab(o, 0.4, 2.0)),
             Floor => less(&block(2.0), &slab(o, 1.0, 3.0)),
             Foot => {
-                let made = topo::boolean::union(&block(1.0), &slab(o, 0.5, 2.0), tol()).unwrap();
+                // Wide, since the clearance screen reads a strip of the block's
+                // top far past an edge's end
+                // (`a-concave-rim-round-a-skewed-boss-refuses-clearance-at-a-gap-below-minus-its-setback`).
+                let block = slab(&square(0.5, 0.5, 6.5), 0.0, 1.0);
+                let made = topo::boolean::union(&block, &slab(o, 0.5, 2.0), tol()).unwrap();
                 at_rest(&made.body().expect("a body").body, tol())
             }
         }
@@ -320,6 +324,20 @@ fn a_bit_floating_in_what_a_corner_fills_is_read() {
         ],
         (-0.761562, -0.788941, 1.016291),
     );
+    // At the foot of a boss with a clip shorter than the size. The bit stands
+    // off the boss at the clip's end, past the ends of both edges there, over
+    // neither.
+    let clipped = vec![
+        (0.0, 0.0, 0.0),
+        (1.7, 0.0, 0.0),
+        (2.0, 0.15, 0.0),
+        (2.0, 2.0, 0.35),
+        (0.2, 2.0, 0.0),
+        (0.0, 1.6, 0.0),
+    ];
+    for verb in [Verb::Fillet, Verb::Chamfer] {
+        is_read(Foot, verb, 0.4, &clipped, (1.735, -0.146, 1.02));
+    }
 }
 
 /// **A band beside a round rim stops at the other wall of a corner that
