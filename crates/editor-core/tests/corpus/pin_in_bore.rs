@@ -60,7 +60,7 @@ fn at(rho: Formula, y: f64) -> [Formula; 2] {
 fn revolved(r: &mut Recorder, points: Vec<[Formula; 2]>) -> Revolved {
     let mut points = points.into_iter();
     let first = points.next().expect("a meridian has a start");
-    let chain = std::iter::once(ProgramStep::At(first))
+    let chain = std::iter::once(ProgramStep::Start(first))
         .chain(points.map(|p| ProgramStep::LineTo(ProgramTarget::Point(p))))
         .chain([ProgramStep::LineTo(ProgramTarget::Start)])
         .collect();

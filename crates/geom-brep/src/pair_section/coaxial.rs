@@ -12,7 +12,7 @@
 use geom::{Curve3, Surface, SurfaceKind};
 use geom_core::k_stats::decide_reported;
 use geom_core::{
-    Band, Circles2, Decide, Margin, MarginDiag, Point2, Point3, Real, Sign, Size, UnitVec3, Vec2,
+    Band, Circles2, Decide, Margin, MarginDiag, Point2, Point3, Real, Sign, Size, Vec2,
 };
 
 use super::{CylinderSpherePose, CylinderTorusPose, SphereTorusPose, cone_torus, side_ball, torus};
@@ -163,19 +163,17 @@ pub(crate) struct PlacedParallel<'a, T: Real> {
     walls: (&'a Surface<T>, &'a Surface<T>),
     nappes: Nappes,
     parallel: geom::cover::Core<T>,
+    /// The frame of the wall whose axis the parallel is about.
+    frame: geom::Frame<T>,
 }
 
 impl<T: Real> PlacedParallel<'_, T> {
     /// The parallel as a circle; `None` where it has no radius.
     pub(crate) fn circle(&self) -> Option<Curve3<T>> {
-        let axis = UnitVec3::squared(self.parallel.axis.dir.get());
-        let (toward, _) = axis.orthonormal_basis();
-        Some(Curve3::circle(
-            self.parallel.axis.origin,
-            axis.get(),
+        Some(Curve3::Circle(geom::Circle::new(
+            self.frame.with_origin(self.parallel.axis.origin),
             Size::new(self.parallel.radius).ok()?,
-            toward,
-        ))
+        )))
     }
 
     /// The circle that the pair is tangent along there, as
@@ -221,6 +219,7 @@ pub(crate) fn placed_parallels<'a, T: Decide>(
         walls: (a, b),
         nappes,
         parallel: meridian.parallel(p),
+        frame: meridian.frame,
     };
     match meridian.profiles {
         Profiles::Straight((c, r), Straight::Level { height }) => {
@@ -402,6 +401,8 @@ enum Profiles<T: Real> {
 /// or a cylinder's or a cone's where neither side is a torus.
 struct Meridian<T: Real> {
     axis: geom::Line<T>,
+    /// The frame of the wall whose axis it is.
+    frame: geom::Frame<T>,
     profiles: Profiles<T>,
 }
 
@@ -410,10 +411,10 @@ impl<T: Decide> Meridian<T> {
     fn of(a: &Surface<T>, b: &Surface<T>) -> Option<Self> {
         coaxial_arm(a.kind(), b.kind())?;
         let of_kind = |kinds: &[SurfaceKind]| {
-            let side = [a, b].into_iter().find(|s| kinds.contains(&s.kind()));
-            side.and_then(Surface::axis_line)
+            let side = [a, b].into_iter().find(|s| kinds.contains(&s.kind()))?;
+            side.axis_line().zip(side.frame())
         };
-        let axis = of_kind(&[SurfaceKind::Torus])
+        let (axis, frame) = of_kind(&[SurfaceKind::Torus])
             .or_else(|| of_kind(&[SurfaceKind::Cylinder, SurfaceKind::Cone]))?;
         let height = |p: Point3<T>| (p - axis.origin).dot(axis.dir.get());
         let round = |s: &Surface<T>| match s {
@@ -450,7 +451,11 @@ impl<T: Decide> Meridian<T> {
             (None, Some(circle)) => Profiles::Straight(circle, straight(a)?),
             (None, None) => return None,
         };
-        Some(Self { axis, profiles })
+        Some(Self {
+            axis,
+            frame,
+            profiles,
+        })
     }
 
     /// The points the two profiles come nearest at, on a wall: two circles'

@@ -473,7 +473,7 @@ fn a_resolve_refusal_keeps_the_other_loops_and_logs_nothing_for_them() {
     let tol = Tol::witness();
     let at = |x: f64, y: f64| [len(x), len(y)];
     let pen_loop = LoopProgram::Chain(vec![
-        ProgramStep::At(at(0.0, 0.0)),
+        ProgramStep::Start(at(0.0, 0.0)),
         ProgramStep::Angle(Formula::zero(Dimension::Angle)),
         ProgramStep::LineTo(ProgramTarget::AtX(len(1.0))),
         ProgramStep::LineTo(ProgramTarget::Point(at(1.0, 1.0))),
