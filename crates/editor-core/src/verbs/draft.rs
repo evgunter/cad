@@ -47,14 +47,26 @@ pub(crate) fn fold_draft_error_at<T: Bounds>(error: DraftError<T>) -> DraftError
         E::WallStale { wall } => E::WallStale { wall },
         E::WallRepeated { wall } => E::WallRepeated { wall },
         E::NotPlanar { wall, kind } => E::NotPlanar { wall, kind },
-        E::NeighbourNotPlanar {
+        E::NeighbourTangent {
             wall,
             neighbour,
             kind,
-        } => E::NeighbourNotPlanar {
+        } => E::NeighbourTangent {
             wall,
             neighbour,
             kind,
+        },
+        E::LeavesNeighbour { wall, neighbour } => E::LeavesNeighbour { wall, neighbour },
+        E::NeighbourUnserved {
+            wall,
+            neighbour,
+            kind,
+            why,
+        } => E::NeighbourUnserved {
+            wall,
+            neighbour,
+            kind,
+            why,
         },
         // Either sign refuses: the end farther from zero.
         E::Angle { angle } => {

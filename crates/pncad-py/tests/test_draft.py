@@ -29,7 +29,9 @@ from pncad import (
     SegPat,
     SegTag,
     Selector,
+    SurfaceKind,
     VarName,
+    circle,
     deg,
     evaluate,
     load,
@@ -68,6 +70,13 @@ def pocketed(doc, x=(1, 3)):
 def normal(ev, node, face):
     pose = ev.face_frame(node, face)
     return tuple(c if pose.sense else -c for c in pose.axis)
+
+
+def normal_x(ev, node, face):
+    """How far `face` looks along x: nothing for a round one."""
+    if ev.face_carrier_kind(node, face) != SurfaceKind.Plane:
+        return 0.0
+    return normal(ev, node, face)[0]
 
 
 def upright(doc, node):
@@ -140,6 +149,24 @@ class TestDraft(unittest.TestCase):
             self.assertAlmostEqual(
                 normal(ev, node, face)[2], math.sin(math.radians(2)), delta=1e-12
             )
+
+    def test_a_wall_with_a_round_hole_is_drafted(self):
+        """The hole keeps its bore, whose axis meets the wall at height
+        `h`: it is as much shorter as the wall is in there."""
+        doc = Doc()
+        box = block(doc)
+        disc = doc.insert(Node.profile(circle((0 * m, 0 * m), 0.5 * m)))
+        rod = doc.insert(Node.extrude(disc, Formula.length_in(6, m)))
+        along_x = Frame.rotate_by_turns_then_translate(
+            (0.0, 1.0, 0.0), 1, 4, (-1 * m, 1.5 * m, 1.2 * m)
+        )
+        part = doc.insert(Node.subtract(box, against(doc, box, rod, along_x)))
+        ev = evaluate(doc)
+        [wall] = [f for f in ev.all_faces(part) if normal_x(ev, part, f) > 0.9]
+        node = draft(doc, part, [wall], 0.0, 5 * deg)
+        lean = math.tan(math.radians(5))
+        hole = math.pi * 0.25 * (4 - 1.2 * lean)
+        self.assertAlmostEqual(volume(doc, node), 24 - 6 * lean - hole, delta=1e-5)
 
     def test_a_box_with_a_pocket_saves_loads_and_replays_its_angle(self):
         doc = Doc()

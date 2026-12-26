@@ -993,7 +993,8 @@ mod kernel {
     test_utils::f6_variants! {
         /// `DraftError`'s arms, for the `Draft/` rows.
         pub(super) const DRAFT_ERROR: DraftError = [
-            Band, NoWalls, WallStale, WallRepeated, NotPlanar, NeighbourNotPlanar, Angle,
+            Band, NoWalls, WallStale, WallRepeated, NotPlanar, NeighbourTangent,
+            LeavesNeighbour, NeighbourUnserved, Angle,
             ParallelToNeutral, PivotMissesWall, FacesPull, TooSteep, MeetsNeutral, WallInPart,
             Corner, SweptPast, Interfere, Passes, PassEachOther, InterferenceUncertified,
             BoundaryUnread, PassUnread, RecordedTouch, SharedPoint, Undecided, Restate, Carry, NotValid,
@@ -1283,7 +1284,9 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 | D::WallStale { .. }
                 | D::WallRepeated { .. }
                 | D::NotPlanar { .. }
-                | D::NeighbourNotPlanar { .. }
+                | D::NeighbourTangent { .. }
+                | D::LeavesNeighbour { .. }
+                | D::NeighbourUnserved { .. }
                 | D::Angle { .. }
                 | D::ParallelToNeutral { .. }
                 | D::PivotMissesWall { .. }
@@ -7361,11 +7364,29 @@ fn draft() -> Vec<(String, NodeErrorKind)> {
                 },
             ),
             (
-                "NeighbourNotPlanar",
-                D::NeighbourNotPlanar {
+                "NeighbourTangent",
+                D::NeighbourTangent {
                     wall,
                     neighbour: other,
                     kind: geom::SurfaceKind::Cylinder,
+                },
+            ),
+            (
+                "LeavesNeighbour",
+                D::LeavesNeighbour {
+                    wall,
+                    neighbour: other,
+                },
+            ),
+            (
+                "NeighbourUnserved",
+                D::NeighbourUnserved {
+                    wall,
+                    neighbour: other,
+                    kind: geom::SurfaceKind::Cone,
+                    why: topo::NeighbourLimit::Section(topo::SectionVerdict::OpenConic {
+                        conic: geom_brep::OpenConic::Hyperbola,
+                    }),
                 },
             ),
             ("Angle", D::Angle { angle: 1.6 }),

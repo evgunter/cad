@@ -929,6 +929,8 @@ mod contfp_reads_arcs_on_their_carriers;
 mod copied_carriers_at_interval;
 #[path = "corner_patch_chart_poles.rs"]
 mod corner_patch_chart_poles;
+#[path = "draft_curved_neighbours.rs"]
+mod draft_curved_neighbours;
 #[path = "draft_fuzz.rs"]
 mod draft_fuzz;
 #[path = "draft_plane_walls.rs"]

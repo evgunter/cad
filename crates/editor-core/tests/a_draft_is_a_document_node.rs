@@ -267,6 +267,53 @@ fn a_drafted_box_is_its_frustum_under_the_boxs_names() {
     }
 }
 
+/// **A wall with a round hole through it drafts**: the hole keeps its
+/// bore, whose axis meets the turned wall as far in as the wall is at its
+/// height, and every name stands.
+#[test]
+fn a_drafted_wall_keeps_its_round_hole() {
+    let (doc, base) = block();
+    let disc = editor_core::LoopProgram::circle(0.0, 0.0, 0.5).expect("finite");
+    let outline = editor_core::ProfileProgram {
+        loops: vec![disc],
+        ..fixture::desc(Vec::new())
+    };
+    let (doc, disc) = fixture::insert(doc, Node::Profile(outline));
+    let (doc, rod) = fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: disc.into(),
+            distance: len(6.0),
+            slide: editor_core::straight(),
+        },
+    );
+    // The rod's own z along the block's x.
+    let at = editor_core::Frame {
+        columns: [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]],
+        translation: [-1.0, 1.5, 1.2],
+    };
+    let (base, rod) = (Operand::output(base, 0), Operand::output(rod, 0));
+    let (doc, rod) = fixture::against(doc, base.clone(), rod, &at);
+    let (doc, part) = fixture::insert(
+        doc,
+        Node::Subtract {
+            from: base.into(),
+            tool: Operand::output(rod, 0).into(),
+        },
+    );
+    let wall = facing(&doc, part, [1.0, 0.0, 0.0], [4.0, 0.0, 0.0]);
+    let angle = 5.0 * DEG;
+    let node = from_level(&doc, part, vec![wall], 0.0, angle);
+    let (doc, draft) = fixture::insert(doc, node);
+    let ev = eval::<f64>(&doc);
+    let drafted =
+        topo::test_support::finished("the drafted body", body(&ev, draft).clone(), Tol::witness());
+    let got = topo::test_support::pinned_volume("the drafted body", &drafted, Tol::witness());
+    let hole = core::f64::consts::PI * 0.25 * (4.0 - 1.2 * angle.tan());
+    let want = 24.0 - 6.0 * angle.tan() - hole;
+    assert!((got.volume - want).abs() < 1e-5, "{} is {want}", got.volume);
+}
+
 /// **The box with a pocket**, every upright wall selected by name off the
 /// evaluated part: the block widens downward and the pocket narrows to
 /// its floor.

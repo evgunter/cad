@@ -27,7 +27,7 @@
 //! Only a flat wall drafts (DR1) and only a flat face has a plane, and the
 //! landed evaluation knows a flat one, so a curved face is not taken and
 //! the tool says so ([`DraftEvent::Curved`]). What the kernel alone can judge, such as
-//! a wall beside a curved face or an edge that would turn, is the node's
+//! a wall that runs into a fillet or an edge that would turn, is the node's
 //! failure, drawn where it stands as every node's is.
 //!
 //! The walls freeze as a fillet's edges do (#217, [`FREEZE_NOTE`]).

@@ -77,3 +77,21 @@ The decision asks whether the root's distance from the cylinder is zero, so
 it settles only where the whole enclosure lies within the band's zero: at
 ε = 1e-9 its upper end has to be at most 1e-9, which is five to 240 times
 under what is read, and at 1e-12 a thousand times more.
+
+## What is left (2026-12-26)
+
+`analytic_root` now reads a root again by a closed form where the Newton's
+own end is undecided: a plane on a circle or an ellipse, and a cylinder or a
+sphere on a line. With it
+
+- the arc-necked dumbbell places every corner at every ε, and refuses at its
+  neck (`shell_cavity_embedded::the_curved_dumbbell_refuses_at_its_neck_at_interval`);
+- a block with two or all four of its bottom edges rounded shells closed at
+  1e-9 and at the least ε
+  (`shell_rounded_box::rounds_that_meet_in_a_mitre_shell_closed_at_interval`).
+
+At ε = 1e-6 both blocks still refuse. With two edges rounded it is here, its
+enclosure `[0, 1.04e-5]`. With all four it is later, where a re-anchored edge
+is certified (`geom_brep::CertifyRead::TangentNormalParallel`), its enclosure
+`[0, 1.03e-6]`. Why the coarse ε alone was not traced. The
+other two rounded blocks of the table were not run again.

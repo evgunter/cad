@@ -372,7 +372,7 @@ fn a_refused_draft_lights_its_wall() {
         let why = if steep {
             "SweptPast"
         } else {
-            "NeighbourNotPlanar"
+            "NeighbourTangent"
         };
         assert!(format!("{error:?}").starts_with(why), "{error:?}");
         let index = common::plate_index(&session);

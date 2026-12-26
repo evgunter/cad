@@ -225,7 +225,7 @@ impl SectionVerdict {
             Self::Unsupported { what } => f.write_str(what),
             Self::OpenConic { conic } => write!(
                 f,
-                "the moved surfaces meet in {}, an arc this offset cannot yet carry",
+                "the surfaces meet in {}, which no moved face carries yet",
                 conic.named()
             ),
         }
@@ -1907,12 +1907,95 @@ pub(crate) fn analytic_root<T: geom_brep::ScalarLanes>(
             sine: sine_at(p, d),
         }));
     }
-    let g = geom_brep::implicit_gradient(surface, p);
-    let gap = geom_brep::implicit_residual(surface, p).abs() / g.norm();
-    if !zero_as(OffsetDeriveRead::CornerOnSurface, gap, band).map_err(Escalation::erased)? {
+    let on_surface = |p: Point3<T>| {
+        let g = geom_brep::implicit_gradient(surface, p);
+        let gap = geom_brep::implicit_residual(surface, p).abs() / g.norm();
+        zero_as(OffsetDeriveRead::CornerOnSurface, gap, band)
+    };
+    let closed = || match read(sine_at(p, d), p).0 {
+        Ok(Sign::Zero) | Err(_) => None,
+        Ok(way) => plane_conic_root(surface, carrier, (t, way))
+            .or_else(|| round_line_root(surface, carrier, way)),
+    };
+    let landed = on_surface(p);
+    // An enclosure widens at every step of the Newton, and the closed form
+    // reads the same root once.
+    let (t, landed) = match landed.is_err().then(closed).flatten() {
+        Some(root) => (root, on_surface(carrier.eval(root))),
+        None => (t, landed),
+    };
+    if !landed.map_err(Escalation::erased)? {
         return Ok(Err(CornerVerdict::NoRoot));
     }
     Ok(Ok(t))
+}
+
+/// **A cylinder's or a sphere's root along a line, in closed form**: where
+/// the line leaves it if the `way` it crosses the outward normal is
+/// positive, and where it enters otherwise. `None` for any other pair. A
+/// line that misses gives a root that is no number, as at
+/// [`plane_conic_root`].
+fn round_line_root<T: Decide>(surface: &Surface<T>, carrier: &Curve3<T>, way: Sign) -> Option<T> {
+    let Curve3::Line(line) = carrier else {
+        return None;
+    };
+    let (centre, axis, radius) = match surface {
+        Surface::Cylinder { frame, radius } => (frame.origin(), Some(frame.axis()), radius.get()),
+        Surface::Sphere { frame, radius } => (frame.origin(), None, radius.get()),
+        _ => return None,
+    };
+    let across = |v: Vec3<T>| axis.map_or(v, |axis| v - axis * v.dot(axis));
+    let (from, run) = (across(line.origin - centre), across(line.dir.get()));
+    // Its middle inside the surface, and half of what it runs there.
+    let speed = run.norm_squared();
+    let middle = T::zero() - from.dot(run) / speed;
+    let miss = (from + run * middle).norm_squared();
+    let half = ((radius.powi(2) - miss) / speed).sqrt();
+    Some(if way == Sign::Positive {
+        middle + half
+    } else {
+        middle - half
+    })
+}
+
+/// **A plane's root along a circle or an ellipse, in closed form**: of the
+/// two, the one where the conic crosses the plane's normal the `way` it
+/// does at `near`, on `near`'s turn. `None` for any other pair. A plane
+/// that misses the conic gives a root that is no number, which the caller
+/// reads as on no surface.
+///
+/// The distance to the plane along the conic is `R cos(t − φ) − k`, with
+/// roots `φ ± δ`, `cos δ = k/R`, and it falls through the first and rises
+/// through the second.
+fn plane_conic_root<T: Decide>(
+    surface: &Surface<T>,
+    carrier: &Curve3<T>,
+    (near, way): (T, Sign),
+) -> Option<T> {
+    use geom::{CurveKind, SurfaceKind};
+    if surface.kind() != SurfaceKind::Plane
+        || !matches!(carrier.kind(), CurveKind::Circle | CurveKind::Ellipse)
+    {
+        return None;
+    }
+    let half = T::from_f64(0.5);
+    let off = |quarters: i64| {
+        let at = carrier.eval(T::pi() * half * T::integer(quarters));
+        geom_brep::implicit_residual(surface, at)
+    };
+    let (east, north, west, south) = (off(0), off(1), off(2), off(3));
+    let (a, b) = ((east - west) * half, (north - south) * half);
+    let k = T::zero() - (east + west) * half;
+    let phi = geom::Azimuth::of(b, a).near(near);
+    // atan2: upper-half — of a square root, so clear of the cut
+    let delta = (a.powi(2) + b.powi(2) - k.powi(2)).sqrt().atan2(k);
+    let root = if way == Sign::Positive {
+        phi - delta
+    } else {
+        phi + delta
+    };
+    // Whole turns alone, so that `near`'s width does not enter the root.
+    carrier.period().map(|turn| turn.near(root, near))
 }
 
 /// **Whether `carrier` touches `surface` about the place a Newton ended**,
@@ -3845,5 +3928,49 @@ mod nearer_rows {
         }
         tally.holds("the nearer branch", 5);
         assert!(tally.open > 0, "{tally:?}");
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod conic_roots {
+    use super::plane_conic_root;
+    use geom::{Curve3, Surface};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Point3, Real, Sign, SpanLocate as _, Vec3};
+
+    /// **A plane's root along a circle is as narrow as its inputs, wherever
+    /// round the circle the plane's normal points**: its phase at a quarter
+    /// turn, `atan2`'s cut among them, and either side of one.
+    #[test]
+    fn a_root_is_narrow_at_every_phase() {
+        let n = Interval::from_f64;
+        // The centre is known to a tenth of a picometre.
+        let blur = n(-1e-13).enclosure_hull(n(1e-13));
+        let frame = geom::Frame::new(
+            Point3::new(blur, blur, n(0.0)),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+        );
+        let circle = Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(n(2.0))));
+        for (degrees, off) in (0..24).flat_map(|k| [(15 * k, 0.0_f64), (15 * k, 0.7)]) {
+            let phase = f64::from(degrees).to_radians();
+            let normal = Vec3::new(n(phase.cos()), n(phase.sin()), n(0.0));
+            let plane = Surface::Plane {
+                frame: geom::Frame::new(Point3::origin() + normal * n(off), normal, Vec3::unit_z()),
+            };
+            let half = (off / 2.0).acos();
+            for (way, want) in [
+                (Sign::Positive, phase - half),
+                (Sign::Negative, phase + half),
+            ] {
+                let near = n(want - 1e-7).enclosure_hull(n(want + 1e-7));
+                let root = plane_conic_root(&plane, &circle, (near, way)).unwrap();
+                assert!(
+                    (root - n(want)).abs().hi() < 1e-11,
+                    "{degrees} degrees, {off} off, {way:?}: {root:?}, want {want}"
+                );
+            }
+        }
     }
 }

@@ -2,22 +2,23 @@
 id: a-wall-beside-a-curved-face-cannot-be-drafted
 kind: issue
 title: A plane wall that meets a curved face cannot be drafted, so a part whose upright edges are filleted refuses
-status: open
+status: review
 opened: 2026-12-23
 priority: P1
 cost: H
+branch: newverbs/draft-curved-neighbour
+pr: 11527
 ---
 
-`topo::draft_faces` serves a plane wall whose every neighbour, at an edge
-or at a vertex, is a plane. Another refuses with
+`topo::draft_faces` served a plane wall whose every neighbour, at an edge
+or at a vertex, is a plane. Another refused with
 `DraftError::NeighbourNotPlanar`, naming the wall, the neighbour and its
 kind (`crates/topo/src/draft.rs`, `selection`). A curved face that no
 drafted wall meets is served.
 
-The common case is a part whose upright edges were filleted before the
-draft: each wall meets a cylinder it is tangent to. Holding that cylinder
-and turning the wall leaves them crossing or apart, so a tangent pair
-wants the blend turned with its walls, which is another question from a
-wall that crosses a curved face. For the second the edge is the section
-of the turned plane and the held surface, which
-`crates/topo/src/offset_derive.rs` derives for the offset doors.
+A wall that crosses the curved face now drafts: the face holds, and the
+wall's edge on it is the section of the turned plane and the held
+surface, derived as an offset derives one. What still refuses has
+other rows: a wall that runs smoothly into a curved face, as into a
+fillet, is part of `a-cylinder-wall-drafts-into-a-cone`, and an open section of a cone or an uncovered pole is
+`a-drafted-wall-cannot-cut-a-cone-in-an-open-curve`.
