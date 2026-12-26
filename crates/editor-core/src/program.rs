@@ -4922,7 +4922,7 @@ pub enum RecordedProgramError {
     /// Unreachable from the algebra: `circle` and `circle_split` are
     /// one-step programs that bind nothing and continue into nothing.
     CarrierInChain,
-    /// A verb no document step holds yet ([`verb_has_a_step`]).
+    /// A verb no document step holds yet ([`profile::Verb::is_offered`]).
     NoStepForVerb(profile::Verb),
     /// A [`RecordedNotation`] entry addresses an argument this
     /// recording has no expression at — a step past the program's end,
@@ -4951,15 +4951,6 @@ pub enum RecordedProgramError {
         /// The argument role the entry named.
         arg: StepArg,
     },
-}
-
-/// **Whether a document program can hold a step of `verb`**: every verb
-/// but the kernel's `fillet_one`, which no document writes yet
-/// (`work/repeat/the-four-fillet-verbs-and-their-arrival-states-retire.md`).
-/// What offers a person the table's verbs offers these.
-#[must_use]
-pub fn verb_has_a_step(verb: profile::Verb) -> bool {
-    verb != profile::Verb::FilletOne
 }
 
 impl From<DimensionError> for RecordedProgramError {

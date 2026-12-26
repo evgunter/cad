@@ -2,7 +2,7 @@
 id: one-fillet-verb-draws-every-piece-at-its-own-step
 kind: unit
 title: fillet(from, r, to) takes both its sides and draws every piece at its own step
-status: dispatched
+status: review
 opened: 2026-12-26
 priority: P1
 cost: H

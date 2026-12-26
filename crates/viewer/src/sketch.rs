@@ -57,7 +57,7 @@ use pncad::document::{
     DimensionError, Doc, Evaluation, Formula, LoopProgram, Node, ProfileProgram, ProgramArcData,
     ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation, RecordedProgramError, SlotId,
     StepArg, StepId, StepShape, TraceCrossing, TracePassage, TraceSense, ValuePayload, WrittenLoop,
-    WrittenLoopFault, WrittenLoops, WrittenPlace, resolve_written_loops, verb_has_a_step,
+    WrittenLoopFault, WrittenLoops, WrittenPlace, resolve_written_loops,
 };
 use pncad::geom_core::{Point2, Point3, Tell, Tol, Vec2};
 use pncad::profile::path::prefix::{Curved, Drawn, Short, leaving_arcs};
@@ -102,10 +102,9 @@ pub fn written_steps_of(
     steps_of(doc, node).map(|(_, program)| written_program(doc, program))
 }
 
-/// **The verbs the editor offers**: the transition table's that a document
-/// has a step for ([`verb_has_a_step`]).
+/// **The verbs the editor offers** ([`Verb::is_offered`]).
 pub fn offered_verbs() -> impl Iterator<Item = &'static Verb> {
-    Verb::ALL.iter().filter(|verb| verb_has_a_step(**verb))
+    Verb::ALL.iter().filter(|verb| verb.is_offered())
 }
 
 /// **A step of `verb` with the editor's starting numbers** — what

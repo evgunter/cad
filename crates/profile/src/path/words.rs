@@ -114,6 +114,14 @@ impl Verb {
         }
     }
 
+    /// **Whether a person is offered the verb**: every one but
+    /// `fillet_one`, which no document step holds yet
+    /// (`work/repeat/the-four-fillet-verbs-and-their-arrival-states-retire.md`).
+    #[must_use]
+    pub fn is_offered(self) -> bool {
+        self != Self::FilletOne
+    }
+
     /// **The phrase for a step of the verb written at a tip in `state`**:
     /// [`Self::phrase`], except where one verb does different things at
     /// different tips and a phrase true of one would be false of another:
@@ -491,7 +499,8 @@ impl fmt::Display for Instead {
             return closes(f, state);
         }
         let takes: Vec<String> = (state.verbs())
-            .filter(|verb| !verb.is_loop_form() && !(path && *verb == Verb::CloseTo))
+            .filter(|verb| verb.is_offered() && !verb.is_loop_form())
+            .filter(|verb| !(path && *verb == Verb::CloseTo))
             .map(|verb| Quoted(verb.phrase_at(Some(state))).to_string())
             .collect();
         f.write_str(match (step, verb) {

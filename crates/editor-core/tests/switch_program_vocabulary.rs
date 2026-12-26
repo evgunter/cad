@@ -598,11 +598,11 @@ fn every_table_verb_is_a_document_program() {
         .iter()
         .flat_map(|loop_| loop_.iter().map(profile::Step::verb))
         .collect();
-    // `verb_has_a_step` holds the one verb no document writes yet; it goes
-    // with that verb's working name.
+    // `Verb::is_offered` leaves out the one verb no document writes yet; it
+    // goes with that verb's working name.
     let missing: Vec<&Verb> = Verb::ALL
         .iter()
-        .filter(|v| seen.contains(v) != editor_core::verb_has_a_step(**v))
+        .filter(|v| seen.contains(v) != v.is_offered())
         .collect();
     assert!(
         missing.is_empty(),
