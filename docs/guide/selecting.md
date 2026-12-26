@@ -233,10 +233,17 @@ assert!(Selector::of(swept).matches(&rim(CapEnd::End)));
 assert!(Selector::of(NamePat::any().node(node).seg(SegPat::any())).matches(&rim(CapEnd::End)));
 assert!(!Selector::of(NamePat::any().node(RecipeNodeId::new(0, 8))).matches(&rim(CapEnd::End)));
 
-// A constrained path matches length for length.
+// A constrained path matches segment for segment.
 assert!(!Selector::of(NamePat::any().path([SegPat::any(), SegPat::any()]))
     .matches(&rim(CapEnd::End)));
 ```
+
+The one thing a pattern may leave out is a cut that you did not ask for.
+A loft may build the wall over one segment in several pieces, and
+`SegTag::LoftWall` alone matches every one of them, as `SegTag::RimEdge`
+does their rims. Write `[SegTag::LoftWall, SegTag::SubArc]` for the pieces
+alone. The joint between two pieces is no piece, and is matched by
+`[SegTag::LoftWall, SegTag::SubArcJoint]`.
 
 ## Alternatives, and names inside names
 

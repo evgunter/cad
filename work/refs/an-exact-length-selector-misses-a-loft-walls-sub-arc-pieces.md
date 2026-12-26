@@ -2,11 +2,12 @@
 id: an-exact-length-selector-misses-a-loft-walls-sub-arc-pieces
 kind: issue
 title: An exact-length selector over a loft wall or rim (seg(tag(LoftWall)), seg(tag(RimEdge).side(Start))) misses the wall's sub-arc pieces, whose names carry a trailing SubArc(q)
-status: dispatched
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: E
 branch: reads/loft-piece-selector
+closed: 2026-12-26
 ---
 
 Found by LATHE's review of `lathe/skin-sub-arc-walls`
@@ -44,3 +45,25 @@ loft wall's selector spells `[LoftWall, any]`. Until then, say it in
 
 - 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and a
   selector that read every loft wall now silently misses the cut ones.
+
+## Closed
+
+**A pattern may leave out the kernel's own cuts.** `RoleSeg::is_piece`
+(`crates/editor-core/src/names/role.rs`) says which segments are one, by an
+exhaustive match: `SubArc` and `Between`. `NamePat` leaves them out of a name,
+finest first, until its path has the pattern's length (`whole_of_length`,
+`names/select.rs`), at every depth of the name. So `[LoftWall]` matches
+`[LoftWall, SubArc(q)]`, `[LoftWall, Between(..)]` and
+`[LoftWall, Between(..), SubArc(q)]`, and no joint, strut's end or turn.
+
+It holds for what follows a piece too: `[LoftWall, SubArcJoint]` matches the
+joint of a part between two struts, and `[LoftWall, Fragment]` a fragment of a
+sub-arc piece. A pattern whose length is the name's matches as before, so no
+selector lost a name that it had, and no name changed.
+
+Pinned by `a_pattern_of_a_whole_matches_the_pieces_it_is_cut_into`
+(editor-core) and by
+`test_a_pattern_of_the_wall_selects_the_pieces_the_loft_cut`
+(`crates/pncad-py/tests/test_loft_sections.py`).
+
+Filed: `a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns`.

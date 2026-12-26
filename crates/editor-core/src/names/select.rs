@@ -780,8 +780,20 @@ fn all_match(root: Ask<'_>) -> bool {
     answers[&ask_key(root)]
 }
 
+/// `path` with its finest pieces left out until `len` segments are left:
+/// the name of what they were cut from. `None` where no whole of it is
+/// that long. The pieces stand together after the segment that names the
+/// whole, coarsest first ([`RoleSeg::is_piece`]), so there is at most one
+/// whole of a length.
+fn whole_of_length(path: &[RoleSeg], len: usize) -> Option<impl Iterator<Item = &RoleSeg>> {
+    let pieces = path.iter().skip(1).take_while(|s| s.is_piece()).count();
+    let left_out = path.len().checked_sub(len).filter(|&n| n <= pieces)?;
+    let (kept, rest) = path.split_at(path.len().min(1 + pieces));
+    Some(kept[..kept.len() - left_out].iter().chain(rest))
+}
+
 /// A pattern over a whole [`StableName`]: kind, minting node, and the
-/// exact shape of the role path.
+/// shape of the role path.
 ///
 /// A pattern nests one whole pattern per argument it constrains, as
 /// deep as its author builds it, so its `Drop`, `Clone`, `PartialEq`,
@@ -799,12 +811,20 @@ pub struct NamePat {
     pub kind: Option<EntityKind>,
     /// If set, the name's minting node must be exactly this.
     pub node: Option<RecipeNodeId>,
-    /// If set, the role path must have EXACTLY this length and match
-    /// segment-for-segment — but for a seam junction's run of lines, a
-    /// set, where each segment pattern matches a distinct line in any
-    /// order. `None` matches any path — which is what
-    /// makes a sub-name pattern like "any face of the A operand"
-    /// sayable without spelling that operand's whole derivation.
+    /// If set, the role path must match segment for segment, no segment
+    /// left over but the kernel's own cuts: **a pattern that leaves out
+    /// where a thing was cut matches every piece of it**
+    /// (`names/README.md`, N1). `[LoftWall]`
+    /// matches `[LoftWall, SubArc(q)]`, and `[LoftWall, Fragment]` a
+    /// fragment of that piece. What follows the pieces is never left
+    /// out, so neither matches a joint. A piece the pattern does spell
+    /// is matched as any segment is, from the coarsest cut on.
+    ///
+    /// A seam junction's run of lines is a set, where each segment
+    /// pattern matches a distinct line in any order. `None` matches any
+    /// path — which is what makes a sub-name pattern like "any face of
+    /// the A operand" sayable without spelling that operand's whole
+    /// derivation.
     pub path: Option<Vec<SegPat>>,
 }
 
@@ -832,15 +852,17 @@ impl NamePat {
         self
     }
 
-    /// Constrains the role path (exact length, segment-for-segment; a
-    /// seam junction's lines in any order, [`NamePat::path`]'s field).
+    /// Constrains the role path, segment for segment: a piece the
+    /// kernel cut may be left out, and a seam junction's lines come in
+    /// any order ([`NamePat::path`]'s field).
     #[must_use]
     pub fn path(mut self, path: impl IntoIterator<Item = SegPat>) -> Self {
         self.path = Some(path.into_iter().collect());
         self
     }
 
-    /// Constrains the role path to ONE segment — the common case.
+    /// Constrains the role path to ONE segment — the common case — or to
+    /// that and the pieces the kernel cut it into.
     #[must_use]
     pub fn seg(self, seg: SegPat) -> Self {
         self.path([seg])
@@ -860,15 +882,15 @@ impl NamePat {
         }
         match &self.path {
             None => true,
-            Some(pats) if pats.len() != name.path.len() => false,
             Some(pats) if super::canonical::is_junction(name) => {
                 needs.push(Need::Segments(pats, &name.path));
-                true
+                pats.len() == name.path.len()
             }
-            Some(pats) => pats
-                .iter()
-                .zip(&name.path)
-                .all(|(p, s)| p.level_matches(s, needs)),
+            Some(pats) => whole_of_length(&name.path, pats.len()).is_some_and(|whole| {
+                pats.iter()
+                    .zip(whole)
+                    .all(|(p, s)| p.level_matches(s, needs))
+            }),
         }
     }
 

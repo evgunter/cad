@@ -6019,15 +6019,23 @@ class SegPat:
 
 class NamePat:
     """A pattern over a whole stable name: entity kind, minting node,
-    and the exact shape of the role path."""
+    and the shape of the role path."""
 
     @staticmethod
     def any() -> NamePat: ...
     @staticmethod
     def of_kind(kind: EntityKind) -> NamePat: ...
     def node(self, node: NodeId) -> NamePat: ...
-    def path(self, path: list[SegPat]) -> NamePat: ...
-    def seg(self, seg: SegPat) -> NamePat: ...
+    def path(self, path: list[SegPat]) -> NamePat:
+        """Constrain the role path, segment for segment. A piece the
+        kernel cut may be left out: `[LoftWall]` matches every piece of a
+        loft's wall, and `[LoftWall, SubArc]` the pieces alone. A seam
+        junction's lines, a set, come in any order."""
+
+    def seg(self, seg: SegPat) -> NamePat:
+        """Constrain the role path to ONE segment, or to that and the
+        pieces the kernel cut it into."""
+
     def matches(self, name: str) -> bool:
         """Whether a materialized name matches. `name` is the opaque
         text a materializer answered with — the BINDING reads it (the
