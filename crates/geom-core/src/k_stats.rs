@@ -296,6 +296,10 @@ thread_local! {
     /// Whether the innermost attempt open here kept a reading that did not
     /// settle and left no escalation to say so ([`note_unsettled`]).
     static UNSETTLED: Cell<bool> = const { Cell::new(false) };
+    /// Whether a question asked in the innermost attempt open here, or in the
+    /// rung of an agreeing ladder ([`unshown_in`]), had an attempt end on no
+    /// margin beside the one whose escalation it left.
+    static BESIDE_NO_MARGIN: Cell<bool> = const { Cell::new(false) };
 }
 
 /// **What a decision does where it is taken**: whether another sign
@@ -365,18 +369,21 @@ fn in_attempt() -> bool {
 /// the outer count restored on exit and on unwind: [`Spawner::run`] hands
 /// a job its spawner's count, and the door raises it by one per attempt.
 /// [`UNSETTLED`] starts clear and is restored with it, so an attempt reads
-/// nothing that ran on its thread before it.
+/// nothing that ran on its thread before it. [`BESIDE_NO_MARGIN`] does the
+/// same.
 fn with_attempts<R>(depth: usize, work: impl FnOnce() -> R) -> R {
-    struct Restore(usize, bool);
+    struct Restore(usize, bool, bool);
     impl Drop for Restore {
         fn drop(&mut self) {
             ATTEMPTS.with(|a| a.set(self.0));
             UNSETTLED.with(|u| u.set(self.1));
+            BESIDE_NO_MARGIN.with(|b| b.set(self.2));
         }
     }
     let _restore = Restore(
         ATTEMPTS.with(Cell::get),
         UNSETTLED.with(|u| u.replace(false)),
+        BESIDE_NO_MARGIN.with(|b| b.replace(false)),
     );
     ATTEMPTS.with(|a| a.set(depth));
     work()
@@ -389,6 +396,25 @@ fn with_attempts<R>(depth: usize, work: impl FnOnce() -> R) -> R {
 /// hides the others.
 pub(crate) fn note_unsettled() {
     UNSETTLED.with(|u| u.set(true));
+}
+
+/// **`work`, and whether it left something undecided that its record does not
+/// show**: a reading that did not settle ([`note_unsettled`]), or a question
+/// one of whose attempts ended on no margin beside another's escalation. An
+/// agreeing ladder reads it of each rung, since a rung whose record shows only
+/// readings in band may hold more. What the thread was told before stays told,
+/// and what `work` told is told on.
+pub(crate) fn unshown_in<R>(work: impl FnOnce() -> R) -> (R, bool) {
+    let before = [&UNSETTLED, &BESIDE_NO_MARGIN].map(|flag| flag.with(|f| f.replace(false)));
+    let out = work();
+    let mut unshown = false;
+    for (flag, before) in [&UNSETTLED, &BESIDE_NO_MARGIN].into_iter().zip(before) {
+        flag.with(|f| {
+            unshown |= f.get();
+            f.set(f.get() || before);
+        });
+    }
+    (out, unshown)
 }
 
 /// **`work` recorded as `role`, for a reader that states its use of an
@@ -757,6 +783,43 @@ impl Watches {
             margin_watch::carried(self.margin.clone()),
             door_watch::carried(self.door.clone()),
         )
+    }
+}
+
+/// **Whether this thread is inside the check of a held value**
+/// ([`replay_or_derive`]), which a release build does not have. A counter
+/// of the kernel's work asks it, and counts nothing there: the check
+/// derives again what a release build only reads. For a counter of one
+/// thread: a job run on another does not hear of it.
+#[cfg(any(test, feature = "test-support", feature = "read-pins-testing"))]
+pub mod held_check {
+    use std::cell::Cell;
+
+    thread_local! {
+        static RUNNING: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// Whether what runs now is run for the check alone.
+    #[must_use]
+    pub fn running() -> bool {
+        RUNNING.with(Cell::get)
+    }
+
+    /// Restores on drop, an unwind's too, what stood before [`enter`].
+    #[cfg(any(test, feature = "read-pins-testing"))]
+    pub(super) struct Restore(bool);
+
+    /// The check begins.
+    #[cfg(any(test, feature = "read-pins-testing"))]
+    pub(super) fn enter() -> Restore {
+        Restore(RUNNING.with(|r| r.replace(true)))
+    }
+
+    #[cfg(any(test, feature = "read-pins-testing"))]
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            RUNNING.with(|r| r.set(self.0));
+        }
     }
 }
 
@@ -2056,14 +2119,20 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     let mut in_band = true;
     // Whether some ending did not settle, for the attempt around this one.
     let mut open = false;
+    // Whether some ending left no margin, for an agreeing ladder around it.
+    let mut no_margin = false;
     for item in attempts {
         #[cfg(feature = "sym-revalue-testing")]
         off_the_record::opens(name.name());
         let depth = ATTEMPTS.with(Cell::get) + 1;
-        let ((read, unsettled), run) = detached(|| {
+        let ((read, unsettled, beside), run) = detached(|| {
             with_attempts(depth, || {
                 let read = attempt(item, Earlier(&ended));
-                (read, UNSETTLED.with(Cell::get))
+                (
+                    read,
+                    UNSETTLED.with(Cell::get),
+                    BESIDE_NO_MARGIN.with(Cell::get),
+                )
             })
         });
         let Detached {
@@ -2143,6 +2212,7 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
         terminal &= last && all_final;
         in_band &= inside && all_in_band;
         open |= unsettled || matches!(ending, AttemptEnd::Unsettled);
+        no_margin |= beside || matches!((ending, undecided), (AttemptEnd::Unread, None));
         // A claim of `Unread` or `Unsettled` does not hide a reading
         // its frame caught: the attempt ended undecided on the first.
         let ending = match (ending, undecided) {
@@ -2153,6 +2223,9 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     }
     if open {
         note_unsettled();
+    }
+    if no_margin {
+        BESIDE_NO_MARGIN.with(|b| b.set(true));
     }
     let first = ended.iter().find_map(|(ending, _)| match ending {
         AttemptEnd::Undecided(source) => Some(*source),
@@ -2519,7 +2592,7 @@ pub fn decide_past_between<T: Decide, N: Names>(
 /// within, its sign, off the record.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, home: the sign of a length that was read for its side of the band"
+    reason = "reader door, home: the sign of a length that was read for its side of the band (ledger row F92)"
 )]
 fn past_by<N: Names>(
     name: N,
@@ -2533,7 +2606,7 @@ fn past_by<N: Names>(
     Ok(match sign {
         Sign::Positive => BandSide::Past,
         Sign::Zero => {
-            let (sign, _) = detached(|| read(band.into()));
+            let sign = sealed(|| read(band.into())).dropped_under("F92");
             BandSide::Within(InBandSign(
                 sign.err().map(|open| open.with_predicate(predicate)),
             ))
@@ -2742,9 +2815,16 @@ pub fn steer<T: Decide, A: MarginTerms>(
     pick_off_the_record(name, margin, ledger_row, Band::least())
 }
 
-/// [`steer`] on a band the caller names, for an order that is read on
-/// another than the least (`geom-brep`'s `chart_singularity` order of two
-/// distances, F53, on [`Band::enclosure_sign`]).
+/// [`steer`] on a band the caller names. Two uses:
+///
+/// - an order that is read on another band than the least (`geom-brep`'s
+///   `chart_singularity` order of two distances, F53, on
+///   [`Band::enclosure_sign`]);
+/// - which of two true wordings an answer already settled is given in,
+///   where one of them claims more, and claims it only past the caller's
+///   band (`topo`'s `plane_misses`, F90: a step that takes no crossing is
+///   refused either way, and says that there is no trace only where a miss
+///   is shown).
 pub fn steer_at<T: Decide, A: MarginTerms>(
     name: impl Names,
     margin: Margin<T, A>,
@@ -3617,6 +3697,15 @@ impl Detached {
         &self.recorded
     }
 
+    /// Every escalation of the run as one that a smaller box may decide
+    /// ([`Indeterminate::a_split_may_decide`]): the run is one of several
+    /// that a question rests on, and another of them may turn.
+    pub(crate) fn a_split_may_decide(&mut self) {
+        for left in &mut self.recorded.escalations {
+            left.source = left.source.a_split_may_decide();
+        }
+    }
+
     /// The margin samples this run recorded, in decision order.
     #[cfg(feature = "probe")]
     #[must_use]
@@ -3686,6 +3775,74 @@ pub fn detached<R>(work: impl FnOnce() -> R) -> (R, Detached) {
     )
 }
 
+/// **A run's answer, sealed with its recording** ([`sealed`]): the answer
+/// comes out by the way the recording goes, so no caller takes the one and
+/// forgets the other. A caller that has to see the answer before it chooses
+/// looks at it ([`Self::look`]).
+///
+/// It does not hold a caller that looks, copies what it saw, and lets the
+/// rest go.
+#[must_use = "a sealed run's recording reaches no channel, and its answer no caller, until it is spliced or dropped"]
+#[derive(Debug)]
+pub struct Sealed<R> {
+    out: R,
+    recording: Detached,
+}
+
+/// [`detached`], its answer and its recording sealed together ([`Sealed`]).
+/// Where the answer goes on before its recording is settled, [`detached`]
+/// hands the two apart.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: the run is sealed with its answer, and leaves by a way that says where its recording goes"
+)]
+pub fn sealed<R>(work: impl FnOnce() -> R) -> Sealed<R> {
+    let (out, recording) = detached(work);
+    Sealed { out, recording }
+}
+
+impl<R> Sealed<R> {
+    /// The answer, before the choice of where its recording goes.
+    pub fn look(&self) -> &R {
+        &self.out
+    }
+
+    /// What the run recorded, before that choice.
+    pub fn recorded(&self) -> &Recorded {
+        self.recording.recorded()
+    }
+
+    /// The answer, its recording [spliced](splice) whole.
+    pub fn splice(self) -> R {
+        splice(self.recording);
+        self.out
+    }
+
+    /// The answer, its recording [spliced superseded](splice_superseded):
+    /// the caller owes that door's argument.
+    pub fn superseded(self) -> R {
+        splice_superseded(self.recording);
+        self.out
+    }
+
+    /// [`Self::splice`] where the answer `rests` on what the run recorded,
+    /// and [`Self::superseded`] where it does not.
+    pub fn splice_where(self, rests: impl FnOnce(&R) -> bool) -> R {
+        if rests(&self.out) {
+            self.splice()
+        } else {
+            self.superseded()
+        }
+    }
+
+    /// The answer, its recording dropped, samples and all: the ledger row
+    /// argues why nobody has to see it.
+    pub fn dropped_under(self, ledger_row: &'static str) -> R {
+        let _ = ledger_row;
+        self.out
+    }
+}
+
 /// **A trial run whose every per-node record is dropped**: `work` framed
 /// by [`detached`] (verdicts, escalations, marks and samples) and by
 /// [`crate::sym::trial`] (the symbolic node state, its mints under a
@@ -3693,12 +3850,14 @@ pub fn detached<R>(work: impl FnOnce() -> R) -> (R, Detached) {
 /// all of it dropped on the way out. The one door for a run whose
 /// decisions are not the node's: one frame for every record a node
 /// carries, so a record added to the node later is framed here, or
-/// missed in one place only.
+/// missed in one place only. The row argues why nobody has to see it, as
+/// [`Sealed::dropped_under`]'s does.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, home: a symbolic trial's run, kept or dropped as the trial decides"
 )]
-pub fn trial<R>(words: &[u64], work: impl FnOnce() -> R) -> R {
+pub fn trial<R>(words: &[u64], ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
+    let _ = ledger_row;
     crate::sym::trial(words, || {
         let (out, recorded) = detached(work);
         drop(recorded);
@@ -3863,12 +4022,12 @@ impl OneSided {
 /// attempts ([`read_in_turn_with`]): the first that was read speaks, and it
 /// is final, or in the band, only where every one of them is, since a
 /// narrower box that settles any of them may answer.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[must_use = "a refusal that drops what the search went without claims it met nothing undecided"]
 pub struct Wanting(Option<Want>);
 
 /// [`Wanting`]'s readings, where there are any.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Want {
     first: Indeterminate,
     terminal: bool,
@@ -3968,17 +4127,33 @@ pub fn prove_one_sided<T: Decide, A: MarginTerms, N: Names>(
 /// since the answer is read off it, and an undecided one is not: "not
 /// proved" either way is the caller's to say, and `why` says what is asked
 /// then. A test that only prunes a search is [`prove_one_sided`].
+///
+/// A zero and a negative sign are on the record too. A question that is
+/// answered the second way has shown its first way negative, and that sign
+/// is all that says so: without it both answers leave one record, a positive
+/// sign, and a leaf where the answer has turned reads as the witness did.
 pub fn proved<T: Decide, A: MarginTerms, N: Names>(
     name: N,
     margin: Margin<T, A>,
     why: &'static str,
 ) -> bool {
-    let read = prove_one_sided(name, margin, why);
-    let shown = read.shows_positive();
-    if read.undecided().is_none() {
-        let _ = read.rests();
-    }
-    shown
+    shown(name, margin, Band::least(), why) == Some(Sign::Positive)
+}
+
+/// **The sign `margin` is shown to have**, on the record where it is, and
+/// `None`, leaving nothing, where it is undecided: for a search whose answer
+/// is read off the signs shown, and which goes on past one that is not.
+/// `why` is [`one_sided`]'s, and what the caller owes is that door's.
+pub fn shown<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
+    margin: Margin<T, A>,
+    band: Band,
+    why: &'static str,
+) -> Option<Sign> {
+    let read = one_sided(name, margin, band, why);
+    let sign = read.shows()?;
+    let _ = read.rests();
+    Some(sign)
 }
 
 /// **Appends a recording's channels to this thread's open frame**, for
@@ -4251,7 +4426,9 @@ pub fn read_or_derive<H, R>(
 /// that depend on this one) the door checks it: a held value is derived
 /// again in a [`trial`]'s frame, so that a build with the check and one
 /// without leave the same records, and the two must `agree` and record the
-/// same decisions. A release build carries no such check.
+/// same decisions. Compared by text, a Zero that a deferring session keeps
+/// ([`crate::sym::deferred`]) is what it defers and not its entry's number,
+/// which no two derivations share. A release build carries no such check.
 ///
 /// # Panics
 ///
@@ -4279,6 +4456,7 @@ pub fn replay_or_derive<R>(
     };
     #[cfg(any(test, feature = "read-pins-testing"))]
     {
+        let _check = held_check::enter();
         let here = record
             .here()
             .unwrap_or_else(|| unreachable!("a record just replayed here is exact here"));
@@ -4287,7 +4465,10 @@ pub fn replay_or_derive<R>(
         // By text where not by value: a margin that is no number is not
         // equal to itself.
         assert!(
-            *recorded == here || format!("{recorded:?}") == format!("{here:?}"),
+            *recorded == here
+                || crate::sym::deferred::spelling_entries(|| {
+                    format!("{recorded:?}") == format!("{here:?}")
+                }),
             "a held value's record is not what deriving it again records: {} verdicts, {} \
              escalations and {} marks held, {}, {} and {} derived; first verdicts apart: {:?}",
             here.verdicts.len(),
@@ -4302,7 +4483,7 @@ pub fn replay_or_derive<R>(
                 .find(|(a, b)| a != b)
         );
         assert!(
-            agree(&held, &again),
+            crate::sym::deferred::spelling_entries(|| agree(&held, &again)),
             "a held value differs from the one derived again"
         );
     }
@@ -4738,7 +4919,7 @@ impl Real for Probe {
         Self(x)
     }
 
-    fn from_computed(x: f64) -> Self {
+    fn from_computed(x: f64) -> Self::Value {
         Self(x)
     }
 
@@ -5740,6 +5921,27 @@ mod tests {
         assert_eq!(take_samples().len(), 2);
         let (_, silent) = run_replayable(derivation);
         assert!(matches!(replayed(&silent, derivation).0, Got::Held(7)));
+    }
+
+    /// **The derivation run for the check says so, and no other does.** Red
+    /// where the check does not set the mark, and where one that panics
+    /// leaves it set.
+    #[test]
+    fn the_check_of_a_held_value_is_told_apart() {
+        let seen = RefCell::new(Vec::new());
+        let derive = || {
+            seen.borrow_mut().push(held_check::running());
+            7
+        };
+        let (_, record) = run_replayable(derive);
+        assert!(matches!(replayed(&record, derive).0, Got::Held(7)));
+        derive();
+        assert_eq!(*seen.borrow(), [false, true, false]);
+
+        let refused =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| replayed(&record, || 8)));
+        assert!(refused.is_err(), "the premise");
+        assert!(!held_check::running());
     }
 
     /// **The door's check refuses a held value deriving does not give.**

@@ -4,7 +4,7 @@ use geom_core::decision::Escalation;
 use geom_core::{ArcSweep, Band, Decide, Indeterminate, Margin, Point2, Real, Sign, Vec2, Vec3};
 use profile::SketchPlane;
 
-use super::{WrapRead, steer};
+use super::{WrapRead, picks};
 use crate::strut::{MatchError, MatchSite, side_length};
 use crate::swept::{SweptKind, SweptSeg, decide};
 
@@ -96,7 +96,7 @@ impl<T: Decide> Item<T> {
         let turn = Margin::of(self.dir.perp_dot(other.dir) * self.reach_with(other));
         // About a quarter turn apart the sine is near one, and either
         // choice tells them apart.
-        let near = steer(WrapRead::Near, self.dir.dot(other.dir));
+        let near = picks(WrapRead::Near, self.dir.dot(other.dir));
         let sign = decide(WrapRead::Apart, turn, band).map_err(Escalation::erased);
         if !near {
             return Ok(Turn::Far(sign));
@@ -110,7 +110,7 @@ impl<T: Decide> Item<T> {
     /// Whether `other`'s direction comes after this one's, both within a
     /// quarter turn of each other. Where they are one either order will do.
     fn before(&self, other: &Self) -> bool {
-        steer(WrapRead::First, self.dir.perp_dot(other.dir))
+        picks(WrapRead::First, self.dir.perp_dot(other.dir))
     }
 
     pub(super) fn is_step(&self) -> bool {
@@ -372,7 +372,7 @@ fn first_from<T: Decide>(from: &Item<T>, items: &[Item<T>]) -> usize {
     let mut at = (0..n)
         .find(|&i| {
             let cos = from.dir.dot(items[i].dir);
-            steer(WrapRead::Near, cos - within_a_step::<T>())
+            picks(WrapRead::Near, cos - within_a_step::<T>())
         })
         // A walk steps by no more, so only a box too wide to show one has
         // none. Its directions are undecided wherever the walk starts.

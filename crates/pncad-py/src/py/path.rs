@@ -720,15 +720,51 @@ impl End {
 }
 
 /// The modes a POINT tip admits — as a sharp leg, and as a fused
-/// verb's incoming side. Rust makes an inadmissible pair a missing
-/// trait impl; here the boundary extraction is that matrix, so a
-/// `Sweep`, `ArcLen` or `End` written at a point tip is a `TypeError`
-/// naming the three modes that belong there, with no kernel call made.
+/// verb's incoming side.
 #[derive(FromPyObject, Clone, Copy)]
 enum PointSpec {
     Bulge(Bulge),
     Via(Via),
     Center(Center),
+}
+
+/// An arc spec written at a POINT tip. Rust makes an inadmissible pair a
+/// missing trait impl; here [`Self::aimed`] is that matrix, so a mode
+/// that takes a direction is a `TypeError` that says how to give it one,
+/// with no kernel call made.
+#[derive(FromPyObject, Clone, Copy)]
+enum PointArg {
+    /// A mode that fixes its own departure.
+    Aimed(PointSpec),
+    /// A mode that takes the bound direction, and none is bound.
+    Heads(DirectedIncomingSpec),
+}
+
+impl PointArg {
+    /// The spec, where it fixes its own departure, as `verb` needs at a
+    /// tip in `state`.
+    fn aimed(self, verb: pf::Verb, state: pf::TipState) -> PyResult<PointSpec> {
+        match self {
+            Self::Aimed(spec) => Ok(spec),
+            // No direction gives a leg this mode: its end is the fillet's.
+            Self::Heads(DirectedIncomingSpec::Radius(_)) if verb == pf::Verb::ArcTo => {
+                Err(pyo3::exceptions::PyTypeError::new_err(format!(
+                    "an arc by its radius alone ends where a fillet starts. Recourse: write it in \
+                     {} or {}, or give this arc its end",
+                    pf::Verb::ArcFillet.noun(),
+                    pf::Verb::ArcFilletArc.noun(),
+                )))
+            }
+            Self::Heads(_) => {
+                let recourse = pf::path::words::Heading::first(verb, state)
+                    .map(|heading| format!(". Recourse: {heading}"))
+                    .unwrap_or_default();
+                Err(pyo3::exceptions::PyTypeError::new_err(format!(
+                    "this arc does not say how it leaves, and no direction is bound here{recourse}"
+                )))
+            }
+        }
+    }
 }
 
 /// The endpoint-free pair, among the modes [`DirectedSpec`] admits.
@@ -777,7 +813,7 @@ fn incoming_needs_anchor(py: Python<'_>) -> PyErr {
     let _ = py;
     pyo3::exceptions::PyTypeError::new_err(
         "a fused verb's incoming spec authors the incoming side's anchor, so its `p` must be a \
-         point; `Start` targets belong to a LEG (arc_to) or to the ARRIVAL spec, which closes",
+         point; `Start` belongs to an arc (`arc_to`) or to the arrival spec, which closes",
     )
 }
 
@@ -1260,7 +1296,7 @@ macro_rules! line_leg {
 /// `macro_rules!` invocation INSIDE one would not be expanded before
 /// PyO3 reads the impl.
 macro_rules! point_state {
-    ($cls:ident, $flavor:ident, $doc:literal, { $($extra:tt)* }) => {
+    ($cls:ident, $flavor:ident, $state:ident, $doc:literal, { $($extra:tt)* }) => {
         #[doc = $doc]
         #[pyclass(frozen, module = "pncad")]
         pub(crate) struct $cls(Path<HasPos<$flavor>, NoAng>);
@@ -1304,7 +1340,8 @@ macro_rules! point_state {
         /// `Bulge(p, b)` chord-relative, `Via(q, p)` through a point,
         /// `Center(c, winding, p)` about a centre. `p=Start` closes;
         /// `Bulge(Start.arrives_tangent(), b)` closes declaring the seam.
-        fn arc_to(&self, py: Python<'_>, spec: PointSpec) -> PyResult<Py<PyAny>> {
+        fn arc_to(&self, py: Python<'_>, spec: PointArg) -> PyResult<Py<PyAny>> {
+            let spec = spec.aimed(pf::Verb::ArcTo, pf::TipState::$state)?;
             self_aiming_leg!(py, self.0.clone(), spec)
         }
 
@@ -1344,9 +1381,10 @@ macro_rules! point_state {
         fn arc_fillet(
             &self,
             py: Python<'_>,
-            spec: PointSpec,
+            spec: PointArg,
             radius: Length,
         ) -> PyResult<PathOpen> {
+            let spec = spec.aimed(pf::Verb::ArcFillet, pf::TipState::$state)?;
             let tol = Tol::witness();
             let path = self.0.clone();
             let r = radius.0.meters();
@@ -1361,10 +1399,11 @@ macro_rules! point_state {
         fn arc_fillet_arc(
             &self,
             py: Python<'_>,
-            spec: PointSpec,
+            spec: PointArg,
             radius: Length,
             spec2: ArrivalSpec,
         ) -> PyResult<Py<PyAny>> {
+            let spec = spec.aimed(pf::Verb::ArcFilletArc, pf::TipState::$state)?;
             let tol = Tol::witness();
             let path = self.0.clone();
             let r = radius.0.meters();
@@ -1381,6 +1420,7 @@ macro_rules! point_state {
 point_state!(
     PathPoint,
     Plain,
+    PlainPoint,
     "A plain point: position bound, no incoming carrier — the entry \
      point, or a fillet arrival stopped at its anchor.\n\n\
      `.tangent()` is absent here, and that absence is what makes \
@@ -1392,6 +1432,7 @@ point_state!(
 point_state!(
     PathDirectedPoint,
     WithIncoming,
+    DirectedPoint,
     "A leg end: position bound, and the leg's incoming end tangent \
      available as read-only intrinsic data.\n\n\
      The incoming direction is never a slot — it is settable by \

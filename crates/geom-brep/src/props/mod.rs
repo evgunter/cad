@@ -139,6 +139,7 @@
 //! (`SphereFaceRead::LoopClosed`). The vector area reads the loop-local vertex
 //! **tags** ([`LoopEdge`]) only to find each vertex's stored point.
 
+mod bernstein;
 mod bracket;
 mod closure;
 mod cone_shape;
@@ -170,9 +171,9 @@ pub use curved::{
     ClosedSurface, MaterialSign, SeamCover, SeamLoops, boundary_material_sign,
     boundary_material_sign_holding, boundary_material_sign_loops, closed_surface,
     cone_face_contribution, curved_face, curved_face_about, curved_face_holding, curved_face_loops,
-    iso_rectangle_sides, require_cone_cap, require_iso_rectangle, require_one_chart_branch,
-    seam_loops, sphere_face_at_offset, sphere_offset, sphere_region_cover,
-    sphere_region_material_sign, strip_area, whole_surface,
+    is_rest_of_torus, iso_rectangle_sides, require_cone_cap, require_iso_rectangle,
+    require_one_chart_branch, seam_loops, sphere_face_at_offset, sphere_offset,
+    sphere_region_cover, sphere_region_material_sign, strip_area, whole_surface,
 };
 pub(crate) use curved::{PoleLeft, sphere_pole_left};
 pub use loop_area::{
@@ -693,9 +694,10 @@ pub enum PropsError {
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     SenseInverted,
-    /// **A sphere seam region's faces overlap**: under their sense bits,
-    /// its members claim the region `times` times over (`times ≥ 2`,
-    /// [`sphere_region_cover`]). Tier 3's check 6 refuses the same region
+    /// **A sphere's or a torus's seam region's faces overlap**: under their
+    /// sense bits, its members claim the region `times` times over
+    /// (`times ≥ 2`, [`sphere_region_cover`], [`quad::torus_region_cover`]).
+    /// Tier 3's check 6 refuses the same region
     /// (`ValidationError::SeamRegionOvercovered`).
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
@@ -703,15 +705,16 @@ pub enum PropsError {
         /// How many times over the members claim the region.
         times: usize,
     },
-    /// **A sphere seam region's cover census is undecided**: in the band
-    /// of a half-sphere threshold, or below its floor of no cover
-    /// ([`SeamCover::Unresolved`]). Tier 3's check 6 refuses the same
+    /// **A sphere's or a torus's seam region's cover census is undecided**:
+    /// on a sphere in the band of a half-sphere threshold, or below its
+    /// floor of no cover; on a torus where faces or a gap too thin to have
+    /// a side would tell it ([`SeamCover::Unresolved`]). Tier 3's check 6 refuses the same
     /// (`ValidationError::SeamRegionCoverUnresolved`).
     ///
     /// Standing ([`Self::refusal`]): a payload that mixes classes: aborts until it is split.
     SeamRegionCoverUnresolved,
-    /// **Two faces of one sphere meet with their material on one side of
-    /// their seam**: their sense bits disagree across a shared edge, a
+    /// **Two faces of one sphere or torus meet with their material on one
+    /// side of their seam**: their sense bits disagree across a shared edge, a
     /// lamina there. It is the finding tier 3's check 4 names
     /// (`ValidationError::LaminaWedge`), read here off the seam region
     /// ([`SeamCover::MixedSense`]), since the measurement door runs no
@@ -1048,17 +1051,18 @@ impl PropsError {
             ),
             Self::SeamRegionOvercovered { times } => write!(
                 f,
-                "the faces of one sphere overlap: together they cover their region {times} \
-                 times{defect}"
+                "the faces of one sphere or torus overlap: together they cover their region \
+                 {times} times{defect}"
             ),
             Self::SeamRegionCoverUnresolved => f.write_str(
-                "whether the faces of one sphere overlap cannot be decided at this tolerance. \
+                "whether the faces of one sphere or torus overlap cannot be decided at this \
+                 tolerance. \
                  Recourse: measure at a finer tolerance",
             ),
             Self::SeamRegionSensesDisagree => write!(
                 f,
-                "two faces of one sphere meet with their material on the same side of the edge \
-                 between them, so the body is a sheet there{defect}"
+                "two faces of one sphere or torus meet with their material on the same side \
+                 of the edge between them, so the body is a sheet there{defect}"
             ),
             Self::SenseContradicted => write!(
                 f,

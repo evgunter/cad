@@ -2,9 +2,11 @@
 id: a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading
 kind: issue
 title: A span end's run joining several roots is not walked by the stretch reading where the trim reaches it; the meeting carries only its first root's place
-status: open
+status: closed
 priority: P2
 opened: 2026-12-03
+closed: 2026-12-25
+pr: 10816
 ---
 
 
@@ -56,3 +58,7 @@ end near the trim.
 
 - 2026-12-23 — P2, unbanded until now: no body or row reaches it, and it
   refuses typed.
+
+## 2026-12-24: no reader needs the far root (branch `splice/joined-run-boundary`)
+
+The face reading no longer walks a joined run from its root. It reads the run from the end, whose place the body has (`face_reading::on_the_run`), and splits the span where that run meets the face's boundary. One root or several joined to the end read alike, and `JOINED_RUN_UNWALKED` is gone. What this row asked for, the far root's place on the meeting, has no reader left. No row poses several roots joined to one end near a trim: none was found that `cross` answers so.

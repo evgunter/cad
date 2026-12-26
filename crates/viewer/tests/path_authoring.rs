@@ -216,6 +216,65 @@ fn an_illegal_walk_refuses_at_the_preview_and_when_evaluated() {
     assert_eq!((loop_, error.raised_at(), unfinished), (0, 1, false));
 }
 
+/// **An arc that takes a direction, written where none is bound, is
+/// told what gives it one**, by the preview and by the evaluation of the
+/// document alike, and each step that they name lets the chain through.
+#[test]
+fn an_arc_by_its_end_off_a_leg_is_told_to_continue_smoothly() {
+    let tol = Tol::witness();
+    let chain = |before: Option<Step<f64>>| {
+        let mut steps = vec![
+            Step::At(Point2::new(0.0, 0.0)),
+            Step::LineTo(Target::Point(Point2::new(0.02, 0.0))),
+        ];
+        steps.extend(before);
+        steps.extend([
+            Step::ArcTo(ArcData::End {
+                target: Target::Point(Point2::new(0.02, 0.02)),
+            }),
+            Step::LineTo(Target::Start),
+        ]);
+        steps
+    };
+    let shown = |steps: &[Step<f64>]| preview(SketchPlane::xy(), &[steps.to_vec()], tol, CHORD);
+    let evaluated = |steps: &[Step<f64>]| {
+        let mut session = session(tol);
+        let out = session.perform(SessionOp::AddProfile {
+            loops: vec![shape(steps)],
+        });
+        let profile = out.made.expect("the op makes the profile");
+        session.pump();
+        let (_, ev) = session.landed_pair().expect("landed");
+        ev.node_error(profile).map(|e| e.kind.to_string())
+    };
+    let ended = |steps: &[Step<f64>]| shown(steps).expect("the leg draws").loops[0].end.clone();
+    let LoopEnd::Refused(cut) = ended(&chain(None)) else {
+        panic!("no direction is bound")
+    };
+    for said in [
+        cut.refusal.to_string(),
+        evaluated(&chain(None)).expect("evaluation refuses it too"),
+    ] {
+        assert!(
+            said.contains(
+                "Recourse: for an arc by \"sweep\", \"arc length\" or \"end\", first continue \
+                 smoothly (`tangent`) or give a direction (`angle`, `toward` or `turn`)"
+            ),
+            "{said}"
+        );
+    }
+    for before in [
+        Step::Tangent,
+        Step::Angle(0.3),
+        Step::Toward { dx: 1.0, dy: 0.2 },
+        Step::Turn(0.3),
+    ] {
+        let steps = chain(Some(before));
+        assert!(ended(&steps).closes(), "{before:?}");
+        assert_eq!(evaluated(&steps), None, "{before:?}");
+    }
+}
+
 /// **A chain that has not closed yet draws, and the document holds
 /// it as unfinished.**
 ///

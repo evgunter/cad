@@ -71,3 +71,7 @@ A dual reaches neither: `carrier_span` is bounded `CertifiedBounds`, and
 rows at the duals (`crates/geom/src/places.rs`).
 
 `knot_lines`, the bullet's other half, was not read here.
+
+2026-12-25: `crates/geom-core/tests/bounds_census.rs` is gone, and so is the
+hazard's text on the `Dual` impl: `Real::from_computed` answers at `T::Value`,
+and its rule is on the trait's method and in DL5.2.

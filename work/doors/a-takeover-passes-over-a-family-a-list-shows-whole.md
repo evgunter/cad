@@ -44,7 +44,7 @@ never drops a member that it did not read.
 
 - **`add_blend` and `add_shell`** did take over the whole family for a feature on one member, where the slot read the family directly. They now take over the one member that they read.
 - **The takeover matched a variable, not a body**, so a list or slot reading the body through a source, or a piece of it, was passed over too.
-- **A subtract of each member** left the uncut family in the product under its results. Each result takes its member's place now. A split of each member still does not (`a-split-of-each-member-is-not-drawn`). A mirror of each member does not: its images stand beside the members.
+- **A subtract of each member** left the uncut family in the product under its results. Each result takes its member's place now, and so do the two halves of each member split (`a-split-of-each-member-is-not-drawn`). A mirror of each member does not: its images stand beside the members.
 - **A combine of bodies in two lists** wrote its result into the first one's list and only dropped the others from theirs. The result now stands in for one of them, the body cut or the first that the product shows, and the others' entries go.
 - **A `⊔` united with a body it lists** landed when the `⊔` was picked first and was refused the other way round. Now the body leaves the `⊔`, whose union with it is the same body, and both orders land; where something else reads the `⊔`, both are refused.
 

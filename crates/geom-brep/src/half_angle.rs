@@ -104,6 +104,8 @@ geom_core::decisions! {
         BisectedSide,
         /// The slope's side at a halving towards a touch's turn.
         TurnSlope,
+        /// A piece that was refused lies off the arc asked about.
+        RefusedOffArc,
     }
 }
 
@@ -262,6 +264,9 @@ pub struct Touching<T> {
     pub roots: TrigRoots<T>,
     /// The touches, each with its spread.
     pub touches: Vec<Touch<T>>,
+    /// Whether these are the turn's, or only the arc's `[t0, t1]`: a piece
+    /// that lies clear of the arc was refused, and nothing is said of it.
+    pub whole: bool,
 }
 
 /// **A touch the subdivision placed** ([`certified_subdivision_touching`]):
@@ -933,6 +938,7 @@ impl<T: Real> Walk<T> {
             roots: Roots::of(&self.roots)
                 .unwrap_or_else(|| unreachable!("at most 2N roots, within the capacity")),
             touches: self.touches,
+            whole: true,
         }
     }
 }
@@ -979,6 +985,14 @@ impl<T: Real> Walk<T> {
 /// that reads convex can also settle on a touch, or refuse where the
 /// plain walk would cut on.
 ///
+/// **A piece refused off the arc refuses nothing on it.** Every piece ends
+/// where the residual is definite, so no stretch in the band runs out of one,
+/// and what a piece clear of the arc holds is no part of a meeting on it. So
+/// the walk is read past such a piece, and answers for the arc alone
+/// ([`Touching::whole`]). The turn's parity and degree, which count what is
+/// in that piece, are then not read, and what the piece left undecided is not on
+/// the record.
+///
 /// # Errors
 ///
 /// As [`certified_subdivision`], and [`RootRefusal::Touch`] where the
@@ -991,7 +1005,37 @@ pub fn certified_subdivision_touching<N: geom_core::decision::Names, T: Decide>(
     touch: &TouchRows<N>,
     band: Band,
 ) -> Result<Touching<T>, RootRefusal> {
-    subdivision(terms, residual, frame, rows, None, Some(touch), false, band).map(Walk::held)
+    let walk = |past| subdivision(terms, residual, frame, rows, None, Some(touch), past, band);
+    let (first, open) = Wanting::reading(
+        "a refusal that the walk is read past is no part of the answer",
+        || walk(false),
+    );
+    let why = match first {
+        Ok(walk) => return Ok(walk.held()),
+        Err(why) => why,
+    };
+    let (t0, t1) = (frame.t0, frame.t1);
+    let past = |by: T| {
+        geom_core::k_stats::proved(
+            HalfAngleRead::RefusedOffArc,
+            Margin::sign_of(by),
+            "the piece is read as on the arc",
+        )
+    };
+    // A piece is reported with its middle within half a turn of the arc's. One
+    // past an end there and on the arc a turn round would have its middle past
+    // that half turn, so the one place is asked.
+    let off_arc = |(lo, hi): (T, T)| past(lo - t1) || past(t0 - hi);
+    let read = walk(true)?;
+    if !read.refused.iter().all(|piece| off_arc(piece.window)) {
+        let _ = open.rests();
+        return Err(why);
+    }
+    Ok(Touching {
+        roots: Roots::of(&read.roots).ok_or(RootFault::ImpossibleCount)?,
+        touches: read.touches,
+        whole: false,
+    })
 }
 
 /// Why a walk's own readings are off the record ([`subdivision`]).

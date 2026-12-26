@@ -669,7 +669,10 @@ pub(crate) mod metric {
         d: Held<T>,
         r: Reading<T>,
     ) -> Result<Decided, Refusal<N::Escalation>> {
-        let got = decided_as(name, d, r.band).map_err(Refusal::InBand)?;
+        // A length with a bound in it is a charge at a lever that is one: a
+        // bound from below, so it is past the band or nothing is decided.
+        let got = crate::validate::decide_reported(name, margin(d).lower_bound(), r.band)
+            .map_err(Refusal::InBand)?;
         // The slack may shrink with the box, so it goes in as a bound: a
         // distance that it moves into the band was decided, and a smaller
         // slack leaves it so. A slack that no split shrinks (two points that
@@ -677,6 +680,15 @@ pub(crate) mod metric {
         let Some(slack) = r.slack.map(Held::bound_read) else {
             return Ok(got);
         };
+        // A bound that the slack takes back from past the band has shown
+        // nothing: no slack hid a side there, since a better bound may clear
+        // it. So it escalates as one that never cleared the band does. Asked
+        // of `d`, as the slack is a bound at every length.
+        if d.is_bound() {
+            return crate::validate::decide_reported(name, margin(d - slack).lower_bound(), r.band)
+                .map(|_| got)
+                .map_err(Refusal::InBand);
+        }
         let (moved, away) = match got.sign {
             Sign::Zero => return Ok(got),
             Sign::Positive => (d - slack, d + slack),
@@ -1023,8 +1035,11 @@ pub enum TouchUnread {
     /// admits none. A face whose surface or loops do not resolve reads
     /// [`Self::Corrupt`].)
     ///
-    /// An abort: no later face rescues a germ one face makes unreadable,
-    /// so it decides the outcome now. One control whatever the cause
+    /// An abort of the reading of this touch: no later face rescues a germ
+    /// one face makes unreadable, so it decides that reading now. It says
+    /// nothing of another touch, and is no fault of the body: the census's
+    /// backstop holds it for a crossing at another site of the pair, where
+    /// the other aborts end the pair's reading. One control whatever the cause
     /// ([`CurvedUnread`]): each aborts the planar reading and is what its
     /// callers read the tangent cones past ([`TouchUnread::curved_unread`]).
     /// The causes are named apart so a refusal says which it was, not to
@@ -3814,6 +3829,81 @@ pub(crate) struct Ruled<T: Real> {
     pub(crate) clear: T,
 }
 
+/// **How far out a ruled face's arc is read, and the one verdict that a
+/// reading that far gives** ([`FaceSector::chord`]; `src/link/README.md`,
+/// the chord reading, has the argument for each). What a reading hands
+/// back is [`Self::Read`], so none is handed a verdict that its reach does
+/// not license.
+pub(crate) trait ChordReach<T: Decide>: Copy {
+    /// What a reading this far out says.
+    type Read;
+
+    /// Whether the arc's point decidedly behind the plane is enough, with
+    /// the tangent undecided or decided off it.
+    const TAKES_A_POINT_BEHIND: bool;
+
+    /// How far the arc's point may stand from `p`: `half`, half the length
+    /// given, of the wall's own (`own`) and of any other bound; `level` is
+    /// where the arc runs level with the plane.
+    fn lever(self, own: T, half: impl Fn(T) -> T, level: impl Fn() -> T) -> T;
+
+    /// What the judged stand-in says at this reach, or why it did not
+    /// stand.
+    fn read(judged: Result<TouchVerdict, TouchUnread>) -> Self::Read;
+}
+
+/// **The reach of a rest**: the wall's own lever, however little of its
+/// plane the other face covers. A crossing read here may lie past that
+/// face's end, so it is in the band.
+#[derive(Clone, Copy)]
+pub(crate) struct RestReach;
+
+impl<T: Decide> ChordReach<T> for RestReach {
+    type Read = Result<rest::Rest, TouchUnread>;
+    const TAKES_A_POINT_BEHIND: bool = false;
+
+    fn lever(self, own: T, half: impl Fn(T) -> T, _: impl Fn() -> T) -> T {
+        half(own)
+    }
+
+    fn read(judged: Result<TouchVerdict, TouchUnread>) -> Self::Read {
+        match judged? {
+            TouchVerdict::Rest(rest) => Ok(rest),
+            TouchVerdict::Crossing => Err(TouchUnread::InBand),
+            TouchVerdict::Unread(why) => Err(why),
+        }
+    }
+}
+
+/// **The reach of a crossing**, which reads whether there is one: `filled`
+/// is a radius about `p` that the other face fills, and the arc's point
+/// stands within half of it. A rest read here may end where the wall comes
+/// back through the face, so it reads as no crossing and nothing more.
+#[derive(Clone, Copy)]
+pub(crate) enum CrossingReach<T> {
+    /// As far out as the wall and `filled` allow.
+    Filled(T),
+    /// No farther than where the arc runs level with the plane, its
+    /// deepest: a crossing that the arc comes back from.
+    Level(T),
+}
+
+impl<T: Decide> ChordReach<T> for CrossingReach<T> {
+    type Read = bool;
+    const TAKES_A_POINT_BEHIND: bool = true;
+
+    fn lever(self, own: T, half: impl Fn(T) -> T, level: impl Fn() -> T) -> T {
+        match self {
+            Self::Filled(filled) => half(own.min(filled)),
+            Self::Level(filled) => half(own.min(filled)).min(level()),
+        }
+    }
+
+    fn read(judged: Result<TouchVerdict, TouchUnread>) -> bool {
+        matches!(judged, Ok(TouchVerdict::Crossing))
+    }
+}
+
 /// **A ruled face's chord** ([`FaceSector::chord`]): the sector that
 /// stands in for the face, and the lens between the face and the chord,
 /// as the unit directions square to the edge that bound it (the face's
@@ -3835,33 +3925,34 @@ impl<T: Decide> FaceSector<T> {
     ///
     /// The face's parallel circle through `p` leaves it along the face's
     /// tangent `h`, square to the edge, and reaches the face's real point
-    /// `q` at the lever `ℓ`, half the lesser of the face's clearance and
-    /// the circle's radius. `q` and the tangent point `p + h·ℓ` are read
-    /// against the plane: both decided alike, or the tangent Zero and `q`
-    /// decided, put the arc on `q`'s side (to within `z/(2K)` of the
-    /// plane, `z` the band's zero), and the face is read as the
+    /// `q` at the lever `ℓ`, at most half the lesser of the face's clearance
+    /// and the circle's radius, held in by `reach`. `q` and the tangent
+    /// point `p + h·ℓ` are read against the plane: both decided alike, or
+    /// the tangent Zero and `q` decided, put the arc on `q`'s side (to
+    /// within `z/(2K)` of the plane, `z` the band's zero). For a crossing
+    /// `q` behind the plane is enough, whatever the tangent reads
+    /// ([`ChordReach::TAKES_A_POINT_BEHIND`]). The face is then read as the
     /// half-plane from the edge through `q`, oriented as the face. Its
     /// ball is the distance from `p` to the carrier's ruling through `q`,
     /// inside which the face lies between its two rulings: the radius the
-    /// stand-in answers for. The fan's own chords stand `1.01·ℓ` off, so
-    /// the cap moves where a crossing is confirmed by a hundredth of the
-    /// lever on a cylinder and by the cone's shortfall on a cone; it is
-    /// kept as the honest radius, not for a verdict it changes.
-    /// The argument is `crates/topo/README.md`'s (tier 3′, the chord
-    /// reading); it needs every other sheet of the edge outside the lens
-    /// between the arc and the chord, which [`chords_clear`] reads before
+    /// stand-in answers for, which the fan's own chords stand past.
+    /// The argument is `src/link/README.md`'s (the chord reading); it needs
+    /// every other sheet of the edge outside the lens between the arc and
+    /// the chord, which [`chords_clear`] reads before
     /// it hands the stand-in out, and a cone's apex outside the edge.
     ///
     /// A face on another carrier, an edge off the carrier's ruling
     /// through `p`, or a cone's apex decidedly inside the edge, is
-    /// [`crate::CurvedUnread::Unreadable`]; a reading in band, or an arc decided
-    /// to cross the plane short of `q`, [`TouchUnread::InBand`]; the arc
-    /// lying in the plane to `q`, [`TouchUnread::Degenerate`]; a lever
-    /// that is not a positive number, [`TouchUnread::ChordScale`].
-    pub(crate) fn chord(
+    /// [`crate::CurvedUnread::Unreadable`]; a reading in band, or an arc
+    /// decided to cross the plane short of `q`, but for one read for a
+    /// crossing that ends behind it, [`TouchUnread::InBand`]; the arc lying
+    /// in the plane to `q`, [`TouchUnread::Degenerate`]; a lever that is not
+    /// a positive number, [`TouchUnread::ChordScale`].
+    pub(crate) fn chord<R: ChordReach<T>>(
         face: &Ruled<T>,
         p: Point3<T>,
         plane: Vec3<T>,
+        reach: R,
         band: Band,
     ) -> Result<RuledChord<T>, TouchUnread> {
         use Sign::{Negative, Positive, Zero};
@@ -3881,7 +3972,16 @@ impl<T: Decide> FaceSector<T> {
         let (along, m0) = (face.along, face.outward);
         let radial = p - centre;
         let rho = radial.norm();
-        let lever = face.clear.min(rho) * T::from_f64(0.5);
+        let lever = reach.lever(
+            face.clear.min(rho),
+            |length| length * T::from_f64(0.5),
+            || {
+                // The circle runs level with the plane at its two points
+                // farthest off it.
+                let across = (plane - axis.get() * axis.get().dot(plane)).normalize() * rho;
+                (radial - across).norm().min((radial + across).norm())
+            },
+        );
         if !geom_core::is_finite_length(lever) || geom_core::is_zero_length(lever, lever) {
             return Err(TouchUnread::ChordScale);
         }
@@ -3929,6 +4029,7 @@ impl<T: Decide> FaceSector<T> {
         match (side(p + h * lever), side(q)) {
             (Some(a @ (Positive | Negative)), Some(b)) if a == b => {}
             (Some(Zero), Some(Positive | Negative)) => {}
+            (_, Some(Negative)) if R::TAKES_A_POINT_BEHIND => {}
             (Some(Zero), Some(Zero)) => return Err(TouchUnread::Degenerate),
             _ => return Err(TouchUnread::InBand),
         }
@@ -4059,6 +4160,11 @@ pub(crate) fn clearance<T: Decide>(
 }
 
 impl<T: Decide> Link<T> {
+    /// The radius about the link's point that its faces' wedges fill.
+    pub(crate) fn filled(&self) -> T {
+        self.ball.ball
+    }
+
     /// **The link at vertex `v` of `body`**: every face around the
     /// vertex, a sector at each place its loops pass through `v`.
     ///

@@ -2,12 +2,13 @@
 id: a-joined-shallow-bracket-wholly-inside-the-face-refuses
 kind: issue
 title: a joined shallow bracket wholly inside the face refuses: is a crossing within reach of an end vertex on the face that vertex's meeting or a pierce of the face?
-status: open
+status: closed
 opened: 2026-12-14
+closed: 2026-12-25
 priority: P2
 cost: M
-design: true
 refs: [9147]
+pr: 10816
 ---
 
 
@@ -39,3 +40,7 @@ Until it is answered, the refusal is honest and typed. It over-refuses beside th
 SPLICE's `one-owner-of-an-end` (PR 9688) makes a root that the end rule joins to an end that end's meeting in the face reading too. `JoinedRead::Inside` is deleted, and `joined_on_face` never makes a meeting at the root. The trim reads only whether the end's meeting, along its run, is on the face (`walk_joined`, `stretch_reading::RunRead::toward_end`). So the "pierce of the face's interior" answer to this row's question no longer exists in the tree: a joined crossing within reach of an end vertex is that vertex's meeting, as at `y = 0`.
 
 What may still over-refuse is the reading of a joined bracket that keeps the end. `toward_end` locates the bracket's piece and the pieces between it and the end only where the bracket lies strictly to one side of the end's parameter. A bracket that holds the end reads `Unproved` and refuses `RUN_ACROSS_THE_TRIM`, as before. That is by inspection: r2's probe was not re-run on this head. The question left for this row is narrower: a joined bracket that holds the end, wholly inside the face, should read the end vertex's.
+
+## 2026-12-24: the bracket is not read against the face (branch `splice/joined-run-boundary`)
+
+The face reading reads a joined run from the end and not from the root (`face_reading::on_the_run`), so a joined bracket is read against no trim, whether or not it holds the end. Where the run meets no member of the face's boundary, the meeting is the end vertex's, which is the answer this row was left asking for. Row: `topo`'s `end_rule_rows::a_joined_root_inside_the_face_is_the_ends_wherever_the_part_stands`, r2's cubic at its offsets along `y`.

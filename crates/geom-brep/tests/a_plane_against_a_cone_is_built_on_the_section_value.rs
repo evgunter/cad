@@ -17,7 +17,7 @@ use crate::shared::tol::band;
 use geom::{Curve3, Surface};
 use geom_brep::{
     CarryError, CarryRefusal, ClassCarrier, ComponentShape, ExtentBall, NoCarrier, OpenConic,
-    PairPose, PairSection, PairSide, SectionComponent, SectionNode, SectionRead, SiteReading,
+    PairPose, PairSection, SectionComponent, SectionNode, SectionRead, SiteReading,
 };
 use geom_core::test_support::Placed;
 use geom_core::{NoLane, Point3, Vec3};
@@ -310,7 +310,7 @@ fn every_plane_cone_pose_lists_its_components() {
                         assert!(section.nodes().is_empty(), "{what}: no node");
                     }
                     Listed::Node => {
-                        node_rows(&what, &section, (&p, at, apex, region), plane_first);
+                        node_rows(&what, &section, (&p, at, apex, region));
                     }
                     Listed::Lines => {
                         assert!(section.nodes().is_empty(), "{what}: no node");
@@ -382,16 +382,15 @@ fn every_plane_cone_pose_lists_its_components() {
 
 /// The node's rows: one node at the apex, its normal the plane's (red
 /// against a node whose normal is negated), its
-/// lines the two generators, the cone `above` exactly where sector 0's
-/// bisector runs inside the cone's solid (either nappe), read off the
-/// cone's own half-angle; four rays, each a span of its generator from
+/// lines the two generators, sector 0's bisector inside the cone's solid
+/// (either nappe), read off the cone's own half-angle, and no surface
+/// `above` there; four rays, each a span of its generator from
 /// the apex out to the region's boundary, ending at the node by the ray
 /// it leaves along, each ray named once.
 fn node_rows(
     what: &str,
     section: &PairSection<f64>,
     (p, at, apex, region): (&Surface<f64>, Placed, Point3<f64>, ExtentBall<f64>),
-    plane_first: bool,
 ) {
     let [node] = section.nodes() else {
         panic!("{what}: the apex's node, got {:?}", section.nodes());
@@ -408,16 +407,8 @@ fn node_rows(
     let bisector = node.lines[0].normalize() + node.lines[1].normalize();
     let axis = at.vec(Vec3::unit_z());
     let inside = (axis.dot(bisector).abs() / bisector.norm()).acos() < ALPHA;
-    let cone_side = if plane_first {
-        PairSide::Second
-    } else {
-        PairSide::First
-    };
-    assert_eq!(
-        node.above,
-        if inside { cone_side } else { cone_side.other() },
-        "{what}: the surface above sector 0 (its bisector inside the cone: {inside})"
-    );
+    assert!(inside, "{what}: sector 0 is inside the cone");
+    assert_eq!(node.above, None, "{what}: no surface is above at an apex");
     let components = section.counted().unwrap();
     assert_eq!(components.len(), 4, "{what}: four rays");
     let mut named = [false; 4];

@@ -337,7 +337,7 @@ fn r1_the_sharp_arc_seam_is_told_to_use_a_target_it_cannot_take() {
     };
     let msg = err.to_string();
     println!("R1: sharp-arc seam -> {msg}");
-    assert!(msg.contains("Start.arrives_tangent()"), "{msg}");
+    assert!(msg.contains("`arrives_tangent`"), "{msg}");
     // The recourse is real: the same chain closes with it.
     let closed = Open
         .at(Point2::new(0.0, 0.0))

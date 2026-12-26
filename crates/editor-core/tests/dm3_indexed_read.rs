@@ -138,7 +138,6 @@ fn a_union_of_a_family_and_of_its_members_spelled_name_and_build_alike() {
 #[test]
 fn an_indexed_read_at_a_body_seat_reads_that_member() {
     let (doc, cube, xs) = family("dm3-member-at-seat");
-    let read = fixture::out(&doc, xs);
     let tool = fixture::plane_on(&doc, cube, [0.0, 0.0, 0.5], [0.0, 0.0, 1.0]);
     let (doc, split) = insert(
         doc,
@@ -179,11 +178,18 @@ fn an_indexed_read_at_a_body_seat_reads_that_member() {
         least_x(&ev, cut),
         volume(&ev, cut)
     );
+    let of_member = |n: &StableName| match n.path.first() {
+        Some(RoleSeg::Member { at, .. }) if n.node == xs => at.first().map(|&(_, i)| i),
+        _ => None,
+    };
+    let kept = names(&ev, cut);
     assert!(
-        names(&ev, cut)
-            .iter()
-            .any(|n| carried_instance(n, read) == Some(1)),
-        "the cut's names are keyed by the family read, carrying member 1's"
+        kept.iter().any(|n| of_member(n) == Some(1)),
+        "the cut passes on member 1's names, as the family's"
+    );
+    assert!(
+        kept.iter().all(|n| of_member(n) != Some(0)),
+        "and holds none of member 0's, its tool's, as its body's"
     );
 }
 
