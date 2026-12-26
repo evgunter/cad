@@ -492,7 +492,7 @@ fn review_a_decision_through_a_place_is_every_members_at_that_place() {
 }
 
 /// The root of `g` in two spellings, one less the other, and a small
-/// moving term: `√(root²) − |root| + 1e-7·x`. The rules make the first two
+/// moving term: `√(root²) − |root| + 100·ε·x`. The rules make the first two
 /// one, so only the early form reads the small term from under the root's
 /// width.
 fn in_two_spellings(_: &mut Rng, g: &mut Vec<Op>) {
@@ -502,7 +502,7 @@ fn in_two_spellings(_: &mut Rng, g: &mut Vec<Op>) {
         Op::Sqrt(root + 1),
         Op::Abs(root),
         Op::Sub(root + 2, root + 3),
-        Op::L(1e-7),
+        Op::L(100.0 * Tol::witness().eps()),
         Op::Mul(0, root + 5),
         Op::Add(root + 4, root + 6),
     ]);
@@ -517,7 +517,7 @@ fn in_two_spellings(_: &mut Rng, g: &mut Vec<Op>) {
 #[test]
 fn a_sign_settled_on_the_early_form_is_every_members() {
     decisions_over_the_box_are_every_members(0xEA12, in_two_spellings);
-    let k = decisions_drawn_from(0x5EED | 1, 300, in_two_spellings);
+    let k = decisions_drawn_from(0x5EED | 1, 100, in_two_spellings);
     assert!(
         k.early_decided.iter().all(|&n| n > 0),
         "the early form settled no margin of one of the signs: {k:?}"

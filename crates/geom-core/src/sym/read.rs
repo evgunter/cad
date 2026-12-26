@@ -1299,17 +1299,22 @@ mod tests {
         (x * x).sqrt() - x.abs() - lit(pad)
     }
 
+    /// The box the two spellings are read over, and a pad past the band.
+    fn quarter() -> (S, f64) {
+        (param("x", 0.2, 0.3), 20.0 * Tol::witness().eps())
+    }
+
     /// **Two spellings of one distance leave their pad, whatever the
-    /// box**: `√(x²) − |x| − 2e-8` over `0.25 ± 0.00025` is `−2e-8` at every member,
+    /// box**: `√(x²) − |x| − pad` over `0.25 ± 0.05` is `−pad` at every member,
     /// and is decided so. Its value is as wide as the box and its first-order
-    /// enclosure as the box's square, 2.5e-7, and its normal form keeps
+    /// enclosure as the box's square, about 0.01, and its normal form keeps
     /// the root and the magnitude as two unknowns. Undecided without the
     /// door's third method.
     #[test]
     fn two_spellings_of_one_distance_leave_their_pad() {
         let ((out, counts), sym) = shipped(|| {
-            let x = param("x", 0.25 - 2.5e-4, 0.25 + 2.5e-4);
-            let m = two_spellings(x, 2e-8);
+            let (x, pad) = quarter();
+            let m = two_spellings(x, pad);
             (decided(m), read_counts().expect("a session"))
         });
         let read = out.expect("the early form is the constant");
@@ -1331,9 +1336,9 @@ mod tests {
     #[test]
     fn an_invalid_value_is_not_read_on_its_early_form() {
         let ((out, counts), _) = shipped(|| {
-            let x = param("x", 0.25 - 2.5e-4, 0.25 + 2.5e-4);
+            let (x, pad) = quarter();
             let nothing = (x * x - x * x).sqrt();
-            let m = two_spellings(x, 2e-8) + nothing * nothing;
+            let m = two_spellings(x, pad) + nothing * nothing;
             assert!(!m.value().is_certified(), "the value is invalid");
             (decided(m), read_counts().expect("a session"))
         });
@@ -1371,10 +1376,10 @@ mod tests {
     #[test]
     fn an_early_form_with_no_enclosure_declines() {
         let ((out, counts), _) = shipped(|| {
-            let x = param("x", 0.25 - 2.5e-4, 0.25 + 2.5e-4);
+            let (x, pad) = quarter();
             let o = S::opaque(Interval::from_bounds(-1e-3, 1e-3));
             (
-                decided(two_spellings(x, 2e-8) + o),
+                decided(two_spellings(x, pad) + o),
                 read_counts().expect("a session"),
             )
         });

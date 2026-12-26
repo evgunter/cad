@@ -786,8 +786,8 @@ mod tests {
     /// for it (it builds the plain and early forms of what it renders)
     /// and its record has no form. With the read door shut nothing builds
     /// a form; with it open the door reads the margin on its normal form
-    /// (four forms, the door's own read, the same as with no report), and
-    /// the record still has none. Red under the mutant that renders
+    /// and on its early one (four nodes in each, the door's own reads, the
+    /// same as with no report), and the record still has none. Red under the mutant that renders
     /// before the refutation.
     #[test]
     fn a_refuted_decision_renders_no_form_for_the_shape_report() {
@@ -804,7 +804,7 @@ mod tests {
                 shipped(run).0
             }
         };
-        for (open, built) in [(false, 0), (true, 4)] {
+        for (open, built) in [(false, 0), (true, 8)] {
             let (forms, shapes) = reported(open);
             assert_eq!(
                 forms, built,
@@ -817,7 +817,7 @@ mod tests {
             let x = param("x", -1.0, 1.0);
             asked(x * x - lit(0.01))
         });
-        assert_eq!(unreported, 4, "the door builds as many with no report");
+        assert_eq!(unreported, 8, "the door builds as many with no report");
     }
 
     /// **With the read door open, a refuted margin is read on its normal
@@ -825,8 +825,10 @@ mod tests {
     /// form for a refuted margin, a non-identity whose sign is to be
     /// had). The refuter's rows above run with the door shut and build no
     /// form; with it open the door builds the margin's forms where its
-    /// first-order read leaves the value unsettled: 4 for `x² − 0.01`, 4
-    /// for `max(x, −x) − x`, 5 and 10 for the refuted selects. Every
+    /// first-order read leaves the value unsettled, the normal form's and
+    /// then the early form's, over the same nodes: 4 and 4 for `x² − 0.01`,
+    /// 4 and 4 for `max(x, −x) − x`, 5 and 5, and 10 and 10, for the refuted
+    /// selects. Every
     /// decision's sign and the session's counts (the tier's symbolic and
     /// numeric decisions, its retries and its frozen walks) are the
     /// same open and shut: the door's forms are its own read, not the
@@ -843,7 +845,7 @@ mod tests {
                     let x = param("x", -1.0, 1.0);
                     x * x - lit(0.01)
                 }),
-                4,
+                8,
             ),
             (
                 "max(x, −x) − x",
@@ -854,7 +856,7 @@ mod tests {
                         Real::max(x, -x) - x
                     }
                 }),
-                4,
+                8,
             ),
             (
                 "select(x, 1, x − p)",
@@ -865,7 +867,7 @@ mod tests {
                         x.select_le_zero(lit(1.0), x - lit(p))
                     }
                 }),
-                5,
+                10,
             ),
             (
                 "select(π − fl(π), x − p + 0.05, 0.5)",
@@ -877,7 +879,7 @@ mod tests {
                         d.select_le_zero(x - lit(p) + lit(0.05), lit(0.5))
                     }
                 }),
-                10,
+                20,
             ),
         ];
         for (label, m, built) in &margins {
@@ -929,7 +931,7 @@ mod tests {
     fn a_margin_another_leaf_recorded_is_read() {
         // The read door shut, then open: it builds the margin's forms of
         // its own over the drive's table (C1).
-        for (rules, built) in [(rules(), 0), (SymRules::shipped(), 4)] {
+        for (rules, built) in [(rules(), 0), (SymRules::shipped(), 8)] {
             read_across_leaves(rules, built);
         }
     }
