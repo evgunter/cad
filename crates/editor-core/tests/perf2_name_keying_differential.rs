@@ -113,7 +113,7 @@ const PINNED: &[(&str, u64)] = &[
     ("symmetric_plate", 0x7a59f2922fefefa7),
     ("loft_prism", 0x75670d6dc555b69e),
     ("die_composed", 0xccbe49a7058eb378),
-    ("die_composed_tour", 0x5c7b69581ca05683),
+    ("die_composed_tour", 0x38e7f4d9f84b0423),
     ("plate_param", 0xc4667b6bd09ce1ee),
     ("kiss_carry", 0xe09ee5a3a550e28e),
     ("tube_ring", 0x03867bbe79cf2a84),

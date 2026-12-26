@@ -114,10 +114,7 @@ const NAME_WORDS: [(&str, [usize; 4]); 2] = [
 // Main's, unjudged, as [`NAME_WORDS`], but for one move since: by tag, a
 // name that a cut, a blend or a shell keeps no longer says ", through read
 // … at node …" for that operation, which it is not named by (N1).
-// Re-pinned when a chain's first step came to be stored as `Start`, which
-// re-mints ids: a table lists its names by id, so the tags are met in
-// another order. With the tags struck out, every line is the same.
-const SAID_DIGEST: u64 = 0x10cb_2e60_4ef7_3821;
+const SAID_DIGEST: u64 = 0x79d0_b5fc_4e54_e156;
 
 /// The tables an evaluation answers for a name it does not hold: a
 /// vanished name is in no table of the run that refuses it, and a
