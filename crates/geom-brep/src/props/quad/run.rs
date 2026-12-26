@@ -407,15 +407,17 @@ pub(in crate::props) struct Run<'c> {
     /// The extent escalation of the last round [`Run::ask`] sent back to
     /// refine, until a later round's gate decides.
     sent_back: Option<PropsError>,
+    q: geom_core::steplog::Q,
 }
 
 impl<'c> Run<'c> {
     /// The call over `window`. `cost(round)` is that round's weighted
     /// cell count.
+    #[track_caller]
     pub(in crate::props) fn enter(window: RoundWindow, cost: &'c dyn Fn(usize) -> usize) -> Self {
         Self {
             window,
-            work: Counter::new(Allowed::fixed(Cap::new(
+            work: Counter::bare(Allowed::fixed(Cap::new(
                 &Counted {
                     name: "quadrature_work",
                     unit: "weighted cell evaluations",
@@ -428,6 +430,7 @@ impl<'c> Run<'c> {
             narrowest: None,
             removable: 0.0,
             sent_back: None,
+            q: geom_core::steplog::q_at("quad", window.budget, ""),
         }
     }
 
@@ -468,6 +471,7 @@ impl<'c> Run<'c> {
     pub(in crate::props) fn charge_entry(&mut self, work: usize) {
         self.entry = self.entry.saturating_add(work);
         self.work.spend(work);
+        self.q.add(work);
         WORK_SPENT.with(|spent| spent.set(spent.get().wrapping_add(work)));
     }
 
@@ -484,6 +488,7 @@ impl<'c> Run<'c> {
         ROUNDS_RUN.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         let cost = (self.cost)(round);
         self.work.spend(cost);
+        self.q.add(cost);
         WORK_SPENT.with(|spent| spent.set(spent.get().wrapping_add(cost)));
         self.removable = removable;
         let width = bounds.flux.width();
@@ -494,10 +499,13 @@ impl<'c> Run<'c> {
             self.narrowest = Some((round, bounds));
         }
         if removable * FLOOR_SHARE_INV <= width {
+            self.q.end("floor");
             LaneStop::Floor
         } else if self.work.admits((self.cost)(round + 1)) {
+            self.q.end("open");
             LaneStop::Refinable
         } else {
+            self.q.end("cap");
             LaneStop::Wall
         }
     }

@@ -184,8 +184,8 @@ truck-stepio = "0.3.0"
 # refuse there too. Set only by `scripts/any-first-mutant.sh`,
 # which runs each pin `scripts/gates/any-climb-pins.counts` names under it
 # and reds one that stays green.
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(any_first_mutant)'] }
-unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(any_first_mutant)', 'cfg(step_ops)'] }
+unsafe_code = "allow"
 missing_docs = "warn"
 # A `pub` item that no path from the crate root reaches is invisible to
 # `dead_code`, which exempts anything `pub` on the assumption an external

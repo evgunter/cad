@@ -313,6 +313,7 @@ impl<T: Real> SurfaceWindow<'_, T> {
     pub fn eval_in_span(self, u: T, v: T) -> Point3<T> {
         let bu = spline::basis::basis_funs_in(self.span_u, u);
         let bv = spline::basis::basis_funs_in(self.span_v, v);
+        geom_core::steplog::leaf(geom_core::steplog::COEFF, 4 * bu.len() * bv.len());
         let (mut x, mut y, mut z, mut w) = (T::zero(), T::zero(), T::zero(), T::zero());
         for (i, bui) in bu.iter().enumerate() {
             // Indexed off the window base, deliberately: the basis row
@@ -348,6 +349,7 @@ impl<T: Real> SurfaceWindow<'_, T> {
     pub fn ders_in_span(self, u: T, v: T) -> SurfaceJet<T> {
         let du = spline::basis::ders_basis_funs_in(self.span_u, u, 2);
         let dv = spline::basis::ders_basis_funs_in(self.span_v, v, 2);
+        geom_core::steplog::leaf(geom_core::steplog::COEFF, 24 * du[0].len() * dv[0].len());
         // Homogeneous partials A_kl for the six (k, l) with k + l ≤ 2,
         // indexed [k][l]; each lane accumulated in the double
         // ascending pass.
@@ -424,6 +426,7 @@ impl<T: Real> SurfaceWindow<'_, T> {
     pub fn ders3_in_span(self, u: T, v: T) -> SurfaceJet3<T> {
         let du = spline::basis::ders_basis_funs_in(self.span_u, u, 3);
         let dv = spline::basis::ders_basis_funs_in(self.span_v, v, 3);
+        geom_core::steplog::leaf(geom_core::steplog::COEFF, 40 * du[0].len() * dv[0].len());
         // Homogeneous partials A_kl for the ten (k, l) with k + l ≤ 3,
         // indexed [k][l]; each lane accumulated in the double
         // ascending pass (the second-order pass's shape, one order up).

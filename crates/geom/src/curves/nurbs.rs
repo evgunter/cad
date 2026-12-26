@@ -515,6 +515,7 @@ macro_rules! nurbs_curve {
             /// polynomial extension (documented garbage-out).
             pub fn eval_in_span(self, t: T) -> $Point<T> {
                 let basis = spline::basis::basis_funs_in(self.span, t);
+                geom_core::steplog::leaf(geom_core::steplog::COEFF, 4 * basis.len());
                 // The window's base is subtracted once inside `Span`,
                 // so what remains here is an addition. Indexing (not
                 // `zip`) deliberately: `basis` is `degree + 1` long and
@@ -548,6 +549,7 @@ macro_rules! nurbs_curve {
             /// row it would discard.
             fn homogeneous<const N: usize>(self, t: T) -> ([[T; N]; $dim], [T; N]) {
                 let ders = spline::basis::ders_basis_funs_in(self.span, t, N - 1);
+                geom_core::steplog::leaf(geom_core::steplog::COEFF, 4 * N * ders[0].len());
                 // Indexed off the window base, exactly as
                 // [`Self::eval_in_span`]. A `zip` against a window slice
                 // would be the wrong shape here: `ders`' row length and

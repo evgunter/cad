@@ -56,6 +56,7 @@ pub mod test_support;
 pub mod told;
 pub mod tolerance;
 pub mod value_view;
+pub mod steplog;
 pub mod work;
 
 /// **The golden angle**, `2π·(1 − 1/φ)` radians: as far from every

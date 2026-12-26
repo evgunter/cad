@@ -1130,7 +1130,7 @@ pub(crate) struct Work {
 
 impl Work {
     /// A build of at most `rounds` rounds that add at most `knots` knots.
-    pub(crate) const fn new(rounds: Cap, knots: Cap) -> Self {
+    pub(crate) fn new(rounds: Cap, knots: Cap) -> Self {
         Self {
             rounds: Counter::new(Allowed::fixed(rounds)),
             knots: Counter::new(Allowed::fixed(knots)),
@@ -1140,7 +1140,7 @@ impl Work {
     /// Why a round that still misses and asks for `asked` knots is the
     /// build's last, `None` where another follows. The floor is asked
     /// first: a build that ends at both could answer at no other bound.
-    pub(crate) const fn stuck(&self, asked: usize) -> Option<Stuck> {
+    pub(crate) fn stuck(&self, asked: usize) -> Option<Stuck> {
         if asked == 0 {
             Some(Stuck::Floor)
         } else if !self.rounds.admits(1) {
@@ -1153,7 +1153,7 @@ impl Work {
     }
 
     /// Another round, which adds `knots`.
-    pub(crate) const fn spend(&mut self, knots: usize) {
+    pub(crate) fn spend(&mut self, knots: usize) {
         self.rounds.spend(1);
         self.knots.spend(knots);
     }

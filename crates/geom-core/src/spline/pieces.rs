@@ -217,6 +217,8 @@ pub fn blossom<T: Real, V: Copy + Add<Output = V> + Sub<Output = V> + Mul<T, Out
     arg: impl Fn(usize) -> T,
 ) -> Option<V> {
     let n = active.len().checked_sub(1)?;
+    crate::steplog::leaf(crate::steplog::SPLINE, 1);
+    crate::steplog::leaf(crate::steplog::COEFF, n * (n + 1) / 2 + 1);
     let mut d = active.to_vec();
     for r in 1..=n {
         let t = arg(r);
@@ -285,6 +287,8 @@ pub(super) fn convex_row<T: Real, V: Copy + Add<Output = V> + Mul<T, Output = V>
     (u0, u1): (T, T),
 ) -> Option<Vec<V>> {
     let n = active.len().checked_sub(1)?;
+    crate::steplog::leaf(crate::steplog::SPLINE, 1);
+    crate::steplog::leaf(crate::steplog::COEFF, n * (n + 1) + 1);
     let knot = |j: usize| knots.get(first + j).copied();
     let step = |x: V, y: V, alpha: T| x * (T::one() - alpha) + y * alpha;
     let mut d = active.to_vec();

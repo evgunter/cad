@@ -488,6 +488,8 @@ impl Add for Interval {
     type Output = Self;
 
     fn add(self, rhs: Self) -> Self {
+        #[cfg(step_ops)]
+        crate::steplog::leaf(crate::steplog::IVAL, 1);
         Self(self.0 + rhs.0)
     }
 }
@@ -496,6 +498,8 @@ impl Sub for Interval {
     type Output = Self;
 
     fn sub(self, rhs: Self) -> Self {
+        #[cfg(step_ops)]
+        crate::steplog::leaf(crate::steplog::IVAL, 1);
         Self(self.0 - rhs.0)
     }
 }
@@ -504,6 +508,8 @@ impl Mul for Interval {
     type Output = Self;
 
     fn mul(self, rhs: Self) -> Self {
+        #[cfg(step_ops)]
+        crate::steplog::leaf(crate::steplog::IVAL, 1);
         Self(self.0 * rhs.0)
     }
 }
@@ -512,6 +518,8 @@ impl Div for Interval {
     type Output = Self;
 
     fn div(self, rhs: Self) -> Self {
+        #[cfg(step_ops)]
+        crate::steplog::leaf(crate::steplog::IVAL, 1);
         Self(self.0 / rhs.0)
     }
 }

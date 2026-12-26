@@ -215,6 +215,8 @@ impl TensorNet {
     /// window and an out-of-range index are both refused.
     #[must_use]
     pub fn window_hull(&self, wu: &RangeInclusive<usize>, wv: &RangeInclusive<usize>) -> Interval {
+        crate::steplog::leaf(crate::steplog::SPLINE, 1);
+        crate::steplog::leaf(crate::steplog::COEFF, wu.clone().count() * wv.clone().count());
         let mut acc: Option<Interval> = None;
         for i in wu.clone() {
             for j in wv.clone() {

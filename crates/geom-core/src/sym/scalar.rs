@@ -647,6 +647,7 @@ impl<T: Real> Sym<T> {
             "{op:?} takes {} operands",
             op.arity()
         );
+        crate::steplog::leaf(crate::steplog::SYM, 1);
         let value = operands.map(|x| x.value);
         let mut kids = [SymId::UNRECORDED; 3];
         for (k, x) in kids.iter_mut().zip(operands) {

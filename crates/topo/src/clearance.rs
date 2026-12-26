@@ -3297,6 +3297,11 @@ impl Sweep {
         k_stats::unlogged("F41", move || {
             let (wa, wb) = (&wa.of[..], &wb.of[..]);
             let injective = same_body && matches!(self.bound, ClearanceBound::StrictlyPositive);
+            let door = geom_core::steplog::q(if injective { "embedding" } else { "clearance_bound" }, self.budgets.max_cell_pairs, core::any::type_name::<T>());
+            door.at("faces", wa.len());
+            door.at("curved", wa.iter().filter(|w| !matches!(w.surface, Surface::Plane { .. })).count());
+            door.at("spline", wa.iter().filter(|w| controls_of(&w.surface) > 0).count());
+            door.at("controls", wa.iter().map(|w| controls_of(&w.surface)).sum());
             // **The prune threshold carries the BAND.** The tree excludes a
             // pair on a raw `separation_lo > pad`, and the engine decides
             // through the funnel, which calls anything within `escalate` of
@@ -3459,6 +3464,9 @@ impl Sweep {
                 // a refusal is held: the first is the one kept, and only the
                 // walk's crossing outranks it.
                 if injective && held.is_none() && x.face != y.face && !sh.is_empty() {
+                    let door = geom_core::steplog::d("part_distance.ask", core::any::type_name::<T>());
+                    door.at("ka", x.surface.kind() as usize);
+                    door.at("kb", y.surface.kind() as usize);
                     let (memo, locals) = (&mut q.region, &mut q.locals);
                     let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
                         let (w, index) = if of.side_b { (y, j) } else { (x, i) };
@@ -3518,7 +3526,8 @@ impl Sweep {
                 receipt.abandoned += (candidates.len() - k - 1) + frontier.len();
                 frontier.clear();
             }
-            let (receipt, deepest) = walk(self.budgets, receipt, frontier, wa, wb, &mut q);
+            let what = if injective { "embedding.walk" } else { "bound.walk" };
+            let (receipt, deepest) = walk(what, self.budgets, receipt, frontier, wa, wb, &mut q);
             let Bound {
                 region,
                 across,
@@ -3532,6 +3541,9 @@ impl Sweep {
                 ..
             } = q;
             widths.deepest = deepest;
+            door.spent(receipt.discharged + receipt.violated + receipt.refused + receipt.abandoned);
+            door.at("candidates", receipt.candidates);
+            door.at("splits", receipt.splits);
             let lower_refusal = held.or(lower_refusal);
             // One count per window the sweep ran over, both sides: a query
             // against itself was handed two copies of one list and counts
@@ -3555,6 +3567,13 @@ impl Sweep {
                 }
             };
             receipt.check_outside_is_a_sub_count();
+            door.end(match &verdict {
+                BoundVerdict::Refused(EngineRefusal::Budget { stop: CellBudget::Pairs { .. }, .. }) => "cap",
+                BoundVerdict::Refused(EngineRefusal::Budget { .. }) => "depth",
+                BoundVerdict::Refused(_) => "refused",
+                BoundVerdict::Holds | BoundVerdict::Within(_) => "holds",
+                _ => "found",
+            });
             BoundReport {
                 verdict,
                 receipt,
@@ -3785,6 +3804,7 @@ impl Walk {
 /// rest of the level and the next one — is counted
 /// [`CellReceipt::abandoned`].
 fn walk<T: Real, Q: Question<T>>(
+    what: &'static str,
     budgets: Budgets,
     receipt: CellReceipt,
     mut frontier: Vec<Task>,
@@ -3801,12 +3821,21 @@ fn walk<T: Real, Q: Question<T>>(
         over_pairs: false,
     };
     let mut deepest = 0;
+    let asked = geom_core::steplog::q(what, budgets.max_cell_pairs, core::any::type_name::<T>());
+    let mut visited = 0usize;
+    let leaves = |r: &CellReceipt| r.discharged + r.violated + r.refused;
+    let tell = |r: &CellReceipt, visited: usize, deepest: u32| {
+        asked.spent(leaves(r) + r.abandoned);
+        asked.at("visited", visited);
+        asked.at("deepest", deepest as usize);
+    };
     while !frontier.is_empty() {
         // The whole-frontier budget check, the driver's own: every task
         // on it becomes at least one leaf, so when they cannot fit none
         // is started.
         let r = &w.receipt;
         if r.discharged + r.violated + r.refused + frontier.len() > budgets.max_cell_pairs {
+            asked.end("cap");
             q.overflow(&mut w.receipt, frontier);
             break;
         }
@@ -3821,18 +3850,45 @@ fn walk<T: Real, Q: Question<T>>(
                 continue;
             };
             deepest = deepest.max(task.pair.depth);
-            if q.pair(&mut w, task, x, y).is_break() {
+            visited += 1;
+            let one = geom_core::steplog::d("pair", what);
+            one.spent(1);
+            one.at("ka", x.surface.kind() as usize);
+            one.at("kb", y.surface.kind() as usize);
+            one.at("ca", controls_of(&x.surface));
+            one.at("cb", controls_of(&y.surface));
+            one.at("same", usize::from(x.face == y.face));
+            one.at("depth", task.pair.depth as usize);
+            let went = q.pair(&mut w, task, x, y);
+            drop(one);
+            if went.is_break() {
+                asked.end("found");
                 w.receipt.abandoned += w.left + w.next.len();
+                tell(&w.receipt, visited, deepest);
                 return (w.receipt, deepest);
             }
         }
         frontier = core::mem::take(&mut w.next);
         if q.level(&frontier).is_break() {
+            asked.end("level");
             w.receipt.abandoned += frontier.len();
             break;
         }
     }
+    if w.over_pairs {
+        asked.end("cap");
+    }
+    tell(&w.receipt, visited, deepest);
     (w.receipt, deepest)
+}
+
+/// Scratch: a spline surface's control points, zero for any other.
+fn controls_of<T: Real>(s: &Surface<T>) -> usize {
+    match s {
+        Surface::Nurbs(n) => n.control_counts().0 * n.control_counts().1,
+        Surface::Approx(a) => a.fit().control_counts().0 * a.fit().control_counts().1,
+        _ => 0,
+    }
 }
 
 /// **What a refusal of the lower bound does to the walk.**
@@ -5698,7 +5754,7 @@ pub fn min_separation<T: geom_brep::ScalarLanes + CertifiedBounds>(
             candidates: frontier.len(),
             ..CellReceipt::default()
         };
-        let (receipt, _) = walk(budgets, receipt, frontier, &wa, &wb, &mut q);
+        let (receipt, _) = walk("min_separation.walk", budgets, receipt, frontier, &wa, &wb, &mut q);
         if let Some(poison) = q.poison {
             return Err(poison);
         }
@@ -6146,7 +6202,7 @@ fn least_distance<T: geom_brep::ScalarLanes + CertifiedBounds>(
         ..CellReceipt::default()
     };
     let (xs, ys) = (core::slice::from_ref(x), core::slice::from_ref(y));
-    walk(budgets, receipt, vec![root], xs, ys, &mut q);
+    walk("bracket.walk", budgets, receipt, vec![root], xs, ys, &mut q);
     *region = q.region;
     // Every way out of the walk reads the bracket: a level read at its
     // end (the last with nothing left to halve), a level that does not
@@ -10369,6 +10425,8 @@ pub fn embedded<
     band: Band,
     budgets: Budgets,
 ) -> EmbeddingReport {
+    let door = geom_core::steplog::d("embedded", core::any::type_name::<T>());
+    door.at("faces", faces.len());
     let lane = ClearanceLane::<T>::certified();
     let side = Side {
         body: of.body(),

@@ -592,6 +592,8 @@ impl CurvePlan {
     /// channel of the wrong length refuses its targets. The refusal
     /// then flows through every hull the caller reads.
     pub fn apply_certified(&self, old: &[Interval]) -> Vec<Interval> {
+        crate::steplog::leaf(crate::steplog::SPLINE, 1);
+        crate::steplog::leaf(crate::steplog::COEFF, old.len() + 1);
         if !self.reference {
             return vec![Interval::refused(); self.knots.control_count()];
         }

@@ -1224,7 +1224,15 @@ pub fn fit_offset_at(
     // The doors, decided BEFORE any fit (DESIGN.md's pre-construction
     // stance): the offset locus must exist, and it must not fold.
     // The ladder is the meters' own (`OFFSET_METER_LADDER`).
-    let (reg, coll) = meter_patch(base, d, band)?;
+    let door = geom_core::steplog::d("offset_fit.door", "f64");
+    door.at("nu", base.control_counts().0);
+    door.at("nv", base.control_counts().1);
+    door.at("pu", base.knots_u_f64_interim().degree());
+    door.at("pv", base.knots_v_f64_interim().degree());
+    let (reg, coll) = {
+        let _q = geom_core::steplog::d("offset_fit.meters", "f64");
+        meter_patch(base, d, band)?
+    };
 
     let (fit, report, round, need) = refine_rounds_at(
         seed_params(base),
@@ -1233,8 +1241,23 @@ pub fn fit_offset_at(
         tolerance,
         allowance,
         |us, vs| {
-            let fit = interpolate_offset_grid(base, d, us, vs)?;
+            let one = geom_core::steplog::d("offset_fit.round", "f64");
+            one.at("gu", us.len());
+            one.at("gv", vs.len());
+            one.at("nu", base.control_counts().0);
+            one.at("nv", base.control_counts().1);
+            one.at("pu", base.knots_u_f64_interim().degree());
+            one.at("pv", base.knots_v_f64_interim().degree());
+            one.spent(us.len() * vs.len());
+            let fit = {
+                let q = geom_core::steplog::d("offset_fit.interpolate", "f64");
+                q.spent(us.len() * vs.len());
+                interpolate_offset_grid(base, d, us, vs)?
+            };
+            let q = geom_core::steplog::d("offset_fit.measure", "f64");
+            q.spent(us.len() * vs.len());
             let report = measure(base, &fit, d, reg.floor)?;
+            q.at("cells", report.cells as usize);
             Ok((fit, report))
         },
     )?;
@@ -1293,7 +1316,9 @@ fn refine_rounds_at<S>(
     // the grid `BestBound`'s recourse claim names.
     let mut descent: Option<Descent<(usize, usize)>> = None;
     let samples = allowance.of(OFFSET_FIT_SAMPLE_CAP);
-    let mut work = Counter::new(allowance.of(OFFSET_FIT_WORK));
+    let mut work = Counter::bare(allowance.of(OFFSET_FIT_WORK));
+    let q = geom_core::steplog::q("offset_fit", allowance.of(OFFSET_FIT_WORK).limit(), "f64");
+    q.at("peak_cap", samples.limit());
     // `round` counts the refinement rounds that produced the current
     // grid — the number a certificate and every refusal below carry.
     // The loop has no fall-through: every exit is a certificate or a
@@ -1314,6 +1339,7 @@ fn refine_rounds_at<S>(
         let achieved = report.hull_sup;
         let grid = (us.len(), vs.len());
         work.spend(grid.0 * grid.1);
+        q.add(grid.0 * grid.1);
         // Cells with no finite bound leave the fit none, and what the
         // round then narrows is the open part of the chart.
         let reach = if report.open == 0 {
@@ -1325,6 +1351,9 @@ fn refine_rounds_at<S>(
         nan_residual_at(report.on_locus_max, tolerance)?;
         if achieved <= tolerance {
             // A grid never loses samples, so the last is the largest.
+            q.end("answer");
+            q.at("rounds", round + 1);
+            q.at("peak", grid.0 * grid.1);
             let need = samples.need(grid.0 * grid.1).and(work.need());
             return Ok((fit, report, round, need));
         }
@@ -1370,6 +1399,12 @@ fn refine_rounds_at<S>(
         // does, on the schedule rather than on the bound. A round that
         // marks nothing ends there too.
         if let Some(ended) = rounds.ended(!next.grew(&us, &vs), wall) {
+            q.end(match ended {
+                Ended::Stalled => "stall",
+                _ => "cap",
+            });
+            q.at("rounds", round + 1);
+            q.at("peak", grid.0 * grid.1);
             return Err(expiry(ended, &rounds, round, grid, &report, d, tolerance));
         }
         descent = Some(rounds);

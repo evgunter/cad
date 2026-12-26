@@ -137,6 +137,7 @@ impl Budget {
 /// # Errors
 ///
 /// [`Exhausted`] past that many reads.
+#[track_caller]
 pub fn bisect<P, R>(
     roots: impl IntoIterator<Item = P>,
     visit: impl FnMut(P) -> Step<P, R>,
@@ -153,6 +154,7 @@ pub fn bisect<P, R>(
 /// # Errors
 ///
 /// [`Exhausted`] where a piece is due with `budget` spent.
+#[track_caller]
 pub fn bisect_within<P, R>(
     roots: impl IntoIterator<Item = P>,
     budget: &mut Budget,
@@ -177,6 +179,7 @@ pub fn bisect_within<P, R>(
 /// # Errors
 ///
 /// [`Exhausted`] where a piece is due with `budget` spent.
+#[track_caller]
 pub fn bisect_breadth_within<P, R>(
     roots: impl IntoIterator<Item = P>,
     budget: &mut Budget,
@@ -187,6 +190,7 @@ pub fn bisect_breadth_within<P, R>(
 
 /// The walk, `halve` putting a piece's halves among the pieces `due`,
 /// whose front is read next.
+#[track_caller]
 fn walk<P, R>(
     roots: impl IntoIterator<Item = P>,
     budget: &mut Budget,
@@ -195,12 +199,16 @@ fn walk<P, R>(
 ) -> Result<Option<R>, Exhausted> {
     let mut due: VecDeque<P> = roots.into_iter().collect();
     let mut wanting = Wanting::default();
+    let q = crate::steplog::q_at("bisect", budget.left, core::any::type_name::<P>());
+    q.at("roots", due.len());
     while let Some(piece) = due.pop_front() {
         if budget.left == 0 {
+            q.end("cap");
             let _ = wanting.rests();
             return Err(Exhausted);
         }
         budget.left -= 1;
+        q.add(1);
         match visit(piece) {
             Step::Settled => {}
             Step::Halve(halves) => halve(&mut due, halves),
@@ -208,7 +216,10 @@ fn walk<P, R>(
                 wanting = wanting.then(want);
                 halve(&mut due, halves);
             }
-            Step::Stop(answer) => return Ok(Some(answer)),
+            Step::Stop(answer) => {
+                q.end("answer");
+                return Ok(Some(answer));
+            }
         }
     }
     Ok(None)

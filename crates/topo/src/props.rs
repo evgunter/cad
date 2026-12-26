@@ -1479,6 +1479,10 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
     members: &mut [&mut SignCertificate<'b, T>],
     mut settle: impl FnMut(&[Round<'_, 'b, T>]) -> Ask<V>,
 ) -> Walked<V> {
+    let door = geom_core::steplog::q("volume.refine", members.iter().map(|m| m.spend.budget.min(1 << 40)).sum(), core::any::type_name::<T>());
+    let before: usize = members.iter().map(|m| m.spend.spent).sum();
+    door.at("faces", members.iter().map(|m| m.runs.len()).sum());
+    let mut steps = 0;
     loop {
         let wants = {
             let rounds: Vec<Round<'_, 'b, T>> = members
@@ -1490,8 +1494,16 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
                     runs: &m.runs,
                 })
                 .collect();
-            match settle(&rounds) {
-                Ask::Decided(verdict) => return Walked::Decided(verdict),
+            let settled = {
+                let _door = geom_core::steplog::d("volume.settle", core::any::type_name::<T>());
+                settle(&rounds)
+            };
+            match settled {
+                Ask::Decided(verdict) => {
+                    door.end("answer");
+                    door.at("steps", steps);
+                    return Walked::Decided(verdict);
+                }
                 Ask::Refine(wants) => wants,
             }
         };
@@ -1509,7 +1521,11 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
                 face_flux_read(body, run.face, band, &hook, tol, read, run.about, None)
             });
         }
+        steps += 1;
+        door.spent(members.iter().map(|m| m.spend.spent).sum::<usize>() - before);
         if !moved {
+            door.at("steps", steps);
+            door.end(if members.iter().any(|m| m.runs.iter().any(|r| !r.units(0).is_empty())) { "cap" } else { "floor" });
             let refused = members
                 .iter()
                 .enumerate()
@@ -1905,7 +1921,12 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
             .of_reading(0)
             .map_err(|readings| MassPropsError::Budget { readings })?;
         let hook = round_hook(quad);
-        let refs = References::of(body, faces.iter().copied(), band, quad, Some(entered));
+        let door = geom_core::steplog::q("volume.reading", 0, core::any::type_name::<T>());
+        door.at("faces", faces.len());
+        let refs = {
+            let _door = geom_core::steplog::d("volume.references", core::any::type_name::<T>());
+            References::of(body, faces.iter().copied(), band, quad, Some(entered))
+        };
         let run = |&face_key: &FaceKey| {
             face_flux(
                 body,
@@ -1926,6 +1947,7 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
             FaceWalk::Serial => decide_faces_serially(faces, run),
         }?;
         let mut certificate = Self::of_runs(body, band, tol, quad, runs);
+        door.spent(certificate.reading());
         certificate.spend = Spend::reading(budget, certificate.reading())
             .map_err(|readings| MassPropsError::Budget { readings })?;
         Ok(certificate)
@@ -2551,6 +2573,7 @@ fn rederive<T: geom_core::Certifies>(
     runs: &[FaceRun<T>],
     tight: bool,
 ) -> Result<Rederived, MassPropsError> {
+    let _door = geom_core::steplog::d("volume.rederive", core::any::type_name::<T>());
     if runs.is_empty() {
         return Ok(Rederived {
             volume: Interval::zero(),
@@ -8067,6 +8090,7 @@ fn face_flux_about<T: Decide>(
     about: Point3<T>,
     resolution: Option<f64>,
 ) -> Result<FaceRun<T>, MassPropsError> {
+    let door = geom_core::steplog::d("face_flux", core::any::type_name::<T>());
     let face = body.proven_face(face_key);
     let wrap = |source| MassPropsError::Face {
         face: face_key,
@@ -8078,7 +8102,14 @@ fn face_flux_about<T: Decide>(
         .surface()
         .map_err(|_| MassPropsError::PendingFace { face: face_key })?;
     let mut state = FaceState::Closed;
+    door.at("k", surface.kind() as usize);
+    door.at("controls", match surface {
+        Surface::Nurbs(n) => n.control_counts().0 * n.control_counts().1,
+        Surface::Approx(a) => a.fit().control_counts().0 * a.fit().control_counts().1,
+        _ => 0,
+    });
     let loops = flat_loops(face)?;
+    door.at("edges", loops.iter().map(|l| l.0.len()).sum());
     let held = face_tips(face)?;
     let plane_loops = match surface {
         Surface::Plane { .. } => Some(edges_of(&loops)),
@@ -8207,12 +8238,14 @@ fn face_flux_about<T: Decide>(
             }
         }
     };
-    Ok(FaceRun {
+    let run = FaceRun {
         face: face_key,
         contribution,
         state,
         about: ReadAbout::Shell(about),
-    })
+    };
+    door.spent(run.spent());
+    Ok(run)
 }
 
 impl<T: Real> FaceRun<T> {

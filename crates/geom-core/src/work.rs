@@ -240,17 +240,26 @@ impl Allowed {
 /// [`Self::admits`] before each round never passes the cap. One that
 /// charges work it does whatever is left, and asks only before the round
 /// it could decline, passes it by what it did between two asks.
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
 pub struct Counter {
     allowed: Allowed,
     spent: usize,
+    q: Option<crate::steplog::Q>,
 }
 
 impl Counter {
     /// `allowed`, none of it spent.
     #[must_use]
-    pub const fn new(allowed: Allowed) -> Self {
-        Self { allowed, spent: 0 }
+    #[track_caller]
+    pub fn new(allowed: Allowed) -> Self {
+        let q = crate::steplog::q_at("counter", allowed.limit(), "");
+        Self { allowed, spent: 0, q: Some(q) }
+    }
+
+    /// Scratch: one whose question has a frame of its own.
+    #[must_use]
+    pub const fn bare(allowed: Allowed) -> Self {
+        Self { allowed, spent: 0, q: None }
     }
 
     /// Whether a round costing `cost` fits in what is left.
@@ -260,8 +269,12 @@ impl Counter {
     }
 
     /// Spends `cost`.
-    pub const fn spend(&mut self, cost: usize) {
+    pub fn spend(&mut self, cost: usize) {
         self.spent = self.spent.saturating_add(cost);
+        if let Some(q) = &self.q {
+            q.add(cost);
+            q.end("");
+        }
     }
 
     /// What has been spent.
@@ -281,7 +294,10 @@ impl Counter {
 
     /// The token of this counter run dry.
     #[must_use]
-    pub const fn ran_out(&self) -> RanOut {
+    pub fn ran_out(&self) -> RanOut {
+        if let Some(q) = &self.q {
+            q.end("cap");
+        }
         self.allowed.ran_out(self.spent)
     }
 }

@@ -447,12 +447,8 @@ where
     P::Iter: rayon::iter::IndexedParallelIterator,
     R: Send,
 {
-    use rayon::prelude::*;
     let spawner = Spawner::here();
-    items
-        .into_par_iter()
-        .map(|item| spawner.run(|| run(item)))
-        .collect()
+    crate::steplog::serially(items, |item| spawner.run(|| run(item)))
 }
 
 /// **What a job takes from the thread that asked for it, whichever
@@ -680,6 +676,7 @@ fn classify_as(
     // happened to classify last. M10-8's shape report was charging each
     // replay's first decisions to the previous replay's last predicate
     // until this was scoped (`AssertionRead::Bound` read 9 decisions for 1).
+    crate::steplog::leaf(crate::steplog::DECIDE, 1);
     let outcome = {
         let _named = Named(CURRENT.with(|c| c.replace(name)));
         read().map_err(|e| e.with_predicate(name))

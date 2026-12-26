@@ -139,6 +139,8 @@ pub fn basis_funs_to_degree_in<T: Real>(
 
 /// The triangle of [`basis_funs`] to level `p`, read through `k`.
 fn basis_level<T: Real>(k: &impl KnotRead<T>, t: T, p: usize) -> Vec<T> {
+    crate::steplog::leaf(crate::steplog::SPLINE, 1);
+    crate::steplog::leaf(crate::steplog::COEFF, p * (p + 1) / 2 + 1);
     // The index, once — the recursion below reads knots around it. Its
     // range facts (`span ≥ p`, `span + 1 < len`) are the `Span`'s own
     // construction invariants, about these very knots.
@@ -189,6 +191,8 @@ fn ders_rows<T: Real>(k: &impl KnotRead<T>, t: T, n_ders: usize) -> Vec<Vec<T>> 
     let structural = k.span();
     let st = structural.structure();
     let p = st.degree();
+    crate::steplog::leaf(crate::steplog::SPLINE, 1);
+    crate::steplog::leaf(crate::steplog::COEFF, p * (p + 1) / 2 + 1 + (p + 1) * n_ders * (n_ders + 1));
     // The window's base, subtracted once inside `Span`, and the index
     // the knot reads are centred on. Both are in range for these knots
     // by the span's construction: the ladder's highest read is

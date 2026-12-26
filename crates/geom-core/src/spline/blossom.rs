@@ -360,6 +360,8 @@ pub(crate) fn split_restrict(
     };
     let mut d = row.to_vec();
     let p = d.len() - 1;
+    crate::steplog::leaf(crate::steplog::SPLINE, 1);
+    crate::steplog::leaf(crate::steplog::COEFF, (usize::from(a > s0) + usize::from(b < s1)) * p * (p + 1) / 2 + 1);
     if a > s0 {
         // The right part: entry `k` is level `p − k`'s entry `k`, the
         // last each level writes from the low end up.
@@ -419,6 +421,8 @@ pub(crate) fn carry_segment(
         d.pop();
     };
     let p = row.len() - 1;
+    crate::steplog::leaf(crate::steplog::SPLINE, 1);
+    crate::steplog::leaf(crate::steplog::COEFF, (p + 1) * p * (p + 1) / 2 + 1);
     let (ta, tb) = (ratio(a), ratio(b));
     (0..=p)
         .map(|k| {
@@ -519,6 +523,8 @@ pub fn diagonal_in_span(
 /// One level `r` of the recurrence, in place: entries `p … r`, entry `j`
 /// combined at `ratio(j, r)`.
 fn level(d: &mut [Interval], r: usize, ratio: &impl Fn(usize, usize) -> Interval) {
+    crate::steplog::leaf(crate::steplog::SPLINE, 1);
+    crate::steplog::leaf(crate::steplog::COEFF, d.len().saturating_sub(r));
     for j in (r..d.len()).rev() {
         d[j] = Interval::between(d[j - 1], d[j], ratio(j, r));
     }

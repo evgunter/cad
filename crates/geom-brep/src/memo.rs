@@ -140,8 +140,10 @@ pub(crate) fn read<K: Eq + Hash, V: Clone>(
         let hit = m.map.get(&key).cloned();
         if hit.is_some() {
             m.counts.0 += 1;
+            geom_core::steplog::leaf(geom_core::steplog::HIT, 1);
         } else {
             m.counts.1 += 1;
+            geom_core::steplog::leaf(geom_core::steplog::MISS, 1);
         }
         hit
     });

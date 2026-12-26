@@ -565,6 +565,8 @@ fn by_feet(
     // A carrier with no closed form is handed on before it is cut.
     signed_forms(w.surface, &stretch_of(at, whole_of(at))?.mid)?;
     let (mut read, mut spent) = (0u32, 0u32);
+    let q = geom_core::steplog::q("by_feet", FEET_BUDGET as usize, "Interval");
+    q.at("k", w.surface.kind() as usize);
     let mut stack = vec![whole_of(at)];
     let mut run: Vec<RunFeet> = Vec::new();
     // The run's side, where its first piece's station already says it: a
@@ -579,6 +581,7 @@ fn by_feet(
         if let Some(t) = next {
             read += 1;
             spent += 1;
+            q.spent(spent as usize);
             if spent > FEET_BUDGET
                 || (read >= FIRST_LOOK
                     && read.is_power_of_two()
@@ -657,6 +660,7 @@ fn by_feet(
         run.clear();
         side = None;
         if next.is_none() {
+            q.end("answer");
             return Some(Read::Clear);
         }
     }
@@ -1503,6 +1507,8 @@ pub(super) fn read_to_face<'a>(
     let start = (f64::NEG_INFINITY, f64::NEG_INFINITY);
     place(root, &first, start, region, &mut high, &mut live);
     let mut cuts = 0u32;
+    let q = geom_core::steplog::q("part_to_face", crate::injective::near_run::RUN_CUTS as usize, "Interval");
+    q.at("k", w.surface.kind() as usize);
     // The idle cuts in a row ([`STALL_CUTS`]).
     let mut idle = 0u32;
     loop {
@@ -1534,6 +1540,7 @@ pub(super) fn read_to_face<'a>(
         // that many idle cuts in a row. Read at the band, never at the
         // budget.
         if idle >= stall {
+            q.end("stall");
             return Read::AtBand((low, high_at));
         }
         let pair = live.remove(k);
@@ -1546,13 +1553,17 @@ pub(super) fn read_to_face<'a>(
         };
         let halves = match next_cut(halves, cuts) {
             Ok(halves) => halves,
-            Err(stop) => return Read::Undecided(stop, (low, high_at)),
+            Err(stop) => {
+                q.end(if stop == RunStop::Cuts { "cap" } else { "floor" });
+                return Read::Undecided(stop, (low, high_at));
+            }
         };
         for (piece, cell) in halves {
             let kept_low = (pair.low, pair.paid_at);
             place(cell, &piece, kept_low, region, &mut high, &mut live);
         }
         cuts += 1;
+        q.add(1);
         // Whether the cut paid ([`STALL_CUTS`]). It pays where it lowers
         // the high end. Else its halves must rise: above their pair's low
         // where that is a distance, which takes a pair off those tied at
@@ -2031,6 +2042,8 @@ fn head_to(
     let rest = |from: f64| Way { from, ..way };
     let mut reached = way.from;
     let mut cuts = 0u32;
+    let q = geom_core::steplog::q("head_to", crate::injective::near_run::RUN_CUTS as usize, "Interval");
+    q.at("k", face.0.surface.kind() as usize);
     let by = loop {
         let Some(piece) = stack.pop() else {
             if reached == way.to {
@@ -2063,6 +2076,7 @@ fn head_to(
             Err(stop) => break stop,
         };
         cuts += 1;
+        q.add(1);
         stack.push(after);
         stack.push(next);
     };
