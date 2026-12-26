@@ -552,7 +552,7 @@ fn inline_err(py: Python<'_>, err: &d::InlineError) -> PyErr {
         E::VarNameConflict { name: p } => {
             (none(), none(), text(p.as_str()), none(), none(), none())
         }
-        E::UnreadPose { var } => (
+        E::UnreadInPart { var } | E::UnreadUncarried { var } => (
             none(),
             none(),
             text(&pncad::document::sentence!(pncad::document::Speaker::TAG.var(var)).to_string()),
@@ -756,14 +756,27 @@ fn flatten_err(py: Python<'_>, err: &d::FlattenError) -> PyErr {
         E::UnknownNode { id: n }
         | E::NotAPlacement { node: n }
         | E::NotTheIdentity { placement: n }
-        | E::NotANewSpace { placement: n } => (id(n), none(), none(), none()),
+        | E::NotANewSpace { placement: n }
+        | E::ProductOfMember { placement: n }
+        | E::PickOfMember { placement: n }
+        | E::AppearanceUncarried { placement: n } => (id(n), none(), none(), none()),
         // The other placement reading out of the space rides `by`.
         E::SpaceShared { placement, other } => (id(placement), id(other), none(), none()),
         E::ReadUncarried { reader } | E::SelectionSpansMembers { reader } => {
             (none(), id(reader), none(), none())
         }
+        E::MemberNameUncarried { placement, name } => {
+            let name = name_text(py, name.name()).map_or_else(|_| none(), |s| text(&s));
+            (id(placement), none(), name, none())
+        }
         // The copy's name, and the name the shape it copies holds.
         E::BothNamed { name, held } => (none(), none(), text(name.as_str()), text(held.as_str())),
+        E::UnreadUncarried { var } => (
+            none(),
+            none(),
+            none(),
+            text(&pncad::document::sentence!(pncad::document::Speaker::TAG.var(var)).to_string()),
+        ),
         E::Edit { .. } => (none(), none(), none(), none()),
     };
     typed_err(
@@ -835,7 +848,14 @@ impl FlattenOutcome {
 /// space (`not_a_new_space`), another placement reading out of the
 /// space (`space_shared`, `by` the other), a read of the copy naming no
 /// one shape it copies (`read_uncarried`), the copy and its shape both
-/// named (`both_named`, `name` the copy's and `param` the shape's).
+/// named (`both_named`, `name` the copy's and `param` the shape's), a
+/// named selection or pose of the copy that crosses only with a node that
+/// reads it (`unread_uncarried`, `param` it), a product that reads the copy
+/// of one member of a family (`product_of_member`), a pick that reaches
+/// into such a copy (`pick_of_member`), a held name of an entity as a member
+/// of the placement's own family of copies (`member_name_uncarried`, `name`
+/// it), or appearance on the copy of a pick or of such a member
+/// (`appearance_uncarried`).
 #[pyfunction]
 pub(crate) fn flatten(py: Python<'_>, doc: &Doc, placement: &NodeId) -> PyResult<FlattenOutcome> {
     let out =

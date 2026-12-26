@@ -1335,9 +1335,8 @@ class TestRefactorings(BenchWorkspace):
         self.assertEqual(caught.exception.variant, "not_an_instance")
         self.assertEqual(caught.exception.node, body)
 
-    def test_inline_refuses_a_part_holding_a_named_pose_nothing_reads(self):
-        # A named pose outlives its reader, and a pose crosses only with
-        # one, so inline refuses rather than drop it.
+    def test_inline_keeps_a_named_pose_that_nothing_in_the_part_reads(self):
+        # A named pose outlives its reader, and inline carries it.
         part = Doc("unread-pose-part")
         profile = part.insert(Node.polygon([
             (Formula.length_in(0, m), Formula.length_in(0, m)),
@@ -1354,10 +1353,9 @@ class TestRefactorings(BenchWorkspace):
         self.ws.create(part, missing="refuse")
         host = Doc("unread-pose-host")
         instance = host.insert(Node.instantiate_part(DocRef(part.id, content_pin(part)), host.world))
-        with self.assertRaises(pncad.InlineError) as caught:
-            pncad.inline(host, instance, self.ws)
-        self.assertEqual(caught.exception.variant, "unread_pose")
-        self.assertIn("cut_plane", str(caught.exception))
+        self.assertIsNone(host.var(VarName("cut_plane")))
+        after = pncad.inline(host, instance, self.ws).doc
+        self.assertIsNotNone(after.var(VarName("cut_plane")))
 
     def test_split_refuses_a_definition_tied_to_both_sides_naming_each(self):
         # `k = w + j` is read by nothing; `w` only by the cut block and

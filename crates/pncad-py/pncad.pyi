@@ -854,7 +854,13 @@ class InlineError(PncadError):
     Inline crosses the same document seam evaluation does, so a
     reference that will not resolve refuses under the SEAM's tags —
     `part_not_held`, `part_epsilon_seam`, `part_unresolved`. A pin
-    the store does not hold is refused, never silently retargeted."""
+    the store does not hold is refused, never silently retargeted.
+
+    A named selection or pose that no node reads crosses all the same,
+    but for a direction, a pivot, a flag and a sketch's line, which cross
+    only with a node that reads them: `unread_in_part` for one of the
+    referenced document, `unread_uncarried` for one of this document that
+    reads the instance's copy. `param` is the variable in both."""
 
     variant: str
     node: Optional[NodeId]
@@ -878,7 +884,17 @@ class FlattenError(PncadError):
     `read_uncarried` (`by` a read of the copy naming no one shape it
     copies), `selection_spans_members` (`by` a read of the copy whose
     entities lie in two members of the family a `⊔` member of it is),
+    `unread_uncarried` (`param` a named direction, pivot or flag of the
+    copy, or a named selection that lies in two members of a family, that
+    no node reads),
     `both_named` (`name` the copy's, `param` the shape's),
+    `product_of_member` (`node` copies one member of a family, and the
+    product reads the copy), `pick_of_member` (`node` copies one member
+    of a family, and a pick reaches into the copy),
+    `member_name_uncarried` (`node` places a family, and `name` says an
+    entity as a member of it), `appearance_uncarried` (`node`'s copy has
+    appearance and is of a pick or of one member of a family, which hold
+    none),
     `unknown_node`, or `flatten_edit`."""
 
     variant: str

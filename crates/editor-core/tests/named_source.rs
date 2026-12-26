@@ -204,6 +204,25 @@ fn a_source_of_a_source_follows_its_redefinition() {
     );
 }
 
+/// **What only the replaced definition read goes with it** (VR7): `one =
+/// row[1]` writes an index that nothing else reads, and `one = B` drops it.
+///
+/// *Breaks if* the door asks the document its whole-document check with the
+/// index still in it, which has no reader.
+#[test]
+fn a_source_of_a_member_is_redefined_onto_a_body() {
+    let doc = ProfileDoc::empty_derived("named-source-member", Tol::witness());
+    let (doc, b) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+    let (doc, _, row) = crate::fixture::row(doc, b, ("k", 3), editor_core::TargetAxis::X, 2.0);
+    let member = editor_core::BodyRead::member(out(&doc, row), &[1]);
+    let doc = declared(doc, "one", VarDecl::Source(member));
+    let one = doc.var_named("one").unwrap();
+    let index = doc.source(one).unwrap().at[0];
+    let doc = redefine(&doc, one, VarDecl::source(Operand::Node(b))).unwrap();
+    assert_eq!(doc.source(one).unwrap().read, out(&doc, b));
+    assert!(doc.var(index).is_none(), "the index went with its reader");
+}
+
 /// **Redefining a source onto what its own copy feeds is a cycle** that
 /// the definition door refuses across nodes: `bracket = F`, `F = C ∪ D`,
 /// `C = place(bracket)`, `D` another body's copy beside it.
