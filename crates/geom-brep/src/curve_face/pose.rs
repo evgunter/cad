@@ -160,18 +160,18 @@ pub enum Pose<T: Real> {
 }
 
 impl<T: Decide> Pose<T> {
-    /// **Whether the pose itself refutes the clearance of `span`**
-    /// ([`Answers::Meets`]). `Tangent`'s touch is the carrier's, which speaks
-    /// for a conic against a curved surface, whose bound is its whole turn's,
-    /// and not where the bound is the run's, for a line or against a plane: the
-    /// touch may lie past the run. `Isolated` says no: its roots are not found
-    /// yet, and there may be none.
-    pub(super) fn meets(&self, span: &Span<'_, T>, surface: &geom::Surface<T>) -> bool {
+    /// **Whether no member can be read clear where the pose is this**
+    /// ([`Answers::Meets`]). A conic's `Tangent` says so: where its bound is the
+    /// whole turn's, the touch is on that turn; and its touch over a plane is on
+    /// the run, or joined to an end of it by a stretch read off the plane
+    /// ([`reaches`]), where the run, which climbs on from there, was read clear
+    /// ahead of the arm. A line's does not, as a line's reach is read wider than
+    /// `Kε` ([`arc`]) and may cover part of a run that is clear. `Isolated` says
+    /// no: its roots are not found yet, and there may be none.
+    pub(super) fn meets(&self, span: &Span<'_, T>) -> bool {
         match self {
             Self::Lies(_) | Self::Through(_) => true,
-            Self::Tangent(_) => {
-                span.carrier().conic().is_some() && !matches!(surface, geom::Surface::Plane { .. })
-            }
+            Self::Tangent(_) => span.carrier().conic().is_some(),
             Self::Apart | Self::Isolated(_) => false,
         }
     }
@@ -452,7 +452,7 @@ pub fn pose<T: ScalarLanes>(
         || arm(span, surface, band),
         |read| match read {
             Ok(Pose::Apart) => Answers::Nowhere,
-            Ok(pose) if pose.meets(span, surface) => Answers::Meets,
+            Ok(pose) if pose.meets(span) => Answers::Meets,
             _ => Answers::Unsaid,
         },
     )
@@ -469,10 +469,8 @@ pub(super) enum Answers {
     /// a conic's empty answer, whose roots are searched: another member's
     /// search may refuse where this one found none.
     Nowhere,
-    /// The clearance is refuted: every member has a point of what it bounds
-    /// within the band's zero of the surface. So of a conic read on a curved
-    /// surface past the run, and not of a touch past the run where the run is
-    /// what it bounds.
+    /// No member can be read clear: the pose says so ([`Pose::meets`]), or each
+    /// has a meeting on the run.
     Meets,
     /// Neither.
     Unsaid,
@@ -1865,10 +1863,13 @@ fn span_in_plane<T: Decide>(
 /// that its cover holds: on a conic's arc, the arc's own. `None` where the span
 /// has no cover.
 ///
-/// The cover is read from the span's start, whose offset from the plane is
-/// posed to its own digits ([`geom::plane_offset`]), so a plane stored about a
-/// far origin rounds nothing at that distance. An enclosure's start is counted
-/// twice so, and there the range read from the plane's origin is met with it.
+/// **Read from the span's start, and why.** A cover's range from a point is
+/// rounded by the distance from it to the cover's stored one, which is far where
+/// a plane is stored about a far origin. The start is near the run. Its own offset
+/// from the plane is posed to its digits ([`geom::plane_offset`]), and it is a
+/// rounded point, but the cover is read from that same point, so what it was
+/// rounded by cancels. An enclosure's start is counted twice so, and there the
+/// range read from the plane's origin is met with it.
 fn span_over<T: Decide>(
     span: &Span<'_, T>,
     (origin, n): (Point3<T>, geom_core::Vec3<T>),
@@ -1881,9 +1882,11 @@ fn span_over<T: Decide>(
     let start = span.carrier().eval(t0);
     let height = geom::plane_offset(origin, n, start);
     let (low, high) = cover.range_along(start, n);
+    let whole = core::cell::OnceCell::new();
+    let whole = || *whole.get_or_init(|| cover.range_along(origin, n));
     Some((
-        T::meet_readings(height + low, || cover.range_along(origin, n).0),
-        T::meet_readings(height + high, || cover.range_along(origin, n).1),
+        T::meet_readings(height + low, || whole().0),
+        T::meet_readings(height + high, || whole().1),
     ))
 }
 

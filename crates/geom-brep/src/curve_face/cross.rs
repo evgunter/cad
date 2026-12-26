@@ -1707,7 +1707,7 @@ pub(super) fn unrested<T: crate::ScalarLanes>(
                 })
                 .and_then(|pose| {
                     let answer = met(span, surface, pose, &mut touched, band);
-                    touched |= pose.meets(span, surface);
+                    touched |= pose.meets(span);
                     answer
                 });
             (answer, touched)

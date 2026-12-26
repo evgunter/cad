@@ -587,8 +587,18 @@ fn a_box_and_its_members_say_alike_of_a_run_beside_a_face() {
 #[test]
 fn a_box_and_its_members_say_alike_of_an_arc_beside_a_plane() {
     let mut rng = test_utils::fuzz::start("arc-over-plane-box-and-member");
+    hold_quarter_boxes(&mut rng, test_utils::fuzz::scaled(1500));
+    // At one seed, so that some boxes are known to answer.
+    let mut rng = test_utils::fuzz::Rng::from_seed(0x11260);
+    let answered = hold_quarter_boxes(&mut rng, 500);
+    assert!(answered > 50, "boxes answered: {answered}");
+}
+
+/// `n` drawn boxes of the plane under the quarter circle, each held to its
+/// members: how many answered.
+fn hold_quarter_boxes(rng: &mut test_utils::fuzz::Rng, n: usize) -> usize {
     let mut answered = 0;
-    for _ in 0..test_utils::fuzz::scaled(1500) {
+    for _ in 0..n {
         let near = [-1.0, 0.0, 1.0][rng.below(3)];
         let depth = near + rng.range(-1.0, 1.0) * 10f64.powi(-(rng.below(9) as i32));
         let half = 10f64.powf(rng.range(-9.0, -2.0));
@@ -607,7 +617,123 @@ fn a_box_and_its_members_say_alike_of_an_arc_beside_a_plane() {
             );
         }
     }
-    assert!(answered > 100, "boxes answered: {answered}");
+    answered
+}
+
+/// What the bare pose answers of a run, and how many questions it leaves open.
+fn posed<T: crate::ScalarLanes>(
+    (carrier, span): (&Curve3<T>, (T, T)),
+    surface: &Surface<T>,
+) -> (&'static str, usize) {
+    let bracket = geom_core::k_stats::Bracket::open();
+    let got = super::pose::pose(&Span::new(carrier, span), surface, band());
+    let open = bracket.finish().escalations.len();
+    let what = match got {
+        Ok(Pose::Apart) => "apart",
+        Ok(Pose::Tangent(_)) => "touches",
+        Ok(_) => "another",
+        Err(_) => "refused",
+    };
+    (what, open)
+}
+
+/// The unit circle from `past` beyond its lowest point, a radian on, over the
+/// plane `depth` below that point.
+fn beside_its_trough<T: crate::ScalarLanes>(past: T, depth: f64) -> (&'static str, usize) {
+    let circle = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(T::one()),
+        Vec3::unit_x(),
+    );
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(T::zero(), T::from_f64(-1.0 - depth), T::zero()),
+            Vec3::unit_y(),
+            Vec3::unit_x(),
+        ),
+    };
+    let from = T::from_f64(1.5 * core::f64::consts::PI) + past;
+    posed((&circle, (from, from + T::one())), &plane)
+}
+
+/// **An arc's touch past its run is never the answer**: the unit circle stands
+/// within the zero over a plane at its lowest point or cuts into it by as little,
+/// and the run starts past that, from where the circle is in the band's gap to
+/// where it is past `Kε`. In the gap the arc refuses, and past it the run is clear,
+/// at points and over boxes of the start. So an arc's touch may refute its
+/// clearance (`Pose::meets`). Red where a touch past the run is answered.
+#[test]
+fn an_arcs_touch_past_its_run_is_never_the_answer() {
+    let (zero, escalate) = (band().zero(), band().escalate());
+    let (mut refused, mut clear) = (0, 0);
+    for depth in [-0.9, -0.5, 0.0, 0.5, 0.9].map(|part| part * zero) {
+        for height in [
+            3.0 * zero,
+            0.9 * escalate,
+            escalate,
+            1.1 * escalate,
+            1.3 * escalate,
+        ] {
+            // The circle is `depth + s²/2` over the plane at `s` past its lowest point.
+            let past = (2.0 * (height - depth)).sqrt();
+            let boxed = [1e-4, 1e-2]
+                .map(|part| beside_its_trough(at(past * (1.0 - part), past * (1.0 + part)), depth));
+            for (what, _) in [beside_its_trough(past, depth)].into_iter().chain(boxed) {
+                refused += usize::from(what == "refused");
+                clear += usize::from(what == "apart");
+                assert!(
+                    ["refused", "apart"].contains(&what),
+                    "{depth:e}, from {height:e} over the plane: {what}"
+                );
+            }
+        }
+    }
+    assert!(refused > 0 && clear > 0, "{refused} refused, {clear} clear");
+}
+
+/// **An arc that touches a plane on its run leaves nothing open, however wide the
+/// box**: the plane touches the circle within the arc, at every member of its
+/// radius and of the way it leans, both known to a box. Some point of the run is
+/// then on the plane at each, so none can be read clear. Red where a touch refutes
+/// the clearance nowhere.
+#[test]
+fn an_arc_touching_a_plane_on_its_run_leaves_nothing_open() {
+    use geom_core::{ParamSymbol, Sym, SymBudget};
+    type Boxed = Sym<Interval>;
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 16,
+    };
+    for half in [1e-5, 3e-5, 1e-4, 3e-4] {
+        let (said, _) = geom_core::sym::with_session(budget, || {
+            let known = |name: &str, about: f64| {
+                let (lo, hi) = (about - half, about + half);
+                Sym::param_over(
+                    ParamSymbol::new(test_utils::symbol_id(name)),
+                    Interval::from_bounds(lo, hi),
+                    lo,
+                    hi,
+                )
+            };
+            let (radius, lean): (Boxed, Boxed) = (known("radius", 1.0), known("lean", 0.2));
+            let circle = Curve3::circle(
+                Point3::origin(),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(radius),
+                Vec3::unit_x(),
+            );
+            let (sin, cos) = lean.sin_cos();
+            let normal = Vec3::new(sin, cos, Boxed::zero());
+            let plane = Surface::Plane {
+                frame: geom::Frame::new(Point3::origin() - normal * radius, normal, Vec3::unit_z()),
+            };
+            // The touch is at `3π/2 − lean`.
+            let k = Boxed::from_f64;
+            posed((&circle, (k(4.0), k(5.0))), &plane)
+        });
+        assert_eq!(said, ("touches", 0), "within {half}");
+    }
 }
 
 /// A run of a conic and a plane, as drawn: the conic's centre, axis, seam and
@@ -626,7 +752,7 @@ struct ArcAndPlane {
 impl ArcAndPlane {
     /// A circle or an ellipse of any pose and size, its plane leaning any way
     /// to the face's or nearly along it, over a run that is short, long, a whole
-    /// turn, or holds the seam. The face stands beside the run's lowest or
+    /// turn, or holds the seam, and falls as often as one time in three. The face stands beside the run's lowest or
     /// highest point: by some `Kε`, or by up to metres.
     fn draw(rng: &mut test_utils::fuzz::Rng) -> Self {
         let any = |rng: &mut test_utils::fuzz::Rng| {
@@ -663,7 +789,7 @@ impl ArcAndPlane {
             axis,
             seam,
             semi,
-            run: (from, from + run),
+            run: [(from, from + run), (from + run, from)][usize::from(rng.below(3) == 0)],
             normal,
             offset: 0.0,
         };
@@ -685,7 +811,7 @@ impl ArcAndPlane {
             normal.dot(self.seam) * self.semi.0,
             normal.dot(across) * self.semi.1,
         );
-        let (t0, t1) = self.run;
+        let (t0, t1) = super::ascending(self.run);
         let crest = q.atan2(p);
         let turns = (-6..=6).map(|k| crest + core::f64::consts::PI * f64::from(k));
         let between = (0..=64).map(|i| t0 + (t1 - t0) * f64::from(i) / 64.0);
@@ -739,14 +865,34 @@ impl ArcAndPlane {
 /// that lean any way or nearly lie along them ([`ArcAndPlane::draw`]), and boxes
 /// of the plane's height and lean about each. A box read clear has every member
 /// clear, with its record. Red where the run's own crest and trough are left out
-/// of its heights, and only its ends are read.
+/// of its heights, and only its ends are read; and where a run that falls is read
+/// as if it rose.
 #[test]
 fn a_conics_run_read_clear_of_any_plane_is_farther_off_than_the_zero() {
-    let band = band();
     let mut rng = test_utils::fuzz::start("clear-run-any-arc-any-plane");
+    hold_any_arcs(&mut rng, test_utils::fuzz::scaled(3000));
+}
+
+/// **The draws hold each case**: at one seed, runs read clear, runs that are not,
+/// and boxes read clear.
+#[test]
+fn the_drawn_arcs_and_planes_hold_each_case() {
+    let mut rng = test_utils::fuzz::Rng::from_seed(0x11260);
+    let (clear, other, boxed) = hold_any_arcs(&mut rng, 1000);
+    assert!(
+        clear > 100 && other > 100 && boxed > 100,
+        "{clear} clear, {other} not, {boxed} boxes"
+    );
+}
+
+/// `n` drawn arcs and planes held to what
+/// [`a_conics_run_read_clear_of_any_plane_is_farther_off_than_the_zero`] says:
+/// how many read clear, how many did not, and how many boxes read clear.
+fn hold_any_arcs(rng: &mut test_utils::fuzz::Rng, n: usize) -> (usize, usize, usize) {
+    let band = band();
     let (mut clear, mut other, mut boxed) = (0, 0, 0);
-    for _ in 0..test_utils::fuzz::scaled(3000) {
-        let drawn = ArcAndPlane::draw(&mut rng);
+    for _ in 0..n {
+        let drawn = ArcAndPlane::draw(rng);
         let apart = |said: &Result<Crossings<f64>, CrossRefusal<f64>>| matches!(said, Ok(found) if matches!(found.pose, Pose::Apart));
         let said = drawn.read(0.0, 0.0);
         let off = drawn.stands_off(0.0, 0.0);
@@ -794,10 +940,7 @@ fn a_conics_run_read_clear_of_any_plane_is_farther_off_than_the_zero() {
             );
         }
     }
-    assert!(
-        clear > 300 && other > 300 && boxed > 300,
-        "{clear} clear, {other} not, {boxed} boxes"
-    );
+    (clear, other, boxed)
 }
 
 /// A line that touches the unit wall or nearly: its `x`, the half-width that is
