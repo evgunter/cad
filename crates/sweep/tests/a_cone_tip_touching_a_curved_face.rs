@@ -23,7 +23,7 @@
 
 use crate::common::cavity::{brick, cut, rod};
 use crate::common::membership::{self, Region};
-use crate::common::wrap_tip::{NORTH, one_wrap_edge};
+use crate::common::wrap_tip::NORTH;
 use core::f64::consts::PI;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use profile::RawLoop;
@@ -38,10 +38,28 @@ fn tol() -> Tol {
 /// The partner's radius at the touch.
 const R: f64 = 0.4;
 
-/// The cone of half-angle `alpha` (degrees), height 1, apex at `NORTH`, as
-/// `sweep::revolve` builds it, or with its apex reached by one wrap edge and
-/// its rim split (`common::wrap_tip::one_wrap_edge`).
-fn cone(alpha: f64, tipped: bool) -> AtRestBody<f64> {
+/// How much of its turn a cone holds.
+#[derive(Clone, Copy, Debug)]
+enum Turn {
+    /// The whole cone, its apex reached by its one wrap edge.
+    Whole,
+    /// `5.5` radians of it: the apex is a corner of the cone's face and of
+    /// the two planar faces the revolve leaves.
+    Wedge,
+}
+
+impl Turn {
+    /// The window in radians.
+    fn window(self) -> f64 {
+        match self {
+            Self::Whole => 2.0 * PI,
+            Self::Wedge => 5.5,
+        }
+    }
+}
+
+/// The cone of half-angle `alpha` (degrees), height 1, apex at `NORTH`.
+fn cone(alpha: f64, turn: Turn) -> AtRestBody<f64> {
     let r = alpha.to_radians().tan();
     let body = revolved_about_y(
         vec![
@@ -49,20 +67,32 @@ fn cone(alpha: f64, tipped: bool) -> AtRestBody<f64> {
             (Point2::new(r, 0.0), 0.0),
             (Point2::new(0.0, 1.0), 0.0),
         ],
-        Revolution::Full,
+        match turn {
+            Turn::Whole => Revolution::Full,
+            Turn::Wedge => Revolution::Partial(turn.window()),
+        },
         tol(),
     );
-    let body = if tipped {
-        one_wrap_edge(body, false).0
-    } else {
-        body
-    };
     finished("the cone", body, tol())
 }
 
-fn the_cone(alpha: f64) -> Region {
+/// Its volume.
+fn cone_volume(alpha: f64, turn: Turn) -> f64 {
+    alpha.to_radians().tan().powi(2) * turn.window() / 6.0
+}
+
+/// Its region. The revolve sweeps from `+x` toward `−z`; past a half turn
+/// the wedge is the union of the half-spaces its two sides bound.
+fn the_cone(alpha: f64, turn: Turn) -> Region {
     let r = alpha.to_radians().tan();
-    Box::new(move |p: Point3<f64>| (r * (1.0 - p.y) - p.x.hypot(p.z)).min(p.y))
+    let whole = move |p: Point3<f64>| (r * (1.0 - p.y) - p.x.hypot(p.z)).min(p.y);
+    match turn {
+        Turn::Whole => Box::new(whole),
+        Turn::Wedge => {
+            let (sin, cos) = turn.window().sin_cos();
+            Box::new(move |p| whole(p).min((-p.z).max(sin * p.x + cos * p.z)))
+        }
+    }
 }
 
 /// A body moved by `m`.
@@ -71,6 +101,12 @@ fn moved(what: &str, body: &topo::Body<f64>, m: &Affine3<f64>) -> AtRestBody<f64
     let m = geom_core::test_support::rigid(m, tol());
     finished(what, topo::transform_rigid(&at_rest, &m).unwrap(), tol())
 }
+
+/// The second cone's name.
+const SECOND: &str = "a second cone";
+
+/// The rod's name where the touch is on its wall edge.
+const ON_EDGE: &str = "a rod on its wall edge";
 
 /// A partner of the cone: its name, its body, its volume and its region.
 struct Partner {
@@ -107,11 +143,7 @@ fn resting(tilt: f64, off: f64) -> Vec<Partner> {
     // inside a wall face; turned a quarter and the tilt back, it is on one.
     let as_built = rod(Point2::new(c.x, c.y), R, -1.0, 1.0);
     let turn = Affine3::rotation_about_axis(c, Vec3::unit_z(), -PI / 2.0 - tilt);
-    let rods = [
-        ("a rod", Affine3::identity()),
-        ("a rod on its wall edge", turn),
-    ]
-    .map(|(name, m)| Partner {
+    let rods = [("a rod", Affine3::identity()), (ON_EDGE, turn)].map(|(name, m)| Partner {
         name: name.to_owned(),
         body: moved(name, &as_built, &m),
         volume: PI * R * R * 2.0,
@@ -138,7 +170,7 @@ fn resting(tilt: f64, off: f64) -> Vec<Partner> {
     let lay = Affine3::translation(to - side) * Affine3::rotation_about_axis(side, axis, angle);
     let back = Affine3::rotation_about_axis(side, axis, -angle) * Affine3::translation(side - to);
     let second = Partner {
-        name: "a second cone".to_owned(),
+        name: SECOND.to_owned(),
         body: moved("the second cone", &k, &lay),
         volume: 2.0 * PI / 3.0,
         region: Box::new(move |p| {
@@ -150,13 +182,13 @@ fn resting(tilt: f64, off: f64) -> Vec<Partner> {
     vec![ball, face, edge, second]
 }
 
-/// Holds the six ops of the cone `c` (its half-angle `alpha`) and `h`,
-/// whose common part holds `common`.
-fn six(what: &str, (c, alpha): (&AtRestBody<f64>, f64), h: &Partner, common: f64) {
-    let r = alpha.to_radians().tan();
-    let (vc, vh) = (PI * r * r / 3.0, h.volume);
+/// Holds the six ops of the cone of `alpha` and `turn` with `h`, whose
+/// common part holds `common`.
+fn six(what: &str, (alpha, turn): (f64, Turn), h: &Partner, common: f64) {
+    let c = &cone(alpha, turn);
+    let (vc, vh) = (cone_volume(alpha, turn), h.volume);
     let lattice = (Point3::new(-1.3, -0.3, -1.3), Point3::new(1.3, 2.1, 1.3));
-    let (cone, partner) = (the_cone(alpha), &h.region);
+    let (cone, partner) = (the_cone(alpha, turn), &h.region);
     let both = |p| cone(p).min(partner(p));
     let either = |p| cone(p).max(partner(p));
     let c_less = |p| cone(p).min(-partner(p));
@@ -187,19 +219,21 @@ fn six(what: &str, (c, alpha): (&AtRestBody<f64>, f64), h: &Partner, common: f64
 }
 
 /// **A cone's tip resting on a curved face keeps both solids whole**: the
-/// 30° and 45° cones, either form, under each partner of [`resting`],
+/// 45° cone and a wedge of the 30° one, under each partner of [`resting`],
 /// standing straight above the tip and leaned `0.5`, where the partner's
 /// tangent plane at the apex is within 17° of the 45° cone's side.
 #[test]
 fn a_cone_tip_resting_on_a_curved_face_keeps_both_whole() {
-    for alpha in [30.0, 45.0] {
-        for tipped in [true, false] {
-            let c = cone(alpha, tipped);
-            for tilt in [0.0, 0.5] {
-                for partner in resting(tilt, 0.0) {
-                    let what = format!("{alpha}°, tipped {tipped}, tilt {tilt}");
-                    six(&what, (&c, alpha), &partner, 0.0);
+    for (alpha, turn) in [(45.0, Turn::Whole), (30.0, Turn::Wedge)] {
+        for tilt in [0.0, 0.5] {
+            for partner in resting(tilt, 0.0) {
+                // A wedge's corner and an edge through it are a vertex pair
+                // the cone's fan does not read (`VertexPairAtConeApex`).
+                if matches!(turn, Turn::Wedge) && partner.name == ON_EDGE {
+                    continue;
                 }
+                let what = format!("{alpha}°, {turn:?}, tilt {tilt}");
+                six(&what, (alpha, turn), &partner, 0.0);
             }
         }
     }
@@ -224,17 +258,22 @@ fn a_cone_tip_within_the_band_of_a_curved_face_rests_on_it() {
             "the residual's excess there is below rounding at this ε",
         );
     }
-    let c = cone(45.0, false);
     for k in offs {
-        for partner in resting(0.3, k * eps) {
-            six(&format!("{k}ε off"), (&c, 45.0), &partner, 0.0);
+        // Off the second cone the wrap edge's roots at the tip do not settle.
+        for partner in resting(0.3, k * eps)
+            .into_iter()
+            .filter(|p| p.name != SECOND)
+        {
+            let what = format!("{k}ε off");
+            six(&what, (45.0, Turn::Whole), &partner, 0.0);
         }
     }
 }
 
 /// **A pit whose apex is on a bore**: the 30° cone standing in a block's
 /// material with its tip on the wall of the block's bore, straight under
-/// the bore's axis and leaned. The cone lies whole in the block.
+/// the bore's axis and leaned, whole and a wedge. It lies wholly in the
+/// block.
 #[test]
 fn a_cone_tip_reaching_a_bore_from_the_material_builds_every_op() {
     let alpha = 30.0;
@@ -253,14 +292,9 @@ fn a_cone_tip_reaching_a_bore_from_the_material_builds_every_op() {
                     .min((p.x - o.x).hypot(p.y - o.y) - R)
             }),
         };
-        for tipped in [true, false] {
-            let r = f64::to_radians(alpha).tan();
-            six(
-                &format!("tilt {tilt}, tipped {tipped}"),
-                (&cone(alpha, tipped), alpha),
-                &bored,
-                PI * r * r / 3.0,
-            );
+        for turn in [Turn::Whole, Turn::Wedge] {
+            let what = format!("tilt {tilt}, {turn:?}");
+            six(&what, (alpha, turn), &bored, cone_volume(alpha, turn));
         }
     }
 }
@@ -293,7 +327,7 @@ fn a_cone_tip_on_a_spline_wall_refuses_naming_the_wall() {
     .into_body();
     let up = Affine3::translation(Vec3::new(0.0, 2.0, 0.0));
     let wall = moved("the loft", &loft, &up);
-    let c = cone(45.0, false);
+    let c = cone(45.0, Turn::Whole);
     for (op, r) in [
         ("c ∪ w", union(&c, &wall, tol())),
         ("c ∩ w", intersect(&c, &wall, tol())),

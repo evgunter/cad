@@ -59,3 +59,12 @@ so too; the other fourteen still refuse `ApexSection`: at 30° (θ = 2) and
 stand-off reads in band (`ApexStandOff`, 2.3e-12 to 9.3e-12). Which poses
 land is their own rounding's, amplified by `1/t`. `near_tangent` pins each.
 What is left here is the least ε alone.
+
+**2026-12-26 (SPLITDOOR, `splitdoor/apex-one-home`).** The split asks the
+section whether the plane runs through the apex before its walk reads the
+vertex, so the fourteen poses at the least ε no longer refuse
+`ApexSection`, a disagreement of the two. At 30° (θ = 2) and 45° the
+section is a hyperbola off the apex and its chord is what refuses
+(`OpenConicChord`); at 60° its stand-off in band is reported with its size
+(`SliverSection`). Which poses land is unchanged, and so is what is left:
+the rounding that the section's rulings amplify by `1/t`.

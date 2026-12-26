@@ -1497,6 +1497,64 @@ fn a_touch_clears_only_out_of_a_face_on_a_silent_pair() {
     assert_eq!(rule(true, [OUT, IN]), tan);
 }
 
+/// **A cone's apex touching its partner clears as the vertex the cone's
+/// face holds there, and stands for no other component**
+/// ([`Component::apex_touch`]): evented or not, at a vertex of either face
+/// that the other places; past a face it is out of it; inside both, or
+/// unplaced, it is R-tan by the apex's own row. The loop beside it is read by
+/// its own witness, and the event at the apex is not the loop's (W4's
+/// lone component): a loop inside both faces refuses.
+#[test]
+fn an_apex_touch_clears_at_the_cones_vertex_and_leaves_the_loop_beside_it() {
+    let name = geom_brep::ConeDecision::ApexOnPartner.erased();
+    let apex = p(0.0, 0.0, 0.0);
+    let touch = Component {
+        apex_touch: Some(name),
+        ..Component::closed_form(false, [false, false], Some(apex))
+    };
+    let null = Component::closed_form(false, [false, false], Some(p(0.0, 0.0, 1.0)));
+    let vertex = Some(FaceContainment::OnVertex(
+        crate::entity::VertexKey::default(),
+    ));
+    let rule = |parts: &[Component<f64>], evented, at_apex, at_loop| {
+        let s: Section<f64> = Section::Components {
+            parts: parts.to_vec(),
+            single: parts.len() == 1,
+        };
+        certify_section_pair(
+            &s,
+            evented,
+            band(),
+            |_| Sheet::Not,
+            |q, _| {
+                if q.z == 0.0 { at_apex } else { at_loop }
+            },
+        )
+    };
+    let tan = Err(Refusal::Tangent(name));
+    let at_vertex = Ok(vec![Cleared::TouchAtVertex]);
+    for evented in [false, true] {
+        for (placed, want) in [
+            ([vertex, IN], &at_vertex),
+            ([IN, vertex], &at_vertex),
+            ([vertex, vertex], &at_vertex),
+            ([OUT, IN], &Ok(vec![Cleared::Out(Side::F)])),
+            ([vertex, OUT], &Ok(vec![Cleared::Out(Side::G)])),
+            ([IN, IN], &tan),
+            ([vertex, None], &tan),
+        ] {
+            let got = rule(&[touch], evented, placed, [None, None]);
+            assert_eq!(&got, want, "{placed:?}, evented {evented}");
+        }
+    }
+    let beside = |at_loop| rule(&[touch, null], true, [vertex, IN], at_loop);
+    assert_eq!(
+        beside([OUT, IN]),
+        Ok(vec![Cleared::TouchAtVertex, Cleared::Out(Side::F)])
+    );
+    assert_eq!(beside([IN, IN]), Err(Refusal::Undecided));
+}
+
 // -------------------------------------------------------------------
 // The per-pair rule
 // -------------------------------------------------------------------

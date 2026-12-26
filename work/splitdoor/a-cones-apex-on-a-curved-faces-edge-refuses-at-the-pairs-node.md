@@ -28,6 +28,11 @@ and at 1.55 at ε 1e-9. The same poses with the apex a step inside the face
 build. Where the tangent plane clears the cone (a touch) the vertex pair
 builds.
 
+A *wedge* of a cone (the cone of 30° revolved through 5.5 radians) with its
+tip on a rod's wall edge refuses even as a touch, `VertexPairAtConeApex`
+(`boolean/fan.rs`), on main and here; the whole cone in the same pose
+builds.
+
 ## Where to look
 
 `boolean/insert.rs`, the branches of the survivors: it takes the node's

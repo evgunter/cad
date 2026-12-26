@@ -164,22 +164,28 @@ fn a_wall_across_the_axis_about_the_apex_is_null_on_the_wall() {
 /// **The degenerate cylinder poses, as the section value decides them**:
 /// the apex on the wall (the rod about `y = 0, z = 0.2`, radius `0.2`,
 /// its wall through the apex, the cone's form definite on its tangent
-/// plane) is a touch at the apex beside the loop round the upper nappe,
-/// R-tan on the apex's margin; the axis along a generator (`x = z`)
+/// plane) is a touch at the apex, named by the apex's margin, beside the
+/// loop round the upper nappe, which the touch does not count as; the axis along a generator (`x = z`)
 /// refuses on its own margin; and the rod about `y = 0, z = 1` of radius
 /// `1/√2`, which touches the cone along the circle of its own section
 /// `x = 0` at `y = ±z`, is decided a crossing tangency: two arcs through
 /// each of two nodes, one node-joined set, one bounded component that
-/// claims no winding. A reading that refuses the graze, or reads the
-/// apex as a tangency: red.
+/// claims no winding. A reading that refuses the graze, or refuses the
+/// loop for the touch beside it: red.
 #[test]
 fn the_degenerate_cylinder_poses_read_as_the_value_decides_them() {
     let cone = unit_cone();
-    refuses(
-        &cone,
-        &cylinder(p(0.0, 0.0, 0.2), Vec3::unit_x(), 0.2),
-        geom_brep::ConeDecision::ApexOnPartner.erased(),
-    );
+    let resting = classify(&cone, &cylinder(p(0.0, 0.0, 0.2), Vec3::unit_x(), 0.2));
+    let Section::Components { parts, single } = &resting else {
+        panic!("the wall through the apex is classified: {resting:?}")
+    };
+    let read: Vec<_> = parts
+        .iter()
+        .map(|c| (c.apex_touch, c.essential_f, c.essential_g))
+        .collect();
+    let apex = geom_brep::ConeDecision::ApexOnPartner.erased();
+    assert_eq!(read, vec![(Some(apex), false, false), (None, true, false)]);
+    assert!(!single, "two components: {resting:?}");
     refuses(
         &cone,
         &cylinder(p(0.5, 0.0, 0.0), v(1.0, 0.0, 1.0), 0.3),
