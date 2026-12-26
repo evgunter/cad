@@ -932,6 +932,16 @@ fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
         );
         let full = VerdictVector::of(&ev);
         let certifying = certifying_vector(d, &ev).expect("the evaluation is of the document");
+        let mut counts = std::collections::BTreeMap::<String, u32>::new();
+        for row in &full.rows {
+            for v in &row.verdicts {
+                *counts.entry(format!("{v:?}")).or_default() += 1;
+            }
+        }
+        for (v, n) in &counts {
+            println!("DUMP {label} {n} {v}");
+        }
+        println!("DUMP {label} rows {}", full.rows.len());
         assert_ne!(
             full.key().0,
             certifying.key().0,
@@ -946,6 +956,10 @@ fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
             certifying.key().0,
             full.rows.len() - certifying.rows.len()
         );
+    }
+    println!("DUMP {text}");
+    if text.len() > 1 {
+        panic!("dumped");
     }
     let path = "tests/golden/m10_6_certifying_keys.txt";
     if std::env::var("M10_6_BLESS_CERT_KEYS").is_ok() {
