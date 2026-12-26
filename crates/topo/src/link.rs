@@ -129,7 +129,6 @@ use crate::live::UncheckedLoop;
 /// normal scaled by a length would be a lever spelled as a plane; the
 /// source row states that blind spot.
 pub(crate) mod metric {
-    use super::Drift;
     use super::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, UnitVec3, Vec3};
     use geom_core::{Decided, Held};
 
@@ -423,13 +422,6 @@ pub(crate) mod metric {
     pub(crate) struct Reading<T> {
         pub(crate) band: Band,
         pub(crate) slack: Option<T>,
-        /// How far the distance read can stand from the true one, where a
-        /// direction it is read from is known only within an error
-        /// ([`super::Dir`]). It is charged to every sign, Zero included: a
-        /// Zero is taken only where every distance within the drift of the
-        /// one read is Zero too, since the coincidence it claims is the
-        /// true direction's.
-        pub(crate) drift: Drift<T>,
         pub(crate) own: bool,
     }
 
@@ -498,7 +490,6 @@ pub(crate) mod metric {
             Reading {
                 band,
                 slack: Some(tie * T::from_f64(2.0)),
-                drift: Drift::NONE,
                 own: false,
             }
         }
@@ -523,7 +514,6 @@ pub(crate) mod metric {
             Reading {
                 band,
                 slack: None,
-                drift: Drift::NONE,
                 own: false,
             }
         }
@@ -534,20 +524,6 @@ pub(crate) mod metric {
                 own: true,
                 ..Reading::plain(band)
             }
-        }
-
-        /// **This reading of a distance known within `drift` more**.
-        pub(crate) fn drifted(self, drift: Drift<T>) -> Reading<T> {
-            Reading {
-                drift: self.drift.plus(drift),
-                ..self
-            }
-        }
-
-        /// How far the thing read can stand from where it is read: the
-        /// slack and the drift.
-        pub(crate) fn loose(&self) -> T {
-            self.slack() + self.drift.amount()
         }
 
         /// The slack as a distance: zero where there is none.
@@ -616,7 +592,7 @@ pub(crate) mod metric {
         /// In band: the gate's escalation, on the log.
         InBand(E),
         /// Decided by the band, as `decided`, and read another way over
-        /// the slack or the drift: no escalation. `lower` and `upper` are the distance
+        /// the slack: no escalation. `lower` and `upper` are the distance
         /// moved down and up by the slack, each read, which straddle the
         /// band.
         Slack {
@@ -697,15 +673,13 @@ pub(crate) mod metric {
         // bound from below, so it is past the band or nothing is decided.
         let got = crate::validate::decide_reported(name, margin(d).lower_bound(), r.band)
             .map_err(Refusal::InBand)?;
-        // The slack and the drift may shrink with the box, so each goes in as
-        // a bound: a distance that they move into the band was decided, and a
-        // smaller slack leaves it so. A slack that no split shrinks (two
-        // points that the model leaves apart, what a spline's certificate
-        // leaves of its direction) costs the splits down to the budget.
-        if r.slack.is_none() && r.drift.get().is_none() {
+        // The slack may shrink with the box, so it goes in as a bound: a
+        // distance that it moves into the band was decided, and a smaller
+        // slack leaves it so. A slack that no split shrinks (two points that
+        // the model leaves apart) costs the splits down to the budget.
+        let Some(slack) = r.slack.map(Held::bound_read) else {
             return Ok(got);
-        }
-        let slack = Held::bound_read(r.loose());
+        };
         // A bound that the slack takes back from past the band has shown
         // nothing: no slack hid a side there, since a better bound may clear
         // it. So it escalates as one that never cleared the band does. Asked
@@ -716,21 +690,7 @@ pub(crate) mod metric {
                 .map_err(Refusal::InBand);
         }
         let (moved, away) = match got.sign {
-            Sign::Zero => {
-                let Some(drift) = r.drift.get().map(Held::bound_read) else {
-                    return Ok(got);
-                };
-                let read = |v: Held<T>| decided_as(name, v, r.band);
-                return match (read(d - drift), read(d + drift)) {
-                    (Ok(l), Ok(u)) if (l.sign, u.sign) == (Sign::Zero, Sign::Zero) => Ok(got),
-                    (Ok(lower), Ok(upper)) => Err(Refusal::Slack {
-                        decided: got,
-                        lower,
-                        upper,
-                    }),
-                    (Err(why), _) | (_, Err(why)) => Err(Refusal::Moved { decided: got, why }),
-                };
-            }
+            Sign::Zero => return Ok(got),
             Sign::Positive => (d - slack, d + slack),
             Sign::Negative => (d + slack, d - slack),
         };
@@ -1069,9 +1029,7 @@ pub enum TouchUnread {
     /// point (a cone's apex; [`CurvedUnread::NoTangentPlane`] where the census
     /// reads it at a corner), or a cusp corner or a bound or plane lying
     /// on another sheet's to first order only (a tangency) that the
-    /// reading one order down does not part ([`second_order`]), or an edge
-    /// on a spline whose two faces do not say which way it runs
-    /// (`census::ground`), or whose bend a reading one order down needs. (A tied
+    /// reading one order down does not part ([`second_order`]). (A tied
     /// edge whose key does not
     /// resolve reads the same; tier 1, which the census runs behind,
     /// admits none. A face whose surface or loops do not resolve reads
@@ -1159,10 +1117,6 @@ pub enum CurvedUnread {
     /// A spline half-edge at a corner has no chart image to read the
     /// vertex off ([`crate::sector_face::SectorFaceError::Unplaced`]).
     Unplaced,
-    /// A spline edge's two faces are of kinds that say which way it runs, and
-    /// the reading of them does not decide
-    /// (`census::ground::edge_direction`).
-    EdgeDirection,
     /// Two edges run together beside a spline face, and their faces were not
     /// shown to keep apart all along the run: they meet between the points
     /// read, or lie too near each other for the proof
@@ -1327,13 +1281,11 @@ pub(crate) struct Bound<T: Real> {
     /// The edge is a circle's arc, which its point, its tangent and its
     /// curvature vector fix (`rest::kept_bound`).
     pub(crate) circle: bool,
-    /// `None` along a spline, whose certificate bounds none: every reader
-    /// of a bend refuses there ([`second_order`]).
-    pub(crate) bend: Option<Vec3<T>>,
+    pub(crate) bend: Vec3<T>,
 }
 
 mod dir;
-pub(crate) use dir::{Dir, DirError, Drift, EdgeWay, Heading, Way};
+pub(crate) use dir::Dir;
 
 impl<T: Real> Bound<T> {
     /// Whether two bounds along one ray lie there as their faces keep
@@ -1349,8 +1301,7 @@ impl<T: Real> Bound<T> {
 /// **Where a face meets the point, to first order** — the shape
 /// [`FaceSector::tangent_on`] builds its sector in: directions from the
 /// apex in the face's tangent plane, each with the arm it is read at
-/// ([`Dir`]). A bound known only within an error is held to that plane
-/// there ([`Dir::held_to`]).
+/// ([`Dir`]).
 pub(crate) enum TangentFan<T: Real> {
     /// A corner: from the departure `d0` of the face's loop out of its
     /// vertex, counterclockwise about the outward normal, to the
@@ -1364,11 +1315,12 @@ pub(crate) enum TangentFan<T: Real> {
         /// by, reversed: a spur's tip, its sector the whole turn.
         spur: bool,
     },
-    /// Inside an edge: the half-plane left of the loop's way `on` along the
-    /// edge, about the outward normal, read at the face's reach from the
-    /// point, from below and from above.
+    /// Inside an edge: the half-plane left of the loop's unit direction
+    /// `along` the edge, about the outward normal, read at the face's
+    /// reach from the point, from below and from above.
     Edge {
-        on: Dir<T>,
+        along: UnitVec3<T>,
+        reach: geom_brep::LeverBounds<T>,
         edge: Bound<T>,
         /// The edge's two vertices where it is a line, whose rays run to
         /// them; `None` for a curve, whose vertices are on neither ray, and
@@ -2481,27 +2433,6 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
     }
 }
 
-/// How far sector `s`'s plane itself can stand off at `q` and at `w`
-/// together.
-fn plane_drift<T: Decide, R: Picture<T>>(
-    p: Point3<T>,
-    s: &Sector<T, R>,
-    (q, w): (R, R),
-    rd: R::On,
-) -> Drift<T> {
-    let at = |end: R| end.against_plane(p, s, rd).drift;
-    at(q).plus(at(w))
-}
-
-impl<T: Decide> Sector<T, Dir<T>> {
-    /// How far its plane can stand, as an angle, from the one its face has
-    /// on the edges that bound it ([`Dir::tilt`]).
-    fn tilt(&self) -> Drift<T> {
-        let bounds = self.bounds().into_iter().flatten();
-        bounds.fold(Drift::NONE, |tilt, b| tilt.or_worse(b.tilt()))
-    }
-}
-
 impl<T: Decide, R: Picture<T>> Sector<T, R> {
     /// Whether the segment `x0`–`x1` (seen from `p`, an arc) decidedly
     /// misses the sector: for every wedge both ends lie strictly beyond
@@ -2765,7 +2696,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                 Ok(Place::Outside) => Ok(Against::Off(Some(q.off_reach(
                     p,
                     s.outward,
-                    q.against_plane(p, s, rd).loose(),
+                    q.against_plane(p, s, rd).slack(),
                 )))),
                 _ => Err(Unread::Side { sector: k, why }),
             },
@@ -3082,7 +3013,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             (Some(at_q), at_w) if at_q == at_w => Ok(0),
             (Some(at_q), _) => {
                 let x = q
-                    .meet(w, (oq, at_q), (ow, at_w), plane_drift(p, s, (q, w), rd))
+                    .meet(w, (oq, at_q), (ow, at_w))
                     .ok_or(Unsettled::Unplaced)?;
                 match s.place(p, x, rd)? {
                     Place::Inside if at_q == Sign::Negative => Ok(1),
@@ -3561,11 +3492,9 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
                 d1,
                 bounds,
                 spur,
-            } => {
-                let (d0, d1) = (d0.held_to(outward), d1.held_to(outward));
-                let bends = bounds.map(|b| b.bend);
-                match corner_fan(apex, outward, (d0, d1), bends, spur, band)? {
-                    CornerTurn::Fan(wedges) => (wedges, false, Some(bounds)),
+            } => (
+                match corner_fan(apex, outward, (d0, d1), bounds.map(|b| b.bend), spur, band)? {
+                    CornerTurn::Fan(wedges) => wedges,
                     CornerTurn::Horn => {
                         return Ok(TangentPiece::Horn(Horn {
                             outward,
@@ -3573,18 +3502,21 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
                             ends: [(d0, bounds[0]), (d1, bounds[1])],
                         }));
                     }
-                }
-            }
-            TangentFan::Edge { on, edge, ends } => {
-                // The rays between the bounds are cuts, exact whatever error
-                // the bounds carry.
-                let on = on.held_to(outward);
-                let mut wedges = turned(outward, on.unit(), on.arm(), true);
-                let [(first, _), .., (_, last)] = wedges.as_mut_slice() else {
-                    unreachable!("a half plane's fan is four wedges");
-                };
-                (*first, *last) = (on, on.opposite());
+                },
+                false,
+                Some(bounds),
+            ),
+            TangentFan::Edge {
+                along,
+                reach,
+                edge,
+                ends,
+            } => {
+                let mut wedges = turned(outward, along, reach, true);
                 if let Some(LineEnds { ahead, behind }) = ends {
+                    let [(first, _), .., (_, last)] = wedges.as_mut_slice() else {
+                        unreachable!("a half plane's fan is four wedges");
+                    };
                     *first = first.to_vertex(ahead);
                     *last = last.to_vertex(behind);
                 }
@@ -3745,12 +3677,11 @@ fn in_plane<T: Decide>(
 pub(crate) fn ends_at_other<T: Decide>(
     p: Point3<T>,
     m: Vec3<T>,
-    (out, bend): (Dir<T>, Option<Vec3<T>>),
-    (back, other): (Dir<T>, Option<Vec3<T>>),
+    (out, bend): (Dir<T>, Vec3<T>),
+    (back, other): (Dir<T>, Vec3<T>),
     band: Band,
 ) -> Result<bool, TouchUnread> {
     let rd = Reading::plain(band);
-    let (out, back) = (out.held_to(m), back.held_to(m));
     match Picture::turn(out, p, m, back, rd.into()).ok() {
         Some(Sign::Positive) => Ok(true),
         Some(Sign::Negative) => Ok(false),
@@ -3779,7 +3710,7 @@ fn corner_fan<T: Decide>(
     apex: Point3<T>,
     m: Vec3<T>,
     (d0, d1): (Dir<T>, Dir<T>),
-    bends: [Option<Vec3<T>>; 2],
+    bends: [Vec3<T>; 2],
     spur: bool,
     band: Band,
 ) -> Result<CornerTurn<T>, TouchUnread> {
@@ -6398,12 +6329,7 @@ pub(crate) mod rest {
             };
             let decided = s0 != Zero;
             let (o0, o1) = (c0.offset(p, t.outward), c1.offset(p, t.outward));
-            let x = c0.meet(
-                c1,
-                (o0, s0),
-                (o1, s1),
-                super::plane_drift(p, t, (c0, c1), rd.into()),
-            );
+            let x = c0.meet(c1, (o0, s0), (o1, s1));
             // Undecided, the base's extrapolated point only clears the
             // in-band note (`Picture::meet_to_clear`).
             let place = match x {
@@ -6446,8 +6372,6 @@ pub(crate) mod rest {
     }
 }
 
-#[cfg(test)]
-mod astray_rows;
 #[cfg(test)]
 mod cone_oracle;
 #[cfg(test)]

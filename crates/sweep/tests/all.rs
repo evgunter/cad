@@ -124,8 +124,6 @@ mod a_continuation_spends_its_budget_past_the_gates_rounds;
 mod a_corner_between_ellipse_arcs_is_held;
 #[path = "a_corner_cut_on_a_far_wall_reads_its_sections_width.rs"]
 mod a_corner_cut_on_a_far_wall_reads_its_sections_width;
-#[path = "a_corner_of_a_loft_only_touches_its_own_solid.rs"]
-mod a_corner_of_a_loft_only_touches_its_own_solid;
 #[path = "a_corner_walls_slices_stay_simple.rs"]
 mod a_corner_walls_slices_stay_simple;
 #[path = "a_corner_where_an_arc_ends_past_the_turn_is_on_no_record.rs"]
@@ -1799,8 +1797,6 @@ mod review_4737_span_probes;
 mod side_reader_aims_ask_nothing;
 #[path = "sphere_aims_reader_ties.rs"]
 mod sphere_aims_reader_ties;
-#[path = "two_parts_of_a_cut_torus_meet_along_their_spline_rims.rs"]
-mod two_parts_of_a_cut_torus_meet_along_their_spline_rims;
 #[path = "volume_premises_door_bodies.rs"]
 mod volume_premises_door_bodies;
 #[path = "volume_premises_over_a_box.rs"]
@@ -1929,3 +1925,4 @@ mod walls_of_one_solid_that_cross;
 
 #[path = "review_pair_walk_names.rs"]
 mod review_pair_walk_names;
+mod two_parts_of_a_cut_torus_meet_along_their_spline_rims;

@@ -45,6 +45,7 @@ fn assembled(arrivals: [&AtRestBody<f64>; 2]) -> (usize, Vec<ValidationError>) {
         joined.graft_finished(arrival, None, tol()).unwrap();
     }
     let read = topo::finish_assembled(joined, tol()).expect("tier 3");
+    eprintln!("FIRST {:#?}", read.findings);
     let on_spline = |e| {
         let edge = read.body.edge(e).unwrap().certified().unwrap();
         matches!(edge.carrier(), Curve3::Nurbs(_) | Curve3::Periodic(_))
