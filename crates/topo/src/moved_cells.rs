@@ -12,7 +12,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use geom_core::Real;
 
 use crate::body::Body;
-use crate::boolean::EdgeJoin;
 use crate::cell::Cell;
 use crate::entity::{EdgeKey, FaceKey, VertexKey};
 use crate::geometry::SurfaceKey;
@@ -266,17 +265,18 @@ impl Trace {
         self.runs.insert(edge, run);
     }
 
-    pub(crate) fn joined(&mut self, join: &EdgeJoin) {
-        let mut run = self.run(join.kept);
-        run.extend(self.run(join.gone));
-        self.runs.remove(&join.gone);
-        self.runs.insert(join.kept, run);
+    /// The edge `gone` went into `kept`.
+    pub(crate) fn joined(&mut self, (kept, gone): (EdgeKey, EdgeKey)) {
+        let mut run = self.run(kept);
+        run.extend(self.run(gone));
+        self.runs.remove(&gone);
+        self.runs.insert(kept, run);
     }
 
     /// `joins` were made on the body before everything written so far.
-    pub(crate) fn joined_before(&mut self, joins: &[EdgeJoin]) {
+    pub(crate) fn joined_before(&mut self, joins: &[(EdgeKey, EdgeKey)]) {
         let mut before = Self::default();
-        for join in joins {
+        for &join in joins {
             before.joined(join);
         }
         for run in self.runs.values_mut() {

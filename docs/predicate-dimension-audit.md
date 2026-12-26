@@ -973,6 +973,12 @@ which is what actually moves the number.
 | offset_together.rs (`offset_planes_together_staged`) | `topo::OffsetTogetherRead::EdgeRun` | a moved straight edge's run between its corners, `t₁ − t₀` on a unit-speed line. `Positive` required; else its corners pass each other (`MovedCornersPass`) | m | OK |
 | replace_face.rs (`used_up`) | `topo::ReplaceFaceRead::FaceWidth` | twice the area a face's corners go round, over the ring's length. Asked only after an edge is refused, to find the face to name, and recorded nowhere: whatever it cannot decide names no face | m | OK |
 | replace_face.rs (`used_up`) | `topo::ReplaceFaceRead::MovedFaceWidth` | the moved corners' vector area along the old one's direction, doubled, over the old ring's length. `Zero` or `Negative` names the face | m | OK |
+| cuts.rs (`on_one_line`) | `topo::CutRead::OneLine` | an end's distance from the other cut's line. `Zero` at both ends puts two cuts on one line; an escalation leaves them two lines | m | OK |
+| cuts.rs (`side`) | `topo::CutRead::Facing` | a point's offset from a round wall's axis along the unit direction from the axis to the cut. `Positive` is on the cut's side; else the point is not read | m | OK |
+| cuts.rs (`side`) | `topo::CutRead::Side` | a point's offset from the plane through the axis and the cut. A corner whose sign changes over the move has passed the cut, and one whose moved sign escalates has the cut laid again, where the touch is read | m | OK |
+| cuts.rs (`in_wedge`) | `topo::CutRead::Turn` | the sine between two unit directions at a point of a round wall, levered at the point's distance from the axis | m | OK |
+| cuts.rs (`along`, `stretches`, `order`) | `topo::CutRead::Order` | a run between two points of a line whose direction is a unit vector; in `corners`, between two parameters of an edge, levered at the edge's speed at its start | m | OK |
+| cuts.rs (`goes_round`) | `topo::CutRead::Winds` | a loop's whole turn about the axis less a half turn, levered at its least distance from the axis. The turn is zero or whole, so it is far from the band | m | OK |
 | offset_axial.rs (`param_on`) | offset_axial_edge_anchor | the distance from `q` to the new carrier's point a half turn on from the old parameter, less its distance to the old parameter's point — metres. `Negative` starts the read a half turn on, `Zero` or `Positive` at the old parameter; an escalation escalates | m | OK (new in SHELL axial-closed) |
 | offset_axial.rs (`param_on`) | offset_axial_edge_carried | the old point's read on the new carrier less its old parameter (radians) levered at the carrier's speed ceiling (`param_speeds`) — an arc in metres at most. Routing only: `Zero` keeps the old parameter verbatim (a carried frame), a definite read is the old point's place in a new frame | m | OK (new in SHELL axial-closed) |
 | offset_axial.rs (`reauthor`) | offset_axial_reauthor_plane / offset_axial_reauthor_end | a revolved point's moved start (end) corner's out-of-plane coordinate in its declaration's start (end) sketch plane — a rigid placement's inverse applied to a metre point, so a metre coordinate. Routing only: `Zero` keeps that end's azimuth, a definite side turns the declaration to the corner's own azimuth | m | OK (`_plane` routes since the equator-seam unit, where it had refused; `_end` new there) |
@@ -3876,3 +3882,23 @@ Notes (verified honest, kept for the design conversation):
   site; `LEDGER_FLAGGED_SITES` does not move. Rows, in `topo`
   `face_boxes`: `a_finish_hands_its_boxes_to_the_next_operation` and
   `a_finishs_boxes_leave_their_escalations_and_no_verdict`.
+
+- **F95** (added by SHELL's seam-slides unit) which straight cuts of a round
+  wall an offset takes off and lays again (`topo/src/cuts.rs` `choosing`):
+  which cuts are on one line, whether a line meets the walls beside it another
+  number of times once both have moved, and whether a corner passes it. The
+  rows are `topo::CutRead`'s and the crossing lane's own.
+  - A line that is laid again is read on the record as it is laid: every
+    meeting, side and order, and one that does not decide escalates there. A
+    line laid again where nothing had changed gets the cells it had.
+  - A line that is left is read on the record on the moved body
+    (`replace_face::moved_edges_apart`, `turned_over`), which refuses an edge
+    that runs into another, or that its corners pass.
+  - A meeting count that reads before the move and not after it, or the other
+    way, takes the line off, so its escalation reaches the node. So does a
+    corner whose moved side does not read.
+
+  **Kind: search.** What the choice hands on is decided on its own.
+
+  **Carried as `k_stats::unlogged("F95", ..)`**. Not a `decide_flagged`
+  site; `LEDGER_FLAGGED_SITES` does not move.

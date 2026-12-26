@@ -6388,7 +6388,7 @@ mod tests {
             let operand = Body::<f64>::new();
             let minted = an_edge(&prism());
             let naming = ShellNaming {
-                inner_edges: vec![(minted, minted)],
+                inner_edges: vec![(minted, crate::EdgeOrigin::Edge(minted))],
                 ..ShellNaming::default()
             };
             record_rooted(&operand, &operand, &naming);
@@ -6405,7 +6405,7 @@ mod tests {
             let result = operand.clone();
             let kept = an_edge(&operand);
             let naming = ShellNaming {
-                inner_edges: vec![(kept, kept)],
+                inner_edges: vec![(kept, crate::EdgeOrigin::Edge(kept))],
                 dead: ShellRetired {
                     edges: vec![kept],
                     ..ShellRetired::default()

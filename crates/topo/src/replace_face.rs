@@ -2537,7 +2537,7 @@ fn cut_lines<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     charts: &[MovedChart<'_, T>],
     band: Band,
-) -> Result<Vec<crate::cuts::CutLine<T>>, ReplaceFaceError<T>> {
+) -> Vec<crate::cuts::CutLine<T>> {
     let mut faces = std::collections::BTreeSet::new();
     for chart in charts {
         faces.extend(chart.faces.iter().copied());
@@ -2645,7 +2645,21 @@ fn round_a_cut<T: Decide + crate::props::AtRestPolicy>(
         }
         error => error,
     })?;
-    let joins = staged_join(&mut staged, join, tol, &|_| true)?;
+    // The corners of the walls that moved, and those that the cuts' own ends
+    // left: the door writes no other.
+    let ends: std::collections::BTreeSet<crate::VertexKey> = moves
+        .iter()
+        .flat_map(|(faces, _)| faces.iter())
+        .map(|&f| moved.moved_face(f))
+        .flat_map(|f| staged.proven_face(f).half_edges())
+        .chain(
+            laid.iter()
+                .filter_map(|&e| staged.get_edge(e))
+                .flat_map(|e| [e.he_plus, e.he_minus]),
+        )
+        .filter_map(|h| staged.get_half_edge(h).map(|h| h.start))
+        .collect();
+    let joins = staged_join(&mut staged, join, tol, &|v| ends.contains(&v))?;
     body.adopt(staged);
     Ok(StagedMove {
         joins,
@@ -2833,7 +2847,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         });
     }
     // ---- Decide: the cuts that the move carries past what they meet. ----
-    let lines = cut_lines(body, &charts, band)?;
+    let lines = cut_lines(body, &charts, band);
     let motion = ChartsMove {
         body,
         charts: &charts,
@@ -7518,7 +7532,7 @@ mod pose_reach_rows {
                         pair: super::SurfacePair::new(sides[0], sides[1]),
                         selector: geom_brep::CurveSelector::Witness(at(middle)),
                     },
-                    carrier: carrier.clone(),
+                    carrier: geom_brep::StatedCurve::new(carrier.clone()),
                     param_start: place(ends.0),
                     param_end: place(ends.1),
                 },

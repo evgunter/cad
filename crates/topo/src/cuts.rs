@@ -21,7 +21,6 @@ use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Margin, Point3, Sign, Tol, Vec3};
 
 use crate::body::Body;
-use crate::boolean::EdgeJoin;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 use crate::euler::{FaceSurface, MefSite};
 use crate::euler_ring::MekrSite;
@@ -125,43 +124,45 @@ impl<T: Decide + crate::props::AtRestPolicy> CutLine<T> {
         body: &Body<T>,
         faces: impl IntoIterator<Item = FaceKey>,
         band: Band,
-    ) -> Result<Vec<Self>, ReplaceFaceError<T>> {
-        let mut lines: Vec<Self> = Vec::new();
-        let mut seen = std::collections::BTreeSet::new();
-        for face in faces {
-            let view = body.proven_face(face);
-            let chart = view.record().surface;
-            if !matches!(
-                view.surface(),
-                Ok(geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. })
-            ) {
-                continue;
-            }
-            for edge in view.edge_set() {
-                if !seen.insert(edge) {
+    ) -> Vec<Self> {
+        choosing(|| {
+            let mut lines: Vec<Self> = Vec::new();
+            let mut seen = std::collections::BTreeSet::new();
+            for face in faces {
+                let view = body.proven_face(face);
+                let chart = view.record().surface;
+                if !matches!(
+                    view.surface(),
+                    Ok(geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. })
+                ) {
                     continue;
                 }
-                let Some((line, piece)) = Self::piece(body, edge, chart) else {
-                    continue;
-                };
-                let same = |l: &&mut Self| {
-                    l.chart == chart
-                        && matches!(on_one_line(&l.line, &line, piece.span, band), Ok(true))
-                };
-                match lines.iter_mut().find(same) {
-                    Some(held) => {
-                        let piece = piece.along(&line, &held.line, band).map_err(esc)?;
-                        held.pieces.push(piece);
+                for edge in view.edge_set() {
+                    if !seen.insert(edge) {
+                        continue;
                     }
-                    None => lines.push(Self {
-                        chart,
-                        line,
-                        pieces: vec![piece],
-                    }),
+                    let Some((line, piece)) = Self::piece(body, edge, chart) else {
+                        continue;
+                    };
+                    // Two cuts that the band does not tell to be on one line are
+                    // two lines, each laid on its own.
+                    let held = lines.iter_mut().filter(|l| l.chart == chart).find_map(|l| {
+                        let one = on_one_line(&l.line, &line, piece.span, band);
+                        let along = piece.along(&line, &l.line, band);
+                        one.is_ok_and(|one| one).then_some(l).zip(along.ok())
+                    });
+                    match held {
+                        Some((held, piece)) => held.pieces.push(piece),
+                        None => lines.push(Self {
+                            chart,
+                            line,
+                            pieces: vec![piece],
+                        }),
+                    }
                 }
             }
-        }
-        Ok(lines)
+            lines
+        })
     }
 
     fn piece(body: &Body<T>, edge: EdgeKey, chart: SurfaceKey) -> Option<(Line<T>, Piece<T>)> {
@@ -196,6 +197,13 @@ impl<T: Decide + crate::props::AtRestPolicy> CutLine<T> {
                 declared,
             },
         ))
+    }
+
+    /// The line, with the translation that `moved` gives it.
+    fn moving(self, moved: &impl Move<T>) -> Option<(Self, Vec3<T>)> {
+        let mid = on(&self.line, self.pieces[0].span.0);
+        let delta = moved.line(self.chart, &self.line, mid)?;
+        Some((self, delta))
     }
 
     /// The vertices its cuts end at.
@@ -247,7 +255,8 @@ fn on_one_line<T: Decide>(
     band: Band,
 ) -> Result<bool, geom_core::Escalation<CutRead>> {
     for t in [span.0, span.1] {
-        let off = (on(b, t) - a.origin).reject_from(a.dir.get()).norm();
+        let off = a.distance(on(b, t));
+        // question-mark: not-a-search — both ends have to be on the line.
         if decide(CutRead::OneLine, Margin::of(off), band)? != Sign::Zero {
             return Ok(false);
         }
@@ -295,6 +304,18 @@ pub(crate) trait Move<T: geom_core::Real> {
     fn line(&self, key: SurfaceKey, line: &Line<T>, mid: Point3<T>) -> Option<Vec3<T>>;
 }
 
+/// **Runs `ask`, which chooses the lines that are laid again, off the
+/// record** (`docs/predicate-dimension-audit.md` F95). The choice answers
+/// nothing: what is laid is read as it is laid, and what is not laid is read
+/// on the moved body, each on the record.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the choice of the cuts to lay again, F95"
+)]
+fn choosing<R>(ask: impl FnOnce() -> R) -> R {
+    geom_core::k_stats::unlogged("F95", ask)
+}
+
 /// How many times `line` meets `surface` over `run`, where that reads.
 fn meets<T: Decide + crate::props::AtRestPolicy>(
     line: Line<T>,
@@ -316,7 +337,7 @@ pub(crate) fn displaced<T: Decide + crate::props::AtRestPolicy>(
     moved: &impl Move<T>,
     band: Band,
 ) -> Option<(CutLine<T>, Vec3<T>)> {
-    let line = lines.into_iter().find(|line| {
+    let changed = |line: &CutLine<T>| {
         let mid = on(&line.line, line.pieces[0].span.0);
         let Some(delta) = moved.line(line.chart, &line.line, mid) else {
             return false;
@@ -353,13 +374,9 @@ pub(crate) fn displaced<T: Decide + crate::props::AtRestPolicy>(
             );
             then != now
         })
-    })?;
-    let delta = moved.line(
-        line.chart,
-        &line.line,
-        on(&line.line, line.pieces[0].span.0),
-    )?;
-    Some((line, delta))
+    };
+    let line = choosing(|| lines.into_iter().find(changed))?;
+    line.moving(moved)
 }
 
 /// The stretch of `line` its faces' corners lie beside, run on at both
@@ -393,7 +410,7 @@ pub(crate) fn passed<T: Decide + crate::props::AtRestPolicy>(
     corners: &std::collections::BTreeMap<VertexKey, Point3<T>>,
     band: Band,
 ) -> Option<(CutLine<T>, Vec3<T>)> {
-    let line = lines.into_iter().find(|line| {
+    let turned = |line: &CutLine<T>| {
         let Some(axis) = described(body, line.chart).and_then(axis_of) else {
             return false;
         };
@@ -421,13 +438,9 @@ pub(crate) fn passed<T: Decide + crate::props::AtRestPolicy>(
                     _ => false,
                 }
             })
-    })?;
-    let delta = moved.line(
-        line.chart,
-        &line.line,
-        on(&line.line, line.pieces[0].span.0),
-    )?;
-    Some((line, delta))
+    };
+    let line = choosing(|| lines.into_iter().find(turned))?;
+    line.moving(moved)
 }
 
 /// A line of cuts that was taken off, with what laying it again needs.
@@ -439,20 +452,19 @@ pub(crate) struct TakenOff<T: geom_core::Real> {
     dead: Vec<(FaceKey, FaceKey)>,
     /// The corners the cuts ended at, along the line.
     freed: Vec<VertexKey>,
-    /// The joins made where they went.
-    joined: Vec<EdgeJoin>,
+    /// The joins made where they went: the edge kept, and the one gone.
+    joined: Vec<(EdgeKey, EdgeKey)>,
 }
 
-/// Joins the edges that meet at the corners `freed` alone.
+/// Joins the edges that meet at the corners `freed` alone: each edge kept,
+/// and the one gone into it.
 fn join_freed<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     freed: &[VertexKey],
-    (band, tol): (Band, Tol),
-) -> Result<Vec<EdgeJoin>, ReplaceFaceError<T>> {
-    body.join_edges_within(band, tol, &|v| freed.contains(&v))
-        .map_err(|refusal| ReplaceFaceError::Join {
-            refusal: crate::boolean::JoinRefusal::of(&refusal),
-        })
+    tol: Tol,
+) -> Result<Vec<(EdgeKey, EdgeKey)>, ReplaceFaceError<T>> {
+    let joins = crate::replace_face::staged_join(body, true, tol, &|v| freed.contains(&v))?;
+    Ok(joins.iter().map(|join| (join.kept, join.gone)).collect())
 }
 
 /// Where the moved line meets a loop of its faces.
@@ -550,7 +562,7 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
         }
         // A corner that only the cuts made is on no wall of its own, and the
         // move would have nothing to place it by.
-        let joined = join_freed(body, &freed, (band, tol))?;
+        let joined = join_freed(body, &freed, tol)?;
         Ok(Self {
             line,
             delta,
@@ -623,8 +635,8 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
             return Err(refused(face, CutTrouble::OtherFaces));
         }
         let edges = laid.iter().map(|l| l.edge).collect();
-        let joins = join_freed(body, &self.freed, (band, tol))?;
-        for join in &joins {
+        let joins = join_freed(body, &self.freed, tol)?;
+        for &join in &joins {
             trace.joined(join);
         }
         trace.lines.push(LineTrace {
@@ -662,6 +674,7 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
             let mut pieces = Vec::new();
             for piece in &self.line.pieces {
                 let over = pair[1].t.min(piece.span.1) - pair[0].t.max(piece.span.0);
+                // question-mark: not-a-search — every cut along the stretch is wanted.
                 if decide(CutRead::Order, Margin::of(over), band).map_err(esc)? == Sign::Positive {
                     pieces.push(*piece);
                 }
@@ -813,22 +826,17 @@ fn order<T: Decide, X>(
     at: impl Fn(&X) -> T,
     band: Band,
 ) -> Result<(), ReplaceFaceError<T>> {
-    let mut unread = None;
-    items.sort_by(|a, b| {
-        if core::ptr::eq(a, b) {
-            return core::cmp::Ordering::Equal;
-        }
-        match decide(CutRead::Order, Margin::of(at(a) - at(b)), band) {
-            Ok(Sign::Positive) => core::cmp::Ordering::Greater,
-            Ok(Sign::Negative) => core::cmp::Ordering::Less,
-            Ok(Sign::Zero) => core::cmp::Ordering::Equal,
-            Err(e) => {
-                unread.get_or_insert(e);
-                core::cmp::Ordering::Equal
+    for end in 1..items.len() {
+        for k in (1..=end).rev() {
+            let past = Margin::of(at(&items[k - 1]) - at(&items[k]));
+            // question-mark: not-a-search — the order takes every one it compares.
+            if decide(CutRead::Order, past, band).map_err(esc)? != Sign::Positive {
+                break;
             }
+            items.swap(k - 1, k);
         }
-    });
-    unread.map_or(Ok(()), |e| Err(esc(e)))
+    }
+    Ok(())
 }
 
 /// The two faces `edge` lies between, its plus half's first.
@@ -927,10 +935,11 @@ fn goes_round<T: Decide + crate::props::AtRestPolicy>(
         while read.insert(he) {
             let half = proven(&body.half_edges, he, EntityId::HalfEdge);
             let p = body.linked_vertex_point(half.start, EntityId::HalfEdge(he), "start");
-            let off = (p - axis.origin).reject_from(axis.dir.get()).norm();
+            let off = axis.distance(p);
             lever = Some(lever.map_or(off, |l| l.min(off)));
             if let Some(curve) = body.proven_edge(half.edge).certified() {
                 let (t0, t1) = curve.params();
+                // question-mark: not-a-search — every edge's turn is summed.
                 let image = geom_brep::chart_pcurve_over(curve.carrier(), t0, t1, surface, band)
                     .map_err(|_| refused(face, CutTrouble::Unread("an edge with no image")))?;
                 let along = image.eval(t1).x - image.eval(t0).x;
@@ -947,6 +956,7 @@ fn goes_round<T: Decide + crate::props::AtRestPolicy>(
             }
         }
         let past = (turn.abs() - T::pi()) * lever.unwrap_or_else(T::one);
+        // question-mark: not-a-search — a turn is zero or whole, a half turn off the band.
         if decide(CutRead::Winds, Margin::of(past), band).map_err(esc)? == Sign::Positive {
             return Ok(true);
         }
@@ -998,8 +1008,7 @@ fn outward<T: Decide + crate::props::AtRestPolicy>(
     let view = body.proven_face(face);
     let n = geom_brep::implicit_gradient(view.expect_described(), p).normalize();
     let n = if view.sense().same_sense() { n } else { -n };
-    let arm = |axis: Line<T>| (p - axis.origin).reject_from(axis.dir.get()).norm();
-    axis_of(view.expect_described()).map_or(n, |axis| n * arm(axis))
+    axis_of(view.expect_described()).map_or(n, |axis| n * axis.distance(p))
 }
 
 /// The half-edges of `face` that start at `v`.
@@ -1043,6 +1052,7 @@ fn leaving<T: Decide + crate::props::AtRestPolicy>(
         return Ok(only);
     }
     for he in halves {
+        // question-mark: which — the one wedge that holds the cut.
         if in_wedge(n, wedge(body, he), d, band).map_err(esc)? {
             return Ok(he);
         }
@@ -1167,8 +1177,13 @@ fn corners<T: Decide + crate::props::AtRestPolicy>(
         }
     }
     // The first child of a split keeps its edge's key, so the splits of one
-    // edge go from its end to its start.
-    order(&mut splits, |s| -s.2, band)?;
+    // edge go from its end to its start. A parameter is in metres at the
+    // speed its edge starts with.
+    let metres = |&(_, edge, t): &(usize, EdgeKey, T)| {
+        let curve = body.proven_edge(edge).certified();
+        curve.map_or(t, |c| t * c.carrier().deriv(c.params().0).norm())
+    };
+    order(&mut splits, |s| -metres(s), band)?;
     for (k, edge, t) in splits {
         let made = body
             .split_edge(edge, t, tol)
