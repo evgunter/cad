@@ -312,10 +312,7 @@ fn a_stop_is_the_start_only_within_the_zero_of_it() {
     // The gap and the line's place below the start, in zeros.
     for (gap, below, end) in [(0.8, 1.5, SpanEnd::Start), (3.0, 3.0, SpanEnd::Stop)] {
         let arc = Span::new(&c, (0.0, core::f64::consts::TAU - gap * eps() / R));
-        let l = Curve3::line(
-            Point3::new(0.0, -below * eps(), 0.0),
-            UnitVec3::squared(Vec3::unit_x()),
-        );
+        let l = Curve3::line(Point3::new(0.0, -below * eps(), 0.0), UnitVec3::exact_x());
         let line = Span::new(&l, (0.5, 1.5));
         let met = |a, b| meet(a, b, band()).unwrap().points;
         let (first, second) = (met(&arc, &line), met(&line, &arc));
@@ -342,10 +339,7 @@ fn an_end_is_offered_at_its_own_parameter_and_its_foot() {
         geom_core::Size::fixture(R),
         Vec3::unit_x(),
     );
-    let l = Curve3::line(
-        Point3::new(2.0, 0.0, 0.0),
-        UnitVec3::squared(Vec3::unit_y()),
-    );
+    let l = Curve3::line(Point3::new(2.0, 0.0, 0.0), UnitVec3::exact_y());
     let (arc, line) = (Span::new(&c, (0.3, 1.1)), Span::new(&l, (-0.7, 0.4)));
     for (a, b) in [(&arc, &line), (&line, &arc)] {
         let ends = super::pose::end_candidates(a, b, &[], band());
