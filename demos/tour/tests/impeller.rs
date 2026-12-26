@@ -9,7 +9,7 @@ mod tests {
         CancelToken, DocEdit, EvalOptions, FreeValue, VarName, apply, evaluate, product,
     };
     use pncad::geom_core::Tol;
-    use pncad::topo::mass_properties;
+    use pncad::topo::{Body, mass_properties};
 
     /// Where a blade's two upright faces cross the hub's wall, and where
     /// they end, at both of its heights, for each of `blades` blades.
@@ -32,19 +32,23 @@ mod tests {
 
     /// At the scene's first count, and at seven blades, where all but one
     /// meet the hub's round wall away from its seams: each corner is a
-    /// vertex of the product once, every vertex off the hub is one of
+    /// vertex of the product once, blade 1 is one step
+    /// counterclockwise of blade 0, every vertex off the hub is one of
     /// them, and the volume is the closed form.
     #[test]
     fn every_blade_stands_at_its_own_turn_of_the_first() {
         let tol = Tol::witness();
         let first = gallery_document(tol);
-        assert!(
-            first.placements().into_iter().any(|p| matches!(
-                pncad::pattern::recognise(&first, p),
-                Some(pncad::pattern::Recognised::Circular { .. })
-            )),
-            "the ring reads back as a ring"
-        );
+        let ring = first
+            .placements()
+            .into_iter()
+            .find(|&p| {
+                matches!(
+                    pncad::pattern::recognise(&first, p),
+                    Some(pncad::pattern::Recognised::Circular { .. })
+                )
+            })
+            .expect("the ring reads back as a ring");
         for blades in [6, 7] {
             let doc = apply(
                 &first,
@@ -64,11 +68,34 @@ mod tests {
                 tol,
             )
             .expect("nothing stops the run");
-            let body = product(&doc, &evaluation, tol).expect("gathers");
-            let points: Vec<[f64; 3]> = body.points().map(|(_, p)| [p.x, p.y, p.z]).collect();
+            let points = |body: &Body<f64>| -> Vec<[f64; 3]> {
+                body.points().map(|(_, p)| [p.x, p.y, p.z]).collect()
+            };
             let near = |a: &[f64; 3], b: &[f64; 3]| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-9);
-
             let corners = corners(blades);
+
+            // Blade 1 on its own, by its index: the ring turns
+            // counterclockwise about `+z`. The product below is the same
+            // set of blades whichever way it turns.
+            let one = evaluation
+                .value(ring)
+                .expect("the ring evaluates")
+                .payload
+                .output_body(1)
+                .expect("the ring has a second blade");
+            let one = points(&demo_tour::world::in_its_space(one, tol));
+            for corner in corners[8..16]
+                .iter()
+                .filter(|c| c[0].hypot(c[1]) > HUB_R + 1e-9)
+            {
+                assert!(
+                    one.iter().any(|p| near(p, corner)),
+                    "{blades} blades: blade 1 ends at {corner:?}, and it holds {one:?}"
+                );
+            }
+
+            let body = product(&doc, &evaluation, tol).expect("gathers");
+            let points = points(&body);
             for corner in &corners {
                 assert_eq!(
                     points.iter().filter(|p| near(p, corner)).count(),

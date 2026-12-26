@@ -22,7 +22,9 @@ The one fin is seated on the plate and drafted by 3° before the row
 repeats it. Its walls are the faces that stand parallel to the pull
 (`GeomPred::FaceLean`), and the neutral plane is the plate's top face, so
 a sunk fin and a flush one are both their drawn size where they leave the
-plate, and add the same volume. The document asserts that a wall leans at
-least 2° (`MeasurePrimitive::Angle`) and that the finished part is one
-solid (`MeasurePrimitive::Solids`). The volume is held to the frustum's
-closed form at 5, 7 and 9 fins, and with flush fins at 5 and 7.
+plate, and add the same volume. The document asserts that the fin's four
+walls lean at least 2° (`MeasurePrimitive::Angle`) and that the finished
+part is one solid (`MeasurePrimitive::Solids`), and the scene edits the
+draft to 1° once, where the first claim is violated. The volume is held to
+the frustum's closed form at 5, 7 and 9 fins, and with flush fins at 5 and
+7.

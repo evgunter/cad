@@ -241,8 +241,9 @@ class TestHeatsink(unittest.TestCase):
     fin seated on the plate and drafted about the plate's top face, a
     row of it under the document's `fins`, the row fused into the plate,
     and the plate's twelve edges rounded on the finished part. The
-    document claims a least draft and one solid, and both hold at every
-    count."""
+    document claims that the fin's four walls lean by a least draft, and
+    that the part is one solid. Both hold at every count, and a draft
+    under the least violates the first."""
 
     R = 0.03125
     DRAFT = 3
@@ -260,13 +261,20 @@ class TestHeatsink(unittest.TestCase):
         walls = ev.select_where(fin, Selector.of(faces), [GeomPred.face_lean(tip, Lean.Parallel)])
         self.assertEqual(len(walls), 4)
         plane = PoseDef.plane(base, deck)
-        fin = doc.insert(Node.draft(fin, walls, plane, RoleRead(plane, "normal"), self.DRAFT * deg))
+        doc.apply(DocEdit.declare_var(VarName("draft"), FreeVar.angle(self.DRAFT * deg)))
+        draft = doc.parse_formula("draft")
+        fin = doc.insert(Node.draft(fin, walls, plane, RoleRead(plane, "normal"), draft))
 
-        (to_tip,) = doc.measure([MeasurePrimitive.angle((fin, tip), (fin, walls[0]))]).outputs
-        doc.apply(DocEdit.rename_var(to_tip, VarName("to_tip")))
+        to_tip = doc.measure(
+            [MeasurePrimitive.angle((fin, tip), (fin, wall)) for wall in walls]
+        ).outputs
+        for i, angle in enumerate(to_tip):
+            doc.apply(DocEdit.rename_var(angle, VarName(f"to_tip_{i}")))
         lean = doc.insert(
             Node.assertion(
-                doc.parse_formula("turn/4 - to_tip"),
+                doc.parse_formula(
+                    "turn/4 - max(max(to_tip_0, to_tip_1), max(to_tip_2, to_tip_3))"
+                ),
                 AssertionRelation.AtLeast,
                 Formula.angle_in(2, deg),
             )
@@ -318,6 +326,13 @@ class TestHeatsink(unittest.TestCase):
                 self.assertTrue(leans.holds)
                 self.assertAlmostEqual(leans.measured, math.radians(self.DRAFT), delta=1e-12)
                 self.assertTrue(ev.value(one).assertion().holds)
+
+    def test_a_draft_under_the_least_violates_the_claim(self):
+        doc, _part, lean, one = self.build()
+        doc.apply(DocEdit.set_var_value(VarName("draft"), FreeValue.angle(1 * deg)))
+        ev = evaluate(doc)
+        self.assertIs(ev.value(lean).assertion().holds, False)
+        self.assertTrue(ev.value(one).assertion().holds)
 
 
 class TestImpeller(unittest.TestCase):

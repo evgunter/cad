@@ -4,8 +4,8 @@
 //! # What this scene is for
 //!
 //! `heatsink` next door is the tour's recompute story on a row: one
-//! document, a fin count edited 5 → 7 → 9, exactly the nodes downstream
-//! of the edit re-run. A ring is its sibling — one placement over the
+//! document, its fin count edited 5 → 7 → 9, and only what reads the count
+//! run again. A ring is its sibling — one placement over the
 //! index `k = index(blades)`, blade `k` spun
 //! `scalar(k)·(360°/scalar(blades))` about the hub's axis (D10
 //! `[repetition]`) — and this is the tour's scene that places anything
@@ -55,7 +55,7 @@ use crate::{SceneBody, TourStop, View};
 /// The hub's radius, metres.
 pub const HUB_R: f64 = 1.0;
 /// The hub's height.
-pub const HUB_H: f64 = 0.75;
+const HUB_H: f64 = 0.75;
 
 /// Where a blade's root starts — inside the hub's wall.
 const BLADE_R0: f64 = 0.85;
@@ -94,18 +94,18 @@ fn pe(src: &str) -> Formula {
     parse_formula(src, &params()).expect("the impeller's expressions parse")
 }
 
-/// The impeller's closed form at `blades` blades: the hub's cylinder, and
+/// The impeller's closed form at `n` blades: the hub's cylinder, and
 /// what each blade adds outside it — the strip from the hub's circle out
 /// to the tip, `∫ (BLADE_R1 − √(HUB_R² − y²)) dy` across its thickness,
 /// times its height. No two blades meet outside the hub.
 #[must_use]
-pub fn volume(blades: i64) -> f64 {
+pub fn volume(n: i64) -> f64 {
     let (r, t) = (HUB_R, BLADE_T);
     let inside_the_hub = t * (r * r - t * t).sqrt() + r * r * (t / r).asin();
     let blade = (2.0 * t * BLADE_R1 - inside_the_hub) * BLADE_H;
     #[allow(clippy::cast_precision_loss)]
-    let blades = blades as f64;
-    std::f64::consts::PI * r * r * HUB_H + blades * blade
+    let n = n as f64;
+    std::f64::consts::PI * r * r * HUB_H + n * blade
 }
 
 /// This scene's recipe at its first count, as a document the GUI can
@@ -210,7 +210,7 @@ fn build_doc(tol: Tol) -> Recipe {
     // `blades`; the step is `turn / scalar(blades)` through the
     // grammar's Count→Scalar promotion. Nothing downstream has to be
     // told the blades moved.
-    let k = VarName::new("k").expect("an index name");
+    let k = VarName::from_static("k");
     doc = apply(
         &doc,
         &pncad::pattern::index_decl(k.clone(), pe("blades"), None),
@@ -236,10 +236,10 @@ fn build_doc(tol: Tol) -> Recipe {
     // writers write the binder whole.
     // The blades are the binder's yield: what the union outside
     // `{k in 0..blades: …}` reads whole.
-    let blades = doc.var_named("k").expect("the blade index");
+    let binder = doc.var_named("k").expect("the blade index");
     doc = apply(
         &doc,
-        &pncad::pattern::yields_edit(blades, &doc.outputs(group)),
+        &pncad::pattern::yields_edit(binder, &doc.outputs(group)),
         tol,
     )
     .expect("the blades yield")
@@ -303,7 +303,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
 
     // Every blade carries its own names, and as many as every other:
     // nothing is named once for the family.
-    let blades = COUNTS.map(|n| usize::try_from(n).expect("a count of blades"));
+    let counts = COUNTS.map(|n| usize::try_from(n).expect("a count of blades"));
     let names: Vec<usize> = evs
         .iter()
         .map(|(_, ev, _)| {
@@ -312,38 +312,12 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 .len()
         })
         .collect();
-    let names_per_blade = names[0] / blades[0];
+    let names_per_blade = names[0] / counts[0];
     assert_eq!(
         names,
-        blades.map(|n| n * names_per_blade),
+        counts.map(|n| n * names_per_blade),
         "each of {COUNTS:?} blades has the same names under its own index"
     );
-
-    // Every count is held to its closed form.
-    for (n, ev, _) in &evs {
-        let got = pncad::topo::mass_properties(
-            &crate::booleans::at_rest(&body_of(ev, r.solid), tol),
-            tol,
-            crate::printed(),
-        )
-        .expect("the impeller has a volume")
-        .enclosure
-        .volume;
-        let want = volume(*n);
-        assert!(
-            (got - want).abs() < 1e-9,
-            "the impeller at {n} blades measures {got}, and its closed form is {want}"
-        );
-    }
-
-    // Tier 3 on every one of them.
-    for (n, ev, _) in &evs {
-        assert_eq!(
-            pncad::topo::validate_geometric(&body_of(ev, r.solid), tol),
-            Ok(()),
-            "the impeller at {n} blades: tier 3"
-        );
-    }
 
     let recompute_note = evs
         .iter()
@@ -360,9 +334,19 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 tol,
                 crate::printed(),
             )
-            .expect("volume")
+            .expect("the impeller has a volume")
             .enclosure
             .volume;
+            let want = volume(*n);
+            assert!(
+                (vol - want).abs() < 1e-9,
+                "the impeller at {n} blades measures {vol}, and its closed form is {want}"
+            );
+            assert_eq!(
+                pncad::topo::validate_geometric(&body, tol),
+                Ok(()),
+                "the impeller at {n} blades: tier 3"
+            );
             // Literal, not `format!` into a leaked `&'static str`:
             // the roster scan in `crates/pncad/tests/all.rs` reads
             // every tour stop's NAME out of this source, and a name it
