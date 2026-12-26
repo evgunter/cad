@@ -60,3 +60,27 @@ Beside `require_read_carriers`, `scan` refuses an apex placed inside an ellipse 
   - "a built spline carrier whose end does not project onto it"
     (`crates/step-import/src/build.rs`, `spline_end_param`), for a
     parabola on a frustum.
+
+## Resolution
+
+The gates on the carrier's kind are gone (`require_read_carriers`, and
+`scan`'s on an apex inside an ellipse). What refuses now is an edge whose
+distance from the pole or apex does not settle (`unsettled_edge`).
+
+- An edge is split at the pole on whatever carrier it lies on, and the wrap
+  tip is looked for along any carrier by the kernel's own search
+  (`geom::NearestOn`).
+- An apex or pole beside a rational spline is read by a speed bound that is
+  proved at `f64` (`geom::carrier_speed::ProvedSpeed`), at import and by
+  tier 3 at rest, where such a cone or sphere face passed unread. A spline
+  wall's collapsed side stays exempt
+  (`a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt`).
+- A parabola on a cone refused for a second reason: its edge's end stands a
+  rounding off the spline's knot at the vertex, and the cut left a span of
+  no length between them. Import cuts by the kernel's own rule now
+  (`geom::NurbsCurve3::cut_to`), which the Boolean's joins cut by too.
+
+Witnesses: `crates/step-import/tests/conic_cut_cones_read_back.rs` (a hex
+nut, a hex bolt, a pencil's point, and cones and frusta cut in a hyperbola,
+a parabola and an ellipse, with a seam to the apex and without), and
+`a_pole_inside_an_edge` in `normalize/singularity.rs`.
