@@ -783,6 +783,43 @@ fn a_path_in_band_hands_the_side_to_the_width() {
     );
 }
 
+/// **A ring a cut leaves on neither side refuses**
+/// ([`ChordJoiner::home_after_cut`]): the wall cut beside its own side, along
+/// that ruling, with a strut standing on it. One clear of the cut stays.
+/// *Breaks if* a ring no reading places is left where it was.
+#[test]
+fn a_ring_on_the_line_of_a_cut_refuses() {
+    for (u, on) in [(0.5, false), (1.2, true)] {
+        let mut body = Body::<f64>::new();
+        let frame = CylFrame::canonical(1.0);
+        let face = cyl_wall_sheet(&mut body, frame, (-1.2, 1.2), (0.0, 1.0), tol());
+        let ring = ring_at(&mut body, face, at(u, 0.3), &[at(u, 0.7)]);
+        let outer = body.get_face(face).unwrap().outer;
+        let from = |p| {
+            let corner = vertex_at(&body, p);
+            let starts = |&he: &HalfEdgeKey| body.get_half_edge(he).unwrap().start == corner;
+            let halves = body.loop_halves(outer).unwrap();
+            halves.into_iter().find(starts).unwrap()
+        };
+        let site = MefSite::Chords {
+            he1: from(at(1.2, 0.0)),
+            he2: from(at(1.2, 1.0)),
+        };
+        let cut = body.mef_chord(site, tol()).unwrap();
+        let minted = (cut.face, cut.edge);
+        let homed = ChordJoiner::home_after_cut(&mut body, face, minted, band(), tol());
+        if on {
+            assert!(
+                matches!(homed, Err(JoinError::RingHomingAmbiguous { ring: named }) if named == ring),
+                "{homed:?}"
+            );
+        } else {
+            assert_eq!(homed.unwrap(), cut.face);
+            assert_eq!(body.get_loop(ring).unwrap().face, face);
+        }
+    }
+}
+
 /// **An island bounded by spline edges re-homes its bystanders as
 /// membership in the ball says** (a counterexample search: every sampled
 /// bystander, the side the ball gives or a typed refusal). The wall of

@@ -2,9 +2,10 @@
 id: a-sphere-cut-ins-meridian-mef-leaves-the-faces-rings-in-the-old-lune
 kind: issue
 title: A one-band sphere's cut-in mef re-homes none of the face's rings, so a ring lying in the new lune stays on the old one
-status: open
+status: closed
 opened: 2026-12-15
-priority: P1
+closed: 2026-12-26
+priority: P0
 cost: M
 design: true
 ---
@@ -12,6 +13,16 @@ design: true
 
 Found by LATHE's lane on `the-tours-die-with-a-pip-run-into-its-neighbour-refuses-its-fold-at-member-five-since-7414`
 (LATHE's P1, pinned red at every ε since PR 7414), 2026-12-15, on main `f019fbdf14`.
+
+## Main gave wrong bodies
+
+Found by the review of the cure (PR 11398), 2026-12-26, and the reason this is a
+P0. A ball with two square holes, one inside a flat's circle and one elsewhere,
+less the flat, with the seam at 60 or 180 degrees: main fills the second hole in,
+answers a volume of 4.177787 for 4.171434, and both validators pass it
+(`drop_in+out` of `review-probes/ball-wedge-11306/gen12.py`, on the branch
+`doors/lists-keep-their-entries-review`). 12 results of that review's random
+scenes were wrong so on main, and none is with the cure.
 
 ## What
 
@@ -81,3 +92,30 @@ seam as the case where two thin pieces tie. `rehome_rings` leaves such a ring
 pending until a later division; `apply_cut_ins` has no joiner and no pending
 list. `path_ring_side` is private to `chord_join`, so a call from the cut-in
 needs a door there. Not read: which answer the die's ring gets.
+
+## Done
+
+Each ring goes to its piece right after the cut's `mef`, through
+`ChordJoiner::home_after_cut`. The design question was which reading places the
+ring, and `path_ring_side` answers it, so no clause is added. Where both ends of
+the cut are on one ring, a hole that runs round the circle, the new face is the
+piece that the ring's half closes off, by the rule a section's join follows
+(`ChordJoiner::place_piece`). `loop_holds_outer` then reads the side at the loop's
+other edges where the cut lies in the seam's own plane.
+
+- The die row builds, and its pin is off.
+- Rows: `sweep`'s `a_flat_on_a_ball_leaves_its_holes_alone` and
+  `a_wedge_with_a_far_face_leaves_a_balls_hole_alone`, both red with the homing
+  a no-op; `a_hole_touching_the_cut_of_a_ball_refuses`; and `topo`'s
+  `a_ring_on_the_line_of_a_cut_refuses`, for a ring that no reading places.
+- No other cut wants it: of the `mef`s that divide a face with rings, the
+  joiner's and `boolean::fate`'s home their rings already, and the cut-ins are
+  made on spheres alone.
+- The lost hole's pose is held by `a_flat_on_a_ball_leaves_its_holes_alone`, with the
+  second hole on either side of the cut.
+- Closing a cut that runs from a hole to itself takes the piece that lies in the
+  hole, and not always the new one (`slit::close_cuts`,
+  `a_bracket_round_a_wedges_far_face_closes_to_one_face`).
+- What the reading above asks of a tie: no join follows the cut to settle one, so a
+  hole left `RingSide::Tied` refuses typed (`ChordJoiner::finish`). The two pieces of
+  a ball cut once are never both thin, and no scene met it.
