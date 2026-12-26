@@ -323,3 +323,90 @@ fn a_completed_cut_states_what_the_edited_document_does() {
         "{met:?}"
     );
 }
+
+/// **Two mates that each write one pivot for themselves state it one from
+/// either side of a cut.** Two pins are mated to one rim, and a cut holds one
+/// pin and not the other. Completed, it says of its pin's pivot what the
+/// whole document does, the other pin's among it, whichever of the two mates
+/// the document holds first.
+///
+/// Red where the two writings are stated one by one of the mates alone: the
+/// cut that holds that mate's pin makes its statements itself, and it never
+/// meets the other.
+#[test]
+fn a_pivot_written_twice_is_one_from_either_side_of_a_cut() {
+    use crate::coincide::stated::held_on;
+    let tol = Tol::witness();
+    let mut rng = Rng(1);
+    let Scene { doc, discs, .. } = scene(&mut rng, 0);
+    let (pin, foot) = (discs[0].raised, &discs[0].faces[1]);
+    let space = || Operand::Var(doc.node_space(pin).unwrap());
+    let source = |doc: &ProfileDoc| crate::BodyRead::plain(crate::test_support::body_of(doc, pin));
+    let up = vec![(Coord::slide(TargetAxis::Z), len(3.0))];
+    let up = crate::Placed::unmated(up).bundle();
+    let (mut doc, stood) = inserted(&doc, Node::place(source(&doc), space(), up));
+    // The rim of the foot: one edge, of the disc's one piece.
+    let RoleSeg::Lateral(piece) = &discs[0].faces[2].path[0] else {
+        panic!("a wall")
+    };
+    let rim = StableName {
+        kind: EntityKind::Edge,
+        node: foot.node,
+        path: vec![RoleSeg::RimEdge(CapEnd::Start, piece.clone())],
+    };
+    let pivot = |doc: &ProfileDoc, body| {
+        let body = crate::BodyRead::plain(crate::test_support::body_of(doc, body));
+        let of = Operand::select(body, vec![rim.clone()]);
+        Operand::Pose(Box::new(crate::pose::PoseDef::Pivot { of }))
+    };
+    let pins = [0.25, 0.5].map(|spin| {
+        let mate = crate::mate::Mate {
+            on: pivot(&doc, pin).into(),
+            to: pivot(&doc, stood).into(),
+            sensed: Some(crate::mate::Sensed::new(MateSense::Same)),
+        };
+        let bundle = crate::Placed {
+            mates: vec![mate],
+            values: vec![(Coord::SPIN, crate::test_support::ang(spin))],
+        };
+        let space = Operand::Var(doc.node_space(pin).unwrap());
+        let copy = Node::place(source(&doc), space, bundle.bundle());
+        let (next, copy) = inserted(&doc, copy);
+        doc = next;
+        copy
+    });
+    let rows = Vec::new();
+    let whole = Whole::of(&doc, &rows, tol);
+    let said = Stated::of(&doc, tol);
+    for (held, other) in [(pins[0], pins[1]), (pins[1], pins[0])] {
+        let seeds = Seeds {
+            nodes: [held].into(),
+            ..Seeds::default()
+        };
+        let cut = to_edit(Cut::of(&doc, &seeds).doc(), &[]);
+        assert!(cut.node(other).is_none(), "the premise: one pin is cut off");
+        let alone = Stated::of(&cut, tol);
+        let mut poses = held_on(&cut, held, tol);
+        let Some((kind @ VarKind::Pivot, at)) = poses.pop() else {
+            panic!("a pivot")
+        };
+        let key = Key::of(kind, at);
+        whole.recorded(|whole| {
+            let completed = Completed {
+                doc: &cut,
+                stated: &alone,
+                whole,
+            };
+            let class = |mates: &dyn Mates| {
+                let mut class: Vec<_> = (mates.class(&key).into_iter())
+                    .map(|at| format!("{at:?}"))
+                    .collect();
+                class.sort();
+                class
+            };
+            // The two pins' own, and the rim's written by each.
+            assert_eq!(class(&said).len(), 4, "the premise");
+            assert_eq!(class(&completed), class(&said));
+        });
+    }
+}

@@ -62,7 +62,7 @@ fn certify_pair(
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.5 * (t0 + t1)),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };

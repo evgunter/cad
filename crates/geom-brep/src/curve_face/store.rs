@@ -85,9 +85,9 @@ use geom::{Curve3, Surface};
 use geom_core::solved::{CandidateBound, Unadmitted};
 use geom_core::{Band, Decide, Dual, Interval, Point3, Sym};
 
-use super::carrier_distance::Between;
+use super::carrier_distance::{Between, Root};
 use super::{Door, Place, Proposal};
-use crate::curve_pair::Span;
+use crate::curve_pair::{Hit, Span, SpanEnd};
 
 geom_core::decisions! {
     /// Whether a stored crossing's tangent can be carried.
@@ -368,6 +368,9 @@ pub struct Stored<T: geom_core::Real> {
     t: T,
     point: Point3<T>,
     candidates: Candidates,
+    /// Whether the point is held on the surface, as a root's is, or read on
+    /// it within the band, as a span end's is ([`Self::at_end`]).
+    on: Root,
 }
 
 impl<T: geom_core::Real> Stored<T> {
@@ -378,6 +381,7 @@ impl<T: geom_core::Real> Stored<T> {
             t,
             point,
             candidates: Candidates::Model,
+            on: Root::Held,
         }
     }
 
@@ -388,6 +392,21 @@ impl<T: geom_core::Real> Stored<T> {
 }
 
 impl<T: Decide> Stored<T> {
+    /// **The meeting that `end` of `span` owns** (C5's end rule), for a
+    /// reader that decided the end on the surface: the body stores the end
+    /// already, and the end is where the meeting stands, wherever the root
+    /// it owns was found. So a reading of the span about it needs no root.
+    #[must_use]
+    pub fn at_end(span: &Span<'_, T>, end: SpanEnd) -> Self {
+        let t = span.at(Hit::End(end));
+        Self {
+            t,
+            point: span.carrier().eval(t),
+            candidates: Candidates::Model,
+            on: Root::Read,
+        }
+    }
+
     /// The parameter.
     pub const fn at(&self) -> T {
         self.t
@@ -400,7 +419,7 @@ impl<T: Decide> Stored<T> {
     /// another crossing's.
     #[must_use]
     pub fn until(&self, span: &Span<'_, T>, surface: &Surface<T>, s: T, band: Band) -> Between {
-        super::carrier_distance::between(surface, span.carrier(), (self.t, s), band)
+        super::carrier_distance::between(surface, span.carrier(), (self.t, s), self.on, band)
     }
 
     /// **A part of `span` about this crossing that holds every feature of
@@ -485,6 +504,7 @@ impl<T: StoresCrossing> Place<T> {
                     t,
                     point: span.carrier().eval(t),
                     candidates,
+                    on: Root::Held,
                 })
             }
         }

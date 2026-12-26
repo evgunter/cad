@@ -126,7 +126,7 @@ fn judged(
     };
     let d = dir(b);
     let read = || -> Result<TouchVerdict, TouchUnread> {
-        let chord = FaceSector::chord(&ruled, p, floor, band())?;
+        let chord = FaceSector::chord(&ruled, p, floor, RestReach, band())?;
         let mut sectors = chords_clear(p, vec![chord], &[d], band())?;
         sectors.push(sheet(p, Z.cross(d), Z, true));
         let edge = Link::of(p, sectors)?;
@@ -284,7 +284,7 @@ fn a_tangent_with_its_arcs_point_in_band_refuses_in_band() {
             };
             assert!(
                 matches!(
-                    FaceSector::chord(&ruled, p, v(0.0, 1.0, 0.0), band),
+                    FaceSector::chord(&ruled, p, v(0.0, 1.0, 0.0), RestReach, band),
                     Err(TouchUnread::InBand)
                 ),
                 "{what} at {p:?}"
@@ -317,6 +317,109 @@ fn an_arc_in_the_face_to_its_chord_refuses_degenerate() {
                 TouchVerdict::Unread(TouchUnread::Degenerate),
                 "{what} at {p:?}"
             );
+        }
+    }
+}
+
+/// **A chord read for a crossing stops where the plane's face does.** A
+/// cylinder or cone of radius `1` across the edge, tangent to the plane
+/// `y = 0` and bending off it, its other edges `1` off: the arc's point
+/// stands half as far off as the plane's face is said to run, or at the
+/// wall's own lever `½` where the face runs farther. The one tilted by
+/// `0.05` into the plane comes back through it `0.1` out: read level with
+/// the plane its point is `0.05` out, where it is deepest (a little farther
+/// on the cone, whose circle is aslant to the section). Red if a reach does
+/// not hold the lever in.
+#[test]
+fn a_chord_for_a_crossing_stops_where_the_planes_face_does() {
+    for p in AT {
+        for (what, carrier) in CARRIERS {
+            let lever = |tilt: f64, reach: Option<CrossingReach<f64>>| {
+                let outward = -(Z.cross(dir(tilt)));
+                let ruled = Ruled {
+                    surface: carrier.surface(p, -outward, 1.0),
+                    sense: geom_brep::FaceSense::ALONG,
+                    outward,
+                    along: -Z,
+                    ends: [p - Z * 2.0, p + Z * 2.0],
+                    clear: 1.0,
+                };
+                let up = v(0.0, 1.0, 0.0);
+                match reach {
+                    None => FaceSector::chord(&ruled, p, up, RestReach, band()),
+                    Some(reach) => FaceSector::chord(&ruled, p, up, reach, band()),
+                }
+                .unwrap_or_else(|why| panic!("{what} at {p:?}: {why:?}"))
+                .lever
+            };
+            // The cone's circle is aslant to the section square to the edge
+            // by the half-angle, and meets the tilt steeper by its cosine.
+            let level = match carrier {
+                Carrier::Cylinder => 0.05,
+                Carrier::Cone(alpha) => (0.05_f64.tan() / alpha.cos()).atan(),
+            };
+            for (tilt, reach, want) in [
+                (0.0, None, 0.5),
+                (0.0, Some(CrossingReach::Filled(4.0)), 0.5),
+                (0.0, Some(CrossingReach::Filled(0.2)), 0.1),
+                (
+                    -0.05,
+                    Some(CrossingReach::Level(4.0)),
+                    2.0 * (0.5 * level).sin(),
+                ),
+                (-0.05, Some(CrossingReach::Level(0.02)), 0.01),
+            ] {
+                let got = lever(tilt, reach);
+                assert!(
+                    (got - want).abs() < 1e-9 * want.max(1e-3) + 1e-12 * p.x.abs(),
+                    "{what} at {p:?}, tilted {tilt}: {got:e} for {want:e}"
+                );
+            }
+        }
+    }
+}
+
+/// **A point of the arc behind the plane is a crossing whatever the tangent
+/// reads, and no rest.** A cylinder or cone of radius `1` across the edge
+/// bends down through the plane `y = 0`, its tangent off the plane by a tilt
+/// from nothing, through the band, to decidedly up: its point `½` out is
+/// `⅛` behind. The arc that bends up has its point off the plane and reads
+/// no chord for a tangent decided below. Red if the tangent has to agree, or
+/// if a rest takes the point alone.
+#[test]
+fn a_point_behind_the_plane_is_a_crossings_whatever_the_tangent_reads() {
+    let up = v(0.0, 1.0, 0.0);
+    for p in AT {
+        for (what, carrier) in CARRIERS {
+            let ruled = |tilt: f64, down: bool| {
+                let outward = -(Z.cross(dir(tilt)));
+                Ruled {
+                    surface: carrier.surface(p, if down { outward } else { -outward }, 1.0),
+                    sense: geom_brep::FaceSense::of_same_sense(!down),
+                    outward,
+                    along: -Z,
+                    ends: [p - Z * 2.0, p + Z * 2.0],
+                    clear: 1.0,
+                }
+            };
+            let filled = CrossingReach::Filled(4.0);
+            let mid = 2.0 * (band().zero() * band().escalate()).sqrt();
+            for tilt in [0.0, mid, 1e-2, 1e-1] {
+                let down = ruled(tilt, true);
+                assert!(
+                    FaceSector::chord(&down, p, up, filled, band()).is_ok(),
+                    "{what} at {p:?}, tilted {tilt}"
+                );
+                assert_eq!(
+                    FaceSector::chord(&down, p, up, RestReach, band()).is_ok(),
+                    tilt == 0.0,
+                    "{what} at {p:?}, tilted {tilt}, for a rest"
+                );
+            }
+            assert!(matches!(
+                FaceSector::chord(&ruled(-1e-1, false), p, up, filled, band()),
+                Err(TouchUnread::InBand)
+            ));
         }
     }
 }
@@ -405,7 +508,7 @@ fn the_chord_is_the_half_plane_through_the_arcs_point() {
                 ends: [p - Z * 2.0, p + Z * 2.0],
                 clear: 1.0,
             };
-            let chord = FaceSector::chord(&ruled, p, floor, band()).expect("a chord");
+            let chord = FaceSector::chord(&ruled, p, floor, RestReach, band()).expect("a chord");
             let (origin, axis, apex) = match surface {
                 geom::Surface::Cylinder { frame, .. } => {
                     let (origin, axis) = (frame.origin(), frame.axis());
@@ -556,8 +659,8 @@ fn two_ruled(p: Point3<f64>, (a, b): (f64, f64)) -> TouchVerdict {
             clear: 1.0,
         };
         let chords = vec![
-            FaceSector::chord(&face(na, -Z), p, floor, band())?,
-            FaceSector::chord(&face(nb, Z), p, floor, band())?,
+            FaceSector::chord(&face(na, -Z), p, floor, RestReach, band())?,
+            FaceSector::chord(&face(nb, Z), p, floor, RestReach, band())?,
         ];
         let edge = Link::of(p, chords_clear(p, chords, &[], band())?)?;
         let face = Link::of(p, vec![sheet(p, floor, v(1.0, 0.0, 0.0), false)])?;
@@ -610,7 +713,7 @@ fn an_edge_tilted_in_the_tangent_plane_refuses() {
             };
             assert!(
                 matches!(
-                    FaceSector::chord(&ruled, p, v(0.0, 1.0, 0.0), band()),
+                    FaceSector::chord(&ruled, p, v(0.0, 1.0, 0.0), RestReach, band()),
                     Err(TouchUnread::Curved(CurvedUnread::Unreadable))
                 ),
                 "{what} at {p:?}"
@@ -657,7 +760,7 @@ fn a_chords_outward_normal_agrees_with_its_carriers() {
                             clear: 1.0,
                         };
                         let floor = v(0.0, if up { 1.0 } else { -1.0 }, 0.0);
-                        let Ok(chord) = FaceSector::chord(&ruled, p, floor, band) else {
+                        let Ok(chord) = FaceSector::chord(&ruled, p, floor, RestReach, band) else {
                             continue;
                         };
                         read += 1;

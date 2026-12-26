@@ -233,13 +233,12 @@ fn chart_region_errors() -> Vec<ChartRegionError> {
             face,
             r#loop: LoopKey::default(),
         },
+        ChartRegionError::RestOfSurface { face },
         ChartRegionError::PeriodFold,
         ChartRegionError::CarrierTilt,
         ChartRegionError::TouchingBoundary,
-        ChartRegionError::DegenerateLoop {
-            face,
-            r#loop: LoopKey::default(),
-        },
+        ChartRegionError::DegenerateLoop { face },
+        ChartRegionError::SenseInverted { face },
         ChartRegionError::ShortLoop {
             face,
             r#loop: LoopKey::default(),
@@ -2500,6 +2499,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         crate::merge_faces::MergeCoplanarError::PoisonedSurfaceDescription { face },
         crate::merge_faces::MergeCoplanarError::UnsupportedConfiguration { edge },
         crate::merge_faces::MergeCoplanarError::PeriodClosure { edge },
+        crate::merge_faces::MergeCoplanarError::CapWithNoVertex { edge },
         crate::merge_faces::MergeCoplanarError::NeighbourNetsUndecided {
             faces: [face, face],
             why: geom_brep::one_net::NetsUndecided::NoBasis,
@@ -3225,6 +3225,7 @@ pub(crate) mod doors {
             M::PairExtentUnread { face },
             M::UnsupportedConfiguration { edge },
             M::PeriodClosure { edge },
+            M::CapWithNoVertex { edge },
             M::KeptBoundaryMixed {
                 face,
                 edge,

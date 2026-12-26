@@ -2,9 +2,11 @@
 id: main-red-a-held-value-differs-from-the-one-derived-again-in-three-slow-rows
 kind: issue
 title: main red: a held value differs from the one derived again, in two sweep slow rows and one viewer row
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
+closed: 2026-12-25
+pr: 11163
 ---
 
 
@@ -31,6 +33,41 @@ merges of that day that touch held readings; ATTEMPTS owns both.
 
 **Done when** the merge that turned them is named, the held value and the
 derived one agree, and the three rows are green.
+
+## Evidence (2026-12-25, from PR 11087): 28 rows, in editor-core
+
+Twenty-eight slow rows fail so in editor-core on main, by the count of PR 11087's
+reviewer: the 17 named below, eight more in
+`a_finding_names_an_edit_it_checked`, three in `review_10773_a`. At least two
+more modules have some.
+
+Seventeen slow rows of `editor-core::all` panic at the same line on main at
+`79691bf32`, run locally at the default ε. On `a632d4f70`, which has main only
+up to `da1eed6f3` (2026-12-25, 10:04Z), none does: 16 pass, and
+`two_copies_on_one_axis_glue_their_walls_on_one_axis` fails as
+`main-red-two-coaxial-coincidence-door-rows-read-four-vertex-fusions-as-asserted`
+says. So the merge that turned them is between those two commits of main.
+Until this is mended, the panic hides what these rows assert.
+
+- `coincidence_door::`
+  - `a_bore_glued_to_its_slid_copy_parts_when_one_end_moves`
+  - `a_bushing_stacked_on_its_own_axis_glues_its_walls`
+  - `a_collar_placed_by_values_is_two_axes_and_the_finding_names_the_mate`
+  - `a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn`
+  - `a_mate_on_an_annulus_states_its_plane_and_refuses_a_cone`
+  - `a_refused_bundle_states_nothing`
+  - `a_stated_axis_proves_a_wall_pair_the_fold_does_not`
+  - `a_wall_swept_by_two_arcs_is_one_cylinder_only_where_their_radii_are_one`
+  - `a_wall_whose_two_ends_are_two_variables_is_not_one_radius`
+  - `every_band_a_revolve_mints_is_about_its_axis_output_at_sym`
+  - `the_axis_edit_mates_the_copy_no_mate_reaches_in_either_cell_order`
+  - `the_coaxial_stage6_unions_are_green_at_f64_on_their_coaxial_rows`
+  - `two_annuli_are_one_plane_only_where_every_end_is_one_height`
+  - `two_copies_on_one_axis_glue_their_walls_on_one_axis`
+  - `two_revolves_reading_one_axis_glue_unproven`
+- `kept_proofs::`
+  - `a_line_of_another_profile_is_cut_with_the_profile_that_draws_it`
+  - `a_mate_elsewhere_onto_identity_copies_is_what_a_row_is_offered_an_edit_by`
 
 ## A fourth row, and one of the two suspects is out (2026-12-25 13:07Z, SCALAR)
 
@@ -127,3 +164,18 @@ own derivation made, so a release build reads the right one there.
 
 **Left to do**: compare a deferred zero as deferred, whatever its index, and
 run the seven rows. The two `editor-core` rows and the donut rows were not run.
+
+## Closed: the seven viewer rows and the two `editor-core` rows are green (2026-12-25, UX)
+
+PR 11163 gives a deferred zero the same text whatever its entry's number is
+(`ZeroWord`, `crates/geom-core/src/predicate.rs`). With it, on main at
+`a11ada5e387`, the seven viewer rows and the two `editor-core` rows pass.
+
+- **The merge that turned the viewer rows is PR 10503's**: all seven pass on
+  its first parent, `3db1595eee8`, and fail on `a2fb4141477`.
+- **The number was the only difference.** The two texts of the boss joined to
+  its plate were written out and compared whole, and with the number alone left
+  out of the comparison all seven rows pass on `a2fb4141477`. So a release build
+  got no other answer here.
+- **Not run**: the rows that cut a donut with a Boolean. The nightly has them,
+  and one that is still red is a row of its own.

@@ -79,3 +79,11 @@ ends in the same refusal on a ball, and may be the same fault.
 
 Every row of the table builds, with one volume for one shape wherever the
 seam stands, in each member order.
+
+## A ball does it too (BOXFINISH, 2026-12-25)
+
+At `f64`, main `dd5bc9d18e`, from Rust: a ball of radius 1 (a half disc revolved about y) and a square tube,
+0.4 outside and 0.2 inside, right through it along x, its middle 0.3 up the ball's pole axis. All three of −,
+∩ and ∪ refuse with `RingHomingAmbiguous`. With the tube through the ball's centre they build, and with it
+0.3 off the plane of the seam. The tube lies in the seam's plane where it refuses, so the seam falls in
+an opening. That this is one fault with the cylinder's is inferred from the refusal and the seam.

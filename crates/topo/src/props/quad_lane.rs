@@ -563,7 +563,7 @@ pub(super) fn cut_face_rounds<T: Decide + Bounds + CertifiedEnclosure>(
     band: Band,
     _tol: Tol,
     window: RoundWindow,
-    held: Option<quad::HeldArea>,
+    held: Option<quad::HeldFace>,
     centre: Option<Point3<Interval>>,
     resolution: Option<f64>,
 ) -> Result<LaneRun, PropsError> {
@@ -649,7 +649,7 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
     sense: geom_brep::FaceSense,
     loops: &[super::FlatLoop<T>],
     band: Band,
-    (window, held): (RoundWindow, Option<quad::HeldArea>),
+    (window, held): (RoundWindow, Option<quad::HeldFace>),
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
@@ -1244,7 +1244,7 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
     payload: &geom::NurbsSurface<T>,
     loops: &[super::FlatLoop<T>],
     band: Band,
-    (window, held): (RoundWindow, Option<quad::HeldArea>),
+    (window, held): (RoundWindow, Option<quad::HeldFace>),
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
@@ -2004,7 +2004,7 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
     payload: &geom::NurbsSurface<T>,
     loops: &[super::FlatLoop<T>],
     band: Band,
-    (window, held): (RoundWindow, Option<quad::HeldArea>),
+    (window, held): (RoundWindow, Option<quad::HeldFace>),
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
@@ -2397,6 +2397,65 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
         Ok(None) => (Ok(geom_brep::props::MaterialSign::Unencoded), None),
         Err(refusal) => (Err(refusal), None),
     }
+}
+
+/// **The cover census of a torus's seam region**
+/// ([`quad::torus_region_cover`]) over the chart images its members'
+/// fluxes are read from, and each member as it was entered to read it.
+///
+/// # Errors
+///
+/// [`PropsError::QuadratureUnsupported`] on any other kind, and for a member
+/// whose loops do not flatten; the lane's own refusals.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+pub(super) fn torus_cover<T: Decide + geom_core::CertifiedBounds>(
+    body: &Body<T>,
+    surface: &Surface<T>,
+    members: &[(crate::entity::FaceKey, bool)],
+    band: Band,
+) -> super::TorusCover<T> {
+    // The member across a half-edge, by its place among them.
+    let across = |he: &crate::entity::HalfEdgeKey| {
+        let beside = body.mate(*he).and_then(|m| body.face_of_half_edge(m));
+        members.iter().position(|&(key, _)| Some(key) == beside)
+    };
+    let mut entered = Vec::with_capacity(members.len());
+    let mut beside = Vec::with_capacity(members.len());
+    for &(key, _) in members {
+        let loops = super::flat_loops(body.proven_face(key)).map_err(|_| {
+            PropsError::QuadratureUnsupported {
+                what: "a torus's cover census over a face whose loops do not flatten",
+            }
+        })?;
+        let (face, area) = rotational_face(body, chart_of(surface)?, &loops)?;
+        let face = quad::EnteredFaceQ::enter(face)?;
+        entered.push((
+            key,
+            super::EnteredFace {
+                entered: face,
+                area,
+            },
+        ));
+        beside.push(
+            loops
+                .iter()
+                .map(|(_, run)| run.iter().map(across).collect())
+                .collect(),
+        );
+    }
+    let read: Vec<quad::TorusMemberQ<'_>> = members
+        .iter()
+        .zip(&entered)
+        .zip(beside)
+        .map(|((&(_, sense), (_, face)), across)| quad::TorusMemberQ {
+            sense,
+            face: &face.entered,
+            across,
+        })
+        .collect();
+    let cover = quad::torus_region_cover::<T>(&read, band)?;
+    Ok((cover, entered))
 }
 
 /// Which of `chart`'s poles, north first, are among `held`, the wrap
@@ -3287,6 +3346,7 @@ mod tests {
                 faces.iter().copied(),
                 band,
                 Some(crate::props::QuadLane::certified()),
+                None,
             );
             decide_faces_serially(&faces, |&f| {
                 face_flux(

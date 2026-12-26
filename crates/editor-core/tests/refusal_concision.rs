@@ -867,7 +867,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             "TouchesItself",
             BooleanError::TouchesItself {
                 operand: Operand::A,
-                record: 0,
+                record: Some(0),
                 faces: [FaceKey::default(); 2],
             },
         ),
@@ -888,11 +888,63 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
+            "ToolFuseRefused (unread)",
+            BooleanError::ToolFuseRefused {
+                why: Box::new(topo::ToolFuseRefusal::Unread {
+                    solids: [topo::SolidKey::default(); 2],
+                    error: BooleanError::TangencyUnsupported,
+                }),
+            },
+        ),
+        (
             "ToolFuseRefused (touch)",
             BooleanError::ToolFuseRefused {
                 why: Box::new(topo::ToolFuseRefusal::Touch {
                     cells: [topo::Cell::Edge(topo::EdgeKey::default()); 2],
                 }),
+            },
+        ),
+        (
+            "TouchesItself (no record)",
+            BooleanError::TouchesItself {
+                operand: Operand::A,
+                record: None,
+                faces: [FaceKey::default(); 2],
+            },
+        ),
+        (
+            "JoinedRestUnread",
+            BooleanError::JoinedRestUnread {
+                operand: Operand::A,
+                faces: [FaceKey::default(); 2],
+                why: topo::RestUnread::Area(Box::new(topo::ChartRegionError::TouchingBoundary)),
+            },
+        ),
+        (
+            "JoinedRestUnread (no reading)",
+            BooleanError::JoinedRestUnread {
+                operand: Operand::A,
+                faces: [FaceKey::default(); 2],
+                why: topo::RestUnread::Pair(topo::PairUnread::OutsideInventory),
+            },
+        ),
+        (
+            "JoinedRestUnread (in band)",
+            BooleanError::JoinedRestUnread {
+                operand: Operand::A,
+                faces: [FaceKey::default(); 2],
+                why: topo::RestUnread::Carriers(geom_brep::CarrierEqError::Undecided {
+                    coincidence: geom_brep::CoincidenceMeasure::Undecided(in_band),
+                    relation: geom_brep::CarrierRelation::SameOpposite,
+                }),
+            },
+        ),
+        (
+            "JoinedRestUnread (unparted)",
+            BooleanError::JoinedRestUnread {
+                operand: Operand::A,
+                faces: [FaceKey::default(); 2],
+                why: topo::RestUnread::Unparted,
             },
         ),
         (
@@ -914,7 +966,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             BooleanError::ToolFuseRefused {
                 why: Box::new(topo::ToolFuseRefusal::Step(BooleanError::TouchesItself {
                     operand: Operand::A,
-                    record: 0,
+                    record: Some(0),
                     faces: [FaceKey::default(); 2],
                 })),
             },

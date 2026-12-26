@@ -102,7 +102,12 @@ fn half_built() -> (Body<f64>, EdgeKey) {
                 r#loop: seed.r#loop,
             },
             Point3::new(-r, 0.0, RIM_Z),
-            EdgeCurveSpec::arc_of_circle(rim_circle(), 0.0, core::f64::consts::PI).unwrap(),
+            EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(rim_circle()),
+                0.0,
+                core::f64::consts::PI,
+            )
+            .unwrap(),
             tol,
         )
         .unwrap();
@@ -122,7 +127,7 @@ fn capped() -> (Body<f64>, EdgeKey, EdgeKey) {
         .mef(
             MefSite::Chords { he1, he2 },
             EdgeCurveSpec::arc_of_circle(
-                rim_circle(),
+                geom_brep::StatedCurve::new(rim_circle()),
                 core::f64::consts::PI,
                 core::f64::consts::TAU,
             )
@@ -214,7 +219,8 @@ fn two_chains_on_one_surface_pair_are_two_rims() {
                 r#loop: seed.r#loop,
             },
             point_at(t3),
-            EdgeCurveSpec::arc_of_circle(rim_circle(), t2, t3).unwrap(),
+            EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(rim_circle()), t2, t3)
+                .unwrap(),
             tol,
         )
         .unwrap()
@@ -224,7 +230,12 @@ fn two_chains_on_one_surface_pair_are_two_rims() {
     let d = body
         .mef(
             MefSite::Chords { he1, he2 },
-            EdgeCurveSpec::arc_of_circle(rim_circle(), t3, t2 + core::f64::consts::TAU).unwrap(),
+            EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(rim_circle()),
+                t3,
+                t2 + core::f64::consts::TAU,
+            )
+            .unwrap(),
             FaceSurface::Shared {
                 key: plane,
                 sense: geom_brep::FaceSense::ALONG,
@@ -283,7 +294,8 @@ fn four_edges_of_the_pair_at_one_vertex_refuse_as_a_branch() {
                 he2: at_v0_on_sphere,
             },
             point_at(quarter),
-            EdgeCurveSpec::arc_of_circle(rim_circle(), 0.0, quarter).unwrap(),
+            EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(rim_circle()), 0.0, quarter)
+                .unwrap(),
             tol,
         )
         .unwrap()
@@ -297,7 +309,12 @@ fn four_edges_of_the_pair_at_one_vertex_refuse_as_a_branch() {
                 he2: c_back,
             },
             // `V0 → V2` the long way round: the opposite winding.
-            EdgeCurveSpec::arc_of_circle(rim_circle_reversed(), 0.0, 3.0 * quarter).unwrap(),
+            EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(rim_circle_reversed()),
+                0.0,
+                3.0 * quarter,
+            )
+            .unwrap(),
             FaceSurface::Shared {
                 key: plane,
                 sense: geom_brep::FaceSense::ALONG,

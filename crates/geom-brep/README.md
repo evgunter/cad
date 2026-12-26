@@ -484,13 +484,16 @@ it, and answers where they meet.
   runs, is decided once, with the meeting. A question that the arc could
   straddle is answered by that, and never by the directions at the point.
   The curves stand clear at the arc's ends, so those say whether a point
-  is within it. Where no reading decides whether they cross, the meeting
-  says so. *Not yet*: of two conics the second's ends are the feet of the
-  first's, and can fall short of clear
+  is within it. An edge can stop anywhere in the arc, and the touch is
+  then the two curves' and no meeting of the edges. So a reader at an
+  edge's end asks the two carriers, past the ends of the edges. Where no
+  reading decides whether they cross, the meeting says so. *Not yet*:
+  only the census and the overlap ask it at an edge's end. The cut's fate,
+  the slit, the split's cones and the link read the directions there
+  ([row](../../work/lever/a-corner-in-a-touchs-arc-is-read-by-tangents-outside-the-census.md)).
+  *Not yet*: of two conics the second's ends are the feet of the first's,
+  and can fall short of clear
   ([row](../../work/ovoid/of-two-conics-the-seconds-arc-about-a-touch-is-the-feet-of-the-firsts.md)).
-  *Not yet*: where a span ends within the arc, the meeting is one at that
-  end, and gives neither the arc nor whether the two are tangent there
-  ([row](../../work/atrest/an-edge-that-stops-inside-a-kisss-arc-reads-shared-material.md)).
 - **The ends come first**, each read against the other span.
 - **The table is given points and no topology.** Two edges that share a
   vertex are found to meet there because their ends do. A caller that
@@ -628,16 +631,9 @@ The fourth has one question and one answer, for every reader:
 - a line's crossing of a spline chart, stored at a dual
   (`StoreRefusal::NotBuilt`;
   `work/germ/a-spline-crossing-at-a-dual-is-not-built.md`);
-- a boundary meeting on the run that joins a root to its end is not yet
-  read as the span's meeting with that member: with the root on the
-  face the reading refuses, and with the end on it the meeting is not
-  seen
-  (`work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`);
 - a conic's or a spline's run on a cone, whose end is read by its chord
   alone
   (`work/oneround/a-conics-run-on-a-cone-is-read-by-its-chord-alone.md`);
-- a run that joins several roots
-  (`work/germ/a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading.md`);
 - two readers that still place such roots by a rule of their own
   (`work/censusread/census-point-touch-re-places-a-joined-touch-by-its-chord.md`,
   `work/splice/the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross.md`).
@@ -978,8 +974,20 @@ numbers are cited from code.
    that is not built refuses by its own arm, so building one retires one
    refusal and never all of them.
 2. **Sectors** at a vertex are classified to second order (C7).
-3. **Splitting an edge** divides its carrier: a NURBS by inserting a
-   knot, a conic by its interval (`EdgeCurveSpec::split_specs`).
+3. **Splitting an edge** divides its interval and keeps its carrier
+   (`EdgeCurve::split_specs`): both pieces hold the one statement of the
+   curve (`StatedCurve`). So do the chords cut from one reading of a
+   section, whichever way each runs. The join of two edges asks whether
+   they hold one statement, and does not measure that they are one curve,
+   so a box joins them where its witness does (`src/stated_curve.rs` says
+   which doors keep the statement). A spline can pass one point twice, so
+   there it also reads that the two meet on the curve at one place.
+   *Not yet*: a section is read again for each face of a wall, for each
+   chord in a face crossed once, and by the Boolean for each chord, and
+   some doors move each edge's curve by itself. Two edges so made hold two
+   statements, and only equal numbers, which a box cannot compare, tell
+   that they are one
+   (`work/boxfinish/a-door-that-states-one-curve-twice-leaves-a-box-walking-a-join-its-witness-carries.md`).
 4. **Contact** between bodies is in `crates/topo/README.md`.
 5. **Merging faces** joins runs on one surface by the same ladder, on a
    margined verdict. A curved run that closes its chart's
@@ -1044,6 +1052,27 @@ without one. From this:
 
 The reading of a pole within the band, and the arithmetic of the count,
 are with the code (`topo/src/props/curved.rs`, `chart_singularity.rs`).
+
+**No loop of a torus's face says its side.** A ring torus is closed both
+ways and has no singular point, so whatever its loops, the rest of the
+torus is as good a face as the one that they bound, and the sense bit alone
+says which it is. From this:
+
+- **The face's area and flux are read by its bit**, up to whole tori.
+  *Not yet* for a loop of arcs, which is read as the side of its disc
+  (`work/scalar/a-loop-of-arcs-on-a-torus-is-read-for-a-side.md`).
+- **A torus face is not refused for a side that its loops do not say.**
+  *Not yet* reported: a face too thin for its area to say how much of the
+  torus it claims, which the count below leaves out
+  (`work/scalar/check-6-passes-an-analytic-curved-face-whose-side-it-does-not-read.md`).
+- **A region has to be claimed exactly once**, by the sphere's rule: the
+  members' areas, less the area that the region's boundary claims, are a
+  whole number of tori, and tier 3 and the measurement refuse any number
+  but zero. *Not yet* across two regions of one surface that share no edge
+  (`work/scalar/two-regions-of-one-surface-that-share-no-edge-are-not-counted-together.md`).
+
+The arithmetic of the count is with the code
+(`src/props/quad/rotational/torus_cover.rs`).
 
 ### A face's measure, read at the face `[geom-brep.face-anchored]`
 

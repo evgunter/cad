@@ -37,6 +37,7 @@
 //! holds, so no caller states a glue no record over those bodies states.
 
 use std::cell::OnceCell;
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, try_candidate};
@@ -365,7 +366,17 @@ pub struct NaryStep<T: crate::props::AtRestPolicy> {
     /// exactly the member faces whose area it holds, or why that could
     /// not be read (module docs).
     pub holdings: Holdings,
+    /// Per discard row of [`Self::body`]'s naming whose region several member
+    /// faces hold between them, the part that each holds
+    /// ([`super::HeldPart`]), or why it could not be read; empty for a region
+    /// that one member face holds whole.
+    pub parts: Vec<LostParts<T>>,
 }
+
+/// The parts of one lost region, by the member face that holds each
+/// ([`NaryStep::parts`]).
+pub type LostParts<T> =
+    BTreeMap<MemberFace, Result<super::HeldPart<T>, super::overlap::OverlapRefusal>>;
 
 impl<T: crate::props::AtRestPolicy> NaryStep<T> {
     /// The judged rows the step's row `row` restates; `None` for a row
@@ -966,11 +977,13 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
             )
         });
         holdings = lift(op, &holdings, member, &body, members, band);
+        let parts = lost_parts(op, &body, &holdings, members, band);
         steps.push(NaryStep {
             member,
             body,
             restated,
             holdings: holdings.clone(),
+            parts,
         });
     }
     Ok(())
@@ -1152,7 +1165,7 @@ fn one_description_per_class<T: Decide + AtRestPolicy>(
 /// that face; an accumulation face holds what `prev` says it does where
 /// that is one member face, and otherwise those of them the region in
 /// question meets in area ([`region_meeting`]): the finished face's own, or a
-/// discarded face's ([`super::LostRegion`]). A line a face was divided
+/// discarded face's ([`super::LostRegion`]). A line a face was parted
 /// along holds no area, and is held by every one of them it touches.
 /// A refusal in `prev`, or in the step's own holdings, carries to every
 /// face read through it.
@@ -1328,6 +1341,32 @@ fn lift<T: Decide + crate::AtRestPolicy>(
     Holdings::from_parts(faces, lost, uncut)
 }
 
+/// The parts of each region that `step` lost, in the order of its discard rows
+/// ([`NaryStep::parts`]), whose member faces `holdings` gives.
+fn lost_parts<T: Decide + crate::AtRestPolicy>(
+    op: NaryOp,
+    step: &BooleanBody<T>,
+    holdings: &Holdings,
+    members: &[NaryMember<'_, T>],
+    band: Band,
+) -> Vec<LostParts<T>> {
+    let parts = |(row, held): (&super::DiscardRow, &Held)| {
+        let several = held.faces().filter(|faces| faces.len() > 1);
+        let Some(faces) = several else {
+            return BTreeMap::new();
+        };
+        let region = step.lost.of(row);
+        let part = |&m: &MemberFace| {
+            let cell = RegionCell::Face(m.1);
+            let face = CarrierRegion::new(members[m.0].body, cell, op.holds_turned(m.0));
+            (m, super::HeldPart::of(region.region(), face, band))
+        };
+        faces.iter().map(part).collect()
+    };
+    let rows = step.naming.discards.iter();
+    rows.zip(holdings.lost_rows()).map(parts).collect()
+}
+
 /// [`judged_pairs`]' search.
 const JUDGED_PAIRS: SearchSite = SearchSite::new(
     "nary_judged_pairs",
@@ -1336,11 +1375,12 @@ const JUDGED_PAIRS: SearchSite = SearchSite::new(
 
 /// **Whether a judgement found its two members meeting**: it is clear
 /// where the two stand apart, so that the fold takes nothing from it. It
-/// glues no pair, records no coincidence and classifies no edge of either
-/// member, and what it built is the two side by side, or the kept body
-/// whole. A member inside the other is no such pair. It is the judgement
-/// that [`nary_boolean_apart`] leaves out for a pair certified apart, whose
-/// run is the same without it.
+/// glues no pair, records no coincidence, classifies no edge of either
+/// member and lists no vertex whose partner it could not read, and what it
+/// built is the two side by side, or the kept body whole. A member inside
+/// the other is no such pair. It is the judgement that
+/// [`nary_boolean_apart`] leaves out for a pair certified apart, whose run
+/// is the same without it.
 fn judged_read<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> CandidateRead {
     use super::BooleanResultKind as Kind;
     // Whole, so that a field to come is weighed here. The body and its
@@ -1354,6 +1394,10 @@ fn judged_read<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> 
         verdicts,
         holdings: _,
         lost: _,
+        // Asked for only at the vertex of an edge class or of an unread
+        // partner, and a pair apart has neither.
+        dissolved: _,
+        joined: _,
     } = body;
     let side_by_side = match op {
         BooleanOp::Union => *kind == Kind::Assembly,
@@ -1363,7 +1407,8 @@ fn judged_read<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> 
     let apart = side_by_side
         && verdicts.is_empty()
         && coincidences.is_empty()
-        && naming.edge_classes.is_empty();
+        && naming.edge_classes.is_empty()
+        && naming.unread_partners.is_empty();
     CandidateRead::of(!apart)
 }
 
@@ -1594,8 +1639,8 @@ impl<T: AtRestPolicy> ToolMaterial<T> {
 ///
 /// [`BooleanError::ToolSeatUnread`] for a record between two solids that do
 /// not overlap which is not one of two planar faces: of curved faces, which
-/// may be an area or a line tangency, or of lower cells of two solids that
-/// seats alone join.
+/// may be an area or a line tangency, or of lower cells of two solids that a
+/// seat joins.
 /// [`BooleanError::ToolFuseRefused`] where how a pair stands is not decided,
 /// or its union refuses: the tool's material is unread there.
 /// [`BooleanError::ResultInvalid`] where a solid carved out of the
@@ -1638,7 +1683,7 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
             Some((x, y)) if i == j => {
                 return Err(BooleanError::TouchesItself {
                     operand: Operand::B,
-                    record: carried.record,
+                    record: Some(carried.record),
                     faces: [x, y],
                 });
             }
@@ -1663,11 +1708,14 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
         let (body, _) = pairs.part(&[k])?;
         Ok(members[k].get_or_init(|| body))
     };
-    let undecided = |why: BooleanError| BooleanError::ToolFuseRefused {
-        why: Box::new(super::ToolFuseRefusal::Step(why)),
+    let undecided = |pair: [usize; 2], why: &BooleanError| BooleanError::ToolFuseRefused {
+        why: Box::new(super::ToolFuseRefusal::Unread {
+            solids: pair.map(|k| solids[k]),
+            error: why.clone(),
+        }),
     };
-    // Each pair that was read, with whether the two overlap.
-    let mut overlap: BTreeMap<[usize; 2], bool> = BTreeMap::new();
+    // Each pair that was read, with how the two stand.
+    let mut stands: BTreeMap<[usize; 2], PairStands> = BTreeMap::new();
     let reach = [crate::Separation::of(target, tol)?.hull()];
     let every = |at: &[usize]| -> Vec<[usize; 2]> {
         let at = at.to_vec();
@@ -1682,27 +1730,22 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
         if !pairs.meet_at(pair, &reach) {
             continue;
         }
-        match pairs.read(pair)? {
-            PairStands::Overlapping => {
-                overlap.insert(pair, true);
-                joined.push(pair);
-            }
-            PairStands::Apart | PairStands::Touching => {
-                overlap.insert(pair, false);
-            }
+        let read = pairs.read(pair)?;
+        match &read {
+            PairStands::Overlapping => joined.push(pair),
             // Where the two share no more than a sheet of the target, what
             // they are to each other is nothing to the cut.
-            PairStands::Undecided(why) => {
-                if pairs.within(pair, &reach) {
-                    return Err(undecided(*why));
-                }
+            PairStands::Undecided(why) if pairs.within(pair, &reach) => {
+                return Err(undecided(pair, why));
             }
+            PairStands::Apart | PairStands::Touching | PairStands::Undecided(_) => {}
         }
+        stands.insert(pair, read);
     }
     // A record of two curved faces may be an area or a line, and does not say
     // which, so nothing says that the two walls it names leave no crack between
     // them. Where the two overlap their union says it.
-    let spent = |pair: &[usize; 2]| overlap.get(pair) == Some(&true);
+    let spent = |pair: &[usize; 2]| matches!(stands.get(pair), Some(PairStands::Overlapping));
     for row in between
         .iter()
         .filter(|(pair, _)| !spent(pair))
@@ -1718,18 +1761,17 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
     if joined.is_empty() {
         return Ok(None);
     }
-    // How a pair of one group stands, read where it was not.
-    let mut read = |pair: [usize; 2]| -> Result<bool, BooleanError> {
-        if let Some(&held) = overlap.get(&pair) {
-            return Ok(held);
-        }
-        let held = match pairs.read(pair)? {
-            PairStands::Apart | PairStands::Touching => false,
-            PairStands::Overlapping => true,
-            PairStands::Undecided(why) => return Err(undecided(*why)),
+    // Whether a pair of one group overlaps, read where it was not.
+    let mut overlaps = |pair: [usize; 2]| -> Result<bool, BooleanError> {
+        let read = match stands.entry(pair) {
+            Entry::Occupied(read) => read.into_mut(),
+            Entry::Vacant(unread) => unread.insert(pairs.read(pair)?),
         };
-        overlap.insert(pair, held);
-        Ok(held)
+        match read {
+            PairStands::Apart | PairStands::Touching => Ok(false),
+            PairStands::Overlapping => Ok(true),
+            PairStands::Undecided(why) => Err(undecided(pair, why)),
+        }
     };
     // The solids the fold fuses into one: those a seat or an overlap
     // joins, each group folded on its own. Any other stands as it is.
@@ -1760,17 +1802,29 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
         };
         let mut verdicts = Vec::new();
         let mut folded = None;
-        // A record within the one solid that a group becomes is spent where
-        // an overlap joins it: that union decides its solids' meetings
-        // itself. Where seats alone do it is a meeting no verdict states.
-        let mut spends = false;
-        let mut own = Vec::new();
+        let mut fuses = Vec::new();
         for pair in every(&places) {
+            fuses.push((pair, overlaps(pair)?));
+        }
+        let by_seats_alone = !fuses.iter().any(|&(_, overlaps)| overlaps);
+        for (pair, overlaps) in fuses {
             let [i, j] = pair;
-            let overlaps = read(pair)?;
-            spends |= overlaps;
-            own.extend(between.get(&pair).into_iter().flatten().copied());
-            if let Some(seat) = seats.get(&pair).filter(|_| !overlaps) {
+            let seat = seats.get(&pair).filter(|_| !overlaps);
+            // A recorded touch is not decided again, so it refuses where no
+            // verdict states it: where the seat is all that is said of the two,
+            // and in a group that seats alone join, whose every verdict is a
+            // record's. Where an overlap joins the group its unions decide how
+            // their solids meet, and a pair without a seat is judged by its own.
+            if !overlaps
+                && (seat.is_some() || by_seats_alone)
+                && let Some(row) = between.get(&pair).and_then(|rows| rows.first())
+            {
+                return Err(BooleanError::ToolSeatUnread {
+                    record: row.record,
+                    cells: row.contact.cells(),
+                });
+            }
+            if let Some(seat) = seat {
                 verdicts.extend(seat.iter().map(|v| PairVerdict {
                     a: local(v.a),
                     b: local(v.b),
@@ -1795,12 +1849,6 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
             }));
             // The union that judged a group's one pair is its fold.
             folded = (places.len() == 2).then_some(step);
-        }
-        if let Some(row) = own.first().filter(|_| !spends) {
-            return Err(BooleanError::ToolSeatUnread {
-                record: row.record,
-                cells: row.contact.cells(),
-            });
         }
         groups.push(GroupParts {
             members: places

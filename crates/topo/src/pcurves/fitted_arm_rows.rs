@@ -557,7 +557,7 @@ fn a_described_fit_is_refused_at_the_description_door() {
     let (carrier, t0, t1) = super::half_edge_carrier(&body, diagonal).unwrap();
     let spec = geom_brep::EdgeCurveSpec {
         description: geom_brep::EdgeDescriptionSpec::chart_image(surface, row.pcurve().clone()),
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };

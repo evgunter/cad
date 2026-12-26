@@ -1370,9 +1370,12 @@ fn served_pair(
             .as_ref()
             .ok()
             .and_then(|carried| match carried.site(mid, file.band()) {
-                Ok(geom_brep::SiteReading::OnArc(foot)) => {
-                    Some(carried.components()[foot.component].carrier().clone())
-                }
+                Ok(geom_brep::SiteReading::OnArc(foot)) => Some(
+                    carried.components()[foot.component]
+                        .carrier()
+                        .curve()
+                        .clone(),
+                ),
                 Ok(geom_brep::SiteReading::AtNode(_)) | Err(_) => None,
             });
     let Some(component) = on_crossing else {
@@ -1416,7 +1419,7 @@ fn served_pair(
                 let read = carried
                     .components()
                     .iter()
-                    .map(|c| (c.carrier(), distance_to(c.carrier(), mid, file)));
+                    .map(|c| (c.carrier().curve(), distance_to(c.carrier(), mid, file)));
                 let read: Vec<_> = read.collect();
                 let proved = read
                     .iter()
