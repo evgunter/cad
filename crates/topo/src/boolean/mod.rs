@@ -3454,7 +3454,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
         }
         Some(sectors::TangentTouch {
             run,
-            read: self.read(&[(o1, f1, o2, f2)], Coincide::TangentSide, &[]),
+            read: self.declared_read(&[(o1, f1, o2, f2)]),
         })
     }
 

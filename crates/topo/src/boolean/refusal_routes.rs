@@ -444,19 +444,35 @@ impl<T: crate::props::AtRestPolicy> super::GluedPairs<T> {
         question: Coincide,
         admitted: &[GlueClass],
     ) -> DeclarationRead {
-        if let Some(class) = pairs
+        let settling = || {
+            admitted
+                .iter()
+                .copied()
+                .find(|&class| question.settled_by(class))
+                .map(|class| DeclarationRead::Settles(Settling { class, question }))
+        };
+        match self.declared_read(pairs) {
+            DeclarationRead::Moot => settling().unwrap_or(DeclarationRead::Moot),
+            read => read,
+        }
+    }
+
+    /// [`Self::read`] at a door that admits no class: the first declared
+    /// pair's class, or nothing. No declaration settles a question there,
+    /// so what it read is one for every question, and the site names none.
+    pub(crate) fn declared_read(
+        &self,
+        pairs: &[(
+            super::Operand,
+            crate::entity::FaceKey,
+            super::Operand,
+            crate::entity::FaceKey,
+        )],
+    ) -> DeclarationRead {
+        pairs
             .iter()
             .find_map(|&(o1, f1, o2, f2)| self.class_of(o1, f1, o2, f2))
-        {
-            return DeclarationRead::Spent(class);
-        }
-        admitted
-            .iter()
-            .copied()
-            .find(|&class| question.settled_by(class))
-            .map_or(DeclarationRead::Moot, |class| {
-                DeclarationRead::Settles(Settling { class, question })
-            })
+            .map_or(DeclarationRead::Moot, DeclarationRead::Spent)
     }
 }
 
