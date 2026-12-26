@@ -2159,10 +2159,7 @@ fn the_closed_form_tables_compose_back_to_the_carrier() {
 /// turned off its axis: the stretch of the unit sphere's great circle turned
 /// by `tilt`, which stands `sin tilt` off the axis at its farthest. And what
 /// the derivation reads of it.
-fn tilted_meridian(
-    polar: f64,
-    tilt: f64,
-) -> Result<(Pcurve<f64>, Derivation), PcurveCertifyError> {
+fn tilted_meridian(polar: f64, tilt: f64) -> Result<(Pcurve<f64>, Derivation), PcurveCertifyError> {
     let (at, axis, u_ref) = (
         Point3::new(0.4, -0.7, 0.3),
         Vec3::new(0.0, 0.0, 1.0),
