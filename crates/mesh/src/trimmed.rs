@@ -32,7 +32,7 @@
 //!
 //! Every chart constructs here, from the face's chart row
 //! (`crate::chart_table`): the analytic charts — **cylinder**, **cone**,
-//! **sphere**, **torus** and **spindle sheet** — and, since M7's montage
+//! **sphere**, **spheroid**, **torus** and **spindle sheet** — and, since M7's montage
 //! skin-scenes unit, **described NURBS** (the loft/sweep walls; RATIONAL
 //! faces since M8-5, whose Hessian bound is the second-order quotient
 //! statement over the homogeneous nets).
@@ -57,7 +57,7 @@
 //! each image's UV step by the arm's lattice steps
 //! (`geom_brep::Pcurve::speed_bound`) — except the cylinder arm's, which
 //! is chorded at its target alone — and each triangle's certificate is
-//! the row's. A singular row the loop passes (a sphere's pole, a cone's
+//! the row's. A singular row the loop passes (a sphere's or a spheroid's pole, a cone's
 //! apex, a spindle sheet's apex) is a side of the trim polygon
 //! ([`singular_row_shape`]): the loop's lift (`topo::Body::loop_lift`)
 //! runs along the row through the face's turn there, so each run of the

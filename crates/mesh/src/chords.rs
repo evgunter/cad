@@ -863,7 +863,7 @@ impl FaceLattice {
     ///
     /// Every lattice is sized at δ.
     ///
-    /// - **Chart lane's cone, sphere, torus and spindle arms**:
+    /// - **Chart lane's cone, sphere, spheroid, torus and spindle arms**:
     ///   [`crate::trimmed::arm_steps`].
     /// - **Spline arm** (a described NURBS face or an approximating
     ///   surface's fit): the face's whole-patch certificate steps at the

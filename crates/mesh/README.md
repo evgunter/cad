@@ -128,6 +128,26 @@ the image's speed), and the first guess is then rarely corrected.
   far across faces that mesh right, and no other surface was read. The
   three conditions of the read are `lens.rs`'s.
 
+**A spheroid's worst triangle deviates by at most `s·(P + cos²v·Q)`.**
+A spheroid is a unit sphere stretched to the radii `a, a, c`. A triangle
+with its corners on it lies inside it, and so is no further from the
+surface than from any one tangent plane. In a cell `h_u` by `h_v` about
+latitude `v`, the plane that the cell's corners are parallel to gives
+
+- `P = 1 − cos(h_v/2)` along the meridian,
+- `Q = tan²(h_u/2)/2` round the axis, and
+- `s = 1/√(cos²v/a² + sin²v/c²)`, the distance from the centre to the
+  tangent plane there: `a` at the equator and `c` at a pole.
+
+Held to δ at the two ends of a face's latitudes, it holds at every
+latitude between, since `P + cos²v·Q ≤ δ/s` puts a line in `cos²v` under
+a concave function of it. So the lane reads both ends and never which
+radius is the greater. A pole is an end, so its fan is held where the
+pole is the most curved point. The proof is at
+`sizing::spheroid_grid_steps`, and
+`spheroid_grid_steps_land_the_worst_triangle_at_delta` pins it: a cell at
+the end that binds truly stands δ off, and none stands further.
+
 **The lattice keeps clear of the boundary.** A node is laid only where
 the box `BOUNDARY_CLEARANCE` of a step each way meets no side or point
 of the trim polygon, and no crease line but its own. Nothing is merged

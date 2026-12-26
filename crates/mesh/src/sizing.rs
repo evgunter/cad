@@ -13,8 +13,9 @@
 //! - a **target** — the metres of deviation a schedule aims at. It is
 //!   δ itself ([`SizingTols::delta`]), spent through the lane's own
 //!   worst-triangle theorem (`crates/mesh/README.md` `[mesh.sizing]`).
-//!   The edge chords, the cylinder, cone, sphere and torus lanes take
-//!   the coarsest step whose worst admissible triangle lands at δ. The
+//!   The edge chords, the cylinder, cone, sphere, spheroid and torus
+//!   lanes take the coarsest step whose worst admissible triangle lands
+//!   at δ. The
 //!   NURBS lane spends its `nurbs_cert::LATTICE_SHARE` of δ on its
 //!   lattice (its sliver lands at δ, its lattice cells at an eighth of
 //!   it). The chart lane's analytic arms size at δ from their charts'
@@ -83,7 +84,7 @@
 //! factor. Each theorem is stated at its step function and pinned by
 //! a test beside it — [`sagitta_step`] and [`curvature_step`] for an
 //! edge chord and a cylinder face's columns, [`cone_grid_step`],
-//! [`sphere_grid_steps`], [`torus_grid_steps`], and
+//! [`sphere_grid_steps`], [`spheroid_grid_steps`], [`torus_grid_steps`], and
 //! `nurbs_cert::LATTICE_SHARE` for the NURBS lane's sliver, whose share
 //! of δ is a typed choice nothing has measured as the coarsest
 //! (`work/tesslane/the-nurbs-lattice-share-is-not-chosen-by-measurement.md`).
@@ -553,6 +554,107 @@ pub(crate) fn sphere_grid_steps(target: f64, r: f64, widest: f64) -> (f64, f64) 
 /// (`work/tesslane/the-trimmed-sphere-arm-triangulates-a-raw-uv-lattice-in-the-chart-metric.md`).
 pub(crate) const SPHERE_CELL_ASPECT: f64 = core::f64::consts::SQRT_2;
 
+/// **The spheroid chart's two grid steps `(h_u, h_v)`** (azimuth and
+/// latitude) for a face on radii `radii` whose latitudes run from the one
+/// of cosine `near`, nearest the equator, to the one of cosine `far`
+/// ([`spheroid_face_latitudes`]).
+///
+/// # The theorem
+///
+/// A spheroid is the unit sphere under the stretch `A = diag(a, a, c)`,
+/// and the chart puts `(u, v)` at `A` of the sphere's own point. Write
+/// `s(v) = 1/√(cos²v/a² + sin²v/c²)`, the distance from the centre to the
+/// tangent plane whose foot direction has latitude `v` on the sphere: `a`
+/// at the equator, `c` at the poles.
+///
+/// 1. **One plane bounds a triangle.** A triangle with its corners on the
+///    spheroid lies in the solid, which is convex, so the distance from a
+///    point `p = A·x` of it to the surface is at most `p`'s distance
+///    inside any one tangent plane. For the one whose foot is `A·w`, `w` a
+///    unit vector of latitude `t`, that is `s(t)·(1 − x·w)`.
+/// 2. **On a chart box** of centre latitude `m` and half extents `(η, ω)`,
+///    `η < π/2`, take `w ∝ (cos m, cos η·sin m)` in the meridian plane of
+///    the box's middle, the normal of the plane its four corners share.
+///    Every point `x` of the sphere in the box has
+///    `x·w ≥ cos η·cos ω/N`, `N² = cos²m + cos²η·sin²m`, and the
+///    triangle, in their hull, with them. With `s(t) = N/M`,
+///    `M² = cos²m/a² + cos²η·sin²m/c² ≥ cos²η/s(m)²`, the distance is at
+///    most `(N − cos η·cos ω)/M`, and since
+///    `N − cos η = cos²m·sin²η/(N + cos η) ≤ cos²m·sin²η/(2·cos η)`,
+///
+/// ```text
+/// deviation ≤ s(m)·(P + cos²m·Q),   P = 1 − cos(h_v/2),  Q = tan²(h_u/2)/2     (✦)
+/// ```
+///
+/// 3. **The ends of the window bound it.** With `x = cos²m`, `1/s²` is
+///    linear in `x`, so `P + x·Q ≤ δ/s` holds a linear function under a
+///    concave one: true at two values of `x`, it is true between them.
+///    A triangle of the face has its box's centre latitude in the face's
+///    window, so (✦) is within δ on the face when it is at the window's
+///    two ends.
+///
+/// Nothing reads the sign of `a − c`: whichever end is the more curved,
+/// both are held. A pole is an end like any other (`x = 0`, where the
+/// azimuth costs nothing and `s = c`), so a fan's triangles, boxes with a
+/// side on the pole's row, are held where the pole is the most curved
+/// point.
+///
+/// # The steps
+///
+/// The two ends ask `P + x₁Q ≤ δ/s₁` (near) and `P + x₀Q ≤ δ/s₀` (far),
+/// `x₀ ≤ x₁`. To second order the cells are fewest where `P·Q` is largest.
+/// The lesser of the two lines is the near one past their crossing and the
+/// far one before it, so the largest product is the near line's own (its
+/// middle, `Q₁ = δ/(2x₁s₁)`) where that is past the crossing, the far
+/// line's own (`Q₀ = δ/(2x₀s₀)`) where that is before it, and otherwise
+/// the crossing: the median of the three. The steps invert `P` and `Q`
+/// exactly, so an end spends exactly δ of (✦), and (✦) is attained as the
+/// steps shrink: a cell-half at that end truly deviates by δ
+/// (`spheroid_grid_steps_land_the_worst_triangle_at_delta`).
+///
+/// At equal radii the near end binds, and the steps are the sphere's equal
+/// split ([`sphere_grid_steps`]): `h_v` to its rounding and `h_u` to second
+/// order. The sphere's caps the aspect past 45° of latitude, for a lemma
+/// read in the raw chart. No cap is here: the lane triangulates a spheroid
+/// face in the lattice's own metric, where the lemma's aspect holds
+/// whatever the steps are (`chart_table::AnalyticRow::trimmed_metric`).
+pub(crate) fn spheroid_grid_steps(
+    target: f64,
+    radii: geom::SpheroidRadii<f64>,
+    (near, far): (f64, f64),
+) -> (f64, f64) {
+    let (x1, x0) = (near.powi(2), far.powi(2));
+    // `δ/s` at an end: what `P + x·Q` may spend there.
+    let spend = |x: f64| target / tangent_distance(radii, x.sqrt(), (1.0 - x).max(0.0).sqrt());
+    let (e1, e0) = (spend(x1), spend(x0));
+    // Each line's own middle, and the crossing where neither line is the
+    // lesser at its own; a window of one latitude has one line.
+    let (q1, q0) = (e1 / (2.0 * x1), e0 / (2.0 * x0));
+    let (p, q) = if x1 <= x0 || 0.5 * e1 <= x0.mul_add(-q1, e0) {
+        (0.5 * e1, q1)
+    } else if 0.5 * e0 <= x1.mul_add(-q0, e1) {
+        (0.5 * e0, q0)
+    } else {
+        let q = (e1 - e0) / (x1 - x0);
+        (x1.mul_add(-q, e1).min(x0.mul_add(-q, e0)), q)
+    };
+    (
+        2.0 * geom_core::Real::atan((2.0 * q).sqrt()),
+        sagitta_step(p, 1.0),
+    )
+}
+
+/// **The distance from a spheroid's centre to its tangent plane** at the
+/// chart latitude whose cosine and sine are `cos` and `sin`:
+/// `1/√(cos²/a² + sin²/c²)`, between the two radii. The scale at which a
+/// chord of the unit sphere there sags on the spheroid
+/// ([`spheroid_grid_steps`], [`crate::cert::cert_spheroid`]).
+pub(crate) fn tangent_distance(radii: geom::SpheroidRadii<f64>, cos: f64, sin: f64) -> f64 {
+    ((cos / radii.equatorial_radius()).powi(2) + (sin / radii.polar_radius()).powi(2))
+        .sqrt()
+        .recip()
+}
+
 /// The cosine of a sphere face's latitude nearest the equator: 1 when
 /// its latitude window holds the equator, else `√(1 − s²)` at the
 /// window's end nearest it, `s` that end's height over the radius. The
@@ -569,25 +671,66 @@ pub(crate) const SPHERE_CELL_ASPECT: f64 = core::f64::consts::SQRT_2;
 /// projected image is a conservative one. The chord pass and the chart
 /// lane read it from this one place, through the face's
 /// chart row (`crate::chart_table::ChartRow::of`).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 pub(crate) fn sphere_face_widest_cos(
     body: &topo::Body<f64>,
     fk: topo::FaceKey,
     surface: &geom::Surface<f64>,
 ) -> Result<f64, TessellateError> {
-    let geom::Surface::Sphere {
-        frame: carrier_frame,
-        radius,
-        ..
-    } = *surface
-    else {
+    let geom::Surface::Sphere { frame, radius } = *surface else {
         return Err(TessellateError::MissingEntity {
             what: "a sphere face's widest latitude on a non-sphere surface",
         });
     };
+    let (lo, hi) = latitude_heights(body, fk, frame, radius.get(), false)?;
+    Ok(if lo <= 0.0 && hi >= 0.0 {
+        1.0
+    } else {
+        let s = (lo.abs().min(hi.abs()) / radius.get()).min(1.0);
+        (1.0 - s.powi(2)).sqrt()
+    })
+}
+
+/// **The cosines of a spheroid face's latitudes** `(near, far)`, the one
+/// nearest the equator and the one farthest from it: a spheroid's steps
+/// read both, since either can be where it is the more curved
+/// ([`spheroid_grid_steps`]). Heights over the polar radius are the
+/// latitudes' sines, read as [`sphere_face_widest_cos`] reads a sphere's.
+///
+/// # Errors
+///
+/// As [`sphere_face_widest_cos`], but that an ellipse lies on a spheroid
+/// and is read in the same closed form a circle is.
+pub(crate) fn spheroid_face_latitudes(
+    body: &topo::Body<f64>,
+    fk: topo::FaceKey,
+    frame: geom::Frame<f64>,
+    radii: geom::SpheroidRadii<f64>,
+) -> Result<(f64, f64), TessellateError> {
+    let polar = radii.polar_radius();
+    let (lo, hi) = latitude_heights(body, fk, frame, polar, true)?;
+    let cos = |height: f64| (1.0 - (height / polar).abs().min(1.0).powi(2)).sqrt();
+    let near = if lo <= 0.0 && hi >= 0.0 {
+        1.0
+    } else {
+        cos(lo.abs().min(hi.abs()))
+    };
+    Ok((near, cos(lo.abs().max(hi.abs()))))
+}
+
+/// **The range of heights along a sphere's or a spheroid's axis that face
+/// `fk`'s outer loop covers**, from its centre: a sphere's
+/// (`stretched` false) or a spheroid's (true) of polar radius `polar`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
+fn latitude_heights(
+    body: &topo::Body<f64>,
+    fk: topo::FaceKey,
+    carrier_frame: geom::Frame<f64>,
+    polar: f64,
+    stretched: bool,
+) -> Result<(f64, f64), TessellateError> {
     let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
     let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
     for (hek, ek, curve) in outer_loop_curves(body, fk)? {
@@ -604,16 +747,25 @@ pub(crate) fn sphere_face_widest_cos(
             geom::Curve3::Line(_) => {
                 return Err(TessellateError::UnsupportedCurve {
                     edge: ek,
-                    note: "a sphere face bounded by a line — no line lies on a sphere",
+                    note: "a sphere or spheroid face bounded by a line — no line lies on either",
                 });
+            }
+            // `c + a·cos t + b·sin t` as a circle's, its centre read from
+            // two opposite points.
+            geom::Curve3::Ellipse(..) if stretched => {
+                let height = |t: f64| (curve.carrier().eval(t) - center).dot(axis);
+                let (from, to) = (height(0.0), height(core::f64::consts::PI));
+                let c = 0.5 * (from + to);
+                let b = height(core::f64::consts::FRAC_PI_2) - c;
+                geom_brep::harmonic_range(c, from - c, b, curve.params())
             }
             // A plane meets a sphere in a circle, so neither a plane
             // section's ellipse nor a torus section's spiric lies on one.
             geom::Curve3::Ellipse(..) | geom::Curve3::Spiric { .. } => {
                 return Err(TessellateError::UnsupportedCurve {
                     edge: ek,
-                    note: "a sphere face bounded by an ellipse or a spiric — neither lies on a \
-                           sphere",
+                    note: "a sphere face bounded by an ellipse or a spiric, or a spheroid face by a \
+                           spiric — none lies on it",
                 });
             }
             // A section with another curved surface (a cylinder's, as in
@@ -624,11 +776,11 @@ pub(crate) fn sphere_face_widest_cos(
                     hek,
                     ek,
                     curve,
-                    "a sphere face's spline edge carries no stored chart image, so the \
-                     face's latitude range is unread",
+                    "a sphere or spheroid face's spline edge carries no stored chart image, so \
+                     the face's latitude range is unread",
                 )?;
                 let lat = |v: f64| {
-                    radius.get()
+                    polar
                         * geom_core::Real::sin(
                             v.clamp(-core::f64::consts::FRAC_PI_2, core::f64::consts::FRAC_PI_2),
                         )
@@ -641,15 +793,10 @@ pub(crate) fn sphere_face_widest_cos(
     }
     if lo.is_nan() || hi.is_nan() || lo > hi {
         return Err(TessellateError::MissingEntity {
-            what: "sphere face latitude window",
+            what: "sphere or spheroid face latitude window",
         });
     }
-    Ok(if lo <= 0.0 && hi >= 0.0 {
-        1.0
-    } else {
-        let s = (lo.abs().min(hi.abs()) / radius.get()).min(1.0);
-        (1.0 - s.powi(2)).sqrt()
-    })
+    Ok((lo, hi))
 }
 
 /// A loop's half-edge, its edge and the edge's certified curve.
@@ -1365,6 +1512,149 @@ mod tests {
                     "r {r} δ {delta} window [{lo}, {hi}]: the widest cell-half \
                      certifies at only {at_widest}"
                 );
+            }
+        }
+    }
+
+    /// **The spheroid's theorem at [`spheroid_grid_steps`]**, prolate and
+    /// oblate to 10:1 and at equal radii, on windows at the equator, at a
+    /// pole, between, and from one to the other:
+    ///
+    /// - **the bound (✦) is spent to δ** at the end that binds and passed at
+    ///   neither, and no other pair on it makes fewer cells;
+    /// - **it holds**: every cell-half and pole-fan triangle across the
+    ///   window is within δ of the spheroid, by a distance found by search,
+    ///   and certifies ([`crate::cert::cert_spheroid`]) between the two;
+    /// - **it is attained**: a cell-half centred on the end that binds truly
+    ///   stands δ off, short by second order in the steps. A bound loosened
+    ///   by a constant spends less than δ, and one tightened past its proof
+    ///   puts that cell-half past it.
+    #[test]
+    fn spheroid_grid_steps_land_the_worst_triangle_at_delta() {
+        use crate::cert::tests::farthest_inside_a_spheroid as farthest;
+        use core::f64::consts::FRAC_PI_2;
+        let windows = [
+            (-0.4, 0.4),
+            (0.0, FRAC_PI_2),
+            (-FRAC_PI_2, FRAC_PI_2),
+            (0.6, 1.0),
+            (0.9, 1.5),
+            (1.2, FRAC_PI_2),
+        ];
+        let frame = geom::Frame::new(
+            geom_core::Point3::origin(),
+            geom_core::Vec3::unit_z(),
+            geom_core::Vec3::unit_x(),
+        );
+        for (a, c) in [(1.0, 10.0), (10.0, 1.0), (1.0, 2.0), (2.0, 1.0), (0.3, 0.3)] {
+            let radii = geom::SpheroidRadii::fixture(a, c, geom_core::Tol::witness());
+            let surface = geom::Surface::Spheroid { frame, radii };
+            for (lo, hi) in windows {
+                let (near, far) = if lo * hi <= 0.0 {
+                    (0.0, f64::max(-lo, hi))
+                } else {
+                    (lo, hi)
+                };
+                for part in [1e-2, 1e-4] {
+                    let delta = part * a.min(c);
+                    let (hu, hv) = spheroid_grid_steps(delta, radii, (near.cos(), far.cos()));
+                    let at = format!("a {a} c {c} window [{lo}, {hi}] δ {delta}");
+                    // (✦), written out.
+                    let scale = |v: f64| {
+                        ((v.cos() / a).powi(2) + (v.sin() / c).powi(2))
+                            .sqrt()
+                            .recip()
+                    };
+                    let spent = |v: f64, p: f64, q: f64| scale(v) * (p + v.cos().powi(2) * q);
+                    let (p, q) = (
+                        2.0 * (0.25 * hv).sin().powi(2),
+                        0.5 * (0.5 * hu).tan().powi(2),
+                    );
+                    let most = spent(near, p, q).max(spent(far, p, q));
+                    assert!(
+                        ((most - delta) / delta).abs() < 1e-9,
+                        "{at}: the steps spend {most}"
+                    );
+                    for k in 1..200 {
+                        let q1 = q * 0.02 * f64::from(k);
+                        let p1 = [near, far]
+                            .map(|v| delta / scale(v) - v.cos().powi(2) * q1)
+                            .into_iter()
+                            .fold(f64::INFINITY, f64::min);
+                        assert!(
+                            p1 * q1 <= p * q * (1.0 + 1e-9),
+                            "{at}: ({p1}, {q1}) is coarser"
+                        );
+                    }
+                    // The two halves of the cell centred at `m`, by either
+                    // diagonal.
+                    let cell = |m: f64| {
+                        let p = |u: f64, v: f64| surface.eval(u, v);
+                        let (v0, v1) = (m - 0.5 * hv, m + 0.5 * hv);
+                        let (s, t, x, y) = (p(0.0, v0), p(hu, v0), p(0.0, v1), p(hu, v1));
+                        [[s, t, x], [t, y, x], [s, t, y], [s, y, x]]
+                    };
+                    let mut middles: Vec<f64> = (0..=6)
+                        .map(|k| lo + 0.5 * hv + (hi - lo - hv) * f64::from(k) / 6.0)
+                        .collect();
+                    middles.push(near + 0.5 * hv);
+                    for m in middles {
+                        for tri in cell(m) {
+                            let (off, cert) = (
+                                farthest(a, c, tri),
+                                crate::cert::cert_spheroid(frame, radii, tri),
+                            );
+                            assert!(
+                                off <= cert * (1.0 + 1e-9) && cert <= delta * (1.0 + 1e-9),
+                                "{at}: the cell at {m} is {off} off and certifies at {cert}"
+                            );
+                        }
+                    }
+                    let binds = if spent(near, p, q) >= spent(far, p, q) {
+                        near
+                    } else {
+                        far
+                    };
+                    let off = cell(binds)
+                        .into_iter()
+                        .map(|t| farthest(a, c, t))
+                        .fold(0.0, f64::max);
+                    let second = hu.powi(2) + hv.powi(2);
+                    assert!(
+                        off <= delta * (1.0 + 1e-9) && off >= delta * (1.0 - second),
+                        "{at}: the worst cell-half is {off} off, {} short of δ over the steps' \
+                         squares",
+                        (1.0 - off / delta) / second
+                    );
+                }
+            }
+        }
+    }
+
+    /// **At equal radii the steps are the sphere's**, wherever the sphere's
+    /// are its theorem's and not its aspect cap's: `h_v` to its rounding and
+    /// `h_u` to second order in the steps.
+    #[test]
+    fn a_round_spheroids_steps_are_the_spheres() {
+        for r in [0.02, 1.0, 50.0] {
+            let radii = geom::SpheroidRadii::fixture(r, r, geom_core::Tol::witness());
+            for near in [1.0, 0.9, 0.75] {
+                for part in [1e-2, 1e-4, 1e-6] {
+                    let sphere = sphere_grid_steps(part * r, r, near);
+                    for far in [near, 0.5, 0.0] {
+                        let (hu, hv) = spheroid_grid_steps(part * r, radii, (near, far));
+                        assert!(
+                            (hv / sphere.1 - 1.0).abs() < 1e-14,
+                            "{hv} against {}",
+                            sphere.1
+                        );
+                        assert!(
+                            (hu / sphere.0 - 1.0).abs() < hu.powi(2),
+                            "{hu} against {}",
+                            sphere.0
+                        );
+                    }
+                }
             }
         }
     }
