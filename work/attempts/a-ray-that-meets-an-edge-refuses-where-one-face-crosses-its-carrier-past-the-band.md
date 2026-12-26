@@ -24,6 +24,14 @@ x = 1.499; the ray through (1.4989999934004297, -0.1145615396923875,
 3.8e-8, crosses the plane at 1.7e-7, 6 ε from the edge, and leaves the torus's
 carrier at 3.1e-6, 136 ε from it.
 
+**The review's two**, at ε 1e-9: the same torus cut by x = 1.2, from outside.
+Through (1.1999999899903477, -0.1931967998129296, 0.9633312227124005) along
+(2.0061404118882452e-7, 0.8874707031455549, -0.46086413513995006) it meets an oval
+at 0.0926, 8.6 ε off. Through (1.2000000104227113, 0.07487331379806622,
+-0.9093652612769186) along (-6.652658949067093e-8, -0.976304039374633,
+0.21640337959646255) it meets one at 0.0177, 9.2 ε off, where main counts no hit
+at all.
+
 **Main read it by luck.** Its search stopped short of the edge, read it clear, and
 let each face answer for itself. The answer was right. The ray is in band of the
 edge, so no face can say whether it holds its crossing there.
