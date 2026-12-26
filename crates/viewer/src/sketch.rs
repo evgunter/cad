@@ -7100,9 +7100,6 @@ mod tests {
         // heading takes it.
         for verb in [Verb::LineTo, Verb::ArcTo] {
             let to = as_verb(&until(X, x), verb);
-            if verb == Verb::ArcTo && super::legs(&to)[0].and_then(super::Leg::end).is_none() {
-                continue; // a mode that writes no end
-            }
             let p = at_end(&to);
             assert_eq!(p.x.to_bits(), x.to_bits(), "{to:?}");
             assert!((p.y - y).abs() < 1.0e-15, "{to:?}");
