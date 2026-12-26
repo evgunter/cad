@@ -32,7 +32,7 @@ the header of the module that meets it.
 | C5 curve against face | `src/curve_face.rs` (`route`, `boundary`, `pose`, `cross`), `src/curve_face/`; `crates/topo/src/boolean/{face_reading,stretch_reading}.rs`, `crates/topo/src/spline_region.rs` |
 | C6 structure and values | `crates/geom-core/src/spline/`, `crates/geom/src/curves/fit.rs` |
 | Whether two faces have one carrier | `src/carrier_eq.rs`, `src/plane_eq.rs`; asked of two faces by `crates/topo/src/boolean/carrier_pair.rs` |
-| C7 tangency | `src/tangent.rs`, `contact.rs`, `edge_wedge.rs`, `enters.rs`, `conic_bend.rs`, `locus.rs`, `section_circle.rs`; marks in `crates/topo/src/validate.rs` (`ContactMark`) |
+| C7 tangency | `src/tangent.rs`, `contact.rs`, `edge_wedge.rs`, `enters.rs`, `conic_bend.rs`, `locus.rs`, `section_circle.rs`, `shared_ruling.rs`; marks in `crates/topo/src/validate.rs` (`ContactMark`) |
 | C8 fillets | `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
 | C9 certification arithmetic | `crates/geom-core/src/interval/certification.rs`, `interval.rs`, `spline/hull.rs`, `spline/compose/`; who may use it is in `scripts/gates/certification-doors.sh` |
 | C10 BVH | `crates/bvh` |
@@ -321,7 +321,8 @@ returns. A curve that no route can image refuses where the body is made.
   (`work/pcert/a-line-within-the-band-of-a-sphere-or-torus-has-no-general-image.md`),
   and any curve on a spindle torus
   (`work/spiricarm/a-spindle-chart-has-no-pcurve-lane.md`), have no
-  general lane.
+  general lane, and a curve on a spheroid has no lane of either kind
+  (`work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md`).
 
 *Angles.* An angle comes back to where it started, so a value read off
 the geometry does not say which turn it is on.
@@ -364,7 +365,13 @@ what is missing.
 **The pose is decided once, before any curve is made.** How two surfaces
 stand (apart, coincident, tangent, crossing) is one decision, and every
 reader reads that one. It is a margin in metres: closed form where there
-is one, otherwise a certified sweep. In the band it escalates.
+is one, otherwise a certified sweep. In the band it does what the use of
+the answer asks ([verdicts.consumers]). Where the answer decides which
+cells there are, it escalates. Where it decides only which formula stands
+for a curve, it is a lane choice, and keeps the general form: the exact
+curve, which is right whichever way the reading goes. *Not yet*: a plane
+close to a cone's apex refuses in the band
+(`work/honeone/surface-pair-sections-are-classified-by-tables-beside-route.md`).
 
 #### Two surfaces
 
@@ -380,6 +387,10 @@ kinds its rung, and the pose then says whether a closed form serves.
   anything.
 - *Not built*: a spindle torus with anything
   (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`);
+  a spheroid with a plane
+  (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`)
+  or with a curved surface
+  (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`);
   and two cones through one apex, and a cone whose apex touches a torus
   that it is not coaxial with
   (`work/sectcone/three-cone-poses-have-no-section.md`). Two cones of one
@@ -391,6 +402,9 @@ kinds its rung, and the pose then says whether a closed form serves.
   and each cone's seam, parallel to a generator of the other, pierces it
   unsettled
   (`work/sectcone/a-cone-seam-parallel-to-the-partners-generator-pierces-unsettled.md`).
+  Import asks for one line or circle that a swept bar's cones share, and
+  not for their section, so it reads `src/shared_ruling.rs` and
+  `src/coaxial_cones.rs` there.
 
 `Surface::Approx` (O2) is met through its fit. Its distance from what it
 approximates is the face's claim (O3, O5), and is not added to the
@@ -419,6 +433,12 @@ arcs meet.
 - **A place on the section is read by the point's foot on the carried
   curve**, and not by the nearest witness. A foot that cannot be decided
   escalates.
+- **A branch beside a spline is carried with the region that it can lie
+  in**, against an equation or another spline alike: the tube that its
+  certificate proved, less every part where the two surfaces stand
+  farther apart than the band. A point is read on a branch only in its
+  region, and two branches whose regions cannot be told apart are not
+  carried (`src/pair_section/cells.rs`).
 - **What the boolean's *interior-loop guard* asks is about the two
   faces**: whether a closed loop of the section can lie inside both. So
   a graze or a tangency of the two surfaces that is not on both faces is
@@ -435,8 +455,10 @@ arcs meet.
     inside the face, where each side that it reaches is an edge of the
     face.
   - Two spline walls are read with what their faces share handed in from
-    the topology: each edge that runs along a side of both, or the stretch
-    of it that does, and each corner.
+    the topology: each side that both hold over its whole length, whatever
+    part of it their edges cover, since the reading is over the two whole
+    charts; along any other side, each edge that runs along a side of
+    both, or the stretch of it that does; and each corner.
   - The part of a spline wall that is past the end of the other face can
     hold no such loop, and is set aside. A part that is past the end
     only to within the band is set aside too, but only at an end where
@@ -637,7 +659,9 @@ The fourth has one question and one answer, for every reader:
 - a `Spiric` against any face but a plane
   (`work/reachhold/spiric-operand-edges-reopen-with-their-first-producer.md`),
   and any span against a spindle face
-  (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`);
+  (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`) or a
+  spheroid face
+  (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`);
 - a span on the surface from end to end is read as lying in it for a line
   on a plane and a circle on a torus. For the other pairs it still comes
   back as a crossing or a refusal, and a boundary meeting past the root is
@@ -1231,8 +1255,10 @@ torus's radius grows by `d`, and a cone's apex slides along its axis by
 
 *Not yet*: offsets that are trimmed, or whose distance is solved for
 (`work/shell/an-offset-cannot-be-trimmed-or-solved-for-its-distance.md`),
-and the offset of a spindle torus
-(`work/shell/an-outward-ring-offset-past-the-spine-could-mint-a-spindle-sheet.md`).
+the offset of a spindle torus
+(`work/shell/an-outward-ring-offset-past-the-spine-could-mint-a-spindle-sheet.md`),
+and the offset of a spheroid
+(`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`).
 
 **O2 — A spline's offset is fitted, and says what it approximates.**
 Making the normal a unit vector takes a square root, so the offset of a
