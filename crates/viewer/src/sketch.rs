@@ -5596,6 +5596,24 @@ mod tests {
         assert!(row.draws_as(row) && !row.draws_as(&drawn));
     }
 
+    /// **A block of a loop of several steps is held whole**, as a row of no
+    /// one verb: reading the row's shape answers, and does not panic.
+    #[test]
+    fn a_block_of_a_loop_of_several_steps_is_a_row_of_no_verb() {
+        use super::{Formula, HeldStep, LoopEntry, LoopProgram};
+        let body = LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]).expect("finite");
+        let block = LoopEntry::Each {
+            index: Formula::count(2),
+            body,
+        };
+        let rows = HeldStep::rows(&block);
+        let [row] = rows.as_slice() else {
+            panic!("one row: {rows:?}")
+        };
+        assert_eq!(row.verb(), None);
+        assert!(!row.runs_from_the_pen() && row.draws_as(row));
+    }
+
     /// **Every leg the preview draws is mapped to a step**
     /// ([`super::leg_steps`]), over thirteen loop kinds: the fillet
     /// family, the far end, the seam close and the whole-loop carriers.
