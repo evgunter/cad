@@ -3,11 +3,6 @@
 //! other face, over random charts.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-test_utils::gated_to![
-    "crates/topo/src/census/ground.rs",
-    "crates/geom-brep/src/offset_meters.rs",
-];
-
 use std::sync::Arc;
 
 use super::*;
@@ -175,6 +170,13 @@ fn the_error_beside_a_spline_face_holds_the_edge() {
             }
         };
         let q = chart.eval(end.0, end.1);
+        // The edge runs the way its far end lies from the chart point, which
+        // the search from a step along `t` can place behind it.
+        let toward = (q - jet.point).normalize().dot(t);
+        if toward.abs() < 0.5 {
+            continue;
+        }
+        let t = t * toward.signum();
         // The point: off the chart by `a`, and off the other by `b`.
         let mut off = || rng.range(-1.0, 1.0) * 0.6 * eps;
         let (a, b, aside, down) = (off(), off(), off(), off());

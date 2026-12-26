@@ -1780,7 +1780,7 @@ fn a_spline_edge_at_a_crease_corner_has_no_direction() {
                 let (u, v) = body.edge_vertices(e).unwrap();
                 let (u, v) = (geo.vmap[&u], geo.vmap[&v]);
                 let on = |p: Point3<f64>| p.y == 0.0 && p.z == 1.0;
-                on(u) && on(v) && ((u - at).norm() == 0.0 || (v - at).norm() == 0.0)
+                on(u) && on(v) && (u.equals_exactly(at) || v.equals_exactly(at))
             })
             .collect();
         assert_eq!(on_top.len(), 2, "the two halves of the split edge");

@@ -221,6 +221,8 @@ fn chart_arm<T: geom_brep::ScalarLanes>(
     let mut reach = value(whole);
     for _ in 0..REACHES {
         match <T as geom_brep::ValueLanes>::chart_arm(&chart, p, reach) {
+            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a bound: the
+            // chart's arm, a length read on the value channel, weighs an error at `T`.
             Ok(arm) => return Some(T::from_f64(arm)),
             Err(geom_brep::ChartArmRefusal::CreaseWithinReach) => {
                 reach = reach * T::Value::from_f64(0.5);
