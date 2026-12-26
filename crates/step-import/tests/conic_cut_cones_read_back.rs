@@ -281,3 +281,35 @@ fn a_cone_cut_in_an_ellipse_reads_back() {
 fn a_cone_cut_in_a_part_of_an_ellipse_reads_back() {
     round_trips_seamless("the cone", &common(&cone(), &above(0.4, 0.6)), 1);
 }
+
+/// The parabola is one spline with a knot at its vertex, where the cone's
+/// seam may meet it. An edge that ends there ends at the knot, and leaves no
+/// span between the two. Red with each carrier cut at its end's own foot,
+/// which stands a few ulps off the knot in these poses
+/// (`SpanMeterCollapsed`).
+#[test]
+fn a_parabolas_edge_that_ends_a_rounding_off_a_knot_reads_back() {
+    for ((r, h, from), (spin, tilt), shift) in [
+        (
+            (0.2253595521017862, 2.1507404340111456, 0.21257684652819095),
+            (2.056383600217816, 1.1097355726775016),
+            Vec3::new(1.1871655900989286, 1.06672005206075, 1.444354320363724),
+        ),
+        (
+            (0.41268657434198547, 1.53409756988967, 0.18277945890021033),
+            (0.14402188509975988, 1.31711609277678),
+            Vec3::new(0.42682249773684877, 1.1345996298628185, -1.0582633865146422),
+        ),
+    ] {
+        let y = Vec3::new(0.0, 1.0, 0.0);
+        let about = Vec3::new(0.3, 0.4, 0.866).normalize();
+        let pose = |body: &AtRestBody<f64>| {
+            let turned = moved(&moved(body, turn(y, spin)), turn(about, tilt));
+            moved(&turned, Affine3::translation(shift))
+        };
+        let cone = pose(&turned(&[(0.0, 0.0), (r, 0.0), (0.0, h)]));
+        let wall = pose(&moved(&beyond(from, (r / h).atan()), turn(y, 0.7)));
+        round_trips(&format!("less, from {from}"), &less(&cone, &wall));
+        round_trips(&format!("common, from {from}"), &common(&cone, &wall));
+    }
+}

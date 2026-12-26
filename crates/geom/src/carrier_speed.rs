@@ -66,12 +66,26 @@ pub fn speed_sup<T: SpanLocate>(carrier: &crate::Curve3<T>) -> SupSpeed<T> {
     Kind::of(carrier).sup()
 }
 
-/// **[`speed_sup`] as a bound that holds at every scalar**: a clamped spline's are proved in outward-rounded arithmetic,
-/// once per curve, knot span by knot span
-/// ([`crate::NurbsCurve3::span_speed_upper_bounds`] at `Interval`), and one
-/// number at every scalar. [`speed_sup`] reads a spline at its scalar, and
-/// at `f64` a rational one's is no bound at extreme weights
-/// ([`speed_range`]). Every other carrier's is [`speed_sup`]'s.
+/// **A carrier's greatest speed, proved on a clamped spline at every
+/// scalar**: in outward-rounded arithmetic, once per curve, knot span by
+/// knot span ([`crate::NurbsCurve3::span_speed_upper_bounds`] at
+/// `Interval`), and one number at every scalar. [`speed_sup`] reads a
+/// spline at its scalar, and at `f64` a rational one's is no bound at
+/// extreme weights ([`speed_range`]).
+///
+/// **Why a spline's is never low.** With `A = Σ N wP` and `W = Σ N w`, `C′`
+/// is `(A′W − AW′)/W²`. Over a Bézier piece both halves are Bernstein
+/// polynomials, raised to one degree with coefficients `a_k` and `b_k`, and
+/// every `b_k` is positive as every weight is. So `C′` is a convex
+/// combination of the ratios `a_k/b_k`, and `|C′| ≤ max_k |a_k|/b_k`
+/// (`geom_core::spline::derivative`, "The quotient bound"). The pieces cover
+/// their span, the stored numbers are included exactly, and each step from
+/// them to the ratios is rounded outward. It may be loose, since the ratios
+/// are of a hull; a shorter stretch reads tighter.
+///
+/// Every other carrier's is [`speed_sup`]'s: certified at `Interval`, and
+/// at `f64` short by no more than the rounding of its own terms, which have
+/// no weights to spread it.
 pub struct ProvedSpeed<'a, T: SpanLocate>(Proof<'a, T>);
 
 enum Proof<'a, T: SpanLocate> {

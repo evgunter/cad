@@ -401,3 +401,56 @@ fn a_rational_splines_speed_is_proved_at_f64() {
     let floor = held.deriv(a).norm().lo().max(held.deriv(b).norm().lo());
     assert!(floor <= slow && slow < whole, "{floor} {slow} {whole}");
 }
+
+/// **[`ProvedSpeed`] is never low** (counterexample search): random
+/// rational nets of degree 1 to 9, inner knots of any multiplicity up to
+/// the degree, spans from 1e-6 to 30, and weights that spread over up to
+/// twenty orders. Over the whole curve and between two parameters, in
+/// either order, against the greatest speed certain at a dense sample.
+#[test]
+fn a_proved_speed_covers_random_rational_nets() {
+    let mut rng = fuzz::start("speed_upper_bound::proved");
+    for case in 0..fuzz::scaled(120) {
+        let degree = 1 + rng.below(9);
+        let mut knots = vec![0.0; degree + 1];
+        let mut at = 0.0;
+        for _ in 0..rng.below(4) {
+            at += [1e-6, 0.1, 1.0, 30.0][rng.below(4)];
+            knots.extend(vec![at; 1 + rng.below(degree)]);
+        }
+        let end = at + 1.0;
+        knots.extend(vec![end; degree + 1]);
+        let n = knots.len() - degree - 1;
+        let spread = [0.0, 1.0, 8.0, 20.0][rng.below(4)];
+        let weights = (0..n)
+            .map(|_| 10.0_f64.powf(spread * rng.range(-0.5, 0.5)))
+            .collect();
+        let points: Vec<_> = (0..n)
+            .map(|_| (rng.range(-4.0, 4.0), rng.range(-4.0, 4.0)))
+            .collect();
+        let c = curve(knots, degree, &points, weights);
+        let held = c.included::<Interval>();
+        let of = Curve3::Nurbs(std::sync::Arc::new(c.clone()));
+        // No finite bound claims nothing.
+        let Some(proved) = ProvedSpeed::of(&of) else {
+            continue;
+        };
+        let (a, b) = (rng.range(0.0, end), rng.range(0.0, end));
+        for (bound, (a, b)) in [
+            (proved.sup(), (0.0, end)),
+            (proved.sup_between(a, b), (a, b)),
+            (proved.sup_between(b, a), (a, b)),
+        ] {
+            let bound = bound.get();
+            let floor = (0..=80)
+                .map(|i| (a + (b - a) * f64::from(i) / 80.0).clamp(a.min(b), a.max(b)))
+                .map(|t| held.deriv(Interval::from_f64(t)).norm().lo())
+                .fold(0.0, f64::max);
+            assert!(
+                floor <= bound,
+                "case {case}: {floor} over {bound} on [{a}, {b}]: {c:?} — {}",
+                fuzz::replay()
+            );
+        }
+    }
+}

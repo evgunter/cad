@@ -26,16 +26,9 @@ the not-yet-checked list names it). Two causes remain after PR 6054:
   curve). Row: `geom-brep/tests/chart_singularity_locate.rs`
   `a_loop_winding_twice_and_an_unsettled_carrier_are_exempt`.
 - **no bound**: a carrier whose speed bound is not a finite positive
-  number (`geom::carrier_speed::speed_range`'s sup), and every
-  **rational spline** (`speed_bound`): `speed_range` certifies its
-  bound only at `Interval`, and at `f64` the same expressions in
-  round-to-nearest are no bound at extreme weights. The reading is
-  generic over the scalar and cannot tell the two apart, so it takes
-  no bound for a rational spline at either, and a walk over one is
-  `Unread::Loop` (the sibling row). A certified bound at `f64` (or a
-  door that names the scalar) would take both out of the exemption.
+  number (`geom::carrier_speed::ProvedSpeed`).
 
-Import refuses the same reading (`foreign_carrier`), so nothing passes
+Import refuses the same reading (`unsettled_edge`), so nothing passes
 import that tier 3 would refuse; the exemption is a body at rest built
 otherwise.
 
@@ -56,8 +49,8 @@ A2, Q6).
 **What rests on the exemption (SPLINEWALL, 2026-12-26).** Measured on `splinewall/ovoid-probe` (`8ad512f803`, not for merge), release, ε 1e-9, bodies about 1 m tall: an egg with
 a rational meridian builds the cuts that part a pole from its wall, where the
 unweighted one refuses `ChartSingularityUndecided { SplineSide }`. By the
-code, not traced, the rational one passes by the "no bound" exemption here. So
-to close it before
+code, not traced, the rational one passes by the exemption of a spline wall's
+collapsed side (below). So to close it before
 `a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest` would make
 those cuts refuse.
 

@@ -1954,13 +1954,14 @@ mod every_point_of_an_edge {
     }
 }
 
-/// **A pole inside a spline edge splits it there**, each half on its own
-/// part of the spline: the half-cap of a unit sphere above latitude 0.5 in
-/// `y ≥ 0`, its meridian side stated as one rational arc over the north
-/// pole. Mutant: a gate on the carrier's kind.
+/// **A pole inside an edge splits it there, whatever its carrier**, each
+/// half on its own part of the curve: the half-cap of a unit sphere above
+/// latitude 0.5 in `y ≥ 0`, its meridian side stated as one rational arc
+/// over the north pole, and as an ellipse of equal axes. Mutant: a gate on
+/// the carrier's kind.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
-mod a_pole_inside_a_spline_edge {
+mod a_pole_inside_an_edge {
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
@@ -1970,30 +1971,55 @@ mod a_pole_inside_a_spline_edge {
     use crate::entities::{BoundRole, EdgeSpec, EdgeUse, FaceSpec, LoopSpec, SolidSpec};
     use crate::{NormalizationKind, SingularityFound};
 
+    const HALF: f64 = core::f64::consts::FRAC_PI_2 - 0.5;
+
     #[test]
-    fn splits_it_there() {
-        let half = core::f64::consts::FRAC_PI_2 - 0.5;
-        let (a, b) = (
-            Point3::new(half.sin(), 0.0, half.cos()),
-            Point3::new(-half.sin(), 0.0, half.cos()),
-        );
-        let rim = Curve3::circle(
-            Point3::new(0.0, 0.0, half.cos()),
-            Vec3::new(0.0, 0.0, 1.0),
-            geom_core::Size::fixture(half.sin()),
-            Vec3::new(1.0, 0.0, 0.0),
-        );
+    fn on_a_spline_splits_it_there() {
         let knots = vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+        let end = |x: f64| Point3::new(x, 0.0, HALF.cos());
         let arc = geom::NurbsCurve3::new(
             geom_core::spline::KnotVector::clamped(knots, 2).unwrap(),
-            vec![b, Point3::new(0.0, 0.0, 1.0 / half.cos()), a],
-            vec![1.0, half.cos(), 1.0],
+            vec![
+                end(-HALF.sin()),
+                Point3::new(0.0, 0.0, 1.0 / HALF.cos()),
+                end(HALF.sin()),
+            ],
+            vec![1.0, HALF.cos(), 1.0],
         );
-        let edge = |start, end, carrier, t1| EdgeSpec {
+        splits((Curve3::Nurbs(Arc::new(arc.unwrap())), (0.0, 1.0)));
+    }
+
+    #[test]
+    fn on_an_ellipse_splits_it_there() {
+        let round = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(-1.0, 0.0, 0.0),
+            ),
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture(1.0),
+        ));
+        let up = core::f64::consts::FRAC_PI_2;
+        splits((round, (up - HALF, up + HALF)));
+    }
+
+    fn splits((arc, over): (Curve3<f64>, (f64, f64))) {
+        let (a, b) = (
+            Point3::new(HALF.sin(), 0.0, HALF.cos()),
+            Point3::new(-HALF.sin(), 0.0, HALF.cos()),
+        );
+        let rim = Curve3::circle(
+            Point3::new(0.0, 0.0, HALF.cos()),
+            Vec3::new(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(HALF.sin()),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let edge = |start, end, carrier, (t0, t1)| EdgeSpec {
             start,
             end,
             carrier,
-            t0: 0.0,
+            t0,
             t1,
             reversed: false,
             curve: None,
@@ -2015,8 +2041,8 @@ mod a_pole_inside_a_spline_edge {
                 }],
             }],
             edges: BTreeMap::from([
-                (11, edge(1, 2, rim, core::f64::consts::PI)),
-                (12, edge(2, 1, Curve3::Nurbs(Arc::new(arc.unwrap())), 1.0)),
+                (11, edge(1, 2, rim, (0.0, core::f64::consts::PI))),
+                (12, edge(2, 1, arc, over)),
             ]),
             vertices: BTreeMap::from([(1, a), (2, b)]),
             surfaces: crate::entities::records_of([(
