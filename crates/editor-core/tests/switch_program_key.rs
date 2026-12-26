@@ -55,6 +55,37 @@ fn doc_with(loops: Vec<LoopProgram<Formula>>) -> ProfileDoc {
     .doc
 }
 
+/// `doc` with its profile's program set to `loops`, **each step keeping
+/// its id**. The ids are in the key too, and two documents authored apart
+/// mint theirs from different edits, so a row that compares two programs
+/// compares them here, where nothing else differs.
+fn reprogrammed(doc: &ProfileDoc, loops: Vec<LoopProgram<Formula>>) -> ProfileDoc {
+    let at = profile(doc);
+    let Some(Node::Profile(held)) = doc.node(at) else {
+        panic!("the first node is a profile");
+    };
+    let ids = held.ids.clone();
+    let edited = doc
+        .apply(
+            &DocEdit::SetProgram {
+                node: at,
+                loops,
+                ids: (ids.iter())
+                    .map(|ids| ids.iter().copied().map(Some).collect())
+                    .collect(),
+                fresh: Vec::new(),
+            },
+            Tol::witness(),
+        )
+        .expect("the program is set")
+        .doc;
+    let Some(Node::Profile(set)) = edited.node(at) else {
+        panic!("the first node is a profile");
+    };
+    assert_eq!(set.ids, ids, "every step keeps its id");
+    edited
+}
+
 /// `doc` with the one expression of its profile at argument `arg`
 /// re-spelled as `expr`, through the value door: the steps keep the ids
 /// the insert minted, so two documents compared here differ in that one
@@ -96,22 +127,7 @@ fn loop_structure_never_aliases_data() {
     let hole = LoopProgram::polygon([(1.0, 1.0), (1.0, 2.0), (2.0, 2.0), (2.0, 1.0)]).unwrap();
     let hole_ccw = LoopProgram::polygon([(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 2.0)]).unwrap();
     let a = doc_with(vec![outer(), hole]);
-    let b = doc_with(vec![outer(), hole_ccw]);
-    assert_ne!(key_of(&a), key_of(&b));
-}
-
-/// Verb identity is structure: a `circle` program and a `circle_split`
-/// program of the SAME carrier never share a key.
-///
-/// This is one pair, end to end through `evaluate`. That NO two verbs
-/// share a tag is the stronger property and is computed over
-/// `profile::Verb::ALL` by `eval::verb_tag_tests::verb_tags_are_injective`.
-#[test]
-fn verb_tags_are_structure() {
-    let a = doc_with(vec![LoopProgram::circle(1.0, 1.0, 0.5).unwrap()]);
-    let b = doc_with(vec![
-        LoopProgram::circle_split(1.0, 1.0, 0.5, 2, 0.0).unwrap(),
-    ]);
+    let b = reprogrammed(&a, vec![outer(), hole_ccw]);
     assert_ne!(key_of(&a), key_of(&b));
 }
 
@@ -360,22 +376,25 @@ fn display_units_never_enter_the_key() {
     assert_eq!(k_mm, key_of(&make(canonical)));
 }
 
-/// A structural program edit is a key change even when many floats
-/// coincide: appending a step re-tags the stream.
+/// **A step's verb is in the key**, where every float coincides: a turn by
+/// an angle and that angle, off a leg along `+x`, are one number and draw
+/// one outline, and they are two programs. That no two verbs share a tag
+/// is computed over `profile::Verb::ALL` by
+/// `eval::verb_tag_tests::verb_tags_are_injective`.
 #[test]
 fn step_structure_moves_the_key() {
-    let tri = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 2.0]))),
-        ProgramStep::LineTo(ProgramTarget::Start),
-    ]);
-    let quad = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 2.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]))),
-        ProgramStep::LineTo(ProgramTarget::Start),
-    ]);
-    assert_ne!(key_of(&doc_with(vec![tri])), key_of(&doc_with(vec![quad])));
+    let with = |bind| {
+        vec![LoopProgram::Chain(vec![
+            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
+            bind,
+            ProgramStep::Line(len(1.0)),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ])]
+    };
+    let turned = doc_with(with(ProgramStep::Turn(ang(1.5))));
+    let angled = reprogrammed(&turned, with(ProgramStep::Angle(ang(1.5))));
+    let again = reprogrammed(&angled, with(ProgramStep::Turn(ang(1.5))));
+    assert_ne!(key_of(&turned), key_of(&angled));
+    assert_eq!(key_of(&turned), key_of(&again), "one program is one key");
 }
