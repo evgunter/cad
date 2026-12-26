@@ -7,12 +7,13 @@
 //! This one draws the thing the numbers are about, and its subject is
 //! the trade E11 names, at the one scale where the trade is visible:
 //!
-//! * the CERTIFIED lane's answer covers a box, and on this plate the
-//!   widest box that certifies whole is `7.81e-7` of the study
-//!   ([`crate::plate::CERTIFIABLE_FRACTION`], measured by the
-//!   tolerance cell). Drawn to the zoom panel's scale that box is
-//!   about a hundred-thousandth of one pixel. **A picture cannot show
-//!   it. That is not a drawing problem — it is the finding.**
+//! * the CERTIFIED lane's answer covers a box, exactly, and says
+//!   nothing outside it. The widest box of this plate that certifies
+//!   whole is 0.625 of each of the study's tolerances
+//!   ([`crate::plate::CERTIFIABLE_FRACTION`]), because the corner of a
+//!   wider one has its web under the asserted floor. The zoom panel
+//!   draws where the two walls may stand over that box, beside a cloud
+//!   that runs past it.
 //! * the ADVISORY lane draws from the WHOLE distribution and reports a
 //!   mean, a spread and two extremes. Those four numbers are a summary
 //!   of 512 built plates, and 512 built plates are something a picture
@@ -100,7 +101,8 @@ use pncad::geom_core::Tol;
 use pncad::topo::Body;
 
 use crate::plate::{
-    CERTIFIABLE_FRACTION, Plate, RADIUS, RADIUS_SIGMA, SPACING, SPACING_HALF_WIDTH, WEB, real_study,
+    CERTIFIABLE_FRACTION, Plate, RADIUS, RADIUS_REACH, RADIUS_SIGMA, SPACING, SPACING_HALF_WIDTH,
+    WEB, WEB_BOUND, certified_web, real_study,
 };
 
 /// Metres to millimetres, for every printed number.
@@ -127,6 +129,9 @@ const ZOOM_W: f64 = 1.6e-3;
 /// visits ~16 times reads at about 0.4 and one it visits once is
 /// nearly invisible — a density, not a silhouette.
 const SAMPLE_ALPHA: f64 = 0.03;
+
+/// The certified region's stroke and fill.
+const CERTIFIED_STROKE: &str = "#0f766e";
 
 /// One sample, as the sheet needs it: the two holes the kernel built,
 /// and the web it measured.
@@ -294,16 +299,17 @@ pub fn narration(tol: Tol) -> String {
         report.outside_box * 100.0
     );
 
-    let px_per_m_zoom = PANEL_W / ZOOM_W;
-    let certified_px = CERTIFIABLE_FRACTION * SPACING_HALF_WIDTH * 2.0 * px_per_m_zoom;
-    let cloud_px = (max - min) * px_per_m_zoom;
+    let (least, greatest) = certified_web();
     println!(
-        "   drawn to the zoom panel's scale ({:.0} px/mm) the study's cloud is {:.0} px \
-         wide and the widest box that CERTIFIES whole is {:.1e} px — the trade E11 names, \
-         at the one scale where a picture can carry it",
-        px_per_m_zoom / MM,
-        cloud_px,
-        certified_px
+        "   the widest box that CERTIFIES whole is {:.3} of each tolerance: the web \
+         is proven to stand in [{:.3}, {:.3}] mm over it, where the {} draws ran over \
+         [{:.3}, {:.3}] mm and prove nothing",
+        CERTIFIABLE_FRACTION,
+        least * MM,
+        greatest * MM,
+        config.samples,
+        min * MM,
+        max * MM
     );
 
     sheet(&samples, mean, sigma, min, max, report.outside_box, &config)
@@ -426,6 +432,41 @@ impl Panel {
                 out,
                 r##"<circle cx="{px:.3}" cy="{py:.3}" r="{:.3}" fill="none" stroke="#c2410c" stroke-width="1.1" stroke-dasharray="4 3"/>"##,
                 RADIUS * s
+            );
+        }
+    }
+
+    /// **Where each hole's wall may stand over the widest box that
+    /// certifies whole**: between the outline round every circle of the
+    /// box and the region inside all of them. The centre moves along `x`
+    /// alone, so the outline is two half-circles and two straights, and
+    /// the inner region the lens two circles share.
+    fn certified_walls(&self, out: &mut String) {
+        let s = self.px_per_m();
+        let shift = CERTIFIABLE_FRACTION * SPACING_HALF_WIDTH;
+        let (outer, inner) = (
+            RADIUS + CERTIFIABLE_FRACTION * RADIUS_REACH,
+            RADIUS - CERTIFIABLE_FRACTION * RADIUS_REACH,
+        );
+        let lens = (inner * inner - shift * shift).sqrt();
+        for sign in [-1.0, 1.0] {
+            let centre = sign * SPACING / 2.0;
+            let at = |x: f64, y: f64| {
+                let (px, py) = self.map(centre + x, y);
+                format!("{px:.3} {py:.3}")
+            };
+            let _ = writeln!(
+                out,
+                r##"<path d="M {} A {ro:.3} {ro:.3} 0 0 0 {} L {} A {ro:.3} {ro:.3} 0 0 0 {} Z M {} A {ri:.3} {ri:.3} 0 0 0 {} A {ri:.3} {ri:.3} 0 0 0 {} Z" fill="{CERTIFIED_STROKE}" fill-opacity="0.12" fill-rule="evenodd" stroke="{CERTIFIED_STROKE}" stroke-width="1.6"/>"##,
+                at(shift, -outer),
+                at(shift, outer),
+                at(-shift, outer),
+                at(-shift, -outer),
+                at(0.0, -lens),
+                at(0.0, lens),
+                at(0.0, -lens),
+                ro = outer * s,
+                ri = inner * s,
             );
         }
     }
@@ -591,7 +632,6 @@ fn sheet(
         y: PANEL_Y,
         half_w: ZOOM_W / 2.0,
     };
-    let certified_px = CERTIFIABLE_FRACTION * SPACING_HALF_WIDTH * 2.0 * b.px_per_m();
     b.frame(
         &mut out,
         "the web, magnified",
@@ -606,6 +646,7 @@ fn sheet(
     b.open(&mut out);
     b.outline(&mut out);
     b.cloud(&mut out, samples);
+    b.certified_walls(&mut out);
     b.nominal(&mut out);
     b.web_dim(&mut out);
     Panel::close(&mut out);
@@ -632,15 +673,16 @@ fn sheet(
         "bold",
         "dashed orange: the nominal",
     );
+    let (least, greatest) = certified_web();
     text(
         &mut out,
         PANEL_A_X,
         legend_y + 38.0,
         12.0,
-        "#1a1a1a",
-        "normal",
+        CERTIFIED_STROKE,
+        "bold",
         &format!(
-            "CERTIFIED: exact over a box, and silent outside it. The widest box that certifies THIS plate whole is {CERTIFIABLE_FRACTION:e} of the study",
+            "teal: CERTIFIED \u{2014} where the walls may stand over the widest box that certifies whole, {CERTIFIABLE_FRACTION:.3} of each tolerance",
         ),
     );
     text(
@@ -651,7 +693,10 @@ fn sheet(
         "#1a1a1a",
         "normal",
         &format!(
-            "\u{2014} {certified_px:.1e} px at the right-hand panel's scale. A picture cannot show it, and that is the finding rather than a drawing problem.",
+            "\u{2014} exact over that box and silent outside it: the web is proven in [{:.3}, {:.3}] mm. A wider box has a corner under the {:.3} mm floor.",
+            least * MM,
+            greatest * MM,
+            WEB_BOUND * MM
         ),
     );
     text(

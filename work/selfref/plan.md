@@ -10,7 +10,8 @@ it: `work/selfref/a-profile-cannot-refer-to-its-own-earlier-parts.md`.
 2. **U3** `a-profile-point-reads-an-earlier-pieces-centre-or-vertex` (H): on U1.
 3. **U4a** `a-director-holds-one-direction2-written-as-an-angle-or-a-ray` (H): on U1, and on REPEAT's retirement of the old fillet verbs. It can run beside U3.
 4. **U4b** `a-profile-director-holds-one-direction2-and-reads-a-straight-pieces-heading` (H): on U3 and U4a.
-5. `a-profile-program-refers-to-its-entry-and-its-own-copy` (H, design): with two designers. Its build follows U4b and REPEAT's five tip states.
+5. `a-point-or-direction-family-is-read-at-an-index-key` (M): on U1 and U4a. REPEAT's ring waits on it.
+6. `a-profile-program-refers-to-its-entry-and-its-own-copy` (H): closing by what a step reads. On U4b and REPEAT's retirement of the old fillet verbs.
 
 U2 (PR 9756) and U7 (PR 10323) have landed.
 

@@ -699,6 +699,12 @@ pub enum CertifyError {
     /// [`NurbsLane`]. The **NURBS × NURBS** rung: two spline charts,
     /// through the same lane.
     Unimplemented,
+    /// A described surface is of an analytic kind no edge is certified on
+    /// yet ([`crate::unbuilt_kind`]). The geometry is valid.
+    KindUnbuilt {
+        /// The surface's kind.
+        kind: geom::SurfaceKind,
+    },
     /// A two-surface description (`Intersection`, `TangentIntersection`,
     /// `OnPair`) names one surface twice — a locus on one surface is an
     /// image in its chart, never a pair's.
@@ -1034,6 +1040,7 @@ fn row_crossing_verdict<T: Decide>(
                 verdict: Refused::Zero(crate::recourse::Classified {
                     margin: decided.margin,
                     band,
+                    predicate: decided.predicate,
                 }),
             });
         }
@@ -1247,6 +1254,12 @@ impl core::fmt::Display for CertifyError {
                  one plane, sphere, cylinder, cone or torus and one described NURBS wall, or of \
                  two spline charts"
             ),
+            Self::KindUnbuilt { kind } => write!(
+                f,
+                "the edge lies on a {} surface, on which no edge is certified yet; the \
+                 geometry is valid",
+                kind.word()
+            ),
             Self::IntersectionSameSurface { key } => write!(
                 f,
                 "a two-surface description names surface {key} twice (a locus \
@@ -1454,6 +1467,31 @@ impl CertifyError {
         self.decided()?.check()
     }
 
+    /// **Whether this refusal is of how the edge's two surfaces meet**:
+    /// their angle, their touch, or the tube that shows one arc of their
+    /// intersection along the edge. Any other is of where the carrier lies
+    /// or of what the description states, and a reader that measured the
+    /// carrier against each surface apart has read nothing of this one.
+    #[must_use]
+    pub fn of_the_pair(&self) -> bool {
+        use crate::ssi::{SsiDecision, SsiLimb};
+        match self {
+            Self::TangentCertificateUnsupported
+            | Self::TangentDriftUnargued { .. }
+            | Self::TangentOrientationFlips { .. }
+            | Self::PlaneNurbs(crate::edge_nurbs::PlaneNurbsRefusal::Tube(_))
+            | Self::AnalyticRung3(crate::edge_nurbs::AnalyticRung3Refusal::Tube(_)) => true,
+            _ => match self.decided() {
+                Some(Decision::Check(check, _)) => check.reads_the_pair(),
+                Some(
+                    Decision::OneArc(_)
+                    | Decision::SsiUndecided(SsiDecision::Limb(SsiLimb::Tube), _),
+                ) => true,
+                _ => false,
+            },
+        }
+    }
+
     /// **How this refusal ends of a description the kernel built**, on an
     /// exact carrier or a `fitted` one, at the operation that built it,
     /// where that is not as [`Self::ending`] gives (`None`). Only a
@@ -1614,6 +1652,7 @@ impl CertifyError {
             | Self::UnresolvedSurface { .. }
             | Self::PendingSurface { .. }
             | Self::Unimplemented
+            | Self::KindUnbuilt { .. }
             | Self::IntersectionSameSurface { .. }
             | Self::WrapOnNonPeriodic
             | Self::FitStated
@@ -2144,6 +2183,48 @@ impl CertCheck {
             | Self::AnalyticBreakResidual
             | Self::PlaneNurbsReportedTransversality
             | Self::PlaneNurbsChartSpeed => Reads::Point,
+        }
+    }
+
+    /// Whether this check reads how the edge's two surfaces meet, their
+    /// angle and their touch, rather than where the carrier lies
+    /// ([`CertifyError::of_the_pair`]).
+    const fn reads_the_pair(self) -> bool {
+        match self {
+            Self::Transversality
+            | Self::TransversalityTube
+            | Self::TransversalityArm
+            | Self::TangentPlanes
+            | Self::TangentParallel
+            | Self::TangentGap
+            | Self::TangentSecondOrder
+            | Self::TangentHull
+            | Self::TangentTube => true,
+            Self::ParamSpan
+            | Self::ParamSpanMeter
+            | Self::ParamWinding
+            | Self::ImageSpan
+            | Self::EndpointStart
+            | Self::EndpointEnd
+            | Self::SurfaceResidual { .. }
+            | Self::WitnessSurfaceResidual { .. }
+            | Self::WitnessMidpoint
+            | Self::MappedSource
+            | Self::ChartImage
+            | Self::ChartClass
+            | Self::ChartIncidence
+            | Self::GeneralLane
+            | Self::ChartResidual
+            | Self::StatedImage
+            | Self::PlaneNurbsOnLocus
+            | Self::PlaneNurbsHull
+            | Self::PlaneNurbsHullValue
+            | Self::AnalyticBreakResidual
+            | Self::AnalyticHull
+            // A poisoned aggregate of angles that each decided: a defect.
+            | Self::PlaneNurbsReportedTransversality
+            | Self::PlaneNurbsChartSpeed
+            | Self::PlaneNurbsChartSpeedBound => false,
         }
     }
 
@@ -3969,7 +4050,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                 | Door::LineRoots
                 | Door::SpiricPlane
                 | Door::Spiric
-                | Door::Sheet,
+                | Door::Sheet
+                | Door::Spheroid,
                 _,
             ) => Err(StoreRefusal::Desync),
         }
@@ -4683,6 +4765,17 @@ impl<T: Real> EdgeCurve<T> {
         let map = geom_core::lift::Stated(map);
         self.stored = StatedCurve::new(self.stored.fixture_at(&map));
         self.reading = self.reading.as_ref().map(|view| view.fixture_at(&map));
+    }
+
+    /// **This edge on `carrier` over `params`**, its description and
+    /// certificate kept and nothing certified again
+    /// (`topo::test_support::stretched_along`).
+    #[cfg(feature = "test-support")]
+    #[doc(hidden)]
+    pub fn restate_on(&mut self, carrier: Curve3<T>, params: (T, T)) {
+        self.stored = StatedCurve::new(carrier);
+        self.reading = None;
+        (self.param_start, self.param_end) = params;
     }
 
     /// The certified carrier-parameter interval `(t₀, t₁)` —
@@ -5597,6 +5690,42 @@ pub fn side_row<T: Real>(wall: &Surface<T>, image: &Pcurve<T>) -> Option<crate::
     crate::description::domain_side(wall.spline_chart()?, image)
 }
 
+/// A curve over its span with its image on a chart
+/// ([`chart_side_curve`]).
+pub type SideCurve<T> = (Curve3<T>, (T, T), Pcurve<T>);
+
+/// **The whole of `wall`'s chart side `side`**: the wall's own curve along
+/// it, a row of the net, over its domain, with the image of that curve on
+/// the chart, which is the side's own line. `None` where `wall` is no
+/// spline chart, or the row does not build.
+pub fn chart_side_curve<T: SpanLocate>(
+    wall: &Surface<T>,
+    side: crate::ssi::ChartSide,
+) -> Option<SideCurve<T>> {
+    use crate::ssi::{ChartAxis, ChartEnd};
+    let chart = wall.spline_chart()?;
+    let high = side.end == ChartEnd::High;
+    let at = |(lo, hi): (T, T)| if high { hi } else { lo };
+    let (u, v) = (
+        chart.knot_values_u().domain(),
+        chart.knot_values_v().domain(),
+    );
+    let (row, span, image) = match side.fixed {
+        ChartAxis::U => (
+            crate::nurbs_iso::boundary_iso_u(chart, high),
+            v,
+            Pcurve::iso_column(at(u), v, v),
+        ),
+        ChartAxis::V => (
+            crate::nurbs_iso::boundary_iso_v(chart, high),
+            u,
+            Pcurve::iso_row(at(v), u, u),
+        ),
+    };
+    let row = Curve3::Nurbs(std::sync::Arc::new(row.ok()?));
+    Some((row, span, image))
+}
+
 /// **A picked side row's check**: `image` certified on `wall` as the
 /// image of `carrier` over `span` ([`crate::PcurveCache::certify`]).
 ///
@@ -5856,6 +5985,7 @@ fn named_by_parallelism<T: Decide>(parallel: Margin<T>, band: Band) -> Option<Ma
             Ok(Decided {
                 sign: Sign::Positive | Sign::Negative,
                 margin,
+                ..
             }) => Some(margin),
             Ok(_) | Err(_) => None,
         }
@@ -5930,8 +6060,15 @@ fn resolve_spec<T: Decide>(
     // the IMPLICIT form, which a spline does not have. Admitting one
     // would meter poison. A plane × spline `Intersection`, fitted or
     // not, never reaches it: `plane_nurbs_pair` takes that pair first.
-    let resolve = |key: SurfaceKey| -> Result<Surface<T>, CertifyError> {
+    let described = |key: SurfaceKey| -> Result<Surface<T>, CertifyError> {
         let s = surfaces(key).map_err(|miss| CertifyError::missed(key, miss))?;
+        match crate::edge_nurbs::unbuilt_kind(&s) {
+            Some(kind) => Err(CertifyError::KindUnbuilt { kind }),
+            None => Ok(s),
+        }
+    };
+    let resolve = |key: SurfaceKey| -> Result<Surface<T>, CertifyError> {
+        let s = described(key)?;
         if !crate::edge_nurbs::is_analytic(&s) {
             return Err(CertifyError::Unimplemented);
         }
@@ -5941,8 +6078,7 @@ fn resolve_spec<T: Decide>(
     // its surface as the CHART of the residual, so a DESCRIBED
     // `Surface::Nurbs` is exactly what it evaluates against — admitted
     // here and nowhere else.
-    let resolve_iso =
-        |key: SurfaceKey| surfaces(key).map_err(|miss| CertifyError::missed(key, miss));
+    let resolve_iso = described;
     Ok(match spec.description {
         EdgeDescriptionSpec::Intersection {
             pair,
@@ -6100,8 +6236,12 @@ fn decide_turn<T: Decide>(
     };
     let not_forward = |refused: NotForward<Escalation<IntervalSpan>>| match refused {
         NotForward::Undecided(cause) => span_escalated(cause.erased()),
-        NotForward::Zero(margin) => CertifyError::IntervalNotForward {
-            verdict: Refused::Zero(Classified { margin, band }),
+        NotForward::Zero(zero) => CertifyError::IntervalNotForward {
+            verdict: Refused::Zero(Classified {
+                margin: zero.margin,
+                band,
+                predicate: zero.predicate,
+            }),
         },
         NotForward::Reversed(margin) => CertifyError::IntervalNotForward {
             verdict: Refused::Negative { margin },
@@ -6957,8 +7097,12 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 if i > 0 && i < CERT_SAMPLES - 1 {
                     match wedge_decided(surf1, surf2, p, reach, band) {
                         Ok((DihedralClass::Transverse, _)) => {}
-                        Ok((DihedralClass::Smooth, margin)) => {
-                            let verdict = Refused::Zero(Classified { margin, band });
+                        Ok((DihedralClass::Smooth, zero)) => {
+                            let verdict = Refused::Zero(Classified {
+                                margin: zero.margin,
+                                band,
+                                predicate: zero.predicate,
+                            });
                             return Err(CertifyError::NotTransverse {
                                 sample: i,
                                 lever: None,
@@ -6977,6 +7121,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                                 sample: i,
                                 cause: escalation.diag(),
                             });
+                        }
+                        Err(FirstOrderEscalation::Kind(kind, _)) => {
+                            return Err(CertifyError::KindUnbuilt { kind });
                         }
                         Err(FirstOrderEscalation::NoTangentPlane(cause)) => {
                             return Err(CertifyError::Escalated {
@@ -8391,6 +8538,7 @@ mod tests {
         let zero = Refused::Zero(Classified {
             margin: MarginDiag::value(0.0),
             band,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         let below = Refused::Negative {
             margin: MarginDiag::value(-5e-9),
@@ -10245,6 +10393,7 @@ mod tests {
                 verdict: Refused::Zero(Classified {
                     margin: MarginDiag::value(0.0),
                     band: band(),
+                    predicate: crate::WedgeRead::Wedge.erased()
                 }),
             }
         );
@@ -10665,6 +10814,7 @@ mod tests {
         let zero = Refused::Zero(Classified {
             margin: MarginDiag::value(5e-10),
             band,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         let cross = "Recourse: move the geometry so the surfaces cross at a clearer angle";
         let curve = "Recourse: move the geometry so the faces curve apart more clearly where \
@@ -10770,7 +10920,13 @@ mod tests {
         use geom_core::interval::certification::Certification;
         let band = Band::new(1e-9, 1e-8).unwrap();
         let point = Interval::point;
-        let zero = |m| Refused::Zero(Classified { margin: m, band });
+        let zero = |m| {
+            Refused::Zero(Classified {
+                margin: m,
+                band,
+                predicate: crate::WedgeRead::TubeMargin.erased(),
+            })
+        };
         let rows = [
             (
                 (1e-9, 0.0),
@@ -10865,6 +11021,7 @@ mod tests {
             Refused::Zero(Classified {
                 margin: MarginDiag::value(m),
                 band,
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             })
         };
         let negative = |m| Refused::Negative {
@@ -10898,6 +11055,7 @@ mod tests {
                         verdict: Refused::Zero(Classified {
                             margin: MarginDiag::enclosure(-2e-10, 3e-10),
                             band,
+                            predicate: geom_core::test_support::StandIn::Reading.erased(),
                         }),
                     },
                     lever(span),
@@ -10941,6 +11099,7 @@ mod tests {
         let straddle = Refused::Zero(Classified {
             margin: MarginDiag::value(0.0),
             band,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         let lever = "Recourse: move the geometry so the surfaces cross at a clearer angle";
         for at in [
@@ -11043,7 +11202,7 @@ mod tests {
         let in_band = Indeterminate {
             margin: MarginDiag::value(-5e-9),
             band,
-            predicate: None,
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let reversed = Refused::Negative {
@@ -11592,6 +11751,7 @@ mod tests {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(m),
                 band,
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             }),
         };
         let stated = |verdict| CertifyError::StatedInterval {
@@ -11605,6 +11765,7 @@ mod tests {
                 stated(Refused::Zero(Classified {
                     margin: MarginDiag::value(0.0),
                     band,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 })),
                 Reading::Build,
                 "this edge's parameter interval is not shown to run forward (length 0 m). Recourse: \
@@ -11954,6 +12115,7 @@ mod tests {
                     verdict: Refused::Zero(Classified {
                         margin: MarginDiag::value(0.0),
                         band,
+                        predicate: geom_core::test_support::StandIn::Reading.erased(),
                     }),
                 }
                 .ending(Reading::AtRest)
@@ -12138,7 +12300,14 @@ mod tests {
                 MarginDiag::value(-5e-10),
                 MarginDiag::enclosure(-2e-12, 6e-12),
             ] {
-                arms.push((RefusedArm::Zero(Classified { margin, band }), false));
+                arms.push((
+                    RefusedArm::Zero(Classified {
+                        margin,
+                        band,
+                        predicate: geom_core::test_support::StandIn::Reading.erased(),
+                    }),
+                    false,
+                ));
             }
             for (arm, miss) in arms {
                 let at_rest = check.recourse(arm, Reading::AtRest);
@@ -12390,6 +12559,7 @@ mod tests {
             RefusedArm::Zero(Classified {
                 margin: MarginDiag::value(-m),
                 band: Band::new(1e-9, 1e-8).unwrap(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             })
         };
         let missed: fn(f64) -> RefusedArm<'static> =
@@ -12484,7 +12654,7 @@ mod tests {
         let in_band = Indeterminate {
             margin: MarginDiag::value(-2e-6),
             band,
-            predicate: None,
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let past = RefusedArm::Undecided(&in_band);
@@ -12717,6 +12887,7 @@ mod tests {
         let verdict = Refused::Zero(Classified {
             margin: MarginDiag::value(5e-10),
             band,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         for (refusal, check) in [
             (
@@ -12836,7 +13007,13 @@ mod tests {
         use geom_core::{Margin, ParamSymbol, Sym, SymBudget};
 
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let zero = |margin| Refused::Zero(Classified { margin, band });
+        let zero = |margin| {
+            Refused::Zero(Classified {
+                margin,
+                band,
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
+            })
+        };
         let (sized, across, none) = (
             MarginDiag::value(5e-10),
             MarginDiag::enclosure(-2e-10, 3e-10),

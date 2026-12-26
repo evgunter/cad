@@ -21,3 +21,4 @@ The written forms are now `a-director-holds-one-direction2-written-as-an-angle-o
 - **`Slide`** of a point along a direction by a length (Q10), and **`Spin`** of a direction by an angle. A point turned about a point is `a-profile-point-has-no-2d-spin-move`.
 - **The tangent of a traced face.** `AlongTrace` becomes a `Direction2` definition that names its own face and crossing (the longer §1b, from `[ev]` PR 8631, in place of Q12's piece). REPEAT's `the-four-fillet-verbs-and-their-arrival-states-retire` changes the data that the step names, and this unit makes it a definition. `coincide.rs::leaves_along_a_trace` proves tangency by recognising the step, so it moves too.
 - The value of a `Heading` is the read piece's ray, bit for bit, and the reverse negates it exactly.
+- **`Heading` also reads the loop's entry** (`[ev]` PR 11422): its written bearing, or the first piece's departure where a self-aiming leg left it.
