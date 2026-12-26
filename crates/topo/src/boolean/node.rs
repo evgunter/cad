@@ -396,7 +396,7 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (a, b): (&mut Body<T>, &mut Body<T>),
     (a_operand, b_operand): (&Body<T>, &Body<T>),
-    pairs: &[super::glue::FacePair],
+    pairs: &[crate::face_boxes::OfferedPair],
     (claims, line_sides, mints): (&Claims, &super::reduce::LineSides, &super::Mints),
     tips: &[crate::sector_shape::SlitTips; 2],
     band: Band,

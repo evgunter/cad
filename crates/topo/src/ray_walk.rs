@@ -441,13 +441,14 @@ impl<T: Decide, H> Crossings<T, H> {
         self,
         order: N,
         band: Band,
-        apart: impl FnOnce(Option<geom_core::solved::Unreached>, &H, &H) -> RayFault<E>,
+        apart: impl FnOnce(Option<geom_core::Indeterminate>, &H, &H) -> RayFault<E>,
     ) -> Result<Option<H>, RayFault<E>> {
         use geom_core::solved::{Reach, decide_reaching_signed};
         let gap_as = |k: usize, b: usize| {
             let [of_k, of_b] = [k, b].map(|i| self.reach(i).map(Reach::of));
             let reach = Reach::both(of_k, of_b);
-            decide_reaching_signed(order, self.ahead[k].0 - self.ahead[b].0, reach, band)
+            let gap = self.ahead[k].0 - self.ahead[b].0;
+            decide_reaching_signed(order, gap, reach, band)
         };
         // argmin-fold: nearest-unique — not the decided argmin: the closest is certified against
         // EVERY other crossing, a tie or a reversal with it a graze and an undecided pair with it
@@ -1491,8 +1492,8 @@ mod tests {
                 geom_core::test_support::StandIn::Reading,
                 band(),
                 |why, _, _| match why {
-                    Some(geom_core::solved::Unreached::Straddle(_)) => RayFault::InBand("straddle"),
-                    Some(geom_core::solved::Unreached::InBand(_)) => RayFault::InBand("in band"),
+                    Some(why) if why.encloses_a_zero() => RayFault::InBand("straddle"),
+                    Some(_) => RayFault::InBand("in band"),
                     None => RayFault::Graze,
                 },
             )
