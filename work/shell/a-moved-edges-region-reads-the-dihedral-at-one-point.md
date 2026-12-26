@@ -23,9 +23,9 @@ outside the ball, the section is read again over one that holds both corners
 (`replace_face::past_its_reading`), so a loop's tip that outruns its middle
 builds. What is left is an edge whose corners are inside the ball and that
 bows out of it between them, and a pair with no root to place a corner by
-before the section is read. A loop's tip that bows out so is cut off its
-section, and the edge refuses neither of the two ways above but
-`MovedCornersPass`, at walls of 0.1 mm too: cause 1 of
+before the section is read. A loop's tip bows out so at walls of
+0.1 mm too, and where the march is cut open there the edge refuses
+`MovedCornersPass`: cause 1 of
 `work/shell/a-thin-loop-whose-corners-keep-their-order-refuses-as-if-they-passed.md`.
 
 ## Done when

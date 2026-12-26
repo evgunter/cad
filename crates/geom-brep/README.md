@@ -1437,8 +1437,9 @@ another wall crosses an edge stays at a crossing of its own sense, into that
 wall or out of it. *Not yet*: on a long thin loop the edge's end at that
 corner is not always found, and the shell refuses. A loop's arc between two
 corners is the one that holds the old arc's middle and none of the loop's
-other arcs. *Not yet*: on a long thin loop that arc can be missed, at a wall
-of 0.1 mm too, and the shell refuses as if the corners had passed each other
+other arcs. *Not yet*: on a long thin loop that arc can be missed or leave its
+reading, at a wall of 0.1 mm too, and a shell that exists refuses, at some
+poses as if the corners had passed each other
 (both: `work/shell/a-thin-loop-whose-corners-keep-their-order-refuses-as-if-they-passed.md`).
 A corner on that pair alone lands on their moved section, and at its node
 where the walls are tangent there. The march runs at `f64` alone, and another scalar refuses by

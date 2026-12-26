@@ -40,5 +40,5 @@ a_thin_hole_widened_at_a_slant_shells}`, and
 `two_seams_that_pass_on_a_slanted_loop_refuse` for the pass that is real.
 
 The first and the third are mended in part. What still refuses with no seam
-passing, 30.6° under 2.5 mm among it, is
+passing is
 `work/shell/a-thin-loop-whose-corners-keep-their-order-refuses-as-if-they-passed.md`.
