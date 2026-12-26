@@ -6158,7 +6158,10 @@ fn moved_region<T: Decide>(
         }
         _ => geom_brep::implicit_residual(s, mid).abs(),
     };
+    let was = (geom_brep::implicit_residual(a, mid).abs() + geom_brep::implicit_residual(b, mid).abs()) / sine;
     let slide = (stands_off(a) + stands_off(b)) / sine;
+    crate::review_hooks::trace(&format!("region {:?} {:?} was {was:?} now {slide:?} ball {:?}", a.kind(), b.kind(), ball.radius()));
+    let slide = if crate::review_hooks::mutant("mid-region") { was } else { slide };
     let radius = (ball.radius() + T::from_f64(2.0) * slide) * wide;
     // A move past the float range: the range readings downstream refuse
     // it (`VertexBeyondRange`, the mint's), and this reading is not read.

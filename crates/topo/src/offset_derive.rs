@@ -1920,7 +1920,8 @@ pub(crate) fn analytic_root<T: geom_brep::ScalarLanes>(
     let landed = on_surface(p);
     // An enclosure widens at every step of the Newton, and the closed form
     // reads the same root once.
-    let (t, landed) = match landed.is_err().then(closed).flatten() {
+    if landed.is_err() { crate::review_hooks::trace("closed-form reached"); }
+    let (t, landed) = match (landed.is_err() && !crate::review_hooks::mutant("no-closed")).then(closed).flatten() {
         Some(root) => (root, on_surface(carrier.eval(root))),
         None => (t, landed),
     };
@@ -1935,7 +1936,7 @@ pub(crate) fn analytic_root<T: geom_brep::ScalarLanes>(
 /// positive, and where it enters otherwise. `None` for any other pair. A
 /// line that misses gives a root that is no number, as at
 /// [`plane_conic_root`].
-fn round_line_root<T: Decide>(surface: &Surface<T>, carrier: &Curve3<T>, way: Sign) -> Option<T> {
+pub(crate) fn round_line_root<T: Decide>(surface: &Surface<T>, carrier: &Curve3<T>, way: Sign) -> Option<T> {
     let Curve3::Line(line) = carrier else {
         return None;
     };
@@ -1951,7 +1952,7 @@ fn round_line_root<T: Decide>(surface: &Surface<T>, carrier: &Curve3<T>, way: Si
     let middle = T::zero() - from.dot(run) / speed;
     let miss = (from + run * middle).norm_squared();
     let half = ((radius.powi(2) - miss) / speed).sqrt();
-    Some(if way == Sign::Positive {
+    Some(if (way == Sign::Positive) != crate::review_hooks::mutant("round-way") {
         middle + half
     } else {
         middle - half
@@ -1967,7 +1968,7 @@ fn round_line_root<T: Decide>(surface: &Surface<T>, carrier: &Curve3<T>, way: Si
 /// The distance to the plane along the conic is `R cos(t − φ) − k`, with
 /// roots `φ ± δ`, `cos δ = k/R`, and it falls through the first and rises
 /// through the second.
-fn plane_conic_root<T: Decide>(
+pub(crate) fn plane_conic_root<T: Decide>(
     surface: &Surface<T>,
     carrier: &Curve3<T>,
     (near, way): (T, Sign),
@@ -1989,7 +1990,7 @@ fn plane_conic_root<T: Decide>(
     let phi = geom::Azimuth::of(b, a).near(near);
     // atan2: upper-half — of a square root, so clear of the cut
     let delta = (a.powi(2) + b.powi(2) - k.powi(2)).sqrt().atan2(k);
-    let root = if way == Sign::Positive {
+    let root = if (way == Sign::Positive) != crate::review_hooks::mutant("conic-way") {
         phi - delta
     } else {
         phi + delta

@@ -1094,7 +1094,7 @@ fn not_finished<T: Real>(
         .as_slice()
         .iter()
         .find_map(|finding| match *finding {
-            V::ChartSingularityNotAVertex { face, .. } => Some(DraftError::NeighbourUnserved {
+            V::ChartSingularityNotAVertex { face, .. } if !crate::review_hooks::mutant("nf-pole") => Some(DraftError::NeighbourUnserved {
                 wall: wall_beside(face)?,
                 neighbour: face,
                 kind: body.proven_face(face).expect_described().kind(),
@@ -1102,7 +1102,7 @@ fn not_finished<T: Real>(
                     "a pole or an apex of it comes out from behind the wall",
                 ),
             }),
-            V::CycleOffFaceSide { face, at, .. } if !is_flat(body, face) => {
+            V::CycleOffFaceSide { face, at, .. } if !is_flat(body, face) && !crate::review_hooks::mutant("nf-pass") => {
                 let mut across = body.faces_of_vertex_linked(at).into_iter();
                 Some(DraftError::Passes {
                     wall: Some(wall_beside(face)?),
@@ -1196,6 +1196,7 @@ fn neighbours_crossed<T: geom_brep::ScalarLanes>(
         }
         let curve = curve_of(view);
         let crosses = match curve.description() {
+            _ if crate::review_hooks::mutant("all-cross") => true,
             D::Intersection { .. } => true,
             D::Chart(image) if curved.spline_chart().is_some() => {
                 let (t0, t1) = curve.params();
@@ -1883,7 +1884,7 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
                 ),
             };
             ended.map_err(|error| self.refusal(Cell::Edge(edge), error))?;
-            self.keeps_forward(edge, &plan.spec)?;
+            if !crate::review_hooks::mutant("sections-forward") { self.keeps_forward(edge, &plan.spec)?; }
             out.push((edge, Redescription::TakesCurve(plan.spec)));
         }
         Ok(out)
@@ -1929,7 +1930,7 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
             self.refusal(at, error)
         })?;
         for (edge, spec, _) in &held {
-            self.keeps_forward(*edge, spec)?;
+            if !crate::review_hooks::mutant("held-forward") { self.keeps_forward(*edge, spec)?; }
         }
         Ok(held)
     }
@@ -1941,7 +1942,7 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
         let (start, end) = crate::query::edge_ends(self.body, edge);
         let run = spec.param_end - spec.param_start;
         let speed = spec.carrier.ders1(spec.param_start).1.norm();
-        let left = (spec.carrier.period()).filter(|_| start != end);
+        let left = (spec.carrier.period()).filter(|_| start != end && !crate::review_hooks::mutant("no-left"));
         for run in core::iter::once(run).chain(left.map(|turn| turn.length() - run)) {
             let forward = decide(DraftRead::EdgeForward, Margin::of(run * speed), self.band);
             if forward.map_err(|source| DraftError::Undecided {
@@ -2255,6 +2256,8 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
         for &beside in &faces[i + 1..] {
             if !(plan.changed.contains(&face) || plan.changed.contains(&beside))
                 || (is_flat(staged, face) && is_flat(staged, beside))
+                || (crate::review_hooks::mutant("no-curved-pairs") && !is_flat(staged, face) && !is_flat(staged, beside))
+                || crate::review_hooks::mutant("no-pairs")
                 || crate::census::faces_apart((staged, face), (staged, beside), &[], pad, band)
             {
                 continue;
@@ -2355,6 +2358,7 @@ fn curved_edges_stand_apart<T: geom_brep::ScalarLanes>(
         let carrier = curve_of(staged.proven_edge(edge)).carrier();
         carrier.kind() == geom::CurveKind::Line
     };
+    if crate::review_hooks::mutant("no-curved-edges") { return Ok(()); }
     let mut read = std::collections::BTreeSet::new();
     let mut undecided = None;
     let written = (plan.specs.iter().map(|&(e, _)| e)).chain(plan.held.iter().map(|&(e, ..)| e));

@@ -2281,3 +2281,37 @@ mod revolved_notch_bodies;
 mod share_nothing_rows;
 #[cfg(test)]
 mod stand_rows;
+
+/// Review switches (PR 11527): never merge.
+#[doc(hidden)]
+#[allow(missing_docs, clippy::all)]
+pub mod review_hooks {
+    pub fn mutant(name: &str) -> bool {
+        static WHICH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        WHICH.get_or_init(|| std::env::var("REVIEW_MUT").unwrap_or_default()) == name
+    }
+    pub fn trace(line: &str) {
+        use std::io::Write as _;
+        if let Ok(path) = std::env::var("REVIEW_TRACE") {
+            let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
+            f.write_all(format!("{line}\n").as_bytes()).unwrap();
+        }
+    }
+    pub fn conic<T: geom_core::Decide>(
+        s: &geom::Surface<T>, c: &geom::Curve3<T>, near: T, way: geom_core::Sign,
+    ) -> Option<T> {
+        crate::offset_derive::plane_conic_root(s, c, (near, way))
+    }
+    pub fn round<T: geom_core::Decide>(
+        s: &geom::Surface<T>, c: &geom::Curve3<T>, way: geom_core::Sign,
+    ) -> Option<T> {
+        crate::offset_derive::round_line_root(s, c, way)
+    }
+    pub fn root<T: geom_brep::ScalarLanes>(
+        s: &geom::Surface<T>, c: &geom::Curve3<T>, seed: T, span: (T, T), band: geom_core::Band,
+    ) -> Result<Result<T, String>, String> {
+        crate::offset_derive::analytic_root(s, c, seed, (c, span), band)
+            .map(|r| r.map_err(|e| format!("{e:?}")))
+            .map_err(|e| format!("{e:?}"))
+    }
+}
