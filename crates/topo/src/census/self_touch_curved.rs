@@ -155,7 +155,7 @@ fn read(body: &Body<f64>, corner: VertexKey, ties: &Ties) -> (TouchUnread, Touch
     let at = geo.vmap[&corner];
     let s = census_entity_solid(body, EntityId::Vertex(corner)).unwrap();
     let holds = gather(body, &geo, ties, s, &keys).expect("the faces at the corner");
-    let planar = match Link::planar_of(body, &geo, &holds, at, band()) {
+    let planar = match Link::planar_of(body, &geo, &holds, (at, Faces::Pieces), band()) {
         Ok(_) => panic!("a link with a curved face or edge read as planar"),
         Err(why) => why,
     };

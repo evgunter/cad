@@ -906,7 +906,7 @@ geom_core::decisions! {
         PieceMeet,
         /// The face's edges off the point stand clear of it.
         ///
-        /// How far the nearest of them stands from the point, in metres
+        /// How far one of them stands from the point, in metres
         /// ([`cleared_fan`]).
         PieceClear,
         /// A point is clear of a refused point's ball.
@@ -1661,6 +1661,38 @@ fn chord<T: Real>(p: Point3<T>, q: Point3<T>) -> Result<T, TouchUnread> {
 /// A boundary edge of a face, as its two end points.
 type Segment<T> = (Point3<T>, Point3<T>);
 
+/// **Which part of each planar face a touch is read over.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Faces {
+    /// The part that `p` sees ([`face_piece`]): real points of the face, all
+    /// the way out.
+    Pieces,
+    /// The whole sector at `p` ([`cleared_fan`]), which places nothing but
+    /// the edges that hold `p`.
+    Sectors,
+}
+
+impl Faces {
+    /// **What `read` says of a touch**: over the faces' pieces, and where
+    /// that is left in band, over their sectors. The one ladder of the two,
+    /// for a touch of one solid and of two.
+    ///
+    /// A sector is its face about the point, and its cone's verdict is the
+    /// faces' there, so either rung's decided verdict stands. Where neither
+    /// decides, the pieces' cause does.
+    pub(crate) fn in_turn(read: impl Fn(Self) -> TouchVerdict) -> TouchVerdict {
+        match read(Self::Pieces) {
+            TouchVerdict::Unread(why @ (TouchUnread::InBand | TouchUnread::PieceInBand)) => {
+                match read(Self::Sectors) {
+                    TouchVerdict::Unread(_) => why.into(),
+                    decided => decided,
+                }
+            }
+            verdict => verdict,
+        }
+    }
+}
+
 /// Where `p` sits on the face whose piece is built.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PieceAt {
@@ -1762,7 +1794,13 @@ pub(crate) fn face_piece<T: Decide>(
         }
         sorted.insert(slot, item);
     }
-    let end = sector_end((p, m), rings, at, also, start, rd)?;
+    let incoming = |pass: PieceAt| match pass {
+        PieceAt::Corner(r, k) => Some(rings[r][(k + rings[r].len() - 1) % rings[r].len()]),
+        PieceAt::Edge(r, k) => Some(rings[r][k]),
+        PieceAt::Inside => None,
+    };
+    let into = core::iter::once(at).chain(also.iter().copied());
+    let end = sector_end((p, m), start, into.filter_map(incoming), rd)?;
     // Only the turns inside the piece's sector.
     if let Some(last) = end {
         let mut kept = Vec::with_capacity(sorted.len());
@@ -1927,83 +1965,73 @@ fn turn_from<T: Decide>(
     }
 }
 
-/// **Where the sector of the pass `at` ends**, with its turn from `start`,
-/// its outgoing ray: at the first incoming ray of ANY pass counterclockwise
+/// **Where the sector of a pass ends**, with its turn from `start`, its
+/// outgoing ray: at the first incoming ray of ANY pass counterclockwise
 /// from it, its own included, since the face's interior lies left of the
 /// outgoing edge until the loop next reaches `p`. (A loop through two
 /// vertices on one point, a pinch, returns to `p` on another lobe's edge,
-/// so its own pass's incoming edge is not where it ends.) A corner's
-/// incoming ray runs to its loop's previous vertex; an edge through `p`
-/// comes in from its start. An incoming ray along the outgoing one (a
-/// slit's two edges, a crack's tip) closes the turn: the interior lies left
-/// of the outgoing edge just off it, so the sector ends there a full turn
-/// round, never at its start. `None` where every incoming ray does, and the
-/// sector is that full turn, and inside the face.
+/// so its own pass's incoming edge is not where it ends.) `into` holds a
+/// point of each incoming ray: a corner's runs to its loop's previous
+/// vertex, and an edge through `p` comes in from its start. An incoming ray
+/// along the outgoing one (a slit's two edges, a crack's tip) closes the
+/// turn: the interior lies left of the outgoing edge just off it, so the
+/// sector ends there a full turn round, never at its start. `None` where
+/// every incoming ray does, and the sector is that full turn, and inside the
+/// face, which no ray bounds.
 fn sector_end<T: Decide>(
     (p, m): (Point3<T>, Vec3<T>),
-    rings: &[Vec<Point3<T>>],
-    at: PieceAt,
-    also: &[PieceAt],
     start: Point3<T>,
+    into: impl Iterator<Item = Point3<T>>,
     rd: Reading<T>,
 ) -> Result<Option<(Turn, Point3<T>)>, TouchUnread> {
     use core::cmp::Ordering::{Equal, Greater, Less};
-    match at {
-        PieceAt::Corner(..) | PieceAt::Edge(..) => {
-            let mut passes: Vec<(Turn, Point3<T>)> = Vec::new();
-            for &pass in core::iter::once(&at).chain(also) {
-                let q = match pass {
-                    PieceAt::Corner(rr, kk) => {
-                        let n = rings[rr].len();
-                        rings[rr][(kk + n - 1) % n]
-                    }
-                    PieceAt::Edge(rr, kk) => rings[rr][kk],
-                    PieceAt::Inside => continue,
-                };
-                let item = (turn_from(p, m, start, q, rd)?, q);
-                if item.0 == Turn::Ahead {
-                    continue;
-                }
-                passes.push(item);
-            }
-            // The nearest incoming ray by turn. Free of ties: two rays at
-            // one turn end the sector at one place, so either stands for
-            // the other.
-            let cmp = |a: &(Turn, Point3<T>), b: &(Turn, Point3<T>)| {
-                turn_order(p, m, rd, *a, *b).map(|o| match o {
-                    Less => Sign::Negative,
-                    Equal => Sign::Zero,
-                    Greater => Sign::Positive,
-                })
-            };
-            argmin_decided(passes, cmp, FreeOf::Ties).map_err(|unpicked| {
-                unpicked.refusal(
-                    || unreachable!("free of ties, an argmin with no in-band pair picks"),
-                    // The turn, then the side within one turn's
-                    // half-plane: a total order, which ranks in no cycle.
-                    || unreachable!("the turn order ranks in no cycle"),
-                )
-            })
+    let mut rays: Vec<(Turn, Point3<T>)> = Vec::new();
+    for q in into {
+        let turn = turn_from(p, m, start, q, rd)?;
+        if turn != Turn::Ahead {
+            rays.push((turn, q));
         }
-        PieceAt::Inside => Ok(None),
     }
+    // The nearest incoming ray by turn. Free of ties: two rays at one turn
+    // end the sector at one place, so either stands for the other.
+    let cmp = |a: &(Turn, Point3<T>), b: &(Turn, Point3<T>)| {
+        turn_order(p, m, rd, *a, *b).map(|o| match o {
+            Less => Sign::Negative,
+            Equal => Sign::Zero,
+            Greater => Sign::Positive,
+        })
+    };
+    argmin_decided(rays, cmp, FreeOf::Ties).map_err(|unpicked| {
+        unpicked.refusal(
+            || unreachable!("free of ties, an argmin with no in-band pair picks"),
+            // The turn, then the side within one turn's half-plane: a total
+            // order, which ranks in no cycle.
+            || unreachable!("the turn order ranks in no cycle"),
+        )
+    })
 }
 
 /// **A face's whole sector at the pass `at`, cut at no other vertex of the
 /// face**, and the radius about `p` inside which it is the face's own: how
 /// far `p` stands from the nearest edge that does not hold it. What a face
-/// is read by where [`face_piece`] cannot place its other edges about the
-/// point, which a touch does not need placed.
+/// is read by where its piece leaves the touch in band ([`Faces::in_turn`]):
+/// [`face_piece`] places the face's other edges about the point, and runs
+/// its rays no farther than a corner near by, neither of which a touch needs.
 ///
 /// Inside that radius the face's boundary is the edges the passes hold
 /// alone, so the sector from the pass's outgoing ray to the first incoming
 /// one ([`sector_end`]) is the face's there: the argument of
-/// [`FaceSector::cleared`]. The two bounds run to their edges' own ends,
-/// the points that fix them, and every other ray of the fan past the
-/// farthest vertex, so a coincidence read on them holds over the whole face.
+/// [`FaceSector::cleared`]. Each ray runs as far as what fixes it: a
+/// corner's two bounds to their edges' other ends, and those of an edge that
+/// holds `p` inside it, however near one of its ends, along it for its whole
+/// length; the rays between them as far as the longer; and inside the face,
+/// past its farthest vertex. So a coincidence read on the fan holds at least
+/// as far out as the radius. A face bends nowhere, so where two planes that
+/// read as one there part past the band further out, they do so at a vertex
+/// of one or where two edges cross, a site of its own.
 ///
-/// [`TouchUnread::PieceInBand`] where the radius does not read past the
-/// band: the sector is then the face's nowhere that a reading reaches.
+/// [`TouchUnread::PieceInBand`] where one of those edges does not read past
+/// the band from `p`: the sector is then the face's nowhere that a reading reaches.
 fn cleared_fan<T: Decide>(
     p: Point3<T>,
     m: Vec3<T>,
@@ -2017,52 +2045,51 @@ fn cleared_fan<T: Decide>(
     let mut stands = points.iter().map(|&q| (q - p).norm());
     let first = stands.next().ok_or(TouchUnread::Corrupt)?;
     let (near, far) = stands.fold((first, first), |(near, far), d| (near.min(d), far.max(d)));
+    let clears = |&edge: &Segment<T>| {
+        let stands = Distance::clearance(p, edge);
+        metric::sign_as(LinkRead::PieceClear, stands, band) == Some(Sign::Positive)
+    };
+    if !edges.iter().all(clears) {
+        return Err(TouchUnread::PieceInBand);
+    }
     let clear = edges
         .iter()
         .map(|&edge| to_segment(p, edge))
         .fold(near, T::min);
-    let margin = geom_core::Margin::of(clear);
-    if !matches!(
-        crate::validate::decide(LinkRead::PieceClear, margin, band),
-        Ok(Sign::Positive)
-    ) {
-        return Err(TouchUnread::PieceInBand);
+    // The two rays of a pass, out along the loop and back.
+    let rays = |pass: PieceAt| match pass {
+        PieceAt::Corner(r, k) => {
+            let n = rings[r].len();
+            Some((rings[r][(k + 1) % n], rings[r][(k + n - 1) % n]))
+        }
+        PieceAt::Edge(r, k) => {
+            let run = rings[r][(k + 1) % rings[r].len()] - rings[r][k];
+            let run = run - m * m.dot(run);
+            Some((p + run, p - run))
+        }
+        PieceAt::Inside => None,
+    };
+    let Some((start, _)) = rays(at) else {
+        return Ok((fan(p, m, in_the_plane(points[0] - p, m), far, false), clear));
+    };
+    let into = core::iter::once(at).chain(also.iter().copied());
+    let end = sector_end((p, m), start, into.filter_map(|q| Some(rays(q)?.1)), rd)?;
+    let long = (start - p).norm();
+    let long = end.map_or(long, |(_, end)| long.max((end - p).norm()));
+    let along = in_the_plane(start - p, m);
+    let fan = |half| octagon(m, along, half, |t| p + t * long);
+    let mut wedges = match end {
+        Some((Turn::Left, _)) => vec![(start, start)],
+        Some(_) => fan(true),
+        None => fan(false),
+    };
+    wedges[0].0 = start;
+    let last = wedges.len() - 1;
+    match end {
+        Some((Turn::Right, end)) => wedges.push((wedges[last].1, end)),
+        Some((_, end)) => wedges[last].1 = end,
+        None => wedges[last].1 = start,
     }
-    let unit = |q: Point3<T>| (q - p).normalize();
-    let start = match at {
-        PieceAt::Corner(r, k) | PieceAt::Edge(r, k) => rings[r][(k + 1) % rings[r].len()],
-        PieceAt::Inside => {
-            let u = in_the_plane(unit(points[0]), m);
-            return Ok((fan(p, m, u, far, false), clear));
-        }
-    };
-    let along = in_the_plane(unit(start), m);
-    let end = sector_end((p, m), rings, at, also, start, rd)?;
-    let bisected = |a: Point3<T>, b: Point3<T>| {
-        let mid = fan(p, m, in_the_plane(unit(a) + unit(b), m), far, true)[0].0;
-        [(a, mid), (mid, b)]
-    };
-    let wedges = match end {
-        None => {
-            let mut wedges = fan(p, m, along, far, false);
-            let last = wedges.len() - 1;
-            wedges[0].0 = start;
-            wedges[last].1 = start;
-            wedges
-        }
-        Some((Turn::Left, end)) => bisected(start, end).to_vec(),
-        Some((turn, end)) => {
-            let mut wedges = fan(p, m, along, far, true);
-            let last = wedges.len() - 1;
-            wedges[0].0 = start;
-            if turn == Turn::Right {
-                wedges.extend(bisected(wedges[last].1, end));
-            } else {
-                wedges[last].1 = end;
-            }
-            wedges
-        }
-    };
     Ok((wedges, clear))
 }
 
@@ -2380,6 +2407,22 @@ impl<T: Decide> FaceSector<T> {
     /// hold beside an inside hold reads the corner, and an edge hold
     /// beside one reads the edge: the face's interior holds no point of
     /// its boundary.
+    ///
+    /// `faces` says which part of the face each sector is.
+    pub(crate) fn of_face_as(
+        faces: Faces,
+        face: &Planar<'_, T>,
+        p: Point3<T>,
+        holds: &[Hold],
+        band: Band,
+    ) -> Result<Vec<Self>, TouchUnread> {
+        match faces {
+            Faces::Pieces => Self::of_face(face, p, holds, band),
+            Faces::Sectors => Self::of_whole_sectors(face, p, holds, band),
+        }
+    }
+
+    /// [`Self::of_face_as`] by the face's pieces.
     pub(crate) fn of_face(
         face: &Planar<'_, T>,
         p: Point3<T>,
@@ -2391,22 +2434,6 @@ impl<T: Decide> FaceSector<T> {
             let wedges = piece.chunks_exact(2).map(|w| (w[0], w[1])).collect();
             Ok((wedges, None))
         })
-    }
-
-    /// **[`Self::of_face`] for a touch**: a face whose piece is in band
-    /// ([`TouchUnread::PieceInBand`]) as its whole sectors at the point,
-    /// each inside the radius that the face's other edges clear
-    /// ([`cleared_fan`]).
-    pub(crate) fn of_touched_face(
-        face: &Planar<'_, T>,
-        p: Point3<T>,
-        holds: &[Hold],
-        band: Band,
-    ) -> Result<Vec<Self>, TouchUnread> {
-        match Self::of_face(face, p, holds, band) {
-            Err(TouchUnread::PieceInBand) => Self::of_whole_sectors(face, p, holds, band),
-            read => read,
-        }
     }
 
     /// [`Self::of_face`]'s passes, each as its whole sector ([`cleared_fan`]).

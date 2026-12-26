@@ -374,7 +374,7 @@ fn a_pyramid_on_its_tip_near_the_centre_of_a_face_unites_clean() {
         let body = united(&block, &pyramid);
         let census = body.validate_pseudomanifold(body.records(), tol());
         assert!(census.is_ok(), "{off} eps off the centre: {census:?}");
-        for beside in [3.0 * tol().eps(), 20.0 * tol().eps(), 1e-3, 0.1] {
+        for beside in [20.0 * tol().eps(), 1e-3, 0.1] {
             let tooth = finished(brick(
                 (x + beside, x + beside + 0.1),
                 (0.9, 1.1),

@@ -1,8 +1,8 @@
 //! **A planar face as its whole sector at the point** ([`cleared_fan`]),
 //! against its piece ([`face_piece`]): two prisms that touch at a corner, an
 //! edge or inside a face, read by [`rest::judge`] and each by itself by
-//! [`rest::one_material`], never rest one way and cross the other; and a face
-//! whose piece is in band reads by its sector what it reads by its piece a
+//! [`rest::one_material`], never rest one way and cross the other; and a
+//! touch that pieces leave in band reads by sectors what it reads by pieces a
 //! little further along.
 
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
@@ -241,31 +241,42 @@ fn a_whole_sector_and_a_piece_never_say_opposite_things() {
 }
 
 /// **A point a band or two off the centre of a square reads as one well off
-/// it does**: the square's piece is in band, two of its corners being along
-/// one line from the point, and its whole sector gives a corner that stands
-/// on it a rest, and one that leans into it a crossing. A point as near an
-/// edge of the square keeps the piece's refusal.
+/// it does** ([`Faces::in_turn`]): the square's piece is in band, two of its
+/// corners being along one line from the point, and its whole sector gives a
+/// corner that stands on it a rest, and one that leans into it a crossing. A
+/// point as near an edge of the square has no sector either.
 #[test]
-fn a_face_whose_piece_is_in_band_reads_by_its_whole_sector() {
+fn a_touch_that_pieces_leave_in_band_reads_by_whole_sectors() {
     let square = prism(&[(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]);
     let same = |v| v;
-    let touched = |f: &Planar<'_, f64>, p: Point3<f64>, h: &[Hold]| {
-        FaceSector::of_touched_face(f, p, h, band())
+    let made = |prism: &Prism, at, turn: &dyn Fn(Vec3<f64>) -> Vec3<f64>, faces| {
+        link(prism, at, turn, |f, p, h| {
+            FaceSector::of_face_as(faces, f, p, h, band())
+        })
     };
     // The cube's corner stood on its space diagonal, and laid over.
-    let corner = |lean: f64| {
+    let corner = |lean: f64, faces| {
         let up = turned(
             Vec3::new(1.0, -1.0, 0.0).normalize(),
             (1.0 / 3.0_f64.sqrt()).acos() + lean,
         );
         let down = turned(Vec3::new(1.0, 0.0, 0.0), core::f64::consts::PI);
-        let place = move |v| down(up(v));
-        link(&square, Touched::Corner(2), place, touched).expect("a corner's link")
+        made(&square, Touched::Corner(2), &|v| down(up(v)), faces)
+    };
+    let read = |lean: f64, at: Touched| {
+        Faces::in_turn(
+            |faces| match (corner(lean, faces), made(&square, at, &same, faces)) {
+                (Ok(corner), Ok(floor)) => rest::judge(&corner, &floor, band()),
+                (Err(why), _) | (_, Err(why)) => why.into(),
+            },
+        )
     };
     let off = |e: f64| Touched::Inside(e * band().zero(), 0.0);
     let in_band: Vec<f64> = [0.5, 1.5, 3.0, 5.0]
         .into_iter()
-        .filter(|&e| link(&square, off(e), same, piece).err() == Some(TouchUnread::PieceInBand))
+        .filter(|&e| {
+            made(&square, off(e), &same, Faces::Pieces).err() == Some(TouchUnread::PieceInBand)
+        })
         .collect();
     assert!(!in_band.is_empty(), "a piece in band near the centre");
     for at in in_band
@@ -273,18 +284,13 @@ fn a_face_whose_piece_is_in_band_reads_by_its_whole_sector() {
         .map(off)
         .chain([Touched::Inside(0.1, 0.0)])
     {
-        let floor = link(&square, at, same, touched).expect("the square's link");
-        let read = |lean| rest::judge(&corner(lean), &floor, band());
+        let stood = read(0.0, at);
         assert!(
-            matches!(read(0.0), TouchVerdict::Rest(_)),
-            "{at:?}, stood on it: {:?}",
-            read(0.0)
+            matches!(stood, TouchVerdict::Rest(_)),
+            "{at:?}, stood on it: {stood:?}"
         );
-        assert_eq!(read(1.0), TouchVerdict::Crossing, "{at:?}, leaning into it");
+        assert_eq!(read(1.0, at), TouchVerdict::Crossing, "{at:?}, leaning in");
     }
     let at_the_edge = Touched::Inside(1.0 - 3.0 * band().zero(), 0.0);
-    assert_eq!(
-        link(&square, at_the_edge, same, touched).err(),
-        Some(TouchUnread::PieceInBand)
-    );
+    assert!(matches!(read(0.0, at_the_edge), TouchVerdict::Unread(_)));
 }

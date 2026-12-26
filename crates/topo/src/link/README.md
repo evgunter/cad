@@ -22,8 +22,8 @@ tell. The face is then read by its *whole sector* (`cleared_fan`): all of
 it about `p`, or what lies between the edges that hold `p`. Within the
 distance to its nearest other edge that is the face itself, so its cone
 rests or crosses as the face does there, and a crossing is confirmed no
-farther out. Its rays run past the face, so that a coincidence read on
-them holds all over it. A nearest edge that is not clear of `p` by more
+farther out. Its rays run at least that far, so a coincidence read on them
+holds over the whole of that disc. A nearest edge that is not clear of `p` by more
 than the band leaves the piece's refusal standing. What the faces do beyond it is
 no part of this touch: it is another touch, or a pierce, with its own site.
 

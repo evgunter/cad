@@ -366,8 +366,8 @@ use crate::sweep_trace::SweepPairs;
 use crate::touch_arc::{self, Facing, Halves, TouchUnsaid};
 
 use crate::link::{
-    ChordReach, CrossingReach, CurvedUnread, FaceSector, Germ, Hold, Link, Planar, RestReach,
-    TouchUnread, TouchVerdict, rest,
+    ChordReach, CrossingReach, CurvedUnread, FaceSector, Faces, Germ, Hold, Link, Planar,
+    RestReach, TouchUnread, TouchVerdict, rest,
 };
 #[cfg(test)]
 use crate::link::{PieceAt, Sector, face_piece};
@@ -6951,7 +6951,11 @@ fn ef_cells_or_refusal<T: geom_brep::ScalarLanes>(
 /// sign read there can stand past the sheet's own end, where it may
 /// already have met the other material, and the reading could decide a
 /// touch the geometry leaves in band. There the touch analysis answers,
-/// at its own scale. How two planes part near tangency over the sheets'
+/// at its own scale: it reads each sheet at points of its own face, so it
+/// needs no sheet to be long or short beside the edge. So it answers too
+/// where a sheet runs as far as the edge within the band, and where a wedge
+/// reads in band: the comparison says only which of the two readings is
+/// asked, and either's verdict stands for the sheets that it reads. How two planes part near tangency over the sheets'
 /// own runs is open (`work/lever/unsourced-levers-await-a-source.md`).
 /// A ruled wall is read by its tangent, levered at the edge's length,
 /// which says nothing of where its arc bends back: the touch analysis
@@ -6980,23 +6984,23 @@ fn wedges_answer_alone<T: geom_brep::ScalarLanes>(
             .filter_map(|v| geo.vmap.get(v))
             .fold(T::zero(), |far, q| far.max((*q - at).dot(sheet)))
     };
-    let reaches = |face: Option<&FaceGeo<T>>, sheet: Vec3<T>| -> Result<bool, TouchUnread> {
-        let Some(face) = face else {
-            return Ok(false);
-        };
-        let margin = Margin::of(run(face, sheet) - lever);
-        Ok(matches!(
-            decide(CensusRead::SheetRun, margin, band),
-            Ok(Sign::Positive | Sign::Zero)
-        ))
+    let reaches = |face: Option<&FaceGeo<T>>, sheet: Vec3<T>| {
+        face.is_some_and(|face| {
+            let margin = Margin::of(run(face, sheet) - lever);
+            matches!(
+                decide(CensusRead::SheetRun, margin, band),
+                Ok(Sign::Positive | Sign::Zero)
+            )
+        })
     };
     for e in edges {
-        let w = wedge(body, &EdgeAt::line(e), at, band).map_err(|why| match why {
-            WedgeRefusal::Inside(_) | WedgeRefusal::Undecided(_) => TouchUnread::InBand,
-            WedgeRefusal::Unread(_, why) => why,
-        })?;
-        if !(reaches(planar_face(geo, e.f_plus), w.own)?
-            && reaches(planar_face(geo, e.f_minus), w.next)?)
+        let w = match wedge(body, &EdgeAt::line(e), at, band) {
+            Ok(w) => w,
+            Err(WedgeRefusal::Inside(_) | WedgeRefusal::Undecided(_)) => return Ok(false),
+            Err(WedgeRefusal::Unread(_, why)) => return Err(why),
+        };
+        if !(reaches(planar_face(geo, e.f_plus), w.own)
+            && reaches(planar_face(geo, e.f_minus), w.next))
         {
             return Ok(false);
         }
@@ -7005,7 +7009,7 @@ fn wedges_answer_alone<T: geom_brep::ScalarLanes>(
         return Ok(true);
     };
     let ray = face.normal.cross(edges[0].dir.get()).normalize();
-    Ok(reaches(Some(face), ray)? && reaches(Some(face), -ray)?)
+    Ok(reaches(Some(face), ray) && reaches(Some(face), -ray))
 }
 
 /// **The touch analysis's reading of edge `edge` lying in planar face
@@ -7025,16 +7029,28 @@ fn touch_reading<T: geom_brep::ScalarLanes>(
     p: Point3<T>,
     band: Band,
 ) -> TouchVerdict {
+    Faces::in_turn(|faces| touch_reading_over(body, geo, edge, face, (p, faces), band))
+}
+
+/// [`touch_reading`] over one part of each planar face.
+fn touch_reading_over<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    edge: EdgeKey,
+    face: FaceKey,
+    at: (Point3<T>, Faces),
+    band: Band,
+) -> TouchVerdict {
     match (
-        Link::touch_on_edge(body, geo, edge, p, band),
-        Link::touch_in_face(body, geo, face, p, band),
+        Link::touch_on_edge(body, geo, edge, at, band),
+        Link::touch_in_face(body, geo, face, at, band),
     ) {
         (Ok(a), Ok(b)) => rest::judge(&a, &b, band),
         (Err(why), Ok(b)) if why.curved_unread() => {
             let filled = b.filled();
             let crosses =
-                |reach| Link::read_by_chord(body, geo, (edge, face), (p, &b), reach, band);
-            match Link::read_by_chord(body, geo, (edge, face), (p, &b), RestReach, band) {
+                |reach| Link::read_by_chord(body, geo, (edge, face), (at, &b), reach, band);
+            match Link::read_by_chord(body, geo, (edge, face), (at, &b), RestReach, band) {
                 Ok(rest) => TouchVerdict::Rest(rest),
                 Err(_)
                     if crosses(CrossingReach::Filled(filled))
@@ -13899,19 +13915,16 @@ impl TouchSite {
                 ),
             };
         }
-        let pairs = match self.links(body, geo, ties, band) {
-            Ok(pairs) => pairs,
-            Err(v) => return (v.into(), None),
-        };
-        TouchSides::of_points(
-            pairs
-                .into_iter()
-                .map(|pair| match pair {
-                    (Ok(a), Ok(b)) => (rest::meet(&a, &b, band).into(), a.point().or(b.point())),
-                    (Err(v), _) | (_, Err(v)) => (TouchSides::Unread(v), None),
-                })
-                .collect(),
-        )
+        let at = core::cell::Cell::new(None);
+        let verdict = Faces::in_turn(|faces| match self.links(body, geo, ties, faces, band) {
+            Ok((Ok(a), Ok(b))) => {
+                at.set(a.point().or(b.point()));
+                rest::meet(&a, &b, band)
+            }
+            Ok((Err(why), _) | (_, Err(why))) => why.into(),
+            Err(verdict) => verdict,
+        });
+        (verdict.into(), at.get())
     }
 
     /// **Two solids meeting along a line, read by the wedge reading**
@@ -14007,7 +14020,7 @@ impl TouchSite {
         ef_cells_or_refusal(body, edge, face, geo, band)
     }
 
-    /// The two links the site compares at each point it reads, each as
+    /// The two links the site compares at its point, over `faces`, each as
     /// built or as the verdict its build refused with; `Err` where no
     /// touch point reads, or for an edge in a face, which
     /// [`touch_reading`] reads.
@@ -14016,11 +14029,12 @@ impl TouchSite {
         body: &Body<T>,
         geo: &Geo<T>,
         ties: &Ties,
+        faces: Faces,
         band: Band,
-    ) -> Result<Vec<LinkPair<T>>, TouchVerdict> {
+    ) -> Result<LinkPair<T>, TouchVerdict> {
         if let Some((keys, at, (sa, sb))) = self.point(body, geo, ties)? {
-            let side = |s| Germ::touch_at_point(body, geo, ties, s, &keys, at, band);
-            return Ok(vec![(side(sa), side(sb))]);
+            let side = |s| Germ::touch_at_point(body, geo, ties, s, &keys, (at, faces), band);
+            return Ok((side(sa), side(sb)));
         }
         let edge = |e: EdgeKey| {
             geo.line_edge(e)
@@ -14028,17 +14042,16 @@ impl TouchSite {
                     CurvedUnread::Unreadable,
                 )))
         };
-        let on_edge =
-            |e: EdgeKey, p: Point3<T>| Link::touch_on_edge(body, geo, e, p, band).map(Germ::Link);
+        let on_edge = |e, p| Link::touch_on_edge(body, geo, e, (p, faces), band).map(Germ::Link);
         Ok(match self {
             Self::EdgeEdge(a, b) => {
                 let (ea, eb) = (edge(a)?, edge(b)?);
                 let m = span_mid(ea, ee_overlap_span(ea, eb));
-                vec![(on_edge(a, m), on_edge(b, m))]
+                (on_edge(a, m), on_edge(b, m))
             }
             Self::EdgeCross(a, b) => {
                 let q = ee_cross_point(edge(a)?, edge(b)?);
-                vec![(on_edge(a, q), on_edge(b, q))]
+                (on_edge(a, q), on_edge(b, q))
             }
             Self::EdgeAtFace(e, f) => {
                 let q = point::edge_touch(
@@ -14050,7 +14063,10 @@ impl TouchSite {
                 )
                 .map_err(|_| TouchVerdict::Unread(TouchUnread::InBand))?;
                 let holds = std::iter::once((f, vec![Held::Inside])).collect();
-                vec![(on_edge(e, q), Germ::of_holds(body, geo, &holds, q, band))]
+                (
+                    on_edge(e, q),
+                    Germ::of_holds(body, geo, &holds, (q, faces), band),
+                )
             }
             Self::EdgeInFace(..)
             | Self::VertexVertex(..)
@@ -14208,11 +14224,11 @@ fn read_self_touches<T: geom_brep::ScalarLanes>(
 }
 
 /// **One solid's whole link at `at`, its faces holding it as `holds` say,
-/// read for one material** ([`rest::one_material`]): the link of the faces'
-/// pieces where every face reads one ([`Germ::of_holds`]), and where a
-/// curved face or edge takes part, the link of their tangent cones
-/// ([`Link::tangent_of`]). What the tangent cones leave unread is
-/// [`TouchVerdict::Unread`] with the reading's cause.
+/// read for one material**: their planar link ([`Link::planar_of`],
+/// [`rest::one_material`]), over each part of the faces in turn
+/// ([`Faces::in_turn`]), and where a curved face or edge takes part, the
+/// link of their tangent cones ([`Link::tangent_of`],
+/// [`rest::one_material_tangent`]).
 fn self_link_verdict<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -14220,13 +14236,17 @@ fn self_link_verdict<T: geom_brep::ScalarLanes>(
     at: Point3<T>,
     band: Band,
 ) -> TouchVerdict {
-    match Link::planar_of(body, geo, holds, at, band) {
-        Ok(link) => rest::one_material(&link, band),
-        Err(why) if why.curved_unread() => match Link::tangent_of(body, geo, holds, at, band) {
-            Ok(link) => rest::one_material_tangent(&link, band),
-            Err(why) => why.into(),
-        },
-        Err(why) => why.into(),
+    let planar = Faces::in_turn(|faces| {
+        Link::planar_of(body, geo, holds, (at, faces), band)
+            .map_or_else(TouchVerdict::from, |link| rest::one_material(&link, band))
+    });
+    match planar {
+        TouchVerdict::Unread(why) if why.curved_unread() => {
+            Link::tangent_of(body, geo, holds, at, band).map_or_else(TouchVerdict::from, |link| {
+                rest::one_material_tangent(&link, band)
+            })
+        }
+        read => read,
     }
 }
 
@@ -14251,7 +14271,7 @@ impl<T: Decide> FaceSector<T> {
         body: &Body<T>,
         geo: &Geo<T>,
         f: FaceKey,
-        p: Point3<T>,
+        (p, faces): (Point3<T>, Faces),
         holds: &[Hold],
         band: Band,
     ) -> Result<Vec<Self>, TouchUnread>
@@ -14291,7 +14311,7 @@ impl<T: Decide> FaceSector<T> {
             loops: &fg.loops,
             rings,
         };
-        Self::of_touched_face(&face, p, holds, band)
+        Self::of_face_as(faces, &face, p, holds, band)
     }
 }
 
@@ -14303,13 +14323,13 @@ impl<T: Decide> Link<T> {
         body: &Body<T>,
         geo: &Geo<T>,
         holds: &std::collections::BTreeMap<FaceKey, Vec<Held>>,
-        p: Point3<T>,
+        at: (Point3<T>, Faces),
         band: Band,
     ) -> Result<Self, TouchUnread>
     where
         T: geom_brep::ScalarLanes,
     {
-        match Germ::of_holds(body, geo, holds, p, band)? {
+        match Germ::of_holds(body, geo, holds, at, band)? {
             Germ::Link(link) => Ok(link),
             Germ::Round { .. } => Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
         }
@@ -14331,7 +14351,8 @@ impl<T: Decide> Link<T> {
     where
         T: geom_brep::ScalarLanes,
     {
-        Self::planar_of(body, geo, &gather(body, geo, ties, solid, keys)?, p, band)
+        let holds = gather(body, geo, ties, solid, keys)?;
+        Self::planar_of(body, geo, &holds, (p, Faces::Pieces), band)
     }
 }
 
@@ -14438,13 +14459,13 @@ impl<T: Decide> Germ<T> {
         ties: &Ties,
         solid: crate::SolidKey,
         keys: &BTreeSet<PointKey>,
-        p: Point3<T>,
+        at: (Point3<T>, Faces),
         band: Band,
     ) -> Result<Self, TouchUnread>
     where
         T: geom_brep::ScalarLanes,
     {
-        Self::of_holds(body, geo, &gather(body, geo, ties, solid, keys)?, p, band)
+        Self::of_holds(body, geo, &gather(body, geo, ties, solid, keys)?, at, band)
     }
 
     /// **The material of faces holding `p` as `holds` say**: their link
@@ -14456,7 +14477,7 @@ impl<T: Decide> Germ<T> {
         body: &Body<T>,
         geo: &Geo<T>,
         holds: &std::collections::BTreeMap<FaceKey, Vec<Held>>,
-        p: Point3<T>,
+        (p, face_as): (Point3<T>, Faces),
         band: Band,
     ) -> Result<Self, TouchUnread>
     where
@@ -14497,7 +14518,7 @@ impl<T: Decide> Germ<T> {
         // read, and is ranked ([`sectors_of_faces`]).
         let mut sectors = Vec::with_capacity(faces.len());
         let read = sectors_of_faces(faces, |(f, hs)| {
-            FaceSector::of(body, geo, f, p, &hs, band).map(|s| sectors.extend(s))
+            FaceSector::of(body, geo, f, (p, face_as), &hs, band).map(|s| sectors.extend(s))
         });
         read.map_or_else(|| Link::of(p, sectors).map(Germ::Link), Err)
     }
@@ -14972,7 +14993,7 @@ impl<T: geom_brep::ScalarLanes> Link<T> {
         body: &Body<T>,
         geo: &Geo<T>,
         e: EdgeKey,
-        p: Point3<T>,
+        (p, faces): (Point3<T>, Faces),
         band: Band,
     ) -> Result<Self, TouchUnread> {
         let edge = geo
@@ -14988,7 +15009,7 @@ impl<T: geom_brep::ScalarLanes> Link<T> {
                 body,
                 geo,
                 f,
-                p,
+                (p, faces),
                 &[Hold::Edge(edge.v0, edge.v1)],
                 band,
             )?);
@@ -15004,13 +15025,12 @@ impl<T: geom_brep::ScalarLanes> Link<T> {
         body: &Body<T>,
         geo: &Geo<T>,
         (edge, floor): (EdgeKey, FaceKey),
-        at: (Point3<T>, &Self),
+        (at, face): ((Point3<T>, Faces), &Self),
         reach: R,
         band: Band,
     ) -> R::Read {
-        let (p, face) = at;
         R::read(
-            Self::chord_on_edge(body, geo, edge, floor, p, reach, band)
+            Self::chord_on_edge(body, geo, edge, floor, at, reach, band)
                 .map(|link| rest::judge(&link, face, band)),
         )
     }
@@ -15026,7 +15046,7 @@ impl<T: geom_brep::ScalarLanes> Link<T> {
         geo: &Geo<T>,
         e: EdgeKey,
         floor: FaceKey,
-        p: Point3<T>,
+        (p, faces): (Point3<T>, Faces),
         reach: impl ChordReach<T>,
         band: Band,
     ) -> Result<Self, TouchUnread> {
@@ -15099,7 +15119,7 @@ impl<T: geom_brep::ScalarLanes> Link<T> {
                 body,
                 geo,
                 f,
-                p,
+                (p, faces),
                 &[Hold::Edge(edge.v0, edge.v1)],
                 band,
             )?);
@@ -15112,10 +15132,11 @@ impl<T: geom_brep::ScalarLanes> Link<T> {
         body: &Body<T>,
         geo: &Geo<T>,
         f: FaceKey,
-        p: Point3<T>,
+        (p, faces): (Point3<T>, Faces),
         band: Band,
     ) -> Result<Self, TouchUnread> {
-        Self::of(p, FaceSector::of(body, geo, f, p, &[Hold::Inside], band)?)
+        let sectors = FaceSector::of(body, geo, f, (p, faces), &[Hold::Inside], band)?;
+        Self::of(p, sectors)
     }
 }
 
@@ -26261,8 +26282,8 @@ mod tests {
                     .iter()
                     .map(|c| {
                         match (
-                            Link::touch_on_edge(&body, &geo, e.key, c.mid, band),
-                            Link::touch_in_face(&body, &geo, top.key, c.mid, band),
+                            Link::touch_on_edge(&body, &geo, e.key, (c.mid, Faces::Pieces), band),
+                            Link::touch_in_face(&body, &geo, top.key, (c.mid, Faces::Pieces), band),
                         ) {
                             (Ok(a), Ok(b)) => rest::judge(&a, &b, band),
                             (Err(v), _) | (_, Err(v)) => v.into(),
