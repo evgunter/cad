@@ -597,11 +597,14 @@ fn no_pocket_drawn_at_random_is_read_the_wrong_way() {
         let undecided = !found.is_empty() && !decided;
         asked += 1;
         open += usize::from(undecided);
-        if !undecided && decided != down {
-            wrong.push(format!(
-                "case {case}: {k:?}, sagging: {down}, by {:.1} ε: {found:?}",
-                HALF * angle / 2.0 / eps
-            ));
+        let said = format!(
+            "case {case}: {k:?}, sagging: {down}, by {:.1} ε: {found:?}",
+            HALF * angle / 2.0 / eps
+        );
+        if undecided {
+            println!("undecided: {said}");
+        } else if decided != down {
+            wrong.push(said);
         }
     }
     println!("{open} of {asked} undecided");
