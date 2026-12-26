@@ -2,8 +2,9 @@
 id: a-flag-or-pivot-mate-is-structural-for-the-walls-and-seats-it-makes
 kind: unit
 title: a flag or a pivot mate states what its cells' planes, axes and walls are, so a flush seat and a seated bolt carry no finding
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 priority: P1
 cost: H
 refs: [a-seated-pin-written-as-an-axis-and-a-number-is-a-finding]
@@ -49,3 +50,30 @@ walls at one angle to the flag *by construction*. Two walls whose angles
 are equal at today's values alone (90 degrees typed in one part, a
 variable that happens to be 90 degrees in the other) are a finding. It
 needs a row of its own beside the drafted wall's.
+
+## Closed (2026-12-25)
+
+A flag's plane and a pivot's axis and point are read down to what each was
+read off (`coincide/stated.rs`, `pose_at`), so a seat by a flag mate is the
+first rung's. What each part builds about its own pose is read off the
+replay, in that pose's coordinates and before any placement
+(`coincide/mated.rs`), so no operation is described a second time: a wall is
+the mate's where the two readings are one as polynomials, and a wall square
+at today's value alone is a finding. The rows are in
+`crates/editor-core/tests/flag_and_pivot_structural.rs`.
+
+**Two departures from what is owed above.** A flag cut from two planes states
+the *first* plane one with the other flag's, and not the second: the second
+says where the line and the side are, and a wall on it is read against the
+flag like any other. And a flag or a pivot that two mates each write for
+themselves, by one definition of the same cells of one copy, is one pose,
+which the row did not ask for: without it two blocks on one edge are two
+flags, and nothing of them is one but by the base.
+
+**The bolt is quiet in a union and not at rest.** The census has no lane for
+a curved seat (`work/atrest/the-census-cannot-record-a-curved-seat-between-two-solids.md`)
+and reports that it could not look, so there is no coincidence there for the
+mate to prove.
+
+Left, filed: `a-corner-on-a-mated-edge-is-unproven-where-two-parts-are-glued`
+and `a-flag-or-pivot-mate-across-a-part-cut-records-no-crossing`.

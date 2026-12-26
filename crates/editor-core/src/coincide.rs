@@ -47,10 +47,16 @@
 //! replays where they state nothing; the replay reads two cylinders'
 //! axes as the mates state them, and their radii and senses off its
 //! carriers.
-//! Only a bundle the doors admit states anything
-//! ([`crate::mate::solve::admits`]). A standoff equates no face's plane with another's, and a
-//! copy another bundle moves holds the face where the mate does not
-//! read it, so neither is stated here. An unproven row between two
+//! What a pose determines is stated with it: the plane of a flag, the axis
+//! and the point of a pivot. What each part builds about its own flag or
+//! pivot is the part's operations' to say, so the replay reads it there
+//! ([`mated`]): two planes that run along one mated flag's line, at one lean
+//! and one distance off it, or a rim's face and the wall about a pivot's
+//! axis, each in the coordinates of its own part's pose. Only a bundle the
+//! doors admit states anything ([`crate::mate::solve::admits`]). A standoff
+//! equates no face's plane with another's, and a copy another bundle moves
+//! holds the face where the mate does not read it, so neither is stated
+//! here. An unproven row between two
 //! cells with an axis names the first of one axis, one radius and one
 //! sense the door did not establish ([`Axes`]).
 //!
@@ -111,6 +117,7 @@ mod ask;
 mod cut;
 mod edit;
 mod kept;
+mod mated;
 mod replay;
 mod stated;
 mod whole;
@@ -372,10 +379,11 @@ pub enum Rung {
     /// over the ball enclosing them did.
     CarrierVerdict,
     /// A margin read in the replay at `Sym` is proven zero by the
-    /// symbolic tier: the deciding margin, or a traced sweep's heading
-    /// off the traced face's axis, the one component of the trace
-    /// statement the first rung left ([`traced`]). Every Zero a form it
-    /// reads was chosen on is proven too.
+    /// symbolic tier: the deciding margin; or what the first rung left of
+    /// a statement, a traced sweep's heading off the traced face's axis
+    /// ([`traced`]), or what differs between two planes each read against
+    /// the pose the mates make one ([`mated`]). Every Zero a form it reads
+    /// was chosen on is proven too.
     MarginIdentity,
 }
 
@@ -1424,6 +1432,45 @@ fn left_of<P: crate::program::ProfilePayload>(
     (component, axes)
 }
 
+/// **What the recipe says of a row that the replay reads it by.**
+#[derive(Clone, Debug, Default)]
+struct Reading {
+    /// Whether the mates make the two cells' axes one.
+    axis: bool,
+    /// A traced sweep whose heading is left to the replay.
+    heading: Option<Heading>,
+    /// The poses the mates make one, each beside one of the two cells.
+    mated: Vec<mated::Mated>,
+}
+
+impl Reading {
+    /// What `doc` and its mates say of `row`.
+    fn of(
+        doc: &crate::ProfileDoc,
+        stated: &dyn stated::Mates,
+        row: &Decided,
+        walked: &Walked,
+        traced: Traced,
+        tol: geom_core::Tol,
+    ) -> Self {
+        Self {
+            axis: axes_one(doc, stated, walked),
+            heading: match traced {
+                Traced::HeadingUnread(heading) => Some(heading),
+                Traced::No | Traced::Stated => None,
+            },
+            mated: mated::of(doc, stated, row, walked, tol),
+        }
+    }
+
+    /// The operations the replay reads by it, beside the cells' own.
+    fn reads(&self, doc: &crate::ProfileDoc) -> Vec<RecipeNodeId> {
+        let heading = (self.heading.into_iter()).flat_map(|h| [h.sweep, h.profile]);
+        let mated = self.mated.iter().flat_map(|mated| mated.reads(doc));
+        heading.chain(mated).collect()
+    }
+}
+
 /// Whether a row's two cells' axes are one by the mates.
 fn axes_one<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
@@ -2090,7 +2137,20 @@ fn plane<P: crate::program::ProfilePayload>(
                 _ => pose(),
             }
         }
-        _ => pose(),
+        Some(
+            PoseDef::Axis { .. }
+            | PoseDef::Point { .. }
+            | PoseDef::Flag { .. }
+            | PoseDef::Cut { .. }
+            | PoseDef::Pivot { .. }
+            | PoseDef::PivotAt { .. }
+            | PoseDef::Slide { .. }
+            | PoseDef::Spin { .. }
+            | PoseDef::Through { .. }
+            | PoseDef::FaceChart { .. }
+            | PoseDef::Carried { .. },
+        )
+        | None => pose(),
     }
 }
 
@@ -2199,6 +2259,11 @@ fn walk<P: crate::program::ProfilePayload>(
                         maps.push(Map::Drafted(at));
                     }
                     body.ok_or(Unwalked::Unread(walls))?
+                }
+                Some(VerbatimEdge::Continued { body }) => {
+                    let body = body.ok_or(Unwalked::Through(at))?;
+                    name = doc.spelled_below(body, &name).into_owned();
+                    body
                 }
                 None => return Err(Unwalked::Through(at)),
             };

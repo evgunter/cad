@@ -2746,7 +2746,8 @@ fn material_end(body: &Body<f64>, edge: crate::entity::EdgeKey) -> WedgeEnd {
 /// second face's material side flipped so the pair is the wedge-0/2π
 /// arm. The body is deliberately degenerate (zero-area faces): what it
 /// is for is the SECOND-ORDER band, which needs only two tangent
-/// surfaces and an edge between them.
+/// surfaces and an edge between them. Neither face has a side to read, so
+/// check 6 refuses both, and what is returned is the rest.
 fn kissing_cylinder_pillow(
     tol: Tol,
     r2: f64,
@@ -2805,10 +2806,12 @@ fn kissing_cylinder_pillow(
     let flipped = body
         .flipped_face_sense_for_tests(split.face, geom_core::Tol::witness())
         .unwrap();
-    (
-        validate_geometric(&flipped, tol).unwrap_err(),
-        [seg.edge, split.edge],
-    )
+    let found = validate_geometric(&flipped, tol).unwrap_err();
+    let (unread, rest): (Vec<_>, Vec<_>) = found
+        .into_iter()
+        .partition(|e| matches!(e, ValidationError::CurvedSideUnread { .. }));
+    assert_eq!(unread.len(), 2, "a face of no area has no side: {unread:?}");
+    (rest, [seg.edge, split.edge])
 }
 
 /// **What each verdict of the fold EMITS at tier 3, and the mark it
@@ -4083,24 +4086,39 @@ mod line_conic_review {
     }
 
     /// The row's own seat: the shelf's `y = 0.30` underside edge crosses
-    /// the cap's rim twice, coplanar. Bare and with the (cap, underside)
-    /// patch, the overlap cell on the cap is a hard finding.
+    /// the cap's rim twice, coplanar. Bare, the seat is a hard finding;
+    /// with the (cap, underside) patch, the round wall is, against the side
+    /// of the shelf that its rim crosses.
     #[test]
     fn a_shelf_edge_crossing_the_rim_in_plane_never_validates_clean() {
         let (body, cap, under) = post_and_box((0.0, 0.9), (0.0, 0.30), (0.5, 0.54));
-        for records in [ContactRecords::default(), patch(cap, under)] {
-            let errors = validate(&body, &records);
-            assert!(
-                errors.iter().any(|e| matches!(
-                    e,
-                    ValidationError::UnrecordedContact {
-                        contact: crate::CensusContact::EdgeFaceOverlap { face, .. },
-                        ..
-                    } if *face == cap
-                )),
-                "the shelf edge's cell in the cap stays hard: {errors:?}"
-            );
-        }
+        let bare = validate(&body, &ContactRecords::default());
+        assert!(
+            bare.iter().any(|e| matches!(
+                e,
+                ValidationError::UnrecordedContact {
+                    contact: crate::CensusContact::ConformalPatch { finding },
+                    ..
+                } if [finding.pair.a, finding.pair.b].contains(&cap)
+                    && [finding.pair.a, finding.pair.b].contains(&under)
+            )),
+            "the shelf rests on the cap: {bare:?}"
+        );
+        // The record answers for the seat, and the round wall stays below the
+        // shelf's underside; the shelf's side it meets where its rim crosses.
+        let recorded = validate(&body, &patch(cap, under));
+        let round = |f| !matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. }));
+        assert!(
+            recorded.iter().any(|e| matches!(
+                e,
+                ValidationError::CensusUndecidable {
+                    a: crate::EntityId::Face(a),
+                    b: crate::EntityId::Face(b),
+                    ..
+                } if round(*a) != round(*b) && ![*a, *b].contains(&under)
+            )),
+            "the wall against the shelf stays hard: {recorded:?}"
+        );
     }
 
     /// The tangent case: the box's `y = 0.45` underside edge touches the

@@ -19,12 +19,14 @@
 //! doors and the blend over their own scope alone.
 //!
 //! The boolean's output stages run it after the merge ([`join_stage`])
-//! and write, per join, the substitution rows that carry every contact
-//! record naming the cells it replaces onto the edge it makes, through
-//! the op's one substitution door ([`super::ops::carry`]),
-//! and hand back the class Zero of each join made on an iso family
-//! whose class gates decided one ([`ClassZero`]), which the op records
-//! as a coincidence
+//! and write, per join, the substitution rows that say the edge it makes
+//! took in the cells it replaces. The op's one substitution door
+//! ([`super::ops::carry`]) places every contact record naming those cells
+//! by them: on the joined edge where the touch is inside it, and on the
+//! cells that own the touch where the joined edge's end does
+//! ([`super::records::landings`]). The output stages also hand back the
+//! class Zero of each join made on an iso family whose class gates decided
+//! one ([`ClassZero`]), which the op records as a coincidence
 //! (`[coincidence.door]`).
 //!
 //! Joinable is one predicate ([`joinable`]), shared by the join and by
@@ -117,8 +119,8 @@
 //! the other vertex on that point, a vertex-on-edge contact no record
 //! names. The boolean's own join frees a vertex its operands' carried
 //! records name, where no other vertex of its shell sits on its key
-//! ([`free_vertices`]): those records follow the join, so the contact
-//! stays named.
+//! ([`free_vertices`]): the carry places those records after the join, so
+//! the contact stays named.
 //!
 //! **The closed join.** Two edges that share both ends join into one
 //! closed edge: the kill leaves the kept edge a self-loop at the far
@@ -760,7 +762,8 @@ impl RunsOn {
 /// Whether, of two edges on clamped splines, the first's runs on through
 /// `w` over the whole of the second and the second's does not run on over
 /// the first ([`Piece::spans`]): the first is then the one to keep, in
-/// whichever order the arena lists them.
+/// whichever order the arena lists them. Two pieces of one statement each
+/// run on over the other, so neither is asked and the second is kept.
 fn only_the_first_reaches<T: geom::StoresFoot>(
     body: &Body<T>,
     (e1, e2): (EdgeKey, EdgeKey),
@@ -770,6 +773,9 @@ fn only_the_first_reaches<T: geom::StoresFoot>(
     let (Some(first), Some(second)) = (Piece::of(body, e1, w), Piece::of(body, e2, w)) else {
         return false;
     };
+    if first.carrier().states_as(second.carrier()) {
+        return false;
+    }
     let clamped = |p: &Piece<'_, T>| RunsOn::of(p.carrier()) == RunsOn::ClampedSpline;
     let reaches = |a: &Piece<'_, T>, b| matches!(a.spans(b, band), Ok(Some(_)));
     clamped(&first) && clamped(&second) && !reaches(&second, &first) && reaches(&first, &second)
@@ -1811,10 +1817,15 @@ fn complete_kept_faces<T: Decide + crate::props::AtRestPolicy>(
 ///
 /// - **a line, a conic, a spiric** passes a point once in a turn, and both
 ///   edges name the vertex by a parameter read off that one vertex. So the
-///   place is one, and nothing is asked. (On a needle of an ellipse two
-///   places within the band of the vertex can stand on either side of the
-///   tip, far apart along the curve; no door reads an edge's end off
-///   another point than its vertex, so none builds that.)
+///   place is one, and nothing is asked. A vertex moved by up to the band
+///   keeps its edges' parameters, and on a needle of an ellipse two places
+///   that near one point can stand on either side of the tip, far apart
+///   along the curve. That needs the tip's radius of curvature, `b²/a`,
+///   under about an eighth of the band. An edge described as an
+///   `Intersection` is certified transverse at a margin that is that radius
+///   at the tip, so none there is so thin. One described `OnPair` is not
+///   asked that (*Not yet* excluded:
+///   `work/boxfinish/an-on-pair-ellipse-as-thin-as-the-band-joins-across-its-tip.md`).
 /// - **a spline** can pass a point twice, with a loop between. So it is
 ///   asked whether the arc between the two parameters is within the band
 ///   ([`EdgeJoinRead::OnePlace`]), metered at the greatest speed there, so
@@ -2541,6 +2552,24 @@ mod carry {
         let apart = |bands: f64| t + bands * band().zero() / speed;
         assert_eq!(across(apart(0.1)), Ok(Some(0.95)), "within the band");
         assert!(across(apart(5.0)).is_err(), "in the band's gap");
+    }
+
+    /// **The loop is metered at the greatest speed on it, not at the vertex's
+    /// own**: this cubic leaves its point at no speed and comes back to it, so
+    /// read at that end alone its loop has no length.
+    #[test]
+    fn a_loop_that_leaves_its_point_at_no_speed_is_not_carried_across() {
+        let kv = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+        let kv = geom_core::spline::KnotVector::clamped(kv, 3).unwrap();
+        let at = |x, y| Point3::new(x, y, 0.0);
+        let net = vec![at(0.0, 0.0), at(0.0, 0.0), at(1.0, 1.0), at(0.0, 0.0)];
+        let net = geom::NurbsCurve3::new(kv, net, vec![1.0; 4]).unwrap();
+        let kept = StatedCurve::new(Curve3::Nurbs(Arc::new(net)));
+        assert_eq!(kept.ders1(0.0).1.norm(), 0.0, "no speed at the vertex");
+        assert!(kept.eval(1.0).equals_exactly(kept.eval(0.0)), "a loop back");
+        assert!(kept.eval(0.66).distance(kept.eval(0.0)) > 0.6, "a loop");
+        let gone = (1.0, 0.5);
+        assert_eq!(asked(&kept, 0.0, false, &kept.clone(), gone), Ok(None));
     }
 
     /// **A loop's piece named a turn on carries, over a box as at `f64`**:
