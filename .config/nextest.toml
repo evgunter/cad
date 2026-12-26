@@ -1745,7 +1745,7 @@ failure-output = "immediate-final"
 #   71.8 s   step-import::all a_ringed_curved_face_reads_back::a_ball_across_a_donut_reads_back
 #    4.54 s  step-import::all a_ringed_curved_face_reads_back::a_sphere_reads_back_whichever_bound_is_stated_outer
 #    1.40 s  step-import::all a_ringed_curved_face_reads_back::a_pocketed_bend_of_a_pipe_reads_back
-#   TIME s   step-import::all a_ringed_curved_face_reads_back::a_ringed_spline_wall_reads_back
+#    7.82 s  step-import::all a_ringed_curved_face_reads_back::a_ringed_spline_wall_reads_back
 #    1.06 s  step-import::all a_ringed_curved_face_reads_back::a_torus_bounded_by_rings_alone_refuses_for_its_seams
 # A rim on uneven weights whose dip is refused, with the readings the census
 # asks for, new with SCALAR PR 11219: 2.205 s alone on a hosted runner at 0.87x
