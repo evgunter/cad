@@ -2,11 +2,13 @@
 id: blend-reconcile-says-the-commit-door-admits-only-single-body-targets
 kind: issue
 title: BlendTool::reconcile's doc describes a gap on a pattern target that the family's names appear to close
-status: dispatched
+status: closed
 opened: 2026-11-22
 priority: P4
 cost: E
 branch: embedsmooth/quick-chromedocs
+closed: 2026-12-26
+pr: 11445
 ---
 
 Found by FORMWORDS' `denotes-body-enumerates-its-gaps-against-the-operand-door-and-misses-one`
