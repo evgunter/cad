@@ -394,6 +394,8 @@ use crate::live::{BoundaryMember, NAMES_ONLY_LIVE, proven};
 use crate::props::ShellRole;
 use crate::replace_face::ReplaceFaceError;
 
+mod outline;
+
 geom_core::decisions! {
     /// What a shelling reads of its opened faces.
     pub enum ShellRead {
@@ -415,6 +417,11 @@ geom_core::decisions! {
         Thickness,
         /// One rim is inside the other.
         RimNesting,
+        /// The opened face's outline runs into the hollow's where the two
+        /// cross.
+        OutlineEnters,
+        /// Of two crossings on one edge, one is farther along it.
+        OutlineCutOrder,
         /// Two walls' footprints are apart.
         FootprintSeparation,
         /// Two splits of a moved wall's arc are in order.
@@ -1298,11 +1305,24 @@ fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
         let outer: Vec<&RimNaming> = naming
             .rims
             .iter()
-            .filter(|rim| rim.side == RimShell::Outer)
+            .filter(|rim| rim.side == RimShell::Outer && rim.around == RimOutline::Opened)
             .collect();
+        // What is left of the opened faces: a rising wall's end is no part
+        // of them.
         let rims = |rim: &RimNaming| -> Vec<Cell> {
-            core::iter::once(rim.rim)
-                .chain(rim.holes.iter().map(|h| h.face))
+            core::iter::once((rim.rim, &rim.pieces))
+                .chain(rim.holes.iter().map(|h| (h.face, &h.pieces)))
+                .flat_map(|(face, pieces)| {
+                    if pieces.is_empty() {
+                        vec![face]
+                    } else {
+                        pieces
+                            .iter()
+                            .filter(|piece| piece.of == RimOutline::Opened)
+                            .map(|piece| piece.face)
+                            .collect()
+                    }
+                })
                 .map(Cell::Face)
                 .collect()
         };
@@ -1320,6 +1340,31 @@ fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
                 .map(|&(e, _)| Cell::Edge(e))
                 .chain(ring_vertices(rim).into_iter().map(Cell::Vertex))
                 .collect()
+        };
+        // The hollow's outline within what is left of the opened faces, where
+        // the two outlines cross: its cells that bound those faces.
+        let within = |rim: &RimNaming| -> Vec<Cell> {
+            let left = rims(rim);
+            let corners = ring_vertices(rim);
+            let mut cells: Vec<Cell> = Vec::new();
+            let hollow = rim.ring_edges.iter().chain(&rim.cut_twins);
+            for &(edge, _) in hollow.chain(rim.holes.iter().flat_map(|h| &h.ring_edges)) {
+                let Some(data) = body.get_edge(edge) else {
+                    continue;
+                };
+                let bounds = [data.he_plus, data.he_minus]
+                    .into_iter()
+                    .any(|he| left.contains(&Cell::Face(body.face_of_linked(he))));
+                if !bounds {
+                    continue;
+                }
+                let ends = body.edge_vertices(edge).map(|(a, b)| [a, b]);
+                let ends = ends.into_iter().flatten().filter(|v| corners.contains(v));
+                cells.extend(core::iter::once(Cell::Edge(edge)).chain(ends.map(Cell::Vertex)));
+            }
+            cells.sort_unstable();
+            cells.dedup();
+            cells
         };
         let every_rim: Vec<Cell> = outer.iter().flat_map(|rim| rims(rim)).collect();
         let opened = |pieces: Vec<Cell>, minted: Vec<Cell>| {
@@ -1366,17 +1411,28 @@ fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
         }
         for rim in &naming.rims {
             for &f in &rim.sources {
-                let fate = match rim.side {
-                    RimShell::Outer => {
+                let fate = match rim.around {
+                    _ if !rim.crossings.is_empty() => opened(rims(rim), within(rim)),
+                    RimOutline::Opened => {
                         let mut pieces = rims(rim);
                         if !pieces.contains(&Cell::Face(f)) {
                             pieces.push(Cell::Face(f));
                         }
                         opened(pieces, rings(rim))
                     }
-                    RimShell::Void => Fate::Removed,
+                    RimOutline::Hollow => Fate::Removed,
                 };
                 lineage = remove(lineage, Cell::Face(f), fate);
+            }
+            let mut cut: std::collections::BTreeMap<EdgeKey, Vec<Cell>> =
+                std::collections::BTreeMap::new();
+            for &(piece, edge) in &rim.cut_edges {
+                cut.entry(edge).or_default().push(Cell::Edge(piece));
+            }
+            for (edge, pieces) in cut {
+                let met = rim.crossings.iter().filter(|at| at.edge == edge);
+                let minted = met.map(|at| Cell::Vertex(at.vertex)).collect();
+                lineage = remove(lineage, Cell::Edge(edge), opened(pieces, minted));
             }
             let corners = ring_vertices(rim);
             // `seam_pieces` is a map from each piece to the seam it
@@ -1509,6 +1565,8 @@ impl ShellNaming {
                 rim.ring_edges
                     .iter()
                     .chain(&rim.seam_pieces)
+                    .chain(&rim.cut_edges)
+                    .chain(&rim.cut_twins)
                     .chain(rim.holes.iter().flat_map(|h| &h.ring_edges))
             }))
             .filter(|(result, source)| result != source)
@@ -1524,6 +1582,11 @@ impl ShellNaming {
             }))
             .filter(|(result, source)| result != source)
             .map(|&(result, _)| result)
+            .chain(
+                self.rims
+                    .iter()
+                    .flat_map(|rim| rim.crossings.iter().map(|at| at.vertex)),
+            )
             .collect();
         (edges, vertices)
     }
@@ -1566,21 +1629,88 @@ pub enum RimShell {
     Void,
 }
 
+/// One of the two outlines a rim lies between, both in the opened face's
+/// surface.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RimOutline {
+    /// The opened face's own boundary.
+    Opened,
+    /// The hollow's boundary there.
+    Hollow,
+}
+
+impl RimOutline {
+    /// The outline round the other where every wall beside the opened face
+    /// goes down from it: the hollow is inside the operand's outer shell,
+    /// and round its void.
+    fn round(side: RimShell) -> Self {
+        match side {
+            RimShell::Outer => Self::Opened,
+            RimShell::Void => Self::Hollow,
+        }
+    }
+
+    fn other(self) -> Self {
+        match self {
+            Self::Opened => Self::Hollow,
+            Self::Hollow => Self::Opened,
+        }
+    }
+}
+
+/// One face of a rim whose two outlines cross: what lies inside one of
+/// them and outside the other, in one piece.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RimPiece {
+    /// The face (result).
+    pub face: FaceKey,
+    /// The outline it lies inside. A part of the opened face faces as the
+    /// opened face did. What the hollow covers past it is the end of a
+    /// wall that rises from the opened face's edge, and faces the other
+    /// way, into the hollow.
+    pub of: RimOutline,
+    /// The source edges of the opened face that bound it, each once, in
+    /// the order its boundary comes to them.
+    pub edges: Vec<EdgeKey>,
+    /// The source edges whose cavity twins bound it, likewise.
+    pub hollow_edges: Vec<EdgeKey>,
+}
+
+/// One vertex where a rim's two outlines cross.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RimCrossing {
+    /// The vertex (result), which stands for no source vertex.
+    pub vertex: VertexKey,
+    /// The source edge of the opened face's outline there.
+    pub edge: EdgeKey,
+    /// The source edge whose cavity twin is the hollow's outline there.
+    pub hollow: EdgeKey,
+    /// Whether the opened face's outline runs into the hollow's there,
+    /// walked with the opened face on its left.
+    pub enters: bool,
+}
+
 /// The rim a designated chart became.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RimNaming {
     /// The designated faces of this chart, source keys, in
     /// designation order.
     pub sources: Vec<FaceKey>,
-    /// Which shell of the operand the chart was on, and so which
-    /// reading `rim`, `ring`, the ring rows and `dead` take.
+    /// Which shell of the operand the chart was on.
     pub side: RimShell,
-    /// The rim face (result), now annular. With `side` `Outer` it is
+    /// The outline that is round the other, and so which reading `rim`,
+    /// `ring`, the ring rows and `dead` take: `Opened` on the outer shell
+    /// and `Hollow` on a void, and the reverse where every wall beside the
+    /// opened face stands on the other side of it, as a pocket's do from
+    /// its floor. Where the two cross, neither is round the other, and
+    /// this is what the shell gives.
+    pub around: RimOutline,
+    /// The rim face (result), annular unless `pieces` lists it. With `around` `Opened` it is
     /// **`sources[0]`** — a plane chart's faces merge onto the first one
     /// designated, so a caller that wants a particular face to carry
     /// the rim's identity names it first; a chart that wraps its period
     /// keeps every face as a branch of the seamed band, and `sources[0]`
-    /// is the first of them. With `side` `Void` it is the
+    /// is the first of them. With `around` `Hollow` it is the
     /// cavity counterpart's twin (`inner_of(sources[0])`), the face
     /// that survives the glue there (module docs); `sources[0]` is
     /// then in `dead.faces`.
@@ -1595,20 +1725,21 @@ pub struct RimNaming {
     /// the band's seams absorb the ring into its faces' outer loops, so
     /// the band carries no ring and this names the loop the glue made
     /// on the way. `ring_edges` and `ring_vertices` still hold, each row
-    /// now on the outer loop of one of the band's faces.
+    /// now on the outer loop of one of the band's faces. So it is where the
+    /// outlines cross, each row's edge then the first of its pieces.
     pub ring: LoopKey,
     /// Ring edge (result) ← the source boundary edge of the designated
-    /// chart it stands for; ring cycle order. With `side` `Outer` the
+    /// chart it stands for; ring cycle order. With `around` `Opened` the
     /// ring is the cavity counterpart's boundary, so each ring edge is
     /// an inward twin and every row appears verbatim in
-    /// [`ShellNaming::inner_edges`]; with `side` `Void` the ring is the
+    /// [`ShellNaming::inner_edges`]; with `around` `Hollow` the ring is the
     /// designated chart's OWN boundary, so each row's two columns are
     /// equal and no row is an inner-twin row.
     pub ring_edges: Vec<(EdgeKey, EdgeKey)>,
     /// Ring vertex (result) ← the source boundary vertex it stands for;
     /// ring cycle order, with the same two readings as `ring_edges`
     /// (twin rows verbatim from [`ShellNaming::inner_vertices`] with
-    /// `side` `Outer`, equal columns with `side` `Void`).
+    /// `around` `Opened`, equal columns with `around` `Hollow`).
     pub ring_vertices: Vec<(VertexKey, VertexKey)>,
     /// One extra rim region per further boundary of the designated
     /// chart: per hole of a designated face, in pairing order; and on a
@@ -1631,6 +1762,18 @@ pub struct RimNaming {
     /// piece to the seam it divides, written once per rim from two keys
     /// the surgery holds, and `Shelled::lineage` reads them as that map.
     pub seam_pieces: Vec<(EdgeKey, EdgeKey)>,
+    /// The rim's faces where the two outlines cross, `rim` one of them;
+    /// empty where they do not, and the rim is the one annular face.
+    pub pieces: Vec<RimPiece>,
+    /// Every vertex where the opened face's outline crosses the hollow's,
+    /// a hole's among them.
+    pub crossings: Vec<RimCrossing>,
+    /// Piece (result) ← the opened face's own edge that a crossing divides,
+    /// every piece listed in the edge's order, the first keeping its key.
+    pub cut_edges: Vec<(EdgeKey, EdgeKey)>,
+    /// Piece (result) ← the source edge whose cavity twin a crossing
+    /// divides, listed likewise.
+    pub cut_twins: Vec<(EdgeKey, EdgeKey)>,
 }
 
 /// The extra rim region at one more boundary of a designated chart:
@@ -1667,13 +1810,16 @@ pub struct HoleRim {
     /// chart it stands for; the region's CAVITY-side boundary (the
     /// promoted face's outer loop, the second band's cavity twin) in
     /// cycle order, with [`RimNaming::ring_edges`]' two readings: each
-    /// row verbatim from [`ShellNaming::inner_edges`] with `side`
-    /// `Outer`, equal columns with `side` `Void`. This is the region's
+    /// row verbatim from [`ShellNaming::inner_edges`] with `around`
+    /// `Opened`, equal columns with `around` `Hollow`. This is the region's
     /// anchor in a key space the document layer can name.
     pub ring_edges: Vec<(EdgeKey, EdgeKey)>,
     /// Ring vertex (result) ← the source boundary vertex it stands for;
     /// same loop, same order, same two readings.
     pub ring_vertices: Vec<(VertexKey, VertexKey)>,
+    /// The region's faces where the hole's outline crosses the hollow's
+    /// round it, `face` one of them ([`RimNaming::pieces`]).
+    pub pieces: Vec<RimPiece>,
 }
 
 /// The result keys the construction retired, in every arena the
@@ -2301,11 +2447,11 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         let Some(guest) = guest else {
             unreachable!("the side that dies in the glue is always reduced to one face")
         };
-        let rows = match side {
-            RimShell::Void => RingSource::Operand(body),
-            RimShell::Outer => RingSource::Twins(&twins),
-        };
         if wraps {
+            let rows = match side {
+                RimShell::Void => RingSource::Operand(body),
+                RimShell::Outer => RingSource::Twins(&twins),
+            };
             let seams = interior_edges(&out, &host_faces);
             let site = BandSite {
                 host_faces: &host_faces,
@@ -2335,6 +2481,11 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 ring_vertices: rim.ring_vertices,
                 holes,
                 seam_pieces: rim.seam_pieces,
+                around: RimOutline::round(side),
+                pieces: Vec::new(),
+                crossings: Vec::new(),
+                cut_edges: Vec::new(),
+                cut_twins: Vec::new(),
             });
             continue;
         }
@@ -2429,71 +2580,101 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             promoted.push((made.face, host_ring));
         }
 
-        // The guest's boundary must now be an interior-disjoint ring
-        // of the host — the invariant the validator states as check 9.
-        // Refused HERE, naming the shape, rather than left to arrive
-        // as a generic at-rest report on a body already built.
+        // The rim lies between the two outlines ([`outline`]), which are
+        // cut where they cross. A meeting that is no crossing is refused
+        // here, naming the shape, and so is one that is not decided: the
+        // glue is a write, and D4 forbids it on a guess.
         let (guest_outer, _) = out.proven_face(guest).outer();
         let (host_outer, _) = out.proven_face(host).outer();
-        //
-        // An UNDECIDABLE separation refuses too, and does not proceed:
-        // the glue is a write, and building on a gap the predicate
-        // layer could not certify is exactly the guess D4 forbids.
-        // **On the way in through this verb the band is door-shielded**
-        // — `ShellRead::Thickness` has already decided the wall certifiably
-        // positive and every rim it builds is that wall wide — so the
-        // escalation arm is not reachable from `shell_open`'s own
-        // fixtures. It is here for the bodies OTHER producers hand the
-        // same predicate at rest, which is where check 9 does its work.
-        match crate::validate::ring_outer_contact(&out, host_outer, guest_outer, band) {
-            crate::validate::RingOuterVerdict::Disjoint => {}
-            crate::validate::RingOuterVerdict::Contact(_) => {
-                return Err(ShellError::OpenFaceRimNotExpressible {
-                    face: designated,
-                    what: "the cavity counterpart's boundary meets the designated face's own \
-                           boundary, so neither can become an interior-disjoint ring of the \
-                           other",
-                });
-            }
-            crate::validate::RingOuterVerdict::Escalated(source) => {
-                return Err(ShellError::Escalated { source });
-            }
-            crate::validate::RingOuterVerdict::Unread(_) => {
-                return Err(ShellError::OpenFaceRimNotExpressible {
-                    face: designated,
-                    what: "whether the cavity counterpart's boundary meets the designated \
-                           face's own boundary could not be read",
-                });
-            }
+        let around = RimOutline::round(side);
+        let mouth_hosts = around == RimOutline::Opened;
+        let opened_sense = if mouth_hosts {
+            host_sense
+        } else {
+            host_sense.reversed()
+        };
+        let between = |host: LoopKey, guest: LoopKey, meets, unread| outline::Outlines {
+            opened: if mouth_hosts { host } else { guest },
+            hollow: if mouth_hosts { guest } else { host },
+            designated,
+            meets,
+            unread,
+        };
+        let outlines = between(
+            host_outer,
+            guest_outer,
+            "the cavity counterpart's boundary meets the designated face's own boundary, so \
+             neither can become an interior-disjoint ring of the other",
+            "whether the cavity counterpart's boundary meets the designated face's own boundary \
+             could not be read",
+        );
+        let cuts = outline::crossings(&out, &outlines, opened_sense, thickness, band)?;
+        let mut hole_cuts = Vec::with_capacity(promoted.len());
+        for &(face, host_ring) in &promoted {
+            let outlines = between(
+                host_ring,
+                out.proven_face(face).outer().0,
+                "a promoted rim face's own boundary meets the hole it would carry, so that rim \
+                 region is not a ring inside a region either",
+                "whether a promoted rim face's own boundary meets the hole it would carry could \
+                 not be read",
+            );
+            let cuts = outline::crossings(&out, &outlines, opened_sense, thickness, band)?;
+            hole_cuts.push((outlines, cuts));
         }
 
-        // The SPLIT path's promoted pair, checked the same way and
-        // before the glue rather than after it: a promoted rim face's
-        // own outer loop and the hole it is about to be handed must be
-        // disjoint too, or the second rim region is the first one's
-        // defect one ring in. Refused typed, naming the shape, rather
-        // than arriving as a generic `NotValid` on a built body.
-        for &(guest_ring, host_ring) in &pairs {
-            match crate::validate::ring_outer_contact(&out, guest_ring, host_ring, band) {
-                crate::validate::RingOuterVerdict::Disjoint => {}
-                crate::validate::RingOuterVerdict::Contact(_) => {
-                    return Err(ShellError::OpenFaceRimNotExpressible {
-                        face: designated,
-                        what: "a promoted rim face's own boundary meets the hole it would \
-                               carry, so that rim region is not a ring inside a region either",
-                    });
+        // Which of the two is round the other. Every wall beside an opened
+        // face that rises from it, as a pocket's do from its floor, leaves
+        // the hollow the wider of the two on the outer shell, and the rim
+        // faces into it.
+        let (host, guest, around) = if cuts.is_empty()
+            && promoted.is_empty()
+            && crate::validate::lies_outside(&out, host_outer, guest_outer, band)
+        {
+            (guest, host, around.other())
+        } else {
+            (host, guest, around)
+        };
+
+        // The record's ring rows, walked off the loop that the glue makes a
+        // ring, before any cut. Where the opened face's outline is round
+        // the hollow's, each ring entity is a cavity twin, so its source is
+        // the row the graft map wrote for it above — the designated chart's
+        // own boundary edge or vertex; otherwise the ring IS that boundary,
+        // and each entity is its own source. An entity with neither reading
+        // is a mint this record cannot explain, and it says so rather
+        // than leaving a gap.
+        let rows = match around {
+            RimOutline::Opened => RingSource::Twins(&twins),
+            RimOutline::Hollow => RingSource::Operand(body),
+        };
+        let guest_outer = out.proven_face(guest).outer().0;
+        let (ring_edges, ring_vertices) = ring_rows(&out, guest_outer, &rows);
+        // The hole rows read the same way, off each promoted face's
+        // guest-side boundary — its outer loop, which `mfkrh` made from
+        // the guest's ring — so a hole gets the same edge-level anchor
+        // the outer rim has.
+        let mut holes: Vec<HoleRim> = promoted
+            .iter()
+            .map(|&(face, host_ring)| {
+                let (outer, _) = out.proven_face(face).outer();
+                let (ring_edges, ring_vertices) = ring_rows(&out, outer, &rows);
+                HoleRim {
+                    face,
+                    ring: host_ring,
+                    ring_edges,
+                    ring_vertices,
+                    pieces: Vec::new(),
                 }
-                crate::validate::RingOuterVerdict::Escalated(source) => {
-                    return Err(ShellError::Escalated { source });
-                }
-                crate::validate::RingOuterVerdict::Unread(_) => {
-                    return Err(ShellError::OpenFaceRimNotExpressible {
-                        face: designated,
-                        what: "whether a promoted rim face's own boundary meets the hole it \
-                               would carry could not be read",
-                    });
-                }
-            }
+            })
+            .collect();
+
+        let (ways, divided) = outline::divide(&mut out, &cuts, &outlines, &twins, band, tol)?;
+        let mut hole_ways = Vec::with_capacity(hole_cuts.len());
+        for (outlines, cuts) in &hole_cuts {
+            hole_ways.push(outline::divide(
+                &mut out, cuts, outlines, &twins, band, tol,
+            )?);
         }
 
         // The connected sum: the guest dies, its outer loop becomes the
@@ -2502,36 +2683,11 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         // genus surgery). The two surfaces are one, so the ring's edges
         // lie on the host's.
         let fused = glue_ring(&mut out, host, guest, designated, tol, &mut naming.dead)?;
-        // The record's ring rows, walked off the ring `kfmrh` just
-        // returned. On an outer-shell designation each ring entity is
-        // a cavity twin, so its source is the row the graft map wrote
-        // for it above — the designated chart's own boundary edge or
-        // vertex; on a void designation the ring IS that boundary, and
-        // each entity is its own source. An entity with neither reading
-        // is a mint this record cannot explain, and it says so rather
-        // than leaving a gap.
-        let (ring_edges, ring_vertices) = ring_rows(&out, fused.ring, &rows);
-
-        // The hole rows read the same way, off each promoted face's
-        // guest-side boundary — its outer loop, which `mfkrh` made from
-        // the guest's ring — so a hole gets the same edge-level anchor
-        // the outer rim has.
-        let mut holes = Vec::with_capacity(promoted.len());
-        for &(face, host_ring) in &promoted {
-            let (outer, _) = out.proven_face(face).outer();
-            let (ring_edges, ring_vertices) = ring_rows(&out, outer, &rows);
-            holes.push(HoleRim {
-                face,
-                ring: host_ring,
-                ring_edges,
-                ring_vertices,
-            });
-        }
 
         // Each promoted rim face takes its matching hole with it: the
         // fusion put every face in one shell, which is `ring_move`'s
         // precondition.
-        for (face, host_ring) in promoted {
+        for &(face, host_ring) in &promoted {
             out.ring_move(host_ring, face)
                 .map_err(|error| ShellError::Rim {
                     face: designated,
@@ -2539,15 +2695,49 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 })?;
         }
 
+        // Where the outlines cross, the two loops of the glued face part
+        // into the loops of the rim's faces.
+        let mut parts = |ways: (FaceKey, &[outline::Way]), divided: &outline::Divided, outlines| {
+            outline::splice(
+                &mut out,
+                ways,
+                divided,
+                outlines,
+                opened_sense,
+                &twins,
+                &mut naming.dead,
+                tol,
+            )
+        };
+        let (pieces, mut crossings) = parts((host, &ways), &divided, &outlines)?;
+        let outline::Divided {
+            edges: mut cut_edges,
+            twins: mut cut_twins,
+        } = divided;
+        for ((hole, (outlines, _)), (ways, divided)) in
+            holes.iter_mut().zip(&hole_cuts).zip(hole_ways)
+        {
+            let (pieces, crossed) = parts((hole.face, &ways), &divided, outlines)?;
+            hole.pieces = pieces;
+            crossings.extend(crossed);
+            cut_edges.extend(divided.edges);
+            cut_twins.extend(divided.twins);
+        }
+
         naming.rims.push(RimNaming {
             sources: group,
             side,
+            around,
             rim: host,
             ring: fused.ring,
             ring_edges,
             ring_vertices,
             holes,
             seam_pieces: Vec::new(),
+            pieces,
+            crossings,
+            cut_edges,
+            cut_twins,
         });
     }
 
@@ -2646,6 +2836,10 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
     let mut designated: Vec<FaceKey> = Vec::new();
     // A rim face stands for a whole chart, so it has no source half.
     let mut rim_faces: Vec<FaceKey> = Vec::new();
+    // A vertex where two outlines cross stands for no source vertex: its row
+    // names the two source edges.
+    let mut met: Vec<VertexKey> = Vec::new();
+    let mut crossed: Vec<EdgeKey> = Vec::new();
     // Loops, surfaces and shells are rooted neither way: a rim's `ring`
     // (`RimNaming::ring`, `HoleRim::ring`) is a result loop with no
     // source half, and a cavity twin's loops, surface and shell are
@@ -2660,20 +2854,34 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
         ring_vertices,
         holes,
         seam_pieces,
+        around: _,
+        pieces,
+        crossings,
+        cut_edges,
+        cut_twins,
     } in rims
     {
         designated.extend(sources);
         rim_faces.push(*rim);
+        rim_faces.extend(pieces.iter().map(|piece| piece.face));
+        for piece in pieces.iter().chain(holes.iter().flat_map(|h| &h.pieces)) {
+            crossed.extend(piece.edges.iter().chain(&piece.hollow_edges));
+        }
+        crossed.extend(crossings.iter().flat_map(|at| [at.edge, at.hollow]));
+        met.extend(crossings.iter().map(|at| at.vertex));
         edges.extend(ring_edges.iter().chain(seam_pieces));
+        edges.extend(cut_edges.iter().chain(cut_twins));
         vertices.extend(ring_vertices);
         for HoleRim {
             face,
             ring: _,
             ring_edges,
             ring_vertices,
+            pieces,
         } in holes
         {
             rim_faces.push(*face);
+            rim_faces.extend(pieces.iter().map(|piece| piece.face));
             edges.extend(ring_edges);
             vertices.extend(ring_vertices);
         }
@@ -2684,7 +2892,7 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
     for s in faces.iter().map(|&(_, s)| s).chain(designated) {
         check(operand.get_face(s).is_some(), &s, SOURCE);
     }
-    for &(_, s) in &edges {
+    for s in edges.iter().map(|&(_, s)| s).chain(crossed) {
         check(operand.get_edge(s).is_some(), &s, SOURCE);
     }
     for &(_, s) in &vertices {
@@ -2692,7 +2900,7 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
     }
     let minted_f: BTreeSet<FaceKey> = faces.iter().map(|&(r, _)| r).chain(rim_faces).collect();
     let minted_e: BTreeSet<EdgeKey> = edges.iter().map(|&(r, _)| r).collect();
-    let minted_v: BTreeSet<VertexKey> = vertices.iter().map(|&(r, _)| r).collect();
+    let minted_v: BTreeSet<VertexKey> = vertices.iter().map(|&(r, _)| r).chain(met).collect();
     for &f in dead_faces {
         check(
             minted_f.contains(&f) || operand.get_face(f).is_some(),
@@ -3928,6 +4136,7 @@ fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
             ring: end_ring,
             ring_edges: end_edges,
             ring_vertices: end_vertices,
+            pieces: Vec::new(),
         },
     ))
 }
