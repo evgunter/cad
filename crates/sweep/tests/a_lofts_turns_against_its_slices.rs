@@ -885,7 +885,7 @@ fn a_refused_edge_leaves_a_body_that_stands() {
 /// [`step_that_folds`] is a thousand bands wide at its point, so it turns
 /// through the tread's way fast enough that the walls lean by far more than
 /// a band where the strut ends; and the tread is a hundred wide at its
-/// foot, so half a band short of its point it is still some fifty bands
+/// foot, so half a band short of its point it is still some thirty bands
 /// wide. So neither the lean nor the wall's width leaves the edge whole, and
 /// only the length does. Where that is not decided within the band the fold
 /// refuses.
@@ -893,17 +893,17 @@ fn a_refused_edge_leaves_a_body_that_stands() {
 fn a_fold_within_a_band_of_a_struts_end_is_its_vertexs() {
     let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
     let wide = 1e3 * zero;
-    for (bands, folds) in [(0.2, false), (0.5, false), (2.0, true), (30.0, true)] {
-        // The strut is sqrt 3 long, and the riser's side runs the tread's
-        // way back at `wide * lean / 2` of it short of its end.
+    let read = |bands: f64| {
+        // The strut from the tread's near end is sqrt 3 long, and the riser's
+        // side runs the tread's way back `wide * lean / 2` of it from its end.
         let lean = 2.0 * bands * zero / (3f64.sqrt() * wide);
         assert!(lean > 100.0 * zero, "a lean the reading tells");
         let foot = [
-            [0.0, 0.0],
-            [100.0, 0.0],
-            [100.0, 2.0],
-            [-3.0, 2.0],
-            [0.0, -1.0],
+            [-98.0, 0.0],
+            [2.0, 0.0],
+            [2.0, 2.0],
+            [-103.0, 2.0],
+            [-98.0, -1.0],
         ];
         let head = [
             [1.0, 1.0],
@@ -921,18 +921,18 @@ fn a_fold_within_a_band_of_a_struts_end_is_its_vertexs() {
         );
         match out {
             Ok(built) => {
-                assert!(!folds, "{bands} bands: built");
-                let seams = built.seam_edges.iter().flatten().flatten();
-                assert!(
-                    seams
-                        .filter_map(sweep::Seam::own)
-                        .all(|run| !run.is_parted())
-                );
+                let mut seams = built.seam_edges.iter().flatten().flatten();
+                let whole = seams.all(|seam| seam.own().is_none_or(|run| !run.is_parted()));
+                if whole { "whole" } else { "cut" }.to_owned()
             }
             Err(LoftError::Skin(SkinError::Match(MatchError::WallsFold { .. }))) => {
-                assert!(folds, "{bands} bands: refused as a fold");
+                "folds".to_owned()
             }
-            Err(e) => panic!("{bands} bands: {e}"),
+            Err(e) => e.to_string(),
         }
-    }
+    };
+    assert_eq!(
+        [0.2, 0.5, 2.0, 30.0].map(read),
+        ["whole", "whole", "folds", "folds"]
+    );
 }

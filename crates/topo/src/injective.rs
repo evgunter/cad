@@ -72358,7 +72358,10 @@ mod margin_reach_rows {
                 vertices: vec![key(6)],
             };
             let cell = ((0.4, 0.6), (0.0, 0.1));
-            let (a, b) = (piece(1, &sx, &x, &here, cell), piece(2, &sy, &y, &here, cell));
+            let (a, b) = (
+                piece(1, &sx, &x, &here, cell),
+                piece(2, &sy, &y, &here, cell),
+            );
             if swap {
                 certify_pair(&b, &a, &near, band())
             } else {
