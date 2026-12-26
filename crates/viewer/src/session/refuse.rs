@@ -2215,18 +2215,20 @@ impl Refusal {
                         }
                     };
                     // A body that has one that is there too would have it there
-                    // twice, so the members are to be added by themselves.
+                    // twice, so the members are to be added by themselves; and where
+                    // one of those would be there twice too, there is no advice.
                     let add = match (used.doubles, made.len()) {
-                        (true, _) if used.members.len() == 1 => "that member by itself",
-                        (true, _) => "those members by themselves",
-                        (false, 1) => "that instead",
-                        (false, _) => "those instead",
+                        _ if used.stands => "",
+                        (true, _) if used.members.len() == 1 => ": add that member by itself",
+                        (true, _) => ": add those members by themselves",
+                        (false, 1) => ": add that instead",
+                        (false, _) => ": add those instead",
                     };
                     said.push(pncad::document::sentence!(
                         of,
                         " used by ",
                         listed(made),
-                        ", which the product does not have: add ",
+                        ", which the product does not have",
                         add
                     ));
                 }

@@ -664,6 +664,8 @@ enum Made {
     /// A shell of each of what was made last.
     ShellOfLast,
     Union(i64, i64),
+    /// The first less the second.
+    Cut(i64, i64),
 }
 
 /// `made` of `family`, a pattern of the box `raw` or a grid of it, `last` the
@@ -699,6 +701,13 @@ fn make(
         Made::RowOfLast => press(row(last.expect("one before"), TargetAxis::Y, 2, 0.06)),
         Made::Union(a, b) => press(SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![member(a), member(b)]),
+            relates: Vec::new(),
+        }),
+        Made::Cut(a, b) => press(SessionOp::AddBoolean {
+            spec: BooleanSpec::Subtract {
+                from: member(a),
+                tool: vec![member(b)],
+            },
             relates: Vec::new(),
         }),
     };
@@ -1377,4 +1386,160 @@ fn a_button_says_what_goes_from_the_product() {
             "{label}"
         );
     }
+}
+
+/// `doc` after an add of each of `adds`.
+fn after_adds(
+    doc: &Doc<ProfileProgram>,
+    adds: &[(RecipeNodeId, Option<u32>)],
+) -> Doc<ProfileProgram> {
+    let mut session = landed(doc.clone());
+    for &(node, body) in adds {
+        does(&mut session, SessionOp::AddToProduct { node, body });
+    }
+    session.committed_doc().clone()
+}
+
+/// Which members an add of all of `family` to `doc` says are used by what the
+/// product does not have, and how it says it; none where it says that the
+/// family is there.
+fn said_missing(
+    doc: &Doc<ProfileProgram>,
+    family: RecipeNodeId,
+    what: &str,
+) -> Option<(Box<viewer::group::UsedOutside>, String)> {
+    let mut session = landed(doc.clone());
+    let act = session.tried_out(|session| session.product_act(family, None));
+    let why = act
+        .answer
+        .expect("the button")
+        .held
+        .map(|why| why.to_string());
+    let add = SessionOp::AddToProduct {
+        node: family,
+        body: None,
+    };
+    let refusal = session.perform(add).refusal;
+    assert!(session.committed_doc().bit_eq(doc), "{what}: nothing moves");
+    match refusal {
+        Some(Refusal::UsedUp(used)) => Some((used, why.expect("why it is held"))),
+        Some(Refusal::InTheProduct { .. }) => None,
+        other => panic!("{what}: {other:?}"),
+    }
+}
+
+/// **What the product shows of a member is read from every group that it has**:
+/// a shell added by itself and a box beside it are two groups, and what the add
+/// of the pattern says is of both. What is made last of each member that is
+/// missing is named, and the add of it brings those and no other. Red if one
+/// group answers.
+#[test]
+fn each_group_of_the_product_shows_its_members() {
+    let (session, f, made) = a_group_with(None, (false, &[Made::EachShell], false));
+    let shell = made[0];
+    let adds = [(shell, Some(1)), (f, Some(0)), (f, None)];
+    let doc = after_adds(session.committed_doc(), &adds);
+    holds(&landed(doc.clone()), 2.0 * SHELL, "shells 0 and 1");
+    let (used, _) = said_missing(&doc, f, "shells 0 and 1").expect("one is missing");
+    assert_eq!(used.members, [[2]]);
+    assert_eq!(used.by.len(), 1);
+    assert_eq!(used.by[0].1, [[2]]);
+    let doc = after_adds(&doc, &[(shell, Some(2))]);
+    holds(&landed(doc.clone()), 3.0 * SHELL, "each shell once");
+    assert_eq!(said_missing(&doc, f, "each shell"), None);
+}
+
+/// **Nothing stands twice by an add of a pattern, or of a member that is
+/// there**: where the shells are in and a box is asked for beside them, the box
+/// is not swapped for a shell that the product has; nor for a row of shells
+/// whose first is one. Where a second pattern has shells, a member that a group
+/// shows is there still. Red if any of these lands.
+#[test]
+fn nothing_stands_twice_by_an_add() {
+    let (session, f, made) = a_group_with(None, (false, &[Made::EachShell], false));
+    let doc = session.committed_doc();
+    for adds in [
+        vec![(made[0], None), (f, Some(1))],
+        vec![(made[0], Some(2)), (f, Some(1)), (made[0], None)],
+    ] {
+        let doc = after_adds(doc, &adds);
+        an_add(&doc, (f, None), None, "a box beside each shell");
+    }
+
+    let shells = [Made::Shell(1), Made::RowOfLast, Made::EachShell];
+    let (session, f, made) = a_group_with(None, (false, &shells, false));
+    let doc = after_adds(session.committed_doc(), &[(made[0], None), (f, Some(1))]);
+    let (used, _) = said_missing(&doc, f, "a row of a shell").expect("two are missing");
+    assert_eq!(used.members, [[0], [2]]);
+
+    let f_whole = |f| vec![cells(f, &[], &[])];
+    let of_a_row = |f| vec![cells(f, &[0], &[])];
+    let each = [Made::EachPattern, Made::ShellOfLast];
+    let of_one = [Made::EachPattern, Made::Shell(0)];
+    let (_, g, _) = a_group_of(None, (true, Made::Nothing, false));
+    for (grid, entries, made, members) in [
+        (false, f_whole(f), &each, &[0, 1, 2][..]),
+        (false, f_whole(f), &of_one, &[0, 1, 2]),
+        (true, of_a_row(g), &each, &[0, 1]),
+    ] {
+        let (session, family, _) = a_group_with(Some(entries), (grid, made, true));
+        for &at in members {
+            let what = format!("member {at}, {made:?}, a grid: {grid}");
+            an_add(session.committed_doc(), (family, Some(at)), None, &what);
+        }
+    }
+
+    // A group of the shells and of a pattern of them has shell 0 by its copy.
+    let shells = [Made::EachShell, Made::RowOfLast];
+    let (_, _, made) = a_group_with(None, (false, &shells, false));
+    let entries = vec![cells(made[0], &[], &[]), cells(made[1], &[], &[])];
+    let (session, _, made) = a_group_with(Some(entries), (false, &shells, false));
+    let doc = session.committed_doc();
+    let add = (made[0], Some(0));
+    an_add(doc, add, Some(6.0 * SHELL), "a shell and a pattern of them");
+}
+
+/// **A member that is only cut away with is in nothing**: the add of the pattern
+/// says what cuts with it, and that it is to be added by itself, and that add
+/// brings it. Red if what is cut with it counts for it.
+#[test]
+fn a_cuts_tool_is_not_in_the_product() {
+    let made = [Made::Cut(0, 1), Made::Shell(2)];
+    let (session, f, made) = a_group_with(None, (false, &made, false));
+    let doc = session.committed_doc();
+    let (used, _) = said_missing(doc, f, "nothing in").expect("missing");
+    assert_eq!(
+        (&used.members[..], used.cut.len()),
+        (&[vec![0], vec![2]][..], 1)
+    );
+    let doc = after_adds(doc, &[(made[0], None), (made[1], None)]);
+    let (used, why) = said_missing(&doc, f, "the cut and the shell").expect("the tool");
+    assert!(used.by.is_empty(), "{used:?}");
+    assert_eq!(used.cut[0].1, [[1]]);
+    let says = "is cut away in Subtract: add that member by itself";
+    assert!(why.ends_with(says), "{why}");
+    let doc = after_adds(&doc, &[(f, Some(1))]);
+    holds(&landed(doc.clone()), 2.0 + SHELL, "the tool by itself");
+    assert_eq!(said_missing(&doc, f, "all three"), None);
+}
+
+/// **An add that would have a box there twice is not advised**: of a pattern
+/// whose first layer stands on boxes in the product, what has its members is
+/// said, and nothing more. Red if a next step is named.
+#[test]
+fn no_add_is_advised_where_any_has_a_box_twice() {
+    let tol = Tol::witness();
+    let mut session = landed(Doc::empty_derived("on-the-boxes", tol));
+    let raw = common::xy_box_in(&mut session, SIZE);
+    let (doc, body) = common::world_copy(session.committed_doc(), raw, tol);
+    let mut session = landed(doc);
+    let family = session_insert(&mut session, row(body, TargetAxis::X, 3, 0.05));
+    let layers = session_insert(&mut session, row(family, TargetAxis::Z, 2, 0.05));
+    let (doc, _) = a_shell_of_each(session.committed_doc(), layers);
+    let (_, why) = said_missing(&doc, layers, "nothing in").expect("the shells");
+    assert!(why.ends_with("does not have: add that instead"), "{why}");
+    let doc = after_adds(&doc, &[(family, None)]);
+    holds(&landed(doc.clone()), 3.0, "the boxes");
+    let (used, why) = said_missing(&doc, layers, "the boxes in").expect("the shells");
+    assert!(used.stands && why.ends_with("does not have"), "{why}");
 }

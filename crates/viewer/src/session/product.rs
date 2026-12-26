@@ -265,6 +265,10 @@ impl Door {
         let group = group.filter(|group| !used_up || group.has_listed(doc, body));
         if let Some(group) = group {
             has_values(doc, standing, &group)?;
+            let doubled = group.doubled(&shows);
+            if !doubled.is_empty() && asked == Asked::AsListed {
+                return already(node);
+            }
             return match &group.in_world {
                 InWorld::Copies { one, .. }
                     if group.is_written() && !reads.iter().any(|&held| group.holds(doc, held)) =>
@@ -436,10 +440,16 @@ fn there(shows: &Shows<'_>, (read, asked): (VarId, Asked), at: RecipeNodeId) -> 
         Asked::Whole | Asked::AsListed => group::used_outside_the_product(shows, read),
         Asked::Member(_) | Asked::Shown(_) | Asked::AsItIs => None,
     };
+    let by = match asked {
+        Asked::Member(at) | Asked::Shown(at) => shows
+            .only_by_a_pattern(read, at)
+            .and_then(|by| shows.made_by(by)),
+        Asked::Whole | Asked::AsListed | Asked::AsItIs => None,
+    };
     match used {
         Some(used) => Refusal::UsedUp(Box::new(used)),
         None => Refusal::InTheProduct {
-            copy: shows.spoken(at),
+            copy: shows.spoken(by.unwrap_or(at)),
         },
     }
 }
