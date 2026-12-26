@@ -829,7 +829,7 @@ pub enum Refusal {
         operand: SpokenNode,
         /// The space it stands in.
         space: Box<Stands>,
-        /// The first operand's space.
+        /// The space the combine would stand in.
         into: Box<Stands>,
     },
     /// A combine was asked of a body that a list shows, and the list
