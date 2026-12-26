@@ -132,14 +132,17 @@ two points, since no two larger parts have one.
 - **A round part has a least and a greatest offset**, not one. A rod
   resting on a plate has `min offset = 0`. A round wall is one operand,
   however many faces it was built in.
-- **An operand ends where its part does**, an axis read off a face
-  included: it is the points of the line nearest to the face's points. No
-  solid is asked, since a bore's axis runs through no material. `whole
-  axis` is the endless line, and is written out. So two struts whose axes
-  meet beyond both have `min distance(whole axis of a, whole axis of b) =
-  0`.
+- **An axis is the endless line, and the stretch of it beside a part is a
+  projection**: `project(x, onto axis)` is the points of the line nearest
+  to the points of `x`, whether a face or a part. So two struts whose
+  axes meet beyond both have `min distance(axis of a, axis of b) = 0`, and
+  two bores have `offset(project(bore b, onto axis of b), from axis of a)`.
+  No solid is cut, since a bore's axis runs through no material.
+- **What an offset measures has to end**, so an axis is projected onto
+  before it is measured, and only what follows `from` is endless. Over an
+  endless line the least lean moves the number without bound.
 - **Offsets are values, since a carrier is a formula, and so are the
-  distances between points and whole axes.** Between two parts a distance
+  distances between points and axes.** Between two parts a distance
   is a requirement, as above. `max distance` between parts is *not built*.
 - **The number of a bare offset is the mean**, so that neither it nor the
   verdict depends on how a face was made or where it was drawn.
@@ -152,7 +155,7 @@ is decided zero, with no floor and no fixed length. Then any number among
 the offsets is true of all of them, wherever it is read. That refuses some
 faces of which a number is true, by at most a factor of 2 in the tilt, and
 a bound on the spread errs towards refusing. The mean is read at `b`'s area
-centroid, and along an axis at the centroid's place on it. A `min` or a
+centroid, and on an axis at the middle of the stretch, by length. A `min` or a
 `max` refuses where `b`'s extreme point has no formula.
 
 *Not yet:* the code has `gap`, `distance` and `clearance`, and each of the

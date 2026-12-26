@@ -2064,8 +2064,9 @@ ERROR-DESIGN E3:
 | contact | between the finding's two cells as its record carries them, whatever their dimension and wherever they lie: `offset = 0` over two flat faces, and `min offset = 0` where one is round, or an edge or a vertex (`max`, where the far side is what touches, as between two rods nested) |
 | flush pair | `offset = 0` over the two faces, read on their sides |
 | interference | `offset ≤ b` or `= b`, `b` negative, over an opposed pair of faces that bound the overlap (for a round one, the `min` or `max` that its contact is said by), where every face bounding it lies between the carriers of an asserted pair |
-| poses that coincide (a centre on an axis, two axes that are one, a vertex on a split's plane) | `offset = 0` between them |
-| two axes that meet | `min distance = 0` between the whole axes |
+| poses that coincide (a centre on an axis, a vertex on a split's plane) | `offset = 0` between them |
+| two axes that are one | `offset = 0` of either face's stretch of its own axis from the other axis |
+| two axes that meet | `min distance = 0` between the axes |
 | more pieces than stated | `solids(x) = n`, `n` the count found |
 
 - An assertion about two bodies meeting reads the offset's output

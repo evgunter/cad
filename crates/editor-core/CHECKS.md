@@ -110,8 +110,9 @@ statement. An interference is the one that is not a zero:
 | The row | Quieted by |
 |---|---|
 | a contact, a flush pair, a tangency | `offset` over its two cells, read on their sides, and `min offset` or `max offset` where one is round, or an edge or a vertex |
-| a centre on an axis, two axes that are one | `offset` between the poses the carriers have |
-| two axes that meet | `min distance` between the whole axes |
+| a centre on an axis | `offset` between the poses the carriers have |
+| two axes that are one | `offset` of either face's stretch of its own axis from the other axis |
+| two axes that meet | `min distance` between the axes |
 | a vertex or edge on a split's tool | `offset` of the cell from the tool |
 | an interference | `offset ≤ b` or `offset = b`, `b` negative, over an opposed pair of faces that bound it, with the `min` or `max` of its contact where one is round |
 

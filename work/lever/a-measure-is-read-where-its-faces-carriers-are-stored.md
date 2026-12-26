@@ -37,8 +37,19 @@ the code does instead.
   `clearance` is now, in the document, the viewer's tools and Python, in
   place of `gap`, `distance` and `clearance`. `distance` of two cylinder
   faces, which reads their axes, goes, and the author writes the axes.
-- `whole axis`: an axis read off a face runs as far as the face, and `whole`
-  carries it on. `from` always does.
+- `project(x, onto axis)`, `x` a face, several faces or a part. An axis is
+  the endless line everywhere, and an offset of one that is not projected is
+  rejected where it is written, with the projected form offered. Each
+  connected piece of `x` gives one stretch, and the gaps between them stay
+  gaps. Its ends are `x`'s extreme points along the line: exact on straight
+  and circular edges, and bounds on splines, which serve a bare `offset` and
+  not a `min` that is reached at an end. It reads built geometry, so only a
+  measure takes it. The viewer writes it from two picks.
+- A finding that says two axes are one mints the projected form, and accepts
+  it in either order. The kernel decides such a row over the parts, and a lean
+  that is within ε there can be past it further out.
+- Where `min distance` of two axes is reached off both parts, the report says
+  how far off.
 - `b` as several faces, with a pick that takes a round wall whole: a circle's
   wall is built as two halves, and a pin 1 mm off centre in its bore reads
   1 mm on the near half and 1.94 mm on the far one.
@@ -55,7 +66,9 @@ the code does instead.
 - The mean, at `b`'s area centroid. An error in the centroid moves the number
   by at most the tilt times that error, so where there is no closed form a
   sum serves. At a dual scalar the rate is the mean's.
-- `min distance` of two whole axes, with its place. It has to read wherever
+- `min distance` of two axes, with its place. Its lever is the session box,
+  and nearly parallel axes are badly conditioned: measure how far rounding
+  moves the number just past the limit. It has to read wherever
   the kernel records `AxesMeet`, which decides "not parallel" over the
   operation's region, and may ask nothing about where the lines pass closest.
   The two have to share that reading, or this one be no stricter.
@@ -82,7 +95,7 @@ says. Main has this too.
 number and rate; a chamfered corner; a turned 100 mm flange over a 1 mm
 plate at 8 to 14ε per metre, which reads; two struts of one radius at 20°,
 each cut back four radii from where their axes meet, whose `AxesMeet` rows
-`min distance = 0` of the whole axes quiets (run on main at `6bb968ad790`: recorded, and refusing at
+`min distance = 0` of the axes quiets (run on main at `6bb968ad790`: recorded, and refusing at
 `Error`); and a triangular face at the edge of the spread.
 
 PR 11261 has the formulas, over a ball about the mean of the faces'
