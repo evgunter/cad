@@ -628,12 +628,27 @@ fn hidden_any(from: u64, n: u64, tol: Tol) {
     }
     println!("{found} of {built} built hold a turn inside an edge");
 }
+/// A square over two triangles at v-degree 1: the square's second side comes to
+/// one corner, which the two triangles both hold, so the slab between them has
+/// no wall there. Straight sides, and with an arc on the square's first side.
+fn corners(tol: Tol) {
+    use sweep::{Strut, StrutEnd};
+    for arc in [0.0, 1.0] {
+        let sq = vec![turn(&ring(&[(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)], &[arc, 0.0, 0.0, 0.0]))];
+        let tri = |r: f64| vec![turn(&ring(&[(-r, -r), (r, 0.0), (-r, r)], &[0.0; 3]))];
+        let at = [[0, 0, 0], [1, 1, 1], [2, 1, 1], [3, 2, 2]];
+        let m = LoftMatch::Struts(at.iter().map(|e| Strut { loop_index: 0, ends: e.iter().map(|&v| StrutEnd::Vertex(v)).collect() }).collect());
+        let l = loft_body::<f64>(&[sq, tri(0.9), tri(0.7)], &sweep::test_support::stacked_at(&[0.0, 1.0, 2.0]), &m, 1, tol);
+        println!("CORNERS arc {arc}: {}", match l { Ok(l) => format!("builds f {} V {:?}", l.body.faces().count(), volume(&l.body, tol)), Err(e) => format!("ERR {:.200}", format!("{e:?}")) });
+    }
+}
 fn turn_of(l: &[Side]) -> ProfileLoop<f64> { turn(l) }
 
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let (from, n): (u64, u64) = (a[1].parse().unwrap(), a[2].parse().unwrap());
     let tol = Tol::witness();
+    if a[0] == "corners" { return corners(tol) }
     if a[0] == "hidden_any" { return hidden_any(a[1].parse().unwrap(), a[2].parse().unwrap(), tol) }
     if a[0] == "hidden" { return hidden(a[1].parse().unwrap(), a[2].parse().unwrap(), tol) }
     if a[0] == "pieces" { return pieces(tol) }
