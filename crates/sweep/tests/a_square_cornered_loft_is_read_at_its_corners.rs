@@ -7,8 +7,14 @@
 //! to the plane's chart axes, and each corner of the loft's walls at the cut
 //! is two spline edges meeting square to the wall's own. The run that reads a
 //! corner across the next edge asks it to advance along the columns, which an
-//! edge held in the vertex's column does not, so the corner is read by the
-//! fold-back past a curved edge (`injective.rs`'s `graph_read`).
+//! edge held in the vertex's column does not; the fold-back past a curved
+//! edge (`injective.rs`'s `graph_read`) reads such a corner.
+//!
+//! **What these rows pin.** The bodies' verdicts, which were the same before
+//! the fold-back was there: the five bodies are embedded without it too, and
+//! no row here goes red where it is dropped. They are a net for these bodies,
+//! not evidence of the reading; the reading is pinned by `topo`'s unit rows
+//! (`injective::presentation_rows::curved_fold_rows`).
 //!
 //! The six bodies: a plate `(−z, z)² × (0.6z, 0.8z)` less the loft and with
 //! it, the loft cut level at `0.6z` and leaning `0.3` rad there (each the half
@@ -222,13 +228,89 @@ fn verdict<T: Scalar>(what: &str, body: &Body<T>) -> Embedding {
     .verdict
 }
 
+/// Where the bite refuses in each pose of [`poses`]: the edge between the
+/// loft's `+y` wall and a face of the box, by its two ends as built, in units
+/// of `z`, and that face's plane, by its normal's axis and its offset along
+/// it, in units of `z`.
+type BiteAt = (&'static str, [[f64; 3]; 2], (usize, f64));
+
+/// The edge where the box's side `x = 0.2z` leaves the wall.
+const BY_THE_SIDE: [[f64; 3]; 2] = [[0.2, 0.5, 1.0], [0.2, 0.68, 0.4]];
+
+/// The bite's refusals, measured (hosted `probe.yml` on this test's build).
+const BITE: [BiteAt; 5] = [
+    ("as built", BY_THE_SIDE, (0, 0.2)),
+    (
+        "turned about a generic axis",
+        [[0.68, 0.68, 0.4], [0.2, 0.68, 0.4]],
+        (2, 0.4),
+    ),
+    ("a hundred units out", BY_THE_SIDE, (0, 0.2)),
+    ("on non-dyadic coordinates", BY_THE_SIDE, (0, 0.2)),
+    ("mirrored across a generic plane", BY_THE_SIDE, (0, 0.2)),
+];
+
+/// The edge of `body` (as built) with `ends`, and its two faces, the loft's
+/// spline wall and the box's face on `plane`.
+fn bite_edge(
+    body: &Body<f64>,
+    ends: [[f64; 3]; 2],
+    (axis, offset): (usize, f64),
+) -> (topo::EdgeKey, [topo::FaceKey; 2]) {
+    let points: std::collections::HashMap<_, _> = body.vertex_points().collect();
+    let at = |v, [x, y, z]: [f64; 3]| {
+        let p: Point3<f64> = points[&v];
+        (p.x - x * Z).abs() < 1e-9 && (p.y - y * Z).abs() < 1e-9 && (p.z - z * Z).abs() < 1e-9
+    };
+    let found: Vec<_> = body
+        .edges()
+        .map(|(e, _)| e)
+        .filter(|&e| {
+            body.edge_vertices(e).is_some_and(|(p, q)| {
+                (at(p, ends[0]) && at(q, ends[1])) || (at(p, ends[1]) && at(q, ends[0]))
+            })
+        })
+        .collect();
+    let [e] = found[..] else {
+        panic!("one edge from {:?} to {:?}: {found:?}", ends[0], ends[1]);
+    };
+    let (p, q) = body.edge_vertices(e).unwrap();
+    let at_q = body.faces_of_vertex(q).unwrap();
+    let faces: Vec<_> = body
+        .faces_of_vertex(p)
+        .unwrap()
+        .into_iter()
+        .filter(|f| at_q.contains(f))
+        .collect();
+    let [f, g] = faces[..] else {
+        panic!("two faces on {e:?}: {faces:?}");
+    };
+    let on_plane = |f| {
+        topo::face_normal::face_plane(body, f).is_some_and(|pl| {
+            let (n, o) = (
+                [pl.normal.x, pl.normal.y, pl.normal.z],
+                [pl.origin.x, pl.origin.y, pl.origin.z],
+            );
+            (n[axis].abs() - 1.0).abs() < 1e-9 && (o[axis] - offset * Z).abs() < 1e-9
+        })
+    };
+    let wall = |f| topo::query::face_surface_kind(body, f) == Some(geom::SurfaceKind::Nurbs);
+    assert!(
+        (wall(f) && on_plane(g)) || (wall(g) && on_plane(f)),
+        "{e:?} is between the loft's wall and the box's face on {axis}, {offset}z"
+    );
+    (e, [f, g])
+}
+
 /// **The loft cut and set in a plate is embedded in every pose, but where it
 /// is bitten at a corner.** Five bodies are embedded as built, turned about a
 /// generic axis, a hundred units out, on non-dyadic coordinates and mirrored
-/// across a generic plane. The bite refuses `Departure` across an edge of
-/// its loft wall in every pose: the wall's corner where the box's side
-/// leaves it is reflex, a spline wall has no implicit carrier, and no plane
-/// through the edge parts the two faces
+/// across a generic plane. The bite refuses `Departure` at the depth budget
+/// in every pose, across the edge where a face of the box leaves the loft's
+/// `+y` wall ([`BITE`]): the box's side `x = 0.2z`, and turned about the
+/// generic axis its floor `z = 0.4z`. The wall's corner there is reflex, a
+/// spline wall has no implicit carrier, and no plane through the edge parts
+/// the two faces
 /// (`work/embedsmooth/a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading.md`).
 /// Never `Crosses`.
 #[test]
@@ -237,16 +319,23 @@ fn a_square_cornered_loft_cut_and_set_in_a_plate_is_embedded_in_every_pose() {
     for (what, r) in booleans::<f64>() {
         let body = built(what, r);
         let bitten = what.contains("bitten");
-        for (pose, posed) in poses(&body) {
+        let as_built = body.clone().into_body();
+        for ((pose, posed), (at_pose, ends, plane)) in poses(&body).into_iter().zip(BITE) {
+            assert_eq!(pose, at_pose, "the bite's table follows the poses");
             let got = verdict(what, &posed);
             println!("[square loft] {what}, {pose}: {got:?}");
             let right = match &got {
                 Embedding::Embedded => !bitten,
                 Embedding::Refused(EngineRefusal::Uncertified {
+                    a,
+                    b,
                     arm: CertificateArm::Departure,
-                    shared: topo::clearance::SharedCell::Edge(_),
-                    ..
-                }) => bitten,
+                    shared: topo::clearance::SharedCell::Edge(e),
+                    spent: Some(DEFAULT_MAX_CELL_DEPTH),
+                }) if bitten => {
+                    let (at, [f, g]) = bite_edge(&as_built, ends, plane);
+                    *e == at && ((*a, *b) == (f, g) || (*a, *b) == (g, f))
+                }
                 _ => false,
             };
             if !right {
