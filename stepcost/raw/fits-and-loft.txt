@@ -1,0 +1,16 @@
+0.084	ok	stepcost_rows::a_twisted_wall_is_fitted
+0.120	ok	stepcost_rows::a_twisted_wall_is_fitted
+0.209	ok	stepcost_rows::a_twisted_wall_is_fitted
+1.528	ok	stepcost_rows::a_twisted_wall_is_fitted
+4.496	ok	stepcost_rows::a_twisted_wall_is_fitted
+5.657	ok	stepcost_rows::a_twisted_wall_is_fitted
+5.298	ok	stepcost_rows::a_twisted_wall_is_fitted
+8.053	ok	stepcost_rows::a_twisted_wall_is_fitted
+9.401	ok	stepcost_rows::a_twisted_wall_is_fitted
+10.363	ok	stepcost_rows::a_twisted_wall_is_fitted
+10.002	ok	stepcost_rows::a_twisted_wall_is_fitted
+11.851	ok	stepcost_rows::a_twisted_wall_is_fitted
+1.515	ok	stepcost_rows::a_twisted_loft_is_shelled
+    STEP theta 0.6 d 0.05 factor 1 eps 1e-9: Face { face: FaceKey(3v1), error: Fit { face: FaceKey(3v1), error: WallReached { capped: Capped { cap: Cap { of: Counted { name: "offset_fit_sample_cap", unit: "samples" }, size: 2304 }, factor: 1, spent: 1666 }, rounds: 10, grid: (49, 34), achieved: 4.856999056945735e-9, tolerance: 1e-9, best: Best in 1.485870118s
+336.686	ok	stepcost_rows::a_twisted_loft_is_shelled
+    STEP theta 0.6 d 0.05 factor 2 eps 1e-9: built in 336.585439822s

@@ -40,6 +40,9 @@ def flags(v):
     return [np.array([float(x == k) for x in v]) for k in sorted(set(v))[1:]]
 
 
+under = {}
+for q in qs:
+    under.setdefault((q.file, q.parent), []).append(q)
 FLOOR = {'offset_fit': 16, 'embedding': 64, 'volume.reading': 1, 'volume.refine': 1}
 for name in ('offset_fit', 'embedding', 'volume.reading', 'face_flux', 'volume.refine'):
     g = [q for q in qs if q.name == name and q.spent >= FLOOR.get(name, 10_000)]
@@ -66,7 +69,11 @@ for name in ('offset_fit', 'embedding', 'volume.reading', 'face_flux', 'volume.r
         F['bytes allocated a step'] = lg([(q.leaf['bytes'] + 0.01) / q.spent for q in g])
     for what, X in F.items():
         if X is None:
-            z = np.log([max(q.ns - q.counted, 1) / q.spent for q in g])
+            # The walk is the question's own, though it keeps the counter.
+            inner = lambda q: q.counted if q.name != 'embedding' else sum(
+                x.counted if x.name == 'embedding.walk' else x.ns if x.kind == 'Q' else x.counted
+                for x in under.get((q.file, q.seq), ()))
+            z = np.log([max(q.ns - inner(q), 1) / q.spent for q in g])
             print(f'   {what:40s} left {left(z, w):7.1f}')
         elif X and max(np.ptp(x) for x in X) > 0:
             r, r2, b = fit(X, y, w)
