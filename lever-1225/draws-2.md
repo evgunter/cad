@@ -32,3 +32,6 @@ C, round 3: gives up its own test for the spread; mean and its rate; `rss` withh
 
 **Concluded after round 3.** All three agree: E3 as "one number within ε of every point it speaks for, or a refusal"; the mean, with the whole spread as today's test; `distance` speaks for both operands, `gap` for its inner; `miss` a measure of its own, with no fence on where the lines pass closest. All find a separate defect in `rss`, each with its own rule for it: filed apart.
 [ev] PR 11282 opened 2026-12-26T00:19Z.
+
+Round 4 (2026-12-26), on the words and the taxonomy, after Ev's comment on PR 11282; prompt `measured-distance/round-4-prompt.md`.
+B, round 4: two forms, `clearance` and `offset(A, from: B)`; `distance`, `gap` and `miss` go. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 54, 'cache_creation_input_tokens': 538910, 'cache_read_input_tokens': 4117592, 'output_tokens': 65434} 2026-12-25T23:33:35.521Z 2026-12-26T01:45:08.765Z
