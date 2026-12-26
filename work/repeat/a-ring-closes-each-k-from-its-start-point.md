@@ -65,3 +65,11 @@ environments, stop and report.
 - Same ground as unit 4.
 - Review: **single FULL**. It is a narrow lowering rule on top of unit
   4, and the exactness assertions are the whole review. Difficulty **M**.
+
+## Shared with SELFREF
+
+What a document stores for `Next`, and for a piece of the reader's own
+copy, is weighed in
+`work/selfref/a-profile-program-refers-to-its-entry-and-its-own-copy.md`,
+which goes to Ev. This unit takes that answer, and settles no stored form
+before it.

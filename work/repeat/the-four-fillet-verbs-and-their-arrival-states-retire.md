@@ -37,3 +37,15 @@ re-blessed golden is listed with what moved.
 Review: single, full. The claims to falsify are that no caller's geometry
 moved unexplained, and that each deleted name is gone and not renamed.
 Difficulty L.
+
+## Shared with SELFREF
+
+- **Points.** `selfref/point2-argument` makes each point argument of a
+  stored step one `Point2` variable. The points of the stored `fillet`
+  (`ends_at`, `center`, `via`, a pose's point) become the same kind.
+  Whichever lands second merges the other.
+- **`Start`.** What a document stores for a reference to the chain's entry
+  is SELFREF's question
+  (`work/selfref/a-profile-program-refers-to-its-entry-and-its-own-copy.md`,
+  which goes to Ev). So the stored `fillet` says `Start` in the form that
+  the stored targets have when this lands, and brings no form of its own.
