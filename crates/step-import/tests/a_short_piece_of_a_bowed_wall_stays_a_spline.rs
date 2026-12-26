@@ -2,8 +2,9 @@
 //! keeps its spline.** The kernel builds the section to the run's ε however
 //! coarse the file, and holds the edge to its wall there, so a line stands in
 //! for the section only where the two are one at the run's ε. The files are
-//! our own, of a post through a bowed wall, with the uncertainty they state
-//! raised to 1e-5 m: the post's edges on the wall bow by some 5e-6 m.
+//! our own, of a slot through a corner of a bowed wall, with the uncertainty
+//! they state raised to 1e-5 m: the slot's end on the wall is 6 mm long and
+//! bows by some 5e-6 m.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -52,12 +53,12 @@ fn read(what: &str, text: &str) -> AtRestBody<f64> {
 /// The Boolean's file states each edge on its section whole, and the file of
 /// the body read back states each on a spline of its own; both come back.
 #[test]
-fn a_post_through_a_bowed_wall_reads_back_from_a_coarse_file() {
+fn a_slot_in_a_bowed_wall_reads_back_from_a_coarse_file() {
     let tol = Tol::witness();
-    let post = ts::brick((0.0, 3.0), (-0.003, 0.003), (0.8, 0.806), tol);
-    let made = topo::union(&bowed_prism(), &at_rest(&post), tol).unwrap();
+    let slot = ts::brick((0.0, 3.0), (-2.0, -0.5), (0.8, 0.806), tol);
+    let made = topo::subtract(&bowed_prism(), &at_rest(&slot), tol).unwrap();
     let BooleanResult::Body(made) = made else {
-        panic!("a post through a wall is one body with it")
+        panic!("a slot in a corner leaves one body")
     };
     let native = at_rest(&made.body);
     let whole = read("on whole sections", &written(&native, Some("1.E-05")));
