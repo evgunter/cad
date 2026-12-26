@@ -4180,15 +4180,13 @@ pub(crate) fn line_wedges<T: Decide>(
                         NAMES_ONLY_LIVE,
                     )
                 };
-                slot.insert(EdgeAt::line(&e));
+                slot.insert(e);
             }
         }
     }
     wedges_overlap_at(body, pairs, band, |pair, side| {
-        Ok((
-            geo[&pair.edges[side]].clone(),
-            pair.ends[0].mid(pair.ends[1]),
-        ))
+        let at = pair.ends[0].mid(pair.ends[1]);
+        Ok((line_edge_at(body, &geo[&pair.edges[side]], at), at))
     })
 }
 
@@ -4273,10 +4271,10 @@ fn is_pending<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
 /// **An edge as [`wedge`] reads it at a point of it**: its key, the
 /// faces of its plus and minus halves, the unit direction its plus half
 /// runs along there, the point its reach is read from (its start), and
-/// the arm its sheets are levered at. A line edge
-/// is one all along ([`EdgeAt::line`]); a curved one is read at a point
-/// of its interior ([`curved_edge_at`]), with where that point lies on the
-/// chart of each spline face beside it (`charts`, plus then minus).
+/// the arm its sheets are levered at, with where the point lies on the
+/// chart of each spline face beside it (`charts`, plus then minus:
+/// [`spline_charts`]). [`line_edge_at`] makes a line edge's, and
+/// [`curved_edge_at`] a curved one's at a point of its interior.
 #[derive(Clone)]
 struct EdgeAt<T: Real> {
     key: EdgeKey,
@@ -4288,18 +4286,52 @@ struct EdgeAt<T: Real> {
     charts: [Option<(T, T)>; 2],
 }
 
-impl<T: Real> EdgeAt<T> {
-    /// A line edge: its direction, levered at its length.
-    fn line(e: &EdgeGeo<T>) -> Self {
-        Self {
-            key: e.key,
-            f_plus: e.f_plus,
-            f_minus: e.f_minus,
-            dir: e.dir.get(),
-            from: e.p0,
-            arm: e.len,
-            charts: [None; 2],
-        }
+/// **Line edge `e` as [`wedge`] reads it at `at`, a point of it**: one
+/// direction and one arm, its length, all along, and a spline face beside
+/// it read where the edge's stored image puts the point.
+fn line_edge_at<T: Decide>(body: &Body<T>, e: &EdgeGeo<T>, at: Point3<T>) -> EdgeAt<T> {
+    let curve = body
+        .edges
+        .get(e.key)
+        .and_then(|d| body.get_curve_geom(d.curve))
+        .and_then(crate::null::CurveGeom::certified);
+    // The edge as its reader takes it runs from its first vertex, at arc
+    // length.
+    let charts = curve.map_or([None; 2], |curve| {
+        let read = crate::straight_edge::carrier_read(body, e.key, curve);
+        let t = (at - e.p0).dot(e.dir.get());
+        spline_charts(
+            body,
+            e.key,
+            crate::straight_edge::stored_parameter(curve, &read, t),
+        )
+    });
+    EdgeAt {
+        key: e.key,
+        f_plus: e.f_plus,
+        f_minus: e.f_minus,
+        dir: e.dir.get(),
+        from: e.p0,
+        arm: e.len,
+        charts,
+    }
+}
+
+/// **Where edge `edge` at its stored parameter `t` lies on the chart of
+/// each spline face beside it**, the plus half's and the minus half's:
+/// where its stored image there puts it, which is on the face's own
+/// sheet. `None` for a face on no spline chart, or one that stores no
+/// image of the edge.
+fn spline_charts<T: Decide>(body: &Body<T>, edge: EdgeKey, t: T) -> [Option<(T, T)>; 2] {
+    let chart = |half: HalfEdgeKey| {
+        let face = body.face(body.face_of_half_edge(half)?)?;
+        face.surface().ok()?.spline_chart()?;
+        let uv = body.pcurve(half)?.pcurve().eval(t);
+        Some((uv.x, uv.y))
+    };
+    match body.edges.get(edge) {
+        Some(d) => [chart(d.he_plus), chart(d.he_minus)],
+        None => [None; 2],
     }
 }
 
@@ -6392,7 +6424,7 @@ fn floor_and_wedge<T: Decide>(
             });
         }
     };
-    match wedge(body, &EdgeAt::line(e), p, band) {
+    match wedge(body, &line_edge_at(body, e, p), p, band) {
         Ok(w) => Ok((floor, w)),
         Err(WedgeRefusal::Inside(_) | WedgeRefusal::Undecided(_)) => Err(TouchUnread::InBand),
         Err(WedgeRefusal::Unread(_, why)) => Err(why),
@@ -6849,7 +6881,7 @@ fn wedges_answer_alone<T: geom_brep::ScalarLanes>(
         Ok(sign != Sign::Negative)
     };
     for e in edges {
-        let w = wedge(body, &EdgeAt::line(e), at, band).map_err(|why| match why {
+        let w = wedge(body, &line_edge_at(body, e, at), at, band).map_err(|why| match why {
             WedgeRefusal::Inside(_) | WedgeRefusal::Undecided(_) => TouchUnread::InBand,
             WedgeRefusal::Unread(_, why) => why,
         })?;
@@ -9360,15 +9392,8 @@ fn curved_edge_at<T: Decide>(
     let Ok((dir, _)) = carrier.deriv(t).checked_direction() else {
         return Err(unread);
     };
-    let ends = body.edges.get(edge).ok_or(unread)?;
     // An image runs on the parameter its edge stores.
     let stored = crate::straight_edge::stored_parameter(curve, &read, t);
-    let chart = |face: FaceKey, half: HalfEdgeKey| {
-        let surface = body.face(face)?.surface().ok()?;
-        surface.spline_chart()?;
-        let uv = body.pcurve(half)?.pcurve().eval(stored);
-        Some((uv.x, uv.y))
-    };
     Ok(EdgeAt {
         key: edge,
         f_plus,
@@ -9376,7 +9401,7 @@ fn curved_edge_at<T: Decide>(
         dir,
         from: carrier.eval(t0),
         arm: geom_brep::edge_extent_inf(carrier, t0, t1).length(),
-        charts: [chart(f_plus, ends.he_plus), chart(f_minus, ends.he_minus)],
+        charts: spline_charts(body, edge, stored),
     })
 }
 

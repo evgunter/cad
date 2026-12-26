@@ -1957,6 +1957,59 @@ pub fn side_row<T: Real>(net: &geom::NurbsSurface<T>, side: crate::ssi::ChartSid
     }
 }
 
+/// **The control points of the row beside `side`'s own** whose basis
+/// functions a run along the side from `a` to `b` meets, the run given in
+/// the side's own parameter, either way round. `None` where an end is
+/// poison.
+///
+/// The surface's derivative across the side is, along the run, these
+/// points' less the side's own, each by its basis function and its
+/// weight and all by one positive factor: a clamped net's first span
+/// across the side is not empty. Basis functions and weights are not
+/// negative, so where the side's own row lies in a plane, and these
+/// points stand to one side of it, the surface leaves the plane to that
+/// side all along the run.
+///
+/// An end exactly at a knot asks nothing of the span past it.
+pub fn row_beside<T: geom_core::spline::SpanLocate>(
+    net: &geom::NurbsSurface<T>,
+    side: crate::ssi::ChartSide,
+    (a, b): (T, T),
+) -> Option<Vec<geom_core::Point3<T>>> {
+    use crate::ssi::{ChartAxis, ChartEnd};
+    let (nu, nv) = net.control_counts();
+    let (along, across) = match side.fixed {
+        ChartAxis::U => (net.knot_values_v(), nu),
+        ChartAxis::V => (net.knot_values_u(), nv),
+    };
+    let beside = match side.end {
+        ChartEnd::Low => 1,
+        ChartEnd::High => across.checked_sub(2)?,
+    };
+    let ends = [(a, along.locate(a)?), (b, along.locate(b)?)];
+    let first = ends.iter().map(|(_, (lo, _))| lo.span().index()).min()?;
+    let last = ends.iter().map(|(_, (_, hi))| hi.span().index()).max()?;
+    // The span a run's end starts holds none of the run.
+    let opens = |i: usize| {
+        ends.iter().all(|&(t, (_, hi))| {
+            hi.span().index() < i || geom_core::is_exact_zero(t - along.values()[i])
+        })
+    };
+    let last = (first..=last)
+        .rev()
+        .find(|&i| along.structure().span_is_nonempty(i) && !(i > first && opens(i)))?;
+    let window = first - along.degree()..=last;
+    Some(
+        window
+            .map(|k| match side.fixed {
+                ChartAxis::U => beside * nv + k,
+                ChartAxis::V => k * nv + beside,
+            })
+            .map(|i| net.control()[i])
+            .collect(),
+    )
+}
+
 /// **A collapsed side of a spline net's rectangle**: the indices of its
 /// row's control points ([`side_row`]) where every one is the row's
 /// first stored point, and `None` where some is not. The one reading of

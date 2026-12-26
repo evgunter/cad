@@ -760,6 +760,11 @@ pub(crate) enum NewCurve<T: Real> {
     /// a certificate is `Uncertified`, kept and never opened
     /// ([`geom_brep::EdgeCurve::attach`]).
     Kept(EdgeCurveSpec<T>, Vec<geom_brep::Kept<T>>),
+    /// The caller's spec, on the carrier and interval of the edge of this
+    /// half, which starts the run a `mef` parts off alone: the new edge
+    /// runs along that one, and on a spline chart its two halves take
+    /// that half's row ([`Body::rows_along`]).
+    Along(EdgeCurveSpec<T>, HalfEdgeKey),
     /// The chord line between the endpoints' points; where both
     /// endpoints are one vertex, a self-loop with no carrier until it
     /// is described ([`crate::null::NoCarrier::SelfLoop`]).
@@ -786,7 +791,7 @@ impl<T: Real> NewCurve<T> {
         p_to: Point3<T>,
     ) -> Result<EdgeCurveSpec<T>, crate::null::NoCarrier> {
         match self {
-            Self::Given(spec) | Self::Kept(spec, _) => Ok(spec),
+            Self::Given(spec) | Self::Kept(spec, _) | Self::Along(spec, _) => Ok(spec),
             Self::Chord if one_vertex => Err(crate::null::NoCarrier::SelfLoop),
             Self::Chord => Ok(EdgeCurveSpec::line_between(p_from, p_to)),
             Self::Joint => Err(crate::null::NoCarrier::Joint),
@@ -810,11 +815,19 @@ impl<T: Real> NewCurve<T> {
         })
     }
 
+    /// The half whose edge the new one runs along ([`Self::Along`]).
+    pub(crate) fn along(&self) -> Option<HalfEdgeKey> {
+        match self {
+            Self::Along(_, half) => Some(*half),
+            Self::Given(_) | Self::Kept(..) | Self::Chord | Self::Joint => None,
+        }
+    }
+
     /// The certificates the caller holds of the spec's curve.
     pub(crate) fn kept(&self) -> Vec<geom_brep::Kept<T>> {
         match self {
             Self::Kept(_, kept) => kept.clone(),
-            Self::Given(_) | Self::Chord | Self::Joint => Vec::new(),
+            Self::Given(_) | Self::Along(..) | Self::Chord | Self::Joint => Vec::new(),
         }
     }
 }
@@ -3327,6 +3340,10 @@ impl<T: Decide> Body<T> {
         )?;
         let carried = resolved.on_parent_chart;
         let after = Slot::of_spec(&surface, inherit_surface);
+        // The run is the half the new edge runs along, alone, on one chart.
+        let along = curve
+            .along()
+            .filter(|&half| carried && run.as_slice() == [half]);
         let new = self.gate_new_edge(
             curve,
             (u1, p1),
@@ -3347,38 +3364,41 @@ impl<T: Decide> Body<T> {
         // ---- The pcurve rows the new halves need (still no mutation).
         // The old loop becomes `he_plus` then he2's side, the new loop
         // `he_minus` then the run; both are re-anchored at the new half.
-        let rows = self.plan_new_site_rows(
-            &[loop_key],
-            |body| {
-                let (old_side, new_side) = if he1 == he2 {
-                    (body.site_cycle_from(he1, loop_key), Vec::new())
-                } else {
-                    let whole = body.site_cycle_from(he1, loop_key);
-                    let (run, rest) = whole.split_at(run.len());
-                    (rest.to_vec(), run.to_vec())
-                };
-                let with = |new: SiteHalf, side: Vec<HalfEdgeKey>| {
-                    core::iter::once(new)
-                        .chain(side.into_iter().map(SiteHalf::Existing))
-                        .collect::<Vec<_>>()
-                };
-                let old = body.site_face(
-                    face_key,
-                    &[(loop_key, with(SiteHalf::NewPlus, old_side))],
-                    None,
-                );
-                let new = body.new_site_face(
-                    face_key,
-                    &surface,
-                    ParentSide::With,
-                    !carried,
-                    with(SiteHalf::NewMinus, new_side),
-                )?;
-                Ok(vec![old, new])
-            },
-            &new,
-            tol,
-        )?;
+        let rows = match along.and_then(|half| self.rows_along(half, new.certified())) {
+            Some(rows) => vec![rows],
+            None => self.plan_new_site_rows(
+                &[loop_key],
+                |body| {
+                    let (old_side, new_side) = if he1 == he2 {
+                        (body.site_cycle_from(he1, loop_key), Vec::new())
+                    } else {
+                        let whole = body.site_cycle_from(he1, loop_key);
+                        let (run, rest) = whole.split_at(run.len());
+                        (rest.to_vec(), run.to_vec())
+                    };
+                    let with = |new: SiteHalf, side: Vec<HalfEdgeKey>| {
+                        core::iter::once(new)
+                            .chain(side.into_iter().map(SiteHalf::Existing))
+                            .collect::<Vec<_>>()
+                    };
+                    let old = body.site_face(
+                        face_key,
+                        &[(loop_key, with(SiteHalf::NewPlus, old_side))],
+                        None,
+                    );
+                    let new = body.new_site_face(
+                        face_key,
+                        &surface,
+                        ParentSide::With,
+                        !carried,
+                        with(SiteHalf::NewMinus, new_side),
+                    )?;
+                    Ok(vec![old, new])
+                },
+                &new,
+                tol,
+            )?,
+        };
 
         // ---- Mutation (infallible from here on). ----
         // Minting order (documented on `mef`): surface (for New),
@@ -4092,6 +4112,43 @@ impl<T: Decide> Body<T> {
             }
             Err(kind) => Ok(NewEdge::NoCarrier(kind)),
         }
+    }
+
+    /// **The rows of a new edge `new` along `half`'s**, for the `mef` that
+    /// parts `half` off alone. The new edge is on `half`'s carrier and
+    /// interval, so its image on their chart is `half`'s, row and
+    /// certificate: its plus half takes `half`'s place in the loop, with
+    /// the joint into it, and in the new face's loop `half` and the minus
+    /// half meet end to end on one image, two identity joints. The joint
+    /// out of `half`'s old place reads the same image, and stands.
+    ///
+    /// `None` where `half` is on no spline chart, whose rows the site
+    /// mint derives, or stores no row there: the face is not minted.
+    ///
+    /// The caller states `new` from `half`'s edge ([`NewCurve::Along`]); a
+    /// row that is not over that interval is one tier 3 refuses at rest.
+    fn rows_along(&self, half: HalfEdgeKey, new: Option<&EdgeCurve<T>>) -> Option<SiteRows<T>> {
+        let on = self.proven_face(self.face_of_half_edge(half)?);
+        on.slot().described().ok()?.spline_chart()?;
+        let (row, new) = (self.pcurve(half)?, new?);
+        let same = |a: T, b: T| geom_core::bit_identity::eq_bits(&a, &b) != Some(false);
+        debug_assert!(
+            same(new.params().0, row.params().0) && same(new.params().1, row.params().1),
+            "a new edge along {half:?} is stated over another interval than its row"
+        );
+        let identity = crate::joint::JointElement::IDENTITY;
+        let mut joints = vec![
+            (SiteHalf::Existing(half), identity),
+            (SiteHalf::NewMinus, identity),
+        ];
+        joints.extend(self.joint(half).map(|into| (SiteHalf::NewPlus, into)));
+        Some(SiteRows::Mint {
+            images: vec![
+                (SiteHalf::NewPlus, row.clone()),
+                (SiteHalf::NewMinus, row.clone()),
+            ],
+            joints,
+        })
     }
 
     /// [`Body::plan_site_rows`] for a make operator's new edge: none

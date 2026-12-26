@@ -4588,7 +4588,12 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             |side: crate::readback::EdgeSide| body.proven_face(side.face).expect_described();
         let (surf1, surf2) = (surface_of(sides.plus), surface_of(sides.minus));
         let existing = body.proven_edge(edge).certified().cloned();
-        let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
+        let draft = crate::pcurves::intersection_draft(
+            body,
+            [sides.plus.half_edge, sides.minus.half_edge],
+            existing.as_ref(),
+            (p0, p1),
+        );
         let (carrier, interval) = draft.span();
         let reach_read =
             pass.points()

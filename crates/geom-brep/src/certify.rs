@@ -5443,22 +5443,26 @@ fn held_near<T: Real>(
 }
 
 impl<T: SpanLocate> IntersectionDraft<T> {
+    /// The draft on the edge's own carrier and interval, a line's too:
+    /// for an edge whose image on a chart is stored over them.
+    pub fn keeping(edge: &EdgeCurve<T>) -> Self {
+        let (t0, t1) = edge.params();
+        Self {
+            witness: edge.mid_point(),
+            carrier: edge.carrier().clone(),
+            param_start: t0,
+            param_end: t1,
+            kept: true,
+            own: Some((t0, t1)),
+        }
+    }
+
     /// Reads the edge from its certified curve, if it has one, and the
     /// points of `start(he_plus)` and `end(he_plus)`.
     pub fn of(existing: Option<&EdgeCurve<T>>, p0: Point3<T>, p1: Point3<T>) -> Self {
         let own = existing.map(EdgeCurve::params);
         match existing.filter(|c| c.carrier().is_curved()) {
-            Some(c) => {
-                let (t0, t1) = c.params();
-                Self {
-                    witness: c.mid_point(),
-                    carrier: c.carrier().clone(),
-                    param_start: t0,
-                    param_end: t1,
-                    kept: true,
-                    own,
-                }
-            }
+            Some(c) => Self::keeping(c),
             None => {
                 let chord = EdgeCurveSpec::line_between(p0, p1);
                 Self {
