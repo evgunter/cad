@@ -3446,8 +3446,22 @@ fn candidates<T: Decide>(
 /// `other` holds the end's foot, and the end touches it, or `other`
 /// ends between `q` and the foot, within ε of `seg`'s carrier and over
 /// the part of `seg` between `q` and its end, and that end touches
-/// `seg`. Neither reads clear. Were `q` off either segment, the
+/// `seg`. Neither reads clear, unless the touch is at a vertex the pair
+/// shares, which the adjacency discounts. Were `q` off either segment, the
 /// candidate is a miss, which the ends settle anyway.
+///
+/// **The discount may absorb a crossing settled on a shared vertex, however
+/// far along it is.** The distance grows from `q` to that vertex and is
+/// within ε there, so at every member of a box the vertex and all of `seg`'s
+/// carrier back to `q` stand by `other`'s carrier as the joint itself does:
+/// the lobe the two close is ε deep at most, or as deep as the vertex's
+/// distances from the two carriers together, where two arcs end either side
+/// of it. (An arc's own is within ε, by its consistency, and a line's is
+/// none.) Near what two cells share every pair is within the band, and how
+/// far that runs is not measured (`[topology.census]`). The bound rests on
+/// both readings, each at every member: that the end is on `other`'s carrier,
+/// and that it is nearer `q` than the rival, past which lies the peak. It is
+/// why the settle does not read how far `q` is from the vertex.
 ///
 /// So the end read confines the settle to `q`'s stretch, at any
 /// crossing angle: at a steep crossing that stretch is short, and the
