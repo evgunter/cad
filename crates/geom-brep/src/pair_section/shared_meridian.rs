@@ -139,9 +139,10 @@ impl<T: Decide> SharedMeridian<T> {
         torus: &Surface<T>,
         band: Band,
     ) -> Result<Option<Self>, Indeterminate> {
-        let (&Surface::Cylinder { radius, .. }, Some(axis), Some(ring)) =
-            (cylinder, cylinder.axis_line(), Ring::of(torus))
-        else {
+        let &Surface::Cylinder { radius, .. } = cylinder else {
+            return Ok(None);
+        };
+        let (Some(axis), Some(ring)) = (cylinder.axis_line(), Ring::of(torus)) else {
             return Ok(None);
         };
         match square_pose(ring.frame().axis_line(), axis, ring.ball(), band) {
@@ -381,7 +382,7 @@ impl SharedMeridian<f64> {
         let ([branch], &[first, second]) = (carried.components(), nodes) else {
             return Err(not_one_loop);
         };
-        let Curve3::Periodic(turn) = branch.carrier().curve() else {
+        let Some(turn) = branch.carrier().curve().period() else {
             return Err(not_one_loop);
         };
         let foot = |node: SectionNode<f64>| match carried.site(node.point, band)? {
@@ -391,12 +392,11 @@ impl SharedMeridian<f64> {
             )),
         };
         let feet = [foot(first)?, foot(second)?];
-        let turn = turn.period();
         [(0, 1), (1, 0)]
             .into_iter()
             .map(|(from, to)| {
                 let (t0, t1) = (feet[from], feet[to]);
-                let span = (t0, if t1 > t0 { t1 } else { t1 + turn });
+                let span = (t0, if t1 > t0 { t1 } else { t1 + turn.length() });
                 let net = Curve3::Nurbs(net_over(branch.carrier().curve(), span));
                 let span_of = fitted_span(&net);
                 let forward = {
