@@ -93,3 +93,17 @@ the linted CSVs and which the M11 addendum does not report either.
 Found by INSTR unit 12 (`k-lint-last-round-is-eps-coupled-but-unrostered`),
 which ran the sweep to settle whether `props_quad_last_round` has a
 distribution and read these figures off the same run.
+
+## Closed
+
+The M11 addendum now says at its head that its corpus figures are
+`c39a904e`'s, and gives this row's 2026-09-16 reading and the 2026-11-10
+one (`9fe94da35`). `docs/k-report-data/README.md` no longer points at the
+closed METER row: it says that the committed half is guarded, that the
+fresh half is read by hand, and that the 2026-11-10 addendum is the
+latest such reading. No sweep was run for this. Why the population fell
+between 09-08 and 09-16 was not established, and the 11-10 sweep, at
+about four million samples a row, has superseded both. No register was
+added: comparing a fresh sweep with the committed era stays a hand
+reading. The floor's re-derivation is
+`work/instr/k-lints-definite-floor-is-read-off-a-retired-predicate.md`.

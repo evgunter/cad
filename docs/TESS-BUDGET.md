@@ -587,6 +587,13 @@ successive readers on the block above, each re-deriving the same
 disagreement and none of them able to see that it was the fix rather
 than the drift.
 
+**A re-cut that fails a census also re-runs the transcription sweep.**
+Search the tree for the figures that the failed assertions held before
+the re-cut, and point each current-tense copy at the census. The
+pattern comes from the assertions each time, because one written down
+goes stale at the next re-cut. The census's module docs ("The
+transcription sweep") say what it cannot match.
+
 **An `uncovered` scene FAILS the gate, and the PR that grows the
 corpus is the PR that folds it.** (One rule, described here for its
 RECOURSE, as the two paragraphs above describe theirs. The roster of
