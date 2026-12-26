@@ -41,3 +41,10 @@ held them wait on them and keep the rest at P1.
 - 2026-12-26 — Took `a-spline-walls-collapsed-side-is-not-read-at-a-dual` from DUALFINISH, now P1,
   single full review: it says what a stored point is at a dual, for every
   reader. Lane `splinewall/dual-pole`, on this session's machine.
+- 2026-12-26 — **How a wall goes round the turn: one wall for each run.** Both
+  designers' first reports agree, with the net as today's means. I had the row
+  say that the C¹ clause cuts such a wall, which was wrong: it cuts a net that
+  has a break, and the kernel can write one that has none. Built as an
+  application of PRs 6014 and 10406. The one sentence that would say so in
+  `[topology.conventions]` is an `[ev]` PR, and nothing waits on it. The egg's
+  check waits on two more rows. The nets are being measured.
