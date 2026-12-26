@@ -265,7 +265,7 @@ fn a_bare_offset_is_a_no_once_one_end_is_off() {
 #[test]
 fn an_end_its_bounds_do_not_settle_refuses_as_a_straddle() {
     use core::f64::consts::{FRAC_PI_2, PI};
-    let square = || profile(LoopProgram::rectangle(1.0, 0.0, 2.0, 1.0).unwrap());
+    let square = || profile(LoopProgram::rectangle(1.5, 0.5, 1.0, 1.0).unwrap());
     let (doc, first) = insert(doc(), square());
     let (doc, over) = insert(doc, square());
     let (doc, last) = insert(doc, square());
@@ -336,7 +336,7 @@ fn an_end_its_bounds_do_not_settle_refuses_as_a_straddle() {
 /// outer wall of one, the others stand where the turn puts them.
 #[test]
 fn a_plane_turns_into_each_copys_own_frame() {
-    let (doc, block, _) = extruded(LoopProgram::rectangle(1.0, 0.0, 2.0, 1.0).unwrap(), 1.0);
+    let (doc, block, _) = extruded(LoopProgram::rectangle(1.5, 0.5, 1.0, 1.0).unwrap(), 1.0);
     let (doc, _, ring) = fixture::ring(doc, block, ("k", 3), editor_core::TargetAxis::Z);
     let ev = eval(&doc);
     let outer = facing(&ev, ring, [1.0, 0.0, 0.0]);
