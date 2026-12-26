@@ -93,8 +93,8 @@ not profile it. Another agent was building while I timed.
 - **Structure 3.** One proof, one search and one sum, cleanly apart. But "square to the pull" is a precondition that
   no type or test holds, and it broke.
 - **Test quality 3.** The constants are pinned well. Pose is not varied where the proof depends on it.
-- **Honesty of the docs 3.** Candid about limits and mostly right. Three sentences are false: convex steps, no move to
-  `Proven`, and what the limit counts.
+- **Honesty of the docs 3.** Candid about limits and mostly right. Two sentences are false: convex steps, and what the
+  limit counts. A third, that no move went to `Proven`, was true of its draws and misleads.
 
 ## Style
 
