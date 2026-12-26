@@ -72,3 +72,12 @@ the nominal and nothing over the box.
 `first_road` is gone, its callers ask the one door, `is_whole` keeps a reading
 that straddles, `beside` too, and the three not settled are drawn. `pose.rs` is also in PRs
 11050 and 10980: ask that lane before touching it.
+
+## Read 2026-12-26 (nothing run)
+
+Still so in this checkout for both. `first_road` drops a reading that is not
+the answer by `dropped_under("F84")`, an undecided one too. In `beside`, `past`
+turns an undecided `EdgePairPose::Overlap` into "not positive", which answers
+`Ends` or `Open(None)` as an `Ok`, and the `Ok` arm ends in
+`splice_superseded`. Only an undecided `Offset` keeps its record there
+(`Beside::Open(Some(..))`), so the overlap has no such way out yet.

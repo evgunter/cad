@@ -852,6 +852,12 @@ pub trait FinishedBody:
     #[doc(hidden)]
     fn kept_verdict(&self, kernel: KernelOnly) -> Option<KeptVerdict<Self::Scalar>>;
 
+    /// **The class tier 3 kept of `edge`** ([`crate::Tier3Facts::class`]),
+    /// at a dual its base's, which keeps every key. `None` where the body
+    /// was finished with none.
+    #[must_use]
+    fn edge_class(&self, edge: crate::EdgeKey) -> Option<crate::EdgeClass>;
+
     /// **Its face boxes**, for a search to start at
     /// ([`crate::face_boxes::HeldBoxes`]). **The kernel's alone**
     /// ([`KernelOnly`]).
@@ -1013,6 +1019,10 @@ impl<T: AtRestPolicy<Finished = Self>> FinishedBody for AtRestBody<T> {
 
     fn kept_verdict(&self, _: KernelOnly) -> Option<KeptVerdict<T>> {
         Some(AtRestBody::kept_verdict(self))
+    }
+
+    fn edge_class(&self, edge: crate::EdgeKey) -> Option<crate::EdgeClass> {
+        self.geometric().facts().class(edge)
     }
 
     fn held_boxes(&self, _: KernelOnly) -> &crate::face_boxes::HeldBoxes<T> {
@@ -2431,6 +2441,7 @@ impl CensusEscalation {
                     | Region::TrimOffFace { .. }
                     | Region::MissingCache { .. }
                     | Region::ArmUnbounded { .. }
+                    | Region::KindUnbuilt { .. }
                     | Region::SeamBranch { .. }
                     | Region::LoopWinds { .. }
                     | Region::RestOfSurface { .. }
@@ -2868,6 +2879,7 @@ impl ValidationError {
             | Self::RingNestingUndecided { .. }
             | Self::CycleOffFaceSide { .. }
             | Self::CycleSideUndecided { .. }
+            | Self::FaceRegionUnbuilt { .. }
             | Self::RingWoundWithFace { .. }
             | Self::LoopsNotShownApart { .. }
             | Self::LoopPlaceUnread { .. }
@@ -3651,6 +3663,10 @@ pub(crate) mod standing_tests {
         (
             "LoopSelfMeetingUndecided/Unsided",
             "a part no direction is read out of yet; parted, nothing asks",
+        ),
+        (
+            "LoopSelfMeetingUndecided/NoParts",
+            "an edge not read as parts that run on; straightened, nothing asks",
         ),
     ];
 

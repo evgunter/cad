@@ -76,7 +76,8 @@ impl<'s, T: Decide> Variety<'s, T> {
     /// **`carrier`, where its decided residual vanishes on its whole real
     /// variety** (module docs), for a kind that is a quadric: a plane, a
     /// cylinder, a sphere, a cone. `None` for every other kind, a torus
-    /// included: a torus is a member by its ring, [`Variety::of`]'s. The
+    /// included: a torus is a member by its ring, [`Variety::of`]'s,
+    /// and a spheroid, a quadric too, has no reader yet. The
     /// one list of the quadric carriers the certificate holds for,
     /// matched exhaustively so a new kind decides here.
     #[must_use]
@@ -86,7 +87,8 @@ impl<'s, T: Decide> Variety<'s, T> {
             | Surface::Cylinder { .. }
             | Surface::Sphere { .. }
             | Surface::Cone { .. } => Some(Self { carrier }),
-            Surface::Torus { .. }
+            Surface::Spheroid { .. }
+            | Surface::Torus { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => None,

@@ -1298,11 +1298,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         // place, lumped on its certificate
         // ([`super::sectors::junction_lump`]).
         if class == Some(crate::contact::GlueClass::Junction) {
-            let read = declared.read(
-                &[(piercing, s.face, pierced_op, contact.face)],
-                Coincide::TangentSide,
-                &[],
-            );
+            let read = declared.declared_read(&[(piercing, s.face, pierced_op, contact.face)]);
             let lump = super::sectors::junction_lump(
                 declared
                     .junction(piercing, s.face, pierced_op, contact.face)
@@ -1325,11 +1321,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 .proven_face(contact.face)
                 .expect_described()
                 .clone();
-            let read = declared.read(
-                &[(piercing, s.face, pierced_op, contact.face)],
-                Coincide::TangentSide,
-                &[],
-            );
+            let read = declared.declared_read(&[(piercing, s.face, pierced_op, contact.face)]);
             let reach = declared.reach_of(piercing, s.face, pierced_op, contact.face)?;
             let second = super::sectors::SecondArm::of(
                 declared.shared_run(piercing, s.face, pierced_op, contact.face),
@@ -4093,7 +4085,7 @@ const fn one_sheeted(kind: geom::SurfaceKind) -> bool {
     match kind {
         // Each is embedded; a torus of this kind is a ring's, whose tube
         // stays off the axis.
-        K::Plane | K::Cylinder | K::Sphere | K::Torus => true,
+        K::Plane | K::Cylinder | K::Sphere | K::Spheroid | K::Torus => true,
         // The double cone, whose two nappes meet at the apex.
         K::Cone => false,
         // A horn's two ends meet at its one apex, and the kind does not say
@@ -4478,15 +4470,14 @@ fn pierce_apex_germ<T: crate::props::AtRestPolicy>(
     } else {
         None
     };
-    let dir = match codes {
-        (SideCode::On, _) => s.start.map(v).normalize(),
-        (_, SideCode::On) => s.end.map(v).normalize(),
+    // The direction inside the sector, of the rulings the section leaves
+    // the apex along: a bound the pierced face holds, or the one between.
+    let inside = |rulings: &dyn Fn() -> Result<Vec<Vec3<T>>, BooleanError>| match codes {
+        (SideCode::On, _) => Ok(s.start.map(v).normalize()),
+        (_, SideCode::On) => Ok(s.end.map(v).normalize()),
         _ => {
-            let rulings = match node {
-                Some((section, n)) => super::node::carried_node(section, n)?.lines.to_vec(),
-                None => super::join::plane_apex_rulings(sections, pair.0, pair.1, band)?,
-            };
-            crate::chord_join::apex_section_ruling(&rulings, apex, (s.start, s.end), s.arm, band)
+            crate::chord_join::apex_section_ruling(&rulings()?, apex, (s.start, s.end), s.arm, band)
+                .map(|ruling| ruling.map(v))
                 .map_err(|fault| match fault {
                     ApexRulingFault::Escalated(_) => super::refusal_routes::AskedReading::held(
                         super::refusal_routes::AskedReading::of_apex_ruling(&fault),
@@ -4496,16 +4487,18 @@ fn pierce_apex_germ<T: crate::props::AtRestPolicy>(
                         face: s.face,
                         reading,
                     },
-                })?
-                .map(v)
+                })
         }
     };
     let (dir, branch) = match node {
-        Some(node) => {
-            let (branch, ray) = super::node::apex_arc(node, dir, s.arm.projected(), band)?;
+        Some((section, n)) => {
+            let dir = inside(&|| Ok(super::node::carried_node(section, n)?.lines.to_vec()))?;
+            let (branch, ray) = super::node::apex_arc((section, n), dir, s.arm.projected(), band)?;
             (ray, branch)
         }
         None => {
+            // The site's own reading first: an open conic passing the apex
+            // within the band refuses there, by how near it passes.
             let branch = germ_branch(
                 sections,
                 (piercing_body, pierced_body),
@@ -4514,7 +4507,8 @@ fn pierce_apex_germ<T: crate::props::AtRestPolicy>(
                 p,
                 band,
             )?;
-            (dir, branch)
+            let rulings = || super::join::plane_apex_rulings(sections, pair.0, pair.1, band);
+            (inside(&rulings)?, branch)
         }
     };
     Ok((Leaned::upright(dir), branch))
@@ -5720,6 +5714,7 @@ mod tests {
             arm: geom_core::test_support::fixture_lever(40.0),
             reach: DividerReach::Without(NoReach::CutWithoutFarSide),
             bend: Some(Vec3::new(0.0, 0.0, 0.0)),
+            run: None,
         };
         let got = octant_reads(
             [
@@ -7153,3 +7148,7 @@ mod vtxfac_review_rows;
 #[cfg(test)]
 #[path = "vtxfac_held_carrier_rows.rs"]
 mod vtxfac_held_carrier_rows;
+
+#[cfg(test)]
+#[path = "vtxfac_tied_solids_rows.rs"]
+mod vtxfac_tied_solids_rows;

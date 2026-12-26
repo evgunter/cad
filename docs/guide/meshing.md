@@ -99,12 +99,19 @@ def signed_volume(mesh):
 
 
 def is_closed(mesh):
-    """Every directed triangle edge has exactly one opposite twin."""
+    """There are triangles, and every directed edge of one has exactly
+    one opposite twin.
+
+    The first half matters: a mesh with no triangles has no edge to be
+    unmatched, and it is the mesh of no solid.
+    """
     seen = {}
     for i, j, k in mesh.triangles:
         for a, b in ((i, j), (j, k), (k, i)):
             seen[(a, b)] = seen.get((a, b), 0) + 1
-    return all(n == 1 and seen.get(e[::-1]) == 1 for e, n in seen.items())
+    return bool(seen) and all(
+        n == 1 and seen.get(e[::-1]) == 1 for e, n in seen.items()
+    )
 
 
 # A washer: a rectangle revolved a full turn about the y axis, so
@@ -217,6 +224,6 @@ present, and `None` where the refusal has none:
 | `invalid_chordal_tolerance` | `value`, the budget refused |
 | `resolution_overflow` | `value`, the count that passed the cap. δ was probably a mistake |
 | `certificate_exceeded` | `bound`, the worst triangle's deviation, and `requested` |
-| `unsupported_nurbs_face`, `unsupported_curve` | a face or edge that the mesher cannot do yet. `note` says why |
+| `unsupported_nurbs_face`, `unsupported_surface`, `unsupported_curve` | a face or edge that the mesher cannot do yet. `note` says why |
 
 There are others, so keep a branch for a `variant` that you do not know.
