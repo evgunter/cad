@@ -53,7 +53,7 @@ whose side is not read. What is left of this row is the cylinder, the cone and
 the sphere, and the thin torus face of the last section.
 
 What a turned pair of torus faces has wrong is an overlap, and check 6 and
-the measurement count it (`geom_brep::props::quad::torus_region_cover`,
+the measurement count it (`geom_brep::props::quad::region_cover_by_area`,
 `crates/geom-brep/README.md`, C12). Before, a torus (major 1.5, minor 0.5)
 less the half space `x ≥ 0.5`, its two torus faces turned, passed
 `topo::finish` at volume 10.3009, twice the torus's 7.4022 less the piece's

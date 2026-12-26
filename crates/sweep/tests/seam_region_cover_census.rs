@@ -13,6 +13,7 @@
 use crate::seam_region_common::{
     flipped, seam_region, sphere_faces, split_at_meridian, split_inside, two_lunes, v,
 };
+use geom::Surface;
 use geom_brep::props::PropsError;
 use geom_core::Tol;
 use sweep::test_support::{ball_poled, brick, finished};
@@ -184,7 +185,8 @@ fn drilled(cuts: &[f64], tol: Tol) -> Body<f64> {
 fn at_the_door(body: &Body<f64>, tol: Tol) -> PropsError {
     let to = topo::test_support::pinned_resolution(tol);
     // Raw door: the bodies are ones that tier 3 refuses by their sphere
-    // region's census (SeamRegionOvercovered) or as a lamina (LaminaWedge).
+    // region's census (SeamRegionOvercovered), as a lamina (LaminaWedge) or
+    // by a spheroid's kind (EdgeCertification).
     match topo::test_support::measure_unvalidated(body, tol, to) {
         Err(topo::MassPropsError::Face { source, .. }) => source,
         other => panic!("{other:?}"),
@@ -225,6 +227,26 @@ fn a_ball_drilled_across_its_seams_with_its_sphere_faces_turned_is_refused() {
             PropsError::SeamRegionSensesDisagree
         );
     }
+    // The same body on a spheroid of equal radii: no reader takes a
+    // spheroid's face with such an edge, and the count says so by the kind.
+    let mut spheroid = body.clone();
+    let key = body.get_face(sphere_faces(&body)[0]).unwrap().surface;
+    let Some(&Surface::Sphere { frame, radius }) = body.get_surface(key) else {
+        panic!("the lunes' sphere");
+    };
+    let radii = geom::SpheroidRadii::fixture(radius.get(), radius.get(), tol);
+    let surface = Surface::Spheroid { frame, radii };
+    assert!(topo::test_support::restate_surface(
+        &mut spheroid,
+        key,
+        surface
+    ));
+    assert_eq!(
+        at_the_door(&spheroid, tol),
+        PropsError::KindUnbuilt {
+            kind: geom::SurfaceKind::Spheroid
+        }
+    );
 }
 
 /// Four lunes of unequal width, one of them clear of the rod: its closed form

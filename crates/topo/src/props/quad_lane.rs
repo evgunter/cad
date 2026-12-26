@@ -635,6 +635,11 @@ fn chart_of<T: Decide + geom_core::CertifiedBounds>(
             },
             poles: None,
         },
+        Surface::Spheroid { .. } => {
+            return Err(PropsError::KindUnbuilt {
+                kind: geom::SurfaceKind::Spheroid,
+            });
+        }
         _ => {
             return Err(PropsError::QuadratureUnsupported {
                 what: "a trimmed face with no volume lane on its chart — a cone face is \
