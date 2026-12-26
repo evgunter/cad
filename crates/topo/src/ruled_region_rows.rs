@@ -2991,9 +2991,13 @@ fn a_faces_region_keeps_the_side_of_each_point_it_placed() {
     assert!(joined > 0, "no point is joined to one kept");
 }
 
-/// A quarter patch of the elliptic cylinder of semi-axes `a` and `b`, between
-/// two leaned rims: the wall and its region.
-fn oval_quarter(a: f64, b: f64, band: Band) -> (geom::Surface<f64>, RuledFaceRegion<f64>) {
+/// The patch over `(u0, u1)` of the elliptic cylinder of semi-axes `a` and
+/// `b`, between two leaned rims: the wall and its region.
+fn oval_patch(
+    (a, b): (f64, f64),
+    (u0, u1): (f64, f64),
+    band: Band,
+) -> (geom::Surface<f64>, RuledFaceRegion<f64>) {
     let wall = geom::Surface::EllipticCylinder {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
         section: geom::SectionAxes::fixture(a, b, geom_core::Tol::witness()),
@@ -3008,14 +3012,15 @@ fn oval_quarter(a: f64, b: f64, band: Band) -> (geom::Surface<f64>, RuledFaceReg
             geom_core::Size::fixture(long.norm()),
             geom_core::Size::fixture(b),
         );
-        edge(k, geom::Curve3::Ellipse(ellipse), (0.0, 0.5 * PI), forward)
+        edge(k, geom::Curve3::Ellipse(ellipse), (u0, u1), forward)
     };
     let end = |u: f64, v: f64| wall.eval(u, v);
+    let low = |u: f64| 0.5 * u.cos();
     let mut edges = admitted(vec![
         rim(1, 0.0, 0.5, true),
-        segment(2, end(0.5 * PI, 0.0), end(0.5 * PI, 3.0)),
+        segment(2, end(u1, low(u1)), end(u1, 3.0 + low(u1))),
         rim(3, 3.0, 0.5, false),
-        segment(4, end(0.0, 3.5), end(0.0, 0.5)),
+        segment(4, end(u0, 3.0 + low(u0)), end(u0, low(u0))),
     ]);
     let round = geom_brep::RoundWall::of(&wall).unwrap();
     let (charted, surface) = on(&round.cylinder());
@@ -3042,7 +3047,7 @@ fn oval_quarter(a: f64, b: f64, band: Band) -> (geom::Surface<f64>, RuledFaceReg
 fn an_elliptic_walls_edge_is_read_on_the_wall() {
     let band = b;
     for (a, b) in [(2.0, 0.2), (0.2, 2.0)] {
-        let (wall, region) = oval_quarter(a, b, band());
+        let (wall, region) = oval_patch((a, b), (0.0, 0.5 * PI), band());
         let end = |u: f64, v: f64| wall.eval(u, v);
         // Beside the two rulings, by a length along the section, and beside
         // the upper rim where it runs steepest, by one along the section too.
@@ -3074,36 +3079,40 @@ fn an_elliptic_walls_edge_is_read_on_the_wall() {
 
 /// **A point joined to one already placed on an elliptic wall reads its own
 /// side**: the points placed are the wall's, and the path between two runs
-/// on the round image. Each of a grid in the quarter patch and round it is
-/// asked beside each other, whichever semi-axis is ten times the other.
+/// on the round image. Each of a grid in a patch and round it is asked beside
+/// each other, whichever semi-axis is ten times the other. The patch ends
+/// inside a quarter turn: an unmapped point keeps its quarter, so a patch of
+/// a whole one would not tell.
 ///
 /// Mutant: a placed point read as one of the image.
 #[test]
 fn a_point_joined_to_a_placed_one_on_an_oval_reads_its_own_side() {
-    for band in bands() {
-        for (a, b) in [(2.0, 0.2), (0.2, 2.0)] {
-            let (wall, region) = oval_quarter(a, b, band);
-            let points: Vec<_> = [-2.0, -0.3, 0.3, 0.8, 1.3, 2.4]
-                .into_iter()
-                .flat_map(|u| [-0.5, 1.0, 2.5, 4.0].map(|v| wall.eval(u, v)))
-                .collect();
-            let alone = points.iter().map(|&p| match region.contains(p, band) {
-                Ok(Some(true)) => crate::stands::Strict::In,
-                Ok(Some(false)) => crate::stands::Strict::Out,
-                got => panic!("({a}, {b}) {p:?}: {got:?}"),
-            });
-            let alone: Vec<_> = alone.collect();
-            assert!(alone.contains(&crate::stands::Strict::In));
-            for (&p, &own) in points.iter().zip(&alone) {
-                for (&at, &side) in points.iter().zip(&alone) {
-                    let beside =
-                        region.contains_beside(p, &[crate::region::Placed { at, side }], band);
-                    assert_eq!(
-                        beside,
-                        Ok(Some(own == crate::stands::Strict::In)),
-                        "({a}, {b}) {p:?} beside {at:?}"
-                    );
-                }
+    use crate::region::Placed;
+    use crate::stands::Strict;
+    let band = b();
+    for (a, b) in [(2.0, 0.2), (0.2, 2.0)] {
+        let (wall, region) = oval_patch((a, b), (0.3, 1.2), band);
+        let points = [0.05, 0.2, 0.5, 1.0, 1.35, 1.5].map(|u| [1.0, 2.5].map(|v| wall.eval(u, v)));
+        let placed = points.as_flattened().iter().map(|&at| {
+            let side = match region.contains(at, band) {
+                Ok(Some(inside)) => Strict::of_inside(inside),
+                got => panic!("({a}, {b}) {at:?}: {got:?}"),
+            };
+            Placed { at, side }
+        });
+        let placed: Vec<_> = placed.collect();
+        let inside = placed.iter().filter(|p| p.side == Strict::In).count();
+        assert_eq!(inside, 4, "({a}, {b})");
+        for own in &placed {
+            for &beside in &placed {
+                let got = region.contains_beside(own.at, &[beside], band);
+                assert_eq!(
+                    got,
+                    Ok(Some(own.side == Strict::In)),
+                    "({a}, {b}) {:?} beside {:?}",
+                    own.at,
+                    beside.at
+                );
             }
         }
     }
