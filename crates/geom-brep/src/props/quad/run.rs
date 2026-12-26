@@ -912,39 +912,39 @@ pub fn yield_rank(removable: f64, next_cost: usize) -> f64 {
     }
 }
 
-/// **Whether a block of an area is worth a step beside the best thing a walk
-/// could refine**, by what each buys for its work: at least half of it. A
-/// batch fills itself with rounds of the flux down to the least of them
-/// ([`batch_end`]), but not with an area no answer waits on enough; and where
-/// an area's width lies in one corner, the walk asks again as soon as it has
-/// cut that corner, and follows the width down.
-#[must_use]
-pub fn worth_beside(block: f64, best: f64) -> bool {
-    2.0 * block >= best
-}
+/// How far under the best yield a batch reaches ([`batch_end`]). A round of
+/// the flux takes its yield down by about this or more, its width falling by
+/// four and its work doubling at least, so what stands within it of the best
+/// is what a walk taking one part at a time would come to before the best
+/// part's next round. A cut of an area's block takes its yield down by less,
+/// so a batch of blocks reaches somewhat past that.
+const BATCH_BAND: f64 = 8.0;
 
 /// **How far a batch runs down units ranked widest first**: over
 /// `units`, `(rank, cost)` pairs sorted by [`yield_rank`] most first, the
-/// count a step refines and the work it takes, for faces that have had
-/// `refined` spent on refining them and a question with `left` to spend.
+/// count a step refines and the work it takes, for a question with `left` to
+/// spend.
 ///
-/// The batch takes the ranks in order while the next rank's whole cost
-/// fits `left`, and stops once it holds as much work as `refined`, so each
-/// step about doubles that and a question takes a number of steps
-/// logarithmic in its budget. A larger batch would reach down to units that
-/// the answer may not need, and a smaller one would set the lanes up more
-/// often for the same rounds, which the work does not count. A rank is the
-/// units of one yield, taken whole or not at all, so the batch depends on
-/// the units' yields and costs alone, never on their order or on how the
-/// surface is cut into faces. `(0, 0)` where nothing can refine or the best
-/// rank does not fit.
+/// The batch takes the ranks in order down to [`BATCH_BAND`] under the best,
+/// while the next rank's whole cost fits `left`. So the best yield falls by
+/// about that a step, and a walk takes a number of steps logarithmic in how
+/// far the yields have to fall. A smaller batch would set the lanes up more
+/// often for the same rounds, which the work does not count, and a larger one
+/// would reach down to parts that the answer may never need.
+///
+/// **It is read off the units alone**, and never off what was spent to come
+/// to them. A rank is the units of one yield, taken whole or not at all, so
+/// the batch does not depend on their order or on how the surface is cut into
+/// faces either. `(0, 0)` where nothing can refine or the best rank does not
+/// fit.
 #[must_use]
-pub fn batch_end(units: &[(f64, usize)], refined: usize, left: usize) -> (usize, usize) {
-    let target = refined.max(1);
+pub fn batch_end(units: &[(f64, usize)], left: usize) -> (usize, usize) {
+    let best = units.first().map_or(0.0, |unit| unit.0);
+    let near = units.partition_point(|unit| BATCH_BAND * unit.0 >= best);
     let (mut taken, mut end) = (0usize, 0usize);
-    while end < units.len() && taken < target {
+    while end < near {
         let rank = units[end].0.to_bits();
-        let width = units[end..]
+        let width = units[end..near]
             .iter()
             .take_while(|(y, _)| y.to_bits() == rank)
             .count();
@@ -1412,6 +1412,26 @@ mod tests {
             f64::INFINITY,
             "a reading with no bound ranks first"
         );
+    }
+
+    /// **A batch takes what stands near the best, whole ranks, within what is
+    /// left**, and nothing far under it however much is left: the ranks here
+    /// are 16, 16, 4, 2, and one a millionth of the best.
+    #[test]
+    fn a_batch_reaches_a_fixed_share_under_the_best() {
+        let units = [(16.0, 3), (16.0, 3), (4.0, 5), (2.0, 7), (16e-6, 1)];
+        for (left, want) in [
+            (usize::MAX, (4, 18)),
+            (18, (4, 18)),
+            (17, (3, 11)),
+            (6, (2, 6)),
+            (5, (0, 0)),
+        ] {
+            assert_eq!(batch_end(&units, left), want, "{left} left");
+        }
+        let unbounded = [(f64::INFINITY, 2), (f64::INFINITY, 2), (16.0, 3)];
+        assert_eq!(batch_end(&unbounded, 100), (2, 4), "no bound yet, first");
+        assert_eq!(batch_end(&[], 100), (0, 0));
     }
 
     #[test]

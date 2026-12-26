@@ -747,9 +747,8 @@ fn a_multi_solid_certificate_split_across_rounds_continues_to_the_measurement() 
 /// So what a walk refines next follows from the faces as they stand, and not
 /// from which question left them there or what reading them cost.
 ///
-/// Red where a batch is sized by what its question has spent, its reading
-/// included: the whole walk's batches then start at the size of the reading,
-/// and a continuation's at nothing.
+/// Red where a batch is sized by what its question has spent: the whole walk
+/// has spent its reading before its first batch, and a continuation nothing.
 #[test]
 fn a_resolution_asked_in_parts_is_the_resolution_asked_whole() {
     use topo::test_support::asked_in_turn;

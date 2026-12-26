@@ -1030,20 +1030,14 @@ impl FaceArea {
     }
 
     /// The blocks a whole-face call reads finer in one step, as a walk's batch
-    /// takes them: the width they take off for their work most first, none
-    /// that buys less than half of the best ([`super::run::worth_beside`]),
-    /// about doubling what the area has cost and within `left`
-    /// ([`super::run::batch_end`]).
+    /// takes them within `left` ([`super::run::batch_end`]).
     pub(super) fn batch(&self, left: usize) -> Vec<usize> {
         let mut open: Vec<(f64, usize, usize)> = (self.open())
             .map(|(k, gain, work)| (super::run::yield_rank(gain, work), work, k))
             .collect();
         open.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.2.cmp(&b.2)));
-        let best = open.first().map_or(0.0, |unit| unit.0);
-        open.retain(|unit| super::run::worth_beside(unit.0, best));
         let ranked: Vec<(f64, usize)> = open.iter().map(|&(y, work, _)| (y, work)).collect();
-        let cost = (self.blocks.iter()).fold(0usize, |sum, b| sum.saturating_add(b.work));
-        let (end, _) = super::run::batch_end(&ranked, cost, left);
+        let (end, _) = super::run::batch_end(&ranked, left);
         open.truncate(end);
         open.into_iter().map(|(.., k)| k).collect()
     }
