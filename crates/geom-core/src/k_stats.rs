@@ -1001,7 +1001,7 @@ pub mod margin_watch {
 /// from `7.812e2 · ε` to `2.630e8 · ε` — four identity residuals, of
 /// which the first three were worth 2× between them and the fourth
 /// 1.68·10⁵×, and then a REAL assertion margin
-/// (`work/sym/plate-ceiling-is-now-the-scaffold-pushforward`); with the
+/// (`work/tier/plate-ceiling-is-now-the-scaffold-pushforward`); with the
 /// form-level algebra (rule D with A1's `atan2` fold for the chart's
 /// phase) all four are discharged and the shipped tier sits AT the
 /// walk's end — 0.2368, 0.2630, 0.2631 of the real study at the three
@@ -4302,6 +4302,12 @@ impl Wanting {
         let out = work();
         let undecided = frame.finish().escalations;
         (out, Self::over(undecided.into_iter().map(|e| e.source)))
+    }
+
+    /// **What a run left undecided, by its record** ([`Sealed::recorded`]): for
+    /// a search whose whole run is held apart until its answer is known.
+    pub fn left_by(recorded: &Recorded) -> Self {
+        Self::over(recorded.escalations.iter().map(|e| e.source))
     }
 
     /// These readings, in order.

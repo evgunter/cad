@@ -2005,7 +2005,9 @@ fn outer_cycle(body: &Body<f64>, face: FaceKey) -> Vec<topo::HalfEdgeKey> {
 /// chart. The half-minted face keeps the swapped edge's row, and
 /// `validate_pcurves`, which re-certifies every row a face stores
 /// whether or not the set is complete, refuses it for its interval and
-/// its certification, beside the face's gap. The mate's face, left
+/// its certification. The face's gap is not named beside the
+/// derivation's refusal, which is why no row can be put there; it is once
+/// the edge is on the chart again. The mate's face, left
 /// rowless, re-derives and refuses the line's row.
 #[test]
 fn a_carrier_swap_on_a_half_minted_face_leaves_its_staled_row_refused() {
@@ -2055,7 +2057,7 @@ fn a_carrier_swap_on_a_half_minted_face_leaves_its_staled_row_refused() {
         PcurveMintError::MissingCache { half_edge } => Some(*half_edge),
         _ => None,
     });
-    assert_eq!(absent, vec![victim], "{findings:?}");
+    assert!(absent.is_empty(), "{findings:?}");
     // The first is the half-minted face's re-derivation: its walk lifts
     // every joint, and the chord's own row refuses certification. The
     // last is the mate's face, which the swap left rowless: tier 3

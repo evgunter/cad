@@ -654,7 +654,7 @@ fn sector_beyond(theta: f64, beta: f64, d: f64) -> (f64, usize) {
 /// lobe per arc of azimuth. Two lobes touch along the axis or at the
 /// apex, and the census cannot yet clear their curved faces of two
 /// shells (`CensusUndecidable`,
-/// `work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+/// `work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
 #[test]
 fn a_wedge_of_the_cone_cut_through_its_apex_holds_its_closed_form() {
     let band = geom_core::Band::linear(tol()).unwrap();
