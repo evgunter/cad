@@ -8615,15 +8615,19 @@ mod edge_on_carrier_rows {
     /// angle whose rise over its reach is in the band, and at one past it,
     /// reads `On` the face it was glued to, at either bound, tied by the
     /// record, which has no margin to quote. With no
-    /// record it refuses in the band and reads a side past it. Red on a
+    /// record it refuses in the band of the plane, reads out of the wall,
+    /// which falls away under it, and reads a side past the band. Red on a
     /// reading that drops the record, and on one that asks it only once
     /// something measured of the edge has answered.
     #[test]
     fn an_edge_of_a_glued_face_is_on_the_partners_carrier() {
         let b = band();
         let z = b.zero();
-        let rises: [(_, &[f64]); 2] = [(wall(), &[0.1]), (floor(), &[30.0 * z, 0.1])];
-        for (face, past) in rises {
+        let rises: [(_, &[f64], _); 2] = [
+            (wall(), &[0.1], Some(SideCode::Out)),
+            (floor(), &[30.0 * z, 0.1], None),
+        ];
+        for (face, past, in_band) in rises {
             for which in [Which::Start, Which::End] {
                 let read = |theta, recorded| {
                     let s = leaving(&spline(theta), 1.0, which, recorded);
@@ -8634,7 +8638,8 @@ mod edge_on_carrier_rows {
                     assert_eq!(read.code, SideCode::On, "{which:?} at {theta}");
                     assert!(matches!(read.tie, Some(BoundTie::Recorded)), "{read:?}");
                 }
-                assert!(read(3.0 * z, NOTHING).is_err(), "in band");
+                let bare = read(3.0 * z, NOTHING).ok().map(|read| read.code);
+                assert_eq!(bare, in_band, "bare in band");
                 for &theta in past {
                     let bare = read(theta, NOTHING).unwrap().code;
                     assert_eq!(bare, SideCode::Out, "bare at {theta}");
@@ -8800,7 +8805,14 @@ mod edge_on_carrier_rows {
         for (face, what, carrier, want) in rows {
             for which in [Which::Start, Which::End] {
                 let s = leaving(&carrier, 0.9, which, NOTHING);
-                let kind = face.carried.as_deref().unwrap().face.as_ref().unwrap().kind();
+                let kind = face
+                    .carried
+                    .as_deref()
+                    .unwrap()
+                    .face
+                    .as_ref()
+                    .unwrap()
+                    .kind();
                 assert_eq!(
                     bound_code(&s, which, face, None, b).unwrap(),
                     want,

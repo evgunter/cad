@@ -885,9 +885,7 @@ where
         outward: Vec3<Self>,
         band: Band,
     ) -> Option<Leaves> {
-        crate::curve_face::chart_departure::departure(
-            name, carrier, span, surface, outward, band,
-        )
+        crate::curve_face::chart_departure::departure(name, carrier, span, surface, outward, band)
     }
 
     fn arm_reader() -> crate::ArmReader<Self::Value> {
