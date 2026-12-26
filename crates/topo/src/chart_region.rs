@@ -385,6 +385,13 @@ pub enum ChartRegionError {
         /// The chart kind that refused.
         chart: &'static str,
     },
+    /// The chart's kind has no lower stretch bound built, over any
+    /// window (a spheroid, whose `v` stretch varies with the latitude).
+    /// The faces are valid.
+    KindUnbuilt {
+        /// The chart's kind.
+        kind: geom::SurfaceKind,
+    },
     /// The pair's loops do not fit one period-wide window of a channel
     /// the chart closes in — no common-branch region representation
     /// exists (module docs).
@@ -562,7 +569,8 @@ pub(crate) const OVERLAP_SUBJECT: &str = "how the two faces' regions overlap";
 ///
 /// The others claim every member and hold it. [`ChartRegionError::SeamBranch`],
 /// [`ChartRegionError::CarrierTilt`] and a trim decided off its face are
-/// signs decided over the box. [`ChartRegionError::ChartDivergence`] and
+/// signs decided over the box. [`ChartRegionError::ChartDivergence`],
+/// [`ChartRegionError::KindUnbuilt`] and
 /// [`ChartRegionError::NonPlanarTrim`] ask kinds and exact points, and no
 /// split of a box makes an enclosure with width a point. The rest read the
 /// body's structure alone.
@@ -581,6 +589,7 @@ impl ray_walk::AttemptRefusal for ChartRegionError {
             | Self::DegenerateLoop { .. }
             | Self::TrimOffFace { .. }
             | Self::ChartDivergence { .. }
+            | Self::KindUnbuilt { .. }
             | Self::NonPlanarTrim { .. }
             | Self::SeamBranch { .. }
             | Self::LoopWinds { .. }
@@ -613,7 +622,8 @@ impl ChartRegionError {
     ///   where its read is at a pose (a band-decided zero).
     /// - A limit (row 2: a reading not built, or a bound on the work):
     ///   [`Self::ChartDivergence`], [`Self::NonPlanarTrim`],
-    ///   [`Self::ArmUnbounded`], [`Self::SeamBranch`], [`Self::LoopWinds`],
+    ///   [`Self::ArmUnbounded`], [`Self::KindUnbuilt`],
+    ///   [`Self::SeamBranch`], [`Self::LoopWinds`],
     ///   [`Self::RestOfSurface`] and both witness caps.
     /// - A limit (row 1(b): a precision limit the model controls, which no
     ///   tolerance moves; its lever is the model's scale):
@@ -650,6 +660,7 @@ impl ChartRegionError {
             Self::ChartDivergence { .. }
             | Self::NonPlanarTrim { .. }
             | Self::ArmUnbounded { .. }
+            | Self::KindUnbuilt { .. }
             | Self::SeamBranch { .. }
             | Self::LoopWinds { .. }
             | Self::RestOfSurface { .. }
@@ -726,6 +737,12 @@ impl ChartRegionError {
                  metred honestly — restrict the pair to a window clear of the chart's \
                  degeneracy (a pole, an apex, a fold), or read the pair on a chart that \
                  has one"
+            ),
+            Self::KindUnbuilt { kind } => write!(
+                f,
+                "chart-region: whether a face on a {} overlaps another is not read yet; the \
+                 faces are valid",
+                kind.word()
             ),
             Self::SeamBranch { .. } => write!(
                 f,
@@ -1663,11 +1680,21 @@ fn world_carrier<T: Decide>(plane_a: &Surface<T>) -> &Surface<T> {
 /// [`crate::live::FaceView::surface`], a stale face key (the caller's
 /// argument) [`ChartRegionError::Corrupt`] and a pending surface
 /// [`ChartRegionError::PendingFace`].
+///
+/// Both doors read their pair's surfaces here, so a kind with no lower
+/// stretch bound refuses here ([`ChartRegionError::KindUnbuilt`]), before
+/// anything is said of the face's loops or rows: those of a kind this
+/// module does not read are not its to advise on.
 fn face_surface<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<&Surface<T>, ChartRegionError> {
-    body.face(face)
+    let surface = body
+        .face(face)
         .ok_or(ChartRegionError::Corrupt)?
         .surface()
-        .map_err(|_| ChartRegionError::PendingFace { face })
+        .map_err(|_| ChartRegionError::PendingFace { face })?;
+    match geom_brep::unbuilt_kind(surface) {
+        Some(kind) => Err(ChartRegionError::KindUnbuilt { kind }),
+        None => Ok(surface),
+    }
 }
 
 /// A face's plane description as `(origin, unit normal)`; the CHART
@@ -3046,17 +3073,11 @@ fn declared_chart<T: Decide + Bounds>(
     body_b: &Body<T>,
     face_b: FaceKey,
 ) -> Result<Surface<T>, ChartRegionError> {
-    let fa = body_a.face(face_a).ok_or(ChartRegionError::Corrupt)?;
-    let fb = body_b.face(face_b).ok_or(ChartRegionError::Corrupt)?;
-    let s_a = fa
-        .surface()
-        .map_err(|_| ChartRegionError::PendingFace { face: face_a })?;
+    let s_a = face_surface(body_a, face_a)?;
     if one_key(body_a, face_a, body_b, face_b)? {
         return Ok(s_a.clone());
     }
-    let s_b = fb
-        .surface()
-        .map_err(|_| ChartRegionError::PendingFace { face: face_b })?;
+    let s_b = face_surface(body_b, face_b)?;
     if surface_bits_equal(s_a, s_b) {
         Ok(s_a.clone())
     } else {
@@ -3469,6 +3490,12 @@ fn certified_arms<T: Decide + Bounds>(
             }
             (gate(radius.get() * v_abs.cos(), "sphere")?, radius.get())
         }
+        // Its `v` stretch varies with the latitude: no arm is built.
+        Surface::Spheroid { .. } => {
+            return Err(ChartRegionError::KindUnbuilt {
+                kind: surface.kind(),
+            });
+        }
         // The ring's two halves, decided positive past the band where
         // the torus was minted ([`geom::RingTorus`]): no gate asks again.
         Surface::Torus { ring, .. } => (
@@ -3665,7 +3692,7 @@ fn pair_window<T: Decide + Bounds>(a: &FaceUv<T>, b: &FaceUv<T>) -> Option<Chart
 /// where a channel is open: what [`seam_gate`] asks, matched exhaustively
 /// so a new kind says here where it wraps before it compiles.
 ///
-/// A sphere's latitude and a spindle sheet's minor angle are angles whose
+/// A sphere's or a spheroid's latitude and a spindle sheet's minor angle are angles whose
 /// domains do not wrap (`crate::chart::Chart::v_domain_wraps`), and
 /// [`certified_arms`] refuses a window that leaves them. A spline's
 /// channel is closed over its knot domain **unless it is decided open**
@@ -3681,6 +3708,7 @@ fn wrapping_periods<T: Decide>(
         Surface::Cylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. } => return [about_axis(), None],
         Surface::Torus { .. } => {
             return [
@@ -3749,9 +3777,11 @@ fn seam_gate<T: Decide + Bounds>(
     if periods.iter().all(Option::is_none) {
         return Ok(LoopSides::Inside);
     }
-    // A sphere's and a spindle sheet's other channel ends at two points.
+    // A sphere's, a spheroid's and a spindle sheet's other channel ends at
+    // two points.
     let closed = periods.iter().all(Option::is_some)
-        || matches!(surface, Surface::Sphere { .. } | Surface::Spindle { .. });
+        || surface.closes_over_poles()
+        || matches!(surface, Surface::Spindle { .. });
     let sides = if closed {
         LoopSides::InsideAndRest
     } else {
@@ -5056,6 +5086,9 @@ mod tests {
                 half_edge: HalfEdgeKey::default(),
             },
             ChartRegionErrorKind::ArmUnbounded => ChartRegionError::ArmUnbounded { chart: "cone" },
+            ChartRegionErrorKind::KindUnbuilt => ChartRegionError::KindUnbuilt {
+                kind: geom::SurfaceKind::Spheroid,
+            },
             ChartRegionErrorKind::SeamBranch => ChartRegionError::SeamBranch {
                 seam: SeamChannel::AboutAxis,
             },
@@ -5135,6 +5168,7 @@ mod tests {
                 ChartRegionErrorKind::ChartDivergence
                 | ChartRegionErrorKind::NonPlanarTrim
                 | ChartRegionErrorKind::ArmUnbounded
+                | ChartRegionErrorKind::KindUnbuilt
                 | ChartRegionErrorKind::SeamBranch
                 | ChartRegionErrorKind::LoopWinds
                 | ChartRegionErrorKind::RestOfSurface
@@ -8819,6 +8853,96 @@ mod lane_rows {
                             "{depth} zeros deep, start {start}"
                         );
                     }
+                }
+            }
+        }
+    }
+}
+
+/// **The kind is asked before a face's loops and rows** at both doors.
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)]
+mod unbuilt_kind_rows {
+    use super::{CarrierPremise, ChartRegionError, chart_region_overlap, glued_pair_overlap};
+    use crate::body::Body;
+    use crate::entity::FaceKey;
+    use geom::Surface;
+    use geom_core::{Band, Tol};
+
+    /// `body` with no row on `face`.
+    fn rowless(mut body: Body<f64>, face: FaceKey) -> Body<f64> {
+        let halves: Vec<_> = body
+            .half_edges
+            .iter()
+            .filter(|(_, h)| {
+                body.loops
+                    .get(h.parent_loop)
+                    .is_some_and(|l| l.face == face)
+            })
+            .map(|(h, _)| h)
+            .collect();
+        assert!(!halves.is_empty(), "the face has a boundary");
+        body.drop_rows(halves);
+        body
+    }
+
+    /// **A spheroid face with no rows refuses by its kind**, as one that
+    /// keeps its sphere's rows does: no image is written on the kind, so a
+    /// face minted on one has none, and advice to finish the body could
+    /// not be followed. The sphere's own face with none is the missing row
+    /// it is. Its loop is two arcs, which image to too few segments, so the
+    /// row reads the loop's order too.
+    ///
+    /// Red where the loops are read before the kind.
+    #[test]
+    fn a_spheroid_face_with_no_rows_refuses_by_its_kind() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).expect("a band");
+        let both = |body: &Body<f64>, face| {
+            [
+                chart_region_overlap(body, face, body, face, band),
+                glued_pair_overlap(
+                    body,
+                    face,
+                    body,
+                    face,
+                    CarrierPremise::Decided(crate::touch_arc::Facing::Same),
+                    band,
+                ),
+            ]
+        };
+        let (sphere, cap) = crate::test_support_fixtures::sphere_cap(0.0, tol);
+        for got in both(&rowless(sphere.clone(), cap), cap) {
+            assert!(
+                matches!(got, Err(ChartRegionError::MissingCache { .. })),
+                "{got:?}"
+            );
+        }
+        let key = sphere.get_face(cap).expect("the cap").surface;
+        let Ok(&Surface::Sphere { frame, .. }) = sphere.get_surface(key) else {
+            panic!("the cap is on a sphere")
+        };
+        for polar in [0.5, 1.0, 3.0] {
+            let mut body = sphere.clone();
+            assert!(crate::test_support::restate_surface(
+                &mut body,
+                key,
+                Surface::Spheroid {
+                    frame,
+                    radii: geom::SpheroidRadii::fixture(1.0, polar, tol),
+                },
+            ));
+            for body in [rowless(body.clone(), cap), body] {
+                for got in both(&body, cap) {
+                    assert!(
+                        matches!(
+                            got,
+                            Err(ChartRegionError::KindUnbuilt {
+                                kind: geom::SurfaceKind::Spheroid
+                            })
+                        ),
+                        "polar radius {polar}: {got:?}"
+                    );
                 }
             }
         }

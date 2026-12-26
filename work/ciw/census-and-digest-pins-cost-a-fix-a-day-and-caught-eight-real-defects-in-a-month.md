@@ -382,3 +382,9 @@ Caveats:
 - AMB is large among the ε rows (22) because those rows are still pinned at a kernel-limit refusal with no owner ruling. They are neither shown real nor shown to be tax.
 - "REAL-P" relies on the owner's or reviewer's judgement; 5 of the 8 are still open.
 - The breaking and fixing PR numbers come from the rows' own bisects. Where a row did not bisect, the column says `?`.
+
+## Read 2026-12-26 (nothing run)
+
+A first count for the "next month", from file names and `opened:` dates alone. 306 `work/*/main-red-*` rows were opened from 2026-11-23 to 2026-12-22. By name, 19 are the endpoint census, 13 the recourse rosters, 5 the bounds census, and 2 or 3 each the binding, flagged, impl and conic-centre censuses: 48 in all.
+This is not the 81's measure. Duplicate filings are not merged, digest, ledger and count pins are not in it, and no row was classified by what its fix touched.
+Of the 48, 32 were opened in December, after "Three families are done": 15 endpoint census and 10 recourse roster among them. The endpoint census is deleted since. The `recourse_roster` rosters are gone too: `crates/geom-brep/tests/recourse_roster.rs` is not in the tree, and no file under `crates`, `scripts` or `.github` names the test, except a module line for a review probe in `crates/sweep/tests/all.rs`. So the two largest named families of that month cannot red again, and later counts start without them.

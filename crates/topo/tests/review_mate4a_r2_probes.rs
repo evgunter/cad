@@ -52,40 +52,14 @@ use topo::{Body, CensusContact, ContactRecords, FaceKey, ValidationError};
 /// `side_faces[2]` is its `y = 0.30` face — the second face of the very
 /// edge that dives through the cap.
 fn overhang_seat_full() -> (Body<f64>, FaceKey, FaceKey, FaceKey, FaceKey, FaceKey) {
-    let post: common::Prism<f64> = common::prism_z(
-        &[
-            (0.20, 0.20), // A
-            (0.40, 0.30), // B
-            (0.60, 0.42), // C1
-            (0.70, 0.30), // T
-            (0.80, 0.42), // C2
-            (0.85, 0.50), // G2
-            (0.15, 0.50), // G
-            (0.25, 0.30), // H
-        ],
-        0.0,
-        0.5,
-        Tol::witness(),
-    );
-    let shelf: common::Prism<f64> = common::prism_z(
-        &[(0.0, 0.0), (0.9, 0.0), (0.9, 0.30), (0.0, 0.30)],
-        0.5,
-        0.54,
-        Tol::witness(),
-    );
-    let post_side_ha = post.side_faces[7];
-    let post_side_ab = post.side_faces[0];
-    let mut body = post.body;
-    let keys = topo::graft_disjoint_all_keyed(&mut body, &shelf.body).unwrap();
-    let shelf_bottom = keys.face(shelf.bottom_face).unwrap();
-    let shelf_side_y030 = keys.face(shelf.side_faces[2]).unwrap();
+    let seat = common::overhang_seat(Tol::witness());
     (
-        body,
-        post.top_face,
-        shelf_bottom,
-        post_side_ha,
-        post_side_ab,
-        shelf_side_y030,
+        seat.body,
+        seat.post_top,
+        seat.shelf_bottom,
+        seat.post_sides[7],
+        seat.post_sides[0],
+        seat.shelf_side_y030,
     )
 }
 

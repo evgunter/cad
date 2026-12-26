@@ -380,7 +380,9 @@ impl<'a, T: Decide> JointSides<'a, T> {
 ///   only the split vertex, a child's own end), and a neighbour as the
 ///   body holds it, whose faces only gain that vertex;
 /// - a site mint reads the face it mints as the door leaves it, alone:
-///   the vertices of its loops ([`site_rows`]).
+///   the vertices of its loops, less those of a loop that a null edge
+///   holds open, whose section's chord may yet part them from the edge
+///   ([`site_rows`]).
 ///
 /// So a door's bound from below is the finished edge's or shorter, and a
 /// turn a door decides on it is one tier 3 decides the same way: a
@@ -1341,10 +1343,10 @@ pub(crate) fn joint_arm<T: geom_core::SpanLocate>(
 }
 
 /// A vertex's distance from an azimuth chart's axis — cylinder `r`,
-/// sphere `r·|cos v|`, torus `R + r·cos v`, cone `|v·sin α|`, each at
-/// the vertex, but computed from the vertex point rather than from a
-/// stored latitude. `None` on a plane or a spline chart, which has no
-/// axis.
+/// sphere `r·|cos v|`, spheroid `a·|cos v|`, torus `R + r·cos v`, cone
+/// `|v·sin α|`, each at the vertex, but computed from the vertex point
+/// rather than from a stored latitude. `None` on a plane or a spline
+/// chart, which has no axis.
 fn axis_distance<T: Real>(chart: DescribedChart<'_, T>, vertex: geom_core::Point3<T>) -> Option<T> {
     let off_axis = |origin: geom_core::Point3<T>, axis: geom_core::UnitVec3<T>| {
         geom::Line { origin, dir: axis }.distance(vertex)
@@ -1352,6 +1354,7 @@ fn axis_distance<T: Real>(chart: DescribedChart<'_, T>, vertex: geom_core::Point
     match *chart.surface() {
         Surface::Cylinder { radius, .. } => Some(radius.get()),
         Surface::Sphere { frame, .. }
+        | Surface::Spheroid { frame, .. }
         | Surface::Torus { frame, .. }
         | Surface::Spindle { frame, .. } => {
             let (center, axis) = (frame.origin(), frame.axis_unit());
@@ -2385,6 +2388,16 @@ pub(super) struct JointStep<'c, T: Real> {
     pub(super) free: [bool; 2],
 }
 
+/// The least share of the whole net's stretch that a step's own box is read
+/// at ([`JointStep::near`]). **A loop's step may stand open in the chart by
+/// no more than 16 times what the whole chart's stretch allows**, because the
+/// chart's readers (the winding, a point's side, the trim, the area) take the
+/// loop as closed. It is a choice about the chart's shape, below which the
+/// chart is nearer to collapsing there than to being uneven, and pads no
+/// rounding. What those readers make of a loop open by the most it lets
+/// through is held by `spline_region_rows`.
+const LEAST_OF_WHOLE: f64 = 1.0 / 16.0;
+
 impl<T: Decide> JointStep<'_, T> {
     /// The gap on each channel.
     fn gaps(&self) -> [T; 2] {
@@ -2445,15 +2458,92 @@ impl<T: Decide> JointStep<'_, T> {
     /// whichever channel makes it. The shares are not summed, so a step
     /// closes where each is within the band. A margin printed can so be less
     /// than the step, where the step is longer than the share.
+    ///
+    /// **The chart's stretch is read over the whole net first, and over the
+    /// step's own box where that leaves the step open** ([`Self::near`]).
+    /// Both are upper bounds, and a definite gap is measured without either,
+    /// so the second read can only close a step that the first left open:
+    /// which is read first changes no answer.
     pub(super) fn decide(
         &self,
         name: PcurveJointRead,
         rounding: T,
         band: Band,
     ) -> Result<Sign, Indeterminate> {
-        let Some((sup_u, sup_v)) = geom_brep::chart_stretch_ends(self.chart.surface()) else {
+        let Some(whole) = geom_brep::chart_stretch_ends(self.chart.surface()) else {
             unreachable!("a net's step is on a spline chart")
         };
+        let read = self.decide_by(name, rounding, band, whole);
+        #[cfg(test)]
+        if super::mint::mutants::joint_box_unread() {
+            return read;
+        }
+        match read {
+            Ok(sign) => Ok(sign),
+            Err(open) => match self.near(whole) {
+                Some(near) => self.decide_by(name, rounding, band, near),
+                None => Err(open),
+            },
+        }
+    }
+
+    /// The chart's stretch over the box that the exit and the entry span,
+    /// which holds the way between them, `whole` being the net's.
+    ///
+    /// **No less than [`LEAST_OF_WHOLE`] of the whole net's on a channel**,
+    /// so the gap that closes in the chart is at most so many times the one
+    /// that the whole net's stretch closes. Beside a side that has nearly
+    /// collapsed the chart has next to no speed, and a step across all of it
+    /// is within the band in the model while the loop stands open in the
+    /// chart, where its readers walk it: that joint stays undecided.
+    ///
+    /// A channel the net does not close in is held to the net's side, as an
+    /// evaluation past it is. `None`, and the whole net's stretch stands, for
+    /// a step past a seam, which runs on more than one lap of the chart, and
+    /// where a bound is not read over the net or over the box
+    /// ([`geom::NurbsSurface::stretch_sup_over`]).
+    fn near(
+        &self,
+        whole: (geom_core::SupSpeedEnds, geom_core::SupSpeedEnds),
+    ) -> Option<(geom_core::SupSpeedEnds, geom_core::SupSpeedEnds)> {
+        let side = |axis: usize, (exit, entry): (T, T), (lo, hi): (T, T)| {
+            let ends = |x: T| x.structure_ends().map(geom_core::Ends::pair);
+            let ((a0, a1), (b0, b1)) = (ends(exit)?, ends(entry)?);
+            let ((_, lo), (hi, _)) = (ends(lo)?, ends(hi)?);
+            let (from, to) = (a0.min(b0), a1.max(b1));
+            if self.closed[axis] && !(lo <= from && to <= hi) {
+                return None;
+            }
+            #[cfg(test)]
+            let to = if super::mint::mutants::joint_box_at_its_foot() {
+                from
+            } else {
+                to
+            };
+            Some((from.clamp(lo, hi), to.clamp(lo, hi)))
+        };
+        let (exit, entry) = (self.exit, self.entry);
+        let u = side(0, (exit.x, entry.x), self.net.knot_values_u().domain())?;
+        let v = side(1, (exit.y, entry.y), self.net.knot_values_v().domain())?;
+        let (near_u, near_v) = self.net.stretch_sup_over(u, v)?;
+        let held = |near: geom_core::SupSpeedEnds, whole: geom_core::SupSpeedEnds| {
+            let least = whole.greatest().get() * LEAST_OF_WHOLE;
+            least
+                .is_finite()
+                .then(|| geom_core::SupSpeed::new(near.greatest().get().max(least)).into())
+        };
+        Some((held(near_u, whole.0)?, held(near_v, whole.1)?))
+    }
+
+    /// [`Self::decide`] at one pair of upper bounds on the chart's stretch
+    /// along the step.
+    fn decide_by(
+        &self,
+        name: PcurveJointRead,
+        rounding: T,
+        band: Band,
+        (sup_u, sup_v): (geom_core::SupSpeedEnds, geom_core::SupSpeedEnds),
+    ) -> Result<Sign, Indeterminate> {
         let mut open = None;
         for (axis, sup) in [sup_u, sup_v].into_iter().enumerate() {
             if self.free[axis] {
@@ -2597,6 +2687,30 @@ pub(super) fn joint_has_room<T: Decide>(
         decide(PcurveJointRead::JointRoom, Margin::of(quarter_chord), ends),
         Ok(Sign::Positive)
     )
+}
+
+#[cfg(test)]
+mod axis_distance_rows {
+    use super::{DescribedChart, axis_distance};
+    use geom_core::{Point3, Tol, Vec3};
+
+    /// **A spheroid's vertex stands its parallel's radius off the axis**,
+    /// which is the chart's `|∂S/∂u|` there, and not its equator's.
+    #[test]
+    fn a_spheroids_vertex_stands_its_parallels_radius_off_the_axis() {
+        let s: geom::Surface<f64> = geom::Surface::Spheroid {
+            frame: geom::Frame::new(Point3::new(1.0, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
+            radii: geom::SpheroidRadii::fixture(2.0, 0.5, Tol::witness()),
+        };
+        for v in [0.0, 0.8, -1.4] {
+            let got = axis_distance(DescribedChart::of(&s), s.eval(0.6, v));
+            let want = s.deriv_u(0.6, v).norm();
+            assert!(
+                got.is_some_and(|d| (d - want).abs() < 1e-14),
+                "at {v}: {got:?}, {want}"
+            );
+        }
+    }
 }
 
 /// **The turn's reach, between its two edges' reaches**: the rows that

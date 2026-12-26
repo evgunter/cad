@@ -2179,6 +2179,10 @@ fn bounded_by_one_curve(piece: &Piece<'_>) -> bool {
     matches!(piece.boundary.edges.as_slice(), [e] if closed(e))
 }
 
+/// The carrier phrase of a spheroid face, which neither this engine nor
+/// the clearance's reads.
+pub(crate) const SPHEROID_UNREAD: &str = "a spheroid face, which no reading takes yet";
+
 /// **The analytic carrier's own injectivity**: every analytic carrier
 /// the engine admits is one-to-one on its chart's fundamental domain,
 /// and a face is a region of it — the premise is that the face's
@@ -2202,7 +2206,7 @@ fn bounded_by_one_curve(piece: &Piece<'_>) -> bool {
 /// # Errors
 ///
 /// A free-form carrier, which no kind makes injective: its own pairs go
-/// to the monotone arm.
+/// to the monotone arm. A spheroid, whose readings are not built.
 pub(crate) fn by_kind(face: FaceKey, surface: &Surface<Interval>) -> Result<(), EngineRefusal> {
     match surface {
         Surface::Plane { .. }
@@ -2211,6 +2215,14 @@ pub(crate) fn by_kind(face: FaceKey, surface: &Surface<Interval>) -> Result<(), 
         | Surface::Sphere { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. } => Ok(()),
+        Surface::Spheroid { .. } => Err(EngineRefusal::Unsupported {
+            carrier: SPHEROID_UNREAD,
+            face,
+            side: Which::First,
+        }),
+        // An approximated face is one policy with its fit: `window_of`
+        // ([`crate::clearance`]) lifts the fit, as `Nurbs`, so no window
+        // it makes carries `Approx`.
         Surface::Nurbs(_) | Surface::Approx(_) => Err(EngineRefusal::Unsupported {
             carrier: "a free-form face, which no carrier kind makes injective",
             face,
@@ -4986,16 +4998,17 @@ fn overlap(a: Point3<Interval>, b: Point3<Interval>) -> bool {
 // these) and the presentations read the same table and the same turn.
 
 /// **Whether a chart axis is periodic**: the azimuth of a cylinder, cone,
-/// sphere or spindle sheet, and a torus's both angles; no axis of a
-/// plane or a free-form chart.
+/// sphere, spheroid or spindle sheet, and a torus's both angles; no axis
+/// of a plane or a free-form chart.
 pub(crate) fn periodic<T: Real>(surface: &Surface<T>, axis: Axis) -> bool {
     match surface {
         Surface::Cylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. } => axis == Axis::U,
         Surface::Torus { .. } => true,
-        _ => false,
+        Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => false,
     }
 }
 
@@ -5808,11 +5821,12 @@ impl Partials<Vec3<Interval>> {
     }
 }
 
-/// A [`Presented::dotted`] reading's key: `n`'s bounds and whether each
-/// component certifies (a reading certifies only off a certified `n`, and
-/// no reader reads a decoration past that cut), and the rectangle's
-/// bounds.
-type DottedKey = ([(u64, u64, bool); 3], [u64; 4]);
+/// A [`Presented::dotted`] reading's key: `n`'s certified bounds and the
+/// rectangle's. A component that does not certify is keyed by `NaN`
+/// ([`certified_lo`]), which no certified one's bounds are, so it never
+/// answers for a certified one of the same ends; no reader reads a
+/// decoration past that cut.
+type DottedKey = ([(u64, u64); 3], [u64; 4]);
 
 /// **Which of `n·Φ`'s partials a reader reads** ([`Presented::dotted`]):
 /// the first ones and the mixed one, or all five.
@@ -6231,13 +6245,7 @@ impl<'a> Presented<'a> {
     ) -> Partials<Interval> {
         let key = {
             let cell = [x.0, x.1, y.0, y.1].map(f64::to_bits);
-            let enclosure = |c: Interval| {
-                (
-                    certified_lo(c).to_bits(),
-                    certified_hi(c).to_bits(),
-                    c.is_certified(),
-                )
-            };
+            let enclosure = |c: Interval| (certified_lo(c).to_bits(), certified_hi(c).to_bits());
             ([n.x, n.y, n.z].map(enclosure), cell)
         };
         if let Some((_, _, d)) = self
@@ -6919,6 +6927,9 @@ fn present<'a: 'h, 'h>(
         Surface::Cylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
+        // [`crate::clearance`]'s `window_of` refuses a spheroid, so none
+        // is presented.
+        | Surface::Spheroid { .. }
         // One arm for the quadrics, though only a sphere has poses
         // ([`poses_of`] finds none on any other kind, and
         // [`present_posed`] answers `None`): the stored chart's reading
@@ -6953,7 +6964,9 @@ fn present<'a: 'h, 'h>(
             }
             read => read,
         },
-        // No chart is read on an approximated carrier, in any cell.
+        // [`crate::clearance`]'s `window_of` lifts the fit, as `Nurbs`, so
+        // no window it makes comes here, and no chart is read on the
+        // carrier itself.
         Surface::Approx(_) => Err(Unpresented::Structural(Stuck::Face)),
     }
 }
@@ -8328,23 +8341,30 @@ fn on_nappe(
 }
 
 /// **Whether a latitude span lies on the chart's canonical sheet**, its
-/// singular latitudes' range to [`chart_slack`]: a sphere's
-/// `[−π/2, π/2]`, a spindle sheet's `[−v*, v*]`. A lift that runs on
-/// through a pole onto the twin sheet (`v` past `π/2`, the point
+/// singular latitudes' range to [`chart_slack`]: a sphere's or a
+/// spheroid's `[−π/2, π/2]`, a spindle sheet's `[−v*, v*]`. A lift that
+/// runs on through a pole onto the twin sheet (`v` past `π/2`, the point
 /// `(u + π, π − v)`) and back has rows off it, and its hull is then no
-/// bound of the face on the canonical sheet the cells are read on.
-/// `true` on a chart whose `v` has no such range (a cone's runs through
-/// its apex onto the other nappe, read by [`on_nappe`]); `false` where a
-/// singular latitude does not certify, so no hull is granted on it.
+/// bound of the face on the canonical sheet the cells are read on. `true`
+/// on a chart whose `v` has no such range (a cone's runs through its apex
+/// onto the other nappe, read by [`on_nappe`]); `false` where a singular
+/// latitude does not certify, so no hull is granted on it.
 fn on_canonical_sheet(surface: &Surface<Interval>, range: (f64, f64)) -> bool {
     let singular = match surface {
-        Surface::Sphere { .. } => (pole_latitude(false), pole_latitude(true)),
+        Surface::Sphere { .. } | Surface::Spheroid { .. } => {
+            (pole_latitude(false), pole_latitude(true))
+        }
         Surface::Spindle { sheet, .. } => {
             let (major_radius, minor_radius) = sheet.radii();
             let v = geom::sheet_apex(major_radius, minor_radius).v;
             (-v, v)
         }
-        _ => return true,
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::Cone { .. }
+        | Surface::Torus { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => return true,
     };
     on_sheet(singular, range).is_some()
 }
@@ -8523,23 +8543,25 @@ fn singular_ends(
         Singularity, sheet_apexes, sphere_poles, vertex_at_singular_point,
     };
     let held = |point| matches!(vertex_at_singular_point(p, point, band), Ok(true));
+    let poles = |frame: &geom::Frame<Interval>, polar: Interval| {
+        let line = geom::Line {
+            origin: frame.origin(),
+            dir: frame.axis_unit(),
+        };
+        Some(
+            sphere_poles(line, polar)
+                .into_iter()
+                .filter(|&(_, point)| held(point))
+                .map(|(pole, point)| {
+                    let north = pole == Singularity::North;
+                    (Side::of(Axis::V, !north), pole_latitude(north), point)
+                })
+                .collect(),
+        )
+    };
     match *surface {
-        Surface::Sphere { frame, radius, .. } => {
-            let line = geom::Line {
-                origin: frame.origin(),
-                dir: frame.axis_unit(),
-            };
-            Some(
-                sphere_poles(line, radius.get())
-                    .into_iter()
-                    .filter(|&(_, point)| held(point))
-                    .map(|(pole, point)| {
-                        let north = pole == Singularity::North;
-                        (Side::of(Axis::V, !north), pole_latitude(north), point)
-                    })
-                    .collect(),
-            )
-        }
+        Surface::Sphere { frame, radius } => poles(&frame, radius.get()),
+        Surface::Spheroid { frame, radii } => poles(&frame, radii.polar_radius()),
         Surface::Cone { frame, .. } if held(frame.origin()) => {
             let apex = frame.origin();
             let low = nappe(b, apex, frame.axis(), band)?;
@@ -8578,7 +8600,10 @@ fn singular_ends(
         }
         Surface::Nurbs(ref net) => spline_ends(net, held),
         Surface::Approx(ref a) => spline_ends(a.fit(), held),
-        _ => Some(Vec::new()),
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::Cone { .. }
+        | Surface::Torus { .. } => Some(Vec::new()),
     }
 }
 
@@ -14139,7 +14164,9 @@ fn chart_regular(surface: &Surface<Interval>, y: (f64, f64)) -> bool {
         |low: Interval, high: Interval| certified_hi(low) < y.0 && y.1 < certified_lo(high);
     match surface {
         Surface::Cone { .. } => y.0 > 0.0 || y.1 < 0.0,
-        Surface::Sphere { .. } => inside(pole_latitude(false), pole_latitude(true)),
+        Surface::Sphere { .. } | Surface::Spheroid { .. } => {
+            inside(pole_latitude(false), pole_latitude(true))
+        }
         Surface::Spindle { sheet, .. } => {
             inside(apex_latitude(sheet, false), apex_latitude(sheet, true))
         }
@@ -14691,7 +14718,7 @@ impl ChartCurve {
     /// read in a frame.
     #[expect(
         clippy::disallowed_methods,
-        reason = "the injectivity reader decides on a row's centre-form coefficients, a conic's constant derived: owed a reading from the point it stores (work/conic/the-injectivity-reader-decides-on-a-conic-images-centre-form.md)"
+        reason = "the injectivity reader decides on a row's centre-form coefficients, a conic's constant derived: owed a reading from the point it stores (work/curve/the-injectivity-reader-decides-on-a-conic-images-centre-form.md)"
     )]
     pub(crate) fn harmonic(&self) -> Option<Harmonic> {
         let geom_brep::Pcurve::Harmonic { u, v } = *self.row() else {
@@ -24169,6 +24196,27 @@ pub(crate) mod rates_on_rows {
         assert!(wrong.is_empty(), "each cell reads as pinned: {wrong:#?}");
     }
 
+    /// **A refused direction is not answered from a certified one's cached
+    /// reading**: `√[−1, 4]` is refused and has the ends of a certified
+    /// enclosure, and one presentation asked along the certified one and
+    /// then along the refused one, over one rectangle, certifies the first
+    /// reading alone. Red if [`Presented::dotted`]'s key takes a
+    /// direction's ends without asking whether they certify.
+    #[test]
+    fn a_refused_direction_is_not_answered_from_a_certified_ones_reading() {
+        use geom_core::Real as _;
+        let refused = Interval::from_bounds(-1.0, 4.0).sqrt();
+        let sure = Interval::from_bounds(refused.lo(), refused.hi());
+        assert!(sure.is_certified() && !refused.is_certified());
+        let surface = cone();
+        let (x, y) = ((0.2, 0.4), (0.5, 0.6));
+        let p = presented(&surface, x, y);
+        let along = |c: Interval| p.dotted(Vec3::new(c, at(0.0), at(0.0)), x, y).y;
+        let (first, second) = (along(sure), along(refused));
+        assert!(first.is_certified(), "the certified direction: {first:?}");
+        assert!(!second.is_certified(), "the refused direction: {second:?}");
+    }
+
     /// The sheet `S(u, v) = (x(u), y(u), v)`, quadratic in `u`, linear in
     /// `v`, through `(0, 0)`, `(0.5, 0)` and `(1, 0.5)` in `u`: a double
     /// knot at `u = 0.5` (multiplicity the degree), a C⁰ crease where
@@ -24214,7 +24262,8 @@ pub(crate) mod rates_on_rows {
     /// is read over the box beside it on one side alone ([`hair`]), or if
     /// the flat rectangle defers to its own whole rectangle's jet
     /// ([`Presented::jet_on`] reading [`Presented::jet`] while that jet is
-    /// being read, which panics).
+    /// being read, which recurses until the stack overflows, so the row
+    /// aborts and names no assertion).
     #[test]
     fn a_flat_spline_rectangle_reads_its_jet_on_its_own_line() {
         let surface = sheet();
@@ -24360,8 +24409,9 @@ fn chart_side(p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option<ChartRe
 
 /// **Whether a chart's coordinate lines `held = const` are circles**:
 /// by the surface's kind and the axis alone, whatever the constant. A
-/// torus's, a spindle sheet's and a sphere's both families, a cylinder's
-/// and a cone's parallels. A plane's, a spline's and a fitted surface's
+/// torus's, a spindle sheet's and a sphere's both families, a cylinder's,
+/// a cone's and a spheroid's parallels. A spheroid's meridians are
+/// ellipses. A plane's, a spline's and a fitted surface's
 /// are not.
 ///
 /// **The one list of these kinds.** [`iso_circle`] asks this before it
@@ -24371,16 +24421,19 @@ fn chart_side(p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option<ChartRe
 fn iso_is_circle(surface: &Surface<Interval>, held: Axis) -> bool {
     match surface {
         Surface::Torus { .. } | Surface::Spindle { .. } | Surface::Sphere { .. } => true,
-        Surface::Cylinder { .. } | Surface::Cone { .. } => held == Axis::V,
+        Surface::Cylinder { .. } | Surface::Cone { .. } | Surface::Spheroid { .. } => {
+            held == Axis::V
+        }
         Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => false,
     }
 }
 
 /// **The image of an analytic chart's coordinate line `held = b`, where
 /// it is a circle**, in the moving coordinate: a torus's meridians and
-/// parallels, a spindle sheet's and a sphere's, and a cylinder's or a
-/// cone's parallels. `None`
-/// for a ruling, which is a line, and for every other carrier.
+/// parallels, a spindle sheet's and a sphere's, and a cylinder's, a
+/// cone's or a spheroid's parallels. `None`
+/// for a ruling, which is a line, for a spheroid's meridian, an ellipse,
+/// and for every other carrier.
 fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
     if !iso_is_circle(surface, held) {
         return None;
@@ -24456,6 +24509,21 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
                 sphere_frame,
                 center + axis * (radius.get() * s),
                 radius.get() * c,
+            ))
+        }
+        (
+            &Surface::Spheroid {
+                frame: spheroid_frame,
+                radii,
+            },
+            Axis::V,
+        ) => {
+            let (center, axis) = (spheroid_frame.origin(), spheroid_frame.axis());
+            let (s, c) = b.sin_cos();
+            Some(ring(
+                spheroid_frame,
+                center + axis * (radii.polar_radius() * s),
+                radii.equatorial_radius() * c,
             ))
         }
         (
@@ -25472,7 +25540,11 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
         // On a spindle the distance to the spine less `r` vanishes on the
         // apple sheet alone and is negative on both sides of the lemon
         // sheet, so a face on the lemon would be read inside it.
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
+        // A spheroid's form is not enclosed yet.
+        Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => return None,
     })
 }
 
@@ -27018,7 +27090,7 @@ enum Pencil {
 /// the pencil.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a decision on the circle's stored centre, owed a reading through the position; the plane's point is the conic's stored point (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "a decision on the circle's stored centre, owed a reading through the position; the plane's point is the conic's stored point (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn arc_plane(r: &Rim) -> Option<(Point3<Interval>, Vec3<Interval>)> {
     Some(r.over()?.0.conic()?.plane())
@@ -28102,7 +28174,7 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 /// these are tried among the other separators is [`departure`]'s list.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a decision on the conic's centre: the plane of a conic edge, and the sphere through a circle centred on its axis, are separators whose signs are read, each owed a reading through the position (work/conic/the-topo-readers-of-a-conics-position-ask-the-polynomial.md; the sphere, work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "a decision on the conic's centre: the plane of a conic edge, and the sphere through a circle centred on its axis, are separators whose signs are read, each owed a reading through the position (work/curve/the-topo-readers-of-a-conics-position-ask-the-polynomial.md; the sphere, work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn planes_through(
     x: &Piece<'_>,
@@ -29567,6 +29639,87 @@ mod iso_circle_rows {
                     );
                 }
             }
+        }
+    }
+
+    /// **A spheroid's chart facts, each beside the sphere's.** The two
+    /// share a chart's topology: one period, a pole at each end of the
+    /// latitude, one canonical sheet between them. They part where the
+    /// stretch shows: a spheroid's meridian is an ellipse, so only its
+    /// parallels trace a circle, and no kind-wide reading makes a
+    /// spheroid face injective yet. Red if a reader's wildcard answers
+    /// for the kind.
+    #[test]
+    fn a_spheroid_shares_a_spheres_poles_and_period_and_not_its_meridians() {
+        let p = |x: f64| Interval::from_bounds(x, x);
+        let frame = geom::Frame::new(
+            Point3::new(p(0.3), p(-0.2), p(0.1)),
+            Vec3::new(p(0.0), p(0.0), p(1.0)),
+            Vec3::new(p(1.0), p(0.0), p(0.0)),
+        );
+        let tol = geom_core::Tol::witness();
+        let sphere = Surface::Sphere {
+            frame,
+            radius: geom::Radius::fixture(p(2.0), tol),
+        };
+        for polar in [0.5, 3.0] {
+            let spheroid = Surface::Spheroid {
+                frame,
+                radii: geom::SpheroidRadii::fixture(p(2.0), p(polar), tol),
+            };
+            assert_eq!(
+                super::periodic_axes(&spheroid),
+                super::periodic_axes(&sphere)
+            );
+            assert_eq!(super::periodic_axes(&spheroid), [true, false]);
+            for range in [(-1.0, 1.0), (1.0, 1.7), (-1.7, 0.0), (1.6, 3.0)] {
+                assert_eq!(
+                    super::on_canonical_sheet(&spheroid, range),
+                    super::on_canonical_sheet(&sphere, range),
+                    "the canonical sheet over {range:?}"
+                );
+                assert_eq!(
+                    super::chart_regular(&spheroid, range),
+                    super::chart_regular(&sphere, range),
+                    "a regular chart over {range:?}"
+                );
+            }
+            assert!(!super::on_canonical_sheet(&spheroid, (1.0, 1.7)));
+            assert!(!super::chart_regular(&spheroid, (1.0, 1.7)));
+            assert!(iso_circle(&spheroid, Axis::U, 0.7).is_none(), "a meridian");
+            for (v, u) in [(0.4, 0.7), (-1.2, 2.5)] {
+                let c = iso_circle(&spheroid, Axis::V, v).expect("a parallel is a circle");
+                let (sin, cos) = at(u).sin_cos();
+                let traced = c.c + c.a * cos + c.b * sin;
+                let chart = spheroid.eval(at(u), at(v));
+                let meets = |x: Interval, y: Interval| x.lo() <= y.hi() && y.lo() <= x.hi();
+                assert!(
+                    meets(traced.x, chart.x)
+                        && meets(traced.y, chart.y)
+                        && meets(traced.z, chart.z),
+                    "the parallel {v} at {u}: {traced:?} is not the chart's {chart:?}"
+                );
+            }
+            assert!(matches!(
+                super::by_kind(crate::FaceKey::default(), &spheroid),
+                Err(super::EngineRefusal::Unsupported { .. })
+            ));
+            // A vertex at either pole, half its polar radius along the
+            // axis, meets that end of the latitude, and one at the
+            // equatorial radius along it meets none.
+            let band = geom_core::Band::linear(tol).unwrap();
+            let boundary = super::Boundary::default();
+            let ends = |h: f64| {
+                let at = frame.origin() + frame.axis() * p(h);
+                super::singular_ends(&spheroid, &boundary, at, band)
+                    .expect("a chart with poles")
+                    .into_iter()
+                    .map(|(side, _, _)| side)
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(ends(polar), [super::Side::of(Axis::V, false)], "the north");
+            assert_eq!(ends(-polar), [super::Side::of(Axis::V, true)], "the south");
+            assert_eq!(ends(2.0), [], "a place on the axis off the surface");
         }
     }
 }
@@ -33948,6 +34101,18 @@ mod presentation_rows {
                     radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
                 },
                 [true, true],
+            ),
+            (
+                "spheroid",
+                Surface::Spheroid {
+                    frame: frame(),
+                    radii: geom::SpheroidRadii::fixture(
+                        iv0(1.0),
+                        iv0(0.5),
+                        geom_core::Tol::witness(),
+                    ),
+                },
+                [false, true],
             ),
             (
                 "torus",
@@ -72501,6 +72666,92 @@ mod margin_reach_rows {
             assert_eq!(held(&mixed, &[1, 2]), Err(Held::Unread), "{mixed:?}");
         }
         assert_eq!(held(&[Concave, Convex], &[1]), Ok(()), "beside one alone");
+    }
+
+    /// **A pair along both pieces of an edge that turns is certified by
+    /// neither's crease.** One fold, half a radian, whose shared edge is two
+    /// pieces end to end, and cells that lie across their join, so each
+    /// face's zero side is along both. The turn the carrier reads is
+    /// concave. Two concave pieces certify the pair and two convex ones
+    /// contradict it; one of each leaves it uncertified, whichever comes
+    /// first and whichever face does. Red if the side is held to no turn, if
+    /// a crease of the other turn is passed over, or if one piece that agrees
+    /// answers for both.
+    #[test]
+    fn a_pair_along_both_ways_an_edge_turns_is_not_certified() {
+        use crate::EdgeClass as C;
+        use geom_brep::Convexity::{self, Concave, Convex};
+        let phi = 0.5_f64;
+        let (o, mid, end) = ([0.0; 3], [0.5, 0.0, 0.0], [1.0, 0.0, 0.0]);
+        let read = |turns: [Convexity; 2], swap: bool| {
+            let rims = |backward: bool| {
+                let mut near = line(1, [1, 6], o, mid);
+                let mut far = line(2, [6, 2], mid, end);
+                near.uses[0].plus = !backward;
+                far.uses[0].plus = !backward;
+                vec![near, far]
+            };
+            let classed = |b: Boundary| {
+                b.with_class(key(1), C::Crease(turns[0]))
+                    .with_class(key(2), C::Crease(turns[1]))
+            };
+            let x = classed(boundary(
+                rims(false),
+                &[
+                    (1, o),
+                    (6, mid),
+                    (2, end),
+                    (3, [1.0, 1.0, 0.0]),
+                    (4, [0.0, 1.0, 0.0]),
+                ],
+            ));
+            let mut y = classed(boundary(
+                rims(true),
+                &[(1, o), (6, mid), (2, end), (5, [0.5, phi.cos(), phi.sin()])],
+            ));
+            y.sense = geom_brep::FaceSense::AGAINST;
+            let (sx, sy) = (floor(), folded(phi));
+            let here = Local {
+                edges: vec![0, 1],
+                vertices: vec![key(6)],
+            };
+            let near = Near {
+                edges: vec![(0, 0), (1, 1)],
+                vertices: vec![key(6)],
+            };
+            let cell = ((0.4, 0.6), (0.0, 0.1));
+            let (a, b) = (
+                piece(1, &sx, &x, &here, cell),
+                piece(2, &sy, &y, &here, cell),
+            );
+            if swap {
+                certify_pair(&b, &a, &near, band())
+            } else {
+                certify_pair(&a, &b, &near, band())
+            }
+        };
+        for swap in [false, true] {
+            let got = read([Concave; 2], swap);
+            assert!(matches!(got, Outcome::Certified { .. }), "{swap}: {got:?}");
+            let got = read([Convex; 2], swap);
+            assert!(
+                matches!(got, Outcome::Refuse(EngineRefusal::TurnContradicted { .. })),
+                "{swap}: {got:?}"
+            );
+            for mixed in [[Concave, Convex], [Convex, Concave]] {
+                let got = read(mixed, swap);
+                assert!(
+                    matches!(
+                        got,
+                        Outcome::Refuse(EngineRefusal::Uncertified {
+                            arm: CertificateArm::Departure,
+                            ..
+                        })
+                    ),
+                    "{mixed:?}, folded face first {swap}: {got:?}"
+                );
+            }
+        }
     }
 
     /// **The class tier 3 kept decides which arguments run.** One fold,

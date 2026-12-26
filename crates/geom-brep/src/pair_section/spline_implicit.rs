@@ -136,6 +136,7 @@ use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::{Magnitude, decide, decide_magnitude};
 use geom_core::{Band, Decide, Interval, Margin, Point3, Real, Sign, Vec2, Vec3};
 
+use super::cells;
 use super::{
     ChartReach, ClassCarrier, ComponentEnds, ComponentShape, Components, NodeEnd, NodeSet,
     PairPose, PairSection, PairSide, SectionComponent, SectionNode, SsiLaneOf, node_joined,
@@ -188,8 +189,7 @@ geom_core::decisions! {
 }
 
 #[cfg(test)]
-mod carry_rows;
-mod cells;
+pub(super) mod carry_rows;
 mod curved;
 mod faces;
 #[cfg(test)]
@@ -671,9 +671,9 @@ impl Pivot {
 /// step, and its form, the stored surface's certified sign deciding it
 /// ([`ImplicitForm::plus_lift`]).
 #[derive(Clone, Copy)]
-struct Bracketed<'a> {
-    surface: &'a Surface<f64>,
-    form: &'a ImplicitForm,
+pub(super) struct Bracketed<'a> {
+    pub(super) surface: &'a Surface<f64>,
+    pub(super) form: &'a ImplicitForm,
 }
 
 impl Bracketed<'_> {
@@ -713,7 +713,7 @@ fn witness(
 /// The point [`witness`] brackets from, `P(mid)`, and the window of the
 /// branch's certified chart tube, laid as the certificate records, that
 /// holds it.
-fn witness_window(b: &SsiBranch) -> Option<((f64, f64), UvRect)> {
+pub(super) fn witness_window(b: &SsiBranch) -> Option<((f64, f64), UvRect)> {
     let (
         SsiTube::Chart {
             pad_u,
@@ -1477,7 +1477,7 @@ fn listed(
     }
     // Each arc's cells, the section's arcs held apart on them, then each
     // arc carried on the cells it was held apart by.
-    let mut arcs: Vec<cells::Listed<'_>> = read
+    let mut arcs: Vec<cells::Listed<cells::OneWall<'_>>> = read
         .iter()
         .map(|(b, _, minted)| match minted {
             Ok(ends) => cells::Listed::arc(cells::Enclosure::first_on(
@@ -1494,15 +1494,7 @@ fn listed(
     let mut components = Vec::with_capacity(read.len() + unread.len());
     for (((b, shape, _), arc), meet) in read.iter().zip(arcs).zip(meets) {
         let witness = witness(b, (pose.net(), pose.grid), partner);
-        let carrier = match (arc, meet) {
-            (cells::Listed::Bare(why), _) => ClassCarrier::Unminted(why),
-            (cells::Listed::Arc(Ok(_)), Some(refusal)) => {
-                ClassCarrier::Fitted(Box::new(Err(super::CarryError::Refused(refusal))))
-            }
-            (cells::Listed::Arc(arc), _) => ClassCarrier::Fitted(Box::new(
-                arc.and_then(|cells| cells.carried(b, *shape, pose.partner_first)),
-            )),
-        };
+        let carrier = arc.carrier(meet, |cells| cells.carried(b, *shape, pose.partner_first));
         let winds = match &carrier {
             ClassCarrier::Fitted(carried) => carried
                 .as_ref()
@@ -1616,7 +1608,7 @@ fn ray_at(
 ///
 /// [`SectionError::Unaccounted`] where the arc's tube does not end in
 /// the node's box, or holds no box of its own before it.
-fn before_node(b: &SsiBranch, end: usize) -> Result<UvRect, SectionError> {
+pub(super) fn before_node(b: &SsiBranch, end: usize) -> Result<UvRect, SectionError> {
     let unread = |cause: &str| SectionError::Unaccounted {
         cause: cause.to_owned(),
     };

@@ -40,6 +40,7 @@
 //! its cut is well conditioned); this arm walks the cells and places each
 //! kept cell and foot through it.
 
+use core::cell::{OnceCell, RefCell};
 use std::collections::VecDeque;
 
 use geom::NurbsSurface;
@@ -50,7 +51,7 @@ use geom_core::{GOLDEN_SECTION, SizedPass};
 
 use crate::Escalation;
 use crate::body::Body;
-use crate::chain_parity::{ChainSideUnread, Side};
+use crate::chain_parity::{ChainSideUnread, Pending, Side};
 use crate::contain::{ContainDecision, ContainError, CurvedPlacement, FaceContainment};
 use crate::entity::FaceKey;
 use crate::pcurves::PIECE_VISITS;
@@ -192,6 +193,79 @@ pub(super) fn spline_chart_placement<T: Decide>(
             escalation: Escalation::Margin,
             diag,
         }),
+    }
+}
+
+/// A chart's Bézier cells and a face's trim over them.
+type CellsAndTrim<V> = (Vec<Patch<V>>, Trim<V>);
+
+/// **What of a spline face's chart lies off the face**, read box by box for
+/// a walk over the chart ([`geom_brep::curve_face::spline_face::OffTheFace`]).
+/// The trim is read once, where a first box is asked about.
+pub(super) struct OffTheTrim<'b, T: Decide> {
+    body: &'b Body<T>,
+    face: FaceKey,
+    chart: &'b NurbsSurface<T>,
+    band: Band,
+    read: OnceCell<Option<CellsAndTrim<T::Value>>>,
+    /// The boxes read in band, which their halves replace.
+    pending: RefCell<Pending>,
+}
+
+impl<'b, T: Decide> OffTheTrim<'b, T> {
+    /// `face`'s, on its `chart`.
+    pub(super) fn of(
+        body: &'b Body<T>,
+        face: FaceKey,
+        chart: &'b NurbsSurface<T>,
+        band: Band,
+    ) -> Self {
+        Self {
+            body,
+            face,
+            chart,
+            band,
+            read: OnceCell::new(),
+            pending: RefCell::default(),
+        }
+    }
+
+    /// Whether the whole chart box `[u, v]` is decided `Out` of the trim
+    /// ([`Trim::place`]): every piece of every loop is clear of it past the
+    /// band, in metres along the surface, in each copy a period apart, and
+    /// it lies outside. So one that holds any of the boundary, a whole hole
+    /// say, is not off. `false` where the trim is not read.
+    pub(super) fn holds(&self, [u, v]: [(f64, f64); 2]) -> bool {
+        let read = self.read.get_or_init(|| {
+            let cells = bezier_cells(&self.chart.value_view())?;
+            let trim = Trim::of(
+                self.body,
+                self.face,
+                self.chart,
+                &cells,
+                PIECE_VISITS,
+                self.band,
+            )?;
+            Some((cells, trim))
+        });
+        let Some((cells, trim)) = read else {
+            return false;
+        };
+        let side = self.pending.borrow_mut().read(
+            || trim.place(cells, Rect { u, v }, self.band),
+            |side| match side {
+                Side::Near(why) => why.in_band(),
+                Side::In | Side::Out => None,
+            },
+        );
+        matches!(side, Side::Out)
+    }
+
+    /// The walk answered, so whatever box was read in band was settled by
+    /// its halves. Without this the readings in band stand, beside the
+    /// walk's refusal.
+    pub(super) fn answered(self) {
+        self.pending.into_inner().past();
     }
 }
 
