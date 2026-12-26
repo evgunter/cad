@@ -1844,14 +1844,13 @@ fn a_boxed_corner_off_its_arc_is_not_the_corner_alone() {
             let v = [i(at.x) + off * i(out[0]), i(at.y) + off * i(out[1])];
             let (sin, cos) = f64::sin_cos(turn);
             let back = [-run.x * cos - out[0] * sin, -run.y * cos - out[1] * sin];
+            // The line is through its two ends, as a drawn one is, so its direction is
+            // a box too.
+            let end = [at.x + turn * back[0], at.y + turn * back[1]].map(i);
+            let [v, end] = [v, end].map(|[x, y]| Point3::new(x, y, i(0.0)));
+            let (line, length) = geom::Line::chord(v, end);
             let mut pair = boxed(Place::Flat, [host, Flat::Line([0.0, 0.0], back)]);
-            let v = Point3::new(v[0], v[1], i(0.0));
-            let Curve3::Line(line) = &mut pair.spans[1].0 else {
-                panic!("a line")
-            };
-            line.origin = v;
-            let end = line.origin + line.dir.get() * i(turn);
-            pair.spans[1].1 = (i(0.0), i(turn));
+            pair.spans[1] = (Curve3::Line(line), (i(0.0), length));
             pair.vertices[0][1] = v;
             pair.vertices[1] = [v, end];
             let met = pair.in_one_plane().sharing(&joint, band).meet(band);
