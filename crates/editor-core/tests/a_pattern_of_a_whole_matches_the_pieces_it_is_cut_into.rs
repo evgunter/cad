@@ -6,12 +6,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{self, insert, len, len2, scl};
+use editor_core::names::Qualifier;
 use editor_core::{
     Axis3, CapEnd, DrawnPiece, EntityKind, EvalOptions, Evaluation, Formula, LoftMatch,
     LoftSection, LoftStrut, LoftStrutEnd, LoopProgram, NamePat, Node, PartEnd, PieceRole,
     ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
-    Qualifier, RecipeNodeId, RoleSeg, SegPat, SegTag, Selector, StableName, StationMove, StepId,
-    StrutId, select,
+    RecipeNodeId, RoleSeg, SegPat, SegTag, Selector, StableName, StationMove, StepId, StrutId,
+    select,
 };
 use geom_core::Tol;
 
