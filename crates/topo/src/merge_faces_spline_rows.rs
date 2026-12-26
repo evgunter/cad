@@ -1348,7 +1348,7 @@ fn a_classs_runs_merge_together_whichever_is_first() {
 /// island whose rim outlives its run and a notch that merges, each on two
 /// records and each a class of its own: the notch merges and the island is
 /// skipped for its closure, whichever is first in the arena, whichever
-/// class is listed first and whichever of its faces.
+/// class is listed first and whichever face of each.
 ///
 /// Red where a class's stage takes in another class's runs: their act has
 /// not run yet.
@@ -1369,12 +1369,16 @@ fn two_classes_that_withhold_edges_are_each_staged_alone() {
         parts.insert(at, island.clone());
         let (found, walls) = side_by_side(&parts);
         let rim = between(&found, walls[at]);
-        for (listed, turned) in [(0, false), (0, true), (1, false), (1, true)] {
-            let pose = format!("the island {at} in the arena, listed {listed}, {turned}");
+        for (listed, turned) in [[0, 0], [0, 1], [1, 0], [1, 1]]
+            .into_iter()
+            .flat_map(|listed| [(listed, false), (listed, true)])
+        {
+            let pose = format!("the island {at} in the arena, listed {listed:?}, {turned}");
             let mut body = found.clone();
             let mut classes: Vec<_> = walls
                 .iter()
-                .map(|w| faces_as_one_class(&body, [w[listed], w[1 - listed]]))
+                .zip(listed)
+                .map(|(w, first)| faces_as_one_class(&body, [w[first], w[1 - first]]))
                 .collect();
             if turned {
                 classes.reverse();
