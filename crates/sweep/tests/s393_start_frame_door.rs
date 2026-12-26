@@ -17,8 +17,7 @@ const S_RADIUS: f64 = 2.0;
 const H: f64 = 0.25;
 
 /// The S: two opposed quarter arcs in `x = 0`, 17 exact points at
-/// degree 3. `turning_orientation`'s `inflecting_path` and the tour's
-/// `s_duct` spine are this curve.
+/// degree 3. `turning_orientation`'s `inflecting_path` is this curve.
 fn inflecting_path() -> NurbsCurve3<f64> {
     let pts: Vec<Point3<f64>> = (0..=8)
         .map(|k| {
@@ -46,8 +45,8 @@ fn volume(b: &Lofted<f64>) -> f64 {
     topo::test_support::pinned_volume("the measured body", &b.body, Tol::witness()).volume
 }
 
-/// **An identity placement is not the normal plane on this path**, and
-/// a scene that used one was drawing its profile in a tilted plane.
+/// **An identity placement is not the normal plane on this path**: a
+/// sweep from one draws its profile in a tilted plane.
 ///
 /// The S's start tangent is near world +Z and not on it: the
 /// interpolant departs at `|n̂.z| = 0.99999911`, so identity's +Z is

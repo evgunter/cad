@@ -47,6 +47,7 @@ from pncad import (
     Lean,
     ContentPin,
     CurveKind,
+    EdgeTurn,
     End,
     CheckFinding,
     Maintenance,
@@ -77,6 +78,7 @@ from pncad import (
     Body,
     CurvePromotion,
     FaceCensus,
+    HeldBy,
     ImportReport,
     MassProperties,
     PlacedInstance,
@@ -292,6 +294,10 @@ undrafted: GeomPred = GeomPred.face_lean(evaluate(doc).all_faces(upright)[0], Le
 undercut: GeomPred = GeomPred.face_lean(
     evaluate(doc).all_faces(upright)[0], [Lean.Against, Lean.Both]
 )
+
+# A turn rule: one way, or a set of them.
+convex: GeomPred = GeomPred.edge_turn(EdgeTurn.Convex)
+sharp: GeomPred = GeomPred.edge_turn([EdgeTurn.Convex, EdgeTurn.Concave])
 
 # A three-section loft: the first section and each later one with its
 # station, a chain of moves in the first section's own axes; the
@@ -1185,6 +1191,11 @@ for _instance in _report.instances:
     transform: int | None = _i.transform
     placement: Frame | None = _i.placement
     read_at: float = _i.eps_in
+    for _holder in _i.within:
+        _h: HeldBy = _holder
+        held_through: int = _h.relationship
+        held_by_map: int = _h.transform
+        held_occurrence: int | None = _h.occurrence
     if placement is not None:
         placed_at: tuple[Length, Length, Length] = placement.origin
 
@@ -1214,6 +1225,7 @@ _second: Piece = Piece(_names_doc.step(_names_profile, 0, _carrier), Role.piece(
 _along: Pose2Def = Pose2Def.along(_first)
 _moved: Pose2Def = Pose2Def.moved("x", (0 * m, 1 * mm), 90 * deg)
 _edited: DocEdit = DocEdit.set_param(_revolved, "axis_line", _along)
+DocEdit.set_param(_revolved, "tool", RoleRead(_revolved, "xy"))
 _line: Pose2Def | None = _names_doc.axis_line(_revolved)
 if _line is not None:
     _of: Piece | None = _line.piece

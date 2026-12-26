@@ -95,7 +95,7 @@ pub fn document_with_open(open: fn(&ProfileDoc, RecipeNodeId) -> Vec<StableName>
 
     // The meridian's own axis is its +y through the origin.
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![meridian()],
+        loops: vec![meridian().into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -176,7 +176,7 @@ pub fn capped_meridian() -> LoopProgram<Formula> {
 pub fn capped_document() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let mut r = Recorder::new();
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![capped_meridian()],
+        loops: vec![capped_meridian().into()],
         ids: Vec::new(),
         on: None,
     }));

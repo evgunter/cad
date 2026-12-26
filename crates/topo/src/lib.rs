@@ -213,6 +213,7 @@ mod over_base_review_rows;
 pub use over_base::OverBase;
 pub mod cover;
 mod draft;
+pub(crate) mod edges_apart;
 pub mod entity;
 pub mod euler;
 pub mod euler_kill;
@@ -350,6 +351,7 @@ pub(crate) mod ring_path;
 #[cfg(test)]
 mod row_walk_proofs;
 pub mod rows;
+pub mod screw_turns;
 mod seat;
 pub use seat::Seat;
 pub(crate) mod sector_face;
@@ -563,8 +565,8 @@ pub mod test_support {
     /// [`crate::SurfaceSlot::offset`]); the call resets both. Counted on
     /// this thread: a row reads it about the finish it just ran.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn offset_reads() -> (usize, usize) {
-        crate::validate::offset_read_tally::take()
+    pub fn approx_reads() -> (usize, usize) {
+        crate::validate::approx_read_tally::take()
     }
 
     /// **An approximating slot at `T` holding the `f64` fit's
@@ -891,23 +893,25 @@ pub mod test_support {
         barrel, barrel_section, barrel_solid, barrel_solid_split_on_the_seam,
         barrel_solid_windowed, barrel_volume, straight_barrel,
     };
-    #[cfg(feature = "test-support")]
-    pub use crate::test_support_fixtures::restate_geometry;
     pub use crate::test_support_fixtures::seamless_cone_band_on;
     pub use crate::test_support_fixtures::{
         CubeOps, CylFrame, CylKey, FaceGeometry, HINGED_ALONG_B, NullStrutListing, Prism, PrismOps,
-        RingFaceOps, StraddleSeat, arc_chain_over_the_jump, assert_every_chord_named_by_the_fence,
-        brick, brick_with_fresh_keys, computed_edge_channels, crossed_blocks_on_one_top, cube_into,
-        cyl_arc_at, cyl_wall_sheet, cyl_wall_sheet_keyed, cyl_wall_sheet_tilted, declined_cube,
-        describe_as_intersections, drill_hole, every_chord_stated_as_its_pair, face_facing,
-        fresh_keyed_body, geometric_cube, holed_block, identity_map, kill_under_a_null_strut, line,
-        mapped_cube, mef_unit_circle, plane, plane_every_face, plant_disc_face, plant_ring_face,
-        prism, prism_ops, prism_z, set_sheet_sense, split_plane, straddle_seat,
-        tool_on_a_block_corner, turned_brick, unit_circle_from, wedge_on_a_block_top,
+        RingFaceOps, ShelfSeat, StraddleSeat, arc_chain_over_the_jump,
+        assert_every_chord_named_by_the_fence, brick, brick_with_fresh_keys,
+        computed_edge_channels, crossed_blocks_on_one_top, cube_into, cyl_arc_at, cyl_wall_sheet,
+        cyl_wall_sheet_keyed, cyl_wall_sheet_tilted, declined_cube, describe_as_intersections,
+        drill_hole, every_chord_stated_as_its_pair, face_facing, flush_seat, fresh_keyed_body,
+        geometric_cube, holed_block, identity_map, kill_under_a_null_strut, line, mapped_cube,
+        mef_unit_circle, overhang_seat, plane, plane_every_face, plant_disc_face, plant_ring_face,
+        prism, prism_ops, prism_z, set_sheet_sense, spike_overhang_seat, split_plane,
+        straddle_seat, tool_on_a_block_corner, turned_brick, unit_circle_from,
+        wedge_on_a_block_top,
     };
     pub use crate::test_support_fixtures::{
         Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,
     };
+    #[cfg(feature = "test-support")]
+    pub use crate::test_support_fixtures::{restate_geometry, stretched_along};
     pub use crate::test_support_impl::ArenaCounts;
     #[cfg(any(test, feature = "test-support"))]
     pub use crate::test_support_notched_dome::notched_dome;
@@ -1948,10 +1952,10 @@ pub use loop_joints::{
     JointRead, LoopJoint, LoopJointKind, LoopJointRefusal, LoopJoints, face_loop_joints,
 };
 mod rest_facts;
-pub use rest_facts::{EdgeClass, Geometric, HeldResidual, TiedVertex, Tier3Facts};
+pub use rest_facts::{EdgeClass, EdgeTurn, Geometric, HeldResidual, TiedVertex, Tier3Facts};
 mod crease_run;
 mod wedge_reach;
-pub use crease_run::{EdgeRun, EdgeTurn, PartingRefusal, PartingStopped};
+pub use crease_run::{EdgeRun, PartingRefusal, PartingStopped, RunTurn};
 pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
 pub(crate) mod vertex_section;
 
@@ -2014,7 +2018,8 @@ pub use census::{
     CensusStrategy, CensusTrace, ContactPlace, ContactPlaces, FlushAtRest, RecordedAtRest,
     census_cell_solid, census_contact_row, census_entity_solid, census_finding_solids,
     census_interference_solids, census_rest_decision, census_uncleared_solids, faces_bounded_at,
-    line_segments_meet, line_segments_overlap, record_at_rest, with_flush_findings,
+    line_segments_fold, line_segments_meet, line_segments_overlap, record_at_rest,
+    with_flush_findings,
 };
 #[cfg(feature = "sweep-testing")]
 pub use census::{census_traces, census_traces_planted};
@@ -2056,8 +2061,8 @@ pub use geom_brep::{
     Structural, SurfacePair,
 };
 pub use geometry::{
-    ApproxRead, CurveKey, HeldOffset, Pending, PointKey, SurfaceKey, SurfaceMiss, SurfaceSlot,
-    UncertifiedApprox,
+    ApproxRead, CurveKey, HeldOffset, HeldScrew, Pending, PointKey, ScrewWallRead, SurfaceKey,
+    SurfaceMiss, SurfaceSlot, UncertifiedApprox,
 };
 pub use instance::{
     GraftKeys, graft_disjoint, graft_disjoint_all, graft_disjoint_all_keyed, per_part_gate_owed,
@@ -2110,9 +2115,7 @@ pub fn mint_pcurves<T: AtRestPolicy>(
 #[cfg(any(test, feature = "test-support"))]
 // pcurve-posture: Maintains — IS the pass restricted to a face subset: clears exactly those faces'
 // rows, then re-mints exactly those faces. `Maintains` FOR A CALLER THAT LEAVES NO ROW OF A DEAD
-// HALF-EDGE: the two simultaneous offset doors kill none, and `join_edges_within` drops its dead
-// half-edges' rows first; it cannot discharge the whole-body claim by itself, and its own docs
-// carry why
+// HALF-EDGE: it cannot discharge the whole-body claim by itself, and its own docs carry why
 // tier1: survives — writes fields tier 1 does not constrain: pcurve caches of a face subset only;
 // no topology touched
 pub fn mint_pcurves_of<T: AtRestPolicy>(
@@ -2156,7 +2159,6 @@ pub use chart_region::ChartRegionRead;
 pub use chord_join::ChordJoinRead;
 pub use chord_join::{
     ApexSectionReading, ConicCrossingsCase, JoinError, SectionEndReading, SectionPinMiss,
-    TangentArc,
 };
 pub use clearance::ClearanceRead;
 pub use contain::ContainRead;
@@ -2198,13 +2200,17 @@ pub use one_record::OneRecordRead;
 pub use pcurves::{PcurveJointRead, PcurveMintRead, PcurveSiteRead, RingPlaceRead};
 pub use pieces::PieceSortError;
 pub use query::PoseQueryRead;
-pub use query::{CurveKind, CurveKindSet, RimBreak, RimError, SurfaceKind, SurfaceKindSet};
+pub use query::{
+    CurveKind, CurveKindSet, EdgeTurnSet, Listed, RimBreak, RimError, SetOf, SurfaceKind,
+    SurfaceKindSet, TurnUnread,
+};
 pub use readback::{
     CarrierKind, EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError,
 };
 pub use replace_face::ReplaceFaceRead;
 pub use replace_face::{
-    MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset, replace_faces_offset,
+    MovedEdgeCause, OffsetOutcome, PassCause, ReplaceFaceError, UsedUp, replace_face_offset,
+    replace_faces_offset,
 };
 #[cfg(any(feature = "test-support", feature = "sweep-testing"))]
 #[doc(hidden)]
@@ -2215,7 +2221,7 @@ pub use replace_face::{
 pub use revert::RevertError;
 pub use rim_wedge::{RimWedgeRead, TouchExtentRead};
 pub use ring_path::{RingPathRead, SplineWallPathRead};
-pub use rows::{FateRead, SlitRead, SplitRuleRead};
+pub use rows::{FateRead, SlitRead, SplitFinishRead, SplitRuleRead};
 pub use ruled_region::RuledRegionRead;
 pub use sector_shape::{ApexSectorRead, WithinSectorRead};
 pub use separating::SeparatingRead;
@@ -2241,9 +2247,7 @@ pub use splitting::{
     SplitPlane, SplitReduceError, SplitReduction, SplitResult, TangencyReadings,
     classify_neighborhood, plane_section, split, split_reduce, vertex_sides,
 };
-pub use splitting::{
-    SplitClassifyRead, SplitFaceRead, SplitFinishRead, SplitJoinRead, SplitOrderRead,
-};
+pub use splitting::{SplitClassifyRead, SplitFaceRead, SplitJoinRead, SplitOrderRead};
 pub use stands::StandsRead;
 pub use star::{GermOrderRead, StarCutRead};
 pub use tied_vertex::TiedVertexRead;

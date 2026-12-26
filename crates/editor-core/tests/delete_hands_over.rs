@@ -534,10 +534,13 @@ fn a_feature_deleted_from_one_member_gives_its_names_back() {
         Chamfer,
         Union,
         Copy,
+        Mirror,
+        Split,
+        Cut,
     }
     use Between::*;
     let axis = editor_core::TargetAxis::X;
-    for between in [Nothing, Source, Chamfer, Union, Copy] {
+    for between in [Nothing, Source, Chamfer, Union, Copy, Mirror, Split, Cut] {
         let build = |filleted: bool| {
             let mut chain = Chain::new();
             let (doc, _, row) = fixture::row(chain.doc.clone(), chain.block, ("k", 2), axis, 10.0);
@@ -580,6 +583,37 @@ fn a_feature_deleted_from_one_member_gives_its_names_back() {
                     Node::Union { members }
                 }
                 Copy => fixture::stood(read),
+                Mirror | Split => {
+                    let at = vec![editor_core::Formula::count(0)];
+                    let wall = fixture::wall(&chain.doc, chain.block, 1);
+                    let plane = RoleRead::plain(fixture::plane(Operand::Select {
+                        body: Box::new(BodyRead::indexed(Operand::Node(row), at)),
+                        names: vec![fixture::fname(chain.block, wall)],
+                    }));
+                    if matches!(between, Mirror) {
+                        Node::Mirror { body: read, plane }
+                    } else {
+                        let normal = editor_core::pose::PoseRole::Normal;
+                        let slid = editor_core::pose::PoseDef::Slide {
+                            along: RoleRead::through(plane.read.clone(), normal),
+                            pose: plane,
+                            by: len(-1.9),
+                        };
+                        Node::Split {
+                            target: read,
+                            tool: RoleRead::plain(Operand::Pose(Box::new(slid))),
+                        }
+                    }
+                }
+                Cut => {
+                    let (doc, bar) = block(chain.doc.clone(), (1.0, 2.0), (1.0, 2.0), 3.0);
+                    let (doc, bar) = fixture::stood_in(doc, bar, row);
+                    chain.doc = doc;
+                    Node::Subtract {
+                        from: read,
+                        tool: Bodies::spelled(vec![bar.into()]),
+                    }
+                }
             };
             let first = chain.insert(first);
             chain.end = Operand::output(first, 0);
@@ -602,7 +636,7 @@ fn repoint(chain: &mut Chain, node: RecipeNodeId, body: RecipeNodeId) {
     let edit = DocEdit::SetParam {
         node,
         slot: SlotId::Operand(OperandSlot::From),
-        value: SlotValue::Read(Operand::Node(body)),
+        value: SlotValue::Read(Operand::Node(body).into()),
         fresh: Vec::new(),
     };
     chain.doc = chain.doc.apply(&edit, Tol::witness()).expect("applies").doc;

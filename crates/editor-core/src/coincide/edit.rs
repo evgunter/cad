@@ -798,13 +798,16 @@ mod tests {
         let (doc, profile) = inserted(
             doc,
             Node::Profile(crate::ProfileProgram {
-                loops: vec![crate::LoopProgram::Chain(vec![
-                    ProgramStep::At([foot, len(lo)]),
-                    to(out_foot, lo),
-                    to(out_top, hi),
-                    to(top, hi),
-                    ProgramStep::LineTo(ProgramTarget::Start),
-                ])],
+                loops: vec![
+                    crate::LoopProgram::Chain(vec![
+                        ProgramStep::At([foot, len(lo)]),
+                        to(out_foot, lo),
+                        to(out_top, hi),
+                        to(top, hi),
+                        ProgramStep::LineTo(ProgramTarget::Start),
+                    ])
+                    .into(),
+                ],
                 ids: Vec::new(),
                 on: None,
             }),

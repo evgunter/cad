@@ -444,19 +444,35 @@ impl<T: crate::props::AtRestPolicy> super::GluedPairs<T> {
         question: Coincide,
         admitted: &[GlueClass],
     ) -> DeclarationRead {
-        if let Some(class) = pairs
+        let settling = || {
+            admitted
+                .iter()
+                .copied()
+                .find(|&class| question.settled_by(class))
+                .map(|class| DeclarationRead::Settles(Settling { class, question }))
+        };
+        match self.declared_read(pairs) {
+            DeclarationRead::Moot => settling().unwrap_or(DeclarationRead::Moot),
+            read => read,
+        }
+    }
+
+    /// [`Self::read`] at a door that admits no class: the first declared
+    /// pair's class, or nothing. No declaration settles a question there,
+    /// so what it read is one for every question, and the site names none.
+    pub(super) fn declared_read(
+        &self,
+        pairs: &[(
+            super::Operand,
+            crate::entity::FaceKey,
+            super::Operand,
+            crate::entity::FaceKey,
+        )],
+    ) -> DeclarationRead {
+        pairs
             .iter()
             .find_map(|&(o1, f1, o2, f2)| self.class_of(o1, f1, o2, f2))
-        {
-            return DeclarationRead::Spent(class);
-        }
-        admitted
-            .iter()
-            .copied()
-            .find(|&class| question.settled_by(class))
-            .map_or(DeclarationRead::Moot, |class| {
-                DeclarationRead::Settles(Settling { class, question })
-            })
+            .map_or(DeclarationRead::Moot, DeclarationRead::Spent)
     }
 }
 
@@ -2932,15 +2948,15 @@ pub(in crate::boolean) mod tests {
     #[test]
     fn a_straddle_through_the_rim_cover_ends_in_the_lever_alone() {
         use crate::contact::GlueClass;
-        use geom_core::{Decided, Sign};
+        use geom_core::{SettledSign, Sign};
         let band = band();
         let straddle = geom_core::k_stats::straddle(
             ContainRead::ArcStraddle,
-            Decided {
+            SettledSign {
                 sign: Sign::Zero,
                 margin: MarginDiag::value(0.5 * band.zero()),
             },
-            Decided {
+            SettledSign {
                 sign: Sign::Positive,
                 margin: MarginDiag::value(3.0 * band.escalate()),
             },
@@ -5028,6 +5044,7 @@ pub(in crate::boolean) mod tests {
                     verdict: Refused::Zero(Classified {
                         margin: MarginDiag::value(zero_margin),
                         band: b,
+                        predicate: geom_core::test_support::StandIn::Reading.erased(),
                     }),
                 },
                 Some(zero_margin),
@@ -5075,6 +5092,7 @@ pub(in crate::boolean) mod tests {
             Refused::Zero(Classified {
                 margin: MarginDiag::value(zero_margin),
                 band: b,
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             }),
             Refused::Negative {
                 margin: MarginDiag::value(-1e-3),

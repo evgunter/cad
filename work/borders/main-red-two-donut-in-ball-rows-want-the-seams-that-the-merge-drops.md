@@ -62,3 +62,22 @@ extent's two readings are explained or mended.
 Found by SCALAR in PR 11080's slow runs. At ε 1e-6 the second row was red
 before this for a reason of its own
 (`main-red-the-spline-past-the-seam-row-holds-a-flat-slack-at-1e-6`).
+
+## Read 2026-12-26 (nothing run)
+
+Question: why an extent is read at a number that is no line. `hulls_of`
+(`crates/topo/src/clearance.rs`) asks `past_line` about a spline's end only at a
+corner where exactly one of the two rows is `held` on that axis, that is, where
+the neighbour is a coordinate line (`iso_of`). Where two rows meet and neither
+is held on `v`, the loop goes on, and an overshoot past `±π/2` stays in the hull.
+
+- Both `v` ends read are still past the line (about 8e-14 and 4e-13), so
+  something other than the trimmed row is outermost there. That is likely a
+  second spline whose corner was not asked, or whose piece left out was not
+  decided to be at the vertex. Which of the two needs a print of the
+  face's rows with `held`.
+- With the seam `u = 0` gone, `assert_eq!(past, [2, 2])` in the second row is
+  likely stale too: its two `u` bounds were the spline ends on that seam.
+  The assert on `lines` stops the row before it gets there.
+- The pin at 1e-6 in the same row matches on the printed extents, so it moves
+  with any mend of the reader.

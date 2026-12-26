@@ -1,6 +1,6 @@
 //! `demo_tour::lily`'s tests.
 
-mod review_probes {
+pub(crate) mod review_probes {
     use core::f64::consts::PI;
     use demo_tour::booleans::finished;
     use demo_tour::lily::*;
@@ -21,68 +21,42 @@ mod review_probes {
         &ps.iter().find(|p| p.name == name).expect("piece").body
     }
 
-    /// A tube piece's two joint frames, as its revolve recorded them.
-    fn caps<'a>(ps: &'a [Piece<f64>], name: &str) -> &'a WedgeFrames<f64> {
-        ps.iter()
-            .find(|p| p.name == name)
-            .expect("piece")
-            .caps
-            .as_ref()
-            .expect("a stem tube is a partial revolve, so it has caps")
+    /// A stored torus: its frame's origin and axis, the major and minor
+    /// radii, and the frame's `u_ref`.
+    type Torus = (Point3<f64>, Vec3<f64>, f64, f64, Vec3<f64>);
+
+    /// The numbers a [`Torus`] stores, to compare two of them by.
+    fn stored((c, a, major, minor, u): &Torus) -> [f64; 11] {
+        [c.x, c.y, c.z, a.x, a.y, a.z, *major, *minor, u.x, u.y, u.z]
     }
 
-    /// The body's single stored torus carrier: (center, axis, R, r, u_ref).
-    ///
-    /// The half-band assertion below is what licenses the weld path's
-    /// [`demo_tour::lily::torus_carrier`] to take the FIRST torus face it finds
-    /// and call it the body's: this row is the check that there is
-    /// only one carrier to find.
-    fn torus(b: &Body<f64>) -> (Point3<f64>, Vec3<f64>, f64, f64, Vec3<f64>) {
-        let mut found = None;
+    /// The body's torus carriers, one of each: faces that store
+    /// the same one are one tube.
+    fn tori(b: &Body<f64>) -> Vec<Torus> {
+        let mut found: Vec<Torus> = Vec::new();
         for (fk, _) in b.faces() {
             if let Ok(Surface::Torus { frame, ring }) = b.face_surface(fk) {
-                let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 let t = (
-                    center,
-                    axis,
+                    frame.origin(),
+                    frame.axis(),
                     ring.major_radius(),
                     ring.minor_radius(),
-                    u_ref,
+                    frame.u_ref(),
                 );
-                if let Some(prev) = &found {
-                    // Both torus half-bands must share ONE carrier, and
-                    // that means EVERY component of it: a comparison
-                    // that skips a component is a comparison two
-                    // different tori can pass, which is exactly what
-                    // this assertion exists to rule out.
-                    let (pc, pa, pr, pm, pu): &(Point3<f64>, Vec3<f64>, f64, f64, Vec3<f64>) = prev;
-                    assert!(
-                        (*pc - t.0).norm() < 1e-15,
-                        "two torus faces, two centers: {pc:?} vs {:?}",
-                        t.0
-                    );
-                    assert!(
-                        (*pa - t.1).norm() < 1e-15,
-                        "two torus faces, two axes: {pa:?} vs {:?}",
-                        t.1
-                    );
-                    assert!(
-                        (*pu - t.4).norm() < 1e-15,
-                        "two torus faces, two u_ref: {pu:?} vs {:?}",
-                        t.4
-                    );
-                    assert!(
-                        (pr - t.2).abs() < 1e-15 && (pm - t.3).abs() < 1e-15,
-                        "two torus faces, two radius pairs: ({pr}, {pm}) vs ({}, {})",
-                        t.2,
-                        t.3
-                    );
-                } else {
-                    found = Some(t);
+                if !found.iter().any(|f| stored(f) == stored(&t)) {
+                    found.push(t);
                 }
             }
         }
-        found.expect("a torus wall")
+        found
+    }
+
+    /// The single torus carrier a tube stores, which is what licenses
+    /// `weld_circle` to take the first torus face it finds.
+    fn torus(b: &Body<f64>) -> Torus {
+        let found = tori(b);
+        assert_eq!(found.len(), 1, "one tube, one torus: {found:?}");
+        found[0]
     }
 
     /// Independently re-derived joint data (reviewer's own turtle
@@ -90,17 +64,9 @@ mod review_probes {
     /// [`Turtle`]): world (x, z) of the two stem joints and the unit
     /// tangents there.
     ///
-    /// **GAP (LIB-U5): these stay literals, and the door that would
-    /// retire them does not exist yet.** U5's `revolved_caps` answers
-    /// where each tube's cap plane IS, which is what `assert_cap`
-    /// below now asks — but "where does the PATH put its next joint,
-    /// and with what tangent frame?" is a path-frame read-back, U4's
-    /// deliverable. The producer here (`Turtle`) is demo-local, so
-    /// there is no kernel choice to interrogate yet: these are an
-    /// independent oracle for the frames the doors report, and under
-    /// the U5 discriminator an independent derivation is a TEST, not
-    /// a restatement to migrate. When U4's path-frame door lands,
-    /// P1/T1/P2/T2/T3 become queries against it.
+    /// They are literals because the walk is the scene's own: no door
+    /// answers where a path puts its next joint, and these are the
+    /// independent oracle for the frames the tube door reports.
     const P1: (f64, f64) = (-0.3640807271660629, 1.87303296707956);
     const T1: (f64, f64) = (-0.374606593415912, 0.9271838545667874);
     const P2: (f64, f64) = (-2.4599453279967154, 1.2322628544225218);
@@ -164,7 +130,7 @@ mod review_probes {
     /// `p` (xz-plane) with normal parallel to `t` — i.e. the tube's
     /// end tangent THERE is `t`.
     ///
-    /// The frames come from `sweep::revolved_caps` (LIB-U5). Which of
+    /// The frames come from `sweep::revolved_caps`. Which of
     /// the two ends answers is the revolve's business, so both are
     /// offered — that
     /// is a two-element check against NAMED caps, not a search of the
@@ -224,6 +190,18 @@ mod review_probes {
         (moment(l.ridge) - moment(l.keel)) / lance_area(l)
     }
 
+    /// The volume of either short leaf, by Pappus: the section carried
+    /// square to an arc through its chord's middle, with the centroid
+    /// that far above it, OUTSIDE the arc's centre, so its path is
+    /// `len + |curl|·rise`. `lily_leaf_c` is `lily_leaf_b` mirrored.
+    pub(crate) fn short_leaf_volume() -> f64 {
+        lance_area(LEAF_B.section)
+            * LEAF_B
+                .curl
+                .abs()
+                .mul_add(lance_centroid_rise(LEAF_B.section), LEAF_B.len)
+    }
+
     /// The circular segment between the chord and the arc rising `h`:
     /// `R²(θ − sin θ)/2`.
     fn segment_area(l: Lance, h: f64) -> f64 {
@@ -250,15 +228,19 @@ mod review_probes {
     /// radii. Only the DERIVED joint data (cap plane through a joint
     /// point, with the joint tangent as its normal) is windowed, and
     /// only because a cap frame is trigonometry away from the stored
-    /// carrier.
-
+    /// carrier. The stem as shipped is one shell that stores the same two
+    /// tori as the tubes it is unioned from.
     #[test]
     fn stem_joints_are_g1_in_the_stored_geometry() {
+        let tubes = stem_tubes::<f64>(Tol::witness());
+        let (stem, arch, pedicel) = (&tubes.lower, &tubes.arch, &tubes.pedicel);
         let ps = pieces();
-        let (stem, arch, pedicel) = (
-            body(&ps, "lily_stem"),
-            body(&ps, "lily_arch"),
-            body(&ps, "lily_pedicel"),
+        let shipped = body(&ps, "lily_stem");
+        assert_eq!(shipped.shells().count(), 1, "the shipped stem is one shell");
+        assert_eq!(
+            tori(shipped).iter().map(stored).collect::<Vec<_>>(),
+            [stored(&torus(&stem.body)), stored(&torus(&arch.body))],
+            "the shipped stem's two tubes"
         );
         // The stem: the turtle stands at the origin facing +z and
         // turns LEFT on a 5 m ring, so the centre is one ring radius
@@ -266,21 +248,20 @@ mod review_probes {
         // exact decimals, and both stored as such. The spine axis is
         // −ŷ because a left turn in the xz-plane is a right-handed
         // rotation about −ŷ.
-        let (c, a, big_r, r, u) = torus(stem);
+        let (c, a, big_r, r, u) = torus(&stem.body);
         assert_eq!((c.x, c.y, c.z), (-5.0, 0.0, 0.0), "stem ring centre");
         assert_eq!((a.x, a.y, a.z), (0.0, -1.0, 0.0), "stem spine axis");
         assert_eq!((u.x, u.y, u.z), (1.0, 0.0, 0.0), "stem u_ref");
         assert_eq!((big_r, r), (5.0, 0.060), "stem radii");
         // The arch and pedicel ring centres are turtle-walked, so the
-        // literals are the reviewer's independent derivation (see the
-        // GAP note) — but they are stored EXACTLY as the walk produced
-        // them, so the radii, which are authored decimals, are `==`.
-        let (c2, a2, big_r2, r2, _) = torus(arch);
+        // literals are the reviewer's independent derivation — but they
+        // are stored EXACTLY as the walk produced them, so the radii, which are authored decimals, are `==`.
+        let (c2, a2, big_r2, r2, _) = torus(&arch.body);
         assert!((c2.x - -1.3839829671895292).abs() < 1e-12);
         assert!((c2.z - 1.460965714322057).abs() < 1e-12);
         assert_eq!((a2.x, a2.y, a2.z), (0.0, -1.0, 0.0), "arch spine axis");
         assert_eq!((big_r2, r2), (1.1, 0.052), "arch radii");
-        let (_, a3, big_r3, r3, _) = torus(pedicel);
+        let (_, a3, big_r3, r3, _) = torus(&pedicel.body);
         assert_eq!((a3.x, a3.y, a3.z), (0.0, -1.0, 0.0), "pedicel spine axis");
         assert_eq!((big_r3, r3), (0.42, 0.032), "pedicel radii");
         // Joint 0: the stem's FREE end. The turtle stands at the
@@ -288,16 +269,16 @@ mod review_probes {
         // below this frame is authored and exact rather than walked —
         // no literal to derive, and no reason for the stem's start to
         // be the one frame in the chain nothing looks at.
-        assert_cap(caps(&ps, "lily_stem"), (0.0, 0.0), (0.0, 1.0), "stem start");
+        assert_cap(&stem.caps, (0.0, 0.0), (0.0, 1.0), "stem start");
         // Joint 1: stem end / arch start share point P1 and tangent T1.
-        assert_cap(caps(&ps, "lily_stem"), P1, T1, "stem end");
-        assert_cap(caps(&ps, "lily_arch"), P1, T1, "arch start");
+        assert_cap(&stem.caps, P1, T1, "stem end");
+        assert_cap(&arch.caps, P1, T1, "arch start");
         // Joint 2: arch end at P2 with tangent T2 (the flower hangs here).
-        assert_cap(caps(&ps, "lily_arch"), P2, T2, "arch end");
+        assert_cap(&arch.caps, P2, T2, "arch end");
         // The fork reuses P1; the pedicel's START tangent is the
         // authored (cos150, sin150), not T1 — branch, not continuation.
         assert_cap(
-            caps(&ps, "lily_pedicel"),
+            &pedicel.caps,
             P1,
             (f64::cos(deg(150.0)), f64::sin(deg(150.0))),
             "pedicel start",
@@ -353,30 +334,21 @@ mod review_probes {
         }
     }
 
-    /// **The weld builds** — VERBS-LILYWELD PR-2's opening measurement,
-    /// carried through the boolean.
-    ///
-    /// The lantern's throat disk against the arch's end cap is an exact
-    /// coincident planar Rest pair, which the union decides on its
-    /// zero. Past the operand gate (the cone is on its roster) and F7,
-    /// the crossing layer reads the WELD CIRCLE — the lantern's neck
-    /// rim, which lies on the arch's torus wall as its terminal
-    /// meridian circle — as an edge lying on that wall, the carrier
-    /// ladder having decided the neck cone distinct from the torus, and
-    /// the interior-loop guard reads the neck cone against the torus
-    /// wall through the section value's cone × torus pose. The union is
-    /// one shell, valid at tier 3, its volume the two parts' sum (they
-    /// meet on the disc and the circle alone).
+    /// **The weld builds.** The lantern's throat disk against the stem's
+    /// end cap is an exact coincident planar pair, and the lantern's neck
+    /// rim lies on the arch's torus wall as its terminal meridian circle.
+    /// The union is one shell, valid at tier 3, its volume the two parts'
+    /// sum (they meet on the disc and the circle alone).
     #[test]
     fn the_weld_builds_through_the_cone_torus_pair() {
         let tol = Tol::witness();
         let ps = pieces();
-        let (lant, arch) = (body(&ps, "lily_lantern"), body(&ps, "lily_arch"));
-        let (lant, arch) = (
+        let (lant, stem) = (body(&ps, "lily_lantern"), body(&ps, "lily_stem"));
+        let (lant, stem) = (
             &finished("lily_lantern", lant.clone(), tol),
-            &finished("lily_arch", arch.clone(), tol),
+            &finished("lily_stem", stem.clone(), tol),
         );
-        let welded = pncad::topo::union(lant, arch, tol).expect("the weld builds");
+        let welded = pncad::topo::union(lant, stem, tol).expect("the weld builds");
         let welded = &welded.body().expect("a welded body").body;
         assert_eq!(welded.shells().count(), 1, "one welded shell");
         assert_eq!(
@@ -384,7 +356,7 @@ mod review_probes {
             Ok(()),
             "the weld is valid at tier 3"
         );
-        let (got, parts) = (volume(welded, tol), volume(lant, tol) + volume(arch, tol));
+        let (got, parts) = (volume(welded, tol), volume(lant, tol) + volume(stem, tol));
         println!("weld: {got} vs the parts' {parts}");
         assert!(
             (got - parts).abs() <= 1e-9 * parts,
@@ -392,20 +364,11 @@ mod review_probes {
         );
     }
 
-    /// **The lantern's caps arrive whole** — the shape the F7 rule
-    /// used to call a defect, gone at its source.
-    ///
-    /// The lantern has two PLANAR caps that touch the axis, the LIP
-    /// disk and the THROAT disk. A full revolve used to cut each at its
-    /// two seam meridians into two half-faces on one plane key, which
-    /// `merge_coplanar_faces` then repaired; it now sweeps a planar
-    /// wall whole (BAND, "one wall per run"), so neither cap carries a
-    /// same-key adjacency. Its CURVED walls (two cones, one sphere
-    /// zone) sweep in one band each too, so no curved wall carries one
-    /// either: a revolve that cut any wall again fails here. The body
-    /// as built is
-    /// tier 2 and tier 3 clean (the delta review's MIN-1 asked for
-    /// both real validators, not the tier 1 one).
+    /// **The lantern's walls arrive whole.** A full revolve sweeps each
+    /// wall in one band, so neither its two planar caps, the LIP disk and
+    /// the THROAT disk, nor its curved walls are cut at a seam meridian
+    /// into two faces on one carrier: a revolve that cut any wall fails
+    /// here. The body as built is tier 2 and tier 3 clean.
     #[test]
     fn the_lanterns_caps_arrive_whole() {
         let tol = Tol::witness();
@@ -462,11 +425,8 @@ mod review_probes {
     #[test]
     fn the_flower_and_the_arch_share_one_circle() {
         let ps = pieces();
-        let (_, circle, res, runner_up) = weld_circle(
-            body(&ps, "lily_lantern"),
-            body(&ps, "lily_arch"),
-            caps(&ps, "lily_arch"),
-        );
+        let (_, circle, res, runner_up) =
+            weld_circle(body(&ps, "lily_lantern"), &stem_tubes(Tol::witness()).arch);
         println!(
             "weld circle: centre {:?}, r {}, normal {:?}; meridian residuals \
              (off-spine, radius — definitional — normal) {res:?}; nearest \
@@ -563,7 +523,7 @@ mod review_probes {
     /// with its seam and the rim vertex that goes with it. Its two
     /// planar caps it sweeps whole. The
     /// exact volume is the same closed form
-    /// `finding_13_tessellation_table_reproduces` measures the mesh
+    /// `the_analytic_pieces_tessellation_table_reproduces` measures the mesh
     /// against, taken here from the kernel's own `mass_properties`
     /// door rather than from a tessellation — so the two rows are
     /// independent readings of one number.
@@ -589,15 +549,15 @@ mod review_probes {
         )
         .expect("mass properties");
         // The literal, DELIBERATELY: this row and
-        // `finding_13_tessellation_table_reproduces` must not agree by
+        // `the_analytic_pieces_tessellation_table_reproduces` must not agree by
         // sharing an expression. That row builds the closed form from
         // the profile's own constants and compares a MESH against it;
         // this one compares the kernel's `mass_properties` door
         // against a transcribed number, so a change to the closed-form
         // expression cannot move both readings together.
-        // RE-BASELINED (wall 6 retired): 0.36455193285177373 for the
-        // sharp lantern, plus the 1.14119807294e-5 the concave mouth
-        // roll adds at r = 0.25 (`mouth_roll_delta_v`, by Pappus).
+        // 0.36455193285177373 for the sharp lantern, plus the
+        // 1.14119807294e-5 the concave mouth roll adds at r = 0.25
+        // (`mouth_roll_delta_v`, by Pappus).
         let exact = 0.36456334483250313;
         assert!(
             (props.enclosure.volume - exact).abs() < 1e-12,
@@ -647,24 +607,11 @@ mod review_probes {
         .abs()
     }
 
-    /// Finding 13 re-measured: one chord budget spends wildly
-    /// differently per body, and these are the numbers.
-    ///
-    /// The five analytic rows are the SAME counts the sketch-frame
-    /// revolve produced — the tube door changed which parameters are
-    /// stored, not which torus they describe, so the tessellator sees
-    /// the same surface and splits it the same way. The two SWEPT
-    /// blade rows are the other half of the finding, and it runs the
-    /// other way: a swept lens skin costs about six and a half times the
-    /// stem tube at the same δ (5_374 against 828 at 2e-3). Part of that
-    /// is geometry — the lens is curved across, where a straight-sided
-    /// section is flat — and part is the sizing lane: a rational wall
-    /// is sized per cell of the 16 × 16 refinement its certified bound
-    /// is assembled on, and that per-cell grid builds more cells than
-    /// the whole-patch schedule would
-    /// (`work/tesslane/rational-wall-cell-grid-costs-more-than-the-whole-patch-schedule.md`).
-    /// A torus spends the chord budget per curvature, through
-    /// `mesh::sizing::torus_grid_steps`; a rational skin, per cell.
+    /// **What a chord budget buys on the analytic pieces**: each one's
+    /// triangles at a stated deviation, and how far the lantern's and the
+    /// short leaves' meshes then fall short of their closed-form volumes.
+    /// A torus spends the budget per curvature, through
+    /// `mesh::sizing::torus_grid_steps`.
     ///
     /// The LOFTED bodies are deliberately absent from this table. A
     /// loft's wall count and knot structure follow the section list
@@ -674,60 +621,20 @@ mod review_probes {
     /// like a plant and will be re-chosen. What IS pinned about them
     /// is geometric: see the taper/roll and sepal-tangency tests.
     #[test]
-    fn finding_13_tessellation_table_reproduces() {
+    fn the_analytic_pieces_tessellation_table_reproduces() {
         use pncad::mesh::validate::{signed_volume, triangle_count};
         let ps = pieces();
-        // RE-BASELINED (PRED, `[mesh.sizing]`): each mesher lane sizes
-        // its worst triangle at δ by its own theorem rather than at δ/2,
-        // so the stem's and arch's tori and the lantern's sphere zone
-        // and cones and its mouth's torus band coarsen — stem
-        // 392 -> 188 and 828 -> 476, arch 2_960 -> 1_472, lantern
-        // 1_220 -> 832 and 3_038 -> 1_900 (its cones take no rows, its
-        // sphere zone sizes its azimuth at its widest latitude). The
-        // leaves are NURBS, whose lattice did not move.
         let table = [
-            ("lily_stem", 5e-3, 188usize),
-            ("lily_stem", 2e-3, 476),
-            ("lily_arch", 2e-3, 1_472),
-            // RE-BASELINED (BAND, one wall per run): a full revolve
-            // sweeps the lantern's two planar caps whole, and each cap
-            // as one disc meshes two triangles fewer than as two
-            // half-discs — 1_084 -> 1_080 and 2_560 -> 2_556.
-            // RE-BASELINED (wall 6 retired): the mouth's torus band,
-            // sized per curvature like any torus, adds its own cells —
-            // 1_080 -> 1_220 and 2_556 -> 3_038.
-            // The lantern's curved walls are one band each, so no seam
-            // meridian parts a wall into two meshed patches.
-            // RE-BASELINED (TESSLANE, `[mesh.sizing]`'s one division:
-            // a run of faces joined through rims divides the turn once,
-            // at the finest step any of them asks): the sphere zone and
-            // the pucker cone now read the mouth's torus band's division
-            // (47 chords a turn at 5e-3, 73 at 2e-3) in place of
-            // their own coarser one — sphere zone 617 -> 940 and
-            // 1_530 -> 2_336, pucker 38 -> 55 and 60 -> 86; the discs,
-            // the neck cone and the torus band are unchanged. 826 -> 1_166
-            // and 1_860 -> 2_692.
+            ("lily_stem", 5e-3, 816usize),
+            ("lily_stem", 2e-3, 1_952),
+            // The sphere zone and the pucker cone read the mouth's torus
+            // band's division of the turn (`[mesh.sizing]`'s one
+            // division), finer than their own.
             ("lily_lantern", 5e-3, 1_166),
             ("lily_lantern", 2e-3, 2_692),
-            // RE-BASELINED: the swept leaves are fitted at the cubic
-            // degree along the path (wall 15 retired) — 6_468 -> 5_576
-            // and 5_992 -> 5_164. RE-BASELINED again (PR 4984, one
-            // second-order quotient for rational bounds): the blade
-            // face's certified second-derivative sups tighten (`muu`
-            // 0.138 -> 0.126, `muv` 0.043 -> 0.023 on leaf b), so its
-            // per-cell grid drops 96 cells — 5_576 -> 5_374 and
-            // 5_164 -> 4_962. The sampled |S − Π| stays under 8.5e-5
-            // against the face's 1e-3. RE-BASELINED (#5531, the
-            // chart lane's CDT in the lattice metric): leaf b's blade
-            // face no longer snaps its bands to the patch column count
-            // (71 snapped bands -> 0: their aspects are malign in raw
-            // UV and benign over the face's metric), so each band keeps
-            // its own columns and the grid drops 1_152 -> 1_081 cells —
-            // 5_374 -> 5_254. Leaf c measured unchanged then; it is now
-            // leaf b's mirror image across the stem, and meshes as leaf b
-            // does — 4_962 -> 5_254.
-            ("lily_leaf_b", 2e-3, 5_254),
-            ("lily_leaf_c", 2e-3, 5_254),
+            // One blade and its mirror image.
+            ("lily_leaf_b", 5e-4, 732),
+            ("lily_leaf_c", 5e-4, 732),
         ];
         // Measured first, compared once: a row-at-a-time assert stops
         // at the first move and hides the rest, and this table is read
@@ -747,8 +654,8 @@ mod review_probes {
                 (name, delta, triangle_count(&m))
             })
             .collect();
-        println!("finding 13, measured: {got:?}");
-        assert_eq!(got, table.to_vec(), "the finding-13 tessellation table");
+        println!("tessellation, measured: {got:?}");
+        assert_eq!(got, table.to_vec(), "the tessellation table");
         // Lantern volume error at both deltas. The exact figure is the
         // authored solid of revolution in closed form — the zone
         // integral between the two truncations, plus the two conical
@@ -787,108 +694,64 @@ mod review_probes {
             })
             .collect();
         println!("lantern volume error, measured: {rels:?}");
-        // RE-BASELINED (PRED, `[mesh.sizing]`): the rolled lantern
-        // measured 0.012769 and 0.0050019 at the δ/2 sizing and measures
-        // 0.015945 and 0.0062491 now — the chords' inscribed deficit
-        // grows with the coarser grid, inside the `area·δ` a mesh
-        // within δ allows. RE-BASELINED (TESSLANE, the one division):
-        // the sphere zone and the pucker cone take the torus band's finer
-        // division of the turn, so the deficit shrinks — 0.012262 and
-        // 0.0048372.
+        // The chords' inscribed deficit, inside the `area·δ` a mesh
+        // within δ allows.
         for ((delta, rel), (lo, hi)) in rels.into_iter().zip([(0.0118, 0.0128), (0.0046, 0.0051)]) {
             assert!(rel > lo && rel < hi, "lantern @ {delta:e}: rel {rel}");
         }
-        // A swept blade has no analytic wall to compare against, but it
-        // has PAPPUS. A rigid section carried in the path's normal
-        // frame sweeps A·(centroid arc length). The lens's area and
-        // centroid are its two circular segments' closed forms
-        // ([`lance_area`], [`lance_centroid_rise`]), and the centroid
-        // sits that far above the chord, i.e. OUTSIDE the spine's
-        // centre of curvature, so its arc is len + |curl|·rise.
-        //
-        // Pappus is the IDEAL sweep's volume, and the blade is a skin
-        // through [`LEAF_STATIONS`] sections on a cubic interpolant of
-        // the arc, so the two differ by the fit. The kernel's certified
-        // volume must therefore contain the skin's OWN volume,
-        // integrated over its surfaces
-        // ([`demo_tour::patch_quadrature`]), at every width: a
-        // sound enclosure misses the true volume at none. Pappus is
-        // held to the skin at the fit's scale: a cubic spline through
-        // stations `Δ` apart in the arc's angle misses it by
-        // `(5/384)·Δ⁴` of its own scale, and a section's area is
-        // quadratic in its scale, so the volume misses by about twice
-        // that. And the mesh must fall SHORT of the skin by between
-        // 3e-3 and 6e-3: every chord across the convex lens cuts
-        // inside it, and the inscribed deficit measured 4.4e-3 and
-        // 5.0e-3 at δ = 2e-3. A mesh that met the skin would not have
-        // been measured off a real tessellation; one further off would
-        // mean the section rolled about the tangent on its way down
-        // the path.
-        //
-        // `lily_leaf_a` is NOT in this list, and its absence is the
-        // point: it is the lofted blade, and it both tapers and rolls.
-        // Pappus wants a rigid section carried in the normal frame,
-        // which is exactly what a loft stops being. What pins the
-        // lofted blade instead is
-        // `the_lofted_blade_tapers_and_rolls_in_the_stored_geometry`.
-        // `lily_leaf_c` is `lily_leaf_b` mirrored across the stem, so it
-        // is held to the same section, path and Pappus volume.
-        for (name, leaf) in [("lily_leaf_b", LEAF_B), ("lily_leaf_c", LEAF_B)] {
-            let pappus = lance_area(leaf.section)
-                * leaf
-                    .curl
-                    .abs()
-                    .mul_add(lance_centroid_rise(leaf.section), leaf.len);
-            let b = body(&ps, name);
-            // The caps are the authored lens placed rigidly, and each
-            // reading is taken about two points: a shell that does not
-            // close reads two volumes.
-            let cap = |_o: [f64; 3], _n: [f64; 3]| lance_area(leaf.section);
-            let about = [[0.0; 3], [leaf.base.x, leaf.base.y, leaf.base.z]];
-            let coarse = demo_tour::patch_quadrature::measure(b, 24, &about, cap);
-            let fine = demo_tour::patch_quadrature::measure(b, 32, &about, cap);
-            let skin_v = fine.volume[0];
-            let skin_err = (skin_v - coarse.volume[0])
-                .abs()
-                .max((skin_v - fine.volume[1]).abs());
-            #[allow(clippy::cast_precision_loss)]
-            let fit_step = leaf.curl.abs() / (LEAF_STATIONS - 1) as f64;
-            let fit_scale = 2.0 * (5.0 / 384.0) * fit_step.powi(4);
-            let fit = ((skin_v - pappus) / pappus).abs();
-            assert!(
-                fit <= fit_scale,
-                "{name}: the skin's V = {skin_v} misses Pappus {pappus} by {fit:e} of it, past \
-                 the cubic fit's scale {fit_scale:e}"
-            );
-            let e = pncad::topo::validate_geometric_certificate(b, Tol::witness())
-                .expect("the swept leaf is tier 3 clean")
-                .measure(demo_tour::printed())
-                .unwrap_or_else(|refusal| {
-                    panic!(
-                        "{name}: no certified volume: {refusal_at}",
-                        refusal_at = refusal.render(pncad::geom_brep::recourse::Reading::AtRest)
-                    )
-                })
-                .enclosure
-                .enclosure();
-            let e_volume = e.volume.expect("a certified volume");
-            let (lo, hi) = (e_volume.lo(), e_volume.hi());
-            assert!(
-                lo <= skin_v - skin_err && skin_v + skin_err <= hi,
-                "{name}: the skin's own V = {skin_v} (± {skin_err:e}) outside the certified \
-                 [{lo}, {hi}]"
-            );
+        // The short leaves at the deviation the scene draws them at, against
+        // their Pappus volume.
+        for name in ["lily_leaf_b", "lily_leaf_c"] {
+            let piece = ps.iter().find(|p| p.name == name).expect("piece");
+            let delta = piece.delta.expect("a short leaf has its own deviation");
             let m = pncad::mesh::tessellate(
-                &demo_tour::booleans::at_rest(b, pncad::geom_core::Tol::witness()),
-                2e-3,
+                &demo_tour::booleans::at_rest(&piece.body, Tol::witness()),
+                delta,
                 Tol::witness(),
             )
             .expect("tessellate");
-            let short = (skin_v - signed_volume(&m)) / skin_v;
+            let short = 1.0 - signed_volume(&m) / short_leaf_volume();
+            println!("{name} @ {delta:e}: {short} short");
+            assert_eq!(delta, 5e-4, "{name}: the table's own row");
             assert!(
-                short > 3e-3 && short < 6e-3,
-                "{name}: mesh short by {short}"
+                short > 0.010 && short < 0.020,
+                "{name} @ {delta:e}: {short}"
             );
+        }
+    }
+
+    /// **The swept pieces hold their Pappus volumes**: a section carried
+    /// square to an arc sweeps its area times its centroid's path, whose
+    /// closed forms are written here off the authored numbers.
+    ///
+    /// The stem is two round tubes centred on their arcs, `πr²` over each
+    /// ring's turn. The leaves' is [`short_leaf_volume`].
+    #[test]
+    fn the_swept_pieces_hold_their_pappus_volumes() {
+        let ps = pieces();
+        let stem = PI
+            * (STEM_R.powi(2) * 5.0 * deg::<f64>(22.0) + ARCH_R.powi(2) * 1.1 * deg::<f64>(170.0));
+        let leaf = short_leaf_volume();
+        for (name, pappus) in [
+            ("lily_stem", stem),
+            ("lily_leaf_b", leaf),
+            ("lily_leaf_c", leaf),
+        ] {
+            let v = volume(body(&ps, name), Tol::witness());
+            println!("{name}: V = {v}, Pappus {pappus}, off by {:e}", v - pappus);
+            assert!(
+                (v - pappus).abs() <= 1e-12 * pappus,
+                "{name}: V = {v} against Pappus {pappus}"
+            );
+        }
+        for name in ["lily_leaf_b", "lily_leaf_c"] {
+            let walls = body(&ps, name)
+                .faces()
+                .filter(|(fk, _)| {
+                    matches!(body(&ps, name).face_surface(*fk), Ok(Surface::Torus { .. }))
+                })
+                .count();
+            assert_eq!(walls, 2, "{name}'s two walls are tori, not fits of them");
         }
     }
 
@@ -988,7 +851,7 @@ mod review_probes {
         } else {
             &caps[1]
         };
-        let (c, axis, ring, tube, _) = torus(body(&ps, "lily_stem"));
+        let (c, axis, ring, tube, _) = torus(&stem_tubes(Tol::witness()).lower.body);
         let off_core = |p: Point3<f64>| {
             let w = p - c;
             let h = w.dot(axis);
@@ -1088,13 +951,13 @@ mod review_probes {
         // And the OTHER flower. Tangency to the globe a sepal stands
         // on says nothing about the bud 1.44 m up the stem, and the
         // kernel will not say anything either: these are separate
-        // bodies, this scene joins none of them (its one union is the
-        // rootstock, underground), so one solid passing
+        // bodies that this scene does not join, so one solid passing
         // through another is not a condition any operation here could
         // refuse. It is the SCENE's invariant, so the scene tests it.
-        // Sepal 0's radial, unphased, points almost exactly at the bud
-        // and a 1.05 m sepal reaches 0.027 m inside it — this assert
-        // is what caught that, and reds if the phase is dropped.
+        // A sepal at angle zero round the flower's axis would point almost
+        // exactly at the bud, and at 1.05 m reach 0.027 m inside it. The
+        // half turn at which `plant` places the first one is what keeps
+        // all three clear, and this reds without it.
         for seg in ["lily_bud_a", "lily_bud_b", "lily_bud_c"] {
             let (bc, br, _) = sphere_of(body(&ps, seg));
             for name in ["lily_sepal_a", "lily_sepal_b", "lily_sepal_c"] {
@@ -1223,10 +1086,10 @@ mod review_probes {
             let across = |v: Vec3<f64>| v.reject_from(bud_axis).normalize();
             let lean = signed_angle(across(place), across(a), bud_axis);
             // NEGATIVE ninety, for the authored quarter turn: `bud`
-            // measures its lean in the sketch frame (e1, e2), whose
-            // e1 x e2 is MINUS the bud axis, so a positive quarter
-            // turn there reads as a negative one about the axis
-            // itself. The handedness is the point; the frame it is
+            // measures its angles from the in-plane radial toward ŷ,
+            // which turns right-handed about MINUS the bud axis, so a
+            // positive quarter turn there reads as a negative one about
+            // the axis itself. The handedness is the point; the frame it is
             // spelled in is not.
             // What that lean HAS to be, from the authored numbers and
             // nothing else. Two sign reversals sit between the
@@ -1265,18 +1128,13 @@ mod review_probes {
     /// The lantern's PUCKER cone faces — every conical face whose
     /// carrier is not the NECK's.
     ///
-    /// The lantern has two conical walls since the flower/arch weld
-    /// was authored circle-coincident, and a full revolve halves each
-    /// wall at its seam, so "the cone" is now four faces on two
-    /// carriers. Wall 7's measurement is about the pucker alone (it
-    /// is the wall the carving ball is near); the neck sits at the
-    /// other end of the flower and folding it into the same box would
-    /// measure a different thing. The neck is named by the weld pin,
-    /// so the two walls are told apart by carrier and not by a
-    /// threshold.
+    /// Wall 7's measurement is about the pucker alone (it is the wall
+    /// the carving ball is near); the neck sits at the other end of the
+    /// flower. The neck is named by the weld pin, so the two walls are
+    /// told apart by carrier and not by a threshold.
     pub(super) fn pucker_cone_faces(ps: &[Piece<f64>]) -> Vec<pncad::topo::FaceKey> {
         let lant = body(ps, "lily_lantern");
-        let (neck, _, _, _) = weld_circle(lant, body(ps, "lily_arch"), caps(ps, "lily_arch"));
+        let (neck, _, _, _) = weld_circle(lant, &stem_tubes(Tol::witness()).arch);
         let Ok(&Surface::Cone {
             frame: carrier_frame,
             ..
@@ -1306,8 +1164,7 @@ mod review_probes {
     /// Single is CHECKED, not assumed. Every caller reads one sphere
     /// face and treats what it stores as the body's, so a second face
     /// carrying a different sphere would make that reading arbitrary —
-    /// the same licence [`torus`] asserts for its own two half-bands,
-    /// and asserted the same way: over the WHOLE carrier, `u_ref`
+    /// the same licence [`torus`] asserts, over the WHOLE carrier, `u_ref`
     /// included, because a partial comparison is one two different
     /// spheres can pass.
     fn sphere_of(b: &Body<f64>) -> (Point3<f64>, f64, Vec3<f64>) {
@@ -1347,16 +1204,6 @@ mod review_probes {
         margins: [Point3<f64>; 2],
     }
 
-    /// Both caps of a lofted blade, each reduced to a [`Cap`].
-    ///
-    /// **Two, and the arity is checked here rather than at the
-    /// callers.** Every caller reads the result positionally — the
-    /// wide cap against the narrow one — so a body that handed back
-    /// one plane, or three, would be indexed as if it were a blade
-    /// and answer with a frame belonging to some other face. The
-    /// per-face `on.len() == 8` below cannot catch that: it fires on
-    /// the vertex set of whatever plane it is looking at, one plane
-    /// too late to say the SET of planes is wrong.
     /// The apices of a lofted blade's section rims on the cap plane
     /// `(origin, normal)` whose chord midpoint is `mid`: each rim is a
     /// stored circle arc through both margins, under a half turn, so
@@ -1384,6 +1231,8 @@ mod review_probes {
             .collect()
     }
 
+    /// Both caps of a lofted blade, each reduced to a [`Cap`]: exactly
+    /// two, checked here because every caller reads them positionally.
     fn cap_frames(b: &Body<f64>) -> Vec<Cap> {
         let mut out = Vec::new();
         for (fk, _) in b.faces() {
@@ -1754,90 +1603,6 @@ mod verbs_gate_r1_probes {
         .unwrap_or_else(|e| panic!("the seamed lantern's mesh encloses it, got {e:?}"));
     }
 
-    /// The plant's other two boolean walls, as a TEST — same reason
-    /// the bottle's are (`klein::verbs_gate_r1_probes`): the gate
-    /// names a PAIR, so a change under the boxes moves them, and
-    /// re-measuring must not cost a whole render pass.
-    #[test]
-    fn the_plants_other_boolean_walls_name_the_pairs_the_scene_claims() {
-        let tol = Tol::witness();
-        let pieces = plant::<f64>(tol);
-        let by = |name: &str| {
-            &pieces
-                .iter()
-                .find(|p| p.name == name)
-                .expect("named lily piece")
-                .body
-        };
-        let operand = |name: &str| finished(name, by(name).clone(), tol);
-        let (stem, arch, lant) = (
-            &operand("lily_stem"),
-            &operand("lily_arch"),
-            &operand("lily_lantern"),
-        );
-
-        demo_tour::booleans::try_union(stem, arch, tol).expect("the stem's two arcs glue");
-
-        // **The weld itself has no torus contact**, measured
-        // off the two loci: the stem tube's end circle has radius
-        // `STEM_R` = 0.060 and the arch's start disc radius `ARCH_R` =
-        // 0.052, concentric and coplanar on the weld plane, so the two
-        // stand `0.060 − 0.052 = 0.008 m` apart.
-        //
-        // The weld disc's centre, ASKED of the revolve that made the
-        // arch: its start joint frame is the stem end, and the frame's
-        // origin is the arch section's centre carried there.
-        let weld = pieces
-            .iter()
-            .find(|p| p.name == "lily_arch")
-            .and_then(|p| p.caps.as_ref())
-            .expect("the arch is a partial revolve, so it has joint frames")
-            .start
-            .origin;
-        let ring_c = pncad::geom_core::Point3::new(-5.0, 0.0, 0.0);
-        let to_stem_wall = |p: pncad::geom_core::Point3<f64>| {
-            let rel = p - ring_c;
-            let theta = rel.z.atan2(rel.x).clamp(0.0, deg(22.0));
-            let on = pncad::geom_core::Point3::new(
-                ring_c.x + 5.0 * theta.cos(),
-                0.0,
-                ring_c.z + 5.0 * theta.sin(),
-            );
-            // The UNSIGNED distance to the tube SURFACE: a point of
-            // the weld disc sits inside the tube's radius, so the
-            // signed form would report how far in, not how far off.
-            ((p - on).norm() - STEM_R).abs()
-        };
-        // The weld disc, sampled: its own plane's two in-plane
-        // directions are ±y and the perpendicular to the end tangent.
-        let e2 = {
-            let n =
-                pncad::geom_core::Vec3::new(deg::<f64>(22.0).sin(), 0.0, -deg::<f64>(22.0).cos());
-            n.normalize()
-        };
-        let e1 = pncad::geom_core::Vec3::new(0.0, 1.0, 0.0);
-        let mut sep = f64::INFINITY;
-        for ir in 0..=24 {
-            let r = ARCH_R * f64::from(ir) / 24.0;
-            for ip in 0..96 {
-                let psi = 2.0 * PI * f64::from(ip) / 96.0;
-                sep = sep.min(to_stem_wall(weld + (e1 * psi.cos() + e2 * psi.sin()) * r));
-            }
-        }
-        assert!(
-            (sep - (STEM_R - ARCH_R)).abs() < 1e-6,
-            "the weld's true separation is its annular gap {}, measured {sep}",
-            STEM_R - ARCH_R
-        );
-
-        let welded = pncad::topo::union(lant, arch, tol).expect("the lantern welds onto the arch");
-        assert_eq!(
-            welded.body().map(|b| b.body.shells().count()),
-            Some(1),
-            "wall 2 is retired: the lantern welds onto the arch in one shell"
-        );
-    }
-
     /// **The rootstock, measured**: the corm/foot socket is the
     /// corm's one bore wall against the foot's three arcs, all
     /// cylindrical, no planar pair, and the union glues it — one shell,
@@ -1885,15 +1650,15 @@ mod verbs_gate_r1_probes {
         );
     }
 
+    /// One axis-aligned box as (lo, hi).
+    type Aabb = (Point3<f64>, Point3<f64>);
+
     /// The axis-aligned box of the named cone frusta of the lantern,
     /// and the carving ball's — the kernel's own two constructions,
     /// re-derived here so the residual looseness is measured by an
     /// outside consumer rather than read out of the module under
     /// test. `faces` is which cone the caller means; the lantern
     /// carries two walls' worth.
-    /// One axis-aligned box as (lo, hi).
-    type Aabb = (Point3<f64>, Point3<f64>);
-
     fn frustum_aabb(
         lant: &Body<f64>,
         faces: &[pncad::topo::FaceKey],

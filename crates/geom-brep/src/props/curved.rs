@@ -1423,9 +1423,7 @@ fn rim_dir(s: NonzeroSign, forward: bool) -> NonzeroSign {
 /// another on another, so a table keyed by name could not say which.
 ///
 /// `check` comes LAST, after the decide's own `(name, margin, band)`,
-/// because it is about the REFUSAL and not the decision — and because
-/// `tools/k-lint`'s `predicate_roster` reads a mint's margin as the
-/// funnel call's second argument, deliberately by spelling.
+/// because it is about the REFUSAL and not the decision.
 fn classify_as<N: geom_core::decision::Names, T: Decide>(
     name: N,
     margin: Margin<T>,
@@ -5854,10 +5852,16 @@ fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), C
             sign: Sign::Positive,
             ..
         }) => Ok(()),
-        Ok(Decided { margin, .. }) => Err(CuspRefused::Zero {
+        Ok(Decided {
+            margin, predicate, ..
+        }) => Err(CuspRefused::Zero {
             what: what.key(),
             kind,
-            zero: crate::recourse::Classified { margin, band },
+            zero: crate::recourse::Classified {
+                margin,
+                band,
+                predicate,
+            },
         }),
         Err(cause) => Err(CuspRefused::Banded {
             kind,

@@ -2,10 +2,11 @@
 id: demos-tour-writes-the-box-three-times-over-the-public-api
 kind: issue
 title: demos/tour writes the extruded box three times and one of them is already pub
-status: open
+status: closed
 opened: 2026-09-19
 priority: P4
 cost: E
+closed: 2026-12-26
 ---
 
 ## Finding
@@ -46,3 +47,7 @@ home counts as a new door, it goes to `work/issues/` (no program owns
 `demos/tour/`).
 
 Moved from REROUTE to COMB on 2026-11-20, by `git mv`, when REROUTE merged into COMB: REROUTE held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one COMB carries.
+
+Closed 2026-12-26: `bossplate::plate` and `verbs_teapot`'s `boxy` call
+`bool_bodies::slab`, and so does a fourth copy that this row did not
+name, the pad in `bodies::spacer`.

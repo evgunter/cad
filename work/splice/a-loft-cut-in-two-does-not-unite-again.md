@@ -12,9 +12,9 @@ refs: [the-carrier-ladder-cannot-read-a-spline-carrier-so-coincident-spline-face
 ## What
 
 A lofted solid is cut by a plane into A ∖ H and A ∩ H, which both build.
-Their union refuses, on every loft and each cut tried. As first found it
-was `SplineCrossingUnsettled { why: Floor }` throughout; where it stops now
-is under Why.
+Their union unites again where the cut is a level or an upright plane, and
+refuses where it is a notch (*What unites now*, below). As first found every
+one of them refused, `SplineCrossingUnsettled { why: Floor }` throughout:
 
 | cut | ε | refuses |
 |---|---|---|
@@ -118,12 +118,15 @@ meet 14. Halves that don't match were not run:
     reads on one side of the partner's face along its extent and on the
     other at its point. Traced on the twist at 1e-9, with every other stop
     answered: the glue's record puts a cut edge on the partner's wall
-    (`sectors::Departed::Rides`), and the line cone measures the same edge
+    (`sectors::Departed::Recorded`), and the line cone measures the same edge
     again (`link::Cone::reads_given_departed`). The edge is a fit whose end
     tangent leaves the wall's tangent plane by 2.9e-8 over the edge's
     length, so the cone decides it off and the two are read as a
     contradiction. The round barrel's at 1.37e-12 is the same, 1.4e-11 off.
-    Each such edge is certified within ε of the wall.
+    Each such edge is certified within ε of the wall. Answered: the site
+    takes what the tangent of an edge that the record puts on the partner's
+    wall stands off that wall as the tangent's error, and reads the edge in
+    its own face's plane (`recl::laid_in_faces`).
 15. **A loft cut twice**, in the interior-loop guard again
     (`CurvedPairUnsupported`, two splines), with PR 10458 in: the barrel and
     the twist, cut at two heights into three pieces
@@ -138,6 +141,14 @@ meet 14. Halves that don't match were not run:
     it, without 1. No cut loft has met it. The join copies each side edge of
     the wall, the second copy run back, and kept the row on the parameter
     the edge had.
+17. **A divider inside a glued wall, read against the partner's half of the
+    wall** (`CurvedSectorSideUnsupported`, from `sectors::charge_clears` in
+    `recl::resolve_edge_edge`): the twist cut by the notch at 1.37e-12, both
+    orders, past 14. The divider halves a wide sector and takes its
+    direction from the sector's fitted edges, so it measures 5.4e-11 off the
+    partner's face. It is no edge, so the record is not asked
+    (`bound_side::BoundCurve::recorded`). A prototype that reads it on the
+    partner's face, where the two faces are glued one carrier, unites both.
 
 2 and 3 are answered, and 6, 7 and 9: `sectors::one_run`,
 `join::ends_facing`, and `spline_region::none_within`, by which a spline
@@ -149,25 +160,53 @@ distance between their nets (`crates/topo/README.md`;
 `work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`). The
 crossing stage's use of it, 1, reads the glue's record
 (`crates/sweep/tests/a_cut_loft_unites_again.rs`). It answers 8 at the
-glue too, and that test's union now stops at 10; at the merge the
+glue too; at the merge the
 cut edge is read by the certificate that names the kept record
-(`one_record::spline_cells_hold`). 10 is what
-PR 10732 answers: the merge dissolves the edge. 12 is answered by reading the wall's period off its
+(`one_record::spline_cells_hold`). 10 is answered by taking such an
+edge's curve off the body until the merge's surgery is over, then asking
+whether the edge is gone (`crates/topo/README.md`,
+`[topo.one-record.withheld]`). It is shown on a notch in a domed cube, on a
+record of its own (`crates/topo/src/merge_faces_spline_rows.rs`), and on
+the cut lofts below. 12 is
+answered by reading the wall's period off its
 net's two sides (`topo::merge_faces`, `simply_connected`), and had not been
 met on a cut loft outside the prototype before the measurement below, which
-has it in. 13 is answered by PR 10458. 16 is answered by `geom_brep::Pcurve::run_back`,
-which restates the row with the edge (`chord_join::run_back`). 14 and
-15's n-ary union have no answer yet. The answers to 1, 6, 7, 9, 12, 13 and
-16 are on main.
+has it in. 13 is answered by PR 10458. 14 is answered by
+`recl::laid_in_faces`. 16 is answered by `geom_brep::Pcurve::run_back`,
+which restates the row with the edge (`chord_join::run_back`). 15's n-ary
+union and 17 have no answer yet. The answers to 1, 6, 7, 9, 12, 13 and 16
+are on main.
+
+**What unites now**, measured 2026-12-26 with PR 10732 on main at
+24ad2408ab: three lofts of three stations (half widths 1, 1.2, 1, square and
+with sides bulged by 0.2, and a square turned 0.2 rad a station), each union
+in both orders at 1e-6, 1e-9 and 1.37e-12.
+
+| cut | unites |
+|---|---|
+| level, z > 0.6 | 18 of 18 |
+| upright, y > 0.13 | 18 of 18 |
+| notch, x > 0.3, −0.4 < y < 0.35, 0.5 < z < 1.1 | 0 of 18 |
+
+Each that unites has the loft's volume and area, 6 faces, 12 edges and 8
+vertices; its mesh was not asked. The square barrel's level cut is a row
+(`crates/sweep/tests/a_cut_loft_unites_again.rs`), and the others have none.
+The notches refuse `CurvedBooleanUnsupported` on a spline face, not yet
+traced to its door, but for the turned loft's two at 1.37e-12: one refuses
+`Escalated` (`PierceCurvature`) and one as 14 does.
+They are `work/sectarms/a-loft-notched-does-not-unite-with-its-notch.md`.
 
 Measured 2026-12-24 on PRs 10392, 10706, 10489, 10732, 10458 and 10531
-together with the reading of 8 at the merge, no stop stepped past: three
+together with the readings of 8 at the merge and of 14, no stop stepped past: three
 lofts of three stations (half widths 1, 1.2, 1, square and with bulged
 sides, and a square turned 0.2 rad a station), each cut in z, in y and by a
-notch, both operand orders. At 1e-6 all 18 unite, at 1e-9 16 and at 1.37e-12
-14, each to the loft's volume, 6 faces, 12 edges and 8 vertices, with a
-closed mesh. The others are the twist's notch at both, and the round
-barrel's at 1.37e-12, at 14.
+notch, both operand orders. The notch is the brick x > 0.5, −0.2 < y < 0.3,
+z > 0.6 of a loft from z = 0 to 2, which runs out through the top: a notch
+that opens through one side wall alone is another cut, and not measured here. At 1e-6 and 1e-9 all 18 unite and at 1.37e-12
+16, each to the loft's volume, 6 faces, 12 edges and 8 vertices, with a
+closed mesh. The other two are the twist's notch, at 17. Without 14's
+answer the twist's notch at 1e-9 and the round barrel's at 1.37e-12 refuse
+too.
 
 ## Done when
 

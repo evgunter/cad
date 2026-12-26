@@ -18,11 +18,12 @@
 //! goes, a fillet of one member. A list operand is handed that member
 //! (`SetMembers` keeps indices); an operator left with one member keeps
 //! it as its one operand, so its readers still read one body. A
-//! selection and a source are handed it too, each spelling a member of
-//! its body. Every other seat — a split's or a mirror's body, a cut's
-//! target, the product slot — is written as a whole read, so a member
-//! that would land there refuses typed ([`SpliceFault`]), and nothing is
-//! deleted. A cut no one reads hands nothing and refuses nothing.
+//! selection, a source and a body seat (a split's or a mirror's body, a
+//! cut's target) are handed it too, each spelling a member. What reads a
+//! body or a family whole — a measure's or a clearance's seat, a family that
+//! a list reads or splices in, the product slot — has no member read, so a
+//! member that would land there refuses typed ([`SpliceFault`]), and nothing
+//! is deleted. A cut no one reads hands nothing and refuses nothing.
 //!
 //! **A member handed to a list that shows its family less that member
 //! rejoins the family** ([`rejoin`]): `[…xs less xs[k], r]`, `r` deleted
@@ -66,9 +67,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::edit::{DocEdit, EditError, Recording};
 use crate::names::{Carry, Level, PlacedPart, RoleSeg, SegRewrite, StableName, Whose};
 use crate::node::{Node, RecipeNodeId, SlotId};
-use crate::operand::{Bodies, BodyRead, Operand, OperandSlot};
+use crate::operand::{Bodies, BodyRead, Operand, OperandSlot, SeatRead};
 use crate::var::{VarDef, VarId};
-use crate::{Doc, Formula, SlotValue};
+use crate::{Doc, Formula};
 
 /// **The one body a list of operands continues**: its one operand where
 /// it holds exactly one, read whole. The census rule both an operator's
@@ -274,8 +275,8 @@ struct Kept {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpliceFault {
     /// `reader` would be handed one member of a family at `seat`, which
-    /// the slot door writes as a whole read (a split's or a mirror's
-    /// body, a cut's target).
+    /// reads a body or a family whole (a measure's or a clearance's
+    /// seat, a family that a list reads or splices in).
     MemberAtSeat {
         /// The reader.
         reader: RecipeNodeId,
@@ -628,7 +629,7 @@ fn handed<P: crate::program::ProfilePayload>(
             }
             // A source is read as it is: its definition is handed over.
             Some(VarDef::Source(_)) if touches(var) => {
-                source_survives(doc, dead, var)?.then_some(Operand::Var(var))
+                source_survives(doc, dead, var, false)?.then_some(Operand::Var(var))
             }
             _ if touches(var) => None,
             _ => Some(Operand::Var(var)),
@@ -778,6 +779,7 @@ fn reaches_directly<P>(doc: &Doc<P>, dead: &Dead, var: VarId, sources: &mut Vec<
 
 /// **Whether the source `var` still reads a body once `dead` is
 /// deleted**: what its holder reads stands for a live body ([`live`]).
+/// `member` where its reader reads one member of it.
 ///
 /// # Errors
 ///
@@ -787,15 +789,18 @@ fn source_survives<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     dead: &Dead,
     var: VarId,
+    member: bool,
 ) -> Result<bool, SpliceFault> {
     let Some(body) = doc.source_holder(var) else {
         return Ok(false);
     };
     match live(doc, dead, body.read)? {
         None => Ok(false),
-        Some(now) if body.is_indexed() && now.is_member() => Err(SpliceFault::MemberOfAMember {
-            node: doc.operation_of(body.read).unwrap_or(RecipeNodeId::WORLD),
-        }),
+        Some(now) if (member || body.is_indexed()) && now.is_member() => {
+            Err(SpliceFault::MemberOfAMember {
+                node: doc.operation_of(body.read).unwrap_or(RecipeNodeId::WORLD),
+            })
+        }
         Some(_) => Ok(true),
     }
 }
@@ -849,6 +854,18 @@ struct Seat {
     at: Option<Vec<Formula>>,
 }
 
+impl Seat {
+    /// The read written at the seat, which `held` was read at: through
+    /// the role `held` is, and at its indices unless it is made a member.
+    fn over(self, held: Option<SeatRead>) -> SeatRead {
+        match (self.at, held) {
+            (Some(at), _) => BodyRead::indexed(self.read, at).into(),
+            (None, Some(held)) => held.over(self.read),
+            (None, None) => self.read.into(),
+        }
+    }
+}
+
 /// **How a surviving reader is handed over**: each seat it reads a
 /// deleted operation through, rewritten.
 struct Handed {
@@ -865,9 +882,8 @@ struct Handed {
 /// [`Handed`] for `n`, which reads some deleted operation. A body seat
 /// is handed what its read stands for ([`live`]): a member of a deleted
 /// family-valued node is the same member of what it continues, and a
-/// whole read of a node that continues a member is that member. A
-/// member lands only in a list operand; anywhere else it refuses
-/// ([`SpliceFault::MemberAtSeat`]).
+/// whole read of a node that continues a member is that member, refused
+/// where the seat reads a family whole ([`SpliceFault::MemberAtSeat`]).
 fn hand<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     dead: &Dead,
@@ -894,8 +910,9 @@ fn hand<P: crate::program::ProfilePayload>(
         // ([`source_handover`]), and the names in it are rebound after.
         let mut sources = Vec::new();
         if !reaches_directly(doc, dead, var, &mut sources) {
+            let member = node.body_read(seat).is_some_and(BodyRead::is_indexed);
             for source in sources {
-                if !source_survives(doc, dead, source)? {
+                if !source_survives(doc, dead, source, member)? {
                     lost.insert(seat);
                 }
             }
@@ -910,8 +927,7 @@ fn hand<P: crate::program::ProfilePayload>(
                             node: doc.operation_of(read.read).unwrap_or(n),
                         });
                     }
-                    let member = read.is_indexed() || now.is_member();
-                    if member && !matches!(seat, OperandSlot::Member(_) | OperandSlot::Cut(_)) {
+                    if now.is_member() && node.family_read(seat).is_some() {
                         return Err(SpliceFault::MemberAtSeat { reader: n, seat });
                     }
                     Some(Seat {
@@ -1063,7 +1079,7 @@ fn fate<P: crate::program::ProfilePayload + Clone>(
         let beside = seats
             .into_iter()
             .filter(|&(seat, _)| !listed(seat))
-            .map(|(seat, now)| hand_seat(n, seat, now));
+            .map(|(seat, now)| hand_seat(n, node, seat, now));
         return Ok(Fate::Stays(beside.chain(list).collect()));
     }
     if let Node::Subtract { .. } = node
@@ -1107,21 +1123,23 @@ fn fate<P: crate::program::ProfilePayload + Clone>(
         source
             .into_iter()
             .chain(others)
-            .map(|(seat, now)| hand_seat(n, seat, now))
+            .map(|(seat, now)| hand_seat(n, node, seat, now))
             .collect(),
     ))
 }
 
-/// The edit that writes `now` at `n`'s `seat`, which is no entry of a list.
+/// The edit that writes `now` at the `seat` of `node`, `n`, which is no entry
+/// of a list: through the role that the seat is read through.
 fn hand_seat<P: crate::program::ProfilePayload>(
     n: RecipeNodeId,
+    node: &Node<P>,
     seat: OperandSlot,
     now: Seat,
 ) -> DocEdit<P> {
     DocEdit::SetParam {
         node: n,
         slot: SlotId::Operand(seat),
-        value: SlotValue::Read(now.read),
+        value: now.over(node.seat_read(seat)).into(),
         fresh: Vec::new(),
     }
 }

@@ -8,6 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom_brep::roots::Unsettled;
+use geom_core::ladder::Refusal;
 use geom_core::{Band, Point2, Point3, Tol};
 use sweep::test_support::{brick, finished, stacked_at};
 use topo::{AtRestBody, BooleanError, BooleanResult, SolidContainment};
@@ -143,6 +144,20 @@ impl Shape {
         }
     }
 
+    /// What its volume may move by where the brick's face and the cut stand
+    /// within `ε` of each other and join: the faces made one stand on either
+    /// operand's plane, so at most the loft between the two planes and the
+    /// brick between them. Nothing where the planes are one.
+    fn joined_within(self, tol: Tol) -> f64 {
+        let Self { kept, brick, .. } = self;
+        let (at, apart) = (brick[0].0, (brick[0].0 - kept.x).abs());
+        if !self.round || apart > tol.eps() {
+            return 0.0;
+        }
+        let slab = [(0.0, apart), brick[1], brick[2]];
+        (Kept { x: at, ..kept }.round() - kept.round()).abs() + volume(slab)
+    }
+
     /// How many solids it is: two where the brick stands clear of the cut,
     /// past the band, and one where they meet.
     fn solids(self, tol: Tol) -> usize {
@@ -217,7 +232,8 @@ fn poses<const N: usize>(
     run
 }
 
-/// `united` is `shape`: the volume its integral has, within [`OFF_BY`], and
+/// `united` is `shape`: the volume its integral has, within [`OFF_BY`] and
+/// what the band moves ([`Shape::joined_within`]), and
 /// as many solids, and
 /// each of its points in or out. The points find a region that is wrong; a
 /// face a little off is the volume's to find.
@@ -238,7 +254,7 @@ fn right(
     let read = topo::test_support::volume_at(name, &body, tol, READ_AT);
     let want = shape.volume();
     assert!(
-        (read.volume - want).abs() <= OFF_BY,
+        (read.volume - want).abs() <= OFF_BY + shape.joined_within(tol),
         "{name}: {want} for {read:?}"
     );
     let band = Band::linear(tol).unwrap();
@@ -281,9 +297,19 @@ const FLOOR: &str = "SplineCrossingUnsettled";
 const PIERCE: &str = "CurvedPierceEscalated";
 const SPLIT: &str = "PointSplitCarrierUnsupported";
 const BAND: &str = "Escalated";
+/// An edge that runs along the wall's rim, which no reader takes yet.
+const ALONG: &str = "CurvedBooleanUnsupported";
 
-/// The union in both orders is `want`, a body being `shape`.
-fn holds(name: &str, a: &AtRestBody<f64>, shape: Shape, want: Outcome, tol: Tol) {
+/// Where the union in either order is not `want`, a body being `shape`,
+/// added to `wrong`, so a row goes through all its poses before it fails.
+fn holds(
+    wrong: &mut Vec<String>,
+    name: &str,
+    a: &AtRestBody<f64>,
+    shape: Shape,
+    want: Outcome,
+    tol: Tol,
+) {
     let brick = a_brick(shape.brick, tol);
     for (i, united) in orders(a, &brick, tol).into_iter().enumerate() {
         let got = match right(name, united, shape, tol) {
@@ -291,8 +317,11 @@ fn holds(name: &str, a: &AtRestBody<f64>, shape: Shape, want: Outcome, tol: Tol)
             Err(e) => Some(format!("{e:?}")),
         };
         // The refusal's name, up to its first field.
-        let got = got.as_deref().map(|e| e.split([' ', '(']).next().unwrap());
-        assert_eq!(got, want.map(|w| w[i]), "{name}, order {i}");
+        let short = got.as_deref().map(|e| e.split([' ', '(']).next().unwrap());
+        let want = want.map(|w| w[i]);
+        if short != want {
+            wrong.push(format!("{name}, order {i}: {want:?} wanted, got {got:?}"));
+        }
     }
 }
 
@@ -426,9 +455,10 @@ fn an_edge_in_the_wall_past_a_cut_clear_of_it_meets_no_face() {
 #[test]
 fn an_edge_beside_the_trim_has_its_outcome() {
     let tol = Tol::witness();
+    let mut wrong = Vec::new();
     let whole = loft(false, tol);
     for (zeros, along, up) in [
-        (0.0, Some([PIERCE, SPLIT]), None),
+        (0.0, Some([ALONG, SPLIT]), None),
         (0.5, Some([BAND, PIERCE]), Some([FLOOR, BAND])),
         (3.0, Some([BAND, PIERCE]), Some([BAND, PIERCE])),
         (30.0, Some([FLOOR; 2]), Some([FLOOR; 2])),
@@ -446,9 +476,11 @@ fn an_edge_beside_the_trim_has_its_outcome() {
                 brick,
             };
             let want = if name.ends_with("up") { up } else { along };
-            holds(&format!("{name}, {zeros} zeros"), &body, shape, want, tol);
+            let name = format!("{name}, {zeros} zeros");
+            holds(&mut wrong, &name, &body, shape, want, tol);
         }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// **An edge that ends on the trim's boundary, or runs along it, refuses**,
@@ -462,13 +494,14 @@ fn an_edge_beside_the_trim_has_its_outcome() {
 #[test]
 fn an_edge_ending_on_the_trim_or_along_it_refuses() {
     let tol = Tol::witness();
+    let mut wrong = Vec::new();
     let whole = loft(false, tol);
     let top = Kept { x: 9.0, z: 0.5 };
     let (cut, low) = (CUT.of(&whole, tol).unwrap(), top.of(&whole, tol).unwrap());
     for (zeros, ends, up, out) in [
-        (0.0, [FLOOR; 2], [PIERCE, SPLIT], [PIERCE, SPLIT]),
-        (0.5, [FLOOR; 2], [PIERCE, SPLIT], [BAND, SPLIT]),
-        (-0.5, [FLOOR; 2], [PIERCE, SPLIT], [PIERCE, SPLIT]),
+        (0.0, [FLOOR; 2], [ALONG, SPLIT], [ALONG, SPLIT]),
+        (0.5, [FLOOR; 2], [ALONG, SPLIT], [BAND, SPLIT]),
+        (-0.5, [FLOOR; 2], [ALONG, SPLIT], [ALONG, SPLIT]),
         (3.0, [BAND; 2], [BAND, PIERCE], [BAND; 2]),
         (-3.0, [BAND; 2], [BAND, PIERCE], [BAND; 2]),
         (30.0, [FLOOR; 2], [FLOOR; 2], [FLOOR; 2]),
@@ -504,28 +537,74 @@ fn an_edge_ending_on_the_trim_or_along_it_refuses() {
                 brick,
             };
             let name = format!("{name}, {zeros} zeros");
-            holds(&name, body, shape, Some(want), tol);
+            holds(&mut wrong, &name, body, shape, Some(want), tol);
         }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// **A brick 0.9 zeros off the round loft's cut face ends in an invalid
-/// result**
+/// **A brick within the band off the round loft's cut face joins it.** Its
+/// upright edge stands in the wall's rim, off the rim's own line by less
+/// than the band, and the wall's joint there is closed by the chart's stretch
+/// where the step lies (`topo`'s `decision::JointStep`): at the whole net's,
+/// a sixth more, it is open from 0.85 zeros. At 0.99 the pose refuses before
+/// any joint is read
 /// (`work/sectarms/a-brick-just-inside-the-band-off-a-cut-round-loft-ends-in-an-invalid-result.md`).
-/// Red where it builds, or refuses as anything else.
 #[test]
-fn a_brick_just_inside_the_band_off_a_round_lofts_cut_is_invalid() {
+fn a_brick_just_inside_the_band_off_a_round_lofts_cut_joins_it() {
     let tol = Tol::witness();
+    let mut wrong = Vec::new();
     let body = CUT.of(&loft(true, tol), tol).unwrap();
-    for zeros in [0.9, -0.9] {
+    for (zeros, want) in [
+        (0.9, None),
+        (-0.9, None),
+        (0.95, None),
+        (0.99, Some(["Join", BAND])),
+        (-0.99, Some(["Join", BAND])),
+    ] {
         let shape = Shape {
             round: true,
             kept: CUT,
             brick: [(0.3 + zeros * tol.eps(), 1.3), (0.5, 2.0), (0.5, 1.5)],
         };
-        let name = format!("{zeros} zeros");
-        holds(&name, &body, shape, Some(["ResultInvalid"; 2]), tol);
+        holds(
+            &mut wrong,
+            &format!("{zeros} zeros"),
+            &body,
+            shape,
+            want,
+            tol,
+        );
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **An edge of the result that the gate cannot show to be one arc is the
+/// kernel's limit, whoever reports it.** Uniting the round loft with a brick
+/// that reaches 0.97 zeros into its cut face moves the brick's side onto the
+/// cut's plane, and the proof that the side's edge along the wall is one arc
+/// stops short of the edge's end there. The class reading held the edge on
+/// that plane and does not read the wall with it, so the refusal is no
+/// defect. Under a nanometre a containment read refuses in band before the
+/// gate is reached. *Red* where it is typed as a defect, and where the pose
+/// builds: then hold it to its shape above.
+#[test]
+fn a_brick_moved_onto_a_cut_whose_edge_is_not_shown_one_arc_is_a_limit() {
+    let tol = Tol::witness();
+    let body = CUT.of(&loft(true, tol), tol).unwrap();
+    let brick = [(0.3 - 0.97 * tol.eps(), 1.3), (0.5, 2.0), (0.5, 1.5)];
+    let refused = topo::union(&a_brick(brick, tol), &body, tol).unwrap_err();
+    if tol.eps() < 1e-9 {
+        assert!(matches!(refused, BooleanError::Escalated(_)), "{refused:?}");
+        return;
+    }
+    assert!(
+        matches!(refused, BooleanError::OneRecordUncertified { .. }),
+        "{refused:?}"
+    );
+    assert_eq!(refused.refusal(), Ok(Refusal::Limit), "{refused}");
+    let said = refused.to_string();
+    assert!(said.ends_with(geom_core::NOT_YET_ENDING), "{said}");
 }
 
 /// **The limit of the walk's budget**
