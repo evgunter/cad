@@ -1678,3 +1678,463 @@ fn a_tip_along_an_edge_refuses_by_its_outer_corners() {
         }
     }
 }
+
+mod review {
+    use super::*;
+    use geom_brep::curve_pair::{Span, parts_that_run_on};
+    use geom_core::spline::KnotVector;
+
+    fn show(label: &str, body: &Body<f64>) {
+        let (words, t) = arm(body);
+        println!("{label}: words={words:?} touches={t:?}");
+    }
+    fn wspline(knots: KnotVector, poles: &[(f64, f64)], w: &[f64]) -> geom::NurbsCurve3<f64> {
+        let net = poles.iter().map(|&(x, y)| Point3::new(x, y, 0.0)).collect();
+        geom::NurbsCurve3::new(geom_core::spline::Knots::from(knots).fixture_at(|x| x), net, w.to_vec()).unwrap()
+    }
+    fn on_square(c: geom::NurbsCurve3<f64>) -> Body<f64> {
+        let (mut body, _, e) = sheet(&SQUARE, &[]);
+        draw(&mut body, e[0], c);
+        body
+    }
+
+    #[test]
+    fn sliver_knots() {
+        let band = Band::linear(tol()).unwrap();
+        for d in [0.0, 1e-16, 1e-13, 1e-12, 1e-11, 1e-10, 1e-9, 1e-8] {
+            let k = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 0.5, 0.5 + d, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+            let c = wspline(k, &[(0.0, 0.0), (0.7, 0.5), (1.5, 0.8), (2.5, 0.8), (3.3, 0.5), (4.0, 0.0)], &[1.0; 6]);
+            let cc = Curve3::Nurbs(std::sync::Arc::new(c.clone()));
+            println!("near-double knot {d:e}: {:?}", parts_that_run_on(&Span::new(&cc, (0.0, 1.0)), band).is_ok());
+            show("   body", &on_square(c));
+        }
+        let k = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+        let c = wspline(k, &[(0.0, 0.0), (1.0, 0.5), (2.0, 0.8), (3.0, 0.5), (4.0, 0.0)], &[1.0; 5]);
+        let cc = Curve3::Nurbs(std::sync::Arc::new(c));
+        for d in [1e-16, 1e-13, 1e-12, 1e-11, 1e-10, 1e-9, 1e-8, -1e-13, -1e-11] {
+            println!("trim at knot-{d:e}: {:?}", parts_that_run_on(&Span::new(&cc, (0.5 - d, 1.0)), band).is_ok());
+        }
+    }
+
+    #[test]
+    fn specks_add_up() {
+        // C0 cubics whose first leg is just over a speck, along +x, and the
+        // others just under it, along a direction that turns once round.
+        let zero = Band::linear(tol()).unwrap().zero();
+        let s = zero / 64.0;
+        for (n, over, under) in [(4000usize, 1.01, 0.99), (2000, 1.01, 0.99), (1000, 1.01, 0.99)] {
+            let deg = 3usize;
+            // Whole path: one long leg in, the specks, one long leg out.
+            let mut p = vec![(0.0, 0.0)];
+            let (mut x, mut y) = (2.0, -1.0);
+            for k in 1..=deg { let u = k as f64 / deg as f64; p.push((x * u, y * u)); }
+            // offset loop: v turns through 1.5 turns
+            let (mut lox, mut hix, mut loy, mut hiy) = (x, x, y, y);
+            for i in 0..n {
+                let a = 2.0 * std::f64::consts::PI * 1.4 * (i as f64 + 0.5) / n as f64;
+                x += over * s; p.push((x, y));
+                for _ in 0..2 { x += under * s * a.cos(); y += under * s * a.sin(); p.push((x, y)); }
+                lox = lox.min(x); hix = hix.max(x); loy = loy.min(y); hiy = hiy.max(y);
+            }
+            let (x0, y0) = (x, y);
+            for k in 1..=deg { let u = k as f64 / deg as f64; p.push((x0 + (4.0 - x0) * u, y0 * (1.0 - u))); }
+            let m = n + 2;
+            let mut kn = vec![0.0; deg + 1];
+            for j in 1..m { for _ in 0..deg { kn.push(j as f64); } }
+            kn.extend(vec![m as f64; deg + 1]);
+            let len = p.len();
+            let c = wspline(KnotVector::clamped(kn, deg).unwrap(), &p, &vec![1.0; len]);
+            let cc = Curve3::Nurbs(std::sync::Arc::new(c.clone()));
+            let r = parts_that_run_on(&Span::new(&cc, (0.0, m as f64)), Band::linear(tol()).unwrap());
+            println!("{n}: extent/zero {} x {}  parts {:?}", (hix - lox) / zero, (hiy - loy) / zero, r.map(|p| p.len()));
+            // polygon self crossing of the whole
+            let q: Vec<_> = p.iter().step_by(3).copied().collect();
+            let mut deepest = 0;
+            for i in 0..q.len() - 1 { for j in i + 2..q.len() - 1 {
+                if seg(q[i], q[i+1], q[j], q[j+1]) { deepest += 1; println!("   cross {i} {j} at ({:.1},{:.1}) zeros", (q[i].0-2.0)/zero, (q[i].1+1.0)/zero); }
+            }}
+            println!("   crossings {deepest}");
+            show("   body", &on_square(c));
+        }
+    }
+    fn seg(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> bool {
+        let s = |a: (f64, f64), b: (f64, f64), c: (f64, f64)| (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
+        s(a, b, c) * s(a, b, d) < 0.0 && s(c, d, a) * s(c, d, b) < 0.0
+    }
+
+    /// y = c (x-x0)^3 + slope (x-x0) + h against the far side y=4
+    #[test]
+    fn inflection_crossings() {
+        let mut tally = std::collections::BTreeMap::new();
+        for c in [0.05, 0.2, 0.5, 1.0] {
+            for x0 in [2.0, 1.9, 1.37, 2.71, 1.123456] {
+                for slope in [0.0, 1e-9, 1e-7, 1e-6, 1e-5, -1e-7, -1e-6, -1e-5, -1e-4] {
+                    // The bottom edge from (0,0): use edge 2's side: replace far side by cubic crossing y=0? 
+                    // Use the outline: far side edge 2 from (4, y4) to (0, y0), drawn as the cubic; edge 0 the line y=0.
+                    let f = |x: f64| c * (x - x0).powi(3) + slope * (x - x0);
+                    // Bezier of cubic over x in [1,3.5], linear in x
+                    let (xa, xb) = (3.5, 1.0);
+                    let g = |t: f64| f(xa + (xb - xa) * t);
+                    let (g0, g1, ga, gb) = (g(0.0), g(1.0), g(1.0/3.0), g(2.0/3.0));
+                    // interpolate
+                    let r1 = 27.0*ga - 8.0*g0 - g1; let r2 = 27.0*gb - g0 - 8.0*g1;
+                    let p1 = (2.0*r1 - r2)/18.0; let p2 = (2.0*r2 - r1)/18.0;
+                    let px = |k: f64| xa + (xb - xa) * k / 3.0;
+                    let poles = [(xa, g0), (px(1.0), p1), (px(2.0), p2), (xb, g1)];
+                    // loop: (0,0)->(4,0)->(4,3)->(3.5,g0) ~cubic~> (1,g1)->(-1,g1)->(0,0) . g1<0 crosses.
+                    let out = [(0.0,0.0),(4.0,0.0),(4.0,3.0),(xa,g0),(xb,g1),(-1.0,g1)];
+                    let (body, _, _) = splined_sheet::<f64>(&out, &[(3, poles)]);
+                    let (w, t) = arm(&body);
+                    let kind = if w.is_empty() { println!("PASS c={c} x0={x0} slope={slope:e} touches {t:?}"); "PASS".to_string() } else { format!("{:?}", w[0]).chars().take(24).collect() };
+                    *tally.entry(kind).or_insert(0) += 1;
+                }
+            }
+        }
+        println!("{tally:?}");
+    }
+}
+
+mod review2 {
+    use super::*;
+    use geom_core::spline::KnotVector;
+    fn wspline(knots: KnotVector, poles: &[(f64, f64)], w: &[f64]) -> geom::NurbsCurve3<f64> {
+        let net = poles.iter().map(|&(x, y)| Point3::new(x, y, 0.0)).collect();
+        geom::NurbsCurve3::new(geom_core::spline::Knots::from(knots).fixture_at(|x| x), net, w.to_vec()).unwrap()
+    }
+    fn verdict(body: &Body<f64>) -> String {
+        let (w, t) = arm(body);
+        if w.is_empty() { return format!("PASS touches={}", t.len()); }
+        match &w[0] {
+            ValidationError::LoopCrossesItself { .. } => "crosses".into(),
+            o => { let s = format!("{o:?}"); let i = s.find("why").unwrap_or(0); s[i..].chars().take(70).collect() }
+        }
+    }
+    struct R(u64);
+    impl R { fn f(&mut self) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; (self.0 >> 11) as f64 / (1u64 << 53) as f64 }
+        fn n(&mut self, k: usize) -> usize { (self.f() * k as f64) as usize } }
+
+    fn cross_sine(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> Option<f64> {
+        let s = |a: (f64, f64), b: (f64, f64), c: (f64, f64)| (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
+        if s(a, b, c) * s(a, b, d) < 0.0 && s(c, d, a) * s(c, d, b) < 0.0 {
+            let (u, v) = ((b.0 - a.0, b.1 - a.1), (d.0 - c.0, d.1 - c.1));
+            Some(((u.0 * v.1 - u.1 * v.0) / (u.0.hypot(u.1) * v.0.hypot(v.1))).abs())
+        } else { None }
+    }
+
+    fn fuzz(seed: u64, count: usize) {
+        let mut r = R(seed);
+        let mut tally = std::collections::BTreeMap::new();
+        for it in 0..count {
+            let deg = 2 + r.n(5);
+            let inner = r.n(5);
+            let mut ks: Vec<f64> = Vec::new();
+            while ks.len() < inner {
+                let v = 0.05 + 0.9 * r.f();
+                let m = match r.n(4) { 0 => deg.min(1 + r.n(deg)), _ => 1 };
+                for _ in 0..m { ks.push(v); }
+                if r.n(6) == 0 { ks.push(v + 1e-3 * r.f()); }
+            }
+            ks.sort_by(f64::total_cmp);
+            let mut kn = vec![0.0; deg + 1]; kn.extend(&ks); kn.extend(vec![1.0; deg + 1]);
+            let n = kn.len() - deg - 1;
+            let loc = r.n(3) == 0;
+            let mut poles = vec![(0.0, 0.0)];
+            for k in 1..n - 1 {
+                let base = 4.0 * k as f64 / (n - 1) as f64;
+                let amp = if loc { 1.2 } else { 4.0 };
+                poles.push((base + amp * (r.f() - 0.5), -2.0 + amp * (r.f() - 0.5)));
+            }
+            if r.n(4) == 0 && n > 4 { let k = 1 + r.n(n - 3); poles[k + 1] = poles[k]; }
+            poles.push((4.0, 0.0));
+            let w: Vec<f64> = if r.n(2) == 0 { (0..n).map(|_| (3.0 * (r.f() - 0.5)).exp()).collect() } else { vec![1.0; n] };
+            let Ok(kv) = KnotVector::clamped(kn.clone(), deg) else { continue };
+            let c = wspline(kv, &poles, &w);
+            let m = 1200;
+            let pts: Vec<_> = (0..=m).map(|k| { let p = c.eval(k as f64 / m as f64); (p.x, p.y) }).collect();
+            let mut all = pts.clone(); all.extend([(4.0, 4.0), (0.0, 4.0), (0.0, 0.0)]);
+            let mut best: f64 = -1.0;
+            for i in 0..all.len() - 1 { for j in i + 2..all.len() - 1 {
+                if let Some(s) = cross_sine(all[i], all[i + 1], all[j], all[j + 1]) { best = best.max(s); }
+            } }
+            let (mut body, _, e) = sheet(&SQUARE, &[]);
+            let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { draw(&mut body, e[0], c); verdict(&body) }));
+            let v = res.unwrap_or_else(|_| "PANIC/unbuilt".into());
+            let truth = if best > 0.05 { "X" } else if best >= 0.0 { "x-shallow" } else { "clear" };
+            if (truth != "clear" && v.starts_with("PASS")) || (truth == "clear" && !v.starts_with("PASS")) {
+                println!("MISMATCH it={it} truth={truth} {best} v={v} deg={deg} kn={ks:?} poles={poles:?} w={w:?}");
+            }
+            *tally.entry((truth, v)).or_insert(0) += 1;
+        }
+        println!("{tally:#?}");
+    }
+    #[test] fn fuzz_a() { fuzz(0x1234_5678_9abc, 250); }
+    #[test] fn fuzz_b() { fuzz(0x9e37_79b9_7f4a, 250); }
+
+    /// A cubic y -> x(y) = f(y) from y in [0,1], poles by interpolation.
+    fn graph(f: impl Fn(f64) -> f64, lo: f64, hi: f64) -> Poles {
+        let g = |t: f64| f(lo + (hi - lo) * t);
+        let (g0, g1, ga, gb) = (g(0.0), g(1.0), g(1.0/3.0), g(2.0/3.0));
+        let r1 = 27.0*ga - 8.0*g0 - g1; let r2 = 27.0*gb - g0 - 8.0*g1;
+        let y = |k: f64| lo + (hi - lo) * k / 3.0;
+        [(g0, lo), ((2.0*r1 - r2)/18.0, y(1.0)), ((2.0*r2 - r1)/18.0, y(2.0)), (g1, hi)]
+    }
+
+    #[test]
+    fn near_a_corner() {
+        for bent in [false, true] { for k in [0.5, 2.0] { for d in [1e-5, 5e-5, 1e-4, 2e-4, 5e-4, 1e-3, 1e-2, 0.1] {
+            let f = |s: f64| k * s * (s - d);
+            let q = |s: f64| 0.1 * s * s * (1.0 - s);
+            let out = [(0.0, 0.0), (f(1.0), 1.0), (3.0, 1.0), (0.0, 1.0)];
+            let mut first = graph(|s| f(s) + if bent { q(s) } else { 0.0 }, 0.0, 1.0);
+            first[0] = (0.0, 0.0);
+            let mut back = graph(q, 0.0, 1.0); back.reverse(); back[0] = (0.0, 1.0); back[3] = (0.0, 0.0);
+            first[3] = (f(1.0), 1.0);
+            let sp: Vec<_> = if bent { vec![(0, first), (3, back)] } else { vec![(0, first)] };
+            let (b, ..) = splined_sheet::<f64>(&out, &sp);
+            println!("corner bent={bent} k={k} d={d:e} lobe={:e}: {}", k * d * d / 4.0, verdict(&b));
+        } } }
+    }
+    #[test]
+    fn touch_then_cross() {
+        for c in [0.3, 1.0, 5.0] { for d in [0.0, 1e-5, 1e-4, 3e-4, 1e-3, 2e-3, 3e-3, 5e-3, 1e-2, 0.05, -1e-4, -1e-3, -3e-3] { for x0 in [0.5, 0.47] {
+            // x = c (y-y0)^2 (y-y0-d): against the line x=0 from (0,2) to (0,-1)
+            let f = |s: f64| c * (s - x0).powi(2) * (s - x0 - d);
+            let p = graph(f, 0.0, 1.0);
+            let out = [p[0], p[3], (3.0, 1.0), (3.0, 2.0), (0.0, 2.0), (0.0, -1.0), (p[0].0, -1.0)];
+            let (b, ..) = splined_sheet::<f64>(&out, &[(0, p)]);
+            println!("touch-cross c={c} d={d:e} x0={x0} lobe={:e}: {}", 4.0/27.0*c*d.abs().powi(3), verdict(&b));
+        } } }
+    }
+    #[test]
+    fn vanishing_first_derivative() {
+        for (l, p) in [
+            ("doubled start up", [(0.0, 0.0), (0.0, 0.0), (2.0, 1.0), (4.0, 0.0)]),
+            ("doubled start down", [(0.0, 0.0), (0.0, 0.0), (2.0, -1.0), (4.0, 0.0)]),
+            ("doubled both", [(0.0, 0.0), (0.0, 0.0), (4.0, 0.0), (4.0, 0.0)]),
+        ] {
+            let (b, ..) = splined_sheet::<f64>(&SQUARE, &[(0, p)]);
+            println!("{l}: {} full={:?}", verdict(&b), crate::validate_geometric(&b, tol()).map(|_| ()).map_err(|e| format!("{e:?}").chars().take(500).collect::<String>()));
+            // a pinch: second corner on one key at the start
+            let hour = [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 0.0), (-3.0, 3.0), (-3.0, -1.0)];
+            for twist in [false, true] {
+                let mut o = hour; if twist { o.swap(4, 5); }
+                let (mut b, v, _) = splined_sheet::<f64>(&o, &[(0, p)]);
+                println!("  pinch twist={twist} two keys: {}", verdict(&b));
+                one_key(&mut b, [v[0], v[3]]);
+                println!("  pinch twist={twist} one key: {}", verdict(&b));
+            }
+        }
+    }
+}
+
+mod review3 {
+    use super::*;
+    use geom_brep::curve_pair::{Span, parts_that_run_on};
+    use geom_core::spline::KnotVector;
+    fn wspline(knots: KnotVector, poles: &[(f64, f64)]) -> geom::NurbsCurve3<f64> {
+        let net = poles.iter().map(|&(x, y)| Point3::new(x, y, 0.0)).collect::<Vec<_>>();
+        let w = vec![1.0; net.len()];
+        geom::NurbsCurve3::new(geom_core::spline::Knots::from(knots).fixture_at(|x| x), net, w).unwrap()
+    }
+    fn verdict(body: &Body<f64>) -> String {
+        let (w, t) = arm(body);
+        if w.is_empty() { return format!("PASS touches={}", t.len()); }
+        match &w[0] {
+            ValidationError::LoopCrossesItself { .. } => "crosses".into(),
+            o => { let s = format!("{o:?}"); let i = s.find("why").unwrap_or(0); s[i..].chars().take(70).collect() }
+        }
+    }
+    fn tryout(label: &str, c: geom::NurbsCurve3<f64>) {
+        let cc = Curve3::Nurbs(std::sync::Arc::new(c.clone()));
+        let dom = c.knot_values().domain();
+        let parts = parts_that_run_on(&Span::new(&cc, dom), Band::linear(tol()).unwrap()).map(|p| p.len());
+        let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { let (mut body, _, e) = sheet(&SQUARE, &[]); draw(&mut body, e[0], c);
+            let t0 = std::time::Instant::now();
+            let v = verdict(&body);
+            (v, Ok::<_, String>(println!("   arm {:?}", t0.elapsed()))) }));
+        println!("{label}: parts {parts:?} -> {:?}", res.unwrap_or(("UNBUILT".into(), Ok(()))));
+    }
+    #[test]
+    #[ignore] fn specks_built() {
+        let zero = Band::linear(tol()).unwrap().zero();
+        let s = zero / 64.0;
+        for (n, turns, cap) in [(4000usize, 1.4, 150.0f64), (4000, 1.3, 140.0), (4000, 1.4, 130.0), (3000, 1.4, 140.0), (2000, 1.4, 140.0)] {
+            let deg = 3usize;
+            let mut p = vec![(0.0, 0.0)];
+            let (mut x, mut y) = (2.0, -1.0);
+            for k in 1..=deg { let u = k as f64 / deg as f64; p.push((x * u, y * u)); }
+            for i in 0..n {
+                let mut a = (360.0 * turns * (i as f64 + 0.5) / n as f64) % 360.0;
+                if a > cap && a < 180.0 { a = cap; } else if a >= 180.0 && a < 360.0 - cap { a = 360.0 - cap; }
+                let a = a.to_radians();
+                x += 1.01 * s; p.push((x, y));
+                for _ in 0..2 { x += 0.99 * s * a.cos(); y += 0.99 * s * a.sin(); p.push((x, y)); }
+            }
+            let (x0, y0) = (x, y);
+            for k in 1..=deg { let u = k as f64 / deg as f64; p.push((x0 + (4.0 - x0) * u, y0 * (1.0 - u))); }
+            let m = n + 2;
+            let mut kn = vec![0.0; deg + 1];
+            for j in 1..m { for _ in 0..deg { kn.push(j as f64); } }
+            kn.extend(vec![m as f64; deg + 1]);
+            let q: Vec<_> = p.iter().step_by(3).copied().collect();
+            let ss = |a: (f64, f64), b: (f64, f64), c: (f64, f64)| (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
+            for i in 0..q.len() - 1 { for j in i + 2..q.len() - 1 {
+                let (a, b, c, d) = (q[i], q[i+1], q[j], q[j+1]);
+                if ss(a, b, c) * ss(a, b, d) < 0.0 && ss(c, d, a) * ss(c, d, b) < 0.0 {
+                    let mid = q[(i + j) / 2];
+                    println!("   crossing of pieces {i},{j}; loop reaches {:.1} zeros from it", (mid.0 - a.0).hypot(mid.1 - a.1) / zero);
+                }
+            } }
+            tryout(&format!("specks n={n} turns={turns} cap={cap}"), wspline(KnotVector::clamped(kn, deg).unwrap(), &p));
+        }
+    }
+    #[test]
+    fn tiny_loops() {
+        let zero = Band::linear(tol()).unwrap().zero();
+        let h = std::f64::consts::FRAC_1_SQRT_2;
+        for r in [1.0, 3.0, 6.0, 10.0, 15.0, 30.0, 100.0, 1e3, 1e5] { for n in [8usize, 24, 120] {
+            let r0 = r * zero;
+            let step = r0 * 4.7 / n as f64;
+            // center (2,-1); arc from heading 45deg ccw 270 deg; ends' tangents cross below.
+            let mut leg = Vec::new(); // distances out from an end of the arc
+            let mut d = step; let mut g = step;
+            while d < 1.0 { leg.push(d); if d > 3.0 * r0 { g *= 2.0; } d += g; }
+            let c = (2.0, -1.0);
+            let sweep = 1.5 * std::f64::consts::PI;
+            let on = |k: usize| { let a = -std::f64::consts::FRAC_PI_4 + sweep * k as f64 / n as f64; (c.0 + r0 * a.cos(), c.1 + r0 * a.sin()) };
+            let (s, e) = (on(0), on(n));
+            let mut p: Vec<(f64, f64)> = vec![(0.0, 0.0)];
+            // before s: heading (h,h) so points s - d*(h,h)
+            p.push((0.5, -1.2));
+            p.extend(leg.iter().rev().filter(|&&d| d < 0.7).map(|d| (s.0 - d * h, s.1 - d * h)));
+            p.extend((0..=n).map(on));
+            p.extend(leg.iter().filter(|&&d| d < 0.7).map(|d| (e.0 + d * h, e.1 - d * h)));
+            p.push((3.5, -1.2)); p.push((4.0, 0.0));
+            // chordal knots, cubic
+            let deg = 3;
+            let mut u = vec![0.0]; for w in p.windows(2) { u.push(u[u.len() - 1] + (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1)); }
+            let mut kn = vec![0.0; deg + 1];
+            for j in 1..p.len() - deg { kn.push(u[j..j + deg].iter().sum::<f64>() / deg as f64); }
+            let last = u[u.len() - 1]; kn.extend(vec![last; deg + 1]);
+            tryout(&format!("alpha r={r}eps n={n}"), wspline(KnotVector::clamped(kn, deg).unwrap(), &p));
+        } }
+        panic!("shown");
+    }
+    #[test]
+    #[ignore] fn trimmed_beside_a_knot() {
+        // The edge's span starts a hair before the middle knot.
+        for d in [0.0, 1e-16, 1e-15, 1e-13, 1e-9] {
+            let k = KnotVector::clamped(vec![-1.0, -1.0, -1.0, -1.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+            let c = wspline(k, &[(-4.0, 0.0), (-2.0, 0.6), (0.0, 0.0), (2.0, 0.6), (4.0, 0.0)]);
+            let start = c.eval(-d); 
+            let outline = [(start.x, start.y), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)];
+            let (mut body, _, e) = sheet(&outline, &[]);
+            let edge = e[0];
+            let he = body.get_edge(edge).unwrap().he_plus;
+            let face = body.get_loop(body.get_half_edge(he).unwrap().parent_loop).unwrap().face;
+            let chart = body.get_face(face).unwrap().surface;
+            let Ok(&geom::Surface::Plane { frame }) = body.get_surface(chart) else { unreachable!() };
+            let image = c.control().iter().map(|&p| frame.in_plane(p));
+            let image = geom::NurbsCurve2::new(c.knot_values().clone(), image.map(|(u, v)| geom_core::Point2::new(u, v)).collect(), c.weights().to_vec()).unwrap();
+            let spec = geom_brep::EdgeCurveSpec {
+                description: geom_brep::EdgeDescriptionSpec::Chart { surface: chart, image: Some(Box::new(geom_brep::Pcurve::General(std::sync::Arc::new(image)))), wrap: false, declared: None },
+                carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(std::sync::Arc::new(c))), param_start: -d, param_end: 1.0 };
+            body.set_edge_curve(edge, spec, tol()).unwrap();
+            println!("trimmed {d:e} before a knot: {} | full {:?}", verdict(&body), crate::validate_geometric(&body, tol()).map(|_| ()).map_err(|e| format!("{e:?}").chars().take(400).collect::<String>()));
+        }
+    }
+    #[test]
+    #[ignore] fn split_beside_a_knot() {
+        // main's own door: an edge split at a parameter an ulp off a knot.
+        let k = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+        let c = wspline(k, &[(0.0, 0.0), (1.0, 0.5), (2.0, 0.8), (3.0, 0.5), (4.0, 0.0)]);
+        for at in [0.5, 0.5 - 1e-16, 0.5 + 1.2e-16, 0.5 + 1e-13] {
+            let (mut body, _, e) = sheet(&SQUARE, &[]);
+            draw(&mut body, e[0], c.clone());
+            let r = body.split_edge(e[0], at, tol());
+            println!("split at .5{:+e}: {} -> {}", at - 0.5, r.is_ok(), verdict(&body));
+        }
+    }
+}
+
+mod review4 {
+    use super::*;
+    use geom_brep::curve_pair::{Span, parts_that_run_on};
+    use geom_core::spline::KnotVector;
+    /// A C1 sextic on Bezier pieces: first and last leg of each just over a
+    /// speck along +x, the four between just under one along `v`.
+    #[test]
+    fn specks_c1() {
+        let zero = Band::linear(tol()).unwrap().zero();
+        let s = zero / 64.0;
+        for (n, turns, cap) in [(3000usize, 1.4, 140.0f64), (2000, 1.3, 140.0), (1500, 1.35, 140.0)] {
+            let deg = 6usize;
+            let mut p = vec![];
+            // The way in: straight along +x in one piece each with its last leg 1.01 s; C1 by its parameter length being 1.
+            let (x0, y0) = (2.0, -0.2);
+            let li = 1.01 * s;
+            // in: from (0,0) by a wide net whose last leg is li along +x
+            p.extend([(0.0, 0.0), (0.3, -0.1), (0.8, -0.18), (1.2, -0.2), (1.6, -0.2), (x0 - li, y0), (x0, y0)]);
+            let (mut x, mut y) = (x0, y0);
+            for i in 0..n {
+                let mut a = (360.0 * turns * (i as f64 + 0.5) / n as f64) % 360.0;
+                if a > cap && a < 180.0 { a = cap; } else if a >= 180.0 && a < 360.0 - cap { a = 360.0 - cap; }
+                let a = a.to_radians();
+                x += li; p.push((x, y));
+                for _ in 0..4 { x += 0.99 * s * a.cos(); y += 0.99 * s * a.sin(); p.push((x, y)); }
+                x += li; p.push((x, y));
+            }
+            let (x1, y1) = (x, y);
+            p.extend([(x1 + li, y1), (x1 + 0.4, y1), (x1 + 0.8, y1), (x1 + 1.2, -0.18), (x1 + 1.7, -0.1), (4.0, 0.0)]);
+            let m = n + 2;
+            let q: Vec<_> = p.iter().step_by(6).copied().collect();
+            let ss = |a: (f64, f64), b: (f64, f64), c: (f64, f64)| (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
+            for i in 1..q.len() - 2 { for j in i + 2..q.len() - 2 {
+                let (a, b, c, d) = (q[i], q[i+1], q[j], q[j+1]);
+                if ss(a, b, c) * ss(a, b, d) < 0.0 && ss(c, d, a) * ss(c, d, b) < 0.0 {
+                    let far = q[i..j].iter().map(|w| (w.0 - a.0).hypot(w.1 - a.1)).fold(0.0, f64::max);
+                    println!("   crossing of pieces {i},{j}; its loop reaches {:.1} zeros from it", far / zero);
+                }
+            } }
+            // Knots of multiplicity deg - 1: drop each junction point.
+            let net: Vec<_> = p.iter().enumerate().filter(|&(k, _)| k == 0 || k == p.len() - 1 || k % 6 != 0).map(|(_, &q)| q).collect();
+            let mut kn = vec![0.0; deg + 1];
+            for j in 1..m { for _ in 0..deg - 1 { kn.push(j as f64); } }
+            kn.extend(vec![m as f64; deg + 1]);
+            let pts: Vec<_> = net.iter().map(|&(x, y)| Point3::new(x, y, 0.0)).collect();
+            let w = vec![1.0; pts.len()];
+            let c = geom::NurbsCurve3::new(geom_core::spline::Knots::from(KnotVector::clamped(kn, deg).unwrap()).fixture_at(|x| x), pts, w).unwrap();
+            let cc = Curve3::Nurbs(std::sync::Arc::new(c.clone()));
+            println!("n={n}: parts {:?}", parts_that_run_on(&Span::new(&cc, (0.0, m as f64)), Band::linear(tol()).unwrap()).map(|p| p.len()));
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let (mut body, _, e) = sheet(&SQUARE, &[]);
+                draw(&mut body, e[0], c);
+                format!("{:?} | full {}", arm(&body), format!("{:?}", crate::validate_geometric(&body, tol()).map(|_| ())).chars().take(900).collect::<String>())
+            }));
+            println!("n={n}: {r:?}");
+        }
+    }
+}
+
+mod review5 {
+    use super::*;
+    use geom_brep::curve_pair::{Span, parts_that_run_on};
+    use geom_core::spline::KnotVector;
+    #[test]
+    fn cost_of_many_spans() {
+        for n in [50usize, 5000] {
+            let p: Vec<(f64, f64)> = (0..n + 3).map(|k| { let u = k as f64 / (n + 2) as f64; (4.0 * u, -0.3 * (std::f64::consts::PI * u).sin() - 0.02 * (40.0 * u).sin() * u * (1.0 - u)) }).map(|(x, y)| (x, if x == 4.0 || x == 0.0 { 0.0 } else { y })).collect();
+            let mut kn = vec![0.0; 4]; kn.extend((1..n).map(|k| k as f64)); kn.extend([n as f64; 4]);
+            let c = spline::<f64>(KnotVector::clamped(kn, 3).unwrap(), &p);
+            let cc = Curve3::Nurbs(std::sync::Arc::new(c.clone()));
+            let t = std::time::Instant::now();
+            let parts = parts_that_run_on(&Span::new(&cc, (0.0, n as f64)), Band::linear(tol()).unwrap()).map(|p| p.len());
+            let tp = t.elapsed();
+            if n > 4000 { println!("spans {n}: parts {parts:?} {tp:?}"); continue; }
+            let (mut body, _, e) = sheet(&SQUARE, &[]);
+            let t = std::time::Instant::now(); draw(&mut body, e[0], c); let td = t.elapsed();
+            let t = std::time::Instant::now(); let (w, _) = arm(&body); let ta = t.elapsed();
+            println!("spans {n}: parts {parts:?} {tp:?}, draw {td:?}, tier3 {ta:?}, words {:?}", format!("{w:?}").chars().take(230).collect::<String>());
+        }
+    }
+}
