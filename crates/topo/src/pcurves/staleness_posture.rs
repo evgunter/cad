@@ -75,10 +75,10 @@
 //!
 //! # `Completes`
 //!
-//! Re-mints through the site mint ([`super::site_rows`]) every
-//! face its description moves the rows of, and keeps the rows it
-//! finds on every other face, as `Neither` does, resting on the
-//! same tier-3 pass for what its write stales in them. Those
+//! Leaves no row of the edge it describes stale: re-mints through
+//! the site mint ([`super::site_rows`]) every face its
+//! description moves the rows of, where that mint reaches, and
+//! drops the described halves' own rows where it does not. Those
 //! faces are the ones a null edge's halves are on where the door
 //! installs its first carrier, which no door before it could
 //! give a row; the ones a certified edge's halves are on where
@@ -91,8 +91,15 @@
 //! loop no other null edge holds open — every loop of it,
 //! whatever it missed, once no null edge is left on it. Those
 //! loops leave complete, or the face rowless where the
-//! closed-form lane cannot mint it. A certified edge's face on a
-//! spline chart is left as found, for the tier-3 pass.
+//! closed-form lane cannot mint it. Where the site mint writes
+//! nothing (a certified edge's face on a spline chart, a face
+//! half-minted any other way, a loop another null edge holds
+//! open) the image of each described half goes, with the
+//! elements of the joints into and out of it, and every other
+//! row stands, for the finish to complete the face around them.
+//! A door that keeps the edge's stored carrier and interval
+//! (`restate_stored_edge`, `describe_at_rest`) keeps its rows
+//! there: what they are stated over did not move.
 
 #![allow(clippy::expect_used)]
 

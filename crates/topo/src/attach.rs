@@ -447,18 +447,9 @@ impl<T: Decide> Body<T> {
             }
         }
         let recharted = faces.iter().filter(|m| !m.on_parent_chart);
-        let mut dropped = self
+        let dropped = self
             .half_edges_proven_whole(recharted.map(|m| self.proven_face(m.face)))
             .concat();
-        // A row is stated over its edge's curve and its face's chart, so
-        // an edge that takes a curve loses its rows on a face that keeps
-        // its chart too.
-        for (edge, listed) in redescriptions {
-            if matches!(listed, Redescription::TakesCurve(_)) {
-                let e = proven(&self.edges, *edge, EntityId::Edge);
-                dropped.extend([e.he_plus, e.he_minus]);
-            }
-        }
 
         // ---- Mutation (infallible from here on). ----
         //
@@ -494,11 +485,12 @@ impl<T: Decide> Body<T> {
             f.sense = m.sense;
         }
         self.drop_rows(dropped);
-        for (edge, sides, curve) in written.rows {
+        // One row was written per listed edge, in list order.
+        for ((edge, sides, curve), (_, listed)) in written.rows.into_iter().zip(redescriptions) {
             let Some(rekeyed) = curve.with_remapped_surfaces(|k| key_of(sides.repoint(k))) else {
                 unreachable!("set_face_surfaces_describing: every moved chart was minted")
             };
-            let (_, old) = self.swap_edge_curve(edge, rekeyed);
+            let (_, old) = self.swap_edge_curve(edge, rekeyed, listed.into());
             self.release_curve(&mut reaper, old);
         }
         let left: Vec<SurfaceKey> = faces.iter().map(|m| m.old).collect();
@@ -1233,12 +1225,12 @@ impl<T: Decide> Body<T> {
     // pcurve-posture: Completes — a carrier swap is NOT the surface setter's case: neither the
     // row's key nor its chart moves, and pass 2 re-derives each row's agreement from the edge's
     // current carrier. Every description of a CERTIFIED edge re-mints the faces its halves are on,
-    // since its rows are stated over the carrier and interval it replaces; one that restates both
-    // re-derives the rows it found. A NULL edge's first description is where its halves' rows can
-    // first be derived. On a face the halves are on whose only gaps a null edge holds open, every
-    // loop no other null edge holds open is re-minted before the door mutates, and on one no null
-    // edge is left on, every loop is. A HALF-MINTED face, and a certified edge's face on a spline
-    // chart, keep the rows they store, for the pass to re-certify
+    // since its rows are stated over the carrier and interval it replaces. A NULL edge's first
+    // description is where its halves' rows can first be derived. On a face the halves are on whose
+    // only gaps a null edge holds open, every loop no other null edge holds open is re-minted, and
+    // on one no null edge is left on, every loop is. Where nothing is re-minted (a HALF-MINTED
+    // face, a loop still held open, a certified edge's face on a spline chart) the halves' own rows
+    // are dropped, with the elements of the joints beside them, and every other row stands
     // tier1: survives — a setter declaring the tier-1 postcondition: declares the tier-1
     // postcondition directly (a curve swap can orphan a key), on `set_face_surface`'s terms
     pub(crate) fn set_edge_curve(
@@ -1256,7 +1248,7 @@ impl<T: Decide> Body<T> {
     /// The door [`Construct::restate_stored_edge`](crate::construction::Construct::restate_stored_edge) forwards to;
     /// documented there.
     // pcurve-posture: Completes — `describe_at_rest`'s write: `set_edge_curve` with the edge's own
-    // carrier and interval put back verbatim
+    // carrier and interval put back verbatim, so its rows stand where they are not re-minted
     // tier1: survives — a setter declaring the tier-1 postcondition: writes through
     // `set_edge_curve`'s certifying path (the same body, asserting) with the edge's own stored
     // carrier and interval and only the DESCRIPTION the caller's; the curve swap and pcurve rows
@@ -1300,7 +1292,7 @@ impl<T: Decide> Body<T> {
     /// documented there.
     // pcurve-posture: Completes — `set_edge_curve` with the edge's own carrier and interval put
     // back verbatim, which re-mints the faces the edge's halves are on as any certified description
-    // does
+    // does, and keeps its rows on a face it does not
     // tier1: survives — a setter declaring the tier-1 postcondition: reads the edge's own certified
     // curve and writes it back through `set_edge_curve` (asserting) with only the DESCRIPTION
     // changed — carrier, interval and endpoints verbatim
@@ -1508,9 +1500,11 @@ impl<T: Decide> Body<T> {
     /// ([`Body::plan_site_mint`]), each half of a described edge under
     /// the curve the door installs, and on each loop no null edge runs
     /// through after the door mints what is missing, those halves' rows
-    /// among it. A face it finds half-minted is left as found, and so is
-    /// one on a spline chart: a null edge holds it open, and a certified
-    /// edge's face is left where the closed-form lane does not reach.
+    /// among it. It plans nothing for a face it finds half-minted, nor
+    /// for one on a spline chart: a null edge holds it open, and a
+    /// certified edge's face is where the closed-form lane does not
+    /// reach. There the described halves' own rows go with the curve they
+    /// are stated over ([`Body::replace_edge_curve`]).
     ///
     /// # Errors
     ///
@@ -1613,8 +1607,13 @@ impl<T: Decide> Body<T> {
     /// The mutation half of every door that re-describes an existing
     /// edge ([`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve) and its lane twin,
     /// [`Body::kev_describing`](crate::construction::Construct::kev_describing)'s re-described members): insert the
-    /// certified curve, point `edge` at it, and reap the curve it
-    /// replaced iff orphaned. Returns the new key.
+    /// certified curve, point `edge` at it, dispose of the rows stated
+    /// over the curve it replaced as `rows` says, and reap that curve iff
+    /// orphaned. Returns the new key.
+    ///
+    /// A door that relinks a loop `edge` is on does so before this, and
+    /// one whose plan mints rows for `edge` writes them after it
+    /// ([`crate::pcurves::apply_site_rows`]).
     ///
     /// Infallible on the caller's proof that `edge` resolved in its
     /// plan phase and that nothing between that plan and this write
@@ -1623,8 +1622,9 @@ impl<T: Decide> Body<T> {
         &mut self,
         edge: EdgeKey,
         certified: EdgeCurve<T>,
+        rows: StoredOver,
     ) -> CurveKey {
-        let (new, old) = self.swap_edge_curve(edge, certified);
+        let (new, old) = self.swap_edge_curve(edge, certified, rows);
         self.remove_curve_if_orphaned(old);
         new
     }
@@ -1632,7 +1632,17 @@ impl<T: Decide> Body<T> {
     /// [`Body::replace_edge_curve`] without the reap: inserts the
     /// curve, points `edge` at it, and returns `(new, old)` for a
     /// batched orphan pass ([`Body::release_curve`]) to reap.
-    fn swap_edge_curve(&mut self, edge: EdgeKey, certified: EdgeCurve<T>) -> (CurveKey, CurveKey) {
+    ///
+    /// **No row of `edge` is left stale**: where the edge takes another
+    /// curve ([`StoredOver::Replaced`]) the images of its halves go, on
+    /// every chart, and with each the elements of the joints into and out
+    /// of its half, which were decided against it.
+    fn swap_edge_curve(
+        &mut self,
+        edge: EdgeKey,
+        certified: EdgeCurve<T>,
+        rows: StoredOver,
+    ) -> (CurveKey, CurveKey) {
         let new = self.add_curve(certified);
         let Some(e) = self.get_edge_mut(edge) else {
             unreachable!(
@@ -1640,7 +1650,20 @@ impl<T: Decide> Body<T> {
                  between that plan and this write removes it"
             )
         };
-        (new, core::mem::replace(&mut e.curve, new))
+        let old = core::mem::replace(&mut e.curve, new);
+        let halves = [(e.he_plus, "he_plus"), (e.he_minus, "he_minus")];
+        match rows {
+            StoredOver::Kept => {}
+            StoredOver::Replaced => {
+                for (he, field) in halves {
+                    let holder = EntityId::Edge(edge);
+                    let next = linked(&self.half_edges, he, EntityId::HalfEdge, holder, field).next;
+                    self.drop_rows([he]);
+                    self.write_joint(next, None);
+                }
+            }
+        }
+        (new, old)
     }
 
     /// [`require_description_adjacent`] for a spec about to describe
@@ -1728,6 +1751,19 @@ pub(crate) fn require_description_adjacent<T: Real>(
     }
 }
 
+/// Whether an edge described again keeps the carrier and interval its
+/// stored pcurve rows are stated over. Each door says which by what it
+/// takes, and asks no scalar whether two curves are one
+/// ([`Redescription`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StoredOver {
+    /// The door reads both off the edge
+    /// ([`EdgeCurve::restated_as`]): its rows stand.
+    Kept,
+    /// The door takes a curve, whatever numbers it has: its rows go.
+    Replaced,
+}
+
 /// What a re-chart's listing says of one edge
 /// ([`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing)):
 /// that it keeps the curve it is stored with and is described anew, or
@@ -1736,8 +1772,9 @@ pub(crate) fn require_description_adjacent<T: Real>(
 /// `false` of any two ([`Real::same_value`]), and the rows a re-chart
 /// keeps would differ between them.
 ///
-/// `set_edge_curve` and `kev_describing` do not make this distinction
-/// (`work/topo/a-description-keeps-a-described-edges-stale-rows-on-a-spline-face.md`).
+/// The other describing doors make the same distinction by what they
+/// take: `set_edge_curve` and `kev_describing` a curve,
+/// `restate_stored_edge` and `describe_at_rest` a description alone.
 #[derive(Clone, Debug)]
 pub enum Redescription<T: Real> {
     /// The edge keeps its stored carrier and interval, under this
@@ -1748,6 +1785,15 @@ pub enum Redescription<T: Real> {
     /// The edge takes this curve. Its rows go on both its faces,
     /// whatever numbers the curve has.
     TakesCurve(EdgeCurveSpec<T>),
+}
+
+impl<T: Real> From<&Redescription<T>> for StoredOver {
+    fn from(listed: &Redescription<T>) -> Self {
+        match listed {
+            Redescription::KeepsCurve(_) => Self::Kept,
+            Redescription::TakesCurve(_) => Self::Replaced,
+        }
+    }
 }
 
 impl<T: Real> Redescription<T> {

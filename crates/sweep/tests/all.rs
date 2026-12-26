@@ -268,6 +268,8 @@ mod a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size;
 mod a_plane_splits_a_loft;
 #[path = "a_plane_through_a_cones_apex.rs"]
 mod a_plane_through_a_cones_apex;
+#[path = "a_described_edge_leaves_no_stale_row.rs"]
+mod a_described_edge_leaves_no_stale_row;
 #[path = "a_plane_through_a_lofts_edges_halves_it.rs"]
 mod a_plane_through_a_lofts_edges_halves_it;
 #[path = "a_plane_through_a_pole_cuts_a_cap.rs"]

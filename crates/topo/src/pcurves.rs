@@ -292,12 +292,11 @@
 //! **Completes the map** — [`crate::Body::set_edge_curve`](crate::construction::Construct::set_edge_curve) and
 //! [`crate::Body::kev_describing`](crate::construction::Construct::kev_describing)'s listed members. A carrier swap is
 //! the surface setter's sibling, NOT the same case: it moves neither
-//! the row's key nor its chart, and pass 2 re-derives every row's
-//! agreement from the edge's current carrier, so what it stales is
-//! refused loud, on a complete face and on the rows a half-minted one
-//! stores alike. These doors re-mint the faces whose rows their
-//! description moves and keep the rows they find everywhere else, as a
-//! `Neither` door does. A null edge's first description is the first
+//! the row's key nor its chart, but it stales every row of the edge,
+//! each stated over the carrier and interval it replaces. These doors
+//! re-mint the faces whose rows their description moves, drop the
+//! edge's own rows where the site mint does not reach, and keep every
+//! row of every other edge. A null edge's first description is the first
 //! door that can derive the rows of its halves; a certified edge's
 //! rows are stated over the carrier and interval `set_edge_curve`
 //! replaces; and a kill that lists a member moves its end with its
@@ -305,8 +304,12 @@
 //! the interval the end moved from. On each face such a half is on, as the door leaves
 //! it, and that the site mint selects ([`StoredRows::remints`]), the
 //! door re-mints every loop no other null edge holds open
-//! ([`site_rows`]) — the whole face, once no null edge is left on it. A
-//! certified edge's face on a spline chart is left as found.
+//! ([`site_rows`]) — the whole face, once no null edge is left on it.
+//! Anywhere else (a certified edge's face on a spline chart, a face
+//! half-minted another way, a loop still held open) the images of the
+//! edge's halves are dropped with the elements of the joints beside
+//! them, for the finish to derive. A door that restates the edge on its
+//! stored carrier and interval keeps those rows.
 //!
 //! **A kill that takes the last null edge off a loop releases it**, and
 //! the rows the loop missed while it was held open are owed there
