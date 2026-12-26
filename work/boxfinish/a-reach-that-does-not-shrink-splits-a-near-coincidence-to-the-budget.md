@@ -30,9 +30,11 @@ before, which held the place to stay, each box was one leaf:
 | 9.5 to 9.9 | 3 | 3 | 11 | 1024 | 1024 |
 | 9.9 to 9.99 | 4 | 11 | 1024 | 1024 | 1024 |
 
-No corpus document meets it: of the 35, three read a searched place in a
-drive or over a box (`cut_cylinder`, `tube_arc`, `hollow_tube_elbow`), and none
-of their readings is refused under its reach.
+No corpus document is known to meet it. Each of the 35, its first three
+continuous variables boxed alone by 1 mm and its box read as one leaf, but for
+`cut_cylinder`'s first, which ran out of time: only `revolves_on_one_axis`
+refuses a reading under a reach over a box. Split to 16 leaves at 0.1 mm it reads
+5336 of them and refuses 364, and neither rule calls one of them final.
 
 **What would end such a leaf.** A decision wants both ends of the reach on one
 side, and they are never nearer than twice the floor. So with a reach that said
