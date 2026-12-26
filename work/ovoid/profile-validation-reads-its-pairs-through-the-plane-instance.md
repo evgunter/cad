@@ -74,6 +74,13 @@ turn at an authored vertex) and the fillet constructions.
 - `crates/profile/README.md` and the `seg` module doc describe the pass
   as it is (the ruled text is already in C5 and the Layering row).
 
+## Pairs that would stop validating
+
+The reader refuses corners and clear pairs that `seg` answers, 9% of the corners that
+the reach fuzz draws near the band
+([`the-plane-reader-refuses-corners-and-pairs-that-seg-answers`](the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md)).
+That is settled before `seg`'s reader goes.
+
 ## First check, and what to do if it fails
 
 **How a reader's refusal becomes a profile refusal.** Every profile

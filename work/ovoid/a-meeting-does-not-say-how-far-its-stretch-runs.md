@@ -48,7 +48,8 @@ ellipse arc's pairs), and nothing in the meeting tells it that there was a run.
 **`profile::seg` accepts most of them as well, on lines and circles, and not all.**
 Over 80,000 drawn joints (half the reach fuzz's `joint`, half legs within 0.1 rad
 of tangent), each read by `validate::judge_pair` and by the instance, and judged
-by neither (the leg's height over its neighbour at 4,000 places):
+by neither (the leg's height over its neighbour at 4,000 places). Taken at 929b0f5a22,
+before a corner answered only for a root within the band of it:
 
 | the joint, of those that the instance excuses | `seg` excuses | `seg` refuses |
 |---|---|---|
@@ -57,12 +58,9 @@ by neither (the leg's height over its neighbour at 4,000 places):
 
 - So the instance is laxer than `seg` on 3,289. Of the 2,200 with a run, `seg` reads
   1,483 as a tangent contact beside the joint, 59 as not simple, and escalates on 658.
-- **27 of all that are excused do cross beside the joint**: two arcs, up to 5.8e-5 m
-  from it, less than ε deep and within ε of the joint's tangent, which the band does
-  not tell from the joint. `seg` excuses 8 of those and refuses 19. Eight more are a
-  line and an arc of 200 m or more in radius, whose lens is within the rounding of
-  the radius. No other crosses by more than 1e-13 m. Before `took_in` some 3,100
-  crossed further off than that tangent allows.
+- 35 of all that were excused there cross beside the joint. What still does is in
+  PR 10651's body, by class: the joint's own root, and crossings that the rounding of
+  the stored numbers makes.
 - The other way, 20 that `seg` excuses, and that the instance did before `took_in`,
   name more now: 19 legs that lie within ε of the neighbour's carrier all along,
   and one leg with a crossing 2e-6 m from the joint.

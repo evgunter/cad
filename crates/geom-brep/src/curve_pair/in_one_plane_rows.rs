@@ -1285,12 +1285,14 @@ fn a_boxed_corner_of_two_lines_is_one_meeting_in_space() {
     }
 }
 
-/// The two arcs from `corner` in space, each its far end, its centre and its radius
-/// and sweep, read by [`meet`] in both orders: whether each says the corner alone.
+/// An arc by its far end, its centre, and its radius and sweep.
+type FromCorner = ([f64; 2], [f64; 2], (f64, f64));
+
+/// The two arcs from `corner` in space, read by [`meet`] in both orders: whether each says the corner alone.
 fn corner_alone_in_space<T: StoresFoot>(
     zero: f64,
     corner: [f64; 2],
-    arcs: [([f64; 2], [f64; 2], (f64, f64)); 2],
+    arcs: [FromCorner; 2],
 ) -> [bool; 2] {
     let band = Band::new(zero, 10.0 * zero).unwrap();
     let i = T::from_f64;

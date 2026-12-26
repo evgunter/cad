@@ -32,6 +32,16 @@ The others cross between 10.0 ε and 10.4 ε from the corner, at the band's edge
 `seg` has the same limit: on more such corners at 1.37e-12 it answers `Crossing` or
 escalates.
 
+**The computed root is much farther off than the true one.** At ε 1.37e-12 the reader
+names this corner's root at 1.6e-9 m. It is 1.2e-11 m from the corner, 8.8 ε, and the
+other root is 8.5e12 ε off:
+
+```
+Arc centre (0, 0) radius 5.868977612054941 from -1 through 1
+Arc centre (-1.0336063116511696e-7, -1.362236406536546e-6) radius 5.86897771541573
+    from 2.321079534785836e-7 through -0.02154299569356079
+```
+
 **Owed:** a reading of whether a corner is at its root that holds at a shallow angle,
 with no bare charge for rounding, or a ruling that such corners refuse at a fine
 tolerance. The sound arms of `a_leg_folded_back_over_its_neighbour_is_not_the_joint_alone`
