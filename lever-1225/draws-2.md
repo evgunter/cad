@@ -46,3 +46,6 @@ A, round 4: harness 234,465 tokens in all.
 Round 5 sent with the three round 4 reports and `round-5-prompt.md`.
 
 B, round 5: three forms, `offset(b, from a)`, `nearest(b, from a)` signed and a value, `clearance` a verdict; gives up `clearance = 0` for a contact. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 68, 'cache_creation_input_tokens': 565747, 'cache_read_input_tokens': 5572758, 'output_tokens': 74091} 2026-12-25T23:33:35.521Z 2026-12-26T01:48:39.776Z
+B, round 5: harness 309,158 tokens in all.
+
+C, round 5: two words, `offset(b, from a)` and `clearance(b, a)`, and the mark `whole`; a clearance with a whole operand has a value and a sign. Harness 324,938 in all. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 62, 'cache_creation_input_tokens': 583177, 'cache_read_input_tokens': 5270359, 'output_tokens': 75652} 2026-12-25T23:33:35.521Z 2026-12-26T01:48:45.788Z
