@@ -614,7 +614,7 @@ mod review_probes {
         use pncad::mesh::validate::{signed_volume, triangle_count};
         let ps = pieces();
         let table = [
-            ("lily_stem", 5e-3, 0usize),
+            ("lily_stem", 5e-3, 816usize),
             ("lily_stem", 2e-3, 1_952),
             // The sphere zone and the pucker cone read the mouth's torus
             // band's division of the turn (`[mesh.sizing]`'s one

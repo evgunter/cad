@@ -1874,14 +1874,14 @@ const WALL8_VOLUME: (f64, f64) = (0.085_649_0, 1.7e-6);
 /// operands alone hold 0.049438 (stem) and 0.036485 (leaf), so the two
 /// overlap by about 2.7e-4.
 ///
-/// At ε 1e-6 and 1e-12 the volume's enclosure is held to the certificate
+/// At any other ε the volume's enclosure is held to the certificate
 /// read at 1e-9 ([`WALL8_VOLUME`]).
 ///
 /// # Panics
 ///
 /// Where the union refuses, comes back empty, does not mesh closed and
 /// wound, or its volume misses its mesh's by more than the chordal
-/// deficit allows, or (at ε 1e-6 and 1e-12) misses the 1e-9 certificate.
+/// deficit allows, or (at any other ε) misses the 1e-9 certificate.
 fn wall8_measures(what: &str, tol: Tol) {
     const DELTA: f64 = 3e-4;
     let pieces = plant::<f64>(tol);
