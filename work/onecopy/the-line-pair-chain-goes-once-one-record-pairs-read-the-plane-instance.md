@@ -16,7 +16,7 @@ onto the curve-pair table for two line edges on different plane records
 (`crates/topo/src/census.rs` `lines_meeting`).
 
 **What still reads the chain** (`parallel_reading`, `crossing_run`,
-`collinear_run`, `collinear_overlap`, `parallel_overlap`, `settle_in_band`):
+`collinear_run`, `collinear_overlap`, `parallel_overlap`, `no_run`, `no_crossing`):
 
 | Reader | Asks |
 | --- | --- |
@@ -29,7 +29,7 @@ onto the curve-pair table for two line edges on different plane records
 **To do, once PLANAR's one-record unit lands.** Read each of these
 through the plane instance or the table, by record, as `lines_meeting`
 does. Then `ee_meeting`, `crossing_run`, `parallel_reading`,
-`parallel_overlap`, `collinear_overlap` and `settle_in_band` have no
+`parallel_overlap`, `collinear_overlap`, `no_run` and `no_crossing` have no
 caller and go, with the rows that read them alone
 (`edge_pairs_as_segments`). Segments no body holds have no record; `meet`
 reads them as it reads any two spans. `census::Meeting` goes with the
