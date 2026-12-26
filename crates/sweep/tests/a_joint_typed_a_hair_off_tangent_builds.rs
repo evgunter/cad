@@ -713,3 +713,41 @@ fn a_thin_blade_in_the_band_still_refuses() {
     }
     got(1e4).expect("a blade past the band");
 }
+
+#[test]
+fn zz_half() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let mut out = String::new();
+    over((&few(), &quanta(tol)), tol, |sketch, q, body| {
+        let at = sketch.joint(q);
+        let joint = joints(&body, at)[0];
+        let v = topo::edge_wedge(&body, joint, band).unwrap();
+        let lift = |z: f64| {
+            let m = geom_core::RigidMotion::translation(Vec3::new(0.0, 0.0, z)).unwrap();
+            topo::finish(
+                topo::Built::of(topo::transform_rigid(&body, &m).unwrap()),
+                tol,
+            )
+            .unwrap()
+        };
+        let half = lift(DEPTH / 2.0);
+        out += &format!(
+            "HALF {sketch:?} q={q:e} joint {joint:?} faces {:?} {v:?}\n",
+            topo::edge_faces(&body, joint)
+        );
+        out += &format!(
+            "HALF   union {:?}\n",
+            topo::union(&body, &half, tol).map(|_| ())
+        );
+        if let Err(e) = topo::union(&body, &half, tol) {
+            out += &format!("HALF   says {}\n", e);
+        }
+        out += &format!(
+            "HALF   minus {:?}\n",
+            topo::subtract(&body, &half, tol).map(|_| ())
+        );
+        Ok(())
+    });
+    panic!("{out}");
+}
