@@ -1,28 +1,21 @@
 ---
 id: a-planes-lines-and-cylinder-axes-are-anchored-at-their-point-nearest-the-box-centre
 kind: unit
-title: a plane's or line's origin and a cylinder's axis point are anchored at the carrier's point nearest the session box's centre
+title: an import and the editor's split hold a plane, a line and an axis where their construction puts them
 status: open
 opened: 2026-12-19
-priority: P1
+priority: P3
 cost: M
-design: true
+refs: [a-cone-is-stored-in-steps-form-with-its-apex-derived]
 ---
 
+**The rule** is `crates/geom-core/README.md`, "Where a carrier is held". The kernel's own constructions keep it already for planes, lines and cylinders (an extruded wall is held at the middle of its segment, a revolved one at the foot of its vertex, a section line at the point that its caller hands it). Two doors do not:
 
-From the reach-lengths design fork on `[ev]` PR 9580 (both designers agree after three rounds; `analysis/design-fork/oneround-reach-lengths` @ `a87a18e38ff`, `round-3/`).
+- **Import** (`crates/step-import/src/build.rs`). `anchored_by_its_surfaces` moves a line whose point the session box does not hold to its point nearest the world's origin, of those the box holds. A plane's origin and an axis point need the same: one rule for every carrier, computed correctly rounded, since at 1,000 km a plain `f64` slide moves a plane by 9.7e-11 m and a rounded one by 8.4e-14 m. A point that the box holds is kept, so a second import changes nothing. The two counts to report: a file with a far plane and one with a far axis, each refused today and built after.
+- **The editor's split** (`crates/editor-core/src/verbs/split.rs`). Its plane is `PoseValue::Plane { normal, offset }`, which states no point, and the lowering takes the plane's point nearest the world's origin. It should take one beside the body it cuts. Which point of the body is the unit's to choose; a vertex's foot can leave the box, so it is asked. Today's defect: at the least ε, a brick at (980..990, 980..990) split by a 30° plane refuses, and the same plane held at (985, 985) builds.
 
-**The class it lifts (N2).** PR 9580 asks every length a carrier stores against the run's rounding reach `R = D·(K−1)·ε/ADMISSION_FLOOR` (about 2.53e6 m at 1e-9, 3.47e3 m at the least ε) and refuses past it. A plane's or line's origin, and a cylinder's frame origin (`StoredLength::AxisPoint`), is a gauge choice: any point of the carrier serves. A file can name one far off. Topo's tier-3 slab rows (planes anchored 5.3 km out) refuse at the least ε, pinned to the refusal by PR 9580; this unit turns them back.
+Neither is seen at the default ε, where a stored point is refused past 731 km only, so it is P3.
 
-**The state.** The carrier's constructor stores the origin (or axis point) at the carrier's point nearest the session box's centre. It is computed correctly rounded (error-free, or at `Interval` and refused if wider than ε), so the carrier does not move by u·L. Any carrier that meets the box then stores a point within D/2 of the centre, and passes the reach by construction.
-- **Why the box's centre and not a point of the piece** (designers, round 3): the anchor is a function of the carrier alone, so it lives in the constructor. No mint site needs to supply a piece. Equal carriers store equal bits, which `topo::chart_region::declared_chart` (`surface_bits_equal`), `clearance::one_sphere_value`, `edge_wedge`, `splitting::finish` and `census` rely on.
-- **The cost of the box's centre:** a small piece near a box corner reads through a lever of up to about 1,732 m. Measured at the least ε, that is 0.17ε true error and 0.66ε worst enclosure (`round-3/{A,B}.md`), inside the floor by construction. `[geom-brep.face-anchored.datum]`'s read-time slide stays.
-- Moving the origin shifts the (u, v) or t parameter, so pcurves are minted after it.
+**What does not change.** A sketch's plane and the caps on it stay at the sketch's origin, which its author stated. Topo's tier-3 slab rows state planes 5 km out by hand and refuse at the least ε, rightly: their comments should say so. A body trimmed far from its carrier's point and then moved can put that point outside the box, and refuses under about 6.1e-12: a limit of the kernel.
 
-**Not checked:** whether any caller relies on `frame.origin()` being the point it passed (a sketch's own origin). If one does, the sketch keeps its own datum beside the carrier.
-
-Builds after PR 9580 lands.
-
-**Order, 2026-12-24 (orchestrator).** P1, since the cone's storage unit waits on it. It follows the motion step: a moved carrier is stored by the same constructor, so what a move stores has to be settled first. It also meets `34c56038a6`, by which an imported line is stored where its surfaces alone fix it, so that an import is a fixed point: the anchor has to keep that.
-
-**It meets a rule approved later, 2026-12-24 (orchestrator).** Ev approved on PR 9965, a day after PR 9580, that a rigid motion changes no parameter on a line (`crates/geom-core/README.md`, "A stored direction"). A point chosen from the carrier alone, in its constructor, moves along the line at every move, and with it whatever the chart stores. So where a carrier is held is with three designers again, together with the cone's storage, which has to go to Ev too: `briefs/where-a-carrier-is-held.md` on `oneround/briefs`.
+**The filed state is withdrawn.** The row asked for every plane, line and axis to be held at the point nearest the box's centre, chosen by the constructor. A move would then change every parameter on them, against "A stored direction". It would not make equal carriers store equal bits either (they agree in 3 to 4 of 10 draws). The id is the old title's.

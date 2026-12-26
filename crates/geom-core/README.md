@@ -14,6 +14,7 @@ topology.
 | The session box | What is asked whether it is in the box, and who asks |
 | A stored frame | What twelve rounded numbers mean as a rigid motion |
 | A stored direction | What three stored numbers mean as a unit vector, and what a line's parameter is |
+| Where a carrier is held | Which of its points a curve or surface is stored about, and who chooses it |
 | The recourse rules at each door | How a refusal ends |
 | A number told to a person | How a number in a sentence is held and spelled |
 | The spline layer's pairing rule (S1) | Why a span cannot be used with the wrong knots |
@@ -373,10 +374,8 @@ is asked to lie in the session box scaled by `R/D`, the box whose
 diagonal is the reach. At the least admitted ε that is the session box
 itself. A carrier held about a point of the piece it serves is asked
 that point alone. A carrier past the scaled box is refused as a limit of
-the kernel, by the recourse of one (DESIGN `[tolerance.recourse]`). A
-cone's apex is not asked: it stands far off wherever a wall is nearly
-parallel to its axis, so a reading from a far apex is outside what this
-section promises.
+the kernel, by the recourse of one (DESIGN `[tolerance.recourse]`). *Not
+yet*: a cone's apex is not asked (Where a carrier is held, below).
 
 ### Re-posing, never charging
 
@@ -573,6 +572,40 @@ kept or made unit by how far its length stands from a rounding charge, a
 line's parameter is rescaled by that length, and three doors take three
 numbers as unit
 (`work/oneround/a-directions-image-is-kept-squared-or-refuted-on-a-rounding-charge.md`).
+
+## Where a carrier is held
+
+**A carrier is held at a point that its construction fixes, and that
+point is part of the carrier from then on.** Where the geometry has a
+point of its own, as a sphere's centre, it is that one. Any point of a
+plane, a line or an axis would serve. There it is the point that the
+author stated, where there is one, as a sketch's origin, and otherwise
+one beside the piece that the carrier is made for. The choice is made
+once, because the carrier's chart, and every number stored in it, is
+measured from that point. A rigid motion carries the point with the body
+and changes no coordinate in the chart, and a copy and a trim keep it.
+Two records of one carrier may be held at different points, so whether
+they are one is decided, and never read off their numbers.
+
+A file's own point is kept where the session box holds it. Otherwise the
+import moves it along the carrier into the box, before anything is
+stored in the chart. *Today's means*: to the point nearest the world's
+origin, of those the box holds, which reads the carrier alone.
+
+A cone is held at a point of its axis, with its radius there and its
+slope, and, where no point is stated, at its apex if the piece that it
+is made for reaches it. Its apex is otherwise derived, and is asked for
+only by a reading over a region that reaches it.
+
+*Not yet*:
+
+- a cone is stored at its apex, which stands far off wherever a wall is
+  nearly parallel to its axis. So no apex is asked its stored extent,
+  and a reading from a far one is outside what "Stored lengths" promises
+  (`work/oneround/a-cone-is-stored-in-steps-form-with-its-apex-derived.md`);
+- an import moves the point of a line alone, and the plane of a split
+  drawn in the editor is held at its point nearest the world's origin
+  (`work/oneround/a-planes-lines-and-cylinder-axes-are-anchored-at-their-point-nearest-the-box-centre.md`).
 
 ## The recourse rules at each door
 
