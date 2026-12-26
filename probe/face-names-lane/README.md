@@ -16,3 +16,6 @@ Crates with paths to a checkout at `/home/user/cad`; change them to yours.
 | wlong 0..2059 | 21,045 | 10 | 9 | 0 |
 | chain 5000..5900 | 9,900 | 2 | 2 | 0 |
 | steps 0..3000 | 1,473 | 395 | 392 | 0 |
+
+`probe/boxed.rs` drives the least document over ±1e-3 and ±1e-6 of one length: the step's foot,
+its outer end, the groove's place, the apex's height (`src/bin` of the ring lane's driver crate).
