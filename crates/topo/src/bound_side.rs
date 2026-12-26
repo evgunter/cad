@@ -809,7 +809,7 @@ impl<T: geom_core::Real> ReadFault<T> {
             }) => Indeterminate {
                 margin,
                 band,
-                predicate: Some(predicate),
+                predicate,
                 terminal_sliver: false,
             },
         }
@@ -1402,7 +1402,7 @@ impl<T: Decide> Tie<T> {
             return Err(ReadFault::Unwitnessed(Indeterminate {
                 margin: geom_core::MarginDiag::INVALID,
                 band: rd.band,
-                predicate: Some(BoundSideUnraisedRead::Unwitnessed.erased()),
+                predicate: BoundSideUnraisedRead::Unwitnessed.erased(),
                 terminal_sliver: false,
             }));
         };
@@ -1461,6 +1461,9 @@ pub(crate) struct BoundCarriers<T: geom_core::Real, W> {
     pub who: W,
     /// The base vertex's point.
     pub at: Point3<T>,
+    /// Whether the start bound, then the end bound, is a divider that
+    /// stands clear of every edge and plane read at the point.
+    pub clear: [bool; 2],
 }
 
 /// **A spline face's charge lever at a vertex, read when a charge first

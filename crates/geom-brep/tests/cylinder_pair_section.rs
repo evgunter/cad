@@ -417,7 +417,8 @@ fn thin_rods_read_crossing_at_the_region_and_refuse_typed() {
         match geom_brep::pair_section(&a, &b, Some(far_region), None::<geom_core::NoLane>, band()) {
             Err(SectionError::Escalated(diag)) => assert!(
                 diag.predicate
-                    .is_some_and(|p| p.name().starts_with(geom_brep::RulingRead::Cut.key())),
+                    .name()
+                    .starts_with(geom_brep::RulingRead::Cut.key()),
                 "on the cut: {diag:?}"
             ),
             other => panic!("at ε {:e} the sweep escalates: {other:?}", band().zero()),
@@ -773,7 +774,8 @@ fn a_region_through_a_branch_point_escalates() {
     ) {
         Err(SectionError::Escalated(diag)) => assert!(
             diag.predicate
-                .is_some_and(|p| p.name().starts_with(geom_brep::RulingRead::Branch.key())),
+                .name()
+                .starts_with(geom_brep::RulingRead::Branch.key()),
             "on the branch cell: {diag:?}"
         ),
         other => panic!("a sphere through the branch points escalates: {other:?}"),
@@ -1132,7 +1134,7 @@ fn a_site_reads_as_a_node_or_as_one_arc() {
         .carry(None::<geom_core::NoLane>, tight)
         .expect("closed forms carry");
     let escalates_on = |p: Point3<f64>| match tight_carried.site(p, tight) {
-        Err(SiteRefusal::Escalated(d)) => d.predicate,
+        Err(SiteRefusal::Escalated(d)) => Some(d.predicate),
         _ => None,
     };
     // Between two rays: decided off the node, within the band of each arc

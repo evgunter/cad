@@ -145,7 +145,7 @@ impl Run {
         self.apply(&DocEdit::SetParam {
             node: cut,
             slot: SlotId::Operand(OperandSlot::From),
-            value: SlotValue::Read(Operand::Node(from)),
+            value: SlotValue::from(Operand::Node(from)),
             fresh: Vec::new(),
         });
     }
@@ -1586,7 +1586,7 @@ fn a_seam_that_a_shell_divides_is_the_piece_that_a_cut_leaves() {
         let profile = run.insert(Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::Chain(vec![
-                    ProgramStep::At(fixture::len2([r0, y0])),
+                    ProgramStep::Start(fixture::len2([r0, y0])),
                     to(r1, y0),
                     to(r1, y1),
                     to(r0, y1),
@@ -1885,7 +1885,7 @@ fn a_picked_piece_says_which_copy_it_is_of() {
         run.apply(&DocEdit::SetParam {
             node: cut,
             slot: SlotId::Operand(OperandSlot::From),
-            value: SlotValue::Read(to),
+            value: SlotValue::from(to),
             fresh: Vec::new(),
         });
         let ev = fixture::run(&run.doc, &opts);

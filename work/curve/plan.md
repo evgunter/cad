@@ -13,7 +13,6 @@ None of these waits on another, except where the table says so.
 | `a-duals-plain-constant-reads-every-slot-and-its-readers-select-by-tangent` | M | `geom-core/src/dual.rs` and five readers |
 | `greville-linear-precision-hull-has-five-homes` | M | `geom_core::spline` |
 | `a-spline-window-restriction-has-four-spellings` | M | `geom_core::spline`, after the Greville row, which adds to the same module |
-| `a-plane-or-pair-lane-on-a-spline-wall-ends-an-off-carrier-as-its-limbs-bound` | M | `edge_nurbs.rs` |
 | `a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre` | M | parked on ONEROUND's rounding-reach row; PR 9160 is held on it |
 
 ## Conics: what was decided
