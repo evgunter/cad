@@ -7,6 +7,7 @@ opened: 2026-12-25
 priority: P3
 cost: E
 closed: 2026-12-25
+pr: 11281
 ---
 
 `topo/src/draft.rs` refuses a draft that moves a wall past a feature of the
