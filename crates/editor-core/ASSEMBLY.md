@@ -85,6 +85,9 @@ node ids.
   product. A copy marks its source's names as its own (names README,
   N1), so a selection names a part's face by the part's own name under
   the instance's mark.
+  *Not yet:* the first cut, blend or shell of the instance's copy writes
+  the mark, and the copy itself holds the part's names bare
+  (`work/perf/an-instance-marks-the-names-of-its-own-copy.md`).
 - The world's space is minted with every document, and `Node::Space`
   mints others. Only a placement's target reads a space.
 - A reader of one piece of a copy reads a pick (`VarDef::Pick {
@@ -111,9 +114,41 @@ faces in one plane with an edge of each on one line.
   its front edge) ≡ flip(flag(plate.top, its front edge))` stands the
   block on the plate, and without the flip it stands inside it. No
   refusal says so, since a mate declares no contact.
-- A flag cut from two planes (`PoseDef::Cut`) holds the first whole, so a
-  flip of that plane is a flip of the flag. A flip of the second says
-  which side of the line is kept, and is no flip of the flag.
+- **A finer mate is built by a cut** (`PoseDef::Cut`), which holds its
+  first pose whole and reads the second only for what the first leaves
+  open: a plane by a plane is a flag, a plane by an axis or an axis by a
+  plane a pivot, and a flag by a plane a frame. So a block goes into a
+  corner by three pairs of faces, and no value is left.
+- **A flip of the pose cut turns over what it makes**: the pivot's axis, or
+  the flag with its side kept. The frame of a flag turned over is
+  half-turned about its `y`, and so is no `Flip` of the frame, which turns
+  it about its `x`. Two faces that meet are written by flipping the plate's
+  plane inside the innermost cut.
+- **A flip of what cuts is no flip of the result**, except that a plane cut
+  by a plane reads which side the second faces. There it says which side of
+  the line is kept, which is another flag; the line then runs the other
+  way, so an axis mate that reads it counts the flip.
+- **A flip inside a carried pose is that pose's own**, so it refuses no
+  mate, except a flip of the plane that a line is cut by, or of the axis
+  that a frame is built through. Those were not counted at first, and
+  counted silently they would turn a copy the other way by the spin that
+  its document already holds.
+- **A copy that a mate stood before those two were counted** keeps its
+  place once the flip is taken out only with its spin, and its slide along
+  the mate's own direction, negated. The refusal says so where it holds.
+- **Which mate says what two say** is `mate::finer_mate`. It evaluates
+  both, and writes the one mate only where every place it leaves the copy
+  holds both. Else it says why: one of the two would refuse alone, one is
+  enough, they
+  face opposite ways, they stand to each other otherwise on the copy than
+  on the target, or an axis is not square to its plane, where a pivot
+  leaves a turn that the two fix.
+- **An overconstrained bundle's refusal names the one mate** by kinds
+  alone, since an edit door reads no geometry, and says where it holds.
+  The placement editor offers it once it has measured it.
+- **A cut written by hand holds its first pose exactly** and reads the
+  others only for what is left, so a side whose angle differs comes to the
+  line and not level.
 - A mate declares no contact. Whether two copies touch is the census's
   to find (A5).
 

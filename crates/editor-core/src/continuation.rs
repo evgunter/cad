@@ -418,6 +418,10 @@ fn live_whole<P: crate::program::ProfilePayload>(
 /// other name is answered as it is: one a deleted node minted strands, and
 /// a part's is of none of them.
 ///
+/// A placed part's name comes back without the instance's mark, where no
+/// operation left continues its body between the instance and the read
+/// ([`Doc::placed_part`]): the body holds the part's names bare again.
+///
 /// The walk ends: each step answers the name `of` the step's segment
 /// holds, a strict part of the name it read.
 fn carried_back<P: crate::program::ProfilePayload>(
@@ -434,11 +438,13 @@ fn carried_back<P: crate::program::ProfilePayload>(
         read = read.within(crate::names::Level {
             at: name.node,
             read: Some(*from),
+            piece: false,
             name: of,
         });
         name = of.name().clone();
     }
-    name
+    read.unmarked_without(&|op| dead.contains_key(&op), &name)
+        .unwrap_or(name)
 }
 
 /// **Names carried back through handed copies**: a `From { read, of }`

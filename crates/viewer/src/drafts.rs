@@ -2843,11 +2843,14 @@ impl Drafts {
     /// **The faces a trace is to be read for** — while the
     /// profile-on-a-face tool `open` holds both a face to draw on and a
     /// face to trace, and the trace shown was not read for them against
-    /// `landed`. Drops the trace shown while it holds no such pair.
+    /// `landed`. The one shown for them is kept while a run `goes_on` that no
+    /// name can be read against yet: the next that is whole reads it again.
+    /// Drops the trace shown while the tool holds no such pair.
     pub(crate) fn trace_wanted(
         &mut self,
         open: Option<&OnFaceTool>,
         landed: Option<&Arc<Evaluation<f64>>>,
+        goes_on: bool,
     ) -> Option<(FaceSelection, FaceSelection)> {
         let Some((plane, face)) =
             open.and_then(|tool| Some((tool.face()?.face(), tool.trace()?.face())))
@@ -2858,7 +2861,8 @@ impl Drafts {
         let current = self.trace_shown.as_ref().is_some_and(|shown| {
             shown.plane == *plane
                 && shown.face == *face
-                && landed.is_some_and(|ev| Weak::ptr_eq(&shown.against, &Arc::downgrade(ev)))
+                && (goes_on
+                    || landed.is_some_and(|ev| Weak::ptr_eq(&shown.against, &Arc::downgrade(ev))))
         });
         (!current).then(|| (plane.clone(), face.clone()))
     }
@@ -2890,8 +2894,9 @@ impl Drafts {
     /// # Errors
     ///
     /// [`SeatError::NoFace`] naming [`FaceRole::DrawnOn`] while no face
-    /// or datum is latched to draw on, and the template's chain refused at the
-    /// lift.
+    /// or datum is latched to draw on, [`CommitFault::Waits`] while the trace
+    /// that sizes the profile waits for the run, and the template's chain
+    /// refused at the lift.
     pub(crate) fn on_face_op(
         &self,
         tool: &OnFaceTool,
@@ -2908,10 +2913,11 @@ impl Drafts {
                 if let Some(of) = crossing_of(tool) {
                     self.shows_its_count(&of, TO_CROSSING)?;
                 }
-                let shown = self
-                    .trace_shown
-                    .as_ref()
-                    .and_then(|shown| shown.read.as_ref().ok());
+                let read = self.trace_shown.as_ref().map(|shown| &shown.read);
+                if let Some(Err(SketchTraceFault::Unevaluated)) = read {
+                    return Err(CommitFault::Waits(crate::nodes::Waits::Run));
+                }
+                let shown = read.and_then(|read| read.as_ref().ok());
                 let (steps, after) = traced_template(shown, notation.length);
                 let chain = sketch::traced_loop(&steps, after, &self.trace_gesture, 0, notation)
                     .map_err(CommitFault::Traced)?;
