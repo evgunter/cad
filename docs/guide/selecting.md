@@ -28,11 +28,17 @@ list of `GeomPred`s that must all hold:
   it, against it (an undercut wall, and the cap at the far end), parallel
   to it (a wall with no draft), or both ways in different parts. It takes
   a set of these. It too can be too close to call.
+- `EdgeTurn` asks how the two faces meet at an edge: convex, as at the
+  outside of a box, concave, as at the foot of a boss, or smooth, as at a
+  fillet's rim or a cylinder's seam. It takes a set of these, so the sharp
+  edges are convex or concave. It reads what the kernel decided when it
+  accepted the body, so it is never too close to call. It refuses at an
+  edge that the body was accepted with no answer for, which today is some
+  edges beside a spline face.
 
 The distance is measured from a planar face *of the body itself*, given
 by name, and a pull is the way such a face faces. So the rule still holds
-after the body moves. *Not yet:* asking for the convex edges
-(`work/refs/selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-seams.md`).
+after the body moves.
 
 ```
 use pncad::prelude::*;
@@ -127,6 +133,15 @@ assert_eq!(leaning(&[Lean::Parallel]).len(), 4);
 assert_eq!(leaning(&[Lean::Against, Lean::Both]), vec![floor.clone()]);
 // What does the pull release? The top and the four walls.
 assert_eq!(leaning(&[Lean::With, Lean::Parallel]).len(), 5);
+
+// KEPT: how the faces meet at an edge. Every edge of a box is convex, so
+// nothing on it is smooth or concave.
+let turning = |turns: &[EdgeTurn]| {
+    let rule = GeomPred::EdgeTurn(EdgeTurnSet::of(turns.iter().copied()));
+    select_where(&ev, cube, &edges, &[rule], &params, tol).expect("a box keeps every answer")
+};
+assert_eq!(turning(&[EdgeTurn::Convex]).len(), 12);
+assert!(turning(&[EdgeTurn::Smooth, EdgeTurn::Concave]).is_empty());
 
 // The comparand of a distance must BE a distance.
 assert!(matches!(

@@ -2,7 +2,9 @@
 id: three-sets-of-a-small-enum-are-each-their-own-bitset
 kind: issue
 title: CurveKindSet, SurfaceKindSet and LeanSet are three copies of one bitset, two of which print bits
-status: open
+status: closed
+closed: 2026-12-26
+pr: 11357
 opened: 2026-12-24
 priority: P3
 cost: E
@@ -22,3 +24,10 @@ prints as `SurfaceKind(SurfaceKindSet(1))`.
 
 One generic set of an enum with an `ALL` roster, which the three name, and
 whose `Debug` prints the members.
+
+## Closed
+
+Built (PR 11357), since the set of an edge's turns would have been a
+fourth. `topo::query::SetOf` is the one set of a `Listed` enum: it asserts
+that the enum fits its `u8`, and it prints its members. `CurveKindSet`,
+`SurfaceKindSet`, `EdgeTurnSet` and `LeanSet` are names for it.

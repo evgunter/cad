@@ -34,8 +34,7 @@
 //! interrogate the ENTITY a name resolves to — so they are a FILTER at
 //! the materializer, not a new pattern leaf: [`select_where`] with a
 //! conjunction of [`GeomPred`] atoms (SELECT-DESIGN §§1-2, ratified
-//! #286; the LB7 deferral this discharges). Convexity stays reserved
-//! and unbuilt (GS-Q2 — see [`GeomPred`]).
+//! #286; the LB7 deferral this discharges).
 //!
 //! # Shaped as data, not closures
 //!
@@ -1264,7 +1263,7 @@ fn filtered<T: topo::AtRestPolicy + Decide>(
                 .read_body(var, ent.body)
                 .map_err(|standing| unreadable(interrogate::InterrogateError::Standing(standing)))?
                 .map_err(unreadable)?;
-            if geompred::candidate_matches(body, ent.key, &atoms, band, name)? {
+            if geompred::candidate_matches(body, *ent, &atoms, band, name)? {
                 matched += 1;
             }
         }

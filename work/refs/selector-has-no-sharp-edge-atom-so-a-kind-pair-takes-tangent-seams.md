@@ -2,12 +2,12 @@
 id: selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-seams
 kind: issue
 title: select: no convexity atom (GS-Q2), so a kind-pair description cannot tell a crease from a tangent seam — the GS-Q2 Convex/Reflex demand row
-status: dispatched
+status: closed
+closed: 2026-12-26
 opened: 2026-10-02
 priority: P1
 cost: M
 pr: 11357
-branch: reads/edge-turn
 ---
 
 
@@ -74,3 +74,17 @@ the class that the finished body keeps, refusing where it keeps none.
 its answer stored as names, so changing the atom later changes no saved
 document. **Review tier: single, full**, since a selection that matches
 wrongly says nothing.
+
+## Closed
+
+Built (PR 11357). `GeomPred::EdgeTurn` takes a set of convex, smooth and
+concave, and Python has it as `GeomPred.edge_turn`. The kernel's reader is
+`topo::query::edge_turn`, which maps the class that the finished body
+keeps (`EdgeClass::turn`). It refuses, naming the edge, where the body
+keeps no class, and it refuses a set of no turn.
+
+Both call sites say it now: the rocker's creases are the convex lines
+between a cylinder and a plane, and the snowman's waist is the union's
+concave edges. An edge beside a spline face can still have no class, which
+stays on
+`work/embedsmooth/an-unread-edge-is-left-unmarked-not-refused-at-rest.md`.

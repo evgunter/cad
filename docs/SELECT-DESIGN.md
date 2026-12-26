@@ -100,8 +100,6 @@ edge that was accepted with none refuses (§2), naming it. Today that is an
 edge beside a spline face whose reading does not carry along its whole
 length
 (`work/embedsmooth/an-unread-edge-is-left-unmarked-not-refused-at-rest.md`).
-*Not yet:* the atom
-(`work/refs/selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-seams.md`).
 
 ## §2 — Geometry filters what structure selected
 
@@ -123,6 +121,10 @@ A decided atom may have no answer, and neither silence is honest, so
   of the answer, unread: they are the caller's to look at. *Not yet:* a
   lean over a spline or a spindle face
   (`work/newverbs/a-spline-or-spindle-faces-lean-is-not-bounded.md`).
+- **An edge that the body keeps no turn for refuses, naming it**, under
+  any set of turns. A kind pair ahead of the turn leaves such an edge out
+  of the answer in the same way. A query that asks for no turn at all
+  refuses too.
 - **A tied name is asked of every candidate (GS-Q4).** All match and the
   name is in, still tied; none match and it is out; a mixture refuses.
   Leaving tied names out altogether would shrink the result silently.

@@ -17,8 +17,10 @@
 //! # The exact/decided split survives the crossing
 //!
 //! `GeomPred`'s Rust docs split the atoms into EXACT (tag reads —
-//! total, no funnel, cannot refuse) and DECIDED (`plane_distance`, a
-//! funnel site whose in-band candidates REFUSE). The split crosses as
+//! total, no funnel, cannot refuse), DECIDED (`plane_distance`, a
+//! funnel site whose in-band candidates REFUSE) and KEPT (`edge_turn`,
+//! which reads what the kernel decided when it accepted the body, and
+//! refuses where the body keeps no answer). The split crosses as
 //! TYPED structure, not as a boolean: a decided in-band margin raises
 //! `SelectRefusal` with `reason="in_band"`, a tied name whose
 //! candidates disagree raises `reason="tied_disagrees"` — exactly the
@@ -489,6 +491,30 @@ impl Lean {
     }
 }
 
+/// Which way an edge turns, by the angle its material fills there:
+/// `GeomPred.edge_turn` matches on it.
+#[pyclass(eq, eq_int, frozen, hash, module = "pncad", from_py_object)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[allow(
+    missing_docs,
+    reason = "each variant mirrors the documented `topo::EdgeTurn` variant of the same name"
+)]
+pub(crate) enum EdgeTurn {
+    Convex,
+    Smooth,
+    Concave,
+}
+
+impl EdgeTurn {
+    fn to_kernel(self) -> s::EdgeTurn {
+        match self {
+            Self::Convex => s::EdgeTurn::Convex,
+            Self::Smooth => s::EdgeTurn::Smooth,
+            Self::Concave => s::EdgeTurn::Concave,
+        }
+    }
+}
+
 /// A set-of-kinds argument: one kind, or a list of them. Mirrors the
 /// Rust pair `CurveKindSet::just` / `CurveKindSet::of` as one door —
 /// the SET semantics is the kernel's (an empty list matches nothing).
@@ -542,6 +568,25 @@ impl Leans {
         match self {
             Self::One(k) => s::LeanSet::just(k.to_kernel()),
             Self::Many(ks) => s::LeanSet::of(ks.iter().map(|k| k.to_kernel())),
+        }
+    }
+}
+
+/// A set-of-turns argument: one turn, or a list of them, as
+/// [`CurveKinds`] takes kinds.
+#[derive(FromPyObject)]
+pub(crate) enum EdgeTurns {
+    /// The set of one turn.
+    One(EdgeTurn),
+    /// The set of exactly these turns.
+    Many(Vec<EdgeTurn>),
+}
+
+impl EdgeTurns {
+    fn to_kernel(&self) -> s::EdgeTurnSet {
+        match self {
+            Self::One(k) => s::EdgeTurnSet::just(k.to_kernel()),
+            Self::Many(ks) => s::EdgeTurnSet::of(ks.iter().map(|k| k.to_kernel())),
         }
     }
 }
@@ -701,7 +746,8 @@ impl Selector {
 /// `adjacent_kinds` read the carrier's enum tag — total, no funnel,
 /// cannot refuse. `plane_distance` and `face_lean` are real length
 /// comparisons — `k_stats` funnel sites whose in-band candidates refuse
-/// typed.
+/// typed. `edge_turn` is neither: it reads what the kernel decided when
+/// it accepted the body, and refuses where the body keeps no answer.
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone)]
 pub(crate) struct GeomPred(pub(crate) s::GeomPred);
@@ -781,6 +827,16 @@ impl GeomPred {
             pull: super::doc::name_from_text(pull)?,
             leans: leans.to_kernel(),
         }))
+    }
+
+    /// KEPT: the edge turns one of these ways, by the angle its material
+    /// fills there. It is what the kernel decided when it accepted the
+    /// body, so it has no margin. An edge the body was accepted with no
+    /// answer for refuses (`turn_unread`), and so does an empty list
+    /// (`no_turn_asked`). Non-edge names never match.
+    #[staticmethod]
+    fn edge_turn(turns: EdgeTurns) -> Self {
+        Self(s::GeomPred::EdgeTurn(turns.to_kernel()))
     }
 
     fn __repr__(&self) -> String {
@@ -910,7 +966,7 @@ pub(crate) fn select_refusal(
                 error.spoken(doc)
             )
         }
-        R::Frame { name, .. } | R::LeanUnread { name, .. } => {
+        R::Frame { name, .. } | R::LeanUnread { name, .. } | R::TurnUnread { name, .. } => {
             let name = match crate::py::doc::name_text(py, name) {
                 Ok(t) => t,
                 Err(failed) => return failed,
@@ -938,6 +994,7 @@ pub(crate) fn select_refusal(
              selected from"
                 .to_string()
         }
+        R::NoTurnAsked => err.spoken(doc, evaluation).to_string(),
         R::NotALength { dim } => {
             fill(&mut fields, "dim", text(dimension_tag(*dim)));
             "the comparand of a distance must be a length".to_string()
@@ -1001,7 +1058,8 @@ pub(crate) fn resolve_refusal(
 )]
 mod growth_tripwire {
     use super::{
-        CapEnd, Cmp, CurveKind, Lean, MeridianEnd, OpGroup, RimSupport, SegTag, SideArg, s,
+        CapEnd, Cmp, CurveKind, EdgeTurn, Lean, MeridianEnd, OpGroup, RimSupport, SegTag, SideArg,
+        s,
     };
 
     // `EntityKind`'s and `SurfaceKind`'s tripwires are
@@ -1118,6 +1176,14 @@ mod growth_tripwire {
         }
     }
 
+    fn edge_turn(k: s::EdgeTurn) -> EdgeTurn {
+        match k {
+            s::EdgeTurn::Convex => EdgeTurn::Convex,
+            s::EdgeTurn::Smooth => EdgeTurn::Smooth,
+            s::EdgeTurn::Concave => EdgeTurn::Concave,
+        }
+    }
+
     fn cmp(k: s::Cmp) -> Cmp {
         match k {
             s::Cmp::Approx => Cmp::Approx,
@@ -1212,6 +1278,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<SurfaceKind>()?;
     m.add_class::<Cmp>()?;
     m.add_class::<Lean>()?;
+    m.add_class::<EdgeTurn>()?;
     m.add_class::<SegPat>()?;
     m.add_class::<NamePat>()?;
     m.add_class::<Selector>()?;

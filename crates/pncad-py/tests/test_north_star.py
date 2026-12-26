@@ -28,6 +28,7 @@ from pncad import (
     CurveKind,
     Doc,
     DocEdit,
+    EdgeTurn,
     FreeVar,
     FreeValue,
     EditError,
@@ -765,17 +766,8 @@ class TestSnowman(unittest.TestCase):
     the radical plane for the three booleans, and the union plus the
     band's Pappus delta-V for the fillet.
 
-    The waist is where the row earns its star. The scene says it by
-    description, `(Sphere, Sphere)`, and that description also names
-    each ball's seam meridian, because a full revolve leaves each ball
-    one face across one seam on its sphere. The scene drops the meridians
-    through `rim_of`'s `CoSurface` refusal, which has no document
-    spelling, and no selector atom says "two different surfaces"
-    (work/tquery/adjacent-kinds-cannot-tell-a-crease-from-a-co-surface-seam.md).
-    So the selection here narrows the description by the boolean's
-    own seam role, which the meridians do not carry: the two balls
-    offer no plane to measure a station from, and the waist's circle
-    is exactly the boolean's seam."""
+    The waist is said by description, as the scene says it: the union's
+    concave edge."""
 
     R1: ClassVar[float] = 0.3
     R2: ClassVar[float] = 0.2
@@ -866,31 +858,10 @@ class TestSnowman(unittest.TestCase):
         self.assert_volume(ev, lens, vl)
 
         edges = Selector.of(NamePat.of_kind(EntityKind.Edge))
-        spheres = GeomPred.adjacent_kinds(SurfaceKind.Sphere, SurfaceKind.Sphere)
-        described = ev.select_where(union, edges, [spheres])
-        self.assertEqual(
-            (len(described), len(ev.all_edges(union))),
-            (3, 3),
-            "(Sphere, Sphere) names every edge: the waist rim and two meridians, one a ball",
-        )
-        seams = Selector.of(NamePat.of_kind(EntityKind.Edge).seg(SegPat.tag(SegTag.Seam)))
-        waist = ev.select_where(union, seams, [spheres])
+        waist = ev.select_where(union, edges, [GeomPred.edge_turn(EdgeTurn.Concave)])
         self.assertEqual(len(waist), 1)
-        self.assertEqual(
-            sorted(waist),
-            sorted(ev.select(union, seams)),
-            "the description keeps every one of the boolean's seam arcs",
-        )
-        self.assertTrue(set(waist) < set(described), "and it is one of the three")
-
-        # The description alone hands the roller the meridians too,
-        # whose two sides are one sphere: smooth seams it leaves as they
-        # are, so it rolls what the waist alone rolls.
-        unsorted = doc.insert(Node.fillet(union, Formula.length_in(self.ROLL, m), described))
         rolled = doc.insert(Node.fillet(union, Formula.length_in(self.ROLL, m), waist))
         ev = evaluate(doc)
-        self.assert_volume(ev, unsorted, va + vb - vl + self.band_delta_v())
-
         self.assert_volume(ev, rolled, va + vb - vl + self.band_delta_v())
         self.assertEqual(len(ev.all_faces(rolled)), len(ev.all_faces(union)) + 1)
         faces = Selector.of(NamePat.of_kind(EntityKind.Face))
@@ -2027,38 +1998,18 @@ class TestRocker(unittest.TestCase):
         )
         self.assertEqual(self.census(doc, plate), (34, 51, 19))
 
-        # The creases said by description: lines between a cylinder and
-        # a plane — which alone also matches the outline's six tangent
-        # seams — within the slot's reach of its end wall, and no
-        # further below its lower wall than the slot is wide. Both walls
-        # are read off the plate: the slot's end at x = kx + KEY_SLOT
-        # faces back into the hole, its lower wall faces up across it.
-        kx, ky = self.KEY_C
-        edges = Selector.of(NamePat.of_kind(EntityKind.Edge))
-        kinds = [
-            GeomPred.curve_kind(CurveKind.Line),
-            GeomPred.adjacent_kinds(SurfaceKind.Cylinder, SurfaceKind.Plane),
-        ]
-        ev = evaluate(doc)
-        self.assertEqual(len(ev.select_where(plate, edges, kinds)), 8)
-
-        def wall(at, axis):
-            (face,) = [
-                f
-                for f in ev.all_faces(plate)
-                if ev.face_carrier_kind(plate, f) == SurfaceKind.Plane
-                and abs(ev.face_frame(plate, f).origin[axis].meters - at) < 1e-12
-            ]
-            return face
-
-        end = wall(kx + self.KEY_SLOT, 0)
-        lower = wall(ky - self.KEY_W, 1)
-        near = [
-            GeomPred.plane_distance(end, Cmp.Greater, Formula.length_in(0, m)),
-            GeomPred.plane_distance(end, Cmp.Less, Formula.length_in(self.KEY_SLOT, m)),
-            GeomPred.plane_distance(lower, Cmp.Greater, Formula.length_in(-self.KEY_W, m)),
-        ]
-        creases = ev.select_where(plate, edges, [*kinds, *near])
+        # The creases said by description. The outline has lines between a
+        # cylinder and a plane too, where a fillet runs into a straight
+        # side, and those are smooth.
+        creases = evaluate(doc).select_where(
+            plate,
+            Selector.of(NamePat.of_kind(EntityKind.Edge)),
+            [
+                GeomPred.curve_kind(CurveKind.Line),
+                GeomPred.adjacent_kinds(SurfaceKind.Cylinder, SurfaceKind.Plane),
+                GeomPred.edge_turn(EdgeTurn.Convex),
+            ],
+        )
         self.assertEqual(len(creases), 2)
 
         rocker = doc.insert(Node.fillet(plate, Formula.length_in(self.CREASE, m), creases))

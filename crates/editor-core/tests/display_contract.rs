@@ -474,6 +474,8 @@ fn select_refusal_is_exhaustive(e: &SelectRefusal) {
         | SelectRefusal::TiedDisagrees { .. }
         | SelectRefusal::Unreadable { .. }
         | SelectRefusal::LeanUnread { .. }
+        | SelectRefusal::TurnUnread { .. }
+        | SelectRefusal::NoTurnAsked
         | SelectRefusal::NotAPlane { .. }
         | SelectRefusal::FaceUnresolved { .. }
         | SelectRefusal::NotALength { .. }
@@ -499,6 +501,8 @@ const SELECT_REFUSAL: test_utils::f6::VariantCensus<SelectRefusal> =
             "TiedDisagrees",
             "Unreadable",
             "LeanUnread",
+            "TurnUnread",
+            "NoTurnAsked",
             "NotAPlane",
             "FaceUnresolved",
             "NotALength",
@@ -566,6 +570,22 @@ fn select_refusal_display_names_its_content_not_its_struct() {
                 error: editor_core::LeanUnread::Kind(geom::SurfaceKind::Nurbs),
             },
             vec!["the end cap", "node 000000000007", "leans is not bounded"],
+        ),
+        (
+            SelectRefusal::TurnUnread {
+                name: Box::new(face_name()),
+                error: editor_core::TurnUnread::Unclassed,
+            },
+            vec![
+                "the end cap",
+                "node 000000000007",
+                "turns is not known",
+                "along the whole edge",
+            ],
+        ),
+        (
+            SelectRefusal::NoTurnAsked,
+            vec!["turn no way at all", "convex, smooth and concave"],
         ),
         (
             SelectRefusal::NotAPlane {

@@ -1034,6 +1034,8 @@ mod a_subtract_of_tools_meeting_on_a_rim;
 mod a_tilted_cut_read_on_a_later_aim_certifies_whole;
 #[path = "a_zero_budget_is_the_rules_off_baseline.rs"]
 mod a_zero_budget_is_the_rules_off_baseline;
+#[path = "an_edge_turns_as_its_body_keeps.rs"]
+mod an_edge_turns_as_its_body_keeps;
 #[path = "datum_carriage.rs"]
 mod datum_carriage;
 #[path = "datum_review_a.rs"]

@@ -42,7 +42,7 @@ There is one row for each stop of the tour, in the tour's order.
 | 15 | `klein` | **YES** | — | — |
 | 16 | `tiltedcut` | **YES** | — | — |
 | 17 | `bossplate` | **YES** | — | — |
-| 18 | `snowman` | YES\* | — | the waist is picked by where it lies. No selector says "between two different surfaces" (`work/refs/adjacent-kinds-cannot-tell-a-crease-from-a-co-surface-seam.md`) |
+| 18 | `snowman` | **YES** | — | — |
 | 19 | `lofts` | YES\* | — | no Python test builds the third loft, `twisted_loft`. The scene also reads back its lofts' parameters (`loft_parameters`), which Python cannot |
 | 20 | `s_duct` | **YES** | — | the test sweeps along the two arcs themselves, where the scene sweeps along a spline through them |
 | 21 | `twisted_duct` | NO | G2 | the spine is a twisted cubic |
