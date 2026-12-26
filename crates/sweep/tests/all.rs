@@ -827,6 +827,8 @@ mod band_ruled_cap_ring;
 mod band_ruled_d_hole;
 #[path = "band_strip_mouth_cups.rs"]
 mod band_strip_mouth_cups;
+#[path = "band_turn_bits.rs"]
+mod band_turn_bits;
 #[path = "band_turn_overrun_chamfer.rs"]
 mod band_turn_overrun_chamfer;
 #[path = "band_turn_overrun_fillet.rs"]
@@ -1331,6 +1333,8 @@ mod r2_probe_cert8;
 #[path = "m9_3_wall_door.rs"]
 mod m9_3_wall_door;
 
+#[path = "a_boolean_of_overlapping_drums.rs"]
+mod a_boolean_of_overlapping_drums;
 #[path = "a_boolean_on_a_pole_touching_octant.rs"]
 mod a_boolean_on_a_pole_touching_octant;
 #[path = "a_ringed_wall_divided_by_a_carried_chord.rs"]

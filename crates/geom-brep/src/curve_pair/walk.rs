@@ -207,8 +207,9 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
     }
 
     /// **A bound on the speed over the piece `p`**: on a spline the
-    /// greatest over the knot spans the piece meets
-    /// ([`geom::SpeedsBySpan::over`]). A slow stretch is then not charged
+    /// greatest over the knot spans the piece meets, and over a box whose
+    /// members meet different ones an enclosure of theirs, whose upper end is
+    /// the bound ([`geom::SpeedsBySpan::over`]). A slow stretch is then not charged
     /// for a fast one elsewhere, which leaves the pieces about a meeting
     /// several times too long to clear. The whole carrier's bound where the
     /// net gives none, and on every other carrier.

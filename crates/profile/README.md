@@ -204,6 +204,10 @@ The form is redundant, and its consistency is never trusted (below).
 its turn, levered by the shorter of its legs' arms, in one reading that
 the path door and validation share (`Gate::PathJunctionTurn`,
 `seg::junction_turn`).
+*Not yet*: two lines are first asked for a shared carrier, over the
+leaving line alone, so beside a much shorter line the answer can depend
+on which way the loop is walked
+(`work/profile/two-lines-share-a-carrier-is-read-over-the-leaving-line.md`).
 
 - **An ellipse arc's arm is the semi-diameter conjugate to its end's**,
   bounded by its chord: the leg's speed at that end, which on a circle is

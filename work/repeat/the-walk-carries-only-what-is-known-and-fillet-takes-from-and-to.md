@@ -2,17 +2,26 @@
 id: the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to
 kind: unit
 title: The walk carries only what is known; fillet(from, r, to) and arc_onto(target, dir) replace the fillet family and every owed state
-status: open
+status: parked
 opened: 2026-12-08
 priority: P1
-cost: X
-points: 40
-blocked_on: []
+cost: M
+blocked_on: [arc-onto-names-its-arrival-direction-in-its-target, the-entry-is-one-value-start-p, one-fillet-verb-draws-every-piece-at-its-own-step, the-four-fillet-verbs-and-their-arrival-states-retire, the-tip-is-five-shapes-and-the-walk-holds-nothing-else]
 refs: [a-plain-fillet-might-give-way-to-fused-fillet-verbs, collinear-pieces-at-a-smooth-joint-may-merge-at-lowering, a-close-to-start-lists-a-leg-it-never-draws]
 ---
 
 
-Parked until `[ev]` PR 8631 is signed off and SMOOTH's three units below land. Builds the rulings recorded in `docs/PATHS-DESIGN.md` §2 by `[ev]` PR 8631 (Ev, 2026-12-08). Read §2's "The state is what is known so far about …" paragraph, the Fillet section, §2a item 6, §4 item 1 and §5 Representation first: they are the spec.
+**Cut into five units on 2026-12-26**, in this order:
+
+1. `arc-onto-names-its-arrival-direction-in-its-target` and `the-entry-is-one-value-start-p`, beside each other;
+2. `one-fillet-verb-draws-every-piece-at-its-own-step`, which starts at the same time;
+3. `the-four-fillet-verbs-and-their-arrival-states-retire`, stacked on it, and landing with it;
+4. `the-tip-is-five-shapes-and-the-walk-holds-nothing-else`, which also waits on the ruling on a joint's arm.
+
+What is left on this row is the independent audit and the last of "Done
+when". The rest of the body is the whole design's list, to check against.
+
+Builds the rulings recorded in `docs/PATHS-DESIGN.md` §2 by `[ev]` PR 8631 (Ev, 2026-12-08). Read §2's "The state is what is known so far about …" paragraph, the Fillet section, §2a item 6, §4 item 1 and §5 Representation first: they are the spec.
 
 ## What changes
 
@@ -66,9 +75,8 @@ Parked until `[ev]` PR 8631 is signed off and SMOOTH's three units below land. B
 
 ## Sequencing and ground
 
-- It waits on SMOOTH's `arc-to-gains-the-end-mode`, `continue-to-and-the-bare-leg-end-rows-retire` and `tangent-arc-to-retires-into-arc-to-end`.
-- SMOOTH's `the-fused-verbs-take-end-and-radius-at-every-directed-tip` and `a-tangent-tip-is-its-own-state-and-line-to-is-checked-from-it` are reshaped by this ruling: there are no separate fused verbs, and `line_to` is checked from any bound bearing. Announced on smooth's log.
-- It crosses PROFILE's `crates/profile/src/path*`, BORDERS' and TALLY's `eval/`, DOCTAIL's and SELFREF's `program.rs`, TRACE's `trace.rs`, PYDOOR's `crates/pncad-py`, and CHROME's and VSEAM's `viewer/src/sketch.rs`. It is persist ground: announce on the away channel before landing.
-- Priced at 40 points by hand: three cuts across eight programs' ground, a persisted step-set change with re-blessed goldens, and two surfaces. Cut it into units before dispatch. The verb collapse and the state types are one cut, the levers and checked rows another, and the surfaces a third.
-- Review: dual FULL on Opus 5.5 (Fable unavailable).
-- `a-close-to-start-lists-a-leg-it-never-draws` closes with it, since `CloseTo` is deleted.
+It crosses PROFILE's `crates/profile/src/path*`, BORDERS' and TALLY's
+`eval/`, DOCTAIL's and SELFREF's `program.rs`, TRACE's `trace.rs`,
+PYDOOR's `crates/pncad-py`, and CHROME's and VSEAM's
+`viewer/src/sketch.rs`. It is persist ground: announce on the away
+channel before each landing.

@@ -10557,12 +10557,12 @@ pub fn buried<'r, T: geom_brep::ScalarLanes>(
             let at = &mut material[usize::from(y == Which::Second)];
             if at.is_none() {
                 *at = Some(
-                    crate::SolidFaces::of_body(held)
+                    crate::BodyMaterial::of(held)
                         .map_err(|e| refused(Some(face), e.to_string()))?,
                 );
             }
             let material = at.as_ref().unwrap_or_else(|| unreachable!("read above"));
-            match crate::point_in_solid_faces(material, q, band, tol) {
+            match material.place(q, band, tol) {
                 Ok(crate::SolidContainment::In) => Ok(Some(Buried {
                     side: x,
                     face,

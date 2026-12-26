@@ -21,5 +21,8 @@ a diff edits. `is_edited` (`scripts/slow_set.py:145`) takes every row of an edit
 file as edited, so **`test (kernel)` is red on every PR that touches `census.rs`**,
 and "gate ok" with it: PRs 11268 and 11234 on 2026-12-26.
 
-**Done** when the three are faster than the bar or in the slow set of
+`geom-brep`'s `curve_face::clear_run_rows::a_conics_run_read_clear_of_any_plane_is_farther_off_than_the_zero`
+(0.63 to 0.71 s, from PR 11260) does the same to a PR that edits `curve_face`.
+
+**Done** when the four are faster than the bar or in the slow set of
 `.config/nextest.toml`.

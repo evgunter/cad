@@ -194,3 +194,17 @@ every lane including `Sym<Interval>` over a box of width. The plan's
 questions 1–3 are still open on it, hence `design: true`. The joint
 read reaches a filleted body at every lane, `Sym<Interval>` over a box of
 width among them.
+
+## 2026-12-26: what moved under this spec
+
+Where this section and the body above differ, this section holds.
+
+- **The elbow builds on both headings and unites with its pipe**: the
+  LATHE and HELDRECORDS rows cited above are closed. The elbow row
+  asserts both headings of the axis, and the union.
+- **An ellipse edge lowers.** The profile has `ellipse` and
+  `ellipse_to`, so an ellipse is no refusal; a spline or a spiric is.
+- **First checks 1 and 2** are measured on `faceloop/probe-rim-and-lanes`,
+  on today's naming rule (`names/README.md` N1, N4, N5: a shortened edge
+  keeps its name, a divided one refuses).
+- **The plan's questions 1 to 3** are with two designers.

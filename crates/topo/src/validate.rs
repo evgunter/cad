@@ -13167,9 +13167,10 @@ fn gaps_apart<T: Decide>(
             AtRestRead::RingMeetGap,
             Margin::of(on_one_line(unit, first, second).apart()),
             band,
-            "a gap shown on one axis holds the two apart, and one shown on neither leaves the pair to the sides and spans",
+            "a proof: a gap shown on one axis holds the two apart, whatever their sides read, and one \
+             shown on neither leaves the pair to the sides and spans, and a refusal to rest on it",
         );
-        if gap.shows_positive() {
+        if gap.prunes(geom_core::SizedPass::Positive).is_some() {
             return (true, Wanting::default());
         }
         left.note(&gap);
