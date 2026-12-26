@@ -2067,6 +2067,7 @@ fn a_small_arc_crossing_a_large_one_is_non_simple() {
 fn every_row_shows_the_differences_it_lists() {
     common::every_plane_row!(
         KNOWN,
+        include_str!("rejections.rs"),
         a_profile_with_no_loops_validates_to_the_empty_region,
         a_plane_that_is_not_finite_is_rejected,
         empty_loop_fails_arity,

@@ -3081,19 +3081,12 @@ fn span_excludes<T: Decide>(
 /// definitely outside the circle ([`end_clear_of_circle`]) no point of
 /// it reaches the circle.
 ///
-/// **The miss, charged** (**`Gate::CircleFootPastSegment`**). The foot is
-/// read by its parameter `tc = (c − a)·û` along the segment, computed,
-/// so the miss is `line_span`'s margin `min(tc, L − tc)` with `tc`'s
-/// making added to it: it must read definitely negative with
-/// [`rounding_charge`](geom_core::rounding_charge) of `tc`'s production
-/// (the difference `c − a` at `c`'s and `a`'s coordinate magnitudes, the
-/// dot product at `|c − a|`) and of the span margin's own arithmetic
-/// (`L`). At `Interval` the readings hold of the real points and the
-/// charge only widens them.
+/// **The miss** (**`Gate::CircleFootPastSegment`**). The foot is read by
+/// its parameter `tc = (c − a)·û` along the segment, so the miss is
+/// `line_span`'s margin `min(tc, L − tc)` ([`circle_foot_miss`]), and it
+/// must read definitely negative.
 fn segment_clear_of_circle<T: Decide>(line: &Seg<T>, g: &ArcGeom<T>, tc: T, band: Band) -> bool {
-    let made = (g.arc.centre - line.a).norm() + reach(line.a) + reach(g.arc.centre) + line.len;
-    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
-    let miss = circle_foot_miss(line, tc) + geom_core::rounding_charge(made);
+    let miss = circle_foot_miss(line, tc);
     shows(Gate::CircleFootPastSegment, miss, Sign::Negative, band)
         && [line.a, line.b]
             .into_iter()
@@ -5846,7 +5839,7 @@ mod clear_of_circle_tests {
         Point2::new(T::from_f64(x), T::from_f64(y))
     }
 
-    /// The fuzz rows' band: ε `10⁻¹²`, where a computed point's rounding
+    /// The arc rows' band: ε `10⁻¹²`, where a computed point's rounding
     /// at `10⁶` m out passes the band's room.
     fn fine_band() -> Band {
         Band::new(1e-12, 1e-11).unwrap_or_else(|e| panic!("band: {e}"))
@@ -5973,57 +5966,64 @@ mod clear_of_circle_tests {
 
     /// **A segment read clear of a circle is clear of it in ℝ**
     /// ([`segment_clear_of_circle`]): a counterexample sweep
-    /// ([`segment_case`]). Each circle builds inside the arcs' reach
-    /// ([`REACH`]). A segment on a line `10⁻¹²` … `10⁻⁵` m either side of
+    /// ([`segment_case`]), at the least admitted band ([`least_band`]),
+    /// each circle and both ends of each segment inside the session box:
+    /// what the admission floor covers, the foot being read uncharged. A
+    /// segment on a line `10⁻¹²` … `10⁻⁵` m either side of
     /// the circle's tangent starts a small step (either sign) past the
     /// centre's foot, or ends that step short of it, so the foot is read
     /// from either end. Two families, half the draws each:
     /// - the whole range: the circle and step of [`draw_scales`], the
-    ///   segment `10⁻²` … `10⁶` m long;
-    /// - **where the foot's charge binds**: a circle of radius `Kε` …
-    ///   `10⁻⁶` m inside the reach, a segment `10³` … `10⁹` m long whose far
-    ///   end is the one the foot is read from, and a step of `10⁻¹¹` …
-    ///   `10⁻⁷` m. There the foot's rounding, at the far end's magnitude,
-    ///   outgrows the band while the ends still clear the tiny circle.
+    ///   segment `10⁻²` … `10³` m long;
+    /// - **where the foot's rounding is greatest**: a circle of radius
+    ///   `Kε` … `10⁻⁶` m, a segment `10²` … `10^REACH` m long whose far end
+    ///   is the one the foot is read from, and a step of `10⁻¹¹` … `10⁻⁷`
+    ///   m, so the ends clear the tiny circle and the foot alone decides.
     ///
     /// Wherever the certificate fires, its premises hold in ℝ. A floor of
-    /// fires in each family keeps the row from passing empty; with the
-    /// foot's charge cut to a sixteenth, the second family reds it.
+    /// fires in each family keeps the row from passing empty. Red where
+    /// the miss is read two floors low; one floor low reddens
+    /// [`a_segment_reads_clear_from_the_bands_edge_on`] alone.
     #[test]
     fn a_segment_read_clear_of_a_circle_is_clear_of_it() {
-        for band in [fine_band(), least_band()] {
-            segment_sweep(band);
-        }
-    }
-
-    /// [`a_segment_read_clear_of_a_circle_is_clear_of_it`]'s sweep at one
-    /// band.
-    fn segment_sweep(band: Band) {
+        let band = least_band();
+        let half = geom_core::tolerance::SESSION_BOX_EXTENT;
+        let inside = |(x, y): (f64, f64), r: f64| x.abs().max(y.abs()) + r <= half;
         let mut rng = test_utils::fuzz::start("seg-segment-clear-of-circle");
         let draws = test_utils::fuzz::scaled(20_000);
-        let mut fired = [0usize; 2];
+        let (mut drawn, mut fired) = ([0usize; 2], [0usize; 2]);
         for i in 0..draws {
-            let binding = i % 2 == 1;
-            let (far, r, step, len) = if binding {
+            let long = i % 2 == 1;
+            let (far, r, step, len) = if long {
                 (
                     decades(&mut rng, 0.0, REACH),
                     decades(&mut rng, (band.escalate()).log10(), -6.0),
                     signed(&mut rng) * decades(&mut rng, -11.0, -7.0),
-                    decades(&mut rng, 3.0, 9.0),
+                    decades(&mut rng, 2.0, REACH),
                 )
             } else {
                 let (far, r, step) = draw_scales(&mut rng);
-                (far, r, step, decades(&mut rng, -2.0, 6.0))
+                (far, r, step, decades(&mut rng, -2.0, 3.0))
             };
             let c = (far * rng.range(-1.0, 1.0), far * rng.range(-1.0, 1.0));
             let th = rng.range(0.0, core::f64::consts::TAU);
             let h = r + signed(&mut rng) * decades(&mut rng, -12.0, -5.0);
             // From the far end: the segment runs up to the foot, ending
             // `step` short of it (or past it), so its start is `len` back.
-            let from_far = binding || rng.range(0.0, 1.0) < 0.5;
+            let from_far = long || rng.range(0.0, 1.0) < 0.5;
             let start = if from_far { -step - len } else { step };
+            let at = |s: f64| {
+                (
+                    c.0 - th.sin() * h + th.cos() * s,
+                    c.1 + th.cos() * h + th.sin() * s,
+                )
+            };
+            if !(inside(c, r) && inside(at(start), 0.0) && inside(at(start + len), 0.0)) {
+                continue;
+            }
+            drawn[usize::from(long)] += 1;
             if let Some((true, holds)) = segment_case(c, r, th, (h, start, len), band) {
-                fired[usize::from(binding)] += 1;
+                fired[usize::from(long)] += 1;
                 assert!(
                     holds,
                     "read clear, but its premises fail in ℝ: c {c:?} r {r} th {th} h {h} \
@@ -6032,39 +6032,37 @@ mod clear_of_circle_tests {
                 );
             }
         }
-        for (family, &n) in ["the whole range", "the binding regime"].iter().zip(&fired) {
+        for (k, family) in ["the whole range", "a long segment"].iter().enumerate() {
+            let (n, of) = (fired[k], drawn[k]);
             assert!(
-                n * 20 >= draws / 2,
-                "{family}: only {n} fires in {} draws — {}",
-                draws / 2,
+                of * 20 >= draws && n * 20 >= of,
+                "{family}: only {n} fires in {of} draws in the box — {}",
                 test_utils::fuzz::replay()
             );
         }
     }
 
-    /// **A segment reads clear of a circle only past its foot's charge.**
-    /// A circle of radius `10³` m about `(1500.3, −1700.7)`, near the arcs'
-    /// reach at the fine band ([`REACH`], past which no arc builds), and a
-    /// 10 m segment on a line `10⁻⁶` m outside it, so both ends clear their
-    /// own charge. The foot's charge there is
-    /// about `1.1·10⁻¹¹` m, beside the band's `Kε = 10⁻¹¹`. At a step of
-    /// `10⁻⁸` m past the foot the certificate fires, and its premises
-    /// hold in ℝ. At `1.5·10⁻¹¹` m it does not: the step is past `Kε`, so
-    /// with the foot's charge dropped it would read as a miss.
+    /// **A segment reads clear of a circle from the band's edge on.** A
+    /// circle of radius `10²` m about `(500.3, −700.7)`, in the session
+    /// box, and a 10 m segment on a line `10⁻⁶` m outside it, so both ends
+    /// clear it, at the least admitted band. A step of `1.1·Kε` past the
+    /// foot reads clear, and its premises hold in ℝ; one of `0.9·Kε` does
+    /// not. Red where the miss is widened by a charge of its rounding,
+    /// which at this distance is past `0.1·Kε`.
     #[test]
-    fn a_segment_reads_clear_only_past_its_charge() {
-        let band = fine_band();
-        let (c, r, th) = ((1500.3, -1700.7), 1e3, 0.65);
+    fn a_segment_reads_clear_from_the_bands_edge_on() {
+        let band = least_band();
+        let (c, r, th) = ((500.3, -700.7), 1e2, 0.65);
         let read = |step: f64| segment_case(c, r, th, (r + 1e-6, step, 10.0), band);
         assert_eq!(
-            read(1e-8),
+            read(1.1 * band.escalate()),
             Some((true, true)),
-            "a step of 1e-8 m past the foot"
+            "a step past the band"
         );
         assert_eq!(
-            read(1.5e-11),
+            read(0.9 * band.escalate()),
             Some((false, true)),
-            "a step of 1.5e-11 m, inside the foot's charge, must not read clear"
+            "a step inside the band must not read clear"
         );
     }
 

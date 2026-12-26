@@ -517,8 +517,17 @@ it, and answers where they meet.
   never clearly apart, and they might as well be one run.
   A meeting names what its stretch took in beside its own point: a span's
   far end, or a place where the curves cross or come nearest
-  (`Meetings::joined`). So a reader that excuses a meeting, as the vertex
+  (`Meetings::took_in`). So a reader that excuses a meeting, as the vertex
   that two edges share, sees where it would excuse a fold or a crossing.
+  What cannot be told from the meeting is the meeting: a place within the
+  band of its point, a touch, and a crossing of two curves that pass each
+  other by no more than they are stored to.
+  *Not yet*: it does not say how far its stretch runs, so a sliver between
+  two edges beside their vertex is excused
+  ([row](../../work/ovoid/a-meeting-does-not-say-how-far-its-stretch-runs.md));
+  and at a fine tolerance a shallow corner's own crossing is stored past the
+  band of it, and is named or refused
+  ([row](../../work/ovoid/a-shallow-corner-is-past-the-band-of-its-own-root-at-a-fine-tolerance.md)).
 - **A touch is an arc and not a point.** Two curves that touch stay
   within the band for a while. The answer gives a point and the arc.
   Whether the curves cross there, and on which side of each the other
@@ -1398,10 +1407,7 @@ at three points of it, runs as it ran about the two surfaces. Points that
 name different components, or two equally near, refuse. A corner on that pair
 alone lands on their moved section, and at its node where the walls are
 tangent there. The march runs at `f64` alone, and another scalar refuses by
-name (`NurbsLaneUnsupported`). *Not yet*: a torus wall whose edges keep a
-sketch record
-(`work/shell/a-torus-walls-declared-seam-stops-its-offset-beside-a-crossing-wall.md`),
-a corner of three curved walls
+name (`NurbsLaneUnsupported`). *Not yet*: a corner of three curved walls
 (`work/shell/a-corner-of-three-curved-walls-does-not-shell.md`), and an
 offset that slides a wall's seam past another corner, off the loop, or into
 another edge of its face

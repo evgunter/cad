@@ -322,13 +322,25 @@ pub struct Meetings<T: geom_core::Real> {
     /// or their touch, where they pass each other or come nearest in it. The
     /// spans are within the band of each other from the one to the other.
     ///
+    /// **What is not told from the meeting is not named.** A place within the
+    /// escalation of its point is the meeting, so the far end of a span shorter than
+    /// that is not here, nor a root that near. (A corner a few zeros off its own
+    /// root is sound, and would be named with them.) Nor is a crossing of two curves
+    /// that only touch, or that pass each other by no more than they are stored to
+    /// (`pose`, "A root at a found meeting").
+    ///
+    /// The index is into this answer's `points`: whoever drops one of them drops or
+    /// moves its places here. The place is not a field of [`Meeting`], which is a
+    /// point that readers copy and build one by one.
+    ///
     /// **A reader that excuses a meeting, as the vertex that two edges share,
     /// excuses these too, and reads them first.** Empty for a meeting that is
     /// no more than its point, so a pair at a shared vertex is that vertex alone
-    /// only where this is. Filled for every pair, and the census and the other
-    /// readers in space do not read it: each takes a meeting as a point. A
-    /// reader that moves onto [`InOnePlane`] reads it.
-    pub joined: Box<[(usize, Meeting<T>)]>,
+    /// only where this is. It is filled by [`meet`] and [`InOnePlane::meet`], along a
+    /// shared run excepted, and is empty in an answer that is put together from a
+    /// refusal. The census and the other readers in space do not read it: each takes
+    /// a meeting as a point. A reader that moves onto [`InOnePlane`] reads it.
+    pub took_in: Box<[(usize, Meeting<T>)]>,
 }
 
 /// Why [`meet`] gave no answer.
@@ -756,7 +768,7 @@ fn by_either_way<T: geom::StoresFoot>(
     let ended = match (read, met) {
         (Ok(_), Some(meetings)) => {
             says_meetings(&meetings.points);
-            for (_, taken_in) in &meetings.joined {
+            for (_, taken_in) in &meetings.took_in {
                 says_meetings(core::slice::from_ref(taken_in));
             }
             return Ok(meetings);
@@ -917,7 +929,7 @@ fn posed_meetings<T: geom::StoresFoot>(
                 points: vec![middle],
                 beside: Box::default(),
                 undecided: first_unanswered(&found.held, &found.points, band),
-                joined: Box::default(),
+                took_in: Box::default(),
             })
         }
         Pose::Coincident { sense, shown } => {
@@ -929,7 +941,7 @@ fn posed_meetings<T: geom::StoresFoot>(
                 undecided: first_unanswered(&ends, &found.points, band),
                 points: found.points,
                 beside: Box::default(),
-                joined: Box::default(),
+                took_in: Box::default(),
             };
             match shown {
                 RunShown::ByLength => match arcs_run::read((a, b), sense, &found.points, band) {
@@ -1818,8 +1830,8 @@ impl<T: Decide> Found<T> {
                 .filter(|&(&of, k)| k == of)
                 .count()
         };
-        let joined = all.iter().zip(&of).enumerate();
-        let joined = joined
+        let took_in = all.iter().zip(&of).enumerate();
+        let took_in = took_in
             .filter(|&(k, (_, &of))| k != of)
             .map(|(_, (m, &of))| (nth(of), *m))
             .collect();
@@ -1842,7 +1854,7 @@ impl<T: Decide> Found<T> {
                 points,
                 beside: Box::default(),
                 undecided: None,
-                joined,
+                took_in,
             }),
             Some(fault) => Err(MeetRefusal {
                 fault,

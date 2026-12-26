@@ -125,7 +125,7 @@ fn vertex(shared: &SharedEnds) -> (SpanEnd, SpanEnd) {
 /// the first in that order names the meeting.
 ///
 /// **A meeting at a shared vertex is every loop's, and answers nothing.**
-/// What its stretch took in beside the vertex (`Meetings::joined`) is the
+/// What its stretch took in beside the vertex (`Meetings::took_in`) is the
 /// loop's own fault: a second crossing, or a leg folded back until its far
 /// end is on the other. The two are within the band of each other from the
 /// vertex to there, so where that is their other shared vertex they lie
@@ -149,7 +149,7 @@ pub(crate) fn read<T: StoresFoot>(
                 undecided: None,
                 // A refusal does not say, and it stands where no meeting
                 // answers.
-                joined: Box::default(),
+                took_in: Box::default(),
             },
             Some(refusal.fault),
         ),
@@ -171,7 +171,7 @@ pub(crate) fn read<T: StoresFoot>(
     let found: Vec<_> = points
         .filter(|m| !at_shared_vertex(m))
         .map(kind)
-        .chain(met.joined.iter().map(|(_, m)| {
+        .chain(met.took_in.iter().map(|(_, m)| {
             if at_shared_vertex(m) {
                 Some(Meeting::Overlap)
             } else {

@@ -122,7 +122,7 @@ What this unit therefore also does:
   profile. `Undecided` is no crossing and no touch.
 - **Two neighbours that share a vertex say so** (`InOnePlane::sharing`), so
   a boxed vertex is not read against itself, and a joint is excused only
-  where its meeting took in nothing else (`Meetings::joined`).
+  where its meeting took in nothing else (`Meetings::took_in`).
 - **Containment is left out.** A loop that lies inside a loop with an
   ellipse needs the ray driver
   (`work/cpair/both-planar-ray-walks-share-one-driver-beside-the-reader.md`),
