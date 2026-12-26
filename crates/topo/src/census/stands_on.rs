@@ -1,5 +1,7 @@
 //! **A face touching another's plane where its touches are on record, and
-//! nowhere else** — arm 1's clear for a cross-solid pair that meets.
+//! nowhere else.** Arm 1 clears a cross-solid pair that meets by it
+//! ([`touches_as_recorded`]), and the split and the Boolean read by it which
+//! side of a plane a spline wall stands on ([`stands_beside`]).
 //!
 //! No reading parts two faces that touch, and a record of one touch names
 //! that touch and not the pair: a tube whose wall leaves its seat and comes
@@ -7,8 +9,8 @@
 //! So the wall is read whole against the plate's plane.
 //!
 //! **The reading.** Let `F` be a planar face on the plane `P`, `h` the
-//! height over `P` along `F`'s outward normal, and `W` a face of another
-//! solid. Every quantity that a decision reads is a length, and a Zero is a
+//! height over `P` along `F`'s outward normal, and `W` a face, of another
+//! solid or, beside a split's plane, of the solid it cuts. Every quantity that a decision reads is a length, and a Zero is a
 //! height within `z` (the band's zero threshold) of nought. A spline's rise is
 //! read as the height it makes over its cell, whatever the cell's weights, and
 //! what the whole of a spline may fall below its ends has one allowance
@@ -52,7 +54,8 @@
 //! itself and does not lie in it. Nor is a spline that leaves `P` so level
 //! that the far side of the cell at its foot is not decided above `P`: under
 //! `Kε`, as `0.3·u⁴` is over the first of 80 cells or more. `false` says only
-//! that: arm 1 refuses the pair unless something else parts it.
+//! that: arm 1 refuses the pair unless something else parts it, and a
+//! caller told no side reads the wall by its own reading.
 
 use geom::Surface;
 use geom_brep::{ChartAxis, ChartEnd, ChartSide};
@@ -105,7 +108,7 @@ geom_core::decisions! {
 
 /// The cells of one spline that [`rises`] reads before it gives up. It says
 /// nothing of the wall, which may stand clear.
-// work-bound: cap — the pair is not cleared: arm 1 refuses it (`Undecidable::MayOverlap`) unless something else parts it
+// work-bound: cap — the pair is not cleared: arm 1 refuses it (`Undecidable::MayOverlap`) unless something else parts it, and `stands_beside` tells its caller no side
 const MOST_CELLS: usize = 4096;
 
 /// **What is on record of `W`'s touches with `F`.**

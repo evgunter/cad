@@ -152,6 +152,79 @@ fn drilled(gap: f64) -> AtRestBody<f64> {
     }
 }
 
+/// **A cup**: two corner walls that meet smoothly at an edge in the plane,
+/// both above it. Every sector there but the caps' is a wall the plane
+/// grazes, so the split has them alone to read the edge by, and lands the cup
+/// whole on their side.
+#[test]
+fn two_walls_that_meet_on_the_plane_are_grazed_together() {
+    let cup = barrel("the cup", |r| {
+        let x = r - 0.7;
+        vec![
+            ((x, 0.0), quarter()),
+            ((x + Q, Q), 0.0),
+            ((x + Q, 1.0), 0.0),
+            ((x - Q, 1.0), 0.0),
+            ((x - Q, Q), quarter()),
+        ]
+    });
+    assert_eq!(sides(&cup), [Some(true); 2]);
+    let got = halves(&cup).unwrap_or_else(|e| panic!("the split: {e:?}"));
+    assert!(matches!(got.below, SplitPart::Empty), "nothing is below");
+    let want = 2.0 * (2.0 * Q - 2.0 * Q * Q * (1.0 - PI / 4.0));
+    holds("the cup", got.above.body().expect("the cup above"), want);
+}
+
+/// **A wall with two edges in the plane** stands on its side as one with one
+/// does: an arch over the plane, from one edge to the other.
+#[test]
+fn a_wall_with_two_edges_in_the_plane_stands_on_its_side() {
+    let vault = barrel("the vault", |r| vec![((-r, 0.0), 0.0), ((r, 0.0), 0.5)]);
+    assert_eq!(sides(&vault), [Some(true)]);
+}
+
+/// **A split of an overhang** builds with the plane's normal away from the
+/// wall and refuses with it toward the wall, where the crossing of the shared
+/// edge is put on the wall
+/// (`work/sectarms/a-split-puts-a-mixed-edges-crossing-on-the-wall-it-grazes.md`).
+#[test]
+fn an_overhangs_split_goes_by_the_planes_normal() {
+    let overhang = barrel("the overhang", |r| {
+        let s = 0.8 + (r - 1.0);
+        vec![
+            ((-1.0, -0.6), 0.0),
+            ((s - 0.5, -0.6), 0.0),
+            ((s, 0.0), quarter()),
+            ((s + Q, Q), 0.0),
+            ((s + Q, 1.0), 0.0),
+            ((-1.0, 1.0), 0.0),
+        ]
+    });
+    let cut = |up| {
+        let (o, n) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, up, 0.0));
+        let plane = topo::test_support::split_plane(o, n, tol());
+        split(&overhang, &plane, tol())
+    };
+    let got = cut(-1.0).unwrap_or_else(|e| panic!("the split: {e:?}"));
+    // The section's length at `z` over `s(z)`, whose mean is 0.8 + 0.8/3.
+    let s = 0.8 + 0.8 / 3.0;
+    let wall_side = 2.0 * ((s + 1.0 + Q) - Q * Q * (1.0 - PI / 4.0));
+    let other = 2.0 * 0.6 * (s + 1.0 - 0.25);
+    holds(
+        "the wall's side",
+        got.below.body().expect("a piece"),
+        wall_side,
+    );
+    holds("the other", got.above.body().expect("a piece"), other);
+    assert!(
+        matches!(
+            cut(1.0),
+            Err(SplitError::Reduce(SplitReduceError::WallSection { .. }))
+        ),
+        "the crossing is on the wall"
+    );
+}
+
 /// The box 6 deep that stands on `y = 0` above it (`side` 1) or below
 /// (`side` −1) and reaches past every loft here.
 fn deep_box(side: f64) -> AtRestBody<f64> {

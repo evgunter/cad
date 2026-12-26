@@ -295,14 +295,16 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
         (a, fa): (&Body<T>, FaceKey),
         (b, fb): (&Body<T>, FaceKey),
     ) {
-        let side = |(plane, f): (&Body<T>, FaceKey), (wall, w)| {
-            let geom::Surface::Plane { frame } = *plane.proven_face(f).expect_described() else {
-                return None;
-            };
-            let up = crate::separating::planar_axis(plane, f, self.band)?;
-            crate::census::stands_on::stands_beside(wall, w, (frame.origin(), up), self.band)
+        let surface = |body: &Body<T>, f| *body.proven_face(f).expect_described();
+        let ((plane, f, frame), (wall, w)) = match (surface(a, fa), surface(b, fb)) {
+            (geom::Surface::Plane { frame }, _) => ((a, fa, frame), (b, fb)),
+            (_, geom::Surface::Plane { frame }) => ((b, fb, frame), (a, fa)),
+            _ => return,
         };
-        if let Some(side) = side((a, fa), (b, fb)).or_else(|| side((b, fb), (a, fa))) {
+        let side = crate::separating::planar_axis(plane, f, self.band).and_then(|up| {
+            crate::census::stands_on::stands_beside(wall, w, (frame.origin(), up), self.band)
+        });
+        if let Some(side) = side {
             self.table.stands.insert((fa, fb), side);
         }
     }

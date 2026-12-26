@@ -43,10 +43,13 @@
 //! ([`WallSectionFault::Node`]).
 //!
 //! A wall that stands on one side of the plane, touching it only along its
-//! own edges ([`WallStands`]), is asked nothing. A point of it on the plane
-//! is joined to one of those edges by a way on the wall that stays within
-//! three zeros of the plane, so a loop there is that edge's own meeting,
-//! which the split reads at the edge.
+//! own edges ([`WallStands`]), is not asked for its loops: a loop there is
+//! such an edge's own meeting ([`crate::census::stands_on::stands_beside`]),
+//! which the split reads at the edge. *Not yet*: where a crossing stands on
+//! the wall it is asked for its whole section, along which it is tangent to
+//! the plane, and refuses. Rule (b) puts one there at an edge between such a
+//! wall above the plane and a face below it
+//! (`work/sectarms/a-split-puts-a-mixed-edges-crossing-on-the-wall-it-grazes.md`).
 //!
 //! A wall surface no crossing stands on is asked for its loops alone, off
 //! the section's classification, so a wall the plane only touches at a
