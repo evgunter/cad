@@ -154,7 +154,7 @@ fn seat_on_record(two: &AtRestBody<f64>) -> bool {
             );
             true
         }
-        more => panic!("{} records", more.len()),
+        more => panic!("{} records: {more:?}", more.len()),
     }
 }
 
@@ -327,7 +327,9 @@ fn two_bars_at_rest_that_stay_two_solids_build() {
 }
 
 /// **A split carries a seat on record to each side that holds both its
-/// faces**: cut beside the seat, and through it.
+/// faces**: cut beside the seat, and through it. Through it, the cut makes an
+/// edge of each bar at the seat's height, and the two lie along each other: a
+/// touch of its own, on record too.
 #[test]
 fn a_split_keeps_a_seat_on_record_where_both_its_faces_are() {
     let (what, a, b) = SEATS[0];
@@ -340,7 +342,27 @@ fn a_split_keeps_a_seat_on_record_where_both_its_faces_are() {
         let sides = [&cut.above, &cut.below].map(|side| side.body().unwrap());
         for (side, solids) in sides.into_iter().zip(solids) {
             assert_eq!(side.solids().count(), solids, "{what}, at {x}");
-            assert_eq!(seat_on_record(side), solids == 2, "{what}, at {x}");
+            let seat = at_height(side, 1.0);
+            let (seats, cuts): (Vec<_>, Vec<_>) = (side.records().rows().iter())
+                .map(|row| row.cells())
+                .partition(|cells| {
+                    (cells.iter()).all(|c| matches!(c, topo::Cell::Face(f) if seat.contains(f)))
+                });
+            assert_eq!(seats.len(), usize::from(solids == 2), "{what}, at {x}");
+            let points: std::collections::BTreeMap<_, _> = side.vertex_points().collect();
+            let on_the_cut = |cell: &topo::Cell| {
+                let topo::Cell::Edge(e) = *cell else {
+                    return false;
+                };
+                let (a, b) = side.edge_vertices(e).unwrap();
+                [a, b].iter().all(|v| {
+                    let p = points[v];
+                    (p.x - x).abs() < 1e-9 && (p.z - 1.0).abs() < 1e-9
+                })
+            };
+            assert_eq!(cuts.len(), usize::from(x < 1.0), "{what}, at {x}: {cuts:?}");
+            assert!(cuts.iter().flatten().all(on_the_cut), "{what}: {cuts:?}");
+            topo::validate_pseudomanifold(side, side.records(), tol()).unwrap();
         }
         let sum: f64 = sides.into_iter().map(volume).sum();
         assert!((sum - volume(&two)).abs() < 1e-9, "{what}, at {x}: {sum}");

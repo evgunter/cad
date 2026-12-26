@@ -331,60 +331,76 @@ fn a_rings_wall_is_read_along_its_lowest_circle() {
     }
 }
 
-/// The lowest point of a ring that leans is inside a wall, clear of its edges.
+/// The lowest point of a ring that leans is inside one wall, clear of its
+/// edges, where the ring turns through it: that wall is below a plane between
+/// the two, and the others are not.
 #[test]
 fn a_leaning_ring_is_read_at_its_lowest_point() {
-    let ring = ring(false, Revolution::Partial(1.0));
-    let mid = 0.5_f64;
-    // Down toward the middle of its turn, about the ring's own centre.
-    let across = [mid.sin(), mid.cos(), 0.0];
-    let mut told = 0;
-    for sign in [1.0, -1.0] {
-        for axis in [
-            across,
-            [-across[0], across[1], 0.0],
-            [across[0], -across[1], 0.0],
-        ] {
-            let lean = turn_about([0.0; 3], axis, 0.3 * sign);
-            let ring = topo::transform_rigid(&ring, &geom_core::test_support::rigid(&lean, tol()))
-                .unwrap();
-            for &w in &round_walls(&ring) {
-                let low = lowest_of(&ring, w);
-                let edges = (ring.edges().map(|(e, _)| e))
-                    .filter(|&e| {
-                        let (a, b) = topo::readback::edge_sides(&ring, e).unwrap().faces();
-                        a == w || b == w
-                    })
-                    .map(|e| least(&ring, e))
-                    .fold(f64::INFINITY, f64::min);
-                if edges < low + 1e-3 {
-                    continue;
-                }
-                told += 1;
-                let none = Record::default();
-                all(&ring, &[w], low - 1e-4, &none, true, "clear");
-                all(
-                    &ring,
-                    &[w],
-                    0.5 * (low + edges),
-                    &none,
-                    false,
-                    "its inside below",
-                );
+    let upright = ring(false, Revolution::Partial(1.0));
+    // The one with every corner below the ring's own plane: the lowest circle
+    // is in it, upright or leaning.
+    let under: Vec<_> = (round_walls(&upright).into_iter())
+        .filter(|&w| {
+            (edges_of(&upright, w).into_iter())
+                .flat_map(|e| ends(&upright, e))
+                .all(|v| upright.vertex_points().any(|(u, p)| u == v && p.z < 1.5))
+        })
+        .collect();
+    let [under] = under[..] else {
+        panic!("one wall under the ring: {under:?}")
+    };
+    // The part's middle, about the ring's axis.
+    let ends = upright.vertex_points().map(|(_, p)| p);
+    let (x, y) = ends.fold((0.0, 0.0), |(x, y), p| (x + p.x, y + p.y));
+    let middle = y.atan2(x);
+    for off in [0.0, 0.3, -0.3, PI / 2.0, PI] {
+        // Downhill at `off` from the middle.
+        let downhill = middle + off;
+        let axis = [-downhill.sin(), downhill.cos(), 0.0];
+        let lean = geom_core::test_support::rigid(&turn_about([0.0; 3], axis, 0.3), tol());
+        let ring = topo::transform_rigid(&upright, &lean).unwrap();
+        let (low, at) = lowest_of(&ring, under);
+        assert!(
+            (at.y.atan2(at.x) - downhill).sin().abs() < 1e-9
+                && at.x * downhill.cos() + at.y * downhill.sin() > 0.0,
+            "the premise: {at:?} is downhill"
+        );
+        for &w in &round_walls(&ring) {
+            let edges = (edges_of(&ring, w).into_iter())
+                .map(|e| least(&ring, e))
+                .fold(f64::INFINITY, f64::min);
+            assert!(edges > low + 1e-3, "{off}: clear of the edges");
+            let holds = w == under && off.abs() < 0.5;
+            let none = Record::default();
+            all(&ring, &[w], low - 1e-4, &none, true, "clear");
+            for at in [0.5 * (low + edges), edges - 1e-4] {
+                all(&ring, &[w], at, &none, !holds, "below its edges");
             }
+            all(&ring, &[w], edges + 1e-4, &none, false, "above them");
         }
     }
-    assert!(told > 0, "the premise: a wall is lowest inside");
 }
 
-/// The least height of a torus wall's carrier, its lowest point.
-fn lowest_of(body: &Body<f64>, wall: FaceKey) -> f64 {
+fn edges_of(body: &Body<f64>, face: FaceKey) -> Vec<EdgeKey> {
+    (body.edges().map(|(e, _)| e))
+        .filter(|&e| {
+            let (a, b) = topo::readback::edge_sides(body, e).unwrap().faces();
+            a == face || b == face
+        })
+        .collect()
+}
+
+/// The lowest point of a torus wall's carrier, after its height.
+fn lowest_of(body: &Body<f64>, wall: FaceKey) -> (f64, Point3<f64>) {
     let Ok(surface @ Surface::Torus { frame, .. }) = body.face_surface(wall) else {
         panic!("a torus")
     };
     let (major, minor) = surface.revolved_radii();
-    let across = (1.0 - frame.axis().z.powi(2)).sqrt();
-    frame.origin().z - major * across - minor
+    let (up, axis) = (Vec3::new(0.0, 0.0, 1.0), frame.axis());
+    let across = up - axis * axis.z;
+    let core = frame.origin() - across * (major / across.norm());
+    let at = core - up * minor;
+    (at.z, at)
 }
 
 /// A post's foot: the wall's edge along it, the foot itself, and a corner.
