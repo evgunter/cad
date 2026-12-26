@@ -6274,6 +6274,7 @@ mod ending_tests {
                     at: Classified {
                         margin: MarginDiag::value(5e-10),
                         band: band(),
+                        predicate: geom_core::test_support::StandIn::Reading.erased(),
                     },
                 },
             ),

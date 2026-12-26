@@ -4808,6 +4808,7 @@ mod section_error_standing_rows {
                     at: crate::recourse::Classified {
                         margin: geom_core::MarginDiag::value(5e-10),
                         band: Band::new(1e-9, 1e-8).expect("a band"),
+                        predicate: geom_core::test_support::StandIn::Reading.erased(),
                     },
                 },
                 Ok(Refusal::InBand),

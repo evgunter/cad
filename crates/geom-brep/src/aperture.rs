@@ -64,7 +64,11 @@ pub(crate) fn decided_open<D: Decision, T: Decide>(
         {
             (Magnitude::Positive, _) => {}
             (Magnitude::Zero, margin) => {
-                let at = Classified { margin, band };
+                let at = Classified {
+                    margin,
+                    band,
+                    predicate: decision.erased(),
+                };
                 return Err(ApertureRefusal::AtTheBand { what, at });
             }
         }

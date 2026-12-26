@@ -9915,6 +9915,7 @@ mod apex_section_standing_rows {
                 at: geom_brep::recourse::Classified {
                     margin: geom_core::MarginDiag::value(5e-10),
                     band: diag.band,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 },
             }),
             Ok(Refusal::InBand),
