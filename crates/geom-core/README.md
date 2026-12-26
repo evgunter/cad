@@ -489,6 +489,8 @@ over all points is not owed. A lever read from another point is known
 only to within the distance between them, and the datum's offset is then
 a term of its reading, in metres. So a record whose verdicts share a
 point and an extent may hold the lever, and any other holds the region.
+This is about verdicts. A number that is reported is not read at a point
+chosen for its lever (ERROR-DESIGN E3).
 
 - *Two directions out of one point*, compared over the part where both
   run, are levered at the lesser of their far distances. A verdict used
@@ -613,10 +615,17 @@ read back from an earlier verdict, the door is handed the erased token as
 
 **The key is held by the escalation, not by what is built from it.**
 `Indeterminate` has public fields, so one can be written by hand under a
-decision no door took. `topo::BooleanError::Escalated` also has public
-fields: a Boolean site can state an escalation under a question other than
-the one its reading was decided under, and nothing refuses it
-(`work/ciw/census-a-witness-yields-its-own-decision.md`).
+decision no door took.
+
+**A Boolean site does not write the question of an escalation it raises.**
+`topo::BooleanError` holds the question and the reading as one
+`topo::AskedReading`, which only the maps of `boolean/refusal_routes.rs` build:
+the question follows from the family that decided, or from the variant a
+lower error refused with. Two things that does not say. A lower error's
+variant holds the reading its own code put there, erased, so whether it is
+the right one rests on that code. And a type that two consumers ask
+different questions of has a map for each, which the site names. Both are
+listed in `work/ciw/census-a-witness-yields-its-own-decision.md`.
 
 `Indeterminate` carries data and no recourse. The site that knows the
 decision adds the one ending.

@@ -1089,7 +1089,7 @@ fn r2_the_scene_numbers() {
             Point3::new(-1.0 / 32.0, 3.0 / 64.0, 0.0),
             Vec3::unit_z(),
             Vec3::new(0.6, 0.8, 0.0),
-            "the spout's turn",
+            demo_tour::scalar::TourRead::FrameAxis,
             pncad::geom_core::Band::least(),
         )
         .expect("an axis and a reference across it"),

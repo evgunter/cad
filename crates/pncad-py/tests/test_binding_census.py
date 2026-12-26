@@ -681,6 +681,10 @@ def audit_gap_ids():
 #:   `pi_rad` because its symbol `pi rad` is two words. The stub
 #:   comments on both at the declaration.
 BOUND_AS = {
+    # The two free functions that write a pose as a turn and then a move:
+    # Python spells each as a constructor of the `Frame` it makes.
+    "rotate_then_translate": "Frame.rotate_then_translate",
+    "rotate_by_turns_then_translate": "Frame.rotate_by_turns_then_translate",
     # The pose module's authoring door: a pose defined at the seat that
     # reads it, as Python's `PoseDef` constructors write it (D10).
     "pose": "PoseDef",
@@ -3328,13 +3332,17 @@ NOT_BOUND = {
     "Member": INTERIOR,
     # One placing node on a `Member`'s chain: interior with it.
     "Placing": INTERIOR,
-    # The one thing `editor_core::rotate_then_translate` refuses, and the
+    # What `rotate_then_translate` refuses its axis with, and the
     # only thing `EditError::PlacementAxis` converts from — a type so
     # that no other node refusal can reach a caller wearing the axis's
     # words. Python never holds one: the constructor raises EditError
     # with variant `placement_axis` and the axis's own prose, which is
     # the whole of what the type carries.
     "AxisRefusal": INTERIOR,
+    # What those two doors refuse, by what is at fault: the axis raises
+    # EditError `placement_axis`, a number that is not finite raises
+    # FrameError `non_finite`. Python never holds the enum that parts them.
+    "PlacementRefusal": INTERIOR,
     # The wrapper `MateFault::PlacerRefused` and
     # `EditError::PlacementAxis` carry an evaluation refusal in, so the
     # document layer's two error enums can hold one unaltered. Python
@@ -4255,6 +4263,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::RingNestingUndecided": "ValidationFinding.variant",
     "ValidationError::CycleOffFaceSide": "ValidationFinding.variant",
     "ValidationError::CycleSideUndecided": "ValidationFinding.variant",
+    "ValidationError::FaceRegionUnbuilt": "ValidationFinding.variant",
     "ValidationError::RingWoundWithFace": "ValidationFinding.variant",
     "ValidationError::LoopsNotShownApart": "ValidationFinding.variant",
     "ValidationError::LoopPlaceUnread": "ValidationFinding.variant",

@@ -2334,8 +2334,8 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     );
 
     // Wall 4 — an ABSENCE rather than a refusal. A bud is an OVOID, not a
-    //    ball: a sphere scaled along its own axis. There is no ellipsoid
-    //    surface and no non-uniform map: a body moves only by a
+    //    ball: a sphere scaled along its own axis. No feature makes a
+    //    spheroid, and there is no non-uniform map: a body moves only by a
     //    `RigidMotion`, which no constructor makes of a stretch, so there
     //    is nothing to call and nothing to refuse.
     println!("   (wall 4 — a lantern stretched into an ovoid bud — has no spelling to refuse)");

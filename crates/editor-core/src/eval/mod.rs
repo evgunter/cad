@@ -1562,6 +1562,18 @@ impl<'v, T: topo::AtRestPolicy + Decide> Stand<'v, T> {
         }
     }
 
+    /// What material its door added does to its result's other solids
+    /// ([`NodeValue::added`]), a family's members' in member order, each its member's copy.
+    pub(crate) fn added(self) -> Vec<crate::checks::at_rest::AddedReading> {
+        match self {
+            Self::Value(v) => v.added.to_vec(),
+            Self::Family(f) => (0u32..)
+                .zip(&f.members.members)
+                .flat_map(|(k, (_, v))| v.added.iter().map(move |o| o.clone().of_member(k)))
+                .collect(),
+        }
+    }
+
     /// Its verdict log ([`NodeValue::verdicts`]).
     #[must_use]
     pub fn verdicts(self) -> &'v Arc<VerdictLog> {
@@ -1646,6 +1658,10 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// ([`crate::checks::at_rest`]). They are this node's, so no copy of
     /// its body carries them. **Not persisted.**
     pub(crate) unread: Arc<[(u8, topo::ValidationError)]>,
+    /// **What material the node's door added does to its result's other
+    /// solids** (`docs/DESIGN.md` `[topology.tiers]`), reported and kept
+    /// as [`Self::unread`] is. **Not persisted.**
+    pub(crate) added: Arc<[crate::checks::at_rest::AddedReading]>,
     /// **The family a member stands for**, in one member's view of its
     /// family ([`members`]): what a read of the family whole sees. Its
     /// family opens in `wire::reads` alone, where the node's list of
@@ -1746,6 +1762,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeValue<T> {
             carry: out.carry,
             coincidences: out.coincidences,
             unread: out.unread,
+            added: out.added,
             family: None,
             verdicts: Arc::new(Vec::new()),
             escalations: Arc::new(Vec::new()),
@@ -1780,6 +1797,7 @@ impl NodeValue<f64> {
             carry: Carry::default(),
             coincidences: Arc::new([]),
             unread: Arc::new([]),
+            added: Arc::new([]),
             verdicts: Arc::new(verdicts),
             escalations: Arc::new(vec![]),
             marks: Arc::default(),
@@ -9329,7 +9347,7 @@ where
             .find(|v| v.content_key == content_key && v.naming_key == naming_key)
             .map(|v| NodeResult::Ok(v.clone())),
         NodePrior::Store(store, box_) => match store.take(id, content_key, naming_key, box_) {
-            store::Taken::Held(result) => Some(result),
+            store::Taken::Held(result) => Some(*result),
             store::Taken::Pending(pending) => {
                 *claim = Some(KeepsIn::Store(pending));
                 None
@@ -9424,6 +9442,7 @@ where
                     carry: out.carry,
                     coincidences: out.coincidences,
                     unread: out.unread,
+                    added: out.added,
                     motion: out.motion,
                     need: out.need,
                     family: None,

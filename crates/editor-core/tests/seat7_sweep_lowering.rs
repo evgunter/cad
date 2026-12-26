@@ -228,7 +228,7 @@ fn both_sweeps_evaluate_in_one_document() {
 /// - `boss_union`: judged, but for its move at PR 8072, pinned unjudged on
 ///   `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`;
 /// - `cut_cylinder`: pinned, unjudged, on that row and on
-///   `work/conic/cut-cylinders-seat-digest-moved-again-at-9159-and-is-pinned-unjudged.md`
+///   `work/curve/cut-cylinders-seat-digest-moved-again-at-9159-and-is-pinned-unjudged.md`
 ///   and
 ///   `work/oneround/the-seat-digests-of-die-chamfer-and-cut-cylinder-moved-at-9006-and-are-pinned-unjudged.md`;
 /// - `kitchen_sink`: judged against its closed forms by

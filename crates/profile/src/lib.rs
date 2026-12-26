@@ -1188,6 +1188,13 @@ impl<T: Real> SketchPlane<T> {
             .transform_point(Point3::new(p.x, p.y, T::zero()))
     }
 
+    /// Whether every component of the placement is finite for every value
+    /// it stands for ([`Real::is_bounded`]): not poison, an infinity, or
+    /// an enclosure reaching one.
+    pub fn is_finite(&self) -> bool {
+        self.placement().components().iter().all(|c| c.is_bounded())
+    }
+
     /// The plane's origin — sketch (0, 0) in world space.
     pub fn origin(&self) -> Point3<T> {
         self.frame.origin()

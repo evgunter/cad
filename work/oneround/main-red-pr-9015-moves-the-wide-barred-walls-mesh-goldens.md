@@ -35,7 +35,7 @@ the mesh moved for 2 of 46 body/δ pairs at eps=0.000000001:
   red with these digests at ε default (job 156118813362), 1e-6 (156118813372) and 1e-12
   (156118813380). So does the nightly of 2026-12-19 (run 50448586029, `819bd42a26`).
 - The nightly of 2026-12-16 (run 49857756573, `2370d1df84`) has the rows red on other bodies
-  (`work/chord/main-red-the-plane-chart-frame-moves-three-slow-digest-pins.md`), with no
+  (`work/tesslane/main-red-the-plane-chart-frame-moves-three-slow-digest-pins.md`), with no
   `wide_barred_wall` line. The 12-17 and 12-18 nightlies' job logs could not be fetched.
 - **Locally, at main `984fda1259`.** The same two digests at the dev profile (opt 0) and
   in the base of PR 9654. So the move is no opt-level artefact.

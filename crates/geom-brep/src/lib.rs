@@ -184,9 +184,9 @@ pub use carrier_pose::{
 pub use certify::{
     ArmCells, ArmReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection,
     EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, Kept, NurbsLane, NurbsLaneOf,
-    RowRefusal, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan,
-    StraightEdge, WindingReading, WindowReader, certify_side_row, is_side_row, line_through,
-    sample_param, schedule_param, side_row,
+    RowRefusal, SideCurve, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage,
+    StatedSpan, StraightEdge, WindingReading, WindowReader, certify_side_row, chart_side_curve,
+    is_side_row, line_through, sample_param, schedule_param, side_row,
 };
 pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
 pub use chart_cover::repeated::{ChartOver, chart_over};
@@ -236,9 +236,10 @@ pub use edge_nurbs::{
     AnalyticRung3Refusal, ArcRimRefusal, BoundStop, CARRIER_DOMAIN_RECOURSE, CarrierDomainFault,
     CarrierDomainRefusal, MeasuredLine, PlaneNurbsIncidence, PlaneNurbsLimbs, PlaneNurbsRefusal,
     Rung3Limb, TouchMargin, analytic_edge_limbs, analytic_rung3, arc_rim_candidates,
-    arc_rim_measured, curved_nurbs_limbs, first_within, is_analytic, nurbs_pair_limbs,
-    pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs, probe_pick, sub_arc_angle_at_fraction,
-    sub_arc_at, sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter,
+    arc_rim_measured, curved_nurbs_limbs, first_within, is_analytic, kind_unbuilt,
+    nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs, probe_pick,
+    sub_arc_angle_at_fraction, sub_arc_at, sub_arc_fraction_at_angle, sub_arc_joint,
+    sub_arc_joint_part, sub_arc_tan_quarter, unbuilt_kind,
 };
 pub use edge_wedge::{
     Bend, Change, ChangeKind, EdgeEnd, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict,
@@ -394,7 +395,8 @@ pub use reach::{
 pub use recorded::{DecidedBy, Recorded};
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
 pub use section_circle::{
-    CrossingCircle, SectionCircleRead, crossing_section_circles, shared_section_circle,
+    CircleMeeting, PlacedCircle, SectionCircleRead, joint_section_circles, section_circle_at,
+    shared_section_circle,
 };
 pub use sector_shape::SectorRead;
 pub use session_box::SessionBoxRead;

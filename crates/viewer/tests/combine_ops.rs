@@ -3135,6 +3135,7 @@ fn open_flags(tools: &Tools) -> [bool; ToolKind::ALL.len()] {
         ToolKind::Loft => tools.loft().is_some(),
         ToolKind::Sweep => tools.sweep().is_some(),
         ToolKind::Shell => tools.shell().is_some(),
+        ToolKind::Draft => tools.draft().is_some(),
         ToolKind::Repick => tools.repick().is_some(),
         ToolKind::RevolveAxis => tools.axis().is_some(),
         ToolKind::ProfileOnFace => tools.on_face().is_some(),
@@ -3371,6 +3372,26 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
                 thickness: len(0.001),
                 open: Vec::new(),
             },
+            // One wall and the plane of a face of the right body, so the
+            // refusal is about the body alone.
+            Seat::DraftedBody => {
+                let end = viewer::session::FaceSelection {
+                    name: pncad::prelude::StableName {
+                        kind: pncad::prelude::EntityKind::Face,
+                        node: body,
+                        path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+                    },
+                    node: body,
+                    body: 0,
+                };
+                SessionOp::AddDraft {
+                    target: filled(Seat::DraftedBody),
+                    walls: vec![end.name.clone()],
+                    neutral: viewer::session::ToolPlane::Face(end),
+                    pull: viewer::session::PullSense::AgainstTheNormal,
+                    angle: ang(0.03),
+                }
+            }
             Seat::PatternBody => SessionOp::AddPattern {
                 input: filled(Seat::PatternBody).into(),
                 count: 3,
@@ -4220,8 +4241,11 @@ fn each_tool_narrows_the_cursor_to_what_it_can_use() {
         let want = match kind {
             // The mirror's and the split's plane is a face or a datum,
             // and their body is picked by a face too; the placement
-            // editor's far side may be a datum.
-            ToolKind::Place | ToolKind::Mirror | ToolKind::Split => PickKinds::FacesAndDatums,
+            // editor's far side may be a datum. The draft's walls are
+            // faces, and its neutral plane a face or a datum.
+            ToolKind::Place | ToolKind::Mirror | ToolKind::Split | ToolKind::Draft => {
+                PickKinds::FacesAndDatums
+            }
             // The assertion tool seats faces, and bodies from the graph.
             ToolKind::Assertion => PickKinds::FacesOnly,
             ToolKind::Blend => PickKinds::EdgesOnly,
@@ -4838,7 +4862,7 @@ fn a_viewport_pick_seats_the_drawn_body_in_every_body_seat() {
             // seat is a `Seats`, the one this row reads for the split's.
             ToolKind::Repick => continue,
             // It holds the face itself.
-            ToolKind::ProfileOnFace => continue,
+            ToolKind::ProfileOnFace | ToolKind::Draft => continue,
         };
         assert_eq!(
             held,
@@ -5694,6 +5718,7 @@ fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
             | Seat::AssertedSecond
             | Seat::LoftSection
             | Seat::ShelledBody
+            | Seat::DraftedBody
             | Seat::Profile
             | Seat::Path
             | Seat::Referenced => None,

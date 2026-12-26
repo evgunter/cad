@@ -90,7 +90,7 @@ sweep's other hits are filed:
   (`a-spline-charts-certificate-door-reads-no-incidence-so-an-off-carrier-ends-as-its-images-bound`,
   P1);
 - the edge certificate's spline lanes
-  (`work/isotail/a-plane-or-pair-lane-on-a-spline-wall-ends-an-off-carrier-as-its-limbs-bound.md`,
+  (`work/curve/a-plane-or-pair-lane-on-a-spline-wall-ends-an-off-carrier-as-its-limbs-bound.md`,
   P1);
 - the seam face's dropped refusal
   (`work/charttail/a-seam-faces-image-refusal-is-dropped-so-off-and-uncovered-both-end-unplaced.md`);

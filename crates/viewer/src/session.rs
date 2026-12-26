@@ -112,8 +112,8 @@ pub use author::{
 pub use delete::DeleteAffordance;
 pub use op::{
     AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FileStands, FreeMoveName,
-    GestureName, Kept, NamingEntry, OpOutcome, PlaceTarget, PlacementBase, ProbeFrame, Repicked,
-    SaveAct, Saved, SessionOp, TakenPlane, ToolPlane, Unnamed, ValueGestureName,
+    GestureName, Kept, NamingEntry, OpOutcome, PlaceTarget, PlacementBase, ProbeFrame, PullSense,
+    Repicked, SaveAct, Saved, SessionOp, TakenPlane, ToolPlane, Unnamed, ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
@@ -4662,6 +4662,7 @@ impl DocSession {
             | SessionOp::AddFusedPattern { .. }
             | SessionOp::AddFillet { .. }
             | SessionOp::AddShell { .. }
+            | SessionOp::AddDraft { .. }
             | SessionOp::AddChamfer { .. }
             | SessionOp::AddPart { .. }
             | SessionOp::AddInstance { .. }
@@ -4808,6 +4809,13 @@ impl DocSession {
                 thickness,
                 open,
             } => self.add_shell(target, thickness, open),
+            SessionOp::AddDraft {
+                target,
+                walls,
+                neutral,
+                pull,
+                angle,
+            } => self.add_draft(target, walls, &neutral, pull, angle),
             SessionOp::AddPart { of, select } => self.add_part(of, select),
             SessionOp::AddInstance { id } => self.add_instance(id),
             SessionOp::RepointPlacements { source, onto } => self.repoint_placements(source, &onto),
@@ -6755,7 +6763,7 @@ impl DocSession {
         Ok(stands.then_some(bundle))
     }
 
-    /// **The plane a split or a mirror committed now reads**
+    /// **The plane a split, a mirror or a draft committed now reads**
     /// ([`tool_plane`]).
     fn committed_plane(&self, plane: &ToolPlane) -> Result<RoleRead<Operand>, Refusal> {
         let eval = match plane {
@@ -6765,8 +6773,8 @@ impl DocSession {
         tool_plane(self.committed_doc(), eval, plane)
     }
 
-    /// **The plane a split or a mirror takes of `plane`, as the picture
-    /// has it**: read as the commit reads it ([`tool_plane`]), of the
+    /// **The plane a split, a mirror or a draft takes of `plane`, as the
+    /// picture has it**: read as the commit reads it ([`tool_plane`]), of the
     /// landed document and off its evaluation together
     /// ([`Self::landed_pair`]), so the plane and the bodies drawn are of
     /// one moment while a later document is evaluated. `None` where the
@@ -6873,11 +6881,13 @@ impl DocSession {
     /// as a path; a plane
     /// as a split's ([`tool_plane`]), a plane read through a role
     /// written as the variable it reads, which the slot door refuses by
-    /// kind; the face a profile is drawn on as its chart
+    /// kind; a draft's pull off that plane as its insert reads it
+    /// ([`pull_of`]), and refused in the same way where it runs along the
+    /// normal; the face a profile is drawn on as its chart
     /// ([`pncad::document::chart_on_face`]), a face it traces as its
     /// pick ([`pick_read`]), any other reference as an assertion seat
-    /// ([`Self::asserted`]); a set of entities as the blend's and the
-    /// shell's insert reads it ([`picked_selection`]).
+    /// ([`Self::asserted`]); a set of entities as its insert reads it
+    /// ([`Self::names_on`]).
     fn repicked(
         &self,
         slot: OperandSlot,
@@ -6911,6 +6921,9 @@ impl DocSession {
                 }
             },
             Repicked::Plane(plane) => plain(Ok(self.committed_plane(&plane)?.read)),
+            Repicked::Pull { plane, sense } => {
+                plain(Ok(pull_of(self.committed_plane(&plane)?, sense).read))
+            }
             Repicked::Seat(AssertedSeat::Face(face)) if slot == OperandSlot::Frame => {
                 let (body, name) = picked_body(doc, self.picked_in(face.node), &face)
                     .ok_or_else(|| picked(face.node))?;
@@ -6933,12 +6946,8 @@ impl DocSession {
             }
             Repicked::Seat(seat) => plain(self.asserted(seat)),
             Repicked::Entities { target, names } => {
-                let read = as_body(doc, target.into());
-                if !admits_read(doc, &read, NodeKindWanted::Instances) {
-                    self.require_read(&read, NodeKindWanted::Body)?;
-                }
-                let (body, names) = picked_selection(doc, self.picked_in(target), read, names)
-                    .ok_or_else(|| picked(target))?;
+                let read = self.body_picked_on(target)?;
+                let (body, names) = self.names_on(target, read, names)?;
                 plain(Ok(Operand::select(body, names)))
             }
         }
@@ -7496,25 +7505,7 @@ impl DocSession {
         // canonical form is what makes two recipes over the same edges
         // bit-identical, and `persist`'s strict door treats a
         // non-canonical set on the wire as a corrupt file.
-        // A pick on a copy is read on that copy (Ev, PR 6353), under the
-        // names it carries verbatim from its body; any target is read as
-        // the body it defines: a revolve's body, not its axis.
-        let doc = self.committed_doc();
-        let read = as_body(doc, target.into());
-        // A family is read at the one member the picks name
-        // (`picked_selection`), so the gate takes a family here too.
-        if !admits_read(doc, &read, NodeKindWanted::Instances) {
-            match read {
-                // A node with no body output: the kind gate's own refusal.
-                Operand::Node(node) => self.require_kind(node, NodeKindWanted::Body)?,
-                _ => self.require_read(&read, NodeKindWanted::Body)?,
-            }
-        }
-        let (body, selection) = picked_selection(doc, self.picked_in(target), read, selection)
-            .ok_or_else(|| Refusal::PickedMember {
-                node: doc.spoken(target),
-            })?;
-        let takeover = self.takeover(&body)?;
+        let (body, selection, takeover) = self.picked_on(target, selection)?;
         let node = match kind {
             BlendKindChoice::Fillet => Node::fillet(body, size, selection),
             BlendKindChoice::Chamfer => Node::chamfer(body, size, selection),
@@ -7532,10 +7523,9 @@ impl DocSession {
     /// Insert one shell of an existing body, opened at `open`
     /// ([`SessionOp::AddShell`]).
     ///
-    /// The blend door's shape ([`Self::add_blend`]): the target read as
-    /// the body it defines, gated by kind, read at the one member the
-    /// names pick on a family, and the shell taking over what read the
-    /// target (A10). Through the canonicalizing constructor
+    /// The blend door's shape ([`Self::add_blend`]): the target and the
+    /// names read by [`Self::picked_on`], and the shell taking over what
+    /// read the target (A10). Through the canonicalizing constructor
     /// (`Node::shell`), which keeps the faces' order and drops a repeat.
     fn add_shell(
         &self,
@@ -7543,26 +7533,88 @@ impl DocSession {
         thickness: Formula,
         open: Vec<StableName>,
     ) -> Result<Creating, Refusal> {
-        let doc = self.committed_doc();
-        let read = as_body(doc, target.into());
-        if !admits_read(doc, &read, NodeKindWanted::Instances) {
-            match read {
-                Operand::Node(node) => self.require_kind(node, NodeKindWanted::Body)?,
-                _ => self.require_read(&read, NodeKindWanted::Body)?,
-            }
-        }
-        let (body, open) =
-            picked_selection(doc, self.picked_in(target), read, open).ok_or_else(|| {
-                Refusal::PickedMember {
-                    node: doc.spoken(target),
-                }
-            })?;
-        let takeover = self.takeover(&body)?;
+        let (body, open, takeover) = self.picked_on(target, open)?;
         let node = Node::shell(body, thickness, open);
         Ok(taking_over(takeover, move |run| {
             let result = run.insert(node)?;
             Ok(Wrote::one(result))
         }))
+    }
+
+    /// Insert one draft of an existing body's walls
+    /// ([`SessionOp::AddDraft`]): the shell door's shape
+    /// ([`Self::add_shell`]), its neutral plane read as a split's
+    /// ([`tool_plane`]) and its pull off that same read ([`pull_of`]).
+    fn add_draft(
+        &self,
+        target: RecipeNodeId,
+        walls: Vec<StableName>,
+        neutral: &ToolPlane,
+        pull: PullSense,
+        angle: Formula,
+    ) -> Result<Creating, Refusal> {
+        let neutral = self.committed_plane(neutral)?;
+        let (body, walls, takeover) = self.picked_on(target, walls)?;
+        let pull = pull_of(neutral.clone(), pull);
+        let node = Node::draft(body, walls, neutral, pull, angle);
+        Ok(taking_over(takeover, move |run| {
+            let result = run.insert(node)?;
+            Ok(Wrote::one(result))
+        }))
+    }
+
+    /// **What an insert over picked entities reads and takes over**: the
+    /// body of `target` and `names` there ([`Self::body_picked_on`],
+    /// [`Self::names_on`]).
+    fn picked_on(
+        &self,
+        target: RecipeNodeId,
+        names: Vec<StableName>,
+    ) -> Result<
+        (
+            pncad::document::BodyRead<Formula>,
+            Vec<StableName>,
+            Takeover,
+        ),
+        Refusal,
+    > {
+        let read = self.body_picked_on(target)?;
+        let (body, names) = self.names_on(target, read, names)?;
+        let takeover = self.takeover(&body)?;
+        Ok((body, names, takeover))
+    }
+
+    /// **The body that entities picked on `target` are read on**: the one
+    /// it defines (a revolve's body, not its axis), gated by kind, a family
+    /// among them, since the names may pick one member.
+    fn body_picked_on(&self, target: RecipeNodeId) -> Result<Operand, Refusal> {
+        let doc = self.committed_doc();
+        let read = as_body(doc, target.into());
+        if !admits_read(doc, &read, NodeKindWanted::Instances) {
+            match read {
+                // A node with no body output: the kind gate's own refusal.
+                Operand::Node(node) => self.require_kind(node, NodeKindWanted::Body)?,
+                _ => self.require_read(&read, NodeKindWanted::Body)?,
+            }
+        }
+        Ok(read)
+    }
+
+    /// **`names`, picked on `target`, in the body `read` of it**
+    /// ([`picked_selection`]). A pick on a copy is read on that copy (Ev,
+    /// PR 6353), under the names it carries verbatim from its body.
+    fn names_on(
+        &self,
+        target: RecipeNodeId,
+        read: Operand,
+        names: Vec<StableName>,
+    ) -> Result<(pncad::document::BodyRead<Formula>, Vec<StableName>), Refusal> {
+        let doc = self.committed_doc();
+        picked_selection(doc, self.picked_in(target), read, names).ok_or_else(|| {
+            Refusal::PickedMember {
+                node: doc.spoken(target),
+            }
+        })
     }
 
     /// **Redefine the source `source` as a read of `onto`**
@@ -10984,8 +11036,8 @@ impl core::fmt::Display for SketchTraceFault {
 
 impl core::error::Error for SketchTraceFault {}
 
-/// **The plane a split or a mirror reads** ([`ToolPlane`]) in `doc`: a
-/// picked face read as its plane on the body it was picked on, or the read
+/// **The plane a split, a mirror or a draft reads** ([`ToolPlane`]) in
+/// `doc`: a picked face read as its plane on the body it was picked on, or the read
 /// as written. A face on a member of a pattern no node holds refuses
 /// [`Refusal::PickedMember`].
 fn tool_plane(
@@ -11003,6 +11055,25 @@ fn tool_plane(
             )))
         }
         ToolPlane::Read(read) => Ok(read.clone()),
+    }
+}
+
+/// **The pull square to `plane`**, running `sense`: the plane's normal, or
+/// a frame's axis where the plane is one of its coordinate planes. Turned
+/// round it is a flip of that, read plainly.
+fn pull_of(plane: RoleRead<Operand>, sense: PullSense) -> RoleRead<Operand> {
+    let normal = match plane.role {
+        Some(PoseRole::Xy) => PoseRole::Z,
+        Some(PoseRole::Yz) => PoseRole::X,
+        Some(PoseRole::Zx) => PoseRole::Y,
+        _ => PoseRole::Normal,
+    };
+    let along = RoleRead::through(plane.read, normal);
+    match sense {
+        PullSense::AlongTheNormal => along,
+        PullSense::AgainstTheNormal => RoleRead::plain(Operand::Pose(Box::new(
+            pncad::document::pose::PoseDef::Flip { pose: along },
+        ))),
     }
 }
 
