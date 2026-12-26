@@ -4859,7 +4859,6 @@ failure-output = "immediate-final"
 #    0.27 s  geom-brep pair_section::spline_implicit::faces::rows::a_hard_loop_across_a_seam_reports_the_seam
 #    0.26 s  geom-brep::all analytic_rung3_certificate::a_rational_carriers_tube_reads_its_whole_net
 #    0.25 s  geom-brep::all an_r3_edge_ends_at_a_node_only_within_eps::an_edge_ends_at_an_apex_only_within_eps_of_it
-#    0.249 to 0.251 s  topo boolean::shell_witness::complex_side_rows::no_side_rests_on_every_point_the_search_tried (alone, PR 11270's kernel job)
 #    0.32 s  geom curves::periodic_nurbs::tests::a_view_inside_the_two_turns_is_the_parted_opening_to_the_bit
 # The spiric's STEP spline against its certified bound, each fit at up to
 # 1024 intervals, and the bodies that write one (this box, opt 1, alone):
@@ -6166,7 +6165,7 @@ not (
   (binary_id(topo) & (test(=boolean::reduce::spline_face_rows::a_spline_edge_of_a_glued_face_lies_on_a_wall_by_the_record) | test(=rim_wedge::cut_fuzz::a_touch_over_an_enclosure_has_its_members_record) | test(=census::segment_fuzz::crossings_past_an_end_never_read_as_meeting))) |
   (binary_id(topo) & test(=boolean::reduce::crossed_end_rows::a_dip_within_the_band_of_a_spline_face_is_never_two_crossings)) |
   (binary_id(topo) & test(=boolean::reduce::inside_touch_rows::an_ellipse_near_a_circle_it_does_not_meet_refuses)) |
-  (binary_id(topo) & (test(=boolean::shell_witness::complex_side_rows::a_brick_beside_a_brick_records_what_every_member_records) | test(=boolean::shell_witness::complex_side_rows::a_section_read_inside_records_what_every_member_records) | test(=boolean::shell_witness::complex_side_rows::no_side_rests_on_every_point_the_search_tried))) |
+  (binary_id(topo) & (test(=boolean::shell_witness::complex_side_rows::a_brick_beside_a_brick_records_what_every_member_records) | test(=boolean::shell_witness::complex_side_rows::a_section_read_inside_records_what_every_member_records))) |
   (binary_id(editor-core::all) & (test(=a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut::a_plate_whose_hole_moves_or_grows_certifies_whole_once_cut) | test(=a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut::a_moved_pocket_in_the_corner_a_round_leaves_certifies_whole))) |
   (binary_id(editor-core::all) & (test(=a_block_clear_of_a_cube_certifies_whole::a_block_clear_of_a_cube_certifies_whole) | test(=a_block_clear_of_a_cube_certifies_whole::a_box_that_reaches_the_gap_is_divided_and_its_clear_half_certifies) | test(=a_block_clear_of_a_cube_certifies_whole::a_box_whose_other_end_comes_to_lie_on_the_plane_certifies_from_there) | test(=a_block_clear_of_a_cube_certifies_whole::two_faces_that_stand_clear_certify_whatever_their_planes_do) | test(=a_block_clear_of_a_cube_certifies_whole::a_block_in_a_notch_certifies_outside_the_gap_alone) | test(=a_block_clear_of_a_cube_certifies_whole::a_box_is_divided_where_a_part_shows_the_faces_clear) | test(=a_block_clear_of_a_cube_certifies_whole::a_box_that_no_part_shows_clear_is_not_divided) | test(=a_block_clear_of_a_cube_certifies_whole::an_end_that_slides_out_of_the_gap_certifies_whole))) |
   (binary_id(editor-core::all) & (test(=a_block_clear_of_a_cube_certifies_whole::a_box_is_divided_where_a_part_shows_a_post_apart) | test(=a_block_clear_of_a_cube_certifies_whole::a_post_beside_a_cut_cube_certifies_as_the_top_slides_through_its_foot))) |
