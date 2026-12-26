@@ -4257,7 +4257,7 @@ pub(crate) struct SpansOnly {
 
 /// How many spans [`SpansOnly`]'s pcurve holds.
 #[cfg(test)]
-const SPANS_ONLY_SPANS: usize = 100;
+const SPANS_ONLY_SPANS: usize = 141;
 
 /// [`SpansOnly`]'s pose.
 #[cfg(test)]
@@ -4289,7 +4289,8 @@ pub(crate) fn spans_only() -> SpansOnly {
         vec![1.0; 4],
     )
     .unwrap();
-    let (u0, u1, n) = (0.40, 0.41, SPANS_ONLY_SPANS);
+    // Two centimetres of the line.
+    let (u0, u1, n) = (0.40, 0.40 + 0.02 / s2, SPANS_ONLY_SPANS);
     let knots = [0.0, 0.0]
         .into_iter()
         .chain((1..n).map(|k| k as f64 / n as f64))
@@ -4551,7 +4552,40 @@ impl Tally {
 /// # Errors
 ///
 /// As [`limb_three`].
+// TMPTUBE
 fn climb_tube<T: Decide>(
+    (size, extent): (f64, T),
+    band: Band,
+    first: ChainRead,
+    mut probe: impl FnMut(f64, ChainRead) -> Result<Probed, SsiError>,
+) -> Result<(Rung, f64), SsiError> {
+    let probes = std::cell::Cell::new(0u32);
+    let got = climb_tube_inner((size, extent), band, first, |r, c| {
+        probes.set(probes.get() + 1);
+        probe(r, c)
+    });
+    if let Ok(path) = std::env::var("TMPTUBE") {
+        use std::io::Write;
+        let said = match &got {
+            Ok((rung, t)) => format!("ok boxes {} t {t:.3e}", rung.boxes),
+            Err(e) => format!(
+                "err {}",
+                format!("{e:?}").chars().take(60).collect::<String>()
+            ),
+        };
+        let who = std::thread::current().name().unwrap_or("?").to_string();
+        let line = format!("{who}\t{size:.4e}\tprobes {}\t{said}\n", probes.get());
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let _ = f.write_all(line.as_bytes());
+        }
+    }
+    got
+}
+fn climb_tube_inner<T: Decide>(
     (size, extent): (f64, T),
     band: Band,
     first: ChainRead,
@@ -6656,6 +6690,10 @@ mod tests {
             let pose = super::super::spans_only();
             let form =
                 crate::ssi::certify::chart_partner_form(&pose.rod).expect("a cylinder has a form");
+            let size = super::super::carrier_size(
+                &geom::Curve3::Nurbs(std::sync::Arc::new(pose.carrier.clone())),
+                pose.carrier.domain(),
+            );
             let boxes = NurbsBoxes::new(&pose.wall);
             let phi = crate::ssi::enclose::ChartPhi(&form);
             let ends = pose.ends();
@@ -6669,7 +6707,7 @@ mod tests {
                     ChainRead::Whole,
                 )
             };
-            let on_runs = limb_three((pose.extent, 1.0f64), pose.band, |radius| {
+            let on_runs = limb_three((size, 1.0f64), pose.band, |radius| {
                 probe(radius, ChartLayout::Runs)
             });
             assert!(on_runs.is_err(), "runs refuse at every rung: {on_runs:?}");
@@ -6677,7 +6715,7 @@ mod tests {
             let windows =
                 |r, layout| super::super::chart_tube(&pose.pcurve, (r, r), [None, None], layout);
             let (rung, _) = chart_ladder(
-                (pose.extent, 1.0f64),
+                (size, 1.0f64),
                 pose.band,
                 windows,
                 |_| false,

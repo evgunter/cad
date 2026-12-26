@@ -394,7 +394,7 @@ fn two_arcs_within_the_band_of_each_other_stall_and_carry_neither() {
 }
 
 /// **Two arcs that keep narrowing and never part end at the work
-/// bound**: at a band whose escalation is `0.06`, the rod's arcs,
+/// bound**: at a band whose escalation is `0.05`, the rod's arcs,
 /// `0.18` apart, are each cleared to within the band of the rod, which
 /// leaves their cells nearer than twice the escalation for good. Every
 /// cycle clears halves, so the stall does not speak, and the refinement
@@ -405,7 +405,7 @@ fn two_arcs_within_the_band_of_each_other_stall_and_carry_neither() {
 fn two_arcs_that_narrow_and_never_part_end_at_the_work_bound() {
     let p = rod(1.0, 0.09);
     let (pose, form, branches) = read(&p);
-    let wide = band_escalating(0.06);
+    let wide = band_escalating(0.05);
     let partner = Bracketed {
         surface: &p,
         form: &form,
@@ -423,7 +423,7 @@ fn two_arcs_that_narrow_and_never_part_end_at_the_work_bound() {
 /// read apart, and a point reads as it does with no neighbour**: at a
 /// band whose escalation is `0.04`, the rod's arcs, `0.18` apart, stand
 /// more than four escalations apart, so cells within the band of each
-/// arc stand apart; the first reading's cells, a rung (`0.089`) across,
+/// arc stand apart; the first reading's cells, a rung (`0.0625`) across,
 /// do not. Refined, both arcs carry; every point of each arc (bisected
 /// along the wall's iso-lines) reads on its own arc and not on the
 /// other; and the lower arc read alone, which keeps its first reading,

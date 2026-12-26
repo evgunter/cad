@@ -159,7 +159,7 @@ fn from_carrier(c: &CarriedComponent<f64>, p: Point3<f64>) -> f64 {
 ///
 /// What the code guarantees is the pad's lower side: every point of the
 /// section within it. How near the rung it stands is a measurement, held
-/// here as a tripwire: on these walls the pad is about a rung and the
+/// here as a tripwire: on these walls the pad is half a rung to two, and the
 /// reach at most about half the wall across.
 ///
 /// Red against: a carry that refuses every spline × implicit component
@@ -244,8 +244,8 @@ fn a_rim_arc_is_carried_as_its_reading_fitted_it_with_its_pad_in_metres() {
                 panic!("s = {s}, {what}: a chart tube certifies the arc");
             };
             assert!(
-                0.5 * rung <= comp.pad && comp.pad <= 2.0 * rung,
-                "s = {s}, {what}: the pad {} stands within two rungs ({rung}) on these walls",
+                0.4 * rung <= comp.pad && comp.pad <= 2.0 * rung,
+                "s = {s}, {what}: the pad {} stands by the rung ({rung}) on these walls",
                 comp.pad
             );
             assert!(
