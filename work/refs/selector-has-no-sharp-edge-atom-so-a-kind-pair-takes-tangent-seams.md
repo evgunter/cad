@@ -2,12 +2,12 @@
 id: selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-seams
 kind: issue
 title: select: no convexity atom (GS-Q2), so a kind-pair description cannot tell a crease from a tangent seam — the GS-Q2 Convex/Reflex demand row
-status: open
+status: dispatched
 opened: 2026-10-02
 priority: P1
 cost: M
-design: true
 pr: 11357
+branch: reads/edge-turn
 ---
 
 
@@ -65,3 +65,12 @@ Moved from WIRETAIL to REFS on 2026-11-20, by `git mv`, when WIRETAIL merged int
 
 - 2026-12-23 — P1, from P3: a design page marks this as *Not yet*, and
   two demos already want it and work round it.
+
+**Decided** (Ev, PR 11357, 2026-12-26: "yes, i think so! though i
+haven't fully thought it through"). A description of an edge can say
+which way it turns: a set out of convex, smooth and concave, read from
+the class that the finished body keeps, refusing where it keeps none.
+`docs/SELECT-DESIGN.md` has the rule. The description is asked once and
+its answer stored as names, so changing the atom later changes no saved
+document. **Review tier: single, full**, since a selection that matches
+wrongly says nothing.

@@ -2,13 +2,13 @@
 id: select-gs-q2-ground-no-longer-holds
 kind: issue
 title: SELECT-DESIGN's GS-Q2 ruled against an edge-convexity selector atom on the ground that the kernel read one point of an edge; the wedge fold now gives a whole-edge verdict, so the ground is gone and the ruling is Ev's to revisit
-status: open
+status: dispatched
 opened: 2026-11-14
 priority: P1
 cost: E
-design: true
 rides_with: selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-seams
 pr: 11357
+branch: reads/edge-turn
 ---
 
 
