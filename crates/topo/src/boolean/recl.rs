@@ -3693,6 +3693,7 @@ mod tests {
                     params: (0.0, 1.0),
                     from: geom_brep::curve_pair::SpanEnd::Start,
                     recorded,
+                    rims: Vec::new(),
                 }),
                 end: None,
                 face: None,
