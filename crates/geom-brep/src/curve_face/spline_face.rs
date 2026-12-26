@@ -237,6 +237,7 @@ const NARROWINGS: u32 = 64;
 /// boxes, which is what isolated meetings take.
 /// No answer about the face rests on it. A meeting off the face may be
 /// listed at one count and not at another, and the caller drops it.
+// work-bound: construction — past it a box is left out as off the face where it would be cut on, so a meeting off the face is listed or not, and the caller drops it either way
 const ASK_PAST: usize = 128;
 
 /// **Whether every point of a chart box, `[u, v]`, lies off the face, past
