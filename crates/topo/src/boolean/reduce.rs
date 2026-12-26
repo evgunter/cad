@@ -2012,14 +2012,15 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // The edge lies in the face's plane (the pose's `Lies`): the
     // line lane's `(Zero, Zero)` posture, both endpoints through
     // `vertex_on_face`, the interior left to the neighbour faces.
-    // But a closed edge between two faces glued `Tangent` to this one, whose
-    // touch is the edge itself: no pair of faces answers for it, so it is
-    // recorded whole ([`settle_in_face`]).
+    // But a closed edge of a face glued `Tangent` to this one is where the two
+    // touch, and no pair of faces answers for it, so it is recorded whole
+    // ([`settle_in_face`]). An edge of a face lying in this one is that pair's.
     let walls = [edge.he_plus, edge.he_minus].map(|he| (x_is, x.face_of_linked(he)));
     let the_touch = u == v
+        && !rides
         && walls
             .into_iter()
-            .all(|wall| declared.tangent_operand_pair(wall, (x_is.other(), face)));
+            .any(|wall| declared.tangent_operand_pair(wall, (x_is.other(), face)));
     let mark = contacts.splits.mark(x_is);
     let mut in_plane = |y: &mut Body<T>, contacts: &mut ContactAcc| {
         if the_touch {
@@ -2391,8 +2392,8 @@ fn face_vertices<T: Decide>(
 /// A fragment of a line edge read on a face's carrier by its ends: the
 /// line lane's in a planar face's plane ([`LyingIn::Plane`]), or
 /// [`curved_face_arm`]'s on a curved face ([`LyingIn::Curved`]); or a
-/// closed conic lying in a planar face that both its walls are glued
-/// `Tangent` to, the curve the three touch along; named
+/// closed conic lying in a planar face that a wall of it is glued
+/// `Tangent` to, the curve the two touch along; named
 /// as it stood when read: `fragment`, before every split from `mark` on.
 /// Its pieces are what those splits made of it ([`super::Mints::pieces_since`]),
 /// so each piece's ends are the fragment's ends or vertices those splits

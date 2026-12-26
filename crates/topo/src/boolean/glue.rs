@@ -185,9 +185,9 @@ impl GlueCensus {
 /// a core or a radius that does not read counts as holding):
 ///
 /// - **The crossing clause.** An edge of either operand stands within
-///   reach of the circle and is neither a rim riding the circle
-///   ([`crate::rim_wedge::rides`]), other than a seam of the glued
-///   carrier lying on it, nor an edge whose every face the
+///   reach of the circle and is neither an edge riding the circle
+///   ([`crate::rim_wedge::rides`]), a rim or a seam of the glued face's
+///   carrier, nor an edge whose every face the
 ///   circle does not cut (a face on the glued face's carrier, or one
 ///   ending on the circle, with a boundary edge riding it). The reach is
 ///   one parting radius `ρ` ([`geom_brep::CoaxialTangent::parting`], the
@@ -265,7 +265,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                 .map(|curve| crate::rim_wedge::rides(curve, rim, band));
             match rides {
                 // An edge the circle runs along is the faces' own: a rim, or
-                // an edge the glued face's carrier carries on past.
+                // a seam that the glued face's carrier runs on past.
                 Some(Ok(true)) => true,
                 // Off the circle: the faces' own where the circle cuts
                 // none of them.

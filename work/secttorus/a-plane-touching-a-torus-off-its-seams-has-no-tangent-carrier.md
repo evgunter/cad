@@ -19,7 +19,7 @@ The donut of `a-plane-tilted-45-degrees-against-a-torus-refuses-its-march-at-lim
 - a plane parallel to the axis touching the inner equator (`x' ≥ 1.5`), and a Villarceau (bitangent) plane through the centre, each turned 40° about the axis so the touch is off the seam meridian: `GermSectionUnbuilt { why: Carry(Unminted(Tangent)) }`. The tangent component is minted in `pair_section::torus` `tangent_component` for `PtStance::Tilted(None)` and refused as `CarryRefusal::Unminted`.
 - a plane touching the outer equator, turned 40°, and a plane tilted 30° touching the tube at one point: `FallbackExtentUnsupported`, the section certificate's `Refusal::Tangent`.
 
-The same touches on the donut's seams refuse earlier, in the reduction (TANG's `a-donut-resting-on-a-plane-along-a-seam-parallel-refuses-curved-boolean-unsupported`).
+The same touches on the donut's seam meridian refuse earlier, in the reduction, as `CurvedBooleanUnsupported { Torus }` (pinned by `germ_plane_torus_frame::a_touching_plane_is_glued_along_a_parallel_and_refuses_elsewhere`). They are this row's too: TANG's `a-donut-resting-on-a-plane-along-a-seam-parallel-refuses-curved-boolean-unsupported` closed for the touch along a parallel, and measured that these three do not build off the seam.
 
 ## Coupling
 

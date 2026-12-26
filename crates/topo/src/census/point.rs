@@ -31,7 +31,7 @@
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
 
 use super::curved::{self, decided_as};
-use super::{CensusUnsupportedCause, FaceContainment, PairFindings, TakesUndecided};
+use super::{CensusUnsupportedCause, FaceContainment, PairFindings, TakesUndecided, TouchUnread};
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
 use crate::validate::ValidationError;
@@ -641,17 +641,12 @@ fn leaves<T: geom_brep::ScalarLanes>(
 /// face or wholly outside it, as one point of it does. Placed `Out`, the
 /// record is stale, and a placement that escalates refuses.
 ///
-/// Inside a planar face, a closed edge whose two walls are both tangent to
-/// the face along it is a curve touch, and is confirmed by the `Tangent`
-/// table of each wall and the face along the whole edge, material sides
-/// included ([`crate::boolean::tangent_table_along`], `[topology.tiers]`).
-/// Such an edge ends nowhere, so no record bounds it. A wall that the table
-/// rules through the face's material is the interference of the two solids,
-/// or a fault of the one's boundary.
-///
-/// Any other curved edge may lie in the face, and nothing is read of its
-/// touch: the census has no lane for one that ends in the face, or that a
-/// wall leaves at an angle ([`crate::contact::ContactReach::NoLane`]).
+/// Inside a planar face, a closed circle ends nowhere, so no record bounds
+/// it, and it is a curve touch where neither of its walls goes into the
+/// face's material ([`circle_wall`]). Any other curved edge may lie in the
+/// face, and nothing is read of its touch: the census has no lane for one
+/// that ends in the face or lies in a curved one
+/// ([`crate::contact::ContactReach::NoLane`]).
 pub(super) fn lies_in_face<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
@@ -659,7 +654,6 @@ pub(super) fn lies_in_face<T: crate::props::AtRestPolicy>(
     band: Band,
     errors: &mut PairFindings,
 ) -> Read {
-    use crate::contact::{ContactRefusal, TangentRow, TangentRuling, TangentVerdict};
     use crate::separating::{Item, apart, face_axes, world_axes};
     let mut axes = face_axes([(body, face)], band);
     axes.extend(world_axes());
@@ -692,38 +686,26 @@ pub(super) fn lies_in_face<T: crate::props::AtRestPolicy>(
             Some(at) => inside = at == Some(FaceContainment::In),
         }
     }
+    let lone = corners
+        .iter()
+        .all(|&q| matches!(curved::on_curved_interior(body, edge, q, band), Ok(false)));
     let (start, stop) = crate::query::edge_ends(body, edge);
+    let closed = start == stop && super::edge_is_circle(body, edge);
+    let curve = body.proven_edge(edge).certified();
     let planar = matches!(
         body.proven_face(face).surface(),
         Ok(geom::Surface::Plane { .. })
     );
-    let lone = corners
-        .iter()
-        .all(|&q| matches!(curved::on_curved_interior(body, edge, q, band), Ok(false)));
-    let curve = body.proven_edge(edge).certified();
-    let no_lane = || {
-        refused(
-            "a curved edge lying on a face's carrier, not read outside the face: the census \
-             reads the touch along a closed edge that both its walls are tangent along, in a \
-             planar face, and no other",
-            crate::contact::ContactReach::NoLane,
-        )
-    };
-    let (true, true, true, true, Some(curve)) = (inside, planar, lone, start == stop, curve) else {
-        errors.unread(EntityId::Edge(edge), no_lane());
+    let (true, true, true, true, Some(curve)) = (inside, lone, closed, planar, curve) else {
+        errors.unread(EntityId::Edge(edge), circle_no_lane());
         return Read::Pushed;
     };
-    let walls = [record.he_plus, record.he_minus].map(|he| body.face_of_linked(he));
-    for wall in walls {
-        let along = (curve.carrier(), curve.params());
-        let cause = match crate::boolean::tangent_table_along(body, [wall, face], along, band) {
-            Ok(TangentVerdict::Touch(_)) => continue,
-            Ok(TangentVerdict::Ruled(TangentRuling::Row {
-                row: TangentRow::Overlap | TangentRow::SensesAligned,
-                ..
-            })) => {
-                let at = curve.carrier().eval(curve.params().0);
-                let witness = super::witness(at);
+    let along = (curve.carrier(), curve.params());
+    for half in [record.he_plus, record.he_minus] {
+        match circle_wall(body, (edge, half), face, along, band) {
+            Ok(Sign::Positive) => {}
+            Ok(_) => {
+                let witness = super::witness(along.0.eval(along.1.0));
                 errors.push(if super::in_one_solid(body, edge, face) {
                     ValidationError::FaceThroughEdgeWedge {
                         edge,
@@ -739,23 +721,122 @@ pub(super) fn lies_in_face<T: crate::props::AtRestPolicy>(
                 });
                 return Read::Pushed;
             }
-            Ok(TangentVerdict::Ruled(_)) => no_lane(),
-            Ok(TangentVerdict::InBand(why)) => {
-                errors.undecided(why.diag());
+            Err(WallUnread::InBand(why)) => {
+                errors.undecided(why);
                 return Read::Pushed;
             }
-            Ok(TangentVerdict::NotCertifiable(why)) => {
-                CensusUnsupportedCause::ContactLane(ContactRefusal::NotCertifiable {
-                    what: why.what(),
-                    reach: why.reach(),
-                })
+            Err(WallUnread::Touch(why)) => {
+                errors.push(ValidationError::FaceThroughEdgeWedgeUndecided {
+                    edge,
+                    face,
+                    witness: super::witness(along.0.eval(along.1.0)),
+                    why,
+                });
+                return Read::Pushed;
             }
-            Err(why) => CensusUnsupportedCause::ContactLane(why),
-        };
-        errors.unread(EntityId::Edge(edge), cause);
-        return Read::Pushed;
+            Err(WallUnread::Unread(cause)) => {
+                errors.unread(EntityId::Edge(edge), cause);
+                return Read::Pushed;
+            }
+        }
     }
     Read::Met
+}
+
+fn circle_no_lane() -> CensusUnsupportedCause {
+    refused(
+        "a curved edge lying on a face's carrier, not read outside the face: the census reads \
+         the touch along a whole circle in a planar face, each wall tangent to the face along \
+         it or a plane, cylinder, cone or sphere, and no other",
+        crate::contact::ContactReach::NoLane,
+    )
+}
+
+/// Why a wall's side is not read ([`circle_wall`]).
+enum WallUnread {
+    InBand(geom_core::Indeterminate),
+    /// The edge's wedge is not read where the wall leaves.
+    Touch(TouchUnread),
+    Unread(CensusUnsupportedCause),
+}
+
+/// **Which side of planar face `face` the wall of `half` goes to** off its
+/// `edge`, a whole circle lying in the face: `Positive` out of the face's
+/// material, `Negative` into it.
+///
+/// A wall tangent to the face along the circle is read by the `Tangent`
+/// table of the two, material sides included
+/// ([`crate::boolean::tangent_table_along`], `[topology.tiers]`). A cylinder,
+/// a cone or a sphere that holds a whole circle is turned about the circle's
+/// axis, and it meets the circle's plane there alone, as a second plane does:
+/// so where such a wall is not tangent, the side it leaves to at one point is
+/// its side at every point, and it does not come back. A torus holds circles
+/// that it is not turned about, and is read where it is tangent only.
+///
+/// The material lies between the two walls, so two that both leave upward
+/// hold it above the face unless it fills the rest of the turn. That is a
+/// wall whose own normal faces up as it leaves with the other's: the
+/// direction straight down is then inside the edge's wedge, which is read
+/// first.
+fn circle_wall<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    (edge, half): (EdgeKey, crate::entity::HalfEdgeKey),
+    face: FaceKey,
+    along: (&geom::Curve3<T>, (T, T)),
+    band: Band,
+) -> Result<Sign, WallUnread> {
+    use crate::contact::{ContactRefusal, TangentRow, TangentRuling, TangentVerdict};
+    let table = |why| WallUnread::Unread(CensusUnsupportedCause::ContactLane(why));
+    let wall = body.face_of_linked(half);
+    match crate::boolean::tangent_table_along(body, [wall, face], along, band).map_err(table)? {
+        TangentVerdict::Touch(_) => return Ok(Sign::Positive),
+        TangentVerdict::Ruled(TangentRuling::Row {
+            row: TangentRow::Overlap | TangentRow::SensesAligned,
+            ..
+        }) => return Ok(Sign::Negative),
+        TangentVerdict::Ruled(_) => {}
+        TangentVerdict::InBand(why) => return Err(WallUnread::InBand(why.diag())),
+        TangentVerdict::NotCertifiable(why) => {
+            return Err(table(ContactRefusal::NotCertifiable {
+                what: why.what(),
+                reach: why.reach(),
+            }));
+        }
+    }
+    let turned = matches!(
+        body.proven_face(wall).surface(),
+        Ok(geom::Surface::Plane { .. }
+            | geom::Surface::Cylinder { .. }
+            | geom::Surface::Cone { .. }
+            | geom::Surface::Sphere { .. })
+    );
+    if !turned {
+        return Err(WallUnread::Unread(circle_no_lane()));
+    }
+    let unread = |why| {
+        WallUnread::Touch(match why {
+            super::WedgeRefusal::Inside(_) | super::WedgeRefusal::Undecided(_) => {
+                TouchUnread::InBand
+            }
+            super::WedgeRefusal::Unread(_, why) => why,
+        })
+    };
+    let at = along.0.eval(along.1.0);
+    let w = super::curved_edge_at(body, edge, along.1.0)
+        .and_then(|e| super::wedge(body, &e, at, band))
+        .map_err(unread)?;
+    let up = crate::separating::planar_axis(body, face, band)
+        .ok_or_else(|| WallUnread::Unread(circle_no_lane()))?
+        .get();
+    if super::strictly_inside(&w, -up, band).map_err(unread)? {
+        return Ok(Sign::Negative);
+    }
+    let sheet = if body.proven_edge(edge).record().he_plus == half {
+        w.own
+    } else {
+        w.next
+    };
+    super::wall_leaves(sheet.dot(up), w.arm, band).map_err(WallUnread::InBand)
 }
 
 /// Whether curved `edge` is decided to meet edge `bound` nowhere: neither

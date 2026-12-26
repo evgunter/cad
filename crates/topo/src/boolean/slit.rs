@@ -1810,7 +1810,10 @@ struct Held {
 /// vertex of them on the edge. A closed edge is asked as an open one is:
 /// its ends are one vertex, so the faces both its ends lie on are the
 /// faces that vertex lies on.
-fn riders<T: crate::props::AtRestPolicy, F: Fn(Cell) -> Result<super::ops::End, super::ops::Unspelled>>(
+fn riders<
+    T: crate::props::AtRestPolicy,
+    F: Fn(Cell) -> Result<super::ops::End, super::ops::Unspelled>,
+>(
     body: &Body<T>,
     contacts: &ContactRecords,
     read_back: &ReadBack<F>,
@@ -1970,7 +1973,10 @@ struct Names {
 /// where an unread carrier's edge has both its faces going into `f`'s
 /// material. [`walls_inside`]'s refusals but `Crossed`, where it
 /// reads the faces.
-fn holding<T: crate::props::AtRestPolicy, F: Fn(Cell) -> Result<super::ops::End, super::ops::Unspelled>>(
+fn holding<
+    T: crate::props::AtRestPolicy,
+    F: Fn(Cell) -> Result<super::ops::End, super::ops::Unspelled>,
+>(
     body: &Body<T>,
     named: &[&Contact],
     e: EdgeKey,
@@ -2845,7 +2851,10 @@ mod torus_rows {
 /// curved, does not bend away from it ([`bend_across`]);
 /// [`BooleanError::Escalated`] where a side,
 /// a bend, or a normal, is in band.
-fn walls_inside<T: geom_brep::ScalarLanes, F: Fn(Cell) -> Result<super::ops::End, super::ops::Unspelled>>(
+fn walls_inside<
+    T: geom_brep::ScalarLanes,
+    F: Fn(Cell) -> Result<super::ops::End, super::ops::Unspelled>,
+>(
     body: &Body<T>,
     e: EdgeKey,
     f: FaceKey,
@@ -4654,7 +4663,9 @@ mod spline_rider {
     use std::collections::BTreeSet;
 
     /// The read-back of a body no operation made: each cell as itself.
-    fn as_read() -> ReadBack<impl Fn(Cell) -> Result<crate::boolean::ops::End, crate::boolean::ops::Unspelled>> {
+    fn as_read()
+    -> ReadBack<impl Fn(Cell) -> Result<crate::boolean::ops::End, crate::boolean::ops::Unspelled>>
+    {
         ReadBack::new(|c| Ok((crate::boolean::Operand::A, c)))
     }
 

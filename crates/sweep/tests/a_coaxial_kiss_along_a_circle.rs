@@ -461,59 +461,6 @@ fn a_hair_off_the_circle_answers_one_kind_in_both_orders() {
     }
 }
 
-/// **A torus whose own parallel edge lies on the circle**: its profile's
-/// vertices at the tube's top and bottom put an edge on the circle the
-/// torus touches the plate along, or the slab it is sunk in. That edge is
-/// a seam of the glued carrier lying on the circle: it would part the
-/// torus's face along the circle itself, a parting the Boolean does not
-/// build, so the glue door glues no circle there (`glue::decided_glue`)
-/// and every op refuses as on main (`CurvedBooleanUnsupported`, the
-/// torus).
-#[test]
-fn a_torus_edge_on_the_circle_refuses_its_parting_typed() {
-    let edged = |z: f64| {
-        revolved(
-            bulge_loop(vec![
-                (Point2::new(2.0, -0.5), 1.0),
-                (Point2::new(2.0, 0.5), 1.0),
-            ]),
-            z,
-        )
-    };
-    let torus_v = PI * PI;
-    for turned in [false, true] {
-        for (name, a, b, volumes, parted) in [
-            (
-                "on a plate",
-                edged(0.5),
-                extruded(vec![square(3.0)], -1.0, 0.0),
-                (torus_v, 36.0, 0.0),
-                ["A ∪ B", "B ∪ A"],
-            ),
-            (
-                "sunk in a slab",
-                edged(-0.5),
-                extruded(vec![square(3.0)], -2.0, 0.0),
-                (torus_v, 72.0, torus_v),
-                ["B ∖ A", "B ∖ A"],
-            ),
-        ] {
-            let a = at_rest("the torus", a, turned);
-            let b = at_rest("the plate", b, turned);
-            for (op, got, want) in every_op_both_orders(&a, &b, volumes, tol()) {
-                let _ = (want, parted);
-                assert!(
-                    matches!(
-                        got,
-                        Err(topo::BooleanError::CurvedBooleanUnsupported { .. })
-                    ),
-                    "{name}, turned {turned}, {op}: refuses as on main, got {got:?}"
-                );
-            }
-        }
-    }
-}
-
 /// **A torus in a bore of its outer radius refuses typed**: the torus
 /// `R = 2, r = 0.5` in a block `[−3, 3]² × [−1, 1]` bored by `r = 2.5`,
 /// tangent along its outer equator. The bore's seam rulings cross the
@@ -612,7 +559,7 @@ fn a_ball_with_its_poles_on_the_circle_refuses_typed() {
 }
 
 /// The n-ary union of `bodies`, each its own rank in list order.
-fn nary_union(bodies: &[AtRestBody<f64>]) -> topo::NaryRun<f64> {
+pub(crate) fn nary_union(bodies: &[AtRestBody<f64>]) -> topo::NaryRun<f64> {
     nary(topo::NaryOp::Union, bodies)
 }
 

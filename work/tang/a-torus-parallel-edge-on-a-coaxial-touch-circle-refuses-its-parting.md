@@ -2,10 +2,11 @@
 id: a-torus-parallel-edge-on-a-coaxial-touch-circle-refuses-its-parting
 kind: issue
 title: A torus whose own parallel edge lies on the circle it touches a plate along refuses EdgeInFace Tangent at the union and the nested crescent
-status: open
+status: closed
 opened: 2026-12-01
 priority: P3
 cost: M
+closed: 2026-12-26
 ---
 
 
@@ -55,3 +56,9 @@ refuses `CurvedBooleanUnsupported`; the ball's poles refuse
 `CurvedPierceUnsupported`, in the bore, the rod and on the rod's end,
 at every ε. Building it waits on the parting along the circle (or the
 pole's germ on it) and on widening the guard for it, with a row.
+
+## Closed (2026-12-26, TANG)
+
+Fixed with `a-donut-resting-on-a-plane-along-a-seam-parallel-refuses-curved-boolean-unsupported`, whose closing note says how. The union on a plate builds with the parallel on record, and every op of the slab builds but the slab less the torus, whose two cusp edges nothing builds.
+
+The ball with its poles on the circle still refuses `CurvedPierceUnsupported`: its edges end on the circle and do not ride it (`a_ball_with_its_poles_on_the_circle_refuses_typed`).

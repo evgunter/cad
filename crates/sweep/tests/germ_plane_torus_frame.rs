@@ -14,7 +14,10 @@
 //!   and `germ_plane_torus_spiric` hold the bodies to the truth);
 //! - any other transverse plane cuts a general spiric quartic, which
 //!   the section value marches and the join reads by its components;
-//! - a plane touching the torus keeps its on-carrier refusal.
+//! - a plane touching the torus along a parallel is glued and every op
+//!   answers (`a_donut_touching_a_plane_on_its_seams`), and one touching
+//!   it on its equator or along Villarceau circles keeps its on-carrier
+//!   refusal.
 //!
 //! The spec's frame arms are retired: no germ of these poses is read by
 //! a frame.
@@ -609,19 +612,27 @@ fn the_lilys_stem_glue_passes_the_chord_and_builds() {
     }
 }
 
-/// **A plane touching the torus keeps its on-carrier refusal**, ahead of
-/// the frame: square to the axis on the tube's top (P3, `y = 0.5`),
-/// parallel to it on the inner equator (S2, `x = 1.5`) and on the outer
-/// one (S4, `x = 2.5`), and the bitangent plane through the centre
-/// (V1, `asin(r/R)` off the equator plane). P3 touches the donut along
-/// its top parallel, which is the donut's own seam: the glue door glues
-/// no circle a seam of the glued carrier lies on (`glue::decided_glue`).
+/// **A plane square to the axis on the tube's top (P3, `y = 0.5`) builds
+/// every op**: it touches the donut along its top parallel, an edge of
+/// both its faces, which the glue door glues (`glue::decided_glue`).
+///
+/// **A plane that touches the donut on its seam meridian and crosses
+/// nothing it glues keeps its on-carrier refusal**, ahead of the frame:
+/// parallel to the axis on the outer equator (S4, `x = 2.5`), a touch at a
+/// point; on the inner one (S2, `x = 1.5`), whose section is a figure of
+/// eight with its node there; and the bitangent plane through the centre
+/// (V1, `asin(r/R)` off the equator plane), whose section is two circles
+/// crossing at two nodes. None is a coaxial circle, and none builds off
+/// the seam either
+/// (`work/secttorus/a-plane-touching-a-torus-off-its-seams-has-no-tangent-carrier.md`).
 #[test]
-fn a_touching_plane_keeps_its_on_carrier_refusal() {
+fn a_touching_plane_is_glued_along_a_parallel_and_refuses_elsewhere() {
     let d = donut();
+    for (op, door) in doors(&d, &above(0.5)) {
+        assert_eq!(door, Ok(TorusDoor::Built), "P3, {op}");
+    }
     let villarceau = (0.5_f64 / 2.0).asin();
     for (pose, p) in [
-        ("P3", above(0.5)),
         ("S2", half_space(Point3::new(1.5, 0.0, 0.0), Vec3::unit_x())),
         ("S4", half_space(Point3::new(2.5, 0.0, 0.0), Vec3::unit_x())),
         (
@@ -833,8 +844,8 @@ fn two_one_site_loops_on_one_face_pair_pass_the_dispatch() {
 /// door the donut does**, at `y = 0.5 − δ`: past the frame, the
 /// dispatch and the chord where the run's band reads the two circles
 /// apart, to a body or, where the cap is too thin for the run's band to
-/// read its shell, an escalation; at the on-carrier sector where the
-/// band reads them one tangent circle. The
+/// read its shell, an escalation; and glued along the one circle where
+/// the band reads them so. The
 /// one-face torus and the torus seamed on `y = 0` carry both circles on
 /// one face pair, each crossing a wrap edge once; the donut carries
 /// them on its outer and inner faces. Every body built is held to its
@@ -856,14 +867,13 @@ fn a_band_pose_under_the_tubes_top_reaches_the_donuts_door() {
         ] {
             // Inside the run's zero band the plane is tangent to the tube
             // along its top circle (`geom_brep::coaxial_tangent`). The
-            // glue door glues the circle where no seam of the torus lies
-            // on it (`glue::decided_glue`), so the one-face and seamed
-            // tori build through the glue, while the donut, seamed on
-            // that circle, keeps the on-carrier door. At the band's edge
+            // glue door glues the circle (`glue::decided_glue`), and every
+            // torus builds through the glue, the donut too, which is
+            // seamed on that circle. At the band's edge
             // the door cannot certify the circle's sag and refuses the
             // pair typed, every torus alike (`TangencyUnsupported`, C8),
             // where main stopped at the on-carrier door.
-            let (zero, glued) = (band_zero(), name != "the donut");
+            let zero = band_zero();
             for ((op, door), (_, want)) in doors(t, &p).into_iter().zip(&want) {
                 if delta == zero {
                     assert!(
@@ -873,7 +883,7 @@ fn a_band_pose_under_the_tubes_top_reaches_the_donuts_door() {
                     continue;
                 }
                 assert!(want.is_ok(), "δ = {delta}, the donut, {op}: {want:?}");
-                if delta < zero && glued {
+                if delta < zero {
                     assert_eq!(
                         door,
                         Ok(TorusDoor::Built),
@@ -902,7 +912,7 @@ fn a_band_pose_under_the_tubes_top_reaches_the_donuts_door() {
                     // Glued, a common part below the run's volume
                     // resolution is the touch's: empty.
                     assert!(
-                        delta < zero && glued && truth.abs() <= volume_tol(truth),
+                        delta < zero && truth.abs() <= volume_tol(truth),
                         "δ = {delta}, {name}, {op}: empty against the truth {truth}"
                     );
                     continue;
