@@ -5858,6 +5858,45 @@ mod tests {
         }
     }
 
+    /// **A form that is zero at an end is the place there times the form with
+    /// that zero off it**, at every place, and the zero coefficient, a digit of
+    /// rounding here, is not read. Red where a coefficient keeps its scale, or
+    /// takes the other end's.
+    #[test]
+    fn a_form_with_its_zero_off_is_the_form_over_the_place() {
+        let noise = 1e-3;
+        let form = |inner: [f64; 3], end: End| {
+            let [a, b, c] = inner;
+            Bern(match end {
+                End::Start => vec![noise, a, b, c],
+                End::Finish => vec![a, b, c, noise],
+            })
+        };
+        for end in [End::Start, End::Finish] {
+            let inner = [0.7, -1.3, 2.9];
+            let off = form(inner, end).without_zero_at(end);
+            let mut exact = form(inner, end);
+            let (at, k) = match end {
+                End::Start => (0, 0),
+                End::Finish => (3, 3),
+            };
+            exact.0[k] = 0.0;
+            assert!(
+                off.at(f64::from(at / 3)).abs() > 1.0,
+                "{end:?}: its own value there"
+            );
+            for i in 0..=8 {
+                let x = f64::from(i) / 8.0;
+                let place = match end {
+                    End::Start => x,
+                    End::Finish => 1.0 - x,
+                };
+                let apart = (place * off.at(x) - exact.at(x)).abs();
+                assert!(apart < 1e-14, "{end:?} at {x}: {apart}");
+            }
+        }
+    }
+
     /// **A crossing in band at every member is terminal at either sign**:
     /// the other sign is decided against, which no narrower box changes, so
     /// a drive refuses the leaf and does not split it. Red where a rejected
