@@ -60,6 +60,8 @@ mod scene_body_delta;
 mod skinned;
 #[path = "snowman.rs"]
 mod snowman;
+#[path = "soapdish.rs"]
+mod soapdish;
 #[path = "teapot.rs"]
 mod teapot;
 #[path = "teapot_document.rs"]
