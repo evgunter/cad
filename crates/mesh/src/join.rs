@@ -577,6 +577,11 @@ fn held(
 ///   `FoldedTriangle`, one off the surface past δ the certificate's
 ///   refusal; a piece that does neither is meshed, over the trim, and no
 ///   check of the join reads that.
+/// - **On a spheroid, the ray's point and not the foot**: the chart reads
+///   the surface point on the midpoint's ray from the centre, which is
+///   the sphere's foot under the stretch the spheroid is of it. A
+///   triangle's side of the surface at its corners' image is a fact the
+///   stretch keeps, so what a sphere's split does not fold, this does not.
 /// - **By surface kind, the chart midpoint**: a spindle sheet and a spline
 ///   or fitted face have no foot in closed form, and keep it. So does a
 ///   side whose midpoint has no single foot, on a cylinder's, cone's or
@@ -611,6 +616,8 @@ fn point_at(
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
         | Surface::Torus { .. } => surface.foot(mid),
+        // The point its ray from the centre reads, which has none there.
+        Surface::Spheroid { frame, .. } => ((mid - frame.origin()).norm() > 0.0).then_some(mid),
         _ => None,
     };
     let (Some(foot), Some(frame)) = (foot, surface.frame()) else {
@@ -645,6 +652,11 @@ fn point_at(
         }
         // atan2: chart — the chart's own closed form
         Surface::Sphere { .. } => [copy(Real::atan2(y, x), chart[0]), Real::atan2(h, rho)],
+        // atan2: chart — the chart's own closed form
+        Surface::Spheroid { radii, .. } => [
+            copy(Real::atan2(y, x), chart[0]),
+            Real::atan2(h / radii.polar_radius(), rho / radii.equatorial_radius()),
+        ],
         Surface::Torus { ring, .. } => {
             // atan2: chart — the chart's own closed form
             let v = copy(Real::atan2(h, rho - ring.major_radius()), chart[1]);
@@ -955,6 +967,41 @@ mod tests {
             [0.5, 0.7],
             "a spindle sheet keeps its chart midpoint"
         );
+    }
+
+    /// **A spheroid's side splits where the sphere's does** that it is a
+    /// stretch of: between the same two chart points, a pole among them,
+    /// prolate and oblate to 10:1.
+    #[test]
+    fn a_spheroids_side_splits_where_its_spheres_does() {
+        let tol = Tol::witness();
+        let sphere = Surface::Sphere {
+            frame: frame(),
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        let pole = [7.0, core::f64::consts::FRAC_PI_2];
+        for (a, c) in [(1.0, 10.0), (10.0, 1.0), (0.3, 0.3)] {
+            let spheroid = Surface::Spheroid {
+                frame: frame(),
+                radii: geom::SpheroidRadii::fixture(a, c, tol),
+            };
+            for (from, to, at_pole) in [
+                ([0.1, 0.4], [0.9, 1.0], false),
+                ([5.9, -0.4], [6.6, 0.5], false),
+                ([1.0, 1.1], [3.0, 0.3], false),
+                (pole, [0.5, 0.3], true),
+            ] {
+                let split = |s: &Surface<f64>| {
+                    let ends = (s.eval(from[0], from[1]), s.eval(to[0], to[1]));
+                    point_at(s, ends, (from, at_pole), (to, false))
+                };
+                let (got, want) = (split(&spheroid), split(&sphere));
+                assert!(
+                    (got[0] - want[0]).abs() < 1e-12 && (got[1] - want[1]).abs() < 1e-12,
+                    "a {a} c {c}, {from:?} to {to:?}: {got:?} against {want:?}"
+                );
+            }
+        }
     }
 
     /// **`held` alone, the unit row it is**: a piece handed straight to it

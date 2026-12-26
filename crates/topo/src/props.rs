@@ -6483,7 +6483,7 @@ fn edges_of<T: Decide>(loops: &[FlatLoop<T>]) -> Vec<Vec<LoopEdge<T>>> {
 
 /// **A face's closed form**, at whatever scalar its geometry is read
 /// at, over every loop: a plane, a cylinder, a torus, a cone, and a
-/// sphere (which also reads its sense). The face walk runs it
+/// sphere or a spheroid (which also read their sense). The face walk runs it
 /// at the walk's scalar, and at a scalar that rounds [`QuadLane`]'s
 /// `closed_form` runs it again at the interval scalar over the same
 /// geometry lifted ([`rederive`]).
@@ -7888,7 +7888,8 @@ pub(crate) fn seam_region<T: Decide>(
 /// `geom_brep::props::require_cone_cap`'s gates, every spline's vector
 /// area enclosed), any other curved face trimmed by an ellipse, a spiric
 /// or a spline ([`trims`]), and a described spline face whatever bounds
-/// it. Structural, on the surface and carrier kinds,
+/// it. A spheroid's never is: its meridians are ellipses that its closed
+/// form reads, and no quadrature reads its chart. Structural, on the surface and carrier kinds,
 /// never a runtime fallback: [`face_flux_about`] dispatches on it and
 /// [`shell_reference`] reads it.
 fn takes_quadrature<'a, T: Decide + 'a>(
@@ -7899,6 +7900,7 @@ fn takes_quadrature<'a, T: Decide + 'a>(
     match surface {
         Surface::Plane { .. } => carriers().any(curved_rim),
         Surface::Cone { .. } => carriers().any(|c| trims(c) && c.conic().is_none()),
+        Surface::Spheroid { .. } => false,
         _ => surface.spline_chart().is_some() || carriers().any(trims),
     }
 }
@@ -8113,8 +8115,7 @@ fn face_flux_about<T: Decide>(
                 | Surface::Cylinder { .. }
                 | Surface::Plane { .. }
                 | Surface::Sphere { .. }
-                // No lane measures a spheroid, and the refusal is its
-                // kind's, ring or none.
+                // A spheroid is read by its closed form alone.
                 | Surface::Spheroid { .. }
                 | Surface::Torus { .. }
                 | Surface::Nurbs(_)

@@ -123,8 +123,7 @@ fn revolved<T: Lane>(what: &str, lp: ProfileLoop<T>, x: f64, turn: Revolution<f6
     sweep::revolve(&vp, axis, turn, tol())
         .unwrap_or_else(|e| panic!("{what}: {e:?}"))
         .body
-        .body()
-        .clone()
+        .into_body()
 }
 
 /// Asks tier 3 of `body` itself: at a box scalar the build's own leaf is

@@ -128,8 +128,9 @@ pub enum TessellateError {
         /// WHICH class refused and the real blocker.
         note: &'static str,
     },
-    /// A face on a surface kind no lane meshes yet: a spheroid. The face
-    /// is valid; its lattice and its certificate are not built.
+    /// A face on a surface kind that no lane meshes: the face is valid, and
+    /// its lattice and its certificate are not built. Every kind there is
+    /// has a lane, so nothing raises it.
     UnsupportedSurface {
         /// The face.
         face: FaceKey,

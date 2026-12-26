@@ -115,18 +115,17 @@
 //! and refuses at the commit, which is the case the typed refusal
 //! exists for.
 //!
-//! # Survival, and the hazard it does not cover
+//! # Survival
 //!
 //! [`Seats::reconcile`] is the consumer's obligation — the application
 //! calls it once per frame ([`crate::tools::Tools::reconcile`] is where
-//! that happens) — and a consumer that forgets it is not reliably
-//! caught later. It guards the DELETED-node case only: a `RecipeNodeId`
-//! is a small per-document counter, so once the document is REPLACED
-//! under held picks (a `NewDocument`, an open, an undo past the picks'
-//! inserts) fresh inserts re-mint the same small ids and stale picks
-//! silently denote the NEW nodes. That aliasing is a class hazard of
-//! layer-3 state holding `RecipeNodeId`s across history rewinds,
-//! tracked as issue #1384.
+//! that happens). It asks the document in hand whether it holds each
+//! picked node, and that is the whole question within one document's
+//! history: a `RecipeNodeId` names one authored node, so an insert after
+//! an undo past the pick's own mints the picked id again only where it is
+//! the same insert (`crates/editor-core/IDENTITY.md`, DI1). A replaced
+//! document (`NewDocument`, an open) drops the picks whole
+//! ([`crate::tools::Tools::document_replaced`]).
 //!
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).

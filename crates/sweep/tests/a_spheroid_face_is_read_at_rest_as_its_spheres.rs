@@ -172,7 +172,7 @@ fn a_spheroids_face_overlaps_itself() {
     for body in [&sphere, &body] {
         let whole = topo::boolean::CarrierRegion::face(body, face);
         let meeting = topo::boolean::region_meeting(whole, whole, band()).unwrap();
-        assert_eq!(meeting.least, Some(topo::boolean::RegionMeets::Area));
+        assert_eq!(meeting.at_least(topo::boolean::RegionMeets::Area), Ok(true));
         let region = topo::chart_region_overlap(body, face, body, face, band());
         assert!(
             matches!(region, Ok(topo::ChartOverlap::PositiveArea)),
@@ -181,18 +181,31 @@ fn a_spheroids_face_overlaps_itself() {
     }
 }
 
-/// **A point is not placed against a spheroid's body yet**, wherever it
-/// stands, and the refusal is of the face's kind. The last is one whose
-/// rays meet nothing.
+/// **A spheroid's body measures as its sphere's**: volume and area.
 #[test]
-fn a_point_against_a_spheroids_body_refuses_by_its_kind() {
+fn a_spheroids_body_measures_as_its_spheres() {
+    let sphere = dome(1.0, tol());
+    let measured = |body: &Body<f64>| {
+        let settle = topo::Settle::Resolution(geom_core::quantity::Length::from_meters(1e-9));
+        let (_, held) = topo::test_support::measure_to(body, settle, tol()).unwrap();
+        let (lo, hi) = held.volume.unwrap().pair();
+        [0.5 * (lo + hi), held.surface_area]
+    };
+    let (got, want) = (measured(&restated(&sphere).0), measured(&sphere));
+    for (got, want) in got.into_iter().zip(want) {
+        assert!((got - want).abs() < 1e-14, "{got} against {want}");
+    }
+}
+
+/// **A point whose rays cross a spheroid's face is refused by the face's
+/// kind**, inside the body and out of it; one whose rays meet nothing is
+/// placed by the volume's sign.
+#[test]
+fn a_ray_across_a_spheroid_refuses_by_its_kind() {
     let (body, _) = restated(&dome(1.0, tol()));
-    for q in [
-        Point3::new(0.0, 0.0, 0.0),
-        Point3::new(0.1, 0.2, 1.2),
-        Point3::new(5.0, 0.1, 0.2),
-    ] {
-        let got = topo::point_in_solid(&body, q, band(), tol());
+    let placed = |q| topo::point_in_solid(&body, q, band(), tol());
+    for q in [Point3::new(0.0, 0.0, 0.0), Point3::new(0.1, 0.2, 1.2)] {
+        let got = placed(q);
         assert!(
             matches!(
                 got,
@@ -204,6 +217,8 @@ fn a_point_against_a_spheroids_body_refuses_by_its_kind() {
             "{q:?}: {got:?}"
         );
     }
+    let far = placed(Point3::new(5.0, 0.1, 0.2));
+    assert!(matches!(far, Ok(topo::SolidContainment::Out)), "{far:?}");
 }
 
 /// **A placed or mirrored spheroid is the image of its points**: a motion

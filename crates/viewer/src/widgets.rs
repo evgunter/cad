@@ -394,15 +394,10 @@ pub(crate) fn sentence_drawn(
                     Mentioned::Node(node) => crate::nodes::node_hover(node),
                     Mentioned::Var(var) => crate::nodes::var_hover(var),
                 }));
-                // An unnamed variable the document holds reads as its
-                // reader (VR2).
-                let text = match mention.var() {
-                    Some(var) if var.name().is_none() && on_screen.var(var.id()).is_some() => {
-                        crate::props::variable_label(on_screen, var.id())
-                    }
-                    _ => crate::nodes::mention_in(on_screen, mention),
-                };
-                (text, crate::relations::link(on_screen, mention))
+                (
+                    crate::nodes::mention_in(on_screen, mention),
+                    crate::relations::link(on_screen, mention),
+                )
             }
         })
         .collect();
