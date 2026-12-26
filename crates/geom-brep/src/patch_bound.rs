@@ -98,7 +98,9 @@ use std::sync::{Arc, LazyLock, Mutex};
 use crate::recourse::{NARROW_SPAN, NARROW_SPAN_RECOURSE};
 use geom::surfaces::NurbsSurface;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{Interval, certified_hi, certified_lo, cross, max_bound, norm_sq, norm_sup};
+use geom_core::interval::{
+    Interval, certified_hi, certified_lo, cross, max_bound, norm_sq, norm_sup,
+};
 use geom_core::linalg::min_norm::hull_norm_inf;
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::net::{TensorChannels, TensorCoeffs, TensorNet};
@@ -1434,9 +1436,7 @@ impl<'a> SpanBlocks<'a> {
     fn block(&self, su: Span<'_>, sv: Span<'_>) -> (Vec<[Interval; 3]>, Vec<Interval>, [f64; 3]) {
         let nv = self.n.knots_v_f64_interim().control_count();
         let points = on_window(su, sv, |iu, iv| self.n.control()[iu * nv + iv].to_array());
-        let weights = on_window(su, sv, |iu, iv| {
-            Interval::point(self.weights[iu * nv + iv])
-        });
+        let weights = on_window(su, sv, |iu, iv| Interval::point(self.weights[iu * nv + iv]));
         let frame = points[0].map(geom_core::interval::middle_of);
         (points, weights, frame)
     }
@@ -2250,21 +2250,12 @@ pub(crate) mod tests {
         let s = core::f64::consts::FRAC_PI_4.cos();
         let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).expect("ku");
         let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("kv");
-        let arc = [
-            (1.0, 0.0),
-            (1.0, 1.0),
-            (0.0, 1.0),
-            (-1.0, 1.0),
-            (-1.0, 0.0),
-        ];
+        let arc = [(1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (-1.0, 1.0), (-1.0, 0.0)];
         let control = arc
             .iter()
             .flat_map(|&(x, y)| [0.0, 1.0].map(|z| geom_core::Point3::new(x, y, z)))
             .collect();
-        let weights = [1.0, s, 1.0, s, 1.0]
-            .iter()
-            .flat_map(|&w| [w; 2])
-            .collect();
+        let weights = [1.0, s, 1.0, s, 1.0].iter().flat_map(|&w| [w; 2]).collect();
         NurbsSurface::new(ku, kv, control, weights).expect("door")
     }
 

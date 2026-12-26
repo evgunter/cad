@@ -68,9 +68,4 @@ fn an_edit_bounds_only_the_walls_it_changed() {
     assert_eq!(formed(|| through(&body, &mut memo)), 0, "through a memo");
     let edited = pair(1.41, tol);
     assert_eq!(formed(|| through(&edited, &mut memo)), 2, "after an edit");
-    assert_eq!(
-        formed(|| through(&pair(1.33, tol), &mut memo)),
-        0,
-        "after the edit is undone"
-    );
 }

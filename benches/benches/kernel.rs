@@ -6,8 +6,8 @@
 //! did not exist, which made the gate a deadlock rather than a
 //! deferral. These benchmarks (the washer and the torus are each
 //! tessellated at two chordal tolerances, so five scenarios are eight
-//! rows, and the lens loft's two readings beside them) are the first per-kernel wall-clock numbers this repository
-//! has had.
+//! rows, and the lens loft's two rows beside them) are the first
+//! per-kernel wall-clock numbers this repository has had.
 //!
 //! **Reporting, never gating** — `memories/perf-measurement-lane.md`.
 //! No CI row fails on a millisecond here. The lane's product is the
@@ -191,7 +191,7 @@ fn torus() -> pncad::topo::AtRestBody<f64> {
 /// spans each. A leaf blade, or any swept section with a rounded side.
 fn lens_loft(width: f64) -> pncad::topo::AtRestBody<f64> {
     let tol = Tol::witness();
-    let section = |half: f64| {
+    let section = |half: f64| -> Vec<ProfileLoop<f64>> {
         let arc = |q: f64, p: Point2<f64>| Via { q: p2(0.0, q), p };
         let ridge = Open
             .at(p2(half, 0.0))

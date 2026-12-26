@@ -290,6 +290,8 @@ failure-output = "immediate-final"
 #    1 s  editor-core::all review_10701_b::review_two_readers_of_one_assembly_record_alike_under_a_drawn_schedule
 #   0.3 s  editor-core::all review_10701_b::review_the_threads_counts_are_the_serial_walks
 #   0.3 s  editor-core::all review_10701_b::review_two_readers_of_one_assembly_record_alike_whichever_ran_first
+# Two pairs of lofts joined and meshed, to count the walls bounded (this box, dev, alone):
+#    6.6 s  mesh::all a_spline_wall_is_bounded_once::an_edit_bounds_only_the_walls_it_changed
 # Lofts split by a plane across their spline walls, both halves meshed and measured
 # (this box, numeric crates at opt 1, alone), and one through the verb:
 #   1.41 s  sweep::all a_plane_splits_a_loft::a_barrel_cut_across_shares_its_cut_and_keeps_its_walls
@@ -4935,7 +4937,7 @@ not (
   (binary_id(geom-brep) & test(=polygon_orientation::rows::a_loop_wound_round_many_times_reads_its_sign)) |
   (binary_id(mesh::all) & test(=a_ring_outside_its_face_refuses::a_pocket_in_a_caps_rim_chords_lens_beside_a_torus_meshes)) |
   (binary_id(mesh::all) & test(=m5_pr11_trimmed::a_wide_tilted_cylinder_meshes_at_every_delta)) |
-  (binary_id(mesh::all) & (test(=a_cut_beside_a_bound_cell_meshes::a_barrel_cut_on_a_line_of_its_bound_meshes) | test(=a_cut_beside_a_bound_cell_meshes::a_barrel_cut_a_hair_past_a_line_of_its_bound_meshes_below) | test(=a_cut_beside_a_bound_cell_meshes::a_barrel_cut_a_hair_past_a_line_of_its_bound_meshes_above) | test(=a_cut_beside_a_bound_cell_meshes::a_loft_cut_at_its_own_knot_meshes) | test(=a_cut_beside_a_bound_cell_meshes::a_strip_at_each_end_and_one_along_part_of_a_wall_mesh) | test(=a_cut_beside_a_bound_cell_meshes::a_lattice_past_the_cap_refuses_typed))) |
+  (binary_id(mesh::all) & (test(=a_spline_wall_is_bounded_once::an_edit_bounds_only_the_walls_it_changed) | test(=a_cut_beside_a_bound_cell_meshes::a_barrel_cut_on_a_line_of_its_bound_meshes) | test(=a_cut_beside_a_bound_cell_meshes::a_barrel_cut_a_hair_past_a_line_of_its_bound_meshes_below) | test(=a_cut_beside_a_bound_cell_meshes::a_barrel_cut_a_hair_past_a_line_of_its_bound_meshes_above) | test(=a_cut_beside_a_bound_cell_meshes::a_loft_cut_at_its_own_knot_meshes) | test(=a_cut_beside_a_bound_cell_meshes::a_strip_at_each_end_and_one_along_part_of_a_wall_mesh) | test(=a_cut_beside_a_bound_cell_meshes::a_lattice_past_the_cap_refuses_typed))) |
   (binary_id(mesh::all) & (test(=a_filleted_rods_cap_meshes::a_filleted_tee_meshes) | test(=a_filleted_rods_cap_meshes::a_filleted_rod_meshes_whole_and_pierced))) |
   (binary_id(mesh) & (test(=lens::tests::forty_holes_in_one_lens_clear_in_four_rounds) | test(=lens::tests::the_lens_budget_refuses_typed_when_it_is_spent))) |
   (binary_id(sweep::all) & test(=a_moved_cap_beside_a_tapered_wall_is_the_walls_iso::a_moved_cap_beside_a_tapered_wall_is_the_walls_iso)) |
