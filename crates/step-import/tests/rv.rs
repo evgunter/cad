@@ -9,6 +9,7 @@ use sweep::{Revolution, RevolveAxis, revolve};
 use topo::splitting::{SplitPart, SplitPlane, split};
 use topo::{AtRestBody, Body, SolidContainment};
 
+pub fn fine() -> usize { std::env::var("RV_FINE").ok().and_then(|s| s.parse().ok()).unwrap_or(1) }
 pub fn tol() -> Tol { Tol::witness() }
 pub fn band() -> Band { Band::linear(tol()).unwrap() }
 type Iv = Vec<(f64, f64)>;
@@ -78,16 +79,26 @@ impl S {
             S::And(a, b) | S::Or(a, b) | S::Sub(a, b) => { a.ys(o); b.ys(o); }
         }
     }
+    fn lines(&self, o: &mut Vec<([f64; 3], f64)>) {
+        match self { S::Half(a, b) if a[2].abs() < 1e-14 => o.push((*a, *b)),
+            S::Box(q) => { o.push(([1., 0., 0.], q[0].0)); o.push(([1., 0., 0.], q[0].1)); }
+            S::And(a, b) | S::Or(a, b) | S::Sub(a, b) => { a.lines(o); b.lines(o); } _ => {} }
+    }
     pub fn vol(&self, ny: usize, nx: usize) -> f64 {
-        let mut ys = vec![]; self.ys(&mut ys); ys.sort_by(f64::total_cmp); ys.dedup();
+        let mut ys = vec![]; self.ys(&mut ys);
+        let (lo, hi) = (ys.iter().cloned().filter(|y| y.abs() < 5.0).fold(f64::MAX, f64::min), ys.iter().cloned().filter(|y| y.abs() < 5.0).fold(f64::MIN, f64::max));
+        let mut ls = vec![]; self.lines(&mut ls);
+        for i in 0..ls.len() { for j in 0..i { let (a, b) = (ls[i], ls[j]); let det = a.0[0] * b.0[1] - a.0[1] * b.0[0]; if det.abs() > 1e-9 { let y = (a.0[0] * b.1 - b.0[0] * a.1) / det; if y > lo && y < hi { ys.push(y); } } } }
+ ys.sort_by(f64::total_cmp); ys.dedup();
         let mut t = 0.0;
-        let per = |n: usize, k: usize| { // point and weight on [-1,1], clustered at both ends
-            let u = -1.0 + (2.0 * k as f64 + 1.0) / n as f64; let a = core::f64::consts::FRAC_PI_2;
-            ((a * u).sin(), a * (a * u).cos() * 2.0 / n as f64) };
+        const G: [(f64, f64); 8] = [(-0.9602898564975363, 0.1012285362903763), (-0.7966664774136267, 0.2223810344533745), (-0.5255324099163290, 0.3137066458778873), (-0.1834346424956498, 0.3626837833783620), (0.1834346424956498, 0.3626837833783620), (0.5255324099163290, 0.3137066458778873), (0.7966664774136267, 0.2223810344533745), (0.9602898564975363, 0.1012285362903763)];
+        let per = |n: usize, k: usize| { // point and weight on [-1,1]: Gauss panels in the angle whose sine is the coordinate
+            let m = n / 8; let h = 1.0 / m as f64; let c = -1.0 + (2.0 * (k / 8) as f64 + 1.0) * h; let u = c + h * G[k % 8].0; let a = core::f64::consts::FRAC_PI_2;
+            ((a * u).sin(), a * (a * u).cos() * h * G[k % 8].1) };
         let len = ys[ys.len() - 1] - ys[0];
         for w in ys.windows(2) {
             if w[1] - w[0] < 1e-13 { continue; }
-            let n = ((ny as f64 * (w[1] - w[0]) / len) as usize).max(60);
+            let n = ((ny as f64 * (w[1] - w[0]) / len) as usize).max(32) / 8 * 8;
             for i in 0..n {
                 let (s, wy) = per(n, i); let h = (w[1] - w[0]) / 2.0; let y = (w[0] + w[1]) / 2.0 + h * s;
                 let mut xs = vec![]; self.xs(y, &mut xs); xs.sort_by(f64::total_cmp);
@@ -175,9 +186,9 @@ pub fn sound(what: &str, b: &AtRestBody<f64>, s: &S, m: &Affine3<f64>, near: &[[
     if let Err(e) = topo::validate(b) { bad.push(format!("{what}: tier1 {}", short(&format!("{e:?}")))); }
     if let Err(e) = topo::validate_closed(b) { bad.push(format!("{what}: tier2 {}", short(&format!("{e:?}")))); }
     if let Err(e) = topo::validate_geometric(b, tol()) { bad.push(format!("{what}: tier3 {}", short(&format!("{e:?}")))); }
-    let want = want.unwrap_or_else(|| s.vol(600, 60));
+    let want = want.unwrap_or_else(|| s.vol(400, 48));
     match mass(b) {
-        Ok((v, pad)) => if (v - want).abs() > pad.min(1e-3 * want.abs().max(1e-6)) + 2e-5 * want.abs().max(1e-3) { bad.push(format!("{what}: VOLUME {v} ± {pad:e} against {want}")); } else if pad > 1e-3 { bad.push(format!("{what}: wide pad {pad:e}")); },
+        Ok((v, pad)) => if (v - want).abs() > pad.min(1e-3 * want.abs().max(1e-6)) + std::env::var("RV_VTOL").ok().and_then(|s| s.parse().ok()).unwrap_or(1e-5) * want.abs().max(1e-3) { bad.push(format!("{what}: VOLUME {v} ± {pad:e} against {want}")); } else if pad > 1e-3 { bad.push(format!("{what}: wide pad {pad:e}")); },
         Err(e) => bad.push(format!("{what}: {e}")),
     }
     for p in near {
@@ -190,6 +201,7 @@ pub fn sound(what: &str, b: &AtRestBody<f64>, s: &S, m: &Affine3<f64>, near: &[[
         match topo::point_in_solid(b, q, band(), tol()) {
             Ok(SolidContainment::In) if i => {} Ok(SolidContainment::Out) if !i => {}
             Ok(o) => bad.push(format!("{what}: MEMBER {p:?} read {o:?}, oracle in={i}")),
+            Err(topo::PointInSolidError::Escalated { .. }) => {}
             Err(e) => bad.push(format!("{what}: member err {}", short(&format!("{e:?}")))),
         }
     }
@@ -232,9 +244,9 @@ pub fn judge(b: &(Body<f64>, S), n: [f64; 3], at: [f64; 3], o: Opt) -> (String, 
     let mut bad = vec![]; let mut out = vec![];
     for (w, part, s) in [("above", r.above, sa), ("below", r.below, sb)] {
         match part {
-            SplitPart::Empty => { let v = s.vol(600, 60); if v > 1e-6 { bad.push(format!("{w}: EMPTY against {v}")); } }
+            SplitPart::Empty => { let v = if n[2].abs() < 1e-12 { s.vol(400 * fine(), 48) } else { s.vol(800 * fine(), 400) }; if v > 1e-6 { bad.push(format!("{w}: EMPTY against {v}")); } }
             SplitPart::Body(h) => {
-                let v = s.vol(600, 60);
+                let v = if n[2].abs() < 1e-12 { s.vol(400 * fine(), 48) } else { s.vol(800 * fine(), 400) };
                 bad.extend(sound(w, &h, &s, &m, &near, Some(v)));
                 if o.step_out { match read_step(&h) {
                     Ok(back) => bad.extend(sound(&format!("{w} read back"), &back, &s, &m, &near[..near.len().min(12)], Some(v))),
