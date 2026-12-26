@@ -2547,7 +2547,7 @@ fn pair_region_verified<T: crate::props::AtRestPolicy>(
     };
     match crate::boolean::rest_pair_verdict(body, fa, body, fb, band) {
         Ok(crate::contact::RestVerdict::Rest(_)) => {}
-        Ok(_) => return Ok(Ok(Sign::Zero)),
+        Ok(_) => return Ok(Ok(meets_sign(false))),
         // A refusal in band is on the attempt's frame, which the door reads.
         Err(_) => return Ok(Err(AttemptEnd::Unsettled)),
     }
@@ -2569,8 +2569,8 @@ fn ends_the_question(refusal: &ChartRegionError) -> bool {
 /// The region door's answer as a question of the reader door says it.
 fn area_sign(overlap: crate::chart_region::ChartOverlap) -> Sign {
     match overlap {
-        crate::chart_region::ChartOverlap::PositiveArea => Sign::Positive,
-        crate::chart_region::ChartOverlap::Empty => Sign::Zero,
+        crate::chart_region::ChartOverlap::PositiveArea => meets_sign(true),
+        crate::chart_region::ChartOverlap::Empty => meets_sign(false),
     }
 }
 
@@ -11037,7 +11037,7 @@ enum InteriorReport {
 }
 
 /// **Whether two faces on one carrier share interior**
-/// (`CensusRead::SharesInterior`, Positive where they do): the question
+/// (`CensusRead::SharesInterior`, yes or no): the question
 /// [`same_side_overlap`] and [`aligned_area`] put, read in turn through the
 /// reader door. The region door's two frame orders, the faces' own reading
 /// where either order refused in a way that reading decides, and the
@@ -11127,7 +11127,7 @@ fn shared_interior<T: geom_brep::ScalarLanes>(
                 }
                 InteriorReading::Separation => {
                     if faces_apart((body, fa.key), (body, fb.key), &[], sweep_pad(band), band) {
-                        Ok(Ok(Sign::Zero))
+                        Ok(Ok(meets_sign(false)))
                     } else {
                         // A smaller box's covers are smaller, and may stand apart.
                         ended(AttemptEnd::Unsettled, Report::NotApart)
@@ -11159,9 +11159,9 @@ fn shared_interior<T: geom_brep::ScalarLanes>(
 }
 
 /// Whether two faces' interiors meet, as a question of the reader door says
-/// it.
+/// it: a yes or a no, as a `bool` answer is recorded ([`k_stats::Answer`]).
 const fn meets_sign(meet: bool) -> Sign {
-    if meet { Sign::Positive } else { Sign::Zero }
+    if meet { Sign::Positive } else { Sign::Negative }
 }
 
 /// Whether the region door's area gate rejected the sign it decided
@@ -11280,7 +11280,7 @@ fn one_record_overlap<T: geom_brep::ScalarLanes>(
                 }
                 RecordReading::Faces => {
                     match face_interiors_meet(body, geo, fa, fb, facing, band) {
-                        Ok(false) => Ok(Ok(Sign::Zero)),
+                        Ok(false) => Ok(Ok(meets_sign(false))),
                         // No answer, at any member: each reads the meeting the box does.
                         Ok(true) => ended(AttemptEnd::Unread, None),
                         Err(why) => ended(why.ending(), None),
@@ -12369,6 +12369,8 @@ fn escalated(errors: &[ValidationError]) -> Vec<geom_core::Predicate> {
         })
         .collect()
 }
+#[cfg(test)]
+mod curved_attempt_rows;
 #[cfg(test)]
 mod held_tangent_touch_rows;
 #[cfg(test)]
@@ -18652,13 +18654,14 @@ fn search_meeting<I>(
 /// A probe of [`planar_interiors_meet`]: a vertex of one face against
 /// the other, or an edge of each.
 enum PlanarProbe<'g, T: Real> {
-    /// `x`'s vertex `v` against `y`, their cones read about `axis`, `x`'s
-    /// own outward normal.
+    /// `x`'s vertex `v`, at `p`, against `y`, their cones read about `axis`,
+    /// `x`'s own outward normal.
     Corner {
         x: &'g FaceGeo<T>,
         axis: Vec3<T>,
         y: &'g FaceGeo<T>,
         v: VertexKey,
+        p: Point3<T>,
     },
     Sides(&'g EdgeGeo<T>, &'g EdgeGeo<T>),
 }
@@ -18670,6 +18673,12 @@ enum PlanarProbe<'g, T: Real> {
 /// share material ([`RayReader::corners_meet`]). Where the interiors meet, a point
 /// of the meeting's boundary is one of the three, so `Ok(false)` is a
 /// certificate that they do not. One question, [`CensusRead::PlanarShared`].
+///
+/// **What refuses before the question leaves nothing on the record**, here a
+/// face that is no polygon, one with no normal and a corner with no point
+/// ([`InteriorsUnread::Unbuilt`]). Each is read off the arenas and no margin,
+/// so every member of a box refuses with it. A corner with no point refuses
+/// the pair, whatever another probe would find.
 ///
 /// **Two sides whose lines cross can read as a run** ([`Meeting::Overlap`]),
 /// which is no crossing, and the certificate stands without it. The two are
@@ -18697,21 +18706,21 @@ fn planar_interiors_meet<T: geom_brep::ScalarLanes>(
     };
     let (out_a, out_b) = (outward(fa)?, outward(fb)?);
     let mut read = PairFindings::of(EntityId::Face(fa.key), EntityId::Face(fb.key));
-    let corners = [(fa, out_a, fb), (fb, out_b, fa)]
-        .into_iter()
-        .flat_map(|(x, axis, y)| {
-            (x.boundary.iter()).map(move |&v| PlanarProbe::Corner { x, axis, y, v })
-        });
+    let mut corners = Vec::new();
+    for (x, axis, y) in [(fa, out_a, fb), (fb, out_b, fa)] {
+        for &v in &x.boundary {
+            let p = *geo.vmap.get(&v).ok_or(InteriorsUnread::Unbuilt)?;
+            corners.push(PlanarProbe::Corner { x, axis, y, v, p });
+        }
+    }
     let sides = geo.sides_of(fa.key).flat_map(|ea| {
         geo.sides_of(fb.key)
             .map(move |eb| PlanarProbe::Sides(ea, eb))
     });
-    search_meeting(CensusRead::PlanarShared, corners.chain(sides), |probe| {
+    let probes = corners.into_iter().chain(sides);
+    search_meeting(CensusRead::PlanarShared, probes, |probe| {
         match probe {
-            PlanarProbe::Corner { x, axis, y, v } => {
-                let Some(&p) = geo.vmap.get(&v) else {
-                    return Err(InteriorsUnread::Unbuilt);
-                };
+            PlanarProbe::Corner { x, axis, y, v, p } => {
                 match contain(body, y.plane(), p, band, &mut read) {
                     None => Err(InteriorsUnread::Undecided),
                     Some(FaceContainment::Out) => Ok(false),
@@ -18758,7 +18767,8 @@ fn planar_interiors_meet<T: geom_brep::ScalarLanes>(
 /// pieces decide. What it rests on is that the two say one fact: a place found
 /// is a point that both interiors reach, up to the band, and the pieces decide
 /// whether there is any. The search says yes or passes on. A search that finds
-/// no place says nothing about the faces, so it is never a no here. The two
+/// no place says nothing about the faces, so it is never a no here, and a
+/// kernel's fault that it meets is the pair's refusal. The two
 /// are read against each other at a point, near a tangency and near a shared
 /// corner (`a_place_found_is_never_a_meeting_the_pieces_deny`).
 fn face_interiors_meet<T: geom_brep::ScalarLanes>(
@@ -18773,47 +18783,32 @@ fn face_interiors_meet<T: geom_brep::ScalarLanes>(
         (Some(x), Some(y)) if x.polygon && y.polygon => {
             planar_interiors_meet(body, geo, x, y, facing, band)
         }
-        _ => {
-            let attempts = [InteriorsAttempt::Place, InteriorsAttempt::Pieces];
-            let read =
-                k_stats::read_in_turn_with(CensusRead::FacesShared, attempts, |attempt, _| {
-                    let read = match attempt {
-                        InteriorsAttempt::Place => {
-                            shared_interior_witness(body, geo, fa, fb, facing, band)
-                                .map(|SharedInterior| true)
-                        }
-                        InteriorsAttempt::Pieces => {
-                            arc_interiors_meet(body, geo, fa, fb, facing, band)
-                        }
-                    };
-                    Ok::<_, std::convert::Infallible>(read.map(Answered::<bool, ()>::bare).map_err(
-                        |report| Ended {
-                            ending: crate::ray_walk::AttemptRefusal::ending(&report),
-                            report,
-                        },
-                    ))
-                });
-            let Ok(read) = read;
-            read.map(|answered| answered.answer).map_err(|ended| {
-                // reader_door: refusal — neither attempt left a margin, and the record says that the question was refused
-                if matches!(ended, k_stats::Unanswered::Unrecorded { .. }) {
-                    k_stats::unanswered();
-                }
-                // reader_door: refusal — the pieces' refusal is the pair's
-                let refused = ended.into_attempts().pop();
-                refused.map_or(InteriorsUnread::Unbuilt, |(_, why)| why)
-            })
-        }
+        _ => faces_shared(
+            || shared_interior_witness(body, geo, fa, fb, facing, band),
+            || arc_interiors_meet(body, geo, fa, fb, facing, band),
+        ),
     }
 }
 
-/// An attempt at whether two faces share interior ([`face_interiors_meet`]).
-#[derive(Clone, Copy)]
-enum InteriorsAttempt {
-    /// [`shared_interior_witness`]: a place found, or it passes on.
-    Place,
-    /// [`arc_interiors_meet`].
-    Pieces,
+/// [`face_interiors_meet`]'s question over its two attempts: `place`, which
+/// finds one or passes on, then `pieces`, whose refusal is the pair's. A
+/// kernel's fault met by the first ends it ([`InteriorsUnread::NormalFault`]).
+fn faces_shared(
+    place: impl Fn() -> Result<SharedInterior, InteriorsUnread>,
+    pieces: impl Fn() -> Result<bool, InteriorsUnread>,
+) -> Result<bool, InteriorsUnread> {
+    let attempts: [&dyn Fn() -> Result<bool, InteriorsUnread>; 2] =
+        [&|| place().map(|SharedInterior| true), &pieces];
+    k_stats::ask_in_turn(
+        CensusRead::FacesShared,
+        attempts,
+        |attempt| attempt().map(Answered::<bool, ()>::bare),
+        |why| match why.refusal() {
+            Err(Aborts) => Err(Aborts),
+            standing => Ok(crate::ray_walk::ending_of(standing)),
+        },
+    )
+    .map(|answered| answered.answer)
 }
 
 /// A certificate that two faces' interiors meet

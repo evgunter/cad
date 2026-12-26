@@ -1,6 +1,9 @@
 //! **The census's searches as questions, a box against its members**: whether
 //! another edge overlaps a line, two edges' wedges overlap, two boundaries
-//! share a run, and two faces of one plane share interior or meet at a place.
+//! share a run, two faces of one plane share interior, meet or rest at a place,
+//! and a probe's vertices lie inside or outside. The two attempts at whether
+//! faces share interior are drawn against each other here on a plane, and on a
+//! curved carrier in `curved_attempt_rows`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -436,6 +439,46 @@ fn two_flat_faces_interiors_record_what_every_member_records() {
     }
     let tally = run(("planar", 0x1125_3004, 1_500), narrow, blocks, read, read);
     tally.holds("planar_interiors_meet", 180);
+}
+
+/// **A corner with no point refuses two flat faces**, whatever another probe
+/// finds. The two blocks share interior, and every other corner says so.
+#[test]
+fn a_corner_with_no_point_refuses_two_flat_faces() {
+    let still = |x: f64| (x, 0.0, 0.0);
+    let block = |at: f64| Shape::Block([still(at); 2], [still(at + 1.0); 2]);
+    let (body, [a, b]) = faces(0.0, &[block(0.0), block(0.5)], Facing::Same).unwrap();
+    let mut geo = snapshot(&body);
+    let read = |geo: &Geo<f64>| {
+        let [x, y] = [a, b].map(|f| planar_face(geo, f).unwrap());
+        planar_interiors_meet(&body, geo, x, y, Facing::Same, band())
+    };
+    assert_eq!(read(&geo), Ok(true));
+    let corner = planar_face(&geo, a).unwrap().boundary.first().copied();
+    geo.vmap.remove(&corner.unwrap());
+    assert_eq!(read(&geo), Err(InteriorsUnread::Unbuilt));
+}
+
+/// **A fault that the search for a place meets is the pair's refusal**, and any
+/// other refusal of it passes on to the pieces.
+#[test]
+fn a_fault_met_by_the_search_for_a_place_is_not_passed_on() {
+    let asked = std::cell::Cell::new(0);
+    let read = |place: InteriorsUnread| {
+        asked.set(0);
+        faces_shared(
+            || Err(place),
+            || {
+                asked.set(asked.get() + 1);
+                Ok(false)
+            },
+        )
+    };
+    for passed in [InteriorsUnread::Undecided, InteriorsUnread::Unbuilt] {
+        assert_eq!((read(passed), asked.get()), (Ok(false), 1), "{passed:?}");
+    }
+    let fault = InteriorsUnread::NormalFault;
+    assert_eq!((read(fault), asked.get()), (Err(fault), 0));
 }
 
 /// [`halves`], and discs' arcs that touch a unit arc or cross it shallowly.
