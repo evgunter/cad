@@ -169,7 +169,7 @@ impl<T: Decide> Pose<T> {
     pub(super) fn meets(&self, span: &Span<'_, T>, surface: &geom::Surface<T>) -> bool {
         match self {
             Self::Lies(_) | Self::Through(_) => true,
-            Self::Tangent(touch) => touch.on_run || bounds_the_turn(span, surface),
+            Self::Tangent(_) => bounds_the_turn(span, surface),
             Self::Apart | Self::Isolated(_) => false,
         }
     }
