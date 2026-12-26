@@ -7,7 +7,10 @@
 //!   finds with them what it finds of the body alone, and logs what it logs
 //!   alone but for the session box, whose rows are stated at [`moved_rows`].
 //! - The session box admits and refuses the same bodies either way, in the
-//!   same words, whichever of its readings admits them.
+//!   same words, whichever of its readings admits them. Where the covers
+//!   admit, what it read before them is off the log ([`stage_rows`]); where
+//!   they leave the reach undecided, it reads as it does alone.
+//! - What a cover left undecided is on the log of whoever decides by it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -62,6 +65,17 @@ fn moved_rows(alone: &Recorded, covers: Recorded) -> Recorded {
         mark
     }));
     out
+}
+
+/// **The rows that leave where a finish's covers admit a body that stage 1
+/// does not**: the reach decisions of `alone` before the carriers' `stored`
+/// extents, which end the log either way. They are stage 1's one, which is
+/// negative, and stage 2's: toward each wall, each face's and then the whole
+/// body's.
+fn stage_rows(alone: &Recorded, stored: usize) -> Vec<Sign> {
+    let gone = &alone.verdicts[..alone.verdicts.len() - stored];
+    let reaches = gone.iter().filter(|v| v.predicate == reach());
+    reaches.map(|v| v.sign).collect()
 }
 
 fn by_text(log: &Recorded) -> String {
@@ -155,6 +169,14 @@ where
             // What is left is each carrier's stored extent, asked either way.
             assert!(alone.log.verdicts.ends_with(&rest[1..]), "{dz}");
             assert_eq!(finishing.covers, 0, "{dz}");
+            let gone = stage_rows(&alone.log, rest[1..].len());
+            assert_eq!(gone[0], stage_1, "{dz}");
+            let toward_walls = if stage_1 == Sign::Negative {
+                6 * (image.faces().count() + 1)
+            } else {
+                0
+            };
+            assert_eq!(gone.len(), 1 + toward_walls, "{dz}");
         } else {
             assert_eq!(rest[1..], alone.log.verdicts[..], "{dz}");
         }
@@ -202,4 +224,76 @@ fn a_finishs_session_box_refuses_a_cap_whose_apex_alone_is_past_it() {
 #[test]
 fn a_finishs_session_box_refuses_a_cap_whose_apex_alone_is_past_it_at_interval() {
     apex_past::<Interval>();
+}
+
+/// **A reach the covers leave undecided admits nothing**: a face on a cone
+/// that is not its own, whose cover's bound is finite and proves nothing.
+/// The box is then read as of the body alone, after the covers and their
+/// one undecided reach. *Breaks if* a finish's box admits on what it could
+/// not decide.
+#[test]
+fn a_finishs_session_box_falls_back_where_the_covers_decide_nothing() {
+    use topo::construction::{Construct, FaceSurface};
+    let (cone, wall) = topo::test_support::cone_cap_in::<Interval>(0.5, 1.0, tol());
+    let cone = cone.face_surface(wall).unwrap().clone();
+    let mut undecided = 0;
+    for (what, body) in cert_corpus::corpus::<Interval>() {
+        for (face, _) in body.faces() {
+            let mut image = body.clone();
+            let surface = FaceSurface::New {
+                surface: cone.clone(),
+                sense: geom_brep::FaceSense::ALONG,
+            };
+            if image
+                .set_face_surface_unvouched_for_tests(face, surface)
+                .is_err()
+            {
+                continue;
+            }
+            let [alone, finishing] = session_box_both_ways(&image, band());
+            assert_eq!(finishing.found, alone.found, "{what}");
+            let covers = covers_log(&image, band());
+            let left = finishing.log.escalations.len() - covers.escalations.len();
+            if left == alone.log.escalations.len() {
+                continue;
+            }
+            undecided += 1;
+            assert_eq!(left, alone.log.escalations.len() + 1, "{what}");
+            let mut verdicts = covers.verdicts;
+            verdicts.extend(alone.log.verdicts);
+            assert_eq!(finishing.log.verdicts, verdicts, "{what}");
+        }
+    }
+    assert!(undecided > 0, "the premise: some cover proves nothing");
+}
+
+/// **What a cover leaves undecided is on the log of whoever decides by it**,
+/// the session box and check 12 at each ball, as where each reads the cover
+/// itself: a bowl whose place is known to a tenth of the tolerance.
+#[test]
+fn what_a_cover_leaves_undecided_is_logged_wherever_a_finish_reads_it() {
+    let w = 0.1 * tol().eps();
+    let at = |x: f64| Interval::from_bounds(x - w, x + w);
+    let motion = RigidMotion::translation(Vec3::new(at(1.0), at(2.0), at(3.0))).unwrap();
+    let body = moved_unfinished(&sweep::test_support::bowl_at::<Interval>(tol()), &motion).unwrap();
+    let covers = covers_log(&body, band());
+    let left = covers.escalations.len();
+    assert!(left > 0, "the premise: a cover leaves something undecided");
+    let [alone, finishing] = session_box_both_ways(&body, band());
+    assert_eq!(finishing.found, alone.found);
+    assert_eq!(finishing.covers, 0);
+    let moved = moved_rows(&alone.log, covers.clone());
+    assert_eq!(by_text(&finishing.log), by_text(&moved));
+    let [alone, finishing] = topo::test_support::check_12_both_ways(&body, band(), tol());
+    assert_eq!(finishing.found, alone.found);
+    assert_eq!(finishing.covers, 0);
+    let of_covers = |log: &Recorded| {
+        let ours = |e: &&_| covers.escalations.contains(e);
+        log.escalations.iter().filter(ours).count()
+    };
+    assert!(
+        of_covers(&alone.log) > 0,
+        "the premise: check 12 asks that ball"
+    );
+    assert_eq!(by_text(&finishing.log), by_text(&alone.log));
 }

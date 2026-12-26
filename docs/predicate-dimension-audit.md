@@ -3847,7 +3847,7 @@ Notes (verified honest, kept for the design conversation):
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
 - **F94** (added by PERF's searches unit) the making of a body's face
-  boxes by its finish (`topo/src/face_boxes.rs` `Finishing::boxes`):
+  boxes by its finish (`topo/src/face_boxes.rs` `Finishing::made`):
   every decision a face's cover takes. Every row keeps its own dimension.
   - What keeps its verdicts and marks off the log is that **the making
     decides nothing, and whoever decides by a cover logs them for
@@ -3865,7 +3865,9 @@ Notes (verified honest, kept for the design conversation):
     whichever attempt made the boxes, as a reading of the covers would.
 
   **Kind: search.** Any cover that holds its face sizes a ray that reaches
-  past it, and the side the ray reads is decided on its own.
+  past it, and the side the ray reads is decided on its own. The session box
+  is no search: it admits by the covers, and so it logs what reading them
+  decided, as above.
 
   **Carried as `k_stats::unlogged("F94", ..)`**. Not a `decide_flagged`
   site; `LEDGER_FLAGGED_SITES` does not move. Rows, in `topo`

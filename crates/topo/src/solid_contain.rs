@@ -2175,6 +2175,10 @@ impl<'b, T: Decide> SolidFaces<'b, T> {
     /// every selected face as any do, its cover off the boxes the finish
     /// makes.
     pub(crate) fn finishing(self, boxes: &'b crate::face_boxes::Finishing<'b, T>) -> Self {
+        debug_assert!(
+            core::ptr::eq(boxes.body(), self.body),
+            "a selection's finish is not its body's"
+        );
         Self {
             boxes: SelectionBoxes::Finishing(boxes),
             ..self

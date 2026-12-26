@@ -60,7 +60,7 @@
 # carries no tier1 marker; a tier1 marker on a door that asserts or
 # scopes, or on no door (stale). And two pins against over-stripping:
 # `mev` must still read as asserting, and `glued_copy`
-# (the scope the merge doors compose, one call below the walk) as
+# (the scope the merge doors compose, below what the walk sees) as
 # opening and closing one with `close_gated`. A scope opened through
 # the RAII guard cannot be left open at all; what this adds is the
 # guardless pair, lexically, for the doors the walk sees (two opens

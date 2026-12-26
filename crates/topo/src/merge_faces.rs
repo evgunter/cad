@@ -1372,10 +1372,10 @@ impl UnmergedPair {
 /// stands at rest where the merge records its run as skipped (a period
 /// cut, a shape outside its inventory), and only there, so the merge is
 /// run on a copy of the body to learn which, where any curved pair
-/// continues ([`Body::merged_copy`]); a curved pair it glues is reported, and where that run
-/// refuses its call, every continuing curved pair is reported with the
-/// refusal, except on a body that is not a closed solid, which tier 2
-/// names and the merge does not read.
+/// continues ([`Body::merged_copy`]); a curved pair it glues is
+/// reported, and where that run refuses its call, every continuing curved
+/// pair is reported with the refusal, except on a body that is not a
+/// closed solid, which tier 2 names and the merge does not read.
 pub(crate) fn unmerged_pairs<'b, T: crate::props::AtRestPolicy>(
     body: impl Into<Subject<'b, T>>,
     band: Band,
@@ -2758,7 +2758,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // surgery: it is set aside here, its faces already named.
         //
         // One surgery scope over `work` for the whole run: the ring
-        // surgery inside every `merge_group` is self door's, and the
+        // surgery inside every `merge_group` is this door's, and the
         // closing gate is what certifies the run's result.
         //
         // The accepted mid-sequence cost of one scope: tier 1 is not
@@ -2868,7 +2868,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // surface: each is described again from the two faces it lies
         // between. After the gate, so a torn result reports its tier-2
         // errors, never a walk the describer could not make. That
-        // ordering is why self is a second scope, and a second tier-1
+        // ordering is why this is a second scope, and a second tier-1
         // derivation, rather than more work inside the gated one: the
         // describer needs the gate's verdict before it runs, and the
         // descriptions it writes need the sweep after

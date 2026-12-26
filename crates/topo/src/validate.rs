@@ -8000,13 +8000,12 @@ pub(crate) fn both_ways<T: crate::props::AtRestPolicy + geom_core::Bounds>(
     body: &Body<T>,
     ask: impl Fn(Subject<'_, T>) -> Result<(), Vec<ValidationError>>,
 ) -> [Logged; 2] {
-    let held = crate::face_boxes::HeldBoxes::default();
-    let finishing = crate::face_boxes::Finishing::into_held(body, &held);
+    let finishing = crate::face_boxes::Finishing::of(body);
     [body.into(), (&finishing).into()].map(|subject| {
         let scope = geom_core::k_stats::Bracket::open();
-        let (covers, found) =
+        let check = || geom_core::k_stats::checking(|| ask(subject));
         // cover-reader: namesake — counts the covers `ask` reads, for a pin
-            crate::cover::face_covers_during(|| geom_core::k_stats::checking(|| ask(subject)));
+        let (covers, found) = crate::cover::face_covers_during(check);
         Logged {
             found: found.map_err(|e| format!("{e:?}")),
             log: scope.finish(),
@@ -14061,9 +14060,9 @@ pub struct AtRestBody<T: crate::props::AtRestPolicy> {
     bar: Bar,
     kept: crate::finish::KeptTier3<T>,
     held: Option<std::sync::Arc<geom_core::k_stats::Recorded>>,
-    /// Its face boxes, made where its finish sizes check 7's rays or once
-    /// a search has asked
-    /// ([`crate::face_boxes::HeldBoxes`]).
+    /// Its face boxes ([`crate::face_boxes::HeldBoxes`]): those its finish
+    /// asked its session box of, and where it was not finished here (moved,
+    /// or carried from its arrivals), those the first search to ask made.
     boxes: crate::face_boxes::HeldBoxes<T>,
 }
 
@@ -14087,12 +14086,12 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     ) -> Result<Self, Vec<ValidationError>> {
         crate::finish::count_finish();
         let crate::finish::Built { body, records } = built;
-        let boxes = crate::face_boxes::HeldBoxes::default();
-        let finishing = crate::face_boxes::Finishing::into_held(&body, &boxes);
+        let finishing = crate::face_boxes::Finishing::of(&body);
         let (sign, facts, handed) = geom_core::k_stats::checking(|| {
             validate_composed((&finishing).into(), tol)
                 .map(|(certificate, facts, handed)| (certificate.into_parts(), facts, handed))
         })?;
+        let boxes = finishing.into_boxes();
         // The records, each read where it lies: one the census read and
         // did not confirm refuses; one no lane reads is held on its
         // citation, and the bar says so. Each meeting tier 3 handed on is
@@ -14256,15 +14255,17 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // gate's) the graft's tier 3 is theirs: carried, none of it
         // derived again. Otherwise it is derived.
         let (arrivals, parts, kept) = arrivals.into_parts();
-        let boxes = crate::face_boxes::HeldBoxes::default();
-        let kept = match kept {
-            Some(kept) => crate::finish::KeptTier3 {
-                sign: std::sync::Arc::new(Self::carried(&body, band, tol, &kept.sign)),
-                ..kept
-            },
+        let (kept, boxes) = match kept {
+            Some(kept) => {
+                let kept = crate::finish::KeptTier3 {
+                    sign: std::sync::Arc::new(Self::carried(&body, band, tol, &kept.sign)),
+                    ..kept
+                };
+                (kept, crate::face_boxes::HeldBoxes::default())
+            }
             None => {
                 crate::finish::count_finish();
-                let finishing = crate::face_boxes::Finishing::into_held(&body, &boxes);
+                let finishing = crate::face_boxes::Finishing::of(&body);
                 let (sign, facts, handed) = geom_core::k_stats::checking(|| {
                     validate_composed((&finishing).into(), tol).map(
                         |(certificate, facts, handed)| (certificate.into_parts(), facts, handed),
@@ -14281,7 +14282,8 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 // meetings, and a disjoint graft makes no new one inside a
                 // face or at a vertex.
                 handed.left_to_the_gate();
-                crate::finish::KeptTier3::new(sign, facts)
+                let kept = crate::finish::KeptTier3::new(sign, facts);
+                (kept, finishing.into_boxes())
             }
         };
         let region = CertifiedLanes::<T>::held().region;

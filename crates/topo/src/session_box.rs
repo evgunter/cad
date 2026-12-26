@@ -498,7 +498,7 @@ fn reach_of<T: geom_brep::ScalarLanes, E>(
         };
         let moved = surface_of(stored)?;
         let surface = moved.as_ref().unwrap_or(stored);
-        // cover-reader: refuses — a face's region bounded by its carrier and boundary alone, read first at every finish, move and placement: where it reaches past the box the face's own cover is read, so looseness here costs that read and never a verdict
+        // cover-reader: refuses — a face's region bounded by its carrier and boundary alone, read first at every move and placement and at every finish that its covers do not admit: where it reaches past the box the face's own cover is read, so looseness here costs that read and never a verdict
         Ok(crate::cover::face_cover_unproven(
             surface,
             // cover-reader: examines — whether a face has an outline, read only to pass to face_cover_unproven as face_cover reads it, so the stage-1 bound and the face's own cover read one boundary rule; it bounds nothing itself
@@ -617,14 +617,15 @@ pub(crate) fn in_session_box<'b, T: geom_brep::ScalarLanes>(
 /// [`past_its_carriers`] reads before any face's support narrows a wall,
 /// decided at once over the six, so it admits no body that one refuses.
 /// `false` says nothing of the body: no finish holds it, a face has no
-/// cover, a bound is not finite, or the bound reaches past the box.
+/// cover, or the bound is not finite, reaches past the box, or is not
+/// decided against it.
 fn within_its_boxes<T: geom_brep::ScalarLanes>(subject: Subject<'_, T>, band: Band) -> bool {
     let Some(world) = subject.finishing().and_then(|made| made.world(band)) else {
         return false;
     };
     let reach = points_only(subject.body(), |p| p).max(geom::cover::box_reach(world));
-    let past = geom_brep::session_box::past_the_box_as;
-    reach.is_bounded() && past(geom_brep::SessionBoxRead::Reach, reach, band).is_none()
+    let within = geom_brep::session_box::within_the_box_as;
+    reach.is_bounded() && within(geom_brep::SessionBoxRead::Reach, reach, band)
 }
 
 /// **`geom_brep::SessionBoxRead::Reach` of `body` where it stands under `motion`**:

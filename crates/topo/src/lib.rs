@@ -1888,8 +1888,7 @@ pub mod test_support {
     where
         T: crate::props::AtRestPolicy + geom_core::Bounds,
     {
-        let held = crate::face_boxes::HeldBoxes::default();
-        let finishing = crate::face_boxes::Finishing::into_held(body, &held);
+        let finishing = crate::face_boxes::Finishing::of(body);
         body.solids()
             .map(|(solid, _)| {
                 let every = crate::SolidFaces::of(body, solid)
