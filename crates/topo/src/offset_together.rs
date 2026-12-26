@@ -449,6 +449,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
             }
             (Curve3::Line(moved), moved.param(p_start), t1)
         };
+        crate::replace_face::corners_in_order(body, edge, (&carrier, (t0, t1)), point_at, band)?;
 
         let displacement = p_start - old_start;
         let sides = [
@@ -569,8 +570,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
             &m.faces,
         )?);
     }
-    crate::replace_face::move_points_then_rechart(&mut work, &moved, charts, &specs, tol)
-        .map_err(|error| crate::replace_face::corners_passed(error, &specs))?;
+    crate::replace_face::move_points_then_rechart(&mut work, &moved, charts, &specs, tol)?;
     // Tiers 1 and 2 over the WHOLE clone, in one walk (`Scope`'s docs
     // carry the account of what stays linear in the body).
     work.close_gated("offset_planes_together")

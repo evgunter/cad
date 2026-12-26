@@ -266,7 +266,20 @@ pub(super) fn fold_replace_face_error<T: Real>(
             other,
             why,
         },
-        R::MovedCornersPass { edge } => R::MovedCornersPass { edge },
+        R::MovedCornersPass { edge, cause } => R::MovedCornersPass {
+            edge,
+            cause: match cause {
+                topo::PassCause::UsedUp(topo::UsedUp { face, kind, width }) => {
+                    topo::PassCause::UsedUp(topo::UsedUp {
+                        face,
+                        kind,
+                        width: end(width, Supremum),
+                    })
+                }
+                topo::PassCause::Seam => topo::PassCause::Seam,
+                topo::PassCause::Unnamed => topo::PassCause::Unnamed,
+            },
+        },
         R::MovedEdgeOffRegion { edge, cause } => R::MovedEdgeOffRegion { edge, cause },
         R::EdgeUncovered { edge, source } => R::EdgeUncovered { edge, source },
         R::FittedBoundaryUnsupported { edge, what } => R::FittedBoundaryUnsupported { edge, what },
