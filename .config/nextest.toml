@@ -4899,7 +4899,7 @@ failure-output = "immediate-final"
 #    5.6 s  sweep::all two_round_rods_that_cross::two_rods_that_cross_at_right_angles_unite
 #   32.5 s  sweep::all two_round_rods_that_cross::two_rods_that_cross_unite_at_their_volume
 default-filter = """
-not (
+all() | not (
   (binary_id(sweep::all) & (test(=a_joint_typed_a_hair_off_tangent_builds::every_typed_tangent_joint_extrudes) | test(=a_joint_typed_a_hair_off_tangent_builds::every_operation_takes_a_typed_tangent_joint_in_either_operand) | test(=a_joint_typed_a_hair_off_tangent_builds::every_typed_tangent_joints_walls_are_embedded) | test(=a_joint_typed_a_hair_off_tangent_builds::every_typed_tangent_joint_is_worked_beside) | test(=a_joint_typed_a_hair_off_tangent_builds::every_typed_tangent_joint_revolves) | test(=a_joint_typed_a_hair_off_tangent_builds::a_typed_tangent_joint_revolves_in_part) | test(=a_joint_typed_a_hair_off_tangent_builds::a_typed_tangent_joints_walls_are_embedded))) |
   (binary_id(step-import::all) & test(=a_joint_a_hair_off_tangent_round_trips::a_revolved_joint_round_trips)) |
   (binary_id(editor-core::all) & (test(=refusal_concision::a_block_across_a_cones_wall_unions_through_the_document))) |
