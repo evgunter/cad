@@ -1,4 +1,4 @@
-//! The five scenarios PERF-PLAN §5 names, and nothing else.
+//! The five scenarios PERF-PLAN §5 names, and a loft with rational walls.
 //!
 //! # What this lane is for
 //!
@@ -6,8 +6,8 @@
 //! did not exist, which made the gate a deadlock rather than a
 //! deferral. These benchmarks (the washer and the torus are each
 //! tessellated at two chordal tolerances, so five scenarios are eight
-//! rows) are the first per-kernel wall-clock numbers this repository
-//! has had.
+//! rows, and the lens loft's two rows beside them) are the first
+//! per-kernel wall-clock numbers this repository has had.
 //!
 //! **Reporting, never gating** — `memories/perf-measurement-lane.md`.
 //! No CI row fails on a millisecond here. The lane's product is the
@@ -39,7 +39,7 @@
 //! which is the same instruction `docs/perf-data/rebuild-latency/`
 //! carries and for the same reason.
 //!
-//! **THE FOUR `tessellate/*` ROWS ARE READINGS AT A THREAD COUNT, and
+//! **THE `tessellate/*` ROWS ARE READINGS AT A THREAD COUNT, and
 //! the table above is a serial one.** `mesh::tessellate`'s per-face
 //! dispatch is D9 idiom 1 — an indexed parallel map over the face arena
 //! — so those rows now scale with the box, and a sample taken at one
@@ -67,6 +67,12 @@
 //!   The body is the tour's `hollowring` outer wall and 1e-4 is the
 //!   viewer's δ, so the row is the ring document's own tessellation
 //!   cost; 1e-3 gives the 1/δ shape.
+//! * `tessellate/lens_loft/*` — a wall whose section holds an arc, so its
+//!   mesh is sized and certified from the rational bound
+//!   (`geom_brep::patch_bound::chart_sups`), which is most of what it
+//!   costs. `first` meshes a loft no iteration has met, `again` one that
+//!   has been meshed: the two rows are what a person waits after an edit
+//!   that changes the walls and after one that does not.
 //! * `validate/tier23_washer` — the commit lane's validation ladder on a
 //!   revolved body (findings 4, 5, 16).
 //! * `mass_props/washer` and `validate/tier23_washer`, each with a
@@ -103,7 +109,7 @@
 //! sub-second an iteration while everything else is microseconds — so
 //! `tessellate` carries its own sample count.
 
-use criterion::{Criterion, criterion_group, criterion_main};
+use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use pncad::prelude::*;
 use pncad::tolerance::Tol;
 use std::hint::black_box;
@@ -180,11 +186,47 @@ fn torus() -> pncad::topo::AtRestBody<f64> {
     .body
 }
 
+/// A lens (two arcs) lofted through nine stations at degree 3, widest at
+/// its middle, where it is `width` across: two rational walls of six knot
+/// spans each. A leaf blade, or any swept section with a rounded side.
+fn lens_loft(width: f64) -> pncad::topo::AtRestBody<f64> {
+    let tol = Tol::witness();
+    let section = |half: f64| -> Vec<ProfileLoop<f64>> {
+        let arc = |q: f64, p: Point2<f64>| Via { q: p2(0.0, q), p };
+        let ridge = Open
+            .at(p2(half, 0.0))
+            .arc_to(arc(0.03, p2(-half, 0.0)), tol)
+            .expect("the ridge arc");
+        let keel = Via {
+            q: p2(0.0, -0.02),
+            p: Start,
+        };
+        vec![ridge.arc_to(keel, tol).expect("the keel arc").into()]
+    };
+    let (sections, places): (Vec<_>, Vec<_>) = (0..9)
+        .map(|k| {
+            let s = f64::from(k) / 8.0;
+            let half = 0.5 * (0.1 + 4.0 * (width - 0.1) * s * (1.0 - s));
+            let frame = RigidMotion::axes_xy(p3(0.0, 0.0, 1.25 * s));
+            (section(half), SketchPlane::from_frame(frame))
+        })
+        .unzip();
+    loft_body::<f64>(
+        &sections,
+        &places,
+        &pncad::sweep::LoftMatch::InOrder,
+        3,
+        tol,
+    )
+    .expect("the lens lofts")
+    .body
+}
+
 /// The tessellation rows. Own group, own sample count: at ~0.7 s an
 /// iteration the washer's 1e-6 row is most of the lane's wall clock,
 /// and criterion warns rather than overrunning if the budget is short.
 fn tessellation(c: &mut Criterion) {
-    // The thread count these four rows were taken at — in the run's own
+    // The thread count these rows were taken at — in the run's own
     // log, and in a file beside criterion's own output so the committed
     // sample carries it too (the module docs say why it is not in the
     // ids). `rayon`'s global pool is what `mesh::tessellate` runs its
@@ -226,6 +268,23 @@ fn tessellation(c: &mut Criterion) {
             });
         });
     }
+    group.measurement_time(Duration::from_secs(3));
+    let mesh = |body: &pncad::topo::AtRestBody<f64>| {
+        tessellate(black_box(body), black_box(1e-3), Tol::witness()).expect("the lens tessellates")
+    };
+    // A bound is held under its wall's numbers, so a first tessellation is
+    // of a loft whose numbers no iteration has had: each a nanometre wider.
+    let mut width = 0.17;
+    let mut unmet = || {
+        width += 1e-9;
+        lens_loft(width)
+    };
+    group.bench_function("lens_loft/first", |b| {
+        b.iter_batched_ref(&mut unmet, |body| mesh(body), BatchSize::PerIteration);
+    });
+    let body = lens_loft(0.17);
+    mesh(&body);
+    group.bench_function("lens_loft/again", |b| b.iter(|| mesh(&body)));
     group.finish();
 }
 

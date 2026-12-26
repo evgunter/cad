@@ -224,6 +224,8 @@ mod r2_sense_e2e;
 mod a_rim_corner_is_the_lifts;
 #[path = "a_seamless_band_refuses_its_outer_loop.rs"]
 mod a_seamless_band_refuses_its_outer_loop;
+#[path = "a_spline_wall_is_bounded_once.rs"]
+mod a_spline_wall_is_bounded_once;
 #[path = "a_thin_lemons_poles_are_its_rows.rs"]
 mod a_thin_lemons_poles_are_its_rows;
 #[path = "route_rows.rs"]

@@ -1,4 +1,4 @@
-//! **A bounded thread-local memo of a pure function**, the one shape
+//! **A bounded memo of a pure function**, the one shape
 //! the certification arithmetic's structural memos share (`carrier_net`'s
 //! span bases, `pcurve_cache`'s rounds, first-reading spans and twin
 //! span hulls, `offset_meters`' span cells cut at a resolution, which
@@ -10,7 +10,9 @@
 //! what a miss computes). It lives in a thread-local, so it needs no
 //! owner threaded through the doors that read it, and an entry left
 //! from another body or document is still that key's value, never
-//! stale.
+//! stale. One whose values outlive the thread that worked them out is a
+//! static that every thread reads ([`read_shared`]): `patch_bound`'s sup
+//! tables, which a face is meshed from again at each edit.
 //!
 //! **One capacity rule**: a memo has a room, and it is cleared whole
 //! before an entry that would take it past that. The room is a count of
@@ -26,6 +28,7 @@
 use core::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::Hash;
+use std::sync::{Mutex, PoisonError};
 use std::thread::LocalKey;
 
 use geom_core::CertifiedBounds;
@@ -61,6 +64,34 @@ impl<K, V> Memo<K, V> {
             weigh,
             counts: (0, 0),
         }
+    }
+}
+
+impl<K: Eq + Hash, V: Clone> Memo<K, V> {
+    /// The value held at `key`, counted as a hit or a miss.
+    fn hit(&mut self, key: &K) -> Option<V> {
+        let hit = self.map.get(key).cloned();
+        if hit.is_some() {
+            self.counts.0 += 1;
+        } else {
+            self.counts.1 += 1;
+        }
+        hit
+    }
+
+    /// Keeps `value` at `key`, clearing the memo first where it has no
+    /// room for it. A key held already is left as it is.
+    fn keep(&mut self, key: K, value: V) {
+        if self.map.contains_key(&key) {
+            return;
+        }
+        let weight = (self.weigh)(&key, &value);
+        if self.weight.saturating_add(weight) > self.room {
+            self.map.clear();
+            self.weight = 0;
+        }
+        self.weight = self.weight.saturating_add(weight);
+        self.map.insert(key, value);
     }
 }
 
@@ -135,30 +166,31 @@ pub(crate) fn read<K: Eq + Hash, V: Clone>(
     key: K,
     compute: impl FnOnce() -> V,
 ) -> V {
-    let hit = memo.with(|m| {
-        let mut m = m.borrow_mut();
-        let hit = m.map.get(&key).cloned();
-        if hit.is_some() {
-            m.counts.0 += 1;
-        } else {
-            m.counts.1 += 1;
-        }
-        hit
-    });
+    if let Some(hit) = memo.with(|m| m.borrow_mut().hit(&key)) {
+        return hit;
+    }
+    let value = compute();
+    memo.with(|m| m.borrow_mut().keep(key, value.clone()));
+    value
+}
+
+/// [`read`] of a memo that every thread shares. The lock is not held
+/// while `compute` runs, so two threads that miss one key at once each
+/// compute its value, and one of two equal values is kept.
+pub(crate) fn read_shared<K: Eq + Hash, V: Clone>(
+    memo: &Mutex<Memo<K, V>>,
+    key: K,
+    compute: impl FnOnce() -> V,
+) -> V {
+    // A panic elsewhere leaves no half-written entry: `compute` runs with
+    // the lock open.
+    let lock = || memo.lock().unwrap_or_else(PoisonError::into_inner);
+    let hit = lock().hit(&key);
     if let Some(hit) = hit {
         return hit;
     }
     let value = compute();
-    memo.with(|m| {
-        let mut m = m.borrow_mut();
-        let weight = (m.weigh)(&key, &value);
-        if m.weight.saturating_add(weight) > m.room {
-            m.map.clear();
-            m.weight = 0;
-        }
-        m.weight = m.weight.saturating_add(weight);
-        m.map.insert(key, value.clone());
-    });
+    lock().keep(key, value.clone());
     value
 }
 
