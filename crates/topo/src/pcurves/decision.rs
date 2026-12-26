@@ -1169,7 +1169,7 @@ pub(super) fn singular_at<T: Decide>(
     }
     match decide(
         PcurveJointRead::PoleJoint,
-        net_reach(payload, NetChannel::U),
+        net_reach(chart.surface(), payload, NetChannel::U),
         band,
     ) {
         Ok(Sign::Zero) => Singular::Collapsed,
@@ -1218,10 +1218,12 @@ fn side_walked<T: Decide>(
     entry: geom_core::Point2<T>,
     band: Band,
 ) -> Result<SideWalk, PinMiss> {
-    let Some(net) = chart.surface().spline_chart() else {
+    let (Some(net), Some((sup_u, sup_v))) = (
+        chart.surface().spline_chart(),
+        geom_brep::chart_stretch_ends(chart.surface()),
+    ) else {
         return Ok(SideWalk::Off);
     };
-    let (sup_u, sup_v) = geom_brep::stretch_ends(net);
     let held = |side: geom_brep::ChartSide, p: geom_core::Point2<T>| {
         let (domain, at, arm) = match side.fixed {
             ChartAxis::U => (net.knot_values_u().domain(), p.x, sup_u),
@@ -1287,10 +1289,23 @@ pub(crate) fn singular_ends<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> geom_brep::SingularEnds {
+    let ends = || super::mint::edge_vertex_points(body, half_edge);
+    singular_ends_at(ends, carrier, surface, band)
+}
+
+/// [`singular_ends`] of an edge whose vertices' points are `ends`, in its
+/// `he_plus` order, read only where the pair reads a stated end: for a
+/// door that moves an end before the image is written.
+pub(super) fn singular_ends_at<T: Decide>(
+    ends: impl FnOnce() -> (geom_core::Point3<T>, geom_core::Point3<T>),
+    carrier: &geom::Curve3<T>,
+    surface: &Surface<T>,
+    band: Band,
+) -> geom_brep::SingularEnds {
     if !geom_brep::reads_singular_ends(carrier, surface) {
         return geom_brep::SingularEnds::default();
     }
-    let (start, end) = super::mint::edge_vertex_points(body, half_edge);
+    let (start, end) = ends();
     geom_brep::SingularEnds {
         start: on_a_pole(carrier, surface, start, band),
         end: on_a_pole(carrier, surface, end, band),
@@ -1333,7 +1348,7 @@ pub(crate) fn has_singular_set<T: geom_core::Real>(surface: &Surface<T>) -> bool
 /// vertex: on an azimuth chart, the vertex's distance from the chart's
 /// axis ([`axis_distance`]), exact at the vertex and so a sup there; on
 /// a plane or a spline chart, [`chart_u_arm`]'s rate.
-pub(crate) fn joint_arm<T: Real>(
+pub(crate) fn joint_arm<T: geom_core::SpanLocate>(
     chart: DescribedChart<'_, T>,
     vertex: geom_core::Point3<T>,
 ) -> SupSpeed<T> {
@@ -1975,7 +1990,7 @@ fn decide_joint_by<T: Decide>(
             };
             match decide(
                 PcurveJointRead::VStretch,
-                net_reach(payload, NetChannel::V),
+                net_reach(surface, payload, NetChannel::V),
                 band,
             ) {
                 Ok(Sign::Positive) => period
@@ -2468,7 +2483,9 @@ impl<T: Decide> JointStep<'_, T> {
         rounding: T,
         band: Band,
     ) -> Result<Sign, Indeterminate> {
-        let whole = geom_brep::stretch_ends(self.net);
+        let Some(whole) = geom_brep::chart_stretch_ends(self.chart.surface()) else {
+            unreachable!("a net's step is on a spline chart")
+        };
         let read = self.decide_by(name, rounding, band, whole);
         #[cfg(test)]
         if super::mint::mutants::joint_box_unread() {

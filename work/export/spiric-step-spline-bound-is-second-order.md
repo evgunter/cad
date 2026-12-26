@@ -135,6 +135,11 @@ Moved from CURVED at its close (2026-10-01): the arm lives in
   and the export refuses `UnsupportedCurve`, "spiric: export tolerance not
   met".
 
+- 2026-12-26 — **Who met it, before the close below**: a flat slot cut in an imported washer with a
+  rounded face (`nist_ftc_11_asme1_rb.stp`, less the box x ∈ [−2, 2],
+  y ∈ [14, 40], z ∈ [−3, 3] mm). The cut built, passed tier 3′ and meshed,
+  and did not export, at the default ε. Not tried again on the new spline.
+
 ## Closed (2026-12-26)
 
 The spline is now a quintic, and its bound is of sixth order in the node

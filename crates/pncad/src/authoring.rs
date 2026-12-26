@@ -42,8 +42,8 @@
 //! telemetry or interval scalar for a certified one.
 
 use ::profile::{
-    ConstructedLoop, ConstructedProfile, Open, PathError, ProfileError, SketchPlane, Start,
-    ValidatedProfile,
+    ConstructedLoop, ConstructedProfile, PathError, ProfileError, SketchPlane, Start,
+    ValidatedProfile, start,
 };
 use geom_core::Tol;
 use geom_core::{Decide, Point2, Point3, Real, Vec2, Vec3};
@@ -125,7 +125,7 @@ pub fn v3<T: Real>(x: f64, y: f64, z: f64) -> Vec3<T> {
 /// A closed polygon from a coordinate table, authored through the
 /// PATHS lattice.
 ///
-/// `Open.at(p0)`, a [`line_to`](crate::prelude::PartialPath::line_to) per subsequent
+/// `start(p0)`, a [`line_to`](crate::prelude::PartialPath::line_to) per subsequent
 /// vertex, and `line_to(Start)` as the sharp seam — the whole table
 /// said as the lattice says it, so every corner is CLASSIFIED at
 /// authoring. What that buys, and why this door is fallible where a
@@ -182,8 +182,7 @@ pub fn polygon<T: Decide>(
         return Err(too_few());
     };
     let at = |&(x, y): &(f64, f64)| Point2::new(real(x), real(y));
-    let mut tip = Open
-        .at(at(first))
+    let mut tip = start(at(first))
         .line_to(at(second), tol)?
         .line_to(at(third), tol)?;
     for q in rest {
@@ -213,8 +212,7 @@ pub fn polygon<T: Decide>(
 /// use pncad::prelude::*;
 ///
 /// let tol = Tol::witness();
-/// let square: ClosedLoop<f64> = Open
-///     .at(p2(0.0, 0.0))
+/// let square: ClosedLoop<f64> = start(p2(0.0, 0.0))
 ///     .line_to(p2(1.0, 0.0), tol)?
 ///     .line_to(p2(1.0, 1.0), tol)?
 ///     .line_to(p2(0.0, 1.0), tol)?
