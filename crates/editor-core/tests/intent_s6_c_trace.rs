@@ -111,7 +111,7 @@ fn frame_at_origin(doc: &ProfileDoc, body: RecipeNodeId) -> Operand {
     editor_core::test_support::frame_on(
         doc,
         &Operand::output(body, 0),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     )
 }
@@ -122,7 +122,7 @@ fn frame_at_origin(doc: &ProfileDoc, body: RecipeNodeId) -> Operand {
 /// down to `BACK` and home.
 pub(crate) fn boss_steps() -> Vec<ProgramStep<Formula>> {
     vec![
-        ProgramStep::At(len2([0.0, BACK])),
+        ProgramStep::Start(len2([0.0, BACK])),
         ProgramStep::Toward {
             dx: scl(0.0),
             dy: scl(1.0),
@@ -417,7 +417,7 @@ fn a_free_profile_runs_to_a_written_coordinate() {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::Chain(vec![
-                    ProgramStep::At(len2([0.0, 0.0])),
+                    ProgramStep::Start(len2([0.0, 0.0])),
                     ProgramStep::Toward {
                         dx: scl(1.0),
                         dy: scl(1.0),
@@ -453,7 +453,7 @@ fn a_free_profile_runs_to_a_written_coordinate() {
     // evaluation reads the leg as the evaluation does.
     let written = vec![
         LoopProgram::Chain(vec![
-            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::Start(len2([0.0, 0.0])),
             ProgramStep::Toward {
                 dx: scl(1.0),
                 dy: scl(1.0),
@@ -496,7 +496,7 @@ fn a_nearly_level_leg_runs_to_a_written_height() {
             Node::Profile(ProfileProgram {
                 loops: vec![
                     LoopProgram::Chain(vec![
-                        ProgramStep::At(len2([0.0, 0.0])),
+                        ProgramStep::Start(len2([0.0, 0.0])),
                         ProgramStep::Toward {
                             dx: scl(1.0),
                             dy: scl(slope),
@@ -662,7 +662,7 @@ fn sphere() -> (ProfileDoc, RecipeNodeId) {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::Chain(vec![
-                    ProgramStep::At(len2([0.0, -SPHERE_R])),
+                    ProgramStep::Start(len2([0.0, -SPHERE_R])),
                     ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
                         target: ProgramTarget::Point(len2([0.0, SPHERE_R])),
                         b: scl(1.0),
@@ -692,7 +692,7 @@ fn sphere() -> (ProfileDoc, RecipeNodeId) {
 /// and revolves about it.
 fn traced_cone() -> Vec<ProgramStep<Formula>> {
     vec![
-        ProgramStep::At(len2([0.0, BASE])),
+        ProgramStep::Start(len2([0.0, BASE])),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -714,7 +714,7 @@ fn traced_cone() -> Vec<ProgramStep<Formula>> {
 fn drawn_on(
     doc: ProfileDoc,
     body: RecipeNodeId,
-    at: &editor_core::Frame,
+    at: &geom_core::RigidMotion<f64>,
     face: StableName,
     steps: Vec<ProgramStep<Formula>>,
 ) -> (ProfileDoc, RecipeNodeId) {
@@ -744,7 +744,7 @@ fn a_cone_drawn_on_a_sphere_runs_tangent_to_it_along_its_rim() {
     let (doc, section) = drawn_on(
         doc,
         sphere,
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         wall,
         traced_cone(),
     );
@@ -848,7 +848,7 @@ fn a_leg_that_misses_its_coordinate_refuses_at_its_step() {
         ),
     ] {
         let steps = vec![
-            ProgramStep::At(len2([0.0, BACK])),
+            ProgramStep::Start(len2([0.0, BACK])),
             ProgramStep::Toward {
                 dx: scl(lean),
                 dy: scl(1.0),
@@ -903,12 +903,12 @@ fn a_step_reading_a_trace_refuses_typed() {
         ]);
         steps
     };
-    let at = || ProgramStep::At(len2([0.0, BACK]));
+    let start = || ProgramStep::Start(len2([0.0, BACK]));
     type Row = (&'static str, Vec<ProgramStep<Formula>>, u32, Option<u32>, F);
     let rows: Vec<Row> = vec![
         (
             "a second leave of a disc the line leaves once",
-            closing(vec![at(), toward(0.0, 1.0), on(TracePassage::Leave, 2)]),
+            closing(vec![start(), toward(0.0, 1.0), on(TracePassage::Leave, 2)]),
             2,
             Some(0),
             F::NoSuchCrossing {
@@ -921,7 +921,7 @@ fn a_step_reading_a_trace_refuses_typed() {
         ),
         (
             "an entry the line, starting inside, never makes",
-            closing(vec![at(), toward(0.0, 1.0), on(TracePassage::Enter, 1)]),
+            closing(vec![start(), toward(0.0, 1.0), on(TracePassage::Enter, 1)]),
             2,
             Some(0),
             F::NoSuchCrossing {
@@ -932,7 +932,7 @@ fn a_step_reading_a_trace_refuses_typed() {
         (
             "a line grazing the cylinder",
             closing(vec![
-                ProgramStep::At(len2([RADIUS, BACK])),
+                ProgramStep::Start(len2([RADIUS, BACK])),
                 toward(0.0, 1.0),
                 on(TracePassage::Leave, 1),
             ]),
@@ -976,12 +976,12 @@ fn a_pen_step_out_of_order_refuses_when_evaluated() {
         ]);
         steps
     };
-    let at = || ProgramStep::At(len2([0.0, BACK]));
+    let start = || ProgramStep::Start(len2([0.0, BACK]));
     type Row = (&'static str, Vec<ProgramStep<Formula>>, u32, Option<u32>, F);
     let rows: Vec<Row> = vec![
         (
             "a line to a crossing with no heading bound",
-            closing(vec![at(), on(TracePassage::Leave, 1)]),
+            closing(vec![start(), on(TracePassage::Leave, 1)]),
             1,
             None,
             F::NoHeading,
@@ -989,7 +989,7 @@ fn a_pen_step_out_of_order_refuses_when_evaluated() {
         (
             "a heading along a trace no piece ran onto",
             closing(vec![
-                at(),
+                start(),
                 toward(0.0, 1.0),
                 ProgramStep::Line(len(0.5)),
                 ProgramStep::AlongTrace {
@@ -1003,7 +1003,7 @@ fn a_pen_step_out_of_order_refuses_when_evaluated() {
         (
             "a trace target on a tangent arc",
             closing(vec![
-                at(),
+                start(),
                 toward(0.0, 1.0),
                 ProgramStep::ArcTo(ProgramArcData::End {
                     target: ProgramTarget::OnTrace {
@@ -1019,7 +1019,7 @@ fn a_pen_step_out_of_order_refuses_when_evaluated() {
         (
             "a trace target on an arc known by its end",
             closing(vec![
-                at(),
+                start(),
                 toward(0.0, 1.0),
                 ProgramStep::ArcTo(editor_core::ProgramArcData::End {
                     target: ProgramTarget::OnTrace {
@@ -1033,15 +1033,18 @@ fn a_pen_step_out_of_order_refuses_when_evaluated() {
             F::NotARun,
         ),
         (
-            "a direction bound before any pen",
+            "a direction bound on a fillet's arrival, which has no pen",
             closing(vec![
+                start(),
+                toward(1.0, 0.0),
+                ProgramStep::Fillet(len(0.1)),
                 toward(0.0, 1.0),
                 ProgramStep::LineTo(ProgramTarget::OnTrace {
                     face: 0,
                     crossing: TraceCrossing::first(TracePassage::Leave),
                 }),
             ]),
-            1,
+            4,
             None,
             F::NoPen,
         ),
@@ -1052,7 +1055,7 @@ fn a_pen_step_out_of_order_refuses_when_evaluated() {
         let (doc, profile) = drawn_on(
             doc.clone(),
             cylinder,
-            &editor_core::Frame::IDENTITY,
+            &geom_core::RigidMotion::identity(),
             wall.clone(),
             steps,
         );
@@ -1093,7 +1096,7 @@ fn door_trace_refusal(steps: Vec<ProgramStep<Formula>>) -> editor_core::TraceRef
 #[test]
 fn a_trace_of_a_face_not_traced_refuses_at_the_door() {
     let refusal = door_trace_refusal(vec![
-        ProgramStep::At(len2([0.0, BACK])),
+        ProgramStep::Start(len2([0.0, BACK])),
         ProgramStep::Toward {
             dx: scl(0.0),
             dy: scl(1.0),
@@ -1138,7 +1141,7 @@ fn the_carrier_and_the_band_refuse_typed() {
             let (doc, profile) = drawn_on(
                 doc.clone(),
                 cylinder,
-                &editor_core::Frame::IDENTITY,
+                &geom_core::RigidMotion::identity(),
                 cap,
                 boss_steps(),
             );
@@ -1204,7 +1207,7 @@ fn the_carrier_and_the_band_refuse_typed() {
         &half_up,
         spline,
         vec![
-            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::Start(len2([0.0, 0.0])),
             toward(1.0, 0.0),
             leave(),
             ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]))),
@@ -1229,7 +1232,7 @@ fn the_carrier_and_the_band_refuse_typed() {
 /// the traced face, closed back through a point off it.
 fn line_onto(pen: [f64; 2], passage: TracePassage) -> Vec<ProgramStep<Formula>> {
     vec![
-        ProgramStep::At(len2(pen)),
+        ProgramStep::Start(len2(pen)),
         ProgramStep::Toward {
             dx: scl(1.0),
             dy: scl(0.0),
@@ -1253,7 +1256,7 @@ fn base_of(doc: &ProfileDoc, body: RecipeNodeId) -> StableName {
             let (doc, profile) = drawn_on(
                 doc.clone(),
                 body,
-                &editor_core::Frame::IDENTITY,
+                &geom_core::RigidMotion::identity(),
                 cap.clone(),
                 boss_steps(),
             );
@@ -1411,7 +1414,7 @@ fn a_crossing_at_a_cones_apex_has_no_tangent() {
     let (doc, section) = drawn_on(
         doc,
         sphere,
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         wall,
         traced_cone(),
     );
@@ -1428,7 +1431,7 @@ fn a_crossing_at_a_cones_apex_has_no_tangent() {
     let side = face(&ev, cone, SurfaceKind::Cone);
     // Up the cone's axis, through its apex.
     let up = vec![
-        ProgramStep::At(len2([0.0, -2.0])),
+        ProgramStep::Start(len2([0.0, -2.0])),
         ProgramStep::Toward {
             dx: scl(0.0),
             dy: scl(1.0),
@@ -1440,7 +1443,7 @@ fn a_crossing_at_a_cones_apex_has_no_tangent() {
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Start),
     ];
-    let (doc, profile) = drawn_on(doc, cone, &editor_core::Frame::IDENTITY, side, up);
+    let (doc, profile) = drawn_on(doc, cone, &geom_core::RigidMotion::identity(), side, up);
     let ev = eval(&doc);
     let refusal = trace_refusal(&ev, profile);
     assert_eq!(
@@ -1464,7 +1467,7 @@ fn a_line_past_a_cones_apex_finds_no_crossing() {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::Chain(vec![
-                    ProgramStep::At(len2([0.0, 0.0])),
+                    ProgramStep::Start(len2([0.0, 0.0])),
                     ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 1.0]))),
                     ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]))),
                     ProgramStep::LineTo(ProgramTarget::Start),
@@ -1487,7 +1490,7 @@ fn a_line_past_a_cones_apex_finds_no_crossing() {
     let side = face(&eval(&doc), cone, SurfaceKind::Cone);
     let from = |y: f64| {
         vec![
-            ProgramStep::At(len2([-2.0, y])),
+            ProgramStep::Start(len2([-2.0, y])),
             ProgramStep::Toward {
                 dx: scl(1.0),
                 dy: scl(0.0),
@@ -1502,7 +1505,7 @@ fn a_line_past_a_cones_apex_finds_no_crossing() {
     };
     // One evaluation reads both pieces, and the sweep of the one that
     // builds.
-    let at = &editor_core::Frame::IDENTITY;
+    let at = &geom_core::RigidMotion::identity();
     let (doc, above) = drawn_on(doc, cone, at, side.clone(), from(0.5));
     let (doc, past) = drawn_on(doc, cone, at, side, from(-0.5));
     let (doc, swept) = fixture::insert(
@@ -1614,7 +1617,7 @@ fn an_arc_about_a_centre_runs_onto_the_trace() {
     let ev = eval(&doc);
     let wall = face(&ev, cylinder, SurfaceKind::Cylinder);
     let steps = vec![
-        ProgramStep::At(len2([2.0, 0.0])),
+        ProgramStep::Start(len2([2.0, 0.0])),
         ProgramStep::ArcTo(editor_core::ProgramArcData::Center {
             c: len2([1.0, 0.0]),
             winding: profile::ArcSweep::Ccw,
@@ -1625,7 +1628,13 @@ fn an_arc_about_a_centre_runs_onto_the_trace() {
         }),
         ProgramStep::LineTo(ProgramTarget::Start),
     ];
-    let (doc, profile) = drawn_on(doc, cylinder, &editor_core::Frame::IDENTITY, wall, steps);
+    let (doc, profile) = drawn_on(
+        doc,
+        cylinder,
+        &geom_core::RigidMotion::identity(),
+        wall,
+        steps,
+    );
     let ev = eval(&doc);
     assert!(
         ev.node_error(profile).is_none(),
@@ -1660,7 +1669,13 @@ fn an_arc_from_its_own_centre_refuses_at_its_frame() {
     let ev = eval(&doc);
     let wall = face(&ev, cylinder, SurfaceKind::Cylinder);
     let steps = arc_from([2.0, 0.0], [2.0, 0.0]);
-    let (doc, profile) = drawn_on(doc, cylinder, &editor_core::Frame::IDENTITY, wall, steps);
+    let (doc, profile) = drawn_on(
+        doc,
+        cylinder,
+        &geom_core::RigidMotion::identity(),
+        wall,
+        steps,
+    );
     let refusal = trace_refusal(&eval(&doc), profile);
     assert!(
         matches!(
@@ -1681,7 +1696,7 @@ fn an_arc_from_its_own_centre_refuses_at_its_frame() {
 /// of the face's trace, closed back to the start.
 fn arc_from(pen: [f64; 2], centre: [f64; 2]) -> Vec<ProgramStep<Formula>> {
     vec![
-        ProgramStep::At(len2(pen)),
+        ProgramStep::Start(len2(pen)),
         ProgramStep::ArcTo(editor_core::ProgramArcData::Center {
             c: len2(centre),
             winding: profile::ArcSweep::Ccw,
@@ -1713,7 +1728,7 @@ fn an_arc_past_the_range_refuses_at_its_frame() {
         let (doc, profile) = drawn_on(
             doc.clone(),
             cylinder,
-            &editor_core::Frame::IDENTITY,
+            &geom_core::RigidMotion::identity(),
             wall.clone(),
             arc_from(pen, centre),
         );
@@ -1752,7 +1767,7 @@ fn a_line_runs_onto_a_planes_trace() {
         editor_core::test_support::axes_at([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
     let up = || {
         vec![
-            ProgramStep::At(len2([0.25, -0.5])),
+            ProgramStep::Start(len2([0.25, -0.5])),
             ProgramStep::Toward {
                 dx: scl(0.0),
                 dy: scl(1.0),
@@ -1816,7 +1831,7 @@ fn a_line_after_a_tangent_runs_along_it() {
     ];
     let mut heights = Vec::new();
     for side in sides {
-        let mut steps = vec![ProgramStep::At(len2([0.0, BACK])), toward(0.0, 1.0)];
+        let mut steps = vec![ProgramStep::Start(len2([0.0, BACK])), toward(0.0, 1.0)];
         steps.extend(side);
         steps.extend([
             ProgramStep::AlongTrace {
@@ -1857,7 +1872,7 @@ fn a_line_across_a_torus_finds_each_crossing_in_either_plane() {
         editor_core::test_support::axes_at([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
     let across = |crossing| {
         vec![
-            ProgramStep::At(len2([-3.0, 0.0])),
+            ProgramStep::Start(len2([-3.0, 0.0])),
             ProgramStep::Toward {
                 dx: scl(1.0),
                 dy: scl(0.0),
@@ -1868,7 +1883,10 @@ fn a_line_across_a_torus_finds_each_crossing_in_either_plane() {
         ]
     };
     let nth = |passage, nth| TraceCrossing { passage, nth };
-    for (plane, frame) in [("midplane", editor_core::Frame::IDENTITY), ("axial", axial)] {
+    for (plane, frame) in [
+        ("midplane", geom_core::RigidMotion::identity()),
+        ("axial", axial),
+    ] {
         for (crossing, x) in [
             (nth(TracePassage::Enter, 1), -2.5),
             (nth(TracePassage::Leave, 1), -1.5),
@@ -2042,7 +2060,7 @@ fn a_resolve_refusal_re_resolves_a_traced_loop_past_it_aside() {
         radius: hr(),
     };
     let mut unresolved_start = boss_steps();
-    unresolved_start[0] = ProgramStep::At([hr(), len(BACK)]);
+    unresolved_start[0] = ProgramStep::Start([hr(), len(BACK)]);
     let on = |chain: Vec<ProgramStep<Formula>>| {
         Node::Profile(ProfileProgram {
             loops: vec![circle.clone().into(), LoopProgram::Chain(chain).into()],
@@ -2213,7 +2231,7 @@ fn a_trace_that_is_read_asks_no_miss() {
         [cos, 0.0, -sin],
         [0.0, 1.0, 0.0],
     );
-    let level = editor_core::Frame::IDENTITY;
+    let level = geom_core::RigidMotion::identity();
     let across = line_onto([-0.25, 0.0], TracePassage::Leave);
     let (ball_doc, ball) = sphere();
     let round = face(&eval(&ball_doc), ball, SurfaceKind::Sphere);
@@ -2280,7 +2298,7 @@ fn a_piece_in_a_plane_past_a_carrier_says_the_plane_misses_it() {
     let beside = |h: f64| {
         editor_core::test_support::axes_at([RADIUS + h, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
     };
-    type At<'a> = &'a dyn Fn(f64) -> editor_core::Frame;
+    type At<'a> = &'a dyn Fn(f64) -> geom_core::RigidMotion<f64>;
     let over_ball = |h: f64| level(SPHERE_R + h);
     let over_ring = |h: f64| level(0.5 + h);
     let faces: [(&str, &ProfileDoc, RecipeNodeId, StableName, At<'_>); 4] = [

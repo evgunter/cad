@@ -1224,9 +1224,9 @@ fn chord_length_parameters<T: SpanLocate>(
 /// rather than solving for it and snapping the answer back to `c` — a
 /// silent heal, which would also leave the control points divided by the
 /// pre-snap denominator. A row's lane is decided by `==` on the input's
-/// own bits — its weights' value channel
-/// ([`NurbsCurve3::weights_f64_interim`]): C6 structure selection about
-/// what the caller handed in, never a predicate, never a tolerance. The
+/// own bits — its weights as numbers ([`SpanLocate::point_value`]): C6
+/// structure selection about what the caller handed in, never a
+/// predicate, never a tolerance. The
 /// output weights of a constant-weight row are section 0's weight for
 /// that row (the constant `1` for an integral row), and never a solved
 /// value but at `Sym` over a dual whose weight moves, where a value is the
@@ -1375,18 +1375,20 @@ fn skin_with<T: SpanLocate>(
             });
         }
     }
-    // Per row: `Some(c)` for a constant-weight row (see the docs).
+    // Per row: `Some(c)` for a constant-weight row (see the docs). A row
+    // with a weight that is not a number is not shown to be one, and is
+    // solved with its weights.
     let constant: Vec<Option<T>> = (0..n)
         .map(|i| {
             let ws: Vec<f64> = sections
                 .iter()
-                .map(|s| s.weights_f64_interim()[i])
-                .collect();
+                .map(|s| s.held_weights()[i].point_value())
+                .collect::<Option<_>>()?;
             geom_core::spline::constant_weight(&ws).map(|c| {
                 if c == 1.0 {
                     T::one()
                 } else {
-                    sections[0].weights()[i]
+                    sections[0].held_weights()[i]
                 }
             })
         })
@@ -1396,7 +1398,7 @@ fn skin_with<T: SpanLocate>(
             .iter()
             .map(|c| {
                 let mut row = Vec::new();
-                for ((p, w), lane) in c.control().iter().zip(c.weights()).zip(constant) {
+                for ((p, w), lane) in c.control().iter().zip(c.held_weights()).zip(constant) {
                     if lane.is_some() {
                         row.extend(p.to_array());
                     } else {
@@ -1432,7 +1434,7 @@ fn skin_with<T: SpanLocate>(
         let one_point = geom_brep::chart_singularity::one_stored_row(
             &sections.iter().map(|c| c.control()[i]).collect::<Vec<_>>(),
         );
-        let by: Vec<T> = sections.iter().map(|s| s.weights()[i]).collect();
+        let by: Vec<T> = sections.iter().map(|s| s.held_weights()[i]).collect();
         for (iv, row) in solved.iter().enumerate() {
             let (point, weight) = if let Some(c) = lane {
                 let [x, y, z, w] =
@@ -1575,7 +1577,7 @@ pub trait SectionLoop<T: Decide = f64>: Clone {
     ) -> Result<ValidatedProfile<T>, ProfileError>;
 }
 
-impl<T: Decide> SectionLoop<T> for ProfileLoop<T> {
+impl<T: geom::StoresFoot> SectionLoop<T> for ProfileLoop<T> {
     type Channel = ProfileLoop<f64>;
 
     fn channel(&self) -> ProfileLoop<f64> {
@@ -1608,7 +1610,7 @@ impl<T: Decide> SectionLoop<T> for ProfileLoop<T> {
     }
 }
 
-impl<T: Decide> SectionLoop<T> for ConstructedLoop<T> {
+impl<T: geom::StoresFoot> SectionLoop<T> for ConstructedLoop<T> {
     type Channel = ConstructedLoop<f64>;
 
     fn channel(&self) -> ConstructedLoop<f64> {
@@ -2115,7 +2117,7 @@ fn row<'a, T: SpanLocate>(
         RimCurve::Corner(at) => NurbsCurve3::new(
             beside.knot_values().clone(),
             vec![*at; beside.control().len()],
-            beside.weights().to_vec(),
+            beside.held_weights().to_vec(),
         )
         .map(Cow::Owned)
         .map_err(built),
@@ -2237,7 +2239,7 @@ fn pin_strips<T: SpanLocate>(
         };
         let mut control = c.control().to_vec();
         control[at] = p;
-        NurbsCurve3::new(c.knot_values().clone(), control, c.weights().to_vec())
+        NurbsCurve3::new(c.knot_values().clone(), control, c.held_weights().to_vec())
             .map(RimCurve::Side)
             .map_err(built)
     };
@@ -2401,7 +2403,7 @@ fn section_slab<T: SpanLocate>(
     let two = core::num::NonZeroUsize::MIN.saturating_add(1);
     let knots_v =
         geom_core::spline::Knots::new(vec![(T::zero(), two), (T::one(), two)], 1).map_err(built)?;
-    let rows = |c: &NurbsCurve3<T>, i: usize| (c.control()[i], c.weights()[i]);
+    let rows = |c: &NurbsCurve3<T>, i: usize| (c.control()[i], c.held_weights()[i]);
     let (control, weights) = (0..n)
         .flat_map(|i| [rows(&lower, i), rows(&upper, i)])
         .unzip();
@@ -2451,7 +2453,7 @@ fn section_slab<T: SpanLocate>(
 ///
 /// ```
 /// use geom_core::{Point2, Point3, Tol};
-/// use profile::{Open, SketchPlane, Start};
+/// use profile::{SketchPlane, Start, start};
 /// use sweep::{LoftMatch, ProfileLoop, Section, loft_parameters};
 ///
 /// let tol = Tol::witness();
@@ -2460,8 +2462,7 @@ fn section_slab<T: SpanLocate>(
 /// // table this door consumes.
 /// let quad = |pts: [(f64, f64); 4]| -> Section {
 ///     let p = |i: usize| Point2::new(pts[i].0, pts[i].1);
-///     let loop_: ProfileLoop<f64> = Open
-///         .at(p(0))
+///     let loop_: ProfileLoop<f64> = start(p(0))
 ///         .line_to(p(1), tol).expect("a definitely-sharp corner")
 ///         .line_to(p(2), tol).expect("a definitely-sharp corner")
 ///         .line_to(p(3), tol).expect("a definitely-sharp corner")
@@ -3194,7 +3195,7 @@ mod moving_weight_tests {
             }
             fn flat<T: SpanLocate>(s: &NurbsSurface<T>) -> Vec<T> {
                 let points = s.control().iter().flat_map(|p| p.to_array());
-                points.chain(s.weights().iter().copied()).collect()
+                points.chain(s.held_weights().iter().copied()).collect()
             }
             let all = flat(&dual).into_iter().zip(flat(&four)).zip(flat(&base));
             for (i, ((one, four), want)) in all.enumerate() {
@@ -3242,8 +3243,8 @@ mod moving_weight_tests {
                 let held = boxed.control().iter().flat_map(|p| p.to_array());
                 let pairs = points(&one)
                     .into_iter()
-                    .chain(one.weights().iter().copied())
-                    .zip(held.chain(boxed.weights().iter().copied()));
+                    .chain(one.held_weights().iter().copied())
+                    .zip(held.chain(boxed.held_weights().iter().copied()));
                 for (m, held) in pairs {
                     let within =
                         |x: f64, held: Interval| held.lo() - 1e-12 <= x && x <= held.hi() + 1e-12;

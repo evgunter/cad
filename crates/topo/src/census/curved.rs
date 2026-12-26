@@ -274,7 +274,7 @@ pub(super) fn tangent_on_interior<T: geom::StoresFoot>(
             } = crate::straight_edge::carrier_read(body, e, curve);
             super::edge_halves(body, e, (&carrier, span), t, q)
         });
-    Ok(halves.map(|halves| (t, (geom_core::UnitVec3::squared(dir), halves))))
+    Ok(halves.map(|halves| (t, (geom_core::UnitVec3::along(dir), halves))))
 }
 
 /// An edge's unit tangent at a point, along its plus half
@@ -852,6 +852,7 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
                     points: Vec::new(),
                     beside: Box::default(),
                     undecided: None,
+                    took_in: Box::default(),
                 };
                 return (Ok(none), None);
             }
@@ -2331,7 +2332,7 @@ mod tests {
                 && matches!(
                     errors.found(),
                     [ValidationError::CensusEscalated { cause, .. }]
-                        if cause.predicate == Some(geom_brep::EdgePairPose::CoplanarSubSide.erased())
+                        if cause.predicate == geom_brep::EdgePairPose::CoplanarSubSide.erased()
                 ),
             "the triple contact escalates: {errors:?}"
         );

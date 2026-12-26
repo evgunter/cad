@@ -124,7 +124,7 @@ fn cylinder(slope: f64) -> Pose {
 fn line_on_the_plane(slope: f64) -> Pose {
     let carrier = Curve3::line(
         Point3::origin(),
-        geom_core::UnitVec3::squared(Vec3::new((1.0 - slope * slope).sqrt(), 0.0, slope)),
+        geom_core::UnitVec3::along(Vec3::new((1.0 - slope * slope).sqrt(), 0.0, slope)),
     );
     let at = carrier.clone();
     Pose {
@@ -143,7 +143,7 @@ fn line_on_the_plane(slope: f64) -> Pose {
 fn line_into_the_sphere(slope: f64) -> Pose {
     let carrier = Curve3::line(
         Point3::new(2.0, 0.0, 0.0),
-        geom_core::UnitVec3::squared(Vec3::new(-slope, (1.0 - slope * slope).sqrt(), 0.0)),
+        geom_core::UnitVec3::along(Vec3::new(-slope, (1.0 - slope * slope).sqrt(), 0.0)),
     );
     let at = carrier.clone();
     Pose {
@@ -301,7 +301,7 @@ fn a_met_end_in_the_gap_is_named_by_the_agreement() {
         );
         assert!(
             matches!(agree, Err(CrossWhy::End { end, diag, .. })
-                if end == want && diag.predicate == Some(END_AT)),
+                if end == want && diag.predicate == END_AT),
             "{want:?}: {agree:?}"
         );
     }

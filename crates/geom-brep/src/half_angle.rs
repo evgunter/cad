@@ -293,8 +293,8 @@ pub struct Touch<T> {
     /// The parameters either side of the touch where the residual reads
     /// [`clear_of_a_touch`], the lower first: the ends of the convex piece
     /// where it does not reach that. The piece holds no other touch or root.
-    /// They are on the turn the subdivision walked, which can be a whole
-    /// turn from [`Self::at`]'s, so a reader names them about `at` first.
+    /// They are on [`Self::at`]'s own turn, moved by the count that moves it,
+    /// so `at` lies between them.
     pub clear: (T, T),
     /// Whether the residual is positive off the touch, and not negative.
     pub above: bool,
@@ -1372,7 +1372,7 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
     // wall crossing's `at_end`, and the ruling's fixed `(−π, π)` window,
     // which re-sorts its roots. None reads the root as an identity.
     let mid = geom::mid_param(t0, t1);
-    let reported = |t: T| geom_core::period::Period::angle().near(t, mid);
+    let reported = |t: T| Period::angle().near(t, mid);
     let mut roots: Vec<T> = Vec::new();
     let mut brackets: Vec<Bisected<T>> = Vec::new();
     let mut touches: Vec<Touch<T>> = Vec::new();
@@ -1597,8 +1597,17 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
                             // residual is still past the level.
                             let (from, _) = sign_change(&|t| past(t, Sign::Positive), (l, at));
                             let (_, to) = sign_change(&|t| past(t, Sign::Negative), (at, r));
+                            // All three by the touch's one count of turns.
+                            let turns = turn.near_turns(at, mid);
+                            let on_its_turn = |t: T| {
+                                turns.map_or(T::from_f64(f64::NAN), |k| match k {
+                                    0 => t,
+                                    k => t + turn.times(k),
+                                })
+                            };
+                            let [at, from, to] = [at, from, to].map(on_its_turn);
                             touches.push(Touch {
-                                at: reported(at),
+                                at,
                                 spread: speed_hi * slope_hi / curve,
                                 clear: (from, to),
                                 above: sl == Sign::Positive,

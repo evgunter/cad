@@ -1747,7 +1747,7 @@ fn an_order_that_a_box_leaves_open_is_never_taken_for_one() {
         ] {
             let got = asked(&list);
             assert!(
-                matches!(got, Err(MeetFault::Escalated(d)) if d.predicate == Some(super::MeetRead::Order.erased())),
+                matches!(got, Err(MeetFault::Escalated(d)) if d.predicate == super::MeetRead::Order.erased()),
                 "{places:?} in {list:?}: {got:?}"
             );
         }
@@ -1778,7 +1778,7 @@ fn a_meeting_at_a_whole_circles_seam_reads_the_same_at_either_end() {
         (0.3, true),
     ] {
         let out = c.eval(through);
-        let ray = Curve3::line(out, geom_core::UnitVec3::checked(out - Point3::origin()));
+        let ray = Curve3::line(out, geom_core::UnitVec3::along(out - Point3::origin()));
         let b = Span::new(&ray, (-0.5, 0.5));
         for seam in [-PI, PI] {
             for places in [[seam, other], [other, seam]] {
