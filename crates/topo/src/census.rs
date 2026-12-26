@@ -12304,6 +12304,8 @@ mod self_touch;
 #[cfg(test)]
 mod self_touch_curved;
 #[cfg(test)]
+mod solids_apart_rows;
+#[cfg(test)]
 mod stand_clear_rows;
 #[cfg(test)]
 mod touch_beside_its_carrier_rows;
@@ -14737,6 +14739,8 @@ pub(crate) enum Probe {
     AllOn,
     /// Every vertex outside or on the boundary, at least one outside.
     Clear,
+    /// Every vertex decided outside, and at least one read.
+    AllOut,
     /// `inner` has no vertex to probe.
     NoVertex,
 }
@@ -14755,7 +14759,7 @@ pub(crate) fn probe_vertices<P: Copy>(
     mut place: impl FnMut(P) -> Result<SolidContainment, crate::solid_contain::PointInSolidError>,
     exempt: impl Fn(VertexKey) -> bool,
 ) -> Probe {
-    let (mut out_seen, mut any) = (false, false);
+    let (mut out_seen, mut all_out, mut any) = (false, true, false);
     // any-climb: pin — an_abort_stops_the_probe_and_a_limit_outranks_in_band
     let climbed = climb(Answering::Any, vertices, |&(v, p)| {
         any = true;
@@ -14763,9 +14767,13 @@ pub(crate) fn probe_vertices<P: Copy>(
             Ok(SolidContainment::In) => Rung::Answers(Ok(v)),
             Ok(placed) => {
                 out_seen |= placed == SolidContainment::Out;
+                all_out &= placed == SolidContainment::Out;
                 Rung::Passes
             }
-            Err(_) if exempt(v) => Rung::Passes,
+            Err(_) if exempt(v) => {
+                all_out = false;
+                Rung::Passes
+            }
             Err(e) => {
                 geom_core::ladder::rung_or_abort(e.refusal(), Undecided::of_point_in_solid(&e), Err)
             }
@@ -14778,6 +14786,7 @@ pub(crate) fn probe_vertices<P: Copy>(
         }
         | Climb::Undecided(why) => Probe::Refused(why),
         Climb::Passed if !any => Probe::NoVertex,
+        Climb::Passed if all_out => Probe::AllOut,
         Climb::Passed if out_seen => Probe::Clear,
         Climb::Passed => Probe::AllOn,
     }
@@ -15461,6 +15470,9 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
     }
 }
 
+/// Why a pair of solids that is shown apart leaves nothing.
+const SHOWN_APART: &str = "two solids shown apart are apart whatever the gate or the probe left";
+
 /// **Arm 2 of [`sweep_cross_solid_backstop`]: instance containment** —
 /// the contained side's vertex hull against the containing side's reach
 /// box, then every vertex against the other's material.
@@ -15529,6 +15541,13 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
             .and_modify(|b| *b = join(*b, h))
             .or_insert(h);
     }
+    // Whether every shell of a solid, a void included, has a corner that the
+    // probe reads: one without would pass an "every corner is outside"
+    // unread.
+    let every_shell_seen = |solid: SolidKey| {
+        let mut shells = body.shells.iter().filter(|(_, shell)| shell.solid == solid);
+        shells.all(|(key, _)| shell_boxes.contains_key(&key))
+    };
     // The shells the gate reads: every shell but a VOID ([`gate_role`]),
     // and a shell whose role does not read is kept — the conservative
     // direction, since keeping a shell only sends more pairs to the
@@ -15840,20 +15859,25 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
             let found = meets_found(&errors[..standing], sa, sb);
             let declared_only =
                 !found && (!recorded(sa, sb).is_empty() || !shared(sa, sb).is_empty());
-            // A pair the gate alone separates, with nothing on record of it,
-            // is clear. **One the gate does not part is named, whatever the
-            // probe reads** (unread where a margin of the gate's is in band,
-            // or a container has no extent to read, and nothing on record says
-            // the two meet): the search asks whether the gate parts them. The
-            // probe follows from that answer and is read inside the candidate,
-            // so that no verdict of it lies between two pairs
-            // ([`read_candidate`]). Every pair it probes holds what it rests
-            // on: a
-            // container's side at infinity is held once (`selections`) and
+            // **The search asks whether the two are shown apart**, with
+            // nothing on record of them. The gate shows it where it separates
+            // every shell, and else the probe, where every corner of each is
+            // outside the other. Either way the pair is clear, and what the gate and the probe
+            // read of it goes with it, a gate's margin in band included: the
+            // answer does not rest on it. So a member whose gate answers the
+            // other way than its leaf's, or whose boxes pass the pair by,
+            // leaves nothing as the leaf does. A pair that is not shown apart
+            // is named: unread where a margin of the gate's is in band, or a
+            // container has no extent to read, and nothing on record says
+            // the two meet. The probe is read inside the candidate, so that
+            // no verdict of it lies between two pairs ([`read_candidate`]).
+            // Every pair it probes holds what it rests on: a container's side at infinity is held once (`selections`) and
             // replays its record for each asker
             // ([`geom_core::k_stats::replay_or_derive`]), and a touch held
             // once ([`read_touch`]) is one pair of solids' own.
-            read_candidate(BACKSTOP_SOLIDS, [i, j], || {
+            let read_pair = || {
+                let told = errors.len();
+                let mut all_out = true;
                 let mut unclaimable = false;
                 let mut reaches = false;
                 let mut decided = false;
@@ -15890,14 +15914,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                         decided |= !separated && within;
                     }
                 }
-                let stands = decided || found || declared_only || coincident.is_some();
-                let read = if stands {
-                    CandidateRead::Stands
-                } else if unclaimable || reaches {
-                    CandidateRead::Unread
-                } else {
-                    CandidateRead::Clear
-                };
+                let on_record = found || declared_only || coincident.is_some();
                 // **Why arm 2 decides the pair** — the one statement of the
                 // argument; the module and arm docs point here.
                 //
@@ -15972,6 +15989,19 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                 // "No point of `U` is near a rest" above holds in exactly
                 // that sense: `U` near a rest is confined to that slab.
                 //
+                // **Two solids shown apart by the probe** ([`Probe::AllOut`]
+                // both ways, and nothing on record) are disjoint, and not
+                // only free of interference, at every member of a box: arm 1
+                // and the exact sweeps left no meeting of the two boundaries
+                // open, or a finding would name it and `blocks` refuse, so
+                // the boundaries do not meet. Then each shell lies wholly
+                // inside the other's material or wholly outside, and the
+                // corner it has says which. Both containments are excluded
+                // so, each by its own ordering, for a solid of several lumps
+                // and one with a void too, since every shell is asked. A
+                // corner ON the other solid is no such proof, and nor is an
+                // empty list of corners.
+                //
                 // What it cannot see: a pair whose ONLY meetings are
                 // declared. It is probed, and a declared v-on-f or v-v touch
                 // that decidedly crosses refuses, but a declared touch the
@@ -15988,7 +16018,9 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                     // `In` is the decided interference whatever else stands.
                     let mut undecided = Vec::new();
                     for (outer, inner) in [(sa, sb), (sb, sa)] {
-                        let why = match probe(outer, inner) {
+                        let placed = probe(outer, inner);
+                        all_out &= placed == Probe::AllOut;
+                        let why = match placed {
                             Probe::In(witness) => {
                                 interfered = true;
                                 errors.push(ValidationError::InstanceInterference {
@@ -15998,7 +16030,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                                 });
                                 continue;
                             }
-                            Probe::Clear => continue,
+                            Probe::AllOut | Probe::Clear => continue,
                             Probe::Refused(why) => why,
                             Probe::AllOn => Undecided::AllOn,
                             Probe::NoVertex => Undecided::NoVertex,
@@ -16048,7 +16080,25 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                 if !interfered && let Some((a, b)) = coincident {
                     errors.push(ValidationError::SameSideInterference { a, b });
                 }
-                (read, ())
+                // Shown apart by the gate, which then asks no probe, or by
+                // the probe: every corner of each solid is outside the
+                // other's material, every shell of the two has a corner, and
+                // nothing was found of the pair or left open about it, which
+                // would have pushed a finding above (`blocks`).
+                let probed = || {
+                    all_out && errors.len() == told && [sa, sb].into_iter().all(every_shell_seen)
+                };
+                if on_record || decided && !probed() {
+                    CandidateRead::Stands
+                } else if unclaimable || reaches && !probed() {
+                    CandidateRead::Unread
+                } else {
+                    CandidateRead::Clear
+                }
+            };
+            let apart = |read: &CandidateRead| *read == CandidateRead::Clear;
+            read_candidate(BACKSTOP_SOLIDS, [i, j], || {
+                (k_stats::step(SHOWN_APART, read_pair, apart), ())
             });
             if let Some(t) = trace.as_deref_mut() {
                 t.backstop.note(

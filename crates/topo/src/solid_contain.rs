@@ -5888,6 +5888,18 @@ mod census_probe_ranking {
             "a vertex answered in band is passed, even where its refusal would abort"
         );
     }
+
+    /// **Only a list of vertices that are all outside is all out**: not an
+    /// empty one, nor one with a vertex on the boundary, or passed because the
+    /// census answered it in band. Red where the probe's clear says it.
+    #[test]
+    fn a_probe_is_all_out_only_where_every_vertex_is_read_outside() {
+        let (on, out) = (Ok(SolidContainment::OnBoundary), Ok(SolidContainment::Out));
+        assert_eq!(probe(vec![out.clone(), out.clone()], &[]), Probe::AllOut);
+        assert_eq!(probe(vec![], &[]), Probe::NoVertex);
+        assert_eq!(probe(vec![on.clone(), out], &[]), Probe::Clear);
+        assert_eq!(probe(vec![on.clone(), on], &[]), Probe::AllOn);
+    }
 }
 
 #[cfg(test)]

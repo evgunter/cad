@@ -408,7 +408,7 @@ fn a_box_is_divided_where_a_part_shows_a_post_apart() {
     let v = driven(&r, 3);
     let certified = v.accounting().certified.clone().expect("a measure");
     assert!(
-        (certified - 0.5).abs() < 1e-9,
+        (certified - 0.625).abs() < 1e-9,
         "{certified}: {:?}",
         v.receipt()
     );
@@ -426,4 +426,42 @@ fn an_end_that_slides_out_of_the_gap_certifies_whole() {
         });
         certifies_whole(&format!("{ends:?}"), &fused);
     }
+}
+
+/// The outline of a cube and a part in its notch or beside its cut, of which
+/// the part's foot is a quarter over the cube's and its top slides over
+/// `proud`, in metres, about the plane of the cube's top. They touch nowhere.
+fn standing_in(outline: &[(f64, f64)], part: LoopProgram<Formula>, proud: (f64, f64)) -> Recorder {
+    let mut r = Recorder::new();
+    let low = LoopProgram::polygon(outline.to_vec()).unwrap();
+    let low = solid(&mut r, low, len(1.0), [0.0; 3], None);
+    let high = slides(&mut r, (proud.0 - 0.25, proud.1 - 0.25), 1.0);
+    let part = solid(&mut r, part, high, [0.0, 0.0, 0.25], None);
+    fused(&mut r, [low, part], false);
+    r
+}
+
+/// **A part whose top slides through flush with its neighbour's certifies on
+/// both sides of it**, whichever side the nominal is on or flush: the part's
+/// corners are in the neighbour's box on one side and not on the other, and
+/// the two are apart throughout. A post beside a cut certifies whole; a block
+/// in a notch, but for the eighth on each side of flush, where the two tops
+/// are in the band of one plane and no direction parts them
+/// (`work/boxfinish/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`).
+/// Red where the box says whether the pair leaves a name.
+#[test]
+fn a_part_whose_top_slides_through_flush_certifies_on_both_sides() {
+    for proud in [(-1e-3, 1e-3), (-1.5e-3, 5e-4), (-5e-4, 1.5e-3)] {
+        let post = LoopProgram::circle(0.85, 0.85, 0.12).unwrap();
+        let r = standing_in(&HALF, post, proud);
+        certifies_whole(&format!("a post, {proud:?}"), &r);
+    }
+    let block = LoopProgram::polygon(vec![(0.6, 0.6), (0.8, 0.6), (0.8, 0.8), (0.6, 0.8)]).unwrap();
+    let v = driven(&standing_in(&NOTCHED, block, (-1e-3, 1e-3)), 3);
+    let certified = v.accounting().certified.clone().expect("a measure");
+    assert!(
+        (certified - 0.75).abs() < 1e-9,
+        "{certified}: {:?}",
+        v.receipt()
+    );
 }

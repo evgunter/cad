@@ -142,7 +142,7 @@ fn every_search_names_the_candidates_that_stand() {
     let pad = crate::boxes::sweep_pad(band());
     let stacked = beside(&post((0.5, 0.5, 1.0)), &post((0.5, 0.5, 1.2)));
     // Inside the angle's box and outside its material: the pair the solids'
-    // gate cannot part, which the probe then reads both ways.
+    // gate cannot part, which the probe then shows apart.
     let notched = [
         (0.0, 0.0),
         (3.0, 0.0),
@@ -232,7 +232,7 @@ fn every_search_names_the_candidates_that_stand() {
         (
             "a pin hung in an angle's notch, touching nothing",
             of(&hung),
-            &[("census_backstop_solids", &[[0, 1]])],
+            &[("census_backstop_solids", &[])],
         ),
         (
             "a post on a face, whose touch is named where it was found",

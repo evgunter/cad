@@ -3081,7 +3081,13 @@ fn material_reads_stop_with_their_decided_margin_and_end_as_their_decision() {
 /// A cube of side `s` at `origin`, into `body` as its own solid —
 /// mirrored in x when `inside_out`, which is the orientation flip
 /// `review_m2_pr7` pins as invisible to tiers 1 and 2.
-fn cube_solid(body: &mut Body<f64>, origin: (f64, f64, f64), s: f64, inside_out: bool, tol: Tol) {
+pub(crate) fn cube_solid(
+    body: &mut Body<f64>,
+    origin: (f64, f64, f64),
+    s: f64,
+    inside_out: bool,
+    tol: Tol,
+) {
     let (ox, oy, oz) = origin;
     crate::test_support_fixtures::cube_into(
         body,
@@ -3094,7 +3100,7 @@ fn cube_solid(body: &mut Body<f64>, origin: (f64, f64, f64), s: f64, inside_out:
 }
 
 /// The solid keys of `body`, in arena order.
-fn solids_of(body: &Body<f64>) -> Vec<crate::entity::SolidKey> {
+pub(crate) fn solids_of(body: &Body<f64>) -> Vec<crate::entity::SolidKey> {
     body.solids().map(|(k, _)| k).collect()
 }
 

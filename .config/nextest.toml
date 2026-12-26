@@ -234,7 +234,7 @@ failure-output = "immediate-final"
 #    1.59 s  sweep::all review_reach_on_values::every_way_the_reach_ends_at_a_dual_is_its_bases
 #    1.61 s  topo loop_winding::wall_rows::an_island_a_movement_turns_over_refuses_naming_its_two_edges
 #    1.01 s  geom-brep contact::tests::two_walls_breakpoints_beside_each_other_are_read_either_way_round
-#    6.39 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_pin_slid_out_of_a_notch_turns_a_reading_and_is_not_parted
+#    6.39 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_pin_slid_out_of_a_notch_turns_nothing
 #    6.20 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach
 # Twenty spans of a cubic against a spline patch from a crossing where it is slow (this box, dev, beside other runs):
 #    2.9 s  geom-brep curve_face::spline_face::past_end_rows::a_crossing_at_a_slow_end_is_found_or_refused
@@ -2235,7 +2235,7 @@ failure-output = "immediate-final"
 #    4.2 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once
 #    5.1 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::two_takers_of_one_gather_hold_the_witness_record_at_every_lane
 #   20.6 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::the_gather_under_a_union_driven_certifies_its_leaves
-#    6.8 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_pin_slid_out_of_a_notch_turns_a_reading_and_is_not_parted
+#    6.8 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_pin_slid_out_of_a_notch_turns_nothing
 #    6.7 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach
 #    1.1 s  topo rim_wedge::cut_fuzz::a_touch_rests_on_no_first_cut
 #    0.6 s  topo rim_wedge::cut_fuzz::a_touch_over_an_enclosure_has_its_members_record (the hosted runner)
@@ -4829,7 +4829,7 @@ not (
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once)) |
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::two_takers_of_one_gather_hold_the_witness_record_at_every_lane)) |
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::the_gather_under_a_union_driven_certifies_its_leaves)) |
-  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_pin_slid_out_of_a_notch_turns_a_reading_and_is_not_parted)) |
+  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_pin_slid_out_of_a_notch_turns_nothing)) |
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach)) |
   (binary_id(topo) & test(=rim_wedge::cut_fuzz::a_touch_rests_on_no_first_cut)) |
   (binary_id(topo) & test(=rim_wedge::cut_fuzz::a_touch_over_an_enclosure_has_its_members_record)) |
@@ -5187,7 +5187,7 @@ not (
   (binary_id(geom-brep) & test(=contact::tests::two_walls_breakpoints_beside_each_other_are_read_either_way_round)) |
   (binary_id(geom-brep) & (test(=contact::tests::arc_rim_rows::two_copies_of_an_arc_read_one_class_over_a_box) | test(=contact::tests::arc_rim_rows::a_class_of_two_walls_along_an_arc_holds_about_it))) |
   (binary_id(editor-core::all) & (test(=a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_block_flush_on_a_still_one_certifies_over_its_side_moving) | test(=a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_flush_union_certifies_over_a_corner_moving_along_its_edge) | test(=a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_turned_flush_union_certifies_over_the_same_moves))) |
-  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_pin_slid_out_of_a_notch_turns_a_reading_and_is_not_parted)) |
+  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_pin_slid_out_of_a_notch_turns_nothing)) |
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach)) |
   (binary_id(geom) & (test(=curves::fit::tests::the_banded_fit_reproduces_the_dense_solve_at_four_thousand_samples) | test(=curves::on_carrier::rows::a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound))) |
   (binary_id(geom) & test(=curves::on_carrier::rows::a_closed_splines_point_reads_on_from_any_seed)) |
@@ -5709,7 +5709,9 @@ not (
   (binary_id(topo) & (test(=boolean::shell_witness::complex_side_rows::a_brick_beside_a_brick_records_what_every_member_records) | test(=boolean::shell_witness::complex_side_rows::a_section_read_inside_records_what_every_member_records))) |
   (binary_id(editor-core::all) & (test(=a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut::a_plate_whose_hole_moves_or_grows_certifies_whole_once_cut) | test(=a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut::a_moved_pocket_in_the_corner_a_round_leaves_certifies_whole))) |
   (binary_id(editor-core::all) & (test(=a_block_clear_of_a_cube_certifies_whole::a_block_clear_of_a_cube_certifies_whole) | test(=a_block_clear_of_a_cube_certifies_whole::a_box_that_reaches_the_gap_is_divided_and_its_clear_half_certifies) | test(=a_block_clear_of_a_cube_certifies_whole::a_box_whose_other_end_comes_to_lie_on_the_plane_certifies_from_there) | test(=a_block_clear_of_a_cube_certifies_whole::two_faces_that_stand_clear_certify_whatever_their_planes_do) | test(=a_block_clear_of_a_cube_certifies_whole::a_block_in_a_notch_certifies_outside_the_gap_alone) | test(=a_block_clear_of_a_cube_certifies_whole::a_box_is_divided_where_a_part_shows_the_faces_clear) | test(=a_block_clear_of_a_cube_certifies_whole::a_box_that_no_part_shows_clear_is_not_divided) | test(=a_block_clear_of_a_cube_certifies_whole::an_end_that_slides_out_of_the_gap_certifies_whole))) |
-  (binary_id(editor-core::all) & (test(=a_block_clear_of_a_cube_certifies_whole::a_box_is_divided_where_a_part_shows_a_post_apart) | test(=a_block_clear_of_a_cube_certifies_whole::a_post_beside_a_cut_cube_certifies_as_the_top_slides_through_its_foot))) |
+  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_block_slid_off_what_it_rests_on_turns_a_reading_and_is_not_parted)) |
+  (binary_id(topo) & test(=census::solids_apart_rows::a_part_that_slides_through_flush_leaves_the_pair_nothing)) |
+  (binary_id(editor-core::all) & (test(=a_block_clear_of_a_cube_certifies_whole::a_box_is_divided_where_a_part_shows_a_post_apart) | test(=a_block_clear_of_a_cube_certifies_whole::a_part_whose_top_slides_through_flush_certifies_on_both_sides) | test(=a_block_clear_of_a_cube_certifies_whole::a_post_beside_a_cut_cube_certifies_as_the_top_slides_through_its_foot))) |
   (binary_id(topo) & (test(=census::stand_clear_rows::two_faces_that_stand_clear_leave_nothing) | test(=census::stand_clear_rows::a_face_beside_the_end_of_a_side_is_clear) | test(=census::stand_clear_rows::a_face_along_the_rim_in_the_gap_is_left_undecided) | test(=census::stand_clear_rows::a_proof_that_a_smaller_box_may_close_speaks_first) | test(=census::stand_clear_rows::a_disc_beside_a_face_is_clear_over_the_box) | test(=census::undecided_pair_rows::a_block_clear_of_a_cube_leaves_nothing_undecided))) |
   (binary_id(topo) & test(=finish::tests::a_gate_asked_for_inside_its_own_run_ends_with_one_answer)) |
   (binary_id(editor-core::all) & (test(=crossing_review_a::a_flat_side_across_a_curved_wall_is_no_caution_under_any_verb) | test(=review_10277_b_scenes::generic_cuts_of_extruded_rounds_are_quiet) | test(=review_10277_b_scenes::a_real_coincidence_is_said_and_a_slide_takes_it_away) | test(=review_10277_b_scenes::a_side_near_a_joint_and_near_a_tangent_plane) | test(=review_10277_b_scenes::generic_cuts_of_a_block_by_rounds_are_quiet) | test(=review_10277_b_scenes::generic_cuts_of_revolved_bodies_are_quiet) | test(=review_10277_b_scenes::the_persons_cuts_are_quiet_and_save_as_documents) | test(=review_10277_b_scenes::a_second_cut_through_a_minted_vertex_says_so))) |
