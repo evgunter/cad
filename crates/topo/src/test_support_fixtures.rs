@@ -1224,6 +1224,30 @@ pub fn prism_z<T: geom_core::Decide + crate::props::AtRestPolicy>(
     }
 }
 
+/// The wall that a line `r` from the z axis sweeps in one climb of 1, over
+/// the heights 0 to 1.5, by the door that certifies one.
+#[cfg(test)]
+pub(crate) fn screw_wall(r: f64, tol: Tol) -> crate::geometry::SurfaceSlot<f64> {
+    use geom::surfaces::screw_fit;
+    let stated = geom::SweptByScrew {
+        screw: geom::Screw {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            climb: 1.0,
+        },
+        curve: geom::Curve3::line(
+            Point3::new(r, 0.0, 0.0),
+            geom_core::UnitVec3::squared(Vec3::unit_z()),
+        ),
+        span: (0.0, 0.5),
+        rise: 1.0,
+    };
+    let flat = screw_fit::fit_section(&stated, tol).unwrap();
+    let spans = screw_fit::turn_spans(&stated.screw, stated.rise, flat.reach(), tol).unwrap();
+    let spec = screw_fit::wall(&stated, &flat, spans).unwrap();
+    crate::geometry::SurfaceSlot::certify_screw(spec, geom_brep::ScrewLane::certified(), tol)
+        .unwrap()
+}
+
 /// The axis-aligned box `[x.0, x.1] x [y.0, y.1] x [z.0, z.1]` — the
 /// rectangular case of [`prism_z`], body only; a caller that needs the
 /// keys calls `prism_z` and keeps its [`Prism`].

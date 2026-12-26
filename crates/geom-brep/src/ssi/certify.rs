@@ -360,6 +360,11 @@ pub enum SsiTube {
         /// The second chart's pads along `u` and `v`, in its units.
         pad_b: (f64, f64),
     },
+    /// The wall's whole chart, for a row in a plane that the wall climbs
+    /// through at every point (`ssi::square_row`): along each column the
+    /// wall meets the plane once at most, so its arc is the only one there
+    /// is.
+    WholeChart,
 }
 
 /// **The narrowest rung of the ladder whose own cover of a carrier,
@@ -388,7 +393,9 @@ impl geom_core::solved::net_certificate_roster::Listed for SsiCertificate {}
 /// operand of the scalar's arithmetic (`geom-core` README, DL5.2).
 #[derive(Clone, Copy, Debug)]
 pub struct SsiCertificate {
-    /// The fixed sample count of limb 1 ([`CERT_SAMPLES`]).
+    /// The fixed sample count of limb 1 ([`CERT_SAMPLES`]); zero where
+    /// limb 2 alone bounds the residual, off the row's own control points
+    /// ([`SsiTube::WholeChart`]).
     pub samples: u32,
     /// Limb 1: the largest on-locus residual over the schedule, in
     /// meters (the sampled max — it steers, it does not certify), the

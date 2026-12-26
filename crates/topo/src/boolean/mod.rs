@@ -4054,7 +4054,7 @@ impl<T: crate::props::AtRestPolicy> BooleanReduction<T> {
     }
 }
 
-/// Which site raised [`BooleanError::CurvedPairUnsupported`]. The two
+/// Which site raised [`BooleanError::CurvedPairUnsupported`]. They
 /// share one meaning — this pair of face kinds has no sound lane under
 /// this op — and differ in when it is known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -4062,6 +4062,10 @@ pub enum PairRefusalSite {
     /// The operand gate, up front: a kind with no wired arm whose box
     /// may meet an undeclared face of the other operand.
     OperandGate,
+    /// The operand gate, up front: a screw's wall and a face that neither
+    /// keeps clear of it nor is a plane square to its axis
+    /// ([`geom_brep::screw_stand`]).
+    ScrewStand,
     /// The crossings path's interior-loop guard, after the reduction:
     /// the section certificate (`section_cert`) could not certify a face
     /// pair free of a closed loop interior to both faces — an
@@ -5583,8 +5587,7 @@ pub enum BooleanError {
     /// have supplied, verified at the front door before this gate runs;
     /// a pair it covers is one the pipeline has an answer for. What may
     /// be declared is bounded by the certified carrier inventory, so a
-    /// kind with no rung there can never be covered here — which is why
-    /// this refusal still names `Approx` unconditionally.
+    /// kind with no rung there can never be covered here.
     ///
     /// **The overlap that DID fire is a may, not a does.** Boxes are
     /// supersets, so the two faces named here may in exact geometry
@@ -5653,8 +5656,9 @@ pub enum BooleanError {
     ///   so a cap shared with or stacked on the partner reaches the
     ///   crossings path under one op and the fallback under another.
     ///
-    /// **Two sites raise it, and [`PairRefusalSite`] says which.** The
-    /// operand gate refuses UP FRONT, on the operands' kinds and boxes.
+    /// **[`PairRefusalSite`] says which site raised it.** The
+    /// operand gate refuses UP FRONT, on the operands' kinds and boxes,
+    /// and for a screw's wall on how the other face stands to it.
     /// The crossings path's interior-loop
     /// guard (`ops::guard_refusal`) refuses AFTER the pipeline
     /// would have answered: a face pair, one of them not a plane, that
@@ -5672,10 +5676,9 @@ pub enum BooleanError {
     CurvedPairUnsupported {
         /// The op whose pipeline refused, at the interior-loop guard
         /// ([`PairRefusalSite::InteriorLoopGuard`]); `None` at the
-        /// operand gate, whose roster is every op's.
+        /// operand gate's sites, which ask the same of every op.
         op: Option<BooleanOp>,
-        /// Which site refused: the operand gate, or the crossings
-        /// path's interior-loop guard.
+        /// Which site refused.
         site: PairRefusalSite,
         /// The operand carrying the face whose kind has no arm.
         operand: Operand,
@@ -7512,6 +7515,39 @@ impl BooleanError {
                 other_kind.word(),
                 op.map_or(String::new(), |op| format!(" {}", op_noun(op))),
                 kind.word(),
+            ),
+            Self::CurvedPairUnsupported {
+                site: PairRefusalSite::ScrewStand,
+                operand,
+                other_kind,
+                ..
+            } => write!(
+                f,
+                "a screw's wall of the {} operand may meet the {} operand's {} face, and the \
+                 Boolean can only cut such a wall square to the screw's axis so far. Recourse: \
+                 {}",
+                operand_word(*operand),
+                operand_word(operand.other()),
+                other_kind.word(),
+                match other_kind {
+                    geom::SurfaceKind::Cylinder =>
+                        "draw a shank or a hole about the thread's axis wider than the thread's \
+                         crest, or thinner than its root, by a thousandth of its radius or more, \
+                         or keep it clear of the thread's whole length",
+                    geom::SurfaceKind::Plane =>
+                        "turn or trim the other part so that its flat faces at the thread are \
+                         square to the axis, or keep that face clear of the thread's whole length",
+                    geom::SurfaceKind::Cone
+                    | geom::SurfaceKind::Sphere
+                    | geom::SurfaceKind::Spheroid
+                    | geom::SurfaceKind::Torus
+                    | geom::SurfaceKind::Spindle =>
+                        "end the thread short of that face, or keep the face clear of the \
+                         thread's whole length",
+                    geom::SurfaceKind::Nurbs | geom::SurfaceKind::Approx =>
+                        "sweep two threads that meet as one, or keep the other part's curved face \
+                         farther from the whole of the thread",
+                },
             ),
             Self::CurvedPairUnsupported {
                 op,
@@ -14468,6 +14504,15 @@ mod tests {
                 kind: geom::SurfaceKind::Cone,
                 other_face: face,
                 other_kind: geom::SurfaceKind::Plane,
+            },
+            BooleanError::CurvedPairUnsupported {
+                op: None,
+                site: PairRefusalSite::ScrewStand,
+                operand: Operand::A,
+                face,
+                kind: geom::SurfaceKind::Approx,
+                other_face: face,
+                other_kind: geom::SurfaceKind::Sphere,
             },
             BooleanError::CurvedPairUnsupported {
                 op: Some(BooleanOp::Union),

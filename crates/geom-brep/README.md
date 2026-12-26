@@ -1293,7 +1293,10 @@ stores the intent, which is the base and the distance, beside a fit
 Its certificate bounds one span of the turn and shows the others
 congruent, and what is asked of the wall is read off its flat section
 (`geom::surfaces::screw_fit`). A stage that reads one the general way is
-reported (`geom::surfaces::screw`).
+reported (`geom::surfaces::screw`). A plane square to the axis meets the
+wall in one row of its chart, which is known from the plane's height and
+proved from its own control points, with nothing marched
+(`src/screw_stand.rs`, `src/ssi/square_row.rs`).
 
 *Not yet*: any other description. The blend along a general spine would
 be the next, and what it describes is decided (C8;

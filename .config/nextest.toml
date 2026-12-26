@@ -4510,6 +4510,19 @@ failure-output = "immediate-final"
 #    0.7 s  sweep::all sections_swept_along_a_screw::turns_that_stand_nearer_than_the_section_shows_are_refused
 #    0.5 s  sweep::all sections_swept_along_a_screw::turns_that_touch_at_a_corner_meet
 #    0.4 s  sweep::all sections_swept_along_a_screw::close_turns_of_a_shallow_screw_are_served
+# A screw's walls cut square to its axis (this box, opt 1, alone):
+#   57.4 s  sweep::all screw_walls_cut_square::twenty_turns_are_cut_at_any_angle_of_the_first_quarter
+#   36.2 s  sweep::all screw_walls_cut_square::twenty_turns_are_cut_at_any_angle_of_the_second_quarter
+#   46.1 s  sweep::all screw_walls_cut_square::twenty_turns_are_cut_at_any_angle_of_the_third_quarter
+#   45.1 s  sweep::all screw_walls_cut_square::twenty_turns_are_cut_at_any_angle_of_the_last_quarter
+#   26.5 s  sweep::all screw_walls_cut_square::a_wall_is_cut_at_a_round_part_of_a_turn
+#    6.7 s  sweep::all screw_walls_cut_square::a_coil_of_round_wire_is_cut
+#    3.7 s  sweep::all screw_walls_cut_square::a_tap_a_die_a_bar_and_a_join_keep_their_screw
+#    3.7 s  sweep::all screw_walls_cut_square::a_plane_cuts_a_wall_at_any_height
+#    2.0 s  sweep::all screw_walls_cut_square::a_stand_holds_of_the_walls_own_points
+#    1.0 s  sweep::all screw_walls_cut_square::either_operand_comes_first
+#    0.5 s  sweep::all screw_walls_cut_square::a_step_beside_the_thread_is_not_met
+# A screw's wall and its net (this box, opt 1, alone):
 #    4.7 s  geom surfaces::screw_fit::tests::a_net_off_its_product_is_still_enclosed
 #    1.1 s  geom surfaces::screw_fit::tests::a_wall_measures_what_its_net_does
 #    0.4 s  geom surfaces::screw_fit::tests::a_fit_keeps_to_its_screw_and_the_certificate_says_by_how_much
@@ -4993,6 +5006,7 @@ not (
   (binary_id(topo) & (test(=solid_contain::near_parallel_rows::a_point_whose_first_ray_runs_nearly_along_an_edge_reads_its_side) | test(=solid_contain::near_parallel_rows::a_start_about_an_edges_passage_reads_over_a_box_as_its_members_do) | test(=solid_contain::near_parallel_rows::a_ray_that_a_straddling_start_ends_is_no_answer_over_the_box) | test(=solid_contain::near_parallel_rows::the_points_a_lower_bound_misread_are_outside_over_a_box) | test(=boolean::near_parallel_block_rows::a_block_beside_a_prism_is_not_lost_from_their_boolean) | test(=solid_contain::review_rows::a_point_beside_a_long_bars_edge_reads_its_side_inside_and_out) | test(=solid_contain::review_rows::a_ray_in_the_band_of_an_edge_it_runs_nearly_along_reads_outside))) |
   (binary_id(sweep::all) & (test(=small_turned_parts_are_embedded::a_wedge_that_holds_an_apple_sheet_is_embedded) | test(=small_turned_parts_are_embedded::a_goblet_cut_to_a_wedge_is_embedded))) |
   (binary_id(topo) & (test(=rest_rows::at_f64::rows::an_edge_that_comes_back_into_the_band_refuses_its_pair_by_name) | test(=rest_rows::at_interval::rows::an_edge_that_comes_back_into_the_band_refuses_its_pair_by_name) | test(=near_run_bodies::at_f64::rows::an_edge_between_shared_vertices_in_the_band_between_them_refuses_by_name) | test(=near_run_bodies::at_interval::rows::an_edge_between_shared_vertices_in_the_band_between_them_refuses_by_name))) |
+  (binary_id(sweep::all) & (test(=screw_walls_cut_square::twenty_turns_are_cut_at_any_angle_of_the_first_quarter) | test(=screw_walls_cut_square::twenty_turns_are_cut_at_any_angle_of_the_second_quarter) | test(=screw_walls_cut_square::twenty_turns_are_cut_at_any_angle_of_the_third_quarter) | test(=screw_walls_cut_square::twenty_turns_are_cut_at_any_angle_of_the_last_quarter) | test(=screw_walls_cut_square::a_tap_a_die_a_bar_and_a_join_keep_their_screw) | test(=screw_walls_cut_square::a_plane_cuts_a_wall_at_any_height) | test(=screw_walls_cut_square::either_operand_comes_first) | test(=screw_walls_cut_square::a_step_beside_the_thread_is_not_met) | test(=screw_walls_cut_square::a_wall_is_cut_at_a_round_part_of_a_turn) | test(=screw_walls_cut_square::a_coil_of_round_wire_is_cut) | test(=screw_walls_cut_square::a_stand_holds_of_the_walls_own_points))) |
   (binary_id(geom-brep) & test(=admission_family_rows::every_family_holds_its_reading_within_the_floor_at_the_diagonal)) |
   (binary_id(topo) & test(=admission_family_rows::the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal)) |
   (binary_id(geom-brep) & test(=curve_pair::pose::window::rows::a_touching_piece_is_carried_within_the_floor_at_the_diagonal)) |

@@ -253,7 +253,7 @@ use crate::region::RegionRefusal;
 use crate::ruled_region::{RuledFaceRegion, ruled_face_region};
 use crate::sphere_region::{SphereFaceRegion, sphere_face_region};
 use crate::spline_region::none_within;
-use crate::spline_trim::{Patch, Rect, Trim, bezier_cells};
+use crate::spline_trim::{ChartCells, Rect, Trim};
 use crate::surface_group::surface_group;
 use crate::torus_region::{TorusFaceRegion, torus_face_region};
 use geom::Surface;
@@ -1110,7 +1110,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         surface: Surface<T>,
         /// The chart's Bézier cells on its value channel, which meter the
         /// trim's reading.
-        cells: Vec<Patch<T::Value>>,
+        cells: ChartCells<T::Value>,
         /// The face's trim in its chart.
         trim: Trim<T::Value>,
         /// The face's orientation sense (S10), applied to the crossing's
@@ -1315,8 +1315,9 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
             let Some(chart) = s.spline_chart() else {
                 unreachable!("a spline surface has a spline chart")
             };
-            let trim = bezier_cells(&chart.value_view()).and_then(|cells| {
-                Trim::of(body, face, chart, &cells, PIECE_VISITS, band).map(|t| (cells, t))
+            let trim = ChartCells::of(s, chart).and_then(|cells| {
+                Trim::of(body, face, chart, cells.for_trim(), PIECE_VISITS, band)
+                    .map(|t| (cells, t))
             });
             match trim {
                 Some((cells, trim)) => Ok(FaceGeo::Spline {
@@ -2797,12 +2798,7 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
         // The spline arm of the curved door's placement: a foot within
         // the band in the trim holds `q`, every foot near it outside the
         // trim, or none, does not.
-        FaceGeo::Spline {
-            ref surface,
-            ref cells,
-            ref trim,
-            ..
-        } => {
+        FaceGeo::Spline { ref surface, .. } => {
             let Some(chart) = surface.spline_chart() else {
                 unreachable!("a spline face has a spline chart")
             };
@@ -2812,7 +2808,7 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
                 // Where `q` lies against the carrier may be unread far past
                 // the trim: a face with no point near `q` does not hold it.
                 crate::spline_region::Reading::Unsettled(_)
-                    if none_within(cells, trim, (q.map(value), Value::<T>::zero()), band) => {}
+                    if ball_holds_none(geo, (q.map(value), Value::<T>::zero()), band) => {}
                 crate::spline_region::Reading::Unsettled(Some(diag)) => return Err(escalate(diag)),
                 crate::spline_region::Reading::Unsettled(None) => {
                     return Err(PointInSolidError::RegionRayExhausted { face });
@@ -4594,18 +4590,13 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                         None => missed.push(face),
                     }
                 }
-                FaceGeo::Spline {
-                    ref surface,
-                    ref cells,
-                    ref trim,
-                    ..
-                } => {
+                FaceGeo::Spline { ref surface, .. } => {
                     let clear = |(lo, hi): (Value<T>, Value<T>)| {
                         let line = ray.line();
                         let (q, d) = (line.origin.map(value), line.dir.get().map(value));
                         let r = (hi - lo).abs() / Value::<T>::from_f64(2.0);
                         let c = q + d * geom::mid_param(lo, hi);
-                        none_within(cells, trim, (c, r), band)
+                        ball_holds_none(geo, (c, r), band)
                     };
                     for (at, side) in spline_crossings(ray, surface, reach, band, face, clear)? {
                         push_at(at, None, side);
@@ -4632,6 +4623,26 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
         });
     }
     Ok((roots, missed))
+}
+
+/// [`none_within`] of the spline face `geo`, by the cells of its chart about
+/// the ball; `false`, no proof, on any other face and where the cells do not
+/// cut.
+fn ball_holds_none<T: Decide>(
+    geo: &FaceGeo<T>,
+    ball: (Point3<Value<T>>, Value<T>),
+    band: Band,
+) -> bool {
+    let FaceGeo::Spline {
+        surface,
+        cells,
+        trim,
+        ..
+    } = geo
+    else {
+        return false;
+    };
+    (cells.about(surface, ball, band)).is_some_and(|cells| none_within(&cells, trim, ball, band))
 }
 
 /// **A ray's crossings of a spline face's carrier** over the run from
@@ -5020,7 +5031,7 @@ fn spline_root_held<T: Decide>(
         return Err(RayFault::Fatal(PointInSolidError::CorruptFace { face }));
     };
     match trim.place(
-        cells,
+        cells.for_trim(),
         Rect {
             u: (u0, u1),
             v: (v0, v1),
@@ -8357,7 +8368,7 @@ mod spline_crossing_rows {
                     .collect();
                 FaceGeo::Spline {
                     surface: Surface::Nurbs(std::sync::Arc::new(chart.clone())),
-                    cells: bezier_cells(&chart).unwrap(),
+                    cells: ChartCells::Every(bezier_cells(&chart).unwrap()),
                     trim: Trim::from_pieces(square, unit, [0.0; 2], [None, None], visits).unwrap(),
                     sense,
                 }

@@ -2330,7 +2330,7 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
             })
         }
         _ => Ok(match surface.spline_chart() {
-            Some(chart) if chart_crosses(carrier, (t0, t1), chart, band) => Placed::Off,
+            Some(chart) if chart_crosses(carrier, (t0, t1), (surface, chart), band) => Placed::Off,
             Some(_) => Placed::Unread(EdgeInFaceGap::SplineFace),
             // A spindle sheet or a spheroid, which no arm above reads.
             None => Placed::Unread(EdgeInFaceGap::CarrierUnread),
@@ -2338,8 +2338,10 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
     }
 }
 
-/// **Whether `carrier` meets spline `chart` at isolated points only over
-/// `(t0, t1)`**: the curve × face table's spline-face arm
+/// **Whether `carrier` meets spline `chart`, `surface`'s, at isolated points
+/// only over `(t0, t1)`**: a flat curve against a screw's wall by the wall's
+/// row at its height ([`geom_brep::screw_stand::crosses_a_row`]), and
+/// otherwise the curve × face table's spline-face arm
 /// ([`geom_brep::NurbsLane::chart_meetings`]) read every box of the span
 /// and the chart clear of the band or holding one transverse meeting, so
 /// no piece of the span lies on the chart. A refusal, or a scalar with
@@ -2350,9 +2352,13 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
 fn chart_crosses<T: crate::props::AtRestPolicy>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
-    chart: &geom::NurbsSurface<T>,
+    (surface, chart): (&geom::Surface<T>, &geom::NurbsSurface<T>),
     band: Band,
 ) -> bool {
+    if geom_brep::screw_stand::crosses_a_row(surface, (carrier, (t0, t1)), band).is_some() {
+        return true;
+    }
+    geom::surfaces::screw::screw_took_general_route(surface, "a curve against a face");
     let route = geom_brep::curve_face::route(carrier.kind(), geom::SurfaceKind::Nurbs);
     route.implemented
         && route.door == geom_brep::curve_face::Door::SplineFace

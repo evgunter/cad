@@ -44,9 +44,10 @@ use core::cell::{OnceCell, RefCell};
 use std::collections::VecDeque;
 
 use geom::NurbsSurface;
-use geom_core::SizedPass;
+use geom_brep::screw_stand::screw_rows_near;
 use geom_core::k_stats::{Wanting, one_sided};
-use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Sign};
+use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
+use geom_core::{GOLDEN_SECTION, SizedPass};
 
 use crate::Escalation;
 use crate::body::Body;
@@ -54,7 +55,7 @@ use crate::chain_parity::{ChainSideUnread, Pending, Side};
 use crate::contain::{ContainDecision, ContainError, CurvedPlacement, FaceContainment};
 use crate::entity::FaceKey;
 use crate::pcurves::PIECE_VISITS;
-use crate::spline_trim::{ChartBands, Patch, Rect, Trim, bezier_cells};
+use crate::spline_trim::{ChartBands, ChartCells, Patch, Rect, Trim, bezier_cells};
 use crate::validate::{decide, decide_reported};
 // What this arm's rows read of the trim beside what the arm itself does.
 #[cfg(test)]
@@ -121,7 +122,6 @@ pub(super) fn spline_face_placement<T: Decide>(
     // Reached on a face the caller read as a spline chart (the curved
     // door) or a finished body's (the boolean's slit).
     let linked = body.proven_face(face).expect_described();
-    geom::surfaces::screw::screw_took_general_route(linked, "a point against a face");
     let Some(chart) = linked.spline_chart() else {
         unreachable!("the spline arm is reached on a spline chart")
     };
@@ -171,17 +171,20 @@ pub(super) fn spline_chart_placement<T: Decide>(
     // the clearance engine places a station of (`cell_region::witness`,
     // `cell_region::path_on_face`).
     let linked = body.proven_face(face).expect_described();
-    geom::surfaces::screw::screw_took_general_route(linked, "a chart point against a face");
     let Some(chart) = linked.spline_chart() else {
         unreachable!("the spline arm is reached on a spline chart")
     };
-    let Some(cells) = bezier_cells(&chart.value_view()) else {
+    let Some(cells) = ChartCells::of(linked, chart) else {
         return Ok(None);
     };
-    let Some(trim) = Trim::of(body, face, chart, &cells, PIECE_VISITS, bands.chart) else {
+    if let ChartCells::Every(_) = cells {
+        geom::surfaces::screw::screw_took_general_route(linked, "a chart point against a face");
+    }
+    let cells = cells.for_trim();
+    let Some(trim) = Trim::of(body, face, chart, cells, PIECE_VISITS, bands.chart) else {
         return Ok(None);
     };
-    match trim.place_at(&cells, Rect::point(u, v), bands) {
+    match trim.place_at(cells, Rect::point(u, v), bands) {
         Side::In => Ok(Some(FaceContainment::In)),
         Side::Out => Ok(Some(FaceContainment::Out)),
         Side::Near(ChainSideUnread::Stopped(_)) => Ok(None),
@@ -382,15 +385,97 @@ fn read_capped<T: Decide>(
     caps: Caps,
 ) -> Reading {
     let on_chart = chart.value_view();
-    let Some(cells) = bezier_cells(&on_chart) else {
+    let Ok(surface) = body.proven_face(face).surface() else {
         return Reading::Unsettled(None);
     };
-    let Some(trim) = Trim::of(body, face, chart, &cells, caps.pieces, band) else {
+    let nought = <T::Value as Real>::zero();
+    let Some(held) = ChartCells::of(surface, chart) else {
         return Reading::Unsettled(None);
     };
+    // A point is near a screw's wall at the rows of its own height alone.
+    let near = match held {
+        ChartCells::Uncut => screw_rows_near(surface, (q, nought), band),
+        ChartCells::Every(_) => None,
+    };
+    if near.is_none() {
+        geom::surfaces::screw::screw_took_general_route(surface, "a point against a face");
+    }
+    let Some(cells) = held.about(surface, (q, nought), band) else {
+        return Reading::Unsettled(None);
+    };
+    if cells.is_empty() {
+        return Reading::OffCarrier;
+    }
+    let trimming = held.for_trim();
+    let Some(trim) = Trim::of(body, face, chart, trimming, caps.pieces, band) else {
+        return Reading::Unsettled(None);
+    };
+    if let Some((lo, hi)) = near {
+        let uv = nearest_on_row(&on_chart, &cells, q, geom::bracket_mid((lo, hi)));
+        let off = Margin::of((on_chart.eval_at(uv.0, uv.1) - q).norm());
+        if let Ok(geom_core::Decided {
+            sign: Sign::Zero,
+            margin,
+        }) = decide_reported(SplineRegionRead::Carrier, off, band)
+        {
+            match trim.place(trimming, Rect::point(uv.0, uv.1), band) {
+                // A foot in the trim is the answer, however it was found.
+                Side::In => return Reading::In(Foot { uv, margin }),
+                // On the trim's edge every foot is as near to it as this
+                // one is, to the band, and the walk would read them all.
+                Side::Near(why) => return Reading::Unsettled(why.in_band()),
+                Side::Out => {}
+            }
+        }
+    }
     carrier_walk(&on_chart, &cells, q, band, caps, |rect| {
-        trim.place(&cells, rect, band)
+        trim.place(trimming, rect, band)
     })
+}
+
+/// **A guess at the point of the chart's row `v` nearest `q`**: the
+/// nearest of some samples of each of `cells`, and then a golden section
+/// about it. A guess may be anywhere, so its reader decides what it is.
+fn nearest_on_row<T: Decide<Value = T>>(
+    chart: &NurbsSurface<T>,
+    cells: &[Patch<T>],
+    q: Point3<T>,
+    v: f64,
+) -> (f64, f64) {
+    // A piece of a section, of degree 5 at most, is not nearest twice
+    // within an eighth of its span but where it is about as near.
+    // work-bound: unspendable — every sample is read, and where the guess starts turns on how many
+    const SAMPLES: u32 = 8;
+    // `GOLDEN_SECTION^48` of a sample's step is under 1e-10 of it.
+    // work-bound: unspendable — every step is made, and how near the guess comes turns on how many
+    const STEPS: u32 = 48;
+    let (v0, v1) = chart.knot_values_v().domain();
+    let v = v.clamp(v0.value_channel(), v1.value_channel());
+    let off = |u: f64| (chart.eval_at(u, v) - q).norm_squared().value_channel();
+    let (mut lo, mut hi, mut least) = (0.0, 0.0, f64::INFINITY);
+    for cell in cells {
+        let (u0, u1) = cell.rect.u;
+        let step = (u1 - u0) / f64::from(SAMPLES);
+        for i in 0..SAMPLES {
+            let u = u0 + step * (f64::from(i) + 0.5);
+            let d = off(u);
+            if d < least {
+                (lo, hi, least) = ((u - step).max(u0), (u + step).min(u1), d);
+            }
+        }
+    }
+    for _ in 0..STEPS {
+        let (a, b) = (
+            hi - (hi - lo) * GOLDEN_SECTION,
+            lo + (hi - lo) * GOLDEN_SECTION,
+        );
+        if off(a) < off(b) {
+            hi = b;
+        } else {
+            lo = a;
+        }
+    }
+    (geom::bracket_mid((lo, hi)), v)
 }
 
 /// **The carrier walk of [`read_capped`]** over the chart's `cells`,

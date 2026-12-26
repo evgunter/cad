@@ -181,7 +181,8 @@ geom_core::decisions! {
         Forward,
         /// A germ starts at a cone's apex.
         GermApex,
-        /// A carried branch is at the chord's seat.
+        /// A carried branch's site is at the chord's seat, or at the end of
+        /// a screw's wall's row.
         CarriedAtSeat,
         /// A carried branch leaves along its germ.
         CarriedLeave,
@@ -3507,6 +3508,11 @@ type NodeRayOf<'r, T> = &'r dyn Fn(
 /// (`SectionComponent::is_exact`), whose chord is cut to its span
 /// ([`cut_arc`]).
 ///
+/// **On a screw's wall cut square to its axis** the chord is a row of the
+/// wall's chart, and is stated as that row on its carrier's own parameter
+/// ([`geom_brep::screw_stand`]), so its certificate reads the row and no
+/// turn of the wall.
+///
 /// A closed-form component (a line, a circle, an ellipse or a spiric
 /// oval) is its own evidence: it lies on both surfaces exactly, so its
 /// chord has no spline arc; the ring lane reads its arc
@@ -3641,6 +3647,36 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             geom_brep::ArcPlace::AtEnd { t, .. } | geom_brep::ArcPlace::At(t) => t,
         }
     };
+    let undescribed = |_| invariant("a carried chord's surface is not described");
+    let mine = body.get_surface(own).map_err(undescribed)?;
+    let theirs = ctx.partner.described().map_err(undescribed)?;
+    // The row of a screw's wall that its section by a square plane is, and
+    // whether the wall is the divided face's.
+    let mut row = None;
+    for (wall, plane, on_own) in [(mine, theirs, true), (theirs, mine, false)] {
+        use geom_brep::screw_stand::{ScrewStand, screw_stand};
+        match screw_stand(wall, plane, band) {
+            Some(Ok(ScrewStand::Row { v, .. })) => row = Some((on_own, v)),
+            Some(Err(diag)) => return Err(escalated(diag)),
+            Some(Ok(ScrewStand::Clear | ScrewStand::Crosses | ScrewStand::Untold)) | None => {}
+        }
+    }
+    // A site that stands on an end of the row, on one of the two sides of
+    // the wall's chart that the row runs between, is that end: a foot is
+    // read to rounding, and a rim a rounding short of the wall's corner is
+    // meshed as one that stops short of it.
+    let row_end = |p: Point3<T>, t: T, end: T| -> Result<T, JoinError> {
+        if row.is_none() {
+            return Ok(t);
+        }
+        let off = Margin::norm3(p - carrier.eval(end));
+        let on = decide(ChordJoinRead::CarriedAtSeat, off, band);
+        Ok(match on.map_err(|e| escalated(e.erased()))? {
+            Sign::Zero => end,
+            Sign::Positive | Sign::Negative => t,
+        })
+    };
+    let (t1, t2) = (row_end(p1, t1, start)?, row_end(p2, t2, stop)?);
     // The travel in parameter, metered by the carrier's speed at the
     // chord's start. Only its sign is consumed, and the margin's sign is
     // the travel's own (the speed is positive): the point speed sets only
@@ -3689,7 +3725,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     } else {
         (forward.reversed(), T::zero() - span.1, T::zero() - span.0)
     };
-    let partner = match ctx.partner_key {
+    let mut partner = || match ctx.partner_key {
         Some(k) => k,
         None => {
             let k = body.add_slot(ctx.partner.clone());
@@ -3697,13 +3733,20 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             k
         }
     };
-    let witness = carrier.mid_point(t_start, t_end);
+    let description = match row {
+        // The wall's own chart states it, and no slot of the plane's.
+        Some((on_own, v)) => geom_brep::EdgeDescriptionSpec::chart_image(
+            if on_own { own } else { partner() },
+            geom_brep::Pcurve::iso_row(v, (t1, t2), (t_start, t_end)),
+        ),
+        None => geom_brep::EdgeDescriptionSpec::Intersection {
+            pair: geom_brep::SurfacePair::new(own, partner()),
+            selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t_start, t_end)),
+        },
+    };
     Ok(SectionChord {
         spec: EdgeCurveSpec {
-            description: geom_brep::EdgeDescriptionSpec::Intersection {
-                pair: geom_brep::SurfacePair::new(own, partner),
-                selector: geom_brep::CurveSelector::Witness(witness),
-            },
+            description,
             carrier,
             param_start: t_start,
             param_end: t_end,
@@ -3975,6 +4018,24 @@ fn run_back<T: Decide>(
             "a scaffold segment curve that is neither a line nor a circle (a body at rest \
              carries no scaffold, and only lines and circles are minted as one)",
         )),
+        // One line of one chart, which a chord on a screw's wall states
+        // ([`carried_chord_spec`]): the same line, run back.
+        geom_brep::EdgeDescriptionSpec::Chart {
+            surface,
+            image: Some(image),
+            wrap: false,
+            declared: None,
+        } if chart.is_none()
+            && matches!(**image, geom_brep::Pcurve::IsoLine { .. })
+            && let Some(back) = image.run_back() =>
+        {
+            Ok(EdgeCurveSpec {
+                description: geom_brep::EdgeDescriptionSpec::chart_image(*surface, back),
+                carrier,
+                param_start: t0,
+                param_end: t1,
+            })
+        }
         description => Ok(EdgeCurveSpec {
             description: match chord_description(description, face, chart)? {
                 geom_brep::EdgeDescriptionSpec::Intersection { pair, selector } => {
@@ -9668,11 +9729,13 @@ mod segment_curve_tests {
 
     /// **A tangent chord the must-carry rule describes conventionally
     /// runs back like an intrinsic one**: its chart image is derived
-    /// from the carrier, so the reversed carrier carries it. A stated
-    /// image and a declaration do not follow it, and a chord is never a
-    /// wrap edge, so each of those refuses.
+    /// from the carrier, so the reversed carrier carries it. **A stated line
+    /// of the chart runs back as itself**, reaching at each end what the
+    /// other end reached. Any other stated image and a declaration do not
+    /// follow the carrier, and a chord is never a wrap edge, so each of
+    /// those refuses.
     #[test]
-    fn a_derived_chart_chord_runs_back_and_a_stated_image_refuses() {
+    fn a_chart_line_runs_back_and_any_other_stated_image_refuses() {
         let he = |n: u64| HalfEdgeKey::from(KeyData::from_ffi(n));
         let face = FaceKey::from(KeyData::from_ffi(3));
         let surface = SurfaceKey::default();
@@ -9716,14 +9779,53 @@ mod segment_curve_tests {
             back.carrier.eval(-1.0).equals_exactly(line.eval(1.0)),
             "from the far end"
         );
-        let stated = SegmentCurve::of(
+        let row = geom_brep::ChartLine::row(0.375);
+        let on_a_row = SegmentCurve::of(
             (he(1), he(2)),
             Some(spec(geom_brep::EdgeDescriptionSpec::chart_image(
                 surface,
                 geom_brep::Pcurve::IsoLine {
-                    line: geom_brep::ChartLine::column(0.0),
-                    at0: 0.0,
-                    rate: 1.0,
+                    line: row,
+                    at0: 0.125,
+                    rate: 0.5,
+                },
+            ))),
+        );
+        let back = on_a_row
+            .running_from(he(2), face)
+            .expect("a line of the chart runs back")
+            .expect("a curved chord");
+        let geom_brep::EdgeDescriptionSpec::Chart {
+            surface: s,
+            image: Some(image),
+            ..
+        } = &back.description
+        else {
+            panic!("the description travels: {:?}", back.description)
+        };
+        let geom_brep::Pcurve::IsoLine { line, at0, rate } = **image else {
+            panic!("the image is a line: {image:?}")
+        };
+        assert_eq!((*s, line.axis, line.value), (surface, row.axis, row.value));
+        let at = |t: f64| at0 + rate * t;
+        assert_eq!(
+            (at(back.param_start), at(back.param_end)),
+            (0.125 + 0.5 * 1.0, 0.125 + 0.5 * 0.25),
+            "each end is the other's"
+        );
+        let free = |c: f64, l: f64| geom_brep::Channel::Free {
+            c,
+            a: 0.0,
+            b: 0.0,
+            l,
+        };
+        let stated = SegmentCurve::of(
+            (he(1), he(2)),
+            Some(spec(geom_brep::EdgeDescriptionSpec::chart_image(
+                surface,
+                geom_brep::Pcurve::Harmonic {
+                    u: free(0.0, 1.0),
+                    v: free(0.0, 0.0),
                 },
             ))),
         );

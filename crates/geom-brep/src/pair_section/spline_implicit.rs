@@ -143,6 +143,7 @@ use super::{
 };
 use crate::ExtentBall;
 use crate::intersect::SectionError;
+use crate::screw_stand::{ScrewStand, screw_stand};
 use crate::ssi::boundary::BoundaryPass;
 use crate::ssi::enclose::{Box3, NurbsBoxes, Seat, UvWindow};
 use crate::ssi::exhaust::UvRect;
@@ -202,6 +203,7 @@ mod rim_rows;
 #[cfg(test)]
 mod side_rows;
 mod sides;
+mod square_row;
 mod sweep;
 pub use curved::CurvedPartnerRead;
 pub use sweep::CellRead;
@@ -226,6 +228,10 @@ pub struct SplineImplicitPose<T: Real> {
     /// for a pose as the section was asked of, and the pair's own point
     /// for the pose a reading runs on ([`SplineImplicitPose::posed`]).
     grid: Anchor,
+    /// The row of a screw's wall that the classification decided is the
+    /// whole section, and the end of the chart that it is, if one
+    /// ([`ScrewStand::Row`]).
+    row: Option<(T, Option<crate::ssi::ChartEnd>)>,
 }
 
 impl<T: Real> SplineImplicitPose<T> {
@@ -248,6 +254,7 @@ impl<T: Real> SplineImplicitPose<T> {
             net: wall.spline_chart()?.clone(),
             partner_first,
             pass: None,
+            row: None,
             grid: Anchor::WORLD,
         })
     }
@@ -488,15 +495,16 @@ impl<T: Decide> SplineImplicitPose<T> {
     /// alone (its rounding uncharged far out:
     /// `work/sectarms/a-wall-row-in-an-oblique-plane-reads-empty-by-where-the-planes-origin-is-stored.md`).
     fn height(&self, p: Point3<T>) -> T {
-        let Surface::Plane {
-            frame: carrier_frame,
-            ..
-        } = self.partner
-        else {
+        let frame = self.plane();
+        (p - frame.origin()).dot(frame.axis().normalize())
+    }
+
+    /// The partner's frame, on a pose whose partner is a plane.
+    fn plane(&self) -> &geom::Frame<T> {
+        let Surface::Plane { frame } = &self.partner else {
             unreachable!("the pose holds a plane")
         };
-        let (origin, normal) = (carrier_frame.origin(), carrier_frame.axis());
-        (p - origin).dot(normal.normalize())
+        frame
     }
 }
 
@@ -519,6 +527,7 @@ impl SplineImplicitPose<f64> {
             net,
             partner_first: self.partner_first,
             pass: self.pass.clone(),
+            row: self.row,
             grid: anchor,
         })
     }
@@ -555,12 +564,7 @@ impl SplineImplicitPose<f64> {
     /// plane. A plane pose's alone: the classification reads it only
     /// where the partner is a plane.
     fn pivot(&self) -> Pivot {
-        let Surface::Plane {
-            frame: carrier_frame,
-        } = self.partner
-        else {
-            unreachable!("the pose holds a plane")
-        };
+        let carrier_frame = *self.plane();
         let Some(foot) = self.partner.foot(self.ball().center()) else {
             unreachable!("a plane's foot is in closed form")
         };
@@ -859,7 +863,23 @@ pub(super) fn classified<T: Decide>(
     lane: Option<impl SsiLaneOf<T>>,
     band: Band,
 ) -> Result<PairSection<T>, SectionError> {
-    let pose = SplineImplicitPose::served(a, b)?;
+    let mut pose = SplineImplicitPose::served(a, b)?;
+    // A screw's wall is read off its flat section, where that decides it.
+    match screw_stand(&pose.wall, &pose.partner, band) {
+        None => {}
+        Some(Err(diag)) => return Err(SectionError::undecided_on(diag)),
+        Some(Ok(ScrewStand::Clear)) => {
+            return Ok(pose.section(Components::Counted(Vec::new())));
+        }
+        Some(Ok(ScrewStand::Row { v, end })) => {
+            pose.row = Some((v, end));
+            let lane = lane.ok_or(SectionError::NoMarch { scalar: T::NAME })?;
+            return lane.spline(pose, band);
+        }
+        Some(Ok(ScrewStand::Crosses | ScrewStand::Untold)) => {
+            geom::surfaces::screw::screw_took_general_route(&pose.wall, "the section of a pair");
+        }
+    }
     if pose.is_plane() {
         if pose.hull(band)? == Hull::Apart {
             return Ok(pose.section(Components::Counted(Vec::new())));
@@ -895,6 +915,10 @@ pub(super) fn section(
     pose: SplineImplicitPose<f64>,
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
+    // Nothing is searched, so there is nothing to read about an anchor.
+    if let Some(row) = pose.row {
+        return square_row::section(pose, row, band);
+    }
     match pose.posed() {
         Some(posed) => {
             let (grid, pair) = (posed.grid, pose.searched_pair(&posed));

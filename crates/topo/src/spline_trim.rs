@@ -80,6 +80,7 @@
 use geom::surfaces::screw::screw_took_general_route;
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_brep::Pcurve;
+use geom_core::spline::pieces::blossom;
 use geom_core::spline::{Knots, SpanLocate};
 use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{
@@ -531,6 +532,45 @@ fn refined_by_plans<T: Decide<Value = T>, const N: usize>(
 /// generic over [`Decide`]. `geom_brep`'s spline incidence test cuts the
 /// same way (`work/splice/the-spline-chart-cell-walk-is-written-twice.md`).
 pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Option<Vec<Patch<T>>> {
+    cells_over(chart, None)
+}
+
+/// **The cells of [`bezier_cells`] whose `v` spans meet `near`**, each cut
+/// out of its own span's control points ([`span_points`]) and no other
+/// cell cut; empty where none does.
+pub(crate) fn bezier_cells_near<T: Decide<Value = T>>(
+    chart: &NurbsSurface<T>,
+    near: (f64, f64),
+) -> Option<Vec<Patch<T>>> {
+    cells_over(chart, Some(near))
+}
+
+/// The control points of the Bézier piece of `row` over the knot span
+/// `span`, both ends of it among them: point `k` is the row's blossom with
+/// `k` of its arguments the span's end and the rest its start.
+fn span_points<T: Decide, const N: usize>(
+    knots: &Knots<T>,
+    row: &[Control<T, N>],
+    span: usize,
+) -> Option<Vec<Control<T, N>>> {
+    let (p, t) = (knots.degree(), knots.values());
+    let first = span - p;
+    let channel = |c: usize| {
+        let active: Vec<T> = row[first..=span].iter().map(|q| q[c]).collect();
+        (0..=p)
+            .map(|k| blossom(&active, t, first, |r| t[span + usize::from(r > p - k)]))
+            .collect::<Option<Vec<T>>>()
+    };
+    let channels: Vec<Vec<T>> = (0..N).map(channel).collect::<Option<_>>()?;
+    let point = |k: usize| core::array::from_fn(|c| channels[c][k]);
+    Some((0..=p).map(point).collect())
+}
+
+/// [`bezier_cells`] over every `v` span, or those that meet `near`.
+fn cells_over<T: Decide<Value = T>>(
+    chart: &NurbsSurface<T>,
+    near: Option<(f64, f64)>,
+) -> Option<Vec<Patch<T>>> {
     let (ku, kv) = (chart.knot_values_u(), chart.knot_values_v());
     let (pu, pv) = (ku.degree(), kv.degree());
     let (nu, nv) = chart.control_counts();
@@ -561,15 +601,36 @@ pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Opt
         let at = |x: T, c: T| (x - c) * w;
         [at(p.x, centre.x), at(p.y, centre.y), at(p.z, centre.z), w]
     };
-    let rows: Vec<Vec<Control<T, 4>>> = (0..nu)
-        .map(|i| {
-            refined(
-                kv,
-                (0..nv).map(|j| homogeneous(i * nv + j)).collect(),
-                &bezier_insertions(kv)?,
-            )
-        })
-        .collect::<Option<_>>()?;
+    let (bu, mut bv) = (ku.breakpoint_values()?, kv.breakpoint_values()?);
+    let row =
+        |i: usize| -> Vec<Control<T, 4>> { (0..nv).map(|j| homogeneous(i * nv + j)).collect() };
+    let rows: Vec<Vec<Control<T, 4>>> = match near {
+        None => (0..nu)
+            .map(|i| refined(kv, row(i), &bezier_insertions(kv)?))
+            .collect::<Option<_>>()?,
+        Some((lo, hi)) => {
+            let t: Vec<f64> = kv.values().iter().map(|x| x.value_channel()).collect();
+            let spans: Vec<usize> = (pv..nv)
+                .filter(|&k| t[k] < t[k + 1] && t[k] <= hi && lo <= t[k + 1])
+                .collect();
+            let (Some(&first), Some(&last)) = (spans.first(), spans.last()) else {
+                return Some(Vec::new());
+            };
+            bv.retain(|&b| t[first] <= b && b <= t[last + 1]);
+            (0..nu)
+                .map(|i| {
+                    let row = row(i);
+                    let mut points: Vec<Control<T, 4>> = Vec::new();
+                    for &span in &spans {
+                        // A span starts where the one before it ends.
+                        points.truncate(points.len().saturating_sub(1));
+                        points.extend(span_points(kv, &row, span)?);
+                    }
+                    Some(points)
+                })
+                .collect::<Option<_>>()?
+        }
+    };
     let nv = rows.first()?.len();
     let add_u = bezier_insertions(ku)?;
     let columns: Vec<Vec<Control<T, 4>>> = (0..nv)
@@ -581,7 +642,6 @@ pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Opt
     if !columns.iter().flatten().all(|h| h[3].structure_positive()) {
         return None;
     }
-    let (bu, bv) = (ku.breakpoint_values()?, kv.breakpoint_values()?);
     let (cu, cv) = (bu.len() - 1, bv.len() - 1);
     if nu != cu * pu + 1 || nv != cv * pv + 1 {
         return None;
@@ -805,6 +865,9 @@ pub(crate) struct Trim<S> {
     /// against the fit itself is not ([`ChartBands::clear`]). Set from the
     /// chains alone ([`Chain`]).
     allowance: Option<geom_brep::FitAllowance>,
+    /// The stretch that bounds every window of the chart, where one does
+    /// ([`screw_stretch`]).
+    stretch: Option<geom_brep::ChartStretchInf<S>>,
 }
 
 /// **A loop's chain in a trim's chart** ([`TrimChart::chain`]): its
@@ -1708,7 +1771,8 @@ impl<S: Decide<Value = S>> Trim<S> {
             chains.push(sheet.chain(body, &lift).ok()?);
         }
         let mut chains = chains.into_iter();
-        let outer = sheet.trim(chains.next()?, piece_visits)?;
+        let mut outer = sheet.trim(chains.next()?, piece_visits)?;
+        outer.stretch = view.surface().ok().and_then(screw_stretch);
         outer.with_rings(cells, chains.collect(), band)
     }
 
@@ -1733,6 +1797,7 @@ impl<S: Decide<Value = S>> Trim<S> {
             periods,
             piece_visits,
             allowance: None,
+            stretch: None,
         })
     }
 
@@ -2058,13 +2123,18 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// was read as closed, and a way across the seam is not charged for it
     /// again: it is measured along the chart, and may be up to a zero
     /// shorter in space for each crossing, which leaves a way past the band
-    /// past the zero.
-    fn arms_over(
-        &self,
-        cells: &[Patch<S>],
-        window: Rect,
-        band: Band,
-    ) -> Result<(InfSpeed<S>, InfSpeed<S>), Option<Indeterminate>> {
+    /// past the zero. Where one reading bounds the whole chart
+    /// ([`Trim::stretch`]) it is the answer over any window.
+    fn arms_over(&self, cells: &[Patch<S>], window: Rect, band: Band) -> Arms<S> {
+        if let Some(stretch) = &self.stretch {
+            return crate::chart_region::stretch_arms(
+                stretch,
+                SplineTrimRead::Arm,
+                arm_floor,
+                band,
+            )
+            .map_err(arms_refused);
+        }
         let [ou, ov] = self.origin_value();
         let [pu, pv] = self.period_values();
         let (us, vs) = (
@@ -2422,6 +2492,92 @@ pub(crate) fn bezier_pieces<T: Decide<Value = T>>(
     (!out.is_empty()).then_some(out)
 }
 
+/// A screw's wall's stretch, which bounds every window of its chart
+/// ([`geom_brep::chart_stretch_inf`]); `None` on every other surface.
+fn screw_stretch<T: Decide>(surface: &Surface<T>) -> Option<geom_brep::ChartStretchInf<T::Value>> {
+    surface.screw()?;
+    let read = geom_brep::chart_stretch_inf(surface);
+    Some(geom_brep::ChartStretchInf {
+        inf_u: read.inf_u.without_tangent(),
+        inf_v: read.inf_v.without_tangent(),
+        sup_u: read.sup_u.without_tangent(),
+        sup_v: read.sup_v.without_tangent(),
+        area_inf: read.area_inf.without_tangent(),
+    })
+}
+
+/// **The cells of a spline face's chart**, as its readers are handed them:
+/// cut, or not cut where the trim asks for none. That none were cut says
+/// nothing of the chart, so it is no empty list.
+pub(crate) enum ChartCells<S: Real> {
+    /// Every cell of the chart.
+    Every(Vec<Patch<S>>),
+    /// A screw's wall's, one stretch of which bounds every window
+    /// ([`screw_stretch`]).
+    Uncut,
+}
+
+impl<S: Decide<Value = S>> ChartCells<S> {
+    /// The cells of `surface`'s `chart`; `None` where they do not cut.
+    pub(crate) fn of<T: Decide<Value = S>>(
+        surface: &Surface<T>,
+        chart: &NurbsSurface<T>,
+    ) -> Option<Self> {
+        match screw_stretch(surface) {
+            Some(_) => Some(Self::Uncut),
+            None => bezier_cells(&chart.value_view()).map(Self::Every),
+        }
+    }
+
+    /// What the trim's readings are handed ([`Trim::of`], [`Trim::place`]).
+    pub(crate) fn for_trim(&self) -> &[Patch<S>] {
+        match self {
+            Self::Every(cells) => cells,
+            Self::Uncut => &[],
+        }
+    }
+
+    /// Cells of `surface`'s chart that hold every point of it within `r` of
+    /// `c`, or within the band past that; `None` where they do not cut.
+    pub(crate) fn about<T: Decide<Value = S>>(
+        &self,
+        surface: &Surface<T>,
+        (c, r): (geom_core::Point3<S>, S),
+        band: Band,
+    ) -> Option<std::borrow::Cow<'_, [Patch<S>]>> {
+        match self {
+            Self::Every(cells) => Some(cells.into()),
+            Self::Uncut => {
+                let chart = surface.spline_chart()?.value_view();
+                match geom_brep::screw_stand::screw_rows_near(surface, (c, r), band) {
+                    Some(rows) => bezier_cells_near(&chart, rows),
+                    None => bezier_cells(&chart),
+                }
+                .map(Into::into)
+            }
+        }
+    }
+}
+
+/// What a window's arms are ([`window_arms`]), the in-band one where one
+/// is.
+type Arms<T> = Result<(InfSpeed<T>, InfSpeed<T>), Option<Indeterminate>>;
+
+/// An arm's floor, not a number where it has none.
+fn arm_floor<T: Decide>(x: T) -> f64 {
+    x.structure_ends()
+        .map(geom_core::Ends::pair)
+        .map_or(f64::NAN, |(lo, _)| lo)
+}
+
+/// A gate's refusal as the window's reading keeps it.
+fn arms_refused(gate: crate::chart_region::ArmGate) -> Option<Indeterminate> {
+    match gate {
+        crate::chart_region::ArmGate::Unbounded => None,
+        crate::chart_region::ArmGate::Escalated(diag) => Some(diag),
+    }
+}
+
 /// **What a side of a cell is to the inside of the curve or the face.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CellSide {
@@ -2533,7 +2689,7 @@ pub(crate) fn window_arms<T: Decide<Value = T>>(
     cells: &[Patch<T>],
     window: Rect,
     band: Band,
-) -> Result<(InfSpeed<T>, InfSpeed<T>), Option<Indeterminate>> {
+) -> Arms<T> {
     let mut least: Option<(T, T)> = None;
     for cell in cells {
         let Some(part) = cell.rect.overlap(window) else {
@@ -2542,17 +2698,9 @@ pub(crate) fn window_arms<T: Decide<Value = T>>(
         #[cfg(test)]
         probe::cell_read();
         let surface = (cell.restricted(part.held_wide(window, cell.rect)).surface()).ok_or(None)?;
-        let floor = |x: T| {
-            x.structure_ends()
-                .map(geom_core::Ends::pair)
-                .map_or(f64::NAN, |(lo, _)| lo)
-        };
         let (au, av) =
-            crate::chart_region::spline_chart_arms(&surface, SplineTrimRead::Arm, floor, band)
-                .map_err(|gate| match gate {
-                    crate::chart_region::ArmGate::Unbounded => None,
-                    crate::chart_region::ArmGate::Escalated(diag) => Some(diag),
-                })?;
+            crate::chart_region::spline_chart_arms(&surface, SplineTrimRead::Arm, arm_floor, band)
+                .map_err(arms_refused)?;
         let (au, av) = (au.get(), av.get());
         least = Some(least.map_or((au, av), |(lu, lv)| (lu.min(au), lv.min(av))));
     }
@@ -2669,5 +2817,61 @@ mod refine_rows {
             }
         }
         assert!(answered > 0, "the search refined no row");
+    }
+
+    /// **The cells near a run of `v` are the whole cut's own there**, and
+    /// no other: in seeded rational nets, whose inner knots repeat up to
+    /// the degree, over runs inside the domain, across an end and past it.
+    #[test]
+    fn the_cells_near_a_run_are_the_whole_cuts_own() {
+        let mut rng = test_utils::fuzz::start("spline-trim-cells-near");
+        let replay = test_utils::fuzz::replay();
+        let (mut some, mut none) = (0, 0);
+        for case in 0..test_utils::fuzz::scaled(40) {
+            let mut knots = || {
+                let p = 1 + rng.below(5);
+                let mut breaks: Vec<f64> =
+                    (0..rng.below(9)).map(|_| rng.range(0.01, 0.99)).collect();
+                breaks.sort_by(f64::total_cmp);
+                breaks.dedup();
+                let mut held = vec![0.0; p + 1];
+                for b in breaks {
+                    held.extend(core::iter::repeat_n(b, 1 + rng.below(p)));
+                }
+                held.extend(core::iter::repeat_n(1.0, p + 1));
+                geom_core::spline::KnotVector::clamped(held, p).unwrap()
+            };
+            let (ku, kv) = (knots(), knots());
+            let count = |k: &geom_core::spline::KnotVector| k.knots().len() - k.degree() - 1;
+            let n = count(&ku) * count(&kv);
+            let mut at = || rng.range(-2.0, 2.0);
+            let net = (0..n)
+                .map(|_| geom_core::Point3::new(at(), at(), at()))
+                .collect();
+            let weights = (0..n).map(|_| rng.range(0.3, 3.0)).collect();
+            let chart = geom::NurbsSurface::new(ku, kv, net, weights).unwrap();
+            let whole = super::bezier_cells(&chart).unwrap();
+            let lo = rng.range(-0.3, 1.2);
+            let near = (lo, lo + rng.range(0.0, 0.3));
+            let cut = super::bezier_cells_near(&chart, near).unwrap();
+            let want: Vec<_> = (whole.iter())
+                .filter(|c| c.rect.v.0 <= near.1 && near.0 <= c.rect.v.1)
+                .collect();
+            let label = format!("case {case}, {near:?}, {replay}");
+            assert_eq!(cut.len(), want.len(), "{label}");
+            for (c, w) in cut.iter().zip(want) {
+                assert_eq!((c.rect.u, c.rect.v), (w.rect.u, w.rect.v), "{label}");
+                for (a, b) in c.net.iter().zip(&w.net) {
+                    let off = a.iter().zip(b).map(|(x, y)| (x - y).abs());
+                    assert!(off.fold(0.0, f64::max) <= 1e-12, "{label}: {a:?}, {b:?}");
+                }
+            }
+            if cut.is_empty() {
+                none += 1;
+            } else {
+                some += 1;
+            }
+        }
+        assert!(some > 0 && none > 0, "{some} near, {none} past");
     }
 }

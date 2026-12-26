@@ -189,7 +189,7 @@ fn threaded_cylinder() -> Surface<f64> {
 fn spatial_radius(cert: &geom_brep::SsiCertificate) -> f64 {
     match cert.tube {
         SsiTube::Spatial { radius, .. } => radius,
-        SsiTube::Chart { .. } | SsiTube::TwoChart { .. } => {
+        SsiTube::Chart { .. } | SsiTube::TwoChart { .. } | SsiTube::WholeChart => {
             panic!("the ℝ³ arm proved a chart tube: {cert:?}")
         }
     }
@@ -4763,7 +4763,7 @@ fn a_curved_domes_cuts_prove_their_tube_at_the_widest_rung() {
                     geom_brep::ssi::certify::SSI_TUBE_RADIUS_MAX * dom.extent,
                     "{at}: the tube certified below the widest rung"
                 ),
-                SsiTube::Spatial { .. } | SsiTube::TwoChart { .. } => {
+                SsiTube::Spatial { .. } | SsiTube::TwoChart { .. } | SsiTube::WholeChart => {
                     panic!("{at}: the chart arm proved another arm's tube")
                 }
             }
