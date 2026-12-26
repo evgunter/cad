@@ -53,6 +53,7 @@ from pncad import (
     SegPat,
     SegTag,
     Selector,
+    Settle,
     Start,
     StationMove,
     SurfaceKind,
@@ -76,7 +77,7 @@ from pncad import (
 
 from placing import against as joined
 from placing import axes_at, own_frame, placed, plane_on, slid
-from measuring import pinned
+from measuring import BUDGET, met, pinned
 
 
 SPINE_Z = (Formula.literal(0.0), Formula.literal(0.0), Formula.literal(1.0))
@@ -2428,12 +2429,10 @@ class TestSDuct(unittest.TestCase):
     0.5 m square swept through an S of two OPPOSED quarter arcs of
     radius 2.
 
-    The scene sweeps along a degree-3 interpolant through 17 points of
-    the S, at 13 stations, and its note derives the volume it approaches:
-    A*L = (2h)^2 * 2R * pi/2, the section's centroid on a planar path
-    and the section symmetric about it. The document sweeps along the S
-    itself, two `arc_to(End(...))` legs, so that number is the body's
-    exactly (Pappus, leg by leg)."""
+    The scene's own document: the square, a path of two
+    `arc_to(End(...))` legs, and the sweep along it. The path is planar
+    and carries the section's centre, so by Pappus, leg by leg, the
+    volume is A*L = (2h)^2 * 2R * pi/2."""
 
     H: ClassVar[float] = 0.25
     R: ClassVar[float] = 2.0
@@ -2441,9 +2440,7 @@ class TestSDuct(unittest.TestCase):
     def test_the_s_meets_the_scenes_a_times_l(self):
         h, r = self.H, self.R
         doc = Doc()
-        square = doc.insert(
-            Node.polygon([(x * m, y * m) for x, y in ((-h, -h), (h, -h), (h, h), (-h, h))])
-        )
+        square = doc.insert(Node.profile(rectangle((0 * m, 0 * m), 2 * h * m, 2 * h * m)))
         s = (
             Open.at((0 * m, 0 * m))
             .angle(0 * deg)
@@ -2452,7 +2449,7 @@ class TestSDuct(unittest.TestCase):
             .arc_to(End((2 * r * m, 2 * r * m)))
             .end()
         )
-        duct = doc.insert(Node.sweep(square, doc.insert(Node.path(s)), 0 * deg))
+        duct = doc.insert(Node.sweep(square, doc.insert(Node.path(s)), Formula.turn_over(4)))
         ev = evaluate(doc)
         body = ev.value(duct).body()
         body.validate()
@@ -2460,13 +2457,61 @@ class TestSDuct(unittest.TestCase):
         a_times_l = (2 * h) ** 2 * 2 * r * math.pi / 2
         self.assertLessEqual(abs(props.volume - a_times_l), props.volume_pad + 1e-9)
         # The far cap stands where the S ends: 2R along the start
-        # tangent (+z) and 2R toward the path's left (+x, heading 0).
+        # tangent (+z) and 2R toward the path's left (+y, a quarter turn).
         at = [tuple(c.meters for c in ev.vertex_position(duct, v)) for v in ev.all_vertices(duct)]
         far = [p for p in at if abs(p[2] - 2 * r) < 1e-9]
         self.assertEqual(len(far), 4, at)
         for p in far:
-            self.assertAlmostEqual(abs(p[0] - 2 * r), h, delta=1e-9)
-            self.assertAlmostEqual(abs(p[1]), h, delta=1e-9)
+            self.assertAlmostEqual(abs(p[0]), h, delta=1e-9)
+            self.assertAlmostEqual(abs(p[1] - 2 * r), h, delta=1e-9)
+
+
+class TestDuctAdapter(unittest.TestCase):
+    """Tour scene `duct_adapter` (demos/tour/src/adapter.rs, row 57): a
+    100 mm square duct joined to an 80 mm round pipe, its bore 3 mm in and
+    open at both ends: one loft through four sections, each with its bore as a
+    hole, joined by `LoftMatch.wrap`.
+
+    The scene's closed form: a square of side a wrapped to a circle of
+    radius r over a height h is h*(a^2 + 2ar + pi r^2)/3, the two collars
+    are prisms, and the bore is the same part 3 mm in."""
+
+    SIDE: ClassVar[float] = 0.1
+    RADIUS: ClassVar[float] = 0.04
+    WALL: ClassVar[float] = 0.003
+    COLLAR: ClassVar[float] = 0.02
+    HEIGHT: ClassVar[float] = 0.06
+
+    def filled(self, a, r):
+        collars = self.COLLAR * (a * a + math.pi * r * r)
+        return collars + self.HEIGHT * (a * a + 2 * a * r + math.pi * r * r) / 3
+
+    def test_the_adapter_meets_the_scenes_volume(self):
+        a, r, t = self.SIDE, self.RADIUS, self.WALL
+        doc = Doc()
+        o = (0 * m, 0 * m)
+        square = doc.insert(
+            Node.profile([rectangle(o, s * m, s * m) for s in (a, a - 2 * t)])
+        )
+        round_ = doc.insert(Node.profile([circle(o, s * m) for s in (r, r - t)]))
+
+        def up(z):
+            return [StationMove.slide("z", z * m)]
+
+        rise = self.COLLAR + self.HEIGHT
+        then = [(square, up(self.COLLAR)), (round_, up(rise)), (round_, up(rise + self.COLLAR))]
+        adapter = doc.insert(Node.loft(square, then, LoftMatch.wrap(), Formula.count(1)))
+        ev = evaluate(doc)
+        body = ev.value(adapter).body()
+        body.validate()
+        # A mean 10 nm over the walls, as the scene asks.
+        props = met(body.mass_properties(Settle.resolution(1e-8 * m).within(BUDGET)))
+        want = self.filled(a, r) - self.filled(a - 2 * t, r - t)
+        self.assertLessEqual(abs(props.volume - want), props.volume_pad)
+        self.assertLess(props.volume_pad, 1e-5 * want)
+        # The two caps, and outside and in the bore four walls to the
+        # square collar, eight to the transition and four to the round one.
+        self.assertEqual(len(ev.all_faces(adapter)), 2 + 2 * 16)
 
 
 class TestKlein(unittest.TestCase):

@@ -43,6 +43,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+pub mod adapter;
 mod assembly;
 mod az;
 pub mod bearingplate;
@@ -1066,6 +1067,9 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
     for stop in soapdish::stops(tol) {
         visit(&stop);
     }
+
+    println!("\n-- the duct adapter (a loft between unlike sections, wrapped) --");
+    visit(&adapter::stop(tol));
 }
 
 /// The certified cells: the plate's tolerance study (M10-6 §6), the
