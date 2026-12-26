@@ -179,7 +179,7 @@ fn review_a_ring_off_its_carrier() {
                     (draw.pick(&[0.3, 0.5, 0.8]), 0.2, (0.0, draw.pick(&by), k))
                 })
                 .collect();
-            let half = draw.pick(&[0.1, 0.3, 3.0]) * eps;
+            let half = draw.pick(&[0.1, 0.3, 3.0, 12.0]) * eps;
             trial(
                 &mut tally,
                 (half, tol),

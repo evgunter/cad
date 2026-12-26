@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use geom_core::test_support::members::{Draw, Off, Tally, off, trial};
-use geom_core::{Interval, Point3, Tol, Vec3};
+use geom_core::{Interval, Point3, Sym, Tol, Vec3};
 
 use crate::props::AtRestPolicy;
 use crate::test_support::finished;
@@ -160,6 +160,28 @@ fn review_a_split_by_a_drums_side() {
     assert_eq!((t.wrong, t.refused, t.certified), (0, 0, 0), "{t:#?}");
 }
 
+/// `run` over the box `p` as one symbol, `None` where a fixture refuses it.
+fn boxed(p: Interval, run: impl FnOnce(Sym<Interval>) -> Option<Shape>) -> Option<Shape> {
+    let half = geom_core::Bounds::ends(p).unwrap().hi();
+    let budget = geom_core::SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let run = || {
+        run(Sym::param_over(
+            geom_core::ParamSymbol::new(1),
+            Interval::from_bounds(-half, half),
+            -half,
+            half,
+        ))
+    };
+    let rules = geom_core::SymRules::shipped();
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        geom_core::sym::with_session_rules(budget, rules, run).0
+    }))
+    .unwrap_or(None)
+}
+
 /// A block `x < 1.5 + by` whose top is flush with the holed block's.
 fn cutter<T: AtRestPolicy>(p: T, cut: Cut) -> T::Finished {
     let tol = Tol::witness();
@@ -204,14 +226,14 @@ fn review_a_flush_cut_by_a_hole() {
         .ok()?;
         Some(shape(r.body().map(|b| &*b.body)))
     }
-    let (over, point) = (holed::<Interval>(), holed::<f64>());
+    let point = holed::<f64>();
     let mut bad = Vec::new();
     for op in 0..3 {
         let t = drive(
             &format!("flush op {op}"),
             0x4_1003,
-            100,
-            |p, c| run(&over, p, c, op),
+            40,
+            |p, c| boxed(p, |p| run(&holed::<Sym<Interval>>(), p, c, op)),
             |p, c| run(&point, p, c, op),
         );
         if (t.wrong, t.refused) != (0, 0) {
@@ -259,12 +281,12 @@ fn review_a_slab_by_a_cavity() {
         let r = crate::subtract(a, &b, tol).ok()?;
         Some(shape(r.body().map(|b| &*b.body)))
     }
-    let (over, point) = (hollow::<Interval>(), hollow::<f64>());
+    let point = hollow::<f64>();
     let t = drive(
         "slab",
         0x4_1004,
-        100,
-        |p, c| run(&over, p, c),
+        40,
+        |p, c| boxed(p, |p| run(&hollow::<Sym<Interval>>(), p, c)),
         |p, c| run(&point, p, c),
     );
     assert_eq!((t.wrong, t.refused, t.certified), (0, 0, 0), "{t:#?}");

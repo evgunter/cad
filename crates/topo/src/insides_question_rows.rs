@@ -176,3 +176,31 @@ fn review_a_witness_about_a_drum_and_two_walls() {
     eprintln!("REVIEW insides by a drum: {said:?} {tally:#?}");
     tally.holds("insides_at, by a drum", 100);
 }
+
+/// Review: **a witness on a shell leaves no other shell's name beside its
+/// answer**. A shell in band ahead of the one it lies on is a reading that the
+/// answer went past, and on a margin, so the reader door drops it (`k_stats`,
+/// `read_in_turn_with`). `Tally` reads verdicts and escalations, and no mark.
+#[test]
+fn review_a_witness_on_a_shell_leaves_no_name_of_one_in_band() {
+    use geom_core::k_stats::{Bracket, CandidateRead, MarkItem};
+    fn names<T: AtRestPolicy>(p: T, at: [Off; 2]) -> (bool, Vec<CandidateRead>, usize) {
+        let blocks = blocks::<T>();
+        let bracket = Bracket::open();
+        let got = read(&blocks, p, &(at, [0, 1, 2], false));
+        let log = bracket.finish();
+        let names = log.marks.iter().filter_map(|m| match m.item {
+            MarkItem::Named(read, _) => Some(read),
+            _ => None,
+        });
+        (got == Some(None), names.collect(), log.escalations.len())
+    }
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    let still = |x: f64| (x, 0.0, 0.0);
+    let point = names::<f64>(0.0, [still(5.0 * eps), still(0.0)]);
+    let over = Interval::from_bounds(-0.1 * eps, 0.1 * eps);
+    let over = names::<Interval>(over, [(1.0 * eps, 0.0, 1.0), still(0.0)]);
+    eprintln!("REVIEW marks: at a point {point:?}, over a box {over:?}");
+    assert_eq!((point, over), ((true, vec![], 0), (true, vec![], 0)));
+}
