@@ -40,7 +40,7 @@ use serde::{Deserialize, Serialize};
 use crate::eval::{CanonicalSegment, LoopAnchor};
 use crate::expr::{Dimension, DimensionError, EvalError, UnitSym, VarEnv, eval_var};
 use crate::formula::Formula;
-use crate::node::{SlotId, StepArg, StepId, find_row, row_readers};
+use crate::node::{PointArg, SlotId, StepArg, StepId, find_row};
 use crate::say;
 use crate::var::VarId;
 use geom_core::Tol;
@@ -90,7 +90,7 @@ macro_rules! document_vocabulary {
     (
         $(
             $(#[$enum_meta:meta])*
-            $vis:vis enum $name:ident $(<$slot:ident = $slot_default:ty>)? {
+            $vis:vis enum $name:ident $(<$slot:ident: $slot_bound:path = $slot_default:ty>)? {
                 $(
                     $(#[$variant_meta:meta])*
                     $variant:ident $(( $($tuple:tt)* ))? $({ $($named:tt)* })?
@@ -100,7 +100,7 @@ macro_rules! document_vocabulary {
     ) => {
         $(
             $(#[$enum_meta])*
-            $vis enum $name $(<$slot = $slot_default>)? {
+            $vis enum $name $(<$slot: $slot_bound = $slot_default>)? {
                 $(
                     $(#[$variant_meta])*
                     $variant $(( $($tuple)* ))? $({ $($named)* })?
@@ -178,9 +178,10 @@ document_vocabulary! {
 /// what forces it to reach a witness instead.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub enum ProgramTarget<S = crate::VarId> {
+#[serde(bound = "")]
+pub enum ProgramTarget<S: crate::expr::Slot = crate::VarId> {
     /// An authored absolute point in the profile frame.
-    Point([S; 2]),
+    Point(S::Read),
     /// The entry vertex: this step closes the loop.
     Start,
     /// The entry vertex with the seam's TANGENT JOINT declared — a
@@ -240,11 +241,12 @@ pub enum ProgramTarget<S = crate::VarId> {
 /// `Verb::ALL` fully witnessed and the document verb unexercised.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub enum ProgramStep<S = crate::VarId> {
+#[serde(bound = "")]
+pub enum ProgramStep<S: crate::expr::Slot = crate::VarId> {
     /// `start(p)`: the chain's first step.
-    Start([S; 2]),
+    Start(S::Read),
     /// `.at(p)`: a fillet's arrival anchor.
-    At([S; 2]),
+    At(S::Read),
     /// `.angle(θ)` (radians).
     Angle(S),
     /// **G1** `.toward(dx, dy)` — exact components, ratio-only.
@@ -273,7 +275,7 @@ pub enum ProgramStep<S = crate::VarId> {
     /// when it is stretched by `factor` along `along`.
     EllipseTo {
         /// The ellipse's centre.
-        c: [S; 2],
+        c: S::Read,
         /// The stretch direction's components (Scalar — ratio only).
         along: [S; 2],
         /// The size along `along` over the size across it (Scalar).
@@ -322,7 +324,7 @@ pub enum ProgramStep<S = crate::VarId> {
     },
     /// **G1** `.to(anchor)` — the far-end anchor: ends a fillet's
     /// arrival side at `anchor`.
-    FarEndTo([S; 2]),
+    FarEndTo(S::Read),
     /// `.to(Start)` — the seam-fillet close (structural): the open
     /// arrival side is the chain's first leg.
     CloseTo,
@@ -360,7 +362,8 @@ pub enum ProgramStep<S = crate::VarId> {
 /// stay green. [`Self::ALL_NAMES`] is that direction's anchor.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub enum ProgramArcData<S = crate::VarId> {
+#[serde(bound = "")]
+pub enum ProgramArcData<S: crate::expr::Slot = crate::VarId> {
     /// `Radius { r, side }` — arrival mode, centre derived.
     Radius {
         /// The carrier radius.
@@ -379,14 +382,14 @@ pub enum ProgramArcData<S = crate::VarId> {
     /// `Via { q, p }` — bulge derived at replay.
     Via {
         /// A point the arc passes through.
-        q: [S; 2],
+        q: S::Read,
         /// The authored endpoint.
         target: ProgramTarget<S>,
     },
     /// `Center { c, winding, p }` — bulge derived at replay.
     Center {
         /// The carrier centre.
-        c: [S; 2],
+        c: S::Read,
         /// Travel sense (structural).
         #[serde(with = "crate::persist::wire::arc_sweep")]
         winding: ArcSweep,
@@ -435,14 +438,15 @@ pub enum ProgramArcData<S = crate::VarId> {
 /// [`Self::ALL_NAMES`] is its anchor for the same reason.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub enum LoopProgram<S = crate::VarId> {
+#[serde(bound = "")]
+pub enum LoopProgram<S: crate::expr::Slot = crate::VarId> {
     /// A chain-vocabulary step list (must end in a `Start`-targeting
     /// verb — checked by replay, not representation).
     Chain(Vec<ProgramStep<S>>),
     /// `circle(centre, r)` — the seamless closed carrier.
     Circle {
         /// The circle's centre.
-        centre: [S; 2],
+        centre: S::Read,
         /// The circle's radius.
         radius: S,
     },
@@ -450,7 +454,7 @@ pub enum LoopProgram<S = crate::VarId> {
     /// closed carrier (corpus ruling (a); `n` STRUCTURAL).
     CircleSplit {
         /// The carrier's centre.
-        centre: [S; 2],
+        centre: S::Read,
         /// The carrier's radius.
         radius: S,
         /// The subdivision count (structural, ≥ 2 at replay).
@@ -462,7 +466,7 @@ pub enum LoopProgram<S = crate::VarId> {
     /// (PATHS-DESIGN §2a).
     Ellipse {
         /// The ellipse's centre.
-        centre: [S; 2],
+        centre: S::Read,
         /// The direction `a` lies along (ratio only, but one whose length
         /// is within the tolerance of zero refuses).
         along: [S; 2],
@@ -475,7 +479,7 @@ pub enum LoopProgram<S = crate::VarId> {
     /// as written (PATHS-DESIGN §1a).
     Rectangle {
         /// The rectangle's centre.
-        centre: [S; 2],
+        centre: S::Read,
         /// Its extent along x.
         width: S,
         /// Its extent along y.
@@ -1066,6 +1070,19 @@ pub trait SlotPayload<S> {
     /// the same order.
     fn rows_mut(&mut self) -> Vec<((u32, u32, StepArg), &mut S)> {
         Vec::new()
+    }
+    /// **Every argument of the program**, each at its loop and step, in
+    /// slot order: the numbers and the points interleaved as the steps
+    /// hold them, so a reader that lists a point's coordinates where the
+    /// point is asks this and not [`Self::rows`].
+    fn args(&self) -> Vec<((u32, u32), ArgRow<&S, &S::Read>)>
+    where
+        S: crate::expr::Slot,
+    {
+        let numbers = self.rows().into_iter();
+        numbers
+            .map(|((loop_, step, arg), e)| ((loop_, step), ArgRow::Number(arg, e)))
+            .collect()
     }
     /// **The operands it reads**, each at its seat, in seat order: a
     /// profile drawn on a frame reads the frame and its traced faces
@@ -2085,7 +2102,7 @@ pub(crate) fn program_index(i: usize) -> u32 {
 /// without its own twin such a spec's argument would share the
 /// incoming spec's role, which addresses the incoming argument twice
 /// and the arrival's not at all.
-fn twin(second: bool, incoming: StepArg, arrival: StepArg) -> StepArg {
+fn twin<A>(second: bool, incoming: A, arrival: A) -> A {
     if second { arrival } else { incoming }
 }
 
@@ -2101,8 +2118,18 @@ fn carrier_radius_role(second: bool) -> StepArg {
 /// read by the role table and by [`radius_arg_of`].
 const FILLET_RADIUS_ROLE: StepArg = StepArg::Radius;
 
-/// The role-table rows a target contributes: a point target's two
-/// coordinates, none for `Start`.
+/// **One argument of a step**, in the role table's terms
+/// ([`loop_roles`]): a number, or a point, which is one read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArgRow<N, R> {
+    /// A number, at its role.
+    Number(StepArg, N),
+    /// A point, at its role.
+    Point(PointArg, R),
+}
+
+/// The role-table rows a target contributes: a point target's point, a
+/// lone coordinate's number, none for `Start`.
 ///
 /// Exhaustive on the target vocabulary rather than a test for one
 /// form: a target form that carries expressions and pairs no role is
@@ -2112,15 +2139,17 @@ macro_rules! target_roles {
     ($target:expr, $second:expr, $out:expr) => {{
         let second: bool = $second;
         match $target {
-            ProgramTarget::Point([x, y]) => {
-                $out.push((twin(second, StepArg::TargetX, StepArg::Target2X), x));
-                $out.push((twin(second, StepArg::TargetY, StepArg::Target2Y), y));
+            ProgramTarget::Point(p) => {
+                let at = twin(second, PointArg::Target, PointArg::Target2);
+                $out.push(ArgRow::Point(at, p));
             }
             ProgramTarget::AtX(x) => {
-                $out.push((twin(second, StepArg::TargetX, StepArg::Target2X), x))
+                let at = twin(second, StepArg::TargetX, StepArg::Target2X);
+                $out.push(ArgRow::Number(at, x));
             }
             ProgramTarget::AtY(y) => {
-                $out.push((twin(second, StepArg::TargetY, StepArg::Target2Y), y))
+                let at = twin(second, StepArg::TargetY, StepArg::Target2Y);
+                $out.push(ArgRow::Number(at, y));
             }
             ProgramTarget::Start | ProgramTarget::StartArriving | ProgramTarget::OnTrace { .. } => {
             }
@@ -2136,30 +2165,27 @@ macro_rules! spec_roles {
         use StepArg as A;
         let second: bool = $second;
         match $spec {
-            S::Radius { r, .. } => $out.push((carrier_radius_role(second), r)),
+            S::Radius { r, .. } => $out.push(ArgRow::Number(carrier_radius_role(second), r)),
             S::Bulge { target, b } => {
                 target_roles!(target, second, $out);
-                $out.push((twin(second, A::Bulge, A::Bulge2), b));
+                $out.push(ArgRow::Number(twin(second, A::Bulge, A::Bulge2), b));
             }
-            S::Via { q: [x, y], target } => {
-                $out.push((twin(second, A::ViaX, A::Via2X), x));
-                $out.push((twin(second, A::ViaY, A::Via2Y), y));
+            S::Via { q, target } => {
+                $out.push(ArgRow::Point(twin(second, PointArg::Via, PointArg::Via2), q));
                 target_roles!(target, second, $out);
             }
-            S::Center {
-                c: [x, y], target, ..
-            } => {
-                $out.push((twin(second, A::CenterX, A::Center2X), x));
-                $out.push((twin(second, A::CenterY, A::Center2Y), y));
+            S::Center { c, target, .. } => {
+                let at = twin(second, PointArg::Center, PointArg::Center2);
+                $out.push(ArgRow::Point(at, c));
                 target_roles!(target, second, $out);
             }
             S::Sweep { r, angle, .. } => {
-                $out.push((carrier_radius_role(second), r));
-                $out.push((twin(second, A::SweepVal, A::SweepVal2), angle));
+                $out.push(ArgRow::Number(carrier_radius_role(second), r));
+                $out.push(ArgRow::Number(twin(second, A::SweepVal, A::SweepVal2), angle));
             }
             S::ArcLen { r, len, .. } => {
-                $out.push((carrier_radius_role(second), r));
-                $out.push((twin(second, A::ArcLenVal, A::ArcLenVal2), len));
+                $out.push(ArgRow::Number(carrier_radius_role(second), r));
+                $out.push(ArgRow::Number(twin(second, A::ArcLenVal, A::ArcLenVal2), len));
             }
             S::End { target } => target_roles!(target, second, $out),
         }
@@ -2173,44 +2199,42 @@ macro_rules! step_roles {
         use ProgramStep as P;
         use StepArg as A;
         match $step {
-            P::Start([x, y]) | P::At([x, y]) | P::FarEndTo([x, y]) => {
-                $out.push((A::PointX, x));
-                $out.push((A::PointY, y));
+            P::Start(p) | P::At(p) | P::FarEndTo(p) => {
+                $out.push(ArgRow::Point(PointArg::Point, p))
             }
-            P::Angle(e) => $out.push((A::AngleVal, e)),
+            P::Angle(e) => $out.push(ArgRow::Number(A::AngleVal, e)),
             P::Toward { dx, dy } => {
-                $out.push((A::DirX, dx));
-                $out.push((A::DirY, dy));
+                $out.push(ArgRow::Number(A::DirX, dx));
+                $out.push(ArgRow::Number(A::DirY, dy));
             }
             P::Tangent | P::Cusp | P::CloseTo | P::AlongTrace { .. } => {}
-            P::Turn(e) => $out.push((A::TurnVal, e)),
-            P::Line(e) => $out.push((A::Length, e)),
+            P::Turn(e) => $out.push(ArgRow::Number(A::TurnVal, e)),
+            P::Line(e) => $out.push(ArgRow::Number(A::Length, e)),
             P::LineTo(t) | P::ArcOnto(t) => {
                 target_roles!(t, false, $out)
             }
             P::ArcTo(spec) => spec_roles!(spec, false, $out),
             P::EllipseTo {
-                c: [x, y],
+                c,
                 along: [dx, dy],
                 factor,
                 target,
                 ..
             } => {
-                $out.push((A::CenterX, x));
-                $out.push((A::CenterY, y));
-                $out.push((A::DirX, dx));
-                $out.push((A::DirY, dy));
-                $out.push((A::Stretch, factor));
+                $out.push(ArgRow::Point(PointArg::Center, c));
+                $out.push(ArgRow::Number(A::DirX, dx));
+                $out.push(ArgRow::Number(A::DirY, dy));
+                $out.push(ArgRow::Number(A::Stretch, factor));
                 target_roles!(target, false, $out);
             }
-            P::Fillet(radius) => $out.push((FILLET_RADIUS_ROLE, radius)),
+            P::Fillet(radius) => $out.push(ArgRow::Number(FILLET_RADIUS_ROLE, radius)),
             P::FilletArc { radius, spec } => {
-                $out.push((FILLET_RADIUS_ROLE, radius));
+                $out.push(ArgRow::Number(FILLET_RADIUS_ROLE, radius));
                 spec_roles!(spec, true, $out);
             }
             P::ArcFillet { spec, radius } => {
                 spec_roles!(spec, false, $out);
-                $out.push((FILLET_RADIUS_ROLE, radius));
+                $out.push(ArgRow::Number(FILLET_RADIUS_ROLE, radius));
             }
             P::ArcFilletArc {
                 spec,
@@ -2218,27 +2242,26 @@ macro_rules! step_roles {
                 spec2,
             } => {
                 spec_roles!(spec, false, $out);
-                $out.push((FILLET_RADIUS_ROLE, radius));
+                $out.push(ArgRow::Number(FILLET_RADIUS_ROLE, radius));
                 spec_roles!(spec2, true, $out);
             }
         }
     }};
 }
 
-/// **THE role table of a loop program: which [`StepArg`] each
-/// expression of each authored step carries, keyed `(step, role)`, in
+/// **THE role table of a loop program: which role ([`ArgRow`]) each
+/// argument of each authored step carries, keyed by step, in
 /// enumeration order** — step order, then each step's own field order,
 /// deterministic and pinned by tests.
 ///
 /// The one declaration the three consumers of a role read:
 /// - the enumeration ([`LoopProgram::step_args`], [`LoopProgram::step_radii`])
 ///   reads the roles in order;
-/// - the addressing (`ProfilePayload::rows`, and the recorded
-///   program's notation) finds the row whose `(step, role)` is asked
-///   for ([`find_row`]);
+/// - the addressing (`SlotPayload::args`, and the recorded program's
+///   notation) finds the row whose `(step, role)` is asked for;
 /// - the resolution ([`res_chain_step`], and [`LoopProgram::resolve`]'s
 ///   carrier arms) tags a refusal with the role this table pairs with
-///   the very expression that refused ([`role_of`]).
+///   the very argument that refused ([`Leaf`]).
 ///
 /// So a refusal reports at a slot the census enumerates, and that slot
 /// addresses the expression that refused, by construction. A macro
@@ -2264,44 +2287,41 @@ macro_rules! loop_roles {
                 ..
             } => Some((centre, radius, Some(phase))),
             LoopProgram::Ellipse {
-                centre: [x, y],
+                centre,
                 along: [dx, dy],
                 a,
                 b,
             } => {
-                $out.push(((0, A::CenterX), x));
-                $out.push(((0, A::CenterY), y));
-                $out.push(((0, A::DirX), dx));
-                $out.push(((0, A::DirY), dy));
-                $out.push(((0, A::SemiAlong), a));
-                $out.push(((0, A::SemiAcross), b));
+                $out.push((0, ArgRow::Point(PointArg::Center, centre)));
+                $out.push((0, ArgRow::Number(A::DirX, dx)));
+                $out.push((0, ArgRow::Number(A::DirY, dy)));
+                $out.push((0, ArgRow::Number(A::SemiAlong, a)));
+                $out.push((0, ArgRow::Number(A::SemiAcross, b)));
                 None
             }
             LoopProgram::Rectangle {
-                centre: [x, y],
+                centre,
                 width,
                 height,
             } => {
-                $out.push(((0, A::CenterX), x));
-                $out.push(((0, A::CenterY), y));
-                $out.push(((0, A::Width), width));
-                $out.push(((0, A::Height), height));
+                $out.push((0, ArgRow::Point(PointArg::Center, centre)));
+                $out.push((0, ArgRow::Number(A::Width, width)));
+                $out.push((0, ArgRow::Number(A::Height, height)));
                 None
             }
             // A block's rows are its index's, then its body's at its
             // body's addresses.
             LoopProgram::Each { index, body } => {
-                $out.push(((0, A::Index), index));
+                $out.push((0, ArgRow::Number(A::Index, index)));
                 $out.extend(body.$_reader());
                 None
             }
         };
-        if let Some(([x, y], radius, phase)) = carrier {
-            $out.push(((0, A::CenterX), x));
-            $out.push(((0, A::CenterY), y));
-            $out.push(((0, A::Radius), radius));
+        if let Some((centre, radius, phase)) = carrier {
+            $out.push((0, ArgRow::Point(PointArg::Center, centre)));
+            $out.push((0, ArgRow::Number(A::Radius, radius)));
             if let Some(phase) = phase {
-                $out.push(((0, A::Phase), phase));
+                $out.push((0, ArgRow::Number(A::Phase, phase)));
             }
         }
     }};
@@ -2314,42 +2334,20 @@ macro_rules! chain_step_rows {
         let step: u32 = $step;
         let mut roles = Vec::new();
         step_roles!($s, roles);
-        $out.extend(roles.into_iter().map(|(arg, e)| ((step, arg), e)));
+        $out.extend(roles.into_iter().map(|row| (step, row)));
     }};
 }
+
+/// The arguments of one loop of a stored program, each with its step.
+type StoredArgs<'a> = Vec<(u32, ArgRow<&'a VarId, &'a VarId>)>;
 
 /// Authored step `step`'s rows of [`loop_roles`], shared — the rows
 /// [`res_chain_step`] resolves a chain step through, built without the
 /// rest of its loop.
-fn step_rows(s: &ProgramStep, step: u32) -> Vec<((u32, StepArg), &VarId)> {
+fn step_rows(s: &ProgramStep, step: u32) -> StoredArgs<'_> {
     let mut out = Vec::new();
     chain_step_rows!(s, step, out);
     out
-}
-
-/// **The `(step, role)` the table pairs with `e`**, found by identity
-/// among `roles` — rows built from the same reference the resolver is
-/// reading `e` out of ([`res_chain_step`] and [`LoopProgram::resolve`]'s
-/// carrier arms, through [`leaf`], each build both from one binding).
-///
-/// Resolution needs the role of a NAMED field — it constructs the
-/// kernel step field by field — and the row list pairs roles with
-/// expressions, not with field names. The expression's own address is
-/// the one link between the two that neither side has to restate;
-/// reading rows by position instead would make the construction's
-/// field order a second spelling of the table's.
-///
-/// # Panics
-///
-/// When no row holds `e` — the table omits an expression the resolver
-/// reads, so that expression has no slot a refusal could name. That is
-/// a gap in [`loop_roles`], not a caller's input, and every resolution
-/// of a step of that shape reaches it.
-fn role_of(roles: &[((u32, StepArg), &VarId)], e: &VarId) -> (u32, StepArg) {
-    let Some((role, _)) = roles.iter().find(|(_, x)| std::ptr::eq(*x, e)) else {
-        unreachable!("the role table pairs no role with an expression the resolver reads")
-    };
-    *role
 }
 
 /// **The document-layer argument role a profile-side radius role
@@ -2373,31 +2371,80 @@ impl LoopProgram {
     /// variable, at the dimension its role reads it at.
     #[must_use]
     pub fn authored(&self) -> LoopProgram<crate::Formula> {
-        self.authored_with(&mut crate::Formula::var)
+        self.authored_with(&mut crate::Formula::var, &mut crate::Operand::Var)
     }
 
-    /// [`Self::authored`], each argument written by `reader`.
+    /// [`Self::authored`], each number written by `reader` and each point
+    /// by `operand`.
     pub(crate) fn authored_with(
         &self,
         reader: &mut dyn FnMut(VarId, Dimension) -> crate::Formula,
+        operand: &mut dyn FnMut(VarId) -> crate::Operand,
     ) -> LoopProgram<crate::Formula> {
         let dims: std::collections::BTreeMap<VarId, Dimension> = self
             .rows()
             .into_iter()
             .map(|((_, arg), &var)| (var, arg.dimension()))
             .collect();
-        let Ok(authored) = self.try_map_slots(&mut |var| {
-            let Some(&dim) = dims.get(var) else {
-                unreachable!("a loop's slot walk and its roles list the same arguments")
-            };
-            Ok::<_, core::convert::Infallible>(reader(*var, dim))
-        });
+        let Ok(authored) = self.try_map_slots(
+            &mut |var| {
+                let Some(&dim) = dims.get(var) else {
+                    unreachable!("a loop's slot walk and its roles list the same arguments")
+                };
+                Ok::<_, core::convert::Infallible>(reader(*var, dim))
+            },
+            &mut |_, _, &var| Ok(operand(var)),
+        );
         authored
     }
 }
 
-impl<S> LoopProgram<S> {
-    row_readers!(pub(crate) loop_roles -> (u32, StepArg), S);
+impl<S: crate::expr::Slot> LoopProgram<S> {
+    /// **This loop's arguments**, each with its step, in the role
+    /// table's order ([`loop_roles`]).
+    pub(crate) fn args(&self) -> Vec<(u32, ArgRow<&S, &S::Read>)> {
+        let mut out = Vec::new();
+        loop_roles!(self, args, out);
+        out
+    }
+
+    /// [`Self::args`], exclusive.
+    pub(crate) fn args_mut(&mut self) -> Vec<(u32, ArgRow<&mut S, &mut S::Read>)> {
+        let mut out = Vec::new();
+        loop_roles!(self, args_mut, out);
+        out
+    }
+
+    /// **The numbers this loop holds**, each at its role: every
+    /// [`ArgRow::Number`], and the coordinates of every point written in
+    /// place ([`crate::expr::Slot::read_numbers`]), which an authored loop
+    /// has and a stored one does not: its points are variables.
+    pub(crate) fn rows(&self) -> Vec<((u32, StepArg), &S)> {
+        let mut out = Vec::new();
+        for (step, row) in self.args() {
+            match row {
+                ArgRow::Number(arg, e) => out.push(((step, arg), e)),
+                ArgRow::Point(point, read) => {
+                    out.extend(coordinate_rows(step, point, S::read_numbers(read)));
+                }
+            }
+        }
+        out
+    }
+
+    /// [`Self::rows`], exclusive.
+    pub(crate) fn rows_mut(&mut self) -> Vec<((u32, StepArg), &mut S)> {
+        let mut out = Vec::new();
+        for (step, row) in self.args_mut() {
+            match row {
+                ArgRow::Number(arg, e) => out.push(((step, arg), e)),
+                ArgRow::Point(point, read) => {
+                    out.extend(coordinate_rows(step, point, S::read_numbers_mut(read)));
+                }
+            }
+        }
+        out
+    }
 
     /// **This loop as a block** ([`LoopProgram::Each`]): the index it
     /// repeats over and the loop it repeats; `None` for any other loop.
@@ -2550,30 +2597,92 @@ impl<S> LoopProgram<S> {
 // than replaying freely at `T`.
 // ------------------------------------------------------------------
 
-/// **The resolver's leaf**: evaluates one expression of a loop
-/// at the resolution scalar, tagging a refusal with the slot
-/// the role table pairs with that expression in `roles`.
+/// **The resolver's leaf**: evaluates one argument of a loop at the
+/// resolution scalar, tagging a refusal with the address the role table
+/// pairs with that argument in `args`.
 ///
 /// Every resolver below reaches the evaluator through this and names
 /// no role of its own, so the role a refusal reports is the role the
-/// enumeration lists and the addressing answers for. The role is
-/// looked up before the evaluation rather than on refusal, so an
-/// expression the table omits fails loudly on every resolution of its
-/// step shape, not only on one that refuses there.
+/// enumeration lists and the addressing answers for. The argument's own
+/// address is the one link between a named field and its row that neither
+/// side has to restate, and the role is looked up before the evaluation
+/// rather than on refusal, so an argument the table omits fails loudly on
+/// every resolution of its step shape.
 ///
-/// Called only by [`res_chain_step`] and [`LoopProgram::resolve`]'s
-/// carrier arms, which build `roles` from the same binding they then
-/// resolve — the invariant [`role_of`]'s identity lookup rests on.
-fn leaf<'r, T: Decide>(
-    roles: Vec<((u32, StepArg), &'r VarId)>,
+/// Made only by [`res_chain_step`] and [`LoopProgram::resolve`]'s
+/// carrier arms, which build `args` from the same binding they then
+/// resolve.
+struct Leaf<'r, T> {
+    args: StoredArgs<'r>,
     env: &'r VarEnv<T>,
     loop_: u32,
-) -> impl Fn(&VarId) -> Result<T, (SlotId, EvalError)> + 'r {
-    move |e| {
-        let (step, arg) = role_of(&roles, e);
-        eval_var::<T>(*e, arg.dimension(), env)
+}
+
+impl<T: Decide> Leaf<'_, T> {
+    /// The number `e`.
+    fn number(&self, e: &VarId) -> Result<T, (SlotId, EvalError)> {
+        let Some((step, arg)) = self.args.iter().find_map(|&(step, row)| match row {
+            ArgRow::Number(arg, there) if std::ptr::eq(there, e) => Some((step, arg)),
+            _ => None,
+        }) else {
+            unreachable!("the role table pairs no role with a number the resolver reads")
+        };
+        self.at(step, arg, *e)
+    }
+
+    /// The variable `var` read as the number `arg` of `step`.
+    fn at(&self, step: u32, arg: StepArg, var: VarId) -> Result<T, (SlotId, EvalError)> {
+        let loop_ = self.loop_;
+        eval_var::<T>(var, arg.dimension(), self.env)
             .map_err(|source| (SlotId::Profile { loop_, step, arg }, source))
     }
+
+    /// The point `p`.
+    fn point(&self, p: &VarId) -> Result<Point2<T>, (SlotId, EvalError)> {
+        let Some((step, arg)) = self.args.iter().find_map(|&(step, row)| match row {
+            ArgRow::Point(arg, there) if std::ptr::eq(there, p) => Some((step, arg)),
+            _ => None,
+        }) else {
+            unreachable!("the role table pairs no role with a point the resolver reads")
+        };
+        res_point(*p, self.env, self.loop_, step, arg)
+    }
+}
+
+/// **The point `var` that step `step` of loop `loop_` reads as `arg`**:
+/// each coordinate its definition writes ([`VarEnv::points`]), a refusal
+/// at the coordinate's address.
+///
+/// # Errors
+///
+/// The refusing coordinate's address and refusal, or the point's own
+/// ([`crate::OperandSlot::Point`]) where the environment holds no such
+/// point: a deleted one.
+pub(crate) fn res_point<T: Decide>(
+    var: VarId,
+    env: &VarEnv<T>,
+    loop_: u32,
+    step: u32,
+    arg: PointArg,
+) -> Result<Point2<T>, (SlotId, EvalError)> {
+    let Some(&[x, y]) = env.points.get(&var) else {
+        let seat = crate::OperandSlot::Point { loop_, step, arg };
+        return Err((SlotId::Operand(seat), EvalError::UnresolvedVar { var }));
+    };
+    let coordinate = |along: StepArg, var| {
+        eval_var::<T>(var, along.dimension(), env).map_err(|source| {
+            let slot = SlotId::Profile {
+                loop_,
+                step,
+                arg: along,
+            };
+            (slot, source)
+        })
+    };
+    Ok(Point2::new(
+        coordinate(arg.x(), x)?,
+        coordinate(arg.y(), y)?,
+    ))
 }
 
 /// Resolves chain step `s`, authored step `step` of loop `loop_`,
@@ -2586,16 +2695,8 @@ pub(crate) fn res_chain_step<T: Decide>(
     loop_: u32,
     step: u32,
 ) -> Result<Step<T>, (SlotId, EvalError)> {
-    res_step(s, &leaf(step_rows(s, step), env, loop_))
-}
-
-/// Resolves a point's two coordinates through `res`.
-fn res_point<T: Decide, R>(p: &[VarId; 2], res: &R) -> Result<Point2<T>, (SlotId, EvalError)>
-where
-    R: Fn(&VarId) -> Result<T, (SlotId, EvalError)>,
-{
-    let [x, y] = p;
-    Ok(Point2::new(res(x)?, res(y)?))
+    let args = step_rows(s, step);
+    res_step(s, &Leaf { args, env, loop_ })
 }
 
 /// Resolves a target's expressions through `res`, which addresses a
@@ -2614,17 +2715,14 @@ where
 /// (`tests/switch_program_vocabulary.rs`) is what sees it, and it
 /// checks the other half of the same arm too: that each form resolves
 /// to ITS OWN form rather than being laundered into a neighbour's.
-fn res_target<T: Decide, R>(
+fn res_target<T: Decide>(
     t: &ProgramTarget,
-    res: &R,
-) -> Result<profile::Target<T>, (SlotId, EvalError)>
-where
-    R: Fn(&VarId) -> Result<T, (SlotId, EvalError)>,
-{
+    res: &Leaf<'_, T>,
+) -> Result<profile::Target<T>, (SlotId, EvalError)> {
     Ok(match t {
         ProgramTarget::Start => profile::Target::Start,
         ProgramTarget::StartArriving => profile::Target::StartArriving,
-        ProgramTarget::Point(p) => profile::Target::Point(res_point(p, res)?),
+        ProgramTarget::Point(p) => profile::Target::Point(res.point(p)?),
         ProgramTarget::OnTrace { .. } | ProgramTarget::AtX(_) | ProgramTarget::AtY(_) => {
             unreachable!("a step reading a trace resolves through `crate::trace`")
         }
@@ -2637,22 +2735,19 @@ where
 /// [`ProgramStep`] and CONSTRUCTS a [`Step`], so a verb `profile`'s
 /// table gains is invisible here. The census in
 /// `tests/switch_program_vocabulary.rs` is what sees it.
-fn res_step<T: Decide, R>(s: &ProgramStep, res: &R) -> Result<Step<T>, (SlotId, EvalError)>
-where
-    R: Fn(&VarId) -> Result<T, (SlotId, EvalError)>,
-{
+fn res_step<T: Decide>(s: &ProgramStep, res: &Leaf<'_, T>) -> Result<Step<T>, (SlotId, EvalError)> {
     Ok(match s {
-        ProgramStep::Start(p) => Step::Start(res_point(p, res)?),
-        ProgramStep::At(p) => Step::At(res_point(p, res)?),
-        ProgramStep::Angle(e) => Step::Angle(res(e)?),
+        ProgramStep::Start(p) => Step::Start(res.point(p)?),
+        ProgramStep::At(p) => Step::At(res.point(p)?),
+        ProgramStep::Angle(e) => Step::Angle(res.number(e)?),
         ProgramStep::Toward { dx, dy } => Step::Toward {
-            dx: res(dx)?,
-            dy: res(dy)?,
+            dx: res.number(dx)?,
+            dy: res.number(dy)?,
         },
         ProgramStep::Tangent => Step::Tangent,
         ProgramStep::Cusp => Step::Cusp,
-        ProgramStep::Turn(e) => Step::Turn(res(e)?),
-        ProgramStep::Line(e) => Step::Line(res(e)?),
+        ProgramStep::Turn(e) => Step::Turn(res.number(e)?),
+        ProgramStep::Line(e) => Step::Line(res.number(e)?),
         ProgramStep::LineTo(t) => Step::LineTo(res_target(t, res)?),
         ProgramStep::ArcTo(spec) => Step::ArcTo(res_spec(spec, res)?),
         ProgramStep::EllipseTo {
@@ -2662,21 +2757,21 @@ where
             winding,
             target,
         } => Step::EllipseTo {
-            c: res_point(c, res)?,
-            along: geom_core::Vec2::new(res(dx)?, res(dy)?),
-            factor: res(factor)?,
+            c: res.point(c)?,
+            along: geom_core::Vec2::new(res.number(dx)?, res.number(dy)?),
+            factor: res.number(factor)?,
             winding: *winding,
             target: res_target(target, res)?,
         },
         ProgramStep::ArcOnto(t) => Step::ArcOnto(res_target(t, res)?),
-        ProgramStep::Fillet(e) => Step::Fillet { radius: res(e)? },
+        ProgramStep::Fillet(e) => Step::Fillet { radius: res.number(e)? },
         ProgramStep::FilletArc { radius, spec } => Step::FilletArc {
-            radius: res(radius)?,
+            radius: res.number(radius)?,
             spec: res_spec(spec, res)?,
         },
         ProgramStep::ArcFillet { spec, radius } => Step::ArcFillet {
             spec: res_spec(spec, res)?,
-            radius: res(radius)?,
+            radius: res.number(radius)?,
         },
         ProgramStep::ArcFilletArc {
             spec,
@@ -2684,10 +2779,10 @@ where
             spec2,
         } => Step::ArcFilletArc {
             spec: res_spec(spec, res)?,
-            radius: res(radius)?,
+            radius: res.number(radius)?,
             spec2: res_spec(spec2, res)?,
         },
-        ProgramStep::FarEndTo(p) => Step::FarEndTo(res_point(p, res)?),
+        ProgramStep::FarEndTo(p) => Step::FarEndTo(res.point(p)?),
         ProgramStep::CloseTo => Step::CloseTo,
         ProgramStep::AlongTrace { .. } => {
             unreachable!("a step reading a trace resolves through `crate::trace`")
@@ -2707,40 +2802,37 @@ where
 /// checks both directions of the same arm: that every kernel mode is
 /// reachable from a document spec, and that each one resolves to ITS
 /// OWN mode rather than being laundered into a neighbour's.
-fn res_spec<T: Decide, R>(
+fn res_spec<T: Decide>(
     spec: &ProgramArcData,
-    res: &R,
-) -> Result<profile::ArcData<T>, (SlotId, EvalError)>
-where
-    R: Fn(&VarId) -> Result<T, (SlotId, EvalError)>,
-{
+    res: &Leaf<'_, T>,
+) -> Result<profile::ArcData<T>, (SlotId, EvalError)> {
     Ok(match spec {
         ProgramArcData::Radius { r, side } => profile::ArcData::Radius {
-            r: res(r)?,
+            r: res.number(r)?,
             side: *side,
         },
         ProgramArcData::Bulge { target, b } => profile::ArcData::Bulge {
             target: res_target(target, res)?,
-            b: res(b)?,
+            b: res.number(b)?,
         },
         ProgramArcData::Via { q, target } => profile::ArcData::Via {
-            q: res_point(q, res)?,
+            q: res.point(q)?,
             target: res_target(target, res)?,
         },
         ProgramArcData::Center { c, winding, target } => profile::ArcData::Center {
-            c: res_point(c, res)?,
+            c: res.point(c)?,
             winding: *winding,
             target: res_target(target, res)?,
         },
         ProgramArcData::Sweep { r, side, angle } => profile::ArcData::Sweep {
-            r: res(r)?,
+            r: res.number(r)?,
             side: *side,
-            angle: res(angle)?,
+            angle: res.number(angle)?,
         },
         ProgramArcData::ArcLen { r, side, len } => profile::ArcData::ArcLen {
-            r: res(r)?,
+            r: res.number(r)?,
             side: *side,
-            len: res(len)?,
+            len: res.number(len)?,
         },
         ProgramArcData::End { target } => profile::ArcData::End {
             target: res_target(target, res)?,
@@ -2950,7 +3042,10 @@ impl LoopProgram {
     /// ([`profile::path::prefix::loop_anchor`]). Nothing for a block,
     /// which lists no members here.
     pub(crate) fn resolved_short(&self, env: &VarEnv<f64>, loop_: u32) -> LoopShort {
-        let centre = |centre: &[VarId; 2]| res_point(centre, &leaf(self.rows(), env, loop_)).ok();
+        let centre = |centre: &VarId| {
+            let args = self.args();
+            Leaf { args, env, loop_ }.point(centre).ok()
+        };
         match self {
             LoopProgram::Circle { centre: at, .. }
             | LoopProgram::CircleSplit { centre: at, .. }
@@ -3025,10 +3120,11 @@ impl LoopProgram {
             // A carrier form: its rows and its fields are both read
             // from `self`.
             LoopProgram::Circle { centre, radius } => {
-                let res = leaf(self.rows(), env, loop_);
+                let args = self.args();
+                let res = Leaf { args, env, loop_ };
                 Ok(vec![Step::Circle {
-                    centre: res_point(centre, &res)?,
-                    radius: res(radius)?,
+                    centre: res.point(centre)?,
+                    radius: res.number(radius)?,
                 }])
             }
             LoopProgram::CircleSplit {
@@ -3037,12 +3133,13 @@ impl LoopProgram {
                 n,
                 phase,
             } => {
-                let res = leaf(self.rows(), env, loop_);
+                let args = self.args();
+                let res = Leaf { args, env, loop_ };
                 Ok(vec![Step::CircleSplit {
-                    centre: res_point(centre, &res)?,
-                    radius: res(radius)?,
+                    centre: res.point(centre)?,
+                    radius: res.number(radius)?,
                     n: *n as usize,
-                    phase: res(phase)?,
+                    phase: res.number(phase)?,
                 }])
             }
             LoopProgram::Ellipse {
@@ -3051,12 +3148,13 @@ impl LoopProgram {
                 a,
                 b,
             } => {
-                let res = leaf(self.rows(), env, loop_);
+                let args = self.args();
+                let res = Leaf { args, env, loop_ };
                 Ok(vec![Step::Ellipse {
-                    centre: res_point(centre, &res)?,
-                    along: geom_core::Vec2::new(res(dx)?, res(dy)?),
-                    a: res(a)?,
-                    b: res(b)?,
+                    centre: res.point(centre)?,
+                    along: geom_core::Vec2::new(res.number(dx)?, res.number(dy)?),
+                    a: res.number(a)?,
+                    b: res.number(b)?,
                 }])
             }
             LoopProgram::Rectangle {
@@ -3064,11 +3162,12 @@ impl LoopProgram {
                 width,
                 height,
             } => {
-                let res = leaf(self.rows(), env, loop_);
+                let args = self.args();
+                let res = Leaf { args, env, loop_ };
                 Ok(vec![Step::Rectangle {
-                    centre: res_point(centre, &res)?,
-                    width: res(width)?,
-                    height: res(height)?,
+                    centre: res.point(centre)?,
+                    width: res.number(width)?,
+                    height: res.number(height)?,
                 }])
             }
             // A block draws one loop per member, which a loop resolved
@@ -3244,11 +3343,25 @@ pub fn resolve_written_loops(
         crate::Doc::empty(crate::DocumentId::derive("written-loops"), tol);
     let stored = loops
         .iter()
-        .map(|lp| {
-            lp.try_map_slots(&mut |formula| {
-                crate::edit::lower_slot_into(&mut scratch, formula)
-                    .map_err(|refusal| WrittenLoopFault::Refused(Box::new(refusal)))
-            })
+        .enumerate()
+        .map(|(li, lp)| {
+            let scratch = core::cell::RefCell::new(&mut scratch);
+            let refused = |refusal| WrittenLoopFault::Refused(Box::new(refusal));
+            lp.try_map_slots(
+                &mut |formula| {
+                    crate::edit::lower_slot_into(&mut scratch.borrow_mut(), formula)
+                        .map_err(refused)
+                },
+                &mut |step, arg, point| {
+                    let seat = crate::OperandSlot::Point {
+                        loop_: program_index(li),
+                        step,
+                        arg,
+                    };
+                    crate::edit::lower_read_into(&mut scratch.borrow_mut(), seat, point)
+                        .map_err(refused)
+                },
+            )
         })
         .collect::<Result<Vec<_>, _>>()?;
     resolve_loops(&stored, &scratch.var_env::<f64>())
@@ -4095,7 +4208,7 @@ impl PartialEq for ProfileProgram {
 
 impl<L: crate::expr::LeafSet> PartialEq for ProfileProgram<crate::expr::ExprTree<L>>
 where
-    crate::expr::ExprTree<L>: crate::expr::Slot,
+    crate::expr::ExprTree<L>: crate::expr::Slot<Read = L::Read>,
 {
     /// BIT equality (struct docs): expressions by `Expr::bit_eq`,
     /// structure structurally.
@@ -4126,7 +4239,10 @@ where
 fn loop_bit_eq<L: crate::expr::LeafSet>(
     a: &LoopProgram<crate::expr::ExprTree<L>>,
     b: &LoopProgram<crate::expr::ExprTree<L>>,
-) -> bool {
+) -> bool
+where
+    crate::expr::ExprTree<L>: crate::expr::Slot<Read = L::Read>,
+{
     match (a, b) {
         (LoopProgram::Chain(x), LoopProgram::Chain(y)) => {
             x.len() == y.len() && x.iter().zip(y).all(|(s, t)| step_bit_eq(s, t))
@@ -4140,7 +4256,7 @@ fn loop_bit_eq<L: crate::expr::LeafSet>(
                 centre: cb,
                 radius: rb,
             },
-        ) => pair_bit_eq(ca, cb) && ra.bit_eq(rb),
+        ) => point_bit_eq::<L>(ca, cb) && ra.bit_eq(rb),
         (
             LoopProgram::CircleSplit {
                 centre: ca,
@@ -4154,7 +4270,7 @@ fn loop_bit_eq<L: crate::expr::LeafSet>(
                 n: nb,
                 phase: pb,
             },
-        ) => pair_bit_eq(ca, cb) && ra.bit_eq(rb) && na == nb && pa.bit_eq(pb),
+        ) => point_bit_eq::<L>(ca, cb) && ra.bit_eq(rb) && na == nb && pa.bit_eq(pb),
         (
             LoopProgram::Ellipse {
                 centre: ca,
@@ -4168,7 +4284,7 @@ fn loop_bit_eq<L: crate::expr::LeafSet>(
                 a: ab,
                 b: bb,
             },
-        ) => pair_bit_eq(ca, cb) && pair_bit_eq(da, db) && aa.bit_eq(ab) && ba.bit_eq(bb),
+        ) => point_bit_eq::<L>(ca, cb) && pair_bit_eq(da, db) && aa.bit_eq(ab) && ba.bit_eq(bb),
         (
             LoopProgram::Rectangle {
                 centre: ca,
@@ -4180,7 +4296,7 @@ fn loop_bit_eq<L: crate::expr::LeafSet>(
                 width: wb,
                 height: hb,
             },
-        ) => pair_bit_eq(ca, cb) && wa.bit_eq(wb) && ha.bit_eq(hb),
+        ) => point_bit_eq::<L>(ca, cb) && wa.bit_eq(wb) && ha.bit_eq(hb),
         (
             LoopProgram::Each {
                 index: ka,
@@ -4211,6 +4327,18 @@ fn loop_bit_eq<L: crate::expr::LeafSet>(
     }
 }
 
+/// A point argument's read, a coordinate written in place by its bits.
+fn point_bit_eq<L: crate::expr::LeafSet>(a: &L::Read, b: &L::Read) -> bool {
+    let (x, y) = (L::read_numbers(a), L::read_numbers(b));
+    if x.is_empty() || y.is_empty() {
+        return a == b;
+    }
+    x.len() == y.len()
+        && x.iter()
+            .zip(&y)
+            .all(|((at, e), (other_at, other))| at == other_at && e.bit_eq(other))
+}
+
 fn pair_bit_eq<L: crate::expr::LeafSet>(
     a: &[crate::expr::ExprTree<L>; 2],
     b: &[crate::expr::ExprTree<L>; 2],
@@ -4221,11 +4349,14 @@ fn pair_bit_eq<L: crate::expr::LeafSet>(
 fn target_bit_eq<L: crate::expr::LeafSet>(
     a: &ProgramTarget<crate::expr::ExprTree<L>>,
     b: &ProgramTarget<crate::expr::ExprTree<L>>,
-) -> bool {
+) -> bool
+where
+    crate::expr::ExprTree<L>: crate::expr::Slot<Read = L::Read>,
+{
     match (a, b) {
         (ProgramTarget::Start, ProgramTarget::Start) => true,
         (ProgramTarget::StartArriving, ProgramTarget::StartArriving) => true,
-        (ProgramTarget::Point(x), ProgramTarget::Point(y)) => pair_bit_eq(x, y),
+        (ProgramTarget::Point(x), ProgramTarget::Point(y)) => point_bit_eq::<L>(x, y),
         (
             ProgramTarget::OnTrace { face, crossing },
             ProgramTarget::OnTrace {
@@ -4250,7 +4381,10 @@ fn target_bit_eq<L: crate::expr::LeafSet>(
 fn spec_bit_eq<L: crate::expr::LeafSet>(
     a: &ProgramArcData<crate::expr::ExprTree<L>>,
     b: &ProgramArcData<crate::expr::ExprTree<L>>,
-) -> bool {
+) -> bool
+where
+    crate::expr::ExprTree<L>: crate::expr::Slot<Read = L::Read>,
+{
     use ProgramArcData as S;
     match (a, b) {
         (S::Radius { r: ra, side: sa }, S::Radius { r: rb, side: sb }) => ra.bit_eq(rb) && sa == sb,
@@ -4258,7 +4392,7 @@ fn spec_bit_eq<L: crate::expr::LeafSet>(
             target_bit_eq(ta, tb) && ba.bit_eq(bb)
         }
         (S::Via { q: qa, target: ta }, S::Via { q: qb, target: tb }) => {
-            pair_bit_eq(qa, qb) && target_bit_eq(ta, tb)
+            point_bit_eq::<L>(qa, qb) && target_bit_eq(ta, tb)
         }
         (
             S::Center {
@@ -4271,7 +4405,7 @@ fn spec_bit_eq<L: crate::expr::LeafSet>(
                 winding: wb,
                 target: tb,
             },
-        ) => pair_bit_eq(ca, cb) && wa == wb && target_bit_eq(ta, tb),
+        ) => point_bit_eq::<L>(ca, cb) && wa == wb && target_bit_eq(ta, tb),
         (
             S::Sweep {
                 r: ra,
@@ -4313,11 +4447,14 @@ fn spec_bit_eq<L: crate::expr::LeafSet>(
 fn step_bit_eq<L: crate::expr::LeafSet>(
     a: &ProgramStep<crate::expr::ExprTree<L>>,
     b: &ProgramStep<crate::expr::ExprTree<L>>,
-) -> bool {
+) -> bool
+where
+    crate::expr::ExprTree<L>: crate::expr::Slot<Read = L::Read>,
+{
     use ProgramStep as P;
     match (a, b) {
         (P::Start(x), P::Start(y)) | (P::At(x), P::At(y)) | (P::FarEndTo(x), P::FarEndTo(y)) => {
-            pair_bit_eq(x, y)
+            point_bit_eq::<L>(x, y)
         }
         (P::Angle(x), P::Angle(y))
         | (P::Turn(x), P::Turn(y))
@@ -4346,7 +4483,7 @@ fn step_bit_eq<L: crate::expr::LeafSet>(
                 target: tb,
             },
         ) => {
-            pair_bit_eq(ca, cb)
+            point_bit_eq::<L>(ca, cb)
                 && pair_bit_eq(aa, ab)
                 && fa.bit_eq(fb)
                 && wa == wb
@@ -4409,29 +4546,74 @@ fn step_bit_eq<L: crate::expr::LeafSet>(
     }
 }
 
-/// **The slot table of a profile program**: each loop's role table
-/// ([`loop_roles`]), read through the same borrow and keyed by the
-/// loop's index, in program order.
-macro_rules! program_rows {
-    ($program:expr, $rows:ident, $out:expr) => {{
-        let ProfileProgram { loops, .. } = $program;
-        for (li, lp) in loops.into_iter().enumerate() {
-            let loop_ = program_index(li);
-            for ((step, arg), e) in lp.$rows() {
-                $out.push(((loop_, step, arg), e));
-            }
-        }
-    }};
-}
-
 impl<S: crate::expr::Slot> SlotPayload<S> for ProfileProgram<S> {
-    row_readers!(program_rows -> (u32, u32, StepArg), S);
+    fn rows(&self) -> Vec<((u32, u32, StepArg), &S)> {
+        let mut out = Vec::new();
+        for (li, lp) in self.loops.iter().enumerate() {
+            let loop_ = program_index(li);
+            let rows = lp.rows().into_iter();
+            out.extend(rows.map(|((step, arg), e)| ((loop_, step, arg), e)));
+        }
+        out
+    }
+    fn rows_mut(&mut self) -> Vec<((u32, u32, StepArg), &mut S)> {
+        let mut out = Vec::new();
+        for (li, lp) in self.loops.iter_mut().enumerate() {
+            let loop_ = program_index(li);
+            let rows = lp.rows_mut().into_iter();
+            out.extend(rows.map(|((step, arg), e)| ((loop_, step, arg), e)));
+        }
+        out
+    }
+    fn args(&self) -> Vec<((u32, u32), ArgRow<&S, &S::Read>)> {
+        let mut out = Vec::new();
+        for (li, lp) in self.loops.iter().enumerate() {
+            let loop_ = program_index(li);
+            out.extend(
+                lp.args()
+                    .into_iter()
+                    .map(|(step, row)| ((loop_, step), row)),
+            );
+        }
+        out
+    }
     fn read_rows(&self) -> Vec<(crate::OperandSlot, &S::Read)> {
-        self.on.iter().flat_map(DrawnOn::rows).collect()
+        let on = self.on.iter().flat_map(DrawnOn::rows);
+        let points = self.args().into_iter().filter_map(point_row);
+        on.chain(points).collect()
     }
     fn read_rows_mut(&mut self) -> Vec<(crate::OperandSlot, &mut S::Read)> {
-        self.on.iter_mut().flat_map(DrawnOn::rows_mut).collect()
+        let on = self.on.iter_mut().flat_map(DrawnOn::rows_mut);
+        let points = self.loops.iter_mut().enumerate().flat_map(|(li, lp)| {
+            let loop_ = program_index(li);
+            let args = lp.args_mut().into_iter();
+            args.filter_map(move |(step, row)| point_row(((loop_, step), row)))
+        });
+        on.chain(points).collect()
     }
+}
+
+/// The operand row of a point argument; `None` for a number's.
+fn point_row<N, R>(((loop_, step), row): ((u32, u32), ArgRow<N, R>)) -> Option<(crate::OperandSlot, R)> {
+    match row {
+        ArgRow::Point(arg, read) => Some((crate::OperandSlot::Point { loop_, step, arg }, read)),
+        ArgRow::Number(..) => None,
+    }
+}
+
+/// The rows of the coordinates `numbers` that the point `point` of step
+/// `step` is written by in place.
+fn coordinate_rows<E>(
+    step: u32,
+    point: PointArg,
+    numbers: Vec<(crate::pose2::Pose2Number, E)>,
+) -> impl Iterator<Item = ((u32, StepArg), E)> {
+    numbers.into_iter().filter_map(move |(at, e)| match at {
+        crate::pose2::Pose2Number::Coordinate(along) => {
+            Some(((step, StepArg::Coordinate { point, along }), e))
+        }
+        crate::pose2::Pose2Number::Move(_) => None,
+    })
 }
 
 impl ProfilePayload for ProfileProgram {
@@ -4460,7 +4642,7 @@ impl ProfilePayload for ProfileProgram {
             loops: self
                 .loops
                 .iter()
-                .map(|lp| lp.authored_with(reader))
+                .map(|lp| lp.authored_with(reader, operand))
                 .collect(),
             ids: self.ids.clone(),
             on,
@@ -4529,19 +4711,20 @@ impl ProfilePayload for ProfileProgram {
 // Slot forms (the authored program and the stored one)
 // ------------------------------------------------------------------
 
-impl<S> ProgramTarget<S> {
-    /// **This target in another slot form**: a point's coordinates
-    /// rewritten by `f`, `x` first.
+impl<S: crate::expr::Slot> ProgramTarget<S> {
+    /// **This target in another slot form**: a point rewritten by `read`,
+    /// a lone coordinate by `f`.
     ///
     /// # Errors
     ///
-    /// `f`'s first.
-    pub fn try_map_slots<S2, E>(
+    /// The first refusal of `f` or `read`.
+    pub fn try_map_slots<S2: crate::expr::Slot, E>(
         &self,
         f: &mut impl FnMut(&S) -> Result<S2, E>,
+        read: &mut impl FnMut(PointArg, &S::Read) -> Result<S2::Read, E>,
     ) -> Result<ProgramTarget<S2>, E> {
         Ok(match self {
-            ProgramTarget::Point(p) => ProgramTarget::Point(crate::node::map_array(p, f)?),
+            ProgramTarget::Point(p) => ProgramTarget::Point(read(PointArg::Target, p)?),
             ProgramTarget::Start => ProgramTarget::Start,
             ProgramTarget::StartArriving => ProgramTarget::StartArriving,
             ProgramTarget::OnTrace { face, crossing } => ProgramTarget::OnTrace {
@@ -4554,34 +4737,35 @@ impl<S> ProgramTarget<S> {
     }
 }
 
-impl<S> ProgramArcData<S> {
-    /// **This arc mode in another slot form**, its slots in field order.
+impl<S: crate::expr::Slot> ProgramArcData<S> {
+    /// **This arc mode in another slot form**, its numbers through `f` and its
+    /// points through `read`, in field order.
     ///
     /// # Errors
     ///
-    /// `f`'s first.
-    pub fn try_map_slots<S2, E>(
+    /// The first refusal of `f` or `read`.
+    pub fn try_map_slots<S2: crate::expr::Slot, E>(
         &self,
         f: &mut impl FnMut(&S) -> Result<S2, E>,
+        read: &mut impl FnMut(PointArg, &S::Read) -> Result<S2::Read, E>,
     ) -> Result<ProgramArcData<S2>, E> {
-        use crate::node::map_array;
         Ok(match self {
             ProgramArcData::Radius { r, side } => ProgramArcData::Radius {
                 r: f(r)?,
                 side: *side,
             },
             ProgramArcData::Bulge { target, b } => ProgramArcData::Bulge {
-                target: target.try_map_slots(f)?,
+                target: target.try_map_slots(f, read)?,
                 b: f(b)?,
             },
             ProgramArcData::Via { q, target } => ProgramArcData::Via {
-                q: map_array(q, f)?,
-                target: target.try_map_slots(f)?,
+                q: read(PointArg::Via, q)?,
+                target: target.try_map_slots(f, read)?,
             },
             ProgramArcData::Center { c, winding, target } => ProgramArcData::Center {
-                c: map_array(c, f)?,
+                c: read(PointArg::Center, c)?,
                 winding: *winding,
-                target: target.try_map_slots(f)?,
+                target: target.try_map_slots(f, read)?,
             },
             ProgramArcData::Sweep { r, side, angle } => ProgramArcData::Sweep {
                 r: f(r)?,
@@ -4594,26 +4778,28 @@ impl<S> ProgramArcData<S> {
                 len: f(len)?,
             },
             ProgramArcData::End { target } => ProgramArcData::End {
-                target: target.try_map_slots(f)?,
+                target: target.try_map_slots(f, read)?,
             },
         })
     }
 }
 
-impl<S> ProgramStep<S> {
-    /// **This step in another slot form**, its slots in field order.
+impl<S: crate::expr::Slot> ProgramStep<S> {
+    /// **This step in another slot form**, its numbers through `f` and its
+    /// points through `read`, in field order.
     ///
     /// # Errors
     ///
-    /// `f`'s first.
-    pub fn try_map_slots<S2, E>(
+    /// The first refusal of `f` or `read`.
+    pub fn try_map_slots<S2: crate::expr::Slot, E>(
         &self,
         f: &mut impl FnMut(&S) -> Result<S2, E>,
+        read: &mut impl FnMut(PointArg, &S::Read) -> Result<S2::Read, E>,
     ) -> Result<ProgramStep<S2>, E> {
         use crate::node::map_array;
         Ok(match self {
-            ProgramStep::Start(p) => ProgramStep::Start(map_array(p, f)?),
-            ProgramStep::At(p) => ProgramStep::At(map_array(p, f)?),
+            ProgramStep::Start(p) => ProgramStep::Start(read(PointArg::Point, p)?),
+            ProgramStep::At(p) => ProgramStep::At(read(PointArg::Point, p)?),
             ProgramStep::Angle(a) => ProgramStep::Angle(f(a)?),
             ProgramStep::Toward { dx, dy } => ProgramStep::Toward {
                 dx: f(dx)?,
@@ -4623,8 +4809,8 @@ impl<S> ProgramStep<S> {
             ProgramStep::Cusp => ProgramStep::Cusp,
             ProgramStep::Turn(a) => ProgramStep::Turn(f(a)?),
             ProgramStep::Line(l) => ProgramStep::Line(f(l)?),
-            ProgramStep::LineTo(t) => ProgramStep::LineTo(t.try_map_slots(f)?),
-            ProgramStep::ArcTo(spec) => ProgramStep::ArcTo(spec.try_map_slots(f)?),
+            ProgramStep::LineTo(t) => ProgramStep::LineTo(t.try_map_slots(f, read)?),
+            ProgramStep::ArcTo(spec) => ProgramStep::ArcTo(spec.try_map_slots(f, read)?),
             ProgramStep::EllipseTo {
                 c,
                 along,
@@ -4632,20 +4818,20 @@ impl<S> ProgramStep<S> {
                 winding,
                 target,
             } => ProgramStep::EllipseTo {
-                c: map_array(c, f)?,
+                c: read(PointArg::Center, c)?,
                 along: map_array(along, f)?,
                 factor: f(factor)?,
                 winding: *winding,
-                target: target.try_map_slots(f)?,
+                target: target.try_map_slots(f, read)?,
             },
-            ProgramStep::ArcOnto(t) => ProgramStep::ArcOnto(t.try_map_slots(f)?),
+            ProgramStep::ArcOnto(t) => ProgramStep::ArcOnto(t.try_map_slots(f, read)?),
             ProgramStep::Fillet(r) => ProgramStep::Fillet(f(r)?),
             ProgramStep::FilletArc { radius, spec } => ProgramStep::FilletArc {
                 radius: f(radius)?,
-                spec: spec.try_map_slots(f)?,
+                spec: spec.try_map_slots(f, &mut |arg, p| read(arg.arrival(), p))?,
             },
             ProgramStep::ArcFillet { spec, radius } => ProgramStep::ArcFillet {
-                spec: spec.try_map_slots(f)?,
+                spec: spec.try_map_slots(f, read)?,
                 radius: f(radius)?,
             },
             ProgramStep::ArcFilletArc {
@@ -4653,37 +4839,43 @@ impl<S> ProgramStep<S> {
                 radius,
                 spec2,
             } => ProgramStep::ArcFilletArc {
-                spec: spec.try_map_slots(f)?,
+                spec: spec.try_map_slots(f, read)?,
                 radius: f(radius)?,
-                spec2: spec2.try_map_slots(f)?,
+                spec2: spec2.try_map_slots(f, &mut |arg, p| read(arg.arrival(), p))?,
             },
-            ProgramStep::FarEndTo(p) => ProgramStep::FarEndTo(map_array(p, f)?),
+            ProgramStep::FarEndTo(p) => ProgramStep::FarEndTo(read(PointArg::Point, p)?),
             ProgramStep::CloseTo => ProgramStep::CloseTo,
             ProgramStep::AlongTrace { sense } => ProgramStep::AlongTrace { sense: *sense },
         })
     }
 }
 
-impl<S> LoopProgram<S> {
-    /// **This loop in another slot form**, step by step.
+impl<S: crate::expr::Slot> LoopProgram<S> {
+    /// **This loop in another slot form**, step by step: `read` is handed
+    /// each point's step.
     ///
     /// # Errors
     ///
-    /// `f`'s first.
-    pub fn try_map_slots<S2, E>(
+    /// The first refusal of `f` or `read`.
+    pub fn try_map_slots<S2: crate::expr::Slot, E>(
         &self,
         f: &mut impl FnMut(&S) -> Result<S2, E>,
+        read: &mut impl FnMut(u32, PointArg, &S::Read) -> Result<S2::Read, E>,
     ) -> Result<LoopProgram<S2>, E> {
         use crate::node::map_array;
         Ok(match self {
             LoopProgram::Chain(steps) => LoopProgram::Chain(
                 steps
                     .iter()
-                    .map(|step| step.try_map_slots(f))
+                    .enumerate()
+                    .map(|(i, step)| {
+                        let at = program_index(i);
+                        step.try_map_slots(f, &mut |arg, point| read(at, arg, point))
+                    })
                     .collect::<Result<_, E>>()?,
             ),
             LoopProgram::Circle { centre, radius } => LoopProgram::Circle {
-                centre: map_array(centre, f)?,
+                centre: read(0, PointArg::Center, centre)?,
                 radius: f(radius)?,
             },
             LoopProgram::CircleSplit {
@@ -4692,7 +4884,7 @@ impl<S> LoopProgram<S> {
                 n,
                 phase,
             } => LoopProgram::CircleSplit {
-                centre: map_array(centre, f)?,
+                centre: read(0, PointArg::Center, centre)?,
                 radius: f(radius)?,
                 n: *n,
                 phase: f(phase)?,
@@ -4703,7 +4895,7 @@ impl<S> LoopProgram<S> {
                 a,
                 b,
             } => LoopProgram::Ellipse {
-                centre: map_array(centre, f)?,
+                centre: read(0, PointArg::Center, centre)?,
                 along: map_array(along, f)?,
                 a: f(a)?,
                 b: f(b)?,
@@ -4713,13 +4905,13 @@ impl<S> LoopProgram<S> {
                 width,
                 height,
             } => LoopProgram::Rectangle {
-                centre: map_array(centre, f)?,
+                centre: read(0, PointArg::Center, centre)?,
                 width: f(width)?,
                 height: f(height)?,
             },
             LoopProgram::Each { index, body } => LoopProgram::Each {
                 index: f(index)?,
-                body: Box::new(body.try_map_slots(f)?),
+                body: Box::new(body.try_map_slots(f, read)?),
             },
         })
     }
@@ -4756,7 +4948,13 @@ impl<S: crate::expr::Slot> ProfileProgram<S> {
             loops: self
                 .loops
                 .iter()
-                .map(|lp| lp.try_map_slots(f))
+                .enumerate()
+                .map(|(li, lp)| {
+                    let loop_ = program_index(li);
+                    lp.try_map_slots(f, &mut |step, arg, point| {
+                        read(crate::OperandSlot::Point { loop_, step, arg }, point)
+                    })
+                })
                 .collect::<Result<_, E>>()?,
             ids: self.ids.clone(),
             on,
@@ -4878,8 +5076,8 @@ fn scalar_lit(v: f64) -> Result<Formula, DimensionError> {
 }
 
 /// A literal point.
-fn pt_lit(p: &Point2<f64>) -> Result<[Formula; 2], DimensionError> {
-    Ok([len_lit(p.x)?, len_lit(p.y)?])
+fn pt_lit(p: &Point2<f64>) -> Result<crate::Operand, DimensionError> {
+    Ok([len_lit(p.x)?, len_lit(p.y)?].into())
 }
 
 /// A recorded target, lifted.
@@ -5135,7 +5333,7 @@ impl RecordedNotation {
     ///
     /// ```ignore
     /// let path = path.line_to(p1, t)?;
-    /// n.set_after(path.recorded(), StepArg::TargetX, MM.def())?;
+    /// n.set_after(path.recorded(), PointArg::Target.x(), MM.def())?;
     /// ```
     ///
     /// Every verb records exactly one step
@@ -5254,7 +5452,7 @@ impl LoopProgram<Formula> {
     /// cannot drift apart.
     pub fn polygon_expr(points: impl IntoIterator<Item = [Formula; 2]>) -> Self {
         let mut steps = Vec::new();
-        for (i, p) in points.into_iter().enumerate() {
+        for (i, p) in points.into_iter().map(crate::Operand::from).enumerate() {
             steps.push(if i == 0 {
                 ProgramStep::Start(p)
             } else {
@@ -5526,7 +5724,7 @@ impl LoopProgram<Formula> {
     /// A non-finite argument.
     pub fn circle(cx: f64, cy: f64, r: f64) -> Result<Self, DimensionError> {
         Ok(LoopProgram::Circle {
-            centre: [len_lit(cx)?, len_lit(cy)?],
+            centre: [len_lit(cx)?, len_lit(cy)?].into(),
             radius: len_lit(r)?,
         })
     }
@@ -5548,7 +5746,7 @@ impl LoopProgram<Formula> {
         phase: f64,
     ) -> Result<Self, DimensionError> {
         Ok(LoopProgram::CircleSplit {
-            centre: [len_lit(cx)?, len_lit(cy)?],
+            centre: [len_lit(cx)?, len_lit(cy)?].into(),
             radius: len_lit(r)?,
             n,
             phase: Formula::literal(phase, Dimension::Angle)?,
@@ -5573,7 +5771,7 @@ impl LoopProgram<Formula> {
         b: f64,
     ) -> Result<Self, DimensionError> {
         Ok(LoopProgram::Ellipse {
-            centre: [len_lit(cx)?, len_lit(cy)?],
+            centre: [len_lit(cx)?, len_lit(cy)?].into(),
             along: [scalar_lit(dx)?, scalar_lit(dy)?],
             a: len_lit(a)?,
             b: len_lit(b)?,
@@ -5592,7 +5790,7 @@ impl LoopProgram<Formula> {
     /// A non-finite argument.
     pub fn rectangle(cx: f64, cy: f64, width: f64, height: f64) -> Result<Self, DimensionError> {
         Ok(LoopProgram::Rectangle {
-            centre: [len_lit(cx)?, len_lit(cy)?],
+            centre: [len_lit(cx)?, len_lit(cy)?].into(),
             width: len_lit(width)?,
             height: len_lit(height)?,
         })

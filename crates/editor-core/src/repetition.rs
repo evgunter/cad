@@ -434,7 +434,16 @@ impl<'d, P: crate::program::ProfilePayload> Reach<'d, P> {
                 if crate::mate::solve::own_copy_side(doc, id, seat, var) {
                     continue;
                 }
-                out.extend(self.of_read(var));
+                let mut reached = self.of_read(var);
+                // A step's point in a block is one of the block's rows.
+                if let (crate::OperandSlot::Point { loop_, .. }, crate::Node::Profile(program)) =
+                    (seat, node)
+                {
+                    for (_, index) in program.blocks().into_iter().filter(|(l, _)| *l == loop_) {
+                        reached.remove(&index);
+                    }
+                }
+                out.extend(reached);
             }
             for output in doc.outputs(id).into_iter().filter(|_| self.yield_edges) {
                 if let Some(binder) = self.binders.yielding(output) {
@@ -829,7 +838,10 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
     /// (`docs/PATHS-DESIGN.md` §2 *Composition*): a block over a
     /// variable that is no index the document declares, then a read
     /// outside a block's braces that reaches its index — a step's
-    /// argument in another loop, or a read the profile is drawn on.
+    /// argument in another loop, a point among them, or a read the
+    /// profile is drawn on. So a point that reads an index is shared
+    /// inside the braces: by the steps of a block over that index, in
+    /// this profile or in another in its coordinates.
     /// The load door asks it of each profile, and the edit door of
     /// each once any edit is written.
     pub(crate) fn block_fault(&self, program: &P) -> Option<crate::ProgramRefusal> {
@@ -860,7 +872,14 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
         }
         for (slot, &var) in program.read_rows() {
             let reached = reach.of_read(var);
-            if let Some(&(_, index)) = blocks.iter().find(|(_, index)| reached.contains(index)) {
+            let inside = |index| match slot {
+                crate::OperandSlot::Point { loop_, .. } => blocks.contains(&(loop_, index)),
+                _ => false,
+            };
+            if let Some(&(_, index)) = blocks
+                .iter()
+                .find(|&&(_, index)| reached.contains(&index) && !inside(index))
+            {
                 return Some(crate::ProgramRefusal::StrayIndexRead {
                     index,
                     seat: crate::StraySeat::Operand(slot),

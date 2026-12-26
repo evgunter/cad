@@ -2057,6 +2057,7 @@ impl<'a> Speaker<'a> {
                 crate::Pose2Def::Moved { axis, .. } => {
                     write!(out, "the profile's {} moved", axis.label())
                 }
+                crate::Pose2Def::Written { .. } => out.write_str("a point of the profile"),
             },
             Operand::Pick { placement, of } => {
                 match of.as_slice() {

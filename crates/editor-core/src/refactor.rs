@@ -945,7 +945,7 @@ fn remap_with_selects(
     // again: its piece at the step the carried profile's insert minted,
     // its numbers re-pointed at the variables the target holds.
     let relined = |slot, var, line: &crate::Pose2Def| {
-        let formula = |at: crate::LineMove, &scalar: &VarId| {
+        let formula = |at: crate::Pose2Number, &scalar: &VarId| {
             let written = doc_written(source, scalar, at.dimension());
             mapped(slot, var, written)
         };
@@ -2428,6 +2428,8 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::SelectionNameKind { .. }
             | EditError::PoseShape { .. }
             | EditError::AxisLine { .. }
+            | EditError::PointElsewhere { .. }
+            | EditError::PointCoordinate { .. }
             | EditError::IndexedRead { .. }
             | EditError::SetMembersOnNonList { .. }
             | EditError::SetLoftSectionsOnNonLoft { .. }

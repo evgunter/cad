@@ -294,13 +294,13 @@ impl core::fmt::Display for TraceStepFault {
 impl core::error::Error for TraceStepFault {}
 
 /// Whether `t` is a target that reads a face's trace.
-fn on_trace<S>(t: &ProgramTarget<S>) -> bool {
+fn on_trace<S: crate::expr::Slot>(t: &ProgramTarget<S>) -> bool {
     matches!(t, ProgramTarget::OnTrace { .. })
 }
 
 /// **The faces, by place, whose traces `step`'s targets run onto**, in
 /// target order: every one, so a step of two targets is read whole.
-pub(crate) fn crossed_faces<S>(step: &ProgramStep<S>) -> Vec<u32> {
+pub(crate) fn crossed_faces<S: crate::expr::Slot>(step: &ProgramStep<S>) -> Vec<u32> {
     targets(step)
         .into_iter()
         .filter_map(|target| match target {
@@ -312,25 +312,25 @@ pub(crate) fn crossed_faces<S>(step: &ProgramStep<S>) -> Vec<u32> {
 
 /// **Whether `step` reads a face's trace**: only a profile drawn on a
 /// frame has one to read.
-pub(crate) fn step_reads_a_trace<S>(step: &ProgramStep<S>) -> bool {
+pub(crate) fn step_reads_a_trace<S: crate::expr::Slot>(step: &ProgramStep<S>) -> bool {
     matches!(step, ProgramStep::AlongTrace { .. }) || step_targets(step, on_trace)
 }
 
 /// **Whether `step` lowers against the pen its prefix leaves**: a trace,
 /// or a written coordinate along a heading. Only an evaluation's
 /// resolution replays the prefix ([`Traces`]).
-pub(crate) fn step_runs_from_the_pen<S>(step: &ProgramStep<S>) -> bool {
+pub(crate) fn step_runs_from_the_pen<S: crate::expr::Slot>(step: &ProgramStep<S>) -> bool {
     crate::step_handle::pen_run(crate::step_handle::shape_of_program(step)).is_some()
 }
 
 /// Whether a target of `step` is one `is` names.
-fn step_targets<S>(step: &ProgramStep<S>, is: fn(&ProgramTarget<S>) -> bool) -> bool {
+fn step_targets<S: crate::expr::Slot>(step: &ProgramStep<S>, is: fn(&ProgramTarget<S>) -> bool) -> bool {
     targets(step).into_iter().any(is)
 }
 
 /// **The targets `step` writes**, in order.
-fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
-    fn spec_target<S>(spec: &ProgramArcData<S>) -> Option<&ProgramTarget<S>> {
+fn targets<S: crate::expr::Slot>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
+    fn spec_target<S: crate::expr::Slot>(spec: &ProgramArcData<S>) -> Option<&ProgramTarget<S>> {
         match spec {
             ProgramArcData::Bulge { target, .. }
             | ProgramArcData::Via { target, .. }
@@ -560,10 +560,9 @@ pub(crate) fn resolve_chain<
                 winding,
                 target: ProgramTarget::OnTrace { face: at, crossing },
             }) => {
-                let centre = Point2::new(
-                    res(&c[0], crate::StepArg::CenterX)?,
-                    res(&c[1], crate::StepArg::CenterY)?,
-                );
+                let centre =
+                    crate::program::res_point(*c, env, loop_, step, crate::PointArg::Center)
+                        .map_err(|(slot, source)| ProgramResolveFault::Expr { slot, source })?;
                 // question-mark: not-a-search — resolve_chain's steps are each read from the pen
                 // the step before left.
                 let (point, outward) =
