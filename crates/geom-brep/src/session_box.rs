@@ -1505,13 +1505,15 @@ mod tests {
         let turn = 1.0 / radius;
         let (t0, t1) = (0.0, turn);
         let (a, b) = (circle.eval(t0), circle.eval(t1));
+        // Certified at a band of its own: at a coarse ε the arc's span, read
+        // as this line's length, is within the run's band of zero.
         let home = EdgeCurve::certify(
             EdgeCurveSpec::line_between(o, Point3::new(turn, 0.0, 0.0)),
             o,
             Point3::new(turn, 0.0, 0.0),
             |_| Err(crate::SurfaceMiss::Stale),
             crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
-            band(),
+            geom_core::test_support::default_k_band(turn / 100.0),
             crate::NurbsLane::certified(),
         )
         .unwrap();
