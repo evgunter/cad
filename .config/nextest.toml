@@ -4582,7 +4582,7 @@ failure-output = "immediate-final"
 #    1.0 s  sweep::all a_body_on_a_rods_cap_glues_as_its_rim_reads::a_bar_behind_a_leaning_rim_glues_a_junction_in_either_order
 #    0.50 s  sweep::all a_body_on_a_rods_cap_glues_as_its_rim_reads::a_rims_reading_decides_over_a_box
 #    0.72 s  sweep::all a_body_on_a_rods_cap_glues_as_its_rim_reads::a_cut_near_the_rim_is_off_the_other_wall
-#    15 s  sweep::all a_prism_touching_a_block_records_over_a_box_as_its_members_do::a_prism_touching_a_block_records_over_a_box_as_its_members_do
+#    26 s  sweep::all a_prism_touching_a_block_records_over_a_box_as_its_members_do::a_prism_touching_a_block_records_over_a_box_as_its_members_do
 #    15 s  sweep::all a_ray_past_an_arc_leaves_no_belly_open::a_rod_two_long_and_a_quarter_ball_leave_nothing_open
 #    0.54 s  sweep::all a_block_an_epsilon_off_an_oblique_cut::a_spline_seams_end_in_band_of_the_face_it_lies_in_refuses_typed
 #    0.60 s  sweep::all a_split_corner_off_a_merged_faces_plane::a_corner_beside_a_tilted_cut_face_is_outside_it
