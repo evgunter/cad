@@ -420,6 +420,33 @@ pub enum MatchError {
         /// The loop, in canonical order.
         loop_index: usize,
     },
+    /// Along an edge that a wall shares with another, or with a cap, the
+    /// corner between them turns from convex to concave where they do not
+    /// lie flat: past that place they pass through each other, or,
+    /// `pinched`, one of them has no width there. (Where they lie flat
+    /// the edge ends there, and the loft builds.) Between two walls the
+    /// match is what joined sides that run apart, and through a cap the
+    /// cause is how the section is tilted.
+    WallsFold {
+        /// The two sections, one after the other, that the walls run
+        /// between.
+        sections: [usize; 2],
+        /// The loop, in canonical order.
+        loop_index: usize,
+        /// Which edge.
+        at: WallsMeet,
+        /// Whether a wall is without width there, rather than folded.
+        pinched: bool,
+        /// The side of the first section and the side of the second that
+        /// one wall beside the edge joins and that run opposite ways there;
+        /// `None` where none do.
+        opposed: Option<[usize; 2]>,
+        /// The vertex of the second section for vertex 0 of the first to
+        /// be joined to, the rest in order and the later sections moved
+        /// round with the second: a match that was tried, and builds.
+        /// `None` where none did.
+        join: Option<usize>,
+    },
     /// [`LoftMatch::Wrap`] over a section whose plane is not parallel to
     /// the first one's, or faces the other way.
     NotParallel {
@@ -491,6 +518,43 @@ pub enum MatchError {
         slab: usize,
         /// The reading.
         source: Indeterminate,
+    },
+}
+
+/// **An edge of a loft that a wall meets another face along**
+/// ([`MatchError::WallsFold`]).
+///
+/// **Not carried to the façade's curated list, by decision**, which
+/// `scripts/payload-rung-sweep.py` cites: a Python caller reads which edge
+/// off the sentence. One that has to branch on it makes this false.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WallsMeet {
+    /// The seam at a strut, between the wall before it and the wall after.
+    Strut {
+        /// The strut.
+        strut: usize,
+    },
+    /// A seam inside a wall, where its arcs are joined.
+    Joint {
+        /// The wall: from strut `wall` to the next.
+        wall: usize,
+        /// The joint along it.
+        joint: usize,
+    },
+    /// The side of an interior section where the wall below meets the
+    /// wall above.
+    Section {
+        /// The section.
+        section: usize,
+        /// The wall.
+        wall: usize,
+    },
+    /// A wall's rim on the cap over an end section.
+    Cap {
+        /// The section.
+        section: usize,
+        /// The wall.
+        wall: usize,
     },
 }
 
@@ -807,6 +871,69 @@ impl MatchError {
                     ", so walls between struts would cross. Recourse: end the struts in one \
                      order round every section",
                 )
+            }
+            Self::WallsFold {
+                sections: [near, far],
+                loop_index,
+                at,
+                pinched,
+                opposed,
+                join,
+            } => {
+                out.write_str("between ")?;
+                name(out, MatchSite::Section { section: near })?;
+                out.write_str(" and ")?;
+                name(out, MatchSite::Section { section: far })?;
+                match at {
+                    _ if pinched => out.write_str(" a wall of the loft pinches to nothing")?,
+                    WallsMeet::Cap { section, .. } => {
+                        out.write_str(" a wall of the loft folds through the cap on ")?;
+                        name(out, MatchSite::Section { section })?;
+                    }
+                    WallsMeet::Strut { .. }
+                    | WallsMeet::Joint { .. }
+                    | WallsMeet::Section { .. } => {
+                        out.write_str(" two walls of the loft fold through each other")?;
+                    }
+                }
+                let side = |section, side| MatchSite::Side {
+                    section,
+                    loop_index,
+                    side,
+                };
+                if let Some([a, b]) = opposed {
+                    out.write_str(": ")?;
+                    name(out, side(near, a))?;
+                    out.write_str(" runs opposite to ")?;
+                    name(out, side(far, b))?;
+                    out.write_str(", which it is joined to")?;
+                }
+                let vertex = |section, vertex| MatchSite::Vertex {
+                    section,
+                    loop_index,
+                    vertex,
+                };
+                match (join, opposed) {
+                    _ if matches!(at, WallsMeet::Cap { .. }) => out.write_str(
+                        ". Recourse: tilt the two sections less against each other, or move them \
+                         further apart",
+                    ),
+                    (Some(to), _) => {
+                        out.write_str(". Recourse: match them with `struts`, one from ")?;
+                        name(out, vertex(near, 0))?;
+                        out.write_str(" to ")?;
+                        name(out, vertex(far, to))?;
+                        out.write_str(", and the others from there on, going round both outlines the same way")
+                    }
+                    (None, Some(_)) => out.write_str(
+                        ". Recourse: match them with `struts` that join each side to one that \
+                         runs the same way",
+                    ),
+                    (None, None) => out.write_str(
+                        ". Recourse: turn the two sections less against each other, or move them \
+                         further apart",
+                    ),
+                }
             }
             Self::NotParallel { section, in_order } => {
                 out.write_str(WRAP_PLANES)?;

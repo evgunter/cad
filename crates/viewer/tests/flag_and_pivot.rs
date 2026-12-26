@@ -1187,10 +1187,11 @@ impl Scene {
     }
 }
 
-/// **A seat picked again leaves the copy where it stands, wherever the
-/// bundle holds the flip**: on the copy's side, on both, on neither, or
-/// inside a cut, of a flag and of a frame. The row says the one sense the
-/// mate has, and keeps it.
+/// **A seat picked again where it is leaves the mate as it was written,
+/// wherever the bundle holds the flip**: on the copy's side, on both, on
+/// neither, or inside a cut, of a flag and of a frame. The row says the one
+/// sense the mate has, and keeps it. A line picked by an edge where a face
+/// cut it is written anew, and stands the copy where it stood.
 ///
 /// *Red if* the sense is kept in more than one place: a re-picked side then
 /// gains a flip beside the other's, or loses its own.
@@ -1250,9 +1251,10 @@ fn a_seat_picked_again_keeps_the_sense_wherever_its_flip_is() {
             tool.focus(0);
             let (dir, z) = [(UP, TOP), (DOWN, 0.0)][body];
             let half = SIDE[body] / 2.0;
-            let picks = if tool.rows()[0].kind() == VarKind::Flag {
-                vec![scene.face(body, dir), scene.front_edge(body, z)]
-            } else {
+            let picks = |scene: &Scene| {
+                if scene.editor().rows()[0].kind() == VarKind::Flag {
+                    return vec![scene.face(body, dir), scene.front_edge(body, z)];
+                }
                 let far = VertexSelection {
                     name: scene.corner_named(body, [-half, half, z]),
                     node: scene.copies[body],
@@ -1260,9 +1262,20 @@ fn a_seat_picked_again_keeps_the_sense_wherever_its_flip_is() {
                 };
                 vec![scene.front_edge(body, z), far.into()]
             };
-            scene.give(&mut tool, picks);
+            let before = scene.bundle();
+            let again = picks(&scene);
+            scene.give(&mut tool, again);
             assert_eq!(tool.rows()[0].flip(), turned, "{said}: it keeps it");
-            let map = scene.lands_unchecked(&mut tool);
+            // An edge in place of the face a line was cut by is another read.
+            let cut_by_a_face = said == "inside the copy's cut" && body == RIGHT;
+            let map = if cut_by_a_face {
+                scene.lands_unchecked(&mut tool)
+            } else {
+                assert!(!scene.offered(&mut tool), "{said}, body {body}");
+                assert!(tool.pending().is_none(), "{said}, body {body}");
+                assert_eq!(scene.bundle(), before, "{said}, body {body}");
+                scene.stands()
+            };
             let stands = [0.0, MATING_HEIGHT[RIGHT]].map(|z| {
                 let at = Point3::new(MATING_AT[RIGHT], -HALF, z);
                 let at = map.transform_point(at);

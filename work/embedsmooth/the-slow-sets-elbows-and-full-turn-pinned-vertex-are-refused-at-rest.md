@@ -17,7 +17,7 @@ go red at the default ε. Each loft refuses `NotFinished` with
 `Invalid`):
 
 - `a_full_turns_pinned_vertex_builds`
-- `a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns`,
+- `a_tilted_circle_elbow_just_clear_of_its_tangent_builds`,
   first at tilt 0, turn 0.1, d 3e-7
 - `a_circle_elbows_pinched_wall_is_embedded`, because none of
   its 21 elbows builds

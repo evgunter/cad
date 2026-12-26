@@ -2,7 +2,9 @@
 id: main-red-three-slow-fast-set-rows-and-the-impellers-digest-on-12-24
 kind: issue
 title: "Main red on 12-24 in every PR that runs test (kernel), test (app) or demos: three fast-set rows over the one-second bar, and the tour's impeller digest"
-status: open
+status: closed
+closed: 2026-12-26
+pr: 11277
 opened: 2026-12-24
 priority: P1
 cost: E
@@ -48,3 +50,19 @@ it proves, and the impeller's pin follows a traced cause.
   `work/scalar/a-wall-shallow-in-a-band-is-told-as-the-cap-at-some-depths.md` (evidence added).
 - **Still owed**: the impeller's digest, red on main `9553aac6b8c` with the values above, and the
   tour walk at the least ε.
+
+## Closed (GREEN, lane C, PR 11277)
+
+- **The impeller's digest moved at BOXFINISH PR 10738** (merge `0845273507e`, a line's end on a
+  plane is read by one shared height, the change that moved the mesh's "pipe cut on a tilt" pin by
+  one ulp). First-parent bisect between nightly `b5f71c32d3e` (the pinned digest) and nightly
+  `977a256b551` (the third): the pinned digest at `1f366e5a71e`, the third at the merge. 20 of the
+  108 points move one or two ulp in `x` or `y`, and the volume falls one ulp onto `WANT`'s bits.
+  The pinned stop is main's digest now, with that line; GERM's
+  `the-impellers-product-digest-moved-with-a-germ-merge-on-2026-12-02` still holds it against
+  `WANT`, and has the trace.
+- **The tour walk at the least ε passes on main**: in nightly 51731502766 (main `977a256b551`,
+  `k-lint (release-default)`, 3084 s) and in the hosted `demos (tour walk at the least eps)` job
+  of run 51842295443 (main `95f766ba560`, 1647 s). The merge that cured it was not traced: these
+  are the only runs of it found after the red ones, and a bisect costs a 30-minute walk a step.
+- The three timing rows and the two blend rows: above (PR 11173).

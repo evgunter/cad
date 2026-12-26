@@ -32,6 +32,7 @@
 use std::collections::BTreeSet;
 
 use geom_core::decision::Escalation;
+use geom_core::k_stats::asked_bare;
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
 
 use super::super::section_cert::Refusal as SectionRefusal;
@@ -65,6 +66,8 @@ geom_core::decisions! {
         LoopSide,
         /// A loop stands off the tube in height.
         LoopHeight,
+        /// A loop crosses the meridian, asked of both sides together.
+        LoopCrosses,
     }
 }
 
@@ -79,7 +82,8 @@ impl crate::boolean::refusal_routes::OneQuestion for InteriorCutRead {
             | Self::Half
             | Self::LoopHalf
             | Self::LoopSide
-            | Self::LoopHeight => BooleanDecision::Sphere(SphereQuestion::CutIn),
+            | Self::LoopHeight
+            | Self::LoopCrosses => BooleanDecision::Sphere(SphereQuestion::CutIn),
         }
     }
 }
@@ -656,6 +660,11 @@ pub(super) enum LoopTubeRefusal {
 /// by their extents from the sphere's centre
 /// ([`geom_brep::SsiLaneOf::extents_along`]), `along_h` and `along_k`.
 ///
+/// Whether the loop crosses is one question
+/// ([`InteriorCutRead::LoopCrosses`]): which pieces show it, and which
+/// were read in band ahead of them, are on no record, and nothing here
+/// goes on from them.
+///
 /// # Errors
 ///
 /// A piece whose extent takes no one side of the half-plane's edge; the
@@ -676,15 +685,15 @@ pub(super) fn read_loop_tube<T: Decide>(
         }
     }
     let side = extent(InteriorCutRead::LoopSide);
-    Ok(
-        if some_piece_wholly(along_k, Sign::Positive, side)?
-            && some_piece_wholly(along_k, Sign::Negative, side)?
-        {
-            Ok(())
-        } else {
-            Err(LoopTubeRefusal::NoCrossing)
-        },
-    )
+    let crosses = asked_bare(InteriorCutRead::LoopCrosses, || {
+        Ok(some_piece_wholly(along_k, Sign::Positive, side)?
+            && some_piece_wholly(along_k, Sign::Negative, side)?)
+    })?;
+    Ok(if crosses {
+        Ok(())
+    } else {
+        Err(LoopTubeRefusal::NoCrossing)
+    })
 }
 
 /// **A height on the half-meridian against a loop's tube**, by the
@@ -900,3 +909,7 @@ mod loop_tube_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "loop_crosses_question_rows.rs"]
+mod loop_crosses_question_rows;

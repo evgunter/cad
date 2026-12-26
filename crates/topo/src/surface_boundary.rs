@@ -39,8 +39,8 @@
 //! (`geom_brep::props::boundary_material_sign_holding`), the closed-form
 //! lane's cross-check of the bit (`geom_brep::props::curved_face_holding`)
 //! and the mass-property doors' seam refusals (`props::face_tips`). One reader of a sphere face
-//! does not: the seam region's reader, which refuses a region holding a
-//! tip (`work/measuredoor/a-seam-region-holding-a-minted-wrap-tip-leaves-the-cover-census-unread`).
+//! does not: the seam region's, whose members have no use for it
+//! (`geom_brep::props::sphere_region_material_sign`).
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};

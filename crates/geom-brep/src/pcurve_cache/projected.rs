@@ -2149,8 +2149,11 @@ const SWEEP_GRADE: u8 = 40;
 // ---------------------------------------------------------------------
 
 /// The deepest halving of a top-level piece the derivation tries before
-/// refusing: a piece `2⁻²⁰` of its span long, which a carrier the band
-/// clears of the singular set does not need.
+/// refusing: a piece `2⁻²⁰` of its span long. A carrier that clears the
+/// singular set by less than about that length can reach it, however many
+/// ε it clears it by: its last piece's hull meets the set where the carrier
+/// does not
+/// (`work/scalar/a-carrier-near-a-pole-spends-the-sector-refinement-and-reads-as-meeting-it.md`).
 // work-bound: cap — the image's certificate refuses, and a face's rows that ask it are left unminted
 const MAX_REFINE: u32 = 20;
 

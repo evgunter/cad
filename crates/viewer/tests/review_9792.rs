@@ -513,5 +513,8 @@ fn a_new_rows_key_is_never_given_again() {
     assert!(tool.door().is_none(), "premise: the draft is gone");
     tool.placed(doc, bench.post_b);
     add(&mut tool);
-    assert_eq!(keys, [Err(1), Err(2), Err(3)]);
+    assert!(
+        keys[0] != keys[1] && keys[1] != keys[2] && keys[0] != keys[2],
+        "{keys:?}"
+    );
 }

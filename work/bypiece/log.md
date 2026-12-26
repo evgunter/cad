@@ -104,3 +104,83 @@
   within the fill still refuses, which is the lane's next unit; and a draft
   into another piece refuses `Interfere`.
 - **PR 11074**: its fix list is in the lane, two pushes so far.
+
+## 2026-12-25, 21:50Z: PR 11074's confirming read
+
+- **No wrong body from a cut or a meet** in about 30,000 brick scenes, and
+  every MAJOR of the first two reviews is cured.
+- **A `∪` builds a wrong body, on main too**: it joins two overlapping
+  pieces away from their overlap, and the overlap counts twice (70 for 69).
+  Decided: it is the P0's family and the rule is settled (pin 4: a `∪` that
+  fuses overlapping pieces refuses), so PR 11074 cures it, at the gate that
+  main's ae9b8bc6a gave the joined pairs.
+- Three cuts that main builds refuse, and a refusal can still follow the
+  order of the tool's solids: both are in the lane's list. A check of the
+  changes alone follows, then the merge.
+- **PR 11151**: the three faults of behaviour are fixed, and flat pieces
+  are read exactly; its last red rows are in hand.
+
+## 2026-12-26, 02:00Z: PR 11151's confirming read
+
+- **NOT-MERGEABLE-AS-IS**, for two overlaps that go unsaid. A slab through a
+  chamfer's fill reads clear, since the new exact reading takes an edge's
+  ends in the wrong order. And small pieces inside what a turn of two edges
+  adds are never read. The second may be older than the PR and may hide a
+  feature of the solid itself: the lane tests that on main first.
+- No false certain overlap in about 4,000 random scenes.
+- **PR 11074**: the wrong `∪` now refuses. A check of the changes alone and
+  the last suites run on one head.
+- **The rest within the fill** (P1, `bypiece/blend-rest-within-fill`) builds
+  in its scenes; it waits for PR 11151's fixes.
+
+## 2026-12-26, 03:00Z: PR 11151 waits for BAND's PR 11308
+
+- **The overlap that a turn hides is main's own fault**, and it builds a
+  wrong body there: beside an inward corner of two edges no face is read, of
+  the solid or of another piece (run on a76b68e929: a blind hole at an L's
+  inner corner, fillet and chamfer). BAND has the cure in work, PR 11308, so
+  BYPIECE builds none. PR 11151 takes it from main and reads the same region
+  against the other solids.
+- **PR 11074**: the check of its changes found no wrong body in 16,800
+  scenes. One small list and a merge of main are left before it lands.
+
+## 2026-12-26, 03:20Z: a draft by piece goes out
+
+- `a-draft-into-another-piece-refuses-where-the-rule-says-an-overlap` (P1,
+  on PR 11151's branch) is dispatched as `bypiece/draft-by-piece`, stacked on
+  that branch. **Letter H, tier dual**: it takes a refusal away, and both
+  units before it had overlaps that went silent.
+
+## 2026-12-26, 05:05Z: PR 11151 lands after PR 11308 and not before
+
+- The check of its fixes found that alone it is worse than main at an outside
+  corner: 43 of 432 blocks there refuse on main and build in silence with it,
+  since the exact reading of a neighbour's face certifies it clear of bounds
+  that leave the wedge out. With BAND's PR 11308 and one match arm every scene
+  that finished is said. The rest of the fixes hold.
+
+## 2026-12-26, 05:12Z: PR 11327 goes to review
+
+- `a-blend-refuses-where-another-piece-rests-on-the-host-within-the-fill`
+  (P1), PR 11327, stacked on PR 11151. **Letter H, tier dual**: it takes a
+  refusal away and lets a touch go off the record, and a record wrongly
+  dropped is silent. Frozen head c9febfc92a, read against its base
+  fbecaccb7a.
+
+## 2026-12-26, 06:50Z: PR 11074 is on main, and PR 11327 goes back
+
+- **PR 11074** (the P0: a cut by overlapping pieces built a wrong body in
+  silence) merged as 91c4bf7844. 4,200 drawn scenes against the oracle ran at
+  its last code head, none wrong. PR 11130 is next: it answers where this one
+  refuses `SolidsOverlap`.
+- **PR 11327**: both reviews are in, and it is not mergeable as it was. One
+  overlap is said that is not there, by the order of the pieces, and one touch
+  goes off the record in silence; the base answers both right. A touch that
+  ends exactly on the trimline still refuses, which is the unit's own claim.
+  All go to the lane, and a fresh reader looks at the result.
+- **PR 11308** (BAND) has its last code. PR 11151's scenes run on it again
+  before PR 11151 lands.
+- **Two traps in the timing gate**, both met by PR 11074: a slow row that
+  stands only in the list that orders the longest tests still runs in the fast
+  set; and an added module named `tests` makes every `…::tests::…` row of its
+  package count as new.

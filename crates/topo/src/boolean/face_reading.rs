@@ -52,7 +52,7 @@ use geom_brep::curve_face::{
 use geom_brep::curve_pair::{Span, SpanEnd};
 use geom_core::interval::certified_hi;
 use geom_core::k_stats::{SearchSite, mark_search, screen_candidate};
-use geom_core::ladder::{Answering, Climb, Rung, climb, climb_every};
+use geom_core::ladder::{climb_any_found, climb_every};
 use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
 pub(super) use geom_brep::curve_face::carrier_distance::{
@@ -79,6 +79,9 @@ geom_core::decisions! {
         BallClear,
         /// The ball's radius is within the carrier's reach.
         BallInReach,
+        /// The face may hold a stretch of an edge that nothing placed on
+        /// its surface or off it, asked of all of them together.
+        WindowHeld,
     }
 }
 
@@ -171,28 +174,19 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
         return Err(BooleanError::ClassificationInvariant { what });
     }
     let carrier = span.carrier();
-    // Every window off the face, an identity: the first the face may hold
-    // refuses, whatever an earlier one read ([`climb`], [`Answering::Any`]);
-    // a window whose ball reads in band is kept by its standing.
-    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let held = climb(Answering::Any, windows.iter().copied(), |w| {
-        Rung::holds(
-            window_off_face(y, face, surface, span, w.window, band).map(|off| !off),
-            w,
-            BooleanError::refusal,
-        )
-    });
-    match held {
-        Climb::Answered { answer, .. } => {
-            return answer.map(|w| {
-                FaceCrossings::Refused(Undecided {
-                    window: (w.window.0.without_tangent(), w.window.1.without_tangent()),
-                    why: w.why,
-                })
-            });
+    // The first window the face may hold refuses. Asked only where there is
+    // one, so that the record of a span with a window is never that of a
+    // span with none (`windowed`, below).
+    if !windows.is_empty() {
+        let read = |w: &Undecided<T, CrossWhy>| {
+            window_off_face(y, face, surface, span, w.window, band).map(|off| !off)
+        };
+        if let Some(w) = first_held(windows.iter().copied(), read)? {
+            return Ok(FaceCrossings::Refused(Undecided {
+                window: (w.window.0.without_tangent(), w.window.1.without_tangent()),
+                why: w.why,
+            }));
         }
-        Climb::Undecided(e) => return Err(e),
-        Climb::Passed => {}
     }
     // The pose's singular point: `cross` answers the meetings other than the
     // apex, which the span crosses too where it holds it.
@@ -1365,6 +1359,37 @@ pub(super) fn place_meeting<T: geom_brep::ScalarLanes>(
     })
 }
 
+/// **The first of `windows` that `held` says the face may hold**, past any
+/// read in band ahead of it, which is kept by its standing
+/// ([`climb_any_found`]). One question, [`FaceReadingRead::WindowHeld`]:
+/// whether the face may hold one, on which [`face_crossings`] answers
+/// [`FaceCrossings::Refused`]. Which one is on no record, and only says why it
+/// does. That is not always the operation's refusal: on an edge that a glue
+/// covers, the curved lane reads it as a touch not settled, puts it off, and
+/// goes on.
+///
+/// A yes says that a window is not certified off the face, which over a box is
+/// no statement of any member: one may certify it off. So a yes is no theorem
+/// here, and what holds the box's record to its members' is measured, over
+/// windows of three widths about a chord, a near touch and a touch
+/// (`window_question_rows`).
+///
+/// # Errors
+///
+/// `held`'s, where the face holds none and one did not decide.
+fn first_held<W: Copy>(
+    windows: impl IntoIterator<Item = W>,
+    held: impl Fn(&W) -> Result<bool, BooleanError>,
+) -> Result<Option<W>, BooleanError> {
+    // any-climb: pin — a_window_the_face_holds_answers_past_one_in_band
+    climb_any_found(
+        FaceReadingRead::WindowHeld,
+        windows,
+        |w| held(&w).map(|held| held.then_some(w)),
+        BooleanError::refusal,
+    )
+}
+
 /// **Whether the window `(lo, hi)` of `span` holds no point of `face`**
 /// ([`super::carrier_touch::off_face`], the one localization of a span's
 /// meetings with a carrier into clusters, each read by its ball, or where
@@ -1559,3 +1584,7 @@ pub(super) fn ball_clear_of_boundary<T: Decide + Bounds>(
 #[cfg(test)]
 #[path = "face_reading_rows.rs"]
 mod face_reading_rows;
+
+#[cfg(test)]
+#[path = "window_question_rows.rs"]
+mod window_question_rows;

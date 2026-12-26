@@ -1933,9 +1933,11 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
         // Every point within `ℓ` of the start is at least `clear − ℓ`
         // from the second carrier: a lower bound on a distance, so read
         // no less than zero. A clamped zero records Zero though it says
-        // only that no floor is known; nothing here reads a Zero.
+        // only that no floor is known; nothing here reads a Zero, and at
+        // `Sym` no proof of it is asked.
         let floor = (self.clear - self.reach).max(T::zero());
-        if decide(EdgePairPose::Clear, Margin::of(floor), band) == Ok(Sign::Positive) {
+        if decide(EdgePairPose::Clear, Margin::of(floor).zero_as_read(), band) == Ok(Sign::Positive)
+        {
             return Ok(None);
         }
         let two = T::from_f64(2.0);
@@ -3337,7 +3339,9 @@ pub(super) fn apart_bounds<T: geom::StoresFoot>(
 /// (`EdgePairPose::SpanClear`; module docs, "Two spans apart"): some
 /// [`apart_bounds`] decided past the band, the one `SpanClear` reading on
 /// the log. Any other reading says nothing and leaves nothing there, and
-/// the carriers' readings answer.
+/// the carriers' readings answer. So at `Sym` no proof of a zero gap is asked
+/// ([`Margin::zero_as_read`]), which would expand both covers to show that
+/// the stage has nothing to say.
 pub(super) fn spans_apart<T: geom::StoresFoot>(
     a: (&Span<'_, T>, Vec3<T>),
     b: (&Span<'_, T>, Vec3<T>),
@@ -3346,8 +3350,12 @@ pub(super) fn spans_apart<T: geom::StoresFoot>(
 ) -> bool {
     apart_bounds(a, b, ends).into_iter().any(|gap| {
         first_road(Sign::Positive, || {
-            decide(EdgePairPose::SpanClear, Margin::of(gap), band)
-                .map_err(geom_core::Escalation::erased)
+            decide(
+                EdgePairPose::SpanClear,
+                Margin::of(gap).zero_as_read(),
+                band,
+            )
+            .map_err(geom_core::Escalation::erased)
         })
     })
 }

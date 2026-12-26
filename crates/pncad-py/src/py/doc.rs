@@ -1465,7 +1465,9 @@ impl Doc {
     /// each plane's own face are a flag mate.
     ///
     /// It evaluates the document and writes the mate only where every
-    /// place it leaves the copy holds both. Raises `NoFinerMate`: a mate
+    /// place it leaves the copy holds both. The one exception is that flag
+    /// where the plane mate stands off: its two edges stand off by as much,
+    /// one over the other, and are not on one line. Raises `NoFinerMate`: a mate
     /// that would refuse alone (one with no sense) is refused here in the
     /// same words; two that do not cross; two that face opposite ways; an
     /// axis not square to the plane, where a pivot leaves a turn that the

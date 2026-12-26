@@ -2,10 +2,13 @@
 id: touching-a-mates-control-sends-the-next-pair-to-it
 kind: issue
 title: After a mate's sense or offset is touched, the next two picks re-seat that mate instead of adding a pair
-status: open
+status: closed
 opened: 2026-12-25
 priority: P2
 cost: E
+closed: 2026-12-26
+pr: 11297
+branch: msolve/a-second-pair-makes-the-mate-finer
 ---
 
 
@@ -27,3 +30,10 @@ the ordinary next step, and this is what stops it.
 - Touching a control of a complete mate does not take the next pair of picks,
   or the picture and the prompt make it plain that it will.
 - Re-seating a mate by clicking it first works as it does.
+
+## Closed (2026-12-26)
+
+PR 11297. A mate that holds all it reads is lit when its sense or its offset
+is worked, and the next picks start another pair. A click on its name, its
+kind or its picks makes it the one that picks fill. The rule is the placement
+editor's mate rows' alone.

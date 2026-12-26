@@ -445,3 +445,7 @@ The slate's P0 and P1 rows, with each unit's branch, letter and review tier:
 
 - Three units read contacts in `crates/topo/src/census.rs`: PR 11106 (an opposed flat pair whose area the region door does not read), PR 11129 (the result gate asks the same reading of two pieces that an op joins), and a third, starting now, for an opposed pair on one **curved** carrier (`work/scalar/a-cut-by-a-curved-seat-keeps-its-two-faces-held-apart-by-the-record.md`, P0).
 - The third needs a certified answer to "do these two curved faces share an area", which is also what your row `the-census-cannot-record-a-curved-seat-between-two-solids` wants. It builds the reading for the gate and records nothing at rest. Tell us if you have that row in hand. (SCALAR orchestrator)
+
+## 2026-12-25: `test_validate.py`'s post on a slab, changed by SCALAR (PR 11219)
+
+- `test_two_distinct_arms_arrive_off_one_raise` stands its post half over the slab's edge now. In the middle of the slab the seat's pair of faces is the one finding, since a round seat no longer asks for its rim's vertices and its walls clear, so that scene reaches one arm. It is your row, last changed by PR 11248.

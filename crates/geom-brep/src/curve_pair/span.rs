@@ -197,6 +197,7 @@
 
 use geom::cover::Cover;
 use geom::{CarrierEscalation, CarrierRefusal, Clearance, Curve3, Foot, FootParam, OnCarrier};
+use geom_core::SizedPass;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{self, Answer, Answered, AttemptEnd, Says, decide_reported, straddle};
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, MarginDiag, Point3, Real, Sign};
@@ -1250,12 +1251,19 @@ impl<'a, T: Decide> Span<'a, T> {
             }
         }
         let ends = (self.t0, self.t1);
+        // A member within the band is cleared by no lower bound of the box's, so
+        // each road past this ends inside as well, or refuses.
         let within = |distance: T, why| {
             let spare = band.escalate_width().at::<T>() - distance;
-            k_stats::prove_one_sided(SpanRead::Near, Margin::of(spare), why).shows_positive()
+            k_stats::prove_one_sided(SpanRead::Near, Margin::of(spare), why)
+                .prunes(SizedPass::Positive)
+                .is_some()
         };
         if let Some(distance) = self.carrier.distance_within(q, ends) {
-            if within(distance, "a span not proved near is read past the band") {
+            if within(
+                distance,
+                "a proof: the distance is then decided, and holds the member's",
+            ) {
                 return Ok(Place::Inside);
             }
             let clear = decide_reported(SpanRead::Clear, Margin::of(distance), band)
@@ -1271,7 +1279,7 @@ impl<'a, T: Decide> Span<'a, T> {
         let foot = self.carrier.foot_within(q, ends, near, band);
         if within(
             foot.gap(),
-            "a foot not proved near leaves the walk to answer",
+            "a proof: the walk clears no box with a member that near",
         ) {
             return Ok(Place::Inside);
         }
@@ -1279,7 +1287,7 @@ impl<'a, T: Decide> Span<'a, T> {
             let foot = self.carrier.foot_within(q, ends, mid, band);
             within(
                 foot.gap(),
-                "a foot not proved near leaves the place undecided",
+                "a proof: a foot not proved near leaves the place refused",
             )
         })?;
         match (walked, kept) {
@@ -1864,8 +1872,10 @@ impl<'a, T: Decide> Span<'a, T> {
     /// stop's decides zero, and the box then reads the stop, where a member
     /// reads the start. No answer turns on which:
     /// - the start's undecided chord stays on the log beside the box's
-    ///   answer, so no leaf certifies on that end. Where the start's chord
-    ///   is decided, every member decides it alike;
+    ///   answer, so no leaf certifies on that end, but where a reader drops
+    ///   it because either end answers it alike (`topo`'s check 9, `window`:
+    ///   both read inside). Where the start's chord is decided, every member
+    ///   decides it alike;
     /// - a reader that holds a decided meeting's record off the log
     ///   (`topo`'s `meet_unlogged`, ledger row F54) reads the end as a cut
     ///   or as its vertex. A whole turn's two ends are one vertex, and two

@@ -976,3 +976,7 @@ and `needed_work_factor()` in Python.
 
 For unit 8: if a cap is shared, a question's spend no longer says the least
 factor that answers it by itself. The need is then the pool's to state.
+
+- 2026-12-25 — `projected::MAX_REFINE` can be reached by a carrier that
+  clears the pole by 100 ε, and its words say that it meets the pole
+  ([row](a-carrier-near-a-pole-spends-the-sector-refinement-and-reads-as-meeting-it.md)).

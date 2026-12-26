@@ -204,6 +204,57 @@ that stops many crossed four-sided walls never fires.
 *Not yet:* a Boolean that cuts the apex off such a wall refuses
 (`work/restfront/a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest.md`).
 
+### A seam that turns
+
+**An edge of a loft ends where the corner along it turns from convex to
+concave and its two faces lie flat** (DESIGN `[topology.conventions]`).
+So a strut can be two edges or more, with a vertex between each two, and
+so can a wall's rim on a cap or on an interior section. The loft states
+each edge whole and hands it to the one operation that cuts
+(`topo::construction::Construct::part_at_changes`), whose answer, an
+`EdgeRun`, is what `Lofted` holds for every strut, joint and rim. Each
+piece is then stated as the whole edge was.
+
+**Where the faces do not lie flat there the loft refuses**
+(`MatchError::WallsFold`). At v-degree 1 a wall leaves its strut in a
+blend of the ways its two rims run there, so between two walls the cause
+is the match, a side joined to one that runs opposite to it: the walls
+fold through each other, or at the boundary of that a wall pinches to
+nothing. The refusal names the two sections and those two sides. Through a
+cap the cause is how the section is tilted, and the refusal says so.
+
+**A match that the refusal offers is one that builds.** For a match in
+order it offers the same order counted from another vertex. Each that
+could stand is built over all the sections, and finished, and the first
+that does is named; where none does, none is.
+
+**Beside a vertex, an edge is left whole with its class open only where
+nothing there is larger than the band.** A wall that comes to a point is
+as narrow as one likes beside it, so the reading goes on toward the vertex
+until the corner's sign is told or the walls are within the band of each
+other. A fold that is told is refused however close it is. A turn whose
+kind is not told refuses as undecided (`LoftError::TurnUndecided`), but
+where the wall is decided to lie within the band of the edge all the way
+to its point. A flat turn is cut where the last piece is then a crease by
+itself. Today, with the lean the sine between the two walls at the point:
+a fold is told from a lean of about ten times ε, under which the walls
+pass each other by half the lean squared, and a flat turn is cut from a
+lean of about a thousand.
+
+**Which edges can turn follows from the match.** A seam turns where the
+two ways its walls leave it, read level, change sides going up.
+- Under `in_order` and `struts` a strut may join points where the two
+  sections run different ways, a slanted strut that ends part way along a
+  side among them, so its seam can turn.
+- Under `wrap` no seam does. The sections face one way wherever a strut
+  meets them, so each wall leaves the strut the same way all the way up,
+  and the corner between two walls keeps the side it has. A joint within a
+  wall is smooth for the same reason.
+- An interior section's side can turn under every match: the slab below
+  and the slab above lean by amounts of their own, which vary along it. So
+  three circles wrapped, the middle one aside, have a vertex on two sides
+  of it.
+
 ### What a loft's wall is
 
 **A wall interpolates the points that correspond, and nothing else about
@@ -238,7 +289,7 @@ within the certified bound of the sections' curves.
   budget.
 
 *Not yet*: the kernel interpolates weighted control points, so a wide arc
-creases between its sections and the loft refuses
+creases between its sections
 (`work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`).
 And there is no fit, nor the set of lofts that holds the limit to its rule
 (`work/lathe/the-fitted-wall-of-a-loft-past-the-readers-degree.md`).

@@ -63,7 +63,8 @@ reaches doors that take no declaration:
   becomes this (near :2450). It is wrapped by the loft, revolve, blend,
   split (`SplitError::Pcurves`), shell, transform and STEP import
   errors, none of which take a declaration, and by the Boolean, which
-  does.
+  does. (2026-12-25: it reads through `Indeterminate::undecided` and
+  offers no tighter tolerance; the arena key stays.)
 
 The repair is `payload()`, a subject in plain words and a routed
 recourse, as in `sweep::blend::BlendError::Escalated`'s `Display`.

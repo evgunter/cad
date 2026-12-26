@@ -1053,12 +1053,10 @@ impl ViewerBehavior<'_> {
                         Some(formula(row.offset().unwrap_or(&none), Dimension::Length))
                     }
                     PlacementField::WholeOffset(id) => {
-                        let row = editor.rows().iter().find(|row| row.loaded() == Some(*id))?;
+                        let row = (editor.rows().iter()).position(|row| row.loaded() == Some(*id));
                         let none = Formula::zero(Dimension::Length);
-                        Some(formula(
-                            row.whole_offset().unwrap_or(&none),
-                            Dimension::Length,
-                        ))
+                        let by = editor.whole_offset(row?)?.unwrap_or(&none);
+                        Some(formula(by, Dimension::Length))
                     }
                 }
             }

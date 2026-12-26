@@ -260,7 +260,7 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
         let missed = |miss: PinMiss| SplitRowError {
             half_edge,
             refusal: SplitRefusal::Joint(match miss {
-                PinMiss::Escalated(cause) | PinMiss::NetStretchUndecided(cause) => Some(cause),
+                PinMiss::Escalated(cause, _) | PinMiss::NetStretchUndecided(cause) => Some(cause),
                 PinMiss::Discontinuity | PinMiss::FitGap | PinMiss::Singular(_) => None,
             }),
         };
@@ -1331,7 +1331,7 @@ pub(crate) fn turn_element<T: geom_brep::ScalarLanes>(
         JointSides::of_halves(half_edge_face(body, half_edge).sense(), own, own, None),
     ) {
         Ok(element) => Ok(Some(element)),
-        Err(PinMiss::Escalated(cause) | PinMiss::NetStretchUndecided(cause)) => Err(Some(cause)),
+        Err(PinMiss::Escalated(cause, _) | PinMiss::NetStretchUndecided(cause)) => Err(Some(cause)),
         Err(PinMiss::Discontinuity | PinMiss::FitGap | PinMiss::Singular(_)) => Err(None),
     }
 }

@@ -598,29 +598,6 @@ fn the_pierce_germs_witnesses_build_every_run() {
 
 #[test]
 fn the_edge_and_twin_witnesses_build() {
-    // Pinned red at 1e-6: since PR 10097 (a stretch's probe step taken to
-    // 29/128 of the escalation) the `d = -1e-7` witness builds three of
-    // its six runs, where its parent built all six. The three prism-first
-    // runs refuse: at PR 10097 a curved pierce as unsupported, on main an
-    // escalated vertex crossing read 9.6e-6 m off, in band. The PR names
-    // no such move (`work/scalar/the-345-wedges-edge-witness-refuses-three-runs-since-pr-10097.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6],
-        "the edge and twin witnesses",
-        &[
-            "w345 nt e1 a11.7 d-1e-7: 3 of 6 built, 5 wanted",
-            "prism ∪ cube: Escalated { decision: Crossing(OnEdge)",
-            "prism ∩ cube: Escalated { decision: Crossing(OnEdge)",
-            "prism ∖ cube: Escalated { decision: Crossing(OnEdge)",
-            "predicate: Some(\"topo::ContainRead::Vertex\")",
-        ],
-        the_edge_and_twin_witnesses_build_row,
-    );
-}
-
-/// The row [`the_edge_and_twin_witnesses_build`] runs, under its pin.
-fn the_edge_and_twin_witnesses_build_row() {
     let tol = Tol::witness();
     let row: Vec<_> = EDGE_WITNESSES
         .iter()

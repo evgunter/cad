@@ -521,7 +521,7 @@ A file may be under more than one decision.
 | G1 layer 2: the document as a value, edits, evaluation, hit tests | `crates/editor-core` |
 | G1 layer 3: values and operations | `src/camera.rs`, `src/g1.rs` (the preview and commit rules that both drags obey), `src/session.rs` (`DocSession::perform`) and `session::{select, refuse, op, author, delete, range, product}`, `src/history.rs` (undo as a tree), `src/input.rs`, `src/tools.rs` and one module for each tool |
 | G3: hiding and free moves | `src/display.rs`, `src/layout.rs` (the saved positions) |
-| G3: mates | `src/placement.rs`, `src/one_mate.rs`, `src/offer.rs` (an editor's draft over the document) |
+| G3: mates | `src/placement.rs`, `src/placement/pairs.rs`, `src/one_mate.rs`, `src/offer.rs` (an editor's draft over the document) |
 | The graph, the panels, files, the workers, the scene | `src/graph.rs`, `src/graph_layout.rs`, `src/nodes.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every worker) with `src/generation.rs`, `src/scene.rs`, `src/world.rs` (which bodies are drawn), `src/lists.rs` (what an entry of a list of bodies shows, and how a list is rewritten), `src/group.rs` (which bodies are mated together) |
 | Where a body stands, in words | `src/spaces.rs`, `src/pane/captions.rs` |
 | Failures and what is said (G4, GQ2) | `src/frame.rs`, `src/recourse.rs`, `src/marks.rs`, `src/pane/status.rs` |
@@ -1796,36 +1796,78 @@ decisions are:
   both: `finer_mate` decides that and the order, and the viewer keeps no
   table of kinds. A bracket's foot is rested on a plate, and then the
   bracket's side and the plate's side are picked: one mate, of two pairs.
-  - **A row a pair.** A mate that says several pairs opens as a row for
-    each, numbered `mate 1 pair 2`, however it was made and whoever wrote
-    it (the kernel's `said_apart`). Each is picked again, turned, stood off
-    and removed by itself. Removing the last gives back the mate before it.
-    A mate of no such form is one row, as it was. The line of a flag picked
-    by its edges, and the point of a frame, have a `remove` of their own.
-  - **A mate that nothing in it changed is written back as it was read.**
-    An edited one is made again of its pairs. A pair given another pick or
-    sense is asked whether the one mate still holds it. An offset, or a
-    removal beside it, asks nothing.
-  - **A pair opens the way it stands**, once the copy is seated on the mate
-    before it: two faces that look the same way are brought level, and two
-    that look at each other are set against each other. A pair whose sense
-    the mate does not read (what a pivot or a frame is cut by) has none to
-    choose.
+  - **Each pair has a row.** A mate that says several pairs opens as a row
+    for each, numbered `mate 1 pair 2`, however it was made and whoever
+    wrote it (the kernel's `said_apart`). Each is picked again, turned,
+    given an offset and removed by itself. Removing the last gives back the
+    mate before it. A mate of no such form is one row, as it was. The line
+    of a flag picked by its edges, and the point of a frame, have a `remove`
+    of their own.
+  - **A row is itself for as long as the editor is open.** Text that its
+    offset refused, and a variable offered for it, stay with the pair that
+    they were typed for as the pairs before it leave and as Undo brings them
+    back, and go, said, when it goes.
+  - **A mate that nothing in it changed is written back as it was read**, a
+    pair picked again on the faces that it holds among them, so that writes
+    no step. An edited one is made again of its pairs. A pair given another
+    pick or sense is asked whether the one mate still holds it. An offset,
+    or a removal beside it, asks nothing.
+  - **A second pair of faces opens the way it stands**, once the copy is
+    seated on the first: two that look at each other are set against each
+    other, and two that look the same way are brought level. Those are set
+    against each other too where level would put one body inside the other:
+    the two faces reach over one height above the pair before them, so
+    behind the plane that they would share there is material of both. A
+    block's side is brought level with the side of the plate that it rests
+    on, which is all below it, and its back is set against the wall that
+    stands beside it. Two that are square to each other are set against each
+    other, as a first pair is. The row shows which, and one press turns it.
+  - **The first pair opens opposed, whatever it is**, since nothing says
+    what it is for. So the order matters where the first pair is of two
+    sides that look the same way: a rest and then the sides stands the block
+    on the plate, level, and the sides and then the rest hang it beside the
+    plate, upside down, unless the first is pressed `flush`
+    (`work/msolve/sides-picked-before-the-rest-turn-the-copy-over.md`).
+  - **A pair whose sense the mate does not read has none to choose.** A
+    pivot holds its first pair, and of the second reads only where it
+    crosses the first. A frame reads its third pair so. Once a pair before
+    it leaves, such a pair is read the way round it stands, so no removal
+    turns the copy.
   - **An offset is its pair's own, and its row shows it.** One of the whole
-    of a pivot or a frame is shown over its pairs, where the document has
-    one.
+    mate is shown over its pairs, where the document has one. A face and an
+    edge of its own make a flag, whose line is in its plane, so an offset of
+    the face raises the edge with it.
   - **Where the parts' angles part after the mate was made**, the first
     pair is held and the row of the other says by how much it is off.
     The editor measures that for its words alone.
+  - **What a change lets go of is said in the status line as it lands**: a
+    number on a freedom that the mates now fix, a variable or an expression
+    that sets nothing any more, one in a removed pair's offset among them,
+    and the offset of a whole mate that no pair left runs along. A number
+    that the copy goes on standing by, under another name too, is kept as it
+    was typed. A face that a variable names is read itself in the flag that it
+    makes with its edge, and the name is said to go.
 - **Two mates that no one mate says are refused where they are written**,
   whether they agree or not, and the panel says which of these it is
-  (`src/one_mate.rs`): the second adds nothing, whose recourse is an
-  assertion; the two parts' angles differ, by how much; or this tolerance
-  cannot tell. A datum's two mates are never made one, since its near
-  side is a role of its own frame. Two that ask the copy to face opposite ways are said to, with
-  the sense that would agree where one would, and one press takes it. Where
-  one of the two says both, one press keeps it alone. A button is offered
-  only where the draft then lands.
+  (`src/one_mate.rs`):
+  - the second adds nothing, whose recourse is an assertion;
+  - the second reads a face that the first already holds against another;
+  - the two parts' own angles differ, by how much, or their distances do;
+  - this tolerance cannot tell;
+  - faces that run along a pivot's axis would set the turn that it leaves,
+    which no one mate says: the `spin` is set by its number;
+  - the two are a datum's, which are never made one, since its near side is
+    a role of its own frame.
+
+  Two that ask the copy to face opposite ways are said to, with the sense
+  that would agree where one would, and one press takes it. Where one of the
+  two says both, one press keeps it alone. A button is offered only where the
+  draft then lands.
+- **The next pick starts another pair, unless a mate was pressed to be
+  picked again.** A click on a mate's name, its kind or its picks makes it
+  the one that picks fill. Working the sense or the offset of a mate that
+  holds all it reads does not: it is lit, and the next two picks are another
+  pair.
 - **A change that lands selects the placement**, as any commit selects
   what it wrote. A pick that a row takes answers the row and leaves the
   selection as it is; one that no row takes selects. Where nothing is
@@ -1880,14 +1922,24 @@ when it goes, nothing is said, unless a person has moved the part since.
   member too, so the order of the two does not matter.
   - **Where the result goes.** It takes the place of one operand, in every
     list that shows that body, and the other operands' entries go, since
-    their material is in the result or is only the tool.
+    their material is in the result or is only the tool. **Where a result
+    stands does not turn on the order in which its operands were picked.**
     - A cut stands where the body cut stood, however the product shows it.
     - A union or an intersection stands in the place of an operand that the
       product lists itself, before one that it shows only through a copy, a
-      cut or a piece; of several shown alike, of the first picked.
-    - Where the product shows none of them, the first that any list shows
-      gives its place. Where it is empty, each body that nothing reads
-      counts as shown.
+      cut or a piece, and before one that only a list outside the product
+      shows. Where the product is empty, each body that nothing reads counts
+      as shown.
+    - Of several shown alike, one whose place can be written, by the rules
+      below and in its space; then one that stands in every list that
+      another does and in more; and otherwise the one made first in the
+      document. Where none can be written, the press is refused for the one
+      made first.
+    - A list holds only bodies of its own space, so a result stands in the
+      space of the body whose place it takes, and the others come there. Of
+      two bodies that no list shows, that is the space of the one made
+      first, if the other can go to it, and else the other's. A cut stands
+      in the space of the body cut, if its tools can come there.
     - The product shows what its value holds, through a feature of a list as
       well; what an intersection shares, or a cut takes away again, it does
       not hold.
@@ -1895,11 +1947,10 @@ when it goes, nothing is said, unless a person has moved the part since.
       with all that it is made of. The press is refused where the cut is one
       of a body that the result is made of.
 
-    So a press that takes a body out of the product shows the result in it.
-    *Not yet* in each place that the body goes from: of two bodies that the
-    product shows in copies only, one can go from a copy that the result
-    does not stand in
-    (`work/doors/a-union-of-bodies-in-two-lists-turns-on-the-pick-order.md`).
+    So a press that takes a body out of the product shows the result in it,
+    though not in each place that the body goes from: of two bodies in two
+    placed lists, neither of which has both, one goes from its copy, and the
+    result stands in the other.
   - **A list that shapes the product keeps its bodies**: one that a cut's
     tool or an operand of an intersection reads, at any depth, a piece of a
     copy included. The cut or the intersection would change where the body

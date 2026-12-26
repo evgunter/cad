@@ -55,6 +55,9 @@ geom_core::decisions! {
         Gap,
         /// Some direction holds the two apart ([`parted_by`]'s answer).
         Apart,
+        /// Some direction holds one no lower than the other ends
+        /// ([`part_no_deeper`]'s answer).
+        NoDeeper,
         /// Two candidate axes are one direction.
         ///
         /// How far two candidate axes part two points of the faces they
@@ -383,10 +386,79 @@ fn apart_along<T: Decide>(
     // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a band, or a knob's
     //   override, held as f64: the band's sweep pad, a tolerance
     let gap = (yl - xh).max(xl - yh) - T::from_f64(2.0 * pad);
-    Some(matches!(
-        decide(SeparatingRead::Gap, Margin::of(gap), band),
-        Ok(Sign::Positive)
-    ))
+    Some(parts(gap, &[Sign::Positive], band))
+}
+
+/// Whether the gap between two items' supports along one direction is decided
+/// one of `ways`. One that is not decided parts nothing there.
+fn parts<T: Decide>(gap: T, ways: &[Sign], band: Band) -> bool {
+    let gap = Margin::of(gap).zero_as_read();
+    decide(SeparatingRead::Gap, gap, band).is_ok_and(|sign| ways.contains(&sign))
+}
+
+/// **Whether one of `x`'s and `y`'s items lies no higher than the other
+/// begins along one of `axes`**: the gap between their supports there is
+/// decided zero or positive, so the two share no point past the band, however
+/// they touch. What an item bounds has its supports, so two solids whose
+/// every face is an item hold no material in common.
+///
+/// Where [`apart`] widens each item by the sweep's pad and asks for a gap
+/// past it, this asks of the covers themselves: a touch is what it is for.
+pub(crate) fn part_no_deeper<T: geom_brep::ScalarLanes>(
+    (x, xs): (&Body<T>, &[Item<T>]),
+    (y, ys): (&Body<T>, &[Item<T>]),
+    axes: &[UnitVec3<T>],
+    from: Point3<T>,
+    band: Band,
+) -> bool {
+    let directions = axes.iter().copied();
+    let read = read_in_turn(SeparatingRead::NoDeeper, directions, |dir| {
+        let of =
+            |body, items: &[Item<T>]| support_along(body, items.iter().copied(), from, dir, band);
+        let gap = of(x, xs)
+            .zip(of(y, ys))
+            .map(|((xl, xh), (yl, yh))| (yl - xh).max(xl - yh));
+        let no_deeper = |gap| parts(gap, &[Sign::Zero, Sign::Positive], band);
+        Ok::<_, core::convert::Infallible>(if gap.is_some_and(no_deeper) {
+            Ok(Sign::Positive)
+        } else {
+            Err(Ended {
+                ending: AttemptEnd::Unread,
+                report: (),
+            })
+        })
+    });
+    match read {
+        Ok(Ok(_)) => true,
+        // reader_door: door — the question's own escalation is on the record, and the caller reads the pair on
+        Ok(Err(Unanswered::Escalated { .. })) => false,
+        // reader_door: door — no direction read parts the two: that answer is recorded here, and the caller reads the pair on
+        Ok(Err(Unanswered::Unrecorded { .. })) => {
+            answered(SeparatingRead::NoDeeper, Sign::Negative);
+            false
+        }
+        Err(never) => match never {},
+    }
+}
+
+/// **The directions two curved carriers touch along**, by their placements
+/// `x` and `y` ([`geom::Surface::frame`]): from one to the other, the same
+/// square to either's axis, and the common perpendicular of the two axes. Two
+/// spheres touch along the first, a sphere and a cylinder or two parallel
+/// cylinders along the second, two crossed cylinders along the last. One the
+/// band cannot orient is left out, which only drops a candidate.
+pub(crate) fn touching_axes<T: Decide>(
+    x: geom::Frame<T>,
+    y: geom::Frame<T>,
+    band: Band,
+) -> Vec<UnitVec3<T>> {
+    let d = y.origin() - x.origin();
+    let square = |v: Vec3<T>, axis: Vec3<T>| v - axis * v.dot(axis);
+    let (u, w) = (x.axis(), y.axis());
+    [d, square(d, u), square(d, w), u.cross(w)]
+        .into_iter()
+        .filter_map(|v| UnitVec3::new(v, SeparatingRead::Axis, band).ok())
+        .collect()
 }
 
 /// The span of `items` along `dir`, read from `from`: the ends of their

@@ -66,6 +66,8 @@ mod a_far_sections_chart_image_is_read_from_its_stored_point;
 mod a_plane_against_a_cone_is_built_on_the_section_value;
 #[path = "a_plane_against_a_torus_routes_as_its_pose_reads.rs"]
 mod a_plane_against_a_torus_routes_as_its_pose_reads;
+#[path = "a_plane_face_reads_its_strip.rs"]
+mod a_plane_face_reads_its_strip;
 #[path = "a_plane_is_read_wherever_it_is_stated.rs"]
 mod a_plane_is_read_wherever_it_is_stated;
 #[path = "a_plane_torus_closed_form_serves_its_circles_within_the_band_at_any_lever.rs"]
