@@ -561,3 +561,12 @@ Nothing dispatched.
   release check's session was refused its start. It is archived, and the
   same work runs as an agent on the orchestrator's machine. New lanes that
   mostly read go there or share a session.
+- 2026-12-26 — **A rounded edge beside a drafted wall is no design fork.**
+  The lane found two exact answers: a cone about the pull, or a cylinder
+  rolled again at its own radius. DR1 already parts them. A blend that is
+  selected with its walls is a drafted cylinder, so a cone. One that is not
+  selected holds its surface, so the draft refuses. The alternative (roll
+  the blend again) changes a face that nobody selected, and whoever wants
+  a constant radius drafts first and rounds after. So
+  `a-cylinder-wall-drafts-into-a-cone` follows the crossing case, in the
+  same lane.
