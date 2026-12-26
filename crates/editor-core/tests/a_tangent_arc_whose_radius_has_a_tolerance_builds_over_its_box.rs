@@ -47,7 +47,7 @@ fn a_tangent_arc_a_millimetre_either_way_extrudes_with_nothing_open() {
     });
     let point = |x: Formula, y: Formula| ProgramTarget::Point([x, y]);
     let square = LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::LineTo(point(len(3.0), len(0.0))),
         ProgramStep::LineTo(point(len(3.0), less(2.0))),
         ProgramStep::Tangent,
@@ -59,7 +59,7 @@ fn a_tangent_arc_a_millimetre_either_way_extrudes_with_nothing_open() {
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![square],
+        loops: vec![square.into()],
         ids: Vec::new(),
         on: None,
     }));
