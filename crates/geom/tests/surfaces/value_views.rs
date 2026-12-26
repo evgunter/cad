@@ -60,7 +60,7 @@ fn clamped<T: geom_core::SpanLocate>(lift: impl Fn(f64) -> T) -> Curve3<T> {
 /// `lift`.
 fn looped<T: Real>(lift: impl Fn(f64) -> T) -> Curve3<T> {
     let control = (0..5).map(|i| Point3::new(f64::from(i * i % 5), f64::from(i % 3), 0.1));
-    let net = PeriodicNurbs3::new((0..5).map(f64::from).collect(), control.collect(), 5.0);
+    let net = PeriodicNurbs3::new(3, (0..5).map(f64::from).collect(), control.collect(), 5.0);
     Curve3::Periodic(Arc::new(net.unwrap().fixture_at(lift)))
 }
 

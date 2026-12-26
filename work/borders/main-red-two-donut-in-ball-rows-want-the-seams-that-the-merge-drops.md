@@ -62,3 +62,16 @@ extent's two readings are explained or mended.
 Found by SCALAR in PR 11080's slow runs. At ε 1e-6 the second row was red
 before this for a reason of its own
 (`main-red-the-spline-past-the-seam-row-holds-a-flat-slack-at-1e-6`).
+
+## 2026-12-25: what the fewer spans change (SECT, `sect/fitted-spans`)
+
+- **The number that is no line** is another spline of the face. The row that
+  ends past the line is read up to it, and the next one, which stands a little
+  past it too, is then the face's bound: 3.7e-13 off `π/2` on main.
+- With a fitted section on fewer spans the first check fails by 4.8e-11 on one
+  face's `v` at 1e-9. At 1e-6 no bound is read at a line on either axis, so the
+  row stops at `past == [2, 2]` with `[0, 0]`, and not at its pinned text. Main
+  does not stop at its pinned text at 1e-6 either.
+
+So the row needs a body where a spline certainly ends past the line, whatever
+the fit does (a planted carrier, as the unit row beside `past_line` has).

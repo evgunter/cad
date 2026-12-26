@@ -1964,7 +1964,7 @@ fn periodic_loop() -> (Curve3<f64>, (f64, f64)) {
     (Curve3::Periodic(std::sync::Arc::new(net)), turn)
 }
 
-/// **A periodic cubic's whole-carrier foot is free** (module docs, "The
+/// **A periodic spline's whole-carrier foot is free** (module docs, "The
 /// foot"; [`Curve3::foot_within`]): the loop runs on past its base turn,
 /// so the foot of its point a tenth of a turn past the turn's end, seeded
 /// there, is found there, on the carrier. Red where the whole carrier's
@@ -1987,11 +1987,11 @@ fn a_periodic_cubics_whole_carrier_foot_runs_on_past_its_turn() {
     );
 }
 
-/// **A periodic cubic's foot over a span is held to it** ([`Curve3::foot_within`]):
-/// over the span a tenth to three tenths into the base turn, the foot of
-/// the carrier's point six tenths in stays in the span, as a clamped
-/// spline's does. Red where a periodic cubic's foot is free over a span
-/// too: it polishes to the point's own parameter.
+/// **A periodic spline's foot over a span is held to it**
+/// ([`Curve3::foot_within`]): over the span a tenth to three tenths into the
+/// base turn, the foot of the carrier's point six tenths in stays in the span,
+/// as a clamped spline's does. Red where a periodic spline's foot is free over
+/// a span too: it polishes to the point's own parameter.
 #[test]
 fn a_periodic_cubics_foot_over_a_span_is_held_to_it() {
     let (c, (u0, u1)) = periodic_loop();
@@ -3048,7 +3048,7 @@ fn a_restart_by_its_piece_is_taken_where_the_speed_changes_fast() {
 }
 
 /// **A restart that leaves its piece is no answer on a loop run back, nor
-/// past a loop's seam** ([`Curve3::restart`]): on a periodic cubic, on the
+/// past a loop's seam** ([`Curve3::restart`]): on a periodic spline, on the
 /// same loop reversed, and from the end of a turn to a point past the
 /// seam. Red where the stretch is read in the base opening's stored
 /// parameter, which a reversed loop's is not.

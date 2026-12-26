@@ -1103,7 +1103,7 @@ mod growth_tripwire {
             s::CurveKind::Circle => CurveKind::Circle,
             s::CurveKind::Ellipse => CurveKind::Ellipse,
             s::CurveKind::Spiric => CurveKind::Spiric,
-            // An edge on a periodic cubic reads as its clamped view, a
+            // An edge on a periodic spline reads as its clamped view, a
             // spline: the kind a selection sees.
             s::CurveKind::Nurbs | s::CurveKind::Periodic => CurveKind::Nurbs,
         }

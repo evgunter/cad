@@ -1162,9 +1162,9 @@ impl<T: Decide> SplineArc<T> {
     }
 
     /// The arc of a spline `carrier` over the span: a clamped spline as
-    /// it is, a periodic cubic as its clamped view over the span, which
+    /// it is, a periodic spline as its clamped view over the span, which
     /// is what the arc's readers read. `None` for any other carrier, and
-    /// for a span a periodic cubic has no view over.
+    /// for a span a periodic spline has no view over.
     fn spline(carrier: &geom::Curve3<T>, (t0, t1): (T, T)) -> Option<Self> {
         let span = (t0.min(t1), t0.max(t1));
         let net = carrier.clamped_net(span)?.ok()?;

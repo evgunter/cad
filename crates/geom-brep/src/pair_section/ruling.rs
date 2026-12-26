@@ -3281,11 +3281,12 @@ pub(crate) const COVERAGE_CELLS: usize = 1 << 18;
 /// boxes) close within 34 cells a box and run past `COVERAGE_CELLS`; a
 /// cone's crossing tangency whose lines close on the generator, and a
 /// narrow cone pair's crossing moved off the frames, at ε `1e-12`, run
-/// past 128 a box beside the crossing and close within 1 024 (hosted
-/// probe, run 50225216657: the first row `728` s in debug, a row that
-/// never ran past 128 no slower than at 128).
+/// past 128 a box beside the crossing. What such a walk reads follows
+/// the pair and not the chain: the narrow pair's reads 1.57 million cells
+/// over a chain of `11 613` boxes and over one of `1 402`, the same arcs on
+/// fewer spans, which is 135 a box and 1 121.
 // work-bound: cap — the cell is told as uncovered, to a debug assertion alone, which panics
-pub(crate) const COVERAGE_CELLS_PER_BOX: usize = 1024;
+pub(crate) const COVERAGE_CELLS_PER_BOX: usize = 4096;
 
 /// **The ruling angle's coverage of a pair with a ruled cylinder or cone**, a
 /// second reading of the count the sweep closed exhaustiveness on (C3):

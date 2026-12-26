@@ -210,7 +210,7 @@ pub fn method(a: CurveKind, b: CurveKind) -> Method {
         (Ellipse, Circle) => Method::Closed(Arm::EllipseCircle),
         (Circle, Ellipse) => Method::Closed(Arm::CircleEllipse),
         (Ellipse, Ellipse) => Method::Closed(Arm::EllipseEllipse),
-        // A periodic cubic walks as every carrier with no closed form
+        // A periodic spline walks as every carrier with no closed form
         // does, its pieces read by evaluation.
         (Line | Circle | Ellipse | Spiric | Nurbs | Periodic, Spiric | Nurbs | Periodic)
         | (Spiric | Nurbs | Periodic, Line | Circle | Ellipse) => Method::Walk,

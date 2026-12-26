@@ -2633,7 +2633,7 @@ pub(crate) fn project_ending<T: Decide>(
     let framed = match carrier {
         Curve3::Nurbs(net) => FramedCarrier::Net(Arc::new(framed_net(net, origin, &e))),
         Curve3::Periodic(_) => unreachable!(
-            "project: `has_lane` admits no periodic cubic, whose span is read on its clamped view"
+            "project: `has_lane` admits no periodic spline, whose span is read on its clamped view"
         ),
         Curve3::Circle(..) | Curve3::Ellipse(..) => {
             let Some(form) = super::carrier_harmonic(carrier) else {
@@ -2834,8 +2834,16 @@ fn refine<T: Decide>(
             }
             Ok(Some(channel)) if depth >= MAX_REFINE => Step::Stop(Refine::Refused(channel)),
             Err(cause) if depth >= MAX_REFINE => Step::Stop(Refine::Escalated(cause)),
-            _ => {
+            verdict => {
                 let m = geom::mid_param(a, b);
+                // A span graded toward an end is short enough beside its
+                // parameters that the halvings run out of values first.
+                if !(a < m && m < b) {
+                    return Step::Stop(match verdict {
+                        Ok(channel) => Refine::Refused(channel.unwrap_or(SectorChannel::Azimuth)),
+                        Err(cause) => Refine::Escalated(cause),
+                    });
+                }
                 Step::Halve([(a, m, depth + 1), (m, b, depth + 1)])
             }
         }
@@ -5442,6 +5450,52 @@ mod tests {
     use super::*;
 
     type S = Sym<f64>;
+
+    /// **A span too short to halve to the cap is refused as one halved to
+    /// it is.** A cone's generator run into its apex and out of it, the apex
+    /// stated at neither end, its knot beside the apex `1e-14` from it, as a
+    /// carrier graded toward a node has: that span holds no sector however it
+    /// is halved, and its parameters run out of values between them after some
+    /// seven halvings, of the [`MAX_REFINE`] there are. Red if the halving
+    /// goes on: the piece it cuts has one parameter for both ends, and its
+    /// breaks are no knot vector.
+    #[test]
+    fn a_short_span_on_the_apex_is_refused_before_its_halvings_run_out() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        };
+        // Of two neighbouring values the middle rounds to the even one, here
+        // the apex: the later of the two at 2, and the earlier at 1.
+        for (apex, beside) in [
+            (2.0, 1.5),
+            (2.0, 2.0 - 1e-14),
+            (1.0, 1.5),
+            (1.0, 1.0 + 1e-14),
+        ] {
+            let at = |t: f64| Point3::new((t - apex).abs(), 0.0, (t - apex).abs());
+            let knots = KnotVector::clamped(vec![1.0, 1.0, beside, 2.0, 2.0], 1).unwrap();
+            let net =
+                NurbsCurve3::new(knots, vec![at(1.0), at(beside), at(2.0)], vec![1.0; 3]).unwrap();
+            let read = project(&Curve3::Nurbs(Arc::new(net)), Some((1.0, 2.0)), &cone, band);
+            assert!(
+                matches!(
+                    read,
+                    Err(PcurveCertifyError::SectorRefused { .. }
+                        | PcurveCertifyError::Escalated {
+                            check: PcurveCheck::Sector,
+                            ..
+                        })
+                ),
+                "the apex at {apex}, the knot beside it at {beside:?}: {read:?}"
+            );
+        }
+    }
 
     /// The hull's bounds are the `f64` hull walk's, so at `Sym` each
     /// enters as an unknown and what reads it re-values to nothing; a

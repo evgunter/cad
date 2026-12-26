@@ -76,7 +76,7 @@
 //! so the kept edge is one whose carrier has no crease there
 //! ([`crease_at`]: a spline carrier at its clamped end, or at an
 //! interior knot of multiplicity at least its degree). The carrier read
-//! is the one the edge stores: an edge on a periodic cubic reads a
+//! is the one the edge stores: an edge on a periodic spline reads a
 //! clamped view that ends at each of its vertices, but the loop it is a
 //! span of runs on through them with simple knots only, so a periodic
 //! stored carrier has no crease anywhere in its loop and its vertices
@@ -669,7 +669,7 @@ fn crease_at<T: Decide>(
     let Some(c) = d.certified() else {
         return Ok(Crease::No);
     };
-    // The stored carrier: an edge on a periodic cubic reads a clamped
+    // The stored carrier: an edge on a periodic spline reads a clamped
     // view that ends at `w`, but the loop it is a span of runs on
     // through `w` with no knot of that multiplicity, as a circle does.
     let geom::Curve3::Nurbs(n) = c.stored_carrier().curve() else {
@@ -1129,7 +1129,7 @@ impl<'b, T: Decide> Piece<'b, T> {
         })
     }
 
-    /// The stored carrier, which a periodic cubic's loop runs on
+    /// The stored carrier, which a periodic spline's loop runs on
     /// through `w`.
     fn carrier(&self) -> &'b geom_brep::StatedCurve<T> {
         self.curve.stored_carrier()
