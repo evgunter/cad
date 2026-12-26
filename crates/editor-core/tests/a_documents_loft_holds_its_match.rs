@@ -2002,3 +2002,312 @@ fn two_circles_under_a_square_are_named() {
     let (doc, loft) = insert(doc, three([a, b, c], [5.0, 10.0], LoftMatch::Wrap));
     every_part_has_a_name(&doc, loft);
 }
+
+/// A 40 × 30 rectangle under a split circle of four arcs and radius 8,
+/// ten apart and matched in order, the circle started `phase` degrees
+/// round: the loft, and the circle's profile.
+fn rectangle_to_split_circle(phase: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+    let (doc, a) = drawn(
+        empty("a-seam-that-turns"),
+        "Base",
+        LoopProgram::rectangle(0.0, 0.0, 40.0, 30.0).unwrap(),
+    );
+    let (doc, b) = drawn(doc, "Neck", neck(phase));
+    let (doc, loft) = insert(doc, lofted(a, b, 10.0, Match::InOrder));
+    (doc, loft, b)
+}
+
+fn neck(phase: f64) -> LoopProgram<Formula> {
+    LoopProgram::circle_split(0.0, 0.0, 8.0, 4, phase.to_radians()).unwrap()
+}
+
+/// `doc` with the circle started `phase` degrees round.
+fn rephased(doc: &ProfileDoc, circle: RecipeNodeId, phase: f64) -> ProfileDoc {
+    let id = steps(doc, circle)[0];
+    let edit = DocEdit::SetProgram {
+        node: circle,
+        loops: vec![neck(phase)],
+        ids: vec![vec![Some(id)]],
+        fresh: Vec::new(),
+    };
+    step(doc.clone(), edit).0
+}
+
+/// **A seam that turns is two edges with names of their own**, and what
+/// had named the seam is offered both. Its pieces are named by their ends
+/// and the vertex between them by the way the seam turns, so a turn that
+/// slides along the seam as the circle is turned renames nothing, and the
+/// piece at the base stays the piece at the base.
+#[test]
+fn a_turned_seams_pieces_have_names_that_hold() {
+    use editor_core::EdgeTurnTo;
+    use editor_core::resolve::{Resolution, RunCtx};
+    let (still, loft, circle) = rectangle_to_split_circle(-135.0);
+    let whole: Vec<StableName> = names(&still, loft)
+        .into_iter()
+        .filter(|n| matches!(n.path.as_slice(), [RoleSeg::LoftSeam(_)]))
+        .collect();
+    assert_eq!(whole.len(), 4, "one name a seam");
+
+    // Each seam's pieces, the one that starts at the base first.
+    let pieces = |phase: f64| -> Vec<[StableName; 2]> {
+        let doc = rephased(&still, circle, phase);
+        let ev = run(&doc, &EvalOptions::default());
+        let body = body(&ev, loft);
+        let rows = names_in(&ev, loft);
+        let turned = |to| {
+            let turns = |n: &&StableName| n.path.last() == Some(&RoleSeg::Turn(to));
+            rows.iter().filter(turns).count()
+        };
+        assert_eq!(
+            [turned(EdgeTurnTo::Concave), turned(EdgeTurnTo::Convex)],
+            [4, 0]
+        );
+        whole
+            .iter()
+            .map(|seam| {
+                assert!(!rows.contains(seam), "{phase}: the seam is no one edge");
+                let refused = crate::fixture::resolve_at_mint(
+                    RunCtx {
+                        doc: &doc,
+                        eval: &ev,
+                    },
+                    seam,
+                );
+                let Resolution::Failed(failure) = refused else {
+                    panic!("{phase}: {refused:?}")
+                };
+                let of: Vec<&StableName> = rows
+                    .iter()
+                    .filter(|n| n.kind == editor_core::EntityKind::Edge)
+                    .filter(|n| n.path[..1] == seam.path[..] && n.path.len() == 2)
+                    .collect();
+                assert_eq!(of.len(), 2, "{phase}: {of:?}");
+                for piece in &of {
+                    assert!(
+                        failure.offers.contains(piece),
+                        "{phase}: {piece:?} is offered"
+                    );
+                }
+                let table = ev.table_at(loft).expect("a table");
+                let lowest = |name: &StableName| {
+                    let Some(Entry::Unique(EntityRef {
+                        key: EntityKey::Edge(e),
+                        ..
+                    })) = table.lookup(name)
+                    else {
+                        panic!("{name:?} names one edge")
+                    };
+                    let (params, curve) = {
+                        let c = body.edge(*e).unwrap().certified().unwrap();
+                        (c.params(), c.carrier().clone())
+                    };
+                    curve.eval(params.0).z.min(curve.eval(params.1).z)
+                };
+                let mut of = [of[0].clone(), of[1].clone()];
+                of.sort_by(|a, b| lowest(a).total_cmp(&lowest(b)));
+                of
+            })
+            .collect()
+    };
+    let at_30 = pieces(-30.0);
+    for phase in [-25.0, -15.0] {
+        assert_eq!(
+            pieces(phase),
+            at_30,
+            "{phase}: no piece takes another's name"
+        );
+    }
+}
+
+/// **A match whose walls fold refuses in the author's words**: the two
+/// profiles, the two pieces that run apart, and a match that builds.
+#[test]
+fn a_folding_match_names_what_its_author_drew() {
+    for phase in [0.0, 45.0] {
+        let (doc, loft, _) = rectangle_to_split_circle(phase);
+        let (_, text) = said(&doc, loft);
+        for part in [
+            "Base",
+            "Neck",
+            "runs opposite to",
+            "Recourse: match them with `struts`",
+        ] {
+            assert!(text.contains(part), "{phase}: {part:?} in {text}");
+        }
+        for not in ["sample", "kernel", "section 1"] {
+            assert!(!text.contains(not), "{phase}: {not:?} in {text}");
+        }
+    }
+}
+
+/// `held` with each piece of an edge under the whole edge's name, and the
+/// vertices that part them left out; and how many of those there are, each
+/// named after an edge of `held`.
+fn unparted(held: &BTreeSet<StableName>) -> (BTreeSet<StableName>, usize) {
+    use editor_core::names::Qualifier;
+    let mut whole = BTreeSet::new();
+    let mut turns = BTreeSet::new();
+    for name in held {
+        let mut name = name.clone();
+        match name.path.last() {
+            Some(RoleSeg::Turn(_)) => {
+                name.path.pop();
+                name.kind = editor_core::EntityKind::Edge;
+                turns.insert(name);
+                continue;
+            }
+            Some(RoleSeg::Fragment(Qualifier::Ends(_))) => drop(name.path.pop()),
+            _ => {}
+        }
+        whole.insert(name);
+    }
+    assert!(turns.is_subset(&whole), "{turns:#?}");
+    (whole, turns.len())
+}
+
+/// **A strut that ends part way along a side and turns has the name it has
+/// whole, and the turn after it.** An oblong under a square, with a strut
+/// from the middle of the oblong's first side to the square's second
+/// corner, and one from the oblong's second corner to the middle of the
+/// side that leaves it: with the square turned ten degrees neither turns,
+/// and at eighty both do.
+#[test]
+fn a_struts_seam_that_turns_keeps_its_name_before_the_turn() {
+    let square = |degrees: f64| {
+        let r = core::f64::consts::FRAC_1_SQRT_2;
+        leant(r, r, degrees.to_radians())
+    };
+    let (doc, a) = drawn(empty("a-strut-that-turns"), "Base", leant(1.5, 1.0, 0.0));
+    let (doc, b) = drawn(doc, "Neck", square(10.0));
+    let (p, q) = (steps(&doc, a), steps(&doc, b));
+    // Step 0 puts the pen down, and side `k` is drawn by the one after it.
+    let corner = |steps: &[StepId], k: usize| LoftStrutEnd::Vertex {
+        piece: leg(steps[k + 1]),
+    };
+    let half = |steps: &[StepId], k: usize| LoftStrutEnd::Along {
+        piece: leg(steps[k + 1]),
+        fraction: scl(0.5),
+    };
+    let list = struts(vec![
+        [corner(&p, 0), corner(&q, 0)],
+        [half(&p, 0), corner(&q, 1)],
+        [corner(&p, 1), half(&q, 1)],
+        [corner(&p, 2), corner(&q, 2)],
+        [corner(&p, 3), corner(&q, 3)],
+    ]);
+    let (doc, loft) = insert(doc, lofted(a, b, 2.0, list));
+    let keep = q.into_iter().map(Some).collect();
+    let after = redrawn(&doc, b, square(80.0), keep).doc;
+    let (still, turned) = (
+        every_part_has_a_name(&doc, loft),
+        every_part_has_a_name(&after, loft),
+    );
+    assert_eq!(unparted(&still), (still.clone(), 0));
+    assert_eq!(unparted(&turned), (still, 2));
+    let slanted = (turned.iter())
+        .filter(|name| {
+            matches!(
+                name.path.as_slice(),
+                [RoleSeg::LoftWall(_), RoleSeg::AtStrut(_), RoleSeg::Turn(_)]
+            )
+        })
+        .count();
+    assert_eq!(slanted, 2, "each after the strut it is on");
+}
+
+/// **A wrapped loft's turn is named after the side it is on**: three
+/// circles, the middle one and the last aside from the first. The names of
+/// the seams and the sides are those of the three circles in line, where
+/// nothing turns.
+#[test]
+fn a_wrapped_lofts_turn_comes_after_the_name_its_side_has() {
+    let doc = empty("a-wrap-that-turns");
+    let circle = || LoopProgram::circle_split(0.0, 0.0, 1.0, 4, 0.0).unwrap();
+    let (doc, a) = drawn(doc, "Foot", circle());
+    let (doc, b) = drawn(doc, "Waist", circle());
+    let (doc, c) = drawn(doc, "Head", circle());
+    let (doc, loft) = insert(doc, three([a, b, c], [1.0, 2.0], LoftMatch::Wrap));
+    let ids = section_ids(&doc, loft);
+    let then = [(b, 1.0), (c, 2.0)].into_iter().zip(&ids[1..]);
+    let then = then.map(|((profile, z), &id)| {
+        let mut section = up(profile, z);
+        section.id = Some(id);
+        for along in [Axis3::X, Axis3::Y] {
+            let by = len(0.25);
+            section.station.push(StationMove::Slide { along, by });
+        }
+        section
+    });
+    let edit = DocEdit::SetLoftSections {
+        node: loft,
+        first: a.into(),
+        first_id: Some(ids[0]),
+        then: then.collect(),
+        matching: LoftMatch::Wrap,
+        fresh: Vec::new(),
+    };
+    let after = step(doc.clone(), edit).0;
+    let (still, turned) = (
+        every_part_has_a_name(&doc, loft),
+        every_part_has_a_name(&after, loft),
+    );
+    assert_eq!(unparted(&still), (still.clone(), 0));
+    assert_eq!(unparted(&turned), (still, 2));
+}
+
+/// **A piece's name fails once its seam turns no more, and the whole
+/// seam's once it does**, neither standing for the other.
+#[test]
+fn a_piece_of_a_turned_seam_does_not_become_the_seam() {
+    use editor_core::resolve::{Resolution, RunCtx};
+    let (still, loft, circle) = rectangle_to_split_circle(-135.0);
+    let turned = rephased(&still, circle, -30.0);
+    let (a, b) = (names(&still, loft), names(&turned, loft));
+    let ev = run(&still, &EvalOptions::default());
+    let ctx = RunCtx {
+        doc: &still,
+        eval: &ev,
+    };
+    let gone: Vec<_> = b.difference(&a).collect();
+    assert_eq!(gone.len(), 12, "four turns and eight pieces");
+    for name in gone {
+        let read = crate::fixture::resolve_at_mint(ctx, name);
+        let Resolution::Failed(failure) = read else {
+            panic!("{name:?} resolves to {read:?}")
+        };
+        if name.kind == editor_core::EntityKind::Edge {
+            assert!(!failure.offers.is_empty(), "{name:?} offers the seam");
+        }
+    }
+}
+
+/// **A loft whose seams turn stands at a dual with the plain
+/// evaluation's names**, as one whose seams do not turn does: a sensitivity
+/// reads its document there.
+#[test]
+fn a_turned_loft_has_its_plain_names_at_a_dual() {
+    use editor_core::NameTable;
+    let of = |table: Option<&NameTable>| -> Option<BTreeSet<StableName>> {
+        table.map(|table| table.iter().map(|(name, _)| name.clone()).collect())
+    };
+    let opts = EvalOptions::default();
+    let mut off = Vec::new();
+    for phase in [-135.0, -30.0] {
+        let (doc, loft, _) = rectangle_to_split_circle(phase);
+        let plain = of(run(&doc, &opts).table_at(loft));
+        assert!(plain.is_some(), "{phase}: the plain evaluation builds");
+        let dual: editor_core::Evaluation<geom_core::Dual64> =
+            editor_core::test_support::evaluate_bound(
+                &doc,
+                None,
+                &editor_core::CancelToken::new(),
+                &opts,
+                geom_core::Tol::witness(),
+            );
+        if of(dual.table_at(loft)) != plain {
+            off.push((phase, dual.node_error(loft).map(|e| e.kind.clone())));
+        }
+    }
+    assert!(off.is_empty(), "{off:#?}");
+}
