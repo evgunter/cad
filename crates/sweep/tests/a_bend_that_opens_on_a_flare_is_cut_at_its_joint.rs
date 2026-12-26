@@ -35,31 +35,14 @@ enum Tool {
     Drill { x: f64, radius: f64 },
 }
 
-const TOOLS: [(&str, Tool); 5] = [
-    (
-        "half-space",
-        Tool::Block([(0.037, 1.5), (-1.0, 1.0), (-0.5, 1.5)]),
-    ),
-    (
-        "notch",
-        Tool::Block([(0.137, 1.5), (-1.0, 1.0), (-0.041, 0.053)]),
-    ),
-    (
-        "corner",
-        Tool::Block([(0.1, 0.43), (0.11, 0.6), (-0.041, 0.053)]),
-    ),
-    (
-        "drill",
-        Tool::Drill {
-            x: 0.21,
-            radius: 0.06,
-        },
-    ),
-    (
-        "joint plane",
-        Tool::Block([(-1.0, 1.5), (-1.0, 1.0), (-0.5, 0.0)]),
-    ),
-];
+const HALF_SPACE: Tool = Tool::Block([(0.037, 1.5), (-1.0, 1.0), (-0.5, 1.5)]);
+const NOTCH: Tool = Tool::Block([(0.137, 1.5), (-1.0, 1.0), (-0.041, 0.053)]);
+const CORNER: Tool = Tool::Block([(0.1, 0.43), (0.11, 0.6), (-0.041, 0.053)]);
+const DRILL: Tool = Tool::Drill {
+    x: 0.21,
+    radius: 0.06,
+};
+const JOINT_PLANE: Tool = Tool::Block([(-1.0, 1.5), (-1.0, 1.0), (-0.5, 0.0)]);
 
 /// `∫ f` over `[a, b]` in `panels` panels of `sin`, which takes the
 /// square roots at a section's ends.
@@ -221,8 +204,19 @@ fn tool_volume(at: Tool) -> f64 {
     }
 }
 
-/// Every tool, op and order at `scale`, both operands moved by `pose`.
-fn cuts(scale: f64, pose: &Affine3<f64>) {
+/// The pose the smaller pipe is cut in.
+fn turned() -> Affine3<f64> {
+    let turn = Affine3::rotation_about_axis(
+        Point3::new(0.2, -0.1, 0.3),
+        Vec3::new(1.0, 2.0, -0.5).normalize(),
+        0.7,
+    );
+    Affine3::translation(Vec3::new(0.3, -0.7, 1.1)) * turn
+}
+
+/// The pipe and `at` at `scale`, both moved by `pose`, in every op and
+/// order.
+fn cut(at: Tool, scale: f64, pose: &Affine3<f64>) {
     let tol = Tol::witness();
     let run = |op, a: &AtRestBody<f64>, b: &AtRestBody<f64>| {
         boolean_op_with(op, a, b, SweepStrategy::Realized, tol)
@@ -237,55 +231,85 @@ fn cuts(scale: f64, pose: &Affine3<f64>) {
         pipe.body().unwrap().body.clone().into_body(),
         tol,
     );
+    let cutter = placed("the tool", &tool(at, scale, tol), pose, tol);
+    let common = shared(at);
+    let (pipe_less, tool_less) = (whole() - common, tool_volume(at) - common);
     let mut wrong = Vec::new();
-    for (name, at) in TOOLS {
-        let cutter = placed(name, &tool(at, scale, tol), pose, tol);
-        let common = shared(at);
-        let (pipe_less, tool_less) = (whole() - common, tool_volume(at) - common);
-        for (what, op, a, b, want) in [
-            (
-                "pipe − tool",
-                BooleanOp::Subtract,
-                &pipe,
-                &cutter,
-                pipe_less,
-            ),
-            (
-                "tool − pipe",
-                BooleanOp::Subtract,
-                &cutter,
-                &pipe,
-                tool_less,
-            ),
-            ("pipe ∩ tool", BooleanOp::Intersect, &pipe, &cutter, common),
-            ("tool ∩ pipe", BooleanOp::Intersect, &cutter, &pipe, common),
-        ] {
-            // The measurement resolves a boundary displacement of 1024 ε.
-            let budget = 1e-7_f64.max(2048.0 * tol.eps() * scale * scale);
-            let got = judged_within(run(op, a, b), Some(want * scale.powi(3)), tol, budget);
-            println!("{name}, {what}: {}", got.line);
-            if got.verdict != Verdict::Sound {
-                wrong.push(format!("{name}, {what}: {}", got.line));
-            }
+    for (what, op, a, b, want) in [
+        (
+            "pipe − tool",
+            BooleanOp::Subtract,
+            &pipe,
+            &cutter,
+            pipe_less,
+        ),
+        (
+            "tool − pipe",
+            BooleanOp::Subtract,
+            &cutter,
+            &pipe,
+            tool_less,
+        ),
+        ("pipe ∩ tool", BooleanOp::Intersect, &pipe, &cutter, common),
+        ("tool ∩ pipe", BooleanOp::Intersect, &cutter, &pipe, common),
+    ] {
+        // The measurement resolves a boundary displacement of 1024 ε.
+        let budget = 1e-7_f64.max(2048.0 * tol.eps() * scale * scale);
+        let got = judged_within(run(op, a, b), Some(want * scale.powi(3)), tol, budget);
+        println!("{what}: {}", got.line);
+        if got.verdict != Verdict::Sound {
+            wrong.push(format!("{what}: {}", got.line));
         }
     }
     assert!(wrong.is_empty(), "scale {scale}: {wrong:#?}");
 }
 
 #[test]
-fn every_cut_through_the_joint_builds() {
-    cuts(1.0, &Affine3::identity());
+fn a_half_space_through_the_joint_builds() {
+    cut(HALF_SPACE, 1.0, &Affine3::identity());
 }
 
 #[test]
-fn every_cut_through_the_joint_of_a_turned_and_smaller_pipe_builds() {
-    let turn = Affine3::rotation_about_axis(
-        Point3::new(0.2, -0.1, 0.3),
-        Vec3::new(1.0, 2.0, -0.5).normalize(),
-        0.7,
-    );
-    cuts(
-        0.1,
-        &(Affine3::translation(Vec3::new(0.3, -0.7, 1.1)) * turn),
-    );
+fn a_half_space_through_the_joint_builds_turned_and_smaller() {
+    cut(HALF_SPACE, 0.1, &turned());
+}
+
+#[test]
+fn a_notch_at_the_joint_builds() {
+    cut(NOTCH, 1.0, &Affine3::identity());
+}
+
+#[test]
+fn a_notch_at_the_joint_builds_turned_and_smaller() {
+    cut(NOTCH, 0.1, &turned());
+}
+
+#[test]
+fn a_corner_at_the_joint_builds() {
+    cut(CORNER, 1.0, &Affine3::identity());
+}
+
+#[test]
+fn a_corner_at_the_joint_builds_turned_and_smaller() {
+    cut(CORNER, 0.1, &turned());
+}
+
+#[test]
+fn a_drill_through_the_joint_builds() {
+    cut(DRILL, 1.0, &Affine3::identity());
+}
+
+#[test]
+fn a_drill_through_the_joint_builds_turned_and_smaller() {
+    cut(DRILL, 0.1, &turned());
+}
+
+#[test]
+fn the_plane_of_the_joint_builds() {
+    cut(JOINT_PLANE, 1.0, &Affine3::identity());
+}
+
+#[test]
+fn the_plane_of_the_joint_builds_turned_and_smaller() {
+    cut(JOINT_PLANE, 0.1, &turned());
 }

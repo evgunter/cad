@@ -204,11 +204,14 @@ fn seats() -> Vec<Seat> {
         let (sin, cos) = (r / big).asin().sin_cos();
         let tilted = Vec3::new(-sin, 0.0, cos);
         let centre = Point3::new(0.0, r, 0.0);
+        // The plane crosses the torus here, so the normals' orientation
+        // flips on the way round: the plane, which has no curvature for it
+        // to sign, is the second.
         let bitangent = plane(O, tilted);
         out.push(of(
             "villarceau",
             "bitangent plane",
-            [bitangent, ring],
+            [ring, bitangent],
             centre,
             tilted,
             big,

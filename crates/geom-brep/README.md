@@ -896,8 +896,10 @@ rolling ball's band touches its supports, and a chamfer's crosses them.
 
 `tangent/drift.rs` bounds `|dκ/dt|` for one surface's curvature `κ` across
 a circle, and the drift between two samples is the step times the two
-surfaces' sum. One bound serves every pose of the circle. This is its
-argument.
+surfaces' sum, `κ_rel` being `κ₁ − σκ₂` with one orientation `σ` for the
+whole edge. That `σ` does not turn over between samples is the contact
+class's to show (a tangency holds the normals parallel all along the
+edge). One bound serves every pose of the circle. This is its argument.
 
 **What it supposes.** Over the whole window `h` of the parameter that is
 being certified, the circle stands within ε of the surface, ε the band's
