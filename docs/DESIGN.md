@@ -2025,6 +2025,17 @@ the build. Its subject may be `min distance(a, b)` between two selections,
 decided by ERROR-DESIGN E7's sweep at the bound without computing the
 minimum.
 
+**What a part is for is said by its author, and by nothing else.** Some
+questions about a part have no answer until its author says what is
+meant: which way it leaves its mould, and how much its walls must lean.
+Each is an assertion that carries what was meant, and on a part where
+nobody asserted it nothing is said, since a direction guessed for a part
+that nobody moulds is a finding about nothing ([intrinsic.no-guess]).
+Such a requirement is decided as it stands, with no value computed that
+arithmetic could then read. Today these are a clearance, and DRAFT-DESIGN
+DR6's two: that a body releases along a pull, and that faces have a
+least draft.
+
 **Existence is a claim.** Every body seat takes ∅ as a normal body
 ([topology.conventions]), so that a body exists is something an author
 asserts. `solids(x)` counts the solids in `x`: `assert(solids(x) ≥ 1)`
