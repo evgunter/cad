@@ -333,21 +333,13 @@ pub(crate) struct EdgeSpec {
 /// dangling references and shape mismatches into named errors.
 pub(crate) struct Resolver<'a> {
     file: &'a StepFile,
-    /// The units of the context being read, which [`Self::read_in`] sets
-    /// from the representation that holds what is read next. EVERY length
-    /// the resolver reads passes through [`Self::as_length`] and every
-    /// angle through [`Self::as_angle`], and those read this alone, so a
-    /// value is read in its own representation's unit or not at all.
-    /// `None` until a representation is entered.
-    units: std::cell::RefCell<Option<ContextUnits>>,
+    /// Each context's unit asked about so far.
+    units: std::cell::RefCell<BTreeMap<(u64, Quantity), Option<Scale>>>,
     /// Each representation asked about so far.
     representations: std::cell::RefCell<BTreeMap<u64, std::rc::Rc<Representation>>>,
-    /// ε_in in kernel metres (the declared uncertainty, scaled with every
-    /// other length) and the band the part being read is read at: the
-    /// interpretation budget, spent by every reading that decides what the
-    /// file means ([`interpret`]). Each part has its own
+    /// What entities were read as, by how they were read
     /// ([`Resolver::read_in`]).
-    budget: std::cell::Cell<interpret::FileBand>,
+    kept: std::cell::RefCell<std::collections::HashMap<HowRead, std::rc::Rc<Kept>>>,
     /// The run's tolerance, which the snap catalogue reads an exact
     /// relation at ([`crate::snap`]).
     tol: geom_core::Tol,
@@ -363,17 +355,58 @@ pub(crate) struct Resolver<'a> {
     /// so a carrier read once per incident edge records once
     /// ([`crate::CurvePromotion`]) — never silent.
     curve_promotions: std::cell::RefCell<BTreeMap<u64, CurvePromotion>>,
+}
+
+/// **A representation being read**: the one place a length or an angle is
+/// read from, since [`Self::as_length`] and [`Self::as_angle`] need the
+/// units that this holds. Made by [`Resolver::read_in`].
+///
+/// It derefs to the [`Resolver`], which reads whatever has no unit.
+struct Within<'r, 'a> {
+    resolver: &'r Resolver<'a>,
+    /// The context that states the units.
+    context: u64,
+    /// ε_in in kernel metres and the band that this representation is read
+    /// at: the interpretation budget, spent by every reading that decides
+    /// what the file means ([`interpret`]).
+    band: interpret::FileBand,
+    /// The units, and what else keys what is kept.
+    how: HowRead,
+    kept: std::rc::Rc<Kept>,
+}
+
+impl<'a> std::ops::Deref for Within<'_, 'a> {
+    type Target = Resolver<'a>;
+    fn deref(&self) -> &Resolver<'a> {
+        self.resolver
+    }
+}
+
+/// **All that decides what a record is read as**, beside the record: the
+/// units and the band. Two representations that agree in it read a record
+/// they share alike.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct HowRead {
+    length: Stated,
+    angle: Stated,
+    /// ε_in's bits.
+    eps_in: u64,
+}
+
+/// What entities were read as in one way of reading them ([`HowRead`]).
+#[derive(Debug, Default)]
+struct Kept {
     /// The promotions whose carrier covers PART of its analytic curve
-    /// (an open arc, a chord), keyed as `curve_promotions`: the
-    /// analytic curve's parameter range it covers, which bounds every
-    /// edge's trim on it ([`Self::edge`]) and is a wireframe curve's
-    /// span ([`Self::curve_set`]).
+    /// (an open arc, a chord), by the curve's entity id: the analytic
+    /// curve's parameter range it covers, which bounds every edge's trim
+    /// on it ([`Within::edge`]) and is a wireframe curve's span
+    /// ([`Within::curve_set`]).
     partial_promotions: std::cell::RefCell<BTreeMap<u64, (f64, f64)>>,
     /// Each surface entity as interpretation reads it, keyed by entity
     /// id: recognition acts on the record, once, whichever faces cite it.
     interpreted: std::cell::RefCell<BTreeMap<u64, Interpreted>>,
-    /// The surface entities whose reading is reported, once for each
-    /// reading, against the first face citing it: its healed sides
+    /// The surface entities whose reading is reported, once, against the
+    /// first face citing it: its healed sides
     /// ([`NormalizationKind::CollapsedSideMadeOne`]) and its promotion
     /// ([`NormalizationKind::SurfacePromotion`]).
     promotions_reported: std::cell::RefCell<std::collections::BTreeSet<u64>>,
@@ -395,40 +428,45 @@ struct Interpreted {
 }
 
 impl<'a> Resolver<'a> {
-    /// The band of the part being read.
-    fn budget(&self) -> interpret::FileBand {
-        self.budget.get()
-    }
-
     /// **Reads what follows as `rep` states it**: in the units of its own
-    /// context, at `band`. What an entity was read as is dropped where
-    /// either moves: a surface or curve two parts share is read, and
-    /// reported, again for each.
-    fn read_in(
-        &self,
+    /// context, at `band`. A surface or curve that two parts share is read,
+    /// and reported, once for each way that they read it.
+    fn read_in<'r>(
+        &'r self,
         from: u64,
         rep: u64,
         band: interpret::FileBand,
-    ) -> Result<(), StepImportError> {
-        let units = self.representation(from, rep)?.units.clone();
-        let moved = !self
-            .units
-            .borrow()
-            .as_ref()
-            .is_some_and(|read| read.reads_as(&units))
-            || self.budget().eps_in().to_bits() != band.eps_in().to_bits();
-        if moved {
-            self.interpreted.borrow_mut().clear();
-            self.partial_promotions.borrow_mut().clear();
-            self.promotions_reported.borrow_mut().clear();
-        }
-        *self.units.borrow_mut() = Some(units);
-        self.budget.set(band);
-        Ok(())
+    ) -> Result<Within<'r, 'a>, StepImportError> {
+        let context = self.representation(from, rep)?.context;
+        let stated = |quantity| match self.context_unit(context, quantity) {
+            Ok(Some(unit)) => Stated::Unit(unit),
+            Ok(None) => Stated::None,
+            Err(_) => Stated::Refused { context },
+        };
+        let how = HowRead {
+            length: stated(Quantity::Length),
+            angle: stated(Quantity::Angle),
+            eps_in: band.eps_in().to_bits(),
+        };
+        let kept = self
+            .kept
+            .borrow_mut()
+            .entry(how.clone())
+            .or_default()
+            .clone();
+        Ok(Within {
+            resolver: self,
+            context,
+            band,
+            how,
+            kept,
+        })
     }
 
-    /// The representation `id`: its items, and the units its context
-    /// states.
+    /// The representation `id`: its items, and its context. A complex
+    /// instance is one by its `REPRESENTATION` part, and a simple one by
+    /// the shape that every subtype's record begins with, since not all
+    /// their names say so (`SHAPE_REPRESENTATION_WITH_PARAMETERS`).
     fn representation(
         &self,
         from: u64,
@@ -439,7 +477,9 @@ impl<'a> Resolver<'a> {
         }
         let expected = "a representation (name, (items), #context)";
         let args = match self.instance(from, id)?.records.as_slice() {
-            [(kw, args)] if kw.ends_with("REPRESENTATION") => args,
+            [(_, args)] if matches!(args.as_slice(), [_, Value::List(_), Value::Ref(_), ..]) => {
+                args
+            }
             records => records
                 .iter()
                 .find_map(|(kw, args)| (kw == "REPRESENTATION").then_some(args))
@@ -461,10 +501,37 @@ impl<'a> Resolver<'a> {
                     _ => None,
                 })
                 .collect(),
-            units: context_units(self, id, context)?,
+            context,
         });
         self.representations.borrow_mut().insert(id, read.clone());
         Ok(read)
+    }
+
+    /// Records a placement move ([`NormalizationKind::PlacementReMinted`])
+    /// keyed by `id`, once: the farthest of its readings', where two
+    /// representations state one placement in two units.
+    fn report_placement(&self, id: u64, moved_by: f64) {
+        let mut normalizations = self.normalizations.borrow_mut();
+        for n in normalizations.iter_mut() {
+            if let NormalizationKind::PlacementReMinted {
+                transform,
+                moved_by: said,
+            } = &mut n.kind
+                && *transform == id
+            {
+                *said = said.max(moved_by);
+                return;
+            }
+        }
+        normalizations.push(StructureNormalization {
+            face: id,
+            kind: NormalizationKind::PlacementReMinted {
+                transform: id,
+                moved_by,
+            },
+            file_census: FaceCensus::EMPTY,
+            kernel_census: FaceCensus::EMPTY,
+        });
     }
 
     /// The instance behind `id`, or a dangling-reference error naming
@@ -591,7 +658,12 @@ fn as_bool(id: u64, value: &Value, expected: &'static str) -> Result<bool, StepI
     }
 }
 
-impl<'a> Resolver<'a> {
+impl Within<'_, '_> {
+    /// The band this representation is read at.
+    fn budget(&self) -> interpret::FileBand {
+        self.band
+    }
+
     /// `value` as a **length**, in kernel metres by the unit of the context
     /// being read. A context that states no length unit refuses.
     fn as_length(
@@ -601,7 +673,7 @@ impl<'a> Resolver<'a> {
         expected: &'static str,
     ) -> Result<f64, StepImportError> {
         let raw = as_real(id, value, expected)?;
-        in_kernel_units(id, value, self.in_unit(raw, |u| &u.length, NO_LENGTH_UNIT)?)
+        in_kernel_units(id, value, self.in_unit(raw, Quantity::Length)?)
     }
 
     /// `value` as an **angle**, in kernel radians by the unit of the
@@ -615,32 +687,22 @@ impl<'a> Resolver<'a> {
         expected: &'static str,
     ) -> Result<f64, StepImportError> {
         let raw = as_real(id, value, expected)?;
-        in_kernel_units(id, value, self.in_unit(raw, |u| &u.angle, NO_ANGLE_UNIT)?)
+        in_kernel_units(id, value, self.in_unit(raw, Quantity::Angle)?)
     }
 
-    /// `raw` times the factor of `unit` in the context being read: its
+    /// `raw` times the factor of the context's unit for `quantity`: its
     /// decimal times the exact factor, rounded once, and the bits
-    /// themselves at a factor of 1. A context that does not state the unit
-    /// refuses as `missing`.
-    fn in_unit(
-        &self,
-        raw: f64,
-        unit: impl FnOnce(&ContextUnits) -> &Option<Scale>,
-        missing: &'static str,
-    ) -> Result<f64, StepImportError> {
-        let units = self.units.borrow();
-        let Some(units) = units.as_ref() else {
-            unreachable!(
-                "a length or an angle is read inside a representation, which `read_in` enters"
-            )
+    /// themselves at a factor of 1. A context that states no such unit, or
+    /// none that can be read, refuses here, where one is needed.
+    fn in_unit(&self, raw: f64, quantity: Quantity) -> Result<f64, StepImportError> {
+        let stated = match quantity {
+            Quantity::Length => &self.how.length,
+            Quantity::Angle => &self.how.angle,
         };
-        match unit(units) {
-            Some(scale) => Ok(scale.apply(raw)),
-            None => Err(StepImportError::MalformedRecord {
-                id: units.context,
-                expected: missing,
-            }),
+        if let Stated::Unit(unit) = stated {
+            return Ok(unit.apply(raw));
         }
+        Ok(self.required_unit(self.context, quantity)?.apply(raw))
     }
 
     /// A fresh entity id for minted topology (module docs).
@@ -801,33 +863,6 @@ impl<'a> Resolver<'a> {
             .is_err()
             .then(|| in_box_displacement(&built.to_affine(), &normalized));
         Ok((frame, built, moved))
-    }
-
-    /// Records a placement move ([`NormalizationKind::PlacementReMinted`])
-    /// keyed by `id`, once: the farthest of its readings', where two
-    /// representations state one placement in two units.
-    fn report_placement(&self, id: u64, moved_by: f64) {
-        let mut normalizations = self.normalizations.borrow_mut();
-        for n in normalizations.iter_mut() {
-            if let NormalizationKind::PlacementReMinted {
-                transform,
-                moved_by: said,
-            } = &mut n.kind
-                && *transform == id
-            {
-                *said = said.max(moved_by);
-                return;
-            }
-        }
-        normalizations.push(StructureNormalization {
-            face: id,
-            kind: NormalizationKind::PlacementReMinted {
-                transform: id,
-                moved_by,
-            },
-            file_census: FaceCensus::EMPTY,
-            kernel_census: FaceCensus::EMPTY,
-        });
     }
 
     /// An `ADVANCED_FACE`'s surface reference → the kernel surface, its
@@ -1492,7 +1527,7 @@ impl<'a> Resolver<'a> {
                         covers,
                     } => {
                         if let Some(covers) = covers {
-                            self.partial_promotions.borrow_mut().insert(id, covers);
+                            self.kept.partial_promotions.borrow_mut().insert(id, covers);
                         }
                         // One record for a curve that two parts read, its
                         // residual the larger of theirs.
@@ -1541,7 +1576,7 @@ impl<'a> Resolver<'a> {
     /// face `face`: read and tested for promotion the first time a face
     /// cites it, the same reading answered to every later one.
     fn interpreted(&self, face: u64, surface_id: u64) -> Result<Interpreted, StepImportError> {
-        if let Some(known) = self.interpreted.borrow().get(&surface_id) {
+        if let Some(known) = self.kept.interpreted.borrow().get(&surface_id) {
             return Ok(known.clone());
         }
         let mut surface = self.surface(face, surface_id)?;
@@ -1584,7 +1619,8 @@ impl<'a> Resolver<'a> {
                 }
             }
         }
-        self.interpreted
+        self.kept
+            .interpreted
             .borrow_mut()
             .insert(surface_id, read.clone());
         Ok(read)
@@ -1656,7 +1692,12 @@ impl<'a> Resolver<'a> {
         if let Some((_, _, true)) = promoted {
             sense = !sense;
         }
-        if self.promotions_reported.borrow_mut().insert(surface_id) {
+        if self
+            .kept
+            .promotions_reported
+            .borrow_mut()
+            .insert(surface_id)
+        {
             let census = bounds_census(&bound_specs, edges);
             let healings = healed
                 .iter()
@@ -2191,7 +2232,12 @@ impl<'a> Resolver<'a> {
         // A carrier promoted from a spline that covers part of its
         // analytic curve: the edge's trim is the stated spline's only
         // where it lies inside what the spline covers, in order.
-        let covers = self.partial_promotions.borrow().get(&curve_id).copied();
+        let covers = self
+            .kept
+            .partial_promotions
+            .borrow()
+            .get(&curve_id)
+            .copied();
         let (t0, t1) = match covers {
             Some(covers) => geometry::trim_within(id, &carrier, (t0, t1), covers, self.budget())?,
             None => (t0, t1),
@@ -2381,7 +2427,12 @@ impl<'a> Resolver<'a> {
         for element in as_list(id, elements, expected)? {
             let curve_id = as_ref(id, element, expected)?;
             let carrier = self.curve(id, curve_id)?;
-            let span = self.partial_promotions.borrow().get(&curve_id).copied();
+            let span = self
+                .kept
+                .partial_promotions
+                .borrow()
+                .get(&curve_id)
+                .copied();
             curves.push(crate::WireframeCurve { carrier, span });
         }
         Ok(curves)
@@ -2760,28 +2811,6 @@ fn check_unit(
     })
 }
 
-/// The **length** factor of `records` into meters (a `LENGTH_UNIT`
-/// composed with an `SI_UNIT` metre or with a `CONVERSION_BASED_UNIT`
-/// over one), or `None` when the record is not a length.
-fn length_factor(
-    r: &Resolver<'_>,
-    id: u64,
-    records: &[Record],
-) -> Result<Option<Scale>, StepImportError> {
-    if !records.iter().any(|(kw, _)| kw == "LENGTH_UNIT") {
-        return Ok(None);
-    }
-    match check_unit(r, id, records, 0)? {
-        UnitKind::Length(factor) => Ok(Some(factor)),
-        // A LENGTH_UNIT composed with a radian is a malformed context,
-        // not a unit the subset merely lacks.
-        _ => Err(StepImportError::UnsupportedUnit {
-            id,
-            found: instance_name(records),
-        }),
-    }
-}
-
 /// The representation contexts the file's own **geometry roots** name
 /// (M7-4 Leg B): for every representation that holds a
 /// `MANIFOLD_SOLID_BREP` or a `GEOMETRIC_CURVE_SET`, its context
@@ -2914,7 +2943,8 @@ impl Resolver<'_> {
             as_ref(id, from_ref, expected)?,
             as_ref(id, to_ref, expected)?,
         );
-        if placed.units.length != holder.units.length
+        if self.required_unit(placed.context, Quantity::Length)?
+            != self.required_unit(holder.context, Quantity::Length)?
             && !(placed.items.contains(&one) && holder.items.contains(&two))
         {
             return Err(refuse(
@@ -2924,10 +2954,8 @@ impl Resolver<'_> {
                  placement is stated in",
             ));
         }
-        self.read_in(from, rep, band)?;
-        let (_, ma, da) = self.placement_built(id, one)?;
-        self.read_in(from, into, band)?;
-        let (_, mb, db) = self.placement_built(id, two)?;
+        let (_, ma, da) = self.read_in(from, rep, band)?.placement_built(id, one)?;
+        let (_, mb, db) = self.read_in(from, into, band)?.placement_built(id, two)?;
         // B ∘ A⁻¹, composed as motions: `A⁻¹` is `A`'s transpose, and
         // the product is `Affine3`'s own, bit for bit.
         let motion = ma.inverse().and_then(|ai| mb.compose(ai)).map_err(|_| {
@@ -2943,8 +2971,7 @@ impl Resolver<'_> {
         // entry bounds every move its interpretation made: the frames'
         // builds, and the snap to the identity where it moves any point.
         let displacement = in_box_displacement(&motion.to_affine(), &Affine3::identity());
-        let identity =
-            self.budget().read(Reading::PlacementIdentity, displacement) == interpret::Read::Zero;
+        let identity = band.read(Reading::PlacementIdentity, displacement) == interpret::Read::Zero;
         let snap = (identity && displacement != 0.0).then_some(displacement);
         let moves = [da, db, snap];
         if moves.iter().any(Option::is_some) {
@@ -3047,41 +3074,73 @@ struct ContentRoots {
     contexts: std::collections::BTreeSet<u64>,
 }
 
-/// **The units one representation context states**, as factors into the
-/// kernel's. A unit it does not state is `None`, and what is stated in it
-/// refuses where it is read ([`Resolver::as_length`],
-/// [`Resolver::as_angle`]): another context's says nothing about it.
-#[derive(Clone, Debug)]
-struct ContextUnits {
-    /// The context.
-    context: u64,
-    /// Metres per length unit.
-    length: Option<Scale>,
-    /// Radians per plane-angle unit.
-    angle: Option<Scale>,
+/// A quantity whose unit a representation's context states.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Quantity {
+    Length,
+    /// A plane angle.
+    Angle,
 }
 
-/// What a context that states no length unit lacks.
-const NO_LENGTH_UNIT: &str = "a representation context that states a length unit (a metre, \
-                              prefixed or not, or a conversion based on one), which the \
-                              lengths of its representation are read in";
-/// What a context that states no plane-angle unit lacks.
-const NO_ANGLE_UNIT: &str = "a representation context that states a plane-angle unit (a \
-                             radian, or a conversion based on one), which the half-angle of a \
-                             cone in its representation is read in";
-
-impl ContextUnits {
-    /// Whether what is stated in one context reads the same in the other.
-    fn reads_as(&self, other: &Self) -> bool {
-        self.length == other.length && self.angle == other.angle
+impl Quantity {
+    /// The part of a unit's record that claims this quantity.
+    fn claim(self) -> &'static str {
+        match self {
+            Self::Length => "LENGTH_UNIT",
+            Self::Angle => "PLANE_ANGLE_UNIT",
+        }
     }
 
-    /// Whether a solid stated in both contexts would be two solids: their
-    /// lengths scale apart, or their angles where both state a unit.
-    fn contradicts(&self, other: &Self) -> bool {
-        self.length != other.length
-            || matches!((&self.angle, &other.angle), (Some(a), Some(b)) if a != b)
+    /// The factor into the kernel's unit, of a unit of this quantity.
+    fn factor(self, unit: UnitKind) -> Option<Scale> {
+        match (self, unit) {
+            (Self::Length, UnitKind::Length(f)) | (Self::Angle, UnitKind::Angle(f)) => Some(f),
+            _ => None,
+        }
     }
+
+    /// What a context that states no such unit lacks.
+    fn missing(self) -> &'static str {
+        match self {
+            Self::Length => {
+                "a representation context that states a length unit (a metre, prefixed or \
+                 not, or a conversion based on one), which the lengths of its representation \
+                 are read in"
+            }
+            Self::Angle => {
+                "a representation context that states a plane-angle unit (a radian, or a \
+                 conversion based on one), which the half-angle of a cone in its \
+                 representation is read in"
+            }
+        }
+    }
+
+    /// What a context that states two of them does.
+    fn second(self) -> &'static str {
+        match self {
+            Self::Length => {
+                "a second, different length unit in one representation context (two make \
+                 every coordinate stated in it ambiguous)"
+            }
+            Self::Angle => {
+                "a second, different plane-angle unit in one representation context (two \
+                 make every angle stated in it ambiguous)"
+            }
+        }
+    }
+}
+
+/// What a context says of one quantity's unit.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum Stated {
+    /// The unit's factor into the kernel's.
+    Unit(Scale),
+    None,
+    /// It states two, or one that is not read. A value that needs it
+    /// refuses ([`Within::in_unit`]), and a file that needs none does not.
+    Refused {
+        context: u64,
+    },
 }
 
 /// One representation, as far as the units of its items need it.
@@ -3089,68 +3148,95 @@ impl ContextUnits {
 struct Representation {
     /// The entities it lists.
     items: std::collections::BTreeSet<u64>,
-    /// The units they are stated in.
-    units: ContextUnits,
+    /// The context they are stated in.
+    context: u64,
 }
 
-/// **The units context `id` states**, by resolution: every reference of
-/// its `GLOBAL_UNIT_ASSIGNED_CONTEXT` must be a unit this reader can carry
-/// ([`check_unit`]). Two that state one quantity in two units leave its
-/// items' meaning ambiguous and refuse.
-///
-/// Only the contexts that something read is stated in are asked: those of
-/// the representations that hold content or that a placement relates. A
-/// file may also carry a kg/m³ `DERIVED_UNIT` for a mass property, a
-/// dimensionless context for each pcurve, and a context that nothing
-/// references, which say nothing about any of them.
-fn context_units(r: &Resolver<'_>, from: u64, id: u64) -> Result<ContextUnits, StepImportError> {
-    let mut units = ContextUnits {
-        context: id,
-        length: None,
-        angle: None,
-    };
-    let note = |slot: &mut Option<Scale>, uid: u64, factor: Scale, second: &str| {
-        if slot.as_ref().is_some_and(|stated| *stated != factor) {
-            return Err(StepImportError::UnsupportedUnit {
-                id: uid,
-                found: second.to_owned(),
-            });
+impl Resolver<'_> {
+    /// **The unit that context `id` states for `quantity`**, by
+    /// resolution, or `None`. Two different ones leave its items' meaning
+    /// ambiguous and refuse, as does one that this reader cannot carry
+    /// ([`check_unit`]).
+    ///
+    /// It answers what it is asked: a unit of another quantity (a mass, a
+    /// time, a ratio) says nothing about this one and is passed over.
+    fn context_unit(&self, id: u64, quantity: Quantity) -> Result<Option<Scale>, StepImportError> {
+        if let Some(known) = self.units.borrow().get(&(id, quantity)) {
+            return Ok(known.clone());
         }
-        *slot = Some(factor);
-        Ok(())
-    };
-    for (kw, args) in &r.instance(from, id)?.records {
-        if kw != "GLOBAL_UNIT_ASSIGNED_CONTEXT" {
-            continue;
-        }
-        let expected = "GLOBAL_UNIT_ASSIGNED_CONTEXT((unit references))";
-        let [stated] = args.as_slice() else {
-            return Err(StepImportError::MalformedRecord { id, expected });
-        };
-        for unit in as_list(id, stated, expected)? {
-            let uid = as_ref(id, unit, expected)?;
-            let records = &r.instance(id, uid)?.records;
-            // A record claiming a length must resolve to one.
-            if let Some(factor) = length_factor(r, uid, records)? {
-                note(
-                    &mut units.length,
-                    uid,
-                    factor,
-                    "a second, different length unit in one representation context (two make \
-                     every coordinate stated in it ambiguous)",
-                )?;
-            } else if let UnitKind::Angle(factor) = check_unit(r, uid, records, 0)? {
-                note(
-                    &mut units.angle,
-                    uid,
-                    factor,
-                    "a second, different plane-angle unit in one representation context (two \
-                     make every angle stated in it ambiguous)",
-                )?;
+        let mut stated: Option<Scale> = None;
+        for (kw, args) in &self.instance(id, id)?.records {
+            if kw != "GLOBAL_UNIT_ASSIGNED_CONTEXT" {
+                continue;
+            }
+            let expected = "GLOBAL_UNIT_ASSIGNED_CONTEXT((unit references))";
+            let [units] = args.as_slice() else {
+                return Err(StepImportError::MalformedRecord { id, expected });
+            };
+            for unit in as_list(id, units, expected)? {
+                let uid = as_ref(id, unit, expected)?;
+                let records = &self.instance(id, uid)?.records;
+                let Some(factor) = self.unit_of(uid, records, quantity)? else {
+                    continue;
+                };
+                if stated.as_ref().is_some_and(|first| *first != factor) {
+                    return Err(StepImportError::UnsupportedUnit {
+                        id: uid,
+                        found: quantity.second().to_owned(),
+                    });
+                }
+                stated = Some(factor);
             }
         }
+        self.units
+            .borrow_mut()
+            .insert((id, quantity), stated.clone());
+        Ok(stated)
     }
-    Ok(units)
+
+    /// The factor of the unit `records` into the kernel's, or `None` where
+    /// it is no unit of `quantity`. One that claims the quantity has to
+    /// resolve to it: a `LENGTH_UNIT` composed with a radian is malformed.
+    fn unit_of(
+        &self,
+        id: u64,
+        records: &[Record],
+        quantity: Quantity,
+    ) -> Result<Option<Scale>, StepImportError> {
+        let claims = records.iter().any(|(kw, _)| kw == quantity.claim());
+        match check_unit(self, id, records, 0) {
+            Ok(unit) => match quantity.factor(unit) {
+                None if claims => Err(StepImportError::UnsupportedUnit {
+                    id,
+                    found: instance_name(records),
+                }),
+                factor => Ok(factor),
+            },
+            Err(refused) if claims => Err(refused),
+            Err(_) => Ok(None),
+        }
+    }
+
+    /// [`Self::context_unit`], refusing where the context states none.
+    fn required_unit(&self, id: u64, quantity: Quantity) -> Result<Scale, StepImportError> {
+        self.context_unit(id, quantity)?
+            .ok_or(StepImportError::MalformedRecord {
+                id,
+                expected: quantity.missing(),
+            })
+    }
+
+    /// Whether a solid stated in both contexts would be two solids: their
+    /// lengths scale apart, or their angles where both state a unit.
+    fn contradict(&self, one: u64, other: u64) -> Result<bool, StepImportError> {
+        let angles = (
+            self.context_unit(one, Quantity::Angle)?,
+            self.context_unit(other, Quantity::Angle)?,
+        );
+        Ok(self.required_unit(one, Quantity::Length)?
+            != self.required_unit(other, Quantity::Length)?
+            || matches!(angles, (Some(a), Some(b)) if a != b))
+    }
 }
 
 /// The uncertainty each of the `governing` contexts declares, in kernel
@@ -3178,7 +3264,7 @@ fn context_uncertainties(
                 // than zero; a declaration that is negative or
                 // not finite is no budget any band reads.
                 if !(value.is_finite() && value >= 0.0) {
-                    return Err(r.budget().refused(
+                    return Err(interpret::FileBand::unread().refused(
                         uid,
                         interpret::Refusal::InvalidRoot {
                             what: "the file's declared uncertainty (its coincidence \
@@ -3228,7 +3314,7 @@ impl<'a> Resolver<'a> {
         };
         let uid = as_ref(id, unit_ref, expected)?;
         let unit_instance = self.instance(id, uid)?;
-        let Some(factor) = length_factor(self, uid, &unit_instance.records)? else {
+        let Some(factor) = self.unit_of(uid, &unit_instance.records, Quantity::Length)? else {
             return Err(StepImportError::UnsupportedUnit {
                 id: uid,
                 found: instance_name(&unit_instance.records),
@@ -3458,19 +3544,7 @@ fn resolve_instances(
     // One path is one instance, and a representation placed twice into its
     // holder doubles the paths, so the file could ask for any number of
     // them. They are counted before one is walked.
-    let mut counted = BTreeMap::new();
-    let mut work = Counter::new(Allowed::fixed(ASSEMBLY_PLACEMENTS));
-    for (&rep, mine) in owners {
-        let cost =
-            placements_above(&relationships, &from, rep, &mut counted)?.saturating_mul(mine.len());
-        if !work.admits(cost) {
-            return Err(StepImportError::AssemblySpent {
-                id: rep,
-                out: work.ran_out(),
-            });
-        }
-        work.spend(cost);
-    }
+    count_walks(&relationships, &from, owners)?;
     let mut out = Vec::new();
     let mut used = vec![false; relationships.len()];
     for (start, e) in relationships.iter().enumerate() {
@@ -3565,27 +3639,85 @@ struct Edge {
     map: Option<geom_core::RigidMotion<f64>>,
 }
 
-/// The placements that one file's instances may take.
+/// The copies that one file's assembly may make of its solids.
 ///
-/// Each copy takes at least one, so this bounds the copies too. The size
-/// is where an import stops being worth starting: each copy is a body of
-/// its own, checked against the rest, so the time grows as their square.
-/// Copies of a cube take 3 s at 2¹⁰ and 50 s at 2¹² (a release build),
-/// which is hours at 2¹⁶, and few solids are smaller. What the walk holds
-/// there is some megabytes.
+/// The size is where an import stops being worth starting: each copy is a
+/// body of its own, checked against the rest, so the time grows as their
+/// square. Copies of a cube take 3 s at 2¹⁰ and 50 s at 2¹² (a release
+/// build), which is three to four hours at 2¹⁶, and few solids are
+/// smaller.
 // work-bound: cap — nothing is instanced, and the bound is named (`StepImportError::AssemblySpent`)
-const ASSEMBLY_PLACEMENTS: Cap = Cap::new(
+const ASSEMBLY_COPIES: Cap = Cap::new(
     &Counted {
-        name: "assembly_placements",
-        unit: "placements of a solid by the file's assembly",
+        name: "assembly_copies",
+        unit: "copies of a solid that the file's assembly places",
     },
     1 << 16,
 );
 
-/// **How many placements the walk up from representation `rep` takes**:
-/// one for each edge out of it, and for each what the walk up from its
-/// holder takes. At least one for each instance of `rep`, and saturating
-/// where the count passes a `usize`. Each representation is counted once
+/// The placements that the walks from one file's parts may compose.
+///
+/// A copy composes one placement for each level above it, so few copies
+/// far down cost as many copies near the root do. A step takes some 100
+/// ns (a release build) and holds nothing once it is taken, so the size
+/// is some 7 s of them. No assembly that is worth reading nears it: 2¹⁶
+/// copies reach it at a thousand levels.
+// work-bound: cap — nothing is instanced, and the bound is named (`StepImportError::AssemblySpent`)
+const ASSEMBLY_STEPS: Cap = Cap::new(
+    &Counted {
+        name: "assembly_steps",
+        unit: "placements composed along the paths of the file's assembly",
+    },
+    1 << 26,
+);
+
+/// What the walk up from one representation comes to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Walk {
+    /// The paths to a representation that nothing places, each one copy of
+    /// what the representation holds.
+    paths: usize,
+    /// The placements composed along them, one shared by several paths up
+    /// to where they part counted once.
+    steps: usize,
+}
+
+/// **Holds the walks from `owners`, the representations with content, to
+/// [`ASSEMBLY_COPIES`] and [`ASSEMBLY_STEPS`]**, summed over the file.
+///
+/// # Errors
+///
+/// A cycle anywhere in the assembly, ahead of either bound: what it states
+/// is no assembly, however few copies the rest asks for.
+fn count_walks(
+    edges: &[Edge],
+    from: &BTreeMap<u64, Vec<usize>>,
+    owners: &BTreeMap<u64, Vec<usize>>,
+) -> Result<(), StepImportError> {
+    let mut counted = BTreeMap::new();
+    for &rep in from.keys() {
+        walk_above(edges, from, rep, &mut counted)?;
+    }
+    let mut copies = Counter::new(Allowed::fixed(ASSEMBLY_COPIES));
+    let mut steps = Counter::new(Allowed::fixed(ASSEMBLY_STEPS));
+    for (&rep, mine) in owners {
+        let walk = walk_above(edges, from, rep, &mut counted)?;
+        let made = walk.paths.saturating_mul(mine.len());
+        for (work, cost) in [(&mut copies, made), (&mut steps, walk.steps)] {
+            if !work.admits(cost) {
+                return Err(StepImportError::AssemblySpent {
+                    id: rep,
+                    out: work.ran_out(),
+                });
+            }
+            work.spend(cost);
+        }
+    }
+    Ok(())
+}
+
+/// **What the walk up from representation `rep` comes to**, saturating
+/// where a count passes a `usize`. Each representation is counted once
 /// (`counted`), so this costs the relationships it reaches and not the
 /// paths.
 ///
@@ -3594,35 +3726,41 @@ const ASSEMBLY_PLACEMENTS: Cap = Cap::new(
 /// A cycle refuses typed: a representation that (transitively) places
 /// itself states no finite set of instances, and unrolling it to some
 /// depth would be a guess.
-fn placements_above(
+fn walk_above(
     edges: &[Edge],
     from: &BTreeMap<u64, Vec<usize>>,
     rep: u64,
-    counted: &mut BTreeMap<u64, Option<usize>>,
-) -> Result<usize, StepImportError> {
+    counted: &mut BTreeMap<u64, Option<Walk>>,
+) -> Result<Walk, StepImportError> {
+    // A placement into a holder adds the holder's walk, and itself.
+    let add = |walk: &mut Walk, holder: Walk| {
+        walk.paths = walk.paths.saturating_add(holder.paths);
+        walk.steps = walk.steps.saturating_add(holder.steps).saturating_add(1);
+    };
     if let Some(Some(known)) = counted.get(&rep) {
         return Ok(*known);
     }
     // The path of representations being counted, each with its edges still
     // to follow and its count so far. `None` in `counted` marks one on it.
     let out_of = |rep: u64| from.get(&rep).map_or(&[][..], Vec::as_slice).iter();
-    let mut path = vec![(rep, out_of(rep), 0_usize)];
+    let mut path = vec![(rep, out_of(rep), Walk::default())];
     counted.insert(rep, None);
-    let mut last = 0;
-    while let Some((at, rest, count)) = path.last_mut() {
+    let mut last = Walk::default();
+    while let Some((at, rest, walk)) = path.last_mut() {
         let Some(&edge) = rest.next() else {
-            last = *count;
+            last = *walk;
+            // Nothing places it: a path ends here.
+            last.paths = last.paths.max(1);
             counted.insert(*at, Some(last));
             path.pop();
-            if let Some((_, _, holder)) = path.last_mut() {
-                *holder = holder.saturating_add(last);
+            if let Some((_, _, below)) = path.last_mut() {
+                add(below, last);
             }
             continue;
         };
-        *count = count.saturating_add(1);
         let into = edges[edge].into;
         match counted.get(&into) {
-            Some(Some(known)) => *count = count.saturating_add(*known),
+            Some(Some(known)) => add(walk, *known),
             Some(None) => {
                 return Err(StepImportError::Structure {
                     id: edges[edge].id,
@@ -3634,7 +3772,7 @@ fn placements_above(
             }
             None => {
                 counted.insert(into, None);
-                path.push((into, out_of(into), 0));
+                path.push((into, out_of(into), Walk::default()));
             }
         }
     }
@@ -3705,7 +3843,7 @@ fn resolve_shape(
                             if let Some(&first) = referenced.get(&item_id) {
                                 let (first, this) =
                                     (r.representation(id, first)?, r.representation(id, id)?);
-                                if first.units.contradicts(&this.units) {
+                                if r.contradict(first.context, this.context)? {
                                     return Err(StepImportError::Structure {
                                         id: item_id,
                                         what: "a solid that two representations hold, in two \
@@ -3717,9 +3855,9 @@ fn resolve_shape(
                             } else {
                                 referenced.insert(item_id, id);
                                 owners.entry(id).or_default().push(solids.len());
-                                r.read_in(id, id, bands.of(id)?)?;
-                                eps_in.push(r.budget().eps_in());
-                                solids.push(r.solid(item_id, keyword, sargs)?);
+                                let within = r.read_in(id, id, bands.of(id)?)?;
+                                eps_in.push(within.budget().eps_in());
+                                solids.push(within.solid(item_id, keyword, sargs)?);
                             }
                         }
                         // The representation's own placement item.
@@ -3752,9 +3890,9 @@ fn resolve_shape(
                                 });
                             }
                             referenced.insert(item_id, id);
-                            r.read_in(id, id, bands.of(id)?)?;
-                            eps_in.push(r.budget().eps_in());
-                            wireframe = Some((item_id, r.curve_set(item_id, sargs)?));
+                            let within = r.read_in(id, id, bands.of(id)?)?;
+                            eps_in.push(within.budget().eps_in());
+                            wireframe = Some((item_id, within.curve_set(item_id, sargs)?));
                         }
                         [(k, _)] if k == "AXIS2_PLACEMENT_3D" => {}
                         records => {
@@ -3794,21 +3932,18 @@ fn resolve_shape(
     }
 }
 
-/// A resolver over `file` in no representation yet, its minted ids
+/// A resolver over `file`, its minted ids
 /// starting at `next_id`.
 fn resolver(file: &StepFile, tol: geom_core::Tol, next_id: u64) -> Resolver<'_> {
     Resolver {
         file,
-        units: std::cell::RefCell::new(None),
+        units: std::cell::RefCell::new(BTreeMap::new()),
         representations: std::cell::RefCell::new(BTreeMap::new()),
-        budget: std::cell::Cell::new(interpret::FileBand::unread()),
+        kept: std::cell::RefCell::default(),
         tol,
         next_id: std::cell::Cell::new(next_id),
         normalizations: std::cell::RefCell::new(Vec::new()),
         curve_promotions: std::cell::RefCell::new(BTreeMap::new()),
-        partial_promotions: std::cell::RefCell::new(BTreeMap::new()),
-        interpreted: std::cell::RefCell::new(BTreeMap::new()),
-        promotions_reported: std::cell::RefCell::new(std::collections::BTreeSet::new()),
     }
 }
 
@@ -4031,18 +4166,154 @@ mod part_bands {
         .unwrap();
         let r = resolver(&file, tol, 1_000);
         let band = |e| crate::interpret::FileBand::new(e, tol).unwrap();
-        r.read_in(205, 205, band(1e-6)).unwrap();
-        r.partial_promotions.borrow_mut().insert(1, (0.0, 1.0));
-        r.interpreted(208, 213).unwrap();
-        r.read_in(205, 205, band(1e-6)).unwrap();
-        assert_eq!(r.interpreted.borrow().len(), 1);
-        assert_eq!(r.partial_promotions.borrow().len(), 1);
+        let read = |rep, e| {
+            let within = r.read_in(rep, rep, band(e)).unwrap();
+            let kept = (
+                within.kept.interpreted.borrow().len(),
+                within.kept.partial_promotions.borrow().len(),
+            );
+            (within, kept)
+        };
+        let (sphere, _) = read(205, 1e-6);
+        sphere
+            .kept
+            .partial_promotions
+            .borrow_mut()
+            .insert(1, (0.0, 1.0));
+        sphere.interpreted(208, 213).unwrap();
+        assert_eq!(read(205, 1e-6).1, (1, 1));
         // The cube's context is another one, in the same units.
-        r.read_in(36, 36, band(1e-6)).unwrap();
-        assert_eq!(r.interpreted.borrow().len(), 1);
-        r.read_in(205, 205, band(1e-8)).unwrap();
-        assert!(r.interpreted.borrow().is_empty());
-        assert!(r.partial_promotions.borrow().is_empty());
+        assert_eq!(read(36, 1e-6).1, (1, 1));
+        assert_eq!(read(205, 1e-8).1, (0, 0));
+    }
+
+    /// The copies are summed over a part's solids and over the parts, and
+    /// the levels are bounded apart from them. A cycle is told first,
+    /// whichever part it is above.
+    #[test]
+    fn an_assemblys_copies_and_steps_are_counted_over_the_whole_file() {
+        use super::{Edge, count_walks};
+        // `(rep, into)` for each placement, and each part's solids.
+        let count = |placed: &[(u64, u64)], parts: &[(u64, usize)]| {
+            let mut from = BTreeMap::<u64, Vec<usize>>::new();
+            let edges: Vec<_> = (0..)
+                .zip(placed)
+                .map(|(id, &(rep, into))| Edge {
+                    id,
+                    rep,
+                    into,
+                    tid: id,
+                    map: None,
+                })
+                .collect();
+            for (i, edge) in edges.iter().enumerate() {
+                from.entry(edge.rep).or_default().push(i);
+            }
+            let owners = parts.iter().map(|&(rep, n)| (rep, vec![0; n])).collect();
+            match count_walks(&edges, &from, &owners) {
+                Ok(()) => "laid out".to_owned(),
+                Err(StepImportError::AssemblySpent { id, out }) => {
+                    format!("{} at #{id}", out.cap().name())
+                }
+                Err(StepImportError::Structure { id, .. }) => format!("cycle at #{id}"),
+                Err(other) => other.render(),
+            }
+        };
+        // #1 and #2 each placed into #100, which doubles 15 times.
+        let mut tower = vec![(1, 100), (2, 100)];
+        tower.extend((100..115).flat_map(|k| [(k, k + 1); 2]));
+        assert_eq!(count(&tower, &[(1, 1)]), "laid out");
+        assert_eq!(count(&tower, &[(1, 2)]), "laid out");
+        assert_eq!(count(&tower, &[(1, 3)]), "assembly_copies at #1");
+        assert_eq!(count(&tower, &[(1, 1), (2, 1)]), "laid out");
+        assert_eq!(count(&tower, &[(1, 1), (2, 2)]), "assembly_copies at #2");
+        // Depth is no copy, and 2¹⁵ copies under 70,000 levels are too many steps.
+        let mut deep = tower.clone();
+        deep.extend((115..70_000).map(|k| (k, k + 1)));
+        assert_eq!(count(&deep, &[(1, 1)]), "assembly_steps at #1");
+        let chain: Vec<_> = (1..70_000).map(|k| (k, k + 1)).collect();
+        assert_eq!(count(&chain, &[(1, 1)]), "laid out");
+        // A cycle above the last part, the first being past the copies.
+        tower.extend([(3, 4), (4, 3)]);
+        assert_eq!(
+            count(&tower, &[(1, 3), (3, 1)]),
+            format!("cycle at #{}", tower.len() - 1)
+        );
+    }
+
+    /// A record that parts share is read by each one's units, and what is
+    /// said of it once for all of them is the worst any of them read: a
+    /// cone in radians and in degrees, and a spline in metres and inches.
+    #[test]
+    fn a_shared_record_is_read_in_each_units_and_said_at_its_worst() {
+        let tol = geom_core::Tol::witness();
+        let band = crate::interpret::FileBand::new(1e-6, tol).unwrap();
+        let with = |text: &str, records: &str| {
+            let at = text.rfind("ENDSEC;").unwrap();
+            let text = format!("{}{records}{}", &text[..at], &text[at..]);
+            crate::parse::parse_file(text.as_bytes()).unwrap()
+        };
+        let cone = with(
+            include_str!("../tests/fixtures/freecad/cone_trunc.step"),
+            "#901 = SHAPE_REPRESENTATION('',(),#902);\n\
+             #902 = ( GLOBAL_UNIT_ASSIGNED_CONTEXT((#69,#903)) REPRESENTATION_CONTEXT('','') );\n\
+             #903 = ( CONVERSION_BASED_UNIT('DEGREE',#904) NAMED_UNIT(#905) PLANE_ANGLE_UNIT() );\n\
+             #904 = PLANE_ANGLE_MEASURE_WITH_UNIT(PLANE_ANGLE_MEASURE(0.0174532925),#70);\n\
+             #905 = DIMENSIONAL_EXPONENTS(0.,0.,0.,0.,0.,0.,0.);\n",
+        );
+        let id = |file: &crate::parse::StepFile, kind: &str| {
+            let of = |i: &crate::parse::Instance| i.records.iter().any(|(kw, _)| kw == kind);
+            *file.data.iter().find(|(_, i)| of(i)).unwrap().0
+        };
+        let r = resolver(&cone, tol, 1_000);
+        let wall = id(&cone, "CONICAL_SURFACE");
+        let read = |rep| {
+            let within = r.read_in(rep, rep, band).unwrap();
+            format!("{:?}", within.interpreted(wall, wall).unwrap().surface)
+        };
+        let (radians, degrees) = (read(10), read(901));
+        assert_ne!(radians, degrees);
+        assert_eq!((read(10), read(901)), (radians, degrees));
+
+        let circle = with(
+            include_str!("../tests/fixtures/curveset_rational_circle.step"),
+            "#901 = SHAPE_REPRESENTATION('',(),#902);\n\
+             #902 = ( GLOBAL_UNIT_ASSIGNED_CONTEXT((#903)) REPRESENTATION_CONTEXT('','') );\n\
+             #903 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.CENTI.,.METRE.) );\n",
+        );
+        let residual = |reps: &[u64]| {
+            let r = resolver(&circle, tol, 1_000);
+            for &rep in reps {
+                r.read_in(rep, rep, band).unwrap().curve(9, 8).unwrap();
+            }
+            let promotions = r.curve_promotions.borrow();
+            promotions[&8].residual
+        };
+        let (metres, centimetres) = (residual(&[19]), residual(&[901]));
+        assert!(metres > centimetres, "{metres:e} against {centimetres:e}");
+        assert_eq!(residual(&[19, 901]), metres);
+        assert_eq!(residual(&[901, 19]), metres);
+
+        // One placement's moves likewise.
+        for moves in [[2.0, 1.0], [1.0, 2.0]] {
+            let r = resolver(&circle, tol, 1_000);
+            for by in moves {
+                r.report_placement(13, by);
+            }
+            let said: Vec<_> = r
+                .normalizations
+                .take()
+                .into_iter()
+                .map(|n| n.kind)
+                .collect();
+            assert!(
+                matches!(
+                    said.as_slice(),
+                    [crate::NormalizationKind::PlacementReMinted { moved_by: 2.0, .. }]
+                ),
+                "{said:?}"
+            );
+        }
     }
 
     /// A surface two parts share is reported for each part's reading of
@@ -4065,15 +4336,16 @@ mod part_bands {
             let r = resolver(&file, tol, 1_000);
             for (eps, _) in readings {
                 let band = crate::interpret::FileBand::new(eps, tol).unwrap();
-                r.read_in(168, 168, band).unwrap();
-                r.face(
-                    157,
-                    104,
-                    &mut BTreeMap::new(),
-                    &mut BTreeMap::new(),
-                    &mut BTreeMap::new(),
-                )
-                .unwrap();
+                r.read_in(168, 168, band)
+                    .unwrap()
+                    .face(
+                        157,
+                        104,
+                        &mut BTreeMap::new(),
+                        &mut BTreeMap::new(),
+                        &mut BTreeMap::new(),
+                    )
+                    .unwrap();
             }
             let reported: Vec<_> = r
                 .normalizations

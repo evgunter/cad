@@ -634,11 +634,12 @@ pub enum StepImportError {
         file: FileCoincidence,
     },
     /// **A cap of the kernel's was reached before the file's assembly was
-    /// laid out**: the placements it states ask for more copies than one
-    /// import makes. Its placements multiply, so a short file can ask for
-    /// any number; they are counted, and none is made.
+    /// laid out**: it asks for more copies than one import makes, or for
+    /// more placements composed on the way to them. Placements multiply, so
+    /// a short file can ask for any number; they are counted, and no copy
+    /// is made.
     AssemblySpent {
-        /// The representation whose copies did not fit.
+        /// The representation whose copies did not fit under the cap.
         id: u64,
         /// The cap that ran out.
         out: geom_core::work::RanOut,
@@ -893,7 +894,7 @@ impl StepImportError {
                 if ended {
                     f.write_str(
                         ". Recourse: export the assembly as several files that each place \
-                         fewer copies",
+                         fewer copies or nest them less deeply",
                     )?;
                 }
                 Ok(())

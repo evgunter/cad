@@ -403,6 +403,25 @@ fn a_solid_held_in_two_units_refuses() {
         } => assert!(what.contains("two different units"), "{what}"),
         other => panic!("the solid refuses, got {}", other.render()),
     }
+    // In one length unit and two angle units, too: here a cone's.
+    let mut a = Assembly::new();
+    let other = a.holder(&[MM, DEGREE]);
+    a.reps.get_mut(&other).unwrap().0.push(CONE_SOLID);
+    match refusal(&a.text(CONE)) {
+        StepImportError::Structure {
+            id: CONE_SOLID,
+            what,
+        } => assert!(what.contains("two different units"), "{what}"),
+        other => panic!("the cone refuses, got {}", other.render()),
+    }
+    // A context with no length unit is what there is to mend.
+    let mut a = Assembly::new();
+    let other = a.holder(&[]);
+    a.reps.get_mut(&other).unwrap().0.push(CUBE_SOLID);
+    match refusal(&a.text(&cube_alone())) {
+        StepImportError::MalformedRecord { id, .. } => assert_eq!(id, a.reps[&other].1),
+        other => panic!("the solid refuses, got {}", other.render()),
+    }
 }
 
 /// A holder whose context states no length unit, or two, places nothing:
@@ -433,26 +452,67 @@ fn a_holder_stating_no_length_unit_or_two_refuses() {
     }
 }
 
+/// A context answers only what is asked of it: a holder that states units
+/// of other quantities, or two for an angle that it states none of, places
+/// by its length unit, and so does one of any subtype.
+#[test]
+fn a_unit_that_nothing_is_stated_in_refuses_nothing() {
+    const OTHERS: &str = "\
+#9021 = ( MASS_UNIT() NAMED_UNIT(*) SI_UNIT(.KILO.,.GRAM.) );
+#9022 = ( NAMED_UNIT(*) SI_UNIT($,.SECOND.) TIME_UNIT() );
+#9023 = ( NAMED_UNIT(#9017) RATIO_UNIT() );
+#9024 = ( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT(.MILLI.,.RADIAN.) );
+";
+    let placed = |others: &[u64], part: bool| {
+        let mut a = Assembly::new();
+        a.records.push_str(OTHERS);
+        let root = a.holder(&[&[INCH], others].concat());
+        a.place(CUBE, root, At([1.0, 0.0, 0.0], X));
+        let own: String = others.iter().map(|u| format!(",#{u}")).collect();
+        let base = cube_alone();
+        a.text(&if part {
+            swap(&base, "((#188,#189,#190))", &format!("((#188{own}))"))
+        } else {
+            base
+        })
+    };
+    let want = [cube([25.4, 0.0, 0.0], 1.0)];
+    for others in [&[9021][..], &[9022], &[9023], &[9024], &[RADIAN, DEGREE]] {
+        assert_cubes(&placed(others, false), &want);
+        assert_cubes(&placed(others, true), &want);
+    }
+    let text = placed(&[], false);
+    let root = text
+        .lines()
+        .find(|l| l.contains("= SHAPE_REPRESENTATION('',(#11,#1"))
+        .expect("the holder");
+    let named = root.replace("REPRESENTATION(", "REPRESENTATION_WITH_PARAMETERS(");
+    assert_cubes(&swap(&text, root, &named), &want);
+}
+
 /// A placement that its own representation does not list is in no context
 /// the file names. In one unit that asks nothing; in two, it refuses, and
 /// so does a pair stated the other way round.
 #[test]
 fn a_placement_its_representation_does_not_list_refuses_between_two_units() {
-    let unlisted = |unit, swapped: bool| {
+    let unlisted = |unit, which: &str| {
         let mut a = Assembly::new();
         let root = a.holder(&[unit]);
         let two = a.frame(At([1.0, 0.0, 0.0], X));
-        if swapped {
-            a.reps.get_mut(&root).unwrap().0 = vec![two];
-            a.relate((CUBE, two), (root, ORIGIN));
-        } else {
-            a.relate((CUBE, ORIGIN), (root, two));
-        }
+        match which {
+            "first" => a.relate((CUBE, two), (root, ORIGIN)),
+            "second" => a.relate((CUBE, ORIGIN), (root, two)),
+            _ => {
+                a.reps.get_mut(&root).unwrap().0 = vec![two];
+                a.relate((CUBE, two), (root, ORIGIN))
+            }
+        };
         a.text(&cube_alone())
     };
-    assert_cubes(&unlisted(MM, false), &[cube([1.0, 0.0, 0.0], 1.0)]);
-    for swapped in [false, true] {
-        match refusal(&unlisted(INCH, swapped)) {
+    assert_cubes(&unlisted(MM, "first"), &[cube([-1.0, 0.0, 0.0], 1.0)]);
+    assert_cubes(&unlisted(MM, "second"), &[cube([1.0, 0.0, 0.0], 1.0)]);
+    for which in ["first", "second", "both, the other way round"] {
+        match refusal(&unlisted(INCH, which)) {
             StepImportError::Structure { what, .. } => {
                 assert!(what.contains("which unit"), "{what}");
             }
@@ -498,6 +558,8 @@ fn an_uncertainty_is_read_in_the_unit_it_names() {
 }
 
 const CONE: &str = include_str!("fixtures/freecad/cone_trunc.step");
+/// The fixture's solid.
+const CONE_SOLID: u64 = 15;
 /// The fixture's context, and its half-angle in radians and degrees.
 const CONE_CONTEXT: u64 = 68;
 const RADIANS: &str = "0.463647609001";
@@ -597,10 +659,26 @@ fn an_assembly_that_doubles_at_every_level_is_laid_out_or_refused_by_its_count()
         .map(|x| cube([x, 0.0, 0.0], 1.0))
         .to_vec();
     assert_cubes(&doubling(2), &want);
+    // Holders above the copies are no more copies: four, under 2¹⁵ more.
+    let mut a = Assembly::new();
+    let mut below = CUBE;
+    for level in 0..(1 << 15) + 2 {
+        let holder = a.holder(&[MM]);
+        a.place(below, holder, At([0.0; 3], X));
+        if level < 2 {
+            a.place(
+                below,
+                holder,
+                At([2.0 * f64::from(level).exp2(), 0.0, 0.0], X),
+            );
+        }
+        below = holder;
+    }
+    assert_cubes(&a.text(&cube_alone()), &want);
     for levels in [30, 200] {
         match refusal(&doubling(levels)) {
             StepImportError::AssemblySpent { id: CUBE, out } => {
-                assert_eq!((out.cap().name(), out.spent()), ("assembly_placements", 0));
+                assert_eq!((out.cap().name(), out.spent()), ("assembly_copies", 0));
             }
             other => panic!("{levels} levels refuse, got {}", other.render()),
         }
