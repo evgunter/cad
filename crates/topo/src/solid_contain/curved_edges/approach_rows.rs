@@ -244,39 +244,36 @@ fn a_crossing_past_an_ellipses_end_is_clear_of_it() {
     assert!(read > 0, "an ellipse's arc among the kinds");
 }
 
-/// **A ray's place is known as finely as rounding leaves it, and refused where
-/// that is too coarse for the distance.** Beside a straight edge, down to a sine
-/// of 3e-5, each search settles, the distance it reads is the ray's to a tenth
-/// of ε, and what it leaves open along the ray holds where the ray passes
-/// nearest, within a few units of rounding over the square of the sine. At
-/// 1.5e-6 that moves the distance by more than ε, and none settles.
+/// **A shallow ray's place is found as finely as one square to the edge**, but
+/// for the sine: beside a straight edge, down to a sine of 1e-7, each search
+/// settles, the distance it reads is the ray's to a tenth of ε, and the place is
+/// the nearest to a few units of rounding over the sine.
 ///
-/// Red where the steps end before rounding does, which leaves the place open by
-/// more, and where a settled place may leave the distance ten times as open.
+/// Red where the step reads the whole of the edge's direction, and not its part
+/// across the ray, whose place is off by a unit over the square of the sine; and
+/// where the steps end at the first that brings the ray no nearer.
 #[test]
-fn a_rays_place_is_as_open_as_rounding_leaves_it() {
+fn a_shallow_rays_place_is_known_to_a_rounding_over_the_sine() {
     let mut draw = Draw(0xa990_0007);
     let at = edge::<f64>(0);
     let carrier = at.carrier();
-    for sine in [1e-1, 1e-2, 1e-3, 1e-4, 3e-5, 1.5e-6] {
+    for sine in [1.0, 1e-1, 1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7] {
         for _ in 0..test_utils::fuzz::scaled(40) {
             let (pose, off) = beside(&mut draw, carrier, span_of(0), sine);
             let start = (2.0 * share(&mut draw) - 1.0) * (100.0 - off * off).max(0.0).sqrt();
             // The ray passes the pose's base nearest, at its own advance 0.
             let (ray, seed) = posed(&pose, [off * ZERO, start / sine * ZERO, 0.0]);
             let what = format!("sine {sine:e}, {off} ε off");
-            let Ok(found) = approach(&at, &ray.line(), seed, band()) else {
-                assert!(sine < 1e-5, "{what}: no place settles");
-                continue;
-            };
-            assert!(sine > 1e-5, "{what}: a place settles");
+            let found = approach(&at, &ray.line(), seed, band()).ok().unwrap();
             let (near, on) = found.measured;
             let gap = (carrier.eval(near) - on).norm();
             assert!((gap - off * ZERO).abs() <= 0.1 * ZERO, "{what}: {gap:e}");
             let (lo, hi) = found.advance;
-            assert!(lo <= 0.0 && 0.0 <= hi, "{what}: open from {lo:e} to {hi:e}");
-            let units = (hi - lo) * sine * sine / f64::EPSILON;
-            assert!(units <= 100.0, "{what}: open by {units} units");
+            let units = lo.abs().max(hi.abs()) * sine / f64::EPSILON;
+            assert!(
+                units <= 100.0,
+                "{what}: {units} units from the nearest place"
+            );
         }
     }
 }
@@ -347,8 +344,8 @@ fn a_duals_advance_has_the_passages_slope() {
 }
 
 /// **Where no place settles the ray is undecided, at `f64` as over a box**:
-/// rays in band of an edge and all but parallel to it, some of whose nearest
-/// places are lost in rounding. Each of those is neither met nor clear, and
+/// rays in band of an edge and parallel to it to a unit of rounding, some of
+/// whose nearest places are lost in it. Each of those is neither met nor clear, and
 /// leaves one escalation.
 #[test]
 fn a_ray_whose_nearest_place_is_lost_is_set_aside_undecided() {
@@ -357,7 +354,7 @@ fn a_ray_whose_nearest_place_is_lost_is_set_aside_undecided() {
     for (kind, name) in KINDS.iter().enumerate().take(6) {
         let (at, wide) = (edge::<f64>(kind), edge::<Interval>(kind));
         for _ in 0..test_utils::fuzz::scaled(40) {
-            let (pose, off) = beside(&mut draw, at.carrier(), span_of(kind), 1e-8);
+            let (pose, off) = beside(&mut draw, at.carrier(), span_of(kind), 1e-16);
             let mid = [off * ZERO, 0.0, 0.0];
             let (ray, seed) = posed(&pose, mid);
             let lost = approach(&at, &ray.line(), seed, band()).is_err();

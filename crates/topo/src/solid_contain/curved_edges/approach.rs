@@ -9,20 +9,18 @@
 //! angle between ray and edge each time, so beside a shallow ray it stops
 //! short, at a place that depends on the seed.
 //!
+//! **The step is posed across the ray.** The way from the edge to the ray is
+//! square to the ray, so the step reads only the part of the edge's direction
+//! that is square to it too ([`Search::across`]). Read off the whole direction,
+//! what matters is lost beside a shallow ray in what the two have along the ray,
+//! and the place is then known only to a rounding over the square of the sine.
+//!
 //! **It has settled where what is left to go cannot move the distance** by more
 //! than [`SETTLED`] of ε ([`Search::settled`]). That is asked once, where the
-//! steps end, and it is asked of the distance since that is what the verdict
-//! reads. The place itself is known much less well: rounding leaves it open by
-//! the size of a unit over the square of the sine, thousands of ε beside a
-//! shallow ray, while the distance is flat there. What is left open of the
-//! place goes with it, as the two ends of [`Approach::advance`], and an order
-//! that needs it finer is decided on those.
-//!
-//! **What rounding leaves is a bound, and not what the last step happened to
-//! be**, so a box settles only where its members do: the bound is taken over
-//! the box.
+//! steps end, and of the distance, since that is what the verdict reads. What
+//! is left goes with the place, as the two ends of [`Approach::advance`].
 
-use geom_core::{Band, Point3};
+use geom_core::{Band, Point3, Vec3};
 
 /// Where a ray comes nearest an edge ([`approach`]).
 pub(super) struct Approach<T: geom_core::Real> {
@@ -175,54 +173,37 @@ impl<T: geom::StoresFoot> Search<'_, T> {
         (self.span.carrier().eval(t) - self.on(t)).norm()
     }
 
-    /// The square of the edge's speed across the ray at `t`: zero where the ray
-    /// runs along its tangent.
-    fn across(&self, t: T) -> T {
+    /// The edge's velocity across the ray at `t`: nothing where the ray runs
+    /// along its tangent.
+    fn across(&self, t: T) -> Vec3<T> {
         let (tau, d) = (self.span.carrier().deriv(t), self.ray.dir.get());
-        tau.dot(tau) - tau.dot(d).powi(2)
+        tau - d * tau.dot(d)
     }
 
     /// From `t` to where the edge's tangent there comes nearest the ray.
     fn step(&self, t: T) -> T {
-        let carrier = self.span.carrier();
-        carrier.deriv(t).dot(self.on(t) - carrier.eval(t)) / self.across(t)
+        let across = self.across(t);
+        across.dot(self.on(t) - self.span.carrier().eval(t)) / across.norm_squared()
     }
 
     /// The tangent step with the edge's curvature in it: Newton's, for where
     /// the distance from the ray is stationary.
     fn turned(&self, t: T) -> T {
-        let carrier = self.span.carrier();
+        let (carrier, across) = (self.span.carrier(), self.across(t));
         let apart = self.on(t) - carrier.eval(t);
-        carrier.deriv(t).dot(apart) / (self.across(t) - carrier.deriv2(t).dot(apart))
+        across.dot(apart) / (across.norm_squared() - carrier.deriv2(t).dot(apart))
     }
 
     /// Whether the ray runs exactly along the edge's tangent at `t`. Over a
     /// box the speed across it is never exactly nothing.
     fn runs_along(&self, t: T) -> bool {
-        self.across(t).point_value() == Some(0.0)
+        let across = self.across(t);
+        across.norm_squared().point_value() == Some(0.0)
     }
 
     /// How long the step from `t` still is.
     fn left(&self, t: T) -> f64 {
         value(self.step(t)).abs()
-    }
-
-    /// **The longest step that rounding alone can leave at `t`**, at any member:
-    /// the edge's point and the ray's are each known to a few units of their
-    /// size, and the step divides what that puts along the edge by the square of
-    /// the speed across the ray.
-    fn rounding(&self, t: T) -> f64 {
-        let size = |p: Point3<T>| most(p.x) + most(p.y) + most(p.z);
-        let on = self.on(t);
-        let known = size(on) + size(self.ray.origin) + most(self.ray.param(on));
-        let speed = self.span.carrier().deriv(t).norm();
-        let across = least(self.across(t));
-        if across > 0.0 {
-            2.0 * f64::EPSILON * known * most(speed) / across
-        } else {
-            // Some member's ray may run along the edge.
-            f64::INFINITY
-        }
     }
 
     /// The place to try after `near`: the tangent step's, where the ray passes
@@ -247,9 +228,6 @@ impl<T: geom::StoresFoot> Search<'_, T> {
         let begun = self.ray.param(seed);
         let mut near = self.foot(seed, self.span.middle()).ok_or(begun)?;
         for _ in 0..PLACES {
-            if self.left(near) <= self.rounding(near) {
-                break;
-            }
             match self.after(near) {
                 Some(next) => near = next,
                 None => break,
@@ -264,9 +242,8 @@ impl<T: geom::StoresFoot> Search<'_, T> {
     /// member. A distance under ε is asked as one of ε, since it reads as on the
     /// edge however far under it lies.
     ///
-    /// What is left is twice what rounding leaves, where the step is no longer
-    /// than that. A longer one was still closing when the steps ended, each at
-    /// most nine tenths of the one before, so ten times it is all there is.
+    /// What is left is ten times the step: each step was at most nine tenths of
+    /// the one before, so that is more than all that could follow.
     ///
     /// The distance is least where the step ends, and there it is a side of a
     /// right triangle: the step's way across the ray is the other, and the
@@ -280,15 +257,10 @@ impl<T: geom::StoresFoot> Search<'_, T> {
                 along: true,
             });
         }
-        let (left, rounding) = (self.left(near), self.rounding(near));
-        let left = if left <= rounding {
-            2.0 * rounding
-        } else {
-            10.0 * left
-        };
+        let left = 10.0 * self.left(near);
         let zero = self.band.zero();
         let gap = least(self.gap(near)).max(zero);
-        let across = most(self.across(near)).sqrt() * left;
+        let across = most(self.across(near).norm()) * left;
         let moves = gap - (gap.powi(2) - across.powi(2)).max(0.0).sqrt();
         let along = most(self.span.carrier().deriv(near).dot(self.ray.dir.get()));
         (moves <= SETTLED * zero).then_some(Settled {
