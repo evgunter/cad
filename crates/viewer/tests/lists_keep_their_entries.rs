@@ -2301,7 +2301,7 @@ fn members_brought_into_the_world_come_alone() {
     let away = DocEdit::SetParam {
         node: family,
         slot: pncad::document::SlotId::Operand(pncad::document::OperandSlot::Space),
-        value: pncad::document::SlotValue::Read(space.into()),
+        value: space.into(),
         fresh: Vec::new(),
     };
     let doc = pncad::document::apply(&doc, &away, tol).expect("the family leaves");
@@ -2607,7 +2607,7 @@ fn a_family_less_a_member_comes_into_the_world_less_it() {
     let away = DocEdit::SetParam {
         node: family,
         slot: pncad::document::SlotId::Operand(pncad::document::OperandSlot::Space),
-        value: pncad::document::SlotValue::Read(space.into()),
+        value: space.into(),
         fresh: Vec::new(),
     };
     let away = pncad::document::apply(&doc, &away, tol).expect("the family leaves");

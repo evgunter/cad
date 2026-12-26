@@ -781,7 +781,7 @@ fn a_head_rebound_onto_another_parts_instance_reads_the_new_heads_face() {
                 constraint: m.id,
                 side: MateSide::To,
             }),
-            value: editor_core::SlotValue::Read(fixture::plane(head_at(
+            value: editor_core::SlotValue::from(fixture::plane(head_at(
                 high,
                 in_part(high, high_body, CapEnd::End),
             ))),

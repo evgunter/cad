@@ -1426,8 +1426,6 @@ choices are not to be read off the rule above:
 - **A draft** asks for no pull: it follows from the neutral plane, and is
   then a read of the node. **Flip** beside its angle leans the walls the
   other way, by negating the angle. The pull is re-picked by the same rule.
-  *Not yet* onto a datum or another body's face:
-  [the slot door writes no role](../../work/doctail/the-operand-slot-door-cannot-write-a-read-through-a-role.md).
 - **A loft says how its sections match before it is committed**
   (`loftmatch.rs`), since which points join is the author's to say and no
   property of the profiles
@@ -1517,10 +1515,9 @@ picked for it.
 **While it is open, the picture stands before its node.** A fillet takes
 over the body that it reads. So at the document's end every face that
 can be clicked is the node's own result, and picking one would make a
-cycle. *Not yet*: it cannot write a read that names a role, as a frame's
-`xy` where a plane is wanted
-(`work/doctail/the-operand-slot-door-cannot-write-a-read-through-a-role.md`).
-Such a pick is tried against the door at once and declined there.
+cycle. A datum picked for a plane is tried against the door at once, and
+one that the door refuses (it reads the node, or is in another space) is
+declined there.
 
 ### The boolean tool takes a list of picks
 

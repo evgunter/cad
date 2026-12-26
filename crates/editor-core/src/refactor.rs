@@ -4706,8 +4706,8 @@ pub fn split(
     let mut reauthored: BTreeMap<VarId, VarId> = BTreeMap::new();
     for &(node, slot, var) in &crossing_reads {
         let value = match (doc.selection(var), reauthored.get(&var)) {
-            (Some(_), Some(&fresh)) => crate::SlotValue::Read(crate::Operand::Var(fresh)),
-            (Some(select), None) => crate::SlotValue::Read(crate::Operand::select(
+            (Some(_), Some(&fresh)) => crate::Operand::Var(fresh),
+            (Some(select), None) => crate::Operand::select(
                 crate::Operand::Var(copies),
                 crate::var::Select::canonical(
                     selection_kind(doc, var),
@@ -4717,12 +4717,12 @@ pub fn split(
                         .map(|name| in_part(name, doc.operation_of(select.body.read)))
                         .collect::<Result<Vec<_>, _>>()?,
                 ),
-            )),
+            ),
             (None, _) => {
                 let Some(key) = heirs.get(&ReadAt::Operand(node, slot)) else {
                     unreachable!("a crossing whole read has its heir")
                 };
-                crate::SlotValue::Read(reread(doc, var, heir_read(key)))
+                reread(doc, var, heir_read(key))
             }
         };
         let write = seat_write(remainder.doc(), node, slot, value);
@@ -4793,16 +4793,9 @@ pub fn split(
                 ),
             )))
         };
-        let value = crate::SlotValue::Read(rewritten_pose(doc, var, &mut leaf)?);
-        rem_apply(
-            &mut remainder,
-            DocEdit::SetParam {
-                node,
-                slot: crate::SlotId::Operand(slot),
-                value,
-                fresh: Vec::new(),
-            },
-        )?;
+        let value = rewritten_pose(doc, var, &mut leaf)?;
+        let write = repointed(remainder.doc(), node, slot, value);
+        rem_apply(&mut remainder, write)?;
     }
     // An appearance key read in a cut body is re-attached in the
     // instance's body, its name read through it as a selection's is: a
@@ -5593,19 +5586,12 @@ pub fn inline(
         let mut reauthored: BTreeMap<VarId, VarId> = BTreeMap::new();
         for &(node, slot, var) in &readers {
             let value = match (doc.selection(var), reauthored.get(&var)) {
-                (Some(_), Some(&fresh)) => crate::SlotValue::Read(crate::Operand::Var(fresh)),
-                (Some(_), None) => crate::SlotValue::Read(reselect(var, node)?),
-                (None, _) => crate::SlotValue::Read(host_body(var)),
+                (Some(_), Some(&fresh)) => crate::Operand::Var(fresh),
+                (Some(_), None) => reselect(var, node)?,
+                (None, _) => host_body(var),
             };
-            step(
-                &mut current,
-                DocEdit::SetParam {
-                    node,
-                    slot: crate::SlotId::Operand(slot),
-                    value,
-                    fresh: Vec::new(),
-                },
-            )?;
+            let write = repointed(current.doc(), node, slot, value);
+            step(&mut current, write)?;
             if doc.selection(var).is_some() && !reauthored.contains_key(&var) {
                 let fresh = read_at(current.doc(), node, slot);
                 reauthored.insert(var, fresh);
@@ -5630,16 +5616,9 @@ pub fn inline(
                     _ => Ok(None),
                 }
             };
-            let value = crate::SlotValue::Read(rewritten_pose(doc, var, &mut leaf)?);
-            step(
-                &mut current,
-                DocEdit::SetParam {
-                    node,
-                    slot: crate::SlotId::Operand(slot),
-                    value,
-                    fresh: Vec::new(),
-                },
-            )?;
+            let value = rewritten_pose(doc, var, &mut leaf)?;
+            let write = repointed(current.doc(), node, slot, value);
+            step(&mut current, write)?;
         }
     }
     for &var in &source_readers {
@@ -6215,7 +6194,7 @@ pub fn flatten(
                 DocEdit::SetParam {
                     node: other,
                     slot: crate::SlotId::Operand(crate::OperandSlot::Space),
-                    value: crate::SlotValue::Read(crate::Operand::Var(*target)),
+                    value: crate::Operand::Var(*target).into(),
                     fresh: Vec::new(),
                 },
             )?;
@@ -6341,14 +6320,14 @@ pub fn flatten(
                         _ => Ok(None),
                     }
                 };
-                crate::SlotValue::Read(rewritten_pose(doc, var, &mut leaf)?)
+                rewritten_pose(doc, var, &mut leaf)?
             } else if doc.selection(var).is_some_and(|s| reads_copy(s.body.read)) {
                 match reauthored.get(&var) {
-                    Some(&fresh) => crate::SlotValue::Read(crate::Operand::Var(fresh)),
-                    None => crate::SlotValue::Read(reselect(var, id)?),
+                    Some(&fresh) => crate::Operand::Var(fresh),
+                    None => reselect(var, id)?,
                 }
             } else if reads_copy(var) {
-                crate::SlotValue::Read(in_source(var))
+                in_source(var)
             } else {
                 continue;
             };
@@ -6441,8 +6420,28 @@ pub fn flatten(
     })
 }
 
-/// **The edit re-pointing `node`'s operand `slot` at `value`**: a
-/// [`DocEdit::SetParam`], except at a spelled list's member, where the
+/// **The edit re-pointing `node`'s operand `slot` at `read`**, read
+/// there through the role or at the indices it is read through now
+/// ([`crate::Node::seat_read`]).
+fn repointed(
+    doc: &ProfileDoc,
+    node: RecipeNodeId,
+    slot: crate::OperandSlot,
+    read: crate::Operand,
+) -> DocEdit<ProfileProgram> {
+    let value = match doc.node(node).and_then(|held| held.seat_read(slot)) {
+        Some(held) => held.over(read).into(),
+        None => read.into(),
+    };
+    DocEdit::SetParam {
+        node,
+        slot: crate::SlotId::Operand(slot),
+        value,
+        fresh: Vec::new(),
+    }
+}
+
+/// [`repointed`], except at a spelled list's member, where the
 /// entry is a splice exactly when its new read is a family a binder
 /// yields (D10 `[repetition]`), so the list is written whole
 /// ([`DocEdit::SetMembers`]) where that changes.
@@ -6450,18 +6449,13 @@ fn seat_write(
     doc: &ProfileDoc,
     node: RecipeNodeId,
     slot: crate::OperandSlot,
-    value: crate::SlotValue,
+    read: crate::Operand,
 ) -> DocEdit<ProfileProgram> {
-    let set = |value| DocEdit::SetParam {
-        node,
-        slot: crate::SlotId::Operand(slot),
-        value,
-        fresh: Vec::new(),
+    let set = |read| repointed(doc, node, slot, read);
+    let crate::OperandSlot::Member(i) = slot else {
+        return set(read);
     };
-    let (crate::OperandSlot::Member(i), crate::SlotValue::Read(read)) = (slot, &value) else {
-        return set(value);
-    };
-    let family = match read {
+    let family = match &read {
         crate::Operand::Var(var) => Some(*var),
         crate::Operand::Node(id) => doc.outputs(*id).first().copied(),
         crate::Operand::Output { node, port } => doc.output(*node, *port),
@@ -6469,18 +6463,18 @@ fn seat_write(
     }
     .is_some_and(|var| doc.family_through_sources(var));
     if matches!(doc.node(node), Some(Node::Subtract { .. })) {
-        return set(value);
+        return set(read);
     }
     let Some(members) = crate::continuation::spelled(doc, node) else {
-        return set(value);
+        return set(read);
     };
     if members
         .get(i)
         .is_none_or(|entry| entry.reads.is_splice() == family)
     {
-        return set(value);
+        return set(read);
     }
-    let entry = crate::BodyRead::plain(read.clone());
+    let entry = crate::BodyRead::plain(read);
     DocEdit::SetMembers {
         node,
         members: crate::Bodies::Spelled(

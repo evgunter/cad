@@ -513,7 +513,7 @@ pub fn bundle_edits(
         edits.push(DocEdit::SetParam {
             node: placement,
             slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Space),
-            value: editor_core::SlotValue::Read(editor_core::Operand::Var(space)),
+            value: editor_core::SlotValue::from(editor_core::Operand::Var(space)),
             fresh: Vec::new(),
         });
     }
@@ -546,7 +546,7 @@ pub fn into_new_space(doc: ProfileDoc, placement: RecipeNodeId) -> (ProfileDoc, 
         DocEdit::SetParam {
             node: placement,
             slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Space),
-            value: editor_core::SlotValue::Read(editor_core::Operand::Var(space)),
+            value: editor_core::SlotValue::from(editor_core::Operand::Var(space)),
             fresh: Vec::new(),
         },
     )

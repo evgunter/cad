@@ -1214,6 +1214,7 @@ _second: Piece = Piece(_names_doc.step(_names_profile, 0, _carrier), Role.piece(
 _along: Pose2Def = Pose2Def.along(_first)
 _moved: Pose2Def = Pose2Def.moved("x", (0 * m, 1 * mm), 90 * deg)
 _edited: DocEdit = DocEdit.set_param(_revolved, "axis_line", _along)
+DocEdit.set_param(_revolved, "tool", RoleRead(_revolved, "xy"))
 _line: Pose2Def | None = _names_doc.axis_line(_revolved)
 if _line is not None:
     _of: Piece | None = _line.piece

@@ -2963,7 +2963,7 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
         DocEdit::SetParam {
             value: crate::SlotValue::Read(read),
             ..
-        } => names.extend(read.selected_names().into_iter().map(sited)),
+        } => names.extend(read.read.selected_names().into_iter().map(sited)),
         DocEdit::SetLoftSections { first, then, .. } => {
             names.extend(first.selected_names().into_iter().map(sited));
             for section in then {

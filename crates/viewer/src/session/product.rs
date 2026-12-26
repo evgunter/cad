@@ -16,8 +16,8 @@ use std::sync::Arc;
 use pncad::document::{
     Bodies, BodyRead, CancelToken, Doc, DocEdit, EditError, EvalOptions, Evaluation, Formula,
     KeptResults, Moved, Node, NodeErrorKind, Operand, OperandSlot, PathSweepRefusal,
-    ProductErrorKind, ProfileProgram, RecipeNodeId, Recorded, Recording, SlotId, SlotValue,
-    Speaker, VarDef, VarId, product_recorded,
+    ProductErrorKind, ProfileProgram, RecipeNodeId, Recorded, Recording, SlotId, Speaker, VarDef,
+    VarId, product_recorded,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{RoleSeg, StableName};
@@ -1749,7 +1749,7 @@ fn own_source(
         DocEdit::SetParam {
             node: placement,
             slot: SlotId::Operand(OperandSlot::Source),
-            value: SlotValue::Read(Operand::Source(Box::new(body))),
+            value: Operand::Source(Box::new(body)).into(),
             fresh: Vec::new(),
         },
     )?;

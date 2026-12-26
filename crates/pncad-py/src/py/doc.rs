@@ -493,9 +493,10 @@ pub(crate) fn seam(
 #[derive(Clone, Copy)]
 pub(crate) struct NodeId(pub(crate) d::RecipeNodeId);
 
-/// **What `DocEdit.set_param` writes**: a node, read through its
-/// output, a revolve's line, or anything a slot argument is — a
-/// variable, a formula, a value.
+/// **What `DocEdit.set_param` writes**: any read that a node's
+/// constructor takes at an operand — a node, a pose with the role it is
+/// read through, a member of a family, a revolve's line — or anything a
+/// slot argument is: a variable, a formula, a value.
 #[derive(FromPyObject)]
 pub(crate) enum SlotValueArg {
     /// A node, read through its one output.
@@ -504,6 +505,10 @@ pub(crate) enum SlotValueArg {
     Line(super::pose::Pose2Def),
     /// A variable, a formula or a value.
     Slot(super::expr::SlotArg),
+    /// A pose defined at the slot, a pick, or a read through a role.
+    Pose(super::pose::PoseArg),
+    /// One member of a family (`xs[i]`).
+    Body(BodyArg),
 }
 
 /// **An operand as Python writes it**: a node, read at its one output
@@ -5258,8 +5263,11 @@ impl DocEdit {
     ///
     /// **An operand is a slot too** (D10, one door): at an operand's
     /// word — an extrude's `profile`, a boolean's `a`, a transform's
-    /// `input` — the value is a read, a `NodeId` (its output in that
-    /// seat) or a `Var`, and the node reads it from then on. At a
+    /// `input` — the value is a read, whatever the node's constructor
+    /// takes there: a `NodeId` (its output in that seat), a `Var`, a
+    /// `PoseDef`, a `RoleRead`, a `PickRead` or a member `xs[i]`. The
+    /// node reads it from then on, in place of what it read, the role and
+    /// the indices of that read included. At a
     /// scalar slot a node is read through its output, as a `Var` is.
     ///
     /// Refuses typed on `EditError`: `unknown_node`, `unknown_slot`
@@ -5275,11 +5283,13 @@ impl DocEdit {
     fn set_param(py: Python<'_>, node: &NodeId, slot: &str, value: SlotValueArg) -> PyResult<Self> {
         let slot = slot_from_text(slot)?;
         let value = match (value, slot.dimension()) {
-            (SlotValueArg::Node(node), _) => d::SlotValue::Read(d::Operand::Node(node.0)),
-            (SlotValueArg::Line(line), _) => d::SlotValue::Read(line.inner.into()),
+            (SlotValueArg::Node(node), _) => d::Operand::Node(node.0).into(),
+            (SlotValueArg::Line(line), _) => d::Operand::from(line.inner).into(),
             (SlotValueArg::Slot(super::expr::SlotArg::Var(var)), None) => {
-                d::SlotValue::Read(d::Operand::Var(var.0))
+                d::Operand::Var(var.0).into()
             }
+            (SlotValueArg::Pose(pose), _) => pose.read().into(),
+            (SlotValueArg::Body(body), _) => body.read().into(),
             (SlotValueArg::Slot(arg), Some(dim)) => d::SlotValue::Formula(arg.formula(py, dim)?),
             // An expression at an operand is the kernel's refusal to
             // make, with the dimension it was offered: written at its

@@ -481,7 +481,7 @@ fn a_split_that_stops_dividing_a_face_leaves_a_group_of_one() {
         DocEdit::SetParam {
             node: split,
             slot: SlotId::Operand(editor_core::OperandSlot::Tool),
-            value: editor_core::SlotValue::Read(level.read),
+            value: editor_core::SlotValue::from(level.read),
             fresh: Vec::new(),
         },
     );

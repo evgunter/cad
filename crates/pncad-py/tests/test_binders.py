@@ -75,6 +75,23 @@ class TheBinderDoor(unittest.TestCase):
         ev = evaluate(doc)
         self.assertEqual([len(member.bodies()) for _, member in ev.value(cut).members()], [1, 0, 1])
 
+    def test_a_slot_moves_between_a_body_and_a_member(self):
+        """A read written at a slot is written whole, its indices with
+        it: `cube - family[1]`, then `family[1]` less itself, and back."""
+        doc = Doc()
+        cube = box(doc)
+        family = doc.each(COUNT, lambda k: row(doc, k, cube))
+        cut = doc.insert(Node.subtract(cube, family[1]))
+
+        def bodies():
+            return len(evaluate(doc).value(cut).bodies())
+
+        self.assertEqual(bodies(), 1)
+        doc.apply(DocEdit.set_param(cut, "from", family[1]))
+        self.assertEqual(bodies(), 0)
+        doc.apply(DocEdit.set_param(cut, "from", cube))
+        self.assertEqual(bodies(), 1)
+
     def test_a_body_that_raises_leaves_the_document_as_it_was(self):
         doc = Doc()
         cube = box(doc)
