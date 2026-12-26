@@ -184,6 +184,7 @@ fn a_selections_arm_is_read_where_its_value_is() {
                 (0.0, 1.0),
             ),
             ("the larger", Real::max(x, x + t) - x, (0.5, 0.5)),
+            ("the larger, first", Real::max(x + t, x) - x, (0.5, 0.5)),
             ("the smaller", Real::min(x, x + t) - x, (0.0, 0.0)),
             ("abs", (x + t).abs() - x, (0.5, 0.5)),
             ("copysign", (x + lit(1.0)).copysign(t), (1.0, 2.0)),

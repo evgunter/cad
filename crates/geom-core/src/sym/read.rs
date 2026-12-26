@@ -1029,8 +1029,16 @@ fn node(
         SymOp::Min | SymOp::Max => {
             let (a, b) = (kid(0)?, kid(1)?);
             let min = n.op == SymOp::Min;
-            // Which is the smaller is read of `a − b`, where the parameters
-            // the two share cancel, and not of their two ranges.
+            // What is read where `a` is the smaller, and where `b` is.
+            let (a_first, b_first) = if min { (&a, &b) } else { (&b, &a) };
+            if a.v.hi() <= b.v.lo() {
+                return Some(Affine::clone_of(a_first));
+            }
+            if b.v.hi() <= a.v.lo() {
+                return Some(Affine::clone_of(b_first));
+            }
+            // Two ranges that overlap may still be in one order at every
+            // member: what the two share cancels in `a − b`.
             let d = lin(
                 &[(one, &a), (-one, &b)],
                 Interval::zero(),
@@ -1038,9 +1046,9 @@ fn node(
                 np,
             )?;
             if d.v.hi() <= 0.0 {
-                Some(Affine::clone_of(if min { &a } else { &b }))
+                Some(Affine::clone_of(a_first))
             } else if d.v.lo() >= 0.0 {
-                Some(Affine::clone_of(if min { &b } else { &a }))
+                Some(Affine::clone_of(b_first))
             } else {
                 // (a + b)/2 ∓ |a − b|/2
                 let nat = if min {
