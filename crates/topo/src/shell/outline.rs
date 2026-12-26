@@ -39,6 +39,9 @@ pub(super) struct Outlines {
     pub(super) opened: LoopKey,
     /// The hollow's boundary there.
     pub(super) hollow: LoopKey,
+    /// The opened face's sense of the chart that the rim is on. A void's
+    /// opened face has a chart of its own, the other way up.
+    pub(super) opened_sense: FaceSense,
     /// The face a refusal names.
     pub(super) designated: FaceKey,
     /// What is refused where the two meet and do not cross.
@@ -87,8 +90,7 @@ fn sign<T: Decide>(read: ShellRead, margin: Margin<T>, band: Band) -> Result<Sig
 
 /// Every place where the two outlines cross, in the order that the opened
 /// face's outline is walked; none where the two stand clear of each other.
-/// `opened_sense` is the opened face's sense of `surface`, the chart that the
-/// rim is on: a void's opened face has a chart of its own, the other way up.
+/// `surface` is the chart that the rim is on.
 ///
 /// # Errors
 ///
@@ -98,7 +100,7 @@ fn sign<T: Decide>(read: ShellRead, margin: Margin<T>, band: Band) -> Result<Sig
 pub(super) fn crossings<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     outlines: &Outlines,
-    (surface, opened_sense): (&geom::Surface<T>, FaceSense),
+    surface: &geom::Surface<T>,
     thickness: T,
     band: Band,
 ) -> Result<Vec<Cut<T>>, ShellError<T>> {
@@ -114,7 +116,7 @@ pub(super) fn crossings<T: Decide + crate::props::AtRestPolicy>(
         .ok_or_else(|| outlines.refuse(outlines.meets))?;
     let mut cuts = Vec::with_capacity(found.len());
     for LoopCrossing { point, on_a, on_b } in found {
-        let out = geom_brep::implicit_outward_normal(surface, opened_sense, point).vec();
+        let out = geom_brep::implicit_outward_normal(surface, outlines.opened_sense, point).vec();
         let runs = |(he, t): (HeKey, T)| {
             let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
             let data = body.linked_edge(edge, EntityId::HalfEdge(he), "edge");
@@ -289,7 +291,7 @@ fn loop_of<T: Real>(body: &Body<T>, he: HeKey) -> LoopKey {
 /// **At each way, the walk that comes in along one outline goes out along
 /// the other**: the two vertices become one, the opened face's. Both
 /// outlines are loops of the face `host` on entry. A part of the opened face takes
-/// its sense, `opened_sense`, and a rising wall's end the reverse.
+/// its sense, and a rising wall's end the reverse.
 ///
 /// `host` is that face, and stays with a part of the kind it was. Returns
 /// the parts, one face to each, in the order that the cuts reach
@@ -299,12 +301,12 @@ pub(super) fn splice<T: Decide + crate::props::AtRestPolicy>(
     (host, ways): (FaceKey, &[Way]),
     divided: &Divided,
     outlines: &Outlines,
-    opened_sense: FaceSense,
     twins: &TwinIndex,
     dead: &mut ShellRetired,
     tol: Tol,
 ) -> Result<(Vec<RimPiece>, Vec<RimCrossing>), ShellError<T>> {
     let rim = |error| outlines.rim(error);
+    let opened_sense = outlines.opened_sense;
     let source_of = |body: &Body<T>, he: HeKey| -> (RimOutline, EdgeKey) {
         let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
         let of = |rows: &[(EdgeKey, EdgeKey)]| {

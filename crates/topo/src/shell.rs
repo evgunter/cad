@@ -2638,6 +2638,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         let between = |host: LoopKey, guest: LoopKey, meets, unread| outline::Outlines {
             opened: if mouth_hosts { host } else { guest },
             hollow: if mouth_hosts { guest } else { host },
+            opened_sense,
             designated,
             meets,
             unread,
@@ -2651,7 +2652,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
              could not be read",
         );
         let chart = out.proven_face(host).expect_described().clone();
-        let cuts = outline::crossings(&out, &outlines, (&chart, opened_sense), thickness, band)?;
+        let cuts = outline::crossings(&out, &outlines, &chart, thickness, band)?;
         let mut hole_cuts = Vec::with_capacity(promoted.len());
         for &(of_guest, of_host) in &promoted {
             let (inner, outer) = (
@@ -2666,8 +2667,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 "whether a promoted rim face's own boundary meets the hole it would carry could \
                  not be read",
             );
-            let cuts =
-                outline::crossings(&out, &outlines, (&chart, opened_sense), thickness, band)?;
+            let cuts = outline::crossings(&out, &outlines, &chart, thickness, band)?;
             // The end of a boss's wall lies the other way: the hollow goes
             // on under the boss, inside the boundary the boss stands on.
             let turned = cuts.is_empty() && !nests(&out, designated, inner, outer, band)?;
@@ -2679,13 +2679,12 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         // the hollow the wider of the two on the outer shell, and the rim
         // faces into it.
         let given = RimOutline::round(side);
-        let (host, guest, around) = if cuts.is_empty()
-            && crate::validate::lies_outside(&out, host_outer, guest_outer, band)
-        {
-            (guest, host, given.other())
-        } else {
-            (host, guest, given)
-        };
+        let (host, guest, around) =
+            if cuts.is_empty() && round_the_other(&out, &chart, host_outer, guest_outer, band)? {
+                (guest, host, given.other())
+            } else {
+                (host, guest, given)
+            };
 
         // The record's ring rows, walked off the loop that the glue makes a
         // ring, before any cut. Where the opened face's outline is round
@@ -2769,7 +2768,6 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 ways,
                 divided,
                 outlines,
-                opened_sense,
                 &twins,
                 &mut naming.dead,
                 tol,
@@ -4850,6 +4848,24 @@ fn pair_rings<T: Real>(
                    hole, and this door pairs no more than one",
         }),
     }
+}
+
+/// Whether `guest` lies round `host`, the outer boundaries of the two faces
+/// on `chart`, which stand clear of each other. A curved chart is read as
+/// [`nests`] reads it, and one with no flat picture says no.
+fn round_the_other<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    chart: &geom::Surface<T>,
+    host: LoopKey,
+    guest: LoopKey,
+    band: Band,
+) -> Result<bool, ShellError<T>> {
+    if matches!(chart, geom::Surface::Plane { .. }) {
+        return Ok(crate::validate::lies_outside(body, host, guest, band));
+    }
+    let (inner, outer) = (loop_points(body, host), loop_points(body, guest));
+    is_inner_of_concentric_pair(chart, &inner, &outer, band)
+        .map_err(|source| ShellError::Escalated { source })
 }
 
 /// Whether `inner` lies inside `outer`, the two boundaries of a hole of the

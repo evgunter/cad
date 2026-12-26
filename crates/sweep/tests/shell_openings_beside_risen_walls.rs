@@ -13,8 +13,9 @@
 
 use core::f64::consts::PI;
 use geom_core::{Point2, Tol};
+use sweep::Revolution;
 use sweep::blend::fillet_edges;
-use sweep::test_support::{finished, prism_at};
+use sweep::test_support::{finished, prism_at, revolved_about_y};
 use topo::{AtRestBody, Body, EdgeKey, FaceKey, RimOutline, Shelled};
 
 /// Two thicknesses.
@@ -367,6 +368,78 @@ fn a_pocket_opens_at_its_floor() {
             assert_eq!(made.naming.rims[0].around, RimOutline::Hollow, "{what}");
             assert!(made.naming.rims[0].pieces.is_empty(), "{what}");
         }
+    }
+}
+
+/// The only cylinder of radius `r` on `body`.
+fn round_wall(body: &AtRestBody<f64>, r: f64) -> FaceKey {
+    let found: Vec<FaceKey> = body
+        .faces()
+        .map(|(face, _)| face)
+        .filter(|&face| {
+            matches!(body.face_surface(face), Ok(geom::Surface::Cylinder { radius, .. })
+                if (radius.get() - r * 1e-3).abs() < 1e-9)
+        })
+        .collect();
+    assert_eq!(found.len(), 1, "one wall of radius {r}");
+    found[0]
+}
+
+/// The turning of an outline about the y axis.
+fn turned(outline: &[(f64, f64)], way: Revolution<f64>) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let verts = outline
+        .iter()
+        .map(|&(x, y)| (Point2::new(x * 1e-3, y * 1e-3), 0.0))
+        .collect();
+    finished("the turned part", revolved_about_y(verts, way, tol), tol)
+}
+
+/// A pocket whose floor is round: the same as a flat one, on a cylinder.
+#[test]
+fn a_pocket_opens_at_its_round_floor() {
+    let round = [(0., -50.), (20., -50.), (20., 90.), (0., 90.)];
+    let cutter = topo::intersect(
+        &turned(&round, Revolution::Full),
+        &block((-8., 8.), (10., 30.), (-30., 5.)),
+        Tol::witness(),
+    );
+    let whole = block((-20., 20.), (0., 40.), (-40., 0.));
+    let body = less(&whole, &one(cutter.expect("the pocket's shape")));
+    let floor = round_wall(&body, 20.);
+    // Under a chord of half-width `w`, down to the floor.
+    let deep = |w: f64| w * (400. - w * w).sqrt() + 400. * (w / 20.).asin();
+    for t in WALLS {
+        let wide = 8. + t;
+        let round = (deep(wide) - 2. * wide * t) * (20. + 2. * t);
+        let hollow = (40. - 2. * t).powi(3) - round;
+        let want = 64_000. - deep(8.) * 20. - hollow;
+        let made = opens("the round floor", &body, &[floor], t, want);
+        assert_eq!(made.naming.rims[0].around, RimOutline::Hollow);
+    }
+}
+
+/// Half a stepped shaft, at its narrow round wall: the step rises from it,
+/// and the two outlines cross on a cylinder.
+#[test]
+fn half_a_stepped_shaft_opens_at_its_narrow_wall() {
+    let outline = [
+        (0., 0.),
+        (20., 0.),
+        (20., 10.),
+        (10., 10.),
+        (10., 40.),
+        (0., 40.),
+    ];
+    let body = turned(&outline, Revolution::Partial(PI));
+    let wall = round_wall(&body, 10.);
+    for t in WALLS {
+        // The part of a disc past the flat wall moved in.
+        let past = |r: f64| r * r * (t / r).acos() - t * (r * r - t * t).sqrt();
+        let hollow = past(20. - t) * (10. - 2. * t) + past(10.) * 30.;
+        let want = PI / 2. * (400. * 10. + 100. * 30.) - hollow;
+        let made = opens("the narrow wall", &body, &[wall], t, want);
+        assert_eq!(parts(&made), (1, 1));
     }
 }
 
