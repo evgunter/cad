@@ -8,11 +8,12 @@
 use crate::blocks::{block, block_on};
 use crate::fixture::{self, ang, insert, len};
 use editor_core::{
-    Axis3, Bodies, BodyRead, CancelToken, CurveKind, CurveKindSet, EdgeTurn, EdgeTurnSet,
-    EntityKind, EvalOptions, Evaluation, Formula, GeomPred, LoftMatch, LoftSection, LoopProgram,
-    NamePat, Node, Operand, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
-    RecipeNodeId, SelectRefusal, Selector, StableName, StationMove, SurfaceKindSet, TurnUnread,
-    all_edges, evaluate, select_where,
+    Axis3, Bodies, BodyRead, CancelToken, CurveKind, CurveKindSet, DrawnPiece, EdgeTurn,
+    EdgeTurnSet, EntityKind, EvalOptions, Evaluation, Formula, GeomPred, LoftMatch, LoftSection,
+    LoftStrut, LoftStrutEnd, LoopProgram, NamePat, Node, Operand, PieceRole, ProfileDoc,
+    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, SelectRefusal,
+    Selector, StableName, StationMove, SurfaceKindSet, TurnUnread, all_edges, evaluate,
+    select_where,
 };
 use geom::SurfaceKind;
 use geom_core::{Decide, Interval, Tol};
@@ -320,36 +321,63 @@ fn asking_for_no_turn_refuses() {
     }
 }
 
-/// **An edge the body was accepted with no class for refuses, naming it**,
-/// even under a set of every turn, and kinds asked for ahead of the turn
-/// leave it out: a hexagon lofted to an octagon by wrapping, two of whose
-/// seams between its walls have none, asked for its rims alone.
-#[test]
-fn an_edge_with_no_class_refuses() {
-    let ring = |n: u32, r: f64| {
-        let at = |k: u32| std::f64::consts::TAU * f64::from(k) / f64::from(n);
-        let corners: Vec<_> = (0..n).map(|k| (r * at(k).cos(), r * at(k).sin())).collect();
-        LoopProgram::polygon(corners).unwrap()
+/// A square lofted to a triangle, the square's near side to the triangle's
+/// near corner, and that corner's far neighbour `by` nearer than the wall
+/// that narrows to the corner runs. The strut from the square's second
+/// corner is convex, and at the triangle its walls lean the other way by
+/// about `by`.
+fn a_strut_past_flat(by: f64) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, foot) = profile(
+        doc(),
+        vec![LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)]).unwrap()],
+    );
+    let (doc, head) = profile(
+        doc,
+        vec![LoopProgram::polygon([(0.5, 1.0), (1.5, 1.0 - by), (1.5, 2.0)]).unwrap()],
+    );
+    let corner = |section: RecipeNodeId, k: usize| {
+        let Some(Node::Profile(program)) = doc.node(section) else {
+            panic!("a profile");
+        };
+        LoftStrutEnd::Vertex {
+            piece: DrawnPiece {
+                step: program.ids[0][k + 1],
+                role: PieceRole::Leg,
+                member: Vec::new(),
+            },
+        }
     };
-    let (doc, base) = profile(doc(), vec![ring(6, 1.0)]);
-    let (doc, top) = profile(doc, vec![ring(8, 0.8)]);
-    let (doc, loft) = insert(
+    let struts = [(0, 0), (1, 0), (2, 1), (3, 2)].map(|(a, b)| LoftStrut {
+        ends: vec![corner(foot, a), corner(head, b)],
+        id: None,
+    });
+    insert(
         doc,
         Node::Loft {
-            first: base.into(),
+            first: foot.into(),
             then: vec![LoftSection {
                 id: None,
-                profile: top.into(),
+                profile: head.into(),
                 station: vec![StationMove::Slide {
                     along: Axis3::Z,
                     by: len(1.0),
                 }],
             }],
-            matching: LoftMatch::Wrap,
+            matching: LoftMatch::Struts(struts.to_vec()),
             v_degree: Formula::count(1),
             first_id: None,
         },
-    );
+    )
+}
+
+/// **An edge the body was accepted with no class for refuses, naming it**,
+/// even under a set of every turn, and kinds asked for ahead of the turn
+/// leave it out only where they are not its own: a strut whose faces lean, at its head, the other way by more
+/// than the band and by too little to be decided past it.
+#[test]
+fn an_edge_with_no_class_refuses() {
+    let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
+    let (doc, loft) = a_strut_past_flat(3.0 * zero);
     let ev = eval::<f64>(&doc);
     let held = finished(&ev, loft);
     let table = ev.table_at(loft).unwrap();
@@ -365,7 +393,7 @@ fn an_edge_with_no_class_refuses() {
             held.edge_class(e).is_none()
         })
         .collect();
-    assert!(!unclassed.is_empty(), "{:?}", all_edges(&ev, loft));
+    assert_eq!(unclassed.len(), 1, "the strut: {unclassed:?}");
     for turns in [&EdgeTurn::ALL[..], &SHARP] {
         match filtered(
             &ev,
@@ -385,7 +413,12 @@ fn an_edge_with_no_class_refuses() {
         }
     }
     let [cap, wall] = [SurfaceKind::Plane, SurfaceKind::Nurbs].map(SurfaceKindSet::just);
+    let seams = [GeomPred::AdjacentKinds(wall, wall), turning(SHARP)];
+    assert!(matches!(
+        filtered(&ev, loft, EntityKind::Edge, &seams),
+        Err(SelectRefusal::TurnUnread { others: 0, .. })
+    ));
     let rims = [GeomPred::AdjacentKinds(cap, wall), turning(SHARP)];
     let rims = filtered(&ev, loft, EntityKind::Edge, &rims).unwrap();
-    assert_eq!(rims.len(), 14, "each cap's rims");
+    assert_eq!(rims.len(), 7, "each cap's rims");
 }
