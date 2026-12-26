@@ -19,7 +19,7 @@ pieces of its kept steps the new program stops drawing. It does that in
 
 `drawn_pieces` resolves the program on its own, through
 `ProfileProgram::pieces` → `validated` → `replay_records`
-(`program.rs:2323`, `:2380`), and passes no traces. A step that runs from the pen (a trace, or a written coordinate)
+(`program.rs:2323`, `:2380`), and passes no traces. A step that runs from the pen (onto a trace, or along one)
 therefore resolves `TraceStepFault::Unevaluated`. The new program's refusal
 is mapped to `EditError::ProfileProgramRefused` (`edit.rs:5263`), so the
 edit refuses. The old program's refusal is dropped (`.ok()`, `:5260`).
